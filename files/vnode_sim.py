@@ -360,11 +360,14 @@ EVENTS = {87: 'refused open closed', 154: 'file closed by its last put', 210: 'm
           205: 'mount refused', 43: 'vnode released', 151: "a closed file's vnode released",
           162: "get from a file's word", 217: "get from a mount's root", 227: "get from a mount's covered",
           27: 'reference taken back', 123: 'descriptor taken back', 91: 'open',
-          333: 'walk up through a mount', 387: 'walk down into a mount', 354: 'lookup', 408: 'walk to its end',
-          405: 'walk refused at its end', 320: 'step from a non-directory', 272: 'walk from the root',
-          242: 'vfs_lookup from a start', 246: 'vfs_lookup from the working directory',
-          257: 'vfs_lookup_root', 422: 'vfs_lookup with no context', 425: "a lookup's start put",
-          437: "a lookup's result into the hand"}
+          334: 'walk up through a mount', 388: 'walk down into a mount', 355: 'lookup', 409: 'walk to its end',
+          406: 'walk refused at its end', 321: 'step from a non-directory', 273: 'walk from the root',
+          243: 'vfs_lookup from a start', 247: 'vfs_lookup from the working directory',
+          258: 'vfs_lookup_root', 423: 'vfs_lookup with no context', 426: "a lookup's start put",
+          438: "a lookup's result into the hand",
+          449: 'vfs_path_of', 595: 'vfs_path_of with no context', 478: 'path up through a mount',
+          499: "a path's step up", 536: "a path's step refused", 549: 'path with no name',
+          563: 'path too long', 574: 'path one component up', 576: "a path's end"}
 
 
 def run(steps, ncpu, seed, prog=None):
@@ -392,7 +395,7 @@ def run(steps, ncpu, seed, prog=None):
                 k = rng.randrange(ncpu)
             c = cpus[k]
             pc = c.pc
-            v = rng.randrange(15) if rng.random() < 0.9 else rng.randrange(40)
+            v = rng.randrange(16) if rng.random() < 0.9 else rng.randrange(40)
             if prog[pc][0] == '.choose':
                 # steer: a value inside the bound, so the few files and
                 # mounts are reused and every kind of component comes
@@ -401,7 +404,7 @@ def run(steps, ncpu, seed, prog=None):
                 if prog[pc][1] != 'op' and rng.random() < 0.9:
                     v = rng.randrange(ev(prog[pc][2], c))
                 if prog[pc][1] == 'op' and rng.random() < 0.5:
-                    v = rng.choice((2, 3, 3, 7, 8, 8, 13, 13, 13))
+                    v = rng.choice((2, 3, 3, 7, 8, 8, 13, 13, 13, 14, 14))
             if pc in seen:
                 seen[pc] += 1
             step(prog, g, c, v)

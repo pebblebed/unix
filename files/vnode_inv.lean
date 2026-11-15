@@ -4,13 +4,15 @@ import files.vnode_w2
 import files.vnode_w3
 import files.vnode_w4
 import files.vnode_w5
+import files.vnode_w6
+import files.vnode_w7
 import model.TSO
 
 /-!
 # files/vnode_inv.lean
 
 The theorems of files/vnode.lean's program, from its invariant
-(`inv_step`, the windows of vnode_w1..5.lean put together, and
+(`inv_step`, the windows of vnode_w1..7.lean put together, and
 `inv_reach`), for any number of CPUs, and their x86-TSO forms: the
 program has no plain store (`prog_storeFree`), so every state it
 reaches under TSO is one it reaches under SC with the store buffers
@@ -35,6 +37,11 @@ empty (`Model.ReachT_storeFree`).
   against the tables' contracts: the core calls a filesystem's lookup
   holding the directory, and the walk ends holding exactly its result
   (one reference) or, on an error, nothing.
+* `path_get_live`, `path_step_held`, `path_result`: vfs_path_of,
+  the test's fifteenth operation: its gets are of vnodes not
+  released, the step it calls is handed a directory it may consume
+  under a root and a vnode its caller holds throughout, and where it
+  returns the CPU holds its hand's vnode and nothing else.
 * `fv_by_stake`: a step that changes a file's vnode word is by the
   file's opener, before anyone else can hold the file, or by its
   closer, after the last reference went: the hold lasts from the open
@@ -79,7 +86,17 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   · exact inv_step_w12 s k v h (by omega) h12
   by_cases h13 : (s.cpu k).pc < 420
   · exact inv_step_w13 s k v h (by omega) h13
-  exact inv_step_w14 s k v h (by omega)
+  by_cases h14 : (s.cpu k).pc < 450
+  · exact inv_step_w14 s k v h (by omega) h14
+  by_cases h15 : (s.cpu k).pc < 480
+  · exact inv_step_w15 s k v h (by omega) h15
+  by_cases h16 : (s.cpu k).pc < 510
+  · exact inv_step_w16 s k v h (by omega) h16
+  by_cases h17 : (s.cpu k).pc < 540
+  · exact inv_step_w17 s k v h (by omega) h17
+  by_cases h18 : (s.cpu k).pc < 570
+  · exact inv_step_w18 s k v h (by omega) h18
+  exact inv_step_w19 s k v h (by omega)
 
 theorem inv_reach {s : Sys n} (h : Reach prog (init n) s) : Inv s :=
   Reach.inv inv_init inv_step h
@@ -137,17 +154,22 @@ def incrOf (w : String) : Instr → Bool
 /-- The program's increments of a vnode's count, by pc: the test's
 own vnode_get of its hand, the open's, file_vnode_get's, the mount's
 of the vnode it covers, mount_root_get's, mount_covered_get's; a
-lookup's of the start its caller holds (242), vfs_root's of the root
-mount's root (252) and vfs_lookup_root's second of it (257); the
-walk's of its root for an absolute path (272) and of the mount words
-it crosses (333, 374). Three are not vnode.c's and not vfs.c's: at
-354 the model of a filesystem's lookup handing out its reference,
-whose liveness is the filesystem's, and at 237 and 246 the model of
+lookup's of the start its caller holds (243), vfs_root's of the root
+mount's root (253) and vfs_lookup_root's second of it (258); the
+walk's of its root for an absolute path (273) and of the mount words
+it crosses (334, 375). Three are not vnode.c's and not vfs.c's: at
+355 the model of a filesystem's lookup handing out its reference,
+whose liveness is the filesystem's, and at 238 and 247 the model of
 fscontext_root and fscontext_cwd handing out theirs, whose liveness
-is files/fscontext.lean's `get_live`. -/
+is files/fscontext.lean's `get_live`. And vfs_path_of's, with its
+copy of the step: of the context's root (445, fscontext_root's
+again), of the vnode its caller holds (449) and of the one it stands
+on for a step up (453), and the step's own (478, 519; 499 the
+filesystem's lookup). -/
 theorem gets_listed :
     (List.range prog.length).filter (fun p => ((prog[p]?).map (incrOf "vcnt")).getD false) =
-      [15, 61, 162, 180, 217, 227, 237, 242, 246, 252, 257, 272, 333, 354, 374] := by
+      [15, 61, 162, 180, 217, 227, 238, 243, 247, 253, 258, 273, 334, 355, 375, 445, 449, 453, 478,
+       499, 519] := by
   rw [prog_eq]; decide +kernel
 
 /-- Every vnode_get is of a vnode not released: the caller's own (the
@@ -160,10 +182,10 @@ and in the walk's). -/
 theorem get_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
     (((s.cpu c).pc = 15 ∨ (s.cpu c).pc = 61) → 1 ≤ s.g "vcnt" ((s.cpu c).l "v")) ∧
     ((s.cpu c).pc = 180 → 1 ≤ s.g "vcnt" ((s.cpu c).l "at")) ∧
-    ((s.cpu c).pc = 272 → 1 ≤ s.g "vcnt" ((s.cpu c).l "root")) ∧
-    (((s.cpu c).pc = 242 ∨ (s.cpu c).pc = 257) → 1 ≤ s.g "vcnt" ((s.cpu c).l "start")) ∧
-    (((s.cpu c).pc = 162 ∨ (s.cpu c).pc = 217 ∨ (s.cpu c).pc = 227 ∨ (s.cpu c).pc = 252 ∨
-        (s.cpu c).pc = 333 ∨ (s.cpu c).pc = 374) →
+    ((s.cpu c).pc = 273 → 1 ≤ s.g "vcnt" ((s.cpu c).l "root")) ∧
+    (((s.cpu c).pc = 243 ∨ (s.cpu c).pc = 258) → 1 ≤ s.g "vcnt" ((s.cpu c).l "start")) ∧
+    (((s.cpu c).pc = 162 ∨ (s.cpu c).pc = 217 ∨ (s.cpu c).pc = 227 ∨ (s.cpu c).pc = 253 ∨
+        (s.cpu c).pc = 334 ∨ (s.cpu c).pc = 375 ∨ (s.cpu c).pc = 478 ∨ (s.cpu c).pc = 519) →
       (s.cpu c).l "x" ≠ 0 ∧ 1 ≤ s.g "vcnt" ((s.cpu c).l "x")) := by
   have hi := inv_reach h
   have hl := hi.loc c
@@ -179,7 +201,7 @@ theorem get_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
     have := hi.vnodes_ge (x := (s.cpu c).l "hv") (by omega) c
     have := count_hv (s.cpu c); omega
   · have hnz := hl.rootNZ (by omega)
-    have hr : 255 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 411 := by omega
+    have hr : 256 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 412 := by omega
     have := hi.vnodes_ge (x := (s.cpu c).l "root") (by omega) c
     have := count_pos_of_mem (a := (s.cpu c).l "root") (L := heldV (s.cpu c)) (by simp [heldV, heldL, hr])
     omega
@@ -192,7 +214,7 @@ theorem get_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
     · rw [hl.startRt hp]
       have hnz := hl.startNZ (by omega)
       rw [hl.startRt hp] at hnz
-      have hr : 255 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 411 := by omega
+      have hr : 256 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 412 := by omega
       have := hi.vnodes_ge (x := (s.cpu c).l "root") (by omega) c
       have := count_pos_of_mem (a := (s.cpu c).l "root") (L := heldV (s.cpu c)) (by simp [heldV, heldL, hr])
       omega
@@ -200,10 +222,12 @@ theorem get_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
     refine ⟨hx, ?_⟩
     have e := hi.vcount ((s.cpu c).l "x") (by omega)
     have hm : (s.cpu c).l "m" < MB := by have := hl.bM; unfold MB; omega
-    rcases hp with hp | hp | hp | hp | hp | hp
+    rcases hp with hp | hp | hp | hp | hp | hp | hp | hp
     · have := countBelow_pos s.g "fv" _ FB ((s.cpu c).l "f") (by have := hl.bF; unfold FB; omega)
         (hg.rdF (by omega))
       omega
+    · have := countBelow_pos s.g "mroot" _ MB _ hm (hg.rdR (by unfold rdRoot; omega) hx); omega
+    · have := countBelow_pos s.g "mcov" _ MB _ hm (hg.rdC (by unfold rdCov; omega) hx); omega
     · have := countBelow_pos s.g "mroot" _ MB _ hm (hg.rdR (by unfold rdRoot; omega) hx); omega
     · have := countBelow_pos s.g "mcov" _ MB _ hm (hg.rdC (by unfold rdCov; omega) hx); omega
     · have := countBelow_pos s.g "mroot" _ MB _ hm (hg.rdR (by unfold rdRoot; omega) hx); omega
@@ -223,34 +247,37 @@ hand, a lookup's caller's of the start it handed in and the lookup's
 of its root, file_put's of the file's vnode (two), mount_make's of
 the covered vnode on a refusal, and the walk's (of where it stood,
 three in vfs_walk and three in vfs_step; of a result a mount covers
-or a trailing slash refuses). -/
+or a trailing slash refuses); and vfs_path_of's, of where it stood
+(in its loop and after it), of its root, of a parent whose name is
+not found or does not fit, and its copy of the step's four. -/
 theorem put_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
-    ((putHeld (s.cpu c) 36 ∨ putHeld (s.cpu c) 426) → 1 ≤ s.g "vcnt" ((s.cpu c).l "v")) ∧
-    (putHeld (s.cpu c) 412 → 1 ≤ s.g "vcnt" ((s.cpu c).l "root")) ∧
+    ((putHeld (s.cpu c) 36 ∨ putHeld (s.cpu c) 427) → 1 ≤ s.g "vcnt" ((s.cpu c).l "v")) ∧
+    ((putHeld (s.cpu c) 413 ∨ putHeld (s.cpu c) 585) → 1 ≤ s.g "vcnt" ((s.cpu c).l "root")) ∧
     ((putHeld (s.cpu c) 77 ∨ putHeld (s.cpu c) 144) → 1 ≤ s.g "vcnt" ((s.cpu c).l "x")) ∧
     (putHeld (s.cpu c) 195 → 1 ≤ s.g "vcnt" ((s.cpu c).l "at")) ∧
-    ((putHeld (s.cpu c) 263 ∨ putHeld (s.cpu c) 283 ∨ putHeld (s.cpu c) 296) →
-      1 ≤ s.g "vcnt" ((s.cpu c).l "cur")) ∧
-    ((putHeld (s.cpu c) 311 ∨ putHeld (s.cpu c) 337 ∨ putHeld (s.cpu c) 358) →
-      1 ≤ s.g "vcnt" ((s.cpu c).l "dir")) ∧
-    ((putHeld (s.cpu c) 378 ∨ putHeld (s.cpu c) 396) → 1 ≤ s.g "vcnt" ((s.cpu c).l "w")) := by
+    ((putHeld (s.cpu c) 264 ∨ putHeld (s.cpu c) 284 ∨ putHeld (s.cpu c) 297 ∨ putHeld (s.cpu c) 565 ∨
+        putHeld (s.cpu c) 576) → 1 ≤ s.g "vcnt" ((s.cpu c).l "cur")) ∧
+    ((putHeld (s.cpu c) 312 ∨ putHeld (s.cpu c) 338 ∨ putHeld (s.cpu c) 359 ∨ putHeld (s.cpu c) 456 ∨
+        putHeld (s.cpu c) 482 ∨ putHeld (s.cpu c) 503) → 1 ≤ s.g "vcnt" ((s.cpu c).l "dir")) ∧
+    ((putHeld (s.cpu c) 379 ∨ putHeld (s.cpu c) 397 ∨ putHeld (s.cpu c) 523 ∨ putHeld (s.cpu c) 540 ∨
+        putHeld (s.cpu c) 553) → 1 ≤ s.g "vcnt" ((s.cpu c).l "w")) := by
   have hi := inv_reach h
   have hl := hi.loc c
   refine ⟨fun hp => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_⟩
   · refine held_live h c (hl.vNZ (by unfold putHeld at hp; omega)) ?_
-    rcases hp with hp | hp <;> simp [heldV, heldL, heldW1, heldW2, hp]
+    rcases hp with hp | hp <;> simp [heldV, heldL, heldW1, heldW2, heldP, hp]
   · refine held_live h c (hl.rootNZ (by unfold putHeld at hp; omega)) ?_
-    simp [heldV, heldL, hp]
+    rcases hp with hp | hp <;> simp [heldV, heldL, heldW1, heldW2, heldP, hp]
   · refine held_live h c (hl.xNZ (by unfold putHeld at hp; omega)) ?_
-    rcases hp with hp | hp <;> simp [heldV, heldL, heldW1, heldW2, hp]
+    rcases hp with hp | hp <;> simp [heldV, heldL, heldW1, heldW2, heldP, hp]
   · refine held_live h c (hl.atNZ (by unfold putHeld at hp; omega)) ?_
-    simp [heldV, heldL, heldW1, heldW2, hp]
+    simp [heldV, heldL, heldW1, heldW2, heldP, hp]
   · refine held_live h c (hl.curNZ (by unfold putHeld at hp; omega)) ?_
-    rcases hp with hp | hp | hp <;> simp [heldV, heldL, heldW1, heldW2, hp]
+    rcases hp with hp | hp | hp | hp | hp <;> simp [heldV, heldL, heldW1, heldW2, heldP, hp]
   · refine held_live h c (hl.dirNZ (by unfold putHeld at hp; omega)) ?_
-    rcases hp with hp | hp | hp <;> simp [heldV, heldL, heldW1, heldW2, hp]
+    rcases hp with hp | hp | hp | hp | hp | hp <;> simp [heldV, heldL, heldW1, heldW2, heldP, hp]
   · refine held_live h c (hl.wNZ (by unfold putHeld at hp; omega)) ?_
-    rcases hp with hp | hp <;> simp [heldV, heldL, heldW1, heldW2, hp]
+    rcases hp with hp | hp | hp | hp | hp <;> simp [heldV, heldL, heldW1, heldW2, heldP, hp]
 
 /-! ## The walk against the tables' contracts -/
 
@@ -259,20 +286,20 @@ reference to the directory it passes, so the directory is not released
 under the filesystem (the pcs are the model of the call:
 vnode_prims.h's `vnode_lookup`). -/
 theorem lookup_holds {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hp : 352 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 357) :
+    (hp : 353 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 358) :
     (s.cpu c).l "dir" ≠ 0 ∧ (s.cpu c).l "dir" ∈ heldV (s.cpu c) ∧ 1 ≤ s.g "vcnt" ((s.cpu c).l "dir") := by
   have hl := (inv_reach h).loc c
   have hnz := hl.dirNZ (by omega)
   have hm : (s.cpu c).l "dir" ∈ heldV (s.cpu c) := by
-    have hr : 347 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 357 := by omega
+    have hr : 348 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 358 := by omega
     simp [heldV, heldW1, hr]
   exact ⟨hnz, hm, held_live h c hnz hm⟩
 
-/-- What a step gives its caller: where vfs_step returns (390), with
+/-- What a step gives its caller: where vfs_step returns (391), with
 answer zero the result is a vnode the CPU holds a reference to, and
 with an error it holds none of the step's: the directory's reference
 was consumed either way. -/
-theorem step_result {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hp : (s.cpu c).pc = 390) :
+theorem step_result {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hp : (s.cpu c).pc = 391) :
     heldW1 (s.cpu c) = [] ∧
     ((s.cpu c).l "r" = 0 → (s.cpu c).l "w" ≠ 0 ∧ heldW2 (s.cpu c) = [(s.cpu c).l "w"] ∧
       1 ≤ s.g "vcnt" ((s.cpu c).l "w")) ∧
@@ -283,12 +310,12 @@ theorem step_result {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hp : (s
   have e2 : heldW2 (s.cpu c) = [(s.cpu c).l "w"] := by simp [heldW2, putHeld, hp, hr]
   exact ⟨hnz, e2, held_live h c hnz (by simp [heldV, e2])⟩
 
-/-- What the walk gives the file layer: where vfs_walk returns (412),
+/-- What the walk gives the file layer: where vfs_walk returns (413),
 with answer zero its result is a vnode the CPU holds one reference to,
 and with an error it holds nothing of the walk's; the reference it
 was started with is consumed either way, and the root's was only
 borrowed. -/
-theorem walk_result {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hp : (s.cpu c).pc = 412) :
+theorem walk_result {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hp : (s.cpu c).pc = 413) :
     heldW1 (s.cpu c) = [] ∧
     ((s.cpu c).l "r" = 0 → (s.cpu c).l "w" ≠ 0 ∧ heldW2 (s.cpu c) = [(s.cpu c).l "w"] ∧
       1 ≤ s.g "vcnt" ((s.cpu c).l "w")) ∧
@@ -307,10 +334,10 @@ what `walk_result` assumed of its caller is these lookups' own text
 and what it gives is carried to where they return. -/
 
 /-- The walk is started with a reference it may consume: at its first
-instruction (260) the start is a vnode the CPU holds, in either
+instruction (261) the start is a vnode the CPU holds, in either
 lookup (a second reference to the caller's start or to the root
 mount's root, or the context's working directory). -/
-theorem walk_start_held {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hp : (s.cpu c).pc = 260) :
+theorem walk_start_held {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hp : (s.cpu c).pc = 261) :
     (s.cpu c).l "start" ≠ 0 ∧ (s.cpu c).l "start" ∈ heldL (s.cpu c) ∧
       1 ≤ s.g "vcnt" ((s.cpu c).l "start") := by
   have hl := (inv_reach h).loc c
@@ -319,29 +346,29 @@ theorem walk_start_held {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hp 
   exact ⟨hnz, hm, held_live h c hnz (by simp [heldV, hm])⟩
 
 /-- The walk's root is its caller's until it returns: at every
-instruction of the walk (260 to 411) and of the put that follows it
+instruction of the walk (261 to 412) and of the put that follows it
 the root is a vnode the lookup holds a reference to, so the walk's
 borrowed root is not released under it. -/
 theorem walk_root_held {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hp : (260 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 411) ∨ putHeld (s.cpu c) 412) :
+    (hp : (261 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 412) ∨ putHeld (s.cpu c) 413) :
     (s.cpu c).l "root" ≠ 0 ∧ (s.cpu c).l "root" ∈ heldL (s.cpu c) ∧
       1 ≤ s.g "vcnt" ((s.cpu c).l "root") := by
   have hl := (inv_reach h).loc c
   have hnz := hl.rootNZ (by unfold putHeld at hp; omega)
   have hm : (s.cpu c).l "root" ∈ heldL (s.cpu c) := by
     rcases hp with hp | hp
-    · have hr : 255 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 411 := by omega
+    · have hr : 256 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 412 := by omega
       simp [heldL, hr]
     · simp [heldL, hp]
   exact ⟨hnz, hm, held_live h c hnz (by simp [heldV, hm])⟩
 
 /-- **What a lookup gives its caller**: where vfs_lookup and
-vfs_lookup_root return (423: the root put, or no context), with
+vfs_lookup_root return (424: the root put, or no context), with
 answer zero the CPU holds exactly the result, one reference to a
 vnode that is not released, and with an error nothing of the
 lookup's: the root's reference and the walk's start are gone either
 way, and the start the caller handed in is still in its hand. -/
-theorem lookup_result {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hp : (s.cpu c).pc = 423) :
+theorem lookup_result {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hp : (s.cpu c).pc = 424) :
     heldL (s.cpu c) = [] ∧ heldW1 (s.cpu c) = [] ∧ (s.cpu c).l "ls" = (s.cpu c).l "hv" ∧
     ((s.cpu c).l "r" = 0 → (s.cpu c).l "w" ≠ 0 ∧ heldW2 (s.cpu c) = [(s.cpu c).l "w"] ∧
       1 ≤ s.g "vcnt" ((s.cpu c).l "w")) ∧
@@ -352,6 +379,68 @@ theorem lookup_result {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hp : 
   have hnz := hl.wR (by omega) hr
   have e2 : heldW2 (s.cpu c) = [(s.cpu c).l "w"] := by simp [heldW2, putHeld, hp, hr]
   exact ⟨hnz, e2, held_live h c hnz (by simp [heldV, e2])⟩
+
+/-! ## vfs_path_of (grain c23)
+
+vfs.c's `vfs_path_of`, sys_getcwd's use, is the test's fifteenth
+operation, by its references: the root from the caller's context, a
+reference of its own to the vnode it is asked about, and in its loop
+one more to where it stands, handed to `vfs_step` for the step up.
+So what vnode.lean's header assumed of the step's second caller is
+this operation's own text. -/
+
+/-- The vnode vfs_path_of first takes a reference to is its caller's
+(449: the hand's), and the one it hands the step is where it stands,
+which it holds (453): neither get is of a vnode released. -/
+theorem path_get_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
+    ((s.cpu c).pc = 449 → 1 ≤ s.g "vcnt" ((s.cpu c).l "cur")) ∧
+    ((s.cpu c).pc = 453 → 1 ≤ s.g "vcnt" ((s.cpu c).l "dir")) := by
+  have hi := inv_reach h
+  have hl := hi.loc c
+  refine ⟨fun hp => ?_, fun hp => ?_⟩
+  · rw [hl.curV hp, hl.vHv (by omega)]
+    have hnz := hl.hvNZ (by omega)
+    have := hi.vnodes_ge (x := (s.cpu c).l "hv") (by omega) c
+    have := count_hv (s.cpu c); omega
+  · rw [hl.dirCur hp]
+    have hr : 450 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 564 := by omega
+    exact held_live h c (hl.curNZ (by omega)) (by simp [heldV, heldP, hr])
+
+/-- **vfs_step's second caller**: at every instruction of the step
+vfs_path_of calls (454 to 534), the root is a vnode that caller
+holds a reference to, and so is the vnode it stands on, beside the
+directory's reference the step consumes: the step's borrowed root is
+not released under it, and at the step's first instruction the
+directory is a vnode the CPU holds a reference to. -/
+theorem path_step_held {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hp : 454 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 534) :
+    ((s.cpu c).l "root" ≠ 0 ∧ (s.cpu c).l "root" ∈ heldP (s.cpu c) ∧
+      1 ≤ s.g "vcnt" ((s.cpu c).l "root")) ∧
+    ((s.cpu c).l "cur" ≠ 0 ∧ (s.cpu c).l "cur" ∈ heldP (s.cpu c) ∧
+      1 ≤ s.g "vcnt" ((s.cpu c).l "cur")) ∧
+    ((s.cpu c).pc = 454 → (s.cpu c).l "dir" ≠ 0 ∧ (s.cpu c).l "dir" ∈ heldP (s.cpu c) ∧
+      1 ≤ s.g "vcnt" ((s.cpu c).l "dir")) := by
+  have hl := (inv_reach h).loc c
+  have hr1 : 446 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 584 := by omega
+  have hr2 : 450 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 564 := by omega
+  have m1 : (s.cpu c).l "root" ∈ heldP (s.cpu c) := by simp [heldP, hr1]
+  have m2 : (s.cpu c).l "cur" ∈ heldP (s.cpu c) := by simp [heldP, hr2]
+  refine ⟨⟨hl.rootNZ (by omega), m1, held_live h c (hl.rootNZ (by omega)) (by simp [heldV, m1])⟩,
+    ⟨hl.curNZ (by omega), m2, held_live h c (hl.curNZ (by omega)) (by simp [heldV, m2])⟩, fun h454 => ?_⟩
+  have m3 : (s.cpu c).l "dir" ∈ heldP (s.cpu c) := by simp [heldP, h454]
+  exact ⟨hl.dirNZ (by omega), m3, held_live h c (hl.dirNZ (by omega)) (by simp [heldV, m3])⟩
+
+/-- **What vfs_path_of leaves**: where it returns (596), the CPU
+holds nothing of its: every reference it took, to the root, to the
+vnode and up its loop, is put, on every path, and the caller's own
+is still in its hand. -/
+theorem path_result {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hp : (s.cpu c).pc = 596) :
+    heldV (s.cpu c) = [(s.cpu c).l "hv"] ∧ (s.cpu c).l "hv" ≠ 0 ∧
+      1 ≤ s.g "vcnt" ((s.cpu c).l "hv") := by
+  have hl := (inv_reach h).loc c
+  have e : heldV (s.cpu c) = [(s.cpu c).l "hv"] := by
+    simp [heldV, heldL, heldW1, heldW2, heldP, putHeld, hp]
+  exact ⟨e, hl.hvNZ (by omega), held_live h c (hl.hvNZ (by omega)) (by simp [e])⟩
 
 /-! ## Files -/
 
@@ -430,9 +519,9 @@ theorem step_frame {p : List Instr} {s : Sys n} {k : Fin n} {v : Nat} {w : Strin
 /-- Whether the instruction at `p` writes a word of `w`. -/
 def wr (w : String) (p : Nat) : Bool := ((progL[p]?).map (writesW w)).getD false
 
-theorem fv_tab : ∀ p, p < 440 → p = 62 ∨ p = 75 ∨ p = 142 ∨ wr "fv" p = false := by decide +kernel
-theorem mroot_tab : ∀ p, p < 440 → p = 210 ∨ wr "mroot" p = false := by decide +kernel
-theorem mcov_tab : ∀ p, p < 440 → p = 209 ∨ wr "mcov" p = false := by decide +kernel
+theorem fv_tab : ∀ p, p < 598 → p = 62 ∨ p = 75 ∨ p = 142 ∨ wr "fv" p = false := by decide +kernel
+theorem mroot_tab : ∀ p, p < 598 → p = 210 ∨ wr "mroot" p = false := by decide +kernel
+theorem mcov_tab : ∀ p, p < 598 → p = 209 ∨ wr "mcov" p = false := by decide +kernel
 
 theorem wr_frame {s : Sys n} {k : Fin n} {v : Nat} {w : String} (h : wr w (s.cpu k).pc = false) (i : Nat) :
     (step prog s k v).g w i = s.g w i := by
@@ -440,9 +529,9 @@ theorem wr_frame {s : Sys n} {k : Fin n} {v : Nat} {w : String} (h : wr w (s.cpu
   rw [prog_eq] at hins
   simpa [wr, hins] using h
 
-theorem progL_length : (progL).length = 440 := by decide +kernel
+theorem progL_length : (progL).length = 598 := by decide +kernel
 
-theorem wr_off {w : String} {p : Nat} (hp : 440 ≤ p) : wr w p = false := by
+theorem wr_off {w : String} {p : Nat} (hp : 598 ≤ p) : wr w p = false := by
   have : progL[p]? = none := List.getElem?_eq_none (by rw [progL_length]; exact hp)
   simp [wr, this]
 
@@ -473,7 +562,7 @@ theorem fv_by_stake {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (v f : N
       simp [Store.set_def, hf])
     rw [ef]; exact stake_tearB (Or.inr (Or.inr (by omega)))
   · exfalso; apply hne
-    by_cases hlt : (s.cpu k).pc < 440
+    by_cases hlt : (s.cpu k).pc < 598
     · exact wr_frame (by have := fv_tab _ hlt; simp_all) f
     · exact wr_frame (wr_off (by omega)) f
 
@@ -490,7 +579,7 @@ theorem mroot_for_good {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (v m 
     have hne : m ≠ (s.cpu k).l "nm" := fun e => hnz (e ▸ z)
     step_simp h210 prog_eq with [progL]
     simp [Store.set_def, hne]
-  · by_cases hlt : (s.cpu k).pc < 440
+  · by_cases hlt : (s.cpu k).pc < 598
     · exact wr_frame (by have := mroot_tab _ hlt; simp_all) m
     · exact wr_frame (wr_off (by omega)) m
 
@@ -506,7 +595,7 @@ theorem mcov_for_good {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (v m :
     have hne : m ≠ (s.cpu k).l "nm" := fun e => hnz (e ▸ z)
     step_simp h209 prog_eq with [progL]
     simp [Store.set_def, hne]
-  · by_cases hlt : (s.cpu k).pc < 440
+  · by_cases hlt : (s.cpu k).pc < 598
     · exact wr_frame (by have := mcov_tab _ hlt; simp_all) m
     · exact wr_frame (wr_off (by omega)) m
 
@@ -549,38 +638,39 @@ theorem mount_live_tso {T : SysT n} (h : ReachT prog (initT n) T) (x : Nat) (hx 
 theorem get_live_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n) :
     (((T.cpu c).pc = 15 ∨ (T.cpu c).pc = 61) → 1 ≤ T.g "vcnt" ((T.cpu c).l "v")) ∧
     ((T.cpu c).pc = 180 → 1 ≤ T.g "vcnt" ((T.cpu c).l "at")) ∧
-    ((T.cpu c).pc = 272 → 1 ≤ T.g "vcnt" ((T.cpu c).l "root")) ∧
-    (((T.cpu c).pc = 242 ∨ (T.cpu c).pc = 257) → 1 ≤ T.g "vcnt" ((T.cpu c).l "start")) ∧
-    (((T.cpu c).pc = 162 ∨ (T.cpu c).pc = 217 ∨ (T.cpu c).pc = 227 ∨ (T.cpu c).pc = 252 ∨
-        (T.cpu c).pc = 333 ∨ (T.cpu c).pc = 374) →
+    ((T.cpu c).pc = 273 → 1 ≤ T.g "vcnt" ((T.cpu c).l "root")) ∧
+    (((T.cpu c).pc = 243 ∨ (T.cpu c).pc = 258) → 1 ≤ T.g "vcnt" ((T.cpu c).l "start")) ∧
+    (((T.cpu c).pc = 162 ∨ (T.cpu c).pc = 217 ∨ (T.cpu c).pc = 227 ∨ (T.cpu c).pc = 253 ∨
+        (T.cpu c).pc = 334 ∨ (T.cpu c).pc = 375 ∨ (T.cpu c).pc = 478 ∨ (T.cpu c).pc = 519) →
       (T.cpu c).l "x" ≠ 0 ∧ 1 ≤ T.g "vcnt" ((T.cpu c).l "x")) :=
   get_live (vnode_tso h).1 c
 
 theorem put_live_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n) :
-    ((putHeld (T.cpu c) 36 ∨ putHeld (T.cpu c) 426) → 1 ≤ T.g "vcnt" ((T.cpu c).l "v")) ∧
-    (putHeld (T.cpu c) 412 → 1 ≤ T.g "vcnt" ((T.cpu c).l "root")) ∧
+    ((putHeld (T.cpu c) 36 ∨ putHeld (T.cpu c) 427) → 1 ≤ T.g "vcnt" ((T.cpu c).l "v")) ∧
+    ((putHeld (T.cpu c) 413 ∨ putHeld (T.cpu c) 585) → 1 ≤ T.g "vcnt" ((T.cpu c).l "root")) ∧
     ((putHeld (T.cpu c) 77 ∨ putHeld (T.cpu c) 144) → 1 ≤ T.g "vcnt" ((T.cpu c).l "x")) ∧
     (putHeld (T.cpu c) 195 → 1 ≤ T.g "vcnt" ((T.cpu c).l "at")) ∧
-    ((putHeld (T.cpu c) 263 ∨ putHeld (T.cpu c) 283 ∨ putHeld (T.cpu c) 296) →
-      1 ≤ T.g "vcnt" ((T.cpu c).l "cur")) ∧
-    ((putHeld (T.cpu c) 311 ∨ putHeld (T.cpu c) 337 ∨ putHeld (T.cpu c) 358) →
-      1 ≤ T.g "vcnt" ((T.cpu c).l "dir")) ∧
-    ((putHeld (T.cpu c) 378 ∨ putHeld (T.cpu c) 396) → 1 ≤ T.g "vcnt" ((T.cpu c).l "w")) :=
+    ((putHeld (T.cpu c) 264 ∨ putHeld (T.cpu c) 284 ∨ putHeld (T.cpu c) 297 ∨ putHeld (T.cpu c) 565 ∨
+        putHeld (T.cpu c) 576) → 1 ≤ T.g "vcnt" ((T.cpu c).l "cur")) ∧
+    ((putHeld (T.cpu c) 312 ∨ putHeld (T.cpu c) 338 ∨ putHeld (T.cpu c) 359 ∨ putHeld (T.cpu c) 456 ∨
+        putHeld (T.cpu c) 482 ∨ putHeld (T.cpu c) 503) → 1 ≤ T.g "vcnt" ((T.cpu c).l "dir")) ∧
+    ((putHeld (T.cpu c) 379 ∨ putHeld (T.cpu c) 397 ∨ putHeld (T.cpu c) 523 ∨ putHeld (T.cpu c) 540 ∨
+        putHeld (T.cpu c) 553) → 1 ≤ T.g "vcnt" ((T.cpu c).l "w")) :=
   put_live (vnode_tso h).1 c
 
 theorem lookup_holds_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n)
-    (hp : 352 ≤ (T.cpu c).pc ∧ (T.cpu c).pc ≤ 357) :
+    (hp : 353 ≤ (T.cpu c).pc ∧ (T.cpu c).pc ≤ 358) :
     (T.cpu c).l "dir" ≠ 0 ∧ (T.cpu c).l "dir" ∈ heldV (T.cpu c) ∧ 1 ≤ T.g "vcnt" ((T.cpu c).l "dir") :=
   lookup_holds (vnode_tso h).1 c hp
 
-theorem walk_result_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n) (hp : (T.cpu c).pc = 412) :
+theorem walk_result_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n) (hp : (T.cpu c).pc = 413) :
     heldW1 (T.cpu c) = [] ∧
     ((T.cpu c).l "r" = 0 → (T.cpu c).l "w" ≠ 0 ∧ heldW2 (T.cpu c) = [(T.cpu c).l "w"] ∧
       1 ≤ T.g "vcnt" ((T.cpu c).l "w")) ∧
     ((T.cpu c).l "r" ≠ 0 → heldW2 (T.cpu c) = []) :=
   walk_result (vnode_tso h).1 c hp
 
-theorem lookup_result_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n) (hp : (T.cpu c).pc = 423) :
+theorem lookup_result_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n) (hp : (T.cpu c).pc = 424) :
     heldL (T.cpu c) = [] ∧ heldW1 (T.cpu c) = [] ∧ (T.cpu c).l "ls" = (T.cpu c).l "hv" ∧
     ((T.cpu c).l "r" = 0 → (T.cpu c).l "w" ≠ 0 ∧ heldW2 (T.cpu c) = [(T.cpu c).l "w"] ∧
       1 ≤ T.g "vcnt" ((T.cpu c).l "w")) ∧
@@ -596,6 +686,27 @@ theorem teardown_alone_tso {T : SysT n} (h : ReachT prog (initT n) T) (k : Fin n
     T.g "fext" t = 0 ∧ ∀ c, c ≠ k → (heldF (T.cpu c)).count t = 0 ∧ ¬ fstake (T.cpu c) t :=
   teardown_alone (vnode_tso h).1 k t hs
 
+theorem path_step_held_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n)
+    (hp : 454 ≤ (T.cpu c).pc ∧ (T.cpu c).pc ≤ 534) :
+    ((T.cpu c).l "root" ≠ 0 ∧ (T.cpu c).l "root" ∈ heldP (T.cpu c) ∧
+      1 ≤ T.g "vcnt" ((T.cpu c).l "root")) ∧
+    ((T.cpu c).l "cur" ≠ 0 ∧ (T.cpu c).l "cur" ∈ heldP (T.cpu c) ∧
+      1 ≤ T.g "vcnt" ((T.cpu c).l "cur")) ∧
+    ((T.cpu c).pc = 454 → (T.cpu c).l "dir" ≠ 0 ∧ (T.cpu c).l "dir" ∈ heldP (T.cpu c) ∧
+      1 ≤ T.g "vcnt" ((T.cpu c).l "dir")) :=
+  path_step_held (vnode_tso h).1 c hp
+
+theorem path_result_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n) (hp : (T.cpu c).pc = 596) :
+    heldV (T.cpu c) = [(T.cpu c).l "hv"] ∧ (T.cpu c).l "hv" ≠ 0 ∧
+      1 ≤ T.g "vcnt" ((T.cpu c).l "hv") :=
+  path_result (vnode_tso h).1 c hp
+
+/-- info: 'Files.Vn.path_step_held' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms path_step_held
+/-- info: 'Files.Vn.path_result' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms path_result
+/-- info: 'Files.Vn.path_get_live' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms path_get_live
 /-- info: 'Files.Vn.vnode_count' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms vnode_count
 /-- info: 'Files.Vn.freed_unnamed' depends on axioms: [propext, Classical.choice, Quot.sound] -/

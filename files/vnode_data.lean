@@ -50,11 +50,11 @@ def mfillF : Fm :=
 theorem mfill_fm (c : Cpu) (t : Nat) : mfillF.eval t c = mfill c := rfl
 
 def rdRootF : Fm :=
-  .pc (fun p => p = 216 ∨ p = 217 ∨ p = 251 ∨ p = 252 ∨ p = 373 ∨ p = 374) (fun _ => inferInstance)
+  .pc (fun p => p = 216 ∨ p = 217 ∨ p = 252 ∨ p = 253 ∨ p = 374 ∨ p = 375 ∨ p = 518 ∨ p = 519) (fun _ => inferInstance)
 theorem rdRoot_fm (c : Cpu) (t : Nat) : rdRootF.eval t c = rdRoot c := rfl
 
 def rdCovF : Fm :=
-  .pc (fun p => p = 226 ∨ p = 227 ∨ p = 332 ∨ p = 333) (fun _ => inferInstance)
+  .pc (fun p => p = 226 ∨ p = 227 ∨ p = 333 ∨ p = 334 ∨ p = 477 ∨ p = 478) (fun _ => inferInstance)
 theorem rdCov_fm (c : Cpu) (t : Nat) : rdCovF.eval t c = rdCov c := rfl
 
 def putHeldF (b : Nat) : Fm :=
@@ -68,12 +68,12 @@ theorem fstake_fm (c : Cpu) (t : Nat) : fstakeF.eval t c = fstake c t := rfl
 /-! ## The clauses of `LocOK` -/
 
 def L_pcMax : Cl :=
-  ⟨.pc (fun p => ¬ (p ≤ 439)) (fun _ => inferInstance),
+  ⟨.pc (fun p => ¬ (p ≤ 597)) (fun _ => inferInstance),
    [], [], fun _ _ => False,
    fun _ _ _ _ _ _ _ h => h⟩
 
 def L_dead : Cl :=
-  ⟨.pc (fun p => ¬ (p ≠ 60 ∧ p ≠ 73 ∧ p ≠ 89 ∧ p ≠ 140 ∧ p ≠ 178 ∧ p ≠ 208 ∧ p ≠ 281 ∧ p ≠ 294 ∧ p ≠ 307 ∧ p ≠ 322 ∧ p ≠ 327 ∧ p ≠ 369 ∧ p ≠ 392 ∧ p ≠ 407 ∧ p ≠ 409)) (fun _ => inferInstance),
+  ⟨.pc (fun p => ¬ (p ≠ 60 ∧ p ≠ 73 ∧ p ≠ 89 ∧ p ≠ 140 ∧ p ≠ 178 ∧ p ≠ 208 ∧ p ≠ 282 ∧ p ≠ 295 ∧ p ≠ 308 ∧ p ≠ 323 ∧ p ≠ 328 ∧ p ≠ 370 ∧ p ≠ 393 ∧ p ≠ 408 ∧ p ≠ 410 ∧ p ≠ 467 ∧ p ≠ 472 ∧ p ≠ 514 ∧ p ≠ 537 ∧ p ≠ 550 ∧ p ≠ 564)) (fun _ => inferInstance),
    [], [], fun _ _ => False,
    fun _ _ _ _ _ _ _ h => h⟩
 
@@ -113,22 +113,22 @@ def L_mfC : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hl "mf" (by simp)] using h⟩
 
 def L_hvZ : Cl :=
-  ⟨.pc (fun p => ((4 ≤ p ∧ p ≤ 8) ∨ (21 ≤ p ∧ p ≤ 27) ∨ (159 ≤ p ∧ p ≤ 164) ∨ (214 ≤ p ∧ p ≤ 219) ∨ (224 ≤ p ∧ p ≤ 229) ∨ (426 ≤ p ∧ p ≤ 437))) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((4 ≤ p ∧ p ≤ 8) ∨ (21 ≤ p ∧ p ≤ 27) ∨ (159 ≤ p ∧ p ≤ 164) ∨ (214 ≤ p ∧ p ≤ 219) ∨ (224 ≤ p ∧ p ≤ 229) ∨ (427 ≤ p ∧ p ≤ 438))) (fun _ => inferInstance),
    ["hv"], [], fun _ c => c.l "hv" = 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "hv" (by simp)] using h⟩
 
 def L_hvNZ : Cl :=
-  ⟨.pc (fun p => ((14 ≤ p ∧ p ≤ 15) ∨ (34 ≤ p ∧ p ≤ 35) ∨ (49 ≤ p ∧ p ≤ 61))) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((14 ≤ p ∧ p ≤ 15) ∨ (34 ≤ p ∧ p ≤ 35) ∨ (49 ≤ p ∧ p ≤ 61) ∨ (442 ≤ p ∧ p ≤ 596))) (fun _ => inferInstance),
    ["hv"], [], fun _ c => c.l "hv" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "hv" (by simp)] using h⟩
 
 def L_vHv : Cl :=
-  ⟨.pc (fun p => (p = 15 ∨ p = 35 ∨ (50 ≤ p ∧ p ≤ 61) ∨ p = 425)) (fun _ => inferInstance),
+  ⟨.pc (fun p => (p = 15 ∨ p = 35 ∨ (50 ≤ p ∧ p ≤ 61) ∨ p = 426 ∨ (443 ≤ p ∧ p ≤ 594))) (fun _ => inferInstance),
    ["hv", "v"], [], fun _ c => c.l "v" = c.l "hv",
    fun g g' c c' hg hl hid h => by simpa only [hl "hv" (by simp), hl "v" (by simp)] using h⟩
 
 def L_vNZ : Cl :=
-  ⟨.pc (fun p => ((36 ≤ p ∧ p ≤ 41) ∨ (425 ≤ p ∧ p ≤ 431))) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((36 ≤ p ∧ p ≤ 41) ∨ (426 ≤ p ∧ p ≤ 432) ∨ (443 ≤ p ∧ p ≤ 448))) (fun _ => inferInstance),
    ["v"], [], fun _ c => c.l "v" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "v" (by simp)] using h⟩
 
@@ -173,7 +173,7 @@ def L_rNZ : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hl "r" (by simp)] using h⟩
 
 def L_xNZ : Cl :=
-  ⟨.pc (fun p => ((77 ≤ p ∧ p ≤ 82) ∨ (144 ≤ p ∧ p ≤ 149) ∨ p = 162 ∨ p = 217 ∨ p = 227 ∨ p = 252 ∨ p = 333 ∨ p = 374)) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((77 ≤ p ∧ p ≤ 82) ∨ (144 ≤ p ∧ p ≤ 149) ∨ p = 162 ∨ p = 217 ∨ p = 227 ∨ p = 253 ∨ p = 334 ∨ p = 375 ∨ p = 478 ∨ p = 519)) (fun _ => inferInstance),
    ["x"], [], fun _ c => c.l "x" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "x" (by simp)] using h⟩
 
@@ -208,84 +208,94 @@ def L_rRoot : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hl "r" (by simp), hl "root" (by simp)] using h⟩
 
 def L_lsHv : Cl :=
-  ⟨.pc (fun p => (233 ≤ p ∧ p ≤ 425)) (fun _ => inferInstance),
+  ⟨.pc (fun p => (234 ≤ p ∧ p ≤ 426)) (fun _ => inferInstance),
    ["hv", "ls"], [], fun _ c => c.l "ls" = c.l "hv",
    fun g g' c c' hg hl hid h => by simpa only [hl "hv" (by simp), hl "ls" (by simp)] using h⟩
 
 def L_lsNZ : Cl :=
-  ⟨.pc (fun p => ((241 ≤ p ∧ p ≤ 243) ∨ (424 ≤ p ∧ p ≤ 435))) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((242 ≤ p ∧ p ≤ 244) ∨ (425 ≤ p ∧ p ≤ 436))) (fun _ => inferInstance),
    ["ls"], [], fun _ c => c.l "ls" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "ls" (by simp)] using h⟩
 
 def L_rootNZ : Cl :=
-  ⟨.pc (fun p => ((240 ≤ p ∧ p ≤ 247) ∨ (256 ≤ p ∧ p ≤ 258) ∨ (260 ≤ p ∧ p ≤ 421))) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((241 ≤ p ∧ p ≤ 248) ∨ (257 ≤ p ∧ p ≤ 259) ∨ (261 ≤ p ∧ p ≤ 422) ∨ (448 ≤ p ∧ p ≤ 594))) (fun _ => inferInstance),
    ["root"], [], fun _ c => c.l "root" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "root" (by simp)] using h⟩
 
 def L_startNZ : Cl :=
-  ⟨.pc (fun p => ((242 ≤ p ∧ p ≤ 243) ∨ (246 ≤ p ∧ p ≤ 247) ∨ (257 ≤ p ∧ p ≤ 258) ∨ p = 260)) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((243 ≤ p ∧ p ≤ 244) ∨ (247 ≤ p ∧ p ≤ 248) ∨ (258 ≤ p ∧ p ≤ 259) ∨ p = 261)) (fun _ => inferInstance),
    ["start"], [], fun _ c => c.l "start" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "start" (by simp)] using h⟩
 
 def L_startNZ2 : Cl :=
-  ⟨.pc (fun p => (p = 248 ∨ p = 259)) (fun _ => inferInstance),
+  ⟨.pc (fun p => (p = 249 ∨ p = 260)) (fun _ => inferInstance),
    ["root", "start"], [], fun _ c => c.l "root" ≠ 0 → c.l "start" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "root" (by simp), hl "start" (by simp)] using h⟩
 
 def L_startLs : Cl :=
-  ⟨.pc (fun p => p = 242) (fun _ => inferInstance),
+  ⟨.pc (fun p => p = 243) (fun _ => inferInstance),
    ["ls", "start"], [], fun _ c => c.l "start" = c.l "ls",
    fun g g' c c' hg hl hid h => by simpa only [hl "ls" (by simp), hl "start" (by simp)] using h⟩
 
 def L_startRt : Cl :=
-  ⟨.pc (fun p => p = 257) (fun _ => inferInstance),
+  ⟨.pc (fun p => p = 258) (fun _ => inferInstance),
    ["root", "start"], [], fun _ c => c.l "start" = c.l "root",
    fun g g' c c' hg hl hid h => by simpa only [hl "root" (by simp), hl "start" (by simp)] using h⟩
 
 def L_curNZ : Cl :=
-  ⟨.pc (fun p => ((261 ≤ p ∧ p ≤ 268) ∨ (274 ≤ p ∧ p ≤ 278) ∨ (282 ≤ p ∧ p ≤ 288) ∨ (295 ≤ p ∧ p ≤ 301) ∨ p = 308 ∨ p = 411)) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((262 ≤ p ∧ p ≤ 269) ∨ (275 ≤ p ∧ p ≤ 279) ∨ (283 ≤ p ∧ p ≤ 289) ∨ (296 ≤ p ∧ p ≤ 302) ∨ p = 309 ∨ p = 412 ∨ (449 ≤ p ∧ p ≤ 584))) (fun _ => inferInstance),
    ["cur"], [], fun _ c => c.l "cur" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "cur" (by simp)] using h⟩
 
 def L_dirNZ : Cl :=
-  ⟨.pc (fun p => ((309 ≤ p ∧ p ≤ 316) ∨ (323 ≤ p ∧ p ≤ 324) ∨ (328 ≤ p ∧ p ≤ 342) ∨ (347 ≤ p ∧ p ≤ 363))) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((310 ≤ p ∧ p ≤ 317) ∨ (324 ≤ p ∧ p ≤ 325) ∨ (329 ≤ p ∧ p ≤ 343) ∨ (348 ≤ p ∧ p ≤ 364) ∨ (453 ≤ p ∧ p ≤ 461) ∨ (468 ≤ p ∧ p ≤ 469) ∨ (473 ≤ p ∧ p ≤ 487) ∨ (492 ≤ p ∧ p ≤ 508))) (fun _ => inferInstance),
    ["dir"], [], fun _ c => c.l "dir" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "dir" (by simp)] using h⟩
 
 def L_cNZ : Cl :=
-  ⟨.pc (fun p => ((337 ≤ p ∧ p ≤ 346) ∨ (378 ≤ p ∧ p ≤ 387))) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((338 ≤ p ∧ p ≤ 347) ∨ (379 ≤ p ∧ p ≤ 388) ∨ (482 ≤ p ∧ p ≤ 491) ∨ (523 ≤ p ∧ p ≤ 532))) (fun _ => inferInstance),
    ["c"], [], fun _ c => c.l "c" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "c" (by simp)] using h⟩
 
 def L_wNZ : Cl :=
-  ⟨.pc (fun p => ((279 ≤ p ∧ p ≤ 280) ∨ (325 ≤ p ∧ p ≤ 326) ∨ (354 ≤ p ∧ p ≤ 356) ∨ (370 ≤ p ∧ p ≤ 383) ∨ (388 ≤ p ∧ p ≤ 389) ∨ (393 ≤ p ∧ p ≤ 401) ∨ p = 408 ∨ p = 410)) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((280 ≤ p ∧ p ≤ 281) ∨ (326 ≤ p ∧ p ≤ 327) ∨ (355 ≤ p ∧ p ≤ 357) ∨ (371 ≤ p ∧ p ≤ 384) ∨ (389 ≤ p ∧ p ≤ 390) ∨ (394 ≤ p ∧ p ≤ 402) ∨ p = 409 ∨ p = 411 ∨ (470 ≤ p ∧ p ≤ 471) ∨ (499 ≤ p ∧ p ≤ 501) ∨ (515 ≤ p ∧ p ≤ 528) ∨ (533 ≤ p ∧ p ≤ 534) ∨ (538 ≤ p ∧ p ≤ 574))) (fun _ => inferInstance),
    ["w"], [], fun _ c => c.l "w" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "w" (by simp)] using h⟩
 
 def L_wZ : Cl :=
-  ⟨.pc (fun p => p = 357) (fun _ => inferInstance),
+  ⟨.pc (fun p => (p = 358 ∨ p = 502)) (fun _ => inferInstance),
    ["w"], [], fun _ c => c.l "w" = 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "w" (by simp)] using h⟩
 
 def L_rW : Cl :=
-  ⟨.pc (fun p => (356 ≤ p ∧ p ≤ 367)) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((357 ≤ p ∧ p ≤ 368) ∨ (501 ≤ p ∧ p ≤ 512))) (fun _ => inferInstance),
    ["r", "w"], [], fun _ c => c.l "r" ≠ 0 → c.l "w" = 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "r" (by simp), hl "w" (by simp)] using h⟩
 
 def L_wR : Cl :=
-  ⟨.pc (fun p => ((358 ≤ p ∧ p ≤ 367) ∨ p = 390 ∨ (412 ≤ p ∧ p ≤ 421) ∨ p = 423)) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((359 ≤ p ∧ p ≤ 368) ∨ p = 391 ∨ (413 ≤ p ∧ p ≤ 422) ∨ p = 424 ∨ (503 ≤ p ∧ p ≤ 512) ∨ p = 535)) (fun _ => inferInstance),
    ["r", "w"], [], fun _ c => c.l "r" = 0 → c.l "w" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "r" (by simp), hl "w" (by simp)] using h⟩
 
 def L_rNZ2 : Cl :=
-  ⟨.pc (fun p => (p = 293 ∨ p = 306 ∨ p = 321 ∨ p = 368 ∨ p = 391 ∨ p = 406)) (fun _ => inferInstance),
+  ⟨.pc (fun p => (p = 294 ∨ p = 307 ∨ p = 322 ∨ p = 369 ∨ p = 392 ∨ p = 407 ∨ p = 466 ∨ p = 513)) (fun _ => inferInstance),
    ["r"], [], fun _ c => c.l "r" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "r" (by simp)] using h⟩
 
 def L_rZ : Cl :=
-  ⟨.pc (fun p => (p = 280 ∨ p = 326 ∨ (370 ≤ p ∧ p ≤ 389) ∨ (393 ≤ p ∧ p ≤ 404) ∨ p = 408 ∨ p = 437)) (fun _ => inferInstance),
+  ⟨.pc (fun p => (p = 281 ∨ p = 327 ∨ (371 ≤ p ∧ p ≤ 390) ∨ (394 ≤ p ∧ p ≤ 405) ∨ p = 409 ∨ p = 438 ∨ p = 471 ∨ (515 ≤ p ∧ p ≤ 534))) (fun _ => inferInstance),
    ["r"], [], fun _ c => c.l "r" = 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "r" (by simp)] using h⟩
+
+def L_curV : Cl :=
+  ⟨.pc (fun p => p = 449) (fun _ => inferInstance),
+   ["cur", "v"], [], fun _ c => c.l "cur" = c.l "v",
+   fun g g' c c' hg hl hid h => by simpa only [hl "cur" (by simp), hl "v" (by simp)] using h⟩
+
+def L_dirCur : Cl :=
+  ⟨.pc (fun p => p = 453) (fun _ => inferInstance),
+   ["cur", "dir"], [], fun _ c => c.l "dir" = c.l "cur",
+   fun g g' c c' hg hl hid h => by simpa only [hl "cur" (by simp), hl "dir" (by simp)] using h⟩
 
 /-! ## The clauses of `GlobOK` -/
 
@@ -355,12 +365,12 @@ def G_rdC : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hg "mcov" (by simp), hl "m" (by simp), hl "x" (by simp)] using h⟩
 
 def locCl : List Cl :=
-  [L_pcMax, L_dead, L_bNf, L_bF, L_bHf, L_bNm, L_bM, L_mfB, L_mfC, L_hvZ, L_hvNZ, L_vHv, L_vNZ, L_eNZ, L_hfZ, L_hfNZ, L_fHf, L_fNZ, L_ntNZ, L_ntZ, L_rNZ, L_xNZ, L_atHv, L_atNZ, L_nmNZ, L_nmZ, L_rootZ, L_rRoot, L_lsHv, L_lsNZ, L_rootNZ, L_startNZ, L_startNZ2, L_startLs, L_startRt, L_curNZ, L_dirNZ, L_cNZ, L_wNZ, L_wZ, L_rW, L_wR, L_rNZ2, L_rZ]
+  [L_pcMax, L_dead, L_bNf, L_bF, L_bHf, L_bNm, L_bM, L_mfB, L_mfC, L_hvZ, L_hvNZ, L_vHv, L_vNZ, L_eNZ, L_hfZ, L_hfNZ, L_fHf, L_fNZ, L_ntNZ, L_ntZ, L_rNZ, L_xNZ, L_atHv, L_atNZ, L_nmNZ, L_nmZ, L_rootZ, L_rRoot, L_lsHv, L_lsNZ, L_rootNZ, L_startNZ, L_startNZ2, L_startLs, L_startRt, L_curNZ, L_dirNZ, L_cNZ, L_wNZ, L_wZ, L_rW, L_wR, L_rNZ2, L_rZ, L_curV, L_dirCur]
 
 theorem L_pcMax_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 0 = (¬ (c.pc ≤ 439) → False) := rfl
+    OblAt g c locCl 0 = (¬ (c.pc ≤ 597) → False) := rfl
 theorem L_dead_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 1 = (¬ (c.pc ≠ 60 ∧ c.pc ≠ 73 ∧ c.pc ≠ 89 ∧ c.pc ≠ 140 ∧ c.pc ≠ 178 ∧ c.pc ≠ 208 ∧ c.pc ≠ 281 ∧ c.pc ≠ 294 ∧ c.pc ≠ 307 ∧ c.pc ≠ 322 ∧ c.pc ≠ 327 ∧ c.pc ≠ 369 ∧ c.pc ≠ 392 ∧ c.pc ≠ 407 ∧ c.pc ≠ 409) → False) := rfl
+    OblAt g c locCl 1 = (¬ (c.pc ≠ 60 ∧ c.pc ≠ 73 ∧ c.pc ≠ 89 ∧ c.pc ≠ 140 ∧ c.pc ≠ 178 ∧ c.pc ≠ 208 ∧ c.pc ≠ 282 ∧ c.pc ≠ 295 ∧ c.pc ≠ 308 ∧ c.pc ≠ 323 ∧ c.pc ≠ 328 ∧ c.pc ≠ 370 ∧ c.pc ≠ 393 ∧ c.pc ≠ 408 ∧ c.pc ≠ 410 ∧ c.pc ≠ 467 ∧ c.pc ≠ 472 ∧ c.pc ≠ 514 ∧ c.pc ≠ 537 ∧ c.pc ≠ 550 ∧ c.pc ≠ 564) → False) := rfl
 theorem L_bNf_at (g : Store) (c : Cpu) :
     OblAt g c locCl 2 = (True → c.l "nf" ≤ NF) := rfl
 theorem L_bF_at (g : Store) (c : Cpu) :
@@ -376,13 +386,13 @@ theorem L_mfB_at (g : Store) (c : Cpu) :
 theorem L_mfC_at (g : Store) (c : Cpu) :
     OblAt g c locCl 8 = (c.pc = 118 → c.l "mf" < NF) := rfl
 theorem L_hvZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 9 = (((4 ≤ c.pc ∧ c.pc ≤ 8) ∨ (21 ≤ c.pc ∧ c.pc ≤ 27) ∨ (159 ≤ c.pc ∧ c.pc ≤ 164) ∨ (214 ≤ c.pc ∧ c.pc ≤ 219) ∨ (224 ≤ c.pc ∧ c.pc ≤ 229) ∨ (426 ≤ c.pc ∧ c.pc ≤ 437)) → c.l "hv" = 0) := rfl
+    OblAt g c locCl 9 = (((4 ≤ c.pc ∧ c.pc ≤ 8) ∨ (21 ≤ c.pc ∧ c.pc ≤ 27) ∨ (159 ≤ c.pc ∧ c.pc ≤ 164) ∨ (214 ≤ c.pc ∧ c.pc ≤ 219) ∨ (224 ≤ c.pc ∧ c.pc ≤ 229) ∨ (427 ≤ c.pc ∧ c.pc ≤ 438)) → c.l "hv" = 0) := rfl
 theorem L_hvNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 10 = (((14 ≤ c.pc ∧ c.pc ≤ 15) ∨ (34 ≤ c.pc ∧ c.pc ≤ 35) ∨ (49 ≤ c.pc ∧ c.pc ≤ 61)) → c.l "hv" ≠ 0) := rfl
+    OblAt g c locCl 10 = (((14 ≤ c.pc ∧ c.pc ≤ 15) ∨ (34 ≤ c.pc ∧ c.pc ≤ 35) ∨ (49 ≤ c.pc ∧ c.pc ≤ 61) ∨ (442 ≤ c.pc ∧ c.pc ≤ 596)) → c.l "hv" ≠ 0) := rfl
 theorem L_vHv_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 11 = ((c.pc = 15 ∨ c.pc = 35 ∨ (50 ≤ c.pc ∧ c.pc ≤ 61) ∨ c.pc = 425) → c.l "v" = c.l "hv") := rfl
+    OblAt g c locCl 11 = ((c.pc = 15 ∨ c.pc = 35 ∨ (50 ≤ c.pc ∧ c.pc ≤ 61) ∨ c.pc = 426 ∨ (443 ≤ c.pc ∧ c.pc ≤ 594)) → c.l "v" = c.l "hv") := rfl
 theorem L_vNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 12 = (((36 ≤ c.pc ∧ c.pc ≤ 41) ∨ (425 ≤ c.pc ∧ c.pc ≤ 431)) → c.l "v" ≠ 0) := rfl
+    OblAt g c locCl 12 = (((36 ≤ c.pc ∧ c.pc ≤ 41) ∨ (426 ≤ c.pc ∧ c.pc ≤ 432) ∨ (443 ≤ c.pc ∧ c.pc ≤ 448)) → c.l "v" ≠ 0) := rfl
 theorem L_eNZ_at (g : Store) (c : Cpu) :
     OblAt g c locCl 13 = ((c.pc = 25 ∨ c.pc = 121) → c.l "e" ≠ 0) := rfl
 theorem L_hfZ_at (g : Store) (c : Cpu) :
@@ -400,7 +410,7 @@ theorem L_ntZ_at (g : Store) (c : Cpu) :
 theorem L_rNZ_at (g : Store) (c : Cpu) :
     OblAt g c locCl 20 = ((65 ≤ c.pc ∧ c.pc ≤ 88) → c.l "r" ≠ 0) := rfl
 theorem L_xNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 21 = (((77 ≤ c.pc ∧ c.pc ≤ 82) ∨ (144 ≤ c.pc ∧ c.pc ≤ 149) ∨ c.pc = 162 ∨ c.pc = 217 ∨ c.pc = 227 ∨ c.pc = 252 ∨ c.pc = 333 ∨ c.pc = 374) → c.l "x" ≠ 0) := rfl
+    OblAt g c locCl 21 = (((77 ≤ c.pc ∧ c.pc ≤ 82) ∨ (144 ≤ c.pc ∧ c.pc ≤ 149) ∨ c.pc = 162 ∨ c.pc = 217 ∨ c.pc = 227 ∨ c.pc = 253 ∨ c.pc = 334 ∨ c.pc = 375 ∨ c.pc = 478 ∨ c.pc = 519) → c.l "x" ≠ 0) := rfl
 theorem L_atHv_at (g : Store) (c : Cpu) :
     OblAt g c locCl 22 = ((169 ≤ c.pc ∧ c.pc ≤ 180) → c.l "at" = c.l "hv") := rfl
 theorem L_atNZ_at (g : Store) (c : Cpu) :
@@ -414,37 +424,41 @@ theorem L_rootZ_at (g : Store) (c : Cpu) :
 theorem L_rRoot_at (g : Store) (c : Cpu) :
     OblAt g c locCl 27 = (c.pc = 193 → c.l "r" ≠ 0 → c.l "root" = 0) := rfl
 theorem L_lsHv_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 28 = ((233 ≤ c.pc ∧ c.pc ≤ 425) → c.l "ls" = c.l "hv") := rfl
+    OblAt g c locCl 28 = ((234 ≤ c.pc ∧ c.pc ≤ 426) → c.l "ls" = c.l "hv") := rfl
 theorem L_lsNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 29 = (((241 ≤ c.pc ∧ c.pc ≤ 243) ∨ (424 ≤ c.pc ∧ c.pc ≤ 435)) → c.l "ls" ≠ 0) := rfl
+    OblAt g c locCl 29 = (((242 ≤ c.pc ∧ c.pc ≤ 244) ∨ (425 ≤ c.pc ∧ c.pc ≤ 436)) → c.l "ls" ≠ 0) := rfl
 theorem L_rootNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 30 = (((240 ≤ c.pc ∧ c.pc ≤ 247) ∨ (256 ≤ c.pc ∧ c.pc ≤ 258) ∨ (260 ≤ c.pc ∧ c.pc ≤ 421)) → c.l "root" ≠ 0) := rfl
+    OblAt g c locCl 30 = (((241 ≤ c.pc ∧ c.pc ≤ 248) ∨ (257 ≤ c.pc ∧ c.pc ≤ 259) ∨ (261 ≤ c.pc ∧ c.pc ≤ 422) ∨ (448 ≤ c.pc ∧ c.pc ≤ 594)) → c.l "root" ≠ 0) := rfl
 theorem L_startNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 31 = (((242 ≤ c.pc ∧ c.pc ≤ 243) ∨ (246 ≤ c.pc ∧ c.pc ≤ 247) ∨ (257 ≤ c.pc ∧ c.pc ≤ 258) ∨ c.pc = 260) → c.l "start" ≠ 0) := rfl
+    OblAt g c locCl 31 = (((243 ≤ c.pc ∧ c.pc ≤ 244) ∨ (247 ≤ c.pc ∧ c.pc ≤ 248) ∨ (258 ≤ c.pc ∧ c.pc ≤ 259) ∨ c.pc = 261) → c.l "start" ≠ 0) := rfl
 theorem L_startNZ2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 32 = ((c.pc = 248 ∨ c.pc = 259) → c.l "root" ≠ 0 → c.l "start" ≠ 0) := rfl
+    OblAt g c locCl 32 = ((c.pc = 249 ∨ c.pc = 260) → c.l "root" ≠ 0 → c.l "start" ≠ 0) := rfl
 theorem L_startLs_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 33 = (c.pc = 242 → c.l "start" = c.l "ls") := rfl
+    OblAt g c locCl 33 = (c.pc = 243 → c.l "start" = c.l "ls") := rfl
 theorem L_startRt_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 34 = (c.pc = 257 → c.l "start" = c.l "root") := rfl
+    OblAt g c locCl 34 = (c.pc = 258 → c.l "start" = c.l "root") := rfl
 theorem L_curNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 35 = (((261 ≤ c.pc ∧ c.pc ≤ 268) ∨ (274 ≤ c.pc ∧ c.pc ≤ 278) ∨ (282 ≤ c.pc ∧ c.pc ≤ 288) ∨ (295 ≤ c.pc ∧ c.pc ≤ 301) ∨ c.pc = 308 ∨ c.pc = 411) → c.l "cur" ≠ 0) := rfl
+    OblAt g c locCl 35 = (((262 ≤ c.pc ∧ c.pc ≤ 269) ∨ (275 ≤ c.pc ∧ c.pc ≤ 279) ∨ (283 ≤ c.pc ∧ c.pc ≤ 289) ∨ (296 ≤ c.pc ∧ c.pc ≤ 302) ∨ c.pc = 309 ∨ c.pc = 412 ∨ (449 ≤ c.pc ∧ c.pc ≤ 584)) → c.l "cur" ≠ 0) := rfl
 theorem L_dirNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 36 = (((309 ≤ c.pc ∧ c.pc ≤ 316) ∨ (323 ≤ c.pc ∧ c.pc ≤ 324) ∨ (328 ≤ c.pc ∧ c.pc ≤ 342) ∨ (347 ≤ c.pc ∧ c.pc ≤ 363)) → c.l "dir" ≠ 0) := rfl
+    OblAt g c locCl 36 = (((310 ≤ c.pc ∧ c.pc ≤ 317) ∨ (324 ≤ c.pc ∧ c.pc ≤ 325) ∨ (329 ≤ c.pc ∧ c.pc ≤ 343) ∨ (348 ≤ c.pc ∧ c.pc ≤ 364) ∨ (453 ≤ c.pc ∧ c.pc ≤ 461) ∨ (468 ≤ c.pc ∧ c.pc ≤ 469) ∨ (473 ≤ c.pc ∧ c.pc ≤ 487) ∨ (492 ≤ c.pc ∧ c.pc ≤ 508)) → c.l "dir" ≠ 0) := rfl
 theorem L_cNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 37 = (((337 ≤ c.pc ∧ c.pc ≤ 346) ∨ (378 ≤ c.pc ∧ c.pc ≤ 387)) → c.l "c" ≠ 0) := rfl
+    OblAt g c locCl 37 = (((338 ≤ c.pc ∧ c.pc ≤ 347) ∨ (379 ≤ c.pc ∧ c.pc ≤ 388) ∨ (482 ≤ c.pc ∧ c.pc ≤ 491) ∨ (523 ≤ c.pc ∧ c.pc ≤ 532)) → c.l "c" ≠ 0) := rfl
 theorem L_wNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 38 = (((279 ≤ c.pc ∧ c.pc ≤ 280) ∨ (325 ≤ c.pc ∧ c.pc ≤ 326) ∨ (354 ≤ c.pc ∧ c.pc ≤ 356) ∨ (370 ≤ c.pc ∧ c.pc ≤ 383) ∨ (388 ≤ c.pc ∧ c.pc ≤ 389) ∨ (393 ≤ c.pc ∧ c.pc ≤ 401) ∨ c.pc = 408 ∨ c.pc = 410) → c.l "w" ≠ 0) := rfl
+    OblAt g c locCl 38 = (((280 ≤ c.pc ∧ c.pc ≤ 281) ∨ (326 ≤ c.pc ∧ c.pc ≤ 327) ∨ (355 ≤ c.pc ∧ c.pc ≤ 357) ∨ (371 ≤ c.pc ∧ c.pc ≤ 384) ∨ (389 ≤ c.pc ∧ c.pc ≤ 390) ∨ (394 ≤ c.pc ∧ c.pc ≤ 402) ∨ c.pc = 409 ∨ c.pc = 411 ∨ (470 ≤ c.pc ∧ c.pc ≤ 471) ∨ (499 ≤ c.pc ∧ c.pc ≤ 501) ∨ (515 ≤ c.pc ∧ c.pc ≤ 528) ∨ (533 ≤ c.pc ∧ c.pc ≤ 534) ∨ (538 ≤ c.pc ∧ c.pc ≤ 574)) → c.l "w" ≠ 0) := rfl
 theorem L_wZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 39 = (c.pc = 357 → c.l "w" = 0) := rfl
+    OblAt g c locCl 39 = ((c.pc = 358 ∨ c.pc = 502) → c.l "w" = 0) := rfl
 theorem L_rW_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 40 = ((356 ≤ c.pc ∧ c.pc ≤ 367) → c.l "r" ≠ 0 → c.l "w" = 0) := rfl
+    OblAt g c locCl 40 = (((357 ≤ c.pc ∧ c.pc ≤ 368) ∨ (501 ≤ c.pc ∧ c.pc ≤ 512)) → c.l "r" ≠ 0 → c.l "w" = 0) := rfl
 theorem L_wR_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 41 = (((358 ≤ c.pc ∧ c.pc ≤ 367) ∨ c.pc = 390 ∨ (412 ≤ c.pc ∧ c.pc ≤ 421) ∨ c.pc = 423) → c.l "r" = 0 → c.l "w" ≠ 0) := rfl
+    OblAt g c locCl 41 = (((359 ≤ c.pc ∧ c.pc ≤ 368) ∨ c.pc = 391 ∨ (413 ≤ c.pc ∧ c.pc ≤ 422) ∨ c.pc = 424 ∨ (503 ≤ c.pc ∧ c.pc ≤ 512) ∨ c.pc = 535) → c.l "r" = 0 → c.l "w" ≠ 0) := rfl
 theorem L_rNZ2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 42 = ((c.pc = 293 ∨ c.pc = 306 ∨ c.pc = 321 ∨ c.pc = 368 ∨ c.pc = 391 ∨ c.pc = 406) → c.l "r" ≠ 0) := rfl
+    OblAt g c locCl 42 = ((c.pc = 294 ∨ c.pc = 307 ∨ c.pc = 322 ∨ c.pc = 369 ∨ c.pc = 392 ∨ c.pc = 407 ∨ c.pc = 466 ∨ c.pc = 513) → c.l "r" ≠ 0) := rfl
 theorem L_rZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 43 = ((c.pc = 280 ∨ c.pc = 326 ∨ (370 ≤ c.pc ∧ c.pc ≤ 389) ∨ (393 ≤ c.pc ∧ c.pc ≤ 404) ∨ c.pc = 408 ∨ c.pc = 437) → c.l "r" = 0) := rfl
+    OblAt g c locCl 43 = ((c.pc = 281 ∨ c.pc = 327 ∨ (371 ≤ c.pc ∧ c.pc ≤ 390) ∨ (394 ≤ c.pc ∧ c.pc ≤ 405) ∨ c.pc = 409 ∨ c.pc = 438 ∨ c.pc = 471 ∨ (515 ≤ c.pc ∧ c.pc ≤ 534)) → c.l "r" = 0) := rfl
+theorem L_curV_at (g : Store) (c : Cpu) :
+    OblAt g c locCl 44 = (c.pc = 449 → c.l "cur" = c.l "v") := rfl
+theorem L_dirCur_at (g : Store) (c : Cpu) :
+    OblAt g c locCl 45 = (c.pc = 453 → c.l "dir" = c.l "cur") := rfl
 
 def globCl : List Cl :=
   [G_alT, G_flRefs, G_fr0, G_tdTopA, G_tdZA, G_tdTopB, G_tdZB, G_rdF, G_mT, G_mC0, G_mR0, G_rdR, G_rdC]
@@ -477,11 +491,11 @@ theorem G_rdC_at (g : Store) (c : Cpu) :
     OblAt g c globCl 12 = (rdCov c → c.l "x" ≠ 0 → g "mcov" (c.l "m") = c.l "x") := rfl
 
 theorem LocOK.all {c : Cpu} (h : LocOK c) (g : Store) : AllCl g c locCl :=
-  ⟨fun hn => hn h.pcMax, ⟨fun hn => hn h.dead, ⟨fun _ => h.bNf, ⟨fun _ => h.bF, ⟨fun _ => h.bHf, ⟨fun _ => h.bNm, ⟨fun _ => h.bM, ⟨h.mfB, ⟨h.mfC, ⟨h.hvZ, ⟨h.hvNZ, ⟨h.vHv, ⟨h.vNZ, ⟨h.eNZ, ⟨h.hfZ, ⟨h.hfNZ, ⟨h.fHf, ⟨h.fNZ, ⟨h.ntNZ, ⟨h.ntZ, ⟨h.rNZ, ⟨h.xNZ, ⟨h.atHv, ⟨h.atNZ, ⟨h.nmNZ, ⟨h.nmZ, ⟨h.rootZ, ⟨h.rRoot, ⟨h.lsHv, ⟨h.lsNZ, ⟨h.rootNZ, ⟨h.startNZ, ⟨h.startNZ2, ⟨h.startLs, ⟨h.startRt, ⟨h.curNZ, ⟨h.dirNZ, ⟨h.cNZ, ⟨h.wNZ, ⟨h.wZ, ⟨h.rW, ⟨h.wR, ⟨h.rNZ2, ⟨h.rZ, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  ⟨fun hn => hn h.pcMax, ⟨fun hn => hn h.dead, ⟨fun _ => h.bNf, ⟨fun _ => h.bF, ⟨fun _ => h.bHf, ⟨fun _ => h.bNm, ⟨fun _ => h.bM, ⟨h.mfB, ⟨h.mfC, ⟨h.hvZ, ⟨h.hvNZ, ⟨h.vHv, ⟨h.vNZ, ⟨h.eNZ, ⟨h.hfZ, ⟨h.hfNZ, ⟨h.fHf, ⟨h.fNZ, ⟨h.ntNZ, ⟨h.ntZ, ⟨h.rNZ, ⟨h.xNZ, ⟨h.atHv, ⟨h.atNZ, ⟨h.nmNZ, ⟨h.nmZ, ⟨h.rootZ, ⟨h.rRoot, ⟨h.lsHv, ⟨h.lsNZ, ⟨h.rootNZ, ⟨h.startNZ, ⟨h.startNZ2, ⟨h.startLs, ⟨h.startRt, ⟨h.curNZ, ⟨h.dirNZ, ⟨h.cNZ, ⟨h.wNZ, ⟨h.wZ, ⟨h.rW, ⟨h.wR, ⟨h.rNZ2, ⟨h.rZ, ⟨h.curV, ⟨h.dirCur, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 theorem LocOK.of_all {c : Cpu} {g : Store} (h : AllCl g c locCl) : LocOK c := by
-  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, _⟩ := h
-  exact ⟨Classical.not_not.1 a0, Classical.not_not.1 a1, a2 trivial, a3 trivial, a4 trivial, a5 trivial, a6 trivial, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43⟩
+  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, _⟩ := h
+  exact ⟨Classical.not_not.1 a0, Classical.not_not.1 a1, a2 trivial, a3 trivial, a4 trivial, a5 trivial, a6 trivial, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45⟩
 
 theorem GlobOK.all {g : Store} {c : Cpu} (h : GlobOK g c) : AllCl g c globCl :=
   ⟨h.alT, ⟨h.flRefs, ⟨h.fr0, ⟨h.tdTopA, ⟨h.tdZA, ⟨h.tdTopB, ⟨h.tdZB, ⟨h.rdF, ⟨h.mT, ⟨fun ha => h.mC0 ha.1 ha.2, ⟨h.mR0, ⟨h.rdR, ⟨h.rdC, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
@@ -590,56 +604,91 @@ def heldV_12 : HE :=
    fun c c' hl hid => by simp only [hl "x" (by simp)],
    fun c => (inferInstance : Decidable (c.pc = 228 ∨ c.pc = 229))⟩
 def heldV_13 : HE :=
-  ⟨.or (.pc (fun p => (238 ≤ p ∧ p ≤ 248)) (fun _ => inferInstance)) (.or (.pc (fun p => (255 ≤ p ∧ p ≤ 411)) (fun _ => inferInstance)) (putHeldF 412)),
+  ⟨.or (.pc (fun p => (239 ≤ p ∧ p ≤ 249)) (fun _ => inferInstance)) (.or (.pc (fun p => (256 ≤ p ∧ p ≤ 412)) (fun _ => inferInstance)) (putHeldF 413)),
    ["root"], true, fun c => [c.l "root"],
    fun c c' hl hid => by simp only [hl "root" (by simp)],
-   fun c => (inferInstance : Decidable ((238 ≤ c.pc ∧ c.pc ≤ 248) ∨ (255 ≤ c.pc ∧ c.pc ≤ 411) ∨ putHeld c 412))⟩
+   fun c => (inferInstance : Decidable ((239 ≤ c.pc ∧ c.pc ≤ 249) ∨ (256 ≤ c.pc ∧ c.pc ≤ 412) ∨ putHeld c 413))⟩
 def heldV_14 : HE :=
-  ⟨.or (.pc (fun p => p = 243) (fun _ => inferInstance)) (.or (.pc (fun p => p = 247) (fun _ => inferInstance)) (.or (.pc (fun p => p = 258) (fun _ => inferInstance)) (.or (.pc (fun p => p = 260) (fun _ => inferInstance)) (.and (.pc (fun p => (p = 248 ∨ p = 259)) (fun _ => inferInstance)) (.loc ["root"] (fun _ c => c.l "root" ≠ 0) (fun _ c c' hl hid => by simp only [hl "root" (by simp), iff_self])))))),
+  ⟨.or (.pc (fun p => p = 244) (fun _ => inferInstance)) (.or (.pc (fun p => p = 248) (fun _ => inferInstance)) (.or (.pc (fun p => p = 259) (fun _ => inferInstance)) (.or (.pc (fun p => p = 261) (fun _ => inferInstance)) (.and (.pc (fun p => (p = 249 ∨ p = 260)) (fun _ => inferInstance)) (.loc ["root"] (fun _ c => c.l "root" ≠ 0) (fun _ c c' hl hid => by simp only [hl "root" (by simp), iff_self])))))),
    ["start"], true, fun c => [c.l "start"],
    fun c c' hl hid => by simp only [hl "start" (by simp)],
-   fun c => (inferInstance : Decidable (c.pc = 243 ∨ c.pc = 247 ∨ c.pc = 258 ∨ c.pc = 260 ∨ ((c.pc = 248 ∨ c.pc = 259) ∧ c.l "root" ≠ 0)))⟩
+   fun c => (inferInstance : Decidable (c.pc = 244 ∨ c.pc = 248 ∨ c.pc = 259 ∨ c.pc = 261 ∨ ((c.pc = 249 ∨ c.pc = 260) ∧ c.l "root" ≠ 0)))⟩
 def heldV_15 : HE :=
-  ⟨.pc (fun p => p = 253 ∨ p = 254) (fun _ => inferInstance),
+  ⟨.pc (fun p => p = 254 ∨ p = 255) (fun _ => inferInstance),
    ["x"], true, fun c => [c.l "x"],
    fun c c' hl hid => by simp only [hl "x" (by simp)],
-   fun c => (inferInstance : Decidable (c.pc = 253 ∨ c.pc = 254))⟩
+   fun c => (inferInstance : Decidable (c.pc = 254 ∨ c.pc = 255))⟩
 def heldV_16 : HE :=
-  ⟨.pc (fun p => p = 273) (fun _ => inferInstance),
+  ⟨.pc (fun p => p = 274) (fun _ => inferInstance),
    ["root"], true, fun c => [c.l "root"],
    fun c c' hl hid => by simp only [hl "root" (by simp)],
-   fun c => (inferInstance : Decidable (c.pc = 273))⟩
+   fun c => (inferInstance : Decidable (c.pc = 274))⟩
 def heldV_17 : HE :=
-  ⟨.or (.pc (fun p => p = 261) (fun _ => inferInstance)) (.or (.pc (fun p => p = 262) (fun _ => inferInstance)) (.or (putHeldF 263) (.or (.pc (fun p => (274 ≤ p ∧ p ≤ 278)) (fun _ => inferInstance)) (.or (.pc (fun p => p = 282) (fun _ => inferInstance)) (.or (putHeldF 283) (.or (.pc (fun p => p = 295) (fun _ => inferInstance)) (.or (putHeldF 296) (.pc (fun p => p = 308 ∨ p = 411) (fun _ => inferInstance))))))))),
+  ⟨.or (.pc (fun p => p = 262) (fun _ => inferInstance)) (.or (.pc (fun p => p = 263) (fun _ => inferInstance)) (.or (putHeldF 264) (.or (.pc (fun p => (275 ≤ p ∧ p ≤ 279)) (fun _ => inferInstance)) (.or (.pc (fun p => p = 283) (fun _ => inferInstance)) (.or (putHeldF 284) (.or (.pc (fun p => p = 296) (fun _ => inferInstance)) (.or (putHeldF 297) (.pc (fun p => p = 309 ∨ p = 412) (fun _ => inferInstance))))))))),
    ["cur"], true, fun c => [c.l "cur"],
    fun c c' hl hid => by simp only [hl "cur" (by simp)],
-   fun c => (inferInstance : Decidable (c.pc = 261 ∨ c.pc = 262 ∨ putHeld c 263 ∨ (274 ≤ c.pc ∧ c.pc ≤ 278) ∨ c.pc = 282 ∨ putHeld c 283 ∨ c.pc = 295 ∨ putHeld c 296 ∨ c.pc = 308 ∨ c.pc = 411))⟩
+   fun c => (inferInstance : Decidable (c.pc = 262 ∨ c.pc = 263 ∨ putHeld c 264 ∨ (275 ≤ c.pc ∧ c.pc ≤ 279) ∨ c.pc = 283 ∨ putHeld c 284 ∨ c.pc = 296 ∨ putHeld c 297 ∨ c.pc = 309 ∨ c.pc = 412))⟩
 def heldV_18 : HE :=
-  ⟨.or (.pc (fun p => p = 309) (fun _ => inferInstance)) (.or (.pc (fun p => p = 310) (fun _ => inferInstance)) (.or (putHeldF 311) (.or (.pc (fun p => p = 323) (fun _ => inferInstance)) (.or (.pc (fun p => p = 324) (fun _ => inferInstance)) (.or (.pc (fun p => (328 ≤ p ∧ p ≤ 336)) (fun _ => inferInstance)) (.or (putHeldF 337) (.or (.pc (fun p => (347 ≤ p ∧ p ≤ 357)) (fun _ => inferInstance)) (putHeldF 358)))))))),
+  ⟨.or (.pc (fun p => p = 310) (fun _ => inferInstance)) (.or (.pc (fun p => p = 311) (fun _ => inferInstance)) (.or (putHeldF 312) (.or (.pc (fun p => p = 324) (fun _ => inferInstance)) (.or (.pc (fun p => p = 325) (fun _ => inferInstance)) (.or (.pc (fun p => (329 ≤ p ∧ p ≤ 337)) (fun _ => inferInstance)) (.or (putHeldF 338) (.or (.pc (fun p => (348 ≤ p ∧ p ≤ 358)) (fun _ => inferInstance)) (putHeldF 359)))))))),
    ["dir"], true, fun c => [c.l "dir"],
    fun c c' hl hid => by simp only [hl "dir" (by simp)],
-   fun c => (inferInstance : Decidable (c.pc = 309 ∨ c.pc = 310 ∨ putHeld c 311 ∨ c.pc = 323 ∨ c.pc = 324 ∨ (328 ≤ c.pc ∧ c.pc ≤ 336) ∨ putHeld c 337 ∨ (347 ≤ c.pc ∧ c.pc ≤ 357) ∨ putHeld c 358))⟩
+   fun c => (inferInstance : Decidable (c.pc = 310 ∨ c.pc = 311 ∨ putHeld c 312 ∨ c.pc = 324 ∨ c.pc = 325 ∨ (329 ≤ c.pc ∧ c.pc ≤ 337) ∨ putHeld c 338 ∨ (348 ≤ c.pc ∧ c.pc ≤ 358) ∨ putHeld c 359))⟩
 def heldV_19 : HE :=
-  ⟨.pc (fun p => p = 334 ∨ p = 335 ∨ p = 375 ∨ p = 376) (fun _ => inferInstance),
+  ⟨.pc (fun p => p = 335 ∨ p = 336 ∨ p = 376 ∨ p = 377) (fun _ => inferInstance),
    ["x"], true, fun c => [c.l "x"],
    fun c c' hl hid => by simp only [hl "x" (by simp)],
-   fun c => (inferInstance : Decidable (c.pc = 334 ∨ c.pc = 335 ∨ c.pc = 375 ∨ c.pc = 376))⟩
+   fun c => (inferInstance : Decidable (c.pc = 335 ∨ c.pc = 336 ∨ c.pc = 376 ∨ c.pc = 377))⟩
 def heldV_20 : HE :=
-  ⟨.pc (fun p => (336 ≤ p ∧ p ≤ 346) ∨ (377 ≤ p ∧ p ≤ 387)) (fun _ => inferInstance),
+  ⟨.pc (fun p => (337 ≤ p ∧ p ≤ 347) ∨ (378 ≤ p ∧ p ≤ 388)) (fun _ => inferInstance),
    ["c"], true, fun c => [c.l "c"],
    fun c c' hl hid => by simp only [hl "c" (by simp)],
-   fun c => (inferInstance : Decidable ((336 ≤ c.pc ∧ c.pc ≤ 346) ∨ (377 ≤ c.pc ∧ c.pc ≤ 387)))⟩
+   fun c => (inferInstance : Decidable ((337 ≤ c.pc ∧ c.pc ≤ 347) ∨ (378 ≤ c.pc ∧ c.pc ≤ 388)))⟩
 def heldV_21 : HE :=
-  ⟨.or (.pc (fun p => p = 279) (fun _ => inferInstance)) (.or (.pc (fun p => p = 280) (fun _ => inferInstance)) (.or (.pc (fun p => p = 325) (fun _ => inferInstance)) (.or (.pc (fun p => p = 326) (fun _ => inferInstance)) (.or (.pc (fun p => (355 ≤ p ∧ p ≤ 367)) (fun _ => inferInstance)) (.or (.pc (fun p => (370 ≤ p ∧ p ≤ 377)) (fun _ => inferInstance)) (.or (putHeldF 378) (.or (.pc (fun p => p = 388) (fun _ => inferInstance)) (.or (.pc (fun p => p = 389) (fun _ => inferInstance)) (.or (.and (.pc (fun p => p = 390) (fun _ => inferInstance)) (.loc ["r"] (fun _ c => c.l "r" = 0) (fun _ c c' hl hid => by simp only [hl "r" (by simp), iff_self]))) (.or (.and (.pc (fun p => ((412 ≤ p ∧ p ≤ 421) ∨ (423 ≤ p ∧ p ≤ 437))) (fun _ => inferInstance)) (.loc ["r"] (fun _ c => c.l "r" = 0) (fun _ c c' hl hid => by simp only [hl "r" (by simp), iff_self]))) (.or (.pc (fun p => (393 ≤ p ∧ p ≤ 395)) (fun _ => inferInstance)) (.or (putHeldF 396) (.pc (fun p => p = 408 ∨ p = 410) (fun _ => inferInstance)))))))))))))),
+  ⟨.or (.pc (fun p => p = 280) (fun _ => inferInstance)) (.or (.pc (fun p => p = 281) (fun _ => inferInstance)) (.or (.pc (fun p => p = 326) (fun _ => inferInstance)) (.or (.pc (fun p => p = 327) (fun _ => inferInstance)) (.or (.pc (fun p => (356 ≤ p ∧ p ≤ 368)) (fun _ => inferInstance)) (.or (.pc (fun p => (371 ≤ p ∧ p ≤ 378)) (fun _ => inferInstance)) (.or (putHeldF 379) (.or (.pc (fun p => p = 389) (fun _ => inferInstance)) (.or (.pc (fun p => p = 390) (fun _ => inferInstance)) (.or (.and (.pc (fun p => p = 391) (fun _ => inferInstance)) (.loc ["r"] (fun _ c => c.l "r" = 0) (fun _ c c' hl hid => by simp only [hl "r" (by simp), iff_self]))) (.or (.and (.pc (fun p => ((413 ≤ p ∧ p ≤ 422) ∨ (424 ≤ p ∧ p ≤ 438))) (fun _ => inferInstance)) (.loc ["r"] (fun _ c => c.l "r" = 0) (fun _ c c' hl hid => by simp only [hl "r" (by simp), iff_self]))) (.or (.pc (fun p => (394 ≤ p ∧ p ≤ 396)) (fun _ => inferInstance)) (.or (putHeldF 397) (.pc (fun p => p = 409 ∨ p = 411) (fun _ => inferInstance)))))))))))))),
    ["w"], true, fun c => [c.l "w"],
    fun c c' hl hid => by simp only [hl "w" (by simp)],
-   fun c => (inferInstance : Decidable (c.pc = 279 ∨ c.pc = 280 ∨ c.pc = 325 ∨ c.pc = 326 ∨ (355 ≤ c.pc ∧ c.pc ≤ 367) ∨ (370 ≤ c.pc ∧ c.pc ≤ 377) ∨ putHeld c 378 ∨ c.pc = 388 ∨ c.pc = 389 ∨ (c.pc = 390 ∧ c.l "r" = 0) ∨ (((412 ≤ c.pc ∧ c.pc ≤ 421) ∨ (423 ≤ c.pc ∧ c.pc ≤ 437)) ∧ c.l "r" = 0) ∨ (393 ≤ c.pc ∧ c.pc ≤ 395) ∨ putHeld c 396 ∨ c.pc = 408 ∨ c.pc = 410))⟩
+   fun c => (inferInstance : Decidable (c.pc = 280 ∨ c.pc = 281 ∨ c.pc = 326 ∨ c.pc = 327 ∨ (356 ≤ c.pc ∧ c.pc ≤ 368) ∨ (371 ≤ c.pc ∧ c.pc ≤ 378) ∨ putHeld c 379 ∨ c.pc = 389 ∨ c.pc = 390 ∨ (c.pc = 391 ∧ c.l "r" = 0) ∨ (((413 ≤ c.pc ∧ c.pc ≤ 422) ∨ (424 ≤ c.pc ∧ c.pc ≤ 438)) ∧ c.l "r" = 0) ∨ (394 ≤ c.pc ∧ c.pc ≤ 396) ∨ putHeld c 397 ∨ c.pc = 409 ∨ c.pc = 411))⟩
 def heldV_22 : HE :=
-  ⟨putHeldF 426,
+  ⟨putHeldF 427,
    ["v"], true, fun c => [c.l "v"],
    fun c c' hl hid => by simp only [hl "v" (by simp)],
-   fun c => (inferInstance : Decidable (putHeld c 426))⟩
-def heldVE : List HE := [heldV_0, heldV_1, heldV_2, heldV_3, heldV_4, heldV_5, heldV_6, heldV_7, heldV_8, heldV_9, heldV_10, heldV_11, heldV_12, heldV_13, heldV_14, heldV_15, heldV_16, heldV_17, heldV_18, heldV_19, heldV_20, heldV_21, heldV_22]
+   fun c => (inferInstance : Decidable (putHeld c 427))⟩
+def heldV_23 : HE :=
+  ⟨.or (.pc (fun p => (446 ≤ p ∧ p ≤ 584)) (fun _ => inferInstance)) (putHeldF 585),
+   ["root"], true, fun c => [c.l "root"],
+   fun c c' hl hid => by simp only [hl "root" (by simp)],
+   fun c => (inferInstance : Decidable ((446 ≤ c.pc ∧ c.pc ≤ 584) ∨ putHeld c 585))⟩
+def heldV_24 : HE :=
+  ⟨.or (.pc (fun p => (450 ≤ p ∧ p ≤ 564)) (fun _ => inferInstance)) (.or (putHeldF 565) (.or (.pc (fun p => p = 575) (fun _ => inferInstance)) (putHeldF 576))),
+   ["cur"], true, fun c => [c.l "cur"],
+   fun c c' hl hid => by simp only [hl "cur" (by simp)],
+   fun c => (inferInstance : Decidable ((450 ≤ c.pc ∧ c.pc ≤ 564) ∨ putHeld c 565 ∨ c.pc = 575 ∨ putHeld c 576))⟩
+def heldV_25 : HE :=
+  ⟨.or (.pc (fun p => p = 454) (fun _ => inferInstance)) (.or (.pc (fun p => p = 455) (fun _ => inferInstance)) (.or (putHeldF 456) (.or (.pc (fun p => p = 468) (fun _ => inferInstance)) (.or (.pc (fun p => p = 469) (fun _ => inferInstance)) (.or (.pc (fun p => (473 ≤ p ∧ p ≤ 481)) (fun _ => inferInstance)) (.or (putHeldF 482) (.or (.pc (fun p => (492 ≤ p ∧ p ≤ 502)) (fun _ => inferInstance)) (putHeldF 503)))))))),
+   ["dir"], true, fun c => [c.l "dir"],
+   fun c c' hl hid => by simp only [hl "dir" (by simp)],
+   fun c => (inferInstance : Decidable (c.pc = 454 ∨ c.pc = 455 ∨ putHeld c 456 ∨ c.pc = 468 ∨ c.pc = 469 ∨ (473 ≤ c.pc ∧ c.pc ≤ 481) ∨ putHeld c 482 ∨ (492 ≤ c.pc ∧ c.pc ≤ 502) ∨ putHeld c 503))⟩
+def heldV_26 : HE :=
+  ⟨.pc (fun p => p = 479 ∨ p = 480 ∨ p = 520 ∨ p = 521) (fun _ => inferInstance),
+   ["x"], true, fun c => [c.l "x"],
+   fun c c' hl hid => by simp only [hl "x" (by simp)],
+   fun c => (inferInstance : Decidable (c.pc = 479 ∨ c.pc = 480 ∨ c.pc = 520 ∨ c.pc = 521))⟩
+def heldV_27 : HE :=
+  ⟨.pc (fun p => (481 ≤ p ∧ p ≤ 491) ∨ (522 ≤ p ∧ p ≤ 532)) (fun _ => inferInstance),
+   ["c"], true, fun c => [c.l "c"],
+   fun c c' hl hid => by simp only [hl "c" (by simp)],
+   fun c => (inferInstance : Decidable ((481 ≤ c.pc ∧ c.pc ≤ 491) ∨ (522 ≤ c.pc ∧ c.pc ≤ 532)))⟩
+def heldV_28 : HE :=
+  ⟨.or (.pc (fun p => p = 470) (fun _ => inferInstance)) (.or (.pc (fun p => p = 471) (fun _ => inferInstance)) (.or (.pc (fun p => (500 ≤ p ∧ p ≤ 512)) (fun _ => inferInstance)) (.or (.pc (fun p => (515 ≤ p ∧ p ≤ 522)) (fun _ => inferInstance)) (.or (putHeldF 523) (.or (.pc (fun p => p = 533) (fun _ => inferInstance)) (.or (.pc (fun p => p = 534) (fun _ => inferInstance)) (.and (.pc (fun p => p = 535) (fun _ => inferInstance)) (.loc ["r"] (fun _ c => c.l "r" = 0) (fun _ c c' hl hid => by simp only [hl "r" (by simp), iff_self]))))))))),
+   ["w"], true, fun c => [c.l "w"],
+   fun c c' hl hid => by simp only [hl "w" (by simp)],
+   fun c => (inferInstance : Decidable (c.pc = 470 ∨ c.pc = 471 ∨ (500 ≤ c.pc ∧ c.pc ≤ 512) ∨ (515 ≤ c.pc ∧ c.pc ≤ 522) ∨ putHeld c 523 ∨ c.pc = 533 ∨ c.pc = 534 ∨ (c.pc = 535 ∧ c.l "r" = 0)))⟩
+def heldV_29 : HE :=
+  ⟨.or (.pc (fun p => p = 538) (fun _ => inferInstance)) (.or (.pc (fun p => p = 539) (fun _ => inferInstance)) (.or (putHeldF 540) (.or (.pc (fun p => p = 551) (fun _ => inferInstance)) (.or (.pc (fun p => p = 552) (fun _ => inferInstance)) (.or (putHeldF 553) (.pc (fun p => (565 ≤ p ∧ p ≤ 574)) (fun _ => inferInstance))))))),
+   ["w"], true, fun c => [c.l "w"],
+   fun c c' hl hid => by simp only [hl "w" (by simp)],
+   fun c => (inferInstance : Decidable (c.pc = 538 ∨ c.pc = 539 ∨ putHeld c 540 ∨ c.pc = 551 ∨ c.pc = 552 ∨ putHeld c 553 ∨ (565 ≤ c.pc ∧ c.pc ≤ 574)))⟩
+def heldVE : List HE := [heldV_0, heldV_1, heldV_2, heldV_3, heldV_4, heldV_5, heldV_6, heldV_7, heldV_8, heldV_9, heldV_10, heldV_11, heldV_12, heldV_13, heldV_14, heldV_15, heldV_16, heldV_17, heldV_18, heldV_19, heldV_20, heldV_21, heldV_22, heldV_23, heldV_24, heldV_25, heldV_26, heldV_27, heldV_28, heldV_29]
 
 theorem heldV_0_at (c : Cpu) (a : Nat) :
     HAt heldVE c a 0 = List.count a ([c.l "hv"]) := rfl
@@ -668,29 +717,43 @@ theorem heldV_11_at (c : Cpu) (a : Nat) :
 theorem heldV_12_at (c : Cpu) (a : Nat) :
     HAt heldVE c a 12 = List.count a (if c.pc = 228 ∨ c.pc = 229 then [c.l "x"] else []) := rfl
 theorem heldV_13_at (c : Cpu) (a : Nat) :
-    HAt heldVE c a 13 = List.count a (if (238 ≤ c.pc ∧ c.pc ≤ 248) ∨ (255 ≤ c.pc ∧ c.pc ≤ 411) ∨ putHeld c 412 then [c.l "root"] else []) := rfl
+    HAt heldVE c a 13 = List.count a (if (239 ≤ c.pc ∧ c.pc ≤ 249) ∨ (256 ≤ c.pc ∧ c.pc ≤ 412) ∨ putHeld c 413 then [c.l "root"] else []) := rfl
 theorem heldV_14_at (c : Cpu) (a : Nat) :
-    HAt heldVE c a 14 = List.count a (if c.pc = 243 ∨ c.pc = 247 ∨ c.pc = 258 ∨ c.pc = 260 ∨ ((c.pc = 248 ∨ c.pc = 259) ∧ c.l "root" ≠ 0) then [c.l "start"] else []) := rfl
+    HAt heldVE c a 14 = List.count a (if c.pc = 244 ∨ c.pc = 248 ∨ c.pc = 259 ∨ c.pc = 261 ∨ ((c.pc = 249 ∨ c.pc = 260) ∧ c.l "root" ≠ 0) then [c.l "start"] else []) := rfl
 theorem heldV_15_at (c : Cpu) (a : Nat) :
-    HAt heldVE c a 15 = List.count a (if c.pc = 253 ∨ c.pc = 254 then [c.l "x"] else []) := rfl
+    HAt heldVE c a 15 = List.count a (if c.pc = 254 ∨ c.pc = 255 then [c.l "x"] else []) := rfl
 theorem heldV_16_at (c : Cpu) (a : Nat) :
-    HAt heldVE c a 16 = List.count a (if c.pc = 273 then [c.l "root"] else []) := rfl
+    HAt heldVE c a 16 = List.count a (if c.pc = 274 then [c.l "root"] else []) := rfl
 theorem heldV_17_at (c : Cpu) (a : Nat) :
-    HAt heldVE c a 17 = List.count a (if c.pc = 261 ∨ c.pc = 262 ∨ putHeld c 263 ∨ (274 ≤ c.pc ∧ c.pc ≤ 278) ∨ c.pc = 282 ∨ putHeld c 283 ∨ c.pc = 295 ∨ putHeld c 296 ∨ c.pc = 308 ∨ c.pc = 411 then [c.l "cur"] else []) := rfl
+    HAt heldVE c a 17 = List.count a (if c.pc = 262 ∨ c.pc = 263 ∨ putHeld c 264 ∨ (275 ≤ c.pc ∧ c.pc ≤ 279) ∨ c.pc = 283 ∨ putHeld c 284 ∨ c.pc = 296 ∨ putHeld c 297 ∨ c.pc = 309 ∨ c.pc = 412 then [c.l "cur"] else []) := rfl
 theorem heldV_18_at (c : Cpu) (a : Nat) :
-    HAt heldVE c a 18 = List.count a (if c.pc = 309 ∨ c.pc = 310 ∨ putHeld c 311 ∨ c.pc = 323 ∨ c.pc = 324 ∨ (328 ≤ c.pc ∧ c.pc ≤ 336) ∨ putHeld c 337 ∨ (347 ≤ c.pc ∧ c.pc ≤ 357) ∨ putHeld c 358 then [c.l "dir"] else []) := rfl
+    HAt heldVE c a 18 = List.count a (if c.pc = 310 ∨ c.pc = 311 ∨ putHeld c 312 ∨ c.pc = 324 ∨ c.pc = 325 ∨ (329 ≤ c.pc ∧ c.pc ≤ 337) ∨ putHeld c 338 ∨ (348 ≤ c.pc ∧ c.pc ≤ 358) ∨ putHeld c 359 then [c.l "dir"] else []) := rfl
 theorem heldV_19_at (c : Cpu) (a : Nat) :
-    HAt heldVE c a 19 = List.count a (if c.pc = 334 ∨ c.pc = 335 ∨ c.pc = 375 ∨ c.pc = 376 then [c.l "x"] else []) := rfl
+    HAt heldVE c a 19 = List.count a (if c.pc = 335 ∨ c.pc = 336 ∨ c.pc = 376 ∨ c.pc = 377 then [c.l "x"] else []) := rfl
 theorem heldV_20_at (c : Cpu) (a : Nat) :
-    HAt heldVE c a 20 = List.count a (if (336 ≤ c.pc ∧ c.pc ≤ 346) ∨ (377 ≤ c.pc ∧ c.pc ≤ 387) then [c.l "c"] else []) := rfl
+    HAt heldVE c a 20 = List.count a (if (337 ≤ c.pc ∧ c.pc ≤ 347) ∨ (378 ≤ c.pc ∧ c.pc ≤ 388) then [c.l "c"] else []) := rfl
 theorem heldV_21_at (c : Cpu) (a : Nat) :
-    HAt heldVE c a 21 = List.count a (if c.pc = 279 ∨ c.pc = 280 ∨ c.pc = 325 ∨ c.pc = 326 ∨ (355 ≤ c.pc ∧ c.pc ≤ 367) ∨ (370 ≤ c.pc ∧ c.pc ≤ 377) ∨ putHeld c 378 ∨ c.pc = 388 ∨ c.pc = 389 ∨ (c.pc = 390 ∧ c.l "r" = 0) ∨ (((412 ≤ c.pc ∧ c.pc ≤ 421) ∨ (423 ≤ c.pc ∧ c.pc ≤ 437)) ∧ c.l "r" = 0) ∨ (393 ≤ c.pc ∧ c.pc ≤ 395) ∨ putHeld c 396 ∨ c.pc = 408 ∨ c.pc = 410 then [c.l "w"] else []) := rfl
+    HAt heldVE c a 21 = List.count a (if c.pc = 280 ∨ c.pc = 281 ∨ c.pc = 326 ∨ c.pc = 327 ∨ (356 ≤ c.pc ∧ c.pc ≤ 368) ∨ (371 ≤ c.pc ∧ c.pc ≤ 378) ∨ putHeld c 379 ∨ c.pc = 389 ∨ c.pc = 390 ∨ (c.pc = 391 ∧ c.l "r" = 0) ∨ (((413 ≤ c.pc ∧ c.pc ≤ 422) ∨ (424 ≤ c.pc ∧ c.pc ≤ 438)) ∧ c.l "r" = 0) ∨ (394 ≤ c.pc ∧ c.pc ≤ 396) ∨ putHeld c 397 ∨ c.pc = 409 ∨ c.pc = 411 then [c.l "w"] else []) := rfl
 theorem heldV_22_at (c : Cpu) (a : Nat) :
-    HAt heldVE c a 22 = List.count a (if putHeld c 426 then [c.l "v"] else []) := rfl
+    HAt heldVE c a 22 = List.count a (if putHeld c 427 then [c.l "v"] else []) := rfl
+theorem heldV_23_at (c : Cpu) (a : Nat) :
+    HAt heldVE c a 23 = List.count a (if (446 ≤ c.pc ∧ c.pc ≤ 584) ∨ putHeld c 585 then [c.l "root"] else []) := rfl
+theorem heldV_24_at (c : Cpu) (a : Nat) :
+    HAt heldVE c a 24 = List.count a (if (450 ≤ c.pc ∧ c.pc ≤ 564) ∨ putHeld c 565 ∨ c.pc = 575 ∨ putHeld c 576 then [c.l "cur"] else []) := rfl
+theorem heldV_25_at (c : Cpu) (a : Nat) :
+    HAt heldVE c a 25 = List.count a (if c.pc = 454 ∨ c.pc = 455 ∨ putHeld c 456 ∨ c.pc = 468 ∨ c.pc = 469 ∨ (473 ≤ c.pc ∧ c.pc ≤ 481) ∨ putHeld c 482 ∨ (492 ≤ c.pc ∧ c.pc ≤ 502) ∨ putHeld c 503 then [c.l "dir"] else []) := rfl
+theorem heldV_26_at (c : Cpu) (a : Nat) :
+    HAt heldVE c a 26 = List.count a (if c.pc = 479 ∨ c.pc = 480 ∨ c.pc = 520 ∨ c.pc = 521 then [c.l "x"] else []) := rfl
+theorem heldV_27_at (c : Cpu) (a : Nat) :
+    HAt heldVE c a 27 = List.count a (if (481 ≤ c.pc ∧ c.pc ≤ 491) ∨ (522 ≤ c.pc ∧ c.pc ≤ 532) then [c.l "c"] else []) := rfl
+theorem heldV_28_at (c : Cpu) (a : Nat) :
+    HAt heldVE c a 28 = List.count a (if c.pc = 470 ∨ c.pc = 471 ∨ (500 ≤ c.pc ∧ c.pc ≤ 512) ∨ (515 ≤ c.pc ∧ c.pc ≤ 522) ∨ putHeld c 523 ∨ c.pc = 533 ∨ c.pc = 534 ∨ (c.pc = 535 ∧ c.l "r" = 0) then [c.l "w"] else []) := rfl
+theorem heldV_29_at (c : Cpu) (a : Nat) :
+    HAt heldVE c a 29 = List.count a (if c.pc = 538 ∨ c.pc = 539 ∨ putHeld c 540 ∨ c.pc = 551 ∨ c.pc = 552 ∨ putHeld c 553 ∨ (565 ≤ c.pc ∧ c.pc ≤ 574) then [c.l "w"] else []) := rfl
 
 /-- `heldV` is its entries. -/
 theorem heldV_flat (c : Cpu) : heldV c = flat c heldVE := by
-  unfold heldV heldL heldW1 heldW2
+  unfold heldV heldL heldW1 heldW2 heldP
   simp only [List.append_assoc]
   rfl
 
@@ -835,7 +898,7 @@ def okAt (p : Nat) : Bool :=
   | none => false
 
 /-- **The neutral instructions.** A CPU at a pc that passes the
-check keeps the invariant: 199 of the 440 pcs, each by `decide` in
+check keeps the invariant: 283 of the 598 pcs, each by `decide` in
 its window. -/
 theorem neutral_pc {s : Sys n} {k : Fin n} {v : Nat} (h : Inv s) {p : Nat} (hp : (s.cpu k).pc = p)
     (hx : okAt p = true) : Inv (step prog s k v) := by
@@ -851,11 +914,11 @@ theorem neutral_pc {s : Sys n} {k : Fin n} {v : Nat} (h : Inv s) {p : Nat} (hp :
 /-! ## The clauses and the entries in their own words -/
 
 macro "heldV_open" : tactic =>
-  `(tactic| simp only [heldV_0_at, heldV_1_at, heldV_2_at, heldV_3_at, heldV_4_at, heldV_5_at, heldV_6_at, heldV_7_at, heldV_8_at, heldV_9_at, heldV_10_at, heldV_11_at, heldV_12_at, heldV_13_at, heldV_14_at, heldV_15_at, heldV_16_at, heldV_17_at, heldV_18_at, heldV_19_at, heldV_20_at, heldV_21_at, heldV_22_at])
+  `(tactic| simp only [heldV_0_at, heldV_1_at, heldV_2_at, heldV_3_at, heldV_4_at, heldV_5_at, heldV_6_at, heldV_7_at, heldV_8_at, heldV_9_at, heldV_10_at, heldV_11_at, heldV_12_at, heldV_13_at, heldV_14_at, heldV_15_at, heldV_16_at, heldV_17_at, heldV_18_at, heldV_19_at, heldV_20_at, heldV_21_at, heldV_22_at, heldV_23_at, heldV_24_at, heldV_25_at, heldV_26_at, heldV_27_at, heldV_28_at, heldV_29_at])
 macro "heldF_open" : tactic =>
   `(tactic| simp only [heldF_0_at, heldF_1_at, heldF_2_at, heldF_3_at, heldF_4_at, heldF_5_at, heldF_6_at])
 macro "loc_open" : tactic =>
-  `(tactic| simp only [L_pcMax_at, L_dead_at, L_bNf_at, L_bF_at, L_bHf_at, L_bNm_at, L_bM_at, L_mfB_at, L_mfC_at, L_hvZ_at, L_hvNZ_at, L_vHv_at, L_vNZ_at, L_eNZ_at, L_hfZ_at, L_hfNZ_at, L_fHf_at, L_fNZ_at, L_ntNZ_at, L_ntZ_at, L_rNZ_at, L_xNZ_at, L_atHv_at, L_atNZ_at, L_nmNZ_at, L_nmZ_at, L_rootZ_at, L_rRoot_at, L_lsHv_at, L_lsNZ_at, L_rootNZ_at, L_startNZ_at, L_startNZ2_at, L_startLs_at, L_startRt_at, L_curNZ_at, L_dirNZ_at, L_cNZ_at, L_wNZ_at, L_wZ_at, L_rW_at, L_wR_at, L_rNZ2_at, L_rZ_at])
+  `(tactic| simp only [L_pcMax_at, L_dead_at, L_bNf_at, L_bF_at, L_bHf_at, L_bNm_at, L_bM_at, L_mfB_at, L_mfC_at, L_hvZ_at, L_hvNZ_at, L_vHv_at, L_vNZ_at, L_eNZ_at, L_hfZ_at, L_hfNZ_at, L_fHf_at, L_fNZ_at, L_ntNZ_at, L_ntZ_at, L_rNZ_at, L_xNZ_at, L_atHv_at, L_atNZ_at, L_nmNZ_at, L_nmZ_at, L_rootZ_at, L_rRoot_at, L_lsHv_at, L_lsNZ_at, L_rootNZ_at, L_startNZ_at, L_startNZ2_at, L_startLs_at, L_startRt_at, L_curNZ_at, L_dirNZ_at, L_cNZ_at, L_wNZ_at, L_wZ_at, L_rW_at, L_wR_at, L_rNZ2_at, L_rZ_at, L_curV_at, L_dirCur_at])
 macro "glob_open" : tactic =>
   `(tactic| simp only [G_alT_at, G_flRefs_at, G_fr0_at, G_tdTopA_at, G_tdZA_at, G_tdTopB_at, G_tdZB_at, G_rdF_at, G_mT_at, G_mC0_at, G_mR0_at, G_rdR_at, G_rdC_at])
 

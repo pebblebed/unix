@@ -90,10 +90,10 @@ class Module:
 
 # --- The joined program, as vcount.lean lays it out ----------------------
 
-V_BASE, F_BASE = 5, 442       # a pc of vnode's round, of the contexts' round, plus this
-V_LO, V_HI = 6, 444           # vnode's pcs 1..439
-F_LO, F_HI = 445, 643         # the contexts' pcs 3..201
-TOP = 644                     # the loop's jump back
+V_BASE, F_BASE = 5, 600       # a pc of vnode's round, of the contexts' round, plus this
+V_LO, V_HI = 6, 602           # vnode's pcs 1..597
+F_LO, F_HI = 603, 801         # the contexts' pcs 3..201
+TOP = 802                     # the loop's jump back
 GLUE = (2, 3, 4, 5, TOP)
 
 
@@ -111,7 +111,7 @@ def joined(vprog, fprog):
             ['.assign', 'f', ['.lit', 0]],
             ['.choose', 'side', ['.lit', 2]],
             ['.br', ['.eq', ['.var', 'side'], ['.lit', 0]], F_LO]]
-    prog += [shift(i, V_BASE) for i in vprog[1:439]]
+    prog += [shift(i, V_BASE) for i in vprog[1:597]]
     prog += [['.jmp', TOP]]
     prog += [shift(i, F_BASE) for i in fprog[3:202]]
     prog += [['.jmp', 2]]
@@ -238,7 +238,8 @@ EVENTS = {
     F_BASE + 112: 'cwd into the hand', F_BASE + 130: 'root into the hand',
     F_BASE + 155: 'cwd set from the hand', F_BASE + 189: 'context closed by its last put',
     V_BASE + 43: 'vnode released by vnode.c', V_BASE + 91: 'open', V_BASE + 210: 'mount made',
-    V_BASE + 384: 'walk to its end', V_BASE + 27: "a filesystem's own reference taken back",
+    V_BASE + 409: 'walk to its end', V_BASE + 27: "a filesystem's own reference taken back",
+    V_BASE + 574: 'a path one component up',
 }
 
 

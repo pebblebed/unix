@@ -420,7 +420,8 @@ vnode_put, file_put and file_open_vnode vnode.c's functions on the
 hand (the test's ninth, third, eighth and fourth operations);
 vfs_lookup the test's thirteenth, vfs.c's lookup by its references,
 the caller's put of its start and the result's way into the hand
-after it; and the three that are another module's as this one sees
+after it; vfs_path_of its fifteenth, vfs.c's function by its
+references, then any result; and the three that are another module's as this one sees
 them: fd_file a descriptor's reference into the hand and another
 given back (the seventh and the sixth: descriptors are the count fext
 here), fd_install the hand's file given to a descriptor or an error
@@ -429,9 +430,7 @@ vnode kept elsewhere and one kept elsewhere put (the first, third,
 second and third: the contexts' words are the count ext here), and
 fscontext_cwd a reference kept elsewhere into the hand and another to
 that vnode given back (the second and the first). Every other call
-answers a test or uses the vnode and is a choice of its answer;
-vfs_path_of, sys_getcwd's use, is one of them, and the references
-vfs.c's loop takes and puts inside it are not in this program. The calls' texts are unchanged (calls_texts). Guarantees, of
+answers a test or uses the vnode and is a choice of its answer. The calls' texts are unchanged (calls_texts). Guarantees, of
 every state that program reaches, for any number of CPUs, under
 sequential consistency and under x86-TSO as stated (the program's
 only plain stores are sys_getcwd's two to the caller's own word, len,
@@ -476,12 +475,9 @@ resolve a choice, the open fd.lean's making of a file and the install
 fd.lean's own; this program has them with the resolve and the open
 vnode.c's own and the install a choice. Each proves its module's
 count across the call and takes the other's steps as any answer;
-they are not one program. Owed: vfs_path_of's own references (its
-root, its reference to the vnode and one more a step up its loop of
-vfs_step: none is in vnode.lean's test, so sys_getcwd's use is a
-choice that touches nothing); the calls over one program with
-fscontext.lean's and fd.lean's own instructions (files/vcount.lean's kind of join, then this
-construction onto it), which would make the three bodies above
+they are not one program. Owed: the calls over one program with
+fscontext.lean's and fd.lean's own instructions (files/vcount.lean's
+kind of join, then this construction onto it), which would make the three bodies above
 those modules' texts.
 
 The calls on the descriptor table close, dup, dup2 and dup3
@@ -526,9 +522,9 @@ scratch area and the path buffer are the thread's; cwd_is_dir reads
 the mode; none touches a count) and on vfs_lookup's and
 vfs_path_of's (vfs.c, trusted) and fscontext_cwd's,
 fscontext_set_cwd's and vnode_put's (emitted). The link to
-vnode.lean's invariant is proved for chdir ("The calls joined to the
-vnode count", above) and owed for getcwd; to fscontext.lean's it is
-not proved for either.
+vnode.lean's invariant is proved for both ("The calls joined to the
+vnode count", above); to fscontext.lean's it is not proved for
+either.
 
 sys_fcntl (files/fcntl.lean -> fcntl.c; it was calls.c's, trusted)
 gets the file a descriptor names in the caller's table (fd_table,
@@ -729,8 +725,23 @@ either lookup returns, with answer zero the CPU holds exactly the
 result, one reference to a vnode that is not released, and with an
 error nothing of the lookup's, the start its caller handed in still
 its caller's; get_live and put_live cover the lookups' gets of the
-start and of the root mount's root and their put of the root. Read,
-not proved, of the lookups: that the test's operation is vfs.c's
+start and of the root mount's root and their put of the root.
+vfs_step's second caller (grain c23): vfs.c's vfs_path_of, by its
+references, is an operation of the proof's test too (the root from
+the caller's context with a reference, or no context and EPERM with
+nothing taken; a reference of its own to the vnode it is asked
+about; up its loop one more to where it stands, which the step
+consumes; the parent put where the name is not found or does not
+fit, else the vnode stood on put and the parent stood on; after the
+loop both put): path_get_live, its gets are of vnodes not released;
+path_step_held, at every instruction of the step it calls the root
+and the vnode it stands on are vnodes it holds a reference to, and
+at the step's first instruction so is the directory handed in;
+path_result, where it returns the CPU holds the vnode in its hand
+and nothing else, whichever way the loop was left; get_live and
+put_live cover the step's copy and the puts. Read,
+not proved, of the lookups and of vfs_path_of: that the test's
+operation is vfs.c's
 text (hand-written and trusted, read against the C: six lines each),
 and vfs_lookup_parent, whose text is vfs_lookup's but for the walk's
 want_last, which this model does not read. file_count, a file's count is the
@@ -775,8 +786,8 @@ fscontext_root and fscontext_cwd answer a vnode with a reference for
 the caller (files/fscontext.lean proves it of them: taken under the
 context's lock, of the vnode the word names; in this module's test
 any vnode's count is incremented there, as for a filesystem's
-lookup); that vfs_step is called by vfs_path_of with a reference it
-may consume and a root that caller holds (vfs.c, trusted); and of
+lookup); that the vnode vfs_path_of is asked about is one its
+caller holds; and of
 vfs.c, that a mount record reaches the mount table
 only after mount_make has returned it. The model of the storage is
 vnode_prims.h's contracts: file_for_vnode and file_new hand out a

@@ -51,6 +51,13 @@ text is among them.
   `v = file_vnode_get(f)` is the ninth, `vnode_put(v)` the third,
   `file_put(f)` the eighth: vnode.c's own functions, on the hand.
 
+  `r = vfs_path_of(...)`, sys_getcwd's use, is the fifteenth
+  (`pathL`): vfs.c's function by its references, on the hand's vnode
+  (`Vn.pathOf`: the root from the context, a reference of its own to
+  the vnode, and one more a step up its loop of `vfs_step`, each put),
+  then any result, by a choice of its own text so that its place is
+  told from the other uses'.
+
   `r = vfs_lookup(...)` is the thirteenth, vfs.c's lookup by its
   references (`Vn.lkHead`: the root from the context, a reference to
   the start or the working directory, the walk, the root put), with
@@ -63,11 +70,7 @@ text is among them.
   Every other call answers a test or uses the vnode, and is a choice
   of its answer (`resolve_path_empty`, `resolve_at_empty`,
   `resolve_path_absolute`, `cwd_is_dir`, `vn_access_mode_ok`; the
-  uses `vn_stat`, `vn_access`, `vn_readlink`, any result; and
-  `vfs_path_of`, sys_getcwd's use, `pathL`: any result, by a choice
-  of its own text so that its place is told from the other uses'; of
-  the references vfs.c's loop takes and puts inside it this program
-  has none, which is owed, PLAN.md, c23): the
+  uses `vn_stat`, `vn_access`, `vn_readlink`, any result): the
   module's own model of them was a load of an answer word, which in
   one program from one initial state would answer zero for ever.
   That they write no word and no local vnode.lean's program has is
@@ -101,8 +104,8 @@ own, the test's fourth operation: the file's reference to the vnode
 taken and stored, the file put if its open refuses), the vnode's
 put, and the install as `installL`; sys_getcwd (files/cwdcall.lean):
 `fscontext_cwd` is `cwdL`, a context's reference into the hand and
-another to that vnode given back, `vfs_path_of` a choice, the put the
-hand's, and `clamp_len` its own statement (files/pack.lean's, on the
+another to that vnode given back, `vfs_path_of` the test's fifteenth
+operation, the put the hand's, and `clamp_len` its own statement (files/pack.lean's, on the
 caller's locals).
 
 ## The one plain store
@@ -220,10 +223,10 @@ def lookupL : Stmt := Vn.seqs [go 13, Vn.lkHead lkPick, .assign "cr" (errOf "r")
 def noStart : Stmt := .ghost (.assign "t_" (.lit 0))
 
 /-- `r = vfs_lookup(NULL, ...)`: the same with no start, so with
-nothing to put after it: the result into the hand, and the two jumps
-that end the test's last operation. -/
+nothing to put after it: the result into the hand, and the three
+jumps home. -/
 def lookupNullL : Stmt :=
-  Vn.seqs [go 13, Vn.lkHead lkPick, .assign "cr" (errOf "r"), noStart, Vn.lkRes, hm, hm]
+  Vn.seqs [go 13, Vn.lkHead lkPick, .assign "cr" (errOf "r"), noStart, Vn.lkRes, hm, hm, hm]
 
 /-- A choice of a yes or a no, or of any value. -/
 def pick (x : String) : Stmt := .choose x (.lit 2)
@@ -262,11 +265,18 @@ drops the one it had (one kept elsewhere taken and put: the second
 and the third). -/
 def setCwdL : Stmt := Vn.seqs [run 1, run 3, run 2, run 3]
 
-/-- `r = vfs_path_of(cwd, cwd_scratch(), n)`: any result. The choice
-is into a local of its own, so that the instruction is not the other
-uses' (`useI`, files/calls_vn_tab.lean): what is known at this use is
-less, the vnode may be none (`cwdL`). -/
-def pathL : Stmt := .seq (any "cp") (.assign "cr" (.var "cp"))
+/-- `r = vfs_path_of(cwd, cwd_scratch(), n)`: the test's fifteenth
+operation, vfs.c's function by its references (`Vn.pathOf`: the root
+from the context, a reference of its own to the hand's vnode, one
+more up each step of its loop, every one put), and then any result:
+the model has of the path only that references are taken and put.
+The choice is into a local of its own, so that the instruction is
+not the other uses' (`useI`, files/calls_vn_tab.lean): what is known
+at this use is less, the vnode may be none (`cwdL`), and then the
+operation does nothing. The operation is the test's last, so two
+jumps take it home where the others have three. -/
+def pathL : Stmt :=
+  Vn.seqs [go 14, Vn.ops.getD 14 .skip, hm, hm, any "cp", .assign "cr" (.var "cp")]
 
 /-- Each call given its body, by its text. -/
 def link : Stmt → Stmt
@@ -304,7 +314,7 @@ def link : Stmt → Stmt
       else .call t b
   | .seq a b => .seq (link a) (link b)
   | .ite c t e =>
-      if c == .ne (.var "ls") Vn.NONE then Vn.seqs [.ite c (link t) (link e), Vn.lkRes, hm, hm]
+      if c == .ne (.var "ls") Vn.NONE then Vn.seqs [.ite c (link t) (link e), Vn.lkRes, hm, hm, hm]
       else .ite c (link t) (link e)
   | .«while» c b => .«while» c (link b)
   | .ghost b => .ghost (link b)
@@ -357,7 +367,7 @@ def test : Stmt :=
   .«while» .tt (Vn.seqs [
     .choose "again" (.lit 2),
     .«while» (.ne (.var "again") (.lit 0)) (.seq arm (.choose "again" (.lit 2))),
-    .choose "op" (.lit 14), Vn.opChain 0 Vn.ops])
+    .choose "op" (.lit 15), Vn.opChain 0 Vn.ops])
 
 /-- The joined program. -/
 def prog : List Instr := compile test 0

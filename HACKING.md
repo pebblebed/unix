@@ -248,7 +248,7 @@ What builds what
                                 fscontext_w1..2, fscontext_inv and the
                                 proof-only fscontext_tso), and
                                 vnode.lean (with vnode_step,
-                                vnode_w1..5 and vnode_inv), and the
+                                vnode_w1..7 and vnode_inv), and the
                                 proof-only join of the two counts
                                 (vcount with vcount_model,
                                 vnode_gauge, fscontext_gauge,
@@ -677,7 +677,7 @@ their lines here say: "Slow step theorems", below):
                                        fd's macros ported, the clauses
                                        carried)
     files/fscontext_inv, _tso  <5 each (447 instructions, five chunks)
-    files/vnode_w1 to w5       ~18 each (440 pcs in fifteen windows,
+    files/vnode_w1 to w7       ~18 each (598 pcs in twenty windows,
                                        by fscontext's macros ported,
                                        the clauses carried; no lock, so
                                        no refinement and no _tso
@@ -694,7 +694,7 @@ their lines here say: "Slow step theorems", below):
                                        text, each in chunks: one such
                                        fact as a single decide +kernel
                                        passed 6 GB; calls_vn_sim <10)
-    files/vcount               ~20   (645 instructions; that the two
+    files/vcount               ~20   (803 instructions; that the two
                                        modules' rounds are in it, moved,
                                        and every instruction of a kind
                                        with a case: two decide +kernel)
@@ -703,8 +703,8 @@ their lines here say: "Slow step theorems", below):
                                        is one of four generic cases and
                                        eight instruction shapes)
     files/fscontext_gauge      ~12   (one simp_all over LocOK)
-    files/vcount_c             ~60   (the simOK check over 901
-                                       instructions, in ten kernel chunks)
+    files/vcount_c             ~60   (the simOK check over 1059
+                                       instructions, in eleven kernel chunks)
     files/path_run             ~40   (four functions run alone: each
                                        straight stretch by simp, each
                                        scan by one loop lemma)

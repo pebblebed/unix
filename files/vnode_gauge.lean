@@ -144,9 +144,13 @@ theorem Eqv.heldW2 : heldW2 c' = heldW2 c := by
   unfold Vn.heldW2
   simp only [e.pc, e.x, e.c_, e.w, e.v, e.r, e.putHeld]
 
+theorem Eqv.heldP : heldP c' = heldP c := by
+  unfold Vn.heldP
+  simp only [e.pc, e.root, e.cur, e.dir, e.x, e.c_, e.w, e.r, e.putHeld]
+
 theorem Eqv.heldV : heldV c' = heldV c := by
   unfold Vn.heldV
-  simp only [e.pc, e.hv, e.mv, e.v, e.x, e.at_, e.root, e.putHeld, e.heldL, e.heldW1, e.heldW2,
+  simp only [e.pc, e.hv, e.mv, e.v, e.x, e.at_, e.root, e.putHeld, e.heldL, e.heldW1, e.heldW2, e.heldP,
     e.okAt 7 (by omega), e.okAt 185 (by omega), e.okeAt 26 (by omega)]
 
 theorem Eqv.heldF : heldF c' = heldF c := by
@@ -261,7 +265,7 @@ theorem top_fstake {c : Cpu} (hp : c.pc = 0) (t : Nat) : ¬ fstake c t := by
   simp only [fstake, this.1, this.2.1, this.2.2.1, this.2.2.2.1, false_and, or_self, not_false_eq_true]
 
 theorem top_heldV {c : Cpu} (hp : c.pc = 0) : heldV c = [c.l "hv"] := by
-  simp [heldV, heldL, heldW1, heldW2, putHeld, hp]
+  simp [heldV, heldL, heldW1, heldW2, heldP, putHeld, hp]
 
 theorem top_heldF {c : Cpu} (hp : c.pc = 0) : heldF c = [c.l "hf"] := by
   simp [heldF, putHeld, hp]

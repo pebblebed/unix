@@ -196,7 +196,7 @@ theorem hand_empty {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
 
 /-! ## vnode.lean's instructions on the runs -/
 
-theorem a1 : Vn.progL[1]? = some (.choose "op" (.lit 14)) := by decide +kernel
+theorem a1 : Vn.progL[1]? = some (.choose "op" (.lit 15)) := by decide +kernel
 theorem a2 : Vn.progL[2]? = some (.br (.eq (.var "op") (.lit 0)) 12) := by decide +kernel
 theorem a12 : Vn.progL[12]? = some (.br (.eq (.var "op") (.lit 1)) 19) := by decide +kernel
 theorem a19 : Vn.progL[19]? = some (.br (.eq (.var "op") (.lit 2)) 32) := by decide +kernel
@@ -210,8 +210,9 @@ theorem a157 : Vn.progL[157]? = some (.br (.eq (.var "op") (.lit 9)) 167) := by 
 theorem a167 : Vn.progL[167]? = some (.br (.eq (.var "op") (.lit 10)) 212) := by decide +kernel
 theorem a212 : Vn.progL[212]? = some (.br (.eq (.var "op") (.lit 11)) 222) := by decide +kernel
 theorem a222 : Vn.progL[222]? = some (.br (.eq (.var "op") (.lit 12)) 232) := by decide +kernel
-theorem a233 : Vn.progL[233]? = some (.choose "lk" (.lit 2)) := by decide +kernel
-theorem a423 : Vn.progL[423]? = some (.br (.ne (.var "ls") (.sym "NULL" 0)) 436) := by
+theorem a232 : Vn.progL[232]? = some (.br (.eq (.var "op") (.lit 13)) 441) := by decide +kernel
+theorem a234 : Vn.progL[234]? = some (.choose "lk" (.lit 2)) := by decide +kernel
+theorem a424 : Vn.progL[424]? = some (.br (.ne (.var "ls") (.sym "NULL" 0)) 437) := by
   decide +kernel
 
 theorem keep_op : m.keepL "op" = true := by decide
@@ -223,11 +224,11 @@ theorem drop_t : m.keepL "t_" = false := by decide
 
 /-- From its `choose` of the operation, vnode.lean's program chooses
 `j` and walks its chain of tests to where that operation begins. -/
-theorem go_run (g : Store) (c0 : Cpu) (hp : c0.pc = 1) (j : Nat) (hj : j < 14) :
+theorem go_run (g : Store) (c0 : Cpu) (hp : c0.pc = 1) (j : Nat) (hj : j < 15) :
     ∃ vs, lrun Vn.progL g c0 vs = some { pc := goPc.getD j 0, id := c0.id, l := upd c0.l "op" j } := by
   have hc : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 ∨
-      j = 11 ∨ j = 12 ∨ j = 13 := by omega
-  rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 := by omega
+  rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact ⟨[0, 0], by simp [lrun, hp, a1, a2, isLoc, execInstr, Expr.eval, Cond.eval, goPc]⟩
   · exact ⟨[1, 0, 0], by simp [lrun, hp, a1, a2, a12, isLoc, execInstr, Expr.eval, Cond.eval, goPc]⟩
   · exact ⟨[2, 0, 0, 0], by
@@ -259,9 +260,12 @@ theorem go_run (g : Store) (c0 : Cpu) (hp : c0.pc = 1) (j : Nat) (hj : j < 14) :
   · exact ⟨[12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], by
       simp [lrun, hp, a1, a2, a12, a19, a32, a47, a95, a108, a115, a128, a157, a167, a212, a222, isLoc,
         execInstr, Expr.eval, Cond.eval, goPc]⟩
-  · exact ⟨[13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], by
-      simp [lrun, hp, a1, a2, a12, a19, a32, a47, a95, a108, a115, a128, a157, a167, a212, a222, isLoc,
-        execInstr, Expr.eval, Cond.eval, goPc]⟩
+  · exact ⟨[13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], by
+      simp [lrun, hp, a1, a2, a12, a19, a32, a47, a95, a108, a115, a128, a157, a167, a212, a222, a232,
+        isLoc, execInstr, Expr.eval, Cond.eval, goPc]⟩
+  · exact ⟨[14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], by
+      simp [lrun, hp, a1, a2, a12, a19, a32, a47, a95, a108, a115, a128, a157, a167, a212, a222, a232,
+        isLoc, execInstr, Expr.eval, Cond.eval, goPc]⟩
 
 /-! ## The named places -/
 
@@ -269,7 +273,7 @@ theorem go_run (g : Store) (c0 : Cpu) (hp : c0.pc = 1) (j : Nat) (hj : j < 14) :
 operation and walks its chain of tests. -/
 theorem glue_go {c a : Sys n} {k : Fin n} {v j : Nat} (he : m.absS c = m.projS a)
     (hins : progL[(c.cpu k).pc]? = some (.assign "op" (.lit j)))
-    (hφ : m.φ (c.cpu k).pc = 1) (hj : j < 14) (hφ1 : m.φ ((c.cpu k).pc + 1) = goPc.getD j 0) :
+    (hφ : m.φ (c.cpu k).pc = 1) (hj : j < 15) (hφ1 : m.φ ((c.cpu k).pc + 1) = goPc.getD j 0) :
     ∃ vs, m.absS (step progL c k v) = m.projS (stepsK Vn.progL k a vs) := by
   have hpa : (a.cpu k).pc = 1 := by rw [rel_pc m he k]; exact hφ
   obtain ⟨vs, hrun⟩ := go_run a.g (a.cpu k) hpa j hj
@@ -284,12 +288,12 @@ theorem glue_go {c a : Sys n} {k : Fin n} {v j : Nat} (he : m.absS c = m.projS a
 /-- At the ghost `lk = 0`: vnode.lean's program chooses that lookup. -/
 theorem glue_pick {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     (hins : progL[(c.cpu k).pc]? = some (.assign "lk" (.lit 0)))
-    (hφ : m.φ (c.cpu k).pc = 233) (hφ1 : m.φ ((c.cpu k).pc + 1) = 234) :
+    (hφ : m.φ (c.cpu k).pc = 234) (hφ1 : m.φ ((c.cpu k).pc + 1) = 235) :
     ∃ vs, m.absS (step progL c k v) = m.projS (stepsK Vn.progL k a vs) := by
-  have hpa : (a.cpu k).pc = 233 := by rw [rel_pc m he k]; exact hφ
+  have hpa : (a.cpu k).pc = 234 := by rw [rel_pc m he k]; exact hφ
   have hrun : lrun Vn.progL a.g (a.cpu k) [0] =
-      some { pc := 234, id := (a.cpu k).id, l := upd (a.cpu k).l "lk" 0 } := by
-    simp [lrun, hpa, a233, isLoc, execInstr, Expr.eval]
+      some { pc := 235, id := (a.cpu k).id, l := upd (a.cpu k).l "lk" 0 } := by
+    simp [lrun, hpa, a234, isLoc, execInstr, Expr.eval]
   refine ⟨[0], ?_⟩
   rw [stepsK_lrun' a k hrun, step_plain hins rfl]
   refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
@@ -304,14 +308,14 @@ the hand empty (`hand_empty`). -/
 theorem glue_noStart {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     (hI : LocOK (a.cpu k)) (hhv : (c.cpu k).l "hv" = 0)
     (hins : progL[(c.cpu k).pc]? = some (.assign "t_" (.lit 0)))
-    (hφ : m.φ (c.cpu k).pc = 423) (hφ1 : m.φ ((c.cpu k).pc + 1) = 436) :
+    (hφ : m.φ (c.cpu k).pc = 424) (hφ1 : m.φ ((c.cpu k).pc + 1) = 437) :
     ∃ vs, m.absS (step progL c k v) = m.projS (stepsK Vn.progL k a vs) := by
-  have hpa : (a.cpu k).pc = 423 := by rw [rel_pc m he k]; exact hφ
+  have hpa : (a.cpu k).pc = 424 := by rw [rel_pc m he k]; exact hφ
   have hls : (a.cpu k).l "ls" = 0 := by
     rw [hI.lsHv (by omega), rel_local m he k keep_hv]; exact hhv
   have hrun : lrun Vn.progL a.g (a.cpu k) [0] =
-      some { pc := 436, id := (a.cpu k).id, l := (a.cpu k).l } := by
-    simp [lrun, hpa, a423, isLoc, execInstr, Expr.eval, Cond.eval, hls]
+      some { pc := 437, id := (a.cpu k).id, l := (a.cpu k).l } := by
+    simp [lrun, hpa, a424, isLoc, execInstr, Expr.eval, Cond.eval, hls]
   refine ⟨[0], ?_⟩
   rw [stepsK_lrun' a k hrun, step_plain hins rfl]
   refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
@@ -322,9 +326,9 @@ theorem glue_noStart {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.proj
 
 /-- What a named place is. -/
 theorem namedOK_spec {p : Nat} {ins : Instr} (h : namedOK m p ins = true) :
-    (∃ j, ins = .assign "op" (.lit j) ∧ m.φ p = 1 ∧ j < 14 ∧ m.φ (p + 1) = goPc.getD j 0) ∨
-    (ins = .assign "lk" (.lit 0) ∧ m.φ p = 233 ∧ m.φ (p + 1) = 234) ∨
-    (ins = .assign "t_" (.lit 0) ∧ m.φ p = 423 ∧ m.φ (p + 1) = 436) := by
+    (∃ j, ins = .assign "op" (.lit j) ∧ m.φ p = 1 ∧ j < 15 ∧ m.φ (p + 1) = goPc.getD j 0) ∨
+    (ins = .assign "lk" (.lit 0) ∧ m.φ p = 234 ∧ m.φ (p + 1) = 235) ∨
+    (ins = .assign "t_" (.lit 0) ∧ m.φ p = 424 ∧ m.φ (p + 1) = 437) := by
   unfold namedOK at h
   split at h
   · rename_i x j
@@ -566,7 +570,7 @@ theorem use_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
   obtain ⟨e, hnz⟩ := use_fact (by rw [← prog_eq]; exact h) c hin
   have hh : heldV (m.abs (s.cpu c)) = [(s.cpu c).l "cv"] := by
     have : (m.locals (s.cpu c).l) "hv" = (s.cpu c).l "hv" := by simp [RMap.locals, keep_hv]
-    simp [heldV, heldL, heldW1, heldW2, putHeld, RMap.abs, hφ, this, e]
+    simp [heldV, heldL, heldW1, heldW2, heldP, putHeld, RMap.abs, hφ, this, e]
   exact ⟨hnz, hh, held_live h c hnz (by rw [hh]; simp)⟩
 
 /-! ## sys_getcwd's use -/
@@ -605,7 +609,7 @@ theorem path_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
   have e := cwd_hand (by rw [← prog_eq]; exact h) c hin
   have hh : heldV (m.abs (s.cpu c)) = [(s.cpu c).l "cwd"] := by
     have : (m.locals (s.cpu c).l) "hv" = (s.cpu c).l "hv" := by simp [RMap.locals, keep_hv]
-    simp [heldV, heldL, heldW1, heldW2, putHeld, RMap.abs, hφ, this, e]
+    simp [heldV, heldL, heldW1, heldW2, heldP, putHeld, RMap.abs, hφ, this, e]
   exact ⟨hh, fun hnz => held_live h c hnz (by rw [hh]; simp)⟩
 
 /-! ## Under x86-TSO

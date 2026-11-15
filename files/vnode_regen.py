@@ -8,7 +8,7 @@
 # As files/fd_regen.py does for the descriptor tables: the invariant
 # is read out of files/vnode.lean's text (model/clause_gen.py) and
 # written as data in files/vnode_data.lean, each piece proved to be
-# its definition; files/vnode_w1.lean to vnode_w5.lean are windows of
+# its definition; files/vnode_w1.lean to vnode_w7.lean are windows of
 # 30 pcs. A pc whose instruction changes nothing the invariant reads
 # is closed by the kernel's check of its text (`neutral_pc`); every
 # other pc gets the old clauses in force, the kernel's checks of what
@@ -22,16 +22,17 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, '.')
 from model.clause_gen import *
 
-N = 440
+N = 598
 KIND = {}
 def put(pcs, m):
     for p in pcs:
         KIND[p] = m
-put([15, 61, 162, 180, 217, 227, 237, 242, 246, 252, 257, 272, 333, 354, 374], 'vn_vget hp')
-put([37, 40, 78, 81, 145, 148, 196, 199, 264, 267, 284, 287, 297, 300, 312, 315, 338, 341, 359, 362, 379, 382, 397, 400, 413, 416, 427, 430],
+put([15, 61, 162, 180, 217, 227, 238, 243, 247, 253, 258, 273, 334, 355, 375, 445, 449, 453, 478, 499, 519], 'vn_vget hp')
+put([37, 40, 78, 81, 145, 148, 196, 199, 265, 268, 285, 288, 298, 301, 313, 316, 339, 342, 360, 363, 380, 383, 398, 401, 414, 417, 428, 431,
+     457, 460, 483, 486, 504, 507, 524, 527, 541, 544, 554, 557, 566, 569, 577, 580, 586, 589],
     'vn_vput hp')
 put([6, 184], 'vn_vmake hp')
-put([0, 275], 'vn_tt hp')
+put([0, 276], 'vn_tt hp')
 put([16], 'vn_extadd hp')
 put([25], 'vn_extsub hp')
 put([112], 'vn_fextadd hp')
@@ -50,7 +51,7 @@ put([171], 'vn_mclaim hp')
 put([205], 'vn_mfree hp')
 put([209], 'vn_mcov hp')
 put([210], 'vn_mroot hp')
-DEAD = {60, 73, 89, 140, 178, 208, 281, 294, 307, 322, 327, 369, 392, 407, 409}
+DEAD = {60, 73, 89, 140, 178, 208, 282, 295, 308, 323, 328, 370, 393, 408, 410, 467, 472, 514, 537, 550, 564}
 
 # The kinds whose step moves a reference: the list (V or F) whose
 # count the macro's lemma states with a term beside it.
@@ -247,6 +248,7 @@ def window(w):
 if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else 'files'
     open(f'{out}/vnode_data.lean', 'w').write(gen_data())
-    for m, ws in [(1, range(0, 3)), (2, range(3, 6)), (3, range(6, 9)), (4, range(9, 12)), (5, range(12, 15))]:
+    for m, ws in [(1, range(0, 3)), (2, range(3, 6)), (3, range(6, 9)), (4, range(9, 12)), (5, range(12, 15)),
+                  (6, range(15, 18)), (7, range(18, 20))]:
         text = HEAD.format(a=ws[0], b=ws[-1]) + '\n'.join(window(w) for w in ws) + '\nend Files.Vn\n'
         open(f'{out}/vnode_w{m}.lean', 'w').write(text)

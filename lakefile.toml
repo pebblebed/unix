@@ -800,6 +800,8 @@ roots = [
   "files.vnode_w3",
   "files.vnode_w4",
   "files.vnode_w5",
+  "files.vnode_w6",
+  "files.vnode_w7",
   "files.walk",
   "files.walk_facts",
   "files.walk_inv",

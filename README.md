@@ -1236,7 +1236,7 @@ Map of the source tree:
                          kept elsewhere, the files' words, the
                          mounts' words and what the CPUs hold);
                          vnode_step.lean the step closers,
-                         vnode_w1..5.lean the windows (vnode_regen.py
+                         vnode_w1..7.lean the windows (vnode_regen.py
                          writes them), vnode_inv.lean the theorems
                          (vnode_count, freed_unnamed, named_live,
                          mount_live, get_live, put_live, lookup_holds,

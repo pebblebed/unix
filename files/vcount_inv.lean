@@ -71,13 +71,13 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step progA
   · exact step_glue h k v (by omega)
   by_cases h2 : (s.cpu k).pc = 5
   · exact step_enter h k v h2
-  by_cases h3 : (s.cpu k).pc ≤ 443
+  by_cases h3 : (s.cpu k).pc ≤ 601
   · exact step_inV h k v (by omega) h3
-  by_cases h4 : (s.cpu k).pc = 444
+  by_cases h4 : (s.cpu k).pc = 602
   · exact step_exitV h k v h4
-  by_cases h5 : (s.cpu k).pc ≤ 643
+  by_cases h5 : (s.cpu k).pc ≤ 801
   · obtain ⟨ins, hF, hJ, hok⟩ := f_at (by omega) h5
-    exact step_inF h k v 442 ins (Or.inr ⟨by omega, h5⟩) (Or.inr ⟨by omega, rfl⟩) hF hJ hok
+    exact step_inF h k v 600 ins (Or.inr ⟨by omega, h5⟩) (Or.inr ⟨by omega, rfl⟩) hF hJ hok
   · exact step_glue h k v (by omega)
 
 theorem inv_reach {s : Sys n} (h : Reach progA (init n) s) : Inv s :=

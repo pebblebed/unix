@@ -13,7 +13,7 @@ elsewhere; `vn_fget`, `vn_fput` and `vn_frefs1` for a file's count;
 `vn_fclaim` and `vn_ffree` for the file allocator; `vn_fvset` and
 `vn_fvtake` for a file's vnode word; `vn_mclaim`, `vn_mfree`,
 `vn_mcov` and `vn_mroot` for a mount; `vn_tt` for a `while (1)`.
-files/vnode_regen.py writes the windows (vnode_w1..5.lean) that apply
+files/vnode_regen.py writes the windows (vnode_w1..7.lean) that apply
 them pc by pc.
 -/
 
@@ -106,7 +106,7 @@ arithmetic left to omega with the pc's facts. The goal is any equation
 of counts and tests of `x`, `x` introduced. -/
 macro "held_core " hp:ident : tactic =>
   `(tactic| (
-    simp only [heldV, heldL, heldW1, heldW2, heldF, putHeld, $hp:ident] <;> (try cut_goal) <;>
+    simp only [heldV, heldL, heldW1, heldW2, heldP, heldF, putHeld, $hp:ident] <;> (try cut_goal) <;>
       (try simp only [List.count_cons, List.count_nil, List.count_append, List.nil_append, List.append_nil,
                       List.cons_append, List.singleton_append, beq_iff_eq, count_ite, Nat.add_zero,
                       Nat.zero_add]) <;>
