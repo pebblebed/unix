@@ -5808,9 +5808,13 @@ count is a natural number. An emitted word wraps, and the
 comparison is then wrong only if the thread enrols a whole wrap of
 times between a walker's two reads: G8 states that as its
 assumption or bounds it. For the owner.
-w13 (taken, 2026-11-15; larger model; cut by the coordinating
-session 2026-11-15 from
-what w12 and w5 left owed). The walk's two unproved statements, of
+w13 (larger model; cut by the coordinating session 2026-11-15 from
+what w12 and w5 left owed; done, 2026-11-15: 8c10498, ea565e1,
+8286d6f. E1 as stated is FALSE of the walk, at the waive: a finding
+for the owner; proved, of every thread no waive has taken a loan
+from since it enrolled. w5's clause (3) proved as stated; with it
+the row's theorem is whole, `cover_whole`). The walk's two unproved
+statements, of
 `prog`: E1's proof (lend_walk2_exact.lean's `Exact`, a seventh
 invariant by lend_walk2_hop.lean's method with `leave`'s lemma,
 reading Cnt and Hop's fresh witness), so that `e1_of_exact` gives
@@ -5883,6 +5887,64 @@ The simulator checks every clause, of the threads not waived
 and 27.4 million of `200 n=4 stall=0.01 deep hold=1 exact=count
 transit` (174032 and 1955036 standing loans checked; no thread
 waived in either: `e1_waived` 0).
+What landed, (2), w5's clause (3) (2026-11-15). Proved, under SC and
+x86-TSO, axioms pinned, no warning: concurrency/lend_walk2_lends.lean.
+`lends_or_busy`: of every state the walk reaches, a lock with a
+thread enrolled on it has a turnstile that lends, or a releaser of
+it stands between its clear of the owner word and the lock's chain
+lock, or a CPU holding its chain is in a window (a blocker of it at
+33 to 58; a walk standing at it at 59 to 122; a releaser of it at
+192 to 235 or 239 to 242). `quiet_lends`: so with no chain lock held
+on it and no releaser of it clearing, a thread enrolled on it means
+its turnstile lends. As w5 stated it, with one window narrower: a
+releaser whose lend to the popped thread is refused (236) leaves
+the turnstile lending, so 236 to 238 need no excuse. The invariant
+is `Un`, a sixth of `prog0` kept by `leave`: w5's clauses (`busy`,
+`clr`, `hopc`, `tpB`) and what the proof wanted beside them. `busy`
+runs to 164, not 60: a walk that returns from a hop to 59 is still
+a blocker of its own lock. `hop1` carries the clause from the raise
+(162, where it is the clause itself of the lock the raised sleeper
+is enrolled on, with `oOn`) over 163 and 164 to `hopc` at 59. A
+release whose pop found nobody has no thread enrolled on its lock
+(`noEnr`, from the pop's scan and `bq4`, `wPos`: its best level is
+NPRIO while `wk` is 0), and `wkPos` says the thread a release lends
+to is a thread. What says a clearing releaser cannot go on is not
+`Chains.enter` but the first invariant of the state after the step:
+at 188 the releaser enters the chain's section, and no other CPU
+held that chain, or two would hold it there. The proof's shape is
+(1)'s: one frame lemma, two tables of the text (the per-CPU
+clauses; the four words and the windows), 44 cases most of which
+need only one of the tables. lend_walk2_sim.py's check_unlent is
+restated as the invariant is proved, and held in `100 n=4
+stall=0.01` and `100 stall=0.01 deep hold=1`.
+With it the row's theorem is whole. `cover_whole`, one statement:
+with no chain lock held on a lock and no releaser of it clearing, if
+a thread is asleep on it then its turnstile lends, and the thread
+lent to has an effective priority (lend.lean's `best`, from any
+base) at least as good as that sleeper's level: w5's (1) and (3).
+w5's (2) is `lent_queued`, with its own window (a walker on its way
+to raise the thread). The other direction is (1) above, and is true
+only of a thread no waive has taken a loan from.
+Not touched, and stale by this: lend_walk2_hop.lean's header still
+says (3) is not proved (an edit there rebuilds the family; it
+under-claims).
+What G8 should read (for the coordinating session to put at G8):
+"The lending calls in concurrency/adaptive.lean: lend_return(ts,
+self) at release and in the block path after enrolment, the walk
+with the enrolment count (w12's (4) says what the count needs in
+the thread and where it is written and read), sched_requeue where
+the walk changes a RUNNABLE thread's level; and the simulation from
+adaptive.lean's abstract turnstile to turnstile2's bodies. Proved
+of the walk as a model, to be carried to the emitted text
+(lend_walk2_epoch.lean, lend_walk2_lends.lean, lend_walk2_exact.lean,
+lend_walk2_scan_ep.lean): lock order, the hop bound, level_covers,
+pop_takes_best, cover_whole, lent_queued, the scan's run theorems,
+and e1_run. Before G8 writes the walk's statement, the owner rules
+on the waive (w13's finding: a walker's waive on a stale owner read
+can leave the new owner queued above every standing loan; options
+(a) to (c) there): the statement G8 emits is the one the family is
+proved of, so a changed waive is a changed `prog` and its cases
+again. G8 states the count's wrap as its assumption or bounds it."
 w14 (smaller model, by imitation; cut the same day; done,
 2026-11-15, dacb467). The scan's run
 theorems of `prog`: lend_walk2_scan.lean's `scan_bounds` and
