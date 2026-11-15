@@ -6099,7 +6099,8 @@ of its thread's mark, by the ranking written in
 scheduler/INVARIANTS.md, "The kick's rounds", over sleepq.lean's 350
 instructions as X12a (ii) left them; sleepq_kick_sim.py is the
 check.
-DONE, 2026-11-15. Proved (scheduler/sleepq_kick.lean, any number of
+DONE, 2026-11-15 (42885c0; its gate whole: make, boot, diff, PASS).
+Proved (scheduler/sleepq_kick.lean, any number of
 CPUs up to NTH, sequential consistency): `kick_rounds`: from a
 state reachable from the initial one with a CPU `K` at its kick's
 compare-and-swap (pc 310, thread `kt`), along any run whatever,
