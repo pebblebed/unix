@@ -3964,7 +3964,50 @@ trusted C, two stores and the EOI; emit it if that is a short body
 as hal/trap.lean was, else count it by reading and give it its
 axiom line). Each theorem: the stub ends within its own constant of
 its own steps, by name (STUB_TICK_MAX, ...), none waiting.
-X11b taken, 2026-11-15.
+X11b, done (2026-11-15; 97b5d76; the gate whole: make with no
+warning and every "matches" line, boot and differential tests PASS).
+New modules only, no emitted byte, no axiom. Units: own = the CPU's
+own model steps on every schedule; aw = steps of the agents awaited
+under xcall2_bound.lean's `arrive IPI`, any IPI: the level itself, or,
+while it spins on a pending link, that request's issuer's thread
+level, at pc 23 in its push window. Each counts the steps at the
+stretch's masked pcs, the unmask included.
+  push window (28): XCALL_PUSH_MAX = 4 own, `push_bounded`; from the
+    first masked instruction to the unmask 3 (`push_run`); stub idle
+    and every step allowed (`push_moves`). concurrency/
+    xcall2_masked.lean, by model/Window.lean (a forward-only window).
+  poll (29): XCALL_POLL_MAX n = POLL n - 4 = 3 + H (n - 1) aw, from
+    pc 34, `poll_bounded`: xcall2_call.lean's `finOwn` less 4, by its
+    `fin34`, `fin_other` and `fin_self`'s walk case (`poll_self`;
+    `fin_self` assumes no target owes, which its walk does not use,
+    so every poll is bounded, not only the last). No new ranking.
+  cross-call stub (12): XCALL_STUB_MAX n = 7 + H (n - 1) aw, its
+    first instruction to its return, `stub_bounded`: the walk of
+    xcall2_bound_t.lean's `wS` (at most n - 1 requests, each H with
+    its PENDING wait), the way in budgeted at H a request; by
+    `walk_step` and `fin_other`'s argument for the stub level
+    (`stub_self`, `stub_other`). A handler's run is H's one step:
+    arch/x86_64/INVARIANTS.md's xcall_handlers.c line, which now
+    says so (the TLB handler's at most TLB_FLUSH_RUN_MAX INVLPGs
+    beside the count).
+  XCALL_MASKED_MAX n = max of the three = XCALL_STUB_MAX n = POLL n
+    (`push_le`, `poll_le`, `stub_le`, `masked_max_eq`).
+  fpu_sync (25): FPU_SYNC_MAX = 6 own, `sync_bounded`, at its four
+    places in hal/fpu_defer.lean's text (pcs 13, 25, 36, 239, six
+    instructions each; `sync_run` 5 to its last), arch/x86_64/hal/
+    fpu_masked.lean.
+  row 23: thread_self, one load in fpu_defer.lean (pc 7):
+    THREAD_SELF_MAX = 1 own, `self_bounded`, and its line in
+    threads/INVARIANTS.md (two loads in the C). Axiom lines, by
+    reading: preempt_disable, two loads and a store
+    (concurrency/INVARIANTS.md; corelock.lean's prims have no
+    effect); thread_may_block, the index and three loads
+    (threads/INVARIANTS.md); the sleeper's reads, two loads
+    (arch/x86_64/INVARIANTS.md, boot/start.c).
+Guarantees.lean: "Interrupt latency" now backed in part (the six
+theorems; INTR_OFF_MAX still unbound, the stretches not composed:
+X11c's cap and X11d's bound open); "Stubs are bounded"
+cites the three cross-call theorems.
 X11b: the cross-call's rows alone and the short masks: the push
 window (28) by a section bound of its three instructions; the poll
 (29) and the cross-call stub (12) as corollaries of
