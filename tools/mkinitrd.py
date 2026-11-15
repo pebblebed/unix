@@ -12,9 +12,17 @@
 #                                  of the data, on the last of them,
 #                                  as cpio and the reference kernel
 #                                  have it)
+#   symlink PATH TARGET           (a symbolic link: mode 0120777, the
+#                                  data the target's bytes with no
+#                                  NUL, as cpio writes one; TARGET
+#                                  the rest of the line, not empty
+#                                  and at most PATH_MAX_KERNEL - 1
+#                                  bytes, files/vfs.h)
 # in the order they go into the archive, parents before children.
 # Usage: mkinitrd.py MANIFEST OUT.cpio
 import sys
+
+LINK_TARGET_MAX = 255           # PATH_MAX_KERNEL - 1 (files/vfs.h)
 
 def entry(name, mode, body=b"", rdev=(0, 0), ino=1, nlink=1):
     hdr = ("070701" + "%08x" % ino + "%08x" % mode + "%08x" % 0 + "%08x" % 0 +
@@ -69,6 +77,13 @@ def main():
             elif kind == "text":
                 path, mode, text = rest.split(None, 2)
                 data += entry(path, 0o100000 | int(mode, 8), (text + "\n").encode(), ino=ino)
+            elif kind == "symlink":
+                path, _, target = rest.partition(" ")
+                body = target.strip(" ").encode()
+                if not body or len(body) > LINK_TARGET_MAX:
+                    sys.exit("mkinitrd: symlink %s: a target of %d bytes (1 to %d)" %
+                             (path, len(body), LINK_TARGET_MAX))
+                data += entry(path, 0o120777, body, ino=ino)
             elif kind == "chr":
                 path, mode, major, minor = rest.split()
                 data += entry(path, 0o020000 | int(mode, 8), rdev=(int(major), int(minor)), ino=ino)

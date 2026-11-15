@@ -33,7 +33,10 @@ Vnode: a filesystem's object as the core sees it (struct vnode): a
 type and mode (S_IF* and the permission bits), an inode number, a
 size, a device number for a device node, a link count, the mount it
 belongs to, a count of references, and the filesystem's private
-data, with the filesystem's vnode_ops. The core never looks inside
+data, with the filesystem's vnode_ops; for a symbolic link, its
+target (`link`: NUL-terminated, at most PATH_MAX_KERNEL - 1 bytes,
+the size its length, written before the vnode is reachable and
+never after, so read with no lock). The core never looks inside
 a filesystem's data.
 
 Open file (struct file): the state of one open: the vnode (none for
@@ -420,6 +423,12 @@ ENOENT for a file with no vnode (a pipe) or a vnode that is no link
 put exactly once, the vnode got is put exactly once, and resolve is
 asked exactly when the path is not empty. Relies besides on
 resolve_prims.h's resolve_path_empty and fdcall_prims.h's fd_file.
+Trusted, read (calls.c, grain F4b): vn_readlink(v) is, for a
+symbolic link whose filesystem has a readlink, that operation into
+the thread's scratch area with n = SCRATCH_LEN, its count returned
+and a count over SCRATCH_LEN a panic; EINVAL for any other vnode.
+It touches no count. The dispatcher does not copy the target out
+yet (F4c), so a readlink of a link answers the length alone.
 
 The calls joined to the vnode count (files/calls_vn.lean,
 calls_vn_tab.lean, calls_vn_sim.lean; proof only; grains c22 and c23,
@@ -1146,7 +1155,10 @@ vnode's fields. `read(v, off, buf, n)` fills at most n bytes of the
 kernel buffer from offset off and returns the count, 0 at the end
 (the core panics on more than n). `readdir(dir, &pos, out)` reports
 the entry at position pos ("." and ".." first) and advances pos:
-1 for an entry, 0 at the end. `readlink` fills the link's target.
+1 for an entry, 0 at the end. `readlink(v, buf, n)` of a symbolic
+link copies at most n bytes of its target into the kernel buffer,
+no NUL, and returns the count (calls.c's vn_readlink panics on more
+than its n).
 `release(v)` runs when the last reference is dropped: called by the
 vnode_put that took the count from one to zero, when nothing names
 the vnode and no CPU holds it (freed_unnamed). What a filesystem
@@ -1161,8 +1173,14 @@ Implementations:
 
   initramfs: lookup (by name in the node's child list; no lock, the
     tree never changes), read (a memcpy from the archive), readdir
-    (by index), release (a no-op); no getattr (the fields suffice),
-    no readlink (links are typed and refused by the walk; owed).
+    (by index), readlink (a memcpy of the link's text, at most n
+    bytes), release (a no-op); no getattr (the fields suffice).
+    A link entry's data is its target: mount copies it into a
+    kmalloc'd NUL-terminated text the node keeps for the kernel's
+    life (link_set: the link word and the size, written before the
+    tree is handed over; EINVAL for an empty target or one over
+    PATH_MAX_KERNEL - 1 bytes, which tools/mkinitrd.py refuses).
+    The walk does not follow links yet (PLAN.md, F4d).
     Every node is made with one reference, the filesystem's own,
     never dropped (node_new), so no count of its reaches zero and
     lookup's vnode_get is of a vnode not released; the root's is the
@@ -1333,7 +1351,8 @@ fscontext.lean's and pipe.lean's invariants are owed);
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:
-symbolic links (readlink and the walk's following them), a writable
+symbolic links (readlink's copy-out, F4c, and the walk's following
+them, F4d), a writable
 filesystem (the initramfs is writable on Linux: creation, writing,
 truncation and the EROFS answers here are the one deliberate
 divergence of the file calls, syscall/ABI.md), mounting after boot

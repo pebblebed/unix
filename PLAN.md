@@ -6397,6 +6397,35 @@ manifest gets /lnk's links from test/link/mkimage.py (the gate's
 image changes: t_file's listing of / gains "lnk" on both kernels,
 its lines re-checked), and mkimage.py loses its list. Judge: the
 lstat sizes. Nothing proved changes.
+DONE, 2026-11-15 (the gate whole on the tree of this commit: make
+with no warning and 63 "matches" lines, the boot test, test/diff
+passing at its first run). What landed: mkinitrd.py's `symlink PATH
+TARGET` (mode 0120777, the target's bytes with no NUL; an empty
+target or one over 255 bytes refused); the manifest's /lnk, /lnk/d
+and the judge's 59 links (/lnk/me and /lnk/merel dangle in the
+gate's image, which has no bin/t_link); mkimage.py now only adds
+bin/t_link. initramfs.c: link_set keeps a link's target as a
+kmalloc'd NUL-terminated text for the kernel's life, v.size its
+length (EINVAL at mount for an empty target or one of
+PATH_MAX_KERNEL bytes or more), and ifs_readlink copies at most n
+bytes, no NUL. vfs.h: struct vnode's `link` (at the end; no offset
+moves), the text the walk will read in F4d: written before the
+vnode is reachable, never after, NULL for any other vnode; the
+readlink operation's contract. calls.c: vn_readlink calls
+ops->readlink into the scratch area with n = SCRATCH_LEN (a count
+over it panics), EINVAL for a vnode that is no link. t_file's "/
+has 8 entries" gains "lnk" on both kernels and agrees. Judge
+(test/link/run.sh): before, 91 lines differ and 2 are missing;
+after, 88 and 2: the two lstat lines and newfstatat's
+AT_SYMLINK_NOFOLLOW size now agree. Until F4c, readlink of a link
+answers the target's length with no bytes copied out and the
+length not cut to the size (syscall/ABI.md says so). Trusted (the
+axiom lines, files/INVARIANTS.md): vn_readlink's contract
+(readlinkat's paragraph); the initramfs's readlink and link_set
+(its implementation line); the vnode's link text (Definitions) and
+readlink's contract (vnode_ops). Outside the list, one comment:
+files/vncall_prims.h's vn_readlink contract, which said ENOSYS.
+Commit: see the log line "F4b: symbolic links in the image".
 F4c (smaller model; syscall/dispatch.lean, emitted and proved;
 waits on F4b): readlinkat's copy-out by getcwd's shape and the size
 test first. Judge: every readlink line but the O_PATH ones.

@@ -20,8 +20,11 @@
  * every node of the inode made so far takes its bytes and size,
  * and each reports the count as its nlink; the nodes stay
  * separate (no inode object of its own: the archive never changes).
- * Symbolic links are typed and refused by the walk (no readlink
- * yet: files/INVARIANTS.md lists it owed). */
+ * A symbolic link's target, the entry's data, is copied at mount to a
+ * NUL-terminated string the node keeps for the kernel's life (vfs.h's
+ * link, as Linux's i_link), its size the target's length; readlink
+ * copies it out. The walk does not follow links yet (PLAN.md, F4d):
+ * a link in the middle of a path is a non-directory. */
 #include <stddef.h>
 #include "files/vfs.h"
 #include "syscall/syscall.h"
@@ -147,13 +150,22 @@ static uint64_t ifs_readdir(struct vnode *dir, uint64_t *pos, struct kdirent *ou
     return 1;
 }
 
+/* At most n bytes of the link's target, no NUL (Linux's readlink). */
+static uint64_t ifs_readlink(struct vnode *v, char *buf, uint64_t n)
+{
+    uint64_t k = v->size < n ? v->size : n;
+    memcpy(buf, v->link, k);
+    return k;
+}
+
 static void ifs_release(struct vnode *v)
 {
     (void)v;                                         /* the tree lives as long as the kernel */
 }
 
 static const struct vnode_ops initramfs_vops = {
-    .lookup = ifs_lookup, .read = ifs_read, .readdir = ifs_readdir, .release = ifs_release,
+    .lookup = ifs_lookup, .read = ifs_read, .readdir = ifs_readdir, .readlink = ifs_readlink,
+    .release = ifs_release,
 };
 
 /* --- The archive ---------------------------------------------------- */
@@ -185,6 +197,23 @@ static bool hex(const char *s, uint64_t *out)
 }
 
 static uint64_t pad4(uint64_t x) { return (x + 3) & ~(uint64_t)3; }
+
+/* A link's target, the entry's size bytes at data, kept as a string
+ * for the kernel's life: EINVAL for an empty target or one of
+ * PATH_MAX_KERNEL bytes or more (tools/mkinitrd.py refuses both). */
+static uint64_t link_set(struct inode *n, const uint8_t *data, uint64_t size)
+{
+    if (size == 0 || size > PATH_MAX_KERNEL - 1)
+        return ERR(EINVAL);
+    char *t = kmalloc(size + 1);
+    if (t == NULL)
+        return ERR(ENOMEM);
+    memcpy(t, data, size);
+    t[size] = 0;
+    n->v.link = t;
+    n->v.size = size;
+    return 0;
+}
 
 /* The directory for the path's leading components, made as needed
  * (an archive may list "a/b" before "a"), and the final component. */
@@ -271,6 +300,11 @@ static uint64_t ifs_mount(struct mount *m, const void *source, uint64_t len, str
                     if (size > 0)
                         link_fill(root, aino, n->data, size);
                 }
+            }
+            if (S_ISLNK(mode)) {
+                uint64_t e = link_set(n, a + data_off, size);
+                if (IS_ERR(e))
+                    return e;
             }
             if (S_ISCHR(mode))
                 n->v.rdev = makedev(rmaj, rmin);

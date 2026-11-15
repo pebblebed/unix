@@ -235,10 +235,20 @@ char *cwd_scratch(void) { return (char *)scratch(); }
 const char *cwd_path(void) { return path(); }
 bool cwd_is_dir(struct vnode *v) { return S_ISDIR(v->mode); }
 
-/* readlinkat's use (files/vncall.c calls it). No filesystem has
- * symbolic links yet: the path's object is not a link, or does not
- * exist. */
-uint64_t vn_readlink(struct vnode *v) { return S_ISLNK(v->mode) ? ERR(ENOSYS) : ERR(EINVAL); }
+/* readlinkat's use (files/vncall.c calls it): a link's target by its
+ * filesystem's readlink, at most SCRATCH_LEN bytes into the scratch
+ * area, no NUL, and the count; EINVAL for a vnode that is no link or
+ * whose filesystem has no readlink. A count above SCRATCH_LEN breaks
+ * the operation's contract and panics, as the chunk helpers do. */
+uint64_t vn_readlink(struct vnode *v)
+{
+    if (!S_ISLNK(v->mode) || v->ops->readlink == NULL)
+        return ERR(EINVAL);
+    uint64_t k = v->ops->readlink(v, (char *)scratch(), SCRATCH_LEN);
+    if (!IS_ERR(k) && k > SCRATCH_LEN)
+        panic("vfs: readlink filled %lu bytes of %d", k, SCRATCH_LEN);
+    return k;
+}
 
 /* --- pipe2 ---------------------------------------------------------- */
 

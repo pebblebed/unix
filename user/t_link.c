@@ -2,8 +2,8 @@
 /* The judge of symbolic links (PLAN.md, f4a): hosted C against musl
  * 1.2.5, run as init on the reference Linux kernel and on this one
  * over test/link/'s image, which is the gate's initramfs plus this
- * program and the links under /lnk (test/link/mkimage.py lists
- * them). One "t: " line per fact both must agree on: what a path
+ * program (the links under /lnk are the gate's, user/
+ * initramfs.manifest). One "t: " line per fact both must agree on: what a path
  * through a link names, a link as the last component followed and
  * not, the limit on links followed and ELOOP, openat's O_NOFOLLOW,
  * O_PATH, O_PATH with O_NOFOLLOW and O_DIRECTORY on a link,

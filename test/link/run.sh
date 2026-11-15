@@ -3,8 +3,8 @@
 # The symbolic-link judge (PLAN.md, f4a): user/t_link.c on both
 # kernels over test/link/mkimage.py's image, by the differential
 # harness (test/diff/run.sh, INITRD=). Not in the gate: test/diff's
-# own list does not name t_link, and this kernel has no links yet, so
-# this fails until the feature lands. Usage:
+# own list does not name t_link, and this kernel does not follow links
+# yet, so this fails until the feature lands. Usage:
 #   test/link/run.sh build/kernel.bin
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)

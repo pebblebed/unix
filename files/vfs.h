@@ -81,8 +81,10 @@ struct kdirent {
  * most n bytes and returns the count, 0 at the end; `lookup` returns
  * the child with a reference the caller owns, ERR(ENOENT) when there
  * is none; `readdir` reports the entry at *pos and advances *pos, 0
- * at the end, 1 for an entry; a NULL operation is the core's default
- * (EROFS for a change, EINVAL otherwise). */
+ * at the end, 1 for an entry; `readlink` of a symbolic link copies
+ * at most n bytes of its target, no NUL, and returns the count; a
+ * NULL operation is the core's default (EROFS for a change, EINVAL
+ * otherwise). */
 struct vnode_ops {
     uint64_t (*lookup)(struct vnode *dir, const char *name, uint64_t len, struct vnode **out);
     uint64_t (*getattr)(struct vnode *v, struct kstat *st);
@@ -104,6 +106,11 @@ struct vnode {
     uint64_t refs;                  /* references held: by open files, by the fs contexts' root and
                                        cwd, by mounts, and transiently by a path walk; RMW */
     void *priv;                     /* the filesystem's own */
+    const char *link;               /* a symbolic link's target, NUL-terminated, at most
+                                       PATH_MAX_KERNEL - 1 bytes, and size its length:
+                                       written before the vnode is reachable and never
+                                       after, its bytes never written (the walk reads it
+                                       with no lock); NULL for any other vnode */
 };
 
 static inline uint64_t vnode_major(const struct vnode *v) { return (v->rdev >> 8) & 0xfff; }

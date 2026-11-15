@@ -127,7 +127,7 @@ bodies):
                        buffer is too small; at most SCRATCH_LEN
                        bytes of path
     chdir         80   a directory, by path; ENOTDIR otherwise
-    readlink      89   EINVAL: no filesystem has a link
+    readlink      89   as readlinkat with AT_FDCWD
     getdents64   217   linux_dirent64 records, "." and ".." first,
                        in the filesystem's order; EINVAL when the
                        first does not fit
@@ -160,7 +160,13 @@ bodies):
                        AT_FDCWD; AT_EMPTY_PATH names the descriptor,
                        but one with no vnode (a pipe) is ENOTDIR,
                        where Linux stats the pipe
-    readlinkat   267   EINVAL: no filesystem has a link; an empty
+    readlinkat   267   a link's target's length, EINVAL for a
+                       path that is no link; the target's bytes
+                       are not copied out yet (PLAN.md, F4c), nor
+                       the length cut to the size; links exist only
+                       in the image (tools/mkinitrd.py), a target
+                       at most PATH_MAX_KERNEL - 1 (255) bytes
+                       where Linux allows 4095; an empty
                        path names dirfd's own file, as Linux:
                        EBADF for a bad dirfd, else ENOENT
                        (a size of zero or less is not read: Linux

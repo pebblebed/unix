@@ -21,9 +21,12 @@
  *   all but a character device, else ERR(EACCES) for X_OK on a vnode
  *   that is not a directory and has no execute bit (root searches any
  *   directory, as on Linux), else 0.
- * vn_readlink(v): ERR(ENOSYS) for a symbolic link (no filesystem has
- *   one yet), else ERR(EINVAL): EINVAL exactly for a vnode that is no
- *   link, which sys_readlinkat reads as ENOENT for an empty path.
+ * vn_readlink(v): for a symbolic link, its filesystem's readlink
+ *   into the thread's scratch area, at most SCRATCH_LEN bytes of the
+ *   target with no NUL, and the count (panics on more); else
+ *   ERR(EINVAL): EINVAL exactly for a vnode that is no link (or whose
+ *   filesystem has no readlink), which sys_readlinkat reads as ENOENT
+ *   for an empty path.
  * sys_readlinkat's empty path calls resolve_prims.h's
  *   resolve_path_empty and fd_file (calls.c) and vfs.h's
  *   file_vnode_get and file_put (emitted, files/vnode.c), with their

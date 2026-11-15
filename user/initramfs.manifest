@@ -106,3 +106,68 @@ file x/unsorted 755 user/bin/x/unsorted
 file x/overlap 755 user/bin/x/overlap
 file x/share_bss 755 user/bin/x/share_bss
 file x/share_file 755 user/bin/x/share_file
+# the symbolic-link judge's links (user/t_link.c, test/link/; PLAN.md,
+# f4a): every kind a lookup meets, a chain of 41 (c00 to c40, one past
+# MAXSYMLINKS) and two to bin/t_link, which only test/link/'s image
+# carries (dangling in this one)
+dir  lnk 755
+dir  lnk/d 755
+symlink lnk/motd /etc/motd
+symlink lnk/rel ../etc/motd
+symlink lnk/etc /etc
+symlink lnk/etcrel ../etc
+symlink lnk/null /dev/null
+symlink lnk/dangling /nowhere
+symlink lnk/loop1 loop2
+symlink lnk/loop2 loop1
+symlink lnk/self self
+symlink lnk/chain motd
+symlink lnk/dot .
+symlink lnk/up ..
+symlink lnk/root /
+symlink lnk/slash ///
+symlink lnk/hello /bin/hello
+symlink lnk/me /bin/t_link
+symlink lnk/merel ../bin/t_link
+symlink lnk/d/back ../motd
+symlink lnk/c00 c01
+symlink lnk/c01 c02
+symlink lnk/c02 c03
+symlink lnk/c03 c04
+symlink lnk/c04 c05
+symlink lnk/c05 c06
+symlink lnk/c06 c07
+symlink lnk/c07 c08
+symlink lnk/c08 c09
+symlink lnk/c09 c10
+symlink lnk/c10 c11
+symlink lnk/c11 c12
+symlink lnk/c12 c13
+symlink lnk/c13 c14
+symlink lnk/c14 c15
+symlink lnk/c15 c16
+symlink lnk/c16 c17
+symlink lnk/c17 c18
+symlink lnk/c18 c19
+symlink lnk/c19 c20
+symlink lnk/c20 c21
+symlink lnk/c21 c22
+symlink lnk/c22 c23
+symlink lnk/c23 c24
+symlink lnk/c24 c25
+symlink lnk/c25 c26
+symlink lnk/c26 c27
+symlink lnk/c27 c28
+symlink lnk/c28 c29
+symlink lnk/c29 c30
+symlink lnk/c30 c31
+symlink lnk/c31 c32
+symlink lnk/c32 c33
+symlink lnk/c33 c34
+symlink lnk/c34 c35
+symlink lnk/c35 c36
+symlink lnk/c36 c37
+symlink lnk/c37 c38
+symlink lnk/c38 c39
+symlink lnk/c39 c40
+symlink lnk/c40 /etc/motd
