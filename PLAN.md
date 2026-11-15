@@ -5324,6 +5324,66 @@ kick the whole is 309 439: the pass, and four callout sections of
 12 310. A finding for row 19: the requeue never runs masked (the
 sleep-queue lock is taken unmasked); it is in the bound only as the
 holder a masked kick waits behind.
+THE OWNER'S RULINGS OF 2026-11-15, 17:40 UTC ("1-5 are all exactly
+correct as you proposed"; "The whiteboard is also always available
+to pull work from. Please do so until otherwise ordered."). (1) The
+first cut of batching, now: X12a below. (2) Slot arenas for the
+kernel stacks and the descriptor tables (c20's proposal): v6a below,
+the wiring after it. (3) The lending walk: the waive is left as it
+is and E1 stated of unwaived threads (w13's (a)); the enrolment
+count is a 64-bit word with no wrap as a stated assumption; G8 goes
+(its heading above, "G8 (the owner has confirmed the wake-one
+release", with w13's "What G8 should read"). (4) The descriptor
+table, the vnode count and the contexts joined in one program: c25,
+after G8, since both rest on the adaptive lock's real bodies. (5)
+poll's count to RLIMIT_NOFILE: c24 below; a descriptor table that
+grows on demand: c26, after the arenas, since a table is then one of
+two sizes of slot. Open with the owner: (6), whether threads keep a
+fixed cap (the owner's question; the coordinating session's answer
+is that the cap is a count and not a table, that two masked loops
+still run to it after X12a, the pass's drain and the callout list's
+walk, and that the rest of X12 takes both away).
+(X12a, larger model; the owner's ruling (1) of 2026-11-15) The first
+cut of X12, three changes and then the bound. (i) A callout's
+function runs outside the callout lock (time/callout.lean and its
+family: the function's call after the release, with what cancel and
+a re-arm may then see proved or said). (ii) X11c's (3)(a): a requeue
+does not move a thread whose mark is set (scheduler/sleepq.lean's
+requeue and its proofs; what FUTEX_REQUEUE does to a waiter being
+timed out or signalled, shown against the reference kernel), so a
+kick goes round at most KICK_ROUNDS_MAX times, a theorem. (iii)
+X11c's (4): thread_exit's push by the wake list's exchange push, so
+an exit loses no round, EXIT_LOSSES_MAX = 0 a theorem. Then
+arch/x86_64/hal/intr_off_max.lean: chain_bounded with neither
+hypothesis, INTR_OFF_MAX n as the new links make it, and the two
+owed link proofs if the cut leaves them needed (the sleep queue's
+sections; the callout lock's wait). Each change on a simulator
+first; each landed and gated alone. Not in this grain: the pass's
+drain in batches and the callout walk's unmasking (the rest of X12).
+(c24, smaller model; the owner's ruling (5)) poll and ppoll take as
+many pollfds as RLIMIT_NOFILE where POLL_MAX_FDS is 64 and the
+scratch area 512 bytes; EINVAL above the limit as the reference
+kernel answers; a failing line of the differential test first.
+(v6a, smaller model; the owner's ruling (2)) The slot arena as a
+module of its own, not yet wired: a fixed stretch cut into equal
+slots, the free slots on a list through an index array, by
+imitation of threads/thread_alloc.lean's cache; alloc a pop, free a
+push; emitted; proved a slot is out at most once, a free is of a
+slot that is out, the section bounded by a constant that does not
+grow with the slots; a boot selftest. The stacks' and the tables'
+callers, and the record pool's size back down, are the next grain.
+(s2a, smaller model; the whiteboard's row S2, "A real clock") The
+epoch: the CMOS clock read once at boot (trusted, an axiom line),
+CLOCK_REALTIME and gettimeofday and time as that plus the ticks
+since; a test line that the year is not 1970. A source finer than
+the tick is not in this grain: say what the choices are.
+(f4a, smaller model; the whiteboard's row F4, "Symbolic links") A
+survey and the judge, no kernel change: what a symbolic link in the
+boot image needs of the image's format, of the walk (files/
+vnode.lean's walk operation and vfs.c's loop), of openat's O_NOFOLLOW
+and O_PATH, readlinkat, stat and lstat; the differential test's
+lines written and failing, kept out of the gate until the feature
+lands; the grains cut, each with its files and its size.
 X12 (not started; the owner's "batching as a responsiveness
 improvement", for real-time applications). Each masked loop does a
 fixed amount and leaves the rest: the pass's drain takes at most a
