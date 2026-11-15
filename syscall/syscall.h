@@ -328,6 +328,13 @@
 #define ERR_FIRST ((uint64_t)-4095)
 #define IS_ERR(v) ((v) >= ERR_FIRST)
 
+/* An int argument is its register's low 32 bits, as Linux's
+ * SYSCALL_DEFINE casts it: the dispatcher takes it modulo
+ * INT_ARG_SPAN, and it is 0 or less when that is 0 or above
+ * INT_ARG_MAX (readlinkat's size). */
+#define INT_ARG_SPAN 0x100000000ULL
+#define INT_ARG_MAX  0x7fffffffULL
+
 /* The dispatcher (syscall/dispatch.c, emitted). Called by the HAL's
  * syscall entry in the calling thread's context, interrupts enabled,
  * with the user's rax, rdi, rsi, rdx, r10, r8, r9; its result goes

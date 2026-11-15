@@ -7568,8 +7568,36 @@ readlink's contract (vnode_ops). Outside the list, one comment:
 files/vncall_prims.h's vn_readlink contract, which said ENOSYS.
 Commit: 6a8e7c9.
 F4c (smaller model; syscall/dispatch.lean, emitted and proved;
-waits on F4b; taken, 2026-11-15): readlinkat's copy-out by getcwd's shape and the size
-test first. Judge: every readlink line but the O_PATH ones.
+waits on F4b; done, 2026-11-15): readlinkat's copy-out by getcwd's
+shape and the size test first. Judge: every readlink line but the
+O_PATH ones. Landed: readlinkat's and readlink's arms (one
+`readlinkBody`) take the size as an int, its low 32 bits
+(INT_ARG_SPAN, INT_ARG_MAX in syscall.h): 0 or above INT_ARG_MAX is
+EINVAL before the path is looked at, as Linux's do_readlinkat; else
+the size is cut to SCRATCH_LEN, the path read, sys_readlinkat's
+length cut to the size, `[q, q + len)` checked and the text copied
+out by copy_out_scratch, no NUL, the answer the count (EFAULT at
+the copy, after the lookup, as Linux). Merged beside n1e's
+sched_getaffinity and n1g's getrandom arms, renumbered by
+regen_proof.py: 1067 instructions, 77 sites, 34 windows. Proved:
+the two copy-outs are sites of the family (dispatch_copy's `sites`,
+ucopy_sites' rows on copy_out_scratch), so `[q, q + len)` is in the
+user half straight before each; `readlink_out_checked` adds
+`len <= n <= SCRATCH_LEN` there. The size test's order is the
+program's text, emitted, not a theorem. files/vncall.lean
+unchanged: vn_readlink already answers the length. Judge
+(test/link/run.sh): 88 differing and 2 missing before, 76 and 2
+after, the file 8 lines longer. Turned: readlink rel, abs, chain,
+dangling, dir link, dirfd, dirfd link to dir, loop, short, zero,
+zero missing, O_PATH link empty. The 8 new lines agree (negative
+size, past 32 bits, readlink(2) rel, short and zero missing, an
+unmapped, a kernel-half and an unmapped buffer on a missing path).
+Still differing, as foretold: "through a link" and "dir link slash"
+(ENOTDIR here, EINVAL on Linux: the walk follows no link, F4d) and
+"O_PATH target empty" (our O_PATH opens the link, Linux follows to
+the missing target: F4f). The gate's t_file: 211 lines agree, its
+readlink lines on both kernels. Gate passed first time. Commit:
+the one after 762d62b that names F4c.
 F4d (larger model; files/vnode.lean and its family, emitted
 vnode.c; vfs.c's lookups; the vcount family re-printed; waits on
 F4b): (b) above, the walk's frames and the follow flag, its

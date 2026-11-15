@@ -103,7 +103,8 @@ bodies):
                        and gid 0, rdev for a device, size,
                        blksize 4096, blocks by 512, zero times
     fstat          5
-    lstat          6   as stat: no filesystem has a link
+    lstat          6   as stat: the walk follows no link yet, so
+                       stat is lstat (PLAN.md, F4d)
     lseek          8   SEEK_SET, SEEK_CUR, SEEK_END on a regular
                        file (EINVAL on a negative result), SET and
                        CUR on a directory's entry index, 0 on the
@@ -160,20 +161,20 @@ bodies):
                        AT_FDCWD; AT_EMPTY_PATH names the descriptor,
                        but one with no vnode (a pipe) is ENOTDIR,
                        where Linux stats the pipe
-    readlinkat   267   a link's target's length, EINVAL for a
-                       path that is no link; the target's bytes
-                       are not copied out yet (PLAN.md, F4c), nor
-                       the length cut to the size; links exist only
-                       in the image (tools/mkinitrd.py), a target
-                       at most PATH_MAX_KERNEL - 1 (255) bytes
-                       where Linux allows 4095; an empty
-                       path names dirfd's own file, as Linux:
-                       EBADF for a bad dirfd, else ENOENT
-                       (a size of zero or less is not read: Linux
-                       answers EINVAL for it before the path is
-                       looked up, here a missing path is ENOENT;
-                       measured 2026-11-15, user/t_link.c, PLAN.md
-                       f4a)
+    readlinkat   267   a link's target, at most the size's bytes,
+                       no NUL, and the count copied; EINVAL for a
+                       path that is no link; a size of zero or less
+                       (an int: the register's low 32 bits) EINVAL
+                       before the path is looked at, as Linux; the
+                       buffer is checked at the copy, after the
+                       lookup (EFAULT; a missing path ENOENT
+                       first); links exist only in the image
+                       (tools/mkinitrd.py), a target at most
+                       PATH_MAX_KERNEL - 1 (255) bytes where Linux
+                       allows 4095; an empty path names dirfd's own
+                       file, as Linux: EBADF for a bad dirfd, else
+                       ENOENT (an O_PATH|O_NOFOLLOW descriptor of a
+                       link is not made yet, PLAN.md F4f)
     faccessat    269   F_OK, R_OK (every file), W_OK (EROFS but on a
                        device), X_OK (a directory, as root on Linux,
                        or some execute bit); the flags are not read

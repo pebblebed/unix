@@ -77,8 +77,10 @@ and newfstatat (STAT_LEN); getcwd's copy out of `len` bytes, `len`
 the primitive's answer drawn at most `n`, the checked size;
 sched_getaffinity's mask, `n` bytes, the primitive's answer cut to
 CPUMASK_LEN, the pointer checked after the primitive so the errors
-come in Linux's order; execve's
-path, each
+come in Linux's order; readlinkat's and readlink's copy out of
+`len` bytes, the link's length cut to `n`, the size cut to
+SCRATCH_LEN, and `[q, q + len)` checked straight before it
+(`readlink_out_checked`); execve's path, each
 argv and envp pointer read (`v + 8 * i` with `i < EXEC_ARGV_MAX`) and
 each string pointer so read, each with EXEC_STR_MAX or eight bytes;
 wait4's status word, four bytes and not NULL; the structure copies

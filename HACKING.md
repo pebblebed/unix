@@ -668,12 +668,12 @@ their lines here say: "Slow step theorems", below):
                                        five pc windows Lean runs side
                                        by side; cow_inv, cow_lem,
                                        cow_thm and cow_tso <5 together)
-    syscall/dispatch           ~170  (1023 instructions, 76 sites, 32
-                                       pc windows; 2026-11-15, on a
-                                       cloud container: 235, and 110
-                                       with each window's text cut
-                                       once and the steps to quiet
-                                       pcs by a check)
+    syscall/dispatch           ~170  (1067 instructions, 77 sites, 34
+                                       pc windows: 135 on a cloud
+                                       container, 2026-11-15; at 1023
+                                       there, 235, and 110 with each
+                                       window's text cut once and the
+                                       steps to quiet pcs by a check)
     syscall/dispatch_copy,
       arch/x86_64/hal/uaccess,
       uaccess_table              <10 each (a sixteen-instruction machine
@@ -2459,6 +2459,17 @@ Lean
   textual rename of a prefix (`rk S` to `rk S D`) also rewrites
   every name that ends in it (`ark_out S`): do the longer names
   first or check for the doubled argument.
+- Two grains renumbering dispatch.lean at once (F4c beside n1e and
+  n1g): `git merge-file` the three versions of each module (yours,
+  the base you started from, the pulled one), take the pulled side
+  in prog_eq, `quiet` and the windows, and run regen_proof.py on the
+  merged program printed anew. The trap is the other side's clean
+  hunks: its new clauses and sites merge without a conflict but
+  carry its own pcs, unshifted by yours (n1e's affinity clause came
+  through at 1007..1008 for 1051..1052). List the other side's
+  changes outside the listing and shift each by hand, then check
+  every `def site... : Nat` lands on a `.choose` in the printed
+  program before the first build.
 - A proved program many families are built on, changed: do not edit
   it in place. scheduler/whole2.lean's drain gained ten instructions
   (PLAN.md, X12b) and sixty modules in three directories name its

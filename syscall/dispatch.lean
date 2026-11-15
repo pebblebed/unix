@@ -41,9 +41,11 @@ of a getrandom is at most SYS_WRITE_MAX bytes of a range checked
 whole; an iovec or a vector word is inside the vector's checked
 bytes; a path or a string has EXEC_STR_MAX bytes; a structure its
 fixed size; getcwd's copy out has the length its primitive reported,
-drawn at most the checked size; sched_getaffinity's mask the count
-its primitive answered, cut to CPUMASK_LEN; and an optional pointer
-is NULL or checked. That is each primitive's precondition
+drawn at most the checked size; readlinkat's and readlink's has the
+link's length cut to the size and to SCRATCH_LEN, its range checked
+straight before it; sched_getaffinity's mask the count its
+primitive answered, cut to CPUMASK_LEN; and an optional pointer is
+NULL or checked. That is each primitive's precondition
 (arch/INVARIANTS.md, "User memory access"); whether the range is
 mapped is the primitive's business, and it says so by its return
 value, which the program turns into EFAULT. set_tid_address keeps a
@@ -601,14 +603,43 @@ def lstat : Stmt :=
   withPath (.var "a0") (outOnly (.var "a1") statLen "STAT_LEN" "ret = sys_stat(AT_FDCWD, AT_SYMLINK_NOFOLLOW)")
 def newfstatat : Stmt := withPath (.var "a1") (outOnly (.var "a2") statLen "STAT_LEN" "ret = sys_stat(a0, a3)")
 def fstat : Stmt := outOnly (.var "a1") statLen "STAT_LEN" "ret = sys_fstat(a0)"
-/-- `access(path, mode)`, `faccessat(dirfd, path, mode)`, `chdir(path)`,
-`readlinkat(dirfd, path, buf, size)`: the last never writes its
-buffer, no filesystem having a link to read. -/
+/-- `access(path, mode)`, `faccessat(dirfd, path, mode)`, `chdir(path)`. -/
 def access : Stmt := withPath (.var "a0") (plain "ret = sys_faccessat(AT_FDCWD, a1, 0)")
 def faccessat : Stmt := withPath (.var "a1") (plain "ret = sys_faccessat(a0, a2, 0)")
 def chdir : Stmt := withPath (.var "a0") (plain "ret = sys_chdir()")
-def readlinkat : Stmt := withPath (.var "a1") (plain "ret = sys_readlinkat(a0)")
-def readlink : Stmt := withPath (.var "a0") (plain "ret = sys_readlinkat(AT_FDCWD)")
+/-- `INT_ARG_SPAN`, `INT_ARG_MAX`: an `int` argument is its register's
+low 32 bits, as Linux's SYSCALL_DEFINE casts it, and is 0 or less
+when those bits are 0 or above INT_ARG_MAX (the sign bit set). -/
+def intSpan : Expr := .sym "INT_ARG_SPAN" (2 ^ 32)
+def intMax : Expr := .sym "INT_ARG_MAX" (2 ^ 31 - 1)
+/-- `readlinkat(dirfd, path, buf, size)` and `readlink(path, buf,
+size)`, as Linux's do_readlinkat: a size of 0 or less (an `int`) is
+EINVAL before the path is looked at; then the path in, as every
+path call's; the primitive puts the link's text in the scratch area
+and answers its length or an error (files/vncall.lean,
+`readlink_tr`); the length is cut to the size, itself cut to
+SCRATCH_LEN, the range `[q, q + len)` checked and the bytes copied
+out by their site with no NUL; the result is the length copied, as
+Linux's. getcwd's shape, with the buffer checked after the call
+rather than before, as Linux reaches it only at the copy (a missing
+path with a bad buffer is ENOENT on both). -/
+def readlinkBody (dirfd : String) (path buf size : Expr) : Stmt :=
+  .seq (.assign "q" buf)
+  (.seq (.assign "n" (.mod size intSpan))
+  (.ite (.or (.eq (.var "n") (.lit 0)) (.lt intMax (.var "n")))
+     (.assign "ret" einval)
+     (.seq (.ite (.lt scratchLen (.var "n")) (.assign "n" scratchLen) .skip)
+     (withPath path
+        (.seq (.call s!"len = sys_readlinkat({dirfd})" (result "len"))
+        (.ite (.lt (.var "len") errFirst)
+           (.seq (.ite (.lt (.var "n") (.var "len")) (.assign "len" (.var "n")) .skip)
+           (.ite (inUser "q" "len")
+              (.seq (.call (outCall "len") (flag "left"))
+                 (.ite (.ne (.var "left") (.lit 0)) (.assign "ret" efault) (.assign "ret" (.var "len"))))
+              (.assign "ret" efault)))
+           (.assign "ret" (.var "len"))))))))
+def readlinkat : Stmt := readlinkBody "a0" (.var "a1") (.var "a2") (.var "a3")
+def readlink : Stmt := readlinkBody "AT_FDCWD" (.var "a0") (.var "a1") (.var "a2")
 /-- `ioctl(fd, req, arg)`: a request with a structure (the terminal's,
 devices/tty/tty.h) has its size reported by `sys_ioctl_len`, at most
 SCRATCH_LEN; the structure is copied into the scratch area by a site,
@@ -950,7 +981,7 @@ def prog : List Instr := compile test 0
 set_option maxRecDepth 16000 in
 theorem prog_eq : prog =
     [
-      .br .tt 1023,   -- 0
+      .br .tt 1067,   -- 0
       .choose "nr" (.lit 18446744073709551616),   -- 1
       .choose "a0" (.lit 18446744073709551616),   -- 2
       .choose "a1" (.lit 18446744073709551616),   -- 3
@@ -965,7 +996,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 12
       .jmp 15,   -- 13
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 14
-      .jmp 1022,   -- 15
+      .jmp 1066,   -- 15
       .br (.eq (.var "nr") (.sym "SYS_writev" 20)) 62,   -- 16
       .assign "v" (.var "a1"),   -- 17
       .assign "c" (.var "a2"),   -- 18
@@ -1011,7 +1042,7 @@ theorem prog_eq : prog =
       .jmp 59,   -- 58
       .jmp 61,   -- 59
       .choose "ret" (.lit 18446744073709551616),   -- 60
-      .jmp 1022,   -- 61
+      .jmp 1066,   -- 61
       .br (.eq (.var "nr") (.sym "SYS_execve" 59)) 129,   -- 62
       .assign "p" (.var "a0"),   -- 63
       .assign "v" (.var "a1"),   -- 64
@@ -1078,7 +1109,7 @@ theorem prog_eq : prog =
       .jmp 126,   -- 125
       .jmp 128,   -- 126
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 127
-      .jmp 1022,   -- 128
+      .jmp 1066,   -- 128
       .br (.eq (.var "nr") (.sym "SYS_wait4" 61)) 142,   -- 129
       .assign "p" (.var "a1"),   -- 130
       .br (.or (.eq (.var "p") (.lit 0)) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 4)) (.lit 1)))) 140,   -- 131
@@ -1091,24 +1122,24 @@ theorem prog_eq : prog =
       .jmp 139,   -- 138
       .jmp 141,   -- 139
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 140
-      .jmp 1022,   -- 141
+      .jmp 1066,   -- 141
       .br (.eq (.var "nr") (.sym "SYS_exit" 60)) 146,   -- 142
       .prim "sys_exit",   -- 143
       .assign "ret" (.lit 0),   -- 144
-      .jmp 1022,   -- 145
+      .jmp 1066,   -- 145
       .br (.eq (.var "nr") (.sym "SYS_exit_group" 231)) 150,   -- 146
       .prim "sys_exit_group",   -- 147
       .assign "ret" (.lit 0),   -- 148
-      .jmp 1022,   -- 149
+      .jmp 1066,   -- 149
       .br (.eq (.var "nr") (.sym "SYS_getpid" 39)) 153,   -- 150
       .choose "ret" (.lit 18446744073709551616),   -- 151
-      .jmp 1022,   -- 152
+      .jmp 1066,   -- 152
       .br (.eq (.var "nr") (.sym "SYS_gettid" 186)) 156,   -- 153
       .choose "ret" (.lit 18446744073709551616),   -- 154
-      .jmp 1022,   -- 155
+      .jmp 1066,   -- 155
       .br (.eq (.var "nr") (.sym "SYS_getppid" 110)) 159,   -- 156
       .choose "ret" (.lit 18446744073709551616),   -- 157
-      .jmp 1022,   -- 158
+      .jmp 1066,   -- 158
       .br (.eq (.var "nr") (.sym "SYS_clone" 56)) 173,   -- 159
       .assign "p" (.var "a2"),   -- 160
       .assign "q" (.var "a3"),   -- 161
@@ -1122,16 +1153,16 @@ theorem prog_eq : prog =
       .jmp 170,   -- 169
       .jmp 172,   -- 170
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 171
-      .jmp 1022,   -- 172
+      .jmp 1066,   -- 172
       .br (.eq (.var "nr") (.sym "SYS_fork" 57)) 176,   -- 173
       .choose "ret" (.lit 18446744073709551616),   -- 174
-      .jmp 1022,   -- 175
+      .jmp 1066,   -- 175
       .br (.eq (.var "nr") (.sym "SYS_vfork" 58)) 179,   -- 176
       .choose "ret" (.lit 18446744073709551616),   -- 177
-      .jmp 1022,   -- 178
+      .jmp 1066,   -- 178
       .br (.eq (.var "nr") (.sym "SYS_kill" 62)) 182,   -- 179
       .choose "ret" (.lit 18446744073709551616),   -- 180
-      .jmp 1022,   -- 181
+      .jmp 1066,   -- 181
       .br (.eq (.var "nr") (.sym "SYS_rt_sigaction" 13)) 203,   -- 182
       .assign "p" (.var "a1"),   -- 183
       .assign "q" (.var "a2"),   -- 184
@@ -1152,7 +1183,7 @@ theorem prog_eq : prog =
       .jmp 200,   -- 199
       .jmp 202,   -- 200
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 201
-      .jmp 1022,   -- 202
+      .jmp 1066,   -- 202
       .br (.eq (.var "nr") (.sym "SYS_rt_sigprocmask" 14)) 224,   -- 203
       .assign "p" (.var "a1"),   -- 204
       .assign "q" (.var "a2"),   -- 205
@@ -1173,7 +1204,7 @@ theorem prog_eq : prog =
       .jmp 221,   -- 220
       .jmp 223,   -- 221
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 222
-      .jmp 1022,   -- 223
+      .jmp 1066,   -- 223
       .br (.eq (.var "nr") (.sym "SYS_prlimit64" 302)) 245,   -- 224
       .assign "p" (.var "a2"),   -- 225
       .assign "q" (.var "a3"),   -- 226
@@ -1194,7 +1225,7 @@ theorem prog_eq : prog =
       .jmp 242,   -- 241
       .jmp 244,   -- 242
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 243
-      .jmp 1022,   -- 244
+      .jmp 1066,   -- 244
       .br (.eq (.var "nr") (.sym "SYS_clock_gettime" 228)) 258,   -- 245
       .assign "q" (.var "a1"),   -- 246
       .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "TIMESPEC_LEN" 16)) (.lit 1))) 256,   -- 247
@@ -1207,7 +1238,7 @@ theorem prog_eq : prog =
       .jmp 255,   -- 254
       .jmp 257,   -- 255
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 256
-      .jmp 1022,   -- 257
+      .jmp 1066,   -- 257
       .br (.eq (.var "nr") (.sym "SYS_nanosleep" 35)) 269,   -- 258
       .assign "p" (.var "a0"),   -- 259
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "TIMESPEC_LEN" 16)) (.lit 1))) 267,   -- 260
@@ -1218,7 +1249,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 265
       .jmp 268,   -- 266
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 267
-      .jmp 1022,   -- 268
+      .jmp 1066,   -- 268
       .br (.eq (.var "nr") (.sym "SYS_uname" 63)) 282,   -- 269
       .assign "q" (.var "a0"),   -- 270
       .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "UTS_LEN" 390)) (.lit 1))) 280,   -- 271
@@ -1231,7 +1262,7 @@ theorem prog_eq : prog =
       .jmp 279,   -- 278
       .jmp 281,   -- 279
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 280
-      .jmp 1022,   -- 281
+      .jmp 1066,   -- 281
       .br (.and (.eq (.var "nr") (.sym "SYS_getrandom" 318)) (.lt (.mod (.var "a2") (.sym "GRND_FLAGS_WORD" 4294967296)) (.sym "GRND_FLAGS_END" 6))) 308,   -- 282
       .assign "p" (.var "a0"),   -- 283
       .assign "n" (.var "a1"),   -- 284
@@ -1257,7 +1288,7 @@ theorem prog_eq : prog =
       .assign "ret" (.var "i"),   -- 304
       .jmp 307,   -- 305
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 306
-      .jmp 1022,   -- 307
+      .jmp 1066,   -- 307
       .br (.eq (.var "nr") (.sym "SYS_arch_prctl" 158)) 324,   -- 308
       .br (.eq (.var "a0") (.sym "ARCH_GET_FS" 4099)) 322,   -- 309
       .assign "q" (.var "a1"),   -- 310
@@ -1273,29 +1304,29 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 320
       .jmp 323,   -- 321
       .choose "ret" (.lit 18446744073709551616),   -- 322
-      .jmp 1022,   -- 323
+      .jmp 1066,   -- 323
       .br (.eq (.var "nr") (.sym "SYS_set_tid_address" 218)) 331,   -- 324
       .assign "p" (.var "a0"),   -- 325
       .br (.or (.eq (.var "p") (.lit 0)) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 4)) (.lit 1)))) 328,   -- 326
       .jmp 329,   -- 327
       .assign "p" (.lit 0),   -- 328
       .choose "ret" (.lit 18446744073709551616),   -- 329
-      .jmp 1022,   -- 330
+      .jmp 1066,   -- 330
       .br (.eq (.var "nr") (.sym "SYS_set_robust_list" 273)) 334,   -- 331
       .choose "ret" (.lit 18446744073709551616),   -- 332
-      .jmp 1022,   -- 333
+      .jmp 1066,   -- 333
       .br (.eq (.var "nr") (.sym "SYS_brk" 12)) 337,   -- 334
       .choose "ret" (.lit 18446744073709551616),   -- 335
-      .jmp 1022,   -- 336
+      .jmp 1066,   -- 336
       .br (.eq (.var "nr") (.sym "SYS_mmap" 9)) 340,   -- 337
       .choose "ret" (.lit 18446744073709551616),   -- 338
-      .jmp 1022,   -- 339
+      .jmp 1066,   -- 339
       .br (.eq (.var "nr") (.sym "SYS_munmap" 11)) 343,   -- 340
       .choose "ret" (.lit 18446744073709551616),   -- 341
-      .jmp 1022,   -- 342
+      .jmp 1066,   -- 342
       .br (.eq (.var "nr") (.sym "SYS_madvise" 28)) 346,   -- 343
       .choose "ret" (.lit 18446744073709551616),   -- 344
-      .jmp 1022,   -- 345
+      .jmp 1066,   -- 345
       .br (.eq (.var "nr") (.sym "SYS_ioctl" 16)) 367,   -- 346
       .choose "n" (.add (.sym "SCRATCH_LEN" 512) (.lit 1)),   -- 347
       .br (.eq (.var "n") (.lit 0)) 351,   -- 348
@@ -1316,22 +1347,22 @@ theorem prog_eq : prog =
       .jmp 364,   -- 363
       .jmp 366,   -- 364
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 365
-      .jmp 1022,   -- 366
+      .jmp 1066,   -- 366
       .br (.eq (.var "nr") (.sym "SYS_sched_yield" 24)) 370,   -- 367
       .choose "ret" (.lit 18446744073709551616),   -- 368
-      .jmp 1022,   -- 369
+      .jmp 1066,   -- 369
       .br (.eq (.var "nr") (.sym "SYS_getuid" 102)) 373,   -- 370
       .choose "ret" (.lit 18446744073709551616),   -- 371
-      .jmp 1022,   -- 372
+      .jmp 1066,   -- 372
       .br (.eq (.var "nr") (.sym "SYS_geteuid" 107)) 376,   -- 373
       .choose "ret" (.lit 18446744073709551616),   -- 374
-      .jmp 1022,   -- 375
+      .jmp 1066,   -- 375
       .br (.eq (.var "nr") (.sym "SYS_getgid" 104)) 379,   -- 376
       .choose "ret" (.lit 18446744073709551616),   -- 377
-      .jmp 1022,   -- 378
+      .jmp 1066,   -- 378
       .br (.eq (.var "nr") (.sym "SYS_getegid" 108)) 382,   -- 379
       .choose "ret" (.lit 18446744073709551616),   -- 380
-      .jmp 1022,   -- 381
+      .jmp 1066,   -- 381
       .br (.eq (.var "nr") (.sym "SYS_sigaltstack" 131)) 403,   -- 382
       .assign "p" (.var "a0"),   -- 383
       .assign "q" (.var "a1"),   -- 384
@@ -1352,7 +1383,7 @@ theorem prog_eq : prog =
       .jmp 400,   -- 399
       .jmp 402,   -- 400
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 401
-      .jmp 1022,   -- 402
+      .jmp 1066,   -- 402
       .br (.eq (.var "nr") (.sym "SYS_rt_sigreturn" 15)) 424,   -- 403
       .choose "p" (.lit 18446744073709551616),   -- 404
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "SIGFRAME_UC_LEN" 304)) (.lit 1))) 422,   -- 405
@@ -1373,10 +1404,10 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 420
       .jmp 423,   -- 421
       .choose "ret" (.lit 18446744073709551616),   -- 422
-      .jmp 1022,   -- 423
+      .jmp 1066,   -- 423
       .br (.eq (.var "nr") (.sym "SYS_mprotect" 10)) 427,   -- 424
       .choose "ret" (.lit 18446744073709551616),   -- 425
-      .jmp 1022,   -- 426
+      .jmp 1066,   -- 426
       .br (.eq (.var "nr") (.sym "SYS_futex" 202)) 448,   -- 427
       .assign "w" (.var "a0"),   -- 428
       .br (.lt (.var "w") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 4)) (.lit 1))) 446,   -- 429
@@ -1397,13 +1428,13 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 444
       .jmp 447,   -- 445
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 446
-      .jmp 1022,   -- 447
+      .jmp 1066,   -- 447
       .br (.eq (.var "nr") (.sym "SYS_tkill" 200)) 451,   -- 448
       .choose "ret" (.lit 18446744073709551616),   -- 449
-      .jmp 1022,   -- 450
+      .jmp 1066,   -- 450
       .br (.eq (.var "nr") (.sym "SYS_tgkill" 234)) 454,   -- 451
       .choose "ret" (.lit 18446744073709551616),   -- 452
-      .jmp 1022,   -- 453
+      .jmp 1066,   -- 453
       .br (.eq (.var "nr") (.sym "SYS_clock_nanosleep" 230)) 465,   -- 454
       .assign "p" (.var "a2"),   -- 455
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "TIMESPEC_LEN" 16)) (.lit 1))) 463,   -- 456
@@ -1414,7 +1445,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 461
       .jmp 464,   -- 462
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 463
-      .jmp 1022,   -- 464
+      .jmp 1066,   -- 464
       .br (.eq (.var "nr") (.sym "SYS_read" 0)) 473,   -- 465
       .assign "p" (.var "a1"),   -- 466
       .assign "n" (.var "a2"),   -- 467
@@ -1422,7 +1453,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 469
       .jmp 472,   -- 470
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 471
-      .jmp 1022,   -- 472
+      .jmp 1066,   -- 472
       .br (.eq (.var "nr") (.sym "SYS_readv" 19)) 519,   -- 473
       .assign "v" (.var "a1"),   -- 474
       .assign "c" (.var "a2"),   -- 475
@@ -1468,7 +1499,7 @@ theorem prog_eq : prog =
       .jmp 516,   -- 515
       .jmp 518,   -- 516
       .choose "ret" (.lit 18446744073709551616),   -- 517
-      .jmp 1022,   -- 518
+      .jmp 1066,   -- 518
       .br (.eq (.var "nr") (.sym "SYS_open" 2)) 530,   -- 519
       .assign "p" (.var "a0"),   -- 520
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 528,   -- 521
@@ -1479,7 +1510,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 526
       .jmp 529,   -- 527
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 528
-      .jmp 1022,   -- 529
+      .jmp 1066,   -- 529
       .br (.eq (.var "nr") (.sym "SYS_openat" 257)) 541,   -- 530
       .assign "p" (.var "a1"),   -- 531
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 539,   -- 532
@@ -1490,13 +1521,13 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 537
       .jmp 540,   -- 538
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 539
-      .jmp 1022,   -- 540
+      .jmp 1066,   -- 540
       .br (.eq (.var "nr") (.sym "SYS_close" 3)) 544,   -- 541
       .choose "ret" (.lit 18446744073709551616),   -- 542
-      .jmp 1022,   -- 543
+      .jmp 1066,   -- 543
       .br (.eq (.var "nr") (.sym "SYS_lseek" 8)) 547,   -- 544
       .choose "ret" (.lit 18446744073709551616),   -- 545
-      .jmp 1022,   -- 546
+      .jmp 1066,   -- 546
       .br (.eq (.var "nr") (.sym "SYS_fstat" 5)) 560,   -- 547
       .assign "q" (.var "a1"),   -- 548
       .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "STAT_LEN" 144)) (.lit 1))) 558,   -- 549
@@ -1509,7 +1540,7 @@ theorem prog_eq : prog =
       .jmp 557,   -- 556
       .jmp 559,   -- 557
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 558
-      .jmp 1022,   -- 559
+      .jmp 1066,   -- 559
       .br (.eq (.var "nr") (.sym "SYS_stat" 4)) 581,   -- 560
       .assign "p" (.var "a0"),   -- 561
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 579,   -- 562
@@ -1530,7 +1561,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 577
       .jmp 580,   -- 578
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 579
-      .jmp 1022,   -- 580
+      .jmp 1066,   -- 580
       .br (.eq (.var "nr") (.sym "SYS_lstat" 6)) 602,   -- 581
       .assign "p" (.var "a0"),   -- 582
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 600,   -- 583
@@ -1551,7 +1582,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 598
       .jmp 601,   -- 599
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 600
-      .jmp 1022,   -- 601
+      .jmp 1066,   -- 601
       .br (.eq (.var "nr") (.sym "SYS_newfstatat" 262)) 623,   -- 602
       .assign "p" (.var "a1"),   -- 603
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 621,   -- 604
@@ -1572,7 +1603,7 @@ theorem prog_eq : prog =
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 619
       .jmp 622,   -- 620
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 621
-      .jmp 1022,   -- 622
+      .jmp 1066,   -- 622
       .br (.eq (.var "nr") (.sym "SYS_getdents64" 217)) 631,   -- 623
       .assign "p" (.var "a1"),   -- 624
       .assign "n" (.var "a2"),   -- 625
@@ -1580,19 +1611,19 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 627
       .jmp 630,   -- 628
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 629
-      .jmp 1022,   -- 630
+      .jmp 1066,   -- 630
       .br (.eq (.var "nr") (.sym "SYS_dup" 32)) 634,   -- 631
       .choose "ret" (.lit 18446744073709551616),   -- 632
-      .jmp 1022,   -- 633
+      .jmp 1066,   -- 633
       .br (.eq (.var "nr") (.sym "SYS_dup2" 33)) 637,   -- 634
       .choose "ret" (.lit 18446744073709551616),   -- 635
-      .jmp 1022,   -- 636
+      .jmp 1066,   -- 636
       .br (.eq (.var "nr") (.sym "SYS_dup3" 292)) 640,   -- 637
       .choose "ret" (.lit 18446744073709551616),   -- 638
-      .jmp 1022,   -- 639
+      .jmp 1066,   -- 639
       .br (.eq (.var "nr") (.sym "SYS_fcntl" 72)) 643,   -- 640
       .choose "ret" (.lit 18446744073709551616),   -- 641
-      .jmp 1022,   -- 642
+      .jmp 1066,   -- 642
       .br (.eq (.var "nr") (.sym "SYS_access" 21)) 654,   -- 643
       .assign "p" (.var "a0"),   -- 644
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 652,   -- 645
@@ -1603,7 +1634,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 650
       .jmp 653,   -- 651
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 652
-      .jmp 1022,   -- 653
+      .jmp 1066,   -- 653
       .br (.eq (.var "nr") (.sym "SYS_faccessat" 269)) 665,   -- 654
       .assign "p" (.var "a1"),   -- 655
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 663,   -- 656
@@ -1614,7 +1645,7 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 661
       .jmp 664,   -- 662
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 663
-      .jmp 1022,   -- 664
+      .jmp 1066,   -- 664
       .br (.eq (.var "nr") (.sym "SYS_getcwd" 79)) 685,   -- 665
       .assign "q" (.var "a0"),   -- 666
       .assign "n" (.var "a1"),   -- 667
@@ -1634,7 +1665,7 @@ theorem prog_eq : prog =
       .assign "ret" (.var "len"),   -- 681
       .jmp 684,   -- 682
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 683
-      .jmp 1022,   -- 684
+      .jmp 1066,   -- 684
       .br (.eq (.var "nr") (.sym "SYS_chdir" 80)) 696,   -- 685
       .assign "p" (.var "a0"),   -- 686
       .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 694,   -- 687
@@ -1645,334 +1676,378 @@ theorem prog_eq : prog =
       .choose "ret" (.lit 18446744073709551616),   -- 692
       .jmp 695,   -- 693
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 694
-      .jmp 1022,   -- 695
-      .br (.eq (.var "nr") (.sym "SYS_readlinkat" 267)) 707,   -- 696
-      .assign "p" (.var "a1"),   -- 697
-      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 705,   -- 698
-      .choose "left" (.lit 2),   -- 699
-      .br (.ne (.var "left") (.lit 0)) 703,   -- 700
-      .assign "ret" (.var "left"),   -- 701
-      .jmp 704,   -- 702
-      .choose "ret" (.lit 18446744073709551616),   -- 703
-      .jmp 706,   -- 704
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 705
-      .jmp 1022,   -- 706
-      .br (.eq (.var "nr") (.sym "SYS_readlink" 89)) 718,   -- 707
-      .assign "p" (.var "a0"),   -- 708
-      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 716,   -- 709
-      .choose "left" (.lit 2),   -- 710
-      .br (.ne (.var "left") (.lit 0)) 714,   -- 711
-      .assign "ret" (.var "left"),   -- 712
-      .jmp 715,   -- 713
-      .choose "ret" (.lit 18446744073709551616),   -- 714
-      .jmp 717,   -- 715
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 716
-      .jmp 1022,   -- 717
-      .br (.eq (.var "nr") (.sym "SYS_pipe2" 293)) 731,   -- 718
-      .assign "q" (.var "a0"),   -- 719
-      .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 8)) (.lit 1))) 729,   -- 720
-      .choose "ret" (.lit 18446744073709551616),   -- 721
-      .br (.lt (.var "ret") (.sym "ERR_FIRST" 18446744073709547521)) 728,   -- 722
-      .choose "left" (.lit 2),   -- 723
-      .br (.ne (.var "left") (.lit 0)) 727,   -- 724
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 725
-      .jmp 727,   -- 726
-      .jmp 728,   -- 727
-      .jmp 730,   -- 728
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 729
-      .jmp 1022,   -- 730
-      .br (.eq (.var "nr") (.sym "SYS_pipe" 22)) 744,   -- 731
-      .assign "q" (.var "a0"),   -- 732
-      .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 8)) (.lit 1))) 742,   -- 733
-      .choose "ret" (.lit 18446744073709551616),   -- 734
-      .br (.lt (.var "ret") (.sym "ERR_FIRST" 18446744073709547521)) 741,   -- 735
-      .choose "left" (.lit 2),   -- 736
-      .br (.ne (.var "left") (.lit 0)) 740,   -- 737
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 738
-      .jmp 740,   -- 739
-      .jmp 741,   -- 740
-      .jmp 743,   -- 741
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 742
-      .jmp 1022,   -- 743
-      .br (.eq (.var "nr") (.sym "SYS_poll" 7)) 752,   -- 744
-      .assign "p" (.var "a0"),   -- 745
-      .assign "n" (.mul (.var "a1") (.lit 8)),   -- 746
-      .br (.and (.lt (.var "a1") (.add (.sym "POLL_MAX_FDS" 1024) (.lit 1))) (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1))))) 750,   -- 747
-      .choose "ret" (.lit 18446744073709551616),   -- 748
-      .jmp 751,   -- 749
-      .choose "ret" (.lit 18446744073709551616),   -- 750
-      .jmp 1022,   -- 751
-      .br (.eq (.var "nr") (.sym "SYS_setpgid" 109)) 755,   -- 752
-      .choose "ret" (.lit 18446744073709551616),   -- 753
-      .jmp 1022,   -- 754
-      .br (.eq (.var "nr") (.sym "SYS_getpgid" 121)) 758,   -- 755
-      .choose "ret" (.lit 18446744073709551616),   -- 756
-      .jmp 1022,   -- 757
-      .br (.eq (.var "nr") (.sym "SYS_getpgrp" 111)) 761,   -- 758
-      .choose "ret" (.lit 18446744073709551616),   -- 759
-      .jmp 1022,   -- 760
-      .br (.eq (.var "nr") (.sym "SYS_setsid" 112)) 764,   -- 761
-      .choose "ret" (.lit 18446744073709551616),   -- 762
-      .jmp 1022,   -- 763
-      .br (.eq (.var "nr") (.sym "SYS_getsid" 124)) 767,   -- 764
+      .jmp 1066,   -- 695
+      .br (.eq (.var "nr") (.sym "SYS_readlinkat" 267)) 729,   -- 696
+      .assign "q" (.var "a2"),   -- 697
+      .assign "n" (.mod (.var "a3") (.sym "INT_ARG_SPAN" 4294967296)),   -- 698
+      .br (.or (.eq (.var "n") (.lit 0)) (.lt (.sym "INT_ARG_MAX" 2147483647) (.var "n"))) 702,   -- 699
+      .assign "ret" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 700
+      .jmp 728,   -- 701
+      .br (.lt (.sym "SCRATCH_LEN" 512) (.var "n")) 705,   -- 702
+      .assign "n" (.sym "SCRATCH_LEN" 512),   -- 703
+      .jmp 705,   -- 704
+      .assign "p" (.var "a1"),   -- 705
+      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 727,   -- 706
+      .choose "left" (.lit 2),   -- 707
+      .br (.ne (.var "left") (.lit 0)) 711,   -- 708
+      .assign "ret" (.var "left"),   -- 709
+      .jmp 726,   -- 710
+      .choose "len" (.lit 18446744073709551616),   -- 711
+      .br (.lt (.var "len") (.sym "ERR_FIRST" 18446744073709547521)) 725,   -- 712
+      .br (.lt (.var "n") (.var "len")) 716,   -- 713
+      .assign "len" (.var "n"),   -- 714
+      .jmp 716,   -- 715
+      .br (.and (.lt (.var "len") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "len")) (.lit 1)))) 723,   -- 716
+      .choose "left" (.lit 2),   -- 717
+      .br (.ne (.var "left") (.lit 0)) 721,   -- 718
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 719
+      .jmp 722,   -- 720
+      .assign "ret" (.var "len"),   -- 721
+      .jmp 724,   -- 722
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 723
+      .jmp 726,   -- 724
+      .assign "ret" (.var "len"),   -- 725
+      .jmp 728,   -- 726
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 727
+      .jmp 1066,   -- 728
+      .br (.eq (.var "nr") (.sym "SYS_readlink" 89)) 762,   -- 729
+      .assign "q" (.var "a1"),   -- 730
+      .assign "n" (.mod (.var "a2") (.sym "INT_ARG_SPAN" 4294967296)),   -- 731
+      .br (.or (.eq (.var "n") (.lit 0)) (.lt (.sym "INT_ARG_MAX" 2147483647) (.var "n"))) 735,   -- 732
+      .assign "ret" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 733
+      .jmp 761,   -- 734
+      .br (.lt (.sym "SCRATCH_LEN" 512) (.var "n")) 738,   -- 735
+      .assign "n" (.sym "SCRATCH_LEN" 512),   -- 736
+      .jmp 738,   -- 737
+      .assign "p" (.var "a0"),   -- 738
+      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "EXEC_STR_MAX" 256)) (.lit 1))) 760,   -- 739
+      .choose "left" (.lit 2),   -- 740
+      .br (.ne (.var "left") (.lit 0)) 744,   -- 741
+      .assign "ret" (.var "left"),   -- 742
+      .jmp 759,   -- 743
+      .choose "len" (.lit 18446744073709551616),   -- 744
+      .br (.lt (.var "len") (.sym "ERR_FIRST" 18446744073709547521)) 758,   -- 745
+      .br (.lt (.var "n") (.var "len")) 749,   -- 746
+      .assign "len" (.var "n"),   -- 747
+      .jmp 749,   -- 748
+      .br (.and (.lt (.var "len") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "len")) (.lit 1)))) 756,   -- 749
+      .choose "left" (.lit 2),   -- 750
+      .br (.ne (.var "left") (.lit 0)) 754,   -- 751
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 752
+      .jmp 755,   -- 753
+      .assign "ret" (.var "len"),   -- 754
+      .jmp 757,   -- 755
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 756
+      .jmp 759,   -- 757
+      .assign "ret" (.var "len"),   -- 758
+      .jmp 761,   -- 759
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 760
+      .jmp 1066,   -- 761
+      .br (.eq (.var "nr") (.sym "SYS_pipe2" 293)) 775,   -- 762
+      .assign "q" (.var "a0"),   -- 763
+      .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 8)) (.lit 1))) 773,   -- 764
       .choose "ret" (.lit 18446744073709551616),   -- 765
-      .jmp 1022,   -- 766
-      .br (.eq (.var "nr") (.sym "SYS_pause" 34)) 770,   -- 767
-      .choose "ret" (.lit 18446744073709551616),   -- 768
-      .jmp 1022,   -- 769
-      .br (.eq (.var "nr") (.sym "SYS_rt_sigsuspend" 130)) 781,   -- 770
-      .assign "p" (.var "a0"),   -- 771
-      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "SIGSET_LEN" 8)) (.lit 1))) 779,   -- 772
-      .choose "left" (.lit 2),   -- 773
-      .br (.ne (.var "left") (.lit 0)) 777,   -- 774
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 775
-      .jmp 778,   -- 776
-      .choose "ret" (.lit 18446744073709551616),   -- 777
-      .jmp 780,   -- 778
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 779
-      .jmp 1022,   -- 780
-      .br (.or (.eq (.var "nr") (.sym "SYS_select" 23)) (.eq (.var "nr") (.sym "SYS_pselect6" 270))) 935,   -- 781
-      .assign "ok" (.lit 1),   -- 782
-      .assign "t0" (.lit 0),   -- 783
-      .assign "t1" (.lit 0),   -- 784
-      .assign "m" (.lit 0),   -- 785
-      .assign "v" (.lit 0),   -- 786
-      .assign "c" (.lit 0),   -- 787
-      .br (.eq (.var "nr") (.sym "SYS_pselect6" 270)) 813,   -- 788
-      .assign "p" (.var "a5"),   -- 789
-      .br (.ne (.var "p") (.lit 0)) 812,   -- 790
-      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 16)) (.lit 1))) 809,   -- 791
-      .assign "q" (.var "p"),   -- 792
-      .choose "left" (.lit 2),   -- 793
-      .choose "w" (.lit 18446744073709551616),   -- 794
-      .br (.ne (.var "left") (.lit 0)) 799,   -- 795
-      .assign "ok" (.lit 0),   -- 796
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 797
-      .jmp 808,   -- 798
-      .assign "v" (.var "w"),   -- 799
-      .assign "q" (.add (.var "p") (.lit 8)),   -- 800
-      .choose "left" (.lit 2),   -- 801
-      .choose "w" (.lit 18446744073709551616),   -- 802
-      .br (.ne (.var "left") (.lit 0)) 807,   -- 803
-      .assign "ok" (.lit 0),   -- 804
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 805
-      .jmp 808,   -- 806
-      .assign "c" (.var "w"),   -- 807
-      .jmp 811,   -- 808
-      .assign "ok" (.lit 0),   -- 809
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 810
-      .jmp 812,   -- 811
-      .jmp 813,   -- 812
-      .br (.eq (.var "ok") (.lit 1)) 838,   -- 813
-      .assign "p" (.var "a4"),   -- 814
-      .br (.ne (.var "p") (.lit 0)) 837,   -- 815
-      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 16)) (.lit 1))) 834,   -- 816
-      .assign "q" (.var "p"),   -- 817
-      .choose "left" (.lit 2),   -- 818
-      .choose "w" (.lit 18446744073709551616),   -- 819
-      .br (.ne (.var "left") (.lit 0)) 824,   -- 820
-      .assign "ok" (.lit 0),   -- 821
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 822
-      .jmp 833,   -- 823
-      .assign "t0" (.var "w"),   -- 824
-      .assign "q" (.add (.var "p") (.lit 8)),   -- 825
-      .choose "left" (.lit 2),   -- 826
-      .choose "w" (.lit 18446744073709551616),   -- 827
-      .br (.ne (.var "left") (.lit 0)) 832,   -- 828
-      .assign "ok" (.lit 0),   -- 829
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 830
-      .jmp 833,   -- 831
-      .assign "t1" (.var "w"),   -- 832
-      .jmp 836,   -- 833
-      .assign "ok" (.lit 0),   -- 834
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 835
-      .jmp 837,   -- 836
-      .jmp 838,   -- 837
-      .br (.eq (.var "ok") (.lit 1)) 859,   -- 838
-      .br (.ne (.var "v") (.lit 0)) 858,   -- 839
-      .br (.ne (.var "c") (.sym "SIGSET_LEN" 8)) 844,   -- 840
-      .assign "ok" (.lit 0),   -- 841
-      .assign "ret" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 842
-      .jmp 857,   -- 843
-      .assign "p" (.var "v"),   -- 844
-      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "SIGSET_LEN" 8)) (.lit 1))) 855,   -- 845
-      .assign "q" (.var "p"),   -- 846
-      .choose "left" (.lit 2),   -- 847
-      .choose "w" (.lit 18446744073709551616),   -- 848
-      .br (.ne (.var "left") (.lit 0)) 853,   -- 849
-      .assign "ok" (.lit 0),   -- 850
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 851
-      .jmp 854,   -- 852
-      .assign "m" (.var "w"),   -- 853
-      .jmp 857,   -- 854
-      .assign "ok" (.lit 0),   -- 855
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 856
-      .jmp 858,   -- 857
-      .jmp 859,   -- 858
-      .br (.eq (.var "ok") (.lit 1)) 934,   -- 859
-      .choose "n" (.add (.sym "SEL_SET_BYTES" 128) (.lit 1)),   -- 860
-      .br (.eq (.var "ok") (.lit 1)) 875,   -- 861
-      .assign "p" (.var "a1"),   -- 862
-      .br (.and (.ne (.var "p") (.lit 0)) (.ne (.var "n") (.lit 0))) 874,   -- 863
-      .br (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1)))) 871,   -- 864
-      .choose "left" (.lit 2),   -- 865
-      .br (.ne (.var "left") (.lit 0)) 870,   -- 866
-      .assign "ok" (.lit 0),   -- 867
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 868
-      .jmp 870,   -- 869
-      .jmp 873,   -- 870
-      .assign "ok" (.lit 0),   -- 871
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 872
-      .jmp 874,   -- 873
-      .jmp 875,   -- 874
-      .br (.eq (.var "ok") (.lit 1)) 889,   -- 875
-      .assign "p" (.var "a2"),   -- 876
-      .br (.and (.ne (.var "p") (.lit 0)) (.ne (.var "n") (.lit 0))) 888,   -- 877
-      .br (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1)))) 885,   -- 878
-      .choose "left" (.lit 2),   -- 879
-      .br (.ne (.var "left") (.lit 0)) 884,   -- 880
-      .assign "ok" (.lit 0),   -- 881
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 882
-      .jmp 884,   -- 883
-      .jmp 887,   -- 884
+      .br (.lt (.var "ret") (.sym "ERR_FIRST" 18446744073709547521)) 772,   -- 766
+      .choose "left" (.lit 2),   -- 767
+      .br (.ne (.var "left") (.lit 0)) 771,   -- 768
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 769
+      .jmp 771,   -- 770
+      .jmp 772,   -- 771
+      .jmp 774,   -- 772
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 773
+      .jmp 1066,   -- 774
+      .br (.eq (.var "nr") (.sym "SYS_pipe" 22)) 788,   -- 775
+      .assign "q" (.var "a0"),   -- 776
+      .br (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 8)) (.lit 1))) 786,   -- 777
+      .choose "ret" (.lit 18446744073709551616),   -- 778
+      .br (.lt (.var "ret") (.sym "ERR_FIRST" 18446744073709547521)) 785,   -- 779
+      .choose "left" (.lit 2),   -- 780
+      .br (.ne (.var "left") (.lit 0)) 784,   -- 781
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 782
+      .jmp 784,   -- 783
+      .jmp 785,   -- 784
+      .jmp 787,   -- 785
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 786
+      .jmp 1066,   -- 787
+      .br (.eq (.var "nr") (.sym "SYS_poll" 7)) 796,   -- 788
+      .assign "p" (.var "a0"),   -- 789
+      .assign "n" (.mul (.var "a1") (.lit 8)),   -- 790
+      .br (.and (.lt (.var "a1") (.add (.sym "POLL_MAX_FDS" 1024) (.lit 1))) (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1))))) 794,   -- 791
+      .choose "ret" (.lit 18446744073709551616),   -- 792
+      .jmp 795,   -- 793
+      .choose "ret" (.lit 18446744073709551616),   -- 794
+      .jmp 1066,   -- 795
+      .br (.eq (.var "nr") (.sym "SYS_setpgid" 109)) 799,   -- 796
+      .choose "ret" (.lit 18446744073709551616),   -- 797
+      .jmp 1066,   -- 798
+      .br (.eq (.var "nr") (.sym "SYS_getpgid" 121)) 802,   -- 799
+      .choose "ret" (.lit 18446744073709551616),   -- 800
+      .jmp 1066,   -- 801
+      .br (.eq (.var "nr") (.sym "SYS_getpgrp" 111)) 805,   -- 802
+      .choose "ret" (.lit 18446744073709551616),   -- 803
+      .jmp 1066,   -- 804
+      .br (.eq (.var "nr") (.sym "SYS_setsid" 112)) 808,   -- 805
+      .choose "ret" (.lit 18446744073709551616),   -- 806
+      .jmp 1066,   -- 807
+      .br (.eq (.var "nr") (.sym "SYS_getsid" 124)) 811,   -- 808
+      .choose "ret" (.lit 18446744073709551616),   -- 809
+      .jmp 1066,   -- 810
+      .br (.eq (.var "nr") (.sym "SYS_pause" 34)) 814,   -- 811
+      .choose "ret" (.lit 18446744073709551616),   -- 812
+      .jmp 1066,   -- 813
+      .br (.eq (.var "nr") (.sym "SYS_rt_sigsuspend" 130)) 825,   -- 814
+      .assign "p" (.var "a0"),   -- 815
+      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "SIGSET_LEN" 8)) (.lit 1))) 823,   -- 816
+      .choose "left" (.lit 2),   -- 817
+      .br (.ne (.var "left") (.lit 0)) 821,   -- 818
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 819
+      .jmp 822,   -- 820
+      .choose "ret" (.lit 18446744073709551616),   -- 821
+      .jmp 824,   -- 822
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 823
+      .jmp 1066,   -- 824
+      .br (.or (.eq (.var "nr") (.sym "SYS_select" 23)) (.eq (.var "nr") (.sym "SYS_pselect6" 270))) 979,   -- 825
+      .assign "ok" (.lit 1),   -- 826
+      .assign "t0" (.lit 0),   -- 827
+      .assign "t1" (.lit 0),   -- 828
+      .assign "m" (.lit 0),   -- 829
+      .assign "v" (.lit 0),   -- 830
+      .assign "c" (.lit 0),   -- 831
+      .br (.eq (.var "nr") (.sym "SYS_pselect6" 270)) 857,   -- 832
+      .assign "p" (.var "a5"),   -- 833
+      .br (.ne (.var "p") (.lit 0)) 856,   -- 834
+      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 16)) (.lit 1))) 853,   -- 835
+      .assign "q" (.var "p"),   -- 836
+      .choose "left" (.lit 2),   -- 837
+      .choose "w" (.lit 18446744073709551616),   -- 838
+      .br (.ne (.var "left") (.lit 0)) 843,   -- 839
+      .assign "ok" (.lit 0),   -- 840
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 841
+      .jmp 852,   -- 842
+      .assign "v" (.var "w"),   -- 843
+      .assign "q" (.add (.var "p") (.lit 8)),   -- 844
+      .choose "left" (.lit 2),   -- 845
+      .choose "w" (.lit 18446744073709551616),   -- 846
+      .br (.ne (.var "left") (.lit 0)) 851,   -- 847
+      .assign "ok" (.lit 0),   -- 848
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 849
+      .jmp 852,   -- 850
+      .assign "c" (.var "w"),   -- 851
+      .jmp 855,   -- 852
+      .assign "ok" (.lit 0),   -- 853
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 854
+      .jmp 856,   -- 855
+      .jmp 857,   -- 856
+      .br (.eq (.var "ok") (.lit 1)) 882,   -- 857
+      .assign "p" (.var "a4"),   -- 858
+      .br (.ne (.var "p") (.lit 0)) 881,   -- 859
+      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 16)) (.lit 1))) 878,   -- 860
+      .assign "q" (.var "p"),   -- 861
+      .choose "left" (.lit 2),   -- 862
+      .choose "w" (.lit 18446744073709551616),   -- 863
+      .br (.ne (.var "left") (.lit 0)) 868,   -- 864
+      .assign "ok" (.lit 0),   -- 865
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 866
+      .jmp 877,   -- 867
+      .assign "t0" (.var "w"),   -- 868
+      .assign "q" (.add (.var "p") (.lit 8)),   -- 869
+      .choose "left" (.lit 2),   -- 870
+      .choose "w" (.lit 18446744073709551616),   -- 871
+      .br (.ne (.var "left") (.lit 0)) 876,   -- 872
+      .assign "ok" (.lit 0),   -- 873
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 874
+      .jmp 877,   -- 875
+      .assign "t1" (.var "w"),   -- 876
+      .jmp 880,   -- 877
+      .assign "ok" (.lit 0),   -- 878
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 879
+      .jmp 881,   -- 880
+      .jmp 882,   -- 881
+      .br (.eq (.var "ok") (.lit 1)) 903,   -- 882
+      .br (.ne (.var "v") (.lit 0)) 902,   -- 883
+      .br (.ne (.var "c") (.sym "SIGSET_LEN" 8)) 888,   -- 884
       .assign "ok" (.lit 0),   -- 885
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 886
-      .jmp 888,   -- 887
-      .jmp 889,   -- 888
-      .br (.eq (.var "ok") (.lit 1)) 903,   -- 889
-      .assign "p" (.var "a3"),   -- 890
-      .br (.and (.ne (.var "p") (.lit 0)) (.ne (.var "n") (.lit 0))) 902,   -- 891
-      .br (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1)))) 899,   -- 892
-      .choose "left" (.lit 2),   -- 893
-      .br (.ne (.var "left") (.lit 0)) 898,   -- 894
-      .assign "ok" (.lit 0),   -- 895
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 896
-      .jmp 898,   -- 897
+      .assign "ret" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 886
+      .jmp 901,   -- 887
+      .assign "p" (.var "v"),   -- 888
+      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "SIGSET_LEN" 8)) (.lit 1))) 899,   -- 889
+      .assign "q" (.var "p"),   -- 890
+      .choose "left" (.lit 2),   -- 891
+      .choose "w" (.lit 18446744073709551616),   -- 892
+      .br (.ne (.var "left") (.lit 0)) 897,   -- 893
+      .assign "ok" (.lit 0),   -- 894
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 895
+      .jmp 898,   -- 896
+      .assign "m" (.var "w"),   -- 897
       .jmp 901,   -- 898
       .assign "ok" (.lit 0),   -- 899
       .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 900
       .jmp 902,   -- 901
       .jmp 903,   -- 902
-      .br (.eq (.var "ok") (.lit 1)) 933,   -- 903
-      .choose "ret" (.lit 18446744073709551616),   -- 904
-      .br (.lt (.var "ret") (.sym "ERR_FIRST" 18446744073709547521)) 928,   -- 905
+      .br (.eq (.var "ok") (.lit 1)) 978,   -- 903
+      .choose "n" (.add (.sym "SEL_SET_BYTES" 128) (.lit 1)),   -- 904
+      .br (.eq (.var "ok") (.lit 1)) 919,   -- 905
       .assign "p" (.var "a1"),   -- 906
-      .br (.and (.and (.ne (.var "p") (.lit 0)) (.ne (.var "n") (.lit 0))) (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1))))) 913,   -- 907
-      .choose "left" (.lit 2),   -- 908
-      .br (.ne (.var "left") (.lit 0)) 912,   -- 909
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 910
-      .jmp 912,   -- 911
-      .jmp 913,   -- 912
-      .assign "p" (.var "a2"),   -- 913
-      .br (.and (.and (.ne (.var "p") (.lit 0)) (.ne (.var "n") (.lit 0))) (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1))))) 920,   -- 914
-      .choose "left" (.lit 2),   -- 915
-      .br (.ne (.var "left") (.lit 0)) 919,   -- 916
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 917
+      .br (.and (.ne (.var "p") (.lit 0)) (.ne (.var "n") (.lit 0))) 918,   -- 907
+      .br (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1)))) 915,   -- 908
+      .choose "left" (.lit 2),   -- 909
+      .br (.ne (.var "left") (.lit 0)) 914,   -- 910
+      .assign "ok" (.lit 0),   -- 911
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 912
+      .jmp 914,   -- 913
+      .jmp 917,   -- 914
+      .assign "ok" (.lit 0),   -- 915
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 916
+      .jmp 918,   -- 917
       .jmp 919,   -- 918
-      .jmp 920,   -- 919
-      .assign "p" (.var "a3"),   -- 920
-      .br (.and (.and (.ne (.var "p") (.lit 0)) (.ne (.var "n") (.lit 0))) (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1))))) 927,   -- 921
-      .choose "left" (.lit 2),   -- 922
-      .br (.ne (.var "left") (.lit 0)) 926,   -- 923
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 924
-      .jmp 926,   -- 925
-      .jmp 927,   -- 926
+      .br (.eq (.var "ok") (.lit 1)) 933,   -- 919
+      .assign "p" (.var "a2"),   -- 920
+      .br (.and (.ne (.var "p") (.lit 0)) (.ne (.var "n") (.lit 0))) 932,   -- 921
+      .br (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1)))) 929,   -- 922
+      .choose "left" (.lit 2),   -- 923
+      .br (.ne (.var "left") (.lit 0)) 928,   -- 924
+      .assign "ok" (.lit 0),   -- 925
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 926
       .jmp 928,   -- 927
-      .assign "q" (.var "a4"),   -- 928
-      .br (.and (.ne (.var "q") (.lit 0)) (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "TIMESPEC_LEN" 16)) (.lit 1)))) 932,   -- 929
-      .choose "left" (.lit 2),   -- 930
+      .jmp 931,   -- 928
+      .assign "ok" (.lit 0),   -- 929
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 930
       .jmp 932,   -- 931
       .jmp 933,   -- 932
-      .jmp 934,   -- 933
-      .jmp 1022,   -- 934
-      .br (.eq (.var "nr") (.sym "SYS_ppoll" 271)) 1000,   -- 935
-      .assign "ok" (.lit 1),   -- 936
-      .assign "t0" (.lit 0),   -- 937
-      .assign "t1" (.lit 0),   -- 938
-      .assign "m" (.lit 0),   -- 939
-      .assign "v" (.lit 0),   -- 940
-      .assign "c" (.lit 0),   -- 941
-      .assign "p" (.var "a2"),   -- 942
-      .br (.ne (.var "p") (.lit 0)) 965,   -- 943
-      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 16)) (.lit 1))) 962,   -- 944
-      .assign "q" (.var "p"),   -- 945
-      .choose "left" (.lit 2),   -- 946
-      .choose "w" (.lit 18446744073709551616),   -- 947
-      .br (.ne (.var "left") (.lit 0)) 952,   -- 948
-      .assign "ok" (.lit 0),   -- 949
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 950
-      .jmp 961,   -- 951
-      .assign "t0" (.var "w"),   -- 952
-      .assign "q" (.add (.var "p") (.lit 8)),   -- 953
-      .choose "left" (.lit 2),   -- 954
-      .choose "w" (.lit 18446744073709551616),   -- 955
-      .br (.ne (.var "left") (.lit 0)) 960,   -- 956
-      .assign "ok" (.lit 0),   -- 957
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 958
-      .jmp 961,   -- 959
-      .assign "t1" (.var "w"),   -- 960
-      .jmp 964,   -- 961
-      .assign "ok" (.lit 0),   -- 962
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 963
-      .jmp 965,   -- 964
-      .br (.eq (.var "ok") (.lit 1)) 987,   -- 965
-      .assign "v" (.var "a3"),   -- 966
-      .br (.ne (.var "v") (.lit 0)) 986,   -- 967
-      .br (.ne (.var "a4") (.sym "SIGSET_LEN" 8)) 972,   -- 968
-      .assign "ok" (.lit 0),   -- 969
-      .assign "ret" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 970
-      .jmp 985,   -- 971
-      .assign "p" (.var "v"),   -- 972
-      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "SIGSET_LEN" 8)) (.lit 1))) 983,   -- 973
-      .assign "q" (.var "p"),   -- 974
-      .choose "left" (.lit 2),   -- 975
-      .choose "w" (.lit 18446744073709551616),   -- 976
-      .br (.ne (.var "left") (.lit 0)) 981,   -- 977
-      .assign "ok" (.lit 0),   -- 978
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 979
-      .jmp 982,   -- 980
-      .assign "m" (.var "w"),   -- 981
-      .jmp 985,   -- 982
-      .assign "ok" (.lit 0),   -- 983
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 984
-      .jmp 986,   -- 985
-      .jmp 987,   -- 986
-      .br (.eq (.var "ok") (.lit 1)) 999,   -- 987
-      .assign "p" (.var "a0"),   -- 988
-      .assign "n" (.mul (.var "a1") (.lit 8)),   -- 989
-      .br (.and (.lt (.var "a1") (.add (.sym "POLL_MAX_FDS" 1024) (.lit 1))) (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1))))) 997,   -- 990
-      .choose "ret" (.lit 18446744073709551616),   -- 991
-      .assign "q" (.var "a2"),   -- 992
-      .br (.and (.ne (.var "q") (.lit 0)) (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "TIMESPEC_LEN" 16)) (.lit 1)))) 996,   -- 993
-      .choose "left" (.lit 2),   -- 994
-      .jmp 996,   -- 995
-      .jmp 998,   -- 996
-      .choose "ret" (.lit 18446744073709551616),   -- 997
-      .jmp 999,   -- 998
-      .jmp 1022,   -- 999
-      .br (.eq (.var "nr") (.sym "SYS_sched_getaffinity" 204)) 1017,   -- 1000
-      .assign "q" (.var "a2"),   -- 1001
-      .choose "ret" (.lit 18446744073709551616),   -- 1002
-      .br (.lt (.var "ret") (.sym "ERR_FIRST" 18446744073709547521)) 1016,   -- 1003
-      .assign "n" (.var "ret"),   -- 1004
-      .br (.lt (.sym "CPUMASK_LEN" 32) (.var "n")) 1008,   -- 1005
-      .assign "n" (.sym "CPUMASK_LEN" 32),   -- 1006
-      .jmp 1008,   -- 1007
-      .br (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1)))) 1014,   -- 1008
-      .choose "left" (.lit 2),   -- 1009
-      .br (.ne (.var "left") (.lit 0)) 1013,   -- 1010
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1011
-      .jmp 1013,   -- 1012
-      .jmp 1015,   -- 1013
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1014
-      .jmp 1016,   -- 1015
-      .jmp 1022,   -- 1016
-      .br (.eq (.var "nr") (.sym "SYS_getrandom" 318)) 1020,   -- 1017
-      .assign "ret" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 1018
-      .jmp 1022,   -- 1019
-      .prim "sys_enosys",   -- 1020
-      .assign "ret" (.sym "ERR(ENOSYS)" 18446744073709551578),   -- 1021
-      .jmp 0   -- 1022
+      .br (.eq (.var "ok") (.lit 1)) 947,   -- 933
+      .assign "p" (.var "a3"),   -- 934
+      .br (.and (.ne (.var "p") (.lit 0)) (.ne (.var "n") (.lit 0))) 946,   -- 935
+      .br (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1)))) 943,   -- 936
+      .choose "left" (.lit 2),   -- 937
+      .br (.ne (.var "left") (.lit 0)) 942,   -- 938
+      .assign "ok" (.lit 0),   -- 939
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 940
+      .jmp 942,   -- 941
+      .jmp 945,   -- 942
+      .assign "ok" (.lit 0),   -- 943
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 944
+      .jmp 946,   -- 945
+      .jmp 947,   -- 946
+      .br (.eq (.var "ok") (.lit 1)) 977,   -- 947
+      .choose "ret" (.lit 18446744073709551616),   -- 948
+      .br (.lt (.var "ret") (.sym "ERR_FIRST" 18446744073709547521)) 972,   -- 949
+      .assign "p" (.var "a1"),   -- 950
+      .br (.and (.and (.ne (.var "p") (.lit 0)) (.ne (.var "n") (.lit 0))) (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1))))) 957,   -- 951
+      .choose "left" (.lit 2),   -- 952
+      .br (.ne (.var "left") (.lit 0)) 956,   -- 953
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 954
+      .jmp 956,   -- 955
+      .jmp 957,   -- 956
+      .assign "p" (.var "a2"),   -- 957
+      .br (.and (.and (.ne (.var "p") (.lit 0)) (.ne (.var "n") (.lit 0))) (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1))))) 964,   -- 958
+      .choose "left" (.lit 2),   -- 959
+      .br (.ne (.var "left") (.lit 0)) 963,   -- 960
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 961
+      .jmp 963,   -- 962
+      .jmp 964,   -- 963
+      .assign "p" (.var "a3"),   -- 964
+      .br (.and (.and (.ne (.var "p") (.lit 0)) (.ne (.var "n") (.lit 0))) (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1))))) 971,   -- 965
+      .choose "left" (.lit 2),   -- 966
+      .br (.ne (.var "left") (.lit 0)) 970,   -- 967
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 968
+      .jmp 970,   -- 969
+      .jmp 971,   -- 970
+      .jmp 972,   -- 971
+      .assign "q" (.var "a4"),   -- 972
+      .br (.and (.ne (.var "q") (.lit 0)) (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "TIMESPEC_LEN" 16)) (.lit 1)))) 976,   -- 973
+      .choose "left" (.lit 2),   -- 974
+      .jmp 976,   -- 975
+      .jmp 977,   -- 976
+      .jmp 978,   -- 977
+      .jmp 1066,   -- 978
+      .br (.eq (.var "nr") (.sym "SYS_ppoll" 271)) 1044,   -- 979
+      .assign "ok" (.lit 1),   -- 980
+      .assign "t0" (.lit 0),   -- 981
+      .assign "t1" (.lit 0),   -- 982
+      .assign "m" (.lit 0),   -- 983
+      .assign "v" (.lit 0),   -- 984
+      .assign "c" (.lit 0),   -- 985
+      .assign "p" (.var "a2"),   -- 986
+      .br (.ne (.var "p") (.lit 0)) 1009,   -- 987
+      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.lit 16)) (.lit 1))) 1006,   -- 988
+      .assign "q" (.var "p"),   -- 989
+      .choose "left" (.lit 2),   -- 990
+      .choose "w" (.lit 18446744073709551616),   -- 991
+      .br (.ne (.var "left") (.lit 0)) 996,   -- 992
+      .assign "ok" (.lit 0),   -- 993
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 994
+      .jmp 1005,   -- 995
+      .assign "t0" (.var "w"),   -- 996
+      .assign "q" (.add (.var "p") (.lit 8)),   -- 997
+      .choose "left" (.lit 2),   -- 998
+      .choose "w" (.lit 18446744073709551616),   -- 999
+      .br (.ne (.var "left") (.lit 0)) 1004,   -- 1000
+      .assign "ok" (.lit 0),   -- 1001
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1002
+      .jmp 1005,   -- 1003
+      .assign "t1" (.var "w"),   -- 1004
+      .jmp 1008,   -- 1005
+      .assign "ok" (.lit 0),   -- 1006
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1007
+      .jmp 1009,   -- 1008
+      .br (.eq (.var "ok") (.lit 1)) 1031,   -- 1009
+      .assign "v" (.var "a3"),   -- 1010
+      .br (.ne (.var "v") (.lit 0)) 1030,   -- 1011
+      .br (.ne (.var "a4") (.sym "SIGSET_LEN" 8)) 1016,   -- 1012
+      .assign "ok" (.lit 0),   -- 1013
+      .assign "ret" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 1014
+      .jmp 1029,   -- 1015
+      .assign "p" (.var "v"),   -- 1016
+      .br (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "SIGSET_LEN" 8)) (.lit 1))) 1027,   -- 1017
+      .assign "q" (.var "p"),   -- 1018
+      .choose "left" (.lit 2),   -- 1019
+      .choose "w" (.lit 18446744073709551616),   -- 1020
+      .br (.ne (.var "left") (.lit 0)) 1025,   -- 1021
+      .assign "ok" (.lit 0),   -- 1022
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1023
+      .jmp 1026,   -- 1024
+      .assign "m" (.var "w"),   -- 1025
+      .jmp 1029,   -- 1026
+      .assign "ok" (.lit 0),   -- 1027
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1028
+      .jmp 1030,   -- 1029
+      .jmp 1031,   -- 1030
+      .br (.eq (.var "ok") (.lit 1)) 1043,   -- 1031
+      .assign "p" (.var "a0"),   -- 1032
+      .assign "n" (.mul (.var "a1") (.lit 8)),   -- 1033
+      .br (.and (.lt (.var "a1") (.add (.sym "POLL_MAX_FDS" 1024) (.lit 1))) (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "p") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1))))) 1041,   -- 1034
+      .choose "ret" (.lit 18446744073709551616),   -- 1035
+      .assign "q" (.var "a2"),   -- 1036
+      .br (.and (.ne (.var "q") (.lit 0)) (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.sym "TIMESPEC_LEN" 16)) (.lit 1)))) 1040,   -- 1037
+      .choose "left" (.lit 2),   -- 1038
+      .jmp 1040,   -- 1039
+      .jmp 1042,   -- 1040
+      .choose "ret" (.lit 18446744073709551616),   -- 1041
+      .jmp 1043,   -- 1042
+      .jmp 1066,   -- 1043
+      .br (.eq (.var "nr") (.sym "SYS_sched_getaffinity" 204)) 1061,   -- 1044
+      .assign "q" (.var "a2"),   -- 1045
+      .choose "ret" (.lit 18446744073709551616),   -- 1046
+      .br (.lt (.var "ret") (.sym "ERR_FIRST" 18446744073709547521)) 1060,   -- 1047
+      .assign "n" (.var "ret"),   -- 1048
+      .br (.lt (.sym "CPUMASK_LEN" 32) (.var "n")) 1052,   -- 1049
+      .assign "n" (.sym "CPUMASK_LEN" 32),   -- 1050
+      .jmp 1052,   -- 1051
+      .br (.and (.lt (.var "n") (.add (.sym "USER_TOP" 140737488355328) (.lit 1))) (.lt (.var "q") (.add (.sub (.sym "USER_TOP" 140737488355328) (.var "n")) (.lit 1)))) 1058,   -- 1052
+      .choose "left" (.lit 2),   -- 1053
+      .br (.ne (.var "left") (.lit 0)) 1057,   -- 1054
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1055
+      .jmp 1057,   -- 1056
+      .jmp 1059,   -- 1057
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1058
+      .jmp 1060,   -- 1059
+      .jmp 1066,   -- 1060
+      .br (.eq (.var "nr") (.sym "SYS_getrandom" 318)) 1064,   -- 1061
+      .assign "ret" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 1062
+      .jmp 1066,   -- 1063
+      .prim "sys_enosys",   -- 1064
+      .assign "ret" (.sym "ERR(ENOSYS)" 18446744073709551578),   -- 1065
+      .jmp 0   -- 1066
     ] := by
   decide
 
@@ -2032,32 +2107,34 @@ def sitePathAccess : Nat := 646   -- left = vfs_path_in(p), access's
 def sitePathFaccessat : Nat := 657-- left = vfs_path_in(p), faccessat's
 def siteGetcwdOut : Nat := 677    -- left = copy_out_scratch(q, len), getcwd's: len is at most n
 def sitePathChdir : Nat := 688    -- left = vfs_path_in(p), chdir's
-def sitePathReadlinkat : Nat := 699-- left = vfs_path_in(p), readlinkat's
-def sitePathReadlink : Nat := 710 -- left = vfs_path_in(p), readlink's
-def sitePipe2Out : Nat := 723     -- left = copy_out_scratch(q, 8), pipe2's
-def sitePipeOut : Nat := 736      -- left = copy_out_scratch(q, 8), pipe's
+def sitePathReadlinkat : Nat := 707 -- left = vfs_path_in(p), readlinkat's
+def sitePathReadlink : Nat := 740 -- left = vfs_path_in(p), readlink's
+def siteReadlinkatOut : Nat := 717 -- left = copy_out_scratch(q, len), readlinkat's: len ≤ n ≤ SCRATCH_LEN
+def siteReadlinkOut : Nat := 750  -- left = copy_out_scratch(q, len), readlink's
+def sitePipe2Out : Nat := 767     -- left = copy_out_scratch(q, 8), pipe2's
+def sitePipeOut : Nat := 780      -- left = copy_out_scratch(q, 8), pipe's
 def siteIoctlIn : Nat := 353      -- left = copy_in_scratch(p, n), ioctl's structure
 def siteIoctlOut : Nat := 359     -- left = copy_out_scratch(p, n)
-def sitePoll : Nat := 748         -- ret = sys_poll(p, a1, a2): the pollfds handed to the scan
-def siteSigsuspendIn : Nat := 773 -- left = copy_in_scratch(p, SIGSET_LEN), rt_sigsuspend's set
-def siteSelPairA : Nat := 793 -- left = copy_in_word(q, &w), pselect6's set address
-def siteSelPairB : Nat := 801 -- left = copy_in_word(q, &w), pselect6's set size
-def siteSelTimeA : Nat := 818 -- left = copy_in_word(q, &w), select's timeout, first word
-def siteSelTimeB : Nat := 826 -- left = copy_in_word(q, &w), its second
-def siteSelMask : Nat := 847 -- left = copy_in_word(q, &w), pselect6's set, at the address read
-def siteSelIn0 : Nat := 865 -- left = copy_in_scratch(p, n), select's read set
-def siteSelIn1 : Nat := 879 -- left = copy_in_scratch(p, n), its write set
-def siteSelIn2 : Nat := 893 -- left = copy_in_scratch(p, n), its exception set
-def siteSelOut0 : Nat := 908 -- left = copy_out_scratch(p, n), the read set back
-def siteSelOut1 : Nat := 915 -- left = copy_out_scratch(p, n), the write set back
-def siteSelOut2 : Nat := 922 -- left = copy_out_scratch(p, n), the exception set back
-def siteSelTimeOut : Nat := 930 -- left = copy_out_scratch(q, TIMESPEC_LEN), the time left
-def sitePpTimeA : Nat := 946 -- left = copy_in_word(q, &w), ppoll's timeout, first word
-def sitePpTimeB : Nat := 954 -- left = copy_in_word(q, &w), its second
-def sitePpMask : Nat := 975 -- left = copy_in_word(q, &w), ppoll's set
-def sitePpoll : Nat := 991-- ret = sys_ppoll(p, a1, ...): ppoll's pollfds handed to the scan
-def sitePpTimeOut : Nat := 994-- left = copy_out_scratch(q, TIMESPEC_LEN), the time left
-def siteAffinity : Nat := 1009 -- left = copy_out_scratch(q, n), sched_getaffinity's mask
+def sitePoll : Nat := 792         -- ret = sys_poll(p, a1, a2): the pollfds handed to the scan
+def siteSigsuspendIn : Nat := 817 -- left = copy_in_scratch(p, SIGSET_LEN), rt_sigsuspend's set
+def siteSelPairA : Nat := 837 -- left = copy_in_word(q, &w), pselect6's set address
+def siteSelPairB : Nat := 845 -- left = copy_in_word(q, &w), pselect6's set size
+def siteSelTimeA : Nat := 862 -- left = copy_in_word(q, &w), select's timeout, first word
+def siteSelTimeB : Nat := 870 -- left = copy_in_word(q, &w), its second
+def siteSelMask : Nat := 891 -- left = copy_in_word(q, &w), pselect6's set, at the address read
+def siteSelIn0 : Nat := 909 -- left = copy_in_scratch(p, n), select's read set
+def siteSelIn1 : Nat := 923 -- left = copy_in_scratch(p, n), its write set
+def siteSelIn2 : Nat := 937 -- left = copy_in_scratch(p, n), its exception set
+def siteSelOut0 : Nat := 952 -- left = copy_out_scratch(p, n), the read set back
+def siteSelOut1 : Nat := 959 -- left = copy_out_scratch(p, n), the write set back
+def siteSelOut2 : Nat := 966 -- left = copy_out_scratch(p, n), the exception set back
+def siteSelTimeOut : Nat := 974 -- left = copy_out_scratch(q, TIMESPEC_LEN), the time left
+def sitePpTimeA : Nat := 990 -- left = copy_in_word(q, &w), ppoll's timeout, first word
+def sitePpTimeB : Nat := 998 -- left = copy_in_word(q, &w), its second
+def sitePpMask : Nat := 1019 -- left = copy_in_word(q, &w), ppoll's set
+def sitePpoll : Nat := 1035-- ret = sys_ppoll(p, a1, ...): ppoll's pollfds handed to the scan
+def sitePpTimeOut : Nat := 1038-- left = copy_out_scratch(q, TIMESPEC_LEN), the time left
+def siteAffinity : Nat := 1053 -- left = copy_out_scratch(q, n), sched_getaffinity's mask
 
 set_option maxRecDepth 100000 in
 theorem sites_are_calls :
@@ -2116,6 +2193,8 @@ theorem sites_are_calls' :
     prog[sitePathChdir]? = some (.choose "left" (.lit 2))  ∧
     prog[sitePathReadlinkat]? = some (.choose "left" (.lit 2)) ∧
     prog[sitePathReadlink]? = some (.choose "left" (.lit 2)) ∧
+    prog[siteReadlinkatOut]? = some (.choose "left" (.lit 2)) ∧
+    prog[siteReadlinkOut]? = some (.choose "left" (.lit 2)) ∧
     prog[sitePipe2Out]? = some (.choose "left" (.lit 2)) ∧
     prog[sitePipeOut]? = some (.choose "left" (.lit 2)) ∧
     prog[siteIoctlIn]? = some (.choose "left" (.lit 2)) ∧
@@ -2176,15 +2255,18 @@ pointers; rt_sigreturn's two copies, each straight after its check;
 futex's word and timeout; nanosleep's and clock_nanosleep's timespecs,
 each straight after its check; every path call's copy straight after
 its check; getcwd's block, where `len ≤ n` holds from the
-primitive's answer to the copy; and select's, pselect6's and ppoll's
-(781..999): each pair of words inside its checked sixteen bytes
-(792..801, 817..826, 945..954) with `q` the word's address at each
-site, a signal set's word straight after its check (846, 974),
-`n ≤ SEL_SET_BYTES` from select's length to its end (861..933) with
+primitive's answer to the copy; readlinkat's and readlink's, where
+`n ≤ SCRATCH_LEN` holds from the size's cut to the copy, `len ≤ n`
+from the length's cut to it, and the range is checked straight
+before it; and select's, pselect6's and ppoll's
+(825..1043): each pair of words inside its checked sixteen bytes
+(836..845, 861..870, 989..998) with `q` the word's address at each
+site, a signal set's word straight after its check (890, 1018),
+`n ≤ SEL_SET_BYTES` from select's length to its end (905..977) with
 each set's range checked straight before its copy, ppoll's pollfds as
-poll's (990..991), and the time left's address checked again
+poll's (1034..1035), and the time left's address checked again
 straight before its copy; and sched_getaffinity's count, `n ≤
-CPUMASK_LEN` from its cap to the copy (1007..1009), its range checked
+CPUMASK_LEN` from its cap to the copy (1051..1053), its range checked
 straight before the copy. -/
 def InvCpu (c : Cpu) : Prop :=
   (c.pc = siteWrite → c.l "p" + c.l "n" ≤ T) ∧
@@ -2210,15 +2292,21 @@ def InvCpu (c : Cpu) : Prop :=
   (c.pc = sitePathChdir → c.l "p" + 256 ≤ T) ∧
   (c.pc = sitePathReadlinkat → c.l "p" + 256 ≤ T) ∧
   (c.pc = sitePathReadlink → c.l "p" + 256 ≤ T) ∧
-  (721 ≤ c.pc ∧ c.pc ≤ 727 → c.l "q" + 8 ≤ T) ∧
+  (704 ≤ c.pc ∧ c.pc ≤ 717 → c.l "n" ≤ 512) ∧
+  (715 ≤ c.pc ∧ c.pc ≤ 717 → c.l "len" ≤ c.l "n") ∧
+  (c.pc = siteReadlinkatOut → c.l "q" + c.l "len" ≤ T) ∧
+  (737 ≤ c.pc ∧ c.pc ≤ 750 → c.l "n" ≤ 512) ∧
+  (748 ≤ c.pc ∧ c.pc ≤ 750 → c.l "len" ≤ c.l "n") ∧
+  (c.pc = siteReadlinkOut → c.l "q" + c.l "len" ≤ T) ∧
+  (765 ≤ c.pc ∧ c.pc ≤ 771 → c.l "q" + 8 ≤ T) ∧
   (c.pc = sitePipe2Out → c.l "q" + 8 ≤ T) ∧
-  (734 ≤ c.pc ∧ c.pc ≤ 740 → c.l "q" + 8 ≤ T) ∧
+  (778 ≤ c.pc ∧ c.pc ≤ 784 → c.l "q" + 8 ≤ T) ∧
   (c.pc = sitePipeOut → c.l "q" + 8 ≤ T) ∧
   (348 ≤ c.pc ∧ c.pc ≤ 363 → c.l "n" ≤ 512) ∧
   (353 ≤ c.pc ∧ c.pc ≤ 363 → c.l "p" + c.l "n" ≤ T) ∧
   (c.pc = siteIoctlIn → c.l "n" ≤ 512 ∧ c.l "p" + c.l "n" ≤ T) ∧
   (c.pc = siteIoctlOut → c.l "n" ≤ 512 ∧ c.l "p" + c.l "n" ≤ T) ∧
-  (c.pc = 747 → c.l "n" = c.l "a1" * 8) ∧
+  (c.pc = 791 → c.l "n" = c.l "a1" * 8) ∧
   (c.pc = sitePoll → c.l "a1" ≤ 1024 ∧ c.l "n" = c.l "a1" * 8 ∧ c.l "p" + c.l "n" ≤ T) ∧
   (550 ≤ c.pc ∧ c.pc ≤ 556 → c.l "q" + 144 ≤ T) ∧
   (c.pc = siteFstatOut → c.l "q" + 144 ≤ T) ∧
@@ -2278,15 +2366,15 @@ def InvCpu (c : Cpu) : Prop :=
   (c.pc = siteCloneCtid → c.l "q" = 0 ∨ c.l "q" + 4 ≤ T) ∧
   (c.pc = siteCloneTid → c.l "p" ≠ 0 ∧ c.l "p" + 4 ≤ T) ∧
   (c.pc = siteFutex → c.l "w" + 4 ≤ T) ∧
-  (792 ≤ c.pc ∧ c.pc ≤ 801 → c.l "p" + 16 ≤ T) ∧
+  (836 ≤ c.pc ∧ c.pc ≤ 845 → c.l "p" + 16 ≤ T) ∧
   (c.pc = siteSelPairA → c.l "q" + 8 ≤ T) ∧
   (c.pc = siteSelPairB → c.l "q" + 8 ≤ T) ∧
-  (817 ≤ c.pc ∧ c.pc ≤ 826 → c.l "p" + 16 ≤ T) ∧
+  (861 ≤ c.pc ∧ c.pc ≤ 870 → c.l "p" + 16 ≤ T) ∧
   (c.pc = siteSelTimeA → c.l "q" + 8 ≤ T) ∧
   (c.pc = siteSelTimeB → c.l "q" + 8 ≤ T) ∧
-  (c.pc = 846 → c.l "p" + 8 ≤ T) ∧
+  (c.pc = 890 → c.l "p" + 8 ≤ T) ∧
   (c.pc = siteSelMask → c.l "q" + 8 ≤ T) ∧
-  (861 ≤ c.pc ∧ c.pc ≤ 933 → c.l "n" ≤ 128) ∧
+  (905 ≤ c.pc ∧ c.pc ≤ 977 → c.l "n" ≤ 128) ∧
   (c.pc = siteSelIn0 → c.l "n" ≤ 512 ∧ c.l "p" + c.l "n" ≤ T) ∧
   (c.pc = siteSelIn1 → c.l "n" ≤ 512 ∧ c.l "p" + c.l "n" ≤ T) ∧
   (c.pc = siteSelIn2 → c.l "n" ≤ 512 ∧ c.l "p" + c.l "n" ≤ T) ∧
@@ -2294,21 +2382,21 @@ def InvCpu (c : Cpu) : Prop :=
   (c.pc = siteSelOut1 → c.l "n" ≤ 512 ∧ c.l "p" + c.l "n" ≤ T) ∧
   (c.pc = siteSelOut2 → c.l "n" ≤ 512 ∧ c.l "p" + c.l "n" ≤ T) ∧
   (c.pc = siteSelTimeOut → c.l "q" + 16 ≤ T) ∧
-  (945 ≤ c.pc ∧ c.pc ≤ 954 → c.l "p" + 16 ≤ T) ∧
+  (989 ≤ c.pc ∧ c.pc ≤ 998 → c.l "p" + 16 ≤ T) ∧
   (c.pc = sitePpTimeA → c.l "q" + 8 ≤ T) ∧
   (c.pc = sitePpTimeB → c.l "q" + 8 ≤ T) ∧
-  (c.pc = 974 → c.l "p" + 8 ≤ T) ∧
+  (c.pc = 1018 → c.l "p" + 8 ≤ T) ∧
   (c.pc = sitePpMask → c.l "q" + 8 ≤ T) ∧
-  (c.pc = 990 → c.l "n" = c.l "a1" * 8) ∧
+  (c.pc = 1034 → c.l "n" = c.l "a1" * 8) ∧
   (c.pc = sitePpoll → c.l "a1" ≤ 1024 ∧ c.l "n" = c.l "a1" * 8 ∧ c.l "p" + c.l "n" ≤ T) ∧
   (c.pc = sitePpTimeOut → c.l "q" + 16 ≤ T) ∧
-  (1007 ≤ c.pc ∧ c.pc ≤ 1008 → c.l "n" ≤ 32) ∧
+  (1051 ≤ c.pc ∧ c.pc ≤ 1052 → c.l "n" ≤ 32) ∧
   (c.pc = siteAffinity → c.l "n" ≤ 32 ∧ c.l "q" + c.l "n" ≤ T)
 
 def Inv (s : Sys n) : Prop := ∀ c, InvCpu (s.cpu c)
 
 theorem inv_init (n : Nat) : Inv (init n) := by
-  intro c; simp [InvCpu, init, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity]
+  intro c; simp [InvCpu, init, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity]
 
 /-- A step of CPU `k` leaves every other CPU as it was. -/
 theorem step_other (s : Sys n) (k c : Fin n) (v : Nat) (hck : c ≠ k) :
@@ -2359,15 +2447,21 @@ def quiet (p : Nat) : Bool :=
   !decide (p = sitePathChdir) && (
   !decide (p = sitePathReadlinkat) && (
   !decide (p = sitePathReadlink) && (
-  !decide (721 ≤ p ∧ p ≤ 727) && (
+  !decide (704 ≤ p ∧ p ≤ 717) && (
+  !decide (715 ≤ p ∧ p ≤ 717) && (
+  !decide (p = siteReadlinkatOut) && (
+  !decide (737 ≤ p ∧ p ≤ 750) && (
+  !decide (748 ≤ p ∧ p ≤ 750) && (
+  !decide (p = siteReadlinkOut) && (
+  !decide (765 ≤ p ∧ p ≤ 771) && (
   !decide (p = sitePipe2Out) && (
-  !decide (734 ≤ p ∧ p ≤ 740) && (
+  !decide (778 ≤ p ∧ p ≤ 784) && (
   !decide (p = sitePipeOut) && (
   !decide (348 ≤ p ∧ p ≤ 363) && (
   !decide (353 ≤ p ∧ p ≤ 363) && (
   !decide (p = siteIoctlIn) && (
   !decide (p = siteIoctlOut) && (
-  !decide (p = 747) && (
+  !decide (p = 791) && (
   !decide (p = sitePoll) && (
   !decide (550 ≤ p ∧ p ≤ 556) && (
   !decide (p = siteFstatOut) && (
@@ -2427,15 +2521,15 @@ def quiet (p : Nat) : Bool :=
   !decide (p = siteCloneCtid) && (
   !decide (p = siteCloneTid) && (
   !decide (p = siteFutex) && (
-  !decide (792 ≤ p ∧ p ≤ 801) && (
+  !decide (836 ≤ p ∧ p ≤ 845) && (
   !decide (p = siteSelPairA) && (
   !decide (p = siteSelPairB) && (
-  !decide (817 ≤ p ∧ p ≤ 826) && (
+  !decide (861 ≤ p ∧ p ≤ 870) && (
   !decide (p = siteSelTimeA) && (
   !decide (p = siteSelTimeB) && (
-  !decide (p = 846) && (
+  !decide (p = 890) && (
   !decide (p = siteSelMask) && (
-  !decide (861 ≤ p ∧ p ≤ 933) && (
+  !decide (905 ≤ p ∧ p ≤ 977) && (
   !decide (p = siteSelIn0) && (
   !decide (p = siteSelIn1) && (
   !decide (p = siteSelIn2) && (
@@ -2443,16 +2537,16 @@ def quiet (p : Nat) : Bool :=
   !decide (p = siteSelOut1) && (
   !decide (p = siteSelOut2) && (
   !decide (p = siteSelTimeOut) && (
-  !decide (945 ≤ p ∧ p ≤ 954) && (
+  !decide (989 ≤ p ∧ p ≤ 998) && (
   !decide (p = sitePpTimeA) && (
   !decide (p = sitePpTimeB) && (
-  !decide (p = 974) && (
+  !decide (p = 1018) && (
   !decide (p = sitePpMask) && (
-  !decide (p = 990) && (
+  !decide (p = 1034) && (
   !decide (p = sitePpoll) && (
   !decide (p = sitePpTimeOut) && (
-  !decide (1007 ≤ p ∧ p ≤ 1008) && (
-  !decide (p = siteAffinity)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+  !decide (1051 ≤ p ∧ p ≤ 1052) && (
+  !decide (p = siteAffinity)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 /-- At a quiet pc the invariant holds: no clause is in force. -/
 theorem InvCpu_quiet {c : Cpu} (h : quiet c.pc = true) : InvCpu c := by
@@ -2526,7 +2620,7 @@ macro "site_closer " hp:ident hi:ident ht:ident : tactic =>
       try simp only [$hp:ident, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and,
                      and_false, true_implies, false_implies, implies_true, and_self] at $hi:ident
       (try split)
-        <;> (try simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity,
+        <;> (try simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity,
                             Nat.reduceAdd, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true,
                             false_and, and_false, true_implies, false_implies, implies_true, and_self])
         <;> (try simp only [Expr.eval, upd_apply, String.reduceEq, ite_true, ite_false] at *)
@@ -2559,7 +2653,7 @@ theorem inv_step_w0 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text0.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text0)
 
 set_option maxRecDepth 100000 in
@@ -2576,7 +2670,7 @@ theorem inv_step_w1 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text1.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text1)
 
 set_option maxRecDepth 100000 in
@@ -2593,7 +2687,7 @@ theorem inv_step_w2 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text2.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text2)
 
 set_option maxRecDepth 100000 in
@@ -2610,7 +2704,7 @@ theorem inv_step_w3 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text3.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text3)
 
 set_option maxRecDepth 100000 in
@@ -2627,7 +2721,7 @@ theorem inv_step_w4 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text4.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text4)
 
 set_option maxRecDepth 100000 in
@@ -2644,7 +2738,7 @@ theorem inv_step_w5 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text5.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text5)
 
 set_option maxRecDepth 100000 in
@@ -2661,7 +2755,7 @@ theorem inv_step_w6 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text6.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text6)
 
 set_option maxRecDepth 100000 in
@@ -2678,7 +2772,7 @@ theorem inv_step_w7 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text7.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text7)
 
 set_option maxRecDepth 100000 in
@@ -2695,7 +2789,7 @@ theorem inv_step_w8 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text8.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text8)
 
 set_option maxRecDepth 100000 in
@@ -2712,7 +2806,7 @@ theorem inv_step_w9 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text9.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text9)
 
 set_option maxRecDepth 100000 in
@@ -2729,7 +2823,7 @@ theorem inv_step_w10 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text10.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text10)
 
 set_option maxRecDepth 100000 in
@@ -2746,7 +2840,7 @@ theorem inv_step_w11 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text11.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text11)
 
 set_option maxRecDepth 100000 in
@@ -2763,7 +2857,7 @@ theorem inv_step_w12 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text12.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text12)
 
 set_option maxRecDepth 100000 in
@@ -2780,7 +2874,7 @@ theorem inv_step_w13 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text13.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text13)
 
 set_option maxRecDepth 100000 in
@@ -2797,7 +2891,7 @@ theorem inv_step_w14 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text14.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text14)
 
 set_option maxRecDepth 100000 in
@@ -2814,7 +2908,7 @@ theorem inv_step_w15 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text15.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text15)
 
 set_option maxRecDepth 100000 in
@@ -2831,7 +2925,7 @@ theorem inv_step_w16 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text16.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text16)
 
 set_option maxRecDepth 100000 in
@@ -2848,7 +2942,7 @@ theorem inv_step_w17 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text17.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text17)
 
 set_option maxRecDepth 100000 in
@@ -2865,7 +2959,7 @@ theorem inv_step_w18 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text18.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text18)
 
 set_option maxRecDepth 100000 in
@@ -2882,7 +2976,7 @@ theorem inv_step_w19 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text19.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text19)
 
 set_option maxRecDepth 100000 in
@@ -2899,7 +2993,7 @@ theorem inv_step_w20 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text20.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text20)
 
 set_option maxRecDepth 100000 in
@@ -2916,7 +3010,7 @@ theorem inv_step_w21 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text21.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text21)
 
 set_option maxRecDepth 100000 in
@@ -2933,7 +3027,7 @@ theorem inv_step_w22 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text22.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text22)
 
 set_option maxRecDepth 100000 in
@@ -2950,7 +3044,7 @@ theorem inv_step_w23 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text23.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text23)
 
 set_option maxRecDepth 100000 in
@@ -2967,7 +3061,7 @@ theorem inv_step_w24 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text24.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text24)
 
 set_option maxRecDepth 100000 in
@@ -2984,7 +3078,7 @@ theorem inv_step_w25 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text25.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text25)
 
 set_option maxRecDepth 100000 in
@@ -3001,7 +3095,7 @@ theorem inv_step_w26 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text26.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text26)
 
 set_option maxRecDepth 100000 in
@@ -3018,7 +3112,7 @@ theorem inv_step_w27 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text27.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text27)
 
 set_option maxRecDepth 100000 in
@@ -3035,7 +3129,7 @@ theorem inv_step_w28 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text28.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text28)
 
 set_option maxRecDepth 100000 in
@@ -3052,7 +3146,7 @@ theorem inv_step_w29 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text29.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text29)
 
 set_option maxRecDepth 100000 in
@@ -3069,7 +3163,7 @@ theorem inv_step_w30 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     | (exfalso; omega)
     | exact step_quiet text30.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text30)
 
 set_option maxRecDepth 100000 in
@@ -3080,14 +3174,48 @@ def text31 : { C : List Instr // (prog.drop 992).take 32 = C } :=
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w31 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 992 ≤ (s.cpu c).pc) : InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 992 .. 1023 with hp
+    (hlo : 992 ≤ (s.cpu c).pc) (hw : (s.cpu c).pc < 1024) : InvCpu ((step prog s c v).cpu c) := by
+  pc_cases (s.cpu c).pc : 992 .. 1024 with hp
   all_goals first
     | (exfalso; omega)
     | exact step_quiet text31.2 v hp (by decide)
     | (have hi := h c
-       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
        site_closer hp hi text31)
+
+set_option maxRecDepth 100000 in
+def text32 : { C : List Instr // (prog.drop 1024).take 32 = C } :=
+  ⟨_, by simp only [prog_eq, List.drop_succ_cons, List.drop_zero, List.take_succ_cons, List.take_zero,
+                    List.take_nil]; rfl⟩
+
+set_option maxHeartbeats 4000000 in
+set_option maxRecDepth 100000 in
+theorem inv_step_w32 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
+    (hlo : 1024 ≤ (s.cpu c).pc) (hw : (s.cpu c).pc < 1056) : InvCpu ((step prog s c v).cpu c) := by
+  pc_cases (s.cpu c).pc : 1024 .. 1056 with hp
+  all_goals first
+    | (exfalso; omega)
+    | exact step_quiet text32.2 v hp (by decide)
+    | (have hi := h c
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       site_closer hp hi text32)
+
+set_option maxRecDepth 100000 in
+def text33 : { C : List Instr // (prog.drop 1056).take 32 = C } :=
+  ⟨_, by simp only [prog_eq, List.drop_succ_cons, List.drop_zero, List.take_succ_cons, List.take_zero,
+                    List.take_nil]; rfl⟩
+
+set_option maxHeartbeats 4000000 in
+set_option maxRecDepth 100000 in
+theorem inv_step_w33 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
+    (hlo : 1056 ≤ (s.cpu c).pc) : InvCpu ((step prog s c v).cpu c) := by
+  pc_cases (s.cpu c).pc : 1056 .. 1067 with hp
+  all_goals first
+    | (exfalso; omega)
+    | exact step_quiet text33.2 v hp (by decide)
+    | (have hi := h c
+       simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at hi
+       site_closer hp hi text33)
     | (have hc := h c
        step_halted prog prog_eq hc (s.cpu c).pc)
 
@@ -3095,7 +3223,7 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   intro c
   by_cases hck : c = k
   · subst hck
-    rcases (by omega : (s.cpu c).pc < 32 ∨ (32 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 64) ∨ (64 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 96) ∨ (96 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 128) ∨ (128 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 160) ∨ (160 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 192) ∨ (192 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 224) ∨ (224 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 256) ∨ (256 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 288) ∨ (288 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 320) ∨ (320 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 352) ∨ (352 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 384) ∨ (384 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 416) ∨ (416 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 448) ∨ (448 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 480) ∨ (480 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 512) ∨ (512 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 544) ∨ (544 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 576) ∨ (576 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 608) ∨ (608 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 640) ∨ (640 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 672) ∨ (672 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 704) ∨ (704 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 736) ∨ (736 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 768) ∨ (768 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 800) ∨ (800 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 832) ∨ (832 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 864) ∨ (864 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 896) ∨ (896 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 928) ∨ (928 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 960) ∨ (960 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 992) ∨ 992 ≤ (s.cpu c).pc) with hw | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | hw
+    rcases (by omega : (s.cpu c).pc < 32 ∨ (32 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 64) ∨ (64 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 96) ∨ (96 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 128) ∨ (128 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 160) ∨ (160 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 192) ∨ (192 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 224) ∨ (224 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 256) ∨ (256 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 288) ∨ (288 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 320) ∨ (320 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 352) ∨ (352 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 384) ∨ (384 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 416) ∨ (416 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 448) ∨ (448 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 480) ∨ (480 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 512) ∨ (512 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 544) ∨ (544 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 576) ∨ (576 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 608) ∨ (608 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 640) ∨ (640 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 672) ∨ (672 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 704) ∨ (704 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 736) ∨ (736 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 768) ∨ (768 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 800) ∨ (800 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 832) ∨ (832 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 864) ∨ (864 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 896) ∨ (896 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 928) ∨ (928 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 960) ∨ (960 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 992) ∨ (992 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 1024) ∨ (1024 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 1056) ∨ 1056 ≤ (s.cpu c).pc) with hw | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ | hw
     · exact inv_step_w0 s c v h hw
     · exact inv_step_w1 s c v h h1 h2
     · exact inv_step_w2 s c v h h1 h2
@@ -3127,7 +3255,9 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
     · exact inv_step_w28 s c v h h1 h2
     · exact inv_step_w29 s c v h h1 h2
     · exact inv_step_w30 s c v h h1 h2
-    · exact inv_step_w31 s c v h hw
+    · exact inv_step_w31 s c v h h1 h2
+    · exact inv_step_w32 s c v h h1 h2
+    · exact inv_step_w33 s c v h hw
   · rw [step_other s k c v hck]; exact h c
 
 /-! ## The theorems -/
@@ -3153,7 +3283,7 @@ theorem sites_checked_tso (n : Nat) {S : SysT n} (h : ReachT prog (initT n) S) (
 holds the pc, the rest reduced away. -/
 macro "at_site " hc:ident hs:ident : tactic =>
   `(tactic| (
-      simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at $hc:ident $hs:ident
+      simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, siteReadlinkatOut, siteReadlinkOut, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut, siteAffinity] at $hc:ident $hs:ident
       simp only [$hs:ident, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and,
                  and_false, true_implies, false_implies, implies_true, and_self] at $hc:ident
       omega))
@@ -3178,6 +3308,18 @@ theorem getcwd_out_checked (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c 
     (hs : (s.cpu c).pc = siteGetcwdOut) : (s.cpu c).l "q" + (s.cpu c).l "len" ≤ T := by
   have hc := sites_checked n h c
   at_site hc hs
+
+/-- readlinkat's and readlink's copy out: `len` bytes of the link's
+text, `len` at most the size `n` and `n` at most SCRATCH_LEN, and
+`[q, q + len)` inside the user half. -/
+theorem readlink_out_checked (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = siteReadlinkatOut ∨ (s.cpu c).pc = siteReadlinkOut) :
+    (s.cpu c).l "q" + (s.cpu c).l "len" ≤ T ∧ (s.cpu c).l "len" ≤ (s.cpu c).l "n" ∧
+      (s.cpu c).l "n" ≤ 512 := by
+  have hc := sites_checked n h c
+  rcases hs with hs | hs
+  · at_site hc hs
+  · at_site hc hs
 
 /-- execve's argv read: the word at `v + 8 * i` is inside the user
 half. -/
@@ -3269,7 +3411,8 @@ theorem calls_eq : callTexts dispatch =
     "ret = sys_dup2(a0, a1)", "ret = sys_dup3(a0, a1, a2)", "ret = sys_fcntl(a0, a1, a2)", "left = vfs_path_in(p)",
     "ret = sys_faccessat(AT_FDCWD, a1, 0)", "left = vfs_path_in(p)", "ret = sys_faccessat(a0, a2, 0)",
     "left = sys_getcwd(n, &len)", "left = copy_out_scratch(q, len)", "left = vfs_path_in(p)", "ret = sys_chdir()",
-    "left = vfs_path_in(p)", "ret = sys_readlinkat(a0)", "left = vfs_path_in(p)", "ret = sys_readlinkat(AT_FDCWD)",
+    "left = vfs_path_in(p)", "len = sys_readlinkat(a0)", "left = copy_out_scratch(q, len)",
+    "left = vfs_path_in(p)", "len = sys_readlinkat(AT_FDCWD)", "left = copy_out_scratch(q, len)",
     "ret = sys_pipe2(a1)", "left = copy_out_scratch(q, 8)", "ret = sys_pipe2_abort()", "sys_pipe2_commit()",
     "ret = sys_pipe2(0)", "left = copy_out_scratch(q, 8)", "ret = sys_pipe2_abort()", "sys_pipe2_commit()",
     "ret = sys_poll(p, a1, a2)",

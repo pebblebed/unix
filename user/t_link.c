@@ -59,6 +59,20 @@ static void readlink_line(const char *what, int dirfd, const char *path, size_t 
     printf("t: readlink %s: %ld errno %d \"%s\" next kept %d\n", what, r, e, r > 0 ? buf : "", kept);
 }
 
+/* readlink, the call without a directory: as readlinkat at AT_FDCWD. */
+static void readlink89_line(const char *what, const char *path, size_t n)
+{
+    char buf[256];
+    memset(buf, '#', sizeof buf);
+    errno = 0;
+    long r = syscall(SYS_readlink, path, buf, (long)n);
+    int e = errno;
+    int kept = r >= 0 && r < (long)sizeof buf - 1 ? buf[r] == '#' : -1;
+    if (r >= 0 && r < (long)sizeof buf)
+        buf[r] = 0;
+    printf("t: readlink89 %s: %ld errno %d \"%s\" next kept %d\n", what, r, e, r > 0 ? buf : "", kept);
+}
+
 /* The exec'd child: what it was started as, then exit 7. */
 static void child_report(char **argv)
 {
@@ -214,6 +228,25 @@ int main(int argc, char **argv)
     readlink_line("zero", AT_FDCWD, "/lnk/rel", 0);
     readlink_line("zero, a file", AT_FDCWD, "/etc/motd", 0);
     readlink_line("zero, missing", AT_FDCWD, "/nowhere", 0);
+    /* the size is an int: -1 is EINVAL, and bits above 32 are not read */
+    readlink_line("negative, missing", AT_FDCWD, "/nowhere", (size_t)-1);
+    readlink_line("past 32 bits", AT_FDCWD, "/lnk/rel", ((size_t)1 << 32) + 4);
+    readlink89_line("rel", "/lnk/rel", 100);
+    readlink89_line("short", "/lnk/rel", 4);
+    readlink89_line("zero, missing", "/nowhere", 0);
+    /* a buffer outside the user half, or unmapped: EFAULT at the copy,
+     * after the lookup (a missing path is ENOENT first) */
+    static const struct { const char *what, *path; long buf; } bad_bufs[] = {
+        { "unmapped", "/lnk/rel", 16 },
+        { "kernel half", "/lnk/rel", (long)0xffff800000000000UL },
+        { "unmapped, missing", "/nowhere", 16 },
+    };
+    for (unsigned i = 0; i < sizeof bad_bufs / sizeof bad_bufs[0]; i++) {
+        errno = 0;
+        long r = syscall(SYS_readlinkat, (long)AT_FDCWD, bad_bufs[i].path, bad_bufs[i].buf, 100L);
+        int e = errno;
+        printf("t: readlink buffer %s: %ld errno %d\n", bad_bufs[i].what, r, e);
+    }
     readlink_line("missing", AT_FDCWD, "/nowhere", 100);
     readlink_line("dangling", AT_FDCWD, "/lnk/dangling", 100);
     readlink_line("loop", AT_FDCWD, "/lnk/loop1", 100);

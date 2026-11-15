@@ -30,7 +30,8 @@ uint64_t sys_getdents64(uint64_t fd, uint64_t p, uint64_t n);
 uint64_t vfs_path_in(uint64_t p);
 /* Over the path buffer: open at a directory descriptor or AT_FDCWD;
  * stat into the scratch area (STAT_LEN); access; chdir; readlinkat
- * (no link exists: EINVAL or ENOENT). */
+ * (a link's text into the scratch area, no NUL, and its length, at
+ * most SCRATCH_LEN; EINVAL for a path that is no link). */
 uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode);
 uint64_t sys_stat(uint64_t dirfd, uint64_t atflags);
 uint64_t sys_faccessat(uint64_t dirfd, uint64_t mode, uint64_t atflags);
