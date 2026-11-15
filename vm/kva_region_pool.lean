@@ -20,11 +20,11 @@ reached the panic (PLAN.md, c20; user/t_region.c).
 
 What is proved, for any number `n` of CPUs. A CPU of the model holds
 at most one run at a time, so `n` is the most runs out at once: the
-model's CPU stands for a place that can hold a run (a thread's stack,
-a process's table), not for a processor. `BReach` is the model's runs
-from `init n` in the boot's order (`BootOrder`: the boot CPU takes
-its first run, the whole area, only when it has donated all
-KVA_EXTENTS records, which is kva_region_init's order,
+model's CPU stands for a place that can hold a run (a slot arena's
+stretch, a run of the boot exercise), not for a processor. `BReach`
+is the model's runs from `init n` in the boot's order (`BootOrder`:
+the boot CPU takes its first run, the whole area, only when it has
+donated all KVA_EXTENTS records, which is kva_region_init's order,
 vm/kva_region_table.c).
 
 * `pool_never_empty`: with `n <= KVA_EXTENTS`, no CPU of a `BReach`
@@ -67,8 +67,12 @@ program's text for all but seven instructions (`viewTable`, by
 Assumptions beyond the model: those of vm/kva_region.lean; the
 semantics is sequentially consistent. That the kernel's runs are at
 most KVA_EXTENTS is not a theorem of this module: it is the callers'
-count (vm/INVARIANTS.md, "Region allocator"; vm/kva_region.h,
-KVA_RUNS_MAX), trusted C read against THREADS_MAX.
+count (vm/INVARIANTS.md, "The runs out at once"; vm/kva_region.h,
+KVA_RUNS_MAX), trusted C read: since PLAN.md's v6b the two slot
+arenas' stretches and the boot's eight, KVA_EXTENTS = 11. The proofs
+read the number only where the pool's size is stated (the boot's
+donation count, `n <= KVA_EXTENTS`, the list's length); none
+evaluates over it, so they are the same text at 11 as at 2098.
 -/
 
 set_option warningAsError true
@@ -692,8 +696,8 @@ record has been donated. -/
 theorem pool_free_run {V : Fin n → View} {g : Store} {c : Cpu} (k : Fin n)
     (hp : c.pc = 88) (hS : Stable g V) (hT : Tight g V) (hV : V k = view c)
     (hh : (view c).hold = some (c.l "va", c.l "npages")) (hnb : ¬ (c.id = 0 ∧ c.l "bt" = 0))
-    (hend : c.l "end" = c.l "va" + c.l "npages" * 4096) (hn : n ≤ 2098)
-    (hfull : ∃ b, 2098 ≤ (V b).dn) : ∃ m, WpA NP m g c (PDone V k) := by
+    (hend : c.l "end" = c.l "va" + c.l "npages" * 4096) (hn : n ≤ 11)
+    (hfull : ∃ b, 11 ≤ (V b).dn) : ∃ m, WpA NP m g c (PDone V k) := by
   obtain ⟨L, P, hSt, hA, -⟩ := hS
   obtain ⟨hC, hD⟩ := hT.on hSt
   have hk : (V k).hold = some (c.l "va", c.l "npages") := by rw [hV]; exact hh
@@ -959,7 +963,7 @@ theorem outside_view {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat)
 /-- The boot CPU takes its first run, the whole area, only when every
 record is donated: kva_region_init (vm/kva_region_table.c). -/
 def BootOrder (c : Cpu) : Prop :=
-  c.pc = 20 → c.id = 0 → c.l "bt" = 0 → c.l "dn" = 2098
+  c.pc = 20 → c.id = 0 → c.l "bt" = 0 → c.l "dn" = 11
 
 /-- The model's runs from `init n` in the boot's order. -/
 inductive BReach : Sys n → Prop
@@ -975,7 +979,7 @@ theorem BReach.reach {s : Sys n} (h : BReach s) : Reach prog (init n) s := by
 /-- Once the boot CPU has taken its first run, or is about to, it has
 donated every record. -/
 def BootOK (c : Cpu) : Prop :=
-  c.id = 0 → (c.l "bt" ≠ 0 ∨ (21 ≤ c.pc ∧ c.pc ≤ 23)) → c.l "dn" = 2098
+  c.id = 0 → (c.l "bt" ≠ 0 ∨ (21 ≤ c.pc ∧ c.pc ≤ 23)) → c.l "dn" = 11
 
 /-- An instruction that keeps `BootOK` by its text. -/
 def bootKeep (p : Nat) (ins : Instr) : Bool :=
@@ -1075,7 +1079,7 @@ taken its first run, or it would hold the whole area beside the run
 being freed. -/
 theorem full_at_free {s : Sys n} (h : Inv s) (hc : PInv s) (k : Fin n)
     (hq : ∀ j, ¬ critBody (s.cpu j).pc) (hp : (s.cpu k).pc = 84) :
-    ∃ b, 2098 ≤ (views s b).dn := by
+    ∃ b, 11 ≤ (views s b).dn := by
   obtain ⟨L, P, -, hA, -⟩ := h.quiet hq
   obtain ⟨-, -, -, -, -, c6, -, c8, -⟩ := h.cpus k
   have hnb := c6 (by omega)
@@ -1101,7 +1105,7 @@ theorem full_at_free {s : Sys n} (h : Inv s) (hc : PInv s) (k : Fin n)
   · omega
 
 /-- A step from a body's entry: one of the three sections' runs. -/
-theorem PInv.enter_run {s : Sys n} (hn : n ≤ 2098) (h : Inv s) (hc : PInv s) (k : Fin n)
+theorem PInv.enter_run {s : Sys n} (hn : n ≤ 11) (h : Inv s) (hc : PInv s) (k : Fin n)
     (hq : ∀ j, ¬ critBody (s.cpu j).pc) {q : Nat}
     (hpc : (s.cpu k).pc = 8 ∧ q = 12 ∨ (s.cpu k).pc = 33 ∧ q = 37 ∨
       (s.cpu k).pc = 84 ∧ q = 88) :
@@ -1124,7 +1128,7 @@ theorem PInv.enter_run {s : Sys n} (hn : n ≤ 2098) (h : Inv s) (hc : PInv s) (
 
 /-- Every step in the boot's order keeps the pool's invariant, given
 the allocator's before it. -/
-theorem pinv_step (hn : n ≤ 2098) (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hc : PInv s)
+theorem pinv_step (hn : n ≤ 11) (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hc : PInv s)
     (ho : BootOrder (s.cpu k)) : PInv (step prog s k v) := by
   have hboot : ∀ j, BootOK ((step prog s k v).cpu j) := fun j => by
     by_cases hj : j = k
@@ -1209,7 +1213,7 @@ theorem pinv_step (hn : n ≤ 2098) (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s
         · subst hj; exact hb
         · have := hq j; rwa [step_other s k j v hj] at this
 
-theorem breach_inv (h0 : 0 < n) (hn : n ≤ 2098) {s : Sys n} (h : BReach s) :
+theorem breach_inv (h0 : 0 < n) (hn : n ≤ 11) {s : Sys n} (h : BReach s) :
     Inv s ∧ PInv s := by
   induction h with
   | refl => exact ⟨inv_init n, pinv_init h0⟩
@@ -1220,7 +1224,7 @@ theorem breach_inv (h0 : 0 < n) (hn : n ≤ 2098) {s : Sys n} (h : BReach s) :
 /-- The pool is never found empty. With at most KVA_EXTENTS runs out
 at once (a CPU of the model holds one), in the boot's order, no CPU
 is ever at the pool-empty primitive: the C's panic there is dead. -/
-theorem pool_never_empty (hn : n ≤ 2098) {s : Sys n} (h : BReach s) (k : Fin n) :
+theorem pool_never_empty (hn : n ≤ 11) {s : Sys n} (h : BReach s) (k : Fin n) :
     (s.cpu k).pc ≠ BAD_POOL := by
   intro hp
   have hb : critBody (s.cpu k).pc := by rw [hp]; simp [critBody, BAD_POOL]
@@ -1229,7 +1233,7 @@ theorem pool_never_empty (hn : n ≤ 2098) {s : Sys n} (h : BReach s) (k : Fin n
 
 /-- So every state of the boot's order is one the C reaches, and the
 count's theorems (vm/kva_region_count.lean) hold of it. -/
-theorem BReach.creach (hn : n ≤ 2098) {s : Sys n} (h : BReach s) : CReach s := by
+theorem BReach.creach (hn : n ≤ 11) {s : Sys n} (h : BReach s) : CReach s := by
   induction h with
   | refl => exact .refl
   | next k v hs _ ih => exact .next k v ih (pool_never_empty hn hs k)
@@ -1237,7 +1241,7 @@ theorem BReach.creach (hn : n ≤ 2098) {s : Sys n} (h : BReach s) : CReach s :=
 /-- Conservation. With no CPU inside a section's body, every address
 of the area is in a free extent or in an outstanding run; with
 `extents_merged` and `runs_disjoint`, in exactly one. -/
-theorem area_covered (h0 : 0 < n) (hn : n ≤ 2098) {s : Sys n} (h : BReach s)
+theorem area_covered (h0 : 0 < n) (hn : n ≤ 11) {s : Sys n} (h : BReach s)
     (hq : ∀ k, ¬ critBody (s.cpu k).pc) :
     ∃ L, Chain (Nxt s.g) (s.g "head" 0) L ∧ ∀ a, KBASE ≤ a → a < KEND →
       (∃ e, e ∈ L ∧ InRun a (ivOf s.g e)) ∨ ∃ c r, Outstanding s c r ∧ InRun a r := by
@@ -1250,7 +1254,7 @@ theorem area_covered (h0 : 0 < n) (hn : n ≤ 2098) {s : Sys n} (h : BReach s)
 
 /-- There, the free extents are at most the runs that can be out and
 one. -/
-theorem extents_le_runs (h0 : 0 < n) (hn : n ≤ 2098) {s : Sys n} (h : BReach s)
+theorem extents_le_runs (h0 : 0 < n) (hn : n ≤ 11) {s : Sys n} (h : BReach s)
     (hq : ∀ k, ¬ critBody (s.cpu k).pc) :
     ∀ L, Chain (Nxt s.g) (s.g "head" 0) L → L.length ≤ n + 1 := by
   intro L hL

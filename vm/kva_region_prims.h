@@ -33,11 +33,10 @@ _Static_assert(PAGE_SIZE == 4096, "kva_region.lean reads PAGE_SIZE as 4096");
 _Static_assert(KVA_BASE == 0xffff808000000000, "kva_region.lean reads KVA_BASE by value");
 _Static_assert(KVA_SIZE == 0x8000000000, "kva_region.lean reads KVA_SIZE by value");
 _Static_assert(KVA_PAGES == 0x8000000, "kva_region.lean reads KVA_PAGES by value");
-/* The model's pool is a numeral, the C's an expression in the caps
- * (kva_region.h); a test build with another THREADS_MAX has another
- * pool, of which the theorems are the same text. */
-_Static_assert(THREADS_MAX != 1024 || KVA_EXTENTS == 2098,
-               "kva_region.lean's pool is 2098 records at THREADS_MAX = 1024");
+/* The model's pool is a numeral, the C's an expression in the
+ * boot's runs (kva_region.h), which no cap moves since the stacks and
+ * the tables are the slot arenas' (PLAN.md, v6b). */
+_Static_assert(KVA_EXTENTS == 11, "kva_region.lean's pool is 11 records");
 _Static_assert(KVA_BASE % PAGE_SIZE == 0, "the area starts on a page");
 
 /* The lock (class kvaregion, concurrency/LOCKORDER), the free extents

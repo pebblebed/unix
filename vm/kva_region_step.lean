@@ -462,15 +462,15 @@ theorem step_w1 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : (s.cpu k).p
     · have hcv : Cond.eval (s.cpu k) (.eq (.var "op") (.lit 0)) = false := by
         simp [Cond.eval, Expr.eval, hc]
       qstepb hp hcv; local_pc hp
-  · by_cases hc : (s.cpu k).id = 0 ∧ (s.cpu k).l "dn" < 2098
+  · by_cases hc : (s.cpu k).id = 0 ∧ (s.cpu k).l "dn" < 11
     · have hcv : Cond.eval (s.cpu k)
-          (.and (.eq .cpu (.lit 0)) (.lt (.var "dn") (.sym "KVA_EXTENTS" 2098))) = true := by
+          (.and (.eq .cpu (.lit 0)) (.lt (.var "dn") (.sym "KVA_EXTENTS" 11))) = true := by
         simp [Cond.eval, Expr.eval, hc]
       qstepb hp hcv; local_pc hp
     · have hcv : Cond.eval (s.cpu k)
-          (.and (.eq .cpu (.lit 0)) (.lt (.var "dn") (.sym "KVA_EXTENTS" 2098))) = false := by
+          (.and (.eq .cpu (.lit 0)) (.lt (.var "dn") (.sym "KVA_EXTENTS" 11))) = false := by
         cases hb : Cond.eval (s.cpu k)
-            (.and (.eq .cpu (.lit 0)) (.lt (.var "dn") (.sym "KVA_EXTENTS" 2098))) with
+            (.and (.eq .cpu (.lit 0)) (.lt (.var "dn") (.sym "KVA_EXTENTS" 11))) with
         | false => rfl
         | true =>
           simp [Cond.eval, Expr.eval] at hb
@@ -718,7 +718,7 @@ are adjacent: every freed run has merged with its neighbours), and
 no outstanding run meets one. -/
 theorem extents_merged {s : Sys n} (h : Reach prog (init n) s)
     (hq : ∀ k, ¬ critBody (s.cpu k).pc) :
-    ∃ L, Chain (Nxt s.g) (s.g "head" 0) L ∧ L.length ≤ 2098 ∧
+    ∃ L, Chain (Nxt s.g) (s.g "head" 0) L ∧ L.length ≤ 11 ∧
       (∀ e, e ∈ L → RunOK (ivOf s.g e)) ∧ (imap s.g L).Pairwise Below ∧
       ∀ c r, Outstanding s c r → ∀ e, e ∈ L → Dj r (ivOf s.g e) := by
   obtain ⟨L, P, hS, hA, hR⟩ := (inv_reach h).quiet hq
@@ -763,7 +763,7 @@ theorem bad_dead {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) :
 /-- The bound on a section, in model steps: the kvaregion lock class's
 (concurrency/LOCKORDER), at most CORE_MAX. Seven steps for each
 extent the walk passes, KVA_EXTENTS at most, and thirty around it. -/
-def KVAREGION_MAX : Nat := 30 + 7 * 2098
+def KVAREGION_MAX : Nat := 30 + 7 * 11
 
 /-- Running CPU `k` alone for the choices `vs`. -/
 def runK (k : Fin n) : Sys n → List Nat → Sys n

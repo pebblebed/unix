@@ -449,9 +449,8 @@ memory, so a count past the slots is a refusal and not a fault.
     freed there before the place is given back. init's table is
     made before init's thread has its place, when the only other
     table is the bare threads'.
-Until the record pool is brought down (v6b's second commit)
-KVA_RUNS_MAX keeps its old expression, which is larger than these
-runs and so still a bound on them.
+So KVA_RUNS_MAX = KVA_RUNS_BOOT + 2 = 10 and KVA_EXTENTS = 11, where
+they were 2097 and 2098 while every stack and table was a run (c20).
 What this costs is the section: the pool's size is the bound on the
 list a section walks, KVAREGION_MAX = 30 + 7 * KVA_EXTENTS model
 steps with preemption off (a core lock; interrupts stay on:

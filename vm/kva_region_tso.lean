@@ -107,7 +107,7 @@ theorem bad_dead_tso {T : SysT n} (h : ReachT prog (initT n) T) (k : Fin n) :
 area, no two adjacent, and meet no outstanding run. -/
 theorem extents_merged_tso {T : SysT n} (h : ReachT prog (initT n) T)
     (hq : ∀ k, ¬ critBody (T.cpu k).pc) :
-    ∃ L, Chain (Nxt T.view.g) (T.view.g "head" 0) L ∧ L.length ≤ 2098 ∧
+    ∃ L, Chain (Nxt T.view.g) (T.view.g "head" 0) L ∧ L.length ≤ 11 ∧
       (∀ e, e ∈ L → RunOK (ivOf T.view.g e)) ∧ (imap T.view.g L).Pairwise Below ∧
       ∀ c r, Outstanding T.view c r → ∀ e, e ∈ L → Dj r (ivOf T.view.g e) :=
   extents_merged (region_tso h).1 hq

@@ -79,18 +79,18 @@ kva.o: kva.c kva.h kva_prims.h space.h $(ROOT)/concurrency/adaptive.h $(ROOT)/co
 kva_table.o: kva_table.c kva.h $(ROOT)/concurrency/adaptive.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-kstack.o: kstack.c kstack.h kva.h kva_region.h $(ROOT)/memory_management/page_alloc/frame.h \
+kstack.o: kstack.c kstack.h kva.h kva_region.h slot_arena.h $(ROOT)/memory_management/page_alloc/frame.h \
           $(ROOT)/concurrency/corelock.h $(ROOT)/threads/thread.h $(ROOT)/arch/x86_64/boot/layout.h \
           $(ROOT)/lib/string.h $(ROOT)/lib/panic.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-kva_region.o: kva_region.c kva_region.h kva_region_prims.h kstack.h $(ROOT)/arch/x86_64/boot/layout.h \
-              $(ROOT)/arch/x86_64/hal/page.h $(ROOT)/concurrency/corelock.h $(ROOT)/threads/thread.h
+kva_region.o: kva_region.c kva_region.h kva_region_prims.h $(ROOT)/arch/x86_64/boot/layout.h \
+              $(ROOT)/arch/x86_64/hal/page.h $(ROOT)/concurrency/corelock.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-kva_region_table.o: kva_region_table.c kva_region.h kva_region_prims.h kstack.h \
+kva_region_table.o: kva_region_table.c kva_region.h kva_region_prims.h \
                     $(ROOT)/arch/x86_64/boot/layout.h $(ROOT)/arch/x86_64/hal/page.h \
-                    $(ROOT)/concurrency/corelock.h $(ROOT)/threads/thread.h
+                    $(ROOT)/concurrency/corelock.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 slot_arena.o: slot_arena.c slot_arena.h slot_arena_prims.h $(ROOT)/concurrency/corelock.h \

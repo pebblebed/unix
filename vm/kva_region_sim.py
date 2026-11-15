@@ -46,8 +46,11 @@
 import copy, os, re, random, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kva_region.lean')
-PAGE, BASE, SIZE, PAGES, EXT = 4096, 0xffff808000000000, 0x8000000000, 0x8000000, 2098
+PAGE, BASE, SIZE, PAGES, EXT = 4096, 0xffff808000000000, 0x8000000000, 0x8000000, 11
 END = BASE + SIZE
+# The boot CPU mostly donates its first EARLY records: a fraction of
+# the pool, so the runs at large can still find it empty.
+EARLY = min(40, EXT // 4)
 
 def tokenize(s):
     return re.findall(r'"[^"]*"|\(|\)|[A-Za-z_.][A-Za-z_.0-9]*|\d+', s)
@@ -257,7 +260,7 @@ def run(seed, n, steps):
             first = d < 4 and seed % 5 != 4     # one run in five may free with the pool empty
             if BOOT_ORDER and c['id'] == 0 and d < EXT:
                 first = True                    # the boot donates, then frees
-            v = 0 if (c['id'] == 0 and (first or (d < 40 and rnd.random() < 0.9))) else rnd.choice([0, 1, 1, 1])
+            v = 0 if (c['id'] == 0 and (first or (d < EARLY and rnd.random() < 0.9))) else rnd.choice([0, 1, 1, 1])
         if ins[0] == '.choose' and ins[1] == 'npages':
             r = rnd.random()
             sizes = [g.get(('np', e), 0) for e in chain(g, g.get(('head', 0), 0))]

@@ -83,7 +83,7 @@ def view (c : Cpu) : View :=
 /-- What one CPU's locals satisfy outside the sections' bodies. The
 last clause is the four bad paths outside a section, dead. -/
 def CpuOK (c : Cpu) : Prop :=
-  ((4 ≤ c.pc ∧ c.pc ≤ 11 ∨ 15 ≤ c.pc ∧ c.pc ≤ 17) → c.id = 0 ∧ c.l "dn" < 2098) ∧
+  ((4 ≤ c.pc ∧ c.pc ≤ 11 ∨ 15 ≤ c.pc ∧ c.pc ≤ 17) → c.id = 0 ∧ c.l "dn" < 11) ∧
   ((5 ≤ c.pc ∧ c.pc ≤ 11 ∨ 15 ≤ c.pc ∧ c.pc ≤ 16) → c.l "e" = c.l "dn" + 1) ∧
   ((21 ≤ c.pc ∧ c.pc ≤ 23) → c.id = 0 ∧ c.l "bt" = 0) ∧
   ((c.pc = 22 ∨ c.pc = 23) → c.l "va" = KBASE) ∧
@@ -105,7 +105,7 @@ without walking `prog_eq` (generated from it). -/
 @[simp] theorem at_0 : prog[0]? = some (.br .tt 152) := by rw [prog_eq]; rfl
 @[simp] theorem at_1 : prog[1]? = some (.choose "op" (.lit 2)) := by rw [prog_eq]; rfl
 @[simp] theorem at_2 : prog[2]? = some (.br (.eq (.var "op") (.lit 0)) 20) := by rw [prog_eq]; rfl
-@[simp] theorem at_3 : prog[3]? = some (.br (.and (.eq .cpu (.lit 0)) (.lt (.var "dn") (.sym "KVA_EXTENTS" 2098))) 19) := by rw [prog_eq]; rfl
+@[simp] theorem at_3 : prog[3]? = some (.br (.and (.eq .cpu (.lit 0)) (.lt (.var "dn") (.sym "KVA_EXTENTS" 11))) 19) := by rw [prog_eq]; rfl
 @[simp] theorem at_4 : prog[4]? = some (.assign "e" (.add (.var "dn") (.lit 1))) := by rw [prog_eq]; rfl
 @[simp] theorem at_5 : prog[5]? = some (.prim "preempt_disable") := by rw [prog_eq]; rfl
 @[simp] theorem at_6 : prog[6]? = some (.fetchAdd "tk" (Ref.scalar "lk_next") (.lit 1)) := by rw [prog_eq]; rfl
@@ -427,7 +427,7 @@ theorem Wp.congr {post : Store → Cpu → Prop}
 /-- The bound on a section's body, in model steps: seven for each
 extent a walk passes, the list no longer than the pool, and at most
 30 around the walk. KVAREGION_MAX (concurrency/LOCKORDER). -/
-def BODY_MAX : Nat := 30 + 7 * 2098
+def BODY_MAX : Nat := 30 + 7 * 11
 
 theorem upd_self' {α β : Type} [DecidableEq α] (f : α → β) (a : α) : upd f a (f a) = f := by
   funext x; by_cases h : x = a <;> simp [upd_apply, h]
@@ -440,7 +440,7 @@ def Post {n : Nat} (V : Fin n → View) (k : Fin n) (g' : Store) (c' : Cpu) : Pr
 /-- Donate's section: three steps. -/
 theorem donate_run {n : Nat} {g : Store} {c : Cpu} {V : Fin n → View} (k : Fin n)
     (hp : c.pc = 12) (hS : Stable g V) (hV : V k = view c) (hmax : ∀ j, (V j).dn ≤ (V k).dn)
-    (hid : c.id = 0) (hdn : c.l "dn" < 2098) (he : c.l "e" = c.l "dn" + 1) :
+    (hid : c.id = 0) (hdn : c.l "dn" < 11) (he : c.l "e" = c.l "dn" + 1) :
     Wp 3 g c (Post V k) := by
   simp [Wp, exec1, hp, critBody, deadPc, seqOK, regName, execInstr, Expr.eval, Ref.eval,
     Ref.scalar, Ref.at, upd_apply]

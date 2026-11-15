@@ -98,7 +98,7 @@ def cBASE : Expr := .sym "KVA_BASE" 0xffff808000000000
 def cSIZE : Expr := .sym "KVA_SIZE" 0x8000000000
 def cPAGES : Expr := .sym "KVA_PAGES" 0x8000000
 /-- The size of the record pool (vm/kva_region.h). -/
-def cEXT : Expr := .sym "KVA_EXTENTS" 2098
+def cEXT : Expr := .sym "KVA_EXTENTS" 11
 
 def lkNext : Ref := Ref.scalar "lk_next"
 def lkOwner : Ref := Ref.scalar "lk_owner"
@@ -273,7 +273,7 @@ theorem prog_eq : prog =
       .br .tt 152,   -- 0
       .choose "op" (.lit 2),   -- 1
       .br (.eq (.var "op") (.lit 0)) 20,   -- 2
-      .br (.and (.eq .cpu (.lit 0)) (.lt (.var "dn") (.sym "KVA_EXTENTS" 2098))) 19,   -- 3
+      .br (.and (.eq .cpu (.lit 0)) (.lt (.var "dn") (.sym "KVA_EXTENTS" 11))) 19,   -- 3
       .assign "e" (.add (.var "dn") (.lit 1)),   -- 4
       .prim "preempt_disable",   -- 5
       .fetchAdd "tk" (Ref.scalar "lk_next") (.lit 1),   -- 6

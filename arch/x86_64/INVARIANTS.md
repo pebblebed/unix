@@ -139,42 +139,50 @@ chosen it is recorded here, with how it was obtained.
                  model steps for the rq lock class and
                  KVAREGION_MAX = 30 + 7 * KVA_EXTENTS for the
                  kvaregion class (vm/kva_region_step.lean)
-                 (concurrency/LOCKORDER). Since 2026-11-15 (PLAN.md,
-                 c20) KVAREGION_MAX is by far the larger: 14716
-                 model steps at KVA_EXTENTS = 2098, where it was
-                 1822 at 256 and SECTION_MAX is 66. Every bound
-                 that names CORE_MAX carries it (scheduler/
-                 INVARIANTS.md: the wake and preemption bounds,
-                 INTR_OFF_MAX + CORE_MAX + S and the liveness
-                 bounds built on TS + INTR_OFF_MAX + CORE_MAX +
-                 2 * S; concurrency/INVARIANTS.md: a core lock is
-                 had within (number of CPUs) times CORE_MAX). It
-                 is not a term of INTR_OFF_MAX: the kvaregion
-                 lock is taken with preemption off and interrupts
-                 on. The walk is seven steps an extent
-                 passed, and the extents are at most the runs out
-                 and one (vm/kva_region_pool.lean), so a section
-                 is that long only with about KVA_EXTENTS free
-                 extents below the one wanted. In the scheduler
+                 (concurrency/LOCKORDER). KVAREGION_MAX is the
+                 larger of the two: 107 model steps at KVA_EXTENTS
+                 = 11 since 2026-11-15 (PLAN.md, v6b: the kernel
+                 stacks and the descriptor tables are slots of two
+                 slot arenas, SLOTARENA_MAX = 10, and the region
+                 allocator holds the boot's few runs), where it
+                 was 14716 at 2098 (c20) and 1822 at 256;
+                 SECTION_MAX is 66. Every bound that names CORE_MAX
+                 carries it (scheduler/INVARIANTS.md: the wake and
+                 preemption bounds, INTR_OFF_MAX + CORE_MAX + S and
+                 the liveness bounds built on TS + INTR_OFF_MAX +
+                 CORE_MAX + 2 * S; concurrency/INVARIANTS.md: a
+                 core lock is had within (number of CPUs) times
+                 CORE_MAX), and no longer grows with THREADS_MAX
+                 through the stacks and the tables. It is not a
+                 term of INTR_OFF_MAX: the kvaregion lock is taken
+                 with preemption off and interrupts on. The walk is
+                 seven steps an extent passed, and the extents are
+                 at most the runs out and one
+                 (vm/kva_region_pool.lean). In the scheduler
                  loop's own program a tenure of the rq
                  lock, the spin's exit included, is at most CORE = 53
                  (scheduler/whole2_live.lean)
   NPRIO          4 (scheduler/runqueue.h); the proofs are parametric
-  KVA_EXTENTS    2098 = KVA_RUNS_MAX + 1 (vm/kva_region.h): the
+  KVA_EXTENTS    11 = KVA_RUNS_MAX + 1 (vm/kva_region.h): the
                  region allocator's record pool, a record a free
-                 extent. Sized 2026-11-15 from the caps (PLAN.md,
-                 c20): KVA_RUNS_MAX = 2 * THREADS_MAX + KSTACK_BOOT
-                 + 1 + KVA_RUNS_BOOT = 2097 is the most runs out at
-                 once (stacks THREADS_MAX + KSTACK_BOOT, tables
-                 THREADS_MAX + 1, KVA_RUNS_BOOT = 8 others; read of
-                 the callers, vm/INVARIANTS.md), and with at most
-                 KVA_EXTENTS runs out a free never finds the pool
-                 empty (vm/kva_region_pool.lean, pool_never_empty,
-                 which reads the number). It was 256, chosen with
-                 no cap on threads, and a user program emptied it.
-                 The pool is 2098 records of 24 bytes, 50352 bytes
-                 of kernel data where it was 6144. It moves with
-                 THREADS_MAX: two records a thread.
+                 extent. Since 2026-11-15 (PLAN.md, v6b)
+                 KVA_RUNS_MAX = KVA_RUNS_BOOT + 2 = 10 is the most
+                 runs out at once: the two slot arenas' stretches
+                 (the kernel stacks', the descriptor tables'), each
+                 taken once at boot and never freed, and
+                 KVA_RUNS_BOOT = 8 others (the IOAPIC's page and the
+                 boot exercise's); read of the callers,
+                 vm/INVARIANTS.md, "The runs out at once". With at
+                 most KVA_EXTENTS runs out a free never finds the
+                 pool empty (vm/kva_region_pool.lean,
+                 pool_never_empty, which reads the number). It was
+                 2098 = 2 * THREADS_MAX + KSTACK_BOOT + 1 +
+                 KVA_RUNS_BOOT + 1 while every stack and table was a
+                 run (c20), and 256 before, chosen with no cap on
+                 threads, which a user program emptied. The pool is
+                 11 records of 24 bytes, 264 bytes of kernel data
+                 where it was 50352; the arenas' next[] and in[] are
+                 33456 bytes. It no longer moves with THREADS_MAX.
   SLOTARENA_MAX  10 model steps (vm/slot_arena_step.lean,
                  section_bounded; 2026-11-15, PLAN.md, v6a): a
                  section of a slot arena's lock (class slotarena,
@@ -1118,7 +1126,8 @@ establishes is taken as an axiom by everything that runs after it.
     that kva_region_init donates all KVA_EXTENTS records before its
     kva_free, and that the kernel's runs out at once are at most
     KVA_RUNS_MAX = KVA_EXTENTS - 1 (vm/kva_region.h; the count of
-    each caller is in vm/INVARIANTS.md, "Region allocator"). The emitted
+    each caller is in vm/INVARIANTS.md, "The runs out at once"). The
+    emitted
     accesses to the lists, the records and the count are plain
     assignments under kva_region_lock. Addresses and counts are
     64-bit in the C and natural numbers in the model: the area ends

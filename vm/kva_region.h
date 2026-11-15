@@ -12,30 +12,24 @@
  * never from a stub. */
 #pragma once
 #include <stdint.h>
-#include "threads/thread.h"
-#include "vm/kstack.h"
 
 /* The runs that can be out at once, one being taken or given back
- * counted as out (vm/INVARIANTS.md, "Region allocator", has the
+ * counted as out (vm/INVARIANTS.md, "The runs out at once", has the
  * reading of each caller):
- *   stacks (vm/kstack.c)       THREADS_MAX + KSTACK_BOOT: the boot's,
- *                              and one for each thread unit made
- *                              after it, which only a creator that
- *                              holds one of the THREADS_MAX places
- *                              makes, and only on an empty cache;
- *   descriptor tables          THREADS_MAX + 1: a process's table
- *   (files/fd_alloc.c)         lives no longer than its last thread,
- *                              clone holds the new thread's place
- *                              before it makes one, and the bare
- *                              threads share one;
+ *   2                          the two slot arenas' stretches, the
+ *                              kernel stacks' (vm/kstack.c) and the
+ *                              descriptor tables' (files/
+ *                              fd_alloc.c), each taken once at boot
+ *                              and never freed: the stacks and the
+ *                              tables are slots, not runs;
  *   KVA_RUNS_BOOT              the IOAPIC's page, for good, and the
  *                              boot exercise's (arch/x86_64/boot/
  *                              start.c: four at once, then one, in
- *                              the region selftest; one in each of
- *                              the batch and shootdown selftests;
- *                              init's table before its thread). */
+ *                              the region selftest; the slot arena
+ *                              selftest's stretch; one in each of
+ *                              the batch and shootdown selftests). */
 #define KVA_RUNS_BOOT 8
-#define KVA_RUNS_MAX (2 * THREADS_MAX + KSTACK_BOOT + 1 + KVA_RUNS_BOOT)
+#define KVA_RUNS_MAX (KVA_RUNS_BOOT + 2)
 
 /* The free extents are a sorted list of records from a static pool of
  * KVA_EXTENTS: one for every run that can be out and one more. Free
