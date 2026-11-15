@@ -2363,6 +2363,15 @@ Lean
   seeds, often says so), or no clause states what it breaks, and
   only that is a gap. Mutant numbers move with the program, so a
   change to it means a rerun and a rereading.
+- A simulator's check that every kind of event happened is a check
+  of the workload, and at a budget where the rarest kind happens once
+  or twice it kills mutants by chance: one added step moves the run
+  past the event. vnode's first run on 598 instructions had 350 of its
+  977 kills from that check alone, gaps among them (a file never
+  freed, a mount made with no root). Count which check killed (each
+  result's `clause` in `--json`) before believing the kills, and let
+  the event check span seeds, the next run only while a kind is
+  missing (tools/sim_mutate.py, `drive_vnode`).
 - A definition that is one long `++` of twenty conditional lists
   (what a CPU holds, by pc) outgrows the generation of its unfolding
   lemma: `simp only [heldV]` timed out in `whnf` at the default
