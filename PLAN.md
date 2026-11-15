@@ -4198,8 +4198,8 @@ requeue runs over; the exits that can win against thread_exit's
 push. Each as a statement the masked loops' bounds can cite, with
 the instance's fixed sizes (twelve threads, NTHREADS) said to be
 the cap's stand-ins or made the cap.
-X11d (larger model; after X11a, X11b and X11c). The bound.
-(1) The four masked loops bounded in the cap: the pass
+X11d (larger model; after X11a, X11b and X11c; taken, 2026-11-15).
+The bound. (1) The four masked loops bounded in the cap: the pass
 (schedule_bounded with the drain's twelve a parameter, X10's row
 15), the callout's sections (row 20), the sleep queue's requeue and
 kick (19), thread_exit's push (16). (2) The other prefixes and
