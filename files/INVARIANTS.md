@@ -220,6 +220,11 @@ fd.lean was written), and of fd_alloc.c
 a table no one names with every slot, flag and reserved mark zero,
 its lock free and one share, and a free of a table whose slots are
 empty and whose last share is gone, trusted with that contract.
+Trusted too, read: fd_alloc.c's runs of the region allocator out
+at once are at most THREADS_MAX + 1, a table for each process with
+a thread that has its place and one for the bare threads
+(vm/INVARIANTS.md, "Region allocator", has the reading; the
+allocator's record pool is sized from it, vm/kva_region.h).
 A table is one object of FDT_PAGES pages, past the slab's largest
 class and a frame: fd_alloc.c takes a run of the kernel virtual
 area (kva_alloc), maps a frame of its own at each page (kva_map,

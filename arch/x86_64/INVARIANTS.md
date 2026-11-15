@@ -118,11 +118,42 @@ chosen it is recorded here, with how it was obtained.
                  model steps for the rq lock class and
                  KVAREGION_MAX = 30 + 7 * KVA_EXTENTS for the
                  kvaregion class (vm/kva_region_step.lean)
-                 (concurrency/LOCKORDER); in the scheduler loop's own
-                 program a tenure of that
+                 (concurrency/LOCKORDER). Since 2026-11-15 (PLAN.md,
+                 c20) KVAREGION_MAX is by far the larger: 14716
+                 model steps at KVA_EXTENTS = 2098, where it was
+                 1822 at 256 and SECTION_MAX is 66. Every bound
+                 that names CORE_MAX carries it (scheduler/
+                 INVARIANTS.md: the wake and preemption bounds,
+                 INTR_OFF_MAX + CORE_MAX + S and the liveness
+                 bounds built on TS + INTR_OFF_MAX + CORE_MAX +
+                 2 * S; concurrency/INVARIANTS.md: a core lock is
+                 had within (number of CPUs) times CORE_MAX). It
+                 is not a term of INTR_OFF_MAX: the kvaregion
+                 lock is taken with preemption off and interrupts
+                 on. The walk is seven steps an extent
+                 passed, and the extents are at most the runs out
+                 and one (vm/kva_region_pool.lean), so a section
+                 is that long only with about KVA_EXTENTS free
+                 extents below the one wanted. In the scheduler
+                 loop's own program a tenure of the rq
                  lock, the spin's exit included, is at most CORE = 53
                  (scheduler/whole2_live.lean)
   NPRIO          4 (scheduler/runqueue.h); the proofs are parametric
+  KVA_EXTENTS    2098 = KVA_RUNS_MAX + 1 (vm/kva_region.h): the
+                 region allocator's record pool, a record a free
+                 extent. Sized 2026-11-15 from the caps (PLAN.md,
+                 c20): KVA_RUNS_MAX = 2 * THREADS_MAX + KSTACK_BOOT
+                 + 1 + KVA_RUNS_BOOT = 2097 is the most runs out at
+                 once (stacks THREADS_MAX + KSTACK_BOOT, tables
+                 THREADS_MAX + 1, KVA_RUNS_BOOT = 8 others; read of
+                 the callers, vm/INVARIANTS.md), and with at most
+                 KVA_EXTENTS runs out a free never finds the pool
+                 empty (vm/kva_region_pool.lean, pool_never_empty,
+                 which reads the number). It was 256, chosen with
+                 no cap on threads, and a user program emptied it.
+                 The pool is 2098 records of 24 bytes, 50352 bytes
+                 of kernel data where it was 6144. It moves with
+                 THREADS_MAX: two records a thread.
   THREADS_MAX    1024 (threads/thread.h; threads/threads_max.lean):
                  the most threads alive at once, the CPUs' idle
                  threads apart. Proposed 2026-11-15 (PLAN.md, X11c);
@@ -1022,8 +1053,14 @@ establishes is taken as an axiom by everything that runs after it.
     bad paths (kva_alloc_bad, kva_free_bad_run, kva_free_bad_below,
     kva_free_bad_above, kva_region_bad_pool) do not return; the model
     proves the first four dead for callers that ask for at least a
-    page and free exactly the runs they were handed, and lets the
-    fifth, a free with the pool empty, fall through. The emitted
+    page and free exactly the runs they were handed, and the fifth,
+    a free with the pool empty, dead while at most KVA_EXTENTS runs
+    are out and the records are donated before the area is freed
+    (vm/kva_region_pool.lean, pool_never_empty). Trusted, read:
+    that kva_region_init donates all KVA_EXTENTS records before its
+    kva_free, and that the kernel's runs out at once are at most
+    KVA_RUNS_MAX = KVA_EXTENTS - 1 (vm/kva_region.h; the count of
+    each caller is in vm/INVARIANTS.md, "Region allocator"). The emitted
     accesses to the lists, the records and the count are plain
     assignments under kva_region_lock. Addresses and counts are
     64-bit in the C and natural numbers in the model: the area ends
@@ -1229,7 +1266,10 @@ establishes is taken as an axiom by everything that runs after it.
     vm/kva_region.c, handed to at most one live thread at a time from
     a cache under a core lock, and unmapped as one batch through
     kva_unmap_run when freed; the first KSTACK_BOOT are mapped by the
-    boot CPU after boot_mem_release.
+    boot CPU after boot_mem_release. Trusted, read: its runs of the
+    region allocator out at once are at most THREADS_MAX +
+    KSTACK_BOOT, the boot's and one for each thread unit made after
+    it (vm/INVARIANTS.md, "Region allocator", has the reading).
   threads/thread_alloc_unit.c and thread_alloc_prims.h, the trusted
     half of the thread cache whose list, thread_alloc and thread_free
     are the emitted threads/thread_alloc.c (thread_alloc.lean: a

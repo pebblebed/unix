@@ -1988,7 +1988,7 @@ model (a size word and a pointer the program loads) and a grain of
 c13's size. (3) The tables' runs share the region allocator's pool
 of KVA_EXTENTS records with the stacks; a bound on live processes
 that keeps it from the panic is nobody's yet.
-(c20, taken, 2026-11-15; larger model; cut by the coordinating
+(c20, DONE 2026-11-15, below; larger model; cut by the coordinating
 session 2026-11-15 from c19's owed (3); FIRST, because it may be a
 panic a user program can
 reach) FINDING, 2026-11-15, before any mend: the panic IS reachable
@@ -2044,6 +2044,121 @@ KVAREGION_MAX = 30 + 7 * KVA_EXTENTS is the section's bound and
 grows with it: say what it becomes and which bounds cite it
 (CORE_MAX); if that is too long a section the remedy is a
 different structure and the owner's to rule on.
+DONE, 2026-11-15, at COMMIT (one commit: the pool's size, the
+theorem, the test, the documents); the gate was whole on it (make
+with no warning and every "matches" line, the boot test, test/diff:
+t_region 6 lines agree, and the others as they were).
+Reachable: yes, as the finding above says; 285 processes.
+The mend. KVA_EXTENTS is no longer a number chosen but the caps'
+(vm/kva_region.h): KVA_RUNS_MAX = 2 * THREADS_MAX + KSTACK_BOOT + 1
++ KVA_RUNS_BOOT is the most runs out at once (stacks THREADS_MAX +
+KSTACK_BOOT; tables THREADS_MAX + 1; KVA_RUNS_BOOT = 8 for the
+IOAPIC's page and the boot exercise's), and KVA_EXTENTS =
+KVA_RUNS_MAX + 1: 2098 at THREADS_MAX = 1024, where it was 256.
+The theorem (vm/kva_region_pool.lean, new; any number n of CPUs, a
+CPU of the model being a place that holds one run):
+`pool_never_empty`: with n <= KVA_EXTENTS, in the boot's order
+(`BReach`: the boot CPU frees the area only after it has donated
+every record, kva_region_init's order), no CPU is ever at pc 135,
+the pool-empty primitive. With it `BReach.creach` (these runs are
+among the C's, so the count's theorems hold of them),
+`area_covered` (conservation, which the count's module said was
+owed: whenever no CPU is in a section every address of the area is
+in a free extent or in an outstanding run; with the disjointness
+already proved, a partition) and `extents_le_runs` (the free extents
+are at most n + 1). The theorem needs n <= KVA_EXTENTS; the C's
+pool has one record more than that, as the brief asked. How: the
+cover is a new invariant over the existing one (`Tight` over
+`Stable`, `PInv` over `Inv`, as the count's `CInv` is), the three
+sections run again with it, nine outcome lemmas; a free that takes
+a record touches neither neighbour, so with the run among them the
+extents are still sorted and none adjacent and cover the area with
+one holder fewer, and a free extent that is not the last is
+followed at once by a held run (`follower`), no two by the same
+one: at most n of them, so the pool, which then holds all
+KVA_EXTENTS records on the free list, cannot be empty unless
+KVA_EXTENTS + 1 <= n. No sorry, no axiom; `#print axioms` shows
+what the family's theorems already show (propext, Classical.choice,
+Quot.sound). vm/kva_region_sim.py gained BOOT_ORDER=1, the same on
+executions (the cover as a sum of pages, every donated record on a
+list, the extents at most the holders and one, no pc 135), and its
+other two modes pass at the new size.
+Where the bound on runs comes from: not proved, read, and said so.
+The callers are trusted C: vm/kstack.c's line in arch/x86_64/
+INVARIANTS.md and files/fd_alloc.c's in files/INVARIANTS.md each
+state the count, and vm/INVARIANTS.md, "Region allocator", has the
+reading (a unit is made only by a creator holding one of the
+THREADS_MAX places, on an empty cache, and keeps its stack; a
+table lives no longer than its process's last thread, and clone
+holds the new thread's place before it makes one). What is proved
+under them is threads/thread_alloc_cap.lean's cap on the places.
+The panic stays in the C (kva_region_prims.h), the model's dead
+branch.
+The family at the new size: statements unchanged, 2098 where 256
+stood (kva_region, _list, _inv, _step, _tso; the count's two
+modules do not name it), no proof line changed. What evaluates
+over the pool's size: nothing; the records are counted by lemma
+(`nodup_length_le`) and the bounds are symbolic in the walk's
+length. Seconds, each module in a full make at two threads, before
+and after: kva_region 1.1 and 1.2, _list 3.2 and 3.2, _inv 13 and
+9.4, _step 8.9 and 12; the new module 7.7.
+What it costs elsewhere (arch/x86_64/INVARIANTS.md, "Constants",
+has it too). KVAREGION_MAX = 30 + 7 * KVA_EXTENTS, the section's
+proved bound, is 14716 model steps where it was 1822; SECTION_MAX,
+the run queue's, is 66. CORE_MAX is at least KVAREGION_MAX, so it
+is now the allocator's section that CORE_MAX is, by a factor of two
+hundred over the run queue's, and every bound that names CORE_MAX
+carries it: scheduler/INVARIANTS.md's wake and preemption bounds
+(INTR_OFF_MAX + CORE_MAX + S) and the liveness bounds built on TS +
+INTR_OFF_MAX + CORE_MAX + 2 * S, and concurrency/INVARIANTS.md's
+wait for a core lock, (number of CPUs) times CORE_MAX. It is not a
+term of INTR_OFF_MAX: a core lock's section runs with preemption
+off and interrupts on, and no masked stretch takes this lock after
+boot (X11d's reading). The pool is 2098 records of 24 bytes: 50352
+bytes of kernel
+data where it was 6144. The bound is met only by a list of about
+KVA_EXTENTS extents below the one wanted, but that list is what
+the test makes on purpose: after it, each stack made (five pages)
+walks every three-page hole.
+For the owner to rule on (not changed here): the section is now a
+long stretch with preemption off, which is what delays a woken
+thread of higher priority (INTR_OFF_MAX + CORE_MAX + S), and no
+pool size mends that, because the walk is the structure's. What I would
+propose: the two callers that make all but eight of the runs ask
+for one size each (a stack's five pages, a table's three), so give
+each a slot arena, a fixed stretch of the area cut into equal
+slots with the free slots on a list through an index array (the
+thread cache's shape, threads/thread_alloc.lean, already proved):
+alloc and free are a pop and a push, a section of about ten steps
+whatever is out, nothing to merge, and no record pool at all, the
+arena having one slot for each run the caps allow. The sorted list
+would stay for the boot's few runs of odd sizes, its pool back to
+a number of the order of KVA_RUNS_BOOT, so KVAREGION_MAX would
+fall below SECTION_MAX's order. The cost is address space reserved
+per kind (THREADS_MAX + KSTACK_BOOT slots of five pages and
+THREADS_MAX + 1 of three, 34 MB of the area's 512 GB) and a grain
+of the region allocator's size for the arena and its proof. A
+balanced tree by address would keep one allocator and make the
+section logarithmic, at several times the proof.
+Seen on the way, not c20's and not mended: with every one of the
+THREADS_MAX places held by a user program's threads the kernel as
+built panics, "thread_new: no thread for ephemeral": the boot
+exercise's spawner (arch/x86_64/boot/start.c, kthread_spawner)
+makes eight threads every thirty ticks and scheduler/sched.c's
+thread_new panics on thread_alloc's refusal. user/t_thread.c has
+done it since X11c: after its last line ("t: clone at the limit:
+EAGAIN") the kernel panics, and test/diff passes because it
+compares the "t:" lines only. The owner's: the spawner can take
+the refusal, or the kernel's own creators can have places kept
+for them; and test/diff could fail a run whose serial log holds
+"panic:". t_region stays below the cap (400 processes) so that it
+tests the allocator and not this.
+Outside the grain's list, the smallest edits, of added lines:
+lakefile.toml and vm/Makefile (the module), the root Makefile,
+user/Makefile, user/initramfs.manifest and test/diff/run.sh (the
+test), README.md and HACKING.md (the tree's entries), the two
+caller lines above, vm/kva_region_count.lean's docstring (what it
+said was owed is in), vm/kva_region_sim.py.
 (c21, larger model; cut the same day from c19's owed (1); after
 c20) select sees descriptors to 1024. FD_SETSIZE is 1024 on the
 reference kernel and select here is cut at SEL_FDS = 128 because

@@ -60,9 +60,11 @@ Assumptions beyond the model: those of vm/kva_region.lean. The
 semantics is sequentially consistent. vm/kva_region_tso.lean gives
 a TSO state's drained view as `Reach`-able, not as `CReach`-able, so
 the count's x86-TSO form is not stated here.
-Not proved: the free path's `fp + npages` below 2^64, which is
-conservation (free and outstanding together are the area, so the
-count is at most KVA_PAGES), still owed.
+Not proved: the free path's `fp + npages` below 2^64. Conservation
+is now vm/kva_region_pool.lean's `area_covered` (the free extents and
+the outstanding runs cover the area; with disjointness, a
+partition); that the count is therefore at most KVA_PAGES is not
+derived from it, still owed.
 -/
 
 set_option warningAsError true

@@ -12,11 +12,41 @@
  * never from a stub. */
 #pragma once
 #include <stdint.h>
+#include "threads/thread.h"
+#include "vm/kstack.h"
+
+/* The runs that can be out at once, one being taken or given back
+ * counted as out (vm/INVARIANTS.md, "Region allocator", has the
+ * reading of each caller):
+ *   stacks (vm/kstack.c)       THREADS_MAX + KSTACK_BOOT: the boot's,
+ *                              and one for each thread unit made
+ *                              after it, which only a creator that
+ *                              holds one of the THREADS_MAX places
+ *                              makes, and only on an empty cache;
+ *   descriptor tables          THREADS_MAX + 1: a process's table
+ *   (files/fd_alloc.c)         lives no longer than its last thread,
+ *                              clone holds the new thread's place
+ *                              before it makes one, and the bare
+ *                              threads share one;
+ *   KVA_RUNS_BOOT              the IOAPIC's page, for good, and the
+ *                              boot exercise's (arch/x86_64/boot/
+ *                              start.c: four at once, then one, in
+ *                              the region selftest; one in each of
+ *                              the batch and shootdown selftests;
+ *                              init's table before its thread). */
+#define KVA_RUNS_BOOT 8
+#define KVA_RUNS_MAX (2 * THREADS_MAX + KSTACK_BOOT + 1 + KVA_RUNS_BOOT)
 
 /* The free extents are a sorted list of records from a static pool of
- * KVA_EXTENTS; a free that would need one more than the pool has
- * panics (the bound on fragmentation the MVP accepts). */
-#define KVA_EXTENTS 256
+ * KVA_EXTENTS: one for every run that can be out and one more. Free
+ * extents are at most the runs out and one (each but the last is
+ * followed at once by a run that is out), so a free never finds the
+ * pool empty: kva_region_pool.lean, pool_never_empty, of at most
+ * KVA_EXTENTS runs out. The panic on that path stays, as the model's
+ * dead branch (kva_region_prims.h). The pool's size is also the bound
+ * on the list a section walks: KVAREGION_MAX = 30 + 7 * KVA_EXTENTS
+ * model steps under a core lock (concurrency/LOCKORDER). */
+#define KVA_EXTENTS (KVA_RUNS_MAX + 1)
 
 /* Boot CPU, once, after mmu_init_boot: the whole area is one free
  * extent (kva_region_table.c: the records donated, the area freed). */

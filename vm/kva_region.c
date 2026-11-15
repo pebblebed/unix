@@ -3,9 +3,11 @@
  * Do not edit. The Lean files hold the region allocator's program
  * (kva_region.lean), the proofs that no two outstanding runs overlap,
  * that the free extents stay sorted with no two adjacent, that a
- * freed run ends inside one of them, and that every lock section is
- * bounded (kva_region_list, _inv, _step; under x86-TSO, _tso), and
- * the printer that produced this text. The lock calls are
+ * freed run ends inside one of them, that every lock section is
+ * bounded (kva_region_list, _inv, _step; under x86-TSO, _tso) and
+ * that a free never finds the record pool empty while at most
+ * KVA_EXTENTS runs are out (kva_region_pool), and the printer that
+ * produced this text. The lock calls are
  * concurrency/corelock.c inlined in the proofs; see `call` in
  * model/Lang.lean. The storage, kva_region_init and the bad paths
  * are trusted: kva_region_table.c, kva_region_prims.h.

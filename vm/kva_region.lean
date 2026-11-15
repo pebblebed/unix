@@ -14,6 +14,7 @@ order under a core lock. Written in `model/Lang.lean`; this module
 is the program; vm/kva_region_list.lean the lists and intervals,
 vm/kva_region_inv.lean the invariant and the sections as sequential
 runs, vm/kva_region_step.lean the step theorem and the theorems,
+vm/kva_region_pool.lean the pool never found empty,
 vm/kva_region_tso.lean the same under x86-TSO and
 vm/kva_region_gen.lean the printer of `kva_region.c`.
 
@@ -41,11 +42,15 @@ The bad paths are primitives that do not return in the C
 (vm/kva_region_prims.h) and are no-ops in the model. Four of the five
 are proved dead in the test below (`bad_dead`: a zero-page request,
 a run that is not a run of the area, a run that meets a free extent
-below or above). The fifth is live: a free that needs a record when
-the pool is empty. The model lets it fall through with the run
-dropped, in neither the list nor anyone's hands, which no theorem
-here counts as free; the C stops there, and every state the C
-reaches is one the model reaches.
+below or above). The fifth, a free that needs a record when the
+pool is empty, is live in this test's runs at large: with more CPUs
+than records, or with the area freed before the records are
+donated. The model lets it fall through with the run dropped, in
+neither the list nor anyone's hands, which no theorem here counts as
+free; the C stops there, and every state the C reaches is one the
+model reaches. It is dead on the runs with at most KVA_EXTENTS CPUs
+in the boot's order (vm/kva_region_pool.lean, `pool_never_empty`),
+which are the kernel's by the callers' count (vm/kva_region.h).
 
 The test program. CPU 0 is the boot CPU: it alone donates records,
 1 to KVA_EXTENTS in order, at most once each (`dn` counts them), and
@@ -93,7 +98,7 @@ def cBASE : Expr := .sym "KVA_BASE" 0xffff808000000000
 def cSIZE : Expr := .sym "KVA_SIZE" 0x8000000000
 def cPAGES : Expr := .sym "KVA_PAGES" 0x8000000
 /-- The size of the record pool (vm/kva_region.h). -/
-def cEXT : Expr := .sym "KVA_EXTENTS" 256
+def cEXT : Expr := .sym "KVA_EXTENTS" 2098
 
 def lkNext : Ref := Ref.scalar "lk_next"
 def lkOwner : Ref := Ref.scalar "lk_owner"
@@ -268,7 +273,7 @@ theorem prog_eq : prog =
       .br .tt 152,   -- 0
       .choose "op" (.lit 2),   -- 1
       .br (.eq (.var "op") (.lit 0)) 20,   -- 2
-      .br (.and (.eq .cpu (.lit 0)) (.lt (.var "dn") (.sym "KVA_EXTENTS" 256))) 19,   -- 3
+      .br (.and (.eq .cpu (.lit 0)) (.lt (.var "dn") (.sym "KVA_EXTENTS" 2098))) 19,   -- 3
       .assign "e" (.add (.var "dn") (.lit 1)),   -- 4
       .prim "preempt_disable",   -- 5
       .fetchAdd "tk" (Ref.scalar "lk_next") (.lit 1),   -- 6

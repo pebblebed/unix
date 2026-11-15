@@ -607,10 +607,10 @@ theorem all_above {B : List (Nat × Nat)} {q : Nat × Nat} (hs : (q :: B).Pairwi
 at most KVA_EXTENTS. -/
 structure RecOK {n : Nat} (R : List Nat) (V : Fin n → View) : Prop where
   src : ∀ e, e ∈ R → ∃ c, e ≤ (V c).dn
-  cap : ∀ c, (V c).dn ≤ 256
+  cap : ∀ c, (V c).dn ≤ 2098
 
 theorem RecOK.change {n : Nat} {R R' : List Nat} {V : Fin n → View} (h : RecOK R V) (k : Fin n)
-    (v : View) (hR : ∀ e, e ∈ R' → e ∈ R ∨ e ≤ v.dn) (hd : (V k).dn ≤ v.dn) (hc : v.dn ≤ 256) :
+    (v : View) (hR : ∀ e, e ∈ R' → e ∈ R ∨ e ≤ v.dn) (hd : (V k).dn ≤ v.dn) (hc : v.dn ≤ 2098) :
     RecOK R' (upd V k v) := by
   refine ⟨fun e he => ?_, fun c => ?_⟩
   · rcases hR e he with he | he
@@ -676,8 +676,8 @@ theorem Stable.congr {n : Nat} {g g' : Store} {V : Fin n → View} (h : Stable g
 
 /-- The free list is no longer than the pool. -/
 theorem Struct.length_le {n : Nat} {g : Store} {L P : List Nat} {V : Fin n → View}
-    (hS : Struct g L P) (hR : RecOK (L ++ P) V) : L.length ≤ 256 := by
-  apply nodup_length_le 256 L (List.nodup_append.1 hS.nd).1
+    (hS : Struct g L P) (hR : RecOK (L ++ P) V) : L.length ≤ 2098 := by
+  apply nodup_length_le 2098 L (List.nodup_append.1 hS.nd).1
   intro e he
   have h0 := hS.chL.mem_ne_zero he
   obtain ⟨c, hc⟩ := hR.src e (List.mem_append.2 (Or.inl he))
@@ -934,7 +934,7 @@ theorem stable_free_drop {n' : Nat} {g : Store} {V : Fin n' → View} (k : Fin n
 
 /-- `kva_region_donate`: the boot CPU's next record joins the pool. -/
 theorem stable_donate {n' : Nat} {g : Store} {V : Fin n' → View} (k : Fin n')
-    (h : Stable g V) (hmax : ∀ c, (V c).dn ≤ (V k).dn) (hlt : (V k).dn < 256)
+    (h : Stable g V) (hmax : ∀ c, (V c).dn ≤ (V k).dn) (hlt : (V k).dn < 2098)
     {pf : Nat} (hpf : pf = g "pool" 0) :
     Stable ((g.set "next" ((V k).dn + 1) pf).set "pool" 0 ((V k).dn + 1))
       (upd V k ⟨(V k).hold, (V k).dn + 1⟩) := by

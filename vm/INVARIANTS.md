@@ -353,24 +353,77 @@ under x86-TSO, kva_region_tso.lean, by drf_tso):
     (`count_no_wrap`); and the same under x86-TSO, of the drained
     memory, and of memory itself when no CPU is inside a section
     (kva_region_count_tso.lean: `count_is_sum_tso`,
-    `count_is_sum_mem`, `count_in_section_tso`, `count_no_wrap_tso`).
+    `count_is_sum_mem`, `count_in_section_tso`, `count_no_wrap_tso`);
+  on the runs in the boot's order with at most KVA_EXTENTS runs out
+    at once (kva_region_pool.lean, `BReach`: every record donated
+    before the area is freed, which is kva_region_init's order; a
+    CPU of the model holds one run, so its CPUs are the runs that
+    can be out): no CPU is ever at kva_region_bad_pool, a free
+    never finds the pool empty (`pool_never_empty`), so these runs
+    are among the C's (`BReach.creach`); whenever no CPU is inside
+    a section, every address of the area is in a free extent or in
+    an outstanding run (`area_covered`: with the disjointness
+    above, the two are a partition of the area), and the free
+    extents are at most the runs that can be out and one
+    (`extents_le_runs`).
 
 kva_alloc is first fit by address. kva_free takes back exactly an
 outstanding run: its checks of the argument and of the two
 neighbours panic, on paths the proof shows dead for callers that ask
 for at least a page and return exactly what they were handed
-(`bad_dead`). Records are a static pool of KVA_EXTENTS; a free that
-needs one more than the pool has panics, the fragmentation bound the
-MVP accepts. That path is live in the model, which lets it fall
-through with the run in neither the list nor anyone's hands, and
-then adds the run's pages to kva_region_free_pages all the same: on
-the model's runs past that path the count overstates the free list
-by the pages dropped, which is why the count's theorems are of the
-C's runs. So what is not proved: that the free extents and the
-outstanding runs together are the whole area (pages are conserved
-except across that path, and the proof does not say so), and with it
-that the count is at most KVA_PAGES, so that kva_free's addition to
-it does not wrap. The
+(`bad_dead`). Records are a static pool of KVA_EXTENTS. A free
+that touches neither neighbour takes a record, and with none left
+it panics; that path is dead while at most KVA_EXTENTS runs are out
+(`pool_never_empty`): a free extent that is not the last is followed
+at once by a run that is out, so the extents are at most the runs
+and one, and the run being freed is not yet among them. With 256
+records it was not dead: a user program that made 285 processes and
+had them exit reached the panic (PLAN.md, c20; user/t_region.c,
+the regression, in test/diff). The model's own runs at large still
+reach the path (more CPUs than records, or the area freed before
+the records are donated) and let it fall through with the run in
+neither the list nor anyone's hands, the count then overstating the
+free list by the pages dropped, which is why the count's theorems
+are of the C's runs. Not proved: that the count is at most
+KVA_PAGES (it follows from the cover and the disjointness, and is
+not derived), so that kva_free's addition to it does not wrap.
+
+The runs out at once, by reading the callers (trusted C; the bound
+is KVA_RUNS_MAX in kva_region.h, and KVA_EXTENTS is one more). A
+run is out from its kva_alloc's call to its kva_free's return.
+  Stacks (kstack.c): at most THREADS_MAX + KSTACK_BOOT. kstack_init
+    makes KSTACK_BOOT. After it a stack is made only by
+    kstack_alloc on an empty cache, whose callers are
+    thread_unit_new (threads/thread_alloc_unit.c) and the boot's
+    stack selftest. thread_unit_new is called by thread_alloc
+    alone once the boot has filled the unit cache, after
+    thread_live_take has given the caller one of the THREADS_MAX
+    places and the unit cache was found empty
+    (threads/thread_alloc_cap.lean: the places taken are at most
+    THREADS_MAX); every unit then in being is a live thread's or
+    in the hands of such a caller, each with a place of its own,
+    so the units, and the stacks made for them, are at most
+    THREADS_MAX. A unit keeps its stack for good (thread_free
+    pushes the unit on its cache); kstack_free is called only for
+    a unit that could not be completed, and by the selftest.
+  Descriptor tables (files/fd_alloc.c): at most THREADS_MAX + 1.
+    fdtable_new is called by fdtable_copy in clone (proc/proc.c,
+    do_clone), after thread_alloc has given the new thread its
+    place; by proc_start_init, once; and by vfs_bare_init, once,
+    for the table the bare threads share. A process's table is
+    freed by its last thread's exit (fdtable_put), while that
+    thread still has its place; a table clone could not use is
+    freed there before the place is given back.
+  The rest, KVA_RUNS_BOOT = 8 at most: the IOAPIC's page
+    (arch/x86_64/hal/ioapic.c), never freed; the boot exercise's
+    (arch/x86_64/boot/start.c: four at once and then one in the
+    region selftest, one in each of the batch and shootdown
+    selftests); init's table before init's thread has its place.
+What this costs is the section: the pool's size is the bound on the
+list a section walks, KVAREGION_MAX = 30 + 7 * KVA_EXTENTS model
+steps with preemption off (a core lock; interrupts stay on:
+arch/x86_64/INVARIANTS.md, "Constants", has the numbers and what
+cites them). The
 allocator holds and touches addresses only: its caller maps and
 unmaps. Under the core lock kvaregion, so it never blocks and may be
 called from idle.

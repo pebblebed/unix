@@ -33,7 +33,11 @@ _Static_assert(PAGE_SIZE == 4096, "kva_region.lean reads PAGE_SIZE as 4096");
 _Static_assert(KVA_BASE == 0xffff808000000000, "kva_region.lean reads KVA_BASE by value");
 _Static_assert(KVA_SIZE == 0x8000000000, "kva_region.lean reads KVA_SIZE by value");
 _Static_assert(KVA_PAGES == 0x8000000, "kva_region.lean reads KVA_PAGES by value");
-_Static_assert(KVA_EXTENTS == 256, "kva_region.lean's pool is 256 records");
+/* The model's pool is a numeral, the C's an expression in the caps
+ * (kva_region.h); a test build with another THREADS_MAX has another
+ * pool, of which the theorems are the same text. */
+_Static_assert(THREADS_MAX != 1024 || KVA_EXTENTS == 2098,
+               "kva_region.lean's pool is 2098 records at THREADS_MAX = 1024");
 _Static_assert(KVA_BASE % PAGE_SIZE == 0, "the area starts on a page");
 
 /* The lock (class kvaregion, concurrency/LOCKORDER), the free extents
@@ -46,11 +50,15 @@ extern struct extent *kva_region_pool;
  * kva_region_init donates each record of the static pool once. */
 void kva_region_donate(struct extent *e);
 
-/* The bad paths. Four are dead in the model, whose clients ask for at
- * least a page and free exactly the runs they were handed
- * (kva_region_step.lean, bad_dead); the fifth, a free that needs a
- * record when the pool has none, is live there and is the bound on
- * fragmentation the MVP accepts. In the C none of them returns. */
+/* The bad paths, all dead. Four are dead in the model, whose clients
+ * ask for at least a page and free exactly the runs they were handed
+ * (kva_region_step.lean, bad_dead). The fifth, a free that needs a
+ * record when the pool has none, is dead in the model's runs with at
+ * most KVA_EXTENTS runs out at once and every record donated before
+ * the area is freed (kva_region_pool.lean, pool_never_empty); that
+ * the kernel's runs are so many at most is the callers' count
+ * (kva_region.h, KVA_RUNS_MAX), trusted. In the C none of them
+ * returns. */
 __attribute__((noreturn)) static inline void kva_alloc_bad(void)
 {
     panic("kva_alloc: zero pages");

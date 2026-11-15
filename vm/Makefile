@@ -5,8 +5,9 @@
 # (kva_region.lean -> kva_region.c; its generator imports the list,
 # invariant and step modules); kva_table.c and kva_region_table.c
 # (storage) are trusted. The TSO modules (kva_tso.lean,
-# space_tso.lean, kva_region_tso.lean) and the count
-# (kva_region_count.lean) are proof-only and nothing emitted imports
+# space_tso.lean, kva_region_tso.lean), the count
+# (kva_region_count.lean) and the pool (kva_region_pool.lean) are
+# proof-only and nothing emitted imports
 # them, so they are named in the lake build lines
 # (HACKING.md, "Build times").
 ROOT := ..
@@ -43,11 +44,11 @@ space_vm.c: $(SGEN)
 	$(SGEN) > $@.tmp && mv $@.tmp $@
 
 $(RGEN): kva_region.lean kva_region_list.lean kva_region_inv.lean kva_region_step.lean \
-         kva_region_tso.lean kva_region_count.lean kva_region_count_tso.lean kva_region_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean \
+         kva_region_tso.lean kva_region_count.lean kva_region_count_tso.lean kva_region_pool.lean kva_region_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean \
          $(ROOT)/model/Sem.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Chain.lean \
          $(ROOT)/model/DRF.lean $(ROOT)/concurrency/corelock.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build kva_region_gen vm.kva_region_tso vm.kva_region_count vm.kva_region_count_tso
+	cd $(ROOT) && $(LAKE) build kva_region_gen vm.kva_region_tso vm.kva_region_count vm.kva_region_count_tso vm.kva_region_pool
 
 kva_region.c: $(RGEN)
 	$(RGEN) > $@.tmp && mv $@.tmp $@
@@ -68,13 +69,13 @@ kstack.o: kstack.c kstack.h kva.h kva_region.h $(ROOT)/memory_management/page_al
           $(ROOT)/lib/string.h $(ROOT)/lib/panic.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-kva_region.o: kva_region.c kva_region.h kva_region_prims.h $(ROOT)/arch/x86_64/boot/layout.h \
-              $(ROOT)/arch/x86_64/hal/page.h $(ROOT)/concurrency/corelock.h
+kva_region.o: kva_region.c kva_region.h kva_region_prims.h kstack.h $(ROOT)/arch/x86_64/boot/layout.h \
+              $(ROOT)/arch/x86_64/hal/page.h $(ROOT)/concurrency/corelock.h $(ROOT)/threads/thread.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-kva_region_table.o: kva_region_table.c kva_region.h kva_region_prims.h \
+kva_region_table.o: kva_region_table.c kva_region.h kva_region_prims.h kstack.h \
                     $(ROOT)/arch/x86_64/boot/layout.h $(ROOT)/arch/x86_64/hal/page.h \
-                    $(ROOT)/concurrency/corelock.h
+                    $(ROOT)/concurrency/corelock.h $(ROOT)/threads/thread.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 space.o: space.c space.h space_prims.h $(ROOT)/arch/x86_64/hal/mmu.h $(ROOT)/memory_management/page_alloc/frame.h \

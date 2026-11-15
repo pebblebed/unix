@@ -904,13 +904,17 @@ Map of the source tree:
                          archive both kernels boot); t_abi.c,
                          t_musl.c, t_thread.c, t_file.c, t_tty.c,
                          t_job.c, t_poll.c, t_fault.c, t_cow.c,
-                         t_exec.c and t_sigret.c (the last ten hosted
+                         t_exec.c, t_sigret.c and t_region.c (the
+                         last eleven hosted
                          C against musl; t_fault hands each kind of
                          user copy a bad pointer, t_cow forks and
                          writes on both sides, t_exec execs the
                          hostile images tools/mkhostile.py makes of
                          hello.elf, t_sigret hands rt_sigreturn
-                         hostile contexts) are
+                         hostile contexts, t_region makes four
+                         hundred processes and has them exit, which
+                         emptied the region allocator's record pool
+                         when it was 256) are
                          the differential harness's
                          programs (test/diff); t_tty and t_job read
                          what the harness feeds the serial port
@@ -1059,7 +1063,12 @@ Map of the source tree:
                          as the free extents' sum, on the C's runs,
                          kva_region_count_tso.lean the same under
                          x86-TSO (a TSO run of the C drains to a
-                         run of the C);
+                         run of the C), kva_region_pool.lean the
+                         record pool never found empty while at
+                         most KVA_EXTENTS runs are out (the free
+                         extents and the held runs cover the area,
+                         so the extents are at most the runs and
+                         one);
                          kva_region_gen.lean prints kva_region.c;
                          kva_region_sim.py checks the invariant on
                          random interleavings

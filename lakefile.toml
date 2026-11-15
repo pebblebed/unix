@@ -461,6 +461,7 @@ roots = [
   "vm.kva_region_inv",
   "vm.kva_region_list",
   "vm.kva_region_step",
+  "vm.kva_region_pool",
   "vm.kva_region_tso",
   "vm.kva_tso",
   "vm.kva_walk_tso",

@@ -29,6 +29,15 @@
 #   for a CPU in a section) and Stable holds there, and unless the run
 #   passed pc 135 nfree is the sum of the free list there plus the
 #   pages dropped before (count_in_section; none dropped, strictly).
+# With BOOT_ORDER=1 the runs are vm/kva_region_pool.lean's BReach: the
+#   boot CPU does not take its first run before every record is
+#   donated. Then no CPU is ever at pc 135 (pool_never_empty; these
+#   runs have at most eight CPUs, so it is the invariant that is
+#   tried, not the bound), and when no CPU is inside a section's body
+#   the free extents and the held runs are the whole area (Tight's
+#   cover, with Stable's disjointness: their pages sum to KVA_PAGES),
+#   every donated record is on a list, and the free extents are at
+#   most the holders and one (ext_le).
 # The events the theorems are about are counted and a run fails if
 # one never happened.
 #
@@ -37,7 +46,7 @@
 import copy, os, re, random, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kva_region.lean')
-PAGE, BASE, SIZE, PAGES, EXT = 4096, 0xffff808000000000, 0x8000000000, 0x8000000, 256
+PAGE, BASE, SIZE, PAGES, EXT = 4096, 0xffff808000000000, 0x8000000000, 0x8000000, 2098
 END = BASE + SIZE
 
 def tokenize(s):
@@ -74,6 +83,7 @@ def load_prog():
 
 PROG = load_prog()
 COUNT_STRICT = os.environ.get('COUNT_STRICT') == '1'
+BOOT_ORDER = os.environ.get('BOOT_ORDER') == '1'
 assert len(PROG) == 152
 
 def ev(c, e):
@@ -110,7 +120,9 @@ def step(g, c, v):
     nxt = c['pc'] + 1
     if op == '.assign': l[ins[1]] = ev(c, ins[2])
     elif op == '.load': l[ins[1]] = g.get(ref(c, ins[2]), 0)
-    elif op == '.store': g[ref(c, ins[1])] = ev(c, ins[2])
+    elif op == '.store':
+        g[ref(c, ins[1])] = ev(c, ins[2])
+        g['stores'] = g.get('stores', 0) + 1        # for the lists' cache (lists)
     elif op == '.fetchAdd':
         r = ref(c, ins[2]); old = g.get(r, 0); g[r] = old + ev(c, ins[3]); l[ins[1]] = old
     elif op == '.choose': l[ins[1]] = v if v < ev(c, ins[2]) else 0
@@ -138,22 +150,45 @@ def dn(c):
     return d + 1 if 15 <= c['pc'] <= 17 else d
 
 def chain(g, h):
-    out = []
+    out, seen = [], set()
     while h != 0:
-        assert h not in out, 'chain loops'
-        out.append(h); h = g.get(('next', h), 0)
+        assert h not in seen, 'chain loops'
+        out.append(h); seen.add(h); h = g.get(('next', h), 0)
     return out
 
 def run_ok(r):
     va, n = r
     return n >= 1 and BASE <= va and va + n * PAGE <= END and va % PAGE == 0
 
-def stable(g, views):
-    L = chain(g, g.get(('head', 0), 0)); P = chain(g, g.get(('pool', 0), 0))
+# The two lists of a memory, walked again only after a store: with
+# KVA_EXTENTS records on the pool a walk a step is most of a run.
+LISTS = {}
+def lists(g, cached):
+    if not cached:
+        return chain(g, g.get(('head', 0), 0)), chain(g, g.get(('pool', 0), 0))
+    if LISTS.get('at') != g.get('stores', 0):
+        LISTS['at'] = g.get('stores', 0)
+        LISTS['L'] = chain(g, g.get(('head', 0), 0))
+        LISTS['P'] = chain(g, g.get(('pool', 0), 0))
+        assert len(set(LISTS['L'] + LISTS['P'])) == len(LISTS['L'] + LISTS['P']), 'a record twice'
+        LISTS['max'] = max(LISTS['L'] + LISTS['P'] + [0])
+        LISTS['min'] = min(LISTS['L'] + LISTS['P'] + [1])
+    return LISTS['L'], LISTS['P']
+
+def stable(g, views, cached=False):
+    L, P = lists(g, cached)
+    if cached:
+        dmax = max([d for _, d in views] + [0])
+        assert dmax <= EXT
+        assert 1 <= LISTS['min'] and LISTS['max'] <= dmax, 'a record nobody donated'
+        return stable_ivs(g, views, L)
     assert len(set(L + P)) == len(L + P), 'a record twice'
     dmax = max([d for _, d in views] + [0])
     assert dmax <= EXT
     assert all(1 <= e <= dmax for e in L + P), 'a record nobody donated'
+    return stable_ivs(g, views, L)
+
+def stable_ivs(g, views, L):
     iv = [(g.get(('base', e), 0), g.get(('np', e), 0)) for e in L]
     assert all(run_ok(i) for i in iv), 'a free extent is not a run'
     for a, b in zip(iv, iv[1:]):
@@ -192,6 +227,7 @@ def body_max(nlist): return 30 + 7 * nlist
 def run(seed, n, steps):
     rnd = random.Random(seed)
     g = {}
+    LISTS.clear()
     cpus = [{'pc': 0, 'id': i, 'l': {}} for i in range(n)]
     ev_count = dict.fromkeys(['donate', 'alloc', 'fail', 'exact_head', 'exact_mid', 'shrink',
                               'both', 'below', 'above', 'new_head', 'new_mid', 'nopool', 'walk3', 'sub', 'count', 'release'], 0)
@@ -200,6 +236,8 @@ def run(seed, n, steps):
         if stall_left == 0 and rnd.random() < 0.002:
             stall, stall_left = rnd.randrange(n), rnd.randrange(50, 600)
         k = rnd.randrange(n)
+        if BOOT_ORDER and cpus[0]['l'].get('bt', 0) == 0:
+            k, stall_left = 0, 0        # the boot runs alone, as kva_region_init does
         if stall_left > 0:
             stall_left -= 1
             if k == stall and n > 1:
@@ -207,6 +245,9 @@ def run(seed, n, steps):
         c = cpus[k]; pc = c['pc']; ins = PROG[pc]
         if COUNT_STRICT and pc == 135:
             continue                    # the C does not return from it
+        if BOOT_ORDER and pc == 20 and c['id'] == 0 and c['l'].get('bt', 0) == 0 \
+                and c['l'].get('dn', 0) != EXT:
+            continue                    # BootOrder: not before the last donation
         if pc == 70 and rnd.random() < 0.97:
             continue                    # a holder keeps its run a while
         v = rnd.randrange(4)
@@ -214,6 +255,8 @@ def run(seed, n, steps):
             # the boot CPU donates first, mostly; then a little of all
             d = c['l'].get('dn', 0)
             first = d < 4 and seed % 5 != 4     # one run in five may free with the pool empty
+            if BOOT_ORDER and c['id'] == 0 and d < EXT:
+                first = True                    # the boot donates, then frees
             v = 0 if (c['id'] == 0 and (first or (d < 40 and rnd.random() < 0.9))) else rnd.choice([0, 1, 1, 1])
         if ins[0] == '.choose' and ins[1] == 'npages':
             r = rnd.random()
@@ -235,6 +278,7 @@ def run(seed, n, steps):
              131: 'above', 143: 'new_head', 145: 'new_mid'}.get(pc)
         if e: ev_count[e] += 1
         if c['pc'] == 135: ev_count['nopool'] += 1
+        assert not (BOOT_ORDER and c['pc'] == 135), 'pool_never_empty: a CPU at pc 135'
         if pc == 67: ev_count['alloc' if c['l'].get('va', 0) else 'fail'] += 1
         # the invariant
         ins_crit = [j for j in range(n) if in_crit(cpus[j]['pc'])]
@@ -242,13 +286,19 @@ def run(seed, n, steps):
         for x in cpus: cpu_ok(x)
         views = [(hold(x), dn(x)) for x in cpus]
         if not any(crit_body(x['pc']) for x in cpus):
-            L = stable(g, views)
+            L = stable(g, views, cached=True)
             tot = sum(g.get(('np', e), 0) for e in L)
             nf = g.get(('nfree', 0), 0)
             if COUNT_STRICT:
                 assert nf == tot, f'count_is_sum: nfree {nf}, list {tot}, dropped {dropped}'
             assert nf == tot + dropped, f'nfree {nf}, list {tot} + dropped {dropped}'
             ev_count['count'] += 1
+            if BOOT_ORDER:
+                hs = [h for h, _ in views if h is not None]
+                assert tot + sum(m for _, m in hs) == PAGES, 'the cover: pages free and held'
+                P = lists(g, True)[1]
+                assert max(d for _, d in views) == len(L) + len(P), 'a donated record on no list'
+                assert len(L) <= len(hs) + 1, 'ext_le: more free extents than holders and one'
         elif crit_body(c['pc']) and not was_body:
             # just entered: the run to the release, alone
             L = chain(g, g.get(('head', 0), 0))
@@ -280,7 +330,9 @@ def main():
         for a, b in ev_count.items(): total[a] = total.get(a, 0) + b
     print('events:', ' '.join(f'{a}={b}' for a, b in total.items()))
     print('section: worst steps beyond 7 per extent:', worst, '(bound 30)')
-    zero = [a for a, b in total.items() if b == 0]
+    zero = [a for a, b in total.items() if b == 0 and not (BOOT_ORDER and a == 'nopool')]
+    if BOOT_ORDER:
+        assert total['nopool'] == 0
     assert not zero, f'never happened: {zero}'
     print('ok')
 
