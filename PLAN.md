@@ -5351,7 +5351,8 @@ bound names THREADS_MAX; then the cap a number fixed at boot from
 memory (the count's compare reads a word, the record pool and the
 arenas are sized at boot, the theorems' statements already in the
 symbol), with a margin of places for the kernel's own threads.
-(n1a, smaller model; the owner's question of 2026-11-15, "How
+(n1a, smaller model; the owner's question of 2026-11-15; taken,
+2026-11-15, "How
 little could we implement and have Nebula ... serve as the system's
 user-level networking stack?") A survey, no kernel change. On the
 reference kernel, under strace: a static Go hello-world, a Go
