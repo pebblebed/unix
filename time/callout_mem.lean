@@ -51,17 +51,17 @@ structure Same (g g' : Store) (Q Q' : Nat → List Nat) (c : Cpu) : Prop where
   rcnx : c.pc = 40 → g' "cnext" (c.l "rc") = g "cnext" (c.l "rc")
   rcpop : popAt c → g' "ccpu" (c.l "rc") = g "ccpu" (c.l "rc") ∧
     g' "armed" (c.l "rc") = g "armed" (c.l "rc") ∧ ((∀ q, c.l "rc" ∉ Q q) → ∀ q, c.l "rc" ∉ Q' q)
-  qme : (82 ≤ c.pc ∧ c.pc ≤ 98) → Q' c.id = Q c.id ∧ ∀ a ∈ Q c.id, g' "dl" a = g "dl" a
-  coarm : (c.pc = 72 ∨ (82 ≤ c.pc ∧ c.pc ≤ 97) ∨ (120 ≤ c.pc ∧ c.pc ≤ 142)) →
+  qme : (84 ≤ c.pc ∧ c.pc ≤ 100) → Q' c.id = Q c.id ∧ ∀ a ∈ Q c.id, g' "dl" a = g "dl" a
+  coarm : (c.pc = 74 ∨ (84 ≤ c.pc ∧ c.pc ≤ 99) ∨ (122 ≤ c.pc ∧ c.pc ≤ 144)) →
     g' "armed" (c.l "co") = g "armed" (c.l "co")
-  codl : (78 ≤ c.pc ∧ c.pc ≤ 97) → g' "dl" (c.l "co") = g "dl" (c.l "co")
-  cocc : ((81 ≤ c.pc ∧ c.pc ≤ 97) ∨ (108 ≤ c.pc ∧ c.pc ≤ 147)) →
+  codl : (80 ≤ c.pc ∧ c.pc ≤ 99) → g' "dl" (c.l "co") = g "dl" (c.l "co")
+  cocc : ((83 ≤ c.pc ∧ c.pc ≤ 99) ∨ (110 ≤ c.pc ∧ c.pc ≤ 149)) →
     g' "ccpu" (c.l "co") = g "ccpu" (c.l "co")
-  conx : (c.pc = 94 ∨ c.pc = 95 ∨ c.pc = 97 ∨ c.pc = 127 ∨ c.pc = 128 ∨ c.pc = 130) →
+  conx : (c.pc = 96 ∨ c.pc = 97 ∨ c.pc = 99 ∨ c.pc = 129 ∨ c.pc = 130 ∨ c.pc = 132) →
     g' "cnext" (c.l "co") = g "cnext" (c.l "co")
-  coQ : ((82 ≤ c.pc ∧ c.pc ≤ 97) ∨ c.pc = 129 ∨ c.pc = 131) →
+  coQ : ((84 ≤ c.pc ∧ c.pc ≤ 99) ∨ c.pc = 131 ∨ c.pc = 133) →
     (∀ q, c.l "co" ∉ Q q) → ∀ q, c.l "co" ∉ Q' q
-  qcc : (122 ≤ c.pc ∧ c.pc ≤ 137) → Q' (c.l "cc") = Q (c.l "cc")
+  qcc : (124 ≤ c.pc ∧ c.pc ≤ 139) → Q' (c.l "cc") = Q (c.l "cc")
 
 /-- A CPU's facts survive a write that leaves what they read alone. -/
 theorem CpuOK.frame {g g' : Store} {Q Q' : Nat → List Nat} {c : Cpu} (h : CpuOK g Q c)
@@ -92,8 +92,8 @@ theorem CpuOK.frame {g g' : Store} {Q Q' : Nat → List Nat} {c : Cpu} (h : CpuO
       · obtain ⟨hne, hlt⟩ := hB hc
         refine ⟨hne, ?_⟩
         rw [edl _ (by rw [hw.1]; exact List.mem_append_right _ (head0_mem hne))]; exact hlt
-    sWalk91 := fun hp => by
-      obtain ⟨hcp, A, B, hq, hne, hpv, hA⟩ := h.sWalk91 hp
+    sWalk93 := fun hp => by
+      obtain ⟨hcp, A, B, hq, hne, hpv, hA⟩ := h.sWalk93 hp
       obtain ⟨eq, edl⟩ := hs.qme (by omega)
       refine ⟨hcp, A, B, eq ▸ hq, hne, hpv, fun a ha => ?_⟩
       rw [edl a (by rw [hq]; exact List.mem_append_left _ ha)]; exact hA a ha
@@ -109,7 +109,7 @@ theorem CpuOK.frame {g g' : Store} {Q Q' : Nat → List Nat} {c : Cpu} (h : CpuO
     cA := fun hp => by rw [hs.coarm (by omega)]; exact h.cA hp
     cArmed := fun hp hnd => by rw [hs.coarm (by omega)]; exact h.cArmed hp hnd
     cWalk := fun hp hnd => by rw [hs.qcc (by omega)]; exact h.cWalk hp hnd
-    cWalk136 := fun hp => by rw [hs.qcc (by omega)]; exact h.cWalk136 hp
+    cWalk138 := fun hp => by rw [hs.qcc (by omega)]; exact h.cWalk138 hp
     cNx := fun hp => by rw [hs.conx (by omega)]; exact h.cNx hp
     cOff := fun hp => hs.coQ (by omega) (h.cOff hp)
     cA0 := fun hp => by rw [hs.coarm (by omega)]; exact h.cA0 hp }
@@ -131,22 +131,22 @@ def reads (Q : Nat → List Nat) (c : Cpu) (w : String) (x : Nat) : Prop :=
   (w = "dl" ∧ x = c.l "rc" ∧ rcLive c) ∨
   (w = "cnext" ∧ x = c.l "rc" ∧ c.pc = 40) ∨
   ((w = "ccpu" ∨ w = "armed") ∧ x = c.l "rc" ∧ popAt c) ∨
-  (w = "dl" ∧ x ∈ Q c.id ∧ 82 ≤ c.pc ∧ c.pc ≤ 98) ∨
+  (w = "dl" ∧ x ∈ Q c.id ∧ 84 ≤ c.pc ∧ c.pc ≤ 100) ∨
   (w = "armed" ∧ x = c.l "co" ∧
-    (c.pc = 72 ∨ (82 ≤ c.pc ∧ c.pc ≤ 97) ∨ (120 ≤ c.pc ∧ c.pc ≤ 142))) ∨
-  (w = "dl" ∧ x = c.l "co" ∧ 78 ≤ c.pc ∧ c.pc ≤ 97) ∨
-  (w = "ccpu" ∧ x = c.l "co" ∧ ((81 ≤ c.pc ∧ c.pc ≤ 97) ∨ (108 ≤ c.pc ∧ c.pc ≤ 147))) ∨
+    (c.pc = 74 ∨ (84 ≤ c.pc ∧ c.pc ≤ 99) ∨ (122 ≤ c.pc ∧ c.pc ≤ 144))) ∨
+  (w = "dl" ∧ x = c.l "co" ∧ 80 ≤ c.pc ∧ c.pc ≤ 99) ∨
+  (w = "ccpu" ∧ x = c.l "co" ∧ ((83 ≤ c.pc ∧ c.pc ≤ 99) ∨ (110 ≤ c.pc ∧ c.pc ≤ 149))) ∨
   (w = "cnext" ∧ x = c.l "co" ∧
-    (c.pc = 94 ∨ c.pc = 95 ∨ c.pc = 97 ∨ c.pc = 127 ∨ c.pc = 128 ∨ c.pc = 130)) ∨
+    (c.pc = 96 ∨ c.pc = 97 ∨ c.pc = 99 ∨ c.pc = 129 ∨ c.pc = 130 ∨ c.pc = 132)) ∨
   (w = "crun" ∧ x = c.id)
 
 /-- `Same` from the words read and the lists read. -/
 theorem Same.of_reads {g g' : Store} {Q Q' : Nat → List Nat} {c : Cpu}
     (h : ∀ w x, reads Q c w x → g' w x = g w x)
-    (hme : (82 ≤ c.pc ∧ c.pc ≤ 98) → Q' c.id = Q c.id)
-    (hcc : (122 ≤ c.pc ∧ c.pc ≤ 137) → Q' (c.l "cc") = Q (c.l "cc"))
+    (hme : (84 ≤ c.pc ∧ c.pc ≤ 100) → Q' c.id = Q c.id)
+    (hcc : (124 ≤ c.pc ∧ c.pc ≤ 139) → Q' (c.l "cc") = Q (c.l "cc"))
     (hrc : popAt c → (∀ q, c.l "rc" ∉ Q q) → ∀ q, c.l "rc" ∉ Q' q)
-    (hco : ((82 ≤ c.pc ∧ c.pc ≤ 97) ∨ c.pc = 129 ∨ c.pc = 131) →
+    (hco : ((84 ≤ c.pc ∧ c.pc ≤ 99) ∨ c.pc = 131 ∨ c.pc = 133) →
       (∀ q, c.l "co" ∉ Q q) → ∀ q, c.l "co" ∉ Q' q) : Same g g' Q Q' c :=
   { ticks := h _ _ (Or.inl ⟨rfl, rfl⟩)
     crun := h _ _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
@@ -205,7 +205,7 @@ theorem Inv.store {Q Q' : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cpu)
       popped (s.cpu k) x ∨ (s.g "armed" x = 1 ∧ ¬ setting c' x ∧ ¬ cancelling c' x))
     (hact : ∀ x, acting c' x ↔ acting (s.cpu k) x)
     (harm0 : ∀ x, s.g "armed" x = 0 → g' "armed" x = 0 ∨ acting (s.cpu k) x)
-    (hsetk : ∀ x, setting c' x → c'.pc ≤ 81 → g' "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x)
+    (hsetk : ∀ x, setting c' x → c'.pc ≤ 83 → g' "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x)
     (hcank : ∀ x, cancelling c' x → cancelDone c' →
       g' "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x) :
     Inv ({ s with g := g', cpu := upd s.cpu k c' } : Sys n) Q' := by
@@ -257,7 +257,7 @@ theorem Inv.store {Q Q' : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cpu)
       · exact (h.free x hx').2 j h1
       · have := (h.free x hx').1; omega
   · have hj' : setting (upd s.cpu k c' j) x := hj
-    have hp' : (upd s.cpu k c' j).pc ≤ 81 := hp
+    have hp' : (upd s.cpu k c' j).pc ≤ 83 := hp
     by_cases hjk : j = k
     · subst hjk; simp only [upd_same] at hj' hp'
       refine ⟨(hsetk x hj' hp').1, fun i hi => ?_⟩
@@ -318,7 +318,7 @@ theorem Inv.lock_ne {Q : Nat → List Nat} (h : Inv s Q) {j k : Fin n} (hjk : j 
 /-- The owner's actor is alone with its callout. -/
 theorem Inv.co_ne {Q : Nat → List Nat} (h : Inv s Q) {j k : Fin n} {x : Nat} (hjk : j ≠ k)
     (hk : acting (s.cpu k) x)
-    (hj : (61 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 101) ∨ (106 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 147)) :
+    (hj : (63 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 103) ∨ (108 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 149)) :
     (s.cpu j).l "co" ≠ x := by
   intro e
   refine hjk (h.claimU j k x ?_ hk)
@@ -388,8 +388,8 @@ theorem Inv.armedOn_same {Q : Nat → List Nat} (h : Inv s Q) {k : Fin n} {g' : 
 
 theorem Inv.setk_same {Q : Nat → List Nat} (h : Inv s Q) {k : Fin n} {g' : Store} {c' : Cpu}
     (ha : ∀ x, g' "armed" x = s.g "armed" x)
-    (hset : ∀ x, setting c' x → c'.pc ≤ 81 → setting (s.cpu k) x ∧ (s.cpu k).pc ≤ 81)
-    (x : Nat) (h1 : setting c' x) (h2 : c'.pc ≤ 81) :
+    (hset : ∀ x, setting c' x → c'.pc ≤ 83 → setting (s.cpu k) x ∧ (s.cpu k).pc ≤ 83)
+    (x : Nat) (h1 : setting c' x) (h2 : c'.pc ≤ 83) :
     g' "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x := by
   rw [ha]; exact h.setFresh k x (hset x h1 h2).1 (hset x h1 h2).2
 
@@ -403,14 +403,14 @@ theorem Inv.cank_same {Q : Nat → List Nat} (h : Inv s Q) {k : Fin n} {g' : Sto
 /-- A callout a timer thread has popped is no other CPU's: not a
 set's (it finds its callout unarmed and unpopped, then holds it off
 every list with its own cpu word, then has it on its own list), and,
-while the popper is still inside its section (to pc 45), not a
+while the popper is still inside its section (to pc 46), not a
 cancel's inside the section (the lock is the popper's). Past the
 release a cancel may be inside that section with the popped callout:
 it is the cancel that waits. -/
 theorem Inv.popped_co_ne {Q : Nat → List Nat} (h : Inv s Q) {j k : Fin n} {x : Nat} (hjk : j ≠ k)
     (hk : popped (s.cpu k) x)
-    (hj : (61 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 98) ∨
-      ((119 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 143) ∧ (s.cpu k).pc ≤ 45)) :
+    (hj : (63 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 100) ∨
+      ((121 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 145) ∧ (s.cpu k).pc ≤ 46)) :
     (s.cpu j).l "co" ≠ x := by
   intro e
   have hpk := (h.cpu k).pop hk.2
@@ -418,14 +418,14 @@ theorem Inv.popped_co_ne {Q : Nat → List Nat} (h : Inv s Q) {j k : Fin n} {x :
   rw [hrc] at hpk
   have hcj := h.cpu j
   rcases hj with hj | hj
-  · by_cases h81 : (s.cpu j).pc ≤ 81
-    · exact (h.setFresh j x ⟨e, Or.inr ⟨hj.1, by omega⟩⟩ h81).2 k hk
-    · by_cases h96 : (s.cpu j).pc = 96 ∨ (s.cpu j).pc = 98
-      · exact hpk.1 _ (e ▸ hcj.sOn h96)
+  · by_cases h83 : (s.cpu j).pc ≤ 83
+    · exact (h.setFresh j x ⟨e, Or.inr ⟨hj.1, by omega⟩⟩ h83).2 k hk
+    · by_cases h98 : (s.cpu j).pc = 98 ∨ (s.cpu j).pc = 100
+      · exact hpk.1 _ (e ▸ hcj.sOn h98)
       · have := (hcj.sOff (by omega)).2.1
         rw [e, hpk.2.1] at this
         exact h.id_ne hjk this.symm
-  · obtain ⟨hj, hk45⟩ := hj
+  · obtain ⟨hj, hk46⟩ := hj
     have hk41 : 41 ≤ (s.cpu k).pc := by have := hk.2; unfold popAt at this; omega
     have hcc := hcj.cCc (by omega)
     rw [e, hpk.2.1] at hcc
@@ -499,15 +499,15 @@ set_option hygiene false in
 /-- CPU `k`'s facts in the context, from a proof `t` of them (over
 any memory), simplified at its pc. -/
 macro "cl_fields_of " hp:ident t:term : tactic =>
-  `(tactic| (have ⟨me, co, co57, dead, pcMax, rcHead, rcNZ, due01, dueP, dueN, due0, rd, now, isDue, nx, pop, run, sA, sNow,
-               sDl, sCc, sOff, sPv0, sGo, sWalk, sWalk91, sCuNZ, sGo1, sCd, sLe, sLink, sPvH, sPvM, sOn, cCc,
-               cA, cArmed, cGo, cWalk, cWalk136, cPv0, cCuNZ, cFound, cNe, cGo1, cGo0, cNx, cPvH, cPvM, cOff,
+  `(tactic| (have ⟨me, co, co59, dead, pcMax, rcHead, rcNZ, due01, dueP, dueN, due0, rd, now, isDue, nx, pop, run, sA, sNow,
+               sDl, sCc, sOff, sPv0, sGo, sWalk, sWalk93, sCuNZ, sGo1, sCd, sLe, sLink, sPvH, sPvM, sOn, cCc,
+               cA, cArmed, cGo, cWalk, cWalk138, cPv0, cCuNZ, cFound, cNe, cGo1, cGo0, cNx, cPvH, cPvM, cOff,
                cEnd, cAg, cAg01, cAg1, cA0⟩ := $t
              have hid := h.ids k
              simp only [$hp:ident, cancelDone, popAt, NCO, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true,
                false_and, and_false, or_false, false_or, true_or, or_true, false_implies, implies_true,
                forall_const, not_false_eq_true, not_true_eq_false, and_self, or_self, reduceCtorEq,
-               ne_eq] at me co co57 dead pcMax rcHead rcNZ due01 dueP dueN due0 rd now isDue nx pop run sA sNow sDl sCc sOff sPv0 sGo sWalk sWalk91 sCuNZ sGo1 sCd sLe sLink sPvH sPvM sOn cCc cA cArmed cGo cWalk cWalk136 cPv0 cCuNZ cFound cNe cGo1 cGo0 cNx cPvH cPvM cOff cEnd cAg cAg01 cAg1 cA0))
+               ne_eq] at me co co59 dead pcMax rcHead rcNZ due01 dueP dueN due0 rd now isDue nx pop run sA sNow sDl sCc sOff sPv0 sGo sWalk sWalk93 sCuNZ sGo1 sCd sLe sLink sPvH sPvM sOn cCc cA cArmed cGo cWalk cWalk138 cPv0 cCuNZ cFound cNe cGo1 cGo0 cNx cPvH cPvM cOff cEnd cAg cAg01 cAg1 cA0))
 
 set_option hygiene false in
 /-- The storing CPU's own facts after its store, from its facts over

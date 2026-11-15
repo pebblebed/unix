@@ -2697,3 +2697,20 @@ Build and boot
   instruction's name, so a listing with `.fence` is not read:
   scheduler/sleepq_regen.py replaces the reader with one that takes
   an instruction of no argument.
+- A wait for another thread to finish something is a wait for that
+  thread to run. callout_cancel waits for the timer thread to clear
+  its running word; the function's wake makes its thread runnable
+  at once, the timer thread yielded to it at the wake's
+  preempt_enable, and the woken thread, on the same CPU, spun in
+  its cancel for a slice against a thread that could not run (sleeps
+  of 50 ticks took 55; PLAN.md, X12a (i), mended the same day). The
+  model has no scheduler, so no theorem and no simulator of the
+  program sees it: the proofs said the cancel returns only when the
+  function has, and were right. Where code waits by spinning for a
+  thread, say why that thread is running (another CPU; or preemption
+  off across what is waited for), and keep it so.
+- A check that wants one good line of many passes a kernel that is
+  wrong most of the time. The boot test's "sleeper wakes on time"
+  took one on-time round of six and hid that regression for four
+  gates, until a boot had none; "sleeper mostly on time" now wants
+  half. When a line is about a rate, test the rate.

@@ -158,6 +158,7 @@ void callout_run_due(void)
             (void)__atomic_exchange_n(&callout_running[me], rc, __ATOMIC_ACQ_REL);
             f = rc->fn;
             ar = rc->arg;
+            preempt_disable();
         } else {
             more = 0;
         }
@@ -166,6 +167,7 @@ void callout_run_due(void)
         if (due == 1) {
             f(ar);
             (void)__atomic_exchange_n(&callout_running[me], NULL, __ATOMIC_ACQ_REL);
+            preempt_enable();
         }
     }
 }

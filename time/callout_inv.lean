@@ -22,26 +22,26 @@ variable {n : Nat} {s : Sys n}
 
 /-- The lock a CPU is at: the arming CPU's in a cancel, its own
 elsewhere. -/
-def lq (c : Cpu) : Nat := if 111 ≤ c.pc ∧ c.pc ≤ 145 then c.l "cc" else c.l "me"
+def lq (c : Cpu) : Nat := if 113 ≤ c.pc ∧ c.pc ≤ 147 then c.l "cc" else c.l "me"
 
-theorem lq_cc {c : Cpu} (h1 : 111 ≤ c.pc) (h2 : c.pc ≤ 145) : lq c = c.l "cc" := by
+theorem lq_cc {c : Cpu} (h1 : 113 ≤ c.pc) (h2 : c.pc ≤ 147) : lq c = c.l "cc" := by
   unfold lq; split
   · rfl
   · omega
-theorem lq_me {c : Cpu} (h : c.pc < 111 ∨ 145 < c.pc) : lq c = c.l "me" := by
+theorem lq_me {c : Cpu} (h : c.pc < 113 ∨ 147 < c.pc) : lq c = c.l "me" := by
   unfold lq; split
   · omega
   · rfl
 
 /-- Holds a ticket: from the fetch-add to the release. -/
 def holding (c : Cpu) : Prop :=
-  (24 ≤ c.pc ∧ c.pc ≤ 47) ∨ (66 ≤ c.pc ∧ c.pc ≤ 98) ∨ (114 ≤ c.pc ∧ c.pc ≤ 143)
+  (24 ≤ c.pc ∧ c.pc ≤ 48) ∨ (68 ≤ c.pc ∧ c.pc ≤ 100) ∨ (116 ≤ c.pc ∧ c.pc ≤ 145)
 /-- The owner word was just read. -/
 def freshSv (c : Cpu) : Prop :=
-  c.pc = 25 ∨ c.pc = 28 ∨ c.pc = 67 ∨ c.pc = 70 ∨ c.pc = 115 ∨ c.pc = 118
+  c.pc = 25 ∨ c.pc = 28 ∨ c.pc = 69 ∨ c.pc = 72 ∨ c.pc = 117 ∨ c.pc = 120
 /-- Inside the lock section. -/
 def inCrit (c : Cpu) : Prop :=
-  (29 ≤ c.pc ∧ c.pc ≤ 47) ∨ (71 ≤ c.pc ∧ c.pc ≤ 98) ∨ (119 ≤ c.pc ∧ c.pc ≤ 143)
+  (29 ≤ c.pc ∧ c.pc ≤ 48) ∨ (73 ≤ c.pc ∧ c.pc ≤ 100) ∨ (121 ≤ c.pc ∧ c.pc ≤ 145)
 
 theorem holding_of_inCrit {c : Cpu} (h : inCrit c) : holding c := by
   unfold inCrit holding at *; omega
@@ -190,10 +190,10 @@ theorem Nxt_functional {g : Store} {a b b' : Nat} (h1 : Nxt g a b) (h2 : Nxt g a
 /-- The pcs at which the timer thread has unlinked the callout in `rc`
 and not yet cleared `crun`: under the lock from before the disarm
 (41) to the release, past the release and the unmask with `due` still
-1 (47 to 50, which the pass that found nothing due shares), at the
-function (51) and at the clearing exchange (52). -/
+1 (48 to 51, which the pass that found nothing due shares), at the
+function (52) and at the clearing exchange (53). -/
 def popAt (c : Cpu) : Prop :=
-  (41 ≤ c.pc ∧ c.pc ≤ 45) ∨ ((47 ≤ c.pc ∧ c.pc ≤ 50) ∧ c.l "due" = 1) ∨ c.pc = 51 ∨ c.pc = 52
+  (41 ≤ c.pc ∧ c.pc ≤ 46) ∨ ((48 ≤ c.pc ∧ c.pc ≤ 51) ∧ c.l "due" = 1) ∨ c.pc = 52 ∨ c.pc = 53
 
 /-- The timer thread has popped `x` and its function is not yet done:
 the window a cancel must not return in. It reaches past the lock's
@@ -202,11 +202,11 @@ def popped (c : Cpu) (x : Nat) : Prop := c.l "rc" = x ∧ popAt c
 
 /-- Acting for `x`'s owner in `callout_set`. -/
 def setting (c : Cpu) (x : Nat) : Prop :=
-  c.l "co" = x ∧ ((c.pc = 60 ∧ c.l "o" = 0) ∨ (61 ≤ c.pc ∧ c.pc ≤ 101))
+  c.l "co" = x ∧ ((c.pc = 62 ∧ c.l "o" = 0) ∨ (63 ≤ c.pc ∧ c.pc ≤ 103))
 
 /-- Acting for `x`'s owner in `callout_cancel`. -/
 def cancelling (c : Cpu) (x : Nat) : Prop :=
-  c.l "co" = x ∧ ((c.pc = 105 ∧ c.l "o" = 1) ∨ (106 ≤ c.pc ∧ c.pc ≤ 147))
+  c.l "co" = x ∧ ((c.pc = 107 ∧ c.l "o" = 1) ∨ (108 ≤ c.pc ∧ c.pc ≤ 149))
 
 def acting (c : Cpu) (x : Nat) : Prop := setting c x ∨ cancelling c x
 
@@ -214,15 +214,15 @@ def acting (c : Cpu) (x : Nat) : Prop := setting c x ∨ cancelling c x
 lock section: the timer thread between its unlink and its disarm, the
 cancel between its, the set between its arming store and its link. -/
 def offWin (c : Cpu) (x : Nat) : Prop :=
-  (c.pc = 41 ∧ c.l "rc" = x) ∨ ((c.pc = 129 ∨ c.pc = 131) ∧ c.l "co" = x) ∨
-  (((82 ≤ c.pc ∧ c.pc ≤ 95) ∨ c.pc = 97) ∧ c.l "co" = x)
+  (c.pc = 41 ∧ c.l "rc" = x) ∨ ((c.pc = 131 ∨ c.pc = 133) ∧ c.l "co" = x) ∨
+  (((84 ≤ c.pc ∧ c.pc ≤ 97) ∨ c.pc = 99) ∧ c.l "co" = x)
 
 /-- The cancel is past its walk with the callout disarmed. -/
 def cancelDone (c : Cpu) : Prop :=
-  (132 ≤ c.pc ∧ c.pc ≤ 134) ∨ c.pc = 147 ∨
-  ((c.pc = 124 ∨ c.pc = 137 ∨ c.pc = 138) ∧ c.l "go" = 0) ∨
-  (((143 ≤ c.pc ∧ c.pc ≤ 146) ∨ c.pc = 109) ∧ c.l "again" = 0) ∨
-  (c.pc = 140 ∧ c.l "rn" ≠ c.l "co")
+  (134 ≤ c.pc ∧ c.pc ≤ 136) ∨ c.pc = 149 ∨
+  ((c.pc = 126 ∨ c.pc = 139 ∨ c.pc = 140) ∧ c.l "go" = 0) ∨
+  (((145 ≤ c.pc ∧ c.pc ≤ 148) ∨ c.pc = 111) ∧ c.l "again" = 0) ∨
+  (c.pc = 142 ∧ c.l "rn" ≠ c.l "co")
 
 /-- The walk of a list `L` stands at `cu` with `pv` behind it: the
 part passed and the part ahead. -/
@@ -232,20 +232,20 @@ def Walk (L : List Nat) (pv cu : Nat) (A B : List Nat) : Prop :=
 /-! ## One CPU's facts, by pc -/
 
 structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
-  me : ((19 ≤ c.pc ∧ c.pc ≤ 54) ∨ (64 ≤ c.pc ∧ c.pc ≤ 100)) → c.l "me" = c.id
-  co : (58 ≤ c.pc ∧ c.pc ≤ 148) → 1 ≤ c.l "co" ∧ c.l "co" ≤ NCO
-  co57 : c.pc = 57 → c.l "co" < NCO
+  me : ((19 ≤ c.pc ∧ c.pc ≤ 56) ∨ (66 ≤ c.pc ∧ c.pc ≤ 102)) → c.l "me" = c.id
+  co : (60 ≤ c.pc ∧ c.pc ≤ 150) → 1 ≤ c.l "co" ∧ c.l "co" ≤ NCO
+  co59 : c.pc = 59 → c.l "co" < NCO
   /-- `callout_set` never finds its callout armed. -/
-  dead : c.pc ≠ 73 ∧ c.pc ≠ 74
-  pcMax : c.pc ≤ 149
+  dead : c.pc ≠ 75 ∧ c.pc ≠ 76
+  pcMax : c.pc ≤ 151
   -- the timer thread's pass
   rcHead : (30 ≤ c.pc ∧ c.pc ≤ 40) → c.l "rc" = g "chead" c.id
   rcNZ : (c.pc = 32 ∨ c.pc = 33 ∨ c.pc = 34 ∨ c.pc = 36 ∨ c.pc = 39 ∨ c.pc = 40 ∨
           ((c.pc = 37 ∨ c.pc = 38) ∧ c.l "due" = 1)) → c.l "rc" ≠ 0
-  due01 : (31 ≤ c.pc ∧ c.pc ≤ 50) → c.l "due" = 0 ∨ c.l "due" = 1
+  due01 : (31 ≤ c.pc ∧ c.pc ≤ 51) → c.l "due" = 0 ∨ c.l "due" = 1
   /-- Inside the pop the head was due; at the other arm it was not. -/
-  dueP : (39 ≤ c.pc ∧ c.pc ≤ 45) → c.l "due" = 1
-  dueN : c.pc = 46 → c.l "due" = 0
+  dueP : (39 ≤ c.pc ∧ c.pc ≤ 46) → c.l "due" = 1
+  dueN : c.pc = 47 → c.l "due" = 0
   due0 : (c.pc = 31 ∨ c.pc = 32 ∨ c.pc = 33 ∨ c.pc = 34 ∨ c.pc = 35 ∨ c.pc = 36) → c.l "due" = 0
   rd : (c.pc = 33 ∨ c.pc = 34) → c.l "rd" = g "dl" (c.l "rc")
   now : c.pc = 34 → c.l "now" = g "ticks" c.id
@@ -258,55 +258,55 @@ structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
   what a cancel that finds it disarmed reads. -/
   run : popAt c → c.pc ≠ 41 → c.pc ≠ 42 → g "crun" c.id = c.l "rc"
   -- callout_set
-  sA : c.pc = 72 → c.l "a" = g "armed" (c.l "co")
-  sNow : c.pc = 76 → c.l "now" = g "ticks" c.id
-  sDl : (78 ≤ c.pc ∧ c.pc ≤ 97) → g "dl" (c.l "co") = c.l "d"
-  sCc : c.pc = 81 → g "ccpu" (c.l "co") = c.id
-  sOff : ((82 ≤ c.pc ∧ c.pc ≤ 95) ∨ c.pc = 97) →
+  sA : c.pc = 74 → c.l "a" = g "armed" (c.l "co")
+  sNow : c.pc = 78 → c.l "now" = g "ticks" c.id
+  sDl : (80 ≤ c.pc ∧ c.pc ≤ 99) → g "dl" (c.l "co") = c.l "d"
+  sCc : c.pc = 83 → g "ccpu" (c.l "co") = c.id
+  sOff : ((84 ≤ c.pc ∧ c.pc ≤ 97) ∨ c.pc = 99) →
            g "armed" (c.l "co") = 1 ∧ g "ccpu" (c.l "co") = c.id ∧ ∀ q, c.l "co" ∉ Q q
-  sPv0 : c.pc = 83 → c.l "pv" = 0
-  sGo : (85 ≤ c.pc ∧ c.pc ≤ 92) → c.l "go" = 0 ∨ c.l "go" = 1
-  sWalk : ((84 ≤ c.pc ∧ c.pc ≤ 90) ∨ (92 ≤ c.pc ∧ c.pc ≤ 95) ∨ c.pc = 97) →
+  sPv0 : c.pc = 85 → c.l "pv" = 0
+  sGo : (87 ≤ c.pc ∧ c.pc ≤ 94) → c.l "go" = 0 ∨ c.l "go" = 1
+  sWalk : ((86 ≤ c.pc ∧ c.pc ≤ 92) ∨ (94 ≤ c.pc ∧ c.pc ≤ 97) ∨ c.pc = 99) →
             ∃ A B, Walk (Q c.id) (c.l "pv") (c.l "cu") A B ∧ (∀ a ∈ A, g "dl" a ≤ c.l "d") ∧
-              ((c.pc = 88 ∨ c.pc = 89 ∨ ((c.pc = 85 ∨ c.pc = 92) ∧ c.l "go" = 0) ∨ (93 ≤ c.pc ∧ B ≠ [])) →
+              ((c.pc = 90 ∨ c.pc = 91 ∨ ((c.pc = 87 ∨ c.pc = 94) ∧ c.l "go" = 0) ∨ (95 ≤ c.pc ∧ B ≠ [])) →
                 B ≠ [] ∧ c.l "d" < g "dl" (head0 B))
-  sWalk91 : c.pc = 91 → c.l "cu" = c.l "pv" ∧
+  sWalk93 : c.pc = 93 → c.l "cu" = c.l "pv" ∧
             ∃ A B, Q c.id = A ++ B ∧ A ≠ [] ∧ c.l "pv" = last0 A ∧ (∀ a ∈ A, g "dl" a ≤ c.l "d")
-  sCuNZ : (c.pc = 86 ∨ c.pc = 87 ∨ c.pc = 88 ∨ c.pc = 90) → c.l "cu" ≠ 0
-  sGo1 : (c.pc = 86 ∨ c.pc = 87 ∨ c.pc = 90 ∨ c.pc = 91) → c.l "go" = 1
-  sCd : c.pc = 87 → c.l "cd" = g "dl" (c.l "cu")
-  sLe : c.pc = 90 → g "dl" (c.l "cu") ≤ c.l "d"
-  sLink : (c.pc = 94 ∨ c.pc = 95 ∨ c.pc = 97) → g "cnext" (c.l "co") = c.l "cu"
-  sPvH : c.pc = 95 → c.l "pv" = 0
-  sPvM : c.pc = 97 → c.l "pv" ≠ 0
-  sOn : (c.pc = 96 ∨ c.pc = 98) → c.l "co" ∈ Q c.id
+  sCuNZ : (c.pc = 88 ∨ c.pc = 89 ∨ c.pc = 90 ∨ c.pc = 92) → c.l "cu" ≠ 0
+  sGo1 : (c.pc = 88 ∨ c.pc = 89 ∨ c.pc = 92 ∨ c.pc = 93) → c.l "go" = 1
+  sCd : c.pc = 89 → c.l "cd" = g "dl" (c.l "cu")
+  sLe : c.pc = 92 → g "dl" (c.l "cu") ≤ c.l "d"
+  sLink : (c.pc = 96 ∨ c.pc = 97 ∨ c.pc = 99) → g "cnext" (c.l "co") = c.l "cu"
+  sPvH : c.pc = 97 → c.l "pv" = 0
+  sPvM : c.pc = 99 → c.l "pv" ≠ 0
+  sOn : (c.pc = 98 ∨ c.pc = 100) → c.l "co" ∈ Q c.id
   -- callout_cancel
-  cCc : (108 ≤ c.pc ∧ c.pc ≤ 147) → c.l "cc" = g "ccpu" (c.l "co")
-  cA : c.pc = 120 → c.l "a" = g "armed" (c.l "co")
-  cArmed : ((121 ≤ c.pc ∧ c.pc ≤ 131) ∨ c.pc = 135 ∨ c.pc = 136 ∨ c.pc = 137) →
+  cCc : (110 ≤ c.pc ∧ c.pc ≤ 149) → c.l "cc" = g "ccpu" (c.l "co")
+  cA : c.pc = 122 → c.l "a" = g "armed" (c.l "co")
+  cArmed : ((123 ≤ c.pc ∧ c.pc ≤ 133) ∨ c.pc = 137 ∨ c.pc = 138 ∨ c.pc = 139) →
              ¬ cancelDone c → g "armed" (c.l "co") = 1
-  cGo : (124 ≤ c.pc ∧ c.pc ≤ 138) → c.l "go" = 0 ∨ c.l "go" = 1
-  cWalk : ((123 ≤ c.pc ∧ c.pc ≤ 128) ∨ c.pc = 130 ∨ c.pc = 135 ∨ c.pc = 137) → ¬ cancelDone c →
+  cGo : (126 ≤ c.pc ∧ c.pc ≤ 140) → c.l "go" = 0 ∨ c.l "go" = 1
+  cWalk : ((125 ≤ c.pc ∧ c.pc ≤ 130) ∨ c.pc = 132 ∨ c.pc = 137 ∨ c.pc = 139) → ¬ cancelDone c →
             ∃ A B, Walk (Q (c.l "cc")) (c.l "pv") (c.l "cu") A B ∧ c.l "co" ∉ A
-  cWalk136 : c.pc = 136 → c.l "cu" = c.l "pv" ∧ c.l "cu" ≠ c.l "co" ∧
+  cWalk138 : c.pc = 138 → c.l "cu" = c.l "pv" ∧ c.l "cu" ≠ c.l "co" ∧
              ∃ A B, Q (c.l "cc") = A ++ B ∧ A ≠ [] ∧ c.l "pv" = last0 A ∧ c.l "co" ∉ A
-  cPv0 : c.pc = 122 → c.l "pv" = 0
-  cCuNZ : (c.pc = 125 ∨ c.pc = 126 ∨ c.pc = 135) → c.l "cu" ≠ 0 ∧ c.l "go" = 1
-  cFound : (c.pc = 126 ∨ c.pc = 127 ∨ c.pc = 128 ∨ c.pc = 130) → c.l "cu" = c.l "co"
-  cNe : c.pc = 135 → c.l "cu" ≠ c.l "co"
-  cGo1 : c.pc = 136 → c.l "go" = 1
-  cGo0 : c.pc = 134 → c.l "go" = 0
-  cNx : (c.pc = 127 ∨ c.pc = 128 ∨ c.pc = 130) → c.l "nx" = g "cnext" (c.l "co")
-  cPvH : c.pc = 128 → c.l "pv" = 0
-  cPvM : c.pc = 130 → c.l "pv" ≠ 0
-  cOff : (c.pc = 129 ∨ c.pc = 131) → ∀ q, c.l "co" ∉ Q q
-  cEnd : c.pc = 138 → c.l "go" = 0
+  cPv0 : c.pc = 124 → c.l "pv" = 0
+  cCuNZ : (c.pc = 127 ∨ c.pc = 128 ∨ c.pc = 137) → c.l "cu" ≠ 0 ∧ c.l "go" = 1
+  cFound : (c.pc = 128 ∨ c.pc = 129 ∨ c.pc = 130 ∨ c.pc = 132) → c.l "cu" = c.l "co"
+  cNe : c.pc = 137 → c.l "cu" ≠ c.l "co"
+  cGo1 : c.pc = 138 → c.l "go" = 1
+  cGo0 : c.pc = 136 → c.l "go" = 0
+  cNx : (c.pc = 129 ∨ c.pc = 130 ∨ c.pc = 132) → c.l "nx" = g "cnext" (c.l "co")
+  cPvH : c.pc = 130 → c.l "pv" = 0
+  cPvM : c.pc = 132 → c.l "pv" ≠ 0
+  cOff : (c.pc = 131 ∨ c.pc = 133) → ∀ q, c.l "co" ∉ Q q
+  cEnd : c.pc = 140 → c.l "go" = 0
   -- the cancel's round
-  cAg : (111 ≤ c.pc ∧ c.pc ≤ 140) → c.l "again" = 0
-  cAg01 : (109 ≤ c.pc ∧ c.pc ≤ 146) → c.l "again" = 0 ∨ c.l "again" = 1
-  cAg1 : c.pc = 142 → c.l "again" = 1
+  cAg : (113 ≤ c.pc ∧ c.pc ≤ 142) → c.l "again" = 0
+  cAg01 : (111 ≤ c.pc ∧ c.pc ≤ 148) → c.l "again" = 0 ∨ c.l "again" = 1
+  cAg1 : c.pc = 144 → c.l "again" = 1
   /-- Where the cancel found the callout disarmed it is disarmed. -/
-  cA0 : (139 ≤ c.pc ∧ c.pc ≤ 142) → g "armed" (c.l "co") = 0
+  cA0 : (141 ≤ c.pc ∧ c.pc ≤ 144) → g "armed" (c.l "co") = 0
 
 /-! ## The invariant -/
 
@@ -331,7 +331,7 @@ structure Inv (s : Sys n) (Q : Nat → List Nat) : Prop where
   /-- A callout its owner knows unarmed is unarmed, and nobody is
   running it. -/
   free : ∀ x, s.g "cown" x = 0 → s.g "armed" x = 0 ∧ ∀ k, ¬ popped (s.cpu k) x
-  setFresh : ∀ k x, setting (s.cpu k) x → (s.cpu k).pc ≤ 81 →
+  setFresh : ∀ k x, setting (s.cpu k) x → (s.cpu k).pc ≤ 83 →
     s.g "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x
   /-- The cancel's synchrony: past its walk the callout is disarmed
   and no timer thread has it. -/

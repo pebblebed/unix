@@ -12,15 +12,15 @@ unmasks within a constant of its own steps, on every schedule,
 whatever the other CPUs do between them:
 
 * `set_bounded`: `callout_set`, from its first instruction under the
-  lock (pc 71) to past its `intr_restore`, at most
+  lock (pc 73) to past its `intr_restore`, at most
   `CALLOUT_SET_MAX = 22 + 6 * CALLOUTS_MAX` own steps: the walk to
   the callout's place makes one trip, six instructions, a callout of
   the CPU's list;
-* `cancel_bounded`: `callout_cancel`, from pc 119, at most
+* `cancel_bounded`: `callout_cancel`, from pc 121, at most
   `CALLOUT_CANCEL_MAX = 21 + 5 * CALLOUTS_MAX`: its walk to the
   callout, five instructions a trip;
 * `run_bounded`: one round of `callout_run_due`, from pc 29, at most
-  `CALLOUT_RUN_MAX = 21`, to past its `intr_restore` (pc 49). The
+  `CALLOUT_RUN_MAX = 22`, to past its `intr_restore` (pc 50). The
   callout's function is not in it: it is called after the unmask
   (PLAN.md, X12a (i); before, 19 with the function one step under
   the lock). The pass unmasks between callouts, so a round is a
@@ -149,33 +149,33 @@ def rem (L : List Nat) (x : Nat) : Nat := L.length - pos x L
 
 /-- A masked section with the ticket served: the pass's round from
 its first load to its `intr_restore`, `callout_set`'s, the cancel's. -/
-def inSeg (p : Nat) : Prop := (29 ≤ p ∧ p ≤ 49) ∨ (71 ≤ p ∧ p ≤ 100) ∨ (119 ≤ p ∧ p ≤ 145)
+def inSeg (p : Nat) : Prop := (29 ≤ p ∧ p ≤ 50) ∨ (73 ≤ p ∧ p ≤ 102) ∨ (121 ≤ p ∧ p ≤ 147)
 
 /-- Steps left to the unmask, at most, with `L` the list walked. -/
 def rk (L : List Nat) (c : Cpu) : Nat :=
-  if c.pc ≤ 49 then 50 - c.pc
-  else if c.pc ≤ 84 then (93 - c.pc) + 6 * L.length
-  else if c.pc = 85 then 8 + (if c.l "go" = 1 then 6 * rem L (c.l "cu") else 0)
-  else if c.pc = 86 then 7 + 6 * rem L (c.l "cu")
-  else if c.pc = 87 then 6 + 6 * rem L (c.l "cu")
-  else if c.pc = 88 then 11
-  else if c.pc = 89 then 10 + (if c.l "go" = 1 then 6 * rem L (c.l "cu") else 0)
-  else if c.pc = 90 then 5 + 6 * rem L (c.l "cu")
-  else if c.pc = 91 then 4 + 6 * rem L (c.l "cu")
-  else if c.pc = 92 then 9 + (if c.l "go" = 1 then 6 * rem L (c.l "cu") else 0)
-  else if c.pc ≤ 96 then 100 - c.pc
-  else if c.pc ≤ 100 then 101 - c.pc
-  else if c.pc ≤ 123 then (140 - c.pc) + 5 * L.length
-  else if c.pc = 124 then 5 + (if c.l "go" = 1 then 11 + 5 * rem L (c.l "cu") else 0)
-  else if c.pc = 125 then 15 + 5 * rem L (c.l "cu")
-  else if c.pc ≤ 128 then 140 - c.pc
-  else if c.pc = 129 then 11
-  else if c.pc ≤ 134 then 141 - c.pc
-  else if c.pc = 135 then 14 + 5 * rem L (c.l "cu")
-  else if c.pc = 136 then 13 + 5 * rem L (c.l "cu")
-  else if c.pc = 137 then 6 + (if c.l "go" = 1 then 11 + 5 * rem L (c.l "cu") else 0)
-  else if c.pc = 138 then 4
-  else 146 - c.pc
+  if c.pc ≤ 50 then 51 - c.pc
+  else if c.pc ≤ 86 then (95 - c.pc) + 6 * L.length
+  else if c.pc = 87 then 8 + (if c.l "go" = 1 then 6 * rem L (c.l "cu") else 0)
+  else if c.pc = 88 then 7 + 6 * rem L (c.l "cu")
+  else if c.pc = 89 then 6 + 6 * rem L (c.l "cu")
+  else if c.pc = 90 then 11
+  else if c.pc = 91 then 10 + (if c.l "go" = 1 then 6 * rem L (c.l "cu") else 0)
+  else if c.pc = 92 then 5 + 6 * rem L (c.l "cu")
+  else if c.pc = 93 then 4 + 6 * rem L (c.l "cu")
+  else if c.pc = 94 then 9 + (if c.l "go" = 1 then 6 * rem L (c.l "cu") else 0)
+  else if c.pc ≤ 98 then 102 - c.pc
+  else if c.pc ≤ 102 then 103 - c.pc
+  else if c.pc ≤ 125 then (142 - c.pc) + 5 * L.length
+  else if c.pc = 126 then 5 + (if c.l "go" = 1 then 11 + 5 * rem L (c.l "cu") else 0)
+  else if c.pc = 127 then 15 + 5 * rem L (c.l "cu")
+  else if c.pc ≤ 130 then 142 - c.pc
+  else if c.pc = 131 then 11
+  else if c.pc ≤ 136 then 143 - c.pc
+  else if c.pc = 137 then 14 + 5 * rem L (c.l "cu")
+  else if c.pc = 138 then 13 + 5 * rem L (c.l "cu")
+  else if c.pc = 139 then 6 + (if c.l "go" = 1 then 11 + 5 * rem L (c.l "cu") else 0)
+  else if c.pc = 140 then 4
+  else 148 - c.pc
 
 set_option hygiene false in
 /-- One step of the section's CPU: the lock is the same and the rank
@@ -195,11 +195,11 @@ macro_rules
                 | (simp [rk, rem, lq, inSeg, $hp:ident, upd_apply, $ls,*] <;> omega)))
 
 theorem own_run (L : List Nat) (k : Fin n) (v : Nat)
-    (hr : 29 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 49)
+    (hr : 29 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 50)
     : inSeg ((step prog s k v).cpu k).pc →
       lq ((step prog s k v).cpu k) = lq (s.cpu k) ∧
       rk L ((step prog s k v).cpu k) < rk L (s.cpu k) := by
-  pc_cases (s.cpu k).pc : 29 .. 50 with hp
+  pc_cases (s.cpu k).pc : 29 .. 51 with hp
   · omega
   · ck hp   -- 29
   · ck hp   -- 30
@@ -228,24 +228,23 @@ theorem own_run (L : List Nat) (k : Fin n) (v : Nat)
   · ck hp   -- 47
   · ck hp   -- 48
   · ck hp   -- 49
+  · ck hp   -- 50
   · omega
 
 theorem own_set (L : List Nat) (k : Fin n) (v : Nat)
-    (hr : 71 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 100)
-    (f87 : (s.cpu k).pc = 87 → pos ((s.cpu k).l "cu") L < L.length)
-    (f91 : (s.cpu k).pc = 91 → (s.cpu k).l "go" = 1 ∧ pos ((s.cpu k).l "cu") L < L.length ∧
+    (hr : 73 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 102)
+    (f89 : (s.cpu k).pc = 89 → pos ((s.cpu k).l "cu") L < L.length)
+    (f93 : (s.cpu k).pc = 93 → (s.cpu k).l "go" = 1 ∧ pos ((s.cpu k).l "cu") L < L.length ∧
       pos (s.g "cnext" ((s.cpu k).l "cu")) L = pos ((s.cpu k).l "cu") L + 1)
     : inSeg ((step prog s k v).cpu k).pc →
       lq ((step prog s k v).cpu k) = lq (s.cpu k) ∧
       rk L ((step prog s k v).cpu k) < rk L (s.cpu k) := by
-  pc_cases (s.cpu k).pc : 71 .. 101 with hp
+  pc_cases (s.cpu k).pc : 73 .. 103 with hp
   · omega
-  · ck hp   -- 71
-  · by_cases hc : (s.cpu k).l "a" = 0   -- 72
-    · ck hp with [hc]
-    · ck hp with [hc]
   · ck hp   -- 73
-  · ck hp   -- 74
+  · by_cases hc : (s.cpu k).l "a" = 0   -- 74
+    · ck hp with [hc]
+    · ck hp with [hc]
   · ck hp   -- 75
   · ck hp   -- 76
   · ck hp   -- 77
@@ -256,89 +255,91 @@ theorem own_set (L : List Nat) (k : Fin n) (v : Nat)
   · ck hp   -- 82
   · ck hp   -- 83
   · ck hp   -- 84
-  · by_cases hcu : (s.cpu k).l "cu" = 0   -- 85
-    · by_cases hgo : (s.cpu k).l "go" = 1
-      · ck hp with [hcu, hgo]
-      · ck hp with [hcu, hgo]
-    · by_cases hgo : (s.cpu k).l "go" = 1
-      · ck hp with [hcu, hgo]
-      · ck hp with [hcu, hgo]
+  · ck hp   -- 85
   · ck hp   -- 86
-  · have f := f87 hp
-    by_cases hc : (s.cpu k).l "d" < (s.cpu k).l "cd"   -- 87
-    · ck hp with [hc]
-    · ck hp with [hc]
+  · by_cases hcu : (s.cpu k).l "cu" = 0   -- 87
+    · by_cases hgo : (s.cpu k).l "go" = 1
+      · ck hp with [hcu, hgo]
+      · ck hp with [hcu, hgo]
+    · by_cases hgo : (s.cpu k).l "go" = 1
+      · ck hp with [hcu, hgo]
+      · ck hp with [hcu, hgo]
   · ck hp   -- 88
-  · ck hp   -- 89
+  · have f := f89 hp
+    by_cases hc : (s.cpu k).l "d" < (s.cpu k).l "cd"   -- 89
+    · ck hp with [hc]
+    · ck hp with [hc]
   · ck hp   -- 90
-  · obtain ⟨hgo, f, hnx⟩ := f91 hp
-    ck hp with [hgo, hnx]   -- 91
+  · ck hp   -- 91
   · ck hp   -- 92
-  · ck hp   -- 93
-  · by_cases hc : (s.cpu k).l "pv" = 0   -- 94
-    · ck hp with [hc]
-    · ck hp with [hc]
+  · obtain ⟨hgo, f, hnx⟩ := f93 hp
+    ck hp with [hgo, hnx]   -- 93
+  · ck hp   -- 94
   · ck hp   -- 95
-  · ck hp   -- 96
+  · by_cases hc : (s.cpu k).l "pv" = 0   -- 96
+    · ck hp with [hc]
+    · ck hp with [hc]
   · ck hp   -- 97
   · ck hp   -- 98
   · ck hp   -- 99
   · ck hp   -- 100
+  · ck hp   -- 101
+  · ck hp   -- 102
   · omega
 
 theorem own_can (L : List Nat) (k : Fin n) (v : Nat)
-    (hr : 119 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 145)
-    (f134 : (s.cpu k).pc = 134 → (s.cpu k).l "go" = 0)
-    (f136 : (s.cpu k).pc = 136 → (s.cpu k).l "go" = 1 ∧ pos ((s.cpu k).l "cu") L < L.length ∧
+    (hr : 121 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 147)
+    (f136 : (s.cpu k).pc = 136 → (s.cpu k).l "go" = 0)
+    (f138 : (s.cpu k).pc = 138 → (s.cpu k).l "go" = 1 ∧ pos ((s.cpu k).l "cu") L < L.length ∧
       pos (s.g "cnext" ((s.cpu k).l "cu")) L = pos ((s.cpu k).l "cu") L + 1)
     : inSeg ((step prog s k v).cpu k).pc →
       lq ((step prog s k v).cpu k) = lq (s.cpu k) ∧
       rk L ((step prog s k v).cpu k) < rk L (s.cpu k) := by
-  pc_cases (s.cpu k).pc : 119 .. 146 with hp
+  pc_cases (s.cpu k).pc : 121 .. 148 with hp
   · omega
-  · ck hp   -- 119
-  · by_cases hc : (s.cpu k).l "a" = 0   -- 120
-    · ck hp with [hc]
-    · ck hp with [hc]
   · ck hp   -- 121
-  · ck hp   -- 122
+  · by_cases hc : (s.cpu k).l "a" = 0   -- 122
+    · ck hp with [hc]
+    · ck hp with [hc]
   · ck hp   -- 123
-  · by_cases hcu : (s.cpu k).l "cu" = 0   -- 124
+  · ck hp   -- 124
+  · ck hp   -- 125
+  · by_cases hcu : (s.cpu k).l "cu" = 0   -- 126
     · by_cases hgo : (s.cpu k).l "go" = 1
       · ck hp with [hcu, hgo]
       · ck hp with [hcu, hgo]
     · by_cases hgo : (s.cpu k).l "go" = 1
       · ck hp with [hcu, hgo]
       · ck hp with [hcu, hgo]
-  · by_cases hc : (s.cpu k).l "cu" = (s.cpu k).l "co"   -- 125
-    · ck hp with [hc]
-    · ck hp with [hc]
-  · ck hp   -- 126
-  · by_cases hc : (s.cpu k).l "pv" = 0   -- 127
+  · by_cases hc : (s.cpu k).l "cu" = (s.cpu k).l "co"   -- 127
     · ck hp with [hc]
     · ck hp with [hc]
   · ck hp   -- 128
-  · ck hp   -- 129
+  · by_cases hc : (s.cpu k).l "pv" = 0   -- 129
+    · ck hp with [hc]
+    · ck hp with [hc]
   · ck hp   -- 130
   · ck hp   -- 131
   · ck hp   -- 132
   · ck hp   -- 133
-  · have hgo := f134 hp
-    ck hp with [hgo]   -- 134
+  · ck hp   -- 134
   · ck hp   -- 135
-  · obtain ⟨hgo, f, hnx⟩ := f136 hp
-    ck hp with [hgo, hnx]   -- 136
+  · have hgo := f136 hp
+    ck hp with [hgo]   -- 136
   · ck hp   -- 137
-  · ck hp   -- 138
+  · obtain ⟨hgo, f, hnx⟩ := f138 hp
+    ck hp with [hgo, hnx]   -- 138
   · ck hp   -- 139
-  · by_cases hc : (s.cpu k).l "rn" = (s.cpu k).l "co"   -- 140
-    · ck hp with [hc]
-    · ck hp with [hc]
+  · ck hp   -- 140
   · ck hp   -- 141
-  · ck hp   -- 142
+  · by_cases hc : (s.cpu k).l "rn" = (s.cpu k).l "co"   -- 142
+    · ck hp with [hc]
+    · ck hp with [hc]
   · ck hp   -- 143
   · ck hp   -- 144
   · ck hp   -- 145
+  · ck hp   -- 146
+  · ck hp   -- 147
   · omega
 
 
@@ -350,43 +351,9 @@ macro "rp " hp:ident : tactic =>
      | (simp [rk, $hp:ident] <;> omega)
      | (simp [rk, $hp:ident] <;> split <;> omega))
 
-theorem rk_pos_run (L : List Nat) (c : Cpu) (hr : 29 ≤ c.pc ∧ c.pc ≤ 49) : 0 < rk L c := by
-  pc_cases c.pc : 29 .. 50 with hp
+theorem rk_pos_run (L : List Nat) (c : Cpu) (hr : 29 ≤ c.pc ∧ c.pc ≤ 50) : 0 < rk L c := by
+  pc_cases c.pc : 29 .. 51 with hp
   · omega
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · omega
-
-theorem rk_pos_set (L : List Nat) (c : Cpu) (hr : 71 ≤ c.pc ∧ c.pc ≤ 100) : 0 < rk L c := by
-  pc_cases c.pc : 71 .. 101 with hp
-  · omega
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
-  · rp hp
   · rp hp
   · rp hp
   · rp hp
@@ -411,8 +378,43 @@ theorem rk_pos_set (L : List Nat) (c : Cpu) (hr : 71 ≤ c.pc ∧ c.pc ≤ 100) 
   · rp hp
   · omega
 
-theorem rk_pos_can (L : List Nat) (c : Cpu) (hr : 119 ≤ c.pc ∧ c.pc ≤ 145) : 0 < rk L c := by
-  pc_cases c.pc : 119 .. 146 with hp
+theorem rk_pos_set (L : List Nat) (c : Cpu) (hr : 73 ≤ c.pc ∧ c.pc ≤ 102) : 0 < rk L c := by
+  pc_cases c.pc : 73 .. 103 with hp
+  · omega
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · rp hp
+  · omega
+
+theorem rk_pos_can (L : List Nat) (c : Cpu) (hr : 121 ≤ c.pc ∧ c.pc ≤ 147) : 0 < rk L c := by
+  pc_cases c.pc : 121 .. 148 with hp
   · omega
   · rp hp
   · rp hp
@@ -452,9 +454,9 @@ theorem rk_pos (L : List Nat) (c : Cpu) (h : inSeg c.pc) : 0 < rk L c := by
 /-! ## The lists under a step -/
 
 theorem inv_keep {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat)
-    (h5 : (s.cpu k).pc ≠ 40 ∧ (s.cpu k).pc ≠ 95 ∧ (s.cpu k).pc ≠ 97 ∧ (s.cpu k).pc ≠ 128 ∧
-      (s.cpu k).pc ≠ 130) : Inv (step prog s k v) Q := by
-  pc_cases (s.cpu k).pc : 150 with hp
+    (h5 : (s.cpu k).pc ≠ 40 ∧ (s.cpu k).pc ≠ 97 ∧ (s.cpu k).pc ≠ 99 ∧ (s.cpu k).pc ≠ 130 ∧
+      (s.cpu k).pc ≠ 132) : Inv (step prog s k v) Q := by
+  pc_cases (s.cpu k).pc : 152 with hp
   · exact st_0 h k v hp
   · exact st_1 h k v hp
   · exact st_2 h k v hp
@@ -550,11 +552,11 @@ theorem inv_keep {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat)
   · exact st_92 h k v hp
   · exact st_93 h k v hp
   · exact st_94 h k v hp
-  · omega
+  · exact st_95 h k v hp
   · exact st_96 h k v hp
   · omega
   · exact st_98 h k v hp
-  · exact st_99 h k v hp
+  · omega
   · exact st_100 h k v hp
   · exact st_101 h k v hp
   · exact st_102 h k v hp
@@ -583,11 +585,11 @@ theorem inv_keep {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat)
   · exact st_125 h k v hp
   · exact st_126 h k v hp
   · exact st_127 h k v hp
-  · omega
+  · exact st_128 h k v hp
   · exact st_129 h k v hp
   · omega
   · exact st_131 h k v hp
-  · exact st_132 h k v hp
+  · omega
   · exact st_133 h k v hp
   · exact st_134 h k v hp
   · exact st_135 h k v hp
@@ -605,6 +607,8 @@ theorem inv_keep {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat)
   · exact st_147 h k v hp
   · exact st_148 h k v hp
   · exact st_149 h k v hp
+  · exact st_150 h k v hp
+  · exact st_151 h k v hp
   · have hnone : prog[(s.cpu k).pc]? = none := by
       rw [prog_eq]; apply List.getElem?_eq_none; rw [progL_length]; omega
     simp only [step, hnone]; exact h
@@ -645,8 +649,8 @@ theorem chain_set_next {g : Store} {q : Nat} {M : List Nat}
 theorem list_other {Q Q' : Nat → List Nat} (h : Inv s Q) (j k : Fin n) (hjk : j ≠ k)
     (hk : inCrit (s.cpu k)) (v : Nat) (h' : Inv (step prog s j v) Q') :
     Q' (lq (s.cpu k)) = Q (lq (s.cpu k)) := by
-  by_cases h5 : (s.cpu j).pc ≠ 40 ∧ (s.cpu j).pc ≠ 95 ∧ (s.cpu j).pc ≠ 97 ∧ (s.cpu j).pc ≠ 128 ∧
-      (s.cpu j).pc ≠ 130
+  by_cases h5 : (s.cpu j).pc ≠ 40 ∧ (s.cpu j).pc ≠ 97 ∧ (s.cpu j).pc ≠ 99 ∧ (s.cpu j).pc ≠ 130 ∧
+      (s.cpu j).pc ≠ 132
   · exact Q_unique (inv_keep h j v h5) h' _
   · have hc := h.cpu j
     have hne : inCrit (s.cpu j) → lq (s.cpu k) ≠ lq (s.cpu j) := fun hj e =>
@@ -654,8 +658,8 @@ theorem list_other {Q Q' : Nat → List Nat} (h : Inv s Q) (j k : Fin n) (hjk : 
     have hoff : ∀ x, x ∈ Q (lq (s.cpu j)) → inCrit (s.cpu j) → x ∉ Q (lq (s.cpu k)) :=
       fun x hx hj hx' => hne hj (((h.mem _ x hx').2).symm.trans (h.mem _ x hx).2)
     refine (list_is h' ?_).symm
-    have hp : (s.cpu j).pc = 40 ∨ (s.cpu j).pc = 95 ∨ (s.cpu j).pc = 97 ∨ (s.cpu j).pc = 128 ∨
-        (s.cpu j).pc = 130 := by omega
+    have hp : (s.cpu j).pc = 40 ∨ (s.cpu j).pc = 97 ∨ (s.cpu j).pc = 99 ∨ (s.cpu j).pc = 130 ∨
+        (s.cpu j).pc = 132 := by omega
     rcases hp with hp | hp | hp | hp | hp
     · have hi : prog[(s.cpu j).pc]? = some (.store (Ref.at "chead" (.var "me")) (.var "nx")) := by
         rw [hp, prog_eq]; rfl
@@ -706,21 +710,21 @@ theorem list_other {Q Q' : Nat → List Nat} (h : Inv s Q) (j k : Fin n) (hjk : 
 /-- Outside the lock the rank reads no list. -/
 theorem rk_out (L L' : List Nat) {c : Cpu} (hs : inSeg c.pc) (hc : ¬ inCrit c) :
     rk L c = rk L' c := by
-  have hp : c.pc = 48 ∨ c.pc = 49 ∨ c.pc = 99 ∨ c.pc = 100 ∨ c.pc = 144 ∨ c.pc = 145 := by
+  have hp : c.pc = 49 ∨ c.pc = 50 ∨ c.pc = 101 ∨ c.pc = 102 ∨ c.pc = 146 ∨ c.pc = 147 := by
     unfold inSeg at hs; unfold inCrit at hc; omega
   rcases hp with hp | hp | hp | hp | hp | hp <;> simp [rk, hp]
 
 /-- Nor after a store that changes one. -/
 theorem rk_five (L L' : List Nat) {c : Cpu}
-    (hp : c.pc = 41 ∨ c.pc = 96 ∨ c.pc = 98 ∨ c.pc = 129 ∨ c.pc = 131) : rk L c = rk L' c := by
+    (hp : c.pc = 41 ∨ c.pc = 98 ∨ c.pc = 100 ∨ c.pc = 131 ∨ c.pc = 133) : rk L c = rk L' c := by
   rcases hp with hp | hp | hp | hp | hp <;> simp [rk, hp]
 
 theorem five_next (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 40 ∨ (s.cpu k).pc = 95 ∨ (s.cpu k).pc = 97 ∨ (s.cpu k).pc = 128 ∨
-      (s.cpu k).pc = 130) :
-    ((step prog s k v).cpu k).pc = 41 ∨ ((step prog s k v).cpu k).pc = 96 ∨
-    ((step prog s k v).cpu k).pc = 98 ∨ ((step prog s k v).cpu k).pc = 129 ∨
-    ((step prog s k v).cpu k).pc = 131 := by
+    (hp : (s.cpu k).pc = 40 ∨ (s.cpu k).pc = 97 ∨ (s.cpu k).pc = 99 ∨ (s.cpu k).pc = 130 ∨
+      (s.cpu k).pc = 132) :
+    ((step prog s k v).cpu k).pc = 41 ∨ ((step prog s k v).cpu k).pc = 98 ∨
+    ((step prog s k v).cpu k).pc = 100 ∨ ((step prog s k v).cpu k).pc = 131 ∨
+    ((step prog s k v).cpu k).pc = 133 := by
   rcases hp with hp | hp | hp | hp | hp <;>
   · step_simp hp prog_eq with [progL]
     simp [upd_apply]
@@ -756,8 +760,8 @@ theorem meas_own {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat)
         rk (Q (lq (s.cpu k))) (s.cpu k) := by
   have hc := h.cpu k
   have h0 : ∀ q, (0 : Nat) ∉ Q q := fun q hm => Chain.mem_ne_zero (h.chain q) hm rfl
-  by_cases h5 : (s.cpu k).pc ≠ 40 ∧ (s.cpu k).pc ≠ 95 ∧ (s.cpu k).pc ≠ 97 ∧ (s.cpu k).pc ≠ 128 ∧
-      (s.cpu k).pc ≠ 130
+  by_cases h5 : (s.cpu k).pc ≠ 40 ∧ (s.cpu k).pc ≠ 97 ∧ (s.cpu k).pc ≠ 99 ∧ (s.cpu k).pc ≠ 130 ∧
+      (s.cpu k).pc ≠ 132
   · have h' := inv_keep h k v h5
     have hc' := h'.cpu k
     refine ⟨Q, h', ?_⟩
@@ -766,17 +770,17 @@ theorem meas_own {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat)
       rw [e]; exact hlt
     · have hlq : lq (s.cpu k) = (s.cpu k).id := by
         rw [lq_me (by omega)]; exact hc.me (by omega)
-      have f87 : (s.cpu k).pc = 87 →
+      have f89 : (s.cpu k).pc = 89 →
           pos ((s.cpu k).l "cu") (Q (lq (s.cpu k))) < (Q (lq (s.cpu k))).length := fun hp => by
         obtain ⟨A, B, hw, -⟩ := hc.sWalk (by omega)
         rw [hlq]
         exact pos_lt (walk_mem hw (hc.sCuNZ (by omega)))
-      have f91 : (s.cpu k).pc = 91 → (s.cpu k).l "go" = 1 ∧
+      have f93 : (s.cpu k).pc = 93 → (s.cpu k).l "go" = 1 ∧
           pos ((s.cpu k).l "cu") (Q (lq (s.cpu k))) < (Q (lq (s.cpu k))).length ∧
           pos (s.g "cnext" ((s.cpu k).l "cu")) (Q (lq (s.cpu k))) =
             pos ((s.cpu k).l "cu") (Q (lq (s.cpu k))) + 1 := fun hp => by
-        obtain ⟨ecu, A, B, hL, hA, hpv, -⟩ := hc.sWalk91 hp
-        have epc : ((step prog s k v).cpu k).pc = 92 := by
+        obtain ⟨ecu, A, B, hL, hA, hpv, -⟩ := hc.sWalk93 hp
+        have epc : ((step prog s k v).cpu k).pc = 94 := by
           step_simp hp prog_eq with [progL]; simp [upd_apply]
         have e1 : ((step prog s k v).cpu k).l "cu" = s.g "cnext" ((s.cpu k).l "cu") := by
           step_simp hp prog_eq with [progL]; simp [upd_apply]
@@ -788,16 +792,16 @@ theorem meas_own {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat)
         rw [e1, e2, e3, ecu] at hw
         rw [hlq, ecu]
         exact ⟨hc.sGo1 (by omega), next_pos (h.nodup _) (h0 _) hL hA hpv hw⟩
-      obtain ⟨e, hlt⟩ := own_set (Q (lq (s.cpu k))) k v hr f87 f91 hP'
+      obtain ⟨e, hlt⟩ := own_set (Q (lq (s.cpu k))) k v hr f89 f93 hP'
       rw [e]; exact hlt
     · have hlq : lq (s.cpu k) = (s.cpu k).l "cc" := lq_cc (by omega) (by omega)
-      have f136 : (s.cpu k).pc = 136 → (s.cpu k).l "go" = 1 ∧
+      have f138 : (s.cpu k).pc = 138 → (s.cpu k).l "go" = 1 ∧
           pos ((s.cpu k).l "cu") (Q (lq (s.cpu k))) < (Q (lq (s.cpu k))).length ∧
           pos (s.g "cnext" ((s.cpu k).l "cu")) (Q (lq (s.cpu k))) =
             pos ((s.cpu k).l "cu") (Q (lq (s.cpu k))) + 1 := fun hp => by
-        obtain ⟨ecu, -, A, B, hL, hA, hpv, -⟩ := hc.cWalk136 hp
+        obtain ⟨ecu, -, A, B, hL, hA, hpv, -⟩ := hc.cWalk138 hp
         have hgo := hc.cGo1 hp
-        have epc : ((step prog s k v).cpu k).pc = 137 := by
+        have epc : ((step prog s k v).cpu k).pc = 139 := by
           step_simp hp prog_eq with [progL]; simp [upd_apply]
         have e1 : ((step prog s k v).cpu k).l "cu" = s.g "cnext" ((s.cpu k).l "cu") := by
           step_simp hp prog_eq with [progL]; simp [upd_apply]
@@ -811,12 +815,12 @@ theorem meas_own {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat)
         rw [e1, e2, e4, ecu] at hw
         rw [hlq, ecu]
         exact ⟨hgo, next_pos (h.nodup _) (h0 _) hL hA hpv hw⟩
-      obtain ⟨e, hlt⟩ := own_can (Q (lq (s.cpu k))) k v hr (fun hp => hc.cGo0 hp) f136 hP'
+      obtain ⟨e, hlt⟩ := own_can (Q (lq (s.cpu k))) k v hr (fun hp => hc.cGo0 hp) f138 hP'
       rw [e]; exact hlt
   · obtain ⟨Q', h'⟩ := inv_step h k v
     refine ⟨Q', h', ?_⟩
-    have h5' : (s.cpu k).pc = 40 ∨ (s.cpu k).pc = 95 ∨ (s.cpu k).pc = 97 ∨ (s.cpu k).pc = 128 ∨
-        (s.cpu k).pc = 130 := by omega
+    have h5' : (s.cpu k).pc = 40 ∨ (s.cpu k).pc = 97 ∨ (s.cpu k).pc = 99 ∨ (s.cpu k).pc = 130 ∨
+        (s.cpu k).pc = 132 := by omega
     have hn := five_next k v h5'
     rw [rk_five (Q' (lq ((step prog s k v).cpu k))) (Q (lq (s.cpu k))) hn]
     rcases hP with hr | hr | hr
@@ -855,7 +859,7 @@ def CALLOUT_SET_MAX : Nat := 22 + 6 * Threads.CALLOUTS_MAX
 /-- `callout_cancel`'s. -/
 def CALLOUT_CANCEL_MAX : Nat := 21 + 5 * Threads.CALLOUTS_MAX
 /-- One round of `callout_run_due`, the function one step. -/
-def CALLOUT_RUN_MAX : Nat := 21
+def CALLOUT_RUN_MAX : Nat := 22
 /-- The largest: any masked section of the callout lock, from its
 ticket's service to the unmask. -/
 def CALLOUT_SECTION_MAX : Nat := CALLOUT_SET_MAX
@@ -869,7 +873,7 @@ theorem run_le_section : CALLOUT_RUN_MAX ≤ CALLOUT_SECTION_MAX := by
 instruction under the lock, along any execution, CPU `k` takes at
 most `CALLOUT_SET_MAX` steps of its own before it is past its
 `intr_restore`. -/
-theorem set_bounded (k : Fin n) (hr : Reach prog (init n) s) (hp : (s.cpu k).pc = 71)
+theorem set_bounded (k : Fin n) (hr : Reach prog (init n) s) (hp : (s.cpu k).pc = 73)
     {σ : Trace n} {c : Nat} (ha : Awaited prog (InSeg k) (fun _ j => j = k) s σ c) :
     c ≤ CALLOUT_SET_MAX := by
   obtain ⟨Q, hQ⟩ := inv_reach hr
@@ -881,7 +885,7 @@ theorem set_bounded (k : Fin n) (hr : Reach prog (init n) s) (hp : (s.cpu k).pc 
 
 /-- **`callout_cancel`'s masked section is bounded**, likewise, by
 `CALLOUT_CANCEL_MAX`. -/
-theorem cancel_bounded (k : Fin n) (hr : Reach prog (init n) s) (hp : (s.cpu k).pc = 119)
+theorem cancel_bounded (k : Fin n) (hr : Reach prog (init n) s) (hp : (s.cpu k).pc = 121)
     {σ : Trace n} {c : Nat} (ha : Awaited prog (InSeg k) (fun _ j => j = k) s σ c) :
     c ≤ CALLOUT_CANCEL_MAX := by
   obtain ⟨Q, hQ⟩ := inv_reach hr

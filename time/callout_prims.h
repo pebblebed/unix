@@ -7,11 +7,20 @@
  * modelled word: what the mask gives (the caller stays on its CPU for
  * the section) is this file's and callout_glue.c's to keep, and
  * time/INVARIANTS.md says so. A callout's function is a primitive
- * too: its effect is its caller's (sched_wake, sleepq_kick). */
+ * too: its effect is its caller's (sched_wake, sleepq_kick).
+ * preempt_disable and preempt_enable (corelock_prims.h) are primitives
+ * that change no modelled word: the pass takes a second count under
+ * the lock, before its release, and gives it back after it has
+ * cleared callout_running, so the timer thread is not switched away
+ * from between naming a callout there and clearing the word. Trusted:
+ * that a thread with the count above 0 keeps its CPU (an interrupt's
+ * exit does not schedule, and the wake inside the function leaves
+ * need-resched for the pass's own preempt_enable). */
 #pragma once
 #include <stdint.h>
 #include "arch/x86_64/hal/intr.h"
 #include "concurrency/corelock.h"
+#include "concurrency/corelock_prims.h"
 #include "scheduler/sched.h"
 #include "scheduler/ccb.h"
 #include "threads/thread_prims.h"

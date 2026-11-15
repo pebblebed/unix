@@ -156,6 +156,10 @@ expect serial "timer calibrated"  grep -q "^timer: calibrated [0-9]* counts per 
 expect serial "timer thread per cpu" sh -c "[ \$(grep -c '^sched: cpu [0-3] timer is thread' '$serial') -eq 4 ]"
 expect serial "sleeper wakes on time" sh -c "grep -q '^sleeper: round [0-9]*, asked 50 ticks, slept 5[0-3] on cpu' '$serial'"
 expect serial "sleeper keeps waking" sh -c "[ \$(grep -c '^sleeper: round' '$serial') -ge 3 ]"
+# Most rounds, not one: a sleep that is a slice late every time but
+# once passed the line above for four gates (PLAN.md, X12a (i): the
+# woken sleeper waited for a timer thread that could not run).
+expect serial "sleeper mostly on time" sh -c "[ \$((2 * \$(grep -c '^sleeper: round [0-9]*, asked 50 ticks, slept 5[0-3] on cpu' '$serial'))) -ge \$(grep -c '^sleeper: round' '$serial') ]"
 expect serial "remote wake by ipi" sh -c "grep -q '^remote: created for cpu 2, first ran on cpu [0-3], cpu 2 took [1-9][0-9]* resched ipis' '$serial'"
 expect serial "threads run"       sh -c "[ \$(grep -c '^kthread [A-F]: round' '$serial') -ge $min_rounds ]"
 expect serial "adaptive lock blocks and wakes" sh -c "grep -q '^kthread [A-F]: round [0-9]*, tick [0-9]*, lock [0-9]*/[1-9]' '$serial'"

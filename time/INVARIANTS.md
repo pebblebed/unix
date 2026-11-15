@@ -31,8 +31,14 @@ CPU's timer thread, which pops each due callout under it.
 A callout's function runs outside that lock (2026-11-15; PLAN.md,
 X12a (i)): the timer thread disarms the callout, names it in its
 CPU's running word (callout_running[cpu]; the model's `crun`), reads
-the function and its argument, releases the lock and restores the
-mask, calls the function, and clears the word. A cancel that finds
+the function and its argument, takes a second preemption count,
+releases the lock and restores the mask, calls the function, clears
+the word, and gives the count back. The count is what keeps the
+wait short: the function's wake makes its thread runnable at once,
+and without it the woken thread ran on the timer thread's CPU before
+the word was cleared, and its own cancel waited a slice for a timer
+thread that could not run (the boot test's sleeper, 2026-11-15: 55
+ticks for 50; the first landing of X12a (i) had that). A cancel that finds
 its callout disarmed reads the arming CPU's running word under the
 list's lock and, while it names the callout, releases, unmasks and
 goes round. So when callout_cancel returns, the function is not
@@ -167,7 +173,7 @@ ticket to past the unmask a CPU takes at most CALLOUT_SET_MAX = 22
 walk six instructions), CALLOUT_CANCEL_MAX = 21 + 5 * CALLOUTS_MAX
 in a round of callout_cancel (a cancel that waits for a function
 makes more than one round, each a segment, unmasked between), and
-CALLOUT_RUN_MAX = 21 in a round of callout_run_due, which ends
+CALLOUT_RUN_MAX = 22 in a round of callout_run_due, which ends
 before the callout's function is called; the pass unmasks between
 callouts, so a round is a segment. Proved of the callouts'
 program for any number of CPUs and on every schedule, whatever the

@@ -646,7 +646,7 @@ from its first instruction under the lock to past its unmask, is at
 most CALLOUT_SET_MAX = 22 + 6 * CALLOUTS_MAX of its CPU's own steps,
 on every schedule. -/
 theorem callout_set_bounded {n : Nat} {s : Sys n} (k : Fin n)
-    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 71) {σ : Trace n} {c : Nat}
+    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 73) {σ : Trace n} {c : Nat}
     (ha : Awaited Time.Callout.prog (InSeg k) (fun _ j => j = k) s σ c) : c ≤ CALLOUT_SET_MAX :=
   Time.Callout.set_bounded k hr hp ha
 
@@ -654,14 +654,14 @@ open Model Time.Callout in
 /-- callout_bound.lean, `cancel_bounded`: `callout_cancel`'s, at most
 CALLOUT_CANCEL_MAX = 21 + 5 * CALLOUTS_MAX. -/
 theorem callout_cancel_bounded {n : Nat} {s : Sys n} (k : Fin n)
-    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 119) {σ : Trace n} {c : Nat}
+    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 121) {σ : Trace n} {c : Nat}
     (ha : Awaited Time.Callout.prog (InSeg k) (fun _ j => j = k) s σ c) :
     c ≤ CALLOUT_CANCEL_MAX :=
   Time.Callout.cancel_bounded k hr hp ha
 
 open Model Time.Callout in
 /-- callout_bound.lean, `run_bounded`: one round of `callout_run_due`,
-at most CALLOUT_RUN_MAX = 21, to past its unmask; the callout's function
+at most CALLOUT_RUN_MAX = 22, to past its unmask; the callout's function
 is called after it (PLAN.md, X12a (i)). -/
 theorem callout_run_bounded {n : Nat} {s : Sys n} (k : Fin n)
     (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 29) {σ : Trace n} {c : Nat}
@@ -693,7 +693,7 @@ def interruptLatency : Row where
     "the definition (arch/x86_64/hal/intr_off_max.lean): INTR_OFF_MAX n := max (ALONE_MAX n) (HEAD_MAX n KICK_ROUNDS_MAX EXIT_LOSSES_MAX + PASS_MAX n + TAIL_MAX), in the tree's named constants, the number of CPUs and THREADS_MAX; the scope from a CPU's first unmask after boot, panic and halt excepted; the unit model steps of the CPU and of the CPUs it waits on",
     "chain_bounded: arithmetic over the definitions, for every n: a Shape is a stretch alone or a head, a pass and a tail, and its cost the sum of its links' constants. It is a theorem of the constants, of no program: no one program has a whole chain",
     "the pass: whole2.lean's prog on n ≤ NCPU CPUs, steps of the CPUs awaited (Aw d); SCHED_MAX n := THREADS_MAX * TB n + 2 + B108 n, the instance's twelve thread records standing in for the cap (whole2_cap.lean, twelve_capped)",
-    "the callout's sections: callout.lean's prog on any n CPUs and any schedule, the CPU's own steps from its ticket's service to past its unmask; CALLOUT_SET_MAX := 22 + 6 * CALLOUTS_MAX, CALLOUT_CANCEL_MAX := 21 + 5 * CALLOUTS_MAX, CALLOUT_RUN_MAX := 21 (to its unmask; the function is called after it); NCO = 4 callouts standing in for CALLOUTS_MAX",
+    "the callout's sections: callout.lean's prog on any n CPUs and any schedule, the CPU's own steps from its ticket's service to past its unmask; CALLOUT_SET_MAX := 22 + 6 * CALLOUTS_MAX, CALLOUT_CANCEL_MAX := 21 + 5 * CALLOUTS_MAX, CALLOUT_RUN_MAX := 22 (to its unmask; the function is called after it); NCO = 4 callouts standing in for CALLOUTS_MAX",
     "the ends around a pass (masked_ends.lean): nine straight-line programs written from the trusted C's text, the pass a prim of one step, the CPU's own steps on any run; ENDS_MAX := 13, EXIT_ONCE_MAX := 17",
     "cross-call: xcall2.lean's prog over n + n agents; the push window over any agents and any schedule, XCALL_PUSH_MAX := 4 of the agent's own model steps; the poll and the stub (n + n ≤ 4096) under the pace arrive IPI, XCALL_POLL_MAX n := POLL n - 4 = 3 + 16 (n - 1) and XCALL_STUB_MAX n := 7 + 16 (n - 1), counted in steps of the agents awaited (AwP i, AwS t: the level itself, or the issuer at pc 23 whose pending link it spins on); XCALL_MASKED_MAX n, the largest, is XCALL_STUB_MAX n",
     "fpu_sync and thread_self: fpu_defer.lean's prog over any n CPUs and any schedule; FPU_SYNC_MAX := 6 and THREAD_SELF_MAX := 1 of the CPU's own model steps",

@@ -146,7 +146,15 @@ def cancel : Stmt := seqs [
 /-- `callout_run_due()`: the timer thread's pass. A due head is popped
 and disarmed under the lock, its function and argument read there and
 the callout named in this CPU's `crun`; the function is called after
-the release and the unmask, and `crun` cleared after it. -/
+the release and the unmask, and `crun` cleared after it. Preemption
+is off from before the release to past the clearing (a second count,
+taken under the lock): the function's wake makes its thread runnable
+at once, and were the timer thread switched away from there, with
+`crun` still naming the callout, the woken thread's own cancel would
+wait a slice for it on this very CPU (found by the boot test's
+sleeper, 2026-11-15). The two prims change no modelled word; that
+they keep the timer thread on its CPU is callout_prims.h's to
+keep. -/
 def runDue : Stmt := seqs [
   .assign "me" .cpu,
   .assign "more" (.lit 1),
@@ -164,12 +172,14 @@ def runDue : Stmt := seqs [
       .store (armedOf (v "rc")) (.lit 0),
       .xchg "_" (runOf (v "me")) (v "rc"),
       .load "f" (fnOf (v "rc")),
-      .load "ar" (argOf (v "rc"))])
+      .load "ar" (argOf (v "rc")),
+      .prim "preempt_disable"])
       (.assign "more" (.lit 0)),
     unlock "me",
     .ite (.eq (v "due") (.lit 1)) (seqs [
       .prim "callout_fn",
-      .xchg "_" (runOf (v "me")) cNULL]) .skip])]
+      .xchg "_" (runOf (v "me")) cNULL,
+      .prim "preempt_enable"]) .skip])]
 
 /-- `callout_due()`: the stub's unlocked question. The head and its
 deadline are read without the lock and may be stale either way; the
@@ -214,12 +224,12 @@ set_option maxRecDepth 16000 in
 /-- The program as a literal, so pcs can be named. -/
 def progL : List Instr :=
     [
-      .br .tt 150,   -- 0
+      .br .tt 152,   -- 0
       .choose "op" (.lit 5),   -- 1
       .br (.eq (.var "op") (.lit 0)) 6,   -- 2
       .load "t" (Ref.at "ticks" .cpu),   -- 3
       .store (Ref.at "ticks" .cpu) (.add (.var "t") (.lit 1)),   -- 4
-      .jmp 149,   -- 5
+      .jmp 151,   -- 5
       .br (.eq (.var "op") (.lit 1)) 17,   -- 6
       .choose "hc" (.lit 5),   -- 7
       .assign "r" (.lit 0),   -- 8
@@ -230,11 +240,11 @@ def progL : List Instr :=
       .jmp 15,   -- 13
       .assign "r" (.lit 1),   -- 14
       .jmp 16,   -- 15
-      .jmp 149,   -- 16
-      .br (.eq (.var "op") (.lit 2)) 56,   -- 17
+      .jmp 151,   -- 16
+      .br (.eq (.var "op") (.lit 2)) 58,   -- 17
       .assign "me" .cpu,   -- 18
       .assign "more" (.lit 1),   -- 19
-      .br (.eq (.var "more") (.lit 1)) 55,   -- 20
+      .br (.eq (.var "more") (.lit 1)) 57,   -- 20
       .prim "intr_disable",   -- 21
       .prim "preempt_disable",   -- 22
       .fetchAdd "tk" (Ref.at "cl_next" (.var "me")) (.lit 1),   -- 23
@@ -252,118 +262,120 @@ def progL : List Instr :=
       .jmp 37,   -- 35
       .assign "due" (.lit 1),   -- 36
       .jmp 38,   -- 37
-      .br (.eq (.var "due") (.lit 1)) 46,   -- 38
+      .br (.eq (.var "due") (.lit 1)) 47,   -- 38
       .load "nx" (Ref.at "cnext" (.var "rc")),   -- 39
       .store (Ref.at "chead" (.var "me")) (.var "nx"),   -- 40
       .store (Ref.at "armed" (.var "rc")) (.lit 0),   -- 41
       .xchg "_" (Ref.at "crun" (.var "me")) (.var "rc"),   -- 42
       .load "f" (Ref.at "cfn" (.var "rc")),   -- 43
       .load "ar" (Ref.at "carg" (.var "rc")),   -- 44
-      .jmp 47,   -- 45
-      .assign "more" (.lit 0),   -- 46
-      .fetchAdd "_" (Ref.at "cl_owner" (.var "me")) (.lit 1),   -- 47
-      .prim "preempt_enable",   -- 48
-      .prim "intr_restore",   -- 49
-      .br (.eq (.var "due") (.lit 1)) 54,   -- 50
-      .prim "callout_fn",   -- 51
-      .xchg "_" (Ref.at "crun" (.var "me")) (.sym "NULL" 0),   -- 52
-      .jmp 54,   -- 53
-      .jmp 20,   -- 54
-      .jmp 149,   -- 55
-      .choose "co" (.lit 4),   -- 56
-      .assign "co" (.add (.var "co") (.lit 1)),   -- 57
-      .br (.eq (.var "op") (.lit 3)) 104,   -- 58
-      .cas "o" (Ref.at "cown" (.var "co")) (.lit 0) (.lit 2),   -- 59
-      .br (.eq (.var "o") (.lit 0)) 103,   -- 60
-      .choose "dt" (.lit 3),   -- 61
-      .prim "intr_disable",   -- 62
-      .assign "me" .cpu,   -- 63
-      .prim "preempt_disable",   -- 64
-      .fetchAdd "tk" (Ref.at "cl_next" (.var "me")) (.lit 1),   -- 65
-      .load "sv" (Ref.at "cl_owner" (.var "me")),   -- 66
-      .br (.ne (.var "sv") (.var "tk")) 71,   -- 67
-      .prim "pause",   -- 68
-      .load "sv" (Ref.at "cl_owner" (.var "me")),   -- 69
-      .jmp 67,   -- 70
-      .load "a" (Ref.at "armed" (.var "co")),   -- 71
-      .br (.ne (.var "a") (.lit 0)) 75,   -- 72
-      .prim "callout_bad_set",   -- 73
-      .jmp 98,   -- 74
-      .load "now" (Ref.at "ticks" (.var "me")),   -- 75
-      .assign "d" (.add (.var "now") (.var "dt")),   -- 76
-      .store (Ref.at "dl" (.var "co")) (.var "d"),   -- 77
-      .store (Ref.at "cfn" (.var "co")) (.var "fn"),   -- 78
-      .store (Ref.at "carg" (.var "co")) (.var "arg"),   -- 79
-      .store (Ref.at "ccpu" (.var "co")) (.var "me"),   -- 80
-      .store (Ref.at "armed" (.var "co")) (.lit 1),   -- 81
-      .assign "pv" (.sym "NULL" 0),   -- 82
-      .load "cu" (Ref.at "chead" (.var "me")),   -- 83
-      .assign "go" (.lit 1),   -- 84
-      .br (.and (.ne (.var "cu") (.sym "NULL" 0)) (.eq (.var "go") (.lit 1))) 93,   -- 85
-      .load "cd" (Ref.at "dl" (.var "cu")),   -- 86
-      .br (.lt (.var "d") (.var "cd")) 90,   -- 87
-      .assign "go" (.lit 0),   -- 88
-      .jmp 92,   -- 89
-      .assign "pv" (.var "cu"),   -- 90
-      .load "cu" (Ref.at "cnext" (.var "cu")),   -- 91
-      .jmp 85,   -- 92
-      .store (Ref.at "cnext" (.var "co")) (.var "cu"),   -- 93
-      .br (.eq (.var "pv") (.sym "NULL" 0)) 97,   -- 94
-      .store (Ref.at "chead" (.var "me")) (.var "co"),   -- 95
-      .jmp 98,   -- 96
-      .store (Ref.at "cnext" (.var "pv")) (.var "co"),   -- 97
-      .fetchAdd "_" (Ref.at "cl_owner" (.var "me")) (.lit 1),   -- 98
-      .prim "preempt_enable",   -- 99
-      .prim "intr_restore",   -- 100
-      .xchg "o" (Ref.at "cown" (.var "co")) (.lit 1),   -- 101
-      .jmp 103,   -- 102
-      .jmp 149,   -- 103
-      .cas "o" (Ref.at "cown" (.var "co")) (.lit 1) (.lit 2),   -- 104
-      .br (.eq (.var "o") (.lit 1)) 149,   -- 105
-      .assign "removed" (.lit 0),   -- 106
-      .load "cc" (Ref.at "ccpu" (.var "co")),   -- 107
-      .assign "again" (.lit 1),   -- 108
-      .br (.eq (.var "again") (.lit 1)) 147,   -- 109
-      .assign "again" (.lit 0),   -- 110
-      .prim "intr_disable",   -- 111
-      .prim "preempt_disable",   -- 112
-      .fetchAdd "tk" (Ref.at "cl_next" (.var "cc")) (.lit 1),   -- 113
-      .load "sv" (Ref.at "cl_owner" (.var "cc")),   -- 114
-      .br (.ne (.var "sv") (.var "tk")) 119,   -- 115
-      .prim "pause",   -- 116
-      .load "sv" (Ref.at "cl_owner" (.var "cc")),   -- 117
-      .jmp 115,   -- 118
-      .load "a" (Ref.at "armed" (.var "co")),   -- 119
-      .br (.ne (.var "a") (.lit 0)) 139,   -- 120
-      .assign "pv" (.sym "NULL" 0),   -- 121
-      .load "cu" (Ref.at "chead" (.var "cc")),   -- 122
-      .assign "go" (.lit 1),   -- 123
-      .br (.and (.ne (.var "cu") (.sym "NULL" 0)) (.eq (.var "go") (.lit 1))) 138,   -- 124
-      .br (.eq (.var "cu") (.var "co")) 135,   -- 125
-      .load "nx" (Ref.at "cnext" (.var "co")),   -- 126
-      .br (.eq (.var "pv") (.sym "NULL" 0)) 130,   -- 127
-      .store (Ref.at "chead" (.var "cc")) (.var "nx"),   -- 128
-      .jmp 131,   -- 129
-      .store (Ref.at "cnext" (.var "pv")) (.var "nx"),   -- 130
-      .store (Ref.at "armed" (.var "co")) (.lit 0),   -- 131
-      .assign "removed" (.lit 1),   -- 132
-      .assign "go" (.lit 0),   -- 133
-      .jmp 137,   -- 134
-      .assign "pv" (.var "cu"),   -- 135
-      .load "cu" (Ref.at "cnext" (.var "cu")),   -- 136
-      .jmp 124,   -- 137
-      .jmp 143,   -- 138
-      .load "rn" (Ref.at "crun" (.var "cc")),   -- 139
-      .br (.eq (.var "rn") (.var "co")) 143,   -- 140
-      .assign "again" (.lit 1),   -- 141
-      .jmp 143,   -- 142
-      .fetchAdd "_" (Ref.at "cl_owner" (.var "cc")) (.lit 1),   -- 143
-      .prim "preempt_enable",   -- 144
-      .prim "intr_restore",   -- 145
-      .jmp 109,   -- 146
-      .xchg "o" (Ref.at "cown" (.var "co")) (.lit 0),   -- 147
-      .jmp 149,   -- 148
-      .jmp 0   -- 149
+      .prim "preempt_disable",   -- 45
+      .jmp 48,   -- 46
+      .assign "more" (.lit 0),   -- 47
+      .fetchAdd "_" (Ref.at "cl_owner" (.var "me")) (.lit 1),   -- 48
+      .prim "preempt_enable",   -- 49
+      .prim "intr_restore",   -- 50
+      .br (.eq (.var "due") (.lit 1)) 56,   -- 51
+      .prim "callout_fn",   -- 52
+      .xchg "_" (Ref.at "crun" (.var "me")) (.sym "NULL" 0),   -- 53
+      .prim "preempt_enable",   -- 54
+      .jmp 56,   -- 55
+      .jmp 20,   -- 56
+      .jmp 151,   -- 57
+      .choose "co" (.lit 4),   -- 58
+      .assign "co" (.add (.var "co") (.lit 1)),   -- 59
+      .br (.eq (.var "op") (.lit 3)) 106,   -- 60
+      .cas "o" (Ref.at "cown" (.var "co")) (.lit 0) (.lit 2),   -- 61
+      .br (.eq (.var "o") (.lit 0)) 105,   -- 62
+      .choose "dt" (.lit 3),   -- 63
+      .prim "intr_disable",   -- 64
+      .assign "me" .cpu,   -- 65
+      .prim "preempt_disable",   -- 66
+      .fetchAdd "tk" (Ref.at "cl_next" (.var "me")) (.lit 1),   -- 67
+      .load "sv" (Ref.at "cl_owner" (.var "me")),   -- 68
+      .br (.ne (.var "sv") (.var "tk")) 73,   -- 69
+      .prim "pause",   -- 70
+      .load "sv" (Ref.at "cl_owner" (.var "me")),   -- 71
+      .jmp 69,   -- 72
+      .load "a" (Ref.at "armed" (.var "co")),   -- 73
+      .br (.ne (.var "a") (.lit 0)) 77,   -- 74
+      .prim "callout_bad_set",   -- 75
+      .jmp 100,   -- 76
+      .load "now" (Ref.at "ticks" (.var "me")),   -- 77
+      .assign "d" (.add (.var "now") (.var "dt")),   -- 78
+      .store (Ref.at "dl" (.var "co")) (.var "d"),   -- 79
+      .store (Ref.at "cfn" (.var "co")) (.var "fn"),   -- 80
+      .store (Ref.at "carg" (.var "co")) (.var "arg"),   -- 81
+      .store (Ref.at "ccpu" (.var "co")) (.var "me"),   -- 82
+      .store (Ref.at "armed" (.var "co")) (.lit 1),   -- 83
+      .assign "pv" (.sym "NULL" 0),   -- 84
+      .load "cu" (Ref.at "chead" (.var "me")),   -- 85
+      .assign "go" (.lit 1),   -- 86
+      .br (.and (.ne (.var "cu") (.sym "NULL" 0)) (.eq (.var "go") (.lit 1))) 95,   -- 87
+      .load "cd" (Ref.at "dl" (.var "cu")),   -- 88
+      .br (.lt (.var "d") (.var "cd")) 92,   -- 89
+      .assign "go" (.lit 0),   -- 90
+      .jmp 94,   -- 91
+      .assign "pv" (.var "cu"),   -- 92
+      .load "cu" (Ref.at "cnext" (.var "cu")),   -- 93
+      .jmp 87,   -- 94
+      .store (Ref.at "cnext" (.var "co")) (.var "cu"),   -- 95
+      .br (.eq (.var "pv") (.sym "NULL" 0)) 99,   -- 96
+      .store (Ref.at "chead" (.var "me")) (.var "co"),   -- 97
+      .jmp 100,   -- 98
+      .store (Ref.at "cnext" (.var "pv")) (.var "co"),   -- 99
+      .fetchAdd "_" (Ref.at "cl_owner" (.var "me")) (.lit 1),   -- 100
+      .prim "preempt_enable",   -- 101
+      .prim "intr_restore",   -- 102
+      .xchg "o" (Ref.at "cown" (.var "co")) (.lit 1),   -- 103
+      .jmp 105,   -- 104
+      .jmp 151,   -- 105
+      .cas "o" (Ref.at "cown" (.var "co")) (.lit 1) (.lit 2),   -- 106
+      .br (.eq (.var "o") (.lit 1)) 151,   -- 107
+      .assign "removed" (.lit 0),   -- 108
+      .load "cc" (Ref.at "ccpu" (.var "co")),   -- 109
+      .assign "again" (.lit 1),   -- 110
+      .br (.eq (.var "again") (.lit 1)) 149,   -- 111
+      .assign "again" (.lit 0),   -- 112
+      .prim "intr_disable",   -- 113
+      .prim "preempt_disable",   -- 114
+      .fetchAdd "tk" (Ref.at "cl_next" (.var "cc")) (.lit 1),   -- 115
+      .load "sv" (Ref.at "cl_owner" (.var "cc")),   -- 116
+      .br (.ne (.var "sv") (.var "tk")) 121,   -- 117
+      .prim "pause",   -- 118
+      .load "sv" (Ref.at "cl_owner" (.var "cc")),   -- 119
+      .jmp 117,   -- 120
+      .load "a" (Ref.at "armed" (.var "co")),   -- 121
+      .br (.ne (.var "a") (.lit 0)) 141,   -- 122
+      .assign "pv" (.sym "NULL" 0),   -- 123
+      .load "cu" (Ref.at "chead" (.var "cc")),   -- 124
+      .assign "go" (.lit 1),   -- 125
+      .br (.and (.ne (.var "cu") (.sym "NULL" 0)) (.eq (.var "go") (.lit 1))) 140,   -- 126
+      .br (.eq (.var "cu") (.var "co")) 137,   -- 127
+      .load "nx" (Ref.at "cnext" (.var "co")),   -- 128
+      .br (.eq (.var "pv") (.sym "NULL" 0)) 132,   -- 129
+      .store (Ref.at "chead" (.var "cc")) (.var "nx"),   -- 130
+      .jmp 133,   -- 131
+      .store (Ref.at "cnext" (.var "pv")) (.var "nx"),   -- 132
+      .store (Ref.at "armed" (.var "co")) (.lit 0),   -- 133
+      .assign "removed" (.lit 1),   -- 134
+      .assign "go" (.lit 0),   -- 135
+      .jmp 139,   -- 136
+      .assign "pv" (.var "cu"),   -- 137
+      .load "cu" (Ref.at "cnext" (.var "cu")),   -- 138
+      .jmp 126,   -- 139
+      .jmp 145,   -- 140
+      .load "rn" (Ref.at "crun" (.var "cc")),   -- 141
+      .br (.eq (.var "rn") (.var "co")) 145,   -- 142
+      .assign "again" (.lit 1),   -- 143
+      .jmp 145,   -- 144
+      .fetchAdd "_" (Ref.at "cl_owner" (.var "cc")) (.lit 1),   -- 145
+      .prim "preempt_enable",   -- 146
+      .prim "intr_restore",   -- 147
+      .jmp 111,   -- 148
+      .xchg "o" (Ref.at "cown" (.var "co")) (.lit 0),   -- 149
+      .jmp 151,   -- 150
+      .jmp 0   -- 151
     ]
 
 set_option maxRecDepth 100000 in

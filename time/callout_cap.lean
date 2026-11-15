@@ -59,17 +59,17 @@ theorem nco_capped : NCO ≤ Threads.CALLOUTS_MAX := by decide
 /-- An armed callout is one of the instance's. -/
 def Ranged (s : Sys n) : Prop := ∀ x, s.g "armed" x ≠ 0 → x ≤ NCO
 
-/-- Every instruction but the three stores at 41, 81 and 131 writes
+/-- Every instruction but the three stores at 41, 83 and 133 writes
 no `armed` word. -/
-theorem armed_tbl : ((List.range 150).all fun p => p == 41 || p == 81 || p == 131 ||
+theorem armed_tbl : ((List.range 152).all fun p => p == 41 || p == 83 || p == 133 ||
     match progL[p]? with
     | some i => i.keepsW "armed"
     | none => true) = true := by decide +kernel
 
-theorem armed_kept {p : Nat} (hp : p ≠ 41 ∧ p ≠ 81 ∧ p ≠ 131) (ins : Instr)
+theorem armed_kept {p : Nat} (hp : p ≠ 41 ∧ p ≠ 83 ∧ p ≠ 133) (ins : Instr)
     (hi : prog[p]? = some ins) : ins.keepsW "armed" = true := by
   rw [prog_eq] at hi
-  have hlt : p < 150 := by
+  have hlt : p < 152 := by
     have := (List.getElem?_eq_some_iff.1 hi).1
     rwa [progL_length] at this
   have := List.all_eq_true.1 armed_tbl p (List.mem_range.2 hlt)
@@ -89,7 +89,7 @@ theorem store_g {k : Fin n} {v : Nat} {r : Ref} {e : Expr}
 theorem ranged_step {Q : Nat → List Nat} (hI : Inv s Q) (h : Ranged s) (k : Fin n) (v : Nat) :
     Ranged (step prog s k v) := by
   intro x hx
-  by_cases hp : (s.cpu k).pc = 41 ∨ (s.cpu k).pc = 81 ∨ (s.cpu k).pc = 131
+  by_cases hp : (s.cpu k).pc = 41 ∨ (s.cpu k).pc = 83 ∨ (s.cpu k).pc = 133
   · rcases hp with hp | hp | hp
     · have hi : prog[(s.cpu k).pc]? = some (.store (Ref.at "armed" (.var "rc")) (.lit 0)) := by
         rw [hp, prog_eq]; rfl

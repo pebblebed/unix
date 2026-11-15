@@ -33,7 +33,7 @@ theorem Inv.local {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cpu)
     (hpop : ∀ x, popped c' x → popped (s.cpu k) x)
     (hoff : ∀ x, offWin (s.cpu k) x → offWin c' x)
     (hact : ∀ x, acting c' x ↔ acting (s.cpu k) x)
-    (hset : ∀ x, setting c' x → c'.pc ≤ 81 → setting (s.cpu k) x ∧ (s.cpu k).pc ≤ 81)
+    (hset : ∀ x, setting c' x → c'.pc ≤ 83 → setting (s.cpu k) x ∧ (s.cpu k).pc ≤ 83)
     (hcan : ∀ x, cancelling c' x → cancelDone c' →
       (cancelling (s.cpu k) x ∧ cancelDone (s.cpu k)) ∨
       (s.g "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x)) :
@@ -75,7 +75,7 @@ theorem Inv.local {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cpu)
   · exact h.claimU a b x ((hact' a x).1 ha) ((hact' b x).1 hb)
   · exact ⟨(h.free x hx).1, fun j hj => (h.free x hx).2 j (hpop' j x hj)⟩
   · have hj' : setting (upd s.cpu k c' j) x := hj
-    have hp' : (upd s.cpu k c' j).pc ≤ 81 := hp
+    have hp' : (upd s.cpu k c' j).pc ≤ 83 := hp
     by_cases hjk : j = k
     · subst hjk; simp only [upd_same] at hj' hp'
       obtain ⟨h1, h2⟩ := hset x hj' hp'
@@ -167,15 +167,15 @@ macro "cl_roles " hp:ident : tactic =>
 
 set_option hygiene false in
 macro "cl_fields " hp:ident : tactic =>
-  `(tactic| (have ⟨me, co, co57, dead, pcMax, rcHead, rcNZ, due01, dueP, dueN, due0, rd, now, isDue, nx, pop, run, sA, sNow,
-               sDl, sCc, sOff, sPv0, sGo, sWalk, sWalk91, sCuNZ, sGo1, sCd, sLe, sLink, sPvH, sPvM, sOn, cCc,
-               cA, cArmed, cGo, cWalk, cWalk136, cPv0, cCuNZ, cFound, cNe, cGo1, cGo0, cNx, cPvH, cPvM, cOff,
+  `(tactic| (have ⟨me, co, co59, dead, pcMax, rcHead, rcNZ, due01, dueP, dueN, due0, rd, now, isDue, nx, pop, run, sA, sNow,
+               sDl, sCc, sOff, sPv0, sGo, sWalk, sWalk93, sCuNZ, sGo1, sCd, sLe, sLink, sPvH, sPvM, sOn, cCc,
+               cA, cArmed, cGo, cWalk, cWalk138, cPv0, cCuNZ, cFound, cNe, cGo1, cGo0, cNx, cPvH, cPvM, cOff,
                cEnd, cAg, cAg01, cAg1, cA0⟩ := h.cpu k
              have hid := h.ids k
              simp only [$hp:ident, cancelDone, popAt, NCO, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true,
                false_and, and_false, or_false, false_or, true_or, or_true, false_implies, implies_true,
                forall_const, not_false_eq_true, not_true_eq_false, and_self, or_self, reduceCtorEq,
-               ne_eq] at me co co57 dead pcMax rcHead rcNZ due01 dueP dueN due0 rd now isDue nx pop run sA sNow sDl sCc sOff sPv0 sGo sWalk sWalk91 sCuNZ sGo1 sCd sLe sLink sPvH sPvM sOn cCc cA cArmed cGo cWalk cWalk136 cPv0 cCuNZ cFound cNe cGo1 cGo0 cNx cPvH cPvM cOff cEnd cAg cAg01 cAg1 cA0))
+               ne_eq] at me co co59 dead pcMax rcHead rcNZ due01 dueP dueN due0 rd now isDue nx pop run sA sNow sDl sCc sOff sPv0 sGo sWalk sWalk93 sCuNZ sGo1 sCd sLe sLink sPvH sPvM sOn cCc cA cArmed cGo cWalk cWalk138 cPv0 cCuNZ cFound cNe cGo1 cGo0 cNx cPvH cPvM cOff cEnd cAg cAg01 cAg1 cA0))
 
 set_option hygiene false in
 macro "cl_clause" : tactic =>

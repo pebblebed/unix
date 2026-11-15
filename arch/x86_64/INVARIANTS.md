@@ -299,7 +299,7 @@ it. A stretch not listed has a model and a theorem (above).
   a callout segment before its section (time/callout.c: the mask,
     the CPU, preempt_disable, the ticket, the read, the test, and
     five more to leave the spin once served;
-    time/callout.lean has them, pcs 62 to 70).    CALLOUT_ENTER_MAX
+    time/callout.lean has them, pcs 64 to 72).    CALLOUT_ENTER_MAX
   the reschedule and spurious handlers, the stubs' trusted
     bodies.                                       STUB_MAX, above
   ctx_switch, FXSAVE and FXRSTOR, wrmsr, the EOI, space_switch,
@@ -1472,7 +1472,11 @@ establishes is taken as an axiom by everything that runs after it.
     is unmasked; a function, called outside the list's lock since
     X12a, returns (it does not block) and does not follow the
     callout's pointer; the timer thread is pinned, so the word it
-    names and clears is one CPU's;
+    names and clears is one CPU's, and it holds a preemption count
+    from before the release to past the clearing (two prims of the
+    emitted pass), so it is not switched away from while the word
+    names a callout: that a count above 0 keeps a thread on its CPU
+    is corelock_prims.h's, read;
     callout_due reads the head and a deadline without the lock and
     the stub acts rightly on any answer (the model reads any value
     there); a callout's function takes no callout lock and arms no

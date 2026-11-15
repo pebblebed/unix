@@ -12,13 +12,13 @@ The program's plain stores are the tick's count, the list stores and
 the fields of a callout; none is followed by a locked instruction
 before the next instruction that reads memory, so a CPU reads with
 its own stores pending: the tick's count again (11), and inside a
-lock section the set's walk (83, 86, 91) after its five stores of the
+lock section the set's walk (85, 88, 93) after its five stores of the
 callout's fields, and, by the text though never in an execution, the
-cancel's walk (126, 136) after its unlink. The pass's two stores (40,
+cancel's walk (128, 138) after its unlink. The pass's two stores (40,
 41) are drained by the exchange into `crun` that follows them (42),
 so its loads of the function and the argument, the release, and the
 function's call outside the lock are made with nothing pending; the
-cancel's load of `crun` (139) is outside every window, and `crun` is
+cancel's load of `crun` (141) is outside every window, and `crun` is
 written by exchanges only. The windows `Wb` are those
 stretches. What is loaded there is a word no other CPU writes: the
 CPU's own tick count; or, inside a list's lock section, that list's
@@ -51,24 +51,24 @@ variable {n : Nat}
 
 /-- The windows: from a plain store to the next locked instruction. -/
 def Wb (pc : Nat) : Bool :=
-  decide (pc ≤ 23 ∨ (40 ≤ pc ∧ pc ≤ 42) ∨ (55 ≤ pc ∧ pc ≤ 59) ∨ (77 ≤ pc ∧ pc ≤ 98) ∨
-          pc = 104 ∨ (124 ≤ pc ∧ pc ≤ 138) ∨ pc = 143 ∨ 149 ≤ pc)
+  decide (pc ≤ 23 ∨ (40 ≤ pc ∧ pc ≤ 42) ∨ (57 ≤ pc ∧ pc ≤ 61) ∨ (79 ≤ pc ∧ pc ≤ 100) ∨
+          pc = 106 ∨ (126 ≤ pc ∧ pc ≤ 140) ∨ pc = 145 ∨ 151 ≤ pc)
 
 /-- The set's walk, from its first store. -/
-def setB (pc : Nat) : Bool := decide (77 ≤ pc ∧ pc ≤ 92)
+def setB (pc : Nat) : Bool := decide (79 ≤ pc ∧ pc ≤ 94)
 /-- The cancel's walk where it reads a link, and on the way there. -/
-def canB (pc : Nat) : Bool := decide (pc = 125 ∨ pc = 126 ∨ pc = 135 ∨ pc = 136)
+def canB (pc : Nat) : Bool := decide (pc = 127 ∨ pc = 128 ∨ pc = 137 ∨ pc = 138)
 /-- The cancel's loop head and its jump back: on the way while `go`. -/
-def canG (pc : Nat) : Bool := decide (pc = 124 ∨ pc = 137)
+def canG (pc : Nat) : Bool := decide (pc = 126 ∨ pc = 139)
 
 def listW (w : String) : Bool := w == "chead" || w == "cnext" || w == "dl"
 
 /-- A plain load in a window. -/
 def chkLoad (pc : Nat) : Instr → Bool
   | .load _ r => !Wb pc || r == Ref.at "ticks" .cpu ||
-      (pc == 83 && r == Ref.at "chead" (.var "me")) || (pc == 86 && r == Ref.at "dl" (.var "cu")) ||
-      (pc == 91 && r == Ref.at "cnext" (.var "cu")) || (pc == 126 && r == Ref.at "cnext" (.var "co")) ||
-      (pc == 136 && r == Ref.at "cnext" (.var "cu"))
+      (pc == 85 && r == Ref.at "chead" (.var "me")) || (pc == 88 && r == Ref.at "dl" (.var "cu")) ||
+      (pc == 93 && r == Ref.at "cnext" (.var "cu")) || (pc == 128 && r == Ref.at "cnext" (.var "co")) ||
+      (pc == 138 && r == Ref.at "cnext" (.var "cu"))
   | _ => true
 
 /-- A write of a tick count or of a list word. -/
@@ -76,9 +76,9 @@ def chkWrite (pc : Nat) (ins : Instr) : Bool :=
   match ins.wref? with
   | some r => !(r.name == "ticks" || listW r.name) ||
       (pc == 4 && r == Ref.at "ticks" .cpu) || (pc == 40 && r == Ref.at "chead" (.var "me")) ||
-      (pc == 77 && r == Ref.at "dl" (.var "co")) || (pc == 93 && r == Ref.at "cnext" (.var "co")) ||
-      (pc == 95 && r == Ref.at "chead" (.var "me")) || (pc == 97 && r == Ref.at "cnext" (.var "pv")) ||
-      (pc == 128 && r == Ref.at "chead" (.var "cc")) || (pc == 130 && r == Ref.at "cnext" (.var "pv"))
+      (pc == 79 && r == Ref.at "dl" (.var "co")) || (pc == 95 && r == Ref.at "cnext" (.var "co")) ||
+      (pc == 97 && r == Ref.at "chead" (.var "me")) || (pc == 99 && r == Ref.at "cnext" (.var "pv")) ||
+      (pc == 130 && r == Ref.at "chead" (.var "cc")) || (pc == 132 && r == Ref.at "cnext" (.var "pv"))
   | none => true
 
 /-- A non-draining instruction of a window that steps into the set's
@@ -92,7 +92,7 @@ def chkSet (pc : Nat) (ins : Instr) : Bool :=
 of the unlink, keeps `cc` and `go`, and writes nothing. -/
 def chkCan (pc : Nat) (ins : Instr) : Bool :=
   !Wb pc || ins.drains || !((ins.nextPcs pc).any (fun p => canB p || canG p)) ||
-    ((canB pc || canG pc || pc == 134) && ins.def? != some "cc" && ins.def? != some "go" &&
+    ((canB pc || canG pc || pc == 136) && ins.def? != some "cc" && ins.def? != some "go" &&
       ins.wref?.isNone)
 
 def insCheck (pc : Nat) (ins : Instr) : Bool :=
@@ -124,9 +124,9 @@ theorem key (pc : Nat) (ins : Instr) (hins : prog[pc]? = some ins) :
 theorem write_where {pc : Nat} {ins : Instr} {r : Ref} (hins : prog[pc]? = some ins)
     (hr : ins.wref? = some r) (hn : r.name = "ticks" ∨ r.name = "chead" ∨ r.name = "cnext" ∨ r.name = "dl") :
     (pc = 4 ∧ r = Ref.at "ticks" .cpu) ∨ (pc = 40 ∧ r = Ref.at "chead" (.var "me")) ∨
-    (pc = 77 ∧ r = Ref.at "dl" (.var "co")) ∨ (pc = 93 ∧ r = Ref.at "cnext" (.var "co")) ∨
-    (pc = 95 ∧ r = Ref.at "chead" (.var "me")) ∨ (pc = 97 ∧ r = Ref.at "cnext" (.var "pv")) ∨
-    (pc = 128 ∧ r = Ref.at "chead" (.var "cc")) ∨ (pc = 130 ∧ r = Ref.at "cnext" (.var "pv")) := by
+    (pc = 79 ∧ r = Ref.at "dl" (.var "co")) ∨ (pc = 95 ∧ r = Ref.at "cnext" (.var "co")) ∨
+    (pc = 97 ∧ r = Ref.at "chead" (.var "me")) ∨ (pc = 99 ∧ r = Ref.at "cnext" (.var "pv")) ∨
+    (pc = 130 ∧ r = Ref.at "chead" (.var "cc")) ∨ (pc = 132 ∧ r = Ref.at "cnext" (.var "pv")) := by
   have h := (key pc ins hins).2.1
   have hq : (r.name == "ticks" || listW r.name) = true := by
     rcases hn with hn | hn | hn | hn <;> simp [hn, listW]
@@ -229,7 +229,7 @@ theorem stable : Stable (n := n) prog (fun pc => Wb pc = true) Stab where
       have hlq : lq (s.cpu k) = (s.cpu k).id := (lq_me (Or.inl (by omega))).trans (hc.me (by omega))
       exact Or.inr ⟨Or.inl (by simp [setB, hp]),
         Or.inr ⟨Or.inl rfl, Q (s.cpu k).id, by rw [hlq]; exact h.chain _, hm⟩⟩
-    · obtain ⟨hcp, A, B, hq, hne, hpv, -⟩ := hc.sWalk91 hp
+    · obtain ⟨hcp, A, B, hq, hne, hpv, -⟩ := hc.sWalk93 hp
       have hm : (s.cpu k).l "cu" ∈ Q (s.cpu k).id := by
         rw [hcp, hq, hpv]; exact List.mem_append_left _ (last0_mem hne)
       have hlq : lq (s.cpu k) = (s.cpu k).id := (lq_me (Or.inl (by omega))).trans (hc.me (by omega))
@@ -241,7 +241,7 @@ theorem stable : Stable (n := n) prog (fun pc => Wb pc = true) Stab where
       have hlq : lq (s.cpu k) = (s.cpu k).l "cc" := lq_cc (by omega) (by omega)
       exact Or.inr ⟨Or.inr (Or.inl (by simp [canB, hp])),
         Or.inr ⟨Or.inr rfl, Q ((s.cpu k).l "cc"), by rw [hlq]; exact h.chain _, hm⟩⟩
-    · obtain ⟨hcp, -, A, B, hq, hne, hpv, -⟩ := hc.cWalk136 hp
+    · obtain ⟨hcp, -, A, B, hq, hne, hpv, -⟩ := hc.cWalk138 hp
       have hm : (s.cpu k).l "cu" ∈ Q ((s.cpu k).l "cc") := by
         rw [hcp, hq, hpv]; exact List.mem_append_left _ (last0_mem hne)
       have hlq : lq (s.cpu k) = (s.cpu k).l "cc" := lq_cc (by omega) (by omega)
@@ -262,8 +262,8 @@ theorem stable : Stable (n := n) prog (fun pc => Wb pc = true) Stab where
         simp only [chkSet, hW, hdr, hany, Bool.not_true, Bool.false_or, Bool.and_eq_true,
           bne_iff_ne, ne_eq] at hks
         obtain ⟨⟨hsb0, hme⟩, hwr⟩ := hks
-        have hp0 : 77 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 92 := by simpa [setB] using hsb0
-        have hp1 : 77 ≤ ((step prog s k v).cpu k).pc ∧ ((step prog s k v).cpu k).pc ≤ 92 := by
+        have hp0 : 79 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 94 := by simpa [setB] using hsb0
+        have hp1 : 79 ≤ ((step prog s k v).cpu k).pc ∧ ((step prog s k v).cpu k).pc ≤ 94 := by
           simpa [setB] using hsb
         have hlq : lq ((step prog s k v).cpu k) = lq (s.cpu k) := by
           rw [lq_me (Or.inl (by omega)), lq_me (Or.inl (by omega)),
@@ -290,15 +290,15 @@ theorem stable : Stable (n := n) prog (fun pc => Wb pc = true) Stab where
         simp only [chkCan, hW, hdr, hany, Bool.not_true, Bool.false_or, Bool.and_eq_true,
           Bool.or_eq_true, bne_iff_ne, ne_eq, beq_iff_eq, Option.isNone_iff_eq_none] at hkc
         obtain ⟨⟨⟨hpc, hcc⟩, hgo⟩, hwn⟩ := hkc
-        have hp1 : 124 ≤ ((step prog s k v).cpu k).pc ∧ ((step prog s k v).cpu k).pc ≤ 137 := by
+        have hp1 : 126 ≤ ((step prog s k v).cpu k).pc ∧ ((step prog s k v).cpu k).pc ≤ 139 := by
           simp only [canB, canG, Bool.or_eq_true, decide_eq_true_eq] at hcbg; omega
-        have hp0 : 124 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 137 := by
+        have hp0 : 126 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 139 := by
           simp only [canB, canG, decide_eq_true_eq] at hpc; omega
         have hgo' : ((step prog s k v).cpu k).l "go" = 1 := by
           rcases hcb with hcb | hcb
           · simp only [canB, decide_eq_true_eq] at hcb
-            by_cases h136 : ((step prog s k v).cpu k).pc = 136
-            · exact (h'.cpu k).cGo1 h136
+            by_cases h138 : ((step prog s k v).cpu k).pc = 138
+            · exact (h'.cpu k).cGo1 h138
             · exact ((h'.cpu k).cCuNZ (by omega)).2
           · exact hcb.2
         have hgo0 : (s.cpu k).l "go" = 1 := by
@@ -383,7 +383,7 @@ theorem callout_mem_tso (h : ReachT prog (initT n) T) :
 /-- A function runs only past its deadline, on a callout disarmed and
 off every list, named by its CPU's `crun`, outside every lock section,
 in the drained view. -/
-theorem fn_due_tso (h : ReachT prog (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 51) :
+theorem fn_due_tso (h : ReachT prog (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 52) :
     T.view.g "dl" ((T.cpu k).l "rc") ≤ T.view.g "ticks" k.val ∧
     T.view.g "armed" ((T.cpu k).l "rc") = 0 ∧ T.view.g "ccpu" ((T.cpu k).l "rc") = k.val ∧
     (∀ c M, Chain (Nxt T.view.g) (T.view.g "chead" c) M → (T.cpu k).l "rc" ∉ M) ∧
@@ -398,28 +398,28 @@ theorem fn_alone_tso (h : ReachT prog (initT n) T) (k k' : Fin n) (x : Nat)
 /-- At the test that sends a cancel round the callout is disarmed, and
 if the word read does not name it no CPU has it popped, in the
 drained view. -/
-theorem cancel_round_tso (h : ReachT prog (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 140) :
+theorem cancel_round_tso (h : ReachT prog (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 142) :
     T.view.g "armed" ((T.cpu k).l "co") = 0 ∧
     ((T.cpu k).l "rn" ≠ (T.cpu k).l "co" → ∀ j, ¬ popped (T.cpu j) ((T.cpu k).l "co")) :=
   cancel_round (callout_tso h) k hp
 
 /-- Where `callout_set` stores into its callout it is disarmed and no
 CPU has it popped, in the drained view. -/
-theorem set_fresh_tso (h : ReachT prog (initT n) T) (k : Fin n) (hlo : 61 ≤ (T.cpu k).pc)
-    (hhi : (T.cpu k).pc ≤ 81) :
+theorem set_fresh_tso (h : ReachT prog (initT n) T) (k : Fin n) (hlo : 63 ≤ (T.cpu k).pc)
+    (hhi : (T.cpu k).pc ≤ 83) :
     T.view.g "armed" ((T.cpu k).l "co") = 0 ∧ ∀ j, ¬ popped (T.cpu j) ((T.cpu k).l "co") :=
   set_fresh (callout_tso h) k hlo hhi
 
 /-- Where `callout_cancel` returns the callout is disarmed, on no
 list, and popped by no CPU, in the drained view. -/
-theorem cancel_sync_tso (h : ReachT prog (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 147) :
+theorem cancel_sync_tso (h : ReachT prog (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 149) :
     T.view.g "armed" ((T.cpu k).l "co") = 0 ∧
     (∀ c M, Chain (Nxt T.view.g) (T.view.g "chead" c) M → (T.cpu k).l "co" ∉ M) ∧
     ∀ j, ¬ popped (T.cpu j) ((T.cpu k).l "co") :=
   cancel_sync (callout_tso h) k hp
 
 /-- `callout_set` never finds its callout armed. -/
-theorem set_unarmed_tso (h : ReachT prog (initT n) T) (k : Fin n) : (T.cpu k).pc ≠ 73 :=
+theorem set_unarmed_tso (h : ReachT prog (initT n) T) (k : Fin n) : (T.cpu k).pc ≠ 75 :=
   set_unarmed (callout_tso h) k
 
 /-- Two CPUs inside one list's lock section are one CPU. -/

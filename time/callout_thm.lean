@@ -58,12 +58,12 @@ open Model
 
 variable {n : Nat} {s : Sys n}
 
-theorem progL_length : progL.length = 150 := by rfl
+theorem progL_length : progL.length = 152 := by rfl
 
 /-- Every step keeps the invariant. -/
 theorem inv_step {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) :
     ∃ Q', Inv (step prog s k v) Q' := by
-  pc_cases (s.cpu k).pc : 150 with hp
+  pc_cases (s.cpu k).pc : 152 with hp
   · exact ⟨Q, st_0 h k v hp⟩
   · exact ⟨Q, st_1 h k v hp⟩
   · exact ⟨Q, st_2 h k v hp⟩
@@ -159,11 +159,11 @@ theorem inv_step {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) :
   · exact ⟨Q, st_92 h k v hp⟩
   · exact ⟨Q, st_93 h k v hp⟩
   · exact ⟨Q, st_94 h k v hp⟩
-  · exact st_95 h k v hp
+  · exact ⟨Q, st_95 h k v hp⟩
   · exact ⟨Q, st_96 h k v hp⟩
   · exact st_97 h k v hp
   · exact ⟨Q, st_98 h k v hp⟩
-  · exact ⟨Q, st_99 h k v hp⟩
+  · exact st_99 h k v hp
   · exact ⟨Q, st_100 h k v hp⟩
   · exact ⟨Q, st_101 h k v hp⟩
   · exact ⟨Q, st_102 h k v hp⟩
@@ -192,11 +192,11 @@ theorem inv_step {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) :
   · exact ⟨Q, st_125 h k v hp⟩
   · exact ⟨Q, st_126 h k v hp⟩
   · exact ⟨Q, st_127 h k v hp⟩
-  · exact st_128 h k v hp
+  · exact ⟨Q, st_128 h k v hp⟩
   · exact ⟨Q, st_129 h k v hp⟩
   · exact st_130 h k v hp
   · exact ⟨Q, st_131 h k v hp⟩
-  · exact ⟨Q, st_132 h k v hp⟩
+  · exact st_132 h k v hp
   · exact ⟨Q, st_133 h k v hp⟩
   · exact ⟨Q, st_134 h k v hp⟩
   · exact ⟨Q, st_135 h k v hp⟩
@@ -214,6 +214,8 @@ theorem inv_step {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) :
   · exact ⟨Q, st_147 h k v hp⟩
   · exact ⟨Q, st_148 h k v hp⟩
   · exact ⟨Q, st_149 h k v hp⟩
+  · exact ⟨Q, st_150 h k v hp⟩
+  · exact ⟨Q, st_151 h k v hp⟩
   · have hnone : prog[(s.cpu k).pc]? = none := by
       rw [prog_eq]; apply List.getElem?_eq_none; rw [progL_length]; omega
     exact ⟨Q, by simp only [step, hnone]; exact h⟩
@@ -238,8 +240,8 @@ include hr
 /-- A callout's function runs only past its deadline, on a callout
 that is disarmed, off every list, and its CPU's, named by that CPU's
 `crun`, and outside every lock section: the list's lock is released
-and the mask restored before the call (pcs 47 to 49). -/
-theorem fn_due (k : Fin n) (hp : (s.cpu k).pc = 51) :
+and the mask restored before the call (pcs 48 to 50). -/
+theorem fn_due (k : Fin n) (hp : (s.cpu k).pc = 52) :
     s.g "dl" ((s.cpu k).l "rc") ≤ s.g "ticks" k.val ∧
     s.g "armed" ((s.cpu k).l "rc") = 0 ∧ s.g "ccpu" ((s.cpu k).l "rc") = k.val ∧
     (∀ c M, Chain (Nxt s.g) (s.g "chead" c) M → (s.cpu k).l "rc" ∉ M) ∧
@@ -264,7 +266,7 @@ theorem fn_alone (k k' : Fin n) (x : Nat) (hp : popped (s.cpu k) x) (hp' : poppe
 
 /-- While a timer thread has a callout popped past its exchange (43
 on: the rest of the section, the release, the call, to the clearing
-exchange at 52) its CPU's `crun` names the callout. This is what
+exchange at 53) its CPU's `crun` names the callout. This is what
 `callout_cancel` reads under the list's lock. -/
 theorem run_named (k : Fin n) (x : Nat) (hp : popped (s.cpu k) x) (h41 : (s.cpu k).pc ≠ 41)
     (h42 : (s.cpu k).pc ≠ 42) : s.g "crun" k.val = x := by
@@ -288,12 +290,12 @@ theorem armed_listed (x : Nat) (hx : s.g "armed" x = 1) :
   · exact Or.inl ⟨_, h.chain _, h1⟩
   · exact Or.inr h1
 
-/-- `callout_cancel` is synchronous: where it returns (pc 147, its
+/-- `callout_cancel` is synchronous: where it returns (pc 149, its
 lock released) the callout is disarmed, on no list, and no CPU has it
 popped: its function is not running and will not run. The function
 runs outside the list's lock, so this is the cancel's own wait: it
 goes round while the arming CPU's `crun` names its callout. -/
-theorem cancel_sync (k : Fin n) (hp : (s.cpu k).pc = 147) :
+theorem cancel_sync (k : Fin n) (hp : (s.cpu k).pc = 149) :
     s.g "armed" ((s.cpu k).l "co") = 0 ∧
     (∀ c M, Chain (Nxt s.g) (s.g "chead" c) M → (s.cpu k).l "co" ∉ M) ∧
     ∀ j, ¬ popped (s.cpu j) ((s.cpu k).l "co") := by
@@ -303,12 +305,12 @@ theorem cancel_sync (k : Fin n) (hp : (s.cpu k).pc = 147) :
   rw [list_is h hM]; exact h.unlisted h1 c
 
 /-- What a cancel that goes round has seen: at the test that sends it
-round (pc 140, inside the section of the arming CPU's lock, the word
+round (pc 142, inside the section of the arming CPU's lock, the word
 just read) the callout is disarmed, and if the word does not name it
 no CPU has it popped. So a round is made only while a function may
 still be running, and the cancel leaves the loop by its own reading,
 not by a count. -/
-theorem cancel_round (k : Fin n) (hp : (s.cpu k).pc = 140) :
+theorem cancel_round (k : Fin n) (hp : (s.cpu k).pc = 142) :
     s.g "armed" ((s.cpu k).l "co") = 0 ∧
     ((s.cpu k).l "rn" ≠ (s.cpu k).l "co" → ∀ j, ¬ popped (s.cpu j) ((s.cpu k).l "co")) := by
   obtain ⟨Q, h⟩ := inv_reach hr
@@ -316,18 +318,18 @@ theorem cancel_round (k : Fin n) (hp : (s.cpu k).pc = 140) :
   exact (h.cancDone k _ ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩
     (Or.inr (Or.inr (Or.inr (Or.inr ⟨hp, hne⟩))))).2
 
-/-- A re-arm: where `callout_set` stores into its callout (to pc 81,
+/-- A re-arm: where `callout_set` stores into its callout (to pc 83,
 the arming store) the callout is disarmed and no CPU has it popped.
 The owner arms only what it knows unarmed, and it knows that from a
 cancel that returned: so no function of an earlier arming is running
 when the callout is armed again. -/
-theorem set_fresh (k : Fin n) (hlo : 61 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc ≤ 81) :
+theorem set_fresh (k : Fin n) (hlo : 63 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc ≤ 83) :
     s.g "armed" ((s.cpu k).l "co") = 0 ∧ ∀ j, ¬ popped (s.cpu j) ((s.cpu k).l "co") := by
   obtain ⟨Q, h⟩ := inv_reach hr
   exact h.setFresh k _ ⟨rfl, Or.inr ⟨hlo, by omega⟩⟩ hhi
 
 /-- `callout_set` never finds its callout armed: its panic is dead. -/
-theorem set_unarmed (k : Fin n) : (s.cpu k).pc ≠ 73 := by
+theorem set_unarmed (k : Fin n) : (s.cpu k).pc ≠ 75 := by
   obtain ⟨Q, h⟩ := inv_reach hr
   exact (h.cpu k).dead.1
 
