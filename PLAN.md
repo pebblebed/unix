@@ -1855,6 +1855,23 @@ call_holds_ab_tso (the counts in memory), resv_own_at_tso (of the
 view); and table_count of progR under SC on the way. Guarantees.lean's
 memory-safety row cites freed_unnamed_tso and call_live_tso. Time,
 cloud: calls_fd_inv_tab about 1.5 min, calls_fd_tso about 2 min.
+(c19, larger model; RULED by the owner, 2026-11-15: "1024 seems a
+bare minimum") The descriptor table holds what RLIMIT_NOFILE
+reports. FD_MAX is 128 and prlimit64 reports 1024 (c11's finding):
+F_DUPFD or dup2 to a descriptor from 128 to 1023 fails here and
+works on the reference kernel. The table becomes at least 1024
+slots. struct fdtable is one kmalloc today (files/fd_alloc.c) and
+at 1024 slots is over 10 KiB: how it is allocated is this grain's
+to settle (the slab's largest class, whole frames, a kernel
+virtual range, or a table in parts), with the lock order and the
+allocator's guarantees as they are, or the grain stops and says
+what the owner must choose. fd.lean's FDMAX is a definition its
+program and proofs name; where a proof evaluates over it, the
+grain says what that costs at 1024 and finds another way. The
+judge: user/t_file.c gains the lines (F_DUPFD and dup2 at 128, 500
+and 1023, the EMFILE or EINVAL edge at 1024, prlimit64's answer),
+failing first against the reference kernel; then they pass, and
+c11's line comes off syscall/ABI.md.
 poll's and select's bodies stay last, through the coordinating
 session.
 Not F1b's, seen on the way: test/diff's reference side sometimes
@@ -2738,6 +2755,8 @@ does not need it.
 (the word is the flag holder's alone). Nothing to change; named here
 because a later reader of the bridge will ask why a plain store is
 modelled as an exchange.
+RULED by the owner, 2026-11-15, on (i) and (ii): "Accepted." The
+form stands, and thread_exit's first read stays as it is.
 (6b) [blocked, 2026-11-14, larger-model work] (cut by the
 coordinating session 2026-11-14 from (6)'s "Owed after it"; smaller
 model, by imitation of threads/life2_tso*.lean)
@@ -3302,6 +3321,20 @@ exempt (the check then skips sched_irq_exit and the switch). The
 diff, 97 lines in lockorder.c and .h, the Makefile, concurrency/
 INVARIANTS.md and HACKING.md, is the description above; redone in
 minutes once the rule is decided.
+RULED by the owner, 2026-11-15: "scheduler's spin locks are honorary
+leaf locks everywhere." So a preemption's or a block's run-queue and
+sleep-queue locks (the scheduler's core-lock classes) do not count
+against what the preempted or blocking thread holds: they sit below
+every lock of every layer, taken last and holding nothing while
+held but each other in their own order.
+X9 (smaller model; alone in concurrency/LOCKORDER, lockorder.c and
+.h): X2 redone under that rule. LOCKORDER says it in the owner's
+words, with which classes are the scheduler's (by their layer, not
+by a list that can go stale); the mixed check exempts exactly those
+classes and no other; `make lockorder-selftest` gains a case that a
+scheduler class taken holding an adaptive lock passes and keeps case
+5 (console under the demo lock panics); the boot test is silent.
+concurrency/INVARIANTS.md and HACKING.md say so.
 X3 (done, 2026-11-13: ec48882, ad0184f) (a trial, on the owner's word of 2026-11-13; smaller model with
 care; alone, in a directory of its own). An exhaustive check of
 liveness on the model's own programs, beside the simulators' random
@@ -3820,6 +3853,27 @@ arm) takes the old closer. Each module alone, cold, two threads,
 checks inside the windows w3 was 108 s: a `decide +kernel` in a
 proof waits for the window before it; the checks are theorems ahead
 of the windows (HACKING.md, "Slow step theorems").
+X10 (on the owner's question of 2026-11-15, "How hard is binding
+INTR_OFF_MAX? Or can we just prove it exists?"; smaller model; a
+survey, no Lean and no C changed). Every stretch the kernel runs
+with interrupts masked, as a table in this paragraph: for each, the
+file and lines (the trusted asm and C that mask and unmask, hal's
+entry and exit paths, each stub, each core-lock class that masks,
+the scheduler's own stretch, the cross-call's push window and
+masked poll, boot); whether a model has it (which module, which
+set of masked pcs); whether a theorem bounds it and in what unit
+(the CPU's own steps, awaited steps of other CPUs, a symbolic
+constant: wakelist_irq's stub_ranked, runqueue2_bound's and
+kva_region_step's section_bounded, xcall2_call's call_bounded);
+what the stretch waits on while masked (a core lock's holder, a
+cross-call's targets), since a bound on such a stretch is only in
+other CPUs' steps; and whether anything states that the stretch is
+masked at all. Then, from the table: what one definition of
+INTR_OFF_MAX as the largest of those bounds would be, which
+stretches have no bound yet and what each would cost by which
+existing method, and what stays trusted whatever is proved (the
+list being complete; a model step being a bounded number of
+instructions). The coordinating session answers the owner from it.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the
@@ -4549,6 +4603,26 @@ The documented must-fail and must-pass lines, the default, w9's
 batches and w10's two give the same output before and after the
 change (the must-fail ones the same message; their tracebacks'
 line numbers moved).
+DECIDED by the owner, 2026-11-15: "Enrollment count it is." The
+walk becomes `epoch`'s.
+w12 (larger model; the owner's "lending change first", 2026-11-15).
+The enrolment count in concurrency/lend_walk2.lean's program, as
+lend_walk2_sim.py's `epoch` variant has it (w11's paragraph says
+which nine instructions and which three jumps; no pc of the
+original moves), then the family's proofs of the new text: Inv, Cov,
+Cnt, Lvl and Hop, the theorems of lend_walk2_level.lean and
+lend_walk2_hop.lean under SC and x86-TSO (the count is a new shared
+word, exchanged or stored under its thread's lock's chain: say
+where it falls in the TSO argument). New: the statement w10 showed
+false of the walk as it was and w11 showed true on executions of
+this one, E1: a thread enrolled on a lock is queued at its own base
+level or at a level some turnstile lends it now, outside w9's
+windows; stated first as the simulator's check has it, then proved,
+or the strongest true form. `epoch` becomes the simulator's default
+and the old walk a variant. Whatever emitted C carries the walk
+follows the new text in the same landing; if no emitted program
+has the walk yet (PLAN, "G8", the lending calls in adaptive.lean),
+say so and change nothing emitted.
 w6, mechanical, a smaller model's (done, 2026-11-12, 7c8f99b), when the owner has confirmed the
 release (PROVISIONAL until then): delete the first family
 (concurrency/lend_walk.lean, lend_walk_inv.lean, lend_walk_step.lean,
