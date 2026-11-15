@@ -2259,6 +2259,40 @@ What stays trusted of the lookups: that `lkHead` is vfs.c's text
 (hand-written C, read: six lines each), and vfs_lookup_parent, the
 same text but for the walk's want_last. vfs_path_of's loop of
 vfs_step is not in the test.
+STEP 2, the calls. The construction is c10's with one difference of
+kind: every callee that touches a count is given the text
+vnode.lean's test has for it, an operation whole (`run j`: a ghost
+where that program chooses the operation, the operation's own
+statement, ghosts for its three jumps home), so every instruction
+that touches memory is a match and the named places are of three
+kinds for every call: the choice of an operation and the walk to it
+(`glue_go`, one lemma for the fourteen), the choice of which lookup
+(`glue_pick`), and after a lookup from no start the test for a start
+to put (`glue_noStart`, with one fact of the joined text: the hand
+is empty there, `hand_empty`). What a call holds is in the test's
+two hands (a call is made with both empty); the callers' own names
+for the vnode and the file are assigned from the hands.
+The check first, before any lemma and before the operation's shape
+was fixed (step 1): a prototype of the joined program for sys_stat
+and sys_faccessat over a prototype of the test, the map computed by
+walking the two listings together, every instruction a stutter, a
+match or one of those kinds at the first run; then the same of all
+six calls (4430 instructions) before the simulation was written.
+Nothing was refuted on the way. Two things the first sketch had
+wrong, found on paper: the callers test errors by value where the
+test's `r` is 0 or 1 (the answer handed to the caller is `r` times
+an errno); and the modules' own models of the tests and the uses,
+loads of answer words nobody writes, would answer zero for ever in
+one program from one initial state, so each is a choice.
+IN, 2026-11-15: sys_stat, sys_faccessat and sys_readlinkat, with
+resolve and start_dir inside each (files/calls_vn.lean, 3031
+instructions; calls_vn_tab.lean; calls_vn_sim.lean). Proved, of
+every state the joined program reaches, any number of CPUs, SC and
+x86-TSO (no plain store: ReachT_storeFree, as vnode.lean's own):
+joined, joined_inv, vnode_count, file_count, freed_unnamed,
+held_live, and use_live (at each use of a vnode by a call, the vnode
+is not NULL, is the one reference in the CPU's hand, and its count
+is at least one).
 (X14, smaller model; taken, 2026-11-15; the owner's order of
 2026-11-14, "the
 dispatcher and calls_fd_tab by the build method": c21 did the

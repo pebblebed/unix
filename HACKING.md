@@ -272,7 +272,14 @@ What builds what
                                 bodies, and calls_fd_tso, those
                                 under x86-TSO, named in its lake
                                 build line), and
-                                vncall.lean (vncall_gen),
+                                vncall.lean (vncall_gen, with the
+                                proof-only calls_vn, calls_vn_tab
+                                and calls_vn_sim, the calls that
+                                take a vnode joined to vnode.lean's
+                                invariant, under SC and x86-TSO,
+                                named in its lake build line; the
+                                literals of calls_vn_tab are
+                                written by calls_vn_phi.py),
                                 fdtab.lean (fdtab_gen),
                                 cwdcall.lean (cwdcall_gen),
                                 fcntl.lean (fcntl_gen),
@@ -676,6 +683,13 @@ their lines here say: "Slow step theorems", below):
                                        store-free)
     files/vnode_inv            ~20   (the theorems; who writes a word,
                                        a table by decide +kernel)
+    files/calls_vn_tab         ~150 on a cloud container (the check
+                                       of every instruction of the
+                                       joined program against the pc
+                                       map, down the listing in chunks
+                                       with the map from a trie, and
+                                       three facts of regions of its
+                                       text; calls_vn_sim <10)
     files/vcount               ~20   (645 instructions; that the two
                                        modules' rounds are in it, moved,
                                        and every instruction of a kind

@@ -394,9 +394,9 @@ Relies on vncall_prims.h's contracts (calls.c: vn_resolve answers a
 vnode with one reference or NULL and the error, with every other
 reference it took dropped; the mode check reads its argument; the
 uses, stat_of and the mode tests, read a held vnode and touch no
-count). Not proved: the link to vnode.lean's invariant, so that
-vnode_count covers a CPU inside the call; resolve itself is
-resolve.lean's (below).
+count). The link to vnode.lean's invariant, so that vnode_count
+covers a CPU inside the call, is proved ("The calls joined to the
+vnode count", below); resolve itself is resolve.lean's (below).
 readlinkat takes an empty path itself before resolve is asked, as
 Linux's do_readlinkat looks it up from dirfd (grain c15; readlink_tr):
 ENOENT for AT_FDCWD (the cwd, a directory), EBADF with no file,
@@ -405,6 +405,18 @@ ENOENT for a file with no vnode (a pipe) or a vnode that is no link
 put exactly once, the vnode got is put exactly once, and resolve is
 asked exactly when the path is not empty. Relies besides on
 resolve_prims.h's resolve_path_empty and fdcall_prims.h's fd_file.
+
+The calls joined to the vnode count (files/calls_vn.lean,
+calls_vn_tab.lean, calls_vn_sim.lean; proof only; grain c22, by the
+construction of "The calls joined to the table"): in so far, sys_stat,
+sys_faccessat and sys_readlinkat, with resolve and start_dir inside
+each. Every state the joined program reaches is related to one
+vnode.lean's program reaches (joined), so vnode_count covers a CPU
+inside one of them, freed_unnamed holds inside a call or out, and
+at each use of a vnode by a call the vnode is in the CPU's hand,
+not NULL, with a count of at least one (use_live); the same under
+x86-TSO (the program has no plain store). The module's header has
+the bodies the calls are given.
 
 The calls on the descriptor table close, dup, dup2 and dup3
 (files/fdtab.lean -> fdtab.c; they were calls.c's, trusted) take the

@@ -27,7 +27,11 @@
 # and calls_fd_tso.lean, those under x86-TSO, named in its lake build
 # line), and the vnode
 # calls' (vncall.lean -> vncall.c: sys_stat, sys_faccessat,
-# sys_readlinkat), and the calls on
+# sys_readlinkat; the proof-only calls_vn.lean, calls_vn_tab.lean
+# and calls_vn_sim.lean, the calls that take a vnode joined to
+# vnode.lean's invariant, named in its lake build line; the
+# literals of calls_vn_tab.lean are written by calls_vn_phi.py),
+# and the calls on
 # the descriptor table (fdtab.lean -> fdtab.c: sys_close, sys_dup,
 # sys_dup2, sys_dup3), the calls on the working directory
 # (cwdcall.lean -> cwdcall.c: sys_getcwd, sys_chdir), sys_fcntl
@@ -171,8 +175,10 @@ $(FCGEN): fdcall.lean fdcall_gen.lean calls_fd.lean calls_fd_tab.lean calls_fd_s
 fdcall.c: $(FCGEN)
 	$(FCGEN) > $@.tmp && mv $@.tmp $@
 
-$(VCGEN): vncall.lean vncall_gen.lean $(MODEL) $(ROOT)/model/Seq.lean
-	cd $(ROOT) && $(LAKE) build vncall_gen
+$(VCGEN): vncall.lean vncall_gen.lean calls_vn.lean calls_vn_tab.lean calls_vn_sim.lean \
+          resolve.lean cwdcall.lean opencall.lean fdcall.lean pack.lean $(VNLEAN) \
+          $(MODEL) $(ROOT)/model/Seq.lean $(ROOT)/model/Sim.lean $(ROOT)/model/Trie.lean
+	cd $(ROOT) && $(LAKE) build vncall_gen files.calls_vn_sim
 
 vncall.c: $(VCGEN)
 	$(VCGEN) > $@.tmp && mv $@.tmp $@
