@@ -4189,7 +4189,8 @@ RULED by the owner, 2026-11-15: "Cap for now, batching as a
 responsiveness improvement. The applications we might want Punix
 to run may include real time." So (A) now, and (B) a row of its own
 afterwards (below, X12); the scope as written.
-X13 (smaller model; cut by the coordinating session 2026-11-15 from
+X13 (taken, 2026-11-15; smaller model; cut by the coordinating
+session 2026-11-15 from
 c20's second finding; FIRST: a panic a user program reaches, and a
 hole in the tests that hid it). (1) The kernel at the cap. Since
 X11c a user program that holds all THREADS_MAX places panics the
