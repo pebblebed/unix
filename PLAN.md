@@ -5884,6 +5884,53 @@ n1e), then "t: hello from go", exit 0. Left: n1c's exec limit for
 the programs that import crypto/rand; frames taken at the commit
 rather than at the touch, if a long-running Go heap needs it.
 (n1c, smaller model; taken, 2026-11-15)
+n1c done, 2026-11-15 (0b22237; its gate on the tree it was done on:
+make with no warning and every "matches" line, test/boot PASS,
+test/diff PASS; after the rebase onto n1b, lake build of exec_load,
+make NOCHECK=1, test/boot PASS and test/diff PASS, 16 programs, each
+on its first run). Landed: a PT_LOAD segment's memory past its file
+bytes (the .bss) is zero pages that take no frame at exec. Each maps
+one shared zero frame (proc/exec.c), copy-on-write when the segment
+is writable, so a page's first write gives it a frame of its own by
+the fork's fault path (vm/space.c, space_fault) and a read shares
+the zeros, as Linux's zero page does. The partial page where the
+file bytes end is zeroed past them, as before. EXEC_MAX_PAGES (4096)
+now bounds the frames exec makes: pages filled from the file, the
+tails, the stack. EXEC_ZERO_MAX_PAGES (65536, 256 MB) bounds the
+zero pages, since each still takes a page table's entry and a
+table-frame shortage panics in hal/mmu.c's table_below; otherwise a
+segment's memory size is bounded by the user half's addresses (it
+ends at or below the stack's base, proved). n1b landed eager commits
+(zeroed frames), not an untouched zero mapping; with one (a range
+the fault path fills, no entry until touched) the zero pages would
+switch to it and EXEC_ZERO_MAX_PAGES would go, leaving the addresses
+as the only bound. Proved (proc/exec_load.lean, re-emitted
+exec_load.c): the zero loop calls a new primitive, exec_zero_page,
+per page in place of exec_page_frame and exec_frame_zero; the
+listing is one instruction shorter, and every theorem keeps its
+statement at the renumbered pcs (no_wrap, ehdr_within, phdrs_within,
+field_index, fill_within, frame_page, now of the zero page at 115,
+tail_page, zero_tail, set_result, load_inv_tso). No theorem read
+EXEC_MAX_PAGES: only the docstrings did, as the bound that ends the
+loops, and those now say what each bound counts and that the loops'
+ending is said, not proved. exec_load_sim.py agrees, 100000 images.
+Trusted: exec_zero_page, exec_page_frame never returning the zero
+frame (it unmaps one there and makes a frame), and the zero frame
+written by nothing after its publication, held by a reference never
+dropped (arch/x86_64/INVARIANTS.md, "proc/exec.c"). Judges:
+user/t_bss.c (48 MB .bss and three pages and a part of data; reads
+and writes the first, middle and last pages; a fork's child writes
+an untouched page and the parent still reads zero) and
+user/t_bssexec.c (a child execs it, then init does), 8 and 18 lines
+in test/diff, agreeing with the reference kernel. Before the change,
+t_bss stopped at "panic: init: exec of /bin/t_bss failed: 12" and
+t_bssexec printed "t: child exit 112" and "t: execve failed, errno
+12". The timers probe (user/go/timers, go1.27.4) now runs past exec
+and, with n1b, past mallocinit; it stops at "syscall: 291 is not
+implemented", "runtime: epollcreate failed with 38", "fatal error:
+runtime: netpollinit failed" (n1d's), after 204 (n1e's). Left: the
+switch to an untouched zero mapping if vm/ gets one; a file page
+wholly past the file's end is still a zero page, not SIGBUS.
 (n1e, smaller model; taken, 2026-11-15)
 (n1g, smaller model; taken, 2026-11-15)
 (n1h, smaller model; taken, 2026-11-15)
