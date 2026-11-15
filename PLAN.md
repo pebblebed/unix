@@ -3327,7 +3327,7 @@ sleep-queue locks (the scheduler's core-lock classes) do not count
 against what the preempted or blocking thread holds: they sit below
 every lock of every layer, taken last and holding nothing while
 held but each other in their own order.
-X9 (smaller model; alone in concurrency/LOCKORDER, lockorder.c and
+X9 (taken, 2026-11-15) (smaller model; alone in concurrency/LOCKORDER, lockorder.c and
 .h): X2 redone under that rule. LOCKORDER says it in the owner's
 words, with which classes are the scheduler's (by their layer, not
 by a list that can go stale); the mixed check exempts exactly those
