@@ -5500,6 +5500,14 @@ theorem.
 TRUSTED (files/INVARIANTS.md, Readiness; syscall/INVARIANTS.md):
 poll_one's contract, and that sys_poll, sys_ppoll and poll_core hand
 the dispatcher's p and a1 to every scan unchanged.
+GATE: make (no warning, 63 "matches" lines), test/boot PASS,
+test/diff: the first run failed on sh alone, this kernel's log
+having "panic: space_destroy: a cpu has root 7d2c000 loaded" and
+its lines ending before "t: missing 1 1", "t: dev xxxxx 0" and
+"t: done"; sh alone three times and the whole run again passed.
+A space destroyed while a CPU still has its root loaded is vm's,
+not poll's (t_poll agreed in every run); owed to whoever holds
+vm/space.c.
 LEFT: nothing of the grain. Not done, as before c24: ppoll with
 nfds above the limit writes no time left (Linux's does, unless the
 timeout was zero).
