@@ -679,7 +679,10 @@ def check_unlent(s, n, stats):
 #            chain (162); w is then queued worse than it is lent, not
 #            better (lend_walk2_hop.lean's hopWin). It spans 136 to
 #            144, where the walker holds no chain. It excuses only
-#            a level worse than every warrant.
+#            a level worse than every warrant. Dropped
+#            (`drop=hopping`, 300 n=4 stall=0.01 exact=count): seed
+#            2012, step 56027, a walker at 99 that has lowered its
+#            loan to a thread still queued at the old level.
 #   counting E1 of w: a lender with t = w that has counted a loan to w
 #            (lent, 91, 97, 120, 126, 240, 246) and not yet shown it
 #            in the turnstile (tepri, inh: 92 to 93, 98, 121 to 122,

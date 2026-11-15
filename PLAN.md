@@ -5340,7 +5340,8 @@ line numbers moved).
 DECIDED by the owner, 2026-11-15: "Enrollment count it is." The
 walk becomes `epoch`'s.
 w12 (larger model; the owner's "lending change first", 2026-11-15;
-taken, 2026-11-15).
+done, 2026-11-15: 7a9103b, 278b7b0, 1364dd4, 3af0e0d; E1 stated and
+checked, its proof owed).
 The enrolment count in concurrency/lend_walk2.lean's program, as
 lend_walk2_sim.py's `epoch` variant has it (w11's paragraph says
 which nine instructions and which three jumps; no pc of the
@@ -5358,6 +5359,103 @@ and the old walk a variant. Whatever emitted C carries the walk
 follows the new text in the same landing; if no emitted program
 has the walk yet (PLAN, "G8", the lending calls in adaptive.lean),
 say so and change nothing emitted.
+What landed (2026-11-15; 7a9103b and 278b7b0 the program and the
+simulator, 1364dd4 the proofs, 3af0e0d E1 stated).
+(1) The program. lend_walk2.lean has two listings: `prog0`, the
+walk as it was (259 instructions, `prog0_eq`), and `prog`, the walk
+with the count (268, `prog_eq`), which is `prog0` with 34, 132 and
+151 made jumps, 103's target moved, and nine instructions appended
+at 259 to 267, as w11's paragraph has them. No pc of the original
+moved. Two things are not as `epoch` had them. The count's
+fetch-and-add at 259 writes the old count to a local of its own,
+`en`, not to `_`: `_` is a local `prog0` writes, and the proofs
+read `prog` as `prog0` by dropping the count's state. And 4, the
+test's `while (true)`, has a target never taken that was the end of
+`prog0`, 259; it is now the first appended pc, harmlessly.
+`prog_storeFree` holds of the new text as it stands: the count is
+written by a fetch-and-add, a locked instruction, never by a plain
+store, so the program still has none, a TSO run has empty buffers
+and is the SC run of its instructions, and the count needs no
+argument of its own under x86-TSO. It is incremented under its
+thread's lock's chain (right after on[self] = l); the walker's two
+reads of it are under x's chain and under l2's.
+The simulator's default is `prog`, read from the file; `noepoch`
+is `prog0` (and `keep` edits `prog0`). The header's must-fail and
+must-pass lines were rerun and their figures corrected (each still
+fails at the clause it is about, at another seed or step; `150 n=4
+stall=0.01` passes, the level clause in 10.9 million states, the
+hop's in 1.6 million, E1's invariant in 26.8 million). w10's seven
+E1 excesses are reproduced by `800 n=4 stall=0.01 exact=count
+transit deep hold=1 noepoch`, the first at seed 2125, step 32162.
+(2) The five invariants and the six theorems, of `prog`, under SC
+and x86-TSO: lend_walk2_epoch.lean (`four_reach`: Inv, Cov, Cnt,
+Lvl; `ep_reach`: Hop with them; `level_covers`, `level_quiet`,
+`pop_takes_best`, `quiet_covers`, `lent_queued`, `hop_travels`, and
+each `_tso`). Their form: the per-pc proofs stay proofs of `prog0`
+(namespace `Base`), and lend_walk2_view.lean reads a state of
+`prog` as a state of `prog0` (`seen`: an appended pc at the pc it
+stands for, 259 and 260 at 34, 261 at 35, 262 and 263 at 133, 264
+to 266 at 151, 267 at 152; the count's word and three locals
+dropped) and proves that a step of `prog` is, seen, no step, the
+step of `prog0`, or `leave`: at 265 with the count changed, a
+walker at 151 put at 152 though `m` is `l2`. That is the one step
+`prog0` cannot make; each invariant has a lemma across it
+(`inv_leave`, `cov_leave`, `cnt_leave`, `lvl_leave`, `hop_leave`).
+So the statements are those of lend_walk2_level.lean and
+lend_walk2_hop.lean with a CPU's pc read through `seenPc`, and one
+is stronger. The hop's invariant as it stood is NOT kept by
+`leave`: its witness, a walker on its way to raise the thread, is
+the walker `leave` ends. The true invariant has the witness fresh
+(the count of the thread as the walker read it, once it has), and
+then `leave` never ends a witness; `Base.Hop` takes that condition
+as a parameter (`True` for `prog0`). So `lent_queued`'s window is
+narrower than `hopWin` (any walker at 94 to 162 standing at b). The
+true window is `hopWit`: a walker that lent to that thread at b, at
+or below the level b lends, at 94 to 133, or at 134 to 162 with the
+thread still enrolled on the lock the walker read, and, once the
+walker has read the thread's count (262), the count unchanged.
+`lent_queued_pc` is the old statement, which follows.
+Not carried: lend_walk2_scan.lean's run theorems (`scan_bounds`,
+`scan_covers`) are of `prog0`'s runs; the scan's pcs are untouched
+by the count and its invariant `TS` is carried, but a run of `prog`
+is not a run of `prog0`. Owed, small.
+(3) E1: lend_walk2_exact.lean states it from the simulator's
+clause (`exact_failing`, `exact_windows`, `better`: enrolled, at
+58 to 174, queued at the base or at a level a turnstile lends it
+now, unless a lender is `counting` for it, or a walker is `hopping`
+for it and it is queued no better than every warrant; w9's third
+window, `raising`, is E2's). NOT PROVED. Landed as w5 left its
+clause (3): the invariant it would be proved by, `Exact` (the
+header says each clause and why it should be inductive), the
+theorem that the invariant gives E1 (`e1_of_exact`), and the
+invariant checked at every step by the simulator (`X.<clause>`,
+on by default: it held in 26.8 million states of `150 n=4
+stall=0.01` and 27.4 million of `200 n=4 stall=0.01 deep hold=1
+exact=count transit`, where E1 had no excess and the comparison
+ended 120 walks). It fails of `prog0` where E1 does (`noepoch
+e1inv`, seed 2125, step 32162, pc 162: `X.queued`). `drop=counting`
+shows that window is needed (seed 2055, step 36065). Owed: the
+proof, a seventh invariant over `prog0` by lend_walk2_hop.lean's
+method with `leave`'s lemma; it reads Cnt (a count read at 48 that
+differs from `back` is a loan standing or one lowered since) and
+Hop's witness.
+(4) Nothing emitted carries the walk: adaptive.lean's block and
+release make no lending call, no generated C has the walk's text,
+and no Guarantees.lean row cites the family. Nothing emitted
+changed. What G8 must now carry, beside the walk: a word in the
+thread for its enrolment count (`ep`), beside the word that says
+which lock it sleeps on; one locked increment of it in the block
+path, right after that word is written and under the same chain
+lock, before the turnstile is read; in the walker, a read of the
+count of the thread it lent to before it reads which lock that
+thread sleeps on (so before it lets go of the first chain lock), a
+second read after its re-read under the next lock's chain, and the
+raise only if the two are equal and the re-read matched; otherwise
+it lets the chain go and ends, as it does on a mismatch. The model's
+count is a natural number. An emitted word wraps, and the
+comparison is then wrong only if the thread enrols a whole wrap of
+times between a walker's two reads: G8 states that as its
+assumption or bounds it. For the owner.
 w6, mechanical, a smaller model's (done, 2026-11-12, 7c8f99b), when the owner has confirmed the
 release (PROVISIONAL until then): delete the first family
 (concurrency/lend_walk.lean, lend_walk_inv.lean, lend_walk_step.lean,
