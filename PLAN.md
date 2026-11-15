@@ -2872,7 +2872,8 @@ proves the same theorems of it under x86-TSO with no discipline
 assumed. A disciplined bridge would carry the weaker statement of
 the smaller program; it is worth its cost only if a second program
 needs a discipline under model/Switch.lean's machine.
-(9) (cut by the coordinating session 2026-11-15 from X11c's
+(9) [taken, 2026-11-15] (cut by the coordinating session
+2026-11-15 from X11c's
 finding; smaller model with care, by the script that renumbered
 thread_alloc's family) life2.lean over the capped allocation.
 threads/life2.lean builds its program from thread_alloc.lean's
