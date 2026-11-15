@@ -570,4 +570,16 @@ theorem scan_bounds_tso (hn : n ≤ NTHREADS) {T0 : SysT n} (hr0 : ReachT prog0 
 /-- info: 'Concurrency.LendWalk2.Base.scan_bounds_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms scan_bounds_tso
 
+/-- `TS` across the walk's end at the count's comparison
+(lend_walk2.lean's `leave`). -/
+theorem ts_leave (h : TS s) (k : Fin n) (hp : (s.cpu k).pc = 151) : TS (leave s k) := by
+  intro c
+  have hc : (leave s k).cpu c = upd s.cpu k { s.cpu k with pc := 152 } c := rfl
+  rw [hc]
+  by_cases e : c = k
+  · subst e; rw [upd_same]; intro h1 h2
+    have h3 : (152 : Nat) ≤ 56 := h2
+    omega
+  · rw [upd_ne _ _ _ _ e]; exact h c
+
 end Concurrency.LendWalk2.Base

@@ -350,7 +350,8 @@ Map of the source tree:
                          `prog0`, a pause, or the walk's end at the
                          count's comparison
       lend_walk2_inv.lean, lend_walk2_step.lean
-                         prog0's invariant, and across a step
+                         prog0's invariant, and across a step (this
+                         and the five below are of `prog0`)
       lend_walk2_cover.lean the invariant and what a hop leaves lent
                          of every reachable state: lock order, hop
                          bound, a wake finds its thread BLOCKED, a
@@ -369,6 +370,9 @@ Map of the source tree:
                          and, itself asleep, is queued at least at
                          what it is lent, but for a walker between
                          its lend and its raise
+      lend_walk2_epoch.lean the five invariants and those theorems
+                         of `prog`, the walk with the count, under
+                         SC and x86-TSO
       turnstile2.lean    the turnstile with its queue by priority
                          level: the program only, a checkpoint.
                          Nothing proved or emitted yet

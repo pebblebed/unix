@@ -1286,4 +1286,15 @@ theorem pop_takes_best_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog0 
 /-- info: 'Concurrency.LendWalk2.Base.pop_takes_best_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms pop_takes_best_tso
 
+/-- The level invariant across the walk's end at the count's
+comparison (lend_walk2.lean's `leave`). -/
+theorem lvl_leave (hI : Inv s) (h : Lvl s) (k : Fin n) (hp : (s.cpu k).pc = 151) :
+    Lvl (leave s k) := by
+  have hk := h.cpu k
+  unfold leave
+  lv_fin hp
+
+/-- info: 'Concurrency.LendWalk2.Base.lvl_leave' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lvl_leave
+
 end Concurrency.LendWalk2.Base

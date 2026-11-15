@@ -1230,4 +1230,15 @@ theorem lends_to_cand_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog0 (
 /-- info: 'Concurrency.LendWalk2.Base.lends_to_cand_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms lends_to_cand_tso
 
+/-- The cover across the walk's end at the count's comparison
+(lend_walk2.lean's `leave`). -/
+theorem cov_leave (hI : Inv s) (h : Cov s) (k : Fin n) (hp : (s.cpu k).pc = 151) :
+    Cov (leave s k) := by
+  have hk := h.cpu k
+  unfold leave
+  cv_fin hp
+
+/-- info: 'Concurrency.LendWalk2.Base.cov_leave' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms cov_leave
+
 end Concurrency.LendWalk2.Base

@@ -213,6 +213,7 @@ roots = [
   "concurrency.lend_walk2_scan",
   "concurrency.lend_walk2_level",
   "concurrency.lend_walk2_hop",
+  "concurrency.lend_walk2_epoch",
   "concurrency.turnstile",
   "concurrency.turnstile2",
   "concurrency.turnstile2_inv",

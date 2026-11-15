@@ -39,7 +39,8 @@ read as 0 (model/Refine.lean's `absS`).
     lent to has enrolled afresh. This is the one step of `prog` that
     `prog0` cannot make, and each invariant of `prog0` is proved
     across it by itself (`Base.inv_leave`, `cov_leave`, `cnt_leave`,
-    `lvl_leave`, and the hop's in lend_walk2_epoch.lean).
+    `lvl_leave`, and `hop_leave`, whose witness
+    lend_walk2_epoch.lean keeps fresh).
 
 So an invariant of `prog0`'s states that every step of `prog0` and
 `leave` keep holds of `seen s` for every state `s` that `prog`
@@ -228,6 +229,22 @@ theorem seen_step (s : Sys n) (k : Fin n) (v : Nat) :
       have hnone : prog[(s.cpu k).pc]? = none := by
         rw [List.getElem?_eq_none_iff, prog_length]; omega
       rw [step_none hnone]
+
+set_option maxRecDepth 100000 in
+/-- The count's fetch-and-add and the walker's first read of it
+change nothing `prog0` has. -/
+theorem stut_tbl : allPcs prog 268 (fun p => !(p == 259 || p == 262))
+    (fun p ins => stutterOK cm p ins) = true := by
+  rw [prog_eq]; decide +kernel
+
+/-- So, seen, they are no step. -/
+theorem seen_count (s : Sys n) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 259 ∨ (s.cpu k).pc = 262) : seen (step prog s k v) = seen s := by
+  have hlt : (s.cpu k).pc < 268 := by omega
+  have hx : (!((s.cpu k).pc == 259 || (s.cpu k).pc == 262)) = false := by
+    rcases hp with h | h <;> simp [h]
+  obtain ⟨ins, hi, hok⟩ := allPcs_get stut_tbl hlt hx
+  exact stutter_sound cm hi hok
 
 /-- An invariant of `prog0`'s states that every step of `prog0` and
 `leave` keep holds, seen, of every state `prog` reaches. `Q` is what

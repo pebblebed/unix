@@ -459,26 +459,35 @@ requeue of a thread whose level changes (the scan it will use,
 lend_epri, is in: "Lending record", above). The walk is proved as a
 model, not yet emitted or called (concurrency/lend_walk2.lean: the
 blocker's walk and the release that wakes one, the turnstile's queue
-a scan of the threads). Of every reachable state of that program,
-under SC and x86-TSO: the level a lock's turnstile lends is at least
+a scan of the threads; a word per thread counts its enrolments, and
+a walker raises the thread it lent to only if that count is as it
+read it before it let go of the first chain lock: `prog`. The
+per-pc proofs are of the walk without the count, `prog0`, and are
+carried to `prog` by a pc map, concurrency/lend_walk2_view.lean and
+lend_walk2_epoch.lean, whose theorems these are, a CPU's pc read
+through `seenPc`). Of every reachable state of that program, under
+SC and x86-TSO: the level a lock's turnstile lends is at least
 as good as the level at which each thread asleep on the lock is
 queued, whenever the turnstile lends and neither of two windows is
 open on the lock, both inside its chain lock's section (a blocker or
 a walker holding the chain that has not finished lending there; a
 walker that has raised one of the lock's sleepers and not yet lent
 there), so whenever no chain lock is held on it
-(concurrency/lend_walk2_level.lean, level_covers, level_quiet); and
+(level_covers, level_quiet); and
 the thread a release pops is queued at least as well as every thread
 enrolled on the lock (pop_takes_best). With no chain lock held on a
 lock whose turnstile lends, the thread lent to has an effective
 priority, by the counts, at least as good as every sleeper's level
-(concurrency/lend_walk2_hop.lean, quiet_covers); and a thread that a
+(quiet_covers); and a thread that a
 turnstile lends to and that is itself asleep on a lock is queued
 there at least as well as what it is lent, so the level has gone one
-lock up the chain, whenever no walker is between its lend at the
-first lock and its raise of that thread under the next lock's chain
-(lent_queued, hop_travels). That window is the walk's shape, hand
-over hand: on a lock that is not the walker's own it lets go of one
+lock up the chain, whenever no walker that lent to that thread at the
+first lock is on its way to raise it under the next lock's chain:
+between its lend and its raise, the thread still enrolled where the
+walker read it and its enrolment count as the walker read it
+(lent_queued, hop_travels; the window `hopWit`. A walker whose
+thread has enrolled afresh is no excuse: it will not raise). That
+window is the walk's shape, hand over hand: on a lock that is not the walker's own it lets go of one
 chain lock before it holds the next, and for those instructions the
 owner is lent a level it is not yet queued at; "no chain lock held"
 does not exclude it (concurrency/lend_walk2_sim.py, `hopquiet`).

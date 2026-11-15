@@ -95,10 +95,19 @@ def HopWit (on tep : Nat → Nat) (c : Cpu) (b o : Nat) : Prop :=
       c.pc = 162) ∧ c.l "l2" = on o) ∨
    (c.pc = 151 ∧ c.l "l2" = on o ∧ c.l "m" = c.l "l2"))
 
-def Hop {n : Nat} (s : Sys n) : Prop :=
+/-- The fifth invariant. `F c o` is a condition on the witness that
+the caller chooses and keeps: `True` for this program
+(`reach_hop`); for the walk with the enrolment count, that the count
+of `o` is as walker `c` read it, once it has
+(lend_walk2_epoch.lean's `Fresh`). The step theorem asks of it only
+that it survive a step (`hFa`, `hFk`) and hold of a walker that has
+just lent (`hFn`: a step from a pc before 132). -/
+def Hop {n : Nat} (F : Fin n → Nat → Prop) (s : Sys n) : Prop :=
   ∀ b (j : Fin n), s.g "inh" b = j.val + 1 → s.g "on" (j.val + 1) ≠ 0 →
     Direct (s.g "tpri") (s.g "lent") (s.cpu j) (j.val + 1) (s.g "tepri" b) ∨
-    ∃ c : Fin n, HopWit (s.g "on") (s.g "tepri") (s.cpu c) b (j.val + 1)
+    ∃ c : Fin n, HopWit (s.g "on") (s.g "tepri") (s.cpu c) b (j.val + 1) ∧ F c (j.val + 1)
+
+variable {F F' : Fin n → Nat → Prop}
 
 /-- The window of (2): a walker between its lend at `b` and its raise
 of the thread it lent to. -/
@@ -162,10 +171,13 @@ theorem wit_ne (hI : Inv s) {k j : Fin n} (hp : 134 ≤ (s.cpu k).pc ∧ (s.cpu 
 lends to an enrolled thread after the step, either the clause is
 shown afresh, or the pair was there before and what its clause rested
 on carries across. -/
-theorem Hop.wr (h : Hop s) (k : Fin n) (c' : Cpu) (g' : Store)
+theorem Hop.wr (h : Hop F s) (k : Fin n)
+    (hFa : ∀ c o, c ≠ k → F c o → F' c o) (hFk : ∀ o, F k o → F' k o)
+    (hFn : (s.cpu k).pc ≤ 131 → ∀ o, F' k o)
+    (c' : Cpu) (g' : Store)
     (hm : ∀ b (j : Fin n), g' "inh" b = j.val + 1 → g' "on" (j.val + 1) ≠ 0 →
       (Direct (g' "tpri") (g' "lent") (upd s.cpu k c' j) (j.val + 1) (g' "tepri" b) ∨
-        HopWit (g' "on") (g' "tepri") c' b (j.val + 1)) ∨
+        (HopWit (g' "on") (g' "tepri") c' b (j.val + 1) ∧ (s.cpu k).pc ≤ 131)) ∨
       (s.g "inh" b = j.val + 1 ∧ s.g "on" (j.val + 1) ≠ 0 ∧
         (Direct (s.g "tpri") (s.g "lent") (s.cpu j) (j.val + 1) (s.g "tepri" b) →
           Direct (g' "tpri") (g' "lent") (upd s.cpu k c' j) (j.val + 1) (g' "tepri" b)) ∧
@@ -174,28 +186,31 @@ theorem Hop.wr (h : Hop s) (k : Fin n) (c' : Cpu) (g' : Store)
         (HopWit (s.g "on") (s.g "tepri") (s.cpu k) b (j.val + 1) →
           HopWit (g' "on") (g' "tepri") c' b (j.val + 1) ∨
           Direct (g' "tpri") (g' "lent") (upd s.cpu k c' j) (j.val + 1) (g' "tepri" b)))) :
-    Hop { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
+    Hop F' { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
   intro b j hi hon
   replace hi : g' "inh" b = j.val + 1 := hi
   replace hon : g' "on" (j.val + 1) ≠ 0 := hon
   show Direct (g' "tpri") (g' "lent") (upd s.cpu k c' j) (j.val + 1) (g' "tepri" b) ∨
-    ∃ c : Fin n, HopWit (g' "on") (g' "tepri") (upd s.cpu k c' c) b (j.val + 1)
-  rcases hm b j hi hon with (d | w) | ⟨e1, e2, f1, f2, f3⟩
+    ∃ c : Fin n, HopWit (g' "on") (g' "tepri") (upd s.cpu k c' c) b (j.val + 1) ∧ F' c (j.val + 1)
+  rcases hm b j hi hon with (d | ⟨w, hlt⟩) | ⟨e1, e2, f1, f2, f3⟩
   · exact Or.inl d
-  · exact Or.inr ⟨k, by rw [upd_same]; exact w⟩
-  · rcases h b j e1 e2 with d | ⟨c, w⟩
+  · exact Or.inr ⟨k, by rw [upd_same]; exact w, hFn hlt _⟩
+  · rcases h b j e1 e2 with d | ⟨c, w, hf⟩
     · exact Or.inl (f1 d)
     · by_cases e : c = k
-      · rw [e] at w
+      · rw [e] at w hf
         rcases f3 w with a | a
-        · exact Or.inr ⟨k, by rw [upd_same]; exact a⟩
+        · exact Or.inr ⟨k, by rw [upd_same]; exact a, hFk _ hf⟩
         · exact Or.inl a
-      · exact Or.inr ⟨c, by rw [upd_ne _ _ _ _ e]; exact f2 c e w⟩
+      · exact Or.inr ⟨c, by rw [upd_ne _ _ _ _ e]; exact f2 c e w, hFa c _ e hf⟩
 
 /-- A step that writes the lending words of one lock `B` only, and
 neither an `on` word nor a level: the other locks' clauses carry, and
 `B`'s is shown afresh. -/
-theorem Hop.wrB (h : Hop s) (k : Fin n) (c' : Cpu) (g' : Store) (B : Nat)
+theorem Hop.wrB (h : Hop F s) (k : Fin n)
+    (hFa : ∀ c o, c ≠ k → F c o → F' c o) (hFk : ∀ o, F k o → F' k o)
+    (hFn : (s.cpu k).pc ≤ 131 → ∀ o, F' k o)
+    (c' : Cpu) (g' : Store) (B : Nat)
     (hon : g' "on" = s.g "on") (htp : g' "tpri" = s.g "tpri")
     (hi : ∀ y, y ≠ B → g' "inh" y = s.g "inh" y)
     (ht : ∀ y, y ≠ B → g' "tepri" y = s.g "tepri" y)
@@ -207,9 +222,9 @@ theorem Hop.wrB (h : Hop s) (k : Fin n) (c' : Cpu) (g' : Store) (B : Nat)
       HopWit (s.g "on") (s.g "tepri") c' b o)
     (hB : ∀ j : Fin n, g' "inh" B = j.val + 1 → s.g "on" (j.val + 1) ≠ 0 →
       Direct (s.g "tpri") (g' "lent") (upd s.cpu k c' j) (j.val + 1) (g' "tepri" B) ∨
-      HopWit (s.g "on") (g' "tepri") c' B (j.val + 1)) :
-    Hop { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
-  refine h.wr k c' g' (fun b j hi' hon' => ?_)
+      (HopWit (s.g "on") (g' "tepri") c' B (j.val + 1) ∧ (s.cpu k).pc ≤ 131)) :
+    Hop F' { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
+  refine h.wr k hFa hFk hFn c' g' (fun b j hi' hon' => ?_)
   rw [hon] at hon'
   rw [hon, htp]
   by_cases hb : b = B
@@ -224,7 +239,10 @@ theorem Hop.wrB (h : Hop s) (k : Fin n) (c' : Cpu) (g' : Store) (B : Nat)
     · rw [upd_ne _ _ _ _ e]; exact d.mono hl
 
 /-- A step that writes none of the four words. -/
-theorem Hop.keep (h : Hop s) (k : Fin n) (c' : Cpu) (g' : Store)
+theorem Hop.keep (h : Hop F s) (k : Fin n)
+    (hFa : ∀ c o, c ≠ k → F c o → F' c o) (hFk : ∀ o, F k o → F' k o)
+    (hFn : (s.cpu k).pc ≤ 131 → ∀ o, F' k o)
+    (c' : Cpu) (g' : Store)
     (hon : g' "on" = s.g "on") (htp : g' "tpri" = s.g "tpri")
     (hi : g' "inh" = s.g "inh") (ht : g' "tepri" = s.g "tepri")
     (hl : ∀ i, s.g "lent" i ≤ g' "lent" i)
@@ -233,8 +251,8 @@ theorem Hop.keep (h : Hop s) (k : Fin n) (c' : Cpu) (g' : Store)
       Direct (s.g "tpri") (g' "lent") c' (k.val + 1) (s.g "tepri" b))
     (hW : ∀ b o, s.g "on" o ≠ 0 → HopWit (s.g "on") (s.g "tepri") (s.cpu k) b o →
       HopWit (s.g "on") (s.g "tepri") c' b o) :
-    Hop { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
-  refine h.wr k c' g' (fun b j hi' hon' => Or.inr ?_)
+    Hop F' { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
+  refine h.wr k hFa hFk hFn c' g' (fun b j hi' hon' => Or.inr ?_)
   rw [hon] at hon'
   rw [hi] at hi'
   rw [hon, htp, ht]
@@ -285,7 +303,7 @@ macro "lent_c" : tactic => `(tactic| (
 
 set_option hygiene false in
 macro "hp_fin " hp:ident : tactic => `(tactic| (
-  refine Hop.keep h k _ _ (by first | rfl | (funext y; simp [Store.set_def]))
+  refine Hop.keep h k hFa hFk hFn _ _ (by first | rfl | (funext y; simp [Store.set_def]))
     (by first | rfl | (funext y; simp [Store.set_def]))
     (by first | rfl | (funext y; simp [Store.set_def]))
     (by first | rfl | (funext y; simp [Store.set_def])) (by lent_c) ?_
@@ -307,9 +325,12 @@ macro "hb_k " hp:ident : tactic => `(tactic| (
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
-theorem hop_step_0_59 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (hN : Cnt s) (hT : TS s) (h : Hop s)
-    (k : Fin n) (v : Nat) (hlo : 0 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 59) :
-    Hop (step prog0 s k v) := by
+theorem hop_step_0_59 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (hN : Cnt s) (hT : TS s) (h : Hop F s)
+    (k : Fin n) (v : Nat)
+    (hFa : ∀ c o, c ≠ k → F c o → F' c o) (hFk : ∀ o, F k o → F' k o)
+    (hFn : (s.cpu k).pc ≤ 131 → ∀ o, F' k o)
+    (hlo : 0 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 59) :
+    Hop F' (step prog0 s k v) := by
   have hik := hI.cpu k
   have hck := hC.cpu k
   have hlk := hL.cpu k
@@ -368,7 +389,7 @@ theorem hop_step_0_59 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (hN : Cnt s) (hT : 
       have := (hik.asleepAbove (by rw [hid]; exact hne)).1
       unfold blocking at this; omega
     step_simp hp prog0_eq
-    refine h.wr k _ _ (fun b j hi hon => ?_)
+    refine h.wr k hFa hFk hFn _ _ (fun b j hi hon => ?_)
     rw [Store.set_other _ _ _ _ "tpri" (by decide), Store.set_other _ _ _ _ "lent" (by decide), Store.set_other _ _ _ _ "tepri" (by decide)]
     by_cases e : j = k
     · refine Or.inl (Or.inl ?_)
@@ -391,7 +412,7 @@ theorem hop_step_0_59 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (hN : Cnt s) (hT : 
   · hp_k hp   -- 40
   · have hts := hck.tsL (by omega)   -- 41
     step_simp hp prog0_eq
-    refine h.wrB k _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
+    refine h.wrB k hFa hFk hFn _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy]) (by lent_c) ?_ ?_ ?_
     · intro b hbB hb hd; dr_close hp
     · intro b o hbB ho hw
@@ -455,7 +476,7 @@ theorem hop_step_0_59 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (hN : Cnt s) (hT : 
   · have hself := hik.self (by omega)   -- 57
     have hid := hI.ids k
     step_simp hp prog0_eq
-    refine h.wr k _ _ (fun b j hi hon => Or.inr ⟨by simpa [Store.set_def] using hi,
+    refine h.wr k hFa hFk hFn _ _ (fun b j hi hon => Or.inr ⟨by simpa [Store.set_def] using hi,
       by simpa [Store.set_def] using hon, fun d => ?_, fun c _ w =>
         w.congr (by simp [Store.set_def]) (by simp [Store.set_def]), fun w => ?_⟩)
     · rw [Store.set_other _ _ _ _ "lent" (by decide), Store.set_other _ _ _ _ "tepri" (by decide)]
@@ -473,9 +494,12 @@ theorem hop_step_0_59 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (hN : Cnt s) (hT : 
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
-theorem hop_step_59_99 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
-    (k : Fin n) (v : Nat) (hlo : 59 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 99) :
-    Hop (step prog0 s k v) := by
+theorem hop_step_59_99 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop F s)
+    (k : Fin n) (v : Nat)
+    (hFa : ∀ c o, c ≠ k → F c o → F' c o) (hFk : ∀ o, F k o → F' k o)
+    (hFn : (s.cpu k).pc ≤ 131 → ∀ o, F' k o)
+    (hlo : 59 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 99) :
+    Hop F' (step prog0 s k v) := by
   have hik := hI.cpu k
   have hck := hC.cpu k
   have hlk := hL.cpu k
@@ -534,7 +558,7 @@ theorem hop_step_59_99 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
   · have hts := hck.tsX (by omega)   -- 92
     have h0 := hck.none (by omega)
     step_simp hp prog0_eq
-    refine h.wrB k _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
+    refine h.wrB k hFa hFk hFn _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy]) (by lent_c) ?_ ?_ ?_
     · intro b hbB hb hd; dr_close hp
     · intro b o hbB ho hw
@@ -545,14 +569,14 @@ theorem hop_step_59_99 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
     have hto := hck.tO (by omega)
     have hte := hck.tepEq (by omega)
     step_simp hp prog0_eq
-    refine h.wrB k _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
+    refine h.wrB k hFa hFk hFn _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy]) (by lent_c) ?_ ?_ ?_
     · intro b hbB hb hd; dr_close hp
     · intro b o hbB ho hw
       simp [HopWit, hp, upd_apply] at hw ⊢ <;> first | exact hw | omega
     · intro j hi hon
       have ho : (s.cpu k).l "o" = j.val + 1 := by simpa [Store.set_def, hts, hto] using hi
-      refine Or.inr ?_
+      refine Or.inr ⟨?_, by omega⟩
       unfold HopWit
       exact ⟨by simp [upd_apply], by simpa [upd_apply] using ho, by simp [Store.set_def, upd_apply, hte],
         Or.inl ⟨by simp [hp], by simp [hp]⟩⟩
@@ -565,14 +589,14 @@ theorem hop_step_59_99 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
   · have hts := hck.tsX (by omega)   -- 98
     have hm := hck.mine (by omega)
     step_simp hp prog0_eq
-    refine h.wrB k _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
+    refine h.wrB k hFa hFk hFn _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy]) (by lent_c) ?_ ?_ ?_
     · intro b hbB hb hd; dr_close hp
     · intro b o hbB ho hw
       simp [HopWit, hp, upd_apply] at hw ⊢ <;> first | exact hw | omega
     · intro j hi hon
       have ho : (s.cpu k).l "o" = j.val + 1 := by rw [← hm]; simpa [Store.set_def] using hi
-      refine Or.inr ?_
+      refine Or.inr ⟨?_, by omega⟩
       unfold HopWit
       exact ⟨by simp [upd_apply], by simpa [upd_apply] using ho, by simp [Store.set_def, upd_apply, hts],
         Or.inl ⟨by simp [hp], by simp [hp]⟩⟩
@@ -580,9 +604,12 @@ theorem hop_step_59_99 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
-theorem hop_step_99_140 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
-    (k : Fin n) (v : Nat) (hlo : 99 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 140) :
-    Hop (step prog0 s k v) := by
+theorem hop_step_99_140 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop F s)
+    (k : Fin n) (v : Nat)
+    (hFa : ∀ c o, c ≠ k → F c o → F' c o) (hFk : ∀ o, F k o → F' k o)
+    (hFn : (s.cpu k).pc ≤ 131 → ∀ o, F' k o)
+    (hlo : 99 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 140) :
+    Hop F' (step prog0 s k v) := by
   have hik := hI.cpu k
   have hck := hC.cpu k
   have hlk := hL.cpu k
@@ -604,7 +631,7 @@ theorem hop_step_99_140 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
   · hp_k hp   -- 108
   · have hts := hck.tsX (by omega)   -- 109
     step_simp hp prog0_eq
-    refine h.wrB k _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
+    refine h.wrB k hFa hFk hFn _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy]) (by lent_c) ?_ ?_ ?_
     · intro b hbB hb hd; dr_close hp
     · intro b o hbB ho hw
@@ -629,7 +656,7 @@ theorem hop_step_99_140 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
   · have hts := hck.tsX (by omega)   -- 121
     have h0 := hck.none (by omega)
     step_simp hp prog0_eq
-    refine h.wrB k _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
+    refine h.wrB k hFa hFk hFn _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy]) (by lent_c) ?_ ?_ ?_
     · intro b hbB hb hd; dr_close hp
     · intro b o hbB ho hw
@@ -640,14 +667,14 @@ theorem hop_step_99_140 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
     have hto := hck.tO (by omega)
     have hte := hck.tepEq (by omega)
     step_simp hp prog0_eq
-    refine h.wrB k _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
+    refine h.wrB k hFa hFk hFn _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy]) (by lent_c) ?_ ?_ ?_
     · intro b hbB hb hd; dr_close hp
     · intro b o hbB ho hw
       simp [HopWit, hp, upd_apply] at hw ⊢ <;> first | exact hw | omega
     · intro j hi hon
       have ho : (s.cpu k).l "o" = j.val + 1 := by simpa [Store.set_def, hts, hto] using hi
-      refine Or.inr ?_
+      refine Or.inr ⟨?_, by omega⟩
       unfold HopWit
       exact ⟨by simp [upd_apply], by simpa [upd_apply] using ho, by simp [Store.set_def, upd_apply, hte],
         Or.inl ⟨by simp [hp], by simp [hp]⟩⟩
@@ -664,7 +691,7 @@ theorem hop_step_99_140 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
   · hp_k hp   -- 131
   · hp_k hp   -- 132
   · step_simp hp prog0_eq   -- 133
-    refine Hop.keep h k _ _ rfl rfl rfl rfl (by lent_c) ?_ (fun b o ho hw => ?_)
+    refine Hop.keep h k hFa hFk hFn _ _ rfl rfl rfl rfl (by lent_c) ?_ (fun b o ho hw => ?_)
     · intro b hb hd; dr_close hp
     · obtain ⟨w1, w2, w3, w4⟩ := hw
       unfold HopWit
@@ -679,7 +706,7 @@ theorem hop_step_99_140 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
   · hp_k hp   -- 138
   · hb_k hp   -- 139
     · have h0 : (s.cpu k).l "l2" = 0 := by simpa using hc
-      refine Hop.keep h k _ _ rfl rfl rfl rfl (by lent_c) ?_ (fun b o ho hw => ?_)
+      refine Hop.keep h k hFa hFk hFn _ _ rfl rfl rfl rfl (by lent_c) ?_ (fun b o ho hw => ?_)
       · intro b hb hd; dr_close hp
       · exfalso; obtain ⟨_, _, _, w4⟩ := hw; rcases w4 with a | a | a <;> omega
     · hp_fin hp
@@ -687,9 +714,12 @@ theorem hop_step_99_140 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
-theorem hop_step_140_200 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
-    (k : Fin n) (v : Nat) (hlo : 140 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 200) :
-    Hop (step prog0 s k v) := by
+theorem hop_step_140_200 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop F s)
+    (k : Fin n) (v : Nat)
+    (hFa : ∀ c o, c ≠ k → F c o → F' c o) (hFk : ∀ o, F k o → F' k o)
+    (hFn : (s.cpu k).pc ≤ 131 → ∀ o, F' k o)
+    (hlo : 140 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 200) :
+    Hop F' (step prog0 s k v) := by
   have hik := hI.cpu k
   have hck := hC.cpu k
   have hlk := hL.cpu k
@@ -708,7 +738,7 @@ theorem hop_step_140_200 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
   · hp_k hp   -- 148
   · hp_k hp   -- 149
   · step_simp hp prog0_eq   -- 150
-    refine Hop.keep h k _ _ rfl rfl rfl rfl (by lent_c) ?_ (fun b o ho hw => ?_)
+    refine Hop.keep h k hFa hFk hFn _ _ rfl rfl rfl rfl (by lent_c) ?_ (fun b o ho hw => ?_)
     · intro b hb hd; dr_close hp
     · obtain ⟨w1, w2, w3, w4⟩ := hw
       have hl2 : (s.cpu k).l "l2" = s.g "on" o := by rcases w4 with a | a | a <;> omega
@@ -717,7 +747,7 @@ theorem hop_step_140_200 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
         Or.inr (Or.inr ⟨by simp [hp], by simpa [upd_apply] using hl2, by simp [upd_apply, w2, hl2]⟩)⟩
   · hb_k hp   -- 151
     · have hm : (s.cpu k).l "m" ≠ (s.cpu k).l "l2" := by simpa using hc
-      refine Hop.keep h k _ _ rfl rfl rfl rfl (by lent_c) ?_ (fun b o ho hw => ?_)
+      refine Hop.keep h k hFa hFk hFn _ _ rfl rfl rfl rfl (by lent_c) ?_ (fun b o ho hw => ?_)
       · intro b hb hd; dr_close hp
       · exfalso; obtain ⟨_, _, _, w4⟩ := hw; rcases w4 with a | a | a <;> omega
     · hp_fin hp
@@ -730,7 +760,7 @@ theorem hop_step_140_200 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
     hb_k hp
     · hp_fin hp
     · have hqp : ¬ (s.cpu k).l "p" < (s.cpu k).l "q" := fun hlt => hc (decide_eq_true hlt)
-      refine h.wr k _ _ (fun b j hi hon => Or.inr ⟨hi, hon, fun d => ?_, fun c _ w => w, fun w => Or.inr ?_⟩)
+      refine h.wr k hFa hFk hFn _ _ (fun b j hi hon => Or.inr ⟨hi, hon, fun d => ?_, fun c _ w => w, fun w => Or.inr ?_⟩)
       · by_cases e : j = k
         · rw [e, upd_same]; rw [e] at d
           exact Direct.of_out (by simp) (fun _ => d.queued (by omega))
@@ -751,7 +781,7 @@ theorem hop_step_140_200 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
     have hq := hlk.qO (Or.inr (Or.inr hp))
     have hpq := hlk.pLtQ (Or.inr hp)
     step_simp hp prog0_eq
-    refine h.wr k _ _ (fun b j hi hon => ?_)
+    refine h.wr k hFa hFk hFn _ _ (fun b j hi hon => ?_)
     have hon' : s.g "on" (j.val + 1) ≠ 0 := by simpa [Store.set_def] using hon
     refine Or.inr ⟨by simpa [Store.set_def] using hi, hon', fun d => ?_, fun c _ w =>
       w.congr (by simp [Store.set_def]) (by simp [Store.set_def]), fun w => Or.inr ?_⟩
@@ -790,7 +820,7 @@ theorem hop_step_140_200 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
     have hid := hI.ids k
     have hw0 : s.g "on" (k.val + 1) = 0 := by have := hik.woke (by omega); rwa [hid] at this
     step_simp hp prog0_eq
-    refine Hop.keep h k _ _ ?_ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
+    refine Hop.keep h k hFa hFk hFn _ _ ?_ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) (by lent_c) ?_ (by wit_c hp)
     · funext w
       by_cases e : w = k.val + 1 <;> simp [Store.set_def, hself, hid, e, hw0]
@@ -827,7 +857,7 @@ theorem hop_step_140_200 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
   · hp_k hp   -- 198
   · have hts := hck.tsL (by omega)   -- 199
     step_simp hp prog0_eq
-    refine h.wrB k _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
+    refine h.wrB k hFa hFk hFn _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy]) (by lent_c) ?_ ?_ ?_
     · intro b hbB hb hd; dr_close hp
     · intro b o hbB ho hw
@@ -838,9 +868,12 @@ theorem hop_step_140_200 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
-theorem hop_step_200_259 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
-    (k : Fin n) (v : Nat) (hlo : 200 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 259) :
-    Hop (step prog0 s k v) := by
+theorem hop_step_200_259 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop F s)
+    (k : Fin n) (v : Nat)
+    (hFa : ∀ c o, c ≠ k → F c o → F' c o) (hFk : ∀ o, F k o → F' k o)
+    (hFn : (s.cpu k).pc ≤ 131 → ∀ o, F' k o)
+    (hlo : 200 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 259) :
+    Hop F' (step prog0 s k v) := by
   have hik := hI.cpu k
   have hck := hC.cpu k
   have hlk := hL.cpu k
@@ -872,7 +905,7 @@ theorem hop_step_200_259 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
     · hp_fin hp
     · hp_fin hp
   · step_simp hp prog0_eq   -- 217
-    refine h.wr k _ _ (fun b j hi hon => ?_)
+    refine h.wr k hFa hFk hFn _ _ (fun b j hi hon => ?_)
     have hne : j.val + 1 ≠ (s.cpu k).l "wk" := fun e => hon (by simp [Store.set_def, e])
     have hon' : s.g "on" (j.val + 1) ≠ 0 := by simpa [Store.set_def, hne] using hon
     rw [Store.set_other _ _ _ _ "tpri" (by decide), Store.set_other _ _ _ _ "lent" (by decide), Store.set_other _ _ _ _ "tepri" (by decide)]
@@ -923,7 +956,7 @@ theorem hop_step_200_259 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
   · have hts := hck.tsL (by omega)   -- 241
     have h0 := hck.noneR (by omega)
     step_simp hp prog0_eq
-    refine h.wrB k _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
+    refine h.wrB k hFa hFk hFn _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy]) (by lent_c) ?_ ?_ ?_
     · intro b hbB hb hd; dr_close hp
     · intro b o hbB ho hw
@@ -933,7 +966,7 @@ theorem hop_step_200_259 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
   · have hts := hck.tsL (by omega)   -- 242
     have htw := hck.tWk (by omega)
     step_simp hp prog0_eq
-    refine h.wrB k _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
+    refine h.wrB k hFa hFk hFn _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy]) (by lent_c) ?_ ?_ ?_
     · intro b hbB hb hd; dr_close hp
     · intro b o hbB ho hw
@@ -951,7 +984,7 @@ theorem hop_step_200_259 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
   · have hts := hck.tsL (by omega)   -- 247
     have hm := hck.mineR (by omega)
     step_simp hp prog0_eq
-    refine h.wrB k _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
+    refine h.wrB k hFa hFk hFn _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy]) (by lent_c) ?_ ?_ ?_
     · intro b hbB hb hd; dr_close hp
     · intro b o hbB ho hw
@@ -975,30 +1008,55 @@ theorem hop_step_200_259 (hI : Inv s) (hC : Cov s) (hL : Lvl s) (h : Hop s)
   · omega
 
 
+/-- The walk's end at the count's comparison (lend_walk2.lean's
+`leave`): a walker at 151 put at 152 whatever it read. A witness
+there would be lost, so the caller shows the walker is none: with the
+count, a walker that finds the count changed does not satisfy `F`. -/
+theorem hop_leave (h : Hop F s) (k : Fin n) (hp : (s.cpu k).pc = 151)
+    (hFa : ∀ c o, c ≠ k → F c o → F' c o)
+    (hno : ∀ b o, HopWit (s.g "on") (s.g "tepri") (s.cpu k) b o → ¬ F k o) :
+    Hop F' (leave s k) := by
+  intro b j hi hon
+  rcases h b j hi hon with d | ⟨c, w, hf⟩
+  · left
+    show Direct _ _ (upd s.cpu k { s.cpu k with pc := 152 } j) _ _
+    by_cases e : j = k
+    · rw [e, upd_same]; rw [e] at d
+      exact Direct.of_out (by show ¬ (46 ≤ 152 ∧ 152 ≤ 57); omega) (fun _ => d.queued (by omega))
+    · rw [upd_ne _ _ _ _ e]; exact d
+  · by_cases e : c = k
+    · rw [e] at w hf; exact absurd hf (hno b _ w)
+    · exact Or.inr ⟨c, by show HopWit _ _ (upd s.cpu k _ c) _ _; rw [upd_ne _ _ _ _ e]; exact w,
+        hFa c _ e hf⟩
+
 /-! ## Every reachable state -/
 
-theorem hop_init : Hop (init n) := fun _ _ hi _ => by simp [init] at hi
+theorem hop_init : Hop F (init n) := fun _ _ hi _ => by simp [init] at hi
 
-theorem hop_step (hI : Inv s) (hC : Cov s) (hL : Lvl s) (hN : Cnt s) (hT : TS s) (h : Hop s)
-    (k : Fin n) (v : Nat) : Hop (step prog0 s k v) := by
+theorem hop_step (hI : Inv s) (hC : Cov s) (hL : Lvl s) (hN : Cnt s) (hT : TS s) (h : Hop F s)
+    (k : Fin n) (v : Nat)
+    (hFa : ∀ c o, c ≠ k → F c o → F' c o) (hFk : ∀ o, F k o → F' k o)
+    (hFn : (s.cpu k).pc ≤ 131 → ∀ o, F' k o) :
+    Hop F' (step prog0 s k v) := by
   have hmax := (hI.cpu k).pcMax
   by_cases h1 : (s.cpu k).pc < 59
-  · exact hop_step_0_59 hI hC hL hN hT h k v (by omega) h1
+  · exact hop_step_0_59 hI hC hL hN hT h k v hFa hFk hFn (by omega) h1
   by_cases h2 : (s.cpu k).pc < 99
-  · exact hop_step_59_99 hI hC hL h k v (by omega) h2
+  · exact hop_step_59_99 hI hC hL h k v hFa hFk hFn (by omega) h2
   by_cases h3 : (s.cpu k).pc < 140
-  · exact hop_step_99_140 hI hC hL h k v (by omega) h3
+  · exact hop_step_99_140 hI hC hL h k v hFa hFk hFn (by omega) h3
   by_cases h4 : (s.cpu k).pc < 200
-  · exact hop_step_140_200 hI hC hL h k v (by omega) h4
-  · exact hop_step_200_259 hI hC hL h k v (by omega) (by omega)
+  · exact hop_step_140_200 hI hC hL h k v hFa hFk hFn (by omega) h4
+  · exact hop_step_200_259 hI hC hL h k v hFa hFk hFn (by omega) (by omega)
 
 /-- The fifth invariant, of every reachable state: each step uses the
 other four of the state before it. -/
-theorem reach_hop (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) : Hop s :=
-  (Reach.inv (P := fun s => Reach prog0 (init n) s ∧ Hop s) ⟨Reach.refl, hop_init⟩
+theorem reach_hop (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) : Hop (fun _ _ => True) s :=
+  (Reach.inv (P := fun s => Reach prog0 (init n) s ∧ Hop (fun _ _ => True) s) ⟨Reach.refl, hop_init⟩
     (fun _ i v hP => ⟨Reach.next i v hP.1,
       hop_step (reach3 hn hP.1).1 (reach3 hn hP.1).2.1 (reach3 hn hP.1).2.2 (cnt_reach hn hP.1)
-        (ts_reach hn hP.1) hP.2 i v⟩) h).2
+        (ts_reach hn hP.1) hP.2 i v (fun _ _ _ _ => trivial) (fun _ _ => trivial)
+        (fun _ _ => trivial)⟩) h).2
 
 /-! ## The theorems -/
 
@@ -1022,7 +1080,7 @@ theorem lent_queued (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) (b : Nat)
     (hlo : 58 ≤ (s.cpu j).pc) (hhi : (s.cpu j).pc ≤ 174)
     (hw : ∀ c : Fin n, ¬ hopWin (s.cpu c) b) :
     s.g "tpri" (j.val + 1) ≤ s.g "tepri" b := by
-  rcases reach_hop hn h b j hi hon with d | ⟨c, w⟩
+  rcases reach_hop hn h b j hi hon with d | ⟨c, w, _⟩
   · exact d.queued ⟨hlo, hhi⟩
   · exact absurd w.win (hw c)
 

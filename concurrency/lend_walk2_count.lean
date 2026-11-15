@@ -1126,4 +1126,15 @@ theorem hop_covers_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog0 (ini
 /-- info: 'Concurrency.LendWalk2.Base.hop_covers_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms hop_covers_tso
 
+/-- The counts across the walk's end at the count's comparison
+(lend_walk2.lean's `leave`): a jump from 151 to 152 passes the
+table's check. -/
+theorem cnt_leave (h : Cnt s) (k : Fin n) (hp : (s.cpu k).pc = 151) : Cnt (leave s k) := by
+  have hok : cnOK (s.cpu k).pc (.jmp 152) = true := by rw [hp]; decide
+  obtain ⟨hc, hJ⟩ := cn_of_ok (g := s.g) (v := 0) (h.cpu k) hok
+  exact h.keep k _ _ rfl rfl rfl rfl (fun y => h.baseB y) hc hJ
+
+/-- info: 'Concurrency.LendWalk2.Base.cnt_leave' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms cnt_leave
+
 end Concurrency.LendWalk2.Base

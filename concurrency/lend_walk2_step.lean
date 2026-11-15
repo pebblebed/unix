@@ -1944,4 +1944,16 @@ theorem inv_step (h : Inv s) (hLO : ∀ b, s.g "inh" b ≠ 0 → Cand s (s.g "in
   · exact inv_step_198_231 h k v (by omega) h7
   · exact inv_step_231_259 h k v (by omega) (by omega)
 
+/-- The walk's end at the count's comparison (lend_walk2.lean's
+`leave`): a walker at 151 put at 152 whatever it read. The clauses
+at 152 are those the branch's own way there has, none of which reads
+`m`. -/
+theorem inv_leave (h : Inv s) (k : Fin n) (hp : (s.cpu k).pc = 151) : Inv (leave s k) := by
+  have hk := h.cpu k
+  unfold leave
+  lc_fin hp
+
+/-- info: 'Concurrency.LendWalk2.Base.inv_leave' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms inv_leave
+
 end Concurrency.LendWalk2.Base

@@ -103,7 +103,7 @@ What builds what
                                 turnstile_wakers.lean, named likewise),
                                 lend.lean (and the proof-only
                                 lend_scan.lean, named likewise, with
-                                the walk's lend_walk2_hop.lean, which
+                                the walk's lend_walk2_epoch.lean, which
                                 imports the rest of the lend_walk2
                                 family)
                                 and xcall2.lean (with the proof-only
@@ -493,9 +493,13 @@ their lines here say: "Slow step theorems", below):
                                        invariants, a frame by chain
                                        exclusion; fifty cases by hand,
                                        the rest by two macros)
-    concurrency/lend_walk2_hop   <1   (a fifth, with a witness: a CPU
+    concurrency/lend_walk2_hop   ~1   (a fifth, with a witness: a CPU
                                        that will make the clause true;
                                        forty cases by hand)
+    concurrency/lend_walk2_epoch <1   (the walk with the enrolment
+                                       count: the five carried from
+                                       the walk without it by
+                                       lend_walk2_view's pc map)
     concurrency/adaptive_step    14
     concurrency/adaptive_live   ~10   (the wake's pipeline: 74 of 82
                                        instructions by one macro)
