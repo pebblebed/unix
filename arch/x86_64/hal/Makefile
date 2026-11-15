@@ -51,7 +51,10 @@
 #
 # And the proof-only bounds of the stubs (no C): stub_line.lean,
 # stub_post.lean, the five *_stub.lean and stub_max.lean, which
-# imports them all, named in the `stubs` lake build line.
+# imports them all, named in the `stubs` lake build line; and, in
+# the same line, intr_off_max.lean (INTR_OFF_MAX and the chain's
+# theorem, PLAN.md X11d), which imports masked_ends.lean and the
+# masked stretches' modules of the other directories.
 
 ROOT   := ../../..
 include $(ROOT)/mk/flags.mk
@@ -76,11 +79,12 @@ MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lea
 all: intr.o fpu.c uaccess_site.S entry.S sigframe.o uaccess_fixup.o uaccess_wrap.o sigreturn.o trap.c stubs
 
 STUBS  := stub_line.lean stub_post.lean timer_stub.lean resched_stub.lean serial_stub.lean \
-          keyboard_stub.lean spurious_stub.lean stub_max.lean
+          keyboard_stub.lean spurious_stub.lean stub_max.lean \
+          masked_ends.lean intr_off_max.lean
 
 # The stubs' bounds: proofs only, no file written.
 stubs: $(STUBS)
-	cd $(ROOT) && $(LAKE) build arch.x86_64.hal.stub_max
+	cd $(ROOT) && $(LAKE) build arch.x86_64.hal.stub_max arch.x86_64.hal.intr_off_max
 
 $(GEN): intr.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build intr_gen

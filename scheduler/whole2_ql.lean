@@ -820,7 +820,7 @@ theorem own_170 {Q : Nat → List Nat} {L : Lists n} (hG : Good ag s Q L) (d : F
   refine ⟨by simp [LocalInv, h171], Or.inl ?_⟩
   simp [rest, pn, FIN, hp, h171]
 
-/-- The drain's exchange: at most twelve threads to drain. -/
+/-- The drain's exchange: at most `THREADS_MAX` threads to drain. -/
 theorem own_66 {Q : Nat → List Nat} {L : Lists n} (hG : Good ag s Q L) (d : Fin n) (v : Nat)
     (hp : (s.cpu d).pc = 70) :
     LocalInv ((step prog s d v).cpu d) ∧

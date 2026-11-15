@@ -571,6 +571,8 @@ TAKES = [a for a, _ in ENQ]
 PTAKE = PICK[0][0]
 assert TAKES == [40, 84, 205] and PTAKE == 120 and PICK[0][1] == 148
 CORE = 53
+# threads/threads_max.lean: the drain's trips are budgeted at the cap.
+THREADS_MAX = 1024
 def LOCKB(n): return n * CORE + 6
 def site_of(pc):
     "the take pc of the lock code this pc is in, if it holds a ticket"
@@ -684,11 +686,11 @@ def mu(s, n, d):
             base = (max(0, ell - 1) if pc <= 103 else ell) * TB + r + 1 + b108
     else:
         assert pc == 70
-        base = 12 * TB + 2 + b108
+        base = THREADS_MAX * TB + 2 + b108
     return base + wait
 def SCHED_MAX(n):
     nC = n * CORE
-    return 12 * (40 + nC) + 2 + (25 + 56 + LOCKB(n)) + 5 * (64 + nC) + 10
+    return THREADS_MAX * (40 + nC) + 2 + (25 + 56 + LOCKB(n)) + 5 * (64 + nC) + 10
 def awaited(s, n, d):
     c = s['cpu'][d]; pc = c['pc']
     if spinning(c) and not turn(s, c):

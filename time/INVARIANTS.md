@@ -139,6 +139,27 @@ trips. The instance's NCO = 4 callouts stand in for CALLOUTS_MAX
 (`nco_capped`); that a listed callout is one of them is proved there
 (`ranged_reach`). The count of two a thread is not enforced by code.
 
+The masked sections are bounded. A callout segment runs masked from
+its intr_disable to its intr_restore. From the service of its
+ticket to past the unmask a CPU takes at most CALLOUT_SET_MAX = 22
++ 6 * CALLOUTS_MAX of its own steps in callout_set (a trip of the
+walk six instructions), CALLOUT_CANCEL_MAX = 21 + 5 * CALLOUTS_MAX
+in callout_cancel, and CALLOUT_RUN_MAX = 19 in a round of
+callout_run_due, the callout's function one step; the pass unmasks
+between callouts, so a round is a segment. Proved of the callouts'
+program for any number of CPUs and on every schedule, whatever the
+other CPUs do between the CPU's steps (callout_bound.lean,
+`set_bounded`, `cancel_bounded`, `run_bounded`; the ranking is the
+list from the cursor on, which no other CPU's step changes while
+the section's CPU holds the lock, `list_other`).
+CALLOUT_SECTION_MAX is the largest, the set's. Not proved: the wait
+for the lock, masked, behind at most n - 1 tenures (the ticket
+lock's order; scheduler/whole2_live.lean's tenure_bounded is of the
+run queue's lock), and the function's own run, a wake or a kick
+(arch/x86_64/hal/intr_off_max.lean has both as terms,
+CALLOUT_SEG_MAX and KICK_MAX; the kick's rounds are one of
+INTR_OFF_MAX's two hypotheses).
+
 Callouts run exactly once, or not at all if cancelled, and
 cancellation is synchronous: when cancel returns, the callout is not
 running and will not run.

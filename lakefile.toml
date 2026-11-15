@@ -108,6 +108,8 @@ roots = [
   "arch.x86_64.hal.keyboard_stub",
   "arch.x86_64.hal.spurious_stub",
   "arch.x86_64.hal.stub_max",
+  "arch.x86_64.hal.masked_ends",
+  "arch.x86_64.hal.intr_off_max",
 ]
 
 [[lean_exe]]
@@ -555,6 +557,7 @@ srcDir = "."
 roots = [
   "time.callout",
   "time.callout_cap",
+  "time.callout_bound",
   "time.callout_gen",
   "time.callout_inv",
   "time.callout_list",

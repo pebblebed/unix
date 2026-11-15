@@ -452,13 +452,16 @@ over the program of the conservation theorems (whole2.lean), on n CPUs
 (n at most NCPU, twelve threads, NPRIO = 4), in whole2_live.lean. A
 ticket at a run queue lock is released within (n + 1) * CORE steps of
 being taken (tenure_bounded; CORE = 53). The drain is over within
-DRAIN_MAX n = 482 + 636 * n (drain_bounded), with every thread that
+DRAIN_MAX n = THREADS_MAX * (40 + 53 * n) + 2 (drain_bounded; a
+trip a thread of the list, at most THREADS_MAX of them, the
+model's twelve standing in), with every thread that
 was on the list RUNNABLE and on a FIFO: the exchange takes the whole
 list (drain_takes), a thread leaves the drainer's chain only by the
 store that makes it RUNNABLE, after its insert (drained), and the
 chain is empty outside the drain (chain_out). The whole pass is over
-within SCHED_MAX n = 899 + 954 * n (schedule_bounded): the model's
-value for S, lock waits included. The steps counted are those of the
+within SCHED_MAX n = THREADS_MAX * (40 + 53 * n) + 419 + 318 * n
+(schedule_bounded): the model's value for S, lock waits included.
+The steps counted are those of the
 CPU waited on at the time: the CPU itself, or the holder of the
 ticket being served while it spins, or the pusher of a link it reads
 as pending. That is what can be bounded with nothing assumed about
@@ -491,12 +494,21 @@ The sizes the instances fix are the cap's stand-ins, each compared
 with THREADS_MAX by one `decide` and read nowhere else in these
 modules: whole2's twelve thread records (`twelve_capped`),
 wakelist.lean's NTHREADS = 64 (`nthreads_capped`), sleepq.lean's
-NTH = 4 (`nth_capped`). Still literal: the twelve in
-whole2_live.lean's SCHED_MAX n and DRAIN_MAX n (`12 * TB n`), which
-becomes `THREADS_MAX * TB n` when the ranking takes the list's
-bound as a parameter (X11d; it rebuilds whole2_live and what
-imports it), and "The scheduler is bounded" above is of twelve
-threads until then.
+NTH = 4 (`nth_capped`). Since X11d whole2_live.lean's SCHED_MAX n
+and DRAIN_MAX n hold the cap where they held the twelve
+(`THREADS_MAX * TB n`): the ranking reads the list's length at the
+drain's exchange only, and there needs only that a wake list is
+within the cap (`LH_len`, by `twelve_capped`). The theorems are
+still of the program with twelve records; the bound's expression is
+the kernel's.
+
+The requeue is not masked. The sleep-queue lock is taken unmasked,
+so no trip of a requeue or a wake is inside a masked stretch of its
+own CPU; a masked stretch meets them only as the holder a kick made
+by a callout's function waits behind, under the callout lock
+(arch/x86_64/hal/intr_off_max.lean, SLEEPQ_SECTION_MAX, read off
+sleepq.lean's requeue: FUTEX_BATCH + 2 trips, each a scan; no
+theorem, owed).
 
 Not bounded by the cap: the kick's retries. sleepq_kick goes round
 its loop once for every requeue that moves its thread between the

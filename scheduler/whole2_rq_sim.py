@@ -67,7 +67,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import whole2_sim as W
 import loop_irq2_sim as I
-from whole2_sim import Bad, L_, gget, chain, CORE
+from whole2_sim import Bad, L_, gget, chain, CORE, THREADS_MAX
 
 NPRIO, NQUEUES = W.NPRIO, W.NQUEUES
 NTHR = W.NCPU + W.NWORK
@@ -343,7 +343,7 @@ def jmu(s, n, N, d):
             base = (max(0, ell - 1) if pc <= 103 else ell) * TB + r + 1 + b108
     else:
         assert pc == 70
-        base = 12 * TB + 2 + b108
+        base = THREADS_MAX * TB + 2 + b108
     return base + wait
 
 def jlock_part(s, n, c):

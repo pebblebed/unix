@@ -3,19 +3,94 @@ x86_64 bindings for arch/INVARIANTS.md.
 Constants: all symbolic, not yet bound. When a value is measured or
 chosen it is recorded here, with how it was obtained.
 
-  INTR_OFF_MAX   unbound (PLAN.md, X11: four masked loops have no
-                 constant yet); at least, besides a stub and a
-                 core-lock section, the cross-call's largest masked
-                 stretch alone, XCALL_MASKED_MAX n = 7 + H (n - 1)
-                 model steps on n CPUs, H = 16: the push window's
-                 XCALL_PUSH_MAX = 4 of its CPU's own steps, the
-                 poll's XCALL_POLL_MAX n = 3 + H (n - 1) and the
-                 stub's XCALL_STUB_MAX n = 7 + H (n - 1) in steps
-                 of the agents awaited (its own, and the issuer's
-                 whose pending link it spins on), each handler run
-                 one step beside its own body
-                 (concurrency/xcall2_masked.lean); fpu_sync's
-                 FPU_SYNC_MAX = 6 own (hal/fpu_masked.lean)
+  INTR_OFF_MAX   bound, 2026-11-15 (PLAN.md, X11d;
+                 hal/intr_off_max.lean), in model steps of the CPU
+                 and of the CPUs it waits on, from a CPU's first
+                 unmask after boot, panic and halt excepted, on n
+                 CPUs:
+                   INTR_OFF_MAX n = max (ALONE_MAX n)
+                     (HEAD_MAX n KICK_ROUNDS_MAX EXIT_LOSSES_MAX
+                      + PASS_MAX n + TAIL_MAX)
+                 A masked stretch is a chain: alone (no pass of the
+                 scheduler inside it), or a head to the scheduler's
+                 entry, a pass, and the tail of the thread switched
+                 to, to its unmask. The terms and how each was
+                 obtained (T: a theorem of the link's own program;
+                 R: a count by reading, "Masked stretches with no
+                 model" below; O: owed, read off a model, no
+                 theorem):
+                   PASS_MAX n = SCHED_MAX n + FPU_SYNC_MAX, T
+                     (scheduler/whole2_live.lean, schedule_bounded;
+                     hal/fpu_masked.lean), SCHED_MAX n =
+                     THREADS_MAX * (40 + 53 n) + 419 + 318 n
+                   heads: an interrupt, ENTRY_ASM_MAX (64, T:
+                     hal/entry.lean) + DISPATCH_MAX (7, R) + max
+                     STUB_MAX (XCALL_STUB_MAX n) (T) + IRQ_EXIT_MAX
+                     (6, T: hal/masked_ends.lean); a fault to a
+                     fix-up or a ring-3 fault's way back,
+                     UACCESS_FIX_MAX (12, R) and USER_FAULT_MAX
+                     (8, R) in the stub's place; the system call's
+                     exit, SYSCALL_EDGE_MAX (27, R) + IRQ_EXIT_MAX;
+                     the plain callers (the idle loop, the yields
+                     and blocks, preempt_enable, the handoff's
+                     block), ENDS_MAX (13, T); make_runnable_here,
+                     MAKE_RUNNABLE_MAX (10, T) + WORK n (T:
+                     scheduler/loop_irq2.lean) +
+                     PREEMPT_ENABLE_MAX (13, T); a callout's
+                     segment, CALLOUT_SEG_MAX n KICK_ROUNDS_MAX +
+                     PREEMPT_ENABLE_MAX; sleep_ticks, that and
+                     SLEEP_TICKS_MAX (10, T); thread_exit,
+                     EXIT_ONCE_MAX (17, T) + EXIT_LOSSES_MAX *
+                     EXIT_TRIP (5, R)
+                   CALLOUT_SEG_MAX n k = n * (CALLOUT_ENTER_MAX
+                     (11, R) + CALLOUT_SECTION_MAX + KICK_MAX n k):
+                     its own tenure and at most n - 1 ahead (O: the
+                     ticket lock's order, proved of the run queue's
+                     lock only); CALLOUT_SECTION_MAX = 22 + 6 *
+                     CALLOUTS_MAX, T (time/callout_bound.lean:
+                     set_bounded, cancel_bounded, run_bounded)
+                   KICK_MAX n k = 64 + k * (12 + (n - 1) *
+                     SLEEPQ_TENURE_MAX n) (R), SLEEPQ_TENURE_MAX n
+                     = SLEEPQ_SECTION_MAX + PASS_MAX n,
+                     SLEEPQ_SECTION_MAX = 30 + (FUTEX_BATCH + 2) *
+                     (40 + 6 * THREADS_MAX) (O: read off
+                     scheduler/sleepq.lean's requeue)
+                   tails: the interrupt's exit, ENTRY_ASM_MAX +
+                     USER_RETURN_MAX (40, R); the system call's,
+                     SYSCALL_EDGE_MAX more; the plain callers',
+                     ENDS_MAX + 2; thread_start's, 4 (T)
+                   alone: the system call's entry and user_enter
+                     (R), a ring-3 fault to its unmask (R),
+                     XCALL_PUSH_MAX = 4 and XCALL_POLL_MAX n = 3 +
+                     16 (n - 1) (T: concurrency/xcall2_masked.lean),
+                     FPU_SYNC_MAX = 6 and THREAD_SELF_MAX = 1 (T),
+                     SHORT_MAX (9, R), LOCKORDER_MAX = 8 + 12 *
+                     CORE_DEPTH (R)
+                 Proved of the expression: the sum of the links'
+                 constants along every such chain is at most it
+                 (chain_bounded), arithmetic. Trusted: that the
+                 chains are these (below, "Masked stretches with no
+                 model", the last line); that a model step is a
+                 bounded number of instructions; that steps awaited
+                 of other CPUs become time (Fq, IPI_MAX).
+                 Two hypotheses, no theorem (the owner is asked to
+                 rule; PLAN.md, X11c's (3) and (4)):
+                   KICK_ROUNDS_MAX  2: the most rounds of a masked
+                     sleepq_kick on the schedules the bound is of.
+                     Nothing limits them in the kernel as it is
+                     (scheduler/INVARIANTS.md); 2 is what a requeue
+                     that leaves a marked thread would make true
+                   EXIT_LOSSES_MAX  0: the most compare-and-swaps
+                     a thread_exit's push loses. Not bounded as it
+                     is (threads/INVARIANTS.md, "The exit's push");
+                     0 is a push that cannot lose
+                 At n = 4 the expression is 16 339 591 model steps:
+                 the head 16 079 715 (sleep_ticks behind the callout
+                 lock), the pass 259 745, the tail 131. The largest
+                 term is the callout lock's wait behind kicks, n *
+                 KICK_ROUNDS_MAX * (n - 1) * SLEEPQ_TENURE_MAX n;
+                 with no kick the whole is 309 439. Batching (X12)
+                 is cut from that.
   STUB_MAX       46 model steps of the stub's own CPU
                  (hal/stub_max.lean, stubs_bounded): the largest of
                  STUB_TICK_MAX = 46 (hal/timer_stub.lean),
@@ -83,11 +158,13 @@ chosen it is recorded here, with how it was obtained.
                  only callouts are a thread's sq_timer (in its
                  record) and sleep_ticks' (on its stack). Not
                  enforced by code (time/INVARIANTS.md, "Who arms")
-  S              unbound; at least SCHED_MAX n = 899 + 954 * n model
-                 steps on n CPUs, the lock waits and the drain of
-                 twelve threads inside it, counted in steps of the
-                 CPUs waited on (scheduler/whole2_live.lean,
-                 schedule_bounded)
+  S              unbound; at least SCHED_MAX n = THREADS_MAX * (40
+                 + 53 n) + 419 + 318 n model steps on n CPUs, the
+                 lock waits and the drain of at most THREADS_MAX
+                 threads inside it, counted in steps of the CPUs
+                 waited on (scheduler/whole2_live.lean,
+                 schedule_bounded; 899 + 954 n until 2026-11-15,
+                 with the model's twelve threads for the cap)
   IPI_MAX        unbound
   T              10 ms (TICK_HZ = 100, hal/apic.h): the APIC timer's
                  initial count is measured against PIT channel 2 for
@@ -126,6 +203,77 @@ chosen it is recorded here, with how it was obtained.
                  pdpe1gb, and is mapped nowhere yet). The image window
                  and the direct map are 2 MB leaves; the kernel
                  virtual area and all user memory are 4 KB leaves.
+
+Masked stretches with no model (PLAN.md, X10's item 3; X11d). Each
+is trusted asm or C that runs masked and that no Lean program has;
+its line is its count, by reading, in instructions of its text with a
+C callee one, and the constant of hal/intr_off_max.lean that carries
+it. A stretch not listed has a model and a theorem (above).
+
+  the system call's entry, SYSCALL to sti (hal/user_entry.S):
+    straight-line, 27 instructions.               SYSCALL_EDGE_MAX
+  the system call's exit, cli to sysretq (user_entry.S): 27, the
+    calls of sched_irq_exit and user_return_prepare
+    two of them.                                  SYSCALL_EDGE_MAX
+  user_enter and user_return_to, cli to their jump into the
+    interrupt's exit (user_entry.S): 27 and 4.    SYSCALL_EDGE_MAX
+  user_return_prepare (hal/user.c) with one masked pass of
+    proc_return_to_user (proc/signal.c): at most 40 loads, tests,
+    stores and calls; no loop but the pass's, which unmasks
+    before it takes a signal, parks or exits and so is
+    masked for one round's tests.                 USER_RETURN_MAX
+  a ring-3 fault in user_fault (hal/user.c): two loads, the read
+    of CR2 and intr_set(true); and intr_disable and the
+    return on its two ways back.                  USER_FAULT_MAX
+  intr_dispatch to its handler's call and back (hal/trap.c,
+    emitted from trap.lean, whose theorems are of the routes,
+    not of a count): three loads, a mask, a test,
+    the call, the return.                         DISPATCH_MAX
+  uaccess_fixup's walk (hal/uaccess_fixup.c, emitted): a trip a
+    user-access site, two sites
+    (hal/uaccess_table.lean, image_sites).        UACCESS_FIX_MAX
+  the lock-order check's four masked parts (concurrency/
+    lockorder.c): a trip a held core lock, at most CORE_DEPTH =
+    16, at most twelve operations a trip.         LOCKORDER_MAX
+  preempt_disable, thread_may_block, the sleeper's reads: their
+    lines in concurrency/, threads/ and below (boot/start.c):
+    the flag's helpers around at most three loads
+    and a store.                                  SHORT_MAX
+  the masked ends around a pass (scheduler/sched.c:
+    sched_idle_loop, sched_yield, sched_irq_exit, thread_start,
+    make_runnable_here; proc/sys.c: sys_sched_yield; scheduler/
+    sleepq_prims.h: sleepq_block; concurrency/turnstile_prims.h:
+    sched_block; concurrency/corelock_prims.h: preempt_enable;
+    time/handoff.c: the block; time/callout_glue.c: sleep_ticks;
+    threads/thread_life.c: thread_exit): that the C has the
+    paths hal/masked_ends.lean writes, a load, store, test or
+    read-modify-write an instruction; a trip of
+    thread_exit's retry five.                     ENDS_MAX, EXIT_TRIP
+  a callout segment before its section (time/callout.c: the mask,
+    the CPU, preempt_disable, the ticket, the read, the test, and
+    five more to leave the spin once served;
+    time/callout.lean has them, pcs 56 to 64).    CALLOUT_ENTER_MAX
+  the reschedule and spurious handlers, the stubs' trusted
+    bodies.                                       STUB_MAX, above
+  ctx_switch, FXSAVE and FXRSTOR, wrmsr, the EOI, space_switch,
+    a cross-call handler's body: one step each where a
+    program has them as a prim.                   (the unit)
+  Not bounded, and outside INTR_OFF_MAX: panic, the stop stub
+    and boot.S's halt never unmask; boot runs masked to a CPU's
+    first unmask (the frame table, the PIT's calibration for one
+    period T; each AP to its idle loop's first wait); and the
+    message for an unexpected vector (hal/trap.c) is a printk
+    made masked, behind the console lock and the UART's
+    transmit poll, a device. No vector is delivered but
+    those with a registered handler.              (hardware)
+  The chains. A masked stretch is one of hal/intr_off_max.lean's
+    shapes: X10's table of masking sites is complete (a search
+    of the sources; the compiler emits no cli); a stretch
+    crosses a switch only into a tail listed there; and
+    need-resched is clear at a core lock's release under a
+    mask taken with the preemption count at 0, unless the
+    masked code itself woke a thread, so callout_set
+    inside sleep_ticks does not schedule.         (read)
 
 Memory model. x86 is total store order: stores may be delayed in a
 per-CPU buffer past later loads of other locations; locked

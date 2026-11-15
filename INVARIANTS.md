@@ -120,12 +120,21 @@ module must transiently violate a Guarantee, it does so with preemption
 or interrupts disabled, within a window bounded by the constant in the
 next item.
 
-Interrupt latency. The kernel never runs with interrupts masked on a
-CPU for longer than INTR_OFF_MAX instructions. This constant is bound
-per architecture in arch/<arch>/INVARIANTS.md. It is the single bound
-from which all responsiveness guarantees in the tree are derived:
-a stub runs within it, and so do the longest spin-lock section and a
-waiting cross-call initiator's masked poll.
+Interrupt latency. From a CPU's first unmask after boot, the kernel
+never runs with interrupts masked on that CPU for longer than
+INTR_OFF_MAX; panic and halt are excepted, which never unmask. The
+unit is the model step, of the CPU and of the CPUs it waits on: a
+masked stretch ends before the CPU and those it waits on while
+masked (a lock's holder, a cross-call's pusher) have taken
+INTR_OFF_MAX steps between them. A masked stretch does not end
+where the code that began it ends: a pass of the scheduler entered
+masked ends in the thread switched to, at that thread's own unmask,
+and the bound is of the whole chain. This constant is bound per
+architecture in arch/<arch>/INVARIANTS.md, as an expression in the
+named constants, the number of CPUs and THREADS_MAX. It is the
+single bound from which all responsiveness guarantees in the tree
+are derived: a stub runs within it, and so do the longest spin-lock
+section and a waiting cross-call initiator's masked poll.
 
 Preemptible and reentrant by default. Any kernel code may be preempted
 by a higher-priority thread, and any kernel entry may be entered by
@@ -141,7 +150,10 @@ a stub does nothing beyond the four actions in its definition. Hence
 all ordering among interrupt handlers is scheduler ordering.
 
 Stubs are bounded. A stub runs with interrupts masked and completes
-within INTR_OFF_MAX instructions, cross-call handlers included. This,
+within STUB_MAX model steps of its own CPU, waiting on nobody; the
+cross-call's stub, cross-call handlers included, within
+XCALL_STUB_MAX n of its own steps and its requests' pushers'. Both
+are terms of INTR_OFF_MAX (arch/<arch>/INVARIANTS.md). This,
 masking core-lock sections, the cross-call's push window (three
 instructions for each target, from the exchange that puts a request
 on a mailbox to the store of its link) and a waiting initiator's poll

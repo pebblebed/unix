@@ -29,6 +29,7 @@ import concurrency.xcall2_irq
 import concurrency.xcall2_call
 import concurrency.xcall2_masked
 import arch.x86_64.hal.fpu_masked
+import arch.x86_64.hal.intr_off_max
 import time.handoff
 import devices.tty.ldisc_wait
 
@@ -582,28 +583,112 @@ theorem fpu_thread_self_bounded {n : Nat} {s0 s : Sys n} (k : Fin n)
     c ≤ THREAD_SELF_MAX :=
   Arch.FpuDefer.self_bounded k hr hin hA
 
+open Arch.IntrOff in
+/-- intr_off_max.lean, `chain_bounded`: with the two exceptions as
+hypotheses, the sum of the links' constants along every masked
+stretch (a stretch alone; or a head, a pass and a tail) is at most
+INTR_OFF_MAX n. Arithmetic over the definitions: it composes the
+constants, not the programs. -/
+theorem intr_chain_bounded (n : Nat) {rounds losses : Nat}
+    (kick_rounds : rounds ≤ KICK_ROUNDS_MAX) (exit_losses : losses ≤ EXIT_LOSSES_MAX)
+    (c : Shape) : c.cost n rounds losses ≤ INTR_OFF_MAX n :=
+  Arch.IntrOff.chain_bounded n kick_rounds exit_losses c
+
+open Arch.IntrOff in
+/-- intr_off_max.lean, `chain_bounded_at`: the same for any two
+constants in the exceptions' places. -/
+theorem intr_chain_bounded_at (n : Nat) {rounds losses K L : Nat}
+    (kick_rounds : rounds ≤ K) (exit_losses : losses ≤ L) (c : Shape) :
+    c.cost n rounds losses ≤ INTR_OFF_AT n K L :=
+  Arch.IntrOff.chain_bounded_at n kick_rounds exit_losses c
+
+open Model in
+/-- intr_off_max.lean, `pass` (whole2_live.lean's `schedule_bounded`
+under the chain's constant): a pass, from the drain's exchange to the
+return, takes at most PASS_MAX n = SCHED_MAX n + FPU_SYNC_MAX steps
+of the CPUs awaited, SCHED_MAX n = THREADS_MAX * TB n + 2 + B108 n. -/
+theorem intr_pass_bounded {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    (hr : Reach Scheduler.Whole2.prog (init n) s) (hp : (s.cpu d).pc = 70) {σ : Trace n}
+    {c : Nat}
+    (ha : Awaited Scheduler.Whole2.prog (Scheduler.Whole2.InSched d) (Scheduler.Whole2.Aw d) s σ c) :
+    c ≤ Arch.IntrOff.PASS_MAX n :=
+  Arch.IntrOff.pass hn d hr hp ha
+
+open Model Time.Callout in
+/-- callout_bound.lean, `set_bounded`: `callout_set`'s masked section,
+from its first instruction under the lock to past its unmask, is at
+most CALLOUT_SET_MAX = 22 + 6 * CALLOUTS_MAX of its CPU's own steps,
+on every schedule. -/
+theorem callout_set_bounded {n : Nat} {s : Sys n} (k : Fin n)
+    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 65) {σ : Trace n} {c : Nat}
+    (ha : Awaited Time.Callout.prog (InSeg k) (fun _ j => j = k) s σ c) : c ≤ CALLOUT_SET_MAX :=
+  Time.Callout.set_bounded k hr hp ha
+
+open Model Time.Callout in
+/-- callout_bound.lean, `cancel_bounded`: `callout_cancel`'s, at most
+CALLOUT_CANCEL_MAX = 21 + 5 * CALLOUTS_MAX. -/
+theorem callout_cancel_bounded {n : Nat} {s : Sys n} (k : Fin n)
+    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 110) {σ : Trace n} {c : Nat}
+    (ha : Awaited Time.Callout.prog (InSeg k) (fun _ j => j = k) s σ c) :
+    c ≤ CALLOUT_CANCEL_MAX :=
+  Time.Callout.cancel_bounded k hr hp ha
+
+open Model Time.Callout in
+/-- callout_bound.lean, `run_bounded`: one round of `callout_run_due`,
+at most CALLOUT_RUN_MAX = 19, the callout's function one step. -/
+theorem callout_run_bounded {n : Nat} {s : Sys n} (k : Fin n)
+    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 29) {σ : Trace n} {c : Nat}
+    (ha : Awaited Time.Callout.prog (InSeg k) (fun _ j => j = k) s σ c) : c ≤ CALLOUT_RUN_MAX :=
+  Time.Callout.run_bounded k hr hp ha
+
+open Model Arch.Stub Arch.Masked in
+/-- masked_ends.lean, `exit_bounded`: `thread_exit`, from its mask to
+its switch with its push winning at once, ends within EXIT_ONCE_MAX
+(17) of its CPU's own steps. `ends_bounded` is the same of the eight
+other ends around a pass, within ENDS_MAX (13). -/
+theorem masked_exit_bounded {n : Nat} {k : Fin n} {s s' : Sys n} {c : Nat}
+    (hr : Run exitProg k s s' c) (h0 : (s.cpu k).pc = 0) (hc : EXIT_ONCE_MAX ≤ c) :
+    (s'.cpu k).pc = exitProg.length :=
+  Arch.Masked.exit_bounded hr h0 hc
+
 def interruptLatency : Row where
   guarantee := "Interrupt latency"
   status := .backedInPart
-  theorems := [``Concurrency.XCall2.push_bounded, ``Concurrency.XCall2.poll_bounded,
+  theorems := [``Arch.IntrOff.chain_bounded, ``Arch.IntrOff.chain_bounded_at,
+    ``Arch.IntrOff.pass, ``Scheduler.Whole2.schedule_bounded,
+    ``Time.Callout.set_bounded, ``Time.Callout.cancel_bounded, ``Time.Callout.run_bounded,
+    ``Arch.Masked.ends_bounded, ``Arch.Masked.exit_bounded,
+    ``Arch.Stub.stubs_bounded, ``Arch.Entry.kernel_path, ``Arch.Entry.user_path,
+    ``Concurrency.XCall2.push_bounded, ``Concurrency.XCall2.poll_bounded,
     ``Concurrency.XCall2.stub_bounded, ``Concurrency.XCall2.masked_max_eq,
     ``Arch.FpuDefer.sync_bounded, ``Arch.FpuDefer.self_bounded]
   «instance» := [
+    "the definition (arch/x86_64/hal/intr_off_max.lean): INTR_OFF_MAX n := max (ALONE_MAX n) (HEAD_MAX n KICK_ROUNDS_MAX EXIT_LOSSES_MAX + PASS_MAX n + TAIL_MAX), in the tree's named constants, the number of CPUs and THREADS_MAX; the scope from a CPU's first unmask after boot, panic and halt excepted; the unit model steps of the CPU and of the CPUs it waits on",
+    "chain_bounded: arithmetic over the definitions, for every n: a Shape is a stretch alone or a head, a pass and a tail, and its cost the sum of its links' constants. It is a theorem of the constants, of no program: no one program has a whole chain",
+    "the pass: whole2.lean's prog on n ≤ NCPU CPUs, steps of the CPUs awaited (Aw d); SCHED_MAX n := THREADS_MAX * TB n + 2 + B108 n, the instance's twelve thread records standing in for the cap (whole2_cap.lean, twelve_capped)",
+    "the callout's sections: callout.lean's prog on any n CPUs and any schedule, the CPU's own steps from its ticket's service to past its unmask; CALLOUT_SET_MAX := 22 + 6 * CALLOUTS_MAX, CALLOUT_CANCEL_MAX := 21 + 5 * CALLOUTS_MAX, CALLOUT_RUN_MAX := 19 (the function one step); NCO = 4 callouts standing in for CALLOUTS_MAX",
+    "the ends around a pass (masked_ends.lean): nine straight-line programs written from the trusted C's text, the pass a prim of one step, the CPU's own steps on any run; ENDS_MAX := 13, EXIT_ONCE_MAX := 17",
     "cross-call: xcall2.lean's prog over n + n agents; the push window over any agents and any schedule, XCALL_PUSH_MAX := 4 of the agent's own model steps; the poll and the stub (n + n ≤ 4096) under the pace arrive IPI, XCALL_POLL_MAX n := POLL n - 4 = 3 + 16 (n - 1) and XCALL_STUB_MAX n := 7 + 16 (n - 1), counted in steps of the agents awaited (AwP i, AwS t: the level itself, or the issuer at pc 23 whose pending link it spins on); XCALL_MASKED_MAX n, the largest, is XCALL_STUB_MAX n",
-    "fpu_sync and thread_self: fpu_defer.lean's prog over any n CPUs and any schedule; FPU_SYNC_MAX := 6 and THREAD_SELF_MAX := 1 of the CPU's own model steps"]
+    "fpu_sync and thread_self: fpu_defer.lean's prog over any n CPUs and any schedule; FPU_SYNC_MAX := 6 and THREAD_SELF_MAX := 1 of the CPU's own model steps",
+    "the stubs and the gate: the Stubs are bounded row's instances (STUB_MAX := 46) and entry.lean's kernel_path and user_path (the asm's run of 64, a C callee one step)"]
   trusted := [
-    "arch/x86_64/INVARIANTS.md, Constants: INTR_OFF_MAX is symbolic and not yet bound",
+    "THE TWO EXCEPTIONS, hypotheses of chain_bounded and theorems of nothing (PLAN.md, X11c's (3) and (4); the owner is asked to rule): kick_rounds, a masked sleepq_kick goes round at most KICK_ROUNDS_MAX times (refuted of sleepq.lean's program: scheduler/sleepq_kick_sim.py); exit_losses, a thread_exit's push loses at most EXIT_LOSSES_MAX times (records are recycled: threads/INVARIANTS.md, \"The exit's push\"). The two constants' values, 2 and 0, are what the recommended remedies would prove; no proof reads them",
+    "that the masked stretches are the shapes of intr_off_max.lean and no others: PLAN.md's X10 table is complete (a grep of the masking sites; nothing enumerates them and the compiler emits no cli of its own); a stretch crosses a switch only into a tail listed; callout_set inside sleep_ticks does not schedule (need-resched is clear at a release under a mask taken with the preemption count 0 unless the masked code woke a thread)",
+    "that a link's steps in its own program are the kernel's: a model step is a bounded number of instructions (the printer and the compiler); a prim or a C callee counted as one step has its own link (schedule, callout_set, the callout's function, sched_enqueue_home, a cross-call handler, fpu_sync, the EOI, ctx_switch)",
+    "that steps awaited of other CPUs become time: Fq and IPI_MAX (arch/x86_64/INVARIANTS.md), and the CPUs waited on being themselves in stretches these constants bound",
+    "the gate and the flag's facts (arch/x86_64/INVARIANTS.md): an interrupt gate clears IF, iretq and sysretq restore it, sti's shadow; that a stub does only the four things; that no vector arrives but those with handlers",
+    "the links counted by reading, an axiom line each in arch/x86_64/INVARIANTS.md, \"Masked stretches with no model\": DISPATCH_MAX, USER_RETURN_MAX, SYSCALL_EDGE_MAX, USER_FAULT_MAX, UACCESS_FIX_MAX, LOCKORDER_MAX, SHORT_MAX, CALLOUT_ENTER_MAX, EXIT_TRIP, and that the trusted C has the paths masked_ends.lean writes",
     "concurrency/xcall2_irq.lean and xcall2_bound.lean, \"What is read, not proved\": that intr_disable and intr_set bound the stretches as the prims do, and that an x86 interrupt is the discipline",
     "arch/x86_64/INVARIANTS.md, xcall_handlers.c: a handler's run is one model step (H counts it once); its body, the TLB handler's at most TLB_FLUSH_RUN_MAX INVLPGs, is outside the count",
-    "the row-23 short masks with no model (preempt_disable, thread_may_block, the sleeper's reads): their INVARIANTS.md lines, an instruction count by reading"]
+    "time/INVARIANTS.md, \"Who arms\": two callouts a thread, by reading, so CALLOUTS_MAX; devices (the UART, the PIT)"]
   notCovered := [
-    "No theorem bounds the time a CPU runs masked over the kernel: INTR_OFF_MAX is named, unbound, and appears in no theorem's statement. PLAN.md, X11: four masked loops have no constant (the pass's drain, the callout walk, the sleep queue's requeue and kick, thread_exit's push): the cap is X11c's, their bounds and the composed INTR_OFF_MAX X11d's.",
-    "Each stretch is bounded alone, in model steps; nothing composes them into the masked chain an interrupt makes (gate entry, a stub, a pass, the exit), nor counts machine instructions.",
-    "\"A stub runs within it\": the wake stub (STUB_WAKE_MAX, 14) and the cross-call stub (XCALL_STUB_MAX n) are bounded; the tick, resched and device stubs are X11a's.",
-    "\"The longest spin-lock section\": runqueue2_bound.lean's and kva_region_step.lean's section_bounded bound one class's section each in its CPU's own steps (SECTION_MAX, KVAREGION_MAX); they are not cited because a core-lock section is masked only where its class is declared masking (concurrency/INVARIANTS.md; the run queue's is taken inside the scheduler, which runs masked), no theorem states that masking, and nothing states which class is longest or relates either constant to INTR_OFF_MAX.",
-    "The poll's and the stub's bounds are in awaited steps of several agents under a pace standing for IPI delivery, not of the masked CPU's steps alone; the waits they count are on other CPUs' push windows, each bounded by push_bounded.",
-    "\"The single bound from which all responsiveness guarantees are derived\" is a statement about the tree's other bounds; no theorem derives any of them from INTR_OFF_MAX.",
-    "The masked loops that make a trip a thread (PLAN.md, X10's rows 15, 16, 19, 20; X11c): since 2026-11-15 the kernel caps live threads at THREADS_MAX (threads/thread_alloc_cap.lean, live_capped and threads_capped, of the emitted thread_alloc under SC and x86-TSO), and what the loops run over is bounded in that name, each a theorem of the loop's own program and none cited here because none is yet a bound on a masked stretch: a CPU's wake list and a drainer's chain hold at most THREADS_MAX threads (scheduler/whole2_cap.lean and wakelist_cap.lean, wake_list_capped, drain_chain_capped), a CPU's callout list at most CALLOUTS_MAX = 2 * THREADS_MAX callouts (time/callout_cap.lean, armed_capped; two callouts a thread is trusted reading), a sleep queue at most THREADS_MAX waiters (scheduler/sleepq_cap.lean, queue_capped). Two loops the cap does not bound: sleepq_kick's retries (one a requeue of its thread by another CPU, without limit: scheduler/sleepq_kick_sim.py) and thread_exit's compare-and-swap push (records are recycled, so the exits that can win against one push are not THREADS_MAX; threads/INVARIANTS.md, \"The exit's push\"). The instances' sizes (twelve threads, NTHREADS, NTH, NCO) stand in for the cap; whole2_live.lean's SCHED_MAX still holds the twelve as a literal."]
+    "INTR_OFF_MAX n bounds the sum of the links' constants along a chain (chain_bounded); that a CPU of the kernel is unmasked within it is not a theorem: the links are theorems of different programs in different units (a CPU's own steps; steps of the CPUs awaited) and what joins them is the trusted list. No composed program has a gate, a stub, a pass and a tail.",
+    "OWED, a model and no theorem: the sleep queue's sections (SLEEPQ_SECTION_MAX is read off sleepq.lean's requeue: FUTEX_BATCH + 2 trips, each a scan of at most THREADS_MAX waiters, queue_capped; the trips are a ranking over three hundred pcs), behind which a masked kick waits; and the callout lock's wait (at most n - 1 tenures ahead by the ticket lock's order, which whole2_live.lean's tenure_bounded proves of the run queue's lock and nothing proves of this one). They are the largest term: at n = 4 the callout segment is 16 079 692 of INTR_OFF_MAX 4 = 16 339 591 model steps, the pass 259 745.",
+    "Not in the theorem: a stretch that never unmasks (panic, the stop stub, the halt); boot before a CPU's first unmask; and the message for an unexpected vector (hal/trap.c: a printk masked behind the console lock and the UART's poll, a device, no constant).",
+    "The pass's theorem is of n ≤ NCPU = 4 CPUs and twelve thread records; the callout's of four callouts; the definition is written for any n.",
+    "The bounds are in model steps, not instructions, and \"instructions\" in the Guarantee's text is the old word: the root INVARIANTS.md now says model steps of the CPU and of the CPUs it waits on.",
+    "\"The longest spin-lock section\": the run queue's is inside the pass (SECTION_MAX, tenure_bounded); the callout's is callout_bound.lean's; kvaregion, kstack and tcache are taken unmasked after boot (KVAREGION_MAX and TCACHE_MAX bound their sections, which no masked stretch contains); the console's is the device's.",
+    "\"The single bound from which all responsiveness guarantees are derived\" is a statement about the tree's other bounds; no theorem derives any of them from INTR_OFF_MAX."]
 
 /-! ## 7. Preemptible and reentrant by default
 
@@ -749,9 +834,9 @@ def stubsAreBounded : Row where
     "arch/x86_64/INVARIANTS.md, Constants, STUB_MAX: that the stubs' trusted C (hal/apic.c's handlers, hal/serial.c's and hal/keyboard.c's, sched_tick, sched_resched_stub and sched_stub_wake's tail in scheduler/sched.c, callout_tick_stub in time/callout_glue.c, apic_eoi and smp_send_resched) has the paths the modules write, read; that a model step is a bounded number of instructions, a wrmsr one step",
     "concurrency/xcall_irq.lean: an initiator holds no core lock, a rule on the callers nothing checks"]
   notCovered := [
-    "\"Completes within INTR_OFF_MAX instructions\" is not covered: INTR_OFF_MAX is unbound and nothing compares STUB_MAX with it; the bounds proved are in model steps, not instructions.",
+    "\"Completes within INTR_OFF_MAX\": STUB_MAX and XCALL_STUB_MAX n are terms of INTR_OFF_MAX n (arch/x86_64/hal/intr_off_max.lean, STUB_ANY_MAX in the interrupt's head; stubs_le, xcall_stub_le), so each is at most it by chain_bounded's arithmetic; the bounds are in model steps.",
     "The cross-call handlers' own bodies (TLB flush, stop) have no bound by a theorem: stub_bounded and call_bounded count a handler's run as one step (arch/x86_64/INVARIANTS.md, xcall_handlers.c). The stop stub never returns, by design.",
-    "The gate and the exit around each stub (hal/entry.lean's 64 instructions, trap.lean's dispatch) are not in the stubs' programs, and no theorem adds them to STUB_MAX.",
+    "The gate and the exit around each stub (hal/entry.lean's 64 instructions, trap.lean's dispatch) are not in the stubs' programs; intr_off_max.lean adds their constants to the stub's in the interrupt's head (ENTRY_ASM_MAX, DISPATCH_MAX), as arithmetic, not as one program.",
     "The stubs' programs are of their text, not of the C compiled: the trusted bodies are counted by reading, and the fetch-or of handoff_post is one instruction of any result in the model (no fetch-or in model/Lang.lean).",
     "\"The only ways interrupts are ever masked\" has no theorem: each program's masked pcs are a hand-written `masked` set, and no theorem enumerates the intr_off sites of the kernel.",
     "The poll's and the stub's bounds alone are in awaited steps of several agents under a pace standing for IPI delivery; only the push window's is of its CPU's own steps on every schedule.",

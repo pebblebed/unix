@@ -2,6 +2,7 @@
 import scheduler.whole2_r
 import model.Progress
 import model.Count
+import scheduler.whole2_cap
 
 /-!
 # scheduler/whole2_live.lean
@@ -30,7 +31,7 @@ served; or, while it reads PENDING, that link's pusher. A ranking
 CPU lowers bounds the awaited steps.
 
 * `schedule_bounded`: from the drain's exchange to the return, at
-  most `SCHED_MAX n` awaited steps on `n` CPUs: twelve threads
+  most `SCHED_MAX n` awaited steps on `n` CPUs: `THREADS_MAX` threads
   drained, five rounds of the pick, the switch and the finish, and a
   lock's wait for each of those that takes one.
 * `drain_bounded`: the drain is over within `DRAIN_MAX n` of them.
@@ -66,6 +67,21 @@ IPI_MAX; arch/x86_64/INVARIANTS.md), which this model does not have.
 Nor which thread the pick returns (scheduler/runqueue2_thm.lean,
 `take_is_best`). The bounds are counts of this program's instructions
 on a sequentially consistent machine of at most NCPU CPUs.
+
+The drain's trips. The drain makes one trip a thread of the list its
+exchange took, and the bounds hold that number as `THREADS_MAX`
+(threads/threads_max.lean), the kernel's cap on live threads, not as
+this program's twelve records: `SCHED_MAX n` and `DRAIN_MAX n` are
+expressions in `n` and `THREADS_MAX` (PLAN.md, X11d). The ranking
+reads the list's length in one place, the exchange (`own_66`), and
+there needs only that a wake list is no longer than the cap
+(`LH_len`); that is true of this program because its twelve records
+are within the cap (whole2_cap.lean's `twelve_capped`, a `decide`,
+the one place the twelve is read), and of the kernel by the cap's
+enforcement
+(threads/thread_alloc_cap.lean). The theorems are still of this
+program, whose lists are at most twelve long: the instance is the
+cap's stand-in, as scheduler/whole2_cap.lean says of it.
 
 scheduler/whole2_sim.py checks the same ranking on random executions;
 it was tried there first.
@@ -741,13 +757,13 @@ def B108 (n : Nat) : Nat := B158 n + 5 * RB n + 10
 def TB (n : Nat) : Nat := 40 + n * CORE
 
 /-- The bound: a whole pass through `schedule` on `n` CPUs, in steps of
-the CPUs waited on. Twelve threads drained at most, five rounds of the
-pick, the finish. -/
-def SCHED_MAX (n : Nat) : Nat := 12 * TB n + 2 + B108 n
+the CPUs waited on. At most `THREADS_MAX` threads drained, five rounds
+of the pick, the finish. -/
+def SCHED_MAX (n : Nat) : Nat := Threads.THREADS_MAX * TB n + 2 + B108 n
 
 /-- What `c` has left to do itself, with `ℓ` threads on its chain. -/
 def rest (n : Nat) (c : Cpu) (ℓ : Nat) : Nat :=
-  if c.pc = 70 then 12 * TB n + 2 + B108 n
+  if c.pc = 70 then Threads.THREADS_MAX * TB n + 2 + B108 n
   else if c.pc = 71 then ℓ * TB n + 1 + B108 n
   else if c.pc ≤ 75 then (ℓ - 1) * TB n + (34 + n * CORE) + B108 n
   else if c.pc ≤ 84 then (ℓ - 1) * TB n + (26 + n * CORE + (84 - c.pc)) + B108 n
@@ -843,13 +859,16 @@ theorem nodup_lt : ∀ (m : Nat) (l : List Nat), l.Nodup → (∀ x ∈ l, x < m
     have h4 := List.length_erase (a := m) (l := l)
     split at h4 <;> omega
 
-theorem LH_len {L : Lists n} (h : JW s L) (x : Nat) : (L.LH x).length ≤ 12 := by
+/-- A wake list is no longer than the cap on threads. -/
+theorem LH_len {L : Lists n} (h : JW s L) (x : Nat) :
+    (L.LH x).length ≤ Threads.THREADS_MAX := by
   have h0 : (0 : Nat) ∉ L.LH x := fun hm => Chain.mem_ne_zero (h.chH x) hm rfl
   have := nodup_lt 13 (0 :: L.LH x) (List.nodup_cons.2 ⟨h0, h.nodH x⟩) (fun y hy => by
     rcases List.mem_cons.1 hy with e | e
     · omega
     · have := h.bnd y (Or.inl ⟨x, e⟩); omega)
   simp only [List.length_cons] at this
+  have := twelve_capped
   omega
 
 theorem Lstep_LD_other {k d : Fin n} (L : Lists n) (h : d ≠ k) :
@@ -1447,7 +1466,7 @@ theorem own_170 {Q : Nat → List Nat} {L : Lists n} (hG : Good s Q L) (d : Fin 
   refine ⟨by simp [LocalInv, h171], Or.inl ?_⟩
   simp [rest, pn, FIN, hp, h171]
 
-/-- The drain's exchange: at most twelve threads to drain. -/
+/-- The drain's exchange: at most `THREADS_MAX` threads to drain. -/
 theorem own_66 {Q : Nat → List Nat} {L : Lists n} (hG : Good s Q L) (d : Fin n) (v : Nat)
     (hp : (s.cpu d).pc = 70) :
     LocalInv ((step prog s d v).cpu d) ∧
@@ -1838,9 +1857,9 @@ theorem schedule_bounded (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
 /-- In the drain. -/
 def InDrain (d : Fin n) (s : Sys n) : Prop := 70 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 107
 
-/-- The drain's bound: twelve threads, each a link, a lock and an
-insert. -/
-def DRAIN_MAX (n : Nat) : Nat := 12 * TB n + 2
+/-- The drain's bound: `THREADS_MAX` threads, each a link, a lock and
+an insert. -/
+def DRAIN_MAX (n : Nat) : Nat := Threads.THREADS_MAX * TB n + 2
 
 /-- **The drain is bounded.** From its exchange, the CPUs `d` waits on
 take at most `DRAIN_MAX n` steps before the drain is over. -/

@@ -90,7 +90,11 @@ What builds what
                                 serial_stub, keyboard_stub,
                                 spurious_stub, and stub_max, which
                                 imports them, named in its `stubs`
-                                lake build line);
+                                lake build line) and, in the same
+                                line, intr_off_max (INTR_OFF_MAX and
+                                the chain's theorem; it imports
+                                masked_ends and the other
+                                directories' masked stretches);
                                 fpu_image.c is trusted
       concurrency/Makefile      proves corelock.lean, adaptive.lean
                                 (and the proof-only adaptive_live.lean,
@@ -188,7 +192,9 @@ What builds what
                                 sched.c is trusted glue
       time/Makefile             proves handoff.lean, emits+checks handoff.c
                                 (and callout.lean with callout_cap,
-                                the callouts under the cap on threads)
+                                the callouts under the cap on threads,
+                                and callout_bound, its masked
+                                sections' bounds)
       memory_management/Makefile proves page_alloc/frame.lean and the
                                 proof-only frame_tso.lean (named in its
                                 lake build line), emits+checks

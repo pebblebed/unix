@@ -24,11 +24,11 @@ cap's stand-in: a list without repeats of threads numbered 1 to 12
 has at most 12, and 12 is within THREADS_MAX
 (`twelve_capped`, a `decide`: the one place the number is read; a
 THREADS_MAX below twelve fails there, and the instance is then the
-thing to shrink). The statements here are in the cap. What is not:
-whole2_live.lean's `SCHED_MAX n` and `DRAIN_MAX n` hold the twelve as
-a literal factor (`12 * TB n`); to make them `THREADS_MAX * TB n` the
-ranking `rest` and `LH_len` take the list's bound as a parameter,
-which rebuilds whole2_live and the modules over it (PLAN.md, X11d).
+thing to shrink). The statements here are in the cap, and so, since
+X11d, are whole2_live.lean's `SCHED_MAX n` and `DRAIN_MAX n`
+(`THREADS_MAX * TB n` where they had `12 * TB n`): its `LH_len` is
+the first theorem below without the reachability, by the same
+`twelve_capped`.
 -/
 
 set_option warningAsError true

@@ -523,6 +523,13 @@ Map of the source tree:
                          queue; sleepq_kick_sim.py: a kick's retries
                          are not bounded) and time/callout_cap.lean
                          (a CPU's callout list)
+      what the masked stretches are bounded by, INTR_OFF_MAX:
+                         arch/x86_64/hal/intr_off_max.lean, the
+                         definition and the chain's theorem, over
+                         hal/masked_ends.lean (the ends around a
+                         pass), time/callout_bound.lean (the
+                         callout's sections) and the stretches'
+                         modules it imports
       threads_max.lean   THREADS_MAX, the kernel-wide cap on live
                          threads, and CALLOUTS_MAX; the counting
                          lemma the theorems that cite them share
