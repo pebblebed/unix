@@ -1855,7 +1855,8 @@ call_holds_ab_tso (the counts in memory), resv_own_at_tso (of the
 view); and table_count of progR under SC on the way. Guarantees.lean's
 memory-safety row cites freed_unnamed_tso and call_live_tso. Time,
 cloud: calls_fd_inv_tab about 1.5 min, calls_fd_tso about 2 min.
-(c19, larger model; RULED by the owner, 2026-11-15: "1024 seems a
+(c19, larger model; taken, 2026-11-15;
+RULED by the owner, 2026-11-15: "1024 seems a
 bare minimum") The descriptor table holds what RLIMIT_NOFILE
 reports. FD_MAX is 128 and prlimit64 reports 1024 (c11's finding):
 F_DUPFD or dup2 to a descriptor from 128 to 1023 fails here and
