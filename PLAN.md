@@ -5934,6 +5934,7 @@ wholly past the file's end is still a zero page, not SIGBUS.
 (n1e, smaller model; taken, 2026-11-15)
 (n1g, smaller model; taken, 2026-11-15)
 (n1h, smaller model; taken, 2026-11-15)
+(n1d, larger model; taken, 2026-11-15)
 (X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
 2026-11-15; closed, 2026-11-15, with (iii) stopped: below) The first
 cut of X12, three changes and then the bound. (i) A callout's
