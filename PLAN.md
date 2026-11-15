@@ -4333,6 +4333,92 @@ arch/x86_64/INVARIANTS.md's "Constants" gives the expression; the
 rows with no model (X10's item 3) each have an axiom line with a
 count by reading; Guarantees.lean's rows cite the theorems and
 list what stays trusted (X10's item 4).
+X11d's checkpoint (2026-11-15; the definition and the statement,
+written before the gate; the modules compile and are not yet landed:
+arch/x86_64/hal/intr_off_max.lean, masked_ends.lean,
+time/callout_bound.lean, and whole2_live.lean's twelve made the cap).
+The definition, in model steps of the CPU and of the CPUs it waits
+on, n the number of CPUs:
+    INTR_OFF_MAX n = max (ALONE_MAX n)
+                         (HEAD_MAX n KICK_ROUNDS_MAX EXIT_LOSSES_MAX
+                          + PASS_MAX n + TAIL_MAX)
+A masked stretch is one of two shapes. Alone: masked and unmasked by
+one piece of code with no pass between (the system call's entry, a
+ring-3 fault to its unmask, the cross-call's push window and poll,
+fpu_sync, thread_self, the short masks, the lock-order check,
+user_enter); ALONE_MAX n is the largest. Through: a head, from the
+mask to the scheduler's entry; a pass; a tail, from the pass's
+return in the thread switched to, to its unmask. The heads, each a
+sum of links' constants: an interrupt (ENTRY_ASM_MAX + DISPATCH_MAX
++ max STUB_MAX (XCALL_STUB_MAX n) + IRQ_EXIT_MAX); a fault to a
+fix-up or a ring-3 fault's way back; the system call's exit; the
+plain callers (ENDS_MAX: the idle loop, the yields and blocks,
+preempt_enable, the handoff's block); make_runnable_here (with WORK
+n); a callout's segment (CALLOUT_SEG_MAX n KICK_ROUNDS_MAX +
+PREEMPT_ENABLE_MAX); sleep_ticks (SLEEP_TICKS_MAX more); thread_exit
+(EXIT_ONCE_MAX + EXIT_LOSSES_MAX * EXIT_TRIP). The tails: the
+interrupt's exit (ENTRY_ASM_MAX + USER_RETURN_MAX), the system
+call's, the plain callers' (ENDS_MAX + 2), thread_start's.
+    PASS_MAX n = SCHED_MAX n + FPU_SYNC_MAX,
+    SCHED_MAX n = THREADS_MAX * TB n + 2 + B108 n   (TB n = 40 + 53 n)
+    CALLOUT_SEG_MAX n k = n * (CALLOUT_ENTER_MAX
+                               + CALLOUT_SECTION_MAX + KICK_MAX n k)
+    CALLOUT_SECTION_MAX = 22 + 6 * CALLOUTS_MAX
+    KICK_MAX n k = 64 + k * (12 + (n - 1) * SLEEPQ_TENURE_MAX n)
+    SLEEPQ_TENURE_MAX n = SLEEPQ_SECTION_MAX + PASS_MAX n
+    SLEEPQ_SECTION_MAX = 30 + (FUTEX_BATCH + 2)
+                              * (SQ_TRIP + SQ_SCAN * THREADS_MAX)
+The statement (intr_off_max.lean):
+    theorem chain_bounded (n) {rounds losses}
+        (kick_rounds : rounds <= KICK_ROUNDS_MAX)
+        (exit_losses : losses <= EXIT_LOSSES_MAX) (c : Shape) :
+        c.cost n rounds losses <= INTR_OFF_MAX n
+where c.cost is the sum of the constants of c's links, its kick
+going round `rounds` times and its exit's push losing `losses`
+times; chain_bounded_at is the same for any two constants in place
+of KICK_ROUNDS_MAX and EXIT_LOSSES_MAX, and chain_bounded_free the
+stretches with no kick and no loss, which need neither hypothesis.
+What it is of. No one program has a whole chain, so the theorem is
+in two parts. (1) Each link ends within its constant, a theorem of
+the link's own program in its own unit: the pass (schedule_bounded,
+now in THREADS_MAX), the stubs (stubs_bounded, stub_bounded), the
+callout's three sections to their unmask (callout_bound.lean, new:
+set_bounded, cancel_bounded, run_bounded, own steps on every
+schedule), the ends around a pass (masked_ends.lean, new:
+ends_bounded, exit_bounded, straight-line), the push window, the
+poll, fpu_sync, thread_self, the gate's asm (kernel_path,
+user_path); or a count by reading with an axiom line (the router,
+user_return_prepare, user_entry.S's edges, user_fault, the fix-up's
+walk, the lock-order check, the short masks); or OWED, a model and
+no theorem: the sleep queue's sections (SLEEPQ_SECTION_MAX is read
+off sleepq.lean's requeue) and the callout lock's wait (at most n -
+1 tenures ahead, the ticket lock's order: proved of the run queue's
+lock, not of this one). (2) chain_bounded: the sum along every
+shape is at most INTR_OFF_MAX n; arithmetic, proved. Trusted
+between them: that the stretches are these shapes (X10's table is
+complete; a stretch crosses a switch only into a tail listed;
+callout_set inside sleep_ticks does not schedule, need-resched
+being clear at a release under a mask taken with the count at 0
+unless the masked code woke a thread); that a model step is a
+bounded number of instructions; that awaited steps become time
+under Fq and IPI_MAX. The two exceptions are the two hypotheses:
+KICK_ROUNDS_MAX = 2 and EXIT_LOSSES_MAX = 0 are the values the
+recommended remedies would make theorems (X11c's (3)(a) and X12's
+push), the owner's to change, read by no proof. Not in the theorem:
+panic, the stop and the halt; boot before a CPU's first unmask; the
+message for an unexpected vector (a printk masked behind the
+console and the UART: a device, no constant).
+At n = 4 with those values INTR_OFF_MAX is 16 339 591 model steps;
+the head is 16 079 715 of it (sleep_ticks behind the callout lock),
+the pass 259 745, the tail 131. The largest term is the callout
+lock's wait behind kicks: n * KICK_ROUNDS_MAX * (n - 1) *
+SLEEPQ_TENURE_MAX n, a sleep queue's tenure being a requeue's
+section (408 174: FUTEX_BATCH + 2 trips, each a scan of up to
+THREADS_MAX waiters) or a block's hold across its pass. With no
+kick the whole is 309 439: the pass, and four callout sections of
+12 310. A finding for row 19: the requeue never runs masked (the
+sleep-queue lock is taken unmasked); it is in the bound only as the
+holder a masked kick waits behind.
 X12 (not started; the owner's "batching as a responsiveness
 improvement", for real-time applications). Each masked loop does a
 fixed amount and leaves the rest: the pass's drain takes at most a
