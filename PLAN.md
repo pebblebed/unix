@@ -869,8 +869,10 @@ lent"), not a bound. (g) Stale by this, outside the grain's files:
 PLAN.md's and README.md's sentences that say nothing emitted carries
 the walk, and scheduler/whole2.lean's header on sched_requeue's
 callers.
-(G8a, larger model; taken, 2026-11-15; first landing below; cut
-2026-11-15 as the first of what G8 left, its (a)) The invariants of
+(G8a, larger model; taken, 2026-11-15; first landing e385171 and
+19a5647, below: the lock words, the stacks and the chain locks
+proved of the listing, the queue's lists and all that reads them
+LEFT; cut 2026-11-15 as the first of what G8 left, its (a)) The invariants of
 concurrency/lendlock.lean's listing, the program turnstile.c is now
 printed from: lend_walk2_inv.lean's `Inv`
 again over the 351 pcs with the lock's flag and its spin, by a table
@@ -883,8 +885,8 @@ order, a wake finds BLOCKED, waiters_flagged, every blocked thread
 woken. Then the walk's: the hop bound, level_covers, pop_takes_best,
 cover_whole, lent_queued, e1_unwaived. lendlock_sim.py's checks are
 the clauses to start from. Land what is whole; say what is left.
-G8a, FIRST LANDING (2026-11-15; e385171, and the flag under the
-chain after it). The first layer of the invariant
+G8a, FIRST LANDING (2026-11-15; e385171, and 19a5647 for the flag
+under the chain). The first layer of the invariant
 is a theorem of the emitted text; the queue's lists and everything
 that reads them are still a simulator's, and are what is left.
 What is proved of lendlock.lean's 351 instructions (concurrency/
