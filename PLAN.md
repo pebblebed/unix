@@ -6048,6 +6048,78 @@ as files are not needed by Go or Nebula: the survey's traces open
 no /dev path but /dev/net/tun (e), and the runtime and crypto/rand
 use getrandom.
 (n1h, smaller model; taken, 2026-11-15)
+n1h done, 2026-11-15 (892b8fd; its gate: make with no warning and
+every "matches" line, pci_cfg.c's among them, the boot test PASS
+three times and the differential test PASS). The kernel reads PCI
+configuration space and knows what is on bus 0; nothing is driven.
+What landed: devices/pci/ (pci.lean, pci_gen.lean, pci_cfg.c
+emitted; pci.c, pci_prims.h and pci.h trusted; Makefile;
+INVARIANTS.md), the scan's call in start_kernel just after
+smp_start, on the boot CPU before the first thread is created (see
+below for why not before), the lock class pcicfg (devices 3, core,
+a leaf; n1g's random took 2) in concurrency/LOCKORDER and, outside
+the brief's list, in concurrency/lockorder.c (enum core_class and
+core_class: an unregistered core lock panics the run-time check at
+its first acquire; added lines only), a virtio-net device at slot 4
+of this kernel's boot test (test/boot/run.sh, no backend; test/diff
+unchanged) and seven checked lines there.
+Proved (devices/pci/pci.lean; size_probe and addr_inj's axioms
+propext, Classical.choice, Quot.sound): each of the five emitted
+functions ends from any locals, writes no memory and computes its
+Lean function (addr_tr, port_tr, kind_tr, base_tr, size_tr); the
+address word is below 2^32 with bit 31 set and bits 30..24 and 1..0
+clear (addr_lt, addr_enable, addr_reserved), its fields recovered
+(addr_bus, addr_dev, addr_fn, addr_off), distinct in-range (bus,
+device, function, dword) give distinct words (addr_inj); the data
+port of a 1, 2 or 4 byte access is inside 0xCFC..0xCFF, aligned
+(port_window), 0xCFC plus the low bits of an aligned offset
+(port_aligned); a BAR's base below 2^64 of 32-bit words (base_lt);
+the size is the lowest set bit above the type bits, and a BAR whose
+bits k and up of W are writable decodes as 2^k (size_probe; W 32,
+64 for a pair, 16 for an I/O BAR whose upper half reads zero).
+Trusted, the axiom line (arch/x86_64/INVARIANTS.md, "devices/pci/
+pci.c and devices/pci/pci_prims.h"), in short: "outw and outl write
+16 and 32 bits to an I/O port, inw and inl read them, each the one
+instruction ... The machine's PCI host bridge implements
+configuration mechanism 1 ... a function that is absent reads all
+ones and ignores writes ... with its decoding off a BAR written all
+ones reads back ones in exactly its writable address bits, which
+are bits k and up of the register (of the pair) for a region of 2^k
+bytes ... A device decodes nothing of a BAR while its command
+register's decoding bits are clear, and clearing them and setting
+them back has no other effect." The port traffic, the lock, the
+probe's order (decoding off, each BAR restored, the command register
+restored), the capability walk (status bit 4, pointer at 0x34, low
+bits masked, below 0x40 ends, at most PCI_CAPS_MAX entries) and the
+table are pci.c's, trusted. Bridges: listed ("bridge to bus N, not
+followed"), never followed; QEMU's pc machine has none on bus 0.
+The lines, as QEMU 9.2.4's pc machine gives them (addresses are
+SeaBIOS's): 00:00.0 8086:1237 host bridge; 00:01.0 8086:7000 ISA
+bridge, header 80, with 01.1 8086:7010 IDE (bar4 io /10) and 01.3
+8086:7113 ACPI (irq 9 pin 1); 00:02.0 1234:1111 VGA (bar0 mem32
+/1000000, bar2 mem32 /1000); 00:03.0 8086:100e, QEMU's default
+e1000, listed and not checked (a QEMU without user networking has
+none); and the added "pci: 00:04.0 1af4:1000 class 02.00 header 00
+irq 11 pin 1 bar0 io c040/20 bar1 mem32 febf1000/1000 bar4 mem64
+fe000000/4000 msix 98 vendor 84 70 60 50 40", the transitional
+virtio-net with its five virtio structures' capabilities.
+For n1i: pci_find(0x1af4, 0x1000) (or 0x1041, the modern id, if a
+machine gives it) returns the entry: bar[] (kind, base, size), msix
+and msi (offsets, 0 if absent), vendor_cap[0..nvendor) (the virtio
+capabilities in list order; their cfg_type, bar, offset and length
+are at +3, +4, +8 and +12, read with pci_cfg_read8/32), irq_line and
+irq_pin; pci_cfg_read8/16/32 and pci_cfg_write8/16/32 for the
+command register (bus mastering and decoding, which n1i sets) and
+the MSI-X capability. Not done here: no BAR is mapped, no interrupt
+routed, bus mastering left as the firmware left it (off).
+Placement, measured: with the scan before smp_start (its first
+landing, not pushed) the boot test failed "serial: 4 cpus online:
+FAIL" in two runs of five, the log "smp: 2 cpus online" with the
+other APs' "cpu N: up" just after: each command-register and BAR
+write makes QEMU rebuild its memory map, and that delayed the APs
+past smp_start's fixed four-tick wait. Boots to the smp line: 7 of
+10 with four CPUs with the probes, 10 of 10 with the scan's call or
+its BAR probes taken out. After smp_start nothing waits on it.
 (n1d, larger model; taken, 2026-11-15)
 (X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
 2026-11-15; closed, 2026-11-15, with (iii) stopped: below) The first
