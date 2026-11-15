@@ -7597,7 +7597,7 @@ Still differing, as foretold: "through a link" and "dir link slash"
 "O_PATH target empty" (our O_PATH opens the link, Linux follows to
 the missing target: F4f). The gate's t_file: 211 lines agree, its
 readlink lines on both kernels. Gate passed first time. Commit:
-the one after 762d62b that names F4c.
+977724f.
 F4d (larger model; files/vnode.lean and its family, emitted
 vnode.c; vfs.c's lookups; the vcount family re-printed; waits on
 F4b): (b) above, the walk's frames and the follow flag, its
