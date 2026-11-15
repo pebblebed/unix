@@ -1033,7 +1033,7 @@ a comment, says how lending is switched on when G8a's theorems are
 in. The documents say again what is emitted (concurrency/
 INVARIANTS.md, threads/INVARIANTS.md, arch/x86_64/INVARIANTS.md's
 trusted lines, README.md, HACKING.md).
-DONE, 2026-11-15 (the commit below). What is emitted again, and from
+DONE, 2026-11-15, 8eefbe5. What is emitted again, and from
 what: concurrency/turnstile.c is printed by turnstile_gen.lean from
 concurrency/turnstile.lean's program (68 instructions, `prog_eq`),
 the FIFO, and `git diff dbc22b7~1 -- concurrency/turnstile.c` is
@@ -1070,17 +1070,30 @@ a sentence each that lendlock.lean is a model emitting nothing
 (concurrency/INVARIANTS.md, "Turnstile" and "Priority is lent";
 README.md; HACKING.md's "What builds what"); arch/x86_64/
 INVARIANTS.md's lending and turnstile glue lines are dbc22b7~1's.
-What stays, built and checked, emitting nothing: lendlock.lean
-(named in the turnstile's lake build line in concurrency/Makefile,
-its roots in lakefile.toml unchanged), lendlock_sim.py, and G8a's
-lendlock_*.lean beside them, untouched. turnstile_gen.lean's
+What stays, built and checked, emitting nothing: lendlock.lean,
+lendlock_sim.py, and G8a's lendlock_*.lean beside them, untouched
+(lendlock_step.lean, which imports lendlock.lean, named in the
+turnstile's lake build line in concurrency/Makefile; the roots in
+lakefile.toml unchanged; G8a's lendlock_regen.py check kept in
+`check`). The lock order G8a proved of the listing (two_chains,
+chain_exclusive with the hops) is of the model, as are its
+mutual_exclusion and flag_under_chain; concurrency/INVARIANTS.md
+says so. turnstile_gen.lean's
 comment says how lending is switched on again: dbc22b7's version of
 that file (its import, ctx, and bestFn, changePriFn and walkFn),
 with dbc22b7's thread.h, adaptive.h, lend_gen's type, lend_changed
-and sched.c lines. The "matches" lines: 65 before and 65 after;
-"turnstile.c matches lendlock.lean" is "turnstile.c matches
-turnstile.lean" again, and lendlock.lean is checked against no
-emitted file. Stale now and not this grain's to edit: G8's (a) to
+and sched.c lines. The "matches" lines: the Makefiles echo 65
+before and 65 after,
+and `make` prints 66 both times with lendlock_regen.py's
+"lendlock_data.lean matches lendlock_inv.lean" (a Lean data file
+against its source, no emission: kept); "turnstile.c matches
+lendlock.lean" is "turnstile.c matches turnstile.lean" again, and
+lendlock.lean is checked against no emitted file. The gate:
+`make` (no warning), test/boot/run.sh three times and
+test/diff/run.sh, all PASS before the rebase; after it (G8a's
+Makefile lines, v6b's C), concurrency's `make check`, `make
+NOCHECK=1`, a boot and the differential test, PASS. Stale now and
+not this grain's to edit: G8's (a) to
 (g) above where they speak of the emitted lock (its (c) and (d)
 are of code that is gone; its (b) and the join are owed only when
 lending is emitted again), and lendlock.lean's header where it
