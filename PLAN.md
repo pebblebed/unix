@@ -5343,7 +5343,8 @@ fixed cap (the owner's question; the coordinating session's answer
 is that the cap is a count and not a table, that two masked loops
 still run to it after X12a, the pass's drain and the callout list's
 walk, and that the rest of X12 takes both away).
-(X12a, larger model; the owner's ruling (1) of 2026-11-15) The first
+(X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
+2026-11-15) The first
 cut of X12, three changes and then the bound. (i) A callout's
 function runs outside the callout lock (time/callout.lean and its
 family: the function's call after the release, with what cancel and
