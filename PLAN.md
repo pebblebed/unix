@@ -3964,6 +3964,51 @@ not grow with the number of threads, at the price of changing four
 proved programs. And the statement's scope: from the first unmask
 after boot (boot runs masked for a PIT period), panic and halt
 excepted, in model steps of the CPU and of the CPUs it waits on.
+RULED by the owner, 2026-11-15: "Cap for now, batching as a
+responsiveness improvement. The applications we might want Punix
+to run may include real time." So (A) now, and (B) a row of its own
+afterwards (below, X12); the scope as written.
+X11c (larger model). The cap. A kernel-wide bound on threads,
+THREADS_MAX, a named constant whose value the grain proposes from
+what the kernel can hold (its kernel-stack range, its pid space)
+and records in arch/x86_64/INVARIANTS.md's "Constants" with how it
+was obtained; the owner may change the number. Enforced where a
+thread is made (the thread cache's allocation, the emitted program
+and its proofs; clone and fork answer as the reference kernel does
+at its own limit, EAGAIN, a line of a differential test showing the
+edge on a small cap set for the test if the real one cannot be
+reached). Then, as theorems of the programs that have the loops,
+what the cap bounds: the threads on a CPU's wake list; the callouts
+armed on a CPU (who may arm one, and how many each); the waiters a
+requeue runs over; the exits that can win against thread_exit's
+push. Each as a statement the masked loops' bounds can cite, with
+the instance's fixed sizes (twelve threads, NTHREADS) said to be
+the cap's stand-ins or made the cap.
+X11d (larger model; after X11a, X11b and X11c). The bound.
+(1) The four masked loops bounded in the cap: the pass
+(schedule_bounded with the drain's twelve a parameter, X10's row
+15), the callout's sections (row 20), the sleep queue's requeue and
+kick (19), thread_exit's push (16). (2) The other prefixes and
+suffixes of row 16, straight-line. (3) One Lean definition,
+INTR_OFF_MAX n, in the tree's constants, the number of CPUs and
+THREADS_MAX, and the chain's theorem: from the first unmask after
+boot, panic and halt excepted, a CPU that masks is unmasked again
+within it, across a switch into the thread switched to's suffix,
+in model steps of the CPU and of the CPUs it waits on; each
+stretch's own theorem a lemma of it. (4) The root INVARIANTS.md's
+"Interrupt latency" says the scope and the unit as ruled;
+arch/x86_64/INVARIANTS.md's "Constants" gives the expression; the
+rows with no model (X10's item 3) each have an axiom line with a
+count by reading; Guarantees.lean's rows cite the theorems and
+list what stays trusted (X10's item 4).
+X12 (not started; the owner's "batching as a responsiveness
+improvement", for real-time applications). Each masked loop does a
+fixed amount and leaves the rest: the pass's drain takes at most a
+batch and re-arms; the callout's walk, the requeue and the kick
+unmask between batches; thread_exit's push is bounded without the
+cap. INTR_OFF_MAX then does not grow with THREADS_MAX. Four proved
+programs change; cut into grains when X11d is in and says which
+term of the bound is largest.
 X10 (on the owner's question of 2026-11-15, "How hard is binding
 INTR_OFF_MAX? Or can we just prove it exists?"; smaller model;
 taken, 2026-11-15; done the same day; a survey, no Lean and no C
