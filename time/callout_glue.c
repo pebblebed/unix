@@ -9,10 +9,11 @@
  *
  * Guard of ccb[c].callouts and the callouts on it: the core lock
  * callout_lock[c] (class callout, concurrency/LOCKORDER), taken with
- * interrupts masked, so that a function running under it on the
- * timer thread is not interrupted by a tick. A function runs with
- * preemption off and may take a sleepq lock (that is the order:
- * callout, then sleepq) and nothing else. sleep_ticks is the
+ * interrupts masked. A function runs on the timer thread after that
+ * lock is released and the mask restored (PLAN.md, X12a): it holds no
+ * callout lock, may take a sleepq lock and nothing else, and must not
+ * block. callout_running[c] names the callout whose function CPU c's
+ * timer thread is at; callout_cancel waits on it. sleep_ticks is the
  * kernel's own sleep for a thread with no channel
  * (time/INVARIANTS.md: arm and block under one mask, so the wake
  * finds its sleeper BLOCKED). */
@@ -26,6 +27,7 @@
 #define TIMER_PRIO 0                        /* above every other thread; scheduler policy */
 
 struct corelock callout_lock[MAX_CPUS];
+struct callout *callout_running[MAX_CPUS];
 
 static struct ccb *me(void) { return &ccb[cpu_id()]; }
 
@@ -87,4 +89,9 @@ void sleep_ticks(uint64_t ticks)
     callout_set(&co, ticks, sleep_wake, (void *)me()->current);
     schedule(SCHED_BLOCK);
     intr_set(was);
+    /* The wake is co's function, called outside the list's lock: wait
+     * for the timer thread to be done with co before the frame that
+     * holds it dies (and disarm it, had the wake come from elsewhere).
+     * Unmasked: the wait is the cancel's own. */
+    (void)callout_cancel(&co);
 }

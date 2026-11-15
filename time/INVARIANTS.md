@@ -27,14 +27,27 @@ timeouts, nanosleep, and timers. Deadlines are in the CPU's own ticks.
 Guard of a CPU's callout list: a core lock per CPU (class callout,
 concurrency/LOCKORDER), taken with interrupts masked by the thread
 arming on that CPU, by a thread cancelling from any CPU, and by the
-CPU's timer thread, which runs each due callout's function under it.
-So when callout_cancel returns, the function is not running and will
-not run, from whichever CPU the cancel came: that is what a sleeper
-woken elsewhere relies on when it cancels its timeout
-(scheduler/sleepq.c; PLAN.md, decision 15). A function therefore
-runs masked and with preemption off, may take a sleepq lock (the
-order: callout, then sleepq) and must not block or arm a callout on
-its own CPU. The tick stub reads the head and its deadline without
+CPU's timer thread, which pops each due callout under it.
+A callout's function runs outside that lock (2026-11-15; PLAN.md,
+X12a (i)): the timer thread disarms the callout, names it in its
+CPU's running word (callout_running[cpu]; the model's `crun`), reads
+the function and its argument, releases the lock and restores the
+mask, calls the function, and clears the word. A cancel that finds
+its callout disarmed reads the arming CPU's running word under the
+list's lock and, while it names the callout, releases, unmasks and
+goes round. So when callout_cancel returns, the function is not
+running and will not run, from whichever CPU the cancel came, as
+before: that is what a sleeper woken elsewhere relies on when it
+cancels its timeout (scheduler/sleepq.c; PLAN.md, decision 15). What
+changed is where the wait is spent: unmasked, holding no lock, by
+the canceller, where it was masked behind the list's lock. A
+function runs on the timer thread, unmasked and holding no callout
+lock; it may take a sleepq lock, must not block, and never follows
+the callout's pointer (a sleeper's callout is on a stack that its
+wake frees). A canceller holds no sleepq lock and is unmasked, or
+its wait would be masked or a deadlock with a kick; a callout's
+owner arms it again only after a cancel of it has returned.
+The tick stub reads the head and its deadline without
 the lock (a core lock's release may schedule, which a stub must not
 do): a stale reading costs a handoff that finds nothing due or a
 callout seen one tick late, within "no earlier than"; the timer
@@ -144,9 +157,11 @@ its intr_disable to its intr_restore. From the service of its
 ticket to past the unmask a CPU takes at most CALLOUT_SET_MAX = 22
 + 6 * CALLOUTS_MAX of its own steps in callout_set (a trip of the
 walk six instructions), CALLOUT_CANCEL_MAX = 21 + 5 * CALLOUTS_MAX
-in callout_cancel, and CALLOUT_RUN_MAX = 19 in a round of
-callout_run_due, the callout's function one step; the pass unmasks
-between callouts, so a round is a segment. Proved of the callouts'
+in a round of callout_cancel (a cancel that waits for a function
+makes more than one round, each a segment, unmasked between), and
+CALLOUT_RUN_MAX = 21 in a round of callout_run_due, which ends
+before the callout's function is called; the pass unmasks between
+callouts, so a round is a segment. Proved of the callouts'
 program for any number of CPUs and on every schedule, whatever the
 other CPUs do between the CPU's steps (callout_bound.lean,
 `set_bounded`, `cancel_bounded`, `run_bounded`; the ranking is the
@@ -155,10 +170,9 @@ the section's CPU holds the lock, `list_other`).
 CALLOUT_SECTION_MAX is the largest, the set's. Not proved: the wait
 for the lock, masked, behind at most n - 1 tenures (the ticket
 lock's order; scheduler/whole2_live.lean's tenure_bounded is of the
-run queue's lock), and the function's own run, a wake or a kick
-(arch/x86_64/hal/intr_off_max.lean has both as terms,
-CALLOUT_SEG_MAX and KICK_MAX; the kick's rounds are one of
-INTR_OFF_MAX's two hypotheses).
+run queue's lock; arch/x86_64/hal/intr_off_max.lean has it as a
+term, CALLOUT_SEG_MAX). The function's own run, a wake or a kick, is
+no longer in a masked section.
 
 Callouts run exactly once, or not at all if cancelled, and
 cancellation is synchronous: when cancel returns, the callout is not
@@ -172,18 +186,41 @@ locks' storage, the stub's unlocked callout_due, the timer thread
 and sleep_ticks (arch/x86_64/INVARIANTS.md has its line).
 time/callout_thm.lean: a function runs
 only past its deadline, on a callout that is disarmed and off every
-list, inside its CPU's lock section (`fn_due`), and no two CPUs run
-one callout's function (`fn_alone`); every list is in deadline order,
+list, named by its CPU's running word, outside every lock section
+(`fn_due`; before 2026-11-15, inside its CPU's lock section); no two
+CPUs have one callout popped at once, from its unlink to the
+clearing of the running word (`fn_alone`), and through that window
+past the exchange the word names it (`run_named`); every list is in
+deadline order,
 without repetition, of armed callouts that name its CPU (`listed`),
 and an armed callout is on the list its cpu word names or in the
 window of the lock holder moving it (`armed_listed`); where
 callout_cancel returns the callout is disarmed, on no list, and no
-CPU has popped it (`cancel_sync`); callout_set never finds its
-callout armed (`set_unarmed`); two CPUs inside one list's section are
-one (`lock_exclusive`). The model Relies on its caller for one thing,
+CPU has it popped (`cancel_sync`: the statement as it was, the
+popped window now reaching past the lock's release to the clearing,
+and the proof the cancel's reading of the running word,
+`Inv.no_run`, where it was the lock); at the test that sends a
+cancel round the callout is disarmed, and if the word read did not
+name it no CPU has it popped, so a round is made only while a
+function may still be running (`cancel_round`); a re-arm stores
+into a callout that is disarmed and that no CPU has popped
+(`set_fresh`), so a function of an earlier arming never runs beside
+a later one; callout_set never finds its callout armed
+(`set_unarmed`); two CPUs inside one list's section are one
+(`lock_exclusive`). What a cancel racing a function may see: the
+callout armed, and it unlinks it (the function will not run); or
+disarmed with the word naming it, and it waits; or disarmed with
+the word not naming it, and the function has returned. It never
+returns while the function runs. Not proved: that the cancel's wait
+ends (it ends when the function returns, a wake or a kick, and the
+clearing exchange follows; no ranking is stated, the function being
+a prim), and a count of its rounds. The model Relies on its caller for one thing,
 stated as the test's claim word: a callout has one owner at a time,
 who sets it only knowing it unarmed and cancels it only having set
-it. Under x86-TSO (time/callout_tso.lean, by model/Lag.lean) the
+it. sleep_ticks follows it since 2026-11-15: it cancels its stack
+callout, unmasked, after its wake and before its frame dies (it did
+not cancel before; under the lock that was sound, and outside it the
+frame would die with the running word still naming it). Under x86-TSO (time/callout_tso.lean, by model/Lag.lean) the
 same theorems hold of the state with the store buffers drained
 (`callout_tso`), and a CPU has nothing pending at a lock acquire or
 after a release (`callout_buffers_tso`): the plain loads made with

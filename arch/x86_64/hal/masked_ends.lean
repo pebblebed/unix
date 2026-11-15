@@ -116,7 +116,9 @@ def handoffBlock : Stmt := seqs [
     .skip,
   intrOn]
 
-/-- `sleep_ticks`. -/
+/-- `sleep_ticks`, from its mask to its `intr_set`. The cancel of its
+callout that follows (time/callout_glue.c, since X12a (i)) is made
+unmasked and is no part of this stretch. -/
 def sleepTicks : Stmt := seqs [
   intrDisable "was",
   meS "c",

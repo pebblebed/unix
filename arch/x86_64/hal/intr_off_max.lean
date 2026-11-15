@@ -428,14 +428,14 @@ theorem xcall_stub_le (n : Nat) : Concurrency.XCall2.XCALL_STUB_MAX n ≤ STUB_A
 
 /-- The callout's sections (row 20), each to its unmask. -/
 theorem callout_set {n : Nat} {s : Sys n} (k : Fin n)
-    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 65)
+    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 71)
     {σ : Trace n} {c : Nat}
     (ha : Awaited Time.Callout.prog (Time.Callout.InSeg k) (fun _ j => j = k) s σ c) :
     c ≤ Time.Callout.CALLOUT_SECTION_MAX :=
   Time.Callout.set_bounded k hr hp ha
 
 theorem callout_cancel {n : Nat} {s : Sys n} (k : Fin n)
-    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 110)
+    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 119)
     {σ : Trace n} {c : Nat}
     (ha : Awaited Time.Callout.prog (Time.Callout.InSeg k) (fun _ j => j = k) s σ c) :
     c ≤ Time.Callout.CALLOUT_SECTION_MAX :=

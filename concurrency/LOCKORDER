@@ -94,9 +94,10 @@ Classes, one per line:
   time       0     core  CALLOUT_MAX  callout  one CPU's callout list
                                             (time/callout.c), taken
                                             masked; a due callout's
-                                            function runs under it and
-                                            takes a sleepq lock, so
-                                            time precedes scheduler;
+                                            function runs after its
+                                            release (X12a) and may
+                                            take a sleepq lock, with
+                                            no callout lock held;
                                             never taken by a stub
   devices    1     core  CONSOLE_MAX  console  the console multiplexer,
                                             held for the whole of one

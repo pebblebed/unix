@@ -959,13 +959,15 @@ Map of the source tree:
                          callout_set, callout_cancel and the timer
                          thread's pass; callout_inv.lean its invariant,
                          callout_loc, _st, _ls, _rmw.lean the step
-                         at each of its 136 instructions (callout_step
+                         at each of its 150 instructions (callout_step
                          and callout_mem.lean the tools,
                          callout_list.lean the sorted list's stores),
                          callout_thm.lean the theorems: a function
                          runs only past its deadline on a callout
-                         disarmed and off every list, cancel is
-                         synchronous, the set's panic is dead;
+                         disarmed and off every list, outside the
+                         list's lock (X12a), cancel is synchronous
+                         (it waits out a running function), the
+                         set's panic is dead;
                          callout_tso.lean the same under x86-TSO
                          (model/Lag.lean); callout_sim.py checks the
                          invariant on executions

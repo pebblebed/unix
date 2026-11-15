@@ -5,8 +5,8 @@ import time.callout_mem
 # time/callout_ls.lean
 
 The callouts' step theorem at the five stores of a list: the timer
-thread's pop (40), the set's link at the head (89) and behind a node
-(91), the cancel's unlink at the head (119) and behind a node (121).
+thread's pop (40), the set's link at the head (95) and behind a node
+(97), the cancel's unlink at the head (128) and behind a node (130).
 `insert_lists` and `unlink_lists` are the shared clauses of the lists
 after one, over time/callout_list.lean's two chain lemmas; the lock
 gives that no other CPU reads the list or the word stored
@@ -50,10 +50,10 @@ theorem Inv.list_of {Q : Nat → List Nat} (h : Inv s Q) {x q q' : Nat} (hx : x 
 /-- `Same` across a store that replaces list `i`. -/
 theorem Same.of_setQ {g g' : Store} {Q : Nat → List Nat} {c : Cpu} {i : Nat} {L : List Nat}
     (h : ∀ w x, reads Q c w x → g' w x = g w x)
-    (hme : (76 ≤ c.pc ∧ c.pc ≤ 92) → c.id ≠ i)
-    (hcc : (113 ≤ c.pc ∧ c.pc ≤ 128) → c.l "cc" ≠ i)
-    (hrc : (41 ≤ c.pc ∧ c.pc ≤ 43) → (∀ q, c.l "rc" ∉ Q q) → c.l "rc" ∉ L)
-    (hco : ((76 ≤ c.pc ∧ c.pc ≤ 91) ∨ c.pc = 120 ∨ c.pc = 122) → (∀ q, c.l "co" ∉ Q q) →
+    (hme : (82 ≤ c.pc ∧ c.pc ≤ 98) → c.id ≠ i)
+    (hcc : (122 ≤ c.pc ∧ c.pc ≤ 137) → c.l "cc" ≠ i)
+    (hrc : popAt c → (∀ q, c.l "rc" ∉ Q q) → c.l "rc" ∉ L)
+    (hco : ((82 ≤ c.pc ∧ c.pc ≤ 97) ∨ c.pc = 129 ∨ c.pc = 131) → (∀ q, c.l "co" ∉ Q q) →
       c.l "co" ∉ L) : Same g g' Q (setQ Q i L) c :=
   Same.of_reads h (fun hp => setQ_ne Q L (hme hp)) (fun hp => setQ_ne Q L (hcc hp))
     (fun hp hq q => by
@@ -68,10 +68,10 @@ theorem Same.of_setQ {g g' : Store} {Q : Nat → List Nat} {c : Cpu} {i : Nat} {
 /-- The same, of one store. -/
 theorem Same.of_setQ_set {g : Store} {Q : Nat → List Nat} {c : Cpu} {i : Nat} {L : List Nat}
     {w : String} {i0 v : Nat} (h : ¬ reads Q c w i0)
-    (hme : (76 ≤ c.pc ∧ c.pc ≤ 92) → c.id ≠ i)
-    (hcc : (113 ≤ c.pc ∧ c.pc ≤ 128) → c.l "cc" ≠ i)
-    (hrc : (41 ≤ c.pc ∧ c.pc ≤ 43) → (∀ q, c.l "rc" ∉ Q q) → c.l "rc" ∉ L)
-    (hco : ((76 ≤ c.pc ∧ c.pc ≤ 91) ∨ c.pc = 120 ∨ c.pc = 122) → (∀ q, c.l "co" ∉ Q q) →
+    (hme : (82 ≤ c.pc ∧ c.pc ≤ 98) → c.id ≠ i)
+    (hcc : (122 ≤ c.pc ∧ c.pc ≤ 137) → c.l "cc" ≠ i)
+    (hrc : popAt c → (∀ q, c.l "rc" ∉ Q q) → c.l "rc" ∉ L)
+    (hco : ((82 ≤ c.pc ∧ c.pc ≤ 97) ∨ c.pc = 129 ∨ c.pc = 131) → (∀ q, c.l "co" ∉ Q q) →
       c.l "co" ∉ L) : Same g (g.set w i0 v) Q (setQ Q i L) c :=
   Same.of_setQ (fun w' x hr => by
     rw [Store.set_def]; split
@@ -81,7 +81,7 @@ theorem Same.of_setQ_set {g : Store} {Q : Nat → List Nat} {c : Cpu} {i : Nat} 
 /-- Another CPU inside a section whose lock is its own is not in `k`'s. -/
 theorem Inv.lock_me_ne {Q : Nat → List Nat} (h : Inv s Q) {j k : Fin n} (hjk : j ≠ k)
     (hk : inCrit (s.cpu k))
-    (hj : (29 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 45) ∨ (65 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 92)) :
+    (hj : (29 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 47) ∨ (71 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 98)) :
     (s.cpu j).id ≠ lq (s.cpu k) := by
   have hc : inCrit (s.cpu j) := by unfold inCrit; omega
   have := h.lock_ne hjk hc hk
@@ -89,7 +89,7 @@ theorem Inv.lock_me_ne {Q : Nat → List Nat} (h : Inv s Q) {j k : Fin n} (hjk :
 
 /-- Another CPU inside a cancel's section is not in `k`'s. -/
 theorem Inv.lock_cc_ne {Q : Nat → List Nat} (h : Inv s Q) {j k : Fin n} (hjk : j ≠ k)
-    (hk : inCrit (s.cpu k)) (hj : 110 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 130) :
+    (hk : inCrit (s.cpu k)) (hj : 119 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 143) :
     (s.cpu j).l "cc" ≠ lq (s.cpu k) := by
   have := h.lock_ne hjk (Or.inr (Or.inr hj)) hk
   rwa [lq_cc (by omega) (by omega)] at this
@@ -105,16 +105,16 @@ theorem Inv.listed_not_read {Q : Nat → List Nat} (h : Inv s Q) {j k : Fin n} (
   refine ⟨fun e h40 => ?_, fun e => ?_⟩
   · rcases h.rc_mem j (by unfold rcLive; omega) with ⟨-, hm⟩ | hpj
     · exact h.lock_me_ne hjk hk (by omega) (h.list_of (e ▸ hm) hx)
-    · have := hpj.2; omega
-  · have key : ((s.cpu j).pc = 88 ∨ (s.cpu j).pc = 89 ∨ (s.cpu j).pc = 91 ∨ (s.cpu j).pc = 118 ∨
-        (s.cpu j).pc = 119 ∨ (s.cpu j).pc = 121) → False := fun hp => by
-      by_cases hset : (s.cpu j).pc ≤ 91
+    · have := hpj.2; unfold popAt at this; omega
+  · have key : ((s.cpu j).pc = 94 ∨ (s.cpu j).pc = 95 ∨ (s.cpu j).pc = 97 ∨ (s.cpu j).pc = 127 ∨
+        (s.cpu j).pc = 128 ∨ (s.cpu j).pc = 130) → False := fun hp => by
+      by_cases hset : (s.cpu j).pc ≤ 97
       · exact (hcj.sOff (by omega)).2.2 _ (e ▸ hx)
       · have hcc := hcj.cCc (by omega)
         have hon := h.on_list j ((s.cpu j).l "co") (Or.inr ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩)
           (Or.inr (Or.inr ⟨by omega, by omega⟩)) ((lq_cc (by omega) (by omega)).trans hcc)
           (hcj.cArmed (by omega) (by unfold cancelDone; omega)) (by unfold offWin; omega)
-          (by unfold popped; omega)
+          (by unfold popped popAt; omega)
         rw [← hcc] at hon
         exact h.lock_cc_ne hjk hk (by omega) (h.list_of hon (e ▸ hx))
     exact ⟨fun h1 => key (by omega), fun h1 => key (by omega), fun h1 => key (by omega),
@@ -305,7 +305,7 @@ theorem st_40 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
         · left; rw [e, setQ_same]; exact hq
       · left; rw [setQ_ne Q _ e]; exact hq
 
-theorem st_119 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 119) :
+theorem st_128 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 128) :
     ∃ Q', Inv (step prog s k v) Q' := by
   have hc := h.cpu k
   have hco := hc.co (by omega)
@@ -356,7 +356,7 @@ theorem st_119 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : 
         · left; rw [e, setQ_same]; exact hq
       · left; rw [setQ_ne Q _ e]; exact hq
 
-theorem st_121 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 121) :
+theorem st_130 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 130) :
     ∃ Q', Inv (step prog s k v) Q' := by
   have hc := h.cpu k
   have hco := hc.co (by omega)
@@ -427,7 +427,7 @@ theorem st_121 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : 
 walk's two halves, no other CPU reads that list, and every armed
 callout is where it was or is `co`, now listed. -/
 theorem Inv.link_pre {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n)
-    (hp : (s.cpu k).pc = 89 ∨ (s.cpu k).pc = 91) :
+    (hp : (s.cpu k).pc = 95 ∨ (s.cpu k).pc = 97) :
     ∃ A B, Walk (Q (s.cpu k).id) ((s.cpu k).l "pv") ((s.cpu k).l "cu") A B ∧
       s.g "cnext" ((s.cpu k).l "co") = head0 B ∧
       (∀ a ∈ A, s.g "dl" a ≤ s.g "dl" ((s.cpu k).l "co")) ∧
@@ -471,7 +471,7 @@ theorem Inv.link_pre {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n)
     · intro hj; exact hlq ▸ h.lock_me_ne hjk hcrit (by omega)
     · intro hj; exact hlq ▸ h.lock_cc_ne hjk hcrit (by omega)
     · intro hj hq
-      exact hsub _ (fun e => h.popped_co_ne (Ne.symm hjk) (j := k) ⟨rfl, hj.1, hj.2⟩ (by omega) e.symm) hq
+      exact hsub _ (fun e => h.popped_co_ne (Ne.symm hjk) (j := k) ⟨rfl, hj⟩ (by omega) e.symm) hq
     · intro hj hq
       exact hsub _ (h.co_ne hjk hact (by omega)) hq
   have harmedOn : ∀ (g' : Store) (c' : Cpu), (∀ x, g' "armed" x = s.g "armed" x) →
@@ -494,7 +494,7 @@ theorem Inv.link_pre {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n)
       · rw [setQ_ne Q _ e]; exact hq
   exact ⟨A, B, hw, hlinkB, hAd', hBd', hoth, harmedOn⟩
 
-theorem st_89 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 89) :
+theorem st_95 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 95) :
     ∃ Q', Inv (step prog s k v) Q' := by
   have hc := h.cpu k
   have hme := hc.me (by omega)
@@ -537,7 +537,7 @@ theorem st_89 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
     exact harmedOn _ _ (fun x => by simp [Store.set_def]) (fun x => by simp [Store.set_def])
       (fun x => by simp [offWin])
 
-theorem st_91 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 91) :
+theorem st_97 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 97) :
     ∃ Q', Inv (step prog s k v) Q' := by
   have hc := h.cpu k
   have hme := hc.me (by omega)

@@ -10,12 +10,16 @@
 #     naming this CPU; the lists disjoint; an armed callout on the list
 #     its cpu word names;
 #   - a function runs (pc FN) only on a callout whose deadline has
-#     passed on this CPU's ticks, already off every list and disarmed;
+#     passed on this CPU's ticks, already off every list and disarmed,
+#     named by this CPU's crun, and outside every lock section (it is
+#     called after the release and the unmask; PLAN.md, X12a (i));
 #   - every arming ends once: sets = fires + cancels + (1 if armed),
 #     counted beside the run;
 #   - when callout_cancel has returned (the owner's claim still held)
-#     the callout is disarmed, on no list, and no CPU is running its
-#     function;
+#     the callout is disarmed, on no list, and no CPU has it popped
+#     (from the unlink to the clearing of crun, the function's call
+#     between): the cancel goes round while crun names its callout,
+#     and a run with that wait taken out (`nowait`) fails;
 #   - callout_set never finds its callout armed (the panic is dead for
 #     an owner that arms only what it knows unarmed).
 # The events are counted, and a run of the whole with none of a kind
@@ -87,6 +91,12 @@ REL = find(lambda i: i[0] == '.fetchAdd' and i[2][1] == 'cl_owner')
 SECS = list(zip(ACQ, REL)); assert len(SECS) == 3, SECS
 SET_DONE = find(lambda i: i[0] == '.xchg' and i[3] == ('.lit', 1))[0]
 CANCEL_DONE = find(lambda i: i[0] == '.xchg' and i[3] == ('.lit', 0))[0]
+# the cancel found its callout at its function and goes round again
+WAIT = find(lambda i: i == ('.assign', 'again', ('.lit', 1)))[1]
+# `python3 time/callout_sim.py 40 nowait` runs the cancel without the
+# wait (it never goes round): the run must fail, or the checks of the
+# cancel's synchrony are about nothing.
+NOWAIT = len(sys.argv) > 2 and sys.argv[2] == 'nowait'
 NCO = 4
 
 def lockq(c):
@@ -102,7 +112,9 @@ def exec1(s, k, v, cnt):
     pc = c['pc']
     if pc >= N: return
     ins = PROG[pc]; h = ins[0]; l = c['l']; nxt = pc + 1
-    if h == '.assign': l[ins[1]] = ev(c, ins[2])
+    if h == '.assign':
+        l[ins[1]] = ev(c, ins[2])
+        if NOWAIT and pc == WAIT: l['again'] = 0
     elif h == '.load': l[ins[1]] = g.get(ref(c, ins[2]), 0)
     elif h == '.store':
         r = ref(c, ins[1]); val = ev(c, ins[2])
@@ -132,6 +144,8 @@ def exec1(s, k, v, cnt):
             if G(g, 'armed', co) != 0: raise Bad(f'runs {co} still armed')
             if any(co in lst for lst in lists(g, len(s['cpu'])).values()):
                 raise Bad(f'runs {co} still on a list')
+            if G(g, 'crun', me) != co: raise Bad(f'runs {co}, crun names {G(g, "crun", me)}')
+            if any(a < pc <= b for a, b in SECS): raise Bad(f'runs {co} inside a lock section')
             cnt['ran'] += 1
     else: raise ValueError(ins)
     c['pc'] = nxt
@@ -178,23 +192,28 @@ def check(s, n, cnt):
                 raise Bad(f'cancel of {co} returned, on a list')
             for j in range(n):
                 cj = cpus[j]
-                if SECS[0][0] < cj['pc'] <= SECS[0][1] and cj['l'].get('rc', 0) == co and \
-                        cj['pc'] in (FN - 1, FN, FN + 1):
+                if popped(cj, co):
                     raise Bad(f'cancel of {co} returned, cpu {j} is running it')
 
 # The invariant time/callout_inv.lean states, clause by clause, at the
 # pcs the listing has today (the asserts below pin them).
-assert PROG[40] == ('.store', ('Ref.at', 'chead', ('.var', 'me')), ('.var', 'nx')) and FN == 42
-assert PROG[75][1][1] == 'armed' and PROG[89][1][1] == 'chead' and PROG[91][1][1] == 'cnext'
-assert PROG[122][1][1] == 'armed' and PROG[95][0] == '.xchg' and PROG[133][0] == '.xchg'
+assert PROG[40] == ('.store', ('Ref.at', 'chead', ('.var', 'me')), ('.var', 'nx')) and FN == 51
+assert PROG[81][1][1] == 'armed' and PROG[95][1][1] == 'chead' and PROG[97][1][1] == 'cnext'
+assert PROG[131][1][1] == 'armed' and PROG[101][0] == '.xchg' and PROG[147][0] == '.xchg'
 
-def lq2(c): return c['l'].get('cc', 0) if 102 <= c['pc'] <= 132 else c['l'].get('me', 0)
-def in_crit(c): return 29 <= c['pc'] <= 45 or 65 <= c['pc'] <= 92 or 110 <= c['pc'] <= 130
-def popped(c, x): return c['l'].get('rc', 0) == x and 41 <= c['pc'] <= 45
+def lq2(c): return c['l'].get('cc', 0) if 111 <= c['pc'] <= 145 else c['l'].get('me', 0)
+def in_crit(c): return 29 <= c['pc'] <= 47 or 71 <= c['pc'] <= 98 or 119 <= c['pc'] <= 143
+def popped(c, x):
+    """The timer thread has unlinked x and not yet cleared crun: under
+    the lock to the release (41..45), past it with `due` still 1
+    (47..50), at the function (51) and at the clearing exchange (52)."""
+    pc = c['pc']
+    return c['l'].get('rc', 0) == x and (41 <= pc <= 45 or (47 <= pc <= 50 and c['l'].get('due', 0) == 1)
+                                         or pc in (51, 52))
 def setting(c, x):
-    return c['l'].get('co', 0) == x and ((c['pc'] == 54 and c['l'].get('o', 0) == 0) or 55 <= c['pc'] <= 95)
+    return c['l'].get('co', 0) == x and ((c['pc'] == 60 and c['l'].get('o', 0) == 0) or 61 <= c['pc'] <= 101)
 def cancelling(c, x):
-    return c['l'].get('co', 0) == x and ((c['pc'] == 99 and c['l'].get('o', 0) == 1) or 100 <= c['pc'] <= 133)
+    return c['l'].get('co', 0) == x and ((c['pc'] == 105 and c['l'].get('o', 0) == 1) or 106 <= c['pc'] <= 147)
 def last0(A): return A[-1] if A else 0
 def head0(B): return B[0] if B else 0
 
@@ -223,83 +242,87 @@ def check_inv(s, n):
         if own == 0: need(G(g, 'armed', x) == 0 and not pop, f'{x} free and unarmed, but armed or popped')
         if G(g, 'armed', x) == 1 and x not in onl:
             off = [k for k in range(n) if (cpus[k]['pc'] == 41 and cpus[k]['l'].get('rc') == x) or
-                   (cpus[k]['pc'] in (120, 122) and cpus[k]['l'].get('co') == x) or
-                   (76 <= cpus[k]['pc'] <= 91 and cpus[k]['pc'] != 90 and cpus[k]['l'].get('co') == x)]
+                   (cpus[k]['pc'] in (129, 131) and cpus[k]['l'].get('co') == x) or
+                   (82 <= cpus[k]['pc'] <= 97 and cpus[k]['pc'] != 96 and cpus[k]['l'].get('co') == x)]
             need(len(off) == 1, f'{x} armed, off its list, windows {off}')
     for k in range(n):
         c = cpus[k]; pc = c['pc']; l = lambda v: c['l'].get(v, 0); me = c['id']
-        if 19 <= pc <= 48 or 58 <= pc <= 94: need(l('me') == me, 'me')
-        if 52 <= pc <= 134: need(1 <= l('co') <= NCO, 'co in range')
-        if pc == 51: need(l('co') < NCO, 'the choice of a callout')
-        need(pc not in (67, 68), 'callout_set found its callout armed')
+        if 19 <= pc <= 54 or 64 <= pc <= 100: need(l('me') == me, 'me')
+        if 58 <= pc <= 148: need(1 <= l('co') <= NCO, 'co in range')
+        if pc == 57: need(l('co') < NCO, 'the choice of a callout')
+        need(pc not in (73, 74), 'callout_set found its callout armed')
         # the timer thread's pass
         if 30 <= pc <= 40: need(l('rc') == G(g, 'chead', me), 'rc is the head')
         if pc in (32, 33, 34, 36, 39, 40) or (pc in (37, 38) and l('due') == 1): need(l('rc') != 0, 'rc')
         if pc in (33, 34): need(l('rd') == G(g, 'dl', l('rc')), 'rd')
         if pc == 34: need(l('now') == G(g, 'ticks', me), 'now')
-        if pc in (36, 39, 40, 41, 42, 43) or (pc in (37, 38) and l('due') == 1):
+        if pc in (36, 39, 40) or popped(c, l('rc')) or (pc in (37, 38) and l('due') == 1):
             need(G(g, 'dl', l('rc')) <= G(g, 'ticks', me), 'due')
         if pc == 40: need(l('nx') == G(g, 'cnext', l('rc')), 'nx')
-        if 41 <= pc <= 45 and popped(c, l('rc')) and (pc <= 43 or l('due') == 1):
+        if 39 <= pc <= 45: need(l('due') == 1, 'due in the pop')
+        if pc == 46: need(l('due') != 1, 'not due at the else arm')
+        if 31 <= pc <= 50: need(l('due') in (0, 1), 'due is a flag')
+        if popped(c, l('rc')):
             x = l('rc')
-            if pc in (41, 42, 43):
-                need(x not in onl and G(g, 'ccpu', x) == me, 'popped: off list, cpu')
-                need(G(g, 'armed', x) == (1 if pc == 41 else 0), 'popped: armed')
+            need(x not in onl and G(g, 'ccpu', x) == me, 'popped: off list, cpu')
+            need(G(g, 'armed', x) == (1 if pc == 41 else 0), 'popped: armed')
+            if pc not in (41, 42): need(G(g, 'crun', me) == x, 'popped: crun names it')
         # callout_set
-        if setting(c, l('co')) and pc >= 54:
+        if setting(c, l('co')) and pc >= 60:
             x = l('co')
-            if pc <= 75:
+            if pc <= 81:
                 need(G(g, 'armed', x) == 0 and x not in onl, 'set: unarmed before the store')
-                need(not any(popped(cj, x) and cj['pc'] <= 43 for cj in cpus), 'set: popped')
-            if 72 <= pc <= 91: need(G(g, 'dl', x) == l('d'), 'set: deadline')
-            if pc == 75: need(G(g, 'ccpu', x) == me, 'set: cpu word before the arming store')
-            if pc in (80, 81, 84, 85): need(l('go') == 1, 'set walk: go')
-            if 79 <= pc <= 86: need(l('go') in (0, 1), 'set walk: go is a flag')
-            if 76 <= pc <= 91 and pc != 90:
+                need(not any(popped(cj, x) for cj in cpus), 'set: popped')
+            if 78 <= pc <= 97: need(G(g, 'dl', x) == l('d'), 'set: deadline')
+            if pc == 81: need(G(g, 'ccpu', x) == me, 'set: cpu word before the arming store')
+            if pc in (86, 87, 90, 91): need(l('go') == 1, 'set walk: go')
+            if 85 <= pc <= 92: need(l('go') in (0, 1), 'set walk: go is a flag')
+            if 82 <= pc <= 97 and pc != 96:
                 need(G(g, 'armed', x) == 1 and G(g, 'ccpu', x) == me and x not in onl, 'set: off window')
-            if pc == 70: need(l('now') == G(g, 'ticks', me), 'set: now')
-            if 78 <= pc <= 91 and pc != 90:
+            if pc == 76: need(l('now') == G(g, 'ticks', me), 'set: now')
+            if 84 <= pc <= 97 and pc != 96:
                 L = Q[me]; d = l('d')
-                if pc == 85:
-                    need(l('cu') == l('pv') and l('pv') in L, 'walk 85')
+                if pc == 91:
+                    need(l('cu') == l('pv') and l('pv') in L, 'walk 91')
                     i = L.index(l('pv')) + 1
                 else:
                     cu = l('cu'); need(cu == 0 or cu in L, 'walk: cu on the list')
                     i = L.index(cu) if cu else len(L)
                     need(l('pv') == last0(L[:i]), 'walk: pv')
                 need(all(G(g, 'dl', a) <= d for a in L[:i]), 'walk: before are due no later')
-                if pc in (82, 83) or (pc in (79, 86) and l('go') == 0) or (pc >= 87 and i < len(L)):
+                if pc in (88, 89) or (pc in (85, 92) and l('go') == 0) or (pc >= 93 and i < len(L)):
                     need(i < len(L) and d < G(g, 'dl', L[i]), 'walk: stopped before a later one')
-            if pc in (88, 89, 91): need(G(g, 'cnext', x) == l('cu'), 'set: link')
-            if pc == 89: need(l('pv') == 0, 'set: head'); 
-            if pc == 91: need(l('pv') != 0, 'set: mid')
-            if 92 <= pc <= 92: need(x in Q[me], 'set: on the list at the release')
+            if pc in (94, 95, 97): need(G(g, 'cnext', x) == l('cu'), 'set: link')
+            if pc == 95: need(l('pv') == 0, 'set: head'); 
+            if pc == 97: need(l('pv') != 0, 'set: mid')
+            if 98 <= pc <= 98: need(x in Q[me], 'set: on the list at the release')
         # callout_cancel
-        if cancelling(c, l('co')) and pc >= 100:
+        if cancelling(c, l('co')) and pc >= 106:
             x = l('co')
-            if pc >= 102: need(l('cc') == G(g, 'ccpu', x), 'cancel: cc')
-            if pc == 111: need(l('a') == G(g, 'armed', x), 'cancel: a')
-            found = pc in (115, 128, 129) and l('go') == 0
-            if (112 <= pc <= 122 or pc in (126, 127, 128)) and not found:
+            if pc >= 111: need(l('cc') == G(g, 'ccpu', x), 'cancel: cc')
+            if pc == 120: need(l('a') == G(g, 'armed', x), 'cancel: a')
+            found = pc in (124, 137, 138) and l('go') == 0
+            if (121 <= pc <= 131 or pc in (135, 136, 137)) and not found:
                 need(G(g, 'armed', x) == 1, 'cancel: armed in the walk')
-            if (113 <= pc <= 121 or pc in (126, 127, 128)) and pc != 120 and not found:
+            if (122 <= pc <= 130 or pc in (135, 136, 137)) and pc != 129 and not found:
                 L = Q[l('cc')]; need(x in L, 'cancel: on its list')
-                if pc >= 114 and pc != 127:
+                if pc >= 123 and pc != 136:
                     cu = l('cu'); need(cu in L or cu == 0, 'cancel walk: cu')
                     i = L.index(cu) if cu else len(L)
                     need(l('pv') == last0(L[:i]) and x not in L[:i], 'cancel walk: pv, not passed')
-                if pc in (117, 118, 119, 121): need(l('cu') == x, 'cancel: found')
-                if pc in (118, 119, 121): need(l('nx') == G(g, 'cnext', x), 'cancel: nx')
-            if pc in (120, 122): need(x not in onl, 'cancel: unlinked')
-            if 123 <= pc <= 133 or (pc == 111 and l('a') == 0) or pc == 130:
-                if pc != 129 or True:
-                    pass
-            if 123 <= pc <= 125 or pc in (130, 131, 132, 133) or (pc in (128, 115, 129) and l('go') == 0):
+                if pc in (126, 127, 128, 130): need(l('cu') == x, 'cancel: found')
+                if pc in (127, 128, 130): need(l('nx') == G(g, 'cnext', x), 'cancel: nx')
+            if pc in (129, 131): need(x not in onl, 'cancel: unlinked')
+            if 109 <= pc <= 146: need(l('again') in (0, 1), 'cancel: again is a flag')
+            if 111 <= pc <= 140: need(l('again') == 0, 'cancel: again cleared for the round')
+            if pc in (139, 140, 141, 142): need(G(g, 'armed', x) == 0, 'cancel: found disarmed')
+            if 132 <= pc <= 134 or pc == 147 or (pc in (137, 124, 138) and l('go') == 0) or \
+                    (pc in (143, 144, 145, 146, 109) and l('again') == 0) or (pc == 140 and l('rn') != x):
                 need(G(g, 'armed', x) == 0 and x not in onl, 'cancel: disarmed')
-                need(not any(popped(cj, x) and cj['pc'] <= 43 for cj in cpus), 'cancel: nobody runs it')
-            if pc == 129: need(l('go') == 0, 'cancel: walk ends having found it')
-            if pc == 125: need(l('go') == 0, 'cancel: found, go cleared')
-            if pc == 127: need(l('go') == 1, 'cancel: walking on')
+                need(not any(popped(cj, x) for cj in cpus), 'cancel: nobody runs it')
+            if pc == 138: need(l('go') == 0, 'cancel: walk ends having found it')
+            if pc == 134: need(l('go') == 0, 'cancel: found, go cleared')
+            if pc == 136: need(l('go') == 1, 'cancel: walking on')
 
 def one_run(seed, n, steps, cnt):
     rnd = random.Random(seed)
@@ -317,6 +340,7 @@ def one_run(seed, n, steps, cnt):
             pc = s['cpu'][k]['pc']
             if pc == CANCEL_DONE:
                 cnt['removed' if s['cpu'][k]['l'].get('removed') else 'missed'] += 1
+            if pc == WAIT: cnt['waited'] += 1
             exec1(s, k, rnd.randrange(1 << 20), cnt)
             check(s, n, cnt)
             check_inv(s, n)
@@ -326,13 +350,14 @@ def one_run(seed, n, steps, cnt):
 
 def main():
     runs = int(sys.argv[1]) if len(sys.argv) > 1 else 40
-    cnt = dict(ran=0, removed=0, missed=0, tot_sets=0, tot_fires=0)
+    cnt = dict(ran=0, removed=0, missed=0, waited=0, tot_sets=0, tot_fires=0)
     for r in range(runs):
         one_run(4000 + r, 1 + r % 4, 60000, cnt)
-    for key in ('ran', 'removed', 'missed', 'tot_sets'):
+    for key in ('ran', 'removed', 'missed', 'waited', 'tot_sets'):
         if cnt[key] == 0: raise Bad(f'no event of kind {key}: the checks are about nothing')
     print(f'{runs} runs, {N} instructions: {cnt["tot_sets"]} callouts armed, {cnt["ran"]} functions run, '
-          f'{cnt["removed"]} cancelled, {cnt["missed"]} cancels that found theirs fired: every check held')
+          f'{cnt["removed"]} cancelled, {cnt["missed"]} cancels that found theirs fired, '
+          f'{cnt["waited"]} rounds a cancel waited for a function: every check held')
 
 if __name__ == '__main__':
     main()

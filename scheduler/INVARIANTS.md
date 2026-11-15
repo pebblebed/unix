@@ -504,19 +504,20 @@ the kernel's.
 
 The requeue is not masked. The sleep-queue lock is taken unmasked,
 so no trip of a requeue or a wake is inside a masked stretch of its
-own CPU; a masked stretch meets them only as the holder a kick made
-by a callout's function waits behind, under the callout lock
-(arch/x86_64/hal/intr_off_max.lean, SLEEPQ_SECTION_MAX, read off
-sleepq.lean's requeue: FUTEX_BATCH + 2 trips, each a scan; no
-theorem, owed).
+own CPU. Before 2026-11-15 a masked stretch met them as the holder
+a kick made by a callout's function waited behind, under the
+callout lock; a callout's function is called outside that lock and
+unmasked now (time/INVARIANTS.md; PLAN.md, X12a (i)), so a timeout's
+kick waits for the sleep-queue lock unmasked.
 
 Not bounded by the cap: the kick's retries. sleepq_kick goes round
 its loop once for every requeue that moves its thread between the
 kick's read of the queue index and its taking of that queue's
 lock, and nothing limits those requeues: sleepq_kick_sim.py runs
 one kick round two thousand times with four threads, every clause
-of the invariant holding. The loop runs masked when a wait's
-timeout kicks (the callout's function, under the callout lock). So
+of the invariant holding. The loop ran masked when a wait's
+timeout kicked (the callout's function, then under the callout
+lock; outside it and unmasked since X12a (i)). So
 no bound in THREADS_MAX is true of it as the program stands; what
 would make one is the owner's choice (PLAN.md, X11c: a requeue that
 does not move a marked thread, which leaves a kick at most one

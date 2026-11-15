@@ -22,7 +22,7 @@ def coField (g : String) : Option String :=
   else if g = "carg" then some "arg" else if g = "cnext" then some "next"
   else if g = "ccpu" then some "cpu" else if g = "armed" then some "armed" else none
 
-def coLocals : List String := ["co", "rc", "cu", "pv", "nx"]
+def coLocals : List String := ["co", "rc", "cu", "pv", "nx", "rn"]
 
 def ctx : Ctx where
   global  := fun g => g
@@ -30,28 +30,31 @@ def ctx : Ctx where
     match coField g with
     | some f => s!"{i}->{f}"
     | none => if g = "chead" then s!"ccb[{i}].callouts" else if g = "ticks" then s!"ccb[{i}].ticks"
-              else s!"{g}[{i}]"
+              else if g = "crun" then s!"callout_running[{i}]" else s!"{g}[{i}]"
   prim    := fun p =>
     if p = "intr_disable" then "was = intr_disable()"
     else if p = "intr_restore" then "intr_set(was)"
-    else if p = "callout_fn" then "rc->fn(rc->arg)"
+    else if p = "callout_fn" then "f(ar)"
     else if p = "callout_bad_set" then "panic(\"callout_set: already armed\")" else s!"{p}()"
   localType := fun x =>
     if coLocals.contains x then "struct callout *"
-    else if x = "was" then "bool" else if x = "fn" then "void (*)(void *)"
-    else if x = "arg" then "void *" else "uint64_t"
+    else if x = "was" then "bool" else if x = "fn" ∨ x = "f" then "callout_fn_t"
+    else if x = "arg" ∨ x = "ar" then "void *" else "uint64_t"
   wordType := fun x =>
-    if x = "chead" ∨ x = "cnext" then "struct callout *"
-    else if x = "cfn" then "void (*)(void *)" else if x = "carg" then "void *" else "uint64_t"
+    if x = "chead" ∨ x = "cnext" ∨ x = "crun" then "struct callout *"
+    else if x = "cfn" then "callout_fn_t" else if x = "carg" then "void *" else "uint64_t"
   indexType := fun x => if (coField x).isSome then "struct callout *" else "uint64_t"
   -- Plain: the words every access to which is under the list's lock,
   -- and the CPU's own tick count, read masked on that CPU. The head
   -- and a deadline are also read by the tick stub without the lock,
   -- and the cpu word by a cancel before it has the lock: atomics.
+  -- `crun` is exchanged only (the pass names its callout under the
+  -- lock and clears the word outside it) and loaded by a cancel under
+  -- the lock: an atomic.
   plain := fun w => w = "cnext" ∨ w = "armed" ∨ w = "cfn" ∨ w = "carg" ∨ w = "ticks"
 
 def setFn : Fn :=
-  { name := "callout_set", params := "struct callout *co, uint64_t dt, void (*fn)(void *), void *arg",
+  { name := "callout_set", params := "struct callout *co, uint64_t dt, callout_fn_t fn, void *arg",
     paramNames := ["co", "dt", "fn", "arg"], body := set, extraLocals := ["was"] }
 def cancelFn : Fn :=
   { name := "callout_cancel", params := "struct callout *co", paramNames := ["co"], body := cancel,
@@ -63,13 +66,17 @@ def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from time/callout.lean by `lake build callout_gen`. Do
  * not edit. The Lean files hold the callouts' operations, the proofs
- * (time/callout_thm.lean: fn_due, fn_alone, listed, cancel_sync,
- * set_unarmed, lock_exclusive; time/callout_tso.lean: the same under
- * x86-TSO) and the printer that produced this text. The lock calls
- * are concurrency/corelock.c inlined in the proofs; the mask, the
- * panic and a callout's function are the model's primitives
- * (time/callout_prims.h), time/callout.lean says how. The tick stub's
- * unlocked question, the timer thread and sleep_ticks are
+ * (time/callout_thm.lean: fn_due, fn_alone, run_named, listed,
+ * cancel_sync, cancel_round, set_fresh, set_unarmed, lock_exclusive;
+ * time/callout_tso.lean: the same under x86-TSO) and the printer that
+ * produced this text. The lock calls are concurrency/corelock.c
+ * inlined in the proofs; the mask, the panic and a callout's function
+ * are the model's primitives (time/callout_prims.h), time/callout.lean
+ * says how. A function is called after its list's lock is released
+ * and the mask restored; callout_running[cpu] names its callout from
+ * the pop to past the call, and callout_cancel goes round while that
+ * word names its callout. The tick stub's unlocked question, the
+ * timer thread, callout_running's storage and sleep_ticks are
  * time/callout_glue.c, trusted.
  */
 #include <stdbool.h>

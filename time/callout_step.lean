@@ -33,7 +33,7 @@ theorem Inv.local {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cpu)
     (hpop : ∀ x, popped c' x → popped (s.cpu k) x)
     (hoff : ∀ x, offWin (s.cpu k) x → offWin c' x)
     (hact : ∀ x, acting c' x ↔ acting (s.cpu k) x)
-    (hset : ∀ x, setting c' x → c'.pc ≤ 75 → setting (s.cpu k) x ∧ (s.cpu k).pc ≤ 75)
+    (hset : ∀ x, setting c' x → c'.pc ≤ 81 → setting (s.cpu k) x ∧ (s.cpu k).pc ≤ 81)
     (hcan : ∀ x, cancelling c' x → cancelDone c' →
       (cancelling (s.cpu k) x ∧ cancelDone (s.cpu k)) ∨
       (s.g "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x)) :
@@ -75,7 +75,7 @@ theorem Inv.local {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cpu)
   · exact h.claimU a b x ((hact' a x).1 ha) ((hact' b x).1 hb)
   · exact ⟨(h.free x hx).1, fun j hj => (h.free x hx).2 j (hpop' j x hj)⟩
   · have hj' : setting (upd s.cpu k c' j) x := hj
-    have hp' : (upd s.cpu k c' j).pc ≤ 75 := hp
+    have hp' : (upd s.cpu k c' j).pc ≤ 81 := hp
     by_cases hjk : j = k
     · subst hjk; simp only [upd_same] at hj' hp'
       obtain ⟨h1, h2⟩ := hset x hj' hp'
@@ -92,17 +92,42 @@ theorem Inv.local {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cpu)
     · simp only [upd_ne _ _ _ _ hjk] at hj' hd'
       exact ⟨(h.cancDone j x hj' hd').1, fun i hi => (h.cancDone j x hj' hd').2 i (hpop' i x hi)⟩
 
-/-- A CPU inside the section of `x`'s lock that has not popped `x`:
-nobody has. -/
+/-- A CPU inside the section of an armed `x`'s lock that has not popped
+`x`: nobody has. A popped callout is disarmed from the store on, and
+before the store its timer thread is inside the same section. -/
 theorem Inv.no_pop {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (x : Nat) (hc : inCrit (s.cpu k))
-    (hq : lq (s.cpu k) = s.g "ccpu" x) (hk : ¬ popped (s.cpu k) x) : ∀ j, ¬ popped (s.cpu j) x := by
+    (hq : lq (s.cpu k) = s.g "ccpu" x) (harm : s.g "armed" x = 1) (hk : ¬ popped (s.cpu k) x) :
+    ∀ j, ¬ popped (s.cpu j) x := by
   intro j hj
-  obtain ⟨hrc, h1, h2⟩ := hj
-  have hpj := (h.cpu j).pop ⟨h1, h2⟩
+  obtain ⟨hrc, hat⟩ := hj
+  have hpj := (h.cpu j).pop hat
+  have h41 : (s.cpu j).pc = 41 := by
+    by_cases h41 : (s.cpu j).pc = 41
+    · exact h41
+    · have := hpj.2.2.2 h41; rw [hrc] at this; omega
   have hme := (h.cpu j).me (Or.inl ⟨by omega, by omega⟩)
   have hlq : lq (s.cpu j) = (s.cpu j).id := (lq_me (Or.inl (by omega))).trans hme
   have : k = j := h.lock.mutex k j hc (Or.inl ⟨by omega, by omega⟩) (by rw [hq, hlq, ← hrc, hpj.2.1])
-  subst this; exact hk ⟨hrc, h1, h2⟩
+  subst this; exact hk ⟨hrc, hat⟩
+
+/-- A CPU inside the section of a disarmed `x`'s lock, with `crun` of
+that list's CPU not naming `x`: nobody has popped `x`. From its
+exchange on a timer thread's `crun` names what it popped; before the
+exchange it is inside the same section. This is what a cancel that
+finds its callout disarmed reads (PLAN.md, X12a (i)). -/
+theorem Inv.no_run {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (x : Nat) (hc : inCrit (s.cpu k))
+    (hq : lq (s.cpu k) = s.g "ccpu" x) (hrun : s.g "crun" (s.g "ccpu" x) ≠ x)
+    (hk : ¬ popped (s.cpu k) x) : ∀ j, ¬ popped (s.cpu j) x := by
+  intro j hj
+  obtain ⟨hrc, hat⟩ := hj
+  have hpj := (h.cpu j).pop hat
+  by_cases hin : (s.cpu j).pc = 41 ∨ (s.cpu j).pc = 42
+  · have hme := (h.cpu j).me (Or.inl ⟨by omega, by omega⟩)
+    have hlq : lq (s.cpu j) = (s.cpu j).id := (lq_me (Or.inl (by omega))).trans hme
+    have : k = j := h.lock.mutex k j hc (Or.inl ⟨by omega, by omega⟩) (by rw [hq, hlq, ← hrc, hpj.2.1])
+    subst this; exact hk ⟨hrc, hat⟩
+  · have := (h.cpu j).run hat (by omega) (by omega)
+    rw [← hrc, hpj.2.1, this] at hrun; exact hrun rfl
 
 /-- The owner's actor inside the section of an armed callout's lock,
 outside its own window: the callout is on its list. -/
@@ -115,7 +140,7 @@ theorem Inv.on_list {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (x : Nat) (
     by_cases hjk : j = k
     · subst hjk; exact hoff hj
     · rcases hj with ⟨hpc, hrc⟩ | ⟨hpc, hco⟩ | ⟨hpc, hco⟩
-      · exact h.no_pop k x hc hq hpop j ⟨hrc, by omega, by omega⟩
+      · exact h.no_pop k x hc hq harm hpop j ⟨hrc, Or.inl ⟨by omega, by omega⟩⟩
       · exact hjk (h.claimU j k x (Or.inr ⟨hco, Or.inr (by omega)⟩) ha)
       · exact hjk (h.claimU j k x (Or.inl ⟨hco, Or.inr (by omega)⟩) ha)
 
@@ -132,7 +157,7 @@ theorem cond_cases {b : Bool} {x y p : Nat} (h : cond b x y = p) :
 set_option hygiene false in
 macro "cl_roles " hp:ident : tactic =>
   `(tactic| (intro x
-             simp only [popped, offWin, acting, setting, cancelling, cancelDone, holding, lq,
+             simp only [popped, popAt, offWin, acting, setting, cancelling, cancelDone, holding, lq,
                $hp:ident, upd_apply, String.reduceEq, ite_true, ite_false, Nat.reduceLeDiff,
                Nat.reduceEqDiff, true_and, and_true, false_and, and_false, or_false, false_or,
                true_or, or_true, false_implies, implies_true, not_false_eq_true, not_true_eq_false,
@@ -142,28 +167,28 @@ macro "cl_roles " hp:ident : tactic =>
 
 set_option hygiene false in
 macro "cl_fields " hp:ident : tactic =>
-  `(tactic| (have ⟨me, co, co51, dead, pcMax, rcHead, rcNZ, due01, due0, rd, now, isDue, nx, pop, sA, sNow,
-               sDl, sCc, sOff, sPv0, sGo, sWalk, sWalk85, sCuNZ, sGo1, sCd, sLe, sLink, sPvH, sPvM, sOn, cCc,
-               cA, cArmed, cGo, cWalk, cWalk127, cPv0, cCuNZ, cFound, cNe, cGo1, cGo0, cNx, cPvH, cPvM, cOff,
-               cEnd⟩ := h.cpu k
+  `(tactic| (have ⟨me, co, co57, dead, pcMax, rcHead, rcNZ, due01, dueP, dueN, due0, rd, now, isDue, nx, pop, run, sA, sNow,
+               sDl, sCc, sOff, sPv0, sGo, sWalk, sWalk91, sCuNZ, sGo1, sCd, sLe, sLink, sPvH, sPvM, sOn, cCc,
+               cA, cArmed, cGo, cWalk, cWalk136, cPv0, cCuNZ, cFound, cNe, cGo1, cGo0, cNx, cPvH, cPvM, cOff,
+               cEnd, cAg, cAg01, cAg1, cA0⟩ := h.cpu k
              have hid := h.ids k
-             simp only [$hp:ident, cancelDone, NCO, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true,
+             simp only [$hp:ident, cancelDone, popAt, NCO, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true,
                false_and, and_false, or_false, false_or, true_or, or_true, false_implies, implies_true,
                forall_const, not_false_eq_true, not_true_eq_false, and_self, or_self, reduceCtorEq,
-               ne_eq] at me co co51 dead pcMax rcHead rcNZ due01 due0 rd now isDue nx pop sA sNow sDl sCc sOff sPv0 sGo sWalk sWalk85 sCuNZ sGo1 sCd sLe sLink sPvH sPvM sOn cCc cA cArmed cGo cWalk cWalk127 cPv0 cCuNZ cFound cNe cGo1 cGo0 cNx cPvH cPvM cOff cEnd))
+               ne_eq] at me co co57 dead pcMax rcHead rcNZ due01 dueP dueN due0 rd now isDue nx pop run sA sNow sDl sCc sOff sPv0 sGo sWalk sWalk91 sCuNZ sGo1 sCd sLe sLink sPvH sPvM sOn cCc cA cArmed cGo cWalk cWalk136 cPv0 cCuNZ cFound cNe cGo1 cGo0 cNx cPvH cPvM cOff cEnd cAg cAg01 cAg1 cA0))
 
 set_option hygiene false in
 macro "cl_clause" : tactic =>
   `(tactic| (first
       | (intro hh; exfalso; simp only [upd_apply] at hh; omega)
-      | (simp only [cancelDone, NCO, upd_apply, String.reduceEq, ite_true, ite_false, Nat.reduceLeDiff,
+      | (simp only [cancelDone, popAt, NCO, upd_apply, String.reduceEq, ite_true, ite_false, Nat.reduceLeDiff,
            Nat.reduceEqDiff, true_and, and_true, false_and, and_false, or_false, false_or, true_or,
            or_true, false_implies, implies_true, forall_const, not_false_eq_true,
            not_true_eq_false, and_self, or_self, reduceCtorEq, ne_eq, Nat.reduceAdd]; done)
       | omega
-      | (simp_all [upd_apply, cancelDone, NCO]; done)
-      | (simp_all [upd_apply, cancelDone, NCO]; omega)
-      | (intros; simp_all [upd_apply, cancelDone, NCO]; omega)))
+      | (simp_all [upd_apply, cancelDone, popAt, NCO]; done)
+      | (simp_all [upd_apply, cancelDone, popAt, NCO]; omega)
+      | (intros; simp_all [upd_apply, cancelDone, popAt, NCO]; omega)))
 
 set_option hygiene false in
 macro "cl_rest " hp:ident : tactic =>
@@ -181,7 +206,7 @@ macro "cl_rest " hp:ident : tactic =>
              · cl_roles $hp))
 
 macro "cl_norm" : tactic =>
-  `(tactic| simp only [cancelDone, NCO, upd_apply, String.reduceEq, ite_true, ite_false, Nat.reduceLeDiff,
+  `(tactic| simp only [cancelDone, popAt, NCO, upd_apply, String.reduceEq, ite_true, ite_false, Nat.reduceLeDiff,
            Nat.reduceEqDiff, true_and, and_true, false_and, and_false, or_false, false_or, true_or,
            or_true, false_implies, implies_true, forall_const, not_false_eq_true,
            not_true_eq_false, and_self, or_self, reduceCtorEq, ne_eq, Nat.reduceAdd])

@@ -283,7 +283,7 @@ it. A stretch not listed has a model and a theorem (above).
   a callout segment before its section (time/callout.c: the mask,
     the CPU, preempt_disable, the ticket, the read, the test, and
     five more to leave the spin once served;
-    time/callout.lean has them, pcs 56 to 64).    CALLOUT_ENTER_MAX
+    time/callout.lean has them, pcs 62 to 70).    CALLOUT_ENTER_MAX
   the reschedule and spurious handlers, the stubs' trusted
     bodies.                                       STUB_MAX, above
   ctx_switch, FXSAVE and FXRSTOR, wrmsr, the EOI, space_switch,
@@ -1355,13 +1355,19 @@ establishes is taken as an axiom by everything that runs after it.
   time/callout_glue.c, the callouts' primitives
     (time/callout_prims.h). Trusted, of what the emitted callout.c
     calls and of what calls it: the mask keeps a caller of
-    callout_set on its CPU from its read of cpu_id to the release,
-    and keeps a tick off a function run under the lock;
+    callout_set on its CPU from its read of cpu_id to the release;
     callout_lock[c] is one core lock per CPU and nothing else takes
-    it; a callout has one owner at a time, who sets it only knowing
-    it unarmed and cancels only what it set (the model's claim word:
-    sleep_ticks' callout is on its stack and set once, a thread's
-    sq_timer is its sleeper's alone, scheduler/sleepq.c);
+    it; callout_running[c] is one word per CPU that nothing but the
+    emitted callout.c reads or writes; a callout has one owner at a
+    time, who sets it only knowing it unarmed and cancels only what
+    it set (the model's claim word: sleep_ticks' callout is on its
+    stack, set once and cancelled, unmasked, after the wake and
+    before the frame dies; a thread's sq_timer is its sleeper's
+    alone, scheduler/sleepq.c); a canceller holds no sleepq lock and
+    is unmasked; a function, called outside the list's lock since
+    X12a, returns (it does not block) and does not follow the
+    callout's pointer; the timer thread is pinned, so the word it
+    names and clears is one CPU's;
     callout_due reads the head and a deadline without the lock and
     the stub acts rightly on any answer (the model reads any value
     there); a callout's function takes no callout lock and arms no

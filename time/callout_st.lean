@@ -6,8 +6,8 @@ import time.callout_mem
 
 The callouts' step theorem at the stores that leave every list as it
 was: the tick (4), the set's stores of its callout's fields, its
-arming store and its link (71 to 75, 87), and the two disarming
-stores, the timer thread's (41) and the cancel's (122). Each is
+arming store and its link (77 to 81, 93), and the two disarming
+stores, the timer thread's (41) and the cancel's (131). Each is
 `Inv.store` with the storing CPU's facts and, of every other CPU,
 that it does not read the word stored: the callout is the storer's
 alone (the owner's claim, or popped, or on no list).
@@ -28,7 +28,7 @@ theorem st_4 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s
   cl_store hp
   cl_quiet hp
   cl_nolist
-  case cpu => constructor <;> first | (intro hh; exfalso; dsimp only at hh; omega) | (dsimp only; omega)
+  case cpu => constructor <;> first | (intro hh; exfalso; dsimp only [popAt] at hh; omega) | (dsimp only; omega)
   case oth =>
     intro j hjk
     refine Same.of_set ?_
@@ -40,8 +40,8 @@ theorem st_4 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s
 
 theorem st_41 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 41) :
     Inv (step prog s k v) Q := by
-  have hpk : popped (s.cpu k) ((s.cpu k).l "rc") := ⟨rfl, by omega, by omega⟩
-  obtain ⟨hun, hcc, ha1, -⟩ := (h.cpu k).pop (by omega)
+  have hpk : popped (s.cpu k) ((s.cpu k).l "rc") := ⟨rfl, Or.inl ⟨by omega, by omega⟩⟩
+  obtain ⟨hun, hcc, ha1, -⟩ := (h.cpu k).pop hpk.2
   have ha1 := ha1 hp
   cl_store hp
   cl_nolist
@@ -53,8 +53,8 @@ theorem st_41 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
   case oth =>
     intro j hjk; refine Same.of_set ?_; cl_reads
     refine ⟨?_, ?_⟩
-    · intro e h1 h2
-      have := ((h.cpu j).pop ⟨h1, h2⟩).2.1
+    · intro e h1
+      have := ((h.cpu j).pop h1).2.1
       rw [← e, hcc] at this
       exact h.id_ne hjk this.symm
     · intro e
@@ -82,14 +82,14 @@ theorem st_41 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
     simp [offWin, hp] at hk
     exact absurd hk.symm (hne x hx).1
 
-theorem st_71 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 71) :
+theorem st_77 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 77) :
     Inv (step prog s k v) Q := by
   have hsf := h.setFresh k ((s.cpu k).l "co") ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩ (by omega)
   have hun := h.unlisted hsf.1
   cl_store hp
   cl_quiet hp
   cl_nolist
-  case cpu => refine (h.cpu k).after_set (by cl_reads; simp [hp, rcLive]) ?_; cl_cpu hp
+  case cpu => refine (h.cpu k).after_set (by cl_reads; simp [hp, rcLive, popAt]) ?_; cl_cpu hp
   case sorted =>
     exact h.sorted_same (fun c a ha => by
       have : a ≠ (s.cpu k).l "co" := fun e => hun c (e ▸ ha)
@@ -104,7 +104,7 @@ theorem st_71 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
     refine h.armedOn_same (fun x => by simp [Store.set_def]) (fun x _ => by simp [Store.set_def]) ?_
     cl_roles hp
 
-theorem st_72 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 72) :
+theorem st_78 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 78) :
     Inv (step prog s k v) Q := by
   cl_store hp
   cl_quiet hp
@@ -115,7 +115,7 @@ theorem st_72 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
     refine h.armedOn_same (fun x => by simp [Store.set_def]) (fun x _ => by simp [Store.set_def]) ?_
     cl_roles hp
 
-theorem st_73 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 73) :
+theorem st_79 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 79) :
     Inv (step prog s k v) Q := by
   cl_store hp
   cl_quiet hp
@@ -126,7 +126,7 @@ theorem st_73 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
     refine h.armedOn_same (fun x => by simp [Store.set_def]) (fun x _ => by simp [Store.set_def]) ?_
     cl_roles hp
 
-theorem st_74 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 74) :
+theorem st_80 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 80) :
     Inv (step prog s k v) Q := by
   have hsf := h.setFresh k ((s.cpu k).l "co") ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩ (by omega)
   have hun := h.unlisted hsf.1
@@ -134,7 +134,7 @@ theorem st_74 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
   cl_quiet hp
   cl_nolist
   case cpu =>
-    refine (h.cpu k).after_set (by cl_reads; simp [hp, rcLive]) ?_; cl_cpu hp
+    refine (h.cpu k).after_set (by cl_reads; simp [hp, rcLive, popAt]) ?_; cl_cpu hp
   case mem =>
     exact h.mem_same (fun c a _ => by simp [Store.set_def]) (fun c a ha => by
       have : a ≠ (s.cpu k).l "co" := fun e => hun c (e ▸ ha)
@@ -142,7 +142,7 @@ theorem st_74 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
   case oth =>
     intro j hjk; refine Same.of_set ?_; cl_reads
     refine ⟨?_, ?_⟩
-    · intro e h1 h2; exact hsf.2 j ⟨e.symm, h1, h2⟩
+    · intro e h1; exact hsf.2 j ⟨e.symm, h1⟩
     · intro e; have := h.co_ne hjk (Or.inl ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩) (j := j); omega
   case armedOn =>
     refine h.armedOn_same (fun x => by simp [Store.set_def]) (fun x hx => ?_) ?_
@@ -150,14 +150,14 @@ theorem st_74 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
       simp [Store.set_def, this]
     · cl_roles hp
 
-theorem st_75 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 75) :
+theorem st_81 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 81) :
     Inv (step prog s k v) Q := by
   have hsf := h.setFresh k ((s.cpu k).l "co") ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩ (by omega)
   have hun := h.unlisted hsf.1
   cl_store hp
   cl_nolist
   case cpu =>
-    refine (h.cpu k).after_set (by cl_reads; simp [hp, rcLive]) ?_; cl_cpu hp
+    refine (h.cpu k).after_set (by cl_reads; simp [hp, rcLive, popAt]) ?_; cl_cpu hp
   case mem =>
     exact h.mem_same (fun c a ha => by
       have : a ≠ (s.cpu k).l "co" := fun e => hun c (e ▸ ha)
@@ -165,7 +165,7 @@ theorem st_75 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
   case oth =>
     intro j hjk; refine Same.of_set ?_; cl_reads
     refine ⟨?_, ?_⟩
-    · intro e h1 h2; exact hsf.2 j ⟨e.symm, h1, h2⟩
+    · intro e h1; exact hsf.2 j ⟨e.symm, h1⟩
     · intro e; have := h.co_ne hjk (Or.inl ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩) (j := j); omega
   case armed01 =>
     intro x; simp only [Store.set_def]; split
@@ -176,7 +176,7 @@ theorem st_75 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
     by_cases e : x = (s.cpu k).l "co"
     · exact Or.inr (Or.inl ⟨e.symm, Or.inr ⟨by omega, by omega⟩⟩)
     · left; simp [Store.set_def, e]; exact hx
-  case setk => intro x _ h75; simp at h75
+  case setk => intro x _ h81; simp at h81
   case cank => intro x hc; simp [cancelling] at hc
   case armedOn =>
     refine h.armedOn_of (fun x hx => ?_) (fun x _ => by simp [Store.set_def]) (fun x _ hk => ?_)
@@ -186,14 +186,14 @@ theorem st_75 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
       · left; simpa [Store.set_def, e] using hx
     · simp [offWin, hp] at hk
 
-theorem st_87 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 87) :
+theorem st_93 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 93) :
     Inv (step prog s k v) Q := by
   have hun := ((h.cpu k).sOff (by omega)).2.2
   cl_store hp
   cl_quiet hp
   cl_nolist
   case cpu =>
-    refine (h.cpu k).after_set (by cl_reads; simp [hp, rcLive]) ?_; cl_cpu hp
+    refine (h.cpu k).after_set (by cl_reads; simp [hp, rcLive, popAt]) ?_; cl_cpu hp
   case chain =>
     exact h.chain_same (fun c => by simp [Store.set_def]) (fun c a ha => by
       have : a ≠ (s.cpu k).l "co" := fun e => hun c (e ▸ ha)
@@ -202,19 +202,20 @@ theorem st_87 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
     intro j hjk; refine Same.of_set ?_; cl_reads
     refine ⟨?_, ?_⟩
     · intro e h40
-      exact h.rc_ne j (by unfold rcLive; omega) hun (by unfold popped; omega) e.symm
+      exact h.rc_ne j (by unfold rcLive; omega) hun (by unfold popped popAt; omega) e.symm
     · intro e; have := h.co_ne hjk (Or.inl ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩) (j := j); omega
   case armedOn =>
     refine h.armedOn_same (fun x => by simp [Store.set_def]) (fun x _ => by simp [Store.set_def]) ?_
     cl_roles hp
 
-theorem st_122 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 122) :
+theorem st_131 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 131) :
     Inv (step prog s k v) Q := by
   have hun := (h.cpu k).cOff (Or.inr hp)
   have hcc := (h.cpu k).cCc (by omega)
   have hact : acting (s.cpu k) ((s.cpu k).l "co") := Or.inr ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩
   have hnp := h.no_pop k ((s.cpu k).l "co") (Or.inr (Or.inr ⟨by omega, by omega⟩))
-    ((lq_cc (by omega) (by omega)).trans hcc) (by unfold popped; omega)
+    ((lq_cc (by omega) (by omega)).trans hcc)
+    ((h.cpu k).cArmed (by omega) (by unfold cancelDone; omega)) (by unfold popped popAt; omega)
   cl_store hp
   cl_nolist
   case cpu => cl_cpu0 hp
@@ -225,7 +226,7 @@ theorem st_122 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : 
   case oth =>
     intro j hjk; refine Same.of_set ?_; cl_reads
     refine ⟨?_, ?_⟩
-    · intro e h1 h2; exact hnp j ⟨e.symm, h1, h2⟩
+    · intro e h1; exact hnp j ⟨e.symm, h1⟩
     · intro e; have := h.co_ne hjk hact (j := j); omega
   case armed01 =>
     intro x; simp only [Store.set_def]; split
