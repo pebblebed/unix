@@ -702,7 +702,7 @@ time and last line) is edited beside the build table, the simulator
 having changed.
 G8 (the owner has confirmed the wake-one release, 2026-11-12,
 b93a2f2; taken, 2026-11-15; the calls emitted and checked on
-executions and at boot, 2a2b085; the join's theorems OWED, below).
+executions and at boot, bfd8f59; the join's theorems OWED, below).
 The lending calls in
 concurrency/adaptive.lean: lend_return(ts, self) at release and in
 the block path after enrolment (row B1's finding,
@@ -711,7 +711,7 @@ where the walk changes a RUNNABLE thread's level; and the
 simulation from adaptive.lean's abstract turnstile to turnstile2's
 bodies. concurrency/lend_release_sim.py and lend_walk2_sim.py are
 the checks. Larger model.
-What landed (2026-11-15; 2a2b085). The emitted lock lends, on the
+What landed (2026-11-15; bfd8f59). The emitted lock lends, on the
 simulator's word and a boot test's; the join's theorems are owed. In
 one sentence each.
 How the calls enter, and the count that chose it. adaptive.lean's
