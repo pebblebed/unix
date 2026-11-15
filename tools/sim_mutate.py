@@ -33,6 +33,10 @@ repository root:
   python3 tools/sim_mutate.py sleepq --list      the mutants only
   python3 tools/sim_mutate.py sleepq --mutant 17 one, with its outcome
   python3 tools/sim_mutate.py --all --write      and rewrite the report
+  python3 tools/sim_mutate.py vnode --write      rewrite its parts only
+A run of some of them checks their rows of the report's counts; with
+--write (or --report-from PREFIX NAME, from a run's --json PREFIX) it
+rewrites their budget lines, rows and sections and leaves the rest.
 """
 import ast
 import contextlib
@@ -196,7 +200,10 @@ def drive_vnode(m, prog, deep=False):
     H.begin(0)
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        rc = m.run(480000 if deep else 120000, 3, 2 if deep else 1, prog=prog)
+        # seed 2: at 120000 steps seed 1 no longer reaches a get from a
+        # mount's covered word or a path up through a mount (vnode.lean's
+        # 598 instructions, with the lookups and vfs_path_of)
+        rc = m.run(480000 if deep else 120000, 3, 3 if deep else 2, prog=prog)
     H.end()
     if rc == 0:
         return
@@ -361,8 +368,10 @@ SIMS = {
                                'its check that exits, recycles and waits happened'),
     'vnode': dict(path='files/vnode_sim.py', step='step', mem=mem_vnode,
                   ev=lambda m, c, e: m.ev(e, c), drive=drive_vnode,
-                  budget='1 run of 120000 steps (30 episodes of 4000), seed 1, 3 CPUs; '
-                         'its check that every event happened'),
+                  budget='1 run of 120000 steps (30 episodes of 4000), seed 2, 3 CPUs '
+                         '(seed 1 misses two events since the lookups and vfs_path_of; '
+                         'deeper: 480000 steps, seed 3); its check that every event '
+                         'happened'),
     'tty_rw': dict(path='devices/tty/tty_rw_sim.lean', step='step', mem=None, ev=None,
                    drive=drive_lean, lean=('.lake/build/bin/tty_rw_sim', 'tty_rw_sim'),
                    has_or=True,
@@ -1676,6 +1685,40 @@ def report_counts(path):
     return m.group(0).strip() if m else None
 
 
+def report_row(path, name):
+    """The report's counts row for one simulator, if there is one."""
+    try:
+        text = open(path).read()
+    except OSError:
+        return None
+    m = re.search(rf'^\| {re.escape(name)} \|.*$', text, flags=re.M)
+    return m.group(0) if m else None
+
+
+def write_sections(sims, path):
+    """Rewrite in the report only these simulators' budget lines,
+    counts rows and sections, the rest as it is: what a run of some
+    of them can say, so the next `--all` matches every row."""
+    import tempfile
+    with tempfile.NamedTemporaryFile('r', suffix='.md') as tmp:
+        write_report(sims, tmp.name)
+        new = open(tmp.name).read()
+    text = open(path).read()
+    for s in sims:
+        name = s['name']
+        item = rf'^- {re.escape(name)}: .*?\n(?=- |\n)'
+        sect = rf'^## {re.escape(name)}\n.*?(?=^## )'
+        row = rf'^\| {re.escape(name)} \|.*\n'
+        for pat, flags in ((item, re.M | re.S), (sect, re.M | re.S), (row, re.M)):
+            got = re.search(pat, new, flags=flags)
+            old = re.search(pat, text, flags=flags)
+            if got is None or old is None:
+                raise SystemExit(f'{name}: no {pat!r} in the report')
+            text = text[:old.start()] + got.group(0) + text[old.end():]
+    with open(path, 'w') as f:
+        f.write(text)
+
+
 def main(argv):
     sys.dont_write_bytecode = True    # no __pycache__ by the simulators
     if os.environ.get('PYTHONHASHSEED') != '0':
@@ -1689,14 +1732,15 @@ def main(argv):
         import json
         pre = args[args.index('--report-from') + 1]
         sims = []
-        for name in SIMS:
+        only = [a for a in args if a in SIMS]
+        for name in only or SIMS:
             s = json.load(open(f'{pre}.{name}'))
             s['base']['cover'] = {int(p): {**v, 'differs': {int(k): n for k, n in
                                                             v['differs'].items()}}
                                   for p, v in s['base']['cover'].items()}
             s['sites'] = clause_sites(name, load_module(name))
             sims.append(s)
-        write_report(sims, REPORT)
+        (write_sections if only else write_report)(sims, REPORT)
         print(table(sims))
         print(f'wrote {os.path.relpath(REPORT, ROOT)}')
         return 0
@@ -1754,6 +1798,19 @@ def main(argv):
             else:
                 print(f'counts DIFFER from {os.path.relpath(REPORT, ROOT)}:\n{old}')
                 return 1
+    elif '--write' in args:
+        write_sections(sims, REPORT)
+        print(f'wrote {", ".join(names)} in {os.path.relpath(REPORT, ROOT)}')
+    else:
+        rows = table(sims).split('\n')[2:]
+        old = [report_row(REPORT, name) for name in names]
+        if old == rows:
+            print(f'counts match {os.path.relpath(REPORT, ROOT)}')
+        else:
+            print(f'counts DIFFER from {os.path.relpath(REPORT, ROOT)}:')
+            for x in old:
+                print(x)
+            return 1
     return 0
 
 
