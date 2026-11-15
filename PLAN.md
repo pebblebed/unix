@@ -5449,7 +5449,8 @@ rounds (the function is a prim; it ends when the function returns).
 many pollfds as RLIMIT_NOFILE where POLL_MAX_FDS is 64 and the
 scratch area 512 bytes; EINVAL above the limit as the reference
 kernel answers; a failing line of the differential test first.
-(v6a, smaller model; the owner's ruling (2); taken, 2026-11-15) The slot arena as a
+(v6a, smaller model; the owner's ruling (2); taken, 2026-11-15; done
+the same day, 797a17c) The slot arena as a
 module of its own, not yet wired: a fixed stretch cut into equal
 slots, the free slots on a list through an index array, by
 imitation of threads/thread_alloc.lean's cache; alloc a pop, free a
@@ -5457,6 +5458,82 @@ push; emitted; proved a slot is out at most once, a free is of a
 slot that is out, the section bounded by a constant that does not
 grow with the slots; a boot selftest. The stacks' and the tables'
 callers, and the record pool's size back down, are the next grain.
+DONE, 2026-11-15, at 797a17c (one commit: the module, its C, the
+selftest, the lock class, the documents). The gate was whole on its
+tree before the rebase over X12a (i): make from no .olean of the new
+modules, no warning and every "matches" line (slot_arena.c matches
+slot_arena.lean among them), the boot test PASS, test/diff PASS on
+its first run (t_region 6 lines agree, sh 27); make
+lockorder-selftest 1 to 6 PASS. That rebase brought C under
+time/: the new modules by name, make NOCHECK=1, the boot test and
+test/diff again, PASS; then f4a's documents, nothing run.
+What landed. vm/slot_arena.lean (the program), _inv (the list's
+`Stable`, the two sections as runs), _step (the invariant, the step
+theorem and the theorems), _tso (x86-TSO by drf_tso), _gen (the
+printer of vm/slot_arena.c: slot_arena_alloc, slot_arena_free,
+slot_arena_va); vm/slot_arena_sim.py, run before the proof (30 runs
+of 60000 steps, two mutants of the pop caught). Trusted, with axiom
+lines in arch/x86_64/INVARIANTS.md: vm/slot_arena_table.c
+(slot_arena_init: the instance's fields, the fill, the list of
+instances) and vm/slot_arena_prims.h (the bad path, a panic).
+The instance (base, slot size, count) is the program's parameter,
+printed a->base, a->size, a->count, so every theorem is of every
+instance and the count is not a number the proofs read. A slot is
+1 to the count, SLOT_NONE 0, at base + (slot - 1) * size; the list
+is a->head through a->next[], a->in[i] its mark; alloc a pop, free
+a push. Proved, from zeroed memory, any number of CPUs, the fill
+giving each slot once (a ghost, as the thread cache's `born`):
+`slot_once` (a slot is out in at most one hand), `held_slot`,
+`arena_ok` (the list has no repeats, holds slots of the arena,
+a->in[i] is 1 exactly for the slots on it, no slot out is on it, a
+slot given and off it is out: the list is exactly the slots not
+out), `bad_dead` (no CPU reaches slot_arena_bad_free: every free in
+the program is of a slot that is out; in the C a free of a slot on
+the list or of a number that is not a slot panics, the list
+untouched), `lock_exclusive`, `section_bounded` (SLOTARENA_MAX = 10
+model steps, the release included, whatever the count: the free's
+nine, the alloc's six, no loop), `va_slot` and `va_apart` (a
+holder's stretch is inside the arena's and two holders' do not
+meet); the same under x86-TSO (`arena_tso` and the rest). No sorry,
+no axiom: `#print axioms` shows propext, Classical.choice and
+Quot.sound. Not proved: that a free's slot is its caller's and not
+another holder's (the arena knows a slot is out, not whose); the
+setup and the fill, trusted.
+The boot selftest (arch/x86_64/boot/start.c, arena_selftest, from
+kthread_vmtest after the region's): eight slots of two pages over a
+run of the area; every slot taken at its address, then none; freed
+in another order (7, 0, 6, 1, 5, 2, 4, 3); taken again, last freed
+first, then none; freed and the run given back. A failure panics,
+which fails the boot test; the "vm: slot arena selftest ok" line is
+not grepped by test/boot/run.sh (not this grain's file).
+Outside the grain's list, the smallest edits, of added lines: the
+root Makefile (the two objects and the emitted file's gen-vm line),
+concurrency/LOCKORDER and concurrency/lockorder.c (class slotarena,
+vm 3, a leaf; an arena's lock is classed by slot_arena_owns_lock,
+or every boot panicked "a core lock ... in no class"), and the
+trusted-code entries of arch/x86_64/INVARIANTS.md (the arena's and
+lockorder.c's line, which now reads the list of arenas), which
+CLAUDE.md asks for beside the Constants line.
+What the next grain needs (the wiring, cut when this lands). Two
+instances, made at boot by slot_arena_init over a stretch each
+taken by one kva_alloc from the region allocator after
+kva_region_init and before kstack_init, never freed: the stacks',
+THREADS_MAX + KSTACK_BOOT = 1064 slots of KSTACK_PAGES + 1 = 5 pages
+(the lowest left unmapped, the guard; 5320 pages, 20.8 MB), and the
+tables', THREADS_MAX + 1 = 1025 slots of FDT_PAGES = 3 pages (3075
+pages, 12 MB); their next[] and in[] static, (count + 1) words each,
+33 KB in all. The counts are the callers' reading in vm/INVARIANTS.md,
+"The runs out at once"; an empty arena answers SLOT_NONE, which the
+callers already take as no memory. A caller keeps its slot to free
+it (kstack.c and fd_alloc.c free by address today: the slot is
+(va - base) / size + 1, or a field). The two lock classes nest
+already: slotarena is vm 3, so kstack (vm 2) and kva (vm 0) may
+take it under theirs. After it the region allocator holds the two
+stretches and KVA_RUNS_BOOT others: KVA_RUNS_MAX = KVA_RUNS_BOOT +
+2, the pool KVA_EXTENTS = 11, and KVAREGION_MAX = 30 + 7 * 11 = 107
+model steps where it is 14716 (arch/x86_64/INVARIANTS.md,
+CORE_MAX); vm/kva_region*.lean at the new size are that grain's, as
+are kva_region_pool.lean's n <= KVA_EXTENTS and the callers' lines.
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
