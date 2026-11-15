@@ -84,6 +84,13 @@ Chunk: the calling thread's chunk buffer of SYS_WRITE_MAX bytes
 (threads/thread.h, exec_buf::chunk), through which every byte between
 user memory and a file passes, but for a staged write's.
 
+Sets: a select's descriptor sets, three in and three out of
+SEL_SET_BYTES = FD_MAX / 8 bytes each, with the time left after
+them, in the first bytes of the calling thread's pack area
+(threads/thread.h, exec_buf::pack) for the length of the call. The
+pack is execve's strings and is idle outside an execve, which reads
+only what it packed after exec_begin reset it.
+
 Stage: a frame (FRAME_OWNER_STAGE) a write of more than SYS_WRITE_MAX
 bytes to a pipe takes for itself before its first copy and gives back
 on its one way out (files/rw.lean's writeLoop), through which its
@@ -920,6 +927,22 @@ Positions. A positioned file's read, write, readdir and lseek each
 run under its position lock, whole, so two threads sharing a file
 see each other's calls as atomic on the position, as on Linux; a
 stream file (a device, a pipe) has no position and takes no lock.
+
+Readiness. poll, ppoll, select and pselect6 (calls.c, trusted; the
+dispatcher's copies deliver their arguments and collect their
+answers) ask each file named for what is ready now through its poll
+operation, between a get and a put of its reference, and with
+nothing ready sleep on the poll wait queue under a sequence read
+before the scan, so an event during the scan is not lost
+(scheduler/pollwait.h). A descriptor named may be any the table
+holds, below FD_MAX. select reads and writes the first min(nfds,
+FD_MAX) bits of each set, in whole words: FD_MAX is the table's
+size and the reference kernel's FD_SETSIZE, a bit from there up is
+neither examined nor written, and a bit below it for a descriptor
+not open is EBADF. poll takes at most POLL_MAX_FDS pollfds, which
+is the scratch area's size and not the table's: more is EINVAL
+where the reference kernel's bound is RLIMIT_NOFILE. None of this
+is proved; the bodies are read.
 
 Lock order (concurrency/LOCKORDER): fd (a table), fs (a context) and
 file (a position) are adaptive classes in the files layer, never

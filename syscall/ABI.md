@@ -36,14 +36,24 @@ bodies):
                        restart to the first call's deadline
                        otherwise); more than POLL_MAX_FDS is
                        EINVAL (Linux's bound is RLIMIT_NOFILE)
-    select        23   n bits a set, n cut to 128 (SEL_FDS; Linux
-                       cuts it to the open table's size, so a
-                       descriptor from 128 up, which a table can
-                       hold, is not seen by select here), negative
+    select        23   n bits a set, n cut to the table's size,
+                       FD_MAX = 1024, Linux's FD_SETSIZE: a bit
+                       from there up is neither read nor written,
+                       and the sets are read and written in whole
+                       words of the bits below it; negative
                        EINVAL; a descriptor ready
                        to read (data, a hang-up or an error), to
                        write (room, or an error), never exceptional;
-                       one named and not open is EBADF; the sets
+                       one named and not open is EBADF (Linux
+                       cuts n to the size its table has grown to:
+                       64 at first, then 128, 256, 512 or 1024
+                       once a descriptor that high has been open,
+                       a forked child's cut back to what it
+                       holds; a bit from that size up for a
+                       descriptor not open is ignored there and
+                       left set, and is EBADF here, where the
+                       table has one size: measured 2026-11-15,
+                       PLAN.md, c21); the sets
                        rewritten to the ready ones and their count
                        returned, 0 with empty sets at the timeout;
                        the timeval rewritten to the time left, as

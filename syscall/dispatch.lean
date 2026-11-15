@@ -697,6 +697,9 @@ pollfds go through the scratch area as poll's do. Each error is the
 reference kernel's, in its order: the pair, the timeout, the set's
 size (EINVAL) and the set, then the descriptors. -/
 
+/-- `SEL_SET_BYTES`: the most bytes of one descriptor set, FD_MAX / 8
+(files/calls.c asserts the value). -/
+def selSetBytes : Expr := .sym "SEL_SET_BYTES" 128
 def sysSelect : Expr := .sym "SYS_select" 23
 def sysPselect6 : Expr := .sym "SYS_pselect6" 270
 def sysPpoll : Expr := .sym "SYS_ppoll" 271
@@ -779,14 +782,15 @@ def argsClear (next : Stmt) : Stmt :=
 
 /-- `select(n, r, w, e, tv)` and `pselect6(n, r, w, e, ts, sig)`: the
 sets are `n` bits each, `sys_select_len` giving their bytes (at most
-16: the descriptor table's size bounds `n`). -/
+SEL_SET_BYTES: the descriptor table's size, FD_MAX bits, bounds `n`,
+and it is the reference kernel's FD_SETSIZE). -/
 def select : Stmt :=
   argsClear
   (.seq (.ite (on sysPselect6) (pairIn (.var "a5") "v" "c") .skip)
   (.seq (whenOk (pairIn (.var "a4") "t0" "t1"))
   (.seq (whenOk (maskIn (.var "c")))
   (whenOk
-    (.seq (.call selectLenCall (.choose "n" (.lit 17)))
+    (.seq (.call selectLenCall (.choose "n" (.add selSetBytes (.lit 1))))
     (.seq (setIn (.var "a1") 0) (.seq (setIn (.var "a2") 1) (.seq (setIn (.var "a3") 2)
     (whenOk
       (.seq (.call selectCall (result "ret"))
@@ -1788,7 +1792,7 @@ theorem prog_eq : prog =
       .jmp 868,   -- 867
       .jmp 869,   -- 868
       .br (.eq (.var "ok") (.lit 1)) 944,   -- 869
-      .choose "n" (.lit 17),   -- 870
+      .choose "n" (.add (.sym "SEL_SET_BYTES" 128) (.lit 1)),   -- 870
       .br (.eq (.var "ok") (.lit 1)) 885,   -- 871
       .assign "p" (.var "a1"),   -- 872
       .br (.and (.ne (.var "p") (.lit 0)) (.ne (.var "n") (.lit 0))) 884,   -- 873
@@ -2150,10 +2154,10 @@ primitive's answer to the copy; and select's, pselect6's and ppoll's
 (791..1019): each pair of words inside its checked sixteen bytes
 (802..811, 827..836, 955..964) with `q` the word's address at each
 site, a signal set's word straight after its check (856, 984),
-`n ≤ 16` from select's length to its end (871..943) with each set's
-range checked straight before its copy, ppoll's pollfds as poll's
-(1000..1011), and the time left's address checked again straight
-before its copy. -/
+`n ≤ SEL_SET_BYTES` from select's length to its end (871..943) with
+each set's range checked straight before its copy, ppoll's pollfds as
+poll's (1000..1011), and the time left's address checked again
+straight before its copy. -/
 def InvCpu (c : Cpu) : Prop :=
   (c.pc = siteWrite → c.l "p" + c.l "n" ≤ T) ∧
   (20 ≤ c.pc ∧ c.pc ≤ 52 → c.l "v" + 256 ≤ T ∧ c.l "c" ≤ 16) ∧
@@ -2256,7 +2260,7 @@ def InvCpu (c : Cpu) : Prop :=
   (c.pc = siteSelTimeB → c.l "q" + 8 ≤ T) ∧
   (c.pc = 856 → c.l "p" + 8 ≤ T) ∧
   (c.pc = siteSelMask → c.l "q" + 8 ≤ T) ∧
-  (871 ≤ c.pc ∧ c.pc ≤ 943 → c.l "n" ≤ 16) ∧
+  (871 ≤ c.pc ∧ c.pc ≤ 943 → c.l "n" ≤ 128) ∧
   (c.pc = siteSelIn0 → c.l "n" ≤ 512 ∧ c.l "p" + c.l "n" ≤ T) ∧
   (c.pc = siteSelIn1 → c.l "n" ≤ 512 ∧ c.l "p" + c.l "n" ≤ T) ∧
   (c.pc = siteSelIn2 → c.l "n" ≤ 512 ∧ c.l "p" + c.l "n" ≤ T) ∧

@@ -163,7 +163,10 @@ struct thread {
  * strings the dispatcher's copies deliver, with each string's offset
  * (proc/exec.c), and the scratch area the structure-copying calls
  * move a structure through (proc/sys.c, copy_in_scratch and
- * copy_out_scratch). One frame. */
+ * copy_out_scratch). One frame. The pack is execve's alone while an
+ * execve runs (exec_begin resets it) and idle otherwise, when
+ * select and pselect6 keep their descriptor sets in its first bytes
+ * for the length of the call (files/calls.c, SEL_AREA). */
 #define EXEC_BUF_STR_MAX 256                  /* EXEC_STR_MAX, syscall/syscall.h */
 #define EXEC_BUF_SLOTS   64                   /* 2 * EXEC_ARGV_MAX */
 #define EXEC_BUF_SCRATCH 512                  /* SCRATCH_LEN */

@@ -63,7 +63,9 @@ uint64_t sys_poll(uint64_t nfds, uint64_t timeout);
  * (seconds, nanoseconds; has_time false waits for ever) and its
  * signal set as one (has_mask false leaves the mask alone).
  * select and pselect6: sys_select_len is the bytes of a descriptor
- * set of n bits (0, 8 or 16); sys_select_set(k) keeps set k (0 read,
+ * set of n bits, n cut to the table's FD_MAX (whole words of eight
+ * bytes, at most SEL_SET_BYTES = 128, the bound dispatch.lean's
+ * copies are proved against); sys_select_set(k) keeps set k (0 read,
  * 1 write, 2 exception) from the scratch area, sys_select_get(k)
  * puts set k's answer there; sys_select scans and waits, its timeout
  * a timeval's two words, or a timespec's when pselect is set; the

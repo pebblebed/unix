@@ -96,9 +96,10 @@ copy_in_word at an address checked for sixteen or eight bytes;
 pselect6's pair of a set's address and size, read the same way, and
 then the set at the address so read, which is checked like any
 pointer before its word is read: the pointer read from user memory
-and then followed; the descriptor sets, `n <= 16` bytes each from
-the primitive's answer, and ppoll's pollfds, in and out through the
-scratch area; and the time left written back where the timeout was
+and then followed; the descriptor sets, `n <= SEL_SET_BYTES` bytes
+each from the primitive's answer (128: FD_MAX bits, the table's
+size; 16 until 2026-11-15), and ppoll's pollfds, in and out through
+the scratch area; and the time left written back where the timeout was
 read, its address checked again at the write; and set_tid_address, whose pointer is not followed now but
 kept for the write at exit, so the primitive receives NULL or a
 checked word. The invariant carries a checked pointer across

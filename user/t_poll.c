@@ -8,13 +8,16 @@
  * that expires, a write end's hang-up (POLLHUP) and a read end's
  * error (POLLERR) when the other end closes, POLLOUT on room, and
  * POLLNVAL for a descriptor that is not open. Then select, pselect
- * and ppoll over the same pipe, and a wait under a signal set. Each line computes its
+ * and ppoll over the same pipe, and a wait under a signal set; and
+ * the four calls on descriptors at 128, 500 and 1023, with select's
+ * nfds at the table's size and above it. Each line computes its
  * facts before printing them. One "t: " line per fact both agree
  * on. It ends by sleeping, so neither kernel has an init exit to
  * react to. */
 #include <errno.h>
 #include <poll.h>
 #include <signal.h>
+#include <sys/mman.h>
 #include <sys/select.h>
 #include <sys/syscall.h>
 #include <stdio.h>
@@ -184,6 +187,169 @@ static void select_tests(void)
     close(p[1]);
 }
 
+/* select and poll on the descriptors the table holds beyond the first
+ * 128 (FD_SETSIZE is 1024, and so is the table: files/fd.h): a pipe's
+ * ends at 1023, 500 and 128, empty, readable and writable, by select,
+ * pselect, poll and ppoll; then nfds at the table's size and above it
+ * with the bits handed. 1023 goes first and stays open to the end,
+ * because the reference kernel cuts nfds to the size its table has
+ * grown to (64 at first, 1024 once 1023 has been open), and a bit
+ * from there up it neither reads nor writes. */
+static void bit_set(unsigned long *s, int fd) { s[fd / 64] |= 1ul << (fd % 64); }
+static int bit_get(const unsigned long *s, int fd) { return (s[fd / 64] >> (fd % 64)) & 1; }
+
+static void high_at(int p[2], int h)
+{
+    fd_set r, w;
+    struct timeval tv = { 0, 0 };
+    struct timespec ts = { 0, 0 };
+    char b;
+    if (dup2(p[0], h) != h) {
+        printf("t: high %d dup2 failed\n", h);
+        return;
+    }
+    FD_ZERO(&r);
+    FD_SET(h, &r);
+    int n = select(h + 1, &r, NULL, NULL, &tv);
+    int in = FD_ISSET(h, &r) != 0;
+    FD_ZERO(&r);
+    FD_SET(h, &r);
+    int n2 = pselect(h + 1, &r, NULL, NULL, &ts, NULL);
+    int in2 = FD_ISSET(h, &r) != 0;
+    struct pollfd pf = { .fd = h, .events = POLLIN };
+    int n3 = poll(&pf, 1, 0);
+    int n4 = ppoll(&pf, 1, &ts, NULL);
+    printf("t: high %d empty select %d %d pselect %d %d poll %d ppoll %d %d\n", h, n, in, n2, in2, n3, n4,
+           pf.revents);
+
+    if (write(p[1], "h", 1) != 1)
+        return;
+    FD_ZERO(&r);
+    FD_SET(h, &r);
+    tv = (struct timeval){ 0, 0 };
+    n = select(h + 1, &r, NULL, NULL, &tv);
+    in = FD_ISSET(h, &r) != 0;
+    FD_ZERO(&r);
+    FD_SET(h, &r);
+    n2 = pselect(h + 1, &r, NULL, NULL, &ts, NULL);
+    in2 = FD_ISSET(h, &r) != 0;
+    pf.revents = 0;
+    n3 = poll(&pf, 1, 0);
+    int in3 = (pf.revents & POLLIN) != 0;
+    pf.revents = 0;
+    n4 = ppoll(&pf, 1, &ts, NULL);
+    int in4 = (pf.revents & POLLIN) != 0;
+    printf("t: high %d readable select %d %d pselect %d %d poll %d %d ppoll %d %d\n", h, n, in, n2, in2, n3, in3,
+           n4, in4);
+    if (read(h, &b, 1) != 1)
+        return;
+
+    if (dup2(p[1], h) != h)                           /* the write end in its place */
+        return;
+    FD_ZERO(&w);
+    FD_SET(h, &w);
+    tv = (struct timeval){ 0, 0 };
+    n = select(h + 1, NULL, &w, NULL, &tv);
+    in = FD_ISSET(h, &w) != 0;
+    FD_ZERO(&w);
+    FD_SET(h, &w);
+    n2 = pselect(h + 1, NULL, &w, NULL, &ts, NULL);
+    in2 = FD_ISSET(h, &w) != 0;
+    pf = (struct pollfd){ .fd = h, .events = POLLOUT };
+    n3 = poll(&pf, 1, 0);
+    in3 = (pf.revents & POLLOUT) != 0;
+    pf.revents = 0;
+    n4 = ppoll(&pf, 1, &ts, NULL);
+    in4 = (pf.revents & POLLOUT) != 0;
+    printf("t: high %d writable select %d %d pselect %d %d poll %d %d ppoll %d %d\n", h, n, in, n2, in2, n3, in3,
+           n4, in4);
+}
+
+static void high_tests(void)
+{
+    int p[2];
+    if (pipe(p) < 0)
+        return;
+    high_at(p, 1023);
+    high_at(p, 500);
+    high_at(p, 128);
+    close(500);
+    close(128);
+    if (dup2(p[0], 1023) != 1023 || dup2(p[1], 1022) != 1022 || write(p[1], "n", 1) != 1)
+        return;
+
+    fd_set r, w, x;                                   /* three sets at the table's size */
+    struct timeval tv = { 0, 0 };
+    FD_ZERO(&r);
+    FD_ZERO(&w);
+    FD_ZERO(&x);
+    FD_SET(1023, &r);
+    FD_SET(1022, &w);
+    FD_SET(1023, &x);
+    int n = select(1024, &r, &w, &x, &tv);
+    printf("t: high three sets %d %d %d %d\n", n, FD_ISSET(1023, &r) != 0, FD_ISSET(1022, &w) != 0,
+           FD_ISSET(1023, &x) != 0);
+
+    /* nfds above the table's size, the sets as long as nfds says: cut
+     * to the table, the bits from there up neither examined (1500 is
+     * no descriptor) nor written */
+    unsigned long big[32];
+    memset(big, 0, sizeof big);
+    bit_set(big, 1023);
+    bit_set(big, 1500);
+    tv = (struct timeval){ 0, 0 };
+    long rr = syscall(SYS_select, 2048L, big, 0L, 0L, &tv);
+    printf("t: high nfds 2048 select %ld %d %d\n", rr, bit_get(big, 1023), bit_get(big, 1500));
+    struct timespec ts = { 0, 0 };
+    rr = syscall(SYS_pselect6, 2048L, big, 0L, 0L, &ts, 0L);
+    printf("t: high nfds 2048 pselect6 %ld %d %d\n", rr, bit_get(big, 1023), bit_get(big, 1500));
+
+    /* nfds above the table's size over sets of the table's size that
+     * end where the mapping does: nothing past them is read */
+    char *m = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (m == MAP_FAILED || munmap(m + 4096, 4096) != 0)
+        return;
+    unsigned long *edge = (unsigned long *)(m + 4096 - 128);
+    bit_set(edge, 1023);
+    tv = (struct timeval){ 0, 0 };
+    rr = syscall(SYS_select, 1025L, edge, 0L, 0L, &tv);
+    printf("t: high nfds 1025 at the edge %ld %d\n", rr, bit_get(edge, 1023));
+    tv = (struct timeval){ 0, 0 };
+    rr = syscall(SYS_select, 0x7fffffffL, edge, 0L, 0L, &tv);
+    printf("t: high nfds INT_MAX %ld %d\n", rr, bit_get(edge, 1023));
+
+    FD_ZERO(&r);                                      /* not open, below the table's size */
+    FD_SET(500, &r);
+    FD_SET(1023, &r);
+    tv = (struct timeval){ 0, 0 };
+    n = select(1024, &r, NULL, NULL, &tv);
+    int e = n < 0 ? errno : 0;
+    printf("t: high not open %d %d\n", n, e == EBADF);
+
+    char b;
+    if (read(1023, &b, 1) != 1)
+        return;
+    pid_t c = fork();                                 /* the wait, at 1023 */
+    if (c == 0) {
+        usleep(200000);
+        if (write(1022, "y", 1) != 1)
+            _exit(1);
+        _exit(0);
+    }
+    FD_ZERO(&r);
+    FD_SET(1023, &r);
+    n = select(1024, &r, NULL, NULL, NULL);
+    int in = n == 1 && FD_ISSET(1023, &r);
+    if (read(1023, &b, 1) != 1)
+        in = 0;
+    printf("t: high waited %d\n", in);
+    waitpid(c, NULL, 0);
+    close(1023);
+    close(1022);
+    close(p[0]);
+    close(p[1]);
+}
+
 int main(void)
 {
     int p[2];
@@ -253,6 +419,7 @@ int main(void)
     printf("t: negative %d %d\n", r, none.revents);
 
     select_tests();
+    high_tests();
     printf("t: done\n");
     fflush(stdout);
     for (;;)
