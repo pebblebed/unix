@@ -1,11 +1,12 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import files.calls_vn_tab
+import model.Erase
 
 /-!
 # files/calls_vn_sim.lean
 
 The simulation of files/calls_vn.lean's joined program onto
-files/vnode.lean's, and what it gives (PLAN.md, grain c22;
+files/vnode.lean's, and what it gives (PLAN.md, grains c22 and c23;
 files/calls_fd_sim.lean is the descriptor side's, and this is its
 construction): every state the joined program reaches, on any number
 of CPUs, is related to a state vnode.lean's program reaches (`joined`:
@@ -35,8 +36,11 @@ leave memory alone (`lrun`):
 ## What is proved
 
 Of every state the joined program reaches, any number of CPUs,
-sequentially consistent, and under x86-TSO as stated (the program
-has no plain store: `calls_tso`, and the `_tso` forms):
+sequentially consistent, and under x86-TSO as stated (`calls_tso`
+and the `_tso` forms: the program's only plain stores are
+sys_getcwd's two to the caller's word `len`, which no instruction
+loads or exchanges, `prog_dead`, and model/Erase.lean's `ReachT_dead`
+carries every theorem that does not read that word):
 
 * `joined`, `joined_inv`;
 * `vnode_count`: a vnode's count is the references kept elsewhere,
@@ -49,7 +53,13 @@ has no plain store: `calls_tso`, and the `_tso` forms):
 * `use_live`: at each use of a vnode by a call (vn_stat, vn_access,
   vn_readlink), the vnode used is not NULL, is the one reference the
   CPU's hand holds, and its count is at least one: it is not released
-  under the call.
+  under the call;
+* `path_live`: at sys_getcwd's use (`vfs_path_of`), the vnode used
+  is the hand's, the one reference the CPU holds, and where it is a
+  vnode its count is at least one. The model's `fscontext_cwd` may
+  answer none (`cwdL`: the test's choice finds none kept), where the
+  C always finds one (files/fscontext.lean, `never_null`), so "not
+  NULL" is not claimed here as it is of the other uses.
 
 ## What is assumed
 
@@ -559,39 +569,118 @@ theorem use_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     simp [heldV, heldL, heldW1, heldW2, putHeld, RMap.abs, hφ, this, e]
   exact ⟨hnz, hh, held_live h c hnz (by rw [hh]; simp)⟩
 
+/-! ## sys_getcwd's use -/
+
+theorem cwdR0 : inR cwdR 0 = false := by decide +kernel
+
+/-- At the places `cwdR` the caller's `cwd` is the hand's vnode. -/
+theorem cwd_hand {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
+    (hp : inR cwdR (s.cpu i).pc = true) : (s.cpu i).l "cwd" = (s.cpu i).l "hv" := by
+  refine region_gen (P := progL) (R := inR cwdR) (xs := ["cwd", "hv"]) (E := eCwd)
+    (Q := fun c => c.l "cwd" = c.l "hv") (Ok := fun _ => True)
+    (fun p ins hins => by
+      have hlt := (List.getElem?_eq_some_iff.1 hins).1
+      rw [progL_length] at hlt
+      have := cwd_chunk_all p hlt
+      simpa [cwdAt, hins, cwdOK] using this)
+    (fun _ _ _ => trivial) (fun i h0 => by rw [show ((init n).cpu i).pc = 0 from rfl, cwdR0] at h0; cases h0)
+    (fun c c' he hq => by rw [he "cwd" (by simp), he "hv" (by simp)]; exact hq) ?_ h i hp
+  intro g c v ins _ _ he
+  simp only [eCwd, beq_iff_eq] at he
+  subst he
+  simp [execInstr, Expr.eval]
+
+/-- **The vnode sys_getcwd is using**: at its use (`vfs_path_of`: the
+instruction that is the use), the vnode used is the hand's and the
+CPU holds exactly it, one reference; where it is a vnode its count
+is at least one, so it is not released while the call uses it. -/
+theorem path_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hins : progL[(s.cpu c).pc]? = some pathI) :
+    heldV (m.abs (s.cpu c)) = [(s.cpu c).l "cwd"] ∧
+      ((s.cpu c).l "cwd" ≠ 0 → 1 ≤ s.g "vcnt" ((s.cpu c).l "cwd")) := by
+  have hu := seqAll_get paths_ok hins
+  simp only [Nat.zero_add, pathPl, bne_self_eq_false, Bool.false_or, Bool.and_eq_true,
+    beq_iff_eq] at hu
+  obtain ⟨hin, hφ⟩ := hu
+  have e := cwd_hand (by rw [← prog_eq]; exact h) c hin
+  have hh : heldV (m.abs (s.cpu c)) = [(s.cpu c).l "cwd"] := by
+    have : (m.locals (s.cpu c).l) "hv" = (s.cpu c).l "hv" := by simp [RMap.locals, keep_hv]
+    simp [heldV, heldL, heldW1, heldW2, putHeld, RMap.abs, hφ, this, e]
+  exact ⟨hh, fun hnz => held_live h c hnz (by rw [hh]; simp)⟩
+
 /-! ## Under x86-TSO
 
-The joined program has no plain store: the calls' own instructions
-are assignments, choices and tests, and the test's are vnode.lean's,
-whose every write is a read-modify-write. So every state it reaches
-under TSO is one it reaches under SC with the store buffers empty
-(`Model.ReachT_storeFree`, as files/vnode_inv.lean's `vnode_tso`),
-and the theorems above hold as stated. -/
+The joined program's only plain stores are sys_getcwd's two to the
+caller's word `len`, and no instruction loads or exchanges that word
+(`prog_dead`): the calls' other instructions are assignments,
+choices and tests, and the test's are vnode.lean's, whose every
+write is a read-modify-write. So every state it reaches under TSO
+has the CPUs, the contexts and, off `len`, the memory of a state it
+reaches under SC (`Model.ReachT_dead`, model/Erase.lean), and the
+theorems above, which read the CPUs and the counts' words, hold as
+stated.
+
+`calls_tso` was, before sys_getcwd was in the program, that the TSO
+state itself is SC-reachable with every buffer empty
+(`ReachT_storeFree`). That is false of a program that stores
+(model/Erase.lean, `EraseCheck.stale_not_sc`); what stands in its
+place is the strongest of that shape that is true. -/
+
+/-- The caller's word `*len`, sys_getcwd's. -/
+def lenW (x : String) : Bool := x == "len"
 
 set_option maxRecDepth 1000000 in
-theorem prog_storeFree : storeFree prog = true := by rw [prog_eq]; decide +kernel
+/-- Every plain store of the joined program is to `len`, and no other
+instruction names that word. -/
+theorem prog_dead : deadStores lenW prog = true := by rw [prog_eq]; decide +kernel
 
 theorem calls_tso {T : SysT n} (h : ReachT prog (initT n) T) :
-    Reach prog (init n) T.toSC ∧ ∀ j, T.buf j = [] :=
-  ReachT_storeFree prog_storeFree h
+    ∃ S : Sys n, Reach prog (init n) S ∧ S.cpu = T.cpu ∧ S.ctx = T.ctx ∧
+      (∀ x k, x ≠ "len" → S.g x k = T.g x k) ∧ ∀ j e, e ∈ T.buf j → e.1 = "len" := by
+  obtain ⟨S, hS, hc, hx, hg, hb⟩ := ReachT_dead prog_dead h
+  exact ⟨S, hS, hc, hx, fun x k hne => hg x k (by simp [lenW, hne]),
+    fun j e he => by simpa [lenW] using hb j e he⟩
 
 theorem vnode_count_tso {T : SysT n} (h : ReachT prog (initT n) T) (x : Nat) (hx : 1 ≤ x) :
     T.g "vcnt" x =
       T.g "ext" x + countBelow T.g "fv" x FB + countBelow T.g "mroot" x MB +
-        countBelow T.g "mcov" x MB + cpuSum T.cpu (fun c => (heldV (m.abs c)).count x) :=
-  vnode_count (calls_tso h).1 x hx
+        countBelow T.g "mcov" x MB + cpuSum T.cpu (fun c => (heldV (m.abs c)).count x) := by
+  obtain ⟨S, hS, hc, -, hg, -⟩ := calls_tso h
+  have e := vnode_count hS x hx
+  rw [hc, hg "vcnt" x (by decide), hg "ext" x (by decide),
+    countBelow_congr FB (fun j _ => hg "fv" j (by decide)),
+    countBelow_congr MB (fun j _ => hg "mroot" j (by decide)),
+    countBelow_congr MB (fun j _ => hg "mcov" j (by decide))] at e
+  exact e
 
 theorem freed_unnamed_tso {T : SysT n} (h : ReachT prog (initT n) T) (x : Nat) (hx : 1 ≤ x)
     (hz : T.g "vcnt" x = 0) :
     T.g "ext" x = 0 ∧ (∀ f, f < FB → T.g "fv" f ≠ x) ∧
-    (∀ j, j < MB → T.g "mroot" j ≠ x ∧ T.g "mcov" j ≠ x) ∧ ∀ c, x ∉ heldV (m.abs (T.cpu c)) :=
-  freed_unnamed (calls_tso h).1 x hx hz
+    (∀ j, j < MB → T.g "mroot" j ≠ x ∧ T.g "mcov" j ≠ x) ∧ ∀ c, x ∉ heldV (m.abs (T.cpu c)) := by
+  obtain ⟨S, hS, hc, -, hg, -⟩ := calls_tso h
+  have e := freed_unnamed hS x hx ((hg "vcnt" x (by decide)).trans hz)
+  rw [hc, hg "ext" x (by decide)] at e
+  exact ⟨e.1, fun f hf => hg "fv" f (by decide) ▸ e.2.1 f hf,
+    fun j hj => ⟨hg "mroot" j (by decide) ▸ (e.2.2.1 j hj).1,
+      hg "mcov" j (by decide) ▸ (e.2.2.1 j hj).2⟩, e.2.2.2⟩
 
 theorem use_live_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n)
     (hins : progL[(T.cpu c).pc]? = some useI) :
     (T.cpu c).l "cv" ≠ 0 ∧ heldV (m.abs (T.cpu c)) = [(T.cpu c).l "cv"] ∧
-      1 ≤ T.g "vcnt" ((T.cpu c).l "cv") :=
-  use_live (calls_tso h).1 c hins
+      1 ≤ T.g "vcnt" ((T.cpu c).l "cv") := by
+  obtain ⟨S, hS, hc, -, hg, -⟩ := calls_tso h
+  have e := use_live hS c (by rw [hc]; exact hins)
+  rw [hc, hg "vcnt" _ (by decide)] at e
+  exact e
+
+theorem path_live_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n)
+    (hins : progL[(T.cpu c).pc]? = some pathI) :
+    heldV (m.abs (T.cpu c)) = [(T.cpu c).l "cwd"] ∧
+      ((T.cpu c).l "cwd" ≠ 0 → 1 ≤ T.g "vcnt" ((T.cpu c).l "cwd")) := by
+  obtain ⟨S, hS, hc, -, hg, -⟩ := calls_tso h
+  have e := path_live hS c (by rw [hc]; exact hins)
+  rw [hc, hg "vcnt" _ (by decide)] at e
+  exact e
 
 /-! No `sorry` beneath the theorems. -/
 
@@ -605,5 +694,15 @@ theorem use_live_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n)
 #guard_msgs in #print axioms use_live
 /-- info: 'Files.CallsVn.use_live_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms use_live_tso
+/-- info: 'Files.CallsVn.path_live' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms path_live
+/-- info: 'Files.CallsVn.path_live_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms path_live_tso
+/-- info: 'Files.CallsVn.calls_tso' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms calls_tso
+/-- info: 'Files.CallsVn.vnode_count_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms vnode_count_tso
+/-- info: 'Files.CallsVn.freed_unnamed_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms freed_unnamed_tso
 
 end Files.CallsVn

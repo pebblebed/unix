@@ -407,12 +407,12 @@ asked exactly when the path is not empty. Relies besides on
 resolve_prims.h's resolve_path_empty and fdcall_prims.h's fd_file.
 
 The calls joined to the vnode count (files/calls_vn.lean,
-calls_vn_tab.lean, calls_vn_sim.lean; proof only; grain c22, by the
-construction of "The calls joined to the table"). The program: every
+calls_vn_tab.lean, calls_vn_sim.lean; proof only; grains c22 and c23,
+by the construction of "The calls joined to the table"). The program: every
 CPU, forever, makes any number of calls, then a round of vnode.lean's
 own test. A call is vncall.lean's statement for sys_stat,
-sys_faccessat or sys_readlinkat, cwdcall.lean's for sys_chdir, or
-opencall.lean's for sys_openat, as emitted, made by a CPU with both
+sys_faccessat or sys_readlinkat, cwdcall.lean's for sys_chdir or
+sys_getcwd, or opencall.lean's for sys_openat, as emitted, made by a CPU with both
 of the test's hands empty, with resolve.lean's resolve as the body of
 vn_resolve and its start_dir as the body of start_dir, and each call
 that touches a count given the test's own text for it: file_vnode_get,
@@ -426,12 +426,20 @@ given back (the seventh and the sixth: descriptors are the count fext
 here), fd_install the hand's file given to a descriptor or an error
 (the sixth and the eighth, or nothing), fscontext_set_cwd the hand's
 vnode kept elsewhere and one kept elsewhere put (the first, third,
-second and third: the contexts' words are the count ext here). Every
-other call answers a test or uses the vnode and is a choice of its
-answer. The calls' texts are unchanged (calls_texts). Guarantees, of
+second and third: the contexts' words are the count ext here), and
+fscontext_cwd a reference kept elsewhere into the hand and another to
+that vnode given back (the second and the first). Every other call
+answers a test or uses the vnode and is a choice of its answer;
+vfs_path_of, sys_getcwd's use, is one of them, and the references
+vfs.c's loop takes and puts inside it are not in this program. The calls' texts are unchanged (calls_texts). Guarantees, of
 every state that program reaches, for any number of CPUs, under
-sequential consistency and under x86-TSO as stated (the program has
-no plain store: calls_tso): joined, the state is related to one
+sequential consistency and under x86-TSO as stated (the program's
+only plain stores are sys_getcwd's two to the caller's own word, len,
+which no instruction loads or exchanges, prog_dead; calls_tso, by
+model/Erase.lean's ReachT_dead: a state reached under x86-TSO has the
+CPUs, the contexts and, off len, the memory of one reached under SC,
+its buffers holding stores to len only; the word len itself is
+claimed nothing of): joined, the state is related to one
 vnode.lean's program reaches, with the same counts, file words and
 mount words, each CPU at a mapped place with the same values of
 vnode.lean's locals, so vnode.lean's invariant holds of it
@@ -442,7 +450,12 @@ the same of a file's; freed_unnamed, at count zero nothing names the
 vnode and no CPU holds it, inside a call or out; use_live, at each
 use of a vnode by a call (vn_stat, vn_access, vn_readlink) the vnode
 is not NULL, is the one reference in the CPU's hand, and its count is
-at least one, so it is not released under the call. How: each
+at least one, so it is not released under the call; path_live, at
+sys_getcwd's use (vfs_path_of) the vnode used is the hand's, the one
+reference the CPU holds, and where it is a vnode its count is at
+least one (the model's fscontext_cwd may answer none, which the C's
+does not: fscontext.lean, never_null; so not NULL is not claimed
+here). How: each
 instruction of the program is checked a stutter (it writes no word
 and no local vnode.lean's program has), a match (vnode.lean's own
 instruction at the mapped place), or one of three kinds of place
@@ -463,11 +476,11 @@ resolve a choice, the open fd.lean's making of a file and the install
 fd.lean's own; this program has them with the resolve and the open
 vnode.c's own and the install a choice. Each proves its module's
 count across the call and takes the other's steps as any answer;
-they are not one program. Owed: sys_getcwd (its two stores to the
-caller's own word are plain stores, and its vfs_path_of takes and
-drops references in a loop of vfs_step that is not in vnode.lean's
-test); the calls over one program with fscontext.lean's and fd.lean's
-own instructions (files/vcount.lean's kind of join, then this
+they are not one program. Owed: vfs_path_of's own references (its
+root, its reference to the vnode and one more a step up its loop of
+vfs_step: none is in vnode.lean's test, so sys_getcwd's use is a
+choice that touches nothing); the calls over one program with
+fscontext.lean's and fd.lean's own instructions (files/vcount.lean's kind of join, then this
 construction onto it), which would make the three bodies above
 those modules' texts.
 

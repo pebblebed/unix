@@ -217,6 +217,11 @@ def in_use(conc, CV):
     return region(conc, entry, ['cv', 'hv'])
 
 USE = '.choose "cr" (.lit 18446744073709551616)'
+PATH = '.choose "cp" (.lit 18446744073709551616)'
+
+def cwd_hand(conc):
+    """Entered only by the assignment `cwd = hv`; neither assigned."""
+    return region(conc, lambda q, p: conc[q] == '.assign "cwd" (.var "hv")', ['cwd', 'hv'])
 
 def ranges_def(name, rs):
     return (f'def {name} : List (Nat × Nat) :=\n  ['
@@ -270,9 +275,14 @@ if __name__ == '__main__':
     uses = [p for p, c in enumerate(conc) if c == USE]
     assert all(p in U and phi[p] == 1 for p in uses), 'a use outside the places where its vnode is known held'
     t = between(t, 'use', ranges_def('cvR', cvr) + ranges_def('useR', ur))
+    CW, cwr = cwd_hand(conc)
+    paths = [p for p, c in enumerate(conc) if c == PATH]
+    assert paths and all(p in CW and phi[p] == 1 for p in paths), "getcwd's use outside the places where cwd is the hand"
+    t = between(t, 'cwd', ranges_def('cwdR', cwr))
+    t = between(t, 'cwdchunks', chunks('cwd_chunk', ('cwdAt', 'cwd_chunk'), n))
     t = between(t, 'usechunks', chunks('cv_chunk', ('cvAt', 'cv_chunk'), n)
                 + '\n' + chunks('use_chunk', ('useAt', 'use_chunk'), n))
     t = re.sub(r'def progN : Nat := \d+', f'def progN : Nat := {n}', t)
     open(TAB, 'w').write(t)
     print(f'{n} instructions; go: ' + ', '.join(f'{j}: {len(ps)}' for j, ps in sorted(named['go'].items()))
-          + f'; pick {len(named["pick"])}; no start {len(named["nostart"])}; unreached {len(dead)}; uses {len(uses)}')
+          + f'; pick {len(named["pick"])}; no start {len(named["nostart"])}; unreached {len(dead)}; uses {len(uses)}; path uses {len(paths)}; plain stores {sum(1 for c in conc if kind(c) == ".store")}')

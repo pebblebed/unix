@@ -9,8 +9,8 @@ import files.opencall
 # files/calls_vn.lean
 
 The calls that take a vnode joined to the vnode count's program
-(PLAN.md, grain c22, by c10's construction; files/calls_fd.lean is
-the descriptor side's): a test whose operations are the call layer's
+(PLAN.md, grains c22 and c23, by c10's construction;
+files/calls_fd.lean is the descriptor side's): a test whose operations are the call layer's
 statements with every callee that touches a count given the text
 files/vnode.lean's test has for it, so that a CPU inside a call is a
 CPU of a program that module's invariant can be carried to
@@ -63,7 +63,11 @@ text is among them.
   Every other call answers a test or uses the vnode, and is a choice
   of its answer (`resolve_path_empty`, `resolve_at_empty`,
   `resolve_path_absolute`, `cwd_is_dir`, `vn_access_mode_ok`; the
-  uses `vn_stat`, `vn_access`, `vn_readlink`, any result): the
+  uses `vn_stat`, `vn_access`, `vn_readlink`, any result; and
+  `vfs_path_of`, sys_getcwd's use, `pathL`: any result, by a choice
+  of its own text so that its place is told from the other uses'; of
+  the references vfs.c's loop takes and puts inside it this program
+  has none, which is owed, PLAN.md, c23): the
   module's own model of them was a load of an answer word, which in
   one program from one initial state would answer zero for ever.
   That they write no word and no local vnode.lean's program has is
@@ -95,7 +99,24 @@ context (the count `ext`); sys_openat (files/opencall.lean), its
 vnode half: the resolve, the tests, `file_open_vnode` (vnode.c's
 own, the test's fourth operation: the file's reference to the vnode
 taken and stored, the file put if its open refuses), the vnode's
-put, and the install as `installL`.
+put, and the install as `installL`; sys_getcwd (files/cwdcall.lean):
+`fscontext_cwd` is `cwdL`, a context's reference into the hand and
+another to that vnode given back, `vfs_path_of` a choice, the put the
+hand's, and `clamp_len` its own statement (files/pack.lean's, on the
+caller's locals).
+
+## The one plain store
+
+sys_getcwd stores twice to `*len`, the caller's own word (the
+dispatcher's local; the model's word `len`): `*len = 0` first and the
+path's length on success. They are the joined program's only plain
+stores, and no instruction of it loads or exchanges that word
+(`prog_dead`, files/calls_vn_sim.lean). So the program is not
+store-free, and its x86-TSO theorems are by model/Erase.lean's
+`ReachT_dead` instead of `ReachT_storeFree`: every state it reaches
+under x86-TSO has, off `len`, the CPUs and the memory of a state it
+reaches under SC, and every theorem here reads the CPUs and the
+counts' words only.
 
 ## One sys_openat, two joins
 
@@ -241,6 +262,12 @@ drops the one it had (one kept elsewhere taken and put: the second
 and the third). -/
 def setCwdL : Stmt := Vn.seqs [run 1, run 3, run 2, run 3]
 
+/-- `r = vfs_path_of(cwd, cwd_scratch(), n)`: any result. The choice
+is into a local of its own, so that the instruction is not the other
+uses' (`useI`, files/calls_vn_tab.lean): what is known at this use is
+less, the vnode may be none (`cwdL`). -/
+def pathL : Stmt := .seq (any "cp") (.assign "cr" (.var "cp"))
+
 /-- Each call given its body, by its text. -/
 def link : Stmt → Stmt
   | .call t b =>
@@ -257,7 +284,7 @@ def link : Stmt → Stmt
       else if t = "cwd = fscontext_cwd(fs)" then .call t cwdL
       else if t = "vnode_put(cwd)" then .call t (run 3)
       else if t = "fscontext_set_cwd(fs, v)" then .call t setCwdL
-      else if t = "r = vfs_path_of(cwd, cwd_scratch(), n)" then .call t (any "cr")
+      else if t = "r = vfs_path_of(cwd, cwd_scratch(), n)" then .call t pathL
       else if t = "fs = cwd_fs()" then .call t (pick "fs")
       else if t = "ok = cwd_is_dir(v)" then .call t (pick "cok")
       else if t = "t = fd_table()" then .call t (pick "t")
@@ -313,7 +340,7 @@ def linked (s : Stmt) : Stmt := linkV (rnS rn s)
 /-- The calls, the call modules' statements. -/
 def calls : List Stmt :=
   [VnCall.shape VnCall.statI, VnCall.shape VnCall.accessI, VnCall.readlinkS, CwdCall.chdirS,
-   OpenCall.openS]
+   OpenCall.openS, CwdCall.getcwdS]
 
 /-- One call by a CPU with both hands empty, on a descriptor, flags
 and a mode the environment picks. -/
