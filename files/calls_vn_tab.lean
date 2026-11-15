@@ -43,16 +43,16 @@ set_option maxRecDepth 100000 in
 -- BEGIN prog
 def progL : List Instr :=
     [
-      .br .tt 3319,   -- 0
+      .br .tt 4370,   -- 0
       .choose "again" (.lit 2),   -- 1
-      .br (.ne (.var "again") (.lit 0)) 2880,   -- 2
-      .br (.and (.eq (.var "hv") (.lit 0)) (.eq (.var "hf") (.lit 0))) 2878,   -- 3
+      .br (.ne (.var "again") (.lit 0)) 3931,   -- 2
+      .br (.and (.eq (.var "hv") (.lit 0)) (.eq (.var "hf") (.lit 0))) 3929,   -- 3
       .choose "dirfd" (.lit 18446744073709551616),   -- 4
       .choose "atflags" (.lit 18446744073709551616),   -- 5
       .choose "mode" (.lit 18446744073709551616),   -- 6
       .choose "flags" (.lit 18446744073709551616),   -- 7
       .choose "n" (.lit 18446744073709551616),   -- 8
-      .choose "kind" (.lit 4),   -- 9
+      .choose "kind" (.lit 5),   -- 9
       .br (.eq (.var "kind") (.lit 0)) 835,   -- 10
       .choose "ce" (.lit 2),   -- 11
       .br (.ne (.var "ce") (.lit 0)) 296,   -- 12
@@ -877,7 +877,7 @@ def progL : List Instr :=
       .assign "h_" (.lit 0),   -- 831
       .assign "h_" (.lit 0),   -- 832
       .jmp 834,   -- 833
-      .jmp 2877,   -- 834
+      .jmp 3928,   -- 834
       .br (.eq (.var "kind") (.lit 1)) 1664,   -- 835
       .choose "cok" (.lit 2),   -- 836
       .br (.eq (.var "cok") (.lit 0)) 840,   -- 837
@@ -1706,7 +1706,7 @@ def progL : List Instr :=
       .assign "h_" (.lit 0),   -- 1660
       .assign "h_" (.lit 0),   -- 1661
       .jmp 1663,   -- 1662
-      .jmp 2877,   -- 1663
+      .jmp 3928,   -- 1663
       .br (.eq (.var "kind") (.lit 2)) 2591,   -- 1664
       .choose "ce" (.lit 2),   -- 1665
       .br (.ne (.var "ce") (.lit 0)) 1767,   -- 1666
@@ -2633,739 +2633,1790 @@ def progL : List Instr :=
       .assign "h_" (.lit 0),   -- 2587
       .assign "h_" (.lit 0),   -- 2588
       .jmp 2590,   -- 2589
-      .jmp 2877,   -- 2590
-      .choose "fs" (.lit 2),   -- 2591
-      .br (.eq (.var "fs") (.sym "NULL" 0)) 2595,   -- 2592
-      .assign "cr" (.sym "ERR(EPERM)" 18446744073709551615),   -- 2593
-      .jmp 2877,   -- 2594
-      .assign "op" (.lit 13),   -- 2595
-      .assign "ls" (.var "hv"),   -- 2596
-      .assign "lk" (.lit 0),   -- 2597
-      .br (.or (.eq (.var "lk") (.lit 0)) (.ne (.var "ls") (.sym "NULL" 0))) 2613,   -- 2598
-      .choose "root" (.lit 4),   -- 2599
-      .br (.ne (.var "root") (.lit 0)) 2603,   -- 2600
-      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 2601
-      .jmp 2603,   -- 2602
-      .br (.ne (.var "root") (.sym "NULL" 0)) 2612,   -- 2603
-      .br (.ne (.var "ls") (.sym "NULL" 0)) 2608,   -- 2604
-      .assign "start" (.var "ls"),   -- 2605
-      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 2606
-      .jmp 2611,   -- 2607
-      .choose "start" (.lit 3),   -- 2608
-      .assign "start" (.add (.var "start") (.lit 1)),   -- 2609
-      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 2610
-      .jmp 2612,   -- 2611
-      .jmp 2623,   -- 2612
-      .choose "m" (.lit 3),   -- 2613
-      .load "x" (Ref.at "mroot" (.var "m")),   -- 2614
-      .br (.ne (.var "x") (.sym "NULL" 0)) 2618,   -- 2615
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 2616
-      .jmp 2618,   -- 2617
-      .assign "root" (.var "x"),   -- 2618
-      .br (.ne (.var "root") (.sym "NULL" 0)) 2623,   -- 2619
-      .assign "start" (.var "root"),   -- 2620
-      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 2621
-      .jmp 2623,   -- 2622
-      .br (.ne (.var "root") (.sym "NULL" 0)) 2786,   -- 2623
-      .assign "cur" (.var "start"),   -- 2624
-      .choose "wk" (.lit 2),   -- 2625
-      .br (.ne (.var "wk") (.lit 0)) 2639,   -- 2626
-      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 2627
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2628
-      .br (.ne (.var "sn") (.var "ov")) 2633,   -- 2629
-      .assign "ov" (.var "sn"),   -- 2630
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2631
-      .jmp 2629,   -- 2632
-      .br (.eq (.var "ov") (.lit 1)) 2636,   -- 2633
-      .prim "vnode_release(cur)",   -- 2634
-      .jmp 2636,   -- 2635
-      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 2636
-      .assign "cur" (.var "root"),   -- 2637
-      .jmp 2639,   -- 2638
-      .br .tt 2776,   -- 2639
-      .choose "wk" (.lit 5),   -- 2640
-      .br (.eq (.var "wk") (.sym "PATH_END" 0)) 2646,   -- 2641
-      .assign "w" (.var "cur"),   -- 2642
-      .assign "r" (.lit 0),   -- 2643
-      .jmp 2776,   -- 2644
-      .jmp 2646,   -- 2645
-      .br (.eq (.var "wk") (.sym "PATH_TOOLONG" 1)) 2659,   -- 2646
-      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 2647
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2648
-      .br (.ne (.var "sn") (.var "ov")) 2653,   -- 2649
-      .assign "ov" (.var "sn"),   -- 2650
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2651
-      .jmp 2649,   -- 2652
-      .br (.eq (.var "ov") (.lit 1)) 2656,   -- 2653
-      .prim "vnode_release(cur)",   -- 2654
-      .jmp 2656,   -- 2655
-      .assign "r" (.sym "ERR(ENAMETOOLONG)" 1),   -- 2656
-      .jmp 2776,   -- 2657
-      .jmp 2659,   -- 2658
-      .br (.eq (.var "wk") (.sym "PATH_NOTDIR" 2)) 2672,   -- 2659
-      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 2660
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2661
-      .br (.ne (.var "sn") (.var "ov")) 2666,   -- 2662
-      .assign "ov" (.var "sn"),   -- 2663
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2664
-      .jmp 2662,   -- 2665
-      .br (.eq (.var "ov") (.lit 1)) 2669,   -- 2666
-      .prim "vnode_release(cur)",   -- 2667
-      .jmp 2669,   -- 2668
-      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 2669
-      .jmp 2776,   -- 2670
-      .jmp 2672,   -- 2671
-      .assign "dir" (.var "cur"),   -- 2672
-      .choose "sk" (.lit 4),   -- 2673
-      .br (.eq (.var "sk") (.sym "STEP_NOTDIR" 0)) 2687,   -- 2674
-      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 2675
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2676
-      .br (.ne (.var "sn") (.var "ov")) 2681,   -- 2677
-      .assign "ov" (.var "sn"),   -- 2678
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2679
-      .jmp 2677,   -- 2680
-      .br (.eq (.var "ov") (.lit 1)) 2684,   -- 2681
-      .prim "vnode_release(dir)",   -- 2682
-      .jmp 2684,   -- 2683
-      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 2684
-      .jmp 2754,   -- 2685
-      .jmp 2687,   -- 2686
-      .br (.eq (.var "sk") (.sym "STEP_SELF" 1)) 2692,   -- 2687
-      .assign "w" (.var "dir"),   -- 2688
-      .assign "r" (.lit 0),   -- 2689
-      .jmp 2754,   -- 2690
-      .jmp 2692,   -- 2691
-      .br (.eq (.var "sk") (.sym "STEP_UP" 2)) 2716,   -- 2692
-      .choose "m" (.lit 3),   -- 2693
-      .br (.ne (.var "m") (.sym "NULL" 0)) 2715,   -- 2694
-      .load "x" (Ref.at "mcov" (.var "m")),   -- 2695
-      .br (.ne (.var "x") (.sym "NULL" 0)) 2699,   -- 2696
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 2697
-      .jmp 2699,   -- 2698
-      .assign "c" (.var "x"),   -- 2699
-      .br (.ne (.var "c") (.sym "NULL" 0)) 2713,   -- 2700
-      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 2701
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2702
-      .br (.ne (.var "sn") (.var "ov")) 2707,   -- 2703
-      .assign "ov" (.var "sn"),   -- 2704
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2705
-      .jmp 2703,   -- 2706
-      .br (.eq (.var "ov") (.lit 1)) 2710,   -- 2707
-      .prim "vnode_release(dir)",   -- 2708
-      .jmp 2710,   -- 2709
-      .assign "dir" (.var "c"),   -- 2710
-      .choose "m" (.lit 3),   -- 2711
-      .jmp 2714,   -- 2712
-      .assign "m" (.sym "NULL" 0),   -- 2713
-      .jmp 2694,   -- 2714
-      .jmp 2716,   -- 2715
-      .choose "w" (.lit 4),   -- 2716
-      .br (.ne (.var "w") (.lit 0)) 2721,   -- 2717
-      .fetchAdd "_" (Ref.at "vcnt" (.var "w")) (.lit 1),   -- 2718
-      .assign "r" (.lit 0),   -- 2719
-      .jmp 2722,   -- 2720
-      .assign "r" (.lit 1),   -- 2721
-      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 2722
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2723
-      .br (.ne (.var "sn") (.var "ov")) 2728,   -- 2724
-      .assign "ov" (.var "sn"),   -- 2725
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2726
-      .jmp 2724,   -- 2727
-      .br (.eq (.var "ov") (.lit 1)) 2731,   -- 2728
-      .prim "vnode_release(dir)",   -- 2729
-      .jmp 2731,   -- 2730
-      .br (.ne (.var "r") (.lit 0)) 2734,   -- 2731
-      .jmp 2754,   -- 2732
-      .jmp 2734,   -- 2733
-      .choose "m" (.lit 3),   -- 2734
-      .br (.ne (.var "m") (.sym "NULL" 0)) 2754,   -- 2735
-      .load "x" (Ref.at "mroot" (.var "m")),   -- 2736
-      .br (.ne (.var "x") (.sym "NULL" 0)) 2740,   -- 2737
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 2738
-      .jmp 2740,   -- 2739
-      .assign "c" (.var "x"),   -- 2740
-      .br (.ne (.var "c") (.sym "NULL" 0)) 2753,   -- 2741
-      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 2742
-      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2743
-      .br (.ne (.var "sn") (.var "ov")) 2748,   -- 2744
-      .assign "ov" (.var "sn"),   -- 2745
-      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2746
-      .jmp 2744,   -- 2747
-      .br (.eq (.var "ov") (.lit 1)) 2751,   -- 2748
-      .prim "vnode_release(w)",   -- 2749
-      .jmp 2751,   -- 2750
-      .assign "w" (.var "c"),   -- 2751
-      .jmp 2753,   -- 2752
+      .jmp 3928,   -- 2590
+      .br (.eq (.var "kind") (.lit 3)) 2879,   -- 2591
+      .choose "fs" (.lit 2),   -- 2592
+      .br (.eq (.var "fs") (.sym "NULL" 0)) 2596,   -- 2593
+      .assign "cr" (.sym "ERR(EPERM)" 18446744073709551615),   -- 2594
+      .jmp 2878,   -- 2595
+      .assign "op" (.lit 13),   -- 2596
+      .assign "ls" (.var "hv"),   -- 2597
+      .assign "lk" (.lit 0),   -- 2598
+      .br (.or (.eq (.var "lk") (.lit 0)) (.ne (.var "ls") (.sym "NULL" 0))) 2614,   -- 2599
+      .choose "root" (.lit 4),   -- 2600
+      .br (.ne (.var "root") (.lit 0)) 2604,   -- 2601
+      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 2602
+      .jmp 2604,   -- 2603
+      .br (.ne (.var "root") (.sym "NULL" 0)) 2613,   -- 2604
+      .br (.ne (.var "ls") (.sym "NULL" 0)) 2609,   -- 2605
+      .assign "start" (.var "ls"),   -- 2606
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 2607
+      .jmp 2612,   -- 2608
+      .choose "start" (.lit 3),   -- 2609
+      .assign "start" (.add (.var "start") (.lit 1)),   -- 2610
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 2611
+      .jmp 2613,   -- 2612
+      .jmp 2624,   -- 2613
+      .choose "m" (.lit 3),   -- 2614
+      .load "x" (Ref.at "mroot" (.var "m")),   -- 2615
+      .br (.ne (.var "x") (.sym "NULL" 0)) 2619,   -- 2616
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 2617
+      .jmp 2619,   -- 2618
+      .assign "root" (.var "x"),   -- 2619
+      .br (.ne (.var "root") (.sym "NULL" 0)) 2624,   -- 2620
+      .assign "start" (.var "root"),   -- 2621
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 2622
+      .jmp 2624,   -- 2623
+      .br (.ne (.var "root") (.sym "NULL" 0)) 2787,   -- 2624
+      .assign "cur" (.var "start"),   -- 2625
+      .choose "wk" (.lit 2),   -- 2626
+      .br (.ne (.var "wk") (.lit 0)) 2640,   -- 2627
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 2628
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2629
+      .br (.ne (.var "sn") (.var "ov")) 2634,   -- 2630
+      .assign "ov" (.var "sn"),   -- 2631
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2632
+      .jmp 2630,   -- 2633
+      .br (.eq (.var "ov") (.lit 1)) 2637,   -- 2634
+      .prim "vnode_release(cur)",   -- 2635
+      .jmp 2637,   -- 2636
+      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 2637
+      .assign "cur" (.var "root"),   -- 2638
+      .jmp 2640,   -- 2639
+      .br .tt 2777,   -- 2640
+      .choose "wk" (.lit 5),   -- 2641
+      .br (.eq (.var "wk") (.sym "PATH_END" 0)) 2647,   -- 2642
+      .assign "w" (.var "cur"),   -- 2643
+      .assign "r" (.lit 0),   -- 2644
+      .jmp 2777,   -- 2645
+      .jmp 2647,   -- 2646
+      .br (.eq (.var "wk") (.sym "PATH_TOOLONG" 1)) 2660,   -- 2647
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 2648
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2649
+      .br (.ne (.var "sn") (.var "ov")) 2654,   -- 2650
+      .assign "ov" (.var "sn"),   -- 2651
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2652
+      .jmp 2650,   -- 2653
+      .br (.eq (.var "ov") (.lit 1)) 2657,   -- 2654
+      .prim "vnode_release(cur)",   -- 2655
+      .jmp 2657,   -- 2656
+      .assign "r" (.sym "ERR(ENAMETOOLONG)" 1),   -- 2657
+      .jmp 2777,   -- 2658
+      .jmp 2660,   -- 2659
+      .br (.eq (.var "wk") (.sym "PATH_NOTDIR" 2)) 2673,   -- 2660
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 2661
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2662
+      .br (.ne (.var "sn") (.var "ov")) 2667,   -- 2663
+      .assign "ov" (.var "sn"),   -- 2664
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2665
+      .jmp 2663,   -- 2666
+      .br (.eq (.var "ov") (.lit 1)) 2670,   -- 2667
+      .prim "vnode_release(cur)",   -- 2668
+      .jmp 2670,   -- 2669
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 2670
+      .jmp 2777,   -- 2671
+      .jmp 2673,   -- 2672
+      .assign "dir" (.var "cur"),   -- 2673
+      .choose "sk" (.lit 4),   -- 2674
+      .br (.eq (.var "sk") (.sym "STEP_NOTDIR" 0)) 2688,   -- 2675
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 2676
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2677
+      .br (.ne (.var "sn") (.var "ov")) 2682,   -- 2678
+      .assign "ov" (.var "sn"),   -- 2679
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2680
+      .jmp 2678,   -- 2681
+      .br (.eq (.var "ov") (.lit 1)) 2685,   -- 2682
+      .prim "vnode_release(dir)",   -- 2683
+      .jmp 2685,   -- 2684
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 2685
+      .jmp 2755,   -- 2686
+      .jmp 2688,   -- 2687
+      .br (.eq (.var "sk") (.sym "STEP_SELF" 1)) 2693,   -- 2688
+      .assign "w" (.var "dir"),   -- 2689
+      .assign "r" (.lit 0),   -- 2690
+      .jmp 2755,   -- 2691
+      .jmp 2693,   -- 2692
+      .br (.eq (.var "sk") (.sym "STEP_UP" 2)) 2717,   -- 2693
+      .choose "m" (.lit 3),   -- 2694
+      .br (.ne (.var "m") (.sym "NULL" 0)) 2716,   -- 2695
+      .load "x" (Ref.at "mcov" (.var "m")),   -- 2696
+      .br (.ne (.var "x") (.sym "NULL" 0)) 2700,   -- 2697
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 2698
+      .jmp 2700,   -- 2699
+      .assign "c" (.var "x"),   -- 2700
+      .br (.ne (.var "c") (.sym "NULL" 0)) 2714,   -- 2701
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 2702
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2703
+      .br (.ne (.var "sn") (.var "ov")) 2708,   -- 2704
+      .assign "ov" (.var "sn"),   -- 2705
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2706
+      .jmp 2704,   -- 2707
+      .br (.eq (.var "ov") (.lit 1)) 2711,   -- 2708
+      .prim "vnode_release(dir)",   -- 2709
+      .jmp 2711,   -- 2710
+      .assign "dir" (.var "c"),   -- 2711
+      .choose "m" (.lit 3),   -- 2712
+      .jmp 2715,   -- 2713
+      .assign "m" (.sym "NULL" 0),   -- 2714
+      .jmp 2695,   -- 2715
+      .jmp 2717,   -- 2716
+      .choose "w" (.lit 4),   -- 2717
+      .br (.ne (.var "w") (.lit 0)) 2722,   -- 2718
+      .fetchAdd "_" (Ref.at "vcnt" (.var "w")) (.lit 1),   -- 2719
+      .assign "r" (.lit 0),   -- 2720
+      .jmp 2723,   -- 2721
+      .assign "r" (.lit 1),   -- 2722
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 2723
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2724
+      .br (.ne (.var "sn") (.var "ov")) 2729,   -- 2725
+      .assign "ov" (.var "sn"),   -- 2726
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2727
+      .jmp 2725,   -- 2728
+      .br (.eq (.var "ov") (.lit 1)) 2732,   -- 2729
+      .prim "vnode_release(dir)",   -- 2730
+      .jmp 2732,   -- 2731
+      .br (.ne (.var "r") (.lit 0)) 2735,   -- 2732
+      .jmp 2755,   -- 2733
+      .jmp 2735,   -- 2734
+      .choose "m" (.lit 3),   -- 2735
+      .br (.ne (.var "m") (.sym "NULL" 0)) 2755,   -- 2736
+      .load "x" (Ref.at "mroot" (.var "m")),   -- 2737
+      .br (.ne (.var "x") (.sym "NULL" 0)) 2741,   -- 2738
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 2739
+      .jmp 2741,   -- 2740
+      .assign "c" (.var "x"),   -- 2741
+      .br (.ne (.var "c") (.sym "NULL" 0)) 2754,   -- 2742
+      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 2743
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2744
+      .br (.ne (.var "sn") (.var "ov")) 2749,   -- 2745
+      .assign "ov" (.var "sn"),   -- 2746
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2747
+      .jmp 2745,   -- 2748
+      .br (.eq (.var "ov") (.lit 1)) 2752,   -- 2749
+      .prim "vnode_release(w)",   -- 2750
+      .jmp 2752,   -- 2751
+      .assign "w" (.var "c"),   -- 2752
       .jmp 2754,   -- 2753
-      .br (.ne (.var "r") (.lit 0)) 2757,   -- 2754
-      .jmp 2776,   -- 2755
-      .jmp 2757,   -- 2756
-      .br (.eq (.var "wk") (.sym "PATH_LAST" 3)) 2774,   -- 2757
-      .choose "nd" (.lit 2),   -- 2758
-      .br (.ne (.var "nd") (.lit 0)) 2772,   -- 2759
-      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 2760
-      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2761
-      .br (.ne (.var "sn") (.var "ov")) 2766,   -- 2762
-      .assign "ov" (.var "sn"),   -- 2763
-      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2764
-      .jmp 2762,   -- 2765
-      .br (.eq (.var "ov") (.lit 1)) 2769,   -- 2766
-      .prim "vnode_release(w)",   -- 2767
-      .jmp 2769,   -- 2768
-      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 2769
-      .jmp 2776,   -- 2770
-      .jmp 2773,   -- 2771
-      .jmp 2776,   -- 2772
-      .jmp 2774,   -- 2773
-      .assign "cur" (.var "w"),   -- 2774
-      .jmp 2639,   -- 2775
-      .load "ov" (Ref.at "vcnt" (.var "root")),   -- 2776
-      .cas "sn" (Ref.at "vcnt" (.var "root")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2777
-      .br (.ne (.var "sn") (.var "ov")) 2782,   -- 2778
-      .assign "ov" (.var "sn"),   -- 2779
-      .cas "sn" (Ref.at "vcnt" (.var "root")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2780
-      .jmp 2778,   -- 2781
-      .br (.eq (.var "ov") (.lit 1)) 2785,   -- 2782
-      .prim "vnode_release(root)",   -- 2783
-      .jmp 2785,   -- 2784
-      .jmp 2787,   -- 2785
-      .assign "r" (.sym "ERR(EPERM)" 1),   -- 2786
-      .assign "cr" (.mul (.var "r") (.sym "ERR(ENOENT)" 18446744073709551614)),   -- 2787
-      .assign "t_" (.lit 0),   -- 2788
-      .br (.eq (.var "r") (.lit 0)) 2792,   -- 2789
-      .assign "hv" (.var "w"),   -- 2790
-      .jmp 2792,   -- 2791
-      .assign "h_" (.lit 0),   -- 2792
+      .jmp 2755,   -- 2754
+      .br (.ne (.var "r") (.lit 0)) 2758,   -- 2755
+      .jmp 2777,   -- 2756
+      .jmp 2758,   -- 2757
+      .br (.eq (.var "wk") (.sym "PATH_LAST" 3)) 2775,   -- 2758
+      .choose "nd" (.lit 2),   -- 2759
+      .br (.ne (.var "nd") (.lit 0)) 2773,   -- 2760
+      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 2761
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2762
+      .br (.ne (.var "sn") (.var "ov")) 2767,   -- 2763
+      .assign "ov" (.var "sn"),   -- 2764
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2765
+      .jmp 2763,   -- 2766
+      .br (.eq (.var "ov") (.lit 1)) 2770,   -- 2767
+      .prim "vnode_release(w)",   -- 2768
+      .jmp 2770,   -- 2769
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 2770
+      .jmp 2777,   -- 2771
+      .jmp 2774,   -- 2772
+      .jmp 2777,   -- 2773
+      .jmp 2775,   -- 2774
+      .assign "cur" (.var "w"),   -- 2775
+      .jmp 2640,   -- 2776
+      .load "ov" (Ref.at "vcnt" (.var "root")),   -- 2777
+      .cas "sn" (Ref.at "vcnt" (.var "root")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2778
+      .br (.ne (.var "sn") (.var "ov")) 2783,   -- 2779
+      .assign "ov" (.var "sn"),   -- 2780
+      .cas "sn" (Ref.at "vcnt" (.var "root")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2781
+      .jmp 2779,   -- 2782
+      .br (.eq (.var "ov") (.lit 1)) 2786,   -- 2783
+      .prim "vnode_release(root)",   -- 2784
+      .jmp 2786,   -- 2785
+      .jmp 2788,   -- 2786
+      .assign "r" (.sym "ERR(EPERM)" 1),   -- 2787
+      .assign "cr" (.mul (.var "r") (.sym "ERR(ENOENT)" 18446744073709551614)),   -- 2788
+      .assign "t_" (.lit 0),   -- 2789
+      .br (.eq (.var "r") (.lit 0)) 2793,   -- 2790
+      .assign "hv" (.var "w"),   -- 2791
+      .jmp 2793,   -- 2792
       .assign "h_" (.lit 0),   -- 2793
-      .assign "cv" (.var "hv"),   -- 2794
-      .br (.lt (.var "cr") (.sym "ERR_FIRST" 18446744073709547521)) 2877,   -- 2795
-      .choose "cok" (.lit 2),   -- 2796
-      .br (.eq (.var "cok") (.lit 0)) 2817,   -- 2797
-      .assign "op" (.lit 3),   -- 2798
-      .br (.ne (.var "hv") (.lit 0)) 2812,   -- 2799
-      .assign "v" (.var "hv"),   -- 2800
-      .assign "hv" (.lit 0),   -- 2801
-      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 2802
-      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2803
-      .br (.ne (.var "sn") (.var "ov")) 2808,   -- 2804
-      .assign "ov" (.var "sn"),   -- 2805
-      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2806
-      .jmp 2804,   -- 2807
-      .br (.eq (.var "ov") (.lit 1)) 2811,   -- 2808
-      .prim "vnode_release(v)",   -- 2809
-      .jmp 2811,   -- 2810
+      .assign "h_" (.lit 0),   -- 2794
+      .assign "cv" (.var "hv"),   -- 2795
+      .br (.lt (.var "cr") (.sym "ERR_FIRST" 18446744073709547521)) 2878,   -- 2796
+      .choose "cok" (.lit 2),   -- 2797
+      .br (.eq (.var "cok") (.lit 0)) 2818,   -- 2798
+      .assign "op" (.lit 3),   -- 2799
+      .br (.ne (.var "hv") (.lit 0)) 2813,   -- 2800
+      .assign "v" (.var "hv"),   -- 2801
+      .assign "hv" (.lit 0),   -- 2802
+      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 2803
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2804
+      .br (.ne (.var "sn") (.var "ov")) 2809,   -- 2805
+      .assign "ov" (.var "sn"),   -- 2806
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2807
+      .jmp 2805,   -- 2808
+      .br (.eq (.var "ov") (.lit 1)) 2812,   -- 2809
+      .prim "vnode_release(v)",   -- 2810
       .jmp 2812,   -- 2811
-      .assign "h_" (.lit 0),   -- 2812
+      .jmp 2813,   -- 2812
       .assign "h_" (.lit 0),   -- 2813
       .assign "h_" (.lit 0),   -- 2814
-      .assign "cr" (.sym "ERR(ENOTDIR)" 18446744073709551596),   -- 2815
-      .jmp 2876,   -- 2816
-      .assign "op" (.lit 1),   -- 2817
-      .br (.ne (.var "hv") (.lit 0)) 2823,   -- 2818
-      .assign "v" (.var "hv"),   -- 2819
-      .fetchAdd "_" (Ref.at "vcnt" (.var "v")) (.lit 1),   -- 2820
-      .fetchAdd "_" (Ref.at "ext" (.var "v")) (.lit 1),   -- 2821
-      .jmp 2823,   -- 2822
-      .assign "h_" (.lit 0),   -- 2823
+      .assign "h_" (.lit 0),   -- 2815
+      .assign "cr" (.sym "ERR(ENOTDIR)" 18446744073709551596),   -- 2816
+      .jmp 2877,   -- 2817
+      .assign "op" (.lit 1),   -- 2818
+      .br (.ne (.var "hv") (.lit 0)) 2824,   -- 2819
+      .assign "v" (.var "hv"),   -- 2820
+      .fetchAdd "_" (Ref.at "vcnt" (.var "v")) (.lit 1),   -- 2821
+      .fetchAdd "_" (Ref.at "ext" (.var "v")) (.lit 1),   -- 2822
+      .jmp 2824,   -- 2823
       .assign "h_" (.lit 0),   -- 2824
       .assign "h_" (.lit 0),   -- 2825
-      .assign "op" (.lit 3),   -- 2826
-      .br (.ne (.var "hv") (.lit 0)) 2840,   -- 2827
-      .assign "v" (.var "hv"),   -- 2828
-      .assign "hv" (.lit 0),   -- 2829
-      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 2830
-      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2831
-      .br (.ne (.var "sn") (.var "ov")) 2836,   -- 2832
-      .assign "ov" (.var "sn"),   -- 2833
-      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2834
-      .jmp 2832,   -- 2835
-      .br (.eq (.var "ov") (.lit 1)) 2839,   -- 2836
-      .prim "vnode_release(v)",   -- 2837
-      .jmp 2839,   -- 2838
+      .assign "h_" (.lit 0),   -- 2826
+      .assign "op" (.lit 3),   -- 2827
+      .br (.ne (.var "hv") (.lit 0)) 2841,   -- 2828
+      .assign "v" (.var "hv"),   -- 2829
+      .assign "hv" (.lit 0),   -- 2830
+      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 2831
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2832
+      .br (.ne (.var "sn") (.var "ov")) 2837,   -- 2833
+      .assign "ov" (.var "sn"),   -- 2834
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2835
+      .jmp 2833,   -- 2836
+      .br (.eq (.var "ov") (.lit 1)) 2840,   -- 2837
+      .prim "vnode_release(v)",   -- 2838
       .jmp 2840,   -- 2839
-      .assign "h_" (.lit 0),   -- 2840
+      .jmp 2841,   -- 2840
       .assign "h_" (.lit 0),   -- 2841
       .assign "h_" (.lit 0),   -- 2842
-      .assign "op" (.lit 2),   -- 2843
-      .br (.eq (.var "hv") (.lit 0)) 2855,   -- 2844
-      .choose "mv" (.lit 3),   -- 2845
-      .assign "mv" (.add (.var "mv") (.lit 1)),   -- 2846
-      .load "e" (Ref.at "ext" (.var "mv")),   -- 2847
-      .br (.ne (.var "e") (.lit 0)) 2854,   -- 2848
-      .cas "ok" (Ref.at "ext" (.var "mv")) (.var "e") (.sub (.var "e") (.lit 1)),   -- 2849
-      .br (.eq (.var "ok") (.var "e")) 2853,   -- 2850
-      .assign "hv" (.var "mv"),   -- 2851
-      .jmp 2853,   -- 2852
+      .assign "h_" (.lit 0),   -- 2843
+      .assign "op" (.lit 2),   -- 2844
+      .br (.eq (.var "hv") (.lit 0)) 2856,   -- 2845
+      .choose "mv" (.lit 3),   -- 2846
+      .assign "mv" (.add (.var "mv") (.lit 1)),   -- 2847
+      .load "e" (Ref.at "ext" (.var "mv")),   -- 2848
+      .br (.ne (.var "e") (.lit 0)) 2855,   -- 2849
+      .cas "ok" (Ref.at "ext" (.var "mv")) (.var "e") (.sub (.var "e") (.lit 1)),   -- 2850
+      .br (.eq (.var "ok") (.var "e")) 2854,   -- 2851
+      .assign "hv" (.var "mv"),   -- 2852
       .jmp 2854,   -- 2853
       .jmp 2855,   -- 2854
-      .assign "h_" (.lit 0),   -- 2855
+      .jmp 2856,   -- 2855
       .assign "h_" (.lit 0),   -- 2856
       .assign "h_" (.lit 0),   -- 2857
-      .assign "op" (.lit 3),   -- 2858
-      .br (.ne (.var "hv") (.lit 0)) 2872,   -- 2859
-      .assign "v" (.var "hv"),   -- 2860
-      .assign "hv" (.lit 0),   -- 2861
-      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 2862
-      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2863
-      .br (.ne (.var "sn") (.var "ov")) 2868,   -- 2864
-      .assign "ov" (.var "sn"),   -- 2865
-      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2866
-      .jmp 2864,   -- 2867
-      .br (.eq (.var "ov") (.lit 1)) 2871,   -- 2868
-      .prim "vnode_release(v)",   -- 2869
-      .jmp 2871,   -- 2870
+      .assign "h_" (.lit 0),   -- 2858
+      .assign "op" (.lit 3),   -- 2859
+      .br (.ne (.var "hv") (.lit 0)) 2873,   -- 2860
+      .assign "v" (.var "hv"),   -- 2861
+      .assign "hv" (.lit 0),   -- 2862
+      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 2863
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2864
+      .br (.ne (.var "sn") (.var "ov")) 2869,   -- 2865
+      .assign "ov" (.var "sn"),   -- 2866
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2867
+      .jmp 2865,   -- 2868
+      .br (.eq (.var "ov") (.lit 1)) 2872,   -- 2869
+      .prim "vnode_release(v)",   -- 2870
       .jmp 2872,   -- 2871
-      .assign "h_" (.lit 0),   -- 2872
+      .jmp 2873,   -- 2872
       .assign "h_" (.lit 0),   -- 2873
       .assign "h_" (.lit 0),   -- 2874
-      .assign "cr" (.lit 0),   -- 2875
-      .jmp 2877,   -- 2876
+      .assign "h_" (.lit 0),   -- 2875
+      .assign "cr" (.lit 0),   -- 2876
       .jmp 2878,   -- 2877
-      .choose "again" (.lit 2),   -- 2878
-      .jmp 2,   -- 2879
-      .choose "op" (.lit 14),   -- 2880
-      .br (.eq (.var "op") (.lit 0)) 2891,   -- 2881
-      .br (.eq (.var "hv") (.lit 0)) 2890,   -- 2882
-      .choose "mv" (.lit 3),   -- 2883
-      .assign "mv" (.add (.var "mv") (.lit 1)),   -- 2884
-      .cas "ok" (Ref.at "vcnt" (.var "mv")) (.lit 0) (.lit 1),   -- 2885
-      .br (.eq (.var "ok") (.lit 0)) 2889,   -- 2886
-      .assign "hv" (.var "mv"),   -- 2887
-      .jmp 2889,   -- 2888
-      .jmp 2890,   -- 2889
-      .jmp 3318,   -- 2890
-      .br (.eq (.var "op") (.lit 1)) 2898,   -- 2891
-      .br (.ne (.var "hv") (.lit 0)) 2897,   -- 2892
-      .assign "v" (.var "hv"),   -- 2893
-      .fetchAdd "_" (Ref.at "vcnt" (.var "v")) (.lit 1),   -- 2894
-      .fetchAdd "_" (Ref.at "ext" (.var "v")) (.lit 1),   -- 2895
-      .jmp 2897,   -- 2896
-      .jmp 3318,   -- 2897
-      .br (.eq (.var "op") (.lit 2)) 2911,   -- 2898
-      .br (.eq (.var "hv") (.lit 0)) 2910,   -- 2899
-      .choose "mv" (.lit 3),   -- 2900
-      .assign "mv" (.add (.var "mv") (.lit 1)),   -- 2901
-      .load "e" (Ref.at "ext" (.var "mv")),   -- 2902
-      .br (.ne (.var "e") (.lit 0)) 2909,   -- 2903
-      .cas "ok" (Ref.at "ext" (.var "mv")) (.var "e") (.sub (.var "e") (.lit 1)),   -- 2904
-      .br (.eq (.var "ok") (.var "e")) 2908,   -- 2905
-      .assign "hv" (.var "mv"),   -- 2906
+      .jmp 3928,   -- 2878
+      .prim "(void)mode",   -- 2879
+      .choose "t" (.lit 2),   -- 2880
+      .br (.eq (.var "t") (.sym "NULL" 0)) 2884,   -- 2881
+      .assign "cr" (.sym "ERR(EPERM)" 18446744073709551615),   -- 2882
+      .jmp 3928,   -- 2883
+      .choose "ce" (.lit 2),   -- 2884
+      .br (.ne (.var "ce") (.lit 0)) 3169,   -- 2885
+      .choose "a" (.lit 2),   -- 2886
+      .br (.eq (.var "a") (.lit 0)) 2890,   -- 2887
+      .assign "cr" (.sym "ERR(ENOENT)" 18446744073709551614),   -- 2888
+      .jmp 3168,   -- 2889
+      .br (.eq (.var "dirfd") (.sym "AT_FDCWD" 18446744073709551516)) 3091,   -- 2890
+      .assign "op" (.lit 13),   -- 2891
+      .assign "ls" (.var "hv"),   -- 2892
+      .assign "lk" (.lit 0),   -- 2893
+      .br (.or (.eq (.var "lk") (.lit 0)) (.ne (.var "ls") (.sym "NULL" 0))) 2909,   -- 2894
+      .choose "root" (.lit 4),   -- 2895
+      .br (.ne (.var "root") (.lit 0)) 2899,   -- 2896
+      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 2897
+      .jmp 2899,   -- 2898
+      .br (.ne (.var "root") (.sym "NULL" 0)) 2908,   -- 2899
+      .br (.ne (.var "ls") (.sym "NULL" 0)) 2904,   -- 2900
+      .assign "start" (.var "ls"),   -- 2901
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 2902
+      .jmp 2907,   -- 2903
+      .choose "start" (.lit 3),   -- 2904
+      .assign "start" (.add (.var "start") (.lit 1)),   -- 2905
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 2906
       .jmp 2908,   -- 2907
-      .jmp 2909,   -- 2908
-      .jmp 2910,   -- 2909
-      .jmp 3318,   -- 2910
-      .br (.eq (.var "op") (.lit 3)) 2926,   -- 2911
-      .br (.ne (.var "hv") (.lit 0)) 2925,   -- 2912
-      .assign "v" (.var "hv"),   -- 2913
-      .assign "hv" (.lit 0),   -- 2914
-      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 2915
-      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2916
-      .br (.ne (.var "sn") (.var "ov")) 2921,   -- 2917
-      .assign "ov" (.var "sn"),   -- 2918
-      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2919
-      .jmp 2917,   -- 2920
-      .br (.eq (.var "ov") (.lit 1)) 2924,   -- 2921
-      .prim "vnode_release(v)",   -- 2922
-      .jmp 2924,   -- 2923
-      .jmp 2925,   -- 2924
-      .jmp 3318,   -- 2925
-      .br (.eq (.var "op") (.lit 4)) 2974,   -- 2926
-      .br (.and (.ne (.var "hv") (.lit 0)) (.eq (.var "hf") (.lit 0))) 2973,   -- 2927
-      .assign "v" (.var "hv"),   -- 2928
-      .choose "nf" (.lit 4),   -- 2929
-      .br (.ne (.var "nf") (.lit 0)) 2937,   -- 2930
-      .cas "ok" (Ref.at "flive" (.var "nf")) (.lit 0) (.lit 1),   -- 2931
-      .br (.eq (.var "ok") (.lit 0)) 2935,   -- 2932
-      .xchg "_" (Ref.at "frefs" (.var "nf")) (.lit 1),   -- 2933
-      .jmp 2936,   -- 2934
-      .assign "nf" (.lit 0),   -- 2935
-      .jmp 2937,   -- 2936
-      .br (.eq (.var "nf") (.sym "NULL" 0)) 2940,   -- 2937
-      .jmp 2969,   -- 2938
-      .jmp 2940,   -- 2939
-      .fetchAdd "_" (Ref.at "vcnt" (.var "v")) (.lit 1),   -- 2940
-      .xchg "_" (Ref.at "fv" (.var "nf")) (.var "v"),   -- 2941
-      .choose "r" (.lit 2),   -- 2942
-      .br (.ne (.var "r") (.lit 0)) 2969,   -- 2943
-      .load "ov" (Ref.at "frefs" (.var "nf")),   -- 2944
-      .cas "sn" (Ref.at "frefs" (.var "nf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2945
-      .br (.ne (.var "sn") (.var "ov")) 2950,   -- 2946
-      .assign "ov" (.var "sn"),   -- 2947
-      .cas "sn" (Ref.at "frefs" (.var "nf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2948
-      .jmp 2946,   -- 2949
-      .br (.ne (.var "ov") (.lit 1)) 2953,   -- 2950
-      .jmp 2967,   -- 2951
-      .jmp 2953,   -- 2952
-      .prim "file_release(nf)",   -- 2953
-      .xchg "x" (Ref.at "fv" (.var "nf")) (.sym "NULL" 0),   -- 2954
-      .br (.ne (.var "x") (.sym "NULL" 0)) 2966,   -- 2955
-      .load "ov" (Ref.at "vcnt" (.var "x")),   -- 2956
-      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2957
+      .jmp 2919,   -- 2908
+      .choose "m" (.lit 3),   -- 2909
+      .load "x" (Ref.at "mroot" (.var "m")),   -- 2910
+      .br (.ne (.var "x") (.sym "NULL" 0)) 2914,   -- 2911
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 2912
+      .jmp 2914,   -- 2913
+      .assign "root" (.var "x"),   -- 2914
+      .br (.ne (.var "root") (.sym "NULL" 0)) 2919,   -- 2915
+      .assign "start" (.var "root"),   -- 2916
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 2917
+      .jmp 2919,   -- 2918
+      .br (.ne (.var "root") (.sym "NULL" 0)) 3082,   -- 2919
+      .assign "cur" (.var "start"),   -- 2920
+      .choose "wk" (.lit 2),   -- 2921
+      .br (.ne (.var "wk") (.lit 0)) 2935,   -- 2922
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 2923
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2924
+      .br (.ne (.var "sn") (.var "ov")) 2929,   -- 2925
+      .assign "ov" (.var "sn"),   -- 2926
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2927
+      .jmp 2925,   -- 2928
+      .br (.eq (.var "ov") (.lit 1)) 2932,   -- 2929
+      .prim "vnode_release(cur)",   -- 2930
+      .jmp 2932,   -- 2931
+      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 2932
+      .assign "cur" (.var "root"),   -- 2933
+      .jmp 2935,   -- 2934
+      .br .tt 3072,   -- 2935
+      .choose "wk" (.lit 5),   -- 2936
+      .br (.eq (.var "wk") (.sym "PATH_END" 0)) 2942,   -- 2937
+      .assign "w" (.var "cur"),   -- 2938
+      .assign "r" (.lit 0),   -- 2939
+      .jmp 3072,   -- 2940
+      .jmp 2942,   -- 2941
+      .br (.eq (.var "wk") (.sym "PATH_TOOLONG" 1)) 2955,   -- 2942
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 2943
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2944
+      .br (.ne (.var "sn") (.var "ov")) 2949,   -- 2945
+      .assign "ov" (.var "sn"),   -- 2946
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2947
+      .jmp 2945,   -- 2948
+      .br (.eq (.var "ov") (.lit 1)) 2952,   -- 2949
+      .prim "vnode_release(cur)",   -- 2950
+      .jmp 2952,   -- 2951
+      .assign "r" (.sym "ERR(ENAMETOOLONG)" 1),   -- 2952
+      .jmp 3072,   -- 2953
+      .jmp 2955,   -- 2954
+      .br (.eq (.var "wk") (.sym "PATH_NOTDIR" 2)) 2968,   -- 2955
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 2956
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2957
       .br (.ne (.var "sn") (.var "ov")) 2962,   -- 2958
       .assign "ov" (.var "sn"),   -- 2959
-      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2960
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2960
       .jmp 2958,   -- 2961
       .br (.eq (.var "ov") (.lit 1)) 2965,   -- 2962
-      .prim "vnode_release(x)",   -- 2963
+      .prim "vnode_release(cur)",   -- 2963
       .jmp 2965,   -- 2964
-      .jmp 2966,   -- 2965
-      .xchg "_" (Ref.at "flive" (.var "nf")) (.lit 0),   -- 2966
-      .jmp 2969,   -- 2967
-      .jmp 2969,   -- 2968
-      .br (.and (.ne (.var "nf") (.lit 0)) (.eq (.var "r") (.lit 0))) 2972,   -- 2969
-      .assign "hf" (.var "nf"),   -- 2970
-      .jmp 2972,   -- 2971
-      .jmp 2973,   -- 2972
-      .jmp 3318,   -- 2973
-      .br (.eq (.var "op") (.lit 5)) 2987,   -- 2974
-      .br (.eq (.var "hf") (.lit 0)) 2986,   -- 2975
-      .choose "nf" (.lit 4),   -- 2976
-      .br (.ne (.var "nf") (.lit 0)) 2984,   -- 2977
-      .cas "ok" (Ref.at "flive" (.var "nf")) (.lit 0) (.lit 1),   -- 2978
-      .br (.eq (.var "ok") (.lit 0)) 2982,   -- 2979
-      .xchg "_" (Ref.at "frefs" (.var "nf")) (.lit 1),   -- 2980
-      .jmp 2983,   -- 2981
-      .assign "nf" (.lit 0),   -- 2982
-      .jmp 2984,   -- 2983
-      .assign "hf" (.var "nf"),   -- 2984
-      .jmp 2986,   -- 2985
-      .jmp 3318,   -- 2986
-      .br (.eq (.var "op") (.lit 6)) 2994,   -- 2987
-      .br (.ne (.var "hf") (.lit 0)) 2993,   -- 2988
-      .assign "f" (.var "hf"),   -- 2989
-      .fetchAdd "_" (Ref.at "frefs" (.var "f")) (.lit 1),   -- 2990
-      .fetchAdd "_" (Ref.at "fext" (.var "f")) (.lit 1),   -- 2991
-      .jmp 2993,   -- 2992
-      .jmp 3318,   -- 2993
-      .br (.eq (.var "op") (.lit 7)) 3007,   -- 2994
-      .br (.eq (.var "hf") (.lit 0)) 3006,   -- 2995
-      .choose "mf" (.lit 3),   -- 2996
-      .assign "mf" (.add (.var "mf") (.lit 1)),   -- 2997
-      .load "e" (Ref.at "fext" (.var "mf")),   -- 2998
-      .br (.ne (.var "e") (.lit 0)) 3005,   -- 2999
-      .cas "ok" (Ref.at "fext" (.var "mf")) (.var "e") (.sub (.var "e") (.lit 1)),   -- 3000
-      .br (.eq (.var "ok") (.var "e")) 3004,   -- 3001
-      .assign "hf" (.var "mf"),   -- 3002
-      .jmp 3004,   -- 3003
-      .jmp 3005,   -- 3004
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 2965
+      .jmp 3072,   -- 2966
+      .jmp 2968,   -- 2967
+      .assign "dir" (.var "cur"),   -- 2968
+      .choose "sk" (.lit 4),   -- 2969
+      .br (.eq (.var "sk") (.sym "STEP_NOTDIR" 0)) 2983,   -- 2970
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 2971
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2972
+      .br (.ne (.var "sn") (.var "ov")) 2977,   -- 2973
+      .assign "ov" (.var "sn"),   -- 2974
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2975
+      .jmp 2973,   -- 2976
+      .br (.eq (.var "ov") (.lit 1)) 2980,   -- 2977
+      .prim "vnode_release(dir)",   -- 2978
+      .jmp 2980,   -- 2979
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 2980
+      .jmp 3050,   -- 2981
+      .jmp 2983,   -- 2982
+      .br (.eq (.var "sk") (.sym "STEP_SELF" 1)) 2988,   -- 2983
+      .assign "w" (.var "dir"),   -- 2984
+      .assign "r" (.lit 0),   -- 2985
+      .jmp 3050,   -- 2986
+      .jmp 2988,   -- 2987
+      .br (.eq (.var "sk") (.sym "STEP_UP" 2)) 3012,   -- 2988
+      .choose "m" (.lit 3),   -- 2989
+      .br (.ne (.var "m") (.sym "NULL" 0)) 3011,   -- 2990
+      .load "x" (Ref.at "mcov" (.var "m")),   -- 2991
+      .br (.ne (.var "x") (.sym "NULL" 0)) 2995,   -- 2992
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 2993
+      .jmp 2995,   -- 2994
+      .assign "c" (.var "x"),   -- 2995
+      .br (.ne (.var "c") (.sym "NULL" 0)) 3009,   -- 2996
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 2997
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2998
+      .br (.ne (.var "sn") (.var "ov")) 3003,   -- 2999
+      .assign "ov" (.var "sn"),   -- 3000
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3001
+      .jmp 2999,   -- 3002
+      .br (.eq (.var "ov") (.lit 1)) 3006,   -- 3003
+      .prim "vnode_release(dir)",   -- 3004
       .jmp 3006,   -- 3005
-      .jmp 3318,   -- 3006
-      .br (.eq (.var "op") (.lit 8)) 3036,   -- 3007
-      .br (.ne (.var "hf") (.lit 0)) 3035,   -- 3008
-      .assign "f" (.var "hf"),   -- 3009
-      .assign "hf" (.lit 0),   -- 3010
-      .load "ov" (Ref.at "frefs" (.var "f")),   -- 3011
-      .cas "sn" (Ref.at "frefs" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3012
-      .br (.ne (.var "sn") (.var "ov")) 3017,   -- 3013
-      .assign "ov" (.var "sn"),   -- 3014
-      .cas "sn" (Ref.at "frefs" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3015
-      .jmp 3013,   -- 3016
-      .br (.ne (.var "ov") (.lit 1)) 3020,   -- 3017
-      .jmp 3034,   -- 3018
-      .jmp 3020,   -- 3019
-      .prim "file_release(f)",   -- 3020
-      .xchg "x" (Ref.at "fv" (.var "f")) (.sym "NULL" 0),   -- 3021
-      .br (.ne (.var "x") (.sym "NULL" 0)) 3033,   -- 3022
-      .load "ov" (Ref.at "vcnt" (.var "x")),   -- 3023
-      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3024
-      .br (.ne (.var "sn") (.var "ov")) 3029,   -- 3025
-      .assign "ov" (.var "sn"),   -- 3026
-      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3027
-      .jmp 3025,   -- 3028
-      .br (.eq (.var "ov") (.lit 1)) 3032,   -- 3029
-      .prim "vnode_release(x)",   -- 3030
-      .jmp 3032,   -- 3031
-      .jmp 3033,   -- 3032
-      .xchg "_" (Ref.at "flive" (.var "f")) (.lit 0),   -- 3033
-      .jmp 3035,   -- 3034
-      .jmp 3318,   -- 3035
-      .br (.eq (.var "op") (.lit 9)) 3046,   -- 3036
-      .br (.and (.ne (.var "hf") (.lit 0)) (.eq (.var "hv") (.lit 0))) 3045,   -- 3037
-      .assign "f" (.var "hf"),   -- 3038
-      .load "x" (Ref.at "fv" (.var "f")),   -- 3039
-      .br (.ne (.var "x") (.sym "NULL" 0)) 3043,   -- 3040
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3041
-      .jmp 3043,   -- 3042
-      .assign "hv" (.var "x"),   -- 3043
-      .jmp 3045,   -- 3044
-      .jmp 3318,   -- 3045
-      .br (.eq (.var "op") (.lit 10)) 3091,   -- 3046
-      .assign "at" (.var "hv"),   -- 3047
-      .choose "nm" (.lit 3),   -- 3048
-      .br (.ne (.var "nm") (.lit 0)) 3055,   -- 3049
-      .cas "ok" (Ref.at "mlive" (.var "nm")) (.lit 0) (.lit 1),   -- 3050
-      .br (.ne (.var "ok") (.lit 0)) 3054,   -- 3051
-      .assign "nm" (.lit 0),   -- 3052
-      .jmp 3054,   -- 3053
-      .jmp 3055,   -- 3054
-      .br (.eq (.var "nm") (.sym "NULL" 0)) 3058,   -- 3055
-      .jmp 3090,   -- 3056
-      .jmp 3058,   -- 3057
-      .br (.ne (.var "at") (.sym "NULL" 0)) 3061,   -- 3058
-      .fetchAdd "_" (Ref.at "vcnt" (.var "at")) (.lit 1),   -- 3059
-      .jmp 3061,   -- 3060
-      .choose "root" (.lit 4),   -- 3061
-      .br (.ne (.var "root") (.lit 0)) 3068,   -- 3062
-      .cas "ok" (Ref.at "vcnt" (.var "root")) (.lit 0) (.lit 1),   -- 3063
-      .br (.ne (.var "ok") (.lit 0)) 3067,   -- 3064
-      .assign "root" (.lit 0),   -- 3065
-      .jmp 3067,   -- 3066
-      .jmp 3068,   -- 3067
-      .br (.eq (.var "root") (.lit 0)) 3071,   -- 3068
-      .assign "r" (.lit 1),   -- 3069
-      .jmp 3072,   -- 3070
-      .assign "r" (.lit 0),   -- 3071
-      .br (.ne (.var "r") (.lit 0)) 3088,   -- 3072
-      .br (.ne (.var "at") (.sym "NULL" 0)) 3084,   -- 3073
-      .load "ov" (Ref.at "vcnt" (.var "at")),   -- 3074
-      .cas "sn" (Ref.at "vcnt" (.var "at")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3075
-      .br (.ne (.var "sn") (.var "ov")) 3080,   -- 3076
-      .assign "ov" (.var "sn"),   -- 3077
-      .cas "sn" (Ref.at "vcnt" (.var "at")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3078
-      .jmp 3076,   -- 3079
-      .br (.eq (.var "ov") (.lit 1)) 3083,   -- 3080
-      .prim "vnode_release(at)",   -- 3081
-      .jmp 3083,   -- 3082
-      .jmp 3084,   -- 3083
-      .xchg "_" (Ref.at "mlive" (.var "nm")) (.lit 0),   -- 3084
-      .assign "nm" (.sym "NULL" 0),   -- 3085
-      .jmp 3090,   -- 3086
+      .assign "dir" (.var "c"),   -- 3006
+      .choose "m" (.lit 3),   -- 3007
+      .jmp 3010,   -- 3008
+      .assign "m" (.sym "NULL" 0),   -- 3009
+      .jmp 2990,   -- 3010
+      .jmp 3012,   -- 3011
+      .choose "w" (.lit 4),   -- 3012
+      .br (.ne (.var "w") (.lit 0)) 3017,   -- 3013
+      .fetchAdd "_" (Ref.at "vcnt" (.var "w")) (.lit 1),   -- 3014
+      .assign "r" (.lit 0),   -- 3015
+      .jmp 3018,   -- 3016
+      .assign "r" (.lit 1),   -- 3017
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 3018
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3019
+      .br (.ne (.var "sn") (.var "ov")) 3024,   -- 3020
+      .assign "ov" (.var "sn"),   -- 3021
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3022
+      .jmp 3020,   -- 3023
+      .br (.eq (.var "ov") (.lit 1)) 3027,   -- 3024
+      .prim "vnode_release(dir)",   -- 3025
+      .jmp 3027,   -- 3026
+      .br (.ne (.var "r") (.lit 0)) 3030,   -- 3027
+      .jmp 3050,   -- 3028
+      .jmp 3030,   -- 3029
+      .choose "m" (.lit 3),   -- 3030
+      .br (.ne (.var "m") (.sym "NULL" 0)) 3050,   -- 3031
+      .load "x" (Ref.at "mroot" (.var "m")),   -- 3032
+      .br (.ne (.var "x") (.sym "NULL" 0)) 3036,   -- 3033
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3034
+      .jmp 3036,   -- 3035
+      .assign "c" (.var "x"),   -- 3036
+      .br (.ne (.var "c") (.sym "NULL" 0)) 3049,   -- 3037
+      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 3038
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3039
+      .br (.ne (.var "sn") (.var "ov")) 3044,   -- 3040
+      .assign "ov" (.var "sn"),   -- 3041
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3042
+      .jmp 3040,   -- 3043
+      .br (.eq (.var "ov") (.lit 1)) 3047,   -- 3044
+      .prim "vnode_release(w)",   -- 3045
+      .jmp 3047,   -- 3046
+      .assign "w" (.var "c"),   -- 3047
+      .jmp 3049,   -- 3048
+      .jmp 3050,   -- 3049
+      .br (.ne (.var "r") (.lit 0)) 3053,   -- 3050
+      .jmp 3072,   -- 3051
+      .jmp 3053,   -- 3052
+      .br (.eq (.var "wk") (.sym "PATH_LAST" 3)) 3070,   -- 3053
+      .choose "nd" (.lit 2),   -- 3054
+      .br (.ne (.var "nd") (.lit 0)) 3068,   -- 3055
+      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 3056
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3057
+      .br (.ne (.var "sn") (.var "ov")) 3062,   -- 3058
+      .assign "ov" (.var "sn"),   -- 3059
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3060
+      .jmp 3058,   -- 3061
+      .br (.eq (.var "ov") (.lit 1)) 3065,   -- 3062
+      .prim "vnode_release(w)",   -- 3063
+      .jmp 3065,   -- 3064
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 3065
+      .jmp 3072,   -- 3066
+      .jmp 3069,   -- 3067
+      .jmp 3072,   -- 3068
+      .jmp 3070,   -- 3069
+      .assign "cur" (.var "w"),   -- 3070
+      .jmp 2935,   -- 3071
+      .load "ov" (Ref.at "vcnt" (.var "root")),   -- 3072
+      .cas "sn" (Ref.at "vcnt" (.var "root")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3073
+      .br (.ne (.var "sn") (.var "ov")) 3078,   -- 3074
+      .assign "ov" (.var "sn"),   -- 3075
+      .cas "sn" (Ref.at "vcnt" (.var "root")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3076
+      .jmp 3074,   -- 3077
+      .br (.eq (.var "ov") (.lit 1)) 3081,   -- 3078
+      .prim "vnode_release(root)",   -- 3079
+      .jmp 3081,   -- 3080
+      .jmp 3083,   -- 3081
+      .assign "r" (.sym "ERR(EPERM)" 1),   -- 3082
+      .assign "cr" (.mul (.var "r") (.sym "ERR(ENOENT)" 18446744073709551614)),   -- 3083
+      .assign "t_" (.lit 0),   -- 3084
+      .br (.eq (.var "r") (.lit 0)) 3088,   -- 3085
+      .assign "hv" (.var "w"),   -- 3086
       .jmp 3088,   -- 3087
-      .xchg "_" (Ref.at "mcov" (.var "nm")) (.var "at"),   -- 3088
-      .xchg "_" (Ref.at "mroot" (.var "nm")) (.var "root"),   -- 3089
-      .jmp 3318,   -- 3090
-      .br (.eq (.var "op") (.lit 11)) 3101,   -- 3091
-      .br (.eq (.var "hv") (.lit 0)) 3100,   -- 3092
-      .choose "m" (.lit 3),   -- 3093
-      .load "x" (Ref.at "mroot" (.var "m")),   -- 3094
-      .br (.ne (.var "x") (.sym "NULL" 0)) 3098,   -- 3095
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3096
-      .jmp 3098,   -- 3097
-      .assign "hv" (.var "x"),   -- 3098
-      .jmp 3100,   -- 3099
-      .jmp 3318,   -- 3100
-      .br (.eq (.var "op") (.lit 12)) 3111,   -- 3101
-      .br (.eq (.var "hv") (.lit 0)) 3110,   -- 3102
-      .choose "m" (.lit 3),   -- 3103
-      .load "x" (Ref.at "mcov" (.var "m")),   -- 3104
-      .br (.ne (.var "x") (.sym "NULL" 0)) 3108,   -- 3105
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3106
-      .jmp 3108,   -- 3107
-      .assign "hv" (.var "x"),   -- 3108
-      .jmp 3110,   -- 3109
-      .jmp 3318,   -- 3110
-      .assign "ls" (.var "hv"),   -- 3111
-      .choose "lk" (.lit 2),   -- 3112
-      .br (.or (.eq (.var "lk") (.lit 0)) (.ne (.var "ls") (.sym "NULL" 0))) 3128,   -- 3113
-      .choose "root" (.lit 4),   -- 3114
-      .br (.ne (.var "root") (.lit 0)) 3118,   -- 3115
-      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 3116
-      .jmp 3118,   -- 3117
-      .br (.ne (.var "root") (.sym "NULL" 0)) 3127,   -- 3118
-      .br (.ne (.var "ls") (.sym "NULL" 0)) 3123,   -- 3119
-      .assign "start" (.var "ls"),   -- 3120
-      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 3121
-      .jmp 3126,   -- 3122
-      .choose "start" (.lit 3),   -- 3123
-      .assign "start" (.add (.var "start") (.lit 1)),   -- 3124
-      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 3125
-      .jmp 3127,   -- 3126
-      .jmp 3138,   -- 3127
-      .choose "m" (.lit 3),   -- 3128
-      .load "x" (Ref.at "mroot" (.var "m")),   -- 3129
-      .br (.ne (.var "x") (.sym "NULL" 0)) 3133,   -- 3130
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3131
-      .jmp 3133,   -- 3132
-      .assign "root" (.var "x"),   -- 3133
-      .br (.ne (.var "root") (.sym "NULL" 0)) 3138,   -- 3134
-      .assign "start" (.var "root"),   -- 3135
-      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 3136
-      .jmp 3138,   -- 3137
-      .br (.ne (.var "root") (.sym "NULL" 0)) 3301,   -- 3138
-      .assign "cur" (.var "start"),   -- 3139
-      .choose "wk" (.lit 2),   -- 3140
-      .br (.ne (.var "wk") (.lit 0)) 3154,   -- 3141
-      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 3142
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3143
-      .br (.ne (.var "sn") (.var "ov")) 3148,   -- 3144
-      .assign "ov" (.var "sn"),   -- 3145
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3146
-      .jmp 3144,   -- 3147
-      .br (.eq (.var "ov") (.lit 1)) 3151,   -- 3148
-      .prim "vnode_release(cur)",   -- 3149
-      .jmp 3151,   -- 3150
-      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 3151
-      .assign "cur" (.var "root"),   -- 3152
-      .jmp 3154,   -- 3153
-      .br .tt 3291,   -- 3154
-      .choose "wk" (.lit 5),   -- 3155
-      .br (.eq (.var "wk") (.sym "PATH_END" 0)) 3161,   -- 3156
-      .assign "w" (.var "cur"),   -- 3157
-      .assign "r" (.lit 0),   -- 3158
-      .jmp 3291,   -- 3159
-      .jmp 3161,   -- 3160
-      .br (.eq (.var "wk") (.sym "PATH_TOOLONG" 1)) 3174,   -- 3161
-      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 3162
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3163
-      .br (.ne (.var "sn") (.var "ov")) 3168,   -- 3164
-      .assign "ov" (.var "sn"),   -- 3165
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3166
-      .jmp 3164,   -- 3167
-      .br (.eq (.var "ov") (.lit 1)) 3171,   -- 3168
-      .prim "vnode_release(cur)",   -- 3169
-      .jmp 3171,   -- 3170
-      .assign "r" (.sym "ERR(ENAMETOOLONG)" 1),   -- 3171
-      .jmp 3291,   -- 3172
-      .jmp 3174,   -- 3173
-      .br (.eq (.var "wk") (.sym "PATH_NOTDIR" 2)) 3187,   -- 3174
-      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 3175
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3176
-      .br (.ne (.var "sn") (.var "ov")) 3181,   -- 3177
-      .assign "ov" (.var "sn"),   -- 3178
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3179
-      .jmp 3177,   -- 3180
-      .br (.eq (.var "ov") (.lit 1)) 3184,   -- 3181
-      .prim "vnode_release(cur)",   -- 3182
-      .jmp 3184,   -- 3183
-      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 3184
-      .jmp 3291,   -- 3185
-      .jmp 3187,   -- 3186
-      .assign "dir" (.var "cur"),   -- 3187
-      .choose "sk" (.lit 4),   -- 3188
-      .br (.eq (.var "sk") (.sym "STEP_NOTDIR" 0)) 3202,   -- 3189
-      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 3190
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3191
-      .br (.ne (.var "sn") (.var "ov")) 3196,   -- 3192
-      .assign "ov" (.var "sn"),   -- 3193
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3194
-      .jmp 3192,   -- 3195
-      .br (.eq (.var "ov") (.lit 1)) 3199,   -- 3196
-      .prim "vnode_release(dir)",   -- 3197
+      .assign "h_" (.lit 0),   -- 3088
+      .assign "h_" (.lit 0),   -- 3089
+      .jmp 3168,   -- 3090
+      .assign "op" (.lit 7),   -- 3091
+      .br (.eq (.var "hf") (.lit 0)) 3103,   -- 3092
+      .choose "mf" (.lit 3),   -- 3093
+      .assign "mf" (.add (.var "mf") (.lit 1)),   -- 3094
+      .load "e" (Ref.at "fext" (.var "mf")),   -- 3095
+      .br (.ne (.var "e") (.lit 0)) 3102,   -- 3096
+      .cas "ok" (Ref.at "fext" (.var "mf")) (.var "e") (.sub (.var "e") (.lit 1)),   -- 3097
+      .br (.eq (.var "ok") (.var "e")) 3101,   -- 3098
+      .assign "hf" (.var "mf"),   -- 3099
+      .jmp 3101,   -- 3100
+      .jmp 3102,   -- 3101
+      .jmp 3103,   -- 3102
+      .assign "h_" (.lit 0),   -- 3103
+      .assign "h_" (.lit 0),   -- 3104
+      .assign "h_" (.lit 0),   -- 3105
+      .assign "op" (.lit 6),   -- 3106
+      .br (.ne (.var "hf") (.lit 0)) 3112,   -- 3107
+      .assign "f" (.var "hf"),   -- 3108
+      .fetchAdd "_" (Ref.at "frefs" (.var "f")) (.lit 1),   -- 3109
+      .fetchAdd "_" (Ref.at "fext" (.var "f")) (.lit 1),   -- 3110
+      .jmp 3112,   -- 3111
+      .assign "h_" (.lit 0),   -- 3112
+      .assign "h_" (.lit 0),   -- 3113
+      .assign "h_" (.lit 0),   -- 3114
+      .assign "cf" (.var "hf"),   -- 3115
+      .br (.eq (.var "cf") (.sym "NULL" 0)) 3119,   -- 3116
+      .assign "cr" (.sym "ERR(EBADF)" 18446744073709551607),   -- 3117
+      .jmp 3168,   -- 3118
+      .assign "op" (.lit 9),   -- 3119
+      .br (.and (.ne (.var "hf") (.lit 0)) (.eq (.var "hv") (.lit 0))) 3128,   -- 3120
+      .assign "f" (.var "hf"),   -- 3121
+      .load "x" (Ref.at "fv" (.var "f")),   -- 3122
+      .br (.ne (.var "x") (.sym "NULL" 0)) 3126,   -- 3123
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3124
+      .jmp 3126,   -- 3125
+      .assign "hv" (.var "x"),   -- 3126
+      .jmp 3128,   -- 3127
+      .assign "h_" (.lit 0),   -- 3128
+      .assign "h_" (.lit 0),   -- 3129
+      .assign "h_" (.lit 0),   -- 3130
+      .assign "cv" (.var "hv"),   -- 3131
+      .br (.eq (.var "cv") (.sym "NULL" 0)) 3135,   -- 3132
+      .assign "cr" (.sym "ERR(ENOTDIR)" 18446744073709551596),   -- 3133
+      .jmp 3137,   -- 3134
+      .assign "cr" (.lit 0),   -- 3135
+      .assign "g_" (.lit 0),   -- 3136
+      .assign "op" (.lit 8),   -- 3137
+      .br (.ne (.var "hf") (.lit 0)) 3165,   -- 3138
+      .assign "f" (.var "hf"),   -- 3139
+      .assign "hf" (.lit 0),   -- 3140
+      .load "ov" (Ref.at "frefs" (.var "f")),   -- 3141
+      .cas "sn" (Ref.at "frefs" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3142
+      .br (.ne (.var "sn") (.var "ov")) 3147,   -- 3143
+      .assign "ov" (.var "sn"),   -- 3144
+      .cas "sn" (Ref.at "frefs" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3145
+      .jmp 3143,   -- 3146
+      .br (.ne (.var "ov") (.lit 1)) 3150,   -- 3147
+      .jmp 3164,   -- 3148
+      .jmp 3150,   -- 3149
+      .prim "file_release(f)",   -- 3150
+      .xchg "x" (Ref.at "fv" (.var "f")) (.sym "NULL" 0),   -- 3151
+      .br (.ne (.var "x") (.sym "NULL" 0)) 3163,   -- 3152
+      .load "ov" (Ref.at "vcnt" (.var "x")),   -- 3153
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3154
+      .br (.ne (.var "sn") (.var "ov")) 3159,   -- 3155
+      .assign "ov" (.var "sn"),   -- 3156
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3157
+      .jmp 3155,   -- 3158
+      .br (.eq (.var "ov") (.lit 1)) 3162,   -- 3159
+      .prim "vnode_release(x)",   -- 3160
+      .jmp 3162,   -- 3161
+      .jmp 3163,   -- 3162
+      .xchg "_" (Ref.at "flive" (.var "f")) (.lit 0),   -- 3163
+      .jmp 3165,   -- 3164
+      .assign "h_" (.lit 0),   -- 3165
+      .assign "h_" (.lit 0),   -- 3166
+      .assign "h_" (.lit 0),   -- 3167
+      .jmp 3686,   -- 3168
+      .choose "b" (.lit 2),   -- 3169
+      .br (.ne (.var "b") (.lit 0)) 3371,   -- 3170
+      .assign "op" (.lit 13),   -- 3171
+      .assign "ls" (.var "hv"),   -- 3172
+      .assign "lk" (.lit 0),   -- 3173
+      .br (.or (.eq (.var "lk") (.lit 0)) (.ne (.var "ls") (.sym "NULL" 0))) 3189,   -- 3174
+      .choose "root" (.lit 4),   -- 3175
+      .br (.ne (.var "root") (.lit 0)) 3179,   -- 3176
+      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 3177
+      .jmp 3179,   -- 3178
+      .br (.ne (.var "root") (.sym "NULL" 0)) 3188,   -- 3179
+      .br (.ne (.var "ls") (.sym "NULL" 0)) 3184,   -- 3180
+      .assign "start" (.var "ls"),   -- 3181
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 3182
+      .jmp 3187,   -- 3183
+      .choose "start" (.lit 3),   -- 3184
+      .assign "start" (.add (.var "start") (.lit 1)),   -- 3185
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 3186
+      .jmp 3188,   -- 3187
+      .jmp 3199,   -- 3188
+      .choose "m" (.lit 3),   -- 3189
+      .load "x" (Ref.at "mroot" (.var "m")),   -- 3190
+      .br (.ne (.var "x") (.sym "NULL" 0)) 3194,   -- 3191
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3192
+      .jmp 3194,   -- 3193
+      .assign "root" (.var "x"),   -- 3194
+      .br (.ne (.var "root") (.sym "NULL" 0)) 3199,   -- 3195
+      .assign "start" (.var "root"),   -- 3196
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 3197
       .jmp 3199,   -- 3198
-      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 3199
-      .jmp 3269,   -- 3200
-      .jmp 3202,   -- 3201
-      .br (.eq (.var "sk") (.sym "STEP_SELF" 1)) 3207,   -- 3202
-      .assign "w" (.var "dir"),   -- 3203
-      .assign "r" (.lit 0),   -- 3204
-      .jmp 3269,   -- 3205
-      .jmp 3207,   -- 3206
-      .br (.eq (.var "sk") (.sym "STEP_UP" 2)) 3231,   -- 3207
-      .choose "m" (.lit 3),   -- 3208
-      .br (.ne (.var "m") (.sym "NULL" 0)) 3230,   -- 3209
-      .load "x" (Ref.at "mcov" (.var "m")),   -- 3210
-      .br (.ne (.var "x") (.sym "NULL" 0)) 3214,   -- 3211
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3212
-      .jmp 3214,   -- 3213
-      .assign "c" (.var "x"),   -- 3214
-      .br (.ne (.var "c") (.sym "NULL" 0)) 3228,   -- 3215
-      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 3216
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3217
-      .br (.ne (.var "sn") (.var "ov")) 3222,   -- 3218
-      .assign "ov" (.var "sn"),   -- 3219
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3220
-      .jmp 3218,   -- 3221
-      .br (.eq (.var "ov") (.lit 1)) 3225,   -- 3222
-      .prim "vnode_release(dir)",   -- 3223
-      .jmp 3225,   -- 3224
-      .assign "dir" (.var "c"),   -- 3225
-      .choose "m" (.lit 3),   -- 3226
-      .jmp 3229,   -- 3227
-      .assign "m" (.sym "NULL" 0),   -- 3228
-      .jmp 3209,   -- 3229
-      .jmp 3231,   -- 3230
-      .choose "w" (.lit 4),   -- 3231
-      .br (.ne (.var "w") (.lit 0)) 3236,   -- 3232
-      .fetchAdd "_" (Ref.at "vcnt" (.var "w")) (.lit 1),   -- 3233
-      .assign "r" (.lit 0),   -- 3234
-      .jmp 3237,   -- 3235
-      .assign "r" (.lit 1),   -- 3236
-      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 3237
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3238
-      .br (.ne (.var "sn") (.var "ov")) 3243,   -- 3239
-      .assign "ov" (.var "sn"),   -- 3240
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3241
-      .jmp 3239,   -- 3242
-      .br (.eq (.var "ov") (.lit 1)) 3246,   -- 3243
-      .prim "vnode_release(dir)",   -- 3244
-      .jmp 3246,   -- 3245
-      .br (.ne (.var "r") (.lit 0)) 3249,   -- 3246
-      .jmp 3269,   -- 3247
-      .jmp 3249,   -- 3248
-      .choose "m" (.lit 3),   -- 3249
-      .br (.ne (.var "m") (.sym "NULL" 0)) 3269,   -- 3250
-      .load "x" (Ref.at "mroot" (.var "m")),   -- 3251
-      .br (.ne (.var "x") (.sym "NULL" 0)) 3255,   -- 3252
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3253
-      .jmp 3255,   -- 3254
-      .assign "c" (.var "x"),   -- 3255
-      .br (.ne (.var "c") (.sym "NULL" 0)) 3268,   -- 3256
-      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 3257
-      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3258
-      .br (.ne (.var "sn") (.var "ov")) 3263,   -- 3259
-      .assign "ov" (.var "sn"),   -- 3260
-      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3261
-      .jmp 3259,   -- 3262
-      .br (.eq (.var "ov") (.lit 1)) 3266,   -- 3263
-      .prim "vnode_release(w)",   -- 3264
-      .jmp 3266,   -- 3265
-      .assign "w" (.var "c"),   -- 3266
+      .br (.ne (.var "root") (.sym "NULL" 0)) 3362,   -- 3199
+      .assign "cur" (.var "start"),   -- 3200
+      .choose "wk" (.lit 2),   -- 3201
+      .br (.ne (.var "wk") (.lit 0)) 3215,   -- 3202
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 3203
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3204
+      .br (.ne (.var "sn") (.var "ov")) 3209,   -- 3205
+      .assign "ov" (.var "sn"),   -- 3206
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3207
+      .jmp 3205,   -- 3208
+      .br (.eq (.var "ov") (.lit 1)) 3212,   -- 3209
+      .prim "vnode_release(cur)",   -- 3210
+      .jmp 3212,   -- 3211
+      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 3212
+      .assign "cur" (.var "root"),   -- 3213
+      .jmp 3215,   -- 3214
+      .br .tt 3352,   -- 3215
+      .choose "wk" (.lit 5),   -- 3216
+      .br (.eq (.var "wk") (.sym "PATH_END" 0)) 3222,   -- 3217
+      .assign "w" (.var "cur"),   -- 3218
+      .assign "r" (.lit 0),   -- 3219
+      .jmp 3352,   -- 3220
+      .jmp 3222,   -- 3221
+      .br (.eq (.var "wk") (.sym "PATH_TOOLONG" 1)) 3235,   -- 3222
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 3223
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3224
+      .br (.ne (.var "sn") (.var "ov")) 3229,   -- 3225
+      .assign "ov" (.var "sn"),   -- 3226
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3227
+      .jmp 3225,   -- 3228
+      .br (.eq (.var "ov") (.lit 1)) 3232,   -- 3229
+      .prim "vnode_release(cur)",   -- 3230
+      .jmp 3232,   -- 3231
+      .assign "r" (.sym "ERR(ENAMETOOLONG)" 1),   -- 3232
+      .jmp 3352,   -- 3233
+      .jmp 3235,   -- 3234
+      .br (.eq (.var "wk") (.sym "PATH_NOTDIR" 2)) 3248,   -- 3235
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 3236
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3237
+      .br (.ne (.var "sn") (.var "ov")) 3242,   -- 3238
+      .assign "ov" (.var "sn"),   -- 3239
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3240
+      .jmp 3238,   -- 3241
+      .br (.eq (.var "ov") (.lit 1)) 3245,   -- 3242
+      .prim "vnode_release(cur)",   -- 3243
+      .jmp 3245,   -- 3244
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 3245
+      .jmp 3352,   -- 3246
+      .jmp 3248,   -- 3247
+      .assign "dir" (.var "cur"),   -- 3248
+      .choose "sk" (.lit 4),   -- 3249
+      .br (.eq (.var "sk") (.sym "STEP_NOTDIR" 0)) 3263,   -- 3250
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 3251
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3252
+      .br (.ne (.var "sn") (.var "ov")) 3257,   -- 3253
+      .assign "ov" (.var "sn"),   -- 3254
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3255
+      .jmp 3253,   -- 3256
+      .br (.eq (.var "ov") (.lit 1)) 3260,   -- 3257
+      .prim "vnode_release(dir)",   -- 3258
+      .jmp 3260,   -- 3259
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 3260
+      .jmp 3330,   -- 3261
+      .jmp 3263,   -- 3262
+      .br (.eq (.var "sk") (.sym "STEP_SELF" 1)) 3268,   -- 3263
+      .assign "w" (.var "dir"),   -- 3264
+      .assign "r" (.lit 0),   -- 3265
+      .jmp 3330,   -- 3266
       .jmp 3268,   -- 3267
-      .jmp 3269,   -- 3268
-      .br (.ne (.var "r") (.lit 0)) 3272,   -- 3269
-      .jmp 3291,   -- 3270
-      .jmp 3272,   -- 3271
-      .br (.eq (.var "wk") (.sym "PATH_LAST" 3)) 3289,   -- 3272
-      .choose "nd" (.lit 2),   -- 3273
-      .br (.ne (.var "nd") (.lit 0)) 3287,   -- 3274
-      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 3275
-      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3276
-      .br (.ne (.var "sn") (.var "ov")) 3281,   -- 3277
-      .assign "ov" (.var "sn"),   -- 3278
-      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3279
-      .jmp 3277,   -- 3280
-      .br (.eq (.var "ov") (.lit 1)) 3284,   -- 3281
-      .prim "vnode_release(w)",   -- 3282
-      .jmp 3284,   -- 3283
-      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 3284
-      .jmp 3291,   -- 3285
-      .jmp 3288,   -- 3286
-      .jmp 3291,   -- 3287
-      .jmp 3289,   -- 3288
-      .assign "cur" (.var "w"),   -- 3289
-      .jmp 3154,   -- 3290
-      .load "ov" (Ref.at "vcnt" (.var "root")),   -- 3291
-      .cas "sn" (Ref.at "vcnt" (.var "root")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3292
-      .br (.ne (.var "sn") (.var "ov")) 3297,   -- 3293
-      .assign "ov" (.var "sn"),   -- 3294
-      .cas "sn" (Ref.at "vcnt" (.var "root")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3295
-      .jmp 3293,   -- 3296
-      .br (.eq (.var "ov") (.lit 1)) 3300,   -- 3297
-      .prim "vnode_release(root)",   -- 3298
-      .jmp 3300,   -- 3299
-      .jmp 3302,   -- 3300
-      .assign "r" (.sym "ERR(EPERM)" 1),   -- 3301
-      .br (.ne (.var "ls") (.sym "NULL" 0)) 3315,   -- 3302
-      .assign "v" (.var "hv"),   -- 3303
-      .assign "hv" (.lit 0),   -- 3304
-      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 3305
-      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3306
-      .br (.ne (.var "sn") (.var "ov")) 3311,   -- 3307
-      .assign "ov" (.var "sn"),   -- 3308
-      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3309
-      .jmp 3307,   -- 3310
-      .br (.eq (.var "ov") (.lit 1)) 3314,   -- 3311
-      .prim "vnode_release(v)",   -- 3312
-      .jmp 3314,   -- 3313
-      .jmp 3315,   -- 3314
-      .br (.eq (.var "r") (.lit 0)) 3318,   -- 3315
-      .assign "hv" (.var "w"),   -- 3316
-      .jmp 3318,   -- 3317
-      .jmp 0   -- 3318
+      .br (.eq (.var "sk") (.sym "STEP_UP" 2)) 3292,   -- 3268
+      .choose "m" (.lit 3),   -- 3269
+      .br (.ne (.var "m") (.sym "NULL" 0)) 3291,   -- 3270
+      .load "x" (Ref.at "mcov" (.var "m")),   -- 3271
+      .br (.ne (.var "x") (.sym "NULL" 0)) 3275,   -- 3272
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3273
+      .jmp 3275,   -- 3274
+      .assign "c" (.var "x"),   -- 3275
+      .br (.ne (.var "c") (.sym "NULL" 0)) 3289,   -- 3276
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 3277
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3278
+      .br (.ne (.var "sn") (.var "ov")) 3283,   -- 3279
+      .assign "ov" (.var "sn"),   -- 3280
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3281
+      .jmp 3279,   -- 3282
+      .br (.eq (.var "ov") (.lit 1)) 3286,   -- 3283
+      .prim "vnode_release(dir)",   -- 3284
+      .jmp 3286,   -- 3285
+      .assign "dir" (.var "c"),   -- 3286
+      .choose "m" (.lit 3),   -- 3287
+      .jmp 3290,   -- 3288
+      .assign "m" (.sym "NULL" 0),   -- 3289
+      .jmp 3270,   -- 3290
+      .jmp 3292,   -- 3291
+      .choose "w" (.lit 4),   -- 3292
+      .br (.ne (.var "w") (.lit 0)) 3297,   -- 3293
+      .fetchAdd "_" (Ref.at "vcnt" (.var "w")) (.lit 1),   -- 3294
+      .assign "r" (.lit 0),   -- 3295
+      .jmp 3298,   -- 3296
+      .assign "r" (.lit 1),   -- 3297
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 3298
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3299
+      .br (.ne (.var "sn") (.var "ov")) 3304,   -- 3300
+      .assign "ov" (.var "sn"),   -- 3301
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3302
+      .jmp 3300,   -- 3303
+      .br (.eq (.var "ov") (.lit 1)) 3307,   -- 3304
+      .prim "vnode_release(dir)",   -- 3305
+      .jmp 3307,   -- 3306
+      .br (.ne (.var "r") (.lit 0)) 3310,   -- 3307
+      .jmp 3330,   -- 3308
+      .jmp 3310,   -- 3309
+      .choose "m" (.lit 3),   -- 3310
+      .br (.ne (.var "m") (.sym "NULL" 0)) 3330,   -- 3311
+      .load "x" (Ref.at "mroot" (.var "m")),   -- 3312
+      .br (.ne (.var "x") (.sym "NULL" 0)) 3316,   -- 3313
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3314
+      .jmp 3316,   -- 3315
+      .assign "c" (.var "x"),   -- 3316
+      .br (.ne (.var "c") (.sym "NULL" 0)) 3329,   -- 3317
+      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 3318
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3319
+      .br (.ne (.var "sn") (.var "ov")) 3324,   -- 3320
+      .assign "ov" (.var "sn"),   -- 3321
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3322
+      .jmp 3320,   -- 3323
+      .br (.eq (.var "ov") (.lit 1)) 3327,   -- 3324
+      .prim "vnode_release(w)",   -- 3325
+      .jmp 3327,   -- 3326
+      .assign "w" (.var "c"),   -- 3327
+      .jmp 3329,   -- 3328
+      .jmp 3330,   -- 3329
+      .br (.ne (.var "r") (.lit 0)) 3333,   -- 3330
+      .jmp 3352,   -- 3331
+      .jmp 3333,   -- 3332
+      .br (.eq (.var "wk") (.sym "PATH_LAST" 3)) 3350,   -- 3333
+      .choose "nd" (.lit 2),   -- 3334
+      .br (.ne (.var "nd") (.lit 0)) 3348,   -- 3335
+      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 3336
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3337
+      .br (.ne (.var "sn") (.var "ov")) 3342,   -- 3338
+      .assign "ov" (.var "sn"),   -- 3339
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3340
+      .jmp 3338,   -- 3341
+      .br (.eq (.var "ov") (.lit 1)) 3345,   -- 3342
+      .prim "vnode_release(w)",   -- 3343
+      .jmp 3345,   -- 3344
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 3345
+      .jmp 3352,   -- 3346
+      .jmp 3349,   -- 3347
+      .jmp 3352,   -- 3348
+      .jmp 3350,   -- 3349
+      .assign "cur" (.var "w"),   -- 3350
+      .jmp 3215,   -- 3351
+      .load "ov" (Ref.at "vcnt" (.var "root")),   -- 3352
+      .cas "sn" (Ref.at "vcnt" (.var "root")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3353
+      .br (.ne (.var "sn") (.var "ov")) 3358,   -- 3354
+      .assign "ov" (.var "sn"),   -- 3355
+      .cas "sn" (Ref.at "vcnt" (.var "root")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3356
+      .jmp 3354,   -- 3357
+      .br (.eq (.var "ov") (.lit 1)) 3361,   -- 3358
+      .prim "vnode_release(root)",   -- 3359
+      .jmp 3361,   -- 3360
+      .jmp 3363,   -- 3361
+      .assign "r" (.sym "ERR(EPERM)" 1),   -- 3362
+      .assign "cr" (.mul (.var "r") (.sym "ERR(ENOENT)" 18446744073709551614)),   -- 3363
+      .assign "t_" (.lit 0),   -- 3364
+      .br (.eq (.var "r") (.lit 0)) 3368,   -- 3365
+      .assign "hv" (.var "w"),   -- 3366
+      .jmp 3368,   -- 3367
+      .assign "h_" (.lit 0),   -- 3368
+      .assign "h_" (.lit 0),   -- 3369
+      .jmp 3686,   -- 3370
+      .assign "g_" (.lit 0),   -- 3371
+      .br (.eq (.var "dirfd") (.sym "AT_FDCWD" 18446744073709551516)) 3375,   -- 3372
+      .assign "cr" (.lit 0),   -- 3373
+      .jmp 3473,   -- 3374
+      .assign "op" (.lit 7),   -- 3375
+      .br (.eq (.var "hf") (.lit 0)) 3387,   -- 3376
+      .choose "mf" (.lit 3),   -- 3377
+      .assign "mf" (.add (.var "mf") (.lit 1)),   -- 3378
+      .load "e" (Ref.at "fext" (.var "mf")),   -- 3379
+      .br (.ne (.var "e") (.lit 0)) 3386,   -- 3380
+      .cas "ok" (Ref.at "fext" (.var "mf")) (.var "e") (.sub (.var "e") (.lit 1)),   -- 3381
+      .br (.eq (.var "ok") (.var "e")) 3385,   -- 3382
+      .assign "hf" (.var "mf"),   -- 3383
+      .jmp 3385,   -- 3384
+      .jmp 3386,   -- 3385
+      .jmp 3387,   -- 3386
+      .assign "h_" (.lit 0),   -- 3387
+      .assign "h_" (.lit 0),   -- 3388
+      .assign "h_" (.lit 0),   -- 3389
+      .assign "op" (.lit 6),   -- 3390
+      .br (.ne (.var "hf") (.lit 0)) 3396,   -- 3391
+      .assign "f" (.var "hf"),   -- 3392
+      .fetchAdd "_" (Ref.at "frefs" (.var "f")) (.lit 1),   -- 3393
+      .fetchAdd "_" (Ref.at "fext" (.var "f")) (.lit 1),   -- 3394
+      .jmp 3396,   -- 3395
+      .assign "h_" (.lit 0),   -- 3396
+      .assign "h_" (.lit 0),   -- 3397
+      .assign "h_" (.lit 0),   -- 3398
+      .assign "cf" (.var "hf"),   -- 3399
+      .br (.eq (.var "cf") (.sym "NULL" 0)) 3403,   -- 3400
+      .assign "cr" (.sym "ERR(EBADF)" 18446744073709551607),   -- 3401
+      .jmp 3473,   -- 3402
+      .assign "cr" (.lit 0),   -- 3403
+      .assign "op" (.lit 9),   -- 3404
+      .br (.and (.ne (.var "hf") (.lit 0)) (.eq (.var "hv") (.lit 0))) 3413,   -- 3405
+      .assign "f" (.var "hf"),   -- 3406
+      .load "x" (Ref.at "fv" (.var "f")),   -- 3407
+      .br (.ne (.var "x") (.sym "NULL" 0)) 3411,   -- 3408
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3409
+      .jmp 3411,   -- 3410
+      .assign "hv" (.var "x"),   -- 3411
+      .jmp 3413,   -- 3412
+      .assign "h_" (.lit 0),   -- 3413
+      .assign "h_" (.lit 0),   -- 3414
+      .assign "h_" (.lit 0),   -- 3415
+      .assign "cv" (.var "hv"),   -- 3416
+      .br (.eq (.var "cv") (.sym "NULL" 0)) 3420,   -- 3417
+      .assign "cr" (.sym "ERR(ENOTDIR)" 18446744073709551596),   -- 3418
+      .jmp 3442,   -- 3419
+      .choose "d" (.lit 2),   -- 3420
+      .br (.eq (.var "d") (.lit 0)) 3441,   -- 3421
+      .assign "op" (.lit 3),   -- 3422
+      .br (.ne (.var "hv") (.lit 0)) 3436,   -- 3423
+      .assign "v" (.var "hv"),   -- 3424
+      .assign "hv" (.lit 0),   -- 3425
+      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 3426
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3427
+      .br (.ne (.var "sn") (.var "ov")) 3432,   -- 3428
+      .assign "ov" (.var "sn"),   -- 3429
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3430
+      .jmp 3428,   -- 3431
+      .br (.eq (.var "ov") (.lit 1)) 3435,   -- 3432
+      .prim "vnode_release(v)",   -- 3433
+      .jmp 3435,   -- 3434
+      .jmp 3436,   -- 3435
+      .assign "h_" (.lit 0),   -- 3436
+      .assign "h_" (.lit 0),   -- 3437
+      .assign "h_" (.lit 0),   -- 3438
+      .assign "cr" (.sym "ERR(ENOTDIR)" 18446744073709551596),   -- 3439
+      .jmp 3442,   -- 3440
+      .assign "g_" (.lit 0),   -- 3441
+      .assign "op" (.lit 8),   -- 3442
+      .br (.ne (.var "hf") (.lit 0)) 3470,   -- 3443
+      .assign "f" (.var "hf"),   -- 3444
+      .assign "hf" (.lit 0),   -- 3445
+      .load "ov" (Ref.at "frefs" (.var "f")),   -- 3446
+      .cas "sn" (Ref.at "frefs" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3447
+      .br (.ne (.var "sn") (.var "ov")) 3452,   -- 3448
+      .assign "ov" (.var "sn"),   -- 3449
+      .cas "sn" (Ref.at "frefs" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3450
+      .jmp 3448,   -- 3451
+      .br (.ne (.var "ov") (.lit 1)) 3455,   -- 3452
+      .jmp 3469,   -- 3453
+      .jmp 3455,   -- 3454
+      .prim "file_release(f)",   -- 3455
+      .xchg "x" (Ref.at "fv" (.var "f")) (.sym "NULL" 0),   -- 3456
+      .br (.ne (.var "x") (.sym "NULL" 0)) 3468,   -- 3457
+      .load "ov" (Ref.at "vcnt" (.var "x")),   -- 3458
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3459
+      .br (.ne (.var "sn") (.var "ov")) 3464,   -- 3460
+      .assign "ov" (.var "sn"),   -- 3461
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3462
+      .jmp 3460,   -- 3463
+      .br (.eq (.var "ov") (.lit 1)) 3467,   -- 3464
+      .prim "vnode_release(x)",   -- 3465
+      .jmp 3467,   -- 3466
+      .jmp 3468,   -- 3467
+      .xchg "_" (Ref.at "flive" (.var "f")) (.lit 0),   -- 3468
+      .jmp 3470,   -- 3469
+      .assign "h_" (.lit 0),   -- 3470
+      .assign "h_" (.lit 0),   -- 3471
+      .assign "h_" (.lit 0),   -- 3472
+      .br (.eq (.var "cr") (.lit 0)) 3686,   -- 3473
+      .assign "op" (.lit 13),   -- 3474
+      .assign "ls" (.var "hv"),   -- 3475
+      .assign "lk" (.lit 0),   -- 3476
+      .br (.or (.eq (.var "lk") (.lit 0)) (.ne (.var "ls") (.sym "NULL" 0))) 3492,   -- 3477
+      .choose "root" (.lit 4),   -- 3478
+      .br (.ne (.var "root") (.lit 0)) 3482,   -- 3479
+      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 3480
+      .jmp 3482,   -- 3481
+      .br (.ne (.var "root") (.sym "NULL" 0)) 3491,   -- 3482
+      .br (.ne (.var "ls") (.sym "NULL" 0)) 3487,   -- 3483
+      .assign "start" (.var "ls"),   -- 3484
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 3485
+      .jmp 3490,   -- 3486
+      .choose "start" (.lit 3),   -- 3487
+      .assign "start" (.add (.var "start") (.lit 1)),   -- 3488
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 3489
+      .jmp 3491,   -- 3490
+      .jmp 3502,   -- 3491
+      .choose "m" (.lit 3),   -- 3492
+      .load "x" (Ref.at "mroot" (.var "m")),   -- 3493
+      .br (.ne (.var "x") (.sym "NULL" 0)) 3497,   -- 3494
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3495
+      .jmp 3497,   -- 3496
+      .assign "root" (.var "x"),   -- 3497
+      .br (.ne (.var "root") (.sym "NULL" 0)) 3502,   -- 3498
+      .assign "start" (.var "root"),   -- 3499
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 3500
+      .jmp 3502,   -- 3501
+      .br (.ne (.var "root") (.sym "NULL" 0)) 3665,   -- 3502
+      .assign "cur" (.var "start"),   -- 3503
+      .choose "wk" (.lit 2),   -- 3504
+      .br (.ne (.var "wk") (.lit 0)) 3518,   -- 3505
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 3506
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3507
+      .br (.ne (.var "sn") (.var "ov")) 3512,   -- 3508
+      .assign "ov" (.var "sn"),   -- 3509
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3510
+      .jmp 3508,   -- 3511
+      .br (.eq (.var "ov") (.lit 1)) 3515,   -- 3512
+      .prim "vnode_release(cur)",   -- 3513
+      .jmp 3515,   -- 3514
+      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 3515
+      .assign "cur" (.var "root"),   -- 3516
+      .jmp 3518,   -- 3517
+      .br .tt 3655,   -- 3518
+      .choose "wk" (.lit 5),   -- 3519
+      .br (.eq (.var "wk") (.sym "PATH_END" 0)) 3525,   -- 3520
+      .assign "w" (.var "cur"),   -- 3521
+      .assign "r" (.lit 0),   -- 3522
+      .jmp 3655,   -- 3523
+      .jmp 3525,   -- 3524
+      .br (.eq (.var "wk") (.sym "PATH_TOOLONG" 1)) 3538,   -- 3525
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 3526
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3527
+      .br (.ne (.var "sn") (.var "ov")) 3532,   -- 3528
+      .assign "ov" (.var "sn"),   -- 3529
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3530
+      .jmp 3528,   -- 3531
+      .br (.eq (.var "ov") (.lit 1)) 3535,   -- 3532
+      .prim "vnode_release(cur)",   -- 3533
+      .jmp 3535,   -- 3534
+      .assign "r" (.sym "ERR(ENAMETOOLONG)" 1),   -- 3535
+      .jmp 3655,   -- 3536
+      .jmp 3538,   -- 3537
+      .br (.eq (.var "wk") (.sym "PATH_NOTDIR" 2)) 3551,   -- 3538
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 3539
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3540
+      .br (.ne (.var "sn") (.var "ov")) 3545,   -- 3541
+      .assign "ov" (.var "sn"),   -- 3542
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3543
+      .jmp 3541,   -- 3544
+      .br (.eq (.var "ov") (.lit 1)) 3548,   -- 3545
+      .prim "vnode_release(cur)",   -- 3546
+      .jmp 3548,   -- 3547
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 3548
+      .jmp 3655,   -- 3549
+      .jmp 3551,   -- 3550
+      .assign "dir" (.var "cur"),   -- 3551
+      .choose "sk" (.lit 4),   -- 3552
+      .br (.eq (.var "sk") (.sym "STEP_NOTDIR" 0)) 3566,   -- 3553
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 3554
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3555
+      .br (.ne (.var "sn") (.var "ov")) 3560,   -- 3556
+      .assign "ov" (.var "sn"),   -- 3557
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3558
+      .jmp 3556,   -- 3559
+      .br (.eq (.var "ov") (.lit 1)) 3563,   -- 3560
+      .prim "vnode_release(dir)",   -- 3561
+      .jmp 3563,   -- 3562
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 3563
+      .jmp 3633,   -- 3564
+      .jmp 3566,   -- 3565
+      .br (.eq (.var "sk") (.sym "STEP_SELF" 1)) 3571,   -- 3566
+      .assign "w" (.var "dir"),   -- 3567
+      .assign "r" (.lit 0),   -- 3568
+      .jmp 3633,   -- 3569
+      .jmp 3571,   -- 3570
+      .br (.eq (.var "sk") (.sym "STEP_UP" 2)) 3595,   -- 3571
+      .choose "m" (.lit 3),   -- 3572
+      .br (.ne (.var "m") (.sym "NULL" 0)) 3594,   -- 3573
+      .load "x" (Ref.at "mcov" (.var "m")),   -- 3574
+      .br (.ne (.var "x") (.sym "NULL" 0)) 3578,   -- 3575
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3576
+      .jmp 3578,   -- 3577
+      .assign "c" (.var "x"),   -- 3578
+      .br (.ne (.var "c") (.sym "NULL" 0)) 3592,   -- 3579
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 3580
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3581
+      .br (.ne (.var "sn") (.var "ov")) 3586,   -- 3582
+      .assign "ov" (.var "sn"),   -- 3583
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3584
+      .jmp 3582,   -- 3585
+      .br (.eq (.var "ov") (.lit 1)) 3589,   -- 3586
+      .prim "vnode_release(dir)",   -- 3587
+      .jmp 3589,   -- 3588
+      .assign "dir" (.var "c"),   -- 3589
+      .choose "m" (.lit 3),   -- 3590
+      .jmp 3593,   -- 3591
+      .assign "m" (.sym "NULL" 0),   -- 3592
+      .jmp 3573,   -- 3593
+      .jmp 3595,   -- 3594
+      .choose "w" (.lit 4),   -- 3595
+      .br (.ne (.var "w") (.lit 0)) 3600,   -- 3596
+      .fetchAdd "_" (Ref.at "vcnt" (.var "w")) (.lit 1),   -- 3597
+      .assign "r" (.lit 0),   -- 3598
+      .jmp 3601,   -- 3599
+      .assign "r" (.lit 1),   -- 3600
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 3601
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3602
+      .br (.ne (.var "sn") (.var "ov")) 3607,   -- 3603
+      .assign "ov" (.var "sn"),   -- 3604
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3605
+      .jmp 3603,   -- 3606
+      .br (.eq (.var "ov") (.lit 1)) 3610,   -- 3607
+      .prim "vnode_release(dir)",   -- 3608
+      .jmp 3610,   -- 3609
+      .br (.ne (.var "r") (.lit 0)) 3613,   -- 3610
+      .jmp 3633,   -- 3611
+      .jmp 3613,   -- 3612
+      .choose "m" (.lit 3),   -- 3613
+      .br (.ne (.var "m") (.sym "NULL" 0)) 3633,   -- 3614
+      .load "x" (Ref.at "mroot" (.var "m")),   -- 3615
+      .br (.ne (.var "x") (.sym "NULL" 0)) 3619,   -- 3616
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 3617
+      .jmp 3619,   -- 3618
+      .assign "c" (.var "x"),   -- 3619
+      .br (.ne (.var "c") (.sym "NULL" 0)) 3632,   -- 3620
+      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 3621
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3622
+      .br (.ne (.var "sn") (.var "ov")) 3627,   -- 3623
+      .assign "ov" (.var "sn"),   -- 3624
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3625
+      .jmp 3623,   -- 3626
+      .br (.eq (.var "ov") (.lit 1)) 3630,   -- 3627
+      .prim "vnode_release(w)",   -- 3628
+      .jmp 3630,   -- 3629
+      .assign "w" (.var "c"),   -- 3630
+      .jmp 3632,   -- 3631
+      .jmp 3633,   -- 3632
+      .br (.ne (.var "r") (.lit 0)) 3636,   -- 3633
+      .jmp 3655,   -- 3634
+      .jmp 3636,   -- 3635
+      .br (.eq (.var "wk") (.sym "PATH_LAST" 3)) 3653,   -- 3636
+      .choose "nd" (.lit 2),   -- 3637
+      .br (.ne (.var "nd") (.lit 0)) 3651,   -- 3638
+      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 3639
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3640
+      .br (.ne (.var "sn") (.var "ov")) 3645,   -- 3641
+      .assign "ov" (.var "sn"),   -- 3642
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3643
+      .jmp 3641,   -- 3644
+      .br (.eq (.var "ov") (.lit 1)) 3648,   -- 3645
+      .prim "vnode_release(w)",   -- 3646
+      .jmp 3648,   -- 3647
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 3648
+      .jmp 3655,   -- 3649
+      .jmp 3652,   -- 3650
+      .jmp 3655,   -- 3651
+      .jmp 3653,   -- 3652
+      .assign "cur" (.var "w"),   -- 3653
+      .jmp 3518,   -- 3654
+      .load "ov" (Ref.at "vcnt" (.var "root")),   -- 3655
+      .cas "sn" (Ref.at "vcnt" (.var "root")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3656
+      .br (.ne (.var "sn") (.var "ov")) 3661,   -- 3657
+      .assign "ov" (.var "sn"),   -- 3658
+      .cas "sn" (Ref.at "vcnt" (.var "root")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3659
+      .jmp 3657,   -- 3660
+      .br (.eq (.var "ov") (.lit 1)) 3664,   -- 3661
+      .prim "vnode_release(root)",   -- 3662
+      .jmp 3664,   -- 3663
+      .jmp 3666,   -- 3664
+      .assign "r" (.sym "ERR(EPERM)" 1),   -- 3665
+      .assign "cr" (.mul (.var "r") (.sym "ERR(ENOENT)" 18446744073709551614)),   -- 3666
+      .br (.ne (.var "ls") (.sym "NULL" 0)) 3680,   -- 3667
+      .assign "v" (.var "hv"),   -- 3668
+      .assign "hv" (.lit 0),   -- 3669
+      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 3670
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3671
+      .br (.ne (.var "sn") (.var "ov")) 3676,   -- 3672
+      .assign "ov" (.var "sn"),   -- 3673
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3674
+      .jmp 3672,   -- 3675
+      .br (.eq (.var "ov") (.lit 1)) 3679,   -- 3676
+      .prim "vnode_release(v)",   -- 3677
+      .jmp 3679,   -- 3678
+      .jmp 3680,   -- 3679
+      .br (.eq (.var "r") (.lit 0)) 3683,   -- 3680
+      .assign "hv" (.var "w"),   -- 3681
+      .jmp 3683,   -- 3682
+      .assign "h_" (.lit 0),   -- 3683
+      .assign "h_" (.lit 0),   -- 3684
+      .jmp 3686,   -- 3685
+      .assign "cv" (.var "hv"),   -- 3686
+      .br (.ne (.var "cv") (.sym "NULL" 0)) 3922,   -- 3687
+      .choose "cok" (.lit 2),   -- 3688
+      .br (.ne (.var "cok") (.lit 0)) 3709,   -- 3689
+      .assign "op" (.lit 3),   -- 3690
+      .br (.ne (.var "hv") (.lit 0)) 3704,   -- 3691
+      .assign "v" (.var "hv"),   -- 3692
+      .assign "hv" (.lit 0),   -- 3693
+      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 3694
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3695
+      .br (.ne (.var "sn") (.var "ov")) 3700,   -- 3696
+      .assign "ov" (.var "sn"),   -- 3697
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3698
+      .jmp 3696,   -- 3699
+      .br (.eq (.var "ov") (.lit 1)) 3703,   -- 3700
+      .prim "vnode_release(v)",   -- 3701
+      .jmp 3703,   -- 3702
+      .jmp 3704,   -- 3703
+      .assign "h_" (.lit 0),   -- 3704
+      .assign "h_" (.lit 0),   -- 3705
+      .assign "h_" (.lit 0),   -- 3706
+      .assign "cr" (.sym "ERR(EEXIST)" 18446744073709551599),   -- 3707
+      .jmp 3921,   -- 3708
+      .choose "cok" (.lit 2),   -- 3709
+      .br (.ne (.var "cok") (.lit 0)) 3730,   -- 3710
+      .assign "op" (.lit 3),   -- 3711
+      .br (.ne (.var "hv") (.lit 0)) 3725,   -- 3712
+      .assign "v" (.var "hv"),   -- 3713
+      .assign "hv" (.lit 0),   -- 3714
+      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 3715
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3716
+      .br (.ne (.var "sn") (.var "ov")) 3721,   -- 3717
+      .assign "ov" (.var "sn"),   -- 3718
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3719
+      .jmp 3717,   -- 3720
+      .br (.eq (.var "ov") (.lit 1)) 3724,   -- 3721
+      .prim "vnode_release(v)",   -- 3722
+      .jmp 3724,   -- 3723
+      .jmp 3725,   -- 3724
+      .assign "h_" (.lit 0),   -- 3725
+      .assign "h_" (.lit 0),   -- 3726
+      .assign "h_" (.lit 0),   -- 3727
+      .assign "cr" (.sym "ERR(ENOTDIR)" 18446744073709551596),   -- 3728
+      .jmp 3921,   -- 3729
+      .choose "cok" (.lit 2),   -- 3730
+      .br (.ne (.var "cok") (.lit 0)) 3751,   -- 3731
+      .assign "op" (.lit 3),   -- 3732
+      .br (.ne (.var "hv") (.lit 0)) 3746,   -- 3733
+      .assign "v" (.var "hv"),   -- 3734
+      .assign "hv" (.lit 0),   -- 3735
+      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 3736
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3737
+      .br (.ne (.var "sn") (.var "ov")) 3742,   -- 3738
+      .assign "ov" (.var "sn"),   -- 3739
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3740
+      .jmp 3738,   -- 3741
+      .br (.eq (.var "ov") (.lit 1)) 3745,   -- 3742
+      .prim "vnode_release(v)",   -- 3743
+      .jmp 3745,   -- 3744
+      .jmp 3746,   -- 3745
+      .assign "h_" (.lit 0),   -- 3746
+      .assign "h_" (.lit 0),   -- 3747
+      .assign "h_" (.lit 0),   -- 3748
+      .assign "cr" (.sym "ERR(EROFS)" 18446744073709551586),   -- 3749
+      .jmp 3921,   -- 3750
+      .choose "cok" (.lit 2),   -- 3751
+      .br (.ne (.var "cok") (.lit 0)) 3772,   -- 3752
+      .assign "op" (.lit 3),   -- 3753
+      .br (.ne (.var "hv") (.lit 0)) 3767,   -- 3754
+      .assign "v" (.var "hv"),   -- 3755
+      .assign "hv" (.lit 0),   -- 3756
+      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 3757
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3758
+      .br (.ne (.var "sn") (.var "ov")) 3763,   -- 3759
+      .assign "ov" (.var "sn"),   -- 3760
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3761
+      .jmp 3759,   -- 3762
+      .br (.eq (.var "ov") (.lit 1)) 3766,   -- 3763
+      .prim "vnode_release(v)",   -- 3764
+      .jmp 3766,   -- 3765
+      .jmp 3767,   -- 3766
+      .assign "h_" (.lit 0),   -- 3767
+      .assign "h_" (.lit 0),   -- 3768
+      .assign "h_" (.lit 0),   -- 3769
+      .assign "cr" (.sym "ERR(EISDIR)" 18446744073709551595),   -- 3770
+      .jmp 3921,   -- 3771
+      .assign "cf" (.sym "NULL" 0),   -- 3772
+      .assign "op" (.lit 4),   -- 3773
+      .br (.and (.ne (.var "hv") (.lit 0)) (.eq (.var "hf") (.lit 0))) 3820,   -- 3774
+      .assign "v" (.var "hv"),   -- 3775
+      .choose "nf" (.lit 4),   -- 3776
+      .br (.ne (.var "nf") (.lit 0)) 3784,   -- 3777
+      .cas "ok" (Ref.at "flive" (.var "nf")) (.lit 0) (.lit 1),   -- 3778
+      .br (.eq (.var "ok") (.lit 0)) 3782,   -- 3779
+      .xchg "_" (Ref.at "frefs" (.var "nf")) (.lit 1),   -- 3780
+      .jmp 3783,   -- 3781
+      .assign "nf" (.lit 0),   -- 3782
+      .jmp 3784,   -- 3783
+      .br (.eq (.var "nf") (.sym "NULL" 0)) 3787,   -- 3784
+      .jmp 3816,   -- 3785
+      .jmp 3787,   -- 3786
+      .fetchAdd "_" (Ref.at "vcnt" (.var "v")) (.lit 1),   -- 3787
+      .xchg "_" (Ref.at "fv" (.var "nf")) (.var "v"),   -- 3788
+      .choose "r" (.lit 2),   -- 3789
+      .br (.ne (.var "r") (.lit 0)) 3816,   -- 3790
+      .load "ov" (Ref.at "frefs" (.var "nf")),   -- 3791
+      .cas "sn" (Ref.at "frefs" (.var "nf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3792
+      .br (.ne (.var "sn") (.var "ov")) 3797,   -- 3793
+      .assign "ov" (.var "sn"),   -- 3794
+      .cas "sn" (Ref.at "frefs" (.var "nf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3795
+      .jmp 3793,   -- 3796
+      .br (.ne (.var "ov") (.lit 1)) 3800,   -- 3797
+      .jmp 3814,   -- 3798
+      .jmp 3800,   -- 3799
+      .prim "file_release(nf)",   -- 3800
+      .xchg "x" (Ref.at "fv" (.var "nf")) (.sym "NULL" 0),   -- 3801
+      .br (.ne (.var "x") (.sym "NULL" 0)) 3813,   -- 3802
+      .load "ov" (Ref.at "vcnt" (.var "x")),   -- 3803
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3804
+      .br (.ne (.var "sn") (.var "ov")) 3809,   -- 3805
+      .assign "ov" (.var "sn"),   -- 3806
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3807
+      .jmp 3805,   -- 3808
+      .br (.eq (.var "ov") (.lit 1)) 3812,   -- 3809
+      .prim "vnode_release(x)",   -- 3810
+      .jmp 3812,   -- 3811
+      .jmp 3813,   -- 3812
+      .xchg "_" (Ref.at "flive" (.var "nf")) (.lit 0),   -- 3813
+      .jmp 3816,   -- 3814
+      .jmp 3816,   -- 3815
+      .br (.and (.ne (.var "nf") (.lit 0)) (.eq (.var "r") (.lit 0))) 3819,   -- 3816
+      .assign "hf" (.var "nf"),   -- 3817
+      .jmp 3819,   -- 3818
+      .jmp 3820,   -- 3819
+      .assign "h_" (.lit 0),   -- 3820
+      .assign "h_" (.lit 0),   -- 3821
+      .assign "h_" (.lit 0),   -- 3822
+      .assign "cf" (.var "hf"),   -- 3823
+      .assign "cr" (.mul (.sym "ERR(ENFILE)" 18446744073709551593) (.sub (.lit 1) (.var "hf"))),   -- 3824
+      .assign "op" (.lit 3),   -- 3825
+      .br (.ne (.var "hv") (.lit 0)) 3839,   -- 3826
+      .assign "v" (.var "hv"),   -- 3827
+      .assign "hv" (.lit 0),   -- 3828
+      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 3829
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3830
+      .br (.ne (.var "sn") (.var "ov")) 3835,   -- 3831
+      .assign "ov" (.var "sn"),   -- 3832
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3833
+      .jmp 3831,   -- 3834
+      .br (.eq (.var "ov") (.lit 1)) 3838,   -- 3835
+      .prim "vnode_release(v)",   -- 3836
+      .jmp 3838,   -- 3837
+      .jmp 3839,   -- 3838
+      .assign "h_" (.lit 0),   -- 3839
+      .assign "h_" (.lit 0),   -- 3840
+      .assign "h_" (.lit 0),   -- 3841
+      .br (.lt (.var "cr") (.sym "ERR_FIRST" 18446744073709547521)) 3921,   -- 3842
+      .choose "ci" (.lit 2),   -- 3843
+      .br (.eq (.var "ci") (.lit 0)) 3886,   -- 3844
+      .assign "op" (.lit 6),   -- 3845
+      .br (.ne (.var "hf") (.lit 0)) 3851,   -- 3846
+      .assign "f" (.var "hf"),   -- 3847
+      .fetchAdd "_" (Ref.at "frefs" (.var "f")) (.lit 1),   -- 3848
+      .fetchAdd "_" (Ref.at "fext" (.var "f")) (.lit 1),   -- 3849
+      .jmp 3851,   -- 3850
+      .assign "h_" (.lit 0),   -- 3851
+      .assign "h_" (.lit 0),   -- 3852
+      .assign "h_" (.lit 0),   -- 3853
+      .assign "op" (.lit 8),   -- 3854
+      .br (.ne (.var "hf") (.lit 0)) 3882,   -- 3855
+      .assign "f" (.var "hf"),   -- 3856
+      .assign "hf" (.lit 0),   -- 3857
+      .load "ov" (Ref.at "frefs" (.var "f")),   -- 3858
+      .cas "sn" (Ref.at "frefs" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3859
+      .br (.ne (.var "sn") (.var "ov")) 3864,   -- 3860
+      .assign "ov" (.var "sn"),   -- 3861
+      .cas "sn" (Ref.at "frefs" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3862
+      .jmp 3860,   -- 3863
+      .br (.ne (.var "ov") (.lit 1)) 3867,   -- 3864
+      .jmp 3881,   -- 3865
+      .jmp 3867,   -- 3866
+      .prim "file_release(f)",   -- 3867
+      .xchg "x" (Ref.at "fv" (.var "f")) (.sym "NULL" 0),   -- 3868
+      .br (.ne (.var "x") (.sym "NULL" 0)) 3880,   -- 3869
+      .load "ov" (Ref.at "vcnt" (.var "x")),   -- 3870
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3871
+      .br (.ne (.var "sn") (.var "ov")) 3876,   -- 3872
+      .assign "ov" (.var "sn"),   -- 3873
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3874
+      .jmp 3872,   -- 3875
+      .br (.eq (.var "ov") (.lit 1)) 3879,   -- 3876
+      .prim "vnode_release(x)",   -- 3877
+      .jmp 3879,   -- 3878
+      .jmp 3880,   -- 3879
+      .xchg "_" (Ref.at "flive" (.var "f")) (.lit 0),   -- 3880
+      .jmp 3882,   -- 3881
+      .assign "h_" (.lit 0),   -- 3882
+      .assign "h_" (.lit 0),   -- 3883
+      .assign "h_" (.lit 0),   -- 3884
+      .jmp 3886,   -- 3885
+      .assign "cr" (.mul (.var "ci") (.sym "ERR(EMFILE)" 18446744073709551592)),   -- 3886
+      .br (.lt (.sym "ERR_FIRST - 1" 18446744073709547520) (.var "cr")) 3920,   -- 3887
+      .assign "op" (.lit 8),   -- 3888
+      .br (.ne (.var "hf") (.lit 0)) 3916,   -- 3889
+      .assign "f" (.var "hf"),   -- 3890
+      .assign "hf" (.lit 0),   -- 3891
+      .load "ov" (Ref.at "frefs" (.var "f")),   -- 3892
+      .cas "sn" (Ref.at "frefs" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3893
+      .br (.ne (.var "sn") (.var "ov")) 3898,   -- 3894
+      .assign "ov" (.var "sn"),   -- 3895
+      .cas "sn" (Ref.at "frefs" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3896
+      .jmp 3894,   -- 3897
+      .br (.ne (.var "ov") (.lit 1)) 3901,   -- 3898
+      .jmp 3915,   -- 3899
+      .jmp 3901,   -- 3900
+      .prim "file_release(f)",   -- 3901
+      .xchg "x" (Ref.at "fv" (.var "f")) (.sym "NULL" 0),   -- 3902
+      .br (.ne (.var "x") (.sym "NULL" 0)) 3914,   -- 3903
+      .load "ov" (Ref.at "vcnt" (.var "x")),   -- 3904
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3905
+      .br (.ne (.var "sn") (.var "ov")) 3910,   -- 3906
+      .assign "ov" (.var "sn"),   -- 3907
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3908
+      .jmp 3906,   -- 3909
+      .br (.eq (.var "ov") (.lit 1)) 3913,   -- 3910
+      .prim "vnode_release(x)",   -- 3911
+      .jmp 3913,   -- 3912
+      .jmp 3914,   -- 3913
+      .xchg "_" (Ref.at "flive" (.var "f")) (.lit 0),   -- 3914
+      .jmp 3916,   -- 3915
+      .assign "h_" (.lit 0),   -- 3916
+      .assign "h_" (.lit 0),   -- 3917
+      .assign "h_" (.lit 0),   -- 3918
+      .jmp 3920,   -- 3919
+      .jmp 3921,   -- 3920
+      .jmp 3928,   -- 3921
+      .br (.eq (.var "cr") (.sym "ERR(ENOENT)" 18446744073709551614)) 3928,   -- 3922
+      .choose "cok" (.lit 2),   -- 3923
+      .br (.ne (.var "cok") (.lit 0)) 3927,   -- 3924
+      .assign "cr" (.sym "ERR(EROFS)" 18446744073709551586),   -- 3925
+      .jmp 3927,   -- 3926
+      .jmp 3928,   -- 3927
+      .jmp 3929,   -- 3928
+      .choose "again" (.lit 2),   -- 3929
+      .jmp 2,   -- 3930
+      .choose "op" (.lit 14),   -- 3931
+      .br (.eq (.var "op") (.lit 0)) 3942,   -- 3932
+      .br (.eq (.var "hv") (.lit 0)) 3941,   -- 3933
+      .choose "mv" (.lit 3),   -- 3934
+      .assign "mv" (.add (.var "mv") (.lit 1)),   -- 3935
+      .cas "ok" (Ref.at "vcnt" (.var "mv")) (.lit 0) (.lit 1),   -- 3936
+      .br (.eq (.var "ok") (.lit 0)) 3940,   -- 3937
+      .assign "hv" (.var "mv"),   -- 3938
+      .jmp 3940,   -- 3939
+      .jmp 3941,   -- 3940
+      .jmp 4369,   -- 3941
+      .br (.eq (.var "op") (.lit 1)) 3949,   -- 3942
+      .br (.ne (.var "hv") (.lit 0)) 3948,   -- 3943
+      .assign "v" (.var "hv"),   -- 3944
+      .fetchAdd "_" (Ref.at "vcnt" (.var "v")) (.lit 1),   -- 3945
+      .fetchAdd "_" (Ref.at "ext" (.var "v")) (.lit 1),   -- 3946
+      .jmp 3948,   -- 3947
+      .jmp 4369,   -- 3948
+      .br (.eq (.var "op") (.lit 2)) 3962,   -- 3949
+      .br (.eq (.var "hv") (.lit 0)) 3961,   -- 3950
+      .choose "mv" (.lit 3),   -- 3951
+      .assign "mv" (.add (.var "mv") (.lit 1)),   -- 3952
+      .load "e" (Ref.at "ext" (.var "mv")),   -- 3953
+      .br (.ne (.var "e") (.lit 0)) 3960,   -- 3954
+      .cas "ok" (Ref.at "ext" (.var "mv")) (.var "e") (.sub (.var "e") (.lit 1)),   -- 3955
+      .br (.eq (.var "ok") (.var "e")) 3959,   -- 3956
+      .assign "hv" (.var "mv"),   -- 3957
+      .jmp 3959,   -- 3958
+      .jmp 3960,   -- 3959
+      .jmp 3961,   -- 3960
+      .jmp 4369,   -- 3961
+      .br (.eq (.var "op") (.lit 3)) 3977,   -- 3962
+      .br (.ne (.var "hv") (.lit 0)) 3976,   -- 3963
+      .assign "v" (.var "hv"),   -- 3964
+      .assign "hv" (.lit 0),   -- 3965
+      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 3966
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3967
+      .br (.ne (.var "sn") (.var "ov")) 3972,   -- 3968
+      .assign "ov" (.var "sn"),   -- 3969
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3970
+      .jmp 3968,   -- 3971
+      .br (.eq (.var "ov") (.lit 1)) 3975,   -- 3972
+      .prim "vnode_release(v)",   -- 3973
+      .jmp 3975,   -- 3974
+      .jmp 3976,   -- 3975
+      .jmp 4369,   -- 3976
+      .br (.eq (.var "op") (.lit 4)) 4025,   -- 3977
+      .br (.and (.ne (.var "hv") (.lit 0)) (.eq (.var "hf") (.lit 0))) 4024,   -- 3978
+      .assign "v" (.var "hv"),   -- 3979
+      .choose "nf" (.lit 4),   -- 3980
+      .br (.ne (.var "nf") (.lit 0)) 3988,   -- 3981
+      .cas "ok" (Ref.at "flive" (.var "nf")) (.lit 0) (.lit 1),   -- 3982
+      .br (.eq (.var "ok") (.lit 0)) 3986,   -- 3983
+      .xchg "_" (Ref.at "frefs" (.var "nf")) (.lit 1),   -- 3984
+      .jmp 3987,   -- 3985
+      .assign "nf" (.lit 0),   -- 3986
+      .jmp 3988,   -- 3987
+      .br (.eq (.var "nf") (.sym "NULL" 0)) 3991,   -- 3988
+      .jmp 4020,   -- 3989
+      .jmp 3991,   -- 3990
+      .fetchAdd "_" (Ref.at "vcnt" (.var "v")) (.lit 1),   -- 3991
+      .xchg "_" (Ref.at "fv" (.var "nf")) (.var "v"),   -- 3992
+      .choose "r" (.lit 2),   -- 3993
+      .br (.ne (.var "r") (.lit 0)) 4020,   -- 3994
+      .load "ov" (Ref.at "frefs" (.var "nf")),   -- 3995
+      .cas "sn" (Ref.at "frefs" (.var "nf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3996
+      .br (.ne (.var "sn") (.var "ov")) 4001,   -- 3997
+      .assign "ov" (.var "sn"),   -- 3998
+      .cas "sn" (Ref.at "frefs" (.var "nf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 3999
+      .jmp 3997,   -- 4000
+      .br (.ne (.var "ov") (.lit 1)) 4004,   -- 4001
+      .jmp 4018,   -- 4002
+      .jmp 4004,   -- 4003
+      .prim "file_release(nf)",   -- 4004
+      .xchg "x" (Ref.at "fv" (.var "nf")) (.sym "NULL" 0),   -- 4005
+      .br (.ne (.var "x") (.sym "NULL" 0)) 4017,   -- 4006
+      .load "ov" (Ref.at "vcnt" (.var "x")),   -- 4007
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4008
+      .br (.ne (.var "sn") (.var "ov")) 4013,   -- 4009
+      .assign "ov" (.var "sn"),   -- 4010
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4011
+      .jmp 4009,   -- 4012
+      .br (.eq (.var "ov") (.lit 1)) 4016,   -- 4013
+      .prim "vnode_release(x)",   -- 4014
+      .jmp 4016,   -- 4015
+      .jmp 4017,   -- 4016
+      .xchg "_" (Ref.at "flive" (.var "nf")) (.lit 0),   -- 4017
+      .jmp 4020,   -- 4018
+      .jmp 4020,   -- 4019
+      .br (.and (.ne (.var "nf") (.lit 0)) (.eq (.var "r") (.lit 0))) 4023,   -- 4020
+      .assign "hf" (.var "nf"),   -- 4021
+      .jmp 4023,   -- 4022
+      .jmp 4024,   -- 4023
+      .jmp 4369,   -- 4024
+      .br (.eq (.var "op") (.lit 5)) 4038,   -- 4025
+      .br (.eq (.var "hf") (.lit 0)) 4037,   -- 4026
+      .choose "nf" (.lit 4),   -- 4027
+      .br (.ne (.var "nf") (.lit 0)) 4035,   -- 4028
+      .cas "ok" (Ref.at "flive" (.var "nf")) (.lit 0) (.lit 1),   -- 4029
+      .br (.eq (.var "ok") (.lit 0)) 4033,   -- 4030
+      .xchg "_" (Ref.at "frefs" (.var "nf")) (.lit 1),   -- 4031
+      .jmp 4034,   -- 4032
+      .assign "nf" (.lit 0),   -- 4033
+      .jmp 4035,   -- 4034
+      .assign "hf" (.var "nf"),   -- 4035
+      .jmp 4037,   -- 4036
+      .jmp 4369,   -- 4037
+      .br (.eq (.var "op") (.lit 6)) 4045,   -- 4038
+      .br (.ne (.var "hf") (.lit 0)) 4044,   -- 4039
+      .assign "f" (.var "hf"),   -- 4040
+      .fetchAdd "_" (Ref.at "frefs" (.var "f")) (.lit 1),   -- 4041
+      .fetchAdd "_" (Ref.at "fext" (.var "f")) (.lit 1),   -- 4042
+      .jmp 4044,   -- 4043
+      .jmp 4369,   -- 4044
+      .br (.eq (.var "op") (.lit 7)) 4058,   -- 4045
+      .br (.eq (.var "hf") (.lit 0)) 4057,   -- 4046
+      .choose "mf" (.lit 3),   -- 4047
+      .assign "mf" (.add (.var "mf") (.lit 1)),   -- 4048
+      .load "e" (Ref.at "fext" (.var "mf")),   -- 4049
+      .br (.ne (.var "e") (.lit 0)) 4056,   -- 4050
+      .cas "ok" (Ref.at "fext" (.var "mf")) (.var "e") (.sub (.var "e") (.lit 1)),   -- 4051
+      .br (.eq (.var "ok") (.var "e")) 4055,   -- 4052
+      .assign "hf" (.var "mf"),   -- 4053
+      .jmp 4055,   -- 4054
+      .jmp 4056,   -- 4055
+      .jmp 4057,   -- 4056
+      .jmp 4369,   -- 4057
+      .br (.eq (.var "op") (.lit 8)) 4087,   -- 4058
+      .br (.ne (.var "hf") (.lit 0)) 4086,   -- 4059
+      .assign "f" (.var "hf"),   -- 4060
+      .assign "hf" (.lit 0),   -- 4061
+      .load "ov" (Ref.at "frefs" (.var "f")),   -- 4062
+      .cas "sn" (Ref.at "frefs" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4063
+      .br (.ne (.var "sn") (.var "ov")) 4068,   -- 4064
+      .assign "ov" (.var "sn"),   -- 4065
+      .cas "sn" (Ref.at "frefs" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4066
+      .jmp 4064,   -- 4067
+      .br (.ne (.var "ov") (.lit 1)) 4071,   -- 4068
+      .jmp 4085,   -- 4069
+      .jmp 4071,   -- 4070
+      .prim "file_release(f)",   -- 4071
+      .xchg "x" (Ref.at "fv" (.var "f")) (.sym "NULL" 0),   -- 4072
+      .br (.ne (.var "x") (.sym "NULL" 0)) 4084,   -- 4073
+      .load "ov" (Ref.at "vcnt" (.var "x")),   -- 4074
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4075
+      .br (.ne (.var "sn") (.var "ov")) 4080,   -- 4076
+      .assign "ov" (.var "sn"),   -- 4077
+      .cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4078
+      .jmp 4076,   -- 4079
+      .br (.eq (.var "ov") (.lit 1)) 4083,   -- 4080
+      .prim "vnode_release(x)",   -- 4081
+      .jmp 4083,   -- 4082
+      .jmp 4084,   -- 4083
+      .xchg "_" (Ref.at "flive" (.var "f")) (.lit 0),   -- 4084
+      .jmp 4086,   -- 4085
+      .jmp 4369,   -- 4086
+      .br (.eq (.var "op") (.lit 9)) 4097,   -- 4087
+      .br (.and (.ne (.var "hf") (.lit 0)) (.eq (.var "hv") (.lit 0))) 4096,   -- 4088
+      .assign "f" (.var "hf"),   -- 4089
+      .load "x" (Ref.at "fv" (.var "f")),   -- 4090
+      .br (.ne (.var "x") (.sym "NULL" 0)) 4094,   -- 4091
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 4092
+      .jmp 4094,   -- 4093
+      .assign "hv" (.var "x"),   -- 4094
+      .jmp 4096,   -- 4095
+      .jmp 4369,   -- 4096
+      .br (.eq (.var "op") (.lit 10)) 4142,   -- 4097
+      .assign "at" (.var "hv"),   -- 4098
+      .choose "nm" (.lit 3),   -- 4099
+      .br (.ne (.var "nm") (.lit 0)) 4106,   -- 4100
+      .cas "ok" (Ref.at "mlive" (.var "nm")) (.lit 0) (.lit 1),   -- 4101
+      .br (.ne (.var "ok") (.lit 0)) 4105,   -- 4102
+      .assign "nm" (.lit 0),   -- 4103
+      .jmp 4105,   -- 4104
+      .jmp 4106,   -- 4105
+      .br (.eq (.var "nm") (.sym "NULL" 0)) 4109,   -- 4106
+      .jmp 4141,   -- 4107
+      .jmp 4109,   -- 4108
+      .br (.ne (.var "at") (.sym "NULL" 0)) 4112,   -- 4109
+      .fetchAdd "_" (Ref.at "vcnt" (.var "at")) (.lit 1),   -- 4110
+      .jmp 4112,   -- 4111
+      .choose "root" (.lit 4),   -- 4112
+      .br (.ne (.var "root") (.lit 0)) 4119,   -- 4113
+      .cas "ok" (Ref.at "vcnt" (.var "root")) (.lit 0) (.lit 1),   -- 4114
+      .br (.ne (.var "ok") (.lit 0)) 4118,   -- 4115
+      .assign "root" (.lit 0),   -- 4116
+      .jmp 4118,   -- 4117
+      .jmp 4119,   -- 4118
+      .br (.eq (.var "root") (.lit 0)) 4122,   -- 4119
+      .assign "r" (.lit 1),   -- 4120
+      .jmp 4123,   -- 4121
+      .assign "r" (.lit 0),   -- 4122
+      .br (.ne (.var "r") (.lit 0)) 4139,   -- 4123
+      .br (.ne (.var "at") (.sym "NULL" 0)) 4135,   -- 4124
+      .load "ov" (Ref.at "vcnt" (.var "at")),   -- 4125
+      .cas "sn" (Ref.at "vcnt" (.var "at")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4126
+      .br (.ne (.var "sn") (.var "ov")) 4131,   -- 4127
+      .assign "ov" (.var "sn"),   -- 4128
+      .cas "sn" (Ref.at "vcnt" (.var "at")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4129
+      .jmp 4127,   -- 4130
+      .br (.eq (.var "ov") (.lit 1)) 4134,   -- 4131
+      .prim "vnode_release(at)",   -- 4132
+      .jmp 4134,   -- 4133
+      .jmp 4135,   -- 4134
+      .xchg "_" (Ref.at "mlive" (.var "nm")) (.lit 0),   -- 4135
+      .assign "nm" (.sym "NULL" 0),   -- 4136
+      .jmp 4141,   -- 4137
+      .jmp 4139,   -- 4138
+      .xchg "_" (Ref.at "mcov" (.var "nm")) (.var "at"),   -- 4139
+      .xchg "_" (Ref.at "mroot" (.var "nm")) (.var "root"),   -- 4140
+      .jmp 4369,   -- 4141
+      .br (.eq (.var "op") (.lit 11)) 4152,   -- 4142
+      .br (.eq (.var "hv") (.lit 0)) 4151,   -- 4143
+      .choose "m" (.lit 3),   -- 4144
+      .load "x" (Ref.at "mroot" (.var "m")),   -- 4145
+      .br (.ne (.var "x") (.sym "NULL" 0)) 4149,   -- 4146
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 4147
+      .jmp 4149,   -- 4148
+      .assign "hv" (.var "x"),   -- 4149
+      .jmp 4151,   -- 4150
+      .jmp 4369,   -- 4151
+      .br (.eq (.var "op") (.lit 12)) 4162,   -- 4152
+      .br (.eq (.var "hv") (.lit 0)) 4161,   -- 4153
+      .choose "m" (.lit 3),   -- 4154
+      .load "x" (Ref.at "mcov" (.var "m")),   -- 4155
+      .br (.ne (.var "x") (.sym "NULL" 0)) 4159,   -- 4156
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 4157
+      .jmp 4159,   -- 4158
+      .assign "hv" (.var "x"),   -- 4159
+      .jmp 4161,   -- 4160
+      .jmp 4369,   -- 4161
+      .assign "ls" (.var "hv"),   -- 4162
+      .choose "lk" (.lit 2),   -- 4163
+      .br (.or (.eq (.var "lk") (.lit 0)) (.ne (.var "ls") (.sym "NULL" 0))) 4179,   -- 4164
+      .choose "root" (.lit 4),   -- 4165
+      .br (.ne (.var "root") (.lit 0)) 4169,   -- 4166
+      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 4167
+      .jmp 4169,   -- 4168
+      .br (.ne (.var "root") (.sym "NULL" 0)) 4178,   -- 4169
+      .br (.ne (.var "ls") (.sym "NULL" 0)) 4174,   -- 4170
+      .assign "start" (.var "ls"),   -- 4171
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 4172
+      .jmp 4177,   -- 4173
+      .choose "start" (.lit 3),   -- 4174
+      .assign "start" (.add (.var "start") (.lit 1)),   -- 4175
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 4176
+      .jmp 4178,   -- 4177
+      .jmp 4189,   -- 4178
+      .choose "m" (.lit 3),   -- 4179
+      .load "x" (Ref.at "mroot" (.var "m")),   -- 4180
+      .br (.ne (.var "x") (.sym "NULL" 0)) 4184,   -- 4181
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 4182
+      .jmp 4184,   -- 4183
+      .assign "root" (.var "x"),   -- 4184
+      .br (.ne (.var "root") (.sym "NULL" 0)) 4189,   -- 4185
+      .assign "start" (.var "root"),   -- 4186
+      .fetchAdd "_" (Ref.at "vcnt" (.var "start")) (.lit 1),   -- 4187
+      .jmp 4189,   -- 4188
+      .br (.ne (.var "root") (.sym "NULL" 0)) 4352,   -- 4189
+      .assign "cur" (.var "start"),   -- 4190
+      .choose "wk" (.lit 2),   -- 4191
+      .br (.ne (.var "wk") (.lit 0)) 4205,   -- 4192
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 4193
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4194
+      .br (.ne (.var "sn") (.var "ov")) 4199,   -- 4195
+      .assign "ov" (.var "sn"),   -- 4196
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4197
+      .jmp 4195,   -- 4198
+      .br (.eq (.var "ov") (.lit 1)) 4202,   -- 4199
+      .prim "vnode_release(cur)",   -- 4200
+      .jmp 4202,   -- 4201
+      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 4202
+      .assign "cur" (.var "root"),   -- 4203
+      .jmp 4205,   -- 4204
+      .br .tt 4342,   -- 4205
+      .choose "wk" (.lit 5),   -- 4206
+      .br (.eq (.var "wk") (.sym "PATH_END" 0)) 4212,   -- 4207
+      .assign "w" (.var "cur"),   -- 4208
+      .assign "r" (.lit 0),   -- 4209
+      .jmp 4342,   -- 4210
+      .jmp 4212,   -- 4211
+      .br (.eq (.var "wk") (.sym "PATH_TOOLONG" 1)) 4225,   -- 4212
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 4213
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4214
+      .br (.ne (.var "sn") (.var "ov")) 4219,   -- 4215
+      .assign "ov" (.var "sn"),   -- 4216
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4217
+      .jmp 4215,   -- 4218
+      .br (.eq (.var "ov") (.lit 1)) 4222,   -- 4219
+      .prim "vnode_release(cur)",   -- 4220
+      .jmp 4222,   -- 4221
+      .assign "r" (.sym "ERR(ENAMETOOLONG)" 1),   -- 4222
+      .jmp 4342,   -- 4223
+      .jmp 4225,   -- 4224
+      .br (.eq (.var "wk") (.sym "PATH_NOTDIR" 2)) 4238,   -- 4225
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 4226
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4227
+      .br (.ne (.var "sn") (.var "ov")) 4232,   -- 4228
+      .assign "ov" (.var "sn"),   -- 4229
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4230
+      .jmp 4228,   -- 4231
+      .br (.eq (.var "ov") (.lit 1)) 4235,   -- 4232
+      .prim "vnode_release(cur)",   -- 4233
+      .jmp 4235,   -- 4234
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 4235
+      .jmp 4342,   -- 4236
+      .jmp 4238,   -- 4237
+      .assign "dir" (.var "cur"),   -- 4238
+      .choose "sk" (.lit 4),   -- 4239
+      .br (.eq (.var "sk") (.sym "STEP_NOTDIR" 0)) 4253,   -- 4240
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 4241
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4242
+      .br (.ne (.var "sn") (.var "ov")) 4247,   -- 4243
+      .assign "ov" (.var "sn"),   -- 4244
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4245
+      .jmp 4243,   -- 4246
+      .br (.eq (.var "ov") (.lit 1)) 4250,   -- 4247
+      .prim "vnode_release(dir)",   -- 4248
+      .jmp 4250,   -- 4249
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 4250
+      .jmp 4320,   -- 4251
+      .jmp 4253,   -- 4252
+      .br (.eq (.var "sk") (.sym "STEP_SELF" 1)) 4258,   -- 4253
+      .assign "w" (.var "dir"),   -- 4254
+      .assign "r" (.lit 0),   -- 4255
+      .jmp 4320,   -- 4256
+      .jmp 4258,   -- 4257
+      .br (.eq (.var "sk") (.sym "STEP_UP" 2)) 4282,   -- 4258
+      .choose "m" (.lit 3),   -- 4259
+      .br (.ne (.var "m") (.sym "NULL" 0)) 4281,   -- 4260
+      .load "x" (Ref.at "mcov" (.var "m")),   -- 4261
+      .br (.ne (.var "x") (.sym "NULL" 0)) 4265,   -- 4262
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 4263
+      .jmp 4265,   -- 4264
+      .assign "c" (.var "x"),   -- 4265
+      .br (.ne (.var "c") (.sym "NULL" 0)) 4279,   -- 4266
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 4267
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4268
+      .br (.ne (.var "sn") (.var "ov")) 4273,   -- 4269
+      .assign "ov" (.var "sn"),   -- 4270
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4271
+      .jmp 4269,   -- 4272
+      .br (.eq (.var "ov") (.lit 1)) 4276,   -- 4273
+      .prim "vnode_release(dir)",   -- 4274
+      .jmp 4276,   -- 4275
+      .assign "dir" (.var "c"),   -- 4276
+      .choose "m" (.lit 3),   -- 4277
+      .jmp 4280,   -- 4278
+      .assign "m" (.sym "NULL" 0),   -- 4279
+      .jmp 4260,   -- 4280
+      .jmp 4282,   -- 4281
+      .choose "w" (.lit 4),   -- 4282
+      .br (.ne (.var "w") (.lit 0)) 4287,   -- 4283
+      .fetchAdd "_" (Ref.at "vcnt" (.var "w")) (.lit 1),   -- 4284
+      .assign "r" (.lit 0),   -- 4285
+      .jmp 4288,   -- 4286
+      .assign "r" (.lit 1),   -- 4287
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 4288
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4289
+      .br (.ne (.var "sn") (.var "ov")) 4294,   -- 4290
+      .assign "ov" (.var "sn"),   -- 4291
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4292
+      .jmp 4290,   -- 4293
+      .br (.eq (.var "ov") (.lit 1)) 4297,   -- 4294
+      .prim "vnode_release(dir)",   -- 4295
+      .jmp 4297,   -- 4296
+      .br (.ne (.var "r") (.lit 0)) 4300,   -- 4297
+      .jmp 4320,   -- 4298
+      .jmp 4300,   -- 4299
+      .choose "m" (.lit 3),   -- 4300
+      .br (.ne (.var "m") (.sym "NULL" 0)) 4320,   -- 4301
+      .load "x" (Ref.at "mroot" (.var "m")),   -- 4302
+      .br (.ne (.var "x") (.sym "NULL" 0)) 4306,   -- 4303
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 4304
+      .jmp 4306,   -- 4305
+      .assign "c" (.var "x"),   -- 4306
+      .br (.ne (.var "c") (.sym "NULL" 0)) 4319,   -- 4307
+      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 4308
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4309
+      .br (.ne (.var "sn") (.var "ov")) 4314,   -- 4310
+      .assign "ov" (.var "sn"),   -- 4311
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4312
+      .jmp 4310,   -- 4313
+      .br (.eq (.var "ov") (.lit 1)) 4317,   -- 4314
+      .prim "vnode_release(w)",   -- 4315
+      .jmp 4317,   -- 4316
+      .assign "w" (.var "c"),   -- 4317
+      .jmp 4319,   -- 4318
+      .jmp 4320,   -- 4319
+      .br (.ne (.var "r") (.lit 0)) 4323,   -- 4320
+      .jmp 4342,   -- 4321
+      .jmp 4323,   -- 4322
+      .br (.eq (.var "wk") (.sym "PATH_LAST" 3)) 4340,   -- 4323
+      .choose "nd" (.lit 2),   -- 4324
+      .br (.ne (.var "nd") (.lit 0)) 4338,   -- 4325
+      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 4326
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4327
+      .br (.ne (.var "sn") (.var "ov")) 4332,   -- 4328
+      .assign "ov" (.var "sn"),   -- 4329
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4330
+      .jmp 4328,   -- 4331
+      .br (.eq (.var "ov") (.lit 1)) 4335,   -- 4332
+      .prim "vnode_release(w)",   -- 4333
+      .jmp 4335,   -- 4334
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 4335
+      .jmp 4342,   -- 4336
+      .jmp 4339,   -- 4337
+      .jmp 4342,   -- 4338
+      .jmp 4340,   -- 4339
+      .assign "cur" (.var "w"),   -- 4340
+      .jmp 4205,   -- 4341
+      .load "ov" (Ref.at "vcnt" (.var "root")),   -- 4342
+      .cas "sn" (Ref.at "vcnt" (.var "root")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4343
+      .br (.ne (.var "sn") (.var "ov")) 4348,   -- 4344
+      .assign "ov" (.var "sn"),   -- 4345
+      .cas "sn" (Ref.at "vcnt" (.var "root")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4346
+      .jmp 4344,   -- 4347
+      .br (.eq (.var "ov") (.lit 1)) 4351,   -- 4348
+      .prim "vnode_release(root)",   -- 4349
+      .jmp 4351,   -- 4350
+      .jmp 4353,   -- 4351
+      .assign "r" (.sym "ERR(EPERM)" 1),   -- 4352
+      .br (.ne (.var "ls") (.sym "NULL" 0)) 4366,   -- 4353
+      .assign "v" (.var "hv"),   -- 4354
+      .assign "hv" (.lit 0),   -- 4355
+      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 4356
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4357
+      .br (.ne (.var "sn") (.var "ov")) 4362,   -- 4358
+      .assign "ov" (.var "sn"),   -- 4359
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4360
+      .jmp 4358,   -- 4361
+      .br (.eq (.var "ov") (.lit 1)) 4365,   -- 4362
+      .prim "vnode_release(v)",   -- 4363
+      .jmp 4365,   -- 4364
+      .jmp 4366,   -- 4365
+      .br (.eq (.var "r") (.lit 0)) 4369,   -- 4366
+      .assign "hv" (.var "w"),   -- 4367
+      .jmp 4369,   -- 4368
+      .jmp 0   -- 4369
     ]
 -- END prog
 
-def progN : Nat := 3319
+def progN : Nat := 4370
 
 set_option maxRecDepth 400000 in
 theorem prog_eq : prog = progL := by decide +kernel
@@ -3511,7 +4562,7 @@ def phiT : List Nat :=
    389, 390, 391, 393, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406,
    410, 408, 410, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 423,
    424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 0, 1, 1, 1,
-   1, 1, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 439, 0, 1, 1, 1, 1, 1, 1, 1,
+   1, 1, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 439, 0, 1, 1, 1, 1, 1, 1, 1, 1,
    232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249,
    250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267,
    268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 282, 282, 283, 284, 285,
@@ -3526,30 +4577,84 @@ def phiT : List Nat :=
    1, 1, 1, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 439, 0, 1, 1, 1, 13, 14, 15,
    16, 17, 18, 439, 0, 1, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 439, 0, 1, 20,
    21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 439, 0, 1, 33, 34, 35, 36, 37, 38, 39, 40, 41,
-   42, 43, 44, 45, 46, 439, 0, 1, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
-   16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
-   39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 61, 61,
-   62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 74, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84,
-   85, 86, 87, 88, 90, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105,
-   106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123,
-   124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 141, 141,
-   142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159,
-   160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177,
-   179, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195,
-   196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 209, 209, 210, 211, 212, 213,
-   214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231,
-   232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249,
-   250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267,
-   268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 282, 282, 283, 284, 285,
-   286, 287, 288, 289, 290, 291, 292, 293, 295, 295, 296, 297, 298, 299, 300, 301, 302, 303,
-   304, 305, 306, 308, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321,
-   323, 323, 324, 325, 326, 328, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339,
-   340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357,
-   358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 370, 370, 371, 372, 373, 374, 375,
-   376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 393, 393,
-   394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 410, 408, 410, 410, 411,
-   412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429,
-   430, 431, 432, 433, 434, 435, 436, 437, 438, 439]
+   42, 43, 44, 45, 46, 439, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 232, 233, 234,
+   235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252,
+   253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270,
+   271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 282, 282, 283, 284, 285, 286, 287, 288,
+   289, 290, 291, 292, 293, 295, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306,
+   308, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 323, 323, 324,
+   325, 326, 328, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342,
+   343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360,
+   361, 362, 363, 364, 365, 366, 367, 368, 370, 370, 371, 372, 373, 374, 375, 376, 377, 378,
+   379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 393, 393, 394, 395, 396,
+   397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 410, 408, 410, 410, 411, 412, 413, 414,
+   415, 416, 417, 418, 419, 420, 421, 422, 423, 423, 436, 437, 438, 439, 0, 1, 1, 116, 117, 118,
+   119, 120, 121, 122, 123, 124, 125, 126, 127, 439, 0, 1, 109, 110, 111, 112, 113, 114, 439, 0,
+   1, 1, 1, 1, 1, 158, 159, 160, 161, 162, 163, 164, 165, 166, 439, 0, 1, 1, 1, 1, 1, 1, 1, 129,
+   130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 141, 141, 142, 143, 144, 145, 146, 147,
+   148, 149, 150, 151, 152, 153, 154, 155, 156, 439, 0, 1, 1, 1, 1, 232, 233, 234, 235, 236,
+   237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254,
+   255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272,
+   273, 274, 275, 276, 277, 278, 279, 280, 282, 282, 283, 284, 285, 286, 287, 288, 289, 290,
+   291, 292, 293, 295, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 308, 308,
+   309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 323, 323, 324, 325, 326,
+   328, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344,
+   345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362,
+   363, 364, 365, 366, 367, 368, 370, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380,
+   381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 393, 393, 394, 395, 396, 397, 398,
+   399, 400, 401, 402, 403, 404, 405, 406, 410, 408, 410, 410, 411, 412, 413, 414, 415, 416,
+   417, 418, 419, 420, 421, 422, 423, 423, 436, 437, 438, 439, 0, 1, 1, 1, 1, 1, 1, 116, 117,
+   118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 439, 0, 1, 109, 110, 111, 112, 113, 114,
+   439, 0, 1, 1, 1, 1, 1, 1, 158, 159, 160, 161, 162, 163, 164, 165, 166, 439, 0, 1, 1, 1, 1, 1,
+   1, 1, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 439, 0, 1, 1, 1, 1, 129, 130,
+   131, 132, 133, 134, 135, 136, 137, 138, 139, 141, 141, 142, 143, 144, 145, 146, 147, 148,
+   149, 150, 151, 152, 153, 154, 155, 156, 439, 0, 1, 1, 232, 233, 234, 235, 236, 237, 238, 239,
+   240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 256, 257,
+   258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275,
+   276, 277, 278, 279, 280, 282, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293,
+   295, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 308, 308, 309, 310, 311,
+   312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 323, 323, 324, 325, 326, 328, 328, 329,
+   330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347,
+   348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365,
+   366, 367, 368, 370, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383,
+   384, 385, 386, 387, 388, 389, 390, 391, 393, 393, 394, 395, 396, 397, 398, 399, 400, 401,
+   402, 403, 404, 405, 406, 410, 408, 410, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419,
+   420, 421, 422, 423, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436,
+   437, 438, 439, 0, 1, 1, 1, 1, 1, 1, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46,
+   439, 0, 1, 1, 1, 1, 1, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 439, 0, 1, 1,
+   1, 1, 1, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 439, 0, 1, 1, 1, 1, 1, 33,
+   34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 439, 0, 1, 1, 1, 1, 48, 49, 50, 51, 52,
+   53, 54, 55, 56, 57, 58, 59, 61, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 74, 74, 75,
+   76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 90, 90, 91, 92, 93, 94, 439, 0, 1, 1, 1,
+   33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 439, 0, 1, 1, 1, 1, 109, 110, 111,
+   112, 113, 114, 439, 0, 1, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 141, 141,
+   142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 439, 0, 1, 1, 1,
+   1, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 141, 141, 142, 143, 144, 145, 146,
+   147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 439, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+   26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
+   49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 61, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71,
+   72, 74, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 90, 90, 91, 92, 93, 94,
+   95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113,
+   114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131,
+   132, 133, 134, 135, 136, 137, 138, 139, 141, 141, 142, 143, 144, 145, 146, 147, 148, 149,
+   150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167,
+   168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 179, 179, 180, 181, 182, 183, 184, 185,
+   186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203,
+   204, 205, 206, 207, 209, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221,
+   222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239,
+   240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 256, 257,
+   258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275,
+   276, 277, 278, 279, 280, 282, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293,
+   295, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 308, 308, 309, 310, 311,
+   312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 323, 323, 324, 325, 326, 328, 328, 329,
+   330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347,
+   348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365,
+   366, 367, 368, 370, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383,
+   384, 385, 386, 387, 388, 389, 390, 391, 393, 393, 394, 395, 396, 397, 398, 399, 400, 401,
+   402, 403, 404, 405, 406, 410, 408, 410, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419,
+   420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437,
+   438, 439]
 -- END phi
 
 /-- The words and the locals vnode.lean's program has. -/
@@ -3573,856 +4678,1122 @@ Printed by `#eval IO.println (Tr.ofList phiT.toArray).src`. -/
 def phiTr : Tr Nat :=
   (.node (some 0) (.node (some 1) (.node (some 1) (.node (some 1) (.node (some 1) (.node (some
   244) (.node (some 276) (.node (some 340) (.node (some 166) (.node (some 124) (.node (some 410)
-  (.node (some 155) .nil .nil) (.node (some 192) .nil .nil)) (.node (some 336) (.node (some 432)
-  .nil .nil) .nil)) (.node (some 397) (.node (some 383) (.node (some 1) .nil .nil) .nil) (.node
-  (some 248) (.node (some 1) .nil .nil) .nil))) (.node (some 316) (.node (some 269) (.node (some
-  255) (.node (some 352) .nil .nil) (.node (some 320) .nil .nil)) (.node (some 1) (.node (some
-  323) .nil .nil) .nil)) (.node (some 279) (.node (some 137) (.node (some 305) .nil .nil) .nil)
-  (.node (some 376) (.node (some 64) .nil .nil) .nil)))) (.node (some 404) (.node (some 252)
-  (.node (some 134) (.node (some 1) (.node (some 288) .nil .nil) (.node (some 256) .nil .nil))
-  (.node (some 400) (.node (some 259) .nil .nil) .nil)) (.node (some 439) (.node (some 127)
-  (.node (some 241) .nil .nil) .nil) (.node (some 312) (.node (some 1) .nil .nil) .nil))) (.node
-  (some 380) (.node (some 333) (.node (some 319) (.node (some 416) .nil .nil) (.node (some 384)
-  .nil .nil)) (.node (some 41) (.node (some 387) .nil .nil) .nil)) (.node (some 343) (.node
-  (some 272) (.node (some 370) .nil .nil) .nil) (.node (some 124) (.node (some 128) .nil .nil)
-  .nil))))) (.node (some 308) (.node (some 372) (.node (some 151) (.node (some 1) (.node (some
-  123) (.node (some 256) .nil .nil) (.node (some 224) .nil .nil)) (.node (some 368) (.node (some
-  1) .nil .nil) .nil)) (.node (some 428) (.node (some 415) (.node (some 138) .nil .nil) .nil)
-  (.node (some 280) (.node (some 23) .nil .nil) .nil))) (.node (some 348) (.node (some 301)
-  (.node (some 287) (.node (some 384) .nil .nil) (.node (some 352) .nil .nil)) (.node (some 1)
-  (.node (some 355) .nil .nil) .nil)) (.node (some 311) (.node (some 240) (.node (some 337) .nil
-  .nil) .nil) (.node (some 408) (.node (some 96) .nil .nil) .nil)))) (.node (some 120) (.node
-  (some 284) (.node (some 237) (.node (some 154) (.node (some 320) .nil .nil) (.node (some 288)
-  .nil .nil)) (.node (some 431) (.node (some 291) .nil .nil) .nil)) (.node (some 247) (.node
-  (some 1) (.node (some 273) .nil .nil) .nil) (.node (some 344) (.node (some 32) .nil .nil)
-  .nil))) (.node (some 412) (.node (some 365) (.node (some 351) (.node (some 439) .nil .nil)
-  (.node (some 416) .nil .nil)) (.node (some 152) (.node (some 419) .nil .nil) .nil)) (.node
-  (some 375) (.node (some 304) (.node (some 401) .nil .nil) .nil) (.node (some 1) (.node (some
-  160) .nil .nil) .nil)))))) (.node (some 260) (.node (some 292) (.node (some 356) (.node (some
-  135) (.node (some 1) (.node (some 423) (.node (some 240) .nil .nil) (.node (some 209) .nil
-  .nil)) (.node (some 352) (.node (some 35) .nil .nil) .nil)) (.node (some 413) (.node (some
-  399) (.node (some 46) .nil .nil) .nil) (.node (some 264) (.node (some 37) .nil .nil) .nil)))
-  (.node (some 332) (.node (some 285) (.node (some 271) (.node (some 368) .nil .nil) (.node
-  (some 336) .nil .nil)) (.node (some 124) (.node (some 339) .nil .nil) .nil)) (.node (some 295)
-  (.node (some 153) (.node (some 321) .nil .nil) .nil) (.node (some 393) (.node (some 80) .nil
-  .nil) .nil)))) (.node (some 420) (.node (some 268) (.node (some 150) (.node (some 138) (.node
-  (some 304) .nil .nil) (.node (some 272) .nil .nil)) (.node (some 416) (.node (some 275) .nil
-  .nil) .nil)) (.node (some 1) (.node (some 1) (.node (some 257) .nil .nil) .nil) (.node (some
-  328) (.node (some 16) .nil .nil) .nil))) (.node (some 396) (.node (some 349) (.node (some 335)
-  (.node (some 1) .nil .nil) (.node (some 400) .nil .nil)) (.node (some 136) (.node (some 403)
-  .nil .nil) .nil)) (.node (some 359) (.node (some 288) (.node (some 385) .nil .nil) .nil)
-  (.node (some 1) (.node (some 144) .nil .nil) .nil))))) (.node (some 324) (.node (some 388)
-  (.node (some 236) (.node (some 42) (.node (some 1) (.node (some 272) .nil .nil) (.node (some
-  240) .nil .nil)) (.node (some 384) (.node (some 243) .nil .nil) .nil)) (.node (some 1) (.node
-  (some 1) (.node (some 154) .nil .nil) .nil) (.node (some 296) (.node (some 37) .nil .nil)
-  .nil))) (.node (some 364) (.node (some 317) (.node (some 303) (.node (some 400) .nil .nil)
-  (.node (some 368) .nil .nil)) (.node (some 1) (.node (some 371) .nil .nil) .nil)) (.node (some
-  328) (.node (some 256) (.node (some 353) .nil .nil) .nil) (.node (some 423) (.node (some 112)
-  .nil .nil) .nil)))) (.node (some 114) (.node (some 300) (.node (some 253) (.node (some 239)
-  (.node (some 336) .nil .nil) (.node (some 304) .nil .nil)) (.node (some 34) (.node (some 308)
-  .nil .nil) .nil)) (.node (some 263) (.node (some 45) (.node (some 289) .nil .nil) .nil) (.node
-  (some 360) (.node (some 48) .nil .nil) .nil))) (.node (some 439) (.node (some 381) (.node
-  (some 367) (.node (some 1) .nil .nil) (.node (some 432) .nil .nil)) (.node (some 232) (.node
-  (some 33) .nil .nil) .nil)) (.node (some 391) (.node (some 320) (.node (some 417) .nil .nil)
-  .nil) (.node (some 139) (.node (some 176) .nil .nil) .nil))))))) (.node (some 236) (.node
-  (some 252) (.node (some 284) (.node (some 348) (.node (some 1) (.node (some 110) (.node (some
-  415) (.node (some 232) .nil .nil) (.node (some 200) .nil .nil)) (.node (some 344) (.node (some
-  0) .nil .nil) .nil)) (.node (some 405) (.node (some 391) (.node (some 38) .nil .nil) .nil)
-  (.node (some 256) (.node (some 18) .nil .nil) .nil))) (.node (some 324) (.node (some 277)
-  (.node (some 263) (.node (some 360) .nil .nil) (.node (some 328) .nil .nil)) (.node (some 116)
-  (.node (some 331) .nil .nil) .nil)) (.node (some 287) (.node (some 145) (.node (some 313) .nil
-  .nil) .nil) (.node (some 384) (.node (some 72) .nil .nil) .nil)))) (.node (some 412) (.node
-  (some 260) (.node (some 142) (.node (some 130) (.node (some 296) .nil .nil) (.node (some 264)
-  .nil .nil)) (.node (some 408) (.node (some 267) .nil .nil) .nil)) (.node (some 1) (.node (some
-  113) (.node (some 249) .nil .nil) .nil) (.node (some 320) (.node (some 8) .nil .nil) .nil)))
-  (.node (some 388) (.node (some 341) (.node (some 328) (.node (some 423) .nil .nil) (.node
-  (some 393) .nil .nil)) (.node (some 1) (.node (some 395) .nil .nil) .nil)) (.node (some 351)
-  (.node (some 280) (.node (some 377) .nil .nil) .nil) (.node (some 110) (.node (some 136) .nil
-  .nil) .nil))))) (.node (some 316) (.node (some 380) (.node (some 1) (.node (some 34) (.node
-  (some 109) (.node (some 264) .nil .nil) (.node (some 232) .nil .nil)) (.node (some 376) (.node
-  (some 235) .nil .nil) .nil)) (.node (some 436) (.node (some 423) (.node (some 146) .nil .nil)
-  .nil) (.node (some 288) (.node (some 31) .nil .nil) .nil))) (.node (some 356) (.node (some
-  309) (.node (some 295) (.node (some 393) .nil .nil) (.node (some 360) .nil .nil)) (.node (some
-  162) (.node (some 363) .nil .nil) .nil)) (.node (some 319) (.node (some 248) (.node (some 345)
-  .nil .nil) .nil) (.node (some 416) (.node (some 104) .nil .nil) .nil)))) (.node (some 439)
-  (.node (some 292) (.node (some 245) (.node (some 1) (.node (some 328) .nil .nil) (.node (some
-  296) .nil .nil)) (.node (some 439) (.node (some 299) .nil .nil) .nil)) (.node (some 255)
-  (.node (some 37) (.node (some 282) .nil .nil) .nil) (.node (some 352) (.node (some 40) .nil
-  .nil) .nil))) (.node (some 420) (.node (some 373) (.node (some 359) (.node (some 114) .nil
-  .nil) (.node (some 424) .nil .nil)) (.node (some 1) (.node (some 438) .nil .nil) .nil)) (.node
-  (some 383) (.node (some 312) (.node (some 410) .nil .nil) .nil) (.node (some 131) (.node (some
-  168) .nil .nil) .nil)))))) (.node (some 268) (.node (some 300) (.node (some 364) (.node (some
-  143) (.node (some 161) (.node (some 1) (.node (some 248) .nil .nil) (.node (some 216) .nil
-  .nil)) (.node (some 360) (.node (some 43) .nil .nil) .nil)) (.node (some 421) (.node (some
-  410) (.node (some 130) .nil .nil) .nil) (.node (some 272) (.node (some 45) .nil .nil) .nil)))
-  (.node (some 340) (.node (some 293) (.node (some 279) (.node (some 376) .nil .nil) (.node
-  (some 344) .nil .nil)) (.node (some 110) (.node (some 347) .nil .nil) .nil)) (.node (some 303)
-  (.node (some 232) (.node (some 329) .nil .nil) .nil) (.node (some 400) (.node (some 88) .nil
-  .nil) .nil)))) (.node (some 439) (.node (some 276) (.node (some 0) (.node (some 146) (.node
-  (some 312) .nil .nil) (.node (some 280) .nil .nil)) (.node (some 423) (.node (some 283) .nil
-  .nil) .nil)) (.node (some 239) (.node (some 164) (.node (some 265) .nil .nil) .nil) (.node
-  (some 336) (.node (some 24) .nil .nil) .nil))) (.node (some 404) (.node (some 357) (.node
-  (some 343) (.node (some 120) .nil .nil) (.node (some 408) .nil .nil)) (.node (some 144) (.node
-  (some 411) .nil .nil) .nil)) (.node (some 367) (.node (some 296) (.node (some 393) .nil .nil)
-  .nil) (.node (some 162) (.node (some 152) .nil .nil) .nil))))) (.node (some 332) (.node (some
-  396) (.node (some 244) (.node (some 1) (.node (some 161) (.node (some 280) .nil .nil) (.node
-  (some 248) .nil .nil)) (.node (some 393) (.node (some 251) .nil .nil) .nil)) (.node (some 39)
-  (.node (some 119) (.node (some 233) .nil .nil) .nil) (.node (some 304) (.node (some 45) .nil
-  .nil) .nil))) (.node (some 372) (.node (some 325) (.node (some 311) (.node (some 408) .nil
-  .nil) (.node (some 376) .nil .nil)) (.node (some 33) (.node (some 379) .nil .nil) .nil))
-  (.node (some 335) (.node (some 264) (.node (some 361) .nil .nil) .nil) (.node (some 116)
-  (.node (some 120) .nil .nil) .nil)))) (.node (some 158) (.node (some 308) (.node (some 261)
-  (.node (some 247) (.node (some 344) .nil .nil) (.node (some 312) .nil .nil)) (.node (some 42)
-  (.node (some 315) .nil .nil) .nil)) (.node (some 271) (.node (some 129) (.node (some 297) .nil
-  .nil) .nil) (.node (some 368) (.node (some 56) .nil .nil) .nil))) (.node (some 116) (.node
-  (some 389) (.node (some 375) (.node (some 165) .nil .nil) .nil) (.node (some 240) (.node (some
-  41) .nil .nil) .nil)) (.node (some 399) (.node (some 328) (.node (some 424) .nil .nil) .nil)
-  (.node (some 147) (.node (some 184) .nil .nil) .nil)))))))) (.node (some 1) (.node (some 232)
-  (.node (some 248) (.node (some 280) (.node (some 344) (.node (some 1) (.node (some 439) (.node
-  (some 411) (.node (some 1) .nil .nil) (.node (some 196) .nil .nil)) (.node (some 340) (.node
-  (some 436) .nil .nil) .nil)) (.node (some 401) (.node (some 387) (.node (some 34) .nil .nil)
-  .nil) (.node (some 252) (.node (some 14) .nil .nil) .nil))) (.node (some 320) (.node (some
-  273) (.node (some 259) (.node (some 356) .nil .nil) (.node (some 324) .nil .nil)) (.node (some
-  1) (.node (some 328) .nil .nil) .nil)) (.node (some 283) (.node (some 141) (.node (some 309)
-  .nil .nil) .nil) (.node (some 380) (.node (some 68) .nil .nil) .nil)))) (.node (some 408)
-  (.node (some 256) (.node (some 138) (.node (some 1) (.node (some 292) .nil .nil) (.node (some
-  260) .nil .nil)) (.node (some 404) (.node (some 263) .nil .nil) .nil)) (.node (some 1) (.node
-  (some 109) (.node (some 245) .nil .nil) .nil) (.node (some 316) (.node (some 4) .nil .nil)
-  .nil))) (.node (some 384) (.node (some 337) (.node (some 323) (.node (some 420) .nil .nil)
-  (.node (some 388) .nil .nil)) (.node (some 45) (.node (some 391) .nil .nil) .nil)) (.node
-  (some 347) (.node (some 276) (.node (some 373) .nil .nil) .nil) (.node (some 439) (.node (some
-  132) .nil .nil) .nil))))) (.node (some 312) (.node (some 376) (.node (some 155) (.node (some
-  1) (.node (some 127) (.node (some 260) .nil .nil) (.node (some 228) .nil .nil)) (.node (some
-  372) (.node (some 1) .nil .nil) .nil)) (.node (some 432) (.node (some 419) (.node (some 142)
-  .nil .nil) .nil) (.node (some 284) (.node (some 27) .nil .nil) .nil))) (.node (some 352)
-  (.node (some 305) (.node (some 291) (.node (some 388) .nil .nil) (.node (some 356) .nil .nil))
-  (.node (some 158) (.node (some 359) .nil .nil) .nil)) (.node (some 315) (.node (some 244)
-  (.node (some 341) .nil .nil) .nil) (.node (some 412) (.node (some 100) .nil .nil) .nil))))
-  (.node (some 124) (.node (some 288) (.node (some 241) (.node (some 0) (.node (some 324) .nil
-  .nil) (.node (some 292) .nil .nil)) (.node (some 435) (.node (some 295) .nil .nil) .nil))
-  (.node (some 251) (.node (some 33) (.node (some 277) .nil .nil) .nil) (.node (some 348) (.node
-  (some 36) .nil .nil) .nil))) (.node (some 416) (.node (some 370) (.node (some 355) (.node
-  (some 110) .nil .nil) (.node (some 420) .nil .nil)) (.node (some 156) (.node (some 423) .nil
-  .nil) .nil)) (.node (some 379) (.node (some 308) (.node (some 405) .nil .nil) .nil) (.node
-  (some 1) (.node (some 164) .nil .nil) .nil)))))) (.node (some 264) (.node (some 296) (.node
-  (some 360) (.node (some 139) (.node (some 1) (.node (some 438) (.node (some 244) .nil .nil)
-  (.node (some 212) .nil .nil)) (.node (some 356) (.node (some 39) .nil .nil) .nil)) (.node
-  (some 417) (.node (some 403) (.node (some 1) .nil .nil) .nil) (.node (some 268) (.node (some
-  41) .nil .nil) .nil))) (.node (some 336) (.node (some 289) (.node (some 275) (.node (some 372)
-  .nil .nil) (.node (some 340) .nil .nil)) (.node (some 439) (.node (some 343) .nil .nil) .nil))
-  (.node (some 299) (.node (some 439) (.node (some 325) .nil .nil) .nil) (.node (some 396)
-  (.node (some 84) .nil .nil) .nil)))) (.node (some 423) (.node (some 272) (.node (some 154)
-  (.node (some 142) (.node (some 308) .nil .nil) (.node (some 276) .nil .nil)) (.node (some 420)
-  (.node (some 279) .nil .nil) .nil)) (.node (some 235) (.node (some 160) (.node (some 261) .nil
-  .nil) .nil) (.node (some 332) (.node (some 20) .nil .nil) .nil))) (.node (some 400) (.node
-  (some 353) (.node (some 339) (.node (some 116) .nil .nil) (.node (some 404) .nil .nil)) (.node
-  (some 141) (.node (some 410) .nil .nil) .nil)) (.node (some 363) (.node (some 292) (.node
-  (some 389) .nil .nil) .nil) (.node (some 158) (.node (some 148) .nil .nil) .nil))))) (.node
-  (some 328) (.node (some 393) (.node (some 240) (.node (some 46) (.node (some 1) (.node (some
-  276) .nil .nil) (.node (some 244) .nil .nil)) (.node (some 388) (.node (some 247) .nil .nil)
-  .nil)) (.node (some 35) (.node (some 1) (.node (some 0) .nil .nil) .nil) (.node (some 300)
-  (.node (some 41) .nil .nil) .nil))) (.node (some 368) (.node (some 321) (.node (some 308)
-  (.node (some 404) .nil .nil) (.node (some 372) .nil .nil)) (.node (some 1) (.node (some 375)
-  .nil .nil) .nil)) (.node (some 331) (.node (some 260) (.node (some 357) .nil .nil) .nil)
-  (.node (some 439) (.node (some 116) .nil .nil) .nil)))) (.node (some 1) (.node (some 304)
-  (.node (some 257) (.node (some 243) (.node (some 340) .nil .nil) (.node (some 308) .nil .nil))
-  (.node (some 38) (.node (some 311) .nil .nil) .nil)) (.node (some 267) (.node (some 1) (.node
-  (some 293) .nil .nil) .nil) (.node (some 364) (.node (some 52) .nil .nil) .nil))) (.node (some
-  1) (.node (some 385) (.node (some 371) (.node (some 161) .nil .nil) (.node (some 436) .nil
-  .nil)) (.node (some 236) (.node (some 37) .nil .nil) .nil)) (.node (some 395) (.node (some
-  324) (.node (some 421) .nil .nil) .nil) (.node (some 143) (.node (some 180) .nil .nil)
-  .nil))))))) (.node (some 240) (.node (some 256) (.node (some 288) (.node (some 352) (.node
-  (some 131) (.node (some 114) (.node (some 419) (.node (some 236) .nil .nil) (.node (some 204)
-  .nil .nil)) (.node (some 348) (.node (some 1) .nil .nil) .nil)) (.node (some 410) (.node (some
-  395) (.node (some 42) .nil .nil) .nil) (.node (some 260) (.node (some 33) .nil .nil) .nil)))
-  (.node (some 328) (.node (some 282) (.node (some 267) (.node (some 364) .nil .nil) (.node
-  (some 332) .nil .nil)) (.node (some 120) (.node (some 335) .nil .nil) .nil)) (.node (some 291)
-  (.node (some 149) (.node (some 317) .nil .nil) .nil) (.node (some 388) (.node (some 76) .nil
-  .nil) .nil)))) (.node (some 416) (.node (some 264) (.node (some 146) (.node (some 134) (.node
-  (some 300) .nil .nil) (.node (some 268) .nil .nil)) (.node (some 412) (.node (some 271) .nil
-  .nil) .nil)) (.node (some 1) (.node (some 1) (.node (some 253) .nil .nil) .nil) (.node (some
-  324) (.node (some 12) .nil .nil) .nil))) (.node (some 393) (.node (some 345) (.node (some 331)
-  (.node (some 439) .nil .nil) (.node (some 396) .nil .nil)) (.node (some 132) (.node (some 399)
-  .nil .nil) .nil)) (.node (some 355) (.node (some 284) (.node (some 381) .nil .nil) .nil)
-  (.node (some 114) (.node (some 141) .nil .nil) .nil))))) (.node (some 320) (.node (some 384)
-  (.node (some 232) (.node (some 38) (.node (some 113) (.node (some 268) .nil .nil) (.node (some
-  236) .nil .nil)) (.node (some 380) (.node (some 239) .nil .nil) .nil)) (.node (some 0) (.node
-  (some 438) (.node (some 150) .nil .nil) .nil) (.node (some 292) (.node (some 33) .nil .nil)
-  .nil))) (.node (some 360) (.node (some 313) (.node (some 299) (.node (some 396) .nil .nil)
-  (.node (some 364) .nil .nil)) (.node (some 166) (.node (some 367) .nil .nil) .nil)) (.node
-  (some 323) (.node (some 252) (.node (some 349) .nil .nil) .nil) (.node (some 420) (.node (some
-  108) .nil .nil) .nil)))) (.node (some 110) (.node (some 296) (.node (some 249) (.node (some
-  235) (.node (some 332) .nil .nil) (.node (some 300) .nil .nil)) (.node (some 1) (.node (some
-  303) .nil .nil) .nil)) (.node (some 259) (.node (some 41) (.node (some 285) .nil .nil) .nil)
-  (.node (some 356) (.node (some 44) .nil .nil) .nil))) (.node (some 423) (.node (some 377)
-  (.node (some 363) (.node (some 1) .nil .nil) (.node (some 428) .nil .nil)) (.node (some 1)
-  (.node (some 1) .nil .nil) .nil)) (.node (some 387) (.node (some 316) (.node (some 413) .nil
-  .nil) .nil) (.node (some 135) (.node (some 172) .nil .nil) .nil)))))) (.node (some 272) (.node
-  (some 304) (.node (some 368) (.node (some 147) (.node (some 165) (.node (some 119) (.node
-  (some 252) .nil .nil) (.node (some 220) .nil .nil)) (.node (some 364) (.node (some 439) .nil
-  .nil) .nil)) (.node (some 424) (.node (some 411) (.node (some 134) .nil .nil) .nil) (.node
-  (some 276) (.node (some 1) .nil .nil) .nil))) (.node (some 344) (.node (some 297) (.node (some
-  283) (.node (some 380) .nil .nil) (.node (some 348) .nil .nil)) (.node (some 114) (.node (some
-  351) .nil .nil) .nil)) (.node (some 308) (.node (some 236) (.node (some 333) .nil .nil) .nil)
-  (.node (some 404) (.node (some 92) .nil .nil) .nil)))) (.node (some 116) (.node (some 280)
-  (.node (some 233) (.node (some 150) (.node (some 316) .nil .nil) (.node (some 284) .nil .nil))
-  (.node (some 427) (.node (some 287) .nil .nil) .nil)) (.node (some 243) (.node (some 0) (.node
-  (some 269) .nil .nil) .nil) (.node (some 340) (.node (some 28) .nil .nil) .nil))) (.node (some
-  408) (.node (some 361) (.node (some 347) (.node (some 124) .nil .nil) (.node (some 412) .nil
-  .nil)) (.node (some 148) (.node (some 415) .nil .nil) .nil)) (.node (some 371) (.node (some
-  300) (.node (some 397) .nil .nil) .nil) (.node (some 166) (.node (some 156) .nil .nil)
-  .nil))))) (.node (some 336) (.node (some 400) (.node (some 248) (.node (some 130) (.node (some
-  165) (.node (some 284) .nil .nil) (.node (some 252) .nil .nil)) (.node (some 396) (.node (some
-  255) .nil .nil) .nil)) (.node (some 43) (.node (some 123) (.node (some 237) .nil .nil) .nil)
-  (.node (some 308) (.node (some 1) .nil .nil) .nil))) (.node (some 376) (.node (some 329)
-  (.node (some 315) (.node (some 412) .nil .nil) (.node (some 380) .nil .nil)) (.node (some 37)
-  (.node (some 383) .nil .nil) .nil)) (.node (some 339) (.node (some 268) (.node (some 365) .nil
-  .nil) .nil) (.node (some 120) (.node (some 124) .nil .nil) .nil)))) (.node (some 162) (.node
-  (some 312) (.node (some 265) (.node (some 251) (.node (some 348) .nil .nil) (.node (some 316)
-  .nil .nil)) (.node (some 46) (.node (some 319) .nil .nil) .nil)) (.node (some 275) (.node
-  (some 133) (.node (some 301) .nil .nil) .nil) (.node (some 372) (.node (some 61) .nil .nil)
-  .nil))) (.node (some 120) (.node (some 393) (.node (some 379) (.node (some 1) .nil .nil) .nil)
-  (.node (some 244) (.node (some 45) .nil .nil) .nil)) (.node (some 403) (.node (some 332)
-  (.node (some 428) .nil .nil) .nil) (.node (some 151) (.node (some 188) .nil .nil)
-  .nil))))))))) (.node (some 1) (.node (some 1) (.node (some 1) (.node (some 246) (.node (some
+  (.node (some 155) (.node (some 165) .nil .nil) .nil) (.node (some 411) .nil .nil)) (.node
+  (some 336) (.node (some 432) .nil .nil) (.node (some 340) .nil .nil))) (.node (some 397)
+  (.node (some 383) (.node (some 1) (.node (some 421) .nil .nil) .nil) (.node (some 387) .nil
+  .nil)) (.node (some 248) (.node (some 0) .nil .nil) (.node (some 46) .nil .nil)))) (.node
+  (some 316) (.node (some 269) (.node (some 255) (.node (some 352) (.node (some 293) .nil .nil)
+  .nil) (.node (some 259) .nil .nil)) (.node (some 1) (.node (some 323) .nil .nil) (.node (some
+  1) .nil .nil))) (.node (some 279) (.node (some 137) (.node (some 305) .nil .nil) (.node (some
+  141) .nil .nil)) (.node (some 376) (.node (some 283) .nil .nil) (.node (some 37) .nil
+  .nil))))) (.node (some 404) (.node (some 252) (.node (some 134) (.node (some 1) (.node (some
+  288) (.node (some 229) .nil .nil) .nil) (.node (some 1) .nil .nil)) (.node (some 400) (.node
+  (some 258) .nil .nil) (.node (some 404) .nil .nil))) (.node (some 439) (.node (some 127)
+  (.node (some 241) .nil .nil) (.node (some 109) .nil .nil)) (.node (some 312) (.node (some 1)
+  .nil .nil) (.node (some 143) .nil .nil)))) (.node (some 380) (.node (some 333) (.node (some
+  319) (.node (some 416) (.node (some 357) .nil .nil) .nil) (.node (some 323) .nil .nil)) (.node
+  (some 41) (.node (some 386) .nil .nil) (.node (some 49) .nil .nil))) (.node (some 343) (.node
+  (some 272) (.node (some 370) .nil .nil) (.node (some 276) .nil .nil)) (.node (some 124) (.node
+  (some 347) .nil .nil) (.node (some 101) .nil .nil)))))) (.node (some 308) (.node (some 372)
+  (.node (some 151) (.node (some 1) (.node (some 123) (.node (some 256) (.node (some 197) .nil
+  .nil) .nil) (.node (some 127) .nil .nil)) (.node (some 368) (.node (some 1) .nil .nil) (.node
+  (some 372) .nil .nil))) (.node (some 428) (.node (some 415) (.node (some 138) .nil .nil)
+  (.node (some 419) .nil .nil)) (.node (some 280) (.node (some 22) .nil .nil) (.node (some 145)
+  .nil .nil)))) (.node (some 348) (.node (some 301) (.node (some 287) (.node (some 384) (.node
+  (some 325) .nil .nil) .nil) (.node (some 291) .nil .nil)) (.node (some 1) (.node (some 354)
+  .nil .nil) (.node (some 43) .nil .nil))) (.node (some 311) (.node (some 240) (.node (some 337)
+  .nil .nil) (.node (some 244) .nil .nil)) (.node (some 408) (.node (some 315) .nil .nil) (.node
+  (some 69) .nil .nil))))) (.node (some 120) (.node (some 284) (.node (some 237) (.node (some
+  154) (.node (some 320) (.node (some 261) .nil .nil) .nil) (.node (some 0) .nil .nil)) (.node
+  (some 431) (.node (some 290) .nil .nil) (.node (some 435) .nil .nil))) (.node (some 247)
+  (.node (some 1) (.node (some 273) .nil .nil) (.node (some 33) .nil .nil)) (.node (some 344)
+  (.node (some 251) .nil .nil) (.node (some 5) .nil .nil)))) (.node (some 412) (.node (some 365)
+  (.node (some 351) (.node (some 439) (.node (some 389) .nil .nil) .nil) (.node (some 355) .nil
+  .nil)) (.node (some 152) (.node (some 418) .nil .nil) (.node (some 81) .nil .nil))) (.node
+  (some 375) (.node (some 304) (.node (some 401) .nil .nil) (.node (some 308) .nil .nil)) (.node
+  (some 1) (.node (some 379) .nil .nil) (.node (some 133) .nil .nil))))))) (.node (some 260)
+  (.node (some 292) (.node (some 356) (.node (some 135) (.node (some 1) (.node (some 423) (.node
+  (some 240) (.node (some 181) .nil .nil) .nil) (.node (some 438) .nil .nil)) (.node (some 352)
+  (.node (some 35) .nil .nil) (.node (some 356) .nil .nil))) (.node (some 413) (.node (some 399)
+  (.node (some 46) (.node (some 437) .nil .nil) .nil) (.node (some 403) .nil .nil)) (.node (some
+  264) (.node (some 36) .nil .nil) (.node (some 129) .nil .nil)))) (.node (some 332) (.node
+  (some 285) (.node (some 271) (.node (some 368) (.node (some 309) .nil .nil) .nil) (.node (some
+  275) .nil .nil)) (.node (some 124) (.node (some 338) .nil .nil) (.node (some 0) .nil .nil)))
+  (.node (some 295) (.node (some 153) (.node (some 321) .nil .nil) (.node (some 439) .nil .nil))
+  (.node (some 393) (.node (some 299) .nil .nil) (.node (some 53) .nil .nil))))) (.node (some
+  420) (.node (some 268) (.node (some 150) (.node (some 138) (.node (some 304) (.node (some 245)
+  .nil .nil) .nil) (.node (some 142) .nil .nil)) (.node (some 416) (.node (some 274) .nil .nil)
+  (.node (some 420) .nil .nil))) (.node (some 1) (.node (some 1) (.node (some 257) .nil .nil)
+  (.node (some 160) .nil .nil)) (.node (some 328) (.node (some 235) .nil .nil) (.node (some 1)
+  .nil .nil)))) (.node (some 396) (.node (some 349) (.node (some 335) (.node (some 1) (.node
+  (some 373) .nil .nil) .nil) (.node (some 339) .nil .nil)) (.node (some 136) (.node (some 402)
+  .nil .nil) (.node (some 65) .nil .nil))) (.node (some 359) (.node (some 288) (.node (some 385)
+  .nil .nil) (.node (some 292) .nil .nil)) (.node (some 1) (.node (some 363) .nil .nil) (.node
+  (some 117) .nil .nil)))))) (.node (some 324) (.node (some 388) (.node (some 236) (.node (some
+  42) (.node (some 1) (.node (some 272) (.node (some 213) .nil .nil) .nil) (.node (some 1) .nil
+  .nil)) (.node (some 384) (.node (some 242) .nil .nil) (.node (some 388) .nil .nil))) (.node
+  (some 1) (.node (some 1) (.node (some 154) .nil .nil) (.node (some 1) .nil .nil)) (.node (some
+  296) (.node (some 36) .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 364) (.node (some
+  317) (.node (some 303) (.node (some 400) (.node (some 341) .nil .nil) .nil) (.node (some 308)
+  .nil .nil)) (.node (some 1) (.node (some 370) .nil .nil) (.node (some 38) .nil .nil))) (.node
+  (some 328) (.node (some 256) (.node (some 353) .nil .nil) (.node (some 260) .nil .nil)) (.node
+  (some 423) (.node (some 331) .nil .nil) (.node (some 85) .nil .nil))))) (.node (some 114)
+  (.node (some 300) (.node (some 253) (.node (some 239) (.node (some 336) (.node (some 277) .nil
+  .nil) .nil) (.node (some 243) .nil .nil)) (.node (some 34) (.node (some 306) .nil .nil) (.node
+  (some 37) .nil .nil))) (.node (some 263) (.node (some 45) (.node (some 289) .nil .nil) (.node
+  (some 1) .nil .nil)) (.node (some 360) (.node (some 267) .nil .nil) (.node (some 21) .nil
+  .nil)))) (.node (some 439) (.node (some 381) (.node (some 367) (.node (some 1) (.node (some
+  405) .nil .nil) .nil) (.node (some 371) .nil .nil)) (.node (some 232) (.node (some 1) .nil
+  .nil) (.node (some 1) .nil .nil))) (.node (some 391) (.node (some 320) (.node (some 417) .nil
+  .nil) (.node (some 324) .nil .nil)) (.node (some 139) (.node (some 395) .nil .nil) (.node
+  (some 149) .nil .nil)))))))) (.node (some 236) (.node (some 252) (.node (some 284) (.node
+  (some 348) (.node (some 1) (.node (some 110) (.node (some 415) (.node (some 232) (.node (some
+  173) .nil .nil) .nil) (.node (some 419) .nil .nil)) (.node (some 344) (.node (some 0) .nil
+  .nil) (.node (some 348) .nil .nil))) (.node (some 405) (.node (some 391) (.node (some 38)
+  (.node (some 429) .nil .nil) .nil) (.node (some 395) .nil .nil)) (.node (some 256) (.node
+  (some 17) .nil .nil) (.node (some 110) .nil .nil)))) (.node (some 324) (.node (some 277)
+  (.node (some 263) (.node (some 360) (.node (some 301) .nil .nil) .nil) (.node (some 267) .nil
+  .nil)) (.node (some 116) (.node (some 330) .nil .nil) (.node (some 40) .nil .nil))) (.node
+  (some 287) (.node (some 145) (.node (some 313) .nil .nil) (.node (some 149) .nil .nil)) (.node
+  (some 384) (.node (some 291) .nil .nil) (.node (some 45) .nil .nil))))) (.node (some 412)
+  (.node (some 260) (.node (some 142) (.node (some 130) (.node (some 296) (.node (some 237) .nil
+  .nil) .nil) (.node (some 134) .nil .nil)) (.node (some 408) (.node (some 266) .nil .nil)
+  (.node (some 412) .nil .nil))) (.node (some 1) (.node (some 113) (.node (some 249) .nil .nil)
+  (.node (some 1) .nil .nil)) (.node (some 320) (.node (some 1) .nil .nil) (.node (some 151)
+  .nil .nil)))) (.node (some 388) (.node (some 341) (.node (some 328) (.node (some 423) (.node
+  (some 365) .nil .nil) .nil) (.node (some 331) .nil .nil)) (.node (some 1) (.node (some 394)
+  .nil .nil) (.node (some 57) .nil .nil))) (.node (some 351) (.node (some 280) (.node (some 377)
+  .nil .nil) (.node (some 284) .nil .nil)) (.node (some 110) (.node (some 355) .nil .nil) (.node
+  (some 109) .nil .nil)))))) (.node (some 316) (.node (some 380) (.node (some 1) (.node (some
+  34) (.node (some 109) (.node (some 264) (.node (some 205) .nil .nil) .nil) (.node (some 113)
+  .nil .nil)) (.node (some 376) (.node (some 234) .nil .nil) (.node (some 380) .nil .nil)))
+  (.node (some 436) (.node (some 423) (.node (some 146) .nil .nil) (.node (some 438) .nil .nil))
+  (.node (some 288) (.node (some 30) .nil .nil) (.node (some 153) .nil .nil)))) (.node (some
+  356) (.node (some 309) (.node (some 295) (.node (some 393) (.node (some 333) .nil .nil) .nil)
+  (.node (some 299) .nil .nil)) (.node (some 162) (.node (some 362) .nil .nil) (.node (some 1)
+  .nil .nil))) (.node (some 319) (.node (some 248) (.node (some 345) .nil .nil) (.node (some
+  252) .nil .nil)) (.node (some 416) (.node (some 323) .nil .nil) (.node (some 77) .nil
+  .nil))))) (.node (some 439) (.node (some 292) (.node (some 245) (.node (some 1) (.node (some
+  328) (.node (some 269) .nil .nil) .nil) (.node (some 235) .nil .nil)) (.node (some 439) (.node
+  (some 298) .nil .nil) (.node (some 1) .nil .nil))) (.node (some 255) (.node (some 37) (.node
+  (some 282) .nil .nil) (.node (some 41) .nil .nil)) (.node (some 352) (.node (some 259) .nil
+  .nil) (.node (some 13) .nil .nil)))) (.node (some 420) (.node (some 373) (.node (some 359)
+  (.node (some 114) (.node (some 397) .nil .nil) .nil) (.node (some 363) .nil .nil)) (.node
+  (some 1) (.node (some 437) .nil .nil) (.node (some 90) .nil .nil))) (.node (some 383) (.node
+  (some 312) (.node (some 410) .nil .nil) (.node (some 316) .nil .nil)) (.node (some 131) (.node
+  (some 387) .nil .nil) (.node (some 141) .nil .nil))))))) (.node (some 268) (.node (some 300)
+  (.node (some 364) (.node (some 143) (.node (some 161) (.node (some 1) (.node (some 248) (.node
+  (some 189) .nil .nil) .nil) (.node (some 119) .nil .nil)) (.node (some 360) (.node (some 43)
+  .nil .nil) (.node (some 364) .nil .nil))) (.node (some 421) (.node (some 410) (.node (some
+  130) .nil .nil) (.node (some 411) .nil .nil)) (.node (some 272) (.node (some 44) .nil .nil)
+  (.node (some 137) .nil .nil)))) (.node (some 340) (.node (some 293) (.node (some 279) (.node
+  (some 376) (.node (some 317) .nil .nil) .nil) (.node (some 283) .nil .nil)) (.node (some 110)
+  (.node (some 346) .nil .nil) (.node (some 35) .nil .nil))) (.node (some 303) (.node (some 232)
+  (.node (some 329) .nil .nil) (.node (some 236) .nil .nil)) (.node (some 400) (.node (some 308)
+  .nil .nil) (.node (some 61) .nil .nil))))) (.node (some 439) (.node (some 276) (.node (some 0)
+  (.node (some 146) (.node (some 312) (.node (some 253) .nil .nil) .nil) (.node (some 150) .nil
+  .nil)) (.node (some 423) (.node (some 282) .nil .nil) (.node (some 427) .nil .nil))) (.node
+  (some 239) (.node (some 164) (.node (some 265) .nil .nil) (.node (some 0) .nil .nil)) (.node
+  (some 336) (.node (some 243) .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 404) (.node
+  (some 357) (.node (some 343) (.node (some 120) (.node (some 381) .nil .nil) .nil) (.node (some
+  347) .nil .nil)) (.node (some 144) (.node (some 410) .nil .nil) (.node (some 74) .nil .nil)))
+  (.node (some 367) (.node (some 296) (.node (some 393) .nil .nil) (.node (some 300) .nil .nil))
+  (.node (some 162) (.node (some 371) .nil .nil) (.node (some 125) .nil .nil)))))) (.node (some
+  332) (.node (some 396) (.node (some 244) (.node (some 1) (.node (some 161) (.node (some 280)
+  (.node (some 221) .nil .nil) .nil) (.node (some 165) .nil .nil)) (.node (some 393) (.node
+  (some 250) .nil .nil) (.node (some 396) .nil .nil))) (.node (some 39) (.node (some 119) (.node
+  (some 233) .nil .nil) (.node (some 123) .nil .nil)) (.node (some 304) (.node (some 44) .nil
+  .nil) (.node (some 135) .nil .nil)))) (.node (some 372) (.node (some 325) (.node (some 311)
+  (.node (some 408) (.node (some 349) .nil .nil) .nil) (.node (some 315) .nil .nil)) (.node
+  (some 33) (.node (some 378) .nil .nil) (.node (some 46) .nil .nil))) (.node (some 335) (.node
+  (some 264) (.node (some 361) .nil .nil) (.node (some 268) .nil .nil)) (.node (some 116) (.node
+  (some 339) .nil .nil) (.node (some 93) .nil .nil))))) (.node (some 158) (.node (some 308)
+  (.node (some 261) (.node (some 247) (.node (some 344) (.node (some 285) .nil .nil) .nil)
+  (.node (some 251) .nil .nil)) (.node (some 42) (.node (some 314) .nil .nil) (.node (some 45)
+  .nil .nil))) (.node (some 271) (.node (some 129) (.node (some 297) .nil .nil) (.node (some
+  133) .nil .nil)) (.node (some 368) (.node (some 275) .nil .nil) (.node (some 29) .nil .nil))))
+  (.node (some 116) (.node (some 389) (.node (some 375) (.node (some 165) (.node (some 413) .nil
+  .nil) .nil) (.node (some 379) .nil .nil)) (.node (some 240) (.node (some 40) .nil .nil) (.node
+  (some 38) .nil .nil))) (.node (some 399) (.node (some 328) (.node (some 424) .nil .nil) (.node
+  (some 332) .nil .nil)) (.node (some 147) (.node (some 403) .nil .nil) (.node (some 157) .nil
+  .nil))))))))) (.node (some 1) (.node (some 232) (.node (some 248) (.node (some 280) (.node
+  (some 344) (.node (some 1) (.node (some 439) (.node (some 411) (.node (some 1) (.node (some
+  169) .nil .nil) .nil) (.node (some 415) .nil .nil)) (.node (some 340) (.node (some 436) .nil
+  .nil) (.node (some 344) .nil .nil))) (.node (some 401) (.node (some 387) (.node (some 34)
+  (.node (some 425) .nil .nil) .nil) (.node (some 391) .nil .nil)) (.node (some 252) (.node
+  (some 13) .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 320) (.node (some 273) (.node
+  (some 259) (.node (some 356) (.node (some 297) .nil .nil) .nil) (.node (some 263) .nil .nil))
+  (.node (some 1) (.node (some 326) .nil .nil) (.node (some 36) .nil .nil))) (.node (some 283)
+  (.node (some 141) (.node (some 309) .nil .nil) (.node (some 145) .nil .nil)) (.node (some 380)
+  (.node (some 287) .nil .nil) (.node (some 41) .nil .nil))))) (.node (some 408) (.node (some
+  256) (.node (some 138) (.node (some 1) (.node (some 292) (.node (some 233) .nil .nil) .nil)
+  (.node (some 130) .nil .nil)) (.node (some 404) (.node (some 262) .nil .nil) (.node (some 408)
+  .nil .nil))) (.node (some 1) (.node (some 109) (.node (some 245) .nil .nil) (.node (some 113)
+  .nil .nil)) (.node (some 316) (.node (some 1) .nil .nil) (.node (some 147) .nil .nil))))
+  (.node (some 384) (.node (some 337) (.node (some 323) (.node (some 420) (.node (some 361) .nil
+  .nil) .nil) (.node (some 328) .nil .nil)) (.node (some 45) (.node (some 390) .nil .nil) (.node
+  (some 53) .nil .nil))) (.node (some 347) (.node (some 276) (.node (some 373) .nil .nil) (.node
+  (some 280) .nil .nil)) (.node (some 439) (.node (some 351) .nil .nil) (.node (some 105) .nil
+  .nil)))))) (.node (some 312) (.node (some 376) (.node (some 155) (.node (some 1) (.node (some
+  127) (.node (some 260) (.node (some 201) .nil .nil) .nil) (.node (some 109) .nil .nil)) (.node
+  (some 372) (.node (some 1) .nil .nil) (.node (some 376) .nil .nil))) (.node (some 432) (.node
+  (some 419) (.node (some 142) .nil .nil) (.node (some 423) .nil .nil)) (.node (some 284) (.node
+  (some 26) .nil .nil) (.node (some 149) .nil .nil)))) (.node (some 352) (.node (some 305)
+  (.node (some 291) (.node (some 388) (.node (some 329) .nil .nil) .nil) (.node (some 295) .nil
+  .nil)) (.node (some 158) (.node (some 358) .nil .nil) (.node (some 439) .nil .nil))) (.node
+  (some 315) (.node (some 244) (.node (some 341) .nil .nil) (.node (some 248) .nil .nil)) (.node
+  (some 412) (.node (some 319) .nil .nil) (.node (some 74) .nil .nil))))) (.node (some 124)
+  (.node (some 288) (.node (some 241) (.node (some 0) (.node (some 324) (.node (some 265) .nil
+  .nil) .nil) (.node (some 1) .nil .nil)) (.node (some 435) (.node (some 295) .nil .nil) (.node
+  (some 439) .nil .nil))) (.node (some 251) (.node (some 33) (.node (some 277) .nil .nil) (.node
+  (some 37) .nil .nil)) (.node (some 348) (.node (some 255) .nil .nil) (.node (some 9) .nil
+  .nil)))) (.node (some 416) (.node (some 370) (.node (some 355) (.node (some 110) (.node (some
+  393) .nil .nil) .nil) (.node (some 359) .nil .nil)) (.node (some 156) (.node (some 422) .nil
+  .nil) (.node (some 85) .nil .nil))) (.node (some 379) (.node (some 308) (.node (some 405) .nil
+  .nil) (.node (some 312) .nil .nil)) (.node (some 1) (.node (some 383) .nil .nil) (.node (some
+  137) .nil .nil))))))) (.node (some 264) (.node (some 296) (.node (some 360) (.node (some 139)
+  (.node (some 1) (.node (some 438) (.node (some 244) (.node (some 185) .nil .nil) .nil) (.node
+  (some 1) .nil .nil)) (.node (some 356) (.node (some 39) .nil .nil) (.node (some 360) .nil
+  .nil))) (.node (some 417) (.node (some 403) (.node (some 1) .nil .nil) (.node (some 410) .nil
+  .nil)) (.node (some 268) (.node (some 40) .nil .nil) (.node (some 133) .nil .nil)))) (.node
+  (some 336) (.node (some 289) (.node (some 275) (.node (some 372) (.node (some 313) .nil .nil)
+  .nil) (.node (some 279) .nil .nil)) (.node (some 439) (.node (some 342) .nil .nil) (.node
+  (some 1) .nil .nil))) (.node (some 299) (.node (some 439) (.node (some 325) .nil .nil) (.node
+  (some 232) .nil .nil)) (.node (some 396) (.node (some 303) .nil .nil) (.node (some 57) .nil
+  .nil))))) (.node (some 423) (.node (some 272) (.node (some 154) (.node (some 142) (.node (some
+  308) (.node (some 249) .nil .nil) .nil) (.node (some 146) .nil .nil)) (.node (some 420) (.node
+  (some 278) .nil .nil) (.node (some 423) .nil .nil))) (.node (some 235) (.node (some 160)
+  (.node (some 261) .nil .nil) (.node (some 164) .nil .nil)) (.node (some 332) (.node (some 239)
+  .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 400) (.node (some 353) (.node (some 339)
+  (.node (some 116) (.node (some 377) .nil .nil) .nil) (.node (some 343) .nil .nil)) (.node
+  (some 141) (.node (some 406) .nil .nil) (.node (some 69) .nil .nil))) (.node (some 363) (.node
+  (some 292) (.node (some 389) .nil .nil) (.node (some 296) .nil .nil)) (.node (some 158) (.node
+  (some 367) .nil .nil) (.node (some 121) .nil .nil)))))) (.node (some 328) (.node (some 393)
+  (.node (some 240) (.node (some 46) (.node (some 1) (.node (some 276) (.node (some 217) .nil
+  .nil) .nil) (.node (some 161) .nil .nil)) (.node (some 388) (.node (some 246) .nil .nil)
+  (.node (some 393) .nil .nil))) (.node (some 35) (.node (some 1) (.node (some 0) .nil .nil)
+  (.node (some 119) .nil .nil)) (.node (some 300) (.node (some 40) .nil .nil) (.node (some 131)
+  .nil .nil)))) (.node (some 368) (.node (some 321) (.node (some 308) (.node (some 404) (.node
+  (some 345) .nil .nil) .nil) (.node (some 311) .nil .nil)) (.node (some 1) (.node (some 374)
+  .nil .nil) (.node (some 42) .nil .nil))) (.node (some 331) (.node (some 260) (.node (some 357)
+  .nil .nil) (.node (some 264) .nil .nil)) (.node (some 439) (.node (some 335) .nil .nil) (.node
+  (some 90) .nil .nil))))) (.node (some 1) (.node (some 304) (.node (some 257) (.node (some 243)
+  (.node (some 340) (.node (some 282) .nil .nil) .nil) (.node (some 247) .nil .nil)) (.node
+  (some 38) (.node (some 310) .nil .nil) (.node (some 41) .nil .nil))) (.node (some 267) (.node
+  (some 1) (.node (some 293) .nil .nil) (.node (some 129) .nil .nil)) (.node (some 364) (.node
+  (some 271) .nil .nil) (.node (some 25) .nil .nil)))) (.node (some 1) (.node (some 385) (.node
+  (some 371) (.node (some 161) (.node (some 410) .nil .nil) .nil) (.node (some 375) .nil .nil))
+  (.node (some 236) (.node (some 36) .nil .nil) (.node (some 34) .nil .nil))) (.node (some 395)
+  (.node (some 324) (.node (some 421) .nil .nil) (.node (some 328) .nil .nil)) (.node (some 143)
+  (.node (some 399) .nil .nil) (.node (some 153) .nil .nil)))))))) (.node (some 240) (.node
+  (some 256) (.node (some 288) (.node (some 352) (.node (some 131) (.node (some 114) (.node
+  (some 419) (.node (some 236) (.node (some 177) .nil .nil) .nil) (.node (some 423) .nil .nil))
+  (.node (some 348) (.node (some 1) .nil .nil) (.node (some 352) .nil .nil))) (.node (some 410)
+  (.node (some 395) (.node (some 42) (.node (some 433) .nil .nil) .nil) (.node (some 399) .nil
+  .nil)) (.node (some 260) (.node (some 1) .nil .nil) (.node (some 114) .nil .nil)))) (.node
+  (some 328) (.node (some 282) (.node (some 267) (.node (some 364) (.node (some 305) .nil .nil)
+  .nil) (.node (some 271) .nil .nil)) (.node (some 120) (.node (some 334) .nil .nil) (.node
+  (some 44) .nil .nil))) (.node (some 291) (.node (some 149) (.node (some 317) .nil .nil) (.node
+  (some 153) .nil .nil)) (.node (some 388) (.node (some 295) .nil .nil) (.node (some 49) .nil
+  .nil))))) (.node (some 416) (.node (some 264) (.node (some 146) (.node (some 134) (.node (some
+  300) (.node (some 241) .nil .nil) .nil) (.node (some 138) .nil .nil)) (.node (some 412) (.node
+  (some 270) .nil .nil) (.node (some 416) .nil .nil))) (.node (some 1) (.node (some 1) (.node
+  (some 253) .nil .nil) (.node (some 1) .nil .nil)) (.node (some 324) (.node (some 1) .nil .nil)
+  (.node (some 155) .nil .nil)))) (.node (some 393) (.node (some 345) (.node (some 331) (.node
+  (some 439) (.node (some 370) .nil .nil) .nil) (.node (some 335) .nil .nil)) (.node (some 132)
+  (.node (some 398) .nil .nil) (.node (some 61) .nil .nil))) (.node (some 355) (.node (some 284)
+  (.node (some 381) .nil .nil) (.node (some 288) .nil .nil)) (.node (some 114) (.node (some 359)
+  .nil .nil) (.node (some 113) .nil .nil)))))) (.node (some 320) (.node (some 384) (.node (some
+  232) (.node (some 38) (.node (some 113) (.node (some 268) (.node (some 209) .nil .nil) .nil)
+  (.node (some 1) .nil .nil)) (.node (some 380) (.node (some 238) .nil .nil) (.node (some 384)
+  .nil .nil))) (.node (some 0) (.node (some 438) (.node (some 150) .nil .nil) (.node (some 1)
+  .nil .nil)) (.node (some 292) (.node (some 1) .nil .nil) (.node (some 439) .nil .nil))))
+  (.node (some 360) (.node (some 313) (.node (some 299) (.node (some 396) (.node (some 337) .nil
+  .nil) .nil) (.node (some 303) .nil .nil)) (.node (some 166) (.node (some 366) .nil .nil)
+  (.node (some 34) .nil .nil))) (.node (some 323) (.node (some 252) (.node (some 349) .nil .nil)
+  (.node (some 256) .nil .nil)) (.node (some 420) (.node (some 328) .nil .nil) (.node (some 81)
+  .nil .nil))))) (.node (some 110) (.node (some 296) (.node (some 249) (.node (some 235) (.node
+  (some 332) (.node (some 273) .nil .nil) .nil) (.node (some 239) .nil .nil)) (.node (some 1)
+  (.node (some 302) .nil .nil) (.node (some 33) .nil .nil))) (.node (some 259) (.node (some 41)
+  (.node (some 285) .nil .nil) (.node (some 45) .nil .nil)) (.node (some 356) (.node (some 263)
+  .nil .nil) (.node (some 17) .nil .nil)))) (.node (some 423) (.node (some 377) (.node (some
+  363) (.node (some 1) (.node (some 401) .nil .nil) .nil) (.node (some 367) .nil .nil)) (.node
+  (some 1) (.node (some 1) .nil .nil) (.node (some 93) .nil .nil))) (.node (some 387) (.node
+  (some 316) (.node (some 413) .nil .nil) (.node (some 320) .nil .nil)) (.node (some 135) (.node
+  (some 391) .nil .nil) (.node (some 145) .nil .nil))))))) (.node (some 272) (.node (some 304)
+  (.node (some 368) (.node (some 147) (.node (some 165) (.node (some 119) (.node (some 252)
+  (.node (some 193) .nil .nil) .nil) (.node (some 123) .nil .nil)) (.node (some 364) (.node
+  (some 439) .nil .nil) (.node (some 368) .nil .nil))) (.node (some 424) (.node (some 411)
+  (.node (some 134) .nil .nil) (.node (some 415) .nil .nil)) (.node (some 276) (.node (some 0)
+  .nil .nil) (.node (some 141) .nil .nil)))) (.node (some 344) (.node (some 297) (.node (some
+  283) (.node (some 380) (.node (some 321) .nil .nil) .nil) (.node (some 287) .nil .nil)) (.node
+  (some 114) (.node (some 350) .nil .nil) (.node (some 39) .nil .nil))) (.node (some 308) (.node
+  (some 236) (.node (some 333) .nil .nil) (.node (some 240) .nil .nil)) (.node (some 404) (.node
+  (some 311) .nil .nil) (.node (some 65) .nil .nil))))) (.node (some 116) (.node (some 280)
+  (.node (some 233) (.node (some 150) (.node (some 316) (.node (some 257) .nil .nil) .nil)
+  (.node (some 154) .nil .nil)) (.node (some 427) (.node (some 286) .nil .nil) (.node (some 431)
+  .nil .nil))) (.node (some 243) (.node (some 0) (.node (some 269) .nil .nil) (.node (some 1)
+  .nil .nil)) (.node (some 340) (.node (some 247) .nil .nil) (.node (some 1) .nil .nil))))
+  (.node (some 408) (.node (some 361) (.node (some 347) (.node (some 124) (.node (some 385) .nil
+  .nil) .nil) (.node (some 351) .nil .nil)) (.node (some 148) (.node (some 414) .nil .nil)
+  (.node (some 77) .nil .nil))) (.node (some 371) (.node (some 300) (.node (some 397) .nil .nil)
+  (.node (some 304) .nil .nil)) (.node (some 166) (.node (some 375) .nil .nil) (.node (some 129)
+  .nil .nil)))))) (.node (some 336) (.node (some 400) (.node (some 248) (.node (some 130) (.node
+  (some 165) (.node (some 284) (.node (some 225) .nil .nil) .nil) (.node (some 1) .nil .nil))
+  (.node (some 396) (.node (some 254) .nil .nil) (.node (some 400) .nil .nil))) (.node (some 43)
+  (.node (some 123) (.node (some 237) .nil .nil) (.node (some 127) .nil .nil)) (.node (some 308)
+  (.node (some 0) .nil .nil) (.node (some 139) .nil .nil)))) (.node (some 376) (.node (some 329)
+  (.node (some 315) (.node (some 412) (.node (some 353) .nil .nil) .nil) (.node (some 319) .nil
+  .nil)) (.node (some 37) (.node (some 382) .nil .nil) (.node (some 1) .nil .nil))) (.node (some
+  339) (.node (some 268) (.node (some 365) .nil .nil) (.node (some 272) .nil .nil)) (.node (some
+  120) (.node (some 343) .nil .nil) (.node (some 97) .nil .nil))))) (.node (some 162) (.node
+  (some 312) (.node (some 265) (.node (some 251) (.node (some 348) (.node (some 289) .nil .nil)
+  .nil) (.node (some 255) .nil .nil)) (.node (some 46) (.node (some 318) .nil .nil) (.node (some
+  1) .nil .nil))) (.node (some 275) (.node (some 133) (.node (some 301) .nil .nil) (.node (some
+  137) .nil .nil)) (.node (some 372) (.node (some 279) .nil .nil) (.node (some 33) .nil .nil))))
+  (.node (some 120) (.node (some 393) (.node (some 379) (.node (some 1) (.node (some 417) .nil
+  .nil) .nil) (.node (some 383) .nil .nil)) (.node (some 244) (.node (some 44) .nil .nil) (.node
+  (some 42) .nil .nil))) (.node (some 403) (.node (some 332) (.node (some 428) .nil .nil) (.node
+  (some 336) .nil .nil)) (.node (some 151) (.node (some 410) .nil .nil) (.node (some 161) .nil
+  .nil)))))))))) (.node (some 1) (.node (some 1) (.node (some 1) (.node (some 246) (.node (some
   278) (.node (some 342) (.node (some 0) (.node (some 126) (.node (some 410) (.node (some 439)
-  .nil .nil) (.node (some 194) .nil .nil)) (.node (some 338) (.node (some 434) .nil .nil) .nil))
-  (.node (some 399) (.node (some 385) (.node (some 1) .nil .nil) .nil) (.node (some 250) (.node
-  (some 1) .nil .nil) .nil))) (.node (some 318) (.node (some 271) (.node (some 257) (.node (some
-  354) .nil .nil) (.node (some 323) .nil .nil)) (.node (some 1) (.node (some 325) .nil .nil)
-  .nil)) (.node (some 282) (.node (some 139) (.node (some 308) .nil .nil) .nil) (.node (some
-  378) (.node (some 66) .nil .nil) .nil)))) (.node (some 406) (.node (some 254) (.node (some
-  136) (.node (some 1) (.node (some 290) .nil .nil) (.node (some 258) .nil .nil)) (.node (some
-  402) (.node (some 261) .nil .nil) .nil)) (.node (some 1) (.node (some 0) (.node (some 243)
-  .nil .nil) .nil) (.node (some 314) (.node (some 2) .nil .nil) .nil))) (.node (some 382) (.node
-  (some 335) (.node (some 321) (.node (some 418) .nil .nil) (.node (some 386) .nil .nil)) (.node
-  (some 43) (.node (some 389) .nil .nil) .nil)) (.node (some 345) (.node (some 274) (.node (some
-  371) .nil .nil) .nil) (.node (some 126) (.node (some 130) .nil .nil) .nil))))) (.node (some
-  310) (.node (some 374) (.node (some 153) (.node (some 1) (.node (some 125) (.node (some 258)
-  .nil .nil) (.node (some 226) .nil .nil)) (.node (some 370) (.node (some 1) .nil .nil) .nil))
-  (.node (some 430) (.node (some 417) (.node (some 141) .nil .nil) .nil) (.node (some 282)
-  (.node (some 25) .nil .nil) .nil))) (.node (some 350) (.node (some 303) (.node (some 289)
-  (.node (some 386) .nil .nil) (.node (some 354) .nil .nil)) (.node (some 1) (.node (some 357)
-  .nil .nil) .nil)) (.node (some 313) (.node (some 242) (.node (some 339) .nil .nil) .nil)
-  (.node (some 410) (.node (some 98) .nil .nil) .nil)))) (.node (some 122) (.node (some 286)
-  (.node (some 239) (.node (some 156) (.node (some 323) .nil .nil) (.node (some 290) .nil .nil))
-  (.node (some 433) (.node (some 293) .nil .nil) .nil)) (.node (some 249) (.node (some 1) (.node
-  (some 275) .nil .nil) .nil) (.node (some 346) (.node (some 34) .nil .nil) .nil))) (.node (some
-  414) (.node (some 367) (.node (some 353) (.node (some 1) .nil .nil) (.node (some 418) .nil
-  .nil)) (.node (some 154) (.node (some 421) .nil .nil) .nil)) (.node (some 377) (.node (some
-  306) (.node (some 403) .nil .nil) .nil) (.node (some 1) (.node (some 162) .nil .nil)
-  .nil)))))) (.node (some 262) (.node (some 295) (.node (some 358) (.node (some 137) (.node
-  (some 1) (.node (some 436) (.node (some 242) .nil .nil) (.node (some 210) .nil .nil)) (.node
-  (some 354) (.node (some 37) .nil .nil) .nil)) (.node (some 415) (.node (some 401) (.node (some
-  0) .nil .nil) .nil) (.node (some 266) (.node (some 39) .nil .nil) .nil))) (.node (some 334)
-  (.node (some 287) (.node (some 273) (.node (some 370) .nil .nil) (.node (some 338) .nil .nil))
-  (.node (some 126) (.node (some 341) .nil .nil) .nil)) (.node (some 297) (.node (some 155)
-  (.node (some 323) .nil .nil) .nil) (.node (some 394) (.node (some 82) .nil .nil) .nil))))
-  (.node (some 422) (.node (some 270) (.node (some 152) (.node (some 141) (.node (some 306) .nil
-  .nil) (.node (some 274) .nil .nil)) (.node (some 418) (.node (some 277) .nil .nil) .nil))
-  (.node (some 233) (.node (some 158) (.node (some 259) .nil .nil) .nil) (.node (some 330)
-  (.node (some 18) .nil .nil) .nil))) (.node (some 398) (.node (some 351) (.node (some 337)
-  (.node (some 1) .nil .nil) (.node (some 402) .nil .nil)) (.node (some 138) (.node (some 405)
-  .nil .nil) .nil)) (.node (some 361) (.node (some 290) (.node (some 387) .nil .nil) .nil)
-  (.node (some 1) (.node (some 146) .nil .nil) .nil))))) (.node (some 326) (.node (some 390)
-  (.node (some 238) (.node (some 44) (.node (some 1) (.node (some 274) .nil .nil) (.node (some
-  242) .nil .nil)) (.node (some 386) (.node (some 245) .nil .nil) .nil)) (.node (some 33) (.node
-  (some 1) (.node (some 156) .nil .nil) .nil) (.node (some 298) (.node (some 39) .nil .nil)
-  .nil))) (.node (some 366) (.node (some 319) (.node (some 305) (.node (some 402) .nil .nil)
-  (.node (some 370) .nil .nil)) (.node (some 1) (.node (some 373) .nil .nil) .nil)) (.node (some
-  329) (.node (some 258) (.node (some 355) .nil .nil) .nil) (.node (some 437) (.node (some 114)
-  .nil .nil) .nil)))) (.node (some 0) (.node (some 302) (.node (some 255) (.node (some 241)
-  (.node (some 338) .nil .nil) (.node (some 306) .nil .nil)) (.node (some 36) (.node (some 309)
-  .nil .nil) .nil)) (.node (some 265) (.node (some 439) (.node (some 291) .nil .nil) .nil)
-  (.node (some 362) (.node (some 50) .nil .nil) .nil))) (.node (some 1) (.node (some 383) (.node
-  (some 370) (.node (some 159) .nil .nil) (.node (some 434) .nil .nil)) (.node (some 234) (.node
-  (some 35) .nil .nil) .nil)) (.node (some 393) (.node (some 323) (.node (some 419) .nil .nil)
-  .nil) (.node (some 141) (.node (some 179) .nil .nil) .nil))))))) (.node (some 238) (.node
-  (some 254) (.node (some 286) (.node (some 350) (.node (some 129) (.node (some 112) (.node
-  (some 417) (.node (some 234) .nil .nil) (.node (some 202) .nil .nil)) (.node (some 346) (.node
-  (some 1) .nil .nil) .nil)) (.node (some 410) (.node (some 393) (.node (some 40) .nil .nil)
-  .nil) (.node (some 258) (.node (some 0) .nil .nil) .nil))) (.node (some 326) (.node (some 279)
-  (.node (some 265) (.node (some 362) .nil .nil) (.node (some 330) .nil .nil)) (.node (some 118)
-  (.node (some 333) .nil .nil) .nil)) (.node (some 289) (.node (some 147) (.node (some 315) .nil
-  .nil) .nil) (.node (some 386) (.node (some 74) .nil .nil) .nil)))) (.node (some 414) (.node
-  (some 262) (.node (some 144) (.node (some 132) (.node (some 298) .nil .nil) (.node (some 266)
-  .nil .nil)) (.node (some 410) (.node (some 269) .nil .nil) .nil)) (.node (some 1) (.node (some
-  439) (.node (some 251) .nil .nil) .nil) (.node (some 323) (.node (some 10) .nil .nil) .nil)))
-  (.node (some 390) (.node (some 343) (.node (some 329) (.node (some 437) .nil .nil) (.node
-  (some 394) .nil .nil)) (.node (some 130) (.node (some 397) .nil .nil) .nil)) (.node (some 353)
-  (.node (some 282) (.node (some 379) .nil .nil) .nil) (.node (some 112) (.node (some 138) .nil
-  .nil) .nil))))) (.node (some 318) (.node (some 382) (.node (some 1) (.node (some 36) (.node
-  (some 111) (.node (some 266) .nil .nil) (.node (some 234) .nil .nil)) (.node (some 378) (.node
-  (some 237) .nil .nil) .nil)) (.node (some 438) (.node (some 436) (.node (some 148) .nil .nil)
-  .nil) (.node (some 290) (.node (some 0) .nil .nil) .nil))) (.node (some 358) (.node (some 311)
-  (.node (some 297) (.node (some 394) .nil .nil) (.node (some 362) .nil .nil)) (.node (some 164)
-  (.node (some 365) .nil .nil) .nil)) (.node (some 321) (.node (some 250) (.node (some 347) .nil
-  .nil) .nil) (.node (some 418) (.node (some 106) .nil .nil) .nil)))) (.node (some 1) (.node
-  (some 295) (.node (some 247) (.node (some 233) (.node (some 330) .nil .nil) (.node (some 298)
-  .nil .nil)) (.node (some 1) (.node (some 301) .nil .nil) .nil)) (.node (some 257) (.node (some
-  39) (.node (some 283) .nil .nil) .nil) (.node (some 354) (.node (some 42) .nil .nil) .nil)))
-  (.node (some 422) (.node (some 375) (.node (some 361) (.node (some 0) .nil .nil) (.node (some
-  426) .nil .nil)) (.node (some 1) (.node (some 0) .nil .nil) .nil)) (.node (some 385) (.node
-  (some 314) (.node (some 411) .nil .nil) .nil) (.node (some 133) (.node (some 170) .nil .nil)
-  .nil)))))) (.node (some 270) (.node (some 302) (.node (some 366) (.node (some 145) (.node
-  (some 163) (.node (some 117) (.node (some 250) .nil .nil) (.node (some 218) .nil .nil)) (.node
-  (some 362) (.node (some 45) .nil .nil) .nil)) (.node (some 423) (.node (some 410) (.node (some
-  132) .nil .nil) .nil) (.node (some 274) (.node (some 439) .nil .nil) .nil))) (.node (some 342)
-  (.node (some 295) (.node (some 282) (.node (some 378) .nil .nil) (.node (some 346) .nil .nil))
-  (.node (some 112) (.node (some 349) .nil .nil) .nil)) (.node (some 305) (.node (some 234)
-  (.node (some 331) .nil .nil) .nil) (.node (some 402) (.node (some 90) .nil .nil) .nil))))
-  (.node (some 1) (.node (some 278) (.node (some 1) (.node (some 148) (.node (some 314) .nil
-  .nil) (.node (some 282) .nil .nil)) (.node (some 425) (.node (some 285) .nil .nil) .nil))
-  (.node (some 241) (.node (some 166) (.node (some 267) .nil .nil) .nil) (.node (some 338)
-  (.node (some 26) .nil .nil) .nil))) (.node (some 406) (.node (some 359) (.node (some 345)
-  (.node (some 122) .nil .nil) (.node (some 410) .nil .nil)) (.node (some 146) (.node (some 413)
-  .nil .nil) .nil)) (.node (some 370) (.node (some 298) (.node (some 395) .nil .nil) .nil)
-  (.node (some 164) (.node (some 154) .nil .nil) .nil))))) (.node (some 334) (.node (some 398)
-  (.node (some 246) (.node (some 1) (.node (some 163) (.node (some 282) .nil .nil) (.node (some
-  250) .nil .nil)) (.node (some 394) (.node (some 253) .nil .nil) .nil)) (.node (some 41) (.node
-  (some 121) (.node (some 235) .nil .nil) .nil) (.node (some 306) (.node (some 439) .nil .nil)
-  .nil))) (.node (some 374) (.node (some 328) (.node (some 313) (.node (some 410) .nil .nil)
-  (.node (some 378) .nil .nil)) (.node (some 35) (.node (some 381) .nil .nil) .nil)) (.node
-  (some 337) (.node (some 266) (.node (some 363) .nil .nil) .nil) (.node (some 118) (.node (some
-  122) .nil .nil) .nil)))) (.node (some 160) (.node (some 310) (.node (some 263) (.node (some
-  249) (.node (some 346) .nil .nil) (.node (some 314) .nil .nil)) (.node (some 44) (.node (some
-  317) .nil .nil) .nil)) (.node (some 273) (.node (some 131) (.node (some 299) .nil .nil) .nil)
-  (.node (some 370) (.node (some 58) .nil .nil) .nil))) (.node (some 118) (.node (some 391)
-  (.node (some 377) (.node (some 439) .nil .nil) .nil) (.node (some 242) (.node (some 43) .nil
-  .nil) .nil)) (.node (some 401) (.node (some 330) (.node (some 426) .nil .nil) .nil) (.node
-  (some 149) (.node (some 186) .nil .nil) .nil)))))))) (.node (some 1) (.node (some 234) (.node
-  (some 250) (.node (some 282) (.node (some 346) (.node (some 1) (.node (some 1) (.node (some
-  413) (.node (some 1) .nil .nil) (.node (some 198) .nil .nil)) (.node (some 342) (.node (some
-  438) .nil .nil) .nil)) (.node (some 403) (.node (some 389) (.node (some 36) .nil .nil) .nil)
-  (.node (some 254) (.node (some 16) .nil .nil) .nil))) (.node (some 323) (.node (some 275)
-  (.node (some 261) (.node (some 358) .nil .nil) (.node (some 326) .nil .nil)) (.node (some 1)
-  (.node (some 329) .nil .nil) .nil)) (.node (some 285) (.node (some 143) (.node (some 311) .nil
-  .nil) .nil) (.node (some 382) (.node (some 70) .nil .nil) .nil)))) (.node (some 410) (.node
-  (some 258) (.node (some 141) (.node (some 1) (.node (some 295) .nil .nil) (.node (some 262)
-  .nil .nil)) (.node (some 406) (.node (some 265) .nil .nil) .nil)) (.node (some 1) (.node (some
-  111) (.node (some 247) .nil .nil) .nil) (.node (some 318) (.node (some 6) .nil .nil) .nil)))
-  (.node (some 386) (.node (some 339) (.node (some 325) (.node (some 422) .nil .nil) (.node
-  (some 390) .nil .nil)) (.node (some 439) (.node (some 393) .nil .nil) .nil)) (.node (some 349)
-  (.node (some 278) (.node (some 375) .nil .nil) .nil) (.node (some 1) (.node (some 134) .nil
-  .nil) .nil))))) (.node (some 314) (.node (some 378) (.node (some 439) (.node (some 1) (.node
-  (some 0) (.node (some 262) .nil .nil) (.node (some 230) .nil .nil)) (.node (some 374) (.node
-  (some 233) .nil .nil) .nil)) (.node (some 434) (.node (some 421) (.node (some 144) .nil .nil)
-  .nil) (.node (some 286) (.node (some 29) .nil .nil) .nil))) (.node (some 354) (.node (some
-  308) (.node (some 293) (.node (some 390) .nil .nil) (.node (some 358) .nil .nil)) (.node (some
-  160) (.node (some 361) .nil .nil) .nil)) (.node (some 317) (.node (some 246) (.node (some 343)
-  .nil .nil) .nil) (.node (some 414) (.node (some 102) .nil .nil) .nil)))) (.node (some 126)
-  (.node (some 290) (.node (some 243) (.node (some 1) (.node (some 326) .nil .nil) (.node (some
-  295) .nil .nil)) (.node (some 437) (.node (some 297) .nil .nil) .nil)) (.node (some 253)
-  (.node (some 35) (.node (some 279) .nil .nil) .nil) (.node (some 350) (.node (some 38) .nil
-  .nil) .nil))) (.node (some 418) (.node (some 371) (.node (some 357) (.node (some 112) .nil
-  .nil) (.node (some 422) .nil .nil)) (.node (some 0) (.node (some 436) .nil .nil) .nil)) (.node
-  (some 381) (.node (some 310) (.node (some 410) .nil .nil) .nil) (.node (some 129) (.node (some
-  166) .nil .nil) .nil)))))) (.node (some 266) (.node (some 298) (.node (some 362) (.node (some
-  141) (.node (some 159) (.node (some 0) (.node (some 246) .nil .nil) (.node (some 214) .nil
-  .nil)) (.node (some 358) (.node (some 41) .nil .nil) .nil)) (.node (some 419) (.node (some
-  405) (.node (some 1) .nil .nil) .nil) (.node (some 270) (.node (some 43) .nil .nil) .nil)))
-  (.node (some 338) (.node (some 291) (.node (some 277) (.node (some 374) .nil .nil) (.node
-  (some 342) .nil .nil)) (.node (some 1) (.node (some 345) .nil .nil) .nil)) (.node (some 301)
-  (.node (some 1) (.node (some 328) .nil .nil) .nil) (.node (some 398) (.node (some 86) .nil
-  .nil) .nil)))) (.node (some 437) (.node (some 274) (.node (some 156) (.node (some 144) (.node
-  (some 310) .nil .nil) (.node (some 278) .nil .nil)) (.node (some 422) (.node (some 282) .nil
-  .nil) .nil)) (.node (some 237) (.node (some 162) (.node (some 263) .nil .nil) .nil) (.node
-  (some 334) (.node (some 22) .nil .nil) .nil))) (.node (some 402) (.node (some 355) (.node
-  (some 341) (.node (some 118) .nil .nil) (.node (some 406) .nil .nil)) (.node (some 142) (.node
-  (some 410) .nil .nil) .nil)) (.node (some 365) (.node (some 295) (.node (some 391) .nil .nil)
-  .nil) (.node (some 160) (.node (some 150) .nil .nil) .nil))))) (.node (some 330) (.node (some
-  394) (.node (some 242) (.node (some 0) (.node (some 159) (.node (some 278) .nil .nil) (.node
-  (some 246) .nil .nil)) (.node (some 390) (.node (some 249) .nil .nil) .nil)) (.node (some 37)
-  (.node (some 117) (.node (some 1) .nil .nil) .nil) (.node (some 302) (.node (some 43) .nil
-  .nil) .nil))) (.node (some 370) (.node (some 323) (.node (some 309) (.node (some 406) .nil
-  .nil) (.node (some 374) .nil .nil)) (.node (some 1) (.node (some 377) .nil .nil) .nil)) (.node
-  (some 333) (.node (some 262) (.node (some 359) .nil .nil) .nil) (.node (some 1) (.node (some
-  118) .nil .nil) .nil)))) (.node (some 1) (.node (some 306) (.node (some 259) (.node (some 245)
-  (.node (some 342) .nil .nil) (.node (some 310) .nil .nil)) (.node (some 40) (.node (some 313)
-  .nil .nil) .nil)) (.node (some 269) (.node (some 1) (.node (some 295) .nil .nil) .nil) (.node
-  (some 366) (.node (some 54) .nil .nil) .nil))) (.node (some 1) (.node (some 387) (.node (some
-  373) (.node (some 163) .nil .nil) (.node (some 438) .nil .nil)) (.node (some 238) (.node (some
-  39) .nil .nil) .nil)) (.node (some 397) (.node (some 326) (.node (some 423) .nil .nil) .nil)
-  (.node (some 145) (.node (some 182) .nil .nil) .nil))))))) (.node (some 242) (.node (some 258)
-  (.node (some 290) (.node (some 354) (.node (some 133) (.node (some 0) (.node (some 421) (.node
-  (some 238) .nil .nil) (.node (some 206) .nil .nil)) (.node (some 350) (.node (some 33) .nil
-  .nil) .nil)) (.node (some 411) (.node (some 397) (.node (some 44) .nil .nil) .nil) (.node
-  (some 262) (.node (some 35) .nil .nil) .nil))) (.node (some 330) (.node (some 283) (.node
-  (some 269) (.node (some 366) .nil .nil) (.node (some 334) .nil .nil)) (.node (some 122) (.node
-  (some 337) .nil .nil) .nil)) (.node (some 293) (.node (some 151) (.node (some 319) .nil .nil)
-  .nil) (.node (some 390) (.node (some 78) .nil .nil) .nil)))) (.node (some 418) (.node (some
-  266) (.node (some 148) (.node (some 136) (.node (some 302) .nil .nil) (.node (some 270) .nil
-  .nil)) (.node (some 414) (.node (some 273) .nil .nil) .nil)) (.node (some 1) (.node (some 1)
-  (.node (some 255) .nil .nil) .nil) (.node (some 326) (.node (some 14) .nil .nil) .nil)))
-  (.node (some 394) (.node (some 347) (.node (some 333) (.node (some 1) .nil .nil) (.node (some
-  398) .nil .nil)) (.node (some 134) (.node (some 401) .nil .nil) .nil)) (.node (some 357)
-  (.node (some 286) (.node (some 383) .nil .nil) .nil) (.node (some 0) (.node (some 142) .nil
-  .nil) .nil))))) (.node (some 323) (.node (some 386) (.node (some 234) (.node (some 40) (.node
-  (some 439) (.node (some 270) .nil .nil) (.node (some 238) .nil .nil)) (.node (some 382) (.node
-  (some 241) .nil .nil) .nil)) (.node (some 1) (.node (some 0) (.node (some 152) .nil .nil)
-  .nil) (.node (some 295) (.node (some 35) .nil .nil) .nil))) (.node (some 362) (.node (some
-  315) (.node (some 301) (.node (some 398) .nil .nil) (.node (some 366) .nil .nil)) (.node (some
-  0) (.node (some 370) .nil .nil) .nil)) (.node (some 325) (.node (some 254) (.node (some 351)
-  .nil .nil) .nil) (.node (some 422) (.node (some 110) .nil .nil) .nil)))) (.node (some 112)
-  (.node (some 298) (.node (some 251) (.node (some 237) (.node (some 334) .nil .nil) (.node
-  (some 302) .nil .nil)) (.node (some 1) (.node (some 305) .nil .nil) .nil)) (.node (some 261)
-  (.node (some 43) (.node (some 287) .nil .nil) .nil) (.node (some 358) (.node (some 46) .nil
-  .nil) .nil))) (.node (some 437) (.node (some 379) (.node (some 365) (.node (some 1) .nil .nil)
-  (.node (some 430) .nil .nil)) (.node (some 1) (.node (some 1) .nil .nil) .nil)) (.node (some
-  389) (.node (some 318) (.node (some 415) .nil .nil) .nil) (.node (some 137) (.node (some 174)
-  .nil .nil) .nil)))))) (.node (some 274) (.node (some 306) (.node (some 370) (.node (some 149)
-  (.node (some 439) (.node (some 121) (.node (some 254) .nil .nil) (.node (some 222) .nil .nil))
-  (.node (some 366) (.node (some 1) .nil .nil) .nil)) (.node (some 426) (.node (some 413) (.node
-  (some 136) .nil .nil) .nil) (.node (some 278) (.node (some 21) .nil .nil) .nil))) (.node (some
-  346) (.node (some 299) (.node (some 285) (.node (some 382) .nil .nil) (.node (some 350) .nil
-  .nil)) (.node (some 0) (.node (some 353) .nil .nil) .nil)) (.node (some 309) (.node (some 238)
-  (.node (some 335) .nil .nil) .nil) (.node (some 406) (.node (some 94) .nil .nil) .nil))))
-  (.node (some 118) (.node (some 282) (.node (some 235) (.node (some 152) (.node (some 318) .nil
-  .nil) (.node (some 286) .nil .nil)) (.node (some 429) (.node (some 289) .nil .nil) .nil))
-  (.node (some 245) (.node (some 1) (.node (some 271) .nil .nil) .nil) (.node (some 342) (.node
-  (some 30) .nil .nil) .nil))) (.node (some 410) (.node (some 363) (.node (some 349) (.node
-  (some 126) .nil .nil) (.node (some 414) .nil .nil)) (.node (some 150) (.node (some 417) .nil
-  .nil) .nil)) (.node (some 373) (.node (some 302) (.node (some 399) .nil .nil) .nil) (.node
-  (some 0) (.node (some 158) .nil .nil) .nil))))) (.node (some 338) (.node (some 402) (.node
-  (some 250) (.node (some 132) (.node (some 439) (.node (some 286) .nil .nil) (.node (some 254)
-  .nil .nil)) (.node (some 398) (.node (some 257) .nil .nil) .nil)) (.node (some 45) (.node
-  (some 125) (.node (some 239) .nil .nil) .nil) (.node (some 310) (.node (some 1) .nil .nil)
-  .nil))) (.node (some 378) (.node (some 331) (.node (some 317) (.node (some 414) .nil .nil)
-  (.node (some 382) .nil .nil)) (.node (some 39) (.node (some 385) .nil .nil) .nil)) (.node
-  (some 341) (.node (some 270) (.node (some 367) .nil .nil) .nil) (.node (some 122) (.node (some
-  126) .nil .nil) .nil)))) (.node (some 164) (.node (some 314) (.node (some 267) (.node (some
-  253) (.node (some 350) .nil .nil) (.node (some 318) .nil .nil)) (.node (some 0) (.node (some
-  321) .nil .nil) .nil)) (.node (some 277) (.node (some 135) (.node (some 303) .nil .nil) .nil)
-  (.node (some 374) (.node (some 62) .nil .nil) .nil))) (.node (some 122) (.node (some 395)
-  (.node (some 381) (.node (some 1) .nil .nil) .nil) (.node (some 246) (.node (some 439) .nil
-  .nil) .nil)) (.node (some 405) (.node (some 334) (.node (some 430) .nil .nil) .nil) (.node
-  (some 153) (.node (some 190) .nil .nil) .nil)))))))))) (.node (some 1) (.node (some 1) (.node
-  (some 1) (.node (some 1) (.node (some 245) (.node (some 277) (.node (some 341) (.node (some
-  439) (.node (some 125) (.node (some 408) (.node (some 156) .nil .nil) (.node (some 193) .nil
-  .nil)) (.node (some 337) (.node (some 433) .nil .nil) .nil)) (.node (some 398) (.node (some
-  384) (.node (some 1) .nil .nil) .nil) (.node (some 249) (.node (some 1) .nil .nil) .nil)))
-  (.node (some 317) (.node (some 270) (.node (some 256) (.node (some 353) .nil .nil) (.node
-  (some 321) .nil .nil)) (.node (some 1) (.node (some 324) .nil .nil) .nil)) (.node (some 280)
-  (.node (some 138) (.node (some 306) .nil .nil) .nil) (.node (some 377) (.node (some 65) .nil
-  .nil) .nil)))) (.node (some 405) (.node (some 253) (.node (some 135) (.node (some 1) (.node
-  (some 289) .nil .nil) (.node (some 257) .nil .nil)) (.node (some 401) (.node (some 260) .nil
-  .nil) .nil)) (.node (some 0) (.node (some 439) (.node (some 242) .nil .nil) .nil) (.node (some
-  313) (.node (some 1) .nil .nil) .nil))) (.node (some 381) (.node (some 334) (.node (some 320)
-  (.node (some 417) .nil .nil) (.node (some 385) .nil .nil)) (.node (some 42) (.node (some 388)
-  .nil .nil) .nil)) (.node (some 344) (.node (some 273) (.node (some 370) .nil .nil) .nil)
-  (.node (some 125) (.node (some 129) .nil .nil) .nil))))) (.node (some 309) (.node (some 373)
-  (.node (some 152) (.node (some 1) (.node (some 124) (.node (some 257) .nil .nil) (.node (some
-  225) .nil .nil)) (.node (some 370) (.node (some 1) .nil .nil) .nil)) (.node (some 429) (.node
-  (some 416) (.node (some 139) .nil .nil) .nil) (.node (some 282) (.node (some 24) .nil .nil)
-  .nil))) (.node (some 349) (.node (some 302) (.node (some 288) (.node (some 385) .nil .nil)
-  (.node (some 353) .nil .nil)) (.node (some 1) (.node (some 356) .nil .nil) .nil)) (.node (some
-  312) (.node (some 241) (.node (some 338) .nil .nil) .nil) (.node (some 410) (.node (some 97)
-  .nil .nil) .nil)))) (.node (some 121) (.node (some 285) (.node (some 238) (.node (some 155)
-  (.node (some 321) .nil .nil) (.node (some 289) .nil .nil)) (.node (some 432) (.node (some 292)
-  .nil .nil) .nil)) (.node (some 248) (.node (some 1) (.node (some 274) .nil .nil) .nil) (.node
-  (some 345) (.node (some 33) .nil .nil) .nil))) (.node (some 413) (.node (some 366) (.node
-  (some 352) (.node (some 0) .nil .nil) (.node (some 417) .nil .nil)) (.node (some 153) (.node
-  (some 420) .nil .nil) .nil)) (.node (some 376) (.node (some 305) (.node (some 402) .nil .nil)
-  .nil) (.node (some 1) (.node (some 161) .nil .nil) .nil)))))) (.node (some 261) (.node (some
-  293) (.node (some 357) (.node (some 136) (.node (some 1) (.node (some 423) (.node (some 241)
-  .nil .nil) (.node (some 209) .nil .nil)) (.node (some 353) (.node (some 36) .nil .nil) .nil))
-  (.node (some 414) (.node (some 400) (.node (some 439) .nil .nil) .nil) (.node (some 265)
-  (.node (some 38) .nil .nil) .nil))) (.node (some 333) (.node (some 286) (.node (some 272)
-  (.node (some 370) .nil .nil) (.node (some 337) .nil .nil)) (.node (some 125) (.node (some 340)
-  .nil .nil) .nil)) (.node (some 296) (.node (some 154) (.node (some 323) .nil .nil) .nil)
-  (.node (some 393) (.node (some 81) .nil .nil) .nil)))) (.node (some 421) (.node (some 269)
-  (.node (some 151) (.node (some 139) (.node (some 305) .nil .nil) (.node (some 273) .nil .nil))
-  (.node (some 417) (.node (some 276) .nil .nil) .nil)) (.node (some 232) (.node (some 1) (.node
-  (some 258) .nil .nil) .nil) (.node (some 329) (.node (some 17) .nil .nil) .nil))) (.node (some
-  397) (.node (some 350) (.node (some 336) (.node (some 1) .nil .nil) (.node (some 401) .nil
-  .nil)) (.node (some 137) (.node (some 404) .nil .nil) .nil)) (.node (some 360) (.node (some
-  289) (.node (some 386) .nil .nil) .nil) (.node (some 1) (.node (some 145) .nil .nil) .nil)))))
-  (.node (some 325) (.node (some 389) (.node (some 237) (.node (some 43) (.node (some 1) (.node
-  (some 273) .nil .nil) (.node (some 241) .nil .nil)) (.node (some 385) (.node (some 244) .nil
-  .nil) .nil)) (.node (some 1) (.node (some 1) (.node (some 155) .nil .nil) .nil) (.node (some
-  297) (.node (some 38) .nil .nil) .nil))) (.node (some 365) (.node (some 318) (.node (some 304)
-  (.node (some 401) .nil .nil) (.node (some 370) .nil .nil)) (.node (some 1) (.node (some 372)
-  .nil .nil) .nil)) (.node (some 328) (.node (some 257) (.node (some 354) .nil .nil) .nil)
-  (.node (some 436) (.node (some 113) .nil .nil) .nil)))) (.node (some 439) (.node (some 301)
-  (.node (some 254) (.node (some 240) (.node (some 337) .nil .nil) (.node (some 305) .nil .nil))
-  (.node (some 35) (.node (some 308) .nil .nil) .nil)) (.node (some 264) (.node (some 46) (.node
-  (some 290) .nil .nil) .nil) (.node (some 361) (.node (some 49) .nil .nil) .nil))) (.node (some
-  0) (.node (some 382) (.node (some 368) (.node (some 158) .nil .nil) (.node (some 433) .nil
-  .nil)) (.node (some 233) (.node (some 34) .nil .nil) .nil)) (.node (some 393) (.node (some
-  321) (.node (some 418) .nil .nil) .nil) (.node (some 141) (.node (some 177) .nil .nil)
-  .nil))))))) (.node (some 237) (.node (some 253) (.node (some 285) (.node (some 349) (.node
-  (some 1) (.node (some 111) (.node (some 416) (.node (some 233) .nil .nil) (.node (some 201)
-  .nil .nil)) (.node (some 345) (.node (some 1) .nil .nil) .nil)) (.node (some 406) (.node (some
-  393) (.node (some 39) .nil .nil) .nil) (.node (some 257) (.node (some 439) .nil .nil) .nil)))
-  (.node (some 325) (.node (some 278) (.node (some 264) (.node (some 361) .nil .nil) (.node
-  (some 329) .nil .nil)) (.node (some 117) (.node (some 332) .nil .nil) .nil)) (.node (some 288)
-  (.node (some 146) (.node (some 314) .nil .nil) .nil) (.node (some 385) (.node (some 74) .nil
-  .nil) .nil)))) (.node (some 413) (.node (some 261) (.node (some 143) (.node (some 131) (.node
-  (some 297) .nil .nil) (.node (some 265) .nil .nil)) (.node (some 410) (.node (some 268) .nil
-  .nil) .nil)) (.node (some 1) (.node (some 114) (.node (some 250) .nil .nil) .nil) (.node (some
-  321) (.node (some 9) .nil .nil) .nil))) (.node (some 389) (.node (some 342) (.node (some 328)
-  (.node (some 436) .nil .nil) (.node (some 393) .nil .nil)) (.node (some 129) (.node (some 396)
-  .nil .nil) .nil)) (.node (some 352) (.node (some 282) (.node (some 378) .nil .nil) .nil)
-  (.node (some 111) (.node (some 137) .nil .nil) .nil))))) (.node (some 317) (.node (some 381)
-  (.node (some 1) (.node (some 35) (.node (some 110) (.node (some 265) .nil .nil) (.node (some
-  233) .nil .nil)) (.node (some 377) (.node (some 236) .nil .nil) .nil)) (.node (some 437)
-  (.node (some 423) (.node (some 147) .nil .nil) .nil) (.node (some 289) (.node (some 439) .nil
-  .nil) .nil))) (.node (some 357) (.node (some 310) (.node (some 296) (.node (some 393) .nil
-  .nil) (.node (some 361) .nil .nil)) (.node (some 163) (.node (some 364) .nil .nil) .nil))
-  (.node (some 320) (.node (some 249) (.node (some 346) .nil .nil) .nil) (.node (some 417)
-  (.node (some 105) .nil .nil) .nil)))) (.node (some 0) (.node (some 293) (.node (some 246)
-  (.node (some 232) (.node (some 329) .nil .nil) (.node (some 297) .nil .nil)) (.node (some 0)
-  (.node (some 300) .nil .nil) .nil)) (.node (some 256) (.node (some 38) (.node (some 282) .nil
-  .nil) .nil) (.node (some 353) (.node (some 41) .nil .nil) .nil))) (.node (some 421) (.node
-  (some 374) (.node (some 360) (.node (some 439) .nil .nil) (.node (some 425) .nil .nil)) (.node
-  (some 1) (.node (some 439) .nil .nil) .nil)) (.node (some 384) (.node (some 313) (.node (some
-  410) .nil .nil) .nil) (.node (some 132) (.node (some 169) .nil .nil) .nil)))))) (.node (some
-  269) (.node (some 301) (.node (some 365) (.node (some 144) (.node (some 162) (.node (some 116)
-  (.node (some 249) .nil .nil) (.node (some 217) .nil .nil)) (.node (some 361) (.node (some 44)
-  .nil .nil) .nil)) (.node (some 422) (.node (some 408) (.node (some 131) .nil .nil) .nil)
-  (.node (some 273) (.node (some 46) .nil .nil) .nil))) (.node (some 341) (.node (some 295)
-  (.node (some 280) (.node (some 377) .nil .nil) (.node (some 345) .nil .nil)) (.node (some 111)
-  (.node (some 348) .nil .nil) .nil)) (.node (some 304) (.node (some 233) (.node (some 330) .nil
-  .nil) .nil) (.node (some 401) (.node (some 90) .nil .nil) .nil)))) (.node (some 0) (.node
-  (some 277) (.node (some 1) (.node (some 147) (.node (some 313) .nil .nil) (.node (some 282)
-  .nil .nil)) (.node (some 424) (.node (some 284) .nil .nil) .nil)) (.node (some 240) (.node
-  (some 165) (.node (some 266) .nil .nil) .nil) (.node (some 337) (.node (some 25) .nil .nil)
-  .nil))) (.node (some 405) (.node (some 358) (.node (some 344) (.node (some 121) .nil .nil)
-  (.node (some 410) .nil .nil)) (.node (some 145) (.node (some 412) .nil .nil) .nil)) (.node
-  (some 368) (.node (some 297) (.node (some 394) .nil .nil) .nil) (.node (some 163) (.node (some
-  153) .nil .nil) .nil))))) (.node (some 333) (.node (some 397) (.node (some 245) (.node (some
-  1) (.node (some 162) (.node (some 282) .nil .nil) (.node (some 249) .nil .nil)) (.node (some
-  393) (.node (some 252) .nil .nil) .nil)) (.node (some 40) (.node (some 120) (.node (some 234)
-  .nil .nil) .nil) (.node (some 305) (.node (some 46) .nil .nil) .nil))) (.node (some 373)
-  (.node (some 326) (.node (some 312) (.node (some 410) .nil .nil) (.node (some 377) .nil .nil))
-  (.node (some 34) (.node (some 380) .nil .nil) .nil)) (.node (some 336) (.node (some 265)
-  (.node (some 362) .nil .nil) .nil) (.node (some 117) (.node (some 121) .nil .nil) .nil))))
-  (.node (some 159) (.node (some 309) (.node (some 262) (.node (some 248) (.node (some 345) .nil
-  .nil) (.node (some 313) .nil .nil)) (.node (some 43) (.node (some 316) .nil .nil) .nil))
-  (.node (some 272) (.node (some 130) (.node (some 298) .nil .nil) .nil) (.node (some 370)
-  (.node (some 57) .nil .nil) .nil))) (.node (some 117) (.node (some 390) (.node (some 376)
-  (.node (some 166) .nil .nil) .nil) (.node (some 241) (.node (some 42) .nil .nil) .nil)) (.node
-  (some 400) (.node (some 329) (.node (some 425) .nil .nil) .nil) (.node (some 148) (.node (some
-  185) .nil .nil) .nil)))))))) (.node (some 1) (.node (some 233) (.node (some 249) (.node (some
-  282) (.node (some 345) (.node (some 1) (.node (some 0) (.node (some 412) (.node (some 1) .nil
-  .nil) (.node (some 197) .nil .nil)) (.node (some 341) (.node (some 437) .nil .nil) .nil))
-  (.node (some 402) (.node (some 388) (.node (some 35) .nil .nil) .nil) (.node (some 253) (.node
-  (some 15) .nil .nil) .nil))) (.node (some 321) (.node (some 274) (.node (some 260) (.node
-  (some 357) .nil .nil) (.node (some 325) .nil .nil)) (.node (some 1) (.node (some 328) .nil
-  .nil) .nil)) (.node (some 284) (.node (some 142) (.node (some 310) .nil .nil) .nil) (.node
-  (some 381) (.node (some 69) .nil .nil) .nil)))) (.node (some 410) (.node (some 257) (.node
-  (some 139) (.node (some 1) (.node (some 293) .nil .nil) (.node (some 261) .nil .nil)) (.node
-  (some 405) (.node (some 264) .nil .nil) .nil)) (.node (some 1) (.node (some 110) (.node (some
-  246) .nil .nil) .nil) (.node (some 317) (.node (some 5) .nil .nil) .nil))) (.node (some 385)
-  (.node (some 338) (.node (some 324) (.node (some 421) .nil .nil) (.node (some 389) .nil .nil))
-  (.node (some 46) (.node (some 393) .nil .nil) .nil)) (.node (some 348) (.node (some 277)
-  (.node (some 374) .nil .nil) .nil) (.node (some 0) (.node (some 133) .nil .nil) .nil)))))
-  (.node (some 313) (.node (some 377) (.node (some 156) (.node (some 1) (.node (some 439) (.node
-  (some 261) .nil .nil) (.node (some 229) .nil .nil)) (.node (some 373) (.node (some 232) .nil
-  .nil) .nil)) (.node (some 433) (.node (some 420) (.node (some 143) .nil .nil) .nil) (.node
-  (some 285) (.node (some 28) .nil .nil) .nil))) (.node (some 353) (.node (some 306) (.node
-  (some 292) (.node (some 389) .nil .nil) (.node (some 357) .nil .nil)) (.node (some 159) (.node
-  (some 360) .nil .nil) .nil)) (.node (some 316) (.node (some 245) (.node (some 342) .nil .nil)
-  .nil) (.node (some 413) (.node (some 101) .nil .nil) .nil)))) (.node (some 125) (.node (some
-  289) (.node (some 242) (.node (some 1) (.node (some 325) .nil .nil) (.node (some 293) .nil
-  .nil)) (.node (some 436) (.node (some 296) .nil .nil) .nil)) (.node (some 252) (.node (some
-  34) (.node (some 278) .nil .nil) .nil) (.node (some 349) (.node (some 37) .nil .nil) .nil)))
-  (.node (some 417) (.node (some 370) (.node (some 356) (.node (some 111) .nil .nil) (.node
-  (some 421) .nil .nil)) (.node (some 439) (.node (some 423) .nil .nil) .nil)) (.node (some 380)
-  (.node (some 309) (.node (some 406) .nil .nil) .nil) (.node (some 1) (.node (some 165) .nil
-  .nil) .nil)))))) (.node (some 265) (.node (some 297) (.node (some 361) (.node (some 141)
-  (.node (some 158) (.node (some 439) (.node (some 245) .nil .nil) (.node (some 213) .nil .nil))
-  (.node (some 357) (.node (some 40) .nil .nil) .nil)) (.node (some 418) (.node (some 404)
-  (.node (some 1) .nil .nil) .nil) (.node (some 269) (.node (some 42) .nil .nil) .nil))) (.node
-  (some 337) (.node (some 290) (.node (some 276) (.node (some 373) .nil .nil) (.node (some 341)
-  .nil .nil)) (.node (some 0) (.node (some 344) .nil .nil) .nil)) (.node (some 300) (.node (some
-  0) (.node (some 326) .nil .nil) .nil) (.node (some 397) (.node (some 85) .nil .nil) .nil))))
-  (.node (some 436) (.node (some 273) (.node (some 155) (.node (some 143) (.node (some 309) .nil
-  .nil) (.node (some 277) .nil .nil)) (.node (some 421) (.node (some 280) .nil .nil) .nil))
-  (.node (some 236) (.node (some 161) (.node (some 262) .nil .nil) .nil) (.node (some 333)
-  (.node (some 21) .nil .nil) .nil))) (.node (some 401) (.node (some 354) (.node (some 340)
-  (.node (some 117) .nil .nil) (.node (some 405) .nil .nil)) (.node (some 141) (.node (some 408)
-  .nil .nil) .nil)) (.node (some 364) (.node (some 293) (.node (some 390) .nil .nil) .nil)
-  (.node (some 159) (.node (some 149) .nil .nil) .nil))))) (.node (some 329) (.node (some 393)
-  (.node (some 241) (.node (some 439) (.node (some 158) (.node (some 277) .nil .nil) (.node
-  (some 245) .nil .nil)) (.node (some 389) (.node (some 248) .nil .nil) .nil)) (.node (some 36)
-  (.node (some 116) (.node (some 1) .nil .nil) .nil) (.node (some 301) (.node (some 42) .nil
-  .nil) .nil))) (.node (some 370) (.node (some 323) (.node (some 308) (.node (some 405) .nil
-  .nil) (.node (some 373) .nil .nil)) (.node (some 1) (.node (some 376) .nil .nil) .nil)) (.node
-  (some 332) (.node (some 261) (.node (some 358) .nil .nil) .nil) (.node (some 0) (.node (some
-  117) .nil .nil) .nil)))) (.node (some 1) (.node (some 305) (.node (some 258) (.node (some 244)
-  (.node (some 341) .nil .nil) (.node (some 309) .nil .nil)) (.node (some 39) (.node (some 312)
-  .nil .nil) .nil)) (.node (some 268) (.node (some 1) (.node (some 295) .nil .nil) .nil) (.node
-  (some 365) (.node (some 53) .nil .nil) .nil))) (.node (some 1) (.node (some 386) (.node (some
-  372) (.node (some 162) .nil .nil) (.node (some 437) .nil .nil)) (.node (some 237) (.node (some
-  38) .nil .nil) .nil)) (.node (some 396) (.node (some 325) (.node (some 422) .nil .nil) .nil)
-  (.node (some 144) (.node (some 181) .nil .nil) .nil))))))) (.node (some 241) (.node (some 257)
-  (.node (some 289) (.node (some 353) (.node (some 132) (.node (some 439) (.node (some 420)
-  (.node (some 237) .nil .nil) (.node (some 205) .nil .nil)) (.node (some 349) (.node (some 1)
-  .nil .nil) .nil)) (.node (some 410) (.node (some 396) (.node (some 43) .nil .nil) .nil) (.node
-  (some 261) (.node (some 34) .nil .nil) .nil))) (.node (some 329) (.node (some 282) (.node
-  (some 268) (.node (some 365) .nil .nil) (.node (some 333) .nil .nil)) (.node (some 121) (.node
-  (some 336) .nil .nil) .nil)) (.node (some 292) (.node (some 150) (.node (some 318) .nil .nil)
-  .nil) (.node (some 389) (.node (some 77) .nil .nil) .nil)))) (.node (some 417) (.node (some
-  265) (.node (some 147) (.node (some 135) (.node (some 301) .nil .nil) (.node (some 269) .nil
-  .nil)) (.node (some 413) (.node (some 272) .nil .nil) .nil)) (.node (some 1) (.node (some 1)
-  (.node (some 254) .nil .nil) .nil) (.node (some 325) (.node (some 13) .nil .nil) .nil)))
-  (.node (some 393) (.node (some 346) (.node (some 332) (.node (some 0) .nil .nil) (.node (some
-  397) .nil .nil)) (.node (some 133) (.node (some 400) .nil .nil) .nil)) (.node (some 356)
-  (.node (some 285) (.node (some 382) .nil .nil) .nil) (.node (some 439) (.node (some 141) .nil
-  .nil) .nil))))) (.node (some 321) (.node (some 385) (.node (some 233) (.node (some 39) (.node
-  (some 114) (.node (some 269) .nil .nil) (.node (some 237) .nil .nil)) (.node (some 381) (.node
-  (some 240) .nil .nil) .nil)) (.node (some 1) (.node (some 439) (.node (some 151) .nil .nil)
-  .nil) (.node (some 293) (.node (some 34) .nil .nil) .nil))) (.node (some 361) (.node (some
-  314) (.node (some 300) (.node (some 397) .nil .nil) (.node (some 365) .nil .nil)) (.node (some
-  439) (.node (some 368) .nil .nil) .nil)) (.node (some 324) (.node (some 253) (.node (some 350)
-  .nil .nil) .nil) (.node (some 421) (.node (some 109) .nil .nil) .nil)))) (.node (some 111)
-  (.node (some 297) (.node (some 250) (.node (some 236) (.node (some 333) .nil .nil) (.node
-  (some 301) .nil .nil)) (.node (some 1) (.node (some 304) .nil .nil) .nil)) (.node (some 260)
-  (.node (some 42) (.node (some 286) .nil .nil) .nil) (.node (some 357) (.node (some 45) .nil
-  .nil) .nil))) (.node (some 436) (.node (some 378) (.node (some 364) (.node (some 1) .nil .nil)
-  (.node (some 429) .nil .nil)) (.node (some 1) (.node (some 1) .nil .nil) .nil)) (.node (some
-  388) (.node (some 317) (.node (some 414) .nil .nil) .nil) (.node (some 136) (.node (some 173)
-  .nil .nil) .nil)))))) (.node (some 273) (.node (some 305) (.node (some 370) (.node (some 148)
-  (.node (some 166) (.node (some 120) (.node (some 253) .nil .nil) (.node (some 221) .nil .nil))
-  (.node (some 365) (.node (some 0) .nil .nil) .nil)) (.node (some 425) (.node (some 412) (.node
-  (some 135) .nil .nil) .nil) (.node (some 277) (.node (some 20) .nil .nil) .nil))) (.node (some
-  345) (.node (some 298) (.node (some 284) (.node (some 381) .nil .nil) (.node (some 349) .nil
-  .nil)) (.node (some 439) (.node (some 352) .nil .nil) .nil)) (.node (some 308) (.node (some
-  237) (.node (some 334) .nil .nil) .nil) (.node (some 405) (.node (some 93) .nil .nil) .nil))))
-  (.node (some 117) (.node (some 282) (.node (some 234) (.node (some 151) (.node (some 317) .nil
-  .nil) (.node (some 285) .nil .nil)) (.node (some 428) (.node (some 288) .nil .nil) .nil))
-  (.node (some 244) (.node (some 1) (.node (some 270) .nil .nil) .nil) (.node (some 341) (.node
-  (some 29) .nil .nil) .nil))) (.node (some 410) (.node (some 362) (.node (some 348) (.node
-  (some 125) .nil .nil) (.node (some 413) .nil .nil)) (.node (some 149) (.node (some 416) .nil
-  .nil) .nil)) (.node (some 372) (.node (some 301) (.node (some 398) .nil .nil) .nil) (.node
-  (some 439) (.node (some 157) .nil .nil) .nil))))) (.node (some 337) (.node (some 401) (.node
-  (some 249) (.node (some 131) (.node (some 166) (.node (some 285) .nil .nil) (.node (some 253)
-  .nil .nil)) (.node (some 397) (.node (some 256) .nil .nil) .nil)) (.node (some 44) (.node
-  (some 124) (.node (some 238) .nil .nil) .nil) (.node (some 309) (.node (some 1) .nil .nil)
-  .nil))) (.node (some 377) (.node (some 330) (.node (some 316) (.node (some 413) .nil .nil)
-  (.node (some 381) .nil .nil)) (.node (some 38) (.node (some 384) .nil .nil) .nil)) (.node
-  (some 340) (.node (some 269) (.node (some 366) .nil .nil) .nil) (.node (some 121) (.node (some
-  125) .nil .nil) .nil)))) (.node (some 163) (.node (some 313) (.node (some 266) (.node (some
-  252) (.node (some 349) .nil .nil) (.node (some 317) .nil .nil)) (.node (some 439) (.node (some
-  320) .nil .nil) .nil)) (.node (some 276) (.node (some 134) (.node (some 302) .nil .nil) .nil)
-  (.node (some 373) (.node (some 61) .nil .nil) .nil))) (.node (some 121) (.node (some 394)
-  (.node (some 380) (.node (some 1) .nil .nil) .nil) (.node (some 245) (.node (some 46) .nil
-  .nil) .nil)) (.node (some 404) (.node (some 333) (.node (some 429) .nil .nil) .nil) (.node
-  (some 152) (.node (some 189) .nil .nil) .nil))))))))) (.node (some 1) (.node (some 1) (.node
-  (some 1) (.node (some 247) (.node (some 279) (.node (some 343) (.node (some 1) (.node (some
-  127) (.node (some 410) (.node (some 0) .nil .nil) (.node (some 195) .nil .nil)) (.node (some
-  339) (.node (some 435) .nil .nil) .nil)) (.node (some 400) (.node (some 386) (.node (some 33)
-  .nil .nil) .nil) (.node (some 251) (.node (some 13) .nil .nil) .nil))) (.node (some 319)
-  (.node (some 272) (.node (some 258) (.node (some 355) .nil .nil) (.node (some 323) .nil .nil))
-  (.node (some 1) (.node (some 326) .nil .nil) .nil)) (.node (some 282) (.node (some 141) (.node
-  (some 308) .nil .nil) .nil) (.node (some 379) (.node (some 67) .nil .nil) .nil)))) (.node
-  (some 410) (.node (some 255) (.node (some 137) (.node (some 1) (.node (some 291) .nil .nil)
-  (.node (some 259) .nil .nil)) (.node (some 403) (.node (some 262) .nil .nil) .nil)) (.node
-  (some 1) (.node (some 1) (.node (some 244) .nil .nil) .nil) (.node (some 315) (.node (some 3)
-  .nil .nil) .nil))) (.node (some 383) (.node (some 336) (.node (some 323) (.node (some 419)
-  .nil .nil) (.node (some 387) .nil .nil)) (.node (some 44) (.node (some 390) .nil .nil) .nil))
-  (.node (some 346) (.node (some 275) (.node (some 372) .nil .nil) .nil) (.node (some 127)
-  (.node (some 131) .nil .nil) .nil))))) (.node (some 311) (.node (some 375) (.node (some 154)
-  (.node (some 1) (.node (some 126) (.node (some 259) .nil .nil) (.node (some 227) .nil .nil))
-  (.node (some 371) (.node (some 1) .nil .nil) .nil)) (.node (some 431) (.node (some 418) (.node
-  (some 141) .nil .nil) .nil) (.node (some 283) (.node (some 26) .nil .nil) .nil))) (.node (some
-  351) (.node (some 304) (.node (some 290) (.node (some 387) .nil .nil) (.node (some 355) .nil
-  .nil)) (.node (some 1) (.node (some 358) .nil .nil) .nil)) (.node (some 314) (.node (some 243)
-  (.node (some 340) .nil .nil) .nil) (.node (some 411) (.node (some 99) .nil .nil) .nil))))
-  (.node (some 123) (.node (some 287) (.node (some 240) (.node (some 439) (.node (some 323) .nil
-  .nil) (.node (some 291) .nil .nil)) (.node (some 434) (.node (some 295) .nil .nil) .nil))
-  (.node (some 250) (.node (some 1) (.node (some 276) .nil .nil) .nil) (.node (some 347) (.node
-  (some 35) .nil .nil) .nil))) (.node (some 415) (.node (some 368) (.node (some 354) (.node
-  (some 109) .nil .nil) (.node (some 419) .nil .nil)) (.node (some 155) (.node (some 422) .nil
-  .nil) .nil)) (.node (some 378) (.node (some 308) (.node (some 404) .nil .nil) .nil) (.node
-  (some 1) (.node (some 163) .nil .nil) .nil)))))) (.node (some 263) (.node (some 295) (.node
-  (some 359) (.node (some 138) (.node (some 1) (.node (some 437) (.node (some 243) .nil .nil)
-  (.node (some 211) .nil .nil)) (.node (some 355) (.node (some 38) .nil .nil) .nil)) (.node
-  (some 416) (.node (some 402) (.node (some 1) .nil .nil) .nil) (.node (some 267) (.node (some
-  40) .nil .nil) .nil))) (.node (some 335) (.node (some 288) (.node (some 274) (.node (some 371)
-  .nil .nil) (.node (some 339) .nil .nil)) (.node (some 127) (.node (some 342) .nil .nil) .nil))
-  (.node (some 298) (.node (some 156) (.node (some 324) .nil .nil) .nil) (.node (some 395)
-  (.node (some 83) .nil .nil) .nil)))) (.node (some 423) (.node (some 271) (.node (some 153)
-  (.node (some 141) (.node (some 308) .nil .nil) (.node (some 275) .nil .nil)) (.node (some 419)
-  (.node (some 278) .nil .nil) .nil)) (.node (some 234) (.node (some 159) (.node (some 260) .nil
-  .nil) .nil) (.node (some 331) (.node (some 19) .nil .nil) .nil))) (.node (some 399) (.node
-  (some 352) (.node (some 338) (.node (some 1) .nil .nil) (.node (some 403) .nil .nil)) (.node
-  (some 139) (.node (some 406) .nil .nil) .nil)) (.node (some 362) (.node (some 291) (.node
-  (some 388) .nil .nil) .nil) (.node (some 1) (.node (some 147) .nil .nil) .nil))))) (.node
-  (some 328) (.node (some 391) (.node (some 239) (.node (some 45) (.node (some 1) (.node (some
-  275) .nil .nil) (.node (some 243) .nil .nil)) (.node (some 387) (.node (some 246) .nil .nil)
-  .nil)) (.node (some 34) (.node (some 1) (.node (some 439) .nil .nil) .nil) (.node (some 299)
-  (.node (some 40) .nil .nil) .nil))) (.node (some 367) (.node (some 320) (.node (some 306)
-  (.node (some 403) .nil .nil) (.node (some 371) .nil .nil)) (.node (some 1) (.node (some 374)
-  .nil .nil) .nil)) (.node (some 330) (.node (some 259) (.node (some 356) .nil .nil) .nil)
-  (.node (some 438) (.node (some 115) .nil .nil) .nil)))) (.node (some 1) (.node (some 303)
-  (.node (some 256) (.node (some 242) (.node (some 339) .nil .nil) (.node (some 308) .nil .nil))
-  (.node (some 37) (.node (some 310) .nil .nil) .nil)) (.node (some 266) (.node (some 0) (.node
-  (some 292) .nil .nil) .nil) (.node (some 363) (.node (some 51) .nil .nil) .nil))) (.node (some
-  1) (.node (some 384) (.node (some 370) (.node (some 160) .nil .nil) (.node (some 435) .nil
-  .nil)) (.node (some 235) (.node (some 36) .nil .nil) .nil)) (.node (some 394) (.node (some
-  323) (.node (some 420) .nil .nil) .nil) (.node (some 142) (.node (some 179) .nil .nil)
-  .nil))))))) (.node (some 239) (.node (some 255) (.node (some 287) (.node (some 351) (.node
-  (some 130) (.node (some 113) (.node (some 418) (.node (some 235) .nil .nil) (.node (some 203)
-  .nil .nil)) (.node (some 347) (.node (some 1) .nil .nil) .nil)) (.node (some 408) (.node (some
-  394) (.node (some 41) .nil .nil) .nil) (.node (some 259) (.node (some 1) .nil .nil) .nil)))
-  (.node (some 328) (.node (some 280) (.node (some 266) (.node (some 363) .nil .nil) (.node
-  (some 331) .nil .nil)) (.node (some 119) (.node (some 334) .nil .nil) .nil)) (.node (some 290)
-  (.node (some 148) (.node (some 316) .nil .nil) .nil) (.node (some 387) (.node (some 75) .nil
-  .nil) .nil)))) (.node (some 415) (.node (some 263) (.node (some 145) (.node (some 133) (.node
-  (some 299) .nil .nil) (.node (some 267) .nil .nil)) (.node (some 411) (.node (some 270) .nil
-  .nil) .nil)) (.node (some 1) (.node (some 0) (.node (some 252) .nil .nil) .nil) (.node (some
-  323) (.node (some 11) .nil .nil) .nil))) (.node (some 391) (.node (some 344) (.node (some 330)
-  (.node (some 438) .nil .nil) (.node (some 395) .nil .nil)) (.node (some 131) (.node (some 398)
-  .nil .nil) .nil)) (.node (some 354) (.node (some 283) (.node (some 380) .nil .nil) .nil)
-  (.node (some 113) (.node (some 139) .nil .nil) .nil))))) (.node (some 319) (.node (some 383)
-  (.node (some 1) (.node (some 37) (.node (some 112) (.node (some 267) .nil .nil) (.node (some
-  235) .nil .nil)) (.node (some 379) (.node (some 238) .nil .nil) .nil)) (.node (some 439)
-  (.node (some 437) (.node (some 149) .nil .nil) .nil) (.node (some 291) (.node (some 1) .nil
-  .nil) .nil))) (.node (some 359) (.node (some 312) (.node (some 298) (.node (some 395) .nil
-  .nil) (.node (some 363) .nil .nil)) (.node (some 165) (.node (some 366) .nil .nil) .nil))
-  (.node (some 323) (.node (some 251) (.node (some 348) .nil .nil) .nil) (.node (some 419)
-  (.node (some 107) .nil .nil) .nil)))) (.node (some 109) (.node (some 295) (.node (some 248)
-  (.node (some 234) (.node (some 331) .nil .nil) (.node (some 299) .nil .nil)) (.node (some 1)
-  (.node (some 302) .nil .nil) .nil)) (.node (some 258) (.node (some 40) (.node (some 284) .nil
-  .nil) .nil) (.node (some 355) (.node (some 43) .nil .nil) .nil))) (.node (some 423) (.node
-  (some 376) (.node (some 362) (.node (some 1) .nil .nil) (.node (some 427) .nil .nil)) (.node
-  (some 1) (.node (some 1) .nil .nil) .nil)) (.node (some 386) (.node (some 315) (.node (some
-  412) .nil .nil) .nil) (.node (some 134) (.node (some 171) .nil .nil) .nil)))))) (.node (some
-  271) (.node (some 303) (.node (some 367) (.node (some 146) (.node (some 164) (.node (some 118)
-  (.node (some 251) .nil .nil) (.node (some 219) .nil .nil)) (.node (some 363) (.node (some 46)
-  .nil .nil) .nil)) (.node (some 423) (.node (some 410) (.node (some 133) .nil .nil) .nil)
-  (.node (some 275) (.node (some 0) .nil .nil) .nil))) (.node (some 343) (.node (some 296)
-  (.node (some 282) (.node (some 379) .nil .nil) (.node (some 347) .nil .nil)) (.node (some 113)
-  (.node (some 350) .nil .nil) .nil)) (.node (some 306) (.node (some 235) (.node (some 332) .nil
-  .nil) .nil) (.node (some 403) (.node (some 91) .nil .nil) .nil)))) (.node (some 1) (.node
-  (some 279) (.node (some 232) (.node (some 149) (.node (some 315) .nil .nil) (.node (some 283)
-  .nil .nil)) (.node (some 426) (.node (some 286) .nil .nil) .nil)) (.node (some 242) (.node
-  (some 439) (.node (some 268) .nil .nil) .nil) (.node (some 339) (.node (some 27) .nil .nil)
-  .nil))) (.node (some 410) (.node (some 360) (.node (some 346) (.node (some 123) .nil .nil)
-  (.node (some 411) .nil .nil)) (.node (some 147) (.node (some 414) .nil .nil) .nil)) (.node
-  (some 370) (.node (some 299) (.node (some 396) .nil .nil) .nil) (.node (some 165) (.node (some
-  155) .nil .nil) .nil))))) (.node (some 335) (.node (some 399) (.node (some 247) (.node (some
-  129) (.node (some 164) (.node (some 283) .nil .nil) (.node (some 251) .nil .nil)) (.node (some
-  395) (.node (some 254) .nil .nil) .nil)) (.node (some 42) (.node (some 122) (.node (some 236)
-  .nil .nil) .nil) (.node (some 308) (.node (some 0) .nil .nil) .nil))) (.node (some 375) (.node
-  (some 328) (.node (some 314) (.node (some 411) .nil .nil) (.node (some 379) .nil .nil)) (.node
-  (some 36) (.node (some 382) .nil .nil) .nil)) (.node (some 338) (.node (some 267) (.node (some
-  364) .nil .nil) .nil) (.node (some 119) (.node (some 123) .nil .nil) .nil)))) (.node (some
-  161) (.node (some 311) (.node (some 264) (.node (some 250) (.node (some 347) .nil .nil) (.node
-  (some 315) .nil .nil)) (.node (some 45) (.node (some 318) .nil .nil) .nil)) (.node (some 274)
-  (.node (some 132) (.node (some 300) .nil .nil) .nil) (.node (some 371) (.node (some 59) .nil
-  .nil) .nil))) (.node (some 119) (.node (some 393) (.node (some 378) (.node (some 0) .nil .nil)
-  .nil) (.node (some 243) (.node (some 44) .nil .nil) .nil)) (.node (some 402) (.node (some 331)
-  (.node (some 427) .nil .nil) .nil) (.node (some 150) (.node (some 187) .nil .nil) .nil))))))))
-  (.node (some 1) (.node (some 235) (.node (some 251) (.node (some 283) (.node (some 347) (.node
-  (some 1) (.node (some 109) (.node (some 414) (.node (some 1) .nil .nil) (.node (some 199) .nil
-  .nil)) (.node (some 343) (.node (some 439) .nil .nil) .nil)) (.node (some 404) (.node (some
-  390) (.node (some 37) .nil .nil) .nil) (.node (some 255) (.node (some 17) .nil .nil) .nil)))
-  (.node (some 323) (.node (some 276) (.node (some 262) (.node (some 359) .nil .nil) (.node
-  (some 328) .nil .nil)) (.node (some 1) (.node (some 330) .nil .nil) .nil)) (.node (some 286)
-  (.node (some 144) (.node (some 312) .nil .nil) .nil) (.node (some 383) (.node (some 71) .nil
-  .nil) .nil)))) (.node (some 411) (.node (some 259) (.node (some 141) (.node (some 129) (.node
-  (some 295) .nil .nil) (.node (some 263) .nil .nil)) (.node (some 410) (.node (some 266) .nil
-  .nil) .nil)) (.node (some 1) (.node (some 112) (.node (some 248) .nil .nil) .nil) (.node (some
-  319) (.node (some 7) .nil .nil) .nil))) (.node (some 387) (.node (some 340) (.node (some 326)
-  (.node (some 423) .nil .nil) (.node (some 391) .nil .nil)) (.node (some 0) (.node (some 394)
-  .nil .nil) .nil)) (.node (some 350) (.node (some 279) (.node (some 376) .nil .nil) .nil)
-  (.node (some 109) (.node (some 135) .nil .nil) .nil))))) (.node (some 315) (.node (some 379)
-  (.node (some 0) (.node (some 33) (.node (some 1) (.node (some 263) .nil .nil) (.node (some
-  231) .nil .nil)) (.node (some 375) (.node (some 234) .nil .nil) .nil)) (.node (some 435)
-  (.node (some 422) (.node (some 145) .nil .nil) .nil) (.node (some 287) (.node (some 30) .nil
-  .nil) .nil))) (.node (some 355) (.node (some 308) (.node (some 295) (.node (some 391) .nil
-  .nil) (.node (some 359) .nil .nil)) (.node (some 161) (.node (some 362) .nil .nil) .nil))
-  (.node (some 318) (.node (some 247) (.node (some 344) .nil .nil) .nil) (.node (some 415)
-  (.node (some 103) .nil .nil) .nil)))) (.node (some 127) (.node (some 291) (.node (some 244)
-  (.node (some 1) (.node (some 328) .nil .nil) (.node (some 295) .nil .nil)) (.node (some 438)
-  (.node (some 298) .nil .nil) .nil)) (.node (some 254) (.node (some 36) (.node (some 280) .nil
-  .nil) .nil) (.node (some 351) (.node (some 39) .nil .nil) .nil))) (.node (some 419) (.node
-  (some 372) (.node (some 358) (.node (some 113) .nil .nil) (.node (some 423) .nil .nil)) (.node
-  (some 1) (.node (some 437) .nil .nil) .nil)) (.node (some 382) (.node (some 311) (.node (some
-  408) .nil .nil) .nil) (.node (some 130) (.node (some 167) .nil .nil) .nil)))))) (.node (some
-  267) (.node (some 299) (.node (some 363) (.node (some 142) (.node (some 160) (.node (some 1)
-  (.node (some 247) .nil .nil) (.node (some 215) .nil .nil)) (.node (some 359) (.node (some 42)
-  .nil .nil) .nil)) (.node (some 420) (.node (some 406) (.node (some 129) .nil .nil) .nil)
-  (.node (some 271) (.node (some 44) .nil .nil) .nil))) (.node (some 339) (.node (some 292)
-  (.node (some 278) (.node (some 375) .nil .nil) (.node (some 343) .nil .nil)) (.node (some 109)
-  (.node (some 346) .nil .nil) .nil)) (.node (some 302) (.node (some 1) (.node (some 328) .nil
-  .nil) .nil) (.node (some 399) (.node (some 87) .nil .nil) .nil)))) (.node (some 438) (.node
-  (some 275) (.node (some 439) (.node (some 145) (.node (some 311) .nil .nil) (.node (some 279)
-  .nil .nil)) (.node (some 423) (.node (some 282) .nil .nil) .nil)) (.node (some 238) (.node
-  (some 163) (.node (some 264) .nil .nil) .nil) (.node (some 335) (.node (some 23) .nil .nil)
-  .nil))) (.node (some 403) (.node (some 356) (.node (some 342) (.node (some 119) .nil .nil)
-  (.node (some 410) .nil .nil)) (.node (some 143) (.node (some 410) .nil .nil) .nil)) (.node
-  (some 366) (.node (some 295) (.node (some 393) .nil .nil) .nil) (.node (some 161) (.node (some
-  151) .nil .nil) .nil))))) (.node (some 331) (.node (some 395) (.node (some 243) (.node (some
-  1) (.node (some 160) (.node (some 279) .nil .nil) (.node (some 247) .nil .nil)) (.node (some
-  391) (.node (some 250) .nil .nil) .nil)) (.node (some 38) (.node (some 118) (.node (some 232)
-  .nil .nil) .nil) (.node (some 303) (.node (some 44) .nil .nil) .nil))) (.node (some 371)
-  (.node (some 324) (.node (some 310) (.node (some 410) .nil .nil) (.node (some 375) .nil .nil))
-  (.node (some 1) (.node (some 378) .nil .nil) .nil)) (.node (some 334) (.node (some 263) (.node
-  (some 360) .nil .nil) .nil) (.node (some 1) (.node (some 119) .nil .nil) .nil)))) (.node (some
-  1) (.node (some 308) (.node (some 260) (.node (some 246) (.node (some 343) .nil .nil) (.node
-  (some 311) .nil .nil)) (.node (some 41) (.node (some 314) .nil .nil) .nil)) (.node (some 270)
-  (.node (some 1) (.node (some 296) .nil .nil) .nil) (.node (some 367) (.node (some 55) .nil
-  .nil) .nil))) (.node (some 1) (.node (some 388) (.node (some 374) (.node (some 164) .nil .nil)
-  (.node (some 439) .nil .nil)) (.node (some 239) (.node (some 40) .nil .nil) .nil)) (.node
-  (some 398) (.node (some 328) (.node (some 423) .nil .nil) .nil) (.node (some 146) (.node (some
-  183) .nil .nil) .nil))))))) (.node (some 243) (.node (some 259) (.node (some 291) (.node (some
-  355) (.node (some 134) (.node (some 1) (.node (some 422) (.node (some 239) .nil .nil) (.node
-  (some 207) .nil .nil)) (.node (some 351) (.node (some 34) .nil .nil) .nil)) (.node (some 412)
-  (.node (some 398) (.node (some 45) .nil .nil) .nil) (.node (some 263) (.node (some 36) .nil
-  .nil) .nil))) (.node (some 331) (.node (some 284) (.node (some 270) (.node (some 367) .nil
-  .nil) (.node (some 335) .nil .nil)) (.node (some 123) (.node (some 338) .nil .nil) .nil))
-  (.node (some 295) (.node (some 152) (.node (some 320) .nil .nil) .nil) (.node (some 391)
-  (.node (some 79) .nil .nil) .nil)))) (.node (some 419) (.node (some 267) (.node (some 149)
-  (.node (some 137) (.node (some 303) .nil .nil) (.node (some 271) .nil .nil)) (.node (some 415)
-  (.node (some 274) .nil .nil) .nil)) (.node (some 1) (.node (some 1) (.node (some 256) .nil
-  .nil) .nil) (.node (some 328) (.node (some 15) .nil .nil) .nil))) (.node (some 395) (.node
-  (some 348) (.node (some 334) (.node (some 1) .nil .nil) (.node (some 399) .nil .nil)) (.node
-  (some 135) (.node (some 402) .nil .nil) .nil)) (.node (some 358) (.node (some 287) (.node
-  (some 384) .nil .nil) .nil) (.node (some 1) (.node (some 143) .nil .nil) .nil))))) (.node
-  (some 323) (.node (some 387) (.node (some 235) (.node (some 41) (.node (some 0) (.node (some
-  271) .nil .nil) (.node (some 239) .nil .nil)) (.node (some 383) (.node (some 242) .nil .nil)
-  .nil)) (.node (some 1) (.node (some 1) (.node (some 153) .nil .nil) .nil) (.node (some 295)
-  (.node (some 36) .nil .nil) .nil))) (.node (some 363) (.node (some 316) (.node (some 302)
-  (.node (some 399) .nil .nil) (.node (some 367) .nil .nil)) (.node (some 1) (.node (some 370)
-  .nil .nil) .nil)) (.node (some 326) (.node (some 255) (.node (some 352) .nil .nil) .nil)
-  (.node (some 423) (.node (some 111) .nil .nil) .nil)))) (.node (some 113) (.node (some 299)
-  (.node (some 252) (.node (some 238) (.node (some 335) .nil .nil) (.node (some 303) .nil .nil))
-  (.node (some 33) (.node (some 306) .nil .nil) .nil)) (.node (some 262) (.node (some 44) (.node
-  (some 288) .nil .nil) .nil) (.node (some 359) (.node (some 47) .nil .nil) .nil))) (.node (some
-  438) (.node (some 380) (.node (some 366) (.node (some 1) .nil .nil) (.node (some 431) .nil
-  .nil)) (.node (some 1) (.node (some 1) .nil .nil) .nil)) (.node (some 390) (.node (some 319)
-  (.node (some 416) .nil .nil) .nil) (.node (some 138) (.node (some 175) .nil .nil) .nil))))))
-  (.node (some 275) (.node (some 308) (.node (some 371) (.node (some 150) (.node (some 0) (.node
-  (some 122) (.node (some 255) .nil .nil) (.node (some 223) .nil .nil)) (.node (some 367) (.node
-  (some 1) .nil .nil) .nil)) (.node (some 427) (.node (some 414) (.node (some 137) .nil .nil)
-  .nil) (.node (some 279) (.node (some 22) .nil .nil) .nil))) (.node (some 347) (.node (some
-  300) (.node (some 286) (.node (some 383) .nil .nil) (.node (some 351) .nil .nil)) (.node (some
-  1) (.node (some 354) .nil .nil) .nil)) (.node (some 310) (.node (some 239) (.node (some 336)
-  .nil .nil) .nil) (.node (some 410) (.node (some 95) .nil .nil) .nil)))) (.node (some 119)
-  (.node (some 283) (.node (some 236) (.node (some 153) (.node (some 319) .nil .nil) (.node
-  (some 287) .nil .nil)) (.node (some 430) (.node (some 290) .nil .nil) .nil)) (.node (some 246)
-  (.node (some 1) (.node (some 272) .nil .nil) .nil) (.node (some 343) (.node (some 31) .nil
-  .nil) .nil))) (.node (some 411) (.node (some 364) (.node (some 350) (.node (some 127) .nil
-  .nil) (.node (some 415) .nil .nil)) (.node (some 151) (.node (some 418) .nil .nil) .nil))
-  (.node (some 374) (.node (some 303) (.node (some 400) .nil .nil) .nil) (.node (some 1) (.node
-  (some 159) .nil .nil) .nil))))) (.node (some 339) (.node (some 403) (.node (some 251) (.node
-  (some 133) (.node (some 0) (.node (some 287) .nil .nil) (.node (some 255) .nil .nil)) (.node
-  (some 399) (.node (some 258) .nil .nil) .nil)) (.node (some 46) (.node (some 126) (.node (some
-  240) .nil .nil) .nil) (.node (some 311) (.node (some 1) .nil .nil) .nil))) (.node (some 379)
-  (.node (some 332) (.node (some 318) (.node (some 415) .nil .nil) (.node (some 383) .nil .nil))
-  (.node (some 40) (.node (some 386) .nil .nil) .nil)) (.node (some 342) (.node (some 271)
-  (.node (some 368) .nil .nil) .nil) (.node (some 123) (.node (some 127) .nil .nil) .nil))))
-  (.node (some 165) (.node (some 315) (.node (some 268) (.node (some 254) (.node (some 351) .nil
-  .nil) (.node (some 319) .nil .nil)) (.node (some 1) (.node (some 323) .nil .nil) .nil)) (.node
-  (some 278) (.node (some 136) (.node (some 304) .nil .nil) .nil) (.node (some 375) (.node (some
-  63) .nil .nil) .nil))) (.node (some 123) (.node (some 396) (.node (some 382) (.node (some 1)
-  .nil .nil) .nil) (.node (some 247) (.node (some 0) .nil .nil) .nil)) (.node (some 406) (.node
-  (some 335) (.node (some 431) .nil .nil) .nil) (.node (some 154) (.node (some 191) .nil .nil)
-  .nil)))))))))))
+  (.node (some 167) .nil .nil) .nil) (.node (some 413) .nil .nil)) (.node (some 338) (.node
+  (some 434) .nil .nil) (.node (some 342) .nil .nil))) (.node (some 399) (.node (some 385)
+  (.node (some 1) (.node (some 423) .nil .nil) .nil) (.node (some 389) .nil .nil)) (.node (some
+  250) (.node (some 1) .nil .nil) (.node (some 0) .nil .nil)))) (.node (some 318) (.node (some
+  271) (.node (some 257) (.node (some 354) (.node (some 295) .nil .nil) .nil) (.node (some 261)
+  .nil .nil)) (.node (some 1) (.node (some 324) .nil .nil) (.node (some 34) .nil .nil))) (.node
+  (some 282) (.node (some 139) (.node (some 308) .nil .nil) (.node (some 143) .nil .nil)) (.node
+  (some 378) (.node (some 285) .nil .nil) (.node (some 39) .nil .nil))))) (.node (some 406)
+  (.node (some 254) (.node (some 136) (.node (some 1) (.node (some 290) (.node (some 231) .nil
+  .nil) .nil) (.node (some 1) .nil .nil)) (.node (some 402) (.node (some 260) .nil .nil) (.node
+  (some 406) .nil .nil))) (.node (some 1) (.node (some 0) (.node (some 243) .nil .nil) (.node
+  (some 111) .nil .nil)) (.node (some 314) (.node (some 1) .nil .nil) (.node (some 145) .nil
+  .nil)))) (.node (some 382) (.node (some 335) (.node (some 321) (.node (some 418) (.node (some
+  359) .nil .nil) .nil) (.node (some 325) .nil .nil)) (.node (some 43) (.node (some 388) .nil
+  .nil) (.node (some 51) .nil .nil))) (.node (some 345) (.node (some 274) (.node (some 371) .nil
+  .nil) (.node (some 278) .nil .nil)) (.node (some 126) (.node (some 349) .nil .nil) (.node
+  (some 103) .nil .nil)))))) (.node (some 310) (.node (some 374) (.node (some 153) (.node (some
+  1) (.node (some 125) (.node (some 258) (.node (some 199) .nil .nil) .nil) (.node (some 0) .nil
+  .nil)) (.node (some 370) (.node (some 1) .nil .nil) (.node (some 374) .nil .nil))) (.node
+  (some 430) (.node (some 417) (.node (some 141) .nil .nil) (.node (some 421) .nil .nil)) (.node
+  (some 282) (.node (some 24) .nil .nil) (.node (some 147) .nil .nil)))) (.node (some 350)
+  (.node (some 303) (.node (some 289) (.node (some 386) (.node (some 328) .nil .nil) .nil)
+  (.node (some 293) .nil .nil)) (.node (some 1) (.node (some 356) .nil .nil) (.node (some 45)
+  .nil .nil))) (.node (some 313) (.node (some 242) (.node (some 339) .nil .nil) (.node (some
+  246) .nil .nil)) (.node (some 410) (.node (some 317) .nil .nil) (.node (some 71) .nil
+  .nil))))) (.node (some 122) (.node (some 286) (.node (some 239) (.node (some 156) (.node (some
+  323) (.node (some 263) .nil .nil) .nil) (.node (some 1) .nil .nil)) (.node (some 433) (.node
+  (some 292) .nil .nil) (.node (some 437) .nil .nil))) (.node (some 249) (.node (some 1) (.node
+  (some 275) .nil .nil) (.node (some 35) .nil .nil)) (.node (some 346) (.node (some 253) .nil
+  .nil) (.node (some 7) .nil .nil)))) (.node (some 414) (.node (some 367) (.node (some 353)
+  (.node (some 1) (.node (some 391) .nil .nil) .nil) (.node (some 357) .nil .nil)) (.node (some
+  154) (.node (some 420) .nil .nil) (.node (some 83) .nil .nil))) (.node (some 377) (.node (some
+  306) (.node (some 403) .nil .nil) (.node (some 310) .nil .nil)) (.node (some 1) (.node (some
+  381) .nil .nil) (.node (some 135) .nil .nil))))))) (.node (some 262) (.node (some 295) (.node
+  (some 358) (.node (some 137) (.node (some 1) (.node (some 436) (.node (some 242) (.node (some
+  183) .nil .nil) .nil) (.node (some 0) .nil .nil)) (.node (some 354) (.node (some 37) .nil
+  .nil) (.node (some 358) .nil .nil))) (.node (some 415) (.node (some 401) (.node (some 0)
+  (.node (some 439) .nil .nil) .nil) (.node (some 405) .nil .nil)) (.node (some 266) (.node
+  (some 38) .nil .nil) (.node (some 131) .nil .nil)))) (.node (some 334) (.node (some 287)
+  (.node (some 273) (.node (some 370) (.node (some 311) .nil .nil) .nil) (.node (some 277) .nil
+  .nil)) (.node (some 126) (.node (some 340) .nil .nil) (.node (some 1) .nil .nil))) (.node
+  (some 297) (.node (some 155) (.node (some 323) .nil .nil) (.node (some 1) .nil .nil)) (.node
+  (some 394) (.node (some 301) .nil .nil) (.node (some 55) .nil .nil))))) (.node (some 422)
+  (.node (some 270) (.node (some 152) (.node (some 141) (.node (some 306) (.node (some 247) .nil
+  .nil) .nil) (.node (some 144) .nil .nil)) (.node (some 418) (.node (some 276) .nil .nil)
+  (.node (some 422) .nil .nil))) (.node (some 233) (.node (some 158) (.node (some 259) .nil
+  .nil) (.node (some 162) .nil .nil)) (.node (some 330) (.node (some 237) .nil .nil) (.node
+  (some 1) .nil .nil)))) (.node (some 398) (.node (some 351) (.node (some 337) (.node (some 1)
+  (.node (some 375) .nil .nil) .nil) (.node (some 341) .nil .nil)) (.node (some 138) (.node
+  (some 404) .nil .nil) (.node (some 67) .nil .nil))) (.node (some 361) (.node (some 290) (.node
+  (some 387) .nil .nil) (.node (some 295) .nil .nil)) (.node (some 1) (.node (some 365) .nil
+  .nil) (.node (some 119) .nil .nil)))))) (.node (some 326) (.node (some 390) (.node (some 238)
+  (.node (some 44) (.node (some 1) (.node (some 274) (.node (some 215) .nil .nil) .nil) (.node
+  (some 159) .nil .nil)) (.node (some 386) (.node (some 244) .nil .nil) (.node (some 390) .nil
+  .nil))) (.node (some 33) (.node (some 1) (.node (some 156) .nil .nil) (.node (some 117) .nil
+  .nil)) (.node (some 298) (.node (some 38) .nil .nil) (.node (some 129) .nil .nil)))) (.node
+  (some 366) (.node (some 319) (.node (some 305) (.node (some 402) (.node (some 343) .nil .nil)
+  .nil) (.node (some 309) .nil .nil)) (.node (some 1) (.node (some 372) .nil .nil) (.node (some
+  40) .nil .nil))) (.node (some 329) (.node (some 258) (.node (some 355) .nil .nil) (.node (some
+  262) .nil .nil)) (.node (some 437) (.node (some 333) .nil .nil) (.node (some 87) .nil
+  .nil))))) (.node (some 0) (.node (some 302) (.node (some 255) (.node (some 241) (.node (some
+  338) (.node (some 279) .nil .nil) .nil) (.node (some 245) .nil .nil)) (.node (some 36) (.node
+  (some 308) .nil .nil) (.node (some 39) .nil .nil))) (.node (some 265) (.node (some 439) (.node
+  (some 291) .nil .nil) (.node (some 1) .nil .nil)) (.node (some 362) (.node (some 269) .nil
+  .nil) (.node (some 23) .nil .nil)))) (.node (some 1) (.node (some 383) (.node (some 370)
+  (.node (some 159) (.node (some 410) .nil .nil) .nil) (.node (some 373) .nil .nil)) (.node
+  (some 234) (.node (some 34) .nil .nil) (.node (some 1) .nil .nil))) (.node (some 393) (.node
+  (some 323) (.node (some 419) .nil .nil) (.node (some 326) .nil .nil)) (.node (some 141) (.node
+  (some 397) .nil .nil) (.node (some 151) .nil .nil)))))))) (.node (some 238) (.node (some 254)
+  (.node (some 286) (.node (some 350) (.node (some 129) (.node (some 112) (.node (some 417)
+  (.node (some 234) (.node (some 175) .nil .nil) .nil) (.node (some 421) .nil .nil)) (.node
+  (some 346) (.node (some 1) .nil .nil) (.node (some 350) .nil .nil))) (.node (some 410) (.node
+  (some 393) (.node (some 40) (.node (some 431) .nil .nil) .nil) (.node (some 397) .nil .nil))
+  (.node (some 258) (.node (some 439) .nil .nil) (.node (some 112) .nil .nil)))) (.node (some
+  326) (.node (some 279) (.node (some 265) (.node (some 362) (.node (some 303) .nil .nil) .nil)
+  (.node (some 269) .nil .nil)) (.node (some 118) (.node (some 332) .nil .nil) (.node (some 42)
+  .nil .nil))) (.node (some 289) (.node (some 147) (.node (some 315) .nil .nil) (.node (some
+  151) .nil .nil)) (.node (some 386) (.node (some 293) .nil .nil) (.node (some 47) .nil
+  .nil))))) (.node (some 414) (.node (some 262) (.node (some 144) (.node (some 132) (.node (some
+  298) (.node (some 239) .nil .nil) .nil) (.node (some 136) .nil .nil)) (.node (some 410) (.node
+  (some 268) .nil .nil) (.node (some 414) .nil .nil))) (.node (some 1) (.node (some 439) (.node
+  (some 251) .nil .nil) (.node (some 1) .nil .nil)) (.node (some 323) (.node (some 1) .nil .nil)
+  (.node (some 153) .nil .nil)))) (.node (some 390) (.node (some 343) (.node (some 329) (.node
+  (some 437) (.node (some 367) .nil .nil) .nil) (.node (some 333) .nil .nil)) (.node (some 130)
+  (.node (some 396) .nil .nil) (.node (some 59) .nil .nil))) (.node (some 353) (.node (some 282)
+  (.node (some 379) .nil .nil) (.node (some 286) .nil .nil)) (.node (some 112) (.node (some 357)
+  .nil .nil) (.node (some 111) .nil .nil)))))) (.node (some 318) (.node (some 382) (.node (some
+  1) (.node (some 36) (.node (some 111) (.node (some 266) (.node (some 207) .nil .nil) .nil)
+  (.node (some 439) .nil .nil)) (.node (some 378) (.node (some 236) .nil .nil) (.node (some 382)
+  .nil .nil))) (.node (some 438) (.node (some 436) (.node (some 148) .nil .nil) (.node (some 0)
+  .nil .nil)) (.node (some 290) (.node (some 439) .nil .nil) (.node (some 155) .nil .nil))))
+  (.node (some 358) (.node (some 311) (.node (some 297) (.node (some 394) (.node (some 335) .nil
+  .nil) .nil) (.node (some 301) .nil .nil)) (.node (some 164) (.node (some 364) .nil .nil)
+  (.node (some 1) .nil .nil))) (.node (some 321) (.node (some 250) (.node (some 347) .nil .nil)
+  (.node (some 254) .nil .nil)) (.node (some 418) (.node (some 325) .nil .nil) (.node (some 79)
+  .nil .nil))))) (.node (some 1) (.node (some 295) (.node (some 247) (.node (some 233) (.node
+  (some 330) (.node (some 271) .nil .nil) .nil) (.node (some 237) .nil .nil)) (.node (some 1)
+  (.node (some 300) .nil .nil) (.node (some 1) .nil .nil))) (.node (some 257) (.node (some 39)
+  (.node (some 283) .nil .nil) (.node (some 43) .nil .nil)) (.node (some 354) (.node (some 261)
+  .nil .nil) (.node (some 15) .nil .nil)))) (.node (some 422) (.node (some 375) (.node (some
+  361) (.node (some 0) (.node (some 399) .nil .nil) .nil) (.node (some 365) .nil .nil)) (.node
+  (some 1) (.node (some 439) .nil .nil) (.node (some 91) .nil .nil))) (.node (some 385) (.node
+  (some 314) (.node (some 411) .nil .nil) (.node (some 318) .nil .nil)) (.node (some 133) (.node
+  (some 389) .nil .nil) (.node (some 143) .nil .nil))))))) (.node (some 270) (.node (some 302)
+  (.node (some 366) (.node (some 145) (.node (some 163) (.node (some 117) (.node (some 250)
+  (.node (some 191) .nil .nil) .nil) (.node (some 121) .nil .nil)) (.node (some 362) (.node
+  (some 45) .nil .nil) (.node (some 366) .nil .nil))) (.node (some 423) (.node (some 410) (.node
+  (some 132) .nil .nil) (.node (some 413) .nil .nil)) (.node (some 274) (.node (some 46) .nil
+  .nil) (.node (some 139) .nil .nil)))) (.node (some 342) (.node (some 295) (.node (some 282)
+  (.node (some 378) (.node (some 319) .nil .nil) .nil) (.node (some 285) .nil .nil)) (.node
+  (some 112) (.node (some 348) .nil .nil) (.node (some 37) .nil .nil))) (.node (some 305) (.node
+  (some 234) (.node (some 331) .nil .nil) (.node (some 238) .nil .nil)) (.node (some 402) (.node
+  (some 309) .nil .nil) (.node (some 63) .nil .nil))))) (.node (some 1) (.node (some 278) (.node
+  (some 1) (.node (some 148) (.node (some 314) (.node (some 255) .nil .nil) .nil) (.node (some
+  152) .nil .nil)) (.node (some 425) (.node (some 284) .nil .nil) (.node (some 429) .nil .nil)))
+  (.node (some 241) (.node (some 166) (.node (some 267) .nil .nil) (.node (some 1) .nil .nil))
+  (.node (some 338) (.node (some 245) .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 406)
+  (.node (some 359) (.node (some 345) (.node (some 122) (.node (some 383) .nil .nil) .nil)
+  (.node (some 349) .nil .nil)) (.node (some 146) (.node (some 412) .nil .nil) (.node (some 75)
+  .nil .nil))) (.node (some 370) (.node (some 298) (.node (some 395) .nil .nil) (.node (some
+  302) .nil .nil)) (.node (some 164) (.node (some 373) .nil .nil) (.node (some 127) .nil
+  .nil)))))) (.node (some 334) (.node (some 398) (.node (some 246) (.node (some 1) (.node (some
+  163) (.node (some 282) (.node (some 223) .nil .nil) .nil) (.node (some 439) .nil .nil)) (.node
+  (some 394) (.node (some 252) .nil .nil) (.node (some 398) .nil .nil))) (.node (some 41) (.node
+  (some 121) (.node (some 235) .nil .nil) (.node (some 125) .nil .nil)) (.node (some 306) (.node
+  (some 46) .nil .nil) (.node (some 137) .nil .nil)))) (.node (some 374) (.node (some 328)
+  (.node (some 313) (.node (some 410) (.node (some 351) .nil .nil) .nil) (.node (some 317) .nil
+  .nil)) (.node (some 35) (.node (some 380) .nil .nil) (.node (some 0) .nil .nil))) (.node (some
+  337) (.node (some 266) (.node (some 363) .nil .nil) (.node (some 270) .nil .nil)) (.node (some
+  118) (.node (some 341) .nil .nil) (.node (some 95) .nil .nil))))) (.node (some 160) (.node
+  (some 310) (.node (some 263) (.node (some 249) (.node (some 346) (.node (some 287) .nil .nil)
+  .nil) (.node (some 253) .nil .nil)) (.node (some 44) (.node (some 316) .nil .nil) (.node (some
+  439) .nil .nil))) (.node (some 273) (.node (some 131) (.node (some 299) .nil .nil) (.node
+  (some 135) .nil .nil)) (.node (some 370) (.node (some 277) .nil .nil) (.node (some 31) .nil
+  .nil)))) (.node (some 118) (.node (some 391) (.node (some 377) (.node (some 439) (.node (some
+  415) .nil .nil) .nil) (.node (some 381) .nil .nil)) (.node (some 242) (.node (some 42) .nil
+  .nil) (.node (some 40) .nil .nil))) (.node (some 401) (.node (some 330) (.node (some 426) .nil
+  .nil) (.node (some 334) .nil .nil)) (.node (some 149) (.node (some 405) .nil .nil) (.node
+  (some 159) .nil .nil))))))))) (.node (some 1) (.node (some 234) (.node (some 250) (.node (some
+  282) (.node (some 346) (.node (some 1) (.node (some 1) (.node (some 413) (.node (some 1)
+  (.node (some 171) .nil .nil) .nil) (.node (some 417) .nil .nil)) (.node (some 342) (.node
+  (some 438) .nil .nil) (.node (some 346) .nil .nil))) (.node (some 403) (.node (some 389)
+  (.node (some 36) (.node (some 427) .nil .nil) .nil) (.node (some 393) .nil .nil)) (.node (some
+  254) (.node (some 15) .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 323) (.node (some
+  275) (.node (some 261) (.node (some 358) (.node (some 299) .nil .nil) .nil) (.node (some 265)
+  .nil .nil)) (.node (some 1) (.node (some 328) .nil .nil) (.node (some 38) .nil .nil))) (.node
+  (some 285) (.node (some 143) (.node (some 311) .nil .nil) (.node (some 147) .nil .nil)) (.node
+  (some 382) (.node (some 289) .nil .nil) (.node (some 43) .nil .nil))))) (.node (some 410)
+  (.node (some 258) (.node (some 141) (.node (some 1) (.node (some 295) (.node (some 235) .nil
+  .nil) .nil) (.node (some 132) .nil .nil)) (.node (some 406) (.node (some 264) .nil .nil)
+  (.node (some 410) .nil .nil))) (.node (some 1) (.node (some 111) (.node (some 247) .nil .nil)
+  (.node (some 439) .nil .nil)) (.node (some 318) (.node (some 1) .nil .nil) (.node (some 149)
+  .nil .nil)))) (.node (some 386) (.node (some 339) (.node (some 325) (.node (some 422) (.node
+  (some 363) .nil .nil) .nil) (.node (some 329) .nil .nil)) (.node (some 439) (.node (some 393)
+  .nil .nil) (.node (some 55) .nil .nil))) (.node (some 349) (.node (some 278) (.node (some 375)
+  .nil .nil) (.node (some 282) .nil .nil)) (.node (some 1) (.node (some 353) .nil .nil) (.node
+  (some 107) .nil .nil)))))) (.node (some 314) (.node (some 378) (.node (some 439) (.node (some
+  1) (.node (some 0) (.node (some 262) (.node (some 203) .nil .nil) .nil) (.node (some 111) .nil
+  .nil)) (.node (some 374) (.node (some 232) .nil .nil) (.node (some 378) .nil .nil))) (.node
+  (some 434) (.node (some 421) (.node (some 144) .nil .nil) (.node (some 436) .nil .nil)) (.node
+  (some 286) (.node (some 28) .nil .nil) (.node (some 151) .nil .nil)))) (.node (some 354)
+  (.node (some 308) (.node (some 293) (.node (some 390) (.node (some 331) .nil .nil) .nil)
+  (.node (some 297) .nil .nil)) (.node (some 160) (.node (some 360) .nil .nil) (.node (some 1)
+  .nil .nil))) (.node (some 317) (.node (some 246) (.node (some 343) .nil .nil) (.node (some
+  250) .nil .nil)) (.node (some 414) (.node (some 321) .nil .nil) (.node (some 75) .nil
+  .nil))))) (.node (some 126) (.node (some 290) (.node (some 243) (.node (some 1) (.node (some
+  326) (.node (some 267) .nil .nil) .nil) (.node (some 233) .nil .nil)) (.node (some 437) (.node
+  (some 296) .nil .nil) (.node (some 1) .nil .nil))) (.node (some 253) (.node (some 35) (.node
+  (some 279) .nil .nil) (.node (some 39) .nil .nil)) (.node (some 350) (.node (some 257) .nil
+  .nil) (.node (some 11) .nil .nil)))) (.node (some 418) (.node (some 371) (.node (some 357)
+  (.node (some 112) (.node (some 395) .nil .nil) .nil) (.node (some 361) .nil .nil)) (.node
+  (some 0) (.node (some 423) .nil .nil) (.node (some 87) .nil .nil))) (.node (some 381) (.node
+  (some 310) (.node (some 410) .nil .nil) (.node (some 314) .nil .nil)) (.node (some 129) (.node
+  (some 385) .nil .nil) (.node (some 139) .nil .nil))))))) (.node (some 266) (.node (some 298)
+  (.node (some 362) (.node (some 141) (.node (some 159) (.node (some 0) (.node (some 246) (.node
+  (some 187) .nil .nil) .nil) (.node (some 117) .nil .nil)) (.node (some 358) (.node (some 41)
+  .nil .nil) (.node (some 362) .nil .nil))) (.node (some 419) (.node (some 405) (.node (some 1)
+  .nil .nil) (.node (some 410) .nil .nil)) (.node (some 270) (.node (some 42) .nil .nil) (.node
+  (some 135) .nil .nil)))) (.node (some 338) (.node (some 291) (.node (some 277) (.node (some
+  374) (.node (some 315) .nil .nil) .nil) (.node (some 282) .nil .nil)) (.node (some 1) (.node
+  (some 344) .nil .nil) (.node (some 33) .nil .nil))) (.node (some 301) (.node (some 1) (.node
+  (some 328) .nil .nil) (.node (some 234) .nil .nil)) (.node (some 398) (.node (some 305) .nil
+  .nil) (.node (some 59) .nil .nil))))) (.node (some 437) (.node (some 274) (.node (some 156)
+  (.node (some 144) (.node (some 310) (.node (some 251) .nil .nil) .nil) (.node (some 148) .nil
+  .nil)) (.node (some 422) (.node (some 280) .nil .nil) (.node (some 425) .nil .nil))) (.node
+  (some 237) (.node (some 162) (.node (some 263) .nil .nil) (.node (some 166) .nil .nil)) (.node
+  (some 334) (.node (some 241) .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 402) (.node
+  (some 355) (.node (some 341) (.node (some 118) (.node (some 379) .nil .nil) .nil) (.node (some
+  345) .nil .nil)) (.node (some 142) (.node (some 408) .nil .nil) (.node (some 71) .nil .nil)))
+  (.node (some 365) (.node (some 295) (.node (some 391) .nil .nil) (.node (some 298) .nil .nil))
+  (.node (some 160) (.node (some 370) .nil .nil) (.node (some 123) .nil .nil)))))) (.node (some
+  330) (.node (some 394) (.node (some 242) (.node (some 0) (.node (some 159) (.node (some 278)
+  (.node (some 219) .nil .nil) .nil) (.node (some 163) .nil .nil)) (.node (some 390) (.node
+  (some 248) .nil .nil) (.node (some 394) .nil .nil))) (.node (some 37) (.node (some 117) (.node
+  (some 1) .nil .nil) (.node (some 121) .nil .nil)) (.node (some 302) (.node (some 42) .nil
+  .nil) (.node (some 133) .nil .nil)))) (.node (some 370) (.node (some 323) (.node (some 309)
+  (.node (some 406) (.node (some 347) .nil .nil) .nil) (.node (some 313) .nil .nil)) (.node
+  (some 1) (.node (some 376) .nil .nil) (.node (some 44) .nil .nil))) (.node (some 333) (.node
+  (some 262) (.node (some 359) .nil .nil) (.node (some 266) .nil .nil)) (.node (some 1) (.node
+  (some 337) .nil .nil) (.node (some 91) .nil .nil))))) (.node (some 1) (.node (some 306) (.node
+  (some 259) (.node (some 245) (.node (some 342) (.node (some 283) .nil .nil) .nil) (.node (some
+  249) .nil .nil)) (.node (some 40) (.node (some 312) .nil .nil) (.node (some 43) .nil .nil)))
+  (.node (some 269) (.node (some 1) (.node (some 295) .nil .nil) (.node (some 131) .nil .nil))
+  (.node (some 366) (.node (some 273) .nil .nil) (.node (some 27) .nil .nil)))) (.node (some 1)
+  (.node (some 387) (.node (some 373) (.node (some 163) (.node (some 411) .nil .nil) .nil)
+  (.node (some 377) .nil .nil)) (.node (some 238) (.node (some 38) .nil .nil) (.node (some 36)
+  .nil .nil))) (.node (some 397) (.node (some 326) (.node (some 423) .nil .nil) (.node (some
+  330) .nil .nil)) (.node (some 145) (.node (some 401) .nil .nil) (.node (some 155) .nil
+  .nil)))))))) (.node (some 242) (.node (some 258) (.node (some 290) (.node (some 354) (.node
+  (some 133) (.node (some 0) (.node (some 421) (.node (some 238) (.node (some 179) .nil .nil)
+  .nil) (.node (some 436) .nil .nil)) (.node (some 350) (.node (some 33) .nil .nil) (.node (some
+  354) .nil .nil))) (.node (some 411) (.node (some 397) (.node (some 44) (.node (some 435) .nil
+  .nil) .nil) (.node (some 401) .nil .nil)) (.node (some 262) (.node (some 34) .nil .nil) (.node
+  (some 0) .nil .nil)))) (.node (some 330) (.node (some 283) (.node (some 269) (.node (some 366)
+  (.node (some 308) .nil .nil) .nil) (.node (some 273) .nil .nil)) (.node (some 122) (.node
+  (some 336) .nil .nil) (.node (some 46) .nil .nil))) (.node (some 293) (.node (some 151) (.node
+  (some 319) .nil .nil) (.node (some 155) .nil .nil)) (.node (some 390) (.node (some 297) .nil
+  .nil) (.node (some 51) .nil .nil))))) (.node (some 418) (.node (some 266) (.node (some 148)
+  (.node (some 136) (.node (some 302) (.node (some 243) .nil .nil) .nil) (.node (some 141) .nil
+  .nil)) (.node (some 414) (.node (some 272) .nil .nil) (.node (some 418) .nil .nil))) (.node
+  (some 1) (.node (some 1) (.node (some 255) .nil .nil) (.node (some 158) .nil .nil)) (.node
+  (some 326) (.node (some 233) .nil .nil) (.node (some 439) .nil .nil)))) (.node (some 394)
+  (.node (some 347) (.node (some 333) (.node (some 1) (.node (some 371) .nil .nil) .nil) (.node
+  (some 337) .nil .nil)) (.node (some 134) (.node (some 400) .nil .nil) (.node (some 63) .nil
+  .nil))) (.node (some 357) (.node (some 286) (.node (some 383) .nil .nil) (.node (some 290)
+  .nil .nil)) (.node (some 0) (.node (some 361) .nil .nil) (.node (some 115) .nil .nil))))))
+  (.node (some 323) (.node (some 386) (.node (some 234) (.node (some 40) (.node (some 439)
+  (.node (some 270) (.node (some 211) .nil .nil) .nil) (.node (some 1) .nil .nil)) (.node (some
+  382) (.node (some 240) .nil .nil) (.node (some 386) .nil .nil))) (.node (some 1) (.node (some
+  0) (.node (some 152) .nil .nil) (.node (some 1) .nil .nil)) (.node (some 295) (.node (some 34)
+  .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 362) (.node (some 315) (.node (some 301)
+  (.node (some 398) (.node (some 339) .nil .nil) .nil) (.node (some 305) .nil .nil)) (.node
+  (some 0) (.node (some 368) .nil .nil) (.node (some 36) .nil .nil))) (.node (some 325) (.node
+  (some 254) (.node (some 351) .nil .nil) (.node (some 258) .nil .nil)) (.node (some 422) (.node
+  (some 329) .nil .nil) (.node (some 83) .nil .nil))))) (.node (some 112) (.node (some 298)
+  (.node (some 251) (.node (some 237) (.node (some 334) (.node (some 275) .nil .nil) .nil)
+  (.node (some 241) .nil .nil)) (.node (some 1) (.node (some 304) .nil .nil) (.node (some 35)
+  .nil .nil))) (.node (some 261) (.node (some 43) (.node (some 287) .nil .nil) (.node (some 439)
+  .nil .nil)) (.node (some 358) (.node (some 265) .nil .nil) (.node (some 19) .nil .nil))))
+  (.node (some 437) (.node (some 379) (.node (some 365) (.node (some 1) (.node (some 403) .nil
+  .nil) .nil) (.node (some 370) .nil .nil)) (.node (some 1) (.node (some 1) .nil .nil) (.node
+  (some 439) .nil .nil))) (.node (some 389) (.node (some 318) (.node (some 415) .nil .nil)
+  (.node (some 323) .nil .nil)) (.node (some 137) (.node (some 393) .nil .nil) (.node (some 147)
+  .nil .nil))))))) (.node (some 274) (.node (some 306) (.node (some 370) (.node (some 149)
+  (.node (some 439) (.node (some 121) (.node (some 254) (.node (some 195) .nil .nil) .nil)
+  (.node (some 125) .nil .nil)) (.node (some 366) (.node (some 1) .nil .nil) (.node (some 370)
+  .nil .nil))) (.node (some 426) (.node (some 413) (.node (some 136) .nil .nil) (.node (some
+  417) .nil .nil)) (.node (some 278) (.node (some 20) .nil .nil) (.node (some 143) .nil .nil))))
+  (.node (some 346) (.node (some 299) (.node (some 285) (.node (some 382) (.node (some 323) .nil
+  .nil) .nil) (.node (some 289) .nil .nil)) (.node (some 0) (.node (some 352) .nil .nil) (.node
+  (some 41) .nil .nil))) (.node (some 309) (.node (some 238) (.node (some 335) .nil .nil) (.node
+  (some 242) .nil .nil)) (.node (some 406) (.node (some 313) .nil .nil) (.node (some 67) .nil
+  .nil))))) (.node (some 118) (.node (some 282) (.node (some 235) (.node (some 152) (.node (some
+  318) (.node (some 259) .nil .nil) .nil) (.node (some 156) .nil .nil)) (.node (some 429) (.node
+  (some 288) .nil .nil) (.node (some 433) .nil .nil))) (.node (some 245) (.node (some 1) (.node
+  (some 271) .nil .nil) (.node (some 1) .nil .nil)) (.node (some 342) (.node (some 249) .nil
+  .nil) (.node (some 3) .nil .nil)))) (.node (some 410) (.node (some 363) (.node (some 349)
+  (.node (some 126) (.node (some 387) .nil .nil) .nil) (.node (some 353) .nil .nil)) (.node
+  (some 150) (.node (some 416) .nil .nil) (.node (some 79) .nil .nil))) (.node (some 373) (.node
+  (some 302) (.node (some 399) .nil .nil) (.node (some 306) .nil .nil)) (.node (some 0) (.node
+  (some 377) .nil .nil) (.node (some 131) .nil .nil)))))) (.node (some 338) (.node (some 402)
+  (.node (some 250) (.node (some 132) (.node (some 439) (.node (some 286) (.node (some 227) .nil
+  .nil) .nil) (.node (some 1) .nil .nil)) (.node (some 398) (.node (some 256) .nil .nil) (.node
+  (some 402) .nil .nil))) (.node (some 45) (.node (some 125) (.node (some 239) .nil .nil) (.node
+  (some 0) .nil .nil)) (.node (some 310) (.node (some 1) .nil .nil) (.node (some 141) .nil
+  .nil)))) (.node (some 378) (.node (some 331) (.node (some 317) (.node (some 414) (.node (some
+  355) .nil .nil) .nil) (.node (some 321) .nil .nil)) (.node (some 39) (.node (some 384) .nil
+  .nil) (.node (some 1) .nil .nil))) (.node (some 341) (.node (some 270) (.node (some 367) .nil
+  .nil) (.node (some 274) .nil .nil)) (.node (some 122) (.node (some 345) .nil .nil) (.node
+  (some 99) .nil .nil))))) (.node (some 164) (.node (some 314) (.node (some 267) (.node (some
+  253) (.node (some 350) (.node (some 291) .nil .nil) .nil) (.node (some 257) .nil .nil)) (.node
+  (some 0) (.node (some 320) .nil .nil) (.node (some 1) .nil .nil))) (.node (some 277) (.node
+  (some 135) (.node (some 303) .nil .nil) (.node (some 139) .nil .nil)) (.node (some 374) (.node
+  (some 282) .nil .nil) (.node (some 35) .nil .nil)))) (.node (some 122) (.node (some 395)
+  (.node (some 381) (.node (some 1) (.node (some 419) .nil .nil) .nil) (.node (some 385) .nil
+  .nil)) (.node (some 246) (.node (some 46) .nil .nil) (.node (some 44) .nil .nil))) (.node
+  (some 405) (.node (some 334) (.node (some 430) .nil .nil) (.node (some 338) .nil .nil)) (.node
+  (some 153) (.node (some 410) .nil .nil) (.node (some 163) .nil .nil))))))))))) (.node (some 1)
+  (.node (some 1) (.node (some 1) (.node (some 1) (.node (some 245) (.node (some 277) (.node
+  (some 341) (.node (some 439) (.node (some 125) (.node (some 408) (.node (some 156) (.node
+  (some 166) .nil .nil) .nil) (.node (some 412) .nil .nil)) (.node (some 337) (.node (some 433)
+  .nil .nil) (.node (some 341) .nil .nil))) (.node (some 398) (.node (some 384) (.node (some 1)
+  (.node (some 422) .nil .nil) .nil) (.node (some 388) .nil .nil)) (.node (some 249) (.node
+  (some 1) .nil .nil) (.node (some 439) .nil .nil)))) (.node (some 317) (.node (some 270) (.node
+  (some 256) (.node (some 353) (.node (some 295) .nil .nil) .nil) (.node (some 260) .nil .nil))
+  (.node (some 1) (.node (some 323) .nil .nil) (.node (some 33) .nil .nil))) (.node (some 280)
+  (.node (some 138) (.node (some 306) .nil .nil) (.node (some 142) .nil .nil)) (.node (some 377)
+  (.node (some 284) .nil .nil) (.node (some 38) .nil .nil))))) (.node (some 405) (.node (some
+  253) (.node (some 135) (.node (some 1) (.node (some 289) (.node (some 230) .nil .nil) .nil)
+  (.node (some 1) .nil .nil)) (.node (some 401) (.node (some 259) .nil .nil) (.node (some 405)
+  .nil .nil))) (.node (some 0) (.node (some 439) (.node (some 242) .nil .nil) (.node (some 110)
+  .nil .nil)) (.node (some 313) (.node (some 1) .nil .nil) (.node (some 144) .nil .nil))))
+  (.node (some 381) (.node (some 334) (.node (some 320) (.node (some 417) (.node (some 358) .nil
+  .nil) .nil) (.node (some 324) .nil .nil)) (.node (some 42) (.node (some 387) .nil .nil) (.node
+  (some 50) .nil .nil))) (.node (some 344) (.node (some 273) (.node (some 370) .nil .nil) (.node
+  (some 277) .nil .nil)) (.node (some 125) (.node (some 348) .nil .nil) (.node (some 102) .nil
+  .nil)))))) (.node (some 309) (.node (some 373) (.node (some 152) (.node (some 1) (.node (some
+  124) (.node (some 257) (.node (some 198) .nil .nil) .nil) (.node (some 439) .nil .nil)) (.node
+  (some 370) (.node (some 1) .nil .nil) (.node (some 373) .nil .nil))) (.node (some 429) (.node
+  (some 416) (.node (some 139) .nil .nil) (.node (some 420) .nil .nil)) (.node (some 282) (.node
+  (some 23) .nil .nil) (.node (some 146) .nil .nil)))) (.node (some 349) (.node (some 302)
+  (.node (some 288) (.node (some 385) (.node (some 326) .nil .nil) .nil) (.node (some 292) .nil
+  .nil)) (.node (some 1) (.node (some 355) .nil .nil) (.node (some 44) .nil .nil))) (.node (some
+  312) (.node (some 241) (.node (some 338) .nil .nil) (.node (some 245) .nil .nil)) (.node (some
+  410) (.node (some 316) .nil .nil) (.node (some 70) .nil .nil))))) (.node (some 121) (.node
+  (some 285) (.node (some 238) (.node (some 155) (.node (some 321) (.node (some 262) .nil .nil)
+  .nil) (.node (some 1) .nil .nil)) (.node (some 432) (.node (some 291) .nil .nil) (.node (some
+  436) .nil .nil))) (.node (some 248) (.node (some 1) (.node (some 274) .nil .nil) (.node (some
+  34) .nil .nil)) (.node (some 345) (.node (some 252) .nil .nil) (.node (some 6) .nil .nil))))
+  (.node (some 413) (.node (some 366) (.node (some 352) (.node (some 0) (.node (some 390) .nil
+  .nil) .nil) (.node (some 356) .nil .nil)) (.node (some 153) (.node (some 419) .nil .nil)
+  (.node (some 82) .nil .nil))) (.node (some 376) (.node (some 305) (.node (some 402) .nil .nil)
+  (.node (some 309) .nil .nil)) (.node (some 1) (.node (some 380) .nil .nil) (.node (some 134)
+  .nil .nil))))))) (.node (some 261) (.node (some 293) (.node (some 357) (.node (some 136)
+  (.node (some 1) (.node (some 423) (.node (some 241) (.node (some 182) .nil .nil) .nil) (.node
+  (some 439) .nil .nil)) (.node (some 353) (.node (some 36) .nil .nil) (.node (some 357) .nil
+  .nil))) (.node (some 414) (.node (some 400) (.node (some 439) (.node (some 438) .nil .nil)
+  .nil) (.node (some 404) .nil .nil)) (.node (some 265) (.node (some 37) .nil .nil) (.node (some
+  130) .nil .nil)))) (.node (some 333) (.node (some 286) (.node (some 272) (.node (some 370)
+  (.node (some 310) .nil .nil) .nil) (.node (some 276) .nil .nil)) (.node (some 125) (.node
+  (some 339) .nil .nil) (.node (some 1) .nil .nil))) (.node (some 296) (.node (some 154) (.node
+  (some 323) .nil .nil) (.node (some 0) .nil .nil)) (.node (some 393) (.node (some 300) .nil
+  .nil) (.node (some 54) .nil .nil))))) (.node (some 421) (.node (some 269) (.node (some 151)
+  (.node (some 139) (.node (some 305) (.node (some 246) .nil .nil) .nil) (.node (some 143) .nil
+  .nil)) (.node (some 417) (.node (some 275) .nil .nil) (.node (some 421) .nil .nil))) (.node
+  (some 232) (.node (some 1) (.node (some 258) .nil .nil) (.node (some 161) .nil .nil)) (.node
+  (some 329) (.node (some 236) .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 397) (.node
+  (some 350) (.node (some 336) (.node (some 1) (.node (some 374) .nil .nil) .nil) (.node (some
+  340) .nil .nil)) (.node (some 137) (.node (some 403) .nil .nil) (.node (some 66) .nil .nil)))
+  (.node (some 360) (.node (some 289) (.node (some 386) .nil .nil) (.node (some 293) .nil .nil))
+  (.node (some 1) (.node (some 364) .nil .nil) (.node (some 118) .nil .nil)))))) (.node (some
+  325) (.node (some 389) (.node (some 237) (.node (some 43) (.node (some 1) (.node (some 273)
+  (.node (some 214) .nil .nil) .nil) (.node (some 158) .nil .nil)) (.node (some 385) (.node
+  (some 243) .nil .nil) (.node (some 389) .nil .nil))) (.node (some 1) (.node (some 1) (.node
+  (some 155) .nil .nil) (.node (some 116) .nil .nil)) (.node (some 297) (.node (some 37) .nil
+  .nil) (.node (some 1) .nil .nil)))) (.node (some 365) (.node (some 318) (.node (some 304)
+  (.node (some 401) (.node (some 342) .nil .nil) .nil) (.node (some 308) .nil .nil)) (.node
+  (some 1) (.node (some 371) .nil .nil) (.node (some 39) .nil .nil))) (.node (some 328) (.node
+  (some 257) (.node (some 354) .nil .nil) (.node (some 261) .nil .nil)) (.node (some 436) (.node
+  (some 332) .nil .nil) (.node (some 86) .nil .nil))))) (.node (some 439) (.node (some 301)
+  (.node (some 254) (.node (some 240) (.node (some 337) (.node (some 278) .nil .nil) .nil)
+  (.node (some 244) .nil .nil)) (.node (some 35) (.node (some 308) .nil .nil) (.node (some 38)
+  .nil .nil))) (.node (some 264) (.node (some 46) (.node (some 290) .nil .nil) (.node (some 1)
+  .nil .nil)) (.node (some 361) (.node (some 268) .nil .nil) (.node (some 22) .nil .nil))))
+  (.node (some 0) (.node (some 382) (.node (some 368) (.node (some 158) (.node (some 406) .nil
+  .nil) .nil) (.node (some 372) .nil .nil)) (.node (some 233) (.node (some 33) .nil .nil) (.node
+  (some 1) .nil .nil))) (.node (some 393) (.node (some 321) (.node (some 418) .nil .nil) (.node
+  (some 325) .nil .nil)) (.node (some 141) (.node (some 396) .nil .nil) (.node (some 150) .nil
+  .nil)))))))) (.node (some 237) (.node (some 253) (.node (some 285) (.node (some 349) (.node
+  (some 1) (.node (some 111) (.node (some 416) (.node (some 233) (.node (some 174) .nil .nil)
+  .nil) (.node (some 420) .nil .nil)) (.node (some 345) (.node (some 1) .nil .nil) (.node (some
+  349) .nil .nil))) (.node (some 406) (.node (some 393) (.node (some 39) (.node (some 430) .nil
+  .nil) .nil) (.node (some 396) .nil .nil)) (.node (some 257) (.node (some 18) .nil .nil) (.node
+  (some 111) .nil .nil)))) (.node (some 325) (.node (some 278) (.node (some 264) (.node (some
+  361) (.node (some 302) .nil .nil) .nil) (.node (some 268) .nil .nil)) (.node (some 117) (.node
+  (some 331) .nil .nil) (.node (some 41) .nil .nil))) (.node (some 288) (.node (some 146) (.node
+  (some 314) .nil .nil) (.node (some 150) .nil .nil)) (.node (some 385) (.node (some 292) .nil
+  .nil) (.node (some 46) .nil .nil))))) (.node (some 413) (.node (some 261) (.node (some 143)
+  (.node (some 131) (.node (some 297) (.node (some 238) .nil .nil) .nil) (.node (some 135) .nil
+  .nil)) (.node (some 410) (.node (some 267) .nil .nil) (.node (some 413) .nil .nil))) (.node
+  (some 1) (.node (some 114) (.node (some 250) .nil .nil) (.node (some 1) .nil .nil)) (.node
+  (some 321) (.node (some 1) .nil .nil) (.node (some 152) .nil .nil)))) (.node (some 389) (.node
+  (some 342) (.node (some 328) (.node (some 436) (.node (some 366) .nil .nil) .nil) (.node (some
+  332) .nil .nil)) (.node (some 129) (.node (some 395) .nil .nil) (.node (some 58) .nil .nil)))
+  (.node (some 352) (.node (some 282) (.node (some 378) .nil .nil) (.node (some 285) .nil .nil))
+  (.node (some 111) (.node (some 356) .nil .nil) (.node (some 110) .nil .nil)))))) (.node (some
+  317) (.node (some 381) (.node (some 1) (.node (some 35) (.node (some 110) (.node (some 265)
+  (.node (some 206) .nil .nil) .nil) (.node (some 114) .nil .nil)) (.node (some 377) (.node
+  (some 235) .nil .nil) (.node (some 381) .nil .nil))) (.node (some 437) (.node (some 423)
+  (.node (some 147) .nil .nil) (.node (some 439) .nil .nil)) (.node (some 289) (.node (some 31)
+  .nil .nil) (.node (some 154) .nil .nil)))) (.node (some 357) (.node (some 310) (.node (some
+  296) (.node (some 393) (.node (some 334) .nil .nil) .nil) (.node (some 300) .nil .nil)) (.node
+  (some 163) (.node (some 363) .nil .nil) (.node (some 1) .nil .nil))) (.node (some 320) (.node
+  (some 249) (.node (some 346) .nil .nil) (.node (some 253) .nil .nil)) (.node (some 417) (.node
+  (some 324) .nil .nil) (.node (some 78) .nil .nil))))) (.node (some 0) (.node (some 293) (.node
+  (some 246) (.node (some 232) (.node (some 329) (.node (some 270) .nil .nil) .nil) (.node (some
+  236) .nil .nil)) (.node (some 0) (.node (some 299) .nil .nil) (.node (some 1) .nil .nil)))
+  (.node (some 256) (.node (some 38) (.node (some 282) .nil .nil) (.node (some 42) .nil .nil))
+  (.node (some 353) (.node (some 260) .nil .nil) (.node (some 14) .nil .nil)))) (.node (some
+  421) (.node (some 374) (.node (some 360) (.node (some 439) (.node (some 398) .nil .nil) .nil)
+  (.node (some 364) .nil .nil)) (.node (some 1) (.node (some 438) .nil .nil) (.node (some 90)
+  .nil .nil))) (.node (some 384) (.node (some 313) (.node (some 410) .nil .nil) (.node (some
+  317) .nil .nil)) (.node (some 132) (.node (some 388) .nil .nil) (.node (some 142) .nil
+  .nil))))))) (.node (some 269) (.node (some 301) (.node (some 365) (.node (some 144) (.node
+  (some 162) (.node (some 116) (.node (some 249) (.node (some 190) .nil .nil) .nil) (.node (some
+  120) .nil .nil)) (.node (some 361) (.node (some 44) .nil .nil) (.node (some 365) .nil .nil)))
+  (.node (some 422) (.node (some 408) (.node (some 131) .nil .nil) (.node (some 412) .nil .nil))
+  (.node (some 273) (.node (some 45) .nil .nil) (.node (some 138) .nil .nil)))) (.node (some
+  341) (.node (some 295) (.node (some 280) (.node (some 377) (.node (some 318) .nil .nil) .nil)
+  (.node (some 284) .nil .nil)) (.node (some 111) (.node (some 347) .nil .nil) (.node (some 36)
+  .nil .nil))) (.node (some 304) (.node (some 233) (.node (some 330) .nil .nil) (.node (some
+  237) .nil .nil)) (.node (some 401) (.node (some 308) .nil .nil) (.node (some 62) .nil
+  .nil))))) (.node (some 0) (.node (some 277) (.node (some 1) (.node (some 147) (.node (some
+  313) (.node (some 254) .nil .nil) .nil) (.node (some 151) .nil .nil)) (.node (some 424) (.node
+  (some 283) .nil .nil) (.node (some 428) .nil .nil))) (.node (some 240) (.node (some 165)
+  (.node (some 266) .nil .nil) (.node (some 1) .nil .nil)) (.node (some 337) (.node (some 244)
+  .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 405) (.node (some 358) (.node (some 344)
+  (.node (some 121) (.node (some 382) .nil .nil) .nil) (.node (some 348) .nil .nil)) (.node
+  (some 145) (.node (some 411) .nil .nil) (.node (some 74) .nil .nil))) (.node (some 368) (.node
+  (some 297) (.node (some 394) .nil .nil) (.node (some 301) .nil .nil)) (.node (some 163) (.node
+  (some 372) .nil .nil) (.node (some 126) .nil .nil)))))) (.node (some 333) (.node (some 397)
+  (.node (some 245) (.node (some 1) (.node (some 162) (.node (some 282) (.node (some 222) .nil
+  .nil) .nil) (.node (some 166) .nil .nil)) (.node (some 393) (.node (some 251) .nil .nil)
+  (.node (some 397) .nil .nil))) (.node (some 40) (.node (some 120) (.node (some 234) .nil .nil)
+  (.node (some 124) .nil .nil)) (.node (some 305) (.node (some 45) .nil .nil) (.node (some 136)
+  .nil .nil)))) (.node (some 373) (.node (some 326) (.node (some 312) (.node (some 410) (.node
+  (some 350) .nil .nil) .nil) (.node (some 316) .nil .nil)) (.node (some 34) (.node (some 379)
+  .nil .nil) (.node (some 439) .nil .nil))) (.node (some 336) (.node (some 265) (.node (some
+  362) .nil .nil) (.node (some 269) .nil .nil)) (.node (some 117) (.node (some 340) .nil .nil)
+  (.node (some 94) .nil .nil))))) (.node (some 159) (.node (some 309) (.node (some 262) (.node
+  (some 248) (.node (some 345) (.node (some 286) .nil .nil) .nil) (.node (some 252) .nil .nil))
+  (.node (some 43) (.node (some 315) .nil .nil) (.node (some 46) .nil .nil))) (.node (some 272)
+  (.node (some 130) (.node (some 298) .nil .nil) (.node (some 134) .nil .nil)) (.node (some 370)
+  (.node (some 276) .nil .nil) (.node (some 30) .nil .nil)))) (.node (some 117) (.node (some
+  390) (.node (some 376) (.node (some 166) (.node (some 414) .nil .nil) .nil) (.node (some 380)
+  .nil .nil)) (.node (some 241) (.node (some 41) .nil .nil) (.node (some 39) .nil .nil))) (.node
+  (some 400) (.node (some 329) (.node (some 425) .nil .nil) (.node (some 333) .nil .nil)) (.node
+  (some 148) (.node (some 404) .nil .nil) (.node (some 158) .nil .nil))))))))) (.node (some 1)
+  (.node (some 233) (.node (some 249) (.node (some 282) (.node (some 345) (.node (some 1) (.node
+  (some 0) (.node (some 412) (.node (some 1) (.node (some 170) .nil .nil) .nil) (.node (some
+  416) .nil .nil)) (.node (some 341) (.node (some 437) .nil .nil) (.node (some 345) .nil .nil)))
+  (.node (some 402) (.node (some 388) (.node (some 35) (.node (some 426) .nil .nil) .nil) (.node
+  (some 393) .nil .nil)) (.node (some 253) (.node (some 14) .nil .nil) (.node (some 1) .nil
+  .nil)))) (.node (some 321) (.node (some 274) (.node (some 260) (.node (some 357) (.node (some
+  298) .nil .nil) .nil) (.node (some 264) .nil .nil)) (.node (some 1) (.node (some 328) .nil
+  .nil) (.node (some 37) .nil .nil))) (.node (some 284) (.node (some 142) (.node (some 310) .nil
+  .nil) (.node (some 146) .nil .nil)) (.node (some 381) (.node (some 288) .nil .nil) (.node
+  (some 42) .nil .nil))))) (.node (some 410) (.node (some 257) (.node (some 139) (.node (some 1)
+  (.node (some 293) (.node (some 234) .nil .nil) .nil) (.node (some 131) .nil .nil)) (.node
+  (some 405) (.node (some 263) .nil .nil) (.node (some 410) .nil .nil))) (.node (some 1) (.node
+  (some 110) (.node (some 246) .nil .nil) (.node (some 114) .nil .nil)) (.node (some 317) (.node
+  (some 1) .nil .nil) (.node (some 148) .nil .nil)))) (.node (some 385) (.node (some 338) (.node
+  (some 324) (.node (some 421) (.node (some 362) .nil .nil) .nil) (.node (some 328) .nil .nil))
+  (.node (some 46) (.node (some 391) .nil .nil) (.node (some 54) .nil .nil))) (.node (some 348)
+  (.node (some 277) (.node (some 374) .nil .nil) (.node (some 282) .nil .nil)) (.node (some 0)
+  (.node (some 352) .nil .nil) (.node (some 106) .nil .nil)))))) (.node (some 313) (.node (some
+  377) (.node (some 156) (.node (some 1) (.node (some 439) (.node (some 261) (.node (some 202)
+  .nil .nil) .nil) (.node (some 110) .nil .nil)) (.node (some 373) (.node (some 1) .nil .nil)
+  (.node (some 377) .nil .nil))) (.node (some 433) (.node (some 420) (.node (some 143) .nil
+  .nil) (.node (some 423) .nil .nil)) (.node (some 285) (.node (some 27) .nil .nil) (.node (some
+  150) .nil .nil)))) (.node (some 353) (.node (some 306) (.node (some 292) (.node (some 389)
+  (.node (some 330) .nil .nil) .nil) (.node (some 296) .nil .nil)) (.node (some 159) (.node
+  (some 359) .nil .nil) (.node (some 0) .nil .nil))) (.node (some 316) (.node (some 245) (.node
+  (some 342) .nil .nil) (.node (some 249) .nil .nil)) (.node (some 413) (.node (some 320) .nil
+  .nil) (.node (some 74) .nil .nil))))) (.node (some 125) (.node (some 289) (.node (some 242)
+  (.node (some 1) (.node (some 325) (.node (some 266) .nil .nil) .nil) (.node (some 232) .nil
+  .nil)) (.node (some 436) (.node (some 295) .nil .nil) (.node (some 0) .nil .nil))) (.node
+  (some 252) (.node (some 34) (.node (some 278) .nil .nil) (.node (some 38) .nil .nil)) (.node
+  (some 349) (.node (some 256) .nil .nil) (.node (some 10) .nil .nil)))) (.node (some 417)
+  (.node (some 370) (.node (some 356) (.node (some 111) (.node (some 394) .nil .nil) .nil)
+  (.node (some 360) .nil .nil)) (.node (some 439) (.node (some 423) .nil .nil) (.node (some 86)
+  .nil .nil))) (.node (some 380) (.node (some 309) (.node (some 406) .nil .nil) (.node (some
+  313) .nil .nil)) (.node (some 1) (.node (some 384) .nil .nil) (.node (some 138) .nil
+  .nil))))))) (.node (some 265) (.node (some 297) (.node (some 361) (.node (some 141) (.node
+  (some 158) (.node (some 439) (.node (some 245) (.node (some 186) .nil .nil) .nil) (.node (some
+  116) .nil .nil)) (.node (some 357) (.node (some 40) .nil .nil) (.node (some 361) .nil .nil)))
+  (.node (some 418) (.node (some 404) (.node (some 1) .nil .nil) (.node (some 408) .nil .nil))
+  (.node (some 269) (.node (some 41) .nil .nil) (.node (some 134) .nil .nil)))) (.node (some
+  337) (.node (some 290) (.node (some 276) (.node (some 373) (.node (some 314) .nil .nil) .nil)
+  (.node (some 280) .nil .nil)) (.node (some 0) (.node (some 343) .nil .nil) (.node (some 1)
+  .nil .nil))) (.node (some 300) (.node (some 0) (.node (some 326) .nil .nil) (.node (some 233)
+  .nil .nil)) (.node (some 397) (.node (some 304) .nil .nil) (.node (some 58) .nil .nil)))))
+  (.node (some 436) (.node (some 273) (.node (some 155) (.node (some 143) (.node (some 309)
+  (.node (some 250) .nil .nil) .nil) (.node (some 147) .nil .nil)) (.node (some 421) (.node
+  (some 279) .nil .nil) (.node (some 424) .nil .nil))) (.node (some 236) (.node (some 161)
+  (.node (some 262) .nil .nil) (.node (some 165) .nil .nil)) (.node (some 333) (.node (some 240)
+  .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 401) (.node (some 354) (.node (some 340)
+  (.node (some 117) (.node (some 378) .nil .nil) .nil) (.node (some 344) .nil .nil)) (.node
+  (some 141) (.node (some 410) .nil .nil) (.node (some 70) .nil .nil))) (.node (some 364) (.node
+  (some 293) (.node (some 390) .nil .nil) (.node (some 297) .nil .nil)) (.node (some 159) (.node
+  (some 368) .nil .nil) (.node (some 122) .nil .nil)))))) (.node (some 329) (.node (some 393)
+  (.node (some 241) (.node (some 439) (.node (some 158) (.node (some 277) (.node (some 218) .nil
+  .nil) .nil) (.node (some 162) .nil .nil)) (.node (some 389) (.node (some 247) .nil .nil)
+  (.node (some 393) .nil .nil))) (.node (some 36) (.node (some 116) (.node (some 1) .nil .nil)
+  (.node (some 120) .nil .nil)) (.node (some 301) (.node (some 41) .nil .nil) (.node (some 132)
+  .nil .nil)))) (.node (some 370) (.node (some 323) (.node (some 308) (.node (some 405) (.node
+  (some 346) .nil .nil) .nil) (.node (some 312) .nil .nil)) (.node (some 1) (.node (some 375)
+  .nil .nil) (.node (some 43) .nil .nil))) (.node (some 332) (.node (some 261) (.node (some 358)
+  .nil .nil) (.node (some 265) .nil .nil)) (.node (some 0) (.node (some 336) .nil .nil) (.node
+  (some 90) .nil .nil))))) (.node (some 1) (.node (some 305) (.node (some 258) (.node (some 244)
+  (.node (some 341) (.node (some 282) .nil .nil) .nil) (.node (some 248) .nil .nil)) (.node
+  (some 39) (.node (some 311) .nil .nil) (.node (some 42) .nil .nil))) (.node (some 268) (.node
+  (some 1) (.node (some 295) .nil .nil) (.node (some 130) .nil .nil)) (.node (some 365) (.node
+  (some 272) .nil .nil) (.node (some 26) .nil .nil)))) (.node (some 1) (.node (some 386) (.node
+  (some 372) (.node (some 162) (.node (some 410) .nil .nil) .nil) (.node (some 376) .nil .nil))
+  (.node (some 237) (.node (some 37) .nil .nil) (.node (some 35) .nil .nil))) (.node (some 396)
+  (.node (some 325) (.node (some 422) .nil .nil) (.node (some 329) .nil .nil)) (.node (some 144)
+  (.node (some 400) .nil .nil) (.node (some 154) .nil .nil)))))))) (.node (some 241) (.node
+  (some 257) (.node (some 289) (.node (some 353) (.node (some 132) (.node (some 439) (.node
+  (some 420) (.node (some 237) (.node (some 179) .nil .nil) .nil) (.node (some 423) .nil .nil))
+  (.node (some 349) (.node (some 1) .nil .nil) (.node (some 353) .nil .nil))) (.node (some 410)
+  (.node (some 396) (.node (some 43) (.node (some 434) .nil .nil) .nil) (.node (some 400) .nil
+  .nil)) (.node (some 261) (.node (some 33) .nil .nil) (.node (some 439) .nil .nil)))) (.node
+  (some 329) (.node (some 282) (.node (some 268) (.node (some 365) (.node (some 306) .nil .nil)
+  .nil) (.node (some 272) .nil .nil)) (.node (some 121) (.node (some 335) .nil .nil) (.node
+  (some 45) .nil .nil))) (.node (some 292) (.node (some 150) (.node (some 318) .nil .nil) (.node
+  (some 154) .nil .nil)) (.node (some 389) (.node (some 296) .nil .nil) (.node (some 50) .nil
+  .nil))))) (.node (some 417) (.node (some 265) (.node (some 147) (.node (some 135) (.node (some
+  301) (.node (some 242) .nil .nil) .nil) (.node (some 139) .nil .nil)) (.node (some 413) (.node
+  (some 271) .nil .nil) (.node (some 417) .nil .nil))) (.node (some 1) (.node (some 1) (.node
+  (some 254) .nil .nil) (.node (some 1) .nil .nil)) (.node (some 325) (.node (some 232) .nil
+  .nil) (.node (some 156) .nil .nil)))) (.node (some 393) (.node (some 346) (.node (some 332)
+  (.node (some 0) (.node (some 370) .nil .nil) .nil) (.node (some 336) .nil .nil)) (.node (some
+  133) (.node (some 399) .nil .nil) (.node (some 62) .nil .nil))) (.node (some 356) (.node (some
+  285) (.node (some 382) .nil .nil) (.node (some 289) .nil .nil)) (.node (some 439) (.node (some
+  360) .nil .nil) (.node (some 114) .nil .nil)))))) (.node (some 321) (.node (some 385) (.node
+  (some 233) (.node (some 39) (.node (some 114) (.node (some 269) (.node (some 210) .nil .nil)
+  .nil) (.node (some 1) .nil .nil)) (.node (some 381) (.node (some 239) .nil .nil) (.node (some
+  385) .nil .nil))) (.node (some 1) (.node (some 439) (.node (some 151) .nil .nil) (.node (some
+  1) .nil .nil)) (.node (some 293) (.node (some 33) .nil .nil) (.node (some 0) .nil .nil))))
+  (.node (some 361) (.node (some 314) (.node (some 300) (.node (some 397) (.node (some 338) .nil
+  .nil) .nil) (.node (some 304) .nil .nil)) (.node (some 439) (.node (some 367) .nil .nil)
+  (.node (some 35) .nil .nil))) (.node (some 324) (.node (some 253) (.node (some 350) .nil .nil)
+  (.node (some 257) .nil .nil)) (.node (some 421) (.node (some 328) .nil .nil) (.node (some 82)
+  .nil .nil))))) (.node (some 111) (.node (some 297) (.node (some 250) (.node (some 236) (.node
+  (some 333) (.node (some 274) .nil .nil) .nil) (.node (some 240) .nil .nil)) (.node (some 1)
+  (.node (some 303) .nil .nil) (.node (some 34) .nil .nil))) (.node (some 260) (.node (some 42)
+  (.node (some 286) .nil .nil) (.node (some 46) .nil .nil)) (.node (some 357) (.node (some 264)
+  .nil .nil) (.node (some 18) .nil .nil)))) (.node (some 436) (.node (some 378) (.node (some
+  364) (.node (some 1) (.node (some 402) .nil .nil) .nil) (.node (some 368) .nil .nil)) (.node
+  (some 1) (.node (some 1) .nil .nil) (.node (some 94) .nil .nil))) (.node (some 388) (.node
+  (some 317) (.node (some 414) .nil .nil) (.node (some 321) .nil .nil)) (.node (some 136) (.node
+  (some 393) .nil .nil) (.node (some 146) .nil .nil))))))) (.node (some 273) (.node (some 305)
+  (.node (some 370) (.node (some 148) (.node (some 166) (.node (some 120) (.node (some 253)
+  (.node (some 194) .nil .nil) .nil) (.node (some 124) .nil .nil)) (.node (some 365) (.node
+  (some 0) .nil .nil) (.node (some 370) .nil .nil))) (.node (some 425) (.node (some 412) (.node
+  (some 135) .nil .nil) (.node (some 416) .nil .nil)) (.node (some 277) (.node (some 1) .nil
+  .nil) (.node (some 142) .nil .nil)))) (.node (some 345) (.node (some 298) (.node (some 284)
+  (.node (some 381) (.node (some 323) .nil .nil) .nil) (.node (some 288) .nil .nil)) (.node
+  (some 439) (.node (some 351) .nil .nil) (.node (some 40) .nil .nil))) (.node (some 308) (.node
+  (some 237) (.node (some 334) .nil .nil) (.node (some 241) .nil .nil)) (.node (some 405) (.node
+  (some 312) .nil .nil) (.node (some 66) .nil .nil))))) (.node (some 117) (.node (some 282)
+  (.node (some 234) (.node (some 151) (.node (some 317) (.node (some 258) .nil .nil) .nil)
+  (.node (some 155) .nil .nil)) (.node (some 428) (.node (some 287) .nil .nil) (.node (some 432)
+  .nil .nil))) (.node (some 244) (.node (some 1) (.node (some 270) .nil .nil) (.node (some 1)
+  .nil .nil)) (.node (some 341) (.node (some 248) .nil .nil) (.node (some 2) .nil .nil))))
+  (.node (some 410) (.node (some 362) (.node (some 348) (.node (some 125) (.node (some 386) .nil
+  .nil) .nil) (.node (some 352) .nil .nil)) (.node (some 149) (.node (some 415) .nil .nil)
+  (.node (some 78) .nil .nil))) (.node (some 372) (.node (some 301) (.node (some 398) .nil .nil)
+  (.node (some 305) .nil .nil)) (.node (some 439) (.node (some 376) .nil .nil) (.node (some 130)
+  .nil .nil)))))) (.node (some 337) (.node (some 401) (.node (some 249) (.node (some 131) (.node
+  (some 166) (.node (some 285) (.node (some 226) .nil .nil) .nil) (.node (some 1) .nil .nil))
+  (.node (some 397) (.node (some 255) .nil .nil) (.node (some 401) .nil .nil))) (.node (some 44)
+  (.node (some 124) (.node (some 238) .nil .nil) (.node (some 439) .nil .nil)) (.node (some 309)
+  (.node (some 1) .nil .nil) (.node (some 141) .nil .nil)))) (.node (some 377) (.node (some 330)
+  (.node (some 316) (.node (some 413) (.node (some 354) .nil .nil) .nil) (.node (some 320) .nil
+  .nil)) (.node (some 38) (.node (some 383) .nil .nil) (.node (some 1) .nil .nil))) (.node (some
+  340) (.node (some 269) (.node (some 366) .nil .nil) (.node (some 273) .nil .nil)) (.node (some
+  121) (.node (some 344) .nil .nil) (.node (some 98) .nil .nil))))) (.node (some 163) (.node
+  (some 313) (.node (some 266) (.node (some 252) (.node (some 349) (.node (some 290) .nil .nil)
+  .nil) (.node (some 256) .nil .nil)) (.node (some 439) (.node (some 319) .nil .nil) (.node
+  (some 1) .nil .nil))) (.node (some 276) (.node (some 134) (.node (some 302) .nil .nil) (.node
+  (some 138) .nil .nil)) (.node (some 373) (.node (some 280) .nil .nil) (.node (some 34) .nil
+  .nil)))) (.node (some 121) (.node (some 394) (.node (some 380) (.node (some 1) (.node (some
+  418) .nil .nil) .nil) (.node (some 384) .nil .nil)) (.node (some 245) (.node (some 45) .nil
+  .nil) (.node (some 43) .nil .nil))) (.node (some 404) (.node (some 333) (.node (some 429) .nil
+  .nil) (.node (some 337) .nil .nil)) (.node (some 152) (.node (some 408) .nil .nil) (.node
+  (some 162) .nil .nil)))))))))) (.node (some 1) (.node (some 1) (.node (some 1) (.node (some
+  247) (.node (some 279) (.node (some 343) (.node (some 1) (.node (some 127) (.node (some 410)
+  (.node (some 0) (.node (some 168) .nil .nil) .nil) (.node (some 414) .nil .nil)) (.node (some
+  339) (.node (some 435) .nil .nil) (.node (some 343) .nil .nil))) (.node (some 400) (.node
+  (some 386) (.node (some 33) (.node (some 424) .nil .nil) .nil) (.node (some 390) .nil .nil))
+  (.node (some 251) (.node (some 1) .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 319)
+  (.node (some 272) (.node (some 258) (.node (some 355) (.node (some 296) .nil .nil) .nil)
+  (.node (some 262) .nil .nil)) (.node (some 1) (.node (some 325) .nil .nil) (.node (some 35)
+  .nil .nil))) (.node (some 282) (.node (some 141) (.node (some 308) .nil .nil) (.node (some
+  144) .nil .nil)) (.node (some 379) (.node (some 286) .nil .nil) (.node (some 40) .nil
+  .nil))))) (.node (some 410) (.node (some 255) (.node (some 137) (.node (some 1) (.node (some
+  291) (.node (some 232) .nil .nil) .nil) (.node (some 129) .nil .nil)) (.node (some 403) (.node
+  (some 261) .nil .nil) (.node (some 410) .nil .nil))) (.node (some 1) (.node (some 1) (.node
+  (some 244) .nil .nil) (.node (some 112) .nil .nil)) (.node (some 315) (.node (some 1) .nil
+  .nil) (.node (some 146) .nil .nil)))) (.node (some 383) (.node (some 336) (.node (some 323)
+  (.node (some 419) (.node (some 360) .nil .nil) .nil) (.node (some 326) .nil .nil)) (.node
+  (some 44) (.node (some 389) .nil .nil) (.node (some 52) .nil .nil))) (.node (some 346) (.node
+  (some 275) (.node (some 372) .nil .nil) (.node (some 279) .nil .nil)) (.node (some 127) (.node
+  (some 350) .nil .nil) (.node (some 104) .nil .nil)))))) (.node (some 311) (.node (some 375)
+  (.node (some 154) (.node (some 1) (.node (some 126) (.node (some 259) (.node (some 200) .nil
+  .nil) .nil) (.node (some 1) .nil .nil)) (.node (some 371) (.node (some 1) .nil .nil) (.node
+  (some 375) .nil .nil))) (.node (some 431) (.node (some 418) (.node (some 141) .nil .nil)
+  (.node (some 422) .nil .nil)) (.node (some 283) (.node (some 25) .nil .nil) (.node (some 148)
+  .nil .nil)))) (.node (some 351) (.node (some 304) (.node (some 290) (.node (some 387) (.node
+  (some 328) .nil .nil) .nil) (.node (some 295) .nil .nil)) (.node (some 1) (.node (some 357)
+  .nil .nil) (.node (some 46) .nil .nil))) (.node (some 314) (.node (some 243) (.node (some 340)
+  .nil .nil) (.node (some 247) .nil .nil)) (.node (some 411) (.node (some 318) .nil .nil) (.node
+  (some 72) .nil .nil))))) (.node (some 123) (.node (some 287) (.node (some 240) (.node (some
+  439) (.node (some 323) (.node (some 264) .nil .nil) .nil) (.node (some 1) .nil .nil)) (.node
+  (some 434) (.node (some 293) .nil .nil) (.node (some 438) .nil .nil))) (.node (some 250)
+  (.node (some 1) (.node (some 276) .nil .nil) (.node (some 36) .nil .nil)) (.node (some 347)
+  (.node (some 254) .nil .nil) (.node (some 8) .nil .nil)))) (.node (some 415) (.node (some 368)
+  (.node (some 354) (.node (some 109) (.node (some 393) .nil .nil) .nil) (.node (some 358) .nil
+  .nil)) (.node (some 155) (.node (some 421) .nil .nil) (.node (some 84) .nil .nil))) (.node
+  (some 378) (.node (some 308) (.node (some 404) .nil .nil) (.node (some 311) .nil .nil)) (.node
+  (some 1) (.node (some 382) .nil .nil) (.node (some 136) .nil .nil))))))) (.node (some 263)
+  (.node (some 295) (.node (some 359) (.node (some 138) (.node (some 1) (.node (some 437) (.node
+  (some 243) (.node (some 184) .nil .nil) .nil) (.node (some 1) .nil .nil)) (.node (some 355)
+  (.node (some 38) .nil .nil) (.node (some 359) .nil .nil))) (.node (some 416) (.node (some 402)
+  (.node (some 1) .nil .nil) (.node (some 406) .nil .nil)) (.node (some 267) (.node (some 39)
+  .nil .nil) (.node (some 132) .nil .nil)))) (.node (some 335) (.node (some 288) (.node (some
+  274) (.node (some 371) (.node (some 312) .nil .nil) .nil) (.node (some 278) .nil .nil)) (.node
+  (some 127) (.node (some 341) .nil .nil) (.node (some 1) .nil .nil))) (.node (some 298) (.node
+  (some 156) (.node (some 324) .nil .nil) (.node (some 1) .nil .nil)) (.node (some 395) (.node
+  (some 302) .nil .nil) (.node (some 56) .nil .nil))))) (.node (some 423) (.node (some 271)
+  (.node (some 153) (.node (some 141) (.node (some 308) (.node (some 248) .nil .nil) .nil)
+  (.node (some 145) .nil .nil)) (.node (some 419) (.node (some 277) .nil .nil) (.node (some 423)
+  .nil .nil))) (.node (some 234) (.node (some 159) (.node (some 260) .nil .nil) (.node (some
+  163) .nil .nil)) (.node (some 331) (.node (some 238) .nil .nil) (.node (some 1) .nil .nil))))
+  (.node (some 399) (.node (some 352) (.node (some 338) (.node (some 1) (.node (some 376) .nil
+  .nil) .nil) (.node (some 342) .nil .nil)) (.node (some 139) (.node (some 405) .nil .nil)
+  (.node (some 68) .nil .nil))) (.node (some 362) (.node (some 291) (.node (some 388) .nil .nil)
+  (.node (some 295) .nil .nil)) (.node (some 1) (.node (some 366) .nil .nil) (.node (some 120)
+  .nil .nil)))))) (.node (some 328) (.node (some 391) (.node (some 239) (.node (some 45) (.node
+  (some 1) (.node (some 275) (.node (some 216) .nil .nil) .nil) (.node (some 160) .nil .nil))
+  (.node (some 387) (.node (some 245) .nil .nil) (.node (some 391) .nil .nil))) (.node (some 34)
+  (.node (some 1) (.node (some 439) .nil .nil) (.node (some 118) .nil .nil)) (.node (some 299)
+  (.node (some 39) .nil .nil) (.node (some 130) .nil .nil)))) (.node (some 367) (.node (some
+  320) (.node (some 306) (.node (some 403) (.node (some 344) .nil .nil) .nil) (.node (some 310)
+  .nil .nil)) (.node (some 1) (.node (some 373) .nil .nil) (.node (some 41) .nil .nil))) (.node
+  (some 330) (.node (some 259) (.node (some 356) .nil .nil) (.node (some 263) .nil .nil)) (.node
+  (some 438) (.node (some 334) .nil .nil) (.node (some 88) .nil .nil))))) (.node (some 1) (.node
+  (some 303) (.node (some 256) (.node (some 242) (.node (some 339) (.node (some 280) .nil .nil)
+  .nil) (.node (some 246) .nil .nil)) (.node (some 37) (.node (some 309) .nil .nil) (.node (some
+  40) .nil .nil))) (.node (some 266) (.node (some 0) (.node (some 292) .nil .nil) (.node (some
+  1) .nil .nil)) (.node (some 363) (.node (some 270) .nil .nil) (.node (some 24) .nil .nil))))
+  (.node (some 1) (.node (some 384) (.node (some 370) (.node (some 160) (.node (some 408) .nil
+  .nil) .nil) (.node (some 374) .nil .nil)) (.node (some 235) (.node (some 35) .nil .nil) (.node
+  (some 33) .nil .nil))) (.node (some 394) (.node (some 323) (.node (some 420) .nil .nil) (.node
+  (some 328) .nil .nil)) (.node (some 142) (.node (some 398) .nil .nil) (.node (some 152) .nil
+  .nil)))))))) (.node (some 239) (.node (some 255) (.node (some 287) (.node (some 351) (.node
+  (some 130) (.node (some 113) (.node (some 418) (.node (some 235) (.node (some 176) .nil .nil)
+  .nil) (.node (some 422) .nil .nil)) (.node (some 347) (.node (some 1) .nil .nil) (.node (some
+  351) .nil .nil))) (.node (some 408) (.node (some 394) (.node (some 41) (.node (some 432) .nil
+  .nil) .nil) (.node (some 398) .nil .nil)) (.node (some 259) (.node (some 0) .nil .nil) (.node
+  (some 113) .nil .nil)))) (.node (some 328) (.node (some 280) (.node (some 266) (.node (some
+  363) (.node (some 304) .nil .nil) .nil) (.node (some 270) .nil .nil)) (.node (some 119) (.node
+  (some 333) .nil .nil) (.node (some 43) .nil .nil))) (.node (some 290) (.node (some 148) (.node
+  (some 316) .nil .nil) (.node (some 152) .nil .nil)) (.node (some 387) (.node (some 295) .nil
+  .nil) (.node (some 48) .nil .nil))))) (.node (some 415) (.node (some 263) (.node (some 145)
+  (.node (some 133) (.node (some 299) (.node (some 240) .nil .nil) .nil) (.node (some 137) .nil
+  .nil)) (.node (some 411) (.node (some 269) .nil .nil) (.node (some 415) .nil .nil))) (.node
+  (some 1) (.node (some 0) (.node (some 252) .nil .nil) (.node (some 1) .nil .nil)) (.node (some
+  323) (.node (some 1) .nil .nil) (.node (some 154) .nil .nil)))) (.node (some 391) (.node (some
+  344) (.node (some 330) (.node (some 438) (.node (some 368) .nil .nil) .nil) (.node (some 334)
+  .nil .nil)) (.node (some 131) (.node (some 397) .nil .nil) (.node (some 61) .nil .nil)))
+  (.node (some 354) (.node (some 283) (.node (some 380) .nil .nil) (.node (some 287) .nil .nil))
+  (.node (some 113) (.node (some 358) .nil .nil) (.node (some 112) .nil .nil)))))) (.node (some
+  319) (.node (some 383) (.node (some 1) (.node (some 37) (.node (some 112) (.node (some 267)
+  (.node (some 209) .nil .nil) .nil) (.node (some 0) .nil .nil)) (.node (some 379) (.node (some
+  237) .nil .nil) (.node (some 383) .nil .nil))) (.node (some 439) (.node (some 437) (.node
+  (some 149) .nil .nil) (.node (some 1) .nil .nil)) (.node (some 291) (.node (some 0) .nil .nil)
+  (.node (some 156) .nil .nil)))) (.node (some 359) (.node (some 312) (.node (some 298) (.node
+  (some 395) (.node (some 336) .nil .nil) .nil) (.node (some 302) .nil .nil)) (.node (some 165)
+  (.node (some 365) .nil .nil) (.node (some 33) .nil .nil))) (.node (some 323) (.node (some 251)
+  (.node (some 348) .nil .nil) (.node (some 255) .nil .nil)) (.node (some 419) (.node (some 326)
+  .nil .nil) (.node (some 80) .nil .nil))))) (.node (some 109) (.node (some 295) (.node (some
+  248) (.node (some 234) (.node (some 331) (.node (some 272) .nil .nil) .nil) (.node (some 238)
+  .nil .nil)) (.node (some 1) (.node (some 301) .nil .nil) (.node (some 1) .nil .nil))) (.node
+  (some 258) (.node (some 40) (.node (some 284) .nil .nil) (.node (some 44) .nil .nil)) (.node
+  (some 355) (.node (some 262) .nil .nil) (.node (some 16) .nil .nil)))) (.node (some 423)
+  (.node (some 376) (.node (some 362) (.node (some 1) (.node (some 400) .nil .nil) .nil) (.node
+  (some 366) .nil .nil)) (.node (some 1) (.node (some 0) .nil .nil) (.node (some 92) .nil
+  .nil))) (.node (some 386) (.node (some 315) (.node (some 412) .nil .nil) (.node (some 319)
+  .nil .nil)) (.node (some 134) (.node (some 390) .nil .nil) (.node (some 144) .nil .nil)))))))
+  (.node (some 271) (.node (some 303) (.node (some 367) (.node (some 146) (.node (some 164)
+  (.node (some 118) (.node (some 251) (.node (some 192) .nil .nil) .nil) (.node (some 122) .nil
+  .nil)) (.node (some 363) (.node (some 46) .nil .nil) (.node (some 367) .nil .nil))) (.node
+  (some 423) (.node (some 410) (.node (some 133) .nil .nil) (.node (some 414) .nil .nil)) (.node
+  (some 275) (.node (some 439) .nil .nil) (.node (some 141) .nil .nil)))) (.node (some 343)
+  (.node (some 296) (.node (some 282) (.node (some 379) (.node (some 320) .nil .nil) .nil)
+  (.node (some 286) .nil .nil)) (.node (some 113) (.node (some 349) .nil .nil) (.node (some 38)
+  .nil .nil))) (.node (some 306) (.node (some 235) (.node (some 332) .nil .nil) (.node (some
+  239) .nil .nil)) (.node (some 403) (.node (some 310) .nil .nil) (.node (some 64) .nil
+  .nil))))) (.node (some 1) (.node (some 279) (.node (some 232) (.node (some 149) (.node (some
+  315) (.node (some 256) .nil .nil) .nil) (.node (some 153) .nil .nil)) (.node (some 426) (.node
+  (some 285) .nil .nil) (.node (some 430) .nil .nil))) (.node (some 242) (.node (some 439)
+  (.node (some 268) .nil .nil) (.node (some 1) .nil .nil)) (.node (some 339) (.node (some 246)
+  .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 410) (.node (some 360) (.node (some 346)
+  (.node (some 123) (.node (some 384) .nil .nil) .nil) (.node (some 350) .nil .nil)) (.node
+  (some 147) (.node (some 413) .nil .nil) (.node (some 76) .nil .nil))) (.node (some 370) (.node
+  (some 299) (.node (some 396) .nil .nil) (.node (some 303) .nil .nil)) (.node (some 165) (.node
+  (some 374) .nil .nil) (.node (some 128) .nil .nil)))))) (.node (some 335) (.node (some 399)
+  (.node (some 247) (.node (some 129) (.node (some 164) (.node (some 283) (.node (some 224) .nil
+  .nil) .nil) (.node (some 0) .nil .nil)) (.node (some 395) (.node (some 253) .nil .nil) (.node
+  (some 399) .nil .nil))) (.node (some 42) (.node (some 122) (.node (some 236) .nil .nil) (.node
+  (some 126) .nil .nil)) (.node (some 308) (.node (some 439) .nil .nil) (.node (some 138) .nil
+  .nil)))) (.node (some 375) (.node (some 328) (.node (some 314) (.node (some 411) (.node (some
+  352) .nil .nil) .nil) (.node (some 318) .nil .nil)) (.node (some 36) (.node (some 381) .nil
+  .nil) (.node (some 1) .nil .nil))) (.node (some 338) (.node (some 267) (.node (some 364) .nil
+  .nil) (.node (some 271) .nil .nil)) (.node (some 119) (.node (some 342) .nil .nil) (.node
+  (some 96) .nil .nil))))) (.node (some 161) (.node (some 311) (.node (some 264) (.node (some
+  250) (.node (some 347) (.node (some 288) .nil .nil) .nil) (.node (some 254) .nil .nil)) (.node
+  (some 45) (.node (some 317) .nil .nil) (.node (some 0) .nil .nil))) (.node (some 274) (.node
+  (some 132) (.node (some 300) .nil .nil) (.node (some 136) .nil .nil)) (.node (some 371) (.node
+  (some 278) .nil .nil) (.node (some 32) .nil .nil)))) (.node (some 119) (.node (some 393)
+  (.node (some 378) (.node (some 0) (.node (some 416) .nil .nil) .nil) (.node (some 382) .nil
+  .nil)) (.node (some 243) (.node (some 43) .nil .nil) (.node (some 41) .nil .nil))) (.node
+  (some 402) (.node (some 331) (.node (some 427) .nil .nil) (.node (some 335) .nil .nil)) (.node
+  (some 150) (.node (some 406) .nil .nil) (.node (some 160) .nil .nil))))))))) (.node (some 1)
+  (.node (some 235) (.node (some 251) (.node (some 283) (.node (some 347) (.node (some 1) (.node
+  (some 109) (.node (some 414) (.node (some 1) (.node (some 172) .nil .nil) .nil) (.node (some
+  418) .nil .nil)) (.node (some 343) (.node (some 439) .nil .nil) (.node (some 347) .nil .nil)))
+  (.node (some 404) (.node (some 390) (.node (some 37) (.node (some 428) .nil .nil) .nil) (.node
+  (some 394) .nil .nil)) (.node (some 255) (.node (some 16) .nil .nil) (.node (some 109) .nil
+  .nil)))) (.node (some 323) (.node (some 276) (.node (some 262) (.node (some 359) (.node (some
+  300) .nil .nil) .nil) (.node (some 266) .nil .nil)) (.node (some 1) (.node (some 329) .nil
+  .nil) (.node (some 39) .nil .nil))) (.node (some 286) (.node (some 144) (.node (some 312) .nil
+  .nil) (.node (some 148) .nil .nil)) (.node (some 383) (.node (some 290) .nil .nil) (.node
+  (some 44) .nil .nil))))) (.node (some 411) (.node (some 259) (.node (some 141) (.node (some
+  129) (.node (some 295) (.node (some 236) .nil .nil) .nil) (.node (some 133) .nil .nil)) (.node
+  (some 410) (.node (some 265) .nil .nil) (.node (some 411) .nil .nil))) (.node (some 1) (.node
+  (some 112) (.node (some 248) .nil .nil) (.node (some 0) .nil .nil)) (.node (some 319) (.node
+  (some 1) .nil .nil) (.node (some 150) .nil .nil)))) (.node (some 387) (.node (some 340) (.node
+  (some 326) (.node (some 423) (.node (some 364) .nil .nil) .nil) (.node (some 330) .nil .nil))
+  (.node (some 0) (.node (some 393) .nil .nil) (.node (some 56) .nil .nil))) (.node (some 350)
+  (.node (some 279) (.node (some 376) .nil .nil) (.node (some 283) .nil .nil)) (.node (some 109)
+  (.node (some 354) .nil .nil) (.node (some 108) .nil .nil)))))) (.node (some 315) (.node (some
+  379) (.node (some 0) (.node (some 33) (.node (some 1) (.node (some 263) (.node (some 204) .nil
+  .nil) .nil) (.node (some 112) .nil .nil)) (.node (some 375) (.node (some 233) .nil .nil)
+  (.node (some 379) .nil .nil))) (.node (some 435) (.node (some 422) (.node (some 145) .nil
+  .nil) (.node (some 437) .nil .nil)) (.node (some 287) (.node (some 29) .nil .nil) (.node (some
+  152) .nil .nil)))) (.node (some 355) (.node (some 308) (.node (some 295) (.node (some 391)
+  (.node (some 332) .nil .nil) .nil) (.node (some 298) .nil .nil)) (.node (some 161) (.node
+  (some 361) .nil .nil) (.node (some 1) .nil .nil))) (.node (some 318) (.node (some 247) (.node
+  (some 344) .nil .nil) (.node (some 251) .nil .nil)) (.node (some 415) (.node (some 323) .nil
+  .nil) (.node (some 76) .nil .nil))))) (.node (some 127) (.node (some 291) (.node (some 244)
+  (.node (some 1) (.node (some 328) (.node (some 268) .nil .nil) .nil) (.node (some 234) .nil
+  .nil)) (.node (some 438) (.node (some 297) .nil .nil) (.node (some 1) .nil .nil))) (.node
+  (some 254) (.node (some 36) (.node (some 280) .nil .nil) (.node (some 40) .nil .nil)) (.node
+  (some 351) (.node (some 258) .nil .nil) (.node (some 12) .nil .nil)))) (.node (some 419)
+  (.node (some 372) (.node (some 358) (.node (some 113) (.node (some 396) .nil .nil) .nil)
+  (.node (some 362) .nil .nil)) (.node (some 1) (.node (some 436) .nil .nil) (.node (some 88)
+  .nil .nil))) (.node (some 382) (.node (some 311) (.node (some 408) .nil .nil) (.node (some
+  315) .nil .nil)) (.node (some 130) (.node (some 386) .nil .nil) (.node (some 141) .nil
+  .nil))))))) (.node (some 267) (.node (some 299) (.node (some 363) (.node (some 142) (.node
+  (some 160) (.node (some 1) (.node (some 247) (.node (some 188) .nil .nil) .nil) (.node (some
+  118) .nil .nil)) (.node (some 359) (.node (some 42) .nil .nil) (.node (some 363) .nil .nil)))
+  (.node (some 420) (.node (some 406) (.node (some 129) .nil .nil) (.node (some 410) .nil .nil))
+  (.node (some 271) (.node (some 43) .nil .nil) (.node (some 136) .nil .nil)))) (.node (some
+  339) (.node (some 292) (.node (some 278) (.node (some 375) (.node (some 316) .nil .nil) .nil)
+  (.node (some 282) .nil .nil)) (.node (some 109) (.node (some 345) .nil .nil) (.node (some 34)
+  .nil .nil))) (.node (some 302) (.node (some 1) (.node (some 328) .nil .nil) (.node (some 235)
+  .nil .nil)) (.node (some 399) (.node (some 306) .nil .nil) (.node (some 61) .nil .nil)))))
+  (.node (some 438) (.node (some 275) (.node (some 439) (.node (some 145) (.node (some 311)
+  (.node (some 252) .nil .nil) .nil) (.node (some 149) .nil .nil)) (.node (some 423) (.node
+  (some 282) .nil .nil) (.node (some 426) .nil .nil))) (.node (some 238) (.node (some 163)
+  (.node (some 264) .nil .nil) (.node (some 439) .nil .nil)) (.node (some 335) (.node (some 242)
+  .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 403) (.node (some 356) (.node (some 342)
+  (.node (some 119) (.node (some 380) .nil .nil) .nil) (.node (some 346) .nil .nil)) (.node
+  (some 143) (.node (some 410) .nil .nil) (.node (some 72) .nil .nil))) (.node (some 366) (.node
+  (some 295) (.node (some 393) .nil .nil) (.node (some 299) .nil .nil)) (.node (some 161) (.node
+  (some 370) .nil .nil) (.node (some 124) .nil .nil)))))) (.node (some 331) (.node (some 395)
+  (.node (some 243) (.node (some 1) (.node (some 160) (.node (some 279) (.node (some 220) .nil
+  .nil) .nil) (.node (some 164) .nil .nil)) (.node (some 391) (.node (some 249) .nil .nil)
+  (.node (some 395) .nil .nil))) (.node (some 38) (.node (some 118) (.node (some 232) .nil .nil)
+  (.node (some 122) .nil .nil)) (.node (some 303) (.node (some 43) .nil .nil) (.node (some 134)
+  .nil .nil)))) (.node (some 371) (.node (some 324) (.node (some 310) (.node (some 410) (.node
+  (some 348) .nil .nil) .nil) (.node (some 314) .nil .nil)) (.node (some 1) (.node (some 377)
+  .nil .nil) (.node (some 45) .nil .nil))) (.node (some 334) (.node (some 263) (.node (some 360)
+  .nil .nil) (.node (some 267) .nil .nil)) (.node (some 1) (.node (some 338) .nil .nil) (.node
+  (some 92) .nil .nil))))) (.node (some 1) (.node (some 308) (.node (some 260) (.node (some 246)
+  (.node (some 343) (.node (some 284) .nil .nil) .nil) (.node (some 250) .nil .nil)) (.node
+  (some 41) (.node (some 313) .nil .nil) (.node (some 44) .nil .nil))) (.node (some 270) (.node
+  (some 1) (.node (some 296) .nil .nil) (.node (some 132) .nil .nil)) (.node (some 367) (.node
+  (some 274) .nil .nil) (.node (some 28) .nil .nil)))) (.node (some 1) (.node (some 388) (.node
+  (some 374) (.node (some 164) (.node (some 412) .nil .nil) .nil) (.node (some 378) .nil .nil))
+  (.node (some 239) (.node (some 39) .nil .nil) (.node (some 37) .nil .nil))) (.node (some 398)
+  (.node (some 328) (.node (some 423) .nil .nil) (.node (some 331) .nil .nil)) (.node (some 146)
+  (.node (some 402) .nil .nil) (.node (some 156) .nil .nil)))))))) (.node (some 243) (.node
+  (some 259) (.node (some 291) (.node (some 355) (.node (some 134) (.node (some 1) (.node (some
+  422) (.node (some 239) (.node (some 180) .nil .nil) .nil) (.node (some 437) .nil .nil)) (.node
+  (some 351) (.node (some 34) .nil .nil) (.node (some 355) .nil .nil))) (.node (some 412) (.node
+  (some 398) (.node (some 45) (.node (some 436) .nil .nil) .nil) (.node (some 402) .nil .nil))
+  (.node (some 263) (.node (some 35) .nil .nil) (.node (some 1) .nil .nil)))) (.node (some 331)
+  (.node (some 284) (.node (some 270) (.node (some 367) (.node (some 308) .nil .nil) .nil)
+  (.node (some 274) .nil .nil)) (.node (some 123) (.node (some 337) .nil .nil) (.node (some 439)
+  .nil .nil))) (.node (some 295) (.node (some 152) (.node (some 320) .nil .nil) (.node (some
+  156) .nil .nil)) (.node (some 391) (.node (some 298) .nil .nil) (.node (some 52) .nil
+  .nil))))) (.node (some 419) (.node (some 267) (.node (some 149) (.node (some 137) (.node (some
+  303) (.node (some 244) .nil .nil) .nil) (.node (some 141) .nil .nil)) (.node (some 415) (.node
+  (some 273) .nil .nil) (.node (some 419) .nil .nil))) (.node (some 1) (.node (some 1) (.node
+  (some 256) .nil .nil) (.node (some 159) .nil .nil)) (.node (some 328) (.node (some 234) .nil
+  .nil) (.node (some 0) .nil .nil)))) (.node (some 395) (.node (some 348) (.node (some 334)
+  (.node (some 1) (.node (some 372) .nil .nil) .nil) (.node (some 338) .nil .nil)) (.node (some
+  135) (.node (some 401) .nil .nil) (.node (some 64) .nil .nil))) (.node (some 358) (.node (some
+  287) (.node (some 384) .nil .nil) (.node (some 291) .nil .nil)) (.node (some 1) (.node (some
+  362) .nil .nil) (.node (some 116) .nil .nil)))))) (.node (some 323) (.node (some 387) (.node
+  (some 235) (.node (some 41) (.node (some 0) (.node (some 271) (.node (some 212) .nil .nil)
+  .nil) (.node (some 1) .nil .nil)) (.node (some 383) (.node (some 241) .nil .nil) (.node (some
+  387) .nil .nil))) (.node (some 1) (.node (some 1) (.node (some 153) .nil .nil) (.node (some 1)
+  .nil .nil)) (.node (some 295) (.node (some 35) .nil .nil) (.node (some 1) .nil .nil)))) (.node
+  (some 363) (.node (some 316) (.node (some 302) (.node (some 399) (.node (some 340) .nil .nil)
+  .nil) (.node (some 306) .nil .nil)) (.node (some 1) (.node (some 370) .nil .nil) (.node (some
+  37) .nil .nil))) (.node (some 326) (.node (some 255) (.node (some 352) .nil .nil) (.node (some
+  259) .nil .nil)) (.node (some 423) (.node (some 330) .nil .nil) (.node (some 84) .nil
+  .nil))))) (.node (some 113) (.node (some 299) (.node (some 252) (.node (some 238) (.node (some
+  335) (.node (some 276) .nil .nil) .nil) (.node (some 242) .nil .nil)) (.node (some 33) (.node
+  (some 305) .nil .nil) (.node (some 36) .nil .nil))) (.node (some 262) (.node (some 44) (.node
+  (some 288) .nil .nil) (.node (some 0) .nil .nil)) (.node (some 359) (.node (some 266) .nil
+  .nil) (.node (some 20) .nil .nil)))) (.node (some 438) (.node (some 380) (.node (some 366)
+  (.node (some 1) (.node (some 404) .nil .nil) .nil) (.node (some 370) .nil .nil)) (.node (some
+  1) (.node (some 1) .nil .nil) (.node (some 0) .nil .nil))) (.node (some 390) (.node (some 319)
+  (.node (some 416) .nil .nil) (.node (some 323) .nil .nil)) (.node (some 138) (.node (some 394)
+  .nil .nil) (.node (some 148) .nil .nil))))))) (.node (some 275) (.node (some 308) (.node (some
+  371) (.node (some 150) (.node (some 0) (.node (some 122) (.node (some 255) (.node (some 196)
+  .nil .nil) .nil) (.node (some 126) .nil .nil)) (.node (some 367) (.node (some 1) .nil .nil)
+  (.node (some 371) .nil .nil))) (.node (some 427) (.node (some 414) (.node (some 137) .nil
+  .nil) (.node (some 418) .nil .nil)) (.node (some 279) (.node (some 21) .nil .nil) (.node (some
+  144) .nil .nil)))) (.node (some 347) (.node (some 300) (.node (some 286) (.node (some 383)
+  (.node (some 324) .nil .nil) .nil) (.node (some 290) .nil .nil)) (.node (some 1) (.node (some
+  353) .nil .nil) (.node (some 42) .nil .nil))) (.node (some 310) (.node (some 239) (.node (some
+  336) .nil .nil) (.node (some 243) .nil .nil)) (.node (some 410) (.node (some 314) .nil .nil)
+  (.node (some 68) .nil .nil))))) (.node (some 119) (.node (some 283) (.node (some 236) (.node
+  (some 153) (.node (some 319) (.node (some 260) .nil .nil) .nil) (.node (some 439) .nil .nil))
+  (.node (some 430) (.node (some 289) .nil .nil) (.node (some 434) .nil .nil))) (.node (some
+  246) (.node (some 1) (.node (some 272) .nil .nil) (.node (some 1) .nil .nil)) (.node (some
+  343) (.node (some 250) .nil .nil) (.node (some 4) .nil .nil)))) (.node (some 411) (.node (some
+  364) (.node (some 350) (.node (some 127) (.node (some 388) .nil .nil) .nil) (.node (some 354)
+  .nil .nil)) (.node (some 151) (.node (some 417) .nil .nil) (.node (some 80) .nil .nil)))
+  (.node (some 374) (.node (some 303) (.node (some 400) .nil .nil) (.node (some 308) .nil .nil))
+  (.node (some 1) (.node (some 378) .nil .nil) (.node (some 132) .nil .nil)))))) (.node (some
+  339) (.node (some 403) (.node (some 251) (.node (some 133) (.node (some 0) (.node (some 287)
+  (.node (some 228) .nil .nil) .nil) (.node (some 1) .nil .nil)) (.node (some 399) (.node (some
+  257) .nil .nil) (.node (some 403) .nil .nil))) (.node (some 46) (.node (some 126) (.node (some
+  240) .nil .nil) (.node (some 1) .nil .nil)) (.node (some 311) (.node (some 1) .nil .nil)
+  (.node (some 142) .nil .nil)))) (.node (some 379) (.node (some 332) (.node (some 318) (.node
+  (some 415) (.node (some 356) .nil .nil) .nil) (.node (some 323) .nil .nil)) (.node (some 40)
+  (.node (some 385) .nil .nil) (.node (some 48) .nil .nil))) (.node (some 342) (.node (some 271)
+  (.node (some 368) .nil .nil) (.node (some 275) .nil .nil)) (.node (some 123) (.node (some 346)
+  .nil .nil) (.node (some 100) .nil .nil))))) (.node (some 165) (.node (some 315) (.node (some
+  268) (.node (some 254) (.node (some 351) (.node (some 292) .nil .nil) .nil) (.node (some 258)
+  .nil .nil)) (.node (some 1) (.node (some 321) .nil .nil) (.node (some 1) .nil .nil))) (.node
+  (some 278) (.node (some 136) (.node (some 304) .nil .nil) (.node (some 141) .nil .nil)) (.node
+  (some 375) (.node (some 282) .nil .nil) (.node (some 36) .nil .nil)))) (.node (some 123)
+  (.node (some 396) (.node (some 382) (.node (some 1) (.node (some 420) .nil .nil) .nil) (.node
+  (some 386) .nil .nil)) (.node (some 247) (.node (some 439) .nil .nil) (.node (some 45) .nil
+  .nil))) (.node (some 406) (.node (some 335) (.node (some 431) .nil .nil) (.node (some 339)
+  .nil .nil)) (.node (some 154) (.node (some 410) .nil .nil) (.node (some 164) .nil
+  .nil))))))))))))
 -- END trie
 
 set_option maxRecDepth 100000 in
@@ -4543,9 +5914,29 @@ theorem cls_chunk31 : (List.range' 3100 100).all cls = true := by cls_chunk
 set_option maxRecDepth 100000 in
 theorem cls_chunk32 : (List.range' 3200 100).all cls = true := by cls_chunk
 set_option maxRecDepth 100000 in
-theorem cls_chunk33 : (List.range' 3300 19).all cls = true := by cls_chunk
+theorem cls_chunk33 : (List.range' 3300 100).all cls = true := by cls_chunk
+set_option maxRecDepth 100000 in
+theorem cls_chunk34 : (List.range' 3400 100).all cls = true := by cls_chunk
+set_option maxRecDepth 100000 in
+theorem cls_chunk35 : (List.range' 3500 100).all cls = true := by cls_chunk
+set_option maxRecDepth 100000 in
+theorem cls_chunk36 : (List.range' 3600 100).all cls = true := by cls_chunk
+set_option maxRecDepth 100000 in
+theorem cls_chunk37 : (List.range' 3700 100).all cls = true := by cls_chunk
+set_option maxRecDepth 100000 in
+theorem cls_chunk38 : (List.range' 3800 100).all cls = true := by cls_chunk
+set_option maxRecDepth 100000 in
+theorem cls_chunk39 : (List.range' 3900 100).all cls = true := by cls_chunk
+set_option maxRecDepth 100000 in
+theorem cls_chunk40 : (List.range' 4000 100).all cls = true := by cls_chunk
+set_option maxRecDepth 100000 in
+theorem cls_chunk41 : (List.range' 4100 100).all cls = true := by cls_chunk
+set_option maxRecDepth 100000 in
+theorem cls_chunk42 : (List.range' 4200 100).all cls = true := by cls_chunk
+set_option maxRecDepth 100000 in
+theorem cls_chunk43 : (List.range' 4300 70).all cls = true := by cls_chunk
 
-theorem cls_chunk_all (p : Nat) (hp : p < 3319) : cls p = true := by
+theorem cls_chunk_all (p : Nat) (hp : p < 4370) : cls p = true := by
   have hmem : ∀ lo len, lo ≤ p → p < lo + len → p ∈ List.range' lo len := fun lo len h1 h2 =>
     List.mem_range'_1.2 ⟨h1, h2⟩
   by_cases h0 : p < 100
@@ -4614,7 +6005,27 @@ theorem cls_chunk_all (p : Nat) (hp : p < 3319) : cls p = true := by
   · exact List.all_eq_true.1 cls_chunk31 p (hmem 3100 100 (by omega) (by omega))
   by_cases h32 : p < 3300
   · exact List.all_eq_true.1 cls_chunk32 p (hmem 3200 100 (by omega) (by omega))
-  exact List.all_eq_true.1 cls_chunk33 p (hmem 3300 19 (by omega) (by omega))
+  by_cases h33 : p < 3400
+  · exact List.all_eq_true.1 cls_chunk33 p (hmem 3300 100 (by omega) (by omega))
+  by_cases h34 : p < 3500
+  · exact List.all_eq_true.1 cls_chunk34 p (hmem 3400 100 (by omega) (by omega))
+  by_cases h35 : p < 3600
+  · exact List.all_eq_true.1 cls_chunk35 p (hmem 3500 100 (by omega) (by omega))
+  by_cases h36 : p < 3700
+  · exact List.all_eq_true.1 cls_chunk36 p (hmem 3600 100 (by omega) (by omega))
+  by_cases h37 : p < 3800
+  · exact List.all_eq_true.1 cls_chunk37 p (hmem 3700 100 (by omega) (by omega))
+  by_cases h38 : p < 3900
+  · exact List.all_eq_true.1 cls_chunk38 p (hmem 3800 100 (by omega) (by omega))
+  by_cases h39 : p < 4000
+  · exact List.all_eq_true.1 cls_chunk39 p (hmem 3900 100 (by omega) (by omega))
+  by_cases h40 : p < 4100
+  · exact List.all_eq_true.1 cls_chunk40 p (hmem 4000 100 (by omega) (by omega))
+  by_cases h41 : p < 4200
+  · exact List.all_eq_true.1 cls_chunk41 p (hmem 4100 100 (by omega) (by omega))
+  by_cases h42 : p < 4300
+  · exact List.all_eq_true.1 cls_chunk42 p (hmem 4200 100 (by omega) (by omega))
+  exact List.all_eq_true.1 cls_chunk43 p (hmem 4300 70 (by omega) (by omega))
 -- END chunks
 
 /-! ## The empty hand
@@ -4636,10 +6047,13 @@ def handless : List (Nat × Nat) :=
    (1493, 1493), (1506, 1506), (1521, 1521), (1526, 1526), (1568, 1568), (1591, 1591), (1606,
    1606), (1608, 1608), (1664, 1705), (1747, 1747), (1767, 1969), (1974, 2009), (2032, 2032),
    (2052, 2249), (2254, 2294), (2337, 2337), (2407, 2407), (2420, 2420), (2433, 2433), (2448,
-   2448), (2453, 2453), (2495, 2495), (2518, 2518), (2533, 2533), (2535, 2535), (2591, 2790),
-   (2939, 2939), (2952, 2952), (2968, 2968), (3019, 3019), (3057, 3057), (3087, 3087), (3160,
-   3160), (3173, 3173), (3186, 3186), (3201, 3201), (3206, 3206), (3248, 3248), (3271, 3271),
-   (3286, 3286), (3288, 3288)]
+   2448), (2453, 2453), (2495, 2495), (2518, 2518), (2533, 2533), (2535, 2535), (2591, 2791),
+   (2879, 3086), (3091, 3126), (3149, 3149), (3169, 3366), (3371, 3411), (3454, 3454), (3524,
+   3524), (3537, 3537), (3550, 3550), (3565, 3565), (3570, 3570), (3612, 3612), (3635, 3635),
+   (3650, 3650), (3652, 3652), (3786, 3786), (3799, 3799), (3815, 3815), (3866, 3866), (3900,
+   3900), (3990, 3990), (4003, 4003), (4019, 4019), (4070, 4070), (4108, 4108), (4138, 4138),
+   (4211, 4211), (4224, 4224), (4237, 4237), (4252, 4252), (4257, 4257), (4299, 4299), (4322,
+   4322), (4337, 4337), (4339, 4339)]
 -- END handless
 
 def inHandless (p : Nat) : Bool := handless.any fun r => decide (r.1 ≤ p) && decide (p ≤ r.2)
@@ -4735,9 +6149,29 @@ theorem hand_chunk31 : (List.range' 3100 100).all handAt = true := by hand_chunk
 set_option maxRecDepth 100000 in
 theorem hand_chunk32 : (List.range' 3200 100).all handAt = true := by hand_chunk
 set_option maxRecDepth 100000 in
-theorem hand_chunk33 : (List.range' 3300 19).all handAt = true := by hand_chunk
+theorem hand_chunk33 : (List.range' 3300 100).all handAt = true := by hand_chunk
+set_option maxRecDepth 100000 in
+theorem hand_chunk34 : (List.range' 3400 100).all handAt = true := by hand_chunk
+set_option maxRecDepth 100000 in
+theorem hand_chunk35 : (List.range' 3500 100).all handAt = true := by hand_chunk
+set_option maxRecDepth 100000 in
+theorem hand_chunk36 : (List.range' 3600 100).all handAt = true := by hand_chunk
+set_option maxRecDepth 100000 in
+theorem hand_chunk37 : (List.range' 3700 100).all handAt = true := by hand_chunk
+set_option maxRecDepth 100000 in
+theorem hand_chunk38 : (List.range' 3800 100).all handAt = true := by hand_chunk
+set_option maxRecDepth 100000 in
+theorem hand_chunk39 : (List.range' 3900 100).all handAt = true := by hand_chunk
+set_option maxRecDepth 100000 in
+theorem hand_chunk40 : (List.range' 4000 100).all handAt = true := by hand_chunk
+set_option maxRecDepth 100000 in
+theorem hand_chunk41 : (List.range' 4100 100).all handAt = true := by hand_chunk
+set_option maxRecDepth 100000 in
+theorem hand_chunk42 : (List.range' 4200 100).all handAt = true := by hand_chunk
+set_option maxRecDepth 100000 in
+theorem hand_chunk43 : (List.range' 4300 70).all handAt = true := by hand_chunk
 
-theorem hand_chunk_all (p : Nat) (hp : p < 3319) : handAt p = true := by
+theorem hand_chunk_all (p : Nat) (hp : p < 4370) : handAt p = true := by
   have hmem : ∀ lo len, lo ≤ p → p < lo + len → p ∈ List.range' lo len := fun lo len h1 h2 =>
     List.mem_range'_1.2 ⟨h1, h2⟩
   by_cases h0 : p < 100
@@ -4806,7 +6240,27 @@ theorem hand_chunk_all (p : Nat) (hp : p < 3319) : handAt p = true := by
   · exact List.all_eq_true.1 hand_chunk31 p (hmem 3100 100 (by omega) (by omega))
   by_cases h32 : p < 3300
   · exact List.all_eq_true.1 hand_chunk32 p (hmem 3200 100 (by omega) (by omega))
-  exact List.all_eq_true.1 hand_chunk33 p (hmem 3300 19 (by omega) (by omega))
+  by_cases h33 : p < 3400
+  · exact List.all_eq_true.1 hand_chunk33 p (hmem 3300 100 (by omega) (by omega))
+  by_cases h34 : p < 3500
+  · exact List.all_eq_true.1 hand_chunk34 p (hmem 3400 100 (by omega) (by omega))
+  by_cases h35 : p < 3600
+  · exact List.all_eq_true.1 hand_chunk35 p (hmem 3500 100 (by omega) (by omega))
+  by_cases h36 : p < 3700
+  · exact List.all_eq_true.1 hand_chunk36 p (hmem 3600 100 (by omega) (by omega))
+  by_cases h37 : p < 3800
+  · exact List.all_eq_true.1 hand_chunk37 p (hmem 3700 100 (by omega) (by omega))
+  by_cases h38 : p < 3900
+  · exact List.all_eq_true.1 hand_chunk38 p (hmem 3800 100 (by omega) (by omega))
+  by_cases h39 : p < 4000
+  · exact List.all_eq_true.1 hand_chunk39 p (hmem 3900 100 (by omega) (by omega))
+  by_cases h40 : p < 4100
+  · exact List.all_eq_true.1 hand_chunk40 p (hmem 4000 100 (by omega) (by omega))
+  by_cases h41 : p < 4200
+  · exact List.all_eq_true.1 hand_chunk41 p (hmem 4100 100 (by omega) (by omega))
+  by_cases h42 : p < 4300
+  · exact List.all_eq_true.1 hand_chunk42 p (hmem 4200 100 (by omega) (by omega))
+  exact List.all_eq_true.1 hand_chunk43 p (hmem 4300 70 (by omega) (by omega))
 -- END handchunks
 
 /-- Every place where the test's program tests for a start it was
@@ -4845,11 +6299,17 @@ def cvR : List (Nat × Nat) :=
    (2117, 2117), (2130, 2130), (2145, 2145), (2150, 2150), (2192, 2192), (2215, 2215), (2230,
    2230), (2232, 2232), (2300, 2308), (2324, 2324), (2337, 2337), (2407, 2407), (2420, 2420),
    (2433, 2433), (2448, 2448), (2453, 2453), (2495, 2495), (2518, 2518), (2533, 2533), (2535,
-   2535), (2570, 2575), (2645, 2645), (2658, 2658), (2671, 2671), (2686, 2686), (2691, 2691),
-   (2733, 2733), (2756, 2756), (2771, 2771), (2773, 2773), (2795, 2801), (2817, 2829), (2939,
-   2939), (2952, 2952), (2968, 2968), (3019, 3019), (3057, 3057), (3087, 3087), (3160, 3160),
-   (3173, 3173), (3186, 3186), (3201, 3201), (3206, 3206), (3248, 3248), (3271, 3271), (3286,
-   3286), (3288, 3288)]
+   2535), (2570, 2575), (2646, 2646), (2659, 2659), (2672, 2672), (2687, 2687), (2692, 2692),
+   (2734, 2734), (2757, 2757), (2772, 2772), (2774, 2774), (2796, 2802), (2818, 2830), (2941,
+   2941), (2954, 2954), (2967, 2967), (2982, 2982), (2987, 2987), (3029, 3029), (3052, 3052),
+   (3067, 3067), (3069, 3069), (3132, 3167), (3221, 3221), (3234, 3234), (3247, 3247), (3262,
+   3262), (3267, 3267), (3309, 3309), (3332, 3332), (3347, 3347), (3349, 3349), (3417, 3425),
+   (3441, 3441), (3454, 3454), (3524, 3524), (3537, 3537), (3550, 3550), (3565, 3565), (3570,
+   3570), (3612, 3612), (3635, 3635), (3650, 3650), (3652, 3652), (3687, 3693), (3709, 3714),
+   (3730, 3735), (3751, 3756), (3772, 3828), (3866, 3866), (3900, 3900), (3922, 3927), (3990,
+   3990), (4003, 4003), (4019, 4019), (4070, 4070), (4108, 4108), (4138, 4138), (4211, 4211),
+   (4224, 4224), (4237, 4237), (4252, 4252), (4257, 4257), (4299, 4299), (4322, 4322), (4337,
+   4337), (4339, 4339)]
 def useR : List (Nat × Nat) :=
   [(68, 68), (81, 81), (94, 94), (109, 109), (114, 114), (156, 156), (179, 179), (194, 194),
    (196, 196), (262, 263), (276, 276), (348, 348), (361, 361), (374, 374), (389, 389), (394,
@@ -4865,11 +6325,17 @@ def useR : List (Nat × Nat) :=
    (2018, 2019), (2032, 2032), (2104, 2104), (2117, 2117), (2130, 2130), (2145, 2145), (2150,
    2150), (2192, 2192), (2215, 2215), (2230, 2230), (2232, 2232), (2303, 2308), (2324, 2324),
    (2337, 2337), (2407, 2407), (2420, 2420), (2433, 2433), (2448, 2448), (2453, 2453), (2495,
-   2495), (2518, 2518), (2533, 2533), (2535, 2535), (2571, 2575), (2645, 2645), (2658, 2658),
-   (2671, 2671), (2686, 2686), (2691, 2691), (2733, 2733), (2756, 2756), (2771, 2771), (2773,
-   2773), (2939, 2939), (2952, 2952), (2968, 2968), (3019, 3019), (3057, 3057), (3087, 3087),
-   (3160, 3160), (3173, 3173), (3186, 3186), (3201, 3201), (3206, 3206), (3248, 3248), (3271,
-   3271), (3286, 3286), (3288, 3288)]
+   2495), (2518, 2518), (2533, 2533), (2535, 2535), (2571, 2575), (2646, 2646), (2659, 2659),
+   (2672, 2672), (2687, 2687), (2692, 2692), (2734, 2734), (2757, 2757), (2772, 2772), (2774,
+   2774), (2941, 2941), (2954, 2954), (2967, 2967), (2982, 2982), (2987, 2987), (3029, 3029),
+   (3052, 3052), (3067, 3067), (3069, 3069), (3135, 3136), (3149, 3149), (3221, 3221), (3234,
+   3234), (3247, 3247), (3262, 3262), (3267, 3267), (3309, 3309), (3332, 3332), (3347, 3347),
+   (3349, 3349), (3420, 3425), (3441, 3441), (3454, 3454), (3524, 3524), (3537, 3537), (3550,
+   3550), (3565, 3565), (3570, 3570), (3612, 3612), (3635, 3635), (3650, 3650), (3652, 3652),
+   (3688, 3693), (3709, 3714), (3730, 3735), (3751, 3756), (3772, 3828), (3866, 3866), (3900,
+   3900), (3990, 3990), (4003, 4003), (4019, 4019), (4070, 4070), (4108, 4108), (4138, 4138),
+   (4211, 4211), (4224, 4224), (4237, 4237), (4252, 4252), (4257, 4257), (4299, 4299), (4322,
+   4322), (4337, 4337), (4339, 4339)]
 -- END use
 
 def inR (R : List (Nat × Nat)) (p : Nat) : Bool := R.any fun r => decide (r.1 ≤ p) && decide (p ≤ r.2)
@@ -4984,9 +6450,29 @@ theorem cv_chunk31 : (List.range' 3100 100).all cvAt = true := by cv_chunk
 set_option maxRecDepth 100000 in
 theorem cv_chunk32 : (List.range' 3200 100).all cvAt = true := by cv_chunk
 set_option maxRecDepth 100000 in
-theorem cv_chunk33 : (List.range' 3300 19).all cvAt = true := by cv_chunk
+theorem cv_chunk33 : (List.range' 3300 100).all cvAt = true := by cv_chunk
+set_option maxRecDepth 100000 in
+theorem cv_chunk34 : (List.range' 3400 100).all cvAt = true := by cv_chunk
+set_option maxRecDepth 100000 in
+theorem cv_chunk35 : (List.range' 3500 100).all cvAt = true := by cv_chunk
+set_option maxRecDepth 100000 in
+theorem cv_chunk36 : (List.range' 3600 100).all cvAt = true := by cv_chunk
+set_option maxRecDepth 100000 in
+theorem cv_chunk37 : (List.range' 3700 100).all cvAt = true := by cv_chunk
+set_option maxRecDepth 100000 in
+theorem cv_chunk38 : (List.range' 3800 100).all cvAt = true := by cv_chunk
+set_option maxRecDepth 100000 in
+theorem cv_chunk39 : (List.range' 3900 100).all cvAt = true := by cv_chunk
+set_option maxRecDepth 100000 in
+theorem cv_chunk40 : (List.range' 4000 100).all cvAt = true := by cv_chunk
+set_option maxRecDepth 100000 in
+theorem cv_chunk41 : (List.range' 4100 100).all cvAt = true := by cv_chunk
+set_option maxRecDepth 100000 in
+theorem cv_chunk42 : (List.range' 4200 100).all cvAt = true := by cv_chunk
+set_option maxRecDepth 100000 in
+theorem cv_chunk43 : (List.range' 4300 70).all cvAt = true := by cv_chunk
 
-theorem cv_chunk_all (p : Nat) (hp : p < 3319) : cvAt p = true := by
+theorem cv_chunk_all (p : Nat) (hp : p < 4370) : cvAt p = true := by
   have hmem : ∀ lo len, lo ≤ p → p < lo + len → p ∈ List.range' lo len := fun lo len h1 h2 =>
     List.mem_range'_1.2 ⟨h1, h2⟩
   by_cases h0 : p < 100
@@ -5055,7 +6541,27 @@ theorem cv_chunk_all (p : Nat) (hp : p < 3319) : cvAt p = true := by
   · exact List.all_eq_true.1 cv_chunk31 p (hmem 3100 100 (by omega) (by omega))
   by_cases h32 : p < 3300
   · exact List.all_eq_true.1 cv_chunk32 p (hmem 3200 100 (by omega) (by omega))
-  exact List.all_eq_true.1 cv_chunk33 p (hmem 3300 19 (by omega) (by omega))
+  by_cases h33 : p < 3400
+  · exact List.all_eq_true.1 cv_chunk33 p (hmem 3300 100 (by omega) (by omega))
+  by_cases h34 : p < 3500
+  · exact List.all_eq_true.1 cv_chunk34 p (hmem 3400 100 (by omega) (by omega))
+  by_cases h35 : p < 3600
+  · exact List.all_eq_true.1 cv_chunk35 p (hmem 3500 100 (by omega) (by omega))
+  by_cases h36 : p < 3700
+  · exact List.all_eq_true.1 cv_chunk36 p (hmem 3600 100 (by omega) (by omega))
+  by_cases h37 : p < 3800
+  · exact List.all_eq_true.1 cv_chunk37 p (hmem 3700 100 (by omega) (by omega))
+  by_cases h38 : p < 3900
+  · exact List.all_eq_true.1 cv_chunk38 p (hmem 3800 100 (by omega) (by omega))
+  by_cases h39 : p < 4000
+  · exact List.all_eq_true.1 cv_chunk39 p (hmem 3900 100 (by omega) (by omega))
+  by_cases h40 : p < 4100
+  · exact List.all_eq_true.1 cv_chunk40 p (hmem 4000 100 (by omega) (by omega))
+  by_cases h41 : p < 4200
+  · exact List.all_eq_true.1 cv_chunk41 p (hmem 4100 100 (by omega) (by omega))
+  by_cases h42 : p < 4300
+  · exact List.all_eq_true.1 cv_chunk42 p (hmem 4200 100 (by omega) (by omega))
+  exact List.all_eq_true.1 cv_chunk43 p (hmem 4300 70 (by omega) (by omega))
 
 set_option maxRecDepth 100000 in
 theorem use_chunk0 : (List.range' 0 100).all useAt = true := by use_chunk
@@ -5124,9 +6630,29 @@ theorem use_chunk31 : (List.range' 3100 100).all useAt = true := by use_chunk
 set_option maxRecDepth 100000 in
 theorem use_chunk32 : (List.range' 3200 100).all useAt = true := by use_chunk
 set_option maxRecDepth 100000 in
-theorem use_chunk33 : (List.range' 3300 19).all useAt = true := by use_chunk
+theorem use_chunk33 : (List.range' 3300 100).all useAt = true := by use_chunk
+set_option maxRecDepth 100000 in
+theorem use_chunk34 : (List.range' 3400 100).all useAt = true := by use_chunk
+set_option maxRecDepth 100000 in
+theorem use_chunk35 : (List.range' 3500 100).all useAt = true := by use_chunk
+set_option maxRecDepth 100000 in
+theorem use_chunk36 : (List.range' 3600 100).all useAt = true := by use_chunk
+set_option maxRecDepth 100000 in
+theorem use_chunk37 : (List.range' 3700 100).all useAt = true := by use_chunk
+set_option maxRecDepth 100000 in
+theorem use_chunk38 : (List.range' 3800 100).all useAt = true := by use_chunk
+set_option maxRecDepth 100000 in
+theorem use_chunk39 : (List.range' 3900 100).all useAt = true := by use_chunk
+set_option maxRecDepth 100000 in
+theorem use_chunk40 : (List.range' 4000 100).all useAt = true := by use_chunk
+set_option maxRecDepth 100000 in
+theorem use_chunk41 : (List.range' 4100 100).all useAt = true := by use_chunk
+set_option maxRecDepth 100000 in
+theorem use_chunk42 : (List.range' 4200 100).all useAt = true := by use_chunk
+set_option maxRecDepth 100000 in
+theorem use_chunk43 : (List.range' 4300 70).all useAt = true := by use_chunk
 
-theorem use_chunk_all (p : Nat) (hp : p < 3319) : useAt p = true := by
+theorem use_chunk_all (p : Nat) (hp : p < 4370) : useAt p = true := by
   have hmem : ∀ lo len, lo ≤ p → p < lo + len → p ∈ List.range' lo len := fun lo len h1 h2 =>
     List.mem_range'_1.2 ⟨h1, h2⟩
   by_cases h0 : p < 100
@@ -5195,7 +6721,27 @@ theorem use_chunk_all (p : Nat) (hp : p < 3319) : useAt p = true := by
   · exact List.all_eq_true.1 use_chunk31 p (hmem 3100 100 (by omega) (by omega))
   by_cases h32 : p < 3300
   · exact List.all_eq_true.1 use_chunk32 p (hmem 3200 100 (by omega) (by omega))
-  exact List.all_eq_true.1 use_chunk33 p (hmem 3300 19 (by omega) (by omega))
+  by_cases h33 : p < 3400
+  · exact List.all_eq_true.1 use_chunk33 p (hmem 3300 100 (by omega) (by omega))
+  by_cases h34 : p < 3500
+  · exact List.all_eq_true.1 use_chunk34 p (hmem 3400 100 (by omega) (by omega))
+  by_cases h35 : p < 3600
+  · exact List.all_eq_true.1 use_chunk35 p (hmem 3500 100 (by omega) (by omega))
+  by_cases h36 : p < 3700
+  · exact List.all_eq_true.1 use_chunk36 p (hmem 3600 100 (by omega) (by omega))
+  by_cases h37 : p < 3800
+  · exact List.all_eq_true.1 use_chunk37 p (hmem 3700 100 (by omega) (by omega))
+  by_cases h38 : p < 3900
+  · exact List.all_eq_true.1 use_chunk38 p (hmem 3800 100 (by omega) (by omega))
+  by_cases h39 : p < 4000
+  · exact List.all_eq_true.1 use_chunk39 p (hmem 3900 100 (by omega) (by omega))
+  by_cases h40 : p < 4100
+  · exact List.all_eq_true.1 use_chunk40 p (hmem 4000 100 (by omega) (by omega))
+  by_cases h41 : p < 4200
+  · exact List.all_eq_true.1 use_chunk41 p (hmem 4100 100 (by omega) (by omega))
+  by_cases h42 : p < 4300
+  · exact List.all_eq_true.1 use_chunk42 p (hmem 4200 100 (by omega) (by omega))
+  exact List.all_eq_true.1 use_chunk43 p (hmem 4300 70 (by omega) (by omega))
 -- END usechunks
 
 /-- A use's instruction: the `choose` of its result. -/

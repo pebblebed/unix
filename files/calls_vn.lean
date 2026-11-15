@@ -91,7 +91,24 @@ resolve and start_dir (files/resolve.lean) inside each; sys_chdir
 (files/cwdcall.lean): its lookup is the test's, from no start, and
 `fscontext_set_cwd` is `setCwdL`, a context's taking of the hand's
 reference and its drop of the one it had as this module sees a
-context (the count `ext`).
+context (the count `ext`); sys_openat (files/opencall.lean), its
+vnode half: the resolve, the tests, `file_open_vnode` (vnode.c's
+own, the test's fourth operation: the file's reference to the vnode
+taken and stored, the file put if its open refuses), the vnode's
+put, and the install as `installL`.
+
+## One sys_openat, two joins
+
+files/calls_fd.lean has the same statement joined to the descriptor
+table's program: there the resolve is a choice of its answer, the
+open is fd.lean's making of a file and the install fd.lean's own
+instructions; here the resolve and the open are vnode.c's and the
+install is a choice. They meet at `file_open_vnode` and
+`fd_install`: each program proves its own module's count across the
+call and takes the other module's steps as any answer. They are two
+programs, not one: a single program with both modules' instructions
+is a join of the two modules first (as files/vcount.lean joins
+vnode.lean and fscontext.lean), and is owed.
 -/
 
 set_option warningAsError true
@@ -295,7 +312,8 @@ def linked (s : Stmt) : Stmt := linkV (rnS rn s)
 
 /-- The calls, the call modules' statements. -/
 def calls : List Stmt :=
-  [VnCall.shape VnCall.statI, VnCall.shape VnCall.accessI, VnCall.readlinkS, CwdCall.chdirS]
+  [VnCall.shape VnCall.statI, VnCall.shape VnCall.accessI, VnCall.readlinkS, CwdCall.chdirS,
+   OpenCall.openS]
 
 /-- One call by a CPU with both hands empty, on a descriptor, flags
 and a mode the environment picks. -/

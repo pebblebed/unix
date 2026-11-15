@@ -8,6 +8,7 @@ import threads.life2_thm
 import threads.life2_tso
 import files.fd_inv
 import files.calls_fd_tso
+import files.calls_vn_sim
 import files.vnode_inv
 import vm.space_prot
 import vm.space_sim
@@ -234,6 +235,27 @@ theorem vnode_freed_unnamed {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (x
     (∀ m, m < MB → s.g "mroot" m ≠ x ∧ s.g "mcov" m ≠ x) ∧ ∀ c, (heldV (s.cpu c)).count x = 0 :=
   Files.Vn.freed_unnamed h x hx hz
 
+open Model Files.Vn Files.CallsVn in
+/-- calls_vn_sim.lean, `freed_unnamed`: a vnode whose count is 0 is
+named nowhere and held by no CPU, a CPU inside a call that takes a
+vnode among them. -/
+theorem vn_call_freed_unnamed {n : Nat} {s : Sys n} (h : Reach Files.CallsVn.prog (init n) s) (x : Nat)
+    (hx : 1 ≤ x) (hz : s.g "vcnt" x = 0) :
+    s.g "ext" x = 0 ∧ (∀ f, f < FB → s.g "fv" f ≠ x) ∧
+    (∀ j, j < MB → s.g "mroot" j ≠ x ∧ s.g "mcov" j ≠ x) ∧
+    ∀ c, x ∉ heldV (Files.CallsVn.m.abs (s.cpu c)) :=
+  Files.CallsVn.freed_unnamed h x hx hz
+
+open Model Files.Vn Files.CallsVn in
+/-- calls_vn_sim.lean, `use_live`: the vnode a call is using
+(vn_stat, vn_access, vn_readlink) is not NULL, is the one reference
+in the CPU's hand, and its count is at least one. -/
+theorem vn_call_use_live {n : Nat} {s : Sys n} (h : Reach Files.CallsVn.prog (init n) s) (c : Fin n)
+    (hins : Files.CallsVn.progL[(s.cpu c).pc]? = some useI) :
+    (s.cpu c).l "cv" ≠ 0 ∧ heldV (Files.CallsVn.m.abs (s.cpu c)) = [(s.cpu c).l "cv"] ∧
+      1 ≤ s.g "vcnt" ((s.cpu c).l "cv") :=
+  Files.CallsVn.use_live h c hins
+
 def memorySafety : Row where
   guarantee := "Memory safety"
   status := .backedInPart
@@ -244,7 +266,8 @@ def memorySafety : Row where
     ``Files.CallsFdC.freed_unnamed, ``Files.CallsFdC.call_live, ``Files.CallsFdC.call_holds_hf,
     ``Files.CallsFdC.call_holds_ab, ``Files.CallsFdC.resv_own_at,
     ``Files.CallsFdC.freed_unnamed_tso, ``Files.CallsFdC.call_live_tso,
-    ``Files.Vn.freed_unnamed]
+    ``Files.Vn.freed_unnamed, ``Files.CallsVn.freed_unnamed, ``Files.CallsVn.use_live,
+    ``Files.CallsVn.freed_unnamed_tso, ``Files.CallsVn.use_live_tso]
   «instance» := [
     "frame: progC (frame.lean's test, the adaptive lock's real bodies), any n CPUs, SC; each CPU's thread gets frame cpu+1 at birth, then allocates or frees at random (NFRAMES := 4 is defined, the theorems do not name it)",
     "share: share.lean's prog, any n CPUs, SC, frames 1..NF with NF := 3 in the test",
@@ -253,11 +276,13 @@ def memorySafety : Row where
     "thread records: thread_alloc.lean's prog, any n CPUs, NREC := 64",
     "open files and reserved descriptors: fd.lean's progC, any n CPUs, NT := 3 tables, NF := 3 files, FDMAX := 1024; a CPU holds at most two slots reserved at once, both in its own table",
     "a file inside a descriptor call: calls_fd_inv_tab.lean's progR, calls_fd.lean's test over the adaptive lock's real bodies (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl, sys_close, sys_dup, sys_dup2, sys_dup3, sys_openat, sys_fcntl and sys_pipe2 with its two second halves as emitted, the table's calls and file_put given fd.lean's bodies, pipe_create the making of two files, file_open_vnode the making of one, the other primitives any answer; with a round of fd.lean's test), any n CPUs, SC (refined to the test over the lock's specification and composed with calls_fd_sim.lean's simulation), and x86-TSO by calls_fd_tso.lean's footprint (the counts in memory; the rest of the view)",
-    "vnodes: vnode.lean's prog, any n CPUs, NV := 3, NF := 3, NM := 2, no lock"]
+    "vnodes: vnode.lean's prog, any n CPUs, NV := 3, NF := 3, NM := 2, no lock; its test's lookup is vfs.c's vfs_lookup and vfs_lookup_root by their references (read against the C, not emitted)",
+    "a vnode inside a call: calls_vn.lean's prog (sys_stat, sys_faccessat, sys_readlinkat, sys_chdir and sys_openat as emitted, resolve and start_dir inside them, made with the test's hands empty; vnode.c's functions and vfs_lookup given vnode.lean's test's own operations, fd_file, fd_install and fscontext_set_cwd bodies in that test's vocabulary (descriptors and contexts are the counts fext and ext there), the tests and the uses any answer; with a round of vnode.lean's test), any n CPUs, SC, and x86-TSO as stated (no plain store)"]
   trusted := [
     "memory_management/page_alloc/frame_prims.h (frame_bad_free panics on a second free)",
     "arch/x86_64/INVARIANTS.md, boot_map.c and boot_alloc_prims.h entries (boot_frame_release is frame_free)",
     "files: fd_alloc.c and the callers (clone, exec, open, close in calls.c and proc.c), trusted per fd.lean's header",
+    "files: vfs.c's vfs_lookup and vfs_lookup_root (hand-written; vnode.lean's lkHead is their text by its references, read), vfs_path_of and its loop of vfs_step (in no program cited), and calls.c's tests and uses of a vnode (touch no count: vncall_prims.h, resolve_prims.h, cwdcall_prims.h, opencall_prims.h)",
     "share.lean, Assumptions: frame_alloc and frame_free are modelled as a CAS and an exchange on a ghost `live` word"]
   notCovered := [
     "The first sentence (every kernel access is to memory the module owns or shares under a named protocol) has no theorem: no module's theorem is about the accesses of the whole kernel, and the trusted C, assembly and the callers are outside every program cited.",

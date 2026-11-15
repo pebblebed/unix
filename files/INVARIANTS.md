@@ -375,9 +375,9 @@ the count of a table it alone shares, and the file counts are in
 memory as the view has them: open_file_count_tso, freed_unnamed_tso,
 call_live_tso, call_holds_hf_tso, call_holds_ab_tso, and
 resv_own_at_tso of the view. The calls' own instructions store
-nothing, so the windows are fd.lean's own sections. Not proved: the
-vnode side of sys_openat (vnode.lean's count across the resolve and
-the put), which is the vnode calls' link below.
+nothing, so the windows are fd.lean's own sections. The vnode side
+of sys_openat (vnode.lean's count across the resolve, the open and
+the put) is the vnode calls' link below, in a program of its own.
 
 The vnode calls stat, faccessat and readlinkat (files/vncall.lean ->
 vncall.c; they were calls.c's, trusted) are one shape, get, use, put:
@@ -408,15 +408,68 @@ resolve_prims.h's resolve_path_empty and fdcall_prims.h's fd_file.
 
 The calls joined to the vnode count (files/calls_vn.lean,
 calls_vn_tab.lean, calls_vn_sim.lean; proof only; grain c22, by the
-construction of "The calls joined to the table"): in so far, sys_stat,
-sys_faccessat and sys_readlinkat, with resolve and start_dir inside
-each, and sys_chdir. Every state the joined program reaches is related to one
-vnode.lean's program reaches (joined), so vnode_count covers a CPU
-inside one of them, freed_unnamed holds inside a call or out, and
-at each use of a vnode by a call the vnode is in the CPU's hand,
-not NULL, with a count of at least one (use_live); the same under
-x86-TSO (the program has no plain store). The module's header has
-the bodies the calls are given.
+construction of "The calls joined to the table"). The program: every
+CPU, forever, makes any number of calls, then a round of vnode.lean's
+own test. A call is vncall.lean's statement for sys_stat,
+sys_faccessat or sys_readlinkat, cwdcall.lean's for sys_chdir, or
+opencall.lean's for sys_openat, as emitted, made by a CPU with both
+of the test's hands empty, with resolve.lean's resolve as the body of
+vn_resolve and its start_dir as the body of start_dir, and each call
+that touches a count given the test's own text for it: file_vnode_get,
+vnode_put, file_put and file_open_vnode vnode.c's functions on the
+hand (the test's ninth, third, eighth and fourth operations);
+vfs_lookup the test's thirteenth, vfs.c's lookup by its references,
+the caller's put of its start and the result's way into the hand
+after it; and the three that are another module's as this one sees
+them: fd_file a descriptor's reference into the hand and another
+given back (the seventh and the sixth: descriptors are the count fext
+here), fd_install the hand's file given to a descriptor or an error
+(the sixth and the eighth, or nothing), fscontext_set_cwd the hand's
+vnode kept elsewhere and one kept elsewhere put (the first, third,
+second and third: the contexts' words are the count ext here). Every
+other call answers a test or uses the vnode and is a choice of its
+answer. The calls' texts are unchanged (calls_texts). Guarantees, of
+every state that program reaches, for any number of CPUs, under
+sequential consistency and under x86-TSO as stated (the program has
+no plain store: calls_tso): joined, the state is related to one
+vnode.lean's program reaches, with the same counts, file words and
+mount words, each CPU at a mapped place with the same values of
+vnode.lean's locals, so vnode.lean's invariant holds of it
+(joined_inv); vnode_count, a vnode's count is the references kept
+elsewhere, the files' and the mounts' words naming it and the
+references the CPUs hold, a CPU inside a call among them; file_count,
+the same of a file's; freed_unnamed, at count zero nothing names the
+vnode and no CPU holds it, inside a call or out; use_live, at each
+use of a vnode by a call (vn_stat, vn_access, vn_readlink) the vnode
+is not NULL, is the one reference in the CPU's hand, and its count is
+at least one, so it is not released under the call. How: each
+instruction of the program is checked a stutter (it writes no word
+and no local vnode.lean's program has), a match (vnode.lean's own
+instruction at the mapped place), or one of three kinds of place
+argued once each: where vnode.lean's program chooses its operation
+and walks to it, where it chooses which lookup, and where, after a
+lookup from no start, it tests for a start to put (the hand is empty
+there: hand_empty, a fact of the joined text). Relies on what the
+modules joined rely on, now for this alone: that calls.c's and
+vfs.c's functions are the bodies the model gives them. Read, not
+proved: vfs_lookup's text (vfs.c, trusted) against the test's
+operation; that the tests and the uses (stat_of, the mode tests,
+vn_readlink, cwd_is_dir, the open's flag tests) touch no count; and
+the three bodies above for another module's function, which stand
+where a program with that module's own instructions would have them.
+In one sys_openat the two joins meet at file_open_vnode and
+fd_install: files/calls_fd.lean has the call's instructions with the
+resolve a choice, the open fd.lean's making of a file and the install
+fd.lean's own; this program has them with the resolve and the open
+vnode.c's own and the install a choice. Each proves its module's
+count across the call and takes the other's steps as any answer;
+they are not one program. Owed: sys_getcwd (its two stores to the
+caller's own word are plain stores, and its vfs_path_of takes and
+drops references in a loop of vfs_step that is not in vnode.lean's
+test); the calls over one program with fscontext.lean's and fd.lean's
+own instructions (files/vcount.lean's kind of join, then this
+construction onto it), which would make the three bodies above
+those modules' texts.
 
 The calls on the descriptor table close, dup, dup2 and dup3
 (files/fdtab.lean -> fdtab.c; they were calls.c's, trusted) take the
@@ -459,9 +512,10 @@ makes are listed (calls_eq). Relies on cwdcall_prims.h's contracts
 scratch area and the path buffer are the thread's; cwd_is_dir reads
 the mode; none touches a count) and on vfs_lookup's and
 vfs_path_of's (vfs.c, trusted) and fscontext_cwd's,
-fscontext_set_cwd's and vnode_put's (emitted). Not proved: the link
-to fscontext.lean's and vnode.lean's invariants, so that vnode_count
-covers a CPU inside the call (owed with fdcall.lean's, grain c10).
+fscontext_set_cwd's and vnode_put's (emitted). The link to
+vnode.lean's invariant is proved for chdir ("The calls joined to the
+vnode count", above) and owed for getcwd; to fscontext.lean's it is
+not proved for either.
 
 sys_fcntl (files/fcntl.lean -> fcntl.c; it was calls.c's, trusted)
 gets the file a descriptor names in the caller's table (fd_table,
@@ -507,7 +561,9 @@ expression there), on
 file_open_vnode's (the file takes a vnode reference of its own) and on
 fd_install's (the table takes the reference over on success only).
 The link to fd.lean's count equation is proved ("The calls joined
-to the table", above: grain c17); to vnode.lean's is not.
+to the table", above: grain c17), and to vnode.lean's ("The calls
+joined to the vnode count", above: grain c22), each in a program of
+its own.
 sys_pipe2 and its two ends, sys_pipe2_commit and sys_pipe2_abort
 (files/pipe2call.lean -> pipe2call.c; sys_pipe2 was calls.c's,
 trusted): the table (fd_table, calls.c's files(); EPERM with
@@ -575,8 +631,11 @@ and touch no count but fd_file's one reference; vfs.c's vfs_lookup:
 0 with *out a vnode and one reference for the caller, or an error
 with *out untouched, start's reference its own to take and drop; the
 empty path names start itself, the cwd when start is NULL).
-Not proved: the link to fd.lean's and vnode.lean's invariants, as for
-fdcall.lean; vfs_lookup's own references (F1b's g7, g8).
+The link to vnode.lean's invariant is proved, with these two texts
+inside each caller and vfs_lookup's references the proof's test's
+own operation ("The calls joined to the vnode count", above; grains
+g7 and c22). Not proved: the link to fd.lean's invariant (fd_file is
+a descriptor's reference as vnode.lean sees one there).
 
 Proved for the contexts over fscontext.c's text in the same style
 (files/fscontext_inv.lean): vnode_count, a vnode's count is the

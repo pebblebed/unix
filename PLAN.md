@@ -2175,7 +2175,11 @@ sets become 128 bytes, the dispatcher's copies and their proofs
 follow, a failing line of the differential test first (select on a
 descriptor at 500 and at 1023).
 (c22, larger model; the owner's order of 2026-11-14, "then the
-vnode side of the call layer"; cut 2026-11-15; taken, 2026-11-15)
+vnode side of the call layer"; cut 2026-11-15; taken, 2026-11-15;
+done, 2026-11-15: g7 at 26442dd, the calls at 81e9648, 640cad3 and
+the commit of sys_openat's half; sys_stat, sys_faccessat,
+sys_readlinkat, sys_chdir, sys_openat's vnode half, resolve and
+start_dir in, sys_getcwd owed; below, "OWED" and "TRUSTED")
 The vnode side
 joined, as c10, c16, c17 and c18 joined the descriptor side. First
 g7 (above, F1b's list): vfs_lookup's and vfs_lookup_root's
@@ -2301,6 +2305,67 @@ one kept elsewhere taken and put (the test's first, third, second
 and third operations): what a context's taking over a reference and
 dropping its old one is where the contexts' words are the count
 `ext`. No new kind of place and no new lemma.
+IN, 2026-11-15, at 640cad3: sys_chdir; the gate whole.
+IN, 2026-11-15: sys_openat's vnode half (4370 instructions): the
+resolve, the tests, file_open_vnode as the test's fourth operation
+(vnode.c's own: the file's reference taken and stored, the file put
+if its open refuses), the vnode's put, and fd_install as a choice:
+the hand's file given to a descriptor (the sixth operation and the
+eighth) or an error and nothing. How the two joins meet in one
+sys_openat (files/calls_vn.lean's header, "One sys_openat, two
+joins"): files/calls_fd.lean has the statement with the resolve a
+choice, the open fd.lean's making of a file and the install
+fd.lean's own instructions; this side has the resolve and the open
+vnode.c's own and the install a choice. Each proves its module's
+count across the call and takes the other's steps as any answer;
+they are two programs, not one. Guarantees.lean's memory-safety row
+cites freed_unnamed and use_live of this program, SC and TSO.
+STEP 3. The lock's real bodies: there is no lock on this side.
+vnode.lean takes none, and the three calls into locked modules
+(fd_file, fd_install, fscontext_set_cwd) are bodies in vnode.lean's
+vocabulary, not those modules' instructions, so there is nothing to
+refine. x86-TSO: carried by the family's own map, which is no map:
+the joined program has no plain store (prog_storeFree, by
+evaluation), so ReachT_storeFree gives calls_tso and
+vnode_count_tso, freed_unnamed_tso, use_live_tso.
+OWED after this grain, exactly:
+- sys_getcwd. Its text passed the table's check with the others
+  (4430 instructions, fscontext_cwd as the test's second operation
+  and its first, vfs_path_of a choice) and was left out for two
+  reasons. Its two stores to the caller's own word `len` are plain
+  stores, so with it the program is not store-free and the TSO form
+  above is lost for every call; model/Lag.lean's windows do not
+  carry it either (the loads of `ext` and of a count that follow
+  each store are of words other CPUs write: not stable), though
+  nothing loads `len`: what is wanted is a lemma that a store to a
+  word no instruction reads can be erased, which model/ has not.
+  And vfs_path_of (vfs.c, trusted) takes the root, a reference to
+  the vnode and one more a step up its loop of vfs_step, and puts
+  them: none of that is in vnode.lean's test, so the join would be
+  of getcwd with its use a choice that touches nothing. The first
+  is a second program for getcwd alone, or the lemma; the second a
+  grain of g7's kind (the loop as an operation of the test).
+- The three bodies that are another module's as this one sees it.
+  With fd.lean's and fscontext.lean's own instructions in their
+  place the calls would be joined to one program of the three
+  modules: files/vcount.lean's kind of join first (vnode.lean with
+  fd.lean as it has vnode.lean with fscontext.lean; the lookup's
+  two context gets are then fscontext_root and fscontext_cwd
+  themselves, which wants the root kept across a round's end: a
+  second hand in vnode.lean's test), then this construction onto
+  it, and then the lock's real bodies and fd_tso's and
+  fscontext_tso's footprints are needed, as c18 did.
+- vfs_lookup_parent's caller (nothing calls it today) and
+  proc/exec.c's and proc.c's vfs_lookup(NULL, ...), calls outside
+  the call layer's emitted texts.
+TRUSTED still, of what was joined: that `Vn.lkHead` is vfs.c's
+vfs_lookup and vfs_lookup_root (hand-written C, read: the statement
+assumes of vfs_walk nothing, the walk being vnode.c's own text in
+the same program; of fscontext_root and fscontext_cwd, that each
+answers a vnode with a reference for the caller, which
+fscontext.lean proves of them in its own program); that calls.c's
+vn_resolve is resolve and its vnode or NULL; that the tests and the
+uses touch no count (the prims headers).
 (X14, smaller model; taken, 2026-11-15; the owner's order of
 2026-11-14, "the
 dispatcher and calls_fd_tab by the build method": c21 did the
