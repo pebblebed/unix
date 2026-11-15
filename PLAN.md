@@ -2164,8 +2164,8 @@ user/Makefile, user/initramfs.manifest and test/diff/run.sh (the
 test), README.md and HACKING.md (the tree's entries), the two
 caller lines above, vm/kva_region_count.lean's docstring (what it
 said was owed is in), vm/kva_region_sim.py.
-(c21, larger model; cut the same day from c19's owed (1); after
-c20) select sees descriptors to 1024. FD_SETSIZE is 1024 on the
+(c21, larger model; taken, 2026-11-15; cut the same day from
+c19's owed (1); after c20) select sees descriptors to 1024. FD_SETSIZE is 1024 on the
 reference kernel and select here is cut at SEL_FDS = 128 because
 its sets are 16 bytes each in the chunk buffer and
 syscall/dispatch.lean proves its copies against that length. The
