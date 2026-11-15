@@ -5961,7 +5961,7 @@ register dump inside its lines 16 and 17 ("< t: write to a
 re[    2.508578] RBP: 0000000000000000 R08: 5e57544d484aff64 R09:
 8080808080808080"), and agreed on the second.
 (n1g, smaller model; taken, 2026-11-15)
-n1g DONE, 2026-11-15 (00e2040, the emitted C in the two after
+n1g DONE, 2026-11-15 (ca51fdf, the emitted C in the two after
 it; its gate: make with no warning and every "matches" line, the
 boot and differential tests PASS, again after n1e's rebase).
 getrandom's bytes come from ChaCha20 under fast key erasure, keyed
