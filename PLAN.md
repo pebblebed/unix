@@ -2368,7 +2368,8 @@ fscontext.lean proves of them in its own program); that calls.c's
 vn_resolve is resolve and its vnode or NULL; that the tests and the
 uses touch no count (the prims headers).
 (c23, larger model; cut 2026-11-15 as what c22 owes of the owner's
-order, "then the vnode side of the call layer") sys_getcwd joined.
+order, "then the vnode side of the call layer"; taken, 2026-11-15)
+sys_getcwd joined.
 First the lemma model/ has not: a plain store to a word that no
 instruction of the program loads or compare-and-swaps can be erased
 (the program with those stores as ghosts reaches, under x86-TSO, the
