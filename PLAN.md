@@ -5635,6 +5635,7 @@ name, ENOENT for a missing parent), a small grain beside F4f if
 wanted. (3) The longest target: PATH_MAX_KERNEL - 1 (255) where
 Linux allows 4095, refused by mkinitrd.py (recommended: one path
 buffer's bound throughout; syscall/ABI.md says it).
+Commits: ee0670e and dfa1adc (the judge), 6909364 (this survey).
 X12 (not started; the owner's "batching as a responsiveness
 improvement", for real-time applications). Each masked loop does a
 fixed amount and leaves the rest: the pass's drain takes at most a
