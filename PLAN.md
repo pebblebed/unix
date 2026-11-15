@@ -5939,7 +5939,7 @@ of the program it leaves.
 life2.lean and their families, about twenty-five modules; with it
 chain_bounded's last hypothesis.
 (X12f, smaller model; X12a's "what is left" (3); the owner's ruling
-on the kick, "a theorem") scheduler/sleepq_kick.lean, a new module,
+on the kick, "a theorem"; taken, 2026-11-15) scheduler/sleepq_kick.lean, a new module,
 proofs only: a kick goes round at most twice between two clearings
 of its thread's mark, by the ranking written in
 scheduler/INVARIANTS.md, "The kick's rounds", over sleepq.lean's 350
