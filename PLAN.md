@@ -5471,6 +5471,170 @@ vnode.lean's walk operation and vfs.c's loop), of openat's O_NOFOLLOW
 and O_PATH, readlinkat, stat and lstat; the differential test's
 lines written and failing, kept out of the gate until the feature
 lands; the grains cut, each with its files and its size.
+DONE, 2026-11-15 (no kernel change; the gate whole on the tree of
+dfa1adc: make with no warning and 62 "matches" lines, the boot
+test, test/diff passing at its first run). What landed: the judge,
+user/t_link.c, 117 lines on the reference kernel, over
+test/link/mkimage.py's image (the gate's manifest by mkinitrd.py
+unchanged, plus bin/t_link, /lnk, /lnk/d and 59 links written as
+newc entries of mode 0120777 whose data is the target, no NUL);
+test/link/run.sh builds it and runs test/diff/run.sh with INITRD=
+on t_link alone. Kept out of the gate by not being in test/diff's
+list (the harness has no mark for an expected failure; test/
+README.md says so). Today 91 of its lines differ and two are
+missing on this kernel; it passes when F4b..F4e are in. The gate's
+image is unchanged (t_link is built by user/Makefile, carried only
+by build/initramfs-link.cpio).
+The reference kernel's answers (Linux 6.12, rootfs from the same
+archive): a link in the middle is followed, relative to the
+directory it is in, absolute from the caller's root; ".." after a
+link is the target's parent (/lnk/etc/.. is /); a trailing slash
+follows the last link (lstat "/lnk/etc/" is the directory, O_NOFOLLOW
+of it opens it); "/lnk/motd/" and "/lnk/motd/x" ENOTDIR,
+"/lnk/dangling/" ENOENT; 40 links followed in one lookup open, the
+41st is ELOOP (MAXSYMLINKS), as are a loop and a link to itself;
+lstat of a link: mode 0120777, nlink 1, size the target's length;
+O_NOFOLLOW on a last link ELOOP, on a link in the middle followed;
+O_PATH follows; O_PATH|O_NOFOLLOW opens the link itself (fstat a
+link, also of a dangling or looping one) and readlinkat(fd, "")
+gives its target (PLAN's owed case of c15, now judged); O_DIRECTORY
+on a link to a file ENOTDIR, with O_NOFOLLOW on a link to a
+directory ENOTDIR before ELOOP (with or without O_PATH); readlink
+of a file or "link/" EINVAL, a size of 4 gives 4 bytes and no NUL,
+a size of 0 EINVAL before any lookup; faccessat follows (ENOENT
+dangling, ELOOP looping); chdir follows and getcwd is the
+target's path; execve follows (ENOENT dangling, ELOOP looping,
+EACCES a directory); getdents64 types each link DT_LNK.
+This kernel today: the archive's link entries make nodes of mode
+0120777 with no data (files/initramfs.c keeps data for S_ISREG
+only), size 0; the walk never follows: a link in the middle is a
+non-directory, ENOTDIR (path.lean's step_kind reads isdir), a link
+as the last component is returned itself, so stat is lstat; open of
+a link ENXIO (vfs.c, file_for_vnode), O_PATH gives the link
+whatever the flags; readlink ENOSYS (calls.c, vn_readlink);
+faccessat and chdir and exec act on the link (EACCES, ENOTDIR).
+Two differences found on the way, not of links, on syscall/ABI.md:
+readlinkat's size is not read (Linux EINVAL for 0 before the
+lookup, here ENOENT for a missing path), and getdents64 returns
+about SYS_WRITE_MAX bytes of records a call where Linux fills the
+buffer (rw.lean's loop ends at a short chunk; a reader that loops
+sees every entry on both). No mount is under a link in either
+kernel's image (the one mount is the root, and this kernel has no
+mount call), so "a link under a mount" is not judged: the walk's
+order with mounts is Linux's (step_into: mounts crossed, then the
+link picked), and the grains below keep it.
+What a link needs, by layer (emitted = from Lean, proved; trusted =
+hand-written C):
+(a) The image. newc carries links natively. tools/mkinitrd.py
+(trusted tool) wants a kind `symlink PATH TARGET`, refusing a target
+over PATH_MAX_KERNEL - 1 bytes (255; Linux allows 4095).
+files/initramfs.c (trusted), ifs_mount: for S_ISLNK, the target
+copied to a kmalloc'd NUL-terminated string the node keeps for the
+kernel's life (as Linux's i_link), v.size its length; a new
+vnode_ops.readlink, ifs_readlink, at most n bytes, no NUL.
+files/vfs.h: a `link` text the walk can read (vnode_ops.get_link or
+a field, NUL-terminated, written once at mount), so path.lean's
+readers run on it unchanged: their model is a NUL-terminated string
+in memory no CPU writes, which this text is.
+(b) The walk, files/vnode.lean's walkS (emitted vnode.c vfs_walk,
+proved of references by vnode_inv's walk_result, lookup_result,
+get_live, put_live). Today the step consumes `dir`; a relative link
+is resolved from `dir`, so the walk keeps a reference to `cur`
+across the step (one more get before vfs_step, as pathOf does), puts
+it when the answer is no link. After the step (mounts crossed, as
+Linux), when w is a link and it is not the last component, or it is
+the last and the caller follows or the path ends in '/': the count
+of links followed goes up, past SYMLINK_MAX ELOOP with every
+reference put; the rest of the current text is pushed on a stack of
+cursors (at most SYMLINK_MAX + 1 frames, a word each, on vfs_walk's
+stack: 41 words), each frame holding a reference to its link's
+vnode until its text is read out (Linux's nd->stack); the walk
+restarts at the root (an absolute target: the root got, cur put) or
+at cur, on the link's text; at the end of a frame's text it pops to
+the frame below; at the end of the last frame it ends. New
+primitives (vnode_prims.h, contracts): vnode_is_link(w), the link's
+text. vfs_walk takes `follow` (vfs.h: vfs_lookup and
+vfs_lookup_parent pass it on). What changes in the theorems: the
+count's equation gains the frames' vnodes in heldW (a list per CPU,
+as heldL was added by g7); walk_result and lookup_result keep their
+statements (answer zero and exactly the result held, or an error
+and nothing); walk_start_held and walk_root_held hold of the
+restart too. vnode_sim.py first, then the clauses; the vcount
+family's literals and pcs move again, as in g7 (vcount*.lean,
+vnode_gauge.lean). No lock and no plain store is added (the frames
+are locals), so prog_storeFree and the x86-TSO theorems keep their
+form.
+(c) What the path names, files/naming.lean and the walk's arrival
+(walk.lean, walk_j/jp/own.lean, walk_inv.lean's walk_arrives). The
+statement with links: World gains `link : Nat → Option (List Nat)`
+(the target's bytes); Resolve gains the count n of links followed
+and the follow flag of the last: at a component whose step arrives
+at a link with more components after it (or at the last when
+following, or before a trailing '/'), with n < SYMLINK_MAX,
+Resolve W root (if target starts '/' then root else dir)
+(comps target ++ rest) (n + 1) r; at n = SYMLINK_MAX, ELOOP (an
+empty target cannot reach either kernel: Linux's unpacking refuses
+it, and mkinitrd.py should). walkL's fuel becomes (SYMLINK_MAX +
+1) times the longest text plus the path's length. walk_names:
+under Boot (unchanged; a mount on a link cannot be made) and the
+image's link texts being NUL-terminated memory no CPU writes,
+Names W root start follow s (walkP W root start follow s). Strongest
+true statement, said with the difference: Linux's limit is on the
+links followed and also on the nesting (both 40); with one constant
+for both the nesting never binds first, so the statement is Linux's
+exactly. walk_arrives then states that r and w are Names' answer, with
+the link texts added to RO; walk_regen.py regenerates the table.
+(d) The calls. resolve.lean (emitted, proved) passes a follow flag:
+AT_SYMLINK_NOFOLLOW (newfstatat, lstat's AT_SYMLINK_NOFOLLOW from
+dispatch.lean already) means the last is not followed; stat,
+faccessat, chdir (cwdcall.lean), exec (proc/exec.c, trusted, its
+vfs_lookup) follow; readlinkat does not (vncall.lean: readlinkI's
+get with the flag; readlink_tr's statement unchanged, the flag a
+literal); openat (opencall.lean): O_NOFOLLOW means the last is not
+followed, and then a link without O_PATH is ELOOP, after the
+O_DIRECTORY test as Linux orders it: vfs.c's file_for_vnode answers
+ELOOP for S_ISLNK where it answers ENXIO (O_PATH gives the link, as
+now). calls.c's vn_readlink calls ops->readlink into the scratch
+area. syscall/dispatch.lean: readlinkat's arm copies out the length
+the call returns, at most the size and SCRATCH_LEN, as getcwd's
+arm does; a size of 0 or less EINVAL before the path (Linux's order,
+closing the difference above). faccessat2 stays ENOSYS (its
+AT_SYMLINK_NOFOLLOW is the one flag it would add).
+Grains cut (each its gate; the judge's lines each turns green are
+named, so a grain proves what it moves):
+F4b (smaller model; trusted C and the tool only; waits on nothing):
+mkinitrd.py's symlink kind; initramfs.c's link text and
+ifs_readlink; vfs.h's field; calls.c's vn_readlink by ops->readlink
+(answering into the scratch area, at most SCRATCH_LEN). The
+manifest gets /lnk's links from test/link/mkimage.py (the gate's
+image changes: t_file's listing of / gains "lnk" on both kernels,
+its lines re-checked), and mkimage.py loses its list. Judge: the
+lstat sizes. Nothing proved changes.
+F4c (smaller model; syscall/dispatch.lean, emitted and proved;
+waits on F4b): readlinkat's copy-out by getcwd's shape and the size
+test first. Judge: every readlink line but the O_PATH ones.
+F4d (larger model; files/vnode.lean and its family, emitted
+vnode.c; vfs.c's lookups; the vcount family re-printed; waits on
+F4b): (b) above, the walk's frames and the follow flag, its
+reference theorems on the new text. Judge: none alone (the calls
+pass follow only in F4f); vnode_sim.py's new events counted.
+F4e (larger model; files/naming.lean, walk.lean and the walk_*
+family; waits on F4d's text): (c) above, walk_names and
+walk_arrives with links. Judge: none (a proof of F4d's answers).
+F4f (smaller model; resolve.lean, vncall.lean, opencall.lean,
+cwdcall.lean, emitted and proved; vfs.c's file_for_vnode, calls.c,
+proc/exec.c trusted; waits on F4d): (d) above. Judge: everything;
+t_link joins test/diff's list, test/link/ goes.
+Questions for the owner. (1) The limit: SYMLINK_MAX = 40, Linux's
+MAXSYMLINKS, the reference kernel's answer at 40 and 41
+(recommended: it is the one value the judge agrees with). (2) Links
+in the image only, or made at run time: recommended the image only
+while every filesystem is read-only; symlink and symlinkat then
+answer as Linux on a read-only root (EROFS, EEXIST for an existing
+name, ENOENT for a missing parent), a small grain beside F4f if
+wanted. (3) The longest target: PATH_MAX_KERNEL - 1 (255) where
+Linux allows 4095, refused by mkinitrd.py (recommended: one path
+buffer's bound throughout; syscall/ABI.md says it).
 X12 (not started; the owner's "batching as a responsiveness
 improvement", for real-time applications). Each masked loop does a
 fixed amount and leaves the rest: the pass's drain takes at most a

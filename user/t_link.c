@@ -201,8 +201,10 @@ int main(int argc, char **argv)
     }
     fd = open("/lnk/rel", O_RDONLY);
     long got = read(fd, buf, sizeof buf - 1);
+    if (got > 0 && buf[got - 1] == '\n')
+        got--;
     buf[got > 0 ? got : 0] = 0;
-    printf("t: read through a link %ld: %s", got, buf);
+    printf("t: read through a link %ld: %s\n", got, buf);
     close(fd);
 
     /* readlinkat */
@@ -277,20 +279,26 @@ int main(int argc, char **argv)
     exec_line("/lnk/etc");
 
     /* the listing of a directory of links: each name with its type */
+    /* (one call or several: this kernel hands out a chunk of records
+     * a call, syscall/ABI.md) */
     char ents[4096];
-    long n = syscall(SYS_getdents64, (long)dirfd, ents, (long)sizeof ents);
     int links = 0, dirs = 0, others = 0;
-    for (long off = 0; off < n;) {
-        struct dirent *d = (struct dirent *)(ents + off);
-        if (strcmp(d->d_name, ".") != 0 && strcmp(d->d_name, "..") != 0) {
-            if (d->d_type == DT_LNK)
-                links++;
-            else if (d->d_type == DT_DIR)
-                dirs++;
-            else
-                others++;
+    for (;;) {
+        long n = syscall(SYS_getdents64, (long)dirfd, ents, (long)sizeof ents);
+        if (n <= 0)
+            break;
+        for (long off = 0; off < n;) {
+            struct dirent *d = (struct dirent *)(ents + off);
+            if (strcmp(d->d_name, ".") != 0 && strcmp(d->d_name, "..") != 0) {
+                if (d->d_type == DT_LNK)
+                    links++;
+                else if (d->d_type == DT_DIR)
+                    dirs++;
+                else
+                    others++;
+            }
+            off += d->d_reclen;
         }
-        off += d->d_reclen;
     }
     printf("t: listing /lnk: %d links %d dirs %d others\n", links, dirs, others);
     close(dirfd);

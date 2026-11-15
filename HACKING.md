@@ -2466,6 +2466,12 @@ Build and boot
   case but selftest=div0, stop and overrun, which provoke a panic
   and check it by name. A test that means to reach a limit holds it
   long enough for the kernel's own users of it to meet it too.
+- A differential program needs an image the gate's is not (links,
+  for one): test/diff/run.sh boots INITRD= when it is set, so a
+  script beside the program builds the image and runs the harness
+  on that program alone (test/link/run.sh, test/README.md). A
+  script that imports tools/mkinitrd.py sets
+  sys.dont_write_bytecode, or tools/ gains a __pycache__.
 - A program that needs a system call the kernel lacks says which:
   the dispatcher's ENOSYS arm prints the number once (sys_enosys),
   which is how busybox's `read` was found to want poll.

@@ -117,6 +117,13 @@ bodies):
     getdents64   217   linux_dirent64 records, "." and ".." first,
                        in the filesystem's order; EINVAL when the
                        first does not fit
+                       (a call ends at the first chunk of
+                       SYS_WRITE_MAX bytes that whole records do
+                       not fill, files/rw.lean's loop, so it
+                       returns about that much where Linux fills
+                       the buffer; a reader that loops to 0 sees
+                       every entry on both; measured
+                       2026-11-15, PLAN.md f4a)
     openat       257   O_RDONLY, O_WRONLY, O_RDWR and the fourth
                        access mode (neither), O_PATH, O_CLOEXEC,
                        O_DIRECTORY, O_NONBLOCK and O_APPEND kept;
@@ -142,6 +149,11 @@ bodies):
     readlinkat   267   EINVAL: no filesystem has a link; an empty
                        path names dirfd's own file, as Linux:
                        EBADF for a bad dirfd, else ENOENT
+                       (a size of zero or less is not read: Linux
+                       answers EINVAL for it before the path is
+                       looked up, here a missing path is ENOENT;
+                       measured 2026-11-15, user/t_link.c, PLAN.md
+                       f4a)
     faccessat    269   F_OK, R_OK (every file), W_OK (EROFS but on a
                        device), X_OK (a directory, as root on Linux,
                        or some execute bit); the flags are not read
