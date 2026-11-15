@@ -5456,6 +5456,24 @@ count is a natural number. An emitted word wraps, and the
 comparison is then wrong only if the thread enrols a whole wrap of
 times between a walker's two reads: G8 states that as its
 assumption or bounds it. For the owner.
+w13 (larger model; cut by the coordinating session 2026-11-15 from
+what w12 and w5 left owed). The walk's two unproved statements, of
+`prog`: E1's proof (lend_walk2_exact.lean's `Exact`, a seventh
+invariant by lend_walk2_hop.lean's method with `leave`'s lemma,
+reading Cnt and Hop's fresh witness), so that `e1_of_exact` gives
+E1 of every reachable state under SC and x86-TSO; then w5's clause
+(3), which waited on the walk's shape and no longer does (a lock
+with sleepers and no section open has a turnstile that lends, or a
+releaser is clearing: its invariant is written in w5's paragraph
+and checked by the simulator's `check_unlent`), a sixth invariant
+by the same method, the witness the clearing releaser. Each lands
+on its own.
+w14 (smaller model, by imitation; cut the same day). The scan's run
+theorems of `prog`: lend_walk2_scan.lean's `scan_bounds` and
+`scan_covers` are of `prog0`'s runs and the scan's pcs are
+untouched by the count; carry them to `prog` through
+lend_walk2_view.lean's `seen`, or restate them of `prog`'s runs,
+whichever is the shorter proof. New module beside the family.
 w6, mechanical, a smaller model's (done, 2026-11-12, 7c8f99b), when the owner has confirmed the
 release (PROVISIONAL until then): delete the first family
 (concurrency/lend_walk.lean, lend_walk_inv.lean, lend_walk_step.lean,
