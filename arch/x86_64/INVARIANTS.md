@@ -180,13 +180,12 @@ chosen it is recorded here, with how it was obtained.
                  section of a slot arena's lock (class slotarena,
                  concurrency/LOCKORDER), its release included, of
                  every instance whatever its count: the free's
-                 nine steps to its release, the alloc's six. No
-                 caller but the boot selftest takes the lock yet;
-                 when the kernel stacks and the descriptor tables
-                 take their slots from arenas (v6a's next grain)
-                 their sections are this long in place of
-                 KVAREGION_MAX's, and CORE_MAX's lower bound no
-                 longer grows with THREADS_MAX through them.
+                 nine steps to its release, the alloc's six. Since
+                 v6b the kernel stacks and the descriptor tables
+                 take their slots from arenas, so their sections
+                 are this long in place of KVAREGION_MAX's, and
+                 CORE_MAX's lower bound no longer grows with
+                 THREADS_MAX through them.
   THREADS_MAX    1024 (threads/thread.h; threads/threads_max.lean):
                  the most threads alive at once, the CPUs' idle
                  threads apart. Proposed 2026-11-15 (PLAN.md, X11c);
@@ -1139,7 +1138,9 @@ establishes is taken as an axiom by everything that runs after it.
     wrap. Its fill frees each slot of the arena once, count down to
     1, through the emitted slot_arena_free: the model's fill, which
     gives each slot once (a ghost) and frees it. It records the
-    arena in a list of SLOT_ARENA_INSTANCES = 4 before the fill, for
+    arena in a list of SLOT_ARENA_INSTANCES = 4 before the fill (three
+    are made: the kernel stacks', the descriptor tables' and the boot
+    selftest's), for
     the lock-order check (slot_arena_owns_lock, read-only, the count
     published by a release store). The bad path,
     slot_arena_bad_free, panics with the lock held and does not
@@ -1388,14 +1389,25 @@ establishes is taken as an axiom by everything that runs after it.
     table's storage, lock and counters (page_alloc/frame_table.c) are
     zero until frame_init; frame_bad_free (page_alloc/frame_prims.h)
     does not return. vm/kstack.c: a stack is KSTACK_PAGES frames
-    mapped through kva_map above an unmapped guard page in a run from
-    vm/kva_region.c, handed to at most one live thread at a time from
-    a cache under a core lock, and unmapped as one batch through
-    kva_unmap_run when freed; the first KSTACK_BOOT are mapped by the
-    boot CPU after boot_mem_release. Trusted, read: its runs of the
-    region allocator out at once are at most THREADS_MAX +
-    KSTACK_BOOT, the boot's and one for each thread unit made after
-    it (vm/INVARIANTS.md, "Region allocator", has the reading).
+    mapped through kva_map above an unmapped guard page in a slot of
+    the stacks' slot arena (vm/slot_arena.c), handed to at most one
+    live thread at a time from a cache under a core lock, and
+    unmapped as one batch through kva_unmap_run when freed, its
+    frames zeroed and freed and then its slot; the arena, KSTACK_SLOTS
+    = THREADS_MAX + KSTACK_BOOT slots of KSTACK_PAGES + 1 pages over
+    one stretch from vm/kva_region.c never given back, is made and
+    the first KSTACK_BOOT stacks mapped by the boot CPU after
+    boot_mem_release. Trusted, read: it frees only slots it was
+    handed, each once, the one it reads off the stack's address
+    being the one it took (so slot_arena_step.lean's bad_dead is of
+    its runs, and the arena's bad path dead); it maps and unmaps only
+    the pages of slots it holds, so with slot_once (a slot out is in
+    one hand) and va_apart (two holders' slots do not meet) each page
+    of the stretch has one owner, vm/INVARIANTS.md's rule for a
+    run's holder; and its slots out at once are at most KSTACK_SLOTS,
+    the boot's and one for each thread unit made after it, past which
+    the arena answers no slot and kstack_alloc no stack
+    (vm/INVARIANTS.md, "The runs out at once", has the reading).
   threads/thread_alloc_unit.c and thread_alloc_prims.h, the trusted
     half of the thread cache whose list, thread_alloc and thread_free
     are the emitted threads/thread_alloc.c (thread_alloc.lean: a

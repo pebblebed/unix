@@ -52,6 +52,15 @@ struct fscontext {
  * (fdtable_free, fd_alloc.c). */
 struct fdtable *fdtable_new(void);
 void fdtable_free(struct fdtable *t);
+/* Boot CPU, once, after kva_region_init and before any fdtable_new:
+ * the tables' slot arena (fd_alloc.c), FDT_SLOTS slots, a table for
+ * each process with a thread that has its place and one for the bare
+ * threads (vm/INVARIANTS.md, "The runs out at once"; THREADS_MAX is
+ * threads/thread.h's). Its slots out, now and at most so far, for the
+ * boot's line. */
+#define FDT_SLOTS (THREADS_MAX + 1)
+void fdtable_init(void);
+extern uint64_t fdtable_slots_out, fdtable_slots_high;
 struct fdtable *fdtable_copy(struct fdtable *t);
 struct fdtable *fdtable_get(struct fdtable *t);
 void fdtable_put(struct fdtable *t);

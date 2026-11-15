@@ -65,3 +65,7 @@ void kva_free(uintptr_t va, uint64_t npages);
 
 /* Pages free, for the boot harness. */
 extern uint64_t kva_region_free_pages;
+
+/* The most records out of the pool at once so far, for the boot's
+ * line (kva_region_table.c; trusted, reads only). */
+uint64_t kva_region_pool_high(void);

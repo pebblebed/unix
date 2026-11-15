@@ -8,8 +8,8 @@
 #include "arch/x86_64/boot/layout.h"
 #include "lib/panic.h"
 
-/* The arenas made: the selftest's and, when they are wired, the
- * kernel stacks' and the descriptor tables' (PLAN.md, v6a). */
+/* The arenas made: the kernel stacks' (vm/kstack.c), the descriptor
+ * tables' (files/fd_alloc.c) and the boot selftest's; one to spare. */
 #define SLOT_ARENA_INSTANCES 4
 
 static struct slot_arena *slot_arena_list[SLOT_ARENA_INSTANCES];

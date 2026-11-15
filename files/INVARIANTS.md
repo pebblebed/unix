@@ -245,20 +245,28 @@ fd.lean was written), and of fd_alloc.c
 a table no one names with every slot, flag and reserved mark zero,
 its lock free and one share, and a free of a table whose slots are
 empty and whose last share is gone, trusted with that contract.
-Trusted too, read: fd_alloc.c's runs of the region allocator out
-at once are at most THREADS_MAX + 1, a table for each process with
-a thread that has its place and one for the bare threads
-(vm/INVARIANTS.md, "Region allocator", has the reading; the
-allocator's record pool is sized from it, vm/kva_region.h).
+Trusted too, read: fd_alloc.c's slots of the tables' slot arena
+out at once are at most FDT_SLOTS = THREADS_MAX + 1, a table for
+each process with a thread that has its place and one for the bare
+threads, past which the arena answers no slot and fdtable_new NULL
+(vm/INVARIANTS.md, "The runs out at once", has the reading).
 A table is one object of FDT_PAGES pages, past the slab's largest
-class and a frame: fd_alloc.c takes a run of the kernel virtual
-area (kva_alloc), maps a frame of its own at each page (kva_map,
-FRAME_OWNER_FDT) and zeroes it, and frees by unmapping the run as
-one batch (kva_unmap_run), giving each frame back zeroed and
-freeing the run: vm/INVARIANTS.md's rules for a run's holder,
-kept by trusted C. It is called with no lock held and takes
-kvaregion, kva (frame under it) and frame, one after another;
-fdtable_new may sleep on those and answers NULL when a run or a
+class and a frame: fd_alloc.c takes a slot of the tables' arena
+(vm/slot_arena.h; FDT_SLOTS slots of FDT_PAGES pages over one
+stretch of the kernel virtual area that fdtable_init takes from the
+region allocator at boot and never gives back), maps a frame of its
+own at each page (kva_map, FRAME_OWNER_FDT) and zeroes it, and
+frees by unmapping the slot's pages as one batch (kva_unmap_run),
+giving each frame back zeroed and then the slot, whose number it
+reads off the table's address: vm/INVARIANTS.md's rules for a
+slot's holder, kept by trusted C. It assumes of the arena, and its
+reading supplies the premise of each: that it frees only slots it
+was handed, each once (slot_arena_step.lean's bad_dead, so the
+arena's bad path is dead), and that a slot out is in one hand and
+two holders' slots do not meet (slot_once, va_apart), so a table's
+pages are its own. It is called with no lock held and takes
+slotarena, kva (frame under it) and frame, one after another;
+fdtable_new may sleep on those and answers NULL when a slot or a
 frame is not to be had, fdtable_free may sleep on them and across
 the unmap's shootdown.
 

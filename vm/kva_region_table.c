@@ -20,3 +20,24 @@ void kva_region_init(void)
         kva_region_donate(&kva_extent_pool[i]);
     kva_free(KVA_BASE, KVA_PAGES);
 }
+
+/* The pool's high-water mark: the most records out of the pool at
+ * once so far. A record is out of the pool while it is a free extent;
+ * kva_free sets the base of each record it takes, to an address of
+ * the area (never 0), and nothing clears it, and the static pool is
+ * zero before, so the records with a base are those ever taken. The
+ * pool is a stack (donate, take and give back are at its head), so
+ * the records never taken lie below every other, in the donated
+ * order, and one of them is taken only when every record above it is
+ * out: the records ever taken were all out at once, at the last
+ * such take. Under the lock, for the boot's line; reads only. */
+uint64_t kva_region_pool_high(void)
+{
+    uint64_t n = 0;
+    corelock_acquire(&kva_region_lock);
+    for (uint64_t i = 0; i < KVA_EXTENTS; i++)
+        if (kva_extent_pool[i].base != 0)
+            n++;
+    corelock_release(&kva_region_lock);
+    return n;
+}

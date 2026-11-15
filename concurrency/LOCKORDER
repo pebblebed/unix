@@ -229,9 +229,9 @@ once bound in arch/x86_64/INVARIANTS.md.
   vm         2     core  KSTACK_MAX   kstack  the kernel stack cache's
                                             free list (vm/kstack.c);
                                             nothing taken under it;
-                                            making a stack takes kva,
-                                            kvaregion and frame before
-                                            it, never under it
+                                            making a stack takes
+                                            slotarena, kva and frame
+                                            before it, never under it
   vm         3     core  SLOTARENA_MAX slotarena  one slot arena's free
                                             slots (vm/slot_arena.lean;
                                             a section is at most
@@ -243,10 +243,10 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             own, every instance one
                                             class (concurrency/
                                             lockorder.c asks
-                                            slot_arena_owns_lock); the
-                                            boot selftest's the one
-                                            instance until the stacks
-                                            and the tables are wired
+                                            slot_arena_owns_lock): the
+                                            kernel stacks', the
+                                            descriptor tables' and the
+                                            boot selftest's
   memory_management 1 adaptive FRAME_MAX frame  the frame allocator's free
                                             list and count
                                             (memory_management/page_alloc/

@@ -103,7 +103,11 @@ a time by kva_map and unmapped a run at a time by kva_unmap_run
 (kva.h). A page of the
 area has one owner: the holder of the run the region allocator handed
 it out in (kva_region.h, below), who alone maps it and unmaps it
-before freeing the run. The mappers are serialised by kva_lock, an
+before freeing the run; or, in a slot arena's stretch (a run the
+arena holds for good: the kernel stacks' and the descriptor tables'),
+the holder of the slot it is in (slot_arena.h, below), who alone maps
+it and unmaps it before freeing the slot. Two holders' slots do not
+meet (`va_apart`), so a page has one such owner at a time. The mappers are serialised by kva_lock, an
 adaptive lock
 (concurrency/LOCKORDER, class kva), under which mmu_kpte makes the
 area's tables. The in-flight record kva_op (kva_table.c) is the
@@ -310,19 +314,28 @@ changes space when it drains). Owed: the mapping CPU's own walk if
 the second line is false.
 
 Kernel stacks (kstack.c, trusted). A kernel stack is KSTACK_PAGES
-frames mapped at consecutive pages of a run of KSTACK_PAGES + 1 pages
-from the region allocator, the run's lowest page left unmapped as the
-guard: an overrun faults in the guard page, and the fault, unable to
+frames mapped at consecutive pages of a slot of KSTACK_PAGES + 1 pages
+of the stacks' slot arena (below), the slot's lowest page left
+unmapped as the guard: an overrun faults in the guard page, and the fault, unable to
 push its frame on the faulting stack, becomes a double fault on the
 CPU's reserved stack (arch/x86_64/INVARIANTS.md, "hal/gdt.c"), fatal
 and printed. kstack_alloc hands out a stack no live thread has, from
 a cache under the core lock kstack, so it never blocks, and maps a new
-one when the cache is empty and the caller is a thread; kstack_free
-unmaps a stack no thread will run on again as one batch through
-kva_unmap_run, one shootdown for the stack, so every frame returned to
-the allocator is in no TLB and no table, and returns the run. A stack is never handed to a device
-and its address is never translated to a physical one. The cache is
-filled at boot with KSTACK_BOOT stacks, before any creator exists.
+one when the cache is empty and the caller is a thread: a slot
+taken from the arena (none: no stack, as when memory is short), a
+frame mapped at each page above the guard (kva_map); a frame not to
+be had unmaps the pages mapped so far as one batch, returns their
+frames zeroed and the slot. kstack_free unmaps a stack no thread will
+run on again as one batch through kva_unmap_run, one shootdown for
+the stack, so every frame returned to the allocator is in no TLB and
+no table, returns the frames zeroed, and then the slot, whose number
+it reads off the address ((base - PAGE_SIZE - arena base) / slot size
++ 1, a panic for an address that is not a slot's stack). A stack is
+never handed to a device and its address is never translated to a
+physical one. kstack_init makes the arena, KSTACK_SLOTS =
+THREADS_MAX + KSTACK_BOOT slots over one stretch taken from the
+region allocator and never given back, and fills the cache with
+KSTACK_BOOT stacks, before any creator exists.
 
 Region allocator (kva_region.lean -> kva_region.c, emitted; the
 storage and kva_region_init are kva_region_table.c and the bad paths
@@ -394,34 +407,51 @@ not derived), so that kva_free's addition to it does not wrap.
 The runs out at once, by reading the callers (trusted C; the bound
 is KVA_RUNS_MAX in kva_region.h, and KVA_EXTENTS is one more). A
 run is out from its kva_alloc's call to its kva_free's return.
-  Stacks (kstack.c): at most THREADS_MAX + KSTACK_BOOT. kstack_init
-    makes KSTACK_BOOT. After it a stack is made only by
-    kstack_alloc on an empty cache, whose callers are
-    thread_unit_new (threads/thread_alloc_unit.c) and the boot's
-    stack selftest. thread_unit_new is called by thread_alloc
-    alone once the boot has filled the unit cache, after
-    thread_live_take has given the caller one of the THREADS_MAX
-    places and the unit cache was found empty
-    (threads/thread_alloc_cap.lean: the places taken are at most
-    THREADS_MAX); every unit then in being is a live thread's or
-    in the hands of such a caller, each with a place of its own,
-    so the units, and the stacks made for them, are at most
-    THREADS_MAX. A unit keeps its stack for good (thread_free
-    pushes the unit on its cache); kstack_free is called only for
-    a unit that could not be completed, and by the selftest.
-  Descriptor tables (files/fd_alloc.c): at most THREADS_MAX + 1.
+Since PLAN.md's v6b the kernel stacks and the descriptor tables are
+slots of two slot arenas (below) and take no run of their own: each
+arena is one run, its stretch, taken at boot and never freed.
+  The two stretches: the stacks' (kstack_init, KSTACK_SLOTS =
+    THREADS_MAX + KSTACK_BOOT slots of KSTACK_PAGES + 1 pages) and
+    the tables' (fdtable_init, FDT_SLOTS = THREADS_MAX + 1 slots of
+    FDT_PAGES pages), both on the boot CPU after kva_region_init and
+    before any stack or table is made.
+  The rest, KVA_RUNS_BOOT = 8 at most: the IOAPIC's page
+    (arch/x86_64/hal/ioapic.c), never freed; the boot exercise's
+    (arch/x86_64/boot/start.c: four at once and then one in the
+    region selftest, the slot arena selftest's stretch, one in each
+    of the batch and shootdown selftests), one after another in the
+    vmtest thread, so fewer than eight at once.
+The slots out at once, by the same reading. A slot is out from its
+slot_arena_alloc's return to its slot_arena_free's call; an arena
+with none free answers SLOT_NONE, which the callers answer as no
+memory, so a count past the slots is a refusal and not a fault.
+  Stacks (kstack.c): at most KSTACK_SLOTS. kstack_init makes
+    KSTACK_BOOT. After it a stack is made only by kstack_alloc on
+    an empty cache, whose callers are thread_unit_new
+    (threads/thread_alloc_unit.c) and the boot's stack selftest.
+    thread_unit_new is called by thread_alloc alone once the boot
+    has filled the unit cache, after thread_live_take has given the
+    caller one of the THREADS_MAX places and the unit cache was
+    found empty (threads/thread_alloc_cap.lean: the places taken
+    are at most THREADS_MAX); every unit then in being is a live
+    thread's or in the hands of such a caller, each with a place of
+    its own, so the units, and the stacks made for them, are at
+    most THREADS_MAX. A unit keeps its stack for good (thread_free
+    pushes the unit on its cache); kstack_free is called only for a
+    unit that could not be completed, and by the selftest.
+  Descriptor tables (files/fd_alloc.c): at most FDT_SLOTS.
     fdtable_new is called by fdtable_copy in clone (proc/proc.c,
     do_clone), after thread_alloc has given the new thread its
     place; by proc_start_init, once; and by vfs_bare_init, once,
     for the table the bare threads share. A process's table is
     freed by its last thread's exit (fdtable_put), while that
     thread still has its place; a table clone could not use is
-    freed there before the place is given back.
-  The rest, KVA_RUNS_BOOT = 8 at most: the IOAPIC's page
-    (arch/x86_64/hal/ioapic.c), never freed; the boot exercise's
-    (arch/x86_64/boot/start.c: four at once and then one in the
-    region selftest, one in each of the batch and shootdown
-    selftests); init's table before init's thread has its place.
+    freed there before the place is given back. init's table is
+    made before init's thread has its place, when the only other
+    table is the bare threads'.
+Until the record pool is brought down (v6b's second commit)
+KVA_RUNS_MAX keeps its old expression, which is larger than these
+runs and so still a bound on them.
 What this costs is the section: the pool's size is the bound on the
 list a section walks, KVAREGION_MAX = 30 + 7 * KVA_EXTENTS model
 steps with preemption off (a core lock; interrupts stay on:
@@ -475,10 +505,16 @@ shows the path dead for callers that free what they were handed. A
 free of a slot that is out but another holder's is not caught: the
 arena knows a slot is out, not whose. The arena holds and touches
 addresses only: its caller maps and unmaps. Under a core lock, so
-it never blocks and may be called from idle. Not yet wired: the boot
-selftest (arch/x86_64/boot/start.c, arena_selftest) is its one
-instance; the kernel stacks' and the descriptor tables' runs are
-still the region allocator's (above).
+it never blocks and may be called from idle. Its instances: the
+kernel stacks' (vm/kstack.c, kstack_init) and the descriptor tables'
+(files/fd_alloc.c, fdtable_init), each made once at boot over a
+stretch of the area taken from the region allocator and never given
+back, and the boot selftest's (arch/x86_64/boot/start.c,
+arena_selftest), whose stretch is given back. The callers keep a
+slot and free that slot, which bad_dead's premise is; that they free
+only slots they were handed, and each once, is their reading
+(trusted), as is that a holder maps only its slot's pages, which
+va_apart makes a page's one owner.
 
 Address spaces (space.c, trusted; PLAN.md, item 9, stages A and
 C). Spaces exist or not: tlb.lean's `live`. space_create returns a
