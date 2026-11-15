@@ -2548,7 +2548,7 @@ program before this grain and want a rerun and a rereading
 COMMITS: 7a94059 (the lemma), b331efd (sys_getcwd joined), 0acc6c0
 (PLAN), e59a913 (vfs_path_of an operation of the test).
 (X15, smaller model; cut 2026-11-15 as what g7 and c23 left of the
-mutation report) tools/sim_mutate_report.md's `vnode` section is of
+mutation report; taken, 2026-11-15) tools/sim_mutate_report.md's `vnode` section is of
 files/vnode.lean's test before the lookups and vfs_path_of were its
 operations (403 instructions, now 598). Run the harness on `vnode`
 alone, as G3 did for `tty_rw` (the other sections as they are, so
