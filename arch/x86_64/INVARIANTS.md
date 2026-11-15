@@ -1280,29 +1280,72 @@ establishes is taken as an axiom by everything that runs after it.
     twelve initialisers (ADAPTIVE_INIT's argument); nothing checks
     it.
   The lending record's glue, around concurrency/lend.c (generated
-    from lend.lean): lend_prims.h's lend_changed, which does
-    nothing, as in the model; threads/thread_alloc_unit.c, which zeroes
-    a thread's record and its turnstile at birth and at recycling,
-    the model's init (no inheritor, counts equal). The model's word
-    t * NPRIO + p of a count is the C's t->lent[p] or t->back[p]
-    (lend_gen.lean, perLevel), which is the same word for p below
-    NPRIO, as lend.h requires of a level. Nothing calls lend.c yet,
-    so the model's assumptions of its callers (the turnstile's
-    chain lock held; the inheritor a thread not recycled while
-    lent to) bind the first caller.
+    from lend.lean): lend_prims.h's lend_changed(t), called under
+    the lending lock's chain lock after t's counts moved. lend.lean
+    gives it no effect on the words it models; in the C it reads t's
+    effective priority (lend_epri(t, t->prio)) and calls
+    sched_requeue(t, that level), which moves t if it is RUNNABLE on
+    a run queue and does nothing otherwise (scheduler/
+    runqueue2_zero.lean, runqueue2_thm.lean). Trusted of it: that
+    its caller holds no run queue lock and at most two sleepq locks
+    in ascending index, which is sched_requeue's contract and the
+    walk's shape (concurrency/lend_walk2_epoch.lean, two_chains, of
+    the walk's model); that t->prio is the base the counts are read
+    against; and that the level read is still t's when the queue's
+    lock is taken, which it need not be: two lenders on different
+    chains can leave t at the staler answer until its next enqueue
+    (PLAN.md, "G8", owed). scheduler/sched.c's sched_enqueue_home
+    reads the same scan before each enqueue: at most NPRIO levels,
+    two loads each and no lock, inside the enqueue's masked stretch
+    and not counted in INTR_OFF_MAX's chain (a constant, LEND_SCAN =
+    3 + 6 * NPRIO model steps by lend.lean's text, owed to the
+    expression). threads/thread_alloc_unit.c zeroes a thread's
+    record and its turnstile at birth and at recycling, and a lock's
+    initialiser its record: the model's init (no inheritor, counts
+    equal, ts_on and ts_enrols 0). The model's word t * NPRIO + p of
+    a count is the C's t->lent[p] or t->back[p] (lend_gen.lean,
+    perLevel), which is the same word for p below NPRIO, as lend.h
+    requires of a level. The record's index, `ts` in lend.lean, is
+    the lock (struct adaptive: inheritor, epri), not its turnstile
+    (concurrency/lendlock.lean's header, (1)). The callers are
+    concurrency/turnstile.c's block, wake and walk; the model's
+    assumptions of them (the lock's chain lock held; the inheritor a
+    thread not recycled while lent to; a level below NPRIO) are
+    checked on lendlock.lean's executions and proved of no emitted
+    program.
   The turnstile's glue, around concurrency/turnstile.c (generated
-    from turnstile.lean, proved in turnstile_step.lean): turnstile_prims.h's
+    from lendlock.lean since PLAN.md's G8; that program's listing is
+    proved, nothing of its reachable states): turnstile_prims.h's
     sched_block (mask, schedule(SCHED_BLOCK), unmask) and
-    turnstile_count; threads/thread_alloc_unit.c, which gives every
-    thread its own zeroed turnstile at birth, the model's init, and
-    recycles it zeroed with the thread. With them, turnstile_block enrols the
-    current thread on l's turnstile and blocks with l's chain in
-    ccb.block_lock, so the scheduler publishes BLOCKED and then serves
-    the chain lock, and turnstile_wakeone pops the oldest enrolled
-    thread whenever one is enrolled, hands it a turnstile and wakes it
-    (turnstile_step.lean: fifos, wake_finds_blocked, ownership). These
-    are the effects concurrency/adaptive.lean assumes of its two
-    abstract call bodies (PLAN.md, item 7c).
+    turnstile_count; adaptive_prims.h's adaptive_chain, above, which
+    the walk needs to ascend with the lock's class, as it does;
+    threads/thread_alloc_unit.c, which gives every thread its own
+    zeroed turnstile at birth, the model's init, and recycles it
+    zeroed with the thread. A level's word of a turnstile, the
+    model's tq * NPRIO + p, is the C's tq->head[p] or tq->tail[p]
+    (turnstile_gen.lean, perLevel), the same word for p below NPRIO.
+    With them, turnstile_block enrols the current thread on l's
+    turnstile at its effective priority's level, lends down the
+    chain of owners and blocks with l's chain in ccb.block_lock, so
+    the scheduler publishes BLOCKED and then serves the chain lock,
+    and turnstile_wakeone pops the best enrolled thread whenever one
+    is enrolled, hands it a turnstile, lends to it and wakes it. Of
+    the queue these are turnstile2*.lean's theorems (fifos,
+    wake_finds_blocked, ownership, pop_first), of that family's own
+    program, in which the lending calls are primitives; the effects
+    concurrency/adaptive.lean assumes of its two abstract call
+    bodies are those, but for one: the wake also answers "more"
+    while the lock's record lends (concurrency/INVARIANTS.md,
+    "Priority is lent"), which adaptive.lean's abstract wake does
+    not. A chain lock's section now holds the walk: at most one hop
+    for each adaptive class, each a scan of NPRIO level heads, two
+    lending calls with a requeue apiece (a run queue lock's tenure)
+    and the next chain lock's tenure. SLEEPQ_SECTION_MAX above is
+    read off the sleep queue's requeue and does not count it; the
+    chain locks are the same table (scheduler/sleepq.h), so a masked
+    kick that waits behind a chain lock can wait behind a walk. Its
+    bound, LEND_SECTION_MAX, is owed as an expression and as a
+    theorem (PLAN.md, "G8").
   memory_management/boot_map.c and boot_alloc_prims.h, the trusted
     half of the boot allocator whose regions, bump and hand-over are
     the emitted memory_management/boot_alloc.c (boot_alloc.lean: no

@@ -225,6 +225,7 @@ roots = [
   "concurrency.lend_walk2_warr_step",
   "concurrency.lend_walk2_exact",
   "concurrency.lend_walk2_lends",
+  "concurrency.lendlock",
   "concurrency.turnstile",
   "concurrency.turnstile2",
   "concurrency.turnstile2_inv",

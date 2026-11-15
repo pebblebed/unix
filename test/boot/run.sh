@@ -159,6 +159,7 @@ expect serial "sleeper keeps waking" sh -c "[ \$(grep -c '^sleeper: round' '$ser
 expect serial "remote wake by ipi" sh -c "grep -q '^remote: created for cpu 2, first ran on cpu [0-3], cpu 2 took [1-9][0-9]* resched ipis' '$serial'"
 expect serial "threads run"       sh -c "[ \$(grep -c '^kthread [A-F]: round' '$serial') -ge $min_rounds ]"
 expect serial "adaptive lock blocks and wakes" sh -c "grep -q '^kthread [A-F]: round [0-9]*, tick [0-9]*, lock [0-9]*/[1-9]' '$serial'"
+expect serial "a holder runs at its waiter's level" grep -q "^lend: a holder of base level 3 ran at its waiter's level 1 and is at its base again after the release$" "$serial"
 expect serial "memory map read"   grep -q "^mem: [0-9]* MB usable in [0-9]* regions" "$serial"
 expect serial "frames freed to the allocator" grep -q "^mem: [1-9][0-9]* frames freed to the allocator" "$serial"
 expect serial "allocators pass selftest" grep -q "^mem: selftest ok" "$serial"

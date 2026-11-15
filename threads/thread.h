@@ -29,6 +29,7 @@
  * kernel's, which is bounded by memory. */
 struct thread;
 struct turnstile;
+struct adaptive;
 struct space;
 struct proc;
 struct exec_buf;
@@ -63,14 +64,14 @@ struct thread {
     uint64_t qlv;
     /* Base priority: assigned at creation and never changed. */
     uint64_t prio;
-    /* Effective priority: the base, or a higher one lent by a thread
-     * blocked on an adaptive lock this thread holds
-     * (concurrency/INVARIANTS.md, "Priority is lent"). A lower number
-     * is a higher priority. What the run queue is entered by
-     * (sched_enqueue_home); nothing else compares priorities. Equal to
-     * prio until lending writes it. Guard: written at creation by the
-     * creator; who writes it after, from the lending counts below, is
-     * settled with the requeue (PLAN.md, "Lending", (d)). */
+    /* The priority at creation, equal to prio and not written after.
+     * The effective priority (the base, or a higher one lent by a
+     * thread blocked on an adaptive lock this thread holds:
+     * concurrency/INVARIANTS.md, "Priority is lent") is not this
+     * word: it is read from the lending counts below, at each
+     * enqueue (scheduler/sched.c, sched_enqueue_home) and by a
+     * lender's requeue (concurrency/lend_prims.h). A lower number is
+     * a higher priority. */
     uint64_t epri;
     /* Guard: the chain lock of the turnstile the thread is enrolled
      * on; concurrency/turnstile.h. */
@@ -86,6 +87,25 @@ struct thread {
      * of one, under the chain lock of the turnstile that lends. */
     uint64_t lent[LEND_LEVELS];
     uint64_t back[LEND_LEVELS];
+    /* The turnstile's queue by level (concurrency/turnstile.h): the
+     * thread before it on its level, and the level it is queued at.
+     * Guard: as tsnext. */
+    struct thread *tsprev;
+    uint64_t tspri;
+    /* The adaptive lock the thread sleeps on, ADAPTIVE_NONE none.
+     * Guard: written by an atomic exchange under that lock's chain
+     * lock, by the thread as it enrols and by its waker; read under
+     * it, and with no lock by lending's walk, to learn which chain
+     * to take (it reads again under that chain). */
+    struct adaptive *ts_on;
+    /* How many times the thread has enrolled on a lock: one locked
+     * add right after ts_on is written, under the same chain lock.
+     * A walker reads it before it lets go of one chain lock and
+     * again under the next, and raises the thread only if the two
+     * agree (concurrency/lend_walk2.lean). 64 bits, and taken not to
+     * wrap (concurrency/INVARIANTS.md, "Priority is lent"). In the
+     * padding of this line: no offset moves. */
+    uint64_t ts_enrols;
 
     /* Line 1: written only by the CPU that owns the thread. */
     _Alignas(128) uint64_t rsp;          /* saved stack pointer when not running */

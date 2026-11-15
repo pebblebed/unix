@@ -115,9 +115,11 @@ What builds what
                                 adaptive_progress.lean and
                                 adaptive_tso.lean, named in its
                                 lake build line),
-                                turnstile.lean (and the proof-only
-                                turnstile_fifo.lean and
-                                turnstile_wakers.lean, named likewise),
+                                lendlock.lean (the lock with lending
+                                as one program: its listing, no
+                                invariant; the proof-only turnstile*
+                                and turnstile2* families are named in
+                                its lake build line),
                                 lend.lean (and the proof-only
                                 lend_scan.lean, named likewise, with
                                 the walk's lend_walk2_exact.lean, which
@@ -522,6 +524,10 @@ their lines here say: "Slow step theorems", below):
     concurrency/lend             ~14  (55 instructions; a count
                                        equation over the CPUs, one
                                        step lemma for every case)
+    concurrency/lendlock         <5   (351 instructions: the listing by
+                                       decide, a text check, two
+                                       statements equal up to their
+                                       calls' bodies; no invariant)
     concurrency/lend_walk2_step  ~3   (259 instructions in eight
                                        windows, the first family's
                                        cases carried by a pc map)
@@ -2471,6 +2477,28 @@ Lean
   an `if` it decides (`h12 r` unfolded to `decide (r % 4 < 2)`): the
   `if`'s instance stops matching and simp reports no progress; case
   on the Bool first (`cases hh : h12 (l "regb")`).
+- A module tried while lake is busy. Two lake processes must not run
+  at once, and the first full `make` holds lake for an hour or more.
+  A new module that imports only modules already built can be
+  checked meanwhile by `lean` alone, its .olean kept out of lake's
+  tree: `mkdir -p $S/olean/DIR; ln -sf $PWD/.lake/build/lib/lean/DIR/
+  *.olean $S/olean/DIR/; LEAN_PATH=.lake/build/lib/lean lean -j 2 -M
+  6144 -o $S/olean/DIR/NEW.olean DIR/NEW.lean`, and a generator over
+  it run by `LEAN_PATH=$S/olean:.lake/build/lib/lean lean --run
+  DIR/NEW_gen.lean` (the links are needed: lean takes a package's
+  directory from the first path that has it). With `#eval IO.println
+  (progEqSource prog)` in a copy of the module that is also how a
+  listing is had before `prog_eq` is written (concurrency/
+  lendlock.lean, 2026-11-15). Lake builds it again later, from its
+  own tree; nothing made this way is the gate's.
+- A simulator that knows no pc. concurrency/lendlock_sim.py keeps a
+  CPU's role beside the run, from the instructions it executes (a
+  ticket drawn and served, an owner word taken and cleared, a walk
+  begun and ended), and states every check of the store and those
+  roles. It stood unchanged through three renumberings of its
+  program; the families' simulators, whose checks are ranges of
+  pcs, are the place to look for what a clause means, not what to
+  copy for a joined program.
 
 Build and boot
 - The reference kernel echoes typed input from its tty work queue,

@@ -1,0 +1,405 @@
+# Copyright 2026 Pebblebed Management Company, LLC.
+# The adaptive lock with priority lending, on executions
+# (concurrency/lendlock.lean; PLAN.md, "G8"). The program is read from
+# `prog_eq` there and run by model/Sem.lean's semantics on random
+# schedules. Evidence, not proof: lendlock.lean proves nothing of its
+# program's reachable states, and what is checked here is what the
+# four families prove of their own programs, restated of this one.
+#
+# The checks know no pc. A CPU's role is kept beside the run from
+# the instructions it executes (a ticket drawn and served, the owner
+# word taken and cleared, a walk begun and ended, a thread popped),
+# so the checks stand when the listing is renumbered.
+#
+# At every step:
+#   M   mutual exclusion: the owner word is taken only when no thread
+#       holds the lock (adaptive.lean, mutual_exclusion).
+#   O   lock order: a ticket for a chain is drawn only above every
+#       chain held, and at most two are held (lend_walk2_epoch.lean,
+#       lock_order, two_chains).
+#   H   a walk makes at most NLOCKS hops (hop_bound), and its
+#       lend_inherit is refused at most once a hop.
+#   W   a wake finds its thread BLOCKED (wake_finds_blocked).
+#   G   while a thread is enrolled on a lock the lock's flag is set
+#       (adaptive.lean, waiters_flagged).
+#   F   while a lock's record lends, its flag is set (lendlock.lean's
+#       header, (2): new, what keeps the fast path of the release
+#       from leaving a loan standing).
+#   C   lend.lean's counts: back <= lent, and the records that lend
+#       a thread a level are counted (lent_covers).
+#   N   no lending to a level that is not below NPRIO.
+# Of a lock no CPU holds or waits for the chain of:
+#   S   the queue: the lock has a turnstile exactly when a thread is
+#       enrolled on it, marked with the lock; its count is their
+#       number; each level's list, by tnext from its head, is the
+#       enrolled threads queued at that level, tprev and the tail
+#       agreeing; every one of them BLOCKED (turnstile2_named.lean).
+# Of such a lock with no releaser of it between its clear of the
+# owner word and the end of its release:
+#   L   the record lends to nobody, to the owner, or to a thread in
+#       transit for the lock (popped from it and neither its owner
+#       nor enrolled on it again). This is the check `countmore`
+#       fails: a thread that released by the fast path, still lent.
+#   T   sleepers and no owner: a thread is in transit for it.
+#   Q   sleepers: the record lends (lend_walk2_lends.lean,
+#       quiet_lends), at a level at least as good as every sleeper's
+#       (level_covers), and the effective priority of the thread
+#       lent to, by its counts and base, is at least that
+#       (cover_whole).
+#   J   the thread lent to, if it is asleep on a lock, is queued
+#       there at least as well as what it is lent, unless a walker
+#       that lent to it at this lock is on its way to raise it
+#       (lent_queued; the walker's count as it read it).
+# With no chain held or waited for, no walk standing and no releaser
+# in its release anywhere:
+#   E   E1 of unwaived threads: a thread asleep on a lock is queued
+#       no better than its base and the levels the records lend it
+#       now, unless a waive has taken a loan from it since it
+#       enrolled (lend_walk2_exact.lean, e1_unwaived).
+#   U   the turnstiles are one to a thread: the threads' `ts` words
+#       are a permutation.
+#   C=  the counts are exact: lent - back is the number of records
+#       lending the thread that level.
+# From the repository root:
+#   python3 concurrency/lendlock_sim.py [runs] [n=4] [steps=N]
+#       [seed=N] [stall=P] [deep] [countmore | noreturn | nocount |
+#       nowaive | fifo]
+# The variants edit the program after it is read; each line is with
+# `60 n=4` (2026-11-15):
+#   countmore  the wake's last instruction (more = 1 while the record
+#              lends) becomes a no-op: adaptive.lean's abstract
+#              `more`, the count of sleepers alone. Must fail, and
+#              does: `L:`, seed 3000, step 10726, lock 1 lends to a
+#              thread that released it by the fast path. (`F:` is
+#              off in this variant: it is the clause the instruction
+#              keeps, and fails first.)
+#   noreturn   the block path's lend_return is skipped. Must fail,
+#              and does: `O:`, seed 3000, step 23670, the walk reads
+#              its own thread as the inheritor and asks for the
+#              chain lock it holds.
+#   nowaive    after a refusal the walk does not waive. Must fail,
+#              and does: `H:`, seed 3000, step 14073, the second
+#              lend_inherit refused.
+#   fifo       the block queues at level 0 whatever it read. Must
+#              fail, and does: `E:`, seed 3000, step 6017.
+#   nocount    the walker's comparison of the count is dropped (the
+#              walk of lend_walk2.lean's `prog0`). Not must-fail:
+#              the excess it allows needs lend_walk2_sim.py's `hold`
+#              to be reached and no check here failed in `100 n=4
+#              deep nocount`. Listed so that the figure is on record.
+# `deep` biases the simulator's choices (not the program) towards a
+# chain of blocked owners: a thread asks for the lock above its top,
+# and starts at lock id mod NLOCKS + 1 with base level (id + 1) mod
+# NPRIO. A holder taken off its CPU (RUNNABLE) is stalled 20 to 400
+# steps, so that spinners see it and block; `stall=P` stalls any CPU
+# 50 to 1500 steps with probability P a step.
+# The plain run passes with every check (2026-11-15): `150 n=4`,
+# 22.5 million steps, 13417 blocks, 147 hops, 266 waives, the cover
+# held at 6.1 million quiet locks with sleepers and E1 of 5.4 million
+# sleepers; `150 n=4 deep`, 14703 blocks, 561 hops, the cover at
+# 19.2 million, lent_queued excused by its walker 16872 times, E1 of
+# 13.6 million. No thread asleep was waived in either (`e1_waived`
+# 0): w13's schedule is not reached by random runs here either.
+import os, re, random, sys
+
+SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lendlock.lean')
+NPRIO, NLOCKS = 4, 3
+BLOCKED, RUNNING, RUNNABLE, WAKING = 0, 1, 2, 3
+
+def tokenize(s):
+    return re.findall(r'"[^"]*"|\(|\)|[A-Za-z_.][A-Za-z_.0-9]*|\d+', s)
+
+def parse_term(toks, i):
+    t = toks[i]
+    if t == '(':
+        head = toks[i + 1]; i += 2; args = []
+        while toks[i] != ')':
+            a, i = parse_term(toks, i); args.append(a)
+        return (head,) + tuple(args), i + 1
+    if t.startswith('"'): return t[1:-1], i + 1
+    if t.isdigit(): return int(t), i + 1
+    return (t,), i + 1
+
+def load_prog():
+    text = open(SRC).read()
+    text = text[text.index('theorem prog_eq'):text.index('theorem prog_storeKinds')]
+    prog = []
+    for line in text.splitlines():
+        m = re.match(r'\s*(\.\w+.*?),?\s*-- (\d+)\s*$', line)
+        if not m: continue
+        toks = tokenize(m.group(1)); head = toks[0]; i = 1; args = []
+        while i < len(toks):
+            x, i = parse_term(toks, i); args.append(x)
+        assert int(m.group(2)) == len(prog)
+        prog.append((head,) + tuple(args))
+    return prog
+
+ARGS = sys.argv[1:]
+RUNS = int(ARGS[0]) if ARGS and ARGS[0].isdigit() else 16
+OPTS = set(a for a in ARGS if not a.isdigit())
+PROG = load_prog(); N = len(PROG)
+SEED0, STEPS, STALL, NFIX = 3000, 150000, 0.004, 0
+for o in OPTS:
+    if o.startswith('seed='): SEED0 = int(o[5:])
+    if o.startswith('steps='): STEPS = int(o[6:])
+    if o.startswith('stall='): STALL = float(o[6:])
+    if o.startswith('n='): NFIX = int(o[2:])
+DEEP = 'deep' in OPTS
+
+V = lambda x: ('.var', x)
+def find(pred, what):
+    out = [pc for pc, ins in enumerate(PROG) if pred(ins)]
+    assert out, what
+    return out
+
+# The variants.
+if 'countmore' in OPTS:
+    pcs = find(lambda i: i == ('.load', 'i', ('Ref.at', 'inh', V('ts'))), 'the wake\'s read of the record')
+    pc = pcs[-1]
+    assert PROG[pc + 1][0] == '.br' and PROG[pc + 2] == ('.assign', 'more', ('.lit', 1))
+    PROG[pc + 2] = ('.prim', 'nothing')
+if 'noreturn' in OPTS:
+    pc = find(lambda i: i == ('.fetchAdd', '_', ('Ref.at', 'ep', V('self')), ('.lit', 1)), 'the count')[0]
+    assert PROG[pc + 3] == ('.load', 'i', ('Ref.at', 'inh', V('ts')))
+    end = pc + 3
+    while PROG[end] != ('.load', 'b', ('Ref.at', 'base', V('self'))): end += 1
+    for q in range(pc + 3, end): PROG[q] = ('.jmp', end)
+if 'nocount' in OPTS:
+    pc = find(lambda i: i[0] == '.br' and i[1][0] == '.or', 'the comparison')[0]
+    PROG[pc] = ('.br', PROG[pc][1][2], PROG[pc][2])
+if 'nowaive' in OPTS:
+    pcs = find(lambda i: i == ('.fetchAdd', '_', ('Ref.at', 'back', ('.add', ('.mul', V('i'), ('.lit', 4)), V('e'))), ('.lit', 1)), 'the waive')
+    for pc in pcs:
+        assert PROG[pc - 1] == ('.xchg', '_', ('Ref.at', 'inh', V('ts')), ('.sym', 'THREAD_NONE', 0))
+        PROG[pc - 1] = ('.prim', 'nothing'); PROG[pc] = ('.prim', 'nothing')
+if 'fifo' in OPTS:
+    pc = find(lambda i: i == ('.assign', 'p', V('r')), 'the level read')[0]
+    PROG[pc] = ('.assign', 'p', ('.lit', 0))
+
+class Bad(Exception): pass
+
+def ev(c, e):
+    h = e[0]
+    if h == '.lit': return e[1]
+    if h == '.var': return c['l'].get(e[1], 0)
+    if h == '.add': return ev(c, e[1]) + ev(c, e[2])
+    if h == '.sub': return max(0, ev(c, e[1]) - ev(c, e[2]))
+    if h == '.mul': return ev(c, e[1]) * ev(c, e[2])
+    if h == '.cpu': return c['id']
+    if h == '.sym': return e[2]
+    raise ValueError(e)
+
+def evc(c, k):
+    h = k[0]
+    if h == '.tt': return True
+    if h == '.eq': return ev(c, k[1]) == ev(c, k[2])
+    if h == '.ne': return ev(c, k[1]) != ev(c, k[2])
+    if h == '.lt': return ev(c, k[1]) < ev(c, k[2])
+    if h == '.and': return evc(c, k[1]) and evc(c, k[2])
+    if h == '.or': return evc(c, k[1]) or evc(c, k[2])
+    raise ValueError(k)
+
+def ref(c, r): return (r[1], ev(c, r[2]))
+
+def exec1(s, k, v, stats):
+    g, c = s['g'], s['cpu'][k]
+    ins = PROG[c['pc']]; h = ins[0]; l = c['l']; nxt = c['pc'] + 1
+    me = c['id'] + 1
+    if h == '.assign':
+        if ins[1] == 'ok' and ev(c, ins[2]) == 0 and c['walk']:
+            c['refused'] += 1; stats['refused'] += 1
+            if c['refused'] > 1: raise Bad('H: lend_inherit refused after a waive')
+        if ins[1] == 'x':
+            if ins[2] == V('l'): c['walk'] = 1; c['hops'] = 0; c['hopw'] = None; stats['walks'] += 1
+            else: stats['hops'] += 1; c['hopw'] = None
+        if ins == ('.assign', 'ch', V('l')): c['walk'] = 0; c['hopw'] = None    # the walk is over
+        if ins == ('.assign', 'top', V('nb')): c['clearing'] = 0                # the release is over
+        if ins == ('.assign', 'top', V('l')) and c['clearing']: raise Bad('a take inside a release')
+        l[ins[1]] = ev(c, ins[2])
+    elif h == '.load':
+        if ins[1] == 'o' and ins[2][1] == 'owner':
+            c['hops'] += 1; c['refused'] = 0
+            if c['hops'] > NLOCKS: raise Bad('H: a walk of more than NLOCKS hops')
+        l[ins[1]] = g.get(ref(c, ins[2]), 0)
+        if ins[1] == 'e0' and c['hopw']: c['hopw'] = c['hopw'][:2] + (l['e0'], None)
+        if ins[1] == 'l2' and c['hopw']: c['hopw'] = c['hopw'][:3] + (l['l2'],)
+        if ins[1] == 'w' and ins[2][1] == 'waiters' and l['w'] == 0: stats['fast'] += 1
+    elif h == '.store':
+        g[ref(c, ins[1])] = ev(c, ins[2])
+    elif h == '.fetchAdd':
+        r = ref(c, ins[2]); old = g.get(r, 0); g[r] = old + ev(c, ins[3]); l[ins[1]] = old
+        if r[0] == 'lk_next':
+            if any(b >= r[1] for b in c['held']): raise Bad(f'O: chain {r[1]} wanted under {c["held"]}')
+            c['held'].append(r[1])
+            if len(c['held']) > 2: raise Bad('O: three chain locks')
+        if r[0] == 'lk_owner': c['held'].remove(r[1])
+        if r[0] == 'lent':
+            if r[1] % NPRIO != ev(c, V('p')) or ev(c, V('p')) >= NPRIO: raise Bad('N: a level not below NPRIO')
+            if c['walk']: c['hopw'] = (l.get('t', 0), l.get('x', 0), None, None)
+        if r[0] == 'back' and ins[2][2][1][1] == V('i'):
+            s['waived'].add(r[1] // NPRIO); stats['waives'] += 1
+    elif h == '.cas':
+        r = ref(c, ins[2]); old = g.get(r, 0)
+        if r[0] == 'state':
+            if old != BLOCKED: raise Bad(f'W: wake of a thread in state {old}')
+            stats['wakes'] += 1
+        if old == ev(c, ins[3]):
+            g[r] = ev(c, ins[4])
+            if r[0] == 'owner':
+                for d in s['cpu']:
+                    if r[1] in d['own']: raise Bad(f'M: lock {r[1]} taken while held')
+                c['own'].append(r[1]); s['transit'].pop(me, None); stats['takes'] += 1
+        l[ins[1]] = old
+    elif h == '.xchg':
+        r = ref(c, ins[2]); old = g.get(r, 0); g[r] = ev(c, ins[3]); l[ins[1]] = old
+        if r[0] == 'owner':
+            if old != me: raise Bad('M: a release by a thread that is not the owner')
+            c['own'].remove(r[1]); c['clearing'] = r[1]
+        if r[0] == 'on':
+            if g[r] == 0: s['transit'][r[1]] = old; stats['pops'] += 1
+            else: s['transit'].pop(me, None); s['waived'].discard(me); stats['blocks'] += 1
+        if r[0] == 'state':
+            if g[r] == BLOCKED: c['asleep'] = 1
+            if g[r] == RUNNING: c['asleep'] = 0
+            if g[r] == RUNNABLE: c['stall'] = random.randrange(20, 400)
+    elif h == '.choose':
+        b = ev(c, ins[2]); l[ins[1]] = v if v < b else 0
+    elif h == '.br':
+        if not evc(c, ins[1]): nxt = ins[2]
+    elif h == '.jmp': nxt = ins[1]
+    elif h in ('.prim', '.label'): pass
+    else: raise ValueError(ins)
+    c['pc'] = nxt
+
+def lent(g, t, p): return g.get(('lent', t * NPRIO + p), 0)
+def back(g, t, p): return g.get(('back', t * NPRIO + p), 0)
+
+def epri(g, t):
+    b = g.get(('base', t), 0)
+    for q in range(b):
+        if back(g, t, q) != lent(g, t, q): return q
+    return b
+
+def check(s, n, stats):
+    g = s['g']; cpus = s['cpu']
+    busy = set()
+    for c in cpus: busy.update(c['held'])
+    rel = set(c['clearing'] for c in cpus if c['clearing'])
+    enr = {b: [] for b in range(1, NLOCKS + 1)}
+    for t in range(1, n + 1):
+        b = g.get(('on', t), 0)
+        if b: enr[b].append(t)
+    lends = {}
+    for b in range(1, NLOCKS + 1):
+        i = g.get(('inh', b), 0)
+        if i:
+            lends[(i, g.get(('tepri', b), 0))] = lends.get((i, g.get(('tepri', b), 0)), 0) + 1
+            if g.get(('waiters', b), 0) != 1 and 'countmore' not in OPTS:
+                raise Bad(f'F: lock {b} lends to {i} with its flag clear')
+        if enr[b] and g.get(('waiters', b), 0) != 1: raise Bad(f'G: {enr[b]} enrolled on {b} with its flag clear')
+    quiet_all = not busy and not rel and not any(c['walk'] for c in cpus)
+    for t in range(1, n + 1):
+        for p in range(NPRIO):
+            d = lent(g, t, p) - back(g, t, p)
+            if d < 0: raise Bad('C: back ahead of lent')
+            if lends.get((t, p), 0) > d: raise Bad(f'C: thread {t} lent level {p} and not counted')
+            if quiet_all and lends.get((t, p), 0) != d: raise Bad(f'C=: thread {t} level {p}: {d} counted, {lends.get((t, p), 0)} lending')
+    for b in range(1, NLOCKS + 1):
+        if b in busy: continue
+        tq = g.get(('lts', b), 0)
+        if bool(tq) != bool(enr[b]): raise Bad(f'S: lock {b}: turnstile {tq}, enrolled {enr[b]}')
+        if tq:
+            if g.get(('sobj', tq), 0) != b: raise Bad('S: sobj')
+            if g.get(('cnt', tq), 0) != len(enr[b]): raise Bad(f'S: count of lock {b}')
+            seen = []
+            for p in range(NPRIO):
+                t = g.get(('head', tq * NPRIO + p), 0); pv = 0
+                while t:
+                    if t in seen or g.get(('on', t), 0) != b or g.get(('tpri', t), 0) != p:
+                        raise Bad(f'S: lock {b} level {p}: thread {t}')
+                    if g.get(('tprev', t), 0) != pv: raise Bad('S: tprev')
+                    if g.get(('state', t), 0) != BLOCKED: raise Bad(f'S: thread {t} queued and not BLOCKED')
+                    seen.append(t); pv = t; t = g.get(('tnext', t), 0)
+                if g.get(('tail', tq * NPRIO + p), 0) != pv: raise Bad('S: tail')
+            if sorted(seen) != sorted(enr[b]): raise Bad(f'S: lock {b}: queued {seen}, enrolled {enr[b]}')
+        if b in rel: continue
+        stats['quiet'] += 1
+        i = g.get(('inh', b), 0); o = g.get(('owner', b), 0); e = g.get(('tepri', b), 0)
+        if i and i != o and s['transit'].get(i) != b:
+            raise Bad(f'L: lock {b} lends to {i}: not its owner {o}, not in transit {s["transit"]}')
+        if enr[b]:
+            if not o and b not in s['transit'].values(): raise Bad(f'T: lock {b} free with sleepers and nobody in transit')
+            if not i: raise Bad(f'Q: lock {b} has sleepers {enr[b]} and lends to nobody')
+            for w in enr[b]:
+                if e > g.get(('tpri', w), 0): raise Bad(f'Q: lock {b} lends {e}, sleeper {w} at {g.get(("tpri", w), 0)}')
+            if epri(g, i) > e: raise Bad(f'Q: lock {b} lends {e} to {i}, whose effective priority is {epri(g, i)}')
+            stats['covered'] += 1
+        if i and cpus[i - 1]['asleep'] and g.get(('on', i), 0):
+            b2 = g.get(('on', i), 0)
+            if g.get(('tpri', i), 0) > e:
+                wit = False
+                for c in cpus:
+                    hw = c['hopw']
+                    if hw and hw[0] == i and hw[1] == b:
+                        if hw[3] is None or (hw[3] == b2 and hw[2] == g.get(('ep', i), 0)): wit = True
+                if not wit: raise Bad(f'J: {i} is lent {e} by lock {b} and queued at {g.get(("tpri", i), 0)} on {b2}')
+                stats['hopping'] += 1
+    if quiet_all:
+        stats['quiet_all'] += 1
+        born = [t for t in range(1, n + 1) if ('ts', t) in g]
+        if sorted(g[('ts', t)] for t in born) != born:
+            raise Bad('U: the turnstiles are not one to a thread')
+        for b in range(1, NLOCKS + 1):
+            for w in enr[b]:
+                if w in s['waived']: stats['e1_waived'] += 1; continue
+                warr = [g.get(('base', w), 0)] + [g.get(('tepri', x), 0) for x in range(1, NLOCKS + 1) if g.get(('inh', x), 0) == w]
+                if g.get(('tpri', w), 0) < min(warr): raise Bad(f'E: {w} queued at {g.get(("tpri", w), 0)}, its warrants {warr}')
+                stats['e1'] += 1
+
+def run(seed, stats):
+    random.seed(seed)
+    n = NFIX or random.choice([2, 3, 4, 4])
+    s = {'g': {}, 'transit': {}, 'waived': set(),
+         'cpu': [{'id': k, 'pc': 0, 'l': {}, 'held': [], 'own': [], 'clearing': 0, 'walk': 0, 'hops': 0,
+                  'refused': 0, 'hopw': None, 'asleep': 0, 'stall': 0} for k in range(n)]}
+    for step in range(STEPS):
+        live = [k for k in range(n) if s['cpu'][k]['stall'] == 0]
+        for c in s['cpu']:
+            if c['stall']: c['stall'] -= 1
+        awake = [k for k in live if not (s['cpu'][k]['asleep'] and s['g'].get(('state', k + 1), 0) == BLOCKED)]
+        pool = awake or live or list(range(n))
+        k = random.choice(pool)
+        c = s['cpu'][k]
+        if random.random() < STALL and not c['asleep']: c['stall'] = random.randrange(50, 1500)
+        ins = PROG[c['pc']]
+        v = random.randrange(8)
+        if ins[0] == '.choose':
+            v = random.randrange(ev(c, ins[2]))
+            if DEEP and ins[1] == 'l' and random.random() < 0.9:
+                top = c['l'].get('top', 0)
+                v = top if top < NLOCKS else v              # the next lock up
+                if not top: v = k % NLOCKS
+            if DEEP and ins[1] == 'p' and c['pc'] < 6: v = (k + 1) % NPRIO
+            if ins[1] == 'op':
+                x = random.random()
+                v = 0 if x < 0.45 else (1 if x < 0.8 else 2)
+        try:
+            exec1(s, k, v, stats)
+            check(s, n, stats)
+        except Bad as e:
+            print(f'seed {seed} n={n} step {step} cpu {k} pc {c["pc"]}: {e}')
+            return False
+    stats['steps'] += STEPS
+    return True
+
+def main():
+    stats = {k: 0 for k in ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops', 'refused', 'waives',
+                            'quiet', 'covered', 'hopping', 'quiet_all', 'e1', 'e1_waived')}
+    ok = True
+    for r in range(RUNS):
+        if not run(SEED0 + r, stats): ok = False; break
+    print(' '.join(f'{k}={v}' for k, v in stats.items()))
+    print('PASS' if ok else 'FAIL')
+    sys.exit(0 if ok else 1)
+
+main()
