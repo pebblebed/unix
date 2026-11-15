@@ -3954,7 +3954,7 @@ requeue over its counts and the kick's retry; thread_exit's retry of
 its push. And the kernel caps neither threads nor callouts. That is
 the owner's to rule (below). What does not wait on it, two grains of
 the smaller model, side by side, new modules only:
-X11a taken, 2026-11-15; done the same day (COMMIT). New modules,
+X11a taken, 2026-11-15; done the same day (5fba439). New modules,
 proof only, in arch/x86_64/hal (the five handlers are hal's):
 stub_line.lean, the method: a program whose text has no way back
 (`lineOK`, by evaluation: no back edge, no switch) ends within its
