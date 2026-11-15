@@ -2164,8 +2164,9 @@ user/Makefile, user/initramfs.manifest and test/diff/run.sh (the
 test), README.md and HACKING.md (the tree's entries), the two
 caller lines above, vm/kva_region_count.lean's docstring (what it
 said was owed is in), vm/kva_region_sim.py.
-(c21, larger model; taken, 2026-11-15; cut the same day from
-c19's owed (1); after c20) select sees descriptors to 1024. FD_SETSIZE is 1024 on the
+(c21, larger model; done, 2026-11-15, at 464d4a3 and 5d19ffc; cut
+the same day from c19's owed (1); after c20) select sees
+descriptors to 1024. FD_SETSIZE is 1024 on the
 reference kernel and select here is cut at SEL_FDS = 128 because
 its sets are 16 bytes each in the chunk buffer and
 syscall/dispatch.lean proves its copies against that length. The
@@ -2206,6 +2207,114 @@ holds a select's sets); no field, size or offset changes. The
 dispatcher is not touched by the choice: its copies are to and from
 the scratch area, `n` bytes with n at most SEL_SET_BYTES = 128
 where 16 stood, and 128 is within SCRATCH_LEN.
+DONE, 2026-11-15: 464d4a3 (dispatch.lean's step theorem made
+faster, statements unchanged) and 5d19ffc (the sets, the test, the
+documents). The gate was whole on each tree (make with no warning
+and every "matches" line, the boot test, test/diff under X13's
+check: t_poll 43 lines agree where 27 stood, the others as they
+were; no panic line in this kernel's serial output of t_poll).
+The judge first: user/t_poll.c (select's owner) gained sixteen
+lines: a pipe's ends at 1023, 500 and 128, empty, readable and
+writable, by select, pselect, poll and ppoll; three sets at once
+with nfds 1024; nfds 2048 over sets that long, a bit at 1023 and
+one at 1500, by select and by pselect6; nfds 1025 and INT_MAX over
+sets of 128 bytes that end where the mapping does; a descriptor
+not open at 500; a wait at 1023. On the tree before, against the
+reference kernel, every one differed in what select and pselect
+answered (0 ready and the bit left set, the wait never ending) and
+agreed in what poll and ppoll answered; all agree now.
+What the reference kernel does with nfds, measured by a probe that
+is not in the test (a bit for a descriptor not open at 40, 100, 300
+and 600, nfds 1024): it cuts nfds to the size its table has grown
+to, and from there up a bit is neither read nor written. Fresh,
+only 40 is EBADF (64 slots); with 70 open, 40 and 100 (128); with
+130 open, and after it is closed, the same and 300 is still ignored
+(256); after 400 was open, 300 too (512); after 1023 was open, all
+four (1024); a forked child is back to 40 alone. Above 1024 it is
+the same rule: nfds 2048 with 1023 open reads and writes 128 bytes
+and leaves the bit at 1500 as it was. So select's cut here is
+FD_MAX: the rule is "the table's size", and this kernel's table has
+one size, 1024, which is where the reference kernel's ends once a
+descriptor that high has been open and is its FD_SETSIZE. The test's
+lines run with 1023 open, where the two agree. What differs, and
+syscall/ABI.md says: a bit for a descriptor not open, from the
+reference kernel's current size up to 1023, is EBADF here and
+ignored there. It did already below 128 (bits 64 to 127 in a fresh
+process); it now does to 1023. Matching it wants the size a table
+has grown to, which is c19's owed (2), a size word in fd.lean's
+model, and not a constant select can pick.
+poll and ppoll: no bound the table's growth left behind. A pollfd
+may name any descriptor the table holds (the lines at 128, 500 and
+1023 agreed before the change). Their bound is the count,
+POLL_MAX_FDS = 64 pollfds, EINVAL above it where the reference
+kernel's is RLIMIT_NOFILE; it was 64 when the table was 128 and is
+the scratch area's 512 bytes, not the table.
+The sets: SEL_SET_BYTES = FD_MAX / 8 = 128 bytes each, in the pack,
+as STEP 2 says; SEL_FDS is gone and select's cut of n is FD_MAX.
+files/calls.c changed in the macros that place the sets, the cut
+and their comments; the scans, the wait and poll's body are as
+they were. dispatch.lean: the primitive's answer is drawn below
+SEL_SET_BYTES + 1 where 17 stood (pc 870, the constant now a
+symbol) and the clause for 871..943 is n <= 128; the six sites'
+clauses already asked n <= SCRATCH_LEN. Every theorem of
+dispatch.lean, dispatch_copy.lean and ucopy_sites.lean was rebuilt,
+statements unchanged but for the constant, no proof line changed,
+no statement refuted; dispatch.c and ucopy.c did not change by a
+byte (the bound is in a call's model, which prints nothing), so
+the root Guarantees.lean's rows, which name no constant, stand.
+dispatch.lean's seconds (step 3; the module alone in a make at two
+threads on a four-core cloud container): 235 before, 110 after
+464d4a3, 98 at the new bound. The profile of the old proof (two
+windows alone, `-Dprofiler=true`): 7.7 s for pcs 32..63 and 13.6 s
+for 864..895, the difference the walk down prog_eq's listing to
+the pc, a third of the module, in `simp` and again in the kernel.
+Two changes, each generated by syscall/regen_proof.py: a window
+cuts its thirty-two instructions out of the listing once (`textN`,
+a definition whose value `simp` computes; `window_get`) and its
+closer walks those; and a step that goes only to pcs where no
+clause of the invariant is in force (568 of the 1023 instructions:
+the tests of the call's number, the calls that take numbers) is
+`step_quiet`, a `decide` of a Bool on the window's text, the
+instruction not evaluated and the old invariant not opened.
+`quiet` is the clauses' antecedents as a Bool, written by the
+script from InvCpu's text, and `InvCpu_quiet` proves it is those
+antecedents. HACKING.md, "Slow step theorems", has the recipe. What
+the 98 s are now: the 455 pcs that end inside a clause's range, a
+quarter of a second each, half of it the kernel checking the cut
+of 119 clauses; model/Clause.lean's carry would take that, at the
+cost of the invariant stated a second time as data.
+Outside the grain's list, the smallest edits: HACKING.md (the
+recipe and the table's line), syscall/dispatch_prims.h (the
+comment on sys_select_len's answer), threads/thread.h (the comment
+STEP 2 names).
+Owed. (1) The reference kernel's cut of nfds by the size its table
+has grown to, with c19's owed (2). (2) poll's count: POLL_MAX_FDS
+is 64 and the reference kernel takes RLIMIT_NOFILE pollfds, 8192
+bytes at 1024, which neither the scratch area nor what is left of
+the frame holds; they would go through the scratch area in pieces,
+as a long write goes through the chunk buffer, with the dispatcher's
+two copies become loops and their sites proved as getrandom's is.
+(3) select's and poll's bodies from Lean, now read: four pieces.
+The lengths and the cut (select_bits, sys_select_len): arithmetic,
+a triple each, and with it sys_select_len's answer at most
+SEL_SET_BYTES is a theorem where dispatch.lean draws it by
+`choose`. The scans (poll_scan, select_scan): fdcall.lean's shape,
+get, use, put, inside a loop over thread-owned bytes (the pollfds
+in the scratch area, the sets in the pack as arrays of the model),
+by model/Seq.lean's triples: each reference taken is put before
+the next, EBADF returns holding none, and a bit is set in a set
+out exactly when it was named in and its file's poll operation
+answered; the operation is a call through file_ops, a primitive
+with the contract files/INVARIANTS.md gives it. The wait
+(poll_core's and sys_select's loop over poll_seq, the scan and
+poll_block): no lost wakeup against scheduler/pollwait.h, which is
+trusted C itself, so its sequence and queue want a model first,
+as the terminal's and the pipe's waits have (ldisc_wait.lean,
+pipe_wakeup.lean). The time (timeout_ticks, time_left_set,
+poll_deadline and the restart's sleep_deadline): arithmetic over
+64-bit words with the ticks as a clock, the least urgent. The
+first two are a grain of fdcall's size each; the wait is the
+larger one and is the pollwait row's.
 Not F1b's, seen on the way: test/diff's reference side sometimes
 prints the kernel's own line (a segfault notice, a panic) inside a
 test's line (t_abi line 34, t_cow line 16), and the comparison fails
