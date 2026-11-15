@@ -6972,7 +6972,7 @@ readlink's contract (vnode_ops). Outside the list, one comment:
 files/vncall_prims.h's vn_readlink contract, which said ENOSYS.
 Commit: 6a8e7c9.
 F4c (smaller model; syscall/dispatch.lean, emitted and proved;
-waits on F4b): readlinkat's copy-out by getcwd's shape and the size
+waits on F4b; taken, 2026-11-15): readlinkat's copy-out by getcwd's shape and the size
 test first. Judge: every readlink line but the O_PATH ones.
 F4d (larger model; files/vnode.lean and its family, emitted
 vnode.c; vfs.c's lookups; the vcount family re-printed; waits on
