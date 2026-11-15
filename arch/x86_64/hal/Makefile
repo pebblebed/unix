@@ -48,6 +48,10 @@
 #   trap.lean  --lake build-->  proofs checked, trap_gen built
 #   trap_gen   --run------->  trap.c
 #   trap.c     --clang----->  trap.o (the root Makefile)
+#
+# And the proof-only bounds of the stubs (no C): stub_line.lean,
+# stub_post.lean, the five *_stub.lean and stub_max.lean, which
+# imports them all, named in the `stubs` lake build line.
 
 ROOT   := ../../..
 include $(ROOT)/mk/flags.mk
@@ -69,7 +73,14 @@ TGEN   := $(ROOT)/.lake/build/bin/trap_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: intr.o fpu.c uaccess_site.S entry.S sigframe.o uaccess_fixup.o uaccess_wrap.o sigreturn.o trap.c
+all: intr.o fpu.c uaccess_site.S entry.S sigframe.o uaccess_fixup.o uaccess_wrap.o sigreturn.o trap.c stubs
+
+STUBS  := stub_line.lean stub_post.lean timer_stub.lean resched_stub.lean serial_stub.lean \
+          keyboard_stub.lean spurious_stub.lean stub_max.lean
+
+# The stubs' bounds: proofs only, no file written.
+stubs: $(STUBS)
+	cd $(ROOT) && $(LAKE) build arch.x86_64.hal.stub_max
 
 $(GEN): intr.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build intr_gen
@@ -186,4 +197,4 @@ check: $(GEN) $(FGEN) $(UGEN) $(SGEN) $(XGEN) $(WGEN) $(EGEN) $(RGEN) $(TGEN)
 clean:
 	rm -f intr.o intr.c.tmp fpu.c.tmp uaccess_site.S.tmp entry.S.tmp sigframe.o sigframe.c.tmp uaccess_fixup.o uaccess_fixup.c.tmp uaccess_wrap.o uaccess_wrap.c.tmp sigreturn.o sigreturn.c.tmp trap.c.tmp
 
-.PHONY: all check clean
+.PHONY: all check clean stubs

@@ -84,7 +84,13 @@ What builds what
                                 uaccess_wrap.lean, emits+checks
                                 uaccess_wrap.c; proves
                                 sigreturn.lean, emits+checks
-                                sigreturn.c;
+                                sigreturn.c; proves the proof-only
+                                stub bounds (stub_line, stub_post,
+                                timer_stub, resched_stub,
+                                serial_stub, keyboard_stub,
+                                spurious_stub, and stub_max, which
+                                imports them, named in its `stubs`
+                                lake build line);
                                 fpu_image.c is trusted
       concurrency/Makefile      proves corelock.lean, adaptive.lean
                                 (and the proof-only adaptive_live.lean,

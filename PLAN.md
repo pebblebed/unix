@@ -3954,7 +3954,36 @@ requeue over its counts and the kick's retry; thread_exit's retry of
 its push. And the kernel caps neither threads nor callouts. That is
 the owner's to rule (below). What does not wait on it, two grains of
 the smaller model, side by side, new modules only:
-X11a taken, 2026-11-15.
+X11a taken, 2026-11-15; done the same day (COMMIT). New modules,
+proof only, in arch/x86_64/hal (the five handlers are hal's):
+stub_line.lean, the method: a program whose text has no way back
+(`lineOK`, by evaluation: no back edge, no switch) ends within its
+longest path (`rank`) of its CPU's own steps, along any run that
+leaves that CPU's pc and locals between them (`Run`,
+`ends_within`), with Progress.lean's `Ranked` (`ranked`). Each
+stub's handler is one program with its callees' bodies in it:
+timer_stub.lean, `timer_stub_bounded`, STUB_TICK_MAX = 46 (tick.lean's
+`stub` text with sched_tick and callout_tick_stub put in,
+callout.lean's `due`, the post and its wake, the EOI);
+resched_stub.lean, `resched_stub_bounded`, STUB_RESCHED_MAX = 5;
+serial_stub.lean and keyboard_stub.lean, `serial_stub_bounded`,
+`keyboard_stub_bounded`, STUB_SERIAL_MAX = STUB_KBD_MAX = 20;
+spurious_stub.lean, `spurious_stub_bounded`, STUB_SPURIOUS_MAX = 0;
+stub_post.lean the shared handoff_post with sched_stub_wake in it
+(thread.lean's `wake`, wakelist.lean's `push`). stub_max.lean:
+STUB_MAX, the largest with STUB_WAKE_MAX, is 46, the timer's
+(`max_is_tick`), each at most it (`*_le_max`), `stubs_bounded`. No
+stub loops or waits: the finding is none. Nothing emitted: the
+trusted bodies (sched_tick, sched_resched_stub, sched_stub_wake's
+tail, callout_tick_stub, the five handlers, apic_eoi,
+smp_send_resched) are counted by reading, since each is a few lines
+in a file of other trusted functions and emitting would split it;
+their one axiom line is arch/x86_64/INVARIANTS.md's STUB_MAX under
+"Constants". The fetch-or of handoff_post is one instruction of any
+result (model/Lang.lean has no fetch-or). Not covered: the
+cross-call stub (X11b), the gate and exit around a stub (entry.lean),
+INTR_OFF_MAX itself; Guarantees.lean's "Interrupt latency" row still
+says no stub but the wake's is bounded (outside this grain).
 X11a: the stubs, each as a program with its prims' bodies in it and
 a ranking by model/Progress.lean as wakelist_irq.lean's stub_ranked
 has: the tick (row 10: tick_stub, sched_tick, callout_tick_stub,

@@ -21,6 +21,7 @@ import syscall.dispatch
 import syscall.dispatch_copy
 import syscall.ucopy_sites
 import scheduler.wakelist_irq
+import arch.x86_64.hal.stub_max
 import scheduler.runqueue2_thm
 import scheduler.whole2_thm
 import scheduler.sleepq_wakers
@@ -711,23 +712,46 @@ theorem xcall_call_bounded {n IPI : Nat} (hn : n + n ≤ 4096) (i : Fin n) {m : 
     (ha : Awaited Concurrency.XCall2.prog (InCall i) (AwC i) s σ c) : c ≤ CALL IPI n :=
   Concurrency.XCall2.call_bounded hn i hr h3 hd ha
 
+open Model Arch.Stub in
+/-- stub_max.lean, `stubs_bounded`: the timer's, the reschedule
+interrupt's, the serial port's, the keyboard's and the spurious
+stubs, each one program with its callees' bodies in it, end within
+STUB_MAX of their CPU's own steps from their first instruction,
+whatever happens between those steps that leaves that CPU's pc and
+locals. -/
+theorem stubs_bounded_max {n : Nat} {k : Fin n} {s : Sys n} {c : Nat}
+    (h0 : (s.cpu k).pc = 0) (hc : STUB_MAX ≤ c) :
+    (∀ {s'}, Run Timer.prog k s s' c → (s'.cpu k).pc = Timer.prog.length) ∧
+    (∀ {s'}, Run Resched.prog k s s' c → (s'.cpu k).pc = Resched.prog.length) ∧
+    (∀ {s'}, Run Serial.prog k s s' c → (s'.cpu k).pc = Serial.prog.length) ∧
+    (∀ {s'}, Run Keyboard.prog k s s' c → (s'.cpu k).pc = Keyboard.prog.length) ∧
+    (∀ {s'}, Run Spurious.prog k s s' c → (s'.cpu k).pc = Spurious.prog.length) :=
+  Arch.Stub.stubs_bounded h0 hc
+
 def stubsAreBounded : Row where
   guarantee := "Stubs are bounded"
   status := .backedInPart
   theorems := [``Scheduler.WakeList.stub_ranked, ``Concurrency.XCall2.call_bounded,
     ``Concurrency.XCall2.stub_bounded, ``Concurrency.XCall2.push_bounded,
-    ``Concurrency.XCall2.poll_bounded, ``Concurrency.XCall2.masked_max_eq]
+    ``Concurrency.XCall2.poll_bounded, ``Concurrency.XCall2.masked_max_eq,
+    ``Arch.Stub.stubs_bounded, ``Arch.Stub.Timer.timer_stub_bounded,
+    ``Arch.Stub.Resched.resched_stub_bounded, ``Arch.Stub.Serial.serial_stub_bounded,
+    ``Arch.Stub.Keyboard.keyboard_stub_bounded, ``Arch.Stub.Spurious.spurious_stub_bounded]
   «instance» := [
     "wake stub: wakelist.lean's prog over n + n agents under Allowed M; STUB_WAKE_MAX := 14 of the stub's own model steps",
+    "the timer's, reschedule, serial, keyboard and spurious stubs (arch/x86_64/hal/*_stub.lean): each its handler's program, compiled at 0, on any n CPUs, under any run that leaves the stub's CPU's pc and locals between its own steps (Run); STUB_TICK_MAX := 46, STUB_RESCHED_MAX := 5, STUB_SERIAL_MAX := 20, STUB_KBD_MAX := 20, STUB_SPURIOUS_MAX := 0 of the CPU's own model steps; STUB_MAX := their largest with STUB_WAKE_MAX, the timer's",
     "cross-call: xcall2.lean's prog over n + n agents (n + n ≤ 4096) under the pace arrive IPI; CALL IPI n := ISSUE n + (n - 1) * WAIT IPI n + FIN n, H := 16, counted in steps of the agents awaited (AwC i), several CPUs' levels",
     "cross-call stub, push window and poll, each alone (xcall2_masked.lean): XCALL_STUB_MAX n := 7 + 16 (n - 1) and XCALL_POLL_MAX n := POLL n - 4 in steps of the agents awaited (AwS t, AwP i) under arrive IPI; XCALL_PUSH_MAX := 4 of the pusher's own steps on any schedule; XCALL_MASKED_MAX n the largest of the three"]
   trusted := [
     "concurrency/xcall2_irq.lean and xcall2_bound.lean, \"What is read, not proved\": that an x86 interrupt is the discipline, and that the cross-call IPI is delivered within IPI_MAX of the push to an unmasked CPU (arch/x86_64/INVARIANTS.md)",
     "arch/x86_64/INVARIANTS.md, Cross-call handlers: the handlers (TLB flush, stop) and hal/mmu.c, trusted",
+    "arch/x86_64/INVARIANTS.md, Constants, STUB_MAX: that the stubs' trusted C (hal/apic.c's handlers, hal/serial.c's and hal/keyboard.c's, sched_tick, sched_resched_stub and sched_stub_wake's tail in scheduler/sched.c, callout_tick_stub in time/callout_glue.c, apic_eoi and smp_send_resched) has the paths the modules write, read; that a model step is a bounded number of instructions, a wrmsr one step",
     "concurrency/xcall_irq.lean: an initiator holds no core lock, a rule on the callers nothing checks"]
   notCovered := [
-    "\"Completes within INTR_OFF_MAX instructions\" is not covered: INTR_OFF_MAX is unbound, the bounds proved are in model steps, and only the wake list's stub has its own bound (14 steps).",
-    "The tick stub and the device stubs have no bound by a theorem here (X11a's); the cross-call handlers' own bodies (TLB flush, stop) have none: stub_bounded and call_bounded count a handler's run as one step (arch/x86_64/INVARIANTS.md, xcall_handlers.c).",
+    "\"Completes within INTR_OFF_MAX instructions\" is not covered: INTR_OFF_MAX is unbound and nothing compares STUB_MAX with it; the bounds proved are in model steps, not instructions.",
+    "The cross-call handlers' own bodies (TLB flush, stop) have no bound by a theorem: stub_bounded and call_bounded count a handler's run as one step (arch/x86_64/INVARIANTS.md, xcall_handlers.c). The stop stub never returns, by design.",
+    "The gate and the exit around each stub (hal/entry.lean's 64 instructions, trap.lean's dispatch) are not in the stubs' programs, and no theorem adds them to STUB_MAX.",
+    "The stubs' programs are of their text, not of the C compiled: the trusted bodies are counted by reading, and the fetch-or of handoff_post is one instruction of any result in the model (no fetch-or in model/Lang.lean).",
     "\"The only ways interrupts are ever masked\" has no theorem: each program's masked pcs are a hand-written `masked` set, and no theorem enumerates the intr_off sites of the kernel.",
     "The poll's and the stub's bounds alone are in awaited steps of several agents under a pace standing for IPI delivery; only the push window's is of its CPU's own steps on every schedule.",
     "\"A handler stays code that never waits\" is not stated."]

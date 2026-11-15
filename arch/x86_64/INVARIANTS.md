@@ -16,6 +16,29 @@ chosen it is recorded here, with how it was obtained.
                  one step beside its own body
                  (concurrency/xcall2_masked.lean); fpu_sync's
                  FPU_SYNC_MAX = 6 own (hal/fpu_masked.lean)
+  STUB_MAX       46 model steps of the stub's own CPU
+                 (hal/stub_max.lean, stubs_bounded): the largest of
+                 STUB_TICK_MAX = 46 (hal/timer_stub.lean),
+                 STUB_RESCHED_MAX = 5 (resched_stub.lean),
+                 STUB_SERIAL_MAX = 20 (serial_stub.lean),
+                 STUB_KBD_MAX = 20 (keyboard_stub.lean),
+                 STUB_SPURIOUS_MAX = 0 (spurious_stub.lean) and
+                 STUB_WAKE_MAX = 14 (scheduler/wakelist_irq.lean):
+                 each stub, as one program with its callees' bodies,
+                 from its first instruction to its return, whatever
+                 the other CPUs do; none loops or waits. Not the
+                 cross-call's stub (XCALL_STUB_MAX above), the stop's (never returns)
+                 or the gate and exit around a stub (hal/entry.lean).
+                 Trusted, read: that the C of hal/apic.c's
+                 timer_handler, resched_handler and spurious_handler,
+                 hal/serial.c's serial_stub, hal/keyboard.c's
+                 kbd_stub, scheduler/sched.c's sched_tick,
+                 sched_resched_stub and sched_stub_wake past
+                 thread_wake and wakelist_push, time/callout_glue.c's
+                 callout_tick_stub, apic_eoi and smp_send_resched has
+                 the paths those modules write, a load, store, test,
+                 RMW or me() an instruction; that wrmsr (the EOI, the
+                 ICR) is one step and does not wait
   CORE_MAX       unbound; at least SECTION_MAX = 26 + 10 * NPRIO
                  model steps for the rq lock class and
                  KVAREGION_MAX = 30 + 7 * KVA_EXTENTS for the

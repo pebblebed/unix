@@ -92,6 +92,13 @@ handoff.lean, proof 4). Nothing else. tick.c is generated from
 time/tick.lean: the count is every CPU's together, and its one write
 is the stub's fetch-and-add (`write_where`), so no CPU's increment
 is lost; the scheduler's tick and the callouts' stub are calls.
+The bound is arch/x86_64/hal/timer_stub.lean's `timer_stub_bounded`:
+the timer's handler with tick.lean's text, sched_tick,
+callout_tick_stub, callout.lean's `due`, the post and its wake and
+the EOI in one program ends within STUB_TICK_MAX (46) of its CPU's
+own model steps, whatever the other CPUs do (arch/x86_64/INVARIANTS.md,
+STUB_MAX, has what is read). Its relation to INTR_OFF_MAX is not
+proved: that constant is unbound.
 
 No lost posts. Every post by the tick stub is followed by a handling
 pass of the timer thread that begins after the post: handoff.lean,

@@ -100,6 +100,14 @@ roots = [
   "arch.x86_64.hal.uaccess",
   "arch.x86_64.hal.uaccess_gen",
   "arch.x86_64.hal.uaccess_table",
+  "arch.x86_64.hal.stub_line",
+  "arch.x86_64.hal.stub_post",
+  "arch.x86_64.hal.timer_stub",
+  "arch.x86_64.hal.resched_stub",
+  "arch.x86_64.hal.serial_stub",
+  "arch.x86_64.hal.keyboard_stub",
+  "arch.x86_64.hal.spurious_stub",
+  "arch.x86_64.hal.stub_max",
 ]
 
 [[lean_exe]]
