@@ -3968,7 +3968,7 @@ RULED by the owner, 2026-11-15: "Cap for now, batching as a
 responsiveness improvement. The applications we might want Punix
 to run may include real time." So (A) now, and (B) a row of its own
 afterwards (below, X12); the scope as written.
-X11c (larger model). The cap. A kernel-wide bound on threads,
+X11c (larger model; taken, 2026-11-15). The cap. A kernel-wide bound on threads,
 THREADS_MAX, a named constant whose value the grain proposes from
 what the kernel can hold (its kernel-stack range, its pid space)
 and records in arch/x86_64/INVARIANTS.md's "Constants" with how it
