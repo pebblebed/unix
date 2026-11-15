@@ -3,7 +3,7 @@
 # (adaptive.lean -> adaptive.c) and the turnstile (turnstile.lean ->
 # turnstile.c), the lending record (lend.lean -> lend.c; its lake build
 # line also names the walk's last proof-only module,
-# lend_walk2_epoch.lean, which imports the rest of that family and
+# lend_walk2_exact.lean, which imports the rest of that family and
 # which nothing emitted imports) and the
 # cross-call (xcall2.lean -> xcall.c, by xcall_gen.lean, since grain
 # C2.6). xcall2.lean is the cross-call's program (the wait's poll
@@ -76,8 +76,9 @@ $(LGEN): lend.lean lend_scan.lean lend_gen.lean $(MODEL) $(ROOT)/model/Count.lea
          $(ROOT)/model/Progress.lean $(ROOT)/model/Sim.lean \
          lend_walk2.lean lend_walk2_inv.lean lend_walk2_step.lean lend_walk2_cover.lean \
          lend_walk2_count.lean lend_walk2_scan.lean lend_walk2_level.lean lend_walk2_hop.lean \
-         lend_walk2_view.lean lend_walk2_epoch.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Frame.lean
-	cd $(ROOT) && $(LAKE) build lend_gen concurrency.lend_scan concurrency.lend_walk2_epoch
+         lend_walk2_view.lean lend_walk2_epoch.lean lend_walk2_exact.lean \
+         $(ROOT)/model/Refine.lean $(ROOT)/model/Frame.lean
+	cd $(ROOT) && $(LAKE) build lend_gen concurrency.lend_scan concurrency.lend_walk2_exact
 
 lend.c: $(LGEN)
 	$(LGEN) > $@.tmp && mv $@.tmp $@

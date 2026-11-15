@@ -103,7 +103,7 @@ What builds what
                                 turnstile_wakers.lean, named likewise),
                                 lend.lean (and the proof-only
                                 lend_scan.lean, named likewise, with
-                                the walk's lend_walk2_epoch.lean, which
+                                the walk's lend_walk2_exact.lean, which
                                 imports the rest of the lend_walk2
                                 family)
                                 and xcall2.lean (with the proof-only

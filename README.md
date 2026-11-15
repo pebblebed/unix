@@ -373,6 +373,8 @@ Map of the source tree:
       lend_walk2_epoch.lean the five invariants and those theorems
                          of `prog`, the walk with the count, under
                          SC and x86-TSO
+      lend_walk2_exact.lean the other direction, E1, stated with the
+                         invariant it would be proved by; not proved
       turnstile2.lean    the turnstile with its queue by priority
                          level: the program only, a checkpoint.
                          Nothing proved or emitted yet

@@ -494,7 +494,12 @@ does not exclude it (concurrency/lend_walk2_sim.py, `hopquiet`).
 Not proved there: that a lock with sleepers and no section open has a
 turnstile that lends at all (checked on executions with the
 invariant it would be proved by, lend_walk2_sim.py's `U:`; PLAN.md,
-B1's row, w5). The requeue itself is
+B1's row, w5); and the other direction, that a thread enrolled on a
+lock is queued no better than its base or a level a turnstile lends
+it now, outside two windows (concurrency/lend_walk2_exact.lean, E1:
+stated, with the invariant it would be proved by, which
+lend_walk2_sim.py checks at every step, `X.`; false of the walk
+without the count; PLAN.md, B1's row, w12). The requeue itself is
 proved, of the run queue as emitted
 (scheduler/runqueue2_zero.lean, requeue_zero: where it returns 0 it
 wrote no word but its queue lock's two; scheduler/
