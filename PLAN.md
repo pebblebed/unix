@@ -6753,6 +6753,31 @@ the free). The refuted line and the true one differ by the mask
 and by the proviso's words: "no space_switch(S) is running or
 begins once space_evict(S) is called" where it said "no thread
 attached to S returns to ring 3 again" (a copy switches too).
+LANDED BEFORE THE OWNER'S WORD REACHED THIS SESSION. The owner's
+"Loop me in before landing its fix" (20:26 UTC, relayed by the
+coordinating session) was queued for this session and read only at
+22:19 UTC, after 2a61181 was pushed. The mend is therefore on main
+unreviewed by the owner. It is one commit; `git revert 2a61181`
+takes out the mend, the lines, the module and t_evict together and
+leaves this paragraph. Nothing is reverted here: that is the
+owner's to say.
+ALTERNATIVES weighed. (a) Mask in the two callers that hold only
+preemption off (uaccess_enter, the cross-call's own-CPU handler):
+the same effect today, and the next caller under preemption off
+reopens it; the switch's own mask makes it a property of the one
+function. (b) The AND out of the old mask before the store of
+ccb.space: the CPU is then out of S's mask with S's root still in
+CR3, and a shootdown of S misses it: unsound for the TLB proof's
+sets. (c) The handler deciding by the mask's bit instead of
+ccb.space: it then leaves inside the interrupted switch, which
+goes on with its stale `old` and ANDs a freed space: the second
+window, kept. (d) space_put reading the mask again and evicting
+until it is empty: closes the panic and not the second window, and
+a loop with no bound. (e) The check weakened: it is right. The
+cost of the mend as landed: one masked stretch of two locked
+instructions, a store and a root load per switch, no new term in
+INTR_OFF_MAX (the return to ring 3 already ran it masked), and a
+flag save and restore on each lazy load.
 TRUSTED, the lines corrected (arch/x86_64/INVARIANTS.md, hal/mmu.c
 and "vm/space.c"; vm/INVARIANTS.md, Relies and "Address spaces";
 hal/mmu.h): that space_switch, space_evict and the handler are the
