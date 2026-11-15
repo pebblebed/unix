@@ -6607,7 +6607,8 @@ it is small and in trusted C with its axiom line corrected; where
 it changes a proved program, the statement that was missing and the
 grain cut. Also whether c22's note of 2026-11-15 (search "kernel's
 own panic message printed inside it", t_cow) was this panic.
-DONE, 2026-11-15; the mend made, tested and not landed (below).
+DONE, 2026-11-15, bb95c48 (this record and HACKING; no code): the
+mend made, tested and not landed (below).
 The counts: test/diff's sh alone on this kernel (2da08bc),
 100 runs, no panic (two ran out of time on a loaded host). With the
 window widened (a scratch spin after the root's load in
