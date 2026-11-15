@@ -2173,6 +2173,34 @@ syscall/dispatch.lean proves its copies against that length. The
 sets become 128 bytes, the dispatcher's copies and their proofs
 follow, a failing line of the differential test first (select on a
 descriptor at 500 and at 1023).
+(c22, larger model; the owner's order of 2026-11-14, "then the
+vnode side of the call layer"; cut 2026-11-15) The vnode side
+joined, as c10, c16, c17 and c18 joined the descriptor side. First
+g7 (above, F1b's list): vfs_lookup's and vfs_lookup_root's
+references as an operation of files/vnode.lean's test in their
+shape (the root from the context, the start or the working
+directory, the walk, the root put), with its clauses and windows
+by files/vnode_regen.py as X7 left it (the clauses carried: the
+windows are minutes now, not the hours g7's text says). Then the
+calls that take a vnode (files/vncall.lean's stat, faccessat and
+readlinkat; cwdcall.lean's getcwd and chdir; resolve.lean's
+start_dir and resolve; opencall.lean's vnode half) simulated onto
+vnode.lean's program by c10's construction (the table's check
+first, on each call, before any lemma; c10's paragraph says why
+the vnode side should be the easier: the test keeps a vnode in the
+CPU's hand across operations), so that the vnode count's equation
+covers a CPU inside a call and a vnode a call is using is live.
+Then, as c18 did, the lock's real bodies and x86-TSO if the same
+maps carry them; say what is left if not.
+(X14, smaller model; the owner's order of 2026-11-14, "the
+dispatcher and calls_fd_tab by the build method": c21 did the
+dispatcher's, 235 s to 110) files/calls_fd_tab.lean (204 s in the
+last clean build), calls_fd_inv_tab.lean (98 s) and calls_fd_tso
+(104 s): their `simOK` checks in chunks by index, made linear by
+model/Trie.lean as X7 made files/fd_inv.lean's (`all_simAt`,
+`rmap_eq`, `all_range'_seq`: "a ten-line change", X7's "Left
+alone"). Statements unchanged; seconds and peak memory before and
+after; lands only if a third faster.
 poll's and select's bodies stay last, through the coordinating
 session.
 STEP 2, where the sets live, chosen 2026-11-15 before anything is
