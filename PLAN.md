@@ -6607,6 +6607,89 @@ it is small and in trusted C with its axiom line corrected; where
 it changes a proved program, the statement that was missing and the
 grain cut. Also whether c22's note of 2026-11-15 (search "kernel's
 own panic message printed inside it", t_cow) was this panic.
+DONE, 2026-11-15; the mend made, tested and not landed (below).
+The counts: test/diff's sh alone on this kernel (2da08bc),
+100 runs, no panic (two ran out of time on a loaded host). With the
+window widened (a scratch spin after the root's load in
+space_switch, with per-CPU words and printk in the panic's path)
+the panic came 3 times in 78 runs at 2da08bc; the spin alone,
+without the words, 0 in 50 here and 0 in 40 at each of two older
+commits, so the timing the words add matters too. Twelve logs
+kept (scratch, not committed), each "panic: space_destroy: a cpu
+has root R loaded" and each the same schedule.
+The schedule, in the kernel's own functions. CPU B had last run a
+child process in ring 3, so ccb[B].space is the child's space S
+and B's bit is in S->cpus. Then:
+  B: the parent shell's thread, in a system call, copies out
+     (uaccess_copy_out, uaccess_enter: preemption off, interrupts
+     on); ccb.space is S, not its own P, so space_switch(P): the
+     bit into kernel_cpus and P->cpus, ccb.space = P, CR3 = P's
+     root.
+  A: the child's last thread, proc_thread_exit (last): space_put(S),
+     the count to zero, space_evict(S): xcall(XCALL_SPACE_LEAVE, S,
+     S->cpus), which names B.
+  B: the IPI is taken there, after the CR3 write and before the
+     switch's AND out of S->cpus. xcall_run: ccb[B].space is P, not
+     S, so nothing; B acknowledges.
+  A: the call returns; space_destroy(S), space_destroy_check reads
+     S->cpus with B's bit and panics.
+  B: its switch's AND, after the handler returns (the logs' "mask
+     now 0").
+In the logs A and B were any two of the four CPUs; the
+destroyer's put was from proc_thread_exit every time, the
+interrupted switch from uaccess_copy_out every time (ten logs name
+both; two earlier ones the switch only), the handler's record "at
+phase 3" (load done, AND not) and on the CPU whose bit the check
+read. Not exec's put of its old space (wait and reap put none);
+not X12a's changes (time/callout*, scheduler/sleepq*,
+thread_exit's push): nothing of them is in the schedule.
+Which: (c). tlb.lean's `destroy` asks `∀ c, ¬ st.cpuset S c`, and
+space.lean proves space_destroy_check's panic dead for a space
+destroyed by its last user (destroy_step; destroy_clean_c after
+it); in the model the switch's three ghost stores are one step, so
+B's leave is at its load and the model's set was empty: the proof
+is of the model and right. What did not hold was the trusted line
+that ties the C's mask to the model's set, arch/x86_64/
+INVARIANTS.md, hal/mmu.c: "space_switch's locked OR into S->cpus
+before the root load and locked AND out of the previous space's
+mask after it keep the masks equal to vm/space.lean's ghost sets
+(a CPU is in S's mask iff it has loaded S or is joining it)", and
+with it vm/space.c's "space_evict(S) ... so S's set is empty when
+the call returns". Between B's load and its AND the mask had B and
+the set did not, and nothing kept the cross-call's acknowledgement
+out of that stretch, since uaccess_enter calls the switch with
+interrupts on. B's bit was stale and harmless to the TLB (B held
+no pair of S after its load), so (b) in effect, but the check is
+not too strict: it is the proof's precondition read off the mask,
+and the mend makes the line true instead of weakening the check.
+New? Not new. The same widened build panicked with the same
+schedule at eaf6522 (before 0108c8f, the callout's) 4 times in
+60 runs, at 845d2cb (before 1a4ebf5, the requeue's) 2 in 60, and
+at 9715814 (2026-11-14) 3 in 150 (none in the first 60).
+hal/mmu.c, hal/user.c and xcall_handlers.c are unchanged since
+8e50e25 (2026-11-13). Unwidened, the rate is too low to tell
+commits apart (0 in 100 at 2da08bc; c24's gate, one in five).
+The mend, made and not landed. In hal/mmu.c, space_switch read
+ccb.space, wrote it, loaded the root and cleared the old bit with
+interrupts masked (intr_disable, intr_set; the joins before the
+mask, the previous space read inside it), with the axiom lines
+corrected and the new masked stretch carried by SHORT_MAX. The same
+widened build on that tree: 0 panics in 300 runs (12 in 348 before
+it at the four commits, a panic in 29 runs on average; ten times
+is 290); unwidened, 0 in 150; the gate whole on it passed (make
+with no warning and 66 "matches" lines, test/boot, test/diff).
+At the push, main had v7b's 2a61181, the same mend landed from the
+other end (its mask over the whole switch, the joins too; a proof
+module, vm/space_evict.lean; t_evict), and ecf13a3, the owner's
+"Loop me in before landing its fix". So v7's mend was not pushed:
+it would be a second landing of the fix the owner has yet to see,
+and 2a61181 already covers it (its mask is a superset of v7's).
+v7's loop is evidence for that mend's substance, not for its own
+text: the 300 runs were of v7's variant, not of 2a61181's.
+Also: c22's note was not this panic. By its own words the line was
+the reference kernel's (Linux's) own panic message, printed inside
+a t_cow line on the Linux side of the comparison, not this
+kernel's.
 (v7b, larger model; the owner, 2026-11-15, 20:15 UTC: "we need to
 consider it an active area of investigation"; taken, 2026-11-15;
 done the same day, 2a61181) The

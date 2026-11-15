@@ -2646,6 +2646,35 @@ Build and boot
   case but selftest=div0, stop and overrun, which provoke a panic
   and check it by name. A test that means to reach a limit holds it
   long enough for the kernel's own users of it to meet it too.
+- A panic seen once in test/diff is looped on this kernel alone,
+  not through run.sh (which boots the reference kernel too): QEMU as
+  `boot_lines` runs it (-smp 4, the pipe chardev, the program's
+  .stdin fed at its .ready pattern, `-append init=/bin/NAME`), the
+  run ended at "t: done" or the first `kfault` match, each log with
+  a panic kept, the runs and panics counted (PLAN.md, v7: sh takes
+  about six seconds a run alone, twenty with three loops and the
+  gate's `make` on a four-core container; allow a minute before a
+  run counts as stuck). Build each kernel with `make NOCHECK=1` in
+  a `git worktree` of its own, one per commit or scratch patch, and
+  copy kernel.bin, kernel.elf and initramfs.cpio out before the
+  next build: a loop that reads build/ while a build rewrites it
+  boots a mixture. A loop stopped by killing its shell leaves its
+  QEMU running, four TCG threads that hold the CPUs for good
+  (2026-11-15: six such, and a load of fifty): stop the process
+  group, or kill the QEMUs older than a run.
+- A race too rare to count is made likelier, not waited for: a
+  scratch patch that widens the suspected window (a spin where the
+  schedule needs an interrupt to land) and records each CPU's last
+  act in per-CPU words, printed in the panic's own path (the check
+  that panics, before its call), return addresses resolved by
+  `llvm-addr2line -f -e kernel.elf`. The same patch, whole, is then
+  the comparison between commits and the mend's test. v7's spin
+  alone gave 0 in 130; with the words' stores it gave about one in
+  thirty: the timing is the patch's, so change neither half between
+  the runs compared. A record a later act overwrites (the CPU's
+  last switch) is not the act the handler interrupted: copy what
+  is wanted into the handler's own word when it runs. Lines of
+  other CPUs land inside one another; give each a prefix to grep.
 - A differential program needs an image the gate's is not (links,
   for one): test/diff/run.sh boots INITRD= when it is set, so a
   script beside the program builds the image and runs the harness
