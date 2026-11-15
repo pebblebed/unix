@@ -5373,7 +5373,8 @@ push; emitted; proved a slot is out at most once, a free is of a
 slot that is out, the section bounded by a constant that does not
 grow with the slots; a boot selftest. The stacks' and the tables'
 callers, and the record pool's size back down, are the next grain.
-(s2a, smaller model; the whiteboard's row S2, "A real clock") The
+(s2a, smaller model; the whiteboard's row S2, "A real clock";
+taken, 2026-11-15) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
 CLOCK_REALTIME and gettimeofday and time as that plus the ticks
 since; a test line that the year is not 1970. A source finer than
