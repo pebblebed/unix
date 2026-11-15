@@ -5445,7 +5445,7 @@ canceller is unmasked and holds no sleepq lock; sleep_ticks'
 cancel. Not proved: that the cancel's wait ends, and a count of its
 rounds (the function is a prim; it ends when the function returns).
 (c24, smaller model; the owner's ruling (5); taken,
-2026-11-15; done, 2026-11-15: COMMIT) poll and ppoll take as
+2026-11-15; done, 2026-11-15: 0147f1f, 37961f9) poll and ppoll take as
 many pollfds as RLIMIT_NOFILE where POLL_MAX_FDS is 64 and the
 scratch area 512 bytes; EINVAL above the limit as the reference
 kernel answers; a failing line of the differential test first.
