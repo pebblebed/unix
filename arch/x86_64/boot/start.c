@@ -21,6 +21,7 @@
 #include "vm/space.h"
 #include "vm/kva.h"
 #include "vm/kva_region.h"
+#include "vm/slot_arena.h"
 #include "devices/console/console.h"
 #include "lib/string.h"
 #include "time/tick.h"
@@ -223,6 +224,57 @@ static void region_selftest(void)
         panic("kva region selftest: the free part did not coalesce");
     kva_free(all, total);
     printk("vm: region selftest ok, %lu pages free in one extent\n", kva_region_free_pages);
+}
+
+/* The slot arena (vm/slot_arena.lean): a small instance over a stretch
+ * of the area. Every slot is taken, each a slot of the arena at its
+ * own address, until the arena says none is left; they are freed in
+ * another order, interleaved from both ends, and taken again, which
+ * gives back every slot, last freed first, and then none. The arena
+ * hands out addresses only, so nothing is mapped. */
+#define ARENA_TEST_SLOTS 8
+#define ARENA_TEST_PAGES 2                     /* a slot, in pages */
+
+static struct slot_arena arena_test;
+static uint64_t arena_test_next[ARENA_TEST_SLOTS + 1], arena_test_in[ARENA_TEST_SLOTS + 1];
+
+static void arena_selftest(void)
+{
+    uintptr_t base = kva_alloc(ARENA_TEST_SLOTS * ARENA_TEST_PAGES);
+    if (base == 0)
+        panic("slot arena selftest: no stretch in the area");
+    uint64_t size = ARENA_TEST_PAGES * PAGE_SIZE;
+    slot_arena_init(&arena_test, base, size, ARENA_TEST_SLOTS, arena_test_next, arena_test_in);
+    uint64_t slot[ARENA_TEST_SLOTS], order[ARENA_TEST_SLOTS];
+    uint64_t seen = 0;
+    for (int k = 0; k < ARENA_TEST_SLOTS; k++) {
+        uint64_t i = slot_arena_alloc(&arena_test);
+        if (i == SLOT_NONE || i > ARENA_TEST_SLOTS || (seen & (1ul << i)))
+            panic("slot arena selftest: take %d gave slot %lu", k, i);
+        seen |= 1ul << i;
+        if (slot_arena_va(&arena_test, i) != base + (i - 1) * size)
+            panic("slot arena selftest: slot %lu at %lx", i, slot_arena_va(&arena_test, i));
+        slot[k] = i;
+    }
+    if (slot_arena_alloc(&arena_test) != SLOT_NONE)
+        panic("slot arena selftest: a slot past the count");
+    for (int k = 0; k < ARENA_TEST_SLOTS; k++) {   /* 7, 0, 6, 1, 5, 2, 4, 3 */
+        order[k] = slot[k % 2 ? k / 2 : ARENA_TEST_SLOTS - 1 - k / 2];
+        slot_arena_free(&arena_test, order[k]);
+    }
+    for (int k = 0; k < ARENA_TEST_SLOTS; k++) {
+        uint64_t i = slot_arena_alloc(&arena_test);
+        if (i != order[ARENA_TEST_SLOTS - 1 - k])
+            panic("slot arena selftest: take %d again gave slot %lu, not %lu", k, i,
+                  order[ARENA_TEST_SLOTS - 1 - k]);
+    }
+    if (slot_arena_alloc(&arena_test) != SLOT_NONE)
+        panic("slot arena selftest: a slot past the count, taken again");
+    for (int k = 0; k < ARENA_TEST_SLOTS; k++)
+        slot_arena_free(&arena_test, slot[k]);
+    kva_free(base, ARENA_TEST_SLOTS * ARENA_TEST_PAGES);
+    printk("vm: slot arena selftest ok, %d slots of %lu bytes taken, freed in another order "
+           "and taken again\n", ARENA_TEST_SLOTS, size);
 }
 
 static bool overrun_requested;
@@ -582,6 +634,7 @@ static void kthread_vmtest(void *arg)
     (void)arg;
     uint64_t n = smp_online();
     region_selftest();
+    arena_selftest();
     stack_selftest();
     uintptr_t VM_TEST_VA = kva_alloc(1);
     if (VM_TEST_VA == 0)

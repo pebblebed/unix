@@ -232,6 +232,21 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             making a stack takes kva,
                                             kvaregion and frame before
                                             it, never under it
+  vm         3     core  SLOTARENA_MAX slotarena  one slot arena's free
+                                            slots (vm/slot_arena.lean;
+                                            a section is at most
+                                            SLOTARENA_MAX = 10 model
+                                            steps whatever the count,
+                                            section_bounded there);
+                                            nothing taken under it; an
+                                            instance's lock is its
+                                            own, every instance one
+                                            class (concurrency/
+                                            lockorder.c asks
+                                            slot_arena_owns_lock); the
+                                            boot selftest's the one
+                                            instance until the stacks
+                                            and the tables are wired
   memory_management 1 adaptive FRAME_MAX frame  the frame allocator's free
                                             list and count
                                             (memory_management/page_alloc/

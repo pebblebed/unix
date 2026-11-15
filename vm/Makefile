@@ -4,7 +4,10 @@
 # build here checks both; the area's region allocator likewise
 # (kva_region.lean -> kva_region.c; its generator imports the list,
 # invariant and step modules); kva_table.c and kva_region_table.c
-# (storage) are trusted. The TSO modules (kva_tso.lean,
+# (storage) are trusted. The slot arena (slot_arena.lean ->
+# slot_arena.c; its generator imports the invariant, step and TSO
+# modules) likewise; slot_arena_table.c (an instance's setup and fill)
+# is trusted. The TSO modules (kva_tso.lean,
 # space_tso.lean, kva_region_tso.lean), the count
 # (kva_region_count.lean) and the pool (kva_region_pool.lean) are
 # proof-only and nothing emitted imports
@@ -21,12 +24,14 @@ include $(ROOT)/mk/flags.mk
 KGEN  := $(ROOT)/.lake/build/bin/kva_gen
 SGEN  := $(ROOT)/.lake/build/bin/space_gen
 RGEN  := $(ROOT)/.lake/build/bin/kva_region_gen
+AGEN  := $(ROOT)/.lake/build/bin/slot_arena_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
          $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Cut.lean \
          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: kva.o kva_table.o kva_region.o kva_region_table.o kstack.o space.o space_vm.o
+all: kva.o kva_table.o kva_region.o kva_region_table.o slot_arena.o slot_arena_table.o kstack.o \
+     space.o space_vm.o
 
 $(KGEN): kva.lean kva_tso.lean kva_walk_tso.lean kva_gen.lean tlb.lean $(ROOT)/model/DRF.lean \
          $(ROOT)/model/Lag.lean $(ROOT)/model/Switch.lean $(MODEL)
@@ -53,6 +58,16 @@ $(RGEN): kva_region.lean kva_region_list.lean kva_region_inv.lean kva_region_ste
 kva_region.c: $(RGEN)
 	$(RGEN) > $@.tmp && mv $@.tmp $@
 
+$(AGEN): slot_arena.lean slot_arena_inv.lean slot_arena_step.lean slot_arena_tso.lean \
+         slot_arena_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean \
+         $(ROOT)/model/Sem.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Chain.lean \
+         $(ROOT)/model/DRF.lean $(ROOT)/concurrency/corelock.lean \
+         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
+	cd $(ROOT) && $(LAKE) build slot_arena_gen
+
+slot_arena.c: $(AGEN)
+	$(AGEN) > $@.tmp && mv $@.tmp $@
+
 space_vm.o: space_vm.c space.h space_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/concurrency/xcall.h \
             $(ROOT)/arch/x86_64/hal/mmu.h
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -78,21 +93,31 @@ kva_region_table.o: kva_region_table.c kva_region.h kva_region_prims.h kstack.h 
                     $(ROOT)/concurrency/corelock.h $(ROOT)/threads/thread.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+slot_arena.o: slot_arena.c slot_arena.h slot_arena_prims.h $(ROOT)/concurrency/corelock.h \
+              $(ROOT)/lib/panic.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+slot_arena_table.o: slot_arena_table.c slot_arena.h $(ROOT)/concurrency/corelock.h \
+                    $(ROOT)/arch/x86_64/boot/layout.h $(ROOT)/lib/panic.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 space.o: space.c space.h space_prims.h $(ROOT)/arch/x86_64/hal/mmu.h $(ROOT)/memory_management/page_alloc/frame.h \
          $(ROOT)/memory_management/slab_alloc/slab.h $(ROOT)/arch/x86_64/boot/layout.h \
          $(ROOT)/concurrency/xcall.h $(ROOT)/lib/string.h $(ROOT)/lib/panic.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(KGEN) $(SGEN) $(RGEN)
+check: $(KGEN) $(SGEN) $(RGEN) $(AGEN)
 	$(KGEN) | diff -u kva.c -
 	@echo "kva.c matches kva.lean"
 	$(SGEN) | diff -u space_vm.c -
 	@echo "space_vm.c matches space.lean"
 	$(RGEN) | diff -u kva_region.c -
 	@echo "kva_region.c matches kva_region.lean"
+	$(AGEN) | diff -u slot_arena.c -
+	@echo "slot_arena.c matches slot_arena.lean"
 
 clean:
 	rm -f kva.o kva.c.tmp kva_table.o kva_region.o kva_region.c.tmp kva_region_table.o kstack.o \
-	      space.o space_vm.o space_vm.c.tmp
+	      space.o space_vm.o space_vm.c.tmp slot_arena.o slot_arena.c.tmp slot_arena_table.o
 
 .PHONY: all check clean

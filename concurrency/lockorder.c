@@ -15,6 +15,7 @@
 #include "scheduler/sleepq.h"
 #include "time/callout_prims.h"
 #include "vm/kva_region_prims.h"
+#include "vm/slot_arena.h"
 #include "threads/thread_alloc_prims.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
@@ -89,16 +90,19 @@ static struct thread *checked_self(uint64_t c, void *caller)
 }
 
 /* The core classes, in LOCKORDER's order (layer, then rank): kvaregion
- * (vm 1), kstack (vm 2), tcache (threads 0), callout (time 0), sleepq
- * (scheduler 0), rq (scheduler 1), console (devices 1). No two share
- * a layer and a rank, so the order is total. */
+ * (vm 1), kstack (vm 2), slotarena (vm 3), tcache (threads 0),
+ * callout (time 0), sleepq (scheduler 0), rq (scheduler 1), console
+ * (devices 1). No two share a layer and a rank, so the order is
+ * total. A slot arena's lock is any arena's that slot_arena_init has
+ * made (vm/slot_arena_table.c). */
 enum core_class {
-    CORE_KVAREGION, CORE_KSTACK, CORE_TCACHE, CORE_CALLOUT,
+    CORE_KVAREGION, CORE_KSTACK, CORE_SLOTARENA, CORE_TCACHE, CORE_CALLOUT,
     CORE_SLEEPQ, CORE_RQ, CORE_CONSOLE, CORE_NCLASS
 };
 
 static const char *const core_name[CORE_NCLASS] = {
     [CORE_KVAREGION] = "kvaregion", [CORE_KSTACK] = "kstack",
+    [CORE_SLOTARENA] = "slotarena",
     [CORE_TCACHE] = "tcache",       [CORE_CALLOUT] = "callout",
     [CORE_SLEEPQ] = "sleepq",       [CORE_RQ] = "rq",
     [CORE_CONSOLE] = "console",
@@ -106,6 +110,7 @@ static const char *const core_name[CORE_NCLASS] = {
 
 static const uint64_t core_key[CORE_NCLASS] = {
     [CORE_KVAREGION] = KEY(L_VM, 1),      [CORE_KSTACK] = KEY(L_VM, 2),
+    [CORE_SLOTARENA] = KEY(L_VM, 3),
     [CORE_TCACHE] = KEY(L_THREADS, 0),    [CORE_CALLOUT] = KEY(L_TIME, 0),
     [CORE_SLEEPQ] = KEY(L_SCHEDULER, 0),  [CORE_RQ] = KEY(L_SCHEDULER, 1),
     [CORE_CONSOLE] = KEY(L_DEVICES, 1),
@@ -148,6 +153,8 @@ static uint64_t core_class(struct corelock *l, void *caller)
         return CORE_KVAREGION;
     if (l == &kstack_lock)
         return CORE_KSTACK;
+    if (slot_arena_owns_lock(l))
+        return CORE_SLOTARENA;
     if (l == &thread_cache_lock)
         return CORE_TCACHE;
     if (l == &console_lock)

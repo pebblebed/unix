@@ -154,6 +154,18 @@ chosen it is recorded here, with how it was obtained.
                  The pool is 2098 records of 24 bytes, 50352 bytes
                  of kernel data where it was 6144. It moves with
                  THREADS_MAX: two records a thread.
+  SLOTARENA_MAX  10 model steps (vm/slot_arena_step.lean,
+                 section_bounded; 2026-11-15, PLAN.md, v6a): a
+                 section of a slot arena's lock (class slotarena,
+                 concurrency/LOCKORDER), its release included, of
+                 every instance whatever its count: the free's
+                 nine steps to its release, the alloc's six. No
+                 caller but the boot selftest takes the lock yet;
+                 when the kernel stacks and the descriptor tables
+                 take their slots from arenas (v6a's next grain)
+                 their sections are this long in place of
+                 KVAREGION_MAX's, and CORE_MAX's lower bound no
+                 longer grows with THREADS_MAX through them.
   THREADS_MAX    1024 (threads/thread.h; threads/threads_max.lean):
                  the most threads alive at once, the CPUs' idle
                  threads apart. Proposed 2026-11-15 (PLAN.md, X11c);
@@ -1066,6 +1078,30 @@ establishes is taken as an axiom by everything that runs after it.
     64-bit in the C and natural numbers in the model: the area ends
     below 2^64 and the subtractions the lists depend on are of a
     smaller from a larger (kva_region.lean, "Assumptions").
+  vm/slot_arena_prims.h and vm/slot_arena_table.c, the trusted parts
+    of the slot arena whose protocol is the emitted vm/slot_arena.c.
+    A slot is a number, 1 to the count, in the model and in the C
+    (its address is arithmetic on it: slot_arena_va, emitted);
+    SLOT_NONE is 0. The instance's base, size and count are the
+    model's parameters, printed as a->base, a->size, a->count:
+    slot_arena_init writes them, with the lock, the head and the two
+    arrays of count + 1 words zeroed, once, on one CPU, before any
+    other CPU uses the arena, and nothing writes them after; it
+    refuses (panics on) a stretch that leaves the area, so base +
+    count * size is at most the area's end and the addresses do not
+    wrap. Its fill frees each slot of the arena once, count down to
+    1, through the emitted slot_arena_free: the model's fill, which
+    gives each slot once (a ghost) and frees it. It records the
+    arena in a list of SLOT_ARENA_INSTANCES = 4 before the fill, for
+    the lock-order check (slot_arena_owns_lock, read-only, the count
+    published by a release store). The bad path,
+    slot_arena_bad_free, panics with the lock held and does not
+    return; the model proves it dead for callers that free exactly
+    the slots they were handed (vm/slot_arena_step.lean, bad_dead).
+    The emitted accesses to the head and the arrays are plain
+    assignments under the arena's lock. Slots and addresses are
+    64-bit in the C and natural numbers in the model
+    (slot_arena.lean, "Assumptions").
   proc/proc_table_prims.h and the callers in proc/proc.c, the trusted
     parts of the table of thread groups whose code is the emitted
     proc/proc_table.c. A group is a `struct proc` from the slab,
@@ -1391,7 +1427,9 @@ establishes is taken as an axiom by everything that runs after it.
     that thread or by a stub on its CPU while it is current), read
     and write its own CPU's record of the core locks it holds
     (lockorder.c's own storage, written masked by that CPU alone),
-    mask and restore the interrupt flag around those, raise the
+    read the list of slot arenas made (vm/slot_arena_table.c,
+    slot_arena_owns_lock, the class slotarena's instances), mask and
+    restore the interrupt flag around those, raise the
     preemption count around an acquire's check and lower it after
     the acquire, never to zero, or panic; so with the check passing
     the kernel's behaviour is the unwrapped kernel's, but for masked

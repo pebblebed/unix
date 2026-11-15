@@ -223,10 +223,15 @@ What builds what
                                 kva_region_list, kva_region_inv,
                                 kva_region_step and the proof-only
                                 kva_region_tso, kva_region_count and
-                                kva_region_pool),
+                                kva_region_pool), and slot_arena.lean
+                                (with slot_arena_inv, slot_arena_step
+                                and slot_arena_tso, which
+                                slot_arena_gen imports),
                                 emits+checks kva.c,
-                                space_vm.c and kva_region.c;
-                                kva_table.c, kva_region_table.c, kstack.c
+                                space_vm.c, kva_region.c and
+                                slot_arena.c; kva_table.c,
+                                kva_region_table.c,
+                                slot_arena_table.c, kstack.c
                                 and space.c are trusted
       syscall/Makefile          proves dispatch.lean and the proof-only
                                 dispatch_copy.lean (named in its lake
@@ -1948,6 +1953,19 @@ Lean
   beq_iff_eq, bne_iff_ne`) and `split` the branch before unfolding
   `Expr.eval` (syscall/dispatch.lean's closer), or `by_cases` the
   condition and pass it to the same `simp` that unfolds.
+- A program with a parameter (vm/slot_arena.lean: an instance's base,
+  size and count, `.sym "a->count" A.count`, so every theorem is of
+  every count) cannot be checked by `decide`, which refuses a
+  statement with a free variable ("Expected type must not contain
+  free variables"), and `rfl` on its `prog_eq` timed out in the
+  elaborator's `whnf` at 200000 heartbeats. `simp only` with
+  `compileAt`'s equations, the statement's definitions,
+  `List.length_cons`, `List.cons_append` and `Nat.reduceAdd`
+  flattens 76 instructions in under a second; the per-pc lemmas are
+  then `rw [prog_eq]; rfl`, and a check of the text that reads no
+  value of the parameter (model/DRF.lean's `disciplineCheck`) is
+  `rw [prog_eq]; rfl`, a second. A simulator reads the literal with
+  the parameter's fields put in (vm/slot_arena_sim.py).
 - A `prog_eq` over more than about a hundred instructions needs
   `set_option maxRecDepth 8000 in` for its `decide` (16000 at four
   hundred); a generic step closer over them needs the pc windows,

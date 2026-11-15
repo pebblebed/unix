@@ -39,6 +39,7 @@ defaultTargets = [
   "kva_gen",
   "space_gen",
   "kva_region_gen",
+  "slot_arena_gen",
   "dispatch_gen",
   "ucopy_gen",
   "rw_gen",
@@ -469,6 +470,11 @@ roots = [
   "vm.kva_region_step",
   "vm.kva_region_pool",
   "vm.kva_region_tso",
+  "vm.slot_arena",
+  "vm.slot_arena_gen",
+  "vm.slot_arena_inv",
+  "vm.slot_arena_step",
+  "vm.slot_arena_tso",
   "vm.kva_tso",
   "vm.kva_walk_tso",
   "vm.space",
@@ -595,6 +601,11 @@ root = "vm.space_gen"
 name = "kva_region_gen"
 srcDir = "."
 root = "vm.kva_region_gen"
+
+[[lean_exe]]
+name = "slot_arena_gen"
+srcDir = "."
+root = "vm.slot_arena_gen"
 
 [[lean_exe]]
 name = "handoff_gen"

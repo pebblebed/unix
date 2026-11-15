@@ -81,6 +81,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         vm/kva_table.o \
         vm/kva_region.o \
         vm/kva_region_table.o \
+        vm/slot_arena.o \
+        vm/slot_arena_table.o \
         vm/kstack.o \
         vm/space.o \
         vm/space_vm.o \
@@ -293,8 +295,8 @@ gen-memory_management: lean | gen-time
 memory_management/page_alloc/frame.c memory_management/page_alloc/share.c memory_management/slab_alloc/slab.c memory_management/boot_alloc.c: gen-memory_management ;
 
 gen-vm: lean | gen-memory_management
-	+$(GEN) -C vm kva.c space_vm.c kva_region.c check
-vm/kva.c vm/space_vm.c vm/kva_region.c: gen-vm ;
+	+$(GEN) -C vm kva.c space_vm.c kva_region.c slot_arena.c check
+vm/kva.c vm/space_vm.c vm/kva_region.c vm/slot_arena.c: gen-vm ;
 
 gen-syscall: lean | gen-vm
 	+$(GEN) -C syscall dispatch.c ucopy.c check

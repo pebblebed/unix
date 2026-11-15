@@ -181,7 +181,10 @@ On the core lock (concurrency/corelock.lean): kva_region.lean inlines
 its program with `call` and re-proves its tickets for the instance
 kva_region_lock, as scheduler/runqueue2.lean does; and on
 arch/x86_64/INVARIANTS.md, "vm/kva_region_prims.h", for the storage,
-its start and the bad paths.
+its start and the bad paths. slot_arena.lean likewise, for an arena's
+own lock (`a->lock`), and on arch/x86_64/INVARIANTS.md,
+"vm/slot_arena_table.c", for an instance's setup, its fill and the
+bad path.
 
 On the HAL's area primitives (arch/x86_64/INVARIANTS.md, "hal/mmu.c",
 "vm/kva_prims.h"): mmu_kpte(va) returns the leaf entry of page va,
@@ -427,6 +430,55 @@ cites them). The
 allocator holds and touches addresses only: its caller maps and
 unmaps. Under the core lock kvaregion, so it never blocks and may be
 called from idle.
+
+Slot arena (slot_arena.lean -> slot_arena.c, emitted; an instance's
+setup and fill are slot_arena_table.c and the bad path
+slot_arena_prims.h, trusted; PLAN.md, v6a). An arena is a stretch of
+the area of count slots of size bytes from base, slot i (1 to count)
+at base + (i - 1) * size; the free slots are a list from a->head
+through the index array a->next, a->in[i] 1 while slot i is on it;
+all of it under the arena's core lock (class slotarena). Proved of
+any number of CPUs taking and freeing slots under every interleaving,
+from zeroed memory, the slots given to the arena one at a time by
+the fill (each once, a ghost word, as slot_arena_init frees each
+slot once), for every instance, base, size and count all parameters
+(slot_arena_step.lean; under x86-TSO, slot_arena_tso.lean, by
+drf_tso):
+
+  a slot is out in at most one hand, whoever is inside a section
+    (`slot_once`), and a slot out is a slot of the arena
+    (`held_slot`);
+  whenever no CPU is inside a section's body, the free slots are a
+    chain from a->head with no repeats, each a slot of the arena;
+    a slot of the arena is marked in exactly when it is on the
+    list; no slot out is on it; and a slot of the arena the fill
+    has given and the list does not hold is out (`arena_ok`): the
+    list holds exactly the slots not out;
+  no CPU reaches slot_arena_bad_free (`bad_dead`): a free in the
+    program is of a slot of the arena that is out;
+  no two CPUs are inside a section (`lock_exclusive`), and a CPU
+    inside one leaves it within SLOTARENA_MAX = 10 of its own steps,
+    whatever the count (`section_bounded`): the free's nine to its
+    release, the alloc's six, no loop in either;
+  a holder's address is its slot's, its stretch [va, va + size)
+    inside [base, base + count * size), and two holders' stretches
+    do not meet (`va_slot`, `va_apart`).
+
+slot_arena_alloc is a pop: the list's first slot, marked out, or
+SLOT_NONE when the list is empty. slot_arena_free is a push of a
+slot of the arena that is out; of a number that is not a slot of the
+arena (0, or above the count) or of a slot on the list (a second
+free, a free of a slot never handed out) it takes the bad path,
+which panics with the lock held and touches nothing, since a->in
+reads 0 for exactly the slots off the list (`arena_ok`); the model
+shows the path dead for callers that free what they were handed. A
+free of a slot that is out but another holder's is not caught: the
+arena knows a slot is out, not whose. The arena holds and touches
+addresses only: its caller maps and unmaps. Under a core lock, so
+it never blocks and may be called from idle. Not yet wired: the boot
+selftest (arch/x86_64/boot/start.c, arena_selftest) is its one
+instance; the kernel stacks' and the descriptor tables' runs are
+still the region allocator's (above).
 
 Address spaces (space.c, trusted; PLAN.md, item 9, stages A and
 C). Spaces exist or not: tlb.lean's `live`. space_create returns a
