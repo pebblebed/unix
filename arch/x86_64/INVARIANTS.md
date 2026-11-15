@@ -155,11 +155,18 @@ chosen it is recorded here, with how it was obtained.
                  RMW or me() an instruction; that wrmsr (the EOI, the
                  ICR) is one step and does not wait
   CORE_MAX       unbound; at least SECTION_MAX = 26 + 10 * NPRIO
-                 model steps for the rq lock class and
+                 model steps for the rq lock class,
                  KVAREGION_MAX = 30 + 7 * KVA_EXTENTS for the
                  kvaregion class (vm/kva_region_step.lean)
-                 (concurrency/LOCKORDER). KVAREGION_MAX is the
-                 larger of the two: 107 model steps at KVA_EXTENTS
+                 (concurrency/LOCKORDER), and, since 2026-11-15
+                 (PLAN.md, n1g), RANDOM_SECTION_MAX = 1069 steps
+                 of random/wlang.lean for the random class
+                 (random/drbg.lean, take_section: one ChaCha20
+                 block under the lock), a step there being one
+                 32-bit operation and store, of the order of a
+                 model step. That is the largest of the three
+                 now, by ten times. KVAREGION_MAX is the
+                 larger of the other two: 107 model steps at KVA_EXTENTS
                  = 11 since 2026-11-15 (PLAN.md, v6b: the kernel
                  stacks and the descriptor tables are slots of two
                  slot arenas, SLOTARENA_MAX = 10, and the region
@@ -588,6 +595,27 @@ named. (Intel SDM references are to volume 2 for instructions, volume
   A fault taken at CPL 3 pushes a frame whose cs
     has RPL 3; CR2 holds the faulting address of a
     page fault until the next page fault.         hal/trap.c, hal/user.c
+  RDSEED and RDRAND exist where CPUID says so:
+    CPUID.(EAX=07H,ECX=0):EBX bit 18 and
+    CPUID.01H:ECX bit 30 (SDM vol. 2, CPUID).     hal/rdseed.c
+  RDSEED r64 (RDRAND r64) sets CF when r64 holds
+    a valid word of the entropy conditioner (of
+    the DRBG it seeds) and clears CF, with r64
+    zero, when none was ready (SDM vol. 2,
+    RDSEED, RDRAND). NEW 2026-11-15 (PLAN.md,
+    n1g; the owner's Q4 of n1a): a valid word is
+    unpredictable to user programs, whatever
+    they have seen of earlier words; on real
+    hardware a belief about the part, not a fact
+    of the manual. Neither is guaranteed to
+    answer: RDSEED may say "no data" while the
+    conditioner refills, so hal/rdseed.c tries
+    RDSEED_TRIES = 1024 times (RDRAND
+    RDRAND_TRIES = 10), a pause between, and
+    reports failure.                              hal/rdseed.c; random/drbg.lean
+                                                  (not a model's axiom: the
+                                                  unpredictability is what no
+                                                  theorem there states)
 
 Trusted code in this directory. Each entry is not proved; what it
 establishes is taken as an axiom by everything that runs after it.
@@ -689,6 +717,32 @@ establishes is taken as an axiom by everything that runs after it.
     nothing writes again; the other CPUs, started after, read it as
     written (the startup IPIs follow the store in program order on
     the boot CPU, and x86 orders stores; trusted with hal/smp.c).
+  hal/rdseed.c. cpu_has_rdseed and cpu_has_rdrand read the CPUID
+    bits above; rdseed64 and rdrand64 execute the instruction until
+    it sets the carry flag, at most RDSEED_TRIES (RDRAND_TRIES)
+    times, and return the word with true, or zero with false. Called
+    only where the CPUID bit is set (random/random_glue.c), on any
+    CPU, with any lock held or none: the instructions have no state
+    the kernel shares.
+  random/random_glue.c. Trusted C, the generator's glue
+    (random/INVARIANTS.md). random_init, once from start_kernel on
+    the boot CPU before smp_start and before any user program: the
+    emitted chacha20_block run on RFC 8439's 2.3.2 vector, a panic
+    unless it gives the RFC's sixteen words; the source chosen,
+    RDSEED if CPUID has it and it answers, else RDRAND likewise,
+    else the time stamp counter with a printed warning; the key
+    seeded by random_reseed from eight words of it. random_bytes(buf,
+    n), n at most RANDOM_REQUEST_MAX, panicking above: random_take
+    into a stack copy of the key, random_blocks of (n + 63) / 64
+    blocks into a stack buffer, the first n bytes of the buffer to
+    buf (x86 stores a word little-endian, RFC 8439's serialization),
+    the buffer zeroed, and a reseed when random_take returned 1; a
+    word the source does not give at a reseed is zero. The words of
+    the copies are zeroed by the emitted functions and by the glue,
+    each followed by RANDOM_WIPED (random/random.h), an empty asm
+    with the array as input and a memory clobber, which keeps the
+    compiler from dropping the stores as dead; registers and spilled
+    temporaries the compiler made of them are not wiped.
   hal/vga.c. Physical 0xB8000 is an 80x25 array of (character,
     attribute) byte pairs that the text-mode display shows; ports
     0x3D4/0x3D5 are the CRT controller's index and data registers.

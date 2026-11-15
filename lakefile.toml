@@ -33,6 +33,7 @@ defaultTargets = [
   "callout_gen",
   "tick_gen",
   "epoch_gen",
+  "random_gen",
   "frame_gen",
   "share_gen",
   "boot_alloc_gen",
@@ -623,6 +624,16 @@ roots = [
   "time.tick_gen",
 ]
 
+[[lean_lib]]
+name = "random"
+srcDir = "."
+roots = [
+  "random.wlang",
+  "random.chacha",
+  "random.drbg",
+  "random.random_gen",
+]
+
 [[lean_exe]]
 name = "kva_gen"
 srcDir = "."
@@ -662,6 +673,11 @@ root = "time.tick_gen"
 name = "epoch_gen"
 srcDir = "."
 root = "time.epoch_gen"
+
+[[lean_exe]]
+name = "random_gen"
+srcDir = "."
+root = "random.random_gen"
 
 [[lean_exe]]
 name = "intr_gen"

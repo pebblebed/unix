@@ -465,9 +465,30 @@ bodies):
                        soft limit), the rest
                        infinite; a new limit is accepted and not
                        enforced
-    getrandom    318   any length, in chunks; a xorshift stream
-                       seeded from the time stamp counter, not a
-                       cryptographic source
+    getrandom    318   flags first: GRND_NONBLOCK, GRND_RANDOM,
+                       GRND_INSECURE and their pairs but RANDOM
+                       with INSECURE are taken, the register's
+                       upper 32 bits ignored (an unsigned int);
+                       any other is EINVAL before the buffer is
+                       looked at, as on the reference kernel. Then
+                       the range (EFAULT), then any length in
+                       chunks of SYS_WRITE_MAX, each one request
+                       of the kernel's ChaCha20 generator under
+                       fast key erasure, keyed from RDSEED at boot
+                       and every RANDOM_RESEED_REQUESTS requests
+                       (random/INVARIANTS.md). Seeded before any
+                       user program, so no flag waits and none is
+                       EAGAIN: the reference kernel's answers once
+                       its pool is ready. Divergence: on a CPU with
+                       neither RDSEED nor RDRAND the key is seeded
+                       from the time stamp counter, the boot prints
+                       a warning, and the answers are the same,
+                       where the reference kernel would wait for
+                       its pool (GRND_NONBLOCK: EAGAIN); the
+                       dispatcher's arm reads no kernel state, and
+                       a wait here could never end, there being no
+                       other source. Not under the gate's QEMU
+                       (-cpu max: RDSEED on both kernels)
 
 Everything else is ENOSYS. Files: the root is the initramfs the
 boot loader placed in memory, the same archive the reference kernel

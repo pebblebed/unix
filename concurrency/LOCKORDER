@@ -107,6 +107,21 @@ Classes, one per line:
                                             by a stub, and panic
                                             prints without it
                                             (devices/console/printk.c)
+  devices    2     core  RANDOM_SECTION_MAX random  the random
+                                            generator's key and count
+                                            (random/random.c, emitted
+                                            from random/drbg.lean; a
+                                            section is at most
+                                            RANDOM_SECTION_MAX = 1069
+                                            steps of random/wlang.lean,
+                                            take_section there: eight
+                                            copies, one ChaCha20 block,
+                                            eight copies, two stores);
+                                            a leaf: nothing taken
+                                            under it; taken by
+                                            getrandom's chunk with no
+                                            lock held, and at boot;
+                                            never by a stub
 
 SECTION_MAX = 26 + 10 * NPRIO model steps, proved in runqueue.lean
 (section_bounded); CORE_MAX must be at least that, in instructions,

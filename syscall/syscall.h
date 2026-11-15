@@ -88,6 +88,13 @@
  * range goes in chunks of this size through the same site. */
 #define SYS_WRITE_MAX 256
 
+/* getrandom's flags (an unsigned int: the register's low 32 bits):
+ * GRND_NONBLOCK 1, GRND_RANDOM 2, GRND_INSECURE 4; those taken are
+ * below GRND_FLAGS_END, RANDOM with INSECURE (6) being EINVAL as on
+ * the reference kernel (syscall/dispatch.lean, grndOk). */
+#define GRND_FLAGS_WORD (1ull << 32)
+#define GRND_FLAGS_END  6
+
 /* Files (files/vfs.h, files/calls.c): open's flags, fcntl's
  * commands, lseek's whence, access's modes, the at-calls' sentinel
  * and flags, and struct stat's size, all Linux x86_64's. */

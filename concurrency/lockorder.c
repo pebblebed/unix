@@ -22,6 +22,7 @@
 #include "arch/x86_64/hal/intr.h"
 #include "lib/panic.h"
 #include "devices/console/console.h"
+#include "random/random.h"
 
 #if !LOCKORDER_CHECK
 #error "lockorder.c is built only with LOCKORDER_CHECK=1"
@@ -92,12 +93,12 @@ static struct thread *checked_self(uint64_t c, void *caller)
 /* The core classes, in LOCKORDER's order (layer, then rank): kvaregion
  * (vm 1), kstack (vm 2), slotarena (vm 3), tcache (threads 0),
  * callout (time 0), sleepq (scheduler 0), rq (scheduler 1), console
- * (devices 1). No two share a layer and a rank, so the order is
+ * (devices 1), random (devices 2). No two share a layer and a rank, so the order is
  * total. A slot arena's lock is any arena's that slot_arena_init has
  * made (vm/slot_arena_table.c). */
 enum core_class {
     CORE_KVAREGION, CORE_KSTACK, CORE_SLOTARENA, CORE_TCACHE, CORE_CALLOUT,
-    CORE_SLEEPQ, CORE_RQ, CORE_CONSOLE, CORE_NCLASS
+    CORE_SLEEPQ, CORE_RQ, CORE_CONSOLE, CORE_RANDOM, CORE_NCLASS
 };
 
 static const char *const core_name[CORE_NCLASS] = {
@@ -105,7 +106,7 @@ static const char *const core_name[CORE_NCLASS] = {
     [CORE_SLOTARENA] = "slotarena",
     [CORE_TCACHE] = "tcache",       [CORE_CALLOUT] = "callout",
     [CORE_SLEEPQ] = "sleepq",       [CORE_RQ] = "rq",
-    [CORE_CONSOLE] = "console",
+    [CORE_CONSOLE] = "console",     [CORE_RANDOM] = "random",
 };
 
 static const uint64_t core_key[CORE_NCLASS] = {
@@ -113,7 +114,7 @@ static const uint64_t core_key[CORE_NCLASS] = {
     [CORE_SLOTARENA] = KEY(L_VM, 3),
     [CORE_TCACHE] = KEY(L_THREADS, 0),    [CORE_CALLOUT] = KEY(L_TIME, 0),
     [CORE_SLEEPQ] = KEY(L_SCHEDULER, 0),  [CORE_RQ] = KEY(L_SCHEDULER, 1),
-    [CORE_CONSOLE] = KEY(L_DEVICES, 1),
+    [CORE_CONSOLE] = KEY(L_DEVICES, 1), [CORE_RANDOM] = KEY(L_DEVICES, 2),
 };
 
 /* The scheduler's core classes, honorary leaf locks everywhere (the
@@ -159,6 +160,8 @@ static uint64_t core_class(struct corelock *l, void *caller)
         return CORE_TCACHE;
     if (l == &console_lock)
         return CORE_CONSOLE;
+    if (l == &random_lock)
+        return CORE_RANDOM;
 #if LOCKORDER_SELFTEST
     if (l == &selftest_console)
         return CORE_CONSOLE;

@@ -45,6 +45,7 @@
 #include "arch/x86_64/hal/ioapic.h"
 #include "arch/x86_64/hal/rtc.h"
 #include "time/epoch.h"
+#include "random/random.h"
 #include "syscall/syscall.h"
 #include "lib/panic.h"
 
@@ -1070,6 +1071,7 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
      * (time/INVARIANTS.md, "Wall clock"). */
     boot_epoch = rtc_read_epoch();
     printk("rtc: epoch %lu s\n", boot_epoch);
+    random_init();                           /* getrandom's key, from RDSEED, before any user program */
     apic_timer_start(count);
     printk("timer: x2APIC id %u, periodic, vector %u, count %u\n",
            apic_id(), VECTOR_TIMER, count);

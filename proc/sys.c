@@ -57,6 +57,7 @@
 #include "vm/space.h"
 #include "time/callout.h"
 #include "time/epoch.h"
+#include "random/random.h"
 #include "devices/console/console.h"
 #include "lib/string.h"
 #include "lib/panic.h"
@@ -891,24 +892,19 @@ uint64_t sys_getppid(void)
     return ppid;
 }
 
-/* getrandom's bytes: a xorshift stream seeded once from the time stamp
- * counter. Not a cryptographic source (syscall/ABI.md). */
-static uint64_t rng_state;
+/* getrandom's bytes: one request of the kernel's generator, ChaCha20
+ * under fast key erasure keyed from RDSEED (random/random.h; the
+ * generator emitted from random/drbg.lean, its glue trusted). */
 
 /* One chunk of it into the thread's chunk buffer; the copy out is
  * the emitted copy_out_random's (syscall/ucopy.c), which calls this
  * with n <= SYS_WRITE_MAX and gives it no user address. */
+_Static_assert(SYS_WRITE_MAX <= RANDOM_REQUEST_MAX, "a chunk is one request");
+
 void random_fill_chunk(uint64_t n)
 {
     uint8_t *buf = ucopy_chunk();
     if (n > SYS_WRITE_MAX)
         panic("random_fill_chunk: %lu bytes", n);
-    uint64_t x = __atomic_load_n(&rng_state, __ATOMIC_RELAXED);
-    if (x == 0)
-        x = rdtsc() | 1;
-    for (uint64_t i = 0; i < n; i++) {
-        x ^= x << 13; x ^= x >> 7; x ^= x << 17;
-        buf[i] = (uint8_t)x;
-    }
-    __atomic_store_n(&rng_state, x, __ATOMIC_RELAXED);
+    random_bytes(buf, n);
 }

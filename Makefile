@@ -29,6 +29,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/keyboard.o \
         arch/$(ARCH)/hal/ioapic.o \
         arch/$(ARCH)/hal/rtc.o \
+        arch/$(ARCH)/hal/rdseed.o \
         arch/$(ARCH)/hal/vga.o \
         devices/console/printk.o \
         devices/console/console_io.o \
@@ -69,6 +70,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         lib/strstr.o \
         time/tick.o \
         time/epoch.o \
+        random/random.o \
+        random/random_glue.o \
         time/callout.o \
         time/callout_glue.o \
         time/handoff.o \
@@ -293,7 +296,11 @@ gen-time: lean | gen-lib
 	+$(GEN) -C time handoff.c callout.c tick.c epoch.c check
 time/handoff.c time/callout.c time/tick.c time/epoch.c: gen-time ;
 
-gen-memory_management: lean | gen-time
+gen-random: lean | gen-time
+	+$(GEN) -C random random.c check
+random/random.c: gen-random ;
+
+gen-memory_management: lean | gen-random
 	+$(GEN) -C memory_management page_alloc/frame.c page_alloc/share.c slab_alloc/slab.c boot_alloc.c check
 memory_management/page_alloc/frame.c memory_management/page_alloc/share.c memory_management/slab_alloc/slab.c memory_management/boot_alloc.c: gen-memory_management ;
 
@@ -315,7 +322,7 @@ gen-files: lean | gen-proc
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/ifs.c files/pipe.c files/fdcall.c files/vncall.c files/fdtab.c files/cwdcall.c files/fcntl.c \
   files/opencall.c files/pipe2call.c files/resolve.c files/pollscan.c: gen-files ;
 
-GEN_DIRS := gen-hal gen-console gen-tty gen-concurrency gen-threads gen-scheduler gen-lib gen-time \
+GEN_DIRS := gen-hal gen-console gen-tty gen-concurrency gen-threads gen-scheduler gen-lib gen-time gen-random \
             gen-memory_management gen-vm gen-syscall gen-proc gen-files
 
 # The index of the root INVARIANTS.md's Guarantees (Guarantees.lean):
@@ -330,7 +337,7 @@ guarantees: build/kernel.bin | $(GEN_DIRS)
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
 # kernel mounts as its root, and the reference kernel's initrd.
 USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
-              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/t_region.elf user/bin/t_evict.elf user/bin/x/ok
+              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/t_region.elf user/bin/t_evict.elf user/bin/t_random.elf user/bin/x/ok
 # One sub-make for all of them (a target a program would start one
 # each under -j, side by side in one directory).
 user-progs: FORCE
