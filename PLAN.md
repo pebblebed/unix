@@ -3929,7 +3929,8 @@ step is a bounded number of instructions) written where the
 constant is defined and in arch/x86_64/INVARIANTS.md.
 X10 (on the owner's question of 2026-11-15, "How hard is binding
 INTR_OFF_MAX? Or can we just prove it exists?"; smaller model;
-taken, 2026-11-15; a survey, no Lean and no C changed). Every stretch the kernel runs
+taken, 2026-11-15; done the same day; a survey, no Lean and no C
+changed). Every stretch the kernel runs
 with interrupts masked, as a table in this paragraph: for each, the
 file and lines (the trusted asm and C that mask and unmask, hal's
 entry and exit paths, each stub, each core-lock class that masks,
@@ -3948,6 +3949,251 @@ stretches have no bound yet and what each would cost by which
 existing method, and what stays trusted whatever is proved (the
 list being complete; a model step being a bounded number of
 instructions). The coordinating session answers the owner from it.
+The survey (2026-11-15, from the sources; nothing built). Units:
+own = the CPU's own model steps; aw = awaited steps of the CPUs
+waited on; "in X" = a theorem of something that contains the stretch,
+not of it. Every row is from grep of cli, sti, pushfq, iretq, sysretq,
+intr_disable, intr_set, intr_wait and the gates over all C, headers
+and asm outside test/ and user/, then reading each site.
+
+     # stretch: where (masks .. unmasks)
+       model | bound | waits | loops
+    -- entry and exit ------------------------------------------------
+     1 gate entry: the IDT's interrupt gates clear IF (hal/idt.c:11,
+       33) .. `call intr_dispatch` (hal/entry.S:33-1328, emitted)
+       entry.lean, IF clear in the frame's rflags (frame_built); no
+       masked set | kernel_path, user_path: entry and exit asm within
+       64 entry.lean instructions, each C callee one step: the asm
+       only | none | none
+     2 interrupt exit: after intr_dispatch, sched_irq_exit, for ring
+       3 user_return_prepare, the pops, iretq restoring the frame's
+       IF (entry.S:1329-1354; hal/user.c:98-125; proc/signal.c:
+       209-234) | the asm in entry.lean's 64; user_return_prepare
+       and proc_return_to_user trusted C, no model; fpu_entry.lean
+       has fpu_user_return between labels "cli" (51) and "leave"
+       (54), a label and no mask set | asm only, as 1 | none masked:
+       a signal's take, a park or an exit unmasks first (user.c:106;
+       signal.c:217-231) | proc_return_to_user's for(;;) unmasks on
+       every pass that goes round, so a masked segment is one pass's
+       tests; space_switch, FXRSTOR and wrmsr are straight-line
+     3 syscall entry: SYSCALL, IF cleared by IA32_FMASK .. sti
+       (hal/user_entry.S:44-70) | fpu_entry.lean labels "enter" (17)
+       to "sti" (20); trusted asm | none | none | none, 23 instrs
+     4 syscall exit: cli (user_entry.S:73) .. sysretq (99), or iretq
+       through intr_return_user; sched_irq_exit and
+       user_return_prepare inside | as 2, trusted asm | none | as 2
+     5 user_enter, user_return_to: cli (user_entry.S:103, 133) ..
+       iretq | none, trusted asm | none | none | as 2
+     6 ring-3 fault: gate .. intr_set(true) in user_fault
+       (hal/user.c:127-131), masked again at 139 and 145 into 2 |
+       trap.lean routes (emitted), user_fault trusted | none | none
+       | none
+     7 kernel fault at a user-access site: gate .. uaccess_fixup ..
+       exit (hal/trap.c:38-42) | trap.lean, uaccess_fixup.lean; no
+       masked set | none | none | the table walk, i < n entries
+       (uaccess_fixup.c:35), n the sites, fixed at link
+     8 unexpected vector: printk masked (trap.c:49) | none | none |
+       console's holder | the format; the UART's THRE poll per byte
+       (hal/serial.c:64), a device
+     9 never unmasks: panic (lib/panic.c:14-26), any other kernel
+       exception (trap.c:43-46), the stop stub (hal/apic.c:93-97),
+       boot.S's halt (143) | trap.lean panic_held; intr.lean
+       cli_hlt_halts | none: no end by design | none | hlt for ever
+    -- stubs, each inside 1 and 2 --------------------------------------
+    10 tick: timer_handler (apic.c:66-71): tick_stub (time/tick.c:
+       23-28), its sched_tick (scheduler/sched.c:265-271) and
+       callout_tick_stub (time/callout_glue.c:71-76), maybe a
+       handoff_post and the stub wake, then the EOI | tick.lean
+       (write_where), its two calls prims; the wake is
+       wakelist_irq.lean's stub (masked by its discipline) | the
+       wake only: stub_ranked, STUB_WAKE_MAX = 14 own | none | none
+    11 resched: (apic.c:74-79) two stores, EOI | none, sched.c
+       trusted | none | none | none
+    12 cross-call stub: xcall_drain (concurrency/xcall.c:19-41), EOI
+       | xcall2.lean's stub level, masked by the discipline
+       (xcall2_irq.lean) | in call_bounded's WAIT IPI n = IPI +
+       2 H (n - 2) + 21 aw, H = 16, a handler one step | a pusher's
+       window (row 28) on another CPU, for a PENDING link | the
+       chain, at most n - 1 requests (one per other initiator); the
+       PENDING spin; the TLB handler's loop, at most
+       TLB_FLUSH_RUN_MAX = 32 INVLPGs (hal/mmu.c:246-254), trusted
+    13 serial, keyboard: handoff_post (time/handoff.c:17-22) and EOI
+       (serial.c:76-81, keyboard.c:179-184) | handoff.lean, the post
+       one atomic step; the wake as in 10 | the wake only, 14 own |
+       none | none
+    14 spurious: nothing (apic.c:60-63) | none | none | none | none
+    -- the scheduler and its masked callers ----------------------------
+    15 a pass: schedule and sched_finish (scheduler/loop.c:23-125),
+       masked by its caller (16); it ends in the thread switched to,
+       at that thread's own unmask | whole2.lean, no interrupt in
+       it; wakelist_irq's `masked` is the drain alone (pcs 18-26) |
+       schedule_bounded: SCHED_MAX n = 899 + 954 n aw, for n <=
+       NCPU = 4 and at most twelve threads drained; the pass itself.
+       fpu_sync's FXSAVE (fpu_defer.lean) and ctx_switch (one step,
+       S, axiom) are not counted | rq holders; a pusher's link store
+       (spin_awaits: one stub wake over the pusher) | the drain, one
+       trip per thread on the list: twelve in the model, in the
+       kernel no constant (as many threads as were woken onto the
+       CPU); the steal, at most nc + 1 rounds; the rq spin
+    16 masked around a pass, straight-line unless said: interrupt
+       and syscall exit (2, 4); sched_idle_loop to intr_wait's sti
+       (sched.c:250-255; intr.lean wait_no_window); sched_yield
+       (sched.c:260-262), sys_sched_yield (proc/sys.c:675-677);
+       sleepq_block (scheduler/sleepq_prims.h:29-31) and sched_block
+       (concurrency/turnstile_prims.h:19-21); handoff_loop's block
+       (handoff.c:34-41; handoff.lean has the mask as state,
+       masked_before_block); sleep_ticks (callout_glue.c:86-89, with
+       row 20's callout_set before); preempt_enable
+       (corelock_prims.h:36-40), which schedules masked when the
+       count reaches 0 with need-resched, the end of every core
+       lock's release and of sched_wake; thread_start's
+       sched_finish (sched.c:84-86); thread_exit (threads/
+       thread_life.c:18-46, emitted), masked to its final switch |
+       no bound on any of these prefixes and suffixes | none but the
+       pass's | thread_exit's CAS retry onto thread_zombies, ended by
+       the other CPUs' pushes, no count
+    17 make_runnable_here (sched.c:111-115): the wake CAS and the
+       home enqueue, rq lock taken masked | loop_irq2.lean's arrival
+       ("masked in the C where it enqueues here") | in work_bounded:
+       WORK n = 47 + 53 n aw | rq holders | the rq spin
+    -- core-lock classes (concurrency/LOCKORDER); acquire alone masks
+       nothing: corelock.c is preemption only --------------------------
+    18 rq: always taken masked (15, 17) | runqueue2.lean and
+       whole2 | section_bounded (runqueue2_bound.lean): SECTION_MAX
+       = 26 + 10 NPRIO own, the section itself; tenure_bounded (n +
+       1) CORE aw, CORE = 53, the wait | the other holders | the
+       levels, NPRIO
+    19 sleepq: taken unmasked (sleepq.c, adaptive.c); masked only in
+       its tail (the block's pass, row 15, to sched_finish's serve)
+       and when a callout's function kicks (sleepq.c:261-283, under
+       row 20) | sleepq.lean, turnstile2, adaptive_progress; no
+       masked set | chain_tenure_bounded: (n + 1) CHAIN aw, CHAIN =
+       19, for the turnstile chains only; sleepq.c's own sections
+       none | the holder, itself unmasked and preemption off, so
+       under stubs | sleepq_kick's retry while the thread moves
+       queue; the requeue's loop over its counts
+    20 callout: always taken masked (time/callout.c:34-68, 83-108,
+       125-146) | callout.lean, the mask two prims of no effect |
+       none (CALLOUT_MAX is a name) | the same CPU's lock held by
+       another (cancel takes the armer's CPU's); sleepq under it |
+       the list walk, one trip per armed callout on the CPU, no
+       constant; run_due unmasks between callouts, so a segment is
+       one function's run under the lock
+    21 console: taken masked by boot, the AP's start and row 8, else
+       unmasked (devices/console/printk.c:84-86) | none | none | the
+       holder | the format; the THRE poll, a device
+    22 kvaregion, kstack, tcache: taken unmasked, masked only in row
+       30 (boot) | kva_region_step.lean section_bounded
+       KVAREGION_MAX = 30 + 7 KVA_EXTENTS own; thread_alloc_step.lean
+       section_bounded TCACHE_MAX = 8 own; kstack none | - | -
+    -- short masks --------------------------------------------------
+    23 preempt_disable (corelock_prims.h:27-29), thread_self
+       (threads/thread_prims.h:37-39), thread_may_block
+       (thread_alloc_unit.c:103-106), the sleeper's reads
+       (boot/start.c:684-686): two loads and a store | corelock.lean
+       has preempt_* as prims of no effect; the rest none | none |
+       none | none
+    24 the helpers: intr_disable, intr_set, intr_wait (hal/intr.c,
+       emitted) | intr.lean, IF a field; Sec.inside_off (nesting) |
+       disable_steps 3, set_steps 2, wait_steps 2 own: the ends of
+       every row, not a stretch | none | none
+    25 fpu_sync (hal/fpu.c:27-33, emitted), inside 15 |
+       fpu_defer.lean, "masked from its test to its save", read |
+       none | none | none
+    26 the lock-order check (concurrency/lockorder.c:178-189,
+       196-209, 228-232, 249-253), on by default | none, trusted C |
+       none | none | at most CORE_DEPTH = 16 held locks
+    27 mmu_init_boot's space_switch (hal/mmu.c:112-114), inside 30 |
+       none | none | none | none
+    -- the cross-call -----------------------------------------------
+    28 push window: intr_disable .. intr_set (xcall.c:93-97), three
+       instructions | xcall2_irq.lean masked pcs 21-24 | in
+       call_bounded's ISSUE n = 19 + 14 (n - 1) aw; no theorem of
+       the window | none | none
+    29 poll: intr_disable .. intr_set (xcall.c:54-69) |
+       xcall2_irq.lean masked pcs 34-48 | in call_bounded: FIN n =
+       11 + H (n - 1) aw (fin_self, fin_other; POLL n = 7 + H (n -
+       1) defined); no theorem of the poll alone | the pushers'
+       windows | the chain, at most n - 1, as 12
+    -- boot ---------------------------------------------------------
+    30 boot CPU: cli (boot/boot.S:59) .. intr_set(true)
+       (start.c:925): memory, the frame table, mem_selftest, the
+       caches, the PIT calibration | none | none | console |
+       every frame (frame_init); the PIT poll for one period T
+       (hal/apic.c:123), a device
+    31 each AP: cli (boot/trampoline.S:38) .. ap_start (hal/smp.c:
+       91-101) .. sched_idle_loop's first intr_wait: per-CPU init,
+       two printks, the first pass | none | none | console, and 15's
+       waits | 15's
+
+Thirty-one rows. With a theorem that bounds the stretch itself, or
+something containing it: 1, 2 (the asm), 10, 13 (the wake part), 12,
+15, 17, 18, 19 (chains only), 22, 24, 28, 29: thirteen, of which
+only 18, 22 and 24 (24 the ends, not a stretch) are of the stretch
+alone in own steps; 28, 29 and 12 are inside call_bounded, 17 inside
+work_bounded, 15 in aw. With no model of the stretch: 3, 4, 5, 6,
+8, 11, 14, 21, 26, 27, 30, 31 (twelve; 3 and 4 are in fpu_entry.lean
+as labels only), and the C of 2 (user_return_prepare,
+proc_return_to_user).
+
+1. As one definition of the rows with a theorem, taking the largest,
+   `def INTR_OFF_MAX (n : Nat) : Nat := max (max STUB_WAKE_MAX
+   SECTION_MAX) (max (SCHED_MAX n) (FIN n))` is SCHED_MAX n = 899 +
+   954 n for every n >= 1 (FIN n = 16 n - 5; SECTION_MAX = 66;
+   KVAREGION_MAX is unmasked). Three things make it wrong as a
+   bound. Units: SCHED_MAX and FIN are aw of several CPUs, the rest
+   own. Composition: the masked stretch is a chain, not a row: an
+   interrupt's longest is row 1 + a stub + row 15 + the switched-to
+   thread's suffix (2 or 16) + iretq, so at least 64 + max(14, the
+   cross-call stub) + SCHED_MAX n plus parts no theorem bounds, and
+   a sleep_ticks prefix (20) or a callout's preempt_enable (16)
+   puts an unbounded walk ahead of a pass. Instance: SCHED_MAX holds
+   for n <= 4 and twelve threads.
+2. No bound, and the method: 10, 11, 13 complete, 16's prefixes and
+   suffixes, 25, 28 alone, 23: straight-line, a ranking as
+   stub_ranked uses model/Progress.lean, programs of 5 to 25
+   instructions each once their prims (sched_tick, callout_due, the
+   EOI) are in the program; 28 is a section_bounded of 3. 12 and 29
+   alone: a corollary of call_bounded's measure (fin_self,
+   fin_other, the stub's W), aw, small. 20: section_bounded, a 60-odd
+   instruction program, but only with a constant on armed callouts
+   per CPU, which the kernel lacks, and aw for the sleepq under it.
+   19's sleepq.c sections: section_bounded on sleepq.lean's program
+   (large, windowed) plus a bound on the requeue's counts and the
+   kick's retries. 15 beyond its instance: whole2_live's proof with
+   the drain's twelve a parameter, true only with a cap on threads.
+   16's thread_exit: call_bounded's aw method over the zombie push.
+   2's C, 3, 4, 5, 6, 26: emit them (entry.lean's way, then a
+   kernel_path count) or count by reading, an axiom line.
+3. No model, so an axiom line, not a theorem: 3, 4, 5 (user_entry.S),
+   6, 2's C and 11 (trusted C), 8 and 21 (printk, the UART), 9's
+   stop and halt, 14, 26, 27, 30, 31; and inside modelled rows the
+   prims: ctx_switch (S), FXSAVE and FXRSTOR, wrmsr, the EOI, the
+   handlers' bodies.
+4. Trusted whatever is proved: that the table is complete (a grep;
+   nothing enumerates the masking sites, and the compiler emits no
+   cli of its own); that a model step is a bounded number of
+   instructions (the printer and the compiler, the prims one step);
+   that aw becomes time: Fq, IPI_MAX, and the CPUs waited on being
+   themselves in stretches this table bounds; the gate and the
+   flag's facts (an interrupt gate clears IF, iretq and sysretq
+   restore it, sti's shadow); that a stub does only the four things;
+   devices (the UART's THRE, the PIT); and that rows chain only as
+   16 says, the stretch crossing a switch into the thread switched
+   to's suffix.
+5. "It ends" and "it is this expression" are the same work for the
+   straight-line rows and for the waits (rq, a PENDING link, a
+   pusher's window, a holder): the Ranked proofs give the count, and
+   an end needs the awaited CPU to move, which is the count. It is
+   weaker, and provable without a count, for the loops whose length
+   is finite in each state but has no constant: 15's drain (a
+   finite chain, drain_takes), 20's walk, 19's requeue, 30's frame
+   table. For those a uniform INTR_OFF_MAX is not merely unproved:
+   without a cap on threads and callouts it is false. 9 never ends;
+   30 is masked for a PIT period T and ends, so INTR_OFF_MAX would
+   be stated from the first unmask, as the root's text does not yet
+   say. thread_exit's CAS retry ends only if the competing pushes
+   are finite, so neither without an argument.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the
