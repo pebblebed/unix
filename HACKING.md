@@ -525,6 +525,10 @@ their lines here say: "Slow step theorems", below):
                                        lend_walk2_warr, the lemmas,
                                        and lend_walk2_exact, the
                                        instance for `prog`, seconds)
+    concurrency/lend_walk2_lends <1   (a sixth of `prog0`: two tables
+                                       of the text, the per-CPU
+                                       clauses and the words, 44
+                                       cases, most by one of them)
     concurrency/adaptive_step    14
     concurrency/adaptive_live   ~10   (the wake's pipeline: 74 of 82
                                        instructions by one macro)

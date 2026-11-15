@@ -373,6 +373,11 @@ Map of the source tree:
       lend_walk2_epoch.lean the five invariants and those theorems
                          of `prog`, the walk with the count, under
                          SC and x86-TSO
+      lend_walk2_lends.lean a lock with sleepers lends, or a
+                         releaser of it is clearing, or a holder of
+                         its chain is in a window; with it the cover
+                         with no chain lock held is whole
+                         (cover_whole), under SC and x86-TSO
       lend_walk2_hopn.lean the hop's invariant with a narrower
                          witness (made from lend_walk2_hop.lean's
                          text)

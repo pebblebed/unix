@@ -82,9 +82,10 @@
 #     waived, and reads 0 in every batch below. On by default; `e1inv`
 #     forces it on with `noepoch`, where it fails (800 n=4 stall=0.01
 #     deep hold=1 noepoch e1inv).
-#   - (3) of PLAN.md's B1 w5 with the invariant it would be proved by
-#     (failures `U:`, `U.<clause>`; the comment above check_unlent): not
-#     proved, checked.
+#   - (3) of PLAN.md's B1 w5 with its invariant (failures `U:`,
+#     `U.<clause>`; the comment above check_unlent;
+#     lend_walk2_lends.lean's `Un`): proved, 2026-11-15, and checked
+#     here as it is proved.
 # its clear of the owner word and its chain lock, of each lock:
 #   - its turnstile lends to nobody, to the owner, or to a thread in
 #     transit for it;

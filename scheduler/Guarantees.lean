@@ -202,7 +202,7 @@ def starvationFreedom : Row where
   notCovered := [
     "The bound is (p + 2) * (LIVE_MAX n TS + 1) model steps of the CPUs waited on, not the instructions of the text; under requeues (p + 2) * (LIVE_MAX (n + m) TS + 1) steps of the CPUs and agents waited on, an agent one more party at each lock.",
     "Under requeues the bound is of the joined system's schedules with the agents counted; of the CPUs' steps alone there is none (Whole2Q.behind_agent: behind a requeue's ticket a CPU waits on no CPU).",
-    "The agents call sched_requeue with any thread and any level; that the lending walk's calls are among these, and adaptive.lean's calls of the walk, is not a theorem (PLAN.md, row B1b, G8).",
+    "The agents call sched_requeue with any thread and any level; that the lending walk's calls are among these, and adaptive.lean's calls of the walk, is not a theorem (PLAN.md, row B1b, G8). The walk is proved as a model only, and is named here, not cited: concurrency/lend_walk2_epoch.lean, lend_walk2_lends.lean and lend_walk2_exact.lean (Concurrency.LendWalk2.cover_whole, lent_queued, e1_run; E1 as first stated is false of it, PLAN.md, B1's w13). No emitted program carries the walk, so none of these is of the kernel's lending, and \"Priority is lent\" (Relies) is not yet kept.",
     "That lower-priority starvation is the only starvation is not a theorem."]
 
 /-! ## 3. Fairness

@@ -496,10 +496,17 @@ window is the walk's shape, hand over hand: on a lock that is not the walker's o
 chain lock before it holds the next, and for those instructions the
 owner is lent a level it is not yet queued at; "no chain lock held"
 does not exclude it (concurrency/lend_walk2_sim.py, `hopquiet`).
-Not proved there: that a lock with sleepers and no section open has a
-turnstile that lends at all (checked on executions with the
-invariant it would be proved by, lend_walk2_sim.py's `U:`; PLAN.md,
-B1's row, w5). The other direction, in the form that is true. That a
+And a lock with sleepers lends (concurrency/lend_walk2_lends.lean,
+lends_or_busy, quiet_lends): a lock with a thread enrolled on it has
+a turnstile that lends, or a releaser of it stands between its clear
+of the owner word and the lock's chain lock, or a CPU holding its
+chain is in a window (a blocker not yet at its walk, a walk standing
+there that has not lent, a releaser that has not lent to the thread
+it popped); so with no chain lock held on it and no releaser of it
+clearing, sleepers mean the turnstile lends. With quiet_covers that
+is the cover with no chain lock held, whole (cover_whole): the
+turnstile lends, to a thread whose effective priority is at least as
+good as every sleeper's level. The other direction, in the form that is true. That a
 thread enrolled on a lock is queued no better than its base or a
 level a turnstile lends it now, outside two windows (E1), is FALSE
 of the walk, with the count too: a walker's waive (pc 109) acts on
