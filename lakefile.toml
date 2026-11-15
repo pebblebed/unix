@@ -78,6 +78,7 @@ roots = [
   "arch.x86_64.hal.fpu_defer_inv",
   "arch.x86_64.hal.fpu_defer_step",
   "arch.x86_64.hal.fpu_defer_thm",
+  "arch.x86_64.hal.fpu_masked",
   "arch.x86_64.hal.fpu_life",
   "arch.x86_64.hal.fpu_life_tso",
   "arch.x86_64.hal.fpu_defer_tso",
@@ -175,6 +176,7 @@ roots = [
   "model.Clause",
   "model.Trie",
   "model.Wait",
+  "model.Window",
 ]
 
 [[lean_lib]]
@@ -242,6 +244,7 @@ roots = [
   "concurrency.xcall2_bound_t",
   "concurrency.xcall2_owe",
   "concurrency.xcall2_call",
+  "concurrency.xcall2_masked",
   "concurrency.xcall_gen",
   "concurrency.xcall_irq",
   "concurrency.xcall_tso",

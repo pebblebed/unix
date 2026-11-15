@@ -79,16 +79,17 @@ $(GEN): intr.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 # it) and fpu_lazy_tso.lean, which imports fpu_lazy.lean, fpu_tso.lean,
 # fpu_entry.lean and fpu.lean: no C from a failed proof.
 # fpu_loop_tso.lean (which imports fpu_loop.lean) is proof-only, over
-# the scheduler's second family, and is built here by name.
+# the scheduler's second family, and is built here by name, as is
+# fpu_masked.lean (fpu_sync's masked stretch, model/Window.lean).
 $(FGEN): fpu.lean fpu_entry.lean fpu_tso.lean fpu_lazy.lean fpu_lazy_tso.lean fpu_gen.lean \
          fpu_loop.lean fpu_loop_tso.lean \
          fpu_defer.lean fpu_defer_inv.lean fpu_defer_step.lean fpu_defer_thm.lean \
-         fpu_defer_tso.lean \
+         fpu_defer_tso.lean fpu_masked.lean $(ROOT)/model/Window.lean \
          $(ROOT)/scheduler/loop.lean $(ROOT)/scheduler/whole2.lean \
          $(ROOT)/scheduler/whole2_r.lean $(ROOT)/scheduler/whole2_thm.lean \
          $(ROOT)/scheduler/loop_tso2.lean $(ROOT)/model/Switch.lean $(ROOT)/model/DRFStart.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build fpu_gen arch.x86_64.hal.fpu_loop_tso arch.x86_64.hal.fpu_defer_tso
+	cd $(ROOT) && $(LAKE) build fpu_gen arch.x86_64.hal.fpu_loop_tso arch.x86_64.hal.fpu_defer_tso arch.x86_64.hal.fpu_masked
 
 fpu.c: $(FGEN)
 	$(FGEN) > $@.tmp && mv $@.tmp $@

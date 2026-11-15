@@ -26,6 +26,8 @@ import scheduler.whole2_thm
 import scheduler.sleepq_wakers
 import concurrency.xcall2_irq
 import concurrency.xcall2_call
+import concurrency.xcall2_masked
+import arch.x86_64.hal.fpu_masked
 import time.handoff
 import devices.tty.ldisc_wait
 
@@ -517,18 +519,88 @@ def invariantsSurvivePreemption : Row where
 > section and a waiting cross-call initiator's masked poll.
 -/
 
+open Model Concurrency.XCall2 in
+/-- xcall2_masked.lean, `push_bounded`: an agent in the cross-call's
+push window (pcs 21 to 24) leaves it within XCALL_PUSH_MAX (4) of its
+own steps, the unmask included, whatever the others do. -/
+theorem xcall_push_bounded {m : Nat} {s0 s : Sys m} (k : Fin m)
+    (hr : Reach Concurrency.XCall2.prog s0 s) (hin : InWin 21 24 k s) {σ : Trace m} {c : Nat}
+    (ha : Awaited Concurrency.XCall2.prog (InWin 21 24 k) (fun _ j => j = k) s σ c) :
+    c ≤ XCALL_PUSH_MAX :=
+  Concurrency.XCall2.push_bounded k hr hin ha
+
+open Model Concurrency.XCall2 Concurrency.XCall in
+/-- xcall2_masked.lean, `poll_bounded`: a waiting initiator's masked
+poll (pcs 34 to 48) ends within XCALL_POLL_MAX n = POLL n - 4 steps of
+the agents AwP names: its own thread level, or the issuer at pc 23
+whose pending link it spins on. -/
+theorem xcall_poll_bounded {n IPI : Nat} (hn : n + n ≤ 4096) (i : Fin n) {m : Sent n}
+    {s : Sys (n + n)}
+    (hr : PReach Concurrency.XCall2.prog (arrive IPI) (fun _ => none) (init (n + n)) m s)
+    (h34 : (s.cpu (thr i)).pc = 34) {σ : Trace (n + n)} {c : Nat}
+    (hd : Paced Concurrency.XCall2.prog (arrive IPI) m s σ)
+    (ha : Awaited Concurrency.XCall2.prog (InPoll i) (AwP i) s σ c) : c ≤ XCALL_POLL_MAX n :=
+  Concurrency.XCall2.poll_bounded hn i hr h34 hd ha
+
+open Model Concurrency.XCall2 Concurrency.XCall in
+/-- xcall2_masked.lean, `stub_bounded`: the cross-call stub, from its
+first instruction to its return to pc 0, takes at most XCALL_STUB_MAX n
+= 7 + H (n - 1) steps of the agents AwS names. -/
+theorem xcall_stub_bounded {n IPI : Nat} (hn : n + n ≤ 4096) (t : Fin n) {m : Sent n}
+    {s : Sys (n + n)}
+    (hr : PReach Concurrency.XCall2.prog (arrive IPI) (fun _ => none) (init (n + n)) m s)
+    (h1 : (s.cpu (stub t)).pc = 1) {σ : Trace (n + n)} {c : Nat}
+    (hd : Paced Concurrency.XCall2.prog (arrive IPI) m s σ)
+    (ha : Awaited Concurrency.XCall2.prog (InStub t) (AwS t) s σ c) : c + 1 ≤ XCALL_STUB_MAX n :=
+  Concurrency.XCall2.stub_bounded hn t hr h1 hd ha
+
+open Concurrency.XCall2 in
+/-- xcall2_masked.lean, `masked_max_eq`: the largest of the three is
+the stub's, which is the call's POLL n. -/
+theorem xcall_masked_max (n : Nat) :
+    XCALL_MASKED_MAX n = XCALL_STUB_MAX n ∧ XCALL_MASKED_MAX n = POLL n :=
+  Concurrency.XCall2.masked_max_eq n
+
+open Model Arch.FpuDefer in
+/-- fpu_masked.lean, `sync_bounded`: fpu_sync's masked stretch, in
+each of its four places in the deferred save's program, ends within
+FPU_SYNC_MAX (6) of the CPU's own steps. -/
+theorem fpu_sync_bounded {n : Nat} {s0 s : Sys n} (k : Fin n)
+    (hr : Reach Arch.FpuDefer.prog s0 s) {a : Nat} (ha : a ∈ syncWins)
+    (hin : InWin a (a + 5) k s) {σ : Trace n} {c : Nat}
+    (hA : Awaited Arch.FpuDefer.prog (InWin a (a + 5) k) (fun _ j => j = k) s σ c) :
+    c ≤ FPU_SYNC_MAX :=
+  Arch.FpuDefer.sync_bounded k hr ha hin hA
+
+open Model Arch.FpuDefer in
+/-- fpu_masked.lean, `self_bounded`: thread_self's masked stretch, one
+load in that program, is one step of the CPU. -/
+theorem fpu_thread_self_bounded {n : Nat} {s0 s : Sys n} (k : Fin n)
+    (hr : Reach Arch.FpuDefer.prog s0 s) (hin : InWin 7 7 k s) {σ : Trace n} {c : Nat}
+    (hA : Awaited Arch.FpuDefer.prog (InWin 7 7 k) (fun _ j => j = k) s σ c) :
+    c ≤ THREAD_SELF_MAX :=
+  Arch.FpuDefer.self_bounded k hr hin hA
+
 def interruptLatency : Row where
   guarantee := "Interrupt latency"
-  status := .notBacked
-  theorems := []
-  «instance» := []
+  status := .backedInPart
+  theorems := [``Concurrency.XCall2.push_bounded, ``Concurrency.XCall2.poll_bounded,
+    ``Concurrency.XCall2.stub_bounded, ``Concurrency.XCall2.masked_max_eq,
+    ``Arch.FpuDefer.sync_bounded, ``Arch.FpuDefer.self_bounded]
+  «instance» := [
+    "cross-call: xcall2.lean's prog over n + n agents; the push window over any agents and any schedule, XCALL_PUSH_MAX := 4 of the agent's own model steps; the poll and the stub (n + n ≤ 4096) under the pace arrive IPI, XCALL_POLL_MAX n := POLL n - 4 = 3 + 16 (n - 1) and XCALL_STUB_MAX n := 7 + 16 (n - 1), counted in steps of the agents awaited (AwP i, AwS t: the level itself, or the issuer at pc 23 whose pending link it spins on); XCALL_MASKED_MAX n, the largest, is XCALL_STUB_MAX n",
+    "fpu_sync and thread_self: fpu_defer.lean's prog over any n CPUs and any schedule; FPU_SYNC_MAX := 6 and THREAD_SELF_MAX := 1 of the CPU's own model steps"]
   trusted := [
-    "arch/x86_64/INVARIANTS.md, Constants: INTR_OFF_MAX is symbolic and not yet bound"]
+    "arch/x86_64/INVARIANTS.md, Constants: INTR_OFF_MAX is symbolic and not yet bound",
+    "concurrency/xcall2_irq.lean and xcall2_bound.lean, \"What is read, not proved\": that intr_disable and intr_set bound the stretches as the prims do, and that an x86 interrupt is the discipline",
+    "arch/x86_64/INVARIANTS.md, xcall_handlers.c: a handler's run is one model step (H counts it once); its body, the TLB handler's at most TLB_FLUSH_RUN_MAX INVLPGs, is outside the count",
+    "the row-23 short masks with no model (preempt_disable, thread_may_block, the sleeper's reads): their INVARIANTS.md lines, an instruction count by reading"]
   notCovered := [
-    "No theorem bounds the time a CPU runs masked, in instructions or in model steps, over the kernel or over any program: INTR_OFF_MAX is named, unbound, and appears in no theorem's statement.",
-    "\"A stub runs within it\": wakelist_irq.lean's stub_ranked bounds the wake stub of that model to STUB_WAKE_MAX (14) of its own steps (cited under \"Stubs are bounded\"); no other stub (the tick, the cross-call's, a device's) is bounded by a theorem, and nothing compares 14 with INTR_OFF_MAX.",
+    "No theorem bounds the time a CPU runs masked over the kernel: INTR_OFF_MAX is named, unbound, and appears in no theorem's statement. PLAN.md, X11: four masked loops have no constant (the pass's drain, the callout walk, the sleep queue's requeue and kick, thread_exit's push): the cap is X11c's, their bounds and the composed INTR_OFF_MAX X11d's.",
+    "Each stretch is bounded alone, in model steps; nothing composes them into the masked chain an interrupt makes (gate entry, a stub, a pass, the exit), nor counts machine instructions.",
+    "\"A stub runs within it\": the wake stub (STUB_WAKE_MAX, 14) and the cross-call stub (XCALL_STUB_MAX n) are bounded; the tick, resched and device stubs are X11a's.",
     "\"The longest spin-lock section\": runqueue2_bound.lean's and kva_region_step.lean's section_bounded bound one class's section each in its CPU's own steps (SECTION_MAX, KVAREGION_MAX); they are not cited because a core-lock section is masked only where its class is declared masking (concurrency/INVARIANTS.md; the run queue's is taken inside the scheduler, which runs masked), no theorem states that masking, and nothing states which class is longest or relates either constant to INTR_OFF_MAX.",
-    "\"A waiting initiator's masked poll\": it appears only as the FIN n term inside xcall2_call.lean's call_bounded, a bound in awaited steps of several agents, not of the polling CPU's masked stretch alone.",
+    "The poll's and the stub's bounds are in awaited steps of several agents under a pace standing for IPI delivery, not of the masked CPU's steps alone; the waits they count are on other CPUs' push windows, each bounded by push_bounded.",
     "\"The single bound from which all responsiveness guarantees are derived\" is a statement about the tree's other bounds; no theorem derives any of them from INTR_OFF_MAX."]
 
 /-! ## 7. Preemptible and reentrant by default
@@ -642,19 +714,22 @@ theorem xcall_call_bounded {n IPI : Nat} (hn : n + n ≤ 4096) (i : Fin n) {m : 
 def stubsAreBounded : Row where
   guarantee := "Stubs are bounded"
   status := .backedInPart
-  theorems := [``Scheduler.WakeList.stub_ranked, ``Concurrency.XCall2.call_bounded]
+  theorems := [``Scheduler.WakeList.stub_ranked, ``Concurrency.XCall2.call_bounded,
+    ``Concurrency.XCall2.stub_bounded, ``Concurrency.XCall2.push_bounded,
+    ``Concurrency.XCall2.poll_bounded, ``Concurrency.XCall2.masked_max_eq]
   «instance» := [
     "wake stub: wakelist.lean's prog over n + n agents under Allowed M; STUB_WAKE_MAX := 14 of the stub's own model steps",
-    "cross-call: xcall2.lean's prog over n + n agents (n + n ≤ 4096) under the pace arrive IPI; CALL IPI n := ISSUE n + (n - 1) * WAIT IPI n + FIN n, H := 16, counted in steps of the agents awaited (AwC i), several CPUs' levels"]
+    "cross-call: xcall2.lean's prog over n + n agents (n + n ≤ 4096) under the pace arrive IPI; CALL IPI n := ISSUE n + (n - 1) * WAIT IPI n + FIN n, H := 16, counted in steps of the agents awaited (AwC i), several CPUs' levels",
+    "cross-call stub, push window and poll, each alone (xcall2_masked.lean): XCALL_STUB_MAX n := 7 + 16 (n - 1) and XCALL_POLL_MAX n := POLL n - 4 in steps of the agents awaited (AwS t, AwP i) under arrive IPI; XCALL_PUSH_MAX := 4 of the pusher's own steps on any schedule; XCALL_MASKED_MAX n the largest of the three"]
   trusted := [
     "concurrency/xcall2_irq.lean and xcall2_bound.lean, \"What is read, not proved\": that an x86 interrupt is the discipline, and that the cross-call IPI is delivered within IPI_MAX of the push to an unmasked CPU (arch/x86_64/INVARIANTS.md)",
     "arch/x86_64/INVARIANTS.md, Cross-call handlers: the handlers (TLB flush, stop) and hal/mmu.c, trusted",
     "concurrency/xcall_irq.lean: an initiator holds no core lock, a rule on the callers nothing checks"]
   notCovered := [
     "\"Completes within INTR_OFF_MAX instructions\" is not covered: INTR_OFF_MAX is unbound, the bounds proved are in model steps, and only the wake list's stub has its own bound (14 steps).",
-    "The tick stub, device stubs and the cross-call handlers' own bodies (TLB flush, stop) have no bound by a theorem; call_bounded's count is of the protocol's steps beside the handlers' trusted bodies.",
+    "The tick stub and the device stubs have no bound by a theorem here (X11a's); the cross-call handlers' own bodies (TLB flush, stop) have none: stub_bounded and call_bounded count a handler's run as one step (arch/x86_64/INVARIANTS.md, xcall_handlers.c).",
     "\"The only ways interrupts are ever masked\" has no theorem: each program's masked pcs are a hand-written `masked` set, and no theorem enumerates the intr_off sites of the kernel.",
-    "The push window and the poll are bounded only inside call_bounded's total, an awaited-steps bound under a pace standing for IPI delivery; no theorem states the push window's three instructions per target alone.",
+    "The poll's and the stub's bounds alone are in awaited steps of several agents under a pace standing for IPI delivery; only the push window's is of its CPU's own steps on every schedule.",
     "\"A handler stays code that never waits\" is not stated."]
 
 /-! ## 10. Kernel-mode faults

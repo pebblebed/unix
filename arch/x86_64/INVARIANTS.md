@@ -3,11 +3,19 @@ x86_64 bindings for arch/INVARIANTS.md.
 Constants: all symbolic, not yet bound. When a value is measured or
 chosen it is recorded here, with how it was obtained.
 
-  INTR_OFF_MAX   unbound; at least, besides a stub and a core-lock
-                 section, the cross-call's masked poll on n CPUs:
-                 n - 1 handler runs, each with H = 16 model steps
-                 of its request's walk (concurrency/INVARIANTS.md,
-                 "Cross-calls"; concurrency/xcall2_irq.lean)
+  INTR_OFF_MAX   unbound (PLAN.md, X11: four masked loops have no
+                 constant yet); at least, besides a stub and a
+                 core-lock section, the cross-call's largest masked
+                 stretch alone, XCALL_MASKED_MAX n = 7 + H (n - 1)
+                 model steps on n CPUs, H = 16: the push window's
+                 XCALL_PUSH_MAX = 4 of its CPU's own steps, the
+                 poll's XCALL_POLL_MAX n = 3 + H (n - 1) and the
+                 stub's XCALL_STUB_MAX n = 7 + H (n - 1) in steps
+                 of the agents awaited (its own, and the issuer's
+                 whose pending link it spins on), each handler run
+                 one step beside its own body
+                 (concurrency/xcall2_masked.lean); fpu_sync's
+                 FPU_SYNC_MAX = 6 own (hal/fpu_masked.lean)
   CORE_MAX       unbound; at least SECTION_MAX = 26 + 10 * NPRIO
                  model steps for the rq lock class and
                  KVAREGION_MAX = 30 + 7 * KVA_EXTENTS for the
@@ -893,7 +901,14 @@ establishes is taken as an axiom by everything that runs after it.
     bound IPI_MAX + INTR_OFF_MAX of concurrency/INVARIANTS.md, which
     no proof covers. xcall_handlers.c: xcall_run(op, arg, arg2) is
     the enumeration above and counts in ccb.xcalls; the model gives
-    the call one effect, that the handler has run. smp_stop_others
+    the call one effect, that the handler has run, and one step (the
+    owe store of xcall2.lean's pcs 44 and 65, under the call's text),
+    so each request's H counts a handler's run once and its body is
+    beside every cross-call bound (concurrency/xcall2_masked.lean,
+    xcall2_call.lean): XCALL_TLB_FLUSH's at most TLB_FLUSH_RUN_MAX
+    INVLPGs or one full flush (hal/mmu.c, tlb_flush_local_run), each
+    other handler's straight line, no loop and no wait, by reading.
+    smp_stop_others
     sends VECTOR_STOP to all but self once another CPU is online
     (before that this CPU's APIC may be off and the ICR write would
     fault inside panic); panic calls it first.
@@ -1731,6 +1746,10 @@ establishes is taken as an axiom by everything that runs after it.
     would overwrite, so a handler's interrupted context and an
     exec'd image's zeroed registers arrive whole. The image's own
     copy, copy_in_fpu, is hal/fpu_image.c's.
+  boot/start.c's sleeper (kthread_sleeper) masks to read its CPU and
+    that CPU's tick count together: two loads (movq %gs:0, then the
+    block's ticks), no store, no loop, by reading. No model has it
+    (PLAN.md, X10's row 23).
   boot/user_test.S. A ring-3 program for the boot exercise, position
     independent, naming no kernel symbol, assembled into .rodata and
     copied into a user page by boot/start.c's ring3_selftest; it uses

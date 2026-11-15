@@ -326,8 +326,13 @@ read by no emitted line. turnstile_block reads `current` and stores
 lend.c and scheduler/runqueue.c read nothing through the CPU: the
 queue and the thread are arguments. preempt_disable and
 preempt_enable (corelock_prims.h, trusted) change the CPU's count
-under a mask of their own. The table of every such read in the tree
-is threads/INVARIANTS.md, "Reading the CPU's block".
+under a mask of their own. preempt_disable's is two loads and a store
+(the CPU's index, movq %gs:0; the count's load and its store, which
+the compiler may make one add to memory), no loop and no wait, by
+reading; corelock.lean has preempt_* as prims of no effect, so no
+theorem counts it (PLAN.md, X10's row 23). The table of every such
+read in the tree is threads/INVARIANTS.md, "Reading the CPU's
+block".
 
 Who holds what. A stub holds nothing. The idle thread holds core locks
 only, and never blocks; the one exception is the boot CPU's idle
@@ -644,6 +649,16 @@ arrival, its drain of a chain of at most one request per other
 initiator, H = 16 a request), FIN(n) = 11 + H (n - 1) for the
 initiator's own last poll, since every target is masked only in the
 push window or the poll, and a target that is itself waiting polls.
+Each masked stretch is bounded alone too (xcall2_masked.lean): the
+push window within XCALL_PUSH_MAX = 4 of its CPU's own steps on every
+schedule (`push_bounded`), the poll within XCALL_POLL_MAX(n) = 3 + H
+(n - 1) (`poll_bounded`) and the stub, from its first instruction to
+its return, within XCALL_STUB_MAX(n) = 7 + H (n - 1) (`stub_bounded`)
+steps of the agents each awaits, under the same discipline: the level
+itself, or, while it spins on a pending link, that request's issuer,
+at the link's store in its push window. A handler's run is one step
+of those counts, its body beside them. The largest of the three,
+XCALL_MASKED_MAX(n), is the stub's.
 Read for the kernel, IPI is IPI_MAX with the masked stretch outside
 the model that delays the interrupt, INTR_OFF_MAX, and a handler's
 run is one step of the model, its own bound the handler's. Every target

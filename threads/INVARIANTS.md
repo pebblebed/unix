@@ -264,7 +264,9 @@ by a creator that is a thread with preemption and interrupts on.
 Proved of the emitted thread_alloc (thread_alloc_step.lean,
 `refill_may_block`): it is at thread_unit_new(), the one call under
 it that takes a lock that blocks, only with thread_may_block() true;
-what thread_may_block answers is trusted (thread_alloc_unit.c).
+what thread_may_block answers is trusted (thread_alloc_unit.c). Its
+mask is the CPU's index and three loads of its block (current, idle,
+preempt_count), no store, no loop, by reading; no model has it.
 
 Thread cache. thread_alloc.c is emitted from thread_alloc.lean: the
 cache's list (thread_cache_push, thread_cache_pop), thread_alloc and
@@ -367,10 +369,12 @@ loads: masked; or with preemption off (a core lock held, or between
 preempt_disable and preempt_enable); or a pinned thread or a CPU's
 idle; or at boot before the CPU's first switch. A thread context that
 is none of these asks thread_self() for itself (threads/thread_prims.h:
-the two loads under one mask), and preempt_disable and preempt_enable
-find the count they change under a mask of their own. Every use in
-the tree, 2026-11-12 (by reading; nothing checks the table against
-the code):
+the two loads under one mask, no store, by reading; hal/fpu_defer.lean
+has them as one load, which arch/x86_64/hal/fpu_masked.lean's
+`self_bounded` counts as THREAD_SELF_MAX = 1 step), and
+preempt_disable and preempt_enable find the count they change under a
+mask of their own. Every use in the tree, 2026-11-12 (by reading;
+nothing checks the table against the code):
 
   where                                 context                  verdict
   ------------------------------------- ------------------------ -------

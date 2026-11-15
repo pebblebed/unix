@@ -70,6 +70,8 @@ What builds what
                                 fpu_tso.lean, fpu_lazy.lean and the
                                 proof-only fpu_lazy_tso.lean,
                                 fpu_loop.lean and fpu_loop_tso.lean,
+                                the proof-only fpu_masked.lean
+                                (fpu_sync's masked stretch),
                                 fpu_defer.lean (with fpu_defer_inv,
                                 _step, _thm and _tso: the save
                                 deferred to the switch, which
@@ -103,7 +105,9 @@ What builds what
                                 xcall_tso.lean and xcall_tso_irq.lean
                                 it is read back from, and xcall2_irq,
                                 _tso, _tso_irq, _bound, _lists,
-                                _bound_t, _owe and _call, named in its
+                                _bound_t, _owe, _call and _masked (each
+                                masked stretch alone, over
+                                model/Window.lean), named in its
                                 lake build line; the generator imports
                                 xcall2_call and xcall2_tso_irq),
                                 emits+checks
