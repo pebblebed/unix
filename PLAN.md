@@ -3936,6 +3936,7 @@ requeue over its counts and the kick's retry; thread_exit's retry of
 its push. And the kernel caps neither threads nor callouts. That is
 the owner's to rule (below). What does not wait on it, two grains of
 the smaller model, side by side, new modules only:
+X11a taken, 2026-11-15.
 X11a: the stubs, each as a program with its prims' bodies in it and
 a ranking by model/Progress.lean as wakelist_irq.lean's stub_ranked
 has: the tick (row 10: tick_stub, sched_tick, callout_tick_stub,
