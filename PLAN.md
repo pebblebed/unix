@@ -1991,7 +1991,40 @@ that keeps it from the panic is nobody's yet.
 (c20, taken, 2026-11-15; larger model; cut by the coordinating
 session 2026-11-15 from c19's owed (3); FIRST, because it may be a
 panic a user program can
-reach) The region allocator's record pool under the caps. A free
+reach) FINDING, 2026-11-15, before any mend: the panic IS reachable
+from an unprivileged user program, within the harness's 128 MB. A
+program that forks 285 processes, each asleep, and kills them (every
+other one, then the rest) panics the kernel with "kva_region: out of
+extent records (KVA_EXTENTS)" in the second pass; with 278 it does
+not (QEMU, four CPUs, init=/bin/t_region; the program is
+user/t_region.c, in the tree with the mend as the regression). It
+needs no alternation: clone takes the thread first (thread_alloc,
+whose unit is a new stack, a run of five pages, once the cache of
+units is empty) and the table second (fdtable_copy, a run of three),
+so first fit lays them stack, table, stack, table; a reaped thread's
+unit keeps its stack (thread_free pushes the unit on the cache;
+nothing returns a stack but a failed thread_unit_new), and the
+table goes back at the process's exit, a free extent of three pages
+between two stacks that merges with nothing. One record a table,
+so the 256 records go at about 256 processes beyond the units
+cached at boot. From the model: kva_region.lean's invariant
+(`Stable`: the free extents sorted, none adjacent, disjoint from
+the held runs; `extents_merged`) bounds the free extents by the
+pool only (`L.length <= 256`, because the records are the pool's);
+it has no clause that the extents and the held runs cover the area,
+so it gives no bound in the live runs. The bound that is true (not
+yet a theorem; it is the mend's): with r runs held, the free
+extents are at most r + 1, each but the last being followed by a
+held run, and r + 1 is reached. The runs that exist: a stack for
+every thread unit (at most THREADS_MAX units beyond the boot's,
+since a unit is made only by a creator that holds one of the
+THREADS_MAX places and found the cache empty) and the KSTACK_BOOT
+made at boot; a table for every process and one for the bare
+threads (a process has a live thread, and clone holds its thread's
+place before it makes the table: at most THREADS_MAX + 1); the
+IOAPIC's page; the boot selftests' few. About 2100 at THREADS_MAX
+= 1024, against 256 records.
+The region allocator's record pool under the caps. A free
 that needs one more extent record than KVA_EXTENTS = 256 panics
 (vm/kva_region_prims.h). The runs are the kernel stacks' and, since
 c19, each process's descriptor table's; THREADS_MAX is 1024 since
