@@ -2283,6 +2283,24 @@ Lean
   uses it does not reach the lemma's generation. Split the
   definition (files/vnode.lean, `heldW1`, `heldW2`) and unfold the
   parts.
+- An entry of a held list is one `if` over a disjunction of pcs, and
+  it has a size past which `simp only [hp]` no longer rewrites the pc
+  inside it: the `Decidable` instance of the rewritten condition is
+  not synthesized (each `putHeld` is six disjuncts; an entry of
+  fifty-four failed where twenty-five work), `simp` leaves that `if`
+  as it was and says nothing, and the closer's fallback then fails
+  on the whole list, which is the error shown (files/vnode.lean,
+  2026-11-15: the path operation's holds added to the walk's entries
+  for the same locals). Give a new operation's holds a list of their
+  own (`heldP`) and leave the old entries as they are; to see the
+  real failure, run the pc alone with the first alternative written
+  out and `trace_state` before its last step.
+- A simulator's event table is pcs, and moves with the program like
+  every other constant: files/vcount_sim.py counted "walk to its end"
+  at a pc one renumbering old, an instruction the runs happen to
+  reach, so the count was never zero and the check passed without
+  saying anything. After a renumbering, read each event's instruction
+  in the new listing.
 - A `while (1)` compiles to `br .tt`, and a closer that splits the
   branch gets the arm that leaves the loop as a goal with `¬ true =
   true` among its hypotheses, which `simp_all` closes and `omega`
