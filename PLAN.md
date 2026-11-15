@@ -6048,7 +6048,7 @@ as files are not needed by Go or Nebula: the survey's traces open
 no /dev path but /dev/net/tun (e), and the runtime and crypto/rand
 use getrandom.
 (n1h, smaller model; taken, 2026-11-15)
-n1h done, 2026-11-15 (892b8fd; its gate: make with no warning and
+n1h done, 2026-11-15 (e4dfd1d; its gate: make with no warning and
 every "matches" line, pci_cfg.c's among them, the boot test PASS
 three times and the differential test PASS). The kernel reads PCI
 configuration space and knows what is on bus 0; nothing is driven.
