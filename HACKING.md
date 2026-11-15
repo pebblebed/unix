@@ -668,7 +668,7 @@ their lines here say: "Slow step theorems", below):
                                        fd's macros ported, the clauses
                                        carried)
     files/fscontext_inv, _tso  <5 each (447 instructions, five chunks)
-    files/vnode_w1 to w5       ~18 each (403 pcs in fourteen windows,
+    files/vnode_w1 to w5       ~18 each (440 pcs in fifteen windows,
                                        by fscontext's macros ported,
                                        the clauses carried; no lock, so
                                        no refinement and no _tso
@@ -676,7 +676,7 @@ their lines here say: "Slow step theorems", below):
                                        store-free)
     files/vnode_inv            ~20   (the theorems; who writes a word,
                                        a table by decide +kernel)
-    files/vcount               ~20   (608 instructions; that the two
+    files/vcount               ~20   (645 instructions; that the two
                                        modules' rounds are in it, moved,
                                        and every instruction of a kind
                                        with a case: two decide +kernel)
@@ -685,8 +685,8 @@ their lines here say: "Slow step theorems", below):
                                        is one of four generic cases and
                                        eight instruction shapes)
     files/fscontext_gauge      ~12   (one simp_all over LocOK)
-    files/vcount_c             ~60   (the simOK check over 864
-                                       instructions, in nine kernel chunks)
+    files/vcount_c             ~60   (the simOK check over 901
+                                       instructions, in ten kernel chunks)
     files/path_run             ~40   (four functions run alone: each
                                        straight stretch by simp, each
                                        scan by one loop lemma)

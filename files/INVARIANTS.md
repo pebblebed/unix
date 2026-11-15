@@ -629,7 +629,27 @@ directory; step_result and walk_result, where a step or the walk
 returns with answer zero the CPU holds exactly its result, one
 reference to a vnode that is not released, and with an error nothing
 of the walk's: the reference it started with is consumed either way
-and the root's was borrowed. file_count, a file's count is the
+and the root's was borrowed. The walk's two callers (grain g7):
+vfs.c's vfs_lookup and vfs_lookup_root, by their references, are an
+operation of the proof's test in their own shape (the root from the
+caller's context with a reference, or no context and EPERM with
+nothing taken; the walk's start a second reference to the start the
+caller holds or, with none, the context's working directory; for
+vfs_lookup_root both from the root mount's root; the walk; the
+root's put), so the theorems above are of a program in which they
+run: walk_start_held, the walk begins holding its start;
+walk_root_held, at every instruction of the walk and of the put
+after it the root is a vnode the lookup holds a reference to, so the
+root the walk borrows is not released under it; lookup_result, where
+either lookup returns, with answer zero the CPU holds exactly the
+result, one reference to a vnode that is not released, and with an
+error nothing of the lookup's, the start its caller handed in still
+its caller's; get_live and put_live cover the lookups' gets of the
+start and of the root mount's root and their put of the root. Read,
+not proved, of the lookups: that the test's operation is vfs.c's
+text (hand-written and trusted, read against the C: six lines each),
+and vfs_lookup_parent, whose text is vfs_lookup's but for the walk's
+want_last, which this model does not read. file_count, a file's count is the
 references the descriptors keep and the CPUs hold: the model here
 keeps the descriptors' as a number, and fd_inv.lean's
 open_file_count is what that number is. The contexts' share and this
@@ -665,11 +685,15 @@ stores make a port of files/fscontext_tso.lean's theorem to the
 joined program (owed; each half has its own). Relies on, of the
 callers: the vnode handed to
 file_open_vnode or mount_make is one the caller holds, and the file
-handed to file_get, file_put or file_vnode_get likewise; that
-vfs_walk is started with a reference it may consume and a root its
-caller holds until it returns (vfs.c's three lookups: the context's
-root, and the context's current directory or a get of the vnode
-given); and of vfs.c, that a mount record reaches the mount table
+handed to file_get, file_put or file_vnode_get likewise; that the
+start handed to a lookup is one its caller holds, and that
+fscontext_root and fscontext_cwd answer a vnode with a reference for
+the caller (files/fscontext.lean proves it of them: taken under the
+context's lock, of the vnode the word names; in this module's test
+any vnode's count is incremented there, as for a filesystem's
+lookup); that vfs_step is called by vfs_path_of with a reference it
+may consume and a root that caller holds (vfs.c, trusted); and of
+vfs.c, that a mount record reaches the mount table
 only after mount_make has returned it. The model of the storage is
 vnode_prims.h's contracts: file_for_vnode and file_new hand out a
 file no one names with one reference and no vnode, mount_alloc a

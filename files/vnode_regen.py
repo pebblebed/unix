@@ -22,16 +22,16 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, '.')
 from model.clause_gen import *
 
-N = 403
+N = 440
 KIND = {}
 def put(pcs, m):
     for p in pcs:
         KIND[p] = m
-put([15, 61, 162, 180, 217, 227, 234, 248, 309, 330, 350], 'vn_vget hp')
-put([37, 40, 78, 81, 145, 148, 196, 199, 240, 243, 260, 263, 273, 276, 288, 291, 314, 317, 335, 338,
-     355, 358, 373, 376, 392, 395], 'vn_vput hp')
+put([15, 61, 162, 180, 217, 227, 237, 242, 246, 252, 257, 272, 333, 354, 374], 'vn_vget hp')
+put([37, 40, 78, 81, 145, 148, 196, 199, 264, 267, 284, 287, 297, 300, 312, 315, 338, 341, 359, 362, 379, 382, 397, 400, 413, 416, 427, 430],
+    'vn_vput hp')
 put([6, 184], 'vn_vmake hp')
-put([0, 251], 'vn_tt hp')
+put([0, 275], 'vn_tt hp')
 put([16], 'vn_extadd hp')
 put([25], 'vn_extsub hp')
 put([112], 'vn_fextadd hp')
@@ -50,7 +50,7 @@ put([171], 'vn_mclaim hp')
 put([205], 'vn_mfree hp')
 put([209], 'vn_mcov hp')
 put([210], 'vn_mroot hp')
-DEAD = {60, 73, 89, 140, 178, 208, 257, 270, 283, 298, 303, 345, 368, 383, 385}
+DEAD = {60, 73, 89, 140, 178, 208, 281, 294, 307, 322, 327, 369, 392, 407, 409}
 
 # The kinds whose step moves a reference: the list (V or F) whose
 # count the macro's lemma states with a term beside it.
@@ -247,6 +247,6 @@ def window(w):
 if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else 'files'
     open(f'{out}/vnode_data.lean', 'w').write(gen_data())
-    for m, ws in [(1, range(0, 3)), (2, range(3, 6)), (3, range(6, 9)), (4, range(9, 12)), (5, range(12, 14))]:
+    for m, ws in [(1, range(0, 3)), (2, range(3, 6)), (3, range(6, 9)), (4, range(9, 12)), (5, range(12, 15))]:
         text = HEAD.format(a=ws[0], b=ws[-1]) + '\n'.join(window(w) for w in ws) + '\nend Files.Vn\n'
         open(f'{out}/vnode_w{m}.lean', 'w').write(text)

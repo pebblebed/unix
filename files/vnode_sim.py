@@ -360,8 +360,11 @@ EVENTS = {87: 'refused open closed', 154: 'file closed by its last put', 210: 'm
           205: 'mount refused', 43: 'vnode released', 151: "a closed file's vnode released",
           162: "get from a file's word", 217: "get from a mount's root", 227: "get from a mount's covered",
           27: 'reference taken back', 123: 'descriptor taken back', 91: 'open',
-          309: 'walk up through a mount', 363: 'walk down into a mount', 330: 'lookup', 384: 'walk to its end',
-          381: 'walk refused at its end', 296: 'step from a non-directory', 248: 'walk from the root'}
+          333: 'walk up through a mount', 387: 'walk down into a mount', 354: 'lookup', 408: 'walk to its end',
+          405: 'walk refused at its end', 320: 'step from a non-directory', 272: 'walk from the root',
+          242: 'vfs_lookup from a start', 246: 'vfs_lookup from the working directory',
+          257: 'vfs_lookup_root', 422: 'vfs_lookup with no context', 425: "a lookup's start put",
+          437: "a lookup's result into the hand"}
 
 
 def run(steps, ncpu, seed, prog=None):

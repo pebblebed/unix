@@ -1022,7 +1022,8 @@ the three arms of K80 where want_last is read; path_component's
 theorem (files/path_run.lean, compSpec) already has the want_last = 0
 arms. Check: a build with no sorry, and differential cases in
 user/t_file.c once a call that uses it exists.
-(g7, larger model: the count invariant's roles at new pcs)
+(g7, larger model: the count invariant's roles at new pcs; done,
+2026-11-15, by c22, whose paragraph has what landed)
 vfs_lookup and vfs_lookup_root's references. An operation of
 files/vnode.lean's test in their shape (the root from the context,
 the start or the working directory, the walk, the root put), then
@@ -2193,6 +2194,67 @@ CPU's hand across operations), so that the vnode count's equation
 covers a CPU inside a call and a vnode a call is using is live.
 Then, as c18 did, the lock's real bodies and x86-TSO if the same
 maps carry them; say what is left if not.
+STEP 1 (g7) DONE, 2026-11-15: files/vnode.lean's test has vfs.c's
+two lookups as its thirteenth operation, in place of the walk "from
+the hand's vnode, the hand's the root too" that stood in for them.
+No emitted byte changed (every "matches" line: the test is not
+emitted, and walkS, stepS and the rest are the statements they
+were).
+The operation (`Vn.lkHead`, then the caller's part): the lookup's
+start is the hand's vnode or none; `choose` of which lookup;
+vfs_lookup: the root from the context with a reference, or no
+context (EPERM, nothing taken), then the walk's start, a reference
+to the caller's start or the context's working directory;
+vfs_lookup_root: the root mount's root by mount_root_get (a mount
+not filled: nothing walked, where the C panics) and a second
+reference to it for the start; then, for both, the one walk and the
+root's put; then what resolve does after its lookup: the start it
+handed in put, and the result into the hand. The context's two gets
+are fscontext.c's by contract (a vnode with a reference for the
+caller): in this module's test any vnode's count incremented, as a
+filesystem's lookup is modelled; fscontext.lean proves the get.
+In place and not beside: one copy of the walk, its 152 instructions
+24 pcs higher (236..387 to 260..411) with every clause's range
+moved by a script and checked instruction for instruction against
+the old listing; 403 instructions to 440, fourteen windows to
+fifteen. A second copy would have doubled every range of the walk's
+clauses; nothing called the old thirteenth operation's shape.
+The clauses: `heldL`, a third list beside `heldW1` and `heldW2` (the
+root from its get to its put, across the walk; the walk's start
+from its get to the walk's first instruction; the root mount's root
+read and not yet named), so `walk_result` reads as it did; the
+result held, where the answer is zero, from the walk's return to
+the hand; `lsHv`, `lsNZ`, `rootNZ`, `startNZ`, `startNZ2`,
+`startLs`, `startRt`, and the hand empty at the result's
+assignment. `rootHv` (the root is the hand's, borrowed) is gone:
+the root is the lookup's own.
+On executions first (files/vnode_sim.py, which reads the clauses
+from the Lean text): held on 400000 steps of three CPUs and 600000
+of four as first written, every new kind of event counted. Found by
+the windows, one clause missing (a simulator finds a wrong clause
+and never a missing one): `rootNZ` had to reach back over the
+start's get, where the start's hold depends on it.
+Theorems (files/vnode_inv.lean, SC and x86-TSO; the program is
+store-free still): walk_result at the walk's new return, as stated
+before; walk_start_held and walk_root_held, which were assumptions
+of the walk's callers in vnode.lean's header ("started with a
+reference it may consume and a root its caller holds until it
+returns") and are now of the lookups' text; lookup_result, where
+either lookup returns: answer zero and exactly its result held, one
+reference to a vnode not released, or an error and nothing of the
+lookup's, the caller's start still the caller's; get_live and
+put_live with the lookups' gets and the root's put.
+Outside this grain's list, and needed: files/vcount.lean,
+vcount_step.lean, vcount_inv.lean, vcount_c.lean and vcount_sim.py
+have vnode.lean's round in their program by pc, so their literals
+were printed again (645 instructions, 901 over the real lock) and
+their pc constants moved by the 37 instructions the round grew;
+vnode_gauge.lean gained the local `ls` and the list. No statement of
+theirs changed, and files/vcount_sim.py held on the new program.
+What stays trusted of the lookups: that `lkHead` is vfs.c's text
+(hand-written C, read: six lines each), and vfs_lookup_parent, the
+same text but for the walk's want_last. vfs_path_of's loop of
+vfs_step is not in the test.
 (X14, smaller model; taken, 2026-11-15; the owner's order of
 2026-11-14, "the
 dispatcher and calls_fd_tab by the build method": c21 did the

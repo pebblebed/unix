@@ -106,7 +106,7 @@ arithmetic left to omega with the pc's facts. The goal is any equation
 of counts and tests of `x`, `x` introduced. -/
 macro "held_core " hp:ident : tactic =>
   `(tactic| (
-    simp only [heldV, heldW1, heldW2, heldF, putHeld, $hp:ident] <;> (try cut_goal) <;>
+    simp only [heldV, heldL, heldW1, heldW2, heldF, putHeld, $hp:ident] <;> (try cut_goal) <;>
       (try simp only [List.count_cons, List.count_nil, List.count_append, List.nil_append, List.append_nil,
                       List.cons_append, List.singleton_append, beq_iff_eq, count_ite, Nat.add_zero,
                       Nat.zero_add]) <;>

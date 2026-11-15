@@ -90,10 +90,10 @@ class Module:
 
 # --- The joined program, as vcount.lean lays it out ----------------------
 
-V_BASE, F_BASE = 5, 405       # a pc of vnode's round, of the contexts' round, plus this
-V_LO, V_HI = 6, 407           # vnode's pcs 1..402
-F_LO, F_HI = 408, 606         # the contexts' pcs 3..201
-TOP = 607                     # the loop's jump back
+V_BASE, F_BASE = 5, 442       # a pc of vnode's round, of the contexts' round, plus this
+V_LO, V_HI = 6, 444           # vnode's pcs 1..439
+F_LO, F_HI = 445, 643         # the contexts' pcs 3..201
+TOP = 644                     # the loop's jump back
 GLUE = (2, 3, 4, 5, TOP)
 
 
@@ -111,7 +111,7 @@ def joined(vprog, fprog):
             ['.assign', 'f', ['.lit', 0]],
             ['.choose', 'side', ['.lit', 2]],
             ['.br', ['.eq', ['.var', 'side'], ['.lit', 0]], F_LO]]
-    prog += [shift(i, V_BASE) for i in vprog[1:402]]
+    prog += [shift(i, V_BASE) for i in vprog[1:439]]
     prog += [['.jmp', TOP]]
     prog += [shift(i, F_BASE) for i in fprog[3:202]]
     prog += [['.jmp', 2]]
