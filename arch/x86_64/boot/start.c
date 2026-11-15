@@ -42,6 +42,8 @@
 #include "files/vfs.h"
 #include "devices/tty/tty.h"
 #include "arch/x86_64/hal/ioapic.h"
+#include "arch/x86_64/hal/rtc.h"
+#include "time/epoch.h"
 #include "syscall/syscall.h"
 #include "lib/panic.h"
 
@@ -983,6 +985,12 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     uint32_t count = apic_timer_calibrate();
     printk("timer: calibrated %u counts per %u ms against the PIT; T = %u ms\n",
            count, TICK_MS, TICK_MS);
+    /* The epoch, read once here, on the boot CPU with interrupts
+     * masked and the other CPUs not yet started, just before the
+     * tick count's zero: CLOCK_REALTIME is it plus the ticks
+     * (time/INVARIANTS.md, "Wall clock"). */
+    boot_epoch = rtc_read_epoch();
+    printk("rtc: epoch %lu s\n", boot_epoch);
     apic_timer_start(count);
     printk("timer: x2APIC id %u, periodic, vector %u, count %u\n",
            apic_id(), VECTOR_TIMER, count);

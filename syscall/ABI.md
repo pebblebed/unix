@@ -375,12 +375,17 @@ bodies):
                        thread leaves its group; a pointer that fails
                        the check is kept as NULL
     clock_nanosleep 230  REALTIME and MONOTONIC, relative or
-                       TIMER_ABSTIME, as nanosleep; rem is not
-                       written
+                       TIMER_ABSTIME, as nanosleep, an absolute time
+                       on the clock named; rem is not written
     tgkill        234  tkill with the group checked
-    clock_gettime 228  REALTIME, MONOTONIC and BOOTTIME all read the
-                       boot CPU's tick count (TICK_MS resolution, no
-                       epoch); others EINVAL
+    clock_gettime 228  MONOTONIC and BOOTTIME read the boot CPU's
+                       tick count (TICK_MS resolution); REALTIME is
+                       the CMOS clock's epoch at boot plus the same
+                       ticks (time/INVARIANTS.md, "Wall clock");
+                       others EINVAL. musl's gettimeofday and time
+                       are this call's REALTIME, so they answer the
+                       same clock; the system calls gettimeofday (96)
+                       and time (201) themselves are ENOSYS
     exit_group   231
     set_robust_list 273  accepted and kept nowhere (no futexes)
     prlimit64    302   pid 0 or the caller's; RLIMIT_STACK is the

@@ -16,6 +16,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
+#include <sys/time.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
 #include <ucontext.h>
@@ -270,6 +271,22 @@ int main(void)
     clock_gettime(CLOCK_MONOTONIC, &b);
     long ms = (b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000;
     printf("t: slept at least 30 ms %d, under 500 ms %d\n", ms >= 30, ms < 500);
+
+    /* the wall clock (PLAN.md, s2a): its value differs from boot to
+     * boot, so the lines are properties of it. Its year is this one
+     * or later, and four readings, by clock_gettime, gettimeofday,
+     * time and clock_gettime again, do not go backwards. */
+    struct timespec w0, w1;
+    struct timeval tv;
+    clock_gettime(CLOCK_REALTIME, &w0);
+    gettimeofday(&tv, NULL);
+    time_t now = time(NULL);
+    clock_gettime(CLOCK_REALTIME, &w1);
+    struct tm tm;
+    gmtime_r(&now, &tm);
+    int fwd = w0.tv_sec <= tv.tv_sec && tv.tv_sec <= now && now <= w1.tv_sec &&
+              (w1.tv_sec > w0.tv_sec || w1.tv_nsec >= w0.tv_nsec);
+    printf("t: realtime year at least 2026 %d, readings not backwards %d\n", tm.tm_year + 1900 >= 2026, fwd);
 
     struct utsname u;
     int ur = uname(&u);   /* the sysname is Linux on the reference, Punix here */

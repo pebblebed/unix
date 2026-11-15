@@ -67,6 +67,9 @@ Monotonic clock: a count that never decreases and advances at the rate
 the hardware counter advances, independent of wall-clock adjustments.
 
 Wall clock: the monotonic clock plus an offset that may be adjusted.
+The offset is the epoch (time/epoch.h, boot_epoch): the seconds since
+1970-01-01 00:00:00 UTC the CMOS clock gave at boot. Nothing adjusts
+it yet (no clock_settime, no adjtime).
 
 
 Relies
@@ -76,6 +79,11 @@ The HAL delivers a periodic interrupt on each CPU at period T when
 interrupts are unmasked, and a one-shot interrupt at a requested
 deadline, no earlier than requested and no later than requested plus
 TIMER_SLOP. (arch/INVARIANTS.md)
+
+The HAL reads the CMOS real-time clock once at boot, on the boot CPU
+before the other CPUs start, and hands its register bytes, of one
+second, to epoch_seconds (arch/x86_64/INVARIANTS.md, hal/rtc.c,
+trusted). The clock holds UTC of the years 2000 to 2099.
 
 The HAL provides a monotonic hardware counter readable on any CPU, and
 the counters on all CPUs agree to within COUNTER_SKEW.
@@ -249,6 +257,24 @@ or the deadline's bound taken from the tick count's).
 
 The monotonic clock never goes backwards, on any CPU, as seen by any
 thread, including a thread migrated between CPUs.
+
+Wall clock. CLOCK_REALTIME is boot_epoch seconds plus the boot CPU's
+ticks since the timer started (proc/sys.c, clock_ns), at the tick's
+resolution T; the epoch is read just before the tick count's zero,
+so the clock is the CMOS clock's second at boot plus the time since,
+within a second at boot. boot_epoch is written once, before
+smp_start, and never again, so the wall clock never goes backwards,
+as the monotonic clock does not (the same ticks). epoch.c is
+generated from time/epoch.lean, and of its program, epoch_seconds,
+what follows is proved: from any bytes it ends and writes no memory
+(`epoch_tr`); for bytes that decode (BCD or binary, 12- or 24-hour,
+by register B) to a date of the years 2000 to 2099 with its month,
+day, hours, minutes and seconds in range, its result is POSIX's
+seconds since the Epoch of that date (`epoch_calendar`, against
+`posixSeconds`, POSIX's formula, over the Gregorian `monthLen`). Not
+proved: that the bytes are of one second (hal/rtc.c, trusted), and
+anything of bytes that are not a date (some value, the program
+ends).
 
 Wall-clock adjustments affect only the wall clock. No scheduler,
 callout, or timeout behaviour depends on the wall clock.

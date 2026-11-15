@@ -5547,11 +5547,86 @@ Constants, CORE_MAX's largest term named again. The judge: t_region
 (c20's fork-and-kill test) still passes, and a boot line that the
 pool's high-water mark is under the new size.
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
-taken, 2026-11-15) The
+taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
 CLOCK_REALTIME and gettimeofday and time as that plus the ticks
 since; a test line that the year is not 1970. A source finer than
 the tick is not in this grain: say what the choices are.
+Landed 2026-11-15 (the commit: "time/epoch: the CMOS clock's epoch
+at boot; CLOCK_REALTIME from it (s2a)"). The epoch: time/epoch.lean,
+emitted as time/epoch.c's epoch_seconds, the clock's seven register
+bytes (BCD or binary and 12- or 24-hour, by register B) to seconds
+since 1970, the century 2000. Proved, by model/Seq.lean's triples:
+from any bytes the program ends and writes no memory, its result
+`implT` of them (`epoch_tr`); for bytes that decode to a date of
+2000 to 2099 with every field in range the result is POSIX's
+seconds since the Epoch of it (`epoch_calendar`; the stated
+calendar is `posixSeconds`, XBD 4.16's formula over the Gregorian
+`monthLen`, the day count checked by evaluation over the hundred
+years and twelve months, `ydays_posix`, `msum_yday`); of any bytes
+the result is below 2^40, so no C value wraps (`implT_lt`). The
+axioms are propext, Quot.sound and Classical.choice, the last by
+model/Seq.lean's `Tr.while`, which has it. Trusted, with axiom
+lines in arch/x86_64/INVARIANTS.md: hal/rtc.c (the ports, the UIP
+wait, bounded by the new symbolic RTC_UIP_MAX, and two readings
+that agree, called once from start_kernel on the boot CPU with
+interrupts masked, before smp_start, just before the tick count's
+zero), and the port reads through hal/portio_prims.h as before.
+proc/sys.c: CLOCK_REALTIME is boot_epoch plus the boot CPU's ticks
+(clock_ns); MONOTONIC and BOOTTIME are unchanged; clock_nanosleep's
+TIMER_ABSTIME on REALTIME now measures against REALTIME (it measured
+against the ticks alone, which with an epoch would sleep for
+decades). gettimeofday and time: musl answers both by clock_gettime
+REALTIME, so they read the epoch; the system calls 96 and 201
+themselves stay ENOSYS (not in the dispatcher; adding them is two
+optional out-pointers in syscall/dispatch.lean, a grain of its own).
+The judge: user/t_musl.c's line "t: realtime year at least 2026 1,
+readings not backwards 1" (clock_gettime, gettimeofday, time,
+clock_gettime, in order; the year by gmtime), agreeing with the
+reference kernel; test/diff passed on its first run, every program,
+before and after the rebase onto X12a (i) (0108c8f). After that
+rebase test/boot's line "serial: sleeper wakes on time: FAIL" came
+in two runs of four (the other two PASS): the sleeper slept 55 of
+its 50 ticks in most rounds ("sleeper: round 1, asked 50 ticks,
+slept 55 on cpu 1, woke on cpu 1"), a timeslice late. origin/main
+at fac2d1f, without this grain, does the same (55 in most rounds of
+a boot by hand; its one test/boot run passed on a round of 50), and
+before the rebase this grain's tree passed: the lateness came with
+X12a (i), whose callout function now runs outside the lock, and is
+X12a's to look at.
+QEMU in the harnesses (test/boot, test/diff, no -rtc option) gives
+the default `-rtc base=utc,clock=host`: the guest's MC146818 starts
+at the host's UTC time and runs with the host's clock, register B
+0x02 (BCD, 24-hour), which the boot log prints ("rtc: register B
+2"), and its epoch was the host's `date -u +%s` to the second.
+Left: anything finer than the tick; clock_settime and adjtime (the
+offset is never adjusted); FUTEX_CLOCK_REALTIME (still ENOSYS); the
+raw gettimeofday and time; a century register.
+The finer source, for the owner (none chosen here):
+(a) The TSC (rdtsc), calibrated against the PIT as the APIC timer is
+now. Trusted: invariant TSC (CPUID 0x80000007 EDX bit 8: constant
+rate, running in every C-state), the calibrated rate, and that the
+CPUs' counters agree within COUNTER_SKEW (or a per-CPU offset found
+at bring-up); readable from user mode later, by a vDSO. Cheapest to
+read; under QEMU TCG it is the host's clock scaled, and -cpu max
+may not report the invariant bit. My recommendation.
+(b) The HPET's main counter: one counter for all CPUs (no skew), a
+period in femtoseconds in its capabilities register. Trusted: its
+address (ACPI's HPET table, not read today; 0xFED00000 on QEMU's
+machines), the MMIO page mapped uncached as the I/O APIC's is, the
+counter's monotonicity and period. Slow to read (an MMIO read, a
+VM exit under KVM).
+(c) The local APIC timer's current count (x2APIC MSR 0x839): the
+tick's own counter, so no new device; the time within the tick is
+the calibrated count less the current one. Trusted: the register's
+meaning and the calibration (both nearly trusted already); per CPU,
+so the CPUs' timers' skew is COUNTER_SKEW again, and under QEMU each
+CPU's timer keeps its own pace (proc/sys.c, sleep_for).
+(d) The PIT's channel counter, latched: one for all, 1.193182 MHz,
+16 bits that wrap within a tick's few periods and so need the tick
+to extend them, a port read of microseconds, and channel 2 is the
+calibration's. Trusted: the latch command and the rate. Not
+recommended.
 (f4a, smaller model; the whiteboard's row F4, "Symbolic links";
 taken, 2026-11-15) A
 survey and the judge, no kernel change: what a symbolic link in the

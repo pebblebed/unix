@@ -2449,6 +2449,15 @@ Lean
   `Stab`, `selfB`, `run_next`; the checker of `prog_check` found it,
   at the three instructions that jump from before the work's window
   into it).
+- A model/Seq.lean frame over locals (`∀ y, y ∉ xs → l' y = l y`,
+  time/epoch.lean's `Same`) through a chain of `upd`s closes by
+  `simp (config := { contextual := true }) [Same, upd_apply]`, and a
+  loop's step by `by_cases` on its tests then `simp_all` with the same
+  set and `omega`; picking the frame apart by hand with `simp only`
+  took ten times the text. Do not `simp only` a Bool function under
+  an `if` it decides (`h12 r` unfolded to `decide (r % 4 < 2)`): the
+  `if`'s instance stops matching and simp reports no progress; case
+  on the Bool first (`cases hh : h12 (l "regb")`).
 
 Build and boot
 - The reference kernel echoes typed input from its tty work queue,

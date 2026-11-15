@@ -49,6 +49,7 @@
 #include "memory_management/page_alloc/frame.h"
 #include "vm/space.h"
 #include "time/callout.h"
+#include "time/epoch.h"
 #include "devices/console/console.h"
 #include "lib/string.h"
 #include "lib/panic.h"
@@ -128,17 +129,30 @@ uint64_t sys_prlimit64(uint64_t pid, uint64_t resource, bool has_new, bool has_o
 }
 
 /* Time since boot in ticks of the boot CPU's timer, whose period is
- * TICK_MS; CLOCK_REALTIME has no epoch yet and reads the same. */
+ * TICK_MS: CLOCK_MONOTONIC and CLOCK_BOOTTIME. */
 static uint64_t now_ns(void)
 {
     return __atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED) * TICK_NS;
+}
+
+/* CLOCK_REALTIME: the epoch the CMOS clock gave at the tick count's
+ * zero (time/epoch.h, written before the other CPUs started and never
+ * again) plus the same ticks, so it never goes backwards either.
+ * gettimeofday and time are this clock in musl, which asks
+ * clock_gettime for them (syscall/ABI.md). */
+static uint64_t clock_ns(uint64_t clk)
+{
+    uint64_t ns = now_ns();
+    if (clk == CLOCK_REALTIME)
+        ns += boot_epoch * 1000000000ull;
+    return ns;
 }
 
 uint64_t sys_clock_gettime(uint64_t clk)
 {
     if (clk != CLOCK_REALTIME && clk != CLOCK_MONOTONIC && clk != CLOCK_BOOTTIME)
         return ERR(EINVAL);
-    uint64_t ns = now_ns();
+    uint64_t ns = clock_ns(clk);
     uint64_t ts[2] = { ns / 1000000000ull, ns % 1000000000ull };
     memcpy(scratch(), ts, sizeof ts);
     return 0;
@@ -200,9 +214,9 @@ uint64_t sys_nanosleep(void)
     return sleep_for(ticks);
 }
 
-/* clock_nanosleep: CLOCK_REALTIME and CLOCK_MONOTONIC are the one
- * clock off the tick; TIMER_ABSTIME sleeps until the time named,
- * nothing if it has passed. */
+/* clock_nanosleep: CLOCK_REALTIME and CLOCK_MONOTONIC both advance
+ * with the tick; TIMER_ABSTIME sleeps until the time named on the
+ * clock named, nothing if it has passed. */
 uint64_t sys_clock_nanosleep(uint64_t clock, uint64_t flags)
 {
     if (clock != CLOCK_REALTIME && clock != CLOCK_MONOTONIC)
@@ -218,7 +232,7 @@ uint64_t sys_clock_nanosleep(uint64_t clock, uint64_t flags)
         return ERR(EINVAL);
     uint64_t ns = ts[0] * 1000000000ull + ts[1];
     if (flags & TIMER_ABSTIME) {
-        uint64_t now = now_ns();
+        uint64_t now = clock_ns(clock);
         if (ns <= now)
             return 0;
         ns -= now;

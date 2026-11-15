@@ -32,6 +32,7 @@ defaultTargets = [
   "handoff_gen",
   "callout_gen",
   "tick_gen",
+  "epoch_gen",
   "frame_gen",
   "share_gen",
   "boot_alloc_gen",
@@ -582,6 +583,8 @@ roots = [
   "time.callout_step",
   "time.callout_thm",
   "time.callout_tso",
+  "time.epoch",
+  "time.epoch_gen",
   "time.handoff",
   "time.tick",
   "time.tick_gen",
@@ -621,6 +624,11 @@ root = "time.callout_gen"
 name = "tick_gen"
 srcDir = "."
 root = "time.tick_gen"
+
+[[lean_exe]]
+name = "epoch_gen"
+srcDir = "."
+root = "time.epoch_gen"
 
 [[lean_exe]]
 name = "intr_gen"

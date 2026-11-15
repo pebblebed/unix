@@ -228,6 +228,10 @@ chosen it is recorded here, with how it was obtained.
                  every store buffer flushes ("Memory model"
                  below; scheduler/INVARIANTS.md, schedule_fair_tso)
   COUNTER_SKEW   unbound
+  RTC_UIP_MAX    unbound (the MC146818's data sheet gives the
+                 update-in-progress window; not measured here): how
+                 long hal/rtc.c's boot read may wait for UIP to
+                 clear, once, at boot, with interrupts masked
   COPY_STEPS     8 (hal/uaccess.lean): a raw copy of n bytes ends
                  within n + COPY_STEPS instructions and iterations,
                  a landed fault included
@@ -616,6 +620,28 @@ establishes is taken as an axiom by everything that runs after it.
     register through it is not cached and reaches the device in
     program order with the next. The legacy PICs stay masked, so a
     line arrives through the I/O APIC or not at all.
+  hal/rtc.c. The CMOS real-time clock is an MC146818 at I/O ports
+    0x70 (index) and 0x71 (data): registers 0x00, 0x02, 0x04, 0x07,
+    0x08 and 0x09 hold the seconds, minutes, hours, day of the month,
+    month and year of the century of UTC, in BCD unless bit 2 of
+    register 0x0B is set, the hours 12-hour with bit 7 the afternoon
+    unless its bit 1 is set; bit 7 of register 0x0A (UIP) is set from
+    at most RTC_UIP_MAX before each second's update until it ends, and
+    while it is clear no field changes before it is set again. So
+    six fields read after UIP is seen clear are of one second unless
+    an update began among the reads, and two such readings that agree
+    are of one second. The century is 2000 (no register is read for
+    it). rtc_read_epoch's loop ends: the clock updates once a second,
+    so readings disagree only across an update, and the UIP wait ends
+    within RTC_UIP_MAX. It runs once, from start_kernel on the boot
+    CPU with interrupts masked, before smp_start, so no other CPU
+    touches the ports; bit 7 of the index (the NMI mask) is left
+    clear. Its result, epoch_seconds of the bytes (time/epoch.c,
+    emitted from time/epoch.lean: POSIX's seconds of a valid date of
+    2000 to 2099, `epoch_calendar`), is stored in boot_epoch, which
+    nothing writes again; the other CPUs, started after, read it as
+    written (the startup IPIs follow the store in program order on
+    the boot CPU, and x86 orders stores; trusted with hal/smp.c).
   hal/vga.c. Physical 0xB8000 is an 80x25 array of (character,
     attribute) byte pairs that the text-mode display shows; ports
     0x3D4/0x3D5 are the CRT controller's index and data registers.

@@ -28,6 +28,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/serial.o \
         arch/$(ARCH)/hal/keyboard.o \
         arch/$(ARCH)/hal/ioapic.o \
+        arch/$(ARCH)/hal/rtc.o \
         arch/$(ARCH)/hal/vga.o \
         devices/console/printk.o \
         devices/console/console_io.o \
@@ -67,6 +68,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         lib/string.o \
         lib/strstr.o \
         time/tick.o \
+        time/epoch.o \
         time/callout.o \
         time/callout_glue.o \
         time/handoff.o \
@@ -287,8 +289,8 @@ gen-lib: lean | gen-scheduler
 lib/string.c: gen-lib ;
 
 gen-time: lean | gen-lib
-	+$(GEN) -C time handoff.c callout.c tick.c check
-time/handoff.c time/callout.c time/tick.c: gen-time ;
+	+$(GEN) -C time handoff.c callout.c tick.c epoch.c check
+time/handoff.c time/callout.c time/tick.c time/epoch.c: gen-time ;
 
 gen-memory_management: lean | gen-time
 	+$(GEN) -C memory_management page_alloc/frame.c page_alloc/share.c slab_alloc/slab.c boot_alloc.c check

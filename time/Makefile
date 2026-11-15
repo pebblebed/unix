@@ -1,6 +1,7 @@
 # Lockstep build for the time directory's proved modules: the handoff
 # (handoff.lean -> handoff.c), the callouts (callout.lean ->
-# callout.c) and the tick stub's bookkeeping (tick.lean -> tick.c).
+# callout.c), the tick stub's bookkeeping (tick.lean -> tick.c) and
+# the epoch's arithmetic (epoch.lean -> epoch.c).
 # callout_glue.c is trusted C, built by the root Makefile's pattern
 # rule.
 ROOT   := ..
@@ -14,8 +15,9 @@ include $(ROOT)/mk/flags.mk
 GEN  := $(ROOT)/.lake/build/bin/handoff_gen
 CGEN := $(ROOT)/.lake/build/bin/callout_gen
 TGEN := $(ROOT)/.lake/build/bin/tick_gen
+EGEN := $(ROOT)/.lake/build/bin/epoch_gen
 
-all: handoff.o callout.o tick.o
+all: handoff.o callout.o tick.o epoch.o
 
 CALLOUT_LEAN := callout_cap.lean callout_bound.lean $(ROOT)/threads/threads_max.lean $(ROOT)/model/Frame.lean \
         callout.lean callout_inv.lean callout_list.lean callout_step.lean callout_loc.lean \
@@ -45,6 +47,12 @@ $(TGEN): tick.lean tick_gen.lean $(MODEL_LEAN)
 tick.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@
 
+$(EGEN): epoch.lean epoch_gen.lean $(ROOT)/model/Seq.lean $(MODEL_LEAN)
+	cd $(ROOT) && $(LAKE) build epoch_gen
+
+epoch.c: $(EGEN)
+	$(EGEN) > $@.tmp && mv $@.tmp $@
+
 handoff.o: handoff.c handoff.h handoff_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -54,15 +62,20 @@ callout.o: callout.c callout.h callout_prims.h
 tick.o: tick.c tick.h tick_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(GEN) $(CGEN) $(TGEN)
+epoch.o: epoch.c epoch.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+check: $(GEN) $(CGEN) $(TGEN) $(EGEN)
 	$(GEN) | diff -u handoff.c -
 	@echo "handoff.c matches handoff.lean"
 	$(CGEN) | diff -u callout.c -
 	@echo "callout.c matches callout.lean"
 	$(TGEN) | diff -u tick.c -
 	@echo "tick.c matches tick.lean"
+	$(EGEN) | diff -u epoch.c -
+	@echo "epoch.c matches epoch.lean"
 
 clean:
-	rm -f handoff.o handoff.c.tmp callout.o callout.c.tmp tick.o tick.c.tmp
+	rm -f handoff.o handoff.c.tmp callout.o callout.c.tmp tick.o tick.c.tmp epoch.o epoch.c.tmp
 
 .PHONY: all check clean
