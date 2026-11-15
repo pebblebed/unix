@@ -5961,8 +5961,9 @@ register dump inside its lines 16 and 17 ("< t: write to a
 re[    2.508578] RBP: 0000000000000000 R08: 5e57544d484aff64 R09:
 8080808080808080"), and agreed on the second.
 (n1g, smaller model; taken, 2026-11-15)
-n1g DONE, 2026-11-15 (COMMIT_HASH; its gate: make with no warning
-and every "matches" line, the boot and differential tests PASS).
+n1g DONE, 2026-11-15 (00e2040, the emitted C in the two after
+it; its gate: make with no warning and every "matches" line, the
+boot and differential tests PASS, again after n1e's rebase).
 getrandom's bytes come from ChaCha20 under fast key erasure, keyed
 from RDSEED. Where it lives: random/, a directory of its own (a
 kernel service with a lock and state, not a routine of lib/), in a
@@ -6027,7 +6028,7 @@ harness's -cpu did not change. The flags, chosen: checked first in
 the dispatcher (the getrandom arm's condition now has the flags
 below GRND_FLAGS_END = 6 of the low 32 bits, the same instruction
 count, so no pc moved there; a new last case returns EINVAL, three
-instructions before ENOSYS), then EFAULT, then the bytes; seeded
+instructions before ENOSYS, after n1e's arm), then EFAULT, then the bytes; seeded
 before any user program, so no flag waits and none is EAGAIN, the
 reference kernel's answers once ready. Without RDSEED and RDRAND
 the answers are the same and the boot warns: a divergence in
