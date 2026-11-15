@@ -5542,7 +5542,8 @@ count is a natural number. An emitted word wraps, and the
 comparison is then wrong only if the thread enrols a whole wrap of
 times between a walker's two reads: G8 states that as its
 assumption or bounds it. For the owner.
-w13 (larger model; cut by the coordinating session 2026-11-15 from
+w13 (taken, 2026-11-15; larger model; cut by the coordinating
+session 2026-11-15 from
 what w12 and w5 left owed). The walk's two unproved statements, of
 `prog`: E1's proof (lend_walk2_exact.lean's `Exact`, a seventh
 invariant by lend_walk2_hop.lean's method with `leave`'s lemma,
