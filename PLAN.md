@@ -6707,8 +6707,7 @@ CALLOUT_BATCH's value, the owner's.
 The gate, at each landing: `make` (every "matches" line, no warning),
 the boot test three times, the diff test; again after each rebase. No
 test differed between a first run and a second. The commits: ccb74ca
-(taken); 869151b (first landing); the second landing is the commit that
-carries this paragraph.
+(taken); 869151b (first landing); 773c8e0 (second landing).
 (X12d, larger model; X12a's "what is left" (1); not started) Step
 (iii) whole: thread_exit's exchange push in thread_life.lean and
 life2.lean and their families, about twenty-five modules; with it
