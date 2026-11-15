@@ -6175,7 +6175,8 @@ to 0c3b757: every wait's timeout a scheduling slice late.
 The commits: ff75381 (taken); 0108c8f (i), fac2d1f its PLAN lines;
 1a4ebf5 (ii); 0c3b757 (i) mended; 3a5cc30 the bound and (iii)'s
 simulator.
-(X12b, larger model; taken, 2026-11-15; cut 2026-11-15, the
+(X12b, larger model; taken, 2026-11-15, checkpoint 1 landed and the
+kernel's drain NOT yet switched, see below; cut 2026-11-15, the
 owner's order "the rest of
 X12", X12a's "what is left" (5), first half) The pass's drain in
 batches: the scheduler's pass takes at most DRAIN_BATCH threads off
@@ -6187,6 +6188,160 @@ THREADS_MAX. scheduler/whole2*.lean's program and its liveness
 passes the theorem names), SCHED_MAX n and PASS_MAX n restated,
 INTR_OFF_MAX n at n = 4 before and after. On whole2's simulators
 first. DRAIN_BATCH a named constant whose value the grain proposes.
+X12b, checkpoint 1, 2026-11-15 (the commits at the end; its gate
+whole on a first run: make with no warning and every "matches" line,
+the boot test three times and the differential test PASS). NOT
+DONE: the kernel's drain is
+unchanged. What landed is the batched drain as a program, its
+simulators, and its proofs as far as the pass's bound, the tick, the
+reschedule interrupt, x86-TSO and the queues' list facts, beside the
+second family; the emitted C switches when the rest is ported, and
+nothing was measured on a boot because no byte of the kernel moved.
+Said first because the grain asked for the change in the kernel: the
+proved boundary's program is `whole2.lean`, about sixty modules in
+scheduler/, threads/ and arch/x86_64/hal/ are built on its pcs, and
+ten new instructions in the drain move every one of them. That was
+not a day's in-place edit that could be landed whole, so it is done
+as the second family was made beside the first: expand, port,
+contract. No sorry, no axiom, no emitted byte changed, no trusted C
+touched.
+The design. A pass's drain (`wakelist_drain`): rst = xchg(rest, 0);
+if none, cur = xchg(head, 0), else cur = rst; at most DRAIN_BATCH
+trips of the old loop, counted; xchg(rest, cur); if (cur != 0 ||
+rst != 0) wakelist_rearm(). The remainder is a word of the CPU's
+block that only its drain reads or writes (`wake_rest`; in the model
+a second word of the heads' array, at the CPU's index plus MAX_CPUS,
+so a remainder is a wake list like any other to every invariant).
+How a later pass comes: `wakelist_rearm`, the reschedule interrupt to
+this CPU (smp_send_resched(this_ccb()); trusted, its axiom line owed
+at the switch). It is latched while the pass is masked and taken
+when the thread switched to unmasks, so the batches are separated by
+an unmasked window and the next pass is not a tick away. Not
+need-resched: schedule clears it after its drain (loop.lean, which
+this grain does not edit). And the call's test is not "a remainder
+is left" alone: found on the interrupt's simulator, not on the
+program's. A pass that begins with a remainder does not look at its
+list, so a thread pushed before it is still listed when it ends, the
+push's own request already spent by this pass; with the remainder
+run out exactly, nothing would ask again, and the thread would wait
+for the tick: true in every model (the model's CPU passes for ever)
+and late in the kernel, X12a's kind. So: a remainder left, or a
+remainder found. The cost is one pass more per run of remainders.
+DRAIN_BATCH, proposed: 16, the owner's to change. A pass's fixed
+part at n = 4 is 1 700 steps and a trip 253: sixteen trips are 4 048,
+the pass 5 748, a ninth of the head that is now the largest term
+(49 307), so a smaller batch buys nothing the bound shows; a larger
+one costs 253 a thread. Against it, how long a woken thread waits:
+T threads woken onto one CPU are runnable within ceil((T - 1) / 16)
++ ceil(T / 16) passes of it, 128 at the cap of 1 024 (each pass a
+switch, a run to the unmask and the interrupt), and a thread woken
+alone waits one pass as before. The program's value is 2 and stands
+in for it (eight threads to wake; sixteen would never leave a
+remainder there), compared by one decide.
+On the simulators first. scheduler/whole3_sim.py (whole2_sim.py's
+harness on the 249-instruction program): every check of the second
+family's held on it (chains, owners, the relation with loop.lean's
+program in lockstep, the queues' second links, the ranking with the
+trips counted by the batch), and, new: a drain makes at most BATCH
+threads runnable, stores a remainder only into an empty word, holds
+no chain outside the drain, asks for a pass only with a remainder
+left or found, and every listed thread is made runnable within
+PASSES_MAX(T, BATCH) = ceil((T - 1) / BATCH) + ceil(T / BATCH)
+passes of its list's CPU. Forty runs, a storm of wakes onto one
+CPU's list every other run: 5 615 passes, 990 threads made
+runnable, 88 passes left a remainder (the longest 6 of 8), a listed
+thread runnable within 5 passes of a bound of 8. A run in which no
+pass leaves a remainder fails. loop_irq3_sim.py (the tick and the
+reschedule interrupt, the drain's own call a clock's start): 850
+pushes answered, the slowest in 265 awaited steps, 10 by the drain's
+own call; whole3_d_sim.py, loop_tso3_sim.py (x86-TSO: 20 162
+flushes) and whole3_rq_sim.py (the requeue beside): every check
+held.
+Proved (scheduler/, new modules, the second family's untouched).
+wakebatch.lean: the wake list's own program with the batched drain,
+any number of CPUs; `chains_separate`, `waking_in_flight`,
+`drain_pops_head`, `pending_has_linker` as wakelist.lean has them,
+with remainders among the lists; `rest_empty` (inside its drain a
+CPU's remainder word is empty, so the store that leaves a remainder
+overwrites no thread); `Inv.take` (either exchange) and `Inv.leave`.
+whole3.lean: the loop with the real bodies and this drain, 249
+instructions, `drain_is` (it is wakebatch.lean's statement).
+whole3_w.lean: the wake lists' invariant in the loop, `JW`, with
+`Lists.leave`, `WC.rz`, `WC.dlt` (a push's destination is a CPU's
+list), `JW.takeRestStep`, `JW.leaveStep`. whole3_j.lean: the run
+queues' invariant. whole3_r.lean: `rel_reach`, the loop with this
+drain refines loop.lean's program (the ten new instructions
+stutter), so whole3_thm.lean's conservation theorems
+(`context_running`, `owner_unique`, `idle_honest`, ...) hold of it.
+whole3_cap.lean: lists, remainders and chains within THREADS_MAX.
+whole3_live.lean: `schedule_bounded`, a pass from its entry within
+SCHED_MAX n = DRAIN_BATCH * (41 + 53 n) + 428 + 318 n awaited steps,
+and `drain_bounded`, DRAIN_MAX n = DRAIN_BATCH * (41 + 53 n) + 11:
+THREADS_MAX in neither (whole2_live.lean's: THREADS_MAX * (40 + 53
+n) + 419 + 318 n). The ranking counts the drain's trips by the
+count, not by the chain. `drain_takes_rest`, `drain_takes`,
+`drain_leaves`, `drained`.
+The second family's modules over it, each by whole3_renum.py's map
+and its compile errors, statements unchanged but for the pcs:
+whole3_live_tso.lean and loop_tso3.lean (x86-TSO: the pass's bound
+and the refinement with store buffers; the switch's window is pcs 63
+to 70), loop_irq3.lean (the tick), root_live3.lean and
+root_fair3.lean (the run queues' liveness), whole3_dw, _d, _df, _jf,
+_rf, _qa, _qp, _qs, _q (the requeue's and the doubly linked queues'
+facts), wakebatch_cap.lean and wakebatch_irq.lean. loop_ipi3.lean is
+restated, not ported: the discipline `resched` gains the drain's own
+call as a start of the clock (`rearms`, pc 116), and `listed_sent`
+says that while a CPU has a thread on its list or as its remainder
+its clock is running or it is inside its drain (`covered`, pcs 71 to
+116; loop_ipi2's said the clock is running, false here between the
+exchange and the call), by a new invariant `KI` with a table of the
+writes of the heads (`whead_step`); `listed_enter_bounded` then
+needs the CPU outside its drain.
+arch/x86_64/hal/intr_off_max_batch.lean: `INTR_OFF_MAX_B n`,
+intr_off_max.lean's definition with that pass, `pass_b`,
+`chain_bounded_b`, and the figures: INTR_OFF_MAX 4 = 309 183 before
+(the pass 259 745), `intr_off_max_b_4` = 55 192 after (the pass
+5 754, `pass_max_b_4`). The largest term is then the head, 49 307
+(`head_max_4`): sleep_ticks behind four tenures of the callout
+lock, X12c's.
+Refuted and restated. (1) The brief's liveness, "every listed
+thread is made runnable within a number of passes the theorem
+names": true on executions with the number above, NOT PROVED. The
+second family had no such theorem to restate: its `drain_takes`,
+`drained` and `chain_out` said a pass empties what it took, which
+is false here by design. Restated as the strongest true statements
+of the same form: `drained` (a thread leaves a drainer's chain
+RUNNABLE and queued, or as the remainder) with `drain_leaves`. The
+theorem owed is a ranking in passes over `JW`'s witness: a thread at
+place i of the remainder or the chain waits i / BATCH more passes'
+starts; one on the list, the remainder's passes and then at most
+ceil(T / BATCH). root_live2 and root_fair2 are of the run queues,
+not of the wake lists; their twins are owed with the tick's. (2)
+"SCHED_MAX n, DRAIN_MAX n and PASS_MAX n without THREADS_MAX": done
+for the third family's program; the kernel's Constants keep the
+second family's until the switch, and say so.
+Trusted, when the C is switched (none now): `wakelist_rearm` in
+wakelist_prims.h; the field `wake_rest` in the CCB's owner-written
+part; DRAIN_BATCH in wakelist.h against the model's 2.
+What is left, in order. (a) The third family's remaining twins:
+whole3_ql, _qt, _qv, _qf (the last list facts). whole2_ql.lean has
+a second copy of the pass's ranking, over the requeue's CPUs too,
+and its port stops at 37 errors, each the batch's count where the
+chain's length was: whole3_live.lean's ranking is the pattern. (b)
+wakebatch's x86-TSO modules (wakelist_tso's port failed where the
+remainder's exchange meets the buffer's argument and was withdrawn;
+wakelist_tso_irq's follows it) and hal/stub_post.lean's twin. (c)
+The liveness in passes. (d) The programs built on whole2's text:
+threads/life2* and arch/x86_64/hal/fpu_loop*, fpu_defer*, fpu_life*,
+masked_ends: in place, at the switch. (e) The switch: wakelist.c
+from wakebatch_gen.lean with its "matches" line, the three trusted
+lines, intr_off_max.lean's PASS_MAX on whole3_live's, the Constants
+and Guarantees.lean's row, the second family deleted. (f) The
+measurement on a boot (the sleeper's rounds, a storm of wakes onto
+one CPU), which is of the switched kernel and so not made here.
+README.md's map has no line for the third family: not this grain's
+file to edit.
+The commits: XXXXXXX.
 (X12c, larger model; taken, 2026-11-15; the same order, second half;
 after X12b, or beside it when a larger-model slot is free) The
 callout list's walk

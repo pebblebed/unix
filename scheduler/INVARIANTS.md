@@ -503,6 +503,63 @@ within the cap (`LH_len`, by `twelve_capped`). The theorems are
 still of the program with twelve records; the bound's expression is
 the kernel's.
 
+The drain in batches (PLAN.md, X12b; NOT YET THE KERNEL'S: the
+emitted wakelist.c is still the whole-list drain above, and what
+follows is proved of the program that replaces it, beside it, until
+every module that states a guarantee of the loop has its twin). A
+pass takes the remainder its CPU's last pass left, or its list when
+there is none, makes at most DRAIN_BATCH threads of that chain
+runnable, leaves the rest as the remainder and asks for another
+pass (the reschedule interrupt to itself, latched while the pass is
+masked: wakelist_rearm) when a remainder is left or the pass began
+with one and so did not look at its list. Proved, of the wake
+list's own program for any number of CPUs (wakebatch.lean) and of
+the scheduler's whole loop on at most NCPU (whole3.lean and the
+second family's modules of the same names over it: whole3_w, _j, _r,
+_thm, _cap, _live, _live_tso, _dw, _d, _df, _jf, _rf, _qa, _qp, _qs,
+_q, loop_irq3, loop_ipi3, loop_tso3, root_live3, root_fair3;
+whole3_renum.py is the map from whole2's pcs):
+  a remainder is a wake list like any other: the lists, the
+    remainders and the drainers' chains are duplicate-free and
+    pairwise disjoint, a WAKING thread is on exactly one of them or
+    with its waker, and the store that leaves a remainder is to an
+    empty word (wakebatch.lean: `chains_separate`,
+    `waking_in_flight`, `rest_empty`; whole3_w.lean: `JW`, `WC.rz`,
+    `JW.leaveStep`);
+  the loop with this drain refines loop.lean's program, so the
+    conservation theorems hold of it (whole3_r.lean, `rel_reach`;
+    whole3_thm.lean);
+  a pass is over within SCHED_MAX n = DRAIN_BATCH * (41 + 53 n) +
+    428 + 318 n awaited steps, and its drain within DRAIN_MAX n =
+    DRAIN_BATCH * (41 + 53 n) + 11 (whole3_live.lean,
+    `schedule_bounded`, `drain_bounded`): THREADS_MAX is in neither.
+    The program's batch is 2 and stands in for the kernel's
+    DRAIN_BATCH, compared by one `decide` (`batch_le`);
+  a thread leaves a drainer's chain RUNNABLE and queued, or with
+    the rest of the chain as the remainder (whole3_live.lean,
+    `drained`, `drain_leaves`);
+  while a CPU has a thread on its list or as its remainder, its
+    reschedule clock is running or it is inside its drain, the
+    drain's own call a start of the clock (loop_ipi3.lean,
+    `listed_sent`), and from outside the drain it enters a pass
+    within SCHED_MAX n + IPI + WORK n + 1 awaited steps
+    (`listed_enter_bounded`): that a pass comes, not yet that the
+    thread is taken by it.
+Not proved: that a listed thread is made runnable, and within how
+many passes. On executions it is within ceil((T - 1) / DRAIN_BATCH)
++ ceil(T / DRAIN_BATCH) passes of its list's CPU, T the threads
+that can be listed (whole3_sim.py, `PASSES_MAX`): the remainder at
+its push first, then the list it is on, a batch a pass. Owed with
+it: the third family's last list-fact modules (the twins of
+whole2_ql, _qt, _qv, _qf), the batched wake list's x86-TSO modules
+(wakelist_tso and wakelist_tso_irq's twins; wakebatch_cap and
+wakebatch_irq are made) with arch/x86_64/hal/stub_post.lean's, and
+the programs built on whole2's (threads/life2*, arch/x86_64/hal/
+fpu_loop*, fpu_defer*, fpu_life*, masked_ends).
+Their simulators run on the batched program and hold
+(whole3_d_sim.py, loop_irq3_sim.py, loop_tso3_sim.py,
+whole3_rq_sim.py).
+
 The requeue is not masked. The sleep-queue lock is taken unmasked,
 so no trip of a requeue or a wake is inside a masked stretch of its
 own CPU. Before 2026-11-15 a masked stretch met them as the holder

@@ -2282,6 +2282,16 @@ Lean
   missing clauses show in minutes; a race shows only with the stalls
   (the sleep queue's stale kick was unreachable without them).
   scheduler/sleepq_sim.py is the sleep queue's;
+  scheduler/whole3_sim.py is the loop with the drain in batches
+  (PLAN.md, X12b), whole2_sim.py's harness and checks on that
+  program with the batches' own (a remainder stored only into an
+  empty word; a listed thread runnable within `PASSES_MAX` passes),
+  about 10 min, last lines "40 runs, 249 instructions, ... every
+  check held" and "batches of 2: ... a listed thread runnable
+  within 5 passes (bound 8)"; it fails if no pass left a remainder.
+  Its companions are whole3_d_sim.py, loop_irq3_sim.py,
+  loop_tso3_sim.py and whole3_rq_sim.py, the second family's four
+  on the same program.
   scheduler/whole2_d_sim.py is the loop's list facts (whole2_d's
   `JD`), about 40 s, last line "40 runs: mirror, ... held after
   every step"; scheduler/whole2_rq_sim.py is the requeue beside the
@@ -2439,6 +2449,59 @@ Lean
   textual rename of a prefix (`rk S` to `rk S D`) also rewrites
   every name that ends in it (`ark_out S`): do the longer names
   first or check for the doubled argument.
+- A proved program many families are built on, changed: do not edit
+  it in place. scheduler/whole2.lean's drain gained ten instructions
+  (PLAN.md, X12b) and sixty modules in three directories name its
+  pcs; an in-place edit has no state between "everything compiles"
+  and the tree as it was, so nothing could land for days. Make the
+  changed program a twin beside it (whole3.lean), port the modules
+  one at a time by a script that maps the pcs and renames the family
+  (scheduler/whole3_renum.py: `port SRC DST`), and switch the emitted
+  C when every module that states a guarantee has its twin. Each twin
+  is a whole proof of what it states and lands. Twenty-two modules
+  went through in an afternoon, fourteen of them with no hand edit
+  at all. What the script must be told, found by the first compile
+  each time: the abstract program's own pcs beside the real ones
+  (`EVERY`: anything compared with `phi`, the abstract CPU's pc);
+  that a pc with two meanings splits (the old exchange at 70 was
+  also the pass's entry: the modules about reaching the pass keep
+  70, `ENTRY70`); lists of pcs by kind, which need the new ones
+  added (the stutter list, the table of instructions that write no
+  link); and the two windows of per-pc cases around the change
+  (a helper that inserts the same bullets under each family's macro
+  names). A second invariant the change needs is cheapest folded
+  into a structure the family already threads (the remainder's
+  empty word into the per-CPU `WC`, the ids into the callers'
+  hypothesis `FreshW`), not added as a new hypothesis of the step
+  theorem that every module downstream must then supply.
+- A loop that does a fixed amount and leaves the rest must ask for
+  the next pass itself, and when it asks is found on the simulator
+  of what brings a pass, not of the program. The model's CPU passes
+  for ever, so any drain that keeps its remainder is live in every
+  model. In the kernel the scheduler clears need-resched after its
+  drain: a pass that begins with a remainder never looks at its
+  list, a push that came before it has had its one request spent,
+  and if the remainder runs out exactly nothing asks again until
+  the tick. scheduler/loop_irq3_sim.py's clock (a CPU with a thread
+  listed has a pass coming, or is inside its drain and about to ask)
+  refuted "ask when a remainder is left" in its first run; the test
+  is "left, or found".
+- A full `make` in the background owns .lake for hours on a cloud
+  container, and two lake processes must not run at once. To iterate
+  on new modules meanwhile, compile them with `lean -o` into a
+  scratch directory that mirrors the package (`o/scheduler/X.olean`),
+  the built oleans symlinked in beside them, and put that directory
+  first in LEAN_PATH: Lean takes a package's modules from the first
+  path entry that has the package's directory, so the scratch
+  directory must hold all of them.
+  And do not pull under the running make: it has read the old
+  Makefile's list of objects, compiles the new sources, and its
+  link fails on their symbols ("undefined symbol: strstr"); the
+  proofs it built stand, and the next make links.
+- A branch on a Bool `||` of two tests leaves `(a != 0 || b != 0) =
+  true` after the step's simp, and `simp only [ha, hb, bne_iff_ne,
+  ...]` makes no progress on it: give it `Bool.or_eq_true` (and
+  `Bool.and_eq_true` for `&&`) first.
 - A ranking for a goal several CPUs race to (a barging lock's wake)
   is the least rank among the candidates, and the least needs no
   computing: `M s m` is "some candidate's rank is within m", the

@@ -80,11 +80,12 @@ all: intr.o fpu.c uaccess_site.S entry.S sigframe.o uaccess_fixup.o uaccess_wrap
 
 STUBS  := stub_line.lean stub_post.lean timer_stub.lean resched_stub.lean serial_stub.lean \
           keyboard_stub.lean spurious_stub.lean stub_max.lean \
-          masked_ends.lean intr_off_max.lean
+          masked_ends.lean intr_off_max.lean intr_off_max_batch.lean
 
 # The stubs' bounds: proofs only, no file written.
 stubs: $(STUBS)
-	cd $(ROOT) && $(LAKE) build arch.x86_64.hal.stub_max arch.x86_64.hal.intr_off_max
+	cd $(ROOT) && $(LAKE) build arch.x86_64.hal.stub_max arch.x86_64.hal.intr_off_max \
+	  arch.x86_64.hal.intr_off_max_batch
 
 $(GEN): intr.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build intr_gen

@@ -112,6 +112,7 @@ roots = [
   "arch.x86_64.hal.stub_max",
   "arch.x86_64.hal.masked_ends",
   "arch.x86_64.hal.intr_off_max",
+  "arch.x86_64.hal.intr_off_max_batch",
 ]
 
 [[lean_exe]]
@@ -422,6 +423,32 @@ roots = [
   "scheduler.sleepq_w2",
   "scheduler.sleepq_w3",
   "scheduler.sleepq_wakers",
+  "scheduler.wakebatch",
+  "scheduler.wakebatch_cap",
+  "scheduler.wakebatch_gen",
+  "scheduler.wakebatch_irq",
+  "scheduler.whole3",
+  "scheduler.whole3_w",
+  "scheduler.whole3_j",
+  "scheduler.whole3_r",
+  "scheduler.whole3_thm",
+  "scheduler.whole3_cap",
+  "scheduler.whole3_live",
+  "scheduler.whole3_live_tso",
+  "scheduler.whole3_dw",
+  "scheduler.whole3_d",
+  "scheduler.whole3_df",
+  "scheduler.whole3_jf",
+  "scheduler.whole3_rf",
+  "scheduler.whole3_qa",
+  "scheduler.whole3_qp",
+  "scheduler.whole3_qs",
+  "scheduler.whole3_q",
+  "scheduler.loop_irq3",
+  "scheduler.loop_ipi3",
+  "scheduler.loop_tso3",
+  "scheduler.root_live3",
+  "scheduler.root_fair3",
   "scheduler.wakelist",
   "scheduler.wakelist_cap",
   "scheduler.wakelist_gen",
@@ -684,6 +711,11 @@ root = "threads.thread_alloc_gen"
 name = "wakelist_gen"
 srcDir = "."
 root = "scheduler.wakelist_gen"
+
+[[lean_exe]]
+name = "wakebatch_gen"
+srcDir = "."
+root = "scheduler.wakebatch_gen"
 
 [[lean_exe]]
 name = "runqueue_gen"
