@@ -18,8 +18,14 @@
  * USER_MMAP_TOP, the page below the stack's guard. brk grows the heap
  * by whole pages of zeroed frames, writable, up to USER_BRK_MAX
  * bytes, and shrinks it by unmapping; mmap hands out pages downward
- * from mmap_next, never reusing an address (USER_MMAP_MAX pages in
- * all), so a munmap frees frames and leaves a hole. Both are under
+ * from mmap_next, never reusing an address, so a munmap frees frames
+ * and leaves a hole. The area ends at the heap's ceiling (brk_start
+ * + USER_BRK_MAX): a reservation (PROT_NONE) costs addresses and no
+ * frames and is bounded by that alone; a mapping with a permission
+ * also counts in USER_MMAP_MAX. MAP_FIXED hands out no address: it
+ * is taken only where every page is already the caller's, reserved
+ * or mapped by mmap (PLAN.md, n1a's Q5), and replaces what is there
+ * with zeroed frames or with a reservation. Both are under
  * the space's lock through the vm calls; the counters are the
  * group's and are read and written by one thread at a time because
  * every mapper takes the lock first. A thread group's threads share
@@ -57,7 +63,8 @@
 /* The heap's bound and the mmap area's (proc/proc.h has the
  * layout). */
 #define USER_BRK_MAX   (64ull << 20)                        /* bytes of heap */
-#define USER_MMAP_MAX  (65536ull)                           /* pages ever mapped: 256 MB */
+#define USER_MMAP_MAX  (65536ull)                           /* pages ever given frames by mmap
+                                                               without MAP_FIXED: 256 MB */
 
 #define TICK_NS ((uint64_t)TICK_MS * 1000000ull)
 
@@ -413,6 +420,40 @@ static bool map_zero_pages(struct space *S, uintptr_t va, uint64_t n, uint64_t p
     return true;
 }
 
+/* n zeroed frames, chained through frame->vnext (each is the
+ * caller's alone, so the word is its own to write), or FRAME_NONE
+ * with none kept. For a replacement that must not fail half way:
+ * the frames are had before anything is unmapped. */
+static struct frame *zero_frames(uint64_t n)
+{
+    struct frame *chain = FRAME_NONE;
+    for (uint64_t i = 0; i < n; i++) {
+        struct frame *f = frame_alloc(FRAME_OWNER_USER);
+        if (f == FRAME_NONE) {
+            while (chain != FRAME_NONE) {
+                struct frame *next = chain->vnext;
+                frame_drop(chain);
+                chain = next;
+            }
+            return FRAME_NONE;
+        }
+        memset(frame_virt(f), 0, FRAME_SIZE);
+        f->vnext = chain;
+        chain = f;
+    }
+    return chain;
+}
+
+/* Map the n frames of chain at the n unmapped pages from va. */
+static void map_frames(struct space *S, uintptr_t va, uint64_t n, struct frame *chain, uint64_t prot)
+{
+    for (uint64_t i = 0; i < n; i++) {
+        struct frame *next = chain->vnext;
+        space_map(S, va + i * PAGE_SIZE, chain, prot);
+        chain = next;
+    }
+}
+
 /* Unmap whatever is mapped in [va, va + n pages) and give up the
  * frames: vm's, which knows a shared frame from the space's own
  * (vm/space.h, space_unmap_pages). */
@@ -482,6 +523,22 @@ static bool reserve_cut(struct proc *p, uint64_t a, uint64_t b)
     return true;
 }
 
+/* Whether, once [a, b) is cut out of the reservations, a slot is
+ * free for one more: so a reserve_cut of [a, b) and then a
+ * reserve_add succeed. */
+static bool reserve_room(const struct proc *p, uint64_t a, uint64_t b)
+{
+    uint64_t n = p->nreserve;
+    for (uint64_t i = 0; i < p->nreserve; i++) {
+        uint64_t s = p->reserve[i].start, e = p->reserve[i].end;
+        if (s < a && b < e)
+            n++;                                     /* split */
+        else if (a <= s && e <= b)
+            n--;                                     /* dropped */
+    }
+    return n < USER_RESERVE_MAX;
+}
+
 bool proc_mm_noaccess(struct proc *p, uint64_t addr)
 {
     adaptive_acquire(&p->mm_lock);
@@ -536,6 +593,75 @@ static uint64_t space_prot_of(uint64_t prot)
     return (prot & PROT_WRITE) ? SPACE_PROT_W : (prot & PROT_EXEC) ? SPACE_PROT_X : SPACE_PROT_R;
 }
 
+/* Whether every page of [a, b) is the caller's own: in the part of
+ * the mmap area mmap has handed out, [mmap_next, USER_MMAP_TOP), and
+ * reserved or mapped. Nothing else lies there (the heap is below the
+ * area's floor, the stack above its top), so a page that is neither
+ * is a hole a munmap left. */
+static bool mmap_own(struct proc *p, uint64_t a, uint64_t b)
+{
+    if (a < p->mmap_next || b > USER_MMAP_TOP)
+        return false;
+    for (uint64_t va = a; va < b; ) {
+        uint64_t i = reserve_find(p, va), prot;
+        if (i < p->nreserve) {
+            va = p->reserve[i].end;                  /* the reservation's pages at once */
+            continue;
+        }
+        if (space_lookup(p->space, va, &prot) == FRAME_NONE)
+            return false;
+        va += PAGE_SIZE;
+    }
+    return true;
+}
+
+/* mmap with MAP_FIXED (syscall/ABI.md): [a, a + n pages) must be the
+ * caller's own (mmap_own), or EINVAL with nothing changed, where Linux
+ * maps over anything. What is there goes, as Linux's replace does:
+ * the pages are unmapped (each mapping's reference to its frame given
+ * up) and the range is a reservation again (PROT_NONE) or mapped to n
+ * zeroed frames had before anything was unmapped, so a page reads
+ * zero at its first touch and a failure (ENOMEM: no frames, or no
+ * slot for the reservation) leaves the range as it was. No address
+ * is handed out: mmap_next and mmap_pages do not move. */
+static uint64_t mmap_fixed(uint64_t a, uint64_t n, uint64_t prot)
+{
+    if ((a & (PAGE_SIZE - 1)) != 0 || a >= USER_TOP || n > (USER_TOP - a) / PAGE_SIZE)
+        return ERR(EINVAL);
+    struct proc *p = mm_lock();
+    if (p == NULL)
+        return ERR(EPERM);
+    uint64_t b = a + n * PAGE_SIZE, ret = ERR(EINVAL);
+    if (!mmap_own(p, a, b))
+        goto out;
+    ret = ERR(ENOMEM);
+    if (prot == PROT_NONE) {
+        if (!reserve_room(p, a, b))
+            goto out;
+        reserve_cut(p, a, b);                        /* room: neither can fail */
+        unmap_pages(p->space, a, n);
+        reserve_add(p, a, b);
+    } else {
+        struct frame *chain = zero_frames(n);
+        if (chain == FRAME_NONE)
+            goto out;
+        if (!reserve_cut(p, a, b)) {
+            while (chain != FRAME_NONE) {
+                struct frame *next = chain->vnext;
+                frame_drop(chain);
+                chain = next;
+            }
+            goto out;
+        }
+        unmap_pages(p->space, a, n);
+        map_frames(p->space, a, n, chain, space_prot_of(prot));
+    }
+    ret = a;
+out:
+    mm_unlock(p);
+    return ret;
+}
+
 uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, uint64_t fd, uint64_t off)
 {
     if (len == 0 || (off & (PAGE_SIZE - 1)) != 0)
@@ -544,27 +670,32 @@ uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, ui
         return ERR(EBADF);                           /* no file is open yet (item 13): every fd is bad */
     if ((flags & MAP_SHARED) && (flags & MAP_PRIVATE))
         return ERR(EINVAL);
-    if (flags & MAP_FIXED)
-        return ERR(EINVAL);                          /* not yet (syscall/ABI.md) */
     if ((prot & PROT_WRITE) && (prot & PROT_EXEC))
         return ERR(EPERM);                           /* W^X, kept at the ABI (syscall/ABI.md) */
-    (void)addr; (void)fd;
+    if (len > USER_TOP)
+        return ERR(ENOMEM);                          /* more than the user half; page_up would wrap */
+    (void)fd;
     uint64_t pages = page_up(len) / PAGE_SIZE;
+    if (flags & MAP_FIXED)
+        return mmap_fixed(addr, pages, prot);
     struct proc *p = mm_lock();
     if (p == NULL)
         return ERR(EPERM);
     uint64_t ret = ERR(ENOMEM);
-    if (pages > USER_MMAP_MAX || p->mmap_pages + pages > USER_MMAP_MAX)
-        goto out;
+    uint64_t floor = p->brk_start + USER_BRK_MAX;    /* the heap's ceiling: the area's floor */
+    if (p->mmap_next < floor || pages > (p->mmap_next - floor) / PAGE_SIZE)
+        goto out;                                    /* the user half's addresses are spent */
     uint64_t va = p->mmap_next - pages * PAGE_SIZE;
     if (prot != PROT_NONE) {
+        if (pages > USER_MMAP_MAX || p->mmap_pages + pages > USER_MMAP_MAX)
+            goto out;
         if (!map_zero_pages(p->space, va, pages, space_prot_of(prot)))
             goto out;
+        p->mmap_pages += pages;
     } else if (!reserve_add(p, va, va + pages * PAGE_SIZE)) {
         goto out;                                    /* PROT_NONE: the addresses alone, no frames */
     }
     p->mmap_next = va;
-    p->mmap_pages += pages;
     ret = va;
 out:
     mm_unlock(p);
@@ -647,6 +778,17 @@ out:
     return ret;
 }
 
+/* madvise (syscall/ABI.md). Every page of the range mapped or
+ * reserved, or ENOMEM; as Linux, the advice is still taken for the
+ * pages that are. MADV_NORMAL and MADV_FREE are taken and nothing
+ * done. MADV_DONTNEED gives a mapped page's contents up: it reads
+ * zero afterwards, as a private anonymous page does on Linux, with
+ * its permission kept. Each run of mapped pages of one permission
+ * gets that many zeroed frames first, then is unmapped as one batch
+ * (each mapping's reference to its old frame given up: a frame a
+ * fork shares stays the other space's) and mapped to them; with no
+ * frames for a run, ENOMEM and the run as it was. A reserved page
+ * has no contents and stays reserved. */
 uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
 {
     if ((addr & (PAGE_SIZE - 1)) != 0 || addr >= USER_TOP || len > USER_TOP - addr)
@@ -656,16 +798,32 @@ uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
     struct proc *p = mm_lock();
     if (p == NULL)
         return ERR(EPERM);
-    uint64_t ret = 0;
-    for (uint64_t va = addr; va < addr + page_up(len); va += PAGE_SIZE) {
-        uint64_t prot;
-        if (space_lookup(p->space, va, &prot) == FRAME_NONE && reserve_find(p, va) == p->nreserve) {
-            ret = ERR(ENOMEM);                       /* Linux: a page of the range is not mapped */
-            break;
+    uint64_t ret = 0, end = addr + page_up(len);
+    for (uint64_t va = addr; va < end; ) {
+        uint64_t prot, cur;
+        if (space_lookup(p->space, va, &prot) == FRAME_NONE) {
+            if (reserve_find(p, va) == p->nreserve)
+                ret = ERR(ENOMEM);                   /* Linux: a page of the range is not mapped */
+            va += PAGE_SIZE;
+            continue;
         }
+        uint64_t n = 1;                              /* the run of mapped pages of this permission */
+        while (va + n * PAGE_SIZE < end && space_lookup(p->space, va + n * PAGE_SIZE, &cur) != FRAME_NONE &&
+               cur == prot)
+            n++;
+        if (advice == MADV_DONTNEED) {
+            struct frame *chain = zero_frames(n);
+            if (chain == FRAME_NONE) {
+                ret = ERR(ENOMEM);
+                break;
+            }
+            unmap_pages(p->space, va, n);
+            map_frames(p->space, va, n, chain, prot);
+        }
+        va += n * PAGE_SIZE;
     }
     mm_unlock(p);
-    return ret;                                      /* advice taken, nothing done (syscall/ABI.md) */
+    return ret;
 }
 
 /* --- The rest ------------------------------------------------------- */

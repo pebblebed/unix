@@ -89,7 +89,12 @@ checked by the dispatcher and kept, zeroed and futex-woken at the
 thread's exit. sys.c (item 12): the heap
 (brk) and the mmap area (anonymous, private; munmap, madvise,
 mprotect over space_protect, with the PROT_NONE reservations in a
-table of at most USER_RESERVE_MAX) of a group's user half, under
+table of at most USER_RESERVE_MAX, bounded by the area's addresses
+down to the heap's ceiling and not by USER_MMAP_MAX, which counts
+the pages mmap ever gave frames without MAP_FIXED; MAP_FIXED only
+inside the group's own reservations and mappings, so no address is
+handed out twice; madvise's DONTNEED replacing contents by zeroed
+frames) of a group's user half, under
 the group's mm_lock (class mm, concurrency/LOCKORDER: the counters,
 the table and each call's lookups and vm calls as one section, so
 the group's threads map one at a time), copied by fork; the

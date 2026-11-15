@@ -215,12 +215,26 @@ bodies):
                        fstat says a fifo, lseek ESPIPE
     mmap           9   anonymous and private only (a file is EBADF
                        until a memory object exists, item 9); the
-                       hint is ignored
-                       and MAP_FIXED is EINVAL; W+X is EPERM (W^X is
-                       kept at the ABI); PROT_NONE reserves addresses
+                       hint is ignored; W+X is EPERM (W^X is kept
+                       at the ABI); PROT_NONE reserves addresses
                        without frames (a reservation, at most
-                       USER_RESERVE_MAX per group); addresses are
-                       never reused
+                       USER_RESERVE_MAX per group), bounded only by
+                       the user half's addresses (the area ends at
+                       the heap's ceiling); a mapping with a
+                       permission takes zeroed frames at the call,
+                       USER_MMAP_MAX pages of them ever; addresses
+                       are never reused. MAP_FIXED only where every
+                       page of the range is the caller's own,
+                       reserved or mapped by its mmap, and EINVAL
+                       otherwise (a hole a munmap left, past a
+                       reservation's end into one, anywhere else),
+                       where Linux maps over anything (PLAN.md,
+                       n1a's Q5); what is there is replaced, by a
+                       reservation or by zeroed frames had before
+                       the old pages go (ENOMEM leaves the range as
+                       it was), so a page reads zero at its first
+                       touch, its frame taken at the call where
+                       Linux takes it at the touch
     mprotect      10   every page of the range mapped or reserved
                        (ENOMEM otherwise, nothing changed); a
                        reserved page given a permission gets a
@@ -284,10 +298,15 @@ bodies):
                        user half is EFAULT;
                        the count written so far on a fault
     sched_yield   24
-    madvise       28   MADV_NORMAL, DONTNEED and FREE accepted and
-                       not acted on (ENOMEM if a page of the range
-                       has no frame, which also refuses a PROT_NONE
-                       mapping); EINVAL otherwise
+    madvise       28   MADV_NORMAL, DONTNEED and FREE accepted;
+                       DONTNEED gives a mapped page's contents up,
+                       so it reads zero after with its permission
+                       kept (a fresh zeroed frame), as Linux's
+                       private anonymous pages; NORMAL and FREE do
+                       nothing; ENOMEM if a page of the range is
+                       neither mapped nor reserved, the advice still
+                       taken for the rest, as on Linux; EINVAL for
+                       any other advice
     nanosleep     35   rounded up to ticks of TICK_MS; EINTR when a
                        handler is run, noticed within two ticks;
                        restarted to its first deadline otherwise (a
@@ -453,6 +472,9 @@ exec closes the close-on-exec descriptors. Addresses: mmap hands out
 addresses
 downward and never reuses one, where Linux fills holes, so a
 program that compares addresses across a munmap sees a difference;
+MAP_FIXED, which names an address, is taken only inside the
+caller's own mappings and reservations, so the kernel never hands
+an address out twice (user/t_mmap.c);
 a fault on a reserved page is SEGV_ACCERR as on Linux, on a hole
 SEGV_MAPERR.
 
