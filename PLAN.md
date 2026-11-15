@@ -1988,8 +1988,9 @@ model (a size word and a pointer the program loads) and a grain of
 c13's size. (3) The tables' runs share the region allocator's pool
 of KVA_EXTENTS records with the stacks; a bound on live processes
 that keeps it from the panic is nobody's yet.
-(c20, larger model; cut by the coordinating session 2026-11-15 from
-c19's owed (3); FIRST, because it may be a panic a user program can
+(c20, taken, 2026-11-15; larger model; cut by the coordinating
+session 2026-11-15 from c19's owed (3); FIRST, because it may be a
+panic a user program can
 reach) The region allocator's record pool under the caps. A free
 that needs one more extent record than KVA_EXTENTS = 256 panics
 (vm/kva_region_prims.h). The runs are the kernel stacks' and, since
