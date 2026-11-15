@@ -892,8 +892,9 @@ while G8a proves it, or print turnstile.c from the proved FIFO
 again until G8a lands (lendlock.lean and its simulator staying as
 the model). Recommended: the second.
 RULED, 2026-11-15, 20:15 UTC: "Go back to the proved lock".
-(G8r, smaller model; that ruling) turnstile.c printed again from the
-program it was printed from before dbc22b7, whose invariants are
+(G8r, smaller model; that ruling; taken, 2026-11-15) turnstile.c
+printed again from the program it was printed from before dbc22b7,
+whose invariants are
 theorems, with everything of dbc22b7 that the emitted lock then no
 longer uses taken back out of the kernel (lend.c's callers,
 lend_changed's requeue, sched_enqueue_home's read of the lent
