@@ -743,6 +743,47 @@ establishes is taken as an axiom by everything that runs after it.
     with the array as input and a memory clobber, which keeps the
     compiler from dropping the stores as dead; registers and spilled
     temporaries the compiler made of them are not wiped.
+  devices/pci/pci.c and devices/pci/pci_prims.h (NEW 2026-11-15,
+    n1h). outw and outl write 16 and 32 bits to an I/O port, inw and
+    inl read them, each the one instruction, ordered with respect to
+    surrounding memory accesses as outb and inb are (Intel SDM: OUT,
+    IN). The machine's PCI host bridge implements configuration
+    mechanism 1 (PCI Local Bus 3.0, 3.2.2.3.2): a 32-bit write to port
+    0xCF8 of a word with bit 31 set, the bus in bits 23..16, the
+    device in 15..11, the function in 10..8 and the dword in 7..2
+    (bits 30..24 and 1..0 clear; the word is pci_cfg_addr,
+    devices/pci/pci.lean) selects that dword of that function's
+    configuration space, and until 0xCF8 is written again an access
+    of 1, 2 or 4 bytes at port 0xCFC plus k (k aligned to the size,
+    pci_cfg_port) reads or writes bytes k.. of the dword; a function
+    that is absent reads all ones and ignores writes. Of the space
+    (PCI 3.0, 6.1, 6.2.5, 6.7): the vendor id at 0x00 (0xFFFF none),
+    device 0x02, command 0x04 (bit 0 I/O and bit 1 memory decoding),
+    status 0x06 (bit 4 a capability list), class 0x0B, subclass 0x0A,
+    header type 0x0E (bits 6..0 the type, bit 7 of function 0 more
+    functions than 0), six BARs from 0x10 in type 0 and two in type 1,
+    the secondary bus at 0x19 in type 1, the capability pointer at
+    0x34 in types 0 and 1 (each entry an id byte then the next
+    entry's offset, low two bits reserved, below 0x40 ending it), the
+    interrupt line and pin at 0x3C and 0x3D as the firmware left
+    them. A BAR's bit 0 says I/O, bits 2..1 of a memory BAR its width
+    (00 32 bits, 10 64 bits with the next BAR its high word), and
+    with its decoding off a BAR written all ones reads back ones in
+    exactly its writable address bits, which are bits k and up of the
+    register (of the pair) for a region of 2^k bytes, an I/O BAR's
+    bits 16 and up possibly reading zero instead; the BAR's value
+    written back restores it. A device decodes nothing of a BAR while
+    its command register's decoding bits are clear, and clearing
+    them and setting them back has no other effect. pci_scan runs
+    once, from start_kernel on the boot CPU after smp_start and
+    before the first thread is created, while the other CPUs idle
+    and touch no PCI register; every access, then and after, is
+    under pci_cfg_lock, so an address write and its data access are
+    never separated by another CPU's. The table it writes is read
+    only by threads created after (x86 orders the boot CPU's stores,
+    the scan's before the thread's publication). It writes no register but the command
+    register (its other bits written back as read) and the BARs
+    (each written back), maps nothing and routes no interrupt.
   hal/vga.c. Physical 0xB8000 is an 80x25 array of (character,
     attribute) byte pairs that the text-mode display shows; ports
     0x3D4/0x3D5 are the CRT controller's index and data registers.

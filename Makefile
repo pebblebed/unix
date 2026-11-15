@@ -36,6 +36,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         devices/tty/tty.o \
         devices/tty/ldisc.o \
         devices/tty/tty_io.o \
+        devices/pci/pci.o \
+        devices/pci/pci_cfg.o \
         arch/$(ARCH)/hal/ctx.o \
         arch/$(ARCH)/hal/ctxinit.o \
         arch/$(ARCH)/hal/user.o \
@@ -322,8 +324,12 @@ gen-files: lean | gen-proc
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/ifs.c files/pipe.c files/fdcall.c files/vncall.c files/fdtab.c files/cwdcall.c files/fcntl.c \
   files/opencall.c files/pipe2call.c files/resolve.c files/pollscan.c: gen-files ;
 
+gen-pci: lean | gen-files
+	+$(GEN) -C devices/pci pci_cfg.c check
+devices/pci/pci_cfg.c: gen-pci ;
+
 GEN_DIRS := gen-hal gen-console gen-tty gen-concurrency gen-threads gen-scheduler gen-lib gen-time gen-random \
-            gen-memory_management gen-vm gen-syscall gen-proc gen-files
+            gen-memory_management gen-vm gen-syscall gen-proc gen-files gen-pci
 
 # The index of the root INVARIANTS.md's Guarantees (Guarantees.lean):
 # built after the kernel, so a cited theorem that changed breaks the

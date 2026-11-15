@@ -12,6 +12,11 @@ settle=3          # seconds to let the kernel boot before snapshotting
 settle_max=12     # seconds to wait for a line a case names, at most
 deadline=20       # seconds before a case is abandoned
 min_rounds=6      # kthread lines expected in the settle time
+# A virtio-net device at slot 4 of bus 0, for the PCI scan's line
+# (devices/pci; PLAN.md, n1h): this kernel's boot test only, no
+# backend (nothing drives it), the differential test's machine as it
+# was.
+net_dev="-device virtio-net-pci,addr=4"
 
 # boot <cmdline> [<pattern>] -> fills $serial and $vga. With a
 # pattern, the snapshot waits for a serial line that matches it, up to
@@ -40,7 +45,7 @@ boot() {
         sleep 1
         echo "quit"
     ) | (cd "$out" && qemu-system-x86_64 \
-            -cpu max -smp 4 -m 128M \
+            -cpu max -smp 4 -m 128M $net_dev \
             -kernel "$kernel" -initrd "$initrd" -append "$1" \
             -serial "file:$serial" \
             -monitor stdio \
@@ -78,7 +83,7 @@ boot_keys() {
         sleep 1
         echo "quit"
     ) | (cd "$out" && qemu-system-x86_64 \
-            -cpu max -smp 4 -m 128M \
+            -cpu max -smp 4 -m 128M $net_dev \
             -kernel "$kernel" -initrd "$initrd" -append "$cmdline" \
             -serial "file:$serial" \
             -monitor stdio \
@@ -182,6 +187,21 @@ expect serial "a user half is mapped, shot down and destroyed populated" grep -q
 expect serial "a narrowed page refuses the next write, a widened one takes it" grep -q "^vm: protect selftest ok, a written page narrowed to read-only refused the next write, widened to writable took one, and made executable refused one and still read$" "$serial"
 expect serial "no stale translation" sh -c "! grep -q 'stale' '$serial'"
 expect serial "smep and smap on" grep -q "^cpu: smep on, smap on$" "$serial"
+# PCI bus 0 (devices/pci; PLAN.md, n1h): the functions of QEMU's pc
+# machine that every boot has (the host bridge; the PIIX3 ISA bridge
+# with its IDE and ACPI functions; the standard VGA), then the
+# virtio-net device this harness adds at slot 4, its BARs and its
+# MSI-X and vendor-specific (virtio) capabilities. Addresses are the
+# firmware's and only shaped; sizes and offsets are the device's.
+# The default e1000 at slot 3 is listed and not checked: a QEMU
+# built without its user network has none.
+expect serial "pci: the host bridge" grep -q "^pci: 00:00.0 8086:1237 class 06.00 header 00 irq 0 pin 0$" "$serial"
+expect serial "pci: the ISA bridge, multi-function" grep -q "^pci: 00:01.0 8086:7000 class 06.01 header 80 " "$serial"
+expect serial "pci: its IDE function" grep -q "^pci: 00:01.1 8086:7010 class 01.01 header 00 irq [0-9]* pin [0-9]* bar4 io [0-9a-f]*/10$" "$serial"
+expect serial "pci: its ACPI function" grep -q "^pci: 00:01.3 8086:7113 class 06.80 header 00 " "$serial"
+expect serial "pci: the VGA" grep -q "^pci: 00:02.0 1234:1111 class 03.00 header 00 irq [0-9]* pin [0-9]* bar0 mem32 [0-9a-f]*000000/1000000 bar2 mem32 [0-9a-f]*000/1000$" "$serial"
+expect serial "pci: virtio-net, its BARs and capabilities" grep -q "^pci: 00:04.0 1af4:1000 class 02.00 header 00 irq [0-9]* pin 1 bar0 io [0-9a-f]*/20 bar1 mem32 [0-9a-f]*000/1000 bar4 mem64 [0-9a-f]*000/4000 msix 98 vendor 84 70 60 50 40$" "$serial"
+expect serial "pci: bus 0 scanned" grep -q "^pci: bus 0 scanned, [6-9] functions$" "$serial"
 expect serial "the i/o apic is mapped" grep -q "^ioapic: id [0-9]*, version [0-9a-f]*, [0-9]* lines, at ffff8080" "$serial"
 # The vmtest thread routes both lines to the CPU it is on and prints
 # that CPU; it is not pinned and is on cpu 1 or 2 in some boots.

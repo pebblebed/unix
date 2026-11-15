@@ -2741,6 +2741,15 @@ Build and boot
   log; run `test/boot/run.sh build/kernel.bin` directly (or through
   `rtk proxy`) to read every check.
 - macOS has no `timeout`; background QEMU and `kill` it.
+- A new core lock class is two edits: its row in
+  concurrency/LOCKORDER and its instance in concurrency/lockorder.c
+  (enum core_class, its name and key, and core_class's address test);
+  a core lock at an address core_class does not know panics the
+  run-time check at its first acquire (devices/pci's pci_cfg_lock).
+- QEMU's -kernel boot runs SeaBIOS first, which assigns every PCI
+  BAR and interrupt line, so a scan at boot sees the firmware's
+  addresses (`info pci` in the monitor after a -S start shows them
+  unassigned).
 - A .c and a .S with the same stem collide on the pattern rules; the
   C half of the context switch is ctxinit.c for that reason.
 - Objects depend on headers through -MMD; a stale .o after a header

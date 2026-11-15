@@ -44,6 +44,7 @@
 #include "devices/tty/tty.h"
 #include "arch/x86_64/hal/ioapic.h"
 #include "arch/x86_64/hal/rtc.h"
+#include "devices/pci/pci.h"
 #include "time/epoch.h"
 #include "random/random.h"
 #include "syscall/syscall.h"
@@ -1078,6 +1079,12 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
 
     intr_set(true);
     smp_start();
+    /* What is on PCI bus 0, read once here on the boot CPU, after
+     * smp_start (a BAR probe's writes make QEMU remap, which before
+     * it slowed the APs past its fixed wait) and before any thread is
+     * made that could read the table; nothing is driven
+     * (devices/pci/INVARIANTS.md). */
+    pci_scan();
     thread_reaper_start();
     thread_create("vmtest", kthread_vmtest, NULL, 1);
 

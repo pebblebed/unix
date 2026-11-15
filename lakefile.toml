@@ -34,6 +34,7 @@ defaultTargets = [
   "tick_gen",
   "epoch_gen",
   "random_gen",
+  "pci_gen",
   "frame_gen",
   "share_gen",
   "boot_alloc_gen",
@@ -680,6 +681,11 @@ srcDir = "."
 root = "random.random_gen"
 
 [[lean_exe]]
+name = "pci_gen"
+srcDir = "."
+root = "devices.pci.pci_gen"
+
+[[lean_exe]]
 name = "intr_gen"
 srcDir = "."
 root = "arch.x86_64.hal.intr"
@@ -986,6 +992,8 @@ name = "devices"
 srcDir = "."
 roots = [
   "devices.console.printk",
+  "devices.pci.pci",
+  "devices.pci.pci_gen",
   "devices.console.printk_gen",
   "devices.tty.ldisc",
   "devices.tty.ldisc_gen",

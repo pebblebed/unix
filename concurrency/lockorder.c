@@ -93,12 +93,13 @@ static struct thread *checked_self(uint64_t c, void *caller)
 /* The core classes, in LOCKORDER's order (layer, then rank): kvaregion
  * (vm 1), kstack (vm 2), slotarena (vm 3), tcache (threads 0),
  * callout (time 0), sleepq (scheduler 0), rq (scheduler 1), console
- * (devices 1), random (devices 2). No two share a layer and a rank, so the order is
+ * (devices 1), random (devices 2),
+ * pcicfg (devices 3). No two share a layer and a rank, so the order is
  * total. A slot arena's lock is any arena's that slot_arena_init has
  * made (vm/slot_arena_table.c). */
 enum core_class {
     CORE_KVAREGION, CORE_KSTACK, CORE_SLOTARENA, CORE_TCACHE, CORE_CALLOUT,
-    CORE_SLEEPQ, CORE_RQ, CORE_CONSOLE, CORE_RANDOM, CORE_NCLASS
+    CORE_SLEEPQ, CORE_RQ, CORE_CONSOLE, CORE_RANDOM, CORE_PCICFG, CORE_NCLASS
 };
 
 static const char *const core_name[CORE_NCLASS] = {
@@ -107,6 +108,7 @@ static const char *const core_name[CORE_NCLASS] = {
     [CORE_TCACHE] = "tcache",       [CORE_CALLOUT] = "callout",
     [CORE_SLEEPQ] = "sleepq",       [CORE_RQ] = "rq",
     [CORE_CONSOLE] = "console",     [CORE_RANDOM] = "random",
+    [CORE_PCICFG] = "pcicfg",
 };
 
 static const uint64_t core_key[CORE_NCLASS] = {
@@ -115,6 +117,7 @@ static const uint64_t core_key[CORE_NCLASS] = {
     [CORE_TCACHE] = KEY(L_THREADS, 0),    [CORE_CALLOUT] = KEY(L_TIME, 0),
     [CORE_SLEEPQ] = KEY(L_SCHEDULER, 0),  [CORE_RQ] = KEY(L_SCHEDULER, 1),
     [CORE_CONSOLE] = KEY(L_DEVICES, 1), [CORE_RANDOM] = KEY(L_DEVICES, 2),
+    [CORE_PCICFG] = KEY(L_DEVICES, 3),
 };
 
 /* The scheduler's core classes, honorary leaf locks everywhere (the
@@ -133,6 +136,7 @@ static bool core_leaf(uint64_t c)
  * is made global (the root Makefile, LOCKORDER_GLOBAL). */
 extern struct corelock console_lock;
 extern struct corelock kstack_lock;
+extern struct corelock pci_cfg_lock;  /* devices/pci/pci.c */
 
 #if LOCKORDER_SELFTEST
 /* The boot exercise's core instances, of classes console and rq. */
@@ -162,6 +166,8 @@ static uint64_t core_class(struct corelock *l, void *caller)
         return CORE_CONSOLE;
     if (l == &random_lock)
         return CORE_RANDOM;
+    if (l == &pci_cfg_lock)
+        return CORE_PCICFG;
 #if LOCKORDER_SELFTEST
     if (l == &selftest_console)
         return CORE_CONSOLE;
