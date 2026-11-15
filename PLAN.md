@@ -3390,7 +3390,7 @@ sleep-queue locks (the scheduler's core-lock classes) do not count
 against what the preempted or blocking thread holds: they sit below
 every lock of every layer, taken last and holding nothing while
 held but each other in their own order.
-X9 (taken, 2026-11-15) (smaller model; alone in concurrency/LOCKORDER, lockorder.c and
+X9 (done, 2026-11-15: f9eb07b) (smaller model; alone in concurrency/LOCKORDER, lockorder.c and
 .h): X2 redone under that rule. LOCKORDER says it in the owner's
 words, with which classes are the scheduler's (by their layer, not
 by a list that can go stale); the mixed check exempts exactly those
@@ -3398,6 +3398,24 @@ classes and no other; `make lockorder-selftest` gains a case that a
 scheduler class taken holding an adaptive lock passes and keeps case
 5 (console under the demo lock panics); the boot test is silent.
 concurrency/INVARIANTS.md and HACKING.md say so.
+X9, DONE (2026-11-15, f9eb07b). LOCKORDER says the rule in the
+owner's words, naming the classes as the scheduler layer's core
+classes. Audited: under sleepq only rq and, in a requeue, a higher
+sleepq are taken (the futex's copy-in, preemption off, takes no
+lock); under rq nothing; both are leaves. lockorder.c: a core lock
+at or before (layer, rank) of an adaptive class the thread holds
+panics "core <c> taken holding <a>", in the thread's own context,
+the scheduler layer's classes exempt and no other; and any other
+core class taken under a scheduler one panics (the leaf half).
+`make lockorder-selftest` 1 to 6 PASS (5: console under demo
+panics; 6: rq under demo passes). The gate: `make` no warning, 62
+"matches"; boot and diff PASS, silent about lock order. No proved
+module or Guarantees row needed a change (runqueue2.lean already
+has rq innermost). For the owner: the ruling's "adaptive or core"
+also admits rq under a core lock, but case 2 (rq under console)
+still panics, as the brief kept it; no kernel path meets it (a
+core holder is not preempted, does not block, and console wakes
+nothing).
 X3 (done, 2026-11-13: ec48882, ad0184f) (a trial, on the owner's word of 2026-11-13; smaller model with
 care; alone, in a directory of its own). An exhaustive check of
 liveness on the model's own programs, beside the simulators' random
