@@ -410,7 +410,7 @@ The calls joined to the vnode count (files/calls_vn.lean,
 calls_vn_tab.lean, calls_vn_sim.lean; proof only; grain c22, by the
 construction of "The calls joined to the table"): in so far, sys_stat,
 sys_faccessat and sys_readlinkat, with resolve and start_dir inside
-each. Every state the joined program reaches is related to one
+each, and sys_chdir. Every state the joined program reaches is related to one
 vnode.lean's program reaches (joined), so vnode_count covers a CPU
 inside one of them, freed_unnamed holds inside a call or out, and
 at each use of a vnode by a call the vnode is in the CPU's hand,

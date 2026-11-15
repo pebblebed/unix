@@ -2293,6 +2293,14 @@ joined, joined_inv, vnode_count, file_count, freed_unnamed,
 held_live, and use_live (at each use of a vnode by a call, the vnode
 is not NULL, is the one reference in the CPU's hand, and its count
 is at least one).
+IN, 2026-11-15, at 81e9648: those three; the gate whole.
+sys_chdir next (3319 instructions): its vfs_lookup is the lookup
+from no start; fscontext_set_cwd is a body of this module's own
+vocabulary, the hand's vnode kept elsewhere and the hand put, then
+one kept elsewhere taken and put (the test's first, third, second
+and third operations): what a context's taking over a reference and
+dropping its old one is where the contexts' words are the count
+`ext`. No new kind of place and no new lemma.
 (X14, smaller model; taken, 2026-11-15; the owner's order of
 2026-11-14, "the
 dispatcher and calls_fd_tab by the build method": c21 did the

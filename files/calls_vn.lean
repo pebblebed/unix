@@ -87,7 +87,11 @@ filesystems, the descriptors, the mounts, the contexts' words as
 ## Which calls are in
 
 sys_stat, sys_faccessat and sys_readlinkat (files/vncall.lean), with
-resolve and start_dir (files/resolve.lean) inside each.
+resolve and start_dir (files/resolve.lean) inside each; sys_chdir
+(files/cwdcall.lean): its lookup is the test's, from no start, and
+`fscontext_set_cwd` is `setCwdL`, a context's taking of the hand's
+reference and its drop of the one it had as this module sees a
+context (the count `ext`).
 -/
 
 set_option warningAsError true
@@ -291,7 +295,7 @@ def linked (s : Stmt) : Stmt := linkV (rnS rn s)
 
 /-- The calls, the call modules' statements. -/
 def calls : List Stmt :=
-  [VnCall.shape VnCall.statI, VnCall.shape VnCall.accessI, VnCall.readlinkS]
+  [VnCall.shape VnCall.statI, VnCall.shape VnCall.accessI, VnCall.readlinkS, CwdCall.chdirS]
 
 /-- One call by a CPU with both hands empty, on a descriptor, flags
 and a mode the environment picks. -/
