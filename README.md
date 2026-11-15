@@ -503,9 +503,23 @@ Map of the source tree:
                          thread_alloc_tso.lean the same under x86-TSO
                          (drf_tso_foot: a record's link is its
                          holder's outside the lock);
+                         thread_alloc_cap.lean the cap: the live
+                         threads' count, kept under the same lock,
+                         is the threads alive and at most
+                         THREADS_MAX, under SC and x86-TSO;
                          thread_alloc_gen.lean prints thread_alloc.c;
-                         thread_alloc_sim.py checks the invariant on
-                         random interleavings
+                         thread_alloc_sim.py checks the invariants on
+                         random interleavings, the cap small
+      thread_alloc_cap.lean is listed above; what the cap bounds
+                         elsewhere is scheduler/whole2_cap.lean and
+                         wakelist_cap.lean (a wake list, a drainer's
+                         chain), scheduler/sleepq_cap.lean (a sleep
+                         queue; sleepq_kick_sim.py: a kick's retries
+                         are not bounded) and time/callout_cap.lean
+                         (a CPU's callout list)
+      threads_max.lean   THREADS_MAX, the kernel-wide cap on live
+                         threads, and CALLOUTS_MAX; the counting
+                         lemma the theorems that cite them share
       thread_alloc.c     generated; thread_alloc_prims.h and
                          thread_alloc_unit.c (a unit made from the
                          slab with its turnstile, stack and frames,

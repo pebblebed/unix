@@ -4,7 +4,9 @@
  * proofs that a record is handed out once and is not on the cache
  * while it is out, that the count is the list and that thread_alloc
  * makes a unit only for a caller that may block
- * (thread_alloc_step.lean), and the printer that produced this text.
+ * (thread_alloc_step.lean), that the live threads are at most
+ * THREADS_MAX (thread_alloc_cap.lean), and the printer that produced
+ * this text.
  * The lock is the core lock (concurrency/corelock.lean), inlined in
  * the proofs and called here. Making a unit, resetting one, the
  * storage and the reaper's loop are thread_alloc_unit.c and
@@ -17,6 +19,8 @@
 
 void thread_cache_push(struct thread *t);
 struct thread * thread_cache_pop(void);
+uint64_t thread_live_take(void);
+void thread_live_drop(void);
 struct thread * thread_alloc(void);
 void thread_free(struct thread *t);
 
@@ -51,22 +55,51 @@ struct thread * thread_cache_pop(void)
     return t;
 }
 
+uint64_t thread_live_take(void)
+{
+    uint64_t nl;
+    corelock_acquire(&thread_cache_lock);
+    nl = thread_live;
+    if (nl < THREADS_MAX) {
+        thread_live = nl + 1;
+    }
+    corelock_release(&thread_cache_lock);
+    return nl;
+}
+
+void thread_live_drop(void)
+{
+    uint64_t nl;
+    corelock_acquire(&thread_cache_lock);
+    nl = thread_live;
+    thread_live = nl - 1;
+    corelock_release(&thread_cache_lock);
+}
+
 struct thread * thread_alloc(void)
 {
     struct thread *t;
     uint64_t mb;
-    t = thread_cache_pop();
-    if (t == THREAD_NONE) {
-        mb = thread_may_block();
-        if (mb != 0) {
-            /* refill */
-            t = thread_unit_new();
+    uint64_t nl;
+    nl = thread_live_take();
+    if (nl < THREADS_MAX) {
+        t = thread_cache_pop();
+        if (t == THREAD_NONE) {
+            mb = thread_may_block();
+            if (mb != 0) {
+                /* refill */
+                t = thread_unit_new();
+            }
         }
+        if (t == THREAD_NONE) {
+            thread_live_drop();
+        }
+    } else {
+        t = THREAD_NONE;
     }
-    if (t == THREAD_NONE) {
-        thread_cache_empty();
+    if (t != THREAD_NONE) {
+        thread_unit_name(t);
     }
-    thread_unit_name(t);
     return t;
 }
 
@@ -74,5 +107,6 @@ void thread_free(struct thread *t)
 {
     thread_unit_reset(t);
     thread_cache_push(t);
+    thread_live_drop();
     (void)__atomic_fetch_add(&thread_reaped, 1, __ATOMIC_ACQ_REL);
 }

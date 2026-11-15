@@ -2,14 +2,16 @@
 /* What threads/thread_alloc.c (generated from thread_alloc.lean) is
  * written over: the cache's lock, head and count (storage in
  * thread_alloc_unit.c), the making and the resetting of a unit, the
- * test of whether the caller may block, the name a record is given,
- * and the bad path. Axioms in arch/x86_64/INVARIANTS.md
+ * test of whether the caller may block, and the name a record is
+ * given. Axioms in arch/x86_64/INVARIANTS.md
  * ("threads/thread_alloc_unit.c").
  *
  * thread_cache_head  the cached units, through reap_next (which is
  *                    the zombie list's while a record is out of the
  *                    cache); under thread_cache_lock.
- * thread_cache_free  their number; under the lock. */
+ * thread_cache_free  their number; under the lock.
+ * thread_live        the live threads' number (thread.h); under the
+ *                    lock. */
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
@@ -41,10 +43,3 @@ static inline void thread_unit_name(struct thread *t)
     t->tid = thread_next_tid();
 }
 
-/* thread_alloc found the cache empty and could not, or might not,
- * make a unit. In the model a no-op on a live path (the test's
- * callers go on with no record); here it stops. */
-static inline void thread_cache_empty(void)
-{
-    panic("thread cache empty");
-}

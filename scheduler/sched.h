@@ -72,6 +72,14 @@ struct thread *thread_create_user_frame(const char *name, struct proc *P, struct
                                         const struct trap_frame *f, const void *fpu,
                                         const struct user_init *u, uint64_t prio);
 
+/* The same in a record the caller had from thread_alloc: clone asks
+ * for its record first, so that the cap on threads (threads/thread.h,
+ * THREADS_MAX) is an error it can still return, EAGAIN, with nothing
+ * made; a record not used after all goes back by thread_free. */
+struct thread *thread_create_user_frame_in(struct thread *t, const char *name, struct proc *P,
+                                           struct space *S, const struct trap_frame *f,
+                                           const void *fpu, const struct user_init *u, uint64_t prio);
+
 /* A kernel thread of group P (its space S): init's first thread,
  * which execs and enters ring 3 by itself. Any context that may
  * create threads. */

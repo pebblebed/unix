@@ -20,11 +20,18 @@ CPU inside a body takes the first step of its run (`Inv.bodyStep`);
 a CPU whose ticket is served enters a body (`Inv.enter`); every
 other step moves no view and writes no word of the cache
 (`Inv.quietStep`), or is a holder's write to its own record's link
-(`Inv.outside` at 62). The one more is `unit_new`'s claim
+(`Inv.outside` at 90). The one more is `unit_new`'s claim
 (`Inv.claimStep`): a record comes into a hand outside the lock, with
 a CPU perhaps inside a section. That CPU's run goes on as it was
 because it touches only records that were made (`Wp`'s second
 conjunct), which the new one was not (`Wp.claim`).
+
+The take's and the drops' sections (34 to 38, 78 to 80, 112 to 114)
+write the live count and no word of the cache. They are inside the
+lock (`inCrit`, `holding`) and not bodies (`critBody`): their steps
+are quiet steps here, each its own case, `Stable` holds across them,
+and what they do to the count is thread_alloc_cap.lean's. Their
+length is `cnt_len`, and `section_bounded` is of all six sections.
 
 What is proved, of every state reached from `init n` for any `n`,
 under every interleaving:
@@ -487,11 +494,12 @@ macro "br_pc" hp:ident : tactic =>
       simp [step, $hp:ident, execInstr]
       split <;> rename_i hc <;> simp [Cond.eval, Expr.eval] at hc <;> local_pc $hp))
 
-theorem step_w1 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hhi : (s.cpu k).pc < 18) :
+theorem step_w1 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hhi : (s.cpu k).pc < 18) :
     Inv (step prog s k v) := by
   pc_cases (s.cpu k).pc : 0 .. 18 with hp
   · omega
-  · qstep hp; local_pc hp
+  · br_pc hp
   · qstep hp; local_pc hp
   · br_pc hp
   · qstep hp; local_pc hp
@@ -547,9 +555,9 @@ theorem step_w1 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hhi : (s.cpu k).p
   · qstep hp; local_pc hp
   · omega
 theorem step_w2 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 23 ≤ (s.cpu k).pc)
-    (hhi : (s.cpu k).pc < 34) :
+    (hhi : (s.cpu k).pc < 36) :
     Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 23 .. 34 with hp
+  pc_cases (s.cpu k).pc : 23 .. 36 with hp
   · omega
   · -- 23: the release
     qstep hp
@@ -577,7 +585,56 @@ theorem step_w2 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 23 ≤ (s.c
     · simp [critBody]
     · view_close hp
   · qstep hp; local_pc hp
-  · -- 30: the ticket is served: into the section
+  · br_pc hp
+  · qstep hp; local_pc hp
+  · qstep hp; local_pc hp
+  · qstep hp; local_pc hp
+  · qstep hp; local_pc hp
+  · br_pc hp
+  · omega
+theorem step_w3 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 36 ≤ (s.cpu k).pc)
+    (hhi : (s.cpu k).pc < 48) :
+    Inv (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 36 .. 48 with hp
+  · omega
+  · -- 36: one more live thread
+    qstep hp
+    refine Inv.quietStep h k _ _ (h.lock.local k _ _ (by simp [Store.set_def])
+      (by simp [Store.set_def]) ?_ ?_) rfl ?_ ?_ ?_ ?_
+      (fun _ => Agree.other (by decide) (by decide) (by decide) (by decide))
+    · lock_close hp
+    · simp [holding, hp, upd_apply]
+    · cpu_close hp
+    · simp [critBody, hp]
+    · simp [critBody]
+    · view_close hp
+  · qstep hp; local_pc hp
+  · -- 38: the release
+    qstep hp
+    refine Inv.quietStep h k _ _ (h.lock.serve k _ ?_ ?_) rfl ?_ ?_ ?_ ?_
+      (fun _ => Agree.other (by decide) (by decide) (by decide) (by decide))
+    · simp [inCrit, hp]
+    · simp [holding]
+    · cpu_close hp
+    · simp [critBody, hp]
+    · simp [critBody]
+    · view_close hp
+  · qstep hp; local_pc hp
+  · br_pc hp
+  · qstep hp; local_pc hp
+  · -- 42: a ticket
+    qstep hp
+    refine Inv.quietStep h k _ _ (h.lock.take k _ ?_ ?_ ?_) rfl ?_ ?_ ?_ ?_
+      (fun _ => Agree.other (by decide) (by decide) (by decide) (by decide))
+    · simp [upd_apply]
+    · simp [freshSv]
+    · simp [inCrit]
+    · cpu_close hp
+    · simp [critBody, hp]
+    · simp [critBody]
+    · view_close hp
+  · qstep hp; local_pc hp
+  · -- 44: the ticket is served: into the section
     simp [step, hp, execInstr]
     split <;> rename_i hc <;> simp [Cond.eval, Expr.eval] at hc
     · local_pc hp
@@ -593,12 +650,12 @@ theorem step_w2 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 23 ≤ (s.c
   · qstep hp; local_pc hp
   · qstep hp; local_pc hp
   · omega
-theorem step_w3 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 42 ≤ (s.cpu k).pc)
-    (hhi : (s.cpu k).pc < 70) :
+theorem step_w4 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 56 ≤ (s.cpu k).pc)
+    (hhi : (s.cpu k).pc < 77) :
     Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 42 .. 70 with hp
+  pc_cases (s.cpu k).pc : 56 .. 77 with hp
   · omega
-  · -- 42: the release
+  · -- 56: the release
     qstep hp
     refine Inv.quietStep h k _ _ (h.lock.serve k _ ?_ ?_) rfl ?_ ?_ ?_ ?_
       (fun _ => Agree.other (by decide) (by decide) (by decide) (by decide))
@@ -615,7 +672,7 @@ theorem step_w3 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 42 ≤ (s.c
   · qstep hp; local_pc hp
   · qstep hp; local_pc hp
   · qstep hp; local_pc hp
-  · -- 50: unit_new's claim of a record
+  · -- 64: unit_new's claim of a record
     have hk := h.cpus k
     simp [CpuOK, hp] at hk
     by_cases hc : s.g "born" ((s.cpu k).l "u") = 0
@@ -636,11 +693,60 @@ theorem step_w3 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 42 ≤ (s.c
   · qstep hp; local_pc hp
   · br_pc hp
   · qstep hp; local_pc hp
+  · -- 72: a ticket
+    qstep hp
+    refine Inv.quietStep h k _ _ (h.lock.take k _ ?_ ?_ ?_) rfl ?_ ?_ ?_ ?_
+      (fun _ => Agree.other (by decide) (by decide) (by decide) (by decide))
+    · simp [upd_apply]
+    · simp [freshSv]
+    · simp [inCrit]
+    · cpu_close hp
+    · simp [critBody, hp]
+    · simp [critBody]
+    · view_close hp
   · qstep hp; local_pc hp
   · br_pc hp
   · qstep hp; local_pc hp
   · qstep hp; local_pc hp
-  · -- 62: the record's link written while it is out of the cache
+  · omega
+theorem step_w5 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 77 ≤ (s.cpu k).pc)
+    (hhi : (s.cpu k).pc < 98) :
+    Inv (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 77 .. 98 with hp
+  · omega
+  · qstep hp; local_pc hp
+  · qstep hp; local_pc hp
+  · -- 79: the place given back
+    qstep hp
+    refine Inv.quietStep h k _ _ (h.lock.local k _ _ (by simp [Store.set_def])
+      (by simp [Store.set_def]) ?_ ?_) rfl ?_ ?_ ?_ ?_
+      (fun _ => Agree.other (by decide) (by decide) (by decide) (by decide))
+    · lock_close hp
+    · simp [holding, hp, upd_apply]
+    · cpu_close hp
+    · simp [critBody, hp]
+    · simp [critBody]
+    · view_close hp
+  · -- 80: the release
+    qstep hp
+    refine Inv.quietStep h k _ _ (h.lock.serve k _ ?_ ?_) rfl ?_ ?_ ?_ ?_
+      (fun _ => Agree.other (by decide) (by decide) (by decide) (by decide))
+    · simp [inCrit, hp]
+    · simp [holding]
+    · cpu_close hp
+    · simp [critBody, hp]
+    · simp [critBody]
+    · view_close hp
+  · qstep hp; local_pc hp
+  · qstep hp; local_pc hp
+  · qstep hp; local_pc hp
+  · qstep hp; local_pc hp
+  · br_pc hp
+  · qstep hp; local_pc hp
+  · br_pc hp
+  · qstep hp; local_pc hp
+  · qstep hp; local_pc hp
+  · -- 90: the record's link written while it is out of the cache
     have hk := h.cpus k
     simp [CpuOK, hp] at hk
     have hh : views s k = (s.cpu k).l "t" := by simp [views, view, heldPc, hp]
@@ -653,7 +759,7 @@ theorem step_w3 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 42 ≤ (s.c
     · cpu_close hp
     · view_close hp
   · qstep hp; local_pc hp
-  · -- 64: a ticket
+  · -- 92: a ticket
     qstep hp
     refine Inv.quietStep h k _ _ (h.lock.take k _ ?_ ?_ ?_) rfl ?_ ?_ ?_ ?_
       (fun _ => Agree.other (by decide) (by decide) (by decide) (by decide))
@@ -665,7 +771,7 @@ theorem step_w3 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 42 ≤ (s.c
     · simp [critBody]
     · view_close hp
   · qstep hp; local_pc hp
-  · -- 66: the ticket is served: into the section
+  · -- 94: the ticket is served: into the section
     simp [step, hp, execInstr]
     split <;> rename_i hc <;> simp [Cond.eval, Expr.eval] at hc
     · local_pc hp
@@ -678,16 +784,16 @@ theorem step_w3 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 42 ≤ (s.c
         have hk := h.cpus k
         simp [CpuOK, hp] at hk
         have e : views s k = (s.cpu k).l "t" := by simp [views, view, heldPc, hp]
-        exact ⟨5, by decide, push_run70 k rfl (by rw [← e, upd_self']; exact hS) hk⟩
+        exact ⟨5, by decide, push_run98 k rfl (by rw [← e, upd_self']; exact hS) hk⟩
   · qstep hp; local_pc hp
   · qstep hp; local_pc hp
   · qstep hp; local_pc hp
   · omega
-theorem step_w4 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 75 ≤ (s.cpu k).pc) :
+theorem step_w6 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 103 ≤ (s.cpu k).pc) :
     Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 75 .. 80 with hp
+  pc_cases (s.cpu k).pc : 103 .. 119 with hp
   · omega
-  · -- 75: the release
+  · -- 103: the release
     qstep hp
     refine Inv.quietStep h k _ _ (h.lock.serve k _ ?_ ?_) rfl ?_ ?_ ?_ ?_
       (fun _ => Agree.other (by decide) (by decide) (by decide) (by decide))
@@ -698,7 +804,47 @@ theorem step_w4 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 75 ≤ (s.c
     · simp [critBody]
     · view_close hp
   · qstep hp; local_pc hp
-  · -- 77: the count of recycled records
+  · qstep hp; local_pc hp
+  · -- 106: a ticket
+    qstep hp
+    refine Inv.quietStep h k _ _ (h.lock.take k _ ?_ ?_ ?_) rfl ?_ ?_ ?_ ?_
+      (fun _ => Agree.other (by decide) (by decide) (by decide) (by decide))
+    · simp [upd_apply]
+    · simp [freshSv]
+    · simp [inCrit]
+    · cpu_close hp
+    · simp [critBody, hp]
+    · simp [critBody]
+    · view_close hp
+  · qstep hp; local_pc hp
+  · br_pc hp
+  · qstep hp; local_pc hp
+  · qstep hp; local_pc hp
+  · qstep hp; local_pc hp
+  · qstep hp; local_pc hp
+  · -- 113: one live thread fewer
+    qstep hp
+    refine Inv.quietStep h k _ _ (h.lock.local k _ _ (by simp [Store.set_def])
+      (by simp [Store.set_def]) ?_ ?_) rfl ?_ ?_ ?_ ?_
+      (fun _ => Agree.other (by decide) (by decide) (by decide) (by decide))
+    · lock_close hp
+    · simp [holding, hp, upd_apply]
+    · cpu_close hp
+    · simp [critBody, hp]
+    · simp [critBody]
+    · view_close hp
+  · -- 114: the release
+    qstep hp
+    refine Inv.quietStep h k _ _ (h.lock.serve k _ ?_ ?_) rfl ?_ ?_ ?_ ?_
+      (fun _ => Agree.other (by decide) (by decide) (by decide) (by decide))
+    · simp [inCrit, hp]
+    · simp [holding]
+    · cpu_close hp
+    · simp [critBody, hp]
+    · simp [critBody]
+    · view_close hp
+  · qstep hp; local_pc hp
+  · -- 116: the count of recycled records
     qstep hp
     refine Inv.quietStep h k _ _ (h.lock.local k _ _ (by simp [Store.set_def])
       (by simp [Store.set_def]) ?_ ?_) rfl ?_ ?_ ?_ ?_
@@ -719,11 +865,15 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   · unfold critBody at hb
     by_cases h1 : (s.cpu k).pc < 18
     · exact step_w1 s k v h h1
-    · by_cases h2 : (s.cpu k).pc < 34
+    · by_cases h2 : (s.cpu k).pc < 36
       · exact step_w2 s k v h (by omega) h2
-      · by_cases h3 : (s.cpu k).pc < 70
+      · by_cases h3 : (s.cpu k).pc < 48
         · exact step_w3 s k v h (by omega) h3
-        · exact step_w4 s k v h (by omega)
+        · by_cases h4 : (s.cpu k).pc < 77
+          · exact step_w4 s k v h (by omega) h4
+          · by_cases h5 : (s.cpu k).pc < 98
+            · exact step_w5 s k v h (by omega) h5
+            · exact step_w6 s k v h (by omega)
 
 theorem inv_init (n : Nat) : Inv (init n) where
   ids := fun _ => rfl
@@ -791,11 +941,11 @@ theorem lock_exclusive {s : Sys n} (h : Reach prog (init n) s) {i j : Fin n} (hi
   fun hh => (inv_reach h).lock.mutex hij hh.1 hh.2
 
 /-- Creation never blocks where its caller may not: `thread_alloc`
-reaches `unit_new`, the one call of it that can block (47 to 54),
+reaches `unit_new`, the one call of it that can block (61 to 68),
 only with `thread_may_block()` true. Its other instructions take the
 core lock and nothing else. -/
 theorem refill_may_block {s : Sys n} (h : Reach prog (init n) s) (k : Fin n)
-    (hp : 47 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 54) : (s.cpu k).l "mb" ≠ 0 :=
+    (hp : 61 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 68) : (s.cpu k).l "mb" ≠ 0 :=
   ((inv_reach h).cpus k).2.2.2 hp
 
 /-! ## The section bound -/
@@ -839,6 +989,43 @@ theorem run_len {k : Fin n} {F : Nat → Prop} : ∀ (vs : List Nat) (s : Sys n)
         (by simpa [runK] using hend)
       simp only [List.length_cons]; omega
 
+/-- Inside a section that writes the live count alone: the take's
+(34 to 38) or a drop's (78 to 80, 112 to 114). -/
+def cntSec (pc : Nat) : Prop :=
+  (34 ≤ pc ∧ pc ≤ 38) ∨ (78 ≤ pc ∧ pc ≤ 80) ∨ (112 ≤ pc ∧ pc ≤ 114)
+
+/-- The steps such a section has left, its release included: the pcs
+only rise. -/
+def crank (pc : Nat) : Nat :=
+  if pc ≤ 38 then 39 - pc else if pc ≤ 80 then 81 - pc else 115 - pc
+
+/-- A step inside a count's section leaves it or is nearer its end. -/
+theorem cnt_step {s : Sys n} {k : Fin n} (v : Nat) (h : cntSec (s.cpu k).pc)
+    (hin : inCrit ((step prog s k v).cpu k).pc) :
+    cntSec ((step prog s k v).cpu k).pc ∧
+      crank ((step prog s k v).cpu k).pc < crank (s.cpu k).pc := by
+  have hpc : (s.cpu k).pc = 34 ∨ (s.cpu k).pc = 35 ∨ (s.cpu k).pc = 36 ∨ (s.cpu k).pc = 37 ∨
+      (s.cpu k).pc = 38 ∨ (s.cpu k).pc = 78 ∨ (s.cpu k).pc = 79 ∨ (s.cpu k).pc = 80 ∨
+      (s.cpu k).pc = 112 ∨ (s.cpu k).pc = 113 ∨ (s.cpu k).pc = 114 := by
+    unfold cntSec at h; omega
+  revert hin
+  rcases hpc with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp <;>
+    simp [step, hp, execInstr, cntSec, crank, inCrit] <;> (try split) <;> simp
+
+/-- A run of `k` alone inside a count's section is no longer than
+what the section has left. -/
+theorem cnt_len {k : Fin n} : ∀ (vs : List Nat) (s : Sys n), cntSec (s.cpu k).pc →
+    allIn k s vs → inCrit ((runK k s vs).cpu k).pc → vs.length ≤ crank (s.cpu k).pc
+  | [], _, _, _, _ => Nat.zero_le _
+  | v :: vs, s, hs, hin, hend => by
+    have hnext : inCrit ((step prog s k v).cpu k).pc := by
+      cases vs with
+      | nil => simpa [runK] using hend
+      | cons v' vs' => exact hin.2.1
+    obtain ⟨hs', hlt⟩ := cnt_step v hs hnext
+    have := cnt_len vs (step prog s k v) hs' hin.2 (by simpa [runK] using hend)
+    simp only [List.length_cons]; omega
+
 /-- A CPU inside a section leaves it within `TCACHE_MAX` of its own
 steps: a run of `k` alone that stays in the section is that short. -/
 theorem section_bounded {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (vs : List Nat)
@@ -851,10 +1038,15 @@ theorem section_bounded {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (vs 
     · obtain ⟨m, hm, hw⟩ := (inv_reach h).run k hb
       have := run_len (v :: vs) s m (Wp.mono (fun _ _ hp => hp.1) hw) hin hend
       unfold TCACHE_MAX; unfold BODY_MAX at hm; omega
-    · have hr : relPc (s.cpu k).pc := by
-        unfold inCrit at hc; unfold critBody at hb; unfold relPc; omega
-      have := run_len (F := fun _ => False) (v :: vs) s 0 hr hin hend
-      omega
+    · by_cases hr : relPc (s.cpu k).pc
+      · have := run_len (F := fun _ => False) (v :: vs) s 0 hr hin hend
+        omega
+      · have hs : cntSec (s.cpu k).pc := by
+          unfold inCrit at hc; unfold critBody at hb; unfold relPc at hr; unfold cntSec; omega
+        have := cnt_len (v :: vs) s hs hin hend
+        have : crank (s.cpu k).pc ≤ 5 := by
+          unfold cntSec at hs; unfold crank; split <;> (try split) <;> omega
+        unfold TCACHE_MAX; omega
 
 /-- info: 'Threads.Alloc.handed_once' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms handed_once
@@ -888,7 +1080,7 @@ macro "vstep" hp:ident : tactic =>
 theorem view_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hb : ¬ critBody (s.cpu k).pc) :
     view ((step prog s k v).cpu k) = view (s.cpu k) ∨
       (view (s.cpu k) = 0 ∧ s.g "born" (view ((step prog s k v).cpu k)) = 0) := by
-  pc_cases (s.cpu k).pc : 0 .. 80 with hp
+  pc_cases (s.cpu k).pc : 0 .. 119 with hp
   · omega
   · vstep hp
   · vstep hp
@@ -924,28 +1116,6 @@ theorem view_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hb : ¬ critBod
   · vstep hp
   · vstep hp
   · vstep hp
-  · exact absurd (by unfold critBody; omega) hb
-  · exact absurd (by unfold critBody; omega) hb
-  · exact absurd (by unfold critBody; omega) hb
-  · exact absurd (by unfold critBody; omega) hb
-  · exact absurd (by unfold critBody; omega) hb
-  · exact absurd (by unfold critBody; omega) hb
-  · exact absurd (by unfold critBody; omega) hb
-  · exact absurd (by unfold critBody; omega) hb
-  · vstep hp
-  · vstep hp
-  · vstep hp
-  · vstep hp
-  · vstep hp
-  · vstep hp
-  · vstep hp
-  · vstep hp
-  · vstep hp
-  · vstep hp
-  · vstep hp
-  · vstep hp
-  · vstep hp
-  · vstep hp
   · vstep hp
   · vstep hp
   · vstep hp
@@ -965,6 +1135,67 @@ theorem view_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hb : ¬ critBod
   · exact absurd (by unfold critBody; omega) hb
   · exact absurd (by unfold critBody; omega) hb
   · exact absurd (by unfold critBody; omega) hb
+  · exact absurd (by unfold critBody; omega) hb
+  · exact absurd (by unfold critBody; omega) hb
+  · exact absurd (by unfold critBody; omega) hb
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · exact absurd (by unfold critBody; omega) hb
+  · exact absurd (by unfold critBody; omega) hb
+  · exact absurd (by unfold critBody; omega) hb
+  · exact absurd (by unfold critBody; omega) hb
+  · exact absurd (by unfold critBody; omega) hb
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
+  · vstep hp
   · vstep hp
   · vstep hp
   · vstep hp
@@ -994,8 +1225,8 @@ is in no other (`hand_new`). So from the hand-out to the holder's
 ticket. -/
 theorem enter_pc (s : Sys n) (k : Fin n) (v : Nat) (hb : ¬ critBody (s.cpu k).pc)
     (hb' : critBody ((step prog s k v).cpu k).pc) :
-    (s.cpu k).pc = 14 ∨ (s.cpu k).pc = 30 ∨ (s.cpu k).pc = 66 := by
-  pc_cases (s.cpu k).pc : 0 .. 80 with hp
+    (s.cpu k).pc = 14 ∨ (s.cpu k).pc = 44 ∨ (s.cpu k).pc = 94 := by
+  pc_cases (s.cpu k).pc : 0 .. 119 with hp
   all_goals first
     | omega
     | exact absurd (by unfold critBody; omega) hb
@@ -1025,7 +1256,7 @@ section is entered with no record in hand. -/
 theorem hand_kept {s : Sys n} (h : Reach prog (init n) s) {c : Fin n} {t : Nat}
     (ht : Handed (s.cpu c) t) (k : Fin n) (v : Nat) :
     Handed ((step prog s k v).cpu c) t ∨
-      (k = c ∧ ((s.cpu c).pc = 14 ∨ (s.cpu c).pc = 66) ∧
+      (k = c ∧ ((s.cpu c).pc = 14 ∨ (s.cpu c).pc = 94) ∧
         critBody ((step prog s k v).cpu c).pc) := by
   obtain ⟨hb, hv, h0⟩ := ht
   by_cases hkc : c = k

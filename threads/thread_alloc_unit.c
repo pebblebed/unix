@@ -15,7 +15,10 @@
  * the boot CPU's test threads) and may take core locks only. The
  * cache is filled at boot and refilled inline by any creator that is a
  * thread; a creator that is not finds the cache empty only if
- * THREAD_CACHE_BOOT was too small, and panics.
+ * THREAD_CACHE_BOOT was too small, and is answered THREAD_NONE, as
+ * every creator is when THREADS_MAX threads are alive (thread.h);
+ * the kernel's own creators panic on it (scheduler/sched.c,
+ * thread_new) and clone answers EAGAIN (proc/proc.c).
  *
  * Exit (thread_life.c, thread_exit). A thread exits by pushing itself
  * on the zombie list (one CAS on the head, interrupts masked so the
@@ -59,6 +62,7 @@ struct thread *thread_reaping;                       /* taken, not yet recycled;
 uint64_t thread_reap_busy;                           /* 1 while a thread is in thread_reap */
 static uint64_t next_tid;
 uint64_t thread_cache_free, thread_reaped;
+uint64_t thread_live;                                /* live threads; under thread_cache_lock (thread.h) */
 uint64_t turnstile_blocks;                           /* concurrency/turnstile.h */
 
 uint64_t thread_next_tid(void)

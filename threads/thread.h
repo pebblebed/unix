@@ -189,7 +189,8 @@ static inline uint64_t thread_tid(const struct thread *t)
 /* The thread cache (thread_alloc.c, generated from thread_alloc.lean;
  * thread_alloc_unit.c, trusted). thread_alloc hands out
  * a zeroed record (BLOCKED, never created) with a turnstile in ts, a
- * stack in stack and a fresh tid; never blocks (core lock), so it is
+ * stack in stack and a fresh tid, or THREAD_NONE when THREADS_MAX
+ * threads are alive or no unit can be had; never blocks (core lock), so it is
  * callable from idle at bring-up, and refills the cache from the slab
  * when the caller is a thread. thread_free recycles a published
  * zombie: thread_reap only. thread_reap (thread_life.c, generated) is
@@ -200,6 +201,20 @@ static inline uint64_t thread_tid(const struct thread *t)
  * thread_reaper_start creates the reaper, after smp_start. */
 void thread_cache_init(void);
 struct thread *thread_alloc(void);
+
+/* The most threads alive at once, the CPUs' idle threads apart: a
+ * record thread_alloc has handed out and thread_free has not taken
+ * back is a live thread. thread_alloc answers THREAD_NONE at the cap
+ * (and when it finds no unit); clone then answers EAGAIN. The value
+ * is threads/threads_max.lean's THREADS_MAX, which the proofs name
+ * and never read (thread_alloc_cap.lean); how it was chosen is
+ * arch/x86_64/INVARIANTS.md, "Constants". A test build may set a
+ * smaller one (-DTHREADS_MAX=...), of which the theorems are the
+ * same text. thread_live is the count, under thread_cache_lock. */
+#ifndef THREADS_MAX
+#define THREADS_MAX ((uint64_t)1024)
+#endif
+extern uint64_t thread_live;
 
 /* Whether the caller may take an adaptive lock: a thread that is not
  * idle, with preemption and interrupts on. What the thread cache and

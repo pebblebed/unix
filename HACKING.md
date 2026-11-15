@@ -148,7 +148,9 @@ What builds what
                                 (with _step and _thm), named in its
                                 lake build line; proves
                                 thread_alloc.lean (with _list, _inv,
-                                _step and the proof-only _tso, named
+                                _step, _cap, the cap on live threads
+                                over threads_max.lean, and the
+                                proof-only _tso, named
                                 in its lake build line), emits+checks
                                 thread_alloc.c (the thread cache,
                                 thread_alloc, thread_free)
@@ -177,11 +179,16 @@ What builds what
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3, sleepq_inv,
                                 and the proof-only sleepq_tso and
-                                sleepq_wakers),
+                                sleepq_wakers), and what the cap on
+                                threads bounds (whole2_cap,
+                                wakelist_cap, sleepq_cap, over
+                                threads/threads_max.lean),
                                 emits+checks wakelist.c, runqueue.c, loop.c
                                 (schedule and sched_finish) and sleepq.c;
                                 sched.c is trusted glue
       time/Makefile             proves handoff.lean, emits+checks handoff.c
+                                (and callout.lean with callout_cap,
+                                the callouts under the cap on threads)
       memory_management/Makefile proves page_alloc/frame.lean and the
                                 proof-only frame_tso.lean (named in its
                                 lake build line), emits+checks

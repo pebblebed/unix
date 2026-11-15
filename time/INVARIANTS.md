@@ -119,6 +119,26 @@ CPU), provided its CPU has interrupts unmasked. The last term is zero
 if the timer thread has the highest priority on the CPU, which is the
 default policy.
 
+Who arms, and how many. A callout belongs to one thread: the only
+callouts are a thread's sq_timer, in its record, armed by the thread
+for its own wait and cancelled by it before the wait returns
+(scheduler/sleepq.c, sleepq_wait_any), and sleep_ticks', on the
+sleeper's stack, armed and blocked on under one mask
+(callout_glue.c). callout_set has no other caller (by reading;
+trusted), and a callout's function arms none. So a thread has two
+callouts, at most one of them armed at a time, the idle threads
+none, and with at most THREADS_MAX threads alive
+(threads/INVARIANTS.md, "Threads are capped") at most CALLOUTS_MAX =
+2 * THREADS_MAX callouts exist. Nothing arms without limit, and none
+is armed for an event rather than for a thread. Proved of the
+callouts' program for any number of CPUs (callout_cap.lean,
+`armed_capped`; under x86-TSO `armed_capped_tso`): a CPU's list holds
+at most CALLOUTS_MAX callouts, so callout_set's and callout_cancel's
+walks, masked and under the list's lock, make at most that many
+trips. The instance's NCO = 4 callouts stand in for CALLOUTS_MAX
+(`nco_capped`); that a listed callout is one of them is proved there
+(`ranged_reach`). The count of two a thread is not enforced by code.
+
 Callouts run exactly once, or not at all if cancelled, and
 cancellation is synchronous: when cancel returns, the callout is not
 running and will not run.

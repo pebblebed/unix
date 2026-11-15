@@ -399,6 +399,14 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
     if (thread && (flags & CLONE_VFORK))
         return ERR(EINVAL);
 
+    /* The new thread's record first: at the cap on threads, or with
+     * no unit to be had, EAGAIN and nothing made (threads/thread.h,
+     * THREADS_MAX; Linux answers EAGAIN at its own limit). A record
+     * not used after all goes back, never a thread. */
+    struct thread *c = thread_alloc();
+    if (c == THREAD_NONE)
+        return ERR(EAGAIN);
+
     struct space *S;
     struct proc *child_proc;
     if (thread) {
@@ -411,8 +419,10 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
             adaptive_acquire(&p->mm_lock);           /* no mapper of the space while it is shared out */
             S = space_fork(p->space);                /* copy-on-write (vm/space.h) */
             adaptive_release(&p->mm_lock);
-            if (S == NULL)
+            if (S == NULL) {
+                thread_free(c);
                 return ERR(ENOMEM);
+            }
         }
         /* The other shareable resources: shared or copied by flag
          * (proc/INVARIANTS.md; files/fd.h), before proc_lock is taken. */
@@ -424,6 +434,7 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
             if (fs != NULL)
                 fscontext_put(fs);
             space_put(S);
+            thread_free(c);
             return ERR(ENOMEM);
         }
         child_proc = proc_new(p, S, files, fs);
@@ -431,6 +442,7 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
             fdtable_put(files);
             fscontext_put(fs);
             space_put(S);
+            thread_free(c);
             return ERR(ENOMEM);
         }
     }
@@ -438,7 +450,6 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
     f.rax = 0;
     if (stack != 0)
         f.rsp = stack;
-    struct thread *c;
     uint64_t id = thread ? 0 : child_proc->pid;      /* a group's first thread has its pid */
     if (thread) {
         adaptive_acquire(&proc_lock);
@@ -457,9 +468,9 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
      * the slab and the stack's mapping rank below proc:
      * concurrency/LOCKORDER). */
     adaptive_acquire(&proc_lock);
-    c = thread_create_user_frame(thread ? "thread" : "proc", child_proc, S, &f,
-                                 t->fpu,                     /* the parent's area: fpu_area_copy saves its live registers first */
-                                 &u, USER_THREAD_PRIO);
+    c = thread_create_user_frame_in(c, thread ? "thread" : "proc", child_proc, S, &f,
+                                    t->fpu,                  /* the parent's area: fpu_area_copy saves its live registers first */
+                                    &u, USER_THREAD_PRIO);
     proc_tree_thread_join(child_proc, c);            /* listed before it can leave, and before clone returns its id */
     adaptive_release(&proc_lock);
     uint64_t result = id;

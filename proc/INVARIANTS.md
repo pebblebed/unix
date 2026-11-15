@@ -194,7 +194,15 @@ object itself is freed by the wait4 that collects it, or at once when
 its parent is gone.)
 
 Clone is all-or-nothing. If clone fails, no new thread exists and no
-resource's reference count has changed.
+resource's reference count has changed. At the cap on threads
+(THREADS_MAX, threads/INVARIANTS.md, "Threads are capped"), or with
+no thread unit to be had, clone answers EAGAIN, as the reference
+kernel does at its own limit: the record is asked for first
+(proc.c, do_clone; trusted), before any resource is shared or
+copied, and a record taken and then not used (a later ENOMEM) goes
+back by thread_free. fork and vfork are clone. The judge is a line
+of the differential test (user/t_thread.c, "clone at the limit"),
+which reaches the real cap.
 
 A thread group has a leader until it is empty. The leader's identity
 is the group's identity, visible as the PID, for the group's whole

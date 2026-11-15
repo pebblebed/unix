@@ -48,6 +48,41 @@ chosen it is recorded here, with how it was obtained.
                  lock, the spin's exit included, is at most CORE = 53
                  (scheduler/whole2_live.lean)
   NPRIO          4 (scheduler/runqueue.h); the proofs are parametric
+  THREADS_MAX    1024 (threads/thread.h; threads/threads_max.lean):
+                 the most threads alive at once, the CPUs' idle
+                 threads apart. Proposed 2026-11-15 (PLAN.md, X11c);
+                 the owner's to change, and no proof reads the
+                 number. Obtained from what the kernel can hold and
+                 from what the bound costs. Hold: nothing else in
+                 the kernel limits threads but memory (the pid
+                 counter is 64 bits; the kernel virtual area has
+                 room for 2^24 stacks of KSTACK_PAGES + 1 pages;
+                 the slab has no fixed size). A unit is never
+                 given back (threads/INVARIANTS.md, "Thread
+                 cache"), so the most threads ever alive at once
+                 stay pinned: 896 bytes of record, a turnstile, a
+                 16 KB stack and two frames, about 26 KB each, 26
+                 MB at the cap, a fifth of the 128 MB the tests
+                 boot with. The reference kernel's own default at
+                 that size is the same rule, memory over eight
+                 kernel stacks (its threads-max: 128 MB / (8 * 16
+                 KB) = 1024, less what it reserves), and the
+                 differential test meets both limits (user/
+                 t_thread.c). Cost: the cap multiplies the masked
+                 loops that run a trip a thread (PLAN.md, X11d):
+                 the pass's drain is TB n = 40 + 53 n awaited
+                 steps a thread (scheduler/whole2_live.lean), a
+                 quarter of a million model steps at the cap on
+                 four CPUs. A real-time configuration wants it
+                 smaller until the loops are batched (X12).
+                 Enforced in thread_alloc (threads/thread_alloc.c,
+                 emitted; thread_alloc_cap.lean, `live_capped`,
+                 `threads_capped`).
+  CALLOUTS_MAX   2 * THREADS_MAX (threads/threads_max.lean): the
+                 most callouts armed at once, by reading: the
+                 only callouts are a thread's sq_timer (in its
+                 record) and sleep_ticks' (on its stack). Not
+                 enforced by code (time/INVARIANTS.md, "Who arms")
   S              unbound; at least SCHED_MAX n = 899 + 954 * n model
                  steps on n CPUs, the lock waits and the drain of
                  twelve threads inside it, counted in steps of the
@@ -1063,11 +1098,22 @@ establishes is taken as an axiom by everything that runs after it.
     the initial state of thread.lean, wakelist.lean, runqueue2.lean
     and turnstile.lean) that no other CPU can name until its creator
     publishes it; thread_may_block is true only of a thread that is
-    not idle with preemption and interrupts on; thread_cache_empty
-    does not return (the model's caller goes on with no record);
+    not idle with preemption and interrupts on (there is no bad
+    path since 2026-11-15: at the cap on threads, or with no unit to
+    be had, thread_alloc answers THREAD_NONE, in the model and in
+    the C; scheduler/sched.c's thread_new and
+    thread_create_user_frame, trusted, panic on that answer, which
+    is every creator but clone; proc/proc.c's clone asks thread_alloc
+    itself before it makes anything, answers EAGAIN on THREAD_NONE,
+    and hands a record it does not use after all to thread_free,
+    never a thread: the caller holds it, as the cache's proof asks);
     thread_unit_name stores a tid from the counter; thread_cache_init
     pushes THREAD_CACHE_BOOT units, each made once; the cache's lock,
-    head and count are zero at boot. The record's reap_next is the
+    head and count and the live count are zero at boot; that every
+    thread but the idle threads is a record thread_alloc returned,
+    and that the reaper's thread_free and clone's are the only ones
+    (so the live count is the live threads: thread_alloc_cap.lean
+    proves it of the model's lives). The record's reap_next is the
     cache's while the record is cached and the zombie list's while it
     is out (thread_life.c), and the emitted accesses to it, to the
     head and to the count are plain assignments under

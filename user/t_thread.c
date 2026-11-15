@@ -62,6 +62,38 @@ static void *sleeper(void *arg)
     return NULL;
 }
 
+/* A thread made by the system call alone, sharing everything: the
+ * child never returns to C and never touches its stack; it waits on
+ * `forever`, which stays 0, and waits again if woken. The parent
+ * gets clone's own answer. */
+static volatile int forever;
+static char bare_stack[4096];
+
+static long bare_thread(void)
+{
+    long ret;
+    register long r10 __asm__("r10") = 0;
+    register long r8 __asm__("r8") = 0;
+    __asm__ volatile(
+        "syscall\n"
+        "test %%rax, %%rax\n"
+        "jnz 2f\n"
+        "1: mov $202, %%eax\n"              /* futex(&forever, FUTEX_WAIT, 0, NULL) */
+        "mov %%rbx, %%rdi\n"
+        "xor %%esi, %%esi\n"
+        "xor %%edx, %%edx\n"
+        "xor %%r10d, %%r10d\n"
+        "syscall\n"
+        "jmp 1b\n"
+        "2:\n"
+        : "=a"(ret)
+        : "a"(56L),                          /* clone */
+          "D"(0x100L | 0x200L | 0x400L | 0x800L | 0x10000L | 0x40000L),   /* VM FS FILES SIGHAND THREAD SYSVSEM */
+          "S"((long)(bare_stack + sizeof bare_stack)), "d"(0L), "r"(r10), "r"(r8), "b"((long)&forever)
+        : "rcx", "r11", "memory");
+    return ret;
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -145,6 +177,24 @@ int main(void)
     printf("t: detached create %d\n", pthread_create(&dt, &at, bump, (void *)1));
     usleep(50000);
     printf("t: still here, counter %ld\n", counter);
+
+    /* The limit on threads: bare clones, each child asleep on a word
+     * for good, until one is refused. The refusal is EAGAIN on both
+     * kernels, each at its own limit (the reference's threads-max,
+     * from its memory; this kernel's THREADS_MAX); the number made
+     * is not printed. pthread_create would not show it: musl makes
+     * every clone failure EAGAIN. */
+    long made = 0, err = 0;
+    while (made < 100000) {
+        long ret = bare_thread();
+        if (ret < 0) {
+            err = -ret;
+            break;
+        }
+        made++;
+    }
+    printf("t: clone at the limit: %s, after many %d\n",
+           err == EAGAIN ? "EAGAIN" : err == ENOMEM ? "ENOMEM" : err == 0 ? "none" : "other", made >= 256);
 
     fflush(stdout);
     for (;;)

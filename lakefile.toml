@@ -307,6 +307,7 @@ srcDir = "."
 roots = [
   "threads.thread",
   "threads.thread_alloc",
+  "threads.thread_alloc_cap",
   "threads.thread_alloc_gen",
   "threads.thread_alloc_inv",
   "threads.thread_alloc_list",
@@ -343,6 +344,7 @@ roots = [
   "threads.thread_wakers",
   "threads.thread_wakers_step",
   "threads.thread_wakers_thm",
+  "threads.threads_max",
 ]
 
 [[lean_lib]]
@@ -391,6 +393,7 @@ roots = [
   "scheduler.runqueue2_zero",
   "scheduler.runqueue_gen",
   "scheduler.sleepq",
+  "scheduler.sleepq_cap",
   "scheduler.sleepq_frame",
   "scheduler.sleepq_gen",
   "scheduler.sleepq_inv",
@@ -403,11 +406,13 @@ roots = [
   "scheduler.sleepq_w3",
   "scheduler.sleepq_wakers",
   "scheduler.wakelist",
+  "scheduler.wakelist_cap",
   "scheduler.wakelist_gen",
   "scheduler.wakelist_irq",
   "scheduler.wakelist_tso",
   "scheduler.wakelist_tso_irq",
   "scheduler.whole2",
+  "scheduler.whole2_cap",
   "scheduler.whole2_d",
   "scheduler.whole2_df",
   "scheduler.whole2_dw",
@@ -547,6 +552,7 @@ name = "time"
 srcDir = "."
 roots = [
   "time.callout",
+  "time.callout_cap",
   "time.callout_gen",
   "time.callout_inv",
   "time.callout_list",

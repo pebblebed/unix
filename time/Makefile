@@ -17,7 +17,8 @@ TGEN := $(ROOT)/.lake/build/bin/tick_gen
 
 all: handoff.o callout.o tick.o
 
-CALLOUT_LEAN := callout.lean callout_inv.lean callout_list.lean callout_step.lean callout_loc.lean \
+CALLOUT_LEAN := callout_cap.lean $(ROOT)/threads/threads_max.lean $(ROOT)/model/Frame.lean \
+        callout.lean callout_inv.lean callout_list.lean callout_step.lean callout_loc.lean \
         callout_mem.lean callout_st.lean callout_ls.lean callout_rmw.lean callout_thm.lean \
         callout_tso.lean callout_gen.lean
 MODEL_LEAN := $(ROOT)/model/Lang.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean \
@@ -30,7 +31,7 @@ $(GEN): handoff.lean $(MODEL_LEAN)
 # The generator imports the theorems (callout_tso, and callout_thm
 # beneath it), so no C is emitted from a failed proof.
 $(CGEN): $(CALLOUT_LEAN) $(MODEL_LEAN)
-	cd $(ROOT) && $(LAKE) build callout_gen
+	cd $(ROOT) && $(LAKE) build callout_gen time.callout_cap
 
 handoff.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@

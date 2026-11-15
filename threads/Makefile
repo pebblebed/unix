@@ -67,7 +67,8 @@ $(LGEN): thread_life.lean thread_life_inv.lean thread_life_step.lean thread_life
 	  arch.x86_64.hal.fpu_life_tso
 
 $(AGEN): thread_alloc.lean thread_alloc_list.lean thread_alloc_inv.lean thread_alloc_step.lean \
-         thread_alloc_tso.lean thread_alloc_gen.lean $(ROOT)/concurrency/corelock.lean \
+         thread_alloc_tso.lean thread_alloc_cap.lean threads_max.lean thread_alloc_gen.lean \
+         $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Count.lean $(ROOT)/model/Progress.lean \
          $(ROOT)/model/DRF.lean \
          $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
          $(ROOT)/model/Chain.lean $(ROOT)/model/Tactics.lean \

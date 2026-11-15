@@ -257,6 +257,39 @@ count inside the cache's sections. life2_sim.py's `tso` mode runs
 both machines side by side on executions, counts the two reads, and
 fails on two wrong machines.
 
+Threads are capped. At most THREADS_MAX threads are alive at once,
+the CPUs' idle threads apart (THREADS_MAX = 1024, thread.h and
+threads_max.lean; arch/x86_64/INVARIANTS.md, "Constants", says how
+the number was obtained; the owner may change it). A thread is alive
+from the thread_alloc that hands out its record to the thread_free
+that takes it back. thread_alloc takes a place first
+(thread_live_take: under the lock tcache, the count thread_live is
+read and, below THREADS_MAX, stored one higher) and at the cap
+answers THREAD_NONE with nothing else done; with a place and then no
+unit it gives the place back (thread_live_drop) and answers
+THREAD_NONE; thread_free drops after its push. Proved of the emitted
+program for any number of CPUs, each CPU of the test a thread's life
+(thread_alloc_cap.lean): in every reachable state thread_live is the
+number of lives that have a place, and that is at most THREADS_MAX
+(`live_capped`); the lives holding a record thread_alloc returned
+are at most THREADS_MAX (`threads_capped`); a thread_alloc that read
+the count at the cap goes to its answer of THREAD_NONE and to
+nothing else (`capped_none`); a drop subtracts from a count of at
+least one (`drop_real`). Under x86-TSO the same of the drained state
+(`live_capped_tso`, `threads_capped_tso`): the count is a plain
+store under the lock, in thread_alloc_tso.lean's footprint. No proof
+reads the number. Trusted, by reading: that every thread but the
+idle threads is made from a record thread_alloc returned
+(scheduler/sched.c, thread_new and thread_create_user_frame_in) and
+that thread_free is called once a record, by the reaper for an
+exited thread and by clone for a record it took and did not use
+(proc/proc.c). Not in the lifetime program: life2.lean's
+thread_alloc is the one before the count (its theorems are of the
+records, which the count does not touch). What the cap bounds
+elsewhere is each module's own statement: the wake lists
+(scheduler/INVARIANTS.md), the callouts (time/INVARIANTS.md), the
+sleep queues, and not the exit's push (below, "The exit's push").
+
 Creation never blocks. thread_alloc takes the core lock tcache only,
 so the idle thread may create threads at bring-up; the cache holds
 THREAD_CACHE_BOOT units from boot and is refilled from the slab only
@@ -266,7 +299,10 @@ Proved of the emitted thread_alloc (thread_alloc_step.lean,
 it that takes a lock that blocks, only with thread_may_block() true;
 what thread_may_block answers is trusted (thread_alloc_unit.c). Its
 mask is the CPU's index and three loads of its block (current, idle,
-preempt_count), no store, no loop, by reading; no model has it.
+preempt_count), no store, no loop, by reading; no model has it. A
+creator that may not block and finds the cache empty is answered
+THREAD_NONE (until 2026-11-15 it stopped inside thread_alloc); the
+kernel's own creators panic on that answer in thread_new.
 
 Thread cache. thread_alloc.c is emitted from thread_alloc.lean: the
 cache's list (thread_cache_push, thread_cache_pop), thread_alloc and
@@ -277,7 +313,9 @@ with no CPU inside a section the cached units are a chain from the
 head without repeats, no record in a hand is cached, and
 thread_cache_free is the chain's length (`cache_ok`); no two CPUs are
 inside a section (`lock_exclusive`), and a section is at most
-TCACHE_MAX = 8 model steps (`section_bounded`). The proof's holders
+TCACHE_MAX = 8 model steps (`section_bounded`), the take's and the
+drops' sections of the live count among them (five steps at most,
+`cnt_len`). The proof's holders
 write their record's link at will, as the zombie list does while a
 record is out, and the sections touch no record in another's hand.
 This is the cache's side of the lifetime theorem's assumption that an
@@ -356,6 +394,35 @@ once its state reads BLOCKED (`recycle_published`). That
 schedule(SCHED_BLOCK) does not return to thread_exit is not among the
 theorems: the model puts a thread_exit that returned in a loop,
 exited and never recycled, and the C panics there.
+
+The exit's push. thread_exit pushes its thread on the zombie list by
+compare-and-swap with interrupts masked, and tries again while the
+head it read has changed (thread_life.c). What changes the head is
+another exiting thread's push or the reaper's take. The cap on
+threads does not bound the tries, and nothing here is proved of
+their number (PLAN.md, X11c, the fourth statement): a record is
+pushed once a life, but lives follow one another in one record (the
+reaper frees it, thread_alloc hands it out, the new thread exits),
+and thread_life.lean's and life2.lean's programs both have that
+cycle, so "each try lost is another thread's exit, at most
+THREADS_MAX" is false of them. What is true, by the lists'
+invariant (thread_life_inv.lean, `Lists`: the zombie list has no
+repeats, its members have exited and are not recycled, and the
+pusher is not on it): between two takes of the reaper a record is
+pushed at most once, so at most THREADS_MAX - 1 pushes of other
+threads win against one exit between two takes; and the takes are
+one thread's (the flag). The count over a whole exit is those times
+the takes that fall inside it, plus one, and no constant bounds the
+takes: each try lost costs the other CPUs a whole exit or a pass of
+the reaper against three instructions here, which a fair machine
+cannot keep up, and the model's interleavings can. Not stated as a
+theorem: the per-take count needs a listed thread's number bounded
+(scheduler/loop_bound.lean's `Bound.st` is of threads not BLOCKED,
+and a published zombie is BLOCKED). The remedy is a push that
+cannot lose: the wake list's (one exchange of the head, the link
+stored after, the reader waiting out a link not yet stored:
+scheduler/wakelist.lean, model/Wait.lean), which is X12's
+"thread_exit's push is bounded without the cap".
 
 Reading the CPU's block. A word of the CPU control block reached
 through this_ccb() or cpu_id() is two loads, the CPU's index and then

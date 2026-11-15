@@ -467,6 +467,50 @@ every F steps, the pass is over within F * SCHED_MAX n steps of all
 CPUs (schedule_fair). That a CPU reaches its drain is the next
 guarantee.
 
+What the cap on threads bounds. At most THREADS_MAX threads are
+alive (threads/INVARIANTS.md, "Threads are capped"), and the loops
+here that make a trip a thread are bounded in that name, each a
+theorem of the program that has the loop, no discipline assumed
+where the module assumes none (PLAN.md, X11c; X11d builds the
+masked stretches' bounds on them):
+
+  the pass's drain: a CPU's wake list holds at most THREADS_MAX
+    threads, and so does the chain a drainer has taken, of the
+    scheduler's whole loop (whole2_cap.lean, `wake_list_capped`,
+    `drain_chain_capped`; n at most NCPU) and of the wake list's own
+    program for any number of CPUs (wakelist_cap.lean, the same two
+    names);
+  the sleep queues: a queue's list holds at most THREADS_MAX waiters
+    (sleepq_cap.lean, `queue_capped`). A requeue or a wake runs
+    over its counts, which its caller bounds (the futex's
+    FUTEX_BATCH; trusted), and inside each trip scans the list from
+    its head: counts times list, quadratic in the cap at worst. The
+    trips themselves are not stated.
+
+The sizes the instances fix are the cap's stand-ins, each compared
+with THREADS_MAX by one `decide` and read nowhere else in these
+modules: whole2's twelve thread records (`twelve_capped`),
+wakelist.lean's NTHREADS = 64 (`nthreads_capped`), sleepq.lean's
+NTH = 4 (`nth_capped`). Still literal: the twelve in
+whole2_live.lean's SCHED_MAX n and DRAIN_MAX n (`12 * TB n`), which
+becomes `THREADS_MAX * TB n` when the ranking takes the list's
+bound as a parameter (X11d; it rebuilds whole2_live and what
+imports it), and "The scheduler is bounded" above is of twelve
+threads until then.
+
+Not bounded by the cap: the kick's retries. sleepq_kick goes round
+its loop once for every requeue that moves its thread between the
+kick's read of the queue index and its taking of that queue's
+lock, and nothing limits those requeues: sleepq_kick_sim.py runs
+one kick round two thousand times with four threads, every clause
+of the invariant holding. The loop runs masked when a wait's
+timeout kicks (the callout's function, under the callout lock). So
+no bound in THREADS_MAX is true of it as the program stands; what
+would make one is the owner's choice (PLAN.md, X11c: a requeue that
+does not move a marked thread, which leaves a kick at most one
+round after its mark; or a kick that gives up after a fixed number
+of rounds and leaves the rest to the next tick, X12's batching).
+
 The tick brings a CPU to the scheduler. A CPU in its thread's own
 code is at its drain's exchange within TS + WORK n + 1 steps, and a
 CPU anywhere within ENTER_MAX n TS = SCHED_MAX n + TS + WORK n + 1:

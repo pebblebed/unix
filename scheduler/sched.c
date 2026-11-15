@@ -90,10 +90,9 @@ void thread_start(void (*entry)(void *), void *arg)
 
 /* A new thread: a zeroed record (BLOCKED) with its stack prepared to
  * enter thread_start. Not yet runnable. */
-static struct thread *thread_new(const char *name, void (*entry)(void *), void *arg, uint64_t prio,
-                           uint64_t pinned)
+static struct thread *thread_fill(struct thread *t, const char *name, void (*entry)(void *), void *arg,
+                                  uint64_t prio, uint64_t pinned)
 {
-    struct thread *t = thread_alloc();
     t->name = name;
     t->prio = prio;
     t->epri = prio;
@@ -102,6 +101,18 @@ static struct thread *thread_new(const char *name, void (*entry)(void *), void *
     t->pinned = pinned;
     t->rsp = ctx_stack_init(t->stack, KSTACK_SIZE, entry, arg);
     return t;
+}
+
+/* The kernel's own creators have no error to give: at THREADS_MAX,
+ * or with no unit to be had, they stop. clone does not come here
+ * (thread_create_user_frame_in, with a record it asked for itself). */
+static struct thread *thread_new(const char *name, void (*entry)(void *), void *arg, uint64_t prio,
+                                 uint64_t pinned)
+{
+    struct thread *t = thread_alloc();
+    if (t == THREAD_NONE)
+        panic("thread_new: no thread for %s (THREADS_MAX alive, or no unit)", name);
+    return thread_fill(t, name, entry, arg, prio, pinned);
 }
 
 /* Make a new thread runnable here: win the wake CAS as a drainer
@@ -152,6 +163,16 @@ struct thread *thread_create_user_frame(const char *name, struct proc *P, struct
                                         const struct trap_frame *f, const void *fpu,
                                         const struct user_init *u, uint64_t prio)
 {
+    struct thread *t = thread_alloc();
+    if (t == THREAD_NONE)
+        panic("thread_create_user: no thread for %s (THREADS_MAX alive, or no unit)", name);
+    return thread_create_user_frame_in(t, name, P, S, f, fpu, u, prio);
+}
+
+struct thread *thread_create_user_frame_in(struct thread *t, const char *name, struct proc *P,
+                                           struct space *S, const struct trap_frame *f,
+                                           const void *fpu, const struct user_init *u, uint64_t prio)
+{
     struct user_start *p = kmalloc(sizeof *p);
     if (p == NULL)
         panic("thread_create_user: out of memory");
@@ -164,7 +185,7 @@ struct thread *thread_create_user_frame(const char *name, struct proc *P, struct
         fpu_area_copy(p->fpu, fpu);
     else
         fpu_area_init(p->fpu);
-    struct thread *t = thread_new(name, user_thread_start, p, prio, 0);
+    thread_fill(t, name, user_thread_start, p, prio, 0);
     t->space = S;                            /* attached once, here */
     t->proc = P;
     make_runnable_here(t);

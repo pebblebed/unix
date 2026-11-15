@@ -1,13 +1,15 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Print
 import threads.thread_alloc_step
+import threads.thread_alloc_cap
 
 /-! The printer's entry point for threads/thread_alloc.c, kept apart
 from the modules so that it can be imported. The printer's context,
 functions and header live here with `main`, not in the proof modules,
 so an edit to model/Print.lean rebuilds the generators alone
-(HACKING.md, "Build times"). It imports the step module, which has
-the theorems, so the C is never emitted from a failed proof. -/
+(HACKING.md, "Build times"). It imports the step module and the cap's,
+which have the theorems, so the C is never emitted from a failed
+proof. -/
 
 namespace Threads.Alloc
 open Model
@@ -17,7 +19,7 @@ open Model
 def ctx : Ctx where
   global  := fun g =>
     if g = "chead" then "thread_cache_head" else if g = "cfree" then "thread_cache_free"
-    else if g = "reaped" then "thread_reaped" else g
+    else if g = "reaped" then "thread_reaped" else if g = "clive" then "thread_live" else g
   indexed := fun g i =>
     if g = "cnext" then s!"{i}->reap_next"
     else s!"{g}[{i}]"   -- the lock's words live in the call bodies, never printed
@@ -27,18 +29,23 @@ def ctx : Ctx where
   wordType  := fun x => if x = "chead" ∨ x = "cnext" then "struct thread *" else "uint64_t"
   indexType := fun x => if x = "cnext" then "struct thread *" else "uint64_t"
   -- every access to the cache's words is inside the lock's section
-  plain   := fun x => x = "chead" ∨ x = "cnext" ∨ x = "cfree"
+  plain   := fun x => x = "chead" ∨ x = "cnext" ∨ x = "cfree" ∨ x = "clive"
 
 def pushFn : Fn :=
   { name := "thread_cache_push", params := "struct thread *t", paramNames := ["t"], body := push }
 def popFn : Fn :=
   { name := "thread_cache_pop", params := "void", body := pop, retType := "struct thread *",
     retVal := some (.var "t") }
+def takeFn : Fn :=
+  { name := "thread_live_take", params := "void", body := take, retType := "uint64_t",
+    retVal := some (.var "nl") }
+def dropFn : Fn :=
+  { name := "thread_live_drop", params := "void", body := drop }
 def allocFn : Fn :=
-  { name := "thread_alloc", params := "void", body := alloc, retType := "struct thread *",
-    retVal := some (.var "t"), extraLocals := ["t", "mb"] }
+  { name := "thread_alloc", params := "void", body := allocCap, retType := "struct thread *",
+    retVal := some (.var "t"), extraLocals := ["t", "mb", "nl"] }
 def freeFn : Fn :=
-  { name := "thread_free", params := "struct thread *t", paramNames := ["t"], body := free }
+  { name := "thread_free", params := "struct thread *t", paramNames := ["t"], body := freeCap }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
@@ -47,7 +54,9 @@ def header : String :=
  * proofs that a record is handed out once and is not on the cache
  * while it is out, that the count is the list and that thread_alloc
  * makes a unit only for a caller that may block
- * (thread_alloc_step.lean), and the printer that produced this text.
+ * (thread_alloc_step.lean), that the live threads are at most
+ * THREADS_MAX (thread_alloc_cap.lean), and the printer that produced
+ * this text.
  * The lock is the core lock (concurrency/corelock.lean), inlined in
  * the proofs and called here. Making a unit, resetting one, the
  * storage and the reaper's loop are thread_alloc_unit.c and
@@ -63,4 +72,5 @@ end Threads.Alloc
 
 def main : IO Unit :=
   IO.print (Model.emit Threads.Alloc.ctx Threads.Alloc.header
-    [Threads.Alloc.pushFn, Threads.Alloc.popFn, Threads.Alloc.allocFn, Threads.Alloc.freeFn])
+    [Threads.Alloc.pushFn, Threads.Alloc.popFn, Threads.Alloc.takeFn, Threads.Alloc.dropFn,
+     Threads.Alloc.allocFn, Threads.Alloc.freeFn])

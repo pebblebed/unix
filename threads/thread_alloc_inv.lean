@@ -37,19 +37,30 @@ open Model
 
 /-! ## Roles by pc -/
 
-/-- Inside a section, its release included: the boot's push, the pop,
-thread_free's push. -/
-def inCrit (pc : Nat) : Prop := (18 ≤ pc ∧ pc ≤ 23) ∨ (34 ≤ pc ∧ pc ≤ 42) ∨ (70 ≤ pc ∧ pc ≤ 75)
-/-- Inside a section's body: before its release. -/
-def critBody (pc : Nat) : Prop := (18 ≤ pc ∧ pc ≤ 22) ∨ (34 ≤ pc ∧ pc ≤ 41) ∨ (70 ≤ pc ∧ pc ≤ 74)
+/-- Inside a section, its release included: the boot's push, the
+take, the pop, the drop of a place given back, thread_free's push
+and its drop. -/
+def inCrit (pc : Nat) : Prop :=
+  (18 ≤ pc ∧ pc ≤ 23) ∨ (34 ≤ pc ∧ pc ≤ 38) ∨ (48 ≤ pc ∧ pc ≤ 56) ∨ (78 ≤ pc ∧ pc ≤ 80) ∨
+  (98 ≤ pc ∧ pc ≤ 103) ∨ (112 ≤ pc ∧ pc ≤ 114)
+/-- Inside the body of a section that writes the cache: before its
+release. The take's and the drops' sections write the live count
+alone and are not bodies here: their steps are argued one pc at a
+time (thread_alloc_step.lean, thread_alloc_cap.lean). -/
+def critBody (pc : Nat) : Prop := (18 ≤ pc ∧ pc ≤ 22) ∨ (48 ≤ pc ∧ pc ≤ 55) ∨ (98 ≤ pc ∧ pc ≤ 102)
 /-- At a release. -/
-def relPc (pc : Nat) : Prop := pc = 23 ∨ pc = 42 ∨ pc = 75
+def relPc (pc : Nat) : Prop := pc = 23 ∨ pc = 56 ∨ pc = 103
 /-- Holds a ticket: from the fetch-add to the release. -/
-def holding (pc : Nat) : Prop := (13 ≤ pc ∧ pc ≤ 23) ∨ (29 ≤ pc ∧ pc ≤ 42) ∨ (65 ≤ pc ∧ pc ≤ 75)
+def holding (pc : Nat) : Prop :=
+  (13 ≤ pc ∧ pc ≤ 23) ∨ (29 ≤ pc ∧ pc ≤ 38) ∨ (43 ≤ pc ∧ pc ≤ 56) ∨ (73 ≤ pc ∧ pc ≤ 80) ∨
+  (93 ≤ pc ∧ pc ≤ 103) ∨ (107 ≤ pc ∧ pc ≤ 114)
 /-- `sv` was just read from `lk_owner`. -/
-def freshSv (pc : Nat) : Prop := pc = 14 ∨ pc = 17 ∨ pc = 30 ∨ pc = 33 ∨ pc = 66 ∨ pc = 69
+def freshSv (pc : Nat) : Prop :=
+  pc = 14 ∨ pc = 17 ∨ pc = 30 ∨ pc = 33 ∨ pc = 44 ∨ pc = 47 ∨ pc = 74 ∨ pc = 77 ∨ pc = 94 ∨
+  pc = 97 ∨ pc = 108 ∨ pc = 111
 /-- Where `t` is the record in the CPU's hand, or THREAD_NONE. -/
-def heldPc (pc : Nat) : Prop := (4 ≤ pc ∧ pc ≤ 22) ∨ (42 ≤ pc ∧ pc ≤ 74)
+def heldPc (pc : Nat) : Prop :=
+  (4 ≤ pc ∧ pc ≤ 22) ∨ (56 ≤ pc ∧ pc ≤ 83) ∨ (85 ≤ pc ∧ pc ≤ 102)
 
 instance : DecidablePred critBody := fun pc => by unfold critBody; infer_instance
 instance : DecidablePred heldPc := fun pc => by unfold heldPc; infer_instance
@@ -57,24 +68,24 @@ instance : DecidablePred heldPc := fun pc => by unfold heldPc; infer_instance
 /-- The record in a CPU's hand: the one `unit_new` just made, in `u`
 until it is assigned; else `t` where it is one. -/
 def view (c : Cpu) : Nat :=
-  if (c.pc = 7 ∧ c.l "ub" = 0) ∨ c.pc = 8 ∨ (c.pc = 51 ∧ c.l "ub" = 0) ∨ c.pc = 52 then c.l "u"
+  if (c.pc = 7 ∧ c.l "ub" = 0) ∨ c.pc = 8 ∨ (c.pc = 65 ∧ c.l "ub" = 0) ∨ c.pc = 66 then c.l "u"
   else if heldPc c.pc then c.l "t" else 0
 
 /-- What one CPU's locals satisfy outside the sections' bodies. The
 fourth clause is "Creation never blocks": the refill is reached only
 by a caller that may block. -/
 def CpuOK (c : Cpu) : Prop :=
-  ((4 ≤ c.pc ∧ c.pc ≤ 8 ∨ 45 ≤ c.pc ∧ c.pc ≤ 52) → c.l "t" = 0) ∧
-  ((6 ≤ c.pc ∧ c.pc ≤ 8 ∨ 50 ≤ c.pc ∧ c.pc ≤ 52) → c.l "u" ≠ 0) ∧
-  ((11 ≤ c.pc ∧ c.pc ≤ 17 ∨ 60 ≤ c.pc ∧ c.pc ≤ 69) → c.l "t" ≠ 0) ∧
-  ((47 ≤ c.pc ∧ c.pc ≤ 54) → c.l "mb" ≠ 0)
+  ((4 ≤ c.pc ∧ c.pc ≤ 8 ∨ 59 ≤ c.pc ∧ c.pc ≤ 66) → c.l "t" = 0) ∧
+  ((6 ≤ c.pc ∧ c.pc ≤ 8 ∨ 64 ≤ c.pc ∧ c.pc ≤ 66) → c.l "u" ≠ 0) ∧
+  ((11 ≤ c.pc ∧ c.pc ≤ 17 ∨ 88 ≤ c.pc ∧ c.pc ≤ 97) → c.l "t" ≠ 0) ∧
+  ((61 ≤ c.pc ∧ c.pc ≤ 68) → c.l "mb" ≠ 0)
 
 /-! ## The program by pc
 
 One lemma per instruction, so a run or a step looks its instruction up
 without walking `prog_eq` (generated from it). -/
 
-@[simp] theorem at_0 : prog[0]? = some (.br .tt 80) := by rw [prog_eq]; rfl
+@[simp] theorem at_0 : prog[0]? = some (.br .tt 119) := by rw [prog_eq]; rfl
 @[simp] theorem at_1 : prog[1]? = some (.choose "op" (.lit 2)) := by rw [prog_eq]; rfl
 @[simp] theorem at_2 : prog[2]? = some (.br (.eq (.var "op") (.lit 0)) 27) := by rw [prog_eq]; rfl
 @[simp] theorem at_3 : prog[3]? = some (.assign "t" (.sym "THREAD_NONE" 0)) := by rw [prog_eq]; rfl
@@ -100,7 +111,7 @@ without walking `prog_eq` (generated from it). -/
 @[simp] theorem at_23 : prog[23]? = some (.fetchAdd "_" (Ref.scalar "lk_owner") (.lit 1)) := by rw [prog_eq]; rfl
 @[simp] theorem at_24 : prog[24]? = some (.prim "preempt_enable") := by rw [prog_eq]; rfl
 @[simp] theorem at_25 : prog[25]? = some (.jmp 26) := by rw [prog_eq]; rfl
-@[simp] theorem at_26 : prog[26]? = some (.jmp 79) := by rw [prog_eq]; rfl
+@[simp] theorem at_26 : prog[26]? = some (.jmp 118) := by rw [prog_eq]; rfl
 @[simp] theorem at_27 : prog[27]? = some (.prim "preempt_disable") := by rw [prog_eq]; rfl
 @[simp] theorem at_28 : prog[28]? = some (.fetchAdd "tk" (Ref.scalar "lk_next") (.lit 1)) := by rw [prog_eq]; rfl
 @[simp] theorem at_29 : prog[29]? = some (.load "sv" (Ref.scalar "lk_owner")) := by rw [prog_eq]; rfl
@@ -108,52 +119,91 @@ without walking `prog_eq` (generated from it). -/
 @[simp] theorem at_31 : prog[31]? = some (.prim "pause") := by rw [prog_eq]; rfl
 @[simp] theorem at_32 : prog[32]? = some (.load "sv" (Ref.scalar "lk_owner")) := by rw [prog_eq]; rfl
 @[simp] theorem at_33 : prog[33]? = some (.jmp 30) := by rw [prog_eq]; rfl
-@[simp] theorem at_34 : prog[34]? = some (.load "t" (Ref.scalar "chead")) := by rw [prog_eq]; rfl
-@[simp] theorem at_35 : prog[35]? = some (.br (.ne (.var "t") (.sym "THREAD_NONE" 0)) 42) := by rw [prog_eq]; rfl
-@[simp] theorem at_36 : prog[36]? = some (.load "h" (Ref.at "cnext" (.var "t"))) := by rw [prog_eq]; rfl
-@[simp] theorem at_37 : prog[37]? = some (.store (Ref.scalar "chead") (.var "h")) := by rw [prog_eq]; rfl
-@[simp] theorem at_38 : prog[38]? = some (.store (Ref.at "cnext" (.var "t")) (.sym "THREAD_NONE" 0)) := by rw [prog_eq]; rfl
-@[simp] theorem at_39 : prog[39]? = some (.load "nf" (Ref.scalar "cfree")) := by rw [prog_eq]; rfl
-@[simp] theorem at_40 : prog[40]? = some (.store (Ref.scalar "cfree") (.sub (.var "nf") (.lit 1))) := by rw [prog_eq]; rfl
-@[simp] theorem at_41 : prog[41]? = some (.jmp 42) := by rw [prog_eq]; rfl
-@[simp] theorem at_42 : prog[42]? = some (.fetchAdd "_" (Ref.scalar "lk_owner") (.lit 1)) := by rw [prog_eq]; rfl
-@[simp] theorem at_43 : prog[43]? = some (.prim "preempt_enable") := by rw [prog_eq]; rfl
-@[simp] theorem at_44 : prog[44]? = some (.br (.eq (.var "t") (.sym "THREAD_NONE" 0)) 56) := by rw [prog_eq]; rfl
-@[simp] theorem at_45 : prog[45]? = some (.choose "mb" (.lit 2)) := by rw [prog_eq]; rfl
-@[simp] theorem at_46 : prog[46]? = some (.br (.ne (.var "mb") (.lit 0)) 55) := by rw [prog_eq]; rfl
-@[simp] theorem at_47 : prog[47]? = some (.label "refill") := by rw [prog_eq]; rfl
-@[simp] theorem at_48 : prog[48]? = some (.choose "u" (.lit 64)) := by rw [prog_eq]; rfl
-@[simp] theorem at_49 : prog[49]? = some (.assign "u" (.add (.var "u") (.lit 1))) := by rw [prog_eq]; rfl
-@[simp] theorem at_50 : prog[50]? = some (.cas "ub" (Ref.at "born" (.var "u")) (.lit 0) (.lit 1)) := by rw [prog_eq]; rfl
-@[simp] theorem at_51 : prog[51]? = some (.br (.eq (.var "ub") (.lit 0)) 54) := by rw [prog_eq]; rfl
-@[simp] theorem at_52 : prog[52]? = some (.assign "t" (.var "u")) := by rw [prog_eq]; rfl
-@[simp] theorem at_53 : prog[53]? = some (.jmp 54) := by rw [prog_eq]; rfl
-@[simp] theorem at_54 : prog[54]? = some (.jmp 55) := by rw [prog_eq]; rfl
+@[simp] theorem at_34 : prog[34]? = some (.load "nl" (Ref.scalar "clive")) := by rw [prog_eq]; rfl
+@[simp] theorem at_35 : prog[35]? = some (.br (.lt (.var "nl") (.sym "THREADS_MAX" THREADS_MAX)) 38) := by rw [prog_eq]; rfl
+@[simp] theorem at_36 : prog[36]? = some (.store (Ref.scalar "clive") (.add (.var "nl") (.lit 1))) := by rw [prog_eq]; rfl
+@[simp] theorem at_37 : prog[37]? = some (.jmp 38) := by rw [prog_eq]; rfl
+@[simp] theorem at_38 : prog[38]? = some (.fetchAdd "_" (Ref.scalar "lk_owner") (.lit 1)) := by rw [prog_eq]; rfl
+@[simp] theorem at_39 : prog[39]? = some (.prim "preempt_enable") := by rw [prog_eq]; rfl
+@[simp] theorem at_40 : prog[40]? = some (.br (.lt (.var "nl") (.sym "THREADS_MAX" THREADS_MAX)) 84) := by rw [prog_eq]; rfl
+@[simp] theorem at_41 : prog[41]? = some (.prim "preempt_disable") := by rw [prog_eq]; rfl
+@[simp] theorem at_42 : prog[42]? = some (.fetchAdd "tk" (Ref.scalar "lk_next") (.lit 1)) := by rw [prog_eq]; rfl
+@[simp] theorem at_43 : prog[43]? = some (.load "sv" (Ref.scalar "lk_owner")) := by rw [prog_eq]; rfl
+@[simp] theorem at_44 : prog[44]? = some (.br (.ne (.var "sv") (.var "tk")) 48) := by rw [prog_eq]; rfl
+@[simp] theorem at_45 : prog[45]? = some (.prim "pause") := by rw [prog_eq]; rfl
+@[simp] theorem at_46 : prog[46]? = some (.load "sv" (Ref.scalar "lk_owner")) := by rw [prog_eq]; rfl
+@[simp] theorem at_47 : prog[47]? = some (.jmp 44) := by rw [prog_eq]; rfl
+@[simp] theorem at_48 : prog[48]? = some (.load "t" (Ref.scalar "chead")) := by rw [prog_eq]; rfl
+@[simp] theorem at_49 : prog[49]? = some (.br (.ne (.var "t") (.sym "THREAD_NONE" 0)) 56) := by rw [prog_eq]; rfl
+@[simp] theorem at_50 : prog[50]? = some (.load "h" (Ref.at "cnext" (.var "t"))) := by rw [prog_eq]; rfl
+@[simp] theorem at_51 : prog[51]? = some (.store (Ref.scalar "chead") (.var "h")) := by rw [prog_eq]; rfl
+@[simp] theorem at_52 : prog[52]? = some (.store (Ref.at "cnext" (.var "t")) (.sym "THREAD_NONE" 0)) := by rw [prog_eq]; rfl
+@[simp] theorem at_53 : prog[53]? = some (.load "nf" (Ref.scalar "cfree")) := by rw [prog_eq]; rfl
+@[simp] theorem at_54 : prog[54]? = some (.store (Ref.scalar "cfree") (.sub (.var "nf") (.lit 1))) := by rw [prog_eq]; rfl
 @[simp] theorem at_55 : prog[55]? = some (.jmp 56) := by rw [prog_eq]; rfl
-@[simp] theorem at_56 : prog[56]? = some (.br (.eq (.var "t") (.sym "THREAD_NONE" 0)) 59) := by rw [prog_eq]; rfl
-@[simp] theorem at_57 : prog[57]? = some (.prim "thread_cache_empty") := by rw [prog_eq]; rfl
-@[simp] theorem at_58 : prog[58]? = some (.jmp 59) := by rw [prog_eq]; rfl
-@[simp] theorem at_59 : prog[59]? = some (.br (.ne (.var "t") (.sym "THREAD_NONE" 0)) 79) := by rw [prog_eq]; rfl
-@[simp] theorem at_60 : prog[60]? = some (.label "live") := by rw [prog_eq]; rfl
-@[simp] theorem at_61 : prog[61]? = some (.choose "x" (.lit 18446744073709551616)) := by rw [prog_eq]; rfl
-@[simp] theorem at_62 : prog[62]? = some (.store (Ref.at "cnext" (.var "t")) (.var "x")) := by rw [prog_eq]; rfl
-@[simp] theorem at_63 : prog[63]? = some (.prim "preempt_disable") := by rw [prog_eq]; rfl
-@[simp] theorem at_64 : prog[64]? = some (.fetchAdd "tk" (Ref.scalar "lk_next") (.lit 1)) := by rw [prog_eq]; rfl
-@[simp] theorem at_65 : prog[65]? = some (.load "sv" (Ref.scalar "lk_owner")) := by rw [prog_eq]; rfl
-@[simp] theorem at_66 : prog[66]? = some (.br (.ne (.var "sv") (.var "tk")) 70) := by rw [prog_eq]; rfl
-@[simp] theorem at_67 : prog[67]? = some (.prim "pause") := by rw [prog_eq]; rfl
-@[simp] theorem at_68 : prog[68]? = some (.load "sv" (Ref.scalar "lk_owner")) := by rw [prog_eq]; rfl
-@[simp] theorem at_69 : prog[69]? = some (.jmp 66) := by rw [prog_eq]; rfl
-@[simp] theorem at_70 : prog[70]? = some (.load "h" (Ref.scalar "chead")) := by rw [prog_eq]; rfl
-@[simp] theorem at_71 : prog[71]? = some (.store (Ref.at "cnext" (.var "t")) (.var "h")) := by rw [prog_eq]; rfl
-@[simp] theorem at_72 : prog[72]? = some (.store (Ref.scalar "chead") (.var "t")) := by rw [prog_eq]; rfl
-@[simp] theorem at_73 : prog[73]? = some (.load "nf" (Ref.scalar "cfree")) := by rw [prog_eq]; rfl
-@[simp] theorem at_74 : prog[74]? = some (.store (Ref.scalar "cfree") (.add (.var "nf") (.lit 1))) := by rw [prog_eq]; rfl
-@[simp] theorem at_75 : prog[75]? = some (.fetchAdd "_" (Ref.scalar "lk_owner") (.lit 1)) := by rw [prog_eq]; rfl
-@[simp] theorem at_76 : prog[76]? = some (.prim "preempt_enable") := by rw [prog_eq]; rfl
-@[simp] theorem at_77 : prog[77]? = some (.fetchAdd "_" (Ref.scalar "reaped") (.lit 1)) := by rw [prog_eq]; rfl
-@[simp] theorem at_78 : prog[78]? = some (.jmp 79) := by rw [prog_eq]; rfl
-@[simp] theorem at_79 : prog[79]? = some (.jmp 0) := by rw [prog_eq]; rfl
+@[simp] theorem at_56 : prog[56]? = some (.fetchAdd "_" (Ref.scalar "lk_owner") (.lit 1)) := by rw [prog_eq]; rfl
+@[simp] theorem at_57 : prog[57]? = some (.prim "preempt_enable") := by rw [prog_eq]; rfl
+@[simp] theorem at_58 : prog[58]? = some (.br (.eq (.var "t") (.sym "THREAD_NONE" 0)) 70) := by rw [prog_eq]; rfl
+@[simp] theorem at_59 : prog[59]? = some (.choose "mb" (.lit 2)) := by rw [prog_eq]; rfl
+@[simp] theorem at_60 : prog[60]? = some (.br (.ne (.var "mb") (.lit 0)) 69) := by rw [prog_eq]; rfl
+@[simp] theorem at_61 : prog[61]? = some (.label "refill") := by rw [prog_eq]; rfl
+@[simp] theorem at_62 : prog[62]? = some (.choose "u" (.lit 64)) := by rw [prog_eq]; rfl
+@[simp] theorem at_63 : prog[63]? = some (.assign "u" (.add (.var "u") (.lit 1))) := by rw [prog_eq]; rfl
+@[simp] theorem at_64 : prog[64]? = some (.cas "ub" (Ref.at "born" (.var "u")) (.lit 0) (.lit 1)) := by rw [prog_eq]; rfl
+@[simp] theorem at_65 : prog[65]? = some (.br (.eq (.var "ub") (.lit 0)) 68) := by rw [prog_eq]; rfl
+@[simp] theorem at_66 : prog[66]? = some (.assign "t" (.var "u")) := by rw [prog_eq]; rfl
+@[simp] theorem at_67 : prog[67]? = some (.jmp 68) := by rw [prog_eq]; rfl
+@[simp] theorem at_68 : prog[68]? = some (.jmp 69) := by rw [prog_eq]; rfl
+@[simp] theorem at_69 : prog[69]? = some (.jmp 70) := by rw [prog_eq]; rfl
+@[simp] theorem at_70 : prog[70]? = some (.br (.eq (.var "t") (.sym "THREAD_NONE" 0)) 83) := by rw [prog_eq]; rfl
+@[simp] theorem at_71 : prog[71]? = some (.prim "preempt_disable") := by rw [prog_eq]; rfl
+@[simp] theorem at_72 : prog[72]? = some (.fetchAdd "tk" (Ref.scalar "lk_next") (.lit 1)) := by rw [prog_eq]; rfl
+@[simp] theorem at_73 : prog[73]? = some (.load "sv" (Ref.scalar "lk_owner")) := by rw [prog_eq]; rfl
+@[simp] theorem at_74 : prog[74]? = some (.br (.ne (.var "sv") (.var "tk")) 78) := by rw [prog_eq]; rfl
+@[simp] theorem at_75 : prog[75]? = some (.prim "pause") := by rw [prog_eq]; rfl
+@[simp] theorem at_76 : prog[76]? = some (.load "sv" (Ref.scalar "lk_owner")) := by rw [prog_eq]; rfl
+@[simp] theorem at_77 : prog[77]? = some (.jmp 74) := by rw [prog_eq]; rfl
+@[simp] theorem at_78 : prog[78]? = some (.load "nl" (Ref.scalar "clive")) := by rw [prog_eq]; rfl
+@[simp] theorem at_79 : prog[79]? = some (.store (Ref.scalar "clive") (.sub (.var "nl") (.lit 1))) := by rw [prog_eq]; rfl
+@[simp] theorem at_80 : prog[80]? = some (.fetchAdd "_" (Ref.scalar "lk_owner") (.lit 1)) := by rw [prog_eq]; rfl
+@[simp] theorem at_81 : prog[81]? = some (.prim "preempt_enable") := by rw [prog_eq]; rfl
+@[simp] theorem at_82 : prog[82]? = some (.jmp 83) := by rw [prog_eq]; rfl
+@[simp] theorem at_83 : prog[83]? = some (.jmp 85) := by rw [prog_eq]; rfl
+@[simp] theorem at_84 : prog[84]? = some (.assign "t" (.sym "THREAD_NONE" 0)) := by rw [prog_eq]; rfl
+@[simp] theorem at_85 : prog[85]? = some (.br (.ne (.var "t") (.sym "THREAD_NONE" 0)) 87) := by rw [prog_eq]; rfl
+@[simp] theorem at_86 : prog[86]? = some (.jmp 87) := by rw [prog_eq]; rfl
+@[simp] theorem at_87 : prog[87]? = some (.br (.ne (.var "t") (.sym "THREAD_NONE" 0)) 118) := by rw [prog_eq]; rfl
+@[simp] theorem at_88 : prog[88]? = some (.label "live") := by rw [prog_eq]; rfl
+@[simp] theorem at_89 : prog[89]? = some (.choose "x" (.lit 18446744073709551616)) := by rw [prog_eq]; rfl
+@[simp] theorem at_90 : prog[90]? = some (.store (Ref.at "cnext" (.var "t")) (.var "x")) := by rw [prog_eq]; rfl
+@[simp] theorem at_91 : prog[91]? = some (.prim "preempt_disable") := by rw [prog_eq]; rfl
+@[simp] theorem at_92 : prog[92]? = some (.fetchAdd "tk" (Ref.scalar "lk_next") (.lit 1)) := by rw [prog_eq]; rfl
+@[simp] theorem at_93 : prog[93]? = some (.load "sv" (Ref.scalar "lk_owner")) := by rw [prog_eq]; rfl
+@[simp] theorem at_94 : prog[94]? = some (.br (.ne (.var "sv") (.var "tk")) 98) := by rw [prog_eq]; rfl
+@[simp] theorem at_95 : prog[95]? = some (.prim "pause") := by rw [prog_eq]; rfl
+@[simp] theorem at_96 : prog[96]? = some (.load "sv" (Ref.scalar "lk_owner")) := by rw [prog_eq]; rfl
+@[simp] theorem at_97 : prog[97]? = some (.jmp 94) := by rw [prog_eq]; rfl
+@[simp] theorem at_98 : prog[98]? = some (.load "h" (Ref.scalar "chead")) := by rw [prog_eq]; rfl
+@[simp] theorem at_99 : prog[99]? = some (.store (Ref.at "cnext" (.var "t")) (.var "h")) := by rw [prog_eq]; rfl
+@[simp] theorem at_100 : prog[100]? = some (.store (Ref.scalar "chead") (.var "t")) := by rw [prog_eq]; rfl
+@[simp] theorem at_101 : prog[101]? = some (.load "nf" (Ref.scalar "cfree")) := by rw [prog_eq]; rfl
+@[simp] theorem at_102 : prog[102]? = some (.store (Ref.scalar "cfree") (.add (.var "nf") (.lit 1))) := by rw [prog_eq]; rfl
+@[simp] theorem at_103 : prog[103]? = some (.fetchAdd "_" (Ref.scalar "lk_owner") (.lit 1)) := by rw [prog_eq]; rfl
+@[simp] theorem at_104 : prog[104]? = some (.prim "preempt_enable") := by rw [prog_eq]; rfl
+@[simp] theorem at_105 : prog[105]? = some (.prim "preempt_disable") := by rw [prog_eq]; rfl
+@[simp] theorem at_106 : prog[106]? = some (.fetchAdd "tk" (Ref.scalar "lk_next") (.lit 1)) := by rw [prog_eq]; rfl
+@[simp] theorem at_107 : prog[107]? = some (.load "sv" (Ref.scalar "lk_owner")) := by rw [prog_eq]; rfl
+@[simp] theorem at_108 : prog[108]? = some (.br (.ne (.var "sv") (.var "tk")) 112) := by rw [prog_eq]; rfl
+@[simp] theorem at_109 : prog[109]? = some (.prim "pause") := by rw [prog_eq]; rfl
+@[simp] theorem at_110 : prog[110]? = some (.load "sv" (Ref.scalar "lk_owner")) := by rw [prog_eq]; rfl
+@[simp] theorem at_111 : prog[111]? = some (.jmp 108) := by rw [prog_eq]; rfl
+@[simp] theorem at_112 : prog[112]? = some (.load "nl" (Ref.scalar "clive")) := by rw [prog_eq]; rfl
+@[simp] theorem at_113 : prog[113]? = some (.store (Ref.scalar "clive") (.sub (.var "nl") (.lit 1))) := by rw [prog_eq]; rfl
+@[simp] theorem at_114 : prog[114]? = some (.fetchAdd "_" (Ref.scalar "lk_owner") (.lit 1)) := by rw [prog_eq]; rfl
+@[simp] theorem at_115 : prog[115]? = some (.prim "preempt_enable") := by rw [prog_eq]; rfl
+@[simp] theorem at_116 : prog[116]? = some (.fetchAdd "_" (Ref.scalar "reaped") (.lit 1)) := by rw [prog_eq]; rfl
+@[simp] theorem at_117 : prog[117]? = some (.jmp 118) := by rw [prog_eq]; rfl
+@[simp] theorem at_118 : prog[118]? = some (.jmp 0) := by rw [prog_eq]; rfl
 
 /-! ## A section's body as a sequential program -/
 
@@ -455,23 +505,23 @@ theorem push_run18 {n : Nat} {g : Store} {c : Cpu} {V : Fin n → Nat} (k : Fin 
   rwa [upd_upd] at this
 
 /-- thread_free's push: five steps. -/
-theorem push_run70 {n : Nat} {g : Store} {c : Cpu} {V : Fin n → Nat} (k : Fin n)
-    (hp : c.pc = 70) (hS : Stable g (upd V k (c.l "t"))) (ht : c.l "t" ≠ 0) :
+theorem push_run98 {n : Nat} {g : Store} {c : Cpu} {V : Fin n → Nat} (k : Fin n)
+    (hp : c.pc = 98) (hS : Stable g (upd V k (c.l "t"))) (ht : c.l "t" ≠ 0) :
     Wp (Others V k) 5 g c (Post V k) := by
   have hnF := not_others_self hS ht
   have hb : g "born" (c.l "t") = 1 := by simpa using hS.held_born k (by simpa using ht)
   run_simp [hp, hnF, hb]
   refine ⟨by simp [relPc], by simp [CpuOK], ?_⟩
-  have hv : ∀ l1, view { pc := 75, id := c.id, l := l1 } = 0 := by intro l1; simp [view, heldPc]
+  have hv : ∀ l1, view { pc := 103, id := c.id, l := l1 } = 0 := by intro l1; simp [view, heldPc]
   rw [hv]
   have := hS.push (t := c.l "t") k (by simp) ht
   rwa [upd_upd] at this
 
 /-- The pop: two steps when the cache is empty, eight when not. -/
 theorem pop_run {n : Nat} {g : Store} {c : Cpu} {V : Fin n → Nat} (k : Fin n)
-    (hp : c.pc = 34) (hS : Stable g (upd V k 0)) :
+    (hp : c.pc = 48) (hS : Stable g (upd V k 0)) :
     ∃ m, m ≤ BODY_MAX ∧ Wp (Others V k) m g c (Post V k) := by
-  have hv : ∀ l1 : String → Nat, view { pc := 42, id := c.id, l := l1 } = l1 "t" := by
+  have hv : ∀ l1 : String → Nat, view { pc := 56, id := c.id, l := l1 } = l1 "t" := by
     intro l1; simp [view, heldPc]
   by_cases h0 : g "chead" 0 = 0
   · refine ⟨2, by decide, ?_⟩

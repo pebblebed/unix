@@ -8,8 +8,8 @@ import model.DRF
 The thread cache's program under x86-TSO (PLAN.md, "Memory model";
 model/DRF.lean). thread_alloc_step.lean proves its theorems under the
 sequentially consistent semantics; the cache's head, a cached
-record's link and the count are plain stores under the core lock
-tcache. This module applies the data-race-freedom theorem to the
+record's link, the count and the live threads' count are plain
+stores under the core lock tcache. This module applies the data-race-freedom theorem to the
 program, so that what is proved under SC holds of every state the
 program reaches under TSO, up to the store buffers.
 
@@ -19,8 +19,8 @@ zombie list's, and the test's holder stores to it at pc 62 as
 thread_exit does (threads/thread_life.lean). That store can still be
 in its CPU's buffer when the CPU calls `thread_free`; the ticket's
 fetch-and-add drains it before the section (`Scrib`, pcs 63 and 64).
-So the footprint of a CPU is: inside a section, the head, the count
-and the link of a record that was made and is in no other hand; from
+So the footprint of a CPU is: inside a section (the take's and the
+drops' among them), the head, the two counts and the link of a record that was made and is in no other hand; from
 its store until it drains, the link of the record in its hand
 (`Pend`). Two footprints are apart because no two CPUs are in a
 section, no record is in two hands (`handed_once`), a section's
@@ -55,18 +55,19 @@ variable {n : Nat}
 
 /-- The sections, their releases included. -/
 def Hc (pc : Nat) : Bool :=
-  decide ((18 ≤ pc ∧ pc ≤ 23) ∨ (34 ≤ pc ∧ pc ≤ 42) ∨ (70 ≤ pc ∧ pc ≤ 75))
+  decide ((18 ≤ pc ∧ pc ≤ 23) ∨ (34 ≤ pc ∧ pc ≤ 38) ∨ (48 ≤ pc ∧ pc ≤ 56) ∨ (78 ≤ pc ∧ pc ≤ 80) ∨
+    (98 ≤ pc ∧ pc ≤ 103) ∨ (112 ≤ pc ∧ pc ≤ 114))
 
 /-- A section's body. -/
 def Bc (pc : Nat) : Bool :=
-  decide ((18 ≤ pc ∧ pc ≤ 22) ∨ (34 ≤ pc ∧ pc ≤ 41) ∨ (70 ≤ pc ∧ pc ≤ 74))
+  decide ((18 ≤ pc ∧ pc ≤ 22) ∨ (48 ≤ pc ∧ pc ≤ 55) ∨ (98 ≤ pc ∧ pc ≤ 102))
 
 /-- From a holder's store to its record's link to the ticket's
 fetch-and-add. -/
-def Scrib (pc : Nat) : Bool := decide (pc = 63 ∨ pc = 64)
+def Scrib (pc : Nat) : Bool := decide (pc = 91 ∨ pc = 92)
 
 /-- The words the module stores plainly. -/
-def protW (x : String) : Bool := x == "chead" || x == "cfree" || x == "cnext"
+def protW (x : String) : Bool := x == "chead" || x == "cfree" || x == "cnext" || x == "clive"
 
 /-- The local an instruction assigns. -/
 def dst? : Instr → Option String
@@ -86,7 +87,7 @@ def insCheck (pc : Nat) (ins : Instr) : Bool :=
        (Hc pc && (r.name != "cnext" ||
           (r == nextOf (.var "t") && Bc pc &&
             (match ins with | .load .. | .store .. => true | _ => false)))) ||
-       (pc == 62 && ins == .store (nextOf (.var "t")) (.var "x"))
+       (pc == 90 && ins == .store (nextOf (.var "t")) (.var "x"))
    | none => true) &&
   (match ins with | .store r _ => protW r.name | _ => true) &&
   (match ins with | .switch .. => false | _ => true) &&
@@ -116,7 +117,7 @@ theorem acc_where {pc : Nat} {ins : Instr} {r : Ref} (hins : prog[pc]? = some in
     (hrf : ins.ref? = some r) (hp : protW r.name = true) :
     (Hc pc = true ∧ (r.name = "cnext" → r = nextOf (.var "t") ∧ Bc pc = true ∧
         ((∃ x, ins = .load x r) ∨ (∃ e, ins = .store r e)))) ∨
-    (pc = 62 ∧ ins = .store (nextOf (.var "t")) (.var "x")) := by
+    (pc = 90 ∧ ins = .store (nextOf (.var "t")) (.var "x")) := by
   have := key pc ins hins
   simp only [insCheck, hrf, hp, Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.or_eq_true,
     bne_iff_ne, beq_iff_eq, decide_eq_true_eq] at this
@@ -236,8 +237,8 @@ theorem exclusive {s : Sys n} (hr : Model.Reach prog (init n) s) {i j : Fin n} (
 
 /-- A holder past its store has its record in hand. -/
 theorem scrib_handed {s : Sys n} (hr : Model.Reach prog (init n) s) {j : Fin n}
-    (hs : Scrib (s.cpu j).pc = true ∨ (s.cpu j).pc = 62) : Handed (s.cpu j) ((s.cpu j).l "t") := by
-  have hpc : (s.cpu j).pc = 62 ∨ (s.cpu j).pc = 63 ∨ (s.cpu j).pc = 64 := by
+    (hs : Scrib (s.cpu j).pc = true ∨ (s.cpu j).pc = 90) : Handed (s.cpu j) ((s.cpu j).l "t") := by
+  have hpc : (s.cpu j).pc = 90 ∨ (s.cpu j).pc = 91 ∨ (s.cpu j).pc = 92 := by
     rcases hs with h | h
     · simp only [Scrib, decide_eq_true_eq] at h; omega
     · exact Or.inl h
@@ -298,7 +299,7 @@ theorem footprint : Footprint (n := n) prog (fun x => protW x = true) Pend where
     intro s hr k v r e hins
     have hp := store_prot hins
     have hs : ∀ a b, Instr.store r e ≠ Instr.switch a b := fun a b e => by cases e
-    rcases acc_where hins rfl hp with ⟨hH, hon⟩ | ⟨h62, heq⟩
+    rcases acc_where hins rfl hp with ⟨hH, hon⟩ | ⟨h90, heq⟩
     · refine ⟨hp, Or.inl ⟨step_Hc s k v hins hH rfl, fun hwn => ?_⟩⟩
       obtain ⟨rfl, hb, -⟩ := hon hwn
       obtain ⟨h1, h2⟩ := body_safe hr k hins hb (Or.inr ⟨e, rfl⟩)
@@ -309,7 +310,7 @@ theorem footprint : Footprint (n := n) prog (fun x => protW x = true) Pend where
       subst hr1
       have hmem := step_pc_mem s k v hins hs
       simp only [Instr.nextPcs, List.mem_singleton] at hmem
-      refine ⟨hp, Or.inr ⟨rfl, by rw [hmem, h62]; decide, ?_⟩⟩
+      refine ⟨hp, Or.inr ⟨rfl, by rw [hmem, h90]; decide, ?_⟩⟩
       rw [step_local s k v hins (by simp [dst?]), nextOf_eval]
   apartPend := by
     intro s hr i j hij w x hi hj
@@ -321,7 +322,7 @@ theorem footprint : Footprint (n := n) prog (fun x => protW x = true) Pend where
         (hxi.symm.trans hxj)
   apartAcc := by
     intro s hr i j hij ins r hins hrf hp hj
-    rcases acc_where hins hrf hp with ⟨hH, hon⟩ | ⟨h62, heq⟩ <;>
+    rcases acc_where hins hrf hp with ⟨hH, hon⟩ | ⟨h90, heq⟩ <;>
       rcases hj.2 with ⟨hHj, honj⟩ | ⟨hwj, hsj, hxj⟩
     · exact exclusive hr hij hH hHj
     · obtain ⟨rfl, hb, hkind⟩ := hon hwj
@@ -333,12 +334,12 @@ theorem footprint : Footprint (n := n) prog (fun x => protW x = true) Pend where
     · subst heq
       injection hrf with hr1
       subst hr1
-      exact (honj rfl).2 i hij (by rw [nextOf_eval]; exact scrib_handed hr (Or.inr h62))
+      exact (honj rfl).2 i hij (by rw [nextOf_eval]; exact scrib_handed hr (Or.inr h90))
     · subst heq
       injection hrf with hr1
       subst hr1
       rw [nextOf_eval] at hxj
-      exact handed_once hr hij (scrib_handed hr (Or.inr h62)) (scrib_handed hr (Or.inl hsj)) hxj
+      exact handed_once hr hij (scrib_handed hr (Or.inr h90)) (scrib_handed hr (Or.inl hsj)) hxj
 
 /-! ## The theorems under TSO -/
 
@@ -381,7 +382,7 @@ theorem cache_ok_tso (h : ReachT prog (initT n) T) (hq : ∀ k, ¬ critBody (T.c
 
 /-- Creation never blocks where its caller may not, under TSO. -/
 theorem refill_may_block_tso (h : ReachT prog (initT n) T) (k : Fin n)
-    (hp : 47 ≤ (T.cpu k).pc ∧ (T.cpu k).pc ≤ 54) : (T.cpu k).l "mb" ≠ 0 :=
+    (hp : 61 ≤ (T.cpu k).pc ∧ (T.cpu k).pc ≤ 68) : (T.cpu k).l "mb" ≠ 0 :=
   refill_may_block (cache_tso h).1 k hp
 
 end tso

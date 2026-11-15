@@ -36,16 +36,18 @@ RQ_GEN   := $(ROOT)/.lake/build/bin/runqueue_gen
 LOOP_GEN := $(ROOT)/.lake/build/bin/loop_gen
 SQ_GEN   := $(ROOT)/.lake/build/bin/sleepq_gen
 SQ_LEAN  := sleepq.lean sleepq_frame.lean sleepq_list.lean sleepq_data.lean sleepq_step.lean sleepq_w1.lean sleepq_w2.lean \
-            sleepq_w3.lean sleepq_inv.lean sleepq_tso.lean sleepq_wakers.lean sleepq_gen.lean
+            sleepq_w3.lean sleepq_inv.lean sleepq_tso.lean sleepq_wakers.lean sleepq_gen.lean \
+            sleepq_cap.lean $(ROOT)/threads/threads_max.lean
 MODEL    := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Cut.lean $(ROOT)/model/Frame.lean \
             $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
 all: wakelist.o runqueue.o loop.o sleepq.o
 
 $(WAKE_GEN): wakelist.lean wakelist_tso.lean wakelist_irq.lean wakelist_tso_irq.lean wakelist_gen.lean \
+             wakelist_cap.lean $(ROOT)/threads/threads_max.lean \
              $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
              $(ROOT)/model/Wait.lean $(ROOT)/model/TSOIrq.lean $(ROOT)/model/Tactics.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build wakelist_gen scheduler.wakelist_tso_irq
+	cd $(ROOT) && $(LAKE) build wakelist_gen scheduler.wakelist_tso_irq scheduler.wakelist_cap
 
 $(RQ_GEN): runqueue_gen.lean runqueue2.lean runqueue2_inv.lean runqueue2_lem.lean runqueue2_loc.lean \
            runqueue2_lock.lean runqueue2_fr.lean runqueue2_w.lean runqueue2_st.lean runqueue2_q.lean \
@@ -60,6 +62,7 @@ LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop
              loop_step.lean
 SIM_LEAN := loop_bound.lean fifo.lean whole_defs.lean \
             whole2.lean whole2_w.lean whole2_j.lean whole2_r.lean whole2_thm.lean \
+            whole2_cap.lean $(ROOT)/threads/threads_max.lean \
             whole2_live.lean loop_irq2.lean root_live2.lean root_fair2.lean loop_ipi2.lean loop_tso2.lean whole2_live_tso.lean \
             whole2_dw.lean whole2_d.lean dlist.lean whole2_jf.lean whole2_rf.lean \
             whole2_df.lean whole2_qa.lean whole2_qp.lean whole2_qs.lean whole2_q.lean \
@@ -74,11 +77,12 @@ $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean
              $(wildcard $(ROOT)/arch/x86_64/hal/fpu_defer*.lean) $(ROOT)/arch/x86_64/hal/fpu_lazy.lean
 	cd $(ROOT) && $(LAKE) build loop_gen scheduler.whole2_thm scheduler.whole2_live \
 	  scheduler.root_fair2 scheduler.loop_ipi2 scheduler.loop_tso2 scheduler.whole2_live_tso scheduler.whole2_d \
-	  scheduler.whole2_jf scheduler.whole2_rf scheduler.whole2_q scheduler.whole2_qf
+	  scheduler.whole2_jf scheduler.whole2_rf scheduler.whole2_q scheduler.whole2_qf \
+	  scheduler.whole2_cap
 
 $(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Count.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build sleepq_gen scheduler.sleepq_tso scheduler.sleepq_wakers
+	cd $(ROOT) && $(LAKE) build sleepq_gen scheduler.sleepq_tso scheduler.sleepq_wakers scheduler.sleepq_cap
 
 wakelist.c: $(WAKE_GEN)
 	$(WAKE_GEN) > $@.tmp && mv $@.tmp $@
