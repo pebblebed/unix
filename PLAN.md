@@ -869,7 +869,7 @@ lent"), not a bound. (g) Stale by this, outside the grain's files:
 PLAN.md's and README.md's sentences that say nothing emitted carries
 the walk, and scheduler/whole2.lean's header on sched_requeue's
 callers.
-(G8a, larger model; cut 2026-11-15 as the first of what G8 left,
+(G8a, larger model; taken, 2026-11-15; cut 2026-11-15 as the first of what G8 left,
 its (a)) The invariants of concurrency/lendlock.lean's listing, the
 program turnstile.c is now printed from: lend_walk2_inv.lean's `Inv`
 again over the 351 pcs with the lock's flag and its spin, by a table
