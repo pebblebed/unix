@@ -217,11 +217,11 @@ away, the slot named is below FD_MAX, is marked, and is held reserved
 by this CPU and by no other. -/
 theorem calls_resv_own {n : Nat} {s : Sys n} (h : Reach progR (init n) s) (c : Fin n)
     (hp : mc.φ (s.cpu c).pc ∈ Files.CallsFd.markStores) :
-    (s.cpu c).l "fd" < 128 ∧
-    s.g "resv" ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd") = 1 ∧
-    1 ≤ (Files.Fd.heldR (mc.abs (s.cpu c))).count ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd") ∧
+    (s.cpu c).l "fd" < 1024 ∧
+    s.g "resv" ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd") = 1 ∧
+    1 ≤ (Files.Fd.heldR (mc.abs (s.cpu c))).count ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd") ∧
     ∀ c', c' ≠ c →
-      (s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd" ∉ Files.Fd.heldR (mc.abs (s.cpu c')) :=
+      (s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd" ∉ Files.Fd.heldR (mc.abs (s.cpu c')) :=
   Files.CallsFdC.resv_own_at h c hp
 
 open Model Files.Vn in
@@ -250,7 +250,7 @@ def memorySafety : Row where
     "boot: boot_alloc.lean's prog on one CPU (Sys 1), whatever the memory map's entries and the module's range",
     "slab: progC of slab.lean (real lock bodies), any n CPUs, NFR := 1024 frames, reachability only by steps `Allowed` admits (DReachC)",
     "thread records: thread_alloc.lean's prog, any n CPUs, NREC := 64",
-    "open files and reserved descriptors: fd.lean's progC, any n CPUs, NT := 3 tables, NF := 3 files, FDMAX := 128; a CPU holds at most two slots reserved at once, both in its own table",
+    "open files and reserved descriptors: fd.lean's progC, any n CPUs, NT := 3 tables, NF := 3 files, FDMAX := 1024; a CPU holds at most two slots reserved at once, both in its own table",
     "a file inside a descriptor call: calls_fd_inv_tab.lean's progR, calls_fd.lean's test over the adaptive lock's real bodies (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl, sys_close, sys_dup, sys_dup2, sys_dup3, sys_openat, sys_fcntl and sys_pipe2 with its two second halves as emitted, the table's calls and file_put given fd.lean's bodies, pipe_create the making of two files, file_open_vnode the making of one, the other primitives any answer; with a round of fd.lean's test), any n CPUs, SC (refined to the test over the lock's specification and composed with calls_fd_sim.lean's simulation), and x86-TSO by calls_fd_tso.lean's footprint (the counts in memory; the rest of the view)",
     "vnodes: vnode.lean's prog, any n CPUs, NV := 3, NF := 3, NM := 2, no lock"]
   trusted := [

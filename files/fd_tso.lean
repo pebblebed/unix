@@ -121,7 +121,7 @@ def inF (p : Nat) : Bool := decide (431 ≤ p ∧ p ≤ 445)
 /-- Slot or flag `I` of table `T`, both locals. -/
 def slotRef (w T I : String) : Ref := Ref.at w (.add (.mul (.var T) fdMax) (.var I))
 
-theorem slotRef_eval (c : Cpu) (w T I : String) : (slotRef w T I).eval c = c.l T * 128 + c.l I := rfl
+theorem slotRef_eval (c : Cpu) (w T I : String) : (slotRef w T I).eval c = c.l T * 1024 + c.l I := rfl
 
 /-- Where a slot, a flag or a mark is accessed, by the locals that
 name it. -/
@@ -440,7 +440,7 @@ def protW (w : String) : Prop := w = "slot" ∨ w = "cloex" ∨ w = "resv" ∨ w
 /-- The words CPU `j`'s buffer may hold in state `s`: the slots and
 flags of a table it owns, and the count of a table it alone shares. -/
 def Pend (s : Sys n) (j : Fin n) (w : String) (x : Nat) : Prop :=
-  ((w = "slot" ∨ w = "cloex" ∨ w = "resv") ∧ ∃ t, own (s.cpu j) t ∧ t * 128 ≤ x ∧ x < t * 128 + 128) ∨
+  ((w = "slot" ∨ w = "cloex" ∨ w = "resv") ∧ ∃ t, own (s.cpu j) t ∧ t * 1024 ≤ x ∧ x < t * 1024 + 1024) ∨
   (w = "refs" ∧ Sole s j x)
 
 /-! ## Facts of the concrete program, through the refinement -/
@@ -514,13 +514,13 @@ index below FD_MAX. -/
 theorem acc_slot {s : Sys n} (hr : Reach progC (init n) s) (k : Fin n) {ins : Instr} {r : Ref}
     (hins : progC[(s.cpu k).pc]? = some ins) (hrf : ins.ref? = some r)
     (hn : r.name = "slot" ∨ r.name = "cloex" ∨ r.name = "resv") :
-    ∃ t i, own (s.cpu k) t ∧ i < 128 ∧ r.eval (s.cpu k) = t * 128 + i := by
+    ∃ t i, own (s.cpu k) t ∧ i < 1024 ∧ r.eval (s.cpu k) = t * 1024 + i := by
   obtain ⟨a, hI, -, hc⟩ := refines hr
   have hl := hI.loc k
   have hpc := abs_pc hc k
   have fin : ∀ T I, r = slotRef r.name T I → rmap.keepL T = true → rmap.keepL I = true →
-      ownA (a.cpu k) ((a.cpu k).l T) → (a.cpu k).l I < 128 →
-      ∃ t i, own (s.cpu k) t ∧ i < 128 ∧ r.eval (s.cpu k) = t * 128 + i := by
+      ownA (a.cpu k) ((a.cpu k).l T) → (a.cpu k).l I < 1024 →
+      ∃ t i, own (s.cpu k) t ∧ i < 1024 ∧ r.eval (s.cpu k) = t * 1024 + i := by
     intro T I hr' hT hI' ho hb
     refine ⟨(s.cpu k).l T, (s.cpu k).l I, ?_, ?_, ?_⟩
     · rw [own_iff hc, refines_local' hc k T hT]; exact ho
@@ -804,7 +804,7 @@ has a stake in: its lock, its copy into it, or its teardown. No other CPU
 has one (`Inv.excl`; `teardown_alone_tso`). -/
 theorem slot_pending_tso {T : SysT n} (h : ReachT progC (initT n) T) (j : Fin n)
     (e : String × Nat × Nat) (he : e ∈ T.buf j) (hn : e.1 = "slot" ∨ e.1 = "cloex" ∨ e.1 = "resv") :
-    ∃ t, stake (rmap.abs (T.cpu j)) t ∧ t * 128 ≤ e.2.1 ∧ e.2.1 < t * 128 + 128 := by
+    ∃ t, stake (rmap.abs (T.cpu j)) t ∧ t * 1024 ≤ e.2.1 ∧ e.2.1 < t * 1024 + 1024 := by
   obtain ⟨hr, hb⟩ := drf_tso_foot footprint h
   obtain ⟨a, hI, -, hc⟩ := refines hr
   rcases hb j e he with ⟨-, t, ho, h1, h2⟩ | ⟨hw, -⟩
@@ -915,15 +915,15 @@ theorem reserved_alone_tso {T : SysT n} (h : ReachT progC (initT n) T) (a : Nat)
 theorem handout_unreserved_tso {T : SysT n} (h : ReachT progC (initT n) T) (c : Fin n) :
     (((rmap.abs (T.view.cpu c)).pc = 107 ∨ (rmap.abs (T.view.cpu c)).pc = 296 ∨
         (rmap.abs (T.view.cpu c)).pc = 327) →
-      T.view.g "resv" ((T.view.cpu c).l "fdt" * 128 + (T.view.cpu c).l "i") = 0) ∧
+      T.view.g "resv" ((T.view.cpu c).l "fdt" * 1024 + (T.view.cpu c).l "i") = 0) ∧
     ((rmap.abs (T.view.cpu c)).pc = 210 →
-      T.view.g "resv" ((T.view.cpu c).l "fdt" * 128 + (T.view.cpu c).l "newfd") = 0) :=
+      T.view.g "resv" ((T.view.cpu c).l "fdt" * 1024 + (T.view.cpu c).l "newfd") = 0) :=
   handout_unreserved (fd_tso h) c
 
 /-- A reserved slot is not seen by a get, of the view. -/
 theorem reserved_unseen_tso {T : SysT n} (h : ReachT progC (initT n) T) (c : Fin n)
     (hp : (rmap.abs (T.view.cpu c)).pc = 140 ∨ (rmap.abs (T.view.cpu c)).pc = 141)
-    (hr : T.view.g "resv" ((T.view.cpu c).l "fdt" * 128 + (T.view.cpu c).l "fd") ≠ 0) :
+    (hr : T.view.g "resv" ((T.view.cpu c).l "fdt" * 1024 + (T.view.cpu c).l "fd") ≠ 0) :
     (T.view.cpu c).l "f" = 0 :=
   reserved_unseen (fd_tso h) c hp hr
 

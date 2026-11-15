@@ -326,77 +326,77 @@ def L_ntNZ : Cl :=
 
 def L_iCp1 : Cl :=
   ⟨.pc (fun p => (41 ≤ p ∧ p ≤ 50)) (fun _ => inferInstance),
-   ["i"], [], fun _ c => c.l "i" ≤ 128,
+   ["i"], [], fun _ c => c.l "i" ≤ 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_iCp2 : Cl :=
   ⟨.pc (fun p => (42 ≤ p ∧ p ≤ 49)) (fun _ => inferInstance),
-   ["i"], [], fun _ c => c.l "i" < 128,
+   ["i"], [], fun _ c => c.l "i" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_minfdB : Cl :=
   ⟨.pc (fun p => ((93 ≤ p ∧ p ≤ 102) ∨ (500 ≤ p ∧ p ≤ 509))) (fun _ => inferInstance),
-   ["minfd"], [], fun _ c => c.l "minfd" < 128,
+   ["minfd"], [], fun _ c => c.l "minfd" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "minfd" (by simp)] using h⟩
 
 def L_iIn1 : Cl :=
   ⟨.pc (fun p => ((103 ≤ p ∧ p ≤ 114) ∨ (510 ≤ p ∧ p ≤ 521))) (fun _ => inferInstance),
-   ["i"], [], fun _ c => c.l "i" ≤ 128,
+   ["i"], [], fun _ c => c.l "i" ≤ 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_iIn2 : Cl :=
   ⟨.pc (fun p => ((104 ≤ p ∧ p ≤ 113) ∨ (511 ≤ p ∧ p ≤ 520))) (fun _ => inferInstance),
-   ["i"], [], fun _ c => c.l "i" < 128,
+   ["i"], [], fun _ c => c.l "i" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_fdLu : Cl :=
   ⟨.pc (fun p => ((130 ≤ p ∧ p ≤ 143) ∨ (470 ≤ p ∧ p ≤ 483))) (fun _ => inferInstance),
-   ["fd"], [], fun _ c => c.l "fd" < 128,
+   ["fd"], [], fun _ c => c.l "fd" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "fd" (by simp)] using h⟩
 
 def L_fdCl : Cl :=
   ⟨.pc (fun p => (154 ≤ p ∧ p ≤ 166)) (fun _ => inferInstance),
-   ["fd"], [], fun _ c => c.l "fd" < 128,
+   ["fd"], [], fun _ c => c.l "fd" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "fd" (by simp)] using h⟩
 
 def L_fdDp : Cl :=
   ⟨.pc (fun p => (187 ≤ p ∧ p ≤ 214)) (fun _ => inferInstance),
-   ["newfd", "oldfd"], [], fun _ c => c.l "oldfd" < 128 ∧ c.l "newfd" < 128,
+   ["newfd", "oldfd"], [], fun _ c => c.l "oldfd" < 1024 ∧ c.l "newfd" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "newfd" (by simp), hl "oldfd" (by simp)] using h⟩
 
 def L_fdGc : Cl :=
   ⟨.pc (fun p => ((233 ≤ p ∧ p ≤ 246) ∨ (537 ≤ p ∧ p ≤ 550))) (fun _ => inferInstance),
-   ["fd"], [], fun _ c => c.l "fd" < 128,
+   ["fd"], [], fun _ c => c.l "fd" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "fd" (by simp)] using h⟩
 
 def L_fdSc : Cl :=
   ⟨.pc (fun p => ((257 ≤ p ∧ p ≤ 271) ∨ (556 ≤ p ∧ p ≤ 570))) (fun _ => inferInstance),
-   ["fd"], [], fun _ c => c.l "fd" < 128,
+   ["fd"], [], fun _ c => c.l "fd" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "fd" (by simp)] using h⟩
 
 def L_iCe1 : Cl :=
   ⟨.pc (fun p => (387 ≤ p ∧ p ≤ 417)) (fun _ => inferInstance),
-   ["i"], [], fun _ c => c.l "i" ≤ 128,
+   ["i"], [], fun _ c => c.l "i" ≤ 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_iCe2 : Cl :=
   ⟨.pc (fun p => (399 ≤ p ∧ p ≤ 406)) (fun _ => inferInstance),
-   ["i"], [], fun _ c => c.l "i" < 128,
+   ["i"], [], fun _ c => c.l "i" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_iTd1 : Cl :=
   ⟨.pc (fun p => (431 ≤ p ∧ p ≤ 444)) (fun _ => inferInstance),
-   ["i"], [], fun _ c => c.l "i" ≤ 128,
+   ["i"], [], fun _ c => c.l "i" ≤ 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_iTd2 : Cl :=
   ⟨.pc (fun p => (432 ≤ p ∧ p ≤ 443)) (fun _ => inferInstance),
-   ["i"], [], fun _ c => c.l "i" < 128,
+   ["i"], [], fun _ c => c.l "i" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_iTd3 : Cl :=
   ⟨.pc (fun p => p = 445) (fun _ => inferInstance),
-   ["i"], [], fun _ c => c.l "i" = 128,
+   ["i"], [], fun _ c => c.l "i" = 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_rIn : Cl :=
@@ -406,7 +406,7 @@ def L_rIn : Cl :=
 
 def L_rIn2 : Cl :=
   ⟨.pc (fun p => (p = 111 ∨ p = 518 ∨ p = 635 ∨ p = 664)) (fun _ => inferInstance),
-   ["r"], [], fun _ c => c.l "r" < 128,
+   ["r"], [], fun _ c => c.l "r" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "r" (by simp)] using h⟩
 
 def L_fCe0 : Cl :=
@@ -476,32 +476,32 @@ def L_tabRs : Cl :=
 
 def L_minfdR1 : Cl :=
   ⟨.pc (fun p => ((282 ≤ p ∧ p ≤ 291) ∨ (618 ≤ p ∧ p ≤ 627) ∨ (647 ≤ p ∧ p ≤ 656))) (fun _ => inferInstance),
-   ["minfd"], [], fun _ c => c.l "minfd" < 128,
+   ["minfd"], [], fun _ c => c.l "minfd" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "minfd" (by simp)] using h⟩
 
 def L_minfdR2 : Cl :=
   ⟨.pc (fun p => (313 ≤ p ∧ p ≤ 322)) (fun _ => inferInstance),
-   ["minfd"], [], fun _ c => c.l "minfd" < 128,
+   ["minfd"], [], fun _ c => c.l "minfd" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "minfd" (by simp)] using h⟩
 
 def L_iR1a : Cl :=
   ⟨.pc (fun p => ((292 ≤ p ∧ p ≤ 302) ∨ (628 ≤ p ∧ p ≤ 638) ∨ (657 ≤ p ∧ p ≤ 667))) (fun _ => inferInstance),
-   ["i"], [], fun _ c => c.l "i" ≤ 128,
+   ["i"], [], fun _ c => c.l "i" ≤ 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_iR1b : Cl :=
   ⟨.pc (fun p => ((293 ≤ p ∧ p ≤ 301) ∨ (629 ≤ p ∧ p ≤ 637) ∨ (658 ≤ p ∧ p ≤ 666))) (fun _ => inferInstance),
-   ["i"], [], fun _ c => c.l "i" < 128,
+   ["i"], [], fun _ c => c.l "i" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_iR2a : Cl :=
   ⟨.pc (fun p => (323 ≤ p ∧ p ≤ 333)) (fun _ => inferInstance),
-   ["i"], [], fun _ c => c.l "i" ≤ 128,
+   ["i"], [], fun _ c => c.l "i" ≤ 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_iR2b : Cl :=
   ⟨.pc (fun p => (324 ≤ p ∧ p ≤ 332)) (fun _ => inferInstance),
-   ["i"], [], fun _ c => c.l "i" < 128,
+   ["i"], [], fun _ c => c.l "i" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_rR1 : Cl :=
@@ -516,12 +516,12 @@ def L_rR2 : Cl :=
 
 def L_rbNo : Cl :=
   ⟨.pc (fun p => (279 ≤ p ∧ p ≤ 337)) (fun _ => inferInstance),
-   ["rb"], [], fun _ c => c.l "rb" = 128,
+   ["rb"], [], fun _ c => c.l "rb" = 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "rb" (by simp)] using h⟩
 
 def L_raB : Cl :=
   ⟨.pc (fun p => ((308 ≤ p ∧ p ≤ 338) ∨ (340 ≤ p ∧ p ≤ 378) ∨ (644 ≤ p ∧ p ≤ 704) ∨ (721 ≤ p ∧ p ≤ 803))) (fun _ => inferInstance),
-   ["ra"], [], fun _ c => c.l "ra" < 128,
+   ["ra"], [], fun _ c => c.l "ra" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "ra" (by simp)] using h⟩
 
 def L_fdRa : Cl :=
@@ -531,12 +531,12 @@ def L_fdRa : Cl :=
 
 def L_rbHead : Cl :=
   ⟨.pc (fun p => p = 339) (fun _ => inferInstance),
-   ["ra", "rb"], [], fun _ c => (c.l "ra" < 128 ∨ c.l "rb" = 128),
+   ["ra", "rb"], [], fun _ c => (c.l "ra" < 1024 ∨ c.l "rb" = 1024),
    fun g g' c c' hg hl hid h => by simpa only [hl "ra" (by simp), hl "rb" (by simp)] using h⟩
 
 def L_rbEnd : Cl :=
   ⟨.pc (fun p => p = 380) (fun _ => inferInstance),
-   ["rb"], [], fun _ c => c.l "rb" = 128,
+   ["rb"], [], fun _ c => c.l "rb" = 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "rb" (by simp)] using h⟩
 
 def L_fRs0 : Cl :=
@@ -566,17 +566,17 @@ def L_fHf : Cl :=
 
 def L_rvE : Cl :=
   ⟨.pc (fun p => (p = 642 ∨ p = 671)) (fun _ => inferInstance),
-   ["r"], [], fun _ c => (c.l "r" < 128 ∨ 18446744073709547521 ≤ c.l "r"),
+   ["r"], [], fun _ c => (c.l "r" < 1024 ∨ 18446744073709547521 ≤ c.l "r"),
    fun g g' c c' hg hl hid h => by simpa only [hl "r" (by simp)] using h⟩
 
 def L_raE : Cl :=
   ⟨.pc (fun p => p = 643) (fun _ => inferInstance),
-   ["ra"], [], fun _ c => (c.l "ra" < 128 ∨ 18446744073709547521 ≤ c.l "ra"),
+   ["ra"], [], fun _ c => (c.l "ra" < 1024 ∨ 18446744073709547521 ≤ c.l "ra"),
    fun g g' c c' hg hl hid h => by simpa only [hl "ra" (by simp)] using h⟩
 
 def L_rbE : Cl :=
   ⟨.pc (fun p => p = 672) (fun _ => inferInstance),
-   ["rb"], [], fun _ c => (c.l "rb" < 128 ∨ 18446744073709547521 ≤ c.l "rb"),
+   ["rb"], [], fun _ c => (c.l "rb" < 1024 ∨ 18446744073709547521 ≤ c.l "rb"),
    fun g g' c c' hg hl hid h => by simpa only [hl "rb" (by simp)] using h⟩
 
 def L_raErr : Cl :=
@@ -601,7 +601,7 @@ def L_pr0 : Cl :=
 
 def L_rbB : Cl :=
   ⟨.pc (fun p => ((673 ≤ p ∧ p ≤ 679) ∨ (721 ≤ p ∧ p ≤ 803))) (fun _ => inferInstance),
-   ["rb"], [], fun _ c => c.l "rb" < 128,
+   ["rb"], [], fun _ c => c.l "rb" < 1024,
    fun g g' c c' hg hl hid h => by simpa only [hl "rb" (by simp)] using h⟩
 
 def L_fdRb : Cl :=
@@ -661,7 +661,7 @@ def L_kWr : Cl :=
 
 def L_jB : Cl :=
   ⟨.pc (fun p => (p = 705 ∨ p = 719 ∨ p = 720)) (fun _ => inferInstance),
-   ["fa", "fb", "fdt", "kA", "kB", "kRd", "kT", "kWr", "pr", "ra", "rb", "tab"], [], fun _ c => (18446744073709547521 ≤ c.l "pr" ∨ (c.l "fdt" = c.l "tab" ∧ c.l "tab" ≠ 0 ∧ c.l "ra" < 128 ∧ c.l "rb" < 128 ∧ c.l "kT" = c.l "fdt" ∧ c.l "kA" = c.l "ra" ∧ c.l "kB" = c.l "rb" ∧ c.l "kRd" = c.l "fa" ∧ c.l "kWr" = c.l "fb" ∧ 1 ≤ c.l "fa" ∧ 1 ≤ c.l "fb")),
+   ["fa", "fb", "fdt", "kA", "kB", "kRd", "kT", "kWr", "pr", "ra", "rb", "tab"], [], fun _ c => (18446744073709547521 ≤ c.l "pr" ∨ (c.l "fdt" = c.l "tab" ∧ c.l "tab" ≠ 0 ∧ c.l "ra" < 1024 ∧ c.l "rb" < 1024 ∧ c.l "kT" = c.l "fdt" ∧ c.l "kA" = c.l "ra" ∧ c.l "kB" = c.l "rb" ∧ c.l "kRd" = c.l "fa" ∧ c.l "kWr" = c.l "fb" ∧ 1 ≤ c.l "fa" ∧ 1 ≤ c.l "fb")),
    fun g g' c c' hg hl hid h => by simpa only [hl "fa" (by simp), hl "fb" (by simp), hl "fdt" (by simp), hl "kA" (by simp), hl "kB" (by simp), hl "kRd" (by simp), hl "kT" (by simp), hl "kWr" (by simp), hl "pr" (by simp), hl "ra" (by simp), hl "rb" (by simp), hl "tab" (by simp)] using h⟩
 
 /-! ## The clauses of `GlobOK` -/
@@ -683,62 +683,62 @@ def G_cpRefs : Cl :=
 
 def G_cpFresh0 : Cl :=
   ⟨.pc (fun p => (p = 25 ∨ (27 ≤ p ∧ p ≤ 40))) (fun _ => inferInstance),
-   ["nt"], ["slot"], fun g c => c.l "nt" ≠ 0 → ∀ j, j < 128 → g "slot" (c.l "nt" * 128 + j) = 0,
+   ["nt"], ["slot"], fun g c => c.l "nt" ≠ 0 → ∀ j, j < 1024 → g "slot" (c.l "nt" * 1024 + j) = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "nt" (by simp)] using h⟩
 
 def G_cpFreshA : Cl :=
   ⟨.pc (fun p => ((41 ≤ p ∧ p ≤ 45) ∨ p = 50)) (fun _ => inferInstance),
-   ["i", "nt"], ["slot"], fun g c => ∀ j, c.l "i" ≤ j → j < 128 → g "slot" (c.l "nt" * 128 + j) = 0,
+   ["i", "nt"], ["slot"], fun g c => ∀ j, c.l "i" ≤ j → j < 1024 → g "slot" (c.l "nt" * 1024 + j) = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "i" (by simp), hl "nt" (by simp)] using h⟩
 
 def G_cpFreshB : Cl :=
   ⟨.pc (fun p => (46 ≤ p ∧ p ≤ 49)) (fun _ => inferInstance),
-   ["i", "nt"], ["slot"], fun g c => ∀ j, c.l "i" < j → j < 128 → g "slot" (c.l "nt" * 128 + j) = 0,
+   ["i", "nt"], ["slot"], fun g c => ∀ j, c.l "i" < j → j < 1024 → g "slot" (c.l "nt" * 1024 + j) = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "i" (by simp), hl "nt" (by simp)] using h⟩
 
 def G_cpSrc : Cl :=
   ⟨.pc (fun p => (43 ≤ p ∧ p ≤ 44)) (fun _ => inferInstance),
-   ["f", "i", "src"], ["slot"], fun g c => g "slot" (c.l "src" * 128 + c.l "i") = c.l "f",
+   ["f", "i", "src"], ["slot"], fun g c => g "slot" (c.l "src" * 1024 + c.l "i") = c.l "f",
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "f" (by simp), hl "i" (by simp), hl "src" (by simp)] using h⟩
 
 def G_alT : Cl :=
   ⟨allocWinF,
-   ["nt"], ["refs", "slot", "tlive"], fun g c => g "tlive" (c.l "nt") = 1 ∧ g "refs" (c.l "nt") = 0 ∧ ∀ j, j < 128 → g "slot" (c.l "nt" * 128 + j) = 0,
+   ["nt"], ["refs", "slot", "tlive"], fun g c => g "tlive" (c.l "nt") = 1 ∧ g "refs" (c.l "nt") = 0 ∧ ∀ j, j < 1024 → g "slot" (c.l "nt" * 1024 + j) = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "refs" (by simp), hg "slot" (by simp), hg "tlive" (by simp), hl "nt" (by simp)] using h⟩
 
 def G_inS : Cl :=
   ⟨.pc (fun p => ((105 ≤ p ∧ p ≤ 106) ∨ (512 ≤ p ∧ p ≤ 513))) (fun _ => inferInstance),
-   ["fdt", "i", "s"], ["slot"], fun g c => g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "s",
+   ["fdt", "i", "s"], ["slot"], fun g c => g "slot" (c.l "fdt" * 1024 + c.l "i") = c.l "s",
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "fdt" (by simp), hl "i" (by simp), hl "s" (by simp)] using h⟩
 
 def G_inZ : Cl :=
   ⟨.pc (fun p => (p = 107 ∨ p = 514)) (fun _ => inferInstance),
-   ["fdt", "i"], ["slot"], fun g c => g "slot" (c.l "fdt" * 128 + c.l "i") = 0,
+   ["fdt", "i"], ["slot"], fun g c => g "slot" (c.l "fdt" * 1024 + c.l "i") = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "fdt" (by simp), hl "i" (by simp)] using h⟩
 
 def G_luF : Cl :=
   ⟨.pc (fun p => ((140 ≤ p ∧ p ≤ 141) ∨ (480 ≤ p ∧ p ≤ 481))) (fun _ => inferInstance),
-   ["f", "fd", "fdt"], ["slot"], fun g c => g "slot" (c.l "fdt" * 128 + c.l "fd") = c.l "f",
+   ["f", "fd", "fdt"], ["slot"], fun g c => g "slot" (c.l "fdt" * 1024 + c.l "fd") = c.l "f",
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "f" (by simp), hl "fd" (by simp), hl "fdt" (by simp)] using h⟩
 
 def G_clF : Cl :=
   ⟨.pc (fun p => p = 164) (fun _ => inferInstance),
-   ["f", "fd", "fdt"], ["slot"], fun g c => g "slot" (c.l "fdt" * 128 + c.l "fd") = c.l "f",
+   ["f", "fd", "fdt"], ["slot"], fun g c => g "slot" (c.l "fdt" * 1024 + c.l "fd") = c.l "f",
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "f" (by simp), hl "fd" (by simp), hl "fdt" (by simp)] using h⟩
 
 def G_dpF : Cl :=
   ⟨.pc (fun p => (p = 197 ∨ (201 ≤ p ∧ p ≤ 203) ∨ (207 ≤ p ∧ p ≤ 209))) (fun _ => inferInstance),
-   ["f", "fdt", "oldfd"], ["slot"], fun g c => g "slot" (c.l "fdt" * 128 + c.l "oldfd") = c.l "f",
+   ["f", "fdt", "oldfd"], ["slot"], fun g c => g "slot" (c.l "fdt" * 1024 + c.l "oldfd") = c.l "f",
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "f" (by simp), hl "fdt" (by simp), hl "oldfd" (by simp)] using h⟩
 
 def G_dpO : Cl :=
   ⟨.pc (fun p => (208 ≤ p ∧ p ≤ 210)) (fun _ => inferInstance),
-   ["fdt", "newfd", "of"], ["slot"], fun g c => g "slot" (c.l "fdt" * 128 + c.l "newfd") = c.l "of",
+   ["fdt", "newfd", "of"], ["slot"], fun g c => g "slot" (c.l "fdt" * 1024 + c.l "newfd") = c.l "of",
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "fdt" (by simp), hl "newfd" (by simp), hl "of" (by simp)] using h⟩
 
 def G_ceS : Cl :=
   ⟨.pc (fun p => (400 ≤ p ∧ p ≤ 403)) (fun _ => inferInstance),
-   ["fdt", "i", "s"], ["slot"], fun g c => g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "s",
+   ["fdt", "i", "s"], ["slot"], fun g c => g "slot" (c.l "fdt" * 1024 + c.l "i") = c.l "s",
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "fdt" (by simp), hl "i" (by simp), hl "s" (by simp)] using h⟩
 
 def G_tdTop : Cl :=
@@ -748,87 +748,87 @@ def G_tdTop : Cl :=
 
 def G_tdZero : Cl :=
   ⟨.pc (fun p => (431 ≤ p ∧ p ≤ 445)) (fun _ => inferInstance),
-   ["fdt", "i"], ["slot"], fun g c => ∀ j, j < c.l "i" → g "slot" (c.l "fdt" * 128 + j) = 0,
+   ["fdt", "i"], ["slot"], fun g c => ∀ j, j < c.l "i" → g "slot" (c.l "fdt" * 1024 + j) = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "fdt" (by simp), hl "i" (by simp)] using h⟩
 
 def G_tdF : Cl :=
   ⟨.pc (fun p => (433 ≤ p ∧ p ≤ 434)) (fun _ => inferInstance),
-   ["f", "fdt", "i"], ["slot"], fun g c => g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "f",
+   ["f", "fdt", "i"], ["slot"], fun g c => g "slot" (c.l "fdt" * 1024 + c.l "i") = c.l "f",
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "f" (by simp), hl "fdt" (by simp), hl "i" (by simp)] using h⟩
 
 def G_tdCur : Cl :=
   ⟨.pc (fun p => (435 ≤ p ∧ p ≤ 443)) (fun _ => inferInstance),
-   ["fdt", "i"], ["slot"], fun g c => g "slot" (c.l "fdt" * 128 + c.l "i") = 0,
+   ["fdt", "i"], ["slot"], fun g c => g "slot" (c.l "fdt" * 1024 + c.l "i") = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "fdt" (by simp), hl "i" (by simp)] using h⟩
 
 def G_inRv : Cl :=
   ⟨.pc (fun p => (p = 106 ∨ p = 513)) (fun _ => inferInstance),
-   ["fdt", "i", "rv"], ["resv"], fun g c => g "resv" (c.l "fdt" * 128 + c.l "i") = c.l "rv",
+   ["fdt", "i", "rv"], ["resv"], fun g c => g "resv" (c.l "fdt" * 1024 + c.l "i") = c.l "rv",
    fun g g' c c' hg hl hid h => by simpa only [hg "resv" (by simp), hl "fdt" (by simp), hl "i" (by simp), hl "rv" (by simp)] using h⟩
 
 def G_inRZ : Cl :=
   ⟨.pc (fun p => (p = 107 ∨ p = 514)) (fun _ => inferInstance),
-   ["fdt", "i"], ["resv"], fun g c => g "resv" (c.l "fdt" * 128 + c.l "i") = 0,
+   ["fdt", "i"], ["resv"], fun g c => g "resv" (c.l "fdt" * 1024 + c.l "i") = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "resv" (by simp), hl "fdt" (by simp), hl "i" (by simp)] using h⟩
 
 def G_dpRv : Cl :=
   ⟨.pc (fun p => p = 202) (fun _ => inferInstance),
-   ["fdt", "newfd", "rv"], ["resv"], fun g c => g "resv" (c.l "fdt" * 128 + c.l "newfd") = c.l "rv",
+   ["fdt", "newfd", "rv"], ["resv"], fun g c => g "resv" (c.l "fdt" * 1024 + c.l "newfd") = c.l "rv",
    fun g g' c c' hg hl hid h => by simpa only [hg "resv" (by simp), hl "fdt" (by simp), hl "newfd" (by simp), hl "rv" (by simp)] using h⟩
 
 def G_dpRZ : Cl :=
   ⟨.pc (fun p => (207 ≤ p ∧ p ≤ 210)) (fun _ => inferInstance),
-   ["fdt", "newfd"], ["resv"], fun g c => g "resv" (c.l "fdt" * 128 + c.l "newfd") = 0,
+   ["fdt", "newfd"], ["resv"], fun g c => g "resv" (c.l "fdt" * 1024 + c.l "newfd") = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "resv" (by simp), hl "fdt" (by simp), hl "newfd" (by simp)] using h⟩
 
 def G_r1S : Cl :=
   ⟨.pc (fun p => ((294 ≤ p ∧ p ≤ 295) ∨ (630 ≤ p ∧ p ≤ 631) ∨ (659 ≤ p ∧ p ≤ 660))) (fun _ => inferInstance),
-   ["fdt", "i", "s"], ["slot"], fun g c => g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "s",
+   ["fdt", "i", "s"], ["slot"], fun g c => g "slot" (c.l "fdt" * 1024 + c.l "i") = c.l "s",
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "fdt" (by simp), hl "i" (by simp), hl "s" (by simp)] using h⟩
 
 def G_r1Rv : Cl :=
   ⟨.pc (fun p => (p = 295 ∨ p = 631 ∨ p = 660)) (fun _ => inferInstance),
-   ["fdt", "i", "rv"], ["resv"], fun g c => g "resv" (c.l "fdt" * 128 + c.l "i") = c.l "rv",
+   ["fdt", "i", "rv"], ["resv"], fun g c => g "resv" (c.l "fdt" * 1024 + c.l "i") = c.l "rv",
    fun g g' c c' hg hl hid h => by simpa only [hg "resv" (by simp), hl "fdt" (by simp), hl "i" (by simp), hl "rv" (by simp)] using h⟩
 
 def G_r1SZ : Cl :=
   ⟨.pc (fun p => (p = 296 ∨ p = 632 ∨ p = 661)) (fun _ => inferInstance),
-   ["fdt", "i"], ["slot"], fun g c => g "slot" (c.l "fdt" * 128 + c.l "i") = 0,
+   ["fdt", "i"], ["slot"], fun g c => g "slot" (c.l "fdt" * 1024 + c.l "i") = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "fdt" (by simp), hl "i" (by simp)] using h⟩
 
 def G_r1RZ : Cl :=
   ⟨.pc (fun p => (p = 296 ∨ p = 632 ∨ p = 661)) (fun _ => inferInstance),
-   ["fdt", "i"], ["resv"], fun g c => g "resv" (c.l "fdt" * 128 + c.l "i") = 0,
+   ["fdt", "i"], ["resv"], fun g c => g "resv" (c.l "fdt" * 1024 + c.l "i") = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "resv" (by simp), hl "fdt" (by simp), hl "i" (by simp)] using h⟩
 
 def G_r2S : Cl :=
   ⟨.pc (fun p => (325 ≤ p ∧ p ≤ 326)) (fun _ => inferInstance),
-   ["fdt", "i", "s"], ["slot"], fun g c => g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "s",
+   ["fdt", "i", "s"], ["slot"], fun g c => g "slot" (c.l "fdt" * 1024 + c.l "i") = c.l "s",
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "fdt" (by simp), hl "i" (by simp), hl "s" (by simp)] using h⟩
 
 def G_r2Rv : Cl :=
   ⟨.pc (fun p => p = 326) (fun _ => inferInstance),
-   ["fdt", "i", "rv"], ["resv"], fun g c => g "resv" (c.l "fdt" * 128 + c.l "i") = c.l "rv",
+   ["fdt", "i", "rv"], ["resv"], fun g c => g "resv" (c.l "fdt" * 1024 + c.l "i") = c.l "rv",
    fun g g' c c' hg hl hid h => by simpa only [hg "resv" (by simp), hl "fdt" (by simp), hl "i" (by simp), hl "rv" (by simp)] using h⟩
 
 def G_r2SZ : Cl :=
   ⟨.pc (fun p => p = 327) (fun _ => inferInstance),
-   ["fdt", "i"], ["slot"], fun g c => g "slot" (c.l "fdt" * 128 + c.l "i") = 0,
+   ["fdt", "i"], ["slot"], fun g c => g "slot" (c.l "fdt" * 1024 + c.l "i") = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "fdt" (by simp), hl "i" (by simp)] using h⟩
 
 def G_r2RZ : Cl :=
   ⟨.pc (fun p => p = 327) (fun _ => inferInstance),
-   ["fdt", "i"], ["resv"], fun g c => g "resv" (c.l "fdt" * 128 + c.l "i") = 0,
+   ["fdt", "i"], ["resv"], fun g c => g "resv" (c.l "fdt" * 1024 + c.l "i") = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "resv" (by simp), hl "fdt" (by simp), hl "i" (by simp)] using h⟩
 
 def G_cmSZ : Cl :=
   ⟨.pc (fun p => (p = 363 ∨ p = 784 ∨ p = 800)) (fun _ => inferInstance),
-   ["fd", "fdt"], ["slot"], fun g c => g "slot" (c.l "fdt" * 128 + c.l "fd") = 0,
+   ["fd", "fdt"], ["slot"], fun g c => g "slot" (c.l "fdt" * 1024 + c.l "fd") = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "slot" (by simp), hl "fd" (by simp), hl "fdt" (by simp)] using h⟩
 
 def G_cmRZ : Cl :=
   ⟨.pc (fun p => (p = 363 ∨ p = 784 ∨ p = 800)) (fun _ => inferInstance),
-   ["fd", "fdt"], ["resv"], fun g c => g "resv" (c.l "fdt" * 128 + c.l "fd") = 0,
+   ["fd", "fdt"], ["resv"], fun g c => g "resv" (c.l "fdt" * 1024 + c.l "fd") = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "resv" (by simp), hl "fd" (by simp), hl "fdt" (by simp)] using h⟩
 
 def locCl : List Cl :=
@@ -917,39 +917,39 @@ theorem L_pfZ_at (g : Store) (c : Cpu) :
 theorem L_ntNZ_at (g : Store) (c : Cpu) :
     OblAt g c locCl 40 = (((8 ≤ c.pc ∧ c.pc ≤ 10) ∨ (22 ≤ c.pc ∧ c.pc ≤ 24) ∨ c.pc = 25 ∨ (31 ≤ c.pc ∧ c.pc ≤ 51)) → c.l "nt" ≠ 0) := rfl
 theorem L_iCp1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 41 = ((41 ≤ c.pc ∧ c.pc ≤ 50) → c.l "i" ≤ 128) := rfl
+    OblAt g c locCl 41 = ((41 ≤ c.pc ∧ c.pc ≤ 50) → c.l "i" ≤ 1024) := rfl
 theorem L_iCp2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 42 = ((42 ≤ c.pc ∧ c.pc ≤ 49) → c.l "i" < 128) := rfl
+    OblAt g c locCl 42 = ((42 ≤ c.pc ∧ c.pc ≤ 49) → c.l "i" < 1024) := rfl
 theorem L_minfdB_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 43 = (((93 ≤ c.pc ∧ c.pc ≤ 102) ∨ (500 ≤ c.pc ∧ c.pc ≤ 509)) → c.l "minfd" < 128) := rfl
+    OblAt g c locCl 43 = (((93 ≤ c.pc ∧ c.pc ≤ 102) ∨ (500 ≤ c.pc ∧ c.pc ≤ 509)) → c.l "minfd" < 1024) := rfl
 theorem L_iIn1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 44 = (((103 ≤ c.pc ∧ c.pc ≤ 114) ∨ (510 ≤ c.pc ∧ c.pc ≤ 521)) → c.l "i" ≤ 128) := rfl
+    OblAt g c locCl 44 = (((103 ≤ c.pc ∧ c.pc ≤ 114) ∨ (510 ≤ c.pc ∧ c.pc ≤ 521)) → c.l "i" ≤ 1024) := rfl
 theorem L_iIn2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 45 = (((104 ≤ c.pc ∧ c.pc ≤ 113) ∨ (511 ≤ c.pc ∧ c.pc ≤ 520)) → c.l "i" < 128) := rfl
+    OblAt g c locCl 45 = (((104 ≤ c.pc ∧ c.pc ≤ 113) ∨ (511 ≤ c.pc ∧ c.pc ≤ 520)) → c.l "i" < 1024) := rfl
 theorem L_fdLu_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 46 = (((130 ≤ c.pc ∧ c.pc ≤ 143) ∨ (470 ≤ c.pc ∧ c.pc ≤ 483)) → c.l "fd" < 128) := rfl
+    OblAt g c locCl 46 = (((130 ≤ c.pc ∧ c.pc ≤ 143) ∨ (470 ≤ c.pc ∧ c.pc ≤ 483)) → c.l "fd" < 1024) := rfl
 theorem L_fdCl_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 47 = ((154 ≤ c.pc ∧ c.pc ≤ 166) → c.l "fd" < 128) := rfl
+    OblAt g c locCl 47 = ((154 ≤ c.pc ∧ c.pc ≤ 166) → c.l "fd" < 1024) := rfl
 theorem L_fdDp_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 48 = ((187 ≤ c.pc ∧ c.pc ≤ 214) → c.l "oldfd" < 128 ∧ c.l "newfd" < 128) := rfl
+    OblAt g c locCl 48 = ((187 ≤ c.pc ∧ c.pc ≤ 214) → c.l "oldfd" < 1024 ∧ c.l "newfd" < 1024) := rfl
 theorem L_fdGc_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 49 = (((233 ≤ c.pc ∧ c.pc ≤ 246) ∨ (537 ≤ c.pc ∧ c.pc ≤ 550)) → c.l "fd" < 128) := rfl
+    OblAt g c locCl 49 = (((233 ≤ c.pc ∧ c.pc ≤ 246) ∨ (537 ≤ c.pc ∧ c.pc ≤ 550)) → c.l "fd" < 1024) := rfl
 theorem L_fdSc_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 50 = (((257 ≤ c.pc ∧ c.pc ≤ 271) ∨ (556 ≤ c.pc ∧ c.pc ≤ 570)) → c.l "fd" < 128) := rfl
+    OblAt g c locCl 50 = (((257 ≤ c.pc ∧ c.pc ≤ 271) ∨ (556 ≤ c.pc ∧ c.pc ≤ 570)) → c.l "fd" < 1024) := rfl
 theorem L_iCe1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 51 = ((387 ≤ c.pc ∧ c.pc ≤ 417) → c.l "i" ≤ 128) := rfl
+    OblAt g c locCl 51 = ((387 ≤ c.pc ∧ c.pc ≤ 417) → c.l "i" ≤ 1024) := rfl
 theorem L_iCe2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 52 = ((399 ≤ c.pc ∧ c.pc ≤ 406) → c.l "i" < 128) := rfl
+    OblAt g c locCl 52 = ((399 ≤ c.pc ∧ c.pc ≤ 406) → c.l "i" < 1024) := rfl
 theorem L_iTd1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 53 = ((431 ≤ c.pc ∧ c.pc ≤ 444) → c.l "i" ≤ 128) := rfl
+    OblAt g c locCl 53 = ((431 ≤ c.pc ∧ c.pc ≤ 444) → c.l "i" ≤ 1024) := rfl
 theorem L_iTd2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 54 = ((432 ≤ c.pc ∧ c.pc ≤ 443) → c.l "i" < 128) := rfl
+    OblAt g c locCl 54 = ((432 ≤ c.pc ∧ c.pc ≤ 443) → c.l "i" < 1024) := rfl
 theorem L_iTd3_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 55 = (c.pc = 445 → c.l "i" = 128) := rfl
+    OblAt g c locCl 55 = (c.pc = 445 → c.l "i" = 1024) := rfl
 theorem L_rIn_at (g : Store) (c : Cpu) :
     OblAt g c locCl 56 = (((92 ≤ c.pc ∧ c.pc ≤ 109) ∨ (113 ≤ c.pc ∧ c.pc ≤ 116) ∨ (499 ≤ c.pc ∧ c.pc ≤ 516) ∨ (520 ≤ c.pc ∧ c.pc ≤ 523)) → c.l "r" = 2 ^ 64 - 24) := rfl
 theorem L_rIn2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 57 = ((c.pc = 111 ∨ c.pc = 518 ∨ c.pc = 635 ∨ c.pc = 664) → c.l "r" < 128) := rfl
+    OblAt g c locCl 57 = ((c.pc = 111 ∨ c.pc = 518 ∨ c.pc = 635 ∨ c.pc = 664) → c.l "r" < 1024) := rfl
 theorem L_fCe0_at (g : Store) (c : Cpu) :
     OblAt g c locCl 58 = ((399 ≤ c.pc ∧ c.pc ≤ 402) → c.l "f" = 0) := rfl
 theorem L_fCeS_at (g : Store) (c : Cpu) :
@@ -977,31 +977,31 @@ theorem L_fdtRs_at (g : Store) (c : Cpu) :
 theorem L_tabRs_at (g : Store) (c : Cpu) :
     OblAt g c locCl 70 = (((277 ≤ c.pc ∧ c.pc ≤ 382) ∨ (589 ≤ c.pc ∧ c.pc ≤ 719) ∨ (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "tab" ≠ 0) := rfl
 theorem L_minfdR1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 71 = (((282 ≤ c.pc ∧ c.pc ≤ 291) ∨ (618 ≤ c.pc ∧ c.pc ≤ 627) ∨ (647 ≤ c.pc ∧ c.pc ≤ 656)) → c.l "minfd" < 128) := rfl
+    OblAt g c locCl 71 = (((282 ≤ c.pc ∧ c.pc ≤ 291) ∨ (618 ≤ c.pc ∧ c.pc ≤ 627) ∨ (647 ≤ c.pc ∧ c.pc ≤ 656)) → c.l "minfd" < 1024) := rfl
 theorem L_minfdR2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 72 = ((313 ≤ c.pc ∧ c.pc ≤ 322) → c.l "minfd" < 128) := rfl
+    OblAt g c locCl 72 = ((313 ≤ c.pc ∧ c.pc ≤ 322) → c.l "minfd" < 1024) := rfl
 theorem L_iR1a_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 73 = (((292 ≤ c.pc ∧ c.pc ≤ 302) ∨ (628 ≤ c.pc ∧ c.pc ≤ 638) ∨ (657 ≤ c.pc ∧ c.pc ≤ 667)) → c.l "i" ≤ 128) := rfl
+    OblAt g c locCl 73 = (((292 ≤ c.pc ∧ c.pc ≤ 302) ∨ (628 ≤ c.pc ∧ c.pc ≤ 638) ∨ (657 ≤ c.pc ∧ c.pc ≤ 667)) → c.l "i" ≤ 1024) := rfl
 theorem L_iR1b_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 74 = (((293 ≤ c.pc ∧ c.pc ≤ 301) ∨ (629 ≤ c.pc ∧ c.pc ≤ 637) ∨ (658 ≤ c.pc ∧ c.pc ≤ 666)) → c.l "i" < 128) := rfl
+    OblAt g c locCl 74 = (((293 ≤ c.pc ∧ c.pc ≤ 301) ∨ (629 ≤ c.pc ∧ c.pc ≤ 637) ∨ (658 ≤ c.pc ∧ c.pc ≤ 666)) → c.l "i" < 1024) := rfl
 theorem L_iR2a_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 75 = ((323 ≤ c.pc ∧ c.pc ≤ 333) → c.l "i" ≤ 128) := rfl
+    OblAt g c locCl 75 = ((323 ≤ c.pc ∧ c.pc ≤ 333) → c.l "i" ≤ 1024) := rfl
 theorem L_iR2b_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 76 = ((324 ≤ c.pc ∧ c.pc ≤ 332) → c.l "i" < 128) := rfl
+    OblAt g c locCl 76 = ((324 ≤ c.pc ∧ c.pc ≤ 332) → c.l "i" < 1024) := rfl
 theorem L_rR1_at (g : Store) (c : Cpu) :
     OblAt g c locCl 77 = (((281 ≤ c.pc ∧ c.pc ≤ 297) ∨ (301 ≤ c.pc ∧ c.pc ≤ 304) ∨ (617 ≤ c.pc ∧ c.pc ≤ 633) ∨ (637 ≤ c.pc ∧ c.pc ≤ 640) ∨ (646 ≤ c.pc ∧ c.pc ≤ 662) ∨ (666 ≤ c.pc ∧ c.pc ≤ 669)) → c.l "r" = 2 ^ 64 - 24) := rfl
 theorem L_rR2_at (g : Store) (c : Cpu) :
     OblAt g c locCl 78 = (((312 ≤ c.pc ∧ c.pc ≤ 328) ∨ (332 ≤ c.pc ∧ c.pc ≤ 335)) → c.l "r" = 2 ^ 64 - 24) := rfl
 theorem L_rbNo_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 79 = ((279 ≤ c.pc ∧ c.pc ≤ 337) → c.l "rb" = 128) := rfl
+    OblAt g c locCl 79 = ((279 ≤ c.pc ∧ c.pc ≤ 337) → c.l "rb" = 1024) := rfl
 theorem L_raB_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 80 = (((308 ≤ c.pc ∧ c.pc ≤ 338) ∨ (340 ≤ c.pc ∧ c.pc ≤ 378) ∨ (644 ≤ c.pc ∧ c.pc ≤ 704) ∨ (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "ra" < 128) := rfl
+    OblAt g c locCl 80 = (((308 ≤ c.pc ∧ c.pc ≤ 338) ∨ (340 ≤ c.pc ∧ c.pc ≤ 378) ∨ (644 ≤ c.pc ∧ c.pc ≤ 704) ∨ (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "ra" < 1024) := rfl
 theorem L_fdRa_at (g : Store) (c : Cpu) :
     OblAt g c locCl 81 = (((341 ≤ c.pc ∧ c.pc ≤ 378) ∨ (681 ≤ c.pc ∧ c.pc ≤ 691) ∨ (729 ≤ c.pc ∧ c.pc ≤ 739) ∨ (772 ≤ c.pc ∧ c.pc ≤ 786)) → c.l "fd" = c.l "ra") := rfl
 theorem L_rbHead_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 82 = (c.pc = 339 → (c.l "ra" < 128 ∨ c.l "rb" = 128)) := rfl
+    OblAt g c locCl 82 = (c.pc = 339 → (c.l "ra" < 1024 ∨ c.l "rb" = 1024)) := rfl
 theorem L_rbEnd_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 83 = (c.pc = 380 → c.l "rb" = 128) := rfl
+    OblAt g c locCl 83 = (c.pc = 380 → c.l "rb" = 1024) := rfl
 theorem L_fRs0_at (g : Store) (c : Cpu) :
     OblAt g c locCl 84 = ((342 ≤ c.pc ∧ c.pc ≤ 348) → c.l "f" = 0) := rfl
 theorem L_opB_at (g : Store) (c : Cpu) :
@@ -1013,11 +1013,11 @@ theorem L_hfNZ_at (g : Store) (c : Cpu) :
 theorem L_fHf_at (g : Store) (c : Cpu) :
     OblAt g c locCl 88 = (((486 ≤ c.pc ∧ c.pc ≤ 489) ∨ (497 ≤ c.pc ∧ c.pc ≤ 521)) → c.l "f" = c.l "hf") := rfl
 theorem L_rvE_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 89 = ((c.pc = 642 ∨ c.pc = 671) → (c.l "r" < 128 ∨ 18446744073709547521 ≤ c.l "r")) := rfl
+    OblAt g c locCl 89 = ((c.pc = 642 ∨ c.pc = 671) → (c.l "r" < 1024 ∨ 18446744073709547521 ≤ c.l "r")) := rfl
 theorem L_raE_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 90 = (c.pc = 643 → (c.l "ra" < 128 ∨ 18446744073709547521 ≤ c.l "ra")) := rfl
+    OblAt g c locCl 90 = (c.pc = 643 → (c.l "ra" < 1024 ∨ 18446744073709547521 ≤ c.l "ra")) := rfl
 theorem L_rbE_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 91 = (c.pc = 672 → (c.l "rb" < 128 ∨ 18446744073709547521 ≤ c.l "rb")) := rfl
+    OblAt g c locCl 91 = (c.pc = 672 → (c.l "rb" < 1024 ∨ 18446744073709547521 ≤ c.l "rb")) := rfl
 theorem L_raErr_at (g : Store) (c : Cpu) :
     OblAt g c locCl 92 = ((706 ≤ c.pc ∧ c.pc ≤ 718) → 18446744073709547521 ≤ c.l "ra") := rfl
 theorem L_rbErr_at (g : Store) (c : Cpu) :
@@ -1027,7 +1027,7 @@ theorem L_prErr_at (g : Store) (c : Cpu) :
 theorem L_pr0_at (g : Store) (c : Cpu) :
     OblAt g c locCl 95 = ((c.pc = 604 ∨ c.pc = 679) → c.l "pr" = 0) := rfl
 theorem L_rbB_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 96 = (((673 ≤ c.pc ∧ c.pc ≤ 679) ∨ (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "rb" < 128) := rfl
+    OblAt g c locCl 96 = (((673 ≤ c.pc ∧ c.pc ≤ 679) ∨ (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "rb" < 1024) := rfl
 theorem L_fdRb_at (g : Store) (c : Cpu) :
     OblAt g c locCl 97 = (((741 ≤ c.pc ∧ c.pc ≤ 751) ∨ (788 ≤ c.pc ∧ c.pc ≤ 802)) → c.l "fd" = c.l "rb") := rfl
 theorem L_fFa_at (g : Store) (c : Cpu) :
@@ -1051,7 +1051,7 @@ theorem L_kRd_at (g : Store) (c : Cpu) :
 theorem L_kWr_at (g : Store) (c : Cpu) :
     OblAt g c locCl 107 = (((678 ≤ c.pc ∧ c.pc ≤ 679) ∨ (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "kWr" = c.l "fb") := rfl
 theorem L_jB_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 108 = ((c.pc = 705 ∨ c.pc = 719 ∨ c.pc = 720) → (18446744073709547521 ≤ c.l "pr" ∨ (c.l "fdt" = c.l "tab" ∧ c.l "tab" ≠ 0 ∧ c.l "ra" < 128 ∧ c.l "rb" < 128 ∧ c.l "kT" = c.l "fdt" ∧ c.l "kA" = c.l "ra" ∧ c.l "kB" = c.l "rb" ∧ c.l "kRd" = c.l "fa" ∧ c.l "kWr" = c.l "fb" ∧ 1 ≤ c.l "fa" ∧ 1 ≤ c.l "fb"))) := rfl
+    OblAt g c locCl 108 = ((c.pc = 705 ∨ c.pc = 719 ∨ c.pc = 720) → (18446744073709547521 ≤ c.l "pr" ∨ (c.l "fdt" = c.l "tab" ∧ c.l "tab" ≠ 0 ∧ c.l "ra" < 1024 ∧ c.l "rb" < 1024 ∧ c.l "kT" = c.l "fdt" ∧ c.l "kA" = c.l "ra" ∧ c.l "kB" = c.l "rb" ∧ c.l "kRd" = c.l "fa" ∧ c.l "kWr" = c.l "fb" ∧ 1 ≤ c.l "fa" ∧ 1 ≤ c.l "fb"))) := rfl
 
 def globCl : List Cl :=
   [G_cur, G_holds, G_cpRefs, G_cpFresh0, G_cpFreshA, G_cpFreshB, G_cpSrc, G_alT, G_inS, G_inZ, G_luF, G_clF, G_dpF, G_dpO, G_ceS, G_tdTop, G_tdZero, G_tdF, G_tdCur, G_inRv, G_inRZ, G_dpRv, G_dpRZ, G_r1S, G_r1Rv, G_r1SZ, G_r1RZ, G_r2S, G_r2Rv, G_r2SZ, G_r2RZ, G_cmSZ, G_cmRZ]
@@ -1063,65 +1063,65 @@ theorem G_holds_at (g : Store) (c : Cpu) :
 theorem G_cpRefs_at (g : Store) (c : Cpu) :
     OblAt g c globCl 2 = (copyLive c → g "refs" (c.l "nt") = 1) := rfl
 theorem G_cpFresh0_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 3 = ((c.pc = 25 ∨ (27 ≤ c.pc ∧ c.pc ≤ 40)) → c.l "nt" ≠ 0 → ∀ j, j < 128 → g "slot" (c.l "nt" * 128 + j) = 0) := rfl
+    OblAt g c globCl 3 = ((c.pc = 25 ∨ (27 ≤ c.pc ∧ c.pc ≤ 40)) → c.l "nt" ≠ 0 → ∀ j, j < 1024 → g "slot" (c.l "nt" * 1024 + j) = 0) := rfl
 theorem G_cpFreshA_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 4 = (((41 ≤ c.pc ∧ c.pc ≤ 45) ∨ c.pc = 50) → ∀ j, c.l "i" ≤ j → j < 128 → g "slot" (c.l "nt" * 128 + j) = 0) := rfl
+    OblAt g c globCl 4 = (((41 ≤ c.pc ∧ c.pc ≤ 45) ∨ c.pc = 50) → ∀ j, c.l "i" ≤ j → j < 1024 → g "slot" (c.l "nt" * 1024 + j) = 0) := rfl
 theorem G_cpFreshB_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 5 = ((46 ≤ c.pc ∧ c.pc ≤ 49) → ∀ j, c.l "i" < j → j < 128 → g "slot" (c.l "nt" * 128 + j) = 0) := rfl
+    OblAt g c globCl 5 = ((46 ≤ c.pc ∧ c.pc ≤ 49) → ∀ j, c.l "i" < j → j < 1024 → g "slot" (c.l "nt" * 1024 + j) = 0) := rfl
 theorem G_cpSrc_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 6 = ((43 ≤ c.pc ∧ c.pc ≤ 44) → g "slot" (c.l "src" * 128 + c.l "i") = c.l "f") := rfl
+    OblAt g c globCl 6 = ((43 ≤ c.pc ∧ c.pc ≤ 44) → g "slot" (c.l "src" * 1024 + c.l "i") = c.l "f") := rfl
 theorem G_alT_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 7 = (allocWin c → g "tlive" (c.l "nt") = 1 ∧ g "refs" (c.l "nt") = 0 ∧ ∀ j, j < 128 → g "slot" (c.l "nt" * 128 + j) = 0) := rfl
+    OblAt g c globCl 7 = (allocWin c → g "tlive" (c.l "nt") = 1 ∧ g "refs" (c.l "nt") = 0 ∧ ∀ j, j < 1024 → g "slot" (c.l "nt" * 1024 + j) = 0) := rfl
 theorem G_inS_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 8 = (((105 ≤ c.pc ∧ c.pc ≤ 106) ∨ (512 ≤ c.pc ∧ c.pc ≤ 513)) → g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "s") := rfl
+    OblAt g c globCl 8 = (((105 ≤ c.pc ∧ c.pc ≤ 106) ∨ (512 ≤ c.pc ∧ c.pc ≤ 513)) → g "slot" (c.l "fdt" * 1024 + c.l "i") = c.l "s") := rfl
 theorem G_inZ_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 9 = ((c.pc = 107 ∨ c.pc = 514) → g "slot" (c.l "fdt" * 128 + c.l "i") = 0) := rfl
+    OblAt g c globCl 9 = ((c.pc = 107 ∨ c.pc = 514) → g "slot" (c.l "fdt" * 1024 + c.l "i") = 0) := rfl
 theorem G_luF_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 10 = (((140 ≤ c.pc ∧ c.pc ≤ 141) ∨ (480 ≤ c.pc ∧ c.pc ≤ 481)) → g "slot" (c.l "fdt" * 128 + c.l "fd") = c.l "f") := rfl
+    OblAt g c globCl 10 = (((140 ≤ c.pc ∧ c.pc ≤ 141) ∨ (480 ≤ c.pc ∧ c.pc ≤ 481)) → g "slot" (c.l "fdt" * 1024 + c.l "fd") = c.l "f") := rfl
 theorem G_clF_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 11 = (c.pc = 164 → g "slot" (c.l "fdt" * 128 + c.l "fd") = c.l "f") := rfl
+    OblAt g c globCl 11 = (c.pc = 164 → g "slot" (c.l "fdt" * 1024 + c.l "fd") = c.l "f") := rfl
 theorem G_dpF_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 12 = ((c.pc = 197 ∨ (201 ≤ c.pc ∧ c.pc ≤ 203) ∨ (207 ≤ c.pc ∧ c.pc ≤ 209)) → g "slot" (c.l "fdt" * 128 + c.l "oldfd") = c.l "f") := rfl
+    OblAt g c globCl 12 = ((c.pc = 197 ∨ (201 ≤ c.pc ∧ c.pc ≤ 203) ∨ (207 ≤ c.pc ∧ c.pc ≤ 209)) → g "slot" (c.l "fdt" * 1024 + c.l "oldfd") = c.l "f") := rfl
 theorem G_dpO_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 13 = ((208 ≤ c.pc ∧ c.pc ≤ 210) → g "slot" (c.l "fdt" * 128 + c.l "newfd") = c.l "of") := rfl
+    OblAt g c globCl 13 = ((208 ≤ c.pc ∧ c.pc ≤ 210) → g "slot" (c.l "fdt" * 1024 + c.l "newfd") = c.l "of") := rfl
 theorem G_ceS_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 14 = ((400 ≤ c.pc ∧ c.pc ≤ 403) → g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "s") := rfl
+    OblAt g c globCl 14 = ((400 ≤ c.pc ∧ c.pc ≤ 403) → g "slot" (c.l "fdt" * 1024 + c.l "i") = c.l "s") := rfl
 theorem G_tdTop_at (g : Store) (c : Cpu) :
     OblAt g c globCl 15 = (tearing c → g "refs" (c.l "fdt") = 0 ∧ g "tlive" (c.l "fdt") = 1) := rfl
 theorem G_tdZero_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 16 = ((431 ≤ c.pc ∧ c.pc ≤ 445) → ∀ j, j < c.l "i" → g "slot" (c.l "fdt" * 128 + j) = 0) := rfl
+    OblAt g c globCl 16 = ((431 ≤ c.pc ∧ c.pc ≤ 445) → ∀ j, j < c.l "i" → g "slot" (c.l "fdt" * 1024 + j) = 0) := rfl
 theorem G_tdF_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 17 = ((433 ≤ c.pc ∧ c.pc ≤ 434) → g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "f") := rfl
+    OblAt g c globCl 17 = ((433 ≤ c.pc ∧ c.pc ≤ 434) → g "slot" (c.l "fdt" * 1024 + c.l "i") = c.l "f") := rfl
 theorem G_tdCur_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 18 = ((435 ≤ c.pc ∧ c.pc ≤ 443) → g "slot" (c.l "fdt" * 128 + c.l "i") = 0) := rfl
+    OblAt g c globCl 18 = ((435 ≤ c.pc ∧ c.pc ≤ 443) → g "slot" (c.l "fdt" * 1024 + c.l "i") = 0) := rfl
 theorem G_inRv_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 19 = ((c.pc = 106 ∨ c.pc = 513) → g "resv" (c.l "fdt" * 128 + c.l "i") = c.l "rv") := rfl
+    OblAt g c globCl 19 = ((c.pc = 106 ∨ c.pc = 513) → g "resv" (c.l "fdt" * 1024 + c.l "i") = c.l "rv") := rfl
 theorem G_inRZ_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 20 = ((c.pc = 107 ∨ c.pc = 514) → g "resv" (c.l "fdt" * 128 + c.l "i") = 0) := rfl
+    OblAt g c globCl 20 = ((c.pc = 107 ∨ c.pc = 514) → g "resv" (c.l "fdt" * 1024 + c.l "i") = 0) := rfl
 theorem G_dpRv_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 21 = (c.pc = 202 → g "resv" (c.l "fdt" * 128 + c.l "newfd") = c.l "rv") := rfl
+    OblAt g c globCl 21 = (c.pc = 202 → g "resv" (c.l "fdt" * 1024 + c.l "newfd") = c.l "rv") := rfl
 theorem G_dpRZ_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 22 = ((207 ≤ c.pc ∧ c.pc ≤ 210) → g "resv" (c.l "fdt" * 128 + c.l "newfd") = 0) := rfl
+    OblAt g c globCl 22 = ((207 ≤ c.pc ∧ c.pc ≤ 210) → g "resv" (c.l "fdt" * 1024 + c.l "newfd") = 0) := rfl
 theorem G_r1S_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 23 = (((294 ≤ c.pc ∧ c.pc ≤ 295) ∨ (630 ≤ c.pc ∧ c.pc ≤ 631) ∨ (659 ≤ c.pc ∧ c.pc ≤ 660)) → g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "s") := rfl
+    OblAt g c globCl 23 = (((294 ≤ c.pc ∧ c.pc ≤ 295) ∨ (630 ≤ c.pc ∧ c.pc ≤ 631) ∨ (659 ≤ c.pc ∧ c.pc ≤ 660)) → g "slot" (c.l "fdt" * 1024 + c.l "i") = c.l "s") := rfl
 theorem G_r1Rv_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 24 = ((c.pc = 295 ∨ c.pc = 631 ∨ c.pc = 660) → g "resv" (c.l "fdt" * 128 + c.l "i") = c.l "rv") := rfl
+    OblAt g c globCl 24 = ((c.pc = 295 ∨ c.pc = 631 ∨ c.pc = 660) → g "resv" (c.l "fdt" * 1024 + c.l "i") = c.l "rv") := rfl
 theorem G_r1SZ_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 25 = ((c.pc = 296 ∨ c.pc = 632 ∨ c.pc = 661) → g "slot" (c.l "fdt" * 128 + c.l "i") = 0) := rfl
+    OblAt g c globCl 25 = ((c.pc = 296 ∨ c.pc = 632 ∨ c.pc = 661) → g "slot" (c.l "fdt" * 1024 + c.l "i") = 0) := rfl
 theorem G_r1RZ_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 26 = ((c.pc = 296 ∨ c.pc = 632 ∨ c.pc = 661) → g "resv" (c.l "fdt" * 128 + c.l "i") = 0) := rfl
+    OblAt g c globCl 26 = ((c.pc = 296 ∨ c.pc = 632 ∨ c.pc = 661) → g "resv" (c.l "fdt" * 1024 + c.l "i") = 0) := rfl
 theorem G_r2S_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 27 = ((325 ≤ c.pc ∧ c.pc ≤ 326) → g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "s") := rfl
+    OblAt g c globCl 27 = ((325 ≤ c.pc ∧ c.pc ≤ 326) → g "slot" (c.l "fdt" * 1024 + c.l "i") = c.l "s") := rfl
 theorem G_r2Rv_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 28 = (c.pc = 326 → g "resv" (c.l "fdt" * 128 + c.l "i") = c.l "rv") := rfl
+    OblAt g c globCl 28 = (c.pc = 326 → g "resv" (c.l "fdt" * 1024 + c.l "i") = c.l "rv") := rfl
 theorem G_r2SZ_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 29 = (c.pc = 327 → g "slot" (c.l "fdt" * 128 + c.l "i") = 0) := rfl
+    OblAt g c globCl 29 = (c.pc = 327 → g "slot" (c.l "fdt" * 1024 + c.l "i") = 0) := rfl
 theorem G_r2RZ_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 30 = (c.pc = 327 → g "resv" (c.l "fdt" * 128 + c.l "i") = 0) := rfl
+    OblAt g c globCl 30 = (c.pc = 327 → g "resv" (c.l "fdt" * 1024 + c.l "i") = 0) := rfl
 theorem G_cmSZ_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 31 = ((c.pc = 363 ∨ c.pc = 784 ∨ c.pc = 800) → g "slot" (c.l "fdt" * 128 + c.l "fd") = 0) := rfl
+    OblAt g c globCl 31 = ((c.pc = 363 ∨ c.pc = 784 ∨ c.pc = 800) → g "slot" (c.l "fdt" * 1024 + c.l "fd") = 0) := rfl
 theorem G_cmRZ_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 32 = ((c.pc = 363 ∨ c.pc = 784 ∨ c.pc = 800) → g "resv" (c.l "fdt" * 128 + c.l "fd") = 0) := rfl
+    OblAt g c globCl 32 = ((c.pc = 363 ∨ c.pc = 784 ∨ c.pc = 800) → g "resv" (c.l "fdt" * 1024 + c.l "fd") = 0) := rfl
 
 theorem LocOK.all {c : Cpu} (h : LocOK c) (g : Store) : AllCl g c locCl :=
   ⟨fun hn => hn h.pcMax, ⟨fun hn => hn h.dead, ⟨fun _ => h.bTab, ⟨fun _ => h.bPt, ⟨fun _ => h.bNt, ⟨fun _ => h.bFdt, ⟨fun _ => h.bSrc, ⟨h.me, ⟨h.self, ⟨h.lSrc, ⟨h.lIn, ⟨h.lLu, ⟨h.lCl, ⟨h.lDp, ⟨h.lGc, ⟨h.lSc, ⟨h.lCe, ⟨h.srcTab, ⟨h.fdtSh, ⟨h.fdtIn, ⟨h.fdtLu, ⟨h.fdtCl, ⟨h.fdtDp, ⟨h.fdtGc, ⟨h.fdtSc, ⟨h.fdtCe, ⟨h.tabCp, ⟨h.tabSh, ⟨h.tabIn, ⟨h.tabLu, ⟨h.tabCl, ⟨h.tabDp, ⟨h.tabGc, ⟨h.tabSc, ⟨h.tabCe, ⟨h.tabZ, ⟨h.fdtPt, ⟨h.ptNZ, ⟨h.ptZ, ⟨h.pfZ, ⟨h.ntNZ, ⟨h.iCp1, ⟨h.iCp2, ⟨h.minfdB, ⟨h.iIn1, ⟨h.iIn2, ⟨h.fdLu, ⟨h.fdCl, ⟨h.fdDp, ⟨h.fdGc, ⟨h.fdSc, ⟨h.iCe1, ⟨h.iCe2, ⟨h.iTd1, ⟨h.iTd2, ⟨h.iTd3, ⟨h.rIn, ⟨h.rIn2, ⟨h.fCe0, ⟨h.fCeS, ⟨h.fPf, ⟨h.nfB, ⟨h.nfC, ⟨h.fLu0, ⟨h.bxNZ, ⟨h.lR1, ⟨h.lR2, ⟨h.lCm, ⟨h.lUr, ⟨h.fdtRs, ⟨h.tabRs, ⟨h.minfdR1, ⟨h.minfdR2, ⟨h.iR1a, ⟨h.iR1b, ⟨h.iR2a, ⟨h.iR2b, ⟨h.rR1, ⟨h.rR2, ⟨h.rbNo, ⟨h.raB, ⟨h.fdRa, ⟨h.rbHead, ⟨h.rbEnd, ⟨h.fRs0, ⟨h.opB, ⟨h.hfZ, ⟨h.hfNZ, ⟨h.fHf, ⟨h.rvE, ⟨h.raE, ⟨h.rbE, ⟨h.raErr, ⟨h.rbErr, ⟨h.prErr, ⟨h.pr0, ⟨h.rbB, ⟨h.fdRb, ⟨h.fFa, ⟨h.fFb, ⟨h.faNZ, ⟨h.fbNZ, ⟨h.mkB, ⟨h.kT, ⟨h.kA, ⟨h.kB, ⟨h.kRd, ⟨h.kWr, ⟨h.jB, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
@@ -1169,10 +1169,10 @@ def heldF_0 : HE :=
    fun c c' hl hid => by simp only [hl "nf" (by simp)],
    fun c => (inferInstance : Decidable ((c.pc = 86 ∧ c.l "ok" = 0) ∨ c.pc = 87 ∨ c.pc = 88 ∨ (c.pc = 596 ∧ c.l "ok" = 0) ∨ c.pc = 597 ∨ (c.pc = 601 ∧ c.l "ok" = 0) ∨ c.pc = 602))⟩
 def heldF_1 : HE :=
-  ⟨.or (.pc (fun p => (89 ≤ p ∧ p ≤ 107)) (fun _ => inferInstance)) (.or (.pc (fun p => (113 ≤ p ∧ p ≤ 117)) (fun _ => inferInstance)) (.or (.and (.pc (fun p => p = 118) (fun _ => inferInstance)) (.loc ["r"] (fun _ c => 128 ≤ c.l "r") (fun _ c c' hl hid => by simp only [hl "r" (by simp), iff_self]))) (.pc (fun p => p = 120) (fun _ => inferInstance)))),
+  ⟨.or (.pc (fun p => (89 ≤ p ∧ p ≤ 107)) (fun _ => inferInstance)) (.or (.pc (fun p => (113 ≤ p ∧ p ≤ 117)) (fun _ => inferInstance)) (.or (.and (.pc (fun p => p = 118) (fun _ => inferInstance)) (.loc ["r"] (fun _ c => 1024 ≤ c.l "r") (fun _ c c' hl hid => by simp only [hl "r" (by simp), iff_self]))) (.pc (fun p => p = 120) (fun _ => inferInstance)))),
    ["f"], true, fun c => [c.l "f"],
    fun c c' hl hid => by simp only [hl "f" (by simp)],
-   fun c => (inferInstance : Decidable ((89 ≤ c.pc ∧ c.pc ≤ 107) ∨ (113 ≤ c.pc ∧ c.pc ≤ 117) ∨ (c.pc = 118 ∧ 128 ≤ c.l "r") ∨ c.pc = 120))⟩
+   fun c => (inferInstance : Decidable ((89 ≤ c.pc ∧ c.pc ≤ 107) ∨ (113 ≤ c.pc ∧ c.pc ≤ 117) ∨ (c.pc = 118 ∧ 1024 ≤ c.l "r") ∨ c.pc = 120))⟩
 def heldF_2 : HE :=
   ⟨.pc (fun p => (142 ≤ p ∧ p ≤ 145) ∨ (482 ≤ p ∧ p ≤ 485)) (fun _ => inferInstance),
    ["f"], true, fun c => [c.l "f"],
@@ -1238,7 +1238,7 @@ def heldFE : List HE := [heldF_0, heldF_1, heldF_2, heldF_3, heldF_4, heldF_5, h
 theorem heldF_0_at (c : Cpu) (a : Nat) :
     HAt heldFE c a 0 = List.count a (if (c.pc = 86 ∧ c.l "ok" = 0) ∨ c.pc = 87 ∨ c.pc = 88 ∨ (c.pc = 596 ∧ c.l "ok" = 0) ∨ c.pc = 597 ∨ (c.pc = 601 ∧ c.l "ok" = 0) ∨ c.pc = 602 then [c.l "nf"] else []) := rfl
 theorem heldF_1_at (c : Cpu) (a : Nat) :
-    HAt heldFE c a 1 = List.count a (if (89 ≤ c.pc ∧ c.pc ≤ 107) ∨ (113 ≤ c.pc ∧ c.pc ≤ 117) ∨ (c.pc = 118 ∧ 128 ≤ c.l "r") ∨ c.pc = 120 then [c.l "f"] else []) := rfl
+    HAt heldFE c a 1 = List.count a (if (89 ≤ c.pc ∧ c.pc ≤ 107) ∨ (113 ≤ c.pc ∧ c.pc ≤ 117) ∨ (c.pc = 118 ∧ 1024 ≤ c.l "r") ∨ c.pc = 120 then [c.l "f"] else []) := rfl
 theorem heldF_2_at (c : Cpu) (a : Nat) :
     HAt heldFE c a 2 = List.count a (if (142 ≤ c.pc ∧ c.pc ≤ 145) ∨ (482 ≤ c.pc ∧ c.pc ≤ 485) then [c.l "f"] else []) := rfl
 theorem heldF_3_at (c : Cpu) (a : Nat) :
@@ -1362,48 +1362,48 @@ theorem heldT_cnt {c c' : Cpu} {p q : Nat} {x : Option String}
 
 def heldR_0 : HE :=
   ⟨.pc (fun p => (297 ≤ p ∧ p ≤ 298) ∨ (633 ≤ p ∧ p ≤ 634) ∨ (662 ≤ p ∧ p ≤ 663)) (fun _ => inferInstance),
-   ["fdt", "i"], true, fun c => [c.l "fdt" * 128 + c.l "i"],
+   ["fdt", "i"], true, fun c => [c.l "fdt" * 1024 + c.l "i"],
    fun c c' hl hid => by simp only [hl "fdt" (by simp), hl "i" (by simp)],
    fun c => (inferInstance : Decidable ((297 ≤ c.pc ∧ c.pc ≤ 298) ∨ (633 ≤ c.pc ∧ c.pc ≤ 634) ∨ (662 ≤ c.pc ∧ c.pc ≤ 663)))⟩
 def heldR_1 : HE :=
-  ⟨.and (.pc (fun p => (p = 299 ∨ p = 306 ∨ p = 635 ∨ p = 642 ∨ p = 664 ∨ p = 671)) (fun _ => inferInstance)) (.loc ["r"] (fun _ c => c.l "r" < 128) (fun _ c c' hl hid => by simp only [hl "r" (by simp), iff_self])),
-   ["fdt", "r"], true, fun c => [c.l "fdt" * 128 + c.l "r"],
+  ⟨.and (.pc (fun p => (p = 299 ∨ p = 306 ∨ p = 635 ∨ p = 642 ∨ p = 664 ∨ p = 671)) (fun _ => inferInstance)) (.loc ["r"] (fun _ c => c.l "r" < 1024) (fun _ c c' hl hid => by simp only [hl "r" (by simp), iff_self])),
+   ["fdt", "r"], true, fun c => [c.l "fdt" * 1024 + c.l "r"],
    fun c c' hl hid => by simp only [hl "fdt" (by simp), hl "r" (by simp)],
-   fun c => (inferInstance : Decidable ((c.pc = 299 ∨ c.pc = 306 ∨ c.pc = 635 ∨ c.pc = 642 ∨ c.pc = 664 ∨ c.pc = 671) ∧ c.l "r" < 128))⟩
+   fun c => (inferInstance : Decidable ((c.pc = 299 ∨ c.pc = 306 ∨ c.pc = 635 ∨ c.pc = 642 ∨ c.pc = 664 ∨ c.pc = 671) ∧ c.l "r" < 1024))⟩
 def heldR_2 : HE :=
-  ⟨.and (.or (.pc (fun p => (307 ≤ p ∧ p ≤ 362)) (fun _ => inferInstance)) (.or (.pc (fun p => (367 ≤ p ∧ p ≤ 376)) (fun _ => inferInstance)) (.or (.pc (fun p => (379 ≤ p ∧ p ≤ 380)) (fun _ => inferInstance)) (.or (.pc (fun p => (643 ≤ p ∧ p ≤ 690)) (fun _ => inferInstance)) (.or (.and (.pc (fun p => (p = 705 ∨ p = 719 ∨ p = 720)) (fun _ => inferInstance)) (.loc ["pr"] (fun _ c => c.l "pr" < 18446744073709547521) (fun _ c c' hl hid => by simp only [hl "pr" (by simp), iff_self]))) (.pc (fun p => (721 ≤ p ∧ p ≤ 738) ∨ (766 ≤ p ∧ p ≤ 783)) (fun _ => inferInstance))))))) (.loc ["ra"] (fun _ c => c.l "ra" < 128) (fun _ c c' hl hid => by simp only [hl "ra" (by simp), iff_self])),
-   ["fdt", "ra"], true, fun c => [c.l "fdt" * 128 + c.l "ra"],
+  ⟨.and (.or (.pc (fun p => (307 ≤ p ∧ p ≤ 362)) (fun _ => inferInstance)) (.or (.pc (fun p => (367 ≤ p ∧ p ≤ 376)) (fun _ => inferInstance)) (.or (.pc (fun p => (379 ≤ p ∧ p ≤ 380)) (fun _ => inferInstance)) (.or (.pc (fun p => (643 ≤ p ∧ p ≤ 690)) (fun _ => inferInstance)) (.or (.and (.pc (fun p => (p = 705 ∨ p = 719 ∨ p = 720)) (fun _ => inferInstance)) (.loc ["pr"] (fun _ c => c.l "pr" < 18446744073709547521) (fun _ c c' hl hid => by simp only [hl "pr" (by simp), iff_self]))) (.pc (fun p => (721 ≤ p ∧ p ≤ 738) ∨ (766 ≤ p ∧ p ≤ 783)) (fun _ => inferInstance))))))) (.loc ["ra"] (fun _ c => c.l "ra" < 1024) (fun _ c c' hl hid => by simp only [hl "ra" (by simp), iff_self])),
+   ["fdt", "ra"], true, fun c => [c.l "fdt" * 1024 + c.l "ra"],
    fun c c' hl hid => by simp only [hl "fdt" (by simp), hl "ra" (by simp)],
-   fun c => (inferInstance : Decidable (((307 ≤ c.pc ∧ c.pc ≤ 362) ∨ (367 ≤ c.pc ∧ c.pc ≤ 376) ∨ (379 ≤ c.pc ∧ c.pc ≤ 380) ∨ (643 ≤ c.pc ∧ c.pc ≤ 690) ∨ ((c.pc = 705 ∨ c.pc = 719 ∨ c.pc = 720) ∧ c.l "pr" < 18446744073709547521) ∨ (721 ≤ c.pc ∧ c.pc ≤ 738) ∨ (766 ≤ c.pc ∧ c.pc ≤ 783)) ∧ c.l "ra" < 128))⟩
+   fun c => (inferInstance : Decidable (((307 ≤ c.pc ∧ c.pc ≤ 362) ∨ (367 ≤ c.pc ∧ c.pc ≤ 376) ∨ (379 ≤ c.pc ∧ c.pc ≤ 380) ∨ (643 ≤ c.pc ∧ c.pc ≤ 690) ∨ ((c.pc = 705 ∨ c.pc = 719 ∨ c.pc = 720) ∧ c.l "pr" < 18446744073709547521) ∨ (721 ≤ c.pc ∧ c.pc ≤ 738) ∨ (766 ≤ c.pc ∧ c.pc ≤ 783)) ∧ c.l "ra" < 1024))⟩
 def heldR_3 : HE :=
   ⟨.pc (fun p => 328 ≤ p ∧ p ≤ 329) (fun _ => inferInstance),
-   ["fdt", "i"], true, fun c => [c.l "fdt" * 128 + c.l "i"],
+   ["fdt", "i"], true, fun c => [c.l "fdt" * 1024 + c.l "i"],
    fun c c' hl hid => by simp only [hl "fdt" (by simp), hl "i" (by simp)],
    fun c => (inferInstance : Decidable (328 ≤ c.pc ∧ c.pc ≤ 329))⟩
 def heldR_4 : HE :=
-  ⟨.and (.pc (fun p => (p = 330 ∨ p = 337)) (fun _ => inferInstance)) (.loc ["r"] (fun _ c => c.l "r" < 128) (fun _ c c' hl hid => by simp only [hl "r" (by simp), iff_self])),
-   ["fdt", "r"], true, fun c => [c.l "fdt" * 128 + c.l "r"],
+  ⟨.and (.pc (fun p => (p = 330 ∨ p = 337)) (fun _ => inferInstance)) (.loc ["r"] (fun _ c => c.l "r" < 1024) (fun _ c c' hl hid => by simp only [hl "r" (by simp), iff_self])),
+   ["fdt", "r"], true, fun c => [c.l "fdt" * 1024 + c.l "r"],
    fun c c' hl hid => by simp only [hl "fdt" (by simp), hl "r" (by simp)],
-   fun c => (inferInstance : Decidable ((c.pc = 330 ∨ c.pc = 337) ∧ c.l "r" < 128))⟩
+   fun c => (inferInstance : Decidable ((c.pc = 330 ∨ c.pc = 337) ∧ c.l "r" < 1024))⟩
 def heldR_5 : HE :=
-  ⟨.and (.or (.pc (fun p => (338 ≤ p ∧ p ≤ 378)) (fun _ => inferInstance)) (.or (.pc (fun p => (672 ≤ p ∧ p ≤ 679)) (fun _ => inferInstance)) (.or (.and (.pc (fun p => (p = 705 ∨ p = 719 ∨ p = 720)) (fun _ => inferInstance)) (.loc ["pr"] (fun _ c => c.l "pr" < 18446744073709547521) (fun _ c c' hl hid => by simp only [hl "pr" (by simp), iff_self]))) (.pc (fun p => (721 ≤ p ∧ p ≤ 750) ∨ (766 ≤ p ∧ p ≤ 799)) (fun _ => inferInstance))))) (.loc ["rb"] (fun _ c => c.l "rb" < 128) (fun _ c c' hl hid => by simp only [hl "rb" (by simp), iff_self])),
-   ["fdt", "rb"], true, fun c => [c.l "fdt" * 128 + c.l "rb"],
+  ⟨.and (.or (.pc (fun p => (338 ≤ p ∧ p ≤ 378)) (fun _ => inferInstance)) (.or (.pc (fun p => (672 ≤ p ∧ p ≤ 679)) (fun _ => inferInstance)) (.or (.and (.pc (fun p => (p = 705 ∨ p = 719 ∨ p = 720)) (fun _ => inferInstance)) (.loc ["pr"] (fun _ c => c.l "pr" < 18446744073709547521) (fun _ c c' hl hid => by simp only [hl "pr" (by simp), iff_self]))) (.pc (fun p => (721 ≤ p ∧ p ≤ 750) ∨ (766 ≤ p ∧ p ≤ 799)) (fun _ => inferInstance))))) (.loc ["rb"] (fun _ c => c.l "rb" < 1024) (fun _ c c' hl hid => by simp only [hl "rb" (by simp), iff_self])),
+   ["fdt", "rb"], true, fun c => [c.l "fdt" * 1024 + c.l "rb"],
    fun c c' hl hid => by simp only [hl "fdt" (by simp), hl "rb" (by simp)],
-   fun c => (inferInstance : Decidable (((338 ≤ c.pc ∧ c.pc ≤ 378) ∨ (672 ≤ c.pc ∧ c.pc ≤ 679) ∨ ((c.pc = 705 ∨ c.pc = 719 ∨ c.pc = 720) ∧ c.l "pr" < 18446744073709547521) ∨ (721 ≤ c.pc ∧ c.pc ≤ 750) ∨ (766 ≤ c.pc ∧ c.pc ≤ 799)) ∧ c.l "rb" < 128))⟩
+   fun c => (inferInstance : Decidable (((338 ≤ c.pc ∧ c.pc ≤ 378) ∨ (672 ≤ c.pc ∧ c.pc ≤ 679) ∨ ((c.pc = 705 ∨ c.pc = 719 ∨ c.pc = 720) ∧ c.l "pr" < 18446744073709547521) ∨ (721 ≤ c.pc ∧ c.pc ≤ 750) ∨ (766 ≤ c.pc ∧ c.pc ≤ 799)) ∧ c.l "rb" < 1024))⟩
 def heldRE : List HE := [heldR_0, heldR_1, heldR_2, heldR_3, heldR_4, heldR_5]
 
 theorem heldR_0_at (c : Cpu) (a : Nat) :
-    HAt heldRE c a 0 = List.count a (if (297 ≤ c.pc ∧ c.pc ≤ 298) ∨ (633 ≤ c.pc ∧ c.pc ≤ 634) ∨ (662 ≤ c.pc ∧ c.pc ≤ 663) then [c.l "fdt" * 128 + c.l "i"] else []) := rfl
+    HAt heldRE c a 0 = List.count a (if (297 ≤ c.pc ∧ c.pc ≤ 298) ∨ (633 ≤ c.pc ∧ c.pc ≤ 634) ∨ (662 ≤ c.pc ∧ c.pc ≤ 663) then [c.l "fdt" * 1024 + c.l "i"] else []) := rfl
 theorem heldR_1_at (c : Cpu) (a : Nat) :
-    HAt heldRE c a 1 = List.count a (if (c.pc = 299 ∨ c.pc = 306 ∨ c.pc = 635 ∨ c.pc = 642 ∨ c.pc = 664 ∨ c.pc = 671) ∧ c.l "r" < 128 then [c.l "fdt" * 128 + c.l "r"] else []) := rfl
+    HAt heldRE c a 1 = List.count a (if (c.pc = 299 ∨ c.pc = 306 ∨ c.pc = 635 ∨ c.pc = 642 ∨ c.pc = 664 ∨ c.pc = 671) ∧ c.l "r" < 1024 then [c.l "fdt" * 1024 + c.l "r"] else []) := rfl
 theorem heldR_2_at (c : Cpu) (a : Nat) :
-    HAt heldRE c a 2 = List.count a (if ((307 ≤ c.pc ∧ c.pc ≤ 362) ∨ (367 ≤ c.pc ∧ c.pc ≤ 376) ∨ (379 ≤ c.pc ∧ c.pc ≤ 380) ∨ (643 ≤ c.pc ∧ c.pc ≤ 690) ∨ ((c.pc = 705 ∨ c.pc = 719 ∨ c.pc = 720) ∧ c.l "pr" < 18446744073709547521) ∨ (721 ≤ c.pc ∧ c.pc ≤ 738) ∨ (766 ≤ c.pc ∧ c.pc ≤ 783)) ∧ c.l "ra" < 128 then [c.l "fdt" * 128 + c.l "ra"] else []) := rfl
+    HAt heldRE c a 2 = List.count a (if ((307 ≤ c.pc ∧ c.pc ≤ 362) ∨ (367 ≤ c.pc ∧ c.pc ≤ 376) ∨ (379 ≤ c.pc ∧ c.pc ≤ 380) ∨ (643 ≤ c.pc ∧ c.pc ≤ 690) ∨ ((c.pc = 705 ∨ c.pc = 719 ∨ c.pc = 720) ∧ c.l "pr" < 18446744073709547521) ∨ (721 ≤ c.pc ∧ c.pc ≤ 738) ∨ (766 ≤ c.pc ∧ c.pc ≤ 783)) ∧ c.l "ra" < 1024 then [c.l "fdt" * 1024 + c.l "ra"] else []) := rfl
 theorem heldR_3_at (c : Cpu) (a : Nat) :
-    HAt heldRE c a 3 = List.count a (if 328 ≤ c.pc ∧ c.pc ≤ 329 then [c.l "fdt" * 128 + c.l "i"] else []) := rfl
+    HAt heldRE c a 3 = List.count a (if 328 ≤ c.pc ∧ c.pc ≤ 329 then [c.l "fdt" * 1024 + c.l "i"] else []) := rfl
 theorem heldR_4_at (c : Cpu) (a : Nat) :
-    HAt heldRE c a 4 = List.count a (if (c.pc = 330 ∨ c.pc = 337) ∧ c.l "r" < 128 then [c.l "fdt" * 128 + c.l "r"] else []) := rfl
+    HAt heldRE c a 4 = List.count a (if (c.pc = 330 ∨ c.pc = 337) ∧ c.l "r" < 1024 then [c.l "fdt" * 1024 + c.l "r"] else []) := rfl
 theorem heldR_5_at (c : Cpu) (a : Nat) :
-    HAt heldRE c a 5 = List.count a (if ((338 ≤ c.pc ∧ c.pc ≤ 378) ∨ (672 ≤ c.pc ∧ c.pc ≤ 679) ∨ ((c.pc = 705 ∨ c.pc = 719 ∨ c.pc = 720) ∧ c.l "pr" < 18446744073709547521) ∨ (721 ≤ c.pc ∧ c.pc ≤ 750) ∨ (766 ≤ c.pc ∧ c.pc ≤ 799)) ∧ c.l "rb" < 128 then [c.l "fdt" * 128 + c.l "rb"] else []) := rfl
+    HAt heldRE c a 5 = List.count a (if ((338 ≤ c.pc ∧ c.pc ≤ 378) ∨ (672 ≤ c.pc ∧ c.pc ≤ 679) ∨ ((c.pc = 705 ∨ c.pc = 719 ∨ c.pc = 720) ∧ c.l "pr" < 18446744073709547521) ∨ (721 ≤ c.pc ∧ c.pc ≤ 750) ∨ (766 ≤ c.pc ∧ c.pc ≤ 799)) ∧ c.l "rb" < 1024 then [c.l "fdt" * 1024 + c.l "rb"] else []) := rfl
 
 /-- `heldR` is its entries. -/
 theorem heldR_flat (c : Cpu) : heldR c = flat c heldRE := by

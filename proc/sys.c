@@ -28,6 +28,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "proc/proc.h"
+#include "files/fd.h"
 #include "proc/sigmask_prims.h"
 #include "proc/sigtake_prims.h"
 #include "syscall/syscall.h"
@@ -118,7 +119,7 @@ uint64_t sys_prlimit64(uint64_t pid, uint64_t resource, bool has_new, bool has_o
     if (resource == RLIMIT_STACK)
         lim[0] = lim[1] = (uint64_t)EXEC_STACK_PAGES * PAGE_SIZE;
     else if (resource == RLIMIT_NOFILE)
-        lim[0] = lim[1] = 1024;
+        lim[0] = lim[1] = FD_MAX;                    /* the table's size, by name (files/fd.h) */
     (void)has_new;                                   /* a new limit is accepted and not kept: nothing
                                                         enforces one yet (syscall/ABI.md) */
     if (has_old)

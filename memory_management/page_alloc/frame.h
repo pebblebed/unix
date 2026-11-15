@@ -42,6 +42,7 @@ struct frame {
 #define FRAME_OWNER_FPU    8   /* a thread's floating-point save area (threads/thread_alloc.c) */
 #define FRAME_OWNER_PIPE   9   /* a pipe's ring (files/pipe.c) */
 #define FRAME_OWNER_STAGE 10   /* a pipe write's stage, held for one write (files/rw.c) */
+#define FRAME_OWNER_FDT   11   /* a page of a descriptor table (files/fd_alloc.c) */
 
 struct adaptive;
 extern struct adaptive frame_lock;   /* guards the list and the counters */

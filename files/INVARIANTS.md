@@ -42,7 +42,8 @@ O_NONBLOCK; FILE_STREAM for a file with no position), the position
 with its lock, a count of references, the operations' private data,
 and its file_ops. Shared by dup and across fork.
 
-Descriptor table (struct fdtable): a group's FD_MAX slots, each
+Descriptor table (struct fdtable): a group's FD_MAX slots (1024,
+which prlimit64 reports as RLIMIT_NOFILE, by that name), each
 empty or a reference to an open file, with a close-on-exec bit and a
 reserved mark per slot, under one adaptive lock; a count of the
 groups sharing it. A slot is reserved from fd_reserve to the
@@ -219,6 +220,17 @@ fd.lean was written), and of fd_alloc.c
 a table no one names with every slot, flag and reserved mark zero,
 its lock free and one share, and a free of a table whose slots are
 empty and whose last share is gone, trusted with that contract.
+A table is one object of FDT_PAGES pages, past the slab's largest
+class and a frame: fd_alloc.c takes a run of the kernel virtual
+area (kva_alloc), maps a frame of its own at each page (kva_map,
+FRAME_OWNER_FDT) and zeroes it, and frees by unmapping the run as
+one batch (kva_unmap_run), giving each frame back zeroed and
+freeing the run: vm/INVARIANTS.md's rules for a run's holder,
+kept by trusted C. It is called with no lock held and takes
+kvaregion, kva (frame under it) and frame, one after another;
+fdtable_new may sleep on those and answers NULL when a run or a
+frame is not to be had, fdtable_free may sleep on them and across
+the unmap's shootdown.
 
 The descriptor calls read, write and getdents64 (files/fdcall.lean ->
 fdcall.c; they were calls.c's, trusted) are one shape, get, use, put:
@@ -861,8 +873,9 @@ the copy or the teardown, so it falls under the lock holder's case
 alone; a store pending to a table's count
 is the allocator's, to a table whose only share is its maker's
 (count_pending_tso). Relies on, of fd_alloc.c: fdtable_free drains
-the caller's store buffer before the table can be handed out again
-(kfree takes the slab's lock first), which the model states as the
+the caller's store buffer before the table's storage can be handed
+out again (its first act is kva_unmap_run, which takes kva_lock
+before a page leaves the table), which the model states as the
 free being an exchange. The contexts likewise
 (files/fscontext_tso.lean: fscontext_tso, vnode_count_tso and the
 rest), with one difference: fscontext_new's stores of the root, the

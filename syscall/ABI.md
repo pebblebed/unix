@@ -36,9 +36,11 @@ bodies):
                        restart to the first call's deadline
                        otherwise); more than POLL_MAX_FDS is
                        EINVAL (Linux's bound is RLIMIT_NOFILE)
-    select        23   n bits a set, n cut to the descriptor table's
-                       size (FD_MAX; Linux cuts it to the open
-                       table's), negative EINVAL; a descriptor ready
+    select        23   n bits a set, n cut to 128 (SEL_FDS; Linux
+                       cuts it to the open table's size, so a
+                       descriptor from 128 up, which a table can
+                       hold, is not seen by select here), negative
+                       EINVAL; a descriptor ready
                        to read (data, a hang-up or an error), to
                        write (room, or an error), never exceptional;
                        one named and not open is EBADF; the sets
@@ -91,8 +93,8 @@ bodies):
                        an open in flight), as on Linux; musl's dup2
                        and dup3 retry on it
     fcntl         72   F_DUPFD, F_DUPFD_CLOEXEC (the minimum cut to
-                       32 bits, EINVAL from FD_MAX where Linux's
-                       bound is RLIMIT_NOFILE), F_GETFD, F_SETFD,
+                       32 bits, EINVAL from RLIMIT_NOFILE, the
+                       table's size), F_GETFD, F_SETFD,
                        F_GETFL, F_SETFL (O_APPEND, O_NONBLOCK);
                        others EINVAL; a descriptor not open is EBADF
                        whatever the request, and an O_PATH one for
@@ -360,7 +362,10 @@ bodies):
     exit_group   231
     set_robust_list 273  accepted and kept nowhere (no futexes)
     prlimit64    302   pid 0 or the caller's; RLIMIT_STACK is the
-                       exec stack, RLIMIT_NOFILE 1024, the rest
+                       exec stack, RLIMIT_NOFILE the descriptor
+                       table's size (FD_MAX, 1024), soft and hard
+                       alike (the differential test compares the
+                       soft limit), the rest
                        infinite; a new limit is accepted and not
                        enforced
     getrandom    318   any length, in chunks; a xorshift stream

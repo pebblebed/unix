@@ -449,11 +449,12 @@ static bool timeout_ticks(uint64_t sec, uint64_t frac, bool timeval, uint64_t *d
  * and collect, between its sites: the thread's chunk buffer (the file
  * layer's, idle while the thread is in one of these calls): three
  * descriptor sets in, three out, and the time left. */
-#define SEL_SET_BYTES 16                             /* FD_MAX bits */
+#define SEL_FDS       128                            /* the descriptors select sees: below FD_MAX, the table's */
+#define SEL_SET_BYTES (SEL_FDS / 8)
 #define SEL_IN(k)   (ucopy_chunk() + (k) * SEL_SET_BYTES)
 #define SEL_OUT(k)  (ucopy_chunk() + (3 + (k)) * SEL_SET_BYTES)
 #define SEL_LEFT    (ucopy_chunk() + 6 * SEL_SET_BYTES)
-_Static_assert(FD_MAX <= 8 * SEL_SET_BYTES, "a descriptor set holds every descriptor");
+_Static_assert(SEL_FDS <= FD_MAX && SEL_FDS % 64 == 0, "a descriptor set is whole words of the table's descriptors");
 _Static_assert(7 * SEL_SET_BYTES <= EXEC_BUF_CHUNK, "the sets and the time fit the chunk buffer");
 
 /* The time left to the deadline, as the call's own kind of timeout,
@@ -492,15 +493,17 @@ uint64_t sys_ppoll(uint64_t nfds, bool has_time, uint64_t sec, uint64_t nsec, bo
     return r;
 }
 
-/* The bytes of a descriptor set of n bits, n cut to the table's
- * size as Linux cuts it to the open table's: 0, 8 or 16. A negative
+/* The bytes of a descriptor set of n bits, n cut to SEL_FDS (the
+ * chunk buffer holds seven sets of that size and the dispatcher's
+ * copies are proved against it; Linux cuts n to the open table's
+ * size, so a descriptor from SEL_FDS up is not seen here): 0, 8 or 16. A negative
  * n is select's EINVAL, and has no bytes. */
 static uint64_t select_bits(uint64_t n)
 {
     int64_t bits = (int32_t)n;
     if (bits < 0)
         return 0;
-    return bits > FD_MAX ? FD_MAX : (uint64_t)bits;
+    return bits > SEL_FDS ? SEL_FDS : (uint64_t)bits;
 }
 
 uint64_t sys_select_len(uint64_t n)

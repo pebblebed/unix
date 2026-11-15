@@ -8,7 +8,7 @@
  * references callers hold, so it is freed exactly when the last
  * reference goes) and that the last put closes a table alone
  * (files/fd_inv.lean); a table is made and freed by fd_alloc.c,
- * trusted. The contexts' operations are fscontext.c, generated from
+ * trusted: pages of the kernel virtual area, mapped from frames. The contexts' operations are fscontext.c, generated from
  * files/fscontext.lean in the same shape, which proves the vnode
  * count (a vnode's count is the contexts' root and current-directory
  * words naming it plus the references callers hold) and that the
@@ -22,7 +22,12 @@
 struct file;
 struct vnode;
 
-#define FD_MAX 128                  /* descriptors per table; RLIMIT_NOFILE reports it */
+/* Descriptors per table. prlimit64 reports it as RLIMIT_NOFILE, by
+ * this name (proc/sys.c), so a descriptor below the limit a program
+ * is told is a slot of its table. files/fd.lean's FDMAX is the same
+ * value; a table is larger than a frame, so its storage is a run of
+ * the kernel virtual area (fd_alloc.c). */
+#define FD_MAX 1024
 
 struct fdtable {
     struct adaptive lock;           /* class fd: the slots and the close-on-exec flags */

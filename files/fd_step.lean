@@ -232,7 +232,7 @@ macro "glob_goal" : tactic =>
              | (intro j hj1 hj2; exact g_cpFreshA j (by omega) hj2)
              | (intro j hj1 hj2
                 have hne : j ≠ (s.cpu k).l "i" := by omega
-                have hne2 : (s.cpu k).l "nt" * 128 + j ≠ (s.cpu k).l "nt" * 128 + (s.cpu k).l "i" := by omega
+                have hne2 : (s.cpu k).l "nt" * 1024 + j ≠ (s.cpu k).l "nt" * 1024 + (s.cpu k).l "i" := by omega
                 simp only [hne, hne2, ite_false, ite_false']
                 exact g_cpFreshA j (by omega) hj2)
              | (intro j hj

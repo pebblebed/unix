@@ -103,10 +103,10 @@ before the request, as Linux's fdget_raw, so an unknown request on a
 bad descriptor is EBADF in both; and an O_PATH file refuses every
 request but the dups, F_GETFD, F_SETFD and F_GETFL with EBADF, as
 check_fcntl_cmd; and F_DUPFD's minimum is cut to 32 bits, as Linux
-cuts it. Still: Linux's F_DUPFD is EINVAL with a minimum at or above
-RLIMIT_NOFILE, which prlimit64 reports here as 1024, while fd_install
-is EINVAL at or above FD_MAX (128), so a minimum from 128 to 1023 is
-a descriptor there and EINVAL here (the table's size, files/fd.h).
+cuts it. Linux's F_DUPFD is EINVAL with a minimum at or above
+RLIMIT_NOFILE, and fd_install is EINVAL at or above FD_MAX, which is
+what prlimit64 reports as that limit (PLAN.md, grain c19), so the two
+agree.
 
 What is assumed beyond the model: the primitives' contracts
 (fcntl_prims.h, fdtab_prims.h and fdcall_prims.h, calls.c, trusted;

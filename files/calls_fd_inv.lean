@@ -219,10 +219,10 @@ store that takes the mark away, the slot named is one, is marked,
 and is held reserved by this CPU and by no other. -/
 theorem resv_own_at {s : Sys n} (h : Reach progR (init n) s) (c : Fin n)
     (hp : mc.φ (s.cpu c).pc ∈ markStores) :
-    (s.cpu c).l "fd" < 128 ∧
-    s.g "resv" ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd") = 1 ∧
-    1 ≤ (heldR (mc.abs (s.cpu c))).count ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd") ∧
-    ∀ c', c' ≠ c → (s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd" ∉ heldR (mc.abs (s.cpu c')) := by
+    (s.cpu c).l "fd" < 1024 ∧
+    s.g "resv" ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd") = 1 ∧
+    1 ≤ (heldR (mc.abs (s.cpu c))).count ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd") ∧
+    ∀ c', c' ≠ c → (s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd" ∉ heldR (mc.abs (s.cpu c')) := by
   obtain ⟨s', hr, he⟩ := refines h
   have hp' : m.φ (s'.cpu c).pc ∈ markStores := by rw [← pc_eq he c]; exact hp
   obtain ⟨h1, h2, h3, h4⟩ := CallsFd.resv_own_at hr c hp'

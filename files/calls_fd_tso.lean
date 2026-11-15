@@ -445,7 +445,7 @@ def Sole (s : Sys n) (j : Fin n) (x : Nat) : Prop :=
 /-- The words CPU `j`'s buffer may hold in state `s`: the slots and
 flags of a table it owns, and the count of a table it alone shares. -/
 def Pend (s : Sys n) (j : Fin n) (w : String) (x : Nat) : Prop :=
-  ((w = "slot" ∨ w = "cloex" ∨ w = "resv") ∧ ∃ t, own (s.cpu j) t ∧ t * 128 ≤ x ∧ x < t * 128 + 128) ∨
+  ((w = "slot" ∨ w = "cloex" ∨ w = "resv") ∧ ∃ t, own (s.cpu j) t ∧ t * 1024 ≤ x ∧ x < t * 1024 + 1024) ∨
   (w = "refs" ∧ Sole s j x)
 
 /-! ## Facts of the concrete program, through the refinement -/
@@ -477,13 +477,13 @@ index below FD_MAX. -/
 theorem acc_slot {s : Sys n} (hr : Reach progR (init n) s) (k : Fin n) {ins : Instr} {r : Ref}
     (hins : progR[(s.cpu k).pc]? = some ins) (hrf : ins.ref? = some r)
     (hn : r.name = "slot" ∨ r.name = "cloex" ∨ r.name = "resv") :
-    ∃ t i, own (s.cpu k) t ∧ i < 128 ∧ r.eval (s.cpu k) = t * 128 + i := by
+    ∃ t i, own (s.cpu k) t ∧ i < 1024 ∧ r.eval (s.cpu k) = t * 1024 + i := by
   obtain ⟨a, hI, -, hc⟩ := joined_inv hr
   have hl := hI.loc k
   have hpc := abs_pc hc k
   have fin : ∀ T I, r = slotRef r.name T I → m.keepL T = true → m.keepL I = true →
-      ownA (a.cpu k) ((a.cpu k).l T) → (a.cpu k).l I < 128 →
-      ∃ t i, own (s.cpu k) t ∧ i < 128 ∧ r.eval (s.cpu k) = t * 128 + i := by
+      ownA (a.cpu k) ((a.cpu k).l T) → (a.cpu k).l I < 1024 →
+      ∃ t i, own (s.cpu k) t ∧ i < 1024 ∧ r.eval (s.cpu k) = t * 1024 + i := by
     intro T I hr' hT hI' ho hb
     refine ⟨(s.cpu k).l T, (s.cpu k).l I, ?_, ?_, ?_⟩
     · rw [own_iff hc, local_abs hc k T hT]; exact ho
@@ -762,7 +762,7 @@ theorem calls_tso {T : SysT n} (h : ReachT progR (initT n) T) : Reach progR (ini
 has a stake in. -/
 theorem slot_pending_tso {T : SysT n} (h : ReachT progR (initT n) T) (j : Fin n)
     (e : String × Nat × Nat) (he : e ∈ T.buf j) (hn : e.1 = "slot" ∨ e.1 = "cloex" ∨ e.1 = "resv") :
-    ∃ t, stake (mc.abs (T.cpu j)) t ∧ t * 128 ≤ e.2.1 ∧ e.2.1 < t * 128 + 128 := by
+    ∃ t, stake (mc.abs (T.cpu j)) t ∧ t * 1024 ≤ e.2.1 ∧ e.2.1 < t * 1024 + 1024 := by
   obtain ⟨hr, hb⟩ := drf_tso_foot footprint h
   obtain ⟨a, hI, -, hc⟩ := joined_inv hr
   rcases hb j e he with ⟨-, t, ho, h1, h2⟩ | ⟨hw, -⟩
@@ -849,10 +849,10 @@ theorem call_holds_ab_tso {T : SysT n} (h : ReachT progR (initT n) T) (c : Fin n
 sys_pipe2's three, the slot is held reserved by this CPU alone. -/
 theorem resv_own_at_tso {T : SysT n} (h : ReachT progR (initT n) T) (c : Fin n)
     (hp : mc.φ (T.cpu c).pc ∈ markStores) :
-    (T.cpu c).l "fd" < 128 ∧
-    T.view.g "resv" ((T.cpu c).l "fdt" * 128 + (T.cpu c).l "fd") = 1 ∧
-    1 ≤ (heldR (mc.abs (T.cpu c))).count ((T.cpu c).l "fdt" * 128 + (T.cpu c).l "fd") ∧
-    ∀ c', c' ≠ c → (T.cpu c).l "fdt" * 128 + (T.cpu c).l "fd" ∉ heldR (mc.abs (T.cpu c')) :=
+    (T.cpu c).l "fd" < 1024 ∧
+    T.view.g "resv" ((T.cpu c).l "fdt" * 1024 + (T.cpu c).l "fd") = 1 ∧
+    1 ≤ (heldR (mc.abs (T.cpu c))).count ((T.cpu c).l "fdt" * 1024 + (T.cpu c).l "fd") ∧
+    ∀ c', c' ≠ c → (T.cpu c).l "fdt" * 1024 + (T.cpu c).l "fd" ∉ heldR (mc.abs (T.cpu c')) :=
   resv_own_at (calls_tso h) c hp
 
 /-! No `sorry` beneath the theorems. -/

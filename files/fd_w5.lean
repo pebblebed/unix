@@ -29,7 +29,7 @@ theorem inv_step_w12 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 360 �
     have hHT0 : keepOK 362 363 none [] 0 heldTE = true := by decide +kernel
     have hHR : keepOK 362 363 none [2] 0 heldRE = true := by decide +kernel
     have hHRs : ∀ c a, hsum c a [2] 0 heldRE = HAt heldRE c a 2 := fun _ _ => rfl
-    fd_resv hp (h.resv_own k (held_ra (by omega) (by omega) (by omega))) (fun hv => absurd rfl hv) (h.rempty ((s.cpu k).l "fdt" * 128 + (s.cpu k).l "fd") (by rw [h.resv_own k (held_ra (by omega) (by omega) (by omega))]; decide))
+    fd_resv hp (h.resv_own k (held_ra (by omega) (by omega) (by omega))) (fun hv => absurd rfl hv) (h.rempty ((s.cpu k).l "fdt" * 1024 + (s.cpu k).l "fd") (by rw [h.resv_own k (held_ra (by omega) (by omega) (by omega))]; decide))
   · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_lCm := (h.loc k).lCm; have l_fdtRs := (h.loc k).fdtRs; have l_tabRs := (h.loc k).tabRs; have l_raB := (h.loc k).raB; have l_fdRa := (h.loc k).fdRa; have l_opB := (h.loc k).opB; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds; have g_cmSZ := (h.glob k).cmSZ; have g_cmRZ := (h.glob k).cmRZ   -- 363
     cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_ptZ l_pfZ l_lCm l_fdtRs l_tabRs l_raB l_fdRa l_opB g_cur g_holds g_cmSZ g_cmRZ
     have hLC : carryOK 363 364 none none [] 0 locCl = true := by decide +kernel

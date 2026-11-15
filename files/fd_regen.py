@@ -60,7 +60,7 @@ KIND[327] = 'fd_resv hp g_r2RZ (fun _ => g_r2SZ) trivial'
 def own(l):
     return f'(h.resv_own k (held_{l} (by omega) (by omega) (by omega)))'
 def empty(l):
-    return ('(h.rempty ((s.cpu k).l "fdt" * 128 + (s.cpu k).l "fd") (by rw [' + own(l)[1:-1] + ']; decide))')
+    return ('(h.rempty ((s.cpu k).l "fdt" * 1024 + (s.cpu k).l "fd") (by rw [' + own(l)[1:-1] + ']; decide))')
 put([362, 783], 'fd_resv hp ' + own('ra') + ' ' + NULLV + ' ' + empty('ra'))
 put([799], 'fd_resv hp ' + own('rb') + ' ' + NULLV + ' ' + empty('rb'))
 put([376, 690, 738], 'fd_resv hp ' + own('ra') + ' ' + NULLV + ' trivial')

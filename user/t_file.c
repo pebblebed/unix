@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mount.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -715,6 +716,62 @@ int main(int argc, char **argv)
     printf("t: child exited %d\n", WIFEXITED(status) ? WEXITSTATUS(status) : -1);
     close(keep);
     close(drop);
+
+    /* Descriptors up to RLIMIT_NOFILE (PLAN.md, grain c19): a table
+     * holds what the limit reports. F_DUPFD and dup2 reach 128, 500
+     * and 1023; the limit itself is no descriptor (EINVAL as a
+     * minimum, EBADF as dup2's target) and a full top is EMFILE; a
+     * forked child has the high descriptors and a program after exec
+     * the ones not marked close-on-exec. */
+    {
+        struct rlimit rl = { 0, 0 };
+        int gr = getrlimit(RLIMIT_NOFILE, &rl);
+        printf("t: RLIMIT_NOFILE %d soft %ld\n", gr, (long)rl.rlim_cur);
+        int hf = open("/etc/motd", O_RDONLY);
+        static const int high[] = { 128, 500, 1023 };
+        for (unsigned i = 0; i < sizeof high / sizeof high[0]; i++) {
+            long r1, e1, g1, c1, r2, e2, p2, c2;
+            errno = 0; r1 = fcntl(hf, F_DUPFD, high[i]); e1 = errno;
+            g1 = fcntl(high[i], F_GETFD);
+            c1 = close(high[i]);
+            errno = 0; r2 = dup2(hf, high[i]); e2 = errno;
+            p2 = lseek(high[i], 0, SEEK_CUR);
+            c2 = close(high[i]);
+            printf("t: descriptor %d: F_DUPFD %ld errno %ld flag %ld close %ld, dup2 %ld errno %ld position %ld close %ld\n",
+                   high[i], r1, e1, g1, c1, r2, e2, p2, c2);
+        }
+        long r1, e1, r2, e2, r3, e3, r4, e4;
+        errno = 0; r1 = fcntl(hf, F_DUPFD, 1024); e1 = errno;
+        errno = 0; r2 = dup2(hf, 1024); e2 = errno;
+        errno = 0; r3 = dup3(hf, 1024, O_CLOEXEC); e3 = errno;
+        printf("t: the limit is no descriptor: F_DUPFD from 1024 %ld errno %ld, dup2 onto 1024 %ld errno %ld,"
+               " dup3 onto 1024 %ld errno %ld\n", r1, e1, r2, e2, r3, e3);
+        errno = 0; r1 = dup2(hf, 1023); e1 = errno;
+        errno = 0; r2 = fcntl(hf, F_DUPFD, 1023); e2 = errno;
+        errno = 0; r3 = fcntl(hf, F_DUPFD, 1022); e3 = errno;
+        errno = 0; r4 = fcntl(hf, F_DUPFD, 1022); e4 = errno;
+        printf("t: the top: dup2 onto 1023 %ld errno %ld, F_DUPFD from 1023 %ld errno %ld,"
+               " from 1022 %ld errno %ld, again %ld errno %ld\n", r1, e1, r2, e2, r3, e3, r4, e4);
+        close(1022);
+        errno = 0; r1 = dup3(hf, 500, O_CLOEXEC); e1 = errno;
+        printf("t: before fork: 1023 open %d, 500 close-on-exec %d (dup3 %ld errno %ld), 128 closed %d\n",
+               fcntl(1023, F_GETFD) == 0, fcntl(500, F_GETFD) == FD_CLOEXEC, r1, e1, fcntl(128, F_GETFD) < 0);
+        fflush(stdout);
+        pid = fork();
+        if (pid == 0) {
+            int a = fcntl(1023, F_GETFD) == 0, b = fcntl(500, F_GETFD) == FD_CLOEXEC, c = fcntl(128, F_GETFD) < 0;
+            long pos = lseek(1023, 0, SEEK_CUR);
+            printf("t: forked child: 1023 open %d, 500 close-on-exec %d, 128 closed %d, position %ld\n", a, b, c, pos);
+            fflush(stdout);
+            execl("/bin/t_file", "t_file", "child", "1023", "500", (char *)0);
+            _exit(99);
+        }
+        waitpid(pid, &status, 0);
+        printf("t: child with high descriptors exited %d\n", WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+        int ca = close(1023), cb = close(500);
+        printf("t: close 1023 %d, 500 %d\n", ca, cb);
+        close(hf);
+    }
 
     /* Paths on a read-only root (PLAN.md, grain c12). Every
      * filesystem here is read-only and Linux's initramfs is writable,

@@ -978,14 +978,14 @@ def progCL : List Instr :=
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 68
     .jmp 34,   -- 69
     .assign "i" (.lit 0),   -- 70
-    .br (.lt (.var "i") (.sym "FD_MAX" 128)) 81,   -- 71
-    .load "f" (Ref.at "slot" (.add (.mul (.var "src") (.sym "FD_MAX" 128)) (.var "i"))),   -- 72
+    .br (.lt (.var "i") (.sym "FD_MAX" 1024)) 81,   -- 71
+    .load "f" (Ref.at "slot" (.add (.mul (.var "src") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 72
     .br (.ne (.var "f") (.sym "NULL" 0)) 77,   -- 73
     .fetchAdd "_" (Ref.at "fcnt" (.var "f")) (.lit 1),   -- 74
-    .store (Ref.at "slot" (.add (.mul (.var "nt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "f"),   -- 75
+    .store (Ref.at "slot" (.add (.mul (.var "nt") (.sym "FD_MAX" 1024)) (.var "i"))) (.var "f"),   -- 75
     .jmp 77,   -- 76
-    .load "e" (Ref.at "cloex" (.add (.mul (.var "src") (.sym "FD_MAX" 128)) (.var "i"))),   -- 77
-    .store (Ref.at "cloex" (.add (.mul (.var "nt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "e"),   -- 78
+    .load "e" (Ref.at "cloex" (.add (.mul (.var "src") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 77
+    .store (Ref.at "cloex" (.add (.mul (.var "nt") (.sym "FD_MAX" 1024)) (.var "i"))) (.var "e"),   -- 78
     .assign "i" (.add (.var "i") (.lit 1)),   -- 79
     .jmp 71,   -- 80
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 81
@@ -1058,9 +1058,9 @@ def progCL : List Instr :=
     .assign "fdt" (.var "tab"),   -- 148
     .assign "f" (.var "nf"),   -- 149
     .choose "cloexec" (.lit 2),   -- 150
-    .choose "minfd" (.lit 129),   -- 151
+    .choose "minfd" (.lit 1025),   -- 151
     .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 152
-    .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 270,   -- 153
+    .br (.lt (.var "minfd") (.sym "FD_MAX" 1024)) 270,   -- 153
     .assign "l" (.var "fdt"),   -- 154
     .assign "me" .cpu,   -- 155
     .load "self" (Ref.at "current" (.var "me")),   -- 156
@@ -1101,12 +1101,12 @@ def progCL : List Instr :=
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 191
     .jmp 157,   -- 192
     .assign "i" (.var "minfd"),   -- 193
-    .br (.lt (.var "i") (.sym "FD_MAX" 128)) 237,   -- 194
-    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 195
-    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 196
+    .br (.lt (.var "i") (.sym "FD_MAX" 1024)) 237,   -- 194
+    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 195
+    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 196
     .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 235,   -- 197
-    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "f"),   -- 198
-    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "cloexec"),   -- 199
+    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))) (.var "f"),   -- 198
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))) (.var "cloexec"),   -- 199
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 200
     .load "w" (Ref.at "waiters" (.var "l")),   -- 201
     .br (.eq (.var "w") (.lit 0)) 205,   -- 202
@@ -1178,7 +1178,7 @@ def progCL : List Instr :=
     .prim "preempt_enable",   -- 268
     .jmp 271,   -- 269
     .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 270
-    .br (.lt (.var "r") (.sym "FD_MAX" 128)) 273,   -- 271
+    .br (.lt (.var "r") (.sym "FD_MAX" 1024)) 273,   -- 271
     .jmp 274,   -- 272
     .assign "pf" (.var "f"),   -- 273
     .jmp 275,   -- 274
@@ -1187,9 +1187,9 @@ def progCL : List Instr :=
     .br (.eq (.var "op") (.lit 6)) 362,   -- 277
     .br (.ne (.var "tab") (.lit 0)) 361,   -- 278
     .assign "fdt" (.var "tab"),   -- 279
-    .choose "fd" (.lit 129),   -- 280
+    .choose "fd" (.lit 1025),   -- 280
     .assign "f" (.sym "NULL" 0),   -- 281
-    .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 359,   -- 282
+    .br (.lt (.var "fd") (.sym "FD_MAX" 1024)) 359,   -- 282
     .assign "l" (.var "fdt"),   -- 283
     .assign "me" .cpu,   -- 284
     .load "self" (Ref.at "current" (.var "me")),   -- 285
@@ -1229,7 +1229,7 @@ def progCL : List Instr :=
     .jmp 316,   -- 319
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 320
     .jmp 286,   -- 321
-    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 322
+    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))),   -- 322
     .br (.ne (.var "f") (.sym "NULL" 0)) 326,   -- 323
     .fetchAdd "_" (Ref.at "fcnt" (.var "f")) (.lit 1),   -- 324
     .jmp 326,   -- 325
@@ -1272,9 +1272,9 @@ def progCL : List Instr :=
     .br (.eq (.var "op") (.lit 7)) 454,   -- 362
     .br (.ne (.var "tab") (.lit 0)) 453,   -- 363
     .assign "fdt" (.var "tab"),   -- 364
-    .choose "fd" (.lit 129),   -- 365
+    .choose "fd" (.lit 1025),   -- 365
     .assign "r" (.sym "ERR(EBADF)" 18446744073709551607),   -- 366
-    .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 452,   -- 367
+    .br (.lt (.var "fd") (.sym "FD_MAX" 1024)) 452,   -- 367
     .assign "l" (.var "fdt"),   -- 368
     .assign "me" .cpu,   -- 369
     .load "self" (Ref.at "current" (.var "me")),   -- 370
@@ -1314,9 +1314,9 @@ def progCL : List Instr :=
     .jmp 401,   -- 404
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 405
     .jmp 371,   -- 406
-    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 407
-    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.sym "NULL" 0),   -- 408
-    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 409
+    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))),   -- 407
+    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.sym "NULL" 0),   -- 408
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.lit 0),   -- 409
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 410
     .load "w" (Ref.at "waiters" (.var "l")),   -- 411
     .br (.eq (.var "w") (.lit 0)) 415,   -- 412
@@ -1364,11 +1364,11 @@ def progCL : List Instr :=
     .br (.eq (.var "op") (.lit 8)) 625,   -- 454
     .br (.ne (.var "tab") (.lit 0)) 624,   -- 455
     .assign "fdt" (.var "tab"),   -- 456
-    .choose "oldfd" (.lit 129),   -- 457
-    .choose "newfd" (.lit 129),   -- 458
+    .choose "oldfd" (.lit 1025),   -- 457
+    .choose "newfd" (.lit 1025),   -- 458
     .choose "cloexec" (.lit 2),   -- 459
     .assign "r" (.sym "ERR(EBADF)" 18446744073709551607),   -- 460
-    .br (.and (.lt (.var "oldfd") (.sym "FD_MAX" 128)) (.lt (.var "newfd") (.sym "FD_MAX" 128))) 623,   -- 461
+    .br (.and (.lt (.var "oldfd") (.sym "FD_MAX" 1024)) (.lt (.var "newfd") (.sym "FD_MAX" 1024))) 623,   -- 461
     .assign "l" (.var "fdt"),   -- 462
     .assign "me" .cpu,   -- 463
     .load "self" (Ref.at "current" (.var "me")),   -- 464
@@ -1408,7 +1408,7 @@ def progCL : List Instr :=
     .jmp 495,   -- 498
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 499
     .jmp 465,   -- 500
-    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "oldfd"))),   -- 501
+    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "oldfd"))),   -- 501
     .br (.eq (.var "f") (.sym "NULL" 0)) 537,   -- 502
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 503
     .load "w" (Ref.at "waiters" (.var "l")),   -- 504
@@ -1444,7 +1444,7 @@ def progCL : List Instr :=
     .prim "preempt_enable",   -- 534
     .jmp 623,   -- 535
     .jmp 537,   -- 536
-    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "newfd"))),   -- 537
+    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "newfd"))),   -- 537
     .br (.ne (.var "rv") (.lit 0)) 574,   -- 538
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 539
     .load "w" (Ref.at "waiters" (.var "l")),   -- 540
@@ -1481,13 +1481,13 @@ def progCL : List Instr :=
     .assign "r" (.sym "ERR(EBUSY)" 18446744073709551600),   -- 571
     .jmp 623,   -- 572
     .jmp 574,   -- 573
-    .load "of" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "newfd"))),   -- 574
+    .load "of" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "newfd"))),   -- 574
     .br (.ne (.var "of") (.var "f")) 579,   -- 575
     .fetchAdd "_" (Ref.at "fcnt" (.var "f")) (.lit 1),   -- 576
-    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "newfd"))) (.var "f"),   -- 577
+    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "newfd"))) (.var "f"),   -- 577
     .jmp 580,   -- 578
     .assign "of" (.sym "NULL" 0),   -- 579
-    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "newfd"))) (.var "cloexec"),   -- 580
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "newfd"))) (.var "cloexec"),   -- 580
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 581
     .load "w" (Ref.at "waiters" (.var "l")),   -- 582
     .br (.eq (.var "w") (.lit 0)) 586,   -- 583
@@ -1535,9 +1535,9 @@ def progCL : List Instr :=
     .br (.eq (.var "op") (.lit 9)) 709,   -- 625
     .br (.ne (.var "tab") (.lit 0)) 708,   -- 626
     .assign "fdt" (.var "tab"),   -- 627
-    .choose "fd" (.lit 129),   -- 628
+    .choose "fd" (.lit 1025),   -- 628
     .assign "r" (.sym "ERR(EBADF)" 18446744073709551607),   -- 629
-    .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 707,   -- 630
+    .br (.lt (.var "fd") (.sym "FD_MAX" 1024)) 707,   -- 630
     .assign "l" (.var "fdt"),   -- 631
     .assign "me" .cpu,   -- 632
     .load "self" (Ref.at "current" (.var "me")),   -- 633
@@ -1577,9 +1577,9 @@ def progCL : List Instr :=
     .jmp 664,   -- 667
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 668
     .jmp 634,   -- 669
-    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 670
+    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))),   -- 670
     .br (.ne (.var "f") (.sym "NULL" 0)) 674,   -- 671
-    .load "r" (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 672
+    .load "r" (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))),   -- 672
     .jmp 674,   -- 673
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 674
     .load "w" (Ref.at "waiters" (.var "l")),   -- 675
@@ -1619,10 +1619,10 @@ def progCL : List Instr :=
     .br (.eq (.var "op") (.lit 10)) 795,   -- 709
     .br (.ne (.var "tab") (.lit 0)) 794,   -- 710
     .assign "fdt" (.var "tab"),   -- 711
-    .choose "fd" (.lit 129),   -- 712
+    .choose "fd" (.lit 1025),   -- 712
     .choose "on" (.lit 2),   -- 713
     .assign "r" (.sym "ERR(EBADF)" 18446744073709551607),   -- 714
-    .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 793,   -- 715
+    .br (.lt (.var "fd") (.sym "FD_MAX" 1024)) 793,   -- 715
     .assign "l" (.var "fdt"),   -- 716
     .assign "me" .cpu,   -- 717
     .load "self" (Ref.at "current" (.var "me")),   -- 718
@@ -1662,9 +1662,9 @@ def progCL : List Instr :=
     .jmp 749,   -- 752
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 753
     .jmp 719,   -- 754
-    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 755
+    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))),   -- 755
     .br (.ne (.var "f") (.sym "NULL" 0)) 760,   -- 756
-    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "on"),   -- 757
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.var "on"),   -- 757
     .assign "r" (.lit 0),   -- 758
     .jmp 760,   -- 759
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 760
@@ -1705,10 +1705,10 @@ def progCL : List Instr :=
     .br (.eq (.var "op") (.lit 11)) 1210,   -- 795
     .br (.ne (.var "tab") (.lit 0)) 1209,   -- 796
     .assign "fdt" (.var "tab"),   -- 797
-    .assign "rb" (.sym "FD_MAX" 128),   -- 798
-    .choose "minfd" (.lit 129),   -- 799
+    .assign "rb" (.sym "FD_MAX" 1024),   -- 798
+    .choose "minfd" (.lit 1025),   -- 799
     .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 800
-    .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 917,   -- 801
+    .br (.lt (.var "minfd") (.sym "FD_MAX" 1024)) 917,   -- 801
     .assign "l" (.var "fdt"),   -- 802
     .assign "me" .cpu,   -- 803
     .load "self" (Ref.at "current" (.var "me")),   -- 804
@@ -1749,11 +1749,11 @@ def progCL : List Instr :=
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 839
     .jmp 805,   -- 840
     .assign "i" (.var "minfd"),   -- 841
-    .br (.lt (.var "i") (.sym "FD_MAX" 128)) 884,   -- 842
-    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 843
-    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 844
+    .br (.lt (.var "i") (.sym "FD_MAX" 1024)) 884,   -- 842
+    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 843
+    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 844
     .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 882,   -- 845
-    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 1),   -- 846
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))) (.lit 1),   -- 846
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 847
     .load "w" (Ref.at "waiters" (.var "l")),   -- 848
     .br (.eq (.var "w") (.lit 0)) 852,   -- 849
@@ -1826,12 +1826,12 @@ def progCL : List Instr :=
     .jmp 918,   -- 916
     .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 917
     .assign "ra" (.var "r"),   -- 918
-    .br (.lt (.var "ra") (.sym "FD_MAX" 128)) 1208,   -- 919
+    .br (.lt (.var "ra") (.sym "FD_MAX" 1024)) 1208,   -- 919
     .choose "two" (.lit 2),   -- 920
     .br (.ne (.var "two") (.lit 0)) 1043,   -- 921
-    .choose "minfd" (.lit 129),   -- 922
+    .choose "minfd" (.lit 1025),   -- 922
     .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 923
-    .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 1040,   -- 924
+    .br (.lt (.var "minfd") (.sym "FD_MAX" 1024)) 1040,   -- 924
     .assign "l" (.var "fdt"),   -- 925
     .assign "me" .cpu,   -- 926
     .load "self" (Ref.at "current" (.var "me")),   -- 927
@@ -1872,11 +1872,11 @@ def progCL : List Instr :=
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 962
     .jmp 928,   -- 963
     .assign "i" (.var "minfd"),   -- 964
-    .br (.lt (.var "i") (.sym "FD_MAX" 128)) 1007,   -- 965
-    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 966
-    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 967
+    .br (.lt (.var "i") (.sym "FD_MAX" 1024)) 1007,   -- 965
+    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 966
+    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 967
     .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 1005,   -- 968
-    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 1),   -- 969
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))) (.lit 1),   -- 969
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 970
     .load "w" (Ref.at "waiters" (.var "l")),   -- 971
     .br (.eq (.var "w") (.lit 0)) 975,   -- 972
@@ -1950,7 +1950,7 @@ def progCL : List Instr :=
     .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 1040
     .assign "rb" (.var "r"),   -- 1041
     .jmp 1043,   -- 1042
-    .br (.lt (.var "ra") (.sym "FD_MAX" 128)) 1207,   -- 1043
+    .br (.lt (.var "ra") (.sym "FD_MAX" 1024)) 1207,   -- 1043
     .assign "fd" (.var "ra"),   -- 1044
     .assign "f" (.sym "NULL" 0),   -- 1045
     .choose "go" (.lit 2),   -- 1046
@@ -2003,9 +2003,9 @@ def progCL : List Instr :=
     .jmp 1090,   -- 1093
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1094
     .jmp 1060,   -- 1095
-    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 1096
-    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "f"),   -- 1097
-    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "cloexec"),   -- 1098
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.lit 0),   -- 1096
+    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.var "f"),   -- 1097
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.var "cloexec"),   -- 1098
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1099
     .load "w" (Ref.at "waiters" (.var "l")),   -- 1100
     .br (.eq (.var "w") (.lit 0)) 1104,   -- 1101
@@ -2078,7 +2078,7 @@ def progCL : List Instr :=
     .jmp 1165,   -- 1168
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1169
     .jmp 1135,   -- 1170
-    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 1171
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.lit 0),   -- 1171
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1172
     .load "w" (Ref.at "waiters" (.var "l")),   -- 1173
     .br (.eq (.var "w") (.lit 0)) 1177,   -- 1174
@@ -2112,7 +2112,7 @@ def progCL : List Instr :=
     .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1202
     .prim "preempt_enable",   -- 1203
     .assign "ra" (.var "rb"),   -- 1204
-    .assign "rb" (.sym "FD_MAX" 128),   -- 1205
+    .assign "rb" (.sym "FD_MAX" 1024),   -- 1205
     .jmp 1043,   -- 1206
     .jmp 1208,   -- 1207
     .jmp 1209,   -- 1208
@@ -2120,7 +2120,7 @@ def progCL : List Instr :=
     .br (.ne (.var "tab") (.lit 0)) 1306,   -- 1210
     .assign "fdt" (.var "tab"),   -- 1211
     .assign "i" (.lit 0),   -- 1212
-    .br (.lt (.var "i") (.sym "FD_MAX" 128)) 1305,   -- 1213
+    .br (.lt (.var "i") (.sym "FD_MAX" 1024)) 1305,   -- 1213
     .assign "l" (.var "fdt"),   -- 1214
     .assign "me" .cpu,   -- 1215
     .load "self" (Ref.at "current" (.var "me")),   -- 1216
@@ -2161,13 +2161,13 @@ def progCL : List Instr :=
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1251
     .jmp 1217,   -- 1252
     .assign "f" (.sym "NULL" 0),   -- 1253
-    .br (.and (.lt (.var "i") (.sym "FD_MAX" 128)) (.eq (.var "f") (.sym "NULL" 0))) 1264,   -- 1254
-    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1255
-    .load "e" (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1256
+    .br (.and (.lt (.var "i") (.sym "FD_MAX" 1024)) (.eq (.var "f") (.sym "NULL" 0))) 1264,   -- 1254
+    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 1255
+    .load "e" (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 1256
     .br (.and (.ne (.var "s") (.sym "NULL" 0)) (.ne (.var "e") (.lit 0))) 1262,   -- 1257
     .assign "f" (.var "s"),   -- 1258
-    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.sym "NULL" 0),   -- 1259
-    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 0),   -- 1260
+    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))) (.sym "NULL" 0),   -- 1259
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))) (.lit 0),   -- 1260
     .jmp 1262,   -- 1261
     .assign "i" (.add (.var "i") (.lit 1)),   -- 1262
     .jmp 1254,   -- 1263
@@ -2225,10 +2225,10 @@ def progCL : List Instr :=
     .jmp 1333,   -- 1315
     .jmp 1317,   -- 1316
     .assign "i" (.lit 0),   -- 1317
-    .br (.lt (.var "i") (.sym "FD_MAX" 128)) 1332,   -- 1318
-    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1319
+    .br (.lt (.var "i") (.sym "FD_MAX" 1024)) 1332,   -- 1318
+    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 1319
     .br (.ne (.var "f") (.sym "NULL" 0)) 1329,   -- 1320
-    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.sym "NULL" 0),   -- 1321
+    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))) (.sym "NULL" 0),   -- 1321
     .load "ov" (Ref.at "fcnt" (.var "f")),   -- 1322
     .cas "sn" (Ref.at "fcnt" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1323
     .br (.ne (.var "sn") (.var "ov")) 1328,   -- 1324
@@ -2236,7 +2236,7 @@ def progCL : List Instr :=
     .cas "sn" (Ref.at "fcnt" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1326
     .jmp 1324,   -- 1327
     .jmp 1329,   -- 1328
-    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 0),   -- 1329
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))) (.lit 0),   -- 1329
     .assign "i" (.add (.var "i") (.lit 1)),   -- 1330
     .jmp 1318,   -- 1331
     .xchg "_" (Ref.at "tlive" (.var "fdt")) (.lit 0),   -- 1332
@@ -2254,16 +2254,16 @@ def progCL : List Instr :=
     .jmp 1345,   -- 1344
     .choose "op" (.lit 16),   -- 1345
     .br (.eq (.var "op") (.lit 13)) 1746,   -- 1346
-    .choose "fd" (.lit 129),   -- 1347
+    .choose "fd" (.lit 1025),   -- 1347
     .choose "cloexec" (.lit 2),   -- 1348
-    .choose "minfd" (.lit 129),   -- 1349
+    .choose "minfd" (.lit 1025),   -- 1349
     .choose "on" (.lit 2),   -- 1350
     .choose "cmd" (.lit 1031),   -- 1351
     .assign "fdt" (.var "tab"),   -- 1352
     .br (.eq (.var "fdt") (.sym "NULL" 0)) 1355,   -- 1353
     .jmp 1745,   -- 1354
     .assign "f" (.sym "NULL" 0),   -- 1355
-    .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 1433,   -- 1356
+    .br (.lt (.var "fd") (.sym "FD_MAX" 1024)) 1433,   -- 1356
     .assign "l" (.var "fdt"),   -- 1357
     .assign "me" .cpu,   -- 1358
     .load "self" (Ref.at "current" (.var "me")),   -- 1359
@@ -2303,7 +2303,7 @@ def progCL : List Instr :=
     .jmp 1390,   -- 1393
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1394
     .jmp 1360,   -- 1395
-    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 1396
+    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))),   -- 1396
     .br (.ne (.var "f") (.sym "NULL" 0)) 1400,   -- 1397
     .fetchAdd "_" (Ref.at "fcnt" (.var "f")) (.lit 1),   -- 1398
     .jmp 1400,   -- 1399
@@ -2354,7 +2354,7 @@ def progCL : List Instr :=
     .jmp 1745,   -- 1444
     .br (.or (.eq (.var "cmd") (.sym "F_DUPFD" 0)) (.eq (.var "cmd") (.sym "F_DUPFD_CLOEXEC" 1030))) 1574,   -- 1445
     .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 1446
-    .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 1564,   -- 1447
+    .br (.lt (.var "minfd") (.sym "FD_MAX" 1024)) 1564,   -- 1447
     .assign "l" (.var "fdt"),   -- 1448
     .assign "me" .cpu,   -- 1449
     .load "self" (Ref.at "current" (.var "me")),   -- 1450
@@ -2395,12 +2395,12 @@ def progCL : List Instr :=
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1485
     .jmp 1451,   -- 1486
     .assign "i" (.var "minfd"),   -- 1487
-    .br (.lt (.var "i") (.sym "FD_MAX" 128)) 1531,   -- 1488
-    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1489
-    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1490
+    .br (.lt (.var "i") (.sym "FD_MAX" 1024)) 1531,   -- 1488
+    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 1489
+    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 1490
     .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 1529,   -- 1491
-    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "f"),   -- 1492
-    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "cloexec"),   -- 1493
+    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))) (.var "f"),   -- 1492
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))) (.var "cloexec"),   -- 1493
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1494
     .load "w" (Ref.at "waiters" (.var "l")),   -- 1495
     .br (.eq (.var "w") (.lit 0)) 1499,   -- 1496
@@ -2483,7 +2483,7 @@ def progCL : List Instr :=
     .jmp 1745,   -- 1573
     .br (.eq (.var "cmd") (.sym "F_GETFD" 1)) 1654,   -- 1574
     .assign "r" (.sym "ERR(EBADF)" 18446744073709551607),   -- 1575
-    .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 1653,   -- 1576
+    .br (.lt (.var "fd") (.sym "FD_MAX" 1024)) 1653,   -- 1576
     .assign "l" (.var "fdt"),   -- 1577
     .assign "me" .cpu,   -- 1578
     .load "self" (Ref.at "current" (.var "me")),   -- 1579
@@ -2523,9 +2523,9 @@ def progCL : List Instr :=
     .jmp 1610,   -- 1613
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1614
     .jmp 1580,   -- 1615
-    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 1616
+    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))),   -- 1616
     .br (.ne (.var "f") (.sym "NULL" 0)) 1620,   -- 1617
-    .load "r" (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 1618
+    .load "r" (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))),   -- 1618
     .jmp 1620,   -- 1619
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1620
     .load "w" (Ref.at "waiters" (.var "l")),   -- 1621
@@ -2563,7 +2563,7 @@ def progCL : List Instr :=
     .jmp 1739,   -- 1653
     .br (.eq (.var "cmd") (.sym "F_SETFD" 2)) 1735,   -- 1654
     .assign "r" (.sym "ERR(EBADF)" 18446744073709551607),   -- 1655
-    .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 1734,   -- 1656
+    .br (.lt (.var "fd") (.sym "FD_MAX" 1024)) 1734,   -- 1656
     .assign "l" (.var "fdt"),   -- 1657
     .assign "me" .cpu,   -- 1658
     .load "self" (Ref.at "current" (.var "me")),   -- 1659
@@ -2603,9 +2603,9 @@ def progCL : List Instr :=
     .jmp 1690,   -- 1693
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1694
     .jmp 1660,   -- 1695
-    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 1696
+    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))),   -- 1696
     .br (.ne (.var "f") (.sym "NULL" 0)) 1701,   -- 1697
-    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "on"),   -- 1698
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.var "on"),   -- 1698
     .assign "r" (.lit 0),   -- 1699
     .jmp 1701,   -- 1700
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1701
@@ -2686,7 +2686,7 @@ def progCL : List Instr :=
     .br (.lt (.var "pr") (.sym "ERR_FIRST" 18446744073709547521)) 2127,   -- 1776
     .assign "minfd" (.lit 0),   -- 1777
     .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 1778
-    .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 1895,   -- 1779
+    .br (.lt (.var "minfd") (.sym "FD_MAX" 1024)) 1895,   -- 1779
     .assign "l" (.var "fdt"),   -- 1780
     .assign "me" .cpu,   -- 1781
     .load "self" (Ref.at "current" (.var "me")),   -- 1782
@@ -2727,11 +2727,11 @@ def progCL : List Instr :=
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1817
     .jmp 1783,   -- 1818
     .assign "i" (.var "minfd"),   -- 1819
-    .br (.lt (.var "i") (.sym "FD_MAX" 128)) 1862,   -- 1820
-    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1821
-    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1822
+    .br (.lt (.var "i") (.sym "FD_MAX" 1024)) 1862,   -- 1820
+    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 1821
+    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 1822
     .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 1860,   -- 1823
-    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 1),   -- 1824
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))) (.lit 1),   -- 1824
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1825
     .load "w" (Ref.at "waiters" (.var "l")),   -- 1826
     .br (.eq (.var "w") (.lit 0)) 1830,   -- 1827
@@ -2807,7 +2807,7 @@ def progCL : List Instr :=
     .br (.lt (.var "ra") (.sym "ERR_FIRST" 18446744073709547521)) 2113,   -- 1897
     .assign "minfd" (.lit 0),   -- 1898
     .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 1899
-    .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 2016,   -- 1900
+    .br (.lt (.var "minfd") (.sym "FD_MAX" 1024)) 2016,   -- 1900
     .assign "l" (.var "fdt"),   -- 1901
     .assign "me" .cpu,   -- 1902
     .load "self" (Ref.at "current" (.var "me")),   -- 1903
@@ -2848,11 +2848,11 @@ def progCL : List Instr :=
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1938
     .jmp 1904,   -- 1939
     .assign "i" (.var "minfd"),   -- 1940
-    .br (.lt (.var "i") (.sym "FD_MAX" 128)) 1983,   -- 1941
-    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1942
-    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1943
+    .br (.lt (.var "i") (.sym "FD_MAX" 1024)) 1983,   -- 1941
+    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 1942
+    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))),   -- 1943
     .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 1981,   -- 1944
-    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 1),   -- 1945
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "i"))) (.lit 1),   -- 1945
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1946
     .load "w" (Ref.at "waiters" (.var "l")),   -- 1947
     .br (.eq (.var "w") (.lit 0)) 1951,   -- 1948
@@ -2973,7 +2973,7 @@ def progCL : List Instr :=
     .jmp 2060,   -- 2063
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 2064
     .jmp 2030,   -- 2065
-    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 2066
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.lit 0),   -- 2066
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 2067
     .load "w" (Ref.at "waiters" (.var "l")),   -- 2068
     .br (.eq (.var "w") (.lit 0)) 2072,   -- 2069
@@ -3082,7 +3082,7 @@ def progCL : List Instr :=
     .jmp 2169,   -- 2172
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 2173
     .jmp 2139,   -- 2174
-    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 2175
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.lit 0),   -- 2175
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 2176
     .load "w" (Ref.at "waiters" (.var "l")),   -- 2177
     .br (.eq (.var "w") (.lit 0)) 2181,   -- 2178
@@ -3155,7 +3155,7 @@ def progCL : List Instr :=
     .jmp 2242,   -- 2245
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 2246
     .jmp 2212,   -- 2247
-    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 2248
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.lit 0),   -- 2248
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 2249
     .load "w" (Ref.at "waiters" (.var "l")),   -- 2250
     .br (.eq (.var "w") (.lit 0)) 2254,   -- 2251
@@ -3249,9 +3249,9 @@ def progCL : List Instr :=
     .jmp 2336,   -- 2339
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 2340
     .jmp 2306,   -- 2341
-    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 2342
-    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "f"),   -- 2343
-    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "cloexec"),   -- 2344
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.lit 0),   -- 2342
+    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.var "f"),   -- 2343
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.var "cloexec"),   -- 2344
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 2345
     .load "w" (Ref.at "waiters" (.var "l")),   -- 2346
     .br (.eq (.var "w") (.lit 0)) 2350,   -- 2347
@@ -3326,9 +3326,9 @@ def progCL : List Instr :=
     .jmp 2413,   -- 2416
     .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 2417
     .jmp 2383,   -- 2418
-    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 2419
-    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "f"),   -- 2420
-    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "cloexec"),   -- 2421
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.lit 0),   -- 2419
+    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.var "f"),   -- 2420
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.var "cloexec"),   -- 2421
     .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 2422
     .load "w" (Ref.at "waiters" (.var "l")),   -- 2423
     .br (.eq (.var "w") (.lit 0)) 2427,   -- 2424
@@ -3678,9 +3678,9 @@ slot whose mark is clear (read under the table's lock, which the CPU
 still holds). -/
 theorem handout_unreserved {s : Sys n} (h : Reach progC (init n) s) (c : Fin n) :
     (((rmap.abs (s.cpu c)).pc = 107 ∨ (rmap.abs (s.cpu c)).pc = 296 ∨ (rmap.abs (s.cpu c)).pc = 327) →
-      s.g "resv" ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "i") = 0) ∧
+      s.g "resv" ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "i") = 0) ∧
     ((rmap.abs (s.cpu c)).pc = 210 →
-      s.g "resv" ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "newfd") = 0) := by
+      s.g "resv" ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "newfd") = 0) := by
   obtain ⟨s', hi, hw, hc⟩ := refines h
   have hg := hi.glob c
   have e1 : (s.cpu c).l "fdt" = (s'.cpu c).l "fdt" := refines_local' hc c "fdt" rfl
@@ -3699,7 +3699,7 @@ theorem handout_unreserved {s : Sys n} (h : Reach progC (init n) s) (c : Fin n) 
 reads no file, so nothing is got. -/
 theorem reserved_unseen {s : Sys n} (h : Reach progC (init n) s) (c : Fin n)
     (hp : (rmap.abs (s.cpu c)).pc = 140 ∨ (rmap.abs (s.cpu c)).pc = 141)
-    (hr : s.g "resv" ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd") ≠ 0) : (s.cpu c).l "f" = 0 := by
+    (hr : s.g "resv" ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd") ≠ 0) : (s.cpu c).l "f" = 0 := by
   obtain ⟨s', hi, hw, hc⟩ := refines h
   have e1 : (s.cpu c).l "fdt" = (s'.cpu c).l "fdt" := refines_local' hc c "fdt" rfl
   have e2 : (s.cpu c).l "fd" = (s'.cpu c).l "fd" := refines_local' hc c "fd" rfl

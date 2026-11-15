@@ -307,9 +307,9 @@ theorem tab_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
 /-- The descriptors the test picks are below its choices' bound: the
 only assignments to them are those choices. -/
 theorem xo_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n) :
-    (s.cpu i).l "xo" < 129 ∧ (s.cpu i).l "xn" < 129 := by
+    (s.cpu i).l "xo" < 1025 ∧ (s.cpu i).l "xn" < 1025 := by
   refine region_gen (P := progL) (R := fun _ => true) (xs := ["xo", "xn"]) (E := eCh)
-    (Q := fun c => c.l "xo" < 129 ∧ c.l "xn" < 129) (Ok := fun _ => True)
+    (Q := fun c => c.l "xo" < 1025 ∧ c.l "xn" < 1025) (Ok := fun _ => True)
     (fun p ins hins => xo_at p (by
       have := (List.getElem?_eq_some_iff.1 hins).1; rw [progL_length] at this; exact this))
     (fun _ _ _ => trivial) (fun _ _ => by simp [init])
@@ -319,7 +319,7 @@ theorem xo_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n) :
   simp only [eCh, Bool.or_eq_true, beq_iff_eq] at he
   rcases he with rfl | rfl <;> simp only [execInstr, Expr.eval, upd_apply] <;>
     refine ⟨?_, ?_⟩ <;> simp <;>
-    first | exact hq.1 | exact hq.2 | (by_cases hv : v < 129 <;> simp [hv])
+    first | exact hq.1 | exact hq.2 | (by_cases hv : v < 1025 <;> simp [hv])
 
 
 /-! ## Runs of fd.lean's program that leave memory alone -/
@@ -478,7 +478,7 @@ theorem a111 : progAL[111]? = some (.jmp 118) := by decide +kernel
 theorem a116 : progAL[116]? = some (.jmp 118) := by decide +kernel
 theorem a117 : progAL[117]? = some (.assign "r" (.sym "ERR(EINVAL)" 18446744073709551594)) := by
   decide +kernel
-theorem a118 : progAL[118]? = some (.br (.lt (.var "r") (.sym "FD_MAX" 128)) 120) := by
+theorem a118 : progAL[118]? = some (.br (.lt (.var "r") (.sym "FD_MAX" 1024)) 120) := by
   decide +kernel
 theorem a119 : progAL[119]? = some (.jmp 121) := by decide +kernel
 theorem a121 : progAL[121]? = some (.jmp 122) := by decide +kernel
@@ -489,9 +489,9 @@ theorem a123 : progAL[123]? = some (.jmp 419) := by decide +kernel
 meet, its answer is a slot or an error. -/
 theorem r118_inv {s : Sys n} (h : Reach progAL (init n) s) (i : Fin n)
     (hp : (s.cpu i).pc = 118) :
-    (s.cpu i).l "r" < 128 ∨ 18446744073709547521 ≤ (s.cpu i).l "r" := by
+    (s.cpu i).l "r" < 1024 ∨ 18446744073709547521 ≤ (s.cpu i).l "r" := by
   refine region_gen (P := progAL) (R := fun q => q == 118) (xs := ["r"]) (E := eR118)
-    (Q := fun c => c.l "r" < 128 ∨ 18446744073709547521 ≤ c.l "r") (Ok := LocOK)
+    (Q := fun c => c.l "r" < 1024 ∨ 18446744073709547521 ≤ c.l "r") (Ok := LocOK)
     (fun p ins hins => by have := abs_at p (abs_lt hins); simp only [absAt, Bool.and_eq_true] at this; exact this.1.1)
     (fun s h k => abs_ok h k) (fun i h0 => by simp [init] at h0)
     (fun c c' he hq => by rw [he "r" (by simp)]; exact hq) ?_ h i (by simp [hp])
@@ -1002,7 +1002,7 @@ theorem walkAt_spec {j q p : Nat} (h : walkAt j q p = true) :
 
 theorem chAt_spec {p : Nat} (h : chAt p = true) :
     ∃ x y, progL[p]? = some (.assign x (.var y)) ∧ (y = "xo" ∨ y = "xn") ∧
-      progAL[m.φ p]? = some (.choose x (.lit 129)) ∧ m.φ (p + 1) = m.φ p + 1 ∧ m.keepL x = true := by
+      progAL[m.φ p]? = some (.choose x (.lit 1025)) ∧ m.φ (p + 1) = m.φ p + 1 ∧ m.keepL x = true := by
   unfold chAt at h
   split at h
   · rename_i x y heq
@@ -1076,7 +1076,7 @@ theorem glue_gi {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
   have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
   have hpf : (a.cpu k).l "pf" = 0 := hI.pfZ (by omega)
   by_cases hc : 18446744073709547520 < (c.cpu k).l "cr"
-  · have hn : ¬ (a.cpu k).l "r" < 128 := by omega
+  · have hn : ¬ (a.cpu k).l "r" < 1024 := by omega
     refine ⟨[0], ?_⟩
     have hrun : lrun progAL a.g (a.cpu k) [0] =
         some { pc := 120, id := (a.cpu k).id, l := (a.cpu k).l } := by
@@ -1087,7 +1087,7 @@ theorem glue_gi {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
       rw [hp]; simpa [hc, hp] using hφ1
     · exact (rel_id m he k).symm
     · exact (rel_locals m he k).symm
-  · have hy : (a.cpu k).l "r" < 128 := by omega
+  · have hy : (a.cpu k).l "r" < 1024 := by omega
     refine ⟨[0, 0, 0, 0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
     have h1 : lrun progAL a.g (a.cpu k) [0, 0, 0, 0, 0, 0] =
         some { pc := 448, id := (a.cpu k).id, l := (a.cpu k).l } := by
@@ -1194,7 +1194,7 @@ theorem sim_step (c a : Sys n) (k : Fin n) (v : Nat) (hc : Reach progL (init n) 
       exact ⟨_, ha.stepsK k vs, h⟩
     · obtain ⟨x, y, hins', hy, hA, hφ1, hx⟩ :=
         chAt_spec (List.all_eq_true.1 glueCh_ok _ (mem_of_contains hch))
-      have hb : (c.cpu k).l y < 129 := by
+      have hb : (c.cpu k).l y < 1025 := by
         rcases hy with rfl | rfl
         · exact (xo_inv hc k).1
         · exact (xo_inv hc k).2
@@ -1354,17 +1354,17 @@ slot named is one, is marked, and is held reserved by this CPU and
 by no other. -/
 theorem resv_own_at {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hp : m.φ (s.cpu c).pc ∈ markStores) :
-    (s.cpu c).l "fd" < 128 ∧
-    s.g "resv" ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd") = 1 ∧
-    1 ≤ (heldR (m.abs (s.cpu c))).count ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd") ∧
-    ∀ c', c' ≠ c → (s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd" ∉ heldR (m.abs (s.cpu c')) := by
+    (s.cpu c).l "fd" < 1024 ∧
+    s.g "resv" ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd") = 1 ∧
+    1 ≤ (heldR (m.abs (s.cpu c))).count ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd") ∧
+    ∀ c', c' ≠ c → (s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd" ∉ heldR (m.abs (s.cpu c')) := by
   obtain ⟨a, hi, hw, hc⟩ := joined_inv h
   have hpa := abs_pc hc c
   have hfdt := abs_local hc c keep_fdt
   have hfd := abs_local hc c keep_fd
   have hl := hi.loc c
-  have hcount : (a.cpu c).l "fd" < 128 ∧
-      1 ≤ (heldR (a.cpu c)).count ((a.cpu c).l "fdt" * 128 + (a.cpu c).l "fd") := by
+  have hcount : (a.cpu c).l "fd" < 1024 ∧
+      1 ≤ (heldR (a.cpu c)).count ((a.cpu c).l "fdt" * 1024 + (a.cpu c).l "fd") := by
     simp only [markStores, List.mem_cons, List.mem_nil_iff, or_false] at hp
     rw [← hpa] at hp
     rcases hp with hp | hp | hp | hp | hp
@@ -1385,9 +1385,9 @@ theorem resv_own_at {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
   rw [hc c', heldR_proj] at hm
   have h1 := Fd.count_pos_of_mem hm
   have h2 := cpuSum_ge2 a.cpu
-    (fun q => (heldR q).count ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd")) hne
-  have h3 := hi.rcount ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd")
-  have h4 := hi.rone ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd")
+    (fun q => (heldR q).count ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd")) hne
+  have h3 := hi.rcount ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd")
+  have h4 := hi.rone ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd")
   have h5 := hcount.2
   omega
 
