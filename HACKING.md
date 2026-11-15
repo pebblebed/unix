@@ -1662,6 +1662,20 @@ files/fd_inv: 401 s and 5.3 GB resident to under a minute and under 1
 GB; files/fd_tso: 367 s and 5.0 GB likewise. The chunks' memory went
 with the walk: what the kernel held was the listing's tails.
 
+Two more walks of the same kind (PLAN.md, X14). `matchOK` reads the
+abstract program at the mapped pc, `Pa[m.φ p]?`: a walk down the
+other listing at every instruction that does not stutter (1477
+steps at most in files/calls_fd_inv_tab.lean, two thirds of its
+chunks). Copy `matchOK` with the lookup a function (`matchG`), prove
+the two equal for a lookup that is `Pa[i]?` (`matchOK_eq`: `unfold`,
+`rw`, `rfl`; `simp only` leaves two matchers unequal), and give it a
+`Tr Instr`, printed from the listing's lines (one instruction a line,
+so a script can lay them out as `Tr.ofList` does; break lines only
+outside string literals). And a map already cut in rows
+(`phiC.getD (p / 100) []`) is still two walks: one trie, checked a
+row at a time at the row's offset (`Tr.holds t (100 * r) row`), and
+`Tr.holds_get` gives it back at a pc.
+
 
 Working in parallel
 -------------------

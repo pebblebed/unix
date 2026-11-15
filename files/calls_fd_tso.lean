@@ -133,136 +133,154 @@ def insCheck (pc : Nat) (ins : Instr) : Bool :=
   chkStore ins && chkCtx ins && chkWin inL "l" pc ins && chkWin inN "nt" pc ins &&
   chkWin inF "fdt" pc ins && chkSlot pc ins && chkRefs pc ins
 
+/-- The composed map with both pc maps read from their tries
+(files/calls_fd_tab.lean's `m_eq`, files/calls_fd_inv_tab.lean's
+`rc_eq`): the same map, for the kernel's evaluation only. -/
+def mcF : RMap :=
+  { keepW := CallsFd.mF.keepW, keepL := CallsFd.mF.keepL, φ := fun p => CallsFd.mF.φ (rcF.φ p) }
+
+theorem mc_eq : mc = mcF := by
+  unfold mc mcF
+  rw [CallsFd.m_eq, rc_eq]
+
+/-- A chunk: down its segment, the composed map read from the tries. -/
+macro "tso_chunk" : tactic =>
+  `(tactic| (show segAll (fun pc ins => insCheck pc ins) _ _ = true
+             simp only [insCheck, chkWin, chkSlot, chkRefs, mc_eq]
+             decide +kernel))
+
 /-! The check in chunks of a hundred pcs, each its own kernel
 evaluation down its segment of the listing (files/calls_fd_inv_tab.lean,
-`segAll`). -/
+`segAll`). Each read the composed map by a walk of up to 1477 steps
+down files/calls_fd_tab.lean's `phiT` at every lookup: 0.7 s for the
+first chunk, 6 s for the last ones (PLAN.md, X14). -/
 
 set_option maxRecDepth 100000 in
 theorem chk0 : segAll insCheck ((progRL.drop 0).take 100) 0 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk1 : segAll insCheck ((progRL.drop 100).take 100) 100 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk2 : segAll insCheck ((progRL.drop 200).take 100) 200 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk3 : segAll insCheck ((progRL.drop 300).take 100) 300 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk4 : segAll insCheck ((progRL.drop 400).take 100) 400 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk5 : segAll insCheck ((progRL.drop 500).take 100) 500 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk6 : segAll insCheck ((progRL.drop 600).take 100) 600 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk7 : segAll insCheck ((progRL.drop 700).take 100) 700 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk8 : segAll insCheck ((progRL.drop 800).take 100) 800 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk9 : segAll insCheck ((progRL.drop 900).take 100) 900 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk10 : segAll insCheck ((progRL.drop 1000).take 100) 1000 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk11 : segAll insCheck ((progRL.drop 1100).take 100) 1100 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk12 : segAll insCheck ((progRL.drop 1200).take 100) 1200 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk13 : segAll insCheck ((progRL.drop 1300).take 100) 1300 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk14 : segAll insCheck ((progRL.drop 1400).take 100) 1400 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk15 : segAll insCheck ((progRL.drop 1500).take 100) 1500 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk16 : segAll insCheck ((progRL.drop 1600).take 100) 1600 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk17 : segAll insCheck ((progRL.drop 1700).take 100) 1700 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk18 : segAll insCheck ((progRL.drop 1800).take 100) 1800 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk19 : segAll insCheck ((progRL.drop 1900).take 100) 1900 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk20 : segAll insCheck ((progRL.drop 2000).take 100) 2000 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk21 : segAll insCheck ((progRL.drop 2100).take 100) 2100 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk22 : segAll insCheck ((progRL.drop 2200).take 100) 2200 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk23 : segAll insCheck ((progRL.drop 2300).take 100) 2300 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk24 : segAll insCheck ((progRL.drop 2400).take 100) 2400 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk25 : segAll insCheck ((progRL.drop 2500).take 100) 2500 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk26 : segAll insCheck ((progRL.drop 2600).take 100) 2600 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk27 : segAll insCheck ((progRL.drop 2700).take 100) 2700 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk28 : segAll insCheck ((progRL.drop 2800).take 100) 2800 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk29 : segAll insCheck ((progRL.drop 2900).take 100) 2900 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk30 : segAll insCheck ((progRL.drop 3000).take 100) 3000 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk31 : segAll insCheck ((progRL.drop 3100).take 100) 3100 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk32 : segAll insCheck ((progRL.drop 3200).take 100) 3200 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk33 : segAll insCheck ((progRL.drop 3300).take 100) 3300 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk34 : segAll insCheck ((progRL.drop 3400).take 100) 3400 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk35 : segAll insCheck ((progRL.drop 3500).take 100) 3500 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk36 : segAll insCheck ((progRL.drop 3600).take 100) 3600 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk37 : segAll insCheck ((progRL.drop 3700).take 100) 3700 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk38 : segAll insCheck ((progRL.drop 3800).take 100) 3800 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk39 : segAll insCheck ((progRL.drop 3900).take 100) 3900 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk40 : segAll insCheck ((progRL.drop 4000).take 100) 4000 = true := by
-  decide +kernel
+  tso_chunk
 set_option maxRecDepth 100000 in
 theorem chk41 : segAll insCheck ((progRL.drop 4100).take 7) 4100 = true := by
-  decide +kernel
+  tso_chunk
 
 set_option maxRecDepth 100000 in
 theorem key (pc : Nat) (ins : Instr) (hins : progR[pc]? = some ins) : insCheck pc ins = true := by
