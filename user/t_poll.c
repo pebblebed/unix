@@ -10,7 +10,11 @@
  * POLLNVAL for a descriptor that is not open. Then select, pselect
  * and ppoll over the same pipe, and a wait under a signal set; and
  * the four calls on descriptors at 128, 500 and 1023, with select's
- * nfds at the table's size and above it. Each line computes its
+ * nfds at the table's size and above it; and poll and ppoll over 65,
+ * 1024 and 1025 pollfds (RLIMIT_NOFILE is 1024 on both kernels: up
+ * to it every pollfd is examined, above it EINVAL), and over 600 of
+ * them whose last ones lie in a page that is not mapped (EFAULT).
+ * Each line computes its
  * facts before printing them. One "t: " line per fact both agree
  * on. It ends by sleeping, so neither kernel has an init exit to
  * react to. */
@@ -265,6 +269,74 @@ static void high_at(int p[2], int h)
            n4, in4);
 }
 
+/* poll and ppoll over many pollfds: every one the pipe's read end
+ * with a byte waiting but for a few skipped (-1) and one that is not
+ * open, the last pollfd the open one checked, so a kernel that looks
+ * at fewer answers otherwise. 1025 is one above RLIMIT_NOFILE. */
+static struct pollfd many[1025];
+
+static void many_fill(int fd, int k)
+{
+    for (int i = 0; i < k; i++)
+        many[i] = (struct pollfd){ .fd = (i % 7 == 3) ? -1 : fd, .events = POLLIN };
+    many[k / 2].fd = 1021;                            /* not open: POLLNVAL, counted */
+}
+
+static void many_at(int fd, int k)
+{
+    struct timespec ts = { 0, 0 };
+    many_fill(fd, k);
+    errno = 0;
+    int n = poll(many, (nfds_t)k, 0);
+    int e = errno == EINVAL;
+    int last = k <= 1024 ? many[k - 1].revents : -1;
+    int nval = k <= 1024 ? (many[k / 2].revents & POLLNVAL) != 0 : -1;
+    int skip = many[3].revents;
+    many_fill(fd, k);
+    errno = 0;
+    int n2 = ppoll(many, (nfds_t)k, &ts, NULL);
+    int e2 = errno == EINVAL;
+    int last2 = k <= 1024 ? many[k - 1].revents : -1;
+    printf("t: many %d poll %d %d %d %d %d ppoll %d %d %d\n", k, n, e, last, nval, skip, n2, e2, last2);
+}
+
+/* 600 pollfds from 2048 bytes before the end of a mapped page: the
+ * 257th on lie in the next page, which is unmapped. EFAULT. */
+static void many_fault(int fd)
+{
+    char *m = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (m == MAP_FAILED) {
+        printf("t: many fault mmap failed\n");
+        return;
+    }
+    munmap(m + 4096, 4096);
+    struct pollfd *pf = (struct pollfd *)(m + 4096 - 2048);
+    for (int i = 0; i < 256; i++)
+        pf[i] = (struct pollfd){ .fd = fd, .events = POLLIN };
+    struct timespec ts = { 0, 0 };
+    errno = 0;
+    int n = poll(pf, 600, 0);
+    int e = errno == EFAULT;
+    errno = 0;
+    int n2 = ppoll(pf, 600, &ts, NULL);
+    int e2 = errno == EFAULT;
+    printf("t: many fault poll %d %d ppoll %d %d\n", n, e, n2, e2);
+    munmap(m, 4096);
+}
+
+static void many_tests(void)
+{
+    int p[2];
+    if (pipe(p) < 0 || write(p[1], "m", 1) != 1)
+        return;
+    many_at(p[0], 65);
+    many_at(p[0], 1024);
+    many_at(p[0], 1025);
+    many_fault(p[0]);
+    close(p[0]);
+    close(p[1]);
+}
+
 static void high_tests(void)
 {
     int p[2];
@@ -420,6 +492,7 @@ int main(void)
 
     select_tests();
     high_tests();
+    many_tests();
     printf("t: done\n");
     fflush(stdout);
     for (;;)

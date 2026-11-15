@@ -748,6 +748,8 @@ roots = [
   "files.opencall_gen",
   "files.pipe2call",
   "files.pipe2call_gen",
+  "files.pollscan",
+  "files.pollscan_gen",
   "files.fd_data",
   "files.fd_gen",
   "files.fd_inv",
@@ -919,6 +921,11 @@ root = "files.opencall_gen"
 name = "pipe2call_gen"
 srcDir = "."
 root = "files.pipe2call_gen"
+
+[[lean_exe]]
+name = "pollscan_gen"
+srcDir = "."
+root = "files.pollscan_gen"
 
 [[lean_lib]]
 name = "devices"

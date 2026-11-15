@@ -125,7 +125,7 @@
 #define POLLERR  0x008
 #define POLLHUP  0x010
 #define POLLNVAL 0x020
-#define POLL_MAX_FDS 64                   /* a poll's descriptors: 8 bytes each in the scratch area */
+#define POLL_MAX_FDS 1024                 /* a poll's pollfds: RLIMIT_NOFILE, FD_MAX (files/fd.h) */
 #define AT_FDCWD            ((uint64_t)-100)   /* the at-calls' "relative to the cwd" */
 #define AT_SYMLINK_NOFOLLOW 0x100
 #define AT_REMOVEDIR        0x200

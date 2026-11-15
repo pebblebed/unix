@@ -126,6 +126,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         files/opencall.o \
         files/pipe2call.o \
         files/resolve.o \
+        files/pollscan.o \
         files/mem.o
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
@@ -310,9 +311,9 @@ proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigma
 
 gen-files: lean | gen-proc
 	+$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c ifs.c pipe.c fdcall.c vncall.c fdtab.c cwdcall.c fcntl.c \
-	  opencall.c pipe2call.c resolve.c check
+	  opencall.c pipe2call.c resolve.c pollscan.c check
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/ifs.c files/pipe.c files/fdcall.c files/vncall.c files/fdtab.c files/cwdcall.c files/fcntl.c \
-  files/opencall.c files/pipe2call.c files/resolve.c: gen-files ;
+  files/opencall.c files/pipe2call.c files/resolve.c files/pollscan.c: gen-files ;
 
 GEN_DIRS := gen-hal gen-console gen-tty gen-concurrency gen-threads gen-scheduler gen-lib gen-time \
             gen-memory_management gen-vm gen-syscall gen-proc gen-files

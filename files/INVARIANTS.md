@@ -111,7 +111,9 @@ The dispatcher hands a primitive here a user range only after
 checking that it lies inside the user half and is bounded, and hands
 a path only after copying it into the thread's path buffer through a
 checked site (syscall/INVARIANTS.md, sites_checked): read, write and
-getdents64 receive the whole checked range; the structure copies go
+getdents64 receive the whole checked range, and poll and ppoll the
+whole range of their pollfds, `8 * nfds` bytes with nfds at most
+POLL_MAX_FDS; the structure copies go
 through the thread's scratch area; getcwd's copy out is of the
 length the primitive reported, which the dispatcher proves at most
 the checked size.
@@ -136,12 +138,14 @@ and drops them when its last thread leaves (proc/INVARIANTS.md).
 Guarantees
 ----------
 
-User memory. The file layer touches user memory at exactly three
+User memory. The file layer touches user memory at exactly five
 sites, the copies of rw.c (vfs_copy_out_chunk, vfs_copy_in_chunk,
-vfs_copy_in_stage), through the HAL's primitives, with the chunk
-buffer, or for the third the write's stage frame, as the kernel
-side; every other function of the layer, and every filesystem's and
-device's operation, sees kernel buffers only. Proved for the copies
+vfs_copy_in_stage) and of pollscan.c (copy_in_scratch of a pollfd,
+copy_out_scratch of its revents), through the HAL's primitives, with
+the chunk buffer, or for the third the write's stage frame, or for
+the last two the thread's scratch area, as the kernel side; every
+other function of the layer, and every filesystem's and device's
+operation, sees kernel buffers only. Proved for the copies
 (files/rw.lean, copy_within): in every reachable state, at the copy
 out the chunk `[p + i, p + i + got)` has `i + got ≤ n` and
 `got ≤ SYS_WRITE_MAX`, and at the copy in `[p + i, p + i + k)` has
@@ -162,6 +166,17 @@ chunk and the body's copy to the HAL's machine (chunk_copy_out,
 chunk_copy_in); the stage's body is emitted and proved alike
 (ucopy.lean, vfs_copy_in_stage, stage_within: at most PIPE_BUF, the
 frame's), and its join there is owed (PLAN.md, the pipe's row).
+Proved for poll's scan likewise (files/pollscan.lean, PLAN.md c24):
+in every reachable state, at the copy in of a pollfd `q = p + 8 i`
+with `i < nfds` (copy_in_within) and at the copy out of its revents
+the same (copy_out_within), so `[q, q + 8)` and `[q + 6, q + 8)` lie
+inside `[p, p + 8 nfds)`, the range the dispatcher checked
+(dispatch.lean's clause at sitePoll and sitePpoll), and
+syscall/ucopy_sites.lean joins it to the HAL's machine
+(scan_copy_in, scan_copy_out). A scan makes at most nfds passes
+(passes_bounded), so at most nfds examinations and 2 nfds copies; its
+count is at most nfds (ready_bounded), and its answer is EFAULT or
+the count (result_is).
 
 References. A vnode's count is the number of open files over it,
 filesystem contexts naming it as root or cwd, mounts naming it as
@@ -1048,20 +1063,37 @@ see each other's calls as atomic on the position, as on Linux; a
 stream file (a device, a pipe) has no position and takes no lock.
 
 Readiness. poll, ppoll, select and pselect6 (calls.c, trusted; the
-dispatcher's copies deliver their arguments and collect their
-answers) ask each file named for what is ready now through its poll
-operation, between a get and a put of its reference, and with
-nothing ready sleep on the poll wait queue under a sequence read
-before the scan, so an event during the scan is not lost
+dispatcher's copies deliver select's and pselect6's arguments and
+collect their answers, and poll's scan reads its pollfds from the
+caller's memory, files/pollscan.lean) ask each file named for what
+is ready now through its poll operation, between a get and a put of
+its reference, and with nothing ready sleep on the poll wait queue
+under a sequence read before the scan, so an event during the scan
+is not lost
 (scheduler/pollwait.h). A descriptor named may be any the table
 holds, below FD_MAX. select reads and writes the first min(nfds,
 FD_MAX) bits of each set, in whole words: FD_MAX is the table's
 size and the reference kernel's FD_SETSIZE, a bit from there up is
 neither examined nor written, and a bit below it for a descriptor
-not open is EBADF. poll takes at most POLL_MAX_FDS pollfds, which
-is the scratch area's size and not the table's: more is EINVAL
-where the reference kernel's bound is RLIMIT_NOFILE. None of this
-is proved; the bodies are read.
+not open is EBADF. poll and ppoll take at most POLL_MAX_FDS
+pollfds, which is FD_MAX, the table's size and RLIMIT_NOFILE (1024),
+more being EINVAL, as the reference kernel answers (PLAN.md, c24;
+until then 64, the scratch area's 512 bytes). The pollfds stay in
+the caller's memory for the call: each scan copies each one into the
+scratch area, has poll_one examine it and copies its revents back,
+so nothing is allocated for them and nothing is freed on any path.
+The scan's pass is one pollfd and holds no lock across pollfds:
+poll_one takes and puts its descriptor and asks the file's poll
+operation, each a section of its own, so no lock section and no
+wait grows with nfds; a scan's length does, at most nfds passes
+(passes_bounded). Trusted, read: poll_one reads the pollfd the copy
+in left in the scratch area, touches only that area, the table (a
+get and a put) and the file's poll operation, writes the revents to
+the area's first POLLFD_REVENTS_LEN bytes and answers 1 exactly when
+they are not zero; sys_poll, sys_ppoll and poll_core hand the
+dispatcher's p and nfds to every scan unchanged and return a scan's
+EFAULT at once. Beyond the scan none of this is proved; the bodies
+are read.
 
 Lock order (concurrency/LOCKORDER): fd (a table), fs (a context) and
 file (a position) are adaptive classes in the files layer, never

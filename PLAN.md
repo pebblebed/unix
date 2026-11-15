@@ -5445,10 +5445,64 @@ canceller is unmasked and holds no sleepq lock; sleep_ticks'
 cancel. Not proved: that the cancel's wait ends, and a count of its
 rounds (the function is a prim; it ends when the function returns).
 (c24, smaller model; the owner's ruling (5); taken,
-2026-11-15) poll and ppoll take as
+2026-11-15; done, 2026-11-15: COMMIT) poll and ppoll take as
 many pollfds as RLIMIT_NOFILE where POLL_MAX_FDS is 64 and the
 scratch area 512 bytes; EINVAL above the limit as the reference
 kernel answers; a failing line of the differential test first.
+LANDED. The judge: user/t_poll.c's four "t: many" lines, poll and
+ppoll over 65, 1024 and 1025 pollfds (all the pipe's read end with a
+byte waiting but every seventh skipped, -1, and one not open; the
+last one's revents printed) and over 600 whose 257th on lie in an
+unmapped page. The reference kernel: 56 and 878 counted, EINVAL at
+1025, EFAULT across the page; this kernel before the change: EINVAL
+at all four. POLL_MAX_FDS is now 1024 (syscall/syscall.h, asserted
+equal to FD_MAX in files/calls.c).
+Where the pollfds are kept: in the caller's memory, read a pollfd at
+a time. Chosen over a frame per call because 1024 pollfds are 8 KiB,
+two frames, so a stage would be a run or two frames with an index
+over them, an ENOMEM path Linux does not have, and a free to prove
+on every path; read in place there is nothing taken, so nothing to
+free on any path (said, not a theorem: the scan's text calls no
+allocator, `calls_eq`). The cost is a copy in and a copy out a
+pollfd a scan, and three things a program can see, in syscall/
+ABI.md: revents of the pollfds before a faulting one are written,
+an array that reads and does not write is EFAULT at the first scan
+where Linux waits first, and a change to a pollfd during the wait is
+seen at the next scan.
+files/pollscan.lean -> pollscan.c (poll_scan_user(p, nfds)): the
+scan, 29 instructions, emitted and checked; files/calls.c's
+poll_core calls it once a scan, poll_one (trusted, calls.c) examines
+the pollfd the copy in left in the scratch area. syscall/
+dispatch.lean: poll's and ppoll's arms check `a1 <= POLL_MAX_FDS`
+and `[p, p + 8 a1)` in the user half and hand both to sys_poll and
+sys_ppoll, the four scratch copies gone; 1023 instructions to 1003,
+renumbered by regen_proof.py with the old-to-new pc map taken from
+the two listings; sitePollIn/Out and sitePpIn/Out became sitePoll
+and sitePpoll, seventy-six sites seventy-four. ppoll's time left is
+now written after a fault on a pollfd too, as Linux's.
+PROVED (no sorry, no axiom, no warning): pollscan.lean's
+copy_in_within and copy_out_within (at either copy `q = p + 8 i`
+with `i < nfds`), passes_bounded (at most nfds passes, so nfds
+examinations and 2 nfds copies a scan), ready_bounded (the count is
+at most nfds), result_is (EFAULT or the count), scan_tso;
+dispatch.lean's sites_checked with the clause at sitePoll and
+sitePpoll (`a1 <= 1024`, `n = 8 a1`, `p + n <= USER_TOP`);
+dispatch_copy.lean's poll_range, poll_in_stays and poll_out_stays;
+ucopy_sites.lean's scan_copy_in and scan_copy_out (dispatcher's
+check, the scan's copy, the scratch body, the HAL's machine) with
+scanRows in rows_cover. Every theorem of poll's before stands but
+the four scratch sites' rows, which are of copies no longer made;
+their content is carried by the six new theorems.
+Bounds: no lock section and no wait grows with the count (a pass
+holds no lock across pollfds; poll_one's get, poll and put are each
+their own section). A scan's length does: at most nfds passes, a
+theorem.
+TRUSTED (files/INVARIANTS.md, Readiness; syscall/INVARIANTS.md):
+poll_one's contract, and that sys_poll, sys_ppoll and poll_core hand
+the dispatcher's p and a1 to every scan unchanged.
+LEFT: nothing of the grain. Not done, as before c24: ppoll with
+nfds above the limit writes no time left (Linux's does, unless the
+timeout was zero).
 (v6a, smaller model; the owner's ruling (2); taken, 2026-11-15; done
 the same day, 797a17c) The slot arena as a
 module of its own, not yet wired: a fixed stretch cut into equal

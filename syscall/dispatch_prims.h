@@ -56,9 +56,11 @@ uint64_t sys_getcwd(uint64_t n, uint64_t *len);
 uint64_t sys_pipe2(uint64_t flags);
 void sys_pipe2_commit(void);
 uint64_t sys_pipe2_abort(void);
-/* poll: nfds pollfds of eight bytes in the scratch area, revents
- * written there; the count ready, or an error. */
-uint64_t sys_poll(uint64_t nfds, uint64_t timeout);
+/* poll: nfds pollfds of eight bytes at user address p, inside the
+ * user half (the dispatcher checked it), read a pollfd at a time and
+ * their revents written back by the emitted scan, files/pollscan.c;
+ * the count ready, or an error. */
+uint64_t sys_poll(uint64_t p, uint64_t nfds, uint64_t timeout);
 /* ppoll: poll with its timeout as two words the dispatcher read
  * (seconds, nanoseconds; has_time false waits for ever) and its
  * signal set as one (has_mask false leaves the mask alone).
@@ -72,7 +74,7 @@ uint64_t sys_poll(uint64_t nfds, uint64_t timeout);
  * count ready, or an error. sys_time_left puts the time left of the
  * last of these calls in the scratch area, TIMESPEC_LEN bytes in the
  * call's own form. None is given a user address. */
-uint64_t sys_ppoll(uint64_t nfds, bool has_time, uint64_t sec, uint64_t nsec, bool has_mask, uint64_t mask);
+uint64_t sys_ppoll(uint64_t p, uint64_t nfds, bool has_time, uint64_t sec, uint64_t nsec, bool has_mask, uint64_t mask);
 uint64_t sys_select_len(uint64_t n);
 void sys_select_set(uint64_t k);
 void sys_select_get(uint64_t k);

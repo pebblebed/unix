@@ -1,6 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import syscall.dispatch
 import files.rw
+import files.pollscan
 import arch.x86_64.hal.uaccess_table
 
 /-!
@@ -18,7 +19,7 @@ copy stays in the range".
 
 ## The sites
 
-`sites` lists dispatch.lean's seventy-six sites, each with the way
+`sites` lists dispatch.lean's seventy-four sites, each with the way
 its primitive copies (`fromUser`: through `uaccess_copy_in`;
 `toUser`: through `uaccess_copy_out`) and the user range the
 dispatcher's invariant gives it, `[base, base + len)`, as functions
@@ -60,6 +61,12 @@ byte changed outside `[u, u + len)`.
   `[p + i, p + i + k)`) is inside the site's range, so the chunk's
   copy has the same guarantee with nothing left to read between
   the dispatcher's check and the REP MOVSB but the two calls' text.
+* `poll_in_stays`, `poll_out_stays`: for the pollfds handed to the
+  scan (poll, ppoll), the pollfd the emitted scan copies in,
+  `[q, q + 8)`, and the revents it copies out, `[q + 6, q + 8)`
+  (files/pollscan.lean, `copy_in_within`, `copy_out_within`: `q =
+  p + 8 i` with `i < nfds`), are inside the site's range when the
+  scan's `nfds` is the dispatcher's `a1`.
 
 ## What is read, not proved
 
@@ -72,7 +79,11 @@ one byte at a time and stop at the NUL or at EXEC_STR_MAX, the word
 copies move eight or four bytes, the scratch copies exactly the
 length named; that is inspection of trusted C, as it was. That
 `rw.lean`'s `p` and `n` are the dispatcher's at the call (the text
-of `sys_read(a0, p, n)` and files/calls.c between them). The machine
+of `sys_read(a0, p, n)` and files/calls.c between them), and that
+`pollscan.lean`'s `p` and `nfds` are the dispatcher's `p` and `a1`
+(the text of `sys_poll(p, a1, a2)` and `sys_ppoll(p, a1, ...)`,
+and files/calls.c's sys_poll, sys_ppoll and poll_core, which pass
+both on unchanged to every scan). The machine
 is one CPU's copy (uaccess.lean, "What is read"); the kept pointers'
 writes happen at exit, not at the site, with the range the site
 checked. The signal frame's copy out is outside the dispatcher
@@ -158,8 +169,7 @@ def sites : List Site := [
   ⟨sitePathReadlink, .fromUser, fun c => c.l "p", fun _ => 256⟩,  -- vfs_path_in
   ⟨sitePipe2Out, .toUser, fun c => c.l "q", fun _ => 8⟩,  -- copy_out_scratch
   ⟨sitePipeOut, .toUser, fun c => c.l "q", fun _ => 8⟩,  -- copy_out_scratch
-  ⟨sitePollIn, .fromUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- copy_in_scratch
-  ⟨sitePollOut, .toUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- copy_out_scratch
+  ⟨sitePoll, .fromUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- sys_poll: the scan's pollfds (files/pollscan.lean)
   ⟨siteSigsuspendIn, .fromUser, fun c => c.l "p", fun _ => 8⟩,  -- copy_in_scratch
   ⟨siteSelPairA, .fromUser, fun c => c.l "q", fun _ => 8⟩,  -- copy_in_word: pselect6's set address
   ⟨siteSelPairB, .fromUser, fun c => c.l "q", fun _ => 8⟩,  -- copy_in_word: its size
@@ -176,8 +186,7 @@ def sites : List Site := [
   ⟨sitePpTimeA, .fromUser, fun c => c.l "q", fun _ => 8⟩,  -- copy_in_word: ppoll's timeout
   ⟨sitePpTimeB, .fromUser, fun c => c.l "q", fun _ => 8⟩,  -- copy_in_word
   ⟨sitePpMask, .fromUser, fun c => c.l "q", fun _ => 8⟩,  -- copy_in_word: ppoll's set
-  ⟨sitePpIn, .fromUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- copy_in_scratch: ppoll's pollfds
-  ⟨sitePpOut, .toUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- copy_out_scratch
+  ⟨sitePpoll, .fromUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- sys_ppoll: the scan's pollfds
   ⟨sitePpTimeOut, .toUser, fun c => c.l "q", fun _ => 16⟩   -- copy_out_scratch: the time left
 ]
 
@@ -186,17 +195,17 @@ theorem sites_pcs : sites.map (·.pc) =
     [12, 25, 32, 40, 68, 76, 86, 101, 111, 134, 163, 165, 188, 195, 209, 216, 230, 237, 250,
      261, 274, 293, 314, 329, 353, 359, 388, 395, 406, 414, 435, 440, 457, 469, 482, 489, 497,
      522, 533, 552, 563, 571, 584, 592, 605, 613, 627, 646, 657, 677, 688, 699, 710, 723, 736,
-     748, 754, 783, 803, 811, 828, 836, 857, 875, 889, 903, 918, 925, 932, 940, 956, 964, 985, 1001,
-     1007, 1014] := by decide
+     748, 773, 793, 801, 818, 826, 847, 865, 879, 893, 908, 915, 922, 930, 946, 954, 975, 991,
+     994] := by decide
 
 /-- At a site the invariant gives its range: it ends inside the user
 half. -/
 theorem range_checked {cpu : Cpu} (hc : InvCpu cpu) {σ : Site} (hσ : σ ∈ sites)
     (hpc : cpu.pc = σ.pc) : σ.base cpu + σ.len cpu ≤ USER_TOP := by
-  simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePollIn, sitePollOut, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpIn, sitePpOut, sitePpTimeOut] at hc
+  simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut] at hc
   simp only [sites, List.mem_cons, List.mem_nil_iff, or_false] at hσ
-  rcases hσ with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    (simp only [sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePollIn, sitePollOut, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpIn, sitePpOut, sitePpTimeOut] at hpc
+  rcases hσ with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (simp only [sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut] at hpc
      simp only [hpc, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and, and_false,
                 true_implies, false_implies, implies_true, and_self] at hc
      simp only [USER_TOP]
@@ -309,7 +318,7 @@ theorem file_range {cpu : Cpu} (hc : InvCpu cpu)
     (hpc : cpu.pc = siteRead ∨ cpu.pc = siteReadvBuf ∨ cpu.pc = siteGetdents ∨
            cpu.pc = siteWrite ∨ cpu.pc = siteWritevBuf) :
     cpu.l "p" + cpu.l "n" ≤ USER_TOP := by
-  simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePollIn, sitePollOut, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpIn, sitePpOut, sitePpTimeOut] at hc hpc
+  simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut] at hc hpc
   simp only [USER_TOP]
   rcases hpc with hpc | hpc | hpc | hpc | hpc <;>
     (simp only [hpc, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and, and_false,
@@ -354,11 +363,57 @@ theorem write_chunks_stay (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c :
     · exact Or.inr (Or.inr (Or.inr (Or.inr h))))
   exact ⟨by omega, by omega, copyIn_of_checked h2⟩
 
+/-- The range a site hands to poll's scan, from the invariant: the
+count is at most POLL_MAX_FDS, the range is the count's pollfds, and
+it ends inside the user half. -/
+theorem poll_range {cpu : Cpu} (hc : InvCpu cpu)
+    (hpc : cpu.pc = sitePoll ∨ cpu.pc = sitePpoll) :
+    cpu.l "a1" ≤ 1024 ∧ cpu.l "n" = cpu.l "a1" * 8 ∧ cpu.l "p" + cpu.l "n" ≤ USER_TOP := by
+  simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePoll, siteSigsuspendIn, siteSelPairA, siteSelPairB, siteSelTimeA, siteSelTimeB, siteSelMask, siteSelIn0, siteSelIn1, siteSelIn2, siteSelOut0, siteSelOut1, siteSelOut2, siteSelTimeOut, sitePpTimeA, sitePpTimeB, sitePpMask, sitePpoll, sitePpTimeOut] at hc hpc
+  simp only [USER_TOP]
+  rcases hpc with hpc | hpc <;>
+    (simp only [hpc, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and, and_false,
+                true_implies, false_implies, implies_true, and_self] at hc
+     omega)
+
+/-- poll and ppoll through the scan: the pollfd the emitted scan
+copies in, `[q, q + 8)` at files/pollscan.lean's copy, is inside the
+range the dispatcher checked, for any state of the scan run on the
+dispatcher's `p` and `a1`; so its copy in stays in the range. -/
+theorem poll_in_stays (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hpc : (s.cpu c).pc = sitePoll ∨ (s.cpu c).pc = sitePpoll)
+    (n' : Nat) {r : Sys n'} (hr : Reach Files.PollScan.prog (init n') r) (c' : Fin n')
+    (hs : (r.cpu c').pc = Files.PollScan.siteCopyIn)
+    (hp : (r.cpu c').l "p" = (s.cpu c).l "p") (hn : (r.cpu c').l "nfds" = (s.cpu c).l "a1") :
+    (s.cpu c).l "p" ≤ (r.cpu c').l "q" ∧
+    (r.cpu c').l "q" + 8 ≤ (s.cpu c).l "p" + (s.cpu c).l "n" ∧
+    CopyIn ((s.cpu c).l "p") ((s.cpu c).l "p" + (s.cpu c).l "n") := by
+  have h1 := Files.PollScan.copy_in_within n' hr c' hs
+  have h2 := poll_range (sites_checked n h c) hpc
+  exact ⟨by omega, by omega, copyIn_of_checked h2.2.2⟩
+
+/-- The revents the scan copies out, `[q + 6, q + 8)`, likewise. -/
+theorem poll_out_stays (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hpc : (s.cpu c).pc = sitePoll ∨ (s.cpu c).pc = sitePpoll)
+    (n' : Nat) {r : Sys n'} (hr : Reach Files.PollScan.prog (init n') r) (c' : Fin n')
+    (hs : (r.cpu c').pc = Files.PollScan.siteCopyOut)
+    (hp : (r.cpu c').l "p" = (s.cpu c).l "p") (hn : (r.cpu c').l "nfds" = (s.cpu c).l "a1") :
+    (s.cpu c).l "p" ≤ (r.cpu c').l "q" + 6 ∧
+    (r.cpu c').l "q" + 6 + 2 ≤ (s.cpu c).l "p" + (s.cpu c).l "n" ∧
+    CopyOut ((s.cpu c).l "p") ((s.cpu c).l "p" + (s.cpu c).l "n") := by
+  have h1 := Files.PollScan.copy_out_within n' hr c' hs
+  have h2 := poll_range (sites_checked n h c) hpc
+  exact ⟨by omega, by omega, copyOut_of_checked h2.2.2⟩
+
 /-- info: 'Syscall.DispatchCopy.copies_stay' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms copies_stay
 /-- info: 'Syscall.DispatchCopy.copies_stay_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms copies_stay_tso
 /-- info: 'Syscall.DispatchCopy.read_chunks_stay' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms read_chunks_stay
+/-- info: 'Syscall.DispatchCopy.poll_in_stays' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms poll_in_stays
+/-- info: 'Syscall.DispatchCopy.poll_out_stays' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms poll_out_stays
 
 end Syscall.DispatchCopy

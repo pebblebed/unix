@@ -19,6 +19,7 @@
 #include "files/fcntl_prims.h"
 #include "files/opencall_prims.h"
 #include "files/pipe2call_prims.h"
+#include "files/pollscan_prims.h"
 #include "files/pack_prims.h"
 #include "files/pipe.h"
 #include "devices/tty/tty.h"
@@ -284,45 +285,49 @@ void pipe2_kept(struct fdtable **t, uint64_t *a, uint64_t *b, struct file **rd, 
 
 /* --- poll ----------------------------------------------------------- */
 
-/* poll(fds, nfds, timeout): the pollfds in the scratch area (nfds at
- * most POLL_MAX_FDS, 8 bytes each: fd, events, revents). Each file's
- * poll operation answers what is ready now; a descriptor that is not
- * open is POLLNVAL. With nothing ready and a timeout that allows
- * waiting, the thread sleeps on the poll wait queue
- * (scheduler/pollwait.h) until an event wakes it, the timeout runs
- * out or a signal interrupts; the sequence read before the scan is
- * compared under the queue's lock, so an event during the scan is
- * not lost. The count of descriptors with events is returned and the
- * revents written back. */
+/* poll(fds, nfds, timeout): nfds pollfds (at most POLL_MAX_FDS, which
+ * is FD_MAX, RLIMIT_NOFILE; 8 bytes each: fd, events, revents) at user
+ * address p, inside the user half. They stay in the caller's memory:
+ * each scan reads them a pollfd at a time and writes each one's
+ * revents back (files/pollscan.lean, emitted; poll_one below examines
+ * one). Each file's poll operation answers what is ready now; a
+ * descriptor that is not open is POLLNVAL. With nothing ready and a
+ * timeout that allows waiting, the thread sleeps on the poll wait
+ * queue (scheduler/pollwait.h) until an event wakes it, the timeout
+ * runs out or a signal interrupts; the sequence read before the scan
+ * is compared under the queue's lock, so an event during the scan is
+ * not lost. The count of descriptors with events is returned; a fault
+ * on a pollfd is EFAULT. */
 struct kpollfd {
     int32_t fd;
     int16_t events;
     int16_t revents;
 };
+_Static_assert(sizeof(struct kpollfd) == POLLFD_LEN, "files/pollscan.lean's POLLFD_LEN");
+_Static_assert(__builtin_offsetof(struct kpollfd, revents) == POLLFD_REVENTS, "its POLLFD_REVENTS");
+_Static_assert(POLL_MAX_FDS == FD_MAX, "poll takes as many pollfds as the table holds descriptors");
 
-/* One scan of the nfds pollfds at pf: the count with events, each
- * one's revents written. */
-static uint64_t poll_scan(struct kpollfd *pf, uint64_t nfds)
+/* The pollfd copy_in_scratch left in the scratch area, examined: its
+ * revents in the area's first two bytes for copy_out_scratch, and 1
+ * when they are not zero (files/pollscan_prims.h). */
+uint64_t poll_one(void)
 {
-    uint64_t ready = 0;
-    for (uint64_t i = 0; i < nfds; i++) {
-        pf[i].revents = 0;
-        if (pf[i].fd < 0)
-            continue;
-        struct file *f = get((uint64_t)pf[i].fd);
+    struct kpollfd pf;
+    memcpy(&pf, scratch(), sizeof pf);
+    int16_t revents = 0;
+    if (pf.fd >= 0) {
+        struct file *f = get((uint64_t)pf.fd);
         if (f == NULL) {
-            pf[i].revents = POLLNVAL;
-            ready++;
-            continue;
+            revents = POLLNVAL;
+        } else {
+            uint64_t ev = f->ops->poll != NULL ? f->ops->poll(f) : (POLLIN | POLLOUT);
+            file_put(f);
+            uint64_t want = (uint16_t)pf.events | POLLERR | POLLHUP;
+            revents = (int16_t)(ev & want);
         }
-        uint64_t ev = f->ops->poll != NULL ? f->ops->poll(f) : (POLLIN | POLLOUT);
-        file_put(f);
-        uint64_t want = (uint16_t)pf[i].events | POLLERR | POLLHUP;
-        pf[i].revents = (int16_t)(ev & want);
-        if (pf[i].revents != 0)
-            ready++;
     }
-    return ready;
+    memcpy(scratch(), &revents, POLLFD_REVENTS_LEN);
+    return revents != 0;
 }
 
 /* The deadline in ticks for a timeout of ms milliseconds (negative:
@@ -391,15 +396,15 @@ static uint64_t poll_ended(struct thread *t, uint64_t out, uint64_t deadline, bo
     return out;
 }
 
-/* The scan-and-wait loop over the pollfds in the scratch area. */
-static uint64_t poll_core(uint64_t nfds, uint64_t deadline, bool forever, bool zero)
+/* The scan-and-wait loop over the nfds pollfds at p, the dispatcher's
+ * checked range, which each scan is handed unchanged. */
+static uint64_t poll_core(uint64_t p, uint64_t nfds, uint64_t deadline, bool forever, bool zero)
 {
-    struct kpollfd *pf = (struct kpollfd *)scratch();
     struct thread *t = me();
     for (;;) {
         uint64_t seq = poll_seq();                   /* before the scan: an event after it is not lost */
-        uint64_t ready = poll_scan(pf, nfds);
-        if (ready > 0 || zero)
+        uint64_t ready = poll_scan_user(p, nfds);    /* the count, at most nfds, or EFAULT */
+        if (IS_ERR(ready) || ready > 0 || zero)
             return ready;
         uint64_t out = 0;
         if (!poll_block(seq, deadline, forever, &out))
@@ -407,14 +412,14 @@ static uint64_t poll_core(uint64_t nfds, uint64_t deadline, bool forever, bool z
     }
 }
 
-uint64_t sys_poll(uint64_t nfds, uint64_t timeout_ms)
+uint64_t sys_poll(uint64_t p, uint64_t nfds, uint64_t timeout_ms)
 {
     if (nfds > POLL_MAX_FDS)
         return ERR(EINVAL);
     int64_t timeout = (int32_t)timeout_ms;           /* Linux's int: negative waits forever */
     bool forever = timeout < 0;
     uint64_t deadline = poll_deadline(me(), deadline_ticks(timeout), forever, timeout == 0);
-    return poll_core(nfds, deadline, forever, timeout == 0);
+    return poll_core(p, nfds, deadline, forever, timeout == 0);
 }
 
 /* --- ppoll, select and pselect6 ------------------------------------- */
@@ -481,7 +486,7 @@ void sys_time_left(void)
     memcpy(scratch(), SEL_LEFT, 16);
 }
 
-uint64_t sys_ppoll(uint64_t nfds, bool has_time, uint64_t sec, uint64_t nsec, bool has_mask, uint64_t mask)
+uint64_t sys_ppoll(uint64_t p, uint64_t nfds, bool has_time, uint64_t sec, uint64_t nsec, bool has_mask, uint64_t mask)
 {
     if (nfds > POLL_MAX_FDS)
         return ERR(EINVAL);
@@ -493,7 +498,7 @@ uint64_t sys_ppoll(uint64_t nfds, bool has_time, uint64_t sec, uint64_t nsec, bo
     uint64_t deadline = poll_deadline(me(), fresh, forever, zero);
     if (has_mask)
         signal_wait_mask(mask);                      /* for the wait; back at the return or after a handler */
-    uint64_t r = poll_core(nfds, deadline, forever, zero);
+    uint64_t r = poll_core(p, nfds, deadline, forever, zero);
     time_left_set(deadline, forever, zero, false);
     return r;
 }

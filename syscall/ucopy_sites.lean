@@ -20,11 +20,13 @@ proves each asks only for copies inside the range its arguments name
 ## The table
 
 `rows` pairs a site of the dispatcher with the copy call of the body
-its primitive runs (a pc of ucopy.lean's program): sixty-eight of
-the dispatcher's seventy-six sites. `chunkRows` has five more, the ranges
+its primitive runs (a pc of ucopy.lean's program): sixty-four of
+the dispatcher's seventy-four sites. `chunkRows` has five more, the ranges
 handed to the file layer, whose chunk loop (files/rw.lean) calls a
-chunk copy of ucopy.lean for each chunk. `rows_cover`: every site of
-the dispatcher is in one of the two or is one of three named in
+chunk copy of ucopy.lean for each chunk, and `scanRows` two, the
+pollfds handed to poll's scan (files/pollscan.lean), which calls
+the scratch copies for each pollfd. `rows_cover`: every site of
+the dispatcher is in one of the three or is one of three named in
 `outside`; `rows_dir`: a site and its body copy the same way;
 `site_calls` and `body_calls`: the text of the call at each site of
 the dispatcher and of the bodies, computed from the statements.
@@ -59,6 +61,11 @@ the dispatcher and of the bodies, computed from the statements.
   write's, writev's), files/rw.lean's loop at its copy on the
   dispatcher's `n`, the chunk body at its call on the loop's
   `p + i` and count.
+* `scan_copy_in`, `scan_copy_out`: the same through poll's scan:
+  the dispatcher at poll's or ppoll's site, files/pollscan.lean's
+  scan at its copy in (out) on the dispatcher's `p` and `a1`, the
+  scratch body at its call on the scan's `q` and POLLFD_LEN (`q +
+  POLLFD_REVENTS` and POLLFD_REVENTS_LEN).
 * `frame_copy_out`: the signal frame, which no site of the
   dispatcher names: the emitted placement
   (arch/x86_64/hal/sigframe.lean) at its copy out, under any stack
@@ -154,8 +161,6 @@ def rows : List (Nat × Nat) := [
   (Dispatch.sitePathReadlink, Ucopy.sitePath),
   (Dispatch.sitePipe2Out, Ucopy.siteScratchOut),
   (Dispatch.sitePipeOut, Ucopy.siteScratchOut),
-  (Dispatch.sitePollIn, Ucopy.siteScratchIn),
-  (Dispatch.sitePollOut, Ucopy.siteScratchOut),
   (Dispatch.siteSigsuspendIn, Ucopy.siteScratchIn),
   (Dispatch.siteSelPairA, Ucopy.siteWordIn),
   (Dispatch.siteSelPairB, Ucopy.siteWordIn),
@@ -172,8 +177,6 @@ def rows : List (Nat × Nat) := [
   (Dispatch.sitePpTimeA, Ucopy.siteWordIn),
   (Dispatch.sitePpTimeB, Ucopy.siteWordIn),
   (Dispatch.sitePpMask, Ucopy.siteWordIn),
-  (Dispatch.sitePpIn, Ucopy.siteScratchIn),
-  (Dispatch.sitePpOut, Ucopy.siteScratchOut),
   (Dispatch.sitePpTimeOut, Ucopy.siteScratchOut)
 ]
 
@@ -187,6 +190,14 @@ def chunkRows : List (Nat × Nat) := [
   (Dispatch.siteGetdents, Ucopy.siteChunkOut)
 ]
 
+/-- The sites whose range goes to poll's scan, with the scratch copy
+files/pollscan.lean's scan calls first for each pollfd (and then the
+copy out, `scan_copy_out`). -/
+def scanRows : List (Nat × Nat) := [
+  (Dispatch.sitePoll, Ucopy.siteScratchIn),
+  (Dispatch.sitePpoll, Ucopy.siteScratchIn)
+]
+
 /-- The sites whose copy is not made by a body of ucopy.lean called
 from the site: the futex word (scheduler/sleepq.c) and the two kept
 pointers. -/
@@ -197,13 +208,14 @@ def outside : List Nat :=
 lists hold each of its pcs, hold nothing else, and are as long as
 its list, which has no pc twice. -/
 theorem rows_cover :
-    let all := (rows ++ chunkRows).map (·.1) ++ outside
+    let all := (rows ++ chunkRows ++ scanRows).map (·.1) ++ outside
     let pcs := DispatchCopy.sites.map (·.pc)
     (pcs.all fun pc => all.contains pc) = true ∧ (all.all fun pc => pcs.contains pc) = true ∧
     all.length = pcs.length := by
   decide
 
-theorem rows_count : rows.length = 68 ∧ chunkRows.length = 5 ∧ outside.length = 3 := by decide
+theorem rows_count : rows.length = 64 ∧ chunkRows.length = 5 ∧ scanRows.length = 2 ∧
+    outside.length = 3 := by decide
 
 def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
   match d with
@@ -214,7 +226,7 @@ set_option maxRecDepth 100000 in
 /-- A site and the body it is paired with copy the same way, and the
 body's copy call is one of ucopy.lean's sites. -/
 theorem rows_dir :
-    ∀ r ∈ rows ++ chunkRows,
+    ∀ r ∈ rows ++ chunkRows ++ scanRows,
       ∃ σ ∈ DispatchCopy.sites, ∃ τ ∈ Ucopy.sites,
         σ.pc = r.1 ∧ τ.pc = r.2 ∧ dirOf σ.dir = τ.dir := by
   decide
@@ -301,32 +313,30 @@ theorem site_calls :
   (710, "left = vfs_path_in(p)"),
   (723, "left = copy_out_scratch(q, 8)"),
   (736, "left = copy_out_scratch(q, 8)"),
-  (748, "left = copy_in_scratch(p, n)"),
-  (754, "left = copy_out_scratch(p, n)"),
-  (783, "left = copy_in_scratch(p, SIGSET_LEN)"),
-  (803, "left = copy_in_word(q, &w)"),
-  (811, "left = copy_in_word(q, &w)"),
-  (828, "left = copy_in_word(q, &w)"),
-  (836, "left = copy_in_word(q, &w)"),
-  (857, "left = copy_in_word(q, &w)"),
-  (875, "left = copy_in_scratch(p, n)"),
-  (889, "left = copy_in_scratch(p, n)"),
-  (903, "left = copy_in_scratch(p, n)"),
-  (918, "sys_select_get(0)"),
-  (918, "left = copy_out_scratch(p, n)"),
-  (925, "sys_select_get(1)"),
-  (925, "left = copy_out_scratch(p, n)"),
-  (932, "sys_select_get(2)"),
-  (932, "left = copy_out_scratch(p, n)"),
-  (940, "sys_time_left()"),
-  (940, "left = copy_out_scratch(q, TIMESPEC_LEN)"),
-  (956, "left = copy_in_word(q, &w)"),
-  (964, "left = copy_in_word(q, &w)"),
-  (985, "left = copy_in_word(q, &w)"),
-  (1001, "left = copy_in_scratch(p, n)"),
-  (1007, "left = copy_out_scratch(p, n)"),
-  (1014, "sys_time_left()"),
-  (1014, "left = copy_out_scratch(q, TIMESPEC_LEN)")] := by
+  (748, "ret = sys_poll(p, a1, a2)"),
+  (773, "left = copy_in_scratch(p, SIGSET_LEN)"),
+  (793, "left = copy_in_word(q, &w)"),
+  (801, "left = copy_in_word(q, &w)"),
+  (818, "left = copy_in_word(q, &w)"),
+  (826, "left = copy_in_word(q, &w)"),
+  (847, "left = copy_in_word(q, &w)"),
+  (865, "left = copy_in_scratch(p, n)"),
+  (879, "left = copy_in_scratch(p, n)"),
+  (893, "left = copy_in_scratch(p, n)"),
+  (908, "sys_select_get(0)"),
+  (908, "left = copy_out_scratch(p, n)"),
+  (915, "sys_select_get(1)"),
+  (915, "left = copy_out_scratch(p, n)"),
+  (922, "sys_select_get(2)"),
+  (922, "left = copy_out_scratch(p, n)"),
+  (930, "sys_time_left()"),
+  (930, "left = copy_out_scratch(q, TIMESPEC_LEN)"),
+  (946, "left = copy_in_word(q, &w)"),
+  (954, "left = copy_in_word(q, &w)"),
+  (975, "left = copy_in_word(q, &w)"),
+  (991, "ret = sys_ppoll(p, a1, a2 != 0, t0, t1, v != 0, m)"),
+  (994, "sys_time_left()"),
+  (994, "left = copy_out_scratch(q, TIMESPEC_LEN)")] := by
   decide +kernel
 
 /-- The bodies' call at each of their sites: a copy routine, given
@@ -617,6 +627,74 @@ theorem chunk_copy_in (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (in
     · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr h))))
   obtain ⟨w1, w2, w3⟩ := Ucopy.copies_within n' hr c' chunk_in_site hpc'
+  simp only at w1 w2 w3
+  have hin : (s.cpu c).l "p" ≤ (r.cpu c').l "u" ∧
+      (r.cpu c').l "u" + (r.cpu c').l "len" ≤ (s.cpu c).l "p" + (s.cpu c).l "n" := by
+    constructor <;> omega
+  refine ⟨⟨hin.1, hin.2, by omega, w3⟩, ?_⟩
+  intro E kbuf k m0 m m' hk he hrun
+  exact g3 E _ _ kbuf k m0 m m' hin.1 hin.2 hk he hrun
+
+/-! ## Through poll's scan -/
+
+theorem scratch_in_site : (⟨Ucopy.siteScratchIn, .fromUser, fun c => c.l "p", fun c => c.l "n", 512⟩ :
+    Ucopy.Site) ∈ Ucopy.sites := by
+  simp [Ucopy.sites]
+
+theorem scratch_out_site : (⟨Ucopy.siteScratchOut, .toUser, fun c => c.l "p", fun c => c.l "n", 512⟩ :
+    Ucopy.Site) ∈ Ucopy.sites := by
+  simp [Ucopy.sites]
+
+/-- poll and ppoll, from the check to the copy of one pollfd: the
+dispatcher at the site, files/pollscan.lean's scan at its copy in on
+the dispatcher's `p` and `a1`, the scratch body at its call on the
+scan's `q` and POLLFD_LEN. The copy asked for is inside the
+dispatcher's range, at most the scratch area, and safe on the
+machine. -/
+theorem scan_copy_in (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (init n) s) (c : Fin n)
+    (hpc : (s.cpu c).pc = Dispatch.sitePoll ∨ (s.cpu c).pc = Dispatch.sitePpoll)
+    (n₁ : Nat) {q : Sys n₁} (hq : Reach Files.PollScan.prog (init n₁) q) (c₁ : Fin n₁)
+    (hs : (q.cpu c₁).pc = Files.PollScan.siteCopyIn)
+    (hp₁ : (q.cpu c₁).l "p" = (s.cpu c).l "p") (hn : (q.cpu c₁).l "nfds" = (s.cpu c).l "a1")
+    (n' : Nat) {r : Sys n'} (hr : Reach Syscall.Ucopy.prog (init n') r) (c' : Fin n')
+    (hpc' : (r.cpu c').pc = Ucopy.siteScratchIn)
+    (hp : (r.cpu c').l "p" = (q.cpu c₁).l "q")
+    (hg : (r.cpu c').l "n" = 8) :
+    ((s.cpu c).l "p" ≤ (r.cpu c').l "u" ∧
+     (r.cpu c').l "u" + (r.cpu c').l "len" ≤ (s.cpu c).l "p" + (s.cpu c).l "n" ∧
+     (r.cpu c').l "u" + (r.cpu c').l "len" ≤ USER_TOP ∧ (r.cpu c').l "len" ≤ 512) ∧
+    SafeIn ((s.cpu c).l "p") ((s.cpu c).l "p" + (s.cpu c).l "n")
+      ((r.cpu c').l "u") ((r.cpu c').l "len") := by
+  obtain ⟨g1, g2, g3⟩ := DispatchCopy.poll_in_stays n h c hpc n₁ hq c₁ hs hp₁ hn
+  have hr0 := DispatchCopy.poll_range (sites_checked n h c) hpc
+  obtain ⟨w1, w2, w3⟩ := Ucopy.copies_within n' hr c' scratch_in_site hpc'
+  simp only at w1 w2 w3
+  have hin : (s.cpu c).l "p" ≤ (r.cpu c').l "u" ∧
+      (r.cpu c').l "u" + (r.cpu c').l "len" ≤ (s.cpu c).l "p" + (s.cpu c).l "n" := by
+    constructor <;> omega
+  refine ⟨⟨hin.1, hin.2, by omega, w3⟩, ?_⟩
+  intro E kbuf k m0 m m' hk he hrun
+  exact g3 E _ _ kbuf k m0 m m' hin.1 hin.2 hk he hrun
+
+/-- The revents back, likewise, with the scan's copy out on `q + 6`
+and POLLFD_REVENTS_LEN. -/
+theorem scan_copy_out (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (init n) s) (c : Fin n)
+    (hpc : (s.cpu c).pc = Dispatch.sitePoll ∨ (s.cpu c).pc = Dispatch.sitePpoll)
+    (n₁ : Nat) {q : Sys n₁} (hq : Reach Files.PollScan.prog (init n₁) q) (c₁ : Fin n₁)
+    (hs : (q.cpu c₁).pc = Files.PollScan.siteCopyOut)
+    (hp₁ : (q.cpu c₁).l "p" = (s.cpu c).l "p") (hn : (q.cpu c₁).l "nfds" = (s.cpu c).l "a1")
+    (n' : Nat) {r : Sys n'} (hr : Reach Syscall.Ucopy.prog (init n') r) (c' : Fin n')
+    (hpc' : (r.cpu c').pc = Ucopy.siteScratchOut)
+    (hp : (r.cpu c').l "p" = (q.cpu c₁).l "q" + 6)
+    (hg : (r.cpu c').l "n" = 2) :
+    ((s.cpu c).l "p" ≤ (r.cpu c').l "u" ∧
+     (r.cpu c').l "u" + (r.cpu c').l "len" ≤ (s.cpu c).l "p" + (s.cpu c).l "n" ∧
+     (r.cpu c').l "u" + (r.cpu c').l "len" ≤ USER_TOP ∧ (r.cpu c').l "len" ≤ 512) ∧
+    SafeOut ((s.cpu c).l "p") ((s.cpu c).l "p" + (s.cpu c).l "n")
+      ((r.cpu c').l "u") ((r.cpu c').l "len") := by
+  obtain ⟨g1, g2, g3⟩ := DispatchCopy.poll_out_stays n h c hpc n₁ hq c₁ hs hp₁ hn
+  have hr0 := DispatchCopy.poll_range (sites_checked n h c) hpc
+  obtain ⟨w1, w2, w3⟩ := Ucopy.copies_within n' hr c' scratch_out_site hpc'
   simp only at w1 w2 w3
   have hin : (s.cpu c).l "p" ≤ (r.cpu c').l "u" ∧
       (r.cpu c').l "u" + (r.cpu c').l "len" ≤ (s.cpu c).l "p" + (s.cpu c).l "n" := by

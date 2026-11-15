@@ -149,7 +149,7 @@ struct file_ops {
 };
 
 /* poll's events and bound are syscall/syscall.h's (the dispatcher
- * names POLL_MAX_FDS). */
+ * names POLL_MAX_FDS, which is FD_MAX). */
 
 /* Open-file flags: the O_* bits of the ABI (syscall/syscall.h) and,
  * above them, the kernel's own. The two modes are derived from the

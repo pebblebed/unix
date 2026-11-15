@@ -98,10 +98,16 @@ then the set at the address so read, which is checked like any
 pointer before its word is read: the pointer read from user memory
 and then followed; the descriptor sets, `n <= SEL_SET_BYTES` bytes
 each from the primitive's answer (128: FD_MAX bits, the table's
-size; 16 until 2026-11-15), and ppoll's pollfds, in and out through
-the scratch area; and the time left written back where the timeout was
-read, its address checked again at the write; and set_tid_address, whose pointer is not followed now but
-kept for the write at exit, so the primitive receives NULL or a
+size; 16 until 2026-11-15); poll's and ppoll's pollfds, `n = 8 *
+nfds` with `nfds <= POLL_MAX_FDS` (1024: FD_MAX and RLIMIT_NOFILE;
+64 through the scratch area until c24), the range checked whole and
+handed to the scan, whose emitted copies stay inside it
+(files/pollscan.lean, copy_in_within and copy_out_within: the
+pollfd `[q, q + 8)` and its revents `[q + 6, q + 8)`, `q = p + 8 *
+i` with `i < nfds`); and the time left written back where the
+timeout was read, its address checked again at the write; and
+set_tid_address, whose pointer is not followed now but kept for the
+write at exit, so the primitive receives NULL or a
 checked word. The invariant carries a checked pointer across
 the block that uses it by pc range, since the pointers are not
 written there, and inside a chunk loop carries `i <= n` and, once
@@ -132,8 +138,10 @@ landed fault at an address of the range. For read, readv and
 getdents64 and for write and writev the chunk the file layer's
 emitted loop copies is inside the site's range
 (`read_chunks_stay`, `write_chunks_stay`, on files/rw.lean's
-`copy_out_within` and `copy_in_within`), so from the check to the
-REP MOVSB those calls are proved but for the two calls' text. Each
+`copy_out_within` and `copy_in_within`), and for poll and ppoll the
+pollfd and the revents the scan copies are (`poll_in_stays`,
+`poll_out_stays`, on files/pollscan.lean's), so from the check to
+the REP MOVSB those calls are proved but for the calls' text. Each
 check is written `p < USER_TOP - bound + 1` with the
 bound a constant, or `n < USER_TOP + 1 && p < USER_TOP - n + 1` with
 the subtraction reached only when the first conjunct holds, so none
@@ -147,9 +155,10 @@ for a copy only inside the range their arguments name, no longer
 than the kernel buffer the call names, in one shape: `u` and `len`
 assigned, then the call with them. ucopy_sites.lean joins the three
 proofs (`prim_copy_in`, `prim_copy_out`, `chunk_copy_in`,
-`chunk_copy_out`): a site of the dispatcher, its body at its copy
-call with the site's arguments, and the copy run on the machine of
-arch/x86_64/hal/uaccess.lean; seventy-three of the seventy-six sites
+`chunk_copy_out`, `scan_copy_in`, `scan_copy_out`): a site of the
+dispatcher, its body at its copy call with the site's arguments, and
+the copy run on the machine of arch/x86_64/hal/uaccess.lean;
+seventy-one of the seventy-four sites
 (`rows_cover`), the other three being the futex word and the two
 kept pointers. A copy out goes on through the HAL's wrapper
 (`wrap_copy_out`): between one and UACCESS_COW_TRIES + 1 raw copies,
@@ -159,13 +168,17 @@ uaccess_copy_out but the boot exercise's probes
 (arch/x86_64/boot/start.c). What the proofs do not cover, each a
 line or two of trusted C that hands a checked pointer on unchanged
 (inspection, as it was, of much less): the dispatcher's call text
-to the body's arguments, directly for fifty-four sites and through
+to the body's arguments, directly for fifty sites and through
 vfs_path_in (files/calls.c, to exec_path: ten sites), pack_str
 (proc/exec.c, exec_arg and exec_env to copy_in_str with EXEC_STR_MAX
 and that many bytes of the pack), clone_settid (proc/proc.c, to
 copy_out_word) and copy_in_fpu (arch/x86_64/hal/fpu_image.c, to
 fpu_image_in with a buffer of FPSTATE_LEN bytes); the file layer's
-loop to its chunk copies (files/rw.lean's call texts), and its
+loop to its chunk copies (files/rw.lean's call texts); poll's scan
+to the scratch copies (files/pollscan.lean's call texts), and
+sys_poll, sys_ppoll and poll_core (files/calls.c), which hand the
+dispatcher's `p` and `a1` to every scan unchanged; and the file
+layer's
 staged write to vfs_copy_in_stage, whose body is proved
 (syscall/ucopy.lean, stage_within) but not yet joined to the
 dispatcher's write in ucopy_sites.lean (PLAN.md, the pipe's row);

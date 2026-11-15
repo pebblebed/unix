@@ -21,7 +21,8 @@ Implemented (syscall/syscall.h holds the numbers; syscall/dispatch.c,
 emitted from dispatch.lean, is the table; proc/sys.c most of the
 bodies):
 
-    poll           7   at most POLL_MAX_FDS descriptors; POLLIN when a
+    poll           7   at most POLL_MAX_FDS pollfds, FD_MAX = 1024,
+                       RLIMIT_NOFILE (64 until c24); POLLIN when a
                        read would not wait (a pipe with bytes, a line
                        or the bytes of the terminal, a regular file
                        always), POLLOUT when a write would not (a pipe
@@ -35,7 +36,19 @@ bodies):
                        ever) or a signal (EINTR after a handler, a
                        restart to the first call's deadline
                        otherwise); more than POLL_MAX_FDS is
-                       EINVAL (Linux's bound is RLIMIT_NOFILE)
+                       EINVAL, as Linux's RLIMIT_NOFILE; a fault on
+                       a pollfd is EFAULT. The pollfds stay in the
+                       caller's memory (files/pollscan.lean): each
+                       scan reads each one and writes its revents
+                       back, where Linux copies the array in once
+                       and the revents out at the end, so a fault
+                       on a pollfd comes after the revents before
+                       it were written (Linux writes none), an
+                       array that can be read and not written is
+                       EFAULT at the first scan (Linux's after its
+                       wait), and another thread's change to a
+                       pollfd during the wait is seen at the next
+                       scan (Linux's never)
     select        23   n bits a set, n cut to the table's size,
                        FD_MAX = 1024, Linux's FD_SETSIZE: a bit
                        from there up is neither read nor written,
@@ -67,8 +80,9 @@ bodies):
                        size is 8); the thread's own set is back when
                        the call returns or its handler does
     ppoll        271   poll with a timespec (rewritten to the time
-                       left) and a signal set, as pselect6's but
-                       given directly
+                       left, after a fault on a pollfd too, as
+                       Linux's) and a signal set, as pselect6's but
+                       given directly; the pollfds as poll's
     read           0   any open descriptor with the read mode; the
                        whole range checked, then moved in chunks
                        by the file layer (files/rw.lean); a short
