@@ -4058,7 +4058,111 @@ RULED by the owner, 2026-11-15: "Cap for now, batching as a
 responsiveness improvement. The applications we might want Punix
 to run may include real time." So (A) now, and (B) a row of its own
 afterwards (below, X12); the scope as written.
-X11c taken, 2026-11-15.
+X11c done, 2026-11-15 (fb63c42; one commit and one whole gate on
+its tree, 62 "matches" lines, no warning, boot and differential
+tests PASS, then the rebase's rule 4 on the rebased tree: the
+steps were not landed and gated one by one, a clean `make` here
+being over an hour).
+The value proposed: THREADS_MAX = 1024, the idle threads apart; the
+owner's to change, in threads/threads_max.lean and thread.h, and no
+proof reads it. Why: nothing else in the kernel limits threads but
+memory (a 64-bit pid counter, room for 2^24 kernel stacks in the
+kernel virtual area, a slab of no fixed size), and a unit is never
+given back, so the most threads ever alive stay pinned at about 26
+KB each: 26 MB at the cap, a fifth of the 128 MB the tests boot
+with. It is the reference kernel's own default at that size (memory
+over eight kernel stacks), so the two kernels refuse at about the
+same place. And it multiplies a masked stretch: the drain is TB n =
+40 + 53 n awaited steps a thread, a quarter of a million model steps
+at the cap on four CPUs; a real-time configuration wants it smaller
+until X12. arch/x86_64/INVARIANTS.md, "Constants", has this.
+Enforcement: thread_alloc takes a place first (thread_live_take: the
+count thread_live read under the cache's own lock and, below the
+cap, stored one higher), answers THREAD_NONE at the cap, gives the
+place back when it then finds no unit (thread_live_drop), and
+thread_free drops after its push; emitted (thread_alloc.c). The
+bad path is gone: thread_alloc with no unit answers THREAD_NONE
+where it stopped in thread_cache_empty, the kernel's own creators
+panic on that answer in sched.c's thread_new, and clone asks for
+its record before it makes anything and answers EAGAIN (proc.c;
+sched.c and sched.h gained thread_create_user_frame_in, the
+smallest edit outside the grain's list). Proved
+(thread_alloc_cap.lean, any number of CPUs, each a thread's life):
+the count is the lives with a place and at most THREADS_MAX
+(`live_capped`), the lives holding a record at most THREADS_MAX
+(`threads_capped`), a thread_alloc at the cap goes to its
+THREAD_NONE (`capped_none`), a drop is from at least one
+(`drop_real`); under x86-TSO of the drained state
+(`live_capped_tso`, `threads_capped_tso`). The family's theorems
+stand, renumbered by a script (119 instructions from 80); the take's
+and the drops' sections are inside the lock and argued a pc at a
+time, not as runs, and `section_bounded` covers them (TCACHE_MAX
+still 8). thread_alloc_sim.py runs the new program with the cap
+small. The judge: a line of user/t_thread.c, bare clones until one
+is refused, EAGAIN on both kernels; the real cap is reached (the
+test makes 995 of them beside the threads already alive, in 128
+MB), so no small-cap build was needed. A finding
+on the way: threads/life2.lean builds its program from
+thread_alloc.lean's `alloc` and `free`, so those two statements are
+kept as they were, for it alone, beside the emitted `allocCap` and
+`freeCap`; the lifetime theorem is of the allocation before the
+count. Owed: life2 over the capped statements (its 400 pcs move).
+The four statements.
+(1) Wake lists, proved: a CPU's wake list and the chain a drainer
+walks hold at most THREADS_MAX threads, of whole2.lean's program
+(scheduler/whole2_cap.lean, `wake_list_capped`,
+`drain_chain_capped`) and of wakelist.lean's for any n
+(wakelist_cap.lean).
+(2) Callouts, proved with a trusted count: a CPU's callout list
+holds at most CALLOUTS_MAX = 2 * THREADS_MAX (time/callout_cap.lean,
+`armed_capped`, `armed_capped_tso`). Who arms: a thread, for itself,
+one of its two callouts (its record's sq_timer, sleep_ticks' on its
+stack); callout_set has those two callers and no other, by reading.
+Nothing arms without limit; nothing enforces the two. New there:
+that a listed callout is one of the instance's (`ranged_reach`).
+(3) Sleep queues: a queue holds at most THREADS_MAX waiters, proved
+(scheduler/sleepq_cap.lean, `queue_capped`); that is what a requeue
+scans, once a trip, its trips being its counts (FUTEX_BATCH, the
+caller's). The kick's retries: REFUTED, stopped here. One retry is
+one requeue of the kicked thread by another CPU between the kick's
+read of the index and its lock, and nothing limits them
+(scheduler/sleepq_kick_sim.py: one kick, two thousand rounds, four
+threads, every clause holding). FOR THE OWNER, the choices: (a) a
+requeue does not move a thread whose mark is set (it wakes it, or
+leaves it), so a kick goes round at most once after its mark: a
+change to sleepq.lean's requeue and its proofs, and to what
+FUTEX_REQUEUE does to a waiter being timed out or signalled; (b)
+the kick gives up after a fixed number of rounds and its caller
+tries again at the next tick (X12's batching; the timeout is then
+late by ticks, not lost); (c) leave it and state the masked bound
+under a discipline on requeues. Recommended: (a), the smallest
+change that makes a bound true.
+(4) thread_exit's push: NOT TRUE as asked, stopped here, no
+theorem. Records are recycled, so the exits that win against one
+push are not at most THREADS_MAX: between two takes of the reaper
+at most THREADS_MAX - 1 (the zombie list has no repeats and the
+pusher is not on it), and the takes inside one exit have no
+constant. threads/INVARIANTS.md, "The exit's push", has the count
+and why the per-take half is not yet a theorem (a listed thread's
+number is bounded only while it is not BLOCKED). The remedy is a
+push that cannot lose, the wake list's exchange push, which is
+X12's item; until then X11d cannot bound row 16's thread_exit
+without a fairness assumption.
+The instances' sizes: whole2's twelve, wakelist's NTHREADS = 64,
+sleepq's NTH = 4 and the callouts' NCO = 4 are the cap's stand-ins,
+each compared with it by one `decide` and said so in its
+INVARIANTS; the theorems' statements are in THREADS_MAX. Not made a
+parameter: the twelve inside whole2_live.lean's SCHED_MAX and
+DRAIN_MAX (`12 * TB n`), which needs `rest` and `LH_len` to take the
+list's bound and rebuilds whole2_live and what imports it.
+X11d should read: threads/threads_max.lean; thread_alloc_cap.lean's
+header; the four *_cap.lean headers (each says what its loop runs
+over and what is not stated: the requeue's trips are a ranking over
+sleepq.lean, quadratic in the cap at worst); scheduler/
+INVARIANTS.md, "What the cap on threads bounds"; time/INVARIANTS.md,
+"Who arms"; threads/INVARIANTS.md, "The exit's push". Rows 15 and
+20 can be bounded in the cap now; row 19's kick and row 16's
+thread_exit wait on the two rulings above.
 X11c (larger model). The cap. A kernel-wide bound on threads,
 THREADS_MAX, a named constant whose value the grain proposes from
 what the kernel can hold (its kernel-stack range, its pid space)
