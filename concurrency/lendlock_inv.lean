@@ -33,6 +33,11 @@ its `top` the highest lock it owns. What is this program's:
   (`wch`);
 * the release has a fast path (237 to 238, the flag read as 0), so
   `gave` and `nbOK` run to 345 by either path;
+* `flagOuter`: the lock's flag, set at 30 under the lock's chain,
+  stays set while the setter holds that chain (to 218). It is the
+  half of adaptive.lean's waiters_flagged that reads no queue; the
+  other half, a sleeper's flag after its chain is dropped, reads
+  the count at the release's clear (341) and is owed;
 * `hopNe`: a hop's chain is not the walker's own lock's. The family
   has it from the order (`l2Above`: the hop is above); here the
   order is owed, and the clause is proved from the tickets alone: a
@@ -150,6 +155,11 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   xNe : (c.pc = 89 ∨ c.pc = 90 ∨ c.pc = 161 ∨ c.pc = 162) → c.l "x" ≠ c.l "l"
   chDrop : (c.pc = 90 ∨ c.pc = 162) → c.l "ch" = c.l "x"
   chOwn : (216 ≤ c.pc ∧ c.pc ≤ 218) → c.l "ch" = c.l "l"
+  /-- From its second compare-and-swap through the block path, the
+  flag of the CPU's lock is set: it set it under the lock's chain,
+  which it holds, and only a release under that chain clears it. -/
+  flagOuter : ((31 ≤ c.pc ∧ c.pc ≤ 33) ∨ (37 ≤ c.pc ∧ c.pc ≤ 218)) →
+    g "waiters" (c.l "l") = 1
 
 /-- The chain locks: the two words, one holder, and the waiters'
 tickets (lend_walk2_inv.lean's `Chains`, the ticket's chain `wch`). -/
@@ -207,6 +217,15 @@ def TwoChains {n : Nat} (s : Sys n) : Prop :=
   ∀ c : Fin n, ∀ b b', Holds (s.cpu c) b → Holds (s.cpu c) b' → b ≠ b' →
     outerP (s.cpu c).pc ∧ (b = (s.cpu c).l "l" ∨ b' = (s.cpu c).l "l") ∧
     ∀ b'', Holds (s.cpu c) b'' → b'' = b ∨ b'' = b'
+
+/-- The flag under the chain: a CPU that has set its lock's flag
+and holds the lock's chain, through the whole of turnstile_block,
+finds the flag set. The part of waiters_flagged that needs no
+queue: the thread is enrolled from 39 on. -/
+def FlagUnderChain {n : Nat} (s : Sys n) : Prop :=
+  ∀ c : Fin n, ((31 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 33) ∨
+      (37 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 218)) →
+    s.g "waiters" ((s.cpu c).l "l") = 1
 
 /-- A CPU never waits for a chain it holds. -/
 def NoSelfWait {n : Nat} (s : Sys n) : Prop :=

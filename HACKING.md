@@ -1679,12 +1679,14 @@ Then one Bool of an instruction and its pc (`okN`: it writes none of
 the words the invariant reads, and each step it can make passes
 `carryOK` with nothing excepted and gains its CPU no role), one
 lemma (`neutral_step`) and one `decide +kernel` over the listing
-(`tbl`): 301 of 351 instructions. The other 50 are a case each, a
+(`tbl`): 299 of 351 instructions. The other 52 are a case each, a
 dozen lines at most: the script writes the check of each such step
 with the excepted clauses listed by name in its docstring, which is
 the list of what the case must prove, and `Inv.wr` takes the check
-and leaves those as the goal. 26 clauses, 351 instructions, 1300
+and leaves those as the goal. 27 clauses, 351 instructions, 1370
 lines of which 270 are the chain lock's four lemmas; 14 s to build.
+A clause added afterwards (`flagOuter`, a sixth word read) cost two
+new cases, one argument more to the frame lemma and nothing else.
 The same script hands the clauses to the simulator
 (`lendlock_sim.py inv`), each fact a Python lambda beside the Lean
 one, so a clause is run before it is proved and the two readings

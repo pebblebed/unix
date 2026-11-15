@@ -152,6 +152,7 @@ PY = {
     'xNe':      lambda g, c, me: c('x') != c('l'),
     'chDrop':   lambda g, c, me: c('ch') == c('x'),
     'chOwn':    lambda g, c, me: c('ch') == c('l'),
+    'flagOuter': lambda g, c, me: g('waiters', c('l')) == 1,
 }
 
 # ---- the roles (lendlock_inv.lean's, by hand; `roles_text` checks) ---
@@ -217,7 +218,7 @@ def check_inv(s, n, CL, stats=None):
 
 # ---- which clauses a step carries -----------------------------------
 
-FIVE = ('owner', 'below', 'current', 'lk_owner', 'lk_next')
+SIX = ('owner', 'below', 'current', 'waiters', 'lk_owner', 'lk_next')
 
 def excepted(CL, p, q, x, w):
     """Indices of the clauses `Cl.ok p q x w` refuses."""
@@ -239,7 +240,7 @@ def roles_ok(p, q, x):
 
 def neutral(CL, p, ins):
     x, w = idef(ins), iwref(ins)
-    if w in FIVE: return False
+    if w in SIX: return False
     return all(not excepted(CL, p, q, x, None) and roles_ok(p, q, x) for q in succs(p, ins))
 
 # ---- the Lean ---------------------------------------------------------

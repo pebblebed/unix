@@ -17,6 +17,9 @@ state, and what it gives of the emitted text (PLAN.md, "G8a"):
 * `chain_exclusive`, `two_chains`, `no_self_wait`: the chain locks.
   One holder to a chain; a CPU holds two at most, one of them its
   own lock's; a CPU that waits for a chain it holds is not served.
+* `flag_under_chain`: the lock's flag is set from the blocker's
+  second compare-and-swap to the end of turnstile_block's chain
+  section.
 
 These are theorems of the 351 instructions turnstile.c is printed
 from. What is NOT here, and is still only checked on executions
@@ -28,11 +31,11 @@ needs the queue's lists first (lendlock_inv.lean's header).
 The method is HACKING.md's "Slow step theorems". The clauses are
 data (concurrency/lendlock_data.lean, written by
 concurrency/lendlock_regen.py). An instruction that writes none of
-the five words the invariant reads, and whose step carries every
+the six words the invariant reads, and whose step carries every
 clause and gains its CPU no role, keeps the invariant for that
 reason alone: `okN`, a Bool of the instruction and its pc,
 `neutral_step`, and `tbl`, the kernel's run of the check over the
-listing. 301 of the 351 instructions pass. The other 50
+listing. 299 of the 351 instructions pass. The other 52
 (`namedPcs`) have a case each: the kernel's check of the clauses
 the step carries (`ck_p_q`) and the excepted clauses by hand.
 
@@ -329,11 +332,14 @@ theorem Chains.serve (h : Chains s) (k : Fin n) (c' : Cpu) (g' : Store) (b : Nat
 
 /-- A CPU's clauses across a write that leaves alone the owner words
 that name its thread, the `below` words of the locks it owns and its
-own `current` word. -/
+own `current` word, and the flag of its lock while it holds the
+lock's chain in the block path. -/
 theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
     (ho : ∀ y, g' "owner" y = c.id + 1 ↔ g "owner" y = c.id + 1)
     (hb : ∀ y, g "owner" y = c.id + 1 → g' "below" y = g "below" y)
-    (hc : g' "current" c.id = g "current" c.id) : CpuOK g' c where
+    (hc : g' "current" c.id = g "current" c.id)
+    (hw : ((31 ≤ c.pc ∧ c.pc ≤ 33) ∨ (37 ≤ c.pc ∧ c.pc ≤ 218)) →
+      g' "waiters" (c.l "l") = g "waiters" (c.l "l")) : CpuOK g' c where
   dead := h.dead
   cur := fun hp => by rw [hc]; exact h.cur hp
   meId := h.meId
@@ -367,12 +373,13 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
   xNe := h.xNe
   chDrop := h.chDrop
   chOwn := h.chOwn
+  flagOuter := fun hp => by rw [hw hp]; exact h.flagOuter hp
 
-/-- The clauses read three arrays of the store and no more. -/
+/-- The clauses read four arrays of the store and no more. -/
 theorem CpuOK.congr_g {g g' : Store} {c : Cpu} (h : CpuOK g c)
     (ho : g' "owner" = g "owner") (hb : g' "below" = g "below")
-    (hc : g' "current" = g "current") : CpuOK g' c :=
-  h.frame (fun y => by rw [ho]) (fun y _ => by rw [hb]) (by rw [hc])
+    (hc : g' "current" = g "current") (hw : g' "waiters" = g "waiters") : CpuOK g' c :=
+  h.frame (fun y => by rw [ho]) (fun y _ => by rw [hb]) (by rw [hc]) (fun _ => by rw [hw])
 
 /-! ## Assembling a step -/
 
@@ -452,12 +459,12 @@ theorem Inv.loc (h : Inv s) (k : Fin n) (c' : Cpu) {p q : Nat} {x : Option Strin
 
 /-! ## The table -/
 
-/-- The instruction at `p` writes none of the five words the
+/-- The instruction at `p` writes none of the six words the
 invariant reads, and each step it can make carries every clause and
 gains its CPU no role. -/
 def okN (p : Nat) (ins : Instr) : Bool :=
   ins.plain && ins.keepsW "owner" && ins.keepsW "below" && ins.keepsW "current" &&
-  ins.keepsW "lk_owner" && ins.keepsW "lk_next" &&
+  ins.keepsW "waiters" && ins.keepsW "lk_owner" && ins.keepsW "lk_next" &&
   (ins.nextPcs p).all fun q => carryOK p q ins.def? none [] 0 cpuCl && rolesOK p q ins.def?
 
 /-- An instruction that passes keeps the invariant. -/
@@ -465,7 +472,7 @@ theorem neutral_step {k : Fin n} {v : Nat} {ins : Instr} (h : Inv s)
     (hi : prog[(s.cpu k).pc]? = some ins) (hx : okN (s.cpu k).pc ins = true) :
     Inv (step prog s k v) := by
   simp only [okN, Bool.and_eq_true, List.all_eq_true] at hx
-  obtain ⟨⟨⟨⟨⟨⟨hpl, k1⟩, k2⟩, k3⟩, k4⟩, k5⟩, hq⟩ := hx
+  obtain ⟨⟨⟨⟨⟨⟨⟨hpl, k1⟩, k2⟩, k3⟩, k6⟩, k4⟩, k5⟩, hq⟩ := hx
   rw [step_plain hi hpl]
   obtain ⟨c1, c2⟩ := hq _ (Wait.exec_pc_mem s.g (s.cpu k) v ins)
   have hl := exec_frame s.g (s.cpu k) v ins
@@ -473,9 +480,10 @@ theorem neutral_step {k : Fin n} {v : Nat} {ins : Instr} (h : Inv s)
   obtain ⟨r1, r2, r3⟩ := rolesOK_sound hl hid c2
   refine h.mk' k _ _ hid
     ((CpuOK.carry c1 (h.cpu k) rfl rfl (fun _ _ => rfl) hl hid trivial).congr_g
-      (exec_keepsW k1 _ _ _) (exec_keepsW k2 _ _ _) (exec_keepsW k3 _ _ _))
+      (exec_keepsW k1 _ _ _) (exec_keepsW k2 _ _ _) (exec_keepsW k3 _ _ _)
+      (exec_keepsW k6 _ _ _))
     (fun c _ => (h.cpu c).congr_g (exec_keepsW k1 _ _ _) (exec_keepsW k2 _ _ _)
-      (exec_keepsW k3 _ _ _))
+      (exec_keepsW k3 _ _ _) (exec_keepsW k6 _ _ _))
     (h.chains.keep k _ _ (fun b => ⟨by rw [exec_keepsW k4], by rw [exec_keepsW k5]⟩) r1 r2
       (fun hf => ?_))
   obtain ⟨a, b, c⟩ := r3 hf
@@ -485,7 +493,7 @@ theorem neutral_step {k : Fin n} {v : Nat} {ins : Instr} (h : Inv s)
 def progL : { L : List Instr // prog = L } := ⟨_, prog_eq⟩
 
 set_option maxRecDepth 100000 in
-/-- **The table.** Every instruction but the fifty of `namedPcs`
+/-- **The table.** Every instruction but the 52 of `namedPcs`
 passes `okN`. -/
 theorem tbl : allPcs progL.1 351 (fun p => namedPcs.contains p) okN = true := by
   decide +kernel
@@ -538,15 +546,20 @@ macro "kf " hp:ident : tactic => `(tactic| (
   have f_xNe := (h.cpu k).xNe
   have f_chDrop := (h.cpu k).chDrop
   have f_chOwn := (h.cpu k).chOwn
+  have f_flagOuter := (h.cpu k).flagOuter
   cut_simp [$hp:ident] at f_dead f_cur f_meId f_selfId f_lChosen f_lRange f_lAbove f_topOwned
   cut_simp [$hp:ident] at f_topPos f_wonA f_wonB f_pushed f_gave f_relL f_ownsA f_ownsB f_ownsC
-  cut_simp [$hp:ident] at f_nbOK f_chB f_chHop f_hopNe f_xNe f_chDrop f_chOwn))
+  cut_simp [$hp:ident] at f_nbOK f_chB f_chHop f_hopNe f_xNe f_chDrop f_chOwn f_flagOuter))
 
 /-- The excepted clauses, each in its own words. -/
 macro "obs" : tactic => `(tactic| simp only [Obls, ob_dead, ob_cur, ob_meId, ob_selfId,
   ob_lChosen, ob_lRange, ob_lAbove, ob_topB, ob_topOwned, ob_topPos, ob_wonA, ob_wonB,
   ob_pushed, ob_gave, ob_relL, ob_ownsA, ob_ownsB, ob_ownsC, ob_stackOK, ob_nbOK, ob_chB,
-  ob_chHop, ob_hopNe, ob_xNe, ob_chDrop, ob_chOwn])
+  ob_chHop, ob_hopNe, ob_xNe, ob_chDrop, ob_chOwn, ob_flagOuter])
+
+/-- A range of the tickets' at a numeral pc, decided. -/
+macro "rp0" : tactic => `(tactic| simp [waitP, freshP])
+macro "rp " hp:ident : tactic => `(tactic| simp [waitP, freshP, $hp:ident])
 
 set_option hygiene false in
 /-- A step that writes no word and gains no role, nothing excepted or
@@ -560,7 +573,7 @@ theorem step_0 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 0) :
   step_simp hp prog_eq
   refine h.wr k _ _ ck_0_1 rk_0_1 hp rfl (by frame_g) (by frame_l) rfl (by simp) (by simp)
     (fun c hck => (h.cpu c).frame (fun y => by simp [Store.set_def])
-      (fun y _ => by simp [Store.set_def]) ?_) ?_
+      (fun y _ => by simp [Store.set_def]) ?_ (fun _ => by simp [Store.set_def])) ?_
   · have : (s.cpu c).id ≠ (s.cpu k).id := by
       rw [h.ids c, h.ids k]; exact fun e => hck (Fin.ext e)
     simp [Store.set_def, this]
@@ -622,7 +635,8 @@ macro "cas_k " hp:ident ck:ident rk:ident : tactic => `(tactic| (
     simp only [h0, ↓reduceIte]
     refine h.wr k _ _ $ck $rk $hp rfl (by frame_g) (by frame_l) rfl (by simp) (by simp)
       (fun c hck => (h.cpu c).frame (fun y => ?_) (fun y _ => by simp [Store.set_def])
-        (by simp [Store.set_def])) ?_
+        (by simp [Store.set_def])
+      (fun _ => by simp [Store.set_def])) ?_
     · have hne : (s.cpu k).id + 1 ≠ (s.cpu c).id + 1 := by
         rw [h.ids c, hidk]; exact fun e => hck (Fin.ext (by omega))
       by_cases e : y = (s.cpu k).l "l"
@@ -790,6 +804,33 @@ theorem step_234 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 234) :
   simp only [upd_apply]
   simpa using ⟨a, b, c⟩
 
+/-! ### The flag's two writes -/
+
+theorem step_30 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 30) :
+    Inv (step prog s k v) := by
+  step_simp hp prog_eq
+  refine h.wr k _ _ ck_30_31 rk_30_31 hp rfl (by frame_g) (by frame_l) rfl (by simp) (by simp)
+    (fun c hck => (h.cpu c).frame (fun y => by simp [Store.set_def])
+      (fun y _ => by simp [Store.set_def]) (by simp [Store.set_def]) (fun hr => ?_)) ?_
+  · have := (h.cpu c).flagOuter hr
+    by_cases e : (s.cpu c).l "l" = (s.cpu k).l "l"
+    · simp [Store.set_def, e, ← this]
+    · simp [Store.set_def, e]
+  · obs; simp [Store.set_def, upd_apply]
+
+/-- The release's clear. No CPU in the block path of the same lock
+reads it: that CPU and the releaser would hold one chain. -/
+theorem step_341 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 341) :
+    Inv (step prog s k v) := by
+  have hrel : Holds (s.cpu k) ((s.cpu k).l "l") := Or.inl ⟨Or.inr (by rw [hp]; decide), rfl⟩
+  step_simp hp prog_eq
+  refine h.wr k _ _ ck_341_342 rk_341_342 hp rfl (by frame_g) (by frame_l) rfl (by simp)
+    (by simp) (fun c hck => (h.cpu c).frame (fun y => by simp [Store.set_def])
+      (fun y _ => by simp [Store.set_def]) (by simp [Store.set_def]) (fun hr => ?_)) trivial
+  have e : (s.cpu c).l "l" ≠ (s.cpu k).l "l" := fun e =>
+    hck (h.chains.one c k _ (Or.inl ⟨Or.inl (by unfold outerP; omega), e.symm⟩) hrel)
+  simp [Store.set_def, e]
+
 /-! ### The stack's three writes -/
 
 theorem step_226 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 226) :
@@ -799,7 +840,8 @@ theorem step_226 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 226) :
   step_simp hp prog_eq
   refine h.wr k _ _ ck_226_227 rk_226_227 hp rfl (by frame_g) (by frame_l) rfl (by simp)
     (by simp) (fun c hck => (h.cpu c).frame (fun y => by simp [Store.set_def])
-      (fun y hy => ?_) (by simp [Store.set_def])) ?_
+      (fun y hy => ?_) (by simp [Store.set_def])
+      (fun _ => by simp [Store.set_def])) ?_
   · have e : y ≠ (s.cpu k).l "l" := by
       intro e; rw [e, f_wonA, h.ids c, hidk] at hy
       exact hck (Fin.ext (by omega))
@@ -838,7 +880,8 @@ theorem step_235 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 235) :
   step_simp hp prog_eq
   refine h.wr k _ _ ck_235_236 rk_235_236 hp rfl (by frame_g) (by frame_l) rfl (by simp)
     (by simp) (fun c hck => (h.cpu c).frame (fun y => ?_)
-      (fun y _ => by simp [Store.set_def]) (by simp [Store.set_def])) ?_
+      (fun y _ => by simp [Store.set_def]) (by simp [Store.set_def])
+      (fun _ => by simp [Store.set_def])) ?_
   · have hne : (s.cpu k).id + 1 ≠ (s.cpu c).id + 1 := by
       rw [h.ids c, hidk]; exact fun e => hck (Fin.ext (by omega))
     by_cases e : y = (s.cpu k).l "l"
@@ -903,10 +946,11 @@ macro "draw_k " hp:ident ck:ident nm:str : tactic => `(tactic| (
   refine h.mk' k _ _ rfl
     (CpuOK.carry $ck (h.cpu k) $hp rfl (by frame_g) (by frame_l) rfl trivial)
     (fun c _ => (h.cpu c).frame (fun y => by simp [Store.set_def])
-      (fun y _ => by simp [Store.set_def]) (by simp [Store.set_def]))
+      (fun y _ => by simp [Store.set_def]) (by simp [Store.set_def])
+      (fun _ => by simp [Store.set_def]))
     (h.chains.draw k _ _ ((s.cpu k).l $nm) (fun x => by simp [Store.set_def])
       (fun x => by by_cases e : x = (s.cpu k).l $nm <;> simp [Store.set_def, e])
-      (by simp [waitP, freshP, $hp:ident]) (by simp [waitP, freshP])
+      (by simp [waitP, freshP, $hp:ident]) (by rp0)
       (by simp [Holds, outerP, relP, hopNewP, hopOldP, $hp:ident, upd_apply])
       (by simp [wch, hopP, waitP, freshP, upd_apply]) (by simp [upd_apply]))))
 
@@ -976,7 +1020,7 @@ theorem step_26 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 26) :
     refine h.mk' k _ _ rfl
       (CpuOK.carry ck_26_30 (h.cpu k) hp rfl (fun _ _ => rfl) (by frame_l) rfl trivial)
       (fun c _ => h.cpu c)
-      (h.chains.enter k _ (by simp [waitP, freshP, hp]) (by simp [waitP, freshP, hp]) hsv (by simp [waitP, freshP]) (by simp [waitP, freshP])
+      (h.chains.enter k _ (by rp hp) (by rp hp) hsv (by rp0) (by rp0)
         (fun x hx => Or.inr ?_))
     simp [Holds, outerP, relP, hopNewP, hopOldP] at hx
     simp [wch, hopP, waitP, freshP, hp, hx, f_chB]
@@ -991,7 +1035,7 @@ theorem step_244 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 244) :
     refine h.mk' k _ _ rfl
       (CpuOK.carry ck_244_248 (h.cpu k) hp rfl (fun _ _ => rfl) (by frame_l) rfl trivial)
       (fun c _ => h.cpu c)
-      (h.chains.enter k _ (by simp [waitP, freshP, hp]) (by simp [waitP, freshP, hp]) hsv (by simp [waitP, freshP]) (by simp [waitP, freshP])
+      (h.chains.enter k _ (by rp hp) (by rp hp) hsv (by rp0) (by rp0)
         (fun x hx => Or.inr ?_))
     simp [Holds, outerP, relP, hopNewP, hopOldP] at hx
     simp [wch, hopP, waitP, freshP, hp, hx, f_chB]
@@ -1002,19 +1046,20 @@ the chain it holds, its ticket would not have come up. -/
 theorem step_172 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 172) :
     Inv (step prog s k v) := by
   kf hp
-  have hwc : wch (s.cpu k) = (s.cpu k).l "l2" := by simp [wch, hopP, waitP, freshP, hp, f_chHop]
+  have hwc : wch (s.cpu k) = (s.cpu k).l "l2" := by
+    simp [wch, hopP, waitP, freshP, hp, f_chHop]
   have hout : Holds (s.cpu k) ((s.cpu k).l "l") := Or.inl ⟨Or.inl (by rw [hp]; decide), rfl⟩
   step_simp hp prog_eq
   split <;> rename_i hc
   · loc_k hp ck_172_173 rk_172_173
   · have hsv : (s.cpu k).l "sv" = (s.cpu k).l "tk" := by simpa using hc
     have hne : (s.cpu k).l "l2" ≠ (s.cpu k).l "l" := fun e =>
-      h.chains.tkNot k k _ hout (by simp [waitP, freshP, hp]) (hwc.trans e)
-        (by rw [← e, ← hwc]; exact served h k (by simp [waitP, freshP, hp]) (by simp [waitP, freshP, hp]) hsv)
+      h.chains.tkNot k k _ hout (by rp hp) (hwc.trans e)
+        (by rw [← e, ← hwc]; exact served h k (by rp hp) (by rp hp) hsv)
     refine h.mk' k _ _ rfl
       (CpuOK.carry ck_172_176 (h.cpu k) hp rfl (fun _ _ => rfl) (by frame_l) rfl ?_)
       (fun c _ => h.cpu c)
-      (h.chains.enter k _ (by simp [waitP, freshP, hp]) (by simp [waitP, freshP, hp]) hsv (by simp [waitP, freshP]) (by simp [waitP, freshP])
+      (h.chains.enter k _ (by rp hp) (by rp hp) hsv (by rp0) (by rp0)
         (fun x hx => ?_))
     · obs; exact ⟨fun _ => hne, trivial⟩
     · simp [Holds, outerP, relP, hopNewP, hopOldP] at hx
@@ -1031,10 +1076,11 @@ macro "serve_k " hp:ident ck:ident nm:str : tactic => `(tactic| (
   refine h.mk' k _ _ rfl
     (CpuOK.carry $ck (h.cpu k) $hp rfl (by frame_g) (by frame_l) rfl trivial)
     (fun c _ => (h.cpu c).frame (fun y => by simp [Store.set_def])
-      (fun y _ => by simp [Store.set_def]) (by simp [Store.set_def]))
+      (fun y _ => by simp [Store.set_def]) (by simp [Store.set_def])
+      (fun _ => by simp [Store.set_def]))
     (h.chains.serve k _ _ ((s.cpu k).l $nm)
       (fun x => by by_cases e : x = (s.cpu k).l $nm <;> simp [Store.set_def, e])
-      (fun x => by simp [Store.set_def]) ?_ (by simp [waitP, freshP]) (by simp [waitP, freshP]) ?_)))
+      (fun x => by simp [Store.set_def]) ?_ (by rp0) (by rp0) ?_)))
 
 theorem step_33 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 33) :
     Inv (step prog s k v) := by
@@ -1064,7 +1110,8 @@ theorem step_90 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 90) :
   · exact Or.inr (Or.inr ⟨by rw [hp]; decide, f_xNe, f_chDrop⟩)
   · intro x hx
     simp [Holds, outerP, relP, hopNewP, hopOldP, upd_apply] at hx
-    exact ⟨Or.inl ⟨Or.inl (by rw [hp]; decide), hx⟩, by rw [hx, f_chDrop]; exact Ne.symm f_xNe⟩
+    exact ⟨Or.inl ⟨Or.inl (by rw [hp]; decide), hx⟩,
+      by rw [hx, f_chDrop]; exact Ne.symm f_xNe⟩
 
 theorem step_162 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 162) :
     Inv (step prog s k v) := by
@@ -1073,7 +1120,8 @@ theorem step_162 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 162) :
   · exact Or.inr (Or.inr ⟨by rw [hp]; decide, f_xNe, f_chDrop⟩)
   · intro x hx
     simp [Holds, outerP, relP, hopNewP, hopOldP, upd_apply] at hx
-    exact ⟨Or.inl ⟨Or.inl (by rw [hp]; decide), hx⟩, by rw [hx, f_chDrop]; exact Ne.symm f_xNe⟩
+    exact ⟨Or.inl ⟨Or.inl (by rw [hp]; decide), hx⟩,
+      by rw [hx, f_chDrop]; exact Ne.symm f_xNe⟩
 
 theorem step_179 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 179) :
     Inv (step prog s k v) := by
@@ -1082,7 +1130,8 @@ theorem step_179 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 179) :
   · exact Or.inr (Or.inl ⟨by rw [hp]; decide, f_chHop⟩)
   · intro x hx
     simp [Holds, outerP, relP, hopNewP, hopOldP, upd_apply] at hx
-    exact ⟨Or.inl ⟨Or.inl (by rw [hp]; decide), hx⟩, by rw [hx, f_chHop]; exact Ne.symm f_hopNe⟩
+    exact ⟨Or.inl ⟨Or.inl (by rw [hp]; decide), hx⟩,
+      by rw [hx, f_chHop]; exact Ne.symm f_hopNe⟩
 
 theorem step_186 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 186) :
     Inv (step prog s k v) := by
@@ -1091,7 +1140,8 @@ theorem step_186 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 186) :
   · exact Or.inr (Or.inl ⟨by rw [hp]; decide, f_chHop⟩)
   · intro x hx
     simp [Holds, outerP, relP, hopNewP, hopOldP, upd_apply] at hx
-    exact ⟨Or.inl ⟨Or.inl (by rw [hp]; decide), hx⟩, by rw [hx, f_chHop]; exact Ne.symm f_hopNe⟩
+    exact ⟨Or.inl ⟨Or.inl (by rw [hp]; decide), hx⟩,
+      by rw [hx, f_chHop]; exact Ne.symm f_hopNe⟩
 
 /-! ### The walk's two assignments of `x` -/
 
@@ -1101,7 +1151,7 @@ theorem step_81 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 81) :
   refine h.mk' k _ _ rfl
     (CpuOK.carry ck_81_82 (h.cpu k) hp rfl (fun _ _ => rfl) (by frame_l) rfl trivial)
     (fun c _ => h.cpu c)
-    (h.chains.keep k _ _ (fun b => ⟨rfl, rfl⟩) (fun b hb => ?_) (by simp [waitP, freshP]) (by simp [waitP, freshP]))
+    (h.chains.keep k _ _ (fun b => ⟨rfl, rfl⟩) (fun b hb => ?_) (by rp0) (by rp0))
   simp [Holds, outerP, relP, hopNewP, hopOldP, upd_apply] at hb
   exact Or.inl ⟨Or.inl (by rw [hp]; decide), hb⟩
 
@@ -1111,7 +1161,7 @@ theorem step_213 (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 213) :
   refine h.mk' k _ _ rfl
     (CpuOK.carry ck_213_214 (h.cpu k) hp rfl (fun _ _ => rfl) (by frame_l) rfl trivial)
     (fun c _ => h.cpu c)
-    (h.chains.keep k _ _ (fun b => ⟨rfl, rfl⟩) (fun b hb => ?_) (by simp [waitP, freshP]) (by simp [waitP, freshP]))
+    (h.chains.keep k _ _ (fun b => ⟨rfl, rfl⟩) (fun b hb => ?_) (by rp0) (by rp0))
   simp [Holds, outerP, relP, hopNewP, hopOldP, upd_apply] at hb
   rcases hb with hb | hb
   · exact Or.inl ⟨Or.inl (by rw [hp]; decide), hb⟩
@@ -1139,7 +1189,7 @@ theorem named_step (h : Inv s) (k : Fin n) (v : Nat)
   rcases hx with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp |
     hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp |
     hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp |
-    hp | hp
+    hp | hp | hp | hp
   · exact step_0 h k v hp
   · exact step_8 h k v hp
   · exact step_9 h k v hp
@@ -1154,6 +1204,7 @@ theorem named_step (h : Inv s) (k : Fin n) (v : Nat)
   · exact step_25 h k v hp
   · exact step_26 h k v hp
   · exact step_28 h k v hp
+  · exact step_30 h k v hp
   · exact step_31 h k v hp
   · exact step_32 h k v hp
   · exact step_33 h k v hp
@@ -1188,6 +1239,7 @@ theorem named_step (h : Inv s) (k : Fin n) (v : Nat)
   · exact step_243 h k v hp
   · exact step_244 h k v hp
   · exact step_246 h k v hp
+  · exact step_341 h k v hp
   · exact step_343 h k v hp
   · exact step_345 h k v hp
 
@@ -1289,6 +1341,10 @@ theorem two_chains (_h : Reach prog (init n) s) : TwoChains s := by
     · exact Or.inl (e.trans a.symm)
     · exact Or.inr (e.trans a.symm)
 
+/-- **The flag under the chain.** -/
+theorem flag_under_chain (h : Reach prog (init n) s) : FlagUnderChain s :=
+  fun c hp => ((inv_reach h).cpu c).flagOuter hp
+
 /-- **No CPU is served a chain it holds.** -/
 theorem no_self_wait (h : Reach prog (init n) s) : NoSelfWait s :=
   fun c hw hh => (inv_reach h).chains.tkNot c c _ hh hw rfl
@@ -1310,5 +1366,8 @@ queue's (PLAN.md, "G8", (e)). -/
 
 /-- info: 'Concurrency.LendLock.owner_on_stack' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms owner_on_stack
+
+/-- info: 'Concurrency.LendLock.flag_under_chain' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms flag_under_chain
 
 end Concurrency.LendLock

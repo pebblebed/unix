@@ -107,11 +107,15 @@ exchange), release_by_owner, owner_on_stack (an owner word names a
 thread only while the lock is on that thread's stack of held locks,
 or just won), chain_exclusive (one holder to a chain lock, the
 walk's hops included), two_chains (a CPU holds two chain locks at
-most, one of them its own lock's) and no_self_wait (a CPU that
-waits for a chain it holds is not served). Not yet proved of it, and
+most, one of them its own lock's), no_self_wait (a CPU that waits
+for a chain it holds is not served) and flag_under_chain (the
+lock's flag is set from the blocker's second compare-and-swap to
+the end of turnstile_block's chain section: the half of
+waiters_flagged that reads no queue). Not yet proved of it, and
 checked on executions only (concurrency/lendlock_sim.py): the
 queue's lists, that the two chains ascend, a wake finds its thread
-BLOCKED, waiters_flagged, and the walk's statements. What follows in
+BLOCKED, waiters_flagged of a sleeper whose chain is dropped, and
+the walk's statements. What follows in
 this paragraph is
 the first family's, of the FIFO turnstile.c had until then, proof
 only now. The lock's chain, chosen by its class and within the

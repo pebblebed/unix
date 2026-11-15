@@ -183,12 +183,18 @@ def C_chOwn : Cl :=
    fun g g' c c' hg hl hid h => by
      simpa only [hl "ch" (by simp), hl "l" (by simp), hid] using h⟩
 
+def C_flagOuter : Cl :=
+  ⟨.pc (fun p => ((31 ≤ p ∧ p ≤ 33) ∨ (37 ≤ p ∧ p ≤ 218))) (fun _ => inferInstance), ["l"], ["waiters"],
+   fun g c => g "waiters" (c.l "l") = 1,
+   fun g g' c c' hg hl hid h => by
+     simpa only [hg "waiters" (by simp), hl "l" (by simp), hid] using h⟩
+
 def cpuCl : List Cl :=
   [C_dead, C_cur, C_meId, C_selfId, C_lChosen, C_lRange,
    C_lAbove, C_topB, C_topOwned, C_topPos, C_wonA, C_wonB,
    C_pushed, C_gave, C_relL, C_ownsA, C_ownsB, C_ownsC,
    C_stackOK, C_nbOK, C_chB, C_chHop, C_hopNe, C_xNe,
-   C_chDrop, C_chOwn]
+   C_chDrop, C_chOwn, C_flagOuter]
 
 theorem ob_dead (g : Store) (c : Cpu) :
     OblAt g c cpuCl 0 = (((c.pc = 94 ∨ c.pc = 182)) → False) := rfl
@@ -268,6 +274,9 @@ theorem ob_chDrop (g : Store) (c : Cpu) :
 theorem ob_chOwn (g : Store) (c : Cpu) :
     OblAt g c cpuCl 25 = (((216 ≤ c.pc ∧ c.pc ≤ 218)) → c.l "ch" = c.l "l") := rfl
 
+theorem ob_flagOuter (g : Store) (c : Cpu) :
+    OblAt g c cpuCl 26 = ((((31 ≤ c.pc ∧ c.pc ≤ 33) ∨ (37 ≤ c.pc ∧ c.pc ≤ 218))) → g "waiters" (c.l "l") = 1) := rfl
+
 theorem CpuOK.all {g : Store} {c : Cpu} (h : CpuOK g c) : AllCl g c cpuCl :=
   ⟨h.dead,
    h.cur,
@@ -295,6 +304,7 @@ theorem CpuOK.all {g : Store} {c : Cpu} (h : CpuOK g c) : AllCl g c cpuCl :=
    h.xNe,
    h.chDrop,
    h.chOwn,
+   h.flagOuter,
    trivial⟩
 
 theorem CpuOK.of_all {g : Store} {c : Cpu} (h : AllCl g c cpuCl) : CpuOK g c := by
@@ -323,7 +333,8 @@ theorem CpuOK.of_all {g : Store} {c : Cpu} (h : AllCl g c cpuCl) : CpuOK g c := 
     a22,
     a23,
     a24,
-    a25, _⟩ := h
+    a25,
+    a26, _⟩ := h
   exact ⟨a0,
     a1,
     a2,
@@ -349,7 +360,8 @@ theorem CpuOK.of_all {g : Store} {c : Cpu} (h : AllCl g c cpuCl) : CpuOK g c := 
     a22,
     a23,
     a24,
-    a25⟩
+    a25,
+    a26⟩
 
 /-- The clauses a step cannot change are carried; the ones excepted
 are what is left to prove. -/
@@ -489,6 +501,12 @@ theorem ck_26_30 : carryOK 26 30 none none [] 0 cpuCl = true := by
 /-- 28 to 29; excepted: none. -/
 theorem ck_28_29 : carryOK 28 29 (some "sv") none [] 0 cpuCl = true := by
   decide +kernel
+
+/-- 30 to 31; excepted: flagOuter. -/
+theorem ck_30_31 : carryOK 30 31 (some "_") (some "waiters") [26] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_30_31 : rolesOK 30 31 (some "_") = true := by decide +kernel
 
 /-- 31 to 32; excepted: topOwned, wonB, ownsB, ownsC, stackOK. -/
 theorem ck_31_32 : carryOK 31 32 (some "old") (some "owner") [8, 11, 16, 17, 18] 0 cpuCl = true := by
@@ -706,6 +724,12 @@ theorem ck_244_248 : carryOK 244 248 none none [] 0 cpuCl = true := by
 theorem ck_246_247 : carryOK 246 247 (some "sv") none [] 0 cpuCl = true := by
   decide +kernel
 
+/-- 341 to 342; excepted: none. -/
+theorem ck_341_342 : carryOK 341 342 (some "_") (some "waiters") [] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_341_342 : rolesOK 341 342 (some "_") = true := by decide +kernel
+
 /-- 343 to 344; excepted: none. -/
 theorem ck_343_344 : carryOK 343 344 (some "_") (some "lk_owner") [] 0 cpuCl = true := by
   decide +kernel
@@ -722,8 +746,8 @@ theorem rk_345_346 : rolesOK 345 346 (some "top") = true := by decide +kernel
 concurrency/lendlock_step.lean. -/
 def namedPcs : List Nat :=
   [0, 8, 9, 10, 11, 12, 13, 14, 15, 22, 24, 25, 26, 28,
-   31, 32, 33, 37, 81, 88, 89, 90, 94, 160, 161, 162, 168, 170,
-   171, 172, 174, 179, 182, 186, 213, 215, 218, 226, 227, 231, 233, 234,
-   235, 240, 242, 243, 244, 246, 343, 345]
+   30, 31, 32, 33, 37, 81, 88, 89, 90, 94, 160, 161, 162, 168,
+   170, 171, 172, 174, 179, 182, 186, 213, 215, 218, 226, 227, 231, 233,
+   234, 235, 240, 242, 243, 244, 246, 341, 343, 345]
 
 end Concurrency.LendLock
