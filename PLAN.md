@@ -2367,6 +2367,22 @@ answers a vnode with a reference for the caller, which
 fscontext.lean proves of them in its own program); that calls.c's
 vn_resolve is resolve and its vnode or NULL; that the tests and the
 uses touch no count (the prims headers).
+(c23, larger model; cut 2026-11-15 as what c22 owes of the owner's
+order, "then the vnode side of the call layer") sys_getcwd joined.
+First the lemma model/ has not: a plain store to a word that no
+instruction of the program loads or compare-and-swaps can be erased
+(the program with those stores as ghosts reaches, under x86-TSO, the
+same states off those words), stated once in model/ so that
+ReachT_storeFree's consequences carry to a program whose only plain
+stores are of that kind. Then sys_getcwd into files/calls_vn.lean's
+family with vfs_path_of a choice, as its text already passed the
+table's check, the other calls' x86-TSO forms kept (a second program
+for getcwd alone if the lemma does not go). Then, if it goes as g7
+did, vfs_path_of's loop of vfs_step as an operation of vnode.lean's
+test, so that getcwd's use is no longer a choice that touches
+nothing. Say what is left. Not in this grain: the join of the three
+modules in one program (c22's second owed item), the owner's to
+order.
 (X14, smaller model; taken, 2026-11-15; the owner's order of
 2026-11-14, "the
 dispatcher and calls_fd_tab by the build method": c21 did the
