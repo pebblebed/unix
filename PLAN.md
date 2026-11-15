@@ -5651,6 +5651,7 @@ MAP_FIXED only inside the caller's own reservations. The grains go
 in n1a's order as slots free: n1b, n1c and n1e first (a Go program
 starts), n1f (the Go runtime in the gate), n1d (epoll and eventfd,
 larger model), n1g, n1h, n1i (larger model), n1j, n1k.
+(n1b, smaller model; taken, 2026-11-15)
 (X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
 2026-11-15; closed, 2026-11-15, with (iii) stopped: below) The first
 cut of X12, three changes and then the bound. (i) A callout's
