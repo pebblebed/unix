@@ -6078,8 +6078,9 @@ THREADS_MAX. scheduler/whole2*.lean's program and its liveness
 passes the theorem names), SCHED_MAX n and PASS_MAX n restated,
 INTR_OFF_MAX n at n = 4 before and after. On whole2's simulators
 first. DRAIN_BATCH a named constant whose value the grain proposes.
-(X12c, larger model; the same order, second half; after X12b, or
-beside it when a larger-model slot is free) The callout list's walk
+(X12c, larger model; taken, 2026-11-15; the same order, second half;
+after X12b, or beside it when a larger-model slot is free) The
+callout list's walk
 unmasked between batches: callout_run_due and callout_set's walk do
 a fixed number of links masked and under the lock, then release,
 unmask and come back; CALLOUT_SECTION_MAX without CALLOUTS_MAX.
