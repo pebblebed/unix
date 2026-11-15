@@ -5365,7 +5365,7 @@ drain in batches and the callout walk's unmasking (the rest of X12).
 many pollfds as RLIMIT_NOFILE where POLL_MAX_FDS is 64 and the
 scratch area 512 bytes; EINVAL above the limit as the reference
 kernel answers; a failing line of the differential test first.
-(v6a, smaller model; the owner's ruling (2)) The slot arena as a
+(v6a, smaller model; the owner's ruling (2); taken, 2026-11-15) The slot arena as a
 module of its own, not yet wired: a fixed stretch cut into equal
 slots, the free slots on a list through an index array, by
 imitation of threads/thread_alloc.lean's cache; alloc a pop, free a
