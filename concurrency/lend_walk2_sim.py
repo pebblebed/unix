@@ -70,9 +70,18 @@
 #     n=4 stall=0.01, seed 2103, step 76913, a walker at 137 that has
 #     let go of the lock's chain and not yet raised.
 #   - E1's invariant (failures `X.<clause>`, `X1:`; the comment above
-#     check_e1inv; lend_walk2_exact.lean's `Exact`): not proved,
-#     checked. On by default; `e1inv` forces it on with `noepoch`,
-#     where it fails (800 n=4 stall=0.01 deep hold=1 noepoch e1inv).
+#     check_e1inv; lend_walk2_exact.lean's `Ex`, lend_walk2_warr.lean's
+#     `Xa`): proved, 2026-11-15, of every thread no waive has taken a
+#     loan from since it enrolled (`waived`; the comment above
+#     waive_step), and checked here of those threads. E1 as first
+#     stated, of every thread, is FALSE of the walk: `waive` and
+#     `waive=owed` run a schedule, not random runs, on which a waive
+#     (109) takes a loan from a thread already queued at its level (the
+#     comment above waive_schedule). The random runs never reach it:
+#     `e1_waived` counts the states with a queued thread that is
+#     waived, and reads 0 in every batch below. On by default; `e1inv`
+#     forces it on with `noepoch`, where it fails (800 n=4 stall=0.01
+#     deep hold=1 noepoch e1inv).
 #   - (3) of PLAN.md's B1 w5 with the invariant it would be proved by
 #     (failures `U:`, `U.<clause>`; the comment above check_unlent): not
 #     proved, checked.
@@ -98,6 +107,7 @@
 #       [exact | exact=count] [drop=hopping | drop=raising |
 #       drop=counting] [hold=P] [keep | noepoch] [e1inv]
 #       [deep | deep=P] [win] [transit]
+#   python3 concurrency/lend_walk2_sim.py waive | waive=owed
 # `nolevel` turns the level clause off; `drop=` removes a window;
 # `probe` prints the excused states' windows. `exact` and its windows
 # are the comment above check_exact. `hold=P`: a walker that has let go
@@ -621,45 +631,64 @@ def check_hop(s, n, stats):
             raise Bad(f'H: lock {b} lends {g.get(("tepri", b), 0)} to {o}, queued on {g.get(("on", o), 0)} at '
                       f'{g.get(("tpri", o), 0)}, pcs {[c["pc"] for c in s["cpu"]]}')
 
-# (3) of PLAN.md's B1 w5, with the invariant it would be proved by
-# (not proved: checked here, failure `U:` or `U.<clause>`). A lock b
-# with a thread enrolled on it has a turnstile that lends, or a
-# releaser of b stands between its clear of the owner word and b's
-# chain lock, or a CPU holding b's chain is in a window: a blocker of b
-# not yet at its walk (33 to 58), a walk standing at b that has not
-# lent (59 to 122), a releaser of b that has not lent to the thread it
-# popped (192 to 242). The per-CPU clauses that close the windows:
+# (3) of PLAN.md's B1 w5, with its invariant (lend_walk2_lends.lean's
+# `Un`; failure `U:` or `U.<clause>`). A lock b with a thread enrolled
+# on it has a turnstile that lends, or a releaser of b stands between
+# its clear of the owner word and b's chain lock, or a CPU holding b's
+# chain is in a window (`un_win`): a blocker of b not yet at its walk
+# (33 to 58), a walk standing at b that has not lent (59 to 122), a
+# releaser of b that has not lent to the thread it popped (192 to 235
+# and 239 to 242: one whose lend is refused, 236, leaves the turnstile
+# lending). The per-CPU clauses that close the windows:
 #   busy   a blocker that lost the compare-and-swap under its chain
-#          (26 with old not 0, 33 to 60): its lock has an owner, or a
+#          (26 with old not 0, 33 to 164): its lock has an owner, or a
 #          releaser of it is clearing (that releaser cannot go on
 #          while the blocker holds the chain);
 #   clr    a walk that found neither owner nor inheritor (61 to 70 and,
 #          at its own lock, to 167): a releaser of that lock is
-#          clearing;
-#   hopc   a walk arrived at a hop (59 to 62, not its own lock): the
+#          clearing; `o62`: at 62 the owner was read as nobody;
+#   hop1,  a walk that has raised a sleeper of the next lock (163,
+#   hopc   164) and arrived there (59 to 62, not its own lock): the
 #          turnstile lends or a releaser is clearing;
-#   tpB    every level written is below NPRIO (so a scan that returns
-#          NPRIO found nobody enrolled).
+#   tpB    every level written is below NPRIO; `bq4`, `wPos`: the
+#          pop's best level is NPRIO while it has found nobody; so
+#   noEnr  a release whose pop found nobody (219 with wk 0) has no
+#          thread enrolled on its lock;
+#   wkPos  past the pop with a thread in hand, wk is a thread.
 def check_unlent(s, n, stats):
     g = s['g']; cpus = s['cpu']
     def clearing_of(b): return any(184 <= c['pc'] <= 191 and L(c, 'l') == b for c in cpus)
     for w in range(1, n + 1):
         if g.get(('tpri', w), 0) >= NPRIO: raise Bad('U.tpB')
     for c in cpus:
-        pc = c['pc']; x = L(c, 'x'); l = L(c, 'l'); o = L(c, 'o')
-        if (pc == 26 and L(c, 'old') != 0) or 33 <= pc <= 60:
-            if not (g.get(('owner', l), 0) or clearing_of(l)): raise Bad(f'U.busy at pc {pc}')
+        pc = c['pc']; x = L(c, 'x'); l = L(c, 'l'); o = L(c, 'o'); wk = L(c, 'wk')
+        def need(name, ok):
+            if not ok: raise Bad(f'U.{name} at pc {pc}')
+        if (pc == 26 and L(c, 'old') != 0) or 33 <= pc <= 164:
+            need('busy', g.get(('owner', l), 0) or clearing_of(l))
+        if pc == 62: need('o62', o == 0)
         if (61 <= pc <= 62 and o == 0 and x == l) or (63 <= pc <= 64 and o == 0) or 65 <= pc <= 67 \
                 or (pc == 70 and x == l) or (165 <= pc <= 167 and x == l and o == 0):
-            if not clearing_of(x): raise Bad(f'U.clr at pc {pc}')
-        if 59 <= pc <= 62 and x != l:
-            if not (g.get(('inh', x), 0) or clearing_of(x)): raise Bad(f'U.hopc at pc {pc}')
+            need('clr', clearing_of(x))
+        if 163 <= pc <= 164: need('hop1', g.get(('inh', L(c, 'l2')), 0) or clearing_of(L(c, 'l2')))
+        if 59 <= pc <= 62 and x != l: need('hopc', g.get(('inh', x), 0) or clearing_of(x))
+        if 217 <= pc <= 218 or 220 <= pc <= 253: need('wkPos', wk != 0)
+        if (204 <= pc <= 210 or 212 <= pc <= 216) and wk == 0: need('bq4', L(c, 'bq') == NPRIO)
+        if 205 <= pc <= 215: need('wPos', L(c, 'w') >= 1)
+        if pc == 219 and wk == 0: need('noEnr', not any(g.get(('on', w), 0) == l for w in range(1, n + 1)))
     for b in range(1, NLOCKS + 1):
         if not any(g.get(('on', w), 0) == b for w in range(1, n + 1)): continue
         if g.get(('inh', b), 0) or clearing_of(b): continue
-        if any(b in holds(c) and ((33 <= c['pc'] <= 58 and L(c, 'l') == b) or (59 <= c['pc'] <= 122 and L(c, 'x') == b)
-                                  or (192 <= c['pc'] <= 242 and L(c, 'l') == b)) for c in cpus): continue
+        if any(un_win(c, b) for c in cpus): continue
         raise Bad(f'U: lock {b} has threads enrolled and lends to nobody, pcs {[c["pc"] for c in cpus]}')
+    for c in cpus:                      # a window is inside b's chain section
+        for b in range(1, NLOCKS + 1):
+            if un_win(c, b) and b not in holds(c): raise Bad(f'U.held at pc {c["pc"]}')
+
+def un_win(c, b):                       # lend_walk2_lends.lean's `unWin`
+    pc = c['pc']; x = L(c, 'x'); l = L(c, 'l')
+    return (33 <= pc <= 58 and l == b) or (59 <= pc <= 122 and x == b and (x == l or pc <= 67 or 72 <= pc)) \
+        or ((192 <= pc <= 235 or 239 <= pc <= 242) and l == b)
 
 # exact (PLAN.md, B1's w9): no level better than something standing
 # warrants. Off unless `exact` (fails at the first excess) or
@@ -805,10 +834,10 @@ def check_exact(s, n, stats, st, k, pc, open_, seed):
         if 'exact' in OPTS and key[0] != ('E2' if TRANSIT else ''): raise Bad(msg)
 EXCESS, FIRST, FIRST_KEY, FIRST_END = [], {}, {}, {}
 
-# E1's invariant (PLAN.md, B1's w12; lend_walk2_exact.lean's `Exact`;
-# not proved: checked here at every step, failure `X.<clause>`). The
-# level a thread w is queued at, or is about to queue at, is
-# warranted: `warr(w, q)` is
+# E1's invariant (PLAN.md, B1's w12 and w13; lend_walk2_warr.lean's
+# `Xa`, proved; checked here at every step, failure `X.<clause>`). Of
+# a thread w that is not `waived`, the level it is queued at, or is
+# about to queue at, is warranted: `warr(w, q)` is
 #   q = base[w]; or a turnstile lends w the level q; or
 #   counting  a lender with t = w and p = q stands between its count
 #             and its turnstile's words (92, 93, 98, 121, 122, 241,
@@ -827,6 +856,21 @@ EXCESS, FIRST, FIRST_KEY, FIRST_END = [], {}, {}, {}
 # E1 is `queued` read with the two windows: a warrant is the base, a
 # turnstile's level, `counting`, or `hopping` with a turnstile that
 # lends w better than it is queued. `X1:` checks that reading.
+# Beside it, the clauses that make it inductive:
+#   pLtE     a walker about to lower a loan (97 to 99) has p < e;
+#   owed     a walker at 110 owes its count to a thread that is waived
+#            if it is enrolled;
+#   e0Le     a walker's reading of a count is not ahead of the count;
+#   passed   a walker past the comparison (156 to 162) holds the
+#            count of its thread;
+#   stands   a walker past its read of the lock its thread sleeps on
+#            (134 to 162, the thread still enrolled there), live for
+#            it (the count as it read it, the thread past its own
+#            count) and the thread not waived: the turnstile it lent
+#            at still lends to that thread, at the walker's level or
+#            better (`stands94`: and no walker stands at 94 there);
+#   hopn     the hop's invariant with its witness at 94 or from 99 on
+#            (lend_walk2_hopn.lean).
 def e1_hopping(s, w, q):
     g = s['g']
     return any(g.get(('inh', b), 0) == w and g.get(('tepri', b), 0) < q and c['pc'] >= 99 and hop_wit(s, c, b, w)
@@ -841,11 +885,47 @@ def e1_warr(s, w, q):
     return q == g.get(('base', w), 0) or any(g.get(('tepri', b), 0) == q for b in lends_to(g, w)) \
         or e1_counting(s, w, q) or e1_hopping(s, w, q)
 
+def read_e0(rp):                        # lend_walk2_epoch.lean's readE0
+    return rp == 263 or 133 <= rp <= 151 or 264 <= rp <= 266 or 156 <= rp <= 158 or rp == 162
+
+def raise_shape(s, c, o):               # past its read of the lock o sleeps on
+    pc = c['pc']; on_o = s['g'].get(('on', o), 0)
+    if L(c, 'o') != o or L(c, 'l2') != on_o: return False
+    if 134 <= pc <= 139 or 142 <= pc <= 150 or 156 <= pc <= 158 or pc == 162: return True
+    return pc == 151 and L(c, 'm') == L(c, 'l2')
+
+def live(s, c, o):                      # the count as c read it, and o has counted
+    k = s['cpu'][o - 1]
+    return L(c, 'e0') == s['g'].get(('ep', o), 0) and k.get('rpc', k['pc']) not in (34, 259)
+
 def check_e1inv(s, n, stats):
-    g = s['g']
+    g = s['g']; W = s['waived']
+    def bad(name, c): raise Bad(f'X.{name}: cpu {c["id"]} at pc {c.get("rpc", c["pc"])}, '
+                                f'pcs {[k.get("rpc", k["pc"]) for k in s["cpu"]]}')
+    for c in s['cpu']:
+        pc = c['pc']; rp = c.get('rpc', pc); o = L(c, 'o'); x = L(c, 'x')
+        if 97 <= pc <= 99 and not L(c, 'p') < L(c, 'e'): bad('pLtE', c)
+        if pc == 110 and g.get(('on', L(c, 'i')), 0) and L(c, 'i') not in W: bad('owed', c)
+        if EPOCH_AT:
+            if read_e0(rp) and L(c, 'e0') > g.get(('ep', o), 0): bad('e0Le', c)
+            if (156 <= pc <= 158 or pc == 162) and L(c, 'e0') != g.get(('ep', o), 0): bad('passed', c)
+        if 1 <= o <= n and g.get(('on', o), 0) and o not in W and raise_shape(s, c, o) and live(s, c, o):
+            stats['e1_loans'] += 1
+            if not (g.get(('inh', x), 0) == o and g.get(('tepri', x), 0) <= L(c, 'p')): bad('stands', c)
+            if any(k['pc'] == 94 and L(k, 'x') == x for k in s['cpu']): bad('stands94', c)
+    for b in range(1, NLOCKS + 1):      # the hop's invariant, its witness at 94 or from 99
+        o = g.get(('inh', b), 0)
+        if not o or not g.get(('on', o), 0): continue
+        if not (hop_direct(s, o, b) or any((c['pc'] == 94 or c['pc'] >= 99) and hop_wit(s, c, b, o) for c in s['cpu'])):
+            raise Bad(f'X.hopn: lock {b} lends {g.get(("tepri", b), 0)} to {o}, pcs {[c["pc"] for c in s["cpu"]]}')
     for w in range(1, n + 1):
         if not g.get(('on', w), 0): continue
         c = s['cpu'][w - 1]; pc = c['pc']; q = L(c, 'q')
+        if w in W:
+            if 58 <= pc <= 174:
+                stats['e1_waived'] += 1
+                if ('E1', w) in exact_failing(s, n) and not exact_windows(s, ('E1', w)): stats['e1_waived_fail'] += 1
+            continue
         def need(name, ok):
             if not ok: raise Bad(f'X.{name}: thread {w} at pc {c.get("rpc", pc)}, '
                                  f'pcs {[k.get("rpc", k["pc"]) for k in s["cpu"]]}')
@@ -862,6 +942,18 @@ def check_e1inv(s, n, stats):
             # E1 as `exact` states it, from the invariant's reading
             if ('E1', w) in exact_failing(s, n) and not exact_windows(s, ('E1', w)):
                 raise Bad(f'X1: {exact_desc(s, ("E1", w), t)}')
+
+# The waive: what a step does to the set of threads a waive has taken
+# a loan from since they enrolled (lend_walk2_exact.lean's `waived`).
+# Read before the step.
+def waive_step(s, c):
+    pc = c['pc']; me = c['id'] + 1; g = s['g']
+    if pc == 109:
+        i = g.get(('inh', L(c, 'ts')), 0)
+        if i: s['waived'].add(i)
+    if pc == 33:
+        s['waived'].discard(me)
+        if any(k['pc'] == 110 and L(k, 'i') == me for k in s['cpu']): s['waived'].add(me)
 
 def check(s, n, stats):
     if EPOCH_AT: s = epoch_view(s)
@@ -913,9 +1005,13 @@ def check(s, n, stats):
 def epoch_view(s):
     return dict(s, cpu=[dict(c, pc=EPOCH_AT.get(c['pc'], c['pc']), rpc=c['pc']) for c in s['cpu']])
 
+def new_state(n):
+    return {'g': {}, 'transit': {}, 'waived': set(),
+            'cpu': [{'pc': 0, 'id': k, 'l': {}, 'held': [], 'hops': 0, 'clearing': 0, 'refused': 0, 'rel': 0} for k in range(n)]}
+
 def run(seed, n, steps, stats):
     rnd = random.Random(seed)
-    s = {'g': {}, 'transit': {}, 'cpu': [{'pc': 0, 'id': k, 'l': {}, 'held': [], 'hops': 0, 'clearing': 0, 'refused': 0, 'rel': 0} for k in range(n)]}
+    s = new_state(n)
     stall = [0] * n
     open_ = {}
     onv = [0] * (n + 1)                 # times on[t] went from 0 to set or back
@@ -935,6 +1031,7 @@ def run(seed, n, steps, stats):
         try:
             if EPOCH_AT and pc == 265: epoch_count(c, stats)
             if WIN: on_r = win_before(s, c, ins)
+            waive_step(s, c)
             exec1(s, k, v, stats)
             if WIN: win_after(s, c, ins, on_r, onv, stats)
             check(s, n, stats)
@@ -1010,6 +1107,74 @@ def epoch_count(c, stats):
     if WIN and L(c, 'x') != L(c, 'l'): stats['win_epoch_ended'] += 1
     if WIN and c.get('w11'): stats['win_held_epoch_ended'] += 1
 
+# waive, waive=owed: E1 as PLAN.md's w9 to w12 state it is false of the
+# walk, with the count too (found on paper, 2026-11-15, while proving
+# it; the random runs never reach it). A schedule, not a random run:
+# four threads j, s, B and R, locks x = 1 and y = 2, bases 3, 3, 0, 0.
+#   R takes x; j and s block on it. R releases: j is popped and lent
+#   s's level 3. R takes x again; B fails both tries and enrols; R
+#   clears the owner word; B reads no owner, lends to the inheritor j
+#   and lowers its loan to its own level 0; B sleeps. R's release pops
+#   B. R takes and releases x once more (s is popped), s takes x,
+#   releases it and takes y. R takes x a last time. B wakes, enrols on
+#   x again, reads the owner R and the inheritor j: refused (87), on
+#   its way to waive. R clears the owner word. j wakes, takes x, and
+#   blocks on y, which s owns: it reads its counts, finds the loan at
+#   0 standing, queues at 0 (its base is 3) and sleeps. B waives (109):
+#   x lends to nobody, and j is queued at 0 with no warrant, no lender
+#   counting for it and no walker hopping for it.
+# The walker's `o` is the owner it read at 60; the owner word changes
+# without the chain lock (183, 11), so by 109 the inheritor it takes
+# the loan from may be the owner, asleep on the next lock at the level
+# of that loan. `waive=owed` is the same with the waive (109) made
+# before j enrols and its count (110) after j has read `back` (47): j
+# reads the loan as standing.
+# Every other check holds at every step of both; E1's invariant holds
+# of every thread no waive has taken a loan from since it enrolled
+# (`waived`: set at 109 for the inheritor, cleared at a thread's 33
+# unless a walker stands at 110 owing its count).
+def waive_schedule(owed):
+    n = 4; J, SX, B, R = 0, 1, 2, 3; X, Y = 1, 2
+    s = new_state(n); stats = {}
+    class Z(dict):
+        def __missing__(self, k): return 0
+    stats = Z(); st = [0]
+    def step(k, v=0):
+        c = s['cpu'][k]
+        waive_step(s, c)
+        exec1(s, k, v, stats)
+        check(s, n, stats)
+        check_e1inv(epoch_view(s), n, stats)
+        st[0] += 1
+    def go(k, pc, ch=()):
+        ch = list(ch)
+        while s['cpu'][k]['pc'] != pc:
+            c = s['cpu'][k]
+            step(k, ch.pop(0) if PROG[c['pc']][0] == '.choose' else 0)
+    def take(k, l, to=5): step(k, 0); go(k, to, [l - 1])
+    def release(k, to=5): step(k, 1); go(k, to)
+    for k, b in ((J, 3), (SX, 3), (B, 0), (R, 0)): go(k, 5, [b])
+    take(R, X); take(J, X, 169); take(SX, X, 169)
+    release(R)                          # pops j, lends it 3
+    take(R, X); take(B, X, 60); release(R, 184); go(B, 169)   # B lowers the loan to 0
+    go(R, 5)                            # pops B; the lend to it refused
+    take(R, X); release(R)              # pops s
+    go(SX, 5); release(SX); take(SX, Y)
+    take(R, X); go(B, 104)              # B refused: owner R, inheritor j
+    release(R, 184)
+    go(J, 5)                            # j takes x
+    if owed:
+        take(J, Y, 33); go(B, 110); go(J, 48); step(B); go(J, 169)
+    else:
+        take(J, Y, 169); go(B, 110)
+    v = epoch_view(s); g = s['g']
+    fails = ('E1', J + 1) in exact_failing(v, n) and not exact_windows(v, ('E1', J + 1))
+    print(f'waive{"=owed" if owed else ""}: step {st[0]}, pcs {[c["pc"] for c in s["cpu"]]}: '
+          + exact_desc(v, ('E1', J + 1), g.get(('tpri', J + 1), 0)))
+    print('E1', 'FAILS' if fails else 'holds', 'of thread', J + 1, '(no window open);',
+          'waived' if J + 1 in s['waived'] else 'NOT waived', '; every other check held at every step')
+    sys.exit(0 if fails and J + 1 in s['waived'] else 1)
+
 def exact_report():
     def tally(xs):
         d = {}
@@ -1027,6 +1192,7 @@ def exact_report():
                   f'begun at pc {tally(x[4] for x in xs)}; ended at pc {tally(x[2] for x in xs)}')
 
 if __name__ == '__main__':
+    if OPTS & {'waive', 'waive=owed'}: waive_schedule('waive=owed' in OPTS)
     runs = RUNS
     stats = {'hops': 0, 'raised': 0, 'quiet': 0, 'lends': 0, 'refused': 0, 'rel_refused': 0, 'pops': 0,
              'window': 0, 'transit_lent': 0, 'unlent_owner': 0, 'unlent_free': 0, 'below': 0,
@@ -1038,7 +1204,7 @@ if __name__ == '__main__':
     if WIN: stats.update({'win_' + k: 0 for k in ('entered', 'next', 'reenrolled', 'reenrolled_rematched',
                                                     'held_reenrolled', 'held_reenrolled_rematched')})
     if EPOCH_AT: stats.update(epoch_differs=0, epoch_ended=0)
-    if E1INV: stats['e1_checked'] = 0
+    if E1INV: stats.update(e1_checked=0, e1_loans=0, e1_waived=0, e1_waived_fail=0)
     if EPOCH_AT and WIN: stats.update(win_epoch_ended=0, win_held_epoch_ended=0)
     for r in range(runs):
         run(SEED0 + r, NFIX or 2 + r % 3, 80000, stats)

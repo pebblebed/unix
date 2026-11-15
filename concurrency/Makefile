@@ -76,7 +76,8 @@ $(LGEN): lend.lean lend_scan.lean lend_gen.lean $(MODEL) $(ROOT)/model/Count.lea
          $(ROOT)/model/Progress.lean $(ROOT)/model/Sim.lean \
          lend_walk2.lean lend_walk2_inv.lean lend_walk2_step.lean lend_walk2_cover.lean \
          lend_walk2_count.lean lend_walk2_scan.lean lend_walk2_level.lean lend_walk2_hop.lean \
-         lend_walk2_view.lean lend_walk2_epoch.lean lend_walk2_exact.lean lend_walk2_scan_ep.lean \
+         lend_walk2_view.lean lend_walk2_epoch.lean lend_walk2_hopn.lean lend_walk2_warr.lean \
+         lend_walk2_warr_step.lean lend_walk2_exact.lean lend_walk2_scan_ep.lean \
          $(ROOT)/model/Refine.lean $(ROOT)/model/Frame.lean
 	cd $(ROOT) && $(LAKE) build lend_gen concurrency.lend_scan concurrency.lend_walk2_exact \
 	  concurrency.lend_walk2_scan_ep

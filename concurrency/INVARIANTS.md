@@ -499,12 +499,20 @@ does not exclude it (concurrency/lend_walk2_sim.py, `hopquiet`).
 Not proved there: that a lock with sleepers and no section open has a
 turnstile that lends at all (checked on executions with the
 invariant it would be proved by, lend_walk2_sim.py's `U:`; PLAN.md,
-B1's row, w5); and the other direction, that a thread enrolled on a
-lock is queued no better than its base or a level a turnstile lends
-it now, outside two windows (concurrency/lend_walk2_exact.lean, E1:
-stated, with the invariant it would be proved by, which
-lend_walk2_sim.py checks at every step, `X.`; false of the walk
-without the count; PLAN.md, B1's row, w12). The requeue itself is
+B1's row, w5). The other direction, in the form that is true. That a
+thread enrolled on a lock is queued no better than its base or a
+level a turnstile lends it now, outside two windows (E1), is FALSE
+of the walk, with the count too: a walker's waive (pc 109) acts on
+the owner it read at pc 60, the owner word changes without the chain
+lock, and the waive can take a loan from the lock's new owner after
+that thread has queued on the next lock at the loan's level
+(lend_walk2_sim.py, `waive` and `waive=owed`: a schedule of 907
+steps, four threads, two locks, every other check holding; found
+2026-11-15, PLAN.md, B1's row, w13, and the owner's to rule on).
+Proved, under SC and x86-TSO (concurrency/lend_walk2_exact.lean,
+e1_run, e1_unwaived): E1 holds of every thread no waive has taken a
+loan from since it enrolled, so the waive is the only way a queued
+level outruns its warrants. The requeue itself is
 proved, of the run queue as emitted
 (scheduler/runqueue2_zero.lean, requeue_zero: where it returns 0 it
 wrote no word but its queue lock's two; scheduler/

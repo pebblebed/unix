@@ -373,8 +373,20 @@ Map of the source tree:
       lend_walk2_epoch.lean the five invariants and those theorems
                          of `prog`, the walk with the count, under
                          SC and x86-TSO
-      lend_walk2_exact.lean the other direction, E1, stated with the
-                         invariant it would be proved by; not proved
+      lend_walk2_hopn.lean the hop's invariant with a narrower
+                         witness (made from lend_walk2_hop.lean's
+                         text)
+      lend_walk2_warr.lean, lend_walk2_warr_step.lean
+                         of `prog0`: a level a thread has in hand
+                         is warranted, unless a waive has taken a
+                         loan from the thread; a live walker's loan
+                         stands
+      lend_walk2_exact.lean the other direction, E1: false of the
+                         walk as first stated (the walk's waive;
+                         lend_walk2_sim.py `waive` is the schedule),
+                         proved of every thread no waive has taken
+                         a loan from since it enrolled, under SC
+                         and x86-TSO
       turnstile2.lean    the turnstile with its queue by priority
                          level: the program only, a checkpoint.
                          Nothing proved or emitted yet

@@ -510,6 +510,16 @@ their lines here say: "Slow step theorems", below):
     concurrency/lend_walk2_scan_ep ~3 (the scan's run theorems of
                                        the walk with the count, by
                                        the scan's own argument)
+    concurrency/lend_walk2_hopn  <1   (the fifth again, its witness
+                                       narrower: lend_walk2_hop's
+                                       text, renamed)
+    concurrency/lend_walk2_warr_step <1 (a seventh, with three
+                                       parameters: 220 of 259
+                                       instructions by a table, 39
+                                       cases by one frame lemma;
+                                       lend_walk2_warr, the lemmas,
+                                       and lend_walk2_exact, the
+                                       instance for `prog`, seconds)
     concurrency/adaptive_step    14
     concurrency/adaptive_live   ~10   (the wake's pipeline: 74 of 82
                                        instructions by one macro)
