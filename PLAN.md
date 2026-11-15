@@ -5628,7 +5628,7 @@ virtio-rng mixed in once n1i lands. Q5: MAP_FIXED, a divergence of
 syscall/ABI.md today: recommended only inside the caller's own
 reservations, so "addresses are never reused" stands.
 (X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
-2026-11-15) The first
+2026-11-15; closed, 2026-11-15, with (iii) stopped: below) The first
 cut of X12, three changes and then the bound. (i) A callout's
 function runs outside the callout lock (time/callout.lean and its
 family: the function's call after the release, with what cancel and
@@ -5702,6 +5702,218 @@ function returns and does not follow the callout's pointer; that a
 canceller is unmasked and holds no sleepq lock; sleep_ticks'
 cancel. Not proved: that the cancel's wait ends, and a count of its
 rounds (the function is a prim; it ends when the function returns).
+X12a (i) MENDED, 2026-11-15 (0c3b757; its own gate whole). The first
+landing made timed sleeps a slice late: 55 ticks for 50, on most
+rounds of the boot exercise's sleeper. Found by the bound's gate, on
+a boot with no on-time round; four gates had passed on one on-time
+round each ("sleeper wakes on time" asked for one line), so 0108c8f
+and 1a4ebf5 were on main with it for some hours. The cause is not in
+any model: a callout's function, now unmasked and with no count
+held, wakes its thread; the wake's preempt_enable yields; the woken
+thread runs on the timer thread's CPU before the timer thread has
+cleared callout_running, cancels its callout, finds the word naming
+it, and spins, unmasked, against a thread that cannot run until the
+spinner's slice ends. Every wait's timeout had it, sleep_ticks
+(through the cancel (i) gave it) and sleepq_wait_any (its own
+cancel). The theorems were true throughout: the cancel returned only
+when the function had.
+The mend: callout_run_due takes a second preemption count under the
+lock, in the arm that popped, and gives it back after the clearing
+exchange (two prims, pcs 45 and 54; 152 instructions). So the timer
+thread is not switched away from while its word names a callout: the
+function's wake leaves need-resched for the pass's own
+preempt_enable, as the lock's release did before (i), and a
+canceller on the same CPU never finds the word set; one on another
+CPU waits for a function that is running. Trusted, a line of
+time/callout_glue.c's axiom (arch/x86_64/INVARIANTS.md): that a
+count above 0 keeps a thread on its CPU. The family renumbered a
+second time by time/callout_renum.py (its second map); every
+theorem of (i) stands as stated there, the pcs two higher from 53
+(fn_due at 52, cancel_sync at 149, cancel_round at 142, set_fresh
+63 to 83); CALLOUT_RUN_MAX is 22. The judge made to see it:
+test/boot/run.sh's "sleeper mostly on time" wants half the rounds
+within 50 to 53 ticks. Measured after: 21 rounds over three boots,
+50 to 53, nineteen of them 50.
+HACKING.md has the two lessons (a wait for a thread is a wait for
+it to run; a check of a rate must test the rate).
+X12a (ii) done but for its count, 2026-11-15 (1a4ebf5; its own gate
+whole, then the rebase's rule 4; the differential test agreed on a
+first run both times). A requeue does not move a thread whose mark
+is set.
+The kernel's behaviour. sleepq_requeue, for each thread it would
+move, fences, reads the thread's mark under the lock, and where it
+is set calls dequeue_wake with that mark where it moved the thread;
+the thread counts as one of the moved either way. So FUTEX_REQUEUE
+ends the wait of a waiter being timed out or signalled where it
+finds it: the waiter returns ETIMEDOUT or EINTR, the requeue's count
+has it, and a later wake on the second word does not find it. The
+reference kernel moves such a waiter until it takes itself off and
+counts it the same; every answer this kernel can give the reference
+kernel can give too (syscall/ABI.md, futex). The judge, written
+first: two lines of user/t_thread.c, a requeue and then a wake
+against a wait ending by its 20 ms timeout, the requeue swept across
+it, and against one ending by a signal; what both kernels promise
+of the three answers (the waiter is woken exactly when the wake
+counts it, a wake counts it only if the requeue moved it) is
+checked, sixteen rounds each, "0 odd" on the reference kernel, on
+this kernel before the change and after it. The fence: the loop
+goes round with the last move's channel stores pending, and a kick's
+compare-and-swap writes the mark under no lock, so the mark is in no
+stable set of the TSO argument; the read is made with nothing
+pending.
+Proved (scheduler/sleepq_inv.lean, any number of CPUs up to NTH;
+sleepq_tso.lean under x86-TSO): `requeue_moves_unmarked`, a requeue
+is in its move only having read the mark clear, and in the other arm
+with the mark it read, not 0, as the reason; and the family's
+theorems over the new program, 350 instructions (326) in twelve
+windows: `lists_ok`, `wake_blocked` (four wakes, where three),
+`kick_in_flight`, `wait_reason`, `lock_excl`, `wake_takes_one`,
+`listed_in_wait`, `queue_capped`, `sleepq_tso` and the _tso forms.
+The invariant gained seven local clauses (uD3a, uD3b, dD3a, dD3b,
+rs3, mkNZ, mk0) and the third dequeue site in its roles; the windows
+are generated as before (sleepq_regen.py, whose reader of the
+listing now takes `.fence`).
+NOT proved, and the grain asked for it: that a kick goes round at
+most KICK_ROUNDS_MAX = 2 times. On executions it does
+(scheduler/sleepq_kick_sim.py: the schedule that gave two thousand
+rounds gives one against a hundred requeues; the worst found is
+two; on random runs no kick exceeds two between two clearings of its
+thread's mark, 1039 kicks). Two things stand between that and a
+theorem. (1) As asked it is false of the program: a kick whose
+thread returns, waits again (the new wait clears the mark) and is
+requeued again goes round without limit; a signal sender's kick can
+meet that. The true statement is "at most twice between two
+clearings of the kicked thread's mark", and a timeout's kick never
+sees a clearing, by callout_cancel's synchrony, which is another
+program's theorem (time/callout_thm.lean, cancel_sync) and joins
+this one by reading. (2) The statement is of a run, and its proof a
+ranking over the 350 instructions that no step but the clearing
+raises: scheduler/INVARIANTS.md, "The kick's rounds", has the
+ranking. `requeue_moves_unmarked` is the fact of it that needed the
+program changed; the rest is a module of its own
+(sleepq_kick.lean), not written. It bounds no masked stretch: since
+(i) no kick is masked.
+X12a (iii) STOPPED, 2026-11-15, as the grain allowed ("or stop and
+say what is missing if that is a grain of its own"): thread_exit's
+push is still the compare-and-swap, and EXIT_LOSSES_MAX = 0 is still
+a hypothesis of chain_bounded. Nothing in the kernel changed.
+What was done: the remedy on a simulator
+(threads/thread_exit_xchg_sim.py, 3a5cc30): thread_life.lean's
+program with pcs 47 to 54 replaced in memory by `xold =
+xchg(zombies, xt); xt->reap_next = xold` and six ghost assignments,
+under thread_life_sim.py's semantics and checks. It holds: twelve
+runs of 200 000 steps, 2037 exits and 2031 recycles, the window
+with a link pending met by 4 other pushes and 22 takes of the
+reaper, every check at every step. Two findings. The six ghost
+assignments keep every later pc where it is, so neither family need
+be renumbered (thread_life: 271 instructions; life2: 439). And the
+reader needs no wait: thread_reap reads a zombie's link only having
+seen it BLOCKED, and a thread between its exchange and its link's
+store is running, so the wake list's "reader waits out a link not
+yet stored" is not needed here, only its invariant.
+What moves, and why it is a grain of its own. The list's invariant
+changes shape, not range: `Lists.cz`, `cp` and `tk`
+(thread_life_inv.lean) are chains through the word `reap_next`; they
+become chains through a link that is the word or, for a thread whose
+pusher is at pc 48, the head that pusher exchanged out (wakelist's
+`linkTo`). Every lemma that carries a chain across a store moves
+with it. By module: thread_life.lean (the statement, eight lines of
+the listing, the keys at 47 to 54); thread_life_inv.lean (`Lists`,
+`preK` narrowed to pc 47, a new key for 48, the clause that a
+thread at 48 is listed and RUNNING, which wants the current
+thread's state from loop.lean's invariant across the simulation);
+thread_life_step.lean (the eight pcs, and the reaper's take and its
+load of the link over the new chain); thread_life_thm.lean (the
+statements stand); thread_life_gen.lean and thread_life.c (two
+lines for the loop). Then the same in threads/life2*.lean, which
+has its own copy of the exit at pcs 193 to 200: life2.lean,
+life2_at, life2_inv and life2_frame (the classes), life2_tok and its
+windows (the token's hand on the list), life2_step's windows,
+life2_thm; and its TSO family (life2_tso, _prog, _stab, _thm), where
+the argument itself changes: the link's store was drained by the
+compare-and-swap that published the thread, and is now a plain
+store pending after the exchange that published it, so that the
+reaper's load is of a stable word must come from "read only of a
+thread seen BLOCKED, which its CPU published after draining", not
+from the push's own order. And outside the grain's list:
+arch/x86_64/hal/fpu_life.lean and fpu_life_tso.lean (life2's
+program beside the FPU's), masked_ends.lean's exit program
+(EXIT_ONCE_MAX, and EXIT_TRIP goes), intr_off_max.lean (the
+hypothesis struck), the simulators. About twenty-five modules, two
+invariants restated; the wake list's proof (wakelist.lean, 1364
+lines) is the size of one of them.
+X12a, the bound, 2026-11-15 (3a5cc30; its own gate whole).
+chain_bounded has one hypothesis where it had two
+(arch/x86_64/hal/intr_off_max.lean): `kick_rounds` is struck,
+`exit_losses` stays ((iii) stopped). The kick's hypothesis is not
+replaced by its theorem: after (i) no masked stretch holds a kick,
+so the terms it bounded are gone from the definition (KICK_MAX; a
+round's wait behind n - 1 tenures of the sleep-queue lock;
+SLEEPQ_SECTION_MAX and SLEEPQ_TENURE_MAX, which were read off
+sleepq.lean and never theorems). Trusted in its place, by reading:
+that the only callers of sleepq_kick are the callout's function,
+called unmasked outside the lock (fn_due), and the signal's sender
+under proc_lock, and that no other masked code takes a sleep-queue
+lock (X10's row 19 was the callout's function).
+    INTR_OFF_MAX n = max (ALONE_MAX n)
+                         (HEAD_MAX n EXIT_LOSSES_MAX
+                          + PASS_MAX n + TAIL_MAX)
+    CALLOUT_SEG_MAX n = n * (CALLOUT_ENTER_MAX + CALLOUT_SECTION_MAX)
+The figure at n = 4 (THREADS_MAX = 1024), in model steps: before,
+16 339 591 (the head 16 079 715, the pass 259 745, the tail 131);
+after, 309 183 (the head 49 307, sleep_ticks behind four tenures of
+the callout lock; the pass 259 745; the tail 131):
+`intr_off_max_4`, by the kernel's arithmetic. The largest term is
+now the pass, THREADS_MAX * (40 + 53 n), the drain; then the
+callout's walks, n * 6 * CALLOUTS_MAX. Both are the rest of X12.
+New theorems: `chain_bounded_but_exit` (no hypothesis, of every
+chain whose head is not thread_exit's), `Head.cost_free`,
+`intr_off_max_4`; `chain_bounded`, `chain_bounded_at`,
+`chain_bounded_free` restated without the rounds. The Constants
+table (arch/x86_64/INVARIANTS.md) and Guarantees.lean's "Interrupt
+latency" row have the expression, the struck hypothesis and the
+figures.
+The two owed link proofs. The sleep queue's sections: no longer on
+a masked chain, and why is above; not owed to the bound any more
+(a requeue's trips and scans are still unbounded as a theorem, of
+unmasked code). The callout lock's wait: STILL NEEDED and STILL
+OWED, not done in this grain. It is a term of CALLOUT_SEG_MAX (at
+most n - 1 tenures ahead, the ticket lock's order). Its proof, for
+the grain that takes it: over callout.lean's program with
+callout_bound.lean's `rk`, a ranking that sums, over the CPUs whose
+ticket for the lock is ahead of the waiter's, the section's rank
+for the one inside it (`rk`, which `list_other` keeps under other
+CPUs' steps) and 6 + CALLOUT_SECTION_MAX for one still spinning
+(six steps at most from the owner's reaching its ticket to its
+leaving the spin, counted by where it stands in the spin and
+whether the owner word it read is stale), the awaited CPU being the
+one whose ticket is the owner's; arrivals take tickets behind and
+are not in the sum. Then a waiter is served within (n - 1) * (6 +
+CALLOUT_SECTION_MAX) awaited steps, and CALLOUT_ENTER_MAX's "five
+more to leave the spin" is six by this count.
+X12a, what is left (2026-11-15; the grain is closed with these
+open, each said where it stands above). (1) Step (iii) whole: the
+exchange push in thread_life.lean and life2.lean and their proofs, a
+grain of its own; with it chain_bounded's last hypothesis,
+`exit_losses`. (2) The callout lock's wait as a theorem, which the
+bound still needs (CALLOUT_SEG_MAX's n tenures): the ranking is
+written out above, not proved. (3) The kick's count as a theorem,
+which no masked stretch needs: true as "twice between two clearings
+of the mark", a ranking over sleepq.lean. (4) That callout_cancel's
+wait ends, and a count of its rounds: the function is a prim. (5)
+The rest of X12, as cut before this grain: the pass's drain in
+batches (259 745 of the 309 183 at n = 4) and the callout walk
+unmasked between batches (49 284).
+For the owner. FUTEX_REQUEUE and a waiter being timed out or
+signalled: no difference from the reference kernel that a program
+can rely on was found, so step (ii) did not stop; the one visible
+change is that such a waiter is never found on the second word by a
+later wake, which the reference kernel allows and does not promise
+(syscall/ABI.md). And main carried a timing regression from 0108c8f
+to 0c3b757: every wait's timeout a scheduling slice late.
+The commits: ff75381 (taken); 0108c8f (i), fac2d1f its PLAN lines;
+1a4ebf5 (ii); 0c3b757 (i) mended; 3a5cc30 the bound and (iii)'s
+simulator.
 (c24, smaller model; the owner's ruling (5); taken,
 2026-11-15; done, 2026-11-15: 75f82ee, c441ce2) poll and ppoll take as
 many pollfds as RLIMIT_NOFILE where POLL_MAX_FDS is 64 and the
