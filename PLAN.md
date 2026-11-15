@@ -6607,7 +6607,8 @@ it changes a proved program, the statement that was missing and the
 grain cut. Also whether c22's note of 2026-11-15 (search "kernel's
 own panic message printed inside it", t_cow) was this panic.
 (v7b, larger model; the owner, 2026-11-15, 20:15 UTC: "we need to
-consider it an active area of investigation"; taken, 2026-11-15) The
+consider it an active area of investigation"; taken, 2026-11-15;
+done the same day, 2a61181) The
 same panic, from
 the other end, beside v7's loop (v7 has 75 runs of sh with no
 panic as this is cut). By reading: every caller of space_destroy,
@@ -6775,7 +6776,9 @@ GATE: make (no warning, 65 "matches" lines, no emitted C changed),
 test/boot three times PASS, test/diff three times PASS, t_evict
 PASS; the first make of this session ended in a link error, a pull
 having changed the tree under it, and was run again whole on the
-tree as landed. After the rebase: see the commits' line.
+tree as landed. After the rebase onto twenty-one commits (C on
+both sides): lake build vm.space_evict, make NOCHECK=1, test/boot
+PASS, test/diff PASS (sixteen programs, no panic).
 LEFT. (i) v7c, below. (ii) The exit's own thread keeps t->space
 naming the freed space after its put; nothing checks that it copies
 nothing after (proc/proc.c; clearing t->space at the put would turn
@@ -6784,7 +6787,7 @@ tree does not list vm/space_evict.lean or user/t_evict.c (not this
 grain's file). (iv) c22's t_cow note is v7's question; not read
 here. The root Makefile's USER_PROGS gained t_evict.elf, one word,
 outside the grain's list: the initramfs is built from it.
-Commits: @COMMITS@
+Commits: 2a61181 (the mend, the lines, vm/space_evict.lean, t_evict).
 (v7c, cut 2026-11-15 by v7b; not taken) The eviction inside the
 proved boundary. space_switch (hal/mmu.c), space_put and space_evict
 (vm/space.c) and XCALL_SPACE_LEAVE's handler emitted from Lean, with
