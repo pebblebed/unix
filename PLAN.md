@@ -6276,6 +6276,82 @@ new size in vm/kva_region*.lean, kva_region_pool.lean and the
 Constants, CORE_MAX's largest term named again. The judge: t_region
 (c20's fork-and-kill test) still passes, and a boot line that the
 pool's high-water mark is under the new size.
+DONE, 2026-11-15, in two landings, each gated whole on its tree:
+5012ec5 (the wiring) and 011bae3 (the record pool back down).
+Gate of the first: make with no warning and 63 "matches" lines, the
+boot test, test/diff (t_region 6 lines agree, sh 27); the first
+boot test failed one check, "sleeper wakes on time" (every round
+"asked 50 ticks, slept 55"), run at once after the make under load,
+and passed when run again alone; nothing of this grain touches the
+sleeper. Two rebases over C (X12a's, F4b's) each brought make
+NOCHECK=1, the boot test and test/diff again, PASS. Gate of the
+second: make with no warning and 65 "matches" lines
+(kva_region.c matches kva_region.lean among them), the boot test,
+test/diff PASS at its first run (t_region 6 lines agree, sh 27); the
+rebase over G8a brought Lean only: the family and kva_region_gen
+built by name.
+What landed. (1) vm/kstack.c makes the stacks' arena in kstack_init
+(KSTACK_SLOTS = THREADS_MAX + KSTACK_BOOT = 1064 slots of
+KSTACK_PAGES + 1 = 5 pages over one stretch from kva_alloc, never
+freed); files/fd_alloc.c makes the tables' in fdtable_init (FDT_SLOTS
+= THREADS_MAX + 1 = 1025 slots of FDT_PAGES = 3 pages), called by
+start_kernel before kstack_init (a prototype added to files/fd.h).
+Alloc: a slot (none: NULL, which the callers already take as no
+memory), a frame mapped by kva_map at each page (a stack's lowest
+page left unmapped, the guard), a frame not to be had unmapping the
+pages so far as one batch and giving the slot back. Free: the slot's
+pages unmapped as one batch by kva_unmap_run (one shootdown), each
+frame zeroed and freed, then the slot freed; the slot is read off the
+address ((va - base) / size + 1, a panic for an address that is not a
+slot's), so no field is added. The boot (kthread_vmtest, after its
+exercise, then every REGION_WATCH_TICKS ticks when a figure grew)
+prints "vm: region pool high-water H of KVA_EXTENTS records; most
+slots out: stacks S of 1064, tables T of 1025"; H is read by
+kva_region_pool_high (vm/kva_region_table.c, trusted, reads only:
+the records whose base was ever set, which is the most out of the
+pool at once because the pool is a stack; the argument is at the
+function). (2) KVA_RUNS_MAX = KVA_RUNS_BOOT + 2 = 10, KVA_EXTENTS =
+11 (vm/kva_region.h, the prims' assert, every 2098 of
+vm/kva_region*.lean and kva_region_pool.lean); vm/kva_region_sim.py
+at 11, with its early-donation threshold now a fraction of the pool
+(EARLY), else at 11 records its two modes at large never found the
+pool empty and failed their own "never happened" check; its three
+modes pass.
+The judge. t_region passes on both kernels as before (6 lines
+agree). The pool's high-water mark at the first landing was 2 of 2098
+records after the boot exercise and after t_region (at the first landing, stacks 432
+and tables 402 out at most under t_region);
+at the second, 2 of 11 records after the boot exercise and after
+t_region (stacks 464, tables 402).
+KVAREGION_MAX = 30 + 7 * KVA_EXTENTS: 14716 model steps before, 107
+after. CORE_MAX is at least SECTION_MAX = 66 and KVAREGION_MAX: its
+largest named term is still KVAREGION_MAX, 107 where it was 14716,
+and it no longer grows with THREADS_MAX (arch/x86_64/INVARIANTS.md,
+Constants). The pool is 264 bytes where it was 50352; the arenas'
+next[] and in[] are 33456 bytes.
+Proved and trusted. No proof line changed: the family's statements
+are the same text at 11 as at 2098 (the number is read only where
+the pool's size is stated: the donation count, n <= KVA_EXTENTS,
+the list's length; nothing evaluates over it); all eight modules
+check, no sorry, no axiom. vm/slot_arena*.lean used as it is.
+Trusted, with their axiom lines rewritten (arch/x86_64/INVARIANTS.md
+for kstack.c, files/INVARIANTS.md for fd_alloc.c): each frees only
+slots it was handed, each once, so bad_dead is of its runs; maps
+only its slots' pages, so with slot_once and va_apart a page of a
+stretch has one owner; its slots out at most the reading's count.
+vm/INVARIANTS.md, "The runs out at once", rewritten: the two
+stretches and the boot's eight runs; the slots out by caller.
+The lock order: kstack.c and fd_alloc.c take slotarena (vm 3) with
+no lock held, where they took kvaregion (vm 1), so every caller's
+context admitted under the old class admits the new; the run-time
+check was on in every boot of both gates. No order added; two text
+clauses of concurrency/LOCKORDER that had gone false (the stack's
+"takes kva, kvaregion and frame", "the boot selftest's the one
+instance") were mended, outside the brief's list, and said here.
+Outside the list as well: files/fd.h (fdtable_init, FDT_SLOTS, the
+two counters) and vm/kva_region_table.c (kva_region_pool_high).
+What is left. The arenas' counts are read, not proved (as the
+region's were); a descriptor table that grows is c26's.
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
