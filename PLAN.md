@@ -4189,6 +4189,26 @@ RULED by the owner, 2026-11-15: "Cap for now, batching as a
 responsiveness improvement. The applications we might want Punix
 to run may include real time." So (A) now, and (B) a row of its own
 afterwards (below, X12); the scope as written.
+X13 (smaller model; cut by the coordinating session 2026-11-15 from
+c20's second finding; FIRST: a panic a user program reaches, and a
+hole in the tests that hid it). (1) The kernel at the cap. Since
+X11c a user program that holds all THREADS_MAX places panics the
+kernel: the boot exercise's spawner (arch/x86_64/boot/start.c,
+kthread_spawner) calls thread_create every 30 ticks and thread_new
+panics on THREAD_NONE ("thread_new: no thread for ephemeral").
+user/t_thread.c's last line already does it. The mend, the
+conservative one: the spawner, and every other caller of thread_new
+after boot, takes a refusal and goes on (the exercise skips a
+round); thread_new's panic stays only for creators that run before
+any user program can (say which, by reading). Whether the kernel's
+own services should have places reserved is the owner's, later.
+(2) The tests. test/diff passed all along because it compares only
+the tests' own "t:" lines. test/diff/run.sh, and the boot test if
+it has the same hole, fail when this kernel's output has a panic,
+an unexpected trap or a halt line anywhere, with the line shown;
+the reference side's occasional kernel lines (PLAN, "seen on the
+way": t_abi line 34, t_cow line 16) are not this. Show the new
+check failing on the tree before (1) and passing after.
 X11c done, 2026-11-15 (fb63c42; one commit and one whole gate on
 its tree, 62 "matches" lines, no warning, boot and differential
 tests PASS, then the rebase's rule 4 on the rebased tree: the
