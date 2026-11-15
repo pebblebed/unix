@@ -2329,7 +2329,7 @@ refine. x86-TSO: carried by the family's own map, which is no map:
 the joined program has no plain store (prog_storeFree, by
 evaluation), so ReachT_storeFree gives calls_tso and
 vnode_count_tso, freed_unnamed_tso, use_live_tso.
-OWED after this grain, exactly:
+OWED after this grain, exactly (the first item done since, c23):
 - sys_getcwd. Its text passed the table's check with the others
   (4430 instructions, fscontext_cwd as the test's second operation
   and its first, vfs_path_of a choice) and was left out for two
@@ -2368,7 +2368,9 @@ fscontext.lean proves of them in its own program); that calls.c's
 vn_resolve is resolve and its vnode or NULL; that the tests and the
 uses touch no count (the prims headers).
 (c23, larger model; cut 2026-11-15 as what c22 owes of the owner's
-order, "then the vnode side of the call layer"; taken, 2026-11-15)
+order, "then the vnode side of the call layer"; taken, 2026-11-15;
+done, 2026-11-15: 7a94059, b331efd, e59a913; all three steps, the
+third as g7 went; below, "PROVED", "TRUSTED", "LEFT")
 sys_getcwd joined.
 First the lemma model/ has not: a plain store to a word that no
 instruction of the program loads or compare-and-swaps can be erased
@@ -2436,6 +2438,115 @@ answer none, where the C's does not). Guarantees.lean's row cites
 them. No emitted byte changed. One thing learned: a region's check
 over the whole listing as one `decide +kernel` passed 6 GB where the
 family's other regions are in chunks of a hundred; it is in chunks.
+STEP 3 DONE, 2026-11-15, at e59a913 (the gate whole, on the tree
+pushed, its new modules' .olean files deleted first: make with no
+warning and 62 "matches" lines, the boot test, test/diff passing at
+its first run): it went
+as g7 did, with nothing invented. files/vnode.lean's test has vfs.c's
+vfs_path_of as its fifteenth operation (`Vn.pathOf`, on the hand's
+vnode): the root from the caller's context with a reference, or no
+context and EPERM with nothing taken; `cur`, a reference of its own
+to the vnode; until `cur` is the root, one more reference to `cur`
+handed to vfs_step, which consumes it, and the parent with a
+reference or an error; the parent put where the name is not found
+(name_in) or the path does not fit (path_prepend), else `cur` put
+and the parent stood on; after the loop, by its test or by a break,
+`cur` put and the root put. 440 instructions to 598, fifteen windows
+to twenty (vnode_w6, vnode_w7 new). Appended, not in place: the
+operations before the lookup keep their pcs, the lookup's and the
+walk's go up by one (the chain's test for the thirteenth), and the
+step is in the program twice, its second copy 144 pcs after the
+walk's with the same clauses at the moved pcs. No emitted byte
+changed (the test is not emitted; walkS, stepS and the rest are the
+statements they were).
+On executions first (files/vnode_sim.py, which reads the clauses
+from the Lean text; the scratch copy before any Lean was built): the
+invariant held at the first run, 400000 steps of three CPUs and
+600000 of four, with every new kind of event counted (the path
+asked, with no context, a step up, up through a mount, refused, no
+name, too long, one component up, its end). The windows then found
+no missing clause; what they found was a limit of the method, not
+of the invariant: with the path's holds added to the walk's list
+entries, the entry for `w` had fifty-four disjuncts and `simp` no
+longer rewrote the pc inside it (the `Decidable` instance of the
+rewritten condition is not synthesized at that size, and the
+closer's fallback hides it: HACKING's two traps together). So what
+vfs_path_of holds is a list of its own, `heldP`, a fourth beside
+`heldL`, `heldW1` and `heldW2`, and no entry of those changed.
+The clauses: `heldP` (the root from its get to its put; `cur` from
+its get to its put, in the loop or after it; the step's copy; the
+parent from the step's return with answer zero to its put or to
+where it becomes `cur`); the walk's clauses of the step at the
+copy's pcs; `rootNZ`, `curNZ`, `wNZ`, `hvNZ`, `vHv` over the
+operation; `curV` and `dirCur`, that the two gets are of the
+caller's vnode and of the vnode stood on.
+Theorems (files/vnode_inv.lean, SC and x86-TSO; the program is
+store-free still): path_get_live (its two gets are of vnodes not
+released), path_step_held (at every instruction of the step it
+calls, the root and the vnode it stands on are vnodes it holds a
+reference to, and at the step's first instruction so is the
+directory handed in: what vnode.lean's header assumed of vfs_step's
+second caller, "called by vfs.c's vfs_path_of with a reference it
+may consume and a root that caller holds", is now of that caller's
+text), path_result (where it returns the CPU holds its hand's vnode
+and nothing else, whichever way the loop was left); get_live and
+put_live with the copy's gets and the nine new puts.
+Outside this grain's list, and needed, as g7 found: files/
+vnode_gauge.lean (`Eqv.heldP`); the vcount family, which has
+vnode.lean's round in its program by pc: vcount.lean's and
+vcount_c.lean's literals printed again (803 instructions, 1059 over
+the real lock, eleven chunks) and their pc constants, with
+vcount_step.lean's and vcount_inv.lean's, moved by the 158
+instructions the round grew; no statement of theirs changed.
+files/vcount_sim.py held on the new program, after one mend of its
+own: its event "walk to its end" was at a pc g7 had not moved (384
+for 408: a branch of the step's put under a mount, which the runs
+reach, so the count was not zero and said nothing of the walk's
+end); it is at the walk's return now, and a path event is counted
+beside it.
+In files/calls_vn.lean's family vfs_path_of's body is that
+operation and then any result (4761 instructions; the last
+operation has two jumps home where the others have three, and the
+lookup, no longer the last, three for its two): getcwd's use is no
+longer a choice that touches nothing, and vnode_count covers a CPU
+at every instruction of vfs_path_of's loop. path_live stands as
+stated.
+PROVED in this grain, by name: model/Erase.lean: erase_storeFree,
+ReachT_erase, Reach_erase_tso, ReachT_erase_iff, Reach_off,
+Reach_erase_sc, ReachT_dead, ReachT_dead_transfer,
+EraseCheck.stale_not_sc. files/calls_vn_sim.lean, of the program
+with sys_getcwd: joined, joined_inv, vnode_count, file_count,
+freed_unnamed, held_live, use_live, path_live, prog_dead, calls_tso
+(its new form), vnode_count_tso, freed_unnamed_tso, use_live_tso,
+path_live_tso. files/vnode_inv.lean, of the test with vfs_path_of:
+inv_step over 598 instructions and every theorem it had, with
+path_get_live, path_step_held, path_result and the last two's TSO
+forms.
+TRUSTED still: that `Vn.pathOf` is vfs.c's vfs_path_of (hand-written
+C, read against it: the statement assumes of vfs_step nothing, the
+step being vnode.c's own text in the same program; of
+fscontext_root, that it answers a vnode with a reference for the
+caller, which fscontext.lean proves of it in its own program; of
+name_in and path_prepend, that they touch no count); that the vnode
+vfs_path_of is asked about is one its caller holds (in the joined
+program it is the hand's, and may be none where the model's
+fscontext_cwd answers none); c22's list otherwise as it stands
+(`Vn.lkHead` is vfs.c's lookups; vn_resolve; the tests and the uses
+touch no count). And of the word `len`: nothing is proved of its
+value under x86-TSO, by design (model/Erase.lean's header); under
+SC files/cwdcall.lean's getcwd_tr has it.
+LEFT: the join of the three modules in one program (c22's second
+owed item, the owner's to order), with which fscontext_cwd,
+fscontext_root, fscontext_set_cwd, fd_file and fd_install would be
+those modules' own instructions and "not NULL" at getcwd's use a
+theorem; vfs_lookup_parent's caller and proc/'s vfs_lookup(NULL,
+...); the path's text in vfs_path_of (name_in, path_prepend,
+path_root, path_out: bytes, not references) is not modelled;
+tools/sim_mutate_report.md's counts for vnode_sim are of the
+program before this grain and want a rerun and a rereading
+(`python3 tools/sim_mutate.py --all --write`; g7 left them so too).
+COMMITS: 7a94059 (the lemma), b331efd (sys_getcwd joined), 0acc6c0
+(PLAN), e59a913 (vfs_path_of an operation of the test).
 (X14, smaller model; taken, 2026-11-15; the owner's order of
 2026-11-14, "the
 dispatcher and calls_fd_tab by the build method": c21 did the
