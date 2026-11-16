@@ -6482,6 +6482,7 @@ the descriptor calls. (5) The dispatcher's range for
 epoll_wait_user's copies and `copy_in_range` are two theorems, not
 joined as poll's scan is in ucopy_sites.lean (`scanRows`). (6)
 n1f's Go programs in the gate can now take the timers probe.
+(n1j, smaller model; taken, 2026-11-16)
 (X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
 2026-11-15; closed, 2026-11-15, with (iii) stopped: below) The first
 cut of X12, three changes and then the bound. (i) A callout's
