@@ -8524,17 +8524,17 @@ region's were); a descriptor table that grows is c26's.
 A descriptor table that starts small and grows when a descriptor
 beyond it is needed, to the 1024 RLIMIT_NOFILE reports, so that a
 process with a handful of files does not hold three mapped frames.
-IN PART, 2026-11-16, first landing (23cce1d): the judge, the design,
-and the proved program's text with its invariant, checked on
-executions; second landing (5c88e65): the invariant's step theorem and
-what is read off it, of the logical program; third landing (944858a):
-the simulation of the physical program onto it. The kernel's table is
-as it was: files/fd.c is still files/fd.lean's text and its theorems
-are of that text; nothing emitted or trusted changed. Owed, in this
-order: the lock's real
-bodies and x86-TSO, the call layer's joined programs, and only then
-the emitted text, the allocator, select's cut and the memory ("What
-is left", below, says each exactly).
+IN PART, 2026-11-16, first landing (23cce1d): the judge, the design, and
+the proved program's text with its invariant, checked on executions;
+second landing (5c88e65): the invariant's step theorem and what is read
+off it, of the logical program; third landing (944858a): the simulation
+of the physical program onto it; fourth landing (@M4@): the lock's real
+bodies. The kernel's table is as it was: files/fd.c is still
+files/fd.lean's text and its theorems are of that text; nothing emitted
+or trusted changed. Owed, in this order: x86-TSO for the new footprint,
+the call layer's joined programs, and only then the emitted text, the
+allocator, select's cut and the memory after ("Where c26 stands", below,
+says each exactly; the memory before is there).
 The judge first. user/t_grow.c, for test/diff, 42 lines: a
 descriptor at 63, 64, 65, 200 and 1023 by dup2 and by F_DUPFD and
 F_DUPFD_CLOEXEC, each in a child forked while the parent's table has
@@ -8812,6 +8812,91 @@ seven modules of `vstep` build in four minutes), test/boot/run.sh
 PASS, test/diff/run.sh PASS at its first run (19 programs); and
 again whole after the rebase (73 "matches" lines, no warning, both
 PASS at the first run, 26 programs there).
+The third landing's last rebase (another session's files/walk_*
+modules, none of them imported here or importing these) was pushed
+on the roots' check and the family's build alone, the whole gate
+having passed twice on the two trees before it; the fourth landing's
+gate is of a tree that has them.
+The fourth landing: the lock's real bodies. files/fdg_cinv.lean:
+`progC`, the growing table's program with adaptive_acquire's and
+adaptive_release's bodies inlined (3134 instructions; the text
+fd.c is to be emitted from), against `progP` by model/Refine.lean
+exactly as files/fd_inv.lean has it for the table that does not
+grow: the pc map computed from the one statement (`phiOf`, its
+table and trie printed and checked), every concrete instruction a
+stutter or a match (`sim_ok`, thirty-two chunks, the kernel's
+evaluation), `refines`. With `sim`: `c_view`, every state the
+concrete program reaches stands beside a state of the logical
+program that has the invariant, the kept words the same and each
+table's slot, flag and mark the word of its storage below its
+size; and `c_storage_out`, `c_storage_one_table`, `c_sized`,
+`c_reserved_empty` of the concrete program's own memory. The
+module builds in eighty seconds.
+Gate of the fourth landing, whole on its tree (which has the day's
+other landings to 10:00): make from no .olean of files/fdg_cinv (no
+warning, 73 "matches" lines, fd.c unchanged), test/boot/run.sh PASS,
+test/diff/run.sh PASS at its first run (26 programs).
+The memory, before. A hundred idle processes (forked from one
+parent, each in pause(); a scratch program as init on the fourth
+landing's kernel, -smp 4 -m 128M, the counts by MEM_GETFRAMES,
+files/mem.h, read 300 ms after the last fork): 1928 frames fewer
+free than with none, of them 300 with the owner tag of the
+descriptor tables (6 before, 306 with the hundred, 6 again once they
+are reaped): three frames a process, 15.6 per cent of what an idle
+process holds (the rest: 700 page-table frames, 356 kernel stacks,
+200 user frames, 182 of the slab, 95 each of exec's and the FPU's).
+After: not measured, the kernel's table being unchanged. What the
+design gives by its sizes: a table of up to 64 descriptors is a
+header and a storage of 1024 bytes, two objects of the slab, about a
+quarter of a frame, so about 26 frames for the hundred where there
+are 300; a grown table four frames and the header.
+Where c26 stands, 2026-11-16, and what is left, exactly, in the
+order it is owed. Proved of the growing table's text, for any number
+of CPUs under the sequentially consistent semantics: the invariant
+of the logical program in every state (`inv_reach`); the physical
+program a step-for-step view of it (`sim`); the program with the
+lock's real bodies a refinement of that (`refines`, `c_view`); the
+growth's two theorems and the storages' five (second landing). Not
+done, and nothing emitted or trusted has changed, so the kernel is
+as it was:
+(a) x86-TSO for `progC` (files/fd_tso.lean's place). Not a port:
+the plain stores are now a storage's words (under its table's lock,
+in the copy's new table, in a hand's scan and copy, in the
+teardown), a table's size and storage (the allocator's, the
+growth's, the teardown's) and the allocator's count; the footprint
+needs the storage in hand as a fourth case beside the section, the
+copy and the teardown, with `sexcl` and `spriv` where fd_tso.lean
+uses `excl`, and the size's and the storage's stores a window like
+the count's (pending past the section only at the allocator's, where
+the table is not yet shared).
+(b) That no instruction of the program loads or stores a word of a
+storage that is not out, as a theorem of the program's own
+instructions (the brief's "not read after"): pc by pc from `slF`
+with `storL` and from `hand_out`, which `vstep` already uses.
+(c) fd_inv.lean's seven theorems not restated (`freed_unnamed`,
+`named_live`, `teardown_alone`, `get_live`, `reserved_alone`,
+`handout_unreserved`, `reserved_unseen`), over `progC` through
+`c_view`.
+(d) files/calls_fd*.lean, files/pollscan.lean and the epoll modules'
+joined programs over the new text: each inlines fd.lean's functions,
+so each is renumbered and its windows regenerated as fdg.lean's were
+(HACKING.md, "Renumbering a proved program"), over files/fdg.lean's
+invariant in place of fd.lean's.
+(e) The switch, only then: fd.c emitted from fdg.lean (fd_gen's
+printer for a slot as `sl[i].file`), files/fd.h's struct,
+files/fd_alloc.c (the header and the small storage from the slab,
+the full storage a slot of the tables' arena, mapped at the growth)
+with its axiom line corrected, select cut to the table's size by an
+emitted read of it under the lock, the lock class's text in
+concurrency/LOCKORDER ("nothing blocks under it" no longer true: the
+allocator's locks are taken under it) and the section's bound with
+its FD_SMALL turns in arch/x86_64/INVARIANTS.md's Constants,
+syscall/ABI.md, Guarantees.lean's citations, t_grow into
+test/diff/run.sh's list (its four select lines then agree), and the
+memory after.
+The commits: 6483bde (the heading), 23cce1d and b714752 (first
+landing), 5c88e65 and 638179b (second), 944858a and a2bbef1 (third),
+@M4@ (fourth).
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),

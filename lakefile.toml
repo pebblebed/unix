@@ -843,6 +843,7 @@ roots = [
   "files.fdg_v6",
   "files.fdg_v7",
   "files.fdg_vinv",
+  "files.fdg_cinv",
   "files.fdcall",
   "files.calls_fd",
   "files.calls_fd_tab",
