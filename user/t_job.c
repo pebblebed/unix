@@ -75,16 +75,31 @@ static void stop_and_continue(void)
 
 /* A child in the foreground group reading the terminal gets the
  * typed interrupt character as SIGINT; the parent, in the background
- * group with SIGTTOU ignored, takes the terminal back. */
+ * group with SIGTTOU ignored, takes the terminal back. The child
+ * reads only once the parent has handed its group the terminal,
+ * which it learns by a pipe's end of file: a read from a group that
+ * is not yet the foreground one is the orphaned read below (EIO, the
+ * child a child of init's), and the child would exit by itself. The
+ * reference kernel does not show it on descriptor 0, /dev/console,
+ * which it exempts from job control; this kernel does (syscall/
+ * ABI.md, "Not yet"), so the order is the test's to fix, not the
+ * scheduler's. */
 static void interrupt_child(int tty)
 {
+    int handed[2];
+    if (pipe(handed) < 0)
+        return;
     pid_t c = fork();
     if (c == 0) {
         setpgid(0, 0);
+        close(handed[1]);
         char b[64];
+        if (read(handed[0], b, 1) != 0)              /* 0: the parent closed its end, after tcsetpgrp */
+            _exit(8);
         read(0, b, sizeof b);                        /* never completes: ^C first */
         _exit(9);
     }
+    close(handed[0]);
     setpgid(c, c);
     struct termios tio;                              /* no echo: Linux echoes the typed bytes from a work
                                                         queue, which can land inside the line below */
@@ -92,6 +107,7 @@ static void interrupt_child(int tty)
     tio.c_lflag &= ~(tcflag_t)ECHO;
     tcsetattr(tty, TCSANOW, &tio);
     tcsetpgrp(tty, c);
+    close(handed[1]);                                /* the child may read now */
     say("t: ready\n");                               /* the harness types ^C, then lines */
     int st;
     pid_t w = waitpid(c, &st, 0);

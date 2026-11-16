@@ -3289,6 +3289,22 @@ Build and boot
   signal is delivered as rt_sigprocmask returns), or sigsuspend.
   Reading right after the call that caused it raced on the reference
   kernel about once in ten runs (user/t_job.c, taken_chld).
+- A child that is to read the terminal as the foreground group is
+  told when it is one: the parent's tcsetpgrp, then the end of file
+  of a pipe the child reads first (user/t_job.c, interrupt_child).
+  Init's descriptor 0 is /dev/console, which the reference kernel
+  exempts from job control and this one does not (syscall/ABI.md,
+  "Not yet"): a read that got ahead of the hand-over blocked there
+  and was refused here with EIO, the child being init's child in a
+  group of its own (orphaned), and it exited where the typed ^C was
+  to kill it: "t: intr 1 0 0" for "1 1 1", seen once in 26 runs and
+  then not at all on a quiet machine. The typed ^C then went to
+  init's own group, and killed pid 1 here (the reference kernel's
+  init takes no signal it has no handler for), so the program
+  stopped. An order between two processes that no call fixes is
+  found by a sleep in the one that should be second, on both
+  kernels (PLAN.md, j1), not by counting runs: the reference kernel
+  can agree by an exemption the test did not mean to use.
 - A differential program that makes a raw call passes every
   argument of syscall() as a long (`0L`, not `0`): the sixth goes on
   the stack, where an int fills half a word and the other half is

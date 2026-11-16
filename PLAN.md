@@ -7045,6 +7045,78 @@ terminal. Not this grain's to mend.
 Commits: da94633 (the judge), 437ed21 (the change), 2543d86
 (t_hold), and those after for this paragraph.
 (j1, larger model; cut 2026-11-16 on m5's note; taken, 2026-11-16)
+j1 done, 2026-11-16: the test was at fault, on both kernels' terms;
+it was always there and rare; mended in user/t_job.c, no kernel
+change. The cause, to the call. interrupt_child's child did
+setpgid(0, 0) and read descriptor 0 while the parent did setpgid,
+tcgetattr, tcsetattr and only then tcsetpgrp: nothing ordered the
+child's read after the hand-over. When the read came first, the
+child was in a group of its own that was not the foreground one,
+and init's child, so its group was orphaned: tty_read's
+proc_tty_check(t, SIGTTIN) answered EIO (proc/proc.c, the orphaned
+arm), read returned -1, the child did _exit(9), and the parent
+printed "t: intr 1 0 0". No signal was lost, and no thread failed
+to run from its clone: m5's first question is answered no. The
+reference kernel has the same order and prints "1 1 1" all the
+same, by an exemption the test did not mean to use: descriptor 0
+is /dev/console, whose reads it never checks for job control
+(syscall/ABI.md's "Not yet" already said so), so the early read
+blocks there and the ^C kills it.
+Shown, not counted. An instrumented kernel (a printk in that arm,
+scratch) printed "orphan refused pid 4 sig 21 fg 1" before "t:
+ready" in each of its 10 misses, and in no run that agreed. A
+scratch t_job whose parent sleeps 300 ms before tcsetpgrp: this
+kernel "1 0 0" in 6 runs of 6, the reference kernel "1 1 1"; the
+same with the child reading /dev/tty, not descriptor 0: both
+kernels "1 0 0" (the reference kernel refuses it too where it does
+not exempt). The mended test with the same sleep: 54 lines agree,
+and 10 runs of 10 on this kernel.
+Why the program stopped at that line: the harness typed ^C after
+the parent had taken the terminal back, so SIGINT went to init's
+own group, and killed pid 1 here ("proc: pid 1 exited with status
+2 and no parent"). The reference kernel's init takes no signal
+whose action is the default: a scratch init that sends itself
+SIGINT and then SIGKILL printed after both there, and died at the
+first here. A second difference, not this line's cause; written
+into syscall/ABI.md's "Not yet", not mended.
+Counts, t_job alone on this kernel as test/diff boots it (-smp 4,
+the stdin fed at "t: ready"), a run ended at "t: foreground back",
+a miss being "t: intr 1 0 0"; a four-CPU container. Quiet: main 0
+of 150. Three loops at once: main 0 of 300. Eight loops and four
+spinning shells at once (every CPU several times oversubscribed):
+main 5 of 300, the instrumented main 10 of 300, main with 437ed21
+reverted 5 of 300, the tree before m4 (152c50e, 55ec64d's parent)
+4 of 300. Six loops beside the gate's `make`: main 4 of 150, the
+mended test 0 of 300. So it appears at no commit of the three: it
+needs the parent's CPU taken away by the host between its fork and
+its tcsetpgrp, which a loaded host does and neither m4 nor m5
+changes; m5's one in 26 was the differential test run beside
+other work.
+The mend: the child reads a pipe first, and the parent closes its
+end after tcsetpgrp, so the child's read of the terminal follows
+the hand-over on both kernels whatever the schedule. HACKING.md,
+"Build and boot", has the trap.
+Left, each the owner's to cut: (1) job control on a descriptor
+opened as /dev/console, the exemption above (devices/tty/tty_rw.lean
+is where the check is asked; a file would have to say which name
+opened it); with it the old test would have agreed too, but it is
+the reference kernel's special case and the test no longer leans
+on it. (2) init's immunity to signals taken by default (the take
+is proc/sigtake.lean's; a test line is one kill(getpid(), SIGINT)
+in init). Until (2), a differential program that lets a typed
+signal character reach init's group ends there on this kernel.
+(3) No other program of user/ calls tcsetpgrp (t_job alone, by
+grep), so no other test hands a terminal to a child of its own;
+sh's session leaves that to busybox.
+The gate on the mended tree: `make` with no warning and every
+"matches" line, the boot test PASS, the differential test PASS,
+t_job 54 lines; whole again after a rebase, and after a second
+rebase HACKING.md's step 4 (make NOCHECK=1, both tests PASS). Seen
+there and not this grain's: the boot test's selftest=stop case
+failed once in two runs on main at 35d1777, "panic from a thread"
+(the boot thread was past the mount selftest and init's start and
+the case ended before its panic); it passed run again. Told
+@parent.
 (m5c, smaller model; cut 2026-11-16 as what m5 left; taken, 2026-11-16)
 m5c done, 2026-11-16 (948225c the judge, 3decb24 the change; its
 gate three times, on the tree it was done on and after each of two

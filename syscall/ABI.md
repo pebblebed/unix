@@ -904,6 +904,10 @@ orphaned with a stopped member sends every member SIGHUP, then
 SIGCONT. Not yet: job control on a
 descriptor opened as /dev/console (Linux exempts it: its reads and
 writes are never stopped or refused; here they are /dev/tty's),
+init's immunity (Linux's pid 1 takes no signal whose action is the
+default: its own kill(getpid(), SIGINT) and then SIGKILL both
+return to it; here SIGINT kills init like any process, a ^C typed
+at its group too: PLAN.md, j1),
 SIGCHLD's siginfo (Linux's CLD_EXITED,
 CLD_KILLED, CLD_STOPPED and CLD_CONTINUED codes with the child's pid
 and status; here SI_KERNEL and 0), queued real-time signals (Linux
