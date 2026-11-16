@@ -7552,6 +7552,7 @@ For m2: a process's tables cost its root and 6 frames for a small
 static program (22 pages mapped), one more a 2 MB span it maps in,
 and are all freed at its exit; before m3 a process also kept every
 table its lookups had made.
+(m3b, larger model; cut by m3, after v7c2's edit of vm/space.lean; taken, 2026-11-16)
 (m4, smaller model; cut 2026-11-16 on m3's finding; taken, 2026-11-16)
 m4 done, 2026-11-16 (55ec64d, and the commits after it for this
 paragraph; its gate on the tree it was done on: make with no warning
