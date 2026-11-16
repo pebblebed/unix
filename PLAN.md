@@ -8980,6 +8980,130 @@ v7d taken, 2026-11-16
 until the owner says) v7b's LEFT (ii): an exiting thread's
 t->space cleared at its put.
 v7e taken, 2026-11-16.
+DONE (v7e), 2026-11-16, HELD: prepared on this session's tree, not
+pushed. The fault's mechanism is v7b's paragraph above (LEFT (ii)).
+THE READING. No path found: after its put no thread loads, copies
+through or writes the space it named. Every path, from the put (or,
+for a leaver that is not last, from its leave) to the thread's
+last instruction, and every interrupt-time reader:
+  path                                  can it?  why not
+  clear_child_tid's copy, proc.c:321    no       before the leave
+                                                 (below); the group
+                                                 still holds S
+  last out after space_put(S):          no       copy nothing: every
+    fdtable_put (file_put of each),              copy is in a call's
+    fscontext_put, chan_wake(parent),            body (dispatch.c,
+    printk, proc_free                            ucopy.c, rw.c,
+                                                 epoll.c, pollscan.c,
+                                                 sleepq_wait), at a
+                                                 return to ring 3
+                                                 (sigframe.c) or in
+                                                 exec before its swap
+  a leaver not last, after its leave:   no       the same calls;
+    chan_wake(p), t->proc = NULL                 its t->space named
+                                                 S, freed meanwhile
+                                                 by the last out on
+                                                 another CPU, unread
+  thread_exit (thread_life.c)           no       masks, pushes the
+                                                 zombie, schedule
+                                                 (SCHED_BLOCK); never
+                                                 returns
+  return to ring 3, a signal's frame    no       only from
+    (user_return_prepare,                        user_return_prepare
+    proc_return_to_user)                         on a ring-3 frame;
+                                                 the exit never
+                                                 returns from its
+                                                 call
+  a fault on a user address in ring 0   no       only at a copy's
+                                                 site (uaccess_fixup);
+                                                 space_fault only
+                                                 from a ring-3 fault
+                                                 or after a copy
+  preempted after the put, switched     no       a context switch
+    back (the lazy load)                         loads no root: the
+                                                 load is in
+                                                 user_return_prepare
+                                                 and uaccess_enter
+                                                 alone
+  XCALL_SPACE_LEAVE, its own CPU's      no       reads ccb.space, not
+    or another's; XCALL_TLB_FLUSH                t->space; the put's
+                                                 own eviction leaves
+                                                 the kernel space
+                                                 loaded here
+  the reaper (thread_free)              no       reads no space
+  exec's old space                      no       t->space takes the
+                                                 new one before the
+                                                 put (exec.c:412,
+                                                 413); siblings gone
+  the boot's bare user threads          no       counted, then
+    (p == NULL; user_fault's kill)               thread_exit; the
+                                                 exercise destroys
+                                                 after the count
+What makes it so is an ordering in the code, not luck: the one copy
+on the exit path comes before the leave,
+    copy_out_word(t->clear_child_tid, 0);           /* proc.c:321 */
+    ...
+    adaptive_acquire(&proc_lock);                   /* proc.c:326 */
+and after the leave the path is calls that copy nothing, ending in
+thread_exit's schedule(SCHED_BLOCK); a root is loaded only on a
+return to ring 3 or inside a copy (space_switch's callers:
+hal/user.c:123, :180; the cross-call's handler and boot, to the
+kernel space or a space of their own). Exec's is likewise:
+    p->space = L.S;
+    t->space = L.S;                                 /* exec.c:412 */
+    space_put(old);
+NOT FORCED by a delay, there being no path. What a late use does
+was shown instead (scratch, never committed): one copy_out_word
+after the last out's space_put, once a boot. On today's code, sh
+under v7's loop: QEMU exits with no line, 4 runs of 4 (the copy's
+uaccess_enter switches to the freed space: its root, zeroed and
+freed, in CR3, so a triple fault; with the frame reused it would
+be another space's). With the change below, 3 of 3: "panic:
+thread 51 copies user memory after leaving its group".
+THE CHANGE (commit 15dd74b, branch v7e on this tree, not pushed):
+    proc_tree_thread_leave(p, t);
+  + t->space = NULL;     /* proc.c, under proc_lock, every leaver */
+  ...
+    struct thread *t = this_ccb()->current;    /* uaccess_enter */
+  + if (t->space == 0 && t->proc != NULL)
+  +     panic("thread %lu copies user memory after leaving its "
+  +           "group", thread_tid(t));
+and t->space = NULL before user_exited's and user_killed's counts
+(the boot's bare threads). Cleared at the leave, not at the put,
+so a leaver that is not last is covered too (its t->space named S
+while the last out freed it). Exec is unchanged: it already swaps
+before the put. What the readers then do: user_return_prepare
+panics on no space, as it did; uaccess_enter panics for a thread
+of a group, keeps the CPU's root for a kernel thread (the boot
+exercise's probe), as it did; uaccess_leave_retry answers no
+retry. Lines corrected: arch/x86_64/INVARIANTS.md ("vm/space.c":
+the callers' proviso stated as what the C does; "hal/user.c",
+uaccess_enter), vm/INVARIANTS.md ("Address spaces"),
+proc/INVARIANTS.md (Guarantees, the space's reference), and
+threads/INVARIANTS.md ("Attachment is explicit", outside the
+brief's list: its "changed by exec alone ... No other code changes
+a thread's space" would be false); thread.h's field comment.
+TRUSTS: trusted C still (proc.c, hal/user.c); that no other code
+reads t->space after the leave and that every switch is to the
+kernel space or a thread's own are by reading (grep of space_switch
+and ->space). No Lean is edited: space_evict.lean's `evicted` is
+unchanged and assumes what the C now does. COSTS: a store per thread
+exit, a compare per copy; no masked stretch, INTR_OFF_MAX unchanged.
+WHAT COULD GO WRONG: a path that needs the space after the leave;
+none found (the futex wake on clear_child_tid keys on p->space and
+precedes the leave; vfork's release reads no space). A user thread
+is a thread with t->proc set (thread_create_proc always gives it a
+space), so the panic cannot hit a kernel thread. A late copy that
+today would land in a still-live space (a leaver's, before the last
+out) now panics: none exists.
+GATE on the tree with the change (15dd74b on dfd9e68): make, no
+warning, 72 "matches" lines; test/boot three times PASS; test/diff
+three times PASS (nineteen programs each, no panic). v7's loop of
+sh (HACKING.md, "A panic seen once in test/diff is looped"), on a
+copy of that kernel: 100 runs, 100 to "t: done", no panic, none
+stuck. The baseline make at dfd9e68 (no change) passed the same way
+first.
+To land it: cherry-pick 15dd74b onto main, once the owner says.
 (d1, smaller model) README.md's tree and status brought up to what
 landed on 2026-11-15 and 2026-11-16.
 d1 taken, 2026-11-16
