@@ -1469,7 +1469,12 @@ Implementations:
     longer than the call's buffers is cut and the rest discarded
     with the call. A write sends what it is handed, one piece, as
     one frame: below NET_FRAME_MIN EINVAL, above NET_FRAME_MAX
-    EMSGSIZE. With nothing to take (every transmit buffer out) a
+    EMSGSIZE. The file is a record file (FILE_RECORD, set by its
+    open): the dispatcher gathers a writev's iovecs into the
+    thread's stage and hands them to this write as one piece
+    (syscall/dispatch.lean, `gather`), so a writev is one frame, and
+    a readv's iovecs take one frame as a read's chunks do. With
+    nothing to take (every transmit buffer out) a
     caller loads the driver's sequence word, tries again, and only
     then sleeps on the word, or answers EAGAIN on a non-blocking
     file. Proved (netdev_step.lean, of every state the program

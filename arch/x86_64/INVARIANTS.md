@@ -1346,10 +1346,23 @@ establishes is taken as an axiom by everything that runs after it.
     from thread.sys_serial), and the call's later chunks copy out of
     it by memcpy into the file layer's chunk, at most n bytes each,
     0 once it is out. A write hands netdev_send the chunk or the
-    stage the file layer gave it. The ioctls NETDEV_GETMAC (6 bytes)
-    and NETDEV_GETMTU (4 bytes) write the scratch area the dispatcher
+    stage the file layer gave it. The ioctls NETDEV_GETMAC (6 bytes),
+    NETDEV_GETMTU (4 bytes) and NETDEV_GETTXCOUNT (8 bytes, the
+    driver's tx_frames) write the scratch area the dispatcher
     sized by sys_ioctl_len (files/calls.c), which asks
-    netdev_ioctl_len after the terminal's.
+    netdev_ioctl_len after the terminal's. A record file's writev
+    (syscall/dispatch.lean, `gather`): sys_fd_record answers 1 only
+    for a descriptor naming a FILE_RECORD file open for writing, and
+    puts the reference fd_file took before answering; record_put
+    copies k bytes of the thread's chunk buffer, which the emitted
+    vfs_copy_in_chunk has just filled, to the record stage (the same
+    pack's frame, a gathered writev being a call of its own) at the
+    offset the dispatcher proves inside RECORD_MAX, panicking
+    otherwise; sys_write_record looks the descriptor up again, hands
+    the stage's first tot bytes to the file's write once, under
+    nothing but the file's own locks, after every user copy, puts
+    the file, and answers EBADF with nothing written if the
+    descriptor no longer names a record file open for writing.
   arch/x86_64/hal/user.c's syscall_glue counts thread.sys_serial up
     before each dispatch, the thread's own word: a call in progress
     is named by it, and a restarted call is a new one.

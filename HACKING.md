@@ -2879,8 +2879,10 @@ Build and boot
   file whose unit is the call (a frame) learns where a call begins
   from thread.sys_serial, counted by the entry glue
   (files/netdev_glue.c), and takes a write of up to PIPE_BUF whole
-  through the pipe's stage (FILE_RECORD); a writev of several iovecs
-  stays several writes.
+  through the pipe's stage (FILE_RECORD). A writev to such a file is
+  gathered by the dispatcher into one write (syscall/dispatch.lean,
+  `gather`, PLAN.md n1j2); a readv needs nothing, its iovecs being
+  one call's chunks.
 - A program that needs a system call the kernel lacks says which:
   the dispatcher's ENOSYS arm prints the number once (sys_enosys),
   which is how busybox's `read` was found to want poll.

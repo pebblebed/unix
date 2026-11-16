@@ -6717,6 +6717,72 @@ by NETDEV_GETMAC; a frame is lost only by the driver's NET_RXQ_MAX
 if the daemon needs it; poll's POLLOUT from the driver's counts, not
 a query of the queue.
 (n1j2, smaller model; cut 2026-11-16 as what n1j owes; taken, 2026-11-16)
+n1j2 done, 2026-11-16 (the commit: below; its gate on the tree it
+was done on: make with no warning and every "matches" line,
+dispatch.c's among them; the boot test PASS three times of three,
+each on its first run; the differential test PASS, 27 lines agree).
+writev on a record file is one frame of all its iovecs.
+How a file declares it: FILE_RECORD in its open file's flags (files/
+vfs.h; set by /dev/net0's open since n1j), no new hook in file_ops.
+The dispatcher's writev arm (syscall/dispatch.lean, `gather`), after
+the vector's check, asks sys_fd_record whether the descriptor names
+a record file open for writing; if not, the old loop runs unchanged
+(a write an iovec: every other file as before, the differential
+lines agreeing). If so, each iovec's base and length are read by a
+site, its range checked, `tot + n <= RECORD_MAX` (1514, the largest
+frame) checked or EMSGSIZE, and its bytes moved in chunks of at most
+SYS_WRITE_MAX through the file layer's chunk copy (vfs_copy_in_chunk,
+emitted, ucopy.lean) and appended to the thread's record stage at
+`tot + i` (record_put); a range outside the user half or a fault
+anywhere is EFAULT; then, only if every iovec went whole and the
+total is not 0, the stage goes to the file's write once
+(sys_write_record), whose answer is writev's: the total, or the
+write's refusal (below 14 bytes EINVAL). A total of 0 is 0 with
+nothing called, as write's. Where staged: the frame stage n1j put in
+the exec buffer's pack (NET_FRAME_MAX bytes, per thread), a gathered
+writev being a call of its own: no frame taken, nothing to free. No
+lock is held across a user copy: the only lock is the file's own,
+in the write, after every copy. readv needed no mend: its iovecs are
+one call's reads, the first chunk takes the frame and the later ones
+continue it, so it scatters the frame in order and returns its
+length (the judge's 64-byte reply into 14, 14 and 40).
+Proved (dispatch.lean; axioms propext, Classical.choice, Quot.sound):
+the three new sites in `sites_checked` (the gather's two iovec words,
+`v + 16j + 16 <= USER_TOP`, and its chunk copy, `k <= 256` and
+`p + i + k <= USER_TOP`), so dispatch_copy.lean's `copies_stay` and
+ucopy_sites.lean's `prim_copy_in` cover them (rows for each: 82
+sites, 72 rows); `record_put_inside`: the append lands inside the
+stage, `tot + i + k <= RECORD_MAX`; `record_write_whole`: the
+hand-over is reached only with `ok = 1` (every failure clears it)
+and `1 <= tot <= RECORD_MAX`, so a fault part-way hands nothing over.
+The program is still store-free, the TSO theorem as before. 1182
+instructions in 37 windows, 2:42 for the module here; the old pcs
+moved by 2 (20..59) and 53 (60 on), shifted by script.
+Trusted (arch/x86_64/INVARIANTS.md, netdev's line corrected):
+files/netdev_glue.c's sys_fd_record, record_put (a memcpy from the
+chunk buffer, its bound checked again, a panic otherwise) and
+sys_write_record (the descriptor looked up again; if another thread
+closed it or put another file there and it no longer names a record
+file open for writing, EBADF with nothing written, where Linux
+writes to the file it looked up: syscall/ABI.md says so), and the
+ioctl NETDEV_GETTXCOUNT (0x89f2, the driver's tx_frames, for the
+judge). Outside the list, added lines only: syscall/syscall.h
+(RECORD_MAX).
+The judge (test/boot, t_net; three new checked lines): "t: net
+writev of three iovecs: 42, frames +1; readv of three small: 64
+bytes, reply 1" (an ARP request as header, fixed part and addresses,
+answered); "t: net writev of 1514 bytes in two iovecs: 1514, frames
++1; of 1515: -1 Message too large, frames +0"; "t: net writev with a
+bad pointer after a good iovec: -1 Bad address; a kernel one: -1 Bad
+address; frames +0, replies 0" (the frames counted by the device's
+count). No test differed on a first run.
+gVisor (user/go/netstack, net0.go with MaxSyscallHeaderBytes removed,
+fdbased's defaults): "t: net0 ping: reply from 10.0.2.2, type 0, 16
+bytes", "t: net0 tcp: connected to 10.0.2.2 port 7777", "t: net0
+tcp: read "pong\n"", the host's listener got "ping\n". So n1k's
+daemon can drop the workaround. Left: nothing of n1j's writev; a
+writev to a terminal is still not one write against other writers
+(HACKING.md, Build and boot).
 (X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
 2026-11-15; closed, 2026-11-15, with (iii) stopped: below) The first
 cut of X12, three changes and then the bound. (i) A callout's

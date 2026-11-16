@@ -20,6 +20,7 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
     uint64_t w;
     uint64_t st;
     uint64_t len;
+    uint64_t rec;
     uint64_t p;
     uint64_t n;
     uint64_t ret;
@@ -28,12 +29,12 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
     uint64_t j;
     uint64_t tot;
     uint64_t ok;
-    uint64_t e;
     uint64_t i;
+    uint64_t k;
+    uint64_t e;
     uint64_t argc;
     uint64_t envc;
     uint64_t q;
-    uint64_t k;
     uint64_t t0;
     uint64_t t1;
     uint64_t m;
@@ -50,46 +51,103 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
             v = a1;
             c = a2;
             if (c < WRITEV_IOV_MAX + 1 && v < USER_TOP - WRITEV_IOV_BYTES + 1) {
-                j = 0;
-                tot = 0;
-                ok = 1;
-                ret = 0;
-                while (j < c && ok == 1) {
-                    left = copy_in_word(v + 16 * j, &w);
-                    if (left != 0) {
-                        ok = 0;
-                        ret = ERR(EFAULT);
-                    } else {
-                        p = w;
-                        left = copy_in_word(v + 16 * j + 8, &w);
+                rec = sys_fd_record(a0);
+                if (rec == 0) {
+                    j = 0;
+                    tot = 0;
+                    ok = 1;
+                    ret = 0;
+                    while (j < c && ok == 1) {
+                        left = copy_in_word(v + 16 * j, &w);
                         if (left != 0) {
                             ok = 0;
                             ret = ERR(EFAULT);
                         } else {
-                            n = w;
-                            if (n < USER_TOP + 1 && p < USER_TOP - n + 1) {
-                                ret = sys_write(a0, p, n);
-                                if (ret < ERR_FIRST) {
-                                    tot = tot + ret;
-                                    if (ret != n) {
-                                        ok = 0;
-                                    }
-                                    j = j + 1;
-                                } else {
-                                    ok = 0;
-                                }
-                            } else {
+                            p = w;
+                            left = copy_in_word(v + 16 * j + 8, &w);
+                            if (left != 0) {
                                 ok = 0;
                                 ret = ERR(EFAULT);
+                            } else {
+                                n = w;
+                                if (n < USER_TOP + 1 && p < USER_TOP - n + 1) {
+                                    ret = sys_write(a0, p, n);
+                                    if (ret < ERR_FIRST) {
+                                        tot = tot + ret;
+                                        if (ret != n) {
+                                            ok = 0;
+                                        }
+                                        j = j + 1;
+                                    } else {
+                                        ok = 0;
+                                    }
+                                } else {
+                                    ok = 0;
+                                    ret = ERR(EFAULT);
+                                }
                             }
                         }
                     }
-                }
-                if (tot != 0) {
-                    ret = tot;
+                    if (tot != 0) {
+                        ret = tot;
+                    } else {
+                        if (ok == 1) {
+                            ret = 0;
+                        }
+                    }
                 } else {
-                    if (ok == 1) {
-                        ret = 0;
+                    j = 0;
+                    tot = 0;
+                    ok = 1;
+                    ret = 0;
+                    while (j < c && ok == 1) {
+                        left = copy_in_word(v + 16 * j, &w);
+                        if (left != 0) {
+                            ok = 0;
+                            ret = ERR(EFAULT);
+                        } else {
+                            p = w;
+                            left = copy_in_word(v + 16 * j + 8, &w);
+                            if (left != 0) {
+                                ok = 0;
+                                ret = ERR(EFAULT);
+                            } else {
+                                n = w;
+                                if (n < USER_TOP + 1 && p < USER_TOP - n + 1) {
+                                    if (n < RECORD_MAX + 1 && tot < RECORD_MAX - n + 1) {
+                                        i = 0;
+                                        left = 0;
+                                        while (i < n && left == 0) {
+                                            k = n - i;
+                                            if (SYS_WRITE_MAX < k) {
+                                                k = SYS_WRITE_MAX;
+                                            }
+                                            left = vfs_copy_in_chunk(p + i, k);
+                                            if (left == 0) {
+                                                record_put(tot + i, k);
+                                                i = i + k;
+                                            }
+                                        }
+                                        if (left == 0) {
+                                            tot = tot + n;
+                                            j = j + 1;
+                                        } else {
+                                            ok = 0;
+                                            ret = ERR(EFAULT);
+                                        }
+                                    } else {
+                                        ok = 0;
+                                        ret = ERR(EMSGSIZE);
+                                    }
+                                } else {
+                                    ok = 0;
+                                    ret = ERR(EFAULT);
+                                }
+                            }
+                        }
+                    }
+                    if (ok == 1 && tot != 0) {
+                        ret = sys_write_record(a0, tot);
                     }
                 }
             } else {

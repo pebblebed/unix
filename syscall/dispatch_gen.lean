@@ -21,13 +21,13 @@ def ctx : Ctx where
 /-- The dispatcher: nr and the six arguments (rax; rdi, rsi, rdx,
 r10, r8, r9), the result in rax. `left` and `w` are assigned by the
 sites' call texts; `st` by the wait primitive through its address,
-`len` by getcwd's. -/
+`len` by getcwd's, `rec` by writev's record test. -/
 def dispatchFn : Fn :=
   { name := "syscall_dispatch",
     params := "uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5",
     paramNames := ["nr", "a0", "a1", "a2", "a3", "a4", "a5"],
     body := dispatch, retType := "uint64_t", retVal := some (.var "ret"),
-    extraLocals := ["left", "w", "st", "len"] }
+    extraLocals := ["left", "w", "st", "len", "rec"] }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.

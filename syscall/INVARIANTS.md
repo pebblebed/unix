@@ -70,6 +70,13 @@ the file layer, whose emitted copies stay inside them
 shape inside the dispatcher; writev's and readv's iovec reads
 (`v + 16 * j` with `j < cnt <= WRITEV_IOV_MAX` from the vector's
 check) and each range so read, checked and handed on the same way;
+on a record file (files/vfs.h, FILE_RECORD) writev's iovecs read
+the same way and each range checked and copied in chunks by the
+file layer's chunk copy, `[p + i, p + i + k)` with `k <=
+SYS_WRITE_MAX` and `i + k <= n`, the chunk's append to the record
+stage inside RECORD_MAX (`record_put_inside`), and the one hand-over
+of the stage reached only when every iovec was copied whole
+(`record_write_whole`), so a fault part-way hands nothing on;
 the paths of open, openat, stat, lstat, newfstatat, access,
 faccessat, chdir and readlinkat (EXEC_STR_MAX bytes each, into the
 thread's path buffer); the struct stat copies of fstat, stat, lstat

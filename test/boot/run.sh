@@ -285,6 +285,9 @@ expect serial "a hundred, none lost" grep -q "^t: net 100 ARP exchanges with the
 expect serial "a blocking read"   grep -q "^t: net blocking read: [0-9]* bytes, reply 1$" "$serial"
 expect serial "a short buffer cuts the frame" grep -q "^t: net short read: 20 bytes, the head ours; then -1, Resource temporarily unavailable$" "$serial"
 expect serial "writev and readv"  grep -q "^t: net writev 42; readv [0-9]* bytes, reply 1$" "$serial"
+expect serial "writev of three iovecs is one frame, readv scatters" grep -q "^t: net writev of three iovecs: 42, frames +1; readv of three small: 64 bytes, reply 1$" "$serial"
+expect serial "the largest frame in two iovecs; one byte more refused" grep -q "^t: net writev of 1514 bytes in two iovecs: 1514, frames +1; of 1515: -1 Message too large, frames +0$" "$serial"
+expect serial "a bad pointer after a good iovec sends nothing" grep -q "^t: net writev with a bad pointer after a good iovec: -1 Bad address; a kernel one: -1 Bad address; frames +0, replies 0$" "$serial"
 expect serial "close releases it" grep -q "^t: net open after close: ok$" "$serial"
 expect serial "no panic, exception or halt" no_fault
 [ $fail -ne 0 ] && { dump; status=1; }

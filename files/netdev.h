@@ -14,6 +14,7 @@
  * device's. */
 #define NETDEV_GETMAC 0x89f0            /* the MAC address: 6 bytes at arg */
 #define NETDEV_GETMTU 0x89f1            /* the MTU, 1500: a 4-byte int at arg */
+#define NETDEV_GETTXCOUNT 0x89f2        /* the frames offered to the device since boot: 8 bytes at arg */
 
 void netdev_init(void);
 uint64_t netdev_ioctl_len(uint64_t req);

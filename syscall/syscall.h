@@ -164,6 +164,10 @@
  * from WRITEV_IOV_BYTES of user memory at most; more is EINVAL. */
 #define WRITEV_IOV_MAX   16
 #define WRITEV_IOV_BYTES (16 * WRITEV_IOV_MAX)
+/* A gathered writev (a record file's, syscall/dispatch.lean's
+ * `gather`): its iovecs together carry at most RECORD_MAX bytes, the
+ * thread's record stage (files/netdev_glue.c); more is EMSGSIZE. */
+#define RECORD_MAX       1514
 
 /* The structures copied whole through the thread's scratch area
  * (proc/sys.c): struct utsname (six fields of 65), struct timespec,

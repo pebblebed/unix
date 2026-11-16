@@ -6,10 +6,10 @@
 // eventfd, fstat S_IFCHR), at QEMU's user network's static address
 // 10.0.2.15/24 with the gateway 10.0.2.2: an ICMP echo to the gateway,
 // then a TCP connection to it (QEMU forwards 10.0.2.2:port to the
-// host's loopback), a line each way. One option differs from the
-// defaults: MaxSyscallHeaderBytes of one iovec, so each frame is one
-// writev of one iovec, since this kernel's writev is a write an iovec
-// (syscall/ABI.md, /dev/net0).
+// host's loopback), a line each way. The endpoint's options are its
+// defaults: it writes a frame as one writev of several iovecs, which
+// this kernel gathers into one frame (syscall/ABI.md, /dev/net0;
+// PLAN.md, n1j2).
 package main
 
 import (
@@ -45,11 +45,10 @@ func net0(fd int) {
 	}
 	fmt.Printf("t: net0 mac %x\n", mac[:])
 	ep, err := fdbased.New(&fdbased.Options{
-		FDs:                   []int{fd},
-		MTU:                   1500,
-		EthernetHeader:        true,
-		Address:               tcpip.LinkAddress(mac[:]),
-		MaxSyscallHeaderBytes: 16,
+		FDs:            []int{fd},
+		MTU:            1500,
+		EthernetHeader: true,
+		Address:        tcpip.LinkAddress(mac[:]),
 	})
 	check(err)
 	s := stack.New(stack.Options{

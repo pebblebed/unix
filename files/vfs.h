@@ -178,8 +178,10 @@ struct file_ops {
 #define FILE_WRITE   (UINT64_C(1) << 41)  /* opened for writing */
 #define FILE_STREAM  (UINT64_C(1) << 42)  /* no position: a device or a pipe; the position lock is not taken */
 #define FILE_RECORD  (UINT64_C(1) << 43)  /* a call's bytes are one record: a write of up to PIPE_BUF is handed
-                                             to the file's write in one piece, as a pipe's (the frame
-                                             descriptor, files/netdev_glue.c) */
+                                             to the file's write in one piece, as a pipe's, and a writev's
+                                             iovecs are gathered into one write of at most RECORD_MAX
+                                             (syscall/dispatch.lean, `gather`; the frame descriptor,
+                                             files/netdev_glue.c) */
 #define FILE_MODES(flags) ((((flags) + 1) & O_ACCMODE) << 40)   /* FILE_READ | FILE_WRITE as the access mode says */
 
 struct file {

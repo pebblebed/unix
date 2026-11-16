@@ -378,11 +378,17 @@ bodies):
                        0x89ff, which Linux gives no character
                        device): NETDEV_GETMAC 0x89f0, the device's
                        MAC, 6 bytes at arg; NETDEV_GETMTU 0x89f1, the
-                       MTU, 1500, an int at arg (files/netdev.h)
+                       MTU, 1500, an int at arg; NETDEV_GETTXCOUNT
+                       0x89f2, the frames offered to the device since
+                       boot, 8 bytes at arg (files/netdev.h)
     writev        20   descriptors as write; at most WRITEV_IOV_MAX
                        iovecs, else EINVAL; a vector outside the
                        user half is EFAULT;
-                       the count written so far on a fault
+                       the count written so far on a fault; on a
+                       record file (/dev/net0) the iovecs gathered
+                       into one write of their total: at most
+                       RECORD_MAX (1514) bytes, else EMSGSIZE, and
+                       a fault anywhere EFAULT with nothing written
     sched_yield   24
     madvise       28   MADV_NORMAL, DONTNEED and FREE accepted;
                        DONTNEED gives a mapped page's contents up,
@@ -604,10 +610,16 @@ discarded, as Linux's TAP does), EAGAIN on an O_NONBLOCK file with
 none, else a sleep; write sends one frame a call, below the 14 bytes
 of an Ethernet header EINVAL, above 1514 (the MTU and the header)
 EMSGSIZE, EAGAIN on an O_NONBLOCK file with every transmit buffer
-out, else a sleep; writev sends one frame an iovec, where Linux's TAP
-sends the iovecs as one frame: this kernel's writev is a write an
-iovec, so a frame is one iovec (gVisor's fd-based endpoint does so
-with MaxSyscallHeaderBytes of one iovec); poll POLLIN with a frame
+out, else a sleep; writev sends one frame of all its iovecs in order,
+as Linux's TAP does, its return the total, a total below the header
+or above 1514 refused as write refuses it (EINVAL, EMSGSIZE), and a
+bad iovec pointer or a fault part-way EFAULT with nothing sent (the
+dispatcher gathers a record file's writev, syscall/dispatch.lean,
+`gather`; a writev racing a close or dup2 of its descriptor in
+another thread can answer EBADF having sent nothing, where Linux
+writes to the file it looked up); readv scatters the one frame
+across its iovecs in order and returns its length; poll POLLIN with
+a frame
 waiting, POLLOUT with a transmit buffer free, and epoll's edges
 (EPOLLET) at each frame received and each buffer returned; the close
 drops the frames waiting. No test/diff program can compare it: the

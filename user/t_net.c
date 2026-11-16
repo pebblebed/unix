@@ -11,8 +11,14 @@
  * each answered: fifty waited for by poll, fifty by edge-triggered
  * epoll (read to EAGAIN at each edge, and no edge again after it);
  * a blocking read; a short buffer (the frame cut, the rest gone);
- * readv across three iovecs and writev of one; the close, and a new
- * open. One "t: " line per fact; it ends by sleeping. */
+ * readv across three iovecs and writev of one; writev gathered into
+ * one frame (PLAN.md, n1j2): an ARP request in three iovecs, the
+ * header apart from the payload as gVisor's endpoint writes it, and
+ * its reply read by readv into three small ones; the largest frame in
+ * two iovecs; a total one byte over it refused; a bad pointer after a
+ * good iovec refused with nothing sent, the frames counted by the
+ * device's own count; the close, and a new open. One "t: " line per
+ * fact; it ends by sleeping. */
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -28,6 +34,7 @@
 
 #define NETDEV_GETMAC 0x89f0
 #define NETDEV_GETMTU 0x89f1
+#define NETDEV_GETTXCOUNT 0x89f2
 #define ARP_LEN 42
 
 static uint8_t mac[6];
@@ -56,6 +63,14 @@ static int arp_reply(const uint8_t *f, long n)
 }
 
 static int sent, replies, other;
+
+/* The frames the device was offered since boot. */
+static uint64_t txcount(int fd)
+{
+    uint64_t c = 0;
+    ioctl(fd, NETDEV_GETTXCOUNT, &c);
+    return c;
+}
 
 static void send_req(int fd)
 {
@@ -179,6 +194,61 @@ int main(void)
     memcpy(whole + 10, c, 20);
     memcpy(whole + 30, b, rn > 30 ? (rn - 30 < 34 ? rn - 30 : 34) : 0);
     printf("t: net writev %ld; readv %ld bytes, reply %d\n", wn, rn, arp_reply(whole, rn));
+
+    /* writev gathered: an ARP request in three iovecs, the Ethernet
+     * header, the ARP fixed part, the addresses; one frame. */
+    drain(fd);
+    uint64_t t0 = txcount(fd);
+    arp_request(f);
+    struct iovec w3[3] = { { f, 14 }, { f + 14, 8 }, { f + 22, ARP_LEN - 22 } };
+    long g3 = writev(fd, w3, 3);
+    uint64_t t1 = txcount(fd);
+    poll(&p1, 1, 2000);
+    uint8_t r0[14], r1[14], r2[40];
+    struct iovec rv3[3] = { { r0, sizeof r0 }, { r1, sizeof r1 }, { r2, sizeof r2 } };
+    long rg = readv(fd, rv3, 3);
+    memcpy(whole, r0, 14);
+    memcpy(whole + 14, r1, 14);
+    memcpy(whole + 28, r2, rg > 28 ? (rg - 28 < 36 ? rg - 28 : 36) : 0);
+    printf("t: net writev of three iovecs: %ld, frames +%lu; readv of three small: %ld bytes, reply %d\n",
+           g3, (unsigned long)(t1 - t0), rg, arp_reply(whole, rg));
+
+    /* The largest frame, 1514 bytes, in two iovecs: a header to the
+     * broadcast address with the local experimental type, and 1500
+     * bytes of payload; then one byte more, refused as write refuses
+     * it, and nothing sent. */
+    static uint8_t big[1515];
+    memset(big, 0x5a, sizeof big);
+    memset(big, 0xff, 6);
+    memcpy(big + 6, mac, 6);
+    big[12] = 0x88; big[13] = 0xb5;
+    uint64_t t2 = txcount(fd);
+    struct iovec wb[2] = { { big, 14 }, { big + 14, 1500 } };
+    long gb = writev(fd, wb, 2);
+    uint64_t t3 = txcount(fd);
+    struct iovec wl[2] = { { big, 14 }, { big + 14, 1501 } };
+    long gl = writev(fd, wl, 2);
+    int e7 = errno;
+    uint64_t t4 = txcount(fd);
+    printf("t: net writev of 1514 bytes in two iovecs: %ld, frames +%lu; of 1515: %ld %s, frames +%lu\n",
+           gb, (unsigned long)(t3 - t2), gl, gl < 0 ? strerror(e7) : "sent", (unsigned long)(t4 - t3));
+
+    /* A bad pointer after a good iovec: an unmapped user address (the
+     * copy faults) and a kernel one (the range check refuses it);
+     * EFAULT each time, and no frame, not even the header's. */
+    arp_request(f);
+    struct iovec wf[2] = { { f, 14 }, { (void *)8, ARP_LEN - 14 } };
+    long gf = writev(fd, wf, 2);
+    int e8 = errno;
+    struct iovec wk[2] = { { f, 14 }, { (void *)0xffff800000000000ul, ARP_LEN - 14 } };
+    long gk = writev(fd, wk, 2);
+    int e9 = errno;
+    uint64_t t5 = txcount(fd);
+    struct pollfd p2 = { fd, POLLIN, 0 };
+    int got = poll(&p2, 1, 200);
+    printf("t: net writev with a bad pointer after a good iovec: %ld %s; a kernel one: %ld %s; frames +%lu, "
+           "replies %d\n", gf, gf < 0 ? strerror(e8) : "sent", gk, gk < 0 ? strerror(e9) : "sent",
+           (unsigned long)(t5 - t4), got);
 
     close(ep);
     close(fd);

@@ -25,6 +25,20 @@
 uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n);
 uint64_t sys_write(uint64_t fd, uint64_t p, uint64_t n);
 uint64_t sys_getdents64(uint64_t fd, uint64_t p, uint64_t n);
+/* writev on a record file (files/netdev_glue.c; dispatch.lean's
+ * `gather`). sys_fd_record: 1 when fd names a FILE_RECORD file open
+ * for writing, else 0; holds nothing after. vfs_copy_in_chunk: the
+ * file layer's chunk copy (emitted, syscall/ucopy.c; precondition
+ * n <= SYS_WRITE_MAX and p + n <= USER_TOP), the bytes not copied.
+ * record_put(off, k): the k bytes it copied, from the thread's chunk
+ * buffer to its record stage at off (off + k <= RECORD_MAX, which the
+ * dispatcher proves; a panic otherwise). sys_write_record(fd, tot):
+ * the stage's first tot bytes handed to fd's write once, its answer
+ * (EBADF when fd no longer names a record file open for writing). */
+uint64_t sys_fd_record(uint64_t fd);
+uint64_t vfs_copy_in_chunk(uint64_t p, uint64_t n);
+void record_put(uint64_t off, uint64_t k);
+uint64_t sys_write_record(uint64_t fd, uint64_t tot);
 /* A path into the thread's path buffer (exec's copy; precondition
  * p + EXEC_STR_MAX <= USER_TOP): 0, EFAULT, or ENAMETOOLONG. */
 uint64_t vfs_path_in(uint64_t p);
