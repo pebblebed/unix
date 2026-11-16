@@ -17543,6 +17543,8 @@ FOR THE SWITCH (G8s): nothing to import yet. The generator's line
 should name lendlock2's twins of lendlock_all and lendlock_abs_step
 when they exist, and the listing printed is lendlock2.lean's lock,
 block, wake and walk (the test is not printed).
+(G8u, larger model; G8t's LEFT: the knot and the family's port;
+taken, 2026-11-16)
 (g5 is NOT started: its own paragraph says "decide with the owner
 whether it is wanted before memory objects", and it adds to
 model/Lang, which every proof imports.)
