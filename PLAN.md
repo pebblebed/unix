@@ -9059,7 +9059,8 @@ grain's file). (iv) c22's t_cow note is v7's question; not read
 here. The root Makefile's USER_PROGS gained t_evict.elf, one word,
 outside the grain's list: the initramfs is built from it.
 Commits: 2a61181 (the mend, the lines, vm/space_evict.lean, t_evict).
-(v7c, cut 2026-11-15 by v7b; not taken) The eviction inside the
+(v7c, cut 2026-11-15 by v7b; taken, 2026-11-16, on the owner's
+word of that day) The eviction inside the
 proved boundary. space_switch (hal/mmu.c), space_put and space_evict
 (vm/space.c) and XCALL_SPACE_LEAVE's handler emitted from Lean, with
 the mask's section and the handler's read of ccb.space as program
