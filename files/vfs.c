@@ -500,7 +500,8 @@ _Static_assert(PIPE_BUF <= FRAME_SIZE, "a stage frame holds a piece of PIPE_BUF"
 
 uint64_t file_is_pipe(struct file *f)
 {
-    return (f->flags & FILE_STREAM) != 0 && __atomic_load_n(&f->v, __ATOMIC_ACQUIRE) == NULL;
+    return ((f->flags & FILE_STREAM) != 0 && __atomic_load_n(&f->v, __ATOMIC_ACQUIRE) == NULL) ||
+           (f->flags & FILE_RECORD) != 0;
 }
 
 uint64_t file_write_stage(struct file *f, struct frame *fr, uint64_t k, uint64_t *err)
@@ -532,7 +533,9 @@ void vfs_init(void)
     extern void initramfs_register(void);
     extern void memdev_init(void);
     extern void consdev_init(void);
+    extern void netdev_init(void);
     initramfs_register();
     memdev_init();
     consdev_init();
+    netdev_init();
 }

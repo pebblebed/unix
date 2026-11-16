@@ -337,6 +337,7 @@
 #define ENOSYS  38
 #define ENOSPC  28
 #define ELOOP   40
+#define EMSGSIZE 90
 #define ETIMEDOUT 110
 /* Two results a primitive may return that never reach ring 3: the
  * call was interrupted by a signal and is restarted, or returns

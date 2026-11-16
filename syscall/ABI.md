@@ -365,7 +365,13 @@ bodies):
                        not a terminal, EBADF on an O_PATH file or no
                        file, as Linux's fdget. A request's
                        structure is copied in and back out whole
-                       whichever way it moves
+                       whichever way it moves. On /dev/net0 two
+                       requests of this kernel's own, in its private
+                       range (Linux's SIOCDEVPRIVATE..+15, 0x89f0 to
+                       0x89ff, which Linux gives no character
+                       device): NETDEV_GETMAC 0x89f0, the device's
+                       MAC, 6 bytes at arg; NETDEV_GETMTU 0x89f1, the
+                       MTU, 1500, an int at arg (files/netdev.h)
     writev        20   descriptors as write; at most WRITEV_IOV_MAX
                        iovecs, else EINVAL; a vector outside the
                        user half is EFAULT;
@@ -581,8 +587,27 @@ changing the settings under a blocked read and a byte typed after,
 and the harness types its one line when the program starts, so the
 case is covered by proof alone, devices/tty/ldisc_latch.lean); the device nodes carry
 Linux's numbers (/dev/null 1:3, /dev/zero 1:5, /dev/console 5:1,
-/dev/tty 5:0). clone shares the descriptor table with CLONE_FILES
-and the filesystem context with CLONE_FS and copies them otherwise;
+/dev/tty 5:0). /dev/net0 (10:0, Linux's misc major; no node of
+Linux's) is this kernel's frame descriptor over the virtio network
+device (files/netdev_glue.c): open O_RDWR by one file at a time, a
+second open EBUSY until the first is closed, ENXIO with no device;
+fstat S_IFCHR; read and readv take one received frame a call (its
+length; a frame longer than the call's buffers cut and the rest
+discarded, as Linux's TAP does), EAGAIN on an O_NONBLOCK file with
+none, else a sleep; write sends one frame a call, below the 14 bytes
+of an Ethernet header EINVAL, above 1514 (the MTU and the header)
+EMSGSIZE, EAGAIN on an O_NONBLOCK file with every transmit buffer
+out, else a sleep; writev sends one frame an iovec, where Linux's TAP
+sends the iovecs as one frame: this kernel's writev is a write an
+iovec, so a frame is one iovec (gVisor's fd-based endpoint does so
+with MaxSyscallHeaderBytes of one iovec); poll POLLIN with a frame
+waiting, POLLOUT with a transmit buffer free, and epoll's edges
+(EPOLLET) at each frame received and each buffer returned; the close
+drops the frames waiting. No test/diff program can compare it: the
+reference kernel's machine has no such device; its judge is
+user/t_net.c in test/boot. clone shares the descriptor table with
+CLONE_FILES and the filesystem context with CLONE_FS and copies them
+otherwise;
 exec closes the close-on-exec descriptors. Addresses: mmap hands out
 addresses
 downward and never reuses one, where Linux fills holes, so a

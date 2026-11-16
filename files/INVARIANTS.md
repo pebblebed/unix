@@ -1396,6 +1396,46 @@ Implementations:
     readiness; every file's gen counted up before its poll_notify.
     Bound: an event on any file wakes every waiter, each scanning
     at most EPOLL_WATCH_MAX slots.
+  netdev, /dev/net0 (netdev.c, emitted from netdev.lean with
+    netdev_inv.lean and netdev_step.lean; netdev_glue.c, trusted,
+    the major's open, the table, the frame's bytes and the ioctls):
+    a descriptor that carries whole Ethernet frames over the virtio
+    network device (devices/virtio). One owner: the open count,
+    `netdev_owner`, goes from 0 to 1 by one compare-and-exchange or
+    the open is EBUSY, and back to 0 by an exchange at the file's
+    release, after the frames the driver holds are dropped (also at
+    the open, so an owner reads nothing from before it). A read
+    takes one frame through virtio_net_recv into the reading
+    thread's stage at its call's first chunk; the call's later
+    chunks continue it and, once it is out, answer 0; a frame
+    longer than the call's buffers is cut and the rest discarded
+    with the call. A write sends what it is handed, one piece, as
+    one frame: below NET_FRAME_MIN EINVAL, above NET_FRAME_MAX
+    EMSGSIZE. With nothing to take (every transmit buffer out) a
+    caller loads the driver's sequence word, tries again, and only
+    then sleeps on the word, or answers EAGAIN on a non-blocking
+    file. Proved (netdev_step.lean, of every state the program
+    reaches, the driver as any number of frames queued and buffers
+    returned at any time, each followed by its count of the word):
+    `open_exclusive`, no two CPUs hold the device and a holder sees
+    the count 1; `no_lost_wakeup_reader` and `_writer`, a caller in
+    the wait whose word is still what it read, with a frame held (a
+    buffer free), has a wake on its way (a driver's CPU between its
+    count of the queue and its count of the word), and `owe_paid`,
+    that CPU's next step makes it; `send_len`, what reaches the
+    driver's send is a frame's length; `netdev_tso`, the program has
+    no plain store, so the theorems hold of x86-TSO runs. Relied on,
+    not proved here: devices/virtio/virtio_net.h's contracts as
+    netdev_prims.h states them (each call atomic as its body in
+    netdev.lean, the queue counted before the word); a refused open
+    keeps the major's table, so its put runs no release; the
+    thread's call count (thread.sys_serial, hal/user.c) and its
+    stage (the exec buffer's pack, idle in a read). Readiness: poll
+    answers POLLIN from virtio_net_readable and POLLOUT from the
+    driver's counts (netdev_tx_room: it may say yes with none free,
+    never no with one); the driver notifies the poll queue after
+    each frame queued and each buffer returned, its sequence word
+    counted up first, which is file_ops' gen for epoll's edges.
 
 
 Devices

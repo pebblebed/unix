@@ -150,6 +150,12 @@ struct thread {
                                             the call is restarted (proc/sys.c, files/calls.c), 0 none;
                                             cleared when a handler runs instead (proc/signal.c). The
                                             thread's own */
+    uint64_t sys_serial;                 /* the system calls the thread has entered, counted by the
+                                            entry glue (hal/user.c) before the dispatch: which call
+                                            is in progress. The thread's own */
+    uint64_t stage_serial;               /* the call whose read holds a frame in the thread's stage
+                                            (files/netdev_glue.c); the frame is that call's alone.
+                                            The thread's own */
 #if LOCKORDER_CHECK
     uint64_t lock_classes;               /* the adaptive classes it holds, bit enum adaptive_class,
                                             and the interrupt and exception entries it is inside

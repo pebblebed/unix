@@ -87,6 +87,7 @@ void syscall_init_cpu(void)
 void syscall_glue(struct trap_frame *f)
 {
     thread_self()->sys_nr = f->rax + 1;        /* the number, for a restart (proc/signal.c) */
+    thread_self()->sys_serial++;               /* which call: a frame read is one call's (files/netdev_glue.c) */
     f->rax = syscall_dispatch(f->rax, f->rdi, f->rsi, f->rdx, f->r10, f->r8, f->r9);
 }
 

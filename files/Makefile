@@ -47,9 +47,11 @@
 # eventfd's operations (eventfd.lean with eventfd_inv.lean, its
 # invariant, step theorem and x86-TSO form -> eventfd.c), and the
 # epoll's (epoll.lean with epoll_inv.lean -> epoll.c: epoll_ctl_slot,
-# epoll_wait_user).
+# epoll_wait_user), and the frame descriptor's (netdev.lean with
+# netdev_inv.lean and netdev_step.lean, its invariant and step
+# theorem -> netdev.c: /dev/net0's open count, wait and wake).
 # vfs.c, fd_alloc.c, pipe_alloc.c,
-# eventfd_alloc.c, epoll_alloc.c,
+# eventfd_alloc.c, epoll_alloc.c, netdev_glue.c,
 # fscontext_alloc.c, initramfs.c, memdev.c and consdev.c are trusted C
 # built by the root Makefile's pattern rule.
 ROOT := ..
@@ -72,6 +74,7 @@ IGEN   := $(ROOT)/.lake/build/bin/ifs_gen
 PIGEN  := $(ROOT)/.lake/build/bin/pipe_gen
 EFGEN  := $(ROOT)/.lake/build/bin/eventfd_gen
 EPGEN  := $(ROOT)/.lake/build/bin/epoll_gen
+NDGEN  := $(ROOT)/.lake/build/bin/netdev_gen
 FCGEN  := $(ROOT)/.lake/build/bin/fdcall_gen
 VCGEN  := $(ROOT)/.lake/build/bin/vncall_gen
 FTGEN  := $(ROOT)/.lake/build/bin/fdtab_gen
@@ -113,7 +116,7 @@ PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.
           $(ROOT)/model/Refine.lean $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
 all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
-     opencall.o pipe2call.o resolve.o pollscan.o eventfd.o epoll.o
+     opencall.o pipe2call.o resolve.o pollscan.o eventfd.o epoll.o netdev.o
 
 $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build rw_gen files.rw_ledger
@@ -191,15 +194,21 @@ eventfd.c: $(EFGEN)
 # The epoll: its operations, its invariant and step theorem
 # (epoll_inv.lean, which epoll_gen imports) -> epoll.c; epoll_alloc.c,
 # epoll_prims.h and the epoll part of calls.c are trusted.
-# netdev_gen and files.netdev* ride on this rule's lake line until n1j
-# lands netdev.c with a rule of its own (07dff0f added the roots first).
 $(EPGEN): epoll.lean epoll_inv.lean epoll_gen.lean $(MODEL) $(ROOT)/model/Cut.lean $(ROOT)/model/TSO.lean \
           $(ROOT)/concurrency/adaptive_spec.lean
-	cd $(ROOT) && $(LAKE) build epoll_gen netdev_gen files.netdev \
-	    files.netdev_inv files.netdev_step files.netdev_gen
+	cd $(ROOT) && $(LAKE) build epoll_gen
 
 epoll.c: $(EPGEN)
 	$(EPGEN) > $@.tmp && mv $@.tmp $@
+
+# The frame descriptor: its operations, its invariant and step
+# theorem (netdev_inv.lean, netdev_step.lean, which netdev_gen
+# imports) -> netdev.c; netdev_glue.c and netdev_prims.h are trusted.
+$(NDGEN): netdev.lean netdev_inv.lean netdev_step.lean netdev_gen.lean $(MODEL) $(ROOT)/model/Cut.lean $(ROOT)/model/TSO.lean
+	cd $(ROOT) && $(LAKE) build netdev_gen
+
+netdev.c: $(NDGEN)
+	$(NDGEN) > $@.tmp && mv $@.tmp $@
 
 $(FCGEN): fdcall.lean fdcall_gen.lean calls_fd.lean calls_fd_tab.lean calls_fd_sim.lean \
           calls_fd_inv_tab.lean calls_fd_inv.lean calls_fd_tso.lean \
@@ -290,6 +299,7 @@ ifs.o: ifs.c vfs.h ifs_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 epoll.o: epoll.c epoll_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
+netdev.o: netdev.c netdev_prims.h $(ROOT)/devices/virtio/virtio_net.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
 eventfd.o: eventfd.c eventfd_prims.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
 pipe.o: pipe.c pipe_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/scheduler/sleepq.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -347,6 +357,8 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "eventfd.c matches eventfd.lean"
 	$(EPGEN) | diff -u epoll.c -
 	@echo "epoll.c matches epoll.lean"
+	$(NDGEN) | diff -u netdev.c -
+	@echo "netdev.c matches netdev.lean"
 	$(FCGEN) | diff -u fdcall.c -
 	@echo "fdcall.c matches fdcall.lean"
 	$(VCGEN) | diff -u vncall.c -
@@ -374,7 +386,7 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 clean:
 	rm -f opencall.o opencall.c.tmp
 	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
-	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp epoll.o epoll.c.tmp
+	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp epoll.o epoll.c.tmp netdev.o netdev.c.tmp
 	rm -f resolve.o resolve.c.tmp
 	rm -f pollscan.o pollscan.c.tmp
 

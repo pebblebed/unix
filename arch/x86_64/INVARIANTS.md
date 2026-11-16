@@ -1322,12 +1322,45 @@ establishes is taken as an axiom by everything that runs after it.
     the model's load and count of `pseq`. An epoll is a number in
     the model and its address in the C; slot j's word is
     `ep->slot[j].word`, every access atomic.
+  files/netdev_glue.c and files/netdev_prims.h, the trusted half of
+    /dev/net0 whose program is the emitted files/netdev.c
+    (files/netdev.lean: open, release, take, send, poll). The driver's
+    calls are devices/virtio/virtio_net.h's and keep the contracts
+    n1i stated there, which netdev.lean models as bodies: a recv takes
+    one frame or none atomically under the driver's lock and returns
+    its whole length, NET_FRAME_MIN..NET_FRAME_MAX, copying at most
+    cap bytes; a send of a checked length takes a transmit buffer
+    (NET_OK) or refuses NET_FULL, never waits; the sequence word is
+    counted up, the sleepers woken and poll notified after each frame
+    queued and each transmit buffer returned, the queue's change
+    first; virtio_net_wait(sq, 0) is the model's `waitBody`. A wrong
+    readable or netdev_tx_room costs a spurious EAGAIN or a wake
+    later, never a lost one: the waits test with recv and send. The
+    major's open refuses (ENXIO) unless the device is up, takes the
+    count by netdev_open and only then installs the file's own table
+    (FILE_RECORD set), so a refused open's put runs no release; the
+    release is netdev_release, by the file's last put. A read's
+    frame is taken into the reading thread's stage, the exec buffer's
+    pack (execve's and select's otherwise, each in a call of its
+    own), at the first chunk of a call (thread.stage_serial differs
+    from thread.sys_serial), and the call's later chunks copy out of
+    it by memcpy into the file layer's chunk, at most n bytes each,
+    0 once it is out. A write hands netdev_send the chunk or the
+    stage the file layer gave it. The ioctls NETDEV_GETMAC (6 bytes)
+    and NETDEV_GETMTU (4 bytes) write the scratch area the dispatcher
+    sized by sys_ioctl_len (files/calls.c), which asks
+    netdev_ioctl_len after the terminal's.
+  arch/x86_64/hal/user.c's syscall_glue counts thread.sys_serial up
+    before each dispatch, the thread's own word: a call in progress
+    is named by it, and a restarted call is a new one.
   files/vfs.c's file_is_pipe and file_write_stage, the trusted parts
     of a pipe write's stage (files/rw.lean's staged write, emitted as
     files/rw.c; PLAN.md, the pipe's row, g7a). file_is_pipe(f) is
-    nonzero exactly for a pipe's end: FILE_STREAM and no vnode, a
+    nonzero exactly for a pipe's end, FILE_STREAM and no vnode, a
     pair only pipe_create makes (file_for_vnode's file gains its
-    vnode in file_open_vnode before any descriptor names it); to the
+    vnode in file_open_vnode before any descriptor names it), and
+    for a record file, FILE_RECORD, which only the frame
+    descriptor's open sets, whose write takes the stage alike; to the
     model it is a choice of zero or not, so a wrong answer would cost
     atomicity or a frame, never a bound. file_write_stage(f, fr, k,
     &err) is file_write_chunk with the frame's bytes (frame_virt(fr),

@@ -266,6 +266,30 @@ expect vga    "threads visible"   vga_has "kthread "
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 
+# The frame descriptor (files/netdev*; PLAN.md, n1j): user/t_net.c as
+# init over /dev/net0, the user network behind the device. Not in
+# test/diff: the reference kernel has no such device.
+echo "case: init=/bin/t_net, the frame descriptor"
+fail=0
+boot "init=/bin/t_net" "^t: net done" || fail=1
+expect serial "net0 opens"        grep -q "^t: net open: ok$" "$serial"
+expect serial "net0 is a character device" grep -q "^t: net fstat: chr 1, rdev 10:0$" "$serial"
+expect serial "a second open is refused" grep -q "^t: net second open: -1, Resource busy$" "$serial"
+expect serial "the MAC and the MTU by ioctl" grep -q "^t: net mac 0 52:54:00:12:34:56, mtu 0 1500$" "$serial"
+expect serial "nothing received: EAGAIN" grep -q "^t: net read with nothing received: -1, Resource temporarily unavailable$" "$serial"
+expect serial "nothing received: not readable, writable" grep -q "^t: net poll with nothing received: 1, in 0, out 1$" "$serial"
+expect serial "lengths refused" grep -q "^t: net write of 13 bytes: -1 Invalid argument; of 1515: -1 Message too large$" "$serial"
+expect serial "fifty by poll"     grep -q "^t: net poll: 50 exchanges, 50 sent, 50 replies, 0 other$" "$serial"
+expect serial "fifty by edge-triggered epoll" grep -q "^t: net epoll ET: add 0, 50 edges, 0 reported again after EAGAIN, 0 waits without one$" "$serial"
+expect serial "a hundred, none lost" grep -q "^t: net 100 ARP exchanges with the gateway, none lost (100 sent, 100 replies, 0 other)$" "$serial"
+expect serial "a blocking read"   grep -q "^t: net blocking read: [0-9]* bytes, reply 1$" "$serial"
+expect serial "a short buffer cuts the frame" grep -q "^t: net short read: 20 bytes, the head ours; then -1, Resource temporarily unavailable$" "$serial"
+expect serial "writev and readv"  grep -q "^t: net writev 42; readv [0-9]* bytes, reply 1$" "$serial"
+expect serial "close releases it" grep -q "^t: net open after close: ok$" "$serial"
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+
 echo "case: selftest=div0"
 fail=0
 boot "selftest=div0" || fail=1

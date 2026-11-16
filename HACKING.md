@@ -2252,6 +2252,13 @@ Lean
   `Expr.eval` in a second simp before the split the `if` is the one
   of the next item (proc/sigtake_step.lean, `sstep` then `split`
   then `evals`).
+- `.ret` jumps to the end of the innermost `.block` in the model and
+  prints as `return` in the C (model/Print.lean prints a block as its
+  body): a block nested inside a function's own is two different
+  programs. A loop that leaves early inside a function is written as
+  a `while` on a local instead (files/netdev.lean, `drain`: `r = 1`,
+  then `while (r != 0)`). A `call`'s body may hold a block, since the
+  call prints as its text.
 - The printer parenthesises a disjunction under a conjunction and
   not the reverse, and the compiler's -Wlogical-op-parentheses is an
   error: write a condition as a conjunction of disjunctions
@@ -2767,6 +2774,14 @@ Build and boot
   on that program alone (test/link/run.sh, test/README.md). A
   script that imports tools/mkinitrd.py sets
   sys.dont_write_bytecode, or tools/ gains a __pycache__.
+- A file's operation sees no system call: read and write reach it in
+  chunks of at most SYS_WRITE_MAX (files/rw.lean), and readv and
+  writev are a read and a write an iovec (syscall/dispatch.lean). A
+  file whose unit is the call (a frame) learns where a call begins
+  from thread.sys_serial, counted by the entry glue
+  (files/netdev_glue.c), and takes a write of up to PIPE_BUF whole
+  through the pipe's stage (FILE_RECORD); a writev of several iovecs
+  stays several writes.
 - A program that needs a system call the kernel lacks says which:
   the dispatcher's ENOSYS arm prints the number once (sys_enosys),
   which is how busybox's `read` was found to want poll.

@@ -6483,6 +6483,115 @@ epoll_wait_user's copies and `copy_in_range` are two theorems, not
 joined as poll's scan is in ucopy_sites.lean (`scanRows`). (6)
 n1f's Go programs in the gate can now take the timers probe.
 (n1j, smaller model; taken, 2026-11-16)
+n1j done, 2026-11-16 (the checkpoint 07dff0f, the Lean; the landing
+commit, the rest; its gate on the tree it was done on: make with no
+warning and every "matches" line, netdev.c's among them, the boot
+test PASS three times of three and the differential test PASS, each
+on its first run). A character device /dev/net0 (10:0) whose
+descriptor carries whole Ethernet frames over n1i's virtio-net.
+Where: files/, since what is new is a file (the file_ops, the open
+count, the copies through the file layer) and the driver is used
+only through n1i's interface: files/netdev.lean (the program),
+netdev_inv.lean (the invariant, the step lemmas, the closers),
+netdev_step.lean (the step theorem, a case a pc of 187, about 95 s
+on this container, and the run theorems), netdev_gen.lean -> the
+emitted netdev.c (netdev_open, netdev_release, netdev_take,
+netdev_send, netdev_poll); netdev_glue.c, netdev_prims.h, netdev.h
+trusted.
+The semantics, chosen. read and readv: one frame a call, its length
+returned; a frame longer than the call's buffers is cut and the rest
+discarded with the call, as Linux's TAP does (gVisor's endpoint
+reads into ten iovecs of 65408 bytes and never meets it); EAGAIN
+non-blocking with none, else a sleep. write: one frame a call, below
+14 bytes EINVAL (TAP's), above 1514 EMSGSIZE (a packet socket's);
+EAGAIN non-blocking with every transmit buffer out, else a sleep.
+poll: POLLIN with a frame waiting (virtio_net_readable), POLLOUT
+with a buffer free (netdev_tx_room, from the driver's counts: it may
+say yes with none free, never no with one); file_ops' gen is the
+driver's sequence word, so epoll's edges come at each frame queued
+and each buffer returned. fstat S_IFCHR (the initramfs node). ioctl
+NETDEV_GETMAC 0x89f0 (6 bytes) and NETDEV_GETMTU 0x89f1 (1500), in
+Linux's SIOCDEVPRIVATE range, which Linux gives no character device
+(syscall/ABI.md). open: ENXIO with no device, EBUSY while another
+open file holds it (option (A)); the frames the driver holds are
+dropped at the open and at the close.
+What the brief did not foresee, and what was done. A file's
+operation sees no system call: read and write reach it in chunks of
+SYS_WRITE_MAX (256) bytes (files/rw.lean) and readv and writev are a
+read and a write an iovec (syscall/dispatch.lean), so "one frame a
+call" needs the call's boundary. Reads: the entry glue counts each
+thread's calls (thread.sys_serial, one line in arch/x86_64/hal/
+user.c, a field at the end of struct thread with stage_serial; no
+offset moves), and a read's first chunk in a call takes a frame into
+the thread's stage (its exec buffer's pack, idle outside execve and
+select), the call's later chunks continuing it and answering 0 once
+it is out. So read and readv are exact. Writes: a write of up to
+PIPE_BUF takes the pipe's stage whole (FILE_RECORD, a new flag of
+files/vfs.h; files/vfs.c's file_is_pipe answers it too), so write(2)
+is one frame. writev is NOT: it sends one frame an iovec, a
+difference from Linux documented in syscall/ABI.md; gathering needs
+the dispatcher's writev arm to hand a record file the whole vector
+(syscall/dispatch.lean and its copy sites), owed, not done here.
+Proved (netdev_step.lean; axioms propext, Classical.choice,
+Quot.sound; netdev_tso propext, Quot.sound), of every state the
+program reaches with the driver as any CPU queueing frames and
+returning buffers at any time, each then counting the sequence word:
+open_exclusive (no two CPUs hold the device; a holder sees the count
+1, so a second open's exchange fails, EBUSY); no_lost_wakeup_reader
+and no_lost_wakeup_writer (a caller in the wait whose word is still
+what it read, with a frame held or a buffer free, has a driver's CPU
+between its count of the queue and its count of the word), owe_paid
+(that CPU's next step counts the word); send_len (what reaches
+virtio_net_send is 14..1514 bytes); netdev_tso (no plain store:
+ReachT_storeFree), with the three theorems under x86-TSO. No
+simulator: the clauses are the eventfd's shape, proved outright.
+Trusted, the axiom lines (arch/x86_64/INVARIANTS.md): files/
+netdev_glue.c and netdev_prims.h, the driver's calls with n1i's
+contracts as netdev.lean's bodies (recv and send atomic under the
+driver's locks, the queue counted before the word); the open that
+installs the file's own table only after the count is taken, so a
+refused open's put runs no release; the stage and the copies by
+memcpy into the file layer's chunk; and hal/user.c's count. The
+copies to and from user memory are the file layer's proved ones
+(rw.c, ucopy.c). Outside the brief's list, added lines only:
+syscall/syscall.h (EMSGSIZE), files/calls.c (sys_ioctl_len asks
+netdev_ioctl_len), files/vfs.c (netdev_init, file_is_pipe),
+threads/thread.h and arch/x86_64/hal/user.c (the count), HACKING.md
+(two traps). No lock class: the program takes none.
+The judge, in the boot test only (test/diff cannot compare it: the
+reference kernel's machine has no such device): user/t_net.c as
+init, 15 checked lines: the open, S_IFCHR 10:0, a second open
+"Resource busy", MAC 52:54:00:12:34:56 and MTU 1500 by ioctl,
+EAGAIN and POLLOUT-only with nothing received, 13 bytes EINVAL and
+1515 EMSGSIZE, fifty ARP exchanges with 10.0.2.2 by poll and fifty by
+edge-triggered epoll (read to EAGAIN at each edge, none reported
+again after it), "100 ARP exchanges with the gateway, none lost (100
+sent, 100 replies, 0 other)", a blocking read, a 20-byte read cutting
+the frame and the next read EAGAIN, writev of one iovec and readv
+across three, the open after the close.
+The gVisor probe (user/go/netstack, net0.go: where /dev/net0 opens,
+one stack on it through fdbased as is, 10.0.2.15/24, the gateway
+10.0.2.2; the probe built by survey.sh as before; QEMU's user network
+forwards 10.0.2.2:7777 to the host's loopback, where a listener ran):
+with MaxSyscallHeaderBytes 16 (one iovec a writev, a documented
+fdbased option, the one line not a default), "t: net0 ping: reply
+from 10.0.2.2, type 0, 16 bytes", "t: net0 tcp: connected to
+10.0.2.2 port 7777", "t: net0 tcp: read "pong\n"", the host's
+listener got "ping\n": an ICMP echo answered and a TCP connection
+carrying a line each way. With fdbased's default (several iovecs a
+writev) the ping and the handshake succeed (one view a packet) and
+the first data segment does not: its header and payload leave as
+separate frames, the host reads nothing, and the probe's read times
+out ("i/o timeout"). Seen on the way: prctl (157) ENOSYS, survived.
+For n1k (the daemon): an outer gVisor stack over /dev/net0 works as
+above, with MaxSyscallHeaderBytes 16 until writev gathers; one
+owner, so the daemon is the device's only user; frames received
+while nobody holds the device are dropped at the next open; the MAC
+by NETDEV_GETMAC; a frame is lost only by the driver's NET_RXQ_MAX
+(16) overflow, counted in virtio_net_stats. Left: writev gathering
+(the dispatcher's arm); a receive queue deeper than the driver's 16
+if the daemon needs it; poll's POLLOUT from the driver's counts, not
+a query of the queue.
 (X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
 2026-11-15; closed, 2026-11-15, with (iii) stopped: below) The first
 cut of X12, three changes and then the bound. (i) A callout's

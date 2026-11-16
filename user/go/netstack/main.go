@@ -58,6 +58,10 @@ func newStack(fd int, mac tcpip.LinkAddress, addr [4]byte) *stack.Stack {
 }
 
 func main() {
+	if fd, err := syscall.Open("/dev/net0", syscall.O_RDWR, 0); err == nil {
+		net0(fd) // net0.go: one stack over the frame device
+		return
+	}
 	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_SEQPACKET, 0)
 	check(err)
 	server := newStack(fds[0], "\x02\x00\x00\x00\x00\x01", [4]byte{192, 168, 7, 1})

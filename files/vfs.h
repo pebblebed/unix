@@ -177,6 +177,9 @@ struct file_ops {
 #define FILE_READ    (UINT64_C(1) << 40)  /* opened for reading */
 #define FILE_WRITE   (UINT64_C(1) << 41)  /* opened for writing */
 #define FILE_STREAM  (UINT64_C(1) << 42)  /* no position: a device or a pipe; the position lock is not taken */
+#define FILE_RECORD  (UINT64_C(1) << 43)  /* a call's bytes are one record: a write of up to PIPE_BUF is handed
+                                             to the file's write in one piece, as a pipe's (the frame
+                                             descriptor, files/netdev_glue.c) */
 #define FILE_MODES(flags) ((((flags) + 1) & O_ACCMODE) << 40)   /* FILE_READ | FILE_WRITE as the access mode says */
 
 struct file {
@@ -214,7 +217,8 @@ struct file *file_new(const struct file_ops *ops, uint64_t flags, void *priv);
  * and syscall/ucopy.c, emitted). file_is_pipe: nonzero for a pipe's
  * end (FILE_STREAM and no vnode: only pipe_create makes such a file,
  * file_for_vnode's file gaining its vnode before any descriptor names
- * it). file_write_stage: file_write_chunk over the bytes of the frame
+ * it), and for a record file (FILE_RECORD), whose writes take the
+ * same stage. file_write_stage: file_write_chunk over the bytes of the frame
  * fr, k <= PIPE_BUF, handed to the file's write as one piece; the
  * count accepted, at most k, or 0 with *err the error. Neither takes
  * a lock of the files layer before the write itself; the frame is the
