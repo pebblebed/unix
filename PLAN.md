@@ -9142,6 +9142,8 @@ those 16. The initramfs grows from 2.3 MB to 7.7 MB (2278172 to
 MB of frames free after the module, and both programs and the boot
 test pass there, so nothing was changed for memory. Finding: wait4
 with a rusage, above (w1). No kernel change, no binary committed.
+(n1f2, smaller model; cut 2026-11-16 on w1's landing; taken,
+2026-11-16)
 (w1, smaller model; cut 2026-11-16 on n1f's finding; taken,
 2026-11-16) wait4 with a rusage, as the reference kernel answers it.
 Done 2026-11-16. Judge user/t_wait.c (27 lines, in test/diff's
