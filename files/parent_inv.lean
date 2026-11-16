@@ -99,7 +99,7 @@ theorem step_out_g (s : Sys n) (j : Fin n) (v : Nat) {N L : Nat} (hN : (s.cpu j)
         exact absurd hi hL
 
 /-- Outside `path_component` no instruction writes either word. -/
-theorem out_pcs : (List.range 464).all (fun p => (36 ≤ p && p < 84) ||
+theorem out_pcs : (List.range 492).all (fun p => (36 ≤ p && p < 84) ||
     match progL[p]? with
     | some ins => (match writeOf ins with
         | none => true
@@ -114,8 +114,8 @@ theorem step_out_own (s : Sys n) (k : Fin n) (v : Nat) (hpc : ¬ (36 ≤ (s.cpu 
   | some ins =>
     have hcalm : calmI F ins = true := List.all_eq_true.1 calm ins (List.mem_of_getElem? hins)
     simp only [calmI, Bool.and_eq_true] at hcalm
-    have hlt : (s.cpu k).pc < 464 := by
-      rcases Nat.lt_or_ge (s.cpu k).pc 464 with h | h
+    have hlt : (s.cpu k).pc < 492 := by
+      rcases Nat.lt_or_ge (s.cpu k).pc 492 with h | h
       · exact h
       · rw [List.getElem?_eq_none (by simpa [progL] using h)] at hins; cases hins
     have ht := List.all_eq_true.1 out_pcs _ (List.mem_range.2 hlt)
@@ -160,14 +160,14 @@ def flowOK (p q : Nat) : Bool :=
   (q != 96 || p == 87 || p == 95) && (q != 106 || p == 96 || p == 105) && (q != 107 || p == 106) &&
   (!(108 ≤ q && q ≤ 112) || (107 ≤ p && p ≤ 111)) && (q != 125 || p == 112) && (q != 126 || p == 125) &&
   (q != 127 || p == 126) &&
-  (!(439 ≤ q) || 439 ≤ p || p == 35 || p == 123 || p == 127 || p == 150 || p == 163 || p == 342 || p == 389)
+  (!(467 ≤ q) || 467 ≤ p || p == 35 || p == 123 || p == 127 || p == 150 || p == 163 || p == 370 || p == 417)
 
-theorem flow_all : (List.range 464).all (fun p =>
+theorem flow_all : (List.range 492).all (fun p =>
     match progL[p]? with
     | some ins => (nxt p ins).all (flowOK p)
     | none => true) = true := by decide
 
-theorem step_flow (s : Sys n) (k : Fin n) (v : Nat) (hlt : (s.cpu k).pc < 464) :
+theorem step_flow (s : Sys n) (k : Fin n) (v : Nat) (hlt : (s.cpu k).pc < 492) :
     flowOK (s.cpu k).pc ((step progL s k v).cpu k).pc = true := by
   have ht := List.all_eq_true.1 flow_all _ (List.mem_range.2 hlt)
   cases hins : progL[(s.cpu k).pc]? with
@@ -192,7 +192,7 @@ frame open, on the way to the walk's success. -/
 def Done (K : Kc) (c : Cpu) : Prop :=
   (c.pc = 84 ∧ c.l "wk" = 0 ∧ c.l "wfd" = 0) ∨ (c.pc = 85 ∧ c.l "wfd" = 0) ∨ c.pc = 86 ∨ c.pc = 87 ∨
   (c.pc = 96 ∧ c.l "lnk" = 0) ∨ (c.pc = 106 ∧ c.l "lnk" = 0) ∨ (107 ≤ c.pc ∧ c.pc ≤ 112) ∨
-  (125 ≤ c.pc ∧ c.pc ≤ 127) ∨ (439 ≤ c.pc ∧ ∃ d, K.A = .ok d)
+  (125 ≤ c.pc ∧ c.pc ≤ 127) ∨ (467 ≤ c.pc ∧ ∃ d, K.A = .ok d)
 
 /-- The CPU is in `path_component`, entered where the loop's head
 held, and the two words in memory are its run's. -/
@@ -215,8 +215,8 @@ structure CInv (E : Env) (K : Kc) (N L : Nat) (k : Fin n) (s : Sys n) : Prop whe
 theorem jg_of {k : Fin n} {s : Sys n} (h : InvE E K k s)
     (hp : ¬ (6 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 22) ∧ ¬ (36 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 84) ∧
       ¬ (170 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 196) ∧ ¬ (215 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 222) ∧
-      ¬ (239 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 246) ∧ ¬ (250 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 283) ∧
-      ¬ (301 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 312) ∧ ¬ (398 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 414)) :
+      ¬ (253 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 260) ∧ ¬ (264 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 297) ∧
+      ¬ (315 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 326) ∧ ¬ (426 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 442)) :
     ∃ G, Jg E K G (sub E.g0 s.g) (s.cpu k) := by
   have l1 : beginL.length = 16 := by decide
   have l2 : componentW.length = 48 := by decide
@@ -254,7 +254,7 @@ theorem cell_self {s : Sys n} {k : Fin n} {g1 : Store} {c1 : Cpu} {m : Nat}
   rw [hP', step_g hprog (by rw [shiftI_plain]; exact hpl), hc', exec_g_shift]
   exact quiet_cell hqi v w i hc
 
-theorem i35 : progL[35]? = some (.br .tt 439) := by decide
+theorem i35 : progL[35]? = some (.br .tt 467) := by decide
 theorem i84 : progL[84]? = some (.br (.eq (.var "wk") (.sym "PATH_END" 0)) 139) := by decide
 theorem i85 : progL[85]? = some (.br (.eq (.var "wfd") (.lit 0)) 88) := by decide
 theorem i95 : progL[95]? = some (.assign "wfl" (.var "sq")) := by decide
@@ -267,17 +267,17 @@ a step outside the function that is on it began on it. -/
 theorem done_back {k : Fin n} {s : Sys n} (h : InvE E K k s) (v : Nat)
     (hp : ¬ (36 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 84)) (hd : Done K ((step progL s k v).cpu k)) :
     Done K (s.cpu k) := by
-  by_cases hge : 464 ≤ (s.cpu k).pc
+  by_cases hge : 492 ≤ (s.cpu k).pc
   · have : progL[(s.cpu k).pc]? = none := List.getElem?_eq_none (by simpa [progL] using hge)
     rw [step_none this] at hd; exact hd
-  have hlt : (s.cpu k).pc < 464 := by omega
+  have hlt : (s.cpu k).pc < 492 := by omega
   have hf := step_flow s k v hlt
   obtain ⟨q, hq⟩ : ∃ q, ((step progL s k v).cpu k).pc = q := ⟨_, rfl⟩
   unfold Done at hd
   rw [hq] at hf hd
   simp only [flowOK, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, beq_iff_eq, Bool.not_eq_true',
     decide_eq_true_eq, Bool.and_eq_false_iff, decide_eq_false_iff_not] at hf
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨f36, f84⟩, f85⟩, f86⟩, f87⟩, f96⟩, f106⟩, f107⟩, f108⟩, f125⟩, f126⟩, f127⟩, f439⟩ := hf
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨f36, f84⟩, f85⟩, f86⟩, f87⟩, f96⟩, f106⟩, f107⟩, f108⟩, f125⟩, f126⟩, f127⟩, f467⟩ := hf
   have jg := fun hr => jg_of h hr
   rcases hd with ⟨e, _, _⟩ | ⟨e, hw⟩ | e | e | ⟨e, hw⟩ | ⟨e, hw⟩ | ⟨e1, e2⟩ | ⟨e1, e2⟩ | ⟨e, d, hA⟩
   · exfalso; rcases f84 with x | x
@@ -374,7 +374,7 @@ theorem done_back {k : Fin n} {s : Sys n} (h : InvE E K k s) (v : Nat)
     · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨by omega, by omega⟩)))))))
   · -- the return
     have hA' : ∀ e', K.A ≠ .error e' := fun e' x => by rw [hA] at x; cases x
-    rcases f439 with (((((((x | x) | x) | x) | x) | x) | x) | x) | x
+    rcases f467 with (((((((x | x) | x) | x) | x) | x) | x) | x) | x
     · omega
     · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨x, d, hA⟩)))))))
     · exfalso
@@ -398,12 +398,12 @@ theorem done_back {k : Fin n} {s : Sys n} (h : InvE E K k s) (v : Nat)
       exact hA' _ hJ.2.1
     · exfalso
       obtain ⟨G, hJ⟩ := jg (by omega)
-      unfold Jg at hJ; rw [x] at hJ; simp only [jp342] at hJ
+      unfold Jg at hJ; rw [x] at hJ; simp only [jp370] at hJ
       obtain ⟨_, e', he', _⟩ := hJ
       exact hA' _ he'
     · exfalso
       obtain ⟨G, hJ⟩ := jg (by omega)
-      unfold Jg at hJ; rw [x] at hJ; simp only [jp389] at hJ
+      unfold Jg at hJ; rw [x] at hJ; simp only [jp417] at hJ
       exact hA' _ hJ.2.1
 
 /-- The invariant is kept by a step that is not the walking CPU's
@@ -510,10 +510,10 @@ theorem cinv_self (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hsee : ∀ r, reading s (step progL s k v) k = some r → E.Sees r) :
     CInv E K N L k (step progL s k v) := by
   have hl := fun i => step_out_l s k i v
-  by_cases hge : 464 ≤ (s.cpu k).pc
+  by_cases hge : 492 ≤ (s.cpu k).pc
   · have : progL[(s.cpu k).pc]? = none := List.getElem?_eq_none (by simpa [progL] using hge)
     rw [step_none this]; exact hc
-  have hlt : (s.cpu k).pc < 464 := by omega
+  have hlt : (s.cpu k).pc < 492 := by omega
   have hf := step_flow s k v hlt
   simp only [flowOK, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, beq_iff_eq, Bool.not_eq_true',
     decide_eq_true_eq, Bool.and_eq_false_iff, decide_eq_false_iff_not] at hf
@@ -529,7 +529,7 @@ theorem cinv_self (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     obtain ⟨G, hJ⟩ := jg_of h (by omega)
     have hi := i35; rw [← p] at hi
     have hsim : subS E.g0 (step progL s k v) = step progL (subS E.g0 s) k v :=
-      step_sim (by omega) (by omega) (by omega) (by omega) hsee
+      step_sim (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hsee
     obtain ⟨G', hG'⟩ := own hB hW hS hA h.ro hJ hi (by omega) (v := v)
     refine ⟨G', ?_⟩
     have e1 : sub E.g0 (step progL s k v).g = (step progL (subS E.g0 s) k v).g := congrArg Sys.g hsim
@@ -539,7 +539,7 @@ theorem cinv_self (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   -- inside the function
   · intro h1 h2
     have hsim : subS E.g0 (step progL s k v) = step progL (subS E.g0 s) k v :=
-      step_sim (by omega) (by omega) (by omega) (by omega) hsee
+      step_sim (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hsee
     have hw : ∃ G g1 c1 m, Alone componentW 36 F (subS E.g0 s) k g1 c1 m ∧ c1.pc = 0 ∧ RO E g1 ∧
         H31 E K G c1.l (g1 "ws_p" K.X) ∧ c1.l "ws" = K.X ∧ c1.l "nmout" = N ∧ c1.l "nlout" = L ∧
         (run componentW m (g1, c1, [])).2.1.pc < componentW.length ∧
@@ -572,7 +572,7 @@ theorem cinv_self (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   -- the success tail, at the function's return
   · intro hd
     have hsim : subS E.g0 (step progL s k v) = step progL (subS E.g0 s) k v :=
-      step_sim (by omega) (by omega) (by omega) (by omega) hsee
+      step_sim (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hsee
     have hw : ∃ G g1 c1 m, Alone componentW 36 F (subS E.g0 s) k g1 c1 m ∧ c1.pc = 0 ∧ RO E g1 ∧
         H31 E K G c1.l (g1 "ws_p" K.X) ∧ c1.l "ws" = K.X ∧ c1.l "nmout" = N ∧ c1.l "nlout" = L ∧
         (run componentW m (g1, c1, [])).2.1.pc < componentW.length ∧
@@ -630,7 +630,7 @@ theorem cinv_run (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
         exact cinv_frame ih (out_step hik (hi.inj i hik) v) (fun j => step_out_l (S t) i j v)
           (step_out_g (S t) i v (ih.oth i hik).1 (ih.oth i hik).2)
     · exact cinv_frame ih (out_env henv) (fun j => by rw [henv.1]; exact ⟨rfl, rfl⟩)
-        ⟨by rw [henv.2 _ (by decide) (by decide)], by rw [henv.2 _ (by decide) (by decide)]⟩
+        ⟨by rw [henv.2 _ (by decide) (by decide) (by decide)], by rw [henv.2 _ (by decide) (by decide) (by decide)]⟩
 
 /-! ## The theorems -/
 
@@ -678,12 +678,12 @@ theorem parent_arrives : ParentArrives := by
     have l7 : Ifs.ifsL.length = 33 := by decide
     rcases (hinv T (Nat.le_refl _)).j with (⟨G, hJ⟩ | hin | hin | hin | hin | hin) | hw | hw | hw
     · have hJ' : Jg _ _ G (S T).g ((S T).cpu k) := jg_sub.1 hJ
-      unfold Jg at hJ'; rw [hend] at hJ'; simp only [jp464] at hJ'
+      unfold Jg at hJ'; rw [hend] at hJ'; simp only [jp492] at hJ'
       exact hJ'.2
     iterate 5
       obtain ⟨G, g1, c1, m, hal, _, _, _, _, hlt'⟩ := hin
       have := hal.pc
-      have hc' : ((subS E.g0 (S T)).cpu k).pc = 464 := hend
+      have hc' : ((subS E.g0 (S T)).cpu k).pc = 492 := hend
       omega
     all_goals
       obtain ⟨G, l1', hlo, hhi, _, _⟩ := hw
@@ -722,7 +722,7 @@ theorem parent_arrives_tab : ParentArrivesTab := by
   have hr : IsRunE S := fun t => by
     rcases Nat.lt_or_ge t T with hlt | hge
     · exact .inl (hstep t hlt)
-    · exact .inr ⟨by rw [hstay t hge], fun _ _ _ => by rw [hstay t hge]⟩
+    · exact .inr ⟨by rw [hstay t hge], fun _ _ _ _ => by rw [hstay t hge]⟩
   have hconst : ∀ {w : String}, w ∈ F.ro → ∀ t, (S t).g w = (S 0).g w := by
     intro w hw t
     induction t with

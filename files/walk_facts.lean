@@ -697,6 +697,91 @@ theorem n1_head (h : N1 E K G l P) :
     by simpa [upd_apply] using hr, by simpa [upd_apply] using hl, hs⟩, by simpa [upd_apply] using hda⟩,
     by simpa [upd_apply] using hn, rfl⟩
 
+/-! ## The crossings: the record looked at again (PLAN.md, u1b3) -/
+
+theorem u222_in (h : U222 E K G l P C N En) (hm : l "m" ≠ 0) : Um E K G l P C N En :=
+  ⟨h.1, hm, h.2.1.elim (fun a => .inl a.1) (fun a => .inr ⟨a.1, a.2 hm⟩), fun f => h.2.2 f hm⟩
+
+theorem u222_out (h : U222 E K G l P C N En) (hm : l "m" = 0) : l "dir" = Dd E G :=
+  h.2.1.elim (fun a => by rw [a.1, dd_flat (a.2 hm)]) (fun a => a.1)
+
+theorem um_upd (h : Um E K G l P C N En) (x : String) (v : Nat)
+    (hx : x ∉ ["root", "start", "ws", "want_last", "follow", "cur", "wfd", "wfr", "wfl", "wfdir", "wk", "nl0",
+      "name", "len"]) (hm : x ≠ "m") (hd : x ≠ "dir") : Um E K G (upd l x v) P C N En := by
+  obtain ⟨hu, h1, h2, h3⟩ := h
+  refine ⟨uc_upd hu x v hx, ?_, ?_, ?_⟩ <;> simpa [upd_apply, hm.symm, hd.symm]
+
+/-- The second look's load, in `mount_up`: the root the record has
+now is `r0`, and the world answers `mount_rooted_at(dir)` as the look
+says. -/
+theorem look_up (h : Um E K G l P C N En) (hx : l "x" = 0) (r0 : Nat)
+    (hsee : E.ra (l "dir") = (if r0 = l "dir" then l "m" else 0)) : Ul E K G (upd l "r0" r0) P C N En :=
+  ⟨um_upd h "r0" r0 (by decide) (by decide) (by decide), by simpa [upd_apply] using hx,
+    by simpa [upd_apply] using hsee⟩
+
+theorem ul_yes (h : Ul E K G l P C N En) (hr : l "r0" = l "dir") : U161 E K G l P C N En := by
+  obtain ⟨⟨hu, hm, hd, _⟩, _, hs⟩ := h
+  simp only [hr, ↓reduceIte] at hs
+  rcases hd with hd | ⟨hd, h0⟩
+  · exact ⟨hu, hd, by rw [← hd]; exact hs.symm, hm⟩
+  · exact absurd (by rw [← hs, hd]; exact h0) hm
+
+theorem ul_no (h : Ul E K G l P C N En) (hr : l "r0" ≠ l "dir") : Ux E K G l P C N En (l "x") := by
+  obtain ⟨⟨hu, _, hd, _⟩, hx, hs⟩ := h
+  simp only [hr, ↓reduceIte] at hs
+  rcases hd with hd | ⟨hd, _⟩
+  · exact .inr ⟨hu, by rw [hd, dd_flat (by rw [← hd]; exact hs)], hx⟩
+  · exact .inr ⟨hu, hd, hx⟩
+
+theorem ux_some (h : Ux E K G l P C N En (l "c")) (hc : l "c" ≠ 0) :
+    U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0 :=
+  h.elim (fun a => ⟨a.1, a.2, hc⟩) (fun a => absurd a.2.2 hc)
+
+theorem ux_zero (h : Ux E K G l P C N En (l "c")) (hc : l "c" = 0) : Uq E K G (upd l "m" 0) P C N En := by
+  have hd : l "dir" = Dd E G := by
+    rcases h with ⟨⟨_, hd, hm, _⟩, hx⟩ | ⟨_, hd, _⟩
+    · rw [hd, dd_none (by rw [← hm, ← hx]; exact hc)]
+    · exact hd
+  have hu : Uc E K G l P C N En := h.elim (fun a => a.1.1) (fun a => a.1)
+  exact ⟨uc_upd hu "m" 0 (by decide), by simpa [upd_apply] using hd, by simp [upd_apply], by simp [upd_apply]⟩
+
+theorem uq_222 (h : Uq E K G l P C N En) : U222 E K G l P C N En := ⟨h.1, .inr ⟨h.2.1, h.2.2.1⟩, h.2.2.2⟩
+
+theorem m0_in (h : M0 E K G l P C N En) (hm : l "m" ≠ 0) : Mm E K G l P C N En := ⟨h.1, hm, h.2.2⟩
+
+theorem m0_none (h : M0 E K G l P C N En) (hm : l "m" = 0) : SD E K G l P C N En := by
+  obtain ⟨⟨hs, hr, hst⟩, h0, _⟩ := h
+  exact sd_ok hs (by rw [hst, down_none (h0 hm)]) hr
+
+/-- The second look's load, in `mount_down`: what the record covers
+now is `c0`, and the world answers `mount_covering(w)` as the look
+says. -/
+theorem look_down (h : Mm E K G l P C N En) (hx : l "x" = 0) (c0 : Nat)
+    (hsee : E.cv (l "w") = (if c0 = l "w" then l "m" else 0)) : Ml E K G (upd l "c0" c0) P C N En := by
+  obtain ⟨⟨hs, hr, hst⟩, hm, hf⟩ := h
+  exact ⟨⟨⟨sc_upd hs "c0" c0 (by decide), by simpa [upd_apply] using hr, by simpa [upd_apply] using hst⟩,
+    by simpa [upd_apply] using hm, by simpa [upd_apply] using hf⟩, by simpa [upd_apply] using hx,
+    by simpa [upd_apply] using hsee⟩
+
+theorem ml_yes (h : Ml E K G l P C N En) (hc : l "c0" = l "w") : M201 E K G l P C N En ∧ l "m" ≠ 0 := by
+  obtain ⟨⟨⟨hs, hr, hst⟩, hm, _⟩, _, hsee⟩ := h
+  simp only [hc, ↓reduceIte] at hsee
+  exact ⟨⟨hs, hr, hst, hsee.symm⟩, hm⟩
+
+theorem ml_no (h : Ml E K G l P C N En) (hc : l "c0" ≠ l "w") : Mx E K G l P C N En (l "x") := by
+  obtain ⟨⟨hb, _, _⟩, hx, hsee⟩ := h
+  simp only [hc, ↓reduceIte] at hsee
+  exact .inr ⟨hb, hsee, hx⟩
+
+theorem mx_some (h : Mx E K G l P C N En (l "c")) (hc : l "c" ≠ 0) :
+    M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0 :=
+  h.elim (fun a => ⟨a.1, a.2.1, a.2.2, hc⟩) (fun a => absurd a.2.2 hc)
+
+theorem mx_zero (h : Mx E K G l P C N En (l "c")) (hc : l "c" = 0) : SD E K G l P C N En := by
+  rcases h with ⟨hm, _, hx⟩ | ⟨⟨hs, hr, hst⟩, h0, _⟩
+  · exact m201_zero hm (by rw [← hx]; exact hc)
+  · exact sd_ok hs (by rw [hst, down_none h0]) hr
+
 /-! ## The tactics -/
 
 /-- The step at a numeral pc, opened: the predicate there (by its
@@ -712,11 +797,11 @@ set_option hygiene false in
 macro "wclose' " "[" js:ident,* "]" : tactic =>
   `(tactic| (simp only [$[$js:ident],*]
              first
-             | simpa [upd_apply, Store.set_def, Expr.eval, Cond.eval, Ref.eval, Fx, I0, Be, Bq, B18, B19, H31, Hc, Hd, Fw, K80, Ek, Ep, Ep1, Eq1, Eq2, Sp, Sc, Sn, Uc, U161, Lc, L183,
+             | simpa [upd_apply, Store.set_def, Expr.eval, Cond.eval, Ref.eval, Fx, I0, Be, Bq, B18, B19, H31, Hc, Hd, Fw, K80, Ek, Ep, Ep1, Eq1, Eq2, Sp, Sc, Sn, Uc, U161, U222, Um, Ul, Ux, Uq, Mb, M0, Mm, Ml, Mx, Lc, L183,
                       M201, SD, Td, Tl, Tf, Te, N1, Ref.at, Ref.scalar, post_upd, hro.1, hro.2.1, hro.2.2.1,
                       hro.2.2.2.1] using hJ
              | simp_all [upd_apply, Store.set_def, store_ite, cas_other, RO, Expr.eval, Cond.eval, Ref.eval,
-                         Fx, I0, Be, Bq, B18, B19, H31, Hc, Hd, Fw, K80, Ek, Ep, Ep1, Eq1, Eq2, Sp, Sc, Sn, Uc, U161, Lc, L183,
+                         Fx, I0, Be, Bq, B18, B19, H31, Hc, Hd, Fw, K80, Ek, Ep, Ep1, Eq1, Eq2, Sp, Sc, Sn, Uc, U161, U222, Um, Ul, Ux, Uq, Mb, M0, Mm, Ml, Mx, Lc, L183,
                       M201, SD, Td, Tl, Tf, Te, N1, Ref.at, Ref.scalar, post_upd]))
 
 set_option hygiene false in
@@ -724,14 +809,14 @@ set_option hygiene false in
 macro "wcloseh' " "[" js:ident,* "]" : tactic =>
   `(tactic| (simp only [$[$js:ident],*]
              first
-             | simpa [upd_apply, Store.set_def, Expr.eval, Cond.eval, Ref.eval, Fx, I0, Be, Bq, B18, B19, H31, Hc, Hd, Fw, K80, Ek, Ep, Ep1, Eq1, Eq2, Sp, Sc, Sn, Uc, U161, Lc, L183,
+             | simpa [upd_apply, Store.set_def, Expr.eval, Cond.eval, Ref.eval, Fx, I0, Be, Bq, B18, B19, H31, Hc, Hd, Fw, K80, Ek, Ep, Ep1, Eq1, Eq2, Sp, Sc, Sn, Uc, U161, U222, Um, Ul, Ux, Uq, Mb, M0, Mm, Ml, Mx, Lc, L183,
                       M201, SD, Td, Tl, Tf, Te, N1, Ref.at, Ref.scalar, post_upd, hro.1, hro.2.1, hro.2.2.1,
                       hro.2.2.2.1, h] using hJ
-             | simpa [upd_apply, Store.set_def, Expr.eval, Cond.eval, Ref.eval, Fx, I0, Be, Bq, B18, B19, H31, Hc, Hd, Fw, K80, Ek, Ep, Ep1, Eq1, Eq2, Sp, Sc, Sn, Uc, U161, Lc, L183,
+             | simpa [upd_apply, Store.set_def, Expr.eval, Cond.eval, Ref.eval, Fx, I0, Be, Bq, B18, B19, H31, Hc, Hd, Fw, K80, Ek, Ep, Ep1, Eq1, Eq2, Sp, Sc, Sn, Uc, U161, U222, Um, Ul, Ux, Uq, Mb, M0, Mm, Ml, Mx, Lc, L183,
                       M201, SD, Td, Tl, Tf, Te, N1, Ref.at, Ref.scalar, post_upd, hro.1, hro.2.1, hro.2.2.1,
                       hro.2.2.2.1] using hJ
              | simp_all [upd_apply, Store.set_def, store_ite, cas_other, RO, Expr.eval, Cond.eval, Ref.eval,
-                         Fx, I0, Be, Bq, B18, B19, H31, Hc, Hd, Fw, K80, Ek, Ep, Ep1, Eq1, Eq2, Sp, Sc, Sn, Uc, U161, Lc, L183,
+                         Fx, I0, Be, Bq, B18, B19, H31, Hc, Hd, Fw, K80, Ek, Ep, Ep1, Eq1, Eq2, Sp, Sc, Sn, Uc, U161, U222, Um, Ul, Ux, Uq, Mb, M0, Mm, Ml, Mx, Lc, L183,
                       M201, SD, Td, Tl, Tf, Te, N1, Ref.at, Ref.scalar, post_upd]))
 
 set_option hygiene false in

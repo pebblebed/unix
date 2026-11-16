@@ -221,8 +221,8 @@ pack.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@
 
 $(MTGEN): mtab.lean mtab_gen.lean mtab_boot.lean mtabd.lean mtabd_inv.lean mtabd_step.lean mtabd_thm.lean \
-          mtabd_lin.lean walk_env.lean walk_inst.lean parent.lean parent_inv.lean $(PLEAN) $(MODEL) $(ROOT)/model/Seq.lean
-	cd $(ROOT) && $(LAKE) build mtab_gen files.mtab_boot files.walk_env files.walk_inst files.parent files.parent_inv
+          mtabd_lin.lean mtabd_free.lean walk_env.lean walk_inst.lean walk_run.lean parent.lean parent_inv.lean $(PLEAN) $(MODEL) $(ROOT)/model/Seq.lean
+	cd $(ROOT) && $(LAKE) build mtab_gen files.mtab_boot files.walk_env files.walk_inst files.parent files.parent_inv files.walk_run
 
 mtab.c: $(MTGEN)
 	$(MTGEN) > $@.tmp && mv $@.tmp $@
@@ -235,10 +235,10 @@ mtab.c: $(MTGEN)
 # are vfs.c's, trusted. The proof-only mtabd_lin.lean, the unlocked
 # reader's answer as the table's at one instant, is named in the lake
 # build line.
-$(MDGEN): mtabd.lean mtabd_inv.lean mtabd_step.lean mtabd_thm.lean mtabd_gen.lean mtabd_lin.lean $(MODEL) \
+$(MDGEN): mtabd.lean mtabd_inv.lean mtabd_step.lean mtabd_thm.lean mtabd_gen.lean mtabd_lin.lean mtabd_free.lean $(MODEL) \
           $(ROOT)/model/Cut.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Frame.lean \
           $(ROOT)/concurrency/adaptive_spec.lean
-	cd $(ROOT) && $(LAKE) build mtabd_gen files.mtabd_lin
+	cd $(ROOT) && $(LAKE) build mtabd_gen files.mtabd_lin files.mtabd_free
 
 mtabd.c: $(MDGEN)
 	$(MDGEN) > $@.tmp && mv $@.tmp $@

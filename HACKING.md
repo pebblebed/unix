@@ -3808,3 +3808,24 @@ Build and boot
   the old one: a regex that moved the jumps' targets missed
   `.br .tt N` (e2). The ranges then need reading where an endpoint
   sits at the insertion.
+- An invariant with an equation in it that another program breaks
+  (files/mtabd_inv.lean's `Inv`: the count's equation, and a walker
+  on another CPU that takes and puts references of its own). Before
+  proving the rest again without the equation, read whether the
+  rest reads the equation's words at all. Where it does not, the
+  step theorem serves as it is: take it of the same state with
+  those words recomputed so that the equation holds, and show that
+  the instruction does to the real state what it does to that one
+  but for those words and the locals they are read into
+  (files/mtabd_free.lean, `Inv0_step`: three hundred lines beside a
+  step theorem of nine hundred, no instruction argued again; u1b3).
+  What has to be decided of the program: which locals a read of
+  those words lands in, and that no clause reads them at the pc
+  after.
+- A second program's CPUs in one `Sys` with a family whose clauses
+  are by pc: show the family's invariant of a view in which those
+  CPUs are halted past the family's last instruction (every guard
+  false), not of the state (files/walk_run.lean, `mview`); a step
+  of the family's own CPUs commutes with the view (`step_view`).
+- Shifting pcs by a script: a field projection (`h.p303`) is not
+  the token the field's declaration is; give the regex both.

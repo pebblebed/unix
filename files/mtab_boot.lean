@@ -203,7 +203,7 @@ theorem walk_arrives_tab (kids : Nat → List Nat) (tab : List Nat) (lt : Nat �
     (hL : ∀ m, s0.g "mcov" m ≠ 0 → m ∈ tab) (hv0 : s0.g "vmnt" 0 = 0)
     (hroot : ∀ m, s0.g "mcov" m ≠ (s0.cpu k).l "root")
     (hpar : ∀ m, s0.g "mroot" m ≠ 0 → s0.g "iparent" (s0.g "mroot" m) = 0)
-    {s : Sys n} (h : Reach prog s0 s) (hend : (s.cpu k).pc = 464) :
+    {s : Sys n} (h : Reach prog s0 s) (hend : (s.cpu k).pc = 492) :
     ∃ A, Names (envOf s0.g kids tab lt).W ((s0.cpu k).l "root") ((s0.cpu k).l "start")
         (decide ((s0.cpu k).l "follow" ≠ 0)) text A ∧
       Arrived A (s.cpu k).l :=
@@ -243,7 +243,7 @@ theorem walk_arrives_boot (kids : Nat → List Nat) (lt : Nat → List Nat) (M R
     (htab : Chain s0.g (s0.g "mounts" 0) [M]) (hcov : s0.g "mcov" M = 0) (hroot : s0.g "mroot" M = R)
     (hR0 : R ≠ 0) (hRm : s0.g "vmnt" R = M) (hv : ∀ x, s0.g "vmnt" x = 0 ∨ s0.g "vmnt" x = M)
     (hr : (s0.cpu k).l "root" ≠ 0) (hpar : s0.g "iparent" R = 0)
-    {s : Sys n} (h : Reach prog s0 s) (hend : (s.cpu k).pc = 464) :
+    {s : Sys n} (h : Reach prog s0 s) (hend : (s.cpu k).pc = 492) :
     ∃ A, Names (envOf s0.g kids [M] lt).W ((s0.cpu k).l "root") ((s0.cpu k).l "start")
         (decide ((s0.cpu k).l "follow" ≠ 0)) text A ∧
       Arrived A (s.cpu k).l :=

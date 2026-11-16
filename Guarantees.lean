@@ -16,6 +16,7 @@ import files.parent_inv
 import files.tmpfs_dir_thm
 import files.tmpfs_pages_thm
 import files.tmpfs_path
+import files.walk_run
 import files.epoll_wake
 import vm.space_prot
 import vm.space_sim
@@ -530,13 +531,28 @@ theorem wrap_raw_in_calls_bounded (n : Nat) {s : Sys n} (h : Reach prog (init n)
     ((s.cpu c).pc = siteInDone → (s.cpu c).l "calls" ≤ 5) :=
   Arch.UaccessWrap.raw_in_calls_bounded n h c
 
+open Model Files.Walk in
+/-- walk_run.lean, `climb_again_needs_mount`: in a run of
+files/walk.lean's program on the CPUs of `Wk` and files/mtabd.lean's
+on the others, a vnode `d` that a record covers at instant `a` (what
+a crossing up answered) is a record's root at a later instant `b`
+(what the climb's next pass needs to cross again) only if a step
+between is mount_add's store of that root. -/
+theorem walk_climb_needs_mount {n : Nat} {Wk : Fin n → Prop} [DecidablePred Wk] {S : Nat → Sys n}
+    (hr : IsRunC Wk S) (hI : InvC Wk (S 0)) {a b m1 m2 d : Nat} (hab : a ≤ b) (hd : d ≠ 0)
+    (hc : (S a).g "mcov" m1 = d) (hroot : (S b).g "mroot" m2 = d) :
+    ∃ t i v, a ≤ t ∧ t < b ∧ ¬ Wk i ∧ ((S t).cpu i).pc = 162 ∧
+      S (t + 1) = step Files.Mtabd.prog (S t) i v ∧ (S (t + 1)).g "mroot" m2 = d :=
+  Files.Walk.climb_again_needs_mount hr hI hab hd hc hroot
+
 def kernelEntriesTerminate : Row where
   guarantee := "Kernel entries terminate"
   status := .backedInPart
   theorems := [``Arch.Uaccess.copy_bounded, ``Arch.UaccessWrap.raw_calls_bounded,
-    ``Files.Vn.up_bounded, ``Arch.UaccessWrap.raw_in_calls_bounded]
+    ``Files.Vn.up_bounded, ``Arch.UaccessWrap.raw_in_calls_bounded, ``Files.Walk.climb_again_needs_mount]
   «instance» := [
     "up_bounded: vnode.lean's prog, any n CPUs, any schedule, from any state; vfs_step's loop at \"..\" in the walk's copy and in vfs_path_of's; it counts the CPU's own steps after mount_up or mount_rooted_at answered NULL, not the passes before that",
+    "climb_again_needs_mount: walk.lean's progL on the CPUs of Wk and mtabd.lean's prog on the others, one memory, any interleaving, SC, from a state walk_run.lean's InvC holds of (the mount table's invariant less the count's equation; a walker's lock facts); it is of the records' words at two instants, not of the walk's steps",
     "copy_bounded: the copy machine of uaccess.lean, one CPU, any routine of a complete image, any checked range; k counts the machine's steps (one an instruction or one REP MOVSB iteration)",
     "raw_calls_bounded, raw_in_calls_bounded: uaccess_wrap.lean's prog (the two copy wrappers, each a loop, the raw copy's answer chosen), any n CPUs; they count calls, not steps"]
   trusted := [
@@ -545,7 +561,7 @@ def kernelEntriesTerminate : Row where
     "No theorem states that a system call, an exception or an interrupt entry ends: dispatch.lean proves its sites checked, not a bound, and the system-call bodies are mostly trusted C.",
     "\"A constant plus the sizes of the arguments\" is stated only for one copy (n + COPY_STEPS); sections and passes elsewhere are bounded by module constants (runqueue2's SECTION_MAX, proc_table's BODY_MAX, the scheduler's SCHED_MAX n) which are not joined into a bound on an entry.",
     "\"Excluding time spent in a named wait state\" has no formal counterpart: no theorem identifies the named wait states or divides an entry's steps at them.",
-    "The walk up through the mounts is bounded only from a reader's NULL (up_bounded): the passes before it, one for each crossing the mount table answers, and the retries of a put's compare-and-swap are bounded by no theorem of vnode.lean's program, which takes any answer of the table's readers.",
+    "The walk up through the mounts is bounded only from a reader's NULL (up_bounded), of vnode.lean's program, which takes any answer of the table's readers. Of walk.lean's program beside mtabd.lean's (walk_run.lean) a second crossing in one climb needs mount_add to have stored the vnode climbed to as a root (climb_again_needs_mount: of the table's words at two instants; that the next pass's dir is the crossing's answer is the program's text, read), so the passes are at most one more than the mounts that land under the walk; no theorem counts them, and none bounds a crossing's wait for the mount lock (the specification's loop: the adaptive lock's own theorems are not carried) or the retries of a put's compare-and-swap.",
     "\"No path by which the kernel spins or loops indefinitely\" has no theorem of the whole; the bounded waits proved (core-lock tenure, the cross-call) are in awaited steps of the CPUs waited on, under disciplines on schedules.",
     "The bounds are in model steps, not instructions; the copy machine's step is an instruction or one iteration of REP MOVSB."]
 
@@ -1359,7 +1375,7 @@ theorem path_walk_arrives {n : Nat} (kids : Nat → List Nat) (tab : List Nat) (
     (hB : Boot (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root"))
     (hag : ∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → ∀ t', At S k tab t t' r →
       (envW g0 kids lt ra cv).Agrees (S t').g tab r)
-    (hend : ((S T).cpu k).pc = 464) :
+    (hend : ((S T).cpu k).pc = 492) :
     Arrived (walkP (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start")
       (decide (((S 0).cpu k).l "follow" ≠ 0)) text) ((S T).cpu k).l :=
   Files.Walk.walk_arrives_mounts kids tab lt ra cv g0 S k text T hr hH htab hg0 hpc hwl hS hl0 hlt hX htree hB
@@ -1390,7 +1406,7 @@ theorem path_parent_arrives {n : Nat} (kids : Nat → List Nat) (tab : List Nat)
     (hB : Boot (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root"))
     (hag : ∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → ∀ t', At S k tab t t' r →
       (envW g0 kids lt ra cv).Agrees (S t').g tab r)
-    (hend : ((S T).cpu k).pc = 464) :
+    (hend : ((S T).cpu k).pc = 492) :
     ∃ A, ParentOf (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start") text A ∧
       match A with
       | .ok d => ((S T).cpu k).l "r" = 0 ∧ ((S T).cpu k).l "w" = d ∧
@@ -1400,20 +1416,77 @@ theorem path_parent_arrives {n : Nat} (kids : Nat → List Nat) (tab : List Nat)
   Files.Walk.parent_arrives kids tab lt ra cv g0 S k text T hr hH htab hg0 hpc hwl hnm hS hl0 hlt hX hNL htree
     hB hag hend
 
+open Model Files.Naming Files.Mtab Files.Walk in
+/-- walk_run.lean, `walk_arrives_run`: `walk_arrives_mounts` of a run
+in which the environment is files/mtabd.lean's program: the CPUs of
+`Wk` run files/walk.lean's program and the others files/mtabd.lean's,
+from a state the composed invariant holds of. No hypothesis on the
+records' words: their history is proved of the run. -/
+theorem path_walk_arrives_run {n : Nat} {Wk : Fin n → Prop} [DecidablePred Wk] (kids : Nat → List Nat)
+    (tab : List Nat) (lt : Nat → List Nat) (ra cv : Nat → Nat) (g0 : Store) (S : Nat → Sys n) (k : Fin n)
+    (text : List Nat) (T : Nat)
+    (hr : IsRunC Wk S) (hk : Wk k) (hI : InvC Wk (S 0))
+    (htab : Chain (S 0).g ((S 0).g "mounts" 0) tab)
+    (hg0 : ∀ w, w ≠ "mcov" → w ≠ "mroot" → g0 w = (S 0).g w)
+    (hpc : ((S 0).cpu k).pc = 0)
+    (hwl : ((S 0).cpu k).l "want_last" ≠ 0)
+    (hS : Str (S 0).g (((S 0).cpu k).l "path") text)
+    (hl0 : (S 0).g "islnk" 0 = 0)
+    (hlt : ∀ v, (S 0).g "islnk" v ≠ 0 → Str (S 0).g ((S 0).g "vlink" v) (lt v))
+    (hX : ∀ j, j ≠ k → ((S 0).cpu j).l "ws" ≠ ((S 0).cpu k).l "ws")
+    (htree : ∀ d, Files.Ifs.Sib (S 0).g ((S 0).g "ichild" d) (kids d))
+    (hB : Boot (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root"))
+    (hag : ∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → ∀ t', At S k tab t t' r →
+      (envW g0 kids lt ra cv).Agrees (S t').g tab r)
+    (hend : ((S T).cpu k).pc = 492) :
+    Arrived (walkP (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start")
+      (decide (((S 0).cpu k).l "follow" ≠ 0)) text) ((S T).cpu k).l :=
+  Files.Walk.walk_arrives_run kids tab lt ra cv g0 S k text T hr hk hI htab hg0 hpc hwl hS hl0 hlt hX htree hB
+    hag hend
+
+open Model Files.Naming Files.Mtab Files.Walk in
+/-- walk_run.lean, `parent_arrives_run`: `parent_arrives` of the same
+runs. -/
+theorem path_parent_arrives_run {n : Nat} {Wk : Fin n → Prop} [DecidablePred Wk] (kids : Nat → List Nat)
+    (tab : List Nat) (lt : Nat → List Nat) (ra cv : Nat → Nat) (g0 : Store) (S : Nat → Sys n) (k : Fin n)
+    (text : List Nat) (T : Nat)
+    (hr : IsRunC Wk S) (hk : Wk k) (hI : InvC Wk (S 0))
+    (htab : Chain (S 0).g ((S 0).g "mounts" 0) tab)
+    (hg0 : ∀ w, w ≠ "mcov" → w ≠ "mroot" → g0 w = (S 0).g w)
+    (hpc : ((S 0).cpu k).pc = 0)
+    (hwl : ((S 0).cpu k).l "want_last" = 0)
+    (hnm : ((S 0).cpu k).l "nmout" ≠ 0)
+    (hS : Str (S 0).g (((S 0).cpu k).l "path") text)
+    (hl0 : (S 0).g "islnk" 0 = 0)
+    (hlt : ∀ v, (S 0).g "islnk" v ≠ 0 → Str (S 0).g ((S 0).g "vlink" v) (lt v))
+    (hX : ∀ j, j ≠ k → ((S 0).cpu j).l "ws" ≠ ((S 0).cpu k).l "ws")
+    (hNL : ∀ j, j ≠ k → ((S 0).cpu j).l "nmout" ≠ ((S 0).cpu k).l "nmout" ∧
+      ((S 0).cpu j).l "nlout" ≠ ((S 0).cpu k).l "nlout")
+    (htree : ∀ d, Files.Ifs.Sib (S 0).g ((S 0).g "ichild" d) (kids d))
+    (hB : Boot (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root"))
+    (hag : ∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → ∀ t', At S k tab t t' r →
+      (envW g0 kids lt ra cv).Agrees (S t').g tab r)
+    (hend : ((S T).cpu k).pc = 492) :
+    ∃ A, ParentOf (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start") text A ∧
+      ParentArrived A text (S T).g ((S T).cpu k).l :=
+  Files.Walk.parent_arrives_run kids tab lt ra cv g0 S k text T hr hk hI htab hg0 hpc hwl hnm hS hl0 hlt hX hNL
+    htree hB hag hend
+
 def names : Row where
   guarantee := "Names"
   status := .backedInPart
   theorems := [``Files.Naming.walk_names, ``Files.Naming.parent_names, ``Files.Walk.walk_arrives_mounts,
-    ``Files.Walk.parent_arrives]
+    ``Files.Walk.parent_arrives, ``Files.Walk.walk_arrives_run, ``Files.Walk.parent_arrives_run]
   «instance» := [
     "the rules: naming.lean's Names and ParentOf over any World (a tree, links' texts, a mount table) that satisfies Boot; walkP and walkPz are the walk as a function of the texts",
-    "the walk: walk.lean's progL (vnode.lean's walkLS, the statement vfs_walk, vfs_walk_run and vfs_step are printed from, with the readers', the lookup's, the mount readers' and the frames' bodies in it: 464 instructions), one walk a CPU, any n CPUs, any interleaving, SC, beside an environment that changes the mount records' two words at will (walk_env.lean's EnvStep); the filesystem is the initramfs (ifs.lean's lookup)",
-    "walk_arrives_mounts is of a walk with want_last not zero (vfs_lookup, vfs_lookup_root), parent_arrives of one with want_last zero (vfs_lookup_parent)"]
+    "the walk: walk.lean's progL (vnode.lean's walkLS, the statement vfs_walk, vfs_walk_run and vfs_step are printed from, with the readers', the lookup's, the mount readers', the two crossings' (mtabd.lean's mount_up and mount_down, the lock through its specification) and the frames' bodies in it: 492 instructions), one walk a CPU, any n CPUs, any interleaving, SC, beside an environment that changes the mount records' two words, and any word the walk's theorem does not read, at will (walk_env.lean's EnvStep); the filesystem is the initramfs (ifs.lean's lookup)",
+    "walk_arrives_mounts is of a walk with want_last not zero (vfs_lookup, vfs_lookup_root), parent_arrives of one with want_last zero (vfs_lookup_parent)",
+    "walk_arrives_run and parent_arrives_run: the same two of a run in which the environment is mtabd.lean's prog on the CPUs that are not walkers (walk_run.lean's IsRunC), from a state InvC holds of; the records' covered words' history (Hist) is proved of that run (run_histC, by mtabd_free.lean's Inv0_step: the table's invariant without the count's equation), where walk_arrives_mounts and parent_arrives take it as a hypothesis"]
   trusted := [
     "files: vfs.c's walk_init, walk_push, walk_pop, walk_drop, walk_link, walk_last and walk_wants_dir (hand-written; walk.lean has them by transcription, read), and that each call's arguments reach the body walk.lean gives it (walk_inv.lean's walk_calls lists the calls; the bindings are read)",
     "files: vfs.c's vfs_lookup, vfs_lookup_root and vfs_lookup_parent (hand-written: they pass the root, the start, the path, want_last, follow and the out-pointers)",
     "files/initramfs.c: each link's text a NUL-terminated string written once before its vnode is reachable; ifs_lookup; the lookup of \"..\" at a root",
-    "files/mtabd.c's mount_up and mount_down as walk.lean's one load of the record's word (files/INVARIANTS.md, \"The mount table after boot\": the two programs are not composed)",
+    "concurrency: the adaptive lock, which walk.lean's two crossings and mtabd.lean's four functions take through its specification (adaptive_spec.lean: a compare-and-swap loop on the owner word and an exchange), and that `current` names each CPU's thread",
     "the path's text a NUL-terminated string in memory no CPU writes during the walk (the dispatcher's copy), and each CPU's walk state and out-words its own"]
   notCovered := [
     "\"A path given to the kernel\" is one call of the walk: that each system call hands the walk the path, the root and the start it was given, and acts on what the walk answers, is the callers' (syscall/, files/calls.c), not cited.",
@@ -1561,4 +1634,10 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms path_walk_arrives
 /-- info: 'Guarantees.path_parent_arrives' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms path_parent_arrives
+/-- info: 'Guarantees.path_walk_arrives_run' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms path_walk_arrives_run
+/-- info: 'Guarantees.path_parent_arrives_run' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms path_parent_arrives_run
+/-- info: 'Guarantees.walk_climb_needs_mount' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms walk_climb_needs_mount
 end Guarantees

@@ -33,7 +33,15 @@ records' words):
   or the record that covered `v` at the first read still does at
   the last and is none of the list's (`Hist.between`, as
   `Hist.scan_none` has it, carried here as `Key` along the scan).
-* The two crossings read one word each: the instant is the load's.
+* A crossing's second look (`prov`, and `sees_mounts`'s two cases).
+  In `mount_up` the look's answer, the record if its root is `dir`
+  and NULL if not, is `raOf` of memory at the look's instant: the
+  record in hand is `dir`'s `mnt`, which nothing writes. In
+  `mount_down` it is `cvOf` of memory at an instant no later than
+  the look: the record, when it covers `w` still (the one record
+  that does, `Hist.uq`); NULL, at an instant since the reader's at
+  which nothing covered `w` (`Hist.between`), when it does not.
+* The word a crossing then loads: the instant is the load's.
 
 `At`: the instants of a reading, as above. `Env.Agrees`: the world
 answers a reading's question as a memory's table does.
@@ -46,18 +54,10 @@ program alone (`Reach`: no step of the environment) is such a run
 and the table it began with such a world, which is
 files/mtab_boot.lean's `walk_arrives_tab` again.
 
-Not here: the two crossings as files/mtabd.lean's `mount_up` and
-`mount_down` (the walk's program has their bodies as one load each,
-files/walk.lean; under the mount lock they look at the record again
-and answer NULL when it is no longer the one the reader answered,
-`up_sees` and `down_sees`, and vnode.c takes that NULL as no mount,
-where this program's load reads whatever the word holds then, the
-word of a record unmounted and used again included: the reading is
-of that word at that instant, and the promise is in the worlds that
-see it); and that
-files/mtabd.lean's steps are this file's environment with its
-`Hist` (`mcov_step` and `Tab.uq` are that, of that program's runs;
-the two programs are not one program here).
+Not here: that files/mtabd.lean's steps are this file's environment
+with its `Hist`, and that under the mount lock a crossing's two
+words are one table's: files/walk_run.lean, of the two programs in
+one run.
 -/
 
 set_option warningAsError true
@@ -105,7 +105,7 @@ theorem run_ro {S : Nat → Sys n} (hr : IsRunE S) {w : String} (hw : w ∈ F.ro
     rw [← run_ro hr hw h1 h2 t]
     rcases hr t with ⟨i, v, e⟩ | he
     · rw [e]; funext j; exact step_ro calm (S t) i v hw j
-    · exact he.2 w h1 h2
+    · exact he.2 w (by simp [hw]) h1 h2
 
 /-- A CPU is as it was, or the step was its own. -/
 theorem run_cpu {S : Nat → Sys n} (hr : IsRunE S) (k : Fin n) (t : Nat) :
@@ -124,11 +124,11 @@ def entI (a len p : Nat) : Instr → Bool
   | _ => !decide (a < p + 1 ∧ p + 1 < a + len)
 
 def entOK (a len : Nat) : Bool :=
-  (List.range 464).all (fun p => decide (a ≤ p ∧ p < a + len) || ((progL[p]?).map (entI a len p)).getD true)
+  (List.range 492).all (fun p => decide (a ≤ p ∧ p < a + len) || ((progL[p]?).map (entI a len p)).getD true)
 
 theorem ent215 : entOK 215 7 = true := by decide
-theorem ent239 : entOK 239 7 = true := by decide
-theorem ent301 : entOK 301 11 = true := by decide
+theorem ent253 : entOK 253 7 = true := by decide
+theorem ent315 : entOK 315 11 = true := by decide
 
 /-- A reader is entered at its first instruction. -/
 theorem ent_step {a len : Nat} (h : entOK a len = true) {s : Sys n} {k : Fin n} (v : Nat)
@@ -140,9 +140,9 @@ theorem ent_step {a len : Nat} (h : entOK a len = true) {s : Sys n} {k : Fin n} 
   | some ins =>
     have hcalm : calmI F ins = true := List.all_eq_true.1 calm ins (List.mem_of_getElem? hi)
     have hpl : ins.plain = true := by simp only [calmI, Bool.and_eq_true] at hcalm; exact hcalm.1.1
-    have hlen : progL.length = 464 := by decide
-    have hlt : (s.cpu k).pc < 464 := by
-      rcases Nat.lt_or_ge (s.cpu k).pc 464 with h' | h'
+    have hlen : progL.length = 492 := by decide
+    have hlt : (s.cpu k).pc < 492 := by
+      rcases Nat.lt_or_ge (s.cpu k).pc 492 with h' | h'
       · exact h'
       · rw [List.getElem?_eq_none (by rw [hlen]; exact h')] at hi; cases hi
     have hk := List.all_eq_true.1 h _ (List.mem_range.2 hlt)
@@ -201,7 +201,7 @@ structure RI (a : Nat) : Prop where
   i6 : progL[a + 6]? = some (.jmp (a + 7))
 
 theorem ri215 : RI 215 := ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
-theorem ri239 : RI 239 := ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+theorem ri253 : RI 253 := ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
 
 /-- A step of the CPU inside the reader: inside still, or returned
 with `raOf` of memory at an instant of the call. -/
@@ -411,100 +411,100 @@ theorem NoC.withC0 {S : Nat → Sys n} {tab : List Nat} {tc t v c : Nat} (h : No
 
 /-- Where the reader is, at `t`, entered at `tc`. -/
 structure CP (S : Nat → Sys n) (tab : List Nat) (tc t : Nat) (c : Cpu) : Prop where
-  p303 : c.pc = 303 → NoC S tab tc t (c.l "m") (c.l "v")
-  p304 : c.pc = 304 → NoC S tab tc t (c.l "m") (c.l "v") ∧ c.l "m" ≠ 0
-  p305 : c.pc = 305 → WithC S tab tc t (c.l "m") (c.l "v") (c.l "c")
-  p306 : c.pc = 306 → WithC S tab tc t (c.l "m") (c.l "v") (c.l "c")
-  p307 : c.pc = 307 → Past S tab tc t (c.l "m") (c.l "v")
-  p308 : c.pc = 308 → NoC S tab tc t (c.l "m") (c.l "v")
-  p309 : c.pc = 309 → NoC S tab tc t (c.l "m") (c.l "v") ∧ c.l "m" ≠ 0
-  p310 : c.pc = 310 → WithC S tab tc t (c.l "m") (c.l "v") (c.l "c")
-  p311 : c.pc = 311 → WithC S tab tc t (c.l "m") (c.l "v") (c.l "c")
+  p317 : c.pc = 317 → NoC S tab tc t (c.l "m") (c.l "v")
+  p318 : c.pc = 318 → NoC S tab tc t (c.l "m") (c.l "v") ∧ c.l "m" ≠ 0
+  p319 : c.pc = 319 → WithC S tab tc t (c.l "m") (c.l "v") (c.l "c")
+  p320 : c.pc = 320 → WithC S tab tc t (c.l "m") (c.l "v") (c.l "c")
+  p321 : c.pc = 321 → Past S tab tc t (c.l "m") (c.l "v")
+  p322 : c.pc = 322 → NoC S tab tc t (c.l "m") (c.l "v")
+  p323 : c.pc = 323 → NoC S tab tc t (c.l "m") (c.l "v") ∧ c.l "m" ≠ 0
+  p324 : c.pc = 324 → WithC S tab tc t (c.l "m") (c.l "v") (c.l "c")
+  p325 : c.pc = 325 → WithC S tab tc t (c.l "m") (c.l "v") (c.l "c")
 
 theorem CP.mono {S : Nat → Sys n} {tab : List Nat} {tc t : Nat} {c : Cpu} (h : CP S tab tc t c) :
     CP S tab tc (t + 1) c :=
-  ⟨fun e => (h.p303 e).mono, fun e => ⟨(h.p304 e).1.mono, (h.p304 e).2⟩, fun e => (h.p305 e).mono,
-    fun e => (h.p306 e).mono, fun e => (h.p307 e).mono, fun e => (h.p308 e).mono,
-    fun e => ⟨(h.p309 e).1.mono, (h.p309 e).2⟩, fun e => (h.p310 e).mono, fun e => (h.p311 e).mono⟩
+  ⟨fun e => (h.p317 e).mono, fun e => ⟨(h.p318 e).1.mono, (h.p318 e).2⟩, fun e => (h.p319 e).mono,
+    fun e => (h.p320 e).mono, fun e => (h.p321 e).mono, fun e => (h.p322 e).mono,
+    fun e => ⟨(h.p323 e).1.mono, (h.p323 e).2⟩, fun e => (h.p324 e).mono, fun e => (h.p325 e).mono⟩
 
-theorem c301 : progL[301]? = some (.assign "c" (.sym "NULL" 0)) := by decide
-theorem c302 : progL[302]? = some (.load "m" (Ref.scalar "mounts")) := by decide
-theorem c303 : progL[303]? = some (.br (.ne (.var "m") (.sym "NULL" 0)) 306) := by decide
-theorem c304 : progL[304]? = some (.load "c" (Ref.at "mcov" (.var "m"))) := by decide
-theorem c305 : progL[305]? = some (.jmp 306) := by decide
-theorem c306 : progL[306]? =
-    some (.br (.and (.ne (.var "m") (.sym "NULL" 0)) (.ne (.var "c") (.var "v"))) 312) := by decide
-theorem c307 : progL[307]? = some (.load "m" (Ref.at "mnext" (.var "m"))) := by decide
-theorem c308 : progL[308]? = some (.br (.ne (.var "m") (.sym "NULL" 0)) 311) := by decide
-theorem c309 : progL[309]? = some (.load "c" (Ref.at "mcov" (.var "m"))) := by decide
-theorem c310 : progL[310]? = some (.jmp 311) := by decide
-theorem c311 : progL[311]? = some (.jmp 306) := by decide
+theorem c315 : progL[315]? = some (.assign "c" (.sym "NULL" 0)) := by decide
+theorem c316 : progL[316]? = some (.load "m" (Ref.scalar "mounts")) := by decide
+theorem c317 : progL[317]? = some (.br (.ne (.var "m") (.sym "NULL" 0)) 320) := by decide
+theorem c318 : progL[318]? = some (.load "c" (Ref.at "mcov" (.var "m"))) := by decide
+theorem c319 : progL[319]? = some (.jmp 320) := by decide
+theorem c320 : progL[320]? =
+    some (.br (.and (.ne (.var "m") (.sym "NULL" 0)) (.ne (.var "c") (.var "v"))) 326) := by decide
+theorem c321 : progL[321]? = some (.load "m" (Ref.at "mnext" (.var "m"))) := by decide
+theorem c322 : progL[322]? = some (.br (.ne (.var "m") (.sym "NULL" 0)) 325) := by decide
+theorem c323 : progL[323]? = some (.load "c" (Ref.at "mcov" (.var "m"))) := by decide
+theorem c324 : progL[324]? = some (.jmp 325) := by decide
+theorem c325 : progL[325]? = some (.jmp 320) := by decide
 
 /-- A step of the CPU inside the reader: inside still, or returned
 with `cvFind` of memory at an instant of the call. -/
 theorem covering_step {S : Nat → Sys n} (hr : IsRunE S) (hH : Mtabd.Hist (fun t m => (S t).g "mcov" m))
     {tab : List Nat} (hch : Chain (S 0).g ((S 0).g "mounts" 0) tab) {k : Fin n} {tc t : Nat}
-    (htc : tc ≤ t) (hlo : 301 ≤ ((S t).cpu k).pc) (hhi : ((S t).cpu k).pc < 312)
+    (htc : tc ≤ t) (hlo : 315 ≤ ((S t).cpu k).pc) (hhi : ((S t).cpu k).pc < 326)
     (hv : ((S t).cpu k).l "v" ≠ 0)
     (h : CP S tab tc t ((S t).cpu k)) {v : Nat} (e : S (t + 1) = step progL (S t) k v) :
-    (301 ≤ ((S (t + 1)).cpu k).pc ∧ ((S (t + 1)).cpu k).pc < 312 ∧
+    (315 ≤ ((S (t + 1)).cpu k).pc ∧ ((S (t + 1)).cpu k).pc < 326 ∧
       CP S tab tc (t + 1) ((S (t + 1)).cpu k)) ∨
-    (((S (t + 1)).cpu k).pc = 312 ∧
+    (((S (t + 1)).cpu k).pc = 326 ∧
       ∃ τ, tc ≤ τ ∧ τ ≤ t ∧
         ((S (t + 1)).cpu k).l "m" = cvFind (S τ).g tab (((S (t + 1)).cpu k).l "v")) := by
   have hmn : ∀ τ, (S τ).g "mnext" = (S 0).g "mnext" := run_ro hr (by simp [F]) (by decide) (by decide)
   have hmo : ∀ τ, (S τ).g "mounts" = (S 0).g "mounts" := run_ro hr (by simp [F]) (by decide) (by decide)
-  have hq : ((S t).cpu k).pc = 301 ∨ ((S t).cpu k).pc = 302 ∨ ((S t).cpu k).pc = 303 ∨
-      ((S t).cpu k).pc = 304 ∨ ((S t).cpu k).pc = 305 ∨ ((S t).cpu k).pc = 306 ∨
-      ((S t).cpu k).pc = 307 ∨ ((S t).cpu k).pc = 308 ∨ ((S t).cpu k).pc = 309 ∨
-      ((S t).cpu k).pc = 310 ∨ ((S t).cpu k).pc = 311 := by omega
+  have hq : ((S t).cpu k).pc = 315 ∨ ((S t).cpu k).pc = 316 ∨ ((S t).cpu k).pc = 317 ∨
+      ((S t).cpu k).pc = 318 ∨ ((S t).cpu k).pc = 319 ∨ ((S t).cpu k).pc = 320 ∨
+      ((S t).cpu k).pc = 321 ∨ ((S t).cpu k).pc = 322 ∨ ((S t).cpu k).pc = 323 ∨
+      ((S t).cpu k).pc = 324 ∨ ((S t).cpu k).pc = 325 := by omega
   rw [e]
   rcases hq with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
-  · -- 301: c = NULL
-    obtain ⟨_, hpc', hl'⟩ := st_assign (v := v) (by rw [hp]; exact c301)
+  · -- 315: c = NULL
+    obtain ⟨_, hpc', hl'⟩ := st_assign (v := v) (by rw [hp]; exact c315)
     refine .inl ⟨by omega, by omega, ?_⟩
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hq' <;> omega
-  · -- 302: m = mounts
-    obtain ⟨_, hpc', hl'⟩ := st_load (v := v) (by rw [hp]; exact c302)
+  · -- 316: m = mounts
+    obtain ⟨_, hpc', hl'⟩ := st_load (v := v) (by rw [hp]; exact c316)
     refine .inl ⟨by omega, by omega, ?_⟩
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hq' <;> first | omega | skip
     rw [hl']
     refine ⟨[], tab, t, rfl, ?_, htc, by omega, key_nil S _ htc⟩
     simpa [upd_apply, Expr.eval, hmo t] using hch
-  · -- 303: if (m != NULL)
-    obtain ⟨_, hpc', hl'⟩ := st_br (v := v) (by rw [hp]; exact c303)
-    have h1 := h.p303 hp
+  · -- 317: if (m != NULL)
+    obtain ⟨_, hpc', hl'⟩ := st_br (v := v) (by rw [hp]; exact c317)
+    have h1 := h.p317 hp
     by_cases hm : ((S t).cpu k).l "m" = 0
-    · have hpc2 : ((step progL (S t) k v).cpu k).pc = 306 := by
+    · have hpc2 : ((step progL (S t) k v).cpu k).pc = 320 := by
         rw [hpc']; simp [Cond.eval, Expr.eval, hm]
       refine .inl ⟨by omega, by omega, ?_⟩
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hq' <;> first | omega | skip
       rw [hl']
       rw [hm] at h1 ⊢
       exact h1.mono.withC0
-    · have hpc2 : ((step progL (S t) k v).cpu k).pc = 304 := by
+    · have hpc2 : ((step progL (S t) k v).cpu k).pc = 318 := by
         rw [hpc']; simp [Cond.eval, Expr.eval, hm, hp]
       refine .inl ⟨by omega, by omega, ?_⟩
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hq' <;> first | omega | skip
       rw [hl']; exact ⟨h1.mono, hm⟩
-  · -- 304: c = m->covered
-    obtain ⟨_, hpc', hl'⟩ := st_load (v := v) (by rw [hp]; exact c304)
-    obtain ⟨⟨pre, rest, τ, a1, a2, a3, a4, a5⟩, _⟩ := h.p304 hp
+  · -- 318: c = m->covered
+    obtain ⟨_, hpc', hl'⟩ := st_load (v := v) (by rw [hp]; exact c318)
+    obtain ⟨⟨pre, rest, τ, a1, a2, a3, a4, a5⟩, _⟩ := h.p318 hp
     refine .inl ⟨by omega, by omega, ?_⟩
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hq' <;> first | omega | skip
     rw [hl']
     refine ⟨pre, rest, τ, a1, by simpa [upd_apply, Expr.eval] using a2, a3, by omega, by simpa [upd_apply, Expr.eval] using a5,
       fun _ => ⟨t, a4, by omega, by simp [Expr.eval]⟩⟩
-  · -- 305
-    obtain ⟨_, hpc', hl'⟩ := st_jmp (v := v) (by rw [hp]; exact c305)
+  · -- 319
+    obtain ⟨_, hpc', hl'⟩ := st_jmp (v := v) (by rw [hp]; exact c319)
     refine .inl ⟨by omega, by omega, ?_⟩
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hq' <;> first | omega | skip
-    rw [hl']; exact (h.p305 hp).mono
-  · -- 306: while (m != NULL && c != v)
-    obtain ⟨_, hpc', hl'⟩ := st_br (v := v) (by rw [hp]; exact c306)
-    obtain ⟨pre, rest, τ, a1, a2, a3, a4, a5, a6⟩ := h.p306 hp
+    rw [hl']; exact (h.p319 hp).mono
+  · -- 320: while (m != NULL && c != v)
+    obtain ⟨_, hpc', hl'⟩ := st_br (v := v) (by rw [hp]; exact c320)
+    obtain ⟨pre, rest, τ, a1, a2, a3, a4, a5, a6⟩ := h.p320 hp
     by_cases hm : ((S t).cpu k).l "m" = 0
-    · have hpc2 : ((step progL (S t) k v).cpu k).pc = 312 := by
+    · have hpc2 : ((step progL (S t) k v).cpu k).pc = 326 := by
         rw [hpc']; simp [Cond.eval, Expr.eval, hm]
       rw [hm] at a2
       have hrest := chain_nil a2
@@ -520,7 +520,7 @@ theorem covering_step {S : Nat → Sys n} (hr : IsRunE S) (hH : Mtabd.Hist (fun 
         rw [← this, ← a1]; exact hx
     · obtain ⟨τ', d1, d2, d3⟩ := a6 hm
       by_cases hcv : ((S t).cpu k).l "c" = ((S t).cpu k).l "v"
-      · have hpc2 : ((step progL (S t) k v).cpu k).pc = 312 := by
+      · have hpc2 : ((step progL (S t) k v).cpu k).pc = 326 := by
           rw [hpc']; simp [Cond.eval, Expr.eval, hcv]
         refine .inr ⟨hpc2, τ', by omega, d2, ?_⟩
         rw [hl']
@@ -529,16 +529,16 @@ theorem covering_step {S : Nat → Sys n} (hr : IsRunE S) (hH : Mtabd.Hist (fun 
         refine (cvFind_one hc (fun x hx => ?_) (by rw [a1, r1]; simp)).symm
         exact hH.uq τ' x _ (by show (S τ').g "mcov" x = (S τ').g "mcov" _; rw [hx, hc])
           (by show (S τ').g "mcov" x ≠ 0; rw [hx]; exact hv)
-      · have hpc2 : ((step progL (S t) k v).cpu k).pc = 307 := by
+      · have hpc2 : ((step progL (S t) k v).cpu k).pc = 321 := by
           rw [hpc']; simp [Cond.eval, Expr.eval, hm, hcv, hp]
         refine .inl ⟨by omega, by omega, ?_⟩
         refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hq' <;> first | omega | skip
         rw [hl']
         exact ⟨pre, rest, τ', a1, a2, hm, by omega, by omega,
           key_snoc hH hv d1 a5 (by rw [← d3]; exact hcv) a3⟩
-  · -- 307: m = m->next
-    obtain ⟨_, hpc', hl'⟩ := st_load (v := v) (by rw [hp]; exact c307)
-    obtain ⟨pre, rest, τ, a1, a2, a3, a4, a5, a6⟩ := h.p307 hp
+  · -- 321: m = m->next
+    obtain ⟨_, hpc', hl'⟩ := st_load (v := v) (by rw [hp]; exact c321)
+    obtain ⟨pre, rest, τ, a1, a2, a3, a4, a5, a6⟩ := h.p321 hp
     obtain ⟨rest', r1, r2⟩ := chain_cons a3 a2
     refine .inl ⟨by omega, by omega, ?_⟩
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hq' <;> first | omega | skip
@@ -546,63 +546,63 @@ theorem covering_step {S : Nat → Sys n} (hr : IsRunE S) (hH : Mtabd.Hist (fun 
     refine ⟨pre ++ [((S t).cpu k).l "m"], rest', τ, by rw [a1, r1]; simp, ?_, a4, by omega,
       by simpa [upd_apply, Expr.eval] using a6⟩
     simpa [upd_apply, Expr.eval, hmn t] using r2
-  · -- 308: if (m != NULL)
-    obtain ⟨_, hpc', hl'⟩ := st_br (v := v) (by rw [hp]; exact c308)
-    have h1 := h.p308 hp
+  · -- 322: if (m != NULL)
+    obtain ⟨_, hpc', hl'⟩ := st_br (v := v) (by rw [hp]; exact c322)
+    have h1 := h.p322 hp
     by_cases hm : ((S t).cpu k).l "m" = 0
-    · have hpc2 : ((step progL (S t) k v).cpu k).pc = 311 := by
+    · have hpc2 : ((step progL (S t) k v).cpu k).pc = 325 := by
         rw [hpc']; simp [Cond.eval, Expr.eval, hm]
       refine .inl ⟨by omega, by omega, ?_⟩
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hq' <;> first | omega | skip
       rw [hl']
       rw [hm] at h1 ⊢
       exact h1.mono.withC0
-    · have hpc2 : ((step progL (S t) k v).cpu k).pc = 309 := by
+    · have hpc2 : ((step progL (S t) k v).cpu k).pc = 323 := by
         rw [hpc']; simp [Cond.eval, Expr.eval, hm, hp]
       refine .inl ⟨by omega, by omega, ?_⟩
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hq' <;> first | omega | skip
       rw [hl']; exact ⟨h1.mono, hm⟩
-  · -- 309: c = m->covered
-    obtain ⟨_, hpc', hl'⟩ := st_load (v := v) (by rw [hp]; exact c309)
-    obtain ⟨⟨pre, rest, τ, a1, a2, a3, a4, a5⟩, _⟩ := h.p309 hp
+  · -- 323: c = m->covered
+    obtain ⟨_, hpc', hl'⟩ := st_load (v := v) (by rw [hp]; exact c323)
+    obtain ⟨⟨pre, rest, τ, a1, a2, a3, a4, a5⟩, _⟩ := h.p323 hp
     refine .inl ⟨by omega, by omega, ?_⟩
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hq' <;> first | omega | skip
     rw [hl']
     refine ⟨pre, rest, τ, a1, by simpa [upd_apply, Expr.eval] using a2, a3, by omega, by simpa [upd_apply, Expr.eval] using a5,
       fun _ => ⟨t, a4, by omega, by simp [Expr.eval]⟩⟩
-  · -- 310
-    obtain ⟨_, hpc', hl'⟩ := st_jmp (v := v) (by rw [hp]; exact c310)
+  · -- 324
+    obtain ⟨_, hpc', hl'⟩ := st_jmp (v := v) (by rw [hp]; exact c324)
     refine .inl ⟨by omega, by omega, ?_⟩
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hq' <;> first | omega | skip
-    rw [hl']; exact (h.p310 hp).mono
-  · -- 311
-    obtain ⟨_, hpc', hl'⟩ := st_jmp (v := v) (by rw [hp]; exact c311)
+    rw [hl']; exact (h.p324 hp).mono
+  · -- 325
+    obtain ⟨_, hpc', hl'⟩ := st_jmp (v := v) (by rw [hp]; exact c325)
     refine .inl ⟨by omega, by omega, ?_⟩
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hq' <;> first | omega | skip
-    rw [hl']; exact (h.p311 hp).mono
+    rw [hl']; exact (h.p325 hp).mono
 
 /-- At every instant up to `T` at which the CPU is in the reader, it
 has been since an instant `tc`, and is where `CP` says. -/
 theorem covering_inv {S : Nat → Sys n} (hr : IsRunE S) (hH : Mtabd.Hist (fun t m => (S t).g "mcov" m))
     {tab : List Nat} (hch : Chain (S 0).g ((S 0).g "mounts" 0) tab) {k : Fin n}
     (h0 : ((S 0).cpu k).pc = 0) {T : Nat}
-    (hv : ∀ u, u ≤ T → 301 ≤ ((S u).cpu k).pc → ((S u).cpu k).pc < 312 → ((S u).cpu k).l "v" ≠ 0) :
-    ∀ t, t ≤ T → 301 ≤ ((S t).cpu k).pc → ((S t).cpu k).pc < 312 →
-      ∃ tc, tc ≤ t ∧ Ins S k 301 11 tc t ∧ CP S tab tc t ((S t).cpu k)
+    (hv : ∀ u, u ≤ T → 315 ≤ ((S u).cpu k).pc → ((S u).cpu k).pc < 326 → ((S u).cpu k).l "v" ≠ 0) :
+    ∀ t, t ≤ T → 315 ≤ ((S t).cpu k).pc → ((S t).cpu k).pc < 326 →
+      ∃ tc, tc ≤ t ∧ Ins S k 315 11 tc t ∧ CP S tab tc t ((S t).cpu k)
   | 0, _, hlo, _ => by omega
   | t + 1, hT, hlo, hhi => by
     rcases run_cpu hr k t with hc | ⟨v, e⟩
     · rw [hc] at hlo hhi
       obtain ⟨tc, h1, h2, h3⟩ := covering_inv hr hH hch h0 hv t (by omega) hlo hhi
       exact ⟨tc, by omega, h2.next (by rw [hc]; exact ⟨hlo, hhi⟩), by rw [hc]; exact h3.mono⟩
-    · by_cases hin : 301 ≤ ((S t).cpu k).pc ∧ ((S t).cpu k).pc < 301 + 11
+    · by_cases hin : 315 ≤ ((S t).cpu k).pc ∧ ((S t).cpu k).pc < 315 + 11
       · obtain ⟨tc, h1, h2, h3⟩ := covering_inv hr hH hch h0 hv t (by omega) hin.1 hin.2
         rcases covering_step hr hH hch h1 hin.1 hin.2 (hv t (by omega) hin.1 hin.2) h3 e with
           ⟨_, _, h4⟩ | ⟨h4, _⟩
         · exact ⟨tc, by omega, h2.next ⟨hlo, hhi⟩, h4⟩
         · omega
-      · have hpa : ((S (t + 1)).cpu k).pc = 301 := by
-          rw [e] at hlo hhi ⊢; exact ent_step ent301 v hin ⟨hlo, hhi⟩
+      · have hpa : ((S (t + 1)).cpu k).pc = 315 := by
+          rw [e] at hlo hhi ⊢; exact ent_step ent315 v hin ⟨hlo, hhi⟩
         refine ⟨t + 1, Nat.le_refl _, fun u h1 h2 => ?_, ?_⟩
         · have eu : u = t + 1 := by omega
           rw [eu]; exact ⟨hlo, hhi⟩
@@ -614,10 +614,10 @@ call: at the step that returns, `m` is `cvOf` of memory at an instant
 theorem covering_inst {S : Nat → Sys n} (hr : IsRunE S) (hH : Mtabd.Hist (fun t m => (S t).g "mcov" m))
     {tab : List Nat} (hch : Chain (S 0).g ((S 0).g "mounts" 0) tab) {k : Fin n}
     (h0 : ((S 0).cpu k).pc = 0) {t : Nat}
-    (hv : ∀ u, u ≤ t → 301 ≤ ((S u).cpu k).pc → ((S u).cpu k).pc < 312 → ((S u).cpu k).l "v" ≠ 0)
-    (hlo : 301 ≤ ((S t).cpu k).pc) (hhi : ((S t).cpu k).pc < 312)
-    (hret : ((S (t + 1)).cpu k).pc = 312) :
-    ∃ τ, τ ≤ t ∧ Ins S k 301 11 τ t ∧
+    (hv : ∀ u, u ≤ t → 315 ≤ ((S u).cpu k).pc → ((S u).cpu k).pc < 326 → ((S u).cpu k).l "v" ≠ 0)
+    (hlo : 315 ≤ ((S t).cpu k).pc) (hhi : ((S t).cpu k).pc < 326)
+    (hret : ((S (t + 1)).cpu k).pc = 326) :
+    ∃ τ, τ ≤ t ∧ Ins S k 315 11 τ t ∧
       ((S (t + 1)).cpu k).l "m" = cvOf (S τ).g tab (((S (t + 1)).cpu k).l "v") := by
   obtain ⟨tc, h1, h2, h3⟩ := covering_inv hr hH hch h0 hv t (Nat.le_refl _) hlo hhi
   rcases run_cpu hr k t with hc | ⟨v, e⟩
@@ -629,12 +629,17 @@ theorem covering_inst {S : Nat → Sys n} (hr : IsRunE S) (hH : Mtabd.Hist (fun 
 
 /-! ## The readings' instants -/
 
-/-- `t'` is an instant of the reading the walk makes at step `t`: an
-instant of the reader's call at which the table's answer is the one
-returned; for a crossing, the load's. -/
+/-- `t'` is an instant of the reading the walk makes at step `t`. For
+a reader's NULL: an instant of the reader's call at which the table
+answered NULL. For a crossing's second look at `mount_rooted_at`'s
+record: the look's own instant. For its look at `mount_covering`'s:
+an instant, no later than the look, at which the table's answer is
+the look's (the record, if it covers `w` still; NULL at an instant
+since the reader's if it does not). For the word a crossing then
+loads: the load's. -/
 def At (S : Nat → Sys n) (k : Fin n) (tab : List Nat) (t t' : Nat) : Rd → Prop
-  | .ra d m => t' ≤ t ∧ (Ins S k 215 7 t' t ∨ Ins S k 239 7 t' t) ∧ m = raOf (S t').g d
-  | .cv w m => t' ≤ t ∧ Ins S k 301 11 t' t ∧ m = cvOf (S t').g tab w
+  | .ra d m => t' ≤ t ∧ (Ins S k 215 7 t' t ∨ (((S t).cpu k).pc = 233 ∧ t' = t)) ∧ m = raOf (S t').g d
+  | .cv w m => t' ≤ t ∧ (Ins S k 315 11 t' t ∨ ((S t).cpu k).pc = 337) ∧ m = cvOf (S t').g tab w
   | .cov _ _ => t' = t
   | .root _ _ => t' = t
 
@@ -647,49 +652,184 @@ def Env.Agrees (E : Env) (g : Store) (tab : List Nat) : Rd → Prop
   | .root m _ => E.g0 "mroot" m = g "mroot" m
 
 theorem reading_cases {s s' : Sys n} {k : Fin n} {r : Rd} (h : reading s s' k = some r) :
-    (r = .ra ((s'.cpu k).l "dir") ((s'.cpu k).l "m") ∧
-      ((215 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 222 ∧ (s'.cpu k).pc = 222) ∨
-       (239 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 246 ∧ (s'.cpu k).pc = 246))) ∨
-    (r = .cv ((s'.cpu k).l "w") ((s'.cpu k).l "m") ∧
-      301 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 312 ∧ (s'.cpu k).pc = 312) ∨
+    (r = .ra ((s'.cpu k).l "dir") 0 ∧
+      215 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 222 ∧ (s'.cpu k).pc = 222 ∧ (s'.cpu k).l "m" = 0) ∨
+    (r = .ra ((s.cpu k).l "dir")
+        (if s.g "mroot" ((s.cpu k).l "m") = (s.cpu k).l "dir" then (s.cpu k).l "m" else 0) ∧
+      (s.cpu k).pc = 233) ∨
+    (r = .cv ((s'.cpu k).l "w") 0 ∧
+      315 ≤ (s.cpu k).pc ∧ (s.cpu k).pc < 326 ∧ (s'.cpu k).pc = 326 ∧ (s'.cpu k).l "m" = 0) ∨
+    (r = .cv ((s.cpu k).l "w")
+        (if s.g "mcov" ((s.cpu k).l "m") = (s.cpu k).l "w" then (s.cpu k).l "m" else 0) ∧
+      (s.cpu k).pc = 337) ∨
     r = .cov ((s.cpu k).l "m") (s.g "mcov" ((s.cpu k).l "m")) ∨
     r = .root ((s.cpu k).l "m") (s.g "mroot" ((s.cpu k).l "m")) := by
   unfold reading at h
   split at h
   · rename_i hc; exact .inl ⟨(Option.some.inj h).symm, hc⟩
   split at h
-  · rename_i hc; exact .inr (.inl ⟨(Option.some.inj h).symm, hc⟩)
+  · rename_i hc; exact .inr (.inl ⟨(Option.some.inj h).symm, hc.1⟩)
   split at h
-  · exact .inr (.inr (.inl (Option.some.inj h).symm))
+  · rename_i hc; exact .inr (.inr (.inl ⟨(Option.some.inj h).symm, hc⟩))
   split at h
-  · exact .inr (.inr (.inr (Option.some.inj h).symm))
+  · rename_i hc; exact .inr (.inr (.inr (.inl ⟨(Option.some.inj h).symm, hc.1⟩)))
+  split at h
+  · exact .inr (.inr (.inr (.inr (.inl (Option.some.inj h).symm))))
+  split at h
+  · exact .inr (.inr (.inr (.inr (.inr (Option.some.inj h).symm))))
   · cases h
 
+/-! ## Where a record in hand came from
+
+A crossing looks again at the record a reader answered. That its
+look answers the reader's question for the table as it is then needs
+what the record is: `mount_rooted_at`'s is `dir`'s `mnt`, which
+nothing writes; `mount_covering`'s was the table's answer at an
+instant of the reader's call. `Pv` carries both from the reader's
+return to the look, over the lock's instructions, which assign
+neither the record nor the vnode (`flow_ok`, decided of the
+program: every way into those pcs). -/
+
+/-- The local an instruction assigns. -/
+def lw : Instr → Option String
+  | .assign x _ | .load x _ | .fetchAdd x _ _ | .cas x _ _ _ | .xchg x _ _ | .choose x _ => some x
+  | _ => none
+
+theorem exec_l (g : Store) (c : Cpu) (v : Nat) (ins : Instr) (y : String) (h : lw ins ≠ some y) :
+    (execInstr g c v ins).2.l y = c.l y := by
+  cases ins <;> first | rfl | exact upd_ne _ _ _ _ (fun e => h (by subst e; rfl))
+
+/-- Where an instruction at `p` can go. -/
+def succs (p : Nat) : Instr → List Nat
+  | .br _ t => [p + 1, t]
+  | .jmp t => [t]
+  | _ => [p + 1]
+
+theorem exec_pc (g : Store) (c : Cpu) (v : Nat) (ins : Instr) : (execInstr g c v ins).2.pc ∈ succs c.pc ins := by
+  cases ins <;> simp only [execInstr, succs, List.mem_cons, List.not_mem_nil, or_false]
+  case br cd t => by_cases h : cd.eval c = true <;> simp [h]
+
+/-- The climb's pcs at which `m` is `mount_rooted_at`'s answer. -/
+abbrev inU (p : Nat) : Prop := p = 222 ∨ (223 ≤ p ∧ p ≤ 233) ∨ p = 260 ∨ p = 262
+/-- The pcs at which `m` is `mount_covering`'s. -/
+abbrev inD (p : Nat) : Prop := 326 ≤ p ∧ p ≤ 337
+
+/-- An instruction at `p` that goes to `q`: into those pcs only from
+them, assigning neither local, or from a reader's return, or (the
+climb's) from the assignment of NULL. -/
+def FlowP (p : Nat) (ins : Instr) (q : Nat) : Prop :=
+  (inU q → (inU p ∧ lw ins ≠ some "m" ∧ lw ins ≠ some "dir") ∨ (215 ≤ p ∧ p < 222 ∧ q = 222) ∨
+    (253 ≤ p ∧ p < 260 ∧ q = 260) ∨ p = 261) ∧
+  (inD q → (inD p ∧ lw ins ≠ some "m" ∧ lw ins ≠ some "w") ∨
+    (315 ≤ p ∧ p < 326 ∧ q = 326 ∧ lw ins ≠ some "v" ∧ lw ins ≠ some "w"))
+
+instance (p : Nat) (ins : Instr) (q : Nat) : Decidable (FlowP p ins q) := by unfold FlowP; infer_instance
+
+theorem flow_ok : (List.range 492).all (fun p =>
+    ((progL[p]?).map (fun ins => (succs p ins).all (fun q => decide (FlowP p ins q)))).getD true) = true := by
+  decide +kernel
+
+theorem i261 : progL[261]? = some (.assign "m" (.sym "NULL" 0)) := by decide
+
+theorem raOf_vmnt {g : Store} {d : Nat} (h : raOf g d ≠ 0) : raOf g d = g "vmnt" d := by
+  unfold raOf at h ⊢
+  split
+  · rfl
+  · rename_i hn; simp only [hn, ↓reduceIte, ne_eq, not_true_eq_false] at h
+
+/-- What the walk knows of the record in its hand. -/
+structure Pv (S : Nat → Sys n) (tab : List Nat) (t : Nat) (c : Cpu) : Prop where
+  up : inU c.pc → c.l "m" ≠ 0 → c.l "m" = (S 0).g "vmnt" (c.l "dir")
+  dn : inD c.pc → c.l "w" ≠ 0 ∧ (c.l "m" ≠ 0 → ∃ τ, τ ≤ t ∧ c.l "m" = cvOf (S τ).g tab (c.l "w"))
+
+theorem Pv.mono {S : Nat → Sys n} {tab : List Nat} {t : Nat} {c : Cpu} (h : Pv S tab t c) : Pv S tab (t + 1) c :=
+  ⟨h.up, fun hd => ⟨(h.dn hd).1, fun hm => let ⟨τ, h1, h2⟩ := (h.dn hd).2 hm; ⟨τ, by omega, h2⟩⟩⟩
+
+/-- At every instant up to `T`, given that inside `mount_covering`
+its argument is what was looked up and not NULL (the walk's
+invariant has it). -/
+theorem prov {S : Nat → Sys n} (hr : IsRunE S) (hH : Mtabd.Hist (fun t m => (S t).g "mcov" m))
+    {tab : List Nat} (hch : Chain (S 0).g ((S 0).g "mounts" 0) tab) {k : Fin n}
+    (h0 : ((S 0).cpu k).pc = 0) (T : Nat)
+    (hv : ∀ u, u ≤ T → 315 ≤ ((S u).cpu k).pc → ((S u).cpu k).pc < 326 →
+      ((S u).cpu k).l "v" ≠ 0 ∧ ((S u).cpu k).l "v" = ((S u).cpu k).l "w") :
+    ∀ t, t ≤ T → Pv S tab t ((S t).cpu k)
+  | 0, _ => ⟨fun h => by rw [h0] at h; omega, fun h => by rw [h0] at h; omega⟩
+  | t + 1, ht => by
+    have ih := prov hr hH hch h0 T hv t (by omega)
+    have hvm : ∀ τ, (S τ).g "vmnt" = (S 0).g "vmnt" := run_ro hr (by simp [F]) (by decide) (by decide)
+    rcases run_cpu hr k t with hc | ⟨v, e⟩
+    · rw [hc]; exact ih.mono
+    cases hi : progL[((S t).cpu k).pc]? with
+    | none => rw [e, step_none hi]; exact ih.mono
+    | some ins =>
+      have hcalm : calmI F ins = true := List.all_eq_true.1 calm ins (List.mem_of_getElem? hi)
+      have hpl : ins.plain = true := by simp only [calmI, Bool.and_eq_true] at hcalm; exact hcalm.1.1
+      have hlen : progL.length = 492 := by decide
+      have hlt : ((S t).cpu k).pc < 492 := by
+        rcases Nat.lt_or_ge ((S t).cpu k).pc 492 with h' | h'
+        · exact h'
+        · rw [List.getElem?_eq_none (by rw [hlen]; exact h')] at hi; cases hi
+      have hf := List.all_eq_true.1 flow_ok _ (List.mem_range.2 hlt)
+      simp only [hi, Option.map_some, Option.getD_some] at hf
+      have hc : (S (t + 1)).cpu k = (execInstr (S t).g ((S t).cpu k) v ins).2 := by
+        rw [e]; exact step_cpu_self hi hpl
+      have hF : FlowP ((S t).cpu k).pc ins ((S (t + 1)).cpu k).pc := by
+        rw [hc]; exact of_decide_eq_true (List.all_eq_true.1 hf _ (exec_pc _ _ _ _))
+      refine ⟨fun hU hm => ?_, fun hD => ?_⟩
+      · rcases hF.1 hU with ⟨hp, km, kd⟩ | ⟨a1, a2, a3⟩ | ⟨a1, a2, a3⟩ | hp
+        · rw [hc] at hm ⊢
+          rw [exec_l _ _ _ _ "m" km] at hm ⊢
+          rw [exec_l _ _ _ _ "dir" kd]
+          exact ih.up hp hm
+        · obtain ⟨τ, _, _, h7⟩ := rooted_inst hr h0 (by decide) ent215 ri215 a1 a2 a3
+          rw [h7] at hm ⊢
+          rw [raOf_vmnt hm, hvm τ]
+        · obtain ⟨τ, _, _, h7⟩ := rooted_inst hr h0 (by decide) ent253 ri253 a1 a2 a3
+          rw [h7] at hm ⊢
+          rw [raOf_vmnt hm, hvm τ]
+        · obtain ⟨_, _, hl'⟩ := st_assign (v := v) (by rw [hp]; exact i261)
+          rw [e, hl'] at hm
+          exact absurd (by simp [Expr.eval]) hm
+      · rcases hF.2 hD with ⟨hp, km, kw⟩ | ⟨a1, a2, a3, kv, kw⟩
+        · obtain ⟨w0, hrest⟩ := ih.dn hp
+          rw [hc]
+          rw [exec_l _ _ _ _ "m" km, exec_l _ _ _ _ "w" kw]
+          exact ⟨w0, fun hm => let ⟨τ, h1, h2⟩ := hrest hm; ⟨τ, by omega, h2⟩⟩
+        · obtain ⟨v0, vw⟩ := hv t (by omega) a1 a2
+          have hv' : ∀ u, u ≤ t → 315 ≤ ((S u).cpu k).pc → ((S u).cpu k).pc < 326 → ((S u).cpu k).l "v" ≠ 0 :=
+            fun u hu b1 b2 => (hv u (by omega) b1 b2).1
+          obtain ⟨τ, b1, _, b3⟩ := covering_inst hr hH hch h0 hv' a1 a2 a3
+          have ev : ((S (t + 1)).cpu k).l "v" = ((S t).cpu k).l "v" := by rw [hc]; exact exec_l _ _ _ _ "v" kv
+          have ew : ((S (t + 1)).cpu k).l "w" = ((S t).cpu k).l "w" := by rw [hc]; exact exec_l _ _ _ _ "w" kw
+          refine ⟨by rw [ew, ← vw]; exact v0, fun _ => ⟨τ, by omega, ?_⟩⟩
+          rw [b3, ev, ew, vw]
+
 /-- Inside `mount_covering` the invariant has the CPU in its window. -/
-theorem win301_of_inv {E : Env} {K : Kc} {k : Fin n} {s : Sys n} (h : InvE E K k s)
-    (hlo : 301 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 312) : Win E K 301 11 s.g (s.cpu k) := by
+theorem win315_of_inv {E : Env} {K : Kc} {k : Fin n} {s : Sys n} (h : InvE E K k s)
+    (hlo : 315 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 326) : Win E K 315 11 s.g (s.cpu k) := by
   have l1 : beginL.length = 16 := by decide
   have l2 : componentW.length = 48 := by decide
   have l3 : stepKindL.length = 26 := by decide
   have l7 : Ifs.ifsL.length = 33 := by decide
   rcases h.j with (⟨G, hJ⟩ | hin | hin | hin | hin | hin) | hw | hw | hw
   · have hJ' : Jg E K G s.g (s.cpu k) := jg_sub.1 hJ
-    have hq : (s.cpu k).pc = 301 ∨ (s.cpu k).pc = 302 ∨ (s.cpu k).pc = 303 ∨ (s.cpu k).pc = 304 ∨
-        (s.cpu k).pc = 305 ∨ (s.cpu k).pc = 306 ∨ (s.cpu k).pc = 307 ∨ (s.cpu k).pc = 308 ∨
-        (s.cpu k).pc = 309 ∨ (s.cpu k).pc = 310 ∨ (s.cpu k).pc = 311 := by omega
+    have hq : (s.cpu k).pc = 315 ∨ (s.cpu k).pc = 316 ∨ (s.cpu k).pc = 317 ∨ (s.cpu k).pc = 318 ∨
+        (s.cpu k).pc = 319 ∨ (s.cpu k).pc = 320 ∨ (s.cpu k).pc = 321 ∨ (s.cpu k).pc = 322 ∨
+        (s.cpu k).pc = 323 ∨ (s.cpu k).pc = 324 ∨ (s.cpu k).pc = 325 := by omega
     rcases hq with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
     · exact win_enter hJ' hp (by decide)
     all_goals (unfold Jg at hJ'; rw [hp] at hJ')
-    · simp only [jp302] at hJ'
-    · simp only [jp303] at hJ'
-    · simp only [jp304] at hJ'
-    · simp only [jp305] at hJ'
-    · simp only [jp306] at hJ'
-    · simp only [jp307] at hJ'
-    · simp only [jp308] at hJ'
-    · simp only [jp309] at hJ'
-    · simp only [jp310] at hJ'
-    · simp only [jp311] at hJ'
+    · simp only [jp316] at hJ'
+    · simp only [jp317] at hJ'
+    · simp only [jp318] at hJ'
+    · simp only [jp319] at hJ'
+    · simp only [jp320] at hJ'
+    · simp only [jp321] at hJ'
+    · simp only [jp322] at hJ'
+    · simp only [jp323] at hJ'
+    · simp only [jp324] at hJ'
+    · simp only [jp325] at hJ'
   iterate 5
     obtain ⟨G, g1, c1, m, hal, _, _, _, _, hlt'⟩ := hin
     have := hal.pc
@@ -700,12 +840,33 @@ theorem win301_of_inv {E : Env} {K : Kc} {k : Fin n} {s : Sys n} (h : InvE E K k
   · exact hw
 
 /-- There the argument is what was looked up, and not NULL. -/
-theorem win_v {E : Env} {K : Kc} {g : Store} {c : Cpu} (h : Win E K 301 11 g c) :
+theorem win_v {E : Env} {K : Kc} {g : Store} {c : Cpu} (h : Win E K 315 11 g c) :
     c.l "v" ≠ 0 ∧ c.l "v" = c.l "w" := by
   obtain ⟨G, l1, _, _, hJ, hfr⟩ := h
-  simp only [jp301] at hJ
+  simp only [jp315] at hJ
   rw [hfr "v" (by decide) (by decide) (by decide), hfr "w" (by decide) (by decide) (by decide)]
   exact ⟨by rw [hJ.2.2.2]; exact hJ.2.1, hJ.2.2.2⟩
+
+/-- At a crossing's second look the record in hand is not NULL. -/
+theorem look_m {E : Env} {K : Kc} {k : Fin n} {s : Sys n} (h : InvE E K k s)
+    (hp : (s.cpu k).pc = 233 ∨ (s.cpu k).pc = 337) : (s.cpu k).l "m" ≠ 0 := by
+  have l1 : beginL.length = 16 := by decide
+  have l2 : componentW.length = 48 := by decide
+  have l3 : stepKindL.length = 26 := by decide
+  have l7 : Ifs.ifsL.length = 33 := by decide
+  rcases h.j with (⟨G, hJ⟩ | hin | hin | hin | hin | hin) | hw | hw | hw
+  · have hJ' : Jg E K G s.g (s.cpu k) := jg_sub.1 hJ
+    unfold Jg at hJ'
+    rcases hp with hp | hp <;> rw [hp] at hJ'
+    · simp only [jp233] at hJ'; exact hJ'.1.2.1
+    · simp only [jp337] at hJ'; exact hJ'.1.2.1
+  iterate 5
+    obtain ⟨G, g1, c1, m, hal, _, _, _, _, hlt'⟩ := hin
+    have := hal.pc
+    have hc : ((subS E.g0 s).cpu k).pc = (s.cpu k).pc := rfl
+    omega
+  all_goals
+    obtain ⟨G, l1', a1, a2, _, _⟩ := hw; omega
 
 /-! ## The theorem -/
 
@@ -745,35 +906,65 @@ theorem sees_mounts (par : Bool) (kids : Nat → List Nat) (tab : List Nat) (lt 
         inv_envZ par kids lt ra cv g0 S k text u' hr hg0 hpc hwl hS hl0 hlt hX htree hB
           (fun x hx => ih' x (by omega))
       have hA := hag u (by omega) r hrd
-      rcases reading_cases hrd with ⟨rfl, hc⟩ | ⟨rfl, hlo, hhi, hret⟩ | rfl | rfl
-      · have hτ : ∃ τ, At S k tab u τ
-            (.ra (((S (u + 1)).cpu k).l "dir") (((S (u + 1)).cpu k).l "m")) := by
-          rcases hc with ⟨a1, a2, a3⟩ | ⟨a1, a2, a3⟩
-          · obtain ⟨τ, b1, b2, b3⟩ := rooted_inst hr hpc (by decide) ent215 ri215 a1 a2 a3
-            exact ⟨τ, b1, .inl b2, b3⟩
-          · obtain ⟨τ, b1, b2, b3⟩ := rooted_inst hr hpc (by decide) ent239 ri239 a1 a2 a3
-            exact ⟨τ, b1, .inr b2, b3⟩
-        obtain ⟨τ, hτ⟩ := hτ
-        have := hA τ hτ
-        exact this.trans hτ.2.2.symm
-      · have hv : ∀ u', u' ≤ u → 301 ≤ ((S u').cpu k).pc → ((S u').cpu k).pc < 312 →
-            ((S u').cpu k).l "v" ≠ 0 := fun u' hu' b1 b2 =>
-          (win_v (win301_of_inv (hinv u' hu') b1 b2)).1
-        obtain ⟨τ, b1, b2, b3⟩ := covering_inst hr hH htab hpc hv hlo hhi hret
+      have hv : ∀ u', u' ≤ u → 315 ≤ ((S u').cpu k).pc → ((S u').cpu k).pc < 326 →
+          ((S u').cpu k).l "v" ≠ 0 ∧ ((S u').cpu k).l "v" = ((S u').cpu k).l "w" := fun u' hu' b1 b2 =>
+        win_v (win315_of_inv (hinv u' hu') b1 b2)
+      have hP := prov hr hH htab hpc u hv u (Nat.le_refl _)
+      rcases reading_cases hrd with ⟨rfl, a1, a2, a3, a4⟩ | ⟨rfl, a1⟩ | ⟨rfl, a1, a2, a3, a4⟩ | ⟨rfl, a1⟩ | rfl | rfl
+      · -- `mount_rooted_at` answered NULL
+        obtain ⟨τ, b1, b2, b3⟩ := rooted_inst hr hpc (by decide) ent215 ri215 a1 a2 a3
+        rw [a4] at b3
+        exact (hA τ ⟨b1, .inl b2, b3⟩).trans b3.symm
+      · -- the second look in `mount_up`: the table's answer now
+        have hm0 := look_m (hinv u (Nat.le_refl _)) (.inl a1)
+        have hmv := hP.up (by rw [a1]; decide) hm0
+        have hvm : (S u).g "vmnt" = (S 0).g "vmnt" := run_ro hr (by simp [F]) (by decide) (by decide) u
+        have b3 : (if (S u).g "mroot" (((S u).cpu k).l "m") = ((S u).cpu k).l "dir" then ((S u).cpu k).l "m" else 0) =
+            raOf (S u).g (((S u).cpu k).l "dir") := by
+          unfold raOf
+          rw [hvm, ← hmv]
+          simp [hm0]
+        exact (hA u ⟨Nat.le_refl _, .inr ⟨a1, rfl⟩, b3⟩).trans b3.symm
+      · -- `mount_covering` answered NULL
+        have hv' : ∀ u', u' ≤ u → 315 ≤ ((S u').cpu k).pc → ((S u').cpu k).pc < 326 →
+            ((S u').cpu k).l "v" ≠ 0 := fun u' hu' b1 b2 => (hv u' hu' b1 b2).1
+        obtain ⟨τ, b1, b2, b3⟩ := covering_inst hr hH htab hpc hv' a1 a2 a3
         -- the argument is what was looked up
         have hvw : ((S (u + 1)).cpu k).l "v" = ((S (u + 1)).cpu k).l "w" := by
-          have hwin := win301_of_inv (hinv u (Nat.le_refl _)) hlo hhi
+          have hwin := win315_of_inv (hinv u (Nat.le_refl _)) a1 a2
           rcases run_cpu hr k u with hc | ⟨v, e⟩
-          · rw [hc] at hret; omega
-          · rw [e] at hret ⊢
-            rcases (win_self w301 hwin v).2 with hs | ⟨G, l1, _, _, _, hJ, hfr⟩
-            · obtain ⟨_, _, _, a2, _, _⟩ := hs; omega
-            · simp only [jp301] at hJ
+          · rw [hc] at a3; omega
+          · rw [e] at a3 ⊢
+            rcases (win_self w315 hwin v).2 with hs | ⟨G, l1, _, _, _, hJ, hfr⟩
+            · obtain ⟨_, _, _, c2, _, _⟩ := hs; omega
+            · simp only [jp315] at hJ
               rw [hfr "v" (by decide) (by decide) (by decide), hfr "w" (by decide) (by decide) (by decide)]
               exact hJ.2.2.2
-        rw [hvw] at b3
-        have := hA τ ⟨b1, b2, b3⟩
-        exact this.trans b3.symm
+        rw [hvw, a4] at b3
+        exact (hA τ ⟨b1, .inl b2, b3⟩).trans b3.symm
+      · -- the second look in `mount_down`: the record covers `w`
+        -- still, and is the one record that does; or it does not,
+        -- and since the reader's instant nothing has covered `w`
+        have hm0 := look_m (hinv u (Nat.le_refl _)) (.inr a1)
+        obtain ⟨hw0, hrest⟩ := hP.dn (by rw [a1]; decide)
+        obtain ⟨τ, c1, c2⟩ := hrest hm0
+        obtain ⟨hin, hcov⟩ := cvFind_mem (S τ).g _ tab c2.symm hm0
+        by_cases hnow : (S u).g "mcov" (((S u).cpu k).l "m") = ((S u).cpu k).l "w"
+        · have b3 : ((S u).cpu k).l "m" = cvOf (S u).g tab (((S u).cpu k).l "w") :=
+            (cvFind_one hnow (fun x hx => hH.uq u x _ (hx.trans hnow.symm) (by
+              show (S u).g "mcov" x ≠ 0
+              rw [hx]; exact hw0)) hin).symm
+          have hA' := hA u ⟨Nat.le_refl _, .inr a1, by simp only [hnow, ↓reduceIte]; exact b3⟩
+          simp only [hnow, ↓reduceIte]
+          exact hA'.trans b3.symm
+        · have hd : τ + (u - τ) = u := by omega
+          rcases hH.between hw0 (u - τ) τ hcov with ⟨t', d1, d2, d3⟩ | hstill
+          · have b3 : 0 = cvOf (S t').g tab (((S u).cpu k).l "w") :=
+              (cvFind_none (fun x _ => d3 x)).symm
+            have hA' := hA t' ⟨by omega, .inr a1, by simp only [hnow, ↓reduceIte]; exact b3⟩
+            simp only [hnow, ↓reduceIte]
+            exact hA'.trans b3.symm
+          · rw [hd] at hstill; exact absurd hstill hnow
       · exact hA u rfl
       · exact hA u rfl
   exact hsee T (Nat.le_refl _)
@@ -805,7 +996,7 @@ theorem walk_arrives_mounts (kids : Nat → List Nat) (tab : List Nat) (lt : Nat
     (hB : Boot (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root"))
     (hag : ∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → ∀ t', At S k tab t t' r →
       (envW g0 kids lt ra cv).Agrees (S t').g tab r)
-    (hend : ((S T).cpu k).pc = 464) :
+    (hend : ((S T).cpu k).pc = 492) :
     Arrived (walkP (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start")
       (decide (((S 0).cpu k).l "follow" ≠ 0)) text) ((S T).cpu k).l :=
   walk_arrives_env kids lt ra cv g0 S k text T hr hg0 hpc hwl hS hl0 hlt hX htree hB
@@ -864,7 +1055,7 @@ theorem walk_arrives_tab_of_env (kids : Nat → List Nat) (tab : List Nat) (lt :
     (hL : ∀ m, s0.g "mcov" m ≠ 0 → m ∈ tab) (hv0 : s0.g "vmnt" 0 = 0)
     (hroot : ∀ m, s0.g "mcov" m ≠ (s0.cpu k).l "root")
     (hpar : ∀ m, s0.g "mroot" m ≠ 0 → s0.g "iparent" (s0.g "mroot" m) = 0)
-    {s : Sys n} (h : Reach prog s0 s) (hend : (s.cpu k).pc = 464) :
+    {s : Sys n} (h : Reach prog s0 s) (hend : (s.cpu k).pc = 492) :
     ∃ A, Names (envOf s0.g kids tab lt).W ((s0.cpu k).l "root") ((s0.cpu k).l "start")
         (decide ((s0.cpu k).l "follow" ≠ 0)) text A ∧
       Arrived A (s.cpu k).l := by
@@ -876,7 +1067,7 @@ theorem walk_arrives_tab_of_env (kids : Nat → List Nat) (tab : List Nat) (lt :
   have hr : IsRunE S := fun t => by
     rcases Nat.lt_or_ge t T with hlt | hge
     · exact .inl (hstep t hlt)
-    · exact .inr ⟨by rw [hstay t hge], fun _ _ _ => by rw [hstay t hge]⟩
+    · exact .inr ⟨by rw [hstay t hge], fun _ _ _ _ => by rw [hstay t hge]⟩
   -- no record's word changes
   have hconst : ∀ {w : String}, w ∈ F.ro → ∀ t, (S t).g w = (S 0).g w := by
     intro w hw t

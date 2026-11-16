@@ -78,6 +78,11 @@ structure Kc where
   par : Bool
   /-- The text it hands out, from the path's last component on. -/
   tl : List Nat
+  /-- The table is the world's for the whole walk: a reader's answer
+  is the world's as it returns (files/walk_inv.lean). Where it is
+  not (files/walk_env.lean), an answer that names a record says
+  nothing of the world until the crossing has looked again. -/
+  fix : Bool
 
 /-- An open frame: the text that remains below, where it is, and the
 link whose text is read above it. -/
@@ -262,6 +267,34 @@ def Uc (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
 def U161 (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
   Uc E K G l P C N En ∧ l "dir" = G.cur ∧ l "m" = E.ra G.cur ∧ l "m" ≠ 0
 
+/-- `mount_rooted_at` has answered, at either call: NULL is the
+world's answer; a record's is not known to be until the crossing
+looks again. -/
+def U222 (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
+  Uc E K G l P C N En ∧
+  ((l "dir" = G.cur ∧ (l "m" = 0 → E.ra G.cur = 0)) ∨ (l "dir" = Dd E G ∧ (l "m" ≠ 0 → E.ra (Dd E G) = 0))) ∧
+  (K.fix = true → l "m" ≠ 0 → l "m" = E.ra (l "dir"))
+
+/-- In `mount_up`, a record in hand, before the second look. -/
+def Um (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
+  Uc E K G l P C N En ∧ l "m" ≠ 0 ∧ (l "dir" = G.cur ∨ (l "dir" = Dd E G ∧ E.ra (Dd E G) = 0)) ∧
+  (K.fix = true → l "m" = E.ra (l "dir"))
+
+/-- The second look has read the record's root: the world's answer
+is the record if it is still `dir`'s, and NULL if not. -/
+def Ul (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
+  Um E K G l P C N En ∧ l "x" = 0 ∧ E.ra (l "dir") = (if l "r0" = l "dir" then l "m" else 0)
+
+/-- `mount_up`'s answer `y`: the record's covered word, or NULL of a
+record that is no longer `dir`'s, which is then no mount's root. -/
+def Ux (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) (y : Nat) : Prop :=
+  (U161 E K G l P C N En ∧ y = E.g0 "mcov" (l "m")) ∨ (Uc E K G l P C N En ∧ l "dir" = Dd E G ∧ y = 0)
+
+/-- The climb is over but for the loop's test. -/
+def Uq (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
+  Uc E K G l P C N En ∧ l "dir" = Dd E G ∧ (l "m" ≠ 0 → E.ra (Dd E G) = 0) ∧
+  (K.fix = true → l "m" ≠ 0 → l "m" = E.ra (l "dir"))
+
 /-- At the lookup. -/
 def Lc (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
   Sn E K G l P C N En ∧ E.g0 "isdir" G.cur ≠ 0 ∧ G.wd ≠ DOT ∧ ¬ (G.wd = DOTDOT ∧ G.cur = K.root)
@@ -272,6 +305,29 @@ def L183 (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
 /-- At the mount over what was found. -/
 def M201 (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
   Sc E K G l P C N En ∧ l "r" = 0 ∧ ST E K G = .ok ((E.W.down (l "w")).getD (l "w")) ∧ l "m" = E.cv (l "w")
+
+/-- What was found, before the mount over it. -/
+def Mb (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
+  Sc E K G l P C N En ∧ l "r" = 0 ∧ ST E K G = .ok ((E.W.down (l "w")).getD (l "w"))
+
+/-- `mount_covering` has answered: NULL is the world's answer; a
+record's is not known to be until the crossing looks again. -/
+def M0 (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
+  Mb E K G l P C N En ∧ (l "m" = 0 → E.cv (l "w") = 0) ∧ (K.fix = true → l "m" = E.cv (l "w"))
+
+/-- In `mount_down`, a record in hand, before the second look. -/
+def Mm (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
+  Mb E K G l P C N En ∧ l "m" ≠ 0 ∧ (K.fix = true → l "m" = E.cv (l "w"))
+
+/-- The second look has read the record's covered word. -/
+def Ml (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
+  Mm E K G l P C N En ∧ l "x" = 0 ∧ E.cv (l "w") = (if l "c0" = l "w" then l "m" else 0)
+
+/-- `mount_down`'s answer `y`: the record's root, or NULL of a record
+that no longer covers `w`, which nothing then covers. -/
+def Mx (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) (y : Nat) : Prop :=
+  (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ y = E.g0 "mroot" (l "m")) ∨
+  (Mb E K G l P C N En ∧ E.cv (l "w") = 0 ∧ y = 0)
 
 /-- The step's answer. -/
 def SD (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
@@ -392,73 +448,81 @@ def Jp (E : Env) (K : Kc) (G : Gh) (pc : Nat) (l : L) (P C N En : Nat) : Prop :=
   | 212 => Sc E K G l P C N En ∧ l "w" = G.cur ∧ ST E K G = .ok G.cur ∧ l "r" = 0
   | 214 => Sn E K G l P C N En ∧ l "dir" = G.cur ∧ l "sk" = SK E K G ∧ l "sk" ≠ 0 ∧ l "sk" ≠ 1
   | 215 => Uc E K G l P C N En ∧ l "dir" = G.cur
-  | 222 => Uc E K G l P C N En ∧ ((l "dir" = G.cur ∧ l "m" = E.ra G.cur) ∨ (l "dir" = Dd E G ∧ l "m" = 0))
-  | 223 => U161 E K G l P C N En
-  | 224 | 225 | 226 | 227 => U161 E K G l P C N En ∧ l "x" = E.g0 "mcov" (l "m")
-  | 228 => U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m")
-  | 229 | 230 | 231 | 232 | 233 | 234 | 235 | 236 | 237 | 238 => U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0
-  | 239 => Uc E K G l P C N En ∧ l "dir" = Dd E G ∧ E.ra (Dd E G) = 0
-  | 246 => Uc E K G l P C N En ∧ l "dir" = Dd E G ∧ l "m" = 0
-  | 247 => U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" = 0
-  | 248 => Uc E K G l P C N En ∧ l "dir" = Dd E G ∧ l "m" = 0
-  | 249 => Uc E K G l P C N En ∧ l "dir" = Dd E G
-  | 250 => Lc E K G l P C N En ∧ l "dir" = Dd E G
-  | 283 => L183 E K G l P C N En
-  | 284 | 285 => L183 E K G l P C N En ∧ l "w" ≠ 0
-  | 286 => L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0
-  | 287 => L183 E K G l P C N En ∧ l "w" = 0
-  | 288 | 289 | 290 | 291 | 292 | 293 | 294 | 295 | 296 | 297 => L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))
-  | 298 => L183 E K G l P C N En ∧ l "w" = 0 ∧ l "r" = 2
+  | 222 => U222 E K G l P C N En
+  | 223 | 224 | 225 | 226 | 227 | 228 | 229 | 230 | 231 | 232 => Um E K G l P C N En
+  | 233 => Um E K G l P C N En ∧ l "x" = 0
+  | 234 => Ul E K G l P C N En
+  | 235 => U161 E K G l P C N En
+  | 236 | 237 | 238 | 239 => U161 E K G l P C N En ∧ l "x" = E.g0 "mcov" (l "m")
+  | 240 | 241 => Ux E K G l P C N En (l "x")
+  | 242 => Ux E K G l P C N En (l "c")
+  | 243 | 244 | 245 | 246 | 247 | 248 | 249 | 250 | 251 | 252 => U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0
+  | 253 => Uc E K G l P C N En ∧ l "dir" = Dd E G ∧ E.ra (Dd E G) = 0
+  | 260 => Uq E K G l P C N En
+  | 261 => Ux E K G l P C N En (l "c") ∧ l "c" = 0
+  | 262 => Uq E K G l P C N En
+  | 263 => Uc E K G l P C N En ∧ l "dir" = Dd E G
+  | 264 => Lc E K G l P C N En ∧ l "dir" = Dd E G
+  | 297 => L183 E K G l P C N En
+  | 298 | 299 => L183 E K G l P C N En ∧ l "w" ≠ 0
   | 300 => L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0
-  | 301 => L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0 ∧ l "v" = l "w"
-  | 312 => M201 E K G l P C N En
-  | 313 => M201 E K G l P C N En ∧ l "m" ≠ 0
-  | 314 | 315 | 316 | 317 => M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "x" = E.g0 "mroot" (l "m")
-  | 318 => M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m")
-  | 319 | 320 | 321 | 322 | 323 | 324 | 325 | 326 | 327 | 328 => M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0
-  | 329 | 330 | 331 => SD E K G l P C N En
-  | 332 => SD E K G l P C N En ∧ l "nl" = G.nl
-  | 333 | 334 | 335 | 336 | 337 | 338 | 339 | 340 | 341 | 342 => Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e
-  | 344 => Td E K G l P C N En ∧ l "wfdir" = G.dir
-  | 345 => Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "pq" = En
-  | 346 => Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "pb" = E.g0 "pbyte" (G.p + G.wd.length)
-  | 347 => Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ SL G = 1
-  | 348 => Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "sl" = SL G
-  | 349 => Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ SL G = 0
-  | 350 => Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "sl" = SL G
-  | 351 => Td E K G l P C N En ∧ l "sl" = SL G ∧ D1 G = 0
-  | 352 | 353 => Td E K G l P C N En ∧ l "sl" = SL G ∧ l "wfdir" = D1 G
-  | 354 => Td E K G l P C N En ∧ l "sl" = SL G ∧ SL G ≠ 0 ∧ D1 G = 0
-  | 355 | 356 => Tl E K G l P C N En
-  | 357 => Tl E K G l P C N En ∧ l "pl" = E.g0 "islnk" (l "w")
-  | 358 => Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") = 0
-  | 359 => Tf E K G l P C N En
-  | 360 => Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0
-  | 361 => Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ l "wk" ≠ 3
-  | 362 => Tf E K G l P C N En
-  | 363 => Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ l "wk" = 3
-  | 364 => Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ followsAt K.follow G.rem G.texts
-  | 365 => Tf E K G l P C N En
-  | 366 => Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ ¬ followsAt K.follow G.rem G.texts
-  | 367 => Tf E K G l P C N En
-  | 368 => Te E K G l P C N En ∧ l "nl" = G.nl
-  | 369 => Te E K G l P C N En ∧ l "nl" = G.nl + 1
-  | 370 | 371 | 372 | 373 | 374 | 375 | 376 | 377 | 378 | 379 | 380 | 381 | 382 | 383 | 384 | 385 | 386 | 387 | 388 => Fx K l ∧ K.A = .error .loop
-  | 389 => Fx K l ∧ K.A = .error .loop ∧ l "r" = 40
-  | 391 => Te E K G l P C N En ∧ l "nl" = G.nl + 1 ∧ G.nl < 40
-  | 393 => Te E K G l P C N En ∧ l "nl" = G.nl + 1 ∧ G.nl < 40
-  | 394 => Pq0 E K G l
-  | 395 => Pq1 E K G l
-  | 396 => Pq2 E K G l
-  | 397 => Pr E K G l
-  | 398 => Be E K G l
-  | 414 => B18 E K G l P
-  | 415 | 416 | 417 | 418 | 419 | 420 | 421 | 422 | 423 | 424 | 425 => B19 E K G l P
-  | 426 => B19 E K G l P ∧ l "cur" = K.root
-  | 427 => H31 E K G l P
-  | 428 | 429 | 430 | 431 | 432 | 433 | 434 | 435 | 436 | 437 => N1 E K G l P
-  | 438 => H31 E K G l P
-  | 439 | 440 | 441 | 442 | 443 | 444 | 445 | 446 | 447 | 448 | 449 | 450 | 451 | 452 | 453 | 454 | 455 | 456 | 457 | 458 | 459 | 460 | 461 | 462 | 463 | 464 => Fx K l ∧ Post K l
+  | 301 => L183 E K G l P C N En ∧ l "w" = 0
+  | 302 | 303 | 304 | 305 | 306 | 307 | 308 | 309 | 310 | 311 => L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))
+  | 312 => L183 E K G l P C N En ∧ l "w" = 0 ∧ l "r" = 2
+  | 314 => L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0
+  | 315 => L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0 ∧ l "v" = l "w"
+  | 326 => M0 E K G l P C N En
+  | 327 | 328 | 329 | 330 | 331 | 332 | 333 | 334 | 335 | 336 => Mm E K G l P C N En
+  | 337 => Mm E K G l P C N En ∧ l "x" = 0
+  | 338 => Ml E K G l P C N En
+  | 339 => M201 E K G l P C N En ∧ l "m" ≠ 0
+  | 340 | 341 | 342 | 343 => M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "x" = E.g0 "mroot" (l "m")
+  | 344 | 345 => Mx E K G l P C N En (l "x")
+  | 346 => Mx E K G l P C N En (l "c")
+  | 347 | 348 | 349 | 350 | 351 | 352 | 353 | 354 | 355 | 356 => M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0
+  | 357 | 358 | 359 => SD E K G l P C N En
+  | 360 => SD E K G l P C N En ∧ l "nl" = G.nl
+  | 361 | 362 | 363 | 364 | 365 | 366 | 367 | 368 | 369 | 370 => Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e
+  | 372 => Td E K G l P C N En ∧ l "wfdir" = G.dir
+  | 373 => Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "pq" = En
+  | 374 => Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "pb" = E.g0 "pbyte" (G.p + G.wd.length)
+  | 375 => Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ SL G = 1
+  | 376 => Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "sl" = SL G
+  | 377 => Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ SL G = 0
+  | 378 => Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "sl" = SL G
+  | 379 => Td E K G l P C N En ∧ l "sl" = SL G ∧ D1 G = 0
+  | 380 | 381 => Td E K G l P C N En ∧ l "sl" = SL G ∧ l "wfdir" = D1 G
+  | 382 => Td E K G l P C N En ∧ l "sl" = SL G ∧ SL G ≠ 0 ∧ D1 G = 0
+  | 383 | 384 => Tl E K G l P C N En
+  | 385 => Tl E K G l P C N En ∧ l "pl" = E.g0 "islnk" (l "w")
+  | 386 => Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") = 0
+  | 387 => Tf E K G l P C N En
+  | 388 => Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0
+  | 389 => Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ l "wk" ≠ 3
+  | 390 => Tf E K G l P C N En
+  | 391 => Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ l "wk" = 3
+  | 392 => Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ followsAt K.follow G.rem G.texts
+  | 393 => Tf E K G l P C N En
+  | 394 => Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ ¬ followsAt K.follow G.rem G.texts
+  | 395 => Tf E K G l P C N En
+  | 396 => Te E K G l P C N En ∧ l "nl" = G.nl
+  | 397 => Te E K G l P C N En ∧ l "nl" = G.nl + 1
+  | 398 | 399 | 400 | 401 | 402 | 403 | 404 | 405 | 406 | 407 | 408 | 409 | 410 | 411 | 412 | 413 | 414 | 415 | 416 => Fx K l ∧ K.A = .error .loop
+  | 417 => Fx K l ∧ K.A = .error .loop ∧ l "r" = 40
+  | 419 => Te E K G l P C N En ∧ l "nl" = G.nl + 1 ∧ G.nl < 40
+  | 421 => Te E K G l P C N En ∧ l "nl" = G.nl + 1 ∧ G.nl < 40
+  | 422 => Pq0 E K G l
+  | 423 => Pq1 E K G l
+  | 424 => Pq2 E K G l
+  | 425 => Pr E K G l
+  | 426 => Be E K G l
+  | 442 => B18 E K G l P
+  | 443 | 444 | 445 | 446 | 447 | 448 | 449 | 450 | 451 | 452 | 453 => B19 E K G l P
+  | 454 => B19 E K G l P ∧ l "cur" = K.root
+  | 455 => H31 E K G l P
+  | 456 | 457 | 458 | 459 | 460 | 461 | 462 | 463 | 464 | 465 => N1 E K G l P
+  | 466 => H31 E K G l P
+  | 467 | 468 | 469 | 470 | 471 | 472 | 473 | 474 | 475 | 476 | 477 | 478 | 479 | 480 | 481 | 482 | 483 | 484 | 485 | 486 | 487 | 488 | 489 | 490 | 491 | 492 => Fx K l ∧ Post K l
   | _ => False
 -- END TABLE
 

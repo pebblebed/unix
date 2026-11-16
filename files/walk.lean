@@ -4,6 +4,7 @@ import files.naming
 import files.alone
 import files.walk_last
 import files.mtab
+import files.mtabd
 import files.ifs
 
 /-!
@@ -21,13 +22,17 @@ printer does not see (walk_same.lean, `same_text`):
   for its body, and each call of a reader of the mount table
   files/mtab.lean's, where vnode.lean's model takes any answer;
 * the two crossings, `mount_up(m, dir)` and `mount_down(m, w)`
-  (files/mtabd.c), have for their bodies the record's word read and
-  its reference taken: what files/mtabd.lean's functions do under the
-  mount lock when the record is still the one the reader answered
-  (files/mtabd_thm.lean, `up_sees` and `down_sees`, say what they
-  answer when it is not: NULL). This program has no instruction that
-  changes the table, so the look-again always passes here and is not
-  in it; vnode.lean's model takes any vnode;
+  (files/mtabd.c), have files/mtabd.lean's statements for their
+  bodies (`upS`, `downS`, the ones the C is printed from): the mount
+  lock taken through its specification, `x = NULL`, the record
+  looked at again (`m->root == dir`, `m->covered == w`), the other
+  word read and its reference taken, the lock released. A crossing
+  that finds the record no longer the reader's answers NULL, and the
+  walk goes on as vnode.c does, with no mount there. Until u1b3
+  (PLAN.md) the bodies were one load each, with no lock and no
+  second look; vnode.lean's model takes any vnode. The callee's
+  locals `r0`, `c0`, `l`, `me`, `self` and `old` are no local of the
+  walk's;
 * the call of `vfs_step` loads its two arguments `ws.comp` and
   `ws.len` into the callee's `name` and `len`, and the call of
   `mount_covering(w)` its argument into the callee's `v`; and it
@@ -212,8 +217,12 @@ def readerOf (txt : String) : Option Stmt :=
   else if txt.startsWith "sk = step_kind(" then some Path.stepKindS
   else if txt.startsWith "m = mount_rooted_at(" then some Mtab.rootedS
   else if txt.startsWith "m = mount_covering(" then some (.seq (.assign "v" (.var "w")) Mtab.coveringS)
-  else if txt.startsWith "c = mount_up(" then some (.seq Vn.mcovGetS (.assign "c" (.var "x")))
-  else if txt.startsWith "c = mount_down(" then some (.seq Vn.mrootGetS (.assign "c" (.var "x")))
+  else if txt.startsWith "c = mount_up(" then
+    some (.seq (Mtabd.upS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease)
+      (.assign "c" (.var "x")))
+  else if txt.startsWith "c = mount_down(" then
+    some (.seq (Mtabd.downS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease)
+      (.assign "c" (.var "x")))
   else if txt.startsWith "walk_init(" then some initB
   else if txt.startsWith "lnk = walk_pop(" then some popB
   else if txt.startsWith "lnk = walk_drop(" then some dropB
@@ -289,7 +298,7 @@ def progL : List Instr :=
       .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 32
       .assign "cur" (.var "root"),   -- 33
       .jmp 35,   -- 34
-      .br .tt 439,   -- 35
+      .br .tt 467,   -- 35
       .load "pp" (Ref.at "ws_p" (.var "ws")),   -- 36
       .load "pb" (Ref.at "pbyte" (.var "pp")),   -- 37
       .br (.eq (.var "pb") (.lit 0)) 46,   -- 38
@@ -377,11 +386,11 @@ def progL : List Instr :=
       .prim "vnode_release(cur)",   -- 120
       .jmp 122,   -- 121
       .assign "r" (.sym "ERR(ENOTDIR)" 20),   -- 122
-      .jmp 439,   -- 123
+      .jmp 467,   -- 123
       .jmp 128,   -- 124
       .assign "w" (.var "cur"),   -- 125
       .assign "r" (.lit 0),   -- 126
-      .jmp 439,   -- 127
+      .jmp 467,   -- 127
       .jmp 138,   -- 128
       .load "ov" (Ref.at "vcnt" (.var "lnk")),   -- 129
       .cas "sn" (Ref.at "vcnt" (.var "lnk")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 130
@@ -392,7 +401,7 @@ def progL : List Instr :=
       .br (.eq (.var "ov") (.lit 1)) 138,   -- 135
       .prim "vnode_release(lnk)",   -- 136
       .jmp 138,   -- 137
-      .jmp 438,   -- 138
+      .jmp 466,   -- 138
       .br (.eq (.var "wk") (.sym "PATH_TOOLONG" 1)) 152,   -- 139
       .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 140
       .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 141
@@ -404,7 +413,7 @@ def progL : List Instr :=
       .prim "vnode_release(cur)",   -- 147
       .jmp 149,   -- 148
       .assign "r" (.sym "ERR(ENAMETOOLONG)" 36),   -- 149
-      .jmp 439,   -- 150
+      .jmp 467,   -- 150
       .jmp 152,   -- 151
       .br (.eq (.var "wk") (.sym "PATH_NOTDIR" 2)) 165,   -- 152
       .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 153
@@ -417,7 +426,7 @@ def progL : List Instr :=
       .prim "vnode_release(cur)",   -- 160
       .jmp 162,   -- 161
       .assign "r" (.sym "ERR(ENOTDIR)" 20),   -- 162
-      .jmp 439,   -- 163
+      .jmp 467,   -- 163
       .jmp 165,   -- 164
       .assign "dir" (.var "cur"),   -- 165
       .fetchAdd "_" (Ref.at "vcnt" (.var "dir")) (.lit 1),   -- 166
@@ -461,14 +470,14 @@ def progL : List Instr :=
       .prim "vnode_release(dir)",   -- 204
       .jmp 206,   -- 205
       .assign "r" (.sym "ERR(ENOTDIR)" 20),   -- 206
-      .jmp 331,   -- 207
+      .jmp 359,   -- 207
       .jmp 209,   -- 208
       .br (.eq (.var "sk") (.sym "STEP_SELF" 1)) 214,   -- 209
       .assign "w" (.var "dir"),   -- 210
       .assign "r" (.lit 0),   -- 211
-      .jmp 331,   -- 212
+      .jmp 359,   -- 212
       .jmp 214,   -- 213
-      .br (.eq (.var "sk") (.sym "STEP_UP" 2)) 250,   -- 214
+      .br (.eq (.var "sk") (.sym "STEP_UP" 2)) 264,   -- 214
       .load "m" (Ref.at "vmnt" (.var "dir")),   -- 215
       .br (.ne (.var "m") (.sym "NULL" 0)) 222,   -- 216
       .load "x" (Ref.at "mroot" (.var "m")),   -- 217
@@ -476,248 +485,276 @@ def progL : List Instr :=
       .assign "m" (.sym "NULL" 0),   -- 219
       .jmp 221,   -- 220
       .jmp 222,   -- 221
-      .br (.ne (.var "m") (.sym "NULL" 0)) 249,   -- 222
-      .load "x" (Ref.at "mcov" (.var "m")),   -- 223
-      .br (.ne (.var "x") (.sym "NULL" 0)) 227,   -- 224
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 225
-      .jmp 227,   -- 226
-      .assign "c" (.var "x"),   -- 227
-      .br (.ne (.var "c") (.sym "NULL" 0)) 247,   -- 228
-      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 229
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 230
-      .br (.ne (.var "sn") (.var "ov")) 235,   -- 231
-      .assign "ov" (.var "sn"),   -- 232
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 233
-      .jmp 231,   -- 234
-      .br (.eq (.var "ov") (.lit 1)) 238,   -- 235
-      .prim "vnode_release(dir)",   -- 236
-      .jmp 238,   -- 237
-      .assign "dir" (.var "c"),   -- 238
-      .load "m" (Ref.at "vmnt" (.var "dir")),   -- 239
-      .br (.ne (.var "m") (.sym "NULL" 0)) 246,   -- 240
-      .load "x" (Ref.at "mroot" (.var "m")),   -- 241
-      .br (.ne (.var "x") (.var "dir")) 245,   -- 242
-      .assign "m" (.sym "NULL" 0),   -- 243
-      .jmp 245,   -- 244
-      .jmp 246,   -- 245
-      .jmp 248,   -- 246
-      .assign "m" (.sym "NULL" 0),   -- 247
-      .jmp 222,   -- 248
-      .jmp 250,   -- 249
-      .assign "ok" (.lit 0),   -- 250
-      .br (.eq (.var "len") (.lit 2)) 258,   -- 251
-      .load "a" (Ref.at "pbyte" (.var "name")),   -- 252
-      .load "b" (Ref.at "pbyte" (.add (.var "name") (.lit 1))),   -- 253
-      .br (.and (.eq (.var "a") (.sym "'.'" 46)) (.eq (.var "b") (.sym "'.'" 46))) 257,   -- 254
-      .assign "ok" (.lit 1),   -- 255
-      .jmp 257,   -- 256
-      .jmp 258,   -- 257
-      .br (.ne (.var "ok") (.lit 0)) 264,   -- 258
-      .load "w" (Ref.at "iparent" (.var "dir")),   -- 259
-      .br (.eq (.var "w") (.sym "NULL" 0)) 263,   -- 260
-      .assign "w" (.var "dir"),   -- 261
-      .jmp 263,   -- 262
-      .jmp 283,   -- 263
-      .load "w" (Ref.at "ichild" (.var "dir")),   -- 264
-      .br (.and (.ne (.var "w") (.sym "NULL" 0)) (.eq (.var "ok") (.lit 0))) 283,   -- 265
-      .load "nl" (Ref.at "inlen" (.var "w")),   -- 266
-      .br (.eq (.var "nl") (.var "len")) 279,   -- 267
-      .assign "i" (.lit 0),   -- 268
+      .br (.ne (.var "m") (.sym "NULL" 0)) 263,   -- 222
+      .assign "l" (.lit 0),   -- 223
+      .assign "me" .cpu,   -- 224
+      .load "self" (Ref.at "current" (.var "me")),   -- 225
+      .br .tt 232,   -- 226
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 227
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 231,   -- 228
+      .jmp 232,   -- 229
+      .jmp 231,   -- 230
+      .jmp 226,   -- 231
+      .assign "x" (.sym "NULL" 0),   -- 232
+      .load "r0" (Ref.at "mroot" (.var "m")),   -- 233
+      .br (.eq (.var "r0") (.var "dir")) 240,   -- 234
+      .load "x" (Ref.at "mcov" (.var "m")),   -- 235
+      .br (.ne (.var "x") (.sym "NULL" 0)) 239,   -- 236
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 237
+      .jmp 239,   -- 238
+      .jmp 240,   -- 239
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 240
+      .assign "c" (.var "x"),   -- 241
+      .br (.ne (.var "c") (.sym "NULL" 0)) 261,   -- 242
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 243
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 244
+      .br (.ne (.var "sn") (.var "ov")) 249,   -- 245
+      .assign "ov" (.var "sn"),   -- 246
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 247
+      .jmp 245,   -- 248
+      .br (.eq (.var "ov") (.lit 1)) 252,   -- 249
+      .prim "vnode_release(dir)",   -- 250
+      .jmp 252,   -- 251
+      .assign "dir" (.var "c"),   -- 252
+      .load "m" (Ref.at "vmnt" (.var "dir")),   -- 253
+      .br (.ne (.var "m") (.sym "NULL" 0)) 260,   -- 254
+      .load "x" (Ref.at "mroot" (.var "m")),   -- 255
+      .br (.ne (.var "x") (.var "dir")) 259,   -- 256
+      .assign "m" (.sym "NULL" 0),   -- 257
+      .jmp 259,   -- 258
+      .jmp 260,   -- 259
+      .jmp 262,   -- 260
+      .assign "m" (.sym "NULL" 0),   -- 261
+      .jmp 222,   -- 262
+      .jmp 264,   -- 263
+      .assign "ok" (.lit 0),   -- 264
+      .br (.eq (.var "len") (.lit 2)) 272,   -- 265
+      .load "a" (Ref.at "pbyte" (.var "name")),   -- 266
+      .load "b" (Ref.at "pbyte" (.add (.var "name") (.lit 1))),   -- 267
+      .br (.and (.eq (.var "a") (.sym "'.'" 46)) (.eq (.var "b") (.sym "'.'" 46))) 271,   -- 268
       .assign "ok" (.lit 1),   -- 269
-      .br (.and (.lt (.var "i") (.var "len")) (.ne (.var "ok") (.lit 0))) 278,   -- 270
-      .load "a" (Ref.at "iname" (.add (.mul (.var "w") (.lit 256)) (.var "i"))),   -- 271
-      .load "b" (Ref.at "pbyte" (.add (.var "name") (.var "i"))),   -- 272
-      .br (.ne (.var "a") (.var "b")) 276,   -- 273
-      .assign "ok" (.lit 0),   -- 274
-      .jmp 277,   -- 275
-      .assign "i" (.add (.var "i") (.lit 1)),   -- 276
-      .jmp 270,   -- 277
-      .jmp 279,   -- 278
-      .br (.eq (.var "ok") (.lit 0)) 282,   -- 279
-      .load "w" (Ref.at "inext" (.var "w")),   -- 280
-      .jmp 282,   -- 281
-      .jmp 265,   -- 282
-      .br (.ne (.var "w") (.lit 0)) 287,   -- 283
-      .fetchAdd "_" (Ref.at "vcnt" (.var "w")) (.lit 1),   -- 284
-      .assign "r" (.lit 0),   -- 285
-      .jmp 288,   -- 286
-      .assign "r" (.sym "ERR(ENOENT)" 2),   -- 287
-      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 288
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 289
-      .br (.ne (.var "sn") (.var "ov")) 294,   -- 290
-      .assign "ov" (.var "sn"),   -- 291
-      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 292
-      .jmp 290,   -- 293
-      .br (.eq (.var "ov") (.lit 1)) 297,   -- 294
-      .prim "vnode_release(dir)",   -- 295
-      .jmp 297,   -- 296
-      .br (.ne (.var "r") (.lit 0)) 300,   -- 297
-      .jmp 331,   -- 298
-      .jmp 300,   -- 299
-      .assign "v" (.var "w"),   -- 300
-      .assign "c" (.sym "NULL" 0),   -- 301
-      .load "m" (Ref.scalar "mounts"),   -- 302
-      .br (.ne (.var "m") (.sym "NULL" 0)) 306,   -- 303
-      .load "c" (Ref.at "mcov" (.var "m")),   -- 304
-      .jmp 306,   -- 305
-      .br (.and (.ne (.var "m") (.sym "NULL" 0)) (.ne (.var "c") (.var "v"))) 312,   -- 306
-      .load "m" (Ref.at "mnext" (.var "m")),   -- 307
-      .br (.ne (.var "m") (.sym "NULL" 0)) 311,   -- 308
-      .load "c" (Ref.at "mcov" (.var "m")),   -- 309
+      .jmp 271,   -- 270
+      .jmp 272,   -- 271
+      .br (.ne (.var "ok") (.lit 0)) 278,   -- 272
+      .load "w" (Ref.at "iparent" (.var "dir")),   -- 273
+      .br (.eq (.var "w") (.sym "NULL" 0)) 277,   -- 274
+      .assign "w" (.var "dir"),   -- 275
+      .jmp 277,   -- 276
+      .jmp 297,   -- 277
+      .load "w" (Ref.at "ichild" (.var "dir")),   -- 278
+      .br (.and (.ne (.var "w") (.sym "NULL" 0)) (.eq (.var "ok") (.lit 0))) 297,   -- 279
+      .load "nl" (Ref.at "inlen" (.var "w")),   -- 280
+      .br (.eq (.var "nl") (.var "len")) 293,   -- 281
+      .assign "i" (.lit 0),   -- 282
+      .assign "ok" (.lit 1),   -- 283
+      .br (.and (.lt (.var "i") (.var "len")) (.ne (.var "ok") (.lit 0))) 292,   -- 284
+      .load "a" (Ref.at "iname" (.add (.mul (.var "w") (.lit 256)) (.var "i"))),   -- 285
+      .load "b" (Ref.at "pbyte" (.add (.var "name") (.var "i"))),   -- 286
+      .br (.ne (.var "a") (.var "b")) 290,   -- 287
+      .assign "ok" (.lit 0),   -- 288
+      .jmp 291,   -- 289
+      .assign "i" (.add (.var "i") (.lit 1)),   -- 290
+      .jmp 284,   -- 291
+      .jmp 293,   -- 292
+      .br (.eq (.var "ok") (.lit 0)) 296,   -- 293
+      .load "w" (Ref.at "inext" (.var "w")),   -- 294
+      .jmp 296,   -- 295
+      .jmp 279,   -- 296
+      .br (.ne (.var "w") (.lit 0)) 301,   -- 297
+      .fetchAdd "_" (Ref.at "vcnt" (.var "w")) (.lit 1),   -- 298
+      .assign "r" (.lit 0),   -- 299
+      .jmp 302,   -- 300
+      .assign "r" (.sym "ERR(ENOENT)" 2),   -- 301
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 302
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 303
+      .br (.ne (.var "sn") (.var "ov")) 308,   -- 304
+      .assign "ov" (.var "sn"),   -- 305
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 306
+      .jmp 304,   -- 307
+      .br (.eq (.var "ov") (.lit 1)) 311,   -- 308
+      .prim "vnode_release(dir)",   -- 309
       .jmp 311,   -- 310
-      .jmp 306,   -- 311
-      .br (.ne (.var "m") (.sym "NULL" 0)) 331,   -- 312
-      .load "x" (Ref.at "mroot" (.var "m")),   -- 313
-      .br (.ne (.var "x") (.sym "NULL" 0)) 317,   -- 314
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 315
-      .jmp 317,   -- 316
-      .assign "c" (.var "x"),   -- 317
-      .br (.ne (.var "c") (.sym "NULL" 0)) 330,   -- 318
-      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 319
-      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 320
-      .br (.ne (.var "sn") (.var "ov")) 325,   -- 321
-      .assign "ov" (.var "sn"),   -- 322
-      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 323
-      .jmp 321,   -- 324
-      .br (.eq (.var "ov") (.lit 1)) 328,   -- 325
-      .prim "vnode_release(w)",   -- 326
-      .jmp 328,   -- 327
-      .assign "w" (.var "c"),   -- 328
-      .jmp 330,   -- 329
-      .jmp 331,   -- 330
-      .assign "nl" (.var "nl0"),   -- 331
-      .br (.ne (.var "r") (.lit 0)) 344,   -- 332
-      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 333
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 334
-      .br (.ne (.var "sn") (.var "ov")) 339,   -- 335
-      .assign "ov" (.var "sn"),   -- 336
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 337
-      .jmp 335,   -- 338
-      .br (.eq (.var "ov") (.lit 1)) 342,   -- 339
-      .prim "vnode_release(cur)",   -- 340
-      .jmp 342,   -- 341
-      .jmp 439,   -- 342
+      .br (.ne (.var "r") (.lit 0)) 314,   -- 311
+      .jmp 359,   -- 312
+      .jmp 314,   -- 313
+      .assign "v" (.var "w"),   -- 314
+      .assign "c" (.sym "NULL" 0),   -- 315
+      .load "m" (Ref.scalar "mounts"),   -- 316
+      .br (.ne (.var "m") (.sym "NULL" 0)) 320,   -- 317
+      .load "c" (Ref.at "mcov" (.var "m")),   -- 318
+      .jmp 320,   -- 319
+      .br (.and (.ne (.var "m") (.sym "NULL" 0)) (.ne (.var "c") (.var "v"))) 326,   -- 320
+      .load "m" (Ref.at "mnext" (.var "m")),   -- 321
+      .br (.ne (.var "m") (.sym "NULL" 0)) 325,   -- 322
+      .load "c" (Ref.at "mcov" (.var "m")),   -- 323
+      .jmp 325,   -- 324
+      .jmp 320,   -- 325
+      .br (.ne (.var "m") (.sym "NULL" 0)) 359,   -- 326
+      .assign "l" (.lit 0),   -- 327
+      .assign "me" .cpu,   -- 328
+      .load "self" (Ref.at "current" (.var "me")),   -- 329
+      .br .tt 336,   -- 330
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 331
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 335,   -- 332
+      .jmp 336,   -- 333
+      .jmp 335,   -- 334
+      .jmp 330,   -- 335
+      .assign "x" (.sym "NULL" 0),   -- 336
+      .load "c0" (Ref.at "mcov" (.var "m")),   -- 337
+      .br (.eq (.var "c0") (.var "w")) 344,   -- 338
+      .load "x" (Ref.at "mroot" (.var "m")),   -- 339
+      .br (.ne (.var "x") (.sym "NULL" 0)) 343,   -- 340
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 341
+      .jmp 343,   -- 342
       .jmp 344,   -- 343
-      .load "pq" (Ref.at "ws_end" (.var "ws")),   -- 344
-      .load "pb" (Ref.at "pbyte" (.var "pq")),   -- 345
-      .br (.and (.eq (.var "wk") (.sym "PATH_LAST" 3)) (.eq (.var "pb") (.sym "'/'" 47))) 349,   -- 346
-      .assign "sl" (.lit 1),   -- 347
-      .jmp 350,   -- 348
-      .assign "sl" (.lit 0),   -- 349
-      .br (.and (.ne (.var "wfdir") (.lit 0)) (.lt (.add (.var "wfd") (.lit 1)) (.var "wfdir"))) 353,   -- 350
-      .assign "wfdir" (.lit 0),   -- 351
-      .jmp 353,   -- 352
-      .br (.and (.ne (.var "sl") (.lit 0)) (.eq (.var "wfdir") (.lit 0))) 356,   -- 353
-      .assign "wfdir" (.add (.var "wfd") (.lit 1)),   -- 354
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 344
+      .assign "c" (.var "x"),   -- 345
+      .br (.ne (.var "c") (.sym "NULL" 0)) 358,   -- 346
+      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 347
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 348
+      .br (.ne (.var "sn") (.var "ov")) 353,   -- 349
+      .assign "ov" (.var "sn"),   -- 350
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 351
+      .jmp 349,   -- 352
+      .br (.eq (.var "ov") (.lit 1)) 356,   -- 353
+      .prim "vnode_release(w)",   -- 354
       .jmp 356,   -- 355
-      .load "pl" (Ref.at "islnk" (.var "w")),   -- 356
-      .br (.eq (.var "pl") (.lit 0)) 360,   -- 357
-      .assign "fol" (.lit 0),   -- 358
-      .jmp 367,   -- 359
-      .br (.ne (.var "wk") (.sym "PATH_LAST" 3)) 363,   -- 360
-      .assign "fol" (.lit 1),   -- 361
-      .jmp 367,   -- 362
-      .br (.or (.ne (.var "follow") (.lit 0)) (.or (.ne (.var "sl") (.lit 0)) (.ne (.var "wfd") (.lit 0)))) 366,   -- 363
-      .assign "fol" (.lit 1),   -- 364
-      .jmp 367,   -- 365
-      .assign "fol" (.lit 0),   -- 366
-      .br (.ne (.var "fol") (.lit 0)) 428,   -- 367
-      .assign "nl" (.add (.var "nl") (.lit 1)),   -- 368
-      .br (.lt (.sym "SYMLINK_MAX" 40) (.var "nl")) 391,   -- 369
-      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 370
-      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 371
-      .br (.ne (.var "sn") (.var "ov")) 376,   -- 372
-      .assign "ov" (.var "sn"),   -- 373
-      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 374
-      .jmp 372,   -- 375
-      .br (.eq (.var "ov") (.lit 1)) 379,   -- 376
-      .prim "vnode_release(w)",   -- 377
-      .jmp 379,   -- 378
-      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 379
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 380
-      .br (.ne (.var "sn") (.var "ov")) 385,   -- 381
-      .assign "ov" (.var "sn"),   -- 382
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 383
-      .jmp 381,   -- 384
-      .br (.eq (.var "ov") (.lit 1)) 388,   -- 385
-      .prim "vnode_release(cur)",   -- 386
-      .jmp 388,   -- 387
-      .assign "r" (.sym "ERR(ELOOP)" 40),   -- 388
-      .jmp 439,   -- 389
-      .jmp 391,   -- 390
-      .br (.lt (.lit 39) (.var "wfd")) 393,   -- 391
-      .jmp 391,   -- 392
-      .load "pp" (Ref.at "ws_p" (.var "ws")),   -- 393
-      .assign "wfr" (.add (.mul (.add (.var "wfr") (.var "pp")) (.add (.add (.var "wfr") (.var "pp")) (.lit 1))) (.mul (.lit 2) (.var "pp"))),   -- 394
-      .assign "wfl" (.add (.mul (.add (.var "wfl") (.var "w")) (.add (.add (.var "wfl") (.var "w")) (.lit 1))) (.mul (.lit 2) (.var "w"))),   -- 395
-      .assign "wfd" (.add (.var "wfd") (.lit 1)),   -- 396
-      .load "path" (Ref.at "vlink" (.var "w")),   -- 397
-      .store (Ref.at "ws_comp" (.var "ws")) (.var "path"),   -- 398
-      .store (Ref.at "ws_len" (.var "ws")) (.lit 0),   -- 399
-      .store (Ref.at "ws_end" (.var "ws")) (.var "path"),   -- 400
-      .assign "pq" (.var "path"),   -- 401
-      .load "pb" (Ref.at "pbyte" (.var "pq")),   -- 402
-      .br (.ne (.var "pb") (.sym "'/'" 47)) 408,   -- 403
-      .store (Ref.at "ws_p" (.var "ws")) (.var "pq"),   -- 404
-      .assign "wk" (.lit 0),   -- 405
-      .jmp 414,   -- 406
-      .jmp 408,   -- 407
-      .br (.eq (.var "pb") (.sym "'/'" 47)) 412,   -- 408
-      .assign "pq" (.add (.var "pq") (.lit 1)),   -- 409
-      .load "pb" (Ref.at "pbyte" (.var "pq")),   -- 410
-      .jmp 408,   -- 411
-      .store (Ref.at "ws_p" (.var "ws")) (.var "pq"),   -- 412
-      .assign "wk" (.lit 1),   -- 413
-      .br (.ne (.var "wk") (.lit 0)) 427,   -- 414
-      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 415
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 416
-      .br (.ne (.var "sn") (.var "ov")) 421,   -- 417
-      .assign "ov" (.var "sn"),   -- 418
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 419
-      .jmp 417,   -- 420
-      .br (.eq (.var "ov") (.lit 1)) 424,   -- 421
-      .prim "vnode_release(cur)",   -- 422
-      .jmp 424,   -- 423
-      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 424
-      .assign "cur" (.var "root"),   -- 425
-      .jmp 427,   -- 426
-      .jmp 438,   -- 427
-      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 428
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 429
-      .br (.ne (.var "sn") (.var "ov")) 434,   -- 430
-      .assign "ov" (.var "sn"),   -- 431
-      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 432
-      .jmp 430,   -- 433
-      .br (.eq (.var "ov") (.lit 1)) 437,   -- 434
-      .prim "vnode_release(cur)",   -- 435
-      .jmp 437,   -- 436
-      .assign "cur" (.var "w"),   -- 437
-      .jmp 35,   -- 438
-      .br .tt 464,   -- 439
-      .br (.eq (.var "wfd") (.lit 0)) 443,   -- 440
-      .assign "lnk" (.sym "NULL" 0),   -- 441
-      .jmp 451,   -- 442
-      .assign "wfd" (.sub (.var "wfd") (.lit 1)),   -- 443
-      .choose "lnk" (.add (.var "wfl") (.lit 1)),   -- 444
-      .choose "sq" (.add (.var "wfl") (.lit 1)),   -- 445
-      .br (.ne (.add (.mul (.add (.var "sq") (.var "lnk")) (.add (.add (.var "sq") (.var "lnk")) (.lit 1))) (.mul (.lit 2) (.var "lnk"))) (.var "wfl")) 450,   -- 446
-      .choose "lnk" (.add (.var "wfl") (.lit 1)),   -- 447
-      .choose "sq" (.add (.var "wfl") (.lit 1)),   -- 448
-      .jmp 446,   -- 449
-      .assign "wfl" (.var "sq"),   -- 450
-      .br (.eq (.var "lnk") (.sym "NULL" 0)) 454,   -- 451
-      .jmp 464,   -- 452
-      .jmp 454,   -- 453
-      .load "ov" (Ref.at "vcnt" (.var "lnk")),   -- 454
-      .cas "sn" (Ref.at "vcnt" (.var "lnk")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 455
-      .br (.ne (.var "sn") (.var "ov")) 460,   -- 456
-      .assign "ov" (.var "sn"),   -- 457
-      .cas "sn" (Ref.at "vcnt" (.var "lnk")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 458
-      .jmp 456,   -- 459
-      .br (.eq (.var "ov") (.lit 1)) 463,   -- 460
-      .prim "vnode_release(lnk)",   -- 461
-      .jmp 463,   -- 462
-      .jmp 439   -- 463
+      .assign "w" (.var "c"),   -- 356
+      .jmp 358,   -- 357
+      .jmp 359,   -- 358
+      .assign "nl" (.var "nl0"),   -- 359
+      .br (.ne (.var "r") (.lit 0)) 372,   -- 360
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 361
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 362
+      .br (.ne (.var "sn") (.var "ov")) 367,   -- 363
+      .assign "ov" (.var "sn"),   -- 364
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 365
+      .jmp 363,   -- 366
+      .br (.eq (.var "ov") (.lit 1)) 370,   -- 367
+      .prim "vnode_release(cur)",   -- 368
+      .jmp 370,   -- 369
+      .jmp 467,   -- 370
+      .jmp 372,   -- 371
+      .load "pq" (Ref.at "ws_end" (.var "ws")),   -- 372
+      .load "pb" (Ref.at "pbyte" (.var "pq")),   -- 373
+      .br (.and (.eq (.var "wk") (.sym "PATH_LAST" 3)) (.eq (.var "pb") (.sym "'/'" 47))) 377,   -- 374
+      .assign "sl" (.lit 1),   -- 375
+      .jmp 378,   -- 376
+      .assign "sl" (.lit 0),   -- 377
+      .br (.and (.ne (.var "wfdir") (.lit 0)) (.lt (.add (.var "wfd") (.lit 1)) (.var "wfdir"))) 381,   -- 378
+      .assign "wfdir" (.lit 0),   -- 379
+      .jmp 381,   -- 380
+      .br (.and (.ne (.var "sl") (.lit 0)) (.eq (.var "wfdir") (.lit 0))) 384,   -- 381
+      .assign "wfdir" (.add (.var "wfd") (.lit 1)),   -- 382
+      .jmp 384,   -- 383
+      .load "pl" (Ref.at "islnk" (.var "w")),   -- 384
+      .br (.eq (.var "pl") (.lit 0)) 388,   -- 385
+      .assign "fol" (.lit 0),   -- 386
+      .jmp 395,   -- 387
+      .br (.ne (.var "wk") (.sym "PATH_LAST" 3)) 391,   -- 388
+      .assign "fol" (.lit 1),   -- 389
+      .jmp 395,   -- 390
+      .br (.or (.ne (.var "follow") (.lit 0)) (.or (.ne (.var "sl") (.lit 0)) (.ne (.var "wfd") (.lit 0)))) 394,   -- 391
+      .assign "fol" (.lit 1),   -- 392
+      .jmp 395,   -- 393
+      .assign "fol" (.lit 0),   -- 394
+      .br (.ne (.var "fol") (.lit 0)) 456,   -- 395
+      .assign "nl" (.add (.var "nl") (.lit 1)),   -- 396
+      .br (.lt (.sym "SYMLINK_MAX" 40) (.var "nl")) 419,   -- 397
+      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 398
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 399
+      .br (.ne (.var "sn") (.var "ov")) 404,   -- 400
+      .assign "ov" (.var "sn"),   -- 401
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 402
+      .jmp 400,   -- 403
+      .br (.eq (.var "ov") (.lit 1)) 407,   -- 404
+      .prim "vnode_release(w)",   -- 405
+      .jmp 407,   -- 406
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 407
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 408
+      .br (.ne (.var "sn") (.var "ov")) 413,   -- 409
+      .assign "ov" (.var "sn"),   -- 410
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 411
+      .jmp 409,   -- 412
+      .br (.eq (.var "ov") (.lit 1)) 416,   -- 413
+      .prim "vnode_release(cur)",   -- 414
+      .jmp 416,   -- 415
+      .assign "r" (.sym "ERR(ELOOP)" 40),   -- 416
+      .jmp 467,   -- 417
+      .jmp 419,   -- 418
+      .br (.lt (.lit 39) (.var "wfd")) 421,   -- 419
+      .jmp 419,   -- 420
+      .load "pp" (Ref.at "ws_p" (.var "ws")),   -- 421
+      .assign "wfr" (.add (.mul (.add (.var "wfr") (.var "pp")) (.add (.add (.var "wfr") (.var "pp")) (.lit 1))) (.mul (.lit 2) (.var "pp"))),   -- 422
+      .assign "wfl" (.add (.mul (.add (.var "wfl") (.var "w")) (.add (.add (.var "wfl") (.var "w")) (.lit 1))) (.mul (.lit 2) (.var "w"))),   -- 423
+      .assign "wfd" (.add (.var "wfd") (.lit 1)),   -- 424
+      .load "path" (Ref.at "vlink" (.var "w")),   -- 425
+      .store (Ref.at "ws_comp" (.var "ws")) (.var "path"),   -- 426
+      .store (Ref.at "ws_len" (.var "ws")) (.lit 0),   -- 427
+      .store (Ref.at "ws_end" (.var "ws")) (.var "path"),   -- 428
+      .assign "pq" (.var "path"),   -- 429
+      .load "pb" (Ref.at "pbyte" (.var "pq")),   -- 430
+      .br (.ne (.var "pb") (.sym "'/'" 47)) 436,   -- 431
+      .store (Ref.at "ws_p" (.var "ws")) (.var "pq"),   -- 432
+      .assign "wk" (.lit 0),   -- 433
+      .jmp 442,   -- 434
+      .jmp 436,   -- 435
+      .br (.eq (.var "pb") (.sym "'/'" 47)) 440,   -- 436
+      .assign "pq" (.add (.var "pq") (.lit 1)),   -- 437
+      .load "pb" (Ref.at "pbyte" (.var "pq")),   -- 438
+      .jmp 436,   -- 439
+      .store (Ref.at "ws_p" (.var "ws")) (.var "pq"),   -- 440
+      .assign "wk" (.lit 1),   -- 441
+      .br (.ne (.var "wk") (.lit 0)) 455,   -- 442
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 443
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 444
+      .br (.ne (.var "sn") (.var "ov")) 449,   -- 445
+      .assign "ov" (.var "sn"),   -- 446
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 447
+      .jmp 445,   -- 448
+      .br (.eq (.var "ov") (.lit 1)) 452,   -- 449
+      .prim "vnode_release(cur)",   -- 450
+      .jmp 452,   -- 451
+      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 452
+      .assign "cur" (.var "root"),   -- 453
+      .jmp 455,   -- 454
+      .jmp 466,   -- 455
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 456
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 457
+      .br (.ne (.var "sn") (.var "ov")) 462,   -- 458
+      .assign "ov" (.var "sn"),   -- 459
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 460
+      .jmp 458,   -- 461
+      .br (.eq (.var "ov") (.lit 1)) 465,   -- 462
+      .prim "vnode_release(cur)",   -- 463
+      .jmp 465,   -- 464
+      .assign "cur" (.var "w"),   -- 465
+      .jmp 35,   -- 466
+      .br .tt 492,   -- 467
+      .br (.eq (.var "wfd") (.lit 0)) 471,   -- 468
+      .assign "lnk" (.sym "NULL" 0),   -- 469
+      .jmp 479,   -- 470
+      .assign "wfd" (.sub (.var "wfd") (.lit 1)),   -- 471
+      .choose "lnk" (.add (.var "wfl") (.lit 1)),   -- 472
+      .choose "sq" (.add (.var "wfl") (.lit 1)),   -- 473
+      .br (.ne (.add (.mul (.add (.var "sq") (.var "lnk")) (.add (.add (.var "sq") (.var "lnk")) (.lit 1))) (.mul (.lit 2) (.var "lnk"))) (.var "wfl")) 478,   -- 474
+      .choose "lnk" (.add (.var "wfl") (.lit 1)),   -- 475
+      .choose "sq" (.add (.var "wfl") (.lit 1)),   -- 476
+      .jmp 474,   -- 477
+      .assign "wfl" (.var "sq"),   -- 478
+      .br (.eq (.var "lnk") (.sym "NULL" 0)) 482,   -- 479
+      .jmp 492,   -- 480
+      .jmp 482,   -- 481
+      .load "ov" (Ref.at "vcnt" (.var "lnk")),   -- 482
+      .cas "sn" (Ref.at "vcnt" (.var "lnk")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 483
+      .br (.ne (.var "sn") (.var "ov")) 488,   -- 484
+      .assign "ov" (.var "sn"),   -- 485
+      .cas "sn" (Ref.at "vcnt" (.var "lnk")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 486
+      .jmp 484,   -- 487
+      .br (.eq (.var "ov") (.lit 1)) 491,   -- 488
+      .prim "vnode_release(lnk)",   -- 489
+      .jmp 491,   -- 490
+      .jmp 467   -- 491
     ]
 set_option maxRecDepth 100000 in
 theorem prog_eq : prog = progL := by decide +kernel

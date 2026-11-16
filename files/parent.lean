@@ -100,7 +100,7 @@ def ParentArrives : Prop :=
     Boot (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") →
     (∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → ∀ t', At S k tab t t' r →
       (envW g0 kids lt ra cv).Agrees (S t').g tab r) →
-    ((S T).cpu k).pc = 464 →
+    ((S T).cpu k).pc = 492 →
     ∃ A, ParentOf (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start") text A ∧
       ParentArrived A text (S T).g ((S T).cpu k).l
 
@@ -122,7 +122,7 @@ def ParentArrivesTab : Prop :=
     (∀ m, s0.g "mcov" m ≠ 0 → m ∈ tab) → s0.g "vmnt" 0 = 0 →
     (∀ m, s0.g "mcov" m ≠ (s0.cpu k).l "root") →
     (∀ m, s0.g "mroot" m ≠ 0 → s0.g "iparent" (s0.g "mroot" m) = 0) →
-    ∀ {s : Sys n}, Reach prog s0 s → (s.cpu k).pc = 464 →
+    ∀ {s : Sys n}, Reach prog s0 s → (s.cpu k).pc = 492 →
     ∃ A, ParentOf (envOf s0.g kids tab lt).W ((s0.cpu k).l "root") ((s0.cpu k).l "start") text A ∧
       ParentArrived A text s.g (s.cpu k).l
 

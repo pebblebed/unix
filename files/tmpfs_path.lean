@@ -79,7 +79,7 @@ theorem create_names (enc : List Nat → Nat)
     (hboot : Boot (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root"))
     (hag : ∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → ∀ t', At S k tab t t' r →
       (envW g0 kids lt ra cv).Agrees (S t').g tab r)
-    (hend : ((S T).cpu k).pc = 464)
+    (hend : ((S T).cpu k).pc = 492)
     {m : Nat} {s0 s : Sys m} (h0 : TmpfsDir.Inv s0) (hr : Reach TmpfsDir.prog s0 s) (j : Fin m)
     (hpc : (s.cpu j).pc = 125) (hnm : (s.cpu j).l "nm" = enc (lastName text)) :
     (∃ A, ParentOf (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start") text A ∧
@@ -119,7 +119,7 @@ theorem unlink_names (enc : List Nat → Nat)
     (hboot : Boot (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root"))
     (hag : ∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → ∀ t', At S k tab t t' r →
       (envW g0 kids lt ra cv).Agrees (S t').g tab r)
-    (hend : ((S T).cpu k).pc = 464)
+    (hend : ((S T).cpu k).pc = 492)
     {m : Nat} {s0 s : Sys m} (h0 : TmpfsDir.Inv s0) (hr : Reach TmpfsDir.prog s0 s) (j : Fin m)
     (hpc : (s.cpu j).pc = 175) (hnm : (s.cpu j).l "nm" = enc (lastName text)) :
     (∃ A, ParentOf (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start") text A ∧

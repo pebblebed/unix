@@ -180,7 +180,7 @@ theorem o35 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[35]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp35
-  wbr' [jp36, jp439]
+  wbr' [jp36, jp467]
 
 theorem o84 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -520,7 +520,7 @@ theorem o123 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[123]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp123
-  exact ⟨G, by simp only [jp439]; exact ⟨hJ.1, post_err hJ.2.1 (by simpa [code] using hJ.2.2)⟩⟩
+  exact ⟨G, by simp only [jp467]; exact ⟨hJ.1, post_err hJ.2.1 (by simpa [code] using hJ.2.2)⟩⟩
 
 theorem o125 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -544,7 +544,7 @@ theorem o127 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[127]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp127
-  exact ⟨G, by simp only [jp439]; exact ⟨hJ.1, post_ok hJ.2.2.1 hJ.2.2.2 hJ.2.1⟩⟩
+  exact ⟨G, by simp only [jp467]; exact ⟨hJ.1, post_ok hJ.2.2.1 hJ.2.2.2 hJ.2.1⟩⟩
 
 theorem o129 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -624,7 +624,7 @@ theorem o138 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[138]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp138
-  wdef' [jp438]
+  wdef' [jp466]
 
 theorem o139 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -722,7 +722,7 @@ theorem o150 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[150]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp150
-  exact ⟨G, by simp only [jp439]; exact ⟨hJ.1, post_err hJ.2.1 (by simpa [code] using hJ.2.2)⟩⟩
+  exact ⟨G, by simp only [jp467]; exact ⟨hJ.1, post_err hJ.2.1 (by simpa [code] using hJ.2.2)⟩⟩
 
 theorem o152 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -820,7 +820,7 @@ theorem o163 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[163]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp163
-  exact ⟨G, by simp only [jp439]; exact ⟨hJ.1, post_err hJ.2.1 (by simpa [code] using hJ.2.2)⟩⟩
+  exact ⟨G, by simp only [jp467]; exact ⟨hJ.1, post_err hJ.2.1 (by simpa [code] using hJ.2.2)⟩⟩
 
 theorem o165 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -964,7 +964,7 @@ theorem o207 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[207]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp207
-  exact ⟨G, by simp only [jp331]; exact sd_notdir hJ.1 hJ.2.1 hJ.2.2⟩
+  exact ⟨G, by simp only [jp359]; exact sd_notdir hJ.1 hJ.2.1 hJ.2.2⟩
 
 theorem o209 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -998,7 +998,7 @@ theorem o212 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[212]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp212
-  exact ⟨G, by simp only [jp331]; exact sd_ok hJ.1 (by rw [hJ.2.1]; exact hJ.2.2.1) hJ.2.2.2⟩
+  exact ⟨G, by simp only [jp359]; exact sd_ok hJ.1 (by rw [hJ.2.1]; exact hJ.2.2.1) hJ.2.2.2⟩
 
 theorem o214 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1007,9 +1007,9 @@ theorem o214 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp214
   split
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp215, jp250]; exact ⟨⟨hJ.1, sk_two (by rw [← hJ.2.2.1]; exact h)⟩, hJ.2.1⟩⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp215, jp264]; exact ⟨⟨hJ.1, sk_two (by rw [← hJ.2.2.1]; exact h)⟩, hJ.2.1⟩⟩
   · rename_i h; wcond h; have h3 := sk_three (by rw [← hJ.2.2.1]; exact hJ.2.2.2.1) (by rw [← hJ.2.2.1]; exact hJ.2.2.2.2) (by rw [← hJ.2.2.1]; exact h)
-    exact ⟨G, by simp only [jp215, jp250]; exact ⟨⟨hJ.1, h3.1, h3.2.1, fun e => h3.2.2 e.1⟩, by rw [hJ.2.1, dd_name h3.2.2]⟩⟩
+    exact ⟨G, by simp only [jp215, jp264]; exact ⟨⟨hJ.1, h3.1, h3.2.1, fun e => h3.2.2 e.1⟩, by rw [hJ.2.1, dd_name h3.2.2]⟩⟩
 
 theorem o222 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1018,12 +1018,8 @@ theorem o222 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp222
   split
-  · rename_i h; wcond h; have hd : c.l "dir" = G.cur ∧ c.l "m" = E.ra G.cur := by
-      rcases hJ.2 with h' | h'
-      · exact h'
-      · exact absurd h'.2 h
-    exact ⟨G, by simp only [jp223, jp249]; exact ⟨hJ.1, hd.1, hd.2, h⟩⟩
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp223, jp249]; exact ⟨hJ.1, u160_out hJ.2 h⟩⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp223, jp263]; exact u222_in hJ h⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp223, jp263]; exact ⟨hJ.1, u222_out hJ h⟩⟩
 
 theorem o223 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1039,7 +1035,7 @@ theorem o224 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[224]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp224
-  wbr' [jp225, jp227]
+  wdef' [jp225]
 
 theorem o225 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1055,7 +1051,7 @@ theorem o226 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[226]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp226
-  wdef' [jp227]
+  wbr' [jp227, jp232]
 
 theorem o227 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1063,7 +1059,7 @@ theorem o227 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[227]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp227
-  wdef' [jp228]
+  wbr' [jp228]
 
 theorem o228 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1071,9 +1067,7 @@ theorem o228 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[228]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp228
-  split
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp229, jp247]; exact ⟨hJ.1, hJ.2, h⟩⟩
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp229, jp247]; exact ⟨hJ.1, hJ.2, h⟩⟩
+  wbr' [jp229, jp231]
 
 theorem o229 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1081,7 +1075,7 @@ theorem o229 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[229]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp229
-  wdef' [jp230]
+  wdef' [jp232]
 
 theorem o230 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1089,7 +1083,7 @@ theorem o230 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[230]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp230
-  wbr' [jp231]
+  wdef' [jp231]
 
 theorem o231 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1097,7 +1091,7 @@ theorem o231 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[231]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp231
-  wbr' [jp232, jp235]
+  wdef' [jp226]
 
 theorem o232 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1107,21 +1101,15 @@ theorem o232 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wopen' hpc hJ hi jp232
   wdef' [jp233]
 
-theorem o233 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 233)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[233]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp233
-  wbr' [jp234]
-
 theorem o234 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 234)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[234]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp234
-  wdef' [jp231]
+  split
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp235, jp240]; exact ul_yes hJ h⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp235, jp240]; exact ul_no hJ h⟩
 
 theorem o235 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1129,7 +1117,7 @@ theorem o235 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[235]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp235
-  wbr' [jp236, jp238]
+  wdef' [jp236]
 
 theorem o236 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1137,7 +1125,7 @@ theorem o236 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[236]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp236
-  wdef' [jp237]
+  wbr' [jp237, jp239]
 
 theorem o237 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1153,14 +1141,65 @@ theorem o238 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[238]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp238
-  have hm := hJ.1.2.2.1
-  have hc := hJ.2.1
-  have hc0 := hJ.2.2
-  rw [hm] at hc; rw [hc] at hc0
-  have h1 := dd_up (E := E) hJ.1.1.2.2.1 (by rw [← hm]; exact hJ.1.2.2.2) hc0
-  have h2 := up_flat hB (by rw [← hm]; exact hJ.1.2.2.2) hc0
-  refine ⟨G, ?_⟩; simp only [jp239]
-  exact ⟨uc_upd hJ.1.1 "dir" _ (by decide), by simp [upd_apply, Expr.eval, hc, h1], by rw [h1]; exact h2⟩
+  wdef' [jp239]
+
+theorem o239 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 239)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[239]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp239
+  exact ⟨G, by simp only [jp240]; exact .inl hJ⟩
+
+theorem o240 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 240)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[240]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp240
+  wdef' [jp241]
+
+theorem o241 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 241)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[241]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp241
+  wdef' [jp242]
+
+theorem o242 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 242)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[242]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp242
+  split
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp243, jp261]; exact ux_some hJ h⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp243, jp261]; exact ⟨hJ, h⟩⟩
+
+theorem o243 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 243)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[243]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp243
+  wdef' [jp244]
+
+theorem o244 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 244)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[244]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp244
+  wbr' [jp245]
+
+theorem o245 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 245)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[245]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp245
+  wbr' [jp246, jp249]
 
 theorem o246 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1168,7 +1207,7 @@ theorem o246 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[246]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp246
-  wdef' [jp248]
+  wdef' [jp247]
 
 theorem o247 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1176,12 +1215,7 @@ theorem o247 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[247]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp247
-  have hm := hJ.1.2.2.1
-  have hc := hJ.2.1
-  rw [hJ.2.2, hm] at hc
-  have h1 := dd_none (E := E) (G := G) hc.symm
-  refine ⟨G, ?_⟩; simp only [jp248]
-  exact ⟨uc_upd hJ.1.1 "m" _ (by decide), by rw [h1]; simpa [upd_apply] using hJ.1.2.1, by simp [upd_apply, Expr.eval]⟩
+  wbr' [jp248]
 
 theorem o248 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1189,7 +1223,7 @@ theorem o248 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[248]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp248
-  wdef' [jp222]
+  wdef' [jp245]
 
 theorem o249 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1197,122 +1231,71 @@ theorem o249 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[249]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp249
+  wbr' [jp250, jp252]
+
+theorem o250 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 250)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[250]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp250
+  wdef' [jp251]
+
+theorem o251 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 251)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[251]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp251
+  wdef' [jp252]
+
+theorem o252 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 252)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[252]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp252
+  have hm := hJ.1.2.2.1
+  have hc := hJ.2.1
+  have hc0 := hJ.2.2
+  rw [hm] at hc; rw [hc] at hc0
+  have h1 := dd_up (E := E) hJ.1.1.2.2.1 (by rw [← hm]; exact hJ.1.2.2.2) hc0
+  have h2 := up_flat hB (by rw [← hm]; exact hJ.1.2.2.2) hc0
+  refine ⟨G, ?_⟩; simp only [jp253]
+  exact ⟨uc_upd hJ.1.1 "dir" _ (by decide), by simp [upd_apply, Expr.eval, hc, h1], by rw [h1]; exact h2⟩
+
+theorem o260 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 260)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[260]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp260
+  wdef' [jp262]
+
+theorem o261 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 261)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[261]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp261
+  exact ⟨G, by simp only [jp262]; exact ux_zero hJ.1 hJ.2⟩
+
+theorem o262 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 262)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[262]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp262
+  exact ⟨G, by simp only [jp222]; exact uq_222 hJ⟩
+
+theorem o263 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 263)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[263]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp263
   have h1 : G.wd ≠ DOT := by rw [hJ.1.2.2.1]; decide
-  exact ⟨G, by simp only [jp250]; exact ⟨⟨hJ.1.1, hJ.1.2.1, h1, fun e => hJ.1.2.2.2 e.2⟩, hJ.2⟩⟩
-
-theorem o283 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 283)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[283]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp283
-  wbr' [jp284, jp287]
-
-theorem o284 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 284)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[284]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp284
-  wdef' [jp285]
-
-theorem o285 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 285)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[285]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp285
-  refine ⟨G, ?_⟩; simp only [jp286]
-  exact ⟨l183_upd hJ.1 "r" _ (by decide) (by decide), by simpa [upd_apply] using hJ.2, by simp [upd_apply, Expr.eval]⟩
-
-theorem o286 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 286)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[286]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp286
-  exact ⟨G, by simp only [jp288]; exact ⟨hJ.1, .inl hJ.2⟩⟩
-
-theorem o287 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 287)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[287]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp287
-  refine ⟨G, ?_⟩; simp only [jp288]
-  exact ⟨l183_upd hJ.1 "r" _ (by decide) (by decide), .inr ⟨by simpa [upd_apply] using hJ.2, by simp [upd_apply, Expr.eval]⟩⟩
-
-theorem o288 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 288)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[288]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp288
-  wdef' [jp289]
-
-theorem o289 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 289)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[289]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp289
-  wbr' [jp290]
-
-theorem o290 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 290)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[290]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp290
-  wbr' [jp291, jp294]
-
-theorem o291 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 291)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[291]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp291
-  wdef' [jp292]
-
-theorem o292 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 292)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[292]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp292
-  wbr' [jp293]
-
-theorem o293 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 293)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[293]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp293
-  wdef' [jp290]
-
-theorem o294 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 294)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[294]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp294
-  wbr' [jp295, jp297]
-
-theorem o295 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 295)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[295]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp295
-  wdef' [jp296]
-
-theorem o296 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 296)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[296]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp296
-  wdef' [jp297]
+  exact ⟨G, by simp only [jp264]; exact ⟨⟨hJ.1.1, hJ.1.2.1, h1, fun e => hJ.1.2.2.2 e.2⟩, hJ.2⟩⟩
 
 theorem o297 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1320,9 +1303,7 @@ theorem o297 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[297]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp297
-  split
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp298, jp300]; exact ⟨hJ.1, hJ.2.resolve_left (fun h' => h h'.2)⟩⟩
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp298, jp300]; exact ⟨hJ.1, hJ.2.resolve_right (fun h' => by have := h'.2; omega)⟩⟩
+  wbr' [jp298, jp301]
 
 theorem o298 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1330,7 +1311,16 @@ theorem o298 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[298]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp298
-  exact ⟨G, by simp only [jp331]; exact ⟨hJ.1.1.1.1, .inr ⟨.fs 2, l183_fail hJ.1 hJ.2.1, by simp [code, hJ.2.2], by omega⟩⟩⟩
+  wdef' [jp299]
+
+theorem o299 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 299)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[299]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp299
+  refine ⟨G, ?_⟩; simp only [jp300]
+  exact ⟨l183_upd hJ.1 "r" _ (by decide) (by decide), by simpa [upd_apply] using hJ.2, by simp [upd_apply, Expr.eval]⟩
 
 theorem o300 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1338,7 +1328,98 @@ theorem o300 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[300]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp300
-  wdef' [jp301]
+  exact ⟨G, by simp only [jp302]; exact ⟨hJ.1, .inl hJ.2⟩⟩
+
+theorem o301 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 301)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[301]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp301
+  refine ⟨G, ?_⟩; simp only [jp302]
+  exact ⟨l183_upd hJ.1 "r" _ (by decide) (by decide), .inr ⟨by simpa [upd_apply] using hJ.2, by simp [upd_apply, Expr.eval]⟩⟩
+
+theorem o302 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 302)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[302]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp302
+  wdef' [jp303]
+
+theorem o303 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 303)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[303]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp303
+  wbr' [jp304]
+
+theorem o304 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 304)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[304]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp304
+  wbr' [jp305, jp308]
+
+theorem o305 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 305)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[305]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp305
+  wdef' [jp306]
+
+theorem o306 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 306)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[306]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp306
+  wbr' [jp307]
+
+theorem o307 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 307)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[307]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp307
+  wdef' [jp304]
+
+theorem o308 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 308)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[308]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp308
+  wbr' [jp309, jp311]
+
+theorem o309 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 309)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[309]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp309
+  wdef' [jp310]
+
+theorem o310 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 310)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[310]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp310
+  wdef' [jp311]
+
+theorem o311 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 311)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[311]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp311
+  split
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp312, jp314]; exact ⟨hJ.1, hJ.2.resolve_left (fun h' => h h'.2)⟩⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp312, jp314]; exact ⟨hJ.1, hJ.2.resolve_right (fun h' => by have := h'.2; omega)⟩⟩
 
 theorem o312 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1346,17 +1427,7 @@ theorem o312 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[312]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp312
-  split
-  · rename_i h; wcond h; exact ⟨G, by wclose' [jp313, jp331]⟩
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp313, jp331]; exact m201_none hJ h⟩
-
-theorem o313 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 313)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[313]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp313
-  wdef' [jp314]
+  exact ⟨G, by simp only [jp359]; exact ⟨hJ.1.1.1.1, .inr ⟨.fs 2, l183_fail hJ.1 hJ.2.1, by simp [code, hJ.2.2], by omega⟩⟩⟩
 
 theorem o314 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1364,97 +1435,7 @@ theorem o314 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[314]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp314
-  wbr' [jp315, jp317]
-
-theorem o315 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 315)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[315]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp315
-  wdef' [jp316]
-
-theorem o316 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 316)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[316]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp316
-  wdef' [jp317]
-
-theorem o317 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 317)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[317]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp317
-  wdef' [jp318]
-
-theorem o318 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 318)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[318]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp318
-  split
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp319, jp330]; exact ⟨hJ.1, hJ.2.1, hJ.2.2, h⟩⟩
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp319, jp330]; exact m201_zero hJ.1 (by rw [← hJ.2.2]; exact h)⟩
-
-theorem o319 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 319)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[319]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp319
-  wdef' [jp320]
-
-theorem o320 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 320)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[320]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp320
-  wbr' [jp321]
-
-theorem o321 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 321)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[321]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp321
-  wbr' [jp322, jp325]
-
-theorem o322 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 322)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[322]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp322
-  wdef' [jp323]
-
-theorem o323 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 323)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[323]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp323
-  wbr' [jp324]
-
-theorem o324 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 324)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[324]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp324
-  wdef' [jp321]
-
-theorem o325 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 325)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[325]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp325
-  wbr' [jp326, jp328]
+  wdef' [jp315]
 
 theorem o326 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1462,7 +1443,9 @@ theorem o326 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[326]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp326
-  wdef' [jp327]
+  split
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp327, jp359]; exact m0_in hJ h⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp327, jp359]; exact m0_none hJ h⟩
 
 theorem o327 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1478,12 +1461,7 @@ theorem o328 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[328]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp328
-  have h1 := m201_cross hJ.1 hJ.2.1 (by rw [← hJ.2.2.1]; exact hJ.2.2.2)
-  rw [← hJ.2.2.1] at h1
-  have h2 := hJ.1.1
-  have h3 := hJ.1.2.1
-  refine ⟨G, ?_⟩; simp only [jp329]
-  exact ⟨sc_upd h2 "w" _ (by decide), .inl ⟨by simpa [upd_apply, Expr.eval] using h1, by simpa [upd_apply] using h3⟩⟩
+  wdef' [jp329]
 
 theorem o329 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1499,7 +1477,7 @@ theorem o330 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[330]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp330
-  wdef' [jp331]
+  wbr' [jp331, jp336]
 
 theorem o331 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1507,7 +1485,7 @@ theorem o331 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[331]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp331
-  exact ⟨G, by simp only [jp332]; exact sd_nl hJ⟩
+  wbr' [jp332]
 
 theorem o332 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1515,9 +1493,7 @@ theorem o332 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[332]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp332
-  split
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp333, jp344]; exact ⟨sd_fx hJ.1, sd_err hJ.1 h⟩⟩
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp333, jp344]; exact sd_t hJ.1 h hJ.2⟩
+  wbr' [jp333, jp335]
 
 theorem o333 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1525,7 +1501,7 @@ theorem o333 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[333]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp333
-  wdef' [jp334]
+  wdef' [jp336]
 
 theorem o334 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1533,7 +1509,7 @@ theorem o334 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[334]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp334
-  wbr' [jp335]
+  wdef' [jp335]
 
 theorem o335 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1541,7 +1517,7 @@ theorem o335 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[335]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp335
-  wbr' [jp336, jp339]
+  wdef' [jp330]
 
 theorem o336 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1551,21 +1527,15 @@ theorem o336 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wopen' hpc hJ hi jp336
   wdef' [jp337]
 
-theorem o337 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 337)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[337]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp337
-  wbr' [jp338]
-
 theorem o338 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 338)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[338]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp338
-  wdef' [jp335]
+  split
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp339, jp344]; exact ml_yes hJ h⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp339, jp344]; exact ml_no hJ h⟩
 
 theorem o339 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1573,7 +1543,7 @@ theorem o339 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[339]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp339
-  wbr' [jp340, jp342]
+  wdef' [jp340]
 
 theorem o340 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1581,7 +1551,7 @@ theorem o340 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[340]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp340
-  wdef' [jp341]
+  wbr' [jp341, jp343]
 
 theorem o341 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1597,8 +1567,15 @@ theorem o342 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[342]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp342
-  obtain ⟨e, he, hr⟩ := hJ.2
-  exact ⟨G, by simp only [jp439]; exact ⟨hJ.1, post_err he hr⟩⟩
+  wdef' [jp343]
+
+theorem o343 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 343)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[343]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp343
+  exact ⟨G, by simp only [jp344]; exact .inl hJ⟩
 
 theorem o344 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1606,9 +1583,7 @@ theorem o344 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[344]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp344
-  have hx : c.l "ws" = K.X := (hd_fx hJ.1.1).2.2.1
-  refine ⟨G, ?_⟩; simp only [jp345]
-  exact ⟨td_upd hJ.1 "pq" _ (by decide), by simpa [upd_apply] using hJ.2, by simp [upd_apply, Ref.eval, Ref.at, Expr.eval, hx]⟩
+  wdef' [jp345]
 
 theorem o345 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1616,9 +1591,7 @@ theorem o345 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[345]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp345
-  have hE := hJ.1.2.1.2.2.2.2.2.1
-  refine ⟨G, ?_⟩; simp only [jp346]
-  exact ⟨td_upd hJ.1 "pb" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simp [upd_apply, Ref.eval, Ref.at, Expr.eval, hJ.2.2, hE, hro.1]⟩
+  wdef' [jp346]
 
 theorem o346 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1627,8 +1600,8 @@ theorem o346 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp346
   split
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp347, jp349]; exact ⟨hJ.1, hJ.2.1, sl_one hJ.1 h.1 (by rw [← hJ.2.2]; exact h.2)⟩⟩
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp347, jp349]; exact ⟨hJ.1, hJ.2.1, sl_zero hJ.1 (by rw [← hJ.2.2]; exact h)⟩⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp347, jp358]; exact mx_some hJ h⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp347, jp358]; exact mx_zero hJ h⟩
 
 theorem o347 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1636,8 +1609,7 @@ theorem o347 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[347]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp347
-  refine ⟨G, ?_⟩; simp only [jp348]
-  exact ⟨td_upd hJ.1 "sl" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simp [upd_apply, Expr.eval, hJ.2.2]⟩
+  wdef' [jp348]
 
 theorem o348 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1645,7 +1617,7 @@ theorem o348 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[348]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp348
-  wdef' [jp350]
+  wbr' [jp349]
 
 theorem o349 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1653,8 +1625,7 @@ theorem o349 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[349]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp349
-  refine ⟨G, ?_⟩; simp only [jp350]
-  exact ⟨td_upd hJ.1 "sl" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simp [upd_apply, Expr.eval, hJ.2.2]⟩
+  wbr' [jp350, jp353]
 
 theorem o350 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1662,9 +1633,7 @@ theorem o350 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[350]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp350
-  split
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp351, jp353]; exact ⟨hJ.1, hJ.2.2, d1_zero hJ.1 hJ.2.1 ⟨h.1, of_decide_eq_true h.2⟩⟩⟩
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp351, jp353]; exact ⟨hJ.1, hJ.2.2, d1_same hJ.1 hJ.2.1 (fun x => h ⟨x.1, decide_eq_true x.2⟩)⟩⟩
+  wdef' [jp351]
 
 theorem o351 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1672,8 +1641,7 @@ theorem o351 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[351]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp351
-  refine ⟨G, ?_⟩; simp only [jp352]
-  exact ⟨td_upd hJ.1 "wfdir" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simp [upd_apply, Expr.eval, hJ.2.2]⟩
+  wbr' [jp352]
 
 theorem o352 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1681,7 +1649,7 @@ theorem o352 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[352]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp352
-  wdef' [jp353]
+  wdef' [jp349]
 
 theorem o353 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1689,9 +1657,7 @@ theorem o353 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[353]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp353
-  split
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp354, jp356]; exact ⟨hJ.1, hJ.2.1, by rw [← hJ.2.1]; exact h.1, by rw [← hJ.2.2]; exact h.2⟩⟩
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp354, jp356]; exact ⟨hJ.1, hJ.2.1, da_keep hJ.2.1 hJ.2.2 h⟩⟩
+  wbr' [jp354, jp356]
 
 theorem o354 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1699,8 +1665,7 @@ theorem o354 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[354]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp354
-  refine ⟨G, ?_⟩; simp only [jp355]
-  exact ⟨td_upd hJ.1 "wfdir" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simpa [upd_apply, Expr.eval] using da_set hJ.1 hJ.2.2.1 hJ.2.2.2⟩
+  wdef' [jp355]
 
 theorem o355 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1716,8 +1681,12 @@ theorem o356 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[356]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp356
+  have h1 := m201_cross hJ.1 hJ.2.1 (by rw [← hJ.2.2.1]; exact hJ.2.2.2)
+  rw [← hJ.2.2.1] at h1
+  have h2 := hJ.1.1
+  have h3 := hJ.1.2.1
   refine ⟨G, ?_⟩; simp only [jp357]
-  exact ⟨⟨td_upd hJ.1 "pl" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simpa [upd_apply] using hJ.2.2⟩, by simp [upd_apply, Ref.eval, Ref.at, Expr.eval, ro_islnk hro]⟩
+  exact ⟨sc_upd h2 "w" _ (by decide), .inl ⟨by simpa [upd_apply, Expr.eval] using h1, by simpa [upd_apply] using h3⟩⟩
 
 theorem o357 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1725,9 +1694,7 @@ theorem o357 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[357]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp357
-  split
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp358, jp360]; exact ⟨hJ.1, by rw [← hJ.2]; exact h⟩⟩
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp358, jp360]; exact ⟨hJ.1, by rw [← hJ.2]; exact h⟩⟩
+  wdef' [jp358]
 
 theorem o358 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1735,7 +1702,7 @@ theorem o358 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[358]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp358
-  exact ⟨G, by simp only [jp359]; exact fol_none hJ.1 hJ.2⟩
+  wdef' [jp359]
 
 theorem o359 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1743,7 +1710,7 @@ theorem o359 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[359]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp359
-  wdef' [jp367]
+  exact ⟨G, by simp only [jp360]; exact sd_nl hJ⟩
 
 theorem o360 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1752,8 +1719,8 @@ theorem o360 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp360
   split
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp361, jp363]; exact ⟨hJ.1, hJ.2, h⟩⟩
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp361, jp363]; exact ⟨hJ.1, hJ.2, h⟩⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp361, jp372]; exact ⟨sd_fx hJ.1, sd_err hJ.1 h⟩⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp361, jp372]; exact sd_t hJ.1 h hJ.2⟩
 
 theorem o361 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1761,7 +1728,7 @@ theorem o361 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[361]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp361
-  exact ⟨G, by simp only [jp362]; exact fol_yes hJ.1 hJ.2.1 (fa_more hJ.1 hJ.2.2)⟩
+  wdef' [jp362]
 
 theorem o362 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1769,7 +1736,7 @@ theorem o362 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[362]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp362
-  wdef' [jp367]
+  wbr' [jp363]
 
 theorem o363 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1777,9 +1744,7 @@ theorem o363 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[363]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp363
-  split
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp364, jp366]; exact ⟨hJ.1, hJ.2.1, (fa_iff hJ.1 hJ.2.2).1 h⟩⟩
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp364, jp366]; exact ⟨hJ.1, hJ.2.1, fun x => h ((fa_iff hJ.1 hJ.2.2).2 x)⟩⟩
+  wbr' [jp364, jp367]
 
 theorem o364 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1787,7 +1752,7 @@ theorem o364 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[364]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp364
-  exact ⟨G, by simp only [jp365]; exact fol_yes hJ.1 hJ.2.1 hJ.2.2⟩
+  wdef' [jp365]
 
 theorem o365 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1795,7 +1760,7 @@ theorem o365 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[365]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp365
-  wdef' [jp367]
+  wbr' [jp366]
 
 theorem o366 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1803,7 +1768,7 @@ theorem o366 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[366]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp366
-  exact ⟨G, by simp only [jp367]; exact fol_no hJ.1 hJ.2.2⟩
+  wdef' [jp363]
 
 theorem o367 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1811,9 +1776,7 @@ theorem o367 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[367]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp367
-  split
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp368, jp428]; exact tf_te hJ h⟩
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp368, jp428]; exact tf_n1 hJ h⟩
+  wbr' [jp368, jp370]
 
 theorem o368 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1821,7 +1784,7 @@ theorem o368 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[368]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp368
-  exact ⟨G, by simp only [jp369]; exact te_nl hJ⟩
+  wdef' [jp369]
 
 theorem o369 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1829,9 +1792,7 @@ theorem o369 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[369]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp369
-  split
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp370, jp391]; exact ⟨hd_fx hJ.1.1, te_loop hJ.1 hJ.2 (of_decide_eq_true h)⟩⟩
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp370, jp391]; exact ⟨hJ.1, hJ.2, by have := hJ.2; have h' : ¬ 40 < c.l "nl" := of_decide_eq_false h; omega⟩⟩
+  wdef' [jp370]
 
 theorem o370 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1839,15 +1800,8 @@ theorem o370 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[370]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp370
-  wdef' [jp371]
-
-theorem o371 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 371)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[371]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp371
-  wbr' [jp372]
+  obtain ⟨e, he, hr⟩ := hJ.2
+  exact ⟨G, by simp only [jp467]; exact ⟨hJ.1, post_err he hr⟩⟩
 
 theorem o372 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1855,7 +1809,9 @@ theorem o372 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[372]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp372
-  wbr' [jp373, jp376]
+  have hx : c.l "ws" = K.X := (hd_fx hJ.1.1).2.2.1
+  refine ⟨G, ?_⟩; simp only [jp373]
+  exact ⟨td_upd hJ.1 "pq" _ (by decide), by simpa [upd_apply] using hJ.2, by simp [upd_apply, Ref.eval, Ref.at, Expr.eval, hx]⟩
 
 theorem o373 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1863,7 +1819,9 @@ theorem o373 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[373]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp373
-  wdef' [jp374]
+  have hE := hJ.1.2.1.2.2.2.2.2.1
+  refine ⟨G, ?_⟩; simp only [jp374]
+  exact ⟨td_upd hJ.1 "pb" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simp [upd_apply, Ref.eval, Ref.at, Expr.eval, hJ.2.2, hE, hro.1]⟩
 
 theorem o374 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1871,7 +1829,9 @@ theorem o374 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[374]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp374
-  wbr' [jp375]
+  split
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp375, jp377]; exact ⟨hJ.1, hJ.2.1, sl_one hJ.1 h.1 (by rw [← hJ.2.2]; exact h.2)⟩⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp375, jp377]; exact ⟨hJ.1, hJ.2.1, sl_zero hJ.1 (by rw [← hJ.2.2]; exact h)⟩⟩
 
 theorem o375 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1879,7 +1839,8 @@ theorem o375 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[375]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp375
-  wdef' [jp372]
+  refine ⟨G, ?_⟩; simp only [jp376]
+  exact ⟨td_upd hJ.1 "sl" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simp [upd_apply, Expr.eval, hJ.2.2]⟩
 
 theorem o376 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1887,7 +1848,7 @@ theorem o376 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[376]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp376
-  wbr' [jp377, jp379]
+  wdef' [jp378]
 
 theorem o377 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1895,7 +1856,8 @@ theorem o377 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[377]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp377
-  wdef' [jp378]
+  refine ⟨G, ?_⟩; simp only [jp378]
+  exact ⟨td_upd hJ.1 "sl" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simp [upd_apply, Expr.eval, hJ.2.2]⟩
 
 theorem o378 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1903,7 +1865,9 @@ theorem o378 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[378]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp378
-  wdef' [jp379]
+  split
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp379, jp381]; exact ⟨hJ.1, hJ.2.2, d1_zero hJ.1 hJ.2.1 ⟨h.1, of_decide_eq_true h.2⟩⟩⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp379, jp381]; exact ⟨hJ.1, hJ.2.2, d1_same hJ.1 hJ.2.1 (fun x => h ⟨x.1, decide_eq_true x.2⟩)⟩⟩
 
 theorem o379 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1911,7 +1875,8 @@ theorem o379 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[379]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp379
-  wdef' [jp380]
+  refine ⟨G, ?_⟩; simp only [jp380]
+  exact ⟨td_upd hJ.1 "wfdir" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simp [upd_apply, Expr.eval, hJ.2.2]⟩
 
 theorem o380 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1919,7 +1884,7 @@ theorem o380 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[380]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp380
-  wbr' [jp381]
+  wdef' [jp381]
 
 theorem o381 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1927,7 +1892,9 @@ theorem o381 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[381]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp381
-  wbr' [jp382, jp385]
+  split
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp382, jp384]; exact ⟨hJ.1, hJ.2.1, by rw [← hJ.2.1]; exact h.1, by rw [← hJ.2.2]; exact h.2⟩⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp382, jp384]; exact ⟨hJ.1, hJ.2.1, da_keep hJ.2.1 hJ.2.2 h⟩⟩
 
 theorem o382 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1935,7 +1902,8 @@ theorem o382 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[382]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp382
-  wdef' [jp383]
+  refine ⟨G, ?_⟩; simp only [jp383]
+  exact ⟨td_upd hJ.1 "wfdir" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simpa [upd_apply, Expr.eval] using da_set hJ.1 hJ.2.2.1 hJ.2.2.2⟩
 
 theorem o383 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1943,7 +1911,7 @@ theorem o383 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[383]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp383
-  wbr' [jp384]
+  wdef' [jp384]
 
 theorem o384 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1951,7 +1919,8 @@ theorem o384 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[384]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp384
-  wdef' [jp381]
+  refine ⟨G, ?_⟩; simp only [jp385]
+  exact ⟨⟨td_upd hJ.1 "pl" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simpa [upd_apply] using hJ.2.2⟩, by simp [upd_apply, Ref.eval, Ref.at, Expr.eval, ro_islnk hro]⟩
 
 theorem o385 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1959,7 +1928,9 @@ theorem o385 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[385]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp385
-  wbr' [jp386, jp388]
+  split
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp386, jp388]; exact ⟨hJ.1, by rw [← hJ.2]; exact h⟩⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp386, jp388]; exact ⟨hJ.1, by rw [← hJ.2]; exact h⟩⟩
 
 theorem o386 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1967,7 +1938,7 @@ theorem o386 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[386]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp386
-  wdef' [jp387]
+  exact ⟨G, by simp only [jp387]; exact fol_none hJ.1 hJ.2⟩
 
 theorem o387 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1975,7 +1946,7 @@ theorem o387 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[387]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp387
-  wdef' [jp388]
+  wdef' [jp395]
 
 theorem o388 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1983,7 +1954,9 @@ theorem o388 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[388]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp388
-  wdef' [jp389]
+  split
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp389, jp391]; exact ⟨hJ.1, hJ.2, h⟩⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp389, jp391]; exact ⟨hJ.1, hJ.2, h⟩⟩
 
 theorem o389 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -1991,7 +1964,15 @@ theorem o389 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[389]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp389
-  exact ⟨G, by simp only [jp439]; exact ⟨hJ.1, post_err hJ.2.1 (by simpa [code] using hJ.2.2)⟩⟩
+  exact ⟨G, by simp only [jp390]; exact fol_yes hJ.1 hJ.2.1 (fa_more hJ.1 hJ.2.2)⟩
+
+theorem o390 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 390)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[390]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp390
+  wdef' [jp395]
 
 theorem o391 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2000,8 +1981,16 @@ theorem o391 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp391
   split
-  · rename_i h; wcond h; exact absurd (of_decide_eq_true h) (te_depth hJ.1 hJ.2.2)
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp392, jp393]; exact hJ⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp392, jp394]; exact ⟨hJ.1, hJ.2.1, (fa_iff hJ.1 hJ.2.2).1 h⟩⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp392, jp394]; exact ⟨hJ.1, hJ.2.1, fun x => h ((fa_iff hJ.1 hJ.2.2).2 x)⟩⟩
+
+theorem o392 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 392)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[392]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp392
+  exact ⟨G, by simp only [jp393]; exact fol_yes hJ.1 hJ.2.1 hJ.2.2⟩
 
 theorem o393 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2009,10 +1998,7 @@ theorem o393 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[393]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp393
-  have hx : c.l "ws" = K.X := (hd_fx hJ.1.1).2.2.1
-  have := push_open hW hJ.1 hJ.2.1 hJ.2.2
-  refine ⟨pushG E G (c.l "w") (g "ws_p" K.X), ?_⟩; simp only [jp394]
-  simpa [Ref.eval, Ref.at, Expr.eval, hx] using this
+  wdef' [jp395]
 
 theorem o394 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2020,7 +2006,7 @@ theorem o394 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[394]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp394
-  exact ⟨G, by simp only [jp395]; exact pq_r hJ⟩
+  exact ⟨G, by simp only [jp395]; exact fol_no hJ.1 hJ.2.2⟩
 
 theorem o395 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2028,7 +2014,9 @@ theorem o395 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[395]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp395
-  exact ⟨G, by simp only [jp396]; exact pq_l hJ⟩
+  split
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp396, jp456]; exact tf_te hJ h⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp396, jp456]; exact tf_n1 hJ h⟩
 
 theorem o396 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2036,7 +2024,7 @@ theorem o396 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[396]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp396
-  exact ⟨G, by simp only [jp397]; exact pq_d hJ⟩
+  exact ⟨G, by simp only [jp397]; exact te_nl hJ⟩
 
 theorem o397 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2044,9 +2032,137 @@ theorem o397 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[397]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp397
-  have := pr_be hJ
-  refine ⟨G, ?_⟩; simp only [jp398]
-  simpa [Ref.eval, Ref.at, Expr.eval, ro_vlink hro] using this
+  split
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp398, jp419]; exact ⟨hd_fx hJ.1.1, te_loop hJ.1 hJ.2 (of_decide_eq_true h)⟩⟩
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp398, jp419]; exact ⟨hJ.1, hJ.2, by have := hJ.2; have h' : ¬ 40 < c.l "nl" := of_decide_eq_false h; omega⟩⟩
+
+theorem o398 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 398)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[398]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp398
+  wdef' [jp399]
+
+theorem o399 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 399)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[399]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp399
+  wbr' [jp400]
+
+theorem o400 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 400)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[400]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp400
+  wbr' [jp401, jp404]
+
+theorem o401 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 401)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[401]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp401
+  wdef' [jp402]
+
+theorem o402 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 402)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[402]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp402
+  wbr' [jp403]
+
+theorem o403 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 403)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[403]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp403
+  wdef' [jp400]
+
+theorem o404 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 404)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[404]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp404
+  wbr' [jp405, jp407]
+
+theorem o405 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 405)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[405]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp405
+  wdef' [jp406]
+
+theorem o406 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 406)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[406]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp406
+  wdef' [jp407]
+
+theorem o407 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 407)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[407]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp407
+  wdef' [jp408]
+
+theorem o408 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 408)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[408]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp408
+  wbr' [jp409]
+
+theorem o409 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 409)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[409]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp409
+  wbr' [jp410, jp413]
+
+theorem o410 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 410)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[410]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp410
+  wdef' [jp411]
+
+theorem o411 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 411)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[411]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp411
+  wbr' [jp412]
+
+theorem o412 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 412)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[412]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp412
+  wdef' [jp409]
+
+theorem o413 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 413)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[413]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp413
+  wbr' [jp414, jp416]
 
 theorem o414 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2054,9 +2170,7 @@ theorem o414 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[414]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp414
-  split
-  · rename_i h; wcond h; exact ⟨G, by simp only [jp415, jp427]; exact b18_abs hJ h⟩
-  · rename_i h; wcond h; exact ⟨⟨G.cur, skip G.rem, g "ws_p" K.X, G.stk, G.nl, G.dir⟩, by simp only [jp415, jp427]; exact b18_head hJ h⟩
+  wdef' [jp415]
 
 theorem o415 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2072,7 +2186,7 @@ theorem o416 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[416]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp416
-  wbr' [jp417]
+  wdef' [jp417]
 
 theorem o417 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2080,15 +2194,7 @@ theorem o417 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[417]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp417
-  wbr' [jp418, jp421]
-
-theorem o418 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 418)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[418]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp418
-  wdef' [jp419]
+  exact ⟨G, by simp only [jp467]; exact ⟨hJ.1, post_err hJ.2.1 (by simpa [code] using hJ.2.2)⟩⟩
 
 theorem o419 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2096,15 +2202,9 @@ theorem o419 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[419]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp419
-  wbr' [jp420]
-
-theorem o420 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 420)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[420]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp420
-  wdef' [jp417]
+  split
+  · rename_i h; wcond h; exact absurd (of_decide_eq_true h) (te_depth hJ.1 hJ.2.2)
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp420, jp421]; exact hJ⟩
 
 theorem o421 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2112,7 +2212,10 @@ theorem o421 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[421]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp421
-  wbr' [jp422, jp424]
+  have hx : c.l "ws" = K.X := (hd_fx hJ.1.1).2.2.1
+  have := push_open hW hJ.1 hJ.2.1 hJ.2.2
+  refine ⟨pushG E G (c.l "w") (g "ws_p" K.X), ?_⟩; simp only [jp422]
+  simpa [Ref.eval, Ref.at, Expr.eval, hx] using this
 
 theorem o422 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2120,7 +2223,7 @@ theorem o422 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[422]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp422
-  wdef' [jp423]
+  exact ⟨G, by simp only [jp423]; exact pq_r hJ⟩
 
 theorem o423 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2128,7 +2231,7 @@ theorem o423 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[423]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp423
-  wdef' [jp424]
+  exact ⟨G, by simp only [jp424]; exact pq_l hJ⟩
 
 theorem o424 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2136,7 +2239,7 @@ theorem o424 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[424]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp424
-  wdef' [jp425]
+  exact ⟨G, by simp only [jp425]; exact pq_d hJ⟩
 
 theorem o425 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2144,135 +2247,9 @@ theorem o425 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[425]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp425
-  wdef' [jp426]
-
-theorem o426 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 426)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[426]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp426
-  exact ⟨⟨K.root, skip G.rem, g "ws_p" K.X, G.stk, G.nl, G.dir⟩, by simp only [jp427]; exact b30_head hJ.1 hJ.2⟩
-
-theorem o427 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 427)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[427]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp427
-  wdef' [jp438]
-
-theorem o428 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 428)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[428]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp428
-  wdef' [jp429]
-
-theorem o429 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 429)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[429]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp429
-  wbr' [jp430]
-
-theorem o430 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 430)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[430]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp430
-  wbr' [jp431, jp434]
-
-theorem o431 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 431)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[431]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp431
-  wdef' [jp432]
-
-theorem o432 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 432)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[432]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp432
-  wbr' [jp433]
-
-theorem o433 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 433)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[433]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp433
-  wdef' [jp430]
-
-theorem o434 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 434)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[434]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp434
-  wbr' [jp435, jp437]
-
-theorem o435 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 435)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[435]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp435
-  wdef' [jp436]
-
-theorem o436 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 436)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[436]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp436
-  wdef' [jp437]
-
-theorem o437 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 437)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[437]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp437
-  exact ⟨⟨c.l "w", G.rest, g "ws_p" K.X, G.stk, G.nl, G.da⟩, by simp only [jp438]; exact n1_head hJ⟩
-
-theorem o438 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 438)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[438]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp438
-  wdef' [jp35]
-
-theorem o439 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 439)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[439]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp439
-  wbr' [jp440, jp464]
-
-theorem o440 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 440)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[440]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp440
-  wbr' [jp441, jp443]
-
-theorem o441 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
-    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 441)
-    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[441]? = some ins) :
-    Nx E K g c v ins := by
-  wopen' hpc hJ hi jp441
-  wdef' [jp442]
+  have := pr_be hJ
+  refine ⟨G, ?_⟩; simp only [jp426]
+  simpa [Ref.eval, Ref.at, Expr.eval, ro_vlink hro] using this
 
 theorem o442 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2280,7 +2257,9 @@ theorem o442 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[442]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp442
-  wdef' [jp451]
+  split
+  · rename_i h; wcond h; exact ⟨G, by simp only [jp443, jp455]; exact b18_abs hJ h⟩
+  · rename_i h; wcond h; exact ⟨⟨G.cur, skip G.rem, g "ws_p" K.X, G.stk, G.nl, G.dir⟩, by simp only [jp443, jp455]; exact b18_head hJ h⟩
 
 theorem o443 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2296,7 +2275,7 @@ theorem o444 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[444]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp444
-  wdef' [jp445]
+  wbr' [jp445]
 
 theorem o445 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2304,7 +2283,7 @@ theorem o445 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[445]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp445
-  wdef' [jp446]
+  wbr' [jp446, jp449]
 
 theorem o446 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2312,7 +2291,7 @@ theorem o446 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[446]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp446
-  wbr' [jp447, jp450]
+  wdef' [jp447]
 
 theorem o447 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2320,7 +2299,7 @@ theorem o447 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[447]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp447
-  wdef' [jp448]
+  wbr' [jp448]
 
 theorem o448 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2328,7 +2307,7 @@ theorem o448 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[448]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp448
-  wdef' [jp449]
+  wdef' [jp445]
 
 theorem o449 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2336,7 +2315,7 @@ theorem o449 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[449]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp449
-  wdef' [jp446]
+  wbr' [jp450, jp452]
 
 theorem o450 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2352,7 +2331,7 @@ theorem o451 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[451]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp451
-  wbr' [jp452, jp454]
+  wdef' [jp452]
 
 theorem o452 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2360,7 +2339,7 @@ theorem o452 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[452]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp452
-  wdef' [jp464]
+  wdef' [jp453]
 
 theorem o453 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2376,7 +2355,7 @@ theorem o454 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[454]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp454
-  wdef' [jp455]
+  exact ⟨⟨K.root, skip G.rem, g "ws_p" K.X, G.stk, G.nl, G.dir⟩, by simp only [jp455]; exact b30_head hJ.1 hJ.2⟩
 
 theorem o455 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2384,7 +2363,7 @@ theorem o455 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[455]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp455
-  wbr' [jp456]
+  wdef' [jp466]
 
 theorem o456 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2392,7 +2371,7 @@ theorem o456 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[456]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp456
-  wbr' [jp457, jp460]
+  wdef' [jp457]
 
 theorem o457 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2400,7 +2379,7 @@ theorem o457 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[457]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp457
-  wdef' [jp458]
+  wbr' [jp458]
 
 theorem o458 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2408,7 +2387,7 @@ theorem o458 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[458]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp458
-  wbr' [jp459]
+  wbr' [jp459, jp462]
 
 theorem o459 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2416,7 +2395,7 @@ theorem o459 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[459]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp459
-  wdef' [jp456]
+  wdef' [jp460]
 
 theorem o460 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2424,7 +2403,7 @@ theorem o460 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[460]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp460
-  wbr' [jp461, jp463]
+  wbr' [jp461]
 
 theorem o461 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2432,7 +2411,7 @@ theorem o461 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[461]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp461
-  wdef' [jp462]
+  wdef' [jp458]
 
 theorem o462 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2440,7 +2419,7 @@ theorem o462 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[462]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp462
-  wdef' [jp463]
+  wbr' [jp463, jp465]
 
 theorem o463 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
@@ -2448,14 +2427,238 @@ theorem o463 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[463]? = some ins) :
     Nx E K g c v ins := by
   wopen' hpc hJ hi jp463
-  wdef' [jp439]
+  wdef' [jp464]
+
+theorem o464 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 464)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[464]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp464
+  wdef' [jp465]
+
+theorem o465 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 465)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[465]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp465
+  exact ⟨⟨c.l "w", G.rest, g "ws_p" K.X, G.stk, G.nl, G.da⟩, by simp only [jp466]; exact n1_head hJ⟩
+
+theorem o466 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 466)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[466]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp466
+  wdef' [jp35]
+
+theorem o467 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 467)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[467]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp467
+  wbr' [jp468, jp492]
+
+theorem o468 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 468)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[468]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp468
+  wbr' [jp469, jp471]
+
+theorem o469 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 469)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[469]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp469
+  wdef' [jp470]
+
+theorem o470 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 470)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[470]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp470
+  wdef' [jp479]
+
+theorem o471 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 471)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[471]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp471
+  wdef' [jp472]
+
+theorem o472 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 472)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[472]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp472
+  wdef' [jp473]
+
+theorem o473 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 473)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[473]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp473
+  wdef' [jp474]
+
+theorem o474 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 474)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[474]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp474
+  wbr' [jp475, jp478]
+
+theorem o475 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 475)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[475]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp475
+  wdef' [jp476]
+
+theorem o476 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 476)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[476]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp476
+  wdef' [jp477]
+
+theorem o477 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 477)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[477]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp477
+  wdef' [jp474]
+
+theorem o478 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 478)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[478]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp478
+  wdef' [jp479]
+
+theorem o479 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 479)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[479]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp479
+  wbr' [jp480, jp482]
+
+theorem o480 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 480)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[480]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp480
+  wdef' [jp492]
+
+theorem o481 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 481)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[481]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp481
+  wdef' [jp482]
+
+theorem o482 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 482)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[482]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp482
+  wdef' [jp483]
+
+theorem o483 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 483)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[483]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp483
+  wbr' [jp484]
+
+theorem o484 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 484)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[484]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp484
+  wbr' [jp485, jp488]
+
+theorem o485 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 485)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[485]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp485
+  wdef' [jp486]
+
+theorem o486 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 486)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[486]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp486
+  wbr' [jp487]
+
+theorem o487 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 487)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[487]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp487
+  wdef' [jp484]
+
+theorem o488 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 488)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[488]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp488
+  wbr' [jp489, jp491]
+
+theorem o489 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 489)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[489]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp489
+  wdef' [jp490]
+
+theorem o490 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 490)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[490]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp490
+  wdef' [jp491]
+
+theorem o491 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 491)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[491]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp491
+  wdef' [jp467]
 
 set_option maxHeartbeats 4000000 in
 theorem own_w0 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 0 ≤ c.pc) (hhi : c.pc < 25) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 0 ≤ c.pc) (hhi : c.pc < 25) :
     Nx E K g c v ins := by
   pc_cases c.pc : 0 .. 25 with hp
   · omega
@@ -2491,7 +2694,7 @@ theorem own_w25 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 25 ≤ c.pc) (hhi : c.pc < 50) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 25 ≤ c.pc) (hhi : c.pc < 50) :
     Nx E K g c v ins := by
   pc_cases c.pc : 25 .. 50 with hp
   · omega
@@ -2527,7 +2730,7 @@ theorem own_w50 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 50 ≤ c.pc) (hhi : c.pc < 75) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 50 ≤ c.pc) (hhi : c.pc < 75) :
     Nx E K g c v ins := by
   pc_cases c.pc : 50 .. 75 with hp
   · omega
@@ -2563,7 +2766,7 @@ theorem own_w75 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 75 ≤ c.pc) (hhi : c.pc < 100) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 75 ≤ c.pc) (hhi : c.pc < 100) :
     Nx E K g c v ins := by
   pc_cases c.pc : 75 .. 100 with hp
   · omega
@@ -2599,7 +2802,7 @@ theorem own_w100 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 100 ≤ c.pc) (hhi : c.pc < 125) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 100 ≤ c.pc) (hhi : c.pc < 125) :
     Nx E K g c v ins := by
   pc_cases c.pc : 100 .. 125 with hp
   · omega
@@ -2635,7 +2838,7 @@ theorem own_w125 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 125 ≤ c.pc) (hhi : c.pc < 150) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 125 ≤ c.pc) (hhi : c.pc < 150) :
     Nx E K g c v ins := by
   pc_cases c.pc : 125 .. 150 with hp
   · omega
@@ -2671,7 +2874,7 @@ theorem own_w150 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 150 ≤ c.pc) (hhi : c.pc < 175) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 150 ≤ c.pc) (hhi : c.pc < 175) :
     Nx E K g c v ins := by
   pc_cases c.pc : 150 .. 175 with hp
   · omega
@@ -2707,7 +2910,7 @@ theorem own_w175 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 175 ≤ c.pc) (hhi : c.pc < 200) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 175 ≤ c.pc) (hhi : c.pc < 200) :
     Nx E K g c v ins := by
   pc_cases c.pc : 175 .. 200 with hp
   · omega
@@ -2743,7 +2946,7 @@ theorem own_w200 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 200 ≤ c.pc) (hhi : c.pc < 225) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 200 ≤ c.pc) (hhi : c.pc < 225) :
     Nx E K g c v ins := by
   pc_cases c.pc : 200 .. 225 with hp
   · omega
@@ -2779,7 +2982,7 @@ theorem own_w225 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 225 ≤ c.pc) (hhi : c.pc < 250) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 225 ≤ c.pc) (hhi : c.pc < 250) :
     Nx E K g c v ins := by
   pc_cases c.pc : 225 .. 250 with hp
   · omega
@@ -2791,19 +2994,19 @@ theorem own_w225 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · exact o230 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 230
   · exact o231 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 231
   · exact o232 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 232
-  · exact o233 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 233
+  · exact absurd hp hne.2.2.2.2.1   -- 233
   · exact o234 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 234
   · exact o235 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 235
   · exact o236 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 236
   · exact o237 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 237
   · exact o238 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 238
-  · exact absurd hp hne.2.2.2.2.1   -- 239
-  · simp only [Jg, hp, jp240] at hJ   -- 240
-  · simp only [Jg, hp, jp241] at hJ   -- 241
-  · simp only [Jg, hp, jp242] at hJ   -- 242
-  · simp only [Jg, hp, jp243] at hJ   -- 243
-  · simp only [Jg, hp, jp244] at hJ   -- 244
-  · simp only [Jg, hp, jp245] at hJ   -- 245
+  · exact o239 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 239
+  · exact o240 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 240
+  · exact o241 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 241
+  · exact o242 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 242
+  · exact o243 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 243
+  · exact o244 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 244
+  · exact o245 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 245
   · exact o246 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 246
   · exact o247 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 247
   · exact o248 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 248
@@ -2815,25 +3018,25 @@ theorem own_w250 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 250 ≤ c.pc) (hhi : c.pc < 275) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 250 ≤ c.pc) (hhi : c.pc < 275) :
     Nx E K g c v ins := by
   pc_cases c.pc : 250 .. 275 with hp
   · omega
-  · exact absurd hp hne.2.2.2.2.2.1   -- 250
-  · simp only [Jg, hp, jp251] at hJ   -- 251
-  · simp only [Jg, hp, jp252] at hJ   -- 252
-  · simp only [Jg, hp, jp253] at hJ   -- 253
+  · exact o250 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 250
+  · exact o251 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 251
+  · exact o252 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 252
+  · exact absurd hp hne.2.2.2.2.2.1   -- 253
   · simp only [Jg, hp, jp254] at hJ   -- 254
   · simp only [Jg, hp, jp255] at hJ   -- 255
   · simp only [Jg, hp, jp256] at hJ   -- 256
   · simp only [Jg, hp, jp257] at hJ   -- 257
   · simp only [Jg, hp, jp258] at hJ   -- 258
   · simp only [Jg, hp, jp259] at hJ   -- 259
-  · simp only [Jg, hp, jp260] at hJ   -- 260
-  · simp only [Jg, hp, jp261] at hJ   -- 261
-  · simp only [Jg, hp, jp262] at hJ   -- 262
-  · simp only [Jg, hp, jp263] at hJ   -- 263
-  · simp only [Jg, hp, jp264] at hJ   -- 264
+  · exact o260 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 260
+  · exact o261 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 261
+  · exact o262 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 262
+  · exact o263 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 263
+  · exact absurd hp hne.2.2.2.2.2.2.1   -- 264
   · simp only [Jg, hp, jp265] at hJ   -- 265
   · simp only [Jg, hp, jp266] at hJ   -- 266
   · simp only [Jg, hp, jp267] at hJ   -- 267
@@ -2851,7 +3054,7 @@ theorem own_w275 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 275 ≤ c.pc) (hhi : c.pc < 300) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 275 ≤ c.pc) (hhi : c.pc < 300) :
     Nx E K g c v ins := by
   pc_cases c.pc : 275 .. 300 with hp
   · omega
@@ -2863,23 +3066,23 @@ theorem own_w275 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · simp only [Jg, hp, jp280] at hJ   -- 280
   · simp only [Jg, hp, jp281] at hJ   -- 281
   · simp only [Jg, hp, jp282] at hJ   -- 282
-  · exact o283 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 283
-  · exact o284 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 284
-  · exact o285 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 285
-  · exact o286 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 286
-  · exact o287 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 287
-  · exact o288 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 288
-  · exact o289 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 289
-  · exact o290 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 290
-  · exact o291 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 291
-  · exact o292 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 292
-  · exact o293 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 293
-  · exact o294 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 294
-  · exact o295 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 295
-  · exact o296 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 296
+  · simp only [Jg, hp, jp283] at hJ   -- 283
+  · simp only [Jg, hp, jp284] at hJ   -- 284
+  · simp only [Jg, hp, jp285] at hJ   -- 285
+  · simp only [Jg, hp, jp286] at hJ   -- 286
+  · simp only [Jg, hp, jp287] at hJ   -- 287
+  · simp only [Jg, hp, jp288] at hJ   -- 288
+  · simp only [Jg, hp, jp289] at hJ   -- 289
+  · simp only [Jg, hp, jp290] at hJ   -- 290
+  · simp only [Jg, hp, jp291] at hJ   -- 291
+  · simp only [Jg, hp, jp292] at hJ   -- 292
+  · simp only [Jg, hp, jp293] at hJ   -- 293
+  · simp only [Jg, hp, jp294] at hJ   -- 294
+  · simp only [Jg, hp, jp295] at hJ   -- 295
+  · simp only [Jg, hp, jp296] at hJ   -- 296
   · exact o297 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 297
   · exact o298 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 298
-  · simp only [Jg, hp, jp299] at hJ   -- 299
+  · exact o299 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 299
   · omega
 
 set_option maxHeartbeats 4000000 in
@@ -2887,35 +3090,35 @@ theorem own_w300 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 300 ≤ c.pc) (hhi : c.pc < 325) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 300 ≤ c.pc) (hhi : c.pc < 325) :
     Nx E K g c v ins := by
   pc_cases c.pc : 300 .. 325 with hp
   · omega
   · exact o300 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 300
-  · exact absurd hp hne.2.2.2.2.2.2.1   -- 301
-  · simp only [Jg, hp, jp302] at hJ   -- 302
-  · simp only [Jg, hp, jp303] at hJ   -- 303
-  · simp only [Jg, hp, jp304] at hJ   -- 304
-  · simp only [Jg, hp, jp305] at hJ   -- 305
-  · simp only [Jg, hp, jp306] at hJ   -- 306
-  · simp only [Jg, hp, jp307] at hJ   -- 307
-  · simp only [Jg, hp, jp308] at hJ   -- 308
-  · simp only [Jg, hp, jp309] at hJ   -- 309
-  · simp only [Jg, hp, jp310] at hJ   -- 310
-  · simp only [Jg, hp, jp311] at hJ   -- 311
+  · exact o301 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 301
+  · exact o302 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 302
+  · exact o303 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 303
+  · exact o304 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 304
+  · exact o305 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 305
+  · exact o306 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 306
+  · exact o307 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 307
+  · exact o308 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 308
+  · exact o309 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 309
+  · exact o310 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 310
+  · exact o311 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 311
   · exact o312 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 312
-  · exact o313 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 313
+  · simp only [Jg, hp, jp313] at hJ   -- 313
   · exact o314 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 314
-  · exact o315 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 315
-  · exact o316 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 316
-  · exact o317 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 317
-  · exact o318 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 318
-  · exact o319 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 319
-  · exact o320 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 320
-  · exact o321 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 321
-  · exact o322 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 322
-  · exact o323 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 323
-  · exact o324 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 324
+  · exact absurd hp hne.2.2.2.2.2.2.2.1   -- 315
+  · simp only [Jg, hp, jp316] at hJ   -- 316
+  · simp only [Jg, hp, jp317] at hJ   -- 317
+  · simp only [Jg, hp, jp318] at hJ   -- 318
+  · simp only [Jg, hp, jp319] at hJ   -- 319
+  · simp only [Jg, hp, jp320] at hJ   -- 320
+  · simp only [Jg, hp, jp321] at hJ   -- 321
+  · simp only [Jg, hp, jp322] at hJ   -- 322
+  · simp only [Jg, hp, jp323] at hJ   -- 323
+  · simp only [Jg, hp, jp324] at hJ   -- 324
   · omega
 
 set_option maxHeartbeats 4000000 in
@@ -2923,11 +3126,11 @@ theorem own_w325 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 325 ≤ c.pc) (hhi : c.pc < 350) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 325 ≤ c.pc) (hhi : c.pc < 350) :
     Nx E K g c v ins := by
   pc_cases c.pc : 325 .. 350 with hp
   · omega
-  · exact o325 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 325
+  · simp only [Jg, hp, jp325] at hJ   -- 325
   · exact o326 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 326
   · exact o327 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 327
   · exact o328 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 328
@@ -2939,13 +3142,13 @@ theorem own_w325 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · exact o334 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 334
   · exact o335 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 335
   · exact o336 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 336
-  · exact o337 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 337
+  · exact absurd hp hne.2.2.2.2.2.2.2.2.1   -- 337
   · exact o338 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 338
   · exact o339 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 339
   · exact o340 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 340
   · exact o341 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 341
   · exact o342 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 342
-  · simp only [Jg, hp, jp343] at hJ   -- 343
+  · exact o343 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 343
   · exact o344 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 344
   · exact o345 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 345
   · exact o346 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 346
@@ -2959,7 +3162,7 @@ theorem own_w350 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 350 ≤ c.pc) (hhi : c.pc < 375) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 350 ≤ c.pc) (hhi : c.pc < 375) :
     Nx E K g c v ins := by
   pc_cases c.pc : 350 .. 375 with hp
   · omega
@@ -2984,7 +3187,7 @@ theorem own_w350 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · exact o368 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 368
   · exact o369 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 369
   · exact o370 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 370
-  · exact o371 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 371
+  · simp only [Jg, hp, jp371] at hJ   -- 371
   · exact o372 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 372
   · exact o373 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 373
   · exact o374 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 374
@@ -2995,7 +3198,7 @@ theorem own_w375 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 375 ≤ c.pc) (hhi : c.pc < 400) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 375 ≤ c.pc) (hhi : c.pc < 400) :
     Nx E K g c v ins := by
   pc_cases c.pc : 375 .. 400 with hp
   · omega
@@ -3014,16 +3217,16 @@ theorem own_w375 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · exact o387 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 387
   · exact o388 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 388
   · exact o389 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 389
-  · simp only [Jg, hp, jp390] at hJ   -- 390
+  · exact o390 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 390
   · exact o391 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 391
-  · simp only [Jg, hp, jp392] at hJ   -- 392
+  · exact o392 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 392
   · exact o393 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 393
   · exact o394 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 394
   · exact o395 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 395
   · exact o396 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 396
   · exact o397 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 397
-  · exact absurd hp hne.2.2.2.2.2.2.2   -- 398
-  · simp only [Jg, hp, jp399] at hJ   -- 399
+  · exact o398 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 398
+  · exact o399 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 399
   · omega
 
 set_option maxHeartbeats 4000000 in
@@ -3031,31 +3234,31 @@ theorem own_w400 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 400 ≤ c.pc) (hhi : c.pc < 425) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 400 ≤ c.pc) (hhi : c.pc < 425) :
     Nx E K g c v ins := by
   pc_cases c.pc : 400 .. 425 with hp
   · omega
-  · simp only [Jg, hp, jp400] at hJ   -- 400
-  · simp only [Jg, hp, jp401] at hJ   -- 401
-  · simp only [Jg, hp, jp402] at hJ   -- 402
-  · simp only [Jg, hp, jp403] at hJ   -- 403
-  · simp only [Jg, hp, jp404] at hJ   -- 404
-  · simp only [Jg, hp, jp405] at hJ   -- 405
-  · simp only [Jg, hp, jp406] at hJ   -- 406
-  · simp only [Jg, hp, jp407] at hJ   -- 407
-  · simp only [Jg, hp, jp408] at hJ   -- 408
-  · simp only [Jg, hp, jp409] at hJ   -- 409
-  · simp only [Jg, hp, jp410] at hJ   -- 410
-  · simp only [Jg, hp, jp411] at hJ   -- 411
-  · simp only [Jg, hp, jp412] at hJ   -- 412
-  · simp only [Jg, hp, jp413] at hJ   -- 413
+  · exact o400 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 400
+  · exact o401 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 401
+  · exact o402 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 402
+  · exact o403 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 403
+  · exact o404 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 404
+  · exact o405 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 405
+  · exact o406 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 406
+  · exact o407 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 407
+  · exact o408 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 408
+  · exact o409 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 409
+  · exact o410 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 410
+  · exact o411 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 411
+  · exact o412 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 412
+  · exact o413 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 413
   · exact o414 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 414
   · exact o415 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 415
   · exact o416 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 416
   · exact o417 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 417
-  · exact o418 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 418
+  · simp only [Jg, hp, jp418] at hJ   -- 418
   · exact o419 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 419
-  · exact o420 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 420
+  · simp only [Jg, hp, jp420] at hJ   -- 420
   · exact o421 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 421
   · exact o422 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 422
   · exact o423 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 423
@@ -3067,27 +3270,27 @@ theorem own_w425 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 425 ≤ c.pc) (hhi : c.pc < 450) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 425 ≤ c.pc) (hhi : c.pc < 450) :
     Nx E K g c v ins := by
   pc_cases c.pc : 425 .. 450 with hp
   · omega
   · exact o425 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 425
-  · exact o426 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 426
-  · exact o427 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 427
-  · exact o428 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 428
-  · exact o429 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 429
-  · exact o430 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 430
-  · exact o431 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 431
-  · exact o432 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 432
-  · exact o433 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 433
-  · exact o434 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 434
-  · exact o435 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 435
-  · exact o436 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 436
-  · exact o437 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 437
-  · exact o438 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 438
-  · exact o439 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 439
-  · exact o440 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 440
-  · exact o441 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 441
+  · exact absurd hp hne.2.2.2.2.2.2.2.2.2   -- 426
+  · simp only [Jg, hp, jp427] at hJ   -- 427
+  · simp only [Jg, hp, jp428] at hJ   -- 428
+  · simp only [Jg, hp, jp429] at hJ   -- 429
+  · simp only [Jg, hp, jp430] at hJ   -- 430
+  · simp only [Jg, hp, jp431] at hJ   -- 431
+  · simp only [Jg, hp, jp432] at hJ   -- 432
+  · simp only [Jg, hp, jp433] at hJ   -- 433
+  · simp only [Jg, hp, jp434] at hJ   -- 434
+  · simp only [Jg, hp, jp435] at hJ   -- 435
+  · simp only [Jg, hp, jp436] at hJ   -- 436
+  · simp only [Jg, hp, jp437] at hJ   -- 437
+  · simp only [Jg, hp, jp438] at hJ   -- 438
+  · simp only [Jg, hp, jp439] at hJ   -- 439
+  · simp only [Jg, hp, jp440] at hJ   -- 440
+  · simp only [Jg, hp, jp441] at hJ   -- 441
   · exact o442 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 442
   · exact o443 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 443
   · exact o444 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 444
@@ -3103,9 +3306,9 @@ theorem own_w450 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 450 ≤ c.pc) (hhi : c.pc < 464) :
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 450 ≤ c.pc) (hhi : c.pc < 475) :
     Nx E K g c v ins := by
-  pc_cases c.pc : 450 .. 464 with hp
+  pc_cases c.pc : 450 .. 475 with hp
   · omega
   · exact o450 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 450
   · exact o451 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 451
@@ -3121,6 +3324,45 @@ theorem own_w450 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · exact o461 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 461
   · exact o462 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 462
   · exact o463 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 463
+  · exact o464 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 464
+  · exact o465 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 465
+  · exact o466 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 466
+  · exact o467 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 467
+  · exact o468 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 468
+  · exact o469 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 469
+  · exact o470 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 470
+  · exact o471 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 471
+  · exact o472 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 472
+  · exact o473 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 473
+  · exact o474 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 474
+  · omega
+
+set_option maxHeartbeats 4000000 in
+theorem own_w475 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
+    (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) (hlo : 475 ≤ c.pc) (hhi : c.pc < 492) :
+    Nx E K g c v ins := by
+  pc_cases c.pc : 475 .. 492 with hp
+  · omega
+  · exact o475 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 475
+  · exact o476 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 476
+  · exact o477 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 477
+  · exact o478 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 478
+  · exact o479 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 479
+  · exact o480 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 480
+  · exact o481 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 481
+  · exact o482 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 482
+  · exact o483 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 483
+  · exact o484 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 484
+  · exact o485 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 485
+  · exact o486 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 486
+  · exact o487 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 487
+  · exact o488 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 488
+  · exact o489 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 489
+  · exact o490 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 490
+  · exact o491 hB hW hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- 491
   · omega
 
 /-- The step at any pc outside the readers. -/
@@ -3128,10 +3370,10 @@ theorem own (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) : Nx E K g c v ins := by
-  have hlen : progL.length = 464 := by decide
-  have hlt : c.pc < 464 := by
-    rcases Nat.lt_or_ge c.pc 464 with h | h
+    (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 233 ∧ c.pc ≠ 253 ∧ c.pc ≠ 264 ∧ c.pc ≠ 315 ∧ c.pc ≠ 337 ∧ c.pc ≠ 426) : Nx E K g c v ins := by
+  have hlen : progL.length = 492 := by decide
+  have hlt : c.pc < 492 := by
+    rcases Nat.lt_or_ge c.pc 492 with h | h
     · exact h
     · rw [List.getElem?_eq_none (by rw [hlen]; exact h)] at hi; cases hi
   rcases Nat.lt_or_ge c.pc 25 with h25 | h25
@@ -3170,6 +3412,8 @@ theorem own (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · exact own_w400 hB hW hS hA hro hJ hi hne (by omega) h425
   rcases Nat.lt_or_ge c.pc 450 with h450 | h450
   · exact own_w425 hB hW hS hA hro hJ hi hne (by omega) h450
-  exact own_w450 hB hW hS hA hro hJ hi hne (by omega) hlt
+  rcases Nat.lt_or_ge c.pc 475 with h475 | h475
+  · exact own_w450 hB hW hS hA hro hJ hi hne (by omega) h475
+  exact own_w475 hB hW hS hA hro hJ hi hne (by omega) hlt
 
 end Files.Walk

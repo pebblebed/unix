@@ -243,49 +243,49 @@ theorem jp218 : Jp E K G 218 l P C N En = (False) := rfl
 theorem jp219 : Jp E K G 219 l P C N En = (False) := rfl
 theorem jp220 : Jp E K G 220 l P C N En = (False) := rfl
 theorem jp221 : Jp E K G 221 l P C N En = (False) := rfl
-theorem jp222 : Jp E K G 222 l P C N En = (Uc E K G l P C N En ∧ ((l "dir" = G.cur ∧ l "m" = E.ra G.cur) ∨ (l "dir" = Dd E G ∧ l "m" = 0))) := rfl
-theorem jp223 : Jp E K G 223 l P C N En = (U161 E K G l P C N En) := rfl
-theorem jp224 : Jp E K G 224 l P C N En = (U161 E K G l P C N En ∧ l "x" = E.g0 "mcov" (l "m")) := rfl
-theorem jp225 : Jp E K G 225 l P C N En = (U161 E K G l P C N En ∧ l "x" = E.g0 "mcov" (l "m")) := rfl
-theorem jp226 : Jp E K G 226 l P C N En = (U161 E K G l P C N En ∧ l "x" = E.g0 "mcov" (l "m")) := rfl
-theorem jp227 : Jp E K G 227 l P C N En = (U161 E K G l P C N En ∧ l "x" = E.g0 "mcov" (l "m")) := rfl
-theorem jp228 : Jp E K G 228 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m")) := rfl
-theorem jp229 : Jp E K G 229 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp230 : Jp E K G 230 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp231 : Jp E K G 231 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp232 : Jp E K G 232 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp233 : Jp E K G 233 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp234 : Jp E K G 234 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp235 : Jp E K G 235 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp236 : Jp E K G 236 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp237 : Jp E K G 237 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp238 : Jp E K G 238 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp239 : Jp E K G 239 l P C N En = (Uc E K G l P C N En ∧ l "dir" = Dd E G ∧ E.ra (Dd E G) = 0) := rfl
-theorem jp240 : Jp E K G 240 l P C N En = (False) := rfl
-theorem jp241 : Jp E K G 241 l P C N En = (False) := rfl
-theorem jp242 : Jp E K G 242 l P C N En = (False) := rfl
-theorem jp243 : Jp E K G 243 l P C N En = (False) := rfl
-theorem jp244 : Jp E K G 244 l P C N En = (False) := rfl
-theorem jp245 : Jp E K G 245 l P C N En = (False) := rfl
-theorem jp246 : Jp E K G 246 l P C N En = (Uc E K G l P C N En ∧ l "dir" = Dd E G ∧ l "m" = 0) := rfl
-theorem jp247 : Jp E K G 247 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" = 0) := rfl
-theorem jp248 : Jp E K G 248 l P C N En = (Uc E K G l P C N En ∧ l "dir" = Dd E G ∧ l "m" = 0) := rfl
-theorem jp249 : Jp E K G 249 l P C N En = (Uc E K G l P C N En ∧ l "dir" = Dd E G) := rfl
-theorem jp250 : Jp E K G 250 l P C N En = (Lc E K G l P C N En ∧ l "dir" = Dd E G) := rfl
-theorem jp251 : Jp E K G 251 l P C N En = (False) := rfl
-theorem jp252 : Jp E K G 252 l P C N En = (False) := rfl
-theorem jp253 : Jp E K G 253 l P C N En = (False) := rfl
+theorem jp222 : Jp E K G 222 l P C N En = (U222 E K G l P C N En) := rfl
+theorem jp223 : Jp E K G 223 l P C N En = (Um E K G l P C N En) := rfl
+theorem jp224 : Jp E K G 224 l P C N En = (Um E K G l P C N En) := rfl
+theorem jp225 : Jp E K G 225 l P C N En = (Um E K G l P C N En) := rfl
+theorem jp226 : Jp E K G 226 l P C N En = (Um E K G l P C N En) := rfl
+theorem jp227 : Jp E K G 227 l P C N En = (Um E K G l P C N En) := rfl
+theorem jp228 : Jp E K G 228 l P C N En = (Um E K G l P C N En) := rfl
+theorem jp229 : Jp E K G 229 l P C N En = (Um E K G l P C N En) := rfl
+theorem jp230 : Jp E K G 230 l P C N En = (Um E K G l P C N En) := rfl
+theorem jp231 : Jp E K G 231 l P C N En = (Um E K G l P C N En) := rfl
+theorem jp232 : Jp E K G 232 l P C N En = (Um E K G l P C N En) := rfl
+theorem jp233 : Jp E K G 233 l P C N En = (Um E K G l P C N En ∧ l "x" = 0) := rfl
+theorem jp234 : Jp E K G 234 l P C N En = (Ul E K G l P C N En) := rfl
+theorem jp235 : Jp E K G 235 l P C N En = (U161 E K G l P C N En) := rfl
+theorem jp236 : Jp E K G 236 l P C N En = (U161 E K G l P C N En ∧ l "x" = E.g0 "mcov" (l "m")) := rfl
+theorem jp237 : Jp E K G 237 l P C N En = (U161 E K G l P C N En ∧ l "x" = E.g0 "mcov" (l "m")) := rfl
+theorem jp238 : Jp E K G 238 l P C N En = (U161 E K G l P C N En ∧ l "x" = E.g0 "mcov" (l "m")) := rfl
+theorem jp239 : Jp E K G 239 l P C N En = (U161 E K G l P C N En ∧ l "x" = E.g0 "mcov" (l "m")) := rfl
+theorem jp240 : Jp E K G 240 l P C N En = (Ux E K G l P C N En (l "x")) := rfl
+theorem jp241 : Jp E K G 241 l P C N En = (Ux E K G l P C N En (l "x")) := rfl
+theorem jp242 : Jp E K G 242 l P C N En = (Ux E K G l P C N En (l "c")) := rfl
+theorem jp243 : Jp E K G 243 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp244 : Jp E K G 244 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp245 : Jp E K G 245 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp246 : Jp E K G 246 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp247 : Jp E K G 247 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp248 : Jp E K G 248 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp249 : Jp E K G 249 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp250 : Jp E K G 250 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp251 : Jp E K G 251 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp252 : Jp E K G 252 l P C N En = (U161 E K G l P C N En ∧ l "c" = E.g0 "mcov" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp253 : Jp E K G 253 l P C N En = (Uc E K G l P C N En ∧ l "dir" = Dd E G ∧ E.ra (Dd E G) = 0) := rfl
 theorem jp254 : Jp E K G 254 l P C N En = (False) := rfl
 theorem jp255 : Jp E K G 255 l P C N En = (False) := rfl
 theorem jp256 : Jp E K G 256 l P C N En = (False) := rfl
 theorem jp257 : Jp E K G 257 l P C N En = (False) := rfl
 theorem jp258 : Jp E K G 258 l P C N En = (False) := rfl
 theorem jp259 : Jp E K G 259 l P C N En = (False) := rfl
-theorem jp260 : Jp E K G 260 l P C N En = (False) := rfl
-theorem jp261 : Jp E K G 261 l P C N En = (False) := rfl
-theorem jp262 : Jp E K G 262 l P C N En = (False) := rfl
-theorem jp263 : Jp E K G 263 l P C N En = (False) := rfl
-theorem jp264 : Jp E K G 264 l P C N En = (False) := rfl
+theorem jp260 : Jp E K G 260 l P C N En = (Uq E K G l P C N En) := rfl
+theorem jp261 : Jp E K G 261 l P C N En = (Ux E K G l P C N En (l "c") ∧ l "c" = 0) := rfl
+theorem jp262 : Jp E K G 262 l P C N En = (Uq E K G l P C N En) := rfl
+theorem jp263 : Jp E K G 263 l P C N En = (Uc E K G l P C N En ∧ l "dir" = Dd E G) := rfl
+theorem jp264 : Jp E K G 264 l P C N En = (Lc E K G l P C N En ∧ l "dir" = Dd E G) := rfl
 theorem jp265 : Jp E K G 265 l P C N En = (False) := rfl
 theorem jp266 : Jp E K G 266 l P C N En = (False) := rfl
 theorem jp267 : Jp E K G 267 l P C N En = (False) := rfl
@@ -304,187 +304,215 @@ theorem jp279 : Jp E K G 279 l P C N En = (False) := rfl
 theorem jp280 : Jp E K G 280 l P C N En = (False) := rfl
 theorem jp281 : Jp E K G 281 l P C N En = (False) := rfl
 theorem jp282 : Jp E K G 282 l P C N En = (False) := rfl
-theorem jp283 : Jp E K G 283 l P C N En = (L183 E K G l P C N En) := rfl
-theorem jp284 : Jp E K G 284 l P C N En = (L183 E K G l P C N En ∧ l "w" ≠ 0) := rfl
-theorem jp285 : Jp E K G 285 l P C N En = (L183 E K G l P C N En ∧ l "w" ≠ 0) := rfl
-theorem jp286 : Jp E K G 286 l P C N En = (L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0) := rfl
-theorem jp287 : Jp E K G 287 l P C N En = (L183 E K G l P C N En ∧ l "w" = 0) := rfl
-theorem jp288 : Jp E K G 288 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
-theorem jp289 : Jp E K G 289 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
-theorem jp290 : Jp E K G 290 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
-theorem jp291 : Jp E K G 291 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
-theorem jp292 : Jp E K G 292 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
-theorem jp293 : Jp E K G 293 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
-theorem jp294 : Jp E K G 294 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
-theorem jp295 : Jp E K G 295 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
-theorem jp296 : Jp E K G 296 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
-theorem jp297 : Jp E K G 297 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
-theorem jp298 : Jp E K G 298 l P C N En = (L183 E K G l P C N En ∧ l "w" = 0 ∧ l "r" = 2) := rfl
-theorem jp299 : Jp E K G 299 l P C N En = (False) := rfl
+theorem jp283 : Jp E K G 283 l P C N En = (False) := rfl
+theorem jp284 : Jp E K G 284 l P C N En = (False) := rfl
+theorem jp285 : Jp E K G 285 l P C N En = (False) := rfl
+theorem jp286 : Jp E K G 286 l P C N En = (False) := rfl
+theorem jp287 : Jp E K G 287 l P C N En = (False) := rfl
+theorem jp288 : Jp E K G 288 l P C N En = (False) := rfl
+theorem jp289 : Jp E K G 289 l P C N En = (False) := rfl
+theorem jp290 : Jp E K G 290 l P C N En = (False) := rfl
+theorem jp291 : Jp E K G 291 l P C N En = (False) := rfl
+theorem jp292 : Jp E K G 292 l P C N En = (False) := rfl
+theorem jp293 : Jp E K G 293 l P C N En = (False) := rfl
+theorem jp294 : Jp E K G 294 l P C N En = (False) := rfl
+theorem jp295 : Jp E K G 295 l P C N En = (False) := rfl
+theorem jp296 : Jp E K G 296 l P C N En = (False) := rfl
+theorem jp297 : Jp E K G 297 l P C N En = (L183 E K G l P C N En) := rfl
+theorem jp298 : Jp E K G 298 l P C N En = (L183 E K G l P C N En ∧ l "w" ≠ 0) := rfl
+theorem jp299 : Jp E K G 299 l P C N En = (L183 E K G l P C N En ∧ l "w" ≠ 0) := rfl
 theorem jp300 : Jp E K G 300 l P C N En = (L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0) := rfl
-theorem jp301 : Jp E K G 301 l P C N En = (L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0 ∧ l "v" = l "w") := rfl
-theorem jp302 : Jp E K G 302 l P C N En = (False) := rfl
-theorem jp303 : Jp E K G 303 l P C N En = (False) := rfl
-theorem jp304 : Jp E K G 304 l P C N En = (False) := rfl
-theorem jp305 : Jp E K G 305 l P C N En = (False) := rfl
-theorem jp306 : Jp E K G 306 l P C N En = (False) := rfl
-theorem jp307 : Jp E K G 307 l P C N En = (False) := rfl
-theorem jp308 : Jp E K G 308 l P C N En = (False) := rfl
-theorem jp309 : Jp E K G 309 l P C N En = (False) := rfl
-theorem jp310 : Jp E K G 310 l P C N En = (False) := rfl
-theorem jp311 : Jp E K G 311 l P C N En = (False) := rfl
-theorem jp312 : Jp E K G 312 l P C N En = (M201 E K G l P C N En) := rfl
-theorem jp313 : Jp E K G 313 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0) := rfl
-theorem jp314 : Jp E K G 314 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "x" = E.g0 "mroot" (l "m")) := rfl
-theorem jp315 : Jp E K G 315 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "x" = E.g0 "mroot" (l "m")) := rfl
-theorem jp316 : Jp E K G 316 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "x" = E.g0 "mroot" (l "m")) := rfl
-theorem jp317 : Jp E K G 317 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "x" = E.g0 "mroot" (l "m")) := rfl
-theorem jp318 : Jp E K G 318 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m")) := rfl
-theorem jp319 : Jp E K G 319 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp320 : Jp E K G 320 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp321 : Jp E K G 321 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp322 : Jp E K G 322 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp323 : Jp E K G 323 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp324 : Jp E K G 324 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp325 : Jp E K G 325 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp326 : Jp E K G 326 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp327 : Jp E K G 327 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp328 : Jp E K G 328 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
-theorem jp329 : Jp E K G 329 l P C N En = (SD E K G l P C N En) := rfl
-theorem jp330 : Jp E K G 330 l P C N En = (SD E K G l P C N En) := rfl
-theorem jp331 : Jp E K G 331 l P C N En = (SD E K G l P C N En) := rfl
-theorem jp332 : Jp E K G 332 l P C N En = (SD E K G l P C N En ∧ l "nl" = G.nl) := rfl
-theorem jp333 : Jp E K G 333 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
-theorem jp334 : Jp E K G 334 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
-theorem jp335 : Jp E K G 335 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
-theorem jp336 : Jp E K G 336 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
-theorem jp337 : Jp E K G 337 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
-theorem jp338 : Jp E K G 338 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
-theorem jp339 : Jp E K G 339 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
-theorem jp340 : Jp E K G 340 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
-theorem jp341 : Jp E K G 341 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
-theorem jp342 : Jp E K G 342 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
-theorem jp343 : Jp E K G 343 l P C N En = (False) := rfl
-theorem jp344 : Jp E K G 344 l P C N En = (Td E K G l P C N En ∧ l "wfdir" = G.dir) := rfl
-theorem jp345 : Jp E K G 345 l P C N En = (Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "pq" = En) := rfl
-theorem jp346 : Jp E K G 346 l P C N En = (Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "pb" = E.g0 "pbyte" (G.p + G.wd.length)) := rfl
-theorem jp347 : Jp E K G 347 l P C N En = (Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ SL G = 1) := rfl
-theorem jp348 : Jp E K G 348 l P C N En = (Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "sl" = SL G) := rfl
-theorem jp349 : Jp E K G 349 l P C N En = (Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ SL G = 0) := rfl
-theorem jp350 : Jp E K G 350 l P C N En = (Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "sl" = SL G) := rfl
-theorem jp351 : Jp E K G 351 l P C N En = (Td E K G l P C N En ∧ l "sl" = SL G ∧ D1 G = 0) := rfl
-theorem jp352 : Jp E K G 352 l P C N En = (Td E K G l P C N En ∧ l "sl" = SL G ∧ l "wfdir" = D1 G) := rfl
-theorem jp353 : Jp E K G 353 l P C N En = (Td E K G l P C N En ∧ l "sl" = SL G ∧ l "wfdir" = D1 G) := rfl
-theorem jp354 : Jp E K G 354 l P C N En = (Td E K G l P C N En ∧ l "sl" = SL G ∧ SL G ≠ 0 ∧ D1 G = 0) := rfl
-theorem jp355 : Jp E K G 355 l P C N En = (Tl E K G l P C N En) := rfl
-theorem jp356 : Jp E K G 356 l P C N En = (Tl E K G l P C N En) := rfl
-theorem jp357 : Jp E K G 357 l P C N En = (Tl E K G l P C N En ∧ l "pl" = E.g0 "islnk" (l "w")) := rfl
-theorem jp358 : Jp E K G 358 l P C N En = (Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") = 0) := rfl
-theorem jp359 : Jp E K G 359 l P C N En = (Tf E K G l P C N En) := rfl
-theorem jp360 : Jp E K G 360 l P C N En = (Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0) := rfl
-theorem jp361 : Jp E K G 361 l P C N En = (Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ l "wk" ≠ 3) := rfl
-theorem jp362 : Jp E K G 362 l P C N En = (Tf E K G l P C N En) := rfl
-theorem jp363 : Jp E K G 363 l P C N En = (Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ l "wk" = 3) := rfl
-theorem jp364 : Jp E K G 364 l P C N En = (Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ followsAt K.follow G.rem G.texts) := rfl
-theorem jp365 : Jp E K G 365 l P C N En = (Tf E K G l P C N En) := rfl
-theorem jp366 : Jp E K G 366 l P C N En = (Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ ¬ followsAt K.follow G.rem G.texts) := rfl
-theorem jp367 : Jp E K G 367 l P C N En = (Tf E K G l P C N En) := rfl
-theorem jp368 : Jp E K G 368 l P C N En = (Te E K G l P C N En ∧ l "nl" = G.nl) := rfl
-theorem jp369 : Jp E K G 369 l P C N En = (Te E K G l P C N En ∧ l "nl" = G.nl + 1) := rfl
-theorem jp370 : Jp E K G 370 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp371 : Jp E K G 371 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp372 : Jp E K G 372 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp373 : Jp E K G 373 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp374 : Jp E K G 374 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp375 : Jp E K G 375 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp376 : Jp E K G 376 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp377 : Jp E K G 377 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp378 : Jp E K G 378 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp379 : Jp E K G 379 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp380 : Jp E K G 380 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp381 : Jp E K G 381 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp382 : Jp E K G 382 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp383 : Jp E K G 383 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp384 : Jp E K G 384 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp385 : Jp E K G 385 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp386 : Jp E K G 386 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp387 : Jp E K G 387 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp388 : Jp E K G 388 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
-theorem jp389 : Jp E K G 389 l P C N En = (Fx K l ∧ K.A = .error .loop ∧ l "r" = 40) := rfl
-theorem jp390 : Jp E K G 390 l P C N En = (False) := rfl
-theorem jp391 : Jp E K G 391 l P C N En = (Te E K G l P C N En ∧ l "nl" = G.nl + 1 ∧ G.nl < 40) := rfl
-theorem jp392 : Jp E K G 392 l P C N En = (False) := rfl
-theorem jp393 : Jp E K G 393 l P C N En = (Te E K G l P C N En ∧ l "nl" = G.nl + 1 ∧ G.nl < 40) := rfl
-theorem jp394 : Jp E K G 394 l P C N En = (Pq0 E K G l) := rfl
-theorem jp395 : Jp E K G 395 l P C N En = (Pq1 E K G l) := rfl
-theorem jp396 : Jp E K G 396 l P C N En = (Pq2 E K G l) := rfl
-theorem jp397 : Jp E K G 397 l P C N En = (Pr E K G l) := rfl
-theorem jp398 : Jp E K G 398 l P C N En = (Be E K G l) := rfl
-theorem jp399 : Jp E K G 399 l P C N En = (False) := rfl
-theorem jp400 : Jp E K G 400 l P C N En = (False) := rfl
-theorem jp401 : Jp E K G 401 l P C N En = (False) := rfl
-theorem jp402 : Jp E K G 402 l P C N En = (False) := rfl
-theorem jp403 : Jp E K G 403 l P C N En = (False) := rfl
-theorem jp404 : Jp E K G 404 l P C N En = (False) := rfl
-theorem jp405 : Jp E K G 405 l P C N En = (False) := rfl
-theorem jp406 : Jp E K G 406 l P C N En = (False) := rfl
-theorem jp407 : Jp E K G 407 l P C N En = (False) := rfl
-theorem jp408 : Jp E K G 408 l P C N En = (False) := rfl
-theorem jp409 : Jp E K G 409 l P C N En = (False) := rfl
-theorem jp410 : Jp E K G 410 l P C N En = (False) := rfl
-theorem jp411 : Jp E K G 411 l P C N En = (False) := rfl
-theorem jp412 : Jp E K G 412 l P C N En = (False) := rfl
-theorem jp413 : Jp E K G 413 l P C N En = (False) := rfl
-theorem jp414 : Jp E K G 414 l P C N En = (B18 E K G l P) := rfl
-theorem jp415 : Jp E K G 415 l P C N En = (B19 E K G l P) := rfl
-theorem jp416 : Jp E K G 416 l P C N En = (B19 E K G l P) := rfl
-theorem jp417 : Jp E K G 417 l P C N En = (B19 E K G l P) := rfl
-theorem jp418 : Jp E K G 418 l P C N En = (B19 E K G l P) := rfl
-theorem jp419 : Jp E K G 419 l P C N En = (B19 E K G l P) := rfl
-theorem jp420 : Jp E K G 420 l P C N En = (B19 E K G l P) := rfl
-theorem jp421 : Jp E K G 421 l P C N En = (B19 E K G l P) := rfl
-theorem jp422 : Jp E K G 422 l P C N En = (B19 E K G l P) := rfl
-theorem jp423 : Jp E K G 423 l P C N En = (B19 E K G l P) := rfl
-theorem jp424 : Jp E K G 424 l P C N En = (B19 E K G l P) := rfl
-theorem jp425 : Jp E K G 425 l P C N En = (B19 E K G l P) := rfl
-theorem jp426 : Jp E K G 426 l P C N En = (B19 E K G l P ∧ l "cur" = K.root) := rfl
-theorem jp427 : Jp E K G 427 l P C N En = (H31 E K G l P) := rfl
-theorem jp428 : Jp E K G 428 l P C N En = (N1 E K G l P) := rfl
-theorem jp429 : Jp E K G 429 l P C N En = (N1 E K G l P) := rfl
-theorem jp430 : Jp E K G 430 l P C N En = (N1 E K G l P) := rfl
-theorem jp431 : Jp E K G 431 l P C N En = (N1 E K G l P) := rfl
-theorem jp432 : Jp E K G 432 l P C N En = (N1 E K G l P) := rfl
-theorem jp433 : Jp E K G 433 l P C N En = (N1 E K G l P) := rfl
-theorem jp434 : Jp E K G 434 l P C N En = (N1 E K G l P) := rfl
-theorem jp435 : Jp E K G 435 l P C N En = (N1 E K G l P) := rfl
-theorem jp436 : Jp E K G 436 l P C N En = (N1 E K G l P) := rfl
-theorem jp437 : Jp E K G 437 l P C N En = (N1 E K G l P) := rfl
-theorem jp438 : Jp E K G 438 l P C N En = (H31 E K G l P) := rfl
-theorem jp439 : Jp E K G 439 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp440 : Jp E K G 440 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp441 : Jp E K G 441 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp442 : Jp E K G 442 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp443 : Jp E K G 443 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp444 : Jp E K G 444 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp445 : Jp E K G 445 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp446 : Jp E K G 446 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp447 : Jp E K G 447 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp448 : Jp E K G 448 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp449 : Jp E K G 449 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp450 : Jp E K G 450 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp451 : Jp E K G 451 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp452 : Jp E K G 452 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp453 : Jp E K G 453 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp454 : Jp E K G 454 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp455 : Jp E K G 455 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp456 : Jp E K G 456 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp457 : Jp E K G 457 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp458 : Jp E K G 458 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp459 : Jp E K G 459 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp460 : Jp E K G 460 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp461 : Jp E K G 461 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp462 : Jp E K G 462 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp463 : Jp E K G 463 l P C N En = (Fx K l ∧ Post K l) := rfl
-theorem jp464 : Jp E K G 464 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp301 : Jp E K G 301 l P C N En = (L183 E K G l P C N En ∧ l "w" = 0) := rfl
+theorem jp302 : Jp E K G 302 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
+theorem jp303 : Jp E K G 303 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
+theorem jp304 : Jp E K G 304 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
+theorem jp305 : Jp E K G 305 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
+theorem jp306 : Jp E K G 306 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
+theorem jp307 : Jp E K G 307 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
+theorem jp308 : Jp E K G 308 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
+theorem jp309 : Jp E K G 309 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
+theorem jp310 : Jp E K G 310 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
+theorem jp311 : Jp E K G 311 l P C N En = (L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))) := rfl
+theorem jp312 : Jp E K G 312 l P C N En = (L183 E K G l P C N En ∧ l "w" = 0 ∧ l "r" = 2) := rfl
+theorem jp313 : Jp E K G 313 l P C N En = (False) := rfl
+theorem jp314 : Jp E K G 314 l P C N En = (L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0) := rfl
+theorem jp315 : Jp E K G 315 l P C N En = (L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0 ∧ l "v" = l "w") := rfl
+theorem jp316 : Jp E K G 316 l P C N En = (False) := rfl
+theorem jp317 : Jp E K G 317 l P C N En = (False) := rfl
+theorem jp318 : Jp E K G 318 l P C N En = (False) := rfl
+theorem jp319 : Jp E K G 319 l P C N En = (False) := rfl
+theorem jp320 : Jp E K G 320 l P C N En = (False) := rfl
+theorem jp321 : Jp E K G 321 l P C N En = (False) := rfl
+theorem jp322 : Jp E K G 322 l P C N En = (False) := rfl
+theorem jp323 : Jp E K G 323 l P C N En = (False) := rfl
+theorem jp324 : Jp E K G 324 l P C N En = (False) := rfl
+theorem jp325 : Jp E K G 325 l P C N En = (False) := rfl
+theorem jp326 : Jp E K G 326 l P C N En = (M0 E K G l P C N En) := rfl
+theorem jp327 : Jp E K G 327 l P C N En = (Mm E K G l P C N En) := rfl
+theorem jp328 : Jp E K G 328 l P C N En = (Mm E K G l P C N En) := rfl
+theorem jp329 : Jp E K G 329 l P C N En = (Mm E K G l P C N En) := rfl
+theorem jp330 : Jp E K G 330 l P C N En = (Mm E K G l P C N En) := rfl
+theorem jp331 : Jp E K G 331 l P C N En = (Mm E K G l P C N En) := rfl
+theorem jp332 : Jp E K G 332 l P C N En = (Mm E K G l P C N En) := rfl
+theorem jp333 : Jp E K G 333 l P C N En = (Mm E K G l P C N En) := rfl
+theorem jp334 : Jp E K G 334 l P C N En = (Mm E K G l P C N En) := rfl
+theorem jp335 : Jp E K G 335 l P C N En = (Mm E K G l P C N En) := rfl
+theorem jp336 : Jp E K G 336 l P C N En = (Mm E K G l P C N En) := rfl
+theorem jp337 : Jp E K G 337 l P C N En = (Mm E K G l P C N En ∧ l "x" = 0) := rfl
+theorem jp338 : Jp E K G 338 l P C N En = (Ml E K G l P C N En) := rfl
+theorem jp339 : Jp E K G 339 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0) := rfl
+theorem jp340 : Jp E K G 340 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "x" = E.g0 "mroot" (l "m")) := rfl
+theorem jp341 : Jp E K G 341 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "x" = E.g0 "mroot" (l "m")) := rfl
+theorem jp342 : Jp E K G 342 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "x" = E.g0 "mroot" (l "m")) := rfl
+theorem jp343 : Jp E K G 343 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "x" = E.g0 "mroot" (l "m")) := rfl
+theorem jp344 : Jp E K G 344 l P C N En = (Mx E K G l P C N En (l "x")) := rfl
+theorem jp345 : Jp E K G 345 l P C N En = (Mx E K G l P C N En (l "x")) := rfl
+theorem jp346 : Jp E K G 346 l P C N En = (Mx E K G l P C N En (l "c")) := rfl
+theorem jp347 : Jp E K G 347 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp348 : Jp E K G 348 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp349 : Jp E K G 349 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp350 : Jp E K G 350 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp351 : Jp E K G 351 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp352 : Jp E K G 352 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp353 : Jp E K G 353 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp354 : Jp E K G 354 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp355 : Jp E K G 355 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp356 : Jp E K G 356 l P C N En = (M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0) := rfl
+theorem jp357 : Jp E K G 357 l P C N En = (SD E K G l P C N En) := rfl
+theorem jp358 : Jp E K G 358 l P C N En = (SD E K G l P C N En) := rfl
+theorem jp359 : Jp E K G 359 l P C N En = (SD E K G l P C N En) := rfl
+theorem jp360 : Jp E K G 360 l P C N En = (SD E K G l P C N En ∧ l "nl" = G.nl) := rfl
+theorem jp361 : Jp E K G 361 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
+theorem jp362 : Jp E K G 362 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
+theorem jp363 : Jp E K G 363 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
+theorem jp364 : Jp E K G 364 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
+theorem jp365 : Jp E K G 365 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
+theorem jp366 : Jp E K G 366 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
+theorem jp367 : Jp E K G 367 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
+theorem jp368 : Jp E K G 368 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
+theorem jp369 : Jp E K G 369 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
+theorem jp370 : Jp E K G 370 l P C N En = (Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e) := rfl
+theorem jp371 : Jp E K G 371 l P C N En = (False) := rfl
+theorem jp372 : Jp E K G 372 l P C N En = (Td E K G l P C N En ∧ l "wfdir" = G.dir) := rfl
+theorem jp373 : Jp E K G 373 l P C N En = (Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "pq" = En) := rfl
+theorem jp374 : Jp E K G 374 l P C N En = (Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "pb" = E.g0 "pbyte" (G.p + G.wd.length)) := rfl
+theorem jp375 : Jp E K G 375 l P C N En = (Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ SL G = 1) := rfl
+theorem jp376 : Jp E K G 376 l P C N En = (Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "sl" = SL G) := rfl
+theorem jp377 : Jp E K G 377 l P C N En = (Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ SL G = 0) := rfl
+theorem jp378 : Jp E K G 378 l P C N En = (Td E K G l P C N En ∧ l "wfdir" = G.dir ∧ l "sl" = SL G) := rfl
+theorem jp379 : Jp E K G 379 l P C N En = (Td E K G l P C N En ∧ l "sl" = SL G ∧ D1 G = 0) := rfl
+theorem jp380 : Jp E K G 380 l P C N En = (Td E K G l P C N En ∧ l "sl" = SL G ∧ l "wfdir" = D1 G) := rfl
+theorem jp381 : Jp E K G 381 l P C N En = (Td E K G l P C N En ∧ l "sl" = SL G ∧ l "wfdir" = D1 G) := rfl
+theorem jp382 : Jp E K G 382 l P C N En = (Td E K G l P C N En ∧ l "sl" = SL G ∧ SL G ≠ 0 ∧ D1 G = 0) := rfl
+theorem jp383 : Jp E K G 383 l P C N En = (Tl E K G l P C N En) := rfl
+theorem jp384 : Jp E K G 384 l P C N En = (Tl E K G l P C N En) := rfl
+theorem jp385 : Jp E K G 385 l P C N En = (Tl E K G l P C N En ∧ l "pl" = E.g0 "islnk" (l "w")) := rfl
+theorem jp386 : Jp E K G 386 l P C N En = (Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") = 0) := rfl
+theorem jp387 : Jp E K G 387 l P C N En = (Tf E K G l P C N En) := rfl
+theorem jp388 : Jp E K G 388 l P C N En = (Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0) := rfl
+theorem jp389 : Jp E K G 389 l P C N En = (Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ l "wk" ≠ 3) := rfl
+theorem jp390 : Jp E K G 390 l P C N En = (Tf E K G l P C N En) := rfl
+theorem jp391 : Jp E K G 391 l P C N En = (Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ l "wk" = 3) := rfl
+theorem jp392 : Jp E K G 392 l P C N En = (Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ followsAt K.follow G.rem G.texts) := rfl
+theorem jp393 : Jp E K G 393 l P C N En = (Tf E K G l P C N En) := rfl
+theorem jp394 : Jp E K G 394 l P C N En = (Tl E K G l P C N En ∧ E.g0 "islnk" (l "w") ≠ 0 ∧ ¬ followsAt K.follow G.rem G.texts) := rfl
+theorem jp395 : Jp E K G 395 l P C N En = (Tf E K G l P C N En) := rfl
+theorem jp396 : Jp E K G 396 l P C N En = (Te E K G l P C N En ∧ l "nl" = G.nl) := rfl
+theorem jp397 : Jp E K G 397 l P C N En = (Te E K G l P C N En ∧ l "nl" = G.nl + 1) := rfl
+theorem jp398 : Jp E K G 398 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp399 : Jp E K G 399 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp400 : Jp E K G 400 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp401 : Jp E K G 401 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp402 : Jp E K G 402 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp403 : Jp E K G 403 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp404 : Jp E K G 404 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp405 : Jp E K G 405 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp406 : Jp E K G 406 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp407 : Jp E K G 407 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp408 : Jp E K G 408 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp409 : Jp E K G 409 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp410 : Jp E K G 410 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp411 : Jp E K G 411 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp412 : Jp E K G 412 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp413 : Jp E K G 413 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp414 : Jp E K G 414 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp415 : Jp E K G 415 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp416 : Jp E K G 416 l P C N En = (Fx K l ∧ K.A = .error .loop) := rfl
+theorem jp417 : Jp E K G 417 l P C N En = (Fx K l ∧ K.A = .error .loop ∧ l "r" = 40) := rfl
+theorem jp418 : Jp E K G 418 l P C N En = (False) := rfl
+theorem jp419 : Jp E K G 419 l P C N En = (Te E K G l P C N En ∧ l "nl" = G.nl + 1 ∧ G.nl < 40) := rfl
+theorem jp420 : Jp E K G 420 l P C N En = (False) := rfl
+theorem jp421 : Jp E K G 421 l P C N En = (Te E K G l P C N En ∧ l "nl" = G.nl + 1 ∧ G.nl < 40) := rfl
+theorem jp422 : Jp E K G 422 l P C N En = (Pq0 E K G l) := rfl
+theorem jp423 : Jp E K G 423 l P C N En = (Pq1 E K G l) := rfl
+theorem jp424 : Jp E K G 424 l P C N En = (Pq2 E K G l) := rfl
+theorem jp425 : Jp E K G 425 l P C N En = (Pr E K G l) := rfl
+theorem jp426 : Jp E K G 426 l P C N En = (Be E K G l) := rfl
+theorem jp427 : Jp E K G 427 l P C N En = (False) := rfl
+theorem jp428 : Jp E K G 428 l P C N En = (False) := rfl
+theorem jp429 : Jp E K G 429 l P C N En = (False) := rfl
+theorem jp430 : Jp E K G 430 l P C N En = (False) := rfl
+theorem jp431 : Jp E K G 431 l P C N En = (False) := rfl
+theorem jp432 : Jp E K G 432 l P C N En = (False) := rfl
+theorem jp433 : Jp E K G 433 l P C N En = (False) := rfl
+theorem jp434 : Jp E K G 434 l P C N En = (False) := rfl
+theorem jp435 : Jp E K G 435 l P C N En = (False) := rfl
+theorem jp436 : Jp E K G 436 l P C N En = (False) := rfl
+theorem jp437 : Jp E K G 437 l P C N En = (False) := rfl
+theorem jp438 : Jp E K G 438 l P C N En = (False) := rfl
+theorem jp439 : Jp E K G 439 l P C N En = (False) := rfl
+theorem jp440 : Jp E K G 440 l P C N En = (False) := rfl
+theorem jp441 : Jp E K G 441 l P C N En = (False) := rfl
+theorem jp442 : Jp E K G 442 l P C N En = (B18 E K G l P) := rfl
+theorem jp443 : Jp E K G 443 l P C N En = (B19 E K G l P) := rfl
+theorem jp444 : Jp E K G 444 l P C N En = (B19 E K G l P) := rfl
+theorem jp445 : Jp E K G 445 l P C N En = (B19 E K G l P) := rfl
+theorem jp446 : Jp E K G 446 l P C N En = (B19 E K G l P) := rfl
+theorem jp447 : Jp E K G 447 l P C N En = (B19 E K G l P) := rfl
+theorem jp448 : Jp E K G 448 l P C N En = (B19 E K G l P) := rfl
+theorem jp449 : Jp E K G 449 l P C N En = (B19 E K G l P) := rfl
+theorem jp450 : Jp E K G 450 l P C N En = (B19 E K G l P) := rfl
+theorem jp451 : Jp E K G 451 l P C N En = (B19 E K G l P) := rfl
+theorem jp452 : Jp E K G 452 l P C N En = (B19 E K G l P) := rfl
+theorem jp453 : Jp E K G 453 l P C N En = (B19 E K G l P) := rfl
+theorem jp454 : Jp E K G 454 l P C N En = (B19 E K G l P ∧ l "cur" = K.root) := rfl
+theorem jp455 : Jp E K G 455 l P C N En = (H31 E K G l P) := rfl
+theorem jp456 : Jp E K G 456 l P C N En = (N1 E K G l P) := rfl
+theorem jp457 : Jp E K G 457 l P C N En = (N1 E K G l P) := rfl
+theorem jp458 : Jp E K G 458 l P C N En = (N1 E K G l P) := rfl
+theorem jp459 : Jp E K G 459 l P C N En = (N1 E K G l P) := rfl
+theorem jp460 : Jp E K G 460 l P C N En = (N1 E K G l P) := rfl
+theorem jp461 : Jp E K G 461 l P C N En = (N1 E K G l P) := rfl
+theorem jp462 : Jp E K G 462 l P C N En = (N1 E K G l P) := rfl
+theorem jp463 : Jp E K G 463 l P C N En = (N1 E K G l P) := rfl
+theorem jp464 : Jp E K G 464 l P C N En = (N1 E K G l P) := rfl
+theorem jp465 : Jp E K G 465 l P C N En = (N1 E K G l P) := rfl
+theorem jp466 : Jp E K G 466 l P C N En = (H31 E K G l P) := rfl
+theorem jp467 : Jp E K G 467 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp468 : Jp E K G 468 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp469 : Jp E K G 469 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp470 : Jp E K G 470 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp471 : Jp E K G 471 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp472 : Jp E K G 472 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp473 : Jp E K G 473 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp474 : Jp E K G 474 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp475 : Jp E K G 475 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp476 : Jp E K G 476 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp477 : Jp E K G 477 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp478 : Jp E K G 478 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp479 : Jp E K G 479 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp480 : Jp E K G 480 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp481 : Jp E K G 481 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp482 : Jp E K G 482 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp483 : Jp E K G 483 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp484 : Jp E K G 484 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp485 : Jp E K G 485 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp486 : Jp E K G 486 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp487 : Jp E K G 487 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp488 : Jp E K G 488 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp489 : Jp E K G 489 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp490 : Jp E K G 490 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp491 : Jp E K G 491 l P C N En = (Fx K l ∧ Post K l) := rfl
+theorem jp492 : Jp E K G 492 l P C N En = (Fx K l ∧ Post K l) := rfl
 
 end Files.Walk

@@ -13895,6 +13895,265 @@ the look; the load; the get; the release): 492 instructions, every
 pc from 228 on moved by 14 and from 318 on by 28. No emitted C
 changes: vnode.c prints the call's text, and the body relink gives
 it is not printed.
+u1b3 DONE, 2026-11-16 (commits below): u1b2's NOT PROVED (a) and
+(b), and of (c) the mount table's half. No emitted C changed (`git
+diff` over the emitted .c empty, every "matches" line as before);
+files/walk.lean's program changed, said first to the coordinating
+session.
+(a) THE JOINED PROGRAM. files/walk.lean's readerOf gives the calls
+c = mount_up(m, dir) and c = mount_down(m, w) files/mtabd.lean's
+upS and downS for their bodies, the statements files/mtabd.c is
+printed from, with the lock's specification (absAcquire,
+absRelease) as files/mtabd.lean's own proof has it: 492
+instructions, the walk's end pc 492; the climb's crossing is pcs
+223 to 241 and the descent's 327 to 345. files/walk_same.lean's
+same_text (the program prints as vnode.c does) and walk_calls (the
+calls, each with its binding) are decided again as they were: the
+callee's m, dir and w are the caller's locals, its answer x, and
+its r0, c0, l, me, self and old are no local of the walk's.
+WHAT A READING IS NOW. The walk acts on a reader's answer that
+names a record only through the crossing, which looks at the
+record again under the lock. So: a reader's NULL is a reading, as
+before (mount_rooted_at's at its first call, mount_covering's); a
+reader's record is none; the second look is one, the reader's
+question answered again: in mount_up the record if its root is
+dir now and NULL if not, in mount_down the record if it covers w
+now and NULL if not; and the word the crossing then loads is one,
+as before. The second call of mount_rooted_at, after a crossing,
+is of a vnode Boot says is no mount's root, and its NULL is no
+reading. A crossing refused (the record unmounted, or unmounted
+and used again, since the reader answered) answers NULL, the walk
+goes on with no mount there as vnode.c does, and the theorem
+promises it the answer of every world in which there is none:
+before, the model crossed through whatever the word held and the
+promise was empty there.
+THE THEOREMS, their statements as they were but for the end's pc
+(464 is 492 in each `hend`) and for what `reading`, `At` and
+EnvStep are: walk_arrives, walk_arrives_names (files/walk_inv.lean,
+the table that does not change), walk_arrives_tab and
+walk_arrives_boot (files/mtab_boot.lean), walk_arrives_env
+(files/walk_env.lean), rooted_inst, covering_inst,
+walk_arrives_mounts and walk_arrives_tab_of_env
+(files/walk_inst.lean), parent_arrives and parent_arrives_tab
+(files/parent_inv.lean; files/parent.lean's two statements).
+Stronger in two ways: the readings above; and EnvStep, the
+environment's step, may now change any word outside the walk's
+footprint (the counts, the lock's owner word, a filesystem's own),
+not the records' two words alone, which is what lets a program be
+the environment. `At`, the instants of a reading: a reader's NULL,
+an instant of its call at which the table answered NULL (as
+before); the second look in mount_up, its own instant (the record
+in hand is dir's mnt, which nothing writes: files/walk_inst.lean's
+prov); the second look in mount_down, an instant no later than it
+at which the table's answer is the look's: the record, the one
+that covers w then (Hist's uq), or NULL at an instant since the
+reader's at which nothing covered w (Hist's between: a covered
+word goes to NULL before another record takes the vnode).
+HOW, and what it cost. No step of files/walk_own.lean was proved
+again by hand: walk_custom.py's tables moved by a script (228 on by
+14, 318 on by 28) and gained the crossings' rows; the lock's
+eighteen instructions a crossing and the rest of the new pcs close
+by the default tactics, and the two second looks' loads (233, 337)
+are stepped by the layers, each with what the look answers as a
+hypothesis (files/walk_inv.lean, nx233 and nx337): the table that
+does not change gives it from the table (see233, see337: the look
+passes), files/walk_env.lean from the reading the world sees. Kc,
+one call's constants, has one field more (fix: the table is the
+world's for the whole walk, so a reader's record is the world's
+answer at once; false beside an environment, where the predicates
+between a reader's return and the look claim nothing of the
+world). New predicates: U222, Um, Ul, Ux, Uq, Mb, M0, Mm, Ml, Mx
+(files/walk_j.lean), eleven lemmas (files/walk_facts.lean).
+files/walk_inst.lean: prov, where the record in hand came from,
+carried from the reader's return to the look over the lock's
+instructions by one decided table of the program (flow_ok: every
+way into those pcs).
+(b) THE TWO PROGRAMS IN ONE RUN (files/mtabd_free.lean,
+files/walk_run.lean; both new, proof only). IsRunC: at each
+instant a CPU of Wk takes a step of files/walk.lean's program, or
+another CPU a step of files/mtabd.lean's (a mount, an unmount, a
+crossing, its test's vnode traffic), over one memory.
+- run_hide: a mounter's step is EnvStep, the walk's environment's
+  step: it writes no word of the walk's footprint but the records'
+  two (mt_keeps, decided of files/mtabd.lean's program). u1b2's (b)
+  first half.
+- Inv0_step (files/mtabd_free.lean): files/mtabd_inv.lean's Inv
+  less the count's equation is kept by every step of
+  files/mtabd.lean's program from any state it holds of, whatever
+  the counts are. This is what the composition needed and what I
+  told the coordinating session I expected to cost a second proof
+  of that program: Inv has the count's equation in it, a walker
+  takes and puts references that equation knows nothing of, and
+  files/walk.lean has no count theorem (u1b2's (d)). It cost no
+  instruction argued again. No clause of the rest reads a count
+  (CpuOK's 55 have none), so: the same state with counts that
+  satisfy the equation put in memory has Inv; Inv_step applies to
+  it; and its step differs from the real one's only in the two
+  count words and, where the instruction reads a count, in the
+  local the count is read into (ok, ov, sn, e, _), which no clause
+  reads at the pc after (decided: cnt_tab). 2.7 s to check.
+- InvC and invc_run (files/walk_run.lean): the composed invariant:
+  Inv0 of the mounting CPUs (a walker's CPU seen as no CPU of that
+  program), and each walker's lock facts (WL: the lock's index, its
+  thread, and the owner word its own from the compare-and-swap
+  that took the lock to the exchange that gives it up). A walker
+  writes none of the words Inv0 reads but the owner word, and that
+  only as the lock allows: its compare-and-swap succeeds only on
+  an owner word of zero, which no holder has, and its exchange is
+  of a word that is its own, so no mounter holds then. WL's step
+  is one decided table of the walk's program (lock_ok) and five
+  cases.
+- run_histC: the covered words of a composed run are Hist. u1b2's
+  (b) second half: Hist is no hypothesis.
+- walk_arrives_run, parent_arrives_run: walk_arrives_mounts and
+  parent_arrives of a composed run. Hypotheses beyond the walk's
+  own: the run is IsRunC; the walking CPU is of Wk; InvC of the
+  first state (the mounting CPUs' Inv0: the table boot leaves with
+  each mounter at its first instruction is such a state; `current`
+  names each walker's thread; each walker outside its crossings).
+  Nothing is asked of the environment: it is the program.
+- held_still, cross_still: while a walker is inside its section of
+  the mount lock no step changes a record's word (no walker writes
+  one; a mounter writes one only inside a section, and it is in
+  none). So the second look and the word then loaded are the
+  record's two words at one instant, the release: u1b's "the
+  crossings: at their release, down_sees and up_sees", of the
+  walk's own crossings.
+WHAT A RACING WALK IS PROMISED, in u1b's words, now of the kernel's
+crossings and with the mounts a program. Each question the walk
+asks of the table is answered for the table as it is at one
+instant between the call and the return: the readers by reading
+each changing word once (and at most one record covers a vnode),
+the crossings at their release, under the lock, where the record
+is looked at again; a crossing that finds the record no longer the
+reader's answers that there is no mount, which was true of the
+table at an instant since the reader's. A walk's crossings are at
+different instants: it arrives where the path names in every world
+that agrees with the table at each of its readings, which is the
+table that held if no mount or unmount landed between two of them
+that the walk could tell apart, and need not be otherwise. Not
+"before or after, never a mixture": the mixture exists (u1b's
+/a/a/c/../a), and there nothing is promised. The environment is
+no hypothesis: any number of CPUs mounting and unmounting by
+files/mtabd.c's functions, in any interleaving.
+(c) THAT THE WALK ENDS: what follows, and what does not.
+climb_again_needs_mount (files/walk_run.lean): in a composed run, a
+vnode that a record covers at one instant (what a crossing up
+answered, read under the lock) is no record's root then
+(no_mount_on_root's clause, at that instant); if it is a record's
+root at a later instant (what the climb's next pass needs: its
+second look passes only then), a step between is mount_add's store
+of that root (pc 162: the one instruction that makes a vnode a
+root, mroot_step). So the walk up through the mounts crosses a
+second time in one climb only if a mount landed on the vnode it
+climbed to after it read it covered: for a table that does not
+change the climb is at most one crossing and a NULL, and beside a
+changing one it is held up only while mounts keep landing under
+it, one pass a landing. X17's up_bounded then takes it out of the
+loop within UP_TAIL of its own steps (of vnode.lean's program).
+NOT PROVED, of (c): (1) the count of passes as a theorem of the
+walk's own steps: the theorem above is of the records' words at
+two instants, and that the next pass's dir is the crossing's
+answer is the program's text (pcs 241 and 252), read; (2) a
+crossing's wait for the mount lock: the specification's acquire is
+a loop that a CPU can stay in, and that the lock is handed over is
+the adaptive lock's own (wake_finds_blocked, waiters_flagged), not
+carried by adaptive_spec.lean; (3) the retries of a put's
+compare-and-swap, tried again whenever another CPU moved the
+count; (4) the descent has no loop (one crossing at most a step:
+Boot's flat), and the walk's own loop over components and links is
+bounded by the text (walkT_le, of the function, not the program).
+What the "Kernel entries terminate" row may cite: it now cites
+climb_again_needs_mount beside up_bounded, restated in full, and
+its line on the passes says what is proved (a second crossing
+needs a mount to have landed) and what is not (no count on the
+walk's steps, the lock's wait, the put's retries).
+(d) x86-TSO, not done: what it would take. files/mtabd.lean's
+program has no plain store and its theorems are x86-TSO's as they
+stand. files/walk.lean's has: the stores of the walk state's four
+words (ws_p, ws_comp, ws_len, ws_end: path_begin, path_component,
+walk_pop) and of the two out-words (nmout, nlout), each read back
+by the same CPU and written by no other (hX, hNL: each CPU's walk
+state and out-words its own). The model's two bridges do not reach
+them: ReachT_storeFree is for a program with no plain store, and
+model/DRF.lean's drf_tso for plain stores inside one lock's section
+to words protected by name; the walk's are outside any lock, to
+words private to one CPU by index (its own ws, its caller's two
+out-words). So a TSO form needs a third bridge: a plain store to a
+word that no other CPU loads or stores, the storing CPU's own loads
+forwarded from its buffer, commutes with every other CPU's step, so
+a TSO run's view (memory after every buffer is drained) is an SC
+run; then its hypotheses checked of progL (a decided table: every
+plain store is to F.pr at the CPU's ws or to F.jk at its nmout and
+nlout; hX and hNL are the privacy), and the walk's theorems
+restated over ReachT and an IsRunE with buffers. The lock's
+compare-and-swap and exchange drain the buffer, so a crossing is
+as it is under SC. I judge it a grain of its own, in model/ first
+(the bridge) and then a smaller one here.
+THE ROWS. Guarantees.lean: Names cites walk_arrives_run and
+parent_arrives_run beside the four it had, each restated in full,
+and its trusted line "mount_up and mount_down as walk.lean's one
+load" is gone (the bodies are the functions'; what is trusted
+there now is the adaptive lock behind its specification and that
+`current` names each CPU's thread). Kernel entries terminate: as
+above. files/INVARIANTS.md, "The mount table after boot": the
+walk's guarantees rewritten for the readings, a paragraph for the
+two programs in one run, the stale "Not proved: that the walk's
+theorem holds of a run in which the table changes" taken out;
+README.md's entries for the two new files.
+FINDINGS. (1) No further drift between files/walk.lean's
+transcription and vnode.c in the calls of walk_calls's list (step
+1, above). (2) The mount table's structure never needed the
+count: files/mtabd_inv.lean's CpuOK has no clause that reads one,
+and Inv's equation is used by Inv_step only to keep itself
+(held_pos, where a put must not take a count below zero).
+Inv0_step is therefore of the real system too where a walker's
+count is wrong, which the equation's own theorem could not say.
+(3) files/walk_env.lean's EnvStep was narrower than any program:
+an environment that changes the records' two words and nothing
+else cannot take the lock or a reference. (4) The model's two
+pools differ and it does not matter here: files/mtabd.lean's test
+has records 0..2 and vnodes 1..3, files/walk.lean's table is any
+list; the composed run has files/mtabd.lean's program on its CPUs
+with its bounds and the walk on the others with none, and the
+theorems join through the words (mcov, mroot, owner), not through
+a common pool. (5) For the mutation report (X16): progL's
+instructions 223 to 241 and 327 to 345 are new, every pc after 227
+moved; files/walk_inv.lean's names are as they were with i233,
+i337, nx233, nx337, see233, see337 and cvFind_cov added.
+LEFT. (a) The pass count and the lock's wait, (c)'s (1) to (3).
+(b) u1b2's (d): the count a walker holds; with it, vnode_count of
+the composed run (Inv0 is Inv less that equation, by design). (c)
+x86-TSO, above. (d) g6b's interpreter of progL meets the moved pcs
+and the lock's instructions. (e) A boot line or selftest that
+counts refused crossings (mount_selftest's walkers cross a mount
+that comes and goes; a refusal is not told from a NULL today).
+BUILD TIMES (this container, four cores, LEAN_THREADS 2; lake's
+figures where a module is named, wall time where a build is).
+Before, the family built alone from a tree without it: walk 3.0 s,
+walk_j 1.0 s, walk_jp 9.4 s, walk_facts 4.8 s, walk_own 35 s,
+walk_inv 8.2 s, mtab_boot 1.3 s, walk_env 15 s, walk_inst 26 s,
+parent 0.3 s, parent_inv 19 s, walk_same 2.3 s; with mtabd's
+family and vnode's under it, 7 minutes 15 s of wall time. After:
+walk to walk_own together 30 s of wall time (the five were not
+timed apart), walk_inv 5 s of wall time, walk_env 14 s, walk_inst
+40 s beside another build and 37 s alone (prov and its decided
+table are the difference), parent 0.4 s, parent_inv 23 s,
+mtabd_free 5.2 s, walk_run 30 s, Guarantees as before. A clean
+make of the tree was not timed whole: the first ran two hours
+beside this work and was stopped before its last step; the gate's
+make on its cache, 19 minutes.
+THE GATE, as it was run (on the tree rebased onto main at the time,
+G8n's 3073350 under it). `make`: no warning, 79 "matches" lines, no
+emitted .c changed (`git status` clean of them). test/boot/run.sh:
+PASS. test/diff/run.sh: 33 of 34 programs agree; t_bigroexec alone
+differs, "linux printed nothing", as on main itself since the
+busybox rebuild (the coordinating session's notice: the harness,
+its mend w2b's); counted as passed on that word. The first Guarantees
+build of the gate failed on a list's bracket of mine in the Names
+row and was mended before the run that counts.
+Commits: the two notes (taken; the crossing as the C has it), the
+landing, and this section's.
 (u1c, larger model; from u1a's cut; taken, 2026-11-16)
 u1c DONE, 2026-11-16 (commits below). /dev/fuse and the kernel's
 side of a FUSE request, with no filesystem attached: the queue

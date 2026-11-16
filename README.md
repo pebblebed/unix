@@ -1473,7 +1473,9 @@ Map of the source tree:
                          CPU that runs it among others;
                          walk_env.lean (proof-only) the same walk
                          beside mounts and unmounts (an environment
-                         that changes the records' words): it
+                         that changes the records' words), its
+                         crossings mtabd.lean's mount_up and
+                         mount_down: it
                          arrives where the path names in every
                          world that answers its questions of the
                          table as it was answered
@@ -1500,7 +1502,19 @@ Map of the source tree:
                          the directory ParentOf names with the
                          last component's address and length
                          stored (parent_arrives, beside mounts;
-                         parent_arrives_tab)
+                         parent_arrives_tab); walk_run.lean
+                         (proof-only) the walk and mtabd.lean's
+                         program in one run: a mounter's step is
+                         the walk's environment's, the covered
+                         words' history is proved of the run, and
+                         walk_arrives_mounts and parent_arrives
+                         hold of it with no hypothesis on the
+                         environment (walk_arrives_run,
+                         parent_arrives_run); under the mount lock
+                         a crossing's two words are one table's
+                         (cross_still); a second crossing in one
+                         climb needs a mount to have landed
+                         (climb_again_needs_mount)
       path.c             generated
       pack.lean          where the core writes kernel memory at an
                          offset it computes: dirent_pack (a directory
@@ -1538,7 +1552,10 @@ Map of the source tree:
                          say of a run, under x86-TSO too;
                          mtabd_lin.lean (proof-only) the unlocked
                          reader's answer is the table's at one
-                         instant;
+                         instant; mtabd_free.lean (proof-only)
+                         the table's invariant less the count's
+                         equation is kept by every step whatever
+                         the counts are (Inv0_step);
                          mtabd_gen.lean prints mtabd.c; mtab_sim.py
                          the design on executions, mtabd_sim.py the
                          program with the invariant's clauses

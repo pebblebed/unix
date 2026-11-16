@@ -2,7 +2,9 @@
 # The tables of files/walk_regen.py, by pc of files/walk.lean's
 # `progL` (python3 files/walk_regen.py listing): RANGES, the predicate
 # at each pc (inclusive ranges; a pc in none has False); ENTRIES, the
-# readers' first pcs, stepped by files/alone.lean; CUSTOM, the steps
+# readers' first pcs, stepped by files/alone.lean, and the two
+# second looks' loads (233, 337), stepped by the layer that knows
+# what the look answers; CUSTOM, the steps
 # the default tactics do not close, each the tactic after `wopen'`:
 # `hJ` is the predicate at the pc, the goal is the predicate after the
 # instruction, and `@J` stands for the `jp` lemmas of the pcs it can
@@ -66,76 +68,84 @@ RANGES = [
     (212, 212, f"Sc {A} ∧ l \"w\" = G.cur ∧ ST E K G = .ok G.cur ∧ l \"r\" = 0"),
     (214, 214, f"Sn {A} ∧ l \"dir\" = G.cur ∧ l \"sk\" = SK E K G ∧ l \"sk\" ≠ 0 ∧ l \"sk\" ≠ 1"),
     (215, 215, f"Uc {A} ∧ l \"dir\" = G.cur"),
-    (222, 222, f"Uc {A} ∧ ((l \"dir\" = G.cur ∧ l \"m\" = E.ra G.cur) ∨ (l \"dir\" = Dd E G ∧ l \"m\" = 0))"),
-    (223, 223, f"U161 {A}"),
-    (224, 227, f"U161 {A} ∧ l \"x\" = E.g0 \"mcov\" (l \"m\")"),
-    (228, 228, f"U161 {A} ∧ l \"c\" = E.g0 \"mcov\" (l \"m\")"),
-    (229, 238, f"U161 {A} ∧ l \"c\" = E.g0 \"mcov\" (l \"m\") ∧ l \"c\" ≠ 0"),
-    (239, 239, f"Uc {A} ∧ l \"dir\" = Dd E G ∧ E.ra (Dd E G) = 0"),
-    (246, 246, f"Uc {A} ∧ l \"dir\" = Dd E G ∧ l \"m\" = 0"),
-    (247, 247, f"U161 {A} ∧ l \"c\" = E.g0 \"mcov\" (l \"m\") ∧ l \"c\" = 0"),
-    (248, 248, f"Uc {A} ∧ l \"dir\" = Dd E G ∧ l \"m\" = 0"),
-    (249, 249, f"Uc {A} ∧ l \"dir\" = Dd E G"),
-    (250, 250, f"Lc {A} ∧ l \"dir\" = Dd E G"),
-    (283, 283, f"L183 {A}"),
-    (284, 285, f"L183 {A} ∧ l \"w\" ≠ 0"),
-    (286, 286, f"L183 {A} ∧ l \"w\" ≠ 0 ∧ l \"r\" = 0"),
-    (287, 287, f"L183 {A} ∧ l \"w\" = 0"),
-    (288, 297, f"L183 {A} ∧ ((l \"w\" ≠ 0 ∧ l \"r\" = 0) ∨ (l \"w\" = 0 ∧ l \"r\" = 2))"),
-    (298, 298, f"L183 {A} ∧ l \"w\" = 0 ∧ l \"r\" = 2"),
+    (222, 222, f"U222 {A}"),
+    (223, 232, f"Um {A}"),
+    (233, 233, f"Um {A} ∧ l \"x\" = 0"),
+    (234, 234, f"Ul {A}"),
+    (235, 235, f"U161 {A}"),
+    (236, 239, f"U161 {A} ∧ l \"x\" = E.g0 \"mcov\" (l \"m\")"),
+    (240, 241, f"Ux {A} (l \"x\")"),
+    (242, 242, f"Ux {A} (l \"c\")"),
+    (243, 252, f"U161 {A} ∧ l \"c\" = E.g0 \"mcov\" (l \"m\") ∧ l \"c\" ≠ 0"),
+    (253, 253, f"Uc {A} ∧ l \"dir\" = Dd E G ∧ E.ra (Dd E G) = 0"),
+    (260, 260, f"Uq {A}"),
+    (261, 261, f"Ux {A} (l \"c\") ∧ l \"c\" = 0"),
+    (262, 262, f"Uq {A}"),
+    (263, 263, f"Uc {A} ∧ l \"dir\" = Dd E G"),
+    (264, 264, f"Lc {A} ∧ l \"dir\" = Dd E G"),
+    (297, 297, f"L183 {A}"),
+    (298, 299, f"L183 {A} ∧ l \"w\" ≠ 0"),
     (300, 300, f"L183 {A} ∧ l \"w\" ≠ 0 ∧ l \"r\" = 0"),
-    (301, 301, f"L183 {A} ∧ l \"w\" ≠ 0 ∧ l \"r\" = 0 ∧ l \"v\" = l \"w\""),
-    (312, 312, f"M201 {A}"),
-    (313, 313, f"M201 {A} ∧ l \"m\" ≠ 0"),
-    (314, 317, f"M201 {A} ∧ l \"m\" ≠ 0 ∧ l \"x\" = E.g0 \"mroot\" (l \"m\")"),
-    (318, 318, f"M201 {A} ∧ l \"m\" ≠ 0 ∧ l \"c\" = E.g0 \"mroot\" (l \"m\")"),
-    (319, 328, f"M201 {A} ∧ l \"m\" ≠ 0 ∧ l \"c\" = E.g0 \"mroot\" (l \"m\") ∧ l \"c\" ≠ 0"),
-    (329, 331, f"SD {A}"),
-    (332, 332, f"SD {A} ∧ l \"nl\" = G.nl"),
-    (333, 342, "Fx K l ∧ ∃ e, K.A = .error e ∧ l \"r\" = code e"),
-    (344, 344, f"Td {A} ∧ l \"wfdir\" = G.dir"),
-    (345, 345, f"Td {A} ∧ l \"wfdir\" = G.dir ∧ l \"pq\" = En"),
-    (346, 346, f"Td {A} ∧ l \"wfdir\" = G.dir ∧ l \"pb\" = E.g0 \"pbyte\" (G.p + G.wd.length)"),
-    (347, 347, f"Td {A} ∧ l \"wfdir\" = G.dir ∧ SL G = 1"),
-    (348, 348, f"Td {A} ∧ l \"wfdir\" = G.dir ∧ l \"sl\" = SL G"),
-    (349, 349, f"Td {A} ∧ l \"wfdir\" = G.dir ∧ SL G = 0"),
-    (350, 350, f"Td {A} ∧ l \"wfdir\" = G.dir ∧ l \"sl\" = SL G"),
-    (351, 351, f"Td {A} ∧ l \"sl\" = SL G ∧ D1 G = 0"),
-    (352, 353, f"Td {A} ∧ l \"sl\" = SL G ∧ l \"wfdir\" = D1 G"),
-    (354, 354, f"Td {A} ∧ l \"sl\" = SL G ∧ SL G ≠ 0 ∧ D1 G = 0"),
-    (355, 356, f"Tl {A}"),
-    (357, 357, f"Tl {A} ∧ l \"pl\" = E.g0 \"islnk\" (l \"w\")"),
-    (358, 358, f"Tl {A} ∧ E.g0 \"islnk\" (l \"w\") = 0"),
-    (359, 359, f"Tf {A}"),
-    (360, 360, f"Tl {A} ∧ E.g0 \"islnk\" (l \"w\") ≠ 0"),
-    (361, 361, f"Tl {A} ∧ E.g0 \"islnk\" (l \"w\") ≠ 0 ∧ l \"wk\" ≠ 3"),
-    (362, 362, f"Tf {A}"),
-    (363, 363, f"Tl {A} ∧ E.g0 \"islnk\" (l \"w\") ≠ 0 ∧ l \"wk\" = 3"),
-    (364, 364, f"Tl {A} ∧ E.g0 \"islnk\" (l \"w\") ≠ 0 ∧ followsAt K.follow G.rem G.texts"),
-    (365, 365, f"Tf {A}"),
-    (366, 366, f"Tl {A} ∧ E.g0 \"islnk\" (l \"w\") ≠ 0 ∧ ¬ followsAt K.follow G.rem G.texts"),
-    (367, 367, f"Tf {A}"),
-    (368, 368, f"Te {A} ∧ l \"nl\" = G.nl"),
-    (369, 369, f"Te {A} ∧ l \"nl\" = G.nl + 1"),
-    (370, 388, "Fx K l ∧ K.A = .error .loop"),
-    (389, 389, "Fx K l ∧ K.A = .error .loop ∧ l \"r\" = 40"),
-    (391, 391, f"Te {A} ∧ l \"nl\" = G.nl + 1 ∧ G.nl < 40"),
-    (393, 393, f"Te {A} ∧ l \"nl\" = G.nl + 1 ∧ G.nl < 40"),
-    (394, 394, "Pq0 E K G l"),
-    (395, 395, "Pq1 E K G l"),
-    (396, 396, "Pq2 E K G l"),
-    (397, 397, "Pr E K G l"),
-    (398, 398, "Be E K G l"),
-    (414, 414, "B18 E K G l P"),
-    (415, 425, "B19 E K G l P"),
-    (426, 426, "B19 E K G l P ∧ l \"cur\" = K.root"),
-    (427, 427, "H31 E K G l P"),
-    (428, 437, "N1 E K G l P"),
-    (438, 438, "H31 E K G l P"),
-    (439, 464, "Fx K l ∧ Post K l"),
+    (301, 301, f"L183 {A} ∧ l \"w\" = 0"),
+    (302, 311, f"L183 {A} ∧ ((l \"w\" ≠ 0 ∧ l \"r\" = 0) ∨ (l \"w\" = 0 ∧ l \"r\" = 2))"),
+    (312, 312, f"L183 {A} ∧ l \"w\" = 0 ∧ l \"r\" = 2"),
+    (314, 314, f"L183 {A} ∧ l \"w\" ≠ 0 ∧ l \"r\" = 0"),
+    (315, 315, f"L183 {A} ∧ l \"w\" ≠ 0 ∧ l \"r\" = 0 ∧ l \"v\" = l \"w\""),
+    (326, 326, f"M0 {A}"),
+    (327, 336, f"Mm {A}"),
+    (337, 337, f"Mm {A} ∧ l \"x\" = 0"),
+    (338, 338, f"Ml {A}"),
+    (339, 339, f"M201 {A} ∧ l \"m\" ≠ 0"),
+    (340, 343, f"M201 {A} ∧ l \"m\" ≠ 0 ∧ l \"x\" = E.g0 \"mroot\" (l \"m\")"),
+    (344, 345, f"Mx {A} (l \"x\")"),
+    (346, 346, f"Mx {A} (l \"c\")"),
+    (347, 356, f"M201 {A} ∧ l \"m\" ≠ 0 ∧ l \"c\" = E.g0 \"mroot\" (l \"m\") ∧ l \"c\" ≠ 0"),
+    (357, 359, f"SD {A}"),
+    (360, 360, f"SD {A} ∧ l \"nl\" = G.nl"),
+    (361, 370, "Fx K l ∧ ∃ e, K.A = .error e ∧ l \"r\" = code e"),
+    (372, 372, f"Td {A} ∧ l \"wfdir\" = G.dir"),
+    (373, 373, f"Td {A} ∧ l \"wfdir\" = G.dir ∧ l \"pq\" = En"),
+    (374, 374, f"Td {A} ∧ l \"wfdir\" = G.dir ∧ l \"pb\" = E.g0 \"pbyte\" (G.p + G.wd.length)"),
+    (375, 375, f"Td {A} ∧ l \"wfdir\" = G.dir ∧ SL G = 1"),
+    (376, 376, f"Td {A} ∧ l \"wfdir\" = G.dir ∧ l \"sl\" = SL G"),
+    (377, 377, f"Td {A} ∧ l \"wfdir\" = G.dir ∧ SL G = 0"),
+    (378, 378, f"Td {A} ∧ l \"wfdir\" = G.dir ∧ l \"sl\" = SL G"),
+    (379, 379, f"Td {A} ∧ l \"sl\" = SL G ∧ D1 G = 0"),
+    (380, 381, f"Td {A} ∧ l \"sl\" = SL G ∧ l \"wfdir\" = D1 G"),
+    (382, 382, f"Td {A} ∧ l \"sl\" = SL G ∧ SL G ≠ 0 ∧ D1 G = 0"),
+    (383, 384, f"Tl {A}"),
+    (385, 385, f"Tl {A} ∧ l \"pl\" = E.g0 \"islnk\" (l \"w\")"),
+    (386, 386, f"Tl {A} ∧ E.g0 \"islnk\" (l \"w\") = 0"),
+    (387, 387, f"Tf {A}"),
+    (388, 388, f"Tl {A} ∧ E.g0 \"islnk\" (l \"w\") ≠ 0"),
+    (389, 389, f"Tl {A} ∧ E.g0 \"islnk\" (l \"w\") ≠ 0 ∧ l \"wk\" ≠ 3"),
+    (390, 390, f"Tf {A}"),
+    (391, 391, f"Tl {A} ∧ E.g0 \"islnk\" (l \"w\") ≠ 0 ∧ l \"wk\" = 3"),
+    (392, 392, f"Tl {A} ∧ E.g0 \"islnk\" (l \"w\") ≠ 0 ∧ followsAt K.follow G.rem G.texts"),
+    (393, 393, f"Tf {A}"),
+    (394, 394, f"Tl {A} ∧ E.g0 \"islnk\" (l \"w\") ≠ 0 ∧ ¬ followsAt K.follow G.rem G.texts"),
+    (395, 395, f"Tf {A}"),
+    (396, 396, f"Te {A} ∧ l \"nl\" = G.nl"),
+    (397, 397, f"Te {A} ∧ l \"nl\" = G.nl + 1"),
+    (398, 416, "Fx K l ∧ K.A = .error .loop"),
+    (417, 417, "Fx K l ∧ K.A = .error .loop ∧ l \"r\" = 40"),
+    (419, 419, f"Te {A} ∧ l \"nl\" = G.nl + 1 ∧ G.nl < 40"),
+    (421, 421, f"Te {A} ∧ l \"nl\" = G.nl + 1 ∧ G.nl < 40"),
+    (422, 422, "Pq0 E K G l"),
+    (423, 423, "Pq1 E K G l"),
+    (424, 424, "Pq2 E K G l"),
+    (425, 425, "Pr E K G l"),
+    (426, 426, "Be E K G l"),
+    (442, 442, "B18 E K G l P"),
+    (443, 453, "B19 E K G l P"),
+    (454, 454, "B19 E K G l P ∧ l \"cur\" = K.root"),
+    (455, 455, "H31 E K G l P"),
+    (456, 465, "N1 E K G l P"),
+    (466, 466, "H31 E K G l P"),
+    (467, 492, "Fx K l ∧ Post K l"),
 ]
 
-ENTRIES = [6, 36, 170, 215, 239, 250, 301, 398]
+ENTRIES = [6, 36, 170, 215, 233, 253, 264, 315, 337, 426]
 
 
 def jmp(body, G="G"):
@@ -203,87 +213,88 @@ CUSTOM.update({
             "have h3 := sk_three (by rw [← hJ.2.2.1]; exact hJ.2.2.2.1) (by rw [← hJ.2.2.1]; exact hJ.2.2.2.2) "
             "(by rw [← hJ.2.2.1]; exact h)\n    "
             + jmp("⟨⟨hJ.1, h3.1, h3.2.1, fun e => h3.2.2 e.1⟩, by rw [hJ.2.1, dd_name h3.2.2]⟩")),
-    222: br("have hd : c.l \"dir\" = G.cur ∧ c.l \"m\" = E.ra G.cur := by\n      rcases hJ.2 with h' | h'\n"
-            "      · exact h'\n      · exact absurd h'.2 h\n    " + jmp("⟨hJ.1, hd.1, hd.2, h⟩"),
-            jmp("⟨hJ.1, u160_out hJ.2 h⟩")),
-    228: br(jmp("⟨hJ.1, hJ.2, h⟩"), jmp("⟨hJ.1, hJ.2, h⟩")),
-    238: ("have hm := hJ.1.2.2.1\n  have hc := hJ.2.1\n  have hc0 := hJ.2.2\n  rw [hm] at hc; rw [hc] at hc0\n"
+    # the climb: the record in hand, the second look under the lock
+    # (PLAN.md, u1b3); 233 is the look's load, stepped by the layers
+    222: br(jmp("u222_in hJ h"), jmp("⟨hJ.1, u222_out hJ h⟩")),
+    234: br(jmp("ul_yes hJ h"), jmp("ul_no hJ h")),
+    239: jmp(".inl hJ"),
+    242: br(jmp("ux_some hJ h"), jmp("⟨hJ, h⟩")),
+    252: ("have hm := hJ.1.2.2.1\n  have hc := hJ.2.1\n  have hc0 := hJ.2.2\n  rw [hm] at hc; rw [hc] at hc0\n"
           "  have h1 := dd_up (E := E) hJ.1.1.2.2.1 (by rw [← hm]; exact hJ.1.2.2.2) hc0\n"
           "  have h2 := up_flat hB (by rw [← hm]; exact hJ.1.2.2.2) hc0\n"
           "  refine ⟨G, ?_⟩; simp only [@J]\n"
           "  exact ⟨uc_upd hJ.1.1 \"dir\" _ (by decide), by simp [upd_apply, Expr.eval, hc, h1], "
           "by rw [h1]; exact h2⟩"),
-    247: ("have hm := hJ.1.2.2.1\n  have hc := hJ.2.1\n  rw [hJ.2.2, hm] at hc\n"
-          "  have h1 := dd_none (E := E) (G := G) hc.symm\n"
-          "  refine ⟨G, ?_⟩; simp only [@J]\n"
-          "  exact ⟨uc_upd hJ.1.1 \"m\" _ (by decide), by rw [h1]; simpa [upd_apply] using hJ.1.2.1, "
-          "by simp [upd_apply, Expr.eval]⟩"),
-    249: ("have h1 : G.wd ≠ DOT := by rw [hJ.1.2.2.1]; decide\n"
+    261: jmp("ux_zero hJ.1 hJ.2"),
+    262: jmp("uq_222 hJ"),
+    263: ("have h1 : G.wd ≠ DOT := by rw [hJ.1.2.2.1]; decide\n"
           "  " + jmp("⟨⟨hJ.1.1, hJ.1.2.1, h1, fun e => hJ.1.2.2.2 e.2⟩, hJ.2⟩")),
-    285: setl("⟨l183_upd hJ.1 \"r\" _ (by decide) (by decide), by simpa [upd_apply] using hJ.2, "
+    299: setl("⟨l183_upd hJ.1 \"r\" _ (by decide) (by decide), by simpa [upd_apply] using hJ.2, "
               "by simp [upd_apply, Expr.eval]⟩"),
-    286: jmp("⟨hJ.1, .inl hJ.2⟩"),
-    287: setl("⟨l183_upd hJ.1 \"r\" _ (by decide) (by decide), "
+    300: jmp("⟨hJ.1, .inl hJ.2⟩"),
+    301: setl("⟨l183_upd hJ.1 \"r\" _ (by decide) (by decide), "
               ".inr ⟨by simpa [upd_apply] using hJ.2, by simp [upd_apply, Expr.eval]⟩⟩"),
-    297: br(jmp("⟨hJ.1, hJ.2.resolve_left (fun h' => h h'.2)⟩"),
+    311: br(jmp("⟨hJ.1, hJ.2.resolve_left (fun h' => h h'.2)⟩"),
             jmp("⟨hJ.1, hJ.2.resolve_right (fun h' => by have := h'.2; omega)⟩")),
-    298: jmp("⟨hJ.1.1.1.1, .inr ⟨.fs 2, l183_fail hJ.1 hJ.2.1, by simp [code, hJ.2.2], by omega⟩⟩"),
-    312: br(DEF, jmp("m201_none hJ h")),
-    318: br(jmp("⟨hJ.1, hJ.2.1, hJ.2.2, h⟩"), jmp("m201_zero hJ.1 (by rw [← hJ.2.2]; exact h)")),
-    328: ("have h1 := m201_cross hJ.1 hJ.2.1 (by rw [← hJ.2.2.1]; exact hJ.2.2.2)\n"
+    312: jmp("⟨hJ.1.1.1.1, .inr ⟨.fs 2, l183_fail hJ.1 hJ.2.1, by simp [code, hJ.2.2], by omega⟩⟩"),
+    326: br(jmp("m0_in hJ h"), jmp("m0_none hJ h")),
+    338: br(jmp("ml_yes hJ h"), jmp("ml_no hJ h")),
+    343: jmp(".inl hJ"),
+    346: br(jmp("mx_some hJ h"), jmp("mx_zero hJ h")),
+    356: ("have h1 := m201_cross hJ.1 hJ.2.1 (by rw [← hJ.2.2.1]; exact hJ.2.2.2)\n"
           "  rw [← hJ.2.2.1] at h1\n  have h2 := hJ.1.1\n  have h3 := hJ.1.2.1\n  "
           + setl("⟨sc_upd h2 \"w\" _ (by decide), .inl ⟨by simpa [upd_apply, Expr.eval] using h1, "
                  "by simpa [upd_apply] using h3⟩⟩")),
     # after the step
-    331: jmp("sd_nl hJ"),
-    332: br(jmp("⟨sd_fx hJ.1, sd_err hJ.1 h⟩"), jmp("sd_t hJ.1 h hJ.2")),
-    342: "obtain ⟨e, he, hr⟩ := hJ.2\n  " + jmp("⟨hJ.1, post_err he hr⟩"),
-    344: (HX + "(hd_fx hJ.1.1).2.2.1\n  "
+    359: jmp("sd_nl hJ"),
+    360: br(jmp("⟨sd_fx hJ.1, sd_err hJ.1 h⟩"), jmp("sd_t hJ.1 h hJ.2")),
+    370: "obtain ⟨e, he, hr⟩ := hJ.2\n  " + jmp("⟨hJ.1, post_err he hr⟩"),
+    372: (HX + "(hd_fx hJ.1.1).2.2.1\n  "
           + setl("⟨td_upd hJ.1 \"pq\" _ (by decide), by simpa [upd_apply] using hJ.2, "
                  "by simp [upd_apply, Ref.eval, Ref.at, Expr.eval, hx]⟩")),
-    345: ("have hE := hJ.1.2.1.2.2.2.2.2.1\n  "
+    373: ("have hE := hJ.1.2.1.2.2.2.2.2.1\n  "
           + setl("⟨td_upd hJ.1 \"pb\" _ (by decide), by simpa [upd_apply] using hJ.2.1, "
                  "by simp [upd_apply, Ref.eval, Ref.at, Expr.eval, hJ.2.2, hE, hro.1]⟩")),
-    346: br(jmp("⟨hJ.1, hJ.2.1, sl_one hJ.1 h.1 (by rw [← hJ.2.2]; exact h.2)⟩"),
+    374: br(jmp("⟨hJ.1, hJ.2.1, sl_one hJ.1 h.1 (by rw [← hJ.2.2]; exact h.2)⟩"),
             jmp("⟨hJ.1, hJ.2.1, sl_zero hJ.1 (by rw [← hJ.2.2]; exact h)⟩")),
-    347: setl("⟨td_upd hJ.1 \"sl\" _ (by decide), by simpa [upd_apply] using hJ.2.1, "
+    375: setl("⟨td_upd hJ.1 \"sl\" _ (by decide), by simpa [upd_apply] using hJ.2.1, "
               "by simp [upd_apply, Expr.eval, hJ.2.2]⟩"),
-    349: setl("⟨td_upd hJ.1 \"sl\" _ (by decide), by simpa [upd_apply] using hJ.2.1, "
+    377: setl("⟨td_upd hJ.1 \"sl\" _ (by decide), by simpa [upd_apply] using hJ.2.1, "
               "by simp [upd_apply, Expr.eval, hJ.2.2]⟩"),
-    350: br(jmp("⟨hJ.1, hJ.2.2, d1_zero hJ.1 hJ.2.1 ⟨h.1, of_decide_eq_true h.2⟩⟩"),
+    378: br(jmp("⟨hJ.1, hJ.2.2, d1_zero hJ.1 hJ.2.1 ⟨h.1, of_decide_eq_true h.2⟩⟩"),
             jmp("⟨hJ.1, hJ.2.2, d1_same hJ.1 hJ.2.1 (fun x => h ⟨x.1, decide_eq_true x.2⟩)⟩")),
-    351: setl("⟨td_upd hJ.1 \"wfdir\" _ (by decide), by simpa [upd_apply] using hJ.2.1, "
+    379: setl("⟨td_upd hJ.1 \"wfdir\" _ (by decide), by simpa [upd_apply] using hJ.2.1, "
               "by simp [upd_apply, Expr.eval, hJ.2.2]⟩"),
-    353: br(jmp("⟨hJ.1, hJ.2.1, by rw [← hJ.2.1]; exact h.1, by rw [← hJ.2.2]; exact h.2⟩"),
+    381: br(jmp("⟨hJ.1, hJ.2.1, by rw [← hJ.2.1]; exact h.1, by rw [← hJ.2.2]; exact h.2⟩"),
             jmp("⟨hJ.1, hJ.2.1, da_keep hJ.2.1 hJ.2.2 h⟩")),
-    354: setl("⟨td_upd hJ.1 \"wfdir\" _ (by decide), by simpa [upd_apply] using hJ.2.1, "
+    382: setl("⟨td_upd hJ.1 \"wfdir\" _ (by decide), by simpa [upd_apply] using hJ.2.1, "
               "by simpa [upd_apply, Expr.eval] using da_set hJ.1 hJ.2.2.1 hJ.2.2.2⟩"),
-    356: setl("⟨⟨td_upd hJ.1 \"pl\" _ (by decide), by simpa [upd_apply] using hJ.2.1, "
+    384: setl("⟨⟨td_upd hJ.1 \"pl\" _ (by decide), by simpa [upd_apply] using hJ.2.1, "
               "by simpa [upd_apply] using hJ.2.2⟩, by simp [upd_apply, Ref.eval, Ref.at, Expr.eval, ro_islnk hro]⟩"),
-    357: br(jmp("⟨hJ.1, by rw [← hJ.2]; exact h⟩"), jmp("⟨hJ.1, by rw [← hJ.2]; exact h⟩")),
-    358: jmp("fol_none hJ.1 hJ.2"),
-    360: br(jmp("⟨hJ.1, hJ.2, h⟩"), jmp("⟨hJ.1, hJ.2, h⟩")),
-    361: jmp("fol_yes hJ.1 hJ.2.1 (fa_more hJ.1 hJ.2.2)"),
-    363: br(jmp("⟨hJ.1, hJ.2.1, (fa_iff hJ.1 hJ.2.2).1 h⟩"),
+    385: br(jmp("⟨hJ.1, by rw [← hJ.2]; exact h⟩"), jmp("⟨hJ.1, by rw [← hJ.2]; exact h⟩")),
+    386: jmp("fol_none hJ.1 hJ.2"),
+    388: br(jmp("⟨hJ.1, hJ.2, h⟩"), jmp("⟨hJ.1, hJ.2, h⟩")),
+    389: jmp("fol_yes hJ.1 hJ.2.1 (fa_more hJ.1 hJ.2.2)"),
+    391: br(jmp("⟨hJ.1, hJ.2.1, (fa_iff hJ.1 hJ.2.2).1 h⟩"),
             jmp("⟨hJ.1, hJ.2.1, fun x => h ((fa_iff hJ.1 hJ.2.2).2 x)⟩")),
-    364: jmp("fol_yes hJ.1 hJ.2.1 hJ.2.2"),
-    366: jmp("fol_no hJ.1 hJ.2.2"),
-    367: br(jmp("tf_te hJ h"), jmp("tf_n1 hJ h")),
-    368: jmp("te_nl hJ"),
-    369: br(jmp("⟨hd_fx hJ.1.1, te_loop hJ.1 hJ.2 (of_decide_eq_true h)⟩"),
+    392: jmp("fol_yes hJ.1 hJ.2.1 hJ.2.2"),
+    394: jmp("fol_no hJ.1 hJ.2.2"),
+    395: br(jmp("tf_te hJ h"), jmp("tf_n1 hJ h")),
+    396: jmp("te_nl hJ"),
+    397: br(jmp("⟨hd_fx hJ.1.1, te_loop hJ.1 hJ.2 (of_decide_eq_true h)⟩"),
             jmp("⟨hJ.1, hJ.2, by have := hJ.2; have h' : ¬ 40 < c.l \"nl\" := of_decide_eq_false h; omega⟩")),
-    389: PERR,
-    391: ("split\n  · rename_i h; wcond h; exact absurd (of_decide_eq_true h) (te_depth hJ.1 hJ.2.2)\n"
+    417: PERR,
+    419: ("split\n  · rename_i h; wcond h; exact absurd (of_decide_eq_true h) (te_depth hJ.1 hJ.2.2)\n"
           "  · rename_i h; wcond h; exact ⟨G, by simp only [@J]; exact hJ⟩"),
-    393: (HX + "(hd_fx hJ.1.1).2.2.1\n  have := push_open hW hJ.1 hJ.2.1 hJ.2.2\n"
+    421: (HX + "(hd_fx hJ.1.1).2.2.1\n  have := push_open hW hJ.1 hJ.2.1 hJ.2.2\n"
           "  refine ⟨pushG E G (c.l \"w\") (g \"ws_p\" K.X), ?_⟩; simp only [@J]\n"
           "  simpa [Ref.eval, Ref.at, Expr.eval, hx] using this"),
-    394: jmp("pq_r hJ"),
-    395: jmp("pq_l hJ"),
-    396: jmp("pq_d hJ"),
-    397: ("have := pr_be hJ\n  refine ⟨G, ?_⟩; simp only [@J]\n"
+    422: jmp("pq_r hJ"),
+    423: jmp("pq_l hJ"),
+    424: jmp("pq_d hJ"),
+    425: ("have := pr_be hJ\n  refine ⟨G, ?_⟩; simp only [@J]\n"
           "  simpa [Ref.eval, Ref.at, Expr.eval, ro_vlink hro] using this"),
-    414: br(jmp("b18_abs hJ h"), jmp("b18_head hJ h", GB)),
-    426: jmp("b30_head hJ.1 hJ.2", GR),
-    437: jmp("n1_head hJ", "⟨c.l \"w\", G.rest, g \"ws_p\" K.X, G.stk, G.nl, G.da⟩"),
+    442: br(jmp("b18_abs hJ h"), jmp("b18_head hJ h", GB)),
+    454: jmp("b30_head hJ.1 hJ.2", GR),
+    465: jmp("n1_head hJ", "⟨c.l \"w\", G.rest, g \"ws_p\" K.X, G.stk, G.nl, G.da⟩"),
 })
