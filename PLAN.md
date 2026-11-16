@@ -10366,6 +10366,31 @@ wanted. (3) The longest target: PATH_MAX_KERNEL - 1 (255) where
 Linux allows 4095, refused by mkinitrd.py (recommended: one path
 buffer's bound throughout; syscall/ABI.md says it).
 Commits: ee0670e and dfa1adc (the judge), 6909364 (this survey).
+THE OWNER, 2026-11-16, about 14:30 UTC, on the whiteboard's open
+items (the paragraph below is the earlier word of 04:20). (1) "yes,
+land the hardening for an exiting thread's address space": v7e's
+held change is landed by the session that holds it. (2) "Bring
+address-space switch and eviction within the proof boundary": v7c
+is taken; this is the leave HACKING.md asks for before an edit to
+vm/space.lean, for v7c. m3b (empty page tables freed) waits on the
+same file and goes after v7c; the coordinating session reads the
+word as covering it and has told the owner so. (3) "Yes, optimize
+the first touch to unallocated memory for multithreaded programs":
+m5b is taken. (4) "Switch on priority lending ASAP": what G8g's
+paragraph lists as owed before the switch is all in flight, G8k
+(the bound to MAX_CPUS), G8m (liveness), G8n (item (b), the
+abstract wake and the simulation; one commit that every session
+rebuilds after), G8o (item (c), the scheduler's read of the level);
+the switch is its own grain once those are on main, never ahead of
+them. (5) "Yes, alter thread exit s.t. the interrupts-off proof is
+catalyzed": X12d is taken, the exchange push and nothing else of
+the exit path. (6) The owner's question, "For the network stuff,
+can we just keep the kernel API? socket(2) and all?": answered yes
+in shape, a socket layer in the kernel that holds no protocol and
+forwards each operation to netd as a FUSE file's go to its daemon,
+TCP/IP staying in user space; n2a surveys it (doc/sock-survey.md)
+as n1a and u1a did, no kernel change. The C client library is set
+aside unless the survey says otherwise.
 THE OWNER, 2026-11-16, 04:20 UTC. (1) "yes, we want to do the
 address-space panic fix": 2a61181 stays (v7b's mend, read by the
 owner after the coordinating session's explanation). (2) On the
