@@ -51,6 +51,7 @@ defaultTargets = [
   "fd_gen",
   "pipe_gen",
   "eventfd_gen",
+  "netdev_gen",
   "epoll_gen",
   "fscontext_gen",
   "vnode_gen",
@@ -863,6 +864,10 @@ roots = [
   "files.eventfd",
   "files.eventfd_inv",
   "files.eventfd_gen",
+  "files.netdev",
+  "files.netdev_inv",
+  "files.netdev_step",
+  "files.netdev_gen",
   "files.pipe",
   "files.pipe_gen",
   "files.pipe_bound",
@@ -931,6 +936,11 @@ root = "files.pipe_gen"
 name = "eventfd_gen"
 srcDir = "."
 root = "files.eventfd_gen"
+
+[[lean_exe]]
+name = "netdev_gen"
+srcDir = "."
+root = "files.netdev_gen"
 
 [[lean_exe]]
 name = "epoll_gen"
