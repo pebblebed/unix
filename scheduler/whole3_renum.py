@@ -53,6 +53,9 @@ import sys
 OLD_LEN = 239
 NEW_LEN = 249
 OFF = int(os.environ.get('OFF', '0'))
+# A second, larger offset of the same program's tail (fpu_defer.lean's
+# hook before the switch): for the pcs past the first offset's range.
+OFF2 = int(os.environ.get('OFF2', '0'))
 
 
 def old_to_new(p):
@@ -99,7 +102,8 @@ SPANS = {
 # there 70 stays 70, the remainder's exchange, and is not the list's
 # exchange at 72.
 ENTRY70 = ['scheduler/loop_irq2.lean', 'scheduler/root_live2.lean', 'scheduler/root_fair2.lean',
-           'scheduler/whole2_live_tso.lean']
+           'scheduler/whole2_live_tso.lean', 'scheduler/whole2_qt.lean',
+           'scheduler/whole2_qv.lean', 'scheduler/whole2_qf.lean']
 
 # The same in every file: an abstract pc of scheduler/loop.lean's
 # program (what `phi` maps to, the abstract CPU's pc) and the names
@@ -108,16 +112,25 @@ EVERY = [r'phi (\w+|\([^)]*\)\.pc) (=|≤|≠|<) \d+', r'\d+ (≤|<) phi\b',
          r'\(a\.cpu \w+\)\.pc (=|≤|≠|<) \d+', r'\d+ (≤|<) \(a\.cpu \w+\)\.pc', r'phi_eq_\d+',
          r'phi_tbl\d+', r'ans_\d+']
 
+PHI_VAL = re.compile(r'phi (\w+|\([^)]*\)\.pc) (=|≤|≠|<) \d+|\d+ (≤|<) phi (\w+|\([^)]*\)\.pc)'
+                     r"|p0' := \d+|rm\.φ \d+ = \d+"
+                     r'|\(a\.cpu \w+\)\.pc (=|≤|≠|<) \d+|\d+ (≤|<) \(a\.cpu \w+\)\.pc'
+                     r'|\(a\.ctx \(\(c\.cpu \w+\)\.l "\w+"\)\)\.pc (=|≤|≠|<) \d+'
+                     r'|phi \(\w+\.ctx \(\(\w+\.cpu \w+\)\.l "\w+"\)\)\.pc (=|≤|≠|<) \d+')
 INT = re.compile(r'(?<![0-9.])(?<!x)(\d+)(?![0-9]*\.[0-9])')
 
 
-def map_line(ln, spans=(), entry=False):
+def map_line(ln, spans=(), entry=False, off=None):
+    off = OFF if off is None else off
+
     def f(m):
         v = int(m.group(1))
-        if entry and v - OFF == 70:
+        if entry and v - off == 70:
             return m.group(1)
-        if 70 <= v - OFF <= OLD_LEN:
-            return str(old_to_new(v - OFF) + OFF)
+        if 70 <= v - off <= OLD_LEN:
+            return str(old_to_new(v - off) + off)
+        if off and OFF2 and OLD_LEN < v - off and v - OFF2 <= OLD_LEN:
+            return str(old_to_new(v - OFF2) + OFF2)
         return m.group(1)
     held = []
 
@@ -126,6 +139,12 @@ def map_line(ln, spans=(), entry=False):
         return '\x00%d\x00' % (len(held) - 1)
     for sp in spans:
         ln = sp.sub(hold, ln)
+    if OUTER and off:
+        # the value of an outer program's `phi` is a pc of whole2's
+        def inner(m):
+            held.append(map_line(m.group(0), (), entry, 0))
+            return '\x00%d\x00' % (len(held) - 1)
+        ln = PHI_VAL.sub(inner, ln)
     ln = INT.sub(f, ln)
     while '\x00' in ln:
         ln = re.sub('\x00(\\d+)\x00', lambda m: held[int(m.group(1))], ln)
@@ -137,13 +156,32 @@ RENAME = [('whole2', 'whole3'), ('Whole2', 'Whole3'), ('loop_irq2', 'loop_irq3')
           ('root_fair2', 'root_fair3'), ('loop_tso_sim', 'loop_tso3_sim')]
 
 
+# With `OUTER=1`: a program built over whole2's (arch/x86_64/hal/
+# fpu_loop.lean, fpu_defer.lean, threads/life2.lean and what is proved
+# of them). There `a` is the state of whole2's program and `b` of
+# scheduler/loop.lean's: a line that names `a` or whole2's program and
+# not the outer state `c` has whole2's own pcs (no offset), and only
+# `b`'s are abstract.
+OUTER = os.environ.get('OUTER', '') == '1'
+OUTER_EVERY = [r'\(b\.cpu \w+\)\.pc (=|≤|≠|<) \d+', r'\d+ (≤|<) \(b\.cpu \w+\)\.pc',
+               r'\(b\.ctx [^)]*\)\.pc (=|≤|≠|<) \d+',
+               r'lpc (\w+|\([^)]*\)\.pc) (=|≤|≠|<) \d+', r'\d+ (≤|<) lpc\b',
+               r'Whole2\.phi (\w+|\([^)]*\)\.pc) (=|≤|≠|<) \d+']
+
+
+def outer_off(ln):
+    inner = 'a.cpu' in ln or 'a.ctx' in ln or 'Whole2' in ln
+    return 0 if inner and 'c.cpu' not in ln and 'c.ctx' not in ln else OFF
+
+
 def port(src, dst=None):
     keep = [re.compile(k) for k in KEEP.get(src, [])]
-    spans = [re.compile(k) for k in EVERY + SPANS.get(src, [])]
+    spans = [re.compile(k) for k in (OUTER_EVERY if OUTER else EVERY) + SPANS.get(src, [])]
     out = []
     changed = []
     for i, ln in enumerate(open(src).read().split('\n')):
-        new = ln if any(k.search(ln) for k in keep) else map_line(ln, spans, src in ENTRY70)
+        new = ln if any(k.search(ln) for k in keep) else map_line(
+            ln, spans, src in ENTRY70, outer_off(ln) if OUTER else None)
         if new != ln:
             changed.append((i + 1, ln, new))
         for a, b in RENAME:
