@@ -126,6 +126,20 @@
 # its next instruction). `busy` at 32 was first stated of a lost
 # compare-and-swap only; without the test it held too (a winner owns
 # the lock), and is so stated.
+# Also with `inv`, by pc, the walk's hop (`P:`; concurrency/
+# lendlock_lends.lean): `Hop` (of a record lending to an enrolled
+# thread: the thread is `Direct`, its scan of its counts at or before
+# the level lent, or its level at least as good; or a walker that
+# lent to it there is on its way to raise it, `HopWit`, the thread's
+# count as the walker read it), and the clauses `tScan`, `mlRd`,
+# `e1Rd`, `qRd` and `upL`. Stronger than `J:`, which asks it only of a quiet lock and
+# a thread asleep. Run before they were proved: `20 n=4 inv`, `20
+# n=4 deep inv` and `8 deep inv stall=0.02` pass (2026-11-16). Made
+# to fail with `mut=NAME`, each on `6 n=4 deep inv stall=0.02`:
+# `hopA` (the window from 120), `hopB` (to 211), `hopW` (without the
+# wait for the hop's chain, 168 to 175), `dq78` (`queued` from 77),
+# `e1Rd` (at 177), `upL` (from 184). `hopStale` (a witness whatever its count) is the
+# excuse widened and passes: not evidence.
 # With `view`, at every step: the queue's words and each CPU's
 # tracked locals are those of a state of concurrency/turnstile2.lean's
 # program run beside the listing, two agents to a CPU (`V:`;
@@ -653,13 +667,13 @@ def check_cover(s, n):
     return None
 
 def clearing(c):
-    """lendlock_lends.lean's `clearing`: cleared the owner word, bound
+    """lendlock_busy.lean's `clearing`: cleared the owner word, bound
     for the chain and not yet served."""
     pc = c['pc']
     return pc == 236 or (pc == 237 and c['l'].get('w', 0) != 0) or 240 <= pc <= 247
 
 def un_win(c, b):
-    """lendlock_lends.lean's `unWin`: holds b's chain and has not done
+    """lendlock_busy.lean's `unWin`: holds b's chain and has not done
     what leaves b's record lending."""
     pc = c['pc']; L = lambda x: c['l'].get(x, 0)
     return ((37 <= pc <= 81 and L('l') == b) or
@@ -667,7 +681,7 @@ def un_win(c, b):
             ((248 <= pc <= 317 or 320 <= pc <= 324) and L('l') == b))
 
 def check_lends(s, n):
-    """A lock with sleepers lends (concurrency/lendlock_lends.lean), by pc."""
+    """A lock with sleepers lends (concurrency/lendlock_busy.lean), by pc."""
     g = s['g']; cpus = s['cpu']
     inh = lambda b: g.get(('inh', b), 0)
     own = lambda b: g.get(('owner', b), 0)
@@ -710,6 +724,64 @@ def check_lends(s, n):
             return f'enrolledQueued: cpu {k} pc {pc}'
     return None
 
+def hop_direct(g, c, o, e):
+    """lendlock_lends.lean's `Direct`: thread o, on CPU c, has not read
+    past level e in its scan of its own counts, or has its level and
+    it is at least as good as e. None, or the clause that fails."""
+    pc = c['pc']; L = lambda x: c['l'].get(x, 0); q = L('q')
+    ln = lambda i: g.get(('lent', i), 0)
+    if pc in (52, 53, 56, 60) and not q <= e: return 'scan'
+    if pc == 54 and not (q <= e and (e != q or L('bk') < ln(o * NPRIO + q))): return 'bkRd'
+    if pc == 55 and not (q <= e and (e != q or L('bk') != L('ln'))): return 'lnRd'
+    if pc in (58, 59) and not q < e: return 'nxt'
+    if pc == 61 and not L('b') <= e: return 'base'
+    if pc in (57, 62) and not L('r') <= e: return 'res'
+    if 63 <= pc <= 77 and not L('p') <= e: return 'lvl'
+    if (77 if 'dq78' in LVMUT else 78) <= pc <= 223 and not g.get(('tpri', o), 0) <= e: return 'queued'
+    return None
+
+def hop_wit(g, c, b, o):
+    """lendlock_lends.lean's `HopWit` with `Fresh`: walker c lent to o
+    at b, at the level b lends, and is on its way to raise o: past its
+    lend (119 to 159), or past its read of the lock o sleeps on with o
+    still enrolled there (160 to 212, the walk's ways out apart); and,
+    once it has read the count of o, o has not enrolled since."""
+    pc = c['pc']; L = lambda x: c['l'].get(x, 0)
+    if not (L('x') == b and L('o') == o and L('p') <= g.get(('tepri', b), 0)): return False
+    a_lo = 120 if 'hopA' in LVMUT else 119
+    b_hi = 211 if 'hopB' in LVMUT else 212
+    in_a = a_lo <= pc <= 159
+    in_b = ((160 <= pc <= 165 or 168 <= pc <= 178 or 183 <= pc <= 185 or 189 <= pc <= 191 or 194 <= pc <= b_hi)
+            and L('l2') == g.get(('on', o), 0))
+    if 'hopW' in LVMUT and 168 <= pc <= 175: in_b = False
+    if not (in_a or in_b): return False
+    if 'hopStale' in LVMUT: return True
+    return not (159 <= pc <= 212) or L('e0') == g.get(('ep', o), 0)
+
+def check_hop(s, n, stats):
+    """The walk's hop (concurrency/lendlock_lends.lean), by pc."""
+    g = s['g']; cpus = s['cpu']
+    for k, c in enumerate(cpus):
+        pc = c['pc']; L = lambda x: c['l'].get(x, 0)
+        on_o = g.get(('on', L('o')), 0)
+        if pc in (177, 178) and on_o == L('l2') and L('ml') != L('l2'): return f'mlRd: cpu {k} pc {pc}'
+        if pc == (177 if 'e1Rd' in LVMUT else 178) and on_o == L('l2') and L('e1') != g.get(('ep', L('o')), 0):
+            return f'e1Rd: cpu {k}'
+        if (50 <= pc <= 61) and L("t") != k + 1: return f'tScan: cpu {k} pc {pc}'
+        tpo = g.get(('tpri', L('o')), 0)
+        if pc in (184, 191) and on_o == L('l2') and L('q') != tpo: return f'qRd: cpu {k} pc {pc}'
+        if (pc == (184 if 'upL' in LVMUT else 185) or 189 <= pc <= 212) and on_o == L('l2') and not L('p') < tpo:
+            return f'upL: cpu {k} pc {pc}'
+    for b in range(1, NLOCKS + 1):
+        i = g.get(('inh', b), 0)
+        if not (1 <= i <= n) or g.get(('on', i), 0) == 0: continue
+        d = hop_direct(g, cpus[i - 1], i, g.get(('tepri', b), 0))
+        if d is None: continue
+        if not any(hop_wit(g, c, b, i) for c in cpus):
+            return f'hop ({d}): lock {b} lends {g.get(("tepri", b), 0)} to {i}, at pc {cpus[i - 1]["pc"]}, no witness'
+        stats['hopwit'] += 1
+    return None
+
 def check(s, n, stats):
     g = s['g']; cpus = s['cpu']
     if INVCL is not None:
@@ -725,6 +797,8 @@ def check(s, n, stats):
         if bad: raise Bad('R: ' + bad)
         bad = check_lends(s, n)
         if bad: raise Bad('B: ' + bad)
+        bad = check_hop(s, n, stats)
+        if bad: raise Bad('P: ' + bad)
     busy = set()
     for c in cpus: busy.update(c['held'])
     rel = set(c['clearing'] for c in cpus if c['clearing'])
@@ -845,7 +919,7 @@ def run(seed, stats):
 def main():
     stats = {k: 0 for k in ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops', 'refused', 'waives',
                             'quiet', 'covered', 'hopping', 'quiet_all', 'e1', 'e1_waived', 'agent', 'moves',
-                            'opops', 'overtaken', 'omoves')}
+                            'opops', 'overtaken', 'omoves', 'hopwit')}
     ok = True
     for r in range(RUNS):
         if not run(SEED0 + r, stats): ok = False; break

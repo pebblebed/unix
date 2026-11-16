@@ -1849,7 +1849,17 @@ under a running `make` leaves it building half of each tree: stop
 it, pull, start again. (7) An excuse in a checked statement (a
 window, "a releaser is clearing") survives every mutant that
 widens it; mutate it by narrowing, and say which widenings are not
-evidence.
+evidence. (8) Two layers of one listing may not import together:
+lendlock_move.lean (through turnstile2_fifo.lean) and
+lendlock_whole.lean (through turnstile2_tso.lean) each bring a
+`Concurrency.Turnstile2.lts_keep`, and the compile of a module that
+imports both stops at its import line ("environment already
+contains"). Try the imports in a three-line file before planning a
+proof on both; lendlock_lends.lean proves again the two clauses it
+wanted of the other side. (9) A macro's name is a keyword from its
+declaration on: a hypothesis of that name later in the file no
+longer parses, and a script that renames a macro renames the binder
+with it. Give macros a prefix no binder has (`hq_`).
 
 A program's part seen as a run of a proved program (concurrency/
 lendlock_view.lean, lendlock_view_step.lean; PLAN.md, G8b). Where a

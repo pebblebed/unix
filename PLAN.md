@@ -11371,6 +11371,270 @@ Commits: 647eca8 (taken), ee112ed (the five modules), 1ef54ff
 (G8g, larger model; after G8f) lendlock_lends.lean: lent_queued
 G8g taken, 2026-11-16
 (lend_walk2_lends).
+G8g DONE, 2026-11-16 (COMMIT): the walk's hop, proofs only, the
+listing unchanged and no emitted byte. One new module, concurrency/
+lendlock_lends.lean, each theorem of `Reach prog (init n) s` with
+`hn : n + n ≤ 8` (the view's bound), on `vinv_reach`, `finv_reach`,
+`cinv_reach`, `cov_reach`, `asleep_above`, `popped`, `lends_counted`
+and G8e's `move_on` and `level_quiet` (no other hypothesis); SC and
+x86-TSO by G8j's `sc_to_tso`; no sorry, no axiom, no warning; 12 s
+to build on a cloud container. Every clause was run first on
+lendlock_sim.py's `inv` (its new `P:` checks): `20 n=4 inv`, `20 n=4
+deep inv` and `8 deep inv stall=0.02` pass, 7.2 million steps, 4344
+blocks, 97 hops, a record's thread excused by its walker at 158,725
+states. Mutants, each on `6 n=4 deep inv stall=0.02`: the window
+from 120 (`hopA`), to 211 (`hopB`), without the wait for the hop's
+chain (`hopW`), `queued` from 77 (`dq78`), `e1Rd` at 177, `upL` from
+184 fail as they should; a witness whatever its count (`hopStale`)
+is the excuse widened and passes, which is not evidence.
+THE THEOREM (namespace Concurrency.LendLock; a CPU `j`'s thread is
+`j.val + 1`):
+  theorem lent_queued (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+      (h : Reach prog (init n) s) (b : Nat) (j : Fin n)
+      (hi : s.g "inh" b = j.val + 1)
+      (hon : s.g "on" (j.val + 1) ≠ 0) (hlo : 78 ≤ (s.cpu j).pc)
+      (hw : ∀ c : Fin n, ¬ HopWit s.g (s.cpu c) b (j.val + 1)) :
+      s.g "tpri" (j.val + 1) ≤ s.g "tepri" b
+A thread that b's record lends to and that is itself enrolled on a
+lock, past the store of its level, is queued there at least as well
+as what `b` lends it, whenever no walker that lent to it at `b` is
+on its way to raise it. The window, `HopWit g c b o`: x = b ∧ o-local
+= o ∧ p ≤ tepri[b] ∧ (119 ≤ pc ≤ 159 ∨ (wB pc ∧ l2 = on[o])) ∧ (159 ≤
+pc ≤ 212 → e0 = ep[o]), `wB` being 160..165, 168..178, 183..185,
+189..191, 194..212: past its lend, or past its read of where the
+thread sleeps with the thread still enrolled there, the walk's ways
+out apart; and from its read of the thread's count, the count as it
+read it. It is lend_walk2_epoch.lean's `hopWit` (`HopWit` with
+`Fresh`) and the simulator's `J:`, at this listing's pcs.
+With it: `lent_queued_pc` (the window any walker at 119 to 212 with
+x = b: `hopWin`), `hop_travels` (no chain held on `b`, no witness,
+a thread enrolled on `b`: the thread `b` lends to is queued at that
+thread's level or better; with `level_quiet`), and `lent_queued_tso`,
+`lent_queued_pc_tso`, `hop_travels_tso`, `hinv_tso` of the drained
+view.
+The layer, `hinv_reach : HInv s`: `hop : Hop s` (inh[b] = j+1 →
+on[j+1] ≠ 0 → Direct of j at tepri[b] ∨ ∃ c, HopWit) and per CPU
+`HcOK`: `tScan` (50..61: t = id+1), `mlRd` (177, 178: on[o] = l2 → ml
+= l2), `e1Rd` (178: on[o] = l2 → e1 = ep[o]), `qRd` (184, 191: on[o] =
+l2 → q = tpri[o]), `upL` (185, 189..212: on[o] = l2 → p < tpri[o]).
+`Direct tp lent c o e`, the family's with this listing's scan: 52,
+53, 56, 60: q ≤ e; 54: and e = q → bk < lent[o*4+q]; 55: and e = q →
+bk ≠ ln; 58, 59: q < e; 61: b ≤ e; 57, 62: r ≤ e; 63..77: p ≤ e;
+78..223: tpri[o] ≤ e. 307 of 351 instructions by one table (`hOK`,
+`hq_tbl`), 44 by name, two of them dead (151, 152: `never`).
+NOT as the family has it, and why. The statement was NOT found false
+of the listing, in the spin or at the fast-path release or anywhere:
+the brief's two suspects are (2) and (3). Five things differ.
+(1) The sleeper's range: 78 ≤ pc here for the family's 58 ≤ pc ≤
+174. The level is a plain store at the end of the append (77), where
+the family's enqueue is one instruction; the upper end is
+`asleep_above`.
+(2) The spin. A thread popped and lent to by the release may lose
+the lock and spin (18 to 21, 225) with the loan standing. Its `on`
+word is 0 then (the waker cleared it, 279), so the theorem does not
+speak of it, and when it enrols again on that lock it gives the loan
+back (42 to 48) before its scan begins. No clause of the layer
+names a pc of the spin.
+(3) The fast-path release. A release that reads the flag as 0 gives
+nothing back, but a record does not lend to such a releaser
+(`cand_slow`, G8d), and the theorem's thread is enrolled, not
+releasing. The layer reads no flag.
+(4) The window is narrower than the family's by the walk's ways out
+(166, 179 to 182, 186 to 188, 192, 193): a walker that has left is no
+witness here.
+(5) The release's lend (324, 329) is to the thread it popped, whose
+`on` word is 0 (`popped`): it makes no pair, where the family argues
+that thread enrolled nowhere from its scan of the threads.
+A FINDING on the way, not of the listing: lendlock_move.lean (G8i)
+cannot be imported beside lendlock_whole.lean (see "the import"
+below). The two facts wanted from it, `qRead` and `up`, are proved
+again here as `qRd` and `upL`, in the form this layer can keep
+(conditional on the thread being enrolled on the hop's lock, which
+`move_on` gives at 212).
+FOR G8h AND AFTER: `hinv_reach`, `HInv.frame` (a step's obligations:
+the pairs as they were or shown afresh, `Direct` and the witness of
+the stepping CPU), `wit_asleep` (the thread a walker under the hop's
+chain is about to raise is asleep past its section, on another CPU),
+`oth_apart`, `HopWit.win`, `Direct.of_out`.
+LEFT: nothing of the grain. Not attempted, said here: the hop for a
+thread before the store of its level (39 to 77: `Direct` says what
+it will queue at; no theorem states it); that a witness ends within
+a bound (a ranking of the walk).
+Outside the grain's file list: nothing. HACKING.md gained two lines
+("A layer on such a structure": the two families' `lts_keep`; a
+macro's name is a keyword).
+The gate, whole, on the tree rebased over the day's landings up to
+ec2d762 (X12b's switch among them), the module built by lake from
+nothing: `make` with no warning and 74 "matches" lines, test/boot
+PASS (175 checks), test/diff PASS (27 lines agree).
+WHAT SWITCHING LENDING ON NEEDS (G8g's second part, 2026-11-16; for
+the session that does it. Nothing is switched here: when lending
+goes back into the kernel is the owner's.)
+The switch itself. concurrency/turnstile_gen.lean's comment (G8r's
+line) says it: the file as dbc22b7 left it (import concurrency.
+lendlock and a proof module for turnstile_step, namespace
+Concurrency.LendLock, its ctx with perLevel and the words base, on,
+ep, tprev, tpri, owner, inh, and bestFn, changePriFn, walkFn before
+blockFn and wakeoneFn). dbc22b7 changed, beside that file and the
+documents: turnstile.c (267 lines), turnstile.h, turnstile_prims.h;
+lend.c, lend.h, lend_gen.lean (`struct adaptive *` for the record's
+index) and lend_prims.h (lend_changed requeues: sched_requeue(t,
+lend_epri(t, t->prio)) under the lending chain lock); adaptive.h
+(the record: inheritor, epri, ADAPTIVE_NONE); threads/thread.h (four
+words in the padding of line 1: tsprev, tspri, ts_on, ts_enrols);
+scheduler/sched.c (sched_enqueue_home enters by lend_epri) and
+scheduler/Guarantees.lean (a line); arch/x86_64/boot/start.c (the
+judge: a holder of base level 3 runs at its waiter's level 1) and
+its line in test/boot/run.sh; lakefile.toml and concurrency/Makefile.
+G8r (8eefbe5) took each back to dbc22b7~1. Take dbc22b7's hunks, not
+its files: since G8r thread.h, adaptive.h and sched.c have one
+commit each over them, start.c seven and test/boot/run.sh ten;
+turnstile_gen.lean, turnstile.h, turnstile_prims.h, lend_gen.lean,
+lend_prims.h and lendlock.lean have none. The import that makes the
+emission wait for the proofs is no longer lendlock_step alone, and
+it cannot be every layer: A FINDING of this grain, lendlock_wake,
+_move, _fifo and _trace (G8i) cannot be imported into one module
+with lendlock_tso, _level, _cover and what follows (G8j, G8e, G8f,
+this grain), because turnstile2_fifo.lean:426 and turnstile2_tso.
+lean:677 each declare `Concurrency.Turnstile2.lts_keep` ("environment
+already contains"). Every root builds, since no module imports both
+sides, and the Makefile's lake line names both. For the switch:
+rename one of the two (a proof-only module of the turnstile2 family,
+one line and its uses; not this grain's to edit), or let the
+generator import one side and leave the other to the lake line. The
+run-time lock order
+needs no edit: core_check (concurrency/lockorder.c) already lets
+sleepq-class locks nest in index order, which is the walk's two
+chains (`two_chains_ascend`), and rq under sleepq is a leaf under a
+leaf (lend_changed's requeue).
+What then stands in for each theorem the emitted lock has today
+(G8r's list: turnstile_step, turnstile_fifo, turnstile_wakers of
+turnstile.lean's 68 instructions; adaptive_step and adaptive_live of
+adaptive.lean with the turnstile abstract). Each lendlock_* theorem
+is of `Reach prog (init n) s` for lendlock.lean's listing, under SC,
+and, but for lendlock_step.lean's, with n + n ≤ 8:
+- mutual exclusion: `mutual_exclusion`, with `release_by_owner` and
+  `owner_on_stack` (lendlock_step.lean, any n; `_tso` in
+  lendlock_tso.lean). The chain lock's: `chain_exclusive`,
+  `two_chains` (the same two files).
+- the lock order: today one chain lock held and LOCKORDER's classes.
+  With the walk: `lock_order`, `two_chains_ascend`, `hop_bound`,
+  `hop_ascends` (lendlock_order.lean), `no_self_wait`
+  (lendlock_step.lean). Their x86-TSO forms are not stated: one line
+  each by `sc_to_tso`. They are of a test that nests upward and of a
+  chain that is the lock's index; the kernel's side of both is
+  adaptive.h's adaptive_chain ascending with the class and, within a
+  class, by address, which is read, not proved.
+- a wake finds its thread BLOCKED: `wake_finds_blocked`
+  (lendlock_lists.lean, `_tso`), and `popped` (lendlock_sleep.lean:
+  from the unlink to the compare-and-swap the popped thread is in its
+  sleep loop, BLOCKED, on the releaser's lock), which is
+  turnstile_wakers.lean's wake_takes_one and queued_in_block.
+- waiters_flagged: `waiters_flagged` (lendlock_flag.lean, `_tso`),
+  and what the lending needs beside it, `flag_while_lends`.
+- the queue (fifos, ownership, active_named; enrol_last, pop_head,
+  wake_order, leaves_by_pop): `queue_lists` and `view_inv`
+  (lendlock_lists.lean), `quiet_queue` (lendlock_quiet.lean);
+  `enrol_last`, `pop_first`, `wake_order`, `wake_order_level`,
+  `leaves_by`, `move_last`, `move_better` (lendlock_fifo.lean,
+  lendlock_move.lean). The order is by level, then arrival: FIFO
+  only within a level, which is the change the owner confirmed.
+- every blocked thread woken (adaptive_live.lean's wake_coming, with
+  adaptive_bound.lean's and adaptive_progress.lean's bounds): STILL
+  MISSING in that form. What there is: `woken_within`
+  (lendlock_wake.lean, G8i): while a thread is at place p of level q
+  of a lock, at most p + better + 1 + a + n releases of the lock are
+  begun, a the arrivals at better levels, which nothing bounds (a
+  priority queue); and "woken" there is "popped". G8i LEFT: the
+  popper's own steps from its unlink (272) to its compare-and-swap
+  (335) as a ranking by pc (two scans of at most NPRIO heads and
+  lend_inherit), and a bound across a move (at most NPRIO - 1 a
+  sleep, `move_better`). And nothing is proved of this listing in
+  adaptive_bound's form (a CPU's wait for a chain lock, a holder's
+  tenure): see (d). The safety half is in: a lock with a thread
+  enrolled lends, or a releaser of it is clearing, or a holder of its
+  chain is at work (`lends_or_busy`, lendlock_busy.lean), and whom it
+  lends to is its owner or a thread in its release or in transit for
+  it (`lends_to_cand`, lendlock_cand.lean).
+- new with lending, no counterpart today: the cover (`level_covers`,
+  `quiet_lends`, `cover_whole`; this grain's `lent_queued`,
+  `hop_travels`), the counts (`lend_counts`, `counts_exact`), G8h's
+  `e1_unwaived` when it lands.
+What is still owed before the switch, by G8's own list.
+(b) adaptive.lean's abstract wake with the wider `more`. The four
+families that inline the lock (files/calls_fd and fd, files/vcount,
+devices/tty, the pipe) and adaptive_step, _live, _bound, _progress
+prove against tsWake, whose `more` is the count of sleepers; the
+listing's wake answers 1 also while the record lends (lendlock.lean,
+(2)), so the emitted release would clear the flag later than the
+program those theorems are of. As G8 left it: tsWake's last
+assignment made a choice, pcs 76 to 81 one or two up, the lock's
+five proof modules and the four families rebuilt (an edit to
+adaptive.lean: HACKING.md's twenty minutes for every session, so
+scheduled by the coordinating session), then the simulation from
+that abstract turnstile to the listing's bodies (model/Sim.lean's
+route; G8's paragraph says why it is not a simulation onto
+lend_walk2.lean's `prog`). Nothing landed since G8 touches it. It is
+the one item that edits a module every session rebuilds.
+(c) The scheduler's read of the level under the run queue's lock.
+lend_changed's requeue and sched_enqueue_home read lend_epri before
+the queue's lock is taken, so two lenders on different chains, or a
+lender and an enqueue, can leave a RUNNABLE thread queued at the
+staler level until its next enqueue; and a releaser whose level
+falls is not made to reschedule. The mend is in sched_requeue's and
+sched_enqueue's text (scheduler/runqueue2.lean), emitted C. Without
+it the cover's theorems are true and the scheduler does not honour
+them at once: what `cover_whole` says of `Lend.best` is of the
+counts, and the run queue's level is a copy.
+(d) The bounds. A chain lock's section now holds the walk: up to
+NLOCKS hops (`hop_bound`), each a wait for the next chain lock
+(above every one held, `lock_order`, so the waits nest by rank and
+end), two scans of NPRIO heads, lend_inherit, a waive at most once a
+hop (`second_inherit_accepts`) and the move. adaptive_progress.
+lean's CHAIN = 19 and adaptive_bound.lean's ranking are of the
+abstract turnstile and do not count it; no theorem of the listing
+bounds a section or a wait. INTR_OFF_MAX: since X12a no masked
+stretch takes a sleep-queue lock (arch/x86_64/INVARIANTS.md), so
+SLEEPQ_SECTION_MAX is out of its expression and the walk does not
+come into it, so long as lend_changed's requeue (rq's lock under the
+chain lock, preemption off, interrupts on) stays unmasked: to be
+read again at the switch. LEND_SECTION_MAX and LEND_SCAN were named
+by dbc22b7 in arch/x86_64/INVARIANTS.md and went with G8r; they come
+back as owed, with a theorem or as read.
+The limit n + n ≤ 8. Every theorem above but lendlock_step.lean's is
+of at most four CPUs: the view sees a CPU as two agents of
+turnstile2.lean's program, whose test has eight threads. The kernel
+is built for MAX_CPUS = 8 (scheduler/ccb.h) and the gate boots four.
+G8k says the bound is one numeral there and the listing's line 95,
+read by nothing in the view but `hT.small`, once; it is not done.
+Until it is, concurrency/INVARIANTS.md must say "on at most four
+CPUs" of every lending guarantee, as it does of the model's now.
+Also assumed by every family and by the listing, and so by the
+emitted lock: one thread a CPU in the model (a thread taken off its
+CPU is the test's RUNNABLE step, not a switch); a level below NPRIO;
+the enrolment count does not wrap (concurrency/INVARIANTS.md,
+"Priority is lent").
+The order recommended. (1) G8h, then nothing more of the cover is
+owed. (2) G8k, a small grain, before any document says the kernel
+lends: a guarantee of four CPUs in a kernel of eight is the kind of
+sentence that is lost. (3) (b), at an hour the coordinating session
+picks, since it rebuilds everyone; with it the simulation, so that
+the four families' theorems are of the emitted release. (4) (d)'s
+missing half with G8i's two left items, as one grain: the popper's
+ranking, the move's bound, the walk's section and the wait for a
+chain as a ranking by rank; then wake_coming's form is had of the
+listing and the last theorem the FIFO has today has its stand-in.
+(5) The switch (the line above), with (c) in the same landing or
+right behind it: (c) changes emitted C of the scheduler and wants
+its own gate, but lending without it is lending the scheduler may
+ignore for a time-slice, and the boot judge (start.c's exercise)
+does not see the difference. Before (5) only (b) and G8k are needed
+for the emitted text to have, theorem for theorem, what it has
+today but the liveness bound; with (4) that too. If the owner wants
+lending sooner, (5) can go after (2) and (3) with wake_coming and
+the bounds said to be of the model only: the FIFO's wake_coming
+would then be the one guarantee that is weaker after the switch
+than before it, and the documents must say so.
 (G8h, larger model; after G8f, beside G8g) lendlock_warr.lean:
 G8h taken, 2026-11-16
 e1_unwaived (lend_walk2_warr, _warr_step, _exact).

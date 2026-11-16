@@ -229,9 +229,19 @@ with level_quiet above, at least as good as every sleeper's level:
 the cover with no chain lock held, whole). A
 releaser on the release's fast path (the flag read as clear) is not
 clearing: nothing rests on it, since a lock a blocker or a walker
-holds the chain of, or a thread is enrolled on, is flagged. Checked
+holds the chain of, or a thread is enrolled on, is flagged.
+And the walk's hop (PLAN.md, "G8g"; concurrency/lendlock_lends.lean;
+the same bound, under SC and of the drained view under x86-TSO):
+lent_queued (a thread that a lock's record lends to and that is
+itself enrolled on a lock, past the store of its level, is queued
+there at least as well as what it is lent, whenever no walker that
+lent to it at the first lock is on its way to raise it: past its
+lend, or past its read of where the thread sleeps with the thread
+still enrolled there and its enrolment count as the walker read it)
+and hop_travels (so, with level_quiet, the level of a thread
+enrolled on the first lock has gone one lock up the chain). Checked
 on that program's executions only (concurrency/lendlock_sim.py):
-lent_queued and E1 of unwaived threads. The lock's chain,
+E1 of unwaived threads. The lock's chain,
 chosen by its class and within the
 class by its address, names the sleepq lock that guards its
 turnstile (PLAN.md, "Wait queues"); chain indexes ascend with the
