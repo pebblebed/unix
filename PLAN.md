@@ -9476,7 +9476,7 @@ names this), 12 boots of 12 agree. Owed (kernel grains): the undo in
 runs of SPACE_RUN_MAX and ENOMEM; anonymous memory backed on touch,
 or DONTNEED giving frames back. HACKING.md's sentence that os/exec's
 wait4 is refused is stale since w1 (not this grain's file).
-n1f2 done, 2026-11-16 (3c21a11). Gate on the rebased tree: make (no
+n1f2 done, 2026-11-16 (c54915f). Gate on the rebased tree: make (no
 warning, 72 "matches" lines), test/boot PASS, test/diff PASS, every
 program; before, three runs of three (t_gohello, t_gotimers, t_wait)
 on a NOCHECK kernel, all agreeing. No kernel change.
