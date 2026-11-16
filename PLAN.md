@@ -7429,6 +7429,7 @@ with the caller's permission in place of the entry's. Neither the
 replace nor unmap_shared_run is an emitted program: owed with the
 copy-on-write steps (PLAN.md, item 9). The first write's
 cross-call (m5b) is unchanged.
+(j2, larger model; cut 2026-11-16 on t_dontneed's misses in three sessions' gates; taken, 2026-11-16)
 (m5b, larger model; cut by m5, the owner's word of 2026-11-16; taken, 2026-11-16)
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
