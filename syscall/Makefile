@@ -21,6 +21,7 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
          $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
 UGEN  := $(ROOT)/.lake/build/bin/ucopy_gen
+CLEN  := $(ROOT)/.lake/build/bin/copy_len
 
 all: dispatch.o ucopy.o
 
@@ -35,6 +36,12 @@ $(UGEN): ucopy.lean ucopy_gen.lean ucopy_sites.lean dispatch.lean \
          $(ROOT)/arch/x86_64/hal/uaccess_wrap.lean $(COPY) $(MODEL)
 	cd $(ROOT) && $(LAKE) build ucopy_gen syscall.ucopy_sites
 
+# The copies' lengths, the C's text against the checked range
+# (test/copy_len/run.py, PLAN.md g6d): dispatch.lean's program by its
+# own semantics, at every site of dispatch_copy.lean's table.
+$(CLEN): dispatch.lean dispatch_copy.lean $(ROOT)/test/copy_len/Model.lean $(COPY) $(MODEL)
+	cd $(ROOT) && $(LAKE) build copy_len
+
 dispatch.c: $(DGEN)
 	$(DGEN) > $@.tmp && mv $@.tmp $@
 
@@ -48,11 +55,12 @@ ucopy.o: ucopy.c syscall.h ucopy_prims.h $(ROOT)/arch/x86_64/hal/user.h $(ROOT)/
          $(ROOT)/memory_management/page_alloc/frame.h $(ROOT)/files/pipe_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(DGEN) $(UGEN)
+check: $(DGEN) $(UGEN) $(CLEN)
 	$(DGEN) | diff -u dispatch.c -
 	@echo "dispatch.c matches dispatch.lean"
 	$(UGEN) | diff -u ucopy.c -
 	@echo "ucopy.c matches ucopy.lean"
+	python3 -I $(ROOT)/test/copy_len/run.py --model $(CLEN)
 
 clean:
 	rm -f dispatch.o dispatch.c.tmp ucopy.o ucopy.c.tmp

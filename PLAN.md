@@ -1964,7 +1964,156 @@ walk_diff built by name and its run again. Commits: ffba3c2, e0f6e91,
 35854af (the tools, in progress), d305f30 (this section, the census),
 0ac5ef2, 8dae45c (the check in files/'s check, HACKING.md's rule).
 (g6d, smaller model; cut 2026-11-16 on g6b's recommendations (iv),
-(ii), (iii); taken, 2026-11-16)
+(ii), (iii); taken, 2026-11-16; done, 2026-11-16)
+g6d's findings. No place where a model and its C differ was found.
+Three checks, all in `make` now; HACKING.md, "Rules that follow",
+says what to do when each fails.
+(iv) THE CENSUS AS A BUILD CHECK. `python3 -I tools/census.py
+--check`, the root Makefile's `census` target, after `guarantees`
+(skipped under NOCHECK=1). It sorts every instruction of every
+emitted listing as g6b's census does, compiles each `.sym` against
+its macro, and fails on an instruction of an at-risk class that
+tools/census.allow does not name: a binding by reading (`read`;
+the census's RISK is allowed only as one), a text-only statement
+(`text`), a symbol whose macro is not the model's value (`sym`), a
+call it cannot match to a prototype (`unknown`); on an entry that
+matches nothing (stale); on an entry with no reason; on a generator
+it cannot read. An entry is the census's own line, keyed by listing,
+function and the call's text, so a changed text is a new entry; the
+reason is the indented lines under it. The allow-list starts as
+g6b's: 8 readings, 28 text statements (g6b's 30 less dispatch's two
+and netdev's one that went since, and plus sched_relevel's below), 8
+symbols, 4 unmatched calls; every entry's reason is its module's
+reading, with the line. Time: a generator's dump is kept in
+build/census/ and made again only when its module's .olean, its
+source or tools/census/Dump.lean is newer: 0.8 s when nothing
+changed, about 150 s from nothing (one lean process a generator,
+LEAN_THREADS at once, each under `--memory=6144`; the whole run's
+peak about 0.6 GB). Run beside a lake build of Guarantees it was
+the last straw for this container once (killed, the container
+restarted): the target runs after every lake line, alone.
+Survey of main before the check went on (sent to the coordinator):
+77 listings, 5817 instructions (g6b: 73, 5342). Of what other
+sessions added today (tmpfs_dir and tmpfs_pages, flight.c of the
+socketpair, lendlock2 which emits nothing) none is in an at-risk
+class. One listing g6b's table lacks: scheduler/runqueue3.c (G8o,
+61836e7), whose `(void)sched_requeue_lent(t)` read as a text for
+its cast; the census now strips a leading `(void)`, and it sorts as
+a call of the emitted function, t by name.
+NOT COVERED by (iv): the 605 unread arguments and 86 lock ids are
+counted, not listed (they cannot differ unseen by g6b's argument:
+the body reads none); a `bound` argument whose binder is not the
+text's expression is a reading the census prints but does not
+fail on (g6b's 5); identical occurrences in one function share an
+entry; the own printers (entry.S, uaccess_site.S, random.c, intr.c,
+handoff.c) are outside it, as in g6b.
+(ii) THE DISPATCHER'S COPY LENGTHS. test/copy_len (run.py,
+Model.lean; a lean_exe), in syscall/'s check: "dispatch.c's copy
+texts match dispatch.lean's checked ranges: N sites". The model:
+dispatch.lean's own `prog` by model/Sem.lean's execInstr (what
+`step` does at each of its instructions: it has no switch or
+ctxinit, refused if it gains one), one CPU, choices from a seeded
+generator (a flag 0 four times in five; nr among the numbers the
+conditions compare it with; other locals by turns a compared
+constant, a small number, a pointer above 4096, one near USER_TOP,
+an error, any word), run for at least 100000 system calls and on
+until every site was reached (at most 3000000). At each arrival at a
+site of dispatch_copy.lean's `sites` it prints the site's base and
+length as `sites` computes them from the CPU's locals (what
+`range_checked` proves inside the user half) and the locals the
+call's text names. The C: the text at the site's pc (computed from
+`test` as compileAt places it, ucopy_sites.lean's callAt), its
+base argument and its callee's length evaluated as C's uint64_t
+arithmetic, macros by a host compile under dispatch.c's includes.
+Which argument is the base and what length the callee copies is
+one row a callee, CALLEES, with its reason (the emitted ucopy.c
+bodies' rows checked against their `u = ...; len = ...;` lines);
+NOT_COPIES names a call of such a callee that copies nothing, with
+its reason (futex's non-wait call: proc/sys.c hashes the address
+and never reads the word). It fails on a base not the site's, on a
+length not the site's (longer leaves the range; shorter is a copy
+of another size than the one checked), on a site's call whose callee
+has no row, on a copying call at a pc that is no site, on a site
+never reached. A site added later is checked as it lands: n2f's
+socketpair landed during this grain and added 21 sites; the check
+asked for two rows (sock_ctl_in, sock_ctl_out: files/sockcall.c
+hands the chunk to vfs_copy_in_chunk and vfs_copy_out_chunk), and
+then passed; u1e2's statfs landed after and added three, checked
+with no new row. RESULT: 117 sites, every arrival agrees, base and
+length exactly; with the build's seed about 1.3 million system calls
+to reach every site, under a minute (other seeds 11 s to 59 s at
+114 sites). The check catches:
+`--mutate` on the texts, SIGACTION_LEN for SIGSET_LEN (longer) and
+TIMESPEC_LEN for UTS_LEN (shorter) each fail at their site.
+NOT COVERED by (ii): that the callee's body is the row's reading
+(trusted C, one row a callee: vfs_path_in, exec_arg, exec_env,
+mount_type_in, mount_data_in, clone_settid, copy_in_fpu, the file
+layer's sys_read, sys_write, sys_getdents64, sys_poll, sys_ppoll,
+sys_futex, sys_set_tid_address, sys_clone, sock_ctl_in,
+sock_ctl_out); runs, not a proof: a combination of locals no run
+makes is not seen; the exec copies' strings are checked at their
+bound (EXEC_STR_MAX), not at the NUL.
+(iii) VNODE.LEAN'S READINGS OF VFS.C. test/vnode_diff (run.py,
+Model.lean, host.c; a lean_exe), in files/'s check beside walk_diff:
+"vnode.lean's readings of vfs.c run as vfs.c: ...". The model:
+vnode.lean's own terms, lkHead (with lookupOp's pick), pathOf,
+allocF, allocM and the body of mountS's call `mount_free(nm)`,
+compiled and run by `step`. The C: vfs.c's vfs_lookup,
+vfs_lookup_root, vfs_root, vfs_path_of, file_new, mount_alloc and
+mount_free copied out unchanged, built for the host. What each calls
+is answered alike on both sides from one script a case: the
+contexts' vnodes, vfs_walk's and vfs_step's answers (files/vnode.c's,
+emitted, and the walk run against its C by walk_diff), name_in,
+path_prepend, the allocator; the counts are a word a vnode. Compared:
+the sequence of calls out with each argument that is a vnode, of
+count changes (+1, -1, a release at zero) in order, of the
+allocators' words; the answer (0, the error the term names, or the
+answered call's); the vnode handed out. Cases: every start in hand,
+pick, context and walk answer for the lookups (144); 600 random
+chains of steps to a root with every way out; every state of three
+files and two mount records. RESULT: 772 cases agree, under 2 s.
+Seven drifts made in the copied C by `--mutate` are each caught (the
+root's put dropped, the start's get dropped, the parent's put on
+name_in's error dropped, the loop's put of cur dropped, mount_alloc's
+claim and mount_free's state wrong, file_new's count 2).
+What I stubbed: no part of u1b3's walk or u1b's mount table is run
+here (vfs_walk and vfs_step are answered, the walk being walk_diff's
+and mtabd's own); walk_diff itself ran on u1b3's listing as it
+landed (6069 cases agree, 51 past the frames).
+NOT COVERED by (iii): file_for_vnode's own tests (the model's
+allocF answers any file or none, so every answer of the C is one of
+the model's, which says little); vfs_lookup_parent (vfs_lookup's
+text but for want_last, which vnode.lean does not read; walk_diff
+runs the walk to the parent); the path's text (path_root, path_out);
+mount_alloc past the model's NM = 2 records (the C takes the first
+free of MOUNT_MAX = 8: cases where the first two are taken and a
+later one is free are not run); the model's chooses take the script
+by the listing's bodies' shapes (ctxGet1's vnode less one, vfs_root's
+mount 1), so a body that changes shape fails loudly here; the
+model's call of fscontext_root with no context is dropped from its
+trace (its encoding of "no context, EPERM, nothing taken"; the C
+tests pr->fs before any call).
+RECOMMENDED NEXT, by what rests on it. (i) as g6b had it, the
+abstract lock against turnstile.c once the lending switch lands.
+(a) The CALLEES rows that are trusted C (seventeen callees): each
+is a line or two; emitting them from ucopy.lean, as copy_in_word's
+body is, would make the rows checked against a body like the ucopy
+ones. (b) g6c (calls with term arguments) would make most of the
+allow-list's texts (`*out = w`, `l = &S->lock`) terms; the census
+would then shrink it as it goes. (c) The 5 `bound` readings into
+the census's fail set, each with an entry.
+THE GATE, as it was run: `make` with no warning, 83 "matches" lines
+and the three new lines, no emitted .c changed; test/boot PASS;
+test/diff PASS (every program agrees). Main moved under it (u1e2's
+statfs): after the rebase `make` again whole (820 s, the three
+checks on the new tree: 117 sites, 772 cases, 77 listings and 5869
+instructions) and test/boot PASS. The container restarted twice
+during the grain (a lost build each time; the second time the
+census beside a lake build, now run alone). Commits: cd176bb,
+2d8922e, 0f14dd7, e8f7286 (the tools, in progress), f233c1b (the
+allow-list), cec34ac (copy_len's run to every site), and the one
+that puts the three in the build with HACKING's rule and this
+section.
 (g7, larger model: the count invariant's roles at new pcs; done,
 2026-11-15, by c22, whose paragraph has what landed)
 vfs_lookup and vfs_lookup_root's references. An operation of

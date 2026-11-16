@@ -128,6 +128,7 @@ P2GEN  := $(ROOT)/.lake/build/bin/pipe2call_gen
 PSGEN  := $(ROOT)/.lake/build/bin/pollscan_gen
 RSGEN  := $(ROOT)/.lake/build/bin/resolve_gen
 WDIFF  := $(ROOT)/.lake/build/bin/walk_diff
+VDIFF  := $(ROOT)/.lake/build/bin/vnode_diff
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
@@ -214,6 +215,12 @@ path.c: $(PGEN)
 # PLAN.md g6b): the model by its own step, the C built for the host.
 $(WDIFF): walk.lean $(ROOT)/test/walk_diff/Model.lean $(PLEAN) $(MODEL)
 	cd $(ROOT) && $(LAKE) build walk_diff
+
+# files/vnode.lean's readings of vfs.c against vfs.c (test/vnode_diff/
+# run.py, PLAN.md g6d): the terms by their own step, vfs.c's functions
+# copied out and built for the host.
+$(VDIFF): vnode.lean $(ROOT)/test/vnode_diff/Model.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build vnode_diff
 
 $(KGEN): pack.lean pack_gen.lean $(MODEL) $(ROOT)/model/Seq.lean
 	cd $(ROOT) && $(LAKE) build pack_gen
@@ -512,7 +519,7 @@ resolve.o: resolve.c vfs.h resolve_prims.h fdcall_prims.h cwdcall_prims.h $(ROOT
 	$(CC) $(CFLAGS) -c $< -o $@
 
 check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN) $(PIGEN) $(EFGEN) $(SKGEN) $(EPGEN) $(FCGEN) $(VCGEN) $(FTGEN) $(CWGEN) $(FNGEN) \
-       $(OCGEN) $(P2GEN) $(RSGEN) $(PSGEN) $(FUGEN) $(TDGEN) $(TPGEN) $(WDIFF)
+       $(OCGEN) $(P2GEN) $(RSGEN) $(PSGEN) $(FUGEN) $(TDGEN) $(TPGEN) $(WDIFF) $(VDIFF)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
 	$(MEMGEN) | diff -u mem.c -
@@ -582,6 +589,7 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "pollscan.c matches pollscan.lean"
 
 	python3 -I $(ROOT)/test/walk_diff/run.py --model $(WDIFF)
+	python3 -I $(ROOT)/test/vnode_diff/run.py --model $(VDIFF)
 
 clean:
 	rm -f opencall.o opencall.c.tmp

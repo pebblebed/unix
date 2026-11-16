@@ -184,7 +184,7 @@ LOCKORDER_GLOBAL := vm/kstack.o
 endif
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin build/widen/kernel.bin build/initramfs.cpio guarantees
+all: lean build/kernel.bin build/widen/kernel.bin build/initramfs.cpio guarantees census
 
 $(LOCKORDER_STAMP):
 	@mkdir -p build
@@ -406,6 +406,15 @@ GEN_DIRS := gen-hal gen-console gen-tty gen-concurrency gen-threads gen-schedule
 guarantees: build/kernel.bin | $(GEN_DIRS)
 	$(GEN_INDEX) build Guarantees
 
+# The census (tools/census.py, PLAN.md g6d): every emitted listing's
+# instructions sorted by how their C is tied to the term; fails on one
+# in a class that lets the two differ unseen and is not in
+# tools/census.allow (HACKING.md, "Rules that follow"). Lean processes
+# on the built .olean files, after every lake line; NOCHECK=1 skips it
+# with the proofs.
+census: guarantees
+	$(if $(NOCHECK),@true,python3 -I tools/census.py --check)
+
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
@@ -460,4 +469,4 @@ clean:
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean lockorder-selftest widen-bites guarantees lean user-progs $(GEN_DIRS) FORCE
+.PHONY: all run run-gui test disasm clean lockorder-selftest widen-bites guarantees census lean user-progs $(GEN_DIRS) FORCE

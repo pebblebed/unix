@@ -956,19 +956,47 @@ Rules that follow:
   in parallel.
 - A "matches" line says the printed text is the model's text; it
   says nothing of a call's arguments, which are a string the model
-  binds by reading (PLAN.md, g6b). Two checks reach them. files/'s
-  check runs test/walk_diff/run.py, files/walk.lean's program by
-  model/Sem.lean's step against vnode.c, path.c, mtab.c, mtabd.c,
-  ifs.c and vfs.c's walk frames built for the host, and prints
-  "walk.lean's program runs as vnode.c: N cases"; a case that
-  differs names its path and the first event or word that differs.
-  It runs again whenever walk.lean or its C changes. And
-  `python3 -I tools/census.py` (after `make lean`; a lean process a
-  generator, under a minute in all) sorts every emitted instruction
-  by how its C is tied to its term; run it when a listing's calls
-  change and read its RISK lines: an argument the callee's body
-  reads under its parameter's name while the call's text passes
-  another.
+  binds by reading (PLAN.md, g6b). Four checks reach them, all in
+  the build (PLAN.md, g6d, has what each covers and does not):
+  - files/'s check runs test/walk_diff/run.py, files/walk.lean's
+    program by model/Sem.lean's step against vnode.c, path.c,
+    mtab.c, mtabd.c, ifs.c and vfs.c's walk frames built for the
+    host: "walk.lean's program runs as vnode.c: N cases"; a case
+    that differs names its path and the first event or word that
+    differs.
+  - files/'s check runs test/vnode_diff/run.py, files/vnode.lean's
+    readings of hand-written vfs.c (lkHead, pathOf, allocF, allocM,
+    mount_free's body) by their own step against vfs.c's functions
+    copied out unchanged: "vnode.lean's readings of vfs.c run as
+    vfs.c: ...". A case that differs names the first call, count
+    change or word that differs. A vfs.c function the model reads
+    that changes is checked as it lands; one added to the readings
+    is a line of its COPIED and a program of Model.lean's.
+  - syscall/'s check runs test/copy_len/run.py, dispatch.lean's
+    program by its semantics, at each site of dispatch_copy.lean's
+    `sites` the range the proof checks against the call text's base
+    and length evaluated as C: "dispatch.c's copy texts match
+    dispatch.lean's checked ranges: N sites". A new site is checked
+    as it lands if its callee has a row in run.py's CALLEES (the
+    argument that is the base, the length the callee copies, and
+    why); a new callee needs its row. A difference is a kernel copy
+    of the wrong size: say so in PLAN at once, do not mend it here.
+  - `make` ends with `python3 -I tools/census.py --check` (seconds
+    from its cache in build/census/; about three minutes from
+    nothing, one lean process a generator, LEAN_THREADS at once,
+    under a GB). It fails on an instruction of a class that can let
+    a model and its C differ unseen that tools/census.allow does not
+    name (a binding by reading, a RISK, a text-only statement, a
+    symbol whose macro is not the model's value, a call it cannot
+    match), and on an entry there that matches nothing. When it
+    fails: if the instruction is meant, add its line as the failure
+    prints it to tools/census.allow with the reason under it,
+    indented (what the model reads, and why that is the C's), and
+    say so in the commit; if it is not, the listing and its C
+    differ: write it down in PLAN and mend the listing, never the
+    allow-list. A stale entry is deleted, or, where the instruction
+    changed, read again and written as it now is. A RISK line is
+    allowed only as a `read` entry with its reading.
 - While iterating on one module, build it directly from the root:
 
       ~/.elan/bin/lake build scheduler.loop_step

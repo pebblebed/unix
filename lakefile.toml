@@ -1147,6 +1147,20 @@ name = "walk_diff"
 srcDir = "."
 root = "test.walk_diff.Model"
 
+# test/vnode_diff/run.py's model side: files/vnode.lean's readings of
+# vfs.c run by model/Sem.lean's step (g6d); files/Makefile's check runs it.
+[[lean_exe]]
+name = "vnode_diff"
+srcDir = "."
+root = "test.vnode_diff.Model"
+
+# test/copy_len/run.py's model side: syscall/dispatch.lean's program at
+# its copy sites (g6d); syscall/Makefile's check runs it.
+[[lean_exe]]
+name = "copy_len"
+srcDir = "."
+root = "test.copy_len.Model"
+
 [[lean_exe]]
 name = "pack_gen"
 srcDir = "."
