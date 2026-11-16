@@ -6123,6 +6123,98 @@ test/netd/run.sh on this kernel: every check ok, PASS. The HACKING
 note and syscall/ABI.md's execve line say the value; doc/netd.md's
 paragraph on inlining off (n1k's) is stale, outside this grain.
 (m1, smaller model; cut 2026-11-16 on n1k2's finding; taken, 2026-11-16)
+m1 done, 2026-11-16 (8b021d0, and the commit after it for this
+paragraph; its gate on the tree it was done on: make with no
+warning and 72 "matches" lines, the boot test PASS, the
+differential test PASS, 24 programs, each on its first run;
+after the rebase onto u1c2, make NOCHECK=1, the boot test PASS and
+the differential test PASS, 25 programs).
+Reproduction. The test machine has 128 MB (-m 128M, 29468 frames
+free at init); brk, mmap with a permission, mprotect of a
+reservation and MAP_FIXED take zeroed frames at the call (n1b), so
+an mmap of 200 MB read-write (51200 pages, under USER_MMAP_MAX)
+runs out part way. user/t_oom.c does that first: on this kernel,
+"t: small mapping 1" and then "panic: space_unmap_run: batch longer
+than SPACE_RUN_MAX" (map_zero_pages undid its tens of thousands of
+pages as one batch). The reference kernel answers ENOMEM at the
+call, not the OOM killer: in its overcommit mode 0 a writable
+private mapping above all of memory (RAM and swap) is refused, and
+anything below it is mapped untouched and committed at the touch
+(where the OOM killer would come); a read-only private mapping is
+not charged and maps at any size. This kernel answers ENOMEM, with
+every frame the call took given back and the user half as it was
+(the break unmoved for brk), as before for a failure in its first
+SPACE_RUN_MAX pages.
+The undo paths, each failure forced in a scratch build (a counter
+that fails the n-th frame_alloc of user frames, another of page
+tables, armed from user space; never committed), frames counted
+before and after:
+  function (caller)       undoes            runs  left on failure
+  map_zero_pages (brk,    the i pages it    no:   panic past 16;
+   mmap, mprotect)         mapped, by one    one   now 0 frames,
+                           batch of i       batch  ENOMEM / break
+  zero_frames (MAP_FIXED, the chain, never  n/a   0; ENOMEM, the
+   madvise DONTNEED)       mapped                  range as it was
+  mprotect's run          the reservation   yes   0; ENOMEM, the
+                           re-added               run reserved
+  exec (exec_page_frame,  the new space,    n/a   0 (+-2, other
+   exec_zero_page)         space_put              CPUs); ENOMEM at
+                                                  pages 1, 2, 3,
+                                                  100, 3000
+  fork (space_fork)       nothing to undo:  n/a   0; ENOMEM when
+                           space_create's          the root fails
+                           root only
+  copy-on-write fault     one frame, none   n/a   0; the child
+   (space_fault)           taken                  SIGSEGV (Linux:
+                                                  the OOM killer)
+  page tables (mmu_upte,  nothing: panics   n/a   panic "mmu: no
+   any map or lookup)                              frame for a page
+                                                  table"
+Locks: every row runs under the group's mm_lock (exec: the space
+is no thread's yet), the space's lock taken and released per page
+or batch inside it; none is held across a frame wait. No stack
+growth exists (exec builds a fixed stack). Only the first row was
+wrong. The last is not an undo path but the same answer missing:
+table_below panics where a frame for a table cannot be had, at a
+map's mmu_upte (forced: an mmap's first table; a fork's child's
+second) and at a lookup's, since space_lookup walks through
+mmu_upte and makes the missing tables. So a lookup over a range
+never mapped leaves empty tables until the destroy (munmap of 1 GB
+never mapped: 514 frames), and munmap of 64 GB never mapped panics
+from user space, no forcing (told @parent at once, for m2).
+Mending it needs mmu_upte to answer failure and space_map (emitted
+from vm/space.lean) to carry it, or a non-allocating walk for
+lookups and a reserve of table frames: hal/mmu.c and space.lean
+are outside this grain, so it is left, said here and in
+vm/INVARIANTS.md, a grain to cut. Each exhaustion in the judge can
+meet it too, if the last frame goes to a table (once in about 500
+exhaustions by the tables' share; 7 runs of t_oom, 4 exhaustions
+each, never seen).
+The mend: proc/sys.c, map_zero_pages undoes by space_unmap_pages
+(vm/space.c: runs of at most SPACE_RUN_MAX through space_unmap_run,
+each frame's reference dropped once after its batch's shootdown;
+the frames are fresh, so S's alone, and freed). Trusted C, no Lean
+touched; the loader's and copy-on-write's modules were found right
+and not edited. Its axiom line: arch/x86_64/INVARIANTS.md,
+"vm/space_prims.h", now says who calls space_unmap_run and that
+each keeps SPACE_RUN_MAX (corrected: sys.c did not). Documents:
+vm/INVARIANTS.md (the callers' bound; the tables, not mended),
+proc/INVARIANTS.md (sys.c's answer when frames run out),
+syscall/ABI.md (mmap, mprotect, brk), HACKING.md (the image's
+dependency on USER_PROGS only, which made a scratch run boot an
+old program). Proved: nothing new, nothing changed.
+The judge: user/t_oom.c, in test/diff and USER_PROGS, 15 lines
+agreeing with the reference kernel: 200 MB read-write ENOMEM on
+both; read-only, each kernel's answer; a mapping made before reads
+as written; memory back (32 MB through brk, every page, four
+times); then here chunks of 1 MB to ENOMEM, two given back, and a
+brk, an mprotect of a reservation and a MAP_FIXED over one, of 4 MB
+each, fail part way (past SPACE_RUN_MAX pages) with ENOMEM or the
+break unmoved, and one chunk maps after each (what they took came
+back); Linux maps all of them, each line printing whether the
+answer is the one documented for the kernel it runs on; the chunks
+read as written and memory is back after their munmap. Before the
+mend: the panic above, at its second line.
 (m3, larger model; cut 2026-11-16 on m1's finding; taken, 2026-11-16)
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 (n1b, smaller model; taken, 2026-11-15)
