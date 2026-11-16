@@ -46,11 +46,23 @@ macro, the proofs the value), and each function's return expression
 (`retVal`, `returns`), printed after the body and seen by no proof
 that inlines the body.
 
-Usage: python3 -I tools/census.py [--json out.json] [--syms] [--only gen ...]
+Usage: python3 -I tools/census.py [--check] [--json out.json] [--syms] [--only gen ...]
 (--syms: each `.sym` checked against its macro by a host compile)
 It needs the build's .olean files (`make lean`) and runs `lean` with
 LEAN_PATH set, not lake, so it may run beside a build. Each generator
-is one lean process of a few seconds.
+is one lean process of a few seconds, LEAN_THREADS of them at once;
+a generator's dump is kept in build/census/ and made again only when
+its module's .olean, its source or tools/census/Dump.lean is newer.
+
+--check (the build's, PLAN.md g6d): the census with --syms, failing
+when an instruction is in a class that lets a model and its C differ
+unseen and is not in tools/census.allow, the allow-list, each entry
+with its reason: a call argument or result bound by reading (`read`;
+an argument the body reads under another name than the text passes
+is RISK unless it is listed here), a text-only statement (`text`), a
+symbol whose macro is not the model's value (`sym`), a call whose
+callee the tool cannot match (`unknown`); or when an entry no longer
+matches anything (stale), or a generator cannot be read.
 """
 
 import json
@@ -75,28 +87,58 @@ EXTRA = [
      "Files.Vn.ctx", "files/vnode.c (vfs_walk, vfs_walk_run, vfs_step; same_text)"),
 ]
 
-# Bindings read and written down where the census cannot see them:
-# (listing, callee, parameter) -> where the reading is.
-READ = {
-    ("walk.lean", "path_component", "want_last"):
-        "files/walk_last.lean wlS (g6): the body's two conditions read "
-        "want_last == 0 && wfd == 0, walk_last(wf, want_last) unfolded",
-    ("walk.lean", "path_component", "nmout"):
-        "files/walk.lean's header: the walk's name and namelen are kept "
-        "under the callee's names nmout and nlout from the start",
-    ("walk.lean", "path_component", "nlout"):
-        "files/walk.lean's header, as nmout",
-    ("kva_gen", "mmu_kpte", "va"):
-        "vm/kva.lean:33: the model's va counts pages; the body's e = va + i "
-        "is the text's va + (i << PAGE_SHIFT)",
-    ("space_gen", "mmu_upte", "va"):
-        "vm/space.lean:59: as kva's, e = va + i",
-    ("fpu_gen", "thread_self", "self"):
-        "scheduler/loop.lean:153, 218: the ghost local self names the thread "
-        "the CPU runs, which thread_self() returns",
-    ("space_gen", "space_word", "prot"):
-        "vm/space.lean:61: the body's word is floorProt, the text's mask of W and X",
-}
+# The allow-list (--check): every instruction of an at-risk class,
+# each with its reason. A `read` entry is also what makes a binding
+# by reading "read" rather than RISK.
+ALLOW = os.path.join(ROOT, "tools", "census.allow")
+ENTRY = re.compile(r"^(read|text|sym|unknown) (\S+) (.*)$")
+
+
+def load_allow(path=ALLOW):
+    """The entries: (kind, key) -> reason, and the parse errors. Keys:
+    read (listing, fn, param, text); text and unknown (listing, fn,
+    text); sym (listing, name, value)."""
+    out, errs, cur = {}, [], None
+    if not os.path.exists(path):
+        return out, [f"{path}: missing"]
+    for i, l in enumerate(open(path).read().splitlines(), 1):
+        if not l.strip() or l.startswith("#"):
+            continue
+        if l.startswith("  "):
+            if cur is None:
+                errs.append(f"census.allow:{i}: a reason with no entry")
+            else:
+                out[cur] = (out[cur] + " " + l.strip()).strip()
+            continue
+        m = ENTRY.match(l)
+        if not m:
+            errs.append(f"census.allow:{i}: not an entry: {l}")
+            cur = None
+            continue
+        kind, listing, rest = m.groups()
+        if kind == "sym":
+            name, _, val = rest.rpartition(" ")
+            key = (kind, (listing, name, int(val)))
+        else:
+            mm = re.match(r"^(\S+): (?:(\S+) )?`(.*)`$", rest)
+            if not mm or (kind == "read") != (mm.group(2) is not None):
+                errs.append(f"census.allow:{i}: not an entry: {l}")
+                cur = None
+                continue
+            fn, param, text = mm.groups()
+            key = (kind, (listing, fn, param, text)) if kind == "read" else (kind, (listing, fn, text))
+        if key in out:
+            errs.append(f"census.allow:{i}: listed twice: {l}")
+        cur = key
+        out[key] = ""
+    for k, r in out.items():
+        if not r:
+            errs.append(f"census.allow: no reason under {k}")
+    return out, errs
+
+
+ALLOWED, ALLOW_ERRS = load_allow()
+READ = {k[1]: r for k, r in ALLOWED.items() if k[0] == "read"}
 
 # The abstract lock (concurrency/adaptive_spec.lean) is one lock a
 # program, or a lock named by the local `l`: each client sets `l`
@@ -425,6 +467,7 @@ def classify(listing, fns, callees):
     args = dict(name=0, lock=0, gbind=0, bound=0, unused=0, read=0, risk=0, unread=0)
     risks, prims, readings, rets, syml = [], [], [], [], set()
     texts, unknown = [], []
+    found = []
     pending = {}
     owed = []
     cur = [None]
@@ -494,6 +537,7 @@ def classify(listing, fns, callees):
         if not m:
             c["text"] += 1
             texts.append(f"{fname}: `{text}`")
+            found.append(("text", (listing, fname, text)))
             return
         c["call"] += 1
         res, callee, a = m.group(1), m.group(2), split_args(m.group(3))
@@ -503,13 +547,15 @@ def classify(listing, fns, callees):
             params = c_params(callee)
             src = "C prototype"
         if res and not res.startswith("*") and "." not in res and "->" not in res:
-            if (listing, callee, res) in READ:
+            if (listing, fname, res, text) in READ:
                 args["read"] += 1
-                readings.append(f"{fname}: `{text}`: the result {res}: {READ[(listing, callee, res)]}")
+                readings.append(f"{fname}: `{text}`: the result {res}: {READ[(listing, fname, res, text)]}")
+                found.append(("read", (listing, fname, res, text)))
             elif not writes(body, res):
                 owed.append((res, fname, text))
         if params is None:
             unknown.append(f"{fname}: `{text}`")
+            found.append(("unknown", (listing, fname, text)))
             args["unread"] += 1
             return
         if params and params[-1] == "...":
@@ -517,6 +563,7 @@ def classify(listing, fns, callees):
             a = a[:len(params)]
         if len(params) != len(a):
             unknown.append(f"{fname}: `{text}`: {len(a)} arguments, {callee}'s prototype {len(params)}")
+            found.append(("unknown", (listing, fname, text)))
             args["unread"] += 1
             return
         for p, x in zip(params, a):
@@ -537,9 +584,10 @@ def classify(listing, fns, callees):
                 else:
                     args["gbind"] += 1
                     readings.append(f"{fname}: `{text}`: {p} <- {x}: a ghost binds it to {json.dumps(g)}")
-            elif (listing, callee, p) in READ:
+            elif (listing, fname, p, text) in READ:
                 args["read"] += 1
-                readings.append(f"{fname}: `{text}`: {p} <- {x}: {READ[(listing, callee, p)]}")
+                readings.append(f"{fname}: `{text}`: {p} <- {x}: {READ[(listing, fname, p, text)]}")
+                found.append(("read", (listing, fname, p, text)))
             elif fa is None:
                 args["unused"] += 1
             elif fa == "write":
@@ -564,7 +612,8 @@ def classify(listing, fns, callees):
                 rets.append(f"{f['name']}: returns {json.dumps(r[1])}")
             syms(r[1], syml)
     return dict(counts=c, args=args, risks=risks, prims=sorted(set(prims)),
-                readings=readings, rets=rets, syms=sorted(syml), texts=texts, unknown=unknown)
+                readings=readings, rets=rets, syms=sorted(syml), texts=texts, unknown=unknown,
+                found=found)
 
 
 def check_syms(row):
@@ -599,10 +648,40 @@ def check_syms(row):
     return agree, [syms[i] for i in sorted(differ)], [syms[i] for i in sorted(odd - differ)]
 
 
+CACHE = os.path.join(ROOT, "build", "census")
+
+
+def olean_of(path_or_module):
+    """The .olean of a generator's path or a module's name."""
+    m = path_or_module
+    if m.endswith(".lean"):
+        m = m[:-5]
+    return os.path.join(OLEAN, m.replace(".", "/") + ".olean")
+
+
+def cached(name, deps, make):
+    """make()'s (dump, err), kept in build/census/NAME.json while it
+    is newer than every one of deps (a missing dep: never kept)."""
+    f = os.path.join(CACHE, name + ".json")
+    try:
+        t = os.path.getmtime(f)
+        if all(os.path.getmtime(d) < t for d in deps):
+            return json.load(open(f)), None
+    except (OSError, ValueError):
+        pass
+    d, err = make()
+    if d is not None and all(os.path.exists(x) for x in deps):
+        os.makedirs(CACHE, exist_ok=True)
+        json.dump(d, open(f + ".tmp", "w"))
+        os.replace(f + ".tmp", f)
+    return d, err
+
+
 def main():
     argv = sys.argv[1:]
     out_json = None
     only = None
+    check = "--check" in argv
     if "--json" in argv:
         i = argv.index("--json")
         out_json = argv[i + 1]
@@ -612,25 +691,31 @@ def main():
         only = set(argv[i + 1:])
     rows = []
     dumps = {}
+    jobs = []
     for exe, path, emitted in generators():
         if only and exe not in only:
             continue
-        d, err = dump_generator(path)
-        if d is None:
-            rows.append(dict(listing=exe, path=path, emitted=emitted, error=err))
-            print(f"{exe}: {err.splitlines()[0] if err else err}", file=sys.stderr)
+        if "import model.Print" not in open(os.path.join(ROOT, path)).read():
+            rows.append(dict(listing=exe, path=path, emitted=emitted, error="own printer"))
             continue
-        dumps[exe] = (path, emitted, d)
-        print(f"{exe}: {len(d['fns'])} functions", file=sys.stderr)
+        deps = [os.path.join(ROOT, path), olean_of(path), DUMP]
+        jobs.append((exe, path, emitted, deps, lambda path=path: dump_generator(path)))
     for name, module, fns, ctx, emitted in EXTRA:
         if only and name not in only:
             continue
-        d, err = dump_extra(module, fns, ctx)
+        deps = [olean_of(module), DUMP]
+        jobs.append((name, module, emitted, deps,
+                     lambda module=module, fns=fns, ctx=ctx: dump_extra(module, fns, ctx)))
+    from concurrent.futures import ThreadPoolExecutor
+    workers = max(1, int(os.environ.get("LEAN_THREADS", "2")))
+    with ThreadPoolExecutor(workers) as pool:
+        got = list(pool.map(lambda j: cached(j[0], j[3], j[4]), jobs))
+    for (name, path, emitted, _, _), (d, err) in zip(jobs, got):
         if d is None:
-            rows.append(dict(listing=name, path=module, emitted=emitted, error=err))
-            print(f"{name}: {err}", file=sys.stderr)
+            rows.append(dict(listing=name, path=path, emitted=emitted, error=err))
+            print(f"{name}: {err.splitlines()[0] if err else err}", file=sys.stderr)
             continue
-        dumps[name] = (module, emitted, d)
+        dumps[name] = (path, emitted, d)
     callees = {}
     for _, (_, _, d) in dumps.items():
         for f in d["fns"]:
@@ -641,13 +726,66 @@ def main():
         r.update(listing=name, path=path, emitted=emitted,
                  fns=[f["name"] for f in d["fns"]], spell=d["spell"])
         rows.append(r)
-    if "--syms" in sys.argv:
+    if "--syms" in argv or check:
         for r in rows:
             if "error" not in r:
                 r["symcheck"] = check_syms(r)
     if out_json:
         json.dump(rows, open(out_json, "w"), indent=1)
+    if check:
+        sys.exit(check_allow(rows, only))
     report(rows)
+
+
+def check_allow(rows, only):
+    """--check: every at-risk instruction is allowed, every entry is
+    found, no RISK, every generator read. 0 or 1, and what to do."""
+    found = {}
+    bad = list(ALLOW_ERRS)
+    for r in rows:
+        if "error" in r:
+            if r["error"] != "own printer":
+                bad.append(f"{r['listing']}: the census cannot read it: "
+                           f"{(r['error'] or '').strip().splitlines()[-1:]}")
+            continue
+        for x in r["risks"]:
+            bad.append(f"RISK {r['listing']} {x}")
+        for k in r["found"]:
+            found[k] = found.get(k, 0) + 1
+        sc = r.get("symcheck")
+        if sc:
+            for n, v in sc[1]:
+                found[("sym", (r["listing"], n, v))] = 1
+    listed = {r["listing"] for r in rows}
+    for k in sorted(found, key=str):
+        if k not in ALLOWED:
+            bad.append("not allowed: " + entry_line(k))
+    for k in sorted(ALLOWED, key=str):
+        if k not in found and (not only or k[1][0] in listed):
+            bad.append("stale (matches nothing): " + entry_line(k))
+    n = sum(sum(r["counts"].values()) for r in rows if "error" not in r)
+    kinds = {}
+    for k, c in found.items():
+        kinds[k[0]] = kinds.get(k[0], 0) + c
+    if bad:
+        print("census: an instruction that can let a model and its C differ unseen is not in "
+              "tools/census.allow, or an entry there is stale (HACKING.md, \"Rules that follow\"):")
+        for b in bad:
+            print("  " + b)
+        return 1
+    print(f"census: {len([r for r in rows if 'error' not in r])} listings, {n} instructions; "
+          "the at-risk ones are those tools/census.allow names: "
+          + ", ".join(f"{kinds.get(k, 0)} {k}" for k in ("read", "text", "sym", "unknown")))
+    return 0
+
+
+def entry_line(k):
+    kind, key = k
+    if kind == "read":
+        return f"read {key[0]} {key[1]}: {key[2]} `{key[3]}`"
+    if kind == "sym":
+        return f"sym {key[0]} {key[1]} {key[2]}"
+    return f"{kind} {key[0]} {key[1]}: `{key[2]}`"
 
 
 def report(rows):
