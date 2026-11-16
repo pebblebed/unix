@@ -8527,10 +8527,11 @@ process with a handful of files does not hold three mapped frames.
 IN PART, 2026-11-16, first landing (23cce1d): the judge, the design,
 and the proved program's text with its invariant, checked on
 executions; second landing (5c88e65): the invariant's step theorem and
-what is read off it, of the logical program. The kernel's table is
+what is read off it, of the logical program; third landing (@M3@):
+the simulation of the physical program onto it. The kernel's table is
 as it was: files/fd.c is still files/fd.lean's text and its theorems
 are of that text; nothing emitted or trusted changed. Owed, in this
-order: the simulation between the two programs, the lock's real
+order: the lock's real
 bodies and x86-TSO, the call layer's joined programs, and only then
 the emitted text, the allocator, select's cut and the memory ("What
 is left", below, says each exactly).
@@ -8669,28 +8670,22 @@ file counted as held on the path that skips the slot; the
 teardown's `i = 1024` at its end (now `n ≤ i`, with `capZ` for the
 slots from the size up). No statement of fd.lean's theorems has
 been refuted; none is proved of the new program yet.
-What is left, exactly. (1) The step theorem: done at the second
-landing, below. (2) The
-simulation of `progP` onto `progA` through the view, which carries
-every theorem of the family to the C's words, and the new ones: a
-growth leaves every slot, flag and mark of the table where it was
-(the logical program's growth writes none of them); the old storage
-is freed by the CPU that replaced it, once (`sexcl`, `spriv`); no
-instruction reads or writes a storage that is not out (`slF`,
-`storL`, `sown`). (3) The lock's real bodies (`progC`, 3134
-instructions) by model/Refine.lean as fd_inv.lean has them, and
-x86-TSO as fd_tso.lean: the footprint is now a storage's words under
-its table's lock or in one hand. (4) files/calls_fd*.lean over the
-new text. (5) The switch: fd.c emitted from fdg.lean; files/fd.h's
-struct; files/fd_alloc.c (the header and the small storage from the
-slab, the full storage a slot of the tables' arena, its frames
-mapped at the growth) with its axiom line; select cut to the
-table's size (an emitted read of the size under the lock); the
-lock class's text and the section's bound in FD_SMALL in
-arch/x86_64/INVARIANTS.md's Constants; syscall/ABI.md; t_grow in
-test/diff/run.sh's list; the frames held by a hundred idle
-processes before and after. Until (5) a table is three frames
-whatever it holds.
+What is left, exactly. (1) The step theorem: done at the second landing,
+below. (2) The simulation of `progP` onto `progA`: done at the third
+landing, below, but for one theorem, that no instruction of the physical
+program reads or writes a storage that is not out. (3) The lock's real
+bodies (`progC`, 3134 instructions) by model/Refine.lean as fd_inv.lean
+has them, and x86-TSO as fd_tso.lean: the footprint is now a storage's
+words under its table's lock or in one hand. (4) files/calls_fd*.lean
+over the new text. (5) The switch: fd.c emitted from fdg.lean;
+files/fd.h's struct; files/fd_alloc.c (the header and the small storage
+from the slab, the full storage a slot of the tables' arena, its frames
+mapped at the growth) with its axiom line; select cut to the table's
+size (an emitted read of the size under the lock); the lock class's text
+and the section's bound in FD_SMALL in arch/x86_64/INVARIANTS.md's
+Constants; syscall/ABI.md; t_grow in test/diff/run.sh's list; the frames
+held by a hundred idle processes before and after. Until (5) a table is
+three frames whatever it holds.
 Gate of the first landing, whole on its tree: make from no .olean
 of files/fdg (no warning, 71 "matches" lines, fd.c matches fd.lean
 among them and unchanged), test/boot/run.sh PASS, test/diff/run.sh
@@ -8756,13 +8751,65 @@ give, because it is of two tables: the table the copy has claimed
 is not its source (`Inv.alloc_ne`: the source has this CPU's share,
 the claimed table none), needed since the source's size and storage
 are now words the allocator's stores could have been of.
-Gate of the second landing, whole on its tree: make from no .olean
-of files/fdg* (no warning, 71 "matches" lines, fd.c unchanged;
-seventeen minutes on two threads, nearly all of it the family's
-nineteen modules), test/boot/run.sh PASS, test/diff/run.sh PASS at its first
-run (19 programs; t_file 211 lines agree, t_poll 47); and again
-whole after the rebase onto the day's other landings (72 "matches"
-lines there, no warning, both PASS at the first run).
+Gate of the second landing, whole on its tree: make from no .olean of
+files/fdg* (no warning, 71 "matches" lines, fd.c unchanged; seventeen
+minutes on two threads, nearly all of it the family's nineteen modules),
+test/boot/run.sh PASS, test/diff/run.sh PASS at its first run (19
+programs; t_file 211 lines agree, t_poll 47); and again whole after the
+rebase onto the day's other landings (72 "matches" lines there, no
+warning, both PASS at the first run).
+The third landing: the simulation. files/fdg_vinv.lean, `sim`:
+every state `progP` reaches (the slots in the tables' storages, as
+the C is to have them; the specification's lock) stands beside a
+state `progA` reaches, with the same CPUs at the same pcs with the
+same locals and contexts, every word that is not a table's or a
+storage's the same, and every table's slot, flag and mark the word
+of its storage below its size and nothing from there up or with no
+storage (`viewAt`, `RG`, files/fdg_view.lean). Step for step, no
+stutter, no pc map: `vstep`, one instruction of each at each of the
+1235 pcs (files/fdg_vstep.lean's lemmas, a kind of instruction
+each; files/fdg_vregen.py writes files/fdg_v1.lean to fdg_v7.lean):
+the same instruction in both, naming no table's or storage's word,
+by the kernel's check of the two texts where no successor is inside
+a scan or a copy; a section's load, which reads in the storage what
+the table has (`RG.rd`: the storage loaded is the table's, `slF`,
+and the index is below the size); its store (`RG.wr`: no other
+table's word moves, because no two tables have one storage,
+`sinj`, and no other CPU's fresh storage is this one, `spriv`,
+`excl`); the allocator's zeroing and the growth's copy
+(`RG.pstore`); a table's storage and size (`RG.set_stor`,
+`RG.set_cap`), where the table's words must already be what the new
+storage shows: nothing under a storage just zeroed, the copy under
+the table copied (the invariant's `cAll` and `cHi`), nothing left
+under a table emptied. What that last needs of the two memories
+together is in the relation: the words of a storage in a CPU's hand
+agree in both as far as its scan or copy has gone (`agr`).
+What the simulation needed that the invariant did not have. The
+close-on-exec flags: the invariant counts slots and marks and never
+read a flag, and the relation needs a flag from the size up, and of
+a table with no storage, to be clear, as the storage shows it.
+`Inv2` (files/fdg_view.lean) says so and is kept by every step
+(with `vstep`, the three stores by lemmas, the rest by the kernel's
+check that the instruction writes no flag, size or storage); it is
+a second invariant over the first, not a change to it. And one
+clause, `cmCap2`: the commit's descriptor is still below the size at
+its flag's store (the windows were rebuilt; the simulator holds it,
+the fifteen mutants die).
+Read off it, of the physical program: `p_storage_out`,
+`p_storage_one_table`, `p_sized`, `p_reserved_empty` (a reserved
+slot of a storage names no file), and `p_view`, which hands any
+theorem of files/fdg_inv.lean the logical state to be read through.
+Not yet as a statement of the physical program's own instructions:
+that every load and store of a storage's word is to a storage that
+is out. It follows pc by pc from what `vstep` already uses (`slF`
+with `storL` in a section, `hand_out` in a scan or a copy) and is
+owed as a theorem. The counts over the storages' words
+(`open_file_count` with the slots summed through `viewAt`) are
+`p_view` with files/fdg_inv.lean's and are not restated.
+Gate of the third landing, whole on its tree: make from no .olean
+of files/fdg_v* (no warning, 72 "matches" lines, fd.c unchanged; the
+seven modules of `vstep` build in four minutes), test/boot/run.sh
+PASS, test/diff/run.sh PASS at its first run (19 programs).
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),

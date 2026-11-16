@@ -492,6 +492,11 @@ theorem GlobOK.frame {g g' : Store} {c : Cpu} (hl : LocOK c) (h : GlobOK g c)
   cmCap := fun hp => by
     rw [hg "cap" _ (rd_cap (stake_at (hold_hCm (by unfold hCm; omega)) (hl.lCm (by omega))))]
     exact h.cmCap hp
+  cmCap2 := fun hp => by
+    have hh : hCm c := by unfold hCm; rcases hp with e | e | e <;> omega
+    have hl' := hl.lCm (by rcases hp with e | e | e <;> omega)
+    rw [hg "cap" _ (rd_cap (stake_at (hold_hCm hh) hl'))]
+    exact h.cmCap2 hp
 
 /-! ## A step, assembled -/
 

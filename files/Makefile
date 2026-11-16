@@ -9,8 +9,11 @@
 # and fdg.lean, the table that grows on demand (PLAN.md, c26: its
 # program and invariant, with fdg_lem.lean, fdg_data.lean,
 # fdg_step.lean, fdg_w1..14.lean and fdg_inv.lean the step theorem
-# and what is read off it), proof only and named there too by its
-# last module, with files/fdg_sim.py its simulator, run by hand.
+# and what is read off it; fdg_view.lean, fdg_vstep.lean,
+# fdg_v1..7.lean and fdg_vinv.lean the simulation of the program
+# with its slots in storages onto the one the invariant is over),
+# proof only and named there too by its last module, with
+# files/fdg_sim.py its simulator, run by hand.
 # The filesystem contexts likewise (fscontext.lean with
 # fscontext_data.lean, fscontext_step.lean, fscontext_w1..2.lean,
 # fscontext_inv.lean and fscontext_tso.lean -> fscontext.c), and the
@@ -99,6 +102,7 @@ FDLEAN := fd.lean fd_data.lean fd_step.lean fd_w1.lean fd_w2.lean fd_w3.lean fd_
           fd_w6.lean fd_w7.lean fd_w8.lean fd_w9.lean fd_inv.lean fd_tso.lean fdg.lean \
           fdg_lem.lean fdg_data.lean fdg_step.lean fdg_w1.lean fdg_w2.lean fdg_w3.lean fdg_w4.lean fdg_w5.lean fdg_w6.lean fdg_w7.lean \
           fdg_w8.lean fdg_w9.lean fdg_w10.lean fdg_w11.lean fdg_w12.lean fdg_w13.lean fdg_w14.lean fdg_inv.lean \
+          fdg_view.lean fdg_vstep.lean fdg_v1.lean fdg_v2.lean fdg_v3.lean fdg_v4.lean fdg_v5.lean fdg_v6.lean fdg_v7.lean fdg_vinv.lean \
           fd_gen.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
           $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean $(ROOT)/model/Trie.lean \
           $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Chain.lean \
@@ -142,7 +146,7 @@ $(MEMGEN): mem.lean mem_tso.lean mem_gen.lean $(MODEL) $(ROOT)/model/Lag.lean
 	cd $(ROOT) && $(LAKE) build mem_gen files.mem_tso
 
 $(FDGEN): $(FDLEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build fd_gen files.fd_tso files.fdg_inv
+	cd $(ROOT) && $(LAKE) build fd_gen files.fd_tso files.fdg_vinv
 
 rw.c: $(RWGEN)
 	$(RWGEN) > $@.tmp && mv $@.tmp $@

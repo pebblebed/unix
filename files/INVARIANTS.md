@@ -1742,7 +1742,13 @@ reserved slots, a slot from the size up empty, a storage in one
 hand alone and no table's, a table's storage out, and that a growth
 writes no slot, flag or mark and publishes a storage that holds the
 table's below the old size (`growth_keeps`, `growth_copied`).
-Owed: the simulation that carries these to the storages' words,
-the lock's real bodies, x86-TSO, the calls' joined programs. Until
+And the program whose slots are its storages' words, as the C is to
+have them, is that one seen through each table's storage and size,
+step for step (files/fdg_vinv.lean, `sim`: the same CPUs at the same
+pcs, every other word the same, a table's slot the word of its
+storage below its size), with the specification's lock.
+Owed: the lock's real bodies, x86-TSO, the calls' joined programs,
+and that no instruction reads a storage that is not out, as a
+statement of the physical program's own loads. Until
 the family is whole fd.c is fd.lean's text, the guarantees above are
 of that text, and a table is the three frames fd_alloc.c maps.

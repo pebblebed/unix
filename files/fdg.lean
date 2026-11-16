@@ -3907,6 +3907,7 @@ structure GlobOK (g : Store) (c : Cpu) : Prop where
   tdCurC : c.pc = 724 → g "cloex" (c.l "fdt" * 1024 + c.l "i") = 0
   tdStor0 : (727 ≤ c.pc ∧ c.pc ≤ 728) → g "stor" (c.l "fdt") = 0
   cmCap : (c.pc = 636 ∨ c.pc = 1212 ∨ c.pc = 1229) → c.l "fd" < g "cap" (c.l "fdt")
+  cmCap2 : (c.pc = 637 ∨ c.pc = 1213 ∨ c.pc = 1230) → c.l "fd" < g "cap" (c.l "fdt")
 
 /-- The shared words a CPU's `GlobOK` reads. -/
 def readsAt (c : Cpu) (w : String) (i : Nat) : Prop :=

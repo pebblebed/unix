@@ -61,7 +61,7 @@ theorem inv_step_w21 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 630 â‰
   Â· have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_lCm := (h.loc k).lCm; have l_fdtRs := (h.loc k).fdtRs; have l_tabRs := (h.loc k).tabRs; have l_raB := (h.loc k).raB; have l_fdRa := (h.loc k).fdRa; have l_opB := (h.loc k).opB; have l_slNZ := (h.loc k).slNZ; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds; have g_cmSZ := (h.glob k).cmSZ; have g_cmRZ := (h.glob k).cmRZ; have g_slF := (h.glob k).slF; have g_cmCap := (h.glob k).cmCap   -- 636
     cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_ptZ l_pfZ l_lCm l_fdtRs l_tabRs l_raB l_fdRa l_opB l_slNZ g_cur g_holds g_cmSZ g_cmRZ g_slF g_cmCap
     have hLC : carryOK 636 637 none none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 636 637 none (some "slot") [] 0 globCl = true := by decide +kernel
+    have hGC : carryOK 636 637 none (some "slot") [70] 0 globCl = true := by decide +kernel
     have hSC : stakeF.imp 636 637 none = true := by decide +kernel
     have hSO : sownF.imp 636 637 none = true := by decide +kernel
     have hHF : keepOK 636 637 none [9] 0 heldFE = true := by decide +kernel
@@ -69,8 +69,8 @@ theorem inv_step_w21 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 630 â‰
     have hHT0 : keepOK 636 637 none [] 0 heldTE = true := by decide +kernel
     have hHR0 : keepOK 636 637 none [] 0 heldRE = true := by decide +kernel
     fd_slot hp g_cmSZ (fun _ => g_cmRZ) (fun _ => g_cmCap)
-  Â· have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_lCm := (h.loc k).lCm; have l_fdtRs := (h.loc k).fdtRs; have l_tabRs := (h.loc k).tabRs; have l_raB := (h.loc k).raB; have l_fdRa := (h.loc k).fdRa; have l_opB := (h.loc k).opB; have l_slNZ := (h.loc k).slNZ; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds; have g_slF := (h.glob k).slF   -- 637
-    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_ptZ l_pfZ l_lCm l_fdtRs l_tabRs l_raB l_fdRa l_opB l_slNZ g_cur g_holds g_slF
+  Â· have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_lCm := (h.loc k).lCm; have l_fdtRs := (h.loc k).fdtRs; have l_tabRs := (h.loc k).tabRs; have l_raB := (h.loc k).raB; have l_fdRa := (h.loc k).fdRa; have l_opB := (h.loc k).opB; have l_slNZ := (h.loc k).slNZ; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds; have g_slF := (h.glob k).slF; have g_cmCap2 := (h.glob k).cmCap2   -- 637
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_ptZ l_pfZ l_lCm l_fdtRs l_tabRs l_raB l_fdRa l_opB l_slNZ g_cur g_holds g_slF g_cmCap2
     have hLC : carryOK 637 638 none none [] 0 locCl = true := by decide +kernel
     have hGC : carryOK 637 638 none (some "cloex") [] 0 globCl = true := by decide +kernel
     have hSC : stakeF.imp 637 638 none = true := by decide +kernel
