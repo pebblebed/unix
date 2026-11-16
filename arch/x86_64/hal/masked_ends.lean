@@ -30,9 +30,10 @@ the composition).
     thread_start         sched.c: sched_finish and the unmask
     make_runnable_here   sched.c: the wake's CAS, the home enqueue a
                          prim (scheduler/loop_irq3.lean's WORK n)
-    thread_exit          threads/thread_life.c: with its push winning
-                         at once; a trip of the retry is EXIT_TRIP
-                         more
+    thread_exit          threads/thread_life.c: whole, since its
+                         push is one exchange and the link's store
+                         (PLAN.md, X12d; until then a loop, counted
+                         here for one trip, the rest a hypothesis)
 
 All of it is trusted C, or emitted C read as text (thread_exit,
 intr.c), a few lines each inside files of other functions; written
@@ -138,17 +139,16 @@ def makeRunnable : Stmt := seqs [
   .prim "sched_enqueue_home(t)",
   intrSet "was"]
 
-/-- `thread_exit`, to its switch, its push winning at once: the
-loop's test is there, its body the one `prim`. -/
+/-- `thread_exit`, to its switch: the push is one exchange and the
+store of the link, and there is no loop (threads/thread_life.lean,
+whose own program has the same straight line: threads/
+thread_exit_bound.lean). -/
 def exitOnce : Stmt := seqs [
   intrDisable "_",
   meS "c",
   .load "xt" (Ref.at "current" (.var "c")),
-  .load "xold" (Ref.scalar "thread_zombies"),
+  .xchg "xold" (Ref.scalar "thread_zombies") (.var "xt"),
   .store (Ref.at "reap_next" (.var "xt")) (.var "xold"),
-  .assign "xseen" (.var "xold"),
-  .cas "xseen" (Ref.scalar "thread_zombies") (.var "xold") (.var "xt"),
-  .ite (.ne (.var "xseen") (.var "xold")) (.prim "a trip of the retry") .skip,
   .assign "st" (.sym "SCHED_BLOCK" 1),
   .assign "sq" (.lit 0),
   meS "c",
@@ -239,17 +239,13 @@ theorem runnable_bounded {n : Nat} {k : Fin n} {s s' : Sys n} {c : Nat}
 
 def exitProg : List Instr := compile exitOnce 0
 theorem exit_ok : lineOK exitProg = true := by decide +kernel
-/-- The most steps of `thread_exit` with its push winning at once, the pass one of them. -/
-def EXIT_ONCE_MAX : Nat := 17
-theorem exit_rank : rank exitProg 0 = EXIT_ONCE_MAX := by decide +kernel
+/-- The most steps of `thread_exit`, the pass one of them. -/
+def EXIT_MAX : Nat := 12
+theorem exit_rank : rank exitProg 0 = EXIT_MAX := by decide +kernel
 theorem exit_bounded {n : Nat} {k : Fin n} {s s' : Sys n} {c : Nat}
-    (hr : Run exitProg k s s' c) (h0 : (s.cpu k).pc = 0) (hc : EXIT_ONCE_MAX ≤ c) :
+    (hr : Run exitProg k s s' c) (h0 : (s.cpu k).pc = 0) (hc : EXIT_MAX ≤ c) :
     (s'.cpu k).pc = exitProg.length :=
   ends_within exit_ok hr h0 (by rw [exit_rank]; exact hc)
-
-/-- A trip of `thread_exit`'s retry: two assignments, the store of
-the link, the compare-and-swap, the test (thread_life.c, read). -/
-def EXIT_TRIP : Nat := 5
 
 /-- The largest of the ends around a pass that do not loop:
 `preempt_enable`'s. -/

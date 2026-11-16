@@ -16,6 +16,26 @@
 #           first recycle of a thread that is not BLOCKED, which is
 #           what a wake aimed at a zombie buys.
 #
+# The push (PLAN.md, X12d) is one exchange of the zombie list's head
+# (47) and the store of the link, the head exchanged out (48); six
+# ghost assignments follow (49 to 54). A thread is on the list from
+# its exchange, and for one instruction its link is not the word: the
+# lists are chains through `link`, the word, or for a thread whose
+# pusher stands at 48 the head that pusher holds (thread_life_inv
+# .lean's `nxK`). Several pushers can stand there at once and the
+# reaper can take the list while they do. Checked beside the
+# invariant's clauses: a thread at 48 is listed, in no other pusher's
+# hand and not published BLOCKED; the reaper reads a link (23, 24)
+# only of a thread not at 48; and no zombie is lost: an exited thread
+# not yet recycled is before its exchange, listed, or at thread_free.
+# The plain run fails if no exchange or take ever met a link pending.
+#
+# Wrong programs, each of which must fail:
+#   mut noblocked  the reaper unlinks without testing the state read
+#   mut nolink     the exchange alone, the link never stored
+#   mut linkfirst  the head read, the link stored, then the exchange:
+#                  a push or a take between loses threads
+#
 # One CPU in four now and then stalls for hundreds of steps. The run
 # fails if it saw no exit, no recycle, or no reaper that found its
 # zombie unpublished: a theorem about a wait that never happens is
@@ -23,6 +43,7 @@
 #
 # Keep it in step with the Lean when a clause changes. From the root:
 #   python3 threads/thread_life_sim.py [runs] [lax]
+#   python3 threads/thread_life_sim.py [runs] mut NAME
 import os, re, random, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'thread_life.lean')
@@ -63,6 +84,22 @@ def load_prog():
 
 PROG = load_prog()
 assert len(PROG) == 271
+XCHG = ('.xchg', 'xold', ('Ref.scalar', 'zombies'), ('.var', 'xt'))
+LINK = ('.store', ('Ref.at', 'reap_next', ('.var', 'xt')), ('.var', 'xold'))
+assert PROG[47] == XCHG and PROG[48] == LINK and PROG[55][:2] == ('.assign', 'st'), PROG[47:56]
+assert PROG[16][0] == '.xchg' and PROG[16][2] == ('Ref.scalar', 'zombies'), PROG[16]
+
+MUT = sys.argv[sys.argv.index('mut') + 1] if 'mut' in sys.argv else ''
+if MUT == 'noblocked':
+    assert PROG[22][0] == '.br' and PROG[22][1][1] == ('.var', 'rseen')
+    PROG[22] = ('.label', 'mut')
+elif MUT == 'nolink':
+    PROG[48] = ('.label', 'mut')
+elif MUT == 'linkfirst':
+    PROG[47] = ('.load', 'xold', ('Ref.scalar', 'zombies'))
+    PROG[49] = ('.xchg', 'xseen', ('Ref.scalar', 'zombies'), ('.var', 'xt'))
+elif MUT:
+    raise SystemExit('unknown mutation ' + MUT)
 
 def phi(p):
     """The pc map onto scheduler/loop.lean's program."""
@@ -184,8 +221,11 @@ def creating(c, t):
 def exiting(c):                     # stage A: from the dead store to the final switch
     return 47 <= c.pc <= 132 or 160 <= c.pc <= 162
 
-def prepush(c):
-    return c.pc in (47, 48, 49, 51, 52, 53) or (c.pc == 50 and c.get('xseen') != c.get('xold'))
+def prepush(c):                     # exited, its exchange not yet made
+    return c.pc == 47 or (MUT == 'linkfirst' and c.pc in (48, 49))
+
+def linking(c):                     # on the list, its link not yet stored
+    return c.pc == 48 and MUT != 'linkfirst'
 
 def publishing(s, c, t):            # stage B: switched away from, blocking, not yet published
     a = phi(c.pc)
@@ -199,12 +239,18 @@ def aimed(c, t):                    # a wake of t chosen, its compare-and-swap n
 def holder(c):
     return (c.pc in (10, 11) and c.get('rb') == 0) or 14 <= c.pc <= 34
 
+def link(s, h):
+    for c in s.cpu:
+        if linking(c) and c.get('xt') == h:
+            return c.get('xold')
+    return s.w('reap_next', h)
+
 def chain(s, h):
     out = []
     while h != 0:
         if h in out:
             return None
-        out.append(h); h = s.w('reap_next', h)
+        out.append(h); h = link(s, h)
     return out
 
 class Bad(Exception):
@@ -261,10 +307,18 @@ def check(s, k):
             need(c.get('xt') == c.get('self'), 'xt is not the running thread', s, k)
         if 47 <= p <= 54:
             need(s.w('dead', c.get('xt')) == 1, 'an exiting thread is not dead', s, k)
-        if p in (49, 53):
-            need(s.w('reap_next', c.get('xt')) == c.get('xold'), 'the link is not the head read', s, k)
+        if 49 <= p <= 54 and MUT != 'linkfirst':
+            need(s.w('reap_next', c.get('xt')) == c.get('xold'), 'the link is not the head exchanged out', s, k)
         if prepush(c):
             need(c.get('xt') not in allm, 'pushing a thread already listed', s, k)
+        if linking(c):
+            t = c.get('xt')
+            need(t in allm, 'a thread past its exchange is not listed', s, k)
+            need(s.w('state', t) != BLOCKED, 'a thread storing its link is published BLOCKED', s, k)
+            need(sum(1 for d in cpus if linking(d) and d.get('xt') == t) == 1, 'two pushers of one thread', s, k)
+        if p in (23, 24):
+            need(not any(linking(d) and d.get('xt') == c.get('rz') for d in cpus),
+                 'the reaper reads the link of a thread still storing it', s, k)
         if 56 <= p <= 128:
             need(c.get('st') == 2, 'an exiting thread is not blocking', s, k)
         if 129 <= p <= 132:
@@ -281,13 +335,16 @@ def check(s, k):
             b = any(publishing(s, c, t) for c in cpus)
             need(a or b or s.w('state', t) == BLOCKED,
                  'dead thread %d is neither exiting, nor being published, nor BLOCKED' % t, s, k)
+            if t not in allm:
+                need(any((prepush(c) and c.get('xt') == t) or (c.pc == 25 and c.get('rz') == t) for c in cpus),
+                     'zombie %d is lost: on no list, in no hand' % t, s, k)
         else:
             need(s.w('dead', t) == 0, 'dead is not a flag', s, k)
 
 def one_run(seed, steps, lax):
     rng = random.Random(seed)
     s = Sys(NCPU)
-    stats = dict(exits=0, frees=0, waits=0, switches=0)
+    stats = dict(exits=0, frees=0, waits=0, switches=0, pushes=0, takes=0)
     stalled, until = -1, 0
     for i in range(steps):
         if i >= until:
@@ -319,6 +376,8 @@ def one_run(seed, steps, lax):
             if lax and s.w('state', c.get('rz')) != BLOCKED:
                 return stats, 'recycled thread %d in state %d' % (c.get('rz'), s.w('state', c.get('rz')))
         if p in (132, 242): stats['switches'] += 1
+        if p in (47, 16) and any(linking(d) for d in s.cpu if d is not c):
+            stats['pushes' if p == 47 else 'takes'] += 1    # met a link still pending
         step(s, k, v)
         if not lax:
             check(s, k)
@@ -327,23 +386,27 @@ def one_run(seed, steps, lax):
 def main():
     runs = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 20
     lax = 'lax' in sys.argv
-    tot = dict(exits=0, frees=0, waits=0, switches=0)
+    tot = dict(exits=0, frees=0, waits=0, switches=0, pushes=0, takes=0)
     hit = None
     for seed in range(runs):
         try:
             st, bad = one_run(seed, 200000, lax)
         except Bad as e:
+            if MUT:
+                print('mutation %s refused, seed %d: %s' % (MUT, seed, e)); sys.exit(0)
             print('FAIL seed %d: %s' % (seed, e)); sys.exit(1)
         for x in tot: tot[x] += st[x]
         if bad and hit is None:
             hit = (seed, bad)
+    if MUT:
+        print('FAIL: mutation %s passed %d runs' % (MUT, runs)); sys.exit(1)
     print('%s: %d runs, %s' % ('lax' if lax else 'plain', runs, tot))
     if lax:
         if hit is None:
             print('FAIL: the lax runs never recycled a thread that was not BLOCKED'); sys.exit(1)
         print('lax, seed %d: %s' % hit)
     else:
-        if min(tot['exits'], tot['frees'], tot['waits']) == 0:
+        if min(tot['exits'], tot['frees'], tot['waits'], tot['pushes'], tot['takes']) == 0:
             print('FAIL: an event the theorem is about never happened'); sys.exit(1)
     print('ok')
 

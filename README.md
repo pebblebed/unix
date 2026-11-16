@@ -540,10 +540,11 @@ Map of the source tree:
                          queue, owned by no CPU, once; printer
                          thread_life_gen.lean for thread_life.c;
                          thread_life_sim.py, the invariant on
-                         executions; thread_exit_xchg_sim.py, the
-                         same with the exit's push an exchange
-                         (X12a (iii): the remedy, not yet the
-                         program)
+                         executions; thread_exit_bound.lean, the
+                         exit to its call of schedule a straight
+                         line (X12d: the push is one exchange and
+                         the link's store, in this program and in
+                         life2.lean's)
       life2.lean         a thread's making and its end in the
                          scheduler's real program (proof-only):
                          scheduler/whole3.lean's loop with creation
@@ -608,10 +609,10 @@ Map of the source tree:
                          time/callout_bound.lean and callout_wait.lean
                          (the callout's sections and its lock's wait)
                          and the stretches' modules it imports. As of
-                         2026-11-16 chain_bounded has one hypothesis
-                         left, exit_losses (thread_exit's push loses its
-                         compare-and-swap at most EXIT_LOSSES_MAX times;
-                         X12d, not started), and the bound's largest
+                         2026-11-16 chain_bounded has no hypothesis
+                         (the last, exit_losses, went with thread_exit's
+                         compare-and-swap loop: its push is an exchange,
+                         X12d), and the bound's largest
                          term is the pass, its drain a batch of
                          DRAIN_BATCH (scheduler/wakebatch.lean, the
                          kernel's since X12b); THREADS_MAX is in no
@@ -1052,7 +1053,9 @@ Map of the source tree:
                          since 2026-11-15 also t_mmap, t_bss, t_bssexec,
                          t_eventfd, t_epoll and t_random in test/diff;
                          since 2026-11-16 t_range too (m3: the range
-                         calls over addresses never mapped);
+                         calls over addresses never mapped) and
+                         t_storm (X12d: many threads exiting at once,
+                         every one reaped, the frames back);
                          and t_anon (m5: anonymous memory takes a
                          frame at its first write; t_anonmem is its
                          measurement on this kernel, not in the gate);
@@ -1894,10 +1897,11 @@ owner's ruling (G8r), so the kernel's lock does not lend.
 vm/space_evict.lean, the eviction's protocol as a model, not the C.
 
 Interrupt latency. INTR_OFF_MAX's chain theorem
-(arch/x86_64/hal/intr_off_max.lean) has one hypothesis left,
-exit_losses; the figure at four CPUs is 6 924 model steps
-(`intr_off_max_4`), its largest term the pass (5 754, `pass_max_4`),
-whose drain is a batch of DRAIN_BATCH = 16: no term has THREADS_MAX.
+(arch/x86_64/hal/intr_off_max.lean) has no hypothesis (X12d:
+thread_exit's push is an exchange, exit_losses struck); the figure at
+four CPUs is 6 924 model steps (`intr_off_max_4`), its largest term
+the pass (5 754, `pass_max_4`), whose drain is a batch of
+DRAIN_BATCH = 16: no term has THREADS_MAX.
 
 Known gaps, in progress as of 2026-11-16 in other sessions: the walk's
 arrival theorem restated for links (F4e: walk_arrives and walk_names are
@@ -1905,8 +1909,8 @@ of the walk before links); the lending lock's proofs (G8b: the first
 layer is proved of lendlock.lean, its queue's lists are a simulator's);
 epoll's no lost wakeup (e1); the virtqueue's x86-TSO theorem joined to
 the device's contract (q1); the callout pass's termination (t1). Not
-started: exit_losses as a theorem (X12d); the eviction inside the proved
-boundary (v7c). PLAN.md has each.
+started: the eviction inside the proved boundary (v7c). PLAN.md has
+each.
 
 
 Models and proofs

@@ -111,7 +111,7 @@ theorem wakers_recycle_published (hn : n ≤ NCPU) (h : WReach M s tok) (k : Fin
 
 theorem wakers_recycle_unlisted (hn : n ≤ NCPU) (h : WReach M s tok) (k : Fin n)
     (hp : (s.cpu k).pc = 25) {Lx : List Nat}
-    (hc : Chain (nx s.g) (s.g "zombies" 0) Lx ∨ Chain (nx s.g) (s.g "reaping" 0) Lx) :
+    (hc : Chain (link s) (s.g "zombies" 0) Lx ∨ Chain (link s) (s.g "reaping" 0) Lx) :
     (s.cpu k).l "rz" ∉ Lx :=
   recycle_unlisted hn (h.dreach hn) k hp hc
 

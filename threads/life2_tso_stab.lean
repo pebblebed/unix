@@ -15,8 +15,10 @@ and its end in it. PLAN.md, S4's grain (6).
 
 `Wb` is the least set of pcs that holds every store, the switch and
 the prepared context and is closed under the successors of its
-instructions that do not drain: 240 of the 449 pcs, and the pc off
-the program's end. Twenty-six plain loads are in it. What each may
+instructions that do not drain: 246 of the 449 pcs, and the pc off
+the program's end (thread_exit's link store, 194, opens one that runs
+into `schedule`'s since PLAN.md's X12d: its push's exchange drains,
+and nothing after it does). Twenty-five plain loads are in it. What each may
 read before its CPU's buffer drains (`Stab`), and why no other CPU
 writes it meanwhile (`stable`, the clause `apart`):
 
@@ -95,7 +97,7 @@ def Wb (pc : Nat) : Bool :=
   decide ((3 ≤ pc ∧ pc ≤ 22) ∨ (39 ≤ pc ∧ pc ≤ 44) ∨ (51 ≤ pc ∧ pc ≤ 55) ∨
     (65 ≤ pc ∧ pc ≤ 66) ∨ (77 ≤ pc ∧ pc ≤ 81) ∨ (89 ≤ pc ∧ pc ≤ 91) ∨
     (104 ≤ pc ∧ pc ≤ 109) ∨ (132 ≤ pc ∧ pc ≤ 133) ∨ (142 ≤ pc ∧ pc ≤ 153) ∨
-    (160 ≤ pc ∧ pc ≤ 195) ∨ pc = 198 ∨ pc = 199 ∨ (204 ≤ pc ∧ pc ≤ 225) ∨
+    (160 ≤ pc ∧ pc ≤ 225) ∨
     (228 ≤ pc ∧ pc ≤ 240) ∨ (247 ≤ pc ∧ pc ≤ 260) ∨ (263 ≤ pc ∧ pc ≤ 270) ∨
     (296 ≤ pc ∧ pc ≤ 309) ∨ (349 ≤ pc ∧ pc ≤ 356) ∨ pc = 358 ∨ (377 ≤ pc ∧ pc ≤ 381) ∨
     pc = 384 ∨ (386 ≤ pc ∧ pc ≤ 415) ∨ (422 ≤ pc ∧ pc ≤ 435) ∨ 438 ≤ pc)
@@ -556,7 +558,7 @@ theorem run2_step (hn : n ≤ NCPU) (h : Reach prog (init n) c) (k : Fin n)
   · -- the test of `fresh`: the slot names the thread on both sides
     have hi : ins = .br (.eq (.var "fresh") (.lit 1)) 397 := by
       have : prog[(c.cpu k).pc]? = some (.br (.eq (.var "fresh") (.lit 1)) 397) := by
-        rw [h393, at_same (by omega) (by omega) (by omega)]; exact Life2.at_393
+        rw [h393, at_same (by omega) (by omega)]; exact Life2.at_393
       rw [this] at hins; exact (Option.some.inj hins).symm
     subst hi
     have hp' : 393 ≤ ((step prog c k v).cpu k).pc ∧ ((step prog c k v).cpu k).pc ≤ 400 := by
@@ -567,7 +569,7 @@ theorem run2_step (hn : n ≤ NCPU) (h : Reach prog (init n) c) (k : Fin n)
   by_cases h394 : (c.cpu k).pc = 394
   · have hi : ins = .assign "self" (.var "t") := by
       have : prog[(c.cpu k).pc]? = some (.assign "self" (.var "t")) := by
-        rw [h394, at_same (by omega) (by omega) (by omega)]; exact Life2.at_394
+        rw [h394, at_same (by omega) (by omega)]; exact Life2.at_394
       rw [this] at hins; exact (Option.some.inj hins).symm
     subst hi
     have hp' : 393 ≤ ((step prog c k v).cpu k).pc ∧ ((step prog c k v).cpu k).pc ≤ 400 := by
@@ -582,7 +584,7 @@ theorem run2_step (hn : n ≤ NCPU) (h : Reach prog (init n) c) (k : Fin n)
   · -- the read of `current`: it is `self` already
     have hcur := (sched hn h).cur k (by unfold inWork; omega)
     have hid := cpu_id hn h k
-    rw [step_same (by omega) (by omega) (by omega)]
+    rw [step_same (by omega) (by omega)]
     sstep h7 7
     simp [hid, hcur]
   · exact absurd h h394
@@ -823,7 +825,7 @@ theorem resume_saved (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (i j : Fin 
     (hij : i ≠ j) (hp : (F.cpu j).pc = 392) (cx : Ctxt) :
     Ent.sv ((F.cpu j).l "next") cx ∉ F.buf i := by
   have hins : prog[(F.cpu j).pc]? = some (Instr.switch (.var "cur") (.var "next")) := by
-    rw [hp, at_same (by omega) (by omega) (by omega)]; exact Life2.at_392
+    rw [hp, at_same (by omega) (by omega)]; exact Life2.at_392
   exact no_stale_load windows (stable hn) (excl hn) h i j hij hins cx
 
 end tso

@@ -211,14 +211,14 @@ theorem at_189 : prog[189]? = some (.br (.and (.eq (.var "role") (.lit 6)) (.ne 
 theorem at_190 : prog[190]? = some (.prim "intr_disable") := by rw [prog_eq]; rfl
 theorem at_191 : prog[191]? = some (.load "xt" (Ref.at "current" .cpu)) := by rw [prog_eq]; rfl
 theorem at_192 : prog[192]? = some (.store (Ref.at "dead" (.var "xt")) (.lit 1)) := by rw [prog_eq]; rfl
-theorem at_193 : prog[193]? = some (.load "xold" (Ref.scalar "zombies")) := by rw [prog_eq]; rfl
+theorem at_193 : prog[193]? = some (.xchg "xold" (Ref.scalar "zombies") (.var "xt")) := by rw [prog_eq]; rfl
 theorem at_194 : prog[194]? = some (.store (Ref.at "reap_next" (.var "xt")) (.var "xold")) := by rw [prog_eq]; rfl
-theorem at_195 : prog[195]? = some (.cas "xseen" (Ref.scalar "zombies") (.var "xold") (.var "xt")) := by rw [prog_eq]; rfl
-theorem at_196 : prog[196]? = some (.br (.ne (.var "xseen") (.var "xold")) 201) := by rw [prog_eq]; rfl
-theorem at_197 : prog[197]? = some (.assign "xold" (.var "xseen")) := by rw [prog_eq]; rfl
-theorem at_198 : prog[198]? = some (.store (Ref.at "reap_next" (.var "xt")) (.var "xold")) := by rw [prog_eq]; rfl
-theorem at_199 : prog[199]? = some (.cas "xseen" (Ref.scalar "zombies") (.var "xold") (.var "xt")) := by rw [prog_eq]; rfl
-theorem at_200 : prog[200]? = some (.jmp 196) := by rw [prog_eq]; rfl
+theorem at_195 : prog[195]? = some (.assign "xseen" (.var "xold")) := by rw [prog_eq]; rfl
+theorem at_196 : prog[196]? = some (.assign "xseen" (.var "xold")) := by rw [prog_eq]; rfl
+theorem at_197 : prog[197]? = some (.assign "xseen" (.var "xold")) := by rw [prog_eq]; rfl
+theorem at_198 : prog[198]? = some (.assign "xseen" (.var "xold")) := by rw [prog_eq]; rfl
+theorem at_199 : prog[199]? = some (.assign "xseen" (.var "xold")) := by rw [prog_eq]; rfl
+theorem at_200 : prog[200]? = some (.assign "xseen" (.var "xold")) := by rw [prog_eq]; rfl
 theorem at_201 : prog[201]? = some (.assign "xop" (.lit 1)) := by rw [prog_eq]; rfl
 theorem at_202 : prog[202]? = some (.assign "xsq" (.lit 0)) := by rw [prog_eq]; rfl
 theorem at_203 : prog[203]? = some (.jmp 207) := by rw [prog_eq]; rfl

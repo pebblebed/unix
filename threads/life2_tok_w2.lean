@@ -154,7 +154,8 @@ theorem t192 (hF : Sch2 s) (hL : L2 s) (h : T s) (hp : (s.cpu k).pc = 192) :
       exact hh
 
 set_option hygiene false in
-/-- The exit's store of its own link: off the cache's list. -/
+/-- The exit's store of its own link, the one store of the push since
+PLAN.md's X12d: off the cache's list. -/
 macro "t_xlink " hp:ident n:num : tactic =>
   `(tactic| (have hxs := (hL.priv k).xtSelf
              simp [key2, kpc2, pcc, rp2, readL, $hp:ident] at hxs
@@ -182,8 +183,6 @@ macro "t_xlink " hp:ident n:num : tactic =>
 
 theorem t194 (hF : Sch2 s) (hL : L2 s) (h : T s) (hp : (s.cpu k).pc = 194) :
     T (step prog s k v) := by t_xlink hp 194
-theorem t198 (hF : Sch2 s) (hL : L2 s) (h : T s) (hp : (s.cpu k).pc = 198) :
-    T (step prog s k v) := by t_xlink hp 198
 
 /-- The enrolment: of the running thread, not exiting, on its way to
 block. -/

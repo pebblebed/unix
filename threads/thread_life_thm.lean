@@ -18,7 +18,9 @@ kernel and where each part of it is proved or trusted.
   claimed it, or switched from it and not yet published), no wake of
   it is in flight, and this CPU is the only one at a thread_free.
 * `recycle_unlisted`: it is on neither list, so no later pass frees
-  it again.
+  it again. The lists are chains through `link`: the word, or for a
+  thread between its push's exchange and its link's store the head
+  its pusher holds (PLAN.md, X12d; until then the word alone).
 * `zombie_states`: from its mark to its recycling an exited thread is
   RUNNING and owned (on its way out, or switched from and not yet
   published) or BLOCKED: never RUNNABLE, never WAKING. It is not
@@ -82,23 +84,45 @@ theorem recycle_published (hn : n ≤ NCPU) (h : DReach s) (k : Fin n)
     exact hL.holdU c k (Or.inr (by simp [key, kpc, rpOf, hc]))
       (Or.inr (by simp [key, kpc, rpOf, hp]))
 
+/-- The link of a thread on the zombie lists (PLAN.md, X12d): for a
+thread whose pusher is at its link's store (pc 48), the head that
+pusher exchanged out; for any other, the word `reap_next`. -/
+def link (s : Sys n) (a b : Nat) : Prop :=
+  (∃ c, (s.cpu c).pc = 48 ∧ (s.cpu c).l "xt" = a ∧ (s.cpu c).l "xold" = b) ∨
+  ((∀ c, (s.cpu c).pc = 48 → (s.cpu c).l "xt" ≠ a) ∧ s.g "reap_next" a = b)
+
+/-- It is the invariant's link. -/
+theorem link_eq (s : Sys n) : nxK (gR s.g) (fun c => key (s.cpu c)) = link s := by
+  have hk : ∀ c : Fin n, lkK (key (s.cpu c)) ↔ (s.cpu c).pc = 48 := by
+    intro c
+    simp only [lkK, key, kpc]
+    unfold rpOf
+    split <;> omega
+  funext a b
+  simp only [nxK, link, hk]
+  simp [key, readL, gR, readW]
+
 /-- The zombie at thread_free is on neither list: whatever list the
-zombie head or `reaping` begins, it is not on it. -/
+zombie head or `reaping` begins, through `link`, it is not on it. -/
 theorem recycle_unlisted (hn : n ≤ NCPU) (h : DReach s) (k : Fin n)
     (hp : (s.cpu k).pc = 25) {Lx : List Nat}
-    (hc : Chain (nx s.g) (s.g "zombies" 0) Lx ∨ Chain (nx s.g) (s.g "reaping" 0) Lx) :
+    (hc : Chain (link s) (s.g "zombies" 0) Lx ∨ Chain (link s) (s.g "reaping" 0) Lx) :
     (s.cpu k).l "rz" ∉ Lx := by
   have hL := L_reach hn h
+  have hF := sched_reach hn h
   unfold L at hL
   obtain ⟨Lz, Lp, Lq, hl⟩ := hL.lists
   have hdet := hl.det k (by simp [detK, key, kpc, rpOf, hp])
   have hrz : (key (s.cpu k)).l "rz" = (s.cpu k).l "rz" := by simp [key, readL]
   rw [hrz] at hdet
-  have e : nx (gR s.g) = nx s.g := by funext a b; simp [nx, gR, readW]
-  have hf : ∀ a b b', nx s.g a b → nx s.g a b' → b = b' := fun a b b' h1 h2 => h1.symm.trans h2
+  have hf : ∀ a b b', link s a b → link s a b' → b = b' := by
+    rw [← link_eq]
+    exact nxK_fun fun c c' hc hc' e => Classical.byContradiction fun hne =>
+      xt_inj hF hL c c' hne (by unfold lkK at hc; omega) (by unfold lkK at hc'; omega)
+        (by simpa [key, readL] using e)
   have hcz := hl.cz
   have hcp := hl.cp
-  rw [e] at hcz hcp
+  rw [link_eq] at hcz hcp
   simp only [gR, readW, Bool.or_true, Bool.true_or, ite_true, beq_self_eq_true] at hcz hcp
   intro hm
   rcases hc with hc | hc

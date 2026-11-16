@@ -209,19 +209,17 @@ def reap : Stmt :=
     else b) Threads.Life.threadReap
 
 /-- `thread_exit()` up to its call of `schedule`: threads/
-thread_life.lean's text. The call is the loop's own, entered with
-SCHED_BLOCK and no sleep-queue lock (`xop`, `xsq`). -/
+thread_life.lean's text, the push one exchange and the link's store
+with that module's six instructions of no C behind them (PLAN.md,
+X12d). The call is the loop's own, entered with SCHED_BLOCK and no
+sleep-queue lock (`xop`, `xsq`). -/
 def exitPre : Stmt := seqs
   [ .prim "intr_disable",
     .load "xt" (curOf .cpu),
     .ghost (.store (deadOf (.var "xt")) (.lit 1)),
-    .load "xold" "zombies",
+    .xchg "xold" "zombies" (.var "xt"),
     .store (rnextOf (.var "xt")) (.var "xold"),
-    .cas "xseen" "zombies" (.var "xold") (.var "xt"),
-    .«while» (.ne (.var "xseen") (.var "xold")) (seqs
-      [ .assign "xold" (.var "xseen"),
-        .store (rnextOf (.var "xt")) (.var "xold"),
-        .cas "xseen" "zombies" (.var "xold") (.var "xt") ]),
+    .ghost Threads.Life.pad,
     .assign "xop" (.lit 1),
     .assign "xsq" (.lit 0) ]
 
@@ -524,14 +522,14 @@ def progL : List Instr :=
     .prim "intr_disable",   -- 190
     .load "xt" (Ref.at "current" .cpu),   -- 191
     .store (Ref.at "dead" (.var "xt")) (.lit 1),   -- 192
-    .load "xold" (Ref.scalar "zombies"),   -- 193
+    .xchg "xold" (Ref.scalar "zombies") (.var "xt"),   -- 193
     .store (Ref.at "reap_next" (.var "xt")) (.var "xold"),   -- 194
-    .cas "xseen" (Ref.scalar "zombies") (.var "xold") (.var "xt"),   -- 195
-    .br (.ne (.var "xseen") (.var "xold")) 201,   -- 196
-    .assign "xold" (.var "xseen"),   -- 197
-    .store (Ref.at "reap_next" (.var "xt")) (.var "xold"),   -- 198
-    .cas "xseen" (Ref.scalar "zombies") (.var "xold") (.var "xt"),   -- 199
-    .jmp 196,   -- 200
+    .assign "xseen" (.var "xold"),   -- 195
+    .assign "xseen" (.var "xold"),   -- 196
+    .assign "xseen" (.var "xold"),   -- 197
+    .assign "xseen" (.var "xold"),   -- 198
+    .assign "xseen" (.var "xold"),   -- 199
+    .assign "xseen" (.var "xold"),   -- 200
     .assign "xop" (.lit 1),   -- 201
     .assign "xsq" (.lit 0),   -- 202
     .jmp 207,   -- 203

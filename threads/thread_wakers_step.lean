@@ -92,16 +92,6 @@ macro "w_br " hp:ident : tactic =>
              w_open $hp
              split <;> w_keep $hp))
 
-set_option hygiene false in
-/-- The push's compare-and-swap of the zombie list's head. -/
-macro "w_push " hp:ident : tactic =>
-  `(tactic| (have h := hW
-             unfold W at h
-             w_tok0 $hp
-             w_open $hp
-             by_cases hc : s.g "zombies" 0 = (s.cpu k).l "xold" <;> simp only [hc, ↓reduceIte] <;>
-               w_keep $hp))
-
 section
 set_option maxRecDepth 100000
 set_option maxHeartbeats 1000000
@@ -169,13 +159,13 @@ theorem w47 (hW : W M s tok) (hp : (s.cpu k).pc = 47) :
 theorem w48 (hW : W M s tok) (hp : (s.cpu k).pc = 48) :
     W M (step prog s k v) (gtok M s k v tok) := by w_local hp
 theorem w49 (hW : W M s tok) (hp : (s.cpu k).pc = 49) :
-    W M (step prog s k v) (gtok M s k v tok) := by w_push hp
+    W M (step prog s k v) (gtok M s k v tok) := by w_local hp
 theorem w51 (hW : W M s tok) (hp : (s.cpu k).pc = 51) :
     W M (step prog s k v) (gtok M s k v tok) := by w_local hp
 theorem w52 (hW : W M s tok) (hp : (s.cpu k).pc = 52) :
     W M (step prog s k v) (gtok M s k v tok) := by w_local hp
 theorem w53 (hW : W M s tok) (hp : (s.cpu k).pc = 53) :
-    W M (step prog s k v) (gtok M s k v tok) := by w_push hp
+    W M (step prog s k v) (gtok M s k v tok) := by w_local hp
 theorem w54 (hW : W M s tok) (hp : (s.cpu k).pc = 54) :
     W M (step prog s k v) (gtok M s k v tok) := by w_local hp
 theorem w55 (hW : W M s tok) (hp : (s.cpu k).pc = 55) :
@@ -207,7 +197,7 @@ theorem w31 (hW : W M s tok) (hp : (s.cpu k).pc = 31) :
 theorem w43 (hW : W M s tok) (hp : (s.cpu k).pc = 43) :
     W M (step prog s k v) (gtok M s k v tok) := by w_br hp
 theorem w50 (hW : W M s tok) (hp : (s.cpu k).pc = 50) :
-    W M (step prog s k v) (gtok M s k v tok) := by w_br hp
+    W M (step prog s k v) (gtok M s k v tok) := by w_local hp
 theorem w126 (hW : W M s tok) (hp : (s.cpu k).pc = 126) :
     W M (step prog s k v) (gtok M s k v tok) := by w_br hp
 theorem w161 (hW : W M s tok) (hp : (s.cpu k).pc = 161) :

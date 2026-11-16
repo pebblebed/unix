@@ -245,16 +245,22 @@ theorem of the last paragraph holds of the drained view
 (`recycle_published_tso` and the rest, the same statements; `inv_tso`
 the invariants; `resume_saved_tso`: no CPU resumes a thread whose
 save is in another's buffer). The comparison program
-(life2_tso_prog.lean) is life2.lean's with three instructions
-changed: thread_reap's two stores of `reaping` are made at once, and
-thread_exit's first read of `zombies` reads any value. Every x86-TSO
-run of life2.lean's program is a run of it (`tso_sim`). The view is
-not claimed to be a state of life2.lean's own program, and by that
-read it need not be: the exiting thread's CPU may still have pending
-the store that publishes the thread it switched from, so its read of
-`zombies` and a waker's read of that thread's state can each miss the
-other CPU's write, which no interleaving gives. Nothing is lost by
-it: the value read is only proposed to the push's compare-and-swap.
+(life2_tso_prog.lean) is life2.lean's with two instructions
+changed: thread_reap's two stores of `reaping` are made at once.
+Every x86-TSO run of life2.lean's program is a run of it
+(`tso_sim`), and every state it reaches is one life2.lean's own
+program reaches (`reach_own`), so the view is a state of that
+program too (`life_tso_own`). Until X12d that could not be said: the
+comparison program had a third change, thread_exit's first read of
+`zombies` as a read of any value (the exiting thread's CPU could
+still have pending the store that publishes the thread it switched
+from, so that read and a waker's read of that thread's state could
+each miss the other CPU's write, which no interleaving gives). The
+push is an exchange now, which drains the buffer before it reads.
+The link's store behind the exchange waits in the buffer like any
+store of a window; the reaper loads a zombie's link only after it
+read the zombie BLOCKED, which a later store of the same CPU
+publishes (life2_sim.py's `link_drained`, on executions).
 The stores of `reaping` are read by the holder of `reap_busy` alone;
 taken as buffered, the reaper's read of a zombie's state behind one
 could be replayed after the zombie's last CPU published it, and the
@@ -466,51 +472,57 @@ theorems: the model puts a thread_exit that returned in a loop,
 exited and never recycled, and the C panics there.
 
 The exit's push. thread_exit pushes its thread on the zombie list by
-compare-and-swap with interrupts masked, and tries again while the
-head it read has changed (thread_life.c). What changes the head is
-another exiting thread's push or the reaper's take. The cap on
-threads does not bound the tries, and nothing here is proved of
-their number (PLAN.md, X11c, the fourth statement): a record is
-pushed once a life, but lives follow one another in one record (the
-reaper frees it, thread_alloc hands it out, the new thread exits),
-and thread_life.lean's and life2.lean's programs both have that
-cycle, so "each try lost is another thread's exit, at most
-THREADS_MAX" is false of them. What is true, by the lists'
-invariant (thread_life_inv.lean, `Lists`: the zombie list has no
-repeats, its members have exited and are not recycled, and the
-pusher is not on it): between two takes of the reaper a record is
-pushed at most once, so at most THREADS_MAX - 1 pushes of other
-threads win against one exit between two takes; and the takes are
-one thread's (the flag). The count over a whole exit is those times
-the takes that fall inside it, plus one, and no constant bounds the
-takes: each try lost costs the other CPUs a whole exit or a pass of
-the reaper against three instructions here, which a fair machine
-cannot keep up, and the model's interleavings can. Not stated as a
-theorem: the per-take count needs a listed thread's number bounded
-(scheduler/loop_bound.lean's `Bound.st` is of threads not BLOCKED,
-and a published zombie is BLOCKED). The remedy is a push that
-cannot lose: the wake list's (one exchange of the head, the link
-stored after, the reader waiting out a link not yet stored:
-scheduler/wakelist.lean, model/Wait.lean), which is X12's
-"thread_exit's push is bounded without the cap".
-The remedy on executions, 2026-11-15 (PLAN.md, X12a (iii); not the
-tree's program, whose push is still the compare-and-swap):
-threads/thread_exit_xchg_sim.py runs thread_life.lean's program with
-the push replaced by `xold = xchg(zombies, xt); xt->reap_next =
-xold` and thread_life_sim.py's checks. What the invariant becomes:
-a thread is on the zombie list from its exchange, and for one
-instruction its link is not yet stored, so the list is a chain
-through the word or, for a thread whose pusher stands between the
-two instructions, the head that pusher exchanged out; several
-pushers can stand there at once and the reaper can take the list
-while they do. The reader needs no wait for a pending link (the
-wake list's drain has one): thread_reap reads a zombie's link only
-having seen it BLOCKED, and a thread still storing its link is
-running. Checked there at every step: a thread at its link's store
-is listed, in one pusher's hand, and not BLOCKED; the reaper reads
-no link of such a thread; the theorem at the recycle. An exit's
-push is then two instructions and no loop. What moves in the
-proofs, and why it was not done in X12a: PLAN.md, X12a (iii).
+one exchange of the list's head, which cannot lose, and stores the
+thread's link, the head exchanged out, in the next instruction
+(thread_life.c; PLAN.md, X12d): the wake list's push (scheduler/
+wakelist.lean). So thread_exit from its mask to its call of
+`schedule` is a straight line, of thread_life.lean's program and of
+life2.lean's (thread_exit_bound.lean, `exit_bounded`,
+`exit2_bounded`: within EXIT_PUSH_MAX of the CPU's own steps, on
+every schedule), and INTR_OFF_MAX's chain has no hypothesis about it
+(arch/x86_64/hal/intr_off_max.lean).
+What the lists are. A thread is on the zombie list from its
+exchange, and for one instruction its link is not the word: the
+lists are chains through `nxK` (thread_life_inv.lean), the word
+`reap_next`, or for a thread whose pusher stands at its link's store
+(`lkK`) the head that pusher holds. Several pushers can stand there
+at once, and the reaper can take the list while they do. The
+invariant is otherwise what it was (`Lists`: no repeats, every
+member exited and not recycled, a thread before its exchange on
+none, the record at thread_free on none), and the exported
+`recycle_unlisted` speaks of chains through `link`, which is `nxK`
+written of the state.
+What the reader does. Nothing new: thread_reap unlinks a zombie only
+having read its state BLOCKED, and a thread at its link's store is
+RUNNING (its switch is ahead), so the reaper never follows a link
+not yet stored and waits for none (the wake list's drain, which has
+no such state to go by, waits: model/Wait.lean). Under x86-TSO the
+link's store is in memory before the reaper can read it: the store
+that publishes the thread BLOCKED is a later store of the same CPU,
+and the buffer is first in, first out (the paragraph "Under x86-TSO
+too", above).
+Until X12d the push was a compare-and-swap in a loop, tried again
+while the head read had changed. No constant bounded the tries: a
+try lost is another thread's push or the reaper's take, and records
+are recycled (the reaper frees a record, thread_alloc hands it out,
+the new thread exits), so "at most THREADS_MAX other exits" was
+false of both programs, and the bound on masked stretches carried
+the tries as a hypothesis (`exit_losses`). The loop needed no
+argument about recycling for safety (the link was stored before
+the compare-and-swap, of the value compared); what it could not
+give was the count.
+The six instructions the loop had and the push does not are six
+ghost assignments in both programs (thread_life.lean's `pad`), so
+that no instruction behind the push moved and the families, which
+name pcs, were re-proved in place. They are no C. Owed: renumber
+both programs and drop them.
+On executions: thread_life_sim.py and life2_sim.py check the lists
+through the link, that a thread at its link's store is listed, in
+one pusher's hand and not BLOCKED, that the reaper reads no link of
+such a thread, and that no zombie is lost; each refuses three wrong
+programs (`noblocked`, `nolink`, `linkfirst`). In the kernel:
+user/t_storm.c, many threads exiting at once on four CPUs, round
+after round, every one reaped and the frames back where they were.
 
 Reading the CPU's block. A word of the CPU control block reached
 through this_ccb() or cpu_id() is two loads, the CPU's index and then

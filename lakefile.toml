@@ -389,6 +389,7 @@ roots = [
   "threads.life2_tso_thm",
   "threads.life2_tso_stab",
   "threads.life2_tso",
+  "threads.thread_exit_bound",
   "threads.thread_life",
   "threads.thread_life_gen",
   "threads.thread_life_inv",

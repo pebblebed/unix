@@ -23,7 +23,7 @@ namespace Threads.Life2
 open Model
 open Threads (BLOCKED RUNNING RUNNABLE WAKING)
 open Scheduler.Loop (NCPU isWorker)
-open Threads.Life (Key PcK LL Priv Lists readW readL gR holdK takeK detK preK seenK nx privs
+open Threads.Life (Key PcK LL Priv Lists readW readL gR holdK takeK detK preK lkK SameLk seenK nx privs
   busyH_keep holdU_keep dead_keep aim_keep busy_acquire busy_release gR_set set_gR)
 
 variable {n : Nat} {s : Sys n} {k : Fin n} {v : Nat}
@@ -109,7 +109,7 @@ theorem s29 (h : L2 s) (hp : (s.cpu k).pc = 29) : L2 (step prog s k v) := by
   obtain ⟨Lz, Lp, Lq, hl⟩ := h.lists
   refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
     busyH_keep h (by simp [Store.set_def]) ?_, holdU_keep h ?_,
-    ⟨[], [], Lz, hl.take hr0 hnt ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
+    ⟨[], [], Lz, hl.take hr0 hnt ?_ ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
   all_goals first | (l_role hp; done) | skip
   · l_others
   · l_priv hp
@@ -124,14 +124,14 @@ theorem s30 (h : L2 s) (hp : (s.cpu k).pc = 30) : L2 (step prog s k v) := by
   obtain ⟨Lz, Lp, Lq, hl⟩ := h.lists
   refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
     busyH_keep h (by simp [Store.set_def]) ?_, holdU_keep h ?_,
-    ⟨Lz, Lq, [], hl.takeStore ?_ hu ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
+    ⟨Lz, Lq, [], hl.takeStore ?_ hu ?_ ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
   all_goals first | (l_role hp; done) | skip
   · l_others_reaping hp
   · l_priv hp
   · l_dead_keep hp
   · l_aim_keep hp
 
-theorem s37 (h : L2 s) (hp : (s.cpu k).pc = 37) : L2 (step prog s k v) := by
+theorem s37 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 37) : L2 (step prog s k v) := by
   l_open hp 37
   rw [gR_set (w := "reaping") rfl]
   have hk := h.priv k
@@ -146,10 +146,17 @@ theorem s37 (h : L2 s) (hp : (s.cpu k).pc = 37) : L2 (step prog s k v) := by
     simpa [gR, readW] using this
   refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
     busyH_keep h (by simp [Store.set_def]) ?_, holdU_keep h ?_,
-    ⟨Lz, Lp.tail, Lq, hl.detach ?hz ?hhd ?hx ?_ ?_ ?_⟩, ?_, ?_⟩
+    ⟨Lz, Lp.tail, Lq, hl.detach ?hz ?hhd ?hx ?hnl ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
   case hz => simpa [key2, readL] using hz
   case hhd => simpa [key2, readL] using hhd
   case hx => simpa [key2, readL] using hrn
+  case hnl =>
+    intro c hc
+    obtain ⟨hrun, -, -⟩ := xt_running hF h c (by unfold lkK at hc; omega)
+    have hsb := (h.priv k).seenB (Or.inr (by simp [key2, kpc2, pcc, rp2, hp]))
+    intro e
+    rw [← e] at hsb
+    simp [key2, readL, gR, readW, hrun, RUNNING] at hsb
   all_goals first | (l_role hp; done) | skip
   · l_others_reaping hp
   · l_priv hp
@@ -173,7 +180,7 @@ theorem s42 (hF : Sch2 s) (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 42) :
   refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
     busyH_keep h (by simp [Store.set_def]) ?_, holdU_keep h ?_,
     ⟨Lz, Lp, Lq, hl.keep (by intros; simp [Store.set_def]) (by simp [Store.set_def])
-      (by simp [Store.set_def]) ?hd ?_ ?_ ?_ ?_⟩, ?dead, ?aim⟩
+      (by simp [Store.set_def]) ?hd ?_ ?_ ?_ ?_ ?_⟩, ?dead, ?aim⟩
   case hd =>
     intro τ hτ
     have h1 := hl.md τ hτ
@@ -221,7 +228,7 @@ macro "l_clink " hp:ident n:num : tactic =>
              refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
                busyH_keep h (by simp [Store.set_def]) ?_, holdU_keep h ?_,
                ⟨Lz, Lp, Lq, hl.keep ?hnx (by simp [Store.set_def]) (by simp [Store.set_def])
-                 (fun τ hτ => by simpa [Store.set_def] using hl.md τ hτ) ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
+                 (fun τ hτ => by simpa [Store.set_def] using hl.md τ hτ) ?_ ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
              case hnx =>
                intro a ha
                simp [Store.set_def, hnl a ha]

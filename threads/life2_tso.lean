@@ -12,17 +12,17 @@ C mirrors, with no discipline assumed.
 ## The form, and why
 
 model/Switch.lean's bridge does not apply to life2.lean's program:
-two of its plain loads are made with stores pending of words another
+one of its plain loads is made with a store pending of a word another
 CPU writes meanwhile (threads/life2_tso_prog.lean's header: the
 reaper's read of a zombie's state at 34, behind its own store of
-`reaping`; thread_exit's first read of `zombies` at 193). So the
-theorems are carried in two steps.
+`reaping`). Until PLAN.md's X12d there was a second, thread_exit's
+first read of `zombies`; the push is an exchange now. So the theorems
+are carried in two steps.
 
 1. `tso_sim`: every state `F` the machine reaches on life2.lean's
    program is matched by a state `F2` it reaches on
    threads/life2_tso_prog.lean's (the two stores of `reaping` made at
-   once, the read at 193 a read of any value): the CPUs and the
-   context table are the same, `F2`'s buffers are `F`'s without their
+   once): the CPUs and the context table are the same, `F2`'s buffers are `F`'s without their
    leading stores of `reaping`, and `F2`'s memory is `F`'s with those
    applied (`Rel`).
 2. threads/life2_tso_stab.lean: the drained view of `F2` is an SC
@@ -31,10 +31,10 @@ theorems are carried in two steps.
 
 And the two views are one (`view_eq`), so `life_tso`: **the drained
 view of `F` is a state threads/life2_tso_prog.lean's program reaches
-under sequential consistency.** It is not claimed to be a state
-life2.lean's own program reaches: by the read at 193 it need not be
-(two reads that each miss the other CPU's write, which no
-interleaving gives).
+under sequential consistency.** And so a state life2.lean's own
+program reaches (`life_tso_own`, by threads/life2_tso_prog.lean's
+`reach_own`), which could not be said while the comparison program
+read any value at 193.
 
 ## The theorems
 
@@ -72,9 +72,11 @@ has the store that gives the flag back behind it in its buffer, and
 either way holds the flag in the lagging state (`Run.replay_back`).
 The exchange at 30 or 37 returns what its local already holds, by the
 lifetime invariant and the token of that state (`fact_30`, `fact_37`).
-The read at 193 returns a value below 13 because `zombies` is never
-stored plainly, so the read is of memory, which is an SC state's,
-whose zombie list is of workers.
+The link an exiting thread stores behind its exchange (194) waits in
+its CPU's buffer like any store of a window: the reaper loads a
+zombie's link only having read it BLOCKED, which a later store of the
+same CPU publishes, and the comparison program's invariant has that
+as "a thread at its link's store is RUNNING".
 
 ## What is assumed
 
@@ -606,33 +608,6 @@ theorem excl_hold (hn : n ≤ NCPU) {F F2 : SysF n} {E : Fin n → List Nat}
   unfold L2 at hL
   exact hL.holdU i j hi hj
 
-/-- The zombie list's head is no thread or a worker that was made:
-below 13. -/
-theorem zombies_lt (hn : n ≤ NCPU) {s : Sys n} (hr : Reach prog (init n) s) :
-    s.g "zombies" 0 < 13 := by
-  obtain ⟨hL, hT, -⟩ := inv_reach hn hr
-  unfold L2 at hL
-  obtain ⟨Lz, Lp, Lq, hl⟩ := hL.lists
-  obtain ⟨Lc, hTT⟩ := hT.glob
-  have hz : gR s.g "zombies" 0 = s.g "zombies" 0 := by simp [gR, readW]
-  have key : ∀ τ, gR s.g "zombies" 0 = τ → τ = 0 ∨ τ ∈ Lz → τ < 13 := by
-    intro τ _ h
-    rcases h with h0 | hm
-    · omega
-    · have hd := hl.md _ (List.mem_append.2 (Or.inl (List.mem_append.2 (Or.inl hm))))
-      have hw := (hL.dead _ hd).1
-      have hdm : gM tW s.g "dead" τ = 1 := by
-        have : gR s.g "dead" τ = s.g "dead" τ := by simp [gR, readW]
-        rw [this] at hd
-        simpa [gM, tW] using hd
-      have hb : gM tW s.g "born" τ ≠ 0 := fun hb0 => by
-        have := ((hTT.th τ hw).unborn hb0).2.1
-        omega
-      have := (hTT.bornR τ hb).2
-      omega
-  rw [← hz]
-  exact key _ rfl hl.cz.head_cases
-
 /-! ## The simulation -/
 
 section sim
@@ -763,36 +738,8 @@ theorem sim_exec (hn : n ≤ NCPU) (h2 : ReachF prog (initF n) F2) (hR : Rel F F
   · refine hearly "rz" "rn" (Or.inr h37) (by rw [h37]; exact Life2.at_37)
       (by rw [h37]; exact at_37) (fun hsc => ?_)
     exact fact_37 hL (by rw [hsc, hcj]; exact h37)
-  by_cases h193 : (F.cpu j).pc = 193
-  · -- thread_exit's read of `zombies`: memory's value, which is an SC state's
-    have h1 : Life2.prog[(F.cpu j).pc]? = some (.load "xold" (Ref.scalar "zombies")) := by
-      rw [h193]; exact Life2.at_193
-    have h2' : prog[(F2.cpu j).pc]? = some i193 := by rw [hcj, h193]; exact at_193
-    have hzk : (drain (F.g, F.ctx) (F.buf j)).1 "zombies" 0 = F.g "zombies" 0 := by
-      refine drain_keep _ _ _ _ _ (fun w i v hm => ?_)
-      rw [hR.buf j] at hm
-      rcases List.mem_append.1 hm with hm | hm
-      · obtain ⟨a, -, ha⟩ := List.mem_map.1 hm
-        cases ha; decide
-      · exact (hR.cln j w i v hm).2
-    have hlt : (drain (F.g, F.ctx) (F.buf j)).1 "zombies" 0 < 13 := by
-      rw [hzk, ← hR.off "zombies" 0 (by decide), ← hs.g]
-      exact zombies_lt hn hs.reach
-    refine ⟨stepF prog F2 j ((drain (F.g, F.ctx) (F.buf j)).1 "zombies" 0), E,
-      ReachF.exec j _ h2, ?_⟩
-    rw [stepF_local v h1 rfl, stepF_local _ h2' rfl]
-    have hc : (execInstr (drain (F2.g, F2.ctx) (F2.buf j)).1 (F2.cpu j)
-        ((drain (F.g, F.ctx) (F.buf j)).1 "zombies" 0) i193).2 =
-        (execInstr (drain (F.g, F.ctx) (F.buf j)).1 (F.cpu j) v
-          (.load "xold" (Ref.scalar "zombies"))).2 := by
-      simp only [i193, execInstr, Expr.eval, hlt, ite_true, hcj]
-      rfl
-    rw [hc]
-    refine hR.loc j _ (fun hz => ?_)
-    rw [hcj, h193] at hz
-    exact absurd hz (by decide)
   -- everywhere else the instruction is the same
-  have hsame : prog[(F.cpu j).pc]? = Life2.prog[(F.cpu j).pc]? := at_same h30 h37 h193
+  have hsame : prog[(F.cpu j).pc]? = Life2.prog[(F.cpu j).pc]? := at_same h30 h37
   cases hins : Life2.prog[(F.cpu j).pc]? with
   | none =>
     refine ⟨F2, E, h2, ?_⟩
@@ -1126,6 +1073,13 @@ theorem life_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) :
   rw [P2.view_eq hR]
   exact P2.life_view hn h2
 
+/-- **The drained view of every state the machine reaches on
+life2.lean's program is a state that program reaches under sequential
+consistency.** -/
+theorem life_tso_own (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) :
+    Reach prog (init n) F.view :=
+  P2.reach_own hn (life_tso hn h)
+
 /-- **The lifetime invariant, the token and the cache's lock hold of
 the drained view**, and the scheduler's facts with them. -/
 theorem inv_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) :
@@ -1182,7 +1136,8 @@ theorem recycle_published_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (k
 /-- The record recycled is on neither zombie list nor on the cache. -/
 theorem recycle_unlisted_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (k : Fin n)
     (hp : 38 ≤ (F.view.cpu k).pc ∧ (F.view.cpu k).pc ≤ 42) {Lx : List Nat}
-    (hc : Chain (nx F.view.g) (F.view.g "zombies" 0) Lx ∨ Chain (nx F.view.g) (F.view.g "reaping" 0) Lx ∨
+    (hc : Chain (link F.view) (F.view.g "zombies" 0) Lx ∨
+      Chain (link F.view) (F.view.g "reaping" 0) Lx ∨
       Chain (nx F.view.g) (F.view.g "chead" 0) Lx) :
     (F.view.cpu k).l "rz" ∉ Lx :=
   P2.recycle_unlisted hn (life_tso hn h) k hp hc

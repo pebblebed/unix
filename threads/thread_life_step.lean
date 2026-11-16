@@ -53,7 +53,7 @@ macro "l_priv " hp:ident : tactic =>
 set_option hygiene false in
 macro "l_role " hp:ident : tactic =>
   `(tactic| (simp [key, kpc, rpOf, exB, stB, pstB, pubB, a24B, a25B, phi, readL, readW, gR, holdK,
-      takeK, detK, preK, seenK, $hp:ident, upd_apply, bne_iff_ne, beq_iff_eq, Store.set_def]))
+      takeK, detK, preK, lkK, SameLk, seenK, $hp:ident, upd_apply, bne_iff_ne, beq_iff_eq, Store.set_def]))
 
 set_option hygiene false in
 macro "l_roles " hp:ident : tactic =>
@@ -62,13 +62,13 @@ macro "l_roles " hp:ident : tactic =>
       | (l_role $hp; simp_all; done)
       | (have ha := h.aim k
          simp [key, kpc, rpOf, exB, stB, pstB, pubB, a24B, a25B, phi, readL, readW, gR, holdK,
-           takeK, detK, preK, seenK, $hp:ident, upd_apply, bne_iff_ne, beq_iff_eq] at ha ⊢
+           takeK, detK, preK, lkK, SameLk, seenK, $hp:ident, upd_apply, bne_iff_ne, beq_iff_eq] at ha ⊢
          simp_all; done)))
 
 set_option hygiene false in
 macro "l_local " hp:ident : tactic =>
   `(tactic| (l_open $hp
-             refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+             refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
              · l_priv $hp
              l_roles $hp))
 
@@ -78,7 +78,7 @@ macro "l_br " hp:ident : tactic =>
              split <;> rename_i hc <;>
                (try simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq, ne_eq, decide_eq_true_eq,
                  Bool.not_eq_true, not_and, Decidable.not_not] at hc) <;>
-             · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+             · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
                · l_priv $hp
                l_roles $hp))
 
@@ -87,7 +87,7 @@ set_option hygiene false in
 computation, the roles by `l_roles`; what is left is `hst` (a
 BLOCKED zombie stays BLOCKED) where the state word is written. -/
 macro "l_sched " hp:ident : tactic =>
-  `(tactic| (refine LL.sched h k _ rfl ?hsame ?hst ?hpv ?hpriv ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  `(tactic| (refine LL.sched h k _ rfl ?hsame ?hst ?hpv ?hpriv ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
              case hsame => intro w _ h1 h2 h3; funext i; simp [Store.set_def, h1, h2, h3]
              case hpriv => l_priv $hp
              all_goals (first
@@ -126,10 +126,6 @@ theorem s33 (h : L s) (hp : (s.cpu k).pc = 33) : L (step prog s k v) := by l_loc
 theorem s35 (h : L s) (hp : (s.cpu k).pc = 35) : L (step prog s k v) := by l_local hp
 theorem s43 (h : L s) (hp : (s.cpu k).pc = 43) : L (step prog s k v) := by l_br hp
 theorem s44 (h : L s) (hp : (s.cpu k).pc = 44) : L (step prog s k v) := by l_local hp
-theorem s47 (h : L s) (hp : (s.cpu k).pc = 47) : L (step prog s k v) := by l_local hp
-theorem s50 (h : L s) (hp : (s.cpu k).pc = 50) : L (step prog s k v) := by l_br hp
-theorem s51 (h : L s) (hp : (s.cpu k).pc = 51) : L (step prog s k v) := by l_local hp
-theorem s54 (h : L s) (hp : (s.cpu k).pc = 54) : L (step prog s k v) := by l_local hp
 theorem s55 (h : L s) (hp : (s.cpu k).pc = 55) : L (step prog s k v) := by l_local hp
 theorem s56 (h : L s) (hp : (s.cpu k).pc = 56) : L (step prog s k v) := by l_local hp
 theorem s58 (h : L s) (hp : (s.cpu k).pc = 58) : L (step prog s k v) := by l_local hp
@@ -149,7 +145,7 @@ theorem s176 (h : L s) (hp : (s.cpu k).pc = 176) : L (step prog s k v) := by l_l
 theorem s57 (h : L s) (hp : (s.cpu k).pc = 57) : L (step prog s k v) := by
   l_open hp
   rw [set_gR (w := "blk") rfl]
-  refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   · l_priv hp
   l_roles hp
 
@@ -162,7 +158,7 @@ theorem s65 (h : L s) (hal : Allowed s k v) (hp : (s.cpu k).pc = 65) :
     L (step prog s k v) := by
   have hal1 := hal.1 (by rw [hp]; decide)
   l_open hp
-  refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?ha ?_
+  refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?ha ?_ ?_
   case ha =>
     intro _
     by_cases hv : v < 8
@@ -175,7 +171,7 @@ theorem s175 (h : L s) (hal : Allowed s k v) (hp : (s.cpu k).pc = 175) :
     L (step prog s k v) := by
   have hal1 := hal.1 (by rw [hp]; decide)
   l_open hp
-  refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?ha ?_
+  refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?ha ?_ ?_
   case ha =>
     intro _
     by_cases hv : v < 8
@@ -197,7 +193,7 @@ macro "l_br100 " hp:ident : tactic =>
              l_open $hp
              split <;> rename_i hc <;>
                (try simp only [beq_iff_eq] at hc) <;>
-             · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?hpub ?_ ?_
+             · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?hpub ?_ ?_ ?_
                case hpub =>
                  first
                  | (l_role $hp; done)
@@ -222,7 +218,7 @@ macro "l_br103 " hp:ident : tactic =>
              l_open $hp
              split <;> rename_i hc <;>
                (try simp only [beq_iff_eq] at hc) <;>
-             · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?hpub ?_ ?_
+             · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?hpub ?_ ?_ ?_
                case hpub =>
                  first
                  | (l_role $hp; done)
@@ -264,7 +260,7 @@ macro "l_wake " hp:ident : tactic =>
                intro τ hd hs
                have hne : τ ≠ (s.cpu k).l "t" := fun e => by rw [e] at hd; omega
                simpa [Store.set_def, hne] using hs
-             · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+             · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
                · l_priv $hp
                l_roles $hp))
 
@@ -299,7 +295,7 @@ macro "l_claim " hp:ident : tactic =>
                have hne : τ ≠ (s.cpu k).l "pt" := fun e => by
                  rw [e] at hs; simp [gR, readW, hc] at hs
                simpa [Store.set_def, hne] using hs
-             · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+             · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
                · l_priv $hp
                l_roles $hp))
 
@@ -333,7 +329,7 @@ macro "l_publish " hp:ident : tactic =>
   `(tactic| (have hpl := hF.pLoc k (by rw [$hp:ident]; decide)
              l_open $hp
              rw [gR_set (w := "state") rfl]
-             refine LL.sched h k _ rfl ?hsame ?hst ?hpv ?hpriv ?_ ?_ ?_ ?_ ?_ ?_ ?hpub ?_ ?_
+             refine LL.sched h k _ rfl ?hsame ?hst ?hpv ?hpriv ?_ ?_ ?_ ?_ ?_ ?_ ?hpub ?_ ?_ ?_
              case hsame => intro w _ h1 h2 h3; funext i; simp [Store.set_def, h1, h2, h3]
              case hst =>
                intro τ _ hs
@@ -356,7 +352,7 @@ macro "l_slot " hp:ident w:str : tactic =>
              have hids := hF.ids
              l_open $hp
              rw [gR_set (w := $w) rfl, hme]
-             refine LL.sched h k _ rfl ?hsame ?hst ?hpv ?hpriv ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+             refine LL.sched h k _ rfl ?hsame ?hst ?hpv ?hpriv ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
              case hsame => intro w _ h1 h2 h3; funext i; simp [Store.set_def, h1, h2, h3]
              case hst => intro τ _ hs; simpa [Store.set_def] using hs
              case hpv =>
@@ -390,7 +386,7 @@ macro "l_switch " hp:ident : tactic =>
              simp only [upd_ne _ _ _ _ hne]
              rcases phi_91 hent with hq | hq <;> simp only [hq] <;>
              · refine LL.sched h k _ rfl (fun _ _ _ _ _ => rfl) (fun _ _ hs => hs)
-                 (fun _ _ => ⟨rfl, rfl⟩) ?hpriv ?_ ?_ ?_ ?_ ?_ ?hex ?_ ?_ ?_
+                 (fun _ _ => ⟨rfl, rfl⟩) ?hpriv ?_ ?_ ?_ ?_ ?_ ?hex ?_ ?_ ?_ ?_
                case hpriv =>
                  constructor <;> (try intro hh) <;>
                    simp [key, kpc, rpOf, stB, pstB, seenK] at hh ⊢
@@ -421,7 +417,8 @@ macro "l_lists_keep " hp:ident : tactic =>
   `(tactic| (obtain ⟨Lz, Lp, Lq, hl⟩ := h.lists
              exact ⟨Lz, Lp, Lq, hl.keep (by intros; simp [Store.set_def]) (by simp [Store.set_def])
                (by simp [Store.set_def]) (fun τ hτ => by simpa [Store.set_def] using hl.md τ hτ)
-               (by l_role $hp) (by l_role $hp) (by l_role $hp) (by l_role $hp)⟩))
+               (by l_role $hp) (by l_role $hp) (by l_role $hp) (by l_role $hp)
+               (by l_role $hp)⟩))
 
 set_option hygiene false in
 macro "l_dead_keep " hp:ident : tactic =>
@@ -504,7 +501,7 @@ theorem s16 (h : L s) (hp : (s.cpu k).pc = 16) : L (step prog s k v) := by
   obtain ⟨Lz, Lp, Lq, hl⟩ := h.lists
   refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
     busyH_keep h (by simp [Store.set_def]) ?_, holdU_keep h ?_,
-    ⟨[], [], Lz, hl.take hr0 hnt ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
+    ⟨[], [], Lz, hl.take hr0 hnt ?_ ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
   all_goals first | (l_role hp; done) | skip
   · l_others
   · l_priv hp
@@ -529,14 +526,14 @@ theorem s17 (h : L s) (hp : (s.cpu k).pc = 17) : L (step prog s k v) := by
   obtain ⟨Lz, Lp, Lq, hl⟩ := h.lists
   refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
     busyH_keep h (by simp [Store.set_def]) ?_, holdU_keep h ?_,
-    ⟨Lz, Lq, [], hl.takeStore ?_ hu ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
+    ⟨Lz, Lq, [], hl.takeStore ?_ hu ?_ ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
   all_goals first | (l_role hp; done) | skip
   · l_others_reaping hp
   · l_priv hp
   · l_dead_keep hp
   · l_aim_keep hp
 
-theorem s24 (h : L s) (hp : (s.cpu k).pc = 24) : L (step prog s k v) := by
+theorem s24 (hF : Sched s) (h : L s) (hp : (s.cpu k).pc = 24) : L (step prog s k v) := by
   l_open hp
   rw [gR_set (w := "reaping") rfl]
   have hk := h.priv k
@@ -551,10 +548,17 @@ theorem s24 (h : L s) (hp : (s.cpu k).pc = 24) : L (step prog s k v) := by
     simpa [gR, readW] using this
   refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
     busyH_keep h (by simp [Store.set_def]) ?_, holdU_keep h ?_,
-    ⟨Lz, Lp.tail, Lq, hl.detach ?hz ?hhd ?hx ?_ ?_ ?_⟩, ?_, ?_⟩
+    ⟨Lz, Lp.tail, Lq, hl.detach ?hz ?hhd ?hx ?hnl ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
   case hz => simpa [key, readL] using hz
   case hhd => simpa [key, readL] using hhd
   case hx => simpa [key, readL] using hrn
+  case hnl =>
+    intro c hc
+    obtain ⟨hrun, -, -⟩ := xt_running hF h c (by unfold lkK at hc; omega)
+    have hsb := (h.priv k).seenB (Or.inr (by simp [key, kpc, rpOf, hp]))
+    intro e
+    rw [← e] at hsb
+    simp [key, readL, gR, readW, hrun, RUNNING] at hsb
   all_goals first | (l_role hp; done) | skip
   · l_others_reaping hp
   · l_priv hp
@@ -574,7 +578,7 @@ theorem s25 (hF : Sched s) (h : L s) (hp : (s.cpu k).pc = 25) : L (step prog s k
   refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
     busyH_keep h (by simp [Store.set_def]) ?_, holdU_keep h ?_,
     ⟨Lz, Lp, Lq, hl.keep (by intros; simp [Store.set_def]) (by simp [Store.set_def])
-      (by simp [Store.set_def]) ?hd ?_ ?_ ?_ ?_⟩, ?dead, ?aim⟩
+      (by simp [Store.set_def]) ?hd ?_ ?_ ?_ ?_ ?_⟩, ?dead, ?aim⟩
   case hd =>
     intro τ hτ
     have h1 := hl.md τ hτ
@@ -640,7 +644,7 @@ theorem s46 (hF : Sched s) (h : L s) (hal : Allowed s k v) (hp : (s.cpu k).pc = 
   refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
     busyH_keep h (by simp [Store.set_def]) ?_, holdU_keep h ?_,
     ⟨Lz, Lp, Lq, hl.keep (by intros; simp [Store.set_def]) (by simp [Store.set_def])
-      (by simp [Store.set_def]) ?hd ?_ ?_ ?hpre ?_⟩, ?dead, ?aim⟩
+      (by simp [Store.set_def]) ?hd ?_ ?_ ?hpre ?_ ?_⟩, ?dead, ?aim⟩
   case hd =>
     intro τ hτ
     have h1 := hl.md τ hτ
@@ -667,90 +671,83 @@ theorem s46 (hF : Sched s) (h : L s) (hal : Allowed s k v) (hp : (s.cpu k).pc = 
   · l_others
   · l_priv hp
 
-set_option hygiene false in
-/-- The store of the link: the thread is on no list yet, so no chain
-passes through it, and no other CPU pushes the same thread. -/
-macro "l_link " hp:ident : tactic =>
-  `(tactic| (l_open $hp
-             rw [gR_set (w := "reap_next") rfl]
-             obtain ⟨Lz, Lp, Lq, hl⟩ := h.lists
-             have hpk : preK (key (s.cpu k)) := by l_role $hp
-             have hxk : (key (s.cpu k)).l "xt" = (s.cpu k).l "xt" := by simp [key, readL]
-             have hx := hl.pre k hpk
-             rw [hxk] at hx
-             refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
-               busyH_keep h (by simp [Store.set_def]) ?_, holdU_keep h ?_,
-               ⟨Lz, Lp, Lq, hl.link hpk ?_ _ ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
-             all_goals first | (l_role $hp; done) | skip
-             · intro c hck
-               refine (h.priv c).congr ?_ ?_ ?h4 ?_ ?_ ?h7 ?_
-               case h4 =>
-                 intro hc
-                 have hz := (h.priv c).rzNZ (by omega)
-                 have hh := (h.priv c).rzHead (Or.inl (by omega))
-                 have hm : (key (s.cpu c)).l "rz" ∈ Lz ++ Lp ++ Lq := by
-                   rw [hh]
-                   exact List.mem_append.2 (Or.inl (List.mem_append.2
-                     (Or.inr (hl.cp.head_mem (by rw [← hh]; exact hz)))))
-                 have hne : (key (s.cpu c)).l "rz" ≠ (s.cpu k).l "xt" := fun e => hx (e ▸ hm)
-                 simp [Store.set_def, hne]
-               case h7 =>
-                 intro hc
-                 have hne := xt_inj hF h c k hck (by omega) (by simp [key, kpc, rpOf, $hp:ident])
-                 simp [Store.set_def, key, readL, hne]
-               all_goals l_triv
-             · l_priv $hp
-             · l_dead_keep $hp
-             · l_aim_keep $hp))
+/-- The push: one exchange. The thread is at the head of the zombie
+list from here, its link the head exchanged out, in this CPU's hand
+until the next instruction stores it. -/
+theorem s47 (hF : Sched s) (h : L s) (hp : (s.cpu k).pc = 47) : L (step prog s k v) := by
+  l_open hp
+  rw [gR_set (w := "zombies") rfl]
+  obtain ⟨Lz, Lp, Lq, hl⟩ := h.lists
+  have hpk : preK (key (s.cpu k)) := by l_role hp
+  have hk := h.priv k
+  have hdd := hk.xDead
+  simp [key, kpc, rpOf, readL, hp] at hdd
+  obtain ⟨hrun, -, hw⟩ := xt_running hF h k (by simp [key, kpc, rpOf, hp])
+  refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
+    busyH_keep h (by simp [Store.set_def]) ?_, holdU_keep h ?_,
+    ⟨_ :: Lz, Lp, Lq, hl.push hpk ?hx0 ?hdd ?hne ?hdn ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
+  case hx0 => simp [key, readL]; unfold isWorker NCPU at hw; omega
+  case hdd => simpa [key, readL] using hdd
+  case hne =>
+    intro c hck hpc
+    have := xt_inj hF h c k hck (by unfold preK at hpc; omega)
+      (by simp [key, kpc, rpOf, hp])
+    simpa [key, readL] using this
+  case hdn =>
+    intro c hdc
+    have hsb := (h.priv c).seenB (Or.inr (by unfold detK at hdc; omega))
+    intro e
+    rw [e] at hsb
+    simp [key, readL, gR, readW, hrun, RUNNING] at hsb
+  all_goals first | (l_role hp; done) | (l_role hp; simp_all; done) | skip
+  · l_others
+  · l_priv hp
+  · l_dead_keep hp
+  · l_aim_keep hp
 
+/-- The store of the link, the head exchanged out: the thread's link
+is the word from here. No other CPU is storing this thread's link,
+and the reaper is not reading it: the thread is RUNNING. -/
 theorem s48 (hF : Sched s) (h : L s) (hp : (s.cpu k).pc = 48) : L (step prog s k v) := by
-  l_link hp
-theorem s52 (hF : Sched s) (h : L s) (hp : (s.cpu k).pc = 52) : L (step prog s k v) := by
-  l_link hp
+  l_open hp
+  rw [gR_set (w := "reap_next") rfl]
+  obtain ⟨Lz, Lp, Lq, hl⟩ := h.lists
+  have hpk : lkK (key (s.cpu k)) := by l_role hp
+  obtain ⟨hrun, -, -⟩ := xt_running hF h k (by simp [key, kpc, rpOf, hp])
+  refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
+    busyH_keep h (by simp [Store.set_def]) ?_, holdU_keep h ?_,
+    ⟨Lz, Lp, Lq, hl.link hpk ?hu ?_ ?_ ?_ ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
+  case hu =>
+    intro c hck hc
+    have := xt_inj hF h c k hck (by unfold lkK at hc; omega) (by simp [key, kpc, rpOf, hp])
+    simpa [key, readL] using this
+  all_goals first | (l_role hp; done) | skip
+  · intro c hck
+    refine (h.priv c).congr ?_ ?_ ?h4 ?_ ?_ ?h7 ?_
+    case h4 =>
+      intro hc
+      have hsb := (h.priv c).seenB (Or.inr (by omega))
+      have hne : (key (s.cpu c)).l "rz" ≠ (s.cpu k).l "xt" := fun e => by
+        rw [e] at hsb; simp [gR, readW, hrun, RUNNING] at hsb
+      simp [Store.set_def, hne]
+    case h7 =>
+      intro hc
+      have hne := xt_inj hF h c k hck (by omega) (by simp [key, kpc, rpOf, hp])
+      simp [Store.set_def, key, readL, hne]
+    all_goals l_triv
+  · l_priv hp
+  · l_dead_keep hp
+  · l_aim_keep hp
 
-set_option hygiene false in
-/-- The push's compare-and-swap. -/
-macro "l_push " hp:ident : tactic =>
-  `(tactic| (l_open $hp
-             obtain ⟨Lz, Lp, Lq, hl⟩ := h.lists
-             have hpk : preK (key (s.cpu k)) := by l_role $hp
-             have hk := h.priv k
-             have hlk := hk.xLink
-             have hdd := hk.xDead
-             simp [key, kpc, rpOf, readL, $hp:ident] at hlk hdd
-             obtain ⟨hrun, -, hw⟩ := xt_running hF h k (by simp [key, kpc, rpOf, $hp:ident])
-             by_cases hc : s.g "zombies" 0 = (s.cpu k).l "xold" <;> simp only [hc, ↓reduceIte]
-             · rw [gR_set (w := "zombies") rfl]
-               refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
-                 busyH_keep h (by simp [Store.set_def]) ?_, holdU_keep h ?_,
-                 ⟨_ :: Lz, Lp, Lq, hl.push hpk ?hx0 ?hlk ?hdd ?hne ?hdn ?_ ?_ ?_ ?_ ?_⟩, ?_, ?_⟩
-               case hx0 => simp [key, readL]; unfold isWorker NCPU at hw; omega
-               case hlk => simp [gR, readW] at hlk; simp [key, readL, gR, readW, hc, hlk]
-               case hdd => simpa [key, readL] using hdd
-               case hne =>
-                 intro c hck hpc
-                 have := xt_inj hF h c k hck (by unfold preK at hpc; omega)
-                   (by simp [key, kpc, rpOf, $hp:ident])
-                 simpa [key, readL] using this
-               case hdn =>
-                 intro c hdc
-                 have hsb := (h.priv c).seenB (Or.inr (by unfold detK at hdc; omega))
-                 intro e
-                 rw [e] at hsb
-                 simp [key, readL, gR, readW, hrun, RUNNING] at hsb
-               all_goals first | (l_role $hp; done) | (l_role $hp; simp_all; done) | skip
-               · l_others
-               · l_priv $hp
-               · l_dead_keep $hp
-               · l_aim_keep $hp
-             · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-               · l_priv $hp
-               l_roles $hp))
+/-! The six instructions of no C behind the push (thread_life.lean's
+`pad`): each assigns a local nothing reads. -/
 
-theorem s49 (hF : Sched s) (h : L s) (hp : (s.cpu k).pc = 49) : L (step prog s k v) := by
-  l_push hp
-theorem s53 (hF : Sched s) (h : L s) (hp : (s.cpu k).pc = 53) : L (step prog s k v) := by
-  l_push hp
+theorem s49 (h : L s) (hp : (s.cpu k).pc = 49) : L (step prog s k v) := by l_local hp
+theorem s50 (h : L s) (hp : (s.cpu k).pc = 50) : L (step prog s k v) := by l_local hp
+theorem s51 (h : L s) (hp : (s.cpu k).pc = 51) : L (step prog s k v) := by l_local hp
+theorem s52 (h : L s) (hp : (s.cpu k).pc = 52) : L (step prog s k v) := by l_local hp
+theorem s53 (h : L s) (hp : (s.cpu k).pc = 53) : L (step prog s k v) := by l_local hp
+theorem s54 (h : L s) (hp : (s.cpu k).pc = 54) : L (step prog s k v) := by l_local hp
 
 end
 
@@ -803,7 +800,7 @@ theorem L_step (hF : Sched s) (h : L s) (hal : Allowed s k v) : L (step prog s k
     · exact s21 h hp
     · exact s22 h hp
     · exact s23 h hp
-    · exact s24 h hp
+    · exact s24 hF h hp
     · exact s25 hF h hp
     · exact s26 h hp
     · exact s27 h hp
@@ -819,13 +816,13 @@ theorem L_step (hF : Sched s) (h : L s) (hal : Allowed s k v) : L (step prog s k
     · exact s44 h hp
     · exact s45 hF h hp
     · exact s46 hF h hal hp
-    · exact s47 h hp
+    · exact s47 hF h hp
     · exact s48 hF h hp
-    · exact s49 hF h hp
+    · exact s49 h hp
     · exact s50 h hp
     · exact s51 h hp
-    · exact s52 hF h hp
-    · exact s53 hF h hp
+    · exact s52 h hp
+    · exact s53 h hp
     · exact s54 h hp
     · exact s55 h hp
     · exact s56 h hp

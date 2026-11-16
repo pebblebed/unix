@@ -132,7 +132,10 @@ masked ends in the thread switched to, at that thread's own unmask,
 and the bound is of the whole chain. This constant is bound per
 architecture in arch/<arch>/INVARIANTS.md, as an expression in the
 named constants and the number of CPUs (the cap on threads is in no
-term of it). It is the
+term of it). On x86_64 the theorem that every masked stretch's links
+sum to at most it has no hypothesis (arch/x86_64/hal/
+intr_off_max.lean, `chain_bounded`; what joins the links is that
+file's trusted list). It is the
 single bound from which all responsiveness guarantees in the tree
 are derived: a stub runs within it, and so do the longest spin-lock
 section and a waiting cross-call initiator's masked poll.

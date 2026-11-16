@@ -19,21 +19,12 @@ void thread_exit(void)
 {
     struct thread *xt;
     struct thread *xold;
-    struct thread *xseen;
     uint64_t st;
     uint64_t sq;
     (void)intr_disable();
     xt = __atomic_load_n(&this_ccb()->current, __ATOMIC_ACQUIRE);
-    xold = __atomic_load_n(&thread_zombies, __ATOMIC_ACQUIRE);
+    xold = __atomic_exchange_n(&thread_zombies, xt, __ATOMIC_ACQ_REL);
     __atomic_store_n(&xt->reap_next, xold, __ATOMIC_RELEASE);
-    xseen = xold;
-    (void)__atomic_compare_exchange_n(&thread_zombies, &xseen, xt, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
-    while (xseen != xold) {
-        xold = xseen;
-        __atomic_store_n(&xt->reap_next, xold, __ATOMIC_RELEASE);
-        xseen = xold;
-        (void)__atomic_compare_exchange_n(&thread_zombies, &xseen, xt, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
-    }
     st = SCHED_BLOCK;
     sq = 0;
     __atomic_store_n(&this_ccb()->block_lock, sq, __ATOMIC_RELEASE);

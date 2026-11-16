@@ -3,15 +3,16 @@ x86_64 bindings for arch/INVARIANTS.md.
 Constants: all symbolic, not yet bound. When a value is measured or
 chosen it is recorded here, with how it was obtained.
 
-  INTR_OFF_MAX   bound, 2026-11-15 (PLAN.md, X11d, and X12a for
-                 the chain as it is; hal/intr_off_max.lean), in
+  INTR_OFF_MAX   bound, 2026-11-15 (PLAN.md, X11d, X12a for the
+                 chain as it is, X12d for its last hypothesis,
+                 struck 2026-11-16; hal/intr_off_max.lean), in
                  model steps of the CPU
                  and of the CPUs it waits on, from a CPU's first
                  unmask after boot, panic and halt excepted, on n
                  CPUs:
                    INTR_OFF_MAX n = max (ALONE_MAX n)
-                     (HEAD_MAX n EXIT_LOSSES_MAX
-                      + PASS_MAX n + TAIL_MAX)
+                     (HEAD_MAX n + PASS_MAX n + TAIL_MAX)
+                 No hypothesis: chain_bounded assumes nothing.
                  A masked stretch is a chain: alone (no pass of the
                  scheduler inside it), or a head to the scheduler's
                  entry, a pass, and the tail of the thread switched
@@ -46,8 +47,10 @@ chosen it is recorded here, with how it was obtained.
                      segment, CALLOUT_SEG_MAX n +
                      PREEMPT_ENABLE_MAX; sleep_ticks, that and
                      SLEEP_TICKS_MAX (10, T); thread_exit,
-                     EXIT_ONCE_MAX (17, T) + EXIT_LOSSES_MAX *
-                     EXIT_TRIP (5, R)
+                     EXIT_MAX (12, T: whole, the push being one
+                     exchange and the link's store since X12d;
+                     of the emitted program itself, threads/
+                     thread_exit_bound.lean, exit_bounded)
                    CALLOUT_SEG_MAX n = CALLOUT_ENTER_MAX (4, R:
                      the mask to the ticket) + n * (6 +
                      CALLOUT_SECTION_MAX): the end of a spin and a
@@ -103,19 +106,17 @@ chosen it is recorded here, with how it was obtained.
                  model", the last line); that a model step is a
                  bounded number of instructions; that steps awaited
                  of other CPUs become time (Fq, IPI_MAX).
-                 Also proved: with no hypothesis, the same of
-                 every chain whose head is not thread_exit's
-                 (chain_bounded_but_exit), and the figure at n = 4
+                 Also proved: the figure at n = 4
                  (intr_off_max_4).
-                 One hypothesis, no theorem (PLAN.md, X11c's (4);
-                 X12a (iii), stopped):
-                   EXIT_LOSSES_MAX  0: the most compare-and-swaps
-                     a thread_exit's push loses. Not bounded as it
-                     is (threads/INVARIANTS.md, "The exit's push");
-                     0 is a push that cannot lose, the wake list's
-                     exchange push, which holds on executions
-                     (threads/thread_exit_xchg_sim.py) and is not
-                     yet the tree's program
+                 Struck, 2026-11-16 (X12d): EXIT_LOSSES_MAX, the
+                 most compare-and-swaps a thread_exit's push
+                 lost, a hypothesis of chain_bounded and a
+                 theorem of nothing while the push was a loop
+                 (threads/INVARIANTS.md, "The exit's push"). The
+                 push is one exchange that cannot lose; the
+                 hypothesis, the constant, EXIT_TRIP and the
+                 theorems that carried them (chain_bounded_at,
+                 _free, _but_exit) are deleted.
                  Struck, 2026-11-15 (X12a (i)): KICK_ROUNDS_MAX,
                  the most rounds of a masked sleepq_kick. No kick
                  is masked any more, so the chain needs no bound
@@ -493,8 +494,9 @@ it. A stretch not listed has a model and a theorem (above).
     time/handoff.c: the block; time/callout_glue.c: sleep_ticks;
     threads/thread_life.c: thread_exit): that the C has the
     paths hal/masked_ends.lean writes, a load, store, test or
-    read-modify-write an instruction; a trip of
-    thread_exit's retry five.                     ENDS_MAX, EXIT_TRIP
+    read-modify-write an instruction (thread_exit's is
+    emitted, and straight: threads/
+    thread_exit_bound.lean).                      ENDS_MAX, EXIT_MAX
   a callout segment before its ticket (time/callout.c: the mask,
     the CPU, preempt_disable, the fetch-and-add;
     time/callout.lean has them, pcs 91 to 94; the spin that

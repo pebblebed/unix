@@ -6,6 +6,7 @@ import memory_management.slab_alloc.slab_thm
 import threads.thread_alloc_step
 import threads.life2_thm
 import threads.life2_tso
+import threads.thread_exit_bound
 import files.fdg_thm
 import files.calls_fdg_tso
 import files.calls_vn_sim
@@ -634,30 +635,28 @@ theorem fpu_thread_self_bounded {n : Nat} {s0 s : Sys n} (k : Fin n)
   Arch.FpuDefer.self_bounded k hr hin hA
 
 open Arch.IntrOff in
-/-- intr_off_max.lean, `chain_bounded`: with the one exception as its
-hypothesis (the exit's push; the kick's rounds were the other until
-X12a (i) took every kick out of the masked stretches), the sum of
-the links' constants along every masked stretch (a stretch alone; or
-a head, a pass and a tail) is at most INTR_OFF_MAX n. Arithmetic over
-the definitions: it composes the constants, not the programs. -/
-theorem intr_chain_bounded (n : Nat) {losses : Nat} (exit_losses : losses ≤ EXIT_LOSSES_MAX)
-    (c : Shape) : c.cost n losses ≤ INTR_OFF_MAX n :=
-  Arch.IntrOff.chain_bounded n exit_losses c
+/-- intr_off_max.lean, `chain_bounded`: with no hypothesis (the kick's
+rounds went when X12a (i) took every kick out of the masked
+stretches; the exit's push went when X12d made it an exchange that
+cannot lose), the sum of the links' constants along every masked
+stretch (a stretch alone; or a head, a pass and a tail) is at most
+INTR_OFF_MAX n. Arithmetic over the definitions: it composes the
+constants, not the programs. -/
+theorem intr_chain_bounded (n : Nat) (c : Shape) : c.cost n ≤ INTR_OFF_MAX n :=
+  Arch.IntrOff.chain_bounded n c
 
-open Arch.IntrOff in
-/-- intr_off_max.lean, `chain_bounded_at`: the same for any constant
-in the exception's place. -/
-theorem intr_chain_bounded_at (n : Nat) {losses L : Nat} (exit_losses : losses ≤ L) (c : Shape) :
-    c.cost n losses ≤ INTR_OFF_AT n L :=
-  Arch.IntrOff.chain_bounded_at n exit_losses c
-
-open Arch.IntrOff in
-/-- intr_off_max.lean, `chain_bounded_but_exit`: with no hypothesis,
-of every masked stretch whose head is not thread_exit's, at any
-number of losses. -/
-theorem intr_chain_bounded_but_exit (n l : Nat) (h : Head) (hx : h ≠ .exit) (t : Tail) :
-    (Shape.through h t).cost n l ≤ INTR_OFF_MAX n :=
-  Arch.IntrOff.chain_bounded_but_exit n l h hx t
+open Model Threads.Life in
+/-- thread_exit_bound.lean, `exit_bounded`: in the program
+thread_life.c is emitted from, a CPU in thread_exit before its call
+of `schedule` (pcs 44 to 58) is past it within EXIT_PUSH_MAX (15) of
+its own steps, on every schedule: the push is one exchange and a
+store, and no instruction goes back. `exit2_bounded` is the same of
+life2.lean's program. -/
+theorem thread_exit_straight {n : Nat} {s0 s : Sys n} (k : Fin n)
+    (hr : Reach Threads.Life.prog s0 s) (hin : InWin 44 58 k s) {σ : Trace n} {c : Nat}
+    (ha : Awaited Threads.Life.prog (InWin 44 58 k) (fun _ j => j = k) s σ c) :
+    c ≤ Threads.Life.EXIT_PUSH_MAX :=
+  Threads.Life.exit_bounded k hr hin ha
 
 open Arch.IntrOff in
 /-- intr_off_max.lean, `intr_off_max_4`: the figure at four CPUs. -/
@@ -721,44 +720,45 @@ theorem callout_lock_wait_bounded {n : Nat} {s : Sys n} (k : Fin n)
 
 open Model Arch.Stub Arch.Masked in
 /-- masked_ends.lean, `exit_bounded`: `thread_exit`, from its mask to
-its switch with its push winning at once, ends within EXIT_ONCE_MAX
-(17) of its CPU's own steps. `ends_bounded` is the same of the eight
-other ends around a pass, within ENDS_MAX (13). -/
+its switch, ends within EXIT_MAX (12) of its CPU's own steps; whole,
+since X12d: its push has no loop. `ends_bounded` is the same of the
+eight other ends around a pass, within ENDS_MAX (13). -/
 theorem masked_exit_bounded {n : Nat} {k : Fin n} {s s' : Sys n} {c : Nat}
-    (hr : Run exitProg k s s' c) (h0 : (s.cpu k).pc = 0) (hc : EXIT_ONCE_MAX ≤ c) :
+    (hr : Run exitProg k s s' c) (h0 : (s.cpu k).pc = 0) (hc : EXIT_MAX ≤ c) :
     (s'.cpu k).pc = exitProg.length :=
   Arch.Masked.exit_bounded hr h0 hc
 
 def interruptLatency : Row where
   guarantee := "Interrupt latency"
   status := .backedInPart
-  theorems := [``Arch.IntrOff.chain_bounded, ``Arch.IntrOff.chain_bounded_at,
-    ``Arch.IntrOff.chain_bounded_but_exit, ``Arch.IntrOff.intr_off_max_4,
+  theorems := [``Arch.IntrOff.chain_bounded, ``Arch.IntrOff.intr_off_max_4,
     ``Arch.IntrOff.pass, ``Scheduler.Whole3.schedule_bounded,
     ``Time.Callout.set_bounded, ``Time.Callout.cancel_bounded, ``Time.Callout.run_bounded,
     ``Time.Callout.lock_wait_bounded,
     ``Arch.Masked.ends_bounded, ``Arch.Masked.exit_bounded,
+    ``Threads.Life.exit_bounded, ``Threads.Life2.exit2_bounded,
     ``Arch.Stub.stubs_bounded, ``Arch.Entry.kernel_path, ``Arch.Entry.user_path,
     ``Concurrency.XCall2.push_bounded, ``Concurrency.XCall2.poll_bounded,
     ``Concurrency.XCall2.stub_bounded, ``Concurrency.XCall2.masked_max_eq,
     ``Arch.FpuDefer.sync_bounded, ``Arch.FpuDefer.self_bounded]
   «instance» := [
-    "the definition (arch/x86_64/hal/intr_off_max.lean): INTR_OFF_MAX n := max (ALONE_MAX n) (HEAD_MAX n EXIT_LOSSES_MAX + PASS_MAX n + TAIL_MAX), in the tree's named constants and the number of CPUs (the cap on threads is in no term since X12b); the scope from a CPU's first unmask after boot, panic and halt excepted; the unit model steps of the CPU and of the CPUs it waits on",
-    "chain_bounded: arithmetic over the definitions, for every n: a Shape is a stretch alone or a head, a pass and a tail, and its cost the sum of its links' constants. It is a theorem of the constants, of no program: no one program has a whole chain",
+    "the definition (arch/x86_64/hal/intr_off_max.lean): INTR_OFF_MAX n := max (ALONE_MAX n) (HEAD_MAX n + PASS_MAX n + TAIL_MAX), in the tree's named constants and the number of CPUs (the cap on threads is in no term since X12b); the scope from a CPU's first unmask after boot, panic and halt excepted; the unit model steps of the CPU and of the CPUs it waits on",
+    "chain_bounded, with no hypothesis since X12d: arithmetic over the definitions, for every n: a Shape is a stretch alone or a head, a pass and a tail, and its cost the sum of its links' constants. It is a theorem of the constants, of no program: no one program has a whole chain",
     "the pass: whole3.lean's prog on n ≤ NCPU CPUs, steps of the CPUs awaited (Aw d); SCHED_MAX n := DRAIN_BATCH * TB n + 11 + B118 n, the program's batch of two standing in for DRAIN_BATCH (whole3_live.lean, batch_le)",
     "the callout's sections: callout.lean's prog on any n CPUs and any schedule, the CPU's own steps from its ticket's service to past its unmask; CALLOUT_SET_MAX := 25, CALLOUT_CANCEL_MAX := 25, CALLOUT_RUN_MAX := 39 + 13 * CALLOUT_BATCH (a section of the pass, to its unmask; the function is called after it), CALLOUT_BATCH := 16, proposed; none has a term in the number of callouts since X12c (the lists doubly linked and in no order, the pass's walk in batches from a cursor); NCO = 4 callouts in the instance",
-    "the ends around a pass (masked_ends.lean): nine straight-line programs written from the trusted C's text, the pass a prim of one step, the CPU's own steps on any run; ENDS_MAX := 13, EXIT_ONCE_MAX := 17",
+    "the ends around a pass (masked_ends.lean): nine straight-line programs written from the trusted C's text, the pass a prim of one step, the CPU's own steps on any run; ENDS_MAX := 13, EXIT_MAX := 12 (thread_exit whole: no loop since X12d)",
+    "thread_exit's straight line: thread_life.lean's prog (pcs 44 to 58) and life2.lean's (190 to 202), any n CPUs, any schedule, the CPU's own steps; EXIT_PUSH_MAX := 15 and 13, the mark and six ghost assignments counted, which are no C",
     "cross-call: xcall2.lean's prog over n + n agents; the push window over any agents and any schedule, XCALL_PUSH_MAX := 4 of the agent's own model steps; the poll and the stub (n + n ≤ 4096) under the pace arrive IPI, XCALL_POLL_MAX n := POLL n - 4 = 3 + 16 (n - 1) and XCALL_STUB_MAX n := 7 + 16 (n - 1), counted in steps of the agents awaited (AwP i, AwS t: the level itself, or the issuer at pc 23 whose pending link it spins on); XCALL_MASKED_MAX n, the largest, is XCALL_STUB_MAX n",
     "fpu_sync and thread_self: fpu_defer.lean's prog over any n CPUs and any schedule; FPU_SYNC_MAX := 6 and THREAD_SELF_MAX := 1 of the CPU's own model steps",
     "the stubs and the gate: the Stubs are bounded row's instances (STUB_MAX := 43) and entry.lean's kernel_path and user_path (the asm's run of 64, a C callee one step)"]
   trusted := [
-    "THE ONE EXCEPTION, a hypothesis of chain_bounded and a theorem of nothing (PLAN.md, X11c's (4); X12a (iii), stopped): exit_losses, a thread_exit's push loses at most EXIT_LOSSES_MAX times (records are recycled: threads/INVARIANTS.md, \"The exit's push\"). The constant's value, 0, is what the remedy, the wake list's exchange push, would prove (it holds on executions: threads/thread_exit_xchg_sim.py); no proof reads it. chain_bounded_but_exit needs no hypothesis for every other head",
+    "no exception is left (X12d): thread_exit's push was a compare-and-swap in a loop whose losses chain_bounded took as a hypothesis, exit_losses; it is one exchange and the link's store now, the lifetime families re-proved over it (thread_life*.lean, life2*.lean, under x86-TSO too), and the hypothesis, its constant and chain_bounded_at, _free and _but_exit are deleted. Trusted of it, as of the other ends: that thread_life.c's text is the path masked_ends.lean writes (it is emitted from thread_life.lean, whose own program has the straight line as a theorem)",
     "that no masked stretch holds a kick or waits for a sleep-queue lock (the other exception until X12a (i), struck by the code's change and not by a theorem of the kick): a callout's function is called outside the callout lock and unmasked (callout_thm.lean, fn_due, of callout.lean's program), and the only other caller of sleepq_kick, the signal's sender, runs under proc_lock, unmasked (proc/proc.c; by reading, as is that no other masked code takes a sleep-queue lock)",
     "that the masked stretches are the shapes of intr_off_max.lean and no others: PLAN.md's X10 table is complete (a grep of the masking sites; nothing enumerates them and the compiler emits no cli of its own); a stretch crosses a switch only into a tail listed; callout_set inside sleep_ticks does not schedule (need-resched is clear at a release under a mask taken with the preemption count 0 unless the masked code woke a thread)",
     "that a link's steps in its own program are the kernel's: a model step is a bounded number of instructions (the printer and the compiler); a prim or a C callee counted as one step has its own link (schedule, callout_set, sched_enqueue_home, a cross-call handler, fpu_sync, the EOI, ctx_switch)",
     "that steps awaited of other CPUs become time: Fq and IPI_MAX (arch/x86_64/INVARIANTS.md), and the CPUs waited on being themselves in stretches these constants bound",
     "the gate and the flag's facts (arch/x86_64/INVARIANTS.md): an interrupt gate clears IF, iretq and sysretq restore it, sti's shadow; that a stub does only the four things; that no vector arrives but those with handlers",
-    "the links counted by reading, an axiom line each in arch/x86_64/INVARIANTS.md, \"Masked stretches with no model\": DISPATCH_MAX, USER_RETURN_MAX, SYSCALL_EDGE_MAX, USER_FAULT_MAX, UACCESS_FIX_MAX, LOCKORDER_MAX, SHORT_MAX, CALLOUT_ENTER_MAX, EXIT_TRIP, and that the trusted C has the paths masked_ends.lean writes",
+    "the links counted by reading, an axiom line each in arch/x86_64/INVARIANTS.md, \"Masked stretches with no model\": DISPATCH_MAX, USER_RETURN_MAX, SYSCALL_EDGE_MAX, USER_FAULT_MAX, UACCESS_FIX_MAX, LOCKORDER_MAX, SHORT_MAX, CALLOUT_ENTER_MAX, and that the trusted C has the paths masked_ends.lean writes",
     "concurrency/xcall2_irq.lean and xcall2_bound.lean, \"What is read, not proved\": that intr_disable and intr_set bound the stretches as the prims do, and that an x86 interrupt is the discipline",
     "arch/x86_64/INVARIANTS.md, xcall_handlers.c: a handler's run is one model step (H counts it once); its body, the TLB handler's at most TLB_FLUSH_RUN_MAX INVLPGs, is outside the count",
     "time/INVARIANTS.md, \"Who arms\": two callouts a thread, by reading, so CALLOUTS_MAX; devices (the UART, the PIT)"]
@@ -1177,6 +1177,7 @@ def threadsAreConserved : Row where
     ``Threads.Life2.recycle_published, ``Threads.Life2.zombie_states,
     ``Threads.Life2.arrival_holds, ``Threads.Life2.hand_exclusive, ``Threads.Life2.firm_blocked,
     ``Threads.Life2.enrolled_parked, ``Threads.Life2.cache_ok, ``Threads.Life2.life_tso,
+    ``Threads.Life2.life_tso_own,
     ``Threads.Life2.recycle_published_tso, ``Threads.Life2.zombie_states_tso,
     ``Threads.Life2.arrival_holds_tso, ``Threads.Life2.hand_exclusive_tso,
     ``Threads.Life2.firm_blocked_tso, ``Threads.Life2.enrolled_parked_tso,
@@ -1184,7 +1185,7 @@ def threadsAreConserved : Row where
   «instance» := [
     "whole3: whole3.lean's prog (the scheduler loop with the run queue's and the wake list's bodies, the drain in batches, 249 instructions), n ≤ NCPU := 4 CPUs, NTHREADS := 12 (NWORK := 8 workers), NPRIO := 4, NSQ := 3, SC, no sched_requeue in the program",
     "life2: threads/life2.lean's prog (whole3's program with the work at the head of the loop's body: thread_alloc from the thread cache and the first enqueue, a new thread's first act, thread_exit, the reaper's pass with thread_free, a waker that takes an enrolled thread by compare-and-swap; thread_alloc and thread_free the capped ones the C is emitted from, allocCap and freeCap; 449 instructions), n ≤ NCPU := 4 CPUs, 8 workers, SC, no discipline assumed of the run",
-    "life2 under x86-TSO (the _tso theorems): model/Switch.lean's store-buffer machine on life2.lean's prog, a switch's save in the buffer, n ≤ NCPU := 4 CPUs; each theorem is of the drained view, which life_tso proves a state threads/life2_tso_prog.lean's comparison program reaches under SC (life2's prog with thread_reap's two stores of `reaping` made at once and thread_exit's first read of `zombies` a read of any value)",
+    "life2 under x86-TSO (the _tso theorems): model/Switch.lean's store-buffer machine on life2.lean's prog, a switch's save in the buffer, n ≤ NCPU := 4 CPUs; each theorem is of the drained view, which life_tso proves a state threads/life2_tso_prog.lean's comparison program reaches under SC (life2's prog with thread_reap's two stores of `reaping` made at once; until X12d also thread_exit's first read of `zombies` as a read of any value, gone with the exchange push), and life_tso_own a state life2's own prog reaches",
     "runqueue2: runqueue2.lean's own prog (enqueue, pick, requeue), any n CPUs, NTHREADS := 64, NQUEUES := 16, NPRIO := 4"]
   trusted := [
     "scheduler/loop.lean's Assumptions beyond the model: ctx_switch is what `switch` says (arch/x86_64/INVARIANTS.md, hal/ctx.S); need_resched and slice are hints; schedule entered with the preemption count 0, or 1 holding exactly the sleep-queue lock",

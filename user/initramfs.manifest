@@ -38,6 +38,7 @@ file bin/t_gohello 755 user/bin/t_gohello.elf
 file bin/t_gotimers 755 user/bin/t_gotimers.elf
 file bin/t_wait 755 user/bin/t_wait.elf
 file bin/t_range 755 user/bin/t_range.elf
+file bin/t_storm 755 user/bin/t_storm.elf
 file bin/t_hold 755 user/bin/t_hold.elf
 file bin/t_anon 755 user/bin/t_anon.elf
 file bin/t_anonmem 755 user/bin/t_anonmem.elf

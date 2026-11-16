@@ -21,8 +21,9 @@
  * thread_new) and clone answers EAGAIN (proc/proc.c).
  *
  * Exit (thread_life.c, thread_exit). A thread exits by pushing itself
- * on the zombie list (one CAS on the head, interrupts masked so the
- * push and the final switch are one step to everyone else) and
+ * on the zombie list (one exchange of the head and the store of its
+ * link, interrupts masked so the push and the final switch are one
+ * step to everyone else) and
  * blocking for good. Its state becomes BLOCKED only when the thread
  * switched to publishes it, after the switch has completed
  * (scheduler/INVARIANTS.md, "Switches publish late"), so a zombie
@@ -57,7 +58,7 @@
 
 struct corelock thread_cache_lock = CORELOCK_INIT;   /* class tcache, concurrency/LOCKORDER */
 struct thread *thread_cache_head;                    /* free units, through reap_next */
-struct thread *thread_zombies;                       /* exited, not yet taken; CAS push, exchange take */
+struct thread *thread_zombies;                       /* exited, not yet taken; exchange push, exchange take */
 struct thread *thread_reaping;                       /* taken, not yet recycled; under thread_reap_busy */
 uint64_t thread_reap_busy;                           /* 1 while a thread is in thread_reap */
 static uint64_t next_tid;

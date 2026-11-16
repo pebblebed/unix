@@ -9,9 +9,9 @@ The token's step theorem (threads/life2_tok.lean): `T_step`, of every
 step of threads/life2.lean's program, given of the state it leaves
 the scheduler's facts (threads/life2_sched.lean), the lifetime
 invariant (threads/life2_inv.lean) and the cache's lock (threads/
-life2_cache.lean). Of the 449 instructions 359 write no word and no
+life2_cache.lean). Of the 449 instructions 360 write no word and no
 local the token reads and stay in their pc's classes (`tTbl`, a check
-of the program's text); the other 90 are a theorem each (threads/
+of the program's text); the other 89 are a theorem each (threads/
 life2_tok_w1.lean, threads/life2_tok_w2.lean).
 
 The token is not proved alone: it takes from the lifetime invariant
@@ -34,14 +34,14 @@ variable {n : Nat} {s : Sys n} {k : Fin n} {v : Nat}
 def tX : List Nat :=
   [1, 3, 7, 8, 9, 10, 20, 27, 29, 38, 42, 50, 51, 52, 69, 79, 101, 102, 103, 104, 105, 115, 116,
    117, 118, 119, 137, 140, 146, 147, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 189, 192,
-   194, 198, 201, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 220, 221, 222, 223, 224,
+   194, 201, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 220, 221, 222, 223, 224,
    225, 228, 259, 268, 269, 308, 356, 369, 370, 371, 372, 373, 374, 375, 376, 380, 381, 383, 385,
    386, 387, 388, 392, 394, 401, 402, 405, 434, 439]
 
 def tN : List Nat := (List.range 449).filter (fun p => !tX.contains p)
 
 set_option maxRecDepth 100000 in
-/-- The list is exactly what evaluation leaves: 90 pcs. -/
+/-- The list is exactly what evaluation leaves: 89 pcs. -/
 theorem t_left : tLeft = tX := by decide +kernel
 
 set_option maxRecDepth 100000 in
@@ -64,7 +64,7 @@ theorem T_step (hF : Sch2 s) (hL : L2 s) (hC : CL s) (h : T s) : T (step prog s 
       | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
       | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
       | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
-      | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
+      | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
     · exact t1 h hp
     · exact t3 hF h hp
     · exact t7 h hp
@@ -108,7 +108,6 @@ theorem T_step (hF : Sch2 s) (hL : L2 s) (hC : CL s) (h : T s) : T (step prog s 
     · exact t189 h hp
     · exact t192 hF hL h hp
     · exact t194 hF hL h hp
-    · exact t198 hF hL h hp
     · exact t201 h hp
     · exact t203 h hp
     · exact t204 h hp

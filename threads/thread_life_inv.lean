@@ -19,6 +19,19 @@ published BLOCKED, or BLOCKED), and that no wake is aimed at one
 (`aim`). The step lemmas are frames per group of clauses
 (`Lists.keep`, `dead_keep`, `aim_keep`, `LL.sched`) and one lemma
 for each thing the lists and the flag do.
+
+The link (PLAN.md, X12d). thread_exit publishes its thread by one
+exchange of the zombie list's head and stores the thread's link, the
+head exchanged out, in the next instruction. So a chain does not go
+through the word `reap_next` alone: for a thread whose pusher stands
+at the link's store (`lkK`) the link is the head that pusher holds,
+`xold`, and for every other thread the word (`nxK`; scheduler/
+wakelist.lean's `linkTo` is the same for the wake list). Several
+pushers can stand there at once and the reaper can take the list
+while they do. The reaper never reads such a link: it loads a
+zombie's link having read its state BLOCKED, and a thread at its
+link's store is RUNNING (`Lists.detach`'s `hnl`, which the step
+theorems discharge from the scheduler's facts).
 -/
 
 set_option warningAsError true
@@ -251,16 +264,63 @@ def holdK (κ : Key) : Prop :=
 def takeK (κ : Key) : Prop := κ.k.rp = 17
 /-- A zombie unlinked and about to be recycled: at thread_free. -/
 def detK (κ : Key) : Prop := κ.k.rp = 25
-/-- An exiting thread marked and not yet on the zombie list. -/
-def preK (κ : Key) : Prop :=
-  κ.k.rp = 47 ∨ κ.k.rp = 48 ∨ κ.k.rp = 49 ∨ κ.k.rp = 51 ∨ κ.k.rp = 52 ∨ κ.k.rp = 53 ∨
-  ((κ.k.rp = 50 ∨ κ.k.rp = 54) ∧ κ.l "xseen" ≠ κ.l "xold")
+/-- An exiting thread marked and not yet on the zombie list: at its
+exchange. -/
+def preK (κ : Key) : Prop := κ.k.rp = 47
+/-- On the zombie list with its link not yet stored: past the
+exchange, at the link's store. -/
+def lkK (κ : Key) : Prop := κ.k.rp = 48
 
 /-- From the load of the zombie's state to thread_free. -/
 def seenK (κ : Key) : Prop := (κ.k.rp = 22 ∧ κ.l "rseen" = 0) ∨ (23 ≤ κ.k.rp ∧ κ.k.rp ≤ 25)
 
-/-- The link. -/
+/-- The link's word. -/
 abbrev nx (G : Store) : Nat → Nat → Prop := fun a b => G "reap_next" a = b
+
+/-- The link: for a thread whose pusher is at the link's store, the
+head that pusher exchanged out; for any other, the word. -/
+def nxK (G : Store) (κ : Fin n → Key) (a b : Nat) : Prop :=
+  (∃ c, lkK (κ c) ∧ (κ c).l "xt" = a ∧ (κ c).l "xold" = b) ∨
+  ((∀ c, lkK (κ c) → (κ c).l "xt" ≠ a) ∧ G "reap_next" a = b)
+
+/-- Of a thread no pusher is storing the link of, the link is the
+word. -/
+theorem nxK_word {G : Store} {κ : Fin n → Key} {a : Nat}
+    (h : ∀ c, lkK (κ c) → (κ c).l "xt" ≠ a) (b : Nat) : nxK G κ a b ↔ G "reap_next" a = b := by
+  constructor
+  · rintro (⟨c, h1, h2, -⟩ | ⟨-, h2⟩)
+    · exact absurd h2 (h c h1)
+    · exact h2
+  · exact fun h2 => Or.inr ⟨h, h2⟩
+
+/-- The link of a thread is the same in two states that agree on its
+word, on who is storing its link, and on the head each such pusher
+holds. -/
+theorem nxK_congr {G G' : Store} {κ κ2 : Fin n → Key} {a : Nat}
+    (hg : G' "reap_next" a = G "reap_next" a)
+    (hk : ∀ c, (lkK (κ2 c) ∧ (κ2 c).l "xt" = a) ↔ (lkK (κ c) ∧ (κ c).l "xt" = a))
+    (hx : ∀ c, lkK (κ2 c) → (κ2 c).l "xt" = a → (κ2 c).l "xold" = (κ c).l "xold") (b : Nat) :
+    nxK G κ a b ↔ nxK G' κ2 a b := by
+  constructor
+  · rintro (⟨c, h1, h2, h3⟩ | ⟨h1, h2⟩)
+    · obtain ⟨h4, h5⟩ := (hk c).2 ⟨h1, h2⟩
+      exact Or.inl ⟨c, h4, h5, (hx c h4 h5).trans h3⟩
+    · exact Or.inr ⟨fun c hc e => h1 c ((hk c).1 ⟨hc, e⟩).1 ((hk c).1 ⟨hc, e⟩).2, hg.trans h2⟩
+  · rintro (⟨c, h1, h2, h3⟩ | ⟨h1, h2⟩)
+    · obtain ⟨h4, h5⟩ := (hk c).1 ⟨h1, h2⟩
+      exact Or.inl ⟨c, h4, h5, (hx c h1 h2).symm.trans h3⟩
+    · exact Or.inr ⟨fun c hc e => h1 c ((hk c).2 ⟨hc, e⟩).1 ((hk c).2 ⟨hc, e⟩).2, hg.symm.trans h2⟩
+
+/-- The link is a function where no two pushers store one thread's. -/
+theorem nxK_fun {G : Store} {κ : Fin n → Key}
+    (hu : ∀ c c', lkK (κ c) → lkK (κ c') → (κ c).l "xt" = (κ c').l "xt" → c = c')
+    (a b b' : Nat) (h1 : nxK G κ a b) (h2 : nxK G κ a b') : b = b' := by
+  rcases h1 with ⟨c, c1, c2, c3⟩ | ⟨c1, c2⟩ <;> rcases h2 with ⟨d, d1, d2, d3⟩ | ⟨d1, d2⟩
+  · have := hu c d c1 d1 (c2.trans d2.symm)
+    subst this; exact c3.symm.trans d3
+  · exact absurd c2 (d1 c c1)
+  · exact absurd d2 (c1 d d1)
+  · exact c2.symm.trans d2
 
 /-- A CPU's own clauses. -/
 structure Priv (G : Store) (κ : Key) : Prop where
@@ -275,7 +335,7 @@ structure Priv (G : Store) (κ : Key) : Prop where
   xNotIdle : (44 ≤ κ.k.rp ∧ κ.k.rp ≤ 46) → κ.l "self" ≠ κ.id + 1
   xtSelf : (46 ≤ κ.k.rp ∧ κ.k.rp ≤ 54) → κ.l "xt" = κ.l "self"
   xDead : (47 ≤ κ.k.rp ∧ κ.k.rp ≤ 54) → G "dead" (κ.l "xt") = 1
-  xLink : (κ.k.rp = 49 ∨ κ.k.rp = 53) → G "reap_next" (κ.l "xt") = κ.l "xold"
+  xLink : κ.k.rp = 49 → G "reap_next" (κ.l "xt") = κ.l "xold"
   xSt : κ.k.st = true → κ.l "st" = 2
   xPst : κ.k.pst = true → G "prevst" κ.id = 2
   /-- The jump after thread_reap's early return is not reached. -/
@@ -283,11 +343,11 @@ structure Priv (G : Store) (κ : Key) : Prop where
 
 /-- The two lists and the list in a reaper's hand at the take. -/
 structure Lists (G : Store) (κ : Fin n → Key) (Lz Lp Lq : List Nat) : Prop where
-  cz : Chain (nx G) (G "zombies" 0) Lz
-  cp : Chain (nx G) (G "reaping" 0) Lp
+  cz : Chain (nxK G κ) (G "zombies" 0) Lz
+  cp : Chain (nxK G κ) (G "reaping" 0) Lp
   nd : (Lz ++ Lp ++ Lq).Nodup
   md : ∀ τ, τ ∈ Lz ++ Lp ++ Lq → G "dead" τ = 1
-  tk : ∀ c, takeK (κ c) → Chain (nx G) ((κ c).l "rz") Lq ∧ Lp = []
+  tk : ∀ c, takeK (κ c) → Chain (nxK G κ) ((κ c).l "rz") Lq ∧ Lp = []
   ntk : (∀ c, ¬ takeK (κ c)) → Lq = []
   pre : ∀ c, preK (κ c) → (κ c).l "xt" ∉ Lz ++ Lp ++ Lq
   det : ∀ c, detK (κ c) → (κ c).l "rz" ∉ Lz ++ Lp ++ Lq
@@ -431,7 +491,7 @@ theorem Priv.congr {G G' : Store} {κ : Key} (h : Priv G κ)
     (h4 : κ.k.rp = 24 → G' "reap_next" (κ.l "rz") = G "reap_next" (κ.l "rz"))
     (h5 : κ.k.rp = 25 → G "dead" (κ.l "rz") = 1 → G' "dead" (κ.l "rz") = 1)
     (h6 : (47 ≤ κ.k.rp ∧ κ.k.rp ≤ 54) → G "dead" (κ.l "xt") = 1 → G' "dead" (κ.l "xt") = 1)
-    (h7 : (κ.k.rp = 49 ∨ κ.k.rp = 53) → G' "reap_next" (κ.l "xt") = G "reap_next" (κ.l "xt"))
+    (h7 : κ.k.rp = 49 → G' "reap_next" (κ.l "xt") = G "reap_next" (κ.l "xt"))
     (h8 : κ.k.pst = true → G' "prevst" κ.id = G "prevst" κ.id) : Priv G' κ where
   rzHead := fun hh => by rw [h1 (Or.inr (by omega))]; exact h.rzHead hh
   take0 := h.take0
@@ -502,6 +562,26 @@ theorem holdU_keep (h : LL G κ) (hhold : holdK κ' → holdK (κ k)) :
     · rw [e1]; exact hhold hc'
     · exact hc'
 
+/-- The stepping CPU is storing a link after its step exactly if it
+was before, of the same thread, holding the same head. -/
+def SameLk (κ : Fin n → Key) (k : Fin n) (κ' : Key) : Prop :=
+  (lkK κ' ↔ lkK (κ k)) ∧
+  (lkK κ' → κ'.l "xt" = (κ k).l "xt" ∧ κ'.l "xold" = (κ k).l "xold")
+
+/-- A thread's link across a step that keeps its word and the
+stepping CPU's hand on it. -/
+theorem nxK_upd (hlk : SameLk κ k κ') {a : Nat} (hg : G' "reap_next" a = G "reap_next" a)
+    (b : Nat) : nxK G κ a b ↔ nxK G' (upd κ k κ') a b := by
+  refine nxK_congr hg (fun c => ?_) (fun c hc _ => ?_) b
+  · rcases upd_cases κ k κ' c with ⟨e1, e⟩ | ⟨-, e⟩ <;> rw [e]
+    subst e1
+    constructor
+    · exact fun ⟨h1, h2⟩ => ⟨hlk.1.1 h1, (hlk.2 h1).1.symm.trans h2⟩
+    · exact fun ⟨h1, h2⟩ => ⟨hlk.1.2 h1, (hlk.2 (hlk.1.2 h1)).1.trans h2⟩
+  · rcases upd_cases κ k κ' c with ⟨e1, e⟩ | ⟨-, e⟩ <;> rw [e] at hc ⊢
+    subst e1
+    exact (hlk.2 hc).2
+
 /-- The lists across a step that leaves the links and the heads. -/
 theorem Lists.keep {Lz Lp Lq : List Nat} (hl : Lists G κ Lz Lp Lq)
     (hnx : ∀ a, a ∈ Lz ++ Lp ++ Lq → G' "reap_next" a = G "reap_next" a)
@@ -510,12 +590,12 @@ theorem Lists.keep {Lz Lp Lq : List Nat} (hl : Lists G κ Lz Lp Lq)
     (htake : takeK κ' ↔ takeK (κ k))
     (hrz : takeK κ' → κ'.l "rz" = (κ k).l "rz")
     (hpre : preK κ' → κ'.l "xt" ∉ Lz ++ Lp ++ Lq)
-    (hdet : detK κ' → κ'.l "rz" ∉ Lz ++ Lp ++ Lq) : Lists G' (upd κ k κ') Lz Lp Lq := by
+    (hdet : detK κ' → κ'.l "rz" ∉ Lz ++ Lp ++ Lq)
+    (hlk : SameLk κ k κ') : Lists G' (upd κ k κ') Lz Lp Lq := by
   have e : ∀ {h : Nat} {L : List Nat}, (∀ a, a ∈ L → a ∈ Lz ++ Lp ++ Lq) →
-      Chain (nx G) h L → Chain (nx G') h L := by
+      Chain (nxK G κ) h L → Chain (nxK G' (upd κ k κ')) h L := by
     intro h L hsub hc
-    refine hc.congr_on fun a ha b => ?_
-    simp only [nx, hnx a (hsub a ha)]
+    exact hc.congr_on fun a ha b => nxK_upd hlk (hnx a (hsub a ha)) b
   refine ⟨?_, ?_, hl.nd, hd, ?_, ?_, ?_, ?_⟩
   · rw [hzb]; exact e (fun a ha => by simp [ha]) hl.cz
   · rw [hrp]; exact e (fun a ha => by simp [ha]) hl.cp
@@ -606,7 +686,8 @@ theorem LL.local (h : LL G κ) (k : Fin n) (κ' : Key)
     (hpub : (κ k).k.pub = true → G "dead" (G "prev" (κ k).id) = 1 → G "prevst" (κ k).id = 2 →
       κ'.k.pub = true)
     (ha24 : κ'.k.a24 = true → G "dead" (κ'.l "t" + 5) = 0)
-    (ha25 : κ'.k.a25 = true → G "dead" (κ'.l "t") = 0) :
+    (ha25 : κ'.k.a25 = true → G "dead" (κ'.l "t") = 0)
+    (hlk : SameLk κ k κ') :
     LL G (upd κ k κ') where
   priv := privs (fun c _ => h.priv c) hpriv
   busy01 := h.busy01
@@ -615,7 +696,7 @@ theorem LL.local (h : LL G κ) (k : Fin n) (κ' : Key)
   lists := by
     obtain ⟨Lz, Lp, Lq, hl⟩ := h.lists
     refine ⟨Lz, Lp, Lq, hl.keep (fun _ _ => rfl) rfl rfl hl.md htake (fun ht => hrz (Or.inl ht))
-      ?_ ?_⟩
+      ?_ ?_ hlk⟩
     · intro hp; rw [(hpre hp).2]; exact hl.pre k (hpre hp).1
     · intro hd; rw [hrz (Or.inr hd)]; exact hl.det k (hdet hd)
   dead := dead_keep h hid (fun _ hτ => Or.inl hτ) (fun _ _ hs => hs) (fun _ _ _ => ⟨rfl, rfl⟩)
@@ -662,14 +743,16 @@ theorem busy_release (h : LL G κ) (hh : holdK (κ k)) (hn : ¬ holdK κ') :
 /-- thread_reap takes the zombie list: one exchange. -/
 theorem Lists.take {Lz Lp Lq : List Nat} (hl : Lists G κ Lz Lp Lq)
     (hr0 : G "reaping" 0 = 0) (hnt : ∀ c, ¬ takeK (κ c)) (ht : takeK κ')
-    (hrz : κ'.l "rz" = G "zombies" 0) (hnp : ¬ preK κ') (hnd : ¬ detK κ') :
+    (hrz : κ'.l "rz" = G "zombies" 0) (hnp : ¬ preK κ') (hnd : ¬ detK κ')
+    (hlk : SameLk κ k κ') :
     Lists (G.set "zombies" 0 0) (upd κ k κ') [] [] Lz := by
   have hLp : Lp = [] := by have := hl.cp; rw [hr0] at this; exact this.zero
   have hLq : Lq = [] := hl.ntk hnt
   subst hLp hLq
-  have e : nx (G.set "zombies" 0 0) = nx G := by funext a b; simp [nx, Store.set_def]
+  have e : nxK (G.set "zombies" 0 0) (upd κ k κ') = nxK G κ := by
+    funext a b; exact (propext (nxK_upd hlk (by simp [Store.set_def]) b)).symm
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [e]; simpa [Store.set_def] using (Chain.nil : Chain (nx G) 0 [])
+  · rw [e]; simpa [Store.set_def] using (Chain.nil : Chain (nxK G κ) 0 [])
   · rw [e]; simpa [Store.set_def] using hl.cp
   · simpa using hl.nd
   · intro τ hτ; have := hl.md τ (by simpa using hτ); simpa [Store.set_def] using this
@@ -690,12 +773,12 @@ theorem Lists.take {Lz Lp Lq : List Nat} (hl : Lists G κ Lz Lp Lq)
 /-- The taken list becomes `reaping`. -/
 theorem Lists.takeStore {Lz Lp Lq : List Nat} (hl : Lists G κ Lz Lp Lq)
     (ht : takeK (κ k)) (hu : ∀ c, takeK (κ c) → c = k) {x : Nat} (hx : x = (κ k).l "rz")
-    (hnt : ¬ takeK κ') (hnp : ¬ preK κ') (hnd : ¬ detK κ') :
+    (hnt : ¬ takeK κ') (hnp : ¬ preK κ') (hnd : ¬ detK κ') (hlk : SameLk κ k κ') :
     Lists (G.set "reaping" 0 x) (upd κ k κ') Lz Lq [] := by
   obtain ⟨hq, hLp⟩ := hl.tk k ht
   subst hLp hx
-  have e : nx (G.set "reaping" 0 ((κ k).l "rz")) = nx G := by
-    funext a b; simp [nx, Store.set_def]
+  have e : nxK (G.set "reaping" 0 ((κ k).l "rz")) (upd κ k κ') = nxK G κ := by
+    funext a b; exact (propext (nxK_upd hlk (by simp [Store.set_def]) b)).symm
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [e]; simpa [Store.set_def] using hl.cz
   · rw [e]; simpa [Store.set_def] using hq
@@ -715,25 +798,29 @@ theorem Lists.takeStore {Lz Lp Lq : List Nat} (hl : Lists G κ Lz Lp Lq)
     · exact absurd hc hnd
     · simpa using hl.det c hc
 
-/-- The head of `reaping` is unlinked: `reaping` becomes its link. -/
+/-- The head of `reaping` is unlinked: `reaping` becomes its link,
+which is its word: no pusher is still storing it (`hnl`). -/
 theorem Lists.detach {Lz Lp Lq : List Nat} (hl : Lists G κ Lz Lp Lq)
     (hz : (κ k).l "rz" ≠ 0) (hhd : (κ k).l "rz" = G "reaping" 0)
     {x : Nat} (hx : x = G "reap_next" ((κ k).l "rz"))
-    (hrz : κ'.l "rz" = (κ k).l "rz") (hnt : ¬ takeK κ') (hnp : ¬ preK κ') :
+    (hnl : ∀ c, lkK (κ c) → (κ c).l "xt" ≠ (κ k).l "rz")
+    (hrz : κ'.l "rz" = (κ k).l "rz") (hnt : ¬ takeK κ') (hnp : ¬ preK κ')
+    (hlk : SameLk κ k κ') :
     Lists (G.set "reaping" 0 x) (upd κ k κ') Lz Lp.tail Lq := by
   subst hx
   have hcp := hl.cp
   rw [← hhd] at hcp
   obtain ⟨h', Lp', rfl, hr, hc'⟩ := hcp.uncons hz
+  replace hr : G "reap_next" ((κ k).l "rz") = h' := (nxK_word hnl h').1 hr
   show Lists _ _ Lz Lp' Lq
   have hnd := hl.nd
-  have e : nx (G.set "reaping" 0 (G "reap_next" ((κ k).l "rz"))) = nx G := by
-    funext a b; simp [nx, Store.set_def]
+  have e : nxK (G.set "reaping" 0 (G "reap_next" ((κ k).l "rz"))) (upd κ k κ') = nxK G κ := by
+    funext a b; exact (propext (nxK_upd hlk (by simp [Store.set_def]) b)).symm
   have hnotk : ∀ c, ¬ takeK (κ c) := fun c hc => by
     have := (hl.tk c hc).2; simp at this
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [e]; simpa [Store.set_def] using hl.cz
-  · rw [e]; simp only [nx] at hr; simpa [Store.set_def, hr] using hc'
+  · rw [e]; simpa [Store.set_def, hr] using hc'
   · simp only [List.append_assoc, List.cons_append, List.nodup_append, List.nodup_cons,
       List.mem_append, List.mem_cons] at hnd ⊢
     grind
@@ -763,42 +850,42 @@ theorem Lists.detach {Lz Lp Lq : List Nat} (hl : Lists G κ Lz Lp Lq)
       simp only [List.mem_append, List.mem_cons] at this ⊢
       intro hh; apply this; rcases hh with (h1 | h1) | h1 <;> simp [h1]
 
-/-- An exiting thread writes its own link, before it is listed. -/
-theorem Lists.link {Lz Lp Lq : List Nat} (hl : Lists G κ Lz Lp Lq) (hp : preK (κ k))
-    {x : Nat} (hxx : x = (κ k).l "xt")
-    (v : Nat) (htake : takeK κ' ↔ takeK (κ k)) (hrz : takeK κ' → κ'.l "rz" = (κ k).l "rz")
-    (hxt : κ'.l "xt" = (κ k).l "xt") (hnd : ¬ detK κ') :
-    Lists (G.set "reap_next" x v) (upd κ k κ') Lz Lp Lq := by
-  subst hxx
-  have hx := hl.pre k hp
-  refine hl.keep ?_ (by simp [Store.set_def]) (by simp [Store.set_def]) ?_ htake hrz ?_ ?_
-  · intro a ha
-    have : a ≠ (κ k).l "xt" := fun e => hx (e ▸ ha)
-    simp [Store.set_def, this]
-  · intro τ hτ; have := hl.md τ hτ; simpa [Store.set_def] using this
-  · intro _; rw [hxt]; exact hx
-  · intro hd; exact absurd hd hnd
-
-/-- The push lands: the exiting thread is the head of the zombie
-list. -/
+/-- The push: one exchange puts the exiting thread at the head of the
+zombie list, its link the head exchanged out, which the pusher holds
+until the next instruction stores it. -/
 theorem Lists.push {Lz Lp Lq : List Nat} (hl : Lists G κ Lz Lp Lq) (hp : preK (κ k))
-    (hx0 : (κ k).l "xt" ≠ 0) (hlk : G "reap_next" ((κ k).l "xt") = G "zombies" 0)
+    (hx0 : (κ k).l "xt" ≠ 0)
     (hdd : G "dead" ((κ k).l "xt") = 1)
     (hne : ∀ c, c ≠ k → preK (κ c) → (κ c).l "xt" ≠ (κ k).l "xt")
     (hdn : ∀ c, detK (κ c) → (κ c).l "rz" ≠ (κ k).l "xt")
     {x : Nat} (hxx : x = (κ k).l "xt")
     (htake : takeK κ' ↔ takeK (κ k)) (hrz : takeK κ' → κ'.l "rz" = (κ k).l "rz")
-    (hnp : ¬ preK κ') (hnd : ¬ detK κ') :
+    (hnp : ¬ preK κ') (hnd : ¬ detK κ')
+    (hl' : lkK κ') (hxt : κ'.l "xt" = (κ k).l "xt") (hxo : κ'.l "xold" = G "zombies" 0) :
     Lists (G.set "zombies" 0 x) (upd κ k κ') (x :: Lz) Lp Lq := by
   subst hxx
   have hx := hl.pre k hp
-  have e : nx (G.set "zombies" 0 ((κ k).l "xt")) = nx G := by
-    funext a b; simp [nx, Store.set_def]
+  have hnl : ¬ lkK (κ k) := by unfold preK at hp; unfold lkK; omega
+  have e : ∀ {h : Nat} {L : List Nat}, (∀ a, a ∈ L → a ∈ Lz ++ Lp ++ Lq) →
+      Chain (nxK G κ) h L → Chain (nxK (G.set "zombies" 0 ((κ k).l "xt")) (upd κ k κ')) h L := by
+    intro h L hsub hc
+    refine hc.congr_on fun a ha b => ?_
+    have hax : a ≠ (κ k).l "xt" := fun e => hx (e ▸ hsub a ha)
+    refine nxK_congr (by simp [Store.set_def]) (fun c => ?_) (fun c hc hca => ?_) b
+    · rcases upd_cases κ k κ' c with ⟨e1, e⟩ | ⟨-, e⟩ <;> rw [e]
+      subst e1
+      exact ⟨fun h1 => absurd (hxt.symm.trans h1.2) (Ne.symm hax), fun h1 => absurd h1.1 hnl⟩
+    · rcases upd_cases κ k κ' c with ⟨e1, e⟩ | ⟨-, e⟩ <;> rw [e] at hc hca ⊢
+      subst e1
+      exact absurd (hxt.symm.trans hca) (Ne.symm hax)
+  have hhead : nxK (G.set "zombies" 0 ((κ k).l "xt")) (upd κ k κ') ((κ k).l "xt") (G "zombies" 0) :=
+    Or.inl ⟨k, by rw [upd_same]; exact hl', by rw [upd_same]; exact hxt,
+      by rw [upd_same]; exact hxo⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [e]
-    have : Chain (nx G) ((κ k).l "xt") ((κ k).l "xt" :: Lz) := Chain.cons hx0 hlk hl.cz
+  · have := Chain.cons hx0 hhead (e (fun a ha => by simp [ha]) hl.cz)
     simpa [Store.set_def] using this
-  · rw [e]; simpa [Store.set_def] using hl.cp
+  · have := e (fun a ha => by simp [ha]) hl.cp
+    simpa [Store.set_def] using this
   · have := hl.nd
     simp only [List.append_assoc, List.cons_append, List.nodup_cons, List.mem_append] at hx ⊢
     exact ⟨hx, by simpa using this⟩
@@ -808,9 +895,10 @@ theorem Lists.push {Lz Lp Lq : List Nat} (hl : Lists G κ Lz Lp Lq) (hp : preK (
     · simpa [Store.set_def] using hdd
     · have := hl.md τ (by simpa using hτ); simpa [Store.set_def] using this
   · intro c hc
-    rcases upd_cases κ k κ' c with ⟨-, e'⟩ | ⟨-, e'⟩ <;> rw [e'] at hc ⊢ <;> rw [e]
-    · rw [hrz hc]; exact hl.tk k (htake.1 hc)
-    · exact hl.tk c hc
+    rcases upd_cases κ k κ' c with ⟨-, e'⟩ | ⟨-, e'⟩ <;> rw [e'] at hc ⊢
+    · rw [hrz hc]
+      exact ⟨e (fun a ha => by simp [ha]) (hl.tk k (htake.1 hc)).1, (hl.tk k (htake.1 hc)).2⟩
+    · exact ⟨e (fun a ha => by simp [ha]) (hl.tk c hc).1, (hl.tk c hc).2⟩
   · intro hno
     refine hl.ntk fun c hc => ?_
     by_cases hck : c = k
@@ -830,6 +918,62 @@ theorem Lists.push {Lz Lp Lq : List Nat} (hl : Lists G κ Lz Lp Lq) (hp : preK (
       have h2 := hdn c hc
       simp only [List.append_assoc, List.cons_append, List.mem_cons, not_or]
       exact ⟨h2, by simpa using h1⟩
+
+/-- The pusher stores its thread's link, the head it exchanged out:
+the link is the word from here, and the lists are what they were. -/
+theorem Lists.link {Lz Lp Lq : List Nat} (hl : Lists G κ Lz Lp Lq) (hp : lkK (κ k))
+    (hu : ∀ c, c ≠ k → lkK (κ c) → (κ c).l "xt" ≠ (κ k).l "xt")
+    {x v : Nat} (hxx : x = (κ k).l "xt") (hv : v = (κ k).l "xold")
+    (htake : takeK κ' ↔ takeK (κ k)) (hrz : takeK κ' → κ'.l "rz" = (κ k).l "rz")
+    (hnl : ¬ lkK κ') (hnp : ¬ preK κ') (hnd : ¬ detK κ') :
+    Lists (G.set "reap_next" x v) (upd κ k κ') Lz Lp Lq := by
+  subst hxx hv
+  have e : nxK (G.set "reap_next" ((κ k).l "xt") ((κ k).l "xold")) (upd κ k κ') = nxK G κ := by
+    funext a b
+    refine (propext ?_).symm
+    by_cases hax : a = (κ k).l "xt"
+    · subst hax
+      have h2 : ∀ c, lkK (upd κ k κ' c) → (upd κ k κ' c).l "xt" ≠ (κ k).l "xt" := by
+        intro c hc
+        rcases upd_cases κ k κ' c with ⟨-, e'⟩ | ⟨n1, e'⟩ <;> rw [e'] at hc ⊢
+        · exact absurd hc hnl
+        · exact hu c n1 hc
+      rw [nxK_word h2]
+      constructor
+      · rintro (⟨c, h3, h4, h5⟩ | ⟨h3, -⟩)
+        · have hck : c = k := Classical.byContradiction fun hck => hu c hck h3 h4
+          subst hck; simpa [Store.set_def] using h5
+        · exact absurd rfl (h3 k hp)
+      · intro h3
+        exact Or.inl ⟨k, hp, rfl, by simpa [Store.set_def] using h3⟩
+    · refine nxK_congr (by simp [Store.set_def, hax]) (fun c => ?_) (fun c hc hca => ?_) b
+      · rcases upd_cases κ k κ' c with ⟨e1, e'⟩ | ⟨-, e'⟩ <;> rw [e']
+        subst e1
+        exact ⟨fun h1 => absurd h1.1 hnl, fun h1 => absurd h1.2.symm hax⟩
+      · rcases upd_cases κ k κ' c with ⟨e1, e'⟩ | ⟨-, e'⟩ <;> rw [e'] at hc hca ⊢
+        subst e1
+        exact absurd hc hnl
+  refine ⟨?_, ?_, hl.nd, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [e]; simpa [Store.set_def] using hl.cz
+  · rw [e]; simpa [Store.set_def] using hl.cp
+  · intro τ hτ; have := hl.md τ hτ; simpa [Store.set_def] using this
+  · intro c hc
+    rcases upd_cases κ k κ' c with ⟨-, e'⟩ | ⟨-, e'⟩ <;> rw [e'] at hc ⊢ <;> rw [e]
+    · rw [hrz hc]; exact hl.tk k (htake.1 hc)
+    · exact hl.tk c hc
+  · intro hno
+    refine hl.ntk fun c hc => ?_
+    by_cases hck : c = k
+    · exact hno k (by rw [upd_same]; exact htake.2 (hck ▸ hc))
+    · exact hno c (by rw [upd_ne _ _ _ _ hck]; exact hc)
+  · intro c hc
+    rcases upd_cases κ k κ' c with ⟨-, e'⟩ | ⟨-, e'⟩ <;> rw [e'] at hc ⊢
+    · exact absurd hc hnp
+    · exact hl.pre c hc
+  · intro c hc
+    rcases upd_cases κ k κ' c with ⟨-, e'⟩ | ⟨-, e'⟩ <;> rw [e'] at hc ⊢
+    · exact absurd hc hnd
+    · exact hl.det c hc
 
 /-- A step of the scheduler's: it may write the state word, keeping
 a BLOCKED zombie BLOCKED, and the stepping CPU's own `prev` and
@@ -853,7 +997,8 @@ theorem LL.sched (h : LL G κ) (k : Fin n) (κ' : Key)
       (κ'.k.pub = true ∧ G' "prev" κ'.id = G "prev" (κ k).id ∧ G' "prevst" κ'.id = 2) ∨
       G' "state" (G "prev" (κ k).id) = 0)
     (ha24 : κ'.k.a24 = true → G "dead" (κ'.l "t" + 5) = 0)
-    (ha25 : κ'.k.a25 = true → G "dead" (κ'.l "t") = 0) :
+    (ha25 : κ'.k.a25 = true → G "dead" (κ'.l "t") = 0)
+    (hlk : SameLk κ k κ') :
     LL G' (upd κ k κ') := by
   have e1 : G' "reaping" = G "reaping" := hsame _ rfl (by decide) (by decide) (by decide)
   have e2 : G' "zombies" = G "zombies" := hsame _ rfl (by decide) (by decide) (by decide)
@@ -867,7 +1012,7 @@ theorem LL.sched (h : LL G κ) (k : Fin n) (κ' : Key)
       (fun _ => by rw [e3]) (fun _ => (hpv c hck).2)
   · obtain ⟨Lz, Lp, Lq, hl⟩ := h.lists
     refine ⟨Lz, Lp, Lq, hl.keep (fun _ _ => by rw [e3]) (by rw [e2]) (by rw [e1])
-      (fun τ hτ => by rw [e4]; exact hl.md τ hτ) htake (fun ht => hrz (Or.inl ht)) ?_ ?_⟩
+      (fun τ hτ => by rw [e4]; exact hl.md τ hτ) htake (fun ht => hrz (Or.inl ht)) ?_ ?_ hlk⟩
     · intro hp; rw [(hpre hp).2]; exact hl.pre k (hpre hp).1
     · intro hd; rw [hrz (Or.inr hd)]; exact hl.det k (hdet hd)
   · exact dead_keep h hid (fun τ hτ => Or.inl (by rw [e4] at hτ; exact hτ)) hst

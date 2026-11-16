@@ -30,10 +30,19 @@ with three things added, and every thread's context runs it too.
   again, which here is a later iteration of the test.
 * A thread that is not idle and is about to block may instead exit,
   `thread_exit()`: mask, read `current`, mark the thread exited (a
-  ghost word, `dead`), push it on the zombie list by compare-and-swap
-  with its link written first, store "no lock" in ccb.block_lock and
-  call schedule(SCHED_BLOCK), whose statement is inlined: this is a
-  second copy of loop.lean's `schedule`, pcs 59..159.
+  ghost word, `dead`), push it on the zombie list by one exchange of
+  the head, which cannot lose, and store its link, the head exchanged
+  out, after (PLAN.md, X12d: the wake list's push, scheduler/
+  wakelist.lean; until then a compare-and-swap in a loop whose trips
+  no constant bounded), store "no lock" in ccb.block_lock and call
+  schedule(SCHED_BLOCK), whose statement is inlined: this is a
+  second copy of loop.lean's `schedule`, pcs 59..159. Between the
+  exchange and the link's store the thread is on the list and its
+  link is not the word: threads/thread_life_inv.lean's `nxK`. Six
+  ghost assignments follow the store (pcs 49 to 54, no C): the push
+  was eight instructions and is two, and the families over this
+  program and over threads/life2.lean's name their instructions by
+  pc.
 * thread_free's effect on this model is one store, `dead := 0`: the
   record may be made a thread again (in loop.lean a creation and a
   wake are the same arrival). Its other effects are on state this
@@ -108,8 +117,10 @@ Assumptions beyond the model: as for scheduler/loop.lean (one
 continuation per CPU until the program switches: thread_exit masks
 interrupts; ctx_switch is `switch`); sequential consistency (the
 program has loop.lean's plain stores and three of its own, to
-`reaping` under the flag and to a link no chain passes through; the
-x86-TSO form is owed with the loop's); no wrap; and the trusted C
+`reaping` under the flag and to the link of a thread just pushed,
+which no chain reads as the word until it is stored; the x86-TSO
+form is threads/life2_tso.lean's, of that program); no wrap; and
+the trusted C
 around the emitted functions (arch/x86_64/INVARIANTS.md,
 "threads/thread_alloc.c"): thread_free as above, and a reaper that
 calls thread_reap and holds no reference to a zombie between calls.
@@ -133,25 +144,31 @@ def deadOf (t : Expr) : Ref := Ref.at "dead" t
 def rnextOf (t : Expr) : Ref := Ref.at "reap_next" t
 def cBLOCK : Expr := .sym "SCHED_BLOCK" BLOCK
 
+/-- Six instructions of no C after the push, so that the pcs behind
+it stand where they stood when it was a loop of eight. -/
+def pad : Stmt :=
+  .seq (.assign "xseen" (.var "xold"))
+  (.seq (.assign "xseen" (.var "xold"))
+  (.seq (.assign "xseen" (.var "xold"))
+  (.seq (.assign "xseen" (.var "xold"))
+  (.seq (.assign "xseen" (.var "xold"))
+        (.assign "xseen" (.var "xold"))))))
+
 /-- `thread_exit()`. -/
 def threadExit (entry : Nat) : Stmt :=
   .seq (.prim "intr_disable")
   (.seq (.load "xt" (curOf .cpu))
   (.seq (.ghost (.store (deadOf (.var "xt")) (.lit 1)))
-  (.seq (.load "xold" "zombies")
+  (.seq (.xchg "xold" "zombies" (.var "xt"))
   (.seq (.store (rnextOf (.var "xt")) (.var "xold"))
-  (.seq (.cas "xseen" "zombies" (.var "xold") (.var "xt"))
-  (.seq (.«while» (.ne (.var "xseen") (.var "xold"))
-          (.seq (.assign "xold" (.var "xseen"))
-          (.seq (.store (rnextOf (.var "xt")) (.var "xold"))
-                (.cas "xseen" "zombies" (.var "xold") (.var "xt")))))
+  (.seq (.ghost pad)
   (.seq (.assign "st" cBLOCK)
   (.seq (.assign "sq" (.lit 0))
   (.seq (.store (blkOf .cpu) (.var "sq"))
   (.seq (.label "no sleep-queue lock is held across this switch")
   (.seq (.call "schedule(st)" (schedule entry))
   (.seq (.prim "thread_exit_returned")
-        (.«while» .tt .skip)))))))))))))
+        (.«while» .tt .skip))))))))))))
 
 /-- `thread_reap()`. -/
 def threadReap : Stmt :=
@@ -252,14 +269,14 @@ def progL : List Instr :=
       .prim "intr_disable",   -- 44
       .load "xt" (Ref.at "current" .cpu),   -- 45
       .store (Ref.at "dead" (.var "xt")) (.lit 1),   -- 46
-      .load "xold" (Ref.scalar "zombies"),   -- 47
+      .xchg "xold" (Ref.scalar "zombies") (.var "xt"),   -- 47
       .store (Ref.at "reap_next" (.var "xt")) (.var "xold"),   -- 48
-      .cas "xseen" (Ref.scalar "zombies") (.var "xold") (.var "xt"),   -- 49
-      .br (.ne (.var "xseen") (.var "xold")) 55,   -- 50
-      .assign "xold" (.var "xseen"),   -- 51
-      .store (Ref.at "reap_next" (.var "xt")) (.var "xold"),   -- 52
-      .cas "xseen" (Ref.scalar "zombies") (.var "xold") (.var "xt"),   -- 53
-      .jmp 50,   -- 54
+      .assign "xseen" (.var "xold"),   -- 49
+      .assign "xseen" (.var "xold"),   -- 50
+      .assign "xseen" (.var "xold"),   -- 51
+      .assign "xseen" (.var "xold"),   -- 52
+      .assign "xseen" (.var "xold"),   -- 53
+      .assign "xseen" (.var "xold"),   -- 54
       .assign "st" (.sym "SCHED_BLOCK" 2),   -- 55
       .assign "sq" (.lit 0),   -- 56
       .store (Ref.at "blk" .cpu) (.var "sq"),   -- 57

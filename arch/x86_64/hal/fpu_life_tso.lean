@@ -16,11 +16,11 @@ comparison program reaches under sequential consistency.
 ## What is here
 
 `P2`: fpu_life.lean's invariant `FInv` of the comparison program,
-sequentially consistent. Its instructions are life2.lean's but three,
-none of which touches a word or a pc the invariant names: at 30 and
-37 the step is life2.lean's own (threads/life2_tso_prog.lean's
-`step_30`, `step_37`), and the read of any value at 193 keeps the
-invariant as any quiet instruction does (`step193`). The facts the
+sequentially consistent. Its instructions are life2.lean's but two,
+and at those, 30 and 37, the step is life2.lean's own (threads/
+life2_tso_prog.lean's `step_30`, `step_37`); until PLAN.md's X12d a
+third, at 193, read any value, and the push is an exchange now. The
+facts the
 invariant takes from the lifetime proofs (`facts`) are those proofs'
 of this program (threads/life2_tso_thm.lean). The theorems that
 follow are fpu_life.lean's, statement and proof, of this program.
@@ -88,25 +88,6 @@ theorem facts (hn : n ≤ Scheduler.Loop.NCPU) {s : Sys n} (h : Reach prog (init
   · exact Threads.Life2.P2.hand_exclusive hn h (hcw k hk) (Or.inl (he ▸ hcf j hj))
       (Or.inl (hcf k hk))
 
-/-- The read of any value at 193 keeps the invariant: it writes no
-word, and 193 and 194 are pcs no clause names. -/
-theorem step193 {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat) (hp : (c.cpu k).pc = 193) :
-    FInv (step prog c k v) := by
-  have hins : prog[(c.cpu k).pc]? = some (.choose "xold" (.lit 13)) := by
-    rw [hp]; exact Threads.Life2.P2.at_193
-  have hs : ∀ a b, Instr.choose "xold" (.lit 13) ≠ Instr.switch a b := fun a b e => by cases e
-  have hci : ∀ t p, Instr.choose "xold" (.lit 13) ≠ Instr.ctxinit t p := fun t p e => by cases e
-  have h1 := step_pc_mem (prog := prog) c k v hins hs
-  simp only [Instr.nextPcs, hp, List.mem_singleton] at h1
-  refine hF.quiet k ?_ ?_ ?_ ?_ ?_
-  · intro w _ i
-    exact step_g_frame prog c k v hins (fun r hr => by simp [Instr.wref?] at hr)
-  · intro j hjk; exact step_cpu_ne (prog := prog) c k j v hjk
-  · rw [hp]; unfold quiet; omega
-  · rw [h1]; unfold quiet; omega
-  · intro τ
-    rw [Model.step_exec prog c k v hins hs hci]; exact hF.ctx τ
-
 /-- The invariant is kept by every step of the comparison program,
 given the facts and, for the two exchanges, the lifetime invariant
 and the token. -/
@@ -120,10 +101,8 @@ theorem FInv_step {c : Sys n} (hL : Threads.Life2.L2 c) (hT : Threads.Life2.T c)
   · rw [show step prog c k v = step Threads.Life2.prog c k v from
       Threads.Life2.P2.step_37 h37 (Threads.Life2.P2.fact_37 hL h37)]
     exact Arch.FpuLife.FInv_step hX hF k v
-  by_cases h193 : (c.cpu k).pc = 193
-  · exact step193 hF k v h193
   rw [show step prog c k v = step Threads.Life2.prog c k v from
-    Threads.Life2.P2.step_same h30 h37 h193]
+    Threads.Life2.P2.step_same h30 h37]
   exact Arch.FpuLife.FInv_step hX hF k v
 
 /-- The facts, and the invariant, of every state the comparison

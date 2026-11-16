@@ -21,7 +21,7 @@ namespace Threads.Life2
 open Model
 open Threads (BLOCKED RUNNING RUNNABLE WAKING)
 open Scheduler.Loop (NCPU isWorker)
-open Threads.Life (Key PcK LL Priv Lists readW readL gR holdK takeK detK preK seenK nx privs
+open Threads.Life (Key PcK LL Priv Lists readW readL gR holdK takeK detK preK lkK SameLk seenK nx privs
   busyH_keep holdU_keep dead_keep aim_keep busy_acquire busy_release gR_set set_gR)
 
 variable {n : Nat} {s : Sys n} {k : Fin n} {v : Nat}
@@ -51,7 +51,7 @@ macro "l_priv " hp:ident : tactic =>
 set_option hygiene false in
 macro "l_role " hp:ident : tactic =>
   `(tactic| (simp [key2, kpc2, pcc, rp2, lpc, phi, Scheduler.Whole3.phi, exiting, readL, readW,
-      gR, holdK, takeK, detK, preK, seenK, $hp:ident, upd_apply, bne_iff_ne, beq_iff_eq,
+      gR, holdK, takeK, detK, preK, lkK, SameLk, seenK, $hp:ident, upd_apply, bne_iff_ne, beq_iff_eq,
       Store.set_def]))
 
 set_option hygiene false in
@@ -68,7 +68,7 @@ macro "l_roles " hp:ident : tactic =>
 set_option hygiene false in
 macro "l_local " hp:ident n:num : tactic =>
   `(tactic| (l_open $hp $n
-             refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+             refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
              · l_priv $hp
              l_roles $hp))
 
@@ -78,7 +78,7 @@ macro "l_br " hp:ident n:num : tactic =>
              split <;> rename_i hc <;>
                (try simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq, ne_eq, decide_eq_true_eq,
                  Bool.not_eq_true, not_and, Decidable.not_not] at hc) <;>
-             · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+             · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
                · l_priv $hp
                l_roles $hp))
 
@@ -87,7 +87,7 @@ set_option hygiene false in
 computation, the roles by `l_roles`; what is left is `hst` (a
 BLOCKED zombie stays BLOCKED) where the state word is written. -/
 macro "l_sched " hp:ident : tactic =>
-  `(tactic| (refine LL.sched h k _ rfl ?hsame ?hst ?hpv ?hpriv ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  `(tactic| (refine LL.sched h k _ rfl ?hsame ?hst ?hpv ?hpriv ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
              case hsame => intro w _ h1 h2 h3; funext i; simp [Store.set_def, h1, h2, h3]
              case hpriv => l_priv $hp
              all_goals (first
@@ -111,7 +111,8 @@ macro "l_lists_keep " hp:ident : tactic =>
   `(tactic| (obtain ⟨Lz, Lp, Lq, hl⟩ := h.lists
              exact ⟨Lz, Lp, Lq, hl.keep (by intros; simp [Store.set_def]) (by simp [Store.set_def])
                (by simp [Store.set_def]) (fun τ hτ => by simpa [Store.set_def] using hl.md τ hτ)
-               (by l_role $hp) (by l_role $hp) (by l_role $hp) (by l_role $hp)⟩))
+               (by l_role $hp) (by l_role $hp) (by l_role $hp) (by l_role $hp)
+               (by l_role $hp)⟩))
 
 set_option hygiene false in
 macro "l_dead_keep " hp:ident : tactic =>

@@ -24,8 +24,9 @@ RLIMIT_NOFILE; the stacks and descriptor tables on slot arenas; a
 descriptor table that grows on demand, in the kernel (c26b: 64 slots
 from the slab, 1024 at the first need; select's cut owed);
 space_switch masked against an eviction; the callouts with no masked
-walk of a list, and INTR_OFF_MAX's chain theorem with one hypothesis
-left, exit_losses. The lending lock is a model again (G8r). The
+walk of a list, and INTR_OFF_MAX's chain theorem with no hypothesis
+(X12d, 2026-11-16: thread_exit's push is one exchange that cannot
+lose, exit_losses struck). The lending lock is a model again (G8r). The
 wake list's drain is in batches of DRAIN_BATCH in the kernel, and no
 term of INTR_OFF_MAX grows with the number of threads (X12b, done
 2026-11-16). The whole-list drain's proof family is deleted
@@ -9511,9 +9512,10 @@ the boot test three times, the diff test; again after each rebase. No
 test differed between a first run and a second. The commits: ccb74ca
 (taken); 869151b (first landing); 773c8e0 (second landing).
 (X12d, larger model; X12a's "what is left" (1); taken, 2026-11-16,
-on the owner's word of that day) Step (iii) whole: thread_exit's
-exchange push in thread_life.lean and life2.lean and their families,
-about twenty-five modules; with it chain_bounded's last hypothesis.
+on the owner's word of that day; DONE the same day) Step (iii)
+whole: thread_exit's exchange push in thread_life.lean and life2.lean
+and their families, about twenty-five modules; with it
+chain_bounded's last hypothesis.
 X12d, the survey and the simulators, 2026-11-16 (checkpoint 1: no
 Lean and no C changed yet).
 The push. thread_exit (threads/thread_life.lean pcs 47 to 54, the
@@ -9585,6 +9587,140 @@ _inv, _step, _thm, thread_wakers*, the generator and thread_life.c;
 life2.lean, _at, _inv, _sched, _frame, _cache, _tok*, _step*, _thm,
 _queue; life2_tso_prog, _tso_thm, _tso_stab, _tso; fpu_life,
 fpu_life_tso; masked_ends, intr_off_max; Guarantees.
+X12d, DONE, 2026-11-16 (the commits at the end; the gate whole on
+the tree pushed).
+What changed in the kernel: two lines of thread_life.c where there
+were ten. `xold = xchg(thread_zombies, xt); xt->reap_next = xold;`
+for the compare-and-swap loop; thread_reap is as it was. Emitted
+from thread_life.lean with its "matches" line, in the commit that
+has the families.
+What changed in the proofs. One relation, and both families through
+it: thread_life_inv.lean's `Lists` are chains through `nxK`, the
+head a pusher at its link's store holds (`lkK`), else the word; the
+frame lemmas take one more hypothesis, that the stepping CPU's hand
+on a link is what it was (`SameLk`), which every step but the push's
+two discharges by computation; `Lists.push` is the exchange (the
+thread listed, its link in its pusher's hand), `Lists.link` the
+store (the link becomes the word, no list changes), `Lists.detach`
+takes that no pusher is storing the unlinked thread's link, which
+the step theorems give from "seen BLOCKED" against "a thread in its
+push is RUNNING" (the scheduler's facts). `preK` is the one pc before
+the exchange. Re-proved in place over the new listing, every pc
+where it was (six ghost assignments stand where the loop's other six
+instructions did): thread_life.lean (its simulation onto loop.lean),
+thread_life_inv, _step, _thm, thread_wakers, _step, _thm, the
+generator; life2.lean (its simulation onto whole3.lean), life2_at,
+_inv, _sched, _frame, _cache, _tok, _tok_tac, _tok_w1, _tok_w2,
+_tok_step (89 pcs by name where 90: the loop's second link store is
+gone), _step_tac, _step_w1, _step_w2, _step, _thm, _queue;
+life2_tso_prog, _tso_thm, _tso_stab, _tso; hal/fpu_life (unchanged
+text) and fpu_life_tso. Restated, the difference said:
+`recycle_unlisted` in each family speaks of chains through `link`
+(`nxK` written of the state), not through the word; the cache's
+chain is through the word as before.
+Under x86-TSO the family got smaller, not larger (X12a expected the
+reverse). The comparison program differs from life2.lean's at the
+two stores of `reaping` alone: thread_exit's first read of
+`zombies`, which was a read of any value, is the exchange, which
+drains. The link's store behind it opens a window that runs into
+`schedule`'s (`Wb`: 160 to 225 where it was 160 to 195, 198, 199 and
+204 to 225), with no load in the new part, and model/Switch.lean's
+bridge carries it with nothing added: the reaper's load of a link is
+made with nothing pending and of a thread the lagging state has
+BLOCKED. New: `reach_own` and `life_tso_own`: the drained view of
+every x86-TSO state of life2.lean's program is a state that program
+itself reaches under sequential consistency, which could not be
+said while the comparison program read any value.
+The bound as it now reads (arch/x86_64/hal/intr_off_max.lean):
+    INTR_OFF_MAX n = max (ALONE_MAX n)
+                         (HEAD_MAX n + PASS_MAX n + TAIL_MAX)
+    theorem chain_bounded (n : Nat) (c : Shape) :
+        c.cost n <= INTR_OFF_MAX n
+with no hypothesis. `exit_losses`, EXIT_LOSSES_MAX, EXIT_TRIP,
+INTR_OFF_AT, `chain_bounded_at`, `_free` and `_but_exit` are
+deleted. thread_exit's head is masked_ends.lean's EXIT_MAX = 12
+(`exit_bounded`: the whole of it, no loop; it was EXIT_ONCE_MAX = 17
+for one trip). New, threads/thread_exit_bound.lean: of the emitted
+program itself, a CPU in thread_exit before `schedule` is past it
+within EXIT_PUSH_MAX = 15 of its own steps on every schedule
+(`exit_bounded`, by model/Window.lean; `exit2_bounded`, 13, of
+life2.lean's), the mark and the six ghosts counted. The figure at
+four CPUs is unchanged, 6 924 model steps (`intr_off_max_4`; the pass
+5 754, the head 1 039, the tail 131): thread_exit's was never the
+longest head. arch/x86_64/INVARIANTS.md's Constants, the root
+INVARIANTS.md's "Interrupt latency" and Guarantees.lean's row say
+no hypothesis; what joins the links is still the trusted list.
+Where the race's absence is established, since the kernel test below
+does not find the race. That the exchange push loses no record and
+the reaper follows no link not yet stored is the lifetime invariant
+kept by every step: thread_life_inv.lean's `Lists.push` (the thread
+is on the list from the exchange, whatever head it met, with the
+lists otherwise as they were), `Lists.link` and `Lists.detach`, and
+the step theorems `s47`, `s48`, `s24` (thread_life_step.lean) and
+`s193`, `s194`, `s37` (life2_step_w2.lean, _w1.lean) inside `L_step`
+and `L2_step`; `recycle_published` and `recycle_unlisted` are read
+off it, and under x86-TSO `inv_tso` and `recycle_unlisted_tso`. That
+no push waits or goes round is `exit_bounded`. Nothing proves that
+every zombie is reaped (no leak): that is the simulators' check
+"no zombie is lost" (thread_life_sim.py, life2_sim.py), which the
+wrong program with the old order and an exchange (`mut linkfirst`)
+fails in its first run under sequential consistency and under
+x86-TSO, as `nolink` and `noblocked` do.
+The simulators. thread_exit_xchg_sim.py and life2_exit_xchg_sim.py
+(checkpoint 1) are folded into thread_life_sim.py and life2_sim.py,
+which read the listings as they now are, and deleted. Against the
+new listings: thread_life_sim.py 6 runs (999 exits, 995 recycles, a
+link pending met by 2 pushes and 11 takes), its three mutants and
+`lax` as they should be; life2_sim.py 100 runs (178 exits, 2 pushes
+and 20 takes met a link pending) and `tso` 100 runs (139 exits, a
+link loaded 111 times and never with its store pending elsewhere, no
+windowed load unstable in either program), every mutant refused
+(noblocked, nolink, linkfirst, anywake, norecheck, nomark; nomark1
+passes, as it must) and both wrong machines.
+The judges. The boot test and test/diff as they were, and a new
+differential program, user/t_storm.c, in test/diff's list: 96
+threads made by bare clone that yield until one store tells them to
+exit, on four CPUs, six rounds after a warm-up; every round made and
+joined, the kernel's live-thread count afterwards exactly what it
+was after the warm-up (the least of 700 ms of samples: the boot
+exercise's own threads come and go), and the frames of every owner
+back where they were (MEM_GETFRAMES). What it is and is not, tried
+on wrong kernels in a side worktree (never committed): a push that
+drops one record in fifty fails every run; the old order with an
+exchange and 2000 empty loops between failed one run of two; the
+same three instructions apart passed three of three. So it judges
+conservation under concurrent exits and does not find a window that
+narrow. Two things met on the way: musl's pthread_exit holds its
+thread-list lock until the kernel clears it, so pthreads exit one at
+a time (hence bare clone and exit); and threads woken together from
+one futex all wake on the waker's CPU (hence the yield loop).
+Build times (a four-core cloud container, two Lean threads, each
+module alone): thread_life 8 s, _inv 12, _step 94, _thm 2,
+thread_wakers_step 17; life2 13, _at 16, _inv 24, _cache 24,
+_tok_w1 109, _tok_w2 147, _tok_step 29, _step_w1 39, _step_w2 52,
+_thm 6, _tso_thm 7, _tso_stab 14, _tso 9; fpu_life 18; the rest
+under 5 each: about eleven minutes for the family. They were proved
+out of the tree first, each compiled by `lean` against the built
+.oleans while the baseline `make` ran (HACKING's rule of one lake
+process holds: no second lake).
+Outside the grain's list, each forced and no more: Guarantees.lean
+(the row and three restatements), threads/thread_life_prims.h and
+thread_alloc_unit.c (two comments that said compare-and-swap),
+README.md (four phrases), the Makefiles and lakefile.toml (the new
+root with its line, the new test).
+What is left. (1) The six ghost assignments: renumber both programs
+(threads/life2_renum.py) and drop them; EXIT_PUSH_MAX counts them.
+(2) No theorem that every zombie is reaped, or within what: safety
+and the push's bound are proved, the reaper's progress is the
+simulators' and t_storm's. (3) chain_bounded is arithmetic over the
+links' constants, as before: what joins the links is the trusted
+list (Guarantees.lean, "Interrupt latency"), and thread_exit's link
+in the chain's unit is masked_ends.lean's program, written from the
+emitted C's text; thread_exit_bound.lean is of the emitted program
+but in its own count. (4) t_storm does not find a three-instruction
+race; said above.
+The commits: 7fb4d7c (taken); the survey's and the landing's are
+in the line that follows this paragraph, written after the push.
 (X12f, smaller model; X12a's "what is left" (3); the owner's ruling
 on the kick, "a theorem"; taken, 2026-11-15) scheduler/sleepq_kick.lean, a new module,
 proofs only: a kick goes round at most twice between two clearings

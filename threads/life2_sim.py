@@ -35,12 +35,28 @@
 #     THREADS_MAX, and a drop is of a count of at least one. THREADS_MAX
 #     is 2 in one run of four (`run_cap`), so thread_alloc meets the
 #     cap; threads/threads_max.lean's in the others.
+#   - the zombie lists through `link` (PLAN.md, X12d: thread_exit's
+#     push is one exchange of the head, 193, and the store of the
+#     link, 194, with six ghost assignments behind; `link` is the
+#     word `reap_next`, or for a thread whose pusher stands at 194
+#     the head that pusher exchanged out; `check_x` below):
+#     `zombies`, `reaping` and the list in the reaper's hand at its
+#     take are chains without a repeat, of exited threads; a thread
+#     at 194 is on one, in no other pusher's hand and not published
+#     BLOCKED; the reaper reads a link (36, 37) only of a thread not
+#     at 194; the record at thread_free is on none; and no zombie is
+#     lost: an exited thread not yet recycled is before its exchange,
+#     listed, or in the reaper's hand. A pusher is held now and then
+#     around its two instructions, and a run of 100 or more fails if
+#     no exchange or take met a link still pending.
 # Counted: threads made, of them on a recycled record, exits, frees,
 # wakes, returns to ring 3 and those that skip the load, thread_alloc's
 # answers at the cap (`capped`) and with no unit (`nounit`).
 # `mut` runs a wrong program, which must fail:
-#   noblocked  the reaper frees a zombie without reading its state (caught by the
-#              token's `firm` alone: the other checks let it by in 200 runs)
+#   noblocked  the reaper frees a zombie without reading its state
+#   nolink     the push's exchange alone, the link never stored
+#   linkfirst  the head read, the link stored, then the exchange: a
+#              push or a take between them loses threads
 #   anywake    the waker takes a thread without the enrolment's swap
 #   norecheck  the waker names what it took without reading its state
 #   nomark     neither a new thread's first act nor thread_free's
@@ -120,7 +136,17 @@ assert PROG[RST + 3][1][1] == 'dead'
 RSEEN = one(lambda x: x[0] == '.br' and x[1][0] == '.eq' and x[1][1] == ('.var', 'rseen'))
 WCAS = one(lambda x: x[0] == '.cas' and x[2][1] == 'enr')
 POP_END = find(lambda x: x[0] == '.fetchAdd' and x[2][1] == 'tc_owner')
-STALL = (WCAS, WCAS + 1, WCAS + 2)
+# thread_exit's push: the exchange at X, the link's store at X + 1.
+X = 193
+XCHG = ('.xchg', 'xold', ('Ref.scalar', 'zombies'), ('.var', 'xt'))
+XLINK = ('.store', ('Ref.at', 'reap_next', ('.var', 'xt')), ('.var', 'xold'))
+assert PROG[X] == XCHG and PROG[X + 1] == XLINK and PROG[X - 1][1][1] == 'dead', PROG[X - 1:X + 2]
+assert all(PROG[p] == ('.assign', 'xseen', ('.var', 'xold')) for p in range(X + 2, X + 8))
+TAKE = one(lambda x: x[0] == '.xchg' and x[2] == ('Ref.scalar', 'zombies') and x[3] == ('.sym', 'THREAD_NONE', 0))
+RLINK = one(lambda x: x[0] == '.load' and x[2] == ('Ref.at', 'reap_next', ('.var', 'rz')))
+assert PROG[TAKE + 1] == ('.store', ('Ref.scalar', 'reaping'), ('.var', 'rz'))
+assert PROG[RLINK + 1] == ('.store', ('Ref.scalar', 'reaping'), ('.var', 'rn'))
+STALL = (WCAS, WCAS + 1, WCAS + 2, X, X + 1, X + 2)
 CREATE_SB = one(is_store('sblk', 'ct'))
 TGSET = find(lambda x: x == ('.assign', 'tg', ('.var', 'ct')))[0]
 EXIT_DEAD = one(lambda x: x[0] == '.store' and x[1][1] == 'dead' and x[2] == ('.lit', 1))
@@ -150,6 +176,11 @@ elif MUT == 'nomark':
     PROG[RST] = ('.label', 'mut')
 elif MUT == 'nomark1':
     PROG[FA] = ('.label', 'mut')
+elif MUT == 'nolink':
+    PROG[X + 1] = ('.label', 'mut')
+elif MUT == 'linkfirst':
+    PROG[X] = ('.load', 'xold', ('Ref.scalar', 'zombies'))
+    PROG[X + 2] = ('.xchg', 'xseen', ('Ref.scalar', 'zombies'), ('.var', 'xt'))
 elif MUT:
     raise SystemExit('unknown mutation ' + MUT)
 
@@ -272,6 +303,7 @@ def check(s, n):
         if pc == FA + 4 and G('val', self_) != G('want', self_):
             raise Bad(f'fork: thread {self_} begins with {G("val", self_)}, its maker had {G("want", self_)}')
     if MUT in ('noblocked', 'anywake', 'norecheck'): token(s, n)
+    if MUT in ('noblocked', 'nolink', 'linkfirst'): check_x(s, n)
     if MUT: return
     def at(pcs, loc, t): return any(cpus[k]['pc'] in pcs and L_(cpus[k], loc) == t for k in range(n))
     for t in range(0, 14):
@@ -305,6 +337,66 @@ def check(s, n):
     frees = [k for k in range(n) if RST <= cpus[k]['pc'] <= RST + 3]
     if len(frees) > 1: raise Bad(f'two CPUs at thread_free: {frees}')
     token(s, n)
+    check_x(s, n)
+
+# The zombie lists (threads/thread_life_inv.lean's `Lists` read
+# through `nxK`, and what the exchange push adds; the header has the
+# clauses).
+def linking(c):                              # on the list, its link not yet stored
+    return c['pc'] == X + 1 and MUT != 'linkfirst'
+def prepush(c):                              # exited, its exchange not yet made
+    return c['pc'] == X or (MUT == 'linkfirst' and c['pc'] in (X + 1, X + 2))
+def link(s, n, h):
+    for k in range(n):
+        c = s['cpu'][k]
+        if linking(c) and L_(c, 'xt') == h: return L_(c, 'xold')
+    return s['g'].get(('reap_next', h), 0)
+def zchain(s, n, h, what):
+    out = []
+    while h != 0:
+        if h in out or len(out) > 20: raise Bad(f'{what}: a cycle at {h}: {out}')
+        out.append(h); h = link(s, n, h)
+    return out
+def zlists(s, n):
+    G = lambda w, i: s['g'].get((w, i), 0)
+    lz = zchain(s, n, G('zombies', 0), 'zombies'); lp = zchain(s, n, G('reaping', 0), 'reaping')
+    lq = []
+    for k in range(n):
+        c = s['cpu'][k]
+        if c['pc'] == TAKE + 1:
+            lq = zchain(s, n, L_(c, 'rz'), 'the taken list')
+            if lp: raise Bad(f'reaping is not empty at the take: {lp}')
+    return lz + lp + lq
+
+def check_x(s, n):
+    G = lambda w, i: s['g'].get((w, i), 0)
+    cpus = s['cpu']
+    allm = zlists(s, n)
+    if len(set(allm)) != len(allm): raise Bad(f'a zombie is listed twice: {allm}')
+    for t in allm:
+        if G('dead', t) != 1: raise Bad(f'listed thread {t} has not exited: {allm}')
+    for k in range(n):
+        c = cpus[k]; pc = c['pc']
+        if linking(c):
+            t = L_(c, 'xt')
+            if t not in allm: raise Bad(f'thread {t} past its exchange is not listed: {allm}')
+            if G('state', t) == BLOCKED: raise Bad(f'thread {t} storing its link is published BLOCKED')
+            if sum(1 for j in range(n) if linking(cpus[j]) and L_(cpus[j], 'xt') == t) != 1:
+                raise Bad(f'two pushers of thread {t}')
+        if prepush(c) and L_(c, 'xt') in allm:
+            raise Bad(f'pushing thread {L_(c, "xt")}, already listed: {allm}')
+        if X + 2 <= pc <= X + 7 and MUT not in ('linkfirst', 'nolink') and G('reap_next', L_(c, 'xt')) != L_(c, 'xold'):
+            raise Bad(f'cpu {k} at {pc}: the link is not the head exchanged out')
+        if pc in (RLINK, RLINK + 1) and any(linking(cpus[j]) and L_(cpus[j], 'xt') == L_(c, 'rz') for j in range(n)):
+            raise Bad(f'the reaper reads the link of thread {L_(c, "rz")}, still storing it')
+        if RLINK + 2 <= pc <= RST + 3 and L_(c, 'rz') in allm:
+            raise Bad(f'recycle_unlisted: {L_(c, "rz")} at thread_free is listed: {allm}')
+    for t in WORKERS:
+        if G('dead', t) == 1 and t not in allm:
+            if not any((prepush(c) and L_(c, 'xt') == t) or (RLINK + 2 <= c['pc'] <= RST + 3 and L_(c, 'rz') == t)
+                       for c in cpus[:n]):
+                raise Bad(f'zombie {t} is lost: on no list, in no hand')
+MET = dict(pushes=0, takes=0, links=0, pending=0)
 
 # The token (threads/life2_tok.lean): a worker's one place at each
 # moment, made of the program's own words. Each clause below is a
@@ -436,12 +528,9 @@ def pre_check(s, n, k):
         for j in range(n):
             if owns(g, s['cpu'][j], t): raise Bad(f'recycle: {t} owned by cpu {j}')
             if aimed(s['cpu'][j], t): raise Bad(f'recycle: {t} is cpu {j} arrival target')
-        z = G('zombies', 0); seen = 0
-        for head in (G('zombies', 0), G('reaping', 0)):
-            x = head; i = 0
-            while x != 0 and i < 20:
-                if x == t: raise Bad(f'recycle_unlisted: {t} still listed')
-                x = G('reap_next', x); i += 1
+        if t in zlists(s, n): raise Bad(f'recycle_unlisted: {t} still listed')
+    if pc in (X, TAKE) and any(linking(s['cpu'][j]) for j in range(n) if j != k):
+        MET['pushes' if pc == X else 'takes'] += 1   # met a link still pending
 
 def one_run(seed, n, steps):
     rng = random.Random(seed)
@@ -514,20 +603,26 @@ def one_run(seed, n, steps):
 #     memory before that. The stable set claimed (`STAB`, by pc: the
 #     CPU's own words; the words of the thread it runs; the cache's
 #     count under its lock; the zombie's link under the reaper's
-#     flag) must count none. Two loads are not in it and are counted:
+#     flag) must count none. One load is not in it and is counted:
 #     34, the reaper's read of a zombie's state with its own store of
 #     `reaping` pending (the zombie's last CPU publishes it BLOCKED
-#     meanwhile), and 193, thread_exit's first read of `zombies` (a
-#     reaper's exchange or another exit's compare-and-swap changes it
-#     before the reader's buffer drains). Both are rare: a run of 410
-#     must see each (in the program over the capped allocation, 410
-#     runs saw 34 twice and 193 three times; 200 saw 34 in none);
+#     meanwhile). It is rare: a run of 410 must see it (in the
+#     program over the capped allocation, 410 runs saw it twice; 200
+#     saw it in none). Until PLAN.md's X12d there was a second, 193,
+#     thread_exit's first read of `zombies`; 193 is the push's
+#     exchange now, which drains the buffer;
+#   - `link_drained`: when the reaper loads a zombie's link (36) no
+#     other CPU has a store of that link pending. The push's exchange
+#     drains nothing after itself, so the link's store waits in its
+#     CPU's buffer; the thread is published BLOCKED by a later store
+#     of the same CPU, and the buffer is first in, first out. A run
+#     of 100 or more must have loaded a link and made an exchange or
+#     a take while a link's store waited in a buffer past 194;
 #   - the comparison program `PROG2` (threads/life2_tso_prog.lean):
 #     `PROG` with the two stores of `reaping` (30, 37) made exchanges
-#     that return what the local already holds, and the read at 193
-#     a read of any value below 13. Its machine is run beside the
-#     first, the flush of a leading store of `reaping` being no step
-#     of it. After every step the CPUs are equal, its buffers are the
+#     that return what the local already holds. Its machine is run
+#     beside the first, the flush of a leading store of `reaping`
+#     being no step of it. After every step the CPUs are equal, its buffers are the
 #     first machine's without their leading
 #     stores of `reaping`, its memory is the first's with those
 #     applied; and no load of its windows is unstable (`UNSTABLE2`).
@@ -552,10 +647,8 @@ def _least_windows(prog):
 PROG2 = list(PROG)
 assert PROG[30] == ('.store', ('Ref.scalar', 'reaping'), ('.var', 'rz'))
 assert PROG[37] == ('.store', ('Ref.scalar', 'reaping'), ('.var', 'rn'))
-assert PROG[193] == ('.load', 'xold', ('Ref.scalar', 'zombies'))
 PROG2[30] = ('.xchg', 'hv', ('Ref.scalar', 'reaping'), ('.var', 'rz'))
 PROG2[37] = ('.xchg', 'rz', ('Ref.scalar', 'reaping'), ('.var', 'rn'))
-PROG2[193] = ('.choose', 'xold', ('.lit', 13))
 WIN = _least_windows(PROG)
 WIN2 = _least_windows(PROG2)
 EARLY = ('reaping', 0)
@@ -579,8 +672,9 @@ def stab_class(prog, pc):
 STAB = {p: stab_class(PROG, p) for p in sorted(WIN) if p < N and PROG[p][0] == '.load'}
 STAB2 = {p: stab_class(PROG2, p) for p in sorted(WIN2) if p < N and PROG2[p][0] == '.load'}
 if not MUT:
-    assert [p for p in STAB if STAB[p] is None] == [34, 193], STAB
+    assert [p for p in STAB if STAB[p] is None] == [34], STAB
     assert all(STAB2.values()) and 34 not in STAB2 and 36 not in STAB2, STAB2
+    assert all(p in WIN for p in range(X + 1, X + 12)) and X + 1 in WIN2
 UNSTABLE, UNSTABLE2, LOADS = {}, {}, {}
 NOREL = False                                # set by a script that changes PROG after this point
 TSTALL = (34, 35, 155, 156, 193, 194, 195, 439, 440)
@@ -622,11 +716,20 @@ class Mach:
         while self.buf[k]: self.flush(k)
     def push(self, k, e):
         self.eid += 1; self.buf[k].append(e + (self.eid,))
-    def step(self, k, v, given=None):
+    def step(self, k, v):
         """One instruction of CPU k. Returns what a load read."""
         c = self.cpu[k]; pc = c['pc']
         if pc >= N: return None
         ins = self.prog[pc]; h = ins[0]; l = c['l']
+        if self.prog is PROG and pc == RLINK:
+            key = ('reap_next', L_(c, 'rz')); MET['links'] += 1
+            for j in range(self.n):
+                if j != k and any(e[0] == 'st' and e[1] == key for e in self.buf[j]):
+                    raise Bad(f'link_drained: cpu {k} loads the link of {key[1]}, its store pending in cpu {j}')
+        if self.prog is PROG and pc in (X, TAKE):
+            if any(j != k and self.cpu[j]['pc'] > X + 1 and
+                   any(e[0] == 'st' and e[1][0] == 'reap_next' for e in self.buf[j]) for j in range(self.n)):
+                MET['pending'] += 1
         if h == '.store':
             self.push(k, ('st', ref(c, ins[1]), ev(c, ins[2]))); c['pc'] = pc + 1
         elif h == '.switch':
@@ -657,8 +760,7 @@ class Mach:
             return val
         elif h == '.choose':
             b = ev(c, ins[2])
-            if given is not None: l[ins[1]] = given if given < b else 0   # model/Sem.lean's
-            else: l[ins[1]] = v % b if b else 0
+            l[ins[1]] = v % b if b else 0
             c['pc'] = pc + 1
         else:
             nxt = pc + 1
@@ -767,7 +869,7 @@ def one_run_tso(seed, n, steps):
             if pc == DROPS[1]: COUNT['nounit'] += 1
             v = rng.randrange(1 << 16)
             got = m.step(k, v)
-            if m2 is not None: m2.step(k, v, given=got if pc == 193 else None)
+            if m2 is not None: m2.step(k, v)
             tso_checks(m, m2)
         except Bad as e:
             raise Bad(f'seed {seed} n {n} step {i} (cpu {k} from pc {pc}): {e}')
@@ -801,10 +903,14 @@ def main_tso(runs):
         print(f'  windowed loads made with entries pending, by pc: {inwin}')
         print(f'  unstable, by pc: {dict(sorted(UNSTABLE.items()))}; of the comparison program: '
               f'{dict(sorted(UNSTABLE2.items()))}')
-        ok = set(UNSTABLE) <= {34, 193} and not UNSTABLE2
+        print(f'  a zombie\'s link loaded {MET["links"]} times; an exchange or a take made with a link\'s '
+              f'store pending in another buffer past its window: {MET["pending"]}')
+        ok = set(UNSTABLE) <= {34} and not UNSTABLE2
         if not ok: print('FAIL the stable set'); bad += 1
-        if runs >= 410 and not (UNSTABLE.get(34) and UNSTABLE.get(193)):
-            print('FAIL the two unstable loads were not seen: the runs do not reach them'); bad += 1
+        if runs >= 410 and not UNSTABLE.get(34):
+            print('FAIL the unstable load was not seen: the runs do not reach it'); bad += 1
+        if runs >= 100 and min(MET['links'], MET['pending']) == 0:
+            print('FAIL: a link was never loaded, or never pending when the list was touched'); bad += 1
         for key in ('made', 'exit', 'free', 'wake', 'switch', 'capped', 'nounit'):
             if runs >= 20 and COUNT[key] == 0: print(f'FAIL no {key}'); bad += 1
     if MUT == 'nomark1': sys.exit(1 if bad else 0)
@@ -827,6 +933,9 @@ def main():
             if bad >= 3: break
     print(f'{runs} runs{" of mutation " + MUT if MUT else ""}: {bad} failed; counts {COUNT}')
     if not MUT:
+        print(f'  with a link still pending: {MET["pushes"]} other pushes, {MET["takes"]} takes by the reaper')
+        if runs >= 100 and min(MET['pushes'], MET['takes']) == 0:
+            print('FAIL: no exchange or take met a link still pending'); bad += 1
         for key in ('made', 'exit', 'free', 'wake', 'switch', 'capped', 'nounit'):
             if runs >= 20 and COUNT[key] == 0: print(f'FAIL no {key}'); bad += 1
     if MUT == 'nomark1': sys.exit(1 if bad else 0)

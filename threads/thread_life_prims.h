@@ -7,7 +7,10 @@
  * ("threads/thread_alloc_unit.c").
  *
  * thread_zombies    exited threads not yet taken by the reaper,
- *                   through reap_next; pushed by compare-and-swap,
+ *                   through reap_next; pushed by one exchange of
+ *                   this head, the link stored after (a thread
+ *                   between the two is RUNNING, and thread_reap
+ *                   reads a link only of a thread it read BLOCKED);
  *                   taken whole by exchange.
  * thread_reaping    the list a pass of thread_reap took and has not
  *                   finished; written only under thread_reap_busy.

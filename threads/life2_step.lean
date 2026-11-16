@@ -52,7 +52,7 @@ theorem L2_step (hF : Sch2 s) (hT : T s) (h : L2 s) : L2 (step prog s k v) := by
     · exact s34 h hp
     · exact s35 h hp
     · exact s36 h hp
-    · exact s37 h hp
+    · exact s37 hF h hp
     · exact s42 hF hT h hp
     · exact s51 hT h hp
     · exact s69 h hp
@@ -70,13 +70,13 @@ theorem L2_step (hF : Sch2 s) (hT : T s) (h : L2 s) : L2 (step prog s k v) := by
     · exact s190 h hp
     · exact s191 hF h hp
     · exact s192 hF hT h hp
-    · exact s193 h hp
+    · exact s193 hF h hp
     · exact s194 hF h hp
-    · exact s195 hF h hp
+    · exact s195 h hp
     · exact s196 h hp
     · exact s197 h hp
-    · exact s198 hF h hp
-    · exact s199 hF h hp
+    · exact s198 h hp
+    · exact s199 h hp
     · exact s200 h hp
     · exact s203 hT h hp
     · exact s204 h hp
