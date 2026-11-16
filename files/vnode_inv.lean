@@ -173,16 +173,17 @@ lookup's of the start its caller holds (243), vfs_root's of the root
 mount's root (253) and vfs_lookup_root's second of it (258); the
 walk's of its root for an absolute path (275) and for a link's
 absolute target (477), of the directory it stands in, for the step
-to consume (344), and of the mount words it crosses (369, 410).
-Three are not vnode.c's and not vfs.c's: at 390 the model of a
-filesystem's lookup handing out its reference, whose liveness is the
-filesystem's, and at 238 and 247 the model of fscontext_root and
-fscontext_cwd handing out theirs, whose liveness is files/
-fscontext.lean's `get_live`. And vfs_path_of's, with its copy of the
-step: of the context's root (545, fscontext_root's again), of the
-vnode its caller holds (549) and of the one it stands on for a step
-up (553), and the step's own (578, 619; 599 the filesystem's
-lookup). -/
+to consume (344). Seven are not vnode.c's and not vfs.c's: at 390
+the model of a filesystem's lookup handing out its reference, whose
+liveness is the filesystem's; at 238 and 247 the model of
+fscontext_root and fscontext_cwd handing out theirs, whose liveness
+is files/fscontext.lean's `get_live`; and at 369 and 410 (578 and 619
+in vfs_path_of's copy of the step) the model of files/mtabd.c's
+mount_up and mount_down handing out theirs, taken under the mount
+lock, whose liveness is files/mtabd_thm.lean's `get_live`. And
+vfs_path_of's: of the context's root (545, fscontext_root's again),
+of the vnode its caller holds (549) and of the one it stands on for a
+step up (553; 599 the filesystem's lookup). -/
 theorem gets_listed :
     (List.range prog.length).filter (fun p => ((prog[p]?).map (incrOf "vcnt")).getD false) =
       [15, 61, 162, 180, 217, 227, 238, 243, 247, 253, 258, 275, 344, 369, 390, 410, 477, 545, 549,
@@ -195,16 +196,18 @@ root a lookup holds (the walk's get of it for an absolute path or an
 absolute target, and vfs_lookup_root's second reference), the
 directory the walk stands in (its second reference, for the step),
 or the one a file the caller holds names (file_vnode_get), or the
-one a mount names (mount_root_get, mount_covered_get, in the test's
-calls, in vfs_root and in the walk's). -/
+one a mount made by mount_make names (mount_root_get,
+mount_covered_get, in the test's calls and in vfs_root: the root
+mount's, which is never unmounted). The walk's crossings of a mount
+are not here: their reference is files/mtabd.c's to take
+(files/mtabd_thm.lean, `get_live`). -/
 theorem get_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
     (((s.cpu c).pc = 15 ∨ (s.cpu c).pc = 61) → 1 ≤ s.g "vcnt" ((s.cpu c).l "v")) ∧
     ((s.cpu c).pc = 180 → 1 ≤ s.g "vcnt" ((s.cpu c).l "at")) ∧
     (((s.cpu c).pc = 275 ∨ (s.cpu c).pc = 477) → 1 ≤ s.g "vcnt" ((s.cpu c).l "root")) ∧
     (((s.cpu c).pc = 243 ∨ (s.cpu c).pc = 258) → 1 ≤ s.g "vcnt" ((s.cpu c).l "start")) ∧
     ((s.cpu c).pc = 344 → 1 ≤ s.g "vcnt" ((s.cpu c).l "dir")) ∧
-    (((s.cpu c).pc = 162 ∨ (s.cpu c).pc = 217 ∨ (s.cpu c).pc = 227 ∨ (s.cpu c).pc = 253 ∨
-        (s.cpu c).pc = 369 ∨ (s.cpu c).pc = 410 ∨ (s.cpu c).pc = 578 ∨ (s.cpu c).pc = 619) →
+    (((s.cpu c).pc = 162 ∨ (s.cpu c).pc = 217 ∨ (s.cpu c).pc = 227 ∨ (s.cpu c).pc = 253) →
       (s.cpu c).l "x" ≠ 0 ∧ 1 ≤ s.g "vcnt" ((s.cpu c).l "x")) := by
   have hi := inv_reach h
   have hl := hi.loc c
@@ -247,14 +250,10 @@ theorem get_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
     refine ⟨hx, ?_⟩
     have e := hi.vcount ((s.cpu c).l "x") (by omega)
     have hm : (s.cpu c).l "m" < MB := by have := hl.bM; unfold MB; omega
-    rcases hp with hp | hp | hp | hp | hp | hp | hp | hp
+    rcases hp with hp | hp | hp | hp
     · have := countBelow_pos s.g "fv" _ FB ((s.cpu c).l "f") (by have := hl.bF; unfold FB; omega)
         (hg.rdF (by omega))
       omega
-    · have := countBelow_pos s.g "mroot" _ MB _ hm (hg.rdR (by unfold rdRoot; omega) hx); omega
-    · have := countBelow_pos s.g "mcov" _ MB _ hm (hg.rdC (by unfold rdCov; omega) hx); omega
-    · have := countBelow_pos s.g "mroot" _ MB _ hm (hg.rdR (by unfold rdRoot; omega) hx); omega
-    · have := countBelow_pos s.g "mcov" _ MB _ hm (hg.rdC (by unfold rdCov; omega) hx); omega
     · have := countBelow_pos s.g "mroot" _ MB _ hm (hg.rdR (by unfold rdRoot; omega) hx); omega
     · have := countBelow_pos s.g "mcov" _ MB _ hm (hg.rdC (by unfold rdCov; omega) hx); omega
     · have := countBelow_pos s.g "mroot" _ MB _ hm (hg.rdR (by unfold rdRoot; omega) hx); omega
@@ -737,8 +736,7 @@ theorem get_live_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n) :
     (((T.cpu c).pc = 275 ∨ (T.cpu c).pc = 477) → 1 ≤ T.g "vcnt" ((T.cpu c).l "root")) ∧
     (((T.cpu c).pc = 243 ∨ (T.cpu c).pc = 258) → 1 ≤ T.g "vcnt" ((T.cpu c).l "start")) ∧
     ((T.cpu c).pc = 344 → 1 ≤ T.g "vcnt" ((T.cpu c).l "dir")) ∧
-    (((T.cpu c).pc = 162 ∨ (T.cpu c).pc = 217 ∨ (T.cpu c).pc = 227 ∨ (T.cpu c).pc = 253 ∨
-        (T.cpu c).pc = 369 ∨ (T.cpu c).pc = 410 ∨ (T.cpu c).pc = 578 ∨ (T.cpu c).pc = 619) →
+    (((T.cpu c).pc = 162 ∨ (T.cpu c).pc = 217 ∨ (T.cpu c).pc = 227 ∨ (T.cpu c).pc = 253) →
       (T.cpu c).l "x" ≠ 0 ∧ 1 ≤ T.g "vcnt" ((T.cpu c).l "x")) :=
   get_live (vnode_tso h).1 c
 

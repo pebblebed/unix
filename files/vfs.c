@@ -14,10 +14,12 @@
  * whoever dropped the last one, with no lock held (root
  * INVARIANTS.md, "Memory safety"). The moves are not here: vnode_get
  * and vnode_put, file_get and file_put, the open's reference
- * (file_open_vnode) and the mount's (mount_make, mount_root_get,
- * mount_covered_get) are files/vnode.c, generated from
- * files/vnode.lean with the proof that a vnode's count is its
- * references; this file makes and frees the records (file_new,
+ * (file_open_vnode) and the root mount's (mount_make, mount_root_get)
+ * are files/vnode.c, generated from files/vnode.lean with the proof
+ * that a vnode's count is its references, and a later mount's
+ * (mount_add, mount_remove, and a walk's crossings mount_up and
+ * mount_down) files/mtabd.c, generated from files/mtabd.lean with
+ * its own; this file makes and frees the records (file_new,
  * file_for_vnode, file_free, mount_alloc, mount_free, with the
  * contracts files/vnode_prims.h states) and reads a path's text for
  * the walk, which is vnode.c's too (vfs_step, vfs_walk), and keeps
@@ -27,10 +29,16 @@
  * life: its release is a no-op), so the count's zero is the
  * filesystem's to act on.
  *
- * Locks. The mount table and the registry are written at boot, by
- * one CPU, before any thread opens a file, and read without a lock
- * afterwards (a mount after boot is a later item and brings its
- * lock). A positioned file's position is under its pos_lock (class
+ * Locks. The registry is written at boot, by one CPU, before any
+ * thread opens a file, and read without a lock afterwards. The mount
+ * table's list is the pool of records, linked at boot likewise and
+ * never written again; a record's root and covered words are written
+ * after boot under the mount lock (class mount) by files/mtabd.c,
+ * generated from files/mtabd.lean with the proof, and read without a
+ * lock by files/mtab.c's two readers (files/INVARIANTS.md, "The mount
+ * table after boot"); this file makes a mount and unmakes one around
+ * those (vfs_mount, vfs_umount) and holds the records (mount_alloc,
+ * mount_free). A positioned file's position is under its pos_lock (class
  * file), held by the caller around one whole read, write, readdir or
  * lseek (files/calls.c), so two threads sharing a file see each
  * other's operations whole, as on Linux. No operation of this file
@@ -55,9 +63,11 @@
 #include "files/pipe_prims.h"
 
 static struct fs_type *fs_types;
-struct mount *mounts;                                /* the newest first, the root mount last; files/mtab.c reads it */
+struct mount *mounts;                                /* the pool's list, linked by vfs_init; files/mtab.c reads it */
+static struct mount mount_pool[MOUNT_MAX];           /* the records: never freed, so a record's address is one */
+struct adaptive mount_lock = ADAPTIVE_INIT(ADAPTIVE_MOUNT);   /* the records' words after boot (files/mtabd.c) */
 static struct mount *root_mount;
-static uint64_t next_dev = 1;
+static uint64_t next_dev = 1;                        /* RMW */
 static const struct file_ops *cdevs[CDEV_MAJOR_MAX];
 
 static struct thread *me(void) { return thread_self(); }
@@ -264,24 +274,41 @@ static struct fs_type *fs_find(const char *name)
     return NULL;
 }
 
-/* A mount record for fs, its root and covered words NULL
- * (files/vnode_prims.h); mount_make (files/vnode.c) fills them. */
+/* A mount record for fs from the pool, claimed, its root and covered
+ * words NULL (files/vnode_prims.h): the claim is a compare-and-swap
+ * of its state, so two mounters never get one record. mount_make
+ * (files/vnode.c, the root mount) or mount_add (files/mtabd.c) fills
+ * the words. A record is used again after mount_free: its address
+ * names whatever mount it is now, which is why mount_up, mount_down
+ * and mount_remove look at its words again under the lock. */
 struct mount *mount_alloc(const struct fs_type *fs, uint64_t *err)
 {
-    struct mount *m = kmalloc(sizeof *m);
-    if (m == NULL) {
-        *err = ERR(ENOMEM);
-        return NULL;
+    for (uint64_t i = 0; i < MOUNT_MAX; i++) {
+        struct mount *m = &mount_pool[i];
+        uint64_t free = 0;
+        if (__atomic_compare_exchange_n(&m->state, &free, 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            m->fs = fs;
+            m->priv = NULL;
+            m->dev = __atomic_fetch_add(&next_dev, 1, __ATOMIC_ACQ_REL);
+            return m;
+        }
     }
-    memset(m, 0, sizeof *m);
-    m->fs = fs;
-    m->dev = next_dev++;
-    return m;
+    *err = ERR(ENOSPC);                              /* MOUNT_MAX mounts: Linux's answer past fs.mount-max */
+    return NULL;
 }
 
+/* The record back to the pool: its two words are NULL (mount_make's
+ * refusal, mount_add's, or mount_remove's 0). */
 void mount_free(struct mount *m)
 {
-    kfree(m);
+    (void)__atomic_exchange_n(&m->state, 0, __ATOMIC_ACQ_REL);
+}
+
+/* The filesystem's answer to an unmount, under the mount lock
+ * (files/mtabd.c's mount_remove; files/vfs.h, fs_ops). */
+uint64_t mount_busy(struct mount *m)
+{
+    return m->fs->ops->busy == NULL ? 1 : m->fs->ops->busy(m);
 }
 
 uint64_t vfs_mount(const char *fsname, const void *source, uint64_t source_len, struct vnode *at)
@@ -292,12 +319,46 @@ uint64_t vfs_mount(const char *fsname, const void *source, uint64_t source_len, 
     if ((at == NULL) != (root_mount == NULL))
         return ERR(EINVAL);                          /* the first mount is the root; later ones cover a vnode */
     uint64_t r = 0;
-    struct mount *m = mount_make(fs, source, source_len, at, &r);
+    if (at == NULL) {                                /* boot, one CPU: the record's words written once, for good */
+        struct mount *m = mount_make(fs, source, source_len, NULL, &r);
+        if (m == NULL)
+            return r;
+        root_mount = m;                              /* in the table's list since vfs_init */
+        return 0;
+    }
+    struct mount *m = mount_alloc(fs, &r);
     if (m == NULL)
         return r;
-    mount_link(m);                                   /* the record reaches its readers here, filled (files/mtab.c) */
-    if (root_mount == NULL)
-        root_mount = m;
+    struct vnode *root = NULL;
+    r = mount_fs(m, source, source_len, &root);      /* no lock held: a filesystem's mount may block */
+    if (r != 0) {
+        mount_free(m);
+        return r;
+    }
+    r = mount_add(m, at, root);                      /* published, or refused with nothing changed (files/mtabd.c) */
+    if (r != 0) {
+        vnode_put(root);                             /* the reference the filesystem gave the mount */
+        if (fs->ops->unmount != NULL)
+            fs->ops->unmount(m);
+        mount_free(m);
+    }
+    return r;
+}
+
+uint64_t vfs_umount(struct vnode *root)
+{
+    struct mount *m = mount_rooted_at(root);         /* a hint: mount_remove looks again under the lock */
+    uint64_t r = m == NULL ? ERR(EINVAL) : mount_remove(m, root);
+    vnode_put(root);                                 /* the caller's */
+    if (r != 0)
+        return r;
+    /* The record is this thread's: unpublished, its two references
+     * put. Nothing references a vnode of the mount but the filesystem
+     * (its busy said so under the lock, and nothing has entered
+     * since). */
+    if (m->fs->ops->unmount != NULL)
+        m->fs->ops->unmount(m);
+    mount_free(m);
     return 0;
 }
 
@@ -611,6 +672,8 @@ void vfs_init(void)
     extern void memdev_init(void);
     extern void consdev_init(void);
     extern void netdev_init(void);
+    for (uint64_t i = 0; i < MOUNT_MAX; i++)         /* the table's list, for good: one CPU, nothing reads it yet */
+        mount_link(&mount_pool[i]);
     initramfs_register();
     memdev_init();
     consdev_init();

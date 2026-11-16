@@ -19,6 +19,14 @@ printer does not see (walk_inv.lean, `same_text`):
 * each call of a reader of a text has files/path.lean's statement
   for its body, and each call of a reader of the mount table
   files/mtab.lean's, where vnode.lean's model takes any answer;
+* the two crossings, `mount_up(m, dir)` and `mount_down(m, w)`
+  (files/mtabd.c), have for their bodies the record's word read and
+  its reference taken: what files/mtabd.lean's functions do under the
+  mount lock when the record is still the one the reader answered
+  (files/mtabd_thm.lean, `up_sees` and `down_sees`, say what they
+  answer when it is not: NULL). This program has no instruction that
+  changes the table, so the look-again always passes here and is not
+  in it; vnode.lean's model takes any vnode;
 * the call of `vfs_step` loads its two arguments `ws.comp` and
   `ws.len` into the callee's `name` and `len`, and the call of
   `mount_covering(w)` its argument into the callee's `v`; and it
@@ -195,6 +203,8 @@ def readerOf (txt : String) : Option Stmt :=
   else if txt.startsWith "sk = step_kind(" then some Path.stepKindS
   else if txt.startsWith "m = mount_rooted_at(" then some Mtab.rootedS
   else if txt.startsWith "m = mount_covering(" then some (.seq (.assign "v" (.var "w")) Mtab.coveringS)
+  else if txt.startsWith "c = mount_up(" then some (.seq Vn.mcovGetS (.assign "c" (.var "x")))
+  else if txt.startsWith "c = mount_down(" then some (.seq Vn.mrootGetS (.assign "c" (.var "x")))
   else if txt.startsWith "walk_init(" then some initB
   else if txt.startsWith "lnk = walk_pop(" then some popB
   else if txt.startsWith "lnk = walk_drop(" then some dropB

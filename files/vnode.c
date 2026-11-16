@@ -185,7 +185,7 @@ uint64_t vfs_step(struct vnode *dir, const char *name, uint64_t len, struct vnod
     if (sk == STEP_UP) {
         m = mount_rooted_at(dir);
         while (m != NULL) {
-            c = mount_covered_get(m);
+            c = mount_up(m, dir);
             if (c != NULL) {
                 vnode_put(dir);
                 dir = c;
@@ -202,7 +202,7 @@ uint64_t vfs_step(struct vnode *dir, const char *name, uint64_t len, struct vnod
     }
     m = mount_covering(w);
     if (m != NULL) {
-        c = mount_root_get(m);
+        c = mount_down(m, w);
         if (c != NULL) {
             vnode_put(w);
             w = c;

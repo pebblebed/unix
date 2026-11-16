@@ -50,11 +50,11 @@ def mfillF : Fm :=
 theorem mfill_fm (c : Cpu) (t : Nat) : mfillF.eval t c = mfill c := rfl
 
 def rdRootF : Fm :=
-  .pc (fun p => p = 216 ∨ p = 217 ∨ p = 252 ∨ p = 253 ∨ p = 409 ∨ p = 410 ∨ p = 618 ∨ p = 619) (fun _ => inferInstance)
+  .pc (fun p => p = 216 ∨ p = 217 ∨ p = 252 ∨ p = 253) (fun _ => inferInstance)
 theorem rdRoot_fm (c : Cpu) (t : Nat) : rdRootF.eval t c = rdRoot c := rfl
 
 def rdCovF : Fm :=
-  .pc (fun p => p = 226 ∨ p = 227 ∨ p = 368 ∨ p = 369 ∨ p = 577 ∨ p = 578) (fun _ => inferInstance)
+  .pc (fun p => p = 226 ∨ p = 227) (fun _ => inferInstance)
 theorem rdCov_fm (c : Cpu) (t : Nat) : rdCovF.eval t c = rdCov c := rfl
 
 def putHeldF (b : Nat) : Fm :=
@@ -982,7 +982,7 @@ def okAt (p : Nat) : Bool :=
   | none => false
 
 /-- **The neutral instructions.** A CPU at a pc that passes the
-check keeps the invariant: 339 of the 698 pcs, each by `decide` in
+check keeps the invariant: 343 of the 698 pcs, each by `decide` in
 its window. -/
 theorem neutral_pc {s : Sys n} {k : Fin n} {v : Nat} (h : Inv s) {p : Nat} (hp : (s.cpu k).pc = p)
     (hx : okAt p = true) : Inv (step prog s k v) := by

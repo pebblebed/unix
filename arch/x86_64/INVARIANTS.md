@@ -1614,6 +1614,38 @@ establishes is taken as an axiom by everything that runs after it.
   arch/x86_64/hal/user.c's syscall_glue counts thread.sys_serial up
     before each dispatch, the thread's own word: a call in progress
     is named by it, and a restarted call is a new one.
+  files/vfs.c's mount records, mount lock and mount_busy, and its
+    two callers of files/mtabd.c (files/mtabd.lean, the mount table
+    after boot; PLAN.md, u1b). The records are a pool of MOUNT_MAX,
+    static, linked into the table's list by vfs_init with the emitted
+    mount_link before any other CPU reads the list, and never
+    unlinked or freed: to files/mtab.lean's readers the list is a
+    constant, to files/mtabd.lean a record is a number that names
+    the same two words for ever. mount_alloc claims a free record by
+    a compare-and-swap of its state (the model's claim: the same
+    instruction) and answers ENOSPC with none; mount_free is an
+    exchange of the state to 0, called only by the claimant of a
+    record whose words are NULL (after a refusal, after
+    mount_remove's 0). mount_lock is an adaptive lock of class mount
+    (concurrency/LOCKORDER), taken by the emitted functions through
+    the lock's specification. mount_busy(m) is the filesystem's
+    fs_ops.busy, not zero where there is none: to the model any
+    answer, so no theorem depends on it; that an unmount is not made
+    while a vnode of the mount is referenced does, and is the
+    filesystem's to make exact against its own lookups (files/vfs.h,
+    fs_ops). vfs_mount over a vnode claims a record, has the
+    filesystem mount with no lock held, and calls mount_add with
+    that record, the vnode its caller holds and the root the
+    filesystem made for the record, putting the root and freeing the
+    record on a refusal; vfs_umount calls mount_remove with the
+    record the root's mnt names and the root its caller holds, then
+    the filesystem's unmount and mount_free: the calls
+    files/mtabd.lean's test makes, in its order, read. Nothing else
+    writes a record's root or covered word after boot (mount_make,
+    files/vnode.c, writes the root mount's at boot and is called for
+    nothing else: read) or a vnode's mounted flag. The boot's judge
+    is start.c's mount_selftest, with a filesystem of one directory
+    of its own (its busy is one word's test, exact).
   files/vfs.c's file_is_pipe and file_write_stage, the trusted parts
     of a pipe write's stage (files/rw.lean's staged write, emitted as
     files/rw.c; PLAN.md, the pipe's row, g7a). file_is_pipe(f) is

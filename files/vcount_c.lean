@@ -585,7 +585,7 @@ def progCL : List Instr :=
       .br (.eq (.var "sk") (.sym "STEP_UP" 2)) 393,   -- 369
       .choose "m" (.lit 3),   -- 370
       .br (.ne (.var "m") (.sym "NULL" 0)) 392,   -- 371
-      .load "x" (Ref.at "mcov" (.var "m")),   -- 372
+      .choose "x" (.lit 4),   -- 372
       .br (.ne (.var "x") (.sym "NULL" 0)) 376,   -- 373
       .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 374
       .jmp 376,   -- 375
@@ -626,7 +626,7 @@ def progCL : List Instr :=
       .jmp 411,   -- 410
       .choose "m" (.lit 3),   -- 411
       .br (.ne (.var "m") (.sym "NULL" 0)) 431,   -- 412
-      .load "x" (Ref.at "mroot" (.var "m")),   -- 413
+      .choose "x" (.lit 4),   -- 413
       .br (.ne (.var "x") (.sym "NULL" 0)) 417,   -- 414
       .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 415
       .jmp 417,   -- 416
@@ -794,7 +794,7 @@ def progCL : List Instr :=
       .br (.eq (.var "sk") (.sym "STEP_UP" 2)) 602,   -- 578
       .choose "m" (.lit 3),   -- 579
       .br (.ne (.var "m") (.sym "NULL" 0)) 601,   -- 580
-      .load "x" (Ref.at "mcov" (.var "m")),   -- 581
+      .choose "x" (.lit 4),   -- 581
       .br (.ne (.var "x") (.sym "NULL" 0)) 585,   -- 582
       .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 583
       .jmp 585,   -- 584
@@ -835,7 +835,7 @@ def progCL : List Instr :=
       .jmp 620,   -- 619
       .choose "m" (.lit 3),   -- 620
       .br (.ne (.var "m") (.sym "NULL" 0)) 640,   -- 621
-      .load "x" (Ref.at "mroot" (.var "m")),   -- 622
+      .choose "x" (.lit 4),   -- 622
       .br (.ne (.var "x") (.sym "NULL" 0)) 626,   -- 623
       .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 624
       .jmp 626,   -- 625

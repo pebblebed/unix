@@ -42,6 +42,8 @@
 #include "proc/proc.h"
 #include "files/vfs.h"
 #include "files/fuse.h"
+#include "files/mtab_prims.h"
+#include "files/vnode_prims.h"
 #include "devices/tty/tty.h"
 #include "arch/x86_64/hal/ioapic.h"
 #include "arch/x86_64/hal/rtc.h"
@@ -184,6 +186,237 @@ static void xcall_round(void)
 {
     xcall(XCALL_TEST_COUNT, 0, kernel_cpus);
     __atomic_fetch_add(&xcall_rounds, 1, __ATOMIC_RELAXED);
+}
+
+/* The mount table after boot, exercised (PLAN.md, u1b; files/
+ * INVARIANTS.md, "The mount table after boot"). A filesystem of one
+ * directory with nothing in it is mounted on /etc and unmounted,
+ * MT_ROUNDS times, while MT_WALKERS other kernel threads walk paths
+ * through /etc without a pause. Every lookup is checked: before a
+ * mount and after its unmount /etc is the initramfs's directory and
+ * /etc/motd its file; while mounted /etc is the mount's root,
+ * /etc/motd is not there and /etc/.. is the namespace's root; a
+ * walker, which may run at any instant of a mount or an unmount, sees
+ * one or the other for each path and nothing else. A second mount on
+ * the directory is refused both ways it can be asked (on the mount's
+ * root, which is where a walk of /etc arrives; on the covered
+ * directory itself); an unmount while a vnode of the mount is held is
+ * refused, and after the reference is put it is done. At the end the
+ * table is as it was: one record published, the root mount; nothing
+ * covers /etc, its flag clear and its count what it was. */
+#define MT_ROUNDS  40
+#define MT_WALKERS 3
+#define MT_INST    2
+
+static struct mt_inst {
+    struct vnode root;
+    uint64_t used;
+} mt_inst[MT_INST];
+
+static struct {
+    struct vnode *under;                 /* the initramfs's /etc */
+    struct vnode *top;                   /* the namespace's root */
+    uint64_t stop, done, walks, saw_under, saw_mount, bad;
+} mt_;
+
+static bool mt_is_root(const struct vnode *v)
+{
+    return v == &mt_inst[0].root || v == &mt_inst[1].root;
+}
+
+static uint64_t mt_lookup(struct vnode *dir, const char *name, uint64_t len, struct vnode **out)
+{
+    if (len == 2 && name[0] == '.' && name[1] == '.') {  /* a root is its own "..": asked only when not mounted */
+        *out = vnode_get(dir);
+        return 0;
+    }
+    return ERR(ENOENT);
+}
+
+static void mt_release(struct vnode *v) { (void)v; }
+
+static const struct vnode_ops mt_vops = { .lookup = mt_lookup, .release = mt_release };
+
+static uint64_t mt_mount(struct mount *m, const void *source, uint64_t len, struct vnode **root)
+{
+    (void)source; (void)len;
+    for (uint64_t i = 0; i < MT_INST; i++) {
+        struct mt_inst *n = &mt_inst[i];
+        if (__atomic_exchange_n(&n->used, 1, __ATOMIC_ACQ_REL) != 0)
+            continue;
+        memset(&n->root, 0, sizeof n->root);
+        n->root.ops = &mt_vops;
+        n->root.mnt = m;
+        n->root.mode = S_IFDIR | 0755;
+        n->root.ino = 1;
+        n->root.nlink = 2;
+        n->root.refs = 2;                /* the filesystem's own and the mount's */
+        m->priv = n;
+        *root = &n->root;
+        return 0;
+    }
+    return ERR(ENOMEM);
+}
+
+/* Exact: the instance has one vnode, so "a vnode of the mount is
+ * referenced" is one word, read under the mount lock; a lookup inside
+ * finds only that vnode again. Three are not a holder's: the
+ * filesystem's, the mount's, the unmounter's. */
+static uint64_t mt_busy(struct mount *m)
+{
+    struct mt_inst *n = m->priv;
+    return __atomic_load_n(&n->root.refs, __ATOMIC_ACQUIRE) != 3;
+}
+
+static void mt_unmount(struct mount *m)
+{
+    struct mt_inst *n = m->priv;
+    if (__atomic_load_n(&n->root.refs, __ATOMIC_ACQUIRE) != 1)
+        panic("mount selftest: an instance torn down with %lu references", n->root.refs);
+    __atomic_store_n(&n->root.refs, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&n->used, 0, __ATOMIC_RELEASE);
+}
+
+static const struct fs_ops mt_fsops = { .mount = mt_mount, .busy = mt_busy, .unmount = mt_unmount };
+static struct fs_type mt_type = { .name = "mtest", .ops = &mt_fsops };
+
+/* One path looked up: 0 the initramfs's side, 1 the mount's, 2 neither. */
+static uint64_t mt_look(void)
+{
+    struct vnode *v = NULL;
+    uint64_t side = 2;
+    uint64_t r = vfs_lookup_root("/etc", true, &v);
+    if (r == 0) {
+        side = v == mt_.under ? 0 : mt_is_root(v) ? 1 : 2;
+        vnode_put(v);
+    }
+    return side;
+}
+
+static bool mt_motd(bool *found)
+{
+    struct vnode *v = NULL;
+    uint64_t r = vfs_lookup_root("/etc/../etc/motd", true, &v);
+    if (r == 0) {
+        bool ok = v->mnt == mt_.under->mnt && S_ISREG(v->mode);
+        vnode_put(v);
+        *found = true;
+        return ok;
+    }
+    *found = false;
+    return r == ERR(ENOENT);
+}
+
+static bool mt_up(void)
+{
+    struct vnode *v = NULL;
+    uint64_t r = vfs_lookup_root("/etc/..", true, &v);
+    if (r != 0)
+        return false;
+    bool ok = v == mt_.top;
+    vnode_put(v);
+    return ok;
+}
+
+static void mt_walker(void *arg)
+{
+    (void)arg;
+    while (__atomic_load_n(&mt_.stop, __ATOMIC_ACQUIRE) == 0) {
+        bool found;
+        uint64_t side = mt_look();
+        if (side == 2 || !mt_motd(&found) || !mt_up())
+            (void)__atomic_fetch_add(&mt_.bad, 1, __ATOMIC_ACQ_REL);
+        (void)__atomic_fetch_add(side == 0 ? &mt_.saw_under : &mt_.saw_mount, 1, __ATOMIC_ACQ_REL);
+        (void)__atomic_fetch_add(&mt_.walks, 1, __ATOMIC_ACQ_REL);
+    }
+    (void)__atomic_fetch_add(&mt_.done, 1, __ATOMIC_ACQ_REL);
+}
+
+static uint64_t mt_published(void)
+{
+    uint64_t n = 0;
+    for (struct mount *m = mounts; m != NULL; m = m->next)
+        n += __atomic_load_n(&m->root, __ATOMIC_ACQUIRE) != NULL;
+    return n;
+}
+
+static void mount_selftest(void)
+{
+    bool found;
+    fs_register(&mt_type);
+    memset(&mt_, 0, sizeof mt_);
+    mt_.top = vfs_root();
+    if (vfs_lookup_root("/etc", true, &mt_.under) != 0)
+        panic("mount selftest: no /etc");
+    uint64_t refs0 = __atomic_load_n(&mt_.under->refs, __ATOMIC_ACQUIRE);
+    uint64_t pub0 = mt_published();
+    if (mt_look() != 0 || !mt_motd(&found) || !found || !mt_up())
+        panic("mount selftest: the lookups before a mount");
+    for (uint64_t i = 0; i < MT_WALKERS; i++)
+        thread_create("mntwalk", mt_walker, NULL, 1);
+
+    uint64_t retried = 0;
+    for (uint64_t round = 0; round < MT_ROUNDS; round++) {
+        uint64_t r = vfs_mount("mtest", NULL, 0, mt_.under);
+        if (r != 0)
+            panic("mount selftest: round %lu: the mount answered %lx", round, r);
+        struct vnode *held = NULL;
+        if (vfs_lookup_root("/etc", true, &held) != 0 || !mt_is_root(held))
+            panic("mount selftest: round %lu: /etc is not the mount's root", round);
+        if (!mt_motd(&found) || found || !mt_up())
+            panic("mount selftest: round %lu: the lookups while mounted", round);
+        for (uint64_t i = 0; i < 64; i++)            /* and for a while, so the walkers meet the mount */
+            if (mt_look() != 1)
+                panic("mount selftest: round %lu: /etc left the mount with no unmount", round);
+        /* A second mount on the directory, both ways. */
+        if (vfs_mount("mtest", NULL, 0, held) != ERR(EBUSY))
+            panic("mount selftest: a mount on a mount's root was not refused");
+        if (vfs_mount("mtest", NULL, 0, mt_.under) != ERR(EBUSY))
+            panic("mount selftest: a mount on a covered directory was not refused");
+        /* An unmount while a vnode of the mount is held: `held` has two
+         * references of this thread's, and each call consumes one. */
+        (void)vnode_get(held);
+        if (vfs_umount(held) != ERR(EBUSY))
+            panic("mount selftest: an unmount with a vnode held was not refused");
+        if (mt_look() != 1)
+            panic("mount selftest: a refused unmount left /etc uncovered");
+        /* After it is put: done, once no walker is passing through. */
+        for (uint64_t tries = 0;; tries++) {
+            r = vfs_umount(held);
+            if (r == 0)
+                break;
+            if (r != ERR(EBUSY) || tries == 100000)
+                panic("mount selftest: round %lu: the unmount answered %lx", round, r);
+            retried++;
+            if (vfs_lookup_root("/etc", true, &held) != 0 || !mt_is_root(held))
+                panic("mount selftest: round %lu: the mount went away under a refused unmount", round);
+        }
+        if (mt_look() != 0 || !mt_motd(&found) || !found || !mt_up())
+            panic("mount selftest: round %lu: the lookups after the unmount", round);
+        if (round % 8 == 7)
+            sleep_ticks(1);
+    }
+
+    __atomic_store_n(&mt_.stop, 1, __ATOMIC_RELEASE);
+    for (uint64_t i = 0; __atomic_load_n(&mt_.done, __ATOMIC_ACQUIRE) != MT_WALKERS; i++) {
+        if (i == 2000)
+            panic("mount selftest: the walkers did not end");
+        sleep_ticks(1);
+    }
+    if (mt_.bad != 0)
+        panic("mount selftest: %lu of %lu walks arrived where neither table names", mt_.bad, mt_.walks);
+    if (mt_.walks == 0)
+        panic("mount selftest: no walk ran beside the mounts");
+    if (mt_published() != pub0 || mount_covering(mt_.under) != NULL ||
+        __atomic_load_n(&mt_.under->mounted, __ATOMIC_ACQUIRE) != 0 ||
+        __atomic_load_n(&mt_.under->refs, __ATOMIC_ACQUIRE) != refs0 || mt_inst[0].used != 0 || mt_inst[1].used != 0)
+        panic("mount selftest: the table is not as it was");
+    printk("mount selftest: ok, %lu mounts and unmounts of /etc beside %lu walks on %u threads "
+           "(%lu saw the directory, %lu the mount, %lu unmounts retried past a walker); "
+           "a second mount and an unmount with a vnode held refused; the table as it was\n",
+           (uint64_t)MT_ROUNDS, mt_.walks, MT_WALKERS, mt_.saw_under, mt_.saw_mount, retried);
+    vnode_put(mt_.under);
+    vnode_put(mt_.top);
 }
 
 /* A kernel thread that never yields: it runs until the tick preempts
@@ -762,6 +995,7 @@ static void kthread_vmtest(void *arg)
     if (virtio_net_probe() && virtio_net_init())   /* the network device (devices/virtio; PLAN.md, n1i) */
         virtio_net_selftest();               /* the judge: ARP with the user network's gateway */
     fuse_selftest();                         /* a FUSE connection against an in-kernel daemon (files/fuse*) */
+    mount_selftest();                        /* a mount and an unmount beside walks (files/mtabd*) */
     user_selftest();
     ring3_selftest();
     proc_start_init(init_image);             /* pid 1: the processes exercise (user/init.c), or the

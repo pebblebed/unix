@@ -336,6 +336,13 @@ What builds what
                                 and pack.lean (pack_gen), and
                                 mtab.lean (mtab_gen, with the
                                 proof-only mtab_run and mtab_boot),
+                                and mtabd.lean (mtabd_gen, with
+                                mtabd_inv, mtabd_step and mtabd_thm
+                                and the proof-only mtabd_lin, named
+                                in its lake build line: the mount
+                                table after boot; the step module is
+                                written by mtabd_mkstep.py from
+                                mtabd_custom.py),
                                 and ifs.lean (ifs_gen), and
                                 fdcall.lean (fdcall_gen, with the
                                 proof-only calls_fd, calls_fd_tab
@@ -371,7 +378,8 @@ What builds what
                                 fuse_mkstep.py writes),
                                 emits+checks rw.c, mem.c, fd.c,
                                 fscontext.c, vnode.c, path.c, pack.c,
-                                mtab.c, ifs.c, fdcall.c, vncall.c,
+                                mtab.c, mtabd.c, ifs.c, fdcall.c,
+                                vncall.c,
                                 fdtab.c, cwdcall.c, fcntl.c,
                                 opencall.c, pipe2call.c, eventfd.c,
                                 epoll.c and fuse.c;
@@ -826,6 +834,11 @@ their lines here say: "Slow step theorems", below):
     files/pack                 <1    (four triples on statements)
     files/mtab, mtab_run,
       mtab_boot, ifs           <1 each
+    files/mtabd_step          ~140 on a cloud container (239 pcs in
+                                       twelve windows, a macro a kind
+                                       of step, 26 cases by hand; the
+                                       invariant, its lemmas and the
+                                       theorems <5)
     files/fdcall               <2    (one triple on each of the two
                                        shapes, for every instance)
     files/vncall               <2    (the same, the vnode's shape)
@@ -3531,6 +3544,26 @@ Build and boot
   replaced by `sorry`; then try the targeted closer first, guarded
   by its pc (`guard_hyp hp : (s.cpu k).pc = 208`), so the generic
   one is not run where it is slow (e2).
+- A closer whose last resort is `simp_all` must not be given every
+  clause. files/mtabd_inv.lean's count closer first took all 55 of
+  the stepping CPU's clauses apart into the context (`kfacts`) and
+  then ran `repeat' split` and `omega | simp_all` on an equation of
+  counts: omega does not rewrite one atom by an equation between
+  locals, so `simp_all` ran, over fifty implications with their pc
+  ranges unreduced, and a window of twenty pcs passed 10 GB and did
+  not end. Bring in by name the dozen clauses a count's step reads,
+  cut them at the pc, and try `subst_vars; omega` before
+  `simp_all`: a second a pc (u1b).
+- A `.call "text" .skip` prints its text and compiles to no
+  instruction, and a call's text can change while its body's
+  instructions stay: files/vnode.lean's walk crosses a mount by
+  other functions since u1b (`mount_up`, `mount_down`, under a
+  lock in another module) with four instructions changed in kind
+  and no pc moved, because the model's body for the new call (any
+  vnode, its count incremented) has the old body's shape. Before
+  renumbering a family for a changed call, ask what the caller's
+  model needs of the callee, and whether a body of the old shape
+  says it.
 - Instructions inserted into a program whose proofs name pcs: shift
   every pc literal past the insertion by a script (names that end in
   a pc too, `u139`, `w_a169`), insert the new cases, and take the

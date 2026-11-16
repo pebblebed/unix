@@ -53,9 +53,11 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err);
  * allocator's view (kfree takes the slab's lock). */
 void file_free(struct file *f);
 
-/* A mount record for filesystem fs, zeroed: its root and covered
- * words NULL; or NULL with *err set. The model: a mount not
- * allocated made live, or none. */
+/* A mount record for filesystem fs from the pool, claimed: its root
+ * and covered words NULL; or NULL with *err ENOSPC when all MOUNT_MAX
+ * are in use. The model: a mount not allocated made live (a
+ * compare-and-swap of its state), or none. mount_free takes back a
+ * record whose two words are NULL. */
 struct mount *mount_alloc(const struct fs_type *fs, uint64_t *err);
 void mount_free(struct mount *m);
 
@@ -108,11 +110,21 @@ static inline uint64_t vnode_lookup(struct vnode *dir, const char *name, uint64_
 uint64_t step_kind(struct vnode *dir, const char *name, uint64_t len, struct vnode *root);
 
 /* The mount dir is the root of, and the mount that covers v, NULL
- * for none (vfs.c): read from the mount table and from words written
- * once. The model: any mount or none; the walk takes its references
- * through mount_covered_get and mount_root_get, which test the word. */
+ * for none (files/mtab.c, generated from files/mtab.lean): read with
+ * no lock from the pool's list, which never changes, and from the
+ * records' words, which a mount or an unmount on another CPU may be
+ * changing: each answers for the table at some instant of its run
+ * (files/INVARIANTS.md, "The mount table after boot"). The model: any
+ * mount or none. The walk takes its references through mount_up and
+ * mount_down (files/mtabd.c, generated from files/mtabd.lean), which
+ * take the mount lock, look at the record again and take the
+ * reference under it: the vnode the record covers if dir is its root
+ * now, the record's root if it covers w now, NULL otherwise. The
+ * model: any vnode with its count incremented, or none. */
 struct mount *mount_rooted_at(struct vnode *dir);
 struct mount *mount_covering(struct vnode *v);
+struct vnode *mount_up(struct mount *m, struct vnode *dir);
+struct vnode *mount_down(struct mount *m, struct vnode *w);
 
 /* A path's text as the walk reads it (files/path.c, generated from
  * files/path.lean, with step_kind above): path_begin says whether

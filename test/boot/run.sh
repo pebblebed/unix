@@ -241,6 +241,7 @@ expect serial "fuse: replies out of order" grep -q "^fuse selftest: replies out 
 expect serial "fuse: a late reply is dropped" grep -q "^fuse selftest: a late reply after an interrupted sender is dropped ok$" "$serial"
 expect serial "fuse: an abort with senders asleep" grep -q "^fuse selftest: an abort with senders asleep ok$" "$serial"
 expect serial "fuse: the selftest whole" grep -q "^fuse selftest: PASS$" "$serial"
+expect serial "mounts and unmounts beside walks" grep -q "^mount selftest: ok, [1-9][0-9]* mounts and unmounts of /etc beside [1-9][0-9]* walks on 3 threads ([1-9][0-9]* saw the directory, [1-9][0-9]* the mount, [0-9]* unmounts retried past a walker); a second mount and an unmount with a vnode held refused; the table as it was$" "$serial"
 expect serial "shootdown: every cpu sees the new mapping" grep -q "^vm: shootdown selftest ok, 4 cpus saw the new mapping after the flush" "$serial"
 expect serial "batch: one shootdown for a run" grep -q "^vm: batch selftest ok, 3 pages unmapped as one shootdown, 4 cpus saw the new frames" "$serial"
 expect serial "a space is made, loaded and destroyed" grep -q "^vm: space selftest ok, root [0-9a-f]* loaded on cpu [0-3] and destroyed" "$serial"

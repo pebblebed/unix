@@ -909,6 +909,12 @@ roots = [
   "files.mtab_boot",
   "files.mtab_gen",
   "files.mtab_run",
+  "files.mtabd",
+  "files.mtabd_inv",
+  "files.mtabd_step",
+  "files.mtabd_thm",
+  "files.mtabd_lin",
+  "files.mtabd_gen",
   "files.naming",
   "files.pack",
   "files.pack_gen",
@@ -1040,6 +1046,11 @@ root = "files.pack_gen"
 name = "mtab_gen"
 srcDir = "."
 root = "files.mtab_gen"
+
+[[lean_exe]]
+name = "mtabd_gen"
+srcDir = "."
+root = "files.mtabd_gen"
 
 [[lean_exe]]
 name = "ifs_gen"

@@ -39,7 +39,7 @@ static const char *const class_name[ADAPTIVE_NCLASS] = {
     [ADAPTIVE_KVA] = "kva",     [ADAPTIVE_SPACE] = "space",
     [ADAPTIVE_SLAB] = "slab",   [ADAPTIVE_FRAME] = "frame",
     [ADAPTIVE_TTY] = "tty",     [ADAPTIVE_DEMO] = "demo",
-    [ADAPTIVE_EPOLL] = "epoll",
+    [ADAPTIVE_EPOLL] = "epoll", [ADAPTIVE_MOUNT] = "mount",
 };
 
 static const char *name_of(uint64_t c)
@@ -77,7 +77,7 @@ static const uint64_t class_key[ADAPTIVE_NCLASS] = {
     [ADAPTIVE_KVA] = KEY(L_VM, 0),     [ADAPTIVE_SPACE] = KEY(L_VM, 0),
     [ADAPTIVE_SLAB] = KEY(L_MM, 0),    [ADAPTIVE_FRAME] = KEY(L_MM, 1),
     [ADAPTIVE_TTY] = KEY(L_DEVICES, 0), [ADAPTIVE_DEMO] = KEY(L_ARCH, 0),
-    [ADAPTIVE_EPOLL] = KEY(L_FILES, 4),
+    [ADAPTIVE_EPOLL] = KEY(L_FILES, 4), [ADAPTIVE_MOUNT] = KEY(L_FILES, 5),
 };
 
 static struct thread *checked_self(uint64_t c, void *caller)

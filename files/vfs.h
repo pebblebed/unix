@@ -111,6 +111,8 @@ struct vnode {
                                        written before the vnode is reachable and never
                                        after, its bytes never written (the walk reads it
                                        with no lock); NULL for any other vnode */
+    uint64_t mounted;               /* not zero while a mount covers this vnode: written by
+                                       exchange under the mount lock (files/mtabd.c) */
 };
 
 static inline uint64_t vnode_major(const struct vnode *v) { return (v->rdev >> 8) & 0xfff; }
@@ -269,9 +271,23 @@ uint64_t vfs_copy_in_stage(struct frame *fr, uint64_t p, uint64_t n);
 
 /* The contract (files/INVARIANTS.md, "fs_ops"): `mount` builds the
  * filesystem over the source it is given and returns its root vnode
- * with one reference, the mount's. */
+ * with one reference, the mount's; every vnode it makes has `mnt` the
+ * record it was given, and its root's ".." is the root. `busy` is
+ * asked by an unmount under the mount lock, when no walk can cross
+ * into the mount: not zero while any vnode of the mount has a
+ * reference beyond the filesystem's own, the mount's one to its root
+ * and the unmounter's one to its root; it must be exact against the
+ * filesystem's own lookups (the only way a walk already inside
+ * reaches another vnode), does not block on anything a user program
+ * answers, and may take only locks concurrency/LOCKORDER puts after
+ * the mount lock. NULL: the filesystem is never unmounted (EBUSY).
+ * `unmount` runs after a mount is unpublished and its references put,
+ * with no lock held: nothing references a vnode of the mount but the
+ * filesystem, which frees what `mount` made. NULL: nothing to free. */
 struct fs_ops {
     uint64_t (*mount)(struct mount *m, const void *source, uint64_t source_len, struct vnode **root);
+    uint64_t (*busy)(struct mount *m);
+    void (*unmount)(struct mount *m);
 };
 
 struct fs_type {
@@ -280,26 +296,50 @@ struct fs_type {
     struct fs_type *next;
 };
 
+/* A mount record. The records are a pool of MOUNT_MAX, linked into
+ * the table's list once, at boot, and never unlinked or freed: a
+ * record's address is a record for the kernel's life (files/vfs.c).
+ * `root` and `covered` are NULL in a record that is free or claimed
+ * and not yet published; they are written by exchange under the
+ * mount lock (files/mtabd.c; the root mount's by mount_make at boot),
+ * and read with no lock by files/mtab.c's two readers. */
+#define MOUNT_MAX 8                 /* mounts at one time, the root mount among them */
 struct mount {
     const struct fs_type *fs;
     struct vnode *root;             /* the filesystem's root; one reference */
     struct vnode *covered;          /* the vnode this mount covers, NULL for the root mount */
     uint64_t dev;                   /* st_dev for the vnodes of this mount */
-    struct mount *next;
+    struct mount *next;             /* the pool's list: written at boot only */
     void *priv;
+    uint64_t state;                 /* 0 free, 1 claimed (mount_alloc's compare-and-swap) */
 };
 
 void fs_register(struct fs_type *fs);
 /* Mount filesystem `fs` over `source` at the root of the namespace
- * (the first mount) or over the vnode `at`. */
+ * (`at` NULL: the first mount, at boot) or over the vnode `at`, which
+ * the caller holds and keeps. Over a vnode: ENOSPC with MOUNT_MAX
+ * mounts, the filesystem's own refusal, EBUSY where `at` is a
+ * mount's root (so a second mount on one directory is refused: the
+ * reference kernel stacks) or is covered already. */
 uint64_t vfs_mount(const char *fs, const void *source, uint64_t source_len, struct vnode *at);
+/* Unmount the mount whose root is `root`, which the caller holds;
+ * the caller's reference is consumed whatever the answer. EINVAL
+ * where `root` is no mount's root or is the root mount's; EBUSY
+ * while the filesystem says a vnode of the mount is referenced
+ * (fs_ops.busy; the reference kernel's rule for umount2 with no
+ * flag). */
+uint64_t vfs_umount(struct vnode *root);
 struct vnode *vfs_root(void);       /* the namespace's root, one reference */
 /* files/vnode.c, generated from files/vnode.lean: a mount of fs over
  * `at`, holding a reference to `at` and the filesystem's to its
  * root, or NULL with *err the refusal; and a mount's root and the
  * vnode it covers, each with a reference for the caller (NULL where
- * the word is: the root mount covers nothing). The words are written
- * once, by mount_make, and read with no lock. */
+ * the word is: the root mount covers nothing). These three are the
+ * boot's: of a record whose words are written once, by mount_make,
+ * never unmounted, and so read with no lock; files/vfs.c calls them
+ * for the root mount only (mount_covered_get has no caller). A mount
+ * made after boot is files/mtabd.c's (mount_add, mount_remove,
+ * mount_down, mount_up: files/mtab_prims.h, files/vnode_prims.h). */
 struct mount *mount_make(const struct fs_type *fs, const void *source, uint64_t source_len, struct vnode *at,
                          uint64_t *err);
 struct vnode *mount_root_get(struct mount *m);

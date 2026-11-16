@@ -73,7 +73,13 @@ the last reference went (`fstake`: at most one CPU has a stake in a
 file, `Inv.fexcl`, and no other holds it, `Inv.stake_alone`); a
 mount's words are written once, by the CPU filling it, and never
 again, so a reader that finds a vnode there finds one the mount holds
-for the kernel's life.
+for the kernel's life. That is a mount made by `mount_make`: the
+boot's, the root mount, never unmounted. A mount made after boot is
+not this module's: its record's words are written and taken out
+again under the mount lock by files/mtabd.c, emitted from
+files/mtabd.lean with its own invariant, and to this module both its
+references and the ones a walk takes crossing it (`crossS`) are a
+vnode's count moved by the rest of the kernel.
 
 The test runs every operation on any number of CPUs. A CPU has a
 vnode reference in its hand (`hv`) and a file reference (`hf`), each
@@ -133,10 +139,11 @@ test, 1..NV, and its pop takes its answer from the environment until
 it is the newest frame: `pushS`, `popS`), and that no more than
 SYMLINK_MAX are open (the walk's count of links, emitted, bounds
 them: read, not proved);
-that a mount record reaches its readers only after `mount_make`
-returns it (vfs.c links it into the mount table then; the model is
-weaker and lets any CPU read any mount's words at any time); `choose`
-models the callers, the filesystems and the allocators, trusted.
+that `mount_make`, `mount_root_get` and `mount_covered_get` are
+called for the root mount only (files/vfs.c: at boot, and vfs_root;
+the model lets any CPU read any such mount's words at any time);
+`choose` models the callers, the filesystems, the allocators and
+files/mtabd.c's crossings, trusted.
 
 Two differences from the C this replaces: the last put of a file
 exchanges its vnode word for NULL where vfs.c read it, so a freed
@@ -307,6 +314,17 @@ def mcovGetS : Stmt := seqs [
   .load "x" (mcovOf (v "m")),
   .ite (.ne (v "x") NONE) (vnodeGet "x") .skip]
 
+/-- `x = mount_up(m, dir)`, `x = mount_down(m, w)`: files/mtabd.c's
+crossings of a mount, emitted from files/mtabd.lean: the vnode a
+record's word names, with a reference for the caller, or NULL. The
+word is read and the reference taken under the mount lock there, and
+that the vnode is not released is that module's theorem
+(`Files.Mtabd.get_live`); here, as for a filesystem's lookup, any
+vnode with its count incremented, or none. -/
+def crossS : Stmt := seqs [
+  .choose "x" (.lit (NV + 1)),
+  .ite (.ne (v "x") NONE) (vnodeGet "x") .skip]
+
 /-- The errors the walk answers, as the C spells them; the model sees
 a value that is not zero. -/
 def ENOTDIR : Expr := .sym "ERR(ENOTDIR)" 1
@@ -326,9 +344,12 @@ def fsLookup : Stmt := seqs [
 `dir`, with mounts crossed: ".." at a mount's root goes up through
 the vnode the mount covers, and a vnode a mount covers is replaced by
 that mount's root. `dir`'s reference is consumed; the result carries
-one. What a name is (`step_kind`), which mount a vnode is the root of
-or is covered by (`mount_rooted_at`, `mount_covering`) are vfs.c's,
-read from words that are written once. -/
+one. What a name is (`step_kind`) is vfs.c's and files/path.c's;
+which mount a vnode is the root of or is covered by
+(`mount_rooted_at`, `mount_covering`) is files/mtab.c's, any answer
+here; and the crossing itself (`mount_up`, `mount_down`: the vnode
+the record covers, or its root, with a reference) is files/mtabd.c's,
+`crossS` here. -/
 def stepS : Stmt := .block (seqs [
   .call "sk = step_kind(dir, name, len, root)" (.choose "sk" (.lit 4)),
   .ite (.eq (v "sk") (.sym "STEP_NOTDIR" 0))
@@ -338,7 +359,7 @@ def stepS : Stmt := .block (seqs [
   .ite (.eq (v "sk") (.sym "STEP_UP" 2))
     (seqs [.call "m = mount_rooted_at(dir)" (.choose "m" (.lit (NM + 1))),
            .«while» (.ne (v "m") NONE) (seqs [
-             .call "c = mount_covered_get(m)" (.seq mcovGetS (.assign "c" (v "x"))),
+             .call "c = mount_up(m, dir)" (.seq crossS (.assign "c" (v "x"))),
              .ite (.ne (v "c") NONE)
                (seqs [vnodePut "dir", .assign "dir" (v "c"),
                       .call "m = mount_rooted_at(dir)" (.choose "m" (.lit (NM + 1)))])
@@ -349,7 +370,7 @@ def stepS : Stmt := .block (seqs [
   .ite (.ne (v "r") (.lit 0)) .ret .skip,
   .call "m = mount_covering(w)" (.choose "m" (.lit (NM + 1))),
   .ite (.ne (v "m") NONE)
-    (seqs [.call "c = mount_root_get(m)" (.seq mrootGetS (.assign "c" (v "x"))),
+    (seqs [.call "c = mount_down(m, w)" (.seq crossS (.assign "c" (v "x"))),
            .ite (.ne (v "c") NONE) (seqs [vnodePut "w", .assign "w" (v "c")]) .skip])
     .skip,
   .call "*out = w" .skip])
@@ -1068,7 +1089,7 @@ def progL : List Instr :=
       .br (.eq (.var "sk") (.sym "STEP_UP" 2)) 388,   -- 364
       .choose "m" (.lit 3),   -- 365
       .br (.ne (.var "m") (.sym "NULL" 0)) 387,   -- 366
-      .load "x" (Ref.at "mcov" (.var "m")),   -- 367
+      .choose "x" (.lit 4),   -- 367
       .br (.ne (.var "x") (.sym "NULL" 0)) 371,   -- 368
       .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 369
       .jmp 371,   -- 370
@@ -1109,7 +1130,7 @@ def progL : List Instr :=
       .jmp 406,   -- 405
       .choose "m" (.lit 3),   -- 406
       .br (.ne (.var "m") (.sym "NULL" 0)) 426,   -- 407
-      .load "x" (Ref.at "mroot" (.var "m")),   -- 408
+      .choose "x" (.lit 4),   -- 408
       .br (.ne (.var "x") (.sym "NULL" 0)) 412,   -- 409
       .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 410
       .jmp 412,   -- 411
@@ -1277,7 +1298,7 @@ def progL : List Instr :=
       .br (.eq (.var "sk") (.sym "STEP_UP" 2)) 597,   -- 573
       .choose "m" (.lit 3),   -- 574
       .br (.ne (.var "m") (.sym "NULL" 0)) 596,   -- 575
-      .load "x" (Ref.at "mcov" (.var "m")),   -- 576
+      .choose "x" (.lit 4),   -- 576
       .br (.ne (.var "x") (.sym "NULL" 0)) 580,   -- 577
       .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 578
       .jmp 580,   -- 579
@@ -1318,7 +1339,7 @@ def progL : List Instr :=
       .jmp 615,   -- 614
       .choose "m" (.lit 3),   -- 615
       .br (.ne (.var "m") (.sym "NULL" 0)) 635,   -- 616
-      .load "x" (Ref.at "mroot" (.var "m")),   -- 617
+      .choose "x" (.lit 4),   -- 617
       .br (.ne (.var "x") (.sym "NULL" 0)) 621,   -- 618
       .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 619
       .jmp 621,   -- 620
@@ -1439,8 +1460,8 @@ def mfill (c : Cpu) : Prop :=
 /-- A CPU that has read a mount's root word, or its covered word, and
 not yet taken its reference: mount_root_get's and mount_covered_get's
 load and test, in the test's own calls and in the walk's. -/
-def rdRoot (c : Cpu) : Prop := c.pc = 216 ∨ c.pc = 217 ∨ c.pc = 252 ∨ c.pc = 253 ∨ c.pc = 409 ∨ c.pc = 410 ∨ c.pc = 618 ∨ c.pc = 619
-def rdCov (c : Cpu) : Prop := c.pc = 226 ∨ c.pc = 227 ∨ c.pc = 368 ∨ c.pc = 369 ∨ c.pc = 577 ∨ c.pc = 578
+def rdRoot (c : Cpu) : Prop := c.pc = 216 ∨ c.pc = 217 ∨ c.pc = 252 ∨ c.pc = 253
+def rdCov (c : Cpu) : Prop := c.pc = 226 ∨ c.pc = 227
 
 /-- A put at the compare-and-swap loop at `b` still holds its
 reference: until the exchange succeeds. -/

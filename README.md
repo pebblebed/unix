@@ -1413,9 +1413,28 @@ Map of the source tree:
                          (proof-only) the table of one root mount is
                          one of naming.lean's Boot (boot_one), and
                          the walk's theorem over it
-                         (walk_arrives_boot); mtab_run.lean the two
-                         readers as runs, for walk_inv.lean
+                         (walk_arrives_boot), and any table the
+                         kernel can have after boot is one too
+                         (boot_tab, walk_arrives_tab); mtab_run.lean
+                         the two readers as runs, for walk_inv.lean
       mtab.c             generated
+      mtabd.lean         the mount table after boot: a walk's two
+                         crossings (mount_down, mount_up), a mount's
+                         publication and its unpublication (mount_add,
+                         mount_remove), under the mount lock;
+                         mtabd_inv.lean the invariant (the table's
+                         structure, the count's equation, a claimed
+                         record's owner), mtabd_step.lean its step
+                         theorem (written by mtabd_mkstep.py from
+                         mtabd_custom.py), mtabd_thm.lean what they
+                         say of a run, under x86-TSO too;
+                         mtabd_lin.lean (proof-only) the unlocked
+                         reader's answer is the table's at one
+                         instant;
+                         mtabd_gen.lean prints mtabd.c; mtab_sim.py
+                         the design on executions, mtabd_sim.py the
+                         program with the invariant's clauses
+      mtabd.c            generated
       ifs.lean           the initramfs's lookup of a name in a
                          directory, ifs_find: the parent for "..", or
                          the first child of that name; proved, run

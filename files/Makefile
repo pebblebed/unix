@@ -81,6 +81,7 @@ VNGEN  := $(ROOT)/.lake/build/bin/vnode_gen
 PGEN   := $(ROOT)/.lake/build/bin/path_gen
 KGEN   := $(ROOT)/.lake/build/bin/pack_gen
 MTGEN  := $(ROOT)/.lake/build/bin/mtab_gen
+MDGEN  := $(ROOT)/.lake/build/bin/mtabd_gen
 IGEN   := $(ROOT)/.lake/build/bin/ifs_gen
 PIGEN  := $(ROOT)/.lake/build/bin/pipe_gen
 EFGEN  := $(ROOT)/.lake/build/bin/eventfd_gen
@@ -130,7 +131,7 @@ PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.
           pipe_tso.lean pipe_bound.lean pipe_gen.lean $(ROOT)/model/Count.lean $(ROOT)/model/DRF.lean \
           $(ROOT)/model/Refine.lean $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
-all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
+all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
      opencall.o pipe2call.o resolve.o pollscan.o eventfd.o epoll.o netdev.o fuse.o
 
 $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
@@ -182,11 +183,27 @@ $(KGEN): pack.lean pack_gen.lean $(MODEL) $(ROOT)/model/Seq.lean
 pack.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@
 
-$(MTGEN): mtab.lean mtab_gen.lean mtab_boot.lean $(PLEAN) $(MODEL) $(ROOT)/model/Seq.lean
+$(MTGEN): mtab.lean mtab_gen.lean mtab_boot.lean mtabd.lean mtabd_inv.lean $(PLEAN) $(MODEL) $(ROOT)/model/Seq.lean
 	cd $(ROOT) && $(LAKE) build mtab_gen files.mtab_boot
 
 mtab.c: $(MTGEN)
 	$(MTGEN) > $@.tmp && mv $@.tmp $@
+
+# The mount table after boot: its four operations under the mount
+# lock, the invariant, its step theorem (mtabd_step.lean, written by
+# mtabd_mkstep.py from mtabd_custom.py) and what they say of a run
+# (mtabd_thm.lean, which mtabd_gen imports) -> mtabd.c; the lock, the
+# records' pool, mount_busy and the callers (vfs_mount, vfs_umount)
+# are vfs.c's, trusted. The proof-only mtabd_lin.lean, the unlocked
+# reader's answer as the table's at one instant, is named in the lake
+# build line.
+$(MDGEN): mtabd.lean mtabd_inv.lean mtabd_step.lean mtabd_thm.lean mtabd_gen.lean mtabd_lin.lean $(MODEL) \
+          $(ROOT)/model/Cut.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Frame.lean \
+          $(ROOT)/concurrency/adaptive_spec.lean
+	cd $(ROOT) && $(LAKE) build mtabd_gen files.mtabd_lin
+
+mtabd.c: $(MDGEN)
+	$(MDGEN) > $@.tmp && mv $@.tmp $@
 
 $(IGEN): ifs.lean ifs_gen.lean path.lean path_run.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build ifs_gen
@@ -322,6 +339,9 @@ pack.o: pack.c vfs.h pack_prims.h
 mtab.o: mtab.c vfs.h vnode_prims.h mtab_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+mtabd.o: mtabd.c vfs.h vnode_prims.h mtab_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/syscall/syscall.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 ifs.o: ifs.c vfs.h ifs_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -377,6 +397,8 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "pack.c matches pack.lean"
 	$(MTGEN) | diff -u mtab.c -
 	@echo "mtab.c matches mtab.lean"
+	$(MDGEN) | diff -u mtabd.c -
+	@echo "mtabd.c matches mtabd.lean"
 	$(IGEN) | diff -u ifs.c -
 	@echo "ifs.c matches ifs.lean"
 	$(PIGEN) | diff -u pipe.c -
@@ -415,7 +437,7 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 
 clean:
 	rm -f opencall.o opencall.c.tmp
-	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
+	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp mtabd.o mtabd.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
 	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp epoll.o epoll.c.tmp netdev.o netdev.c.tmp fuse.o fuse.c.tmp
 	rm -f resolve.o resolve.c.tmp
 	rm -f pollscan.o pollscan.c.tmp
