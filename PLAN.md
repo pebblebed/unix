@@ -6615,7 +6615,7 @@ after the release, /bin/hello run (exit 7), no panic, trap or halt.
 It adds about 10 s to the boot test. Before the mend it fails at
 the panic.
 (m5, larger model; cut 2026-11-16 on n1f2's finding; taken, 2026-11-16)
-m5 done, 2026-11-16 (179a55f the judge, 24b2751 the change, 5923715
+m5 done, 2026-11-16 (da94633 the judge, 437ed21 the change, 2543d86
 m4's judge mended; its gate on the tree it was done on, three times,
 each make with no warning and 73 "matches" lines, the boot test PASS
 and the differential test PASS, 27 programs; after the rebase onto
@@ -6882,7 +6882,7 @@ whether a SIGINT to a group whose one thread has not yet run from
 its clone is kept (m4 moved clone's start block the same day), or
 the test's child reads before the parent has handed it the
 terminal. Not this grain's to mend.
-Commits: 179a55f (the judge), 24b2751 (the change), 5923715
+Commits: da94633 (the judge), 437ed21 (the change), 2543d86
 (t_hold), and those after for this paragraph.
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
