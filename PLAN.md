@@ -6247,7 +6247,7 @@ answer is the one documented for the kernel it runs on; the chunks
 read as written and memory is back after their munmap. Before the
 mend: the panic above, at its second line.
 (m3, larger model; cut 2026-11-16 on m1's finding; taken, 2026-11-16)
-m3 done, 2026-11-16 (1ef4332, and the commits after it for this
+m3 done, 2026-11-16 (991f588, and the commits after it for this
 paragraph; its gate on the tree it was done on, three times, each
 make with no warning and 72 "matches" lines, the boot and
 differential tests PASS; after the rebase onto m1 and the rest,
