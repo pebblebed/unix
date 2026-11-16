@@ -8562,10 +8562,10 @@ The gate, at each landing: `make` (every "matches" line, no warning),
 the boot test three times, the diff test; again after each rebase. No
 test differed between a first run and a second. The commits: ccb74ca
 (taken); 869151b (first landing); 773c8e0 (second landing).
-(X12d, larger model; X12a's "what is left" (1); not started) Step
-(iii) whole: thread_exit's exchange push in thread_life.lean and
-life2.lean and their families, about twenty-five modules; with it
-chain_bounded's last hypothesis.
+(X12d, larger model; X12a's "what is left" (1); taken, 2026-11-16,
+on the owner's word of that day) Step (iii) whole: thread_exit's
+exchange push in thread_life.lean and life2.lean and their families,
+about twenty-five modules; with it chain_bounded's last hypothesis.
 (X12f, smaller model; X12a's "what is left" (3); the owner's ruling
 on the kick, "a theorem"; taken, 2026-11-15) scheduler/sleepq_kick.lean, a new module,
 proofs only: a kick goes round at most twice between two clearings
