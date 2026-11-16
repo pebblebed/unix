@@ -8258,10 +8258,11 @@ F4b; taken, 2026-11-16; done, 2026-11-16): (b) above, the walk's
 frames and the follow flag, its reference theorems on the new text.
 Judge: none alone (the calls pass follow only in F4f);
 vnode_sim.py's new events counted.
-DONE, 2026-11-16 (the gate whole, on the tree of the first commit
-below and again after the rebase onto n1i, n1j and c26: make with no
-warning and every "matches" line, the boot test, test/diff passing
-at its first run). What changed in the kernel's behaviour:
+DONE, 2026-11-16 (the gate whole on the tree as written, 69
+"matches" lines, and whole again on the tree pushed, rebased onto
+n1i, n1j and c26, its new module's .olean files deleted first: make
+with no warning and 71 "matches" lines, the boot test, test/diff
+passing at its first run both times). What changed in the kernel's behaviour:
 the walk follows symbolic links. For every call whose path goes
 through vfs_lookup or vfs_lookup_root (stat, lstat, newfstatat,
 faccessat, readlink and readlinkat, chdir, open and openat, execve,
@@ -8417,7 +8418,11 @@ vfs_lookup_parent passes false still; file_for_vnode's ELOOP for a
 link, O_PATH with O_NOFOLLOW; then t_link into test/diff's list.
 The mutation report's vnode section (tools/sim_mutate_report.md) is
 stale again: 698 instructions, new events; the tool's loader runs
-the new simulator as it is.
+the new simulator as it is. Outside the grain's list, the smallest
+edits: README.md's entries for vnode.lean, vnode.c and walk.lean
+(what they said of the walk was no longer so), files/calls_vn_phi.py
+(the kept locals; the pc map's depth), and files/vcount_regen.py,
+new. Commit: 94b9d44.
 F4e (larger model; files/naming.lean, walk.lean and the walk_*
 family; waits on F4d's text): (c) above, walk_names and
 walk_arrives with links. Judge: none (a proof of F4d's answers).

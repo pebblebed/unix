@@ -2480,7 +2480,10 @@ Lean
   a macro of a few lines (`vn_push`, `vn_pop`: the count of the list
   before and after as an equation in the context, by cases on whether
   the vnode asked about is the one moved, then the family's own
-  closer). Two things to decide before the windows. Make the list
+  closer; give the lemma the equality as a hypothesis, `lnk = x`,
+  and do not `subst` it: a count of `[x]` at `x` becomes `if True`,
+  `split` makes its false arm a goal, and omega does not close a
+  goal from `¬True`). Two things to decide before the windows. Make the list
   conditional on the pcs it means something at (`if 262 ≤ c.pc ∧
   c.pc ≤ 512 then stackList .. else []`), not "the local is zero
   elsewhere": a module that joins this program to another parks a
