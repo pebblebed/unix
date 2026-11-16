@@ -7117,6 +7117,7 @@ failed once in two runs on main at 35d1777, "panic from a thread"
 (the boot thread was past the mount selftest and init's start and
 the case ended before its panic); it passed run again. Told
 @parent.
+Commit: e1264d7 (the test, HACKING.md's trap, ABI.md's line).
 (m5c, smaller model; cut 2026-11-16 as what m5 left; taken, 2026-11-16)
 m5c done, 2026-11-16 (948225c the judge, 3decb24 the change; its
 gate three times, on the tree it was done on and after each of two
