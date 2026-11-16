@@ -2564,6 +2564,14 @@ Lean
   result's `clause` in `--json`) before believing the kills, and let
   the event check span seeds, the next run only while a kind is
   missing (tools/sim_mutate.py, `drive_vnode`).
+- A rerun of a simulator's mutants takes hours, and a pull while it
+  runs can change the program between its passes: the harness reads
+  the .lean when it starts, so one pass reads the old program and
+  the next the new. Run the passes in a worktree at one commit (`git
+  worktree add W <commit>`, the tools copied in), merge the parts
+  of `--only` runs by mutant, and write the section there with
+  `--report-from` (X15: F4d moved vnode from 598 instructions to 698
+  between two passes).
 - A definition that is one long `++` of twenty conditional lists
   (what a CPU holds, by pc) outgrows the generation of its unfolding
   lemma: `simp only [heldV]` timed out in `whnf` at the default

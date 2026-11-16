@@ -1629,6 +1629,29 @@ read('vnode', [12], 'behaviour-preserving: `mv` is not incremented, so the vnode
                     'stays empty.')
 read('vnode', [52], 'behaviour-preserving: `mv` is not incremented, so the word taken back '
                     'is of vnode 1 or 2, or of NULL, which is 0, and nothing is taken.')
+# The second half of the event check's kills, run again on 598.
+read('vnode', [707, 954, 981, 1221, 1222, 1272, 1273, 1293],
+     V_REL.format('the test of the old count is gone or negated'))
+read('vnode', [662, 1030, 1127, 1281], V_CAS)
+read('vnode', [562], SUBSET.format('the local keeps a value in the range its choose '
+                                   'draws from'))
+read('vnode', [624], V_FREE.format('`wk` (0 or 1)'))
+read('vnode', [907], V_FREE.format('`nd`'))
+read('vnode', [901], SUBSET.format('with the branch gone a name is taken as the last, '
+                                   'the way a choice of PATH_LAST takes; no test before '
+                                   'it tells the two apart'))
+read('vnode', [564, 1004], 'behaviour-preserving: with `root` = 0 the increment is of the '
+                           'count of NULL, which no clause reads, and the operation '
+                           'answers EPERM as before.')
+read('vnode', [846], 'behaviour-preserving: the jump skips a test whose answer there is '
+                     'fixed, and goes where it would go.')
+read('vnode', [851], 'behaviour-preserving: with `m` = NULL the body loads the root of '
+                     'mount 0, which is 0, and changes nothing.')
+read('vnode', [1124], 'behaviour-preserving: `r` is 0 already there (pc 450 stores it, '
+                      'and no way from the loop\'s head to pc 500 writes it).')
+read('vnode', [1278], V_PATHR.format('with the jump back gone the loop ends after one '
+                                     'step up, and answers 0 where it has not reached '
+                                     'the root'))
 
 # tty_rw: the simulator checks the wake (no lost wakeup) and the two
 # calls the proofs specify (a byte's, `InPost`; a read's take,
@@ -1776,27 +1799,40 @@ survivors that break it; the owner decides which become clauses.
    returning INTR, an uninterruptible wait interrupted (mutants 30 to
    33, 49, 114 to 118, 123, 124, 135, 136, 679).
 6. vnode: the release. `vnode_release` runs on exactly the put that
-   takes a count from one to zero; fourteen survivors move it, since
-   the release is a primitive the model does not run. And a file
-   whose count reached zero, or a refused mount, is freed (365 to 368,
-   485).
-7. xcall: an initiator never posts to its own mailbox (42), so a
+   takes a count from one to zero; thirty-seven survivors move it
+   (the tests of the old count at pcs 42, 150, 201, 270, 290, 303,
+   318, 344, 365, 385, 403, 419, 433, 462, 509, 529, 546, 571, 582
+   and 591, gone or negated), since the release is a primitive the
+   model does not run. And a file whose count reached zero, or a
+   refused mount, is freed (365 to 368, 484 to 487; pcs 153, 154,
+   204, 205).
+7. vnode: vfs_path_of stops at the caller's root. With the loop's
+   test at pc 451 gone or negated (1019, 1020), or the jump back at
+   pc 575 landing past it (1280), the walk up steps past `root`;
+   every reference is still put, and no clause says that `cur` is
+   never above the root (the model has no tree).
+8. xcall: an initiator never posts to its own mailbox (42), so a
    request runs once on each CPU.
-8. sleepq: a wake takes at most `n` threads, a move at most `nwake`
+9. sleepq: a wake takes at most `n` threads, a move at most `nwake`
    and `nmove` (247, 249, 341, 342, 404, 405, 415, 417, 509, 510,
    524, 526, 656).
-9. adaptive: `nwait` counts the threads enrolled on the lock (`onts`
-   = l): a sleeper that leaves its wait still enrolled, or a count not
-   lowered, survives (73, 75, 76, 79, 81, 84, 158).
-10. Progress, which the plain runs of sleepq_sim.py and xcall_sim.py
-    do not check at all, and whole_sim.py and adaptive_sim.py check
-    only inside the trip or the wake they bound: a lock never released,
-    a spin that never rereads, a request never completed, a wake list
-    never drained, a pick that finds nothing in full queues.
-11. Smaller: thread_life's recycle leaving `dead` = 1 (76); vnode's
-    mount made with no root (455); sleepq's move returning a wrong
-    count (518, 658, 659).
-12. tty_rw: the read's path outside its take, VMIN and VTIME as the
+10. adaptive: `nwait` counts the threads enrolled on the lock (`onts`
+    = l): a sleeper that leaves its wait still enrolled, or a count
+    not lowered, survives (73, 75, 76, 79, 81, 84, 158).
+11. Progress, which the plain runs of sleepq_sim.py, xcall_sim.py and
+    vnode_sim.py do not check at all, and whole_sim.py and
+    adaptive_sim.py check only inside the trip or the wake they bound:
+    a lock never released, a spin that never rereads, a request never
+    completed, a wake list never drained, a pick that finds nothing in
+    full queues, a walk up through the mounts that never leaves its
+    loop (vnode 767, 806, 809, 1071, 1110, 1113; pcs 331, 350, 351,
+    475, 494, 495).
+12. Smaller: thread_life's recycle leaving `dead` = 1 (76); vnode's
+    mount made with no root (454, 455; pcs 190, 191) and vfs_path_of's
+    answer, which no clause states (1018, 1200, 1208, 1227, 1278,
+    1312 to 1314, 1316; pcs 450, 536, 539, 549, 575, 593 to 595);
+    sleepq's move returning a wrong count (518, 658, 659).
+13. tty_rw: the read's path outside its take, VMIN and VTIME as the
     first turn loads them and the timer's choices (pcs 253 to 282).
     The calls' results are checked since G9 (tty_rw_res.lean: the
     dispatch, the flushes, poll, write, read and the signal after a
