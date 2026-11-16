@@ -8939,6 +8939,48 @@ with a rusage, above (w1). No kernel change, no binary committed.
 (e1, smaller model) n1d's owed theorem: no lost wakeup for an epoll
 waiter.
 e1 taken, 2026-11-16
+e1 done, 2026-11-16 (commit c95b031, "epoll_wake: no lost wakeup
+for an epoll waiter, level or armed (e1)"). A finding first: the
+simulator's whole `wakeup` is false of files/epoll.lean as it is.
+files/epoll_sim.py's directed schedule `stale_gen` (two CPUs) fails
+it: a scan probes an edge-triggered slot at generation 1 and stops
+before its second look; another CPU makes an event (generation 2,
+the sequence counted), reports the slot (records 2) and waits
+again, finding it disarmed at 2; the first scan then reports it
+again, 2 not being its probe's 1, and records 1; the waiter blocks
+with the slot behind its file's generation and no notify owed. No
+event is lost (generation 2 was reported, twice); the waiter misses
+a duplicate. The cause is `take`'s exchange of `sgen` with the
+probe's generation when the slot already records a later one; a
+mend (record only a newer generation) is a program change, not
+made here. Proved instead, the strongest true form
+(files/epoll_wake.lean, over files/epoll_wake_step.lean's invariant
+`J`): `no_lost_wakeup`, in every reachable state a CPU blocked in
+epoll_block's loop (pcs 215 to 225) with `pseq` still its `sq` has
+no slot of its epoll `Rep` (in use, its descriptor naming the
+registered file, that file ready, level-triggered or armed) unless
+some CPU `OweP` (an event between its readiness store and its
+count, an epoll_ctl from its first store to its notify, a copy's
+fault between its re-arming and its notify); `owe_paid`, an owing
+CPU at its next step still owes or has counted; `no_lost_wakeup_tso`.
+That is `wakeup` without its generation clause, at every pc of the
+block rather than only while its answer is WOKEN. Hypotheses, named
+in the header, not joined: the files' half is the test's events
+(readiness the probe's word, read after the generation; every
+store making a file ready followed by the generation's and the
+sequence's counts; a new serial never handed out before), whose
+real halves are eventfd_inv's, pipe_wakeup's and ldisc_wait's own
+theorems; the sleep queue's half is epoll_block as `blockBody`,
+with poll_wait's compare under the channel's lock (trusted) and
+scheduler/sleepq_inv.lean's `wake_blocked` and `wait_reason`.
+Guarantees.lean's "No lost wakeups" row cites it. Left: the
+generation clause, which needs the mend above and a history of
+reports; `edge` (one report an event on one CPU), still the
+simulator's; epoll_inv.lean's header still says the wakeup is not
+proved (not this grain's file to edit). Build: epoll_wake_step 44 s
+alone (237 pcs in four windows, a closer a pc, 22 stores by hand).
+Gate on the tree it was done on: make with no warning and every
+"matches" line, test/boot PASS, test/diff PASS.
 (q1, smaller model) n1i's owed: the virtqueue's x86-TSO theorem
 joined to the contract device's invariant; VIRTQ_SECTION_MAX a
 theorem.
