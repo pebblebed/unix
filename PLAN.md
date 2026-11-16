@@ -15143,8 +15143,8 @@ The gate: `make` exit 0 with no warning and 77 "matches" lines,
 `git diff` over the emitted C empty; test/boot PASS; test/diff PASS
 (every program) on the tree one rebase earlier, the rebases after
 it bringing files/walk*, naming, parent (rebuilt, booted) and
-proc/sigtake* (built with (2)'s gate).
-G8n, (2) DONE, 2026-11-16 (this entry's commit): the simulation. Two new
+proc/sigtake* (built with (2)'s gate: it passed).
+G8n, (2) DONE, 2026-11-16 (854dfb3): the simulation. Two new
 modules, concurrency/lendlock_abs.lean (the abstract program, the
 map, the relation, the lemmas of one instruction) and
 lendlock_abs_step.lean (the cases and the theorem); proofs only, no
