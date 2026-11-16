@@ -6316,6 +6316,122 @@ and this paragraph's.
 (n2b, kernel half, larger model; n2a's first grain, the owner's question of 2026-11-16; taken, 2026-11-16)
 (n2b, netd half, smaller model; n2a's first grain; taken, 2026-11-16)
 (n2f, larger model; n2a's cut, the owner's word of 2026-11-16; taken, 2026-11-16)
+n2f, the design before the building, 2026-11-16 (no kernel change in
+this commit). The owner's word: "AF_UNIX in-kernel." Cut 1 is the
+pair: socketpair of SOCK_STREAM, SOCK_SEQPACKET and SOCK_DGRAM, the
+descriptor's calls on it, shutdown, sendmsg and recvmsg with
+SCM_RIGHTS, the options the survey's programs read. Cut 2, after
+n2b's socket arm is on main: abstract names. Paths wait on a
+writable filesystem.
+The buffer. files/pipe.c's program is used as it is, not written
+again and not edited: a socket of a pair holds end files that
+pipe_create made, and a pipe carries each direction. A stream's
+bytes are a pipe's bytes, so the ring, the blocking, end of file,
+EPIPE and the wakeups are pipe.lean's own theorems of the same text
+(pipe_bytes, pipe_wakeup, pipe_safe, pipe_bound, pipe_tso). A
+message (a datagram, a seqpacket record, a stream's SCM_RIGHTS) is a
+record in a pipe: eight bytes, the address of a message object the
+sender made and the receiver frees, so the order and "each once" of
+messages are pipe_bytes' of those eight bytes (a write of eight is
+at most PIPE_BUF and goes in whole; every read asks for eight, so
+the ring's length is a multiple of eight and a read gets a whole
+record). The ring does not fit a stream's rights by itself: a pipe
+keeps no position, and a right is delivered with a byte of its own
+message. So a stream direction is two pipes, the bytes and the
+control records, each record carrying the stream offset of its
+message's first byte and its length; the direction counts the bytes
+sent and received (two words, counted by fetch-and-add), and a
+receive takes the records whose first byte it has read. Exact for
+callers one at a time; with several senders or several receivers on
+one end at once a right may arrive a read early or late (the
+reference kernel orders them under a mutex), never twice and never
+lost.
+Bounds, symbolic: a direction holds at most PIPE_SIZE bytes of
+stream, or UNIX_QUEUE_MAX = PIPE_SIZE / 8 messages of at most
+UNIX_MSG_MAX bytes and SCM_MAX_FD (253, the reference kernel's)
+files each. A sender at the bound sleeps in pipe_write or answers
+EAGAIN, as a pipe's writer. A pair's memory is its pipes' frames and
+its messages; all of it is given back by the two closes
+(MEM_GETFRAMES in the judge).
+The ends' lifetime. shutdown ends a direction while another thread
+may be inside a read or a write on it, and pipe.c requires its
+caller to hold an end. So a socket does not call pipe_end_release:
+it holds the end *files*, named by words of the socket under the
+socket file's own position lock (class file; the file is a stream
+file, whose position lock the core never takes), an operation takes
+its reference under that lock (file_get of a file a word under the
+lock names: fd.lean's get_live in small) and puts it after, and
+shutdown and the socket's release take the word away and put. The
+end is released, and the peer woken, by vnode.c's file_put at zero,
+after the last operation inside it has left.
+A descriptor in flight, which is the hard part. Read: a file's count
+is proved to be the slots naming it plus the references the CPUs
+hold (fd_inv.lean's open_file_count, with freed_unnamed: freed
+exactly when the last goes), and vnode_inv.lean's file_count keeps
+the descriptors' share as a number. A reference in a queued message
+is neither a slot nor a CPU's. What this kernel does: a message's
+passed files sit in cells, a word each, written and emptied only by
+the emitted files/flight.c (new, from files/flight.lean): park is a
+compare-and-swap of an empty cell for the file, take an exchange for
+empty, drop a take and a file_put. Proved there, for any number of
+CPUs, with file_put as fd.lean has it: a file's count is the
+references kept elsewhere plus the cells naming it plus the
+references the CPUs hold; at count zero no cell names it; a cell's
+file is not freed; a take empties the cell, so a reference parked is
+taken once. "In flight" is then one more counted holder, by a
+theorem of the text that moves it. Not proved: one program with
+fd.lean's and this module's instructions (the join files/vcount.lean
+is for vnodes); the two meet at file_get and file_put, each taking
+the other's holders as references kept elsewhere.
+When an unreceived message's files are released: at the receiver's
+recvmsg (installed, or put where the control buffer is short or
+absent); at the receiver's close, which reads its record pipes dry
+before it lets its ends go; and, for a record a sender slipped in
+between that drain and the end's release, when the pipe is freed
+(pipe_free walks the ring's whole records), which is at the sender's
+close at the latest. The reference kernel purges at the receiver's
+close in every case; the difference is that one race, and it leaks
+nothing.
+Cycles. The reference kernel lets a socket travel in a socket's
+queue and collects the garbage (net/unix/garbage.c). Three ways were
+weighed. (a) Refuse an AF_UNIX socket as SCM_RIGHTS payload. Then no
+in-flight reference reaches a socket: the kinds of file here that
+hold a file reference are none (an epoll keeps descriptors and
+serials, not files; a pipe, an eventfd, a FUSE connection and a
+frame device keep none), so a message's files keep no socket alive,
+every pair is released by its last descriptors, and its release
+frees its messages. No collector, no depth to count; sound by the
+count theorem alone. (b) A bounded nesting depth: sound only with
+the depth tracked through every passed socket's queue, and depth one
+already makes a cycle (two sockets each queued in the other). (c) A
+collector: the reference kernel's, a graph walk under a global lock
+against every send and receive; the largest proof of the three and
+no survey program needs it. Recommended and taken: (a). Who passes a
+socket: none of the survey's programs (go-fuse's fusermount passes
+/dev/fuse; t_unixfd a pipe's end; syslog none); programs that do
+(systemd's socket activation by a manager, some ssh-agent
+forwarding, D-Bus) meet ETOOMANYREFS, the reference kernel's own
+error for a socket nested too deep or too many in flight, here at
+depth zero. Written in syscall/ABI.md. What (a) does not do: pass a
+listening or connected local socket to another process; when wanted,
+it is (c), on flight.lean's cells.
+Wakeups. Readers and writers: pipe_wakeup.lean's, of the pipes.
+poll and epoll: a socket's poll is its pipes' poll answers composed,
+and its gen the sum of the wait words the pipes count up before
+poll_notify, so epoll_wake.lean's hypothesis (gen counted up before
+the notify at every event that can make poll answer more) is
+pipe_prims.h's pipe_wake, as for a pipe's end.
+The calls. syscall/dispatch.lean gains arms after its last:
+socketpair (pipe2's shape: reserve, copy out, commit or give back),
+shutdown, sendto and recvfrom with no address, sendmsg and recvmsg
+(the msghdr through the scratch area, the iovecs by writev's and
+readv's statements at new sites, the control bytes in chunks),
+getsockopt and setsockopt. socket, bind, listen, accept, connect,
+getsockname and getpeername are n2b's and cut 2's.
+Trusted, to be read: files/unix_glue.c (the pair's making, the
+socket's file_ops, a message's bytes, the control message's
+decoding and encoding, the options) and files/sockcall.c (the calls'
+bodies), each with its line in arch/x86_64/INVARIANTS.md.
 (m1, smaller model; cut 2026-11-16 on n1k2's finding; taken, 2026-11-16)
 m1 done, 2026-11-16 (8b021d0, and the commit after it for this
 paragraph; its gate on the tree it was done on: make with no
