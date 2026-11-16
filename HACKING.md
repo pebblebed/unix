@@ -612,6 +612,10 @@ their lines here say: "Slow step theorems", below):
     concurrency/lendlock_flag    ~10  (a second layer on the view: ten
                                        clauses, their carry a Bool by
                                        hand and one table, 24 cases)
+    concurrency/lendlock_level   ~10  (a layer of twenty clauses with a
+                                       frame under the chain lock: 295
+                                       of 351 by one table, 56 cases,
+                                       most one line; 30 cloud seconds)
     concurrency/lend_walk2_step  ~3   (259 instructions in eight
                                        windows, the first family's
                                        cases carried by a pc map)
@@ -2719,6 +2723,17 @@ Lean
   `∃` in one arm fails with an application type mismatch whose atoms
   name `Exists.choose`: `clear` the hypothesis once what it gives is
   had (concurrency/lendlock_cand.lean, `cand_slow`).
+- A `simpa ... using hf` in a `first` alternative that meets a goal
+  `simp` closes without `hf` does not fail: the linter's word ("simp
+  already closes the goal", an error under warningAsError) is logged
+  at the macro's call and the alternative counts as taken, so the
+  build fails with nothing to say which alternative it was. Put the
+  alternative that is `simp` alone, with `done`, ahead of every one
+  that carries a hypothesis (concurrency/lendlock_level.lean, `lk`).
+  And `lean FILE` refuses a file outside the package's directory
+  ("must be contained in root directory"): a scratch copy of a
+  module tried beside a running `make` is a file in the tree, or is
+  compiled with `--root`.
 - A clause that holds at every pc and is a disjunction (a permission
   code is "below five and not three, or eight") is in every goal's
   context, and each closer's `omega` cases on it: three such clauses

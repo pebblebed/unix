@@ -82,6 +82,21 @@
 # `xAbove` from 81, `l2Above` from 159. Not made to fail there:
 # `ownerPinned` to 163 (the owner would have to leave between the
 # walker's drop of the chain and its next instruction).
+# Also with `inv`, by pc, the levels (`Y:`; concurrency/
+# lendlock_level.lean): every clause of `LevCpu` (the scans' loop
+# invariants in the `on` and `tpri` words, what a lend leaves in the
+# record, the pop's thread), `Lev` with its two windows, and that 105
+# and 312 are not reached. Run before they were proved: `20 n=4 inv`
+# and `20 n=4 deep inv` pass (2026-11-16). Made to fail with
+# `mut=NAME`, each on `12 n=4 deep inv stall=0.02`: `win78` (the
+# blocker's window from 79), `win134` (the walker's to 133), `raised`
+# (the raised window from 214), `queued` (a thread counted from 77),
+# `okT` (128 whatever `ok` says), `popB` (to 280); and `inhNone` (at
+# 133, the record read as lending) on `12 n=4 inv`. Not made to
+# fail: `win90` (the window of a walker at a lock not its own, to 89:
+# at 88 to 90 the record lends to nobody, so the clause is empty
+# there and the window is kept as the family has it) and `scanned`
+# (to 153: nothing is written between 152 and 153).
 # With `view`, at every step: the queue's words and each CPU's
 # tracked locals are those of a state of concurrency/turnstile2.lean's
 # program run beside the listing, two agents to a CPU (`V:`;
@@ -108,8 +123,8 @@
 # and `20 n=4 deep order stall=0.02` pass (2026-11-16).
 # From the repository root:
 #   python3 concurrency/lendlock_sim.py [runs] [n=4] [steps=N]
-#       [seed=N] [stall=P] [deep] [inv] [view] [order] [countmore |
-#       noreturn | nocount | nowaive | fifo]
+#       [seed=N] [stall=P] [deep] [inv] [view] [order] [mut=NAME]
+#       [countmore | noreturn | nocount | nowaive | fifo]
 # The variants edit the program after it is read; each line is with
 # `60 n=4` (2026-11-15):
 #   countmore  the wake's last instruction (more = 1 while the record
@@ -488,6 +503,68 @@ def check_cand(s, n):
         if len(held) > 2: return f'twoChains: cpu {k} pc {pc} holds {held}'
     return None
 
+LVMUT = [o[4:] for o in OPTS if o.startswith('mut=')]
+
+def lending_win(c, b):
+    pc, L = c['pc'], c['l']
+    lo = 79 if 'win78' in LVMUT else 78
+    hi = 133 if 'win134' in LVMUT else 134
+    if lo <= pc <= 81 and L.get('l', 0) == b: return True
+    return (82 <= pc <= hi and L.get('x', 0) == b and
+            (L.get('x', 0) == L.get('l', 0) or pc <= (89 if 'win90' in LVMUT else 90) or 95 <= pc))
+
+def raised_win(c, b):
+    lo = 214 if 'raised' in LVMUT else 213
+    return lo <= c['pc'] <= 214 and c['l'].get('l2', 0) == b
+
+def check_level(s, n):
+    """The levels (concurrency/lendlock_level.lean), by pc: the scans'
+    loop invariants in the `on` and `tpri` words, what a lend leaves
+    in the record, the clause `Lev` with its two windows, and the pop."""
+    g = s['g']; cpus = s['cpu']
+    G = lambda nm, i: g.get((nm, i), 0)
+    def sc(b, p):
+        return all(p <= G('tpri', w) for (nm, w), x in g.items() if nm == 'on' and x == b)
+    for k, c in enumerate(cpus):
+        pc, l = c['pc'], c['l']
+        L = lambda x: l.get(x, 0)
+        x, ll, p, q = L('x'), L('l'), L('p'), L('q')
+        bad = lambda nm: f'{nm}: cpu {k} pc {pc}'
+        if 96 <= pc <= 107 and L('tq') != G('lts', x): return bad('tqW')
+        if (100 <= pc <= 103 or pc == 107) and not sc(x, q): return bad('scanQ')
+        if pc == 106 and not sc(x, q + 1): return bad('scanQ1')
+        if pc == 102 and L('h') == 0 and not sc(x, q + 1): return bad('hZ')
+        if (pc == 97 or pc == 104 or 108 <= pc <= (153 if 'scanned' in LVMUT else 152)) and not sc(x, p): return bad('scanned')
+        if ((pc in (86, 87) and L('o') == 0) or 88 <= pc <= 90 or (91 <= pc <= 93 and x == ll) or pc == 131
+                or ('inhNone' in LVMUT and (91 <= pc <= 93 or pc == 133))) and G('inh', x) != 0:
+            return bad('inhNone')
+        if pc == 121 and L('e') != G('tepri', x): return bad('eRd')
+        if pc == 113 and L('ok') != 0: return bad('okZ')
+        if (118 <= pc <= 119 or 124 <= pc <= 127 or (pc == 128 and L('ok') != 0)
+                or ('okT' in LVMUT and pc == 128)) and not G('tepri', x) <= p:
+            return bad('okT')
+        if pc == 130 and L('i') != G('inh', x): return bad('iW')
+        if pc == 147 and not G('tepri', x) <= p: return bad('tepP')
+        if pc == 214 and (x != L('l2') or x == ll): return bad('xL2')
+        if pc in (105, 312): return bad('dead')
+        if 303 <= pc <= 314 and L('tq') != G('lts', ll): return bad('tqR')
+        if (307 <= pc <= 310 or pc == 314) and not sc(ll, q): return bad('scanRq')
+        if pc == 313 and not sc(ll, q + 1): return bad('scanR1')
+        if pc == 309 and L('h') == 0 and not sc(ll, q + 1): return bad('hZR')
+        if (pc == 304 or pc == 311 or 315 <= pc <= 329) and not sc(ll, p): return bad('scannedR')
+        if pc == 324 and not G('tepri', ll) <= p: return bad('tepR')
+        if (pc == 265 and L('t') != 0) or 269 <= pc <= (280 if 'popB' in LVMUT else 279):
+            t = L('t')
+            if G('on', t) != ll or not sc(ll, G('tpri', t)): return bad('popB')
+    for b in range(1, NLOCKS + 1):
+        if G('inh', b) == 0: continue
+        if any(lending_win(c, b) or raised_win(c, b) for c in cpus): continue
+        lo = 77 if 'queued' in LVMUT else 78
+        for k, c in enumerate(cpus):
+            if G('on', k + 1) == b and lo <= c['pc'] <= 223 and not G('tepri', b) <= G('tpri', k + 1):
+                return f'Lev: lock {b} lends {G("tepri", b)}, thread {k + 1} at {G("tpri", k + 1)}, pc {c["pc"]}'
+    return None
+
 def check(s, n, stats):
     g = s['g']; cpus = s['cpu']
     if INVCL is not None:
@@ -497,6 +574,8 @@ def check(s, n, stats):
         if bad: raise Bad('Z: ' + bad)
         bad = check_cand(s, n)
         if bad: raise Bad('K: ' + bad)
+        bad = check_level(s, n)
+        if bad: raise Bad('Y: ' + bad)
     busy = set()
     for c in cpus: busy.update(c['held'])
     rel = set(c['clearing'] for c in cpus if c['clearing'])

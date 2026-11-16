@@ -179,9 +179,24 @@ set: it goes to the chain and gives back), lock_order (a CPU waits
 for a chain lock only while every chain lock it holds has a lower
 index), two_chains_ascend (of two held, the lower is the CPU's own
 lock's), hop_bound and hop_ascends (a walk stands at or above its
-own lock and moves only upward). Checked on that
+own lock and moves only upward).
+And the levels (PLAN.md, "G8e"; concurrency/lendlock_level.lean; the
+same bound): level_covers (a record that lends, lends at least the
+level of every thread enrolled on its lock and past its store of
+its level, except while a CPU is in one of two windows for the lock,
+both inside the lock's chain section: a blocker from its store of
+its level to its walk's start, or a walker that stands at the lock
+and has not finished lending there; a walker that has raised a
+sleeper of the lock and does not yet stand at it), level_quiet (so
+of every lock whose chain no CPU holds), pop_takes_best (the thread
+a release pops, from the end of the pop's scan to its clear of the
+thread's `on` word, is enrolled on the lock at a level at least as
+good as every thread's enrolled on it), walk_scanned and
+release_scanned (the level a walk or a release is about to lend is
+at least as good as the level of every thread enrolled on the lock).
+Checked on that
 program's executions only (concurrency/lendlock_sim.py): the walk's
-statements (the levels, the cover, the counts). The lock's chain,
+other statements (the cover, the counts). The lock's chain,
 chosen by its class and within the
 class by its address, names the sleepq lock that guards its
 turnstile (PLAN.md, "Wait queues"); chain indexes ascend with the
