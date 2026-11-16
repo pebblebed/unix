@@ -11371,7 +11371,7 @@ Commits: 647eca8 (taken), ee112ed (the five modules), 1ef54ff
 (G8g, larger model; after G8f) lendlock_lends.lean: lent_queued
 G8g taken, 2026-11-16
 (lend_walk2_lends).
-G8g DONE, 2026-11-16 (COMMIT): the walk's hop, proofs only, the
+G8g DONE, 2026-11-16 (87ba288): the walk's hop, proofs only, the
 listing unchanged and no emitted byte. One new module, concurrency/
 lendlock_lends.lean, each theorem of `Reach prog (init n) s` with
 `hn : n + n ≤ 8` (the view's bound), on `vinv_reach`, `finv_reach`,
@@ -11467,6 +11467,10 @@ The gate, whole, on the tree rebased over the day's landings up to
 ec2d762 (X12b's switch among them), the module built by lake from
 nothing: `make` with no warning and 74 "matches" lines, test/boot
 PASS (175 checks), test/diff PASS (27 lines agree).
+After the last rebase (two lines of PLAN.md incoming, no Lean and
+no C): pushed as gated. Commits: the taken line's, 87ba288 (the
+module, the simulator's `P:`, this entry and the section below), and
+this line's.
 WHAT SWITCHING LENDING ON NEEDS (G8g's second part, 2026-11-16; for
 the session that does it. Nothing is switched here: when lending
 goes back into the kernel is the owner's.)
