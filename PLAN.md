@@ -8061,10 +8061,9 @@ for a leave inside a flush, and v7b's masked window read again.
 xcall's program is not to change: a yield in its wait would serve
 an emulator only.
 (m5b, larger model; cut by m5, the owner's word of 2026-11-16; taken, 2026-11-16)
-m5b done, 2026-11-16 (the commits named at this paragraph's end;
-its gate on the tree as pushed: make with no warning and every
-"matches" line, the boot test PASS with its new case, the
-differential test PASS with t_fixed in its list).
+m5b done, 2026-11-16 (b60ea42 the change, b3e5ce9 this paragraph;
+its gate, whole three times and then by the rule after a rebase,
+is at the paragraph's end).
 The first touch of private anonymous memory makes no cross-call. An
 untouched page is an entry the hardware finds not present, so no
 CPU can have cached it, and its first touch replaces the entry with
@@ -8287,6 +8286,21 @@ copy with no frame is EFAULT. Tables are still taken at the call.
 MAP_FIXED to PROT_NONE over mapped pages is an unmap and a
 reservation, two steps, both of which fault a toucher as PROT_NONE
 would. The pipe's EFAULT, above.
+Commits: b60ea42 (the change, its judges, the proofs, the axiom
+lines), b3e5ce9 (this paragraph), and those after for it. The gate
+as it was run: whole three times, on the tree first done and after
+each of two rebases (onto v7c's switch programs and t2, then onto
+v7f): make with no warning and 75 "matches" lines each time, the
+boot test PASS, the differential test PASS, 30, 30 and 31
+programs, each on its first run. Main moved under each. After
+three more rebases, `make` whole twice more (77 "matches" lines,
+no warning; the second over G8n's adaptive.lean), then by
+HACKING.md's rule after a rebase: the roots check, the Lean modules
+changed on both sides rebuilt (syscall/ucopy_sites.lean), the C
+built, and this grain's judges (t_anon, t_fixed, t_dontneed,
+t_gotimers, t_mmap in test/diff; the boot test's t_touch case),
+all passing, on the tree pushed but for two commits of documents
+and test/sched that came in last.
 (p2, smaller model; cut 2026-11-16 on m5b's finding: a faulting read consumes the pipe's bytes; taken, 2026-11-16)
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
