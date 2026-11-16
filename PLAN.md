@@ -6315,6 +6315,24 @@ grain: this kernel panics at boot on an image with no /etc/motd
 and this paragraph's.
 (n2b, kernel half, larger model; n2a's first grain, the owner's question of 2026-11-16; taken, 2026-11-16)
 (n2b, netd half, smaller model; n2a's first grain; taken, 2026-11-16)
+n2b netd half, checkpoint 1, 2026-11-16. In: user/go/netd/
+netsock.go, the server of doc/netsock.md 1.0 (INIT, SOCKET, CONNECT,
+GETSOCKOPT SO_ERROR, SEND, RECV, SHUTDOWN, CLOSE on gVisor's
+tcpip.Endpoint, every request answered at once, NOTIFY_READY from
+each endpoint's waiter queue, ENOSYS for 9 to 16); route.go, the
+owner's rule as one function (chooseNetwork) with its test; one
+policy function (allow, everything allowed, refusals logged); the
+outer stack gains TCP, a loopback NIC and bounded TCP buffers;
+nebula.patch grows by Service.Stack (12 lines: the inner stack's
+endpoints, for overlay connects); go test: netsock against a fake
+device (a SOCK_SEQPACKET pair), every opcode, the notification
+order and sequence numbers, a flood, a restart, the policy's
+refusal. test/netd/run.sh: ninit (replacing refinit) starts netd
+and runs busybox wget and nc (test/netd/bbnet.sh's busybox) once
+socket(2) is served; on the reference kernel (its own stack on a
+second NIC) every check ok, PASS, kept in build/netd-probes.linux.
+Next: this kernel's run, which can pass only once the kernel half
+lands socket and connect; until then its probes wait and fail.
 (n2f, larger model; n2a's cut, the owner's word of 2026-11-16; taken, 2026-11-16)
 n2f, the design before the building, 2026-11-16 (no kernel change in
 this commit). The owner's word: "AF_UNIX in-kernel." Cut 1 is the

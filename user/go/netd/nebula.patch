@@ -69,6 +69,22 @@ diff -ruN a/nicfinder/nicfinder.go b/nicfinder/nicfinder.go
  // allowName asks filter about an interface name and traces the answer.
  func allowName(ctx context.Context, l *slog.Logger, filter Filter, name string) bool {
  	allow := filter.AllowName(name)
+diff -ruN a/service/service.go b/service/service.go
+--- a/service/service.go
++++ b/service/service.go
+@@ -328,6 +328,12 @@
+ 	return l, nil
+ }
+ 
++// Stack is the overlay's netstack, for a caller that needs its endpoints
++// (tcpip.Endpoint, with their waiter queues) rather than a net.Conn.
++func (s *Service) Stack() *stack.Stack {
++	return s.ipstack
++}
++
+ // Wait blocks until the service has fully stopped, either via Close or a fatal
+ // error, and returns the first fatal error if there was one.
+ func (s *Service) Wait() error {
 diff -ruN a/udp/conn.go b/udp/conn.go
 --- a/udp/conn.go
 +++ b/udp/conn.go

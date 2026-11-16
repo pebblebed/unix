@@ -30,7 +30,19 @@
 #   10.0.2.2:DNS_PORT (-dns in netd.conf; QEMU's own DNS serves no
 #   name, it forwards to the host's resolver);
 #   a renewal: netd keeps QEMU's lease of a day as one of 20 s
-#   (-dhcp-lease), so it renews with 10.0.2.2 at 10 s, unicast.
+#   (-dhcp-lease), so it renews with 10.0.2.2 at 10 s, unicast;
+# and n2b's, the kernel's sockets served by netd (doc/netsock.md):
+#   netd's unit tests (go test: netsock.go against a fake device,
+#   route.go's rule);
+#   busybox wget -q -O - of the host's page by address (http.server
+#   on the host's 127.0.0.1:8080, the guest's 10.0.2.2:8080), and
+#   busybox nc of a line from the host's 127.0.0.1:7002, each run by
+#   ninit (the guest's init, which starts netd), output and exit
+#   status compared with the page and the line, and with the
+#   reference kernel's run (its own stack, on a second NIC) when
+#   build/netd-probes.linux holds one (run.sh -linux writes it);
+#   this kernel only: nc of the host's overlay line (192.168.100.1:
+#   7001), a socket that route.go sends to Nebula's inside.
 # NETD_STATIC=1 gives netd the address instead (-addr, -gw): the
 # lease's and the renewal's checks become the static address's.
 # The guest reaches the host through QEMU's user network: netd sends
@@ -43,7 +55,8 @@
 #   test/netd/run.sh build/kernel.bin          this kernel
 #   test/netd/run.sh -linux [VMLINUZ]          the reference kernel,
 #       with an AF_PACKET socket on its virtio-net eth0 standing in
-#       for /dev/net0 (test/netd/refinit loads the driver's modules)
+#       for /dev/net0 (test/netd/ninit loads the driver's modules),
+#       and the probes on a second NIC of the reference kernel's own
 # NETD_KEEP=dir keeps the logs there; HOST_LOG_LEVEL=debug, the host's.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -66,6 +79,10 @@ guest_port=7000                 # netd serves its line here
 host_line_port=7001             # serve.py serves the host's line here
 guest_line="hello from the guest"
 host_line="hello from the host"
+under_line_port=7002            # serve.py's underlay line, on the host's loopback
+under_line="hello from the underlay"
+http_port=8080                  # http.server's page, on the host's loopback
+page="a page from the host, through netd"
 b=$root/build/netd-judge
 rm -rf "$b"
 mkdir -p "$b/bin" "$b/etc"
@@ -77,7 +94,11 @@ export GOTOOLCHAIN=${GOTOOLCHAIN:-go1.27.4} CGO_ENABLED=0
     github.com/slackhq/nebula/cmd/nebula@v1.12.0 \
     github.com/slackhq/nebula/cmd/nebula-cert@v1.12.0)
 
-# The DHCP client's tests, on the host (dhcp_test.go): needs the
+(cd "$here/ninit" && go build -trimpath -o "$b/bin/ninit" .)
+"$here/bbnet.sh" "$root/build/bbnet/busybox"
+
+# The DHCP client's tests and netsock.go's (dhcp_test.go,
+# netsock_test.go, route_test.go), on the host: they need the
 # patched Nebula build.sh just made, as the build does.
 if (cd "$root/user/go/netd" && go test -count=1 .) > "$b/gotest.log" 2>&1; then gotest=0; else gotest=1; fi
 
@@ -123,31 +144,41 @@ fetch $host_ip:$host_line_port
 EOF
 [ "$static" = 1 ] && printf 'addr 10.0.2.15/24\ngw 10.0.2.2\n' >> "$b/etc/netd.conf"
 
-# The image: netd as init, its files under /etc/netd. Not the gate's.
-init=/bin/netd
+# The probes ninit runs once netd serves sockets: NAME APPLET ARG...
+{
+    echo "wget wget -q -O - http://10.0.2.2:$http_port/index.txt"
+    echo "nc nc 10.0.2.2 $under_line_port"
+    [ $ref = 1 ] || echo "nc-overlay nc $host_ip $host_line_port"
+} > "$b/etc/probes"
+mkdir -p "$b/www"
+echo "$page" > "$b/www/index.txt"
+
+# The image: ninit as init, which starts netd; netd's files under
+# /etc/netd. Not the gate's.
+init=/bin/ninit
 {
     echo "dir  bin 755"
+    echo "file bin/ninit 755 $b/bin/ninit"
     echo "file bin/netd 755 $b/bin/netd"
+    echo "file bin/busybox 755 $root/build/bbnet/busybox"
     echo "dir  dev 755"
     echo "chr  dev/console 600 5 1"
     echo "chr  dev/null 666 1 3"
     echo "chr  dev/net0 600 10 0"
+    echo "chr  dev/netsock 600 10 230"
     echo "dir  etc 755"
     echo "dir  etc/netd 755"
-    for f in netd.conf nebula.yml ca.crt guest.crt guest.key; do
+    for f in netd.conf nebula.yml ca.crt guest.crt guest.key probes; do
         echo "file etc/netd/$f 600 $b/etc/$f"
     done
     if [ $ref = 1 ]; then
         # The reference kernel: its virtio-net driver is modules (Alpine's
-        # linux-virt), loaded by refinit, which then runs netd on eth0.
+        # linux-virt), loaded by ninit, which then runs netd on one NIC.
         mods=$(python3 -I "$here/refmods.py" "$b/mods" "$kernel")
-        (cd "$here/refinit" && go build -trimpath -o "$b/bin/refinit" .)
-        echo "file bin/refinit 755 $b/bin/refinit"
         echo "dir  lib 755"
         for m in $mods; do echo "file lib/$(basename "$m") 644 $m"; done
     fi
 } > "$b/manifest"
-[ $ref = 1 ] && init=/bin/refinit
 python3 -I "$root/tools/mkinitrd.py" "$b/manifest" "$b/netd.cpio"
 
 # The host's node and line.
@@ -163,6 +194,10 @@ python3 -I "$here/serve.py" "$host_ip" "$host_line_port" "$host_line" > "$b/serv
 pids="$pids $!"
 python3 -I "$here/dns.py" "$DNS_PORT" "$lh_name" 10.0.2.2 > "$b/dns.log" 2>&1 &
 pids="$pids $!"
+python3 -I "$here/serve.py" 127.0.0.1 "$under_line_port" "$under_line" > "$b/serve-under.log" 2>&1 &
+pids="$pids $!"
+python3 -I -m http.server -b 127.0.0.1 -d "$b/www" "$http_port" > "$b/http.log" 2>&1 &
+pids="$pids $!"
 # The certificates' notBefore is their making, to the second; the
 # guest reads a clock of whole seconds. Let a second pass.
 sleep 2
@@ -174,8 +209,13 @@ else
     append="init=$init"
 fi
 serial=$b/guest.log
+# The reference kernel's own NIC, for its probes (ninit knows it by
+# its MAC): a second user network, with the same host behind 10.0.2.2.
+own_nic=
+[ $ref = 1 ] && own_nic="-netdev user,id=n1,ipv6=off -device virtio-net-pci,addr=5,netdev=n1,mac=52:54:00:12:34:99"
+# shellcheck disable=SC2086
 qemu-system-x86_64 -cpu max -smp 4 -m 512M \
-    -netdev user,id=n0,ipv6=off -device virtio-net-pci,addr=4,netdev=n0 \
+    -netdev user,id=n0,ipv6=off -device virtio-net-pci,addr=4,netdev=n0 $own_nic \
     -kernel "$kernel" -initrd "$b/netd.cpio" -append "$append" \
     -serial "file:$serial" -monitor none -display none -no-reboot > "$b/qemu.log" 2>&1 &
 pids="$pids $!"
@@ -266,9 +306,46 @@ else
     fail "the lighthouse has the guest's own address" "$(tr '\n' ' ' < "$b/addrmap.log" | head -c 300)"
 fi
 if [ $gotest = 0 ]; then
-    ok "the DHCP client's tests: $(tail -n 1 "$b/gotest.log")"
+    ok "the DHCP client's and netsock's tests: $(tail -n 1 "$b/gotest.log")"
 else
-    fail "the DHCP client's tests" "$(tail -n 5 "$b/gotest.log" | tr '\n' ' ')"
+    fail "the DHCP client's and netsock's tests" "$(tail -n 5 "$b/gotest.log" | tr '\n' ' ')"
+fi
+# n2b: the probes, through netd on this kernel, through its own stack
+# on the reference kernel. probe NAME prints what ninit printed of it.
+# (The reference kernel's console ends its lines with CR LF.)
+probe() { tr -d '\r' < "$serial" | grep "^ninit: $1 \(out|\|err|\|exit \|killed \)" || true; }
+if wait_for "$serial" "^ninit: probes done" 240; then
+    grep "^ninit: \(sockets\|socket:\|no sockets\)" "$serial" | head -n 3 | sed 's/^/netd: /'
+    for name in wget nc nc-overlay; do
+        grep -q "^$name " "$b/etc/probes" || continue
+        case $name in
+        wget) want="ninit: wget out| \"$page\\n\"" ;;
+        nc) want="ninit: nc out| \"$under_line\\n\"" ;;
+        nc-overlay) want="ninit: nc-overlay out| \"$host_line\\n\"" ;;
+        esac
+        got=$(probe $name)
+        if [ "$got" = "$(printf '%s\nninit: %s exit 0' "$want" "$name")" ]; then
+            ok "probe $name: $(printf "%s\n" "$got" | head -n 1 | sed 's/^ninit: [^|]*| //'), exit 0"
+        else
+            fail "probe $name" "$(printf "%s\n" "$got" | tr '\n' ' ' | head -c 300)"
+        fi
+    done
+    { probe wget; probe nc; } > "$b/probes.out"
+    keep=$root/build/netd-probes.linux
+    if [ $ref = 1 ]; then
+        cp "$b/probes.out" "$keep"
+        echo "netd: the reference kernel's probes kept in build/netd-probes.linux"
+    elif [ -f "$keep" ]; then
+        if cmp -s "$keep" "$b/probes.out"; then
+            ok "wget and nc as on the reference kernel (build/netd-probes.linux)"
+        else
+            fail "wget and nc as on the reference kernel" "$(diff "$keep" "$b/probes.out" | tr '\n' ' ' | head -c 300)"
+        fi
+    else
+        echo "netd: no reference run kept (run.sh -linux writes build/netd-probes.linux)"
+    fi
+else
+    fail "the probes" "$(grep '^ninit' "$serial" | tail -n 3 | tr '\n' ' ')"
 fi
 if [ "$static" = 1 ]; then
     if grep -q "^netd: dhcp" "$serial"; then fail "no DHCP with a static address"; else ok "no DHCP with a static address"; fi

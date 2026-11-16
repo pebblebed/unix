@@ -1,0 +1,123 @@
+// Copyright 2026 Pebblebed Management Company, LLC.
+
+// Which network a socket reaches (doc/sock-survey.md, 4 (3); the
+// owner's word of 2026-11-16: "Underlay by explicit address, overlay
+// by default"). netd has two stacks: the underlay, the outer stack on
+// the wire with the DHCP lease (and the loopback NIC), unauthenticated;
+// and the overlay, Nebula's inside, whose peers are who the CA says.
+// The rule, applied in this order:
+//
+//  1. SO_BINDTODEVICE names one: "eth0" the underlay, "nebula1" the
+//     overlay; any other name is ENODEV. A bound local address must
+//     then be that network's (EADDRNOTAVAIL).
+//  2. A local address bound explicitly picks the network that holds
+//     it: the overlay's own address the overlay, an underlay address
+//     or a loopback one the underlay; any other is EADDRNOTAVAIL.
+//  3. A listener (or a bind) on INADDR_ANY, or on no address, is the
+//     overlay's only: nothing is served on the unauthenticated
+//     underlay unless a program names it by 1 or 2.
+//  4. An outbound connect goes by its destination: inside the
+//     overlay's network to the overlay, anything else (the internet,
+//     the local segment, loopback) to the underlay.
+//
+// chooseNetwork is the whole decision; the server applies it at the
+// first connect (or, from n2e, bind) of a socket, which is when the
+// socket's endpoint is made on the chosen stack.
+package main
+
+import (
+	"net/netip"
+	"syscall"
+)
+
+type netKind int
+
+const (
+	netUnder netKind = iota
+	netOver
+)
+
+// The names SO_BINDTODEVICE takes (doc/sock-survey.md, (c)).
+const (
+	underlayDev = "eth0"
+	overlayDev  = "nebula1"
+)
+
+func (k netKind) String() string {
+	if k == netOver {
+		return overlayDev
+	}
+	return underlayDev
+}
+
+// routeView is what the decision reads of the two networks now.
+type routeView struct {
+	overlay  netip.Prefix // the node's overlay address and its network; invalid while Nebula is down
+	underlay []netip.Addr // the underlay's own addresses (the lease's), loopback aside
+}
+
+// routeReq is one socket's question.
+type routeReq struct {
+	listen bool       // a listener or a bind; false: a connect
+	device string     // SO_BINDTODEVICE's name, "" for none
+	local  netip.Addr // the bound local address: invalid for none, 0.0.0.0 for any
+	remote netip.Addr // a connect's destination
+}
+
+func (v routeView) holds(k netKind, a netip.Addr) bool {
+	if k == netOver {
+		return v.overlay.IsValid() && a == v.overlay.Addr()
+	}
+	if a.IsLoopback() {
+		return true
+	}
+	for _, u := range v.underlay {
+		if u == a {
+			return true
+		}
+	}
+	return false
+}
+
+// chooseNetwork answers which network the socket of r reaches, or
+// the errno that refuses it.
+func chooseNetwork(v routeView, r routeReq) (netKind, syscall.Errno) {
+	explicit := r.local.IsValid() && !r.local.IsUnspecified()
+	if r.device != "" {
+		var k netKind
+		switch r.device {
+		case underlayDev:
+			k = netUnder
+		case overlayDev:
+			if !v.overlay.IsValid() {
+				return 0, syscall.ENODEV
+			}
+			k = netOver
+		default:
+			return 0, syscall.ENODEV
+		}
+		if explicit && !v.holds(k, r.local) {
+			return 0, syscall.EADDRNOTAVAIL
+		}
+		return k, 0
+	}
+	if explicit {
+		switch {
+		case v.holds(netOver, r.local):
+			return netOver, 0
+		case v.holds(netUnder, r.local):
+			return netUnder, 0
+		}
+		return 0, syscall.EADDRNOTAVAIL
+	}
+	if r.listen {
+		if !v.overlay.IsValid() {
+			return 0, syscall.EADDRNOTAVAIL
+		}
+		return netOver, 0
+	}
+	if v.overlay.IsValid() && v.overlay.Masked().Contains(r.remote) {
+		return netOver, 0
+	}
+	return netUnder, 0
+}

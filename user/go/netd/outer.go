@@ -1,11 +1,12 @@
 // Copyright 2026 Pebblebed Management Company, LLC.
 
-// The outer stack: one gVisor netstack whose only NIC is the frame
-// device, with an IPv4 address and a default route through the
-// gateway, from a DHCP lease (dhcp.go) or given. ARP and ICMP echo
-// replies are the stack's own. This is the underlay Nebula's UDP
-// runs on (udpconn.go), and the path of the resolver's queries
-// (dns.go).
+// The outer stack: one gVisor netstack on the frame device, with an
+// IPv4 address and a default route through the gateway, from a DHCP
+// lease (dhcp.go) or given, and a loopback NIC holding 127.0.0.1/8.
+// ARP and ICMP echo replies are the stack's own. This is the underlay
+// Nebula's UDP runs on (udpconn.go), the path of the resolver's
+// queries (dns.go), and the TCP of the sockets the kernel forwards
+// to the underlay (netsock.go, route.go).
 package main
 
 import (
@@ -20,16 +21,19 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/header"
 	"gvisor.dev/gvisor/pkg/tcpip/link/fdbased"
+	"gvisor.dev/gvisor/pkg/tcpip/link/loopback"
 	"gvisor.dev/gvisor/pkg/tcpip/network/arp"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/icmp"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
 )
 
 const (
 	outerNIC = 1
+	loopNIC  = 2
 	mtu      = 1500
 
 	// /dev/net0's ioctls (files/netdev.h; syscall/ABI.md).
@@ -117,20 +121,53 @@ func newOuter(dev string) (*outerNet, error) {
 	}
 	s := stack.New(stack.Options{
 		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol, arp.NewProtocol},
-		TransportProtocols: []stack.TransportProtocolFactory{udp.NewProtocol, icmp.NewProtocol4},
+		TransportProtocols: []stack.TransportProtocolFactory{udp.NewProtocol, icmp.NewProtocol4, tcp.NewProtocol},
 	})
 	if e := s.CreateNIC(outerNIC, ep); e != nil {
 		return nil, fmt.Errorf("CreateNIC: %v", e)
 	}
+	if err := setupLoopTCP(s); err != nil {
+		return nil, err
+	}
 	logf("outer stack on %s, mac %s", dev, mac)
 	return &outerNet{Stack: s, dev: dev, mac: mac}, nil
+}
+
+// setupLoopTCP gives s the loopback NIC (127.0.0.1/8; its route is
+// in every table setAddr makes) and bounds each TCP endpoint's send
+// and receive buffers (tcpBufMax, netsock.go).
+func setupLoopTCP(s *stack.Stack) error {
+	if e := s.CreateNIC(loopNIC, loopback.New()); e != nil {
+		return fmt.Errorf("CreateNIC loopback: %v", e)
+	}
+	lo := tcpip.ProtocolAddress{Protocol: ipv4.ProtocolNumber,
+		AddressWithPrefix: tcpip.AddressWithPrefix{Address: tcpip.AddrFrom4([4]byte{127, 0, 0, 1}), PrefixLen: 8}}
+	if e := s.AddProtocolAddress(loopNIC, lo, stack.AddressProperties{}); e != nil {
+		return fmt.Errorf("AddProtocolAddress %s: %v", lo.AddressWithPrefix, e)
+	}
+	s.SetRouteTable(loopRoutes())
+	snd := tcpip.TCPSendBufferSizeRangeOption{Min: 4096, Default: tcpBufFirst, Max: tcpBufMax}
+	rcv := tcpip.TCPReceiveBufferSizeRangeOption{Min: 4096, Default: tcpBufFirst, Max: tcpBufMax}
+	if e := s.SetTransportProtocolOption(tcp.ProtocolNumber, &snd); e != nil {
+		return fmt.Errorf("tcp send buffer: %v", e)
+	}
+	if e := s.SetTransportProtocolOption(tcp.ProtocolNumber, &rcv); e != nil {
+		return fmt.Errorf("tcp receive buffer: %v", e)
+	}
+	return nil
+}
+
+func loopRoutes() []tcpip.Route {
+	lo := tcpip.AddressWithPrefix{Address: tcpip.AddrFrom4([4]byte{127, 0, 0, 0}), PrefixLen: 8}
+	return []tcpip.Route{{Destination: lo.Subnet(), NIC: loopNIC}}
 }
 
 var unbound = tcpip.AddressWithPrefix{Address: header.IPv4Any, PrefixLen: 32}
 
 // setAddr makes addr (a prefix) the stack's one address, with a
 // route to its subnet and the default route through gw when gw is
-// valid; an invalid addr leaves the stack unbound (0.0.0.0, no route).
+// valid; an invalid addr leaves the stack unbound (0.0.0.0, and the
+// loopback's route alone).
 func (o *outerNet) setAddr(addr netip.Prefix, gw netip.Addr) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -151,10 +188,10 @@ func (o *outerNet) setAddr(addr netip.Prefix, gw netip.Addr) error {
 		o.cur = next
 	}
 	if !addr.IsValid() {
-		o.SetRouteTable(nil)
+		o.SetRouteTable(loopRoutes())
 		return nil
 	}
-	routes := []tcpip.Route{{Destination: next.Subnet(), NIC: outerNIC}}
+	routes := append(loopRoutes(), tcpip.Route{Destination: next.Subnet(), NIC: outerNIC})
 	if gw.Is4() {
 		routes = append(routes, tcpip.Route{Destination: header.IPv4EmptySubnet, Gateway: tcpip.AddrFrom4(gw.As4()), NIC: outerNIC})
 	}

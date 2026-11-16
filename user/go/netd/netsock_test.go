@@ -1,0 +1,677 @@
+// Copyright 2026 Pebblebed Management Company, LLC.
+
+// netsock.go against a fake /dev/netsock: one end of a SOCK_SEQPACKET
+// pair (messages kept whole, as the device keeps them) is the
+// server's device, and the test is the kernel on the other, speaking
+// doc/netsock.md's wire. The peers are gVisor stacks on loopback
+// NICs: the underlay's (setupLoopTCP, outer.go's own) and an overlay
+// holding 192.168.100.2/24, so route.go's rule is exercised too.
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"fmt"
+	"io"
+	"net"
+	"net/netip"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"gvisor.dev/gvisor/pkg/tcpip"
+	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
+	"gvisor.dev/gvisor/pkg/tcpip/link/loopback"
+	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
+	"gvisor.dev/gvisor/pkg/tcpip/stack"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
+)
+
+const (
+	kMaxSend = 2040 // this kernel's 1.0 values (doc/netsock.md, 2)
+	kMaxRecv = 4080
+)
+
+// logBuf keeps the server's log, shown only when a test fails (the
+// server's goroutines outlive the test).
+type logBuf struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *logBuf) logf(f string, a ...any) {
+	l.mu.Lock()
+	fmt.Fprintf(&l.b, f+"\n", a...)
+	l.mu.Unlock()
+}
+
+type ready struct {
+	seq  uint64
+	mask uint32
+}
+
+// kernel is the test's side of the device.
+type kernel struct {
+	t      *testing.T
+	fd     int
+	unique uint64
+	nextID uint64
+	inits  int
+	word   map[uint64]ready // per socket, the last notification taken
+	notes  int
+	log    *logBuf
+}
+
+type rig struct {
+	k           *kernel
+	srv         *server
+	under, over *stack.Stack
+}
+
+func newRig(t *testing.T) *rig { return newRigPolicy(t, nil) }
+
+func newRigPolicy(t *testing.T, policy func(cred, uint32, netKind, bool) syscall.Errno) *rig {
+	t.Helper()
+	under := stack.New(stack.Options{
+		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol},
+		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol},
+	})
+	if err := setupLoopTCP(under); err != nil {
+		t.Fatal(err)
+	}
+	over := stack.New(stack.Options{
+		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol},
+		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol},
+	})
+	if e := over.CreateNIC(1, loopback.New()); e != nil {
+		t.Fatal(e)
+	}
+	ov := tcpip.AddressWithPrefix{Address: tcpip.AddrFrom4([4]byte{192, 168, 100, 2}), PrefixLen: 24}
+	if e := over.AddProtocolAddress(1, tcpip.ProtocolAddress{Protocol: ipv4.ProtocolNumber, AddressWithPrefix: ov}, stack.AddressProperties{}); e != nil {
+		t.Fatal(e)
+	}
+	over.SetRouteTable([]tcpip.Route{{Destination: ov.Subnet(), NIC: 1}})
+	nets := &networks{under: under, over: over, underLoop: loopNIC}
+	nets.overNet = netip.MustParsePrefix("192.168.100.2/24")
+
+	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_SEQPACKET|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tv := syscall.Timeval{Sec: 10}
+	if err := syscall.SetsockoptTimeval(fds[1], syscall.SOL_SOCKET, syscall.SO_RCVTIMEO, &tv); err != nil {
+		t.Fatal(err)
+	}
+	lb := &logBuf{}
+	srv := newServer(fdDev{fds[0]}, nets, lb.logf)
+	if policy != nil {
+		srv.allow = policy
+	}
+	go srv.serve()
+	k := &kernel{t: t, fd: fds[1], word: map[uint64]ready{}, log: lb}
+	t.Cleanup(func() {
+		syscall.Close(fds[1])
+		if t.Failed() {
+			lb.mu.Lock()
+			t.Logf("server's log:\n%s", lb.b.String())
+			lb.mu.Unlock()
+		}
+	})
+	k.init()
+	return &rig{k: k, srv: srv, under: under, over: over}
+}
+
+func (k *kernel) send(op uint32, id uint64, arg []byte) uint64 {
+	k.t.Helper()
+	k.unique++
+	m := make([]byte, nsInHdr+len(arg))
+	le := binary.LittleEndian
+	le.PutUint32(m[0:], uint32(len(m)))
+	le.PutUint32(m[4:], op)
+	le.PutUint64(m[8:], k.unique)
+	le.PutUint64(m[16:], id)
+	le.PutUint32(m[24:], 1000) // uid, gid, pid
+	le.PutUint32(m[28:], 1000)
+	le.PutUint32(m[32:], 42)
+	copy(m[nsInHdr:], arg)
+	if _, err := syscall.Write(k.fd, m); err != nil {
+		k.t.Fatalf("write: %v", err)
+	}
+	return k.unique
+}
+
+type outMsg struct {
+	errno  int32
+	unique uint64
+	body   []byte
+}
+
+// next reads one message; a notification is checked and taken into
+// the socket's word, as the kernel does.
+func (k *kernel) next() outMsg {
+	k.t.Helper()
+	buf := make([]byte, nsOutHdr+nsIOMax)
+	n, err := syscall.Read(k.fd, buf)
+	if err != nil {
+		k.t.Fatalf("read: %v (words %v)", err, k.word)
+	}
+	if n < nsOutHdr {
+		k.t.Fatalf("a message of %d bytes", n)
+	}
+	le := binary.LittleEndian
+	m := outMsg{int32(le.Uint32(buf[4:])), le.Uint64(buf[8:]), buf[nsOutHdr:n]}
+	if int(le.Uint32(buf[0:])) != n {
+		k.t.Fatalf("len %d, message %d bytes", le.Uint32(buf[0:]), n)
+	}
+	if m.unique != 0 {
+		if m.errno > 0 || m.errno < -511 || (m.errno != 0 && len(m.body) != 0) {
+			k.t.Fatalf("reply %d: error %d with %d bytes", m.unique, m.errno, len(m.body))
+		}
+		return m
+	}
+	switch m.errno {
+	case notifyInit:
+		if len(m.body) != 16 || le.Uint32(m.body[0:]) != nsMajor || le.Uint32(m.body[8:]) != 0 {
+			k.t.Fatalf("NOTIFY_INIT %x", m.body)
+		}
+		k.inits++
+	case notifyReady:
+		if len(m.body) != 24 {
+			k.t.Fatalf("NOTIFY_READY of %d bytes", len(m.body))
+		}
+		id, seq, mask := le.Uint64(m.body[0:]), le.Uint64(m.body[8:]), le.Uint32(m.body[16:])
+		if mask&^evAll != 0 || le.Uint32(m.body[20:]) != 0 || seq == 0 || seq > nsSeqMax {
+			k.t.Fatalf("NOTIFY_READY %#x seq %d mask %#x", id, seq, mask)
+		}
+		// One writer per socket, under its lock: the numbers arrive in
+		// order, each greater than the last.
+		if w := k.word[id]; seq <= w.seq {
+			k.t.Fatalf("socket %#x: seq %d after %d", id, seq, w.seq)
+		}
+		if mask == k.word[id].mask {
+			k.t.Fatalf("socket %#x: seq %d repeats mask %#x", id, seq, mask)
+		}
+		k.word[id] = ready{seq, mask}
+		k.notes++
+	default:
+		k.t.Fatalf("notification code %d", m.errno)
+	}
+	return m
+}
+
+// call sends a request and returns its reply, taking notifications
+// on the way.
+func (k *kernel) call(op uint32, id uint64, arg []byte) (int32, []byte) {
+	k.t.Helper()
+	u := k.send(op, id, arg)
+	for {
+		m := k.next()
+		if m.unique == 0 {
+			continue
+		}
+		if m.unique != u {
+			k.t.Fatalf("reply to %d, awaiting %d", m.unique, u)
+		}
+		return m.errno, m.body
+	}
+}
+
+// waitFor takes notifications until the socket's word satisfies ok.
+func (k *kernel) waitFor(id uint64, ok func(uint32) bool) uint32 {
+	k.t.Helper()
+	for !ok(k.word[id].mask) {
+		if m := k.next(); m.unique != 0 {
+			k.t.Fatalf("an unawaited reply %d", m.unique)
+		}
+	}
+	return k.word[id].mask
+}
+
+func has(bits uint32) func(uint32) bool { return func(m uint32) bool { return m&bits != 0 } }
+
+func (k *kernel) init() {
+	arg := make([]byte, 32)
+	le := binary.LittleEndian
+	le.PutUint32(arg[0:], nsMajor)
+	le.PutUint32(arg[4:], nsMinor)
+	le.PutUint32(arg[8:], kMaxSend)
+	le.PutUint32(arg[12:], kMaxRecv)
+	k.send(opInit, 0, arg)
+	if m := k.next(); m.unique != 0 || k.inits != 1 {
+		k.t.Fatalf("INIT answered %+v", m)
+	}
+}
+
+func u32s(v ...uint32) []byte {
+	b := make([]byte, 4*len(v))
+	for i, x := range v {
+		binary.LittleEndian.PutUint32(b[4*i:], x)
+	}
+	return b
+}
+
+func (k *kernel) socket() uint64 {
+	k.t.Helper()
+	k.nextID += 0x101
+	if e, _ := k.call(opSocket, k.nextID, u32s(afInet, sockStream, 0, 0)); e != 0 {
+		k.t.Fatalf("SOCKET: %d", e)
+	}
+	return k.nextID
+}
+
+func connectArg(ip [4]byte, port uint16) []byte {
+	b := make([]byte, 24)
+	binary.LittleEndian.PutUint32(b[0:], 16)
+	binary.LittleEndian.PutUint16(b[8:], afInet)
+	binary.BigEndian.PutUint16(b[10:], port)
+	copy(b[12:], ip[:])
+	return b
+}
+
+// connect makes a connected socket the way a blocking connect(2) does.
+func (k *kernel) connect(ip [4]byte, port uint16) uint64 {
+	k.t.Helper()
+	id := k.socket()
+	switch e, _ := k.call(opConnect, id, connectArg(ip, port)); e {
+	case 0:
+	case -int32(syscall.EINPROGRESS):
+		if m := k.word[id].mask; m != 0 {
+			k.t.Fatalf("connecting, mask %#x", m)
+		}
+		k.waitFor(id, has(evOut|evErr|evHup))
+	default:
+		k.t.Fatalf("CONNECT: %d", e)
+	}
+	if e, b := k.call(opGetsockopt, id, u32s(solSocket, soError, 4, 0)); e != 0 || binary.LittleEndian.Uint32(b) != 0 {
+		k.t.Fatalf("SO_ERROR: %d %x", e, b)
+	}
+	return id
+}
+
+func sendArg(p []byte) []byte { return append(make([]byte, 8), p...) }
+
+// sendAll sends p as the kernel cuts a blocking write: max_send at a
+// time, waiting for OUT after -EAGAIN.
+func (k *kernel) sendAll(id uint64, p []byte) (eagain int) {
+	k.t.Helper()
+	for len(p) > 0 {
+		c := min(len(p), kMaxSend)
+		e, b := k.call(opSend, id, sendArg(p[:c]))
+		switch {
+		case e == 0:
+			n := int(binary.LittleEndian.Uint32(b))
+			if len(b) != 8 || n < 1 || n > c {
+				k.t.Fatalf("SEND's count %d of %d", n, c)
+			}
+			p = p[n:]
+		case e == -int32(syscall.EAGAIN):
+			eagain++
+			if k.word[id].mask&evOut != 0 {
+				k.t.Fatalf("-EAGAIN with OUT in the word (%#x): the notification did not come first", k.word[id].mask)
+			}
+			k.waitFor(id, has(evOut|evErr|evHup))
+		default:
+			k.t.Fatalf("SEND: %d", e)
+		}
+	}
+	return eagain
+}
+
+// recvAll reads to the stream's end as a blocking read does.
+func (k *kernel) recvAll(id uint64) []byte {
+	k.t.Helper()
+	var got []byte
+	for {
+		k.waitFor(id, has(evIn|evErr|evHup|evRdhup))
+		e, b := k.call(opRecv, id, u32s(kMaxRecv, 0))
+		switch {
+		case e == 0 && len(b) == 0:
+			return got
+		case e == 0:
+			got = append(got, b...)
+		case e == -int32(syscall.EAGAIN):
+			if k.word[id].mask&evIn != 0 {
+				k.t.Fatalf("-EAGAIN with IN in the word")
+			}
+		default:
+			k.t.Fatalf("RECV: %d", e)
+		}
+	}
+}
+
+// listen serves fn on each connection to the stack's ip:port.
+func listen(t *testing.T, s *stack.Stack, nic tcpip.NICID, ip [4]byte, port uint16, fn func(net.Conn)) {
+	t.Helper()
+	l, err := gonet.ListenTCP(s, tcpip.FullAddress{NIC: nic, Addr: tcpip.AddrFrom4(ip), Port: port}, ipv4.ProtocolNumber)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() { defer c.Close(); fn(c) }()
+		}
+	}()
+}
+
+var lo = [4]byte{127, 0, 0, 1}
+
+func TestInitAndUnknown(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	for op := uint32(opReservedLo); op <= opReservedHi; op++ {
+		if e, _ := k.call(op, 7, nil); e != -int32(syscall.ENOSYS) {
+			t.Errorf("opcode %d: %d, want -ENOSYS", op, e)
+		}
+	}
+	if e, _ := k.call(99, 7, nil); e != -int32(syscall.ENOSYS) {
+		t.Errorf("opcode 99: %d", e)
+	}
+	for _, op := range []uint32{opConnect, opGetsockopt, opSend, opRecv, opShutdown} {
+		if e, _ := k.call(op, 0x77, make([]byte, 32)); e != -int32(syscall.EBADF) {
+			t.Errorf("opcode %d on no socket: %d, want -EBADF", op, e)
+		}
+	}
+	// A CLOSE of an id not held is dropped: the next reply is the
+	// next request's.
+	k.send(opClose, 0x77, nil)
+	if e, _ := k.call(opSocket, 0x78, u32s(10, sockStream, 0, 0)); e != -int32(syscall.EAFNOSUPPORT) {
+		t.Errorf("AF_INET6: %d", e)
+	}
+	if e, _ := k.call(opSocket, 0x78, u32s(afInet, 2, 0, 0)); e != -int32(syscall.ESOCKTNOSUPPORT) {
+		t.Errorf("SOCK_DGRAM: %d", e)
+	}
+	if e, _ := k.call(opSocket, 0x78, u32s(afInet, sockStream, 17, 0)); e != -int32(syscall.EPROTONOSUPPORT) {
+		t.Errorf("IPPROTO_UDP: %d", e)
+	}
+	if e, _ := k.call(opSocket, 0x78, u32s(afInet, sockStream, ipprotoTCP, 0)); e != 0 {
+		t.Errorf("IPPROTO_TCP: %d", e)
+	}
+}
+
+func TestUnconnected(t *testing.T) {
+	k := newRig(t).k
+	id := k.socket()
+	if e, _ := k.call(opRecv, id, u32s(100, 0)); e != -int32(syscall.ENOTCONN) {
+		t.Errorf("RECV: %d, want -ENOTCONN", e)
+	}
+	if e, _ := k.call(opSend, id, sendArg([]byte("x"))); e != -int32(syscall.EPIPE) {
+		t.Errorf("SEND: %d, want -EPIPE", e)
+	}
+	if e, _ := k.call(opShutdown, id, u32s(syscall.SHUT_WR, 0)); e != -int32(syscall.ENOTCONN) {
+		t.Errorf("SHUTDOWN: %d, want -ENOTCONN", e)
+	}
+	if e, b := k.call(opGetsockopt, id, u32s(solSocket, soError, 4, 0)); e != 0 || !bytes.Equal(b, []byte{0, 0, 0, 0}) {
+		t.Errorf("SO_ERROR: %d %x", e, b)
+	}
+	if e, _ := k.call(opGetsockopt, id, u32s(solSocket, 7, 4, 0)); e != -int32(syscall.ENOPROTOOPT) {
+		t.Errorf("SO_SNDBUF: %d, want -ENOPROTOOPT", e)
+	}
+	if e, _ := k.call(opRecv, id, u32s(kMaxRecv+1, 0)); e != -int32(syscall.EINVAL) {
+		t.Errorf("RECV over max_recv: %d", e)
+	}
+	if k.notes != 0 {
+		t.Errorf("%d notifications for a socket never connected", k.notes)
+	}
+}
+
+// A request and its reply, a page each way, the stream's end.
+func TestConnectSendRecv(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	gotReq := make(chan string, 1)
+	listen(t, r.under, loopNIC, lo, 8080, func(c net.Conn) {
+		b := make([]byte, 64)
+		n, _ := c.Read(b)
+		gotReq <- string(b[:n])
+		c.Write(bytes.Repeat([]byte("page "), 2000))
+	})
+	id := k.connect(lo, 8080)
+	if m := k.word[id].mask; m&evOut == 0 || m&evErr != 0 {
+		t.Fatalf("connected: mask %#x", m)
+	}
+	// Nothing to read yet: -EAGAIN, and no IN in the word.
+	if e, _ := k.call(opRecv, id, u32s(kMaxRecv, 0)); e != -int32(syscall.EAGAIN) {
+		t.Fatalf("RECV before the reply: %d", e)
+	}
+	k.sendAll(id, []byte("GET / HTTP/1.0\r\n\r\n"))
+	if s := <-gotReq; s != "GET / HTTP/1.0\r\n\r\n" {
+		t.Fatalf("the peer read %q", s)
+	}
+	got := k.recvAll(id)
+	if want := bytes.Repeat([]byte("page "), 2000); !bytes.Equal(got, want) {
+		t.Fatalf("read %d bytes, want %d", len(got), len(want))
+	}
+	if m := k.word[id].mask; m&(evIn|evRdhup) != evIn|evRdhup {
+		t.Errorf("at the end, mask %#x: want IN and RDHUP", m)
+	}
+	// The end is answered every time.
+	if e, b := k.call(opRecv, id, u32s(10, 0)); e != 0 || len(b) != 0 {
+		t.Errorf("RECV after the end: %d, %d bytes", e, len(b))
+	}
+	if e, _ := k.call(opConnect, id, connectArg(lo, 8080)); e != -int32(syscall.EISCONN) {
+		t.Errorf("a second CONNECT: %d, want -EISCONN", e)
+	}
+	k.send(opClose, id, nil)
+	k.send(opClose, id, nil) // a second is dropped
+	if e, _ := k.call(opRecv, id, u32s(10, 0)); e != -int32(syscall.EBADF) {
+		t.Errorf("RECV after CLOSE: %d", e)
+	}
+}
+
+// A refused connect: ERR with IN, OUT and HUP; SO_ERROR gives
+// ECONNREFUSED once, and ERR leaves the word as it does.
+func TestRefused(t *testing.T) {
+	k := newRig(t).k
+	id := k.socket()
+	e, _ := k.call(opConnect, id, connectArg(lo, 9))
+	if e != -int32(syscall.EINPROGRESS) && e != -int32(syscall.ECONNREFUSED) {
+		t.Fatalf("CONNECT: %d", e)
+	}
+	if e == -int32(syscall.EINPROGRESS) {
+		m := k.waitFor(id, has(evErr))
+		if m&(evIn|evOut|evHup) != evIn|evOut|evHup {
+			t.Errorf("refused: mask %#x, want IN, OUT, HUP with ERR", m)
+		}
+		e, b := k.call(opGetsockopt, id, u32s(solSocket, soError, 4, 0))
+		if e != 0 || binary.LittleEndian.Uint32(b) != uint32(syscall.ECONNREFUSED) {
+			t.Fatalf("SO_ERROR: %d %x", e, b)
+		}
+		if m := k.word[id].mask; m&evErr != 0 {
+			t.Errorf("after SO_ERROR, mask %#x still ERR", m)
+		}
+		if e, b := k.call(opGetsockopt, id, u32s(solSocket, soError, 4, 0)); e != 0 || binary.LittleEndian.Uint32(b) != 0 {
+			t.Errorf("a second SO_ERROR: %d %x", e, b)
+		}
+	}
+	k.send(opClose, id, nil)
+}
+
+// Shutdown of the sending side: the peer reads the end, answers, and
+// closes.
+func TestShutdown(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	listen(t, r.under, loopNIC, lo, 7001, func(c net.Conn) {
+		b, _ := io.ReadAll(c)
+		fmt.Fprintf(c, "read %d", len(b))
+	})
+	id := k.connect(lo, 7001)
+	k.sendAll(id, []byte("hello"))
+	if e, _ := k.call(opShutdown, id, u32s(syscall.SHUT_WR, 0)); e != 0 {
+		t.Fatalf("SHUTDOWN: %d", e)
+	}
+	if e, _ := k.call(opSend, id, sendArg([]byte("x"))); e != -int32(syscall.EPIPE) {
+		t.Errorf("SEND after SHUT_WR: %d, want -EPIPE", e)
+	}
+	if got := string(k.recvAll(id)); got != "read 5" {
+		t.Errorf("the peer answered %q", got)
+	}
+	if e, _ := k.call(opShutdown, id, u32s(5, 0)); e != -int32(syscall.EINVAL) {
+		t.Errorf("SHUTDOWN 5: %d", e)
+	}
+	k.send(opClose, id, nil)
+}
+
+// A client killed with a socket open: the kernel's CLOSE, and the
+// peer reads the end.
+func TestCloseReleases(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	done := make(chan error, 1)
+	listen(t, r.under, loopNIC, lo, 7002, func(c net.Conn) {
+		c.SetReadDeadline(time.Now().Add(10 * time.Second))
+		b, err := io.ReadAll(c)
+		if err == nil && string(b) != "partial" {
+			err = fmt.Errorf("read %q", b)
+		}
+		done <- err
+	})
+	id := k.connect(lo, 7002)
+	k.sendAll(id, []byte("partial"))
+	k.send(opClose, id, nil)
+	if err := <-done; err != nil {
+		t.Fatalf("the peer: %v", err)
+	}
+}
+
+// Connect by destination: the overlay's network to the overlay's
+// stack, loopback to the underlay's. The same port on each answers
+// its own name.
+func TestRouteByDestination(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	listen(t, r.under, loopNIC, lo, 7000, func(c net.Conn) { io.WriteString(c, "underlay") })
+	listen(t, r.over, 1, [4]byte{192, 168, 100, 2}, 7000, func(c net.Conn) { io.WriteString(c, "overlay") })
+	for _, c := range []struct {
+		ip   [4]byte
+		want string
+	}{{lo, "underlay"}, {[4]byte{192, 168, 100, 2}, "overlay"}} {
+		id := k.connect(c.ip, 7000)
+		if got := string(k.recvAll(id)); got != c.want {
+			t.Errorf("%v: %q, want %q", c.ip, got, c.want)
+		}
+		k.send(opClose, id, nil)
+	}
+	// Nothing on the overlay but its own address: 192.168.100.9 is
+	// routed there, and has no host.
+	id := k.socket()
+	e, _ := k.call(opConnect, id, connectArg([4]byte{192, 168, 100, 9}, 7000))
+	if e == 0 {
+		t.Errorf("CONNECT to an overlay address with no host: 0")
+	}
+	k.send(opClose, id, nil)
+}
+
+// A flood: a megabyte to a peer that reads nothing for a while. The
+// send buffer fills, SEND answers -EAGAIN with OUT already gone from
+// the word, OUT returns as the peer reads, and every byte arrives in
+// order. Then a hundred sockets at once, each echoed.
+func TestFlood(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	sum := make(chan [32]byte, 1)
+	listen(t, r.under, loopNIC, lo, 7003, func(c net.Conn) {
+		time.Sleep(300 * time.Millisecond)
+		h := sha256.New()
+		io.Copy(h, c)
+		sum <- [32]byte(h.Sum(nil))
+	})
+	data := make([]byte, 4*tcpBufMax)
+	for i := range data {
+		data[i] = byte(i*7 + i>>11)
+	}
+	id := k.connect(lo, 7003)
+	eagain := k.sendAll(id, data)
+	k.send(opClose, id, nil)
+	if got := <-sum; got != sha256.Sum256(data) {
+		t.Fatalf("the peer's bytes differ")
+	}
+	if eagain == 0 {
+		t.Errorf("%d bytes sent with no -EAGAIN: the buffer is not bounded", len(data))
+	}
+	t.Logf("%d bytes, %d -EAGAIN, %d notifications", len(data), eagain, k.notes)
+
+	listen(t, r.under, loopNIC, lo, 7004, func(c net.Conn) { io.Copy(c, c) })
+	const many = 100
+	ids := make([]uint64, many)
+	for i := range ids {
+		ids[i] = k.socket()
+		if e, _ := k.call(opConnect, ids[i], connectArg(lo, 7004)); e != -int32(syscall.EINPROGRESS) && e != 0 {
+			t.Fatalf("CONNECT %d: %d", i, e)
+		}
+	}
+	for i, id := range ids {
+		k.waitFor(id, has(evOut|evErr))
+		k.sendAll(id, []byte(fmt.Sprintf("socket %d", i)))
+		if e, _ := k.call(opShutdown, id, u32s(syscall.SHUT_WR, 0)); e != 0 {
+			t.Fatalf("SHUTDOWN %d: %d", i, e)
+		}
+	}
+	for i, id := range ids {
+		if got, want := string(k.recvAll(id)), fmt.Sprintf("socket %d", i); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+		k.send(opClose, id, nil)
+	}
+}
+
+// netd restarted: the new server holds none of the old ids.
+func TestRestart(t *testing.T) {
+	r := newRig(t)
+	id := r.k.socket()
+	r2 := newRig(t)
+	if e, _ := r2.k.call(opRecv, id, u32s(10, 0)); e != -int32(syscall.EBADF) {
+		t.Errorf("an old id on a new server: %d, want -EBADF", e)
+	}
+}
+
+// The policy's one place: a refusal is the caller's errno, answered
+// once, and logged with the caller.
+func TestPolicyRefuses(t *testing.T) {
+	var mu sync.Mutex
+	var seen []cred
+	r := newRigPolicy(t, func(c cred, op uint32, k netKind, chosen bool) syscall.Errno {
+		mu.Lock()
+		seen = append(seen, c)
+		mu.Unlock()
+		if op == opConnect && chosen && k == netOver {
+			return syscall.EACCES
+		}
+		return 0
+	})
+	k := r.k
+	listen(t, r.under, loopNIC, lo, 7005, func(c net.Conn) { io.WriteString(c, "allowed") })
+	id := k.connect(lo, 7005)
+	if got := string(k.recvAll(id)); got != "allowed" {
+		t.Errorf("the underlay: %q", got)
+	}
+	id = k.socket()
+	if e, _ := k.call(opConnect, id, connectArg([4]byte{192, 168, 100, 2}, 7005)); e != -int32(syscall.EACCES) {
+		t.Errorf("CONNECT into the overlay: %d, want -EACCES", e)
+	}
+	// One reply only: the next request's is the next message.
+	if e, _ := k.call(opRecv, id, u32s(10, 0)); e != -int32(syscall.ENOTCONN) {
+		t.Errorf("RECV after the refusal: %d, want -ENOTCONN", e)
+	}
+	k.log.mu.Lock()
+	logged := k.log.b.String()
+	k.log.mu.Unlock()
+	if !strings.Contains(logged, "netsock: refused opcode 4 on socket") || !strings.Contains(logged, "uid 1000 gid 1000 pid 42") {
+		t.Errorf("no refusal logged: %q", logged)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, c := range seen {
+		if c != (cred{1000, 1000, 42}) {
+			t.Errorf("the policy saw %+v", c)
+		}
+	}
+}

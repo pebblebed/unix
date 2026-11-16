@@ -12,7 +12,9 @@
 //
 // On the overlay the daemon answers ping (the inner stack's own),
 // serves a line on a TCP port, and with -fetch reads a line from a
-// peer's port and prints it. Configuration is the flags below, or
+// peer's port and prints it.
+// It serves the kernel's sockets over /dev/netsock (netsock.go),
+// each on the network route.go's rule chooses. Configuration is the flags below, or
 // the same names one a line in -config's file ("name value"), the
 // command line winning; Nebula's own is a YAML file (-nebula).
 package main
@@ -46,6 +48,7 @@ var (
 	servePort  = flag.Int("serve", 7000, "overlay TCP port on which to serve -line (0: none)")
 	line       = flag.String("line", "hello from netd", "the line served")
 	fetch      = flag.String("fetch", "", "overlay host:port to read a line from, then print")
+	netsockDev = flag.String("netsock", "/dev/netsock", "the kernel's socket device to serve (\"\": none)")
 )
 
 func logf(format string, a ...any) {
@@ -133,6 +136,7 @@ func main() {
 	}
 	logf("nebula up")
 
+	startNetsock(outer, control, svc)
 	if *servePort != 0 {
 		go serveLine(svc, *servePort, *line)
 	}
@@ -143,6 +147,33 @@ func main() {
 		fatal("nebula stopped: %v", err)
 	}
 	logf("nebula stopped")
+}
+
+// startNetsock serves the kernel's sockets (netsock.go) once both
+// networks are up, so the overlay's network is known to the rule
+// (route.go) before the first connect. Without the device (the
+// reference kernel, or a kernel before n2b) netd runs on without it.
+func startNetsock(o *outerNet, control *nebula.Control, svc *service.Service) {
+	if *netsockDev == "" {
+		return
+	}
+	nets := &networks{under: o.Stack, over: svc.Stack(), underLoop: loopNIC}
+	for _, p := range control.Device().Networks() {
+		if p.Addr().Is4() {
+			nets.overNet = p
+			break
+		}
+	}
+	dev, err := openNetsock(*netsockDev)
+	if err != nil {
+		logf("netsock: %v; no sockets served", err)
+		return
+	}
+	logf("netsock: serving %s, overlay %v", *netsockDev, nets.overNet)
+	go func() {
+		err := newServer(dev, nets, logf).serve()
+		logf("netsock: stopped: %v", err)
+	}()
 }
 
 // startAddress gives the outer stack its address: -addr and -gw if

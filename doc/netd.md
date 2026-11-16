@@ -1,4 +1,5 @@
-netd, this system's network (PLAN.md, n1k; DHCP and DNS, n1m).
+netd, this system's network (PLAN.md, n1k; DHCP and DNS, n1m; the
+kernel's sockets, n2b).
 
 One Go program, user/go/netd, that owns the frame device and is a
 Nebula node. The kernel gives it Ethernet frames (/dev/net0, n1j);
@@ -7,17 +8,26 @@ everything above the frame is netd's:
     /dev/net0 (one frame a read, one a write; files/netdev*)
       -> the outer stack: gVisor's netstack on fdbased, an IPv4
          address and default route from a DHCP lease or given, ARP
-         and ICMP (outer.go, dhcp.go), a resolver (dns.go)
+         and ICMP (outer.go, dhcp.go), a resolver (dns.go), TCP and
+         a loopback NIC (127.0.0.1/8) for the kernel's sockets
       -> Nebula's outside: a udp.Conn on that stack's UDP (gonet),
          made by the listener factory nebula.patch adds (udpconn.go)
       -> Nebula v1.12.0, the noise handshake, the tunnels
       -> Nebula's inside: its `service` package, a second netstack
          holding the overlay address (main.go)
 
+    /dev/netsock (the kernel's socket layer, files/sock*; the wire
+    is doc/netsock.md)
+      -> netsock.go: every socket(2) call of every other program,
+         answered on the outer stack or the inner one, as route.go's
+         rule chooses
+
 On the overlay the daemon answers ping (the inner stack's own
 echo), serves a line on a TCP port, and can be asked to fetch a
-line from a peer's port and print it. Nothing else listens: there is
-no socket of the kernel's anywhere in it.
+line from a peer's port and print it. Its own traffic (Nebula's UDP,
+DHCP, DNS) is made on the stacks directly, never through a socket of
+the kernel's: a socket(2) of the process that holds /dev/netsock is
+refused (EAFNOSUPPORT) so that it cannot wait on its own service.
 
 
 Building
@@ -38,8 +48,8 @@ under this kernel's EXEC_MAX_PAGES since n1k2 (8192). NETD_GCFLAGS,
 if set, passes -gcflags (all=-l, inlining off, was the default while
 the bound was 4096: PLAN.md, n1k, the first stop).
 
-The patch (user/go/netd/nebula.patch, 127 lines, 51 of them changed,
-five files; written to be offered upstream, no behaviour change
+The patch (user/go/netd/nebula.patch, 143 lines, 56 of them changed,
+six files; written to be offered upstream, no behaviour change
 without a factory):
 
 - udp/conn.go: `ListenerFactory`, the type of udp.NewListener, and
@@ -52,6 +62,9 @@ without a factory):
   interfaces (netlink) as before.
 - nicfinder/nicfinder.go: `FilterAddrs`, the same loopback,
   link-local and allow-list filtering for a list of addresses.
+- service/service.go: `Service.Stack`, the overlay's netstack, so
+  that a socket the kernel forwards is a tcpip.Endpoint there with
+  its waiter queue (gonet's net.Conn blocks; n2b added it).
 - udp/udp_linux.go: NewUDPStatsEmitter's `.(*StdConn)` assertion
   checked, so a factory's Conn gives no SO_MEMINFO gauges instead of
   a panic when stats are on.
@@ -61,13 +74,15 @@ Starting
 --------
 
 netd is meant to be the first thing that runs: the judge boots this
-kernel with `init=/bin/netd` in an image of its own (test/netd/
-run.sh writes build/netd-judge/manifest and netd.cpio), since this
+kernel with `init=/bin/ninit` in an image of its own (test/netd/
+run.sh writes build/netd-judge/manifest and netd.cpio), and ninit
+starts netd and then the programs that use its sockets, since this
 system has no service manager and the gate's image does not carry
 netd (the gate has no Go toolchain). With no arguments it reads
-/etc/netd/netd.conf. As pid 1 it never exits on its own; an error
-before Nebula is up ends it, and the kernel's "pid 1 exited" line
-says so.
+/etc/netd/netd.conf. It never exits on its own; an error before
+Nebula is up ends it. It serves /dev/netsock once Nebula is up, so
+the overlay's network is known before the first connect; until then
+socket(2) answers EAFNOSUPPORT, as with no daemon.
 
 The configuration is flags, or the same names one a line in the
 -config file ("name value", # comments), the command line winning:
@@ -88,6 +103,8 @@ The configuration is flags, or the same names one a line in the
 | line    | hello from netd      | the line served                   |
 | fetch   | (none)               | overlay host:port to read a line  |
 |         |                      | from and print                    |
+| netsock | /dev/netsock         | the kernel's socket device; ""    |
+|         |                      | serves none                       |
 
 Nebula's file is its usual YAML, read by Nebula's config package,
 with what this outside implies: `tun` is ignored (the inside is the
@@ -187,23 +204,105 @@ What it trusts
   secrecy. A name given as an address is not looked up.
 
 
-How other programs would reach the network
-------------------------------------------
+The kernel's sockets
+--------------------
 
-The owner's Q1 (PLAN.md, n1a): the daemon alone first, then a C
-client library over local sockets. Not built. For that the daemon
-would listen on an AF_UNIX stream socket (/run/netd.sock) and speak
-a small request protocol: connect (overlay or outer, TCP or UDP, an
-address and port), listen and accept, resolve a name, and the
-options a program may set (a timeout, no delay). It answers each
-connection with one end of a socketpair passed back by SCM_RIGHTS
-and copies between the other end and the gonet connection, so the
-program's descriptor is an ordinary stream (or, for UDP, a datagram
-socketpair with the peer's address in a small header) that read,
-write, poll and epoll serve without the library; the library is
-musl's socket, connect, bind, listen, accept, getaddrinfo and
-setsockopt rebuilt to make those requests. The kernel's part is
-AF_UNIX stream and datagram sockets, socketpair and SCM_RIGHTS, none
-of which exists yet; the daemon's is the listener, a goroutine pair
-per connection and the access rule (which uid may reach which
-network).
+The owner's question of 2026-11-16 ("can we just keep the kernel
+API? socket(2) and all?") and answers ("Underlay by explicit
+address, overlay by default"; "Policy is entirely in-daemon"):
+unmodified programs call socket(2), the kernel's socket layer
+forwards each call to netd over /dev/netsock (doc/netsock.md, the
+wire; doc/sock-survey.md, the design), and netd holds every protocol
+and every policy decision. The C client library of n1a's Q1, which
+this section used to describe, is not needed.
+
+netsock.go, the server (version 1.0 of the wire: AF_INET stream
+sockets as a client). One goroutine reads the device a request at a
+time and answers each at once: INIT with NOTIFY_INIT; SOCKET,
+CONNECT, GETSOCKOPT SO_ERROR, SEND, RECV and SHUTDOWN on gVisor's
+tcpip.Endpoint, whose calls never block (a connect answers
+-EINPROGRESS, a recv or send that cannot proceed -EAGAIN); CLOSE
+(no reply; an id not held is dropped); opcodes 9 to 16, reserved
+for the grains after, and any other, -ENOSYS; an id not held,
+-EBADF. A socket's endpoint is made at its first connect, on the
+stack the rule below picks. One reader keeps a SOCKET's id in the
+table before the next request is read, so a CLOSE always finds the
+SOCKET it follows.
+
+Readiness. Each endpoint's waiter queue has an entry that queues its
+socket; a goroutine takes the queue and, per socket under its lock,
+computes the mask (doc/netsock.md, 5: 0 with no connect or while one
+is in progress; else gVisor's readiness with ERR shown exactly while
+an error is pending, since gVisor shows ERR on every closed
+endpoint) and, if it is not the last drawn, draws the next sequence
+number with it and writes NOTIFY_READY. An answer that changes the
+mask writes it the same way before the reply. Writes the kernel
+answers ENOENT (a socket closed, a caller killed) are dropped.
+
+Which network (route.go, chooseNetwork, one function with the rule
+written above it): SO_BINDTODEVICE "eth0" or "nebula1" first; then
+an explicitly bound local address picks the network holding it
+(loopback is the outer stack's); a listener on INADDR_ANY or none is
+the overlay's only; a connect goes by destination, the overlay's
+network (the node certificate's, from Nebula's device) to Nebula's
+inside and everything else to the outer stack. In 1.0 only connect
+reaches it; binds and SO_BINDTODEVICE wait for n2e and n2c.
+
+Policy (netsock.go, allow): every request but INIT and CLOSE passes
+one function with its caller's uid, gid and pid (the header's), the
+opcode and, from the connect on, the network chosen. For now it
+allows everything; a refusal is answered with its errno and logged
+("netsock: refused ...").
+
+Bounds and pressure. At most nsMaxSocks sockets at once (the next
+SOCKET is -ENFILE). Each outer-stack endpoint's send and receive
+buffers start at tcpBufFirst and grow to tcpBufMax at most (the
+inner stack's are Nebula's service's). A slow reader fills the
+receive buffer and closes the TCP window; a full send buffer
+answers -EAGAIN with OUT already cleared, and OUT returns as it
+drains. Nothing is buffered outside gVisor's endpoints.
+
+Robustness. A client that dies with sockets open: the kernel sends
+their CLOSEs, and each endpoint is closed as close(2) would (an
+orderly release). netd's death: the kernel ends the connection,
+every old socket is dead and every waiter wakes (doc/netsock.md, 7);
+a netd started again opens a new connection and begins with no
+sockets. A netd with no /dev/netsock (the reference kernel, an
+older kernel) logs it and runs on.
+
+The judges. user/go/netd's tests (go test, run by test/netd/run.sh
+and on any Linux host): netsock_test.go is the kernel, on one end of
+a SOCK_SEQPACKET pair whose other end is the server's device, with
+peers on two gVisor stacks over loopback NICs (the outer stack's
+setup, and an overlay holding 192.168.100.2/24): every opcode, the
+errors of an unconnected socket, a refused connect (ERR with IN,
+OUT and HUP; SO_ERROR once), shutdown, a CLOSE releasing the peer,
+routing by destination, a flood of 4 MB to a peer that reads late
+(-EAGAIN with OUT gone, every byte in order) and a hundred sockets
+at once, a restarted server holding no old id; every notification
+checked (its sequence greater than the socket's last, its mask a
+change, sent before the reply it concerns). route_test.go is the
+rule, case by case. test/netd/run.sh boots with ninit as init, which
+starts netd, waits until socket(2) is served, and runs busybox's
+`wget -q -O - http://10.0.2.2:8080/index.txt` (the host's
+http.server), `nc 10.0.2.2 7002` (a line from the host's loopback)
+and, on this kernel, `nc 192.168.100.1 7001` (the host's overlay
+line, through Nebula's inside); each output and exit status is
+checked, and wget's and nc's compared with the reference kernel's
+run (run.sh -linux, its own stack on a second NIC, kept in
+build/netd-probes.linux). The busybox is test/netd/bbnet.sh's (the
+survey's configuration, its network applets).
+
+Left for the grains after n2b (doc/sock-survey.md, 3):
+- n2c, UDP and names: SOCK_DGRAM endpoints, BIND, SENDTO and
+  RECVFROM with addresses, GETSOCKNAME and GETPEERNAME, the options
+  (SO_REUSEADDR, SO_BROADCAST, SO_BINDTODEVICE into route.go's
+  device), and DNS answered on 127.0.0.1:53 by netd itself,
+  forwarded to the lease's servers (dns.go has the client).
+- n2d, Go's clients: SETSOCKOPT (TCP_NODELAY, SO_KEEPALIVE, the
+  buffers), getsockopt beyond SO_ERROR, and what Go's net/http
+  needs of them.
+- n2e, servers: BIND, LISTEN and ACCEPT, the listener's IN, with
+  route.go's listen cases (INADDR_ANY on the overlay only) applied;
+  the inner stack's TCP forwarder (Nebula's service) then shares
+  ports with netd's own listeners, which wants a look.
