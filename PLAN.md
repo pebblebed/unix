@@ -8981,6 +8981,7 @@ proved (not this grain's file to edit). Build: epoll_wake_step 44 s
 alone (237 pcs in four windows, a closer a pc, 22 stores by hand).
 Gate on the tree it was done on: make with no warning and every
 "matches" line, test/boot PASS, test/diff PASS.
+(e2, smaller model; cut 2026-11-16 on e1's finding; taken, 2026-11-16)
 (q1, smaller model) n1i's owed: the virtqueue's x86-TSO theorem
 joined to the contract device's invariant; VIRTQ_SECTION_MAX a
 theorem.
