@@ -320,6 +320,13 @@ fuzzed them first. Relies: exec_stack_prims.h's primitives
 code: the exec buffer's fill (pack_str) and the switch to the new
 image (exec_into).
 
+The image is the file the path names, links followed (trusted,
+read: exec.c's image_open calls vfs_lookup with follow true, so a
+symbolic link that is the path's last component is followed as
+Linux's execve does, ENOENT for a dangling one and ELOOP for a loop;
+what it arrives at must be a regular file with an execute bit and a
+read, else EACCES; grain F4f, PLAN.md).
+
 An image is placed as Linux places it, and fails as it fails there.
 Each PT_LOAD segment's file pages are whole pages of the file, then
 zero pages to its memory size; the zero pages (the .bss) take no

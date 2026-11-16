@@ -8685,6 +8685,56 @@ F4f (smaller model; resolve.lean, vncall.lean, opencall.lean,
 cwdcall.lean, emitted and proved; vfs.c's file_for_vnode, calls.c,
 proc/exec.c trusted; waits on F4d; taken, 2026-11-16): (d) above.
 Judge: everything; t_link joins test/diff's list, test/link/ goes.
+DONE, 2026-11-16 (the gate whole on the tree as written: make with
+no warning and 72 "matches" lines, the boot test, test/diff passing
+at its first run, t_link among its programs). What landed: each call
+passes the follow flag of its last component. resolve.lean: both
+lookups' texts pass resolve_follows(atflags) (calls.c, trusted:
+AT_SYMLINK_NOFOLLOW not in atflags), so stat follows, lstat and
+newfstatat with AT_SYMLINK_NOFOLLOW do not (the dispatcher's flags,
+unchanged), faccessat follows (atflags 0); vncall.lean: readlinkat's
+get passes AT_SYMLINK_NOFOLLOW (rlGetCall); opencall.lean: openat's
+passes open_atflags(flags) (calls.c: AT_SYMLINK_NOFOLLOW for
+O_NOFOLLOW); cwdcall.lean: chdir's lookup passes true; proc/exec.c's
+image_open and proc.c's console open pass true (proc.c outside the
+list: the signature's one line). vfs.c: vfs_lookup and
+vfs_lookup_root take `follow` and pass it to the walk
+(vfs_lookup_parent false, as before); file_for_vnode answers ELOOP
+for a link where it answered ENXIO (a fifo stays ENXIO), so an open
+with O_NOFOLLOW of a last link is ENOTDIR for O_DIRECTORY first (the
+program's order, opencall's open_not_dir), then ELOOP, and with
+O_PATH opens the link itself (fstat the link's, readlinkat(fd, "")
+its target: c15's owed case). vfs.h's two declarations (outside the
+list: the signature).
+Proved: every statement kept (resolve_tr, start_dir_tr, shape_tr,
+readlink_tr, open_tr, the cwd calls'), their texts' calls_eq naming
+the new flag in each call, so which flag each call passes is a
+theorem of the text; the model's lookup answers anything whatever
+the flag, so what the flag does is the trusted walk's (F4d) and
+vfs.c's. The joined programs: no instruction moved (a call's text is
+not compiled), so calls_vn's `link` matches the new texts by name
+(Resolve.lookCall, lookNullCall, CwdCall.lookCall, VnCall.rlGetCall,
+OpenCall.resolveCall), calls_fd's by OpenCall.resolveCall already;
+no literal regenerated, no statement of either join changed.
+Trusted, the lines corrected: files/INVARIANTS.md (Path walk, the
+vnode calls, resolve's contracts, openat's order and file_for_vnode,
+the lookups' follow, initramfs), resolve_prims.h (resolve_follows,
+vfs_lookup's flag), opencall_prims.h (open_atflags), proc/
+INVARIANTS.md (exec follows), syscall/ABI.md (lstat, openat,
+readlinkat).
+The judge: 55 differing and 2 missing before, none after (125 lines
+agree, at the first run). t_link is in test/diff's list; the gate's
+image gains bin/t_link (user/initramfs.manifest, outside the list:
+/lnk/me and /lnk/merel no longer dangle there), the other programs
+agree as before; test/link/ is gone (test/README.md, HACKING.md's
+trap and t_link.c's header say so, outside the list for the first).
+Left: symlink and symlinkat stay ENOSYS (question (2)): their
+answers on a read-only root need the parent's lookup and the name's
+(ENOENT, EEXIST before EROFS, as Linux's filename_create orders
+them), a trusted call and two arms with two paths in the
+dispatcher, whose proof is renumbered by script while n1j2 works in
+it; more than an hour, so a grain of its own. F4e (what a path names,
+with links) is unchanged and still owed.
 Questions for the owner. (1) The limit: SYMLINK_MAX = 40, Linux's
 MAXSYMLINKS, the reference kernel's answer at 40 and 41
 (recommended: it is the one value the judge agrees with). (2) Links

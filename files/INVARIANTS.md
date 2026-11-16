@@ -75,9 +75,10 @@ covers replaced by that mount's root. A symbolic link that a step
 arrives at (mounts crossed first, as Linux orders it) is followed:
 always where it is not the path's last component, or a slash comes
 after it, or it is met in another link's target; as the last
-component where the caller follows, which no call asks until PLAN.md's
-F4f (every lookup answers a last link itself, as before links were
-followed). The target is read from the context's root where it is
+component where the caller follows (PLAN.md, F4f): stat, faccessat,
+chdir, execve and openat without O_NOFOLLOW follow; lstat,
+newfstatat with AT_SYMLINK_NOFOLLOW, readlinkat and openat with
+O_NOFOLLOW answer a last link itself. The target is read from the context's root where it is
 absolute and from the directory the link is in where it is not, the
 rest of the path after it; at most SYMLINK_MAX (40, Linux's
 MAXSYMLINKS) links are followed in one walk and the forty-first is
@@ -434,6 +435,9 @@ uses, stat_of and the mode tests, read a held vnode and touch no
 count). The link to vnode.lean's invariant, so that vnode_count
 covers a CPU inside the call, is proved ("The calls joined to the
 vnode count", below); resolve itself is resolve.lean's (below).
+Which last link each follows is the get's text, pinned by calls_eq
+(grain F4f): stat's and faccessat's atflags, readlinkat's
+AT_SYMLINK_NOFOLLOW; resolve turns it into the walk's flag.
 readlinkat takes an empty path itself before resolve is asked, as
 Linux's do_readlinkat looks it up from dirfd (grain c15; readlink_tr):
 ENOENT for AT_FDCWD (the cwd, a directory), EBADF with no file,
@@ -446,8 +450,8 @@ Trusted, read (calls.c, grain F4b): vn_readlink(v) is, for a
 symbolic link whose filesystem has a readlink, that operation into
 the thread's scratch area with n = SCRATCH_LEN, its count returned
 and a count over SCRATCH_LEN a panic; EINVAL for any other vnode.
-It touches no count. The dispatcher does not copy the target out
-yet (F4c), so a readlink of a link answers the length alone.
+It touches no count. The dispatcher copies the target out, at most
+the caller's size (syscall/dispatch.lean, grain F4c).
 
 The calls joined to the vnode count (files/calls_vn.lean,
 calls_vn_tab.lean, calls_vn_sim.lean; proof only; grains c22 and c23,
@@ -594,10 +598,14 @@ table", above).
 
 sys_openat (files/opencall.lean -> opencall.c; it was calls.c's,
 trusted) resolves the path to a vnode with a reference
-(vn_resolve, calls.c's resolve), refuses in this order a create of
-what is not there (EROFS), an exclusive create (EEXIST), a directory
-that is not one (ENOTDIR) and a truncate (EROFS), opens a file over
-the vnode, puts the vnode, and installs the file. Guarantees, run
+(vn_resolve, calls.c's resolve, its last link followed unless
+O_NOFOLLOW: open_atflags, grain F4f), refuses in this order a create
+of what is not there (EROFS), an exclusive create (EEXIST), a
+directory that is not one (ENOTDIR, a link resolved itself among
+them) and a truncate (EROFS), opens a file over the vnode (vfs.c's
+file_for_vnode, trusted: ELOOP for a link resolved itself without
+O_PATH, as Linux's may_open; with O_PATH the link itself), puts the
+vnode, and installs the file. Guarantees, run
 alone from any answers of its primitives (open_tr, model/Seq.lean):
 the result is EPERM with no table, the resolve's error (EROFS for
 ENOENT with O_CREAT), the refusal's errno, the open's error, else the
@@ -608,8 +616,8 @@ the slot's (the install succeeded) or put, exactly one of the two; the
 calls the text makes are calls_eq's. Relies on fdtab_prims.h's
 (fd_table), vncall_prims.h's (vn_resolve: NULL exactly when resolve
 failed, the error in r) and opencall_prims.h's contracts (calls.c:
-the four yes-or-no reads of the flags and v->mode, each an exact C
-expression there), on
+the four yes-or-no reads of the flags and v->mode and open_atflags,
+each an exact C expression there), on
 file_open_vnode's (the file takes a vnode reference of its own) and on
 fd_install's (the table takes the reference over on success only).
 The link to fd.lean's count equation is proved ("The calls joined
@@ -678,8 +686,11 @@ reference (the descriptor's or the lookup's, one of the two), an
 error with no vnode and *out as it was; the calls the texts make are those and no other
 (calls_eq). Relies on resolve_prims.h's contracts (calls.c: fd_file,
 cwd_is_dir, resolve_path_empty, resolve_path, resolve_path_absolute,
-resolve_at_empty read
+resolve_at_empty and resolve_follows (AT_SYMLINK_NOFOLLOW not in
+atflags, the follow flag each of resolve's lookups is given in its
+text, calls_eq; grain F4f) read
 and touch no count but fd_file's one reference; vfs.c's vfs_lookup:
+the last link followed exactly when the flag says,
 0 with *out a vnode and one reference for the caller, or an error
 with *out untouched, start's reference its own to take and drop; the
 empty path names start itself, the cwd when start is NULL).
@@ -821,10 +832,11 @@ not proved, of the lookups and of vfs_path_of: that the test's
 operation is vfs.c's
 text (hand-written and trusted, read against the C: six lines each),
 and vfs_lookup_parent, whose text is vfs_lookup's but for the walk's
-want_last, which this model does not read; and that each of the
-three passes the walk follow = false, a last link answered itself
-(the model does not read the flag either: whether a link is followed
-is walk_link's answer, and the model takes both). file_count, a file's count is the
+want_last, which this model does not read; and that vfs_lookup and
+vfs_lookup_root pass the walk their caller's follow and
+vfs_lookup_parent passes false (grain F4f; the model does not read
+the flag either: whether a link is followed is walk_link's answer,
+and the model takes both). file_count, a file's count is the
 references the descriptors keep and the CPUs hold: the model here
 keeps the descriptors' as a number, and fd_inv.lean's
 open_file_count is what that number is. The contexts' share and this
@@ -1246,7 +1258,8 @@ Implementations:
     life (link_set: the link word and the size, written before the
     tree is handed over; EINVAL for an empty target or one over
     PATH_MAX_KERNEL - 1 bytes, which tools/mkinitrd.py refuses).
-    The walk does not follow links yet (PLAN.md, F4d).
+    The walk follows links (PLAN.md, F4d), the last one as each
+    call asks (F4f).
     Every node is made with one reference, the filesystem's own,
     never dropped (node_new), so no count of its reaches zero and
     lookup's vnode_get is of a vnode not released; the root's is the
@@ -1533,8 +1546,8 @@ fscontext.lean's and pipe.lean's invariants are owed);
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:
-symbolic links (readlink's copy-out, F4c, and the walk's following
-them, F4d), a writable
+symbolic links (readlink's copy-out, F4c, the walk's following
+them, F4d, and each call's follow flag, F4f), a writable
 filesystem (the initramfs is writable on Linux: creation, writing,
 truncation and the EROFS answers here are the one deliberate
 divergence of the file calls, syscall/ABI.md), mounting after boot

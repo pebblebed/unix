@@ -236,8 +236,11 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
         }
         ops = cdevs[major];
         flags |= FILE_STREAM;
+    } else if (S_ISLNK(v->mode)) {
+        *err = ERR(ELOOP);                           /* a link resolved itself (O_NOFOLLOW): may_open */
+        return NULL;
     } else {
-        *err = ERR(ENXIO);                           /* a link or a fifo: not openable here */
+        *err = ERR(ENXIO);                           /* a fifo: not openable here */
         return NULL;
     }
     struct file *f = file_new(ops, flags, NULL);
@@ -384,30 +387,32 @@ uint64_t walk_wants_dir(const struct walk_frames *wf, struct vnode *cur)
     return wf->dir != 0 && !S_ISDIR(cur->mode);
 }
 
-/* The lookups. Each passes vfs_walk `follow`: whether a symbolic
- * link that is the path's last component is followed. Until the
- * calls say which they want (PLAN.md, F4f) every lookup passes
- * false, the answer before the walk followed links: a last link is
- * answered itself. A link anywhere else in a path, and a last one
- * before a slash, is followed whatever is passed. */
-uint64_t vfs_lookup(struct vnode *start, const char *path, struct vnode **out)
+/* The lookups. vfs_lookup and vfs_lookup_root pass vfs_walk their
+ * caller's `follow`: whether a symbolic link that is the path's last
+ * component is followed (PLAN.md, F4f: stat, faccessat, chdir, exec
+ * and open without O_NOFOLLOW follow; lstat, newfstatat with
+ * AT_SYMLINK_NOFOLLOW, readlinkat and open with O_NOFOLLOW do not).
+ * vfs_lookup_parent passes false: its caller acts on the name. A link
+ * anywhere else in a path, and a last one before a slash, is
+ * followed whatever is passed. */
+uint64_t vfs_lookup(struct vnode *start, const char *path, bool follow, struct vnode **out)
 {
     struct proc *pr = me()->proc;
     if (pr == NULL || pr->fs == NULL)
         return ERR(EPERM);
     struct vnode *root = fscontext_root(pr->fs);
     struct vnode *cur = start != NULL ? vnode_get(start) : fscontext_cwd(pr->fs);
-    uint64_t r = vfs_walk(cur, root, path, true, false, out, NULL, NULL);
+    uint64_t r = vfs_walk(cur, root, path, true, follow, out, NULL, NULL);
     vnode_put(root);
     return r;
 }
 
 /* The kernel's own lookup, from the namespace's root, for a caller
  * with no group (boot). */
-uint64_t vfs_lookup_root(const char *path, struct vnode **out)
+uint64_t vfs_lookup_root(const char *path, bool follow, struct vnode **out)
 {
     struct vnode *root = vfs_root();
-    uint64_t r = vfs_walk(vnode_get(root), root, path, true, false, out, NULL, NULL);
+    uint64_t r = vfs_walk(vnode_get(root), root, path, true, follow, out, NULL, NULL);
     vnode_put(root);
     return r;
 }

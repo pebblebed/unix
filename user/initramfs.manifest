@@ -27,6 +27,7 @@ file bin/t_eventfd 755 user/bin/t_eventfd.elf
 file bin/t_epoll 755 user/bin/t_epoll.elf
 file bin/t_grow 755 user/bin/t_grow.elf
 file bin/t_net 755 user/bin/t_net.elf
+file bin/t_link 755 user/bin/t_link.elf
 # busybox (tools/busybox-build.sh) and its applets as hard links: one
 # copy of the bytes, the shell and the commands a session runs by
 # path (item 14)
@@ -116,10 +117,9 @@ file x/unsorted 755 user/bin/x/unsorted
 file x/overlap 755 user/bin/x/overlap
 file x/share_bss 755 user/bin/x/share_bss
 file x/share_file 755 user/bin/x/share_file
-# the symbolic-link judge's links (user/t_link.c, test/link/; PLAN.md,
-# f4a): every kind a lookup meets, a chain of 41 (c00 to c40, one past
-# MAXSYMLINKS) and two to bin/t_link, which only test/link/'s image
-# carries (dangling in this one)
+# the symbolic-link judge's links (user/t_link.c, in test/diff's list
+# since PLAN.md's F4f): every kind a lookup meets, a chain of 41 (c00
+# to c40, one past MAXSYMLINKS) and two to bin/t_link
 dir  lnk 755
 dir  lnk/d 755
 symlink lnk/motd /etc/motd

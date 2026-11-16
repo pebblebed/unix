@@ -80,7 +80,7 @@ uint64_t sys_readlinkat(uint64_t dirfd)
             }
         }
     } else {
-        v = vn_resolve(dirfd, 0, &r);
+        v = vn_resolve(dirfd, AT_SYMLINK_NOFOLLOW, &r);
         if (v != NULL) {
             r = vn_readlink(v);
             vnode_put(v);

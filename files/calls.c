@@ -53,7 +53,7 @@ void vfs_bare_init(void)
 {
     bare_files = fdtable_new();
     struct vnode *cons = NULL;
-    if (bare_files == NULL || IS_ERR(vfs_lookup_root("/dev/console", &cons)))
+    if (bare_files == NULL || IS_ERR(vfs_lookup_root("/dev/console", true, &cons)))
         panic("vfs: no /dev/console for the kernel's bare threads");
     for (unsigned fd = 0; fd < 3; fd++) {
         struct file *f = NULL;
@@ -128,11 +128,13 @@ bool resolve_path_empty(void) { return path()[0] == 0; }
 const char *resolve_path(void) { return path(); }
 bool resolve_path_absolute(void) { return path()[0] == '/'; }
 bool resolve_at_empty(uint64_t atflags) { return (atflags & AT_EMPTY_PATH) != 0; }
+bool resolve_follows(uint64_t atflags) { return (atflags & AT_SYMLINK_NOFOLLOW) == 0; }
 
 /* sys_openat is emitted (files/opencall.c, from files/opencall.lean:
  * the vnode put once, the file the slot's or put). Here are the
  * primitives it calls, with their contracts in files/opencall_prims.h. */
 
+uint64_t open_atflags(uint64_t flags) { return (flags & O_NOFOLLOW) ? AT_SYMLINK_NOFOLLOW : 0; }
 bool open_creates(uint64_t flags) { return (flags & O_CREAT) != 0; }
 bool open_excl(uint64_t flags) { return (flags & O_CREAT) && (flags & O_EXCL); }
 bool open_not_dir(uint64_t flags, struct vnode *v) { return (flags & O_DIRECTORY) && !S_ISDIR(v->mode); }

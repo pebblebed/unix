@@ -117,7 +117,7 @@ uint64_t exec_env(uint64_t j, uint64_t w)
 static uint64_t image_open(const char *path, struct vnode **out)
 {
     struct vnode *v = NULL;
-    uint64_t r = vfs_lookup(NULL, path, &v);
+    uint64_t r = vfs_lookup(NULL, path, true, &v);
     if (IS_ERR(r))
         return r;
     if (!S_ISREG(v->mode) || (v->mode & 0111) == 0 || v->ops->read == NULL) {

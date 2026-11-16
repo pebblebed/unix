@@ -298,12 +298,13 @@ uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, boo
 
 /* Resolve path, absolute or relative to `start` (a directory vnode;
  * NULL: the caller's cwd), to a vnode with one reference. A symbolic
- * link that is the last component is answered itself, not followed
- * (until the calls pass which they want: PLAN.md, F4f). */
-uint64_t vfs_lookup(struct vnode *start, const char *path, struct vnode **out);
+ * link that is the last component is followed when `follow` is true
+ * and answered itself when it is false (each call's choice: PLAN.md,
+ * F4f); links elsewhere in the path as vfs_walk says. */
+uint64_t vfs_lookup(struct vnode *start, const char *path, bool follow, struct vnode **out);
 /* The same from the namespace's root, for the kernel's own opens at
  * boot (no group). */
-uint64_t vfs_lookup_root(const char *path, struct vnode **out);
+uint64_t vfs_lookup_root(const char *path, bool follow, struct vnode **out);
 /* The same, but returns the parent directory and the final
  * component's name, for calls that act on the name. */
 uint64_t vfs_lookup_parent(struct vnode *start, const char *path, struct vnode **dir,

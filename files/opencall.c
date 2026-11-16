@@ -36,7 +36,7 @@ uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode)
     if (t == NULL) {
         r = ERR(EPERM);
     } else {
-        v = vn_resolve(dirfd, 0, &r);
+        v = vn_resolve(dirfd, open_atflags(flags), &r);
         if (v != NULL) {
             ok = open_excl(flags);
             if (ok != 0) {

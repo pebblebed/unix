@@ -17,7 +17,8 @@ put and handed to a slot; one triple by `Tr.wp`.
     if (t == NULL) {
         r = ERR(EPERM);
     } else {
-        v = vn_resolve(dirfd, 0, &r);           -- get: the vnode, with a reference,
+        v = vn_resolve(dirfd, open_atflags(flags), &r);  -- get: the vnode,
+                                                -- with a reference,
         if (v != NULL) {                        -- or NULL and the error in r
             ok = open_excl(flags);
             if (ok != 0) { vnode_put(v); r = ERR(EEXIST); }
@@ -58,12 +59,25 @@ primitive `vn_resolve`, whose NULL is the hand-written `IS_ERR(r)` on
 `resolve`'s answer (vncall_prims.h), so the first test is `v != NULL`
 with its arms swapped, and the table is files/fdtab.lean's `fd_table`.
 
+Symbolic links (grain F4f, PLAN.md): the resolve's atflags are
+`open_atflags(flags)`, AT_SYMLINK_NOFOLLOW exactly when the flags
+hold O_NOFOLLOW (opencall_prims.h), so a link that is the path's last
+component is followed unless O_NOFOLLOW is asked, as Linux's
+build_open_flags drops LOOKUP_FOLLOW. A link resolved itself then
+meets the tests in this order: ENOTDIR for O_DIRECTORY (a link is no
+directory) before anything of the link's own, and then the open,
+whose file_for_vnode (vfs.c, trusted) answers ELOOP for a link
+without O_PATH (Linux's may_open) and with O_PATH opens the link
+itself. That order is the program's text and the trusted open's
+contract; the model's resolve answers anything whatever the flags,
+and `calls_eq` pins the text.
+
 ## The model
 
 * `fd_table()`: the word `atab`, NULL or the calling thread's table
   (calls.c's `files()`; fdtab.lean's model).
-* `vn_resolve(dirfd, 0, &r)`: `avn` at `dirfd`, the vnode or NULL, and
-  `aerr` at `dirfd`, the error; a vnode comes with one reference for
+* `vn_resolve(dirfd, open_atflags(flags), &r)`: `avn` at `dirfd`, the
+  vnode or NULL, and `aerr` at `dirfd`, the error; a vnode comes with one reference for
   the caller, counted by the ghost `vgets` (calls.c's `resolve`,
   trusted, grain c9; vncall.lean's model).
 * the five yes-or-no reads of the flags and the vnode's mode:
@@ -124,7 +138,7 @@ def errEROFS : Expr := .sym "ERR(EROFS)" (2 ^ 64 - 30)
 def errEISDIR : Expr := .sym "ERR(EISDIR)" (2 ^ 64 - 21)
 
 def filesCall : String := "t = fd_table()"
-def resolveCall : String := "v = vn_resolve(dirfd, 0, &r)"
+def resolveCall : String := "v = vn_resolve(dirfd, open_atflags(flags), &r)"
 def creatCall : String := "ok = open_creates(flags)"
 def exclCall : String := "ok = open_excl(flags)"
 def notDirCall : String := "ok = open_not_dir(flags, v)"
@@ -304,7 +318,7 @@ theorem open_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
 
 /-- The calls the text makes, in text order. -/
 theorem calls_eq :
-    callTexts openS = ["t = fd_table()", "v = vn_resolve(dirfd, 0, &r)",
+    callTexts openS = ["t = fd_table()", "v = vn_resolve(dirfd, open_atflags(flags), &r)",
       "ok = open_excl(flags)", "vnode_put(v)",
       "ok = open_not_dir(flags, v)", "vnode_put(v)", "ok = open_truncates(flags, v)",
       "vnode_put(v)", "ok = open_truncates_dir(flags, v)", "vnode_put(v)",

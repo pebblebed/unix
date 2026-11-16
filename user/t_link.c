@@ -1,17 +1,15 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The judge of symbolic links (PLAN.md, f4a): hosted C against musl
  * 1.2.5, run as init on the reference Linux kernel and on this one
- * over test/link/'s image, which is the gate's initramfs plus this
- * program (the links under /lnk are the gate's, user/
- * initramfs.manifest). One "t: " line per fact both must agree on: what a path
+ * over the gate's initramfs (the links under /lnk, user/
+ * initramfs.manifest), in test/diff's list since F4f. One "t: " line per fact both must agree on: what a path
  * through a link names, a link as the last component followed and
  * not, the limit on links followed and ELOOP, openat's O_NOFOLLOW,
  * O_PATH, O_PATH with O_NOFOLLOW and O_DIRECTORY on a link,
  * readlinkat (an empty path on an O_PATH link too), stat against
  * lstat and newfstatat's AT_SYMLINK_NOFOLLOW, faccessat, chdir and
- * exec through a link, and a directory's listing of its links. Not
- * in test/diff's list until the feature lands: test/link/run.sh runs
- * it alone (test/README.md). It ends by sleeping, as t_file does. */
+ * exec through a link, and a directory's listing of its links. It
+ * ends by sleeping, as t_file does. */
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>

@@ -1150,7 +1150,7 @@ static void init_main(void *arg)
     (void)arg;
     struct proc *p = me()->proc;
     struct vnode *cons = NULL;
-    uint64_t r = vfs_lookup(NULL, "/dev/console", &cons);
+    uint64_t r = vfs_lookup(NULL, "/dev/console", true, &cons);
     if (IS_ERR(r))
         panic("init: no /dev/console in the initramfs: %lu", (uint64_t)-r);
     for (unsigned fd = 0; fd < 3; fd++) {

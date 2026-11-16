@@ -37,7 +37,8 @@ sys_chdir, get, then hand over or put:
     if (fs == NULL) {
         r = ERR(EPERM);
     } else {
-        r = vfs_lookup(NULL, cwd_path(), &v);   -- get: a vnode, on success
+        r = vfs_lookup(NULL, cwd_path(), true, &v);  -- get: a vnode,
+                                                     -- on success
         if (r < ERR_FIRST) {
             ok = cwd_is_dir(v);
             if (ok == 0) {
@@ -75,9 +76,9 @@ for every memory, so they hold whatever each primitive answers:
   the length with the NUL or an error; the ghosts `used`, `usedv`,
   `usedn` and `putsU` record that it ran, on which vnode, with which
   bound, and the puts made before it.
-* `vfs_lookup(NULL, cwd_path(), &v)`: the word `alook`, the result,
-  and on a result below ERR_FIRST the word `avn`, a vnode with one
-  reference (`gets`); an error leaves none.
+* `vfs_lookup(NULL, cwd_path(), true, &v)`: the word `alook`, the
+  result, and on a result below ERR_FIRST the word `avn`, a vnode
+  with one reference (`gets`); an error leaves none.
 * `cwd_is_dir(v)`: the word `adir` at the vnode, zero or not.
 * `vnode_put(x)`: the ghosts `puts` and `putv` count the put and name
   its vnode.
@@ -149,7 +150,12 @@ def clampCall : String := "n = clamp_len(n, SCRATCH_LEN)"
 def cwdCall : String := "cwd = fscontext_cwd(fs)"
 def pathCall : String := "r = vfs_path_of(cwd, cwd_scratch(), n)"
 def putCwdCall : String := "vnode_put(cwd)"
-def lookCall : String := "r = vfs_lookup(NULL, cwd_path(), &v)"
+/-- chdir's lookup follows a symbolic link that is the path's last
+component (`true`, the walk's follow flag; grain F4f), as Linux's
+chdir looks its path up with LOOKUP_FOLLOW: the directory is the
+link's target. The model's lookup answers anything whatever the
+flag; the literal is the text, pinned by `calls_eq`. -/
+def lookCall : String := "r = vfs_lookup(NULL, cwd_path(), true, &v)"
 def dirCall : String := "ok = cwd_is_dir(v)"
 def putVCall : String := "vnode_put(v)"
 def setCall : String := "fscontext_set_cwd(fs, v)"
@@ -306,7 +312,7 @@ def callTexts : Stmt → List String
 theorem calls_eq :
     callTexts getcwdS = ["fs = cwd_fs()", "n = clamp_len(n, SCRATCH_LEN)",
       "cwd = fscontext_cwd(fs)", "r = vfs_path_of(cwd, cwd_scratch(), n)", "vnode_put(cwd)"] ∧
-    callTexts chdirS = ["fs = cwd_fs()", "r = vfs_lookup(NULL, cwd_path(), &v)",
+    callTexts chdirS = ["fs = cwd_fs()", "r = vfs_lookup(NULL, cwd_path(), true, &v)",
       "ok = cwd_is_dir(v)", "vnode_put(v)", "fscontext_set_cwd(fs, v)"] := by
   decide
 

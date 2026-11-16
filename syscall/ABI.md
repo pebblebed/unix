@@ -103,15 +103,17 @@ bodies):
                        and gid 0, rdev for a device, size,
                        blksize 4096, blocks by 512, zero times
     fstat          5
-    lstat          6   as stat, and stat as lstat still: a symbolic
-                       link that is the path's last component is
-                       answered itself by every call (the calls
-                       pass no follow yet: PLAN.md, F4f). A link
-                       elsewhere in a path, and a last one before
-                       a slash, is followed by every call, as
-                       Linux: its target from the root or from the
-                       link's directory, at most 40 in one lookup,
-                       ELOOP for the next and for a loop
+    lstat          6   as stat, but a symbolic link that is the
+                       path's last component is answered itself
+                       (mode 0120777, size the target's length), as
+                       newfstatat's AT_SYMLINK_NOFOLLOW, readlinkat
+                       and openat's O_NOFOLLOW; stat, faccessat,
+                       chdir, execve and openat follow it (PLAN.md,
+                       F4f). A link elsewhere in a path, and a last
+                       one before a slash, is followed by every
+                       call, as Linux: its target from the root or
+                       from the link's directory, at most 40 in one
+                       lookup, ELOOP for the next and for a loop
     lseek          8   SEEK_SET, SEEK_CUR, SEEK_END on a regular
                        file (EINVAL on a negative result), SET and
                        CUR on a directory's entry index, 0 on the
@@ -163,7 +165,11 @@ bodies):
                        EEXIST; a path through a file ENOTDIR, a
                        missing one ENOENT, a component over
                        NAME_MAX or a path over EXEC_STR_MAX
-                       ENAMETOOLONG (Linux allows 4096)
+                       ENAMETOOLONG (Linux allows 4096); O_NOFOLLOW
+                       on a last link ELOOP, after O_DIRECTORY's
+                       ENOTDIR as Linux orders them, and with
+                       O_PATH the link itself (fstat is the link's,
+                       readlinkat(fd, "") its target)
     newfstatat   262   stat relative to a directory descriptor or
                        AT_FDCWD; AT_EMPTY_PATH names the descriptor,
                        but one with no vnode (a pipe) is ENOTDIR,
@@ -179,9 +185,9 @@ bodies):
                        (tools/mkinitrd.py), a target at most
                        PATH_MAX_KERNEL - 1 (255) bytes where Linux
                        allows 4095; an empty path names dirfd's own
-                       file, as Linux: EBADF for a bad dirfd, else
-                       ENOENT (an O_PATH|O_NOFOLLOW descriptor of a
-                       link is not made yet, PLAN.md F4f)
+                       file, as Linux: EBADF for a bad dirfd, the
+                       target of an O_PATH|O_NOFOLLOW descriptor of a
+                       link, else ENOENT
     faccessat    269   F_OK, R_OK (every file), W_OK (EROFS but on a
                        device), X_OK (a directory, as root on Linux,
                        or some execute bit); the flags are not read

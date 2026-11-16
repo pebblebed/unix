@@ -52,7 +52,7 @@ uint64_t sys_chdir(void)
     if (fs == NULL) {
         r = ERR(EPERM);
     } else {
-        r = vfs_lookup(NULL, cwd_path(), &v);
+        r = vfs_lookup(NULL, cwd_path(), true, &v);
         if (r < ERR_FIRST) {
             ok = cwd_is_dir(v);
             if (ok == 0) {

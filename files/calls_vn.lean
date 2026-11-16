@@ -287,9 +287,9 @@ def link : Stmt → Stmt
       else if t = "v = file_vnode_get(f)" then .call t (Vn.seqs [run 9, .assign "cv" (.var "hv")])
       else if t = "vnode_put(v)" then .call t (run 3)
       else if t = "file_put(f)" then .call t (run 8)
-      else if t = "r = vfs_lookup(start, resolve_path(), out)" then .call t lookupL
-      else if t = "r = vfs_lookup(NULL, resolve_path(), out)" then .call t lookupNullL
-      else if t = "r = vfs_lookup(NULL, cwd_path(), &v)" then
+      else if t = Resolve.lookCall then .call t lookupL
+      else if t = Resolve.lookNullCall then .call t lookupNullL
+      else if t = CwdCall.lookCall then
         .call t (.seq lookupNullL (.assign "cv" (.var "hv")))
       else if t = "cwd = fscontext_cwd(fs)" then .call t cwdL
       else if t = "vnode_put(cwd)" then .call t (run 3)
@@ -332,7 +332,8 @@ def vnResolveL : Stmt := .seq resolveL (.assign "cv" (.var "hv"))
 /-- The callers of vn_resolve: its body given, then `link`. -/
 def linkV : Stmt → Stmt
   | .call t b =>
-      if t = "v = vn_resolve(dirfd, atflags, &r)" ∨ t = "v = vn_resolve(dirfd, 0, &r)" then
+      if t = "v = vn_resolve(dirfd, atflags, &r)" ∨ t = VnCall.rlGetCall ∨
+          t = OpenCall.resolveCall then
         .call t vnResolveL
       else link (.call t b)
   | .seq a b => .seq (linkV a) (linkV b)

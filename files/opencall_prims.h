@@ -5,10 +5,13 @@
  * anything (a word of its own the program never writes), so what it
  * relies on is this list:
  *
- * fd_table() (files/fdtab_prims.h) and vn_resolve(dirfd, 0, &r)
+ * fd_table() (files/fdtab_prims.h) and vn_resolve(dirfd, a, &r)
  *   (files/vncall_prims.h, calls.c's resolve, trusted until grain c9:
  *   the one call that takes a vnode count) are those headers', with
  *   their contracts there.
+ * open_atflags(flags): AT_SYMLINK_NOFOLLOW when (flags & O_NOFOLLOW)
+ *   != 0, else 0; the atflags resolve is given (its last component
+ *   followed unless O_NOFOLLOW). Reads its argument only.
  * The five yes-or-no reads, each exactly this C expression, reading
  *   the flags and a vnode the caller holds and touching no count:
  *   open_creates(flags):           (flags & O_CREAT) != 0
@@ -34,6 +37,7 @@
 
 struct vnode;
 
+uint64_t open_atflags(uint64_t flags);
 bool open_creates(uint64_t flags);
 bool open_excl(uint64_t flags);
 bool open_not_dir(uint64_t flags, struct vnode *v);

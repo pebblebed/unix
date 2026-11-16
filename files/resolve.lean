@@ -44,7 +44,7 @@ paths:
             if (a == 0) {
                 r = ERR(ENOENT);         -- before dirfd is looked at
             } else if (dirfd == AT_FDCWD) {
-                r = vfs_lookup(NULL, resolve_path(), out);   -- the cwd
+                r = vfs_lookup(NULL, resolve_path(), fl, out);    -- the cwd
             } else {
                 f = fd_file(dirfd);      -- get: the file, a reference
                 if (f == NULL) {
@@ -63,16 +63,29 @@ paths:
         } else {
             b = resolve_path_absolute();
             if (b != 0) {                -- absolute: dirfd not looked at
-                r = vfs_lookup(NULL, resolve_path(), out);
+                r = vfs_lookup(NULL, resolve_path(), fl, out);
             } else {                     -- the lookup, then the start put
                 r = start_dir(dirfd, &start);
                 if (r == 0) {
-                    r = vfs_lookup(start, resolve_path(), out);
+                    r = vfs_lookup(start, resolve_path(), fl, out);
                     if (start != NULL) { vnode_put(start); }
                 }
             }
         }
         return r;
+
+where `fl` is `resolve_follows(atflags)`, written in each lookup's
+call: whether a symbolic link that is the path's last component is
+followed, which is AT_SYMLINK_NOFOLLOW's absence (grain F4f, PLAN.md;
+resolve_prims.h). The callers say which they want through atflags:
+stat and faccessat pass theirs (lstat and newfstatat's
+AT_SYMLINK_NOFOLLOW come from the dispatcher), readlinkat passes
+AT_SYMLINK_NOFOLLOW, openat passes it for O_NOFOLLOW (files/
+opencall.lean). The model's lookup answers anything whatever the
+flag, so which flag each lookup is given is the program's text,
+pinned by `calls_eq`, not a fact about the answer; that the walk
+follows as the flag says is files/vnode.lean's walk (F4d), trusted
+in vfs.c's lookups.
 
 The hand-written C returned early where this one branches; the paths
 and their errnos were the same until grain c14 (PLAN.md, F1b's g9),
@@ -121,8 +134,8 @@ for every memory, so they hold whatever each primitive answers:
 * `resolve_path_empty()`: the scalar `apempty` (its word 0);
   `resolve_path_absolute()`: the scalar `apabs`;
   `resolve_at_empty(atflags)`: `aflag` at `atflags`.
-* `vfs_lookup(start, resolve_path(), out)`: `alkr` at the start, the
-  error or 0, and on 0 `alkv` at the start, the vnode stored to
+* `vfs_lookup(start, resolve_path(), fl, out)`: `alkr` at the start,
+  the error or 0, and on 0 `alkv` at the start, the vnode stored to
   `*out` with one reference for the caller (the ghost `lgets`); on an
   error `*out` is left as it was (vfs_walk stores it only on 0).
 * `file_put(f)`: `fputs` and `putf`; `vnode_put(x)`: `vputs` and
@@ -231,11 +244,16 @@ def startDirS : Stmt :=
 def putStart : Stmt :=
   .ite (.ne (v "start") NONE) (.call "vnode_put(start)" (putBody "start")) .skip
 
-def lookup : Stmt := .call "r = vfs_lookup(start, resolve_path(), out)" lookupBody
+/-- The lookups' texts. The follow flag is `resolve_follows(atflags)`:
+whether a symbolic link that is the last component is followed. -/
+def lookCall : String := "r = vfs_lookup(start, resolve_path(), resolve_follows(atflags), out)"
+def lookNullCall : String := "r = vfs_lookup(NULL, resolve_path(), resolve_follows(atflags), out)"
+
+def lookup : Stmt := .call lookCall lookupBody
 
 /-- The lookup from no start: the empty path from it is the cwd. -/
 def lookupNull : Stmt :=
-  .call "r = vfs_lookup(NULL, resolve_path(), out)"
+  .call lookNullCall
     (.seq (.load "r" (Ref.at "alkr" NONE))
       (.ite (.eq (v "r") (.lit 0)) (.seq (.load "rout" (Ref.at "alkv" NONE)) (one "lgets")) .skip))
 
@@ -453,10 +471,13 @@ theorem calls_eq :
     callTexts startDirS = ["*start = NULL", "f = fd_file(dirfd)", "v = file_vnode_get(f)",
       "d = cwd_is_dir(v)", "vnode_put(v)", "*start = v", "file_put(f)"] ∧
     callTexts resolveS = ["e = resolve_path_empty()", "a = resolve_at_empty(atflags)",
-      "r = vfs_lookup(NULL, resolve_path(), out)", "f = fd_file(dirfd)",
-      "v = file_vnode_get(f)", "*out = v", "file_put(f)", "b = resolve_path_absolute()",
-      "r = vfs_lookup(NULL, resolve_path(), out)", "r = start_dir(dirfd, &start)",
-      "r = vfs_lookup(start, resolve_path(), out)", "vnode_put(start)"] := by
+      "r = vfs_lookup(NULL, resolve_path(), resolve_follows(atflags), out)",
+      "f = fd_file(dirfd)", "v = file_vnode_get(f)", "*out = v", "file_put(f)",
+      "b = resolve_path_absolute()",
+      "r = vfs_lookup(NULL, resolve_path(), resolve_follows(atflags), out)",
+      "r = start_dir(dirfd, &start)",
+      "r = vfs_lookup(start, resolve_path(), resolve_follows(atflags), out)",
+      "vnode_put(start)"] := by
   decide
 
 /-- info: 'Files.Resolve.resolve_tr' depends on axioms: [propext, Classical.choice, Quot.sound] -/

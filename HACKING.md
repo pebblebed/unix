@@ -2870,7 +2870,8 @@ Build and boot
 - A differential program needs an image the gate's is not (links,
   for one): test/diff/run.sh boots INITRD= when it is set, so a
   script beside the program builds the image and runs the harness
-  on that program alone (test/link/run.sh, test/README.md). A
+  on that program alone (test/link/run.sh did, until F4f; test/
+  README.md). A
   script that imports tools/mkinitrd.py sets
   sys.dont_write_bytecode, or tools/ gains a __pycache__.
 - A file's operation sees no system call: read and write reach it in

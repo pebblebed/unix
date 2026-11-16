@@ -26,7 +26,18 @@ hand-written sys_stat, sys_faccessat and sys_readlinkat:
     instance         check                    errno         get's a      use
     sys_stat         (none)                                 atflags      vn_stat(v)
     sys_faccessat    vn_access_mode_ok(mode)  ERR(EINVAL)   atflags      vn_access(v, mode)
-    sys_readlinkat   (none)                                 0            vn_readlink(v)
+    sys_readlinkat   (none)                                 (below)      vn_readlink(v)
+
+    (below): AT_SYMLINK_NOFOLLOW
+
+The get's `a` is resolve's atflags, and with it the follow flag of
+the path's last component (files/resolve.lean, `resolve_follows`;
+grain F4f): stat follows a last symbolic link unless its atflags
+hold AT_SYMLINK_NOFOLLOW (lstat's and newfstatat's, from the
+dispatcher), faccessat follows (the dispatcher passes 0), and
+readlinkat does not, as Linux's do_readlinkat looks its path up with
+no LOOKUP_FOLLOW. The flag is the text of the get's call, pinned by
+`calls_eq`; the model's get answers anything whatever it is.
 
 sys_readlinkat takes the empty path first, before resolve is asked
 (grain c15; Linux's do_readlinkat looks it up from dirfd, as if
@@ -198,8 +209,10 @@ def accessI : Inst :=
     pre := some { check := "ok = vn_access_mode_ok(mode)", arg := "mode",
                   errName := "ERR(EINVAL)", errVal := 2 ^ 64 - 22 },
     get := "v = vn_resolve(dirfd, atflags, &r)", use := "r = vn_access(v, mode)" }
+/-- readlinkat's get: its last component is not followed. -/
+def rlGetCall : String := "v = vn_resolve(dirfd, AT_SYMLINK_NOFOLLOW, &r)"
 def readlinkI : Inst :=
-  { name := "sys_readlinkat", pre := none, get := "v = vn_resolve(dirfd, 0, &r)",
+  { name := "sys_readlinkat", pre := none, get := rlGetCall,
     use := "r = vn_readlink(v)" }
 
 /-! ## What a run ends in -/
@@ -413,7 +426,8 @@ theorem calls_eq :
       "v = vn_resolve(dirfd, atflags, &r)", "r = vn_access(v, mode)", "vnode_put(v)"] ∧
     callTexts readlinkS = ["e = resolve_path_empty()", "f = fd_file(dirfd)",
       "v = file_vnode_get(f)", "r = vn_readlink(v)", "vnode_put(v)", "file_put(f)",
-      "v = vn_resolve(dirfd, 0, &r)", "r = vn_readlink(v)", "vnode_put(v)"] := by
+      "v = vn_resolve(dirfd, AT_SYMLINK_NOFOLLOW, &r)", "r = vn_readlink(v)",
+      "vnode_put(v)"] := by
   decide
 
 /-- info: 'Files.VnCall.shape_tr' depends on axioms: [propext, Classical.choice, Quot.sound] -/

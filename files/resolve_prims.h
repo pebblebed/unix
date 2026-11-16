@@ -17,9 +17,14 @@
  *   nothing between the reads writes the buffer.
  * resolve_at_empty(atflags) (calls.c): AT_EMPTY_PATH is in atflags;
  *   reads its argument only.
- * vfs_lookup(start, path, out) (files/vfs.c, trusted; its own
+ * resolve_follows(atflags) (calls.c): AT_SYMLINK_NOFOLLOW is not in
+ *   atflags, the follow flag resolve's lookups pass; reads its
+ *   argument only.
+ * vfs_lookup(start, path, follow, out) (files/vfs.c, trusted; its own
  *   references are grains g7 and g8's): path walked from start (the
- *   thread's cwd when start is NULL); 0 with *out the vnode it names
+ *   thread's cwd when start is NULL), a symbolic link that is the last
+ *   component followed exactly when follow is true (files/vfs.h,
+ *   vfs_walk, for the links elsewhere in the path); 0 with *out the vnode it names
  *   and one reference for the caller, or an error with *out as it was
  *   (vfs_walk stores *out only when it answers 0). It takes and drops
  *   its own reference to start: start stays the caller's. The empty
@@ -41,6 +46,7 @@ bool resolve_path_empty(void);
 const char *resolve_path(void);
 bool resolve_path_absolute(void);
 bool resolve_at_empty(uint64_t atflags);
+bool resolve_follows(uint64_t atflags);
 
 /* Emitted, files/resolve.c. start_dir: the directory dirfd names, with
  * a reference, in *start (NULL for AT_FDCWD, and on an error), and 0;
