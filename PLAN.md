@@ -8435,6 +8435,8 @@ gate PASS again on the first rebased tree, and make and one run of
 the boot test PASS on the second, the tree pushed.
 The commits: 847a4b6 (checkpoint 2), 5b60b3a (checkpoint 3), 5c88940 (the
 switch).
+(t2, larger model; the owner's ruling of 2026-11-15 on the thread
+cap, after X12b; taken, 2026-11-16)
 (X12c, larger model; taken, 2026-11-15; done the same day; the same
 order, second half;
 after X12b, or beside it when a larger-model slot is free) The
