@@ -14152,8 +14152,14 @@ busybox rebuild (the coordinating session's notice: the harness,
 its mend w2b's); counted as passed on that word. The first Guarantees
 build of the gate failed on a list's bracket of mine in the Names
 row and was mended before the run that counts.
-Commits: the two notes (taken; the crossing as the C has it), the
-landing, and this section's.
+After the rebase that preceded the push (w2b's tmpfs under it): the
+modules it touched built again by name (walk_run, parent_inv,
+mtab_boot, tmpfs_path, walk_same, Guarantees; 17 minutes), no C of
+mine, so no second boot. files/tmpfs_path.lean, w2b's, cited the
+walk's end as pc 464 in two `hend`s: now 492, the one edit outside
+this grain's files.
+Commits: ed5a1ba (the crossing as the C has it), 08e8314e (the
+landing, this section in it), and this line's.
 (u1c, larger model; from u1a's cut; taken, 2026-11-16)
 u1c DONE, 2026-11-16 (commits below). /dev/fuse and the kernel's
 side of a FUSE request, with no filesystem attached: the queue
