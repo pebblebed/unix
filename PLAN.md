@@ -6313,6 +6313,7 @@ fusermount, syslog(3) and local daemons. A finding outside the
 grain: this kernel panics at boot on an image with no /etc/motd
 (start.c's mount_selftest). Commits: 0c86ccc (taken), the survey's
 and this paragraph's.
+(n2b, kernel half, larger model; n2a's first grain, the owner's question of 2026-11-16; taken, 2026-11-16)
 (m1, smaller model; cut 2026-11-16 on n1k2's finding; taken, 2026-11-16)
 m1 done, 2026-11-16 (8b021d0, and the commit after it for this
 paragraph; its gate on the tree it was done on: make with no
