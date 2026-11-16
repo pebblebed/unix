@@ -8479,6 +8479,7 @@ build with the switch's window widened, in the boot test.
 (v7e, smaller model; HELD: prepared and written up, not pushed
 until the owner says) v7b's LEFT (ii): an exiting thread's
 t->space cleared at its put.
+v7e taken, 2026-11-16.
 (d1, smaller model) README.md's tree and status brought up to what
 landed on 2026-11-15 and 2026-11-16.
 d1 taken, 2026-11-16
