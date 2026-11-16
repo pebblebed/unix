@@ -12882,6 +12882,7 @@ all PASS. One boot test failed before the gate, on the "even" of
 (d). The mount selftest's line once read "0 the mount" on a scratch
 kernel booted beside a proof build: not seen on an idle machine.
 Commits: 32f9d69 (taken), 7667021 (the landing), and this line's.
+(u1e2, smaller model; cut 2026-11-16 as what u1e left: STATFS and DESTROY; taken, 2026-11-16)
 (w2a, smaller model; the owner's word of 2026-11-16 on a tmpfs before FUSE's writes; taken, 2026-11-16)
 w2a DONE, 2026-11-16: doc/tmpfs-survey.md, measured on the reference
 kernel's tmpfs at /tmp under strace (test/tmpfs/survey: busybox's
