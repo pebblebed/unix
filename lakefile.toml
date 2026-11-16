@@ -27,6 +27,7 @@ defaultTargets = [
   "thread_alloc_gen",
   "wakebatch_gen",
   "runqueue_gen",
+  "runqueue3_gen",
   "sleepq_gen",
   "loop_gen",
   "handoff_gen",
@@ -445,6 +446,24 @@ roots = [
   "scheduler.runqueue2_tso",
   "scheduler.runqueue2_w",
   "scheduler.runqueue2_zero",
+  "scheduler.runqueue3",
+  "scheduler.runqueue3_bound",
+  "scheduler.runqueue3_fr",
+  "scheduler.runqueue3_gen",
+  "scheduler.runqueue3_inv",
+  "scheduler.runqueue3_lem",
+  "scheduler.runqueue3_lent",
+  "scheduler.runqueue3_lent_step",
+  "scheduler.runqueue3_loc",
+  "scheduler.runqueue3_lock",
+  "scheduler.runqueue3_mark",
+  "scheduler.runqueue3_q",
+  "scheduler.runqueue3_qs",
+  "scheduler.runqueue3_st",
+  "scheduler.runqueue3_thm",
+  "scheduler.runqueue3_tso",
+  "scheduler.runqueue3_w",
+  "scheduler.runqueue3_zero",
   "scheduler.runqueue_gen",
   "scheduler.sleepq",
   "scheduler.sleepq_cap",
@@ -489,6 +508,7 @@ roots = [
   "scheduler.whole3_qf",
   "scheduler.whole3_pass",
   "scheduler.loop_irq3",
+  "scheduler.loop_mark3",
   "scheduler.loop_ipi3",
   "scheduler.loop_tso3",
   "scheduler.root_live3",
@@ -773,6 +793,11 @@ root = "scheduler.wakebatch_gen"
 name = "runqueue_gen"
 srcDir = "."
 root = "scheduler.runqueue_gen"
+
+[[lean_exe]]
+name = "runqueue3_gen"
+srcDir = "."
+root = "scheduler.runqueue3_gen"
 
 [[lean_exe]]
 name = "sleepq_gen"

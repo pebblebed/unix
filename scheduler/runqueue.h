@@ -51,3 +51,39 @@ struct thread *sched_pick(uint64_t q);
  * returns is right; nothing is written before the second, under the
  * lock. */
 uint64_t sched_requeue(struct thread *t, uint64_t p);
+
+/* The third family (runqueue3.c, generated from runqueue3.lean;
+ * PLAN.md, G8o): the entry and the requeue that read a thread's level
+ * under the queue's lock, for a kernel that lends priority. Nothing
+ * calls them while lending is off; the pop and the pick above are
+ * theirs too. A thread's level is its base (t->prio) or a better one
+ * lent to it, as its lending counts say (concurrency/lend.h,
+ * lend_epri); t->qof names the queue from the enqueue's exchange until
+ * the pop clears it, the requeue's move included, so that a lender
+ * who reads 0 has nothing to mend. Proved (runqueue3_lent_step.lean,
+ * lent_queued; runqueue3_tso.lean): a thread whose qof names a queue
+ * stands at its level whenever no CPU is inside a requeue or an
+ * enqueue of it. */
+
+/* Lock held, t->qof == q + 1, t on no list. Append t at level p. */
+void runqueue_link(uint64_t q, struct thread *t, uint64_t p);
+/* Lock held, t on a list of queue q. Unlink t; t->qof stays. */
+void runqueue_unlink(uint64_t q, struct thread *t);
+/* As sched_enqueue, the level read here: take queue q's lock, name q
+ * in t->qof by an exchange, read t's level, link it there, make it
+ * RUNNABLE. */
+void sched_enqueue_lent(uint64_t q, struct thread *t);
+/* As sched_requeue, the level read here: if t is on a run queue, take
+ * that queue's lock, look again, read t's level and move t to it if
+ * it stands elsewhere. Returns 1 if t now stands at the level read, 0
+ * if nothing was done and nothing written (t on no list, or gone
+ * from its queue before the lock). The caller's contract is
+ * sched_requeue's. */
+uint64_t sched_requeue_lent(struct thread *t);
+/* What a change of t's lending counts owes the scheduler: the body of
+ * lend_changed for a kernel that lends. self is not 0 when t is the
+ * caller's own running thread: its CPU is marked to reschedule
+ * (need_resched), the pass that follows enqueuing it at its level;
+ * any other thread is requeued. Preemption off (the caller holds a
+ * chain lock). */
+void sched_relevel(struct thread *t, uint64_t self);

@@ -66,6 +66,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         threads/thread_alloc_unit.o \
         scheduler/wakelist.o \
         scheduler/runqueue.o \
+        scheduler/runqueue3.o \
         scheduler/ccb.o \
         scheduler/sleepq.o \
         scheduler/pollwait.o \
@@ -344,8 +345,8 @@ gen-threads: lean | gen-concurrency
 threads/thread.c threads/thread_life.c threads/thread_alloc.c: gen-threads ;
 
 gen-scheduler: lean | gen-threads
-	+$(GEN) -C scheduler wakelist.c runqueue.c loop.c sleepq.c check
-scheduler/wakelist.c scheduler/runqueue.c scheduler/loop.c scheduler/sleepq.c: gen-scheduler ;
+	+$(GEN) -C scheduler wakelist.c runqueue.c runqueue3.c loop.c sleepq.c check
+scheduler/wakelist.c scheduler/runqueue.c scheduler/runqueue3.c scheduler/loop.c scheduler/sleepq.c: gen-scheduler ;
 
 gen-lib: lean | gen-scheduler
 	+$(GEN) -C lib string.c check

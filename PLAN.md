@@ -15704,6 +15704,120 @@ and its insert. A lender whose count moves in either window reads
 move: stale with nobody left to mend it, the scan under the lock
 or not. Under x86-TSO (a) also needs the enqueue's naming of its
 queue to be in memory before its scan reads: store then load.
+G8o DONE as far as its limits go, 2026-11-16: the mend is the run
+queue's third family, scheduler/runqueue3.lean, beside the second,
+proved and emitted, called by nobody. The gate, on the tree
+rebased onto 920064c (G8n's adaptive.lean in; run whole three times,
+on 1e0a9cb, f07c1e5 and that): `make` with no warning and 78 "matches"
+lines ("runqueue3.c matches runqueue3.lean" the new one), test/boot
+PASS (184 checks; the sleeper and callout lines ok), test/diff
+PASS. Main then gained
+commits that touch no file of scheduler/ or model/; after that last
+rebase the family's lake line and scheduler's check were built
+again, not the whole gate.
+WHAT CHANGED. New: scheduler/runqueue3.lean (the program, 181
+instructions) and runqueue3_inv, _lem, _loc, _fr, _lock, _w, _st,
+_q, _qs, _thm, _lent, _lent_step, _bound, _tso, _zero, _mark, _gen
+.lean; scheduler/loop_mark3.lean; scheduler/runqueue3.c (emitted;
+"runqueue3.c matches runqueue3.lean"); scheduler/runqueue3_sim.py;
+scheduler/runqueue3_mkstep.py (the map of pcs from the second
+family, CpuOK and cpuOK_iff from one list, the step equations, the
+port of a second-family module). Edited: lakefile.toml, Makefile,
+scheduler/Makefile, scheduler/runqueue.h (five prototypes),
+scheduler/INVARIANTS.md ("Queued at the level lent"). NOT edited:
+runqueue2*, whole3*, sched.c, lend_prims.h, turnstile*, vm/space,
+any exit path. With lending off the kernel runs what it ran: the
+new object is linked and unreferenced.
+THE TEXT (runqueue3.lean's header has it whole). sched_enqueue_lent
+(q, t): lock; EXCHANGE t->qof := q + 1; base := t->prio; p :=
+lend_epri(t, base); runqueue_link(q, t, p); RUNNABLE; unlock.
+sched_requeue_lent(t): as sched_requeue to its second look, then
+base, scan, compare with qlv, runqueue_unlink and runqueue_link.
+The link stores no qof and the unlink clears none: qof names the
+queue from the enqueue's exchange to the pop's clearing. The pick
+and the pop are the second family's text (runqueue3_gen.lean,
+take_same, pick_same). sched_relevel(t, self): self not 0, store 1
+in this CPU's need_resched; else the requeue.
+THE THEOREMS (namespace Scheduler.RunQueue3; of `Reach prog (init
+n) s`, any n; each `_tso` of `ReachT prog (initT n) T`, read of
+T.view, by model/Lag.lean with no read taken as havoc):
+  inv_reach, queues_separate, runnable_iff, active_owned,
+    owned_off_fifo, blocked_nowhere, take_is_best, claim_wins,
+    lock_exclusive, requeue_moves (runqueue3_thm.lean): the second
+    family's, at this listing's pcs;
+  lent_queued (runqueue3_lent_step.lean): s.g "qof" τ ≠ 0 and no
+    CPU `inside` a requeue or an enqueue of τ give Lvl s.g τ (s.g
+    "qlv" τ); lent_on_list, the same of the list τ is on;
+    stale_owed, the layer `LL` itself: a stale thread, or a CPU in
+    a section with reads that no longer stand, has a CPU pending
+    (`Owing`, or in `phase` and `Sound`); Lvl.unique, Lvl.exists;
+  section_bounded (SECTION_MAX = 30 + 10 * NPRIO, as it was),
+    requeue_section_bounded (33 + 6 * NPRIO), enqueue_section_
+    bounded (19 + 6 * NPRIO) (runqueue3_bound.lean);
+  requeue_zero, requeue_zero_tso (runqueue3_zero.lean);
+  mark_set, mark_only, release_rank with RELEASE_MAX = 8
+    (runqueue3_mark.lean);
+  Scheduler.Whole3.marked_bounded (loop_mark3.lean): on the tick's
+    discipline a CPU in its thread's code whose clock has reached
+    the slice (need-resched set) is at its drain's exchange within
+    WORK n awaited steps. The releaser's bound, in the scheduler's
+    constants; that the kernel honours the mark at preempt_enable
+    is read.
+No sorry, no axiom beyond the three every module has, no warning.
+ON EXECUTIONS (runqueue3_sim.py; run first): schedules 1 to 3 fail
+on the present text and pass on the mend; the releaser is marked,
+at its enqueue in 7 own steps, queued at its base and the better
+thread picked; 8 runs SC and 8 under x86-TSO, every clause of the
+invariant and of the layer after every step; mutants `late` (scan
+before the exchange), `clear` (the old removal and insert) and
+`plain` (a plain store for the exchange, under x86-TSO) fail.
+WHAT IS MASKED, AND THE LOCK ORDER. Nothing masked got longer:
+INTR_OFF_MAX at four CPUs is 6924 still, by the same pinned
+theorems, because whole3 and its SCHED_MAX are untouched. The lock
+order is as G8g states it: the queue's lock under a chain lock,
+preemption off, interrupts on; sched_requeue_lent's caller's
+contract is sched_requeue's.
+WHAT THE SWITCH'S SESSION MUST KNOW.
+(1) The callers. sched_enqueue_home becomes sched_enqueue_lent
+(home_queue(t), t); t->epri is then read by nothing. lend_changed
+(t) becomes sched_relevel(t, t == the caller's current thread).
+dbc22b7's hunks for those two are superseded; do not take them.
+(2) whole3 is NOT ported. whole3.lean has the second family's
+enqueue at 40, 89 and 215 and whole3_qa.lean its requeue as an
+agent; Liveness, starvation freedom, "The scheduler is bounded" and
+INTR_OFF_MAX are theorems of that text. A kernel that calls the
+third family runs an enqueue 4 + 6 * NPRIO = 28 steps longer in
+its section (the exchange, the base, a scan of six steps a level;
+less the store of qof). By the pinned definitions' arithmetic, not
+by theorem: INTR_OFF_MAX(n) grows by (DRAIN_BATCH + 1) * (4 + 6 *
+NPRIO) = 476: 7400 at four CPUs, 13076 at eight; CORE = 53 stands
+(the new enqueue's tenure is 6 + 43 = 49); the longest head at
+four and at eight is the sleep's, which has no WORK in it. With
+lenders requeueing, a masked CPU can wait behind a requeue's
+tenure of 6 + 33 + 6 * NPRIO = 63: CORE 63 would add 220 * n to
+SCHED_MAX (22 terms of n * CORE), 880 at four. The port is
+X12b-sized: 28 new pcs at each of three sites (runqueue3_mkstep.py
+`map` is the run queue's half of the renumbering), JP.lnk's "a
+linked thread names none" turned round, and the agent's pcs 74 to
+140 for 3 to 62.
+(3) Not covered, said in scheduler/INVARIANTS.md: a thread running
+on another CPU whose level falls is not interrupted; a requeue that
+raises a queued thread above what its CPU runs sends no reschedule
+interrupt. Each is a line in lend_changed's body or a prim beside
+it, and a clause of "Preemption is bounded".
+(4) lend.lean's scan and this family's are the same text by
+reading (the locals renamed q, b, r to sq, bs, p); a theorem by
+Stmt.ren is one `rfl` in runqueue3_gen.lean, not done.
+(5) scheduler/Guarantees.lean and the root Guarantees.lean have no
+row for the third family yet: add it with the flip, when a row can
+say what the kernel runs.
+ASKED OF THIS SESSION BY MESSAGE AND NOT DONE: the coordinating
+session relayed (15:20 UTC) the owner's word to flip the kernel's
+callers to the third family at once and port whole3 after. This
+grain's written limits are the opposite (invisible with lending
+off; nothing masked longer), and a relayed word is not this
+session's to widen them on; answered so, with the figure above.
+G8p has since taken that flip as its own grain (its heading, below).
 (G8p, larger model; the owner's word of 2026-11-16 15:20 UTC on
 running on the lending run queue; taken, 2026-11-16)
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;

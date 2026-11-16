@@ -1,0 +1,129 @@
+/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from scheduler/runqueue3.lean by `lake build runqueue3_gen`.
+ * Do not edit. The run queue's entry and requeue that read a thread's
+ * level under the queue's lock (PLAN.md, G8o). The Lean file holds
+ * the model; beside it are the proofs that a thread is on at most
+ * one list, that RUNNABLE means on a list, popped or being moved,
+ * that a requeue which returns 1 leaves its thread on the list of
+ * the level its scan returned and one that returns 0 wrote nothing,
+ * that a thread whose qof names a queue stands at the level its base
+ * and its lending counts say whenever no CPU is inside a requeue or
+ * an enqueue of it, that every lock section is bounded, and the same
+ * under x86-TSO (runqueue3_thm.lean, runqueue3_lent_step.lean,
+ * runqueue3_zero.lean, runqueue3_bound.lean, runqueue3_tso.lean,
+ * runqueue3_mark.lean). The pop and the pick are runqueue.c's: the
+ * same text in both families. The printer that produced this text is
+ * runqueue3_gen.lean. The lock calls are concurrency/corelock.c and
+ * the scan concurrency/lend.c's lend_epri, inlined in the proofs; see
+ * `call` in model/Lang.lean.
+ */
+#include <stdint.h>
+#include "scheduler/runqueue.h"
+#include "scheduler/runqueue_prims.h"
+#include "concurrency/lend.h"
+
+void runqueue_link(uint64_t q, struct thread *t, uint64_t p);
+void runqueue_unlink(uint64_t q, struct thread *t);
+void sched_enqueue_lent(uint64_t q, struct thread *t);
+uint64_t sched_requeue_lent(struct thread *t);
+void sched_relevel(struct thread *t, uint64_t self);
+
+void runqueue_link(uint64_t q, struct thread *t, uint64_t p)
+{
+    uint64_t i;
+    struct thread *hh;
+    struct thread *tl;
+    i = q * 4 + p;
+    __atomic_store_n(&t->qnext, THREAD_NONE, __ATOMIC_RELEASE);
+    hh = __atomic_load_n(&RQ_HEAD(i), __ATOMIC_ACQUIRE);
+    if (hh == THREAD_NONE) {
+        __atomic_store_n(&t->qprev, THREAD_NONE, __ATOMIC_RELEASE);
+        __atomic_store_n(&RQ_HEAD(i), t, __ATOMIC_RELEASE);
+    } else {
+        tl = __atomic_load_n(&RQ_TAIL(i), __ATOMIC_ACQUIRE);
+        __atomic_store_n(&t->qprev, tl, __ATOMIC_RELEASE);
+        __atomic_store_n(&tl->qnext, t, __ATOMIC_RELEASE);
+    }
+    __atomic_store_n(&RQ_TAIL(i), t, __ATOMIC_RELEASE);
+    __atomic_store_n(&t->qlv, p, __ATOMIC_RELEASE);
+}
+
+void runqueue_unlink(uint64_t q, struct thread *t)
+{
+    uint64_t lv;
+    uint64_t i;
+    struct thread *pv;
+    struct thread *nx;
+    lv = __atomic_load_n(&t->qlv, __ATOMIC_ACQUIRE);
+    i = q * 4 + lv;
+    pv = __atomic_load_n(&t->qprev, __ATOMIC_ACQUIRE);
+    nx = __atomic_load_n(&t->qnext, __ATOMIC_ACQUIRE);
+    if (pv == THREAD_NONE) {
+        __atomic_store_n(&RQ_HEAD(i), nx, __ATOMIC_RELEASE);
+    } else {
+        __atomic_store_n(&pv->qnext, nx, __ATOMIC_RELEASE);
+    }
+    if (nx == THREAD_NONE) {
+        __atomic_store_n(&RQ_TAIL(i), pv, __ATOMIC_RELEASE);
+    } else {
+        __atomic_store_n(&nx->qprev, pv, __ATOMIC_RELEASE);
+    }
+}
+
+void sched_enqueue_lent(uint64_t q, struct thread *t)
+{
+    uint64_t p;
+    uint64_t bs;
+    corelock_acquire(RQ_LOCK(q));
+    (void)__atomic_exchange_n(&t->qof, q + 1, __ATOMIC_ACQ_REL);
+    bs = __atomic_load_n(&t->prio, __ATOMIC_ACQUIRE);
+    p = lend_epri(t, bs);
+    runqueue_link(q, t, p);
+    __atomic_store_n(&t->state, 2, __ATOMIC_RELEASE);
+    corelock_release(RQ_LOCK(q));
+}
+
+uint64_t sched_requeue_lent(struct thread *t)
+{
+    uint64_t p;
+    uint64_t on;
+    uint64_t rq;
+    uint64_t q;
+    uint64_t bs;
+    uint64_t lv;
+    on = __atomic_load_n(&t->qof, __ATOMIC_ACQUIRE);
+    if (on == 0) {
+        rq = 0;
+        return rq;
+    }
+    q = on - 1;
+    corelock_acquire(RQ_LOCK(q));
+    on = __atomic_load_n(&t->qof, __ATOMIC_ACQUIRE);
+    if (on != q + 1) {
+        corelock_release(RQ_LOCK(q));
+        rq = 0;
+        return rq;
+    }
+    bs = __atomic_load_n(&t->prio, __ATOMIC_ACQUIRE);
+    p = lend_epri(t, bs);
+    lv = __atomic_load_n(&t->qlv, __ATOMIC_ACQUIRE);
+    if (lv == p) {
+        corelock_release(RQ_LOCK(q));
+        rq = 1;
+        return rq;
+    }
+    runqueue_unlink(q, t);
+    runqueue_link(q, t, p);
+    corelock_release(RQ_LOCK(q));
+    rq = 1;
+    return rq;
+}
+
+void sched_relevel(struct thread *t, uint64_t self)
+{
+    if (self != 0) {
+        __atomic_store_n(&ccb[cpu_id()].need_resched, 1, __ATOMIC_RELEASE);
+    } else {
+        (void)sched_requeue_lent(t);
+    }
+}

@@ -40,6 +40,7 @@ include $(ROOT)/mk/flags.mk
 
 WAKE_GEN := $(ROOT)/.lake/build/bin/wakebatch_gen
 RQ_GEN   := $(ROOT)/.lake/build/bin/runqueue_gen
+RQ3_GEN  := $(ROOT)/.lake/build/bin/runqueue3_gen
 LOOP_GEN := $(ROOT)/.lake/build/bin/loop_gen
 SQ_GEN   := $(ROOT)/.lake/build/bin/sleepq_gen
 SQ_LEAN  := sleepq.lean sleepq_frame.lean sleepq_list.lean sleepq_data.lean sleepq_step.lean sleepq_w1.lean sleepq_w2.lean \
@@ -48,7 +49,7 @@ SQ_LEAN  := sleepq.lean sleepq_frame.lean sleepq_list.lean sleepq_data.lean slee
 MODEL    := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Cut.lean $(ROOT)/model/Frame.lean \
             $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: wakelist.o runqueue.o loop.o sleepq.o
+all: wakelist.o runqueue.o runqueue3.o loop.o sleepq.o
 
 $(WAKE_GEN): $(ROOT)/threads/threads_max.lean \
              wakebatch.lean wakebatch_cap.lean wakebatch_irq.lean wakebatch_gen.lean \
@@ -64,6 +65,21 @@ $(RQ_GEN): runqueue_gen.lean runqueue2.lean runqueue2_inv.lean runqueue2_lem.lea
            $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Havoc.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build runqueue_gen scheduler.runqueue2_bound scheduler.runqueue2_tso scheduler.runqueue2_zero scheduler.dlist
+
+# The run queue's third family (PLAN.md, G8o): the enqueue and the
+# requeue that read a thread's level under the queue's lock, beside
+# the second until whole3.lean is ported onto them. loop_mark3 is the
+# marked CPU's bound, of the scheduler's loop; it is named here
+# because it is this family's releaser it speaks of.
+$(RQ3_GEN): runqueue3_gen.lean runqueue3.lean runqueue3_inv.lean runqueue3_lem.lean runqueue3_loc.lean \
+            runqueue3_lock.lean runqueue3_fr.lean runqueue3_w.lean runqueue3_st.lean runqueue3_q.lean \
+            runqueue3_qs.lean runqueue3_thm.lean runqueue3_lent.lean runqueue3_lent_step.lean \
+            runqueue3_bound.lean runqueue3_tso.lean runqueue3_zero.lean runqueue3_mark.lean \
+            loop_mark3.lean runqueue2.lean $(ROOT)/model/Progress.lean $(ROOT)/model/Sim.lean \
+            $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/TSORun.lean \
+            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build runqueue3_gen scheduler.runqueue3_bound scheduler.runqueue3_tso \
+	  scheduler.runqueue3_zero scheduler.runqueue3_mark scheduler.loop_mark3
 
 LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop_w4.lean loop_w5.lean \
              loop_w6.lean loop_w7.lean loop_w8.lean loop_w9.lean loop_w10.lean loop_w11.lean loop_w12.lean \
@@ -97,6 +113,9 @@ wakelist.c: $(WAKE_GEN)
 runqueue.c: $(RQ_GEN)
 	$(RQ_GEN) > $@.tmp && mv $@.tmp $@
 
+runqueue3.c: $(RQ3_GEN)
+	$(RQ3_GEN) > $@.tmp && mv $@.tmp $@
+
 loop.c: $(LOOP_GEN)
 	$(LOOP_GEN) > $@.tmp && mv $@.tmp $@
 
@@ -110,6 +129,10 @@ runqueue.o: runqueue.c runqueue.h runqueue_prims.h $(ROOT)/threads/thread.h \
             $(ROOT)/concurrency/corelock.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+runqueue3.o: runqueue3.c runqueue.h runqueue_prims.h ccb.h $(ROOT)/threads/thread.h \
+             $(ROOT)/concurrency/corelock.h $(ROOT)/concurrency/lend.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 loop.o: loop.c loop_prims.h sched.h ccb.h sleepq.h runqueue.h wakelist.h \
         $(ROOT)/threads/thread.h $(ROOT)/concurrency/corelock.h $(ROOT)/arch/x86_64/hal/fpu.h
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -117,17 +140,19 @@ loop.o: loop.c loop_prims.h sched.h ccb.h sleepq.h runqueue.h wakelist.h \
 sleepq.o: sleepq.c sleepq.h sleepq_prims.h sched.h ccb.h $(ROOT)/threads/thread.h $(ROOT)/concurrency/corelock.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(WAKE_GEN) $(RQ_GEN) $(LOOP_GEN) $(SQ_GEN)
+check: $(WAKE_GEN) $(RQ_GEN) $(RQ3_GEN) $(LOOP_GEN) $(SQ_GEN)
 	$(WAKE_GEN) | diff -u wakelist.c -
 	@echo "wakelist.c matches wakebatch.lean"
 	$(RQ_GEN) | diff -u runqueue.c -
 	@echo "runqueue.c matches runqueue2.lean"
+	$(RQ3_GEN) | diff -u runqueue3.c -
+	@echo "runqueue3.c matches runqueue3.lean"
 	$(LOOP_GEN) | diff -u loop.c -
 	@echo "loop.c matches loop.lean"
 	$(SQ_GEN) | diff -u sleepq.c -
 	@echo "sleepq.c matches sleepq.lean"
 
 clean:
-	rm -f wakelist.o wakelist.c.tmp runqueue.o runqueue.c.tmp loop.o loop.c.tmp sleepq.o sleepq.c.tmp
+	rm -f wakelist.o wakelist.c.tmp runqueue.o runqueue.c.tmp runqueue3.o runqueue3.c.tmp loop.o loop.c.tmp sleepq.o sleepq.c.tmp
 
 .PHONY: all check clean

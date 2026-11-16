@@ -421,6 +421,69 @@ wake's need-resched on its own CPU or its reschedule interrupt to
 another (sched_stub_wake), the Inter-processor interrupt Rely, and
 the return from interrupt honouring need-resched.
 
+Queued at the level lent (PLAN.md, G8o; the run queue's third
+family, scheduler/runqueue3.lean, emitted as runqueue3.c: NOT what
+the kernel calls yet, which is the second family's sched_enqueue
+with the level as an argument; see "not yet" below). A thread's
+level is its base or a better level lent to it, as its lending
+counts say (concurrency/INVARIANTS.md, "Priority is lent"); the
+counts move under chain locks, no run queue lock held, and the mover
+then calls lend_changed. The third family reads the level under the
+queue's lock: sched_enqueue_lent(q, t) names the queue in t->qof by
+an exchange, then scans the counts, then links; sched_requeue_lent(t)
+scans under the lock and moves the thread if it stands elsewhere;
+t->qof names the queue from that exchange until the pop clears it,
+a requeue's move included. Proved of that program for any number of
+CPUs, under sequential consistency and x86-TSO
+(runqueue3_lent_step.lean, lent_queued, lent_on_list, stale_owed;
+runqueue3_tso.lean, the same names with _tso): a thread whose qof
+names a queue stands at its level whenever no CPU is inside a
+requeue or an enqueue of it (a lender from its count's add to its
+requeue's store of the level; an enqueue from its exchange to its
+store of the level). What holds at every instant is that staleness
+is owed: a stale thread has a lender that will look, or a CPU in
+the section whose reads still stand. Reading under the lock is not
+enough by itself: with qof 0 during an enqueue's scan or a
+requeue's move, a lender reads 0 and returns, and the thread is
+linked at the level read before the count moved
+(scheduler/runqueue3_sim.py, schedules 2 and 3; its mutants `late`
+and `clear`; `plain`, the exchange a plain store, fails under
+x86-TSO). The family's other theorems are the second's at its pcs
+(runqueue3_thm.lean; runqueue3_zero.lean: a requeue that returns 0
+wrote nothing), and the sections are bounded as before:
+SECTION_MAX = 30 + 10 * NPRIO still, the pick's; the requeue's
+section is at most REQUEUE_SECTION_MAX = 33 + 6 * NPRIO steps (41
+in the second family) and the enqueue's ENQUEUE_SECTION_MAX = 19 +
+6 * NPRIO (15), the scan a trip of six steps a level below the base
+(runqueue3_bound.lean, section_bounded, requeue_section_bounded,
+enqueue_section_bounded).
+A releaser reschedules. A running thread is on no list, so
+lend_changed has nothing to requeue when a thread gives back a
+level it was lent; its level may have fallen below a thread's that
+waits on its queue. sched_relevel(t, self) then stores 1 in the
+CPU's need-resched word (runqueue3_mark.lean, mark_set; in that
+program the releaser is at its enqueue within RELEASE_MAX = 8 of
+its own steps, release_rank), and of the scheduler's loop a CPU in
+its thread's own code with need-resched set is at its pass's entry
+within WORK n steps of those it waits on (loop_mark3.lean,
+marked_bounded: the tick's discipline with the clock at the slice),
+the pass enqueuing the thread at its level and claiming the best of
+the queue. Read, not proved: that preempt_enable at the release of
+the chain lock the releaser holds honours the mark. Not covered: a
+thread running on ANOTHER CPU whose level falls (a waive by a
+walker) runs on until its tick; and a requeue that raises a queued
+thread above what its queue's CPU is running does not send that
+CPU a reschedule interrupt: "Preemption is bounded" below is not
+yet kept across a loan.
+Not yet: the kernel's callers (sched_enqueue_home, lend_changed) are
+not switched, and scheduler/whole3.lean has the second family's
+enqueue at its three sites and whole3_qa.lean its requeue, so
+Liveness, "The scheduler is bounded" and INTR_OFF_MAX are theorems
+of the second family's text. The port of whole3's family onto this
+one is owed before those are of a kernel that calls it (PLAN.md,
+G8o, "what the switch must know": the enqueue is 4 + 6 * NPRIO
+steps longer at each site).
+
 Preemption is bounded. When a thread of higher priority than the
 running thread becomes runnable on a CPU, the running thread is
 preempted within INTR_OFF_MAX + CORE_MAX + S instructions. CORE_MAX
