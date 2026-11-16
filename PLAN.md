@@ -15800,6 +15800,10 @@ X12b-sized: 28 new pcs at each of three sites (runqueue3_mkstep.py
 `map` is the run queue's half of the renumbering), JP.lnk's "a
 linked thread names none" turned round, and the agent's pcs 74 to
 140 for 3 to 62.
+A tightening to expect in the port: a base is a level, at most
+NPRIO - 1 (`bsB`), so the scan makes at most NPRIO - 1 trips and
+the enqueue is 22 steps longer, not 28; runqueue3_bound.lean's
+rank counts NPRIO trips and would have to count the base's.
 (3) Not covered, said in scheduler/INVARIANTS.md: a thread running
 on another CPU whose level falls is not interrupted; a requeue that
 raises a queued thread above what its CPU runs sends no reschedule
