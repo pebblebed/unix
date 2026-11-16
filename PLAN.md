@@ -10413,6 +10413,15 @@ cites them); FDSLOTS_NEW_MAX, FDSLOTS_FREE_MAX and FDT_MAX unbound;
 the prims headers of files/ that are not this grain's to edit
 (fdcall_prims.h, fdtab_prims.h, fcntl_prims.h) still say
 files/fd.lean where the table's functions are now fdg.lean's.
+The switch's gate: `make` on its tree (no warning, 75 "matches",
+`fd.c matches fdg.lean`), then three rounds of test/boot/run.sh,
+test/diff/run.sh and t_grow against the reference kernel, every
+round PASS, PASS and t_grow's four select lines alone; `make` again
+(the same counts) after each of two rebases onto C that landed
+meanwhile (e4's epoll, X12b's storm case), the boot and the
+differential tests not run again on those.
+The commits: dcb1760 (the heading), 97bb2a8 (step 1), 2797774 (step
+2), 1e0a9cb (the switch, steps 3 and 4).
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
