@@ -19,8 +19,11 @@ CPU's locals and its walk state's four words.
   `Env.W` is the files/naming.lean world they make.
 * `Kc`: one call's constants: the caller's root, where it starts, the
   path and its text, the address of its walk state, whether it
-  follows a last link, and `A`, what files/naming.lean's `walkP` says
-  the path names.
+  follows a last link, `A`, what files/naming.lean's walk says the
+  path names, whether the walk is to the parent (`par`: `want_last`
+  zero) and `tl`, the text such a walk hands out. The walk is
+  `walkZ`: `walkL` when `par` is false (`walkZ_false`), and with the
+  arm for the path's last component when it is true.
 * `Gh`: one turn of the walk's loop: where it stood (`cur`), the text
   that remained at the cursor (`rem`) and its address (`p`), the open
   frames (`stk`: for each, the text that remained below, its address
@@ -71,6 +74,10 @@ structure Kc where
   s : List Nat
   follow : Bool
   A : Res
+  /-- The walk is to the parent (`want_last` zero). -/
+  par : Bool
+  /-- The text it hands out, from the path's last component on. -/
+  tl : List Nat
 
 /-- An open frame: the text that remains below, where it is, and the
 link whose text is read above it. -/
@@ -98,7 +105,7 @@ abbrev L := String → Nat
 
 /-- The locals nothing assigns. -/
 def Fx (K : Kc) (l : L) : Prop :=
-  l "root" = K.root ∧ l "start" = K.start ∧ l "ws" = K.X ∧ l "want_last" ≠ 0 ∧
+  l "root" = K.root ∧ l "start" = K.start ∧ l "ws" = K.X ∧ (K.par = true ↔ l "want_last" = 0) ∧
   (K.follow = true ↔ l "follow" ≠ 0)
 
 /-- The errors' numbers. -/
@@ -124,12 +131,13 @@ def Fw (E : Env) (G : Gh) (l : L) : Prop :=
 /-- The turn's fact: the text at its cursor, and the loop from there
 is the answer. -/
 def It (E : Env) (K : Kc) (G : Gh) : Prop :=
-  Str E.g0 G.p G.rem ∧ walkL E.W K.root K.follow G.cur G.rem G.texts G.nl G.dir = K.A
+  Str E.g0 G.p G.rem ∧ walkZ K.par E.W K.root K.follow G.cur G.rem G.texts G.nl G.dir = (K.A, K.tl)
 
 /-- A text about to be begun: the loop from past its leading slashes,
 at the root if it has any, is the answer. -/
 def Ia (E : Env) (K : Kc) (G : Gh) : Prop :=
-  walkL E.W K.root K.follow (if G.rem.head? = some 47 then K.root else G.cur) (skip G.rem) G.texts G.nl G.dir = K.A
+  walkZ K.par E.W K.root K.follow (if G.rem.head? = some 47 then K.root else G.cur) (skip G.rem) G.texts G.nl
+    G.dir = (K.A, K.tl)
 
 /-- The directory the lookup is in: up out of a mount for "..". -/
 def Dd (E : Env) (G : Gh) : Nat :=
@@ -175,20 +183,29 @@ def B19 (E : Env) (K : Kc) (G : Gh) (l : L) (P : Nat) : Prop := Bq E K G l P ∧
 def H31 (E : Env) (K : Kc) (G : Gh) (l : L) (P : Nat) : Prop :=
   Hc E K G l ∧ l "nl" = G.nl ∧ P = G.p
 
+/-- A component at the cursor that the walk steps by: not the path's
+last on a walk to the parent. -/
+def Rn (K : Kc) (G : Gh) : Prop := G.rem ≠ [] ∧ ¬ (K.par = true ∧ G.stk = [] ∧ G.rest = [])
+
+/-- The walk to the parent at the path's last component, in a
+directory: the walk's end. -/
+def Tm (E : Env) (K : Kc) (G : Gh) : Prop :=
+  G.rem ≠ [] ∧ ¬ 255 < G.wd.length ∧ K.par = true ∧ G.stk = [] ∧ G.rest = [] ∧ E.g0 "isdir" G.cur ≠ 0
+
 /-- `path_component` found a component to step by. -/
-def S0c (E : Env) (G : Gh) (wk P C N En : Nat) : Prop :=
-  G.rem ≠ [] ∧ ¬ 255 < G.wd.length ∧ wk = (if G.rest = [] then 3 else 4) ∧ C = G.p ∧ N = G.wd.length ∧
+def S0c (E : Env) (K : Kc) (G : Gh) (wk P C N En : Nat) : Prop :=
+  Rn K G ∧ ¬ 255 < G.wd.length ∧ wk = (if G.rest = [] then 3 else 4) ∧ C = G.p ∧ N = G.wd.length ∧
   En = G.p + G.wd.length ∧ Str E.g0 P G.rest
 
 /-- After `path_component`. -/
 def K80 (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
   Hc E K G l ∧ l "nl" = G.nl ∧
-  ((G.rem = [] ∧ l "wk" = 0) ∨
-   (G.rem ≠ [] ∧ 255 < G.wd.length ∧ l "wk" = (if E.g0 "isdir" G.cur ≠ 0 then 1 else 2)) ∨
-   S0c E G (l "wk") P C N En)
+  (((G.rem = [] ∨ Tm E K G) ∧ l "wk" = 0) ∨
+   (G.rem ≠ [] ∧ ((l "wk" = 1 ∧ K.A = .error .toolong) ∨ (l "wk" = 2 ∧ K.A = .error .notdir))) ∨
+   S0c E K G (l "wk") P C N En)
 
-/-- At a text's end. -/
-def Ek (E : Env) (K : Kc) (G : Gh) (l : L) : Prop := Hc E K G l ∧ l "nl" = G.nl ∧ G.rem = []
+/-- At a text's end, or where a walk to the parent ends. -/
+def Ek (E : Env) (K : Kc) (G : Gh) (l : L) : Prop := Hc E K G l ∧ l "nl" = G.nl ∧ (G.rem = [] ∨ Tm E K G)
 
 /-- At a text's end, a frame open: its closing. `wfd` is already
 one less. -/
@@ -229,11 +246,11 @@ def popG (G : Gh) : Gh :=
 
 /-- Before the step: the count is the walk's own still. -/
 def Sp (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
-  Hc E K G l ∧ S0c E G (l "wk") P C N En ∧ l "nl" = G.nl
+  Hc E K G l ∧ S0c E K G (l "wk") P C N En ∧ l "nl" = G.nl
 
 /-- In the step: the count is saved over the callee's locals. -/
 def Sc (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
-  Hc E K G l ∧ S0c E G (l "wk") P C N En ∧ l "nl0" = G.nl
+  Hc E K G l ∧ S0c E K G (l "wk") P C N En ∧ l "nl0" = G.nl
 
 def Sn (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
   Sc E K G l P C N En ∧ l "name" = G.p ∧ l "len" = G.wd.length
@@ -264,7 +281,7 @@ def SD (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
 /-- After a step that found `w`, in `walk_link`: the frames' `dir` is
 on its way to `Gh.da`. -/
 def Td (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
-  Hd E K G l ∧ S0c E G (l "wk") P C N En ∧ ST E K G = .ok (l "w") ∧ l "r" = 0 ∧ l "nl" = G.nl
+  Hd E K G l ∧ S0c E K G (l "wk") P C N En ∧ ST E K G = .ok (l "w") ∧ l "r" = 0 ∧ l "nl" = G.nl
 
 /-- `wf->dir` after `walk_link`'s first test. -/
 def D1 (G : Gh) : Nat := if G.dir ≠ 0 ∧ G.stk.length + 1 < G.dir then 0 else G.dir
@@ -278,7 +295,7 @@ def Tf (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
 
 /-- A link to follow, the count not yet raised (`Tg`) and raised. -/
 def Te (E : Env) (K : Kc) (G : Gh) (l : L) (P C N En : Nat) : Prop :=
-  Hd E K G l ∧ S0c E G (l "wk") P C N En ∧ ST E K G = .ok (l "w") ∧ l "r" = 0 ∧ l "wfdir" = G.da ∧
+  Hd E K G l ∧ S0c E K G (l "wk") P C N En ∧ ST E K G = .ok (l "w") ∧ l "r" = 0 ∧ l "wfdir" = G.da ∧
   E.g0 "islnk" (l "w") ≠ 0 ∧ followsAt K.follow G.rem G.texts
 
 /-- The turn that begins a link's text: the frame for it open. -/
@@ -310,7 +327,7 @@ def Pr (E : Env) (K : Kc) (G : Gh) (l : L) : Prop :=
 /-- No link to follow here: the walk goes on from what was found. -/
 def N1 (E : Env) (K : Kc) (G : Gh) (l : L) (P : Nat) : Prop :=
   Fx K l ∧ Fw E G l ∧ l "wfdir" = G.da ∧ l "nl" = G.nl ∧ Str E.g0 P G.rest ∧
-  walkL E.W K.root K.follow (l "w") G.rest G.texts G.nl G.da = K.A
+  walkZ K.par E.W K.root K.follow (l "w") G.rest G.texts G.nl G.da = (K.A, K.tl)
 
 /-- The call's first instructions. -/
 def I0 (K : Kc) (l : L) : Prop := Fx K l ∧ l "path" = K.path

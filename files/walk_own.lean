@@ -21,7 +21,7 @@ variable {E : Env} {K : Kc}
 
 
 theorem o0 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 0)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[0]? = some ins) :
     Nx E K g c v ins := by
@@ -29,7 +29,7 @@ theorem o0 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp1]
 
 theorem o1 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 1)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[1]? = some ins) :
     Nx E K g c v ins := by
@@ -37,7 +37,7 @@ theorem o1 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp2]
 
 theorem o2 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 2)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[2]? = some ins) :
     Nx E K g c v ins := by
@@ -45,7 +45,7 @@ theorem o2 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp3]
 
 theorem o3 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 3)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[3]? = some ins) :
     Nx E K g c v ins := by
@@ -53,7 +53,7 @@ theorem o3 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp4]
 
 theorem o4 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 4)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[4]? = some ins) :
     Nx E K g c v ins := by
@@ -61,7 +61,7 @@ theorem o4 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp5]
 
 theorem o5 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 5)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[5]? = some ins) :
     Nx E K g c v ins := by
@@ -69,7 +69,7 @@ theorem o5 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   refine ⟨⟨K.start, K.s, K.path, [], 0, 0⟩, ?_⟩; simp only [jp6]; exact be_init hS hA hJ
 
 theorem o22 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 22)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[22]? = some ins) :
     Nx E K g c v ins := by
@@ -79,7 +79,7 @@ theorem o22 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨⟨G.cur, skip G.rem, g "ws_p" K.X, G.stk, G.nl, G.dir⟩, by simp only [jp23, jp35]; exact b18_head hJ h⟩
 
 theorem o23 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 23)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[23]? = some ins) :
     Nx E K g c v ins := by
@@ -87,7 +87,7 @@ theorem o23 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp24]
 
 theorem o24 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 24)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[24]? = some ins) :
     Nx E K g c v ins := by
@@ -95,7 +95,7 @@ theorem o24 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp25]
 
 theorem o25 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 25)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[25]? = some ins) :
     Nx E K g c v ins := by
@@ -103,7 +103,7 @@ theorem o25 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp26, jp29]
 
 theorem o26 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 26)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[26]? = some ins) :
     Nx E K g c v ins := by
@@ -111,7 +111,7 @@ theorem o26 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp27]
 
 theorem o27 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 27)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[27]? = some ins) :
     Nx E K g c v ins := by
@@ -119,7 +119,7 @@ theorem o27 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp28]
 
 theorem o28 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 28)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[28]? = some ins) :
     Nx E K g c v ins := by
@@ -127,7 +127,7 @@ theorem o28 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp25]
 
 theorem o29 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 29)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[29]? = some ins) :
     Nx E K g c v ins := by
@@ -135,7 +135,7 @@ theorem o29 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp30, jp32]
 
 theorem o30 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 30)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[30]? = some ins) :
     Nx E K g c v ins := by
@@ -143,7 +143,7 @@ theorem o30 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp31]
 
 theorem o31 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 31)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[31]? = some ins) :
     Nx E K g c v ins := by
@@ -151,7 +151,7 @@ theorem o31 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp32]
 
 theorem o32 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 32)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[32]? = some ins) :
     Nx E K g c v ins := by
@@ -159,7 +159,7 @@ theorem o32 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp33]
 
 theorem o33 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 33)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[33]? = some ins) :
     Nx E K g c v ins := by
@@ -167,7 +167,7 @@ theorem o33 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp34]
 
 theorem o34 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 34)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[34]? = some ins) :
     Nx E K g c v ins := by
@@ -175,7 +175,7 @@ theorem o34 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨⟨K.root, skip G.rem, g "ws_p" K.X, G.stk, G.nl, G.dir⟩, by simp only [jp35]; exact b30_head hJ.1 hJ.2⟩
 
 theorem o35 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 35)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[35]? = some ins) :
     Nx E K g c v ins := by
@@ -183,7 +183,7 @@ theorem o35 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp36, jp439]
 
 theorem o84 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 84)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[84]? = some ins) :
     Nx E K g c v ins := by
@@ -193,7 +193,7 @@ theorem o84 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp85, jp139]; exact ⟨hJ, h⟩⟩
 
 theorem o85 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 85)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[85]? = some ins) :
     Nx E K g c v ins := by
@@ -203,7 +203,7 @@ theorem o85 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp86, jp88]; exact ⟨hJ, ek_open hJ h⟩⟩
 
 theorem o86 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 86)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[86]? = some ins) :
     Nx E K g c v ins := by
@@ -211,7 +211,7 @@ theorem o86 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp87]
 
 theorem o87 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 87)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[87]? = some ins) :
     Nx E K g c v ins := by
@@ -219,7 +219,7 @@ theorem o87 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp96]; exact .inl hJ⟩
 
 theorem o88 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 88)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[88]? = some ins) :
     Nx E K g c v ins := by
@@ -227,7 +227,7 @@ theorem o88 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp89]; exact ep1_dec hJ.1 hJ.2⟩
 
 theorem o89 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 89)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[89]? = some ins) :
     Nx E K g c v ins := by
@@ -235,7 +235,7 @@ theorem o89 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp90]
 
 theorem o90 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 90)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[90]? = some ins) :
     Nx E K g c v ins := by
@@ -243,7 +243,7 @@ theorem o90 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp91]
 
 theorem o91 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 91)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[91]? = some ins) :
     Nx E K g c v ins := by
@@ -253,7 +253,7 @@ theorem o91 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp92, jp95]; exact ⟨hJ, h⟩⟩
 
 theorem o92 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 92)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[92]? = some ins) :
     Nx E K g c v ins := by
@@ -261,7 +261,7 @@ theorem o92 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp93]
 
 theorem o93 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 93)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[93]? = some ins) :
     Nx E K g c v ins := by
@@ -269,7 +269,7 @@ theorem o93 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp94]
 
 theorem o94 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 94)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[94]? = some ins) :
     Nx E K g c v ins := by
@@ -277,7 +277,7 @@ theorem o94 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp91]
 
 theorem o95 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 95)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[95]? = some ins) :
     Nx E K g c v ins := by
@@ -285,7 +285,7 @@ theorem o95 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp96]; exact pop_link hJ.1 hJ.2⟩
 
 theorem o96 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 96)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[96]? = some ins) :
     Nx E K g c v ins := by
@@ -295,7 +295,7 @@ theorem o96 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp97, jp106]; exact e96_none hJ h _⟩
 
 theorem o97 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 97)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[97]? = some ins) :
     Nx E K g c v ins := by
@@ -303,7 +303,7 @@ theorem o97 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp98]
 
 theorem o98 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 98)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[98]? = some ins) :
     Nx E K g c v ins := by
@@ -311,7 +311,7 @@ theorem o98 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp99]
 
 theorem o99 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 99)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[99]? = some ins) :
     Nx E K g c v ins := by
@@ -321,7 +321,7 @@ theorem o99 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp100, jp103]; exact ⟨hJ, h⟩⟩
 
 theorem o100 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 100)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[100]? = some ins) :
     Nx E K g c v ins := by
@@ -329,7 +329,7 @@ theorem o100 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp101]
 
 theorem o101 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 101)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[101]? = some ins) :
     Nx E K g c v ins := by
@@ -337,7 +337,7 @@ theorem o101 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp102]
 
 theorem o102 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 102)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[102]? = some ins) :
     Nx E K g c v ins := by
@@ -345,7 +345,7 @@ theorem o102 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp99]
 
 theorem o103 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 103)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[103]? = some ins) :
     Nx E K g c v ins := by
@@ -353,7 +353,7 @@ theorem o103 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp104]; exact pop_rest hJ.1 hJ.2⟩
 
 theorem o104 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 104)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[104]? = some ins) :
     Nx E K g c v ins := by
@@ -364,7 +364,7 @@ theorem o104 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   simpa [Store.set_def, Ref.eval, Ref.at, Expr.eval, hx] using this
 
 theorem o105 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 105)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[105]? = some ins) :
     Nx E K g c v ins := by
@@ -372,7 +372,7 @@ theorem o105 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp106]; exact .inr hJ⟩
 
 theorem o106 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 106)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[106]? = some ins) :
     Nx E K g c v ins := by
@@ -382,7 +382,7 @@ theorem o106 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp107, jp129]; exact e106_open hJ h⟩
 
 theorem o107 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 107)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[107]? = some ins) :
     Nx E K g c v ins := by
@@ -390,7 +390,7 @@ theorem o107 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp108]
 
 theorem o108 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 108)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[108]? = some ins) :
     Nx E K g c v ins := by
@@ -400,7 +400,7 @@ theorem o108 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp109, jp111]; exact ⟨ek_fx hJ.1, ek_cur hJ.1, fin_ok hJ.1 hJ.2.1 hJ.2.2 h⟩⟩
 
 theorem o109 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 109)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[109]? = some ins) :
     Nx E K g c v ins := by
@@ -408,7 +408,7 @@ theorem o109 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp110]
 
 theorem o110 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 110)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[110]? = some ins) :
     Nx E K g c v ins := by
@@ -416,7 +416,7 @@ theorem o110 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp112]; exact ⟨hJ.1, hJ.2.1, .inl ⟨by rw [hJ.2.2.2]; decide, hJ.2.2.1⟩⟩⟩
 
 theorem o111 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 111)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[111]? = some ins) :
     Nx E K g c v ins := by
@@ -425,7 +425,7 @@ theorem o111 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨by simpa [upd_apply, Fx] using hJ.1, by simpa [upd_apply] using hJ.2.1, .inr ⟨by simp [upd_apply, Expr.eval], hJ.2.2⟩⟩
 
 theorem o112 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 112)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[112]? = some ins) :
     Nx E K g c v ins := by
@@ -435,7 +435,7 @@ theorem o112 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp113, jp125]; exact ⟨hJ.1, hJ.2.1, (hJ.2.2.resolve_left (fun x => x.1 h)).2⟩⟩
 
 theorem o113 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 113)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[113]? = some ins) :
     Nx E K g c v ins := by
@@ -443,7 +443,7 @@ theorem o113 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp114]
 
 theorem o114 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 114)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[114]? = some ins) :
     Nx E K g c v ins := by
@@ -451,7 +451,7 @@ theorem o114 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp115]
 
 theorem o115 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 115)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[115]? = some ins) :
     Nx E K g c v ins := by
@@ -459,7 +459,7 @@ theorem o115 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp116, jp119]
 
 theorem o116 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 116)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[116]? = some ins) :
     Nx E K g c v ins := by
@@ -467,7 +467,7 @@ theorem o116 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp117]
 
 theorem o117 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 117)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[117]? = some ins) :
     Nx E K g c v ins := by
@@ -475,7 +475,7 @@ theorem o117 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp118]
 
 theorem o118 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 118)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[118]? = some ins) :
     Nx E K g c v ins := by
@@ -483,7 +483,7 @@ theorem o118 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp115]
 
 theorem o119 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 119)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[119]? = some ins) :
     Nx E K g c v ins := by
@@ -491,7 +491,7 @@ theorem o119 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp120, jp122]
 
 theorem o120 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 120)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[120]? = some ins) :
     Nx E K g c v ins := by
@@ -499,7 +499,7 @@ theorem o120 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp121]
 
 theorem o121 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 121)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[121]? = some ins) :
     Nx E K g c v ins := by
@@ -507,7 +507,7 @@ theorem o121 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp122]
 
 theorem o122 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 122)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[122]? = some ins) :
     Nx E K g c v ins := by
@@ -515,7 +515,7 @@ theorem o122 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp123]
 
 theorem o123 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 123)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[123]? = some ins) :
     Nx E K g c v ins := by
@@ -523,7 +523,7 @@ theorem o123 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp439]; exact ⟨hJ.1, post_err hJ.2.1 (by simpa [code] using hJ.2.2)⟩⟩
 
 theorem o125 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 125)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[125]? = some ins) :
     Nx E K g c v ins := by
@@ -531,7 +531,7 @@ theorem o125 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp126]
 
 theorem o126 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 126)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[126]? = some ins) :
     Nx E K g c v ins := by
@@ -539,7 +539,7 @@ theorem o126 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp127]
 
 theorem o127 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 127)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[127]? = some ins) :
     Nx E K g c v ins := by
@@ -547,7 +547,7 @@ theorem o127 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp439]; exact ⟨hJ.1, post_ok hJ.2.2.1 hJ.2.2.2 hJ.2.1⟩⟩
 
 theorem o129 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 129)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[129]? = some ins) :
     Nx E K g c v ins := by
@@ -555,7 +555,7 @@ theorem o129 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp130]
 
 theorem o130 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 130)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[130]? = some ins) :
     Nx E K g c v ins := by
@@ -563,7 +563,7 @@ theorem o130 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp131]
 
 theorem o131 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 131)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[131]? = some ins) :
     Nx E K g c v ins := by
@@ -571,7 +571,7 @@ theorem o131 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp132, jp135]
 
 theorem o132 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 132)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[132]? = some ins) :
     Nx E K g c v ins := by
@@ -579,7 +579,7 @@ theorem o132 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp133]
 
 theorem o133 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 133)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[133]? = some ins) :
     Nx E K g c v ins := by
@@ -587,7 +587,7 @@ theorem o133 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp134]
 
 theorem o134 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 134)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[134]? = some ins) :
     Nx E K g c v ins := by
@@ -595,7 +595,7 @@ theorem o134 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp131]
 
 theorem o135 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 135)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[135]? = some ins) :
     Nx E K g c v ins := by
@@ -603,7 +603,7 @@ theorem o135 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp136, jp138]
 
 theorem o136 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 136)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[136]? = some ins) :
     Nx E K g c v ins := by
@@ -611,7 +611,7 @@ theorem o136 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp137]
 
 theorem o137 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 137)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[137]? = some ins) :
     Nx E K g c v ins := by
@@ -619,7 +619,7 @@ theorem o137 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp138]
 
 theorem o138 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 138)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[138]? = some ins) :
     Nx E K g c v ins := by
@@ -627,7 +627,7 @@ theorem o138 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp438]
 
 theorem o139 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 139)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[139]? = some ins) :
     Nx E K g c v ins := by
@@ -637,7 +637,7 @@ theorem o139 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp140, jp152]; exact ⟨hJ.1, hJ.2, h⟩⟩
 
 theorem o140 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 140)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[140]? = some ins) :
     Nx E K g c v ins := by
@@ -645,7 +645,7 @@ theorem o140 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp141]
 
 theorem o141 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 141)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[141]? = some ins) :
     Nx E K g c v ins := by
@@ -653,7 +653,7 @@ theorem o141 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp142]
 
 theorem o142 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 142)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[142]? = some ins) :
     Nx E K g c v ins := by
@@ -661,7 +661,7 @@ theorem o142 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp143, jp146]
 
 theorem o143 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 143)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[143]? = some ins) :
     Nx E K g c v ins := by
@@ -669,7 +669,7 @@ theorem o143 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp144]
 
 theorem o144 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 144)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[144]? = some ins) :
     Nx E K g c v ins := by
@@ -677,7 +677,7 @@ theorem o144 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp145]
 
 theorem o145 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 145)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[145]? = some ins) :
     Nx E K g c v ins := by
@@ -685,7 +685,7 @@ theorem o145 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp142]
 
 theorem o146 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 146)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[146]? = some ins) :
     Nx E K g c v ins := by
@@ -693,7 +693,7 @@ theorem o146 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp147, jp149]
 
 theorem o147 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 147)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[147]? = some ins) :
     Nx E K g c v ins := by
@@ -701,7 +701,7 @@ theorem o147 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp148]
 
 theorem o148 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 148)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[148]? = some ins) :
     Nx E K g c v ins := by
@@ -709,7 +709,7 @@ theorem o148 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp149]
 
 theorem o149 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 149)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[149]? = some ins) :
     Nx E K g c v ins := by
@@ -717,7 +717,7 @@ theorem o149 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp150]
 
 theorem o150 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 150)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[150]? = some ins) :
     Nx E K g c v ins := by
@@ -725,7 +725,7 @@ theorem o150 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp439]; exact ⟨hJ.1, post_err hJ.2.1 (by simpa [code] using hJ.2.2)⟩⟩
 
 theorem o152 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 152)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[152]? = some ins) :
     Nx E K g c v ins := by
@@ -735,7 +735,7 @@ theorem o152 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp153, jp165]; exact k80_step hJ.1 hJ.2.1 hJ.2.2 h⟩
 
 theorem o153 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 153)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[153]? = some ins) :
     Nx E K g c v ins := by
@@ -743,7 +743,7 @@ theorem o153 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp154]
 
 theorem o154 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 154)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[154]? = some ins) :
     Nx E K g c v ins := by
@@ -751,7 +751,7 @@ theorem o154 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp155]
 
 theorem o155 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 155)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[155]? = some ins) :
     Nx E K g c v ins := by
@@ -759,7 +759,7 @@ theorem o155 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp156, jp159]
 
 theorem o156 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 156)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[156]? = some ins) :
     Nx E K g c v ins := by
@@ -767,7 +767,7 @@ theorem o156 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp157]
 
 theorem o157 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 157)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[157]? = some ins) :
     Nx E K g c v ins := by
@@ -775,7 +775,7 @@ theorem o157 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp158]
 
 theorem o158 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 158)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[158]? = some ins) :
     Nx E K g c v ins := by
@@ -783,7 +783,7 @@ theorem o158 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp155]
 
 theorem o159 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 159)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[159]? = some ins) :
     Nx E K g c v ins := by
@@ -791,7 +791,7 @@ theorem o159 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp160, jp162]
 
 theorem o160 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 160)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[160]? = some ins) :
     Nx E K g c v ins := by
@@ -799,7 +799,7 @@ theorem o160 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp161]
 
 theorem o161 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 161)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[161]? = some ins) :
     Nx E K g c v ins := by
@@ -807,7 +807,7 @@ theorem o161 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp162]
 
 theorem o162 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 162)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[162]? = some ins) :
     Nx E K g c v ins := by
@@ -815,7 +815,7 @@ theorem o162 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp163]
 
 theorem o163 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 163)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[163]? = some ins) :
     Nx E K g c v ins := by
@@ -823,7 +823,7 @@ theorem o163 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp439]; exact ⟨hJ.1, post_err hJ.2.1 (by simpa [code] using hJ.2.2)⟩⟩
 
 theorem o165 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 165)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[165]? = some ins) :
     Nx E K g c v ins := by
@@ -831,7 +831,7 @@ theorem o165 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp166]
 
 theorem o166 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 166)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[166]? = some ins) :
     Nx E K g c v ins := by
@@ -839,7 +839,7 @@ theorem o166 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp167]
 
 theorem o167 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 167)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[167]? = some ins) :
     Nx E K g c v ins := by
@@ -847,7 +847,7 @@ theorem o167 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp168]; exact ⟨sp_sc hJ.1, by simpa [upd_apply] using hJ.2⟩⟩
 
 theorem o168 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 168)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[168]? = some ins) :
     Nx E K g c v ins := by
@@ -858,7 +858,7 @@ theorem o168 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨sc_upd hJ.1 "name" _ (by decide), by simpa [upd_apply] using hJ.2, by simp [upd_apply, Ref.eval, Ref.at, Expr.eval, hx, hC]⟩
 
 theorem o169 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 169)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[169]? = some ins) :
     Nx E K g c v ins := by
@@ -869,7 +869,7 @@ theorem o169 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨⟨sc_upd hJ.1 "len" _ (by decide), by simpa [upd_apply] using hJ.2.2, by simp [upd_apply, Ref.eval, Ref.at, Expr.eval, hx, hN]⟩, by simpa [upd_apply] using hJ.2.1⟩
 
 theorem o196 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 196)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[196]? = some ins) :
     Nx E K g c v ins := by
@@ -879,7 +879,7 @@ theorem o196 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by wclose' [jp197, jp209]⟩
 
 theorem o197 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 197)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[197]? = some ins) :
     Nx E K g c v ins := by
@@ -887,7 +887,7 @@ theorem o197 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp198]
 
 theorem o198 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 198)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[198]? = some ins) :
     Nx E K g c v ins := by
@@ -895,7 +895,7 @@ theorem o198 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp199]
 
 theorem o199 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 199)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[199]? = some ins) :
     Nx E K g c v ins := by
@@ -903,7 +903,7 @@ theorem o199 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp200, jp203]
 
 theorem o200 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 200)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[200]? = some ins) :
     Nx E K g c v ins := by
@@ -911,7 +911,7 @@ theorem o200 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp201]
 
 theorem o201 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 201)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[201]? = some ins) :
     Nx E K g c v ins := by
@@ -919,7 +919,7 @@ theorem o201 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp202]
 
 theorem o202 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 202)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[202]? = some ins) :
     Nx E K g c v ins := by
@@ -927,7 +927,7 @@ theorem o202 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp199]
 
 theorem o203 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 203)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[203]? = some ins) :
     Nx E K g c v ins := by
@@ -935,7 +935,7 @@ theorem o203 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp204, jp206]
 
 theorem o204 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 204)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[204]? = some ins) :
     Nx E K g c v ins := by
@@ -943,7 +943,7 @@ theorem o204 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp205]
 
 theorem o205 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 205)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[205]? = some ins) :
     Nx E K g c v ins := by
@@ -951,7 +951,7 @@ theorem o205 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp206]
 
 theorem o206 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 206)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[206]? = some ins) :
     Nx E K g c v ins := by
@@ -959,7 +959,7 @@ theorem o206 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp207]
 
 theorem o207 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 207)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[207]? = some ins) :
     Nx E K g c v ins := by
@@ -967,7 +967,7 @@ theorem o207 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp331]; exact sd_notdir hJ.1 hJ.2.1 hJ.2.2⟩
 
 theorem o209 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 209)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[209]? = some ins) :
     Nx E K g c v ins := by
@@ -977,7 +977,7 @@ theorem o209 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp210, jp214]; exact ⟨hJ.1, hJ.2.1, hJ.2.2.1, hJ.2.2.2, h⟩⟩
 
 theorem o210 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 210)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[210]? = some ins) :
     Nx E K g c v ins := by
@@ -985,7 +985,7 @@ theorem o210 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp211]
 
 theorem o211 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 211)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[211]? = some ins) :
     Nx E K g c v ins := by
@@ -993,7 +993,7 @@ theorem o211 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp212]
 
 theorem o212 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 212)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[212]? = some ins) :
     Nx E K g c v ins := by
@@ -1001,7 +1001,7 @@ theorem o212 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp331]; exact sd_ok hJ.1 (by rw [hJ.2.1]; exact hJ.2.2.1) hJ.2.2.2⟩
 
 theorem o214 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 214)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[214]? = some ins) :
     Nx E K g c v ins := by
@@ -1012,7 +1012,7 @@ theorem o214 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     exact ⟨G, by simp only [jp215, jp250]; exact ⟨⟨hJ.1, h3.1, h3.2.1, fun e => h3.2.2 e.1⟩, by rw [hJ.2.1, dd_name h3.2.2]⟩⟩
 
 theorem o222 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 222)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[222]? = some ins) :
     Nx E K g c v ins := by
@@ -1026,7 +1026,7 @@ theorem o222 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp223, jp249]; exact ⟨hJ.1, u160_out hJ.2 h⟩⟩
 
 theorem o223 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 223)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[223]? = some ins) :
     Nx E K g c v ins := by
@@ -1034,7 +1034,7 @@ theorem o223 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp224]
 
 theorem o224 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 224)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[224]? = some ins) :
     Nx E K g c v ins := by
@@ -1042,7 +1042,7 @@ theorem o224 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp225, jp227]
 
 theorem o225 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 225)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[225]? = some ins) :
     Nx E K g c v ins := by
@@ -1050,7 +1050,7 @@ theorem o225 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp226]
 
 theorem o226 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 226)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[226]? = some ins) :
     Nx E K g c v ins := by
@@ -1058,7 +1058,7 @@ theorem o226 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp227]
 
 theorem o227 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 227)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[227]? = some ins) :
     Nx E K g c v ins := by
@@ -1066,7 +1066,7 @@ theorem o227 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp228]
 
 theorem o228 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 228)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[228]? = some ins) :
     Nx E K g c v ins := by
@@ -1076,7 +1076,7 @@ theorem o228 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp229, jp247]; exact ⟨hJ.1, hJ.2, h⟩⟩
 
 theorem o229 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 229)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[229]? = some ins) :
     Nx E K g c v ins := by
@@ -1084,7 +1084,7 @@ theorem o229 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp230]
 
 theorem o230 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 230)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[230]? = some ins) :
     Nx E K g c v ins := by
@@ -1092,7 +1092,7 @@ theorem o230 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp231]
 
 theorem o231 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 231)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[231]? = some ins) :
     Nx E K g c v ins := by
@@ -1100,7 +1100,7 @@ theorem o231 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp232, jp235]
 
 theorem o232 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 232)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[232]? = some ins) :
     Nx E K g c v ins := by
@@ -1108,7 +1108,7 @@ theorem o232 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp233]
 
 theorem o233 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 233)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[233]? = some ins) :
     Nx E K g c v ins := by
@@ -1116,7 +1116,7 @@ theorem o233 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp234]
 
 theorem o234 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 234)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[234]? = some ins) :
     Nx E K g c v ins := by
@@ -1124,7 +1124,7 @@ theorem o234 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp231]
 
 theorem o235 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 235)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[235]? = some ins) :
     Nx E K g c v ins := by
@@ -1132,7 +1132,7 @@ theorem o235 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp236, jp238]
 
 theorem o236 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 236)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[236]? = some ins) :
     Nx E K g c v ins := by
@@ -1140,7 +1140,7 @@ theorem o236 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp237]
 
 theorem o237 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 237)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[237]? = some ins) :
     Nx E K g c v ins := by
@@ -1148,7 +1148,7 @@ theorem o237 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp238]
 
 theorem o238 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 238)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[238]? = some ins) :
     Nx E K g c v ins := by
@@ -1163,7 +1163,7 @@ theorem o238 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨uc_upd hJ.1.1 "dir" _ (by decide), by simp [upd_apply, Expr.eval, hc, h1], by rw [h1]; exact h2⟩
 
 theorem o246 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 246)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[246]? = some ins) :
     Nx E K g c v ins := by
@@ -1171,7 +1171,7 @@ theorem o246 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp248]
 
 theorem o247 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 247)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[247]? = some ins) :
     Nx E K g c v ins := by
@@ -1184,7 +1184,7 @@ theorem o247 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨uc_upd hJ.1.1 "m" _ (by decide), by rw [h1]; simpa [upd_apply] using hJ.1.2.1, by simp [upd_apply, Expr.eval]⟩
 
 theorem o248 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 248)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[248]? = some ins) :
     Nx E K g c v ins := by
@@ -1192,7 +1192,7 @@ theorem o248 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp222]
 
 theorem o249 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 249)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[249]? = some ins) :
     Nx E K g c v ins := by
@@ -1201,7 +1201,7 @@ theorem o249 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp250]; exact ⟨⟨hJ.1.1, hJ.1.2.1, h1, fun e => hJ.1.2.2.2 e.2⟩, hJ.2⟩⟩
 
 theorem o283 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 283)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[283]? = some ins) :
     Nx E K g c v ins := by
@@ -1209,7 +1209,7 @@ theorem o283 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp284, jp287]
 
 theorem o284 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 284)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[284]? = some ins) :
     Nx E K g c v ins := by
@@ -1217,7 +1217,7 @@ theorem o284 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp285]
 
 theorem o285 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 285)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[285]? = some ins) :
     Nx E K g c v ins := by
@@ -1226,7 +1226,7 @@ theorem o285 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨l183_upd hJ.1 "r" _ (by decide) (by decide), by simpa [upd_apply] using hJ.2, by simp [upd_apply, Expr.eval]⟩
 
 theorem o286 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 286)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[286]? = some ins) :
     Nx E K g c v ins := by
@@ -1234,7 +1234,7 @@ theorem o286 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp288]; exact ⟨hJ.1, .inl hJ.2⟩⟩
 
 theorem o287 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 287)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[287]? = some ins) :
     Nx E K g c v ins := by
@@ -1243,7 +1243,7 @@ theorem o287 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨l183_upd hJ.1 "r" _ (by decide) (by decide), .inr ⟨by simpa [upd_apply] using hJ.2, by simp [upd_apply, Expr.eval]⟩⟩
 
 theorem o288 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 288)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[288]? = some ins) :
     Nx E K g c v ins := by
@@ -1251,7 +1251,7 @@ theorem o288 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp289]
 
 theorem o289 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 289)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[289]? = some ins) :
     Nx E K g c v ins := by
@@ -1259,7 +1259,7 @@ theorem o289 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp290]
 
 theorem o290 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 290)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[290]? = some ins) :
     Nx E K g c v ins := by
@@ -1267,7 +1267,7 @@ theorem o290 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp291, jp294]
 
 theorem o291 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 291)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[291]? = some ins) :
     Nx E K g c v ins := by
@@ -1275,7 +1275,7 @@ theorem o291 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp292]
 
 theorem o292 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 292)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[292]? = some ins) :
     Nx E K g c v ins := by
@@ -1283,7 +1283,7 @@ theorem o292 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp293]
 
 theorem o293 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 293)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[293]? = some ins) :
     Nx E K g c v ins := by
@@ -1291,7 +1291,7 @@ theorem o293 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp290]
 
 theorem o294 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 294)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[294]? = some ins) :
     Nx E K g c v ins := by
@@ -1299,7 +1299,7 @@ theorem o294 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp295, jp297]
 
 theorem o295 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 295)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[295]? = some ins) :
     Nx E K g c v ins := by
@@ -1307,7 +1307,7 @@ theorem o295 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp296]
 
 theorem o296 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 296)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[296]? = some ins) :
     Nx E K g c v ins := by
@@ -1315,7 +1315,7 @@ theorem o296 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp297]
 
 theorem o297 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 297)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[297]? = some ins) :
     Nx E K g c v ins := by
@@ -1325,7 +1325,7 @@ theorem o297 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp298, jp300]; exact ⟨hJ.1, hJ.2.resolve_right (fun h' => by have := h'.2; omega)⟩⟩
 
 theorem o298 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 298)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[298]? = some ins) :
     Nx E K g c v ins := by
@@ -1333,7 +1333,7 @@ theorem o298 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp331]; exact ⟨hJ.1.1.1.1, .inr ⟨.fs 2, l183_fail hJ.1 hJ.2.1, by simp [code, hJ.2.2], by omega⟩⟩⟩
 
 theorem o300 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 300)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[300]? = some ins) :
     Nx E K g c v ins := by
@@ -1341,7 +1341,7 @@ theorem o300 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp301]
 
 theorem o312 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 312)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[312]? = some ins) :
     Nx E K g c v ins := by
@@ -1351,7 +1351,7 @@ theorem o312 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp313, jp331]; exact m201_none hJ h⟩
 
 theorem o313 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 313)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[313]? = some ins) :
     Nx E K g c v ins := by
@@ -1359,7 +1359,7 @@ theorem o313 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp314]
 
 theorem o314 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 314)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[314]? = some ins) :
     Nx E K g c v ins := by
@@ -1367,7 +1367,7 @@ theorem o314 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp315, jp317]
 
 theorem o315 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 315)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[315]? = some ins) :
     Nx E K g c v ins := by
@@ -1375,7 +1375,7 @@ theorem o315 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp316]
 
 theorem o316 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 316)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[316]? = some ins) :
     Nx E K g c v ins := by
@@ -1383,7 +1383,7 @@ theorem o316 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp317]
 
 theorem o317 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 317)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[317]? = some ins) :
     Nx E K g c v ins := by
@@ -1391,7 +1391,7 @@ theorem o317 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp318]
 
 theorem o318 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 318)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[318]? = some ins) :
     Nx E K g c v ins := by
@@ -1401,7 +1401,7 @@ theorem o318 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp319, jp330]; exact m201_zero hJ.1 (by rw [← hJ.2.2]; exact h)⟩
 
 theorem o319 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 319)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[319]? = some ins) :
     Nx E K g c v ins := by
@@ -1409,7 +1409,7 @@ theorem o319 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp320]
 
 theorem o320 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 320)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[320]? = some ins) :
     Nx E K g c v ins := by
@@ -1417,7 +1417,7 @@ theorem o320 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp321]
 
 theorem o321 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 321)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[321]? = some ins) :
     Nx E K g c v ins := by
@@ -1425,7 +1425,7 @@ theorem o321 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp322, jp325]
 
 theorem o322 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 322)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[322]? = some ins) :
     Nx E K g c v ins := by
@@ -1433,7 +1433,7 @@ theorem o322 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp323]
 
 theorem o323 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 323)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[323]? = some ins) :
     Nx E K g c v ins := by
@@ -1441,7 +1441,7 @@ theorem o323 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp324]
 
 theorem o324 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 324)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[324]? = some ins) :
     Nx E K g c v ins := by
@@ -1449,7 +1449,7 @@ theorem o324 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp321]
 
 theorem o325 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 325)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[325]? = some ins) :
     Nx E K g c v ins := by
@@ -1457,7 +1457,7 @@ theorem o325 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp326, jp328]
 
 theorem o326 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 326)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[326]? = some ins) :
     Nx E K g c v ins := by
@@ -1465,7 +1465,7 @@ theorem o326 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp327]
 
 theorem o327 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 327)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[327]? = some ins) :
     Nx E K g c v ins := by
@@ -1473,7 +1473,7 @@ theorem o327 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp328]
 
 theorem o328 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 328)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[328]? = some ins) :
     Nx E K g c v ins := by
@@ -1486,7 +1486,7 @@ theorem o328 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨sc_upd h2 "w" _ (by decide), .inl ⟨by simpa [upd_apply, Expr.eval] using h1, by simpa [upd_apply] using h3⟩⟩
 
 theorem o329 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 329)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[329]? = some ins) :
     Nx E K g c v ins := by
@@ -1494,7 +1494,7 @@ theorem o329 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp330]
 
 theorem o330 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 330)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[330]? = some ins) :
     Nx E K g c v ins := by
@@ -1502,7 +1502,7 @@ theorem o330 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp331]
 
 theorem o331 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 331)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[331]? = some ins) :
     Nx E K g c v ins := by
@@ -1510,7 +1510,7 @@ theorem o331 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp332]; exact sd_nl hJ⟩
 
 theorem o332 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 332)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[332]? = some ins) :
     Nx E K g c v ins := by
@@ -1520,7 +1520,7 @@ theorem o332 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp333, jp344]; exact sd_t hJ.1 h hJ.2⟩
 
 theorem o333 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 333)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[333]? = some ins) :
     Nx E K g c v ins := by
@@ -1528,7 +1528,7 @@ theorem o333 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp334]
 
 theorem o334 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 334)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[334]? = some ins) :
     Nx E K g c v ins := by
@@ -1536,7 +1536,7 @@ theorem o334 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp335]
 
 theorem o335 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 335)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[335]? = some ins) :
     Nx E K g c v ins := by
@@ -1544,7 +1544,7 @@ theorem o335 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp336, jp339]
 
 theorem o336 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 336)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[336]? = some ins) :
     Nx E K g c v ins := by
@@ -1552,7 +1552,7 @@ theorem o336 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp337]
 
 theorem o337 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 337)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[337]? = some ins) :
     Nx E K g c v ins := by
@@ -1560,7 +1560,7 @@ theorem o337 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp338]
 
 theorem o338 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 338)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[338]? = some ins) :
     Nx E K g c v ins := by
@@ -1568,7 +1568,7 @@ theorem o338 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp335]
 
 theorem o339 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 339)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[339]? = some ins) :
     Nx E K g c v ins := by
@@ -1576,7 +1576,7 @@ theorem o339 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp340, jp342]
 
 theorem o340 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 340)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[340]? = some ins) :
     Nx E K g c v ins := by
@@ -1584,7 +1584,7 @@ theorem o340 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp341]
 
 theorem o341 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 341)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[341]? = some ins) :
     Nx E K g c v ins := by
@@ -1592,7 +1592,7 @@ theorem o341 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp342]
 
 theorem o342 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 342)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[342]? = some ins) :
     Nx E K g c v ins := by
@@ -1601,7 +1601,7 @@ theorem o342 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp439]; exact ⟨hJ.1, post_err he hr⟩⟩
 
 theorem o344 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 344)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[344]? = some ins) :
     Nx E K g c v ins := by
@@ -1611,7 +1611,7 @@ theorem o344 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨td_upd hJ.1 "pq" _ (by decide), by simpa [upd_apply] using hJ.2, by simp [upd_apply, Ref.eval, Ref.at, Expr.eval, hx]⟩
 
 theorem o345 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 345)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[345]? = some ins) :
     Nx E K g c v ins := by
@@ -1621,7 +1621,7 @@ theorem o345 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨td_upd hJ.1 "pb" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simp [upd_apply, Ref.eval, Ref.at, Expr.eval, hJ.2.2, hE, hro.1]⟩
 
 theorem o346 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 346)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[346]? = some ins) :
     Nx E K g c v ins := by
@@ -1631,7 +1631,7 @@ theorem o346 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp347, jp349]; exact ⟨hJ.1, hJ.2.1, sl_zero hJ.1 (by rw [← hJ.2.2]; exact h)⟩⟩
 
 theorem o347 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 347)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[347]? = some ins) :
     Nx E K g c v ins := by
@@ -1640,7 +1640,7 @@ theorem o347 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨td_upd hJ.1 "sl" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simp [upd_apply, Expr.eval, hJ.2.2]⟩
 
 theorem o348 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 348)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[348]? = some ins) :
     Nx E K g c v ins := by
@@ -1648,7 +1648,7 @@ theorem o348 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp350]
 
 theorem o349 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 349)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[349]? = some ins) :
     Nx E K g c v ins := by
@@ -1657,7 +1657,7 @@ theorem o349 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨td_upd hJ.1 "sl" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simp [upd_apply, Expr.eval, hJ.2.2]⟩
 
 theorem o350 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 350)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[350]? = some ins) :
     Nx E K g c v ins := by
@@ -1667,7 +1667,7 @@ theorem o350 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp351, jp353]; exact ⟨hJ.1, hJ.2.2, d1_same hJ.1 hJ.2.1 (fun x => h ⟨x.1, decide_eq_true x.2⟩)⟩⟩
 
 theorem o351 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 351)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[351]? = some ins) :
     Nx E K g c v ins := by
@@ -1676,7 +1676,7 @@ theorem o351 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨td_upd hJ.1 "wfdir" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simp [upd_apply, Expr.eval, hJ.2.2]⟩
 
 theorem o352 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 352)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[352]? = some ins) :
     Nx E K g c v ins := by
@@ -1684,7 +1684,7 @@ theorem o352 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp353]
 
 theorem o353 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 353)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[353]? = some ins) :
     Nx E K g c v ins := by
@@ -1694,7 +1694,7 @@ theorem o353 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp354, jp356]; exact ⟨hJ.1, hJ.2.1, da_keep hJ.2.1 hJ.2.2 h⟩⟩
 
 theorem o354 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 354)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[354]? = some ins) :
     Nx E K g c v ins := by
@@ -1703,7 +1703,7 @@ theorem o354 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨td_upd hJ.1 "wfdir" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simpa [upd_apply, Expr.eval] using da_set hJ.1 hJ.2.2.1 hJ.2.2.2⟩
 
 theorem o355 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 355)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[355]? = some ins) :
     Nx E K g c v ins := by
@@ -1711,7 +1711,7 @@ theorem o355 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp356]
 
 theorem o356 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 356)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[356]? = some ins) :
     Nx E K g c v ins := by
@@ -1720,7 +1720,7 @@ theorem o356 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨⟨td_upd hJ.1 "pl" _ (by decide), by simpa [upd_apply] using hJ.2.1, by simpa [upd_apply] using hJ.2.2⟩, by simp [upd_apply, Ref.eval, Ref.at, Expr.eval, ro_islnk hro]⟩
 
 theorem o357 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 357)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[357]? = some ins) :
     Nx E K g c v ins := by
@@ -1730,7 +1730,7 @@ theorem o357 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp358, jp360]; exact ⟨hJ.1, by rw [← hJ.2]; exact h⟩⟩
 
 theorem o358 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 358)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[358]? = some ins) :
     Nx E K g c v ins := by
@@ -1738,7 +1738,7 @@ theorem o358 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp359]; exact fol_none hJ.1 hJ.2⟩
 
 theorem o359 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 359)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[359]? = some ins) :
     Nx E K g c v ins := by
@@ -1746,7 +1746,7 @@ theorem o359 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp367]
 
 theorem o360 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 360)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[360]? = some ins) :
     Nx E K g c v ins := by
@@ -1756,7 +1756,7 @@ theorem o360 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp361, jp363]; exact ⟨hJ.1, hJ.2, h⟩⟩
 
 theorem o361 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 361)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[361]? = some ins) :
     Nx E K g c v ins := by
@@ -1764,7 +1764,7 @@ theorem o361 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp362]; exact fol_yes hJ.1 hJ.2.1 (fa_more hJ.1 hJ.2.2)⟩
 
 theorem o362 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 362)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[362]? = some ins) :
     Nx E K g c v ins := by
@@ -1772,7 +1772,7 @@ theorem o362 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp367]
 
 theorem o363 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 363)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[363]? = some ins) :
     Nx E K g c v ins := by
@@ -1782,7 +1782,7 @@ theorem o363 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp364, jp366]; exact ⟨hJ.1, hJ.2.1, fun x => h ((fa_iff hJ.1 hJ.2.2).2 x)⟩⟩
 
 theorem o364 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 364)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[364]? = some ins) :
     Nx E K g c v ins := by
@@ -1790,7 +1790,7 @@ theorem o364 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp365]; exact fol_yes hJ.1 hJ.2.1 hJ.2.2⟩
 
 theorem o365 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 365)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[365]? = some ins) :
     Nx E K g c v ins := by
@@ -1798,7 +1798,7 @@ theorem o365 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp367]
 
 theorem o366 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 366)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[366]? = some ins) :
     Nx E K g c v ins := by
@@ -1806,7 +1806,7 @@ theorem o366 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp367]; exact fol_no hJ.1 hJ.2.2⟩
 
 theorem o367 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 367)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[367]? = some ins) :
     Nx E K g c v ins := by
@@ -1816,7 +1816,7 @@ theorem o367 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp368, jp428]; exact tf_n1 hJ h⟩
 
 theorem o368 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 368)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[368]? = some ins) :
     Nx E K g c v ins := by
@@ -1824,7 +1824,7 @@ theorem o368 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp369]; exact te_nl hJ⟩
 
 theorem o369 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 369)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[369]? = some ins) :
     Nx E K g c v ins := by
@@ -1834,7 +1834,7 @@ theorem o369 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp370, jp391]; exact ⟨hJ.1, hJ.2, by have := hJ.2; have h' : ¬ 40 < c.l "nl" := of_decide_eq_false h; omega⟩⟩
 
 theorem o370 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 370)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[370]? = some ins) :
     Nx E K g c v ins := by
@@ -1842,7 +1842,7 @@ theorem o370 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp371]
 
 theorem o371 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 371)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[371]? = some ins) :
     Nx E K g c v ins := by
@@ -1850,7 +1850,7 @@ theorem o371 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp372]
 
 theorem o372 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 372)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[372]? = some ins) :
     Nx E K g c v ins := by
@@ -1858,7 +1858,7 @@ theorem o372 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp373, jp376]
 
 theorem o373 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 373)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[373]? = some ins) :
     Nx E K g c v ins := by
@@ -1866,7 +1866,7 @@ theorem o373 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp374]
 
 theorem o374 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 374)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[374]? = some ins) :
     Nx E K g c v ins := by
@@ -1874,7 +1874,7 @@ theorem o374 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp375]
 
 theorem o375 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 375)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[375]? = some ins) :
     Nx E K g c v ins := by
@@ -1882,7 +1882,7 @@ theorem o375 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp372]
 
 theorem o376 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 376)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[376]? = some ins) :
     Nx E K g c v ins := by
@@ -1890,7 +1890,7 @@ theorem o376 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp377, jp379]
 
 theorem o377 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 377)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[377]? = some ins) :
     Nx E K g c v ins := by
@@ -1898,7 +1898,7 @@ theorem o377 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp378]
 
 theorem o378 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 378)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[378]? = some ins) :
     Nx E K g c v ins := by
@@ -1906,7 +1906,7 @@ theorem o378 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp379]
 
 theorem o379 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 379)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[379]? = some ins) :
     Nx E K g c v ins := by
@@ -1914,7 +1914,7 @@ theorem o379 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp380]
 
 theorem o380 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 380)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[380]? = some ins) :
     Nx E K g c v ins := by
@@ -1922,7 +1922,7 @@ theorem o380 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp381]
 
 theorem o381 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 381)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[381]? = some ins) :
     Nx E K g c v ins := by
@@ -1930,7 +1930,7 @@ theorem o381 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp382, jp385]
 
 theorem o382 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 382)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[382]? = some ins) :
     Nx E K g c v ins := by
@@ -1938,7 +1938,7 @@ theorem o382 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp383]
 
 theorem o383 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 383)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[383]? = some ins) :
     Nx E K g c v ins := by
@@ -1946,7 +1946,7 @@ theorem o383 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp384]
 
 theorem o384 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 384)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[384]? = some ins) :
     Nx E K g c v ins := by
@@ -1954,7 +1954,7 @@ theorem o384 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp381]
 
 theorem o385 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 385)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[385]? = some ins) :
     Nx E K g c v ins := by
@@ -1962,7 +1962,7 @@ theorem o385 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp386, jp388]
 
 theorem o386 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 386)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[386]? = some ins) :
     Nx E K g c v ins := by
@@ -1970,7 +1970,7 @@ theorem o386 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp387]
 
 theorem o387 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 387)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[387]? = some ins) :
     Nx E K g c v ins := by
@@ -1978,7 +1978,7 @@ theorem o387 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp388]
 
 theorem o388 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 388)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[388]? = some ins) :
     Nx E K g c v ins := by
@@ -1986,7 +1986,7 @@ theorem o388 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp389]
 
 theorem o389 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 389)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[389]? = some ins) :
     Nx E K g c v ins := by
@@ -1994,7 +1994,7 @@ theorem o389 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp439]; exact ⟨hJ.1, post_err hJ.2.1 (by simpa [code] using hJ.2.2)⟩⟩
 
 theorem o391 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 391)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[391]? = some ins) :
     Nx E K g c v ins := by
@@ -2004,7 +2004,7 @@ theorem o391 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨G, by simp only [jp392, jp393]; exact hJ⟩
 
 theorem o393 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 393)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[393]? = some ins) :
     Nx E K g c v ins := by
@@ -2015,7 +2015,7 @@ theorem o393 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   simpa [Ref.eval, Ref.at, Expr.eval, hx] using this
 
 theorem o394 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 394)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[394]? = some ins) :
     Nx E K g c v ins := by
@@ -2023,7 +2023,7 @@ theorem o394 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp395]; exact pq_r hJ⟩
 
 theorem o395 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 395)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[395]? = some ins) :
     Nx E K g c v ins := by
@@ -2031,7 +2031,7 @@ theorem o395 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp396]; exact pq_l hJ⟩
 
 theorem o396 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 396)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[396]? = some ins) :
     Nx E K g c v ins := by
@@ -2039,7 +2039,7 @@ theorem o396 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨G, by simp only [jp397]; exact pq_d hJ⟩
 
 theorem o397 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 397)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[397]? = some ins) :
     Nx E K g c v ins := by
@@ -2049,7 +2049,7 @@ theorem o397 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   simpa [Ref.eval, Ref.at, Expr.eval, ro_vlink hro] using this
 
 theorem o414 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 414)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[414]? = some ins) :
     Nx E K g c v ins := by
@@ -2059,7 +2059,7 @@ theorem o414 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   · rename_i h; wcond h; exact ⟨⟨G.cur, skip G.rem, g "ws_p" K.X, G.stk, G.nl, G.dir⟩, by simp only [jp415, jp427]; exact b18_head hJ h⟩
 
 theorem o415 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 415)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[415]? = some ins) :
     Nx E K g c v ins := by
@@ -2067,7 +2067,7 @@ theorem o415 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp416]
 
 theorem o416 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 416)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[416]? = some ins) :
     Nx E K g c v ins := by
@@ -2075,7 +2075,7 @@ theorem o416 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp417]
 
 theorem o417 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 417)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[417]? = some ins) :
     Nx E K g c v ins := by
@@ -2083,7 +2083,7 @@ theorem o417 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp418, jp421]
 
 theorem o418 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 418)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[418]? = some ins) :
     Nx E K g c v ins := by
@@ -2091,7 +2091,7 @@ theorem o418 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp419]
 
 theorem o419 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 419)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[419]? = some ins) :
     Nx E K g c v ins := by
@@ -2099,7 +2099,7 @@ theorem o419 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp420]
 
 theorem o420 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 420)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[420]? = some ins) :
     Nx E K g c v ins := by
@@ -2107,7 +2107,7 @@ theorem o420 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp417]
 
 theorem o421 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 421)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[421]? = some ins) :
     Nx E K g c v ins := by
@@ -2115,7 +2115,7 @@ theorem o421 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp422, jp424]
 
 theorem o422 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 422)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[422]? = some ins) :
     Nx E K g c v ins := by
@@ -2123,7 +2123,7 @@ theorem o422 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp423]
 
 theorem o423 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 423)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[423]? = some ins) :
     Nx E K g c v ins := by
@@ -2131,7 +2131,7 @@ theorem o423 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp424]
 
 theorem o424 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 424)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[424]? = some ins) :
     Nx E K g c v ins := by
@@ -2139,7 +2139,7 @@ theorem o424 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp425]
 
 theorem o425 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 425)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[425]? = some ins) :
     Nx E K g c v ins := by
@@ -2147,7 +2147,7 @@ theorem o425 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp426]
 
 theorem o426 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 426)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[426]? = some ins) :
     Nx E K g c v ins := by
@@ -2155,7 +2155,7 @@ theorem o426 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨⟨K.root, skip G.rem, g "ws_p" K.X, G.stk, G.nl, G.dir⟩, by simp only [jp427]; exact b30_head hJ.1 hJ.2⟩
 
 theorem o427 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 427)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[427]? = some ins) :
     Nx E K g c v ins := by
@@ -2163,7 +2163,7 @@ theorem o427 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp438]
 
 theorem o428 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 428)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[428]? = some ins) :
     Nx E K g c v ins := by
@@ -2171,7 +2171,7 @@ theorem o428 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp429]
 
 theorem o429 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 429)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[429]? = some ins) :
     Nx E K g c v ins := by
@@ -2179,7 +2179,7 @@ theorem o429 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp430]
 
 theorem o430 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 430)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[430]? = some ins) :
     Nx E K g c v ins := by
@@ -2187,7 +2187,7 @@ theorem o430 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp431, jp434]
 
 theorem o431 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 431)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[431]? = some ins) :
     Nx E K g c v ins := by
@@ -2195,7 +2195,7 @@ theorem o431 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp432]
 
 theorem o432 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 432)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[432]? = some ins) :
     Nx E K g c v ins := by
@@ -2203,7 +2203,7 @@ theorem o432 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp433]
 
 theorem o433 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 433)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[433]? = some ins) :
     Nx E K g c v ins := by
@@ -2211,7 +2211,7 @@ theorem o433 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp430]
 
 theorem o434 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 434)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[434]? = some ins) :
     Nx E K g c v ins := by
@@ -2219,7 +2219,7 @@ theorem o434 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp435, jp437]
 
 theorem o435 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 435)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[435]? = some ins) :
     Nx E K g c v ins := by
@@ -2227,7 +2227,7 @@ theorem o435 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp436]
 
 theorem o436 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 436)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[436]? = some ins) :
     Nx E K g c v ins := by
@@ -2235,7 +2235,7 @@ theorem o436 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp437]
 
 theorem o437 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 437)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[437]? = some ins) :
     Nx E K g c v ins := by
@@ -2243,7 +2243,7 @@ theorem o437 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   exact ⟨⟨c.l "w", G.rest, g "ws_p" K.X, G.stk, G.nl, G.da⟩, by simp only [jp438]; exact n1_head hJ⟩
 
 theorem o438 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 438)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[438]? = some ins) :
     Nx E K g c v ins := by
@@ -2251,7 +2251,7 @@ theorem o438 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp35]
 
 theorem o439 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 439)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[439]? = some ins) :
     Nx E K g c v ins := by
@@ -2259,7 +2259,7 @@ theorem o439 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp440, jp464]
 
 theorem o440 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 440)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[440]? = some ins) :
     Nx E K g c v ins := by
@@ -2267,7 +2267,7 @@ theorem o440 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp441, jp443]
 
 theorem o441 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 441)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[441]? = some ins) :
     Nx E K g c v ins := by
@@ -2275,7 +2275,7 @@ theorem o441 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp442]
 
 theorem o442 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 442)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[442]? = some ins) :
     Nx E K g c v ins := by
@@ -2283,7 +2283,7 @@ theorem o442 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp451]
 
 theorem o443 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 443)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[443]? = some ins) :
     Nx E K g c v ins := by
@@ -2291,7 +2291,7 @@ theorem o443 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp444]
 
 theorem o444 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 444)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[444]? = some ins) :
     Nx E K g c v ins := by
@@ -2299,7 +2299,7 @@ theorem o444 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp445]
 
 theorem o445 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 445)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[445]? = some ins) :
     Nx E K g c v ins := by
@@ -2307,7 +2307,7 @@ theorem o445 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp446]
 
 theorem o446 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 446)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[446]? = some ins) :
     Nx E K g c v ins := by
@@ -2315,7 +2315,7 @@ theorem o446 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp447, jp450]
 
 theorem o447 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 447)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[447]? = some ins) :
     Nx E K g c v ins := by
@@ -2323,7 +2323,7 @@ theorem o447 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp448]
 
 theorem o448 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 448)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[448]? = some ins) :
     Nx E K g c v ins := by
@@ -2331,7 +2331,7 @@ theorem o448 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp449]
 
 theorem o449 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 449)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[449]? = some ins) :
     Nx E K g c v ins := by
@@ -2339,7 +2339,7 @@ theorem o449 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp446]
 
 theorem o450 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 450)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[450]? = some ins) :
     Nx E K g c v ins := by
@@ -2347,7 +2347,7 @@ theorem o450 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp451]
 
 theorem o451 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 451)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[451]? = some ins) :
     Nx E K g c v ins := by
@@ -2355,7 +2355,7 @@ theorem o451 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp452, jp454]
 
 theorem o452 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 452)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[452]? = some ins) :
     Nx E K g c v ins := by
@@ -2363,7 +2363,7 @@ theorem o452 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp464]
 
 theorem o453 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 453)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[453]? = some ins) :
     Nx E K g c v ins := by
@@ -2371,7 +2371,7 @@ theorem o453 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp454]
 
 theorem o454 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 454)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[454]? = some ins) :
     Nx E K g c v ins := by
@@ -2379,7 +2379,7 @@ theorem o454 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp455]
 
 theorem o455 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 455)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[455]? = some ins) :
     Nx E K g c v ins := by
@@ -2387,7 +2387,7 @@ theorem o455 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp456]
 
 theorem o456 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 456)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[456]? = some ins) :
     Nx E K g c v ins := by
@@ -2395,7 +2395,7 @@ theorem o456 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp457, jp460]
 
 theorem o457 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 457)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[457]? = some ins) :
     Nx E K g c v ins := by
@@ -2403,7 +2403,7 @@ theorem o457 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp458]
 
 theorem o458 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 458)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[458]? = some ins) :
     Nx E K g c v ins := by
@@ -2411,7 +2411,7 @@ theorem o458 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp459]
 
 theorem o459 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 459)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[459]? = some ins) :
     Nx E K g c v ins := by
@@ -2419,7 +2419,7 @@ theorem o459 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp456]
 
 theorem o460 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 460)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[460]? = some ins) :
     Nx E K g c v ins := by
@@ -2427,7 +2427,7 @@ theorem o460 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wbr' [jp461, jp463]
 
 theorem o461 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 461)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[461]? = some ins) :
     Nx E K g c v ins := by
@@ -2435,7 +2435,7 @@ theorem o461 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp462]
 
 theorem o462 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 462)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[462]? = some ins) :
     Nx E K g c v ins := by
@@ -2443,7 +2443,7 @@ theorem o462 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
   wdef' [jp463]
 
 theorem o463 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = 463)
     (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[463]? = some ins) :
     Nx E K g c v ins := by
@@ -2452,7 +2452,7 @@ theorem o463 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w0 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 0 ≤ c.pc) (hhi : c.pc < 25) :
@@ -2488,7 +2488,7 @@ theorem own_w0 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w25 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 25 ≤ c.pc) (hhi : c.pc < 50) :
@@ -2524,7 +2524,7 @@ theorem own_w25 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w50 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 50 ≤ c.pc) (hhi : c.pc < 75) :
@@ -2560,7 +2560,7 @@ theorem own_w50 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w75 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 75 ≤ c.pc) (hhi : c.pc < 100) :
@@ -2596,7 +2596,7 @@ theorem own_w75 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w100 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 100 ≤ c.pc) (hhi : c.pc < 125) :
@@ -2632,7 +2632,7 @@ theorem own_w100 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w125 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 125 ≤ c.pc) (hhi : c.pc < 150) :
@@ -2668,7 +2668,7 @@ theorem own_w125 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w150 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 150 ≤ c.pc) (hhi : c.pc < 175) :
@@ -2704,7 +2704,7 @@ theorem own_w150 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w175 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 175 ≤ c.pc) (hhi : c.pc < 200) :
@@ -2740,7 +2740,7 @@ theorem own_w175 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w200 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 200 ≤ c.pc) (hhi : c.pc < 225) :
@@ -2776,7 +2776,7 @@ theorem own_w200 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w225 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 225 ≤ c.pc) (hhi : c.pc < 250) :
@@ -2812,7 +2812,7 @@ theorem own_w225 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w250 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 250 ≤ c.pc) (hhi : c.pc < 275) :
@@ -2848,7 +2848,7 @@ theorem own_w250 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w275 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 275 ≤ c.pc) (hhi : c.pc < 300) :
@@ -2884,7 +2884,7 @@ theorem own_w275 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w300 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 300 ≤ c.pc) (hhi : c.pc < 325) :
@@ -2920,7 +2920,7 @@ theorem own_w300 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w325 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 325 ≤ c.pc) (hhi : c.pc < 350) :
@@ -2956,7 +2956,7 @@ theorem own_w325 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w350 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 350 ≤ c.pc) (hhi : c.pc < 375) :
@@ -2992,7 +2992,7 @@ theorem own_w350 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w375 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 375 ≤ c.pc) (hhi : c.pc < 400) :
@@ -3028,7 +3028,7 @@ theorem own_w375 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w400 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 400 ≤ c.pc) (hhi : c.pc < 425) :
@@ -3064,7 +3064,7 @@ theorem own_w400 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w425 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 425 ≤ c.pc) (hhi : c.pc < 450) :
@@ -3100,7 +3100,7 @@ theorem own_w425 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 set_option maxHeartbeats 4000000 in
 theorem own_w450 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) (hlo : 450 ≤ c.pc) (hhi : c.pc < 464) :
@@ -3125,7 +3125,7 @@ theorem own_w450 (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
 
 /-- The step at any pc outside the readers. -/
 theorem own (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
     (hne : c.pc ≠ 6 ∧ c.pc ≠ 36 ∧ c.pc ≠ 170 ∧ c.pc ≠ 215 ∧ c.pc ≠ 239 ∧ c.pc ≠ 250 ∧ c.pc ≠ 301 ∧ c.pc ≠ 398) : Nx E K g c v ins := by

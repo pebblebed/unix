@@ -109,7 +109,7 @@ variable {E : Env} {K : Kc}
 """
 
 HYPS = ("(hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)\n"
-        "    (hA : walkP E.W K.root K.start K.follow K.s = K.A)")
+        "    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))")
 ARGS = "hB hW hS hA"
 
 

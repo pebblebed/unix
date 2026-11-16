@@ -215,6 +215,20 @@ mechanism by which this is achieved is specified in
 concurrency/INVARIANTS.md; this file only requires that it hold
 system-wide.
 
+Names. A path given to the kernel arrives where the reference
+kernel's rules say it names: its components in order from the
+caller's root or from where the caller says, "." and ".." as
+directories have them, mounts crossed, symbolic links followed (at
+most SYMLINK_MAX in one lookup; the last one where the call follows),
+and where it names nothing the reference kernel's error. A call that
+acts on a path's last component arrives at the directory that
+component would be looked up in and is handed the component. The
+rules are files/naming.lean's (Names, ParentOf), written against
+path_resolution(7). Beside a mount or an unmount on another CPU the
+promise is of every world that agrees with the mount table at each of
+the walk's readings (files/INVARIANTS.md, "The mount table after
+boot").
+
 Text. Every artifact in this tree that a human must trust -- source,
 specification, proof, build description -- is plain text, readable
 without tools other than an editor.

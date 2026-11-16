@@ -1334,16 +1334,23 @@ them, the calls of vfs_step and mount_covering loading their
 arguments into the callee's locals (and the count of links kept over
 vfs_step, whose callee has a local of its name), the walk's errors
 their numbers, and the frames their bodies; the printer's text of it
-is walkLS's, walkRunS's and stepS's (same_text). Trusted, and said
-so: the frames' bodies in the program (walk_init, walk_push,
+is walkLS's, walkRunS's and stepS's (same_text, files/walk_same.lean).
+Trusted, and said so: the frames' bodies in the program (walk_init, walk_push,
 walk_pop, walk_drop, walk_link, walk_wants_dir) are a transcription
 by reading of vfs.c's hand-written functions, not emitted text; the
 frames are locals of the CPU (wf->depth, wf->dir, and the two columns
 of wf->fr[] each folded into a number by a pairing, a pop taking the
 newest value and the rest from the environment until they pair to
 it: the pairing is one-to-one, pair_inj, so the pop has one outcome);
-walk_last is read as want_last, which is what it answers on a walk
-to the last component. The old statement (walkS, the walk before
+path_component's body reads walk_last(wf, want_last) where its text
+reads its parameter (files/walk_last.lean, wlS; componentW_run is
+path_run.lean's theorem of it, carried by a check of the body's
+instructions and not proved again), which until g6 it did not (it
+read want_last, the same on a walk to the last component); and
+walk_calls lists every call of the walk with how its arguments reach
+the body it is given, so that a call's text cannot change unread
+(same_text compares printed text, and a call prints as its text
+whatever body it has). The old statement (walkS, the walk before
 links) and its family are gone: no theorem is left of a walk that is
 not emitted. One walk on each CPU, in any interleaving (a walk
 assigns `path` at a push, so the program is not the walk in a loop).
@@ -1388,17 +1395,70 @@ on the path and in walk_push on a link's text. Not proved: that the
 program's walk ends (the theorem is of a walk that has ended; the
 function ends, above, and the lookup's and the mount readers' loops
 have no bound stated). Owed: the frames emitted from Lean, which
-would end their transcription's trust (PLAN.md, F4d's note); the walk
-to the parent (want_last zero, vfs_lookup_parent, which nothing calls
-today and which is kept for the writable filesystem's create, remove
-and rename: path_component's theorem has it, naming.lean's function
-does not); the arrival under x86-TSO (the walk's only stores are to
+would end their transcription's trust (PLAN.md, F4d's note); the
+arrival under x86-TSO (the walk's only stores are to
 its own walk state and to counts it does not read back); the
 references and the arrival as one theorem (the counts are
 vnode_count's, of vnode.lean's program, where the readers and the
 frames are any answer; this program has the same instructions around
 them); vfs.c's three callers and vfs_path_in, which pass the root,
 the start, the buffer and the follow flag.
+
+The walk to the parent (files/naming.lean's last section,
+files/parent.lean, files/parent_inv.lean; PLAN.md, g6, the walk's):
+vfs_lookup_parent's walk, want_last zero, for a caller that creates,
+removes or renames. The rule is ParentOf, the reference kernel's
+filename_parentat: the directory is what the components before the
+last name by Resolve with every link among them followed and the
+arrival a directory; the last component is not looked up and not
+followed (it need not exist; a link there stays a link, with or
+without slashes after it; "." and ".." there are names handed out
+like any other); a last name over NAME_MAX is ENAMETOOLONG in a
+directory; a path with no component answers where it starts and a
+name of length 0. Measured on the reference kernel (test/parent: 40
+paths under mkdir, unlink, rmdir, open with O_CREAT and with O_EXCL,
+and rename from and to; PLAN.md has the table): every answer is the
+rule's parent with the call's own decision on the name. Guarantees:
+parent_names, under Boot, the walk as a function of the texts (walkZ
+with par: walkL but that with no frame open a component that is its
+text's last is not stepped) answers ParentOf; parent_tail, the text
+it hands out is the path's from its last component on (lastTail);
+parent_arrives (ParentArrives: walk_arrives_mounts's form), of
+files/walk.lean's program beside an environment that mounts and
+unmounts, in every world that satisfies Boot and agrees with the
+table at each of the walk's readings, whenever a CPU's walk with
+want_last zero has ended: r is the error, or r is 0, w is the
+directory, the word nmout points at (the C's *name) is an address at
+which lastTail's text stands, NUL-terminated, in the memory no CPU
+writes, and the word nlout points at (*namelen) is the last
+component's length; parent_arrives_tab (ParentArrivesTab), the same
+over a table that does not change, in walk_arrives_tab's form. So
+the caller reads the name's bytes at *name, and the byte after them
+is '/' exactly when the path ended in slashes after its last
+component. Relies on: walk_arrives_mounts's hypotheses with want_last
+zero; nmout not NULL (vnode.c stores through it unasked where the
+path has a component); no other CPU's nmout or nlout is this one's
+(locals of the caller: a fact of the stack, as ws is). How: one
+invariant for both walks (walk_j.lean's Kc.par; walk_own.lean's 290
+steps as they were, generated again and none changed; walk_env.lean's
+and walk_inst.lean's layers taking either walk: inv_envZ,
+sees_mounts), and beside it the two words (parent_inv.lean's CInv):
+in path_component they are its run's (the function's footprint
+counts them as written and never read, so the old invariant said
+nothing of them), at its return compSpec says what was stored, and
+on the only way from there to the walk's success no instruction
+writes either (the program's control flow by a decided table).
+Trusted: as the walk's, above; and that vfs_lookup_parent passes its
+caller's name and namelen and false for want_last and follow (vfs.c,
+hand-written: six lines). Not proved: that the directory handed out
+is still the name's parent when the caller acts (the walk returns
+holding a reference and no lock: the caller's to close, under the
+directory's lock, by looking the name up again); the reference the
+walk holds on the directory (vnode_count is of vnode.lean's program,
+which does not read want_last: its theorem is of both walks' counts,
+this theorem of where the walk stands, and they are not joined); that
+the walk ends; x86-TSO (the two stores through nmout and nlout are
+plain stores to the caller's own words, read by nobody else).
 
 Memory ordering. fd_inv.lean's proof is under SC; files/fd_tso.lean
 carries it to x86-TSO by the data-race-freedom theorem's footprint

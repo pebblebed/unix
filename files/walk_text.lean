@@ -9,8 +9,9 @@ Between a path's bytes in memory and files/naming.lean's lists: what
 files/path_run.lean's theorems ask of the bytes at a cursor (so many
 that are no slash, then so many slashes) in terms of the list that
 is there (`Str`), and the walk's function unfolded one turn of its
-loop at a time (`walkL_end`, `walkL_pop`, and `walkL_long` to
-`walkL_push` for a component, by what it meets).
+loop at a time (`walkZ_end`, `walkZ_pop`, and `walkZ_long` to
+`walkZ_push` for a component, by what it meets; `walkZ_last` for the
+component a walk to the parent does not step).
 -/
 
 set_option warningAsError true
@@ -123,57 +124,71 @@ theorem Str.bytes {g : Store} {p : Nat} {s : List Nat} (h : Str g p s) :
     exact (Str.comp h).2.2.2 i h2
 
 /-- The loop at the end of the path's text with no frame open. -/
-theorem walkL_end (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) :
-    walkL W root follow cur [] [] nl dir =
-      if dir ≠ 0 ∧ W.isdir cur = false then .error .notdir else .ok cur := by
-  rw [walkL.eq_def]; simp
+theorem walkZ_end (par : Bool) (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) :
+    walkZ par W root follow cur [] [] nl dir =
+      (if dir ≠ 0 ∧ W.isdir cur = false then .error .notdir else .ok cur, []) := by
+  rw [walkZ.eq_def]; simp
 
 /-- At the end of a link's text: the frame below. -/
-theorem walkL_pop (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) (r : List Nat)
+theorem walkZ_pop (par : Bool) (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) (r : List Nat)
     (stk : List (List Nat)) :
-    walkL W root follow cur [] (r :: stk) nl dir = walkL W root follow cur r stk nl dir := by
-  rw [walkL.eq_def]; simp
+    walkZ par W root follow cur [] (r :: stk) nl dir = walkZ par W root follow cur r stk nl dir := by
+  rw [walkZ.eq_def]; simp
 
-/-! One component of the loop, by what it meets. -/
+/-! One component of the loop, by what it meets. `hq`: it is not the
+path's last component on a walk to the parent, which is not stepped
+(`walkZ_last`). -/
 
-theorem walkL_long (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
+theorem walkZ_long (par : Bool) (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
     (stk : List (List Nat)) (hs : s ≠ []) (hl : NAME_MAX < (word s).length) :
-    walkL W root follow cur s stk nl dir = .error (if W.isdir cur = true then .toolong else .notdir) := by
-  rw [walkL.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte]
+    walkZ par W root follow cur s stk nl dir =
+      (.error (if W.isdir cur = true then .toolong else .notdir), []) := by
+  rw [walkZ.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte]
 
-theorem walkL_err (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
-    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length) {e : Err}
+theorem walkZ_last (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
+    (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length) (hr : skip (afterWord s) = []) :
+    walkZ true W root follow cur s [] nl dir =
+      (if W.isdir cur = true then .ok cur else .error .notdir, s) := by
+  rw [walkZ.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hr, and_self]
+
+theorem walkZ_err (par : Bool) (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
+    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length)
+    (hq : ¬ (par = true ∧ stk = [] ∧ skip (afterWord s) = [])) {e : Err}
     (hst : stepL W root cur (word s) = .error e) :
-    walkL W root follow cur s stk nl dir = .error e := by
-  rw [walkL.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hst]
+    walkZ par W root follow cur s stk nl dir = (.error e, []) := by
+  rw [walkZ.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hq, hst]
 
-theorem walkL_none (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
-    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length) {v : Nat}
+theorem walkZ_none (par : Bool) (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
+    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length)
+    (hq : ¬ (par = true ∧ stk = [] ∧ skip (afterWord s) = [])) {v : Nat}
     (hst : stepL W root cur (word s) = .ok v) (hk : W.link v = none) :
-    walkL W root follow cur s stk nl dir =
-      walkL W root follow v (skip (afterWord s)) stk nl (dirAfter s stk dir) := by
-  rw [walkL.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hst, hk]
+    walkZ par W root follow cur s stk nl dir =
+      walkZ par W root follow v (skip (afterWord s)) stk nl (dirAfter s stk dir) := by
+  rw [walkZ.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hq, hst, hk]
 
-theorem walkL_stay (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
-    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length) {v : Nat} {t : List Nat}
+theorem walkZ_stay (par : Bool) (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
+    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length)
+    (hq : ¬ (par = true ∧ stk = [] ∧ skip (afterWord s) = [])) {v : Nat} {t : List Nat}
     (hst : stepL W root cur (word s) = .ok v) (hk : W.link v = some t) (hf : ¬ followsAt follow s stk) :
-    walkL W root follow cur s stk nl dir =
-      walkL W root follow v (skip (afterWord s)) stk nl (dirAfter s stk dir) := by
-  rw [walkL.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hst, hk, hf]
+    walkZ par W root follow cur s stk nl dir =
+      walkZ par W root follow v (skip (afterWord s)) stk nl (dirAfter s stk dir) := by
+  rw [walkZ.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hq, hst, hk, hf]
 
-theorem walkL_loop (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
-    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length) {v : Nat} {t : List Nat}
+theorem walkZ_loop (par : Bool) (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
+    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length)
+    (hq : ¬ (par = true ∧ stk = [] ∧ skip (afterWord s) = [])) {v : Nat} {t : List Nat}
     (hst : stepL W root cur (word s) = .ok v) (hk : W.link v = some t) (hf : followsAt follow s stk)
-    (hn : SYMLINK_MAX ≤ nl) : walkL W root follow cur s stk nl dir = .error .loop := by
-  rw [walkL.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hst, hk, hf, hn]
+    (hn : SYMLINK_MAX ≤ nl) : walkZ par W root follow cur s stk nl dir = (.error .loop, []) := by
+  rw [walkZ.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hq, hst, hk, hf, hn]
 
-theorem walkL_push (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
-    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length) {v : Nat} {t : List Nat}
+theorem walkZ_push (par : Bool) (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
+    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length)
+    (hq : ¬ (par = true ∧ stk = [] ∧ skip (afterWord s) = [])) {v : Nat} {t : List Nat}
     (hst : stepL W root cur (word s) = .ok v) (hk : W.link v = some t) (hf : followsAt follow s stk)
     (hn : ¬ SYMLINK_MAX ≤ nl) :
-    walkL W root follow cur s stk nl dir =
-      walkL W root follow (if t.head? = some 47 then root else cur) (skip t) (skip (afterWord s) :: stk)
+    walkZ par W root follow cur s stk nl dir =
+      walkZ par W root follow (if t.head? = some 47 then root else cur) (skip t) (skip (afterWord s) :: stk)
         (nl + 1) (dirAfter s stk dir) := by
-  rw [walkL.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hst, hk, hf, hn]
+  rw [walkZ.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hq, hst, hk, hf, hn]
 
 end Files.Walk

@@ -92,6 +92,9 @@ links' texts and a mount table.
   and a filesystem's root is its own "..".
 * `walk_names`: under `Boot`, `Names … (walkP …)`, for both values
   of `follow`, ELOOP and the errors included.
+* The walk to the parent (`vfs_lookup_parent`), at the end of the
+  file: `ParentOf`, the rule (filename_parentat); `walkZ`, the loop
+  for either walk; `parent_names` and `parent_tail`.
 
 The cases the reference kernel is asked are user/t_file.c's ("names")
 and user/t_link.c's; test/diff compares the answers.
@@ -969,5 +972,306 @@ theorem walkT_le (W : World) (root start : Nat) (follow : Bool) (s : List Nat) (
     (Nat.le_refl _) (Nat.le_refl _)
   have hk := skip_length s
   simp [size] at this; omega
+
+/-! ## The walk to the parent
+
+`vfs_lookup_parent`'s walk (`want_last` zero) does not look the
+path's last component up: it answers the directory the component
+would be looked up in and hands the component out as a name.
+
+* `lastTail`, `lastName`: the text handed out. `lastTail s` is `s`
+  from its last component on (the component and the slashes after
+  it; nothing when the path has no component), `lastName s` the
+  component.
+* `ParentOf`: the directory by the reference kernel's rule
+  (fs/namei.c, filename_parentat: link_path_walk over all but the
+  last component, each followed if it is a symbolic link, each a
+  directory): what the components before the last name by `Resolve`
+  with `f` and `d` both true. The last component is not looked up
+  and not followed; "." and ".." there are names like any other. A
+  last name over NAME_MAX is ENAMETOOLONG in a directory (`pfin`:
+  the reference kernel answers it from the filesystem's lookup). A
+  path with no component answers where it starts.
+* `walkZ`, `walkPz`: the walk for either caller, `walkL` with one
+  more arm: with `par` (the walk to the parent) and no frame open, a
+  component that is its text's last is not stepped; the answer is
+  where the walk stands, if a directory, and the text from there on.
+  The second component is that text, empty where none is handed out.
+  `walkZ_false`: without `par` it is `walkL`.
+* `parent_names`, `parent_tail`: under `Boot`, `walkPz true` answers
+  `ParentOf` and hands out `lastTail`.
+-/
+
+/-- A cursor's text from its last component on: the component and the
+slashes after it. Of a text that begins with a component or is empty
+(`skip` of anything). -/
+def lastTail (s : List Nat) : List Nat :=
+  if _ : s = [] then []
+  else if skip (afterWord s) = [] then s
+  else lastTail (skip (afterWord s))
+termination_by s.length
+decreasing_by exact rest_lt s (by assumption)
+
+/-- The path's last component; empty when it has none. -/
+def lastName (s : List Nat) : List Nat := word (lastTail (skip s))
+
+/-- The parent's answer once the way there is resolved: a last name
+too long is ENAMETOOLONG in a directory. -/
+def pfin (name : List Nat) : Res → Res
+  | .ok v => if NAME_MAX < name.length then .error .toolong else .ok v
+  | .error e => .error e
+
+/-- The directory the path's last component would be looked up in,
+for a caller whose root is `root`, from `start`. -/
+inductive ParentOf (W : World) (root start : Nat) (s : List Nat) : Res → Prop
+  /-- No component: where the path starts. -/
+  | none : comps s = [] → ParentOf W root start s (.ok (if s.head? = some 47 then root else start))
+  /-- What the components before the last name, every link followed,
+  and it must be a directory. -/
+  | some {r : Res} : comps s ≠ [] →
+      Resolve W root true (if s.head? = some 47 then root else start) (comps s).dropLast 0 true r →
+      ParentOf W root start s (pfin (lastName s) r)
+
+/-- `vfs_walk_run`'s loop for either walk. -/
+def walkZ (par : Bool) (W : World) (root : Nat) (follow : Bool) (cur : Nat) (s : List Nat)
+    (stk : List (List Nat)) (nl dir : Nat) : Res × List Nat :=
+  if _ : s = [] then
+    match stk with
+    | [] => (if dir ≠ 0 ∧ W.isdir cur = false then .error .notdir else .ok cur, [])
+    | r :: stk' => walkZ par W root follow cur r stk' nl dir
+  else if NAME_MAX < (word s).length then (.error (if W.isdir cur = true then .toolong else .notdir), [])
+  else if par = true ∧ stk = [] ∧ skip (afterWord s) = [] then
+    (if W.isdir cur = true then .ok cur else .error .notdir, s)
+  else
+    match stepL W root cur (word s) with
+    | .error e => (.error e, [])
+    | .ok v =>
+      match W.link v with
+      | none => walkZ par W root follow v (skip (afterWord s)) stk nl (dirAfter s stk dir)
+      | some t =>
+        if followsAt follow s stk then
+          if _ : SYMLINK_MAX ≤ nl then (.error .loop, [])
+          else walkZ par W root follow (if t.head? = some 47 then root else cur) (skip t)
+            (skip (afterWord s) :: stk) (nl + 1) (dirAfter s stk dir)
+        else walkZ par W root follow v (skip (afterWord s)) stk nl (dirAfter s stk dir)
+termination_by (SYMLINK_MAX - nl, size s stk)
+decreasing_by
+  · exact Prod.Lex.right _ (by have hs : s = [] := by assumption
+                               subst hs; simp [size])
+  · exact Prod.Lex.right _ (by have := rest_lt s (by assumption); simp [size]; omega)
+  · exact Prod.Lex.left _ _ (by have : ¬ SYMLINK_MAX ≤ nl := by assumption
+                                omega)
+  · exact Prod.Lex.right _ (by have := rest_lt s (by assumption); simp [size]; omega)
+
+/-- `vfs_walk` for either walk. -/
+def walkPz (par : Bool) (W : World) (root start : Nat) (follow : Bool) (s : List Nat) : Res × List Nat :=
+  walkZ par W root follow (if s.head? = some 47 then root else start) (skip s) [] 0 0
+
+theorem walkZ_false (W : World) (root : Nat) (follow : Bool) :
+    ∀ (a b cur : Nat) (s : List Nat) (stk : List (List Nat)) (nl dir : Nat),
+      SYMLINK_MAX - nl ≤ a → size s stk ≤ b →
+      walkZ false W root follow cur s stk nl dir = (walkL W root follow cur s stk nl dir, []) := by
+  intro a
+  induction a using Nat.strongRecOn with
+  | _ a iha =>
+  intro b
+  induction b using Nat.strongRecOn with
+  | _ b ihb =>
+  intro cur s stk nl dir ha hb
+  by_cases hs : s = []
+  · subst hs
+    cases stk with
+    | nil => rw [walkZ.eq_def, walkL.eq_def]; simp
+    | cons r stk' =>
+      rw [walkZ.eq_def, walkL.eq_def]
+      simp only [dite_true]
+      exact ihb (size r stk') (by simp [size] at hb ⊢; omega) cur r stk' nl dir ha (Nat.le_refl _)
+  have hlt := rest_lt s hs
+  have hsz : size (skip (afterWord s)) stk < b := by simp [size] at hb ⊢; omega
+  rw [walkZ.eq_def, walkL.eq_def]
+  simp only [hs, dite_false]
+  by_cases hlong : NAME_MAX < (word s).length
+  · simp [hlong]
+  simp only [hlong, ite_false, Bool.false_eq_true, false_and]
+  cases hst : stepL W root cur (word s) with
+  | error e => rfl
+  | ok v =>
+    simp only
+    have go := fun d' => ihb _ hsz v (skip (afterWord s)) stk nl d' ha (Nat.le_refl _)
+    cases hl : W.link v with
+    | none => exact go _
+    | some t =>
+      simp only
+      by_cases hf : followsAt follow s stk
+      · simp only [hf, ite_true]
+        by_cases hnl : SYMLINK_MAX ≤ nl
+        · simp [hnl]
+        · simp only [hnl, dite_false]
+          exact iha (SYMLINK_MAX - (nl + 1)) (by omega) _ _ _ _ _ _ (Nat.le_refl _) (Nat.le_refl _)
+      · simp only [hf, ite_false]; exact go _
+
+theorem walkPz_false (W : World) (root start : Nat) (follow : Bool) (s : List Nat) :
+    walkPz false W root start follow s = (walkP W root start follow s, []) :=
+  walkZ_false W root follow _ _ _ _ _ _ _ (Nat.le_refl _) (Nat.le_refl _)
+
+theorem lastTail_last {s : List Nat} (hs : s ≠ []) (hr : skip (afterWord s) = []) : lastTail s = s := by
+  rw [lastTail]; simp [hs, hr]
+
+theorem lastTail_more {s : List Nat} (hs : s ≠ []) (hr : skip (afterWord s) ≠ []) :
+    lastTail s = lastTail (skip (afterWord s)) := by
+  rw [lastTail]; simp [hs, hr]
+
+theorem flat_bottom {s : List Nat} : ∀ {stk : List (List Nat)}, stk ≠ [] → (∀ r ∈ stk, nsl r) →
+    bottom s stk ≠ [] → flat stk ≠ []
+  | [], h, _, _ => absurd rfl h
+  | [r], _, hn, hb => by
+    have : comps r ≠ [] := comps_ne (hn r (List.mem_cons_self ..)) hb
+    simpa [flat] using this
+  | r :: r' :: rs, _, hn, hb => by
+    have := flat_bottom (s := r) (stk := r' :: rs) (by simp)
+      (fun x hx => hn x (List.mem_cons_of_mem _ hx)) hb
+    simp only [flat, ne_eq, List.append_eq_nil_iff, not_and] at this ⊢
+    intro _; exact this
+
+/-- The parent's loop, from any state the walk is in: the directory
+is the rules' for the components to come but the path's last, and
+the text handed out is the path's from its last component on. -/
+theorem walkZ_parent (h : Boot W root) (follow : Bool) :
+    ∀ (a b cur : Nat) (s : List Nat) (stk : List (List Nat)) (nl dir : Nat),
+      SYMLINK_MAX - nl ≤ a → size s stk ≤ b → nsl s → (∀ r ∈ stk, nsl r) → bottom s stk ≠ [] →
+      ∃ r, Resolve W root true cur (comps s ++ flat stk).dropLast nl true r ∧
+        (walkZ true W root follow cur s stk nl dir).1 = pfin (word (lastTail (bottom s stk))) r ∧
+        (∀ d, (walkZ true W root follow cur s stk nl dir).1 = .ok d →
+          (walkZ true W root follow cur s stk nl dir).2 = lastTail (bottom s stk)) := by
+  intro a
+  induction a using Nat.strongRecOn with
+  | _ a iha =>
+  intro b
+  induction b using Nat.strongRecOn with
+  | _ b ihb =>
+  intro cur s stk nl dir ha hb hn hstk hbot
+  by_cases hs : s = []
+  · subst hs
+    cases stk with
+    | nil => exact absurd rfl hbot
+    | cons r stk' =>
+      rw [walkZ.eq_def]
+      simp only [dite_true, comps_nil, List.nil_append, flat]
+      exact ihb (size r stk') (by simp [size] at hb ⊢; omega) cur r stk' nl dir ha (Nat.le_refl _)
+        (hstk r (List.mem_cons_self ..)) (fun x hx => hstk x (List.mem_cons_of_mem _ hx)) hbot
+  have hlt := rest_lt s hs
+  have hsz : size (skip (afterWord s)) stk < b := by simp [size] at hb ⊢; omega
+  by_cases hterm : stk = [] ∧ skip (afterWord s) = []
+  · -- the path's last component
+    obtain ⟨rfl, hr⟩ := hterm
+    have hc : comps s = [word s] := by rw [comps_step hn hs, hr]; rfl
+    have hlt' : lastTail (bottom s []) = s := lastTail_last hs hr
+    refine ⟨fin W true (.ok cur), by simpa [hc, flat] using (Resolve.nil (W := W) (root := root) (f := true)
+      (cur := cur) (n := nl) (d := true)), ?_, ?_⟩
+    · rw [walkZ.eq_def, hlt']
+      simp only [hs, dite_false, hr, and_self, ite_true]
+      by_cases hlong : NAME_MAX < (word s).length <;> by_cases hd : W.isdir cur = true <;>
+        simp [hlong, hd, fin, pfin]
+    · intro d
+      rw [walkZ.eq_def, hlt']
+      simp only [hs, dite_false, hr, and_self, ite_true]
+      by_cases hlong : NAME_MAX < (word s).length <;> simp [hlong]
+  -- a component to walk
+  have hmore : comps (skip (afterWord s)) ++ flat stk ≠ [] := by
+    by_cases hk : stk = []
+    · have hr : skip (afterWord s) ≠ [] := fun e => hterm ⟨hk, e⟩
+      simp [comps_ne (nsl_skip _) hr]
+    · have := flat_bottom hk hstk hbot
+      simp [this]
+  have hfa : followsAt follow s stk := by
+    by_cases hk : stk = []
+    · exact .inl (fun e => hterm ⟨hk, e⟩)
+    · exact .inr (.inr (.inr hk))
+  have hbot' : bottom (skip (afterWord s)) stk ≠ [] := by
+    cases stk with
+    | nil => exact fun e => hterm ⟨rfl, e⟩
+    | cons r rs => exact hbot
+  have hlast : lastTail (bottom (skip (afterWord s)) stk) = lastTail (bottom s stk) := by
+    cases stk with
+    | nil => exact (lastTail_more hs (fun e => hterm ⟨rfl, e⟩)).symm
+    | cons r rs => rfl
+  have hdl : (comps s ++ flat stk).dropLast = word s :: (comps (skip (afterWord s)) ++ flat stk).dropLast := by
+    rw [comps_step hn hs, List.cons_append]
+    obtain ⟨x, xs, e⟩ := List.exists_cons_of_ne_nil hmore
+    rw [e]; rfl
+  rw [walkZ.eq_def, hdl]
+  simp only [hs, dite_false, hterm, and_false, ite_false]
+  by_cases hlong : NAME_MAX < (word s).length
+  · simp only [hlong, ite_true]
+    by_cases hd : W.isdir cur = true
+    · exact ⟨_, .long_dir hlong hd, by simp [hd, pfin], by simp⟩
+    · have hd' : W.isdir cur = false := by simpa using hd
+      exact ⟨_, .long_notdir hlong hd', by simp [hd', pfin], by simp⟩
+  simp only [hlong, ite_false]
+  have hle := Nat.le_of_not_lt hlong
+  have hone := stepL_one h cur (word s)
+  cases hst : stepL W root cur (word s) with
+  | error e => rw [hst] at hone; exact ⟨_, .fail hle hone, by simp [pfin], by simp⟩
+  | ok v =>
+    rw [hst] at hone
+    simp only
+    cases hl : W.link v with
+    | none =>
+      simp only
+      obtain ⟨r, h1, h2, h3⟩ := ihb (size (skip (afterWord s)) stk) hsz v (skip (afterWord s)) stk nl
+        (dirAfter s stk dir) ha (Nat.le_refl _) (nsl_skip _) hstk hbot'
+      rw [hlast] at h2 h3
+      exact ⟨r, .step hle hone (.inl hl) h1, h2, h3⟩
+    | some t =>
+      simp only [hfa, ite_true]
+      by_cases hnl : SYMLINK_MAX ≤ nl
+      · simp only [hnl, dite_true]
+        exact ⟨_, .loop hle hone hl (.inr rfl) hnl, by simp [pfin], by simp⟩
+      · simp only [hnl, dite_false]
+        obtain ⟨r, h1, h2, h3⟩ := iha (SYMLINK_MAX - (nl + 1)) (by omega)
+          (size (skip t) (skip (afterWord s) :: stk))
+          (if t.head? = some 47 then root else cur) (skip t) (skip (afterWord s) :: stk) (nl + 1)
+          (dirAfter s stk dir) (Nat.le_refl _) (Nat.le_refl _) (nsl_skip _)
+          (fun x hx => by
+            rcases List.mem_cons.1 hx with e | e
+            · rw [e]; exact nsl_skip _
+            · exact hstk x e) hbot'
+        have hb2 : bottom (skip t) (skip (afterWord s) :: stk) = bottom (skip (afterWord s)) stk := rfl
+        rw [hb2, hlast] at h2 h3
+        refine ⟨r, .link hle hone hl (.inr rfl) (Nat.lt_of_not_le hnl) ?_, h2, h3⟩
+        have e : (comps (skip t) ++ flat (skip (afterWord s) :: stk)).dropLast =
+            comps t ++ (comps (skip (afterWord s)) ++ flat stk).dropLast := by
+          rw [comps_skip, flat, List.dropLast_append_of_ne_nil hmore]
+        rw [e] at h1
+        simpa using h1
+
+/-- The walk to the parent answers the directory the reference
+kernel's rules name. -/
+theorem parent_names (h : Boot W root) (start : Nat) (follow : Bool) (s : List Nat) :
+    ParentOf W root start s (walkPz true W root start follow s).1 := by
+  by_cases hc : comps s = []
+  · have hk : skip s = [] := by
+      refine Classical.byContradiction (fun hne => ?_)
+      exact comps_ne (nsl_skip s) hne (by rw [comps_skip]; exact hc)
+    have : (walkPz true W root start follow s).1 = .ok (if s.head? = some 47 then root else start) := by
+      unfold walkPz; rw [hk, walkZ.eq_def]; simp
+    rw [this]; exact .none hc
+  · have hk : skip s ≠ [] := fun e => hc (by rw [← comps_skip, e]; rfl)
+    obtain ⟨r, h1, h2, _⟩ := walkZ_parent h follow _ _ (if s.head? = some 47 then root else start) (skip s) [] 0 0
+      (Nat.le_refl _) (Nat.le_refl _) (nsl_skip s) (by simp) hk
+    have e : (walkPz true W root start follow s).1 = pfin (lastName s) r := h2
+    rw [e]
+    refine .some hc ?_
+    simpa [flat, comps_skip] using h1
+
+/-- And hands out the path's text from its last component on. -/
+theorem parent_tail (h : Boot W root) (start : Nat) (follow : Bool) (s : List Nat) (d : Nat)
+    (hd : (walkPz true W root start follow s).1 = .ok d) :
+    (walkPz true W root start follow s).2 = lastTail (skip s) := by
+  by_cases hk : skip s = []
+  · unfold walkPz; rw [hk, walkZ.eq_def, lastTail]; simp
+  · obtain ⟨r, _, _, h3⟩ := walkZ_parent h follow _ _ (if s.head? = some 47 then root else start) (skip s) [] 0 0
+      (Nat.le_refl _) (Nat.le_refl _) (nsl_skip s) (by simp) hk
+    exact h3 d hd
 
 end Files.Naming

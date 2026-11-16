@@ -75,37 +75,46 @@ theorem lnk_some {v : Nat} (h : E.g0 "islnk" v ≠ 0) : E.W.link v = some (E.lt 
 
 theorem a_long (h : It E K G) (hr : G.rem ≠ []) (hl : 255 < G.wd.length) :
     K.A = .error (if E.g0 "isdir" G.cur ≠ 0 then .toolong else .notdir) := by
-  rw [← h.2, walkL_long _ _ _ _ _ _ _ hr hl]
+  have e := h.2
+  rw [walkZ_long _ _ _ _ _ _ _ _ hr hl] at e
+  rw [← (Prod.mk.inj e).1]
   by_cases hd : E.g0 "isdir" G.cur = 0 <;> simp [isdir_true, hd]
 
+theorem rn_q (h : Rn K G) : ¬ (K.par = true ∧ G.texts = [] ∧ skip (afterWord G.rem) = []) :=
+  fun x => h.2 ⟨x.1, by simpa [Gh.texts] using x.2.1, x.2.2⟩
+
 /-- The step failed. -/
-theorem a_err (h : It E K G) (hr : G.rem ≠ []) (hl : ¬ 255 < G.wd.length) {e : Err}
+theorem a_err (h : It E K G) (hr : Rn K G) (hl : ¬ 255 < G.wd.length) {e : Err}
     (hst : ST E K G = .error e) : K.A = .error e := by
-  rw [← h.2]; exact walkL_err _ _ _ _ _ _ _ hr hl hst
+  have e' := h.2
+  rw [walkZ_err _ _ _ _ _ _ _ _ hr.1 hl (rn_q hr) hst] at e'
+  exact (Prod.mk.inj e').1.symm
 
 /-- The step found what is not followed here. -/
-theorem a_next (h : It E K G) (hr : G.rem ≠ []) (hl : ¬ 255 < G.wd.length) {w : Nat}
+theorem a_next (h : It E K G) (hr : Rn K G) (hl : ¬ 255 < G.wd.length) {w : Nat}
     (hst : ST E K G = .ok w) (hn : ¬ (E.g0 "islnk" w ≠ 0 ∧ followsAt K.follow G.rem G.texts)) :
-    walkL E.W K.root K.follow w G.rest G.texts G.nl G.da = K.A := by
+    walkZ K.par E.W K.root K.follow w G.rest G.texts G.nl G.da = (K.A, K.tl) := by
   rw [← h.2]
   by_cases hk : E.g0 "islnk" w = 0
-  · exact (walkL_none _ _ _ _ _ _ _ hr hl hst (lnk_none hk)).symm
-  · exact (walkL_stay _ _ _ _ _ _ _ hr hl hst (lnk_some hk) (fun x => hn ⟨hk, x⟩)).symm
+  · exact (walkZ_none _ _ _ _ _ _ _ _ hr.1 hl (rn_q hr) hst (lnk_none hk)).symm
+  · exact (walkZ_stay _ _ _ _ _ _ _ _ hr.1 hl (rn_q hr) hst (lnk_some hk) (fun x => hn ⟨hk, x⟩)).symm
 
 /-- The step found a link to follow at the limit. -/
-theorem a_loop (h : It E K G) (hr : G.rem ≠ []) (hl : ¬ 255 < G.wd.length) {w : Nat}
+theorem a_loop (h : It E K G) (hr : Rn K G) (hl : ¬ 255 < G.wd.length) {w : Nat}
     (hst : ST E K G = .ok w) (hk : E.g0 "islnk" w ≠ 0) (hf : followsAt K.follow G.rem G.texts)
     (hn : 40 ≤ G.nl) : K.A = .error .loop := by
-  rw [← h.2]; exact walkL_loop _ _ _ _ _ _ _ hr hl hst (lnk_some hk) hf hn
+  have e := h.2
+  rw [walkZ_loop _ _ _ _ _ _ _ _ hr.1 hl (rn_q hr) hst (lnk_some hk) hf hn] at e
+  exact (Prod.mk.inj e).1.symm
 
 /-- The step found a link to follow, below the limit: the answer is
 the loop's over the link's text. -/
-theorem a_push (h : It E K G) (hr : G.rem ≠ []) (hl : ¬ 255 < G.wd.length) {w : Nat}
+theorem a_push (h : It E K G) (hr : Rn K G) (hl : ¬ 255 < G.wd.length) {w : Nat}
     (hst : ST E K G = .ok w) (hk : E.g0 "islnk" w ≠ 0) (hf : followsAt K.follow G.rem G.texts)
     (hn : G.nl < 40) (P : Nat) : Ia E K (pushG E G w P) := by
   unfold Ia
   rw [← h.2]
-  exact (walkL_push _ _ _ _ _ _ _ hr hl hst (lnk_some hk) hf (by unfold SYMLINK_MAX; omega)).symm
+  exact (walkZ_push _ _ _ _ _ _ _ _ hr.1 hl (rn_q hr) hst (lnk_some hk) hf (by unfold SYMLINK_MAX; omega)).symm
 
 /-! ## The mount table -/
 
@@ -161,7 +170,7 @@ theorem hd_it (h : Hd E K G l) : It E K G := h.2.2.1
 theorem hd_fw (h : Hd E K G l) : Fw E G l := h.2.2.2
 theorem sc_fx (h : Sc E K G l P C N En) : Fx K l := h.1.1.1
 theorem sc_it (h : Sc E K G l P C N En) : It E K G := h.1.1.2.2.1
-theorem sc_s0 (h : Sc E K G l P C N En) : S0c E G (l "wk") P C N En := h.2.1
+theorem sc_s0 (h : Sc E K G l P C N En) : S0c E K G (l "wk") P C N En := h.2.1
 theorem k80_fx (h : K80 E K G l P C N En) : Fx K l := h.1.1.1
 theorem ek_fx (h : Ek E K G l) : Fx K l := h.1.1.1
 theorem ek_cur (h : Ek E K G l) : l "cur" = G.cur := h.1.1.2.1
@@ -173,7 +182,8 @@ theorem texts_len (G : Gh) : G.texts.length = G.stk.length := by simp [Gh.texts]
 
 /-! ## A text begun -/
 
-theorem be_init (hS : Str E.g0 K.path K.s) (hA : walkP E.W K.root K.start K.follow K.s = K.A)
+theorem be_init (hS : Str E.g0 K.path K.s)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl))
     (h : I0 K l ∧ l "wfd" = 0 ∧ l "wfdir" = 0 ∧ l "wfr" = 0 ∧ l "wfl" = 0 ∧ l "cur" = K.start) :
     Be E K ⟨K.start, K.s, K.path, [], 0, 0⟩ (upd l "nl" 0) := by
   obtain ⟨⟨hf, hp⟩, h1, h2, h3, h4, h5⟩ := h
@@ -204,32 +214,30 @@ theorem b30_head (h : B19 E K G l P) (hc : l "cur" = K.root) :
 theorem k80_end (h : K80 E K G l P C N En) (hw : l "wk" = 0) : Ek E K G l := by
   obtain ⟨hc, hn, h | h | h⟩ := h
   · exact ⟨hc, hn, h.1⟩
-  · have := h.2.2; split at this <;> omega
+  · rcases h.2 with a | a <;> omega
   · have := h.2.2.1; split at this <;> omega
 
 theorem k80_long (h : K80 E K G l P C N En) (hw : l "wk" = 1) : K.A = .error .toolong := by
-  obtain ⟨hc, _, h | h | h⟩ := h
+  obtain ⟨_, _, h | h | h⟩ := h
   · omega
-  · have h3 := h.2.2
-    by_cases hd : E.g0 "isdir" G.cur ≠ 0
-    · simpa [hd] using a_long (hd_it hc.1) h.1 h.2.1
-    · simp [hd] at h3; omega
+  · rcases h.2 with a | a
+    · exact a.2
+    · omega
   · have := h.2.2.1; split at this <;> omega
 
 theorem k80_notdir (h : K80 E K G l P C N En) (hw : l "wk" = 2) : K.A = .error .notdir := by
-  obtain ⟨hc, _, h | h | h⟩ := h
+  obtain ⟨_, _, h | h | h⟩ := h
   · omega
-  · have h3 := h.2.2
-    by_cases hd : E.g0 "isdir" G.cur ≠ 0
-    · simp [hd] at h3; omega
-    · simpa [hd] using a_long (hd_it hc.1) h.1 h.2.1
+  · rcases h.2 with a | a
+    · omega
+    · exact a.2
   · have := h.2.2.1; split at this <;> omega
 
 theorem k80_step (h : K80 E K G l P C N En) (h0 : l "wk" ≠ 0) (h1 : l "wk" ≠ 1) (h2 : l "wk" ≠ 2) :
     Sp E K G l P C N En := by
   obtain ⟨hc, hn, h | h | h⟩ := h
   · exact absurd h.2 h0
-  · have := h.2.2; split at this <;> omega
+  · rcases h.2 with a | a <;> omega
   · exact ⟨hc, h, hn⟩
 
 /-! ## A text's end -/
@@ -244,7 +252,8 @@ theorem ek_open (h : Ek E K G l) (h0 : l "wfd" ≠ 0) : G.stk ≠ [] := by
 theorem ep1_dec (h : Ek E K G l) (hne : G.stk ≠ []) : Ep1 E K G (upd l "wfd" (l "wfd" - 1)) := by
   obtain ⟨⟨⟨hf, hc, hi, hd, hr, hl, hs⟩, hdir⟩, hn, hrem⟩ := h
   have hpos : 0 < G.stk.length := List.length_pos_iff.2 hne
-  refine ⟨⟨by simpa [Fx, upd_apply] using hf, by simpa [upd_apply] using hc, hi, hrem, hne, hs, ?_,
+  refine ⟨⟨by simpa [Fx, upd_apply] using hf, by simpa [upd_apply] using hc, hi,
+    hrem.resolve_right (fun t => hne t.2.2.2.1), hne, hs, ?_,
     by simpa [upd_apply] using hdir, by simpa [upd_apply] using hn⟩, by simpa [upd_apply] using hr,
     by simpa [upd_apply] using hl⟩
   simp only [upd_apply, ite_true]; omega
@@ -293,8 +302,8 @@ theorem pop_head (h : Eq2 E K G l) : H31 E K (popG G) l (l "pp") ∧ l "lnk" ≠
   rw [hG]
   refine ⟨⟨⟨⟨hf, hc, ⟨hf'.1, ?_⟩, ?_, hr, hl, ?_, ?_, hs.2.2⟩, hdir⟩, hn, hpp⟩, by rw [hk]; exact hf'.2⟩
   · rw [← hi.2, hrem]
-    show _ = walkL E.W K.root K.follow G.cur [] (G.stk.map Fr.text) G.nl G.dir
-    rw [hst]; exact (walkL_pop _ _ _ _ _ _ _ _).symm
+    show _ = walkZ K.par E.W K.root K.follow G.cur [] (G.stk.map Fr.text) G.nl G.dir
+    rw [hst]; exact (walkZ_pop _ _ _ _ _ _ _ _ _).symm
   · show l "wfd" = tl.length
     rw [hst] at hd; simp only [List.length_cons] at hd; omega
   · intro x hx; exact hs.1 x (by rw [hst]; exact List.mem_cons_of_mem _ hx)
@@ -314,11 +323,13 @@ theorem e106_open (h : E106 E K G l P) (hl : l "lnk" ≠ 0) : H31 E K G l P := b
 theorem fin_ans (h : Ek E K G l) (hs : G.stk = []) :
     K.A = if l "wfdir" ≠ 0 ∧ E.g0 "isdir" G.cur = 0 then .error .notdir else .ok G.cur := by
   obtain ⟨⟨hd, hdir⟩, _, hrem⟩ := h
-  have := (hd_it hd).2
-  rw [hrem] at this
+  have e := (hd_it hd).2
   have ht : G.texts = [] := by simp [Gh.texts, hs]
-  rw [ht, walkL_end] at this
-  rw [← this, hdir]; simp [isdir_false]
+  rcases hrem with hrem | ⟨h1, h2, h3, _, h5, h6⟩
+  · rw [hrem, ht, walkZ_end] at e
+    rw [← (Prod.mk.inj e).1, hdir]; simp [isdir_false]
+  · rw [ht, h3, walkZ_last _ _ _ _ _ _ h1 h2 h5] at e
+    rw [← (Prod.mk.inj e).1]; simp [isdir_true, h6]
 
 theorem sk_zero (h : SK E K G = 0) : E.g0 "isdir" G.cur = 0 := by
   unfold SK at h; (repeat' split at h) <;> first | assumption | omega

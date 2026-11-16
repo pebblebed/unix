@@ -8,7 +8,9 @@ The walk to the parent: what `vfs_lookup_parent` answers, stated.
 This file is the statement and nothing else. A caller that creates,
 removes or renames (the tmpfs) states its own theorems against
 `ParentArrives` as a named hypothesis; the proof that files/walk.lean's
-program has it is files/parent_inv.lean's (PLAN.md, g6, the walk's).
+program has it is files/parent_inv.lean's (`parent_arrives`,
+`parent_arrives_tab`; PLAN.md, g6, the walk's). The rule and the text
+(`ParentOf`, `lastTail`, `lastName`) are files/naming.lean's.
 
 A walk with `want_last` zero does not look the path's last component
 up. It answers the directory the component would be looked up in and
@@ -17,12 +19,14 @@ hands the component out as a name, for the caller to act on.
 * `lastTail`, `lastName`: the text. `lastTail s` is `s` from its last
   component on: the component and the slashes after it; nothing when
   the path has no component (it is empty, or all slashes).
-  `lastName s` is the component. The walk stores, through `name`, the
-  address at which `lastTail s` stands in the caller's own buffer
-  (never an address in a link's text), and through `namelen` the
-  length of `lastName s`. So the caller reads the name's bytes there,
-  and the byte after them is a '/' exactly when the path ended in
-  slashes after its last component, and the NUL otherwise.
+  `lastName s` is the component. The walk stores, through `name`, an
+  address at which `lastTail s` stands (the theorem says what text
+  is there; in the C it is a pointer into the caller's own buffer,
+  never into a link's text: the name is handed out only with no
+  frame open), and through `namelen` the length of `lastName s`. So
+  the caller reads the name's bytes there, and the byte after them
+  is a '/' exactly when the path ended in slashes after its last
+  component, and the NUL otherwise.
 * `ParentOf`: the directory, by the reference kernel's rules
   (fs/namei.c, filename_parentat: link_path_walk over all but the
   last component, each followed if it is a symbolic link, each a
@@ -40,7 +44,7 @@ hands the component out as a name, for the caller to act on.
 * `ParentArrived`: the end of the walk in the program's terms: `r` and
   `w` (the C's `*out`), and the two words stored through `nmout` and
   `nlout` (the C's `*name` and `*namelen`), written only when `r` is 0.
-* `ParentArrives`: the theorem to be, in the form of
+* `ParentArrives`: the theorem, in the form of
   files/walk_inst.lean's `walk_arrives_mounts`: beside an environment
   that mounts and unmounts, for every world that satisfies `Boot` and
   agrees with the table at each of the walk's readings.
@@ -55,40 +59,6 @@ is).
 -/
 
 set_option warningAsError true
-
-namespace Files.Naming
-
-/-- A cursor's text from its last component on: the component and the
-slashes after it. Of a text that begins with a component or is empty
-(`skip` of anything). -/
-def lastTail (s : List Nat) : List Nat :=
-  if _ : s = [] then []
-  else if skip (afterWord s) = [] then s
-  else lastTail (skip (afterWord s))
-termination_by s.length
-decreasing_by exact rest_lt s (by assumption)
-
-/-- The path's last component; empty when it has none. -/
-def lastName (s : List Nat) : List Nat := word (lastTail (skip s))
-
-/-- The parent's answer once the way there is resolved: a last name
-too long is ENAMETOOLONG in a directory. -/
-def pfin (name : List Nat) : Res → Res
-  | .ok v => if NAME_MAX < name.length then .error .toolong else .ok v
-  | .error e => .error e
-
-/-- The directory the path's last component would be looked up in,
-for a caller whose root is `root`, from `start`. -/
-inductive ParentOf (W : World) (root start : Nat) (s : List Nat) : Res → Prop
-  /-- No component: where the path starts. -/
-  | none : comps s = [] → ParentOf W root start s (.ok (if s.head? = some 47 then root else start))
-  /-- What the components before the last name, every link followed,
-  and it must be a directory. -/
-  | some {r : Res} : comps s ≠ [] →
-      Resolve W root true (if s.head? = some 47 then root else start) (comps s).dropLast 0 true r →
-      ParentOf W root start s (pfin (lastName s) r)
-
-end Files.Naming
 
 namespace Files.Walk
 open Model Files.Naming Files.Mtab

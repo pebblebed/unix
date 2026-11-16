@@ -12,6 +12,7 @@ import files.calls_fdg_tso
 import files.calls_vn_sim
 import files.vnode_inv
 import files.vnode_path
+import files.parent_inv
 import files.epoll_wake
 import vm.space_prot
 import vm.space_sim
@@ -1269,7 +1270,126 @@ def noLostWakeups : Row where
     "\"Later made true\" is not a temporal statement in any cited theorem: each is an invariant of reachable states.",
     "Waits whose clients are trusted C (pipes beside pipe_wakeup.lean, futexes, poll) are not cited; the adaptive lock's progress (adaptive_live.lean) and the wake list's drain (whole3_pass.lean's unlisted_runnable and passes_bounded) bear on this and are not cited."]
 
-/-! ## 13. Text
+/-! ## 13. Names
+
+> Names. A path given to the kernel arrives where the reference
+> kernel's rules say it names: its components in order from the
+> caller's root or from where the caller says, "." and ".." as
+> directories have them, mounts crossed, symbolic links followed (at
+> most SYMLINK_MAX in one lookup; the last one where the call follows),
+> and where it names nothing the reference kernel's error. A call that
+> acts on a path's last component arrives at the directory that
+> component would be looked up in and is handed the component. The
+> rules are files/naming.lean's (Names, ParentOf), written against
+> path_resolution(7). Beside a mount or an unmount on another CPU the
+> promise is of every world that agrees with the mount table at each of
+> the walk's readings (files/INVARIANTS.md, "The mount table after
+> boot").
+-/
+
+open Files.Naming in
+/-- naming.lean, `walk_names`: under `Boot`, the walk as a function of
+the texts answers what the path names. -/
+theorem path_walk_names {W : World} {root : Nat} (h : Boot W root) (start : Nat) (follow : Bool)
+    (s : List Nat) : Names W root start follow s (walkP W root start follow s) :=
+  Files.Naming.walk_names h start follow s
+
+open Files.Naming in
+/-- naming.lean, `parent_names`: under `Boot`, the walk to the parent
+as a function of the texts answers the directory the path's last
+component would be looked up in. -/
+theorem path_parent_names {W : World} {root : Nat} (h : Boot W root) (start : Nat) (follow : Bool)
+    (s : List Nat) : ParentOf W root start s (walkPz true W root start follow s).1 :=
+  Files.Naming.parent_names h start follow s
+
+open Model Files.Naming Files.Mtab Files.Walk in
+/-- walk_inst.lean, `walk_arrives_mounts`: vnode.c's walk, beside
+mounts and unmounts, when it has ended has `walkP`'s answer in every
+world that satisfies `Boot` and agrees with the table at each of the
+walk's readings. -/
+theorem path_walk_arrives {n : Nat} (kids : Nat → List Nat) (tab : List Nat) (lt : Nat → List Nat)
+    (ra cv : Nat → Nat) (g0 : Store) (S : Nat → Sys n) (k : Fin n) (text : List Nat) (T : Nat)
+    (hr : IsRunE S)
+    (hH : Files.Mtabd.Hist (fun t m => (S t).g "mcov" m))
+    (htab : Chain (S 0).g ((S 0).g "mounts" 0) tab)
+    (hg0 : ∀ w, w ≠ "mcov" → w ≠ "mroot" → g0 w = (S 0).g w)
+    (hpc : ((S 0).cpu k).pc = 0)
+    (hwl : ((S 0).cpu k).l "want_last" ≠ 0)
+    (hS : Str (S 0).g (((S 0).cpu k).l "path") text)
+    (hl0 : (S 0).g "islnk" 0 = 0)
+    (hlt : ∀ v, (S 0).g "islnk" v ≠ 0 → Str (S 0).g ((S 0).g "vlink" v) (lt v))
+    (hX : ∀ j, j ≠ k → ((S 0).cpu j).l "ws" ≠ ((S 0).cpu k).l "ws")
+    (htree : ∀ d, Files.Ifs.Sib (S 0).g ((S 0).g "ichild" d) (kids d))
+    (hB : Boot (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root"))
+    (hag : ∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → ∀ t', At S k tab t t' r →
+      (envW g0 kids lt ra cv).Agrees (S t').g tab r)
+    (hend : ((S T).cpu k).pc = 464) :
+    Arrived (walkP (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start")
+      (decide (((S 0).cpu k).l "follow" ≠ 0)) text) ((S T).cpu k).l :=
+  Files.Walk.walk_arrives_mounts kids tab lt ra cv g0 S k text T hr hH htab hg0 hpc hwl hS hl0 hlt hX htree hB
+    hag hend
+
+open Model Files.Naming Files.Mtab Files.Walk in
+/-- parent_inv.lean, `parent_arrives` (files/parent.lean's
+`ParentArrives`, written out): vnode.c's walk to the parent, beside
+mounts and unmounts, when it has ended has the directory `ParentOf`
+names and has stored the address of the path's text from its last
+component on and that component's length. -/
+theorem path_parent_arrives {n : Nat} (kids : Nat → List Nat) (tab : List Nat) (lt : Nat → List Nat)
+    (ra cv : Nat → Nat) (g0 : Store) (S : Nat → Sys n) (k : Fin n) (text : List Nat) (T : Nat)
+    (hr : IsRunE S)
+    (hH : Files.Mtabd.Hist (fun t m => (S t).g "mcov" m))
+    (htab : Chain (S 0).g ((S 0).g "mounts" 0) tab)
+    (hg0 : ∀ w, w ≠ "mcov" → w ≠ "mroot" → g0 w = (S 0).g w)
+    (hpc : ((S 0).cpu k).pc = 0)
+    (hwl : ((S 0).cpu k).l "want_last" = 0)
+    (hnm : ((S 0).cpu k).l "nmout" ≠ 0)
+    (hS : Str (S 0).g (((S 0).cpu k).l "path") text)
+    (hl0 : (S 0).g "islnk" 0 = 0)
+    (hlt : ∀ v, (S 0).g "islnk" v ≠ 0 → Str (S 0).g ((S 0).g "vlink" v) (lt v))
+    (hX : ∀ j, j ≠ k → ((S 0).cpu j).l "ws" ≠ ((S 0).cpu k).l "ws")
+    (hNL : ∀ j, j ≠ k → ((S 0).cpu j).l "nmout" ≠ ((S 0).cpu k).l "nmout" ∧
+      ((S 0).cpu j).l "nlout" ≠ ((S 0).cpu k).l "nlout")
+    (htree : ∀ d, Files.Ifs.Sib (S 0).g ((S 0).g "ichild" d) (kids d))
+    (hB : Boot (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root"))
+    (hag : ∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → ∀ t', At S k tab t t' r →
+      (envW g0 kids lt ra cv).Agrees (S t').g tab r)
+    (hend : ((S T).cpu k).pc = 464) :
+    ∃ A, ParentOf (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start") text A ∧
+      match A with
+      | .ok d => ((S T).cpu k).l "r" = 0 ∧ ((S T).cpu k).l "w" = d ∧
+          Str (S T).g ((S T).g "nmout" (((S T).cpu k).l "nmout")) (lastTail (skip text)) ∧
+          (S T).g "nlout" (((S T).cpu k).l "nlout") = (lastName text).length
+      | .error e => ((S T).cpu k).l "r" = code e :=
+  Files.Walk.parent_arrives kids tab lt ra cv g0 S k text T hr hH htab hg0 hpc hwl hnm hS hl0 hlt hX hNL htree
+    hB hag hend
+
+def names : Row where
+  guarantee := "Names"
+  status := .backedInPart
+  theorems := [``Files.Naming.walk_names, ``Files.Naming.parent_names, ``Files.Walk.walk_arrives_mounts,
+    ``Files.Walk.parent_arrives]
+  «instance» := [
+    "the rules: naming.lean's Names and ParentOf over any World (a tree, links' texts, a mount table) that satisfies Boot; walkP and walkPz are the walk as a function of the texts",
+    "the walk: walk.lean's progL (vnode.lean's walkLS, the statement vfs_walk, vfs_walk_run and vfs_step are printed from, with the readers', the lookup's, the mount readers' and the frames' bodies in it: 464 instructions), one walk a CPU, any n CPUs, any interleaving, SC, beside an environment that changes the mount records' two words at will (walk_env.lean's EnvStep); the filesystem is the initramfs (ifs.lean's lookup)",
+    "walk_arrives_mounts is of a walk with want_last not zero (vfs_lookup, vfs_lookup_root), parent_arrives of one with want_last zero (vfs_lookup_parent)"]
+  trusted := [
+    "files: vfs.c's walk_init, walk_push, walk_pop, walk_drop, walk_link, walk_last and walk_wants_dir (hand-written; walk.lean has them by transcription, read), and that each call's arguments reach the body walk.lean gives it (walk_inv.lean's walk_calls lists the calls; the bindings are read)",
+    "files: vfs.c's vfs_lookup, vfs_lookup_root and vfs_lookup_parent (hand-written: they pass the root, the start, the path, want_last, follow and the out-pointers)",
+    "files/initramfs.c: each link's text a NUL-terminated string written once before its vnode is reachable; ifs_lookup; the lookup of \"..\" at a root",
+    "files/mtabd.c's mount_up and mount_down as walk.lean's one load of the record's word (files/INVARIANTS.md, \"The mount table after boot\": the two programs are not composed)",
+    "the path's text a NUL-terminated string in memory no CPU writes during the walk (the dispatcher's copy), and each CPU's walk state and out-words its own"]
+  notCovered := [
+    "\"A path given to the kernel\" is one call of the walk: that each system call hands the walk the path, the root and the start it was given, and acts on what the walk answers, is the callers' (syscall/, files/calls.c), not cited.",
+    "The theorems are of a walk that has ended; that the walk ends is a theorem of the function of the texts (walkT_le) and not of the program.",
+    "The reference kernel's rules are a transcription of path_resolution(7) and fs/namei.c into Names and ParentOf, judged against the reference kernel on the differential cases (user/t_link.c and user/t_file.c for Names, by files/walk_judge.py; for ParentOf test/parent's table of the reference kernel's answers, read by hand) and not otherwise.",
+    "Where the walk's readings of the mount table fit no one world (a mount landed between two of them and the walk could tell), nothing is promised, as on the reference kernel.",
+    "One mount crossed at a step: a second mount on a mount's root is refused here where the reference kernel stacks (files/INVARIANTS.md).",
+    "Filesystems other than the initramfs (the tmpfs, FUSE): the walk's lookup is ifs.lean's; theirs are fs_ops' contract.",
+    "That the directory handed to a call that acts on a name is still the name's parent when the call acts is the caller's, under the directory's lock.",
+    "Sequential consistency only: the walk's family has no x86-TSO form."]
+
+/-! ## 14. Text
 
 > Text. Every artifact in this tree that a human must trust -- source,
 > specification, proof, build description -- is plain text, readable
@@ -1291,7 +1411,7 @@ def text : Row where
 def index : List Row :=
   [memorySafety, isolation, privilege, kernelEntriesTerminate, invariantsSurvivePreemption,
    interruptLatency, preemptibleByDefault, interruptsAreThreads, stubsAreBounded,
-   kernelModeFaults, threadsAreConserved, noLostWakeups, text]
+   kernelModeFaults, threadsAreConserved, noLostWakeups, names, text]
 
 def count (st : Status) : Nat := (index.filter (·.status == st)).length
 
@@ -1397,5 +1517,12 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms tty_no_lost_wakeup
 /-- info: 'Guarantees.epoll_no_lost_wakeup' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms epoll_no_lost_wakeup
-
+/-- info: 'Guarantees.path_walk_names' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms path_walk_names
+/-- info: 'Guarantees.path_parent_names' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms path_parent_names
+/-- info: 'Guarantees.path_walk_arrives' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms path_walk_arrives
+/-- info: 'Guarantees.path_parent_arrives' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms path_parent_arrives
 end Guarantees

@@ -669,7 +669,7 @@ theorem reading_cases {s s' : Sys n} {k : Fin n} {r : Rd} (h : reading s s' k = 
 theorem win301_of_inv {E : Env} {K : Kc} {k : Fin n} {s : Sys n} (h : InvE E K k s)
     (hlo : 301 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 312) : Win E K 301 11 s.g (s.cpu k) := by
   have l1 : beginL.length = 16 := by decide
-  have l2 : componentL.length = 48 := by decide
+  have l2 : componentW.length = 48 := by decide
   have l3 : stepKindL.length = 26 := by decide
   have l7 : Ifs.ifsL.length = 33 := by decide
   rcases h.j with (⟨G, hJ⟩ | hin | hin | hin | hin | hin) | hw | hw | hw
@@ -709,25 +709,17 @@ theorem win_v {E : Env} {K : Kc} {g : Store} {c : Cpu} (h : Win E K 301 11 g c) 
 
 /-! ## The theorem -/
 
-/-- vnode.c's walk beside mounts and unmounts arrives where the path
-names in every world that agrees with the table at each of the
-walk's readings. For a CPU `k` that starts at the walk's top with a
-path whose text is `text`, over a tree whose directories' children
-are the lists `kids`, a mount table whose records are the list `tab`
-and links whose texts are `lt`, in a run in which the environment
-changes the records' words, their `covered` words a `Hist`: for every
-world over that tree (`g0`, `ra`, `cv`) that satisfies `Boot` and,
-for each reading the walk makes before `T`, agrees with the table as
-it was at the reading's instants, if the walk has ended at `T` its
-`r` and `w` are `walkP`'s answer in that world. -/
-theorem walk_arrives_mounts (kids : Nat → List Nat) (tab : List Nat) (lt : Nat → List Nat) (ra cv : Nat → Nat)
+/-- A world that agrees with the table at each reading's instants
+sees every reading the walk makes: of either walk (`par`: to the
+parent). -/
+theorem sees_mounts (par : Bool) (kids : Nat → List Nat) (tab : List Nat) (lt : Nat → List Nat) (ra cv : Nat → Nat)
     (g0 : Store) (S : Nat → Sys n) (k : Fin n) (text : List Nat) (T : Nat)
     (hr : IsRunE S)
     (hH : Mtabd.Hist (fun t m => (S t).g "mcov" m))
     (htab : Chain (S 0).g ((S 0).g "mounts" 0) tab)
     (hg0 : ∀ w, w ≠ "mcov" → w ≠ "mroot" → g0 w = (S 0).g w)
     (hpc : ((S 0).cpu k).pc = 0)
-    (hwl : ((S 0).cpu k).l "want_last" ≠ 0)
+    (hwl : par = true ↔ ((S 0).cpu k).l "want_last" = 0)
     (hS : Str (S 0).g (((S 0).cpu k).l "path") text)
     (hl0 : (S 0).g "islnk" 0 = 0)
     (hlt : ∀ v, (S 0).g "islnk" v ≠ 0 → Str (S 0).g ((S 0).g "vlink" v) (lt v))
@@ -735,10 +727,8 @@ theorem walk_arrives_mounts (kids : Nat → List Nat) (tab : List Nat) (lt : Nat
     (htree : ∀ d, Ifs.Sib (S 0).g ((S 0).g "ichild" d) (kids d))
     (hB : Boot (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root"))
     (hag : ∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → ∀ t', At S k tab t t' r →
-      (envW g0 kids lt ra cv).Agrees (S t').g tab r)
-    (hend : ((S T).cpu k).pc = 464) :
-    Arrived (walkP (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start")
-      (decide (((S 0).cpu k).l "follow" ≠ 0)) text) ((S T).cpu k).l := by
+      (envW g0 kids lt ra cv).Agrees (S t').g tab r) :
+    ∀ u, u < T → ∀ r, reading (S u) (S (u + 1)) k = some r → (envW g0 kids lt ra cv).Sees r := by
   have hsee : ∀ t, t ≤ T → ∀ u, u < t → ∀ r, reading (S u) (S (u + 1)) k = some r →
       (envW g0 kids lt ra cv).Sees r := by
     intro t
@@ -752,7 +742,7 @@ theorem walk_arrives_mounts (kids : Nat → List Nat) (tab : List Nat) (lt : Nat
       have eu : u = t := by omega
       subst eu
       have hinv : ∀ u', u' ≤ u → InvE (envW g0 kids lt ra cv) _ k (S u') := fun u' hu' =>
-        inv_env kids lt ra cv g0 S k text u' hr hg0 hpc hwl hS hl0 hlt hX htree hB
+        inv_envZ par kids lt ra cv g0 S k text u' hr hg0 hpc hwl hS hl0 hlt hX htree hB
           (fun x hx => ih' x (by omega))
       have hA := hag u (by omega) r hrd
       rcases reading_cases hrd with ⟨rfl, hc⟩ | ⟨rfl, hlo, hhi, hret⟩ | rfl | rfl
@@ -786,8 +776,41 @@ theorem walk_arrives_mounts (kids : Nat → List Nat) (tab : List Nat) (lt : Nat
         exact this.trans b3.symm
       · exact hA u rfl
       · exact hA u rfl
-  exact walk_arrives_env kids lt ra cv g0 S k text T hr hg0 hpc hwl hS hl0 hlt hX htree hB
-    (hsee T (Nat.le_refl _)) hend
+  exact hsee T (Nat.le_refl _)
+
+/-- vnode.c's walk beside mounts and unmounts arrives where the path
+names in every world that agrees with the table at each of the
+walk's readings. For a CPU `k` that starts at the walk's top with a
+path whose text is `text`, over a tree whose directories' children
+are the lists `kids`, a mount table whose records are the list `tab`
+and links whose texts are `lt`, in a run in which the environment
+changes the records' words, their `covered` words a `Hist`: for every
+world over that tree (`g0`, `ra`, `cv`) that satisfies `Boot` and,
+for each reading the walk makes before `T`, agrees with the table as
+it was at the reading's instants, if the walk has ended at `T` its
+`r` and `w` are `walkP`'s answer in that world. -/
+theorem walk_arrives_mounts (kids : Nat → List Nat) (tab : List Nat) (lt : Nat → List Nat) (ra cv : Nat → Nat)
+    (g0 : Store) (S : Nat → Sys n) (k : Fin n) (text : List Nat) (T : Nat)
+    (hr : IsRunE S)
+    (hH : Mtabd.Hist (fun t m => (S t).g "mcov" m))
+    (htab : Chain (S 0).g ((S 0).g "mounts" 0) tab)
+    (hg0 : ∀ w, w ≠ "mcov" → w ≠ "mroot" → g0 w = (S 0).g w)
+    (hpc : ((S 0).cpu k).pc = 0)
+    (hwl : ((S 0).cpu k).l "want_last" ≠ 0)
+    (hS : Str (S 0).g (((S 0).cpu k).l "path") text)
+    (hl0 : (S 0).g "islnk" 0 = 0)
+    (hlt : ∀ v, (S 0).g "islnk" v ≠ 0 → Str (S 0).g ((S 0).g "vlink" v) (lt v))
+    (hX : ∀ j, j ≠ k → ((S 0).cpu j).l "ws" ≠ ((S 0).cpu k).l "ws")
+    (htree : ∀ d, Ifs.Sib (S 0).g ((S 0).g "ichild" d) (kids d))
+    (hB : Boot (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root"))
+    (hag : ∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → ∀ t', At S k tab t t' r →
+      (envW g0 kids lt ra cv).Agrees (S t').g tab r)
+    (hend : ((S T).cpu k).pc = 464) :
+    Arrived (walkP (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start")
+      (decide (((S 0).cpu k).l "follow" ≠ 0)) text) ((S T).cpu k).l :=
+  walk_arrives_env kids lt ra cv g0 S k text T hr hg0 hpc hwl hS hl0 hlt hX htree hB
+    (sees_mounts false kids tab lt ra cv g0 S k text T hr hH htab hg0 hpc (by simpa using hwl) hS hl0 hlt hX
+      htree hB hag) hend
 
 /-- info: 'Files.Walk.walk_arrives_mounts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

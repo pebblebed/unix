@@ -334,7 +334,7 @@ theorem win_self {a len : Nat} (hw : winOK a len = true) {s : Sys n} {k : Fin n}
 /-- Where the walking CPU is, outside the readers of the table:
 files/walk_inv.lean's `Jk` less its three cases for them. -/
 def Jk5 (E : Env) (K : Kc) (s : Sys n) (k : Fin n) : Prop :=
-  (∃ G, Jg E K G s.g (s.cpu k)) ∨ In E K 6 beginL s k ∨ In E K 398 beginL s k ∨ In E K 36 componentL s k ∨
+  (∃ G, Jg E K G s.g (s.cpu k)) ∨ In E K 6 beginL s k ∨ In E K 398 beginL s k ∨ In E K 36 componentW s k ∨
   In E K 170 stepKindL s k ∨ In E K 250 Ifs.ifsL s k
 
 structure InvE (E : Env) (K : Kc) (k : Fin n) (s : Sys n) : Prop where
@@ -348,7 +348,7 @@ structure InvE (E : Env) (K : Kc) (k : Fin n) (s : Sys n) : Prop where
 theorem jk5_pc {s : Sys n} {k : Fin n} (h : Jk5 E K s k) :
     (s.cpu k).pc ≠ 217 ∧ (s.cpu k).pc ≠ 241 ∧ (s.cpu k).pc ≠ 304 ∧ (s.cpu k).pc ≠ 309 := by
   have l1 : beginL.length = 16 := by decide
-  have l2 : componentL.length = 48 := by decide
+  have l2 : componentW.length = 48 := by decide
   have l3 : stepKindL.length = 26 := by decide
   have l7 : Ifs.ifsL.length = 33 := by decide
   rcases h with ⟨G, hJ⟩ | hin | hin | hin | hin | hin
@@ -366,7 +366,7 @@ theorem jk5_pc {s : Sys n} {k : Fin n} (h : Jk5 E K s k) :
 files/walk_inv.lean's steps: `Jk5` again, or the CPU was at the first
 instruction of a reader of the table. -/
 theorem jk5_step (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A) {kids : Nat → List Nat} (hT : Tree E kids)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl)) {kids : Nat → List Nat} (hT : Tree E kids)
     {k : Fin n} {s : Sys n} (hro : RO E s.g) (hx : (s.cpu k).l "ws" = K.X) (h : Jk5 E K s k) (v : Nat) :
     Jk5 E K (step progL s k v) k ∨
     ∃ G, Jg E K G s.g (s.cpu k) ∧ ((s.cpu k).pc = 215 ∨ (s.cpu k).pc = 239 ∨ (s.cpu k).pc = 301) := by
@@ -398,7 +398,7 @@ theorem jk5_step (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
       ∃ G, Jg E K G s.g (s.cpu k) ∧ ((s.cpu k).pc = 215 ∨ (s.cpu k).pc = 239 ∨ (s.cpu k).pc = 301) :=
     fun h' => h'.elim (fun a => .inl (.inr (.inr (.inl a)))) pl
   have r36 := fun hin => fin e_component q_component j_component hin exit_component
-  have c36 : (In E K 36 componentL (step progL s k v) k ∨
+  have c36 : (In E K 36 componentW (step progL s k v) k ∨
         ∃ G', Jg E K G' (step progL s k v).g ((step progL s k v).cpu k)) →
       Jk5 E K (step progL s k v) k ∨
       ∃ G, Jg E K G s.g (s.cpu k) ∧ ((s.cpu k).pc = 215 ∨ (s.cpu k).pc = 239 ∨ (s.cpu k).pc = 301) :=
@@ -566,7 +566,7 @@ theorem win_enter {a len : Nat} {s : Sys n} {k : Fin n} {G : Gh} (hJ : Jg E K G 
 /-- The invariant is kept by a step of the walking CPU, when the
 world sees what the step reads of the table. -/
 theorem inv_self (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A) {kids : Nat → List Nat} (hT : Tree E kids)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl)) {kids : Nat → List Nat} (hT : Tree E kids)
     {k : Fin n} {s : Sys n} (h : InvE E K k s) (v : Nat)
     (hsee : ∀ r, reading s (step progL s k v) k = some r → E.Sees r) : InvE E K k (step progL s k v) := by
   -- the three readers of the table
@@ -646,7 +646,7 @@ theorem ro_init {g : Store} (h : ∀ w, w ≠ "mcov" → w ≠ "mroot" → E.g0 
 /-- The invariant at every instant up to `T`, of a run in which the
 world sees every reading the walk makes before `T`. -/
 theorem inv_run (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.follow K.s = K.A) {kids : Nat → List Nat} (hT : Tree E kids)
+    (hA : walkPz K.par E.W K.root K.start K.follow K.s = (K.A, K.tl)) {kids : Nat → List Nat} (hT : Tree E kids)
     {k : Fin n} {S : Nat → Sys n} (hr : IsRunE S) (h0 : InvE E K k (S 0)) (T : Nat)
     (hsee : ∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → E.Sees r) :
     ∀ t, t ≤ T → InvE E K k (S t)
@@ -662,18 +662,23 @@ theorem inv_run (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
         exact inv_out ih (out_step hik (ih.inj i hik) v)
     · exact inv_out ih (out_env henv)
 
-/-- What a walk was given, as the invariant's constants. -/
-def kcOf (c : Cpu) (text : List Nat) (A : Res) : Kc :=
-  ⟨c.l "root", c.l "start", c.l "path", c.l "ws", text, decide (c.l "follow" ≠ 0), A⟩
+/-- What a walk was given, as the invariant's constants: for either
+walk, with its answer and the text it hands out. -/
+def kcZ (c : Cpu) (text : List Nat) (par : Bool) (A : Res × List Nat) : Kc :=
+  ⟨c.l "root", c.l "start", c.l "path", c.l "ws", text, decide (c.l "follow" ≠ 0), A.1, par, A.2⟩
 
-/-- The invariant at `T`, of a walk from its top, in a world that
-sees every reading the walk makes before `T`. -/
-theorem inv_env (kids : Nat → List Nat) (lt : Nat → List Nat) (ra cv : Nat → Nat) (g0 : Store)
+/-- The same for a walk to the last component. -/
+def kcOf (c : Cpu) (text : List Nat) (A : Res) : Kc := kcZ c text false (A, [])
+
+/-- The invariant at `T`, of either walk from its top (`par`: to the
+parent, `want_last` zero), in a world that sees every reading the walk
+makes before `T`. -/
+theorem inv_envZ (par : Bool) (kids : Nat → List Nat) (lt : Nat → List Nat) (ra cv : Nat → Nat) (g0 : Store)
     (S : Nat → Sys n) (k : Fin n) (text : List Nat) (T : Nat)
     (hr : IsRunE S)
     (hg0 : ∀ w, w ≠ "mcov" → w ≠ "mroot" → g0 w = (S 0).g w)
     (hpc : ((S 0).cpu k).pc = 0)
-    (hwl : ((S 0).cpu k).l "want_last" ≠ 0)
+    (hwl : par = true ↔ ((S 0).cpu k).l "want_last" = 0)
     (hS : Str (S 0).g (((S 0).cpu k).l "path") text)
     (hl0 : (S 0).g "islnk" 0 = 0)
     (hlt : ∀ v, (S 0).g "islnk" v ≠ 0 → Str (S 0).g ((S 0).g "vlink" v) (lt v))
@@ -681,12 +686,12 @@ theorem inv_env (kids : Nat → List Nat) (lt : Nat → List Nat) (ra cv : Nat �
     (htree : ∀ d, Ifs.Sib (S 0).g ((S 0).g "ichild" d) (kids d))
     (hB : Boot (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root"))
     (hsee : ∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → (envW g0 kids lt ra cv).Sees r) :
-    InvE (envW g0 kids lt ra cv) (kcOf ((S 0).cpu k) text
-      (walkP (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start")
+    InvE (envW g0 kids lt ra cv) (kcZ ((S 0).cpu k) text par
+      (walkPz par (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start")
         (decide (((S 0).cpu k).l "follow" ≠ 0)) text)) k (S T) := by
   let E : Env := envW g0 kids lt ra cv
-  let K : Kc := kcOf ((S 0).cpu k) text
-    (walkP E.W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start") (decide (((S 0).cpu k).l "follow" ≠ 0)) text)
+  let K : Kc := kcZ ((S 0).cpu k) text par
+    (walkPz par E.W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start") (decide (((S 0).cpu k).l "follow" ≠ 0)) text)
   have e0 : ∀ w, w ≠ "mcov" → w ≠ "mroot" → E.g0 w = (S 0).g w := hg0
   have hTr : Tree E kids :=
     ⟨fun d => by
@@ -707,8 +712,29 @@ theorem inv_env (kids : Nat → List Nat) (lt : Nat → List Nat) (ra cv : Nat �
     refine ⟨ro_init e0, rfl, hX, .inl (.inl ⟨⟨0, [], 0, [], 0, 0⟩, ?_⟩)⟩
     show Jg E K _ (sub g0 (S 0).g) ((S 0).cpu k)
     unfold Jg; rw [hpc]; simp only [jp0]
-    exact ⟨⟨rfl, rfl, rfl, hwl, by simp [K, kcOf]⟩, rfl⟩
+    exact ⟨⟨rfl, rfl, rfl, hwl, by simp [K, kcZ]⟩, rfl⟩
   exact inv_run (K := K) hB hW hS' rfl hTr hr h0 T hsee T (Nat.le_refl _)
+
+/-- The same of a walk to the last component. -/
+theorem inv_env (kids : Nat → List Nat) (lt : Nat → List Nat) (ra cv : Nat → Nat) (g0 : Store)
+    (S : Nat → Sys n) (k : Fin n) (text : List Nat) (T : Nat)
+    (hr : IsRunE S)
+    (hg0 : ∀ w, w ≠ "mcov" → w ≠ "mroot" → g0 w = (S 0).g w)
+    (hpc : ((S 0).cpu k).pc = 0)
+    (hwl : ((S 0).cpu k).l "want_last" ≠ 0)
+    (hS : Str (S 0).g (((S 0).cpu k).l "path") text)
+    (hl0 : (S 0).g "islnk" 0 = 0)
+    (hlt : ∀ v, (S 0).g "islnk" v ≠ 0 → Str (S 0).g ((S 0).g "vlink" v) (lt v))
+    (hX : ∀ j, j ≠ k → ((S 0).cpu j).l "ws" ≠ ((S 0).cpu k).l "ws")
+    (htree : ∀ d, Ifs.Sib (S 0).g ((S 0).g "ichild" d) (kids d))
+    (hB : Boot (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root"))
+    (hsee : ∀ t, t < T → ∀ r, reading (S t) (S (t + 1)) k = some r → (envW g0 kids lt ra cv).Sees r) :
+    InvE (envW g0 kids lt ra cv) (kcOf ((S 0).cpu k) text
+      (walkP (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start")
+        (decide (((S 0).cpu k).l "follow" ≠ 0)) text)) k (S T) := by
+  have := inv_envZ false kids lt ra cv g0 S k text T hr hg0 hpc (by simpa using hwl) hS hl0 hlt hX htree hB hsee
+  rw [walkPz_false] at this
+  exact this
 
 /-- vnode.c's walk beside mounts and unmounts. For a CPU `k` that
 starts at the walk's top with a path whose text is `text`, over a
@@ -737,7 +763,7 @@ theorem walk_arrives_env (kids : Nat → List Nat) (lt : Nat → List Nat) (ra c
       (decide (((S 0).cpu k).l "follow" ≠ 0)) text) ((S T).cpu k).l := by
   have hinv := inv_env kids lt ra cv g0 S k text T hr hg0 hpc hwl hS hl0 hlt hX htree hB hsee
   have l1 : beginL.length = 16 := by decide
-  have l2 : componentL.length = 48 := by decide
+  have l2 : componentW.length = 48 := by decide
   have l3 : stepKindL.length = 26 := by decide
   have l7 : Ifs.ifsL.length = 33 := by decide
   rcases hinv.j with (⟨G, hJ⟩ | hin | hin | hin | hin | hin) | hw | hw | hw

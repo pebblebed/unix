@@ -2,6 +2,7 @@
 import files.vnode
 import files.naming
 import files.alone
+import files.walk_last
 import files.mtab
 import files.ifs
 
@@ -14,7 +15,7 @@ the path names.
 
 `walkW` is files/vnode.lean's `walkLS`, the statement `vfs_walk`,
 `vfs_walk_run` and `vfs_step` are printed from, with changes that the
-printer does not see (walk_inv.lean, `same_text`):
+printer does not see (walk_same.lean, `same_text`):
 
 * each call of a reader of a text has files/path.lean's statement
   for its body, and each call of a reader of the mount table
@@ -64,13 +65,21 @@ the bound is a clause and not a panic. Its other panic, a link with
 no text, is the image's (files/vfs.h: the text is written before
 the vnode is reachable).
 
-Two things the transcription reads otherwise than the C, neither
-seen by a walk to the last component (`want_last` not zero, the only
-walk the theorem is of): `path_component`'s third argument is
-`walk_last(wf, want_last)`, which is `want_last` or a frame open,
-so not zero; the body reads `want_last`. And `walk_link` reads the
-byte after the component before it tests `wk`, where the C reads it
-only for a last component; the byte is the text's either way.
+`path_component`'s third argument is `walk_last(wf, want_last)`:
+`want_last`, or a frame open. A call's body shares its caller's
+locals, so the body here is path.lean's statement with that value
+where its text reads its parameter (files/walk_last.lean, `wlS`: the
+two conditions on `want_last == 0` are on `want_last == 0 && wfd ==
+0`). Until g6 (PLAN.md, the walk's) the body read `want_last` itself,
+which is the same on a walk to the last component and not on a walk
+to the parent. Its `nmout` and `nlout` are the walk's `name` and
+`namelen` (the C's arguments; `name` is also `vfs_step`'s parameter,
+so the walk's own are kept under the callee's names).
+
+One thing the transcription reads otherwise than the C: `walk_link`
+reads the byte after the component before it tests `wk`, where the C
+reads it only for a last component; the byte is the text's either
+way.
 
 `walk_push`'s `path_begin(ws, w->link)` is files/path.lean's reader
 again, its `path` loaded from the link's text address (`vlink`).
@@ -199,7 +208,7 @@ def pushB : Stmt := Path.seqs [
 of the frames. -/
 def readerOf (txt : String) : Option Stmt :=
   if txt.startsWith "wk = path_begin(" then some Path.pathBeginS
-  else if txt.startsWith "wk = path_component(" then some Path.pathComponentS
+  else if txt.startsWith "wk = path_component(" then some (Path.wlS Path.pathComponentS)
   else if txt.startsWith "sk = step_kind(" then some Path.stepKindS
   else if txt.startsWith "m = mount_rooted_at(" then some Mtab.rootedS
   else if txt.startsWith "m = mount_covering(" then some (.seq (.assign "v" (.var "w")) Mtab.coveringS)
@@ -284,7 +293,7 @@ def progL : List Instr :=
       .load "pp" (Ref.at "ws_p" (.var "ws")),   -- 36
       .load "pb" (Ref.at "pbyte" (.var "pp")),   -- 37
       .br (.eq (.var "pb") (.lit 0)) 46,   -- 38
-      .br (.and (.eq (.var "want_last") (.lit 0)) (.ne (.var "nmout") (.sym "NULL" 0))) 43,   -- 39
+      .br (.and (.and (.eq (.var "want_last") (.lit 0)) (.eq (.var "wfd") (.lit 0))) (.ne (.var "nmout") (.sym "NULL" 0))) 43,   -- 39
       .store (Ref.at "nmout" (.var "nmout")) (.var "pp"),   -- 40
       .store (Ref.at "nlout" (.var "nlout")) (.lit 0),   -- 41
       .jmp 43,   -- 42
@@ -310,7 +319,7 @@ def progL : List Instr :=
       .assign "pn" (.add (.var "pn") (.lit 1)),   -- 62
       .load "pb" (Ref.at "pbyte" (.var "pn")),   -- 63
       .jmp 61,   -- 64
-      .br (.and (.eq (.var "pb") (.lit 0)) (.eq (.var "want_last") (.lit 0))) 76,   -- 65
+      .br (.and (.eq (.var "pb") (.lit 0)) (.and (.eq (.var "want_last") (.lit 0)) (.eq (.var "wfd") (.lit 0)))) 76,   -- 65
       .load "pd" (Ref.at "isdir" (.var "cur")),   -- 66
       .br (.eq (.var "pd") (.lit 0)) 71,   -- 67
       .assign "wk" (.sym "PATH_NOTDIR" 2),   -- 68

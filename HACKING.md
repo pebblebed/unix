@@ -2823,7 +2823,7 @@ Lean
   than the definition's, the two sides print alike and no tactic
   closes the goal. State one lemma a case, each with the case's
   facts as hypotheses, proved by `rw [f.eq_def]; simp only [...]`
-  (files/walk_text.lean, `walkL_long` to `walkL_push`). A binder the
+  (files/walk_text.lean, `walkZ_long` to `walkZ_push`). A binder the
   termination proof alone uses (`if hs : s = [] then`) is an unused
   variable to the linter: write `if _ : s = [] then` and take the
   fact back in `decreasing_by` with `by assumption`.

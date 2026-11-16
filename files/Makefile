@@ -150,8 +150,8 @@ VNLEAN := vnode.lean vnode_data.lean vnode_step.lean vnode_w1.lean vnode_w2.lean
 VCLEAN := vcount_model.lean vnode_gauge.lean fscontext_gauge.lean vcount.lean vcount_step.lean \
           vcount_inv.lean vcount_c.lean $(ROOT)/model/Sim.lean
 
-PLEAN  := path.lean path_gen.lean path_run.lean naming.lean alone.lean walk.lean walk_text.lean \
-          walk_j.lean walk_jp.lean walk_facts.lean walk_own.lean walk_inv.lean
+PLEAN  := path.lean path_gen.lean path_run.lean naming.lean alone.lean walk_last.lean walk.lean walk_text.lean \
+          walk_j.lean walk_jp.lean walk_facts.lean walk_own.lean walk_inv.lean walk_same.lean
 
 PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.lean pipe_ring.lean \
           pipe_ring_step.lean pipe_bytes.lean pipe_wake.lean pipe_wake_step.lean pipe_wakeup.lean \
@@ -200,7 +200,7 @@ vnode.c: $(VNGEN)
 	$(VNGEN) > $@.tmp && mv $@.tmp $@
 
 $(PGEN): $(PLEAN) vnode.lean vcount_model.lean mtab.lean mtab_run.lean ifs.lean $(MODEL) $(ROOT)/model/Seq.lean
-	cd $(ROOT) && $(LAKE) build path_gen files.path_run files.naming files.walk_inv
+	cd $(ROOT) && $(LAKE) build path_gen files.path_run files.naming files.walk_inv files.walk_same
 
 path.c: $(PGEN)
 	$(PGEN) > $@.tmp && mv $@.tmp $@
@@ -212,8 +212,8 @@ pack.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@
 
 $(MTGEN): mtab.lean mtab_gen.lean mtab_boot.lean mtabd.lean mtabd_inv.lean mtabd_step.lean mtabd_thm.lean \
-          mtabd_lin.lean walk_env.lean walk_inst.lean parent.lean $(PLEAN) $(MODEL) $(ROOT)/model/Seq.lean
-	cd $(ROOT) && $(LAKE) build mtab_gen files.mtab_boot files.walk_env files.walk_inst files.parent
+          mtabd_lin.lean walk_env.lean walk_inst.lean parent.lean parent_inv.lean $(PLEAN) $(MODEL) $(ROOT)/model/Seq.lean
+	cd $(ROOT) && $(LAKE) build mtab_gen files.mtab_boot files.walk_env files.walk_inst files.parent files.parent_inv
 
 mtab.c: $(MTGEN)
 	$(MTGEN) > $@.tmp && mv $@.tmp $@

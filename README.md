@@ -1410,7 +1410,13 @@ Map of the source tree:
                          slash that asks for a directory among them,
                          and that the walk's function of the texts
                          arrives there under the boot mount table
-                         (walk_names) and ends (walkT_le)
+                         (walk_names) and ends (walkT_le); and the
+                         walk to the parent: the directory a path's
+                         last component would be looked up in by
+                         the reference kernel's rule (ParentOf) and
+                         that the walk's function answers it and
+                         hands out the component (parent_names,
+                         parent_tail)
       walk.lean          the walk, following symbolic links
                          (vnode.lean's walkLS, which vnode.c's
                          vfs_walk is printed from), with the readers'
@@ -1450,7 +1456,21 @@ Map of the source tree:
                          every world that agrees with the table at
                          each of its readings (walk_arrives_mounts),
                          and walk_arrives_tab again as the case of
-                         no change (walk_arrives_tab_of_env)
+                         no change (walk_arrives_tab_of_env);
+                         walk_same.lean (proof-only) the program
+                         prints as vnode.c does (same_text);
+                         walk_last.lean (proof-only)
+                         path_component as the walk calls it, its
+                         want_last the value of walk_last, with
+                         path_run.lean's theorem carried to it;
+                         parent.lean (proof-only) the walk to the
+                         parent stated (ParentArrives, for callers
+                         to state against) and parent_inv.lean its
+                         proof: vfs_lookup_parent's walk ends at
+                         the directory ParentOf names with the
+                         last component's address and length
+                         stored (parent_arrives, beside mounts;
+                         parent_arrives_tab)
       path.c             generated
       pack.lean          where the core writes kernel memory at an
                          offset it computes: dirent_pack (a directory
