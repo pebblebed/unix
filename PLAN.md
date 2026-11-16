@@ -9011,6 +9011,7 @@ queue word of lock `b` is written at a pc where the CPU `Holds`
 chain `b` (the first invariant's `Chains.one`), which is
 model/DRF.lean's footprint (`drf_tso_foot`, as turnstile2_tso.lean
 does of that program).
+G8j taken, 2026-11-16
 (G8k, any model; when wanted) the bound. `n + n ≤ 8` is
 turnstile2.lean's NTHREADS; nothing in the view reads it but
 `hT.small`, once, for the move's choice of its thread below 9. A
