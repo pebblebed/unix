@@ -448,11 +448,26 @@ bodies):
                        WUNTRACED (a child stopped since the last
                        report, once) and WCONTINUED (continued, once);
                        __WALL, __WCLONE and __WNOTHREAD accepted;
-                       rusage ignored; the status word is Linux's
-                       (exit code << 8, the signal number, stop
-                       signal << 8 | 0x7f, 0xffff); a signal to take
+                       the status word is Linux's (exit code << 8,
+                       the signal number, stop signal << 8 | 0x7f,
+                       0xffff), written only when a pid is the
+                       answer (not on WNOHANG's 0); a signal to take
                        restarts the wait or returns EINTR, as its
-                       handler's SA_RESTART says
+                       handler's SA_RESTART says. A rusage, when
+                       given, is written after the status and only
+                       if a pid is still the answer, as Linux's
+                       wait4 orders it: a bad one is EFAULT with the
+                       child reaped and its status written; WNOHANG
+                       with none ready leaves it untouched. Every
+                       field is zero, the two times included: no
+                       time is counted per thread or per process
+                       (the tick counts per CPU) and no fault,
+                       switch, block or signal count is kept. A
+                       status pointer outside the user half is
+                       EFAULT before the wait (Linux waits first);
+                       one inside it that faults is EFAULT after.
+                       waitid (247) and pidfd_open (434) are ENOSYS
+                       (Go's os/exec falls back to wait4)
     kill          62   pid > 0 a group, 0 the caller's process group,
                        -1 every group but init and the caller's, < -1
                        the process group -pid (ESRCH when none); the
@@ -467,6 +482,11 @@ bodies):
     uname         63   Punix, punix, 6.12.0-punix, x86_64 (the
                        differential programs print only whether
                        sysname is Linux or Punix)
+    getrusage     98   RUSAGE_SELF, RUSAGE_CHILDREN, RUSAGE_THREAD
+                       (who an int), every field zero as wait4's;
+                       any other who EINVAL before the pointer is
+                       looked at, then EFAULT, in Linux's order.
+                       times (100) is ENOSYS
     getuid       102   0: there is one user
     getgid       104   0
     geteuid      107   0

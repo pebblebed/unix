@@ -66,6 +66,7 @@
 #define SYS_exit            60
 #define SYS_wait4           61
 #define SYS_kill            62
+#define SYS_getrusage       98
 #define SYS_uname           63
 #define SYS_getuid          102
 #define SYS_getgid          104
@@ -182,7 +183,13 @@
 #define SIGFRAME_UC_LEN 304               /* the struct ucontext of a signal frame (rt_sigreturn) */
 #define FPSTATE_LEN   512                 /* the FXSAVE image a signal frame points to */
 #define CPUMASK_LEN   32                  /* a CPU mask: the reference kernel's cpumask_size(), NR_CPUS 256 */
+#define RUSAGE_LEN    144                 /* a struct rusage: two timevals, fourteen longs (wait4, getrusage) */
 #define SCRATCH_LEN   512                 /* holds any of them */
+
+/* getrusage's who (proc/proc.c, sys_getrusage). */
+#define RUSAGE_SELF     0
+#define RUSAGE_CHILDREN ((uint64_t)-1)
+#define RUSAGE_THREAD   1
 
 /* arch_prctl codes. */
 #define ARCH_SET_GS 0x1001

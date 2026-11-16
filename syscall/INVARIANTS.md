@@ -90,7 +90,11 @@ SCRATCH_LEN, and `[q, q + len)` checked straight before it
 (`readlink_out_checked`); execve's path, each
 argv and envp pointer read (`v + 8 * i` with `i < EXEC_ARGV_MAX`) and
 each string pointer so read, each with EXEC_STR_MAX or eight bytes;
-wait4's status word, four bytes and not NULL; the structure copies
+wait4's status word, four bytes and not NULL, in both of wait4's
+cases (no rusage; a rusage, the case at the end); the struct rusage
+of wait4 and getrusage (RUSAGE_LEN), its range checked straight
+before its copy and after the primitive, so the errors, and the
+reap before a fault, come in Linux's order; the structure copies
 of rt_sigaction, rt_sigprocmask, prlimit64, clock_gettime,
 nanosleep, clock_nanosleep (whose site had its check in the program
 and no clause in the invariant until 2026-11-11), uname and
@@ -170,7 +174,7 @@ proofs (`prim_copy_in`, `prim_copy_out`, `chunk_copy_in`,
 `chunk_copy_out`, `scan_copy_in`, `scan_copy_out`): a site of the
 dispatcher, its body at its copy call with the site's arguments, and
 the copy run on the machine of arch/x86_64/hal/uaccess.lean;
-seventy-six of the seventy-nine sites
+eighty-two of the eighty-five sites
 (`rows_cover`), the other three being the futex word and the two
 kept pointers. A copy out goes on through the HAL's wrapper
 (`wrap_copy_out`): between one and UACCESS_COW_TRIES + 1 raw copies,

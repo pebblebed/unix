@@ -69,7 +69,12 @@ group's space as one counted reference, the pending fatal signal,
 the group-exit and exec flags, the vfork flag, and a wait channel),
 clone with CLONE_THREAD (a thread of the group) or without (a new
 group whose space is the parent's by CLONE_VM or shares it
-copy-on-write otherwise), vfork, fork, exit, exit_group, wait4 with WNOHANG, kill,
+copy-on-write otherwise), vfork, fork, exit, exit_group, wait4 with
+WNOHANG and with a rusage (sys_wait4 leaves the child's struct
+rusage in the scratch area when it returns a pid, every field zero:
+no time or count is kept per thread or per process; the dispatcher
+copies it out after the status), getrusage (sys_getrusage, the same
+zeros for RUSAGE_SELF, RUSAGE_CHILDREN and RUSAGE_THREAD), kill,
 getpid and gettid, the parentage tree with reparenting to init, and
 init as pid 1 started by the kernel. exec.c: execve of a static ELF
 image from the table user/images.S assembles into the kernel, with

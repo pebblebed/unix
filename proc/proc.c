@@ -589,20 +589,33 @@ uint64_t sys_gettid(void)
     return me()->utid;                               /* the pid for a group's first thread */
 }
 
+/* The struct rusage this kernel gives (wait4's child, getrusage's
+ * who) into the scratch area: all zero. No time is counted per
+ * thread or per process (the tick counts per CPU, sched_tick) and no
+ * fault, switch or block count is kept, so every field is zero, the
+ * two times included (syscall/ABI.md). */
+_Static_assert(RUSAGE_LEN <= SCRATCH_LEN, "the scratch area holds a struct rusage");
+static void rusage_fill(void)
+{
+    memset(me()->exec->scratch, 0, RUSAGE_LEN);
+}
+
 /* wait4(pid, status, options, rusage): pid > 0 names a child, -1
  * any, 0 any in the caller's process group, less than -1 any in the
  * process group -pid. A zombie is reaped; with WUNTRACED a child
  * stopped since the last report is reported (W_STOPPED), with
  * WCONTINUED one continued (W_CONTINUED), each once; WNOHANG returns
  * 0 instead of waiting; ECHILD when no child matches; a signal to
- * take restarts or interrupts the wait (ERESTARTSYS). */
+ * take restarts or interrupts the wait (ERESTARTSYS). With rusage not
+ * 0 the child's struct rusage is left in the scratch area when a pid
+ * is returned (rusage_fill); the dispatcher checks the pointer and
+ * copies it out after the status, so a bad one is EFAULT with the
+ * child reaped, as on Linux. */
 uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st)
 {
     struct proc *p = me()->proc;
     if (p == NULL)
         return ERR(ECHILD);
-    if (rusage != 0)
-        return ERR(EINVAL);                          /* no accounting yet */
     if (options & ~(uint64_t)(WNOHANG | WUNTRACED | WCONTINUED | WAIT_IGNORED))
         return ERR(EINVAL);
     int64_t want = (int64_t)pid;
@@ -631,6 +644,8 @@ uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st
             uint64_t zpid = z->pid, status = z->exit_status;
             adaptive_release(&proc_lock);
             proc_free(z);
+            if (rusage != 0)
+                rusage_fill();
             *st = status;
             return zpid;
         }
@@ -638,6 +653,8 @@ uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st
             uint64_t rpid = r->pid, status = r->stop_report;
             r->stop_report = 0;                      /* reported once */
             adaptive_release(&proc_lock);
+            if (rusage != 0)
+                rusage_fill();
             *st = status;
             return rpid;
         }
@@ -651,6 +668,19 @@ uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st
             return ERR(ERESTARTSYS);                 /* a signal to take, or the group leaving */
         chan_block(p, seq, 0);
     }
+}
+
+/* getrusage(who, usage): RUSAGE_SELF, RUSAGE_CHILDREN and
+ * RUSAGE_THREAD (who is an int: the register's low 32 bits) fill the
+ * scratch area (rusage_fill) for the dispatcher's copy out; any other
+ * who is EINVAL, before the pointer is looked at, as on Linux. */
+uint64_t sys_getrusage(uint64_t who)
+{
+    int32_t w = (int32_t)who;
+    if (w != (int32_t)RUSAGE_SELF && w != (int32_t)RUSAGE_CHILDREN && w != (int32_t)RUSAGE_THREAD)
+        return ERR(EINVAL);
+    rusage_fill();
+    return 0;
 }
 
 /* Post sig from sender `from` to target; proc_lock held. True when

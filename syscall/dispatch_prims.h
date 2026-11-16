@@ -124,10 +124,16 @@ struct trap_frame;
 uint64_t exec_image_kernel(const char *name, struct trap_frame *f);
 
 /* wait4: wait for a child (pid, or -1 for any; WNOHANG in options),
- * returning its pid with its status in *st, or an error. The status is
- * copied out by copy_out_word (precondition: p != 0 and p + 4 <=
- * USER_TOP, four bytes written). */
+ * returning its pid with its status in *st, 0 (WNOHANG, none ready)
+ * or an error. The status is copied out by copy_out_word
+ * (precondition: p != 0 and p + 4 <= USER_TOP, four bytes written).
+ * With rusage not 0 the scratch area holds the child's struct rusage
+ * (RUSAGE_LEN bytes) when a pid is returned, for copy_out_scratch;
+ * the pointer itself is the dispatcher's. getrusage: who's struct
+ * rusage into the scratch area, 0, or EINVAL for a who it does not
+ * know. */
 uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st);
+uint64_t sys_getrusage(uint64_t who);
 uint64_t copy_out_word(uint64_t p, uint64_t st);
 /* clone's CLONE_PARENT_SETTID write of the child's id to p after the
  * call (precondition as copy_out_word's), if the call asked for it. */

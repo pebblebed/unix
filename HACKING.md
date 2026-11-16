@@ -3276,6 +3276,17 @@ Build and boot
   x86-TSO proof (files/epoll.lean: a locked instruction a word
   written, on a path that is not hot). Count the stores before
   choosing a footprint proof.
+- A dispatcher case's condition is one `.br`, however compound
+  (`.and (on sysWait4) (.eq (.var "a3") (.lit 0))`). So a call
+  whose arm must change can keep its arm for the old shape of its
+  arguments, its condition narrowed, and take a second case for the
+  new shape at the end of `cases`: no pc before the end moves, only
+  the jumps to the end (w1: wait4 with a rusage, 1122 instructions
+  to 1165, regen_proof.py and four clauses; no clause shifted).
+- A differential program that poisons a structure and checks every
+  word was written counts the kernel's words, not the library's:
+  musl's struct rusage has sixteen reserved longs after the
+  kernel's 144 bytes, which no kernel writes (user/t_wait.c).
 - A judge edited after its first build is not in the initramfs
   again unless it is in the root Makefile's USER_PROGS:
   build/initramfs.cpio depends on that list, not on user/Makefile's

@@ -185,7 +185,10 @@ def rows : List (Nat × Nat) := [
   (Dispatch.siteEpMask, Ucopy.siteWordIn),
   (Dispatch.siteGIovBase, Ucopy.siteWordIn),       -- copy_in_word: a gathered writev's iovec
   (Dispatch.siteGIovLen, Ucopy.siteWordIn),
-  (Dispatch.siteGatherIn, Ucopy.siteChunkIn)       -- vfs_copy_in_chunk: one chunk gathered
+  (Dispatch.siteGatherIn, Ucopy.siteChunkIn),      -- vfs_copy_in_chunk: one chunk gathered
+  (Dispatch.siteWaitRuStatus, Ucopy.siteWordOut),  -- copy_out_word
+  (Dispatch.siteWaitRu, Ucopy.siteScratchOut),
+  (Dispatch.siteGetrusage, Ucopy.siteScratchOut)
 ]
 
 /-- The sites whose range goes to the file layer, with the chunk
@@ -222,7 +225,7 @@ theorem rows_cover :
     all.length = pcs.length := by
   decide
 
-theorem rows_count : rows.length = 72 ∧ chunkRows.length = 5 ∧ scanRows.length = 2 ∧
+theorem rows_count : rows.length = 75 ∧ chunkRows.length = 5 ∧ scanRows.length = 2 ∧
     outside.length = 3 := by decide
 
 def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
@@ -352,7 +355,10 @@ theorem site_calls :
   (1091, "left = copy_out_scratch(q, TIMESPEC_LEN)"),
   (1106, "left = copy_out_scratch(q, n)"),
   (1128, "left = copy_in_scratch(p, EPOLL_EVENT_LEN)"),
-  (1154, "left = copy_in_word(q, &w)")
+  (1154, "left = copy_in_word(q, &w)"),
+  (1185, "left = copy_out_word(p, st)"),
+  (1192, "left = copy_out_scratch(q, RUSAGE_LEN)"),
+  (1207, "left = copy_out_scratch(q, RUSAGE_LEN)")
 ] := by
   decide +kernel
 
