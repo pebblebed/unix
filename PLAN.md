@@ -15389,6 +15389,8 @@ or not. Under x86-TSO (a) also needs the enqueue's naming of its
 queue to be in memory before its scan reads: store then load.
 (G8p, larger model; the owner's word of 2026-11-16 15:20 UTC on
 running on the lending run queue; taken, 2026-11-16)
+(G8s, larger model; the switch, on the owner's word of 2026-11-16;
+taken, 2026-11-16)
 (g5 is NOT started: its own paragraph says "decide with the owner
 whether it is wanted before memory objects", and it adds to
 model/Lang, which every proof imports.)
