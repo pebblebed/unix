@@ -9144,6 +9144,29 @@ test pass there, so nothing was changed for memory. Finding: wait4
 with a rusage, above (w1). No kernel change, no binary committed.
 (w1, smaller model; cut 2026-11-16 on n1f's finding; taken,
 2026-11-16) wait4 with a rusage, as the reference kernel answers it.
+Done 2026-11-16. Judge user/t_wait.c (27 lines, in test/diff's
+list): before, every wait4 with a rusage EINVAL and getrusage
+ENOSYS; after, all 27 agree. Landed: wait4 with a rusage as Linux
+orders it (the wait and reap, the status, then the rusage only if
+a pid is still the answer: a bad pointer is EFAULT with the child
+reaped and its status written; WNOHANG with none ready writes
+neither, and the status is now written only for a pid in both
+cases); getrusage for RUSAGE_SELF, CHILDREN and THREAD, another
+who EINVAL before EFAULT. Every field is zero, ru_utime and
+ru_stime included: the kernel counts ticks per CPU only
+(sched_tick), nothing per thread or per process, and keeps no
+fault, switch, block or signal count (syscall/ABI.md). waitid,
+pidfd_open and times stay ENOSYS. Proved: both copy-outs are
+dispatcher sites (85 now; 1218 instructions), the range checked
+straight before each, in dispatch_copy's and ucopy_sites' tables.
+wait4 with a rusage is a case of its own at the end of `cases`
+(the first case's test gained `a3 == 0` in its one branch), so no
+pc before it moved. Trusted: sys_wait4's and sys_getrusage's fill
+of the scratch area (proc/proc.c, proc/INVARIANTS.md). Left: a
+status pointer outside the user half is EFAULT before the wait,
+where Linux waits first. Go: user/go/exec (os/exec on itself, not
+in the gate) failed before with "wait: invalid argument" and
+zombies; after, its lines are the reference kernel's.
 (e1, smaller model) n1d's owed theorem: no lost wakeup for an epoll
 waiter.
 e1 taken, 2026-11-16
