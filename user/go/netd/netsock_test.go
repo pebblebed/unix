@@ -62,7 +62,11 @@ type kernel struct {
 	inits  int
 	word   map[uint64]ready // per socket, the last notification taken
 	notes  int
-	log    *logBuf
+	// repeats: a mask may come again under a greater number (the
+	// sweep's; allowed by doc/netsock.md, 5, refused by the other
+	// tests, where it would be a notification for no change)
+	repeats bool
+	log     *logBuf
 }
 
 type rig struct {
@@ -73,7 +77,18 @@ type rig struct {
 
 func newRig(t *testing.T) *rig { return newRigPolicy(t, nil) }
 
+// rigOpts change the server a rig makes.
+type rigOpts struct {
+	policy func(cred, uint32, netKind, bool) syscall.Errno
+	dev    func(msgDev) msgDev // a wrapper of the fake device
+	sweep  time.Duration
+}
+
 func newRigPolicy(t *testing.T, policy func(cred, uint32, netKind, bool) syscall.Errno) *rig {
+	return newRigWith(t, rigOpts{policy: policy})
+}
+
+func newRigWith(t *testing.T, o rigOpts) *rig {
 	t.Helper()
 	under := stack.New(stack.Options{
 		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol},
@@ -106,12 +121,19 @@ func newRigPolicy(t *testing.T, policy func(cred, uint32, netKind, bool) syscall
 		t.Fatal(err)
 	}
 	lb := &logBuf{}
-	srv := newServer(fdDev{fds[0]}, nets, lb.logf)
-	if policy != nil {
-		srv.allow = policy
+	var dev msgDev = fdDev{fds[0]}
+	if o.dev != nil {
+		dev = o.dev(dev)
+	}
+	srv := newServer(dev, nets, lb.logf)
+	if o.policy != nil {
+		srv.allow = o.policy
+	}
+	if o.sweep != 0 {
+		srv.sweep = o.sweep
 	}
 	go srv.serve()
-	k := &kernel{t: t, fd: fds[1], word: map[uint64]ready{}, log: lb}
+	k := &kernel{t: t, fd: fds[1], word: map[uint64]ready{}, log: lb, repeats: o.sweep != 0}
 	t.Cleanup(func() {
 		syscall.Close(fds[1])
 		if t.Failed() {
@@ -137,7 +159,11 @@ func (k *kernel) send(op uint32, id uint64, arg []byte) uint64 {
 	le.PutUint32(m[28:], 1000)
 	le.PutUint32(m[32:], 42)
 	copy(m[nsInHdr:], arg)
-	if _, err := syscall.Write(k.fd, m); err != nil {
+	_, err := syscall.Write(k.fd, m)
+	for err == syscall.EINTR {
+		_, err = syscall.Write(k.fd, m)
+	}
+	if err != nil {
 		k.t.Fatalf("write: %v", err)
 	}
 	return k.unique
@@ -155,6 +181,9 @@ func (k *kernel) next() outMsg {
 	k.t.Helper()
 	buf := make([]byte, nsOutHdr+nsIOMax)
 	n, err := syscall.Read(k.fd, buf)
+	for err == syscall.EINTR { // Go's preemption signals
+		n, err = syscall.Read(k.fd, buf)
+	}
 	if err != nil {
 		k.t.Fatalf("read: %v (words %v)", err, k.word)
 	}
@@ -191,7 +220,7 @@ func (k *kernel) next() outMsg {
 		if w := k.word[id]; seq <= w.seq {
 			k.t.Fatalf("socket %#x: seq %d after %d", id, seq, w.seq)
 		}
-		if mask == k.word[id].mask {
+		if mask == k.word[id].mask && !k.repeats {
 			k.t.Fatalf("socket %#x: seq %d repeats mask %#x", id, seq, mask)
 		}
 		k.word[id] = ready{seq, mask}
@@ -673,5 +702,66 @@ func TestPolicyRefuses(t *testing.T) {
 		if c != (cred{1000, 1000, 42}) {
 			t.Errorf("the policy saw %+v", c)
 		}
+	}
+}
+
+// goneDev is the kernel's answer for an id it has freed: a
+// NOTIFY_READY naming one is ENOENT (doc/netsock.md, 1).
+type goneDev struct {
+	msgDev
+	mu   sync.Mutex
+	gone map[uint64]bool
+}
+
+func (d *goneDev) writeMsg(b []byte) error {
+	le := binary.LittleEndian
+	if len(b) == nsOutHdr+24 && le.Uint64(b[8:]) == 0 && int32(le.Uint32(b[4:])) == notifyReady {
+		d.mu.Lock()
+		g := d.gone[le.Uint64(b[nsOutHdr:])]
+		d.mu.Unlock()
+		if g {
+			return syscall.ENOENT
+		}
+	}
+	return d.msgDev.writeMsg(b)
+}
+
+// A CLOSE that never comes (its sender died while every slot was
+// taken): the kernel freed the id, so the next notification for it,
+// the sweep's at the latest, is ENOENT, and netd releases the socket.
+// The peer reads the end, and the id is gone from netd's table.
+func TestLostClose(t *testing.T) {
+	gd := &goneDev{gone: map[uint64]bool{}}
+	r := newRigWith(t, rigOpts{dev: func(d msgDev) msgDev { gd.msgDev = d; return gd }, sweep: 50 * time.Millisecond})
+	k := r.k
+	done := make(chan error, 1)
+	listen(t, r.under, loopNIC, lo, 7006, func(c net.Conn) {
+		c.SetReadDeadline(time.Now().Add(10 * time.Second))
+		_, err := io.ReadAll(c)
+		done <- err
+	})
+	id := k.connect(lo, 7006)
+	keep := k.connect(lo, 7006) // another, still held: the sweep leaves it be
+	gd.mu.Lock()
+	gd.gone[id] = true
+	gd.mu.Unlock()
+	if err := <-done; err != nil {
+		t.Fatalf("the peer: %v", err)
+	}
+	if e, _ := k.call(opRecv, id, u32s(10, 0)); e != -int32(syscall.EBADF) {
+		t.Errorf("the lost socket's id: %d, want -EBADF", e)
+	}
+	time.Sleep(150 * time.Millisecond) // three sweeps
+	if e, _ := k.call(opRecv, keep, u32s(10, 0)); e != -int32(syscall.EAGAIN) {
+		t.Errorf("the kept socket: %d, want -EAGAIN", e)
+	}
+	if n := k.word[keep].seq; n < 3 {
+		t.Errorf("the kept socket's seq is %d after sweeps", n)
+	}
+	k.log.mu.Lock()
+	logged := k.log.b.String()
+	k.log.mu.Unlock()
+	if !strings.Contains(logged, fmt.Sprintf("netsock: socket %#x is gone from the kernel: released", id)) {
+		t.Errorf("no release logged: %q", logged)
 	}
 }

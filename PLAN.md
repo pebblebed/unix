@@ -6880,29 +6880,37 @@ added after the second gate: compiled and booted, never called.
 Commits: df74886 (taken), 1457ab5 (the wire), a7a6b99 (the
 landing), and this line's.
 (n2b, netd half, smaller model; n2a's first grain; taken, 2026-11-16)
-n2b netd half, checkpoint 1, 2026-11-16. In: user/go/netd/
-netsock.go, the server of doc/netsock.md 1.0 (INIT, SOCKET, CONNECT,
-GETSOCKOPT SO_ERROR, SEND, RECV, SHUTDOWN, CLOSE on gVisor's
-tcpip.Endpoint, every request answered at once, NOTIFY_READY from
-each endpoint's waiter queue, ENOSYS for 9 to 16); route.go, the
-owner's rule as one function (chooseNetwork) with its test; one
-policy function (allow, everything allowed, refusals logged); the
-outer stack gains TCP, a loopback NIC and bounded TCP buffers;
-nebula.patch grows by Service.Stack (12 lines: the inner stack's
-endpoints, for overlay connects); go test: netsock against a fake
-device (a SOCK_SEQPACKET pair), every opcode, the notification
-order and sequence numbers, a flood, a restart, the policy's
-refusal. test/netd/run.sh: ninit (replacing refinit) starts netd
-and runs busybox wget and nc (test/netd/bbnet.sh's busybox) once
-socket(2) is served; on the reference kernel (its own stack on a
-second NIC) every check ok, PASS, kept in build/netd-probes.linux.
-This kernel's run (make NOCHECK=1, 16:43): every check of n1k's
-and n1m's ok with the outer stack's TCP and loopback, the tests ok;
-the four of n2b FAIL as they must for now: no /dev/netsock ("no such
-device or address", netd runs on), socket(2) ENOSYS, so wget and nc
-say "socket(AF_INET,1,0): Function not implemented". The judge's
-image gains /etc/motd (the boot's mount selftest panics without it).
-Next: rerun on the kernel half's checkpoints as they land.
+n2b netd half done, 2026-11-16 (no kernel source changed; nothing
+`make` builds changed, so the gate's make, boot and diff runs were not
+needed; go vet clean). Judged: test/netd/run.sh build/kernel.bin on
+the kernel half's a7a6b99 (make NOCHECK=1), every check ok, PASS:
+busybox wget -q -O - of the host's page by address, nc of a line from
+the host's loopback, nc of the host's overlay line through Nebula's
+inside, each exit 0, and wget's and nc's output the reference
+kernel's (run.sh -linux, PASS, its own stack on a second NIC, kept
+in build/netd-probes.linux); the first run of the kernel's socket
+layer with the real daemon. In: user/go/netd/netsock.go, the server
+of doc/netsock.md 1.0 on gVisor's tcpip.Endpoint, every request
+answered at once, NOTIFY_READY from the endpoints' waiter queues
+(ERR exactly while an error is pending), 9 to 16 ENOSYS; route.go,
+the owner's rule as one function with its test; allow, the policy's
+one place (everything allowed; refusals logged); a lost CLOSE found
+by the kernel's ENOENT for a freed id, at the next notification or
+the sweep's (nsSweep), and released; the outer stack gains TCP, a
+loopback NIC and bounded TCP buffers (tcpBufMax); nebula.patch gains
+Service.Stack (six lines added: the inner stack's endpoints). go
+test: a fake device (a SOCK_SEQPACKET pair) and peers on gVisor
+loopback stacks, every opcode, the notification order and sequence
+numbers, a refused connect, a 4 MB flood with back-pressure, a
+hundred sockets, a CLOSE releasing its peer, a restart, the policy's
+refusal, a lost CLOSE; race-clean. test/netd: ninit (replacing
+refinit) starts netd and runs the probes; bbnet.sh builds the
+busybox with wget and nc; the image gains /dev/netsock and /etc/motd
+(the boot's mount selftest panics without it). Found: busybox nc
+calls shutdown(SHUT_WR) at its stdin's end, ENOSYS here until n2f's
+family-neutral arms land; nc ignores it and the run agrees, but a
+peer that waits for the half-close would not. Left (doc/netd.md):
+n2c UDP and names, n2d Go's clients and the options, n2e servers.
 (n2f, larger model; n2a's cut, the owner's word of 2026-11-16; taken, 2026-11-16)
 n2f, the design before the building, 2026-11-16 (no kernel change in
 this commit). The owner's word: "AF_UNIX in-kernel." Cut 1 is the

@@ -225,8 +225,8 @@ qemu-system-x86_64 -cpu max -smp 4 -m 512M \
 pids="$pids $!"
 
 fails=0
-ok() { echo "netd: $1: ok"; }
-fail() { echo "netd: $1: FAIL${2:+ ($2)}"; fails=$((fails + 1)); }
+ok() { printf "netd: %s: ok\n" "$1"; }
+fail() { printf "netd: %s: FAIL%s\n" "$1" "${2:+ ($2)}"; fails=$((fails + 1)); }
 # wait_for FILE PATTERN SECONDS
 wait_for() {
     n=0

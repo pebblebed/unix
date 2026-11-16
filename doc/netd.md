@@ -270,6 +270,21 @@ a netd started again opens a new connection and begins with no
 sockets. A netd with no /dev/netsock (the reference kernel, an
 older kernel) logs it and runs on.
 
+A CLOSE that never arrives. The kernel loses one when its sender is
+dying while all 64 slots of the connection are taken; the kernel has
+freed the id all the same, and ids are never reused. netd finds such
+a socket by the kernel's answer: a NOTIFY_READY naming an id the
+kernel no longer holds is ENOENT, and netd then releases the socket
+as a CLOSE would and logs "netsock: socket ID is gone from the
+kernel: released". A socket whose readiness changes is found at its
+next change; one that is idle is found by the sweep, which every
+nsSweep writes each socket's mask again under a new sequence number
+(the kernel takes it as any notification; a blocked reader wakes,
+finds the word unchanged but for the number, and sleeps again). So
+a lost CLOSE holds its endpoint and its table entry for at most one
+sweep, never for the life of the connection. A CLOSE that is late,
+not lost, finds no id and is dropped.
+
 The judges. user/go/netd's tests (go test, run by test/netd/run.sh
 and on any Linux host): netsock_test.go is the kernel, on one end of
 a SOCK_SEQPACKET pair whose other end is the server's device, with
@@ -279,7 +294,9 @@ errors of an unconnected socket, a refused connect (ERR with IN,
 OUT and HUP; SO_ERROR once), shutdown, a CLOSE releasing the peer,
 routing by destination, a flood of 4 MB to a peer that reads late
 (-EAGAIN with OUT gone, every byte in order) and a hundred sockets
-at once, a restarted server holding no old id; every notification
+at once, a restarted server holding no old id, a lost CLOSE found
+by the sweep (a device that answers ENOENT for a freed id), the
+policy's refusal; every notification
 checked (its sequence greater than the socket's last, its mask a
 change, sent before the reply it concerns). route_test.go is the
 rule, case by case. test/netd/run.sh boots with ninit as init, which
@@ -291,7 +308,19 @@ line, through Nebula's inside); each output and exit status is
 checked, and wget's and nc's compared with the reference kernel's
 run (run.sh -linux, its own stack on a second NIC, kept in
 build/netd-probes.linux). The busybox is test/netd/bbnet.sh's (the
-survey's configuration, its network applets).
+survey's configuration, its network applets). On this kernel with
+n2b's kernel half (a7a6b99), 2026-11-16: every check ok, PASS; wget's
+page, nc's underlay line and the overlay's line through Nebula's
+inside, each exit 0, wget's and nc's lines the reference kernel's.
+
+What the probes call that this kernel does not serve yet: busybox nc
+calls shutdown(SHUT_WR) when its stdin (/dev/null) ends, and
+shutdown(2) is ENOSYS until n2f's family-neutral arms land; nc
+ignores the answer and reads on, and the host's line server sends
+its line without waiting for nc's end, so the run agrees with the
+reference kernel's. A peer that waits for the client's half-close
+(an echo to the end of input) would differ until then. wget calls
+shutdown only for HTTPS, which the probe does not use.
 
 Left for the grains after n2b (doc/sock-survey.md, 3):
 - n2c, UDP and names: SOCK_DGRAM endpoints, BIND, SENDTO and

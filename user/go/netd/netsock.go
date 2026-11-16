@@ -38,6 +38,7 @@ import (
 	"net/netip"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"gvisor.dev/gvisor/pkg/syserr"
@@ -87,9 +88,10 @@ const (
 	ipprotoTCP  = 6
 	solSocket   = 1
 	soError     = 4
-	nsMaxSocks  = 4096    // sockets held at once; the next SOCKET is ENFILE
-	tcpBufMax   = 1 << 20 // an underlay endpoint's send and receive buffers, at most
-	tcpBufFirst = 1 << 17 // and at first
+	nsMaxSocks  = 4096        // sockets held at once; the next SOCKET is ENFILE
+	nsSweep     = time.Minute // a socket whose CLOSE was lost lives at most this long
+	tcpBufMax   = 1 << 20     // an underlay endpoint's send and receive buffers, at most
+	tcpBufFirst = 1 << 17     // and at first
 )
 
 // msgDev is /dev/netsock: one read a whole request, one write a whole
@@ -205,7 +207,9 @@ type server struct {
 
 	maxSend, maxRecv uint32
 
-	socks map[uint64]*sock // the reading goroutine's alone
+	tmu   sync.Mutex       // socks: taken alone, or after a sock's mu, never before one
+	socks map[uint64]*sock // written by the reading goroutine, and by reclaim
+	sweep time.Duration    // the period of the sweep for lost CLOSEs (nsSweep)
 
 	dmu   sync.Mutex
 	dirty map[*sock]struct{}
@@ -219,6 +223,7 @@ func newServer(dev msgDev, nets *networks, logf func(string, ...any)) *server {
 		logf:  logf,
 		allow: allow,
 		socks: map[uint64]*sock{},
+		sweep: nsSweep,
 		dirty: map[*sock]struct{}{},
 		kick:  make(chan struct{}, 1),
 	}
@@ -239,6 +244,7 @@ func openNetsock(path string) (msgDev, error) {
 // sockets died with the old one, doc/netsock.md, 7).
 func (s *server) serve() error {
 	go s.notifier()
+	go s.sweeper()
 	buf := make([]byte, nsReadMin)
 	for {
 		n, err := s.dev.readMsg(buf)
@@ -284,16 +290,16 @@ func message(code int32, unique uint64, body []byte) []byte {
 	return m
 }
 
-func (s *server) write(m []byte) {
+// write writes one message. ENOENT is answered for a reply whose
+// caller was killed (the kernel's to drop) and for a notification of
+// a socket the kernel no longer holds (notifyLocked's to act on); it
+// is returned, and any other error is logged.
+func (s *server) write(m []byte) error {
 	err := s.dev.writeMsg(m)
-	switch {
-	case err == nil:
-	case errors.Is(err, syscall.ENOENT):
-		// A reply whose caller was killed, or a notification for a
-		// socket closed already: the kernel's to drop.
-	default:
+	if err != nil && !errors.Is(err, syscall.ENOENT) {
 		s.logf("netsock: write: %v", err)
 	}
+	return err
 }
 
 func (s *server) reply(h inHeader, errno syscall.Errno, body []byte) {
@@ -330,7 +336,9 @@ func (s *server) handle(b []byte) {
 		s.reply(h, syscall.ENOSYS, nil)
 		return
 	}
+	s.tmu.Lock()
 	so := s.socks[h.id]
+	s.tmu.Unlock()
 	if so == nil {
 		s.reply(h, syscall.EBADF, nil)
 		return
@@ -402,6 +410,10 @@ func (s *server) socket(h inHeader, arg []byte) syscall.Errno {
 		return syscall.ESOCKTNOSUPPORT
 	case proto != 0 && proto != ipprotoTCP:
 		return syscall.EPROTONOSUPPORT
+	}
+	s.tmu.Lock()
+	defer s.tmu.Unlock()
+	switch {
 	case h.id == 0 || s.socks[h.id] != nil:
 		return syscall.EINVAL
 	case len(s.socks) >= nsMaxSocks:
@@ -420,18 +432,46 @@ func (s *server) socket(h inHeader, arg []byte) syscall.Errno {
 // close ends a socket as close(2) of its last descriptor: an orderly
 // release, no linger. An id not held is dropped (doc/netsock.md, 3).
 func (s *server) close(id uint64) {
+	s.tmu.Lock()
 	so := s.socks[id]
+	delete(s.socks, id)
+	s.tmu.Unlock()
 	if so == nil {
 		return
 	}
-	delete(s.socks, id)
 	so.mu.Lock()
 	defer so.mu.Unlock()
+	so.releaseLocked()
+}
+
+func (so *sock) releaseLocked() {
+	if so.closed {
+		return
+	}
 	so.closed = true
 	if so.ep != nil {
 		so.wq.EventUnregister(&so.entry)
 		so.ep.Close()
 	}
+}
+
+// reclaimLocked releases a socket the kernel no longer holds: its
+// NOTIFY_READY was answered ENOENT, so its id was freed, and the
+// CLOSE the kernel sends first was lost (its sender died while every
+// slot of the connection was taken) or is still queued (then it finds
+// no id and is dropped). Ids are never reused, so the answer is final.
+func (so *sock) reclaimLocked() {
+	if so.closed {
+		return
+	}
+	so.releaseLocked()
+	s := so.srv
+	s.tmu.Lock()
+	if s.socks[so.id] == so {
+		delete(s.socks, so.id)
+	}
+	s.tmu.Unlock()
+	s.logf("netsock: socket %#x is gone from the kernel: released", so.id)
 }
 
 // errnoOf is gVisor's own translation (its sentry's), EIO for one it
@@ -652,7 +692,16 @@ func (so *sock) notifyLocked() {
 		return
 	}
 	m := so.maskLocked()
-	if m == so.mask || so.seq >= nsSeqMax {
+	if m == so.mask {
+		return
+	}
+	so.drawLocked(m)
+}
+
+// drawLocked draws the next sequence number with mask m and writes
+// them. A socket at NETSOCK_SEQ_MAX (2^47 notifications) gets no more.
+func (so *sock) drawLocked(m uint32) {
+	if so.seq >= nsSeqMax {
 		return
 	}
 	so.seq++
@@ -662,7 +711,34 @@ func (so *sock) notifyLocked() {
 	le.PutUint64(b[0:], so.id)
 	le.PutUint64(b[8:], so.seq)
 	le.PutUint32(b[16:], m)
-	so.srv.write(message(notifyReady, 0, b))
+	if errors.Is(so.srv.write(message(notifyReady, 0, b)), syscall.ENOENT) {
+		so.reclaimLocked()
+	}
+}
+
+// sweeper finds the sockets whose CLOSE was lost and that no change of
+// readiness has notified since: every sweep it writes each socket's
+// mask again under a new sequence number, which the kernel takes as
+// any other (a wake that changes nothing but the number, which a
+// reader takes as a stale bit) or answers ENOENT for an id it no
+// longer holds.
+func (s *server) sweeper() {
+	for {
+		time.Sleep(s.sweep)
+		s.tmu.Lock()
+		all := make([]*sock, 0, len(s.socks))
+		for _, so := range s.socks {
+			all = append(all, so)
+		}
+		s.tmu.Unlock()
+		for _, so := range all {
+			so.mu.Lock()
+			if !so.closed {
+				so.drawLocked(so.maskLocked())
+			}
+			so.mu.Unlock()
+		}
+	}
 }
 
 // markDirty is the waiter entry's callback: it runs inside the stack
