@@ -9516,6 +9516,83 @@ run of that program with the pops in the same order; then
 pop_first, wake_order and leaves_by are read across, and the
 hypothesis that the lock is released again is adaptive_progress.
 lean's.
+G8i DONE, 2026-11-16 (657d0cd): G8a's (iv), proofs only, the listing
+unchanged and no emitted byte. Five new modules,
+concurrency/lendlock_place.lean, lendlock_fifo.lean, lendlock_move.lean,
+lendlock_wake.lean and lendlock_trace.lean, each theorem of `Reach prog
+(init n) s` or of a trace from such a state, with `hn : n + n ≤ 8` (the
+view's bound), SC; no sorry, no axiom, no warning; under 15 s together
+to build. Every statement was run first on lendlock_sim.py's new `order`
+(its `X:` checks, each made to fail by widening it one place, but the
+release's window, whose widening is not reached while a thread waits):
+`40 n=4 order`, `40 n=4 deep order` and `20 n=4 deep order stall=0.02`
+pass, 15 million steps, 8300 pops, 830 sleepers overtaken, 190 moves.
+The theorems, by name (namespace Concurrency.LendLock; `Placed s l q τ
+p`: thread τ at place p of level q of lock l, a function of the memory;
+`better s l q`: the threads on l's levels better than q):
+- `pop_first`: at the wake's head store (272) the thread in hand is the
+  first of the lock's waiters (turnstile2_fifo.lean's `waiters`, the
+  levels' lists best level first, in order within each);
+  `pop_better_empty`: each pop finds the better levels empty.
+- `place_step` (and its form of turnstile2.lean's program,
+  lendlock_place.lean's): a step leaves τ off level q only as a pop of l
+  that found it first (p = 0, nothing better) or the walk's unlink of it
+  (197, 199); else its place is no worse, a pop of l took a thread of a
+  better level if there was one (`better` one less) and only otherwise
+  the head of level q (p one less), a link into a better level of l (the
+  block's, 73 and 75, or a move's, 208 and 210: `arrives`) made `better`
+  one more, and no other step raised either.
+- `wake_order`: while τ is on level q the pops of l are at most p +
+  better + 1 + a, a the arrivals at better levels meanwhile, both
+  counted as model/Progress.lean counts (`Awaited`); `wake_order_level`:
+  the pops of level q itself at most p + 1, whatever arrives
+  (turnstile2_fifo.lean's form).
+- `leaves_by`, `enrol_last`, `move_last`: that family's, at the
+  listing's pcs. `move_better` (lendlock_move.lean; a layer `MoveUp` of
+  three clauses, `tblU` 346 of 351 instructions and five cases): the
+  level a move asks is better than the level it unlinks from, so a
+  sleeper is moved at most NPRIO - 1 times while it sleeps on a lock.
+- `woken_within` (lendlock_wake.lean): while τ is on level q of l at
+  place p, at most p + better + 1 + a + n releases of l are begun (the
+  clear of the owner word, 235), n the CPUs. From `flight_keep` (a
+  release begun while a thread is queued on its lock goes on to its pop:
+  the flag is set, `FInv.wf`; a turnstile is named; 271 goes to 272 by
+  the view's `pv0`) and `releases_le` (the releases begun are at most
+  the pops made and n).
+- `view_trace`, `view_run` (lendlock_trace.lean): for every trace of the
+  listing from its initial state there is a trace of turnstile2. lean's
+  program, two agents a CPU, ending in a related state, whose pops
+  (lock, level, thread) are the listing's in the same order. view_step's
+  53 cases by name written again by a script, the agents' steps a list
+  (`Seen`); that no several-step case passes 63 is `noPop`, by decide.
+THE HYPOTHESES, plainly. That the lock is released again: the bound is
+on releases begun, counted while τ waits, as adaptive_progress.lean's
+bounds count the steps of the CPUs waited on; that a holder runs and
+releases is the client's and the scheduler's. And a, the arrivals at
+better levels, which nothing bounds: a sleeper at a worse level can be
+overtaken for ever, as a RUNNABLE thread can by better ones. That is
+what a priority queue is. Lending adds nothing that bounds a: it raises
+a lock's owner, and moves a sleeper only up (`move_better`), to the back
+of the better level (`move_last`). With a = 0 the bound is the first
+family's p + 1 with r and n added.
+NOT AS THE PARAGRAPH HAD IT, and the difference. (1) The order theorems
+are not read across a trace of that program: the lists are a function of
+the memory (`level`), the view relates memories, and a step of the
+listing either is a table's match with one agent step (`Rel.matchA`,
+`Rel.matchM`), across which place_step is read, or writes no `head`,
+`tnext` or `lts` word (`tblQ`). `view_run` is proved as asked, and
+nothing uses it. (2) "Woken" is "popped": the popper then holds the
+thread to its compare-and-swap, which finds it BLOCKED (`popped`,
+`wake_finds_blocked`); a bound on the popper's own steps from 272 to 335
+is not proved. (3) The n: the lock barges, so several releases of one
+lock can be in flight at once.
+The gate on that tree: `make` with no warning and 73 "matches" lines,
+test/boot PASS, test/diff PASS.
+LEFT: the popper's steps to its wake as a ranking by pc (two scans of at
+most NPRIO heads and lend_inherit); a bound across a move, which
+restarts the count at the back of a better level, at most NPRIO - 1
+times. HACKING.md gained a line: a background command's time limit.
+Commits: 657d0cd (the modules), and this line's.
 (G8j, smaller model; any time) (v): x86-TSO. The plain stores are
 the queue's and `blk` (lendlock.lean, `prog_storeKinds`); each
 queue word of lock `b` is written at a pc where the CPU `Holds`
