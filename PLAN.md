@@ -8782,6 +8782,42 @@ kernel. The grains cut, smallest useful first (a read-only mount of
 a Go server), each with its files, what is proved and trusted, its
 size; questions for the owner with recommendations.
 u1a taken, 2026-11-16
+DONE, 2026-11-16: doc/fuse-survey.md holds the tables; the probes'
+sources and the script that builds and boots them are user/fuse,
+the judge test/fuse/run.sh with test/fuse/expected.txt (none in the
+gate). Measured on the reference kernel (fuse.ko from Alpine's
+netboot initramfs, loaded by the guest's init; this machine's strace
+carried into the image): minfuse (user/fuse/minfuse.c, mount(2) and
+/dev/fuse with no library, one read-only file), go-fuse v2.12.1's
+hello and a loopback, each also with every INIT capability refused.
+libfuse was not measured: this session's policy refused its meson
+build and the fuse3 packages (its part is read from its source).
+Found: every daemon mounts as root by mount(2) with
+"fd=N,rootmode=40000,user_id=0,group_id=0" and no helper (go-fuse
+only with DirectMount; by default it execs fusermount, which needs
+AF_UNIX and SCM_RIGHTS); go-fuse reads /dev/fuse from six threads
+with blocking reads and writes each reply whole by writev, never
+polls it; with nothing offered it runs on INIT, LOOKUP, GETATTR,
+OPEN, READ, RELEASE, OPENDIR, READDIR, RELEASEDIR, STATFS (FORGET
+once vnodes are freed; FLUSH, POLL, INTERRUPT answered but not
+needed); zero timeouts mean a LOOKUP per component and a GETATTR per
+stat; no DESTROY and no FORGET at unmount, the daemon's reads ENODEV;
+a dead daemon's mount answers ENOTCONN; Linux's reader is unkillable
+(state D) once the daemon has read its request, until an abort.
+Grains cut (doc/fuse-survey.md, section 5): u1b (larger) the mount
+table after boot, Boot and the walk's theorems over a growing table;
+u1c (larger) /dev/fuse's connection and request queue, emitted and
+proved (no lost wakeup, a request answered at most once, the abort
+answers every waiter ENOTCONN, a fatal signal ends a wait); u1d
+(smaller) mount(2) and umount2(2) for "fuse"; u1e (larger) the
+read-only operations as vnode_ops with a node table, the pos_lock
+released across the wait, zero timeouts, with which the Go hello
+server first runs; u1f (smaller) writes and SETATTR's calls; u1g
+(larger) directory changes, after g6; u1h (larger) unmount proper.
+Six questions for the owner there, each with a recommendation: root
+only with no helper; INIT 7.31 with no flag; no kernel caching; no
+FUSE_INTERRUPT and a fatal signal ends a wait; a tmpfs after u1e and
+before u1f; the pos_lock released across a daemon's answer.
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,

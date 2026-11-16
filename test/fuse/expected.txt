@@ -1,0 +1,64 @@
+=== SCENARIO judge-c
+stat root: 0
+root: mode 40555 nlink 2
+stat file: 0
+file: mode 100444 size 12
+stat missing: -1 No such file or directory
+open file: 3
+read file: 12
+data: hello, fuse
+read at end: 0
+close file: 0
+open dir: 3
+entry: .
+entry: ..
+entry: hello
+getdents64 end: 0
+close dir: 0
+statfs: 0
+statfs: type 0x65735546 namelen 255
+open file for writing: -1 Read-only file system
+create: -1 Read-only file system
+truncate: -1 No such file or directory
+chmod: -1 No such file or directory
+utimensat: -1 No such file or directory
+rename: -1 No such file or directory
+unlink: -1 No such file or directory
+mkdir: -1 Read-only file system
+rmdir: -1 No such file or directory
+umount: 0
+=== SCENARIO judge-goloop
+stat root: 0
+root: mode 40755 nlink 2
+stat file: 0
+file: mode 100644 size 12
+stat missing: -1 No such file or directory
+open file: 3
+read file: 12
+data: hello, fuse
+read at end: 0
+close file: 0
+open dir: 3
+entry: .
+entry: ..
+entry: hello
+getdents64 end: 0
+close dir: 0
+statfs: 0
+statfs: type 0x65735546 namelen 255
+open file for writing: 3
+pwrite: 1
+fsync: 0
+close written: 0
+create: 3
+write new: 9
+ftruncate: 0
+close new: 0
+truncate: 0
+chmod: 0
+utimensat: 0
+rename: 0
+unlink: 0
+mkdir: 0
+rmdir: 0
+umount: 0

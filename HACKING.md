@@ -52,6 +52,19 @@ kernel's virtio_net and af_packet, modules in Alpine's linux-virt,
 from Alpine's netboot initramfs (test/netd/refmods.py; there is no
 cpio binary here, so the archive is read in Python).
 
+FUSE probes (PLAN.md, u1a; doc/fuse-survey.md). user/fuse/survey.sh
+OUTDIR [SCENARIO...] builds minfuse, t_fuse and finit against musl
+and two go-fuse daemons, boots the reference kernel on an image of
+them and splits the console into each daemon's trace; decode.py
+prints a trace's FUSE requests and replies. The reference kernel's
+FUSE is a module: user/fuse/refmod.py takes fuse.ko from the same
+netboot initramfs, and finit loads it. The reference image has no
+strace, so this machine's (glibc, dynamic) goes in with the five
+libraries ldd names. On 2026-11-16 this session's policy refused to
+run a fetched source tree's build (strace's configure, libfuse's
+meson) and `apt-get install`; Go modules through the proxy built.
+test/fuse/run.sh is the FUSE judge, outside the gate.
+
 mk/flags.mk finds every tool by full path (Homebrew's llvm is keg-only
 and macOS make 3.81 ignores an exported PATH for simple recipe lines),
 so nothing needs to be on PATH. The first `lake build` compiles the
