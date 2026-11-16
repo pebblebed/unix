@@ -5994,6 +5994,67 @@ option made. A megabyte over overlay TCP each way would need netd
 to serve bulk, not done. Left: README.md's n1j and nebsvc lines
 still say writev is a frame an iovec (not this grain's to edit).
 (n1m, smaller model; cut 2026-11-16 from n1k's 'Left'; taken, 2026-11-16)
+n1m done, 2026-11-16 (9bc51ee, and the commit after it for this
+paragraph; no kernel change: no Lean, no kernel C; its gate on the
+tree under 9bc51ee: make with no warning and 72 "matches" lines,
+the boot and differential tests PASS). In user/go/netd, beside n1k:
+DHCP. dhcp.go, a client of netd's own, no library (none maintained
+in Go runs over a gonet endpoint without a packet socket; the client
+is four messages and three timers): DISCOVER and REQUEST from
+0.0.0.0:68 to 255.255.255.255:67 with the broadcast flag, on a UDP
+endpoint of the outer stack with broadcast on, the stack holding
+0.0.0.0 meanwhile (gVisor routes a broadcast only from an address
+its NIC has; 255.255.255.255 it takes in without one); the ACK's
+address, mask, router and DNS servers applied (outer.go's setAddr:
+the address, the subnet's route, the default through the router);
+RENEWING at T1 unicast to the server, sent again at half the time
+left; REBINDING at T2 broadcast; at the lease's end the address
+dropped (0.0.0.0 again) and discovery again; a NAK drops it at
+once. The default when -addr is not given; -addr and -gw still give
+a static address. Not done: INIT-REBOOT, DECLINE (no ARP probe),
+RELEASE, relays, other options.
+DNS. dns.go: Go's resolver (net.Resolver, PreferGo) with a Dial
+over the outer stack's UDP (gonet.DialUDP) to the -dns servers, else
+the lease's, in turn; installed as net.DefaultResolver, which is
+what Nebula uses for a static_host_map name (again every
+static_map.cadence) and lighthouse.advertise_addrs. netd looks the
+static_host_map names up once before Nebula starts and prints them.
+UDP only (a truncated answer fails). The judge's name: QEMU's DNS at
+10.0.2.3 serves no name of its own (it forwards to the host's
+resolver), so test/netd/dns.py, a responder on the host's
+127.0.0.1:10053, answers lighthouse.netd.test with 10.0.2.2; the
+guest reaches it as 10.0.2.2:10053 (-dns in netd.conf), and nothing
+of the outside world is asked.
+The judge, test/netd/run.sh, twelve checks: n1k's eight, with the
+lighthouse in static_host_map by name; the client's go tests
+(dhcp_test.go against a server of the test's own, lease times of
+seconds: the lease's fields, -dhcp-lease's cut, two renewals,
+rebinding when RENEWING is unanswered, the address dropped at the
+lease's 2 s and a new lease after, a NAK, the encoding); the lease
+with no address configured (10.0.2.15/24 from 10.0.2.2, router
+10.0.2.2, dns [10.0.2.3], QEMU's 24 h); the lighthouse by name
+(netd's "resolved lighthouse.netd.test ... [10.0.2.2]" and dns.py's
+query); a renewal. QEMU's slirp fixes its lease at a day, no option
+sets it, so -dhcp-lease 20s (netd keeps a longer lease as one that
+long) renews at 10 s: the REQUEST unicast to 10.0.2.2 from
+10.0.2.15, QEMU's ACK, the address kept, no rebinding. REBINDING,
+the lease's end and a NAK are tested by go test only (QEMU answers
+every renewal). NETD_STATIC=1 gives -addr and -gw instead: the
+lease's and renewal's checks become the static address's and "no
+DHCP". On this kernel (the gate's build/kernel.bin): three runs,
+PASS, twelve of twelve each; NETD_STATIC=1 once, PASS. -linux: twice
+PASS, NETD_STATIC=1 once PASS. The same lines as n1k beside: prctl's
+ENOSYS only, no kernel message from netd's run.
+Trusted (doc/netd.md, "The address and names", "What it trusts"):
+not the DHCP server, which decides the underlay all the same (any
+host on the segment can give any address, router and DNS server);
+not DNS (unauthenticated answers). Nebula's certificates keep the
+overlay's peers and traffic authenticated and secret whatever the
+lease or answer; the underlay's routing they do not protect: a false
+router, address or answer costs reachability, not the tunnel.
+Left: IPv6 (and DHCPv6, SLAAC), DNS over TCP, the DHCP not done
+above, the owner's Q1 client library, the patch offered upstream.
+doc/netd.md's stale inlining paragraph (n1k2's note) is mended.
 (n1k2, smaller model; cut 2026-11-16 by n1k; taken, 2026-11-16)
 n1k2 done, 2026-11-16 (b77c693 and a7041ca, and the commit after
 them for this paragraph; its gate on the tree it was done on: make
