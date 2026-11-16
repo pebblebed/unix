@@ -19,7 +19,16 @@
  * words it read that are neither; both counts must be zero, and
  * neither depends on how the two threads interleave, so the lines
  * are the same on both kernels exactly when no access between the
- * two steps of a replacement faulted. It ends by sleeping. */
+ * two steps of a replacement faulted. It ends by sleeping.
+ *
+ * What a run judged it says on a line the harness shows and does
+ * not compare (PLAN.md, j2): the rounds done, and below LOW_ROUNDS
+ * that it judged little. Alone on a machine a span is 700 rounds
+ * and more, and a kernel that replaces in two steps faulted in
+ * every run measured, tens of times; beside three other boots and
+ * four busy loops a span was 3 to 130 rounds, and that kernel
+ * printed no fault in 8 runs of 30. So agreement after few rounds
+ * is agreement, not a judgement, and the line says which. */
 #include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
@@ -34,6 +43,7 @@
 #define RUN_PAGES 64
 #define ROUNDS 2000
 #define SPAN_MS 2000
+#define LOW_ROUNDS 200
 #define WORDS (PG / sizeof(uint64_t))
 #define TAG_MAIN 0xa000000000000000ull
 #define TAG_USER 0xb000000000000000ull
@@ -110,7 +120,8 @@ int main(void)
         ;
     int bad = 0;
     long t0 = now_ms();
-    for (uint64_t r = 0; r < ROUNDS; r++) {
+    uint64_t r;
+    for (r = 0; r < ROUNDS; r++) {
         for (unsigned i = 0; i < RUN_PAGES; i++)
             run[i * WORDS] = TAG_MAIN | r << 8 | i;  /* every page written: the whole run replaced */
         if (madvise(m, RUN_PAGES * PG, MADV_DONTNEED) != 0)
@@ -118,8 +129,12 @@ int main(void)
         if (now_ms() - t0 >= SPAN_MS && passes > 0)
             break;                                   /* time is up, and the other thread has been round */
     }
+    if (r < ROUNDS)
+        r++;                                         /* the round the break left */
     done = 1;
     pthread_join(t, 0);
+    printf("note: %lu rounds, the other thread %ld%s\n", (unsigned long)r, passes,
+           r < LOW_ROUNDS ? ": few (a loaded machine), this run judged little" : "");
     printf("t: madvise failures %d\n", bad);
     printf("t: the other thread ran %d\n", passes > 0);
     printf("t: faults between the steps %ld\n", faults);

@@ -3,9 +3,10 @@
 # The differential harness (syscall/ABI.md): run a static program as
 # init on the reference Linux kernel and on this one, both headless
 # under QEMU, and compare the lines the program prints (those that
-# begin "t: "). A program fails too when this kernel's serial log
-# has a panic, an exception report or a halt anywhere (`kfault`,
-# below), the line shown. Exit 0 when every program's lines agree
+# begin "t: "); a line of this kernel's run that begins "note: " is
+# shown and not compared. A program fails too when this kernel's
+# serial log has a panic, an exception report or a halt anywhere
+# (`kfault`, below), the line shown. Exit 0 when every program's lines agree
 # and none failed so. Usage:
 #   test/diff/run.sh build/kernel.bin [program...]
 # The programs are user/bin/NAME.elf, embedded in the kernel and
@@ -151,6 +152,9 @@ for p in $progs; do
         sed 's/^/  /' "$out/diff.txt"
         status=1
     fi
+    # What a program says of its own run, not compared (a line that
+    # begins "note: "; t_dontneed's rounds, PLAN.md j2): shown.
+    tr -d '\r' < "$out/ours.log" | grep '^note: ' | sed 's/^/  ours, /'
     if [ -n "${DIFF_KEEP:-}" ]; then           # keep the serial logs for a look (DIFF_KEEP=dir)
         mkdir -p "$DIFF_KEEP/$p"
         cp "$out"/*.log "$out"/*.txt "$DIFF_KEEP/$p/" 2>/dev/null
