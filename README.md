@@ -1388,19 +1388,28 @@ Map of the source tree:
                          simulation of the TLB machine and the
                          headlines; space.lean holds the program, the
                          invariant and the step's lemmas;
-                         space_step_a.lean to space_step_f.lean a
+                         space_thr.lean those of a space's thread,
+                         the eviction and the leave round;
+                         space_step_a.lean to space_step_h.lean a
                          window of the step theorem each, and
                          space_step.lean their join, inv_reach
       space.lean         map, the batched unmap and the destroy of a
                          space's user half under the space's lock, the
                          shootdown over the space's set, which the test
-                         program changes by switching spaces, and the
-                         spaces made and unmade; every program step a
+                         program changes by switching spaces (a
+                         space's thread lent to any CPU, the lazy
+                         root, the eviction before the destroy), and
+                         the spaces made and unmade; every program
+                         step a
                          step of the TLB machine, so every frame of
                          the chain space_unmap_run returns is in no TLB
                          and no table, and a destroyed space's root,
                          table and frames likewise with no flush;
                          space_gen.lean prints space_vm.c
+      space_token_sim.py the rounds of a space's thread, the eviction
+                         and the leave of space.lean's test on
+                         executions, the invariant's new clauses
+                         checked, four mutants
       space_tso.lean     the same under x86-TSO: drf_tso_foot applied
                          to the concrete program (a lock per space,
                          the footprint keyed by the CPU's id); the

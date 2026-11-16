@@ -610,11 +610,18 @@ mmu_user_free: tlb.lean's `destroy`), and, the lock released, the
 root and the object (space_root_free); all three under S's lock; n at
 most SPACE_RUN_MAX. Proved as kva.lean's theorems are, with the owner
 the space's user half and the sets dynamic: the test program's CPUs
-each make a space, switch at random between it and the kernel space,
-and destroy it, mapped run or not, with the kernel space loaded; the
-destroy's preconditions are the program's invariant (this CPU's
-loaded space is the kernel's and it is not joining, no other CPU ever
-loads or joins this space, the record is empty outside a batch); and
+each make a space, whose thread its owner lends to any CPU; a CPU
+that has a space's thread switches to the space, and when the thread
+goes the root stays loaded, the lazy root; the owner destroys its
+space, mapped run or not, after taking the thread for good and
+evicting: a request to each CPU with the space loaded, and the wait
+until each has acknowledged from its leave round (PLAN.md, v7c2).
+The destroy's preconditions are the program's invariant: the record
+is empty outside a batch, and the set is empty at the eviction's
+return, every CPU that had the space loaded having been asked and
+having left, and none loading it again, its thread being the
+destroyer's. Any CPU may have loaded the space; until 2026-11-16 the
+test's own CPU alone did, and the precondition was that restriction.
 space_switch is matched to tlb.lean's `join` and `load` (a stutter
 when the CPU switches to the space it has loaded), with each CPU's
 loaded and joined space read off ghost words and a space's set the

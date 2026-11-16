@@ -1260,8 +1260,9 @@ establishes is taken as an axiom by everything that runs after it.
     `unmasked_refuted` and `unmasked_owes`, the two schedules
     without); that hal/mmu.c, vm/space.c and xcall_handlers.c are
     that model, and that the callers keep the proviso, is trusted:
-    none of the three is emitted, and vm/space.lean's test destroys
-    a space only its own CPU ever loaded (PLAN.md, grain v7c).
+    none of the three is emitted (PLAN.md, v7c2, step 4);
+    vm/space.lean's test destroys a space any CPU may have loaded,
+    after an eviction as its caller sees it (v7c2, step 3).
     space_get and space_put
     count references atomically; the last put evicts and destroys.
     space_lookup reads a page's entry under the space's lock, by

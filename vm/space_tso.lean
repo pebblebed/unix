@@ -9,8 +9,11 @@ The address-space program under x86-TSO (PLAN.md, "Memory model";
 model/DRF.lean). vm/space.lean and vm/space_sim.lean prove their
 theorems under the sequentially consistent semantics; the entries, the
 permission words, the records and the links are plain stores under
-the space's lock, and the switch's ghost words are plain stores under
-no lock at all. This module carries the theorems to TSO by the
+the space's lock. The switch's ghost words, a space's thread (`own`)
+and what a CPU owes an eviction (`owe`) are written by exchanges and
+compare-and-swaps alone, which drain the buffer, so they are in
+memory when another CPU reads them: the eviction reads every CPU's
+root word. This module carries the theorems to TSO by the
 footprint form of the data-race-freedom theorem (`drf_tso_foot`),
 applied to the concrete program `progC`, the one the C has (the
 adaptive lock's real bodies inlined), as concurrency/turnstile_tso.lean
@@ -23,15 +26,14 @@ lock, named by the local `l`, and the test program's CPUs each work on
 their own space, so several are in sections at once. What keeps their
 buffers apart is that every word a CPU stores plainly is keyed by its
 own id: CPU `id` owns space `id + 1`, its pages `pg id j` and the
-record slots `(id + 1) * 16 + j`, and its switch words `cr3[id]` and
-`joined[id]`. The footprint `Pend s j` is therefore: inside a section
-(`Hc`, the pcs of `progC` whose image under the refinement map runs
-from the first instruction after the acquire to the release's
-exchange, inclusive, in the map, the batch, the destroy and the
-protection), the CPU's own entry, permission, link, record and count
-words (`ownW`); and at every pc its own two switch words (`swW`).
+record slots `(id + 1) * 16 + j`. The footprint `Pend s j` is
+therefore: inside a section (`Hc`, the pcs of `progC` whose image
+under the refinement map runs from the first instruction after the
+acquire to the release's exchange, inclusive, in the map, the batch,
+the destroy and the protection), the CPU's own entry, permission,
+link, record and count words (`ownW`); outside, nothing.
 Apartness of two footprints, and of an access and another CPU's
-footprint, is that two CPUs have two ids (`ownW_inj`, `swW_inj`): the
+footprint, is that two CPUs have two ids (`ownW_inj`): the
 lock does not enter the argument, which is what "a lock per space
 over pages the space alone owns" comes to in the test program. The
 lock's mutual exclusion is still a theorem of the TSO state
@@ -60,8 +62,8 @@ CPUs:
   vm/space_sim.lean about pcs, locals and memory transfers to it; the
   pcs and locals are `T`'s own. Every buffered store is in its CPU's
   footprint.
-* `space_buffers_tso`: a CPU outside the sections has nothing buffered
-  but its own switch words. `space_mutex_tso`, `space_owner_tso`: no
+* `space_buffers_tso`: a CPU outside the sections has nothing
+  buffered. `space_mutex_tso`, `space_owner_tso`: no
   two CPUs are in a section of one lock, and a CPU in a section is
   named by its lock's owner word in memory.
 * `unmap_clean_tso`, `destroy_clean_tso`, `narrow_clean_tso`: the
@@ -85,15 +87,15 @@ What it does not cover, and why it stays owed.
   draining instruction and the machine models as `snapshot`. To make
   the walker a participant of the TSO machine, filling from `T.g`, is
   the TLB-side TSO form PLAN.md owes.
-* The switch's ghost words. The model writes `joined[c]` and `cr3[c]`
-  as plain stores outside any lock, so the theorem lets them sit in
-  the buffer until the CPU's next exchange or fence, and the footprint
-  carries them at every pc. The HAL writes the membership with a
-  locked instruction and loads the root with MOV CR3, both of which
-  drain the buffer (arch/x86_64/INVARIANTS.md, space_switch), so the
-  machine buffers neither; and no instruction of the program reads
-  either word, only the abstraction does. The order the join needs,
-  membership visible before the root load, is the HAL's, as before.
+* The switch's ghost words are exchanges here (since PLAN.md, v7c2:
+  they were plain stores, and no instruction read them). The HAL
+  writes the membership with a locked instruction and loads the root
+  with MOV CR3, both of which drain the buffer (arch/x86_64/
+  INVARIANTS.md, space_switch), so the model's exchange is the
+  machine's; the order the join needs, membership visible before the
+  root load, is the HAL's, as before. The eviction's read of another
+  CPU's root word is the test's reading of `S->cpus`, which the HAL
+  writes with locked instructions alone.
 * The frame allocator's own use of `vnext` is outside this program;
   the test program's pages are keyed by CPU, so the apartness proved
   is the test program's, as the SC proof's is.
@@ -113,43 +115,40 @@ variable {n : Nat}
 
 /-- The sections of `progC`: the pcs whose abstract image is between
 the acquire's success and the release's exchange, in the map path
-(abstract 22 to 30), the batch (52 to 71), the destroy (94 to 96) and
-the protection (113 to 132). -/
+(abstract 22 to 30), the batch (52 to 71), the destroy (113 to 115) and
+the protection (169 to 188). -/
 def Hc (pc : Nat) : Bool :=
   decide ((22 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 30) ∨ (52 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 71) ∨
-          (94 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 96) ∨ (113 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 132))
+          (113 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 115) ∨ (169 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 188))
 
 /-- The words stored plainly under a space's lock. -/
 def lockW (x : String) : Bool :=
   x == "pte" || x == "prm" || x == "opframe" || x == "opn" || x == "next"
 
-/-- The switch's ghost words, stored plainly under no lock. -/
-def switchW (x : String) : Bool := x == "cr3" || x == "joined"
-
-/-- The protected words: both. -/
-def protW (x : String) : Bool := lockW x || switchW x
+/-- The protected words: those. (The switch's ghost words were here
+while they were stored plainly; they are exchanged now.) -/
+def protW (x : String) : Bool := lockW x
 
 /-- The accesses of protected words, by abstract pc: the reference the
 instruction names. The entry loads and stores name the entry `e`, the
 record slot is `S * SPACE_RUN_MAX + i`, the count is `S`'s, the link
-is `f`'s, the switch words are this CPU's. -/
+is `f`'s. -/
 def accTable : List (Nat × Ref) :=
   [(23, pteOf (.var "e")), (28, prmOf (.var "e")), (29, pteOf (.var "e")),
    (56, pteOf (.var "e")), (61, opAt (.var "S") (.var "i")), (62, opnOf (.var "S")),
    (63, pteOf (.var "e")), (64, nextOf (.var "f")), (70, opnOf (.var "S")),
-   (80, joinedOf .cpu), (81, cr3Of .cpu), (82, joinedOf .cpu),
-   (114, pteOf (.var "e")), (119, prmOf (.var "e")), (122, prmOf (.var "e")),
-   (130, prmOf (.var "e"))]
+   (170, pteOf (.var "e")), (175, prmOf (.var "e")), (178, prmOf (.var "e")),
+   (186, prmOf (.var "e"))]
 
 /-- The per-instruction discipline: an access to a protected word is
-the table's at its abstract pc; a plain store is to a protected word,
-and to a lock word only inside a section; no `switch`; a section is
-left only by a draining instruction. -/
+the table's at its abstract pc; a plain store is to a protected word
+and inside a section; no `switch`; a section is left only by a
+draining instruction. -/
 def insCheck (pc : Nat) (ins : Instr) : Bool :=
   (match ins.ref? with
    | some r => !protW r.name || accTable.any (fun p => p.1 == rmap.φ pc && p.2 == r)
    | none => true) &&
-  (match ins with | .store r _ => protW r.name && (switchW r.name || Hc pc) | _ => true) &&
+  (match ins with | .store r _ => protW r.name && Hc pc | _ => true) &&
   (match ins with | .switch .. => false | _ => true) &&
   (!Hc pc || ins.drains || (ins.nextPcs pc).all Hc)
 
@@ -177,9 +176,9 @@ theorem acc_table {pc : Nat} {ins : Instr} {r : Ref} (hins : progC[pc]? = some i
   exact ⟨p, hmem, hp.1, hp.2⟩
 
 theorem store_prot {pc : Nat} {r : Ref} {e : Expr} (hins : progC[pc]? = some (Instr.store r e)) :
-    protW r.name = true ∧ (switchW r.name = true ∨ Hc pc = true) := by
+    protW r.name = true ∧ Hc pc = true := by
   have := key pc _ hins
-  simp only [insCheck, Bool.and_eq_true, Bool.or_eq_true] at this
+  simp only [insCheck, Bool.and_eq_true] at this
   exact this.1.1.2
 
 theorem no_switch {pc : Nat} {a b : Expr} (hins : progC[pc]? = some (Instr.switch a b)) : False := by
@@ -205,13 +204,10 @@ def ownW (id : Nat) (w : String) (x : Nat) : Prop :=
   (w = "opframe" ∧ ∃ j, j < 16 ∧ x = (id + 1) * 16 + j) ∨
   (w = "opn" ∧ x = id + 1)
 
-/-- CPU `id`'s own switch words. -/
-def swW (id : Nat) (w : String) (x : Nat) : Prop := (w = "cr3" ∨ w = "joined") ∧ x = id
-
 /-- The words CPU `j`'s buffer may hold in state `s`: inside a section
-its own lock words, and at every pc its own switch words. -/
+its own lock words. -/
 def Pend (s : Sys n) (j : Fin n) (w : String) (x : Nat) : Prop :=
-  (Hc (s.cpu j).pc = true ∧ ownW (s.cpu j).id w x) ∨ swW (s.cpu j).id w x
+  Hc (s.cpu j).pc = true ∧ ownW (s.cpu j).id w x
 
 theorem ownW_inj {id id' : Nat} {w : String} {x : Nat} (h : ownW id w x) (h' : ownW id' w x) : id = id' := by
   unfold ownW at h h'
@@ -227,14 +223,6 @@ theorem ownW_inj {id id' : Nat} {w : String} {x : Nat} (h : ownW id w x) (h' : o
   · subst hw; simp at hw'
   · omega
 
-theorem swW_inj {id id' : Nat} {w : String} {x : Nat} (h : swW id w x) (h' : swW id' w x) : id = id' := by
-  unfold swW at h h'; omega
-
-theorem ownW_swW {id id' : Nat} {w : String} {x : Nat} (h : ownW id w x) (h' : swW id' w x) : False := by
-  unfold ownW at h; unfold swW at h'
-  rcases h' with ⟨rfl | rfl, -⟩ <;>
-    rcases h with ⟨hw, -⟩ | ⟨hw, -⟩ | ⟨hw, -⟩ <;> simp at hw
-
 theorem ownW_lock {id : Nat} {w : String} {x : Nat} (h : ownW id w x) : lockW w = true := by
   unfold ownW at h
   rcases h with ⟨hw, -⟩ | ⟨hw, -⟩ | ⟨hw, -⟩
@@ -242,15 +230,8 @@ theorem ownW_lock {id : Nat} {w : String} {x : Nat} (h : ownW id w x) : lockW w 
   · subst hw; rfl
   · subst hw; rfl
 
-theorem swW_switch {id : Nat} {w : String} {x : Nat} (h : swW id w x) : switchW w = true := by
-  unfold swW at h
-  rcases h with ⟨rfl | rfl, -⟩ <;> rfl
-
-theorem pend_prot {s : Sys n} {j : Fin n} {w : String} {x : Nat} (h : Pend s j w x) : protW w = true := by
-  unfold Pend at h; unfold protW
-  rcases h with ⟨-, h⟩ | h
-  · simp [ownW_lock h]
-  · simp [swW_switch h]
+theorem pend_prot {s : Sys n} {j : Fin n} {w : String} {x : Nat} (h : Pend s j w x) : protW w = true :=
+  ownW_lock h.2
 
 /-! ## Facts of the concrete program, through the refinement -/
 
@@ -282,7 +263,7 @@ writes is, in every reachable state, one of its CPU's own: the table
 names the reference, and the SC invariant says what its index is. -/
 theorem acc_own {s : Sys n} (hr : Model.Reach progC (init n) s) (i : Fin n) {ins : Instr} {r : Ref}
     (hins : progC[(s.cpu i).pc]? = some ins) (hrf : ins.ref? = some r) (hp : protW r.name = true) :
-    ownW (s.cpu i).id r.name (r.eval (s.cpu i)) ∨ swW (s.cpu i).id r.name (r.eval (s.cpu i)) := by
+    ownW (s.cpu i).id r.name (r.eval (s.cpu i)) := by
   obtain ⟨p, hmem, hpc1, hpr⟩ := acc_table hins hrf hp
   obtain ⟨s', hr', he⟩ := Reach_refines rmap respects_ok sim_ok phi_zero hr
   have hI := inv_reach hr'
@@ -295,78 +276,72 @@ theorem acc_own {s : Sys n} (hr : Model.Reach progC (init n) s) (i : Fin n) {ins
   have hf : (s.cpu i).l "f" = (s'.cpu i).l "f" := refines_local rmap he i (by decide)
   subst hpr
   simp only [accTable, List.mem_cons, List.mem_nil_iff, or_false] at hmem
-  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp only [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, prmOf, runMax, Ref.at_name, Ref.eval_at,
+  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp only [pteOf, opAt, opnOf, nextOf, prmOf, runMax, Ref.at_name, Ref.eval_at,
       Expr.eval] at hpc1 ⊢
   · -- 23: the map's load
     have hp' : (s'.cpu i).pc = 23 := by rw [← hpc, ← hpc1]
-    left; left
+    left
     refine ⟨by simp, (s'.cpu i).l "i", hk.mapI (by omega), ?_⟩
     rw [he', hid]; exact hk.mapE (by omega)
   · -- 28: the map's permission half
     have hp' : (s'.cpu i).pc = 28 := by rw [← hpc, ← hpc1]
-    left; left
+    left
     refine ⟨by simp, (s'.cpu i).l "i", hk.mapI (by omega), ?_⟩
     rw [he', hid]; exact hk.mapE (by omega)
   · -- 29: the map's store
     have hp' : (s'.cpu i).pc = 29 := by rw [← hpc, ← hpc1]
-    left; left
+    left
     refine ⟨by simp, (s'.cpu i).l "i", hk.mapI (by omega), ?_⟩
     rw [he', hid]; exact hk.mapE (by omega)
   · -- 56: the batch's load
     have hp' : (s'.cpu i).pc = 56 := by rw [← hpc, ← hpc1]
-    left; left
+    left
     refine ⟨by simp, (s'.cpu i).l "i", hk.unI (by omega), ?_⟩
     rw [he', hid]; exact hk.unE (by omega)
   · -- 61: the record slot
     have hp' : (s'.cpu i).pc = 61 := by rw [← hpc, ← hpc1]
-    left; right; left
+    right; left
     refine ⟨rfl, (s'.cpu i).l "i", by have := hk.unI (by omega); omega, ?_⟩
     rw [hS, hi, hid, hk.sp (by omega)]
   · -- 62: the count
     have hp' : (s'.cpu i).pc = 62 := by rw [← hpc, ← hpc1]
-    left; right; right
+    right; right
     refine ⟨rfl, ?_⟩
     rw [hS, hid, hk.sp (by omega)]
   · -- 63: the clear
     have hp' : (s'.cpu i).pc = 63 := by rw [← hpc, ← hpc1]
-    left; left
+    left
     refine ⟨by simp, (s'.cpu i).l "i", hk.unI (by omega), ?_⟩
     rw [he', hid]; exact hk.unE (by omega)
   · -- 64: the link
     have hp' : (s'.cpu i).pc = 64 := by rw [← hpc, ← hpc1]
-    left; left
+    left
     refine ⟨by simp, (s'.cpu i).l "i", hk.unI (by omega), ?_⟩
     rw [hf, hid]; exact hk.unF (by omega)
   · -- 70: the record's clear
     have hp' : (s'.cpu i).pc = 70 := by rw [← hpc, ← hpc1]
-    left; right; right
+    right; right
     refine ⟨rfl, ?_⟩
     rw [hS, hid, hk.sp (by omega)]
-  · -- 80: the join
-    right; exact ⟨by simp, rfl⟩
-  · -- 81: the load
-    right; exact ⟨by simp, rfl⟩
-  · -- 82: the join's clear
-    right; exact ⟨by simp, rfl⟩
-  · -- 114: the protection's load
-    have hp' : (s'.cpu i).pc = 114 := by rw [← hpc, ← hpc1]
-    left; left
+  · -- 170: the protection's load
+    have hp' : (s'.cpu i).pc = 170 := by rw [← hpc, ← hpc1]
+    left
     refine ⟨by simp, 0, by omega, ?_⟩
     rw [he', hid]; exact hk.pE (by omega)
-  · -- 119: the permission's load
-    have hp' : (s'.cpu i).pc = 119 := by rw [← hpc, ← hpc1]
-    left; left
+  · -- 175: the permission's load
+    have hp' : (s'.cpu i).pc = 175 := by rw [← hpc, ← hpc1]
+    left
     refine ⟨by simp, 0, by omega, ?_⟩
     rw [he', hid]; exact hk.pE (by omega)
-  · -- 122: the narrowing's store
-    have hp' : (s'.cpu i).pc = 122 := by rw [← hpc, ← hpc1]
-    left; left
+  · -- 178: the narrowing's store
+    have hp' : (s'.cpu i).pc = 178 := by rw [← hpc, ← hpc1]
+    left
     refine ⟨by simp, 0, by omega, ?_⟩
     rw [he', hid]; exact hk.pE (by omega)
-  · -- 130: the widening's store
-    have hp' : (s'.cpu i).pc = 130 := by rw [← hpc, ← hpc1]
-    left; left
+  · -- 186: the widening's store
+    have hp' : (s'.cpu i).pc = 186 := by rw [← hpc, ← hpc1]
+    left
     refine ⟨by simp, 0, by omega, ?_⟩
     rw [he', hid]; exact hk.pE (by omega)
 
@@ -393,9 +368,7 @@ theorem footprint : Footprint (n := n) progC (fun x => protW x = true) Pend wher
     intro s hr k v ins hins hdr w x hp
     unfold Pend at hp ⊢
     rw [step_id]
-    rcases hp with ⟨hH, ho⟩ | hs
-    · exact Or.inl ⟨step_Hc s k v hins hH hdr, ho⟩
-    · exact Or.inr hs
+    exact ⟨step_Hc s k v hins hp.1 hdr, hp.2⟩
   keepOther := by
     intro s hr k j v hjk w x hp
     unfold Pend at hp ⊢
@@ -403,37 +376,16 @@ theorem footprint : Footprint (n := n) progC (fun x => protW x = true) Pend wher
     exact hp
   stored := by
     intro s hr k v r e hins
-    obtain ⟨hp, hsw⟩ := store_prot hins
+    obtain ⟨hp, hH⟩ := store_prot hins
     unfold Pend
     rw [step_id]
-    rcases acc_own hr k hins rfl hp with ho | hs
-    · left
-      refine ⟨?_, ho⟩
-      rcases hsw with hsw | hH
-      · exfalso
-        have hl := ownW_lock ho
-        simp only [lockW, switchW, Bool.or_eq_true, beq_iff_eq] at hl hsw
-        rcases hsw with h1 | h1 <;> rw [h1] at hl <;> simp at hl
-      · exact step_Hc s k v hins hH rfl
-    · exact Or.inr hs
+    exact ⟨step_Hc s k v hins hH rfl, acc_own hr k hins rfl hp⟩
   apartPend := by
     intro s hr i j hij w x hi hj
-    have hne := ids_ne hr hij
-    unfold Pend at hi hj
-    rcases hi with ⟨-, hi⟩ | hi <;> rcases hj with ⟨-, hj⟩ | hj
-    · exact hne (ownW_inj hi hj)
-    · exact ownW_swW hi hj
-    · exact ownW_swW hj hi
-    · exact hne (swW_inj hi hj)
+    exact ids_ne hr hij (ownW_inj hi.2 hj.2)
   apartAcc := by
     intro s hr i j hij ins r hins hrf hp hj
-    have hne := ids_ne hr hij
-    unfold Pend at hj
-    rcases acc_own hr i hins hrf hp with hi | hi <;> rcases hj with ⟨-, hj⟩ | hj
-    · exact hne (ownW_inj hi hj)
-    · exact ownW_swW hi hj
-    · exact ownW_swW hj hi
-    · exact hne (swW_inj hi hj)
+    exact ids_ne hr hij (ownW_inj (acc_own hr i hins hrf hp) hj.2)
 
 /-! ## The theorems under TSO -/
 
@@ -446,18 +398,18 @@ theorem space_tso (h : ReachT progC (initT n) T) :
     Model.Reach progC (init n) T.view ∧ BufIn Pend T :=
   drf_tso_foot footprint h
 
-/-- A CPU outside the sections has nothing buffered but its own switch
-words: after the release, and before the next acquire, every store to
-an entry, a permission, a record or a link is in memory. -/
+/-- A CPU outside the sections has nothing buffered: after the
+release, and before the next acquire, every store to an entry, a
+permission, a record or a link is in memory. -/
 theorem space_buffers_tso (h : ReachT progC (initT n) T) (j : Fin n) (hj : Hc (T.cpu j).pc = false) :
-    ∀ e ∈ T.buf j, switchW e.1 = true ∧ e.2.1 = (T.cpu j).id := by
-  intro e he
-  have hp := (space_tso h).2 j e he
-  unfold Pend at hp
-  simp only [SysT.view_cpu] at hp
-  rcases hp with ⟨hH, -⟩ | hs
-  · simp [hj] at hH
-  · exact ⟨swW_switch hs, hs.2⟩
+    T.buf j = [] := by
+  cases hb : T.buf j with
+  | nil => rfl
+  | cons e t =>
+    have hp := (space_tso h).2 j e (by rw [hb]; exact List.mem_cons_self)
+    unfold Pend at hp
+    simp only [SysT.view_cpu] at hp
+    simp [hj] at hp
 
 /-- No two CPUs are in a section of one lock, under TSO. -/
 theorem space_mutex_tso (h : ReachT progC (initT n) T) (i j : Fin n)
@@ -498,7 +450,7 @@ theorem space_owner_tso (h : ReachT progC (initT n) T) (i : Fin n) (hi : Hc (T.c
     intro j e he' ⟨h1, _⟩
     have := pend_prot (hb j e he')
     rw [h1] at this
-    simp [protW, lockW, switchW] at this
+    simp [protW, lockW] at this
   rw [← hagree, VM.Space.refines_word he (w := "owner") (by decide), hl, hid]
   have hh := holds_of_Hc he i (by simpa using hi)
   rw [hk.lS (by unfold holdsL at hh; omega)]
@@ -527,9 +479,9 @@ theorem unmap_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu 
   exact ⟨st, hst, unmap_clean_c hst k hp⟩
 
 /-- `destroy_clean_c` under TSO: a CPU that has freed its space's user
-half (concrete pc 248) finds the root, the table and every frame of
+half (concrete pc 267) finds the root, the table and every frame of
 its run in no TLB and in no table, no flush having been done. -/
-theorem destroy_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 248) :
+theorem destroy_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 267) :
     ∃ st : St KPage Nat (Fin n), CReachC T.view st ∧
       ((∀ c p, ¬ st.tlb c p (.uroot ((T.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.uroot ((T.cpu k).id + 1)))) ∧
       ((∀ c p, ¬ st.tlb c p (.utab ((T.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((T.cpu k).id + 1)))) ∧
@@ -539,11 +491,11 @@ theorem destroy_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cp
   exact ⟨st, hst, destroy_clean_c hst k hp⟩
 
 /-- `narrow_clean_c` under TSO: a CPU whose narrowing is done (concrete
-pc 339) finds the table holding the page's frame with the narrowed
+pc 395) finds the table holding the page's frame with the narrowed
 permission, read-only or none, and no CPU that owns a path through the
 space's user half holds a pair for the page with a right that
 permission lacks (for none, no pair at all). -/
-theorem narrow_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 339) :
+theorem narrow_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 395) :
     ∃ st : St KPage Nat (Fin n), CReachC T.view st ∧
       st.mem (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = some (.frame (pg (T.cpu k).id 0)) ∧
       (st.perm (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = Perm.ro ∨

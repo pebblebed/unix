@@ -1,5 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import vm.space_step_tac
+import vm.space_thr
 
 /-!
 # vm/space_step_d.lean
@@ -49,7 +49,7 @@ theorem inv_step_d (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 63 ≤ (
   · sp_local hp   -- pc 79
   · exact Inv.switch k v h (Or.inl hp)   -- pc 80
   · exact Inv.switch k v h (Or.inr (Or.inl hp))   -- pc 81
-  · exact Inv.switch k v h (Or.inr (Or.inr hp))   -- pc 82
+  · exact Inv.switch k v h (Or.inr (Or.inr (Or.inl hp)))   -- pc 82
   · sp_local hp   -- pc 83
   · omega
 

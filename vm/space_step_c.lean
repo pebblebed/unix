@@ -1,5 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import vm.space_step_tac
+import vm.space_thr
 
 /-!
 # vm/space_step_c.lean

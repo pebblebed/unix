@@ -11670,6 +11670,99 @@ the maximum, so 6924 at four CPUs should stand, to be checked.
 The axiom lines to change are named in v7b's paragraph, "TRUSTED".
 (v7c2, larger model; v7c's steps 3 and 4, on the owner's word of
 2026-11-16; taken, 2026-11-16)
+v7c2, STEP 3 DONE, 2026-11-16: vm/space.lean's test evicts before
+it destroys, and `destroy_step`'s precondition is the wait's exit.
+One commit, every dependent proof in it (its hash is in the line
+after this record); no emitted C changed (space_vm.c matches
+space.lean as before) and no trusted C.
+WHAT IS IN.
+  the test   CPU c still makes space c + 1 and alone maps, unmaps and
+    protects it. New rounds, after pc 83 so that pcs 0 to 83 keep
+    their numbers: lend (the owner hands its space's thread, `own[S]`
+    from 0, to a CPU below MAX_CPUS), attach (a CPU with no thread
+    takes one lent to it), the switch to the space of the thread it
+    has or to the kernel space, detach (the thread is nobody's; the
+    root stays loaded, the lazy root), leave (the handler and the
+    acknowledgement as the target's own round), and the destroy: the
+    owner, with the kernel space loaded and no thread, takes its
+    space's thread for good, pushes `owe` to every CPU whose root
+    word names the space, waits until none owes, destroys, halts.
+    192 instructions where 136 were: the destroy's 85 to 98 are 104
+    to 117, the protection's 99 to 135 are 155 to 191.
+  the invariant   `cr3Val` (a CPU's loaded space is the kernel's or
+    its own) is gone, with `tVal` and `tOwn`. In their place: a
+    thread held names its holder (`holdO`, `tHoldO`); from the take
+    the space's thread is its destroyer's (`ownD`); every eviction
+    against every CPU (`Inv.ev`: a CPU with the space loaded has not
+    been read yet or owes); the wait has seen `owe` zero below its
+    counter (`wtA`, `wtB`, `wtC`); past its handler a target has not
+    the request's space loaded (`postL`). `destroy_step` (space_sim)
+    takes the empty set from `ev` and `wtC`, and "no CPU is joining"
+    from `ownD` against the joiner's `tHoldO`. `join_step`'s target
+    exists by `Inv.live_held`: a thread is lent by its space's owner
+    after the create and a destroyer keeps the thread it took.
+  the modules   vm/space.lean (the program, the invariant, the
+    closers, the old special steps, the switch), vm/space_thr.lean
+    (new: the take, the eviction's read, branch and push, the wait's
+    exits, the lend, the detach, the handler's read, the
+    acknowledgement), vm/space_step_a to _h (eight windows where six
+    were; _g and _h new), space_step, space_sim, space_tso,
+    space_walk_tso; vm/space_step_tac.lean deleted, its rule now the
+    module's own. vm/space_token_sim.py: the new rounds on
+    executions with the clauses checked, 20 000 runs PASS, and four
+    mutants (no token, no push, no wait, a handler that does not
+    leave) each reaching the destroy's own failure.
+WHAT CHANGED FROM v7c's "a way", and why.
+(a) The thread is lent by the space's owner, not taken by a
+    compare-and-swap from zero by whoever wants it: memory starts
+    zeroed, so "free" at zero let a CPU attach to a space not yet
+    made, and `join` asks that its target exist. A store at the
+    create would have moved every pc from 5.
+(b) The switch's three ghost stores are exchanges. Under x86-TSO a
+    plain store may wait in its CPU's buffer, and the eviction reads
+    every CPU's root word; space_tso's footprint check refused the
+    read, rightly. The HAL writes the membership with locked
+    instructions and MOV CR3 drains, so the exchange is the
+    machine's. space_tso lost its switch words (`swW`, `switchW`):
+    a CPU outside a lock's section has an empty buffer
+    (`space_buffers_tso` says so now), and space_walk_tso's windows
+    shrank to the sections' own (no load of `current` is in one).
+    `own` and `owe` are written by exchanges and compare-and-swaps
+    alone, for the same reason.
+(c) The eviction reads `cr3[t]` only, not `joined[t]`: a CPU joining
+    S and not yet loaded holds S's thread, which is the destroyer's.
+(d) No hypothesis n <= MAX_CPUS (vm/space_switch_thm.lean has one):
+    the test lends a thread to a CPU below MAX_CPUS only and guards
+    the attach and the leave, so a CPU beyond the masks loads the
+    kernel space alone and the theorems are of every n as before.
+(e) The eviction's counter is `tc`: the adaptive lock's real body
+    has a private local `t`, and sim_ok (the C program against the
+    proved one) was false until the two were told apart.
+(f) The closer tries the unchanged clause before any arithmetic
+    (`sp_fast`). With 110 clauses where 83 were, the protection's
+    window passed 6 GB: `omega` on a clause it cannot prove fails
+    only after every case of every disjunction in the context (pc
+    184 alone: 42 s and 2.6 GB; with the clause tried first, 5 s
+    and 0.6 GB).
+THE REBUILD (each module alone, two threads, a four-core cloud
+container, seconds): space 37, space_thr 11, the eight windows 28,
+23, 19, 19, 41, 48, 28, 28, space_step 1, space_sim 107, space_tso
+13, space_walk_tso 12: about 415 in all, less than the six windows
+alone took before (HACKING.md's 969 before the cut, 88 after).
+PROVED, in one sentence: on every run of the test, when a destroyer
+reaches the half's free, no CPU has the space loaded or is joining
+it, though any CPU may have loaded it before; so `destroy_clean_c`
+and the two headlines beside it are of a program whose spaces are
+loaded lazily by other CPUs and evicted.
+STILL TRUSTED OR ASSUMED, of this module's eviction: it is the
+test's, the cross-call as `owe` and a handler as its target's own
+round (that a handler never lands inside a switch is
+space_switch_thm's theorem of the real text, not this module's: a
+switch is one `load` here); one thread a space; the mask's read as
+the read of each CPU's root word.
+LEFT of step 3: model/Cut.lean's head still names
+vm/space_step_tac.lean as an example (a comment; an edit there
+rebuilds every family, so it was not made).
 (v6b, smaller model; the owner's ruling (2), after v6a; taken,
 2026-11-15) The wiring,
 as v6a's "What the next grain needs" has it: the two instances made

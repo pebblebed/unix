@@ -719,9 +719,9 @@ their lines here say: "Slow step theorems", below):
                                        in four pc windows, the simulation)
     vm/space                     75   (the same shape over a space's user
                                        half, with the switch steps and
-                                       the create and destroy; the six
+                                       the create and destroy; the eight
                                        windows are vm/space_step_a to
-                                       _f, modules lake builds side by
+                                       _h, modules lake builds side by
                                        side, joined in vm/space_step)
     vm/tlb                       <1   (abstract machine, no decide)
     vm/kva_region_list, _inv,
@@ -1514,7 +1514,7 @@ dropped, one in force its plain fact), then `constructor`, then the same
 `simp only` on each goal alone with its antecedent introduced (a clause
 out of force at the new pc is closed there). `cut_clauses2` introduces
 two antecedents; `cut_simp` is the `simp only` for a closer with its own
-shape (vm/space_step_tac.lean: `try cut` on the goal, `intros`, then
+shape (vm/space.lean's `sp_ok`: `try cut` on the goal, `intros`, then
 `first | omega | assumption | ...`). The cases of the step theorem do
 not change.
 
@@ -1533,7 +1533,8 @@ since each goal still visits every surviving clause.
 Traps. `simp only [hp, ...] at *` rewrites `hp` itself to `True`: the
 name stays and is useless, so the goal's pc must come from the new
 record (it does, after `step_simp`), not from `hp`. A closer in a module
-that must not be edited (vm/space.lean), or under much else, is replaced
+that must not be edited, or under much else (vm/space.lean's was, from
+vm/space_step_tac.lean, until v7c2 edited the module), is replaced
 from the step module by a new rule for the same syntax, `macro_rules |
 `(tactic| sp_ok $hp:ident) => ...`: the later rule is tried first, so
 every macro built on the closer takes it and no case is renamed. If two

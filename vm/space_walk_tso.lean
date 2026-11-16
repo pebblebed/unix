@@ -24,12 +24,13 @@ fill reads the machine's tables.
 
 What the lag theorem asks and the footprint theorem did not: a plain
 load made with stores pending is of a word no other CPU writes, by
-any instruction. Eight loads are inside the windows `Ww`. Four are of
-an entry or a permission of the CPU's own pages, under its lock
-(`acc_own`). Four are of `current[me]`, the adaptive lock's read of
-the running thread, made with the switch's ghost stores of `cr3` and
-`joined` pending: the CPU's own word, written once, at pc 0, by its
-own CPU (`cur_write`).
+any instruction. One load is inside the windows `Ww`: the batch's,
+of an entry of the CPU's own pages, under its lock (`acc_own`). The
+check also admits a load of `current[me]`, the adaptive lock's read
+of the running thread, the CPU's own word, written once, at pc 0, by
+its own CPU; four were in the windows while the switch's ghost words
+were plain stores, and none is since they are exchanges (PLAN.md,
+v7c2).
 
 ## What is proved
 
@@ -43,23 +44,21 @@ time.
   buffers undrained.
 * `treach_step`, `treach_flush`: the trace is never stuck.
 * `sync`: a CPU outside the windows a run can be in (`Wd`) is not
-  lagging. The static windows hold more: a `br tt` falls through, and
-  the closure the lag theorem wants counts its other target; so the
-  destroy's pc 248 is in `Ww` though no run reaches it with a store
-  pending (`run_dyn`).
-* `unmap_clean_walk` (pc 194), `destroy_clean_walk` (248),
-  `narrow_clean_walk` (339): vm/space_sim.lean's three theorems with
+  lagging. (The static windows `Ww` could hold more, a `br tt` falls
+  through and the closure the lag theorem wants counts its other
+  target; with the switch's words exchanged the two sets are the
+  same.)
+* `unmap_clean_walk` (pc 194), `destroy_clean_walk` (267),
+  `narrow_clean_walk` (395): vm/space_sim.lean's three theorems with
   the walker reading what the hardware reads.
 
 ## What is assumed of the hardware
 
 arch/x86_64/INVARIANTS.md, "Page walks and the store buffer", the
 three lines vm/kva_walk_tso.lean lists, each marked as checked or
-not. One thing more is the model's own: the switch's `cr3` is a
-ghost word stored plainly, so in this trace the machine changes
-space when that store leaves the buffer. The processor's MOV to CR3
-is serializing; the model allows it later, which is more behaviours,
-not fewer.
+not. The switch's `cr3` is an exchange in the model, which drains
+the buffer as the processor's MOV to CR3 does: in this trace the
+machine changes space at the instruction.
 -/
 
 set_option warningAsError true
@@ -75,17 +74,14 @@ variable {n : Nat}
 /-- The windows: closed under every successor of a non-draining
 instruction, from the plain stores. -/
 def Ww (pc : Nat) : Bool :=
-  decide ((5 ≤ pc ∧ pc ≤ 17) ∨ (52 ≤ pc ∧ pc ≤ 60) ∨ (94 ≤ pc ∧ pc ≤ 108) ∨ (143 ≤ pc ∧ pc ≤ 159) ∨
-          pc = 161 ∨ pc = 162 ∨ (196 ≤ pc ∧ pc ≤ 211) ∨ (246 ≤ pc ∧ pc ≤ 248) ∨
-          (282 ≤ pc ∧ pc ≤ 291) ∨ (326 ≤ pc ∧ pc ≤ 336) ∨ (341 ≤ pc ∧ pc ≤ 345) ∨
-          (378 ≤ pc ∧ pc ≤ 380))
+  decide ((58 ≤ pc ∧ pc ≤ 60) ∨ (145 ≤ pc ∧ pc ≤ 159) ∨ pc = 161 ∨ pc = 162 ∨ pc = 391 ∨ pc = 392 ∨
+          (399 ≤ pc ∧ pc ≤ 401))
 
 /-- The pcs a run from a plain store can be at before it drains: the
 same closure with a `br tt` falling through. -/
 def Wd (pc : Nat) : Bool :=
-  decide ((5 ≤ pc ∧ pc ≤ 17) ∨ (58 ≤ pc ∧ pc ≤ 60) ∨ (94 ≤ pc ∧ pc ≤ 108) ∨ (145 ≤ pc ∧ pc ≤ 159) ∨
-          pc = 161 ∨ pc = 162 ∨ (196 ≤ pc ∧ pc ≤ 211) ∨ (282 ≤ pc ∧ pc ≤ 291) ∨ pc = 335 ∨
-          pc = 336 ∨ (343 ≤ pc ∧ pc ≤ 345) ∨ (378 ≤ pc ∧ pc ≤ 380))
+  decide ((58 ≤ pc ∧ pc ≤ 60) ∨ (145 ≤ pc ∧ pc ≤ 159) ∨ pc = 161 ∨ pc = 162 ∨ pc = 391 ∨ pc = 392 ∨
+          (399 ≤ pc ∧ pc ≤ 401))
 
 set_option maxRecDepth 100000 in
 theorem windows_check : Switch.windowsCheck progC Ww = true := by decide +kernel
@@ -108,7 +104,7 @@ def dynNext (ins : Instr) (pc : Nat) : List Nat :=
 /-- Where `me` is the CPU's index (vm/space.lean, `CpuOK.me`), by
 abstract pc. -/
 def meB (p : Nat) : Bool :=
-  decide ((15 ≤ p ∧ p ≤ 32) ∨ (45 ≤ p ∧ p ≤ 73) ∨ (87 ≤ p ∧ p ≤ 98) ∨ (106 ≤ p ∧ p ≤ 133))
+  decide ((15 ≤ p ∧ p ≤ 32) ∨ (45 ≤ p ∧ p ≤ 73) ∨ (106 ≤ p ∧ p ≤ 117) ∨ (162 ≤ p ∧ p ≤ 189))
 
 /-- Per instruction: a plain load in a window is of a protected word
 or of `current[me]` where `me` is the CPU's index; the one write of
@@ -140,10 +136,10 @@ theorem wkey (pc : Nat) (ins : Instr) (hins : progC[pc]? = some ins) : walkCheck
 
 /-! ## The stable set -/
 
-/-- What a CPU may plainly load before it drains: its own lock words,
-its own switch words, and its own `current`. -/
+/-- What a CPU may plainly load before it drains: its own lock words
+and its own `current`. -/
 def Stab (s : Sys n) (j : Fin n) (w : String) (x : Nat) : Prop :=
-  ownW (s.cpu j).id w x ∨ swW (s.cpu j).id w x ∨ (w = "current" ∧ x = (s.cpu j).id)
+  ownW (s.cpu j).id w x ∨ (w = "current" ∧ x = (s.cpu j).id)
 
 theorem stable : Switch.Stable (n := n) progC (fun pc => Ww pc = true) Stab (fun _ _ _ => False) :=
   Switch.Stable.of_noCtx no_ctx
@@ -153,10 +149,8 @@ theorem stable : Switch.Stable (n := n) progC (fun pc => Ww pc = true) Stab (fun
       simp only [walkCheck, hW, Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.or_eq_true,
         beq_iff_eq] at h
       rcases h.1.1.1 with hp | ⟨rfl, hme⟩
-      · rcases acc_own hr k hins rfl hp with h1 | h1
-        · exact Or.inl h1
-        · exact Or.inr (Or.inl h1)
-      · refine Or.inr (Or.inr ⟨rfl, ?_⟩)
+      · exact Or.inl (acc_own hr k hins rfl hp)
+      · refine Or.inr ⟨rfl, ?_⟩
         obtain ⟨s', hr', he⟩ := Reach_refines rmap respects_ok sim_ok phi_zero hr
         have hk := (inv_reach hr').cpu k
         have hl : (s.cpu k).l "me" = (s'.cpu k).l "me" := refines_local rmap he k (by decide)
@@ -178,15 +172,9 @@ theorem stable : Switch.Stable (n := n) progC (fun pc => Ww pc = true) Stab (fun
     (by
       intro s hr i j hij ins r hins hrf hst
       have hne := ids_ne hr hij
-      rcases hst with hj | hj | ⟨hw, hx⟩
+      rcases hst with hj | ⟨hw, hx⟩
       · have hp : protW r.name = true := by simp [protW, ownW_lock hj]
-        rcases acc_own hr i hins (Instr.wref_ref hrf) hp with hi | hi
-        · exact hne (ownW_inj hi hj)
-        · exact ownW_swW hj hi
-      · have hp : protW r.name = true := by simp [protW, swW_switch hj]
-        rcases acc_own hr i hins (Instr.wref_ref hrf) hp with hi | hi
-        · exact ownW_swW hi hj
-        · exact hne (swW_inj hi hj)
+        exact hne (ownW_inj (acc_own hr i hins (Instr.wref_ref hrf) hp) hj)
       · have h := wkey _ _ hins
         simp only [walkCheck, hrf, hw, beq_self_eq_true, Bool.not_true, Bool.false_or,
           Bool.and_eq_true, beq_iff_eq] at h
@@ -335,7 +323,7 @@ theorem sync {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} (h : TReach T 
     rw [hk] at this; cases this
 
 /-- The three headline pcs are outside. -/
-theorem sync_pcs : Wd 194 = false ∧ Wd 248 = false ∧ Wd 339 = false := by decide
+theorem sync_pcs : Wd 194 = false ∧ Wd 267 = false ∧ Wd 395 = false := by decide
 
 /-- The machine's tables are memory's, the buffers undrained: they are
 `memOf` of the lagging state, whose memory is `T.g`. -/
@@ -363,10 +351,10 @@ theorem unmap_clean_walk {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} (h
   exact unmap_clean_c hC k hp
 
 /-- `destroy_clean_c` with the walker reading memory: when the destroy
-has freed its space's user half (pc 248), the root, the table and
+has freed its space's user half (pc 267), the root, the table and
 every frame of the run are in no TLB and in no table. -/
 theorem destroy_clean_walk {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} (h : TReach T s st)
-    (k : Fin n) (hp : (T.cpu k).pc = 248) :
+    (k : Fin n) (hp : (T.cpu k).pc = 267) :
     ((∀ c p, ¬ st.tlb c p (.uroot ((T.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.uroot ((T.cpu k).id + 1)))) ∧
     ((∀ c p, ¬ st.tlb c p (.utab ((T.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((T.cpu k).id + 1)))) ∧
     ∀ j, j < 4 →
@@ -377,11 +365,11 @@ theorem destroy_clean_walk {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} 
   exact destroy_clean_c hC k hp
 
 /-- `narrow_clean_c` with the walker reading memory: when the
-narrowing is done (pc 339), the table holds the page's frame with the
+narrowing is done (pc 395), the table holds the page's frame with the
 narrowed permission, and no CPU that owns a path through the space
 holds a pair for the page with a right that permission lacks. -/
 theorem narrow_clean_walk {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} (h : TReach T s st)
-    (k : Fin n) (hp : (T.cpu k).pc = 339) :
+    (k : Fin n) (hp : (T.cpu k).pc = 395) :
     st.mem (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = some (.frame (pg (T.cpu k).id 0)) ∧
     (st.perm (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = Perm.ro ∨
      st.perm (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = Perm.none) ∧
