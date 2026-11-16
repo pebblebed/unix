@@ -6440,6 +6440,176 @@ static program (22 pages mapped), one more a 2 MB span it maps in,
 and are all freed at its exit; before m3 a process also kept every
 table its lookups had made.
 (m4, smaller model; cut 2026-11-16 on m3's finding; taken, 2026-11-16)
+m4 done, 2026-11-16 (4a719d5, and the commit after it for this
+paragraph; its gate below). A user program that
+holds every frame no longer panics the kernel: the boot exercise's
+busy threads skip a round they cannot have, and clone takes its
+thread's start block before it makes anything. No Lean touched,
+no theorem changed; the LIMIT's files untouched and not needed.
+Reproduction (main at 6ef7598, -m 128M, four CPUs). The smallest
+program, as init: mmap read-write and untouched, chunks of 1 MB
+halving to a page, each until refused (frames taken at the call,
+n1b), then sleep. It holds 29247 pages in 510 to 690 ms, and the
+kernel panics "frame_alloc: out of frames" (start.c's frame_round,
+a busy thread's) within 100 ms of the last refusal: three boots of
+three, once before the program's own line was out. m3's way gets
+there too (29349 rounds); this one needs no page table a round.
+The audit. Every caller of frame_alloc, kmalloc (slab_alloc),
+kstack_alloc, kva_alloc, slot_arena_alloc, space_create,
+thread_alloc and thread_new in the tree, read; lines as of the
+commit. "User" is a user program that holds memory or places;
+"boot" is before init exists (vmtest's selftests all precede
+proc_start_init).
+  site                     takes        who fails it  on failure
+  start.c:99-100           a frame, an  user          panic; now
+   frame_round (busy        object                     skips the
+   threads A to F)                                     round, said
+                                                       once: MENDED
+  sched.c:191, from        a start      user          panic under
+   proc.c:411 (clone's      block (slab)               proc_lock;
+   start block; was                                    now ENOMEM
+   thread_create_user_                                 before any
+   frame_in's kmalloc)                                 resource:
+                                                       MENDED
+  start.c:881 spawner      a record, a  user          skips (X13)
+   (thread_create_try)      unit
+  thread_alloc.c:91 ->     two objects, user          NULL, all
+   thread_alloc_unit.c:     a stack, two               given back;
+   78-82 thread_unit_new    frames                     clone EAGAIN
+  kstack.c:99,105          a slot, the  user (via a   NULL, undone
+   stack_make               pages        unit)
+  space.c:25,28            an object,   user          NULL; exec,
+   space_create             a root                     fork ENOMEM
+  space.c:119,314          tables       user          false; ENOMEM
+   space_reserve, fork_page                            (m3)
+  space.c:197 space_fault  a frame      user          false: SIGSEGV
+   (copy-on-write)                                     (Linux: OOM
+                                                       killer); m5's
+  mmu.c:266,294            tables       user callers  reserve first
+   mmu_upte_make, mmu_upte               reserve; the  (m3); panic
+                                         rest boot     for the rest
+  mmu.c:154 table_below    a table      boot (both    panic: right
+   (kernel area)                         stretches'
+                                         tables made
+                                         at boot, m3)
+  kva_region.c (kva_alloc) a record     never, by     dead panic
+                                         proof (c20)
+  slot arenas (kstack,     a slot       user          SLOT_NONE
+   fd tables)
+  proc.c:175,197,206       three        user          NULL; ENOMEM
+   proc_new                 objects
+  exec.c:186,219,285,398   frames, a    user          ENOMEM
+                            space
+  sys.c:437-459,688        frames,      user          ENOMEM (m1,
+   (brk, mmap, mprotect,    tables                     m3); m5's file
+   MAP_FIXED, madvise)
+  fd_alloc.c:92,98         a slot, the  user          NULL; clone
+   fdtable_new              pages                      ENOMEM
+  fscontext_alloc.c:17,    objects      user          NULL; ENOMEM
+   vfs.c:76 file_new,                                  (open, pipe,
+   vfs.c:271 mount_alloc                               epoll, mount)
+  pipe_alloc.c:80,85,      objects, a   user          ENOMEM
+   epoll_alloc.c:52,57,     frame each
+   eventfd_alloc.c:73
+  rw.c:129 (emitted, the   a frame      user          ENOMEM; vfs.c's
+   pipe write's stage)                                 panic on no
+                                                       frame is never
+                                                       reached
+  fuse_glue.c:179,184,336  objects, a   user          NULL; ENOMEM
+   (an open of /dev/fuse;   thread
+   the test's sender)
+  slab.c:55 (emitted, a    a frame      user          0 to its
+   class's grow)                                       caller
+  sched.c:111,180,183      a record, a  boot (X13's   panic: right
+   (thread_new and          block        list; the
+   thread_create_user_                   late-AP
+   frame)                                caveat)
+  start.c's selftests      all kinds    boot          panic: right
+   (mem, region, arena,
+   stack, space, user,
+   ring3, run, vmtest)
+  thread_alloc_unit.c:117, units,       boot          panic: right
+   kstack.c:119,131,        stretches,
+   fd_alloc.c:65,           tables, the
+   calls.c:54, mmu.c's      bare table,
+   kva tables, ioapic.c:51, the IOAPIC's
+   virtio_pci.c:99,         page, BARs,
+   virtq_glue.c:41,47,      queues, the
+   initramfs.c:57,208,      archive's
+   proc.c:1213,1219,1206    nodes, init
+   (init and its exec)
+The services that must not fail for memory, and whether each
+allocates on its path: the interrupt threads (each CPU's timer,
+serial, keyboard, net) allocate nothing (callouts live in their
+owners' records, the terminal's ring is static, the virtqueues'
+buffers are made at init and offered again); the reaper
+(thread_reap, thread_free) nothing; a signal's delivery nothing in
+the kernel, the frame being pushed on the user stack, so a stack
+page that needs a frame (copy-on-write, or demand-zero once m5 is
+in) and gets none fails the push and the signal is SIGSEGV, fatal
+(Linux: the OOM killer), the space_fault row; exit (proc_thread_exit,
+thread_exit, space_put, fdtable_put, fscontext_put) nothing, and
+gives everything back: its one write to user memory, the
+clear_child_tid word, may fault for a frame and is then skipped, its
+answer unread, as Linux ignores it. wait4's free of a zombie takes
+nothing. So no reserve is needed today: no row that must not fail
+allocates. A reserve of frames for the kernel's own needs would be
+wanted by a service that allocates on such a path (a work queue, a
+per-device thread at hot-plug, a late AP's timer thread: X13's
+list, the same question as the owner's on thread places), and its
+size is that service's worst case, a handful of frames a CPU; none
+exists, so no grain is cut. Recommendation: none until one does,
+and then one reserve for frames and places together.
+Of the 24 rows, 19 a user can reach; 2 were wrong, both mended,
+and one is m5's (space_fault: a kill, not a panic).
+The proved programs' callers (slab.c, rw.c, fd.c, fscontext.c,
+vnode.c, thread_alloc.c, all emitted) each test the answer and give
+it back: no statement is missing. The LIMIT's files allocate
+nothing (space_put, space_evict, space_switch, the exit path).
+Forced (step 3). A scratch injector, never committed: frame_alloc
+and slab_alloc fail every n-th call, and the start block every m-th,
+armed when init's first exec is done (armed before it, init's own
+exec answers ENOMEM and proc.c:1206 panics: a boot row). Before the
+mend: every 50th frame, "panic: frame_alloc: out of frames" in 3 s;
+every 50th object, "panic: kmalloc: out of memory"; every 3rd start
+block under t_thread, "panic: thread_create_user: out of memory" in
+1 s; and with every 61st frame and object and 5th block, six
+programs of six (t_thread, t_file, t_exec, t_cow, t_hold, sh) panic,
+at one of the three. After the mend: 21 programs (test/diff's but
+t_abi, t_musl, t_tty, t_bigroexec and the Go pair; and t_hold) as
+init under every 7th frame, 7th object and 2nd block, and under
+every 61st and 5th, each 12 s: 42 boots, no panic, trap or halt,
+every one with the busy rounds' skip said and their lines going on;
+the programs fail their own checks as the errors come. Under real
+exhaustion: t_hold; the busy round's skip in every boot; the 50
+processes asked for at the top all refused ENOMEM, by the fork's
+descriptor table before the start block, so the second row was
+reached by the injector only.
+The mend. arch/x86_64/boot/start.c: frame_round takes the frame and
+then the object, gives back what it had and returns when either is
+not had, the first such round reported once; "reports" beside
+"init=" keeps the exercise's reports on (the judge's). scheduler/
+sched.c and sched.h: thread_user_start_new and
+thread_user_start_free; thread_create_user_frame_in takes the block
+and allocates nothing; thread_create_user_frame (boot only) panics
+on a block not had, as on a record. proc/proc.c: clone takes the
+block after the record, ENOMEM with the record given back, and
+gives both back on every later failure. Axiom lines corrected:
+arch/x86_64/INVARIANTS.md (sched.c's creators and clone's order;
+start.c's busy threads, new), proc/INVARIANTS.md ("Clone is all-or-
+nothing"). HACKING.md: a holder of every frame must not need one
+after (copy-on-write, .bss), and "reports".
+The judge: test/boot/run.sh, "init=/bin/t_hold reports"
+(user/t_hold.c). Holders, each vfork and exec of the image, map
+untouched until refused and then make epoll instances until refused
+(a frame each, so it holds with anonymous memory demand-zero too);
+the one refused for memory takes back what comes free every 10 ms
+for two seconds, while the parent asks for 50 new processes. Checked:
+every frame taken, a busy round skipped, the processes made or
+refused, every holder exited, three busy rounds and a spawner round
+after the release, /bin/hello run (exit 7), no panic, trap or halt.
+It adds about 10 s to the boot test. Before the mend it fails at
+the panic.
 (m5, larger model; cut 2026-11-16 on n1f2's finding; taken, 2026-11-16)
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
