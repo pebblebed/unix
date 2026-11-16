@@ -7673,7 +7673,7 @@ region's were); a descriptor table that grows is c26's.
 A descriptor table that starts small and grows when a descriptor
 beyond it is needed, to the 1024 RLIMIT_NOFILE reports, so that a
 process with a handful of files does not hold three mapped frames.
-IN PART, 2026-11-16, first landing: the judge, the design,
+IN PART, 2026-11-16, first landing (23cce1d): the judge, the design,
 and the proved program's text with its invariant, checked on
 executions. The kernel's table is as it was: files/fd.c is still
 files/fd.lean's text and its theorems are of that text; nothing
