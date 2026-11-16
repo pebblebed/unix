@@ -9741,6 +9741,8 @@ with no warning and 75 "matches" lines, test/boot/run.sh PASS and
 test/diff/run.sh PASS, each on a first run. The surviving
 simulators run without the deleted ones: whole3_d_sim.py 33 s and
 whole3_rq_sim.py 465 s, every check held.
+(sp1, smaller model; cut 2026-11-16 on X12b's and m5b's observations:
+a placement survey; taken, 2026-11-16)
 (X12c, larger model; taken, 2026-11-15; done the same day; the same
 order, second half;
 after X12b, or beside it when a larger-model slot is free) The
