@@ -9833,6 +9833,101 @@ in 69. After the rebase onto fa4f9c4 (no kernel C and nothing under
 model/ incoming): the four modules built by name, fuse.c matched.
 Commits: e383385 (taken), 8156a1f (the landing).
 (u1c2, smaller model; cut 2026-11-16 as what u1c left; taken, 2026-11-16)
+u1c2 DONE, 2026-11-16 (e2bf1de; its gate on the tree it landed on:
+make with no warning and 73 "matches" lines, dispatch.c's among
+them; the boot test PASS three times of three, 162 checks; the
+differential test PASS, 27 lines agree). A message device says how
+large its messages may be, and the dispatcher's gather honours it.
+The constants. FUSE_IO_MAX, 4096 (files/fuse.h): the most payload
+the kernel asks a daemon for, one page: a READ's size and a
+READDIR's (Linux's plain READDIR buffer, a page), the max_readahead
+INIT offers and the max_write it keeps (BIG_WRITES and MAX_PAGES
+refused, the survey's (2): the daemon's 131072 cut to 4096, Linux's
+own cut without them), so READ requests and max_write agree, both a
+page; u1e asks no more. FUSE_REPLY_MAX = 16 + FUSE_IO_MAX = 4112,
+/dev/fuse's message size; RECORD_MSG_MAX = 4112 (syscall/syscall.h,
+the dispatcher's `recordMsgMax`), the largest any device declares,
+FUSE_REPLY_MAX == RECORD_MSG_MAX by a static assert. /dev/net0's
+stays NET_FRAME_MAX, 1514. A writev longer than the device's size
+is refused by the device's own answer, msg_toolong: EMSGSIZE for a
+frame (as before, t_net's lines unchanged), EINVAL for a FUSE reply
+(Linux's answer to a reply longer than its request's; Linux also
+ends that request EIO, this kernel leaves it awaiting, its header
+not yet read: ABI.md says so). The read side: FUSE_REQUEST_MAX =
+40 + FUSE_ARG_MAX = 2088, the most bytes of a request, staged in
+the exec buffer's pack and scattered by readv as before; no request
+can be larger today, so readv needed nothing. WRITE's request (40 +
+40 + up to 4096) will be larger: u1f raises FUSE_ARG_MAX and the
+stage then (a frame for the read, as here for the write).
+How a device says it. files/vfs.h's file_ops: msg_max (1 to
+RECORD_MSG_MAX), msg_toolong, and write_msg(f, m) for a message
+staged in frames (struct record_msg, its parts a frame each;
+record_msg_copy). sys_fd_record (files/netdev_glue.c) now answers
+0, or the room of the stage it took for the call, or ERR(ENOMEM):
+the pack's RECORD_SCRATCH (2048) bytes when msg_max or the call's
+iovecs' sum (read once from the saved frame, a hint) is no more
+than that or the sum is over msg_max; else msg_max bytes in
+ceil(msg_max / FRAME_SIZE) = 2 frames (FRAME_OWNER_STAGE). So only
+a reply over 2048 bytes takes frames; a frame never does.
+The program (syscall/dispatch.lean): `rec` is the room (a result,
+no longer a flag); after the test `rec = 0` a second, `RECORD_MSG_MAX
+< rec`, returns the error; else the gather, whose check is
+`tot + n <= rec` (was RECORD_MAX), its refusal record_too_long()
+(was EMSGSIZE), then record_done(). 1222 instructions (four more,
+three before the gather, one after), in 39 windows; old pcs 62..111
+moved by 3, 112 on by 4, by regen_proof.py and a shift of the
+clauses, sites and the two lists (dispatch_copy's sites_pcs,
+ucopy_sites' rows), every site checked to land on a `.choose`.
+Proved (no sorry, no axiom beyond propext, Classical.choice,
+Quot.sound): the clauses `rec != 0` on 62..115 and `rec <= 4112` on
+65..115; `record_put_inside` (`k <= 256`, `tot + i + k <= rec <=
+RECORD_MSG_MAX`); `record_write_whole` (ok = 1, 1 <= tot <= rec <=
+RECORD_MSG_MAX); `record_done_once`, of the text: the gather's pcs
+65..115 are entered only from the test at 62, no instruction in
+65..114 leaves them, and 115 is record_done, which leaves: the
+stage is given back once on every path out after a room was
+answered, never after 0 or the error. That each loop ends is not
+proved (at most 16 iovecs). The sites (`sites_checked`,
+`copies_stay`, `prim_copy_in`) as before, moved. Store-free, so
+the TSO theorem as before.
+The connection (files/fuse*.lean): no bound on a reply is in the
+model (fuse_reply passes its buffer through to fuse_slot_in, and
+the cap's check is trusted C): no Lean changed, reply_once,
+reply_exact, no_orphan untouched; fuse.c unchanged. The buffer is
+now a struct record_msg (write(2)'s one part, or the gather's
+frames), read by fuse_slot_in with record_msg_copy.
+Trusted (arch/x86_64/INVARIANTS.md, netdev's and fuse's lines
+corrected): sys_fd_record's stage and room, record_put across a
+frame's boundary, record_too_long, record_done, sys_write_record's
+write or write_msg (and a file in the descriptor's place since,
+with shorter messages: its refusal); fuse's dev_write, write_msg_op,
+fuse_slot_in over a record_msg; the test ioctl's arg 3 (a sender
+with room for FUSE_IO_MAX). No lock across a user copy: the frame
+allocator's inside sys_fd_record and record_done, the file's in the
+hand-over.
+The judge (test/boot, "init=/bin/t_fusedev fusetest", two new
+lines): "t: fuse writev of 4113 bytes: -1, Invalid argument; with a
+bad second iovec: -1, Bad address; of 4112 in three: 4112" (one
+request: the two refusals delivered nothing, the third reply was
+still awaited) and "fuse selftest: user answered: error 0, 4096
+bytes, the page exact". t_net's lines unchanged. One boot of the
+first rounds failed: the kernel's line came in the middle of the
+program's on the one serial port; the program now waits for it
+(usleep, as the close's line does).
+Mended on the way: record_done_once first as `List.range` and
+`prog[p]?` over the whole listing ran out of the kernel's memory
+(quadratic); one pass over the list (`gatherShape`) is instant.
+The renumbering script must not touch ucopy_sites' `body_calls`,
+whose pcs are ucopy.lean's.
+Left. (1) write(2) of a reply still at most PIPE_BUF (files/vfs.c's
+record piece): a daemon that answers a full-page READ by write(2),
+not writev, is refused EINVAL (go-fuse and libfuse use writev;
+minfuse uses write); the file layer's piece for a record file at
+its msg_max is files/rw's. (2) Every reply over 2048 bytes takes
+and frees two frames; a stage kept with the thread would save it.
+(3) FUSE_ARG_MAX and the request stage for WRITE (u1f). (4) A reply
+over FUSE_REPLY_MAX leaves its request waiting where Linux answers
+it EIO.
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,
