@@ -187,7 +187,7 @@ def run_lean(text):
         t.write(text)
         name = t.name
     try:
-        r = subprocess.run(["lean", name], capture_output=True, text=True,
+        r = subprocess.run(["lean", "--memory=6144", "-j", "1", name], capture_output=True, text=True,
                            env=lean_env(), cwd=ROOT, timeout=900)
     finally:
         os.unlink(name)
