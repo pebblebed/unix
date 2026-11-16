@@ -16878,6 +16878,17 @@ as theorems (a thread at the recycle's pcs is lent to by no record
 and no CPU counts a loan of it; a retirer's compare-and-swap wins
 only on a lock with no thread enrolled, no record lending and no
 turnstile), and D for the words read through `x`, `ts` and `l2`.
+G8t's commits as they landed: 958bf3a (the listing as (II)
+specified it, and the simulator), 2646418 (the three changes to the
+walk, the pc map), b51bc4b (the first layer, `inv`, this entry).
+The gate, once, on the tree before the rebase: `make` exit 0 with
+no warning and 79 "matches" lines (lendlock2_step 41 s under lake;
+the first `make` of the day about 82 minutes from a fresh tree), no
+emitted file changed, test/boot PASS (216 lines ok), test/diff 32
+programs of 33 agree; the 33rd, t_bigroexec, is the reference
+kernel's own failure on that tree ("linux printed nothing"), which
+1b964bf mends on main. The rebase brought in no file these modules
+import; lean-roots and the two scripts' checks run again after it.
 FOR THE SWITCH (G8s): nothing to import yet. The generator's line
 should name lendlock2's twins of lendlock_all and lendlock_abs_step
 when they exist, and the listing printed is lendlock2.lean's lock,
