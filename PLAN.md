@@ -8853,6 +8853,10 @@ files are nobody else's. Cut on it, each from something a done grain
 left owed (its paragraph named), none inventing a design:
 (G8b, larger model) lendlock.lean's lists and the rest of its `Inv`:
 G8b taken, 2026-11-16
+G8b DONE IN PART, 2026-11-16 (c6dabef, 5811e72): of (i), the lists
+(by a view), wake_finds_blocked and waiters_flagged; of (ii), the
+flag while the record lends. LEFT, and cut below as G8c and G8d:
+Popped, ownerPinned and the lock order, asleepAbove and what follows.
 G8a's (i) and (ii).
 G8b, FIRST LANDING (2026-11-16). The queue's lists are had of the
 listing, by the way round G8a left untried; what reads them is next.
@@ -8922,6 +8926,8 @@ record lends its flag is set (G8's finding (2), the simulator's
 `F:`); the clear is also of a record read as lending to nobody
 after the wake. Ten per-CPU clauses and two of the words, the carry
 a Bool by hand (`fOK`, `tblF`: 327 of 351), 24 cases.
+Commit: 5811e72. The gate again, on that tree: `make` with no
+warning and 72 "matches" lines, test/boot PASS, test/diff PASS.
 G8b, WHAT IS PROVED OF THE LISTING NOW, by name: lendlock_step.lean's
 seven (G8a) on thirteen more clauses; `vinv_reach`, `view_reach`,
 `view_inv`, `wake_finds_blocked`, `queue_lists` (lendlock_view_step,
