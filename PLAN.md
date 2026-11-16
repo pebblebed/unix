@@ -9112,6 +9112,7 @@ LEFT: nothing of the grain. Not attempted, said here: the `S:` count
 as a number of threads (above); the hypothesis with waiters is not
 needed.
 (G8d, larger model; after G8c) lendlock_cand.lean, lendlock_order.
+G8d taken, 2026-11-16
 lean: `Cand` with the fast path excluded by `waiters_flagged` (a
 candidate's release, its flag set, goes to the chain), `ownerPinned`
 and lends-to-a-candidate together (lend_walk2_cover.lean's pattern;
