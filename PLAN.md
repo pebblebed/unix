@@ -1709,6 +1709,245 @@ diff PASS); after the rebase onto f07c1e5 its modules and
 Guarantees.lean were built by name and the roots check run:
 78317c5 (the walk, the proof, the rows) and db2d276 (this section).
 (g6b, smaller model; cut by g6 2026-11-16: models run against their C; taken, 2026-11-16)
+g6b's findings, 2026-11-16. No place where a model and its C differ
+was found that was not already known; every flagged one reads as a
+documented binding. Two tools, in the tree: tools/census.py (all
+listings, by the model's terms) and test/walk_diff (the walk, by
+running it). The walk_diff check is in files/'s check; the census is
+run by hand (HACKING.md, "Rules that follow").
+THE MECHANISMS, as the census sorts each instruction of each emitted
+function (the Fn bodies as the generator holds them, which the
+proofs inline; where a listing stands apart from its printed
+statement the census is run on it too: files/vnode.c's walk as
+files/walk.lean has it).
+(T) term: printed by model/Print.lean from the term the proofs
+compile (assign, load, store, the read-modify-writes, conditions,
+fence, return, switch). Model and C cannot differ but through the
+printer and the context's spelling of a word (Ctx.global, indexed).
+(C) call: `.call text body`. The proofs inline body; the C is text,
+a string. Each argument of the text, against the callee's parameter
+(the emitted Fn's, or the hand-written C's prototype): n, the
+parameter by its own name (the model's call shares the caller's
+locals); l, the abstract lock's id `l` (each client sets l and the
+text names &x->lock; read, the same in every client); g, a ghost
+beside the call binds it, written from the same strings as the text
+(scheduler/sleepq.lean's helpers, :113, :130); b, the body binds it
+by a load or an assignment before use (walk.lean's vfs_step: name,
+len; mount_covering: v); u, the body never reads it (a body that
+takes any answer); r, by reading, named below. RISK: the body reads
+the parameter's name while the text passes another, walk_last's
+kind. None remains.
+(P) prim: `.prim name`, the context's spelling; the step changes
+nothing; the contract is a header's and trusted.
+(X) text: a call whose text is a statement and no call (`*out = w`,
+`vec = f->vector`): the string is the C, the body the model.
+(G) ghost: never printed. (S) sym: `.sym name value`, the macro the
+C reads and the value the proofs read; `--syms` compiles each as a
+static assertion under its file's includes.
+THE TABLE (census at 920064c; ins = T+C+P+X+G; n/l/g/b/u/r the call
+arguments as above; hal is arch/x86_64/hal, mm memory_management):
+emitted                     ins term call prim txt gh  n/l/g/b/u/r
+hal/entry.S                 (own printer)
+hal/fpu.c                    22    8   13    0   0  1  4/0/0/0/8/2
+hal/sigframe.c               17   15    2    0   0  0  6/0/0/0/3/0
+hal/sigreturn.c              28   19    6    3   0  0  6/0/0/0/0/0
+hal/trap.c                   20    8    8    0   3  1  3/0/0/0/0/0
+hal/uaccess_fixup.c          13    9    1    0   3  0  0/0/0/0/0/0
+hal/uaccess_site.S          (own printer)
+hal/uaccess_wrap.c           17    8    4    3   0  2  8/0/0/0/0/0
+concurrency/adaptive.c       27   18    8    1   0  0  5/0/0/0/4/0
+concurrency/corelock.c        9    6    0    3   0  0  0/0/0/0/0/0
+concurrency/lend.c           39   36    0    3   0  0  0/0/0/0/0/0
+concurrency/turnstile.c      37   34    2    1   0  0  1/0/0/0/0/0
+concurrency/xcall.c          55   38    5   11   0  1  2/0/0/0/6/0
+devices/console/console_io.c   6    3    2    1   0  0  0/0/0/0/2/0
+devices/pci/pci_cfg.c        34   34    0    0   0  0  0/0/0/0/0/0
+devices/tty/ldisc.c         236  220    0    8   0  8  0/0/0/0/0/0
+devices/tty/tty_io.c         95   59   26    6   0  4  30/10/0/0/10/0
+devices/virtio/virtq.c       50   46    0    4   0  0  0/0/0/0/0/0
+files/cwdcall.c              22   12   10    0   0  0  4/0/0/1/10/0
+files/epoll.c               108   89   14    1   0  4  7/8/0/0/2/0
+files/eventfd.c              45   41    4    0   0  0  4/0/0/0/8/0
+files/fcntl.c                25   14   11    0   0  0  11/0/0/0/7/0
+files/fd.c                  226  170   45    0   0 11  9/30/0/0/5/0
+files/fdcall.c               65   30   35    0   0  0  45/0/0/0/0/0
+files/fdtab.c                31   19   12    0   0  0  9/0/0/0/11/0
+files/fscontext.c            53   29   20    0   0  4  0/8/0/0/10/0
+files/fuse.c                148  131   17    0   0  0  32/0/0/0/0/0
+files/fuse_node.c            48   37    6    0   0  5  0/4/0/0/2/0
+files/fuse_opts.c           328  328    0    0   0  0  0/0/0/0/0/0
+files/fuse_reply.c          154  153    1    0   0  0  6/0/0/0/2/0
+files/ifs.c                  29   29    0    0   0  0  0/0/0/0/0/0
+files/mem.c                  10    7    0    3   0  0  0/0/0/0/0/0
+files/mtab.c                 16   16    0    0   0  0  0/0/0/0/0/0
+files/mtabd.c                59   41   14    0   0  4  1/8/0/0/5/0
+files/netdev.c               58   44   10    0   2  2  0/0/0/0/12/0
+files/opencall.c             33   17   15    1   0  0  17/0/0/0/7/0
+files/pack.c                 59   59    0    0   0  0  0/0/0/0/0/0
+files/path.c                 78   78    0    0   0  0  0/0/0/0/0/0
+files/pipe.c                137  100   25    1   0 11  3/18/0/0/16/0
+files/pipe2call.c            30   11   19    0   0  0  20/0/0/0/26/0
+files/pollscan.c             21   16    3    0   0  2  0/0/0/0/4/0
+files/resolve.c              40   21   16    0   3  0  13/0/0/0/11/0
+files/rw.c                   90   79   11    0   0  0  15/0/0/0/10/0
+files/sock.c                 62   57    5    0   0  0  9/0/0/0/4/0
+files/vncall.c               30   14   16    0   0  0  17/0/0/0/5/0
+files/vnode.c               140   84   49    2   5  0  51/0/0/0/37/0
+files/vnode.c (walk.lean)    85   47   35    0   3  0  42/0/0/3/20/3
+lib/string.c                 49   49    0    0   0  0  0/0/0/0/0/0
+mm/boot_alloc.c              95   87    4    4   0  0  7/0/0/0/0/0
+mm/frame.c                   24   18    5    1   0  0  5/0/0/0/0/0
+mm/share.c                    8    7    1    0   0  0  1/0/0/0/0/0
+mm/slab.c                    89   76   10    3   0  0  9/0/0/0/1/0
+proc/exec_load.c            103   83   18    2   0  0  35/0/0/0/3/0
+proc/exec_stack.c            63   46    5   12   0  0  9/0/0/0/2/0
+proc/proc_table.c            27   26    0    1   0  0  0/0/0/0/0/0
+proc/proc_tree.c             71   62    6    3   0  0  5/0/0/0/0/0
+proc/sigfatal.c               3    1    2    0   0  0  3/0/0/0/0/0
+proc/sigmask.c               38   13   16    9   0  0  12/0/0/0/8/0
+proc/sigtake.c               61   36   21    4   0  0  40/0/0/0/6/0
+random/random.c             (own printer)
+scheduler/loop.c             62   55    5    1   0  1  1/0/0/0/1/0
+scheduler/runqueue.c         67   55   12    0   0  0  9/0/0/0/8/0
+scheduler/sleepq.c          147   98   35    3   0 11  12/0/20/0/17/0
+scheduler/wakelist.c         18   16    1    1   0  0  0/0/0/0/1/0
+syscall/dispatch.c          939  740  191    4   4  0  100/0/0/1/253/0
+syscall/ucopy.c              82   61   12    6   3  0  1/0/0/0/33/0
+threads/thread.c              6    6    0    0   0  0  0/0/0/0/0/0
+threads/thread_alloc.c       42   25   17    0   0  0  3/0/0/0/8/0
+threads/thread_life.c        34   28    2    2   0  2  1/0/0/0/1/0
+time/callout.c              101   85    6   10   0  0  0/0/0/0/6/0
+time/epoch.c                 73   73    0    0   0  0  0/0/0/0/0/0
+time/tick.c                   4    2    0    2   0  0  0/0/0/0/0/0
+vm/kva.c                     32   19    9    4   0  0  7/0/0/0/0/1
+vm/kva_region.c              93   81    6    6   0  0  0/0/0/0/6/0
+vm/slot_arena.c              20   14    4    2   0  0  0/0/0/0/4/0
+vm/space_vm.c                56   23   20    8   4  1  22/0/0/0/0/2
+Totals, 73 listings: 5342 instructions; 4219 term, 878 call, 140
+prim, 30 text, 75 ghost. Call arguments: 662 by name, 86 the lock's
+id, 20 by a ghost, 5 by the body, 605 unread by the body, 8 by
+reading, 0 at risk, 4 the tool could not match (trap.c's fn(f)
+through a table; three printk and panic varargs). Symbols: 540 agree
+with their macro; 9 are no constant (an address, a field, a
+variable: &frame_lock, a->base, thread_cap ...); 8 differ, each a
+stand-in its module says: ERR(...) is 1 in files/vnode.lean (its
+proofs need only not zero) and the errno in files/walk.lean, where
+C's ERR(e) is (uint64_t)-(e) (syscall.h:391), so parent_arrives's
+"r is the error ParentOf names" is of the errno under that reading;
+DRAIN_BATCH is 2 for the kernel's 16 (scheduler/wakebatch.lean:82, no
+theorem reads it); lib/string.lean's -1 is an int's 32 bits. Not in
+the census, their own printers: entry.S and uaccess_site.S (an image
+through Instr.asm, a trusted table, with label theorems), random.c
+(its symbols pinned by _Static_assert); intr.c and handoff.c print
+from their own machines' terms.
+THE EIGHT READINGS (tools/census.py's READ table, each with its
+place): walk.lean's path_component, want_last <- walk_last(wf,
+want_last) (files/walk_last.lean, wlS: g6's mend) and nmout, nlout
+<- name, namelen (walk.lean's header); kva.lean:33 and space.lean:59,
+e = mmu_kpte(va + (i << PAGE_SHIFT)) as e = va + i (pages, not
+bytes), three calls; space.lean:61, space_word's prot as floorProt;
+fpu_defer.lean's `self = thread_self()` (twice), the ghost self of
+scheduler/loop.lean:153. Each is right as read today and is held by
+nothing mechanical.
+WHERE "OF THE TEXT THE KERNEL RUNS" RESTS ON READING, ranked by what
+rests on it. (1) The 605 unread arguments: a call whose body takes
+any answer, so the C's argument never reaches the model. Most are the
+right abstraction (a copy's length into a buffer the model does not
+hold). The ones a guarantee rests on: the abstract lock's
+turnstile_block(l, b) and turnstile_wakeone(l), whose bodies nothing
+joins to turnstile.c (concurrency/INVARIANTS.md:544, :794), under
+every locked module; syscall/dispatch.c's 253, where the checked
+length is an Expr and the copy's length a string (dispatch.lean's
+inOut, inOnly, outOnly, outThen) and nothing ties them; vnode.lean's
+walk calls, which walk.lean re-reads and test/walk_diff now runs.
+(2) The 86 lock ids: each module's l, set by a ghost, an assignment
+or the caller's value; a function holding two locks at once would be
+read wrong, and the census would not see it. (3) The 30 text
+statements and the 140 prims: trap.c's, uaccess_fixup.c's and
+resolve.c's texts; the TLB shootdown, a prim string while
+vm/tlb.lean reads "flush this run on this set" at its pc. (4)
+Hand-written C transcribed by reading into a call's body: vfs.c's
+walk frames and initramfs.c's ifs_lookup (walk.lean; now run against
+the C by test/walk_diff); vnode.lean's allocF, allocM, fsMount,
+lkHead and pathOf (vfs.c); sched.c's enqueue_home and sched_wake
+(scheduler/whole3.lean, concurrency/turnstile.lean); sigtake's
+cells; slab's frame contracts; fpu's image. The families that inline
+the lock carry its acquire and release in a literal listing: each is
+compile of its test over adaptive_spec's absAcquire and absRelease,
+checked equal by its prog_eq (decide; files/pipe.lean:397,
+fd.lean:702), so a theorem ties the copy to the lock's term and the
+regen scripts only rewrite the literal. The coordinator reports a
+third model that said less than its C, the walk's mount crossings
+(u1b3's step 1, ed5a1ba: no lock, no second look, x not NULLed);
+test/walk_diff runs the C's mtabd.c, and will run u1b3's listing as
+it lands: the listing is read, not copied.
+THE DIFFERENTIAL RUN, test/walk_diff (run.py, Model.lean,
+walk_host.c). The model: files/walk.lean's prog by model/Sem.lean's
+step on one CPU (the walk_diff exe, a lean_exe of lakefile.toml); the
+environment supplies only the frames' pops (popF's choices: the
+column unpaired) and nothing else. The C: files/vnode.c, path.c,
+mtab.c, mtabd.c and ifs.c as emitted, and vfs.c's walk_init ...
+walk_wants_dir and initramfs.c's ifs_lookup copied out unchanged,
+built for the host with the calls between files wrapped (ld --wrap).
+One image: the model's words, which walk_host.c lays out as vfs.h's
+structs. Compared, case by case: the answer, *out, *name, *namelen,
+every count, and the sequence of calls out of the walk (path_*,
+step_kind, mount_*, walk_*, the lookup, vnode_release) with each
+argument the model binds by name; the ones it does not (want_last,
+nmout, nlout, ws, wf) are listed as not compared and reach the
+comparison through what the walk does next. Cases: test/parent's 40
+paths and 60 of the walk's own (a mount and links across it, ".." at
+a mount's root and in a chroot, twelve links deep, forty and
+forty-one links in a row, names of 255 and 256 bytes), want_last and
+follow both ways, *name NULL and not, four starts; 400 random paths
+over the tree: 6120 cases, 2.2 million steps, eight seconds. 51 are
+past the model's reach: the frames' columns are pairings of
+pairings, doubling in length with each link open at once, and a run
+stops at a local of 2^17 bits (about thirteen frames: "loop" and its
+kin, want_last 1); the theorems have no such limit.
+RESULT. On this tree 6069 cases agree. On the tree before g6's mend
+(f07c1e5: walk.lean's pcs 39 and 65 read want_last alone) 194 differ:
+every walk to the parent through a link (ld/new, ld/new/, lf/new,
+dang/new, lds/new, loop/new and the random paths like them; the
+first difference, after the link's text "d", is the model calling
+walk_pop where the C calls step_kind: the model handed the name out
+from inside the link's text). So the check catches the drift g6
+found by reading.
+GENERALISED: not to other listings. The census leaves no RISK, and no
+other emitted listing has walk.lean's shape (a transcription beside
+its printed statement, joined by a text equality; lendlock.lean's is
+the other one and emits nothing). Later grains, ordered by what rests
+on them: (i) the abstract lock against turnstile.c: adaptive.c and
+turnstile.c run on the host beside adaptive_spec's program, this
+shape with threads (larger: a schedule); (ii) dispatch.c's lengths:
+each call's copy on the host against dispatch.lean's Expr (smaller:
+one table); (iii) vnode.lean's transcriptions of vfs.c (allocF ...
+pathOf), this shape over vfs_lookup and vfs_lookup_root (smaller,
+after u1b3); (iv) the census in the build, failing on a RISK line
+(smaller: half a minute after `make lean`, one lean process a
+generator).
+PROPOSED GRAIN g6c (larger model; not made: it changes how every
+call is printed and every listing's proofs rest on the printer):
+calls whose arguments are terms. model/Lang.lean gains `.callA (res
+: Option String) (fn : String) (args : List Arg) (body : Stmt)`, Arg
+being `.term (p : String) (e : Expr)` or `.raw (s : String)`. compile
+puts `.assign p e` before the body for each .term whose e is not
+`.var p`, and nothing for a .raw; model/Print.lean prints `res =
+fn(a1, ..., ak)`, a .term's e by Expr.toC, a .raw's s as it is. One
+decided check over every Fn: no .raw's parameter is read by the
+body, and the body writes res. Then an argument the model reads is
+the term printed, mechanically, and a .raw is one the model does not
+read. Expr needs an address-of and a field (`&ws`, `&t->lock`,
+`ws.comp`) for the l and b classes; walk_last(wf, want_last) becomes
+a call of its own, whose body is the frames' depth test and whose
+result is the argument. Cost, from the table: the 662 by-name
+arguments compile to nothing; the 20 ghost bindings become the same
+assignments unghosted (no pc moves); the 5 body bindings and 8
+readings move pcs in walk.lean, kva.lean, space.lean and
+fpu_defer.lean (about fifteen instructions); the 86 lock ids are an
+assignment of l each in about twenty listings, every pc after it
+moving: the larger part, and the reason to take it a family at a
+time, the lock's clients last.
 (g7, larger model: the count invariant's roles at new pcs; done,
 2026-11-15, by c22, whose paragraph has what landed)
 vfs_lookup and vfs_lookup_root's references. An operation of

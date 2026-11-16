@@ -17,15 +17,25 @@ its C text is tied to the model's term:
           `text`, a string. Each argument of the text is sorted:
             name   the callee's parameter by the same name (the
                    model's call shares its caller's locals)
+            lock   the abstract lock's id `l` (LOCKID): each client
+                   sets l, the text names the lock's address; read
+            gbind  a ghost beside the call binds it (sleepq.lean's
+                   helpers), or binds the result just after
             bound  not that name, but the body writes the parameter
                    before it reads it (a binding the module wrote;
                    whether it is the text's expression is read)
-            unused the body never reads the parameter
+            unused the body never reads it (a body that takes any
+                   answer)
+            read   a binding read and written down in READ, with
+                   where the reading is
             RISK   the body reads the parameter, and the text passes
-                   something else: walk_last's kind (PLAN.md, g6)
-          and the text's result (`x = f(...)`) is RISK when the body
-          does not write x. A text with no call in it (`*out = w`)
-          is `text`: the statement is the string alone.
+                   something else: walk_last's kind (PLAN.md, g6);
+                   or the result is written by neither the body nor
+                   a ghost after it, and the model reads it
+            unread the tool found no prototype that fits (a call
+                   through a pointer, varargs it cannot split)
+          A text with no call in it (`*out = w`) is `text`: the
+          statement is the string alone.
   prim    a `.prim name`: the C is the context's spelling of the
           name, and the model's step changes nothing; its contract is
           a header's, trusted
@@ -36,7 +46,8 @@ macro, the proofs the value), and each function's return expression
 (`retVal`, `returns`), printed after the body and seen by no proof
 that inlines the body.
 
-Usage: python3 -I tools/census.py [--json out.json] [--only gen ...]
+Usage: python3 -I tools/census.py [--json out.json] [--syms] [--only gen ...]
+(--syms: each `.sym` checked against its macro by a host compile)
 It needs the build's .olean files (`make lean`) and runs `lean` with
 LEAN_PATH set, not lake, so it may run beside a build. Each generator
 is one lean process of a few seconds.
@@ -70,12 +81,34 @@ READ = {
     ("walk.lean", "path_component", "want_last"):
         "files/walk_last.lean wlS (g6): the body's two conditions read "
         "want_last == 0 && wfd == 0, walk_last(wf, want_last) unfolded",
+    ("walk.lean", "path_component", "nmout"):
+        "files/walk.lean's header: the walk's name and namelen are kept "
+        "under the callee's names nmout and nlout from the start",
+    ("walk.lean", "path_component", "nlout"):
+        "files/walk.lean's header, as nmout",
+    ("kva_gen", "mmu_kpte", "va"):
+        "vm/kva.lean:33: the model's va counts pages; the body's e = va + i "
+        "is the text's va + (i << PAGE_SHIFT)",
+    ("space_gen", "mmu_upte", "va"):
+        "vm/space.lean:59: as kva's, e = va + i",
+    ("fpu_gen", "thread_self", "self"):
+        "scheduler/loop.lean:153, 218: the ghost local self names the thread "
+        "the CPU runs, which thread_self() returns",
+    ("space_gen", "space_word", "prot"):
+        "vm/space.lean:61: the body's word is floorProt, the text's mask of W and X",
 }
+
+# The abstract lock (concurrency/adaptive_spec.lean) is one lock a
+# program, or a lock named by the local `l`: each client sets `l`
+# (a ghost, an assignment, or the caller's value) and the call's text
+# names the lock's address. Read, the same way in every client.
+LOCKID = {("adaptive_acquire", "l"), ("adaptive_release", "l")}
 
 
 def lean_env():
     env = dict(os.environ)
     env["LEAN_PATH"] = OLEAN
+    env["LEAN_NUM_THREADS"] = "1"
     env["PATH"] = os.path.expanduser("~/.elan/bin") + ":" + env.get("PATH", "")
     return env
 
@@ -126,8 +159,10 @@ def split_imports(src):
     lines = src.splitlines()
     last = 0
     for i, l in enumerate(lines):
-        if l.startswith("import "):
+        if re.match(r"import [\w.]+\s*$", l):
             last = i
+        elif l.strip() and not l.startswith("--"):
+            break
     return "\n".join(lines[: last + 1]), "\n".join(lines[last + 1:])
 
 
@@ -143,7 +178,7 @@ def dump_generator(path):
         # files/fuse_reply_gen.lean prints each function in a context
         # of its own (ctxFor out); the first one's spells the names.
         rest = re.sub(r"IO\.print header\n(.|\n)*\Z",
-                      "IO.print (Census.emitDump (ctxFor (fns.head!.1)) \"\" (fns.map (·.2)))\n",
+                      "IO.print (Census.emitDump (ctxFor \"fuse_rattr\") \"\" (fns.map (·.2)))\n",
                       rest)
     else:
         return None, "main not understood"
@@ -274,6 +309,23 @@ def writes(s, x):
     return False
 
 
+def reads(s, x):
+    """Whether any instruction of s, ghost and call bodies included,
+    reads the local x."""
+    k = s[0]
+    if k in ("seq",):
+        return reads(s[1], x) or reads(s[2], x)
+    if k == "ite":
+        return x in cond_vars(s[1], set()) or reads(s[2], x) or reads(s[3], x)
+    if k == "while":
+        return x in cond_vars(s[1], set()) or reads(s[2], x)
+    if k in ("ghost", "block"):
+        return reads(s[1], x)
+    if k == "call":
+        return reads(s[2], x)
+    return first_access(s, x) == "read"
+
+
 def binder_line(s, x):
     """The C line of the first statement that writes x, if it is an
     assign or a load at the body's head."""
@@ -328,9 +380,11 @@ def c_params(name):
     global PROTO
     if PROTO is None:
         PROTO = {}
-        rx = re.compile(r"^[\w \t*]*?\b(\w+)\s*\(([^;{)]*(?:\([^)]*\)[^;{)]*)*)\)\s*[;{]", re.M)
+        rx = re.compile(r"^[\w \t*]*?\b(\w+)\s*\(([^;{)]*(?:\([^)]*\)[^;{)]*)*)\)\s*"
+                        r"(?:__attribute__\s*\(\(.*?\)\)\s*)*[;{]", re.M)
         for dirpath, _, files in os.walk(ROOT):
-            if "/.lake" in dirpath or "/build" in dirpath or "/user" in dirpath:
+            rel = os.path.relpath(dirpath, ROOT)
+            if rel.split(os.sep)[0] in (".lake", "build", "user", ".git"):
                 continue
             for f in files:
                 if f.endswith((".h", ".c")):
@@ -342,16 +396,21 @@ def c_params(name):
                         fn, ps = m.group(1), m.group(2)
                         if fn in ("if", "while", "for", "switch", "return", "sizeof"):
                             continue
-                        names = []
-                        for p in split_args(ps):
-                            p = re.sub(r"\[.*\]", "", p).strip()
-                            mm = re.search(r"(\w+)\s*$", p)
-                            if not mm or p in ("void",):
-                                names = [] if p == "void" else names
-                                continue
-                            names.append(mm.group(1))
+                        names = [pname(p) for p in split_args(ps) if p.strip() not in ("", "void")]
                         PROTO.setdefault(fn, names)
     return PROTO.get(name)
+
+
+def pname(p):
+    """A parameter's name from its declaration (`...` for varargs)."""
+    if p.strip() == "...":
+        return "..."
+    p = re.sub(r"\[.*\]", "", p)
+    m = re.search(r"\(\s*\*\s*(\w+)\s*\)", p)   # a function pointer
+    if m:
+        return m.group(1)
+    m = re.search(r"(\w+)\s*$", p)
+    return m.group(1) if m else p
 
 
 def norm(t):
@@ -363,11 +422,39 @@ def norm(t):
 def classify(listing, fns, callees):
     """Counts and the named risks of one listing's functions."""
     c = dict(term=0, call=0, prim=0, ghost=0, choose=0, text=0)
-    args = dict(name=0, bound=0, unused=0, read=0, risk=0)
+    args = dict(name=0, lock=0, gbind=0, bound=0, unused=0, read=0, risk=0, unread=0)
     risks, prims, readings, rets, syml = [], [], [], [], set()
+    texts, unknown = [], []
+    pending = {}
+    owed = []
+    cur = [None]
+
+    def settle(g=None):
+        """A result the call's body does not write: a ghost right after
+        the call that writes it binds it; anything else leaves it owed."""
+        for res, fname, text in owed:
+            if g is not None and writes(g, res):
+                args["gbind"] += 1
+            elif g is None and not reads(cur[0], res):
+                args["unused"] += 1
+            else:
+                args["risk"] += 1
+                risks.append(f"{fname}: `{text}`: neither the body nor a ghost after the call "
+                             f"writes the result {res}")
+        owed.clear()
+
+    def ghost_binds(g):
+        k = g[0]
+        if k == "seq":
+            ghost_binds(g[1])
+            ghost_binds(g[2])
+        elif k == "assign":
+            pending[g[1]] = g[2]
 
     def walk(s, fname):
         k = s[0]
+        if owed and k not in ("seq", "block", "ghost", "skip"):
+            settle()
         if k in ("seq",):
             walk(s[1], fname)
             walk(s[2], fname)
@@ -386,6 +473,8 @@ def classify(listing, fns, callees):
             pass
         elif k == "ghost":
             c["ghost"] += 1
+            settle(s[1])
+            ghost_binds(s[1])
         elif k == "choose":
             c["choose"] += 1
         elif k == "prim":
@@ -400,9 +489,11 @@ def classify(listing, fns, callees):
     def call(s, fname):
         text, body = s[1], s[2]
         m = CALL.match(text)
+        binds = dict(pending)
+        pending.clear()
         if not m:
             c["text"] += 1
-            risks.append(f"{fname}: `{text}` is a text with no call; the model's body for it is not printed")
+            texts.append(f"{fname}: `{text}`")
             return
         c["call"] += 1
         res, callee, a = m.group(1), m.group(2), split_args(m.group(3))
@@ -412,21 +503,41 @@ def classify(listing, fns, callees):
             params = c_params(callee)
             src = "C prototype"
         if res and not res.startswith("*") and "." not in res and "->" not in res:
-            if not writes(body, res):
-                args["risk"] += 1
-                risks.append(f"{fname}: `{text}`: the body does not write the result {res}")
+            if (listing, callee, res) in READ:
+                args["read"] += 1
+                readings.append(f"{fname}: `{text}`: the result {res}: {READ[(listing, callee, res)]}")
+            elif not writes(body, res):
+                owed.append((res, fname, text))
         if params is None:
-            risks.append(f"{fname}: `{text}`: no prototype found for {callee}; arguments unread")
+            unknown.append(f"{fname}: `{text}`")
+            args["unread"] += 1
             return
+        if params and params[-1] == "...":
+            params = params[:-1]
+            a = a[:len(params)]
         if len(params) != len(a):
-            risks.append(f"{fname}: `{text}`: {len(a)} arguments, {callee} has {len(params)}")
+            unknown.append(f"{fname}: `{text}`: {len(a)} arguments, {callee}'s prototype {len(params)}")
+            args["unread"] += 1
             return
         for p, x in zip(params, a):
             if x == p or x == "&" + p:
                 args["name"] += 1
                 continue
             fa = first_access(body, p)
-            if (listing, callee, p) in READ:
+            if (callee, p) in LOCKID:
+                args["lock"] += 1
+            elif p in binds:
+                g = binds[p]
+                if g[0] == "var" and g[1] == x:
+                    args["gbind"] += 1
+                elif g[0] == "var" and g[1] != x:
+                    args["risk"] += 1
+                    risks.append(f"{fname}: `{text}`: a ghost binds {p} to the local {g[1]}, "
+                                 f"the text passes `{x}`")
+                else:
+                    args["gbind"] += 1
+                    readings.append(f"{fname}: `{text}`: {p} <- {x}: a ghost binds it to {json.dumps(g)}")
+            elif (listing, callee, p) in READ:
                 args["read"] += 1
                 readings.append(f"{fname}: `{text}`: {p} <- {x}: {READ[(listing, callee, p)]}")
             elif fa is None:
@@ -444,14 +555,48 @@ def classify(listing, fns, callees):
                              f"as the caller's local {p}; the text passes `{x}`")
 
     for f in fns:
+        cur[0] = f["body"]
         walk(f["body"], f["name"])
+        settle()
         if f["ret"] is not None:
             r = f["ret"]
             if not (r[0] == "expr" and r[1][0] == "var"):
                 rets.append(f"{f['name']}: returns {json.dumps(r[1])}")
             syms(r[1], syml)
     return dict(counts=c, args=args, risks=risks, prims=sorted(set(prims)),
-                readings=readings, rets=rets, syms=sorted(syml))
+                readings=readings, rets=rets, syms=sorted(syml), texts=texts, unknown=unknown)
+
+
+def check_syms(row):
+    """Compile, for the host, each `.sym` of a listing as a static
+    assertion under its emitted file's includes: the macro's value is
+    the model's. Answers (agree, differ, not constant) lists."""
+    em = row["emitted"].split(" ")[0]
+    path = os.path.join(ROOT, em)
+    if not os.path.exists(path) or not em.endswith(".c"):
+        return None
+    inc = [l for l in open(path).read().splitlines() if l.startswith("#include")]
+    syms = [(n, v) for n, v in row["syms"]]
+    body = "\n".join(inc) + "\n" + "\n".join(
+        f'_Static_assert((unsigned long long)({n}) == {v}ULL, "census {i}");'
+        for i, (n, v) in enumerate(syms)) + "\n"
+    with tempfile.NamedTemporaryFile("w", suffix=".c", delete=False) as t:
+        t.write(body)
+        name = t.name
+    r = subprocess.run([os.environ.get("HOSTCC", "cc"), "-std=gnu11", "-fsyntax-only", "-w",
+                        "-I", ROOT, name], capture_output=True, text=True)
+    os.unlink(name)
+    differ, odd = set(), set()
+    for l in r.stderr.splitlines():
+        m = re.match(r".*?:(\d+):\d+: error: (.*)", l)
+        if not m:
+            continue
+        k = int(m.group(1)) - len(inc) - 1
+        if not 0 <= k < len(syms):
+            continue
+        (differ if "static assertion failed" in m.group(2) else odd).add(k)
+    agree = [syms[i] for i in range(len(syms)) if i not in differ and i not in odd]
+    return agree, [syms[i] for i in sorted(differ)], [syms[i] for i in sorted(odd - differ)]
 
 
 def main():
@@ -489,47 +634,70 @@ def main():
     callees = {}
     for _, (_, _, d) in dumps.items():
         for f in d["fns"]:
-            callees.setdefault(f["name"], f["paramNames"] or
-                               [re.search(r"(\w+)\s*$", p).group(1)
-                                for p in split_args(f["params"]) if p and p != "void"])
+            callees.setdefault(f["name"], [pname(p) for p in split_args(f["params"])
+                                           if p and p != "void"])
     for name, (path, emitted, d) in dumps.items():
         r = classify(name, d["fns"], callees)
         r.update(listing=name, path=path, emitted=emitted,
                  fns=[f["name"] for f in d["fns"]], spell=d["spell"])
         rows.append(r)
+    if "--syms" in sys.argv:
+        for r in rows:
+            if "error" not in r:
+                r["symcheck"] = check_syms(r)
     if out_json:
         json.dump(rows, open(out_json, "w"), indent=1)
     report(rows)
 
 
 def report(rows):
-    tot = dict(term=0, call=0, prim=0, ghost=0, text=0, risk=0, read=0, syms=0)
-    print(f"{'listing':22} {'emitted':34} {'instr':>5} {'term':>5} {'call':>4} "
-          f"{'prim':>4} {'text':>4} {'ghost':>5} {'sym':>4} {'args n/b/u/r':>13} {'RISK':>4}")
+    keys = ("term", "call", "prim", "ghost", "text", "choose")
+    akeys = ("name", "lock", "gbind", "bound", "unused", "read", "risk", "unread")
+    tot = {k: 0 for k in keys + akeys}
+    tot["syms"] = tot["listings"] = 0
+    print(f"{'listing':18} {'emitted':30} {'instr':>5} {'term':>5} {'call':>4} {'prim':>4} "
+          f"{'text':>4} {'ghost':>5} {'sym':>4}  args: name/lock/gbind/bound/unused/read/RISK/unread")
     for r in sorted(rows, key=lambda r: r.get("emitted", "")):
+        em = r["emitted"].split(" ")[0]
         if "error" in r:
-            print(f"{r['listing']:22} {r['emitted']:34} ({r['error'].splitlines()[0][:60] if r['error'] else ''})")
+            first = r["error"].splitlines()[0][:50] if r["error"] else ""
+            print(f"{r['listing']:18} {em:30} ({first})")
             continue
         c, a = r["counts"], r["args"]
-        n = c["term"] + c["call"] + c["prim"] + c["text"] + c["ghost"] + c["choose"]
-        print(f"{r['listing']:22} {r['emitted']:34} {n:5} {c['term']:5} {c['call']:4} {c['prim']:4} "
-              f"{c['text']:4} {c['ghost']:5} {len(r['syms']):4} "
-              f"{a['name']:3}/{a['bound']}/{a['unused']}/{a['read']:<3} {a['risk']:4}")
-        for k in ("term", "call", "prim", "ghost", "text"):
+        n = sum(c[k] for k in keys)
+        print(f"{r['listing']:18} {em:30} {n:5} {c['term']:5} {c['call']:4} {c['prim']:4} "
+              f"{c['text']:4} {c['ghost']:5} {len(r['syms']):4}  "
+              + "/".join(str(a[k]) for k in akeys))
+        for k in keys:
             tot[k] += c[k]
-        tot["risk"] += a["risk"]
-        tot["read"] += a["read"]
+        for k in akeys:
+            tot[k] += a[k]
         tot["syms"] += len(r["syms"])
-    print("totals:", tot)
+        tot["listings"] += 1
+    print("totals:", " ".join(f"{k}={v}" for k, v in tot.items()))
+    if any(r.get("symcheck") for r in rows):
+        ag = df = od = 0
+        print("\nsymbols (a macro the C reads, a value the proofs read):")
+        for r in rows:
+            sc = r.get("symcheck")
+            if not sc:
+                continue
+            ag += len(sc[0])
+            df += len(sc[1])
+            od += len(sc[2])
+            if sc[1] or sc[2]:
+                print(f"  {r['listing']}: differ " + ", ".join(f"{n}={v}" for n, v in sc[1])
+                      + ("; not constant here: " + ", ".join(n for n, _ in sc[2]) if sc[2] else ""))
+        print(f"  symbols agree {ag}, differ {df}, not checked {od}")
     for r in rows:
         if "error" in r:
             continue
-        if r["risks"] or r["readings"]:
+        lines = [("RISK ", x) for x in r["risks"]] + [("read ", x) for x in r["readings"]] + \
+                [("text ", x) for x in r["texts"]] + [("callee unknown ", x) for x in r["unknown"]]
+        if lines:
             print(f"\n{r['listing']} ({r['emitted']}):")
-            for x in r["risks"]:
-                print("  RISK  " + x)
-            for x in r["readings"]:
-                print("  read  " + x)
+            for tag, x in lines:
+                print(f"  {tag} {x}")
 
 
 if __name__ == "__main__":
