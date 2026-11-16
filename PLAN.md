@@ -11763,6 +11763,23 @@ the read of each CPU's root word.
 LEFT of step 3: model/Cut.lean's head still names
 vm/space_step_tac.lean as an example (a comment; an edit there
 rebuilds every family, so it was not made).
+GATE of step 3 (on e9b18fd3 with the commit): make, no warning, 78
+"matches" lines, space_vm.c among them; test/boot PASS (21
+evictions met the widened window); test/diff: every program agrees
+but t_bigroexec, where the reference kernel fails ("Failed to
+execute /bin/t_bigroexec (error -14)" on its 30.5 MB image at -m
+128M, then its own panic) and the harness says "linux printed
+nothing"; the same alone and with DIFF_SETTLE=45. Not this kernel
+and no C of this step's. After the rebase onto eighteen commits
+(m5b's among them; no Lean of theirs under these modules, none of
+this step's C): the lean-roots check and the modules by name.
+Commit: 3df9fcf7.
+NEXT: step 4, the switch-over. In scratch as this is written: the
+printer's module (the four functions print as the hand-written C
+does, this_ccb() read before the mask the one difference), the
+masked stretch's bound (SPACE_SWITCH_MAX = 9, the handler's
+SPACE_LEAVE_MAX = 14, by model/Window.lean), and the trusted prims
+header that carries v7d's two flags.
 (v6b, smaller model; the owner's ruling (2), after v6a; taken,
 2026-11-15) The wiring,
 as v6a's "What the next grain needs" has it: the two instances made
