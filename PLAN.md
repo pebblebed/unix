@@ -9193,6 +9193,45 @@ in smp_start; the boot CPU reads it only after the close.
 (v7d, smaller model) a regression test for v7b's panic: a test
 build with the switch's window widened, in the boot test.
 v7d taken, 2026-11-16
+DONE (v7d), 2026-11-16, c1484a8. The fault is v7b's (above). THE
+VARIANT: build/widen/kernel.bin, which `make` builds beside
+build/kernel.bin from the same objects but hal/mmu.c, compiled again
+with -DSPACE_SWITCH_WIDEN: v7b's delay (20000 pauses after the root
+load, on a switch away from a user space with interrupts on at
+entry); a switch into another user space that sees its old space's
+count reach zero in the delay met an eviction there and prints
+"widen: eviction N met the switch's window on cpu C"; before the
+leave, a panic if this CPU's bit has already left the old mask (v7b's
+second window). With -DSPACE_SWITCH_UNMASKED too
+(build/widen-unmasked/, built only by `make widen-bites`) the switch
+is unmasked, as before v7b's mend. The shipped kernel is unchanged:
+build/kernel.bin's sha256 was 3733cc68...bb22ae with and without the
+change at ef368a5, and c22f2826...2994e at 72ed21a without it and
+in the gate's make with it; no Lean and no emitted C changed. One
+axiom line, arch/x86_64/INVARIANTS.md, hal/mmu.c's two flags.
+THE CASE: test/boot/run.sh's first, t_evict as init on the widened
+kernel: every child made, answered and reaped (900), "t: done", no
+panic, and at least one eviction met the window. t_evict's ROUNDS
+went from 100 to 300: at 100, twenty runs met it 1 to 8 times (77 in
+all), too few for a floor; at 300, 3 to 22 (231 in twenty). The
+floor is one, what the panic needs; no run of forty met it less. A
+run is about 55 s, which the case adds to the boot test.
+THE COUNTS. Mask on: no panic in 40 runs (20 at each length). Mask
+off: the case failed in 20 of 20 (10 by a loop at 300 rounds, 10 by
+`make widen-bites`, about 9 s a run since the wait ends at a panic),
+every one at "panic: space_destroy: a cpu has root"; 0 to 4 meetings
+were printed before it. The manual check: `make widen-bites`
+(test/README.md) passes when the case fails in nine runs of ten.
+THE SECOND WINDOW: its assertion fired in none of the 20 mask-off
+runs, and in none of the 40 with the mask on. The delay widens the
+first window (after the load); the second (between the join and the
+record of the new space) stays a few instructions, and each mask-off
+run ends at its first panic. Showing it would need a second delay
+before the record, which v7b did not describe: not added.
+GATE: make (no warning, 72 "matches" lines), test/boot three times
+PASS (16, 18 and 11 met), test/diff PASS. After the rebase onto
+fifteen commits (C on both sides): make NOCHECK=1, test/boot PASS
+(19 met), test/diff PASS.
 (v7e, smaller model; HELD: prepared and written up, not pushed
 until the owner says) v7b's LEFT (ii): an exiting thread's
 t->space cleared at its put.
