@@ -16465,6 +16465,86 @@ family, the simulator, this entry).
 running on the lending run queue; taken, 2026-11-16)
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
+THE PIPE'S FREE UNDER ITS OWN LOCK (G8s, 2026-11-16, 21:20 UTC; a
+fault on main today, with the FIFO lock; not lending's; found while
+checking G8t's trusted line "no object is freed while a thread is
+inside acquire or release of a lock in it"; no boot or test showed
+it; nothing is mended here: p4's).
+What was read: files/pipe.c, pipe_end_release, lines 158 to 201
+(emitted from files/pipe.lean), and concurrency/adaptive.c,
+adaptive_release. A release clears the owner word by an exchange
+and THEN loads l->waiters; if that reads non-zero it calls
+adaptive_chain(l), which reads l->cls, takes that sleepq lock, runs
+turnstile_wakeone(l) and may store 0 to l->waiters. So a release
+touches the lock's words after another thread can already hold the
+lock. pipe_end_release decides "last" under the pipe's own lock,
+releases, and the last closer calls pipe_free(p) (frame_free of the
+ring, kfree of the pipe).
+The run, both ends closed together, writer W and reader R. W's first
+section: writers 1 to 0, readers 1, so pins = 1; release; its wake.
+W's second section (189 to 197): pins 1 to 0, readers still 1, so
+last = 0; its adaptive_release at 197 has made the exchange. R,
+waiting at 165, takes the lock: readers 1 to 0, writers 0, pins 0,
+last = 1; releases (182); pipe_free(p) at 200. W, still inside its
+release, loads l->waiters from freed memory; if the word reads
+non-zero (the memory is another object's by then) it reads l->cls,
+any word, so SQ_LOCK of an index outside sleepq_lock[], a locked add
+there, the turnstile's reads of l->ts, and a store to l->waiters: a
+read and a write after free. W is an ordinary thread with preemption
+on: a timeslice between two adjacent instructions of its release
+holds the window open. The same whenever one closer's last release
+overlaps the other closer's "last" section, pins or no pins.
+Why no proof saw it. concurrency/adaptive_spec.lean gives a client a
+release that is ONE exchange of the owner word, the lock's other
+words private to it; files/pipe_safe.lean's touch_live and
+free_alone are of that specification. The release's accesses after
+the exchange are in no client's program. So adaptive_spec has a
+hypothesis it does not state: A LOCK'S MEMORY OUTLIVES EVERY CALL OF
+RELEASE (AND OF ACQUIRE) ON IT.
+The form of that line the sound kinds satisfy, which a census of the
+lock's clients can check: THE OBJECT IS FREED AT AN ATOMIC COUNT'S
+ZERO, OUTSIDE THE LOCK, AND EVERY THREAD THAT CAN BE INSIDE ACQUIRE
+OR RELEASE OF ITS LOCK HOLDS ONE OF THE COUNT across the whole call;
+or the object is never freed; or only the threads of one group
+reach it and it is freed after the last has left. The pipe is the
+only kind that decides "free" under the object's own adaptive lock.
+The other nine kinds: read, nothing. Read by me: the pipe only. By
+a reading I delegated and directed, not re-read line by line:
+proc.mm_lock (used only by the process's own threads; freed as a
+zombie or by its last thread after every other left the group);
+the descriptor table and the fs context (reached only through the
+caller's own process; fdtable_put and fscontext_put free at an
+atomic count's zero, put by the group's last thread); epoll and
+file.pos_lock (every user holds fd_lookup's counted file reference
+across the lock; freed from file_put at zero); the fuse node table
+(freed at unmount after the mount is unpublished and its busy test
+passed; inferred, not traced: that every walk holds a counted vnode
+reference); tmpfs's mount lock (never freed once published) and
+file lock (freed at the vnode's count of zero, users hold the
+vnode); the space (the group's reference; exec puts the old one
+only as sole thread; space_destroy frees after its own release);
+the tty (static). An aside from that reading, inferred and NOT
+checked: a thread that exits and is not its process's last calls
+chan_wake(p) after it released proc_lock (proc/proc.c, about line
+369), which writes p->wake_seq: the same shape on another word, if
+p can be reaped in between.
+Two shapes of mend. (a) The pipe as the other kinds: a count of
+those that can be inside the lock, held across the whole of acquire
+to release's RETURN and dropped by an atomic outside the lock; the
+one that drops it to zero frees. For the closers that is a count of
+closes in flight taken before the first acquire and dropped after
+the last release returns; the ends' holders already hold the file.
+(b) The lock's side: a release that does not touch the lock after
+its exchange (the flag read before the owner word is cleared, or
+the wake handed to whoever takes the lock next): it changes
+adaptive.lean, which every client rebuilds on, and the no-lost-wake
+argument reads the flag after the clear for a reason. (a) is the
+smaller, and it makes the unstated hypothesis a thing each client
+discharges.
+For the switch: lending adds no access to a dead lock beyond what
+release already makes (the walk's are confined by the protocol
+above), so it does not make this worse; G8t's third line holds of
+nine kinds by reading and of the pipe when p4 has landed.
 G8s, 2026-11-16, about 19:35 UTC: THE SWITCH IS PREPARED AND HELD
 (the coordinating session's hold, the owner may overrule), on two
 faults found by reading while switching. No boot showed either and
