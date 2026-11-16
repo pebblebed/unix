@@ -15605,6 +15605,8 @@ the zeroing mutant has not failed in random runs so far (a hop past
 the first with its thread at rest is rare): a directed schedule is
 owed, and FREE is not in the simulator (no chain apart from the
 lock there).
+(G8t, larger model; cut 2026-11-16 on G8s's findings: the lending
+model with locks that die and records recycled; taken, 2026-11-16)
 (g5 is NOT started: its own paragraph says "decide with the owner
 whether it is wanted before memory objects", and it adds to
 model/Lang, which every proof imports.)
