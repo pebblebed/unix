@@ -1801,6 +1801,43 @@ hypothesis is taken apart first): give it `eq_false h`. A branch on
 `maxRecDepth 100000` (the walk to the pc); at fifty cases that is
 the whole module's time and not worth a window.
 
+A layer on such a structure (concurrency/lendlock_cover.lean and
+the four modules beside it; PLAN.md, G8f). What the layers after
+the first taught. (1) The closer by position. `refine ⟨?_, ...⟩`
+gives the goals in the order of the fields, so each goal is offered
+its own clause and nothing else: `first | (focus (intro hq; dsimp
+only at hq; omega)) | (focus (intro hq; have hf := (h.cpu k).X (by
+dsimp only at hq; omega); simpa [upd_apply] using hf)) |
+rotate_left`, once a field. A goal neither out of force nor carried
+goes to the back, and after the last field the goals left are the
+clauses the step brings into force, in order. Twenty clauses and
+sixty cases build in twenty seconds so; the search by alternatives
+tries every clause on every goal. A tactic block inside `(focus
+(...))` starts on a new line, its tactics in one column, or the
+parser stops at the second ("expected ')'"). (2) Its first
+alternative proves more than "out of force": `omega` closes a
+clause whose fact is arithmetic over what is in context, so a case
+that goes on to prove that clause fails with "No goals"; delete the
+line. (3) A range as a Bool is `a || b || c`, which associates to
+the left, and the clause's range is `a ∨ b ∨ c`, to the right:
+`simpa using` between the two fails on three disjuncts or more.
+Go through `omega` both ways (`by simp only [rX, Bool.or_eq_true,
+rg_iff, beq_iff_eq]; omega`). (4) The modules of one listing share
+a namespace, and a case named for its pc (`v_62`), a check (`eOK`)
+or a macro of two letters is taken sooner or later: the compile
+says "already declared" far from the cause. Prefix with the layer.
+(5) A hand-compiled module for iterating while a long build holds
+lake's lock: `LEAN_PATH=$(lake env printenv LEAN_PATH) lean -o
+.lake/build/lib/lean/DIR/M.olean DIR/M.lean` (an .olean in a tree
+of its own is not found: the first path entry that has the
+directory wins). Delete those .olean files before the gate's
+`make`, which builds them again with their traces. (6) `git pull`
+under a running `make` leaves it building half of each tree: stop
+it, pull, start again. (7) An excuse in a checked statement (a
+window, "a releaser is clearing") survives every mutant that
+widens it; mutate it by narrowing, and say which widenings are not
+evidence.
+
 A program's part seen as a run of a proved program (concurrency/
 lendlock_view.lean, lendlock_view_step.lean; PLAN.md, G8b). Where a
 large listing contains a proved program's bodies renamed, and what

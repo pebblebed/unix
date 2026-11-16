@@ -194,9 +194,44 @@ thread's `on` word, is enrolled on the lock at a level at least as
 good as every thread's enrolled on it), walk_scanned and
 release_scanned (the level a walk or a release is about to lend is
 at least as good as the level of every thread enrolled on the lock).
-Checked on that
-program's executions only (concurrency/lendlock_sim.py): the walk's
-other statements (the cover, the counts). The lock's chain,
+And what a walk and a release
+leave lent, and that it is counted (PLAN.md, "G8f"; concurrency/
+lendlock_cover.lean, lendlock_count.lean, lendlock_none.lean,
+lendlock_busy.lean, lendlock_whole.lean; the same bound): hop_lends
+(done with lend_inherit at the lock it stands at, and while it holds
+that lock's chain, the lock's record lends to the thread the walk
+read there, at the walk's level or better), second_inherit_accepts
+(one refusal to a hop), own_lent (the blocker's own lock stays lent,
+at its own level or better, to its sleep, but for a walk that found
+it free and lending to nobody) and release_lends (a release that
+lent to the thread it popped leaves the record lending to it);
+lend_counts (a thread's count at a level is what was given back, the
+records that lend it that level and the CPUs between a count and its
+words), so lends_counted (a record that lends is counted at every
+instant), epri_covers (the effective priority read off the counts is
+at least the level of every record that lends to the thread),
+hop_covers, counted_attained and counts_exact (with no chain lock
+held the count is the records that lend, exactly); enrolled_queued
+and scan_finds (a release that finds no turnstile, pops the last
+sleeper or finds no level in its second scan leaves nobody enrolled:
+read from the view of the queue, and from the scan's loop invariant,
+which holds across other CPUs' stores by the footprint of
+lendlock_tso.lean); lends_or_busy (a lock with a thread enrolled on
+it has a record that lends, or a releaser of it between its clear of
+the owner word and the lock's chain lock, bound for the chain, or a
+CPU holding its chain in a window: a blocker not yet at its walk, a
+walk standing there that has not lent, a releaser that has not lent
+to the thread it popped) and quiet_lends (so with no chain lock held
+on it and no releaser of it clearing, sleepers mean the record
+lends); and cover_lent (then the thread lent to has an effective
+priority at least as good as the level lent) and cover_whole (so at
+least as good as a sleeper's level, where the level lent covers that
+sleeper's: level_quiet, above, a hypothesis of that theorem). A
+releaser on the release's fast path (the flag read as clear) is not
+clearing: nothing rests on it, since a lock a blocker or a walker
+holds the chain of, or a thread is enrolled on, is flagged. Checked
+on that program's executions only (concurrency/lendlock_sim.py):
+lent_queued and E1 of unwaived threads. The lock's chain,
 chosen by its class and within the
 class by its address, names the sleepq lock that guards its
 turnstile (PLAN.md, "Wait queues"); chain indexes ascend with the

@@ -97,6 +97,33 @@
 # at 88 to 90 the record lends to nobody, so the clause is empty
 # there and the window is kept as the family has it) and `scanned`
 # (to 153: nothing is written between 152 and 153).
+# Also with `inv`, by pc, the record and the counts (`R:`;
+# concurrency/lendlock_cover.lean, lendlock_count.lean): `CovOK`, what
+# a CPU knows of the record it is at inside lend_return, lend_inherit
+# and lend_waive, and what a caller has of them (`good`, `ok`, `own`:
+# hop_lends, own_lent; `never`: the second lend_inherit of a hop is
+# not refused); the levels in hand; and the counts' equation, lent =
+# back + the records that lend the thread that level + the CPUs
+# between a count and its words (`J`, `jcount`). And a lock with
+# sleepers lends (`B:`; concurrency/lendlock_busy.lean,
+# lendlock_none.lean): `lends` (a lock with a thread enrolled lends,
+# or a releaser of it is clearing, or a holder of its chain is in a
+# window), the clauses of `UcOK` (`busy` to `relDone`), the release's
+# second scan (`e4` to `ed`: the levels below `q` are empty) and
+# `enrolledQueued`. Run before they were proved: `20 n=4 inv`, `20
+# n=4 deep inv` and `8 deep inv stall=0.02` pass (2026-11-16). Made to
+# fail, each on `6 n=4 deep inv`: `iRd` at 42, `none` to 119, `good`
+# from 118, `own` from 82, `J` without 124 and without 118, `pLe` from
+# 62, `oPos` from 87, `mine` from 115, `goodR` at 334, `relLent` from
+# 317, `relDone` from 300, `hop1` at 177 whatever was read, the
+# windows of `unWin` each narrowed by a pc (the release's to 316, the
+# walk's to 146, the block's from 40), `clearing` without 237. Not
+# made to fail there: `clearing` with the fast path in it (an excuse
+# widened, which no check can refuse) and `clrx` to 91 (the releaser
+# would have to be served between the walker's drop of the chain and
+# its next instruction). `busy` at 32 was first stated of a lost
+# compare-and-swap only; without the test it held too (a winner owns
+# the lock), and is so stated.
 # With `view`, at every step: the queue's words and each CPU's
 # tracked locals are those of a state of concurrency/turnstile2.lean's
 # program run beside the listing, two agents to a CPU (`V:`;
@@ -563,6 +590,122 @@ def check_level(s, n):
         for k, c in enumerate(cpus):
             if G('on', k + 1) == b and lo <= c['pc'] <= 223 and not G('tepri', b) <= G('tpri', k + 1):
                 return f'Lev: lock {b} lends {G("tepri", b)}, thread {k + 1} at {G("tpri", k + 1)}, pc {c["pc"]}'
+def jcount(c, t, p):
+    """lendlock_count.lean's `J`: what a CPU holds of the count of
+    thread t at level p that its record's words do not show."""
+    pc = c['pc']; L = lambda x: c['l'].get(x, 0)
+    if pc in (117, 118, 123, 146, 147, 152, 323, 324, 329) and t == L('t') and p == L('p'): return 1
+    if pc in (48, 124, 153, 257, 330) and t == L('t') and p == L('e'): return 1
+    if pc == 135 and t == L('i') and p == L('e'): return 1
+    return 0
+
+def check_cover(s, n):
+    """The record and the counts (concurrency/lendlock_cover.lean,
+    lendlock_count.lean), by pc."""
+    g = s['g']; cpus = s['cpu']
+    inh = lambda b: g.get(('inh', b), 0)
+    tep = lambda b: g.get(('tepri', b), 0)
+    for k, c in enumerate(cpus):
+        pc, l, me = c['pc'], c['l'], k + 1
+        L = lambda x: l.get(x, 0)
+        ts = L('ts')
+        if pc in (43, 45, 46, 47, 111, 114, 115, 130, 132, 133, 134, 140, 144, 252, 254, 255, 256, 317, 320,
+                  321) and L('i') != inh(ts):
+            return f'iRd: cpu {k} pc {pc}'
+        if pc in (114, 115, 144, 320, 321) and not (L('i') == 0 or L('i') == L('t')): return f'iOk: cpu {k} pc {pc}'
+        if (45 <= pc <= 47 or 254 <= pc <= 256) and L('i') != L('t'): return f'iMine: cpu {k} pc {pc}'
+        if 132 <= pc <= 135 and L('i') == 0: return f'iPos: cpu {k} pc {pc}'
+        if (116 <= pc <= 118 or pc == 131 or 135 <= pc <= 140 or 144 <= pc <= 147 or 322 <= pc <= 324) and inh(ts):
+            return f'none: cpu {k} pc {pc}'
+        if 141 <= pc <= 143 or 149 <= pc <= 154: return f'never: cpu {k} pc {pc}'
+        if pc in (118, 124, 147, 324, 330) and tep(ts) != L('p'): return f'tepEq: cpu {k} pc {pc}'
+        if (120 <= pc <= 124 or 326 <= pc <= 330) and inh(ts) != L('t'): return f'mine: cpu {k} pc {pc}'
+        if (121 <= pc <= 123 or 327 <= pc <= 329 or pc in (47, 256, 134)) and L('e') != tep(ts):
+            return f'eRd: cpu {k} pc {pc}'
+        if 95 <= pc <= 214 and L('o') == 0: return f'oPos: cpu {k} pc {pc}'
+        if 88 <= pc <= 93 and L('o') != 0: return f'oNone: cpu {k} pc {pc}'
+        if 63 <= pc <= 218 and not L('p') <= L('r'): return f'pLe: cpu {k} pc {pc}'
+        if pc == 214 and L('x') == L('l'): return f'moved: cpu {k} pc {pc}'
+        x = L('x')
+        if (pc == 119 or 125 <= pc <= 127 or pc == 148 or 155 <= pc <= 159 or
+                (160 <= pc <= 162 and x != L('l')) or (pc in (113, 128) and L('ok') != 0)):
+            if not (inh(x) == L('o') and tep(x) <= L('p')): return f'good: cpu {k} pc {pc}'
+        if pc == 325 or 331 <= pc <= 333:
+            if not (inh(ts) == L('t') and tep(ts) <= L('p')): return f'goodR: cpu {k} pc {pc}'
+        if (160 <= pc <= 214 or (82 <= pc <= 159 and x != L('l')) or
+                (215 <= pc <= 218 and (x != L('l') or L('o') != 0))):
+            if not (inh(L('l')) != 0 and tep(L('l')) <= L('r')): return f'own: cpu {k} pc {pc}'
+        # the counts' levels
+        if 316 <= pc <= 333 and not L('p') < NPRIO: return f'pBR: cpu {k} pc {pc}'
+        if (47 <= pc <= 48 or 121 <= pc <= 124 or 134 <= pc <= 135 or 256 <= pc <= 257 or
+                327 <= pc <= 330) and not L('e') < NPRIO: return f'eB: cpu {k} pc {pc}'
+    for b in range(0, NLOCKS + 3):
+        if tep(b) >= NPRIO: return f'tepB: {b}'
+        if inh(b) and not 1 <= b <= NLOCKS: return f'inhR: {b}'
+    for t in range(1, n + 2):
+        for p in range(NPRIO):
+            ls = sum(1 for b in range(1, NLOCKS + 1) if inh(b) == t and tep(b) == p)
+            js = sum(jcount(c, t, p) for c in cpus)
+            if lent(g, t, p) != back(g, t, p) + ls + js:
+                return f'cnt: thread {t} level {p}: lent {lent(g, t, p)} back {back(g, t, p)} locks {ls} cpus {js}'
+    return None
+
+def clearing(c):
+    """lendlock_lends.lean's `clearing`: cleared the owner word, bound
+    for the chain and not yet served."""
+    pc = c['pc']
+    return pc == 236 or (pc == 237 and c['l'].get('w', 0) != 0) or 240 <= pc <= 247
+
+def un_win(c, b):
+    """lendlock_lends.lean's `unWin`: holds b's chain and has not done
+    what leaves b's record lending."""
+    pc = c['pc']; L = lambda x: c['l'].get(x, 0)
+    return ((37 <= pc <= 81 and L('l') == b) or
+            (82 <= pc <= 147 and L('x') == b and (L('x') == L('l') or pc <= 90 or 95 <= pc)) or
+            ((248 <= pc <= 317 or 320 <= pc <= 324) and L('l') == b))
+
+def check_lends(s, n):
+    """A lock with sleepers lends (concurrency/lendlock_lends.lean), by pc."""
+    g = s['g']; cpus = s['cpu']
+    inh = lambda b: g.get(('inh', b), 0)
+    own = lambda b: g.get(('owner', b), 0)
+    clr = lambda b: any(clearing(c) and c['l'].get('l', 0) == b for c in cpus)
+    enr = lambda b: any(g.get(('on', t), 0) == b for t in range(1, n + 1))
+    for b in range(1, NLOCKS + 1):
+        if enr(b) and not (inh(b) or clr(b) or any(un_win(c, b) for c in cpus)):
+            return f'lends: lock {b} has a sleeper, lends to nobody, and nobody is at work'
+    for k, c in enumerate(cpus):
+        pc, l = c['pc'], c['l']
+        L = lambda x: l.get(x, 0)
+        x, ll, o, l2 = L('x'), L('l'), L('o'), L('l2')
+        if (pc == 32 or 37 <= pc <= 218) and not (own(ll) or clr(ll)):
+            return f'busy: cpu {k} pc {pc}'
+        if pc == 85 and o != 0: return f'o85: cpu {k}'
+        if ((84 <= pc <= 85 and o == 0 and x == ll) or (86 <= pc <= 87 and o == 0) or 88 <= pc <= 90 or
+                (pc == 93 and x == ll) or (215 <= pc <= 218 and x == ll and o == 0)) and not clr(x):
+            return f'clrx: cpu {k} pc {pc}'
+        if (177 <= pc <= 178 and L('ml') == l2) or 183 <= pc <= 186 or 189 <= pc <= 213:
+            if not (inh(l2) or clr(l2)): return f'hop1: cpu {k} pc {pc}'
+            if g.get(('waiters', l2), 0) != 1: return f'hop1: cpu {k} pc {pc}: the flag'
+        if (pc == 214 or 82 <= pc <= 85) and x != ll and not (inh(x) or clr(x)): return f'hop2: cpu {k} pc {pc}'
+        if (318 <= pc <= 319 or 325 <= pc <= 334) and not inh(ll): return f'relLent: cpu {k} pc {pc}'
+        if 335 <= pc <= 343 and not (inh(ll) or not enr(ll)): return f'relDone: cpu {k} pc {pc}'
+        if pc == 315 and L('p') >= NPRIO: return f'scan: cpu {k}: sleepers remain and no head found'
+        if (pc in (261, 262) or 284 <= pc <= 286) and enr(ll): return f'noEnr: cpu {k} pc {pc}'
+        if 91 <= pc <= 92 and x == ll: return f'dropped: cpu {k} pc {pc}'
+        # the release's second scan (concurrency/lendlock_none.lean)
+        hd = lambda u, j: g.get(('head', u * NPRIO + j), 0)
+        tq, q, lt = L('tq'), L('q'), g.get(('lts', ll), 0)
+        if (302 <= pc <= 309 or 312 <= pc <= 314) and L('p') != NPRIO: return f'e4: cpu {k} pc {pc}'
+        if 307 <= pc <= 309 or 312 <= pc <= 314:
+            if q > NPRIO: return f'eq: cpu {k} pc {pc}'
+            if any(hd(tq, j) for j in range(q)): return f'eb: cpu {k} pc {pc}'
+        if pc == 309 and L('h') != hd(tq, q): return f'eh: cpu {k} pc {pc}'
+        if 312 <= pc <= 313 and not (q < NPRIO and hd(tq, q) == 0): return f'ez: cpu {k} pc {pc}'
+        if pc in (304, 311, 315) and not (L('p') < NPRIO or lt == 0 or not any(hd(lt, j) for j in range(NPRIO))):
+            return f'ed: cpu {k} pc {pc}'
+        if (pc in (261, 262) or 280 <= pc <= 343) and enr(ll) and not (lt and any(hd(lt, j) for j in range(NPRIO))):
+            return f'enrolledQueued: cpu {k} pc {pc}'
     return None
 
 def check(s, n, stats):
@@ -576,6 +719,10 @@ def check(s, n, stats):
         if bad: raise Bad('K: ' + bad)
         bad = check_level(s, n)
         if bad: raise Bad('Y: ' + bad)
+        bad = check_cover(s, n)
+        if bad: raise Bad('R: ' + bad)
+        bad = check_lends(s, n)
+        if bad: raise Bad('B: ' + bad)
     busy = set()
     for c in cpus: busy.update(c['held'])
     rel = set(c['clearing'] for c in cpus if c['clearing'])
