@@ -1963,6 +1963,8 @@ under it (tmpfs_dir's generator): after the rebase the roots check,
 walk_diff built by name and its run again. Commits: ffba3c2, e0f6e91,
 35854af (the tools, in progress), d305f30 (this section, the census),
 0ac5ef2, 8dae45c (the check in files/'s check, HACKING.md's rule).
+(g6d, smaller model; cut 2026-11-16 on g6b's recommendations (iv),
+(ii), (iii); taken, 2026-11-16)
 (g7, larger model: the count invariant's roles at new pcs; done,
 2026-11-15, by c22, whose paragraph has what landed)
 vfs_lookup and vfs_lookup_root's references. An operation of
