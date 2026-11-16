@@ -8874,6 +8874,27 @@ switch).
 cap, after X12b; taken, 2026-11-16)
 (X12g, smaller model; cut 2026-11-16 as what X12b left; taken,
 2026-11-16)
+X12b, the storm case mended, 2026-11-16. The case as landed judged
+a time ("the last within ten thousand microseconds of the unmask,
+most rounds") and missed about one boot in ten on an idle host
+(another session's count, 5 of 40): a round that falls inside init's
+exercise has its 48 threads behind eight processes of their
+priority. It judges no time now. A storm formed when all 48 wakes
+were pushed before the unmask, and only those rounds are judged (a
+busy host can keep the waker from pushing in time); the round waits
+until every thread pushed has run, three seconds at most; and of
+every storm that formed, all 48 ran and cpu 0 took at least two
+reschedule interrupts, the storm's own and one the drain sent
+itself. The case waits for three storms. What it still fails: a
+drain that never asks for another pass, built and run (wakelist.c
+less its call of wakelist_rearm): one interrupt a storm, the line
+failed in 5 boots of 5, while all 48 still ran within 200
+microseconds, so the time judged before would have passed it; and a
+drain that drops its remainder, by "48 ran". 60 boots of the case
+alone on an idle host and 60 three at once: 120 PASS, no miss.
+Touched: boot/start.c's storm and test/boot/run.sh's case. The
+gate: make with no warning and every "matches" line, the boot test
+three times and the differential test PASS on a first run.
 (X12c, larger model; taken, 2026-11-15; done the same day; the same
 order, second half;
 after X12b, or beside it when a larger-model slot is free) The

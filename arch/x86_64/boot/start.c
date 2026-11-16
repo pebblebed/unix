@@ -1123,11 +1123,15 @@ static void kthread_burst(void *arg)
  * stand on its wake list together. It unmasks, takes the reschedule
  * interrupt and drains them: DRAIN_BATCH a pass (scheduler/
  * wakelist.h), the drain's own reschedule interrupt between passes.
- * The round's line says how many were pushed before the unmask, how
- * long the mask was held, how many had run half a period later, how
- * long after the unmask the last of them ran (by the time-stamp
- * counter, scaled by the round's own sleep), and the reschedule
- * interrupts the CPU took for it. The masked wait is the test's own:
+ * The round waits until every thread pushed has run, and its line
+ * says how many were pushed before the unmask (a storm formed when
+ * all were), how long the mask was held, how many ran, how long
+ * after the unmask the last of them ran (by the time-stamp counter,
+ * scaled by the round's own sleep; the time a thread waits behind
+ * other work of its priority is in it), and the reschedule
+ * interrupts the CPU took for it: the storm's own, merged into one
+ * while the CPU was masked, and the drain's, at least one when the
+ * storm is more than a batch. The masked wait is the test's own:
  * at most half a tick, and it ends when the last wake is pushed. The
  * waker spins for the storm's CPU to mask, three ticks at most.
  *
@@ -1145,10 +1149,12 @@ static void kthread_burst(void *arg)
  * of eighty with the storm beside it (PLAN.md, X12b). */
 #define STORM 48
 #define STORM_TICKS 40
+#define STORM_WAIT_TICKS 300
 static bool storm_wanted;
 static struct thread *storm_thread[STORM];
 static uint64_t storm_prep, storm_fire, storm_scale, storm_pushed, storm_ran, storm_last;
 static uint64_t storm_waker;                 /* 0 none yet, 1 pinned off the storm's CPU, 2 try again */
+static uint64_t storm_formed;                /* rounds with all STORM pushed before the unmask */
 
 static void kthread_stormed(void *arg)
 {
@@ -1253,15 +1259,21 @@ static void kthread_storm(void *arg)
             __asm__ volatile("pause");
         uint64_t pushed = __atomic_load_n(&storm_pushed, __ATOMIC_ACQUIRE), m1 = rdtsc();
         intr_set(was);
-        sleep_ticks(STORM_TICKS / 2);
+        /* Until every thread pushed has run, however busy the machine
+         * is with other work of their priority; three seconds at most. */
+        for (unsigned w = 0; w < STORM_WAIT_TICKS &&
+                             __atomic_load_n(&storm_ran, __ATOMIC_ACQUIRE) < pushed; w++)
+            sleep_ticks(1);
         uint64_t last = __atomic_load_n(&storm_last, __ATOMIC_ACQUIRE);
+        if (pushed == STORM)
+            storm_formed++;
         if (!quiet_reports)
             printk("storm: round %lu, %lu of %u wakes pushed onto cpu %lu masked %lu us, %lu ran, "
-                   "the last %lu us after the unmask, %lu resched ipis\n",
+                   "the last %lu us after the unmask, %lu resched ipis, %lu storms formed\n",
                    round, pushed, STORM, cpu, per_tick ? (m1 - m0) * 10000 / per_tick : 0,
                    __atomic_load_n(&storm_ran, __ATOMIC_ACQUIRE),
                    per_tick && last > m1 ? (last - m1) * 10000 / per_tick : 0,
-                   ccb[cpu].resched_ipis - ipis);
+                   ccb[cpu].resched_ipis - ipis, storm_formed);
     }
 }
 

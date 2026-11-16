@@ -422,14 +422,25 @@ echo "case: storm (a storm of wakes onto one CPU's wake list)"
 # parked threads are pushed onto cpu 0's wake list while it is masked,
 # and its drain takes them a batch a pass (DRAIN_BATCH, scheduler/
 # wakelist.h), the drain's own reschedule interrupt between passes.
-# Most rounds, not one: all 48 pushed before the unmask, all 48 ran,
-# and the last within a tick of the unmask (under ten thousand
-# microseconds). A case of its own: the storm's threads slow init's
-# exercise, which this case does not wait for.
+# A storm formed when all 48 were pushed before the unmask, and only
+# those rounds are judged: a busy host can keep the waker from
+# pushing in time, and that is not the kernel's. Of every storm that
+# formed: all 48 ran (the round waits for them, so no wake was lost,
+# however long they stood behind other work), and cpu 0 took at least
+# two reschedule interrupts, the storm's and one the drain sent
+# itself. No time is judged: the microseconds in the line are of the
+# machine. A drain that never asks for another pass takes one
+# interrupt a storm and fails the line; a drain that drops its
+# remainder fails "48 ran". The case waits for three storms. It is a
+# case of its own because the storm's threads slow init's exercise,
+# which it does not wait for.
 fail=0
-boot "storm" "^storm: round 6" || fail=1
+settle_max=40; deadline=50
+boot "storm" "^storm: round .* [3-9] storms formed\|panic:" || fail=1
+settle_max=12; deadline=20
 expect serial "banner"           grep -q "$banner" "$serial"
-expect serial "a storm of wakes mostly drained within a tick" sh -c "[ \$(grep -c '^storm: round' '$serial') -ge 2 ] && [ \$((2 * \$(grep -c '^storm: round [0-9]*, 48 of 48 wakes pushed onto cpu [0-3] masked [0-9]* us, 48 ran, the last [0-9]\{1,4\} us after the unmask' '$serial'))) -ge \$(grep -c '^storm: round' '$serial') ]"
+expect serial "three storms formed" sh -c "[ \$(grep -c '^storm: round [0-9]*, 48 of 48 wakes pushed' '$serial') -ge 3 ]"
+expect serial "every storm that formed ran whole and its drain re-armed" sh -c "[ \$(grep -c '^storm: round [0-9]*, 48 of 48 wakes pushed onto cpu [0-3] masked [0-9]* us, 48 ran, the last [0-9]* us after the unmask, \([2-9]\|[1-9][0-9][0-9]*\) resched ipis' '$serial') -eq \$(grep -c '^storm: round [0-9]*, 48 of 48 wakes pushed' '$serial') ]"
 expect serial "no panic, exception or halt" no_fault
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
