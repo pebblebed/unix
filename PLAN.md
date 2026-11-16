@@ -6595,6 +6595,7 @@ by NETDEV_GETMAC; a frame is lost only by the driver's NET_RXQ_MAX
 (the dispatcher's arm); a receive queue deeper than the driver's 16
 if the daemon needs it; poll's POLLOUT from the driver's counts, not
 a query of the queue.
+(n1j2, smaller model; cut 2026-11-16 as what n1j owes; taken, 2026-11-16)
 (X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
 2026-11-15; closed, 2026-11-15, with (iii) stopped: below) The first
 cut of X12, three changes and then the bound. (i) A callout's
