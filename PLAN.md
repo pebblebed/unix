@@ -7908,13 +7908,14 @@ beyond it is needed, to the 1024 RLIMIT_NOFILE reports, so that a
 process with a handful of files does not hold three mapped frames.
 IN PART, 2026-11-16, first landing (23cce1d): the judge, the design,
 and the proved program's text with its invariant, checked on
-executions. The kernel's table is as it was: files/fd.c is still
-files/fd.lean's text and its theorems are of that text; nothing
-emitted or trusted changed. Owed, in this order: the invariant's
-step theorem, the simulation between the two programs, the lock's
-real bodies and x86-TSO, the call layer's joined programs, and only
-then the emitted text, the allocator, select's cut and the memory
-("What is left", below, says each exactly).
+executions; second landing (@M2@): the invariant's step theorem and
+what is read off it, of the logical program. The kernel's table is
+as it was: files/fd.c is still files/fd.lean's text and its theorems
+are of that text; nothing emitted or trusted changed. Owed, in this
+order: the simulation between the two programs, the lock's real
+bodies and x86-TSO, the call layer's joined programs, and only then
+the emitted text, the allocator, select's cut and the memory ("What
+is left", below, says each exactly).
 The judge first. user/t_grow.c, for test/diff, 42 lines: a
 descriptor at 63, 64, 65, 200 and 1023 by dup2 and by F_DUPFD and
 F_DUPFD_CLOEXEC, each in a child forked while the parent's table has
@@ -8050,12 +8051,8 @@ file counted as held on the path that skips the slot; the
 teardown's `i = 1024` at its end (now `n ≤ i`, with `capZ` for the
 slots from the size up). No statement of fd.lean's theorems has
 been refuted; none is proved of the new program yet.
-What is left, exactly. (1) The step theorem: `Inv` kept by every
-instruction of `progA`. Drafted and not yet compiled, so not
-landed: the lemmas (fd.lean's with the size's and the storages'
-clauses, and five new ones: a storage claimed, a word of a storage
-in hand, a table's size, a table's storage, a storage freed), the
-closers, and the generator of the forty-two windows. (2) The
+What is left, exactly. (1) The step theorem: done at the second
+landing, below. (2) The
 simulation of `progP` onto `progA` through the view, which carries
 every theorem of the family to the C's words, and the new ones: a
 growth leaves every slot, flag and mark of the table where it was
@@ -8082,6 +8079,70 @@ among them and unchanged), test/boot/run.sh PASS, test/diff/run.sh
 PASS at its first run (19 programs; t_file 211 lines agree, t_poll
 47). t_grow by name on that kernel: 38 of 42 lines agree, the
 four of select differ, as said.
+The second landing: the step theorem. `Inv` is kept by every
+instruction of `progA` (files/fdg_inv.lean, `inv_step`) and so holds
+in every state it reaches (`inv_reach`). Its parts: files/fdg_lem.lean,
+fd.lean's lemmas with the size's and the storages' clauses in their
+frames, and new ones for a storage claimed (`Inv.step_salloc`), a
+word of a storage in hand (`step_pw`), a table's size (`step_cap`),
+a table's storage (`step_stor`: what the table had goes to the
+storing CPU's hand), a storage freed (`step_sfree`), with
+`Inv.sown_live`, `sown_unread`, `alloc_ne`; files/fdg_step.lean, the
+closers, one a kind of instruction; files/fdg_regen.py, which reads
+the invariant from fdg.lean's text and writes files/fdg_data.lean
+(the invariant as data, each piece proved to be its definition) and
+the forty-two windows (files/fdg_w1.lean to fdg_w14.lean): 361 of
+the 1235 pcs are closed by the kernel's check of the instruction's
+text alone, the rest by a closer with the checks of what the step
+cannot change. Read off it, of the logical program: the family's
+`open_file_count`, `table_count`, `reserved_empty`, `reserved_count`
+(fd_inv.lean's statements, over `progA`); `beyond_size_empty` (a
+slot from the size up names no file and is nobody's) and
+`shared_sized`; the storages' `hand_alone` (a storage in one CPU's
+hand, from the allocator, replaced by its growth or taken from the
+table it frees, is in no other's), `hand_private` (and is no
+table's: no section can load the storage a growth is about to
+free), `hand_out` (and is out, so its one free is of a storage not
+yet freed), `storage_one_table`, `storage_out`; and the growth's
+two: `growth_keeps`, no step of a CPU inside any of the seven
+growths writes a slot, a flag or a mark of any table (by the
+kernel's check of the 259 instructions' written words), so every
+entry and reservation is where it was; `growth_copied`, at the
+store that publishes it the new storage holds slot for slot every
+file, flag and mark of the table below the old size and nothing
+from there up, is out, and is no table's. The difference from the
+brief's sentence, said: these are of the logical program, whose
+slots are the table's own words; "the old storage is not read
+after" is here `hand_private` with `slF` (what a section loaded is
+the table's storage), and becomes a statement of the C's loads only
+with the simulation, (2). Not restated yet, owed with the concrete
+program as fd_inv.lean has them: `freed_unnamed`, `named_live`,
+`teardown_alone`, `get_live`, `reserved_alone`,
+`handout_unreserved`, `reserved_unseen`.
+What the proof found that the executions had passed. True facts the
+invariant did not say, each added as a clause and the simulator run
+again (it holds them; the fifteen mutants still all die): the
+allocator has no table before its claim (`ntZ0`) and `ntNZ` was a
+pc short at the first allocator's exit; the growth's flag is clear
+until its last store (`grZ`) and its failure's answer is ENOMEM at
+the jump out (`grErr`), which the caller's file, still held there,
+is counted by; lookup's file is null from its start to the size
+test (`fLu0`, two pcs before); the copy's new table has the size the
+source's test chose (`alCapB`, `alCapS`, `nSm`). One lemma carried
+from fd.lean had a hypothesis the new text makes false:
+`Inv.step_refs1` asked that the allocator's CPU end with no stake
+but the table made, and the copy's allocator now runs inside the
+source's section, where the CPU also holds the source's lock;
+restated as the stakes not growing. And one fact no clause could
+give, because it is of two tables: the table the copy has claimed
+is not its source (`Inv.alloc_ne`: the source has this CPU's share,
+the claimed table none), needed since the source's size and storage
+are now words the allocator's stores could have been of.
+Gate of the second landing, whole on its tree: make from no .olean
+of files/fdg* (no warning, 71 "matches" lines, fd.c unchanged;
+seventeen minutes on two threads, nearly all of it the family's
+nineteen modules), test/boot/run.sh PASS, test/diff/run.sh PASS at its first
+run (19 programs; t_file 211 lines agree, t_poll 47).
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),

@@ -1541,6 +1541,14 @@ files/fdg.lean has the program, the table's slots in a storage the
 table names and one growth from FD_SMALL to FD_MAX slots inside a
 section of the table's lock, and its invariant with the table's size
 and storage as state; files/fdg_sim.py runs both on executions.
-Owed: the invariant's step theorem and all that follows it. Until
+Proved of the logical program (the slots as the table's own words,
+the specification's lock): the invariant in every state it reaches
+(files/fdg_inv.lean, `inv_reach`), and off it the counts, the
+reserved slots, a slot from the size up empty, a storage in one
+hand alone and no table's, a table's storage out, and that a growth
+writes no slot, flag or mark and publishes a storage that holds the
+table's below the old size (`growth_keeps`, `growth_copied`).
+Owed: the simulation that carries these to the storages' words,
+the lock's real bodies, x86-TSO, the calls' joined programs. Until
 the family is whole fd.c is fd.lean's text, the guarantees above are
 of that text, and a table is the three frames fd_alloc.c maps.

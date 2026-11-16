@@ -3389,6 +3389,11 @@ def zFull (c : Cpu) : Prop := c.pc = 18 ∨ (20 ≤ c.pc ∧ c.pc ≤ 27) ∨ c.
   (354 ≤ c.pc ∧ c.pc ≤ 357) ∨ c.pc = 504 ∨ (506 ≤ c.pc ∧ c.pc ≤ 509) ∨ c.pc = 578 ∨
   (580 ≤ c.pc ∧ c.pc ≤ 583) ∨ c.pc = 824 ∨ (826 ≤ c.pc ∧ c.pc ≤ 829) ∨ c.pc = 992 ∨
   (994 ≤ c.pc ∧ c.pc ≤ 997) ∨ c.pc = 1064 ∨ (1066 ≤ c.pc ∧ c.pc ≤ 1069)
+/-- The scan's body: `j` is a slot of the storage. -/
+def zBody (c : Cpu) : Prop := (13 ≤ c.pc ∧ c.pc ≤ 16) ∨ (61 ≤ c.pc ∧ c.pc ≤ 64) ∨ (92 ≤ c.pc ∧ c.pc ≤ 95) ∨
+  (205 ≤ c.pc ∧ c.pc ≤ 208) ∨ (347 ≤ c.pc ∧ c.pc ≤ 350) ∨ (499 ≤ c.pc ∧ c.pc ≤ 502) ∨
+  (573 ≤ c.pc ∧ c.pc ≤ 576) ∨ (819 ≤ c.pc ∧ c.pc ≤ 822) ∨ (987 ≤ c.pc ∧ c.pc ≤ 990) ∨
+  (1059 ≤ c.pc ∧ c.pc ≤ 1062)
 /-- The growth's copy into `ns`, to the store of the new size. -/
 def cpyWin (c : Cpu) : Prop := (216 ≤ c.pc ∧ c.pc ≤ 226) ∨ (358 ≤ c.pc ∧ c.pc ≤ 368) ∨ (510 ≤ c.pc ∧ c.pc ≤ 520) ∨
   (584 ≤ c.pc ∧ c.pc ≤ 594) ∨ (830 ≤ c.pc ∧ c.pc ≤ 840) ∨ (998 ≤ c.pc ∧ c.pc ≤ 1008) ∨
@@ -3548,12 +3553,12 @@ structure LocOK (c : Cpu) : Prop where
     730 ≤ c.pc) → c.l "pt" = 0
   pfZ : (c.pc ≤ 243 ∨ (247 ≤ c.pc ∧ c.pc ≤ 272) ∨ (275 ≤ c.pc ∧ c.pc ≤ 697) ∨ 740 ≤ c.pc) → c.l "pf" = 0
   /-- A table being made or copied is one. -/
-  ntNZ : ((24 ≤ c.pc ∧ c.pc ≤ 28) ∨ (72 ≤ c.pc ∧ c.pc ≤ 77) ∨ (103 ≤ c.pc ∧ c.pc ≤ 108) ∨
+  ntNZ : ((24 ≤ c.pc ∧ c.pc ≤ 29) ∨ (72 ≤ c.pc ∧ c.pc ≤ 77) ∨ (103 ≤ c.pc ∧ c.pc ≤ 108) ∨
     (119 ≤ c.pc ∧ c.pc ≤ 131)) →
     c.l "nt" ≠ 0
   /-- Indices in range. -/
-  iCp1 : (121 ≤ c.pc ∧ c.pc ≤ 130) → c.l "i" ≤ c.l "n"
-  iCp2 : (122 ≤ c.pc ∧ c.pc ≤ 129) → c.l "i" < c.l "n"
+  iCp1 : (121 ≤ c.pc ∧ c.pc ≤ 130) → c.l "i" ≤ 1024
+  iCp2 : (122 ≤ c.pc ∧ c.pc ≤ 129) → c.l "i" < 1024
   minfdB : ((173 ≤ c.pc ∧ c.pc ≤ 184) ∨ (787 ≤ c.pc ∧ c.pc ≤ 798)) → c.l "minfd" < 1024
   iIn1 : ((185 ≤ c.pc ∧ c.pc ≤ 237) ∨ (799 ≤ c.pc ∧ c.pc ≤ 851)) → c.l "i" ≤ 1024
   iIn2 : ((186 ≤ c.pc ∧ c.pc ≤ 196) ∨ (800 ≤ c.pc ∧ c.pc ≤ 810)) → c.l "i" < 1024
@@ -3563,9 +3568,9 @@ structure LocOK (c : Cpu) : Prop where
   fdGc : ((411 ≤ c.pc ∧ c.pc ≤ 428) ∨ (867 ≤ c.pc ∧ c.pc ≤ 884)) → c.l "fd" < 1024
   fdSc : ((439 ≤ c.pc ∧ c.pc ≤ 457) ∨ (890 ≤ c.pc ∧ c.pc ≤ 908)) → c.l "fd" < 1024
   iCe1 : (661 ≤ c.pc ∧ c.pc ≤ 696) → c.l "i" ≤ 1024
-  iCe2 : (675 ≤ c.pc ∧ c.pc ≤ 682) → c.l "i" < c.l "n"
-  iTd1 : (712 ≤ c.pc ∧ c.pc ≤ 728) → c.l "i" ≤ c.l "n"
-  iTd2 : (713 ≤ c.pc ∧ c.pc ≤ 724) → c.l "i" < c.l "n"
+  iCe2 : (675 ≤ c.pc ∧ c.pc ≤ 682) → c.l "i" < 1024
+  iTd1 : (712 ≤ c.pc ∧ c.pc ≤ 728) → c.l "i" ≤ 1024
+  iTd2 : (713 ≤ c.pc ∧ c.pc ≤ 724) → c.l "i" < 1024
   iTd3 : (726 ≤ c.pc ∧ c.pc ≤ 728) → c.l "n" ≤ c.l "i"
   /-- install's result. -/
   rIn : ((172 ≤ c.pc ∧ c.pc ≤ 192) ∨ (196 ≤ c.pc ∧ c.pc ≤ 232) ∨ (235 ≤ c.pc ∧ c.pc ≤ 239) ∨ (786 ≤ c.pc ∧ c.pc ≤ 806) ∨
@@ -3581,7 +3586,7 @@ structure LocOK (c : Cpu) : Prop where
     (938 ≤ c.pc ∧ c.pc ≤ 940)) → 1 ≤ c.l "nf" ∧ c.l "nf" ≤ NF
   nfC : (c.pc = 164 ∨ c.pc = 617 ∨ c.pc = 932 ∨ c.pc = 937) → c.l "nf" < NF
   /-- lookup's file before the range check. -/
-  fLu0 : (c.pc = 252 ∨ c.pc = 752) → c.l "f" = 0
+  fLu0 : ((252 ≤ c.pc ∧ c.pc ≤ 264) ∨ (752 ≤ c.pc ∧ c.pc ≤ 764)) → c.l "f" = 0
   /-- An offer the box refused. -/
   bxNZ : (c.pc = 135 ∨ c.pc = 146) → c.l "bx" ≠ 0
   /-- The reserving operation: the table, the locks, the indices. -/
@@ -3687,16 +3692,8 @@ structure LocOK (c : Cpu) : Prop where
     c.l "fd" < c.l "n"
   oldLtN : (c.pc = 331) → c.l "oldfd" < c.l "n"
   newLtN : (c.pc = 339 ∨ (379 ≤ c.pc ∧ c.pc ≤ 380) ∨ (385 ≤ c.pc ∧ c.pc ≤ 391)) → c.l "newfd" < c.l "n"
-  zJ : ((12 ≤ c.pc ∧ c.pc ≤ 17) ∨ (60 ≤ c.pc ∧ c.pc ≤ 65) ∨ (91 ≤ c.pc ∧ c.pc ≤ 96) ∨
-    (204 ≤ c.pc ∧ c.pc ≤ 209) ∨ (346 ≤ c.pc ∧ c.pc ≤ 351) ∨ (498 ≤ c.pc ∧ c.pc ≤ 503) ∨
-    (572 ≤ c.pc ∧ c.pc ≤ 577) ∨ (818 ≤ c.pc ∧ c.pc ≤ 823) ∨ (986 ≤ c.pc ∧ c.pc ≤ 991) ∨
-    (1058 ≤ c.pc ∧ c.pc ≤ 1063)) →
-    c.l "j" ≤ 1024
-  zJ2 : ((13 ≤ c.pc ∧ c.pc ≤ 16) ∨ (61 ≤ c.pc ∧ c.pc ≤ 64) ∨ (92 ≤ c.pc ∧ c.pc ≤ 95) ∨
-    (205 ≤ c.pc ∧ c.pc ≤ 208) ∨ (347 ≤ c.pc ∧ c.pc ≤ 350) ∨ (499 ≤ c.pc ∧ c.pc ≤ 502) ∨
-    (573 ≤ c.pc ∧ c.pc ≤ 576) ∨ (819 ≤ c.pc ∧ c.pc ≤ 822) ∨ (987 ≤ c.pc ∧ c.pc ≤ 990) ∨
-    (1059 ≤ c.pc ∧ c.pc ≤ 1062)) →
-    c.l "j" < 1024
+  zJ : zLoop c → c.l "j" ≤ 1024
+  zJ2 : zBody c → c.l "j" < 1024
   zJ3 : (c.pc = 18 ∨ c.pc = 66 ∨ c.pc = 97 ∨ c.pc = 210 ∨ c.pc = 352 ∨ c.pc = 504 ∨ c.pc = 578 ∨
     c.pc = 824 ∨ c.pc = 992 ∨ c.pc = 1064) → c.l "j" = 1024
   nsB : ((8 ≤ c.pc ∧ c.pc ≤ 35) ∨ (56 ≤ c.pc ∧ c.pc ≤ 83) ∨ (87 ≤ c.pc ∧ c.pc ≤ 114) ∨
@@ -3729,6 +3726,18 @@ structure LocOK (c : Cpu) : Prop where
     (566 ≤ c.pc ∧ c.pc ≤ 604) ∨ (812 ≤ c.pc ∧ c.pc ≤ 850) ∨ (980 ≤ c.pc ∧ c.pc ≤ 1018) ∨
     (1052 ≤ c.pc ∧ c.pc ≤ 1090)) →
     c.l "l" = c.l "fdt"
+  /-- The allocator has no table before its claim; the growth has not
+  succeeded before its last store, and its failure answers ENOMEM;
+  the copy of a small table is at the small size. -/
+  ntZ0 : ((7 ≤ c.pc ∧ c.pc ≤ 21) ∨ (55 ≤ c.pc ∧ c.pc ≤ 69) ∨ (86 ≤ c.pc ∧ c.pc ≤ 100)) → c.l "nt" = 0
+  grZ : ((199 ≤ c.pc ∧ c.pc ≤ 227) ∨ (341 ≤ c.pc ∧ c.pc ≤ 369) ∨ (493 ≤ c.pc ∧ c.pc ≤ 521) ∨
+    (567 ≤ c.pc ∧ c.pc ≤ 595) ∨ (813 ≤ c.pc ∧ c.pc ≤ 841) ∨ (981 ≤ c.pc ∧ c.pc ≤ 1009) ∨
+    (1053 ≤ c.pc ∧ c.pc ≤ 1081)) →
+    c.l "gr" = 0
+  grErr : (c.pc = 233 ∨ c.pc = 375 ∨ c.pc = 527 ∨ c.pc = 601 ∨ c.pc = 847 ∨ c.pc = 1015 ∨
+    c.pc = 1087) →
+    c.l "r" = 18446744073709551604
+  nSm : (85 ≤ c.pc ∧ c.pc ≤ 114) → c.l "n" ≤ 64
   slNZ : ((52 ≤ c.pc ∧ c.pc ≤ 116) ∨ (119 ≤ c.pc ∧ c.pc ≤ 131) ∨ (183 ≤ c.pc ∧ c.pc ≤ 192) ∨
     (196 ≤ c.pc ∧ c.pc ≤ 225) ∨ (236 ≤ c.pc ∧ c.pc ≤ 238) ∨ (263 ≤ c.pc ∧ c.pc ≤ 270) ∨
     (291 ≤ c.pc ∧ c.pc ≤ 298) ∨ (329 ≤ c.pc ∧ c.pc ≤ 335) ∨ (338 ≤ c.pc ∧ c.pc ≤ 367) ∨
@@ -3839,6 +3848,8 @@ structure GlobOK (g : Store) (c : Cpu) : Prop where
       g "prsv" (c.l "ns" * 1024 + x) = 0
   alCap : ((27 ≤ c.pc ∧ c.pc ≤ 28) ∨ (75 ≤ c.pc ∧ c.pc ≤ 76) ∨ (106 ≤ c.pc ∧ c.pc ≤ 107)) →
     (g "cap" (c.l "nt") = 64 ∨ g "cap" (c.l "nt") = 1024)
+  alCapB : (75 ≤ c.pc ∧ c.pc ≤ 76) → g "cap" (c.l "nt") = 1024
+  alCapS : (106 ≤ c.pc ∧ c.pc ≤ 107) → g "cap" (c.l "nt") = 64
   alStor : (c.pc = 28 ∨ c.pc = 76 ∨ c.pc = 107) → g "stor" (c.l "nt") = c.l "ns"
   alStor0 : ((c.pc = 25 ∧ c.l "ok" = 0) ∨ (c.pc = 73 ∧ c.l "ok" = 0) ∨ (c.pc = 104 ∧ c.l "ok" = 0) ∨
     (26 ≤ c.pc ∧ c.pc ≤ 27) ∨ (74 ≤ c.pc ∧ c.pc ≤ 75) ∨ (105 ≤ c.pc ∧ c.pc ≤ 106)) →
@@ -3854,6 +3865,7 @@ structure GlobOK (g : Store) (c : Cpu) : Prop where
     (c.pc = 1012 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 1084 ∧ c.l "gr" ≠ 0) ∨ c.pc = 235 ∨ c.pc = 377 ∨
     c.pc = 529 ∨ c.pc = 603 ∨ c.pc = 849 ∨ c.pc = 1017 ∨ c.pc = 1089) →
     g "stor" (c.l "fdt") = c.l "ns"
+  pbNs : pubWin c → g "stor" (c.l "fdt") = c.l "ns"
   grCap : ((227 ≤ c.pc ∧ c.pc ≤ 229) ∨ (369 ≤ c.pc ∧ c.pc ≤ 371) ∨ (521 ≤ c.pc ∧ c.pc ≤ 523) ∨
     (595 ≤ c.pc ∧ c.pc ≤ 597) ∨ (841 ≤ c.pc ∧ c.pc ≤ 843) ∨ (1009 ≤ c.pc ∧ c.pc ≤ 1011) ∨
     (1081 ≤ c.pc ∧ c.pc ≤ 1083) ∨ (c.pc = 230 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 372 ∧ c.l "gr" ≠ 0) ∨
@@ -3975,7 +3987,7 @@ theorem cpuSum_init_T (t : Nat) (ht : 1 ≤ t) : cpuSum (init n).cpu (fun c => (
 
 theorem inv_init : Inv (init n) where
   ids := fun _ => rfl
-  loc := fun c => by constructor <;> simp [init, NT, NF]
+  loc := fun c => by constructor <;> simp [init, NT, NF, zLoop, zBody]
   glob := fun c => by
     constructor <;> simp [init, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, copyLive, allocWin, tearing,
       sownN, sownO, sownS, zLoop, zP1, zP2, zP3, zFull, cpyWin]

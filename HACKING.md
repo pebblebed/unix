@@ -2407,6 +2407,26 @@ Lean
   (files/fdg.lean, 2026-11-16: 526 neutral pcs fell to 353 when the
   blank line went). And its fragment has no predicate in a clause's
   fact, only in its guard: write a fact's disjunction out.
+- A window that fails: `python3 files/fdg_regen.py --one FILE pc...`
+  writes each pc's closer as a theorem of its own (seconds with
+  `lake env lean FILE`, where its window is a minute). "unsolved
+  goals" at a closer whose alternatives should all have failed is
+  the last one, `simp_all`, having made progress and stopped: add
+  the goal's own alternative before it (files/fdg_step.lean,
+  `glob_goal`: a loop's clause one index on, a store beside the
+  word a clause reads). A guard of some thirty ranges is past the
+  default sizes of instance synthesis: the generated data module
+  raises them (files/fdg_regen.py), no clause was split for it. And
+  omega does not come back from a hypothesis of seven cases against
+  a guard of twenty: split the cases first (`rcases`, then
+  `simp [hp]` a guard).
+- A lemma carried to a text that moved an allocation inside a
+  section: every "the CPU's only stake is X" in its hypotheses is
+  now false where the CPU also holds the section's lock
+  (files/fdg_lem.lean, `Inv.step_refs1`), and a store to the new
+  object must be shown not to be to the locked one, a fact of two
+  objects that no per-CPU clause states (`Inv.alloc_ne`, by the
+  counts).
 - Renumbering a proved program whose text gains instructions in many
   places: align the two listings (difflib on the instructions with
   their jump targets erased), map each pc, and let a range's lower
