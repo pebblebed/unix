@@ -9292,7 +9292,7 @@ Gate on the tree it was done on: make with no warning and every
 joined to the contract device's invariant; VIRTQ_SECTION_MAX a
 theorem.
 q1 taken, 2026-11-16
-What landed (2026-11-16, commit cc5e3c0): proof only, two new
+What landed (2026-11-16, commit 10ec95e): proof only, two new
 modules (lakefile roots; devices/virtio/Makefile's lake line).
 (1) devices/virtio/virtq_join.lean, the join. Shared words and their
 writers: d_addr/d_len/d_flags (driver pcs 23-25; the device's take
