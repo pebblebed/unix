@@ -1115,8 +1115,8 @@ establishes is taken as an axiom by everything that runs after it.
     INVLPG;
     tlb_flush_local_run is one INVLPG per page of the run, or
     tlb_flush_local_all past TLB_FLUSH_RUN_MAX pages (a flush of more
-    than asked, which the model allows); tlb_flush_local_nonglobal
-    reloads CR3; tlb_flush_local_all toggles CR4.PGE; tlb_unmap_fence
+    than asked, which the model allows); tlb_flush_local_all
+    toggles CR4.PGE; tlb_unmap_fence
     is MFENCE. pte_read and pte_write are one
     aligned load and store. The boot tables of boot.S are used only by
     the trampoline after mmu_init_boot; the identity map is gone.

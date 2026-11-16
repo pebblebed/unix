@@ -181,9 +181,8 @@ void tlb_flush_local(uintptr_t va);
 #define TLB_FLUSH_RUN_MAX 32
 void tlb_flush_local_run(uintptr_t va, uint64_t npages);
 
-/* Drop every non-global pair on this CPU (a root reload), or every
- * pair including global ones (CR4.PGE off and on). tlb.lean: `evict`. */
-void tlb_flush_local_nonglobal(void);
+/* Drop every pair on this CPU, global ones included (CR4.PGE off
+ * and on). tlb.lean: `evict`. */
 void tlb_flush_local_all(void);
 
 /* tlb.lean's `join` then `load`: this CPU's bit in S's set is visible

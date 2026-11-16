@@ -10062,7 +10062,9 @@ loads no root).
        could load the root of a space evicted and freed between its
        read and its load, with no bit in any mask: to go at the
        switch-over, or to be masked (said to the coordinating
-       session; not this step's edit).
+       session; not this step's edit). REMOVED, 2026-11-16, on that
+       session's word, a commit of its own: the function, its
+       prototype and its two INVARIANTS lines.
     R  boot: the two selftests' `was`, preemption off.
   CR3. W: space_switch (and the callerless flush above). R: the
     trap dump and a selftest.

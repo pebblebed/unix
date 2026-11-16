@@ -385,11 +385,6 @@ void tlb_flush_local_run(uintptr_t va, uint64_t npages)
         invlpg(va + (i << PAGE_SHIFT));
 }
 
-void tlb_flush_local_nonglobal(void)
-{
-    write_cr3(this_ccb()->space->root);
-}
-
 void tlb_flush_local_all(void)
 {
     uint64_t cr4 = read_cr4();

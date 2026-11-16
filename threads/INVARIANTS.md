@@ -553,8 +553,7 @@ nothing checks the table against the code):
   hal/user.c user_return_prepare,       masked                   safe
     hal/gdt.c tss_set_rsp0
   hal/user.c uaccess_enter (current,    after preempt_disable    safe
-    space), hal/mmu.c space_switch,
-    tlb_flush_local_nonglobal
+    space), hal/mmu.c space_switch
   hal/fpu.c fpu_sync,                   masked (its own mask;    safe
     fpu_user_return                       the return path)
   hal/serial.c, keyboard.c (apic_id),   boot, on the boot CPU's  safe
