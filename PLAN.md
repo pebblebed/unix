@@ -6444,7 +6444,7 @@ table its lookups had made.
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
 n1k2's 608 pages were thread units and the slab's records, made once
-when more threads were out at once than before (020d5a2, and the
+when more threads were out at once than before (d384ec7, and the
 commits after it for this paragraph; its gate on the tree rebased
 onto 535aa37: make with no warning and 73 "matches" lines, the boot
 test PASS with its new case, the differential test PASS).
