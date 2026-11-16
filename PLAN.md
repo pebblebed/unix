@@ -10576,6 +10576,7 @@ and frees two frames; a stage kept with the thread would save it.
 (3) FUSE_ARG_MAX and the request stage for WRITE (u1f). (4) A reply
 over FUSE_REPLY_MAX leaves its request waiting where Linux answers
 it EIO.
+(u1d, smaller model; from u1a's cut; taken, 2026-11-16)
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,
