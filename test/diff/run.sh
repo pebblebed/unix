@@ -22,7 +22,7 @@ initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 linux=${LINUX_KERNEL:-$HOME/src/linux-images/alpine-3.21/vmlinuz-virt}
-progs=${*:-t_abi t_musl t_thread t_file t_tty t_job t_poll t_fault t_cow t_exec t_sigret t_region t_mmap t_bss t_bssexec t_bigroexec t_random t_eventfd t_epoll t_link t_gohello t_gotimers t_wait sh}
+progs=${*:-t_abi t_musl t_thread t_file t_tty t_job t_poll t_fault t_cow t_exec t_sigret t_region t_mmap t_bss t_bssexec t_bigroexec t_oom t_random t_eventfd t_epoll t_link t_gohello t_gotimers t_wait sh}
 settle=${DIFF_SETTLE:-12}     # seconds before each boot is abandoned
 # What fails a program whatever its lines say: this kernel's panic
 # (lib/panic.c, "panic: ..."; an exception in the kernel is "panic:

@@ -308,7 +308,12 @@ bodies):
                        the user half's addresses (the area ends at
                        the heap's ceiling); a mapping with a
                        permission takes zeroed frames at the call,
-                       USER_MMAP_MAX pages of them ever; addresses
+                       USER_MMAP_MAX pages of them ever, and with
+                       too few free, ENOMEM with every frame taken
+                       so far given back (user/t_oom.c), where
+                       Linux, committing at the touch, answers
+                       ENOMEM only above all of memory and maps a
+                       read-only one of any size; addresses
                        are never reused. MAP_FIXED only where every
                        page of the range is the caller's own,
                        reserved or mapped by its mmap, and EINVAL
@@ -333,11 +338,17 @@ bodies):
                        PROT_NONE on a mapped page keeps the frame
                        and its contents behind a not-present word,
                        a fault on it SEGV_ACCERR, and a later change
-                       gives them back (PLAN.md, decision 14)
+                       gives them back (PLAN.md, decision 14);
+                       with too few frames for a reserved run,
+                       ENOMEM, the run reserved again with none
+                       kept and the pages before it changed, as
+                       on Linux; Linux commits at the touch and
+                       succeeds below all of memory
     munmap        11   whatever is mapped in the range, and the
                        reservations trimmed
     brk           12   a heap of at most USER_BRK_MAX bytes above the
-                       image; the unchanged break on any refusal
+                       image; the unchanged break on any refusal,
+                       too few frames among them, with none kept
     rt_sigaction  13   handler, flags, restorer and mask; SA_SIGINFO
                        (the handler always gets all three arguments),
                        SA_ONSTACK, SA_NODEFER and SA_RESETHAND act as

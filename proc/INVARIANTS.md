@@ -101,7 +101,10 @@ down to the heap's ceiling and not by USER_MMAP_MAX, which counts
 the pages mmap ever gave frames without MAP_FIXED; MAP_FIXED only
 inside the group's own reservations and mappings, so no address is
 handed out twice; madvise's DONTNEED replacing contents by zeroed
-frames) of a group's user half, under
+frames; a call whose frames run out part way gives back each frame
+it took, once, in unmap batches of at most SPACE_RUN_MAX, and
+answers ENOMEM, the break unmoved for brk: PLAN.md, m1) of a group's
+user half, under
 the group's mm_lock (class mm, concurrency/LOCKORDER: the counters,
 the table and each call's lookups and vm calls as one section, so
 the group's threads map one at a time), copied by fork; the

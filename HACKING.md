@@ -3089,6 +3089,12 @@ Build and boot
   unassigned).
 - A .c and a .S with the same stem collide on the pattern rules; the
   C half of the context switch is ctxinit.c for that reason.
+- build/initramfs.cpio depends on the root Makefile's USER_PROGS, not
+  on every program the manifest names: an edit to a program outside
+  that list (t_mmap.c, t_bss.c and most later ones) rebuilds its ELF
+  and leaves the image as it was, so a boot runs the old program
+  (2026-11-16, m1: a scratch run judged a fixed program by its old
+  text). Add a new program to USER_PROGS, or remove the image.
 - Objects depend on headers through -MMD; a stale .o after a header
   change means the .d files were deleted. `make clean` fixes it.
 - clang rewrites `1 / x` as a compare-and-select; a deliberate #DE

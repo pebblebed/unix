@@ -731,6 +731,20 @@ space_unmap_run's proof takes a frame to be mapped at one page of one
 space (space.lean, "Assumptions"), and that is the caller's to keep
 now that a frame can have two mappers. The destroy of a space drops
 each mapping's reference with no chain (mmu_user_free).
+space_unmap_run's callers keep n at most SPACE_RUN_MAX: this function,
+whose runs stop there, and the boot's selftest (three pages). An undo
+of many pages is this function, not one batch: proc/sys.c's eager
+mapping that runs out of frames part way unmaps what it mapped by
+space_unmap_pages and answers ENOMEM (PLAN.md, m1; until then it was
+one batch of all of them, which panicked past SPACE_RUN_MAX).
+What is not mended (PLAN.md, m1). A lookup (space_lookup) reaches its
+entry through mmu_upte, which makes the missing tables, so a lookup
+over a range never mapped (this function's, mprotect's, madvise's,
+MAP_FIXED's ownership check) leaves empty tables until the destroy,
+and a page-table frame the allocator cannot give panics (hal/mmu.c,
+table_below: "no frame for a page table"), in a lookup or in
+space_map alike. A munmap of 64 GB never mapped does that from user
+space.
 
 space_protect_user(S, va, prot) is mprotect's: a page asked writable
 whose frame is shared is made copy-on-write instead. space_lookup

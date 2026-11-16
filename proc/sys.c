@@ -425,20 +425,19 @@ uint64_t sys_set_robust_list(uint64_t head, uint64_t len)
 /* --- The heap and the mmap area ------------------------------------- */
 
 /* Map n zeroed, writable-or-not pages at page va of S, or undo and
- * fail. The pages must be unmapped. */
+ * fail. The pages must be unmapped. The undo, when the frames run out
+ * after i pages, is space_unmap_pages of those i: batches of at most
+ * SPACE_RUN_MAX through space_unmap_run (one batch of all i panicked
+ * past SPACE_RUN_MAX: PLAN.md, m1), each frame's reference dropped
+ * once after its batch's shootdown; the frames are fresh, so each is
+ * S's alone and freed. The tables the i pages made stay, empty, as
+ * Linux keeps its page tables. */
 static bool map_zero_pages(struct space *S, uintptr_t va, uint64_t n, uint64_t prot)
 {
     for (uint64_t i = 0; i < n; i++) {
         struct frame *f = frame_alloc(FRAME_OWNER_USER);
         if (f == FRAME_NONE) {
-            if (i > 0) {
-                struct frame *chain = space_unmap_run(S, va, i);
-                while (chain != FRAME_NONE) {
-                    struct frame *next = chain->vnext;
-                    frame_drop(chain);               /* this mapping's reference (share.c) */
-                    chain = next;
-                }
-            }
+            space_unmap_pages(S, va, i);
             return false;
         }
         memset(frame_virt(f), 0, FRAME_SIZE);

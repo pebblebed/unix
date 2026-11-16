@@ -1183,6 +1183,13 @@ establishes is taken as an axiom by everything that runs after it.
     space_bad_unmap, space_bad_protect and space_bad_run panic on
     paths the model proves dead for pages with one owner, a page
     mapped for the protect, and batches within SPACE_RUN_MAX;
+    the callers keep the last: space_unmap_pages (vm/space.c), whose
+    runs stop at SPACE_RUN_MAX, and the boot's user-half selftest
+    (boot/start.c, USER_TEST_PAGES), and nothing else calls
+    space_unmap_run (corrected 2026-11-16, m1: proc/sys.c's
+    map_zero_pages undid a failed mapping with one batch of every
+    page it had mapped, which panicked past SPACE_RUN_MAX; it now
+    undoes by space_unmap_pages);
     space_destroy_check panics on the kernel space and on a space
     whose set, read with acquire after every leaver's locked clear,
     is not empty, a path the model proves dead for a space destroyed
