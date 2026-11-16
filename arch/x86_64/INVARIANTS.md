@@ -1497,8 +1497,11 @@ establishes is taken as an axiom by everything that runs after it.
     the file's release and nowhere else. sys_epoll_ctl gets both
     files, makes its checks and calls epoll_ctl_slot with the
     target's `serial` (files/vfs.c's file_new: a count of the files
-    ever made, never zero, never reused) and puts both.
-    sys_epoll_pwait holds the epoll's file across
+    ever made, never zero, never reused) and puts both; an ADD
+    answered ENOSPC is made once more after epoll_wait_user with
+    peek and zero over the whole list (max EPOLL_WATCH_MAX), the
+    scan that takes stale registrations out, the two calls each a
+    run of the model's test (PLAN.md, e4). sys_epoll_pwait holds the epoll's file across
     epoll_wait_user. epoll_probe(fd, ev, &pid, &pgen) is the model's
     three loads of `ftab`, `fgen`, `frdy`: the caller's descriptor
     looked up (fd_lookup, emitted), the file's serial, its `gen`

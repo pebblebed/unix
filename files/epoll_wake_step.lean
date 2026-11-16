@@ -40,7 +40,7 @@ hypothesis of the step):
 * `wk`, a CPU's facts at its pc (`WK`): the words it read under its
   lock are the slot's, the scan's index, the loop's counts, the
   probe's generation at most its file's (`pgf`), the record's test
-  (`g171`, `lt175`), ADD's 0 (`sg0`); and the serials' (`idn` to
+  (`g163`, `lt167`), ADD's 0 (`sg0`); and the serials' (`idn` to
   `sidv`, with `s1`, `s2`, `s5`, `s6`): a serial being handed out by
   an open is in no descriptor and no slot in use (so an open makes
   no slot reportable).
@@ -73,10 +73,10 @@ readiness and its count (pcs 15, 16), an epoll_ctl that changed a
 slot and will notify (from its first store to its count; the error
 ways out, with `r` not 0, notify nothing and change nothing that
 makes a slot reportable), a copy's fault between its re-arming and
-its count (204, 205). -/
+its count (196, 197). -/
 def OweP (c : Cpu) : Prop :=
-  c.pc = 15 ∨ c.pc = 16 ∨ (86 ≤ c.pc ∧ c.pc ≤ 94) ∨ (101 ≤ c.pc ∧ c.pc ≤ 107) ∨
-    ((c.pc = 95 ∨ (108 ≤ c.pc ∧ c.pc ≤ 110)) ∧ c.l "r" = 0) ∨ c.pc = 204 ∨ c.pc = 205
+  c.pc = 15 ∨ c.pc = 16 ∨ (78 ≤ c.pc ∧ c.pc ≤ 86) ∨ (93 ≤ c.pc ∧ c.pc ≤ 99) ∨
+    ((c.pc = 87 ∨ (100 ≤ c.pc ∧ c.pc ≤ 102)) ∧ c.l "r" = 0) ∨ c.pc = 196 ∨ c.pc = 197
 
 /-- Some CPU owes a notify. -/
 def OW (s : Sys n) : Prop := ∃ c, OweP (s.cpu c)
@@ -87,13 +87,13 @@ def Dw (g : Store) (ow : Prop) (c : Cpu) (j : Nat) : Prop :=
 
 /-- The slots the scan has covered. -/
 def Cov (c : Cpu) (j : Nat) : Prop :=
-  (124 ≤ c.pc ∧ c.pc ≤ 211 ∧ c.l "cnt" = 0 ∧ c.l "ret" = 0 ∧
+  (116 ≤ c.pc ∧ c.pc ≤ 203 ∧ c.l "cnt" = 0 ∧ c.l "ret" = 0 ∧
       ∃ i', i' < c.l "i" ∧ j = (c.l "st" + i') % 64) ∨
-    (j = c.l "j" ∧ 139 ≤ c.pc ∧ c.pc ≤ 143 ∧ c.l "u" = 0) ∨
-    (j = c.l "j" ∧ (c.pc = 166 ∨ (180 ≤ c.pc ∧ c.pc ≤ 185)) ∧ c.l "got" = 0) ∨
-    (j = c.l "j" ∧ c.pc = 210 ∧ c.l "cnt" = 0 ∧ c.l "ret" = 0) ∨
-    (212 ≤ c.pc ∧ c.pc ≤ 215 ∧ c.l "cnt" = 0 ∧ c.l "ret" = 0 ∧ j < 64) ∨
-    (217 ≤ c.pc ∧ c.pc ≤ 229 ∧ j < 64)
+    (j = c.l "j" ∧ 131 ≤ c.pc ∧ c.pc ≤ 135 ∧ c.l "u" = 0) ∨
+    (j = c.l "j" ∧ (c.pc = 158 ∨ (172 ≤ c.pc ∧ c.pc ≤ 177)) ∧ c.l "got" = 0) ∨
+    (j = c.l "j" ∧ c.pc = 202 ∧ c.l "cnt" = 0 ∧ c.l "ret" = 0) ∨
+    (204 ≤ c.pc ∧ c.pc ≤ 207 ∧ c.l "cnt" = 0 ∧ c.l "ret" = 0 ∧ j < 64) ∨
+    (209 ≤ c.pc ∧ c.pc ≤ 221 ∧ j < 64)
 
 /-- The slot in hand as the first look found it. -/
 def FL (g : Store) (c : Cpu) : Prop :=
@@ -101,54 +101,54 @@ def FL (g : Store) (c : Cpu) : Prop :=
     g "sev" (sa c (c.l "j")) = c.l "ev" ∧ g "sid" (sa c (c.l "j")) = c.l "id0"
 
 def FLD (g : Store) (ow : Prop) (c : Cpu) : Prop :=
-  (c.pc = 143 ∧ c.l "u" ≠ 0) ∨ (144 ≤ c.pc ∧ c.pc ≤ 163) → FL g c ∨ Dw g ow c (c.l "j")
+  (c.pc = 135 ∧ c.l "u" ≠ 0) ∨ (136 ≤ c.pc ∧ c.pc ≤ 155) → FL g c ∨ Dw g ow c (c.l "j")
 
 def MZ (g : Store) (ow : Prop) (c : Cpu) : Prop :=
-  148 ≤ c.pc ∧ c.pc ≤ 167 → c.l "pid" ≠ 0 → c.l "m" = 0 →
+  140 ≤ c.pc ∧ c.pc ≤ 159 → c.l "pid" ≠ 0 → c.l "m" = 0 →
     g "frdy" (c.l "pid") = 0 ∨ Dw g ow c (c.l "j")
 
 /-- The probe's generation, from its load to the look's decision: the
 file's still, or `Dw` (an event since counts the sequence). -/
 def GZ (g : Store) (ow : Prop) (c : Cpu) : Prop :=
-  147 ≤ c.pc ∧ c.pc ≤ 171 → c.l "pid" ≠ 0 →
+  139 ≤ c.pc ∧ c.pc ≤ 163 → c.l "pid" ≠ 0 →
     g "fgen" (c.l "pid") = c.l "pgen" ∨ Dw g ow c (c.l "j")
 
 /-! ## A CPU's facts -/
 
 structure WK (g : Store) (c : Cpu) : Prop where
-  sqle  : 122 ≤ c.pc ∧ c.pc ≤ 237 → c.l "sq" ≤ g "pseq" 0
-  maxp  : 120 ≤ c.pc ∧ c.pc ≤ 237 → 1 ≤ c.l "max"
-  i0    : 124 ≤ c.pc ∧ c.pc ≤ 125 → c.l "i" = 0
-  jv    : 128 ≤ c.pc ∧ c.pc ≤ 210 → c.l "j" = (c.l "st" + c.l "i") % 64
-  p149  : c.pc = 149 → c.l "pid" = 0
-  u139  : 139 ≤ c.pc ∧ c.pc ≤ 142 → c.l "u" = g "used" (sa c (c.l "j"))
-  f140  : 140 ≤ c.pc ∧ c.pc ≤ 142 → c.l "fd" = g "sfd" (sa c (c.l "j"))
-  e141  : 141 ≤ c.pc ∧ c.pc ≤ 142 → c.l "ev" = g "sev" (sa c (c.l "j"))
-  i142  : c.pc = 142 → c.l "id0" = g "sid" (sa c (c.l "j"))
-  u160  : 160 ≤ c.pc ∧ c.pc ≤ 163 → c.l "u" = g "used" (sa c (c.l "j"))
-  f161  : 161 ≤ c.pc ∧ c.pc ≤ 163 → c.l "f" = g "sfd" (sa c (c.l "j"))
-  e162  : 162 ≤ c.pc ∧ c.pc ≤ 163 → c.l "e2" = g "sev" (sa c (c.l "j"))
-  i163  : c.pc = 163 → c.l "id" = g "sid" (sa c (c.l "j"))
-  mt    : c.pc = 164 ∨ (167 ≤ c.pc ∧ c.pc ≤ 175) →
+  sqle  : 114 ≤ c.pc ∧ c.pc ≤ 229 → c.l "sq" ≤ g "pseq" 0
+  maxp  : 112 ≤ c.pc ∧ c.pc ≤ 229 → 1 ≤ c.l "max"
+  i0    : 116 ≤ c.pc ∧ c.pc ≤ 117 → c.l "i" = 0
+  jv    : 120 ≤ c.pc ∧ c.pc ≤ 202 → c.l "j" = (c.l "st" + c.l "i") % 64
+  p141  : c.pc = 141 → c.l "pid" = 0
+  u131  : 131 ≤ c.pc ∧ c.pc ≤ 134 → c.l "u" = g "used" (sa c (c.l "j"))
+  f132  : 132 ≤ c.pc ∧ c.pc ≤ 134 → c.l "fd" = g "sfd" (sa c (c.l "j"))
+  e133  : 133 ≤ c.pc ∧ c.pc ≤ 134 → c.l "ev" = g "sev" (sa c (c.l "j"))
+  i134  : c.pc = 134 → c.l "id0" = g "sid" (sa c (c.l "j"))
+  u152  : 152 ≤ c.pc ∧ c.pc ≤ 155 → c.l "u" = g "used" (sa c (c.l "j"))
+  f153  : 153 ≤ c.pc ∧ c.pc ≤ 155 → c.l "f" = g "sfd" (sa c (c.l "j"))
+  e154  : 154 ≤ c.pc ∧ c.pc ≤ 155 → c.l "e2" = g "sev" (sa c (c.l "j"))
+  i155  : c.pc = 155 → c.l "id" = g "sid" (sa c (c.l "j"))
+  mt    : c.pc = 156 ∨ (159 ≤ c.pc ∧ c.pc ≤ 167) →
             g "used" (sa c (c.l "j")) ≠ 0 ∧ g "sfd" (sa c (c.l "j")) = c.l "fd" ∧
               g "sid" (sa c (c.l "j")) = c.l "id"
-  et169 : 169 ≤ c.pc ∧ c.pc ≤ 171 → c.l "et" = g "set" (sa c (c.l "j"))
-  a170  : 170 ≤ c.pc ∧ c.pc ≤ 171 → c.l "a" = g "sarm" (sa c (c.l "j"))
-  dn    : c.pc = 188 ∨ (194 ≤ c.pc ∧ c.pc ≤ 206) ∨ (208 ≤ c.pc ∧ c.pc ≤ 209) →
+  et161 : 161 ≤ c.pc ∧ c.pc ≤ 163 → c.l "et" = g "set" (sa c (c.l "j"))
+  a162  : 162 ≤ c.pc ∧ c.pc ≤ 163 → c.l "a" = g "sarm" (sa c (c.l "j"))
+  dn    : c.pc = 180 ∨ (186 ≤ c.pc ∧ c.pc ≤ 198) ∨ (200 ≤ c.pc ∧ c.pc ≤ 201) →
             c.l "cnt" ≠ 0 ∨ c.l "ret" ≠ 0
-  rc    : 214 ≤ c.pc ∧ c.pc ≤ 215 → c.l "cnt" ≠ 0 → c.l "ret" ≠ 0
-  c213  : c.pc = 213 → c.l "cnt" ≠ 0
-  idn   : 38 ≤ c.pc ∧ c.pc ≤ 93 → c.l "id" ≤ g "nser" 0
+  rc    : 206 ≤ c.pc ∧ c.pc ≤ 207 → c.l "cnt" ≠ 0 → c.l "ret" ≠ 0
+  c205  : c.pc = 205 → c.l "cnt" ≠ 0
+  idn   : 38 ≤ c.pc ∧ c.pc ≤ 85 → c.l "id" ≤ g "nser" 0
   tfn   : c.pc = 32 → c.l "tf" < g "nser" 0
   tff   : c.pc = 32 → ∀ x, g "ftab" x ≠ c.l "tf" + 1
   tfs   : c.pc = 32 → ∀ a, g "used" a ≠ 0 → g "sid" a ≠ c.l "tf" + 1
-  sidv  : 88 ≤ c.pc ∧ c.pc ≤ 93 → g "sid" (sa c (c.l "j")) = c.l "id"
-  pn    : 146 ≤ c.pc ∧ c.pc ≤ 148 → c.l "pid" ≠ 0
-  pz    : 150 ≤ c.pc ∧ c.pc ≤ 179 → c.l "pid" = 0 → c.l "m" = 0
-  pgf   : 147 ≤ c.pc ∧ c.pc ≤ 179 → c.l "pid" ≠ 0 → c.l "pgen" ≤ g "fgen" (c.l "pid")
-  g171  : 171 ≤ c.pc ∧ c.pc ≤ 175 → c.l "g" = g "sgen" (sa c (c.l "j"))
-  lt175 : c.pc = 175 → c.l "g" < c.l "pgen"
-  sg0   : c.pc = 93 → g "sgen" (sa c (c.l "j")) = 0
+  sidv  : 80 ≤ c.pc ∧ c.pc ≤ 85 → g "sid" (sa c (c.l "j")) = c.l "id"
+  pn    : 138 ≤ c.pc ∧ c.pc ≤ 140 → c.l "pid" ≠ 0
+  pz    : 142 ≤ c.pc ∧ c.pc ≤ 171 → c.l "pid" = 0 → c.l "m" = 0
+  pgf   : 139 ≤ c.pc ∧ c.pc ≤ 171 → c.l "pid" ≠ 0 → c.l "pgen" ≤ g "fgen" (c.l "pid")
+  g163  : 163 ≤ c.pc ∧ c.pc ≤ 167 → c.l "g" = g "sgen" (sa c (c.l "j"))
+  lt167 : c.pc = 167 → c.l "g" < c.l "pgen"
+  sg0   : c.pc = 85 → g "sgen" (sa c (c.l "j")) = 0
 
 structure J (s : Sys n) : Prop where
   wk  : ∀ c, WK s.g (s.cpu c)
@@ -159,7 +159,7 @@ structure J (s : Sys n) : Prop where
   s2  : ∀ a, s.g "used" a ≠ 0 → s.g "sid" a ≤ s.g "nser" 0
   s5  : ∀ c c', c ≠ c' → (s.cpu c).pc = 32 → (s.cpu c').pc = 32 →
           (s.cpu c).l "tf" ≠ (s.cpu c').l "tf"
-  s6  : ∀ c c', (s.cpu c).pc = 32 → 38 ≤ (s.cpu c').pc ∧ (s.cpu c').pc ≤ 93 →
+  s6  : ∀ c c', (s.cpu c).pc = 32 → 38 ≤ (s.cpu c').pc ∧ (s.cpu c').pc ≤ 85 →
           (s.cpu c').l "id" ≠ (s.cpu c).l "tf" + 1
   gz  : ∀ c, GZ s.g (OW s) (s.cpu c)
   sg  : ∀ a, s.g "used" a ≠ 0 → s.g "sgen" a ≤ s.g "fgen" (s.g "sid" a)
@@ -230,7 +230,7 @@ theorem OW_new {s : Sys n} {k : Fin n} {c' : Cpu} {g' : Store} (h : OweP c') :
   ⟨k, by simp only [upd_same]; exact h⟩
 
 /-- The pcs of the clauses that read a slot's words under the lock. -/
-abbrev frzP (p : Nat) : Prop := (139 ≤ p ∧ p ≤ 142) ∨ (160 ≤ p ∧ p ≤ 175) ∨ (88 ≤ p ∧ p ≤ 93)
+abbrev frzP (p : Nat) : Prop := (131 ≤ p ∧ p ≤ 134) ∨ (152 ≤ p ∧ p ≤ 167) ∨ (80 ≤ p ∧ p ≤ 85)
 
 /-- The words of a slot the invariant reads. -/
 abbrev slotW (w : String) : Prop :=
@@ -246,24 +246,24 @@ theorem WK.frame {g g' : Store} {c : Cpu} (h : WK g c)
   maxp := h.maxp
   i0 := h.i0
   jv := h.jv
-  p149 := h.p149
-  u139 := fun hp => by rw [hfz (by omega) "used" (by simp [slotW])]; exact h.u139 hp
-  f140 := fun hp => by rw [hfz (by omega) "sfd" (by simp [slotW])]; exact h.f140 hp
-  e141 := fun hp => by rw [hfz (by omega) "sev" (by simp [slotW])]; exact h.e141 hp
-  i142 := fun hp => by rw [hfz (by omega) "sid" (by simp [slotW])]; exact h.i142 hp
-  u160 := fun hp => by rw [hfz (by omega) "used" (by simp [slotW])]; exact h.u160 hp
-  f161 := fun hp => by rw [hfz (by omega) "sfd" (by simp [slotW])]; exact h.f161 hp
-  e162 := fun hp => by rw [hfz (by omega) "sev" (by simp [slotW])]; exact h.e162 hp
-  i163 := fun hp => by rw [hfz (by omega) "sid" (by simp [slotW])]; exact h.i163 hp
+  p141 := h.p141
+  u131 := fun hp => by rw [hfz (by omega) "used" (by simp [slotW])]; exact h.u131 hp
+  f132 := fun hp => by rw [hfz (by omega) "sfd" (by simp [slotW])]; exact h.f132 hp
+  e133 := fun hp => by rw [hfz (by omega) "sev" (by simp [slotW])]; exact h.e133 hp
+  i134 := fun hp => by rw [hfz (by omega) "sid" (by simp [slotW])]; exact h.i134 hp
+  u152 := fun hp => by rw [hfz (by omega) "used" (by simp [slotW])]; exact h.u152 hp
+  f153 := fun hp => by rw [hfz (by omega) "sfd" (by simp [slotW])]; exact h.f153 hp
+  e154 := fun hp => by rw [hfz (by omega) "sev" (by simp [slotW])]; exact h.e154 hp
+  i155 := fun hp => by rw [hfz (by omega) "sid" (by simp [slotW])]; exact h.i155 hp
   mt := fun hp => by
     rw [hfz (by omega) "used" (by simp [slotW]), hfz (by omega) "sfd" (by simp [slotW]),
       hfz (by omega) "sid" (by simp [slotW])]
     exact h.mt hp
-  et169 := fun hp => by rw [hfz (by omega) "set" (by simp [slotW])]; exact h.et169 hp
-  a170 := fun hp => by rw [hfz (by omega) "sarm" (by simp [slotW])]; exact h.a170 hp
+  et161 := fun hp => by rw [hfz (by omega) "set" (by simp [slotW])]; exact h.et161 hp
+  a162 := fun hp => by rw [hfz (by omega) "sarm" (by simp [slotW])]; exact h.a162 hp
   dn := h.dn
   rc := h.rc
-  c213 := h.c213
+  c205 := h.c205
   idn := fun hp => Nat.le_trans (h.idn hp) hns
   tfn := fun hp => Nat.lt_of_lt_of_le (h.tfn hp) hns
   tff := fun hp => (hft hp).1
@@ -272,8 +272,8 @@ theorem WK.frame {g g' : Store} {c : Cpu} (h : WK g c)
   pn := h.pn
   pz := h.pz
   pgf := fun hp hp0 => Nat.le_trans (h.pgf hp hp0) (hfg _)
-  g171 := fun hp => by rw [hfz (by omega) "sgen" (by simp [slotW])]; exact h.g171 hp
-  lt175 := h.lt175
+  g163 := fun hp => by rw [hfz (by omega) "sgen" (by simp [slotW])]; exact h.g163 hp
+  lt167 := h.lt167
   sg0 := fun hp => by rw [hfz (by omega) "sgen" (by simp [slotW])]; exact h.sg0 hp
 
 /-- The general step: what the stepping CPU `k` must show of its own
@@ -292,9 +292,9 @@ theorem J.gen {s : Sys n} (hJ : J s) (k : Fin n) (c' : Cpu) (g' : Store)
     (h1 : ∀ x, g' "ftab" x ≤ g' "nser" 0)
     (h2 : ∀ a, g' "used" a ≠ 0 → g' "sid" a ≤ g' "nser" 0)
     (h5 : ∀ c, c ≠ k → c'.pc = 32 → (s.cpu c).pc = 32 → c'.l "tf" ≠ (s.cpu c).l "tf")
-    (h6a : ∀ c, c ≠ k → c'.pc = 32 → 38 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 93 →
+    (h6a : ∀ c, c ≠ k → c'.pc = 32 → 38 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 85 →
       (s.cpu c).l "id" ≠ c'.l "tf" + 1)
-    (h6b : ∀ c, c ≠ k → (s.cpu c).pc = 32 → 38 ≤ c'.pc ∧ c'.pc ≤ 93 →
+    (h6b : ∀ c, c ≠ k → (s.cpu c).pc = 32 → 38 ≤ c'.pc ∧ c'.pc ≤ 85 →
       c'.l "id" ≠ (s.cpu c).l "tf" + 1)
     (hk : WK g' c')
     (hcov : ∀ j, Cov c' j → Dw g' (OW { g := g', cpu := upd s.cpu k c', ctx := s.ctx }) c' j)
@@ -385,7 +385,7 @@ theorem J.quiet {s : Sys n} (hJ : J s) (k : Fin n) (c' : Cpu) (g' : Store)
     (hwg : ∀ x, g' "sgen" x = s.g "sgen" x) (hwF : ∀ x, g' "fgen" x = s.g "fgen" x)
     (how : OweP (s.cpu k) → OweP c')
     (h32 : c'.pc ≠ 32)
-    (h6 : ∀ c, c ≠ k → (s.cpu c).pc = 32 → 38 ≤ c'.pc ∧ c'.pc ≤ 93 →
+    (h6 : ∀ c, c ≠ k → (s.cpu c).pc = 32 → 38 ≤ c'.pc ∧ c'.pc ≤ 85 →
       c'.l "id" ≠ (s.cpu c).l "tf" + 1)
     (hk : WK g' c')
     (hcov : ∀ j, Cov c' j → (Cov (s.cpu k) j ∧ c'.l "sq" = (s.cpu k).l "sq" ∧
@@ -507,9 +507,9 @@ set_option hygiene false in
 /-- The stepping CPU's facts at its new pc. -/
 macro "wwk " hp:ident : tactic =>
   `(tactic| (have hw := hJ.wk k
-             obtain ⟨w_sqle, w_maxp, w_i0, w_jv, w_p149, w_u139, w_f140, w_e141, w_i142, w_u160, w_f161,
-               w_e162, w_i163, w_mt, w_et169, w_a170, w_dn, w_rc, w_c213, w_idn, w_tfn, w_tff, w_tfs,
-               w_sidv, w_pn, w_pz, w_pgf, w_g171, w_lt175, w_sg0⟩ := hw
+             obtain ⟨w_sqle, w_maxp, w_i0, w_jv, w_p141, w_u131, w_f132, w_e133, w_i134, w_u152, w_f153,
+               w_e154, w_i155, w_mt, w_et161, w_a162, w_dn, w_rc, w_c205, w_idn, w_tfn, w_tff, w_tfs,
+               w_sidv, w_pn, w_pz, w_pgf, w_g163, w_lt167, w_sg0⟩ := hw
              cut_clauses [$hp:ident, upd_apply, Store.set_def, sa, Nat.reduceAdd, Nat.reduceMul,
                String.reduceEq, eq_self_iff_true] <;>
                (first | assumption | omega | (simp_all; done) | (simp_all <;> omega) |
@@ -535,22 +535,22 @@ set_option hygiene false in
 /-- The stepping CPU's covered slots where its step decides one. -/
 macro "wcovx " hp:ident : tactic =>
   `(tactic| first
-    | (guard_hyp $hp:ident : (s.cpu k).pc = 126
+    | (guard_hyp $hp:ident : (s.cpu k).pc = 118
        left
        obtain ⟨h1, h2, h3⟩ := hj
        refine ⟨h1, h2, cover _ _ _ ?_ h3⟩
        have hm := w_maxp (by omega)
        exact Nat.le_of_not_lt fun hi => hc (decide_eq_true hi) (decide_eq_true (by omega)) h2)
-    | (first | guard_hyp $hp:ident : (s.cpu k).pc = 143 | guard_hyp $hp:ident : (s.cpu k).pc = 185
+    | (first | guard_hyp $hp:ident : (s.cpu k).pc = 135 | guard_hyp $hp:ident : (s.cpu k).pc = 177
        left; rcases hj with hj | hj
        · exact Or.inl hj
        · exact Or.inr ⟨hj.1, hc⟩)
-    | (guard_hyp $hp:ident : (s.cpu k).pc = 138
+    | (guard_hyp $hp:ident : (s.cpu k).pc = 130
        rcases hj with hj | hj
        · exact Or.inl hj
        · right; rw [hj.1]
          exact Dw_congr (by simp [upd_apply]) (by simp [upd_apply]) (Dw_nused (c := s.cpu k) hj.2))
-    | (guard_hyp $hp:ident : (s.cpu k).pc = 163
+    | (guard_hyp $hp:ident : (s.cpu k).pc = 155
        rcases hj with hj | hj
        · exact Or.inl hj
        · right; rw [hj.1]
@@ -559,10 +559,10 @@ macro "wcovx " hp:ident : tactic =>
          rcases hfo (Or.inr (by omega)) with h | h
          · exfalso
            obtain ⟨h1, h2, h3, h4⟩ := h
-           exact hc (by rw [w_u160 (by omega)]; exact h1) (by rw [w_f161 (by omega)]; exact h2)
-             (by rw [w_e162 (by omega)]; exact h3) (by rw [w_i163 (by omega)]; exact h4)
+           exact hc (by rw [w_u152 (by omega)]; exact h1) (by rw [w_f153 (by omega)]; exact h2)
+             (by rw [w_e154 (by omega)]; exact h3) (by rw [w_i155 (by omega)]; exact h4)
          · exact h)
-    | (guard_hyp $hp:ident : (s.cpu k).pc = 167
+    | (guard_hyp $hp:ident : (s.cpu k).pc = 159
        rcases hj with hj | hj
        · exact Or.inl hj
        · right; rw [hj.1]
@@ -575,7 +575,7 @@ macro "wcovx " hp:ident : tactic =>
            rcases hmo (by omega) hpd hc with h | h
            · exact Dw_nfrdy (by rw [hmt.2.2, hidp]; exact h)
            · exact h)
-    | (guard_hyp $hp:ident : (s.cpu k).pc = 171
+    | (guard_hyp $hp:ident : (s.cpu k).pc = 163
        rcases hj with hj | hj
        · exact Or.inl hj
        · right; rw [hj.1]
@@ -585,31 +585,31 @@ macro "wcovx " hp:ident : tactic =>
          have hgo := hJ.gz k
          unfold GZ at hgo
          rcases hgo (by omega) hpd with h | h
-         · exact Dw_nlt (by rw [← w_et169 (by omega)]; exact hc.1)
-             (by rw [← w_a170 (by omega)]; exact hc.2.1)
-             (by rw [← w_g171 (by omega), hmt.2.2, hidp, h]; exact hc.2.2)
+         · exact Dw_nlt (by rw [← w_et161 (by omega)]; exact hc.1)
+             (by rw [← w_a162 (by omega)]; exact hc.2.1)
+             (by rw [← w_g163 (by omega), hmt.2.2, hidp, h]; exact hc.2.2)
          · exact h)
-    | (guard_hyp $hp:ident : (s.cpu k).pc = 210
+    | (guard_hyp $hp:ident : (s.cpu k).pc = 202
        obtain ⟨h1, h2, i', hi', hj'⟩ := hj
        left
        by_cases e : i' < (s.cpu k).l "i"
        · exact Or.inl ⟨h1, h2, i', e, hj'⟩
        · have : i' = (s.cpu k).l "i" := by omega
          exact Or.inr ⟨by rw [w_jv (by omega), hj', this], h1, h2⟩)
-    | (guard_hyp $hp:ident : (s.cpu k).pc = 213
-       exfalso; have := w_c213 (by omega); simp_all))
+    | (guard_hyp $hp:ident : (s.cpu k).pc = 205
+       exfalso; have := w_c205 (by omega); simp_all))
 
 set_option hygiene false in
 macro "wcov " hp:ident : tactic =>
   `(tactic| (intro j hj
              have hw := hJ.wk k
-             obtain ⟨w_sqle, w_maxp, w_i0, w_jv, w_p149, w_u139, w_f140, w_e141, w_i142, w_u160, w_f161,
-               w_e162, w_i163, w_mt, w_et169, w_a170, w_dn, w_rc, w_c213, w_idn, w_tfn, w_tff, w_tfs,
-               w_sidv, w_pn, w_pz, w_pgf, w_g171, w_lt175, w_sg0⟩ := hw
+             obtain ⟨w_sqle, w_maxp, w_i0, w_jv, w_p141, w_u131, w_f132, w_e133, w_i134, w_u152, w_f153,
+               w_e154, w_i155, w_mt, w_et161, w_a162, w_dn, w_rc, w_c205, w_idn, w_tfn, w_tff, w_tfs,
+               w_sidv, w_pn, w_pz, w_pgf, w_g163, w_lt167, w_sg0⟩ := hw
              cut_simp [Cov, $hp:ident, upd_apply, String.reduceEq, Nat.reduceAdd, Nat.add_one_ne_zero,
                eq_self_iff_true] at hj ⊢ <;>
                (first | (exact Or.inl hj)
-                      | (guard_hyp $hp:ident : (s.cpu k).pc = 209
+                      | (guard_hyp $hp:ident : (s.cpu k).pc = 201
                          exfalso; have hd := w_dn (by omega); omega)
                       | (left; simp_all; done) | (left; omega) | wcovx $hp | skip)))
 
@@ -619,9 +619,9 @@ set_option hygiene false in
 macro "wfl " hp:ident : tactic =>
   `(tactic| (have hfo := hJ.fl k
              have hw := hJ.wk k
-             obtain ⟨w_sqle, w_maxp, w_i0, w_jv, w_p149, w_u139, w_f140, w_e141, w_i142, w_u160, w_f161,
-               w_e162, w_i163, w_mt, w_et169, w_a170, w_dn, w_rc, w_c213, w_idn, w_tfn, w_tff, w_tfs,
-               w_sidv, w_pn, w_pz, w_pgf, w_g171, w_lt175, w_sg0⟩ := hw
+             obtain ⟨w_sqle, w_maxp, w_i0, w_jv, w_p141, w_u131, w_f132, w_e133, w_i134, w_u152, w_f153,
+               w_e154, w_i155, w_mt, w_et161, w_a162, w_dn, w_rc, w_c205, w_idn, w_tfn, w_tff, w_tfs,
+               w_sidv, w_pn, w_pz, w_pgf, w_g163, w_lt167, w_sg0⟩ := hw
              unfold FLD at hfo ⊢
              intro hr
              cut_simp [$hp:ident, upd_apply, String.reduceEq, Nat.reduceAdd, Store.set_def, sa, FL,
@@ -632,9 +632,9 @@ set_option hygiene false in
 macro "wmz " hp:ident : tactic =>
   `(tactic| (have hmo := hJ.mz k
              have hw := hJ.wk k
-             obtain ⟨w_sqle, w_maxp, w_i0, w_jv, w_p149, w_u139, w_f140, w_e141, w_i142, w_u160, w_f161,
-               w_e162, w_i163, w_mt, w_et169, w_a170, w_dn, w_rc, w_c213, w_idn, w_tfn, w_tff, w_tfs,
-               w_sidv, w_pn, w_pz, w_pgf, w_g171, w_lt175, w_sg0⟩ := hw
+             obtain ⟨w_sqle, w_maxp, w_i0, w_jv, w_p141, w_u131, w_f132, w_e133, w_i134, w_u152, w_f153,
+               w_e154, w_i155, w_mt, w_et161, w_a162, w_dn, w_rc, w_c205, w_idn, w_tfn, w_tff, w_tfs,
+               w_sidv, w_pn, w_pz, w_pgf, w_g163, w_lt167, w_sg0⟩ := hw
              unfold MZ at hmo ⊢
              intro hr hpd hm
              cut_simp [$hp:ident, upd_apply, String.reduceEq, Nat.reduceAdd, Store.set_def, sa,
@@ -694,9 +694,9 @@ macro "wgz " hp:ident : tactic =>
     | (unfold GZ; intro hr; cut_simp [$hp:ident, upd_apply, String.reduceEq, Nat.reduceAdd] at hr; done)
     | (have hgo := hJ.gz k
        have hw := hJ.wk k
-       obtain ⟨w_sqle, w_maxp, w_i0, w_jv, w_p149, w_u139, w_f140, w_e141, w_i142, w_u160, w_f161,
-         w_e162, w_i163, w_mt, w_et169, w_a170, w_dn, w_rc, w_c213, w_idn, w_tfn, w_tff, w_tfs,
-         w_sidv, w_pn, w_pz, w_pgf, w_g171, w_lt175, w_sg0⟩ := hw
+       obtain ⟨w_sqle, w_maxp, w_i0, w_jv, w_p141, w_u131, w_f132, w_e133, w_i134, w_u152, w_f153,
+         w_e154, w_i155, w_mt, w_et161, w_a162, w_dn, w_rc, w_c205, w_idn, w_tfn, w_tff, w_tfs,
+         w_sidv, w_pn, w_pz, w_pgf, w_g163, w_lt167, w_sg0⟩ := hw
        unfold GZ at hgo ⊢
        intro hr hpd
        cut_simp [$hp:ident, upd_apply, String.reduceEq, Nat.reduceAdd, Store.set_def, sa,
@@ -1027,60 +1027,28 @@ theorem J_step_w0 (s : Sys n) (k : Fin n) (v : Nat) (_hI : Inv s) (hJ : J s)
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem J_step_w1 (s : Sys n) (k : Fin n) (v : Nat) (hI : Inv s) (hJ : J s)
-    (hlo : 60 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 121) : J (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 60 .. 121 with hp
+    (hlo : 60 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 113) : J (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 60 .. 113 with hp
   · omega
-  · wqb hp      -- 60
-  · wq hp      -- 61
+  · wq hp      -- 60
+  · wqb hp      -- 61
   · wq hp      -- 62
   · wq hp      -- 63
-  · wqb hp      -- 64
-  · wq hp      -- 65
+  · wq hp      -- 64
+  · wqb hp      -- 65
   · wq hp      -- 66
   · wq hp      -- 67
   · wq hp      -- 68
-  · wqb hp      -- 69
-  · wq hp      -- 70
-  · wq hp      -- 71
-  · wqb hp      -- 72
-  · step_simp hp prog_eq
-    have hjk : (s.cpu k).l "j" < 64 := ((hI.cpu k).jh (by omega)).2
-    refine J.gen hJ k _ _ (by simp [Store.set_def]) (by simp [Store.set_def])
-      (fun h => Or.inl (OW_keep (by wow hp) h)) (fun _ _ h => Or.inl (Rep_used0 h))
-      (fun c hck hc w hw => by
-        have hne := frz_ne hI hck hc (by simp [heldP, hp]) hjk
-        rcases hw with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Store.set_def, sa, hne])
-      (fun c _ hf hf' => Or.inr (Or.inr (FL_used0 hf hf')))
-      (fun x h h' => absurd (by simpa [Store.set_def] using h) h')
-      ?_ (by wsr) ?_ (fun _ _ h => by cut_simp [hp, Nat.reduceAdd] at h)
-      (fun _ _ h => by cut_simp [hp, Nat.reduceAdd] at h) (by w6 hp) ?_ ?_ ?_ ?_
-      (by wfg) (by wgzw) (by wsg) (by wgo hp)
-    · intro c _ hp32
-      refine ⟨fun x => by simpa [Store.set_def] using (hJ.wk c).tff hp32 x, fun a ha => ?_⟩
-      have := (hJ.wk c).tfs hp32 a
-      simp only [Store.set_def, String.reduceEq, false_and, ite_false, true_and] at ha ⊢
-      split at ha <;> simp_all
-    · intro a ha
-      have := hJ.s2 a
-      simp only [Store.set_def, String.reduceEq, false_and, ite_false, true_and] at ha ⊢
-      split at ha <;> simp_all
-    · wwk hp
-    · wout hp
-    · wout hp
-    · wout hp      -- 73
-  · wq hp      -- 74
+  · wq hp      -- 69
+  · wqb hp      -- 70
+  · wqb hp      -- 71
+  · wq hp      -- 72
+  · wq hp      -- 73
+  · wqb hp      -- 74
   · wq hp      -- 75
   · wq hp      -- 76
   · wq hp      -- 77
-  · wqb hp      -- 78
-  · wqb hp      -- 79
-  · wq hp      -- 80
-  · wq hp      -- 81
-  · wqb hp      -- 82
-  · wq hp      -- 83
-  · wq hp      -- 84
-  · wq hp      -- 85
-  · wown hp      -- 86
+  · wown hp      -- 78
   · wown2 hp
     · intro c _ hp32
       refine ⟨fun x => by simpa [Store.set_def] using (hJ.wk c).tff hp32 x, fun a ha => ?_⟩
@@ -1107,12 +1075,12 @@ theorem J_step_w1 (s : Sys n) (k : Fin n) (v : Nat) (hI : Inv s) (hJ : J s)
       simp only [Store.set_def, String.reduceEq, false_and, ite_false, true_and] at ha ⊢
       split
       · rename_i e; subst e; exfalso; apply ha; rw [hjf.1]; exact hfr.2
-      · exact this ha      -- 87
-  · wown hp      -- 88
-  · wown hp      -- 89
-  · wq hp      -- 90
-  · wown hp      -- 91
-  · wown hp      -- 92
+      · exact this ha      -- 79
+  · wown hp      -- 80
+  · wown hp      -- 81
+  · wq hp      -- 82
+  · wown hp      -- 83
+  · wown hp      -- 84
   · wown2 hp
     · intro c _ hp32
       refine ⟨fun x => by simpa [Store.set_def] using (hJ.wk c).tff hp32 x, fun a ha => ?_⟩
@@ -1133,19 +1101,19 @@ theorem J_step_w1 (s : Sys n) (k : Fin n) (v : Nat) (hI : Inv s) (hJ : J s)
       split at ha
       · rename_i e; subst e
         rw [(hJ.wk k).sg0 (by omega)]; exact Nat.zero_le _
-      · exact hJ.sg a ha      -- 93
-  · wq hp      -- 94
+      · exact hJ.sg a ha      -- 85
+  · wq hp      -- 86
+  · wq hp      -- 87
+  · wqb hp      -- 88
+  · wq hp      -- 89
+  · wq hp      -- 90
+  · wq hp      -- 91
+  · wqb hp      -- 92
+  · wown hp      -- 93
+  · wown hp      -- 94
   · wq hp      -- 95
-  · wqb hp      -- 96
+  · wown hp      -- 96
   · wq hp      -- 97
-  · wq hp      -- 98
-  · wq hp      -- 99
-  · wqb hp      -- 100
-  · wown hp      -- 101
-  · wown hp      -- 102
-  · wq hp      -- 103
-  · wown hp      -- 104
-  · wq hp      -- 105
   · wown2 hp
     · intro c _ hp32
       refine ⟨fun x => by simpa [Store.set_def] using (hJ.wk c).tff hp32 x, fun a ha => ?_⟩
@@ -1157,73 +1125,73 @@ theorem J_step_w1 (s : Sys n) (k : Fin n) (v : Nat) (hI : Inv s) (hJ : J s)
       simp only [Store.set_def, String.reduceEq, false_and, ite_false, true_and] at ha ⊢
       split at ha <;> simp_all
     · wwk hp
-    · wsg      -- 106
+    · wsg      -- 98
+  · wq hp      -- 99
+  · wq hp      -- 100
+  · wqb hp      -- 101
+  · wpay hp      -- 102
+  · wq hp      -- 103
+  · wq hp      -- 104
+  · wq hp      -- 105
+  · wq hp      -- 106
   · wq hp      -- 107
   · wq hp      -- 108
-  · wqb hp      -- 109
-  · wpay hp      -- 110
-  · wq hp      -- 111
-  · wq hp      -- 112
-  · wq hp      -- 113
-  · wq hp      -- 114
-  · wq hp      -- 115
-  · wq hp      -- 116
-  · wq hp      -- 117
-  · wq hp      -- 118
-  · wqb hp      -- 119
-  · wqb hp      -- 120
+  · wq hp      -- 109
+  · wq hp      -- 110
+  · wqb hp      -- 111
+  · wqb hp      -- 112
   · omega
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem J_step_w2 (s : Sys n) (k : Fin n) (v : Nat) (hI : Inv s) (hJ : J s)
-    (hlo : 121 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 184) : J (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 121 .. 184 with hp
+    (hlo : 113 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 176) : J (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 113 .. 176 with hp
   · omega
+  · wq hp      -- 113
+  · wq hp      -- 114
+  · wq hp      -- 115
+  · wq hp      -- 116
+  · wq hp      -- 117
+  · wqb hp      -- 118
+  · wq hp      -- 119
+  · wq hp      -- 120
   · wq hp      -- 121
   · wq hp      -- 122
   · wq hp      -- 123
-  · wq hp      -- 124
-  · wq hp      -- 125
+  · wqb hp      -- 124
+  · wqa hp      -- 125
   · wqb hp      -- 126
   · wq hp      -- 127
   · wq hp      -- 128
   · wq hp      -- 129
   · wq hp      -- 130
   · wq hp      -- 131
-  · wqb hp      -- 132
-  · wqa hp      -- 133
-  · wqb hp      -- 134
-  · wq hp      -- 135
+  · wq hp      -- 132
+  · wq hp      -- 133
+  · wq hp      -- 134
+  · wqb hp      -- 135
   · wq hp      -- 136
-  · wq hp      -- 137
+  · wqb hp      -- 137
   · wq hp      -- 138
   · wq hp      -- 139
   · wq hp      -- 140
   · wq hp      -- 141
   · wq hp      -- 142
-  · wqb hp      -- 143
+  · wq hp      -- 143
   · wq hp      -- 144
   · wqb hp      -- 145
-  · wq hp      -- 146
-  · wq hp      -- 147
+  · wqa hp      -- 146
+  · wqb hp      -- 147
   · wq hp      -- 148
   · wq hp      -- 149
   · wq hp      -- 150
   · wq hp      -- 151
   · wq hp      -- 152
-  · wqb hp      -- 153
-  · wqa hp      -- 154
+  · wq hp      -- 153
+  · wq hp      -- 154
   · wqb hp      -- 155
-  · wq hp      -- 156
-  · wq hp      -- 157
-  · wq hp      -- 158
-  · wq hp      -- 159
-  · wq hp      -- 160
-  · wq hp      -- 161
-  · wq hp      -- 162
-  · wqb hp      -- 163
-  · wqb hp      -- 164
+  · wqb hp      -- 156
   · step_simp hp prog_eq
     have hjk : (s.cpu k).l "j" < 64 := (hI.cpu k).jb (by omega)
     refine J.gen hJ k _ _ (by simp [Store.set_def]) (by simp [Store.set_def])
@@ -1278,14 +1246,14 @@ theorem J_step_w2 (s : Sys n) (k : Fin n) (v : Nat) (hI : Inv s) (hJ : J s)
       · right
         exact Dw_step (by simp [Store.set_def]) (fun h => Or.inl (OW_keep (by wow hp) h))
           (fun h => Or.inl (Rep_used0 h)) (by simp [upd_apply]) (by simp [upd_apply])
-          ((hJ.wk k).sqle (by omega)) h      -- 165
-  · wq hp      -- 166
-  · wqb hp      -- 167
-  · wq hp      -- 168
-  · wq hp      -- 169
-  · wq hp      -- 170
-  · wqb hp      -- 171
-  · wqb hp      -- 172
+          ((hJ.wk k).sqle (by omega)) h      -- 157
+  · wq hp      -- 158
+  · wqb hp      -- 159
+  · wq hp      -- 160
+  · wq hp      -- 161
+  · wq hp      -- 162
+  · wqb hp      -- 163
+  · wqb hp      -- 164
   · step_simp hp prog_eq
     have hjk : (s.cpu k).l "j" < 64 := (hI.cpu k).jb (by omega)
     refine J.gen hJ k _ _ (by simp [Store.set_def]) (by simp [Store.set_def])
@@ -1306,16 +1274,16 @@ theorem J_step_w2 (s : Sys n) (k : Fin n) (v : Nat) (hI : Inv s) (hJ : J s)
         (by unfold Cov at hj ⊢; cut_simp [hp, Nat.reduceAdd, upd_apply, String.reduceEq] at hj ⊢
             first | exact hj | exact Or.inl hj)
     · wout hp
-    · wout hp      -- 173
-  · wqb hp      -- 174
+    · wout hp      -- 165
+  · wqb hp      -- 166
   · step_simp hp prog_eq
     have hjk : (s.cpu k).l "j" < 64 := (hI.cpu k).jb (by omega)
     have hmt := (hJ.wk k).mt (by omega)
     have hidp := (hI.cpu k).idp (by omega)
     have hpd : (s.cpu k).l "pid" ≠ 0 := fun e => (hI.cpu k).mn (by omega) ((hJ.wk k).pz (by omega) e)
     have hpg := (hJ.wk k).pgf (by omega) hpd
-    have hg := (hJ.wk k).g171 (by omega)
-    have hlt := (hJ.wk k).lt175 hp
+    have hg := (hJ.wk k).g163 (by omega)
+    have hlt := (hJ.wk k).lt167 hp
     have hrep : ∀ ep j, Rep (s.g.set "sgen" (sa (s.cpu k) ((s.cpu k).l "j")) ((s.cpu k).l "pgen")) ep j →
         Rep s.g ep j := by
       intro ep j h
@@ -1355,89 +1323,89 @@ theorem J_step_w2 (s : Sys n) (k : Fin n) (v : Nat) (hI : Inv s) (hJ : J s)
       split
       · rename_i e; subst e
         rw [hmt.2.2, hidp]; exact hpg
-      · exact hJ.sg a ha      -- 175
-  · wq hp      -- 176
-  · wq hp      -- 177
-  · wq hp      -- 178
-  · wq hp      -- 179
-  · wq hp      -- 180
-  · wq hp      -- 181
-  · wq hp      -- 182
-  · wq hp      -- 183
+      · exact hJ.sg a ha      -- 167
+  · wq hp      -- 168
+  · wq hp      -- 169
+  · wq hp      -- 170
+  · wq hp      -- 171
+  · wq hp      -- 172
+  · wq hp      -- 173
+  · wq hp      -- 174
+  · wq hp      -- 175
   · omega
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem J_step_w3 (s : Sys n) (k : Fin n) (v : Nat) (hI : Inv s) (hJ : J s)
-    (hlo : 184 ≤ (s.cpu k).pc) : J (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 184 .. 241 with hp
+    (hlo : 176 ≤ (s.cpu k).pc) : J (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 176 .. 233 with hp
   · omega
-  · wq hp      -- 184
-  · wqb hp      -- 185
-  · wqb hp      -- 186
+  · wq hp      -- 176
+  · wqb hp      -- 177
+  · wqb hp      -- 178
+  · wq hp      -- 179
+  · wq hp      -- 180
+  · wq hp      -- 181
+  · wq hp      -- 182
+  · wq hp      -- 183
+  · wqb hp      -- 184
+  · wq hp      -- 185
+  · wq hp      -- 186
   · wq hp      -- 187
   · wq hp      -- 188
-  · wq hp      -- 189
-  · wq hp      -- 190
-  · wq hp      -- 191
-  · wqb hp      -- 192
+  · wqb hp      -- 189
+  · wqa hp      -- 190
+  · wqb hp      -- 191
+  · wq hp      -- 192
   · wq hp      -- 193
   · wq hp      -- 194
-  · wq hp      -- 195
+  · wown hp      -- 195
   · wq hp      -- 196
-  · wqb hp      -- 197
-  · wqa hp      -- 198
-  · wqb hp      -- 199
+  · wpay hp      -- 197
+  · wq hp      -- 198
+  · wq hp      -- 199
   · wq hp      -- 200
   · wq hp      -- 201
   · wq hp      -- 202
-  · wown hp      -- 203
-  · wq hp      -- 204
-  · wpay hp      -- 205
+  · wq hp      -- 203
+  · wqb hp      -- 204
+  · wq hp      -- 205
   · wq hp      -- 206
-  · wq hp      -- 207
+  · wqb hp      -- 207
   · wq hp      -- 208
   · wq hp      -- 209
   · wq hp      -- 210
   · wq hp      -- 211
   · wqb hp      -- 212
   · wq hp      -- 213
-  · wq hp      -- 214
-  · wqb hp      -- 215
+  · wqb hp      -- 214
+  · wq hp      -- 215
   · wq hp      -- 216
-  · wq hp      -- 217
+  · wqb hp      -- 217
   · wq hp      -- 218
   · wq hp      -- 219
-  · wqb hp      -- 220
+  · wq hp      -- 220
   · wq hp      -- 221
   · wqb hp      -- 222
   · wq hp      -- 223
   · wq hp      -- 224
-  · wqb hp      -- 225
-  · wq hp      -- 226
+  · wq hp      -- 225
+  · wqb hp      -- 226
   · wq hp      -- 227
   · wq hp      -- 228
   · wq hp      -- 229
-  · wqb hp      -- 230
+  · wq hp      -- 230
   · wq hp      -- 231
   · wq hp      -- 232
-  · wq hp      -- 233
-  · wqb hp      -- 234
-  · wq hp      -- 235
-  · wq hp      -- 236
-  · wq hp      -- 237
-  · wq hp      -- 238
-  · wq hp      -- 239
-  · wq hp      -- 240
   · step_halted prog prog_eq hJ (s.cpu k).pc
 
 theorem J_step (s : Sys n) (k : Fin n) (v : Nat) (hI : Inv s) (hJ : J s) :
     J (step prog s k v) := by
   by_cases h0 : (s.cpu k).pc < 60
   · exact J_step_w0 s k v hI hJ (Nat.zero_le _) h0
-  by_cases h1 : (s.cpu k).pc < 121
+  by_cases h1 : (s.cpu k).pc < 113
   · exact J_step_w1 s k v hI hJ (by omega) h1
-  by_cases h2 : (s.cpu k).pc < 184
+  by_cases h2 : (s.cpu k).pc < 176
   · exact J_step_w2 s k v hI hJ (by omega) h2
   exact J_step_w3 s k v hI hJ (by omega)
 

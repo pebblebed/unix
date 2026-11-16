@@ -1753,8 +1753,12 @@ Implementations:
     to a file and no reference: each scan asks the caller's table
     for the descriptor again, so the file examined is live by
     fd.lean's theorem, and a registration whose descriptor no longer
-    names the file of its serial is taken out by the scan or the
-    epoll_ctl that meets it. A readiness change reaches a waiter by
+    names the file of its serial is taken out by the scan that meets
+    it. A registration is keyed by its descriptor and serial: an
+    epoll_ctl acts on its caller's only and clears no other, so one
+    descriptor can have a stale registration beside a new one, and an
+    ADD that finds the list full is made again once after a scan
+    (calls.c; PLAN.md, e4). A readiness change reaches a waiter by
     the poll wait queue: the waiter reads the sequence, scans every
     slot (the lock taken twice a slot, the probe between with no
     lock held: a slot whose descriptor, events or serial changed
@@ -1765,8 +1769,8 @@ Implementations:
     report records its probe's generation only if it is newer than
     the one recorded, and an ADD records 0.
     Proved (epoll_inv.lean, of every state the program reaches):
-    `epoll_mutex`; `list_nodup`, a descriptor has at most one
-    registration in an epoll; `slot_in_bounds`, every slot access
+    `epoll_mutex`; `list_nodup`, a descriptor and serial have at most
+    one registration in an epoll; `slot_in_bounds`, every slot access
     is at an index below EPOLL_WATCH_MAX; `report_sound`, what a
     scan reports its probe found ready with the descriptor naming
     the registered file, and an edge-triggered one armed or at
@@ -1789,16 +1793,13 @@ Implementations:
     lowers it (PLAN.md, e2). And (epoll_keep.lean, `reg_kept`,
     `clear_only`, `stale_clear`, the _tso forms; PLAN.md, e3): a
     registration stays, its descriptor and serial the ADD's, until
-    a DEL of its descriptor, an epoll_ctl on its descriptor whose
-    caller's serial is not the registration's, or a scan's clear,
-    which takes the slot its first look saw and only once its
-    descriptor names its file no more; no other step clears a
-    slot. Not proved: one report an event on one CPU (`edge`, on
-    executions). Not mended (PLAN.md, e3's finding; epoll_sim.py's
-    `ctl_stale`): an epoll_ctl that asked for its descriptor's
-    serial before a close, an open of the same number and an ADD
-    on another thread takes that ADD's registration for stale and
-    clears it. Relied
+    a DEL whose caller's descriptor and serial are its own, or a
+    scan's clear, which takes the slot its first look saw and only
+    once its descriptor names its file no more; no other step
+    clears a slot (`ctl_clear_own`, `ctl_keeps`, `ctl_keeps_tso`: an
+    epoll_ctl leaves every registration not its caller's in use;
+    PLAN.md, e4, e3's finding mended). Not proved: one report an
+    event on one CPU (`edge`, on executions). Relied
     on: the record outlives every operation (the file's
     reference, fd.lean); epoll_probe's contract (epoll_prims.h):
     the generation read before the readiness; every file's gen a

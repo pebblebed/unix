@@ -522,8 +522,17 @@ uint64_t sys_epoll_ctl(uint64_t epfd, uint64_t op, uint64_t fd, bool has_event)
         r = ERR(EINVAL);
     else if ((e.events & (EPOLLONESHOT | EPOLLEXCLUSIVE)) != 0)
         r = ERR(EINVAL);
-    else
+    else {
         r = epoll_ctl_slot(ep, op, (uint32_t)fd, tf->serial, e.events, (e.events & EPOLLET) != 0, e.data);
+        if (r == ERR(ENOSPC)) {
+            /* A full list may hold stale registrations, which an
+             * epoll_ctl leaves and a scan takes out (files/epoll.lean;
+             * PLAN.md, e4): a peek of every slot, no wait, and the
+             * ADD once more. Linux has no such limit to meet. */
+            (void)epoll_wait_user(ep, 0, EPOLL_WATCH_MAX, 1, 1, 0, 0);
+            r = epoll_ctl_slot(ep, op, (uint32_t)fd, tf->serial, e.events, (e.events & EPOLLET) != 0, e.data);
+        }
+    }
     file_put(tf);
     file_put(f);
     return r;

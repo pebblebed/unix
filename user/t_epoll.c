@@ -14,7 +14,10 @@
  * two threads on one epoll with edge-triggered registrations under
  * repeated events, as counts; one thread waiting while another
  * closes a pipe, makes a new one on the same descriptor and adds it,
- * as counts; and last an epoll inside another. Two things this
+ * as counts; a descriptor closed and its number opened again, its
+ * epoll_ctl answers and a waiter's event; a full list of closed
+ * registrations and as many new ones added; and last an epoll inside
+ * another. Two things this
  * kernel answers otherwise than Linux, as syscall/ABI.md says, are a
  * line each that is true when the kernel it runs on (uname) answers
  * as it documents: a registration after its descriptor is closed
@@ -167,6 +170,22 @@ static void *write_later(void *arg)
     usleep(50000);
     __atomic_store_n(&wl_at, now_ms(), __ATOMIC_SEQ_CST);
     return (void *)put((int)(long)arg, 1);
+}
+
+/* One wait of up to 5 s on kw_ep, its answer as text in kw_got. */
+static int kw_ep;
+static char kw_got[64];
+static int kw_left;
+
+static void *kw_wait(void *arg)
+{
+    (void)arg;
+    struct epoll_event ev[8];
+    memset(ev, 0, sizeof ev);
+    int n = epoll_wait(kw_ep, ev, 8, 5000);
+    snprintf(kw_got, sizeof kw_got, "%s", fmt(n, ev));
+    __atomic_store_n(&kw_left, 1, __ATOMIC_SEQ_CST);
+    return NULL;
 }
 
 /* Two waiters on one epoll. */
@@ -853,6 +872,79 @@ int main(void)
     close(rr_p[1]);
     close(rr_busy);
     close(rr_ep);
+
+    /* A registered descriptor closed and its number opened again on
+     * another file, a thread waiting meanwhile: a registration is of
+     * the file and its descriptor on both kernels (this one keys it
+     * by the descriptor and the file's serial, PLAN.md, e4), so the
+     * new file is not registered: MOD and DEL answer ENOENT, an ADD 0
+     * and a second ADD EEXIST; the waiter hears the new file's event
+     * with the new data, and nothing of the old. Then MOD and DEL act
+     * on the new registration. Before e4 this kernel's epoll_ctl took
+     * a registration of the same number with another serial for stale
+     * and cleared it, which a close, an open and an ADD on another
+     * thread could make wrong (e3's finding). */
+    kw_ep = epoll_create1(0);
+    int kw_a = efd();
+    ctl(kw_ep, EPOLL_CTL_ADD, kw_a, EPOLLIN, DA);
+    pthread_t kwt;
+    pthread_create(&kwt, NULL, kw_wait, NULL);
+    usleep(20000);
+    close(kw_a);
+    int kw_b = efd();
+    const char *kw_mod = ctls(kw_ep, EPOLL_CTL_MOD, kw_b, EPOLLIN, DB);
+    const char *kw_del = ctls(kw_ep, EPOLL_CTL_DEL, kw_b, 0, 0);
+    const char *kw_add = ctls(kw_ep, EPOLL_CTL_ADD, kw_b, EPOLLIN, DB);
+    const char *kw_add2 = ctls(kw_ep, EPOLL_CTL_ADD, kw_b, EPOLLIN, DC);
+    printf("t: ep closed, its number opened again, a thread waiting: the same number %d, MOD %s, DEL %s, "
+           "ADD %s, ADD again %s\n", kw_b == kw_a, kw_mod, kw_del, kw_add, kw_add2);
+    put(kw_b, 1);
+    pthread_join(kwt, NULL);
+    printf("t: ep closed, its number opened again: the waiter heard %s, returned %d\n", kw_got,
+           __atomic_load_n(&kw_left, __ATOMIC_SEQ_CST));
+    const char *kw_mod2 = ctls(kw_ep, EPOLL_CTL_MOD, kw_b, EPOLLIN, DC);
+    const char *kw_w = wt(kw_ep, 8, 0);
+    const char *kw_del2 = ctls(kw_ep, EPOLL_CTL_DEL, kw_b, 0, 0);
+    const char *kw_mod3 = ctls(kw_ep, EPOLL_CTL_MOD, kw_b, EPOLLIN, DC);
+    printf("t: ep the new registration: MOD %s, then a wait %s, DEL %s, MOD after it %s\n", kw_mod2, kw_w,
+           kw_del2, kw_mod3);
+    close(kw_b);
+
+    /* EPOLL_WATCH_MAX (64) registrations, every descriptor closed
+     * without a DEL, then as many new eventfds, on the same numbers,
+     * added: every ADD 0 on both kernels. Here the list is full of
+     * stale registrations until a scan, and epoll_ctl runs one before
+     * it answers ENOSPC (files/calls.c; PLAN.md, e4); Linux's go at
+     * each close. Then a write to each: all of them ready. */
+    {
+        enum { KN = 64 };
+        int kfd[KN], kok = 0, ksame = 1;
+        for (int i = 0; i < KN; i++) {
+            kfd[i] = efd();
+            kok += ctl(kw_ep, EPOLL_CTL_ADD, kfd[i], EPOLLIN, (uint64_t)i) == 0;
+        }
+        for (int i = 0; i < KN; i++)
+            close(kfd[i]);
+        int knew = 0;
+        for (int i = 0; i < KN; i++) {
+            int f = efd();
+            ksame = ksame && f == kfd[i];
+            kfd[i] = f;
+            knew += ctl(kw_ep, EPOLL_CTL_ADD, kfd[i], EPOLLIN, (uint64_t)(KN + i)) == 0;
+        }
+        for (int i = 0; i < KN; i++)
+            put(kfd[i], 1);
+        struct epoll_event kev[KN];
+        memset(kev, 0, sizeof kev);
+        int kn = epoll_wait(kw_ep, kev, KN, 0), kfresh = 1;
+        for (int i = 0; i < kn; i++)
+            kfresh = kfresh && kev[i].data.u64 >= KN && kev[i].data.u64 < 2 * KN;
+        printf("t: ep %d registered, closed without DEL, %d new added on the same numbers %d: ADD 0 %d and "
+               "%d, ready after a write %d, all of the new ones %d\n", KN, KN, ksame, kok, knew, kn, kfresh);
+        for (int i = 0; i < KN; i++)
+            close(kfd[i]);
+    }
+    close(kw_ep);
 
     /* Last: an epoll inside another. Linux nests them; this kernel
      * refuses the ADD, EINVAL (syscall/ABI.md). One line, true on

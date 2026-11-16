@@ -25,6 +25,7 @@ uint64_t epoll_ctl_slot(struct epoll *ep, uint64_t op, uint64_t fd, uint64_t id,
     uint64_t fr;
     uint64_t u;
     uint64_t f;
+    uint64_t fi;
     uint64_t r;
     adaptive_acquire(&ep->lock);
     j = 0;
@@ -34,7 +35,8 @@ uint64_t epoll_ctl_slot(struct epoll *ep, uint64_t op, uint64_t fd, uint64_t id,
         u = __atomic_load_n(&ep->slot[j].used, __ATOMIC_ACQUIRE);
         if (u != 0) {
             f = __atomic_load_n(&ep->slot[j].sfd, __ATOMIC_ACQUIRE);
-            if (f == fd) {
+            fi = __atomic_load_n(&ep->slot[j].sid, __ATOMIC_ACQUIRE);
+            if (f == fd && fi == id) {
                 hit = j;
             }
         } else {
@@ -43,15 +45,6 @@ uint64_t epoll_ctl_slot(struct epoll *ep, uint64_t op, uint64_t fd, uint64_t id,
             }
         }
         j = j + 1;
-    }
-    if (hit != EPOLL_WATCH_MAX) {
-        j = hit;
-        f = __atomic_load_n(&ep->slot[j].sid, __ATOMIC_ACQUIRE);
-        if (f != id) {
-            (void)__atomic_exchange_n(&ep->slot[j].used, 0, __ATOMIC_ACQ_REL);
-            fr = hit;
-            hit = EPOLL_WATCH_MAX;
-        }
     }
     if (op == EPOLL_CTL_ADD) {
         if (hit != EPOLL_WATCH_MAX) {

@@ -263,8 +263,11 @@ bodies):
                        duplicate closes), and a descriptor a child
                        closes after fork leaves the epoll they
                        share. An epoll holds at most EPOLL_WATCH_MAX,
-                       64, registrations: ENOSPC at the next ADD
-                       (Linux's limit is per user and high). An epoll
+                       64, registrations of open descriptors: ENOSPC
+                       at the next ADD (Linux's limit is per user and
+                       high); those of closed descriptors leave at a
+                       scan, and an ADD that finds the list full runs
+                       one before it answers. An epoll
                        cannot be registered in an epoll: EINVAL
                        (Linux nests them, ELOOP for a cycle).
                        EPOLLONESHOT and EPOLLEXCLUSIVE are EINVAL;

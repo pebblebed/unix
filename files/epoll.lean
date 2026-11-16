@@ -23,10 +23,25 @@ data (`sdata`), and for an edge-triggered one whether it is armed
   generation, its poll operation, a put), so the file examined is
   live by the table's own theorem (files/fd.lean) and the list never
   holds a pointer. A registration whose descriptor is closed, or
-  names another file now (the serial differs), is stale: the scan or
-  the next epoll_ctl that meets it takes it out. Linux's registration
-  is of the open file and outlives the descriptor while a duplicate
-  is open (syscall/ABI.md says so).
+  names another file now (the serial differs), is stale: the scan
+  that meets it takes it out. Linux's registration is of the open
+  file and outlives the descriptor while a duplicate is open
+  (syscall/ABI.md says so).
+* A registration is keyed by its descriptor and serial, as Linux's
+  is by its file and descriptor (PLAN.md, e4): an epoll_ctl acts on
+  the registration of its own descriptor and serial only, and
+  leaves every other alone. So one descriptor can have two
+  registrations at once, a stale one and the one made after a close
+  and an open of the same number; an ADD beside a stale one is not
+  EEXIST, a MOD or DEL that meets only another's is ENOENT. An
+  epoll_ctl cannot tell a stale serial from a new one (the serials a
+  descriptor names are not in order, and the epoll lock is held
+  across no call), so it clears none: e3 found an epoll_ctl that
+  read its serial before a close, an open and an ADD on another
+  thread clearing that ADD's registration. A list holding stale
+  slots can be full; sys_epoll_ctl (files/calls.c) then runs a
+  peek, a scan that takes the stale ones out, and adds again once
+  before it answers ENOSPC.
 * A file's readiness change reaches a waiter by the poll wait queue
   (scheduler/pollwait.h), one channel for every poll: the waiter
   reads the sequence before its scan and sleeps comparing it. So an
@@ -133,9 +148,12 @@ def unlockE (rel : Stmt) : Stmt := .call "adaptive_release(&ep->lock)" rel
 def notify : Stmt := .call "poll_notify()" (.fetchAdd "_" pseq (.lit 1))
 
 /-- `r = epoll_ctl_slot(ep, op, fd, id, ev, et, data)`: the list
-searched for `fd` under the lock; a registration found whose file's
-serial is not `id` is stale and leaves; then the operation. The poll
-queue is notified after a change. -/
+searched under the lock for the registration of `fd` whose serial is
+`id`, the caller's (one at most); then the operation on it. A
+registration of `fd` with another serial is another's (a stale one,
+or one made after the caller read its serial) and is left alone: the
+scan takes a stale one out. The poll queue is notified after a
+change. -/
 def ctl (acq rel : Stmt) : Stmt := seqs [
   lockE acq,
   .assign "j" (.lit 0),
@@ -144,17 +162,10 @@ def ctl (acq rel : Stmt) : Stmt := seqs [
   .«while» (.lt (v "j") wMax) (seqs [
     .load "u" (slot "used"),
     .ite (.ne (v "u") (.lit 0))
-      (seqs [.load "f" (slot "sfd"), .ite (.eq (v "f") (v "fd")) (.assign "hit" (v "j")) .skip])
+      (seqs [.load "f" (slot "sfd"), .load "fi" (slot "sid"),
+        .ite (.and (.eq (v "f") (v "fd")) (.eq (v "fi") (v "id"))) (.assign "hit" (v "j")) .skip])
       (.ite (.eq (v "fr") wMax) (.assign "fr" (v "j")) .skip),
     .assign "j" (.add (v "j") (.lit 1))]),
-  .ite (.ne (v "hit") wMax)
-    (seqs [
-      .assign "j" (v "hit"),
-      .load "f" (slot "sid"),
-      .ite (.ne (v "f") (v "id"))
-        (seqs [.xchg "_" (slot "used") (.lit 0), .assign "fr" (v "hit"), .assign "hit" wMax])
-        .skip])
-    .skip,
   .ite (.eq (v "op") opADD)
     (.ite (.ne (v "hit") wMax)
       (.assign "r" errEEXIST)
@@ -338,7 +349,7 @@ def test (acq rel : Stmt) : Stmt :=
                          (.call "r = epoll_ctl_slot(ep, op, fd, id, ev, et, data)" (ctl acq rel)) .skip])
                 .skip],
         -- 5: a wait or a peek
-        seqs [.choose "max" (.lit 3), .choose "zero" (.lit 2), .choose "peek" (.lit 2),
+        seqs [.choose "max" (.lit (WMAX + 1)), .choose "zero" (.lit 2), .choose "peek" (.lit 2),
               .assign "p" (.lit 0),
               .ite (.ne (v "max") (.lit 0))
                 (.call "ret = epoll_wait_user(ep, p, max, zero, peek)" (waitUser acq rel)) .skip]])
@@ -354,11 +365,11 @@ theorem prog_eq : prog =
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 241,   -- 2
+      .br .tt 233,   -- 2
       .choose "ep" (.lit 3),   -- 3
       .choose "tfd" (.lit 4),   -- 4
       .choose "op" (.lit 6),   -- 5
-      .br (.and (.ne (.var "ep") (.lit 0)) (.ne (.var "tfd") (.lit 0))) 240,   -- 6
+      .br (.and (.ne (.var "ep") (.lit 0)) (.ne (.var "tfd") (.lit 0))) 232,   -- 6
       .br (.eq (.var "op") (.lit 0)) 19,   -- 7
       .load "tf" (Ref.at "ftab" (.var "tfd")),   -- 8
       .br (.ne (.var "tf") (.lit 0)) 18,   -- 9
@@ -370,32 +381,32 @@ theorem prog_eq : prog =
       .fetchAdd "_" (Ref.at "fgen" (.var "tf")) (.lit 1),   -- 15
       .fetchAdd "_" (Ref.scalar "pseq") (.lit 1),   -- 16
       .jmp 18,   -- 17
-      .jmp 239,   -- 18
+      .jmp 231,   -- 18
       .br (.eq (.var "op") (.lit 1)) 25,   -- 19
       .load "tf" (Ref.at "ftab" (.var "tfd")),   -- 20
       .br (.ne (.var "tf") (.lit 0)) 24,   -- 21
       .xchg "_" (Ref.at "frdy" (.var "tf")) (.lit 0),   -- 22
       .jmp 24,   -- 23
-      .jmp 239,   -- 24
+      .jmp 231,   -- 24
       .br (.eq (.var "op") (.lit 2)) 28,   -- 25
       .xchg "_" (Ref.at "ftab" (.var "tfd")) (.lit 0),   -- 26
-      .jmp 239,   -- 27
+      .jmp 231,   -- 27
       .br (.eq (.var "op") (.lit 3)) 35,   -- 28
       .load "tf" (Ref.at "ftab" (.var "tfd")),   -- 29
       .br (.eq (.var "tf") (.lit 0)) 34,   -- 30
       .fetchAdd "tf" (Ref.scalar "nser") (.lit 1),   -- 31
       .cas "_" (Ref.at "ftab" (.var "tfd")) (.lit 0) (.add (.var "tf") (.lit 1)),   -- 32
       .jmp 34,   -- 33
-      .jmp 239,   -- 34
-      .br (.eq (.var "op") (.lit 4)) 115,   -- 35
+      .jmp 231,   -- 34
+      .br (.eq (.var "op") (.lit 4)) 107,   -- 35
       .assign "fd" (.var "tfd"),   -- 36
       .load "id" (Ref.at "ftab" (.var "fd")),   -- 37
-      .br (.ne (.var "id") (.lit 0)) 114,   -- 38
+      .br (.ne (.var "id") (.lit 0)) 106,   -- 38
       .choose "op" (.lit 4),   -- 39
       .choose "ev" (.lit 4),   -- 40
       .choose "et" (.lit 2),   -- 41
       .choose "data" (.lit 8),   -- 42
-      .br (.ne (.var "op") (.lit 0)) 113,   -- 43
+      .br (.ne (.var "op") (.lit 0)) 105,   -- 43
       .assign "l" (.var "ep"),   -- 44
       .assign "me" .cpu,   -- 45
       .load "self" (Ref.at "current" (.var "me")),   -- 46
@@ -408,191 +419,183 @@ theorem prog_eq : prog =
       .assign "j" (.lit 0),   -- 53
       .assign "hit" (.sym "EPOLL_WATCH_MAX" 64),   -- 54
       .assign "fr" (.sym "EPOLL_WATCH_MAX" 64),   -- 55
-      .br (.lt (.var "j") (.sym "EPOLL_WATCH_MAX" 64)) 69,   -- 56
+      .br (.lt (.var "j") (.sym "EPOLL_WATCH_MAX" 64)) 70,   -- 56
       .load "u" (Ref.at "used" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 57
-      .br (.ne (.var "u") (.lit 0)) 64,   -- 58
+      .br (.ne (.var "u") (.lit 0)) 65,   -- 58
       .load "f" (Ref.at "sfd" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 59
-      .br (.eq (.var "f") (.var "fd")) 63,   -- 60
-      .assign "hit" (.var "j"),   -- 61
-      .jmp 63,   -- 62
-      .jmp 67,   -- 63
-      .br (.eq (.var "fr") (.sym "EPOLL_WATCH_MAX" 64)) 67,   -- 64
-      .assign "fr" (.var "j"),   -- 65
-      .jmp 67,   -- 66
-      .assign "j" (.add (.var "j") (.lit 1)),   -- 67
-      .jmp 56,   -- 68
-      .br (.ne (.var "hit") (.sym "EPOLL_WATCH_MAX" 64)) 78,   -- 69
-      .assign "j" (.var "hit"),   -- 70
-      .load "f" (Ref.at "sid" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 71
-      .br (.ne (.var "f") (.var "id")) 77,   -- 72
-      .xchg "_" (Ref.at "used" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 0),   -- 73
-      .assign "fr" (.var "hit"),   -- 74
-      .assign "hit" (.sym "EPOLL_WATCH_MAX" 64),   -- 75
-      .jmp 77,   -- 76
-      .jmp 78,   -- 77
-      .br (.eq (.var "op") (.sym "EPOLL_CTL_ADD" 1)) 96,   -- 78
-      .br (.ne (.var "hit") (.sym "EPOLL_WATCH_MAX" 64)) 82,   -- 79
-      .assign "r" (.sym "ERR(EEXIST)" 18446744073709551599),   -- 80
-      .jmp 95,   -- 81
-      .br (.eq (.var "fr") (.sym "EPOLL_WATCH_MAX" 64)) 85,   -- 82
-      .assign "r" (.sym "ERR(ENOSPC)" 18446744073709551588),   -- 83
-      .jmp 95,   -- 84
-      .assign "j" (.var "fr"),   -- 85
-      .xchg "_" (Ref.at "sfd" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "fd"),   -- 86
-      .xchg "_" (Ref.at "sid" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "id"),   -- 87
-      .xchg "_" (Ref.at "sev" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "ev"),   -- 88
-      .xchg "_" (Ref.at "set" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "et"),   -- 89
-      .xchg "_" (Ref.at "sdata" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "data"),   -- 90
-      .xchg "_" (Ref.at "sarm" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 1),   -- 91
-      .xchg "_" (Ref.at "sgen" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 0),   -- 92
-      .xchg "_" (Ref.at "used" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 1),   -- 93
-      .assign "r" (.lit 0),   -- 94
-      .jmp 108,   -- 95
-      .br (.eq (.var "hit") (.sym "EPOLL_WATCH_MAX" 64)) 99,   -- 96
-      .assign "r" (.sym "ERR(ENOENT)" 18446744073709551614),   -- 97
-      .jmp 108,   -- 98
-      .assign "j" (.var "hit"),   -- 99
-      .br (.eq (.var "op") (.sym "EPOLL_CTL_MOD" 3)) 106,   -- 100
-      .xchg "_" (Ref.at "sev" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "ev"),   -- 101
-      .xchg "_" (Ref.at "set" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "et"),   -- 102
-      .xchg "_" (Ref.at "sdata" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "data"),   -- 103
-      .xchg "_" (Ref.at "sarm" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 1),   -- 104
-      .jmp 107,   -- 105
-      .xchg "_" (Ref.at "used" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 0),   -- 106
-      .assign "r" (.lit 0),   -- 107
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 108
-      .br (.eq (.var "r") (.lit 0)) 112,   -- 109
-      .fetchAdd "_" (Ref.scalar "pseq") (.lit 1),   -- 110
-      .jmp 112,   -- 111
-      .jmp 113,   -- 112
-      .jmp 114,   -- 113
-      .jmp 239,   -- 114
-      .choose "max" (.lit 3),   -- 115
-      .choose "zero" (.lit 2),   -- 116
-      .choose "peek" (.lit 2),   -- 117
-      .assign "p" (.lit 0),   -- 118
-      .br (.ne (.var "max") (.lit 0)) 239,   -- 119
-      .br .tt 238,   -- 120
-      .load "sq" (Ref.scalar "pseq"),   -- 121
-      .load "st" (Ref.at "cur" (.var "ep")),   -- 122
-      .assign "i" (.lit 0),   -- 123
-      .assign "cnt" (.lit 0),   -- 124
-      .assign "ret" (.lit 0),   -- 125
-      .br (.and (.lt (.var "i") (.sym "EPOLL_WATCH_MAX" 64)) (.and (.lt (.var "cnt") (.var "max")) (.eq (.var "ret") (.lit 0)))) 212,   -- 126
-      .assign "j" (.mod (.add (.var "st") (.var "i")) (.sym "EPOLL_WATCH_MAX" 64)),   -- 127
-      .assign "got" (.lit 0),   -- 128
-      .assign "l" (.var "ep"),   -- 129
-      .assign "me" .cpu,   -- 130
-      .load "self" (Ref.at "current" (.var "me")),   -- 131
-      .br .tt 138,   -- 132
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 133
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 137,   -- 134
-      .jmp 138,   -- 135
-      .jmp 137,   -- 136
-      .jmp 132,   -- 137
-      .load "u" (Ref.at "used" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 138
-      .load "fd" (Ref.at "sfd" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 139
-      .load "ev" (Ref.at "sev" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 140
-      .load "id0" (Ref.at "sid" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 141
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 142
-      .br (.ne (.var "u") (.lit 0)) 185,   -- 143
-      .load "pid" (Ref.at "ftab" (.var "fd")),   -- 144
-      .br (.ne (.var "pid") (.lit 0)) 149,   -- 145
-      .load "pgen" (Ref.at "fgen" (.var "pid")),   -- 146
-      .load "m" (Ref.at "frdy" (.var "pid")),   -- 147
-      .jmp 150,   -- 148
-      .assign "m" (.lit 0),   -- 149
-      .assign "l" (.var "ep"),   -- 150
-      .assign "me" .cpu,   -- 151
-      .load "self" (Ref.at "current" (.var "me")),   -- 152
-      .br .tt 159,   -- 153
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 154
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 158,   -- 155
-      .jmp 159,   -- 156
-      .jmp 158,   -- 157
-      .jmp 153,   -- 158
-      .load "u" (Ref.at "used" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 159
-      .load "f" (Ref.at "sfd" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 160
-      .load "e2" (Ref.at "sev" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 161
-      .load "id" (Ref.at "sid" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 162
-      .br (.and (.ne (.var "u") (.lit 0)) (.and (.eq (.var "f") (.var "fd")) (.and (.eq (.var "e2") (.var "ev")) (.eq (.var "id") (.var "id0"))))) 183,   -- 163
-      .br (.ne (.var "id") (.var "pid")) 167,   -- 164
-      .xchg "_" (Ref.at "used" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 0),   -- 165
-      .jmp 182,   -- 166
-      .br (.ne (.var "m") (.lit 0)) 182,   -- 167
-      .load "et" (Ref.at "set" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 168
-      .load "a" (Ref.at "sarm" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 169
-      .load "g" (Ref.at "sgen" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 170
-      .br (.or (.eq (.var "et") (.lit 0)) (.or (.ne (.var "a") (.lit 0)) (.ne (.var "g") (.var "pgen")))) 181,   -- 171
-      .br (.and (.ne (.var "et") (.lit 0)) (.eq (.var "peek") (.lit 0))) 178,   -- 172
-      .xchg "_" (Ref.at "sarm" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 0),   -- 173
-      .br (.lt (.var "g") (.var "pgen")) 177,   -- 174
-      .xchg "_" (Ref.at "sgen" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "pgen"),   -- 175
+      .load "fi" (Ref.at "sid" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 60
+      .br (.and (.eq (.var "f") (.var "fd")) (.eq (.var "fi") (.var "id"))) 64,   -- 61
+      .assign "hit" (.var "j"),   -- 62
+      .jmp 64,   -- 63
+      .jmp 68,   -- 64
+      .br (.eq (.var "fr") (.sym "EPOLL_WATCH_MAX" 64)) 68,   -- 65
+      .assign "fr" (.var "j"),   -- 66
+      .jmp 68,   -- 67
+      .assign "j" (.add (.var "j") (.lit 1)),   -- 68
+      .jmp 56,   -- 69
+      .br (.eq (.var "op") (.sym "EPOLL_CTL_ADD" 1)) 88,   -- 70
+      .br (.ne (.var "hit") (.sym "EPOLL_WATCH_MAX" 64)) 74,   -- 71
+      .assign "r" (.sym "ERR(EEXIST)" 18446744073709551599),   -- 72
+      .jmp 87,   -- 73
+      .br (.eq (.var "fr") (.sym "EPOLL_WATCH_MAX" 64)) 77,   -- 74
+      .assign "r" (.sym "ERR(ENOSPC)" 18446744073709551588),   -- 75
+      .jmp 87,   -- 76
+      .assign "j" (.var "fr"),   -- 77
+      .xchg "_" (Ref.at "sfd" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "fd"),   -- 78
+      .xchg "_" (Ref.at "sid" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "id"),   -- 79
+      .xchg "_" (Ref.at "sev" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "ev"),   -- 80
+      .xchg "_" (Ref.at "set" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "et"),   -- 81
+      .xchg "_" (Ref.at "sdata" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "data"),   -- 82
+      .xchg "_" (Ref.at "sarm" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 1),   -- 83
+      .xchg "_" (Ref.at "sgen" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 0),   -- 84
+      .xchg "_" (Ref.at "used" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 1),   -- 85
+      .assign "r" (.lit 0),   -- 86
+      .jmp 100,   -- 87
+      .br (.eq (.var "hit") (.sym "EPOLL_WATCH_MAX" 64)) 91,   -- 88
+      .assign "r" (.sym "ERR(ENOENT)" 18446744073709551614),   -- 89
+      .jmp 100,   -- 90
+      .assign "j" (.var "hit"),   -- 91
+      .br (.eq (.var "op") (.sym "EPOLL_CTL_MOD" 3)) 98,   -- 92
+      .xchg "_" (Ref.at "sev" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "ev"),   -- 93
+      .xchg "_" (Ref.at "set" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "et"),   -- 94
+      .xchg "_" (Ref.at "sdata" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "data"),   -- 95
+      .xchg "_" (Ref.at "sarm" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 1),   -- 96
+      .jmp 99,   -- 97
+      .xchg "_" (Ref.at "used" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 0),   -- 98
+      .assign "r" (.lit 0),   -- 99
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 100
+      .br (.eq (.var "r") (.lit 0)) 104,   -- 101
+      .fetchAdd "_" (Ref.scalar "pseq") (.lit 1),   -- 102
+      .jmp 104,   -- 103
+      .jmp 105,   -- 104
+      .jmp 106,   -- 105
+      .jmp 231,   -- 106
+      .choose "max" (.lit 65),   -- 107
+      .choose "zero" (.lit 2),   -- 108
+      .choose "peek" (.lit 2),   -- 109
+      .assign "p" (.lit 0),   -- 110
+      .br (.ne (.var "max") (.lit 0)) 231,   -- 111
+      .br .tt 230,   -- 112
+      .load "sq" (Ref.scalar "pseq"),   -- 113
+      .load "st" (Ref.at "cur" (.var "ep")),   -- 114
+      .assign "i" (.lit 0),   -- 115
+      .assign "cnt" (.lit 0),   -- 116
+      .assign "ret" (.lit 0),   -- 117
+      .br (.and (.lt (.var "i") (.sym "EPOLL_WATCH_MAX" 64)) (.and (.lt (.var "cnt") (.var "max")) (.eq (.var "ret") (.lit 0)))) 204,   -- 118
+      .assign "j" (.mod (.add (.var "st") (.var "i")) (.sym "EPOLL_WATCH_MAX" 64)),   -- 119
+      .assign "got" (.lit 0),   -- 120
+      .assign "l" (.var "ep"),   -- 121
+      .assign "me" .cpu,   -- 122
+      .load "self" (Ref.at "current" (.var "me")),   -- 123
+      .br .tt 130,   -- 124
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 125
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 129,   -- 126
+      .jmp 130,   -- 127
+      .jmp 129,   -- 128
+      .jmp 124,   -- 129
+      .load "u" (Ref.at "used" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 130
+      .load "fd" (Ref.at "sfd" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 131
+      .load "ev" (Ref.at "sev" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 132
+      .load "id0" (Ref.at "sid" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 133
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 134
+      .br (.ne (.var "u") (.lit 0)) 177,   -- 135
+      .load "pid" (Ref.at "ftab" (.var "fd")),   -- 136
+      .br (.ne (.var "pid") (.lit 0)) 141,   -- 137
+      .load "pgen" (Ref.at "fgen" (.var "pid")),   -- 138
+      .load "m" (Ref.at "frdy" (.var "pid")),   -- 139
+      .jmp 142,   -- 140
+      .assign "m" (.lit 0),   -- 141
+      .assign "l" (.var "ep"),   -- 142
+      .assign "me" .cpu,   -- 143
+      .load "self" (Ref.at "current" (.var "me")),   -- 144
+      .br .tt 151,   -- 145
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 146
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 150,   -- 147
+      .jmp 151,   -- 148
+      .jmp 150,   -- 149
+      .jmp 145,   -- 150
+      .load "u" (Ref.at "used" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 151
+      .load "f" (Ref.at "sfd" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 152
+      .load "e2" (Ref.at "sev" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 153
+      .load "id" (Ref.at "sid" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 154
+      .br (.and (.ne (.var "u") (.lit 0)) (.and (.eq (.var "f") (.var "fd")) (.and (.eq (.var "e2") (.var "ev")) (.eq (.var "id") (.var "id0"))))) 175,   -- 155
+      .br (.ne (.var "id") (.var "pid")) 159,   -- 156
+      .xchg "_" (Ref.at "used" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 0),   -- 157
+      .jmp 174,   -- 158
+      .br (.ne (.var "m") (.lit 0)) 174,   -- 159
+      .load "et" (Ref.at "set" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 160
+      .load "a" (Ref.at "sarm" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 161
+      .load "g" (Ref.at "sgen" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 162
+      .br (.or (.eq (.var "et") (.lit 0)) (.or (.ne (.var "a") (.lit 0)) (.ne (.var "g") (.var "pgen")))) 173,   -- 163
+      .br (.and (.ne (.var "et") (.lit 0)) (.eq (.var "peek") (.lit 0))) 170,   -- 164
+      .xchg "_" (Ref.at "sarm" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 0),   -- 165
+      .br (.lt (.var "g") (.var "pgen")) 169,   -- 166
+      .xchg "_" (Ref.at "sgen" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.var "pgen"),   -- 167
+      .jmp 169,   -- 168
+      .jmp 170,   -- 169
+      .load "d" (Ref.at "sdata" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 170
+      .assign "got" (.lit 1),   -- 171
+      .jmp 173,   -- 172
+      .jmp 174,   -- 173
+      .jmp 175,   -- 174
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 175
       .jmp 177,   -- 176
-      .jmp 178,   -- 177
-      .load "d" (Ref.at "sdata" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))),   -- 178
-      .assign "got" (.lit 1),   -- 179
-      .jmp 181,   -- 180
-      .jmp 182,   -- 181
-      .jmp 183,   -- 182
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 183
-      .jmp 185,   -- 184
-      .br (.ne (.var "got") (.lit 0)) 210,   -- 185
-      .br (.ne (.var "peek") (.lit 0)) 189,   -- 186
-      .assign "cnt" (.add (.var "cnt") (.lit 1)),   -- 187
-      .jmp 209,   -- 188
-      .prim "epoll_event_put(m, d)",   -- 189
-      .assign "q" (.add (.var "p") (.mul (.sym "EPOLL_EVENT_LEN" 12) (.var "cnt"))),   -- 190
-      .choose "left" (.lit 2),   -- 191
-      .br (.ne (.var "left") (.lit 0)) 207,   -- 192
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 193
-      .assign "l" (.var "ep"),   -- 194
-      .assign "me" .cpu,   -- 195
-      .load "self" (Ref.at "current" (.var "me")),   -- 196
-      .br .tt 203,   -- 197
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 198
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 202,   -- 199
-      .jmp 203,   -- 200
+      .br (.ne (.var "got") (.lit 0)) 202,   -- 177
+      .br (.ne (.var "peek") (.lit 0)) 181,   -- 178
+      .assign "cnt" (.add (.var "cnt") (.lit 1)),   -- 179
+      .jmp 201,   -- 180
+      .prim "epoll_event_put(m, d)",   -- 181
+      .assign "q" (.add (.var "p") (.mul (.sym "EPOLL_EVENT_LEN" 12) (.var "cnt"))),   -- 182
+      .choose "left" (.lit 2),   -- 183
+      .br (.ne (.var "left") (.lit 0)) 199,   -- 184
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 185
+      .assign "l" (.var "ep"),   -- 186
+      .assign "me" .cpu,   -- 187
+      .load "self" (Ref.at "current" (.var "me")),   -- 188
+      .br .tt 195,   -- 189
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 190
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 194,   -- 191
+      .jmp 195,   -- 192
+      .jmp 194,   -- 193
+      .jmp 189,   -- 194
+      .xchg "_" (Ref.at "sarm" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 1),   -- 195
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 196
+      .fetchAdd "_" (Ref.scalar "pseq") (.lit 1),   -- 197
+      .jmp 201,   -- 198
+      .assign "cnt" (.add (.var "cnt") (.lit 1)),   -- 199
+      .xchg "_" (Ref.at "cur" (.var "ep")) (.mod (.add (.var "j") (.lit 1)) (.sym "EPOLL_WATCH_MAX" 64)),   -- 200
       .jmp 202,   -- 201
-      .jmp 197,   -- 202
-      .xchg "_" (Ref.at "sarm" (.add (.mul (.var "ep") (.sym "EPOLL_WATCH_MAX" 64)) (.var "j"))) (.lit 1),   -- 203
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 204
-      .fetchAdd "_" (Ref.scalar "pseq") (.lit 1),   -- 205
-      .jmp 209,   -- 206
-      .assign "cnt" (.add (.var "cnt") (.lit 1)),   -- 207
-      .xchg "_" (Ref.at "cur" (.var "ep")) (.mod (.add (.var "j") (.lit 1)) (.sym "EPOLL_WATCH_MAX" 64)),   -- 208
+      .assign "i" (.add (.var "i") (.lit 1)),   -- 202
+      .jmp 118,   -- 203
+      .br (.ne (.var "cnt") (.lit 0)) 207,   -- 204
+      .assign "ret" (.var "cnt"),   -- 205
+      .jmp 207,   -- 206
+      .br (.or (.ne (.var "ret") (.lit 0)) (.ne (.var "zero") (.lit 0))) 210,   -- 207
+      .jmp 230,   -- 208
       .jmp 210,   -- 209
-      .assign "i" (.add (.var "i") (.lit 1)),   -- 210
-      .jmp 126,   -- 211
-      .br (.ne (.var "cnt") (.lit 0)) 215,   -- 212
-      .assign "ret" (.var "cnt"),   -- 213
-      .jmp 215,   -- 214
-      .br (.or (.ne (.var "ret") (.lit 0)) (.ne (.var "zero") (.lit 0))) 218,   -- 215
-      .jmp 238,   -- 216
-      .jmp 218,   -- 217
-      .assign "ws" (.sym "SLEEPQ_WOKEN" 1),   -- 218
-      .load "cs" (Ref.scalar "pseq"),   -- 219
-      .br (.and (.eq (.var "cs") (.var "sq")) (.eq (.var "ws") (.sym "SLEEPQ_WOKEN" 1))) 230,   -- 220
-      .choose "sg" (.lit 3),   -- 221
-      .br (.eq (.var "sg") (.lit 1)) 225,   -- 222
-      .assign "ws" (.sym "SLEEPQ_INTR" 3),   -- 223
-      .jmp 228,   -- 224
-      .br (.eq (.var "sg") (.lit 2)) 228,   -- 225
-      .assign "ws" (.sym "SLEEPQ_TIMEOUT" 2),   -- 226
-      .jmp 228,   -- 227
-      .load "cs" (Ref.scalar "pseq"),   -- 228
-      .jmp 220,   -- 229
-      .br (.eq (.var "ws") (.sym "SLEEPQ_INTR" 3)) 234,   -- 230
-      .assign "ret" (.sym "ERR(ERESTARTNOHAND)" 18446744073709551102),   -- 231
-      .jmp 238,   -- 232
-      .jmp 234,   -- 233
-      .br (.eq (.var "ws") (.sym "SLEEPQ_TIMEOUT" 2)) 237,   -- 234
-      .jmp 238,   -- 235
-      .jmp 237,   -- 236
-      .jmp 120,   -- 237
-      .jmp 239,   -- 238
-      .jmp 240,   -- 239
-      .jmp 2   -- 240
+      .assign "ws" (.sym "SLEEPQ_WOKEN" 1),   -- 210
+      .load "cs" (Ref.scalar "pseq"),   -- 211
+      .br (.and (.eq (.var "cs") (.var "sq")) (.eq (.var "ws") (.sym "SLEEPQ_WOKEN" 1))) 222,   -- 212
+      .choose "sg" (.lit 3),   -- 213
+      .br (.eq (.var "sg") (.lit 1)) 217,   -- 214
+      .assign "ws" (.sym "SLEEPQ_INTR" 3),   -- 215
+      .jmp 220,   -- 216
+      .br (.eq (.var "sg") (.lit 2)) 220,   -- 217
+      .assign "ws" (.sym "SLEEPQ_TIMEOUT" 2),   -- 218
+      .jmp 220,   -- 219
+      .load "cs" (Ref.scalar "pseq"),   -- 220
+      .jmp 212,   -- 221
+      .br (.eq (.var "ws") (.sym "SLEEPQ_INTR" 3)) 226,   -- 222
+      .assign "ret" (.sym "ERR(ERESTARTNOHAND)" 18446744073709551102),   -- 223
+      .jmp 230,   -- 224
+      .jmp 226,   -- 225
+      .br (.eq (.var "ws") (.sym "SLEEPQ_TIMEOUT" 2)) 229,   -- 226
+      .jmp 230,   -- 227
+      .jmp 229,   -- 228
+      .jmp 112,   -- 229
+      .jmp 231,   -- 230
+      .jmp 232,   -- 231
+      .jmp 2   -- 232
     ] := by
   decide
 
