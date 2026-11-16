@@ -1125,6 +1125,13 @@ name = "path_gen"
 srcDir = "."
 root = "files.path_gen"
 
+# test/walk_diff/run.py's model side: files/walk.lean's program run by
+# model/Sem.lean's step (g6b); files/Makefile's check runs it.
+[[lean_exe]]
+name = "walk_diff"
+srcDir = "."
+root = "test.walk_diff.Model"
+
 [[lean_exe]]
 name = "pack_gen"
 srcDir = "."

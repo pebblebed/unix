@@ -946,6 +946,21 @@ Rules that follow:
   when its step theorem and its lemmas are both slow, so an edit to
   one half re-checks that half only; Lake builds independent modules
   in parallel.
+- A "matches" line says the printed text is the model's text; it
+  says nothing of a call's arguments, which are a string the model
+  binds by reading (PLAN.md, g6b). Two checks reach them. files/'s
+  check runs test/walk_diff/run.py, files/walk.lean's program by
+  model/Sem.lean's step against vnode.c, path.c, mtab.c, mtabd.c,
+  ifs.c and vfs.c's walk frames built for the host, and prints
+  "walk.lean's program runs as vnode.c: N cases"; a case that
+  differs names its path and the first event or word that differs.
+  It runs again whenever walk.lean or its C changes. And
+  `python3 -I tools/census.py` (after `make lean`; a lean process a
+  generator, under a minute in all) sorts every emitted instruction
+  by how its C is tied to its term; run it when a listing's calls
+  change and read its RISK lines: an argument the callee's body
+  reads under its parameter's name while the call's text passes
+  another.
 - While iterating on one module, build it directly from the root:
 
       ~/.elan/bin/lake build scheduler.loop_step
