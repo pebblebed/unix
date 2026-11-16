@@ -248,6 +248,8 @@ roots = [
   "concurrency.lendlock_move",
   "concurrency.lendlock_wake",
   "concurrency.lendlock_trace",
+  "concurrency.lendlock_cand",
+  "concurrency.lendlock_order",
   "concurrency.turnstile",
   "concurrency.turnstile2",
   "concurrency.turnstile2_inv",

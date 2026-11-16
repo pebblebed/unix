@@ -153,8 +153,23 @@ while it waits reaches its pop, flight_keep). Nothing bounds a: a
 priority queue lets a worse sleeper be overtaken for ever, and
 lending does not change that. And view_run: a run of the listing is
 a run of turnstile2.lean's program with the pops in the same order.
-Checked on that program's executions only
-(concurrency/lendlock_sim.py): that the two chains ascend, and the walk's statements. The lock's chain, chosen by its class and within the
+And whom a record may lend to, and the order (PLAN.md, "G8d";
+concurrency/lendlock_cand.lean, lendlock_order.lean; the same
+bound): owner_pinned and lends_to_cand (the thread a walker has read
+at the lock it stands at, under that lock's chain, and the thread a
+lock's record lends to, is a candidate of the lock: its owner, or a
+releaser between its clear of the owner word and its lend_return
+that has not read the flag as clear, or a thread in transit, popped,
+woken, trying the lock again or enrolled again and not yet through
+its own lend_return), cand_slow (such a releaser reads the flag as
+set: it goes to the chain and gives back), lock_order (a CPU waits
+for a chain lock only while every chain lock it holds has a lower
+index), two_chains_ascend (of two held, the lower is the CPU's own
+lock's), hop_bound and hop_ascends (a walk stands at or above its
+own lock and moves only upward). Checked on that
+program's executions only (concurrency/lendlock_sim.py): the walk's
+statements (the levels, the cover, the counts). The lock's chain,
+chosen by its class and within the
 class by its address, names the sleepq lock that guards its
 turnstile (PLAN.md, "Wait queues"); chain indexes ascend with the
 classes in LOCKORDER's order (adaptive.h, enum adaptive_class), so

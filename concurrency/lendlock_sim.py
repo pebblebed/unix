@@ -70,6 +70,18 @@
 # layer `PopL` (a popper's lock is its popped thread's CPU's, 273 to
 # 335) and `Popped`. Run before they were proved: `20 n=4 inv` and
 # `20 n=4 deep inv` pass (2026-11-16).
+# Also with `inv`, by pc, the candidates and the order (`K:`;
+# concurrency/lendlock_cand.lean, lendlock_order.lean): `Cand` with
+# its two windows, `ownerPinned`, `LendsCand`, the clauses `tSelf`,
+# `tO`, `iG`, `gNot`, `ownerRange` and `onDead`, then `xAbove`,
+# `l2Above`, the lock order and the two chains by pc. Run before
+# they were proved: `20 n=4 inv` and `20 n=4 deep inv` pass
+# (2026-11-16). Made to fail, each on `6 n=4 deep inv`: `relWin`
+# without 237, `tranWin` without the spin (18 to 21) or without the
+# sleep loop, `tO` to 137, `tSelf` from 41, `gNot` at 43, `iG` at 42,
+# `xAbove` from 81, `l2Above` from 159. Not made to fail there:
+# `ownerPinned` to 163 (the owner would have to leave between the
+# walker's drop of the chain and its next instruction).
 # With `view`, at every step: the queue's words and each CPU's
 # tracked locals are those of a state of concurrency/turnstile2.lean's
 # program run beside the listing, two agents to a CPU (`V:`;
@@ -425,6 +437,57 @@ def order_post(pre, s, n, k, stats):
         if inflight(c0, l) and not (pc == 272 or inflight(c, l)):
             raise Bad(f'X: a release of {l} in flight at {pc} leaves without a pop, to {c["pc"]}')
 
+def rel_win(c):
+    pc = c['pc']
+    return pc == 236 or (pc == 237 and c['l'].get('w', 0) != 0) or 240 <= pc <= 256
+
+def tran_win(g, c, me):
+    pc = c['pc']
+    return ((219 <= pc <= 223 and g.get(('on', me), 0) == 0) or 224 <= pc <= 225 or 13 <= pc <= 15
+            or 18 <= pc <= 32 or 37 <= pc <= 47)
+
+def cand(s, n, t, b):
+    """lendlock_cand.lean's `Cand`: thread t is one lock b's record may lend to."""
+    if s['g'].get(('owner', b), 0) == t: return True
+    if not 1 <= t <= n: return False
+    c = s['cpu'][t - 1]
+    return c['l'].get('l', 0) == b and (rel_win(c) or tran_win(s['g'], c, t))
+
+def check_cand(s, n):
+    """The candidates and the order (concurrency/lendlock_cand.lean,
+    lendlock_order.lean), by pc."""
+    g = s['g']; cpus = s['cpu']
+    for b in range(0, NLOCKS + 2):
+        i = g.get(('inh', b), 0)
+        if i and not cand(s, n, i, b): return f'lendsCand: lock {b} lends to {i}'
+        if g.get(('owner', b), 0) > n: return f'ownerRange: lock {b}'
+    for (nm, t), x in g.items():
+        if nm == 'on' and x and not 1 <= t <= n: return f'onDead: {t}'
+    for k, c in enumerate(cpus):
+        pc, l, me = c['pc'], c['l'], k + 1
+        L = lambda x: l.get(x, 0)
+        if (84 <= pc <= 87 or 95 <= pc <= 159) and L('o') and not cand(s, n, L('o'), L('x')):
+            return f'ownerPinned: cpu {k} pc {pc} o {L("o")} x {L("x")}'
+        if (42 <= pc <= 49 or 251 <= pc <= 258) and L('t') != me: return f'tSelf: cpu {k} pc {pc}'
+        if pc in (43, 252) and L('i') != g.get(('inh', L('l')), 0): return f'iG: cpu {k} pc {pc}'
+        if pc in (44, 253) and g.get(('inh', L('l')), 0) == me: return f'gNot: cpu {k} pc {pc}'
+        if (110 <= pc <= 135 or 139 <= pc <= 157) and L('t') != L('o'): return f'tO: cpu {k} pc {pc}'
+        if 82 <= pc <= 214 and not L('l') <= L('x'): return f'xAbove: cpu {k} pc {pc}'
+        if 160 <= pc <= 213 and not (L('l2') == 0 or L('x') < L('l2')): return f'l2Above: cpu {k} pc {pc}'
+        # The order by pc: the chains held (lendlock_inv.lean's Holds)
+        # are below the chain waited for; of two held the lower is `l`.
+        held = set()
+        if 30 <= pc <= 33 or 37 <= pc <= 218 or 248 <= pc <= 343: held.add(L('l'))
+        if 176 <= pc <= 179 or 183 <= pc <= 186 or 189 <= pc <= 213: held.add(L('l2'))
+        if (pc == 214 or 82 <= pc <= 90 or 95 <= pc <= 162) and L('x') != L('l'): held.add(L('x'))
+        if 25 <= pc <= 29 or 171 <= pc <= 175 or 243 <= pc <= 247:
+            w = L('ch') if 168 <= pc <= 188 else L('b')
+            if any(b >= w for b in held): return f'lockOrder: cpu {k} pc {pc} holds {held} waits {w}'
+        if len(held) == 2 and not (min(held) == L('l') and (30 <= pc <= 33 or 37 <= pc <= 218)):
+            return f'twoChains: cpu {k} pc {pc} holds {held}'
+        if len(held) > 2: return f'twoChains: cpu {k} pc {pc} holds {held}'
+    return None
+
 def check(s, n, stats):
     g = s['g']; cpus = s['cpu']
     if INVCL is not None:
@@ -432,6 +495,8 @@ def check(s, n, stats):
         if bad: raise Bad('I: ' + bad)
         bad = check_sleep(s, n)
         if bad: raise Bad('Z: ' + bad)
+        bad = check_cand(s, n)
+        if bad: raise Bad('K: ' + bad)
     busy = set()
     for c in cpus: busy.update(c['held'])
     rel = set(c['clearing'] for c in cpus if c['clearing'])
