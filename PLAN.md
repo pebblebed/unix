@@ -3102,6 +3102,12 @@ mount_rooted is of mount_make; nothing joins it to mtabd's
 records. (e) The same statements of files/calls_vn.lean's program
 (sys_getcwd's use): joined_inv carries `Inv`, not `PathOK`; the
 clauses are of locals the join maps, so it is a port, not done.
+THE GATE, on the tree gated (main moved twice under it; after the
+last rebase, which touched no file of the vnode family, vnode_path
+and Guarantees were built again): make with no warning and 75
+"matches" lines, the boot test, test/diff passing at its first run.
+COMMITS: 8be2608 (taken), 889deab (the proof, the simulator's
+checks, the documents), b599092 (this section), and this line's.
 (X14, smaller model; taken, 2026-11-15; the owner's order of
 2026-11-14, "the
 dispatcher and calls_fd_tab by the build method": c21 did the
