@@ -8528,7 +8528,7 @@ IN PART, 2026-11-16, first landing (23cce1d): the judge, the design, and
 the proved program's text with its invariant, checked on executions;
 second landing (5c88e65): the invariant's step theorem and what is read
 off it, of the logical program; third landing (944858a): the simulation
-of the physical program onto it; fourth landing (@M4@): the lock's real
+of the physical program onto it; fourth landing (52bf755): the lock's real
 bodies. The kernel's table is as it was: files/fd.c is still
 files/fd.lean's text and its theorems are of that text; nothing emitted
 or trusted changed. Owed, in this order: x86-TSO for the new footprint,
@@ -8896,7 +8896,7 @@ test/diff/run.sh's list (its four select lines then agree), and the
 memory after.
 The commits: 6483bde (the heading), 23cce1d and b714752 (first
 landing), 5c88e65 and 638179b (second), 944858a and a2bbef1 (third),
-@M4@ (fourth).
+52bf755 (fourth).
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
