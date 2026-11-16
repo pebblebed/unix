@@ -163,7 +163,7 @@ proofs (`prim_copy_in`, `prim_copy_out`, `chunk_copy_in`,
 `chunk_copy_out`, `scan_copy_in`, `scan_copy_out`): a site of the
 dispatcher, its body at its copy call with the site's arguments, and
 the copy run on the machine of arch/x86_64/hal/uaccess.lean;
-seventy-two of the seventy-five sites
+seventy-six of the seventy-nine sites
 (`rows_cover`), the other three being the futex word and the two
 kept pointers. A copy out goes on through the HAL's wrapper
 (`wrap_copy_out`): between one and UACCESS_COW_TRIES + 1 raw copies,
@@ -173,7 +173,7 @@ uaccess_copy_out but the boot exercise's probes
 (arch/x86_64/boot/start.c). What the proofs do not cover, each a
 line or two of trusted C that hands a checked pointer on unchanged
 (inspection, as it was, of much less): the dispatcher's call text
-to the body's arguments, directly for fifty-one sites and through
+to the body's arguments, directly for fifty-three sites and through
 vfs_path_in (files/calls.c, to exec_path: ten sites), pack_str
 (proc/exec.c, exec_arg and exec_env to copy_in_str with EXEC_STR_MAX
 and that many bytes of the pack), clone_settid (proc/proc.c, to

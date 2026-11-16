@@ -152,6 +152,7 @@
 #define EPOLL_CTL_MOD 3
 #define EPOLL_CLOEXEC O_CLOEXEC
 #define EPOLL_EVENT_LEN 12                /* struct epoll_event, packed: uint32 events, uint64 data */
+#define EPOLL_WATCH_MAX 64                /* an epoll's registrations: one frame of slots (files/epoll_prims.h) */
 #define EPOLL_MAXEVENTS (0x7fffffff / 16) /* Linux's EP_MAX_EVENTS: INT_MAX over its unpacked event */
 #define POLL_MAX_FDS 1024                 /* a poll's pollfds: RLIMIT_NOFILE, FD_MAX (files/fd.h) */
 #define AT_FDCWD            ((uint64_t)-100)   /* the at-calls' "relative to the cwd" */

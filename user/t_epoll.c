@@ -181,12 +181,21 @@ static void *tw_wait(void *arg)
     return NULL;
 }
 
-/* Fill a nonblocking pipe; 1 if the last write was refused EAGAIN. */
+/* Fill a nonblocking pipe to its last byte: pages until one is
+ * refused, then bytes until one is (a pipe that is a ring of bytes
+ * refuses a page while it has room for less). 1 if the last write
+ * was refused EAGAIN. */
 static int fill(int wfd)
 {
     static char page[4096];
-    for (int i = 0; i < 100000; i++)
+    int i;
+    for (i = 0; i < 100000; i++)
         if (write(wfd, page, sizeof page) < 0)
+            break;
+    if (i == 100000 || errno != EAGAIN)
+        return 0;
+    for (i = 0; i < 100000; i++)
+        if (write(wfd, page, 1) < 0)
             return errno == EAGAIN;
     return 0;
 }

@@ -21,6 +21,8 @@
 #include "files/pipe2call_prims.h"
 #include "files/pollscan_prims.h"
 #include "files/pack_prims.h"
+#include "files/epoll.h"
+#include "files/epoll_prims.h"
 #include "files/pipe.h"
 #include "devices/tty/tty.h"
 #include "scheduler/sleepq.h"
@@ -430,6 +432,138 @@ uint64_t sys_poll(uint64_t p, uint64_t nfds, uint64_t timeout_ms)
     bool forever = timeout < 0;
     uint64_t deadline = poll_deadline(me(), deadline_ticks(timeout), forever, timeout == 0);
     return poll_core(p, nfds, deadline, forever, timeout == 0);
+}
+
+/* --- epoll ---------------------------------------------------------- */
+
+/* The trusted halves of epoll_ctl and epoll_pwait, and the primitives
+ * of the emitted files/epoll.c that need this file's own (the
+ * caller's descriptor table, its scratch area, a wait's deadline);
+ * files/epoll_prims.h has their contracts and
+ * arch/x86_64/INVARIANTS.md their lines. The interest list, the scan
+ * and the wait's loop are emitted (files/epoll.lean). */
+
+/* A descriptor asked for again: its file's serial and generation,
+ * the generation read before the readiness, and the events ready
+ * among those asked, EPOLLERR and EPOLLHUP. */
+uint64_t epoll_probe(uint64_t fd, uint64_t ev, uint64_t *pid, uint64_t *pgen)
+{
+    struct file *f = get(fd);
+    if (f == NULL) {
+        *pid = 0;
+        *pgen = 0;
+        return 0;
+    }
+    *pid = f->serial;
+    *pgen = f->ops->gen != NULL ? f->ops->gen(f) : 0;
+    uint64_t now = f->ops->poll != NULL ? f->ops->poll(f) : (POLLIN | POLLOUT);
+    file_put(f);
+    return now & ((ev & (EPOLLIN | POLLPRI | EPOLLOUT)) | EPOLLERR | EPOLLHUP);
+}
+
+struct kepoll_event {
+    uint32_t events;
+    uint64_t data;
+} __attribute__((packed));
+_Static_assert(sizeof(struct kepoll_event) == EPOLL_EVENT_LEN, "files/epoll.lean's EPOLL_EVENT_LEN");
+_Static_assert(EPOLL_EVENT_LEN <= SCRATCH_LEN, "an event passes through the scratch area");
+_Static_assert(EPOLLIN == POLLIN && EPOLLOUT == POLLOUT && EPOLLERR == POLLERR && EPOLLHUP == POLLHUP,
+               "a file's poll answer is epoll's events");
+
+void epoll_event_put(uint64_t m, uint64_t d)
+{
+    struct kepoll_event e = { (uint32_t)m, d };
+    memcpy(scratch(), &e, sizeof e);
+}
+
+uint64_t epoll_block(uint64_t sq, uint64_t deadline, uint64_t forever)
+{
+    if (!forever && boot_ticks() >= deadline)
+        return SLEEPQ_TIMEOUT;
+    return poll_wait(sq, ticks_left(deadline, forever != 0));
+}
+
+/* epoll_ctl(epfd, op, fd, event): the dispatcher has copied the
+ * event into the scratch area when the pointer was not NULL
+ * (has_event), and answered EFAULT itself for a pointer that
+ * faulted. The checks in Linux's order: a NULL event for ADD or MOD
+ * (EFAULT), the two descriptors (EBADF), a file that cannot be
+ * polled (EPERM), an epfd that is not an epoll or is fd's own file,
+ * or an epoll as fd (EINVAL; Linux nests epolls, syscall/ABI.md), the
+ * operation, EPOLLONESHOT and EPOLLEXCLUSIVE (EINVAL here). */
+uint64_t sys_epoll_ctl(uint64_t epfd, uint64_t op, uint64_t fd, bool has_event)
+{
+    struct kepoll_event e = { 0, 0 };
+    op = (uint32_t)op;
+    if (op != EPOLL_CTL_DEL) {
+        if (!has_event)
+            return ERR(EFAULT);
+        memcpy(&e, scratch(), sizeof e);
+    }
+    struct file *f = get((uint32_t)epfd);
+    if (f == NULL)
+        return ERR(EBADF);
+    struct file *tf = get((uint32_t)fd);
+    if (tf == NULL) {
+        file_put(f);
+        return ERR(EBADF);
+    }
+    uint64_t r;
+    struct epoll *ep = epoll_of(f);
+    if (tf->ops->poll == NULL)
+        r = ERR(EPERM);
+    else if (ep == NULL || f == tf || epoll_of(tf) != NULL)
+        r = ERR(EINVAL);
+    else if (op != EPOLL_CTL_ADD && op != EPOLL_CTL_MOD && op != EPOLL_CTL_DEL)
+        r = ERR(EINVAL);
+    else if ((e.events & (EPOLLONESHOT | EPOLLEXCLUSIVE)) != 0)
+        r = ERR(EINVAL);
+    else
+        r = epoll_ctl_slot(ep, op, (uint32_t)fd, tf->serial, e.events, (e.events & EPOLLET) != 0, e.data);
+    file_put(tf);
+    file_put(f);
+    return r;
+}
+
+/* epoll_pwait(epfd, events, maxevents, timeout, sigmask, size), and
+ * epoll_wait as the same with no mask. The dispatcher has read the
+ * mask and checked the array's range for `c` events, maxevents cut
+ * to EPOLL_WATCH_MAX (no wait returns more); buf_ok is false when
+ * that range is not the caller's, and the call then waits as Linux's
+ * does and answers EFAULT only when there is an event to deliver. */
+uint64_t sys_epoll_pwait(uint64_t epfd, uint64_t p, uint64_t maxevents, uint64_t c, uint64_t timeout_ms,
+                         bool has_mask, uint64_t mask, bool buf_ok)
+{
+    int64_t max = (int32_t)maxevents;
+    if (max <= 0 || max > EPOLL_MAXEVENTS)
+        return ERR(EINVAL);
+    if ((uint64_t)max > c)
+        max = (int64_t)c;                            /* c is min(maxevents, EPOLL_WATCH_MAX) as 64 bits */
+    struct file *f = get((uint32_t)epfd);
+    if (f == NULL)
+        return ERR(EBADF);
+    struct epoll *ep = epoll_of(f);
+    if (ep == NULL) {
+        file_put(f);
+        return ERR(EINVAL);
+    }
+    struct thread *t = me();
+    int64_t timeout = (int32_t)timeout_ms;           /* Linux's int: negative waits forever */
+    bool forever = timeout < 0;
+    bool zero = timeout == 0;
+    uint64_t deadline = poll_deadline(t, deadline_ticks(timeout), forever, zero);
+    if (has_mask)
+        signal_wait_mask(mask);                      /* for the wait; back at the return or after a handler */
+    uint64_t r;
+    if (buf_ok) {
+        r = epoll_wait_user(ep, p, (uint64_t)max, zero, 0, deadline, forever);
+    } else {
+        r = epoll_wait_user(ep, 0, 1, zero, 1, deadline, forever);
+        if (!IS_ERR(r) && r != 0)
+            r = ERR(EFAULT);
+    }
+    file_put(f);
+    return poll_ended(t, r, deadline, forever);
 }
 
 /* --- ppoll, select and pselect6 ------------------------------------- */

@@ -1349,6 +1349,21 @@ Map of the source tree:
                          pipe_sim.py runs it and checks what is to be
                          proved: the bytes in order, no lost wakeup,
                          no pipe touched after its free
+      eventfd.lean       the eventfd: a count changed by
+                         compare-and-exchange and a wait word, no
+                         lock; eventfd_inv.lean its invariant, no
+                         lost wakeup and its x86-TSO form; emitted
+                         as eventfd.c; eventfd_alloc.c (trusted)
+                         makes it and is eventfd2; eventfd_sim.py
+      epoll.lean         the epoll: an interest list of slots under
+                         a lock, a scan that asks the descriptor
+                         table again, edges by a file's generation;
+                         epoll_inv.lean its invariant (one
+                         registration a descriptor, slots in
+                         bounds, what a report means, x86-TSO);
+                         emitted as epoll.c; epoll_alloc.c and
+                         calls.c (trusted) the rest; epoll_sim.py
+                         checks no lost wakeup, which is not proved
       pipe_lock.lean     the first layer of its invariant, proved:
                          two CPUs in sections of one pipe's lock are
                          one CPU (335 of the 366 instructions by one

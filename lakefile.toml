@@ -50,6 +50,7 @@ defaultTargets = [
   "fd_gen",
   "pipe_gen",
   "eventfd_gen",
+  "epoll_gen",
   "fscontext_gen",
   "vnode_gen",
   "ldisc_gen",
@@ -850,6 +851,9 @@ roots = [
   "files.path",
   "files.path_gen",
   "files.path_run",
+  "files.epoll",
+  "files.epoll_inv",
+  "files.epoll_gen",
   "files.eventfd",
   "files.eventfd_inv",
   "files.eventfd_gen",
@@ -921,6 +925,11 @@ root = "files.pipe_gen"
 name = "eventfd_gen"
 srcDir = "."
 root = "files.eventfd_gen"
+
+[[lean_exe]]
+name = "epoll_gen"
+srcDir = "."
+root = "files.epoll_gen"
 
 [[lean_exe]]
 name = "fscontext_gen"

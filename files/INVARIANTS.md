@@ -1356,6 +1356,46 @@ Implementations:
     (eventfd_prims.h), the pipe's assumption; a sequence word does
     not wrap. Readiness: poll answers from one load of the count;
     eventfd_wake notifies the poll queue after every change.
+  epoll (epoll.c, emitted from epoll.lean; epoll_alloc.c, trusted,
+    makes it with its open file, frees it at the file's release and
+    is sys_epoll_create1; calls.c, trusted, has sys_epoll_ctl's and
+    sys_epoll_pwait's checks, the probe, the event's packing and the
+    wait under a deadline): an interest list of EPOLL_WATCH_MAX (64)
+    slots in a frame under an adaptive lock (class epoll) and a
+    cursor. A slot in use is a registration of a descriptor: the
+    descriptor, the serial of the file it named, the events, the
+    data, and for an edge-triggered one whether it is armed and the
+    file's generation at its last report. The list holds no pointer
+    to a file and no reference: each scan asks the caller's table
+    for the descriptor again, so the file examined is live by
+    fd.lean's theorem, and a registration whose descriptor no longer
+    names the file of its serial is taken out by the scan or the
+    epoll_ctl that meets it. A readiness change reaches a waiter by
+    the poll wait queue: the waiter reads the sequence, scans every
+    slot (the lock taken twice a slot, the probe between with no
+    lock held), and sleeps comparing the sequence; epoll_ctl
+    notifies the queue after a change. An edge is the file's
+    generation (file_ops' gen) moving past the one recorded.
+    Proved (epoll_inv.lean, of every state the program reaches):
+    `epoll_mutex`; `list_nodup`, a descriptor has at most one
+    registration in an epoll; `slot_in_bounds`, every slot access
+    is at an index below EPOLL_WATCH_MAX; `report_sound`, what a
+    scan reports its probe found ready with the descriptor naming
+    the registered file, and an edge-triggered one armed or at
+    another generation; `stale_only`, a scan clears a slot only
+    when the descriptor no longer names its file; `copy_in_range`,
+    the copy of an event is of entry cnt < max, inside the
+    dispatcher's checked range; `epoll_tso`, every slot store is an
+    exchange and the program has no plain store, so the theorems
+    hold of x86-TSO runs. Not proved: no lost wakeup for a waiter,
+    and one report an event on one CPU; epoll_sim.py checks both on
+    executions (`wakeup`, `edge`), with two mutants that lose a
+    wakeup (PLAN.md, n1d). Relied on: the record outlives every
+    operation (the file's reference, fd.lean); epoll_probe's
+    contract (epoll_prims.h): the generation read before the
+    readiness; every file's gen counted up before its poll_notify.
+    Bound: an event on any file wakes every waiter, each scanning
+    at most EPOLL_WATCH_MAX slots.
 
 
 Devices

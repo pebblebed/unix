@@ -1221,6 +1221,31 @@ establishes is taken as an axiom by everything that runs after it.
     the proofs read (EFD_MAX, EVENTFD_INTR) are asserted there. An
     eventfd is a number in the model and its address in the C; both
     words are atomic in the emitted accesses.
+  files/epoll_alloc.c and the epoll part of files/calls.c, the
+    trusted half of an epoll whose operations are the emitted
+    files/epoll.c (files/epoll.lean: ctl, waitUser). An epoll is a
+    `struct epoll` from the slab and a frame of slots, zeroed (no
+    slot in use), its lock ADAPTIVE_INIT, made with its one open
+    file and installed by fd_install; record and frame are freed by
+    the file's release and nowhere else. sys_epoll_ctl gets both
+    files, makes its checks and calls epoll_ctl_slot with the
+    target's `serial` (files/vfs.c's file_new: a count of the files
+    ever made, never zero, never reused) and puts both.
+    sys_epoll_pwait holds the epoll's file across
+    epoll_wait_user. epoll_probe(fd, ev, &pid, &pgen) is the model's
+    three loads of `ftab`, `fgen`, `frdy`: the caller's descriptor
+    looked up (fd_lookup, emitted), the file's serial, its `gen`
+    operation read before its `poll` operation, the reference put;
+    it holds no lock at its return. Each file's `gen` (a pipe end's
+    wait word, an eventfd's, the terminal's readers') is counted up
+    before the poll queue is notified of the event; that is each
+    waker's order (pipe_wake, eventfd_wake, tty_wake_readers).
+    epoll_event_put packs an event at the scratch area's start;
+    epoll_block(sq, deadline, forever) is poll_wait under the
+    deadline, the model's `blockBody`; poll_seq and poll_notify are
+    the model's load and count of `pseq`. An epoll is a number in
+    the model and its address in the C; slot j's word is
+    `ep->slot[j].word`, every access atomic.
   files/vfs.c's file_is_pipe and file_write_stage, the trusted parts
     of a pipe write's stage (files/rw.lean's staged write, emitted as
     files/rw.c; PLAN.md, the pipe's row, g7a). file_is_pipe(f) is

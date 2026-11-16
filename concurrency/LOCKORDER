@@ -215,6 +215,15 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             sleeps and a waker wakes
                                             after its release; never
                                             nested with fd, fs or file
+  files      4     adaptive EPOLL_MAX epoll one epoll's interest list
+                                            (files/epoll.c); nothing
+                                            taken under it: a scan
+                                            probes a file, and so takes
+                                            fd and the file's own lock,
+                                            between its two sections,
+                                            and notifies after its
+                                            release; never nested with
+                                            fd, fs, file or pipe
   vm         0     adaptive KVA_MAX    kva   the kernel virtual area's
                                             entries and in-flight record
                                             (vm/kva.lean, kva_lock); takes

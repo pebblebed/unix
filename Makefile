@@ -124,6 +124,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         files/pipe_alloc.o \
         files/eventfd.o \
         files/eventfd_alloc.o \
+        files/epoll.o \
+        files/epoll_alloc.o \
         files/rw.o \
         files/fdcall.o \
         files/vncall.o \
@@ -322,9 +324,9 @@ proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigma
 
 gen-files: lean | gen-proc
 	+$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c ifs.c pipe.c fdcall.c vncall.c fdtab.c cwdcall.c fcntl.c \
-	  opencall.c pipe2call.c resolve.c pollscan.c eventfd.c check
+	  opencall.c pipe2call.c resolve.c pollscan.c eventfd.c epoll.c check
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/ifs.c files/pipe.c files/fdcall.c files/vncall.c files/fdtab.c files/cwdcall.c files/fcntl.c \
-  files/opencall.c files/pipe2call.c files/resolve.c files/pollscan.c files/eventfd.c: gen-files ;
+  files/opencall.c files/pipe2call.c files/resolve.c files/pollscan.c files/eventfd.c files/epoll.c: gen-files ;
 
 gen-pci: lean | gen-files
 	+$(GEN) -C devices/pci pci_cfg.c check
@@ -345,7 +347,7 @@ guarantees: build/kernel.bin | $(GEN_DIRS)
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
 # kernel mounts as its root, and the reference kernel's initrd.
 USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
-              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/t_region.elf user/bin/t_evict.elf user/bin/t_random.elf user/bin/x/ok
+              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/t_region.elf user/bin/t_evict.elf user/bin/t_random.elf user/bin/x/ok user/bin/t_eventfd.elf user/bin/t_epoll.elf
 # One sub-make for all of them (a target a program would start one
 # each under -j, side by side in one directory).
 user-progs: FORCE

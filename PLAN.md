@@ -6122,6 +6122,183 @@ past smp_start's fixed four-tick wait. Boots to the smp line: 7 of
 its BAR probes taken out. After smp_start nothing waits on it.
 (n1i, larger model; taken, 2026-11-15)
 (n1d, larger model; taken, 2026-11-15)
+n1d done, 2026-11-16, in two landings (step 1: de48ada; step 2's
+commit in the line after this entry).
+The judges first, each run three times on the reference kernel with
+no line differing: user/t_eventfd.c (49 lines) and user/t_epoll.c
+(151 lines), both stopping here at "syscall: 290 is not implemented"
+before the change. Three things this kernel answers otherwise than
+Linux are lines that are true when the kernel they run on (uname)
+answers as syscall/ABI.md documents: EFD_SEMAPHORE (EINVAL here), a
+read or write of no bytes on an eventfd (0 here, the file layer's
+answer before the file is asked; EINVAL on Linux), and for epoll a
+registration after its descriptor is closed with a duplicate open
+(gone here, kept by Linux) and an epoll inside an epoll (EINVAL
+here). What the reference kernel showed and this one matches: after a
+partial read of a pipe an edge-triggered registration is not
+reported again, and is at the next write, read or not; a second
+write to an eventfd with nothing read is a new edge, two writes
+between two waits are one; EPOLL_CTL_MOD re-arms; EPOLLHUP and
+EPOLLERR are reported with events 0; EPOLLRDHUP on a pipe is never
+reported; a bad array is EFAULT only with an event to deliver;
+adding an epoll to itself is EINVAL.
+Step 1, the eventfd (files/eventfd.lean, 89 instructions; emitted
+files/eventfd.c: eventfd_read, eventfd_write, eventfd_poll). Not the
+pipe's shape where it does not fit: a counter is one word, so there
+is no lock; every change of the count is one compare-and-exchange
+of the count the caller loaded (a read's for zero, a write's for
+the sum when it is at most EFD_MAX), a failed exchange starts the
+call again, and every exchange that succeeded is followed by
+eventfd_wake, the sequence word counted up. A caller sleeps only
+after it has loaded the sequence word and then loaded the count a
+second time. Proved (files/eventfd_inv.lean, `Inv_step`,
+`Inv_reach`; 26 s): `count_le` (so the C's EFD_MAX - c and c + v do
+not wrap), `count_step` (a step changes a count only as a read's
+exchange of a count not zero for zero or a write's of the count for
+the count plus its value), `read_ret`, `no_lost_wakeup_reader`,
+`no_lost_wakeup_writer` (a caller in the wait whose word is still
+what it read, with a count to read or room, has some CPU between
+its exchange and its count of the sequence word), `owe_paid`, and
+`eventfd_tso`: the program has no plain store, so every state of an
+x86-TSO run is a state of a sequentially consistent one by
+Model.ReachT_storeFree, the whole of its x86-TSO proof.
+files/eventfd_sim.py runs the clauses (300 runs agree; its mutant
+without the second load loses a wakeup in 43). Trusted
+(arch/x86_64/INVARIANTS.md): files/eventfd_alloc.c (the record made
+with its open file and freed by the file's release, so its lifetime
+is fd.lean's reference; the table; sys_eventfd2) and
+files/eventfd_prims.h (eventfd_wake, the wait). EFD_SEMAPHORE is
+absent: EINVAL.
+Step 2, epoll, level- and edge-triggered together (one program: the
+edge is a clause of the same scan, so there was no level-only
+program to prove first). The design, and why. (a) The interest list
+is EPOLL_WATCH_MAX = 64 slots, one frame, in the epoll's record
+under an adaptive lock of a new class, epoll (files 4,
+concurrency/LOCKORDER): a program sees ENOSPC at the sixty-fifth
+ADD, where Linux's limit is per user and high. (b) A registration is
+of a descriptor and holds no reference and no pointer: it keeps the
+descriptor and the serial of the file it named (struct file gained
+`serial`, a count of the files ever made). Every scan asks the
+caller's descriptor table for the descriptor again, so the file
+examined is live by fd.lean's theorem, and a registration whose
+descriptor is closed or names another file is taken out by the scan
+or the epoll_ctl that meets it. That is the answer to "what happens
+to a registration when its file's last descriptor closes", and to
+the first, not the last: Linux keeps a registration while a
+duplicate is open, with no way left to remove it; here it leaves.
+(c) A file's readiness change reaches the epolls by the one shared
+poll channel, kept: a waiter reads the sequence, scans its whole
+list, sleeps comparing the sequence. The cost as a bound: every
+event on any file wakes every epoll waiter, and each makes at most
+EPOLL_WATCH_MAX probes (a descriptor get, the file's poll
+operation, a put) an event. Per-file watcher lists (the
+whiteboard's row) were not built: poll and select are as they were.
+(d) Edge-triggering is a generation per file and a recorded
+generation per registration, not a ready list: file_ops gained
+`gen`, a count that goes up before the poll queue is notified at
+every event that can make poll answer more (a pipe end's wait word,
+an eventfd's, the terminal's readers': words that were there). An
+edge-triggered slot is reported when ready and armed (new or
+modified) or at a generation other than the one recorded at its
+last report. Level sampling alone would lose the edge of data read
+to EAGAIN and written again between two scans, which is what the Go
+runtime does. One difference from Linux follows from using the
+pipe's words as they are: a pipe's write end sees an edge at every
+read of the other end while it has room, where Linux gives one only
+when the pipe was full. (e) Lock order: the epoll's lock is held
+across no call. A scan takes it twice a slot, the probe (the
+descriptor table's lock, the file's own) between the two with no
+epoll lock held, and a slot changed meanwhile is passed over, its
+changer notifying. (f) Every store to a slot is an atomic exchange,
+so the program has no plain store and its x86-TSO theorem is
+ReachT_storeFree again, at the cost of a locked instruction a word
+written (seven for an ADD, two for an edge's report); the pipe's
+footprint argument did not have to be carried over. On the
+simulator first (files/epoll_sim.py, the program's own flat form
+with EPOLL_WATCH_MAX 2, 300 runs): mutex; no two slots of an epoll
+for one descriptor; `wakeup`, no lost wakeup (a waiter in
+epoll_block whose sequence is still what it read, with a slot in
+use for a descriptor still naming its file, the file ready, the slot
+level-triggered, armed or behind the file's generation, has a notify
+on its way); `report`; `edge` (on one CPU at most one report an
+event or arming); `stale`; `copy`. Two mutants fail `wakeup`: an
+edge decided by the arming alone, and epoll_ctl without its notify.
+Proved (files/epoll_inv.lean, 237 instructions, 34 clauses a CPU and
+one of memory; `Inv_step`, `Inv_reach`): `epoll_mutex`;
+`list_nodup` (a descriptor has at most one registration in an
+epoll: the search's loop invariant, by pc); `slot_in_bounds` with
+`slot_pcs` (every instruction on a slot's word is at an index below
+EPOLL_WATCH_MAX); `report_sound` (what a scan reports its probe
+found ready, the descriptor naming the registered file, an
+edge-triggered one armed or at another generation); `stale_only`;
+`copy_in_range` (the copy is of entry cnt < max, inside the
+dispatcher's checked range); `epoll_tso`, `list_nodup_tso`,
+`epoll_mutex_tso`. NOT proved, with what stands in: no lost wakeup
+for a waiter and one report an edge are the simulator's `wakeup` and
+`edge` alone. The theorem needs the scan's passes as a loop
+invariant over the slots (each slot examined was not reportable at
+its probe, or its changer owes a notify) and a debt for every CPU
+that arms a slot or counts a generation: the pipe's fourth layer
+(pipe_wake.lean) with a quantifier over slots. It is the next thing
+owed here. The lifetime of an epoll is its file's reference
+(trusted glue, as the eventfd's); "a file in an interest list is
+live or is taken out before it is freed" became, by design (b), "no
+file is in an interest list": `stale_only` and the probe's contract.
+Emitted: files/epoll.c (epoll_ctl_slot, epoll_wait_user with the
+scan, the copies out through copy_out_scratch and the wait's loop).
+Trusted: files/epoll_alloc.c (the record, the frame, the table,
+sys_epoll_create1), files/calls.c's epoll part (sys_epoll_ctl's and
+sys_epoll_pwait's checks, epoll_probe, epoll_event_put, epoll_block)
+and files/epoll_prims.h. The dispatcher: epoll_create1 plain;
+epoll_ctl's event in by a site (siteEpCtlIn); epoll_wait and
+epoll_pwait one arm, the set in by a site (siteEpMask), maxevents
+cut to EPOLL_WATCH_MAX and the array's range checked before the
+call, with the count's clauses to the call.
+The gates. Step 1, on the tree it was done on: make with no warning
+and every "matches" line, test/boot PASS, test/diff PASS (t_eventfd
+49 lines), each on its first run; its modules' .olean files deleted
+and make again; after each of two rebases (n1g's, n1h's and X12c's
+commits, then F4c's) the dispatcher's arm put on the incoming
+dispatcher by syscall/regen_proof.py, lake build of
+syscall.dispatch, dispatch_copy, ucopy_sites and the eventfd's
+modules, dispatch.c emitted, make NOCHECK=1, test/boot PASS and
+test/diff PASS, each on its first run. Step 2: the same gate whole,
+t_epoll 151 lines agreeing on three runs of three. One line of
+t_epoll differed on its first runs and was the judge's: its fill of
+a pipe stopped at the first page refused, where this kernel's ring
+of bytes still had room and said so ("t: ep LT pipe out: filled to
+EAGAIN 1: 0" on Linux, "1 a1a2a3a4a5a6a7a8:4" here); the judge now
+fills to the last byte. A second cause hid the mend for a run: the
+root Makefile's USER_PROGS did not list the judge, so the initramfs
+kept the old one (HACKING.md, traps).
+The Go probes (user/go, go1.27.4, built by user/go/survey.sh) on this
+kernel now. hello: "t: hello from go", exit 0, as before. timers:
+runs to its end, three runs of three, its six lines the reference
+kernel's ("t: timer fired", "t: pipe gave ping", "t: channel gave
+7", "t: crypto/rand gave 32 bytes", "t: elapsed at least 50ms:
+true", "t: year after 2000: true"), exit 0; before n1d it stopped at
+"runtime: epollcreate failed with 38". netstack: "syscall: 157 is
+not implemented" (prctl, survived), "syscall: 53 is not implemented"
+(socketpair, the probe's own SEQPACKET pair: /dev/net0 is n1j's),
+"t: error: function not implemented", exit 100. nebsvc: "panic:
+init: exec of /bin/nebsvc failed: 12", its image of 25.9 MB past
+EXEC_MAX_PAGES (16 MB of file pages; n1c raised the zero pages
+only): owed before n1k, an owner's or a smaller grain's.
+Left, exactly. (1) The wait's theorem: no lost wakeup for an epoll
+waiter and one report an edge, the simulator's `wakeup` and `edge`
+(above, with the shape of the invariant). (2) files/epoll_inv.lean
+is one step theorem of 237 cases, about four minutes on a cloud
+container: a split into windows (HACKING.md, "Slow step theorems").
+(3) Not built, by the grain's "no wider": EFD_SEMAPHORE,
+EPOLLONESHOT, EPOLLEXCLUSIVE, an epoll inside an epoll, more than
+64 registrations, per-file watcher lists (every event still wakes
+every poller). (4) The lifetime of an eventfd's and an epoll's
+record is argued through the file's reference (fd.lean) and the
+trusted glue, not joined to fd.lean's invariant as calls_fd joins
+the descriptor calls. (5) The dispatcher's range for
+epoll_wait_user's copies and `copy_in_range` are two theorems, not
+joined as poll's scan is in ucopy_sites.lean (`scanRows`). (6)
+n1f's Go programs in the gate can now take the timers probe.
 (X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
 2026-11-15; closed, 2026-11-15, with (iii) stopped: below) The first
 cut of X12, three changes and then the bound. (i) A callout's

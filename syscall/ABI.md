@@ -232,6 +232,60 @@ bodies):
                        the file layer's answer before the file is
                        asked, where Linux says EINVAL. eventfd (284)
                        stays ENOSYS (musl calls eventfd2 first)
+    epoll_create1 291  an epoll as a descriptor (files/epoll.c, emitted
+                       from files/epoll.lean); EPOLL_CLOEXEC, any other
+                       bit EINVAL. epoll_create (213) stays ENOSYS
+    epoll_ctl    233   ADD, MOD, DEL of a registration for fd. Errors in
+                       Linux's order: EFAULT (the event, for ADD and
+                       MOD; a NULL event too), EBADF (either
+                       descriptor), EPERM (a file with no poll
+                       operation: a regular file, a directory, the
+                       memory devices), EINVAL (epfd not an epoll, or
+                       fd its own file), EEXIST, ENOENT. Differences.
+                       A registration is of the descriptor, not of
+                       the open file: it leaves when the descriptor
+                       is closed, even with a duplicate still open
+                       (Linux's stays, reported with the old number
+                       and beyond reach of DEL, until the last
+                       duplicate closes), and a descriptor a child
+                       closes after fork leaves the epoll they
+                       share. An epoll holds at most EPOLL_WATCH_MAX,
+                       64, registrations: ENOSPC at the next ADD
+                       (Linux's limit is per user and high). An epoll
+                       cannot be registered in an epoll: EINVAL
+                       (Linux nests them, ELOOP for a cycle).
+                       EPOLLONESHOT and EPOLLEXCLUSIVE are EINVAL;
+                       EPOLLRDHUP is taken and never reported (no
+                       file here half-closes); a DEL whose event
+                       pointer is not NULL and faults is EFAULT
+                       (Linux does not read it)
+    epoll_pwait  281   the events ready, at most maxevents, a timeout
+    epoll_wait   232   in milliseconds (negative: forever); the same
+                       call, epoll_wait with no signal set. EINVAL
+                       for maxevents not in 1..INT_MAX/16 and for a
+                       set whose size is not 8, EBADF, EINVAL for a
+                       descriptor that is no epoll, EFAULT for the
+                       set, and for the array only when there is an
+                       event to deliver, as Linux. Level-triggered:
+                       reported while the file's poll operation
+                       answers an event asked, EPOLLERR or EPOLLHUP.
+                       Edge-triggered (EPOLLET): reported once when
+                       added or modified while ready, then once
+                       after each event on the file: a write to a
+                       pipe or its writer's close for the read end, a
+                       read or the reader's close for the write end
+                       (Linux counts a read only when the pipe was
+                       full), a change of an eventfd's count, input
+                       for the terminal; two events between two waits
+                       are one report. With more ready than
+                       maxevents the next wait starts after the last
+                       slot reported. Two waiters on one epoll: an
+                       edge is reported to one. A signal ends the
+                       wait as it ends poll's. poll on an epoll's
+                       descriptor: POLLIN when a wait would report.
+                       Cost: every event on any file wakes every
+                       waiter, which scans its whole list, at most
+                       EPOLL_WATCH_MAX probes
     mmap           9   anonymous and private only (a file is EBADF
                        until a memory object exists, item 9); the
                        hint is ignored; W+X is EPERM (W^X is kept

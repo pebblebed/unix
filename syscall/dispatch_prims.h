@@ -182,6 +182,16 @@ uint64_t sys_sched_getaffinity(uint64_t pid, uint64_t len);
 /* eventfd2 (files/eventfd_alloc.c, trusted): a new eventfd's
  * descriptor, or an error; no user memory. */
 uint64_t sys_eventfd2(uint64_t initval, uint64_t flags);
+
+/* epoll (files/epoll_alloc.c and files/calls.c, trusted, over the
+ * emitted files/epoll.c). sys_epoll_ctl: the event in the scratch
+ * area when has_event. sys_epoll_pwait: c is maxevents cut to
+ * EPOLL_WATCH_MAX and [p, p + EPOLL_EVENT_LEN * c) the checked range
+ * when buf_ok; the scan copies each event out by copy_out_scratch. */
+uint64_t sys_epoll_create1(uint64_t flags);
+uint64_t sys_epoll_ctl(uint64_t epfd, uint64_t op, uint64_t fd, bool has_event);
+uint64_t sys_epoll_pwait(uint64_t epfd, uint64_t p, uint64_t maxevents, uint64_t c, uint64_t timeout_ms,
+                         bool has_mask, uint64_t mask, bool buf_ok);
 uint64_t sys_tgkill(uint64_t tgid, uint64_t tid, uint64_t sig);
 uint64_t sys_clock_nanosleep(uint64_t clock, uint64_t flags);
 /* futex: w is the checked word address; timeout is given when the

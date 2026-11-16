@@ -312,12 +312,18 @@ What builds what
                                 fcntl.lean (fcntl_gen),
                                 opencall.lean (opencall_gen), and
                                 pipe2call.lean (pipe2call_gen),
+                                eventfd.lean (eventfd_gen, with
+                                eventfd_inv, its invariant and
+                                x86-TSO form), epoll.lean
+                                (epoll_gen, with epoll_inv),
                                 emits+checks rw.c, mem.c, fd.c,
                                 fscontext.c, vnode.c, path.c, pack.c,
                                 mtab.c, ifs.c, fdcall.c, vncall.c,
                                 fdtab.c, cwdcall.c, fcntl.c,
-                                opencall.c and pipe2call.c;
-                                vfs.c, fd_alloc.c, fscontext_alloc.c,
+                                opencall.c, pipe2call.c, eventfd.c
+                                and epoll.c;
+                                vfs.c, fd_alloc.c, eventfd_alloc.c,
+                                epoll_alloc.c, fscontext_alloc.c,
                                 initramfs.c, memdev.c, consdev.c and
                                 calls.c are trusted
       devices/tty/Makefile      proves ldisc.lean (with ldisc_ring,
@@ -753,6 +759,11 @@ their lines here say: "Slow step theorems", below):
     files/opencall             <6    (one triple, by cases on the
                                        answers in the hand-written order)
     files/pipe2call            <3    (one triple, six ways out)
+    files/eventfd_inv          ~25   (89 instructions, a macro a kind
+                                       of step; cut_clauses)
+    files/epoll_inv            ~240 on a cloud container (237
+                                       instructions, 34 clauses, one
+                                       theorem: a window split is owed)
     files/resolve              <1    (two triples on statements; 19
                                        cases for resolve)
     files/walk_own             ~3    (141 pcs, one small theorem each,
@@ -2954,3 +2965,8 @@ Build and boot
   x86-TSO proof (files/epoll.lean: a locked instruction a word
   written, on a path that is not hot). Count the stores before
   choosing a footprint proof.
+- A judge edited after its first build is not in the initramfs
+  again unless it is in the root Makefile's USER_PROGS:
+  build/initramfs.cpio depends on that list, not on user/Makefile's
+  (n1d: user/t_epoll.c rebuilt, the old one run, one line "still"
+  differing). Add a new user program to both lists.
