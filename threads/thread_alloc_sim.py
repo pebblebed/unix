@@ -16,8 +16,9 @@
 #       was made; a record in a hand was made, is not cached and is in
 #       no other hand; the count is the chain's length;
 #   Cap (thread_alloc_cap.lean): the live count is the CPUs with a
-#       place and is at most THREADS_MAX, here a small number chosen
-#       for the run so that the cap is met; CapCpu's facts by pc.
+#       place and is at most the cap, the program's parameter (the
+#       C's thread_cap), here chosen for the run, small in most so
+#       that the cap is met; CapCpu's facts by pc.
 # At every entry to a section: the CPU run alone reaches its release
 #   within TCACHE_MAX steps and Stable holds there.
 # The events the theorems are about are counted and a run fails if one
@@ -32,7 +33,7 @@ import copy, os, re, random, sys
 SRC = os.environ.get('THREAD_ALLOC_SRC') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'thread_alloc.lean')
 NREC = 64
 TCACHE_MAX = 8
-CAP = [1]                    # THREADS_MAX for the run
+CAP = [1]                    # the cap for the run
 
 def tokenize(s):
     return re.findall(r'"[^"]*"|\(|\)|[A-Za-z_.&][A-Za-z_.0-9&]*|\d+', s)
@@ -52,7 +53,7 @@ def parse_term(toks, i):
 
 def load_prog():
     text = open(SRC).read()
-    a = text.index('theorem prog_eq : prog =')
+    a = text.index('theorem prog_eq (cap : Nat) : prog cap =')
     b = text.index('] := by', a)
     prog = []
     for line in text[a:b].splitlines():
@@ -78,7 +79,7 @@ def ev(c, e):
     if h == '.sub': return max(0, ev(c, e[1]) - ev(c, e[2]))
     if h == '.mod': return ev(c, e[1]) % ev(c, e[2]) if ev(c, e[2]) else ev(c, e[1])
     if h == '.cpu': return c['id']
-    if h == '.sym': return CAP[0] if e[1] == 'THREADS_MAX' else e[2]
+    if h == '.sym': return CAP[0] if e[1] == 'thread_cap' else e[2]
     raise ValueError(e)
 
 def evc(c, k):
@@ -137,7 +138,7 @@ def cnt(c):
 def cap_ok(g, cpus):
     live = g.get(('clive', 0), 0)
     assert live == sum(cnt(x) for x in cpus), 'the live count is not the CPUs with a place'
-    assert live <= CAP[0], 'more live threads than THREADS_MAX'
+    assert live <= CAP[0], 'more live threads than the cap'
     for x in cpus:
         l = x['l']; pc = x['pc']
         if pc in (35, 36, 79, 113): assert l.get('nl', 0) == live

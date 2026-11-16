@@ -289,11 +289,51 @@ chosen it is recorded here, with how it was obtained.
                  unbound as it was; a section holds at most one
                  growth, and a copy's holds one making of a table.
   THREADS_MAX    1024 (threads/thread.h; threads/threads_max.lean):
+                 the compile-time maximum of the cap on threads.
+                 The cap itself is thread_cap, a word the boot
+                 fixes from memory (the owner's ruling of
+                 2026-11-15; PLAN.md, t2), by the rule below, and
                  the most threads alive at once, the CPUs' idle
-                 threads apart. Proposed 2026-11-15 (PLAN.md, X11c);
+                 threads apart, is that. The maximum is what the
+                 other modules' bounds name (the lists' lengths,
+                 PASSES_MAX, CALLOUTS_MAX) and what the two arenas'
+                 static arrays are sized by; the boot stores no
+                 more. It is
                  the owner's to change, and no proof reads the
-                 number. Obtained from what the kernel can hold and
-                 from what the bound costs. Hold: nothing else in
+                 number: raising it moves those bounds' values, the
+                 arrays (16 bytes a place in each arena) and
+                 nothing else.
+                 The rule (threads/thread_alloc_unit.c,
+                 thread_cap_init, trusted; start.c calls it once
+                 with F, the frames boot_mem_release freed, before
+                 the arenas' inits, before any thread is made and
+                 before smp_start): thread_cap = min(THREADS_MAX,
+                 THREADS_KERNEL + F / (THREADS_MEM_SHARE *
+                 THREAD_UNIT_FRAMES)); "threads=N" on the command
+                 line lowers it to N, to no less than
+                 THREADS_KERNEL. THREAD_UNIT_FRAMES = 6 is a
+                 unit's frames, KSTACK_PAGES + 2 (a static
+                 assertion). THREADS_MEM_SHARE = 5: the units of a
+                 full cap pin at most a fifth of F, what 1024 was
+                 of the 128 MB the tests boot with (below), so
+                 that machine's cap is as it was: the rule gives
+                 past 1024 there and the maximum holds it.
+                 THREADS_KERNEL = 128: the margin for the kernel's
+                 own threads, added to memory's number, and the
+                 least the cap can be (measured, PLAN.md, t2: the
+                 kernel's own are 20 alive beside init and at most
+                 40 units in a default boot, 93 with the boot
+                 test's storm, all within it). The margin is in
+                 the number, not places held back from user
+                 programs: that takes a second compare in
+                 thread_alloc, which is not made (PLAN.md, t2,
+                 "what is left"). The three are
+                 proposed, the owner's to change; no proof reads
+                 them or the cap (threads/thread_alloc_cap.lean is
+                 of every cap).
+                 How 1024 was obtained, 2026-11-15 (PLAN.md,
+                 X11c), from what the kernel can hold and from
+                 what the bound cost. Hold: nothing else in
                  the kernel limits threads but memory (the pid
                  counter is 64 bits; the kernel virtual area has
                  room for 2^24 stacks of KSTACK_PAGES + 1 pages;
@@ -2142,8 +2182,9 @@ establishes is taken as an axiom by everything that runs after it.
     the creators that run before any user program can: bring-up's
     (the reaper, the timer, serial and keyboard threads), the boot
     exercise's (vmtest, A to F, sleeper, spawner, remote, the two
-    ring-3 threads) and init's first thread, a fixed number far
-    below the cap and all made before init exists;
+    ring-3 threads) and init's first thread, a fixed number within
+    THREADS_KERNEL, the least the cap can be, and all made before
+    init exists;
     thread_create_try, trusted, answers THREAD_NONE with nothing
     made, for a creator that runs once user programs exist, of
     which the boot exercise's spawner is the one (PLAN.md, X13);
@@ -2157,7 +2198,17 @@ establishes is taken as an axiom by everything that runs after it.
     had both makes its thread: PLAN.md, m4);
     thread_unit_name stores a tid from the counter; thread_cache_init
     pushes THREAD_CACHE_BOOT units, each made once; the cache's lock,
-    head and count and the live count are zero at boot; that every
+    head and count and the live count are zero at boot;
+    thread_cap_init (PLAN.md, t2) stores thread_cap once, a number
+    at least THREADS_KERNEL and at most THREADS_MAX by the rule of
+    "Constants", THREADS_MAX, and panics if called again; start.c
+    calls it once on the boot CPU, after boot_mem_release and before
+    fdtable_init, kstack_init, thread_cache_init and smp_start, and
+    nothing else writes the word, so it is one number from the
+    first thread_alloc on, which is what thread_alloc.lean takes it
+    for (the program's parameter `cap`: the emitted compare reads
+    the word plainly, with no lock and no atomic, as it reads a
+    constant); that every
     thread but the idle threads is a record thread_alloc returned,
     and that the reaper's thread_free and clone's are the only ones
     (so the live count is the live threads: thread_alloc_cap.lean
@@ -2948,7 +2999,7 @@ establishes is taken as an axiom by everything that runs after it.
     (PLAN.md, X10's row 23).
   boot/start.c's spawner (kthread_spawner) runs while user programs
     do, so it makes its threads by thread_create_try: on THREAD_NONE
-    (THREADS_MAX alive, or no unit) it ends the round, skips it and
+    (thread_cap alive, or no unit) it ends the round, skips it and
     tries again the next; the first refusal is reported once
     (unless "init=" quiets the reports); its count of spawned
     threads is of those made. By reading; no model has it.

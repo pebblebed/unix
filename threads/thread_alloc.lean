@@ -23,8 +23,8 @@ The structure. A record `t` (a `struct thread *` in the C, a number
 here, 0 THREAD_NONE) has one word the cache writes: `cnext[t]`, the
 C's `reap_next`. `chead` is the first cached unit and `cfree` their
 count; `clive` (`thread_live`) is the number of live threads, the
-records handed out and not yet taken back (threads/threads_max.lean,
-THREADS_MAX). All four are under the core lock `(lk_next, lk_owner)`, the
+records handed out and not yet taken back. All four are under the
+core lock `(lk_next, lk_owner)`, the
 ticket lock of concurrency/corelock.lean inlined by `call` (class
 tcache, concurrency/LOCKORDER).
 
@@ -32,7 +32,7 @@ tcache, concurrency/LOCKORDER).
     thread_cache_pop()     the first cached unit leaves it, its link
                            cleared; THREAD_NONE when there is none.
     thread_live_take()     one more live thread, unless there are
-                           THREADS_MAX; answers the count it read.
+                           `thread_cap`; answers the count it read.
     thread_live_drop()     one live thread fewer.
     thread_alloc()         a place among the live threads, or
                            THREAD_NONE at the cap; then a popped
@@ -69,6 +69,20 @@ the test's holder writes a chosen value to its record's link before
 it frees it, and the cache's proof is of sections that touch no
 record in another's hand (thread_alloc_inv.lean).
 
+The cap. The C compares the count with the word `thread_cap`
+(threads/thread.h), which the boot CPU stores once, before any
+thread is made and before another CPU starts, and nothing writes
+again (threads/thread_alloc_unit.c, thread_cap_init, trusted:
+arch/x86_64/INVARIANTS.md). A word that no step of the program
+writes is the program's parameter, as a slot arena's count is
+(vm/slot_arena.lean): `prog cap` is the program whose compare is
+with `cap`, printed as `thread_cap`, and every theorem of this
+family is of every `cap`, the number read by no proof. The boot
+keeps the word at or below THREADS_MAX (threads/threads_max.lean),
+the compile-time maximum the other modules' statements name.
+threads/life2.lean's program takes `take` and `allocCap`, the
+statements at that maximum, under the names they had.
+
 The test program. Every CPU, forever, one of two things. It makes a
 unit and caches it, which is thread_cache_init's loop. Or it is a
 thread's life as the cache sees it: thread_alloc, then, if it was
@@ -101,7 +115,8 @@ natural-number subtraction here and the C's wraps; it is taken from a
 count that is the length of a list with a unit on it (`Stable`), so
 it does not; the live count's `nl - 1` is of a count of at least one
 (thread_alloc_cap.lean, `drop_real`), and its `nl + 1` stays at or
-below THREADS_MAX. The semantics is sequentially consistent: the cache's
+below the cap. That `thread_cap` is not written while the program
+runs is by reading. The semantics is sequentially consistent: the cache's
 three words are plain stores under the lock and a record's link is
 its holder's to store outside it, so the x86-TSO form is the
 footprint form of model/DRF.lean, thread_alloc_tso.lean. One thread
@@ -128,8 +143,12 @@ def nfreeR : Ref := Ref.scalar "cfree"
 def reapedR : Ref := Ref.scalar "reaped"
 /-- The live threads' count (`thread_live`), under the lock. -/
 def liveR : Ref := Ref.scalar "clive"
-/-- The cap (threads/threads_max.lean; thread.h). -/
+/-- The compile-time maximum as a cap (threads/threads_max.lean;
+thread.h): threads/life2.lean's instance. -/
 def cMAX : Expr := .sym "THREADS_MAX" THREADS_MAX
+/-- The cap the boot fixed: the C's word `thread_cap`, the program's
+parameter here. -/
+def cCAP (cap : Nat) : Expr := .sym "thread_cap" cap
 def nextOf (t : Expr) : Ref := Ref.at "cnext" t
 def bornOf (t : Expr) : Ref := Ref.at "born" t
 
@@ -172,14 +191,17 @@ def unitNew : Stmt := seqs
     .cas "ub" (bornOf (.var "u")) (.lit 0) (.lit 1),
     .ite (.eq (.var "ub") (.lit 0)) (.assign "t" (.var "u")) .skip ]
 
-/-- `thread_live_take()`: one more live thread, unless there are
-THREADS_MAX. The count read is returned: the caller has its place
-when it is below THREADS_MAX. -/
-def take : Stmt := seqs
+/-- `thread_live_take()`: one more live thread, unless there are as
+many as the cap `c`. The count read is returned: the caller has its
+place when it is below the cap. -/
+def takeOf (c : Expr) : Stmt := seqs
   [ .call "corelock_acquire(&thread_cache_lock)" acquire,
     .load "nl" liveR,
-    .ite (.lt (.var "nl") cMAX) (.store liveR (.add (.var "nl") (.lit 1))) .skip,
+    .ite (.lt (.var "nl") c) (.store liveR (.add (.var "nl") (.lit 1))) .skip,
     .call "corelock_release(&thread_cache_lock)" release ]
+
+/-- The take at the compile-time maximum. -/
+def take : Stmt := takeOf cMAX
 
 /-- `thread_live_drop()`: one live thread fewer. -/
 def drop : Stmt := seqs
@@ -192,11 +214,12 @@ def drop : Stmt := seqs
 THREAD_NONE at the cap; then a unit from the cache; when the cache
 is empty, a new one if the caller may block. With no unit the place
 is given back and the answer is THREAD_NONE. threads/life2.lean's
-program is built from this and `freeCap` (as it was, until
-2026-11-15, from the allocation before the cap, which then went). -/
-def allocCap : Stmt := seqs
-  [ .call "nl = thread_live_take()" take,
-    .ite (.lt (.var "nl") cMAX) (seqs
+program is built from this at the compile-time maximum (`allocCap`)
+and `freeCap` (as it was, until 2026-11-15, from the allocation
+before the cap, which then went). -/
+def allocOf (c : Expr) : Stmt := seqs
+  [ .call "nl = thread_live_take()" (takeOf c),
+    .ite (.lt (.var "nl") c) (seqs
       [ .call "t = thread_cache_pop()" pop,
         .ite (.eq (.var "t") cNONE) (seqs
           [ .call "mb = thread_may_block()" (.choose "mb" (.lit 2)),
@@ -206,6 +229,9 @@ def allocCap : Stmt := seqs
       (.assign "t" cNONE),
     .ite (.ne (.var "t") cNONE) (.call "thread_unit_name(t)" .skip) .skip ]
 
+/-- `thread_alloc()` at the compile-time maximum. -/
+def allocCap : Stmt := allocOf cMAX
+
 /-- `thread_free(t)`: the unit of a published zombie goes back, and
 its place among the live threads with it. -/
 def freeCap : Stmt := seqs
@@ -214,8 +240,8 @@ def freeCap : Stmt := seqs
     .call "thread_live_drop()" drop,
     .fetchAdd "_" reapedR (.lit 1) ]
 
-/-- What every CPU in the proof runs, forever. -/
-def test : Stmt :=
+/-- What every CPU in the proof runs, forever, the cap `cap`. -/
+def test (cap : Nat) : Stmt :=
   .«while» .tt (seqs
     [ .choose "op" (.lit 2),
       .ite (.eq (.var "op") (.lit 0))
@@ -227,14 +253,14 @@ def test : Stmt :=
         -- a thread's life: its record handed out, its link the
         -- zombie list's, the record recycled
         (seqs
-          [ .call "t = thread_alloc()" allocCap,
+          [ .call "t = thread_alloc()" (allocOf (cCAP cap)),
             .ite (.ne (.var "t") cNONE) (seqs
               [ .label "live",
                 .choose "x" (.lit 18446744073709551616),
                 .store (nextOf (.var "t")) (.var "x"),
                 .call "thread_free(t)" freeCap ]) .skip ]) ])
 
-def prog : List Instr := compile test 0
+def prog (cap : Nat) : List Instr := compile (test cap) 0
 
 set_option maxRecDepth 8000 in
 /-- The flat form, so pcs can be named. The boot's push is 11 to 24
@@ -243,7 +269,7 @@ set_option maxRecDepth 8000 in
 place no unit was found for 71 to 81, its section 78 to 80);
 `thread_free` 91 to 116 (its push's section 98 to 103, its drop's
 112 to 114). -/
-theorem prog_eq : prog =
+theorem prog_eq (cap : Nat) : prog cap =
     [
       .br .tt 119,   -- 0
       .choose "op" (.lit 2),   -- 1
@@ -280,12 +306,12 @@ theorem prog_eq : prog =
       .load "sv" (Ref.scalar "lk_owner"),   -- 32
       .jmp 30,   -- 33
       .load "nl" (Ref.scalar "clive"),   -- 34
-      .br (.lt (.var "nl") (.sym "THREADS_MAX" THREADS_MAX)) 38,   -- 35
+      .br (.lt (.var "nl") (.sym "thread_cap" cap)) 38,   -- 35
       .store (Ref.scalar "clive") (.add (.var "nl") (.lit 1)),   -- 36
       .jmp 38,   -- 37
       .fetchAdd "_" (Ref.scalar "lk_owner") (.lit 1),   -- 38
       .prim "preempt_enable",   -- 39
-      .br (.lt (.var "nl") (.sym "THREADS_MAX" THREADS_MAX)) 84,   -- 40
+      .br (.lt (.var "nl") (.sym "thread_cap" cap)) 84,   -- 40
       .prim "preempt_disable",   -- 41
       .fetchAdd "tk" (Ref.scalar "lk_next") (.lit 1),   -- 42
       .load "sv" (Ref.scalar "lk_owner"),   -- 43
@@ -365,6 +391,11 @@ theorem prog_eq : prog =
       .jmp 118,   -- 117
       .jmp 0   -- 118
     ] := by
-  decide
+  simp only [prog, test, compile, compileAt, seqs, pop, push, takeOf, drop, unitNew, allocOf,
+    freeCap, acquire, release,
+    Concurrency.CoreLock.acquire, Concurrency.CoreLock.release, Concurrency.CoreLock.serve,
+    cNONE, cCAP, NREC, headR, nfreeR, reapedR, liveR, nextOf, bornOf, lkNext, lkOwner,
+    List.length_cons, List.length_nil, List.length_append, List.cons_append, List.nil_append,
+    List.append_nil, Nat.reduceAdd]
 
 end Threads.Alloc

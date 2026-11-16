@@ -154,7 +154,7 @@ theorem slab_objects_disjoint {n : Nat} {s : Sys n} (h : DReachC s) {c c' : Fin 
 open Model Threads.Alloc in
 /-- thread_alloc_step.lean, `handed_once`: no thread record is in two
 CPUs' hands. -/
-theorem thread_handed_once {n : Nat} {s : Sys n} (h : Reach prog (init n) s) {c c' : Fin n}
+theorem thread_handed_once {n cap : Nat} {s : Sys n} (h : Reach (prog cap) (init n) s) {c c' : Fin n}
     (hcc : c ≠ c') {t t' : Nat} (ht : Handed (s.cpu c) t) (ht' : Handed (s.cpu c') t') : t ≠ t' :=
   Threads.Alloc.handed_once h hcc ht ht'
 
@@ -284,7 +284,7 @@ def memorySafety : Row where
     "share: share.lean's prog, any n CPUs, SC, frames 1..NF with NF := 3 in the test",
     "boot: boot_alloc.lean's prog on one CPU (Sys 1), whatever the memory map's entries and the module's range",
     "slab: progC of slab.lean (real lock bodies), any n CPUs, NFR := 1024 frames, reachability only by steps `Allowed` admits (DReachC)",
-    "thread records: thread_alloc.lean's prog, any n CPUs, NREC := 64",
+    "thread records: thread_alloc.lean's prog, any n CPUs, any cap on threads, NREC := 64",
     "open files and reserved descriptors: fdg.lean's progC (the table that grows once from FDSMALL := 64 slots to FDMAX := 1024, its slots the words of a storage the table names; the text fd.c is emitted from), any n CPUs, NT := 3 tables, NS := 4 storages, NF := 3 files; a slot and a mark are said of the storage's words or of the logical state the program stands beside (fdg_vinv.lean's sim, fdg_cinv.lean's refines); a CPU holds at most two slots reserved at once, both in its own table",
     "a file inside a descriptor call: calls_fdg_inv_tab.lean's progR, calls_fdg.lean's test over the adaptive lock's real bodies (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl, sys_close, sys_dup, sys_dup2, sys_dup3, sys_openat, sys_fcntl and sys_pipe2 with its two second halves as emitted, the table's calls and file_put given fdg.lean's bodies, pipe_create the making of two files, file_open_vnode the making of one, the other primitives any answer; with a round of fdg.lean's test), any n CPUs, SC (refined to the test over the lock's specification and composed with calls_fdg_sim.lean's simulation), and x86-TSO by fdg_foot.lean's footprint through calls_fdg_tso.lean's check (the counts in memory; the rest of the view)",
     "vnodes: vnode.lean's prog, any n CPUs, NV := 3, NF := 3, NM := 2, no lock; its test's lookup is vfs.c's vfs_lookup and vfs_lookup_root by their references and its path operation vfs.c's vfs_path_of by its (read against the C, not emitted); the frames of the symbolic links a walk follows are one local of the CPU, a stack by vfs.c's contract (vnode_prims.h)",
@@ -743,7 +743,7 @@ def interruptLatency : Row where
     ``Concurrency.XCall2.stub_bounded, ``Concurrency.XCall2.masked_max_eq,
     ``Arch.FpuDefer.sync_bounded, ``Arch.FpuDefer.self_bounded]
   «instance» := [
-    "the definition (arch/x86_64/hal/intr_off_max.lean): INTR_OFF_MAX n := max (ALONE_MAX n) (HEAD_MAX n EXIT_LOSSES_MAX + PASS_MAX n + TAIL_MAX), in the tree's named constants, the number of CPUs and THREADS_MAX; the scope from a CPU's first unmask after boot, panic and halt excepted; the unit model steps of the CPU and of the CPUs it waits on",
+    "the definition (arch/x86_64/hal/intr_off_max.lean): INTR_OFF_MAX n := max (ALONE_MAX n) (HEAD_MAX n EXIT_LOSSES_MAX + PASS_MAX n + TAIL_MAX), in the tree's named constants and the number of CPUs (the cap on threads is in no term since X12b); the scope from a CPU's first unmask after boot, panic and halt excepted; the unit model steps of the CPU and of the CPUs it waits on",
     "chain_bounded: arithmetic over the definitions, for every n: a Shape is a stretch alone or a head, a pass and a tail, and its cost the sum of its links' constants. It is a theorem of the constants, of no program: no one program has a whole chain",
     "the pass: whole3.lean's prog on n ≤ NCPU CPUs, steps of the CPUs awaited (Aw d); SCHED_MAX n := DRAIN_BATCH * TB n + 11 + B118 n, the program's batch of two standing in for DRAIN_BATCH (whole3_live.lean, batch_le)",
     "the callout's sections: callout.lean's prog on any n CPUs and any schedule, the CPU's own steps from its ticket's service to past its unmask; CALLOUT_SET_MAX := 25, CALLOUT_CANCEL_MAX := 25, CALLOUT_RUN_MAX := 39 + 13 * CALLOUT_BATCH (a section of the pass, to its unmask; the function is called after it), CALLOUT_BATCH := 16, proposed; none has a term in the number of callouts since X12c (the lists doubly linked and in no order, the pass's walk in batches from a cursor); NCO = 4 callouts in the instance",

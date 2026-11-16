@@ -222,7 +222,7 @@ its parent is gone.)
 
 Clone is all-or-nothing. If clone fails, no new thread exists and no
 resource's reference count has changed. At the cap on threads
-(THREADS_MAX, threads/INVARIANTS.md, "Threads are capped"), or with
+(thread_cap, threads/INVARIANTS.md, "Threads are capped"), or with
 no thread unit to be had, clone answers EAGAIN, as the reference
 kernel does at its own limit: the record is asked for first
 (proc.c, do_clone; trusted), before any resource is shared or

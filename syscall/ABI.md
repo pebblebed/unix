@@ -505,7 +505,8 @@ bodies):
                        exit; CLONE_CHILD_SETTID is not honoured (musl
                        does not ask); the other flags are accepted
                        and mean nothing yet; EAGAIN when
-                       THREADS_MAX threads are alive (1024,
+                       thread_cap threads are alive (a number
+                       fixed at boot from memory, at most 1024,
                        threads/thread.h) or no thread unit can be
                        had, as Linux answers at threads-max;
                        ENOMEM for the other resources

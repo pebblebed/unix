@@ -1280,7 +1280,7 @@ static void kthread_storm(void *arg)
 /* Threads that exit: the spawner creates a batch each round, each
  * runs once and returns, and the reaper recycles them. The counts show
  * the cache turning over rather than growing. It runs while user
- * programs do, and one can hold every thread place (THREADS_MAX):
+ * programs do, and one can hold every thread place (thread_cap):
  * a refused thread ends the round, which is skipped, and the next
  * round tries again; the first refusal is reported, once. */
 #define SPAWN_PER_ROUND 8
@@ -1311,7 +1311,7 @@ static void kthread_spawner(void *arg)
             seed = round * SPAWN_PER_ROUND + i;
             if (thread_create_try("ephemeral", kthread_ephemeral, (void *)&seed, 1) == THREAD_NONE) {
                 if (!refused && !quiet_reports)
-                    printk("spawner: round %lu refused a thread (THREADS_MAX alive, or no unit); "
+                    printk("spawner: round %lu refused a thread (thread_cap alive, or no unit); "
                            "a refused round is skipped, reported this once\n", round);
                 refused = true;
                 break;
@@ -1362,6 +1362,21 @@ static void init_option(const char *cmdline)
         i++;
     }
     init_image[i] = 0;
+}
+
+/* "threads=N": a cap on threads below the one the rule gives
+ * (threads/thread.h, thread_cap_init), for a test or a small machine;
+ * 0 when the command line has none or it is not a number. */
+static uint64_t threads_option(const char *cmdline)
+{
+    const char *p = strstr(cmdline, "threads=");
+    if (p == NULL || (p != cmdline && p[-1] != ' '))
+        return 0;
+    p += sizeof "threads=" - 1;
+    uint64_t n = 0;
+    while (*p >= '0' && *p <= '9' && n < (UINT64_C(1) << 32))
+        n = n * 10 + (uint64_t)(*p++ - '0');
+    return *p == 0 || *p == ' ' ? n : 0;
 }
 
 /* The keyboard's scan-code translation, driven headlessly: fixed
@@ -1511,6 +1526,18 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     slab_table_init();                       /* the slab's word per frame, sized as the frame table is */
     uint64_t freed = boot_mem_release();
     printk("mem: %lu frames freed to the allocator, %lu in the table\n", freed, nframes);
+    /* The cap on threads, a number fixed here from the frames just
+     * freed (threads/thread.h has the rule), before the two arenas
+     * sized from it and before any thread is made; nothing writes it
+     * after. */
+    uint64_t threads_arg = threads_option(cmdline);
+    uint64_t cap = thread_cap_init(freed, threads_arg);
+    printk("threads: cap %lu, from %lu frames free (%lu a place and %lu for the kernel's own, at most %lu)",
+           cap, freed, (uint64_t)(THREADS_MEM_SHARE * THREAD_UNIT_FRAMES), (uint64_t)THREADS_KERNEL,
+           (uint64_t)THREADS_MAX);
+    if (threads_arg != 0)
+        printk("; threads=%lu asked", threads_arg);
+    printk("\n");
     mem_selftest();
     fdtable_init();                          /* the descriptor tables' slot arena, before vfs_bare_init */
     kstack_init();                           /* the stacks' slot arena and the stacks mapped into it,

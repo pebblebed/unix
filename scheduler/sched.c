@@ -103,7 +103,7 @@ static struct thread *thread_fill(struct thread *t, const char *name, void (*ent
     return t;
 }
 
-/* A record filled, or THREAD_NONE at THREADS_MAX or with no unit to
+/* A record filled, or THREAD_NONE at thread_cap or with no unit to
  * be had, nothing made. */
 static struct thread *thread_new_or_none(const char *name, void (*entry)(void *), void *arg,
                                          uint64_t prio, uint64_t pinned)
@@ -125,7 +125,7 @@ static struct thread *thread_new(const char *name, void (*entry)(void *), void *
 {
     struct thread *t = thread_new_or_none(name, entry, arg, prio, pinned);
     if (t == THREAD_NONE)
-        panic("thread_new: no thread for %s (THREADS_MAX alive, or no unit)", name);
+        panic("thread_new: no thread for %s (thread_cap alive, or no unit)", name);
     return t;
 }
 
@@ -179,7 +179,7 @@ struct thread *thread_create_user_frame(const char *name, struct proc *P, struct
 {
     struct thread *t = thread_alloc();
     if (t == THREAD_NONE)
-        panic("thread_create_user: no thread for %s (THREADS_MAX alive, or no unit)", name);
+        panic("thread_create_user: no thread for %s (thread_cap alive, or no unit)", name);
     void *start = thread_user_start_new();
     if (start == NULL)
         panic("thread_create_user: no start block for %s", name);

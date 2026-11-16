@@ -401,7 +401,7 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
 
     /* The new thread's record first: at the cap on threads, or with
      * no unit to be had, EAGAIN and nothing made (threads/thread.h,
-     * THREADS_MAX; Linux answers EAGAIN at its own limit). Then its
+     * thread_cap; Linux answers EAGAIN at its own limit). Then its
      * start block: with no room in the slab, ENOMEM and nothing made
      * (PLAN.md, m4). A record not used after all goes back, never a
      * thread, and the block with it. */

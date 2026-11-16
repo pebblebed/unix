@@ -588,8 +588,9 @@ Map of the source tree:
                          holder's outside the lock);
                          thread_alloc_cap.lean the cap: the live
                          threads' count, kept under the same lock,
-                         is the threads alive and at most
-                         THREADS_MAX, under SC and x86-TSO;
+                         is the threads alive and at most the cap
+                         the boot fixed (thread_cap), for every
+                         cap, under SC and x86-TSO;
                          thread_alloc_gen.lean prints thread_alloc.c;
                          thread_alloc_sim.py checks the invariants on
                          random interleavings, the cap small
@@ -615,8 +616,9 @@ Map of the source tree:
                          DRAIN_BATCH (scheduler/wakebatch.lean, the
                          kernel's since X12b); THREADS_MAX is in no
                          term
-      threads_max.lean   THREADS_MAX, the kernel-wide cap on live
-                         threads, and CALLOUTS_MAX; the counting
+      threads_max.lean   THREADS_MAX, the compile-time maximum of
+                         the cap on live threads (the cap is fixed
+                         at boot), and CALLOUTS_MAX; the counting
                          lemma the theorems that cite them share
       thread_alloc.c     generated; thread_alloc_prims.h and
                          thread_alloc_unit.c (a unit made from the

@@ -226,6 +226,10 @@ expect serial "threads run"       sh -c "[ \$(grep -c '^kthread [A-F]: round' '$
 expect serial "adaptive lock blocks and wakes" sh -c "grep -q '^kthread [A-F]: round [0-9]*, tick [0-9]*, lock [0-9]*/[1-9]' '$serial'"
 expect serial "memory map read"   grep -q "^mem: [0-9]* MB usable in [0-9]* regions" "$serial"
 expect serial "frames freed to the allocator" grep -q "^mem: [1-9][0-9]* frames freed to the allocator" "$serial"
+# The cap on threads the boot fixed from those frames (PLAN.md, t2;
+# threads/thread.h has the rule): on this machine, 128 MB, the rule's
+# number passes the compile-time maximum and the cap is that.
+expect serial "the cap on threads fixed from memory" grep -q "^threads: cap 1024, from [1-9][0-9]* frames free (30 a place and 128 for the kernel's own, at most 1024)\$" "$serial"
 expect serial "allocators pass selftest" grep -q "^mem: selftest ok" "$serial"
 expect serial "frames under contention" sh -c "grep -q '^kthread [A-F]: round [0-9]*, .* frames [1-9][0-9]*, xcalls' '$serial'"
 expect serial "kernel page tables loaded" grep -q "^vm: kernel tables loaded, root [0-9a-f]*, cpu set 1" "$serial"

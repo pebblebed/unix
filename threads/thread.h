@@ -198,7 +198,7 @@ static inline uint64_t thread_tid(const struct thread *t)
 /* The thread cache (thread_alloc.c, generated from thread_alloc.lean;
  * thread_alloc_unit.c, trusted). thread_alloc hands out
  * a zeroed record (BLOCKED, never created) with a turnstile in ts, a
- * stack in stack and a fresh tid, or THREAD_NONE when THREADS_MAX
+ * stack in stack and a fresh tid, or THREAD_NONE when thread_cap
  * threads are alive or no unit can be had; never blocks (core lock), so it is
  * callable from idle at bring-up, and refills the cache from the slab
  * when the caller is a thread. thread_free recycles a published
@@ -214,16 +214,52 @@ struct thread *thread_alloc(void);
 /* The most threads alive at once, the CPUs' idle threads apart: a
  * record thread_alloc has handed out and thread_free has not taken
  * back is a live thread. thread_alloc answers THREAD_NONE at the cap
- * (and when it finds no unit); clone then answers EAGAIN. The value
- * is threads/threads_max.lean's THREADS_MAX, which the proofs name
- * and never read (thread_alloc_cap.lean); how it was chosen is
- * arch/x86_64/INVARIANTS.md, "Constants". A test build may set a
- * smaller one (-DTHREADS_MAX=...), of which the theorems are the
- * same text. thread_live is the count, under thread_cache_lock. */
-#ifndef THREADS_MAX
+ * (and when it finds no unit); clone then answers EAGAIN.
+ *
+ * The cap is the word thread_cap, a number fixed at boot from memory
+ * (PLAN.md, t2): thread_cap_init stores it once, on the boot CPU,
+ * before any thread is made and before another CPU starts, and
+ * nothing writes it again. thread_alloc's compare reads it; the
+ * theorems are of every value it can hold (thread_alloc_cap.lean).
+ * thread_live is the count, under thread_cache_lock.
+ *
+ * The rule (thread_alloc_unit.c, thread_cap_init; arch/x86_64/
+ * INVARIANTS.md, "Constants", THREADS_MAX, has how the constants
+ * were chosen). With F the frames free when boot_mem_release
+ * returns:
+ *
+ *   thread_cap = min(THREADS_MAX, THREADS_KERNEL +
+ *                    F / (THREADS_MEM_SHARE * THREAD_UNIT_FRAMES))
+ *
+ * and "threads=N" on the command line lowers it to N, to no less
+ * than THREADS_KERNEL (a larger N, or none, leaves the rule's).
+ *
+ * THREADS_MAX        the compile-time maximum: threads/
+ *                    threads_max.lean's, which the other modules'
+ *                    theorems name and the arenas are sized by.
+ *                    The boot never stores more.
+ * THREAD_UNIT_FRAMES what a thread pins for as long as the kernel
+ *                    runs, in frames: its stack's and two (the
+ *                    start block's and the floating-point area's);
+ *                    the record and the turnstile are the slab's.
+ * THREADS_MEM_SHARE  the units of a full cap are at most this
+ *                    fraction of F, inverted.
+ * THREADS_KERNEL     the margin: places added for the kernel's own
+ *                    threads, so that they do not come out of the
+ *                    number memory gives, and the least the cap
+ *                    can be. It is in the number, not held back:
+ *                    thread_alloc has one compare, and a program
+ *                    can still take every place. */
 #define THREADS_MAX ((uint64_t)1024)
-#endif
+#define THREAD_UNIT_FRAMES ((uint64_t)6)
+#define THREADS_MEM_SHARE ((uint64_t)5)
+#define THREADS_KERNEL ((uint64_t)128)
+extern uint64_t thread_cap;
 extern uint64_t thread_live;
+/* Fix the cap: frames is F above, limit the command line's N or 0
+ * for none. Once, on the boot CPU, after boot_mem_release and before
+ * thread_cache_init. Returns the cap. */
+uint64_t thread_cap_init(uint64_t frames, uint64_t limit);
 
 /* Whether the caller may take an adaptive lock: a thread that is not
  * idle, with preemption and interrupts on. What the thread cache and

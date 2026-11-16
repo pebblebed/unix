@@ -5,8 +5,8 @@
  * while it is out, that the count is the list and that thread_alloc
  * makes a unit only for a caller that may block
  * (thread_alloc_step.lean), that the live threads are at most
- * THREADS_MAX (thread_alloc_cap.lean), and the printer that produced
- * this text.
+ * thread_cap, whatever number the boot stored there
+ * (thread_alloc_cap.lean), and the printer that produced this text.
  * The lock is the core lock (concurrency/corelock.lean), inlined in
  * the proofs and called here. Making a unit, resetting one, the
  * storage and the reaper's loop are thread_alloc_unit.c and
@@ -60,7 +60,7 @@ uint64_t thread_live_take(void)
     uint64_t nl;
     corelock_acquire(&thread_cache_lock);
     nl = thread_live;
-    if (nl < THREADS_MAX) {
+    if (nl < thread_cap) {
         thread_live = nl + 1;
     }
     corelock_release(&thread_cache_lock);
@@ -82,7 +82,7 @@ struct thread * thread_alloc(void)
     uint64_t mb;
     uint64_t nl;
     nl = thread_live_take();
-    if (nl < THREADS_MAX) {
+    if (nl < thread_cap) {
         t = thread_cache_pop();
         if (t == THREAD_NONE) {
             mb = thread_may_block();

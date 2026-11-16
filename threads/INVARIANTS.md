@@ -267,37 +267,60 @@ count inside the cache's sections. life2_sim.py's `tso` mode runs
 both machines side by side on executions, counts the two reads, and
 fails on two wrong machines.
 
-Threads are capped. At most THREADS_MAX threads are alive at once,
-the CPUs' idle threads apart (THREADS_MAX = 1024, thread.h and
-threads_max.lean; arch/x86_64/INVARIANTS.md, "Constants", says how
-the number was obtained; the owner may change it). A thread is alive
+Threads are capped. At most thread_cap threads are alive at once,
+the CPUs' idle threads apart, and thread_cap is at most THREADS_MAX.
+thread_cap is a word the boot fixes from memory (PLAN.md, t2;
+thread.h has the rule, in THREAD_UNIT_FRAMES, THREADS_MEM_SHARE and
+THREADS_KERNEL; arch/x86_64/INVARIANTS.md, "Constants", says how
+the numbers were obtained; they are the owner's to change):
+thread_cap_init stores it once, on the boot CPU, before any thread
+is made and before another CPU starts, and nothing writes it again.
+THREADS_MAX is the compile-time maximum (1024, thread.h and
+threads_max.lean): the boot stores no more. A thread is alive
 from the thread_alloc that hands out its record to the thread_free
 that takes it back. thread_alloc takes a place first
 (thread_live_take: under the lock tcache, the count thread_live is
-read and, below THREADS_MAX, stored one higher) and at the cap
+read and, below thread_cap, stored one higher) and at the cap
 answers THREAD_NONE with nothing else done; with a place and then no
 unit it gives the place back (thread_live_drop) and answers
 THREAD_NONE; thread_free drops after its push. Proved of the emitted
-program for any number of CPUs, each CPU of the test a thread's life
-(thread_alloc_cap.lean): in every reachable state thread_live is the
-number of lives that have a place, and that is at most THREADS_MAX
-(`live_capped`); the lives holding a record thread_alloc returned
-are at most THREADS_MAX (`threads_capped`); a thread_alloc that read
-the count at the cap goes to its answer of THREAD_NONE and to
-nothing else (`capped_none`); a drop subtracts from a count of at
-least one (`drop_real`). Under x86-TSO the same of the drained state
-(`live_capped_tso`, `threads_capped_tso`): the count is a plain
-store under the lock, in thread_alloc_tso.lean's footprint. No proof
-reads the number. Trusted, by reading: that every thread but the
+program for any number of CPUs and for every cap, the cap the
+program's parameter as a slot arena's count is, each CPU of the test
+a thread's life (thread_alloc_cap.lean): in every reachable state
+thread_live is the number of lives that have a place, and that is at
+most the cap (`live_capped`); the lives holding a record
+thread_alloc returned are at most the cap (`threads_capped`), and at
+most THREADS_MAX where the cap is (`threads_capped_max`); a
+thread_alloc that read the count at the cap goes to its answer of
+THREAD_NONE and to nothing else (`capped_none`); a drop subtracts
+from a count of at least one (`drop_real`). Under x86-TSO the same
+of the drained state (`live_capped_tso`, `threads_capped_tso`,
+`threads_capped_max_tso`): the count is a plain store under the
+lock, in thread_alloc_tso.lean's footprint. No proof reads the
+number: these hold of every cap, with no maximum. What holds for
+caps up to THREADS_MAX and no further is what names it: the other
+modules' bounds in that symbol (scheduler/INVARIANTS.md, "What the
+cap on threads bounds"; time/INVARIANTS.md, CALLOUTS_MAX), true of
+the kernel because thread_cap is at most it, and the arenas, sized
+by it (vm/INVARIANTS.md, "The runs out at once"). The margin
+THREADS_KERNEL is in the number and is not places held back:
+thread_alloc has one compare, and user programs can take every
+place (the kernel's creators that run beside them ask by
+thread_create_try). Trusted, by reading: that thread_cap is stored
+once, before the first thread_alloc and before another CPU runs, is
+at least THREADS_KERNEL and at most THREADS_MAX, and is never
+written again (thread_alloc_unit.c, thread_cap_init; start.c's
+call); that every thread but the
 idle threads is made from a record thread_alloc returned
 (scheduler/sched.c, thread_new, thread_create_try and
 thread_create_user_frame_in) and
 that thread_free is called once a record, by the reaper for an
 exited thread and by clone for a record it took and did not use
 (proc/proc.c). The lifetime program, life2.lean's, has the capped
-thread_alloc and thread_free (since 2026-11-15); its theorems are of
-the records, and the count is in them only as words of the cache's
-lock's sections. What the cap bounds
+thread_alloc and thread_free (since 2026-11-15), the compare at the
+numeral THREADS_MAX, which its twelve records never reach; its
+theorems are of the records, and the count is in them only as words
+of the cache's lock's sections. What the cap bounds
 elsewhere is each module's own statement: the wake lists
 (scheduler/INVARIANTS.md), the callouts (time/INVARIANTS.md), the
 sleep queues, and not the exit's push (below, "The exit's push").
@@ -357,9 +380,12 @@ exec buffer's and the save area's: KSTACK_PAGES + 2) and its record
 and turnstile in the slab stay with it on the cache, so the units in
 being are the most records out at once since boot: live threads and
 zombies the reaper has not yet freed, each holding its place until
-thread_free, so at most THREADS_MAX, and their frames at most
-THREADS_MAX * (KSTACK_PAGES + 2) beside the slab's share
-(arch/x86_64/INVARIANTS.md, "Constants", THREADS_MAX). Measured
+thread_free, so at most thread_cap, and their frames at most
+thread_cap * THREAD_UNIT_FRAMES (KSTACK_PAGES + 2 each) beside the
+slab's share, which the boot's rule keeps to a
+THREADS_MEM_SHARE-th of the frames free at boot, the margin's
+THREADS_KERNEL units apart (arch/x86_64/INVARIANTS.md, "Constants",
+THREADS_MAX). Measured
 (PLAN.md, m2): rounds of a hundred processes made new units only
 while more records were out at once than before, KSTACK_PAGES + 2
 frames each, and no frame was lost.

@@ -180,7 +180,8 @@ sleeper's stack, armed and blocked on under one mask
 trusted), and a callout's function arms none. So a thread has two
 callouts, at most one of them armed at a time, the idle threads
 none, and with at most THREADS_MAX threads alive
-(threads/INVARIANTS.md, "Threads are capped") at most CALLOUTS_MAX =
+(threads/INVARIANTS.md, "Threads are capped": the boot's cap is at
+most this compile-time maximum) at most CALLOUTS_MAX =
 2 * THREADS_MAX callouts exist. Nothing arms without limit, and none
 is armed for an event rather than for a thread. Proved of the
 callouts' program for any number of CPUs (callout_cap.lean,

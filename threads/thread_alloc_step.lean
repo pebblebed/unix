@@ -69,6 +69,8 @@ set_option maxRecDepth 20000
 namespace Threads.Alloc
 open Model
 
+variable {cap : Nat}
+
 variable {n : Nat}
 
 /-! ## The lock -/
@@ -276,7 +278,7 @@ theorem Stable.scribble {g : Store} {V : Fin n → Nat} (h : Stable g V) {k : Fi
 
 /-- A CPU inside a section's body takes the next step of its run. -/
 theorem Inv.bodyStep {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat)
-    (hb : critBody (s.cpu k).pc) : Inv (step prog s k v) := by
+    (hb : critBody (s.cpu k).pc) : Inv (step (prog cap) s k v) := by
   obtain ⟨m, hm, hw⟩ := h.run k hb
   cases m with
   | zero => exact absurd hb (relPc_not_body hw.1)
@@ -496,7 +498,7 @@ macro "br_pc" hp:ident : tactic =>
 
 theorem step_w1 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     (hhi : (s.cpu k).pc < 18) :
-    Inv (step prog s k v) := by
+    Inv (step (prog cap) s k v) := by
   pc_cases (s.cpu k).pc : 0 .. 18 with hp
   · omega
   · br_pc hp
@@ -556,7 +558,7 @@ theorem step_w1 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
   · omega
 theorem step_w2 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 23 ≤ (s.cpu k).pc)
     (hhi : (s.cpu k).pc < 36) :
-    Inv (step prog s k v) := by
+    Inv (step (prog cap) s k v) := by
   pc_cases (s.cpu k).pc : 23 .. 36 with hp
   · omega
   · -- 23: the release
@@ -594,7 +596,7 @@ theorem step_w2 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 23 ≤ (s.c
   · omega
 theorem step_w3 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 36 ≤ (s.cpu k).pc)
     (hhi : (s.cpu k).pc < 48) :
-    Inv (step prog s k v) := by
+    Inv (step (prog cap) s k v) := by
   pc_cases (s.cpu k).pc : 36 .. 48 with hp
   · omega
   · -- 36: one more live thread
@@ -652,7 +654,7 @@ theorem step_w3 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 36 ≤ (s.c
   · omega
 theorem step_w4 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 56 ≤ (s.cpu k).pc)
     (hhi : (s.cpu k).pc < 77) :
-    Inv (step prog s k v) := by
+    Inv (step (prog cap) s k v) := by
   pc_cases (s.cpu k).pc : 56 .. 77 with hp
   · omega
   · -- 56: the release
@@ -711,7 +713,7 @@ theorem step_w4 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 56 ≤ (s.c
   · omega
 theorem step_w5 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 77 ≤ (s.cpu k).pc)
     (hhi : (s.cpu k).pc < 98) :
-    Inv (step prog s k v) := by
+    Inv (step (prog cap) s k v) := by
   pc_cases (s.cpu k).pc : 77 .. 98 with hp
   · omega
   · qstep hp; local_pc hp
@@ -790,7 +792,7 @@ theorem step_w5 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 77 ≤ (s.c
   · qstep hp; local_pc hp
   · omega
 theorem step_w6 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 103 ≤ (s.cpu k).pc) :
-    Inv (step prog s k v) := by
+    Inv (step (prog cap) s k v) := by
   pc_cases (s.cpu k).pc : 103 .. 119 with hp
   · omega
   · -- 103: the release
@@ -857,9 +859,11 @@ theorem step_w6 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 103 ≤ (s.
     · view_close hp
   · qstep hp; local_pc hp
   · qstep hp; local_pc hp
-  · step_halted prog prog_eq h (s.cpu k).pc
+  · have hnone : (prog cap)[(s.cpu k).pc]? = none := by
+      rw [prog_eq]; apply List.getElem?_eq_none; simp; omega
+    simp only [step, hnone]; exact h
 /-- Every step of every CPU preserves the invariant. -/
-theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog s k v) := by
+theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step (prog cap) s k v) := by
   by_cases hb : critBody (s.cpu k).pc
   · exact h.bodyStep k v hb
   · unfold critBody at hb
@@ -885,7 +889,7 @@ theorem inv_init (n : Nat) : Inv (init n) where
     refine ⟨[], .nil, List.nodup_nil, fun t ht => by simp at ht, fun j hj => ?_, fun j hj => ?_,
       fun i j _ hi => ?_, rfl⟩ <;> simp [views, view, heldPc, init] at *
 
-theorem inv_reach {s : Sys n} (h : Reach prog (init n) s) : Inv s :=
+theorem inv_reach {s : Sys n} (h : Reach (prog cap) (init n) s) : Inv s :=
   Reach.inv (inv_init n) (fun s k v hs => inv_step s k v hs) h
 
 /-! ## The theorems -/
@@ -905,7 +909,7 @@ def Handed (c : Cpu) (t : Nat) : Prop := ¬ critBody c.pc ∧ view c = t ∧ t �
 
 /-- A record is handed out once: no two CPUs have one record in
 hand, whoever is inside a section. -/
-theorem handed_once {s : Sys n} (h : Reach prog (init n) s) {c c' : Fin n} (hcc : c ≠ c')
+theorem handed_once {s : Sys n} (h : Reach (prog cap) (init n) s) {c c' : Fin n} (hcc : c ≠ c')
     {t t' : Nat} (ht : Handed (s.cpu c) t) (ht' : Handed (s.cpu c') t') : t ≠ t' := by
   have hi := inv_reach h
   obtain ⟨hb, hv, h0⟩ := ht
@@ -927,7 +931,7 @@ theorem handed_once {s : Sys n} (h : Reach prog (init n) s) {c c' : Fin n} (hcc 
 (`Stable`): the cached units are a chain from the head with no
 repeats, each a record that was made; a record in a hand is not
 cached; the count is the chain's length. -/
-theorem cache_ok {s : Sys n} (h : Reach prog (init n) s) (hq : ∀ k, ¬ critBody (s.cpu k).pc) :
+theorem cache_ok {s : Sys n} (h : Reach (prog cap) (init n) s) (hq : ∀ k, ¬ critBody (s.cpu k).pc) :
     ∃ L : List Nat, Chain (Nxt s.g) (s.g "chead" 0) L ∧ L.Nodup ∧
       (∀ c t, Handed (s.cpu c) t → t ∉ L) ∧ s.g "cfree" 0 = L.length := by
   obtain ⟨L, hL⟩ := (inv_reach h).quiet hq
@@ -936,7 +940,7 @@ theorem cache_ok {s : Sys n} (h : Reach prog (init n) s) (hq : ∀ k, ¬ critBod
   rwa [show views s c = t from hv] at this
 
 /-- No two CPUs are inside a section at once. -/
-theorem lock_exclusive {s : Sys n} (h : Reach prog (init n) s) {i j : Fin n} (hij : i ≠ j) :
+theorem lock_exclusive {s : Sys n} (h : Reach (prog cap) (init n) s) {i j : Fin n} (hij : i ≠ j) :
     ¬ (inCrit (s.cpu i).pc ∧ inCrit (s.cpu j).pc) :=
   fun hh => (inv_reach h).lock.mutex hij hh.1 hh.2
 
@@ -944,7 +948,7 @@ theorem lock_exclusive {s : Sys n} (h : Reach prog (init n) s) {i j : Fin n} (hi
 reaches `unit_new`, the one call of it that can block (61 to 68),
 only with `thread_may_block()` true. Its other instructions take the
 core lock and nothing else. -/
-theorem refill_may_block {s : Sys n} (h : Reach prog (init n) s) (k : Fin n)
+theorem refill_may_block {s : Sys n} (h : Reach (prog cap) (init n) s) (k : Fin n)
     (hp : 61 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 68) : (s.cpu k).l "mb" ≠ 0 :=
   ((inv_reach h).cpus k).2.2.2 hp
 
@@ -955,29 +959,29 @@ theorem refill_may_block {s : Sys n} (h : Reach prog (init n) s) (k : Fin n)
 def TCACHE_MAX : Nat := 8
 
 /-- Running CPU `k` alone for the choices `vs`. -/
-def runK (k : Fin n) : Sys n → List Nat → Sys n
+def runK (cap : Nat) (k : Fin n) : Sys n → List Nat → Sys n
   | s, [] => s
-  | s, v :: vs => runK k (step prog s k v) vs
+  | s, v :: vs => runK cap k (step (prog cap) s k v) vs
 
 /-- `k` is inside a section at every state the run passes through,
 the start included and the end excluded. -/
-def allIn (k : Fin n) : Sys n → List Nat → Prop
+def allIn (cap : Nat) (k : Fin n) : Sys n → List Nat → Prop
   | _, [] => True
-  | s, v :: vs => inCrit (s.cpu k).pc ∧ allIn k (step prog s k v) vs
+  | s, v :: vs => inCrit (s.cpu k).pc ∧ allIn cap k (step (prog cap) s k v) vs
 
 /-- The release leaves the section. -/
 theorem rel_leaves {s : Sys n} {k : Fin n} (v : Nat) (h : relPc (s.cpu k).pc) :
-    ¬ inCrit ((step prog s k v).cpu k).pc := by
+    ¬ inCrit ((step (prog cap) s k v).cpu k).pc := by
   rcases h with hp | hp | hp <;> qstep hp <;> simp [inCrit]
 
 /-- A run that needs `m` steps to its release stays in the section
 for no more than `m`. -/
 theorem run_len {k : Fin n} {F : Nat → Prop} : ∀ (vs : List Nat) (s : Sys n) (m : Nat),
-    Wp F m s.g (s.cpu k) (fun _ c' => relPc c'.pc) → allIn k s vs →
-    inCrit ((runK k s vs).cpu k).pc → vs.length ≤ m
+    Wp F m s.g (s.cpu k) (fun _ c' => relPc c'.pc) → allIn cap k s vs →
+    inCrit ((runK cap k s vs).cpu k).pc → vs.length ≤ m
   | [], _, _, _, _, _ => Nat.zero_le _
   | v :: vs, s, m, hw, hin, hend => by
-    have hnext : inCrit ((step prog s k v).cpu k).pc := by
+    have hnext : inCrit ((step (prog cap) s k v).cpu k).pc := by
       cases vs with
       | nil => simpa [runK] using hend
       | cons v' vs' => exact hin.2.1
@@ -985,7 +989,7 @@ theorem run_len {k : Fin n} {F : Nat → Prop} : ∀ (vs : List Nat) (s : Sys n)
     | zero => exact absurd hnext (rel_leaves v hw)
     | succ m =>
       obtain ⟨r, he, -, hw'⟩ := hw.succ
-      have := run_len vs (step prog s k v) m (by rw [exec1_step he v]; simpa using hw') hin.2
+      have := run_len vs (step (prog cap) s k v) m (by rw [exec1_step he v]; simpa using hw') hin.2
         (by simpa [runK] using hend)
       simp only [List.length_cons]; omega
 
@@ -1001,9 +1005,9 @@ def crank (pc : Nat) : Nat :=
 
 /-- A step inside a count's section leaves it or is nearer its end. -/
 theorem cnt_step {s : Sys n} {k : Fin n} (v : Nat) (h : cntSec (s.cpu k).pc)
-    (hin : inCrit ((step prog s k v).cpu k).pc) :
-    cntSec ((step prog s k v).cpu k).pc ∧
-      crank ((step prog s k v).cpu k).pc < crank (s.cpu k).pc := by
+    (hin : inCrit ((step (prog cap) s k v).cpu k).pc) :
+    cntSec ((step (prog cap) s k v).cpu k).pc ∧
+      crank ((step (prog cap) s k v).cpu k).pc < crank (s.cpu k).pc := by
   have hpc : (s.cpu k).pc = 34 ∨ (s.cpu k).pc = 35 ∨ (s.cpu k).pc = 36 ∨ (s.cpu k).pc = 37 ∨
       (s.cpu k).pc = 38 ∨ (s.cpu k).pc = 78 ∨ (s.cpu k).pc = 79 ∨ (s.cpu k).pc = 80 ∨
       (s.cpu k).pc = 112 ∨ (s.cpu k).pc = 113 ∨ (s.cpu k).pc = 114 := by
@@ -1015,21 +1019,21 @@ theorem cnt_step {s : Sys n} {k : Fin n} (v : Nat) (h : cntSec (s.cpu k).pc)
 /-- A run of `k` alone inside a count's section is no longer than
 what the section has left. -/
 theorem cnt_len {k : Fin n} : ∀ (vs : List Nat) (s : Sys n), cntSec (s.cpu k).pc →
-    allIn k s vs → inCrit ((runK k s vs).cpu k).pc → vs.length ≤ crank (s.cpu k).pc
+    allIn cap k s vs → inCrit ((runK cap k s vs).cpu k).pc → vs.length ≤ crank (s.cpu k).pc
   | [], _, _, _, _ => Nat.zero_le _
   | v :: vs, s, hs, hin, hend => by
-    have hnext : inCrit ((step prog s k v).cpu k).pc := by
+    have hnext : inCrit ((step (prog cap) s k v).cpu k).pc := by
       cases vs with
       | nil => simpa [runK] using hend
       | cons v' vs' => exact hin.2.1
     obtain ⟨hs', hlt⟩ := cnt_step v hs hnext
-    have := cnt_len vs (step prog s k v) hs' hin.2 (by simpa [runK] using hend)
+    have := cnt_len vs (step (prog cap) s k v) hs' hin.2 (by simpa [runK] using hend)
     simp only [List.length_cons]; omega
 
 /-- A CPU inside a section leaves it within `TCACHE_MAX` of its own
 steps: a run of `k` alone that stays in the section is that short. -/
-theorem section_bounded {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (vs : List Nat)
-    (hin : allIn k s vs) (hend : inCrit ((runK k s vs).cpu k).pc) : vs.length ≤ TCACHE_MAX := by
+theorem section_bounded {s : Sys n} (h : Reach (prog cap) (init n) s) (k : Fin n) (vs : List Nat)
+    (hin : allIn cap k s vs) (hend : inCrit ((runK cap k s vs).cpu k).pc) : vs.length ≤ TCACHE_MAX := by
   cases vs with
   | nil => exact Nat.zero_le _
   | cons v vs =>
@@ -1078,8 +1082,8 @@ macro "vstep" hp:ident : tactic =>
         heldPc, upd_apply]) <;> (try split) <;> (try simp_all) <;> (try omega) <;> (try grind)))
 
 theorem view_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hb : ¬ critBody (s.cpu k).pc) :
-    view ((step prog s k v).cpu k) = view (s.cpu k) ∨
-      (view (s.cpu k) = 0 ∧ s.g "born" (view ((step prog s k v).cpu k)) = 0) := by
+    view ((step (prog cap) s k v).cpu k) = view (s.cpu k) ∨
+      (view (s.cpu k) = 0 ∧ s.g "born" (view ((step (prog cap) s k v).cpu k)) = 0) := by
   pc_cases (s.cpu k).pc : 0 .. 119 with hp
   · omega
   · vstep hp
@@ -1201,9 +1205,9 @@ theorem view_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hb : ¬ critBod
   · vstep hp
   · vstep hp
   · vstep hp
-  · have : step prog s k v = s := by
+  · have : step (prog cap) s k v = s := by
       unfold step
-      have : prog[(s.cpu k).pc]? = none := by
+      have : (prog cap)[(s.cpu k).pc]? = none := by
         rw [List.getElem?_eq_none_iff, prog_eq]; simpa using hp
       rw [this]
     rw [this]; exact Or.inl rfl
@@ -1224,7 +1228,7 @@ is in no other (`hand_new`). So from the hand-out to the holder's
 /-- A section's body is entered from its acquire's test of the
 ticket. -/
 theorem enter_pc (s : Sys n) (k : Fin n) (v : Nat) (hb : ¬ critBody (s.cpu k).pc)
-    (hb' : critBody ((step prog s k v).cpu k).pc) :
+    (hb' : critBody ((step (prog cap) s k v).cpu k).pc) :
     (s.cpu k).pc = 14 ∨ (s.cpu k).pc = 44 ∨ (s.cpu k).pc = 94 := by
   pc_cases (s.cpu k).pc : 0 .. 119 with hp
   all_goals first
@@ -1235,33 +1239,33 @@ theorem enter_pc (s : Sys n) (k : Fin n) (v : Nat) (hb : ¬ critBody (s.cpu k).p
        try (split <;> simp)
        done)
     | (exfalso
-       have : step prog s k v = s := by
+       have : step (prog cap) s k v = s := by
          unfold step
-         have : prog[(s.cpu k).pc]? = none := by
+         have : (prog cap)[(s.cpu k).pc]? = none := by
            rw [List.getElem?_eq_none_iff, prog_eq]; simpa using hp
          rw [this]
        rw [this] at hb'; exact hb hb')
 
 /-- A step of one CPU leaves another's registers as they were. -/
 theorem step_other (s : Sys n) (k j : Fin n) (v : Nat) (hjk : j ≠ k) :
-    (step prog s k v).cpu j = s.cpu j := by
+    (step (prog cap) s k v).cpu j = s.cpu j := by
   unfold step
-  rcases hins : prog[(s.cpu k).pc]? with _ | ins
+  rcases hins : (prog cap)[(s.cpu k).pc]? with _ | ins
   · rfl
   · cases ins <;> simp [upd_apply, hjk]
 
 /-- A record in a hand stays in that hand through any step of any
 CPU, until its holder enters a push's section with it: the pop's
 section is entered with no record in hand. -/
-theorem hand_kept {s : Sys n} (h : Reach prog (init n) s) {c : Fin n} {t : Nat}
+theorem hand_kept {s : Sys n} (h : Reach (prog cap) (init n) s) {c : Fin n} {t : Nat}
     (ht : Handed (s.cpu c) t) (k : Fin n) (v : Nat) :
-    Handed ((step prog s k v).cpu c) t ∨
+    Handed ((step (prog cap) s k v).cpu c) t ∨
       (k = c ∧ ((s.cpu c).pc = 14 ∨ (s.cpu c).pc = 94) ∧
-        critBody ((step prog s k v).cpu c).pc) := by
+        critBody ((step (prog cap) s k v).cpu c).pc) := by
   obtain ⟨hb, hv, h0⟩ := ht
   by_cases hkc : c = k
   · subst hkc
-    by_cases hb' : critBody ((step prog s c v).cpu c).pc
+    by_cases hb' : critBody ((step (prog cap) s c v).cpu c).pc
     · refine Or.inr ⟨rfl, ?_, hb'⟩
       rcases enter_pc s c v hb hb' with e | e | e
       · exact Or.inl e
@@ -1276,8 +1280,8 @@ theorem hand_kept {s : Sys n} (h : Reach prog (init n) s) {c : Fin n} {t : Nat}
 
 /-- A record that is in a CPU's hand after its step is in no other
 CPU's hand before it: `thread_alloc` returns no record another holds. -/
-theorem hand_new {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (v : Nat) {t : Nat}
-    (ht : Handed ((step prog s k v).cpu k) t) {c : Fin n} (hck : c ≠ k) :
+theorem hand_new {s : Sys n} (h : Reach (prog cap) (init n) s) (k : Fin n) (v : Nat) {t : Nat}
+    (ht : Handed ((step (prog cap) s k v).cpu k) t) {c : Fin n} (hck : c ≠ k) :
     ¬ Handed (s.cpu c) t := fun hc =>
   handed_once (Reach.next k v h) hck (by rw [step_other s k c v hck]; exact hc) ht rfl
 

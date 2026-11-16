@@ -491,7 +491,11 @@ CPUs (schedule_fair). That a CPU reaches its drain is the next
 guarantee.
 
 What the cap on threads bounds. At most THREADS_MAX threads are
-alive (threads/INVARIANTS.md, "Threads are capped"), and the loops
+alive (threads/INVARIANTS.md, "Threads are capped": at most
+thread_cap, the number the boot fixed, which is at most THREADS_MAX,
+the compile-time maximum; the bounds here are in the maximum and so
+hold for every cap the boot can fix, and for none past it), and the
+loops
 here that make a trip a thread are bounded in that name, each a
 theorem of the program that has the loop, no discipline assumed
 where the module assumes none (PLAN.md, X11c; X11d builds the

@@ -36,13 +36,18 @@ def pushFn : Fn :=
 def popFn : Fn :=
   { name := "thread_cache_pop", params := "void", body := pop, retType := "struct thread *",
     retVal := some (.var "t") }
+/-- The cap as the C has it: the word `thread_cap`. The printer writes
+a constant's name and never its value (model/Print.lean), so the
+text is that of `prog cap` for every `cap`; 0 stands here. -/
+def capWord : Expr := cCAP 0
+
 def takeFn : Fn :=
-  { name := "thread_live_take", params := "void", body := take, retType := "uint64_t",
+  { name := "thread_live_take", params := "void", body := takeOf capWord, retType := "uint64_t",
     retVal := some (.var "nl") }
 def dropFn : Fn :=
   { name := "thread_live_drop", params := "void", body := drop }
 def allocFn : Fn :=
-  { name := "thread_alloc", params := "void", body := allocCap, retType := "struct thread *",
+  { name := "thread_alloc", params := "void", body := allocOf capWord, retType := "struct thread *",
     retVal := some (.var "t"), extraLocals := ["t", "mb", "nl"] }
 def freeFn : Fn :=
   { name := "thread_free", params := "struct thread *t", paramNames := ["t"], body := freeCap }
@@ -55,8 +60,8 @@ def header : String :=
  * while it is out, that the count is the list and that thread_alloc
  * makes a unit only for a caller that may block
  * (thread_alloc_step.lean), that the live threads are at most
- * THREADS_MAX (thread_alloc_cap.lean), and the printer that produced
- * this text.
+ * thread_cap, whatever number the boot stored there
+ * (thread_alloc_cap.lean), and the printer that produced this text.
  * The lock is the core lock (concurrency/corelock.lean), inlined in
  * the proofs and called here. Making a unit, resetting one, the
  * storage and the reaper's loop are thread_alloc_unit.c and

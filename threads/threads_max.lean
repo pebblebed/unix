@@ -3,15 +3,22 @@
 /-!
 # threads/threads_max.lean
 
-THREADS_MAX, the kernel-wide cap on live threads (PLAN.md, X11c;
-arch/x86_64/INVARIANTS.md, "Constants"; threads/thread.h has the C's
-`#define`), and the counting lemmas the theorems that cite it share.
+THREADS_MAX, the compile-time maximum of the kernel-wide cap on live
+threads (PLAN.md, X11c and t2; arch/x86_64/INVARIANTS.md,
+"Constants"; threads/thread.h has the C's `#define`), and the
+counting lemmas the theorems that cite it share.
 
 A live thread is a record `thread_alloc` has handed out and
 `thread_free` has not taken back. The cap is enforced where a thread
 is made (threads/thread_alloc.lean: the count `thread_live` under the
-thread cache's lock; threads/thread_alloc_cap.lean: the count is the
-live threads and is at most THREADS_MAX in every reachable state).
+thread cache's lock, compared with the word `thread_cap` that the
+boot fixes from memory; threads/thread_alloc_cap.lean: the count is
+the live threads and is at most the cap in every reachable state,
+whatever the cap, and at most THREADS_MAX where the cap is,
+`threads_capped_max`). The boot stores no cap past THREADS_MAX
+(threads/thread_alloc_unit.c, thread_cap_init, trusted), so "at
+most THREADS_MAX threads are alive" is true of the kernel, and the
+modules that bound a list or a count in this name are as they were.
 The CPUs' idle threads are not counted: they are not made by
 `thread_alloc` (their records are in the CCBs), never sleep, are
 never on a wake list, a sleep queue or the zombie list, and arm no
@@ -31,7 +38,8 @@ set_option warningAsError true
 
 namespace Threads
 
-/-- The most threads alive at once, the idle threads apart. -/
+/-- The most the boot's cap can be, and so the most threads alive at
+once, the idle threads apart. -/
 def THREADS_MAX : Nat := 1024
 
 /-- The most callouts armed at once: two a thread, its wait's

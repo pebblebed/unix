@@ -49,6 +49,8 @@ set_option maxRecDepth 20000
 namespace Threads.Alloc
 open Model
 
+variable {cap : Nat}
+
 variable {n : Nat}
 
 /-! ## The sections, the words and the per-instruction check -/
@@ -98,22 +100,33 @@ def insCheck (pc : Nat) (ins : Instr) : Bool :=
    | none => true)
 
 def footCheck : Bool :=
-  (List.range prog.length).all fun pc =>
-    match prog[pc]? with
+  (List.range (prog 0).length).all fun pc =>
+    match (prog 0)[pc]? with
     | none => true
     | some ins => insCheck pc ins
 
 set_option maxRecDepth 100000 in
 theorem foot_check : footCheck = true := by decide +kernel
 
-theorem key (pc : Nat) (ins : Instr) (hins : prog[pc]? = some ins) : insCheck pc ins = true := by
-  have hlt : pc < prog.length := (List.getElem?_eq_some_iff.1 hins).1
+theorem key0 (pc : Nat) (ins : Instr) (hins : (prog 0)[pc]? = some ins) : insCheck pc ins = true := by
+  have hlt : pc < (prog 0).length := (List.getElem?_eq_some_iff.1 hins).1
   have := List.all_eq_true.1 foot_check pc (List.mem_range.2 hlt)
   simpa [hins] using this
 
+/-- The check is of every cap's program: the two compares with the
+cap are branches whatever it is, and the rest is one text
+(thread_alloc_inv.lean, `prog_set`). -/
+theorem key (pc : Nat) (ins : Instr) (hins : (prog cap)[pc]? = some ins) : insCheck pc ins = true := by
+  by_cases h35 : pc = 35
+  · subst h35; rw [at_35] at hins; cases hins; rfl
+  by_cases h40 : pc = 40
+  · subst h40; rw [at_40] at hins; cases hins; rfl
+  refine key0 pc ins ?_
+  rw [← hins, prog_set (cap := cap), List.getElem?_set_ne (by omega), List.getElem?_set_ne (by omega)]
+
 /-- An access to a protected word is in a section, where a link is
 `t`'s, loaded or stored in the body, or is the holder's store. -/
-theorem acc_where {pc : Nat} {ins : Instr} {r : Ref} (hins : prog[pc]? = some ins)
+theorem acc_where {pc : Nat} {ins : Instr} {r : Ref} (hins : (prog cap)[pc]? = some ins)
     (hrf : ins.ref? = some r) (hp : protW r.name = true) :
     (Hc pc = true ∧ (r.name = "cnext" → r = nextOf (.var "t") ∧ Bc pc = true ∧
         ((∃ x, ins = .load x r) ∨ (∃ e, ins = .store r e)))) ∨
@@ -131,17 +144,17 @@ theorem acc_where {pc : Nat} {ins : Instr} {r : Ref} (hins : prog[pc]? = some in
       · simp [Instr.ref?] at hrf; exact Or.inr ⟨_, by rw [hrf]⟩
   · exact Or.inr h
 
-theorem store_prot {pc : Nat} {r : Ref} {e : Expr} (hins : prog[pc]? = some (Instr.store r e)) :
+theorem store_prot {pc : Nat} {r : Ref} {e : Expr} (hins : (prog cap)[pc]? = some (Instr.store r e)) :
     protW r.name = true := by
   have := key pc _ hins
   simp only [insCheck, Bool.and_eq_true] at this
   exact this.1.1.1.1.2
 
-theorem no_switch {pc : Nat} {a b : Expr} (hins : prog[pc]? = some (Instr.switch a b)) : False := by
+theorem no_switch {pc : Nat} {a b : Expr} (hins : (prog cap)[pc]? = some (Instr.switch a b)) : False := by
   have := key pc _ hins
   simp [insCheck] at this
 
-theorem exit_ok {pc : Nat} {ins : Instr} (hins : prog[pc]? = some ins) (hH : Hc pc = true)
+theorem exit_ok {pc : Nat} {ins : Instr} (hins : (prog cap)[pc]? = some ins) (hH : Hc pc = true)
     (hdr : ins.drains = false) : ∀ pc' ∈ ins.nextPcs pc, Hc pc' = true := by
   have := key pc ins hins
   simp only [insCheck, Bool.and_eq_true, Bool.or_eq_true] at this
@@ -150,7 +163,7 @@ theorem exit_ok {pc : Nat} {ins : Instr} (hins : prog[pc]? = some ins) (hH : Hc 
   · simp [hdr] at h
   · exact List.all_eq_true.1 h
 
-theorem scrib_next {pc : Nat} {ins : Instr} (hins : prog[pc]? = some ins) (hS : Scrib pc = true)
+theorem scrib_next {pc : Nat} {ins : Instr} (hins : (prog cap)[pc]? = some ins) (hS : Scrib pc = true)
     (hdr : ins.drains = false) :
     (∀ pc' ∈ ins.nextPcs pc, Scrib pc' = true) ∧ dst? ins ≠ some "t" := by
   have := key pc ins hins
@@ -161,7 +174,7 @@ theorem scrib_next {pc : Nat} {ins : Instr} (hins : prog[pc]? = some ins) (hS : 
   · exact ⟨List.all_eq_true.1 h.1, h.2⟩
 
 /-- `born` is written by `unit_new`'s compare-and-swap alone. -/
-theorem born_writer {pc : Nat} {ins : Instr} {r : Ref} (hins : prog[pc]? = some ins)
+theorem born_writer {pc : Nat} {ins : Instr} {r : Ref} (hins : (prog cap)[pc]? = some ins)
     (hrf : ins.ref? = some r) (hb : r.name = "born") :
     ins = .cas "ub" (bornOf (.var "u")) (.lit 0) (.lit 1) := by
   have := key pc ins hins
@@ -172,9 +185,9 @@ theorem born_writer {pc : Nat} {ins : Instr} {r : Ref} (hins : prog[pc]? = some 
 
 /-- A record that was made stays made. -/
 theorem born_mono (s : Sys n) (k : Fin n) (v : Nat) {x : Nat} (h : s.g "born" x = 1) :
-    (step prog s k v).g "born" x = 1 := by
-  rcases hins : prog[(s.cpu k).pc]? with _ | ins
-  · have : step prog s k v = s := by unfold step; rw [hins]
+    (step (prog cap) s k v).g "born" x = 1 := by
+  rcases hins : (prog cap)[(s.cpu k).pc]? with _ | ins
+  · have : step (prog cap) s k v = s := by unfold step; rw [hins]
     rw [this]; exact h
   · by_cases hb : ∃ r, ins.ref? = some r ∧ r.name = "born"
     · obtain ⟨r, hrf, hrn⟩ := hb
@@ -200,8 +213,8 @@ theorem born_mono (s : Sys n) (k : Fin n) (v : Nat) {x : Nat} (h : s.g "born" x 
 
 /-- A step leaves alone every local its instruction does not assign. -/
 theorem step_local (s : Sys n) (k : Fin n) (v : Nat) {ins : Instr}
-    (hins : prog[(s.cpu k).pc]? = some ins) {y : String} (hd : dst? ins ≠ some y) :
-    ((step prog s k v).cpu k).l y = (s.cpu k).l y := by
+    (hins : (prog cap)[(s.cpu k).pc]? = some ins) {y : String} (hd : dst? ins ≠ some y) :
+    ((step (prog cap) s k v).cpu k).l y = (s.cpu k).l y := by
   unfold step
   rw [hins]
   cases ins <;> simp [execInstr, upd_apply, dst?] at hd ⊢ <;>
@@ -209,8 +222,8 @@ theorem step_local (s : Sys n) (k : Fin n) (v : Nat) {ins : Instr}
 
 /-- A non-draining step from a section stays in it. -/
 theorem step_Hc (s : Sys n) (k : Fin n) (v : Nat) {ins : Instr}
-    (hins : prog[(s.cpu k).pc]? = some ins) (hH : Hc (s.cpu k).pc = true)
-    (hdr : ins.drains = false) : Hc ((step prog s k v).cpu k).pc = true := by
+    (hins : (prog cap)[(s.cpu k).pc]? = some ins) (hH : Hc (s.cpu k).pc = true)
+    (hdr : ins.drains = false) : Hc ((step (prog cap) s k v).cpu k).pc = true := by
   have hs : ∀ a b, ins ≠ Instr.switch a b := fun a b hh => no_switch (hh ▸ hins)
   exact exit_ok hins hH hdr _ (step_pc_mem s k v hins hs)
 
@@ -231,12 +244,12 @@ def Pend (s : Sys n) (j : Fin n) (w : String) (x : Nat) : Prop :=
       (w = "cnext" → s.g "born" x = 1 ∧ ∀ i, i ≠ j → ¬ Handed (s.cpu i) x)) ∨
    (w = "cnext" ∧ Scrib (s.cpu j).pc = true ∧ x = (s.cpu j).l "t"))
 
-theorem exclusive {s : Sys n} (hr : Model.Reach prog (init n) s) {i j : Fin n} (hij : i ≠ j)
+theorem exclusive {s : Sys n} (hr : Model.Reach (prog cap) (init n) s) {i j : Fin n} (hij : i ≠ j)
     (hi : Hc (s.cpu i).pc = true) (hj : Hc (s.cpu j).pc = true) : False :=
   lock_exclusive hr hij ⟨Hc_inCrit.1 hi, Hc_inCrit.1 hj⟩
 
 /-- A holder past its store has its record in hand. -/
-theorem scrib_handed {s : Sys n} (hr : Model.Reach prog (init n) s) {j : Fin n}
+theorem scrib_handed {s : Sys n} (hr : Model.Reach (prog cap) (init n) s) {j : Fin n}
     (hs : Scrib (s.cpu j).pc = true ∨ (s.cpu j).pc = 90) : Handed (s.cpu j) ((s.cpu j).l "t") := by
   have hpc : (s.cpu j).pc = 90 ∨ (s.cpu j).pc = 91 ∨ (s.cpu j).pc = 92 := by
     rcases hs with h | h
@@ -248,8 +261,8 @@ theorem scrib_handed {s : Sys n} (hr : Model.Reach prog (init n) s) {j : Fin n}
 
 /-- A body's access to a link is to a record that was made and is in
 no other hand: what the run of thread_alloc_inv.lean carries. -/
-theorem body_safe {s : Sys n} (hr : Model.Reach prog (init n) s) (k : Fin n) {ins : Instr}
-    (hins : prog[(s.cpu k).pc]? = some ins) (hb : Bc (s.cpu k).pc = true)
+theorem body_safe {s : Sys n} (hr : Model.Reach (prog cap) (init n) s) (k : Fin n) {ins : Instr}
+    (hins : (prog cap)[(s.cpu k).pc]? = some ins) (hb : Bc (s.cpu k).pc = true)
     (hacc : (∃ x, ins = .load x (nextOf (.var "t"))) ∨ (∃ e, ins = .store (nextOf (.var "t")) e)) :
     s.g "born" ((s.cpu k).l "t") = 1 ∧ ∀ j, j ≠ k → ¬ Handed (s.cpu j) ((s.cpu k).l "t") := by
   have hi := inv_reach hr
@@ -259,12 +272,13 @@ theorem body_safe {s : Sys n} (hr : Model.Reach prog (init n) s) (k : Fin n) {in
   | zero => exact absurd hcb (relPc_not_body hw.1)
   | succ m =>
     obtain ⟨r, -, hs, -⟩ := hw.succ
+    have hins := (prog_crit (cap := cap) hcb).trans hins
     have ht : touched (s.cpu k) = some ((s.cpu k).l "t") := by
       rcases hacc with ⟨x, rfl⟩ | ⟨e, rfl⟩ <;> simp [touched, hins, touch, nextOf, Ref.eval, Ref.at, Expr.eval]
     obtain ⟨h1, h2⟩ := hs _ ht
     exact ⟨h2, fun j hjk hh => h1 ⟨j, hjk, hh.2.1, hh.2.2⟩⟩
 
-theorem footprint : Footprint (n := n) prog (fun x => protW x = true) Pend where
+theorem footprint : Footprint (n := n) (prog cap) (fun x => protW x = true) Pend where
   plain := fun pc r e h => store_prot h
   pendProt := fun s j w k hp => hp.1
   noSwitch := fun s _ k a b h w x _ => no_switch h
@@ -275,14 +289,14 @@ theorem footprint : Footprint (n := n) prog (fun x => protW x = true) Pend where
     rcases hcase with ⟨hH, hon⟩ | ⟨hwn, hsc, hx⟩
     · refine ⟨hw, Or.inl ⟨step_Hc s k v hins hH hdr, fun hwn => ⟨born_mono s k v (hon hwn).1,
         fun i hik hheld => (hon hwn).2 i hik ?_⟩⟩⟩
-      simpa [step_cpu_ne (prog := prog) s k i v hik] using hheld
+      simpa [step_cpu_ne (prog := prog cap) s k i v hik] using hheld
     · obtain ⟨hnext, hd⟩ := scrib_next hins hsc hdr
       exact ⟨hw, Or.inr ⟨hwn, hnext _ (step_pc_mem s k v hins hs),
         by rw [step_local s k v hins hd]; exact hx⟩⟩
   keepOther := by
     intro s hr k j v hjk w x hp
     obtain ⟨hw, hcase⟩ := hp
-    have hcj := step_cpu_ne (prog := prog) s k j v hjk
+    have hcj := step_cpu_ne (prog := prog cap) s k j v hjk
     rcases hcase with ⟨hH, hon⟩ | ⟨hwn, hsc, hx⟩
     · refine ⟨hw, Or.inl ⟨by rw [hcj]; exact hH, fun hwn => ⟨born_mono s k v (hon hwn).1,
         fun i hij hheld => ?_⟩⟩⟩
@@ -293,7 +307,7 @@ theorem footprint : Footprint (n := n) prog (fun x => protW x = true) Pend where
         rcases view_step s i v (inv_reach hr) hnb with e | ⟨-, e⟩
         · exact (hon hwn).2 i hij ⟨hnb, e ▸ hheld.2.1, hheld.2.2⟩
         · rw [hheld.2.1, (hon hwn).1] at e; cases e
-      · exact (hon hwn).2 i hij (by simpa [step_cpu_ne (prog := prog) s k i v hik] using hheld)
+      · exact (hon hwn).2 i hij (by simpa [step_cpu_ne (prog := prog cap) s k i v hik] using hheld)
     · exact ⟨hw, Or.inr ⟨hwn, by rw [hcj]; exact hsc, by rw [hcj]; exact hx⟩⟩
   stored := by
     intro s hr k v r e hins
@@ -305,7 +319,7 @@ theorem footprint : Footprint (n := n) prog (fun x => protW x = true) Pend where
       obtain ⟨h1, h2⟩ := body_safe hr k hins hb (Or.inr ⟨e, rfl⟩)
       rw [nextOf_eval]
       refine ⟨born_mono s k v h1, fun i hik hheld => h2 i hik ?_⟩
-      simpa [step_cpu_ne (prog := prog) s k i v hik] using hheld
+      simpa [step_cpu_ne (prog := prog cap) s k i v hik] using hheld
     · injection heq with hr1 he1
       subst hr1
       have hmem := step_pc_mem s k v hins hs
@@ -348,18 +362,18 @@ variable {T : SysT n}
 
 /-- Every TSO-reachable state has an SC-reachable view, and every
 buffered store is in its CPU's footprint. -/
-theorem cache_tso (h : ReachT prog (initT n) T) :
-    Model.Reach prog (init n) T.view ∧ BufIn Pend T :=
+theorem cache_tso (h : ReachT (prog cap) (initT n) T) :
+    Model.Reach (prog cap) (init n) T.view ∧ BufIn Pend T :=
   drf_tso_foot footprint h
 
 /-- The cache lock's mutual exclusion under TSO. -/
-theorem cache_mutex_tso (h : ReachT prog (initT n) T) (i j : Fin n) (hij : i ≠ j) :
+theorem cache_mutex_tso (h : ReachT (prog cap) (initT n) T) (i j : Fin n) (hij : i ≠ j) :
     ¬ (Hc (T.cpu i).pc = true ∧ Hc (T.cpu j).pc = true) :=
   fun ⟨h1, h2⟩ => exclusive (cache_tso h).1 hij h1 h2
 
 /-- A CPU outside the sections and past the two instructions after a
 holder's store has nothing pending. -/
-theorem cache_buffers_tso (h : ReachT prog (initT n) T) (j : Fin n)
+theorem cache_buffers_tso (h : ReachT (prog cap) (initT n) T) (j : Fin n)
     (hj : Hc (T.cpu j).pc = false) (hs : Scrib (T.cpu j).pc = false) : T.buf j = [] := by
   apply List.eq_nil_iff_forall_not_mem.2
   intro e he
@@ -370,18 +384,18 @@ theorem cache_buffers_tso (h : ReachT prog (initT n) T) (j : Fin n)
   · rw [hs] at h1; cases h1
 
 /-- A record is handed out once, under TSO. -/
-theorem handed_once_tso (h : ReachT prog (initT n) T) {c c' : Fin n} (hcc : c ≠ c') {t t' : Nat}
+theorem handed_once_tso (h : ReachT (prog cap) (initT n) T) {c c' : Fin n} (hcc : c ≠ c') {t t' : Nat}
     (ht : Handed (T.cpu c) t) (ht' : Handed (T.cpu c') t') : t ≠ t' :=
   handed_once (cache_tso h).1 hcc ht ht'
 
 /-- The cache in order, under TSO, of the drained state. -/
-theorem cache_ok_tso (h : ReachT prog (initT n) T) (hq : ∀ k, ¬ critBody (T.cpu k).pc) :
+theorem cache_ok_tso (h : ReachT (prog cap) (initT n) T) (hq : ∀ k, ¬ critBody (T.cpu k).pc) :
     ∃ L : List Nat, Chain (Nxt T.view.g) (T.view.g "chead" 0) L ∧ L.Nodup ∧
       (∀ c t, Handed (T.cpu c) t → t ∉ L) ∧ T.view.g "cfree" 0 = L.length :=
   cache_ok (cache_tso h).1 hq
 
 /-- Creation never blocks where its caller may not, under TSO. -/
-theorem refill_may_block_tso (h : ReachT prog (initT n) T) (k : Fin n)
+theorem refill_may_block_tso (h : ReachT (prog cap) (initT n) T) (k : Fin n)
     (hp : 61 ≤ (T.cpu k).pc ∧ (T.cpu k).pc ≤ 68) : (T.cpu k).l "mb" ≠ 0 :=
   refill_may_block (cache_tso h).1 k hp
 

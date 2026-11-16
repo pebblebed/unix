@@ -16,7 +16,7 @@
  * cache is filled at boot and refilled inline by any creator that is a
  * thread; a creator that is not finds the cache empty only if
  * THREAD_CACHE_BOOT was too small, and is answered THREAD_NONE, as
- * every creator is when THREADS_MAX threads are alive (thread.h);
+ * every creator is when thread_cap threads are alive (thread.h);
  * the kernel's own creators panic on it (scheduler/sched.c,
  * thread_new) and clone answers EAGAIN (proc/proc.c).
  *
@@ -63,6 +63,29 @@ uint64_t thread_reap_busy;                           /* 1 while a thread is in t
 static uint64_t next_tid;
 uint64_t thread_cache_free, thread_reaped;
 uint64_t thread_live;                                /* live threads; under thread_cache_lock (thread.h) */
+uint64_t thread_cap;                                 /* the cap; thread_cap_init's one store (thread.h) */
+
+_Static_assert(THREAD_UNIT_FRAMES == KSTACK_PAGES + 2, "a unit's frames: its stack, a start frame, an fpu frame");
+_Static_assert(THREADS_KERNEL >= THREAD_CACHE_BOOT, "the least cap holds the boot's units");
+_Static_assert(THREADS_KERNEL <= THREADS_MAX, "the margin is within the maximum");
+
+/* The cap, fixed (thread.h has the rule). Trusted: arch/x86_64/
+ * INVARIANTS.md, "threads/thread_alloc_unit.c". What the proofs take
+ * from it: the word is stored here once, before the first
+ * thread_alloc and before another CPU runs, and never again; it is
+ * at least THREADS_KERNEL and at most THREADS_MAX. */
+uint64_t thread_cap_init(uint64_t frames, uint64_t limit)
+{
+    if (thread_cap != 0)
+        panic("thread_cap_init: called twice");
+    uint64_t cap = THREADS_KERNEL + frames / (THREADS_MEM_SHARE * THREAD_UNIT_FRAMES);
+    if (cap > THREADS_MAX)
+        cap = THREADS_MAX;
+    if (limit != 0 && limit < cap)
+        cap = limit < THREADS_KERNEL ? THREADS_KERNEL : limit;
+    thread_cap = cap;
+    return cap;
+}
 uint64_t turnstile_blocks;                           /* concurrency/turnstile.h */
 
 uint64_t thread_next_tid(void)

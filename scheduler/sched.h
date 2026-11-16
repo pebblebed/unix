@@ -36,7 +36,7 @@ void thread_exit(void) __attribute__((noreturn));
 struct thread *thread_create(const char *name, void (*entry)(void *), void *arg, uint64_t prio);
 
 /* The same, or THREAD_NONE with nothing made when the cap on threads
- * (threads/thread.h, THREADS_MAX) is reached or no unit is to be had.
+ * (threads/thread.h, thread_cap) is reached or no unit is to be had.
  * For a creator that runs once user programs exist, which can hold
  * every place; thread_create panics on that answer and is for the
  * creators that run before any user program can. */
@@ -81,7 +81,7 @@ struct thread *thread_create_user_frame(const char *name, struct proc *P, struct
 
 /* The same in a record the caller had from thread_alloc and a start
  * block from thread_user_start_new: clone asks for both first, so that
- * the cap on threads (threads/thread.h, THREADS_MAX) and a slab with no
+ * the cap on threads (threads/thread.h, thread_cap) and a slab with no
  * room are errors it can still return, EAGAIN and ENOMEM, with nothing
  * made; a record not used after all goes back by thread_free, a block
  * by thread_user_start_free. The block becomes the thread's, which

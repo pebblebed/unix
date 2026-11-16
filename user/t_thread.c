@@ -321,7 +321,8 @@ int main(void)
     /* The limit on threads: bare clones, each child asleep on a word
      * for good, until one is refused. The refusal is EAGAIN on both
      * kernels, each at its own limit (the reference's threads-max,
-     * from its memory; this kernel's THREADS_MAX); the number made
+     * from its memory; this kernel's thread_cap, from its); the number
+     * made
      * is not printed. pthread_create would not show it: musl makes
      * every clone failure EAGAIN. */
     long made = 0, err = 0;
