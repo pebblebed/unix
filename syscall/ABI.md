@@ -412,7 +412,12 @@ bodies):
                        MAC, 6 bytes at arg; NETDEV_GETMTU 0x89f1, the
                        MTU, 1500, an int at arg; NETDEV_GETTXCOUNT
                        0x89f2, the frames offered to the device since
-                       boot, 8 bytes at arg (files/netdev.h)
+                       boot, 8 bytes at arg (files/netdev.h). On
+                       /dev/null one more, which Linux answers
+                       ENOTTY: MEM_GETFRAMES 0x89f8, the frame
+                       allocator's free count and a census of the
+                       frame table by owner, MEM_FRAMES_WORDS words
+                       of 8 bytes at arg (files/mem.h; PLAN.md, m2)
     writev        20   descriptors as write; at most WRITEV_IOV_MAX
                        iovecs, else EINVAL; a vector outside the
                        user half is EFAULT;

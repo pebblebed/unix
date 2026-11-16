@@ -1306,7 +1306,11 @@ Implementations:
     buffer; the count is n by the text); write n; lseek 0. Opened
     by minor, ENXIO for another: its open reads the minor through
     the file's vnode word, which file_open_vnode has set, replaces
-    f->ops, and touches no count (read).
+    f->ops, and touches no count (read). /dev/null's ioctl answers
+    this kernel's MEM_GETFRAMES (files/mem.h), the frames free and
+    held by each owner, read with no lock and no word written
+    (arch/x86_64/INVARIANTS.md, "files/memdev.c"), and ENOTTY to any
+    other request; /dev/zero has none.
   console (consdev.c, major 5, minors 0 and 1; its open likewise
     reads the minor through the file's vnode word and the caller's
     controlling terminal, and touches no count): the console's

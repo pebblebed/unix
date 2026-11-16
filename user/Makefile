@@ -13,7 +13,7 @@ UCFLAGS := --target=x86_64-unknown-linux-elf -std=c11 -ffreestanding -fno-builti
 UASFLAGS := --target=x86_64-unknown-linux-elf -c -g
 
 GO_PROGS := bin/t_gohello.elf bin/t_gotimers.elf
-PROGS := bin/init.elf bin/hello.elf bin/t_abi.elf bin/t_musl.elf bin/t_thread.elf bin/t_file.elf bin/t_tty.elf bin/t_job.elf bin/t_poll.elf bin/t_fault.elf bin/t_cow.elf bin/t_exec.elf bin/t_sigret.elf bin/t_region.elf bin/t_link.elf bin/t_mmap.elf bin/t_bss.elf bin/t_bssexec.elf bin/t_evict.elf bin/t_eventfd.elf bin/t_epoll.elf bin/t_random.elf bin/t_grow.elf bin/t_net.elf bin/t_bigro.elf bin/t_bigroexec.elf bin/t_bigmem.elf bin/t_wait.elf bin/t_fusedev.elf bin/t_oom.elf bin/t_range.elf $(GO_PROGS)
+PROGS := bin/init.elf bin/hello.elf bin/t_abi.elf bin/t_musl.elf bin/t_thread.elf bin/t_file.elf bin/t_tty.elf bin/t_job.elf bin/t_poll.elf bin/t_fault.elf bin/t_cow.elf bin/t_exec.elf bin/t_sigret.elf bin/t_region.elf bin/t_link.elf bin/t_mmap.elf bin/t_bss.elf bin/t_bssexec.elf bin/t_evict.elf bin/t_eventfd.elf bin/t_epoll.elf bin/t_random.elf bin/t_grow.elf bin/t_net.elf bin/t_bigro.elf bin/t_bigroexec.elf bin/t_bigmem.elf bin/t_frames.elf bin/t_wait.elf bin/t_fusedev.elf bin/t_oom.elf bin/t_range.elf $(GO_PROGS)
 
 all: $(PROGS) bin/x/ok
 
@@ -35,10 +35,10 @@ MCFLAGS := --target=x86_64-linux-musl -std=c11 -D_GNU_SOURCE -nostdinc -isystem 
 $(MUSL)/lib/libc.a:
 	$(ROOT)/tools/musl-build.sh $(dir $(patsubst %/,%,$(MUSL)))musl $(MUSL)
 
-t_musl.o t_thread.o t_file.o t_tty.o t_job.o t_poll.o t_fault.o t_cow.o t_exec.o t_sigret.o t_region.o t_link.o t_mmap.o t_bss.o t_bssexec.o t_evict.o t_eventfd.o t_epoll.o t_random.o t_grow.o t_net.o t_bigro.o t_bigroexec.o t_bigmem.o t_wait.o t_fusedev.o t_oom.o t_range.o: %.o: %.c $(MUSL)/lib/libc.a
+t_musl.o t_thread.o t_file.o t_tty.o t_job.o t_poll.o t_fault.o t_cow.o t_exec.o t_sigret.o t_region.o t_link.o t_mmap.o t_bss.o t_bssexec.o t_evict.o t_eventfd.o t_epoll.o t_random.o t_grow.o t_net.o t_bigro.o t_bigroexec.o t_bigmem.o t_frames.o t_wait.o t_fusedev.o t_oom.o t_range.o: %.o: %.c $(MUSL)/lib/libc.a
 	$(CC) $(MCFLAGS) -c $< -o $@
 
-bin/t_musl.elf bin/t_thread.elf bin/t_file.elf bin/t_tty.elf bin/t_job.elf bin/t_poll.elf bin/t_fault.elf bin/t_cow.elf bin/t_exec.elf bin/t_sigret.elf bin/t_region.elf bin/t_link.elf bin/t_mmap.elf bin/t_bss.elf bin/t_bssexec.elf bin/t_evict.elf bin/t_eventfd.elf bin/t_epoll.elf bin/t_random.elf bin/t_grow.elf bin/t_net.elf bin/t_bigro.elf bin/t_bigroexec.elf bin/t_bigmem.elf bin/t_wait.elf bin/t_fusedev.elf bin/t_oom.elf bin/t_range.elf: bin/%.elf: %.o
+bin/t_musl.elf bin/t_thread.elf bin/t_file.elf bin/t_tty.elf bin/t_job.elf bin/t_poll.elf bin/t_fault.elf bin/t_cow.elf bin/t_exec.elf bin/t_sigret.elf bin/t_region.elf bin/t_link.elf bin/t_mmap.elf bin/t_bss.elf bin/t_bssexec.elf bin/t_evict.elf bin/t_eventfd.elf bin/t_epoll.elf bin/t_random.elf bin/t_grow.elf bin/t_net.elf bin/t_bigro.elf bin/t_bigroexec.elf bin/t_bigmem.elf bin/t_frames.elf bin/t_wait.elf bin/t_fusedev.elf bin/t_oom.elf bin/t_range.elf: bin/%.elf: %.o
 	@mkdir -p bin
 	$(LD) -static -z separate-code -o $@ $(MUSL)/lib/crt1.o $(MUSL)/lib/crti.o $< \
 	    $(MUSL)/lib/libc.a $(MUSL)/lib/crtn.o

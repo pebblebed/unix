@@ -179,6 +179,27 @@ expect serial "no panic, exception or halt" no_fault
 rm -rf "$out"
 [ -n "${EVICT_ONLY:-}" ] && exit $status
 
+# Frames come back across process lifetimes (PLAN.md, m2): user/
+# t_frames.c's check, eight rounds of fifty processes that exec, map,
+# open a pipe and files and make a thread, all reaped, the count read
+# by /dev/null's MEM_GETFRAMES at a quiet moment after each. The
+# frames only a process holds come back to their level every round,
+# and a round that made no new thread unit moves no frame but the
+# slab's kept ones; the program says which. FRAMES_ONLY=1 runs this
+# case alone.
+echo "case: init=/bin/t_frames_check, frames across process lifetimes"
+fail=0
+settle_max=100; deadline=110
+boot "init=/bin/t_frames_check" "^t: done\|panic:" || fail=1
+settle_max=12; deadline=20
+expect serial "eight rounds, every child as asked" sh -c "! grep -q 'a child failed' '$serial' && grep -q '^t: frames check round 8 ' '$serial'"
+expect serial "the level held" grep -q "^t: frames check level held: " "$serial"
+expect serial "done" grep -q "^t: done$" "$serial"
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+[ -n "${FRAMES_ONLY:-}" ] && exit $status
+
 echo "case: plain boot, 4 cpus"
 fail=0
 boot "" "^init: done" || fail=1

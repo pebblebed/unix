@@ -10,6 +10,10 @@
 #include "files/vfs.h"
 #include "files/mem.h"
 #include "syscall/syscall.h"
+#include "memory_management/page_alloc/frame.h"
+#include "vm/kstack.h"
+#include "threads/thread.h"
+#include "lib/string.h"
 
 static uint64_t null_read(struct file *f, void *buf, uint64_t n)
 {
@@ -35,7 +39,34 @@ static uint64_t mem_lseek(struct file *f, uint64_t off, uint64_t whence)
     return 0;
 }
 
-static const struct file_ops null_ops = { .read = null_read, .write = mem_dev_write, .lseek = mem_lseek };
+/* MEM_GETFRAMES (mem.h): the free count and a census by owner, read
+ * with no lock taken; a word another CPU changes meanwhile is read
+ * before or after its change. */
+static uint64_t null_ioctl(struct file *f, uint64_t req, uint64_t arg, void *buf)
+{
+    (void)f; (void)arg;
+    if (req != MEM_GETFRAMES)
+        return ERR(ENOTTY);
+    uint64_t w[MEM_FRAMES_WORDS] = { __atomic_load_n(&frame_nfree, __ATOMIC_RELAXED) };
+    for (uint64_t i = 0; i < frame_count; i++) {
+        uint64_t o = __atomic_load_n(&frame_table[i].owner, __ATOMIC_RELAXED);
+        if (o >= 1 && o <= 15)
+            w[o]++;
+    }
+    w[16] = __atomic_load_n(&kstack_nfree, __ATOMIC_RELAXED);
+    w[17] = __atomic_load_n(&thread_cache_free, __ATOMIC_RELAXED);
+    w[18] = __atomic_load_n(&thread_live, __ATOMIC_RELAXED);
+    memcpy(buf, w, sizeof w);
+    return 0;
+}
+
+uint64_t mem_ioctl_len(uint64_t req)
+{
+    return req == MEM_GETFRAMES ? MEM_FRAMES_WORDS * 8 : 0;
+}
+
+static const struct file_ops null_ops = { .read = null_read, .write = mem_dev_write, .lseek = mem_lseek,
+                                          .ioctl = null_ioctl };
 static const struct file_ops zero_ops = { .read = zero_read, .write = mem_dev_write, .lseek = mem_lseek };
 
 /* The major's open: the minor picks the table. */

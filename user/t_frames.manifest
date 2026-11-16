@@ -1,0 +1,15 @@
+# Copyright 2026 Pebblebed Management Company, LLC.
+# The measurement's image (PLAN.md, m2): the gate's manifest, which
+# has bin/t_frames and the boot test's link t_frames_check, and these
+# lines. Each link is one workload, booted as init
+# (init=/bin/t_frames_NAME, -m 3G); t_bigro is n1k2's large image,
+# for the workload "big".
+link bin/t_frames_fork bin/t_frames
+link bin/t_frames_exec bin/t_frames
+link bin/t_frames_mmap bin/t_frames
+link bin/t_frames_thread bin/t_frames
+link bin/t_frames_pipe bin/t_frames
+link bin/t_frames_full bin/t_frames
+link bin/t_frames_kill bin/t_frames
+link bin/t_frames_big bin/t_frames
+file bin/t_bigro 755 user/bin/t_bigro.elf

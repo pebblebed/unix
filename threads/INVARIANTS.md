@@ -352,6 +352,17 @@ buffer's and the save area's) are never passed to frame_share, so
 the frame_free of its failure path is the share count's "a frame
 never shared is given up by either" (memory_management/INVARIANTS.md,
 "Share count").
+A unit is never given back. Its frames (KSTACK_PAGES of stack, the
+exec buffer's and the save area's: KSTACK_PAGES + 2) and its record
+and turnstile in the slab stay with it on the cache, so the units in
+being are the most records out at once since boot: live threads and
+zombies the reaper has not yet freed, each holding its place until
+thread_free, so at most THREADS_MAX, and their frames at most
+THREADS_MAX * (KSTACK_PAGES + 2) beside the slab's share
+(arch/x86_64/INVARIANTS.md, "Constants", THREADS_MAX). Measured
+(PLAN.md, m2): rounds of a hundred processes made new units only
+while more records were out at once than before, KSTACK_PAGES + 2
+frames each, and no frame was lost.
 Under x86-TSO too (thread_alloc_tso.lean, `cache_tso`,
 `handed_once_tso`, `cache_ok_tso`): the cache's words are plain
 stores under the lock and the one store outside it is to the link of

@@ -25,6 +25,7 @@
 #include "files/epoll_prims.h"
 #include "files/pipe.h"
 #include "files/netdev.h"
+#include "files/mem.h"
 #include "devices/tty/tty.h"
 #include "scheduler/sleepq.h"
 #include "scheduler/pollwait.h"
@@ -757,10 +758,13 @@ uint64_t sys_select(uint64_t n, bool has_r, bool has_w, bool has_e, bool has_tim
 
 /* The bytes a request moves through the scratch area, for the
  * dispatcher's copies: the terminal's requests (devices/tty/tty.h),
- * the frame descriptor's (files/netdev.h), 0 for every other. */
+ * the frame descriptor's (files/netdev.h), /dev/null's (files/mem.h),
+ * 0 for every other. */
 uint64_t sys_ioctl_len(uint64_t req)
 {
     uint64_t n = tty_ioctl_len(req);
+    if (n == 0)
+        n = mem_ioctl_len(req);
     return n != 0 ? n : netdev_ioctl_len(req);
 }
 

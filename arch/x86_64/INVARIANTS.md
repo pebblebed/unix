@@ -1520,6 +1520,20 @@ establishes is taken as an axiom by everything that runs after it.
     mounted and 2 starts a kernel thread that sends one request.
     fuse_selftest runs the interface against a kernel thread at
     boot and panics on a wrong answer.
+  files/memdev.c's null_ioctl, MEM_GETFRAMES (files/mem.h; PLAN.md,
+    m2): /dev/null's own request, ENOTTY for any other. It writes
+    MEM_FRAMES_WORDS words to the scratch area the dispatcher sized
+    by sys_ioctl_len (files/calls.c, which asks mem_ioctl_len after
+    the terminal's): frame_nfree; for each owner tag 1 to 15 the
+    entries of the frame table whose owner word reads it; then
+    kstack_nfree, thread_cache_free and thread_live; each a relaxed
+    atomic load of an aligned word. It writes no kernel word and
+    takes no lock: one pass of frame_count steps, preemptible, so no
+    section or masked stretch grows with it. A word another CPU
+    changes during the pass is read before or after the change, so
+    the census is the table at one instant only while no CPU
+    allocates or frees; its reader (user/t_frames.c) takes two reads
+    that agree after the reaper's period.
   arch/x86_64/hal/user.c's syscall_glue counts thread.sys_serial up
     before each dispatch, the thread's own word: a call in progress
     is named by it, and a restarted call is a new one.

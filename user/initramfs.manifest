@@ -30,6 +30,8 @@ file bin/t_grow 755 user/bin/t_grow.elf
 file bin/t_net 755 user/bin/t_net.elf
 file bin/t_fusedev 755 user/bin/t_fusedev.elf
 file bin/t_link 755 user/bin/t_link.elf
+file bin/t_frames 755 user/bin/t_frames.elf
+link bin/t_frames_check bin/t_frames
 file bin/t_gohello 755 user/bin/t_gohello.elf
 file bin/t_gotimers 755 user/bin/t_gotimers.elf
 file bin/t_wait 755 user/bin/t_wait.elf
