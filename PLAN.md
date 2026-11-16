@@ -10175,6 +10175,81 @@ alone (237 pcs in four windows, a closer a pc, 22 stores by hand).
 Gate on the tree it was done on: make with no warning and every
 "matches" line, test/boot PASS, test/diff PASS.
 (e2, smaller model; cut 2026-11-16 on e1's finding; taken, 2026-11-16)
+e2 done, 2026-11-16 (commit 0a33f4b, "epoll: the recorded generation
+never goes back; no lost wakeup for every slot (e2)"). The change
+(files/epoll.lean, three instructions; epoll.c emitted again, its
+"matches" line): a report records its probe's generation only if it
+is newer than the one recorded (`if (g < pgen)` around the exchange
+of `sgen`; e1's mend as named), and an ADD records 0 before the slot
+is in use. The second is what "never exceeds the file's" needs: a
+slot reused for another file kept the old file's generation, which
+can pass the new file's, and with the first change alone it would
+then never be recorded over (the slot reported at every scan until
+the new file's generation passed it). Not chosen: the trigger rule
+"newer than recorded" for "other than recorded", which would also
+drop a stale probe's second report of an event already reported;
+it is a change to report_sound's statement and not needed for the
+theorem. That second report stays, and records nothing.
+Schedules run (files/epoll_sim.py, `python3 files/epoll_sim.py`, 30
+s). Directed, each passing the whole `wakeup` and a new check `mono`
+(a slot in use: its recorded generation at most its file's; no step
+that finds it in use and leaves it so lowers it) on the program,
+each failing on e1's (`older`, the record's test made always true):
+`stale_gen` (e1's; fails mono, and wakeup without mono), `mod_race`
+(a MOD re-arms between another CPU's report and a stale probe's
+look: fails mono only; the older record leads to a duplicate
+report, not a block), `lt_to_et` (a level-triggered slot made
+edge-triggered by MOD while a waiter holds a probe: mono, wakeup),
+`del_add` (a DEL and an ADD of the same descriptor and file between
+a probe and its look: mono, wakeup). Random: n1d's 300 runs of 6000
+steps, one to four CPUs; and 300 runs each with two and with three
+waiters on one epoll beside a CPU for the rest of the kernel,
+registrations edge-triggered at 85 in 100 (852 and 626 edge
+reports, 821 and 598 records checked monotone); `level` and `quiet`
+still fail wakeup (38 and 46 of 300). Finding, not of generations
+and not mended (`fresh_clear`, and a new check `fresh`, counted in
+the random runs: 1 and 3 times): a scan's probe of descriptor d,
+then a close of d, an open naming d anew and an ADD of d with the
+same events: the ADD finds the stale slot, clears it and reuses
+it; the scan's second look sees a slot in use for d with its events
+and a serial not its probe's, takes it for stale and clears it. The
+ADD returned 0 and its registration is gone (Linux keeps it). The
+mend, a program change: the first look reads the serial too and the
+second compares it, a stale clear only of the serial the first look
+saw. `stale_only` is true as stated (the probe's serial differs);
+`no_lost_wakeup_all` is too (the slot is not in use). Proved
+(files/epoll_wake.lean over epoll_wake_step.lean's `J`, with two new
+clauses: `gz`, a probe's generation is its file's still or the
+waiter's `Dw`; `sg`, a slot in use records a generation at most its
+file's; axioms propext, Classical.choice, Quot.sound):
+`no_lost_wakeup_all`, for every slot: a waiter blocked (pcs 218 to
+228) with `pseq` still its `sq` has no slot of its epoll in use,
+naming its file, ready, and level-triggered, armed, or at a
+recorded generation other than its file's, unless some CPU `OweP`:
+the simulator's whole `wakeup`, at every pc of the block; `sgen_le`,
+`sgen_mono` (no step lowers a slot in use's recorded generation;
+ADD's 0 is to a slot not in use); `no_lost_wakeup_all_tso`,
+`sgen_le_tso`; e1's `no_lost_wakeup` (`RepLA`, level or armed),
+`owe_paid`, `no_lost_wakeup_tso` kept, the first now a case. The
+hypotheses are e1's, by name, and one more: a file's generation is
+only counted up (a 64-bit word that does not wrap; the four real
+ones, pipe_alloc.c's, eventfd_alloc.c's, consdev.c's, netdev's, are
+such). epoll_inv.lean re-proved over the new listing (pcs shifted;
+255 s), its header no longer saying the wakeup is not proved.
+Build: epoll_wake_step 70 s on two threads (four windows, 1.5 GB at
+most; one case's generic closer cost 240 s and 5 GB until a
+targeted one was put first, HACKING.md, traps). The judge:
+user/t_epoll.c gains three lines (two threads on one epoll, an
+eventfd and a pipe edge-triggered, 200 rounds of one to three
+events, the next only once all are taken: all written is taken;
+no round waits a second; each registration reported at least once
+a round; both waiters return when told to stop), 154 lines agreeing
+with the reference kernel on three runs of three. Outside the row's files, one edit:
+Guarantees.lean's "No lost wakeups" row cites no_lost_wakeup_all,
+its pcs shifted (218 to 228). Left: `edge` (one report an event on
+one CPU), still the simulator's alone; fresh_clear's mend. Gate on
+the tree it was done on: make with no warning and every "matches"
+line, test/boot PASS, test/diff PASS three times.
 (q1, smaller model) n1i's owed: the virtqueue's x86-TSO theorem
 joined to the contract device's invariant; VIRTQ_SECTION_MAX a
 theorem.
