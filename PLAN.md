@@ -8469,6 +8469,7 @@ callout runs within two passes; X12a's (4), a cancel's wait ends.
 t1 taken, 2026-11-16
 (r1, smaller model) n1g's cost: the generator's block computed
 outside its lock, RANDOM_SECTION_MAX back under the other sections.
+r1 taken, 2026-11-16
 (b1, smaller model) n1h's finding: smp_start waits for each CPU's
 own word, not for a fixed time.
 (v7d, smaller model) a regression test for v7b's panic: a test
