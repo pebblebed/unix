@@ -16889,6 +16889,27 @@ programs of 33 agree; the 33rd, t_bigroexec, is the reference
 kernel's own failure on that tree ("linux printed nothing"), which
 1b964bf mends on main. The rebase brought in no file these modules
 import; lean-roots and the two scripts' checks run again after it.
+G8s's answer, relayed 2026-11-16: yes to the release by `ch` and to
+P3's 0 (its adaptive_chain_asleep returns 0; it keeps an upper
+bound, the value indexing a table), and `ch = 0` at the walk's
+start suits the C too. ONE STRAND THE 0 DOES NOT CUT, to expect in
+the port of lendlock_lends: lent_queued's refusal at 0 needs "o
+enrolled on l2 since W4 gives chain(l) < tchain[o]", the order of
+the thread read (the old l2Above layer), at that one pc. Safety
+and the order of acquisition do not need it; the cover does. Do
+not widen lent_queued's window to hide it. For the generator: the
+modelled words are `cls` (the lock's, {i}->cls) and `tchain` (the
+thread's, the C's ts_chain); `gets` and `puts` are the test's and
+must not print; `kc`, `cs`, `oc`, `sc`, `mc` are locals of the
+primitives' bodies, inside calls, and print nothing. adaptive.lean
+is untouched: P2 is the body of the existing `b =
+adaptive_chain(l)` call, and acquire_text and release_text are
+proved of the twin. Of the names G8s lists, re-proved of lendlock2
+so far, under the same names in Concurrency.LendLock2:
+mutual_exclusion, chain_exclusive, lock_order, two_chains (with
+the ascent in it: there is no separate two_chains_ascend); every
+other name on its list is still of lendlock.lean only, and there
+is no lendlock2_all yet.
 FOR THE SWITCH (G8s): nothing to import yet. The generator's line
 should name lendlock2's twins of lendlock_all and lendlock_abs_step
 when they exist, and the listing printed is lendlock2.lean's lock,
