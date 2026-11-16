@@ -8429,8 +8429,8 @@ walk_names and
 walk_arrives with links. Judge: none (a proof of F4d's answers).
 F4f (smaller model; resolve.lean, vncall.lean, opencall.lean,
 cwdcall.lean, emitted and proved; vfs.c's file_for_vnode, calls.c,
-proc/exec.c trusted; waits on F4d): (d) above. Judge: everything;
-t_link joins test/diff's list, test/link/ goes.
+proc/exec.c trusted; waits on F4d; taken, 2026-11-16): (d) above.
+Judge: everything; t_link joins test/diff's list, test/link/ goes.
 Questions for the owner. (1) The limit: SYMLINK_MAX = 40, Linux's
 MAXSYMLINKS, the reference kernel's answer at 40 and 41
 (recommended: it is the one value the judge agrees with). (2) Links
