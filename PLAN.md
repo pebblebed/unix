@@ -12791,6 +12791,12 @@ Gate, whole, on 2f7e56b's tree: make (no warning, 77 "matches",
 `fd.c matches fdg.lean`), test/boot/run.sh PASS, test/diff/run.sh
 PASS at its first run (34 programs, t_grow 38 lines, t_bigroexec
 agreed here).
+After two rebases (u1b3's, p2's, G8t's and the tmpfs's grains in;
+overlapping Guarantees.lean, the docs and test/diff's list): lake
+build Guarantees, the lean-roots check, make NOCHECK=1, the boot and
+the differential tests (PASS, PASS) and then t_grow alone (PASS).
+The commits: edb4935 (the heading), d7bbc45 (the work), f5290b2 and
+this line (PLAN).
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
