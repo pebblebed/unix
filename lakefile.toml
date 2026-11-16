@@ -536,6 +536,11 @@ roots = [
   "vm.space_tso",
   "vm.space_walk_tso",
   "vm.space_evict",
+  "vm.space_switch",
+  "vm.space_switch_inv",
+  "vm.space_switch_mem",
+  "vm.space_switch_step",
+  "vm.space_switch_thm",
   "vm.tlb",
 ]
 

@@ -12,7 +12,11 @@
 # (kva_region_count.lean) and the pool (kva_region_pool.lean) are
 # proof-only and nothing emitted imports
 # them, so they are named in the lake build lines; the eviction's
-# protocol (space_evict.lean, of trusted C) likewise
+# protocol (space_evict.lean, of trusted C) likewise, and the switch,
+# the handler, the eviction and the put as programs
+# (space_switch.lean with space_switch_inv, _mem and _step, and
+# space_switch_thm, which imports them and is named in the lake build
+# line: models, nothing emitted from them yet; PLAN.md, v7c)
 # (HACKING.md, "Build times").
 ROOT := ..
 include $(ROOT)/mk/flags.mk
@@ -41,10 +45,10 @@ $(KGEN): kva.lean kva_tso.lean kva_walk_tso.lean kva_gen.lean tlb.lean $(ROOT)/m
 kva.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@
 
-$(SGEN): space.lean $(wildcard space_step*.lean) space_sim.lean space_tso.lean space_walk_tso.lean space_evict.lean space_prot.lean space_gen.lean tlb.lean cow.lean cow_inv.lean \
+$(SGEN): space.lean $(wildcard space_step*.lean) space_sim.lean space_tso.lean space_walk_tso.lean space_evict.lean $(wildcard space_switch*.lean) space_prot.lean space_gen.lean tlb.lean cow.lean cow_inv.lean \
          cow_lem.lean cow_step.lean cow_thm.lean cow_tso.lean cow_ref.lean cow_ref_tlb.lean cow_ref_tso.lean cow_tlb.lean \
          $(ROOT)/memory_management/page_alloc/share.lean $(ROOT)/model/DRF.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build space_gen vm.space_tso vm.space_walk_tso vm.space_evict vm.cow_tso vm.cow_ref vm.cow_ref_tlb vm.cow_ref_tso vm.cow_tlb
+	cd $(ROOT) && $(LAKE) build space_gen vm.space_tso vm.space_walk_tso vm.space_evict vm.space_switch_thm vm.cow_tso vm.cow_ref vm.cow_ref_tlb vm.cow_ref_tso vm.cow_tlb
 
 space_vm.c: $(SGEN)
 	$(SGEN) > $@.tmp && mv $@.tmp $@

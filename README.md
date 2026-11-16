@@ -1301,7 +1301,25 @@ Map of the source tree:
                          (unmasked_refuted, unmasked_owes).
                          space_switch, space_put, space_evict and the
                          handler are trusted C; the proof over them is
-                         v7c, not taken
+                         v7c, taken 2026-11-16 (its simulator below)
+      space_switch.lean  the switch, the eviction's handler, the
+                         eviction and the last put as programs, an
+                         instruction a step, each CPU a thread level
+                         and a stub (PLAN.md, v7c): models, nothing
+                         emitted yet. space_switch_inv.lean has the
+                         interrupt discipline and the invariant,
+                         space_switch_mem.lean the frames and the
+                         eighteen stores, space_switch_step.lean the
+                         step theorem, space_switch_thm.lean what
+                         follows: evicted (when the eviction returns
+                         no CPU is in the mask, has the root or the
+                         record, or is in a switch to or from the
+                         space), mask_empty, check_dead
+      space_evict_sim.py the switch, the put, the eviction and the
+                         handler on executions, an instruction a step
+                         and each CPU a thread level and a stub
+                         (PLAN.md, v7c): the mask on, no check fails;
+                         off, the panic and the write after the free
       space.c            address spaces as objects: a root with the
                          kernel half copied in, made (the machine's
                          create), and the two frees the emitted

@@ -9704,6 +9704,210 @@ reach), then onto tlb.lean's `join`, `load` and `destroy`. The
 callers' proviso as a statement of proc's exit and exec: a thread's
 space cleared at its put (LEFT (ii)), and no switch to a space
 after its last reference is dropped.
+v7c, STEP 1 DONE, 2026-11-16: the reading and the simulator. No C
+and no Lean changed. What is in: this paragraph and
+vm/space_evict_sim.py. What is next: step 2, below ("NEXT").
+THE WORDS, every reader and writer, in C (no assembly names any of
+them: there is no CCB offset for ccb.space, and a context switch
+loads no root).
+  S->cpus, a space's mask (vm/space.h).
+    W  space_switch (hal/mmu.c): the locked OR of this CPU's bit
+       into the target's mask, the locked AND out of the old one's,
+       both inside the mask of interrupts since 2a61181. A bit is
+       written by its own CPU alone.
+    W  space_create (vm/space.c): zero, before the object is seen.
+    R  space_evict (vm/space.c): one acquire load, the cross-call's
+       set. Assumes no join of S after it (the callers' proviso).
+    R  space_destroy_check (vm/space_prims.h), under S's lock: the
+       panic unless zero. Assumes the eviction has returned.
+    R  the flushes: the emitted two (vm/space_vm.c, the batch and
+       the narrowing) and three by hand (vm/space.c: space_fault,
+       unmap_shared_run, fork_page), each after the fence and under
+       S's lock. Assume the OR is visible before the root load.
+    R  boot: the selftest's asserts and a printk (boot/start.c),
+       preemption off; the widened test kernel's assert (v7d).
+  kernel_cpus. W: the switch's other locked OR, never cleared. R:
+    kva.c's flush set and the boot exercises' cross-calls.
+  ccb.space, a CPU's current-space word (scheduler/ccb.h).
+    W  space_switch's one store, by its own CPU, masked. Zero until
+       the CPU's first switch (the boot's, masked).
+    R  space_switch, the old space: masked.
+    R  XCALL_SPACE_LEAVE's handler (xcall_handlers.c): in the stub
+       and in a waiting initiator's poll, masked; in xcall_run_self,
+       the initiator's own CPU, preemption off and interrupts on.
+    R  user_return_prepare (hal/user.c), masked, and uaccess_enter,
+       preemption off and interrupts on: each compares it with
+       t->space and switches if they differ. The compare is outside
+       the switch's mask; the switch reads the word again inside.
+    R  tlb_flush_local_nonglobal (hal/mmu.c): ccb.space->root into
+       CR3, no mask. It has no caller. Called with interrupts on it
+       could load the root of a space evicted and freed between its
+       read and its load, with no bit in any mask: to go at the
+       switch-over, or to be masked (said to the coordinating
+       session; not this step's edit).
+    R  boot: the two selftests' `was`, preemption off.
+  CR3. W: space_switch (and the callerless flush above). R: the
+    trap dump and a selftest.
+THE CALLERS, and what each assumes.
+  space_switch(T): the boot CPU's and each AP's first, masked, to
+    the kernel space; user_return_prepare (masked) and
+    uaccess_enter (interrupts on), to the current thread's space,
+    which the thread's group holds a reference to; the handler, to
+    the kernel space, from the three places above; the two boot
+    selftests, to a space of their own and back, preemption off.
+    All assume the CPU does not change under the call and that T
+    exists until the next switch away.
+  space_put(S): proc_thread_exit's last thread (proc.c), exec's old
+    space after t->space has the new one (exec.c), and five puts of
+    a space no CPU ever loaded (exec's and clone's failures, the
+    fork's own). Each assumes it holds a reference and, if it is
+    the last, v7b's proviso.
+  space_evict(S): space_put, and the boot's ring-3 selftest after
+    its two threads are counted out. space_destroy(S): those two
+    and the selftests of a space only their CPU loaded.
+THE SIMULATOR, vm/space_evict_sim.py (its head has the words, the
+instructions and the modes). The grain is the instruction to be
+emitted: the switch's eight, the handler's read and compare, the
+eviction's read, pushes, own leave and masked poll, the put's count
+and the destroy's check, each CPU a thread level and an interrupt
+level under recipe 12's discipline, the cross-call as xcall2.lean's
+theorems leave it (a target owes a run from its push to its
+acknowledgement). Run: `python3 -B vm/space_evict_sim.py all 2000`,
+8 minutes, PASS:
+  mask on    every state of two CPUs and two user spaces within
+             five harness steps a CPU (1,191,241 states) and 6000
+             random runs on 2, 3 and 4 CPUs (8160 evictions
+             returned): no check fails. The checks are the panic,
+             a touch of a freed space, space_evict.lean's `evicted`,
+             `CpuOK` wherever a CPU is interruptible, `PhaseOK`
+             while an eviction is out, and the count.
+  mask off   the same search (1,254,445 states) reaches the panic
+             216 times and the write after the free 48; a random
+             run on three CPUs fails too.
+  directed   v7b's two windows and v7's (the handler after the root
+             load; after the store; after the OR; and one more,
+             after the read of ccb.space and before the OR), each
+             forced by hand: the panic for the first two, the AND
+             into the freed space for the last two; with the mask
+             on the stub's start is refused at each, and with the
+             stub after the switch the space is freed cleanly.
+  late       t->space kept at the exit (v7e's hazard): a freed
+             space is touched; the proviso is needed with the mask
+             on, as v7b's line says.
+WHAT THE EXECUTIONS SAID that the reading had not.
+(a) Every failure of the mask-off search has its interrupted switch
+    called from the copy or the return to ring 3 (264 of 264). None
+    is the initiator's own handler's: v7b's sentence that
+    xcall_run_self "has the same windows against another CPU's
+    eviction" names windows that are open and that nothing falls
+    through. A handler's switch is away from the space its own
+    eviction names, and a space has one eviction; another CPU's
+    eviction is of another space, which this CPU's record is not.
+    The mask is still what makes it a property of the switch.
+(b) A switch stops having to do with its old space at the AND, not
+    at the unmask: a first form of the `evicted` check, which
+    counted a CPU as in a switch from S up to its intr_set, failed
+    at five harness steps (an eviction that read the mask after the
+    AND returns at once, the switching CPU not a member). The
+    invariant of step 2 is by pc and ends "from S" at the AND.
+(c) The two compares outside the mask (uaccess_enter's and the
+    handler's own read on the initiator's CPU) are harmless as
+    they stand: a stub between the compare and the switch can only
+    have moved the CPU to the kernel space, and the switch reads
+    ccb.space again inside the mask.
+v7c, STEP 2 DONE, 2026-11-16: the programs, their invariant and
+step theorem, as models. Nothing is emitted and no C changed: the
+kernel's switch, put, eviction and handler are the hand-written
+ones still, their axiom lines as they were.
+WHAT IS IN (five modules, roots of the vm lib, on vm/Makefile's
+space_gen line; 2411 lines; about 70 s to build on two threads, of
+which the step theorem is 51 and the eighteen stores 14).
+  vm/space_switch.lean       `switchOn` (space_switch), `leaveOn`
+    (the handler), `evict`, `put`, and the test: 119 instructions,
+    `prog_eq`. n + n agents, a thread level and a stub a CPU.
+  vm/space_switch_inv.lean   the discipline (`Allowed`, `IReach`,
+    `masked`: pcs 28 to 36 and 66 to 74) and `Inv`: a CPU's column
+    by pc (`Out`, `SwAt`: space_evict.lean's CpuOK), the eviction
+    by pc (`Ev`: its PhaseOK), what a target owes (`Owes`), whose a
+    space's thread is (`Holds`).
+  vm/space_switch_mem.lean   the frames, the closers, and the
+    eighteen instructions that write memory, a theorem each.
+  vm/space_switch_step.lean  `inv_step`, `IReach.inv`.
+  vm/space_switch_thm.lean   `evicted`: when thread level r's
+    eviction of S has returned, no bit of S's mask is set, no CPU
+    has S as CR3 or ccb.space, and neither level of any CPU is in a
+    switch to or from S; `mask_empty`; `check_dead`: no agent is
+    ever at the destroy's panic. Axioms propext, Classical.choice
+    (omega's), Quot.sound. Any number of CPUs up to MAX_CPUS.
+WHAT CHANGED FROM THE CUT, and why.
+(a) Not a simulation onto space_evict.lean's machine. That
+    machine's handler is one step and its eviction reads the mask
+    in one; the program's handler is fourteen instructions that
+    every other CPU interleaves with, and its read is a cell at a
+    time, so a member whose bit was read as zero would have to be
+    acknowledged in the machine while it stands inside an
+    unrelated switch, which the machine's masked `handle` refuses.
+    `evicted`'s statement is proved of the program directly, with
+    the machine's two clauses as the invariant by pc. The machine
+    stays as the protocol's short statement and its two unmasked
+    schedules.
+(b) The count is a `choose`. No proof here reads refs: what the
+    eviction needs of its caller is that the space's thread is the
+    caller's and runs nowhere again, which the test states as a
+    token (`own[X]`, taken by a compare-and-swap, never given back
+    by an exit). So space_put's "the last reference" is still the
+    callers' to keep, and trusted where proc/ keeps it.
+(c) One thread a space. A thread that moves leaves its lazy root on
+    every CPU it ran on, which is the eviction's whole work; a
+    space's several threads are several tokens and a count: owed.
+(d) The waiting initiator's poll is not a statement of the model:
+    a handler run masked at thread level inside the wait is, to
+    these words, the stub running while the thread level stands at
+    the wait's unmasked pcs.
+PROVED, in one sentence: on every run of the program in which a
+stub starts only outside the switch's masked stretch, the set of
+CPUs with a space loaded, joined or recorded is empty when its
+eviction returns, and the destroy's check does not panic.
+STILL TRUSTED OR ASSUMED: that the kernel's C is this text (it is
+hand-written until step 4); the cross-call as its interface (`owe`:
+set at a push, cleared by the target after the handler, the
+initiator returning with none set), which is what xcall2.lean's
+run_owed, push_fresh and wait_covers say of the emitted xcall.c,
+the two programs not joined; the callers' proviso as the token;
+sequential consistency; that an interrupt is the discipline; the
+CR3 write and intr_disable/intr_set as the primitives say.
+OWED, each its own piece: (i) the mask-off program reaching the
+panic as a schedule of this text (the loops to MAX_CPUS make it
+tens of thousands of steps; the program as a function of the
+stride, and the schedule at stride 2, is the way; today the bite
+is space_evict.lean's two theorems and the simulator's `mutant`
+and `directed`); (ii) "for ever after the destroy" (the ghost
+`gone` is in the program, no clause reads it yet); (iii) x86-TSO
+(ccb.space is the one plain store another level reads, its own
+CPU's: model/TSOIrq.lean's shape); (iv) the join with xcall2's
+program; (v) several threads a space and the count.
+GATE (steps 1 and 2, on 842a574 with the two commits): make, no
+warning, 75 "matches" lines, no emitted C changed; test/boot PASS
+(the widened case among them); test/diff PASS. A first make on the
+session's first tree was stopped two thirds through when main had
+moved thirty-one commits, and the gate run whole on the rebased
+tree. After the rebase before the push (C incoming, none of this
+grain's): the five modules built by name.
+NEXT. Step 3, vm/space.lean's edit (not begun; the owner's word of
+2026-11-16 covers it): the test's second CPU that loads a space it
+does not own, and the eviction before the destroy, so that
+`destroy_step`'s precondition is `mask_empty` at the eviction's
+return. It renumbers space.lean's 136 pcs and every module under it
+(space_step_a to _f, space_sim, space_tso, space_walk_tso, cow*):
+say so to the coordinating session before it lands, and measure.
+Step 4, the switch-over: a `*_gen.lean` printing `switchOn` as
+space_switch (hal/mmu.c's; `me = this_ccb()` and `bit` under call
+texts, kernel_cpus's OR the `join_kernel` primitive), `leaveOn` as
+a function xcall_handlers.c's case calls, `evict` and `put` in
+vm/space.c's place; v7d's two flags then go into the emitted text
+(the widened kernel must keep passing, `make widen-bites` keep
+failing); the masked stretch is the switch's ten instructions, a
+straight line, for INTR_OFF_MAX's table (hal/intr_off_max.lean).
 (v6b, smaller model; the owner's ruling (2), after v6a; taken,
 2026-11-15) The wiring,
 as v6a's "What the next grain needs" has it: the two instances made

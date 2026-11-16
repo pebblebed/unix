@@ -574,7 +574,14 @@ eviction returns no CPU is in S's set, has S's root or record, or is
 in a switch to or from S; `unmasked_refuted`, `unmasked_owes`: the
 two schedules of the unmasked switch); that the trusted C is that
 protocol, and the callers' proviso, are axiom lines
-(arch/x86_64/INVARIANTS.md, "vm/space.c"). A space is counted
+(arch/x86_64/INVARIANTS.md, "vm/space.c"). Proved again of the
+pieces as programs, an instruction a step and each CPU a thread
+level and an interrupt level, the mask's read a bit at a time and
+the handler interleaved with every other CPU (space_switch.lean and
+the modules beside it; space_switch_thm.lean, `evicted`,
+`mask_empty`, `check_dead`): models of the C until that text is
+emitted (PLAN.md, v7c), with the cross-call as its interface and
+the callers' proviso as one thread a space. A space is counted
 (space_get, space_put: proc/INVARIANTS.md's references), the last put
 evicting and destroying; space_fork shares a user half with a new
 space copy-on-write ("Copy-on-write", below).

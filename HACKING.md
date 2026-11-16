@@ -294,7 +294,13 @@ What builds what
                                 tlb.lean, so the TLB machine is checked too)
                                 and the proof-only kva_tso.lean and
                                 space_tso.lean (named in its lake build
-                                lines), and kva_region.lean (with
+                                lines), and the proof-only
+                                space_evict.lean and
+                                space_switch_thm.lean (which imports
+                                space_switch.lean, _inv, _mem and
+                                _step: the switch and the eviction as
+                                programs, models that emit nothing;
+                                named likewise), and kva_region.lean (with
                                 kva_region_list, kva_region_inv,
                                 kva_region_step and the proof-only
                                 kva_region_tso, kva_region_count and
@@ -2566,6 +2572,11 @@ Lean
   line "200 runs: 0 failed; counts {...}"; with a mutation
   (`noswitch`, `nocopy`, `late`: one forced save dropped or
   misplaced) it must fail, and does within seconds.
+  vm/space_evict_sim.py is the address-space switch's and the
+  eviction's (PLAN.md, v7c), about 8 minutes for `all 2000`, last
+  line PASS: every state of two CPUs within five harness steps,
+  random runs on four, v7b's schedules by hand, and the mask-off
+  program, which must reach the panic and the write after the free.
   memory_management/slab_alloc/slab_sim.py is the slab's, about 16 s,
   last line "slab_sim: 60 runs of 40000 steps, the invariant held";
   one run in ten is a crowd (eight CPUs, 1024-byte objects, holders
