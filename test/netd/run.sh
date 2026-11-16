@@ -150,6 +150,7 @@ EOF
     echo "nc nc 10.0.2.2 $under_line_port"
     [ $ref = 1 ] || echo "nc-overlay nc $host_ip $host_line_port"
 } > "$b/etc/probes"
+echo "the netd judge" > "$b/etc/motd"
 mkdir -p "$b/www"
 echo "$page" > "$b/www/index.txt"
 
@@ -167,6 +168,9 @@ init=/bin/ninit
     echo "chr  dev/net0 600 10 0"
     echo "chr  dev/netsock 600 10 230"
     echo "dir  etc 755"
+    # This kernel's boot selftest reads /etc/motd and panics without it
+    # (PLAN.md, n2a's finding outside its grain).
+    echo "file etc/motd 644 $b/etc/motd"
     echo "dir  etc/netd 755"
     for f in netd.conf nebula.yml ca.crt guest.crt guest.key probes; do
         echo "file etc/netd/$f 600 $b/etc/$f"
