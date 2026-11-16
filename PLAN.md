@@ -8531,7 +8531,7 @@ owners'): concurrency/INVARIANTS.md, Definitions, "Adaptive lock: ...
 Blocking lends the waiter's effective priority to the holder", while the
 kernel's lock lends nothing since G8r ("Priority is lent" says so). Also
 outside INVARIANTS.md, not mine: time/ccb.h's comment "by deadline"
-(X12c's (5)).
+(X12c's (5)). Commit: 5965896.
 X12 (not started; the owner's "batching as a responsiveness
 improvement", for real-time applications). Each masked loop does a
 fixed amount and leaves the rest: the pass's drain takes at most a
