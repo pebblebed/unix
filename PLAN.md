@@ -8442,6 +8442,39 @@ wanted. (3) The longest target: PATH_MAX_KERNEL - 1 (255) where
 Linux allows 4095, refused by mkinitrd.py (recommended: one path
 buffer's bound throughout; syscall/ABI.md says it).
 Commits: ee0670e and dfa1adc (the judge), 6909364 (this survey).
+THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
+credits into this account. If you have confidence we can make
+progress, do not hesitate to ride the subagents hard, spin up more,
+and/or use Fable as needed." The limit of six smaller-model sessions
+and two or three larger is lifted where the work is ready and its
+files are nobody else's. Cut on it, each from something a done grain
+left owed (its paragraph named), none inventing a design:
+(G8b, larger model) lendlock.lean's lists and the rest of its `Inv`:
+G8a's (i) and (ii).
+(g5, larger model) cut before: "(g5, LARGER model; any time, not
+blocking)", a frame's bytes in the copy-on-write model.
+(n1f, smaller model) the Go hello-world and timers probes in the
+gate; go is in the environment's image already and fetches the
+pinned toolchain from the module proxy (HACKING.md), so no change
+to the environment is needed.
+(e1, smaller model) n1d's owed theorem: no lost wakeup for an epoll
+waiter.
+(q1, smaller model) n1i's owed: the virtqueue's x86-TSO theorem
+joined to the contract device's invariant; VIRTQ_SECTION_MAX a
+theorem.
+(t1, smaller model) X12c's owed: the callout pass ends, and a due
+callout runs within two passes; X12a's (4), a cancel's wait ends.
+(r1, smaller model) n1g's cost: the generator's block computed
+outside its lock, RANDOM_SECTION_MAX back under the other sections.
+(b1, smaller model) n1h's finding: smp_start waits for each CPU's
+own word, not for a fixed time.
+(v7d, smaller model) a regression test for v7b's panic: a test
+build with the switch's window widened, in the boot test.
+(v7e, smaller model; HELD: prepared and written up, not pushed
+until the owner says) v7b's LEFT (ii): an exiting thread's
+t->space cleared at its put.
+(d1, smaller model) README.md's tree and status brought up to what
+landed on 2026-11-15 and 2026-11-16.
 X12 (not started; the owner's "batching as a responsiveness
 improvement", for real-time applications). Each masked loop does a
 fixed amount and leaves the rest: the pass's drain takes at most a
