@@ -1,8 +1,8 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Trusted: the generator's glue (random/INVARIANTS.md; an axiom line in
  * arch/x86_64/INVARIANTS.md for the seed's hardware). The generator
- * itself, chacha20_block, random_take, random_reseed and random_blocks,
- * is emitted from random/chacha.lean and random/drbg.lean. Here:
+ * itself, chacha20_block, random_request and random_reseed, is
+ * emitted from random/chacha.lean and random/drbg.lean. Here:
  * the choice of source at boot (RDSEED, else RDRAND, else the time
  * stamp counter with a warning), the seed's eight words, a request of
  * n bytes as the emitted functions make it, the byte copy out, and the
@@ -90,18 +90,19 @@ void random_init(void)
                random_src == SRC_RDSEED ? "RDSEED" : "RDRAND");
 }
 
-/* One request: the key in force taken under the lock (and the key
- * replaced), the blocks made from it outside, the first n bytes
- * copied (x86 stores a word little-endian, RFC 8439's serialization),
- * the words wiped; a reseed when the count says so. */
+/* One request: the emitted random_request (the key in force and a
+ * request number taken under the lock, the rekey block outside it,
+ * the key replaced under the lock, the output blocks outside it), the
+ * first n bytes copied (x86 stores a word little-endian, RFC 8439's
+ * serialization), the words wiped; a reseed when the count says so.
+ * q is the request number, which is no secret, and is not wiped. */
 void random_bytes(uint8_t *buf, uint64_t n)
 {
-    uint32_t k[8];
     uint32_t out[16 * RANDOM_REQUEST_BLOCKS];
+    uint32_t q[3];
     if (n > RANDOM_REQUEST_MAX)
         panic("random_bytes: %lu bytes", n);
-    uint32_t due = random_take(k);
-    random_blocks(k, out, (uint32_t)((n + 63) / 64));
+    uint32_t due = random_request(out, (uint32_t)((n + 63) / 64), q);
     const uint8_t *src = (const uint8_t *)out;
     for (uint64_t i = 0; i < n; i++)
         buf[i] = src[i];

@@ -2816,6 +2816,23 @@ Lean
   program; the families' simulators, whose checks are ranges of
   pcs, are the place to look for what a clause means, not what to
   copy for a joined program.
+- A printer that spells an operator in infix without parentheses is
+  right only while the operator is never nested. random_gen.lean
+  printed `ge` bare while it was only ever a whole right-hand side;
+  the request number's carry, a `ge` under a `+`, came out
+  `hi + lo >= 0xffffffffu`, which C reads as `(hi + lo) >= ...`
+  (2026-11-16, r1; seen reading the emitted C, which no theorem
+  reads). Parenthesise what a printer spells in infix, and read the
+  emitted C of every new expression shape.
+- Emitted C run on host threads (random/random_smp.c, the generator
+  under a stand-in of the core lock) must yield in its spin: a host
+  thread holding the next ticket can be descheduled, which a CPU with
+  preemption off cannot be, and eight threads on four cores spun for
+  ten minutes over a run that, yielding, takes a second. Count the
+  case the protocol is for (there, a take landing between another
+  request's take and put) and fail on zero, and run it once under
+  -fsanitize=thread, which names a word read outside the lock that
+  no count shows.
 
 Build and boot
 - The reference kernel echoes typed input from its tty work queue,

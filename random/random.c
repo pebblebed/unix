@@ -1,23 +1,27 @@
 /* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from random/chacha.lean and random/drbg.lean by `lake
  * build random_gen`. Do not edit. chacha20_block is RFC 8439's block
- * function (`blockBody_spec`); random_take, random_reseed and
- * random_blocks are the generator under fast key erasure
- * (`take_spec`, `reseed_spec`, `blocks_spec`, `request_spec`; the
- * lock's sections, `take_section`, `reseed_section`). The glue that
- * makes a request and seeds the key is random/random_glue.c
- * (trusted).
+ * function (`blockBody_spec`); random_request and random_reseed are
+ * the generator under fast key erasure (`request_spec`,
+ * `numbers_distinct`, `reseed_spec`; the lock's sections,
+ * `request_sections`, `reseed_sections`, `no_block_locked`). The
+ * glue that makes a request and seeds the key is
+ * random/random_glue.c (trusted).
  */
 #include <stdint.h>
 #include "random/random.h"
 #include "concurrency/corelock.h"
 
 /* The generator's lock (class random, concurrency/LOCKORDER) and the
- * words it guards: the key and the count of requests since the last
- * reseed. The nonce is zero and never written. */
+ * words it guards: the key, the count of requests since the last
+ * reseed, and the request number (64 bits, low word and high word),
+ * which is never reset. The nonce of the output blocks is zero and
+ * never written. */
 struct corelock random_lock = CORELOCK_INIT;
 static uint32_t random_key[8];
 static uint32_t random_count;
+static uint32_t random_reqlo;
+static uint32_t random_reqhi;
 static const uint32_t random_nonce[3] = { 0, 0, 0 };
 
 _Static_assert(RANDOM_RESEED_REQUESTS == 4096u, "random/drbg.lean");
@@ -211,10 +215,15 @@ void chacha20_block(const uint32_t key[8], uint32_t counter, const uint32_t nonc
     RANDOM_WIPED(y);
 }
 
-uint32_t random_take(uint32_t k[8])
+uint32_t random_request(uint32_t *out, uint32_t m, uint32_t q[3])
 {
+    uint32_t k[8];
     uint32_t b[16];
+    uint32_t p[8];
+    uint32_t hit;
     uint32_t ret;
+    uint32_t j;
+    q[2] = 0;
     corelock_acquire(&random_lock);
     k[0] = random_key[0];
     k[1] = random_key[1];
@@ -224,18 +233,40 @@ uint32_t random_take(uint32_t k[8])
     k[5] = random_key[5];
     k[6] = random_key[6];
     k[7] = random_key[7];
-    chacha20_block(random_key, 0, random_nonce, b);
-    random_key[0] = b[0];
-    random_key[1] = b[1];
-    random_key[2] = b[2];
-    random_key[3] = b[3];
-    random_key[4] = b[4];
-    random_key[5] = b[5];
-    random_key[6] = b[6];
-    random_key[7] = b[7];
+    q[0] = random_reqlo;
+    q[1] = random_reqhi;
+    random_reqhi = random_reqhi + (random_reqlo >= 0xffffffffu);
+    random_reqlo = random_reqlo + 1;
     random_count = random_count + 1;
-    ret = random_count >= RANDOM_RESEED_REQUESTS;
+    ret = (random_count >= RANDOM_RESEED_REQUESTS);
     corelock_release(&random_lock);
+    chacha20_block(k, 0, q, b);
+    corelock_acquire(&random_lock);
+    hit = (random_key[0] == k[0]);
+    hit = hit ? (random_key[1] == k[1]) : 0;
+    hit = hit ? (random_key[2] == k[2]) : 0;
+    hit = hit ? (random_key[3] == k[3]) : 0;
+    hit = hit ? (random_key[4] == k[4]) : 0;
+    hit = hit ? (random_key[5] == k[5]) : 0;
+    hit = hit ? (random_key[6] == k[6]) : 0;
+    hit = hit ? (random_key[7] == k[7]) : 0;
+    random_key[0] = hit ? b[0] : random_key[0];
+    random_key[1] = hit ? b[1] : random_key[1];
+    random_key[2] = hit ? b[2] : random_key[2];
+    random_key[3] = hit ? b[3] : random_key[3];
+    random_key[4] = hit ? b[4] : random_key[4];
+    random_key[5] = hit ? b[5] : random_key[5];
+    random_key[6] = hit ? b[6] : random_key[6];
+    random_key[7] = hit ? b[7] : random_key[7];
+    corelock_release(&random_lock);
+    p[0] = b[8];
+    p[1] = b[9];
+    p[2] = b[10];
+    p[3] = b[11];
+    p[4] = b[12];
+    p[5] = b[13];
+    p[6] = b[14];
+    p[7] = b[15];
     b[0] = 0;
     b[1] = 0;
     b[2] = 0;
@@ -253,6 +284,27 @@ uint32_t random_take(uint32_t k[8])
     b[14] = 0;
     b[15] = 0;
     RANDOM_WIPED(b);
+    k[0] = 0;
+    k[1] = 0;
+    k[2] = 0;
+    k[3] = 0;
+    k[4] = 0;
+    k[5] = 0;
+    k[6] = 0;
+    k[7] = 0;
+    RANDOM_WIPED(k);
+    for (j = 0; j < m; j++) {
+        chacha20_block(p, (j + 1), random_nonce, out + 16 * j);
+    }
+    p[0] = 0;
+    p[1] = 0;
+    p[2] = 0;
+    p[3] = 0;
+    p[4] = 0;
+    p[5] = 0;
+    p[6] = 0;
+    p[7] = 0;
+    RANDOM_WIPED(p);
     return ret;
 }
 
@@ -269,21 +321,4 @@ void random_reseed(const uint32_t s[8])
     random_key[7] = random_key[7] ^ s[7];
     random_count = 0;
     corelock_release(&random_lock);
-}
-
-void random_blocks(uint32_t k[8], uint32_t *out, uint32_t m)
-{
-    uint32_t j;
-    for (j = 0; j < m; j++) {
-        chacha20_block(k, (j + 1), random_nonce, out + 16 * j);
-    }
-    k[0] = 0;
-    k[1] = 0;
-    k[2] = 0;
-    k[3] = 0;
-    k[4] = 0;
-    k[5] = 0;
-    k[6] = 0;
-    k[7] = 0;
-    RANDOM_WIPED(k);
 }

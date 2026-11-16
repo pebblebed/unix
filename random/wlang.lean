@@ -15,8 +15,10 @@ ChaCha20 is additions modulo 2^32, exclusive ors and rotations of
 32-bit words. Here a value is a `UInt32`, Lean's word, whose `+`,
 `^^^`, `<<<`, `>>>` and `|||` are C's `+`, `^`, `<<`, `>>` and `|`
 on `uint32_t` (the addition wraps modulo 2^32 in both; a shift is
-by 1 to 31 here, defined in both). The one function with a 64-bit
-quantity is none: the count of requests is a word too.
+by 1 to 31 here, defined in both); `ge` and `eq` are C's `>=` and
+`==`, 1 or 0, and `sel` is C's `c ? e : f`. The one 64-bit quantity,
+the request number, is two words with the carry written out
+(random/drbg.lean).
 
 Memory is a map from an array's name and an index to a word
 (`Mem`). A scalar is an array of one, index 0. The printer knows
@@ -81,6 +83,10 @@ inductive E where
   | ctr
   /-- `e >= f`, 1 or 0. -/
   | ge (e f : E)
+  /-- `e == f`, 1 or 0. -/
+  | eq (e f : E)
+  /-- `c ? e : f`: `e` when `c` is not 0. -/
+  | sel (c e f : E)
   deriving Repr, DecidableEq, Inhabited
 
 def E.eval (m : Mem) (j : Nat) : E → W
@@ -92,6 +98,8 @@ def E.eval (m : Mem) (j : Nat) : E → W
   | .rotl e k => WLang.rotl (e.eval m j) k
   | .ctr => (j + 1).toUInt32
   | .ge e f => if f.eval m j ≤ e.eval m j then 1 else 0
+  | .eq e f => if e.eval m j = f.eval m j then 1 else 0
+  | .sel c e f => if c.eval m j = 0 then f.eval m j else e.eval m j
 
 inductive S where
   | skip

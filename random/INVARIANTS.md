@@ -12,13 +12,17 @@ words, exclusive or and rotation) is not model/Lang.lean's.
                    its test vectors by evaluation, and the program
                    chacha20_block is printed from, proved to compute
                    it (blockBody_spec)
-  drbg.lean        the generator's three functions and their
+  drbg.lean        the generator's two functions and their
                    theorems
   random_gen.lean  the printer: random.c
   random.c         emitted; random.h its header
   random_glue.c    trusted: the source chosen at boot, the seed, a
-                   request as the emitted functions make it, the
+                   request as the emitted function makes it, the
                    byte copy out
+  random_smp.c     a host program: random.c run by many threads at
+                   once, on a stand-in of the core lock
+                   (smp/concurrency/corelock.h); `make -C random
+                   smp`
 
 
 Definitions
@@ -27,17 +31,28 @@ Definitions
 Block: chacha20_block(key, counter, nonce): sixteen 32-bit words,
 RFC 8439 section 2.3; the nonce here is always zero.
 
-Key in force: the eight words random_key holds; replaced by every
-request and mixed by every reseed, under random_lock.
+Key in force: the eight words random_key holds; replaced by a
+request's put and mixed by every reseed, under random_lock.
+
+Request number: a 64-bit count in two words (random_reqlo,
+random_reqhi), advanced by every take, never reset.
 
 Request: one call of random_bytes(buf, n), n at most
-RANDOM_REQUEST_MAX = 256 (the dispatcher's chunk, SYS_WRITE_MAX):
-random_take, under the lock: the key in force copied to the caller,
-the key replaced by words 0 to 7 of its block 0, the count of
-requests advanced; then, outside the lock, random_blocks: blocks 1
-to m of the copied key, m = (n + 63) / 64 at most
-RANDOM_REQUEST_BLOCKS = 4; the first n bytes of them, each word
-little-endian (RFC 8439's serialization); the copies wiped.
+RANDOM_REQUEST_MAX = 256 (the dispatcher's chunk, SYS_WRITE_MAX),
+which is one random_request of m = (n + 63) / 64 blocks, at most
+RANDOM_REQUEST_BLOCKS = 4. The take, under the lock: the key in force
+copied, the request number copied (the request's nonce q, its third
+word 0) and advanced, the count of requests advanced. The rekey
+block, no lock held: block 0 of the copied key with nonce q. The put,
+under the lock: if the key in force is still the copied key, it is
+replaced by words 0 to 7 of the rekey block; if not (another
+request's put or a reseed came between), it is left. Then, no lock
+held: the per-request key, words 8 to 15 of the rekey block; blocks
+1 to m of it (nonce zero); the first n bytes of them, each word
+little-endian (RFC 8439's serialization); every copy of a key and of
+the rekey block wiped. The words of the output are copied to the
+thread's chunk buffer and the request returns; the copy to the user,
+which may fault, is after (syscall/ucopy.c, copy_out_random).
 
 Reseed: eight words of the source xored into the key in force, the
 count set to 0: at boot (random_init), and after a request that
@@ -88,25 +103,51 @@ against is checked by evaluation against the RFC's vectors of 2.1.1,
 2.2.1, 2.3.2 and A.1 (#1 and #2); the emitted C is checked against
 2.3.2 at every boot (random_init panics on a difference).
 
-A request is given blocks of the key in force and never the key's
-block. For a request of n bytes, every word holding one of the n
-bytes is a word of block p / 64 + 1 of the key in force at its
-random_take (byte p), a counter from 1 to 4; the key after the
-request is words 0 to 7 of block 0 of that key; the caller's copies
-of the key and of block 0 are zero after (random/drbg.lean,
-request_spec, from take_spec and blocks_spec). So no output block is
-ever the block a key is made from, and the stored state after a
-request is block 0's words and the count, nothing of the output's
-(fast key erasure, as data flow).
+A request is given blocks of its own key and never a key's block.
+For a request of n bytes, with whatever other CPUs' sections do
+between its take and its put (they write the generator's words and
+nothing of the request's), every word holding one of the n bytes is
+a word of block p / 64 + 1 (byte p, a counter from 1 to 4) of the
+per-request key, words 8 to 15 of block 0 of the key in force at the
+take with the request number as its nonce; after the put the key in
+force is words 0 to 7 of that block if the put found the key the
+request took, and otherwise what it found, which is not that key;
+the request's copies of the keys and of block 0 are zero when it
+returns, on its one path (random/drbg.lean, request_spec). So no
+output block is ever the block a key is made from, no output word is
+ever stored as a key, and by the time a request's output exists the
+key it descends from has been replaced in the store, by its own put
+(with words 0 to 7 of its rekey block) or by an earlier put or
+reseed (fast key erasure, as data flow; while a request is between
+its take and its put the key it took may still be in force, and
+another request may take it).
 
-The lock's sections are bounded. random_take holds random_lock for
-RANDOM_SECTION_MAX = 1069 steps of random/wlang.lean (eight copies,
-CHACHA_BLOCK_STEPS = 1051 for the block, eight copies, the count and
-the result: take_section); random_reseed for 9 (reseed_section);
-random_blocks takes no lock (blocks_unlocked). No section loops on a
-count it does not fix or takes another lock. The generator's key and
-count are named only inside the sections, in all three functions
-(words_locked); the block function names neither (block_plain).
+No two requests share a key. Each take is given the request number
+and advances it by one modulo 2^64, and nothing else writes it
+(take_number, numbers_kept), so in any order the lock serves
+sections in, the numbers given are pairwise distinct while there are
+at most 2^64 takes (numbers_distinct). A request's rekey block is of
+the key in force at its take and its number, a pair no other
+request's is. That the blocks of two such pairs differ, and that one
+reveals nothing of another, is ChaCha20's (a pseudo-random function
+of key and nonce), not a theorem. On the host, random_smp.c runs the
+emitted random.c on many threads at once and counts the request
+numbers shared, which must be zero, and the requests that had
+another's section between their take and put, which must not be.
+
+The lock's sections are bounded, and no block is computed under the
+lock. A request holds random_lock twice, for 14 and 16 steps of
+random/wlang.lean (the take: eight copies, the number's two copies
+and its two-word advance, the count and the result; the put: the
+eight comparisons and the eight selects), random_reseed once, for 9;
+every statement inside a section is one word's store
+(request_sections, reseed_sections, no_block_locked):
+RANDOM_SECTION_MAX = 16. It was 1069 until 2026-11-16, when the take
+computed block 0 under the lock (PLAN.md, r1). No section loops or
+takes another lock. The generator's key, count and request number
+are named only inside the sections, in both functions
+(words_locked); the block function names none of them
+(block_plain).
 
 Not guaranteed, and not provable here: that the bytes are
 unpredictable. That rests on ChaCha20 being a pseudo-random function
@@ -118,8 +159,9 @@ cannot be recomputed from a later state is the claim that block 0
 does not reveal the key that made it: cryptography's, not proved.
 That the composition under the lock is the sequential function the
 theorems are of (each section run as one, by the core lock's
-mutual exclusion and words_locked) is argued, not a theorem of one
-model: random/wlang.lean has no CPUs.
+mutual exclusion and words_locked, and what runs between a request's
+sections an Env) is argued, not a theorem of one model:
+random/wlang.lean has no CPUs.
 
 getrandom over it (syscall/ABI.md): flags checked first (EINVAL for
 any but the combinations of GRND_NONBLOCK, GRND_RANDOM and

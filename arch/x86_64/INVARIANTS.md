@@ -186,14 +186,17 @@ chosen it is recorded here, with how it was obtained.
                  KVAREGION_MAX = 30 + 7 * KVA_EXTENTS for the
                  kvaregion class (vm/kva_region_step.lean)
                  (concurrency/LOCKORDER), and, since 2026-11-15
-                 (PLAN.md, n1g), RANDOM_SECTION_MAX = 1069 steps
-                 of random/wlang.lean for the random class
-                 (random/drbg.lean, take_section: one ChaCha20
-                 block under the lock), a step there being one
-                 32-bit operation and store, of the order of a
-                 model step. That is the largest of the three
-                 now, by ten times. KVAREGION_MAX is the
-                 larger of the other two: 107 model steps at KVA_EXTENTS
+                 (PLAN.md, n1g), RANDOM_SECTION_MAX steps of
+                 random/wlang.lean for the random class, a step
+                 there being one 32-bit operation and store, of
+                 the order of a model step: 16 since 2026-11-16
+                 (PLAN.md, r1; random/drbg.lean, request_sections:
+                 a request's take is 14 word stores, its put 16,
+                 the reseed 9, and no section holds a block,
+                 no_block_locked), where it was 1069 (one ChaCha20
+                 block, CHACHA_BLOCK_STEPS = 1051, under the
+                 lock). KVAREGION_MAX is the
+                 largest: 107 model steps at KVA_EXTENTS
                  = 11 since 2026-11-15 (PLAN.md, v6b: the kernel
                  stacks and the descriptor tables are slots of two
                  slot arenas, SLOTARENA_MAX = 10, and the region
@@ -759,12 +762,16 @@ establishes is taken as an axiom by everything that runs after it.
     RDSEED if CPUID has it and it answers, else RDRAND likewise,
     else the time stamp counter with a printed warning; the key
     seeded by random_reseed from eight words of it. random_bytes(buf,
-    n), n at most RANDOM_REQUEST_MAX, panicking above: random_take
-    into a stack copy of the key, random_blocks of (n + 63) / 64
-    blocks into a stack buffer, the first n bytes of the buffer to
-    buf (x86 stores a word little-endian, RFC 8439's serialization),
-    the buffer zeroed, and a reseed when random_take returned 1; a
-    word the source does not give at a reseed is zero. The words of
+    n), n at most RANDOM_REQUEST_MAX, panicking above: one
+    random_request of (n + 63) / 64 blocks into a stack buffer, with
+    a stack array for the request number it is given (no secret, not
+    wiped; since 2026-11-16, PLAN.md r1, where it was random_take and
+    random_blocks), the first n bytes of the buffer to buf (x86 stores
+    a word little-endian, RFC 8439's serialization), the buffer
+    zeroed, and a reseed when random_request returned 1; a word the
+    source does not give at a reseed is zero. random_bytes returns
+    before its caller copies to the user, so a copy that faults
+    finds the request's key copies already wiped. The words of
     the copies are zeroed by the emitted functions and by the glue,
     each followed by RANDOM_WIPED (random/random.h), an empty asm
     with the array as input and a memory clobber, which keeps the

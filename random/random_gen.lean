@@ -7,14 +7,19 @@ It imports random/drbg.lean, and through it random/chacha.lean, so no
 C is printed from a failed proof.
 
 Emitted: `chacha20_block` (random/chacha.lean, `blockBody`) and
-`random_take`, `random_reseed` and `random_blocks`
-(random/drbg.lean), each the text of its statement in
-random/wlang.lean's language, a statement a line:
+`random_request` and `random_reseed` (random/drbg.lean), each the
+text of its statement in random/wlang.lean's language, a statement a
+line:
 
 * `set a i e` is `a[i] = e;`, or `a = e;` for a scalar (`counter`,
-  `random_count`, `ret`, `m`); a word expression is C's `uint32_t`
-  arithmetic, `rotl e k` printed `(e << k) | (e >> (32 - k))` with
-  the two shifts as numerals, `ctr` as `j + 1`;
+  `random_count`, `random_reqlo`, `random_reqhi`, `ret`, `hit`,
+  `m`); a word expression is C's `uint32_t` arithmetic, `rotl e k`
+  printed `(e << k) | (e >> (32 - k))` with the two shifts as
+  numerals, `ctr` as `j + 1`, `ge e f` as `(e >= f)` and `eq e f`
+  as `(e == f)`, parenthesised because the request number's carry
+  is a `ge` under a `+` (C's `>=` binds looser than `+`), and
+  `sel c e f` as `c ? e : f` (it appears only as a whole right-hand
+  side);
 * `rep n b` is `for (r = 0; r < n; r++)`, `loop b` is
   `for (j = 0; j < m; j++)`;
 * `block` is the call of `chacha20_block`, with `out + 16 * j` when
@@ -31,7 +36,7 @@ model/Print.lean's correspondence is. -/
 namespace Random.Gen
 open Random.WLang
 
-def scalars : List String := ["counter", "random_count", "ret", "m"]
+def scalars : List String := ["counter", "random_count", "random_reqlo", "random_reqhi", "ret", "hit", "m"]
 
 def hexDigit (n : Nat) : Char := "0123456789abcdef".toList.getD n '0'
 
@@ -46,7 +51,9 @@ partial def pe : E → String
   | .xor e f => s!"{pe e} ^ {pe f}"
   | .rotl e k => s!"({pe e} << {k}) | ({pe e} >> {32 - k})"
   | .ctr => "(j + 1)"
-  | .ge e f => s!"{pe e} >= {pe f}"
+  | .ge e f => s!"({pe e} >= {pe f})"
+  | .eq e f => s!"({pe e} == {pe f})"
+  | .sel c e f => s!"{pe c} ? {pe e} : {pe f}"
 
 def lhs (a : String) (i : Nat) : String := if scalars.contains a then a else s!"{a}[{i}]"
 
@@ -79,33 +86,37 @@ def pf (f : Fn) : String :=
 def fns : List Fn :=
   [{ sig := "void chacha20_block(const uint32_t key[8], uint32_t counter, const uint32_t nonce[3], uint32_t out[16])",
      locals := ["uint32_t x[16]", "uint32_t y[16]", "uint32_t r"], body := Chacha.blockBody },
-   { sig := "uint32_t random_take(uint32_t k[8])",
-     locals := ["uint32_t b[16]", "uint32_t ret"], body := Drbg.takeBody, ret := some "ret" },
-   { sig := "void random_reseed(const uint32_t s[8])", locals := [], body := Drbg.reseedBody },
-   { sig := "void random_blocks(uint32_t k[8], uint32_t *out, uint32_t m)",
-     locals := ["uint32_t j"], body := Drbg.blocksBody }]
+   { sig := "uint32_t random_request(uint32_t *out, uint32_t m, uint32_t q[3])",
+     locals := ["uint32_t k[8]", "uint32_t b[16]", "uint32_t p[8]", "uint32_t hit", "uint32_t ret",
+       "uint32_t j"],
+     body := Drbg.requestBody, ret := some "ret" },
+   { sig := "void random_reseed(const uint32_t s[8])", locals := [], body := Drbg.reseedBody }]
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from random/chacha.lean and random/drbg.lean by `lake
  * build random_gen`. Do not edit. chacha20_block is RFC 8439's block
- * function (`blockBody_spec`); random_take, random_reseed and
- * random_blocks are the generator under fast key erasure
- * (`take_spec`, `reseed_spec`, `blocks_spec`, `request_spec`; the
- * lock's sections, `take_section`, `reseed_section`). The glue that
- * makes a request and seeds the key is random/random_glue.c
- * (trusted).
+ * function (`blockBody_spec`); random_request and random_reseed are
+ * the generator under fast key erasure (`request_spec`,
+ * `numbers_distinct`, `reseed_spec`; the lock's sections,
+ * `request_sections`, `reseed_sections`, `no_block_locked`). The
+ * glue that makes a request and seeds the key is
+ * random/random_glue.c (trusted).
  */
 #include <stdint.h>
 #include \"random/random.h\"
 #include \"concurrency/corelock.h\"
 
 /* The generator's lock (class random, concurrency/LOCKORDER) and the
- * words it guards: the key and the count of requests since the last
- * reseed. The nonce is zero and never written. */
+ * words it guards: the key, the count of requests since the last
+ * reseed, and the request number (64 bits, low word and high word),
+ * which is never reset. The nonce of the output blocks is zero and
+ * never written. */
 struct corelock random_lock = CORELOCK_INIT;
 static uint32_t random_key[8];
 static uint32_t random_count;
+static uint32_t random_reqlo;
+static uint32_t random_reqhi;
 static const uint32_t random_nonce[3] = { 0, 0, 0 };
 "
 

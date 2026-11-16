@@ -8851,6 +8851,77 @@ t1 taken, 2026-11-16
 (r1, smaller model) n1g's cost: the generator's block computed
 outside its lock, RANDOM_SECTION_MAX back under the other sections.
 r1 taken, 2026-11-16
+r1 DONE, 2026-11-16 (COMMIT_R1; its gate: make with no warning and
+every "matches" line, the boot and differential tests PASS). No
+ChaCha20 block is computed under random_lock. The construction: a
+request is random_request (emitted; random_take and random_blocks
+are gone), two sections and two blocks' worth of work outside them.
+The take, under the lock: the key in force copied, a 64-bit request
+number (random_reqlo, random_reqhi, never reset) copied as the
+request's nonce and advanced, the count advanced. No lock: the rekey
+block, block 0 of the copied key with that nonce. The put, under the
+lock: if the key in force is still the copied one (eight compares),
+it becomes the rekey block's words 0 to 7; if not, another put or a
+reseed replaced it since, and it is left. No lock: the per-request
+key is words 8 to 15 of the rekey block, the output blocks 1 to 4 of
+it, every copy wiped before return. Why this and not the two
+offered: the rekey block kept under the lock is a section of one
+block and a few stores, 1069 steps as before, sixteen times
+SECTION_MAX's 66, so nothing gained; per CPU with preemption off and
+no lock still holds preemption off across a block (some 1060 steps),
+and concurrency/INVARIANTS.md counts a per-CPU discipline's
+preemption-off stretch against CORE_MAX as it counts a section, so a
+woken thread on that CPU waits as long (it does save the n - 1
+tenures a spinner on random_lock waits behind, with preemption off
+too). Here no stretch with preemption off holds a block. The cost:
+between a request's take and put another request can take the same
+key in force, so the rekey block needs the nonce to differ, which
+the request number gives; and the key a request took stays stored
+until its put (n1g's request held the lock across that stretch).
+Reseeding is unchanged (the key xored with eight words, the count 0,
+under the lock); a put after a reseed finds the key changed and
+leaves it, so no request undoes a reseed. RANDOM_SECTION_MAX: 1069
+before, 16 after (the put's eight compares and eight selects; the
+take 14, the reseed 9). CORE_MAX's largest term is now KVAREGION_MAX
+= 107, then SECTION_MAX = 66 (arch/x86_64/INVARIANTS.md, Constants).
+Proved (random/drbg.lean; axioms propext, Classical.choice,
+Quot.sound): request_spec, for any change of the generator's words
+between the two sections (Env: other CPUs' sections): each byte p's
+word is a word of block p / 64 + 1 (1 to 4, never 0) of the
+per-request key, words 8 to 15 of block 0 of the key in force at the
+take with the request number as nonce; the caller has the number;
+the put leaves block 0's words 0 to 7 when it found the key taken,
+else what it found, which differs from it; the copies k, b and p are
+zero at the end, the one path (the language has no early exit; the
+copy to the user, which can fault, is after the request returns,
+syscall/ucopy.c). take_number, numbers_kept, numbers_distinct: in
+any order the lock serves takes, puts and reseeds in, the numbers
+given are consecutive and pairwise distinct while fewer than 2^64
+since boot, so no two requests' rekey blocks have the same (key,
+nonce). request_sections, reseed_sections, no_block_locked: two
+sections of 14 and 16 one-word stores, the reseed's 9; no block,
+loop or lock inside any. words_locked: the key, the count and the
+number named only inside sections. block_plain, and chacha.lean
+untouched (blockBody_spec, the RFC vectors). Difference from n1g's
+statement: n1g's "the key after is block 0's words" holds now only
+when the put found the key it took; otherwise the replacement was
+another request's or a reseed's. random/wlang.lean gained eq and sel
+(C's == and ?:); the printer now parenthesises ge and eq (the
+number's carry is a ge under a +; printed bare it read as (hi + lo)
+>= ..., found reading the emitted C; HACKING.md, Traps). Trusted,
+unchanged in kind: the core lock's exclusion, the printer, the glue
+(its axiom line corrected: one random_request, the number's array
+not wiped, the return before the copy out), RDSEED, and ChaCha20 as
+a pseudo-random function (two requests on one key at two nonces get
+independent blocks; not a theorem). The judge: user/ t_random.c's
+lines agree with the reference kernel (test/diff); and
+random/random_smp.c (make -C random smp), the emitted random.c on 8
+host threads at once under the same ticket lock: 160000 requests,
+about 157000 with another section between their take and put, 0
+request numbers shared, all of 0 to 159999 given; its mutant with
+the number not advanced fails (159999 shared), and under
+-fsanitize=thread (make -C random smp-tsan) the mutant that reads
+the number outside the lock is named a data race.
 (b1, smaller model) n1h's finding: smp_start waits for each CPU's
 own word, not for a fixed time.
 b1 taken, 2026-11-16
