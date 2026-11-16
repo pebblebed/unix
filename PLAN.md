@@ -8528,8 +8528,8 @@ IN PART, 2026-11-16, first landing (23cce1d): the judge, the design, and
 the proved program's text with its invariant, checked on executions;
 second landing (5c88e65): the invariant's step theorem and what is read
 off it, of the logical program; third landing (944858a): the simulation
-of the physical program onto it; fourth landing (52bf755): the lock's real
-bodies. The kernel's table is as it was: files/fd.c is still
+of the physical program onto it; fourth landing (52bf755): the lock's
+real bodies. The kernel's table is as it was: files/fd.c is still
 files/fd.lean's text and its theorems are of that text; nothing emitted
 or trusted changed. Owed, in this order: x86-TSO for the new footprint,
 the call layer's joined programs, and only then the emitted text, the
