@@ -150,6 +150,26 @@ is stated on the generalized TLB, never on instructions:
     the model, S's user half is one table below its root (as the
     area is one table below the kernel root, kva.lean): the entry of
     page va of S. The tables it makes are freed only by stage C.
+    It is the emitted code's alone (space_vm.c), and by the time it
+    is called the tables are there: the page is mapped, or its
+    mapper reserved them (space_reserve). So it makes none on any
+    path from user space, and its panic for want of a frame is not
+    reached from there (PLAN.md, m3).
+  A space's tables: who makes them, who frees them. Made by
+    space_reserve alone on a program's behalf (the HAL's
+    mmu_upte_make: every frame taken before any entry is written,
+    so a failure makes nothing and keeps nothing), before the
+    pages are mapped; by mmu_upte itself only for the boot
+    exercise's own maps. Freed by the destroy alone
+    (space_half_free), all at once: a table whose last page was
+    unmapped stays, empty, until then. Asking makes none:
+    space_lookup, space_next_mapped, space_fault, the fork's read
+    and the range calls above them (munmap, mprotect, madvise)
+    read by mmu_upte_look and mmu_upte_seek, which write nothing
+    and answer "not mapped" at the first absent table. Trusted C
+    (arch/x86_64/INVARIANTS.md, "hal/mmu.c", "vm/space.c"); the
+    proofs say nothing of a table but that the half is one
+    ("Not yet here", below).
   space_switch keeps struct space::cpus as the model's sets: CPU c's
     bit is set in S's mask when c has loaded S or is joining it, and
     in no other mask, which is what the ghost words `cr3` and
@@ -825,9 +845,12 @@ for it); the area's
 paging-structure pages as pages of the model (mmu_kpte makes them and
 nothing frees them, so the model sees one table), a space's tables as
 more than one page of the model (the destroy frees them as one
-subtree, which is what the model says, but mmu_upte's lazy creation
-is not a `map` of each), the walker's reads of `pte` and `prm` as
-part of the TSO machine (the two orderings relied on above, the
-join's and the initiator's fence, in their TSO forms; `drf_tso` and
-`drf_tso_foot` cover the program's words, not the walker's), and of
-the region allocator, that pages are conserved (above).
+subtree, which is what the model says, but their creation, by
+space_reserve since PLAN.md's m3, is not a `map` of each, and an
+empty one is kept, not freed under the unmap's protocol as
+tlb.lean's detached subtree could be), the walker's reads of `pte`
+and `prm` as part of the TSO machine (the two orderings relied on
+above, the join's and the initiator's fence, in their TSO forms;
+`drf_tso` and `drf_tso_foot` cover the program's words, not the
+walker's), and of the region allocator, that pages are conserved
+(above).

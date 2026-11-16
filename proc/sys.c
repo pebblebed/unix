@@ -434,6 +434,8 @@ uint64_t sys_set_robust_list(uint64_t head, uint64_t len)
  * Linux keeps its page tables. */
 static bool map_zero_pages(struct space *S, uintptr_t va, uint64_t n, uint64_t prot)
 {
+    if (!space_reserve(S, va, n))
+        return false;                                /* no frames for the page tables: nothing was made (m3) */
     for (uint64_t i = 0; i < n; i++) {
         struct frame *f = frame_alloc(FRAME_OWNER_USER);
         if (f == FRAME_NONE) {
@@ -470,7 +472,9 @@ static struct frame *zero_frames(uint64_t n)
     return chain;
 }
 
-/* Map the n frames of chain at the n unmapped pages from va. */
+/* Map the n frames of chain at the n unmapped pages from va, whose
+ * page tables exist: the caller reserved them (space_reserve) or the
+ * pages were mapped a moment ago, under the mm lock. */
 static void map_frames(struct space *S, uintptr_t va, uint64_t n, struct frame *chain, uint64_t prot)
 {
     for (uint64_t i = 0; i < n; i++) {
@@ -575,6 +579,19 @@ bool proc_mm_noaccess(struct proc *p, uint64_t addr)
     return r;
 }
 
+/* Whether every page of [a, b) is reserved: a reservation at a
+ * step, so the cost is the reservations', not the range's. */
+static bool reserved_all(const struct proc *p, uint64_t a, uint64_t b)
+{
+    while (a < b) {
+        uint64_t i = reserve_find(p, a);
+        if (i == p->nreserve)
+            return false;
+        a = p->reserve[i].end;
+    }
+    return true;
+}
+
 static bool reserve_add(struct proc *p, uint64_t a, uint64_t b)
 {
     if (p->nreserve == USER_RESERVE_MAX)
@@ -668,6 +685,8 @@ static uint64_t mmap_fixed(uint64_t a, uint64_t n, uint64_t prot)
         unmap_pages(p->space, a, n);
         reserve_add(p, a, b);
     } else {
+        if (!space_reserve(p->space, a, n))
+            goto out;                                /* the page tables first: map_frames then cannot fail */
         struct frame *chain = zero_frames(n);
         if (chain == FRAME_NONE)
             goto out;
@@ -767,11 +786,18 @@ uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot)
     if (p == NULL)
         return ERR(EPERM);
     uint64_t end = addr + page_up(len), ret = 0, cur;
-    for (uint64_t va = addr; va < end; va += PAGE_SIZE) {
-        if (space_lookup(p->space, va, &cur) == FRAME_NONE && reserve_find(p, va) == p->nreserve) {
+    /* The check, from mapped run to mapped run: what lies between
+     * must be reserved whole. Neither walk goes a page at a time
+     * over what is not mapped (m3). */
+    for (uint64_t va = addr; va < end; ) {
+        uint64_t next = space_next_mapped(p->space, va, end);
+        if (!reserved_all(p, va, next)) {
             ret = ERR(ENOMEM);
             goto out;
         }
+        va = next;
+        while (va < end && space_lookup(p->space, va, &cur) != FRAME_NONE)
+            va += PAGE_SIZE;
     }
     uint64_t sp = space_prot_of(prot);
     for (uint64_t va = addr; va < end; ) {
@@ -781,13 +807,16 @@ uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot)
             va += PAGE_SIZE;
             continue;
         }
+        uint64_t i = reserve_find(p, va);            /* not mapped: reserved, by the check */
+        if (i == p->nreserve) {
+            ret = ERR(ENOMEM);
+            goto out;
+        }
+        uint64_t run = (p->reserve[i].end < end ? p->reserve[i].end : end) - va;   /* its pages in the range */
         if (prot == PROT_NONE) {                     /* a reserved page stays reserved */
-            va += PAGE_SIZE;
+            va += run;
             continue;
         }
-        uint64_t run = PAGE_SIZE;                    /* the reserved run from va, within the range */
-        while (va + run < end && space_lookup(p->space, va + run, &cur) == FRAME_NONE)
-            run += PAGE_SIZE;
         if (!reserve_cut(p, va, va + run)) {
             ret = ERR(ENOMEM);
             goto out;
@@ -827,9 +856,13 @@ uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
     uint64_t ret = 0, end = addr + page_up(len);
     for (uint64_t va = addr; va < end; ) {
         uint64_t prot, cur;
+        uint64_t next = space_next_mapped(p->space, va, end);   /* over what is not mapped at a step (m3) */
+        if (!reserved_all(p, va, next))
+            ret = ERR(ENOMEM);                       /* Linux: a page of the range is not mapped */
+        if (next == end)
+            break;
+        va = next;
         if (space_lookup(p->space, va, &prot) == FRAME_NONE) {
-            if (reserve_find(p, va) == p->nreserve)
-                ret = ERR(ENOMEM);                   /* Linux: a page of the range is not mapped */
             va += PAGE_SIZE;
             continue;
         }

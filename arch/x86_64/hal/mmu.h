@@ -68,12 +68,57 @@ void mmu_init_cpu(void);
  * zeroed, page-aligned page of the caller's. */
 void mmu_root_init(pte_t *root);
 
-/* The leaf entry for a page of a space's user half, making the tables
- * below the root from the frame allocator (zeroed before they are
- * linked; owner FRAME_OWNER_PT; user-accessible) if they do not
- * exist. Thread context; callers serialise under the space's lock
- * (vm/space.c is the caller). va is below USER_TOP and page aligned. */
+/* A space's user half is walked two ways (PLAN.md, m3): by the
+ * callers that ask, with a walk that reads and writes nothing, and by
+ * the callers that map, with a walk that makes the tables above a
+ * leaf entry or fails with nothing made. Tables are user-accessible
+ * non-leaf entries, frames of owner FRAME_OWNER_PT zeroed before they
+ * are linked, and are freed only by mmu_user_free. Every walk is
+ * called under the space's lock (vm/space.c and the emitted
+ * vm/space_vm.c are the callers), thread context. */
 struct space;
+struct frame;
+
+/* The walk that asks. From *va, a page of the user half below end
+ * (end at most USER_TOP): the leaf entry of the first page at or
+ * after *va whose entry names a frame (PTE_MAPPED), *va moved to that
+ * page; or NULL, *va moved past everything the walk found empty: an
+ * absent entry's whole span at whatever level it is absent, in one
+ * step. NULL with *va below end means a table was scanned to its end
+ * and the caller asks again from *va; NULL with *va at or past end
+ * means no page of [*va, end) is mapped. It writes nothing and takes
+ * no frame, and reads at most 4 * PT_ENTRIES entries a call. */
+pte_t *mmu_upte_seek(struct space *S, uintptr_t *va, uintptr_t end);
+
+/* The leaf entry of page va if every table above it exists, else
+ * NULL, by reading: nothing is written and no frame taken. The entry
+ * may be empty. */
+pte_t *mmu_upte_look(struct space *S, uintptr_t va);
+
+/* The tables that would have to be made for every page of [va, end)
+ * to have a leaf entry, counted by reading: an absent entry's by
+ * arithmetic, so the cost is the tables present under the range, not
+ * its length. Writes nothing. */
+uint64_t mmu_user_tables_missing(struct space *S, uintptr_t va, uintptr_t end);
+
+/* The walk that makes. The tables above page va's leaf entry (at
+ * most three), each from *spare (a chain through frame->vnext; a
+ * frame used is taken off it) while it has one and from the frame
+ * allocator after; spare may be NULL. True with every table above
+ * the entry present. False when a frame was wanted and not had: then
+ * no entry was written, no table made, and the frames this call took
+ * are back with the allocator. */
+bool mmu_upte_make(struct space *S, uintptr_t va, struct frame **spare);
+
+/* The leaf entry for a page of a space's user half, for a caller
+ * about to write or clear it (the emitted vm/space_vm.c): the tables
+ * above it are there already, the page being mapped (the unmap, the
+ * protect) or reserved by the caller before its space_map
+ * (vm/space.h, space_reserve), and then this makes nothing. Where
+ * they are not it makes them as mmu_upte_make does and panics if no
+ * frame is to be had: reached only by a caller that did not reserve,
+ * which no path from user space is (PLAN.md, m3). va is below
+ * USER_TOP and page aligned. */
 pte_t *mmu_upte(struct space *S, uintptr_t va);
 
 /* Free a user half as it stands: every table page below the root's
@@ -106,6 +151,14 @@ extern uint8_t smap_enabled, smep_enabled;
  * the creation is read-allocate-link (vm/kva.c is the caller). va is
  * in [KVA_BASE, KVA_BASE + KVA_SIZE) and page aligned. */
 pte_t *mmu_kpte(uintptr_t va);
+
+/* The tables of [va, va + npages pages) of the kernel virtual area,
+ * made now: mmu_kpte of each afterwards makes nothing, so a mapping
+ * there never waits on, or panics for, a table's frame. For a stretch
+ * the area holds for good, at boot (the kernel stacks', the
+ * descriptor tables'), under kva_lock as mmu_kpte's callers are;
+ * panics if memory is short, as boot does. */
+void mmu_kva_tables(uintptr_t va, uint64_t npages);
 
 /* Reading and writing an entry: the table word is shared with every
  * CPU's page walker, which reads it as ordinary memory. A write is one

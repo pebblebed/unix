@@ -1034,6 +1034,8 @@ Map of the source tree:
                          (NAME.stdin);
                          since 2026-11-15 also t_mmap, t_bss, t_bssexec,
                          t_eventfd, t_epoll and t_random in test/diff;
+                         since 2026-11-16 t_range too (m3: the range
+                         calls over addresses never mapped);
                          t_grow (c26's, its select lines differing until
                          the switch) and t_evict (v7b's eviction) in the
                          image and not in its list; t_link test/link's;

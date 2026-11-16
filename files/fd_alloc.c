@@ -29,6 +29,8 @@
 #include <stdint.h>
 #include "files/fd.h"
 #include "vm/kva.h"
+#include "arch/x86_64/hal/mmu.h"
+#include "concurrency/adaptive.h"
 #include "vm/kva_region.h"
 #include "vm/slot_arena.h"
 #include "threads/thread.h"
@@ -65,6 +67,9 @@ void fdtable_init(void)
         panic("fdtable: no stretch of the area for %lu tables", FDT_SLOTS);
     slot_arena_init(&fdt_arena, stretch, FDT_PAGES * PAGE_SIZE, FDT_SLOTS, fdt_arena_next,
                     fdt_arena_in);
+    adaptive_acquire(&kva_lock);                     /* the stretch's page tables now, as the stacks' (PLAN.md, m3) */
+    mmu_kva_tables(stretch, FDT_SLOTS * FDT_PAGES);
+    adaptive_release(&kva_lock);
 }
 
 /* Unmap the pages [base, base + n pages) as one batch and return their

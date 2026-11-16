@@ -16,6 +16,8 @@
 #include <stddef.h>
 #include "vm/kstack.h"
 #include "vm/kva.h"
+#include "arch/x86_64/hal/mmu.h"
+#include "concurrency/adaptive.h"
 #include "vm/kva_region.h"
 #include "vm/slot_arena.h"
 #include "arch/x86_64/boot/layout.h"
@@ -119,6 +121,10 @@ void kstack_init(void)
         panic("kstack: no stretch of the area for %lu stacks", KSTACK_SLOTS);
     slot_arena_init(&kstack_arena, stretch, KSTACK_SLOT_PAGES * PAGE_SIZE, KSTACK_SLOTS,
                     kstack_arena_next, kstack_arena_in);
+    adaptive_acquire(&kva_lock);                     /* the stretch's page tables now: a stack made later, on a
+                                                        clone's behalf, never wants a frame for one (PLAN.md, m3) */
+    mmu_kva_tables(stretch, KSTACK_SLOTS * KSTACK_SLOT_PAGES);
+    adaptive_release(&kva_lock);
     for (unsigned i = 0; i < KSTACK_BOOT; i++) {
         void *s = stack_make();
         if (s == NULL)

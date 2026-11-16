@@ -143,7 +143,9 @@ void mmu_root_init(pte_t *root)
 }
 
 /* The table below entry e, making it from a zeroed frame if absent;
- * flags are the non-leaf entry's. */
+ * flags are the non-leaf entry's. The kernel virtual area's alone
+ * (mmu_kpte, mmu_kva_tables): a user half's tables are made by
+ * mmu_upte_make, which fails where this panics. */
 static pte_t *table_below(pte_t *e, pte_t flags)
 {
     pte_t v = pte_read(e);
@@ -151,22 +153,146 @@ static pte_t *table_below(pte_t *e, pte_t flags)
         return (pte_t *)phys_to_virt(v & PTE_ADDR);
     struct frame *f = frame_alloc(FRAME_OWNER_PT);
     if (f == FRAME_NONE)
-        panic("mmu: no frame for a page table");
+        panic("mmu: no frame for a page table of the kernel virtual area");
     pte_t *t = frame_virt(f);
     memset(t, 0, PAGE_SIZE);                         /* a free page has no entries */
     pte_write(e, frame_phys(f) | flags);
     return t;
 }
 
-pte_t *mmu_upte(struct space *S, uintptr_t va)
+/* --- A user half's tables: the walk that reads, the walk that makes -- */
+
+static void user_page(const char *who, uintptr_t va)
 {
     if (va >= USER_TOP || (va & (PAGE_SIZE - 1)) != 0)
-        panic("mmu_upte: %lx is not a page of the user half", va);
+        panic("%s: %lx is not a page of the user half", who, va);
+}
+
+/* The entry of va at level l below root (3: the root's own), reading
+ * only: NULL where a table above it is missing. */
+static pte_t *entry_at(pte_t *root, uintptr_t va, unsigned l)
+{
+    pte_t *t = root;
+    for (unsigned k = 3; k > l; k--) {
+        pte_t v = pte_read(&t[pt_index(va, k)]);
+        if (!(v & PTE_P))
+            return NULL;
+        t = (pte_t *)phys_to_virt(v & PTE_ADDR);
+    }
+    return &t[pt_index(va, l)];
+}
+
+pte_t *mmu_upte_seek(struct space *S, uintptr_t *va, uintptr_t end)
+{
+    user_page("mmu_upte_seek", *va);
+    if (end <= *va || end > USER_TOP)
+        panic("mmu_upte_seek: [%lx, %lx) is not a range of the user half", *va, end);
+    pte_t *t = (pte_t *)phys_to_virt(S->root);
+    for (unsigned l = 3; ; l--) {
+        uintptr_t span = (uintptr_t)1 << PAGE_LEVEL_SHIFT(l);
+        uint64_t i = pt_index(*va, l);
+        pte_t v;
+        while (((v = pte_read(&t[i])) & (l == 0 ? PTE_MAPPED : PTE_P)) == 0) {
+            *va = (*va & ~(span - 1)) + span;        /* the entry is empty: past its whole span */
+            if (*va >= end || ++i == PT_ENTRIES)
+                return NULL;                         /* the range's end, or this table's */
+        }
+        if (l == 0)
+            return &t[i];
+        t = (pte_t *)phys_to_virt(v & PTE_ADDR);
+    }
+}
+
+pte_t *mmu_upte_look(struct space *S, uintptr_t va)
+{
+    user_page("mmu_upte_look", va);
+    return entry_at((pte_t *)phys_to_virt(S->root), va, 0);
+}
+
+/* The entries of level l that [lo, hi) touches. */
+static uint64_t spans(uintptr_t lo, uintptr_t hi, unsigned l)
+{
+    return ((hi - 1) >> PAGE_LEVEL_SHIFT(l)) - (lo >> PAGE_LEVEL_SHIFT(l)) + 1;
+}
+
+/* The tables absent below the entries of `table` (at level l >= 1)
+ * that [lo, hi) touches: an absent entry's by arithmetic, a present
+ * one's by its table. */
+static uint64_t tables_missing(pte_t *table, unsigned l, uintptr_t lo, uintptr_t hi)
+{
+    uint64_t n = 0;
+    uintptr_t span = (uintptr_t)1 << PAGE_LEVEL_SHIFT(l);
+    for (uintptr_t p = lo, q; p < hi; p = q) {
+        q = (p & ~(span - 1)) + span;
+        if (q > hi)
+            q = hi;
+        pte_t v = pte_read(&table[pt_index(p, l)]);
+        if (!(v & PTE_P)) {
+            n++;
+            for (unsigned k = 1; k < l; k++)
+                n += spans(p, q, k);
+        } else if (l > 1) {
+            n += tables_missing((pte_t *)phys_to_virt(v & PTE_ADDR), l - 1, p, q);
+        }
+    }
+    return n;
+}
+
+uint64_t mmu_user_tables_missing(struct space *S, uintptr_t va, uintptr_t end)
+{
+    user_page("mmu_user_tables_missing", va);
+    if (end <= va || end > USER_TOP)
+        panic("mmu_user_tables_missing: [%lx, %lx) is not a range of the user half", va, end);
+    return tables_missing((pte_t *)phys_to_virt(S->root), 3, va, end);
+}
+
+bool mmu_upte_make(struct space *S, uintptr_t va, struct frame **spare)
+{
+    user_page("mmu_upte_make", va);
     pte_t *root = (pte_t *)phys_to_virt(S->root);
-    pte_t *pdpt = table_below(&root[pt_index(va, 3)], TABLE_FLAGS | PTE_US);
-    pte_t *pd = table_below(&pdpt[pt_index(va, 2)], TABLE_FLAGS | PTE_US);
-    pte_t *pt = table_below(&pd[pt_index(va, 1)], TABLE_FLAGS | PTE_US);
-    return &pt[pt_index(va, 0)];
+    /* The tables above a leaf entry are missing from some level down:
+     * as many as the highest level whose entry is absent. */
+    unsigned need = 0;
+    for (unsigned l = 3; l >= 1 && need == 0; l--)
+        if (!(pte_read(entry_at(root, va, l)) & PTE_P))
+            need = l;
+    struct frame *got[3];
+    for (unsigned have = 0; have < need; have++) {
+        struct frame *f;
+        if (spare != NULL && *spare != FRAME_NONE) {
+            f = *spare;
+            *spare = f->vnext;
+        } else {
+            f = frame_alloc(FRAME_OWNER_PT);
+        }
+        if (f == FRAME_NONE) {                       /* nothing was written: give back what was taken */
+            while (have > 0)
+                frame_free(got[--have]);
+            return false;
+        }
+        got[have] = f;
+    }
+    pte_t *t = root;
+    for (unsigned l = 3; l >= 1; l--) {
+        pte_t *e = &t[pt_index(va, l)];
+        pte_t v = pte_read(e);
+        if (v & PTE_P) {
+            t = (pte_t *)phys_to_virt(v & PTE_ADDR);
+            continue;
+        }
+        struct frame *f = got[--need];
+        t = frame_virt(f);
+        memset(t, 0, PAGE_SIZE);                     /* a free page has no entries */
+        pte_write(e, frame_phys(f) | TABLE_FLAGS | PTE_US);
+    }
+    return true;
+}
+
+pte_t *mmu_upte(struct space *S, uintptr_t va)
+{
+    if (!mmu_upte_make(S, va, NULL))
+        panic("mmu_upte: no frame for a page table of %lx, which its caller did not reserve", va);
+    return entry_at((pte_t *)phys_to_virt(S->root), va, 0);
 }
 
 /* Free everything below a non-leaf entry's table at the given level
@@ -237,6 +363,12 @@ pte_t *mmu_kpte(uintptr_t va)
     pte_t *pd = table_below(&kva_pdpt[pt_index(va, 2)], TABLE_FLAGS);
     pte_t *pt = table_below(&pd[pt_index(va, 1)], TABLE_FLAGS);
     return &pt[pt_index(va, 0)];
+}
+
+void mmu_kva_tables(uintptr_t va, uint64_t npages)
+{
+    for (uintptr_t p = va & ~(uintptr_t)(LARGE_SIZE - 1); p < va + npages * PAGE_SIZE; p += LARGE_SIZE)
+        mmu_kpte(p);
 }
 
 void tlb_flush_local(uintptr_t va)

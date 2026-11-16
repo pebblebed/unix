@@ -214,8 +214,8 @@ struct frame *exec_page_frame(struct load *L, uint64_t va, uint64_t prot)
             space_protect(L->S, va, prot);
         return f;
     }
-    if (L->pages >= EXEC_MAX_PAGES)
-        return NULL;
+    if (L->pages >= EXEC_MAX_PAGES || !space_reserve(L->S, va, 1))
+        return NULL;                                 /* the page's tables before its frame (PLAN.md, m3) */
     f = frame_alloc(FRAME_OWNER_USER);
     if (f == FRAME_NONE)
         return NULL;
@@ -250,8 +250,8 @@ uint64_t exec_zero_page(struct load *L, uint64_t va, uint64_t prot)
             space_protect(L->S, va, prot);
         return 1;
     }
-    if (L->zero_pages >= EXEC_ZERO_MAX_PAGES)
-        return 0;
+    if (L->zero_pages >= EXEC_ZERO_MAX_PAGES || !space_reserve(L->S, va, 1))
+        return 0;                                    /* no frame for the page's tables: as no zero frame */
     frame_share(z);                                  /* this mapping's reference */
     space_map(L->S, va, z, prot == SPACE_PROT_W ? SPACE_PROT_COW : prot);
     L->zero_pages++;

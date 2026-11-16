@@ -1028,9 +1028,49 @@ establishes is taken as an axiom by everything that runs after it.
     the trampoline after mmu_init_boot; the identity map is gone.
     mmu_kpte's table creation (read the entry, take a frame, link it)
     is not atomic: its callers serialise under kva_lock (vm/kva.c is
-    the one caller); mmu_upte's likewise under the space's lock
-    (vm/space_vm.c is the one caller), its tables user-accessible
-    non-leaf entries (P, RW, US) so the leaf's own bits decide.
+    the one caller); it panics when no frame is to be had for a
+    table ("mmu: no frame for a page table of the kernel virtual
+    area"), which is reached at boot alone: mmu_kva_tables makes
+    every table of the two stretches the area maps into after boot
+    (the kernel stacks', vm/kstack.c's kstack_init; the descriptor
+    tables', files/fd_alloc.c's fdtable_init), under kva_lock, so
+    mmu_kpte of a page of either finds its tables and takes no
+    frame; the other mappers of the area (the IOAPIC's page, the
+    virtio BAR, the boot exercise's runs) map at boot. (New
+    2026-11-16, m3: a stack or a descriptor table made on a
+    clone's behalf in a slot never used before took a frame for
+    its table and panicked when there was none.)
+    A space's user half is walked two ways, each under the space's
+    lock (vm/space.c and vm/space_vm.c are the callers). The walks
+    that ask, mmu_upte_look, mmu_upte_seek and
+    mmu_user_tables_missing, read entries and nothing else: they
+    write no entry, take no frame, and answer "no entry" (NULL; a
+    table counted missing) at the first absent table; mmu_upte_seek
+    returns only a leaf entry it read as naming a frame
+    (PTE_MAPPED), moves its cursor past an absent entry's whole
+    span, never past a mapped page of the range, and reads at most
+    4 * PT_ENTRIES entries a call; mmu_user_tables_missing is the
+    number of tables mmu_upte_make would make for the range's
+    pages. The walk that makes, mmu_upte_make(S, va, spare): the
+    tables above page va's leaf entry, at most three, each a frame
+    off the spare chain or from the allocator (owner
+    FRAME_OWNER_PT), zeroed before its entry is written, the entry
+    a user-accessible non-leaf one (P, RW, US) so the leaf's own
+    bits decide; it takes every frame it needs before it writes
+    any entry, so on failure (false: a frame was wanted and none
+    had) it has written nothing, made no table, and returned what
+    it took to the allocator. mmu_upte(S, va), the emitted code's
+    primitive, is the leaf entry of va after mmu_upte_make; it
+    panics where that fails, and that is reached by no path from
+    user space: its callers ask it for a page that is mapped (the
+    unmap, the protect: the tables are there) or that the caller
+    reserved before its space_map (vm/space.c, space_reserve), and
+    a table once made is freed only by the destroy. (Corrected
+    2026-11-16, m3: the line said mmu_upte's creation alone, with
+    vm/space_vm.c the one caller; vm/space.c's lookups called it
+    too, so asking about a page made its tables, and its panic
+    for want of a frame was reached from munmap, mprotect, madvise
+    and a page fault at an address never mapped.)
     space_switch's locked OR into S->cpus before the root load and
     locked AND out of the previous space's mask after it keep the
     masks equal to vm/space.lean's ghost sets (a CPU is in S's mask
@@ -1091,8 +1131,29 @@ establishes is taken as an axiom by everything that runs after it.
     a space only its own CPU ever loaded (PLAN.md, grain v7c).
     space_get and space_put
     count references atomically; the last put evicts and destroys.
-    space_lookup reads a page's entry under the space's lock and
-    reports a copy-on-write page as writable. Copy-on-write
+    space_lookup reads a page's entry under the space's lock, by
+    the walk that asks (mmu_upte_look: nothing written, FRAME_NONE
+    where a table is absent), and reports a copy-on-write page as
+    writable; space_next_mapped is the first mapped page of a
+    range by mmu_upte_seek, a section of the lock a call, so at
+    most 4 * PT_ENTRIES entry reads a section and at most one
+    section more than the tables of the space under the range;
+    space_unmap_pages goes from mapped page to mapped page by it.
+    space_reserve(S, va, n) counts the range's missing tables (a
+    section a GB), takes that many frames under no lock, and links
+    them (mmu_upte_make, a section a page table's span): true with
+    every table present, false with none made and no frame kept;
+    a table present stays present (the destroy alone frees one),
+    which is what lets a later space_map rely on it. Every mapper
+    on a program's behalf reserves first and fails with ENOMEM on
+    false: proc/sys.c's map_zero_pages and mmap_fixed, proc/exec.c's
+    exec_page_frame and exec_zero_page, space_fork's page (the
+    fork then puts the half-made child and returns NULL; a parent
+    page already narrowed to copy-on-write is the parent's alone
+    again and writable at its next write fault). space_fault,
+    unmap_shared_page, space_protect_user and the fork's read of
+    the parent's entry ask (mmu_upte_look) and make nothing.
+    (New 2026-11-16, m3.) Copy-on-write
     (vm/INVARIANTS.md, "Copy-on-write") is four functions, three of
     which write user entries by hand, each in one section of the
     space's lock, each a protocol the emitted space_vm.c already runs

@@ -62,17 +62,83 @@ void space_put(struct space *S)
     space_destroy(S);
 }
 
-struct frame *space_lookup(struct space *S, uintptr_t va, uint64_t *prot)
+/* The entry word of user page va of S, read under S's lock by the
+ * walk that makes nothing: 0 where the page has no entry or no table
+ * (PLAN.md, m3). */
+static pte_t entry_word(struct space *S, uintptr_t va)
 {
     adaptive_acquire(&S->lock);
-    pte_t x = pte_read(mmu_upte(S, va));
+    pte_t *e = mmu_upte_look(S, va);
+    pte_t x = e != NULL ? pte_read(e) : 0;
     adaptive_release(&S->lock);
+    return x;
+}
+
+struct frame *space_lookup(struct space *S, uintptr_t va, uint64_t *prot)
+{
+    pte_t x = entry_word(S, va);
     if ((x & PTE_MAPPED) == 0)
         return FRAME_NONE;
     *prot = space_prot(x);
     if (*prot == SPACE_PROT_COW)
         *prot = SPACE_PROT_W;                        /* what the page is to its program */
     return space_frame(x);
+}
+
+uintptr_t space_next_mapped(struct space *S, uintptr_t va, uintptr_t end)
+{
+    while (va < end) {
+        adaptive_acquire(&S->lock);
+        pte_t *e = mmu_upte_seek(S, &va, end);       /* one section: at most 4 * PT_ENTRIES entries read */
+        adaptive_release(&S->lock);
+        if (e != NULL)
+            return va;
+    }
+    return end;
+}
+
+bool space_reserve(struct space *S, uintptr_t va, uint64_t n)
+{
+    uintptr_t end = va + n * PAGE_SIZE;
+    uint64_t need = 0;
+    for (uintptr_t p = va, q; p < end; p = q) {      /* count, a section a GB: one directory's entries */
+        q = (p | (((uintptr_t)1 << HUGE_SHIFT) - 1)) + 1;
+        if (q > end)
+            q = end;
+        adaptive_acquire(&S->lock);
+        need += mmu_user_tables_missing(S, p, q);
+        adaptive_release(&S->lock);
+    }
+    if (need == 0)
+        return true;                                 /* and they stay: only the destroy frees a table */
+    if (need > frame_count)
+        return false;                                /* more tables than the machine has frames */
+    struct frame *spare = FRAME_NONE;                /* every frame first, so a failure has linked nothing */
+    bool ok = true;
+    for (uint64_t i = 0; ok && i < need; i++) {
+        struct frame *f = frame_alloc(FRAME_OWNER_PT);
+        if (f == FRAME_NONE) {
+            ok = false;
+        } else {
+            f->vnext = spare;
+            spare = f;
+        }
+    }
+    /* Link, a section a page table's span. The count was of tables
+     * missing then, and none goes missing after (only the destroy
+     * frees one), so the spares suffice; another mapper of S making
+     * some of them meanwhile only leaves spares over. */
+    for (uintptr_t p = va; ok && p < end; p = (p | (LARGE_SIZE - 1)) + 1) {
+        adaptive_acquire(&S->lock);
+        ok = mmu_upte_make(S, p, &spare);
+        adaptive_release(&S->lock);
+    }
+    while (spare != FRAME_NONE) {
+        struct frame *next = spare->vnext;
+        frame_free(spare);
+        spare = next;
+    }
+    return ok;
 }
 
 /* --- Copy-on-write (PLAN.md, item 9) --------------------------------
@@ -109,8 +175,8 @@ bool space_fault(struct space *S, uintptr_t va, uint64_t kind)
     if (va >= USER_TOP)
         return false;                                /* the kernel half is nobody's to fault in */
     adaptive_acquire(&S->lock);
-    pte_t *e = mmu_upte(S, va);
-    pte_t x = pte_read(e);
+    pte_t *e = mmu_upte_look(S, va);                 /* a fault makes no table: it asks */
+    pte_t x = e != NULL ? pte_read(e) : 0;
     if ((x & PTE_MAPPED) == 0) {
         adaptive_release(&S->lock);
         return false;
@@ -163,8 +229,8 @@ bool space_fault_in(struct space *S, uintptr_t va, uint64_t n)
 static void unmap_shared_page(struct space *S, uintptr_t va)
 {
     adaptive_acquire(&S->lock);
-    pte_t *e = mmu_upte(S, va);
-    pte_t x = pte_read(e);
+    pte_t *e = mmu_upte_look(S, va);
+    pte_t x = e != NULL ? pte_read(e) : 0;
     if ((x & PTE_MAPPED) == 0) {
         adaptive_release(&S->lock);
         return;
@@ -179,22 +245,24 @@ static void unmap_shared_page(struct space *S, uintptr_t va)
 
 void space_unmap_pages(struct space *S, uintptr_t va, uint64_t n)
 {
-    uint64_t i = 0;
-    while (i < n) {
-        uintptr_t p = va + i * PAGE_SIZE;
+    uintptr_t end = va + n * PAGE_SIZE, p = va;
+    /* From mapped page to mapped page: what lies between is passed a
+     * missing table's span at a step, so the cost is the tables and
+     * the mappings under the range, not its length (PLAN.md, m3). */
+    while ((p = space_next_mapped(S, p, end)) < end) {
         uint64_t prot;
         struct frame *f = space_lookup(S, p, &prot);
         if (f == FRAME_NONE) {
-            i++;
+            p += PAGE_SIZE;
             continue;
         }
         if (!frame_sole(f)) {
             unmap_shared_page(S, p);
-            i++;
+            p += PAGE_SIZE;
             continue;
         }
         uint64_t run = 1;                            /* a run of pages whose frames are this space's alone */
-        while (i + run < n && run < SPACE_RUN_MAX) {
+        while (p + run * PAGE_SIZE < end && run < SPACE_RUN_MAX) {
             struct frame *g = space_lookup(S, p + run * PAGE_SIZE, &prot);
             if (g == FRAME_NONE || !frame_sole(g))
                 break;
@@ -206,16 +274,14 @@ void space_unmap_pages(struct space *S, uintptr_t va, uint64_t n)
             frame_drop(chain);
             chain = next;
         }
-        i += run;
+        p += run * PAGE_SIZE;
     }
 }
 
 void space_protect_user(struct space *S, uintptr_t va, uint64_t prot)
 {
     if (prot == SPACE_PROT_W) {
-        adaptive_acquire(&S->lock);
-        pte_t x = pte_read(mmu_upte(S, va));
-        adaptive_release(&S->lock);
+        pte_t x = entry_word(S, va);
         if ((x & PTE_MAPPED) != 0 && !frame_sole(space_frame(x)))
             prot = SPACE_PROT_COW;                   /* shared: writable on its first write */
     }
@@ -226,6 +292,7 @@ void space_protect_user(struct space *S, uintptr_t va, uint64_t prot)
 struct fork_walk {
     struct space *from;
     struct space *to;
+    bool short_of;                                   /* no frame for a table of the child's: the fork fails */
 };
 
 /* One page of a fork: the parent's entry read again under its lock
@@ -241,9 +308,16 @@ static void fork_page(uintptr_t va, pte_t seen, void *arg)
     struct fork_walk *w = arg;
     struct space *S = w->from;
     (void)seen;
+    /* The child's tables for this page before anything is shared, and
+     * before the parent's lock (the two are one class): space_map
+     * below then makes none. */
+    if (w->short_of || !space_reserve(w->to, va, 1)) {
+        w->short_of = true;
+        return;
+    }
     adaptive_acquire(&S->lock);
-    pte_t *e = mmu_upte(S, va);
-    pte_t x = pte_read(e);
+    pte_t *e = mmu_upte_look(S, va);
+    pte_t x = e != NULL ? pte_read(e) : 0;
     if ((x & PTE_MAPPED) == 0) {
         adaptive_release(&S->lock);
         return;
@@ -266,8 +340,17 @@ struct space *space_fork(struct space *S)
     struct space *to = space_create();
     if (to == NULL)
         return NULL;
-    struct fork_walk w = { .from = S, .to = to };
+    struct fork_walk w = { .from = S, .to = to, .short_of = false };
     mmu_user_walk((pte_t *)phys_to_virt(S->root), fork_page, &w);
+    if (w.short_of) {
+        /* What the child shares goes back with it: no CPU ever loaded
+         * it, so the last put's eviction calls nobody and the destroy
+         * drops each mapping's reference. A page of S narrowed to
+         * copy-on-write for it is S's alone again and writable at its
+         * next write fault. */
+        space_put(to);
+        return NULL;
+    }
     return to;
 }
 

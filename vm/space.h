@@ -102,9 +102,30 @@ void space_put(struct space *S);
 
 /* The frame mapped at user page va of S and its permission
  * (SPACE_PROT_*), or FRAME_NONE. A copy-on-write page reads as
- * writable: the permission is the program's, not the entry's. Under
+ * writable: the permission is the program's, not the entry's. It
+ * asks: nothing is written and no table made (PLAN.md, m3). Under
  * S's lock. Thread context. */
 struct frame *space_lookup(struct space *S, uintptr_t va, uint64_t *prot);
+
+/* The first page of [va, end) that is mapped, or end: what is
+ * unmapped between is passed a missing table's whole span at a step,
+ * each step a section of S's lock that reads at most 4 * PT_ENTRIES
+ * entries and writes nothing. The steps are at most the tables of S
+ * under the range and one more. end is at most USER_TOP. Thread
+ * context. */
+uintptr_t space_next_mapped(struct space *S, uintptr_t va, uintptr_t end);
+
+/* Make sure of the page tables for the n pages from va, before they
+ * are mapped: true when every table above their leaf entries exists,
+ * and then space_map of any of them makes none and cannot want a
+ * frame for one. False when the frames were not to be had: then no
+ * table was made and no frame is kept (the frames are all taken
+ * before the first is linked). Tables once made stay until the
+ * destroy, so a reservation holds for as long as the space does.
+ * Every caller that maps on a program's behalf reserves first and
+ * answers ENOMEM on false (PLAN.md, m3). Takes S's lock and, under
+ * it, frame; holds neither across the allocation. Thread context. */
+_Bool space_reserve(struct space *S, uintptr_t va, uint64_t n);
 
 /* A new space whose user half shares S's, copy-on-write (fork): every
  * mapped page of S is mapped at the same address in the new space,

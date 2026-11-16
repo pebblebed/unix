@@ -3372,3 +3372,18 @@ Build and boot
   read buffer), the count is in the thread's saved user frame
   (user_frame, thread.sys_nr), and a readv's is its iovecs' sum
   (files/fuse_glue.c, call_room).
+- A judge that fills memory (m3). The boot exercise's kernel threads
+  run on beside init, and its frame_round panics "frame_alloc: out
+  of frames" (arch/x86_64/boot/start.c) the moment a program holds
+  every frame, however it came by them: keep a differential program
+  clear of exhaustion, and read the panic's text before blaming the
+  path under test. A child that has taken every frame cannot report
+  through a new pipe page, and its first write to a stack page it
+  still shares with its parent kills it (the copy has no frame):
+  have it touch its stack and print once before it starts.
+- Free memory read from user space is user/t_range.c's free_pages
+  (t_bigmem's probe, one child): pages a child can map 64 KB at a
+  time, so its grain is 16 pages and a process's own page tables.
+  Scattered mappings are a reservation each (mmap PROT_NONE, mprotect
+  a page, munmap): MAP_FIXED into one reservation splits it, and a
+  group holds USER_RESERVE_MAX pieces.

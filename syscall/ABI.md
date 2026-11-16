@@ -325,7 +325,10 @@ bodies):
                        the old pages go (ENOMEM leaves the range as
                        it was), so a page reads zero at its first
                        touch, its frame taken at the call where
-                       Linux takes it at the touch
+                       Linux takes it at the touch. ENOMEM also
+                       when the frames for the range's page tables
+                       are not to be had: none is made then, and
+                       nothing is mapped (PLAN.md, m3)
     mprotect      10   every page of the range mapped or reserved
                        (ENOMEM otherwise, nothing changed); a
                        reserved page given a permission gets a
@@ -343,9 +346,21 @@ bodies):
                        ENOMEM, the run reserved again with none
                        kept and the pages before it changed, as
                        on Linux; Linux commits at the touch and
-                       succeeds below all of memory
+                       succeeds below all of memory.
+                       The check passes what is not mapped a
+                       missing page table's span at a step and a
+                       reservation at a step, so a range of any
+                       length never mapped is ENOMEM at once and
+                       takes no memory (user/t_range.c)
     munmap        11   whatever is mapped in the range, and the
-                       reservations trimmed
+                       reservations trimmed; 0 for a range with
+                       nothing in it, as Linux. The cost is the
+                       mappings and the page tables the caller
+                       has under the range, not its length, and
+                       the call makes no page table (PLAN.md, m3;
+                       user/t_range.c). A page table whose last
+                       page went stays the caller's until its
+                       exit
     brk           12   a heap of at most USER_BRK_MAX bytes above the
                        image; the unchanged break on any refusal,
                        too few frames among them, with none kept
@@ -415,7 +430,9 @@ bodies):
                        nothing; ENOMEM if a page of the range is
                        neither mapped nor reserved, the advice still
                        taken for the rest, as on Linux; EINVAL for
-                       any other advice
+                       any other advice. Its cost is munmap's:
+                       what is not mapped is passed a missing
+                       page table's span at a step
     nanosleep     35   rounded up to ticks of TICK_MS; EINTR when a
                        handler is run, noticed within two ticks;
                        restarted to its first deadline otherwise (a
