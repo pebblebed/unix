@@ -1532,6 +1532,91 @@ read('vnode', [1019], 'a gap: with the loop\'s test gone vfs_path_of steps up fr
                       'refused name or step; every reference is still put, and no clause '
                       'says that the loop stops at `root` (that `cur` is never above the '
                       'root, which the model does not have: its tree is not modelled).')
+# Survivors of the event check over seeds 2 to 13 (X15): the rarest
+# events no longer kill these by chance.
+read('vnode', [27, 42, 74, 75, 105, 106, 224, 274, 306, 372, 394, 424, 493, 527, 528,
+               995], V_CHAIN)
+read('vnode', [637, 638, 680, 708, 738, 739, 837, 920, 921, 955, 982, 1042, 1043, 1140,
+               1141, 1308, 1309],
+     V_REL.format('the test of the old count is gone or negated'))
+read('vnode', [86, 285, 317, 465, 625, 668, 689, 695, 726, 897, 908, 929, 935, 943, 969,
+               1129, 1201, 1209, 1228, 1261, 1297], V_CAS)
+read('vnode', [623, 724, 1207], V_LOAD)
+read('vnode', [484, 486, 487], V_LEAK.format('the refused mount is left live (its word '
+                                             'keeps 1, or takes a count\'s old value)'))
+read('vnode', [435, 594, 812, 850, 1002, 1070, 1116, 1117, 1154],
+     SUBSET.format('the local keeps a value in the range its choose draws from'))
+read('vnode', [558, 563, 904, 1003, 1026],
+     SUBSET.format('the branch reads the previous choice of its local, a value the '
+                   'choose could make, and takes one of its ways; on the way that '
+                   'skips the choose the local keeps that value'))
+V_FREE = SUBSET.format('the branch is on the free choice {}, and the mutant only '
+                       'changes which value leads where')
+read('vnode', [554], V_FREE.format('`op` (13 or 14 here)'))
+read('vnode', [764], V_FREE.format('`sk` (STEP_UP or a name)'))
+read('vnode', [902], V_FREE.format('`wk` (PATH_LAST or a name here)'))
+read('vnode', [1235], V_FREE.format('`nd`'))
+read('vnode', [152, 620], SUBSET.format('the branch tests the local only against 0, so '
+                                        'an earlier value takes the way a choice of 1 '
+                                        'takes'))
+read('vnode', [622], SUBSET.format('with the branch gone the walk always starts again '
+                                   'from the root, the way a choice of 1 takes'))
+read('vnode', [807, 1111], SUBSET.format('with the jump back gone the walk up leaves its '
+                                         'loop, as it does where the choose of `m` before '
+                                         'the jump gives NULL'))
+read('vnode', [661], SUBSET.format('the walk goes on from the vnode it reached, as for a '
+                                   'path with more components; `w` and `r` are written '
+                                   'again before they are read'))
+read('vnode', [940], SUBSET.format('the walk ends at the component it reached, holding '
+                                   'it, as the next pass with `wk` = PATH_END would'))
+read('vnode', [458, 571, 615, 747, 1011, 1051],
+     'behaviour-preserving: the jump skips a test whose answer there is fixed, and goes '
+     'where it would go.')
+read('vnode', [489], 'behaviour-preserving: `nm` is not read after the return.')
+read('vnode', [1060, 1279], 'behaviour-preserving: `r` is 0 already at the loop\'s head '
+                            '(pc 450 stores it, and the only way back is a choice of 0 '
+                            'at pc 538).')
+read('vnode', [1157], 'behaviour-preserving: with the test negated a mount chosen is '
+                      'passed over, as where the choose gives NULL, and with `m` = NULL '
+                      'the body loads the root of mount 0, which is 0, and changes '
+                      'nothing.')
+read('vnode', [51], 'behaviour-preserving: `mv` is chosen after its increment, so the '
+                    'word taken back is of vnode 1 or 2, or of NULL, which is 0, and '
+                    'nothing is taken.')
+read('vnode', [10, 50], 'behaviour-preserving for what the invariant states: `mv` keeps '
+                        'an earlier value and is incremented, a vnode the choose could '
+                        'make, or where the earlier value was NV vnode NV + 1, which '
+                        '`Inv.vcount` states (every vnode from 1) and vnode_sim.py checks '
+                        'no count of (1 to NV only).')
+read('vnode', [454], 'a gap: `r` keeps an old 0, so a mount the filesystem refused is made '
+                     'with no root; no clause ties a mount being made to its filesystem '
+                     'having given a root.')
+V_STUCK = ("a gap, of progress: {}, and the CPU never leaves the operation; every "
+           "clause holds of a CPU that loops, and no check says that a lookup or "
+           "vfs_path_of ends")
+V_NULL0 = ("the walk up through the mounts loops for good at `m` = NULL (mount 0's "
+           "covered word is never written)")
+read('vnode', [767, 1071], V_STUCK.format('with the test of `m` gone ' + V_NULL0))
+read('vnode', [809, 1113], V_STUCK.format('the jump back lands past the test of `m`, so '
+                                          + V_NULL0))
+read('vnode', [806, 1110], V_STUCK.format('with the store of NULL gone `m` keeps a mount '
+                                          'whose covered word is 0, and the loop loads '
+                                          'it again while it stays 0'))
+read('vnode', [1020], 'a gap: with the loop\'s test negated vfs_path_of answers 0 at once '
+                      'where the vnode is not the root, and steps up from it where it '
+                      'is; every reference is still put, and no clause says what the '
+                      'path answers or that the loop stops at `root`.')
+read('vnode', [1280], 'a gap: the jump back lands past the loop\'s test, so vfs_path_of '
+                      'steps up from the root too, past the caller\'s root; every '
+                      'reference is still put, and no clause says that the loop stops '
+                      'at `root`.')
+read('vnode', [1200, 1227], V_PATHR.format('the jump goes back to the loop\'s test, so a '
+                                           'refused step or name is tried again and its '
+                                           'error is not the answer'))
+read('vnode', [1208], V_PATHR.format('with the test negated a refused name answers 0, '
+                                     'and a name found goes on with 1 kept'))
+read('vnode', [1313, 1314], V_PATHR.format('the store of EPERM is not jumped over, so a '
+                                           'path that reached the root answers EPERM'))
 
 # tty_rw: the simulator checks the wake (no lost wakeup) and the two
 # calls the proofs specify (a byte's, `InPost`; a read's take,
