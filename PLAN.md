@@ -8459,6 +8459,7 @@ model/Lang, which every proof imports.)
 gate; go is in the environment's image already and fetches the
 pinned toolchain from the module proxy (HACKING.md), so no change
 to the environment is needed.
+n1f taken, 2026-11-16
 (e1, smaller model) n1d's owed theorem: no lost wakeup for an epoll
 waiter.
 e1 taken, 2026-11-16
