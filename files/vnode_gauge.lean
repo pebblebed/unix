@@ -47,6 +47,7 @@ structure Eqv (c c' : Cpu) : Prop where
   f : c'.l "f" = c.l "f"
   hf : c'.l "hf" = c.l "hf"
   hv : c'.l "hv" = c.l "hv"
+  lnk : c'.l "lnk" = c.l "lnk"
   ls : c'.l "ls" = c.l "ls"
   m : c'.l "m" = c.l "m"
   mf : c'.l "mf" = c.l "mf"
@@ -57,7 +58,9 @@ structure Eqv (c c' : Cpu) : Prop where
   r : c'.l "r" = c.l "r"
   root : c'.l "root" = c.l "root"
   sn : c'.l "sn" = c.l "sn"
+  sq : c'.l "sq" = c.l "sq"
   start : c'.l "start" = c.l "start"
+  stk : c'.l "stk" = c.l "stk"
   v : c'.l "v" = c.l "v"
   w : c'.l "w" = c.l "w"
   x : c'.l "x" = c.l "x"
@@ -67,7 +70,7 @@ structure Eqv (c c' : Cpu) : Prop where
 
 theorem Eqv.rfl' (c : Cpu) : Eqv c c :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   rfl, fun _ h => h, fun _ => rfl, fun _ => rfl⟩
+   rfl, rfl, rfl, rfl, fun _ h => h, fun _ => rfl, fun _ => rfl⟩
 
 /-- Records that agree on the pc, the index and every local but the
 scratch ones are such, given the three facts about those. -/
@@ -87,7 +90,8 @@ theorem Eqv.of_locals {c c' : Cpu} (hpc : c'.pc = c.pc) (hid : c'.id = c.id)
    hl _ (by decide) (by decide) (by decide), hl _ (by decide) (by decide) (by decide),
    hl _ (by decide) (by decide) (by decide), hl _ (by decide) (by decide) (by decide),
    hl _ (by decide) (by decide) (by decide), hl _ (by decide) (by decide) (by decide),
-   hl _ (by decide) (by decide) (by decide), e25, oke, ok0⟩
+   hl _ (by decide) (by decide) (by decide), hl _ (by decide) (by decide) (by decide),
+   hl _ (by decide) (by decide) (by decide), hl _ (by decide) (by decide) (by decide), e25, oke, ok0⟩
 
 section roles
 variable {c c' : Cpu} (e : Eqv c c')
@@ -142,15 +146,19 @@ theorem Eqv.heldW1 : heldW1 c' = heldW1 c := by
 
 theorem Eqv.heldW2 : heldW2 c' = heldW2 c := by
   unfold Vn.heldW2
-  simp only [e.pc, e.x, e.c_, e.w, e.v, e.r, e.putHeld]
+  simp only [e.pc, e.x, e.c_, e.w, e.v, e.r, e.lnk, e.putHeld]
 
 theorem Eqv.heldP : heldP c' = heldP c := by
   unfold Vn.heldP
   simp only [e.pc, e.root, e.cur, e.dir, e.x, e.c_, e.w, e.r, e.putHeld]
 
+theorem Eqv.heldS : heldS c' = heldS c := by
+  unfold Vn.heldS
+  simp only [e.pc, e.stk]
+
 theorem Eqv.heldV : heldV c' = heldV c := by
   unfold Vn.heldV
-  simp only [e.pc, e.hv, e.mv, e.v, e.x, e.at_, e.root, e.putHeld, e.heldL, e.heldW1, e.heldW2, e.heldP,
+  simp only [e.pc, e.hv, e.mv, e.v, e.x, e.at_, e.root, e.putHeld, e.heldL, e.heldW1, e.heldW2, e.heldP, e.heldS,
     e.okAt 7 (by omega), e.okAt 185 (by omega), e.okeAt 26 (by omega)]
 
 theorem Eqv.heldF : heldF c' = heldF c := by
@@ -166,15 +174,15 @@ theorem LocOK.congr {c c' : Cpu} (h : LocOK c) (e : Eqv c c') : LocOK c' := by
   have hE := h.eNZ
   cases h
   constructor <;>
-    (simp only [e.pc, e.id, e.at_, e.c_, e.cur, e.dir, e.f, e.hf, e.hv, e.ls, e.m, e.mf, e.mv, e.nf, e.nm, e.ov,
-      e.r, e.root, e.sn, e.start, e.v, e.w, e.x]
+    (simp only [e.pc, e.id, e.at_, e.c_, e.cur, e.dir, e.f, e.hf, e.hv, e.lnk, e.ls, e.m, e.mf, e.mv, e.nf, e.nm,
+      e.ov, e.r, e.root, e.sn, e.sq, e.start, e.stk, e.v, e.w, e.x]
      first | assumption | exact fun hp => e.e25 hp (hE hp))
 
 theorem GlobOK.congr {g : Store} {c c' : Cpu} (h : GlobOK g c) (e : Eqv c c') : GlobOK g c' := by
   cases h
   constructor <;>
-    (simp only [e.pc, e.id, e.at_, e.c_, e.cur, e.dir, e.f, e.hf, e.hv, e.ls, e.m, e.mf, e.mv, e.nf, e.nm, e.ov,
-      e.r, e.root, e.sn, e.start, e.v, e.w, e.x, e.allocWin, e.fillLive, e.tearA, e.tearB, e.mfill,
+    (simp only [e.pc, e.id, e.at_, e.c_, e.cur, e.dir, e.f, e.hf, e.hv, e.lnk, e.ls, e.m, e.mf, e.mv, e.nf, e.nm,
+      e.ov, e.r, e.root, e.sn, e.sq, e.start, e.stk, e.v, e.w, e.x, e.allocWin, e.fillLive, e.tearA, e.tearB, e.mfill,
       e.rdRoot, e.rdCov]; assumption)
 
 /-- The words the invariant reads beside a vnode's count and `ext`. -/
@@ -265,7 +273,7 @@ theorem top_fstake {c : Cpu} (hp : c.pc = 0) (t : Nat) : ¬ fstake c t := by
   simp only [fstake, this.1, this.2.1, this.2.2.1, this.2.2.2.1, false_and, or_self, not_false_eq_true]
 
 theorem top_heldV {c : Cpu} (hp : c.pc = 0) : heldV c = [c.l "hv"] := by
-  simp [heldV, heldL, heldW1, heldW2, heldP, putHeld, hp]
+  simp [heldV, heldL, heldW1, heldW2, heldP, heldS, putHeld, hp]
 
 theorem top_heldF {c : Cpu} (hp : c.pc = 0) : heldF c = [c.l "hf"] := by
   simp [heldF, putHeld, hp]

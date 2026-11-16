@@ -8252,12 +8252,172 @@ Still differing, as foretold: "through a link" and "dir link slash"
 the missing target: F4f). The gate's t_file: 211 lines agree, its
 readlink lines on both kernels. Gate passed first time. Commit:
 977724f.
-F4d (taken, 2026-11-16; larger model; files/vnode.lean and its
-family, emitted vnode.c; vfs.c's lookups; the vcount family
-re-printed; waits on
-F4b): (b) above, the walk's frames and the follow flag, its
-reference theorems on the new text. Judge: none alone (the calls
-pass follow only in F4f); vnode_sim.py's new events counted.
+F4d (larger model; files/vnode.lean and its family, emitted
+vnode.c; vfs.c's lookups; the vcount family re-printed; waits on
+F4b; taken, 2026-11-16; done, 2026-11-16): (b) above, the walk's
+frames and the follow flag, its reference theorems on the new text.
+Judge: none alone (the calls pass follow only in F4f);
+vnode_sim.py's new events counted.
+DONE, 2026-11-16 (the gate whole, on the tree of the first commit
+below and again after the rebase onto n1i, n1j and c26: make with no
+warning and every "matches" line, the boot test, test/diff passing
+at its first run). What changed in the kernel's behaviour:
+the walk follows symbolic links. For every call whose path goes
+through vfs_lookup or vfs_lookup_root (stat, lstat, newfstatat,
+faccessat, readlink and readlinkat, chdir, open and openat, execve,
+and the kernel's own open of /dev/console), with this grain alone: a
+link that is not the last component is followed, relative to the
+directory it is in or from the caller's root (before: ENOTDIR); a
+last link before a slash is followed, and what is arrived at must be
+a directory (before: ENOTDIR for "link/" whatever the target); a
+loop, and the forty-first link of a chain, is ELOOP, and a dangling
+link in the middle ENOENT (before: ENOTDIR). A link that is the last
+component with no slash after it is answered itself by every call,
+as before: vfs.c's three lookups pass follow = false, and nothing
+else calls vfs_walk. getcwd is unchanged (vfs_path_of steps up, and
+".." of a directory is no link).
+The text (files/vnode.lean; emitted vnode.c, its "matches" line):
+vfs_walk(start, root, path, want_last, follow, out, name, namelen)
+makes the frames on its stack (walk_init), calls vfs_walk_run and
+then closes every frame an error left open, putting its link
+(walk_drop until NULL); vfs_walk_run is the loop: the count of links
+`nl`; at a text's end walk_pop, and with no frame open the answer
+(ENOTDIR where walk_wants_dir says a slash asked for a directory and
+`cur` is none); else a second reference to `cur` for vfs_step (the
+walk keeps its own across the step), the step (stepS, unchanged:
+mounts crossed first), then walk_link's answer: follow, and then
+`nl` goes up, past SYMLINK_MAX both references are put and the
+answer is ELOOP, else walk_push (the frame takes the link's
+reference and keeps the rest of the text; it answers path_begin of
+the link's text) and for an absolute target `cur` is put and the
+root got; or not, and `cur` is put and the walk stands on what the
+step found. Two functions and not one because a `ret` prints as
+`return` whatever block it is in (HACKING): the unwinding after an
+early return has to be the caller's. The walk no longer returns at
+PATH_LAST: it goes round to PATH_END, so that a link's text and the
+path end the same way. 598 instructions to 698, twenty windows to
+twenty-four (vnode_w8 new); the old walk's statement, walkS, is kept
+in vnode.lean by name, emitted no longer and in no program, for
+F4e's family (below).
+The frames in the model: the language indexes no local, so the links
+of the open frames are one local, `stk`, their digits in base NV + 1
+(`stackList`); push is an assignment and pop takes the newest link
+and the rest from the environment until they are that (`pushS`,
+`popS`: the language has no division). What the model leaves out,
+said in vnode.lean's header: a push of a value that is no vnode of
+the test, or a pop from a number no push made, stalls the CPU (no
+behaviour of the test); and the bound on the frames is not proved
+(walk_push panics on a forty-first frame: the emitted count bounds
+it, read). The program is store-free still (prog_storeFree), so
+every x86-TSO theorem keeps its form.
+On executions first (files/vnode_sim.py, the scratch copy before any
+Lean was built): the invariant held at the first run, and on 400000
+steps of three CPUs and 600000 of four with every new kind counted:
+a link followed in the middle of a text and at its end, an absolute
+target and a relative one, a frame opened over another, forty frames
+open, a text read out and its link put, the forty-first link
+refused, a frame left by an error and its link put (released by it,
+too), a step refused under an open frame (a dangling target), a
+result after a link accepted and refused as no directory. The model
+does not see a path's text, so a loop and a chain past the limit are
+one event there. One episode in eight walks deep (the answers that
+make a chain, most steps to one CPU: forty-one links are fifteen
+hundred steps of one); with no seed named the event check spans
+seeds 1 to 4 (seed 1 alone no longer reaches a path up through a
+mount at 400000 steps; seed 2 does). The windows then found no
+missing clause: all twenty-four passed at their first run but the
+pop's own step, whose closer met omega's `if True` (HACKING).
+Proved (files/vnode_inv.lean, of every state the program reaches,
+any number of CPUs, SC and x86-TSO): vnode_count with the frames'
+links among what a CPU holds (heldS, a list of its own beside heldL
+and heldP, inside heldV); walk_result and lookup_result with their
+statements and one conjunct more, no frame open (answer zero and
+exactly the result held, or an error and nothing of the walk's or of
+the lookup's); walk_start_held unchanged; walk_root_held over the
+whole walk, every restart at the root and the unwinding included;
+walk_dir_held (at every instruction of the step the walk calls, the
+directory it stands in is a vnode the walk holds a reference to);
+push_holds (a link is pushed with a reference, the step's);
+frames_held (the link of every open frame has count at least one,
+from its push to its pop or drop); walk_restart_held (the walk goes
+on from a directory it holds); frames_unwound (where the last drop
+answers NULL no frame is open: ELOOP and every other error put every
+link); get_live with the walk's two new gets (the directory's
+second reference, the root for an absolute target) and put_live
+with its eight new puts (two of them of the frames' links).
+step_result's statement changed, the difference said there: the walk
+now holds its own reference to the directory where the step returns.
+The
+vcount family (files/vcount.lean, _step, _inv, _c) by its script,
+new and kept (files/vcount_regen.py): the listings printed again
+(903 instructions, 1159 over the real lock, twelve chunks), every
+constant from the round's end moved by 100, no statement changed;
+by hand, the five new locals in vcount_c's kept list and three
+lines of its projection lemma, and one lemma's simp set
+(vheld_402). vnode_gauge.lean: three fields of Eqv (`lnk`, `sq`,
+`stk`) and Eqv.heldS. The list is conditional on the walk's pcs and
+empty outside by definition, so that the join's parked views need
+keep nothing of `stk` (HACKING). files/vcount_sim.py held on the new
+program (200000 steps, a link followed 74 times). The call layer
+(files/calls_vn.lean's family: c22's construction): the joined
+program embeds the walk fourteen times, 4761 instructions to 6161,
+by files/calls_vn_phi.py as before: every instruction a stutter, a
+match or a named place at the first run; moved by hand: the kept
+locals, the three pcs the glue lemmas name (232's target, 424 and
+437 to 524 and 537), and the pc map's literal needs its recursion
+depth raised at six thousand numerals (the generator writes it).
+Trusted (the lines corrected: files/INVARIANTS.md, "References" and
+"Path walk"; vnode_prims.h's contracts; Guarantees.lean's two scope
+rows): vfs.c's walk_init, walk_push, walk_pop and walk_drop are a
+stack of at most SYMLINK_MAX frames, each with the reference its
+push was given; walk_link, walk_last and walk_wants_dir read the
+text, the mode and the frames and touch no count (which link is
+followed where, and the slash's asking for a directory, are theirs);
+vfs_lookup, vfs_lookup_root and vfs_lookup_parent pass follow =
+false.
+What files/naming.lean's family says now (not edited): walk.lean,
+walk_text, walk_j, walk_jp, walk_facts, walk_own and walk_inv build
+unchanged, because walkS is kept, and so their theorems
+(walk_arrives, walk_arrives_names, walk_arrives_boot, same_text)
+are of the walk before links: of a statement vnode.c's vfs_walk is
+no longer printed from (vfs_step's half of same_text still is the
+C's). files/INVARIANTS.md and README.md say so. On a path with no
+link in it the two walks answer alike, read and not proved.
+The judge (test/link/run.sh): 76 lines differing and 2 missing
+before, 55 and 2 after. Turned, 21: names 3 to 7, 9, 10 (through
+/lnk/etc and /lnk/etcrel, "/lnk/etc/" among them), 16 and 17
+(dangling in the middle and before a slash, ENOENT), 19
+(/lnk/loop1/x, ELOOP), 24, 26, 28, 30, 39, 41 (through dot, up, root,
+slash and relative paths); open of /lnk/etc/motd and of "/lnk/etc/"
+with O_NOFOLLOW; readlink "through a link" and "dir link slash"
+(EINVAL); faccessat /lnk/etc/motd. Every line left is a link as the
+last component (stat against lstat, open, O_PATH, O_DIRECTORY,
+faccessat, chdir, exec, the limit by open): F4f's. names 23
+(/lnk/dot/motd) changed and still differs: its last component is a
+link.
+What F4e needs: the theorems of what a path names restated of
+walkRunS and walkLS (walkS can then go): naming.lean's World with
+the links' texts and Resolve with the count and the follow flag, as
+the survey's (c); the frames given bodies in the walk's program as
+the readers were (walk.lean's relink): walk_push, walk_pop,
+walk_drop, walk_link, walk_last and walk_wants_dir are trusted C in
+vfs.c today, a dozen lines each, with the frames in memory at `wf`
+as path.lean has the cursor at `ws`; emitting them from Lean with
+path.lean's readers would end their trust, and then the bound on
+the frames (depth at most the count of links, at most SYMLINK_MAX)
+is a clause, not a panic. Two answers of walk_link's are Names' to
+match: a last component of a link's text is followed whoever asked
+(Linux's nested walk), and a last component before a slash asks for
+a directory until a component of a text below it is walked
+(wf->dir).
+What F4f needs: vfs_lookup and vfs_lookup_root take `follow` (their
+callers' texts in resolve.lean, cwdcall.lean and calls_vn.lean's
+`link` change with it; proc/exec.c's and proc.c's calls follow),
+vfs_lookup_parent passes false still; file_for_vnode's ELOOP for a
+link, O_PATH with O_NOFOLLOW; then t_link into test/diff's list.
+The mutation report's vnode section (tools/sim_mutate_report.md) is
+stale again: 698 instructions, new events; the tool's loader runs
+the new simulator as it is.
 F4e (larger model; files/naming.lean, walk.lean and the walk_*
 family; waits on F4d's text): (c) above, walk_names and
 walk_arrives with links. Judge: none (a proof of F4d's answers).

@@ -10,8 +10,17 @@
 # hundreds of steps; the events the theorems are about (a file closed
 # by its last put, a refused open, a mount made and one refused, a
 # vnode released, the gets from a file's word and a mount's, a walk
-# up through a mount and down into one, to its end and refused) are
-# counted and a run with none of some kind fails. From the root:
+# up through a mount and down into one, to its end and refused, and
+# what a walk does with a symbolic link: followed in the middle of a
+# text and at its end, an absolute target and a relative one, a frame
+# opened over another, a text read out and its link put, the
+# forty-first link refused and the frames it left unwound, a step
+# refused under an open frame, a result after a link accepted and
+# refused where a slash asked for a directory) are counted and a run
+# with none of some kind fails. The model does not see a path's text:
+# a loop of links and a chain past the limit are one event here, the
+# forty-first link. With no seed named, seeds 1 to 4 are run until
+# every kind has happened. From the root:
 #   python3 files/vnode_sim.py [steps] [cpus] [seed]
 import random
 import re
@@ -284,7 +293,17 @@ def strip_comments(text):
     return re.sub(r'--.*$', '', text, flags=re.M)
 
 
-ENV = {}
+def stack_list(m):
+    """files/vnode.lean's `stackList`: the frames' links, newest first."""
+    out = []
+    while m:
+        out.append(m % SB)
+        m //= SB
+    return out
+
+
+SB = 4
+ENV = {'stackList': stack_list}
 
 
 def read_defs():
@@ -360,14 +379,34 @@ EVENTS = {87: 'refused open closed', 154: 'file closed by its last put', 210: 'm
           205: 'mount refused', 43: 'vnode released', 151: "a closed file's vnode released",
           162: "get from a file's word", 217: "get from a mount's root", 227: "get from a mount's covered",
           27: 'reference taken back', 123: 'descriptor taken back', 91: 'open',
-          334: 'walk up through a mount', 388: 'walk down into a mount', 355: 'lookup', 409: 'walk to its end',
-          406: 'walk refused at its end', 321: 'step from a non-directory', 273: 'walk from the root',
+          369: 'walk up through a mount', 423: 'walk down into a mount', 390: 'lookup', 304: 'walk to its end',
+          300: 'walk refused at its end', 356: 'step from a non-directory', 275: 'walk from the root',
           243: 'vfs_lookup from a start', 247: 'vfs_lookup from the working directory',
-          258: 'vfs_lookup_root', 423: 'vfs_lookup with no context', 426: "a lookup's start put",
-          438: "a lookup's result into the hand",
-          449: 'vfs_path_of', 595: 'vfs_path_of with no context', 478: 'path up through a mount',
-          499: "a path's step up", 536: "a path's step refused", 549: 'path with no name',
-          563: 'path too long', 574: 'path one component up', 576: "a path's end"}
+          258: 'vfs_lookup_root', 523: 'vfs_lookup with no context', 526: "a lookup's start put",
+          538: "a lookup's result into the hand",
+          549: 'vfs_path_of', 695: 'vfs_path_of with no context', 578: 'path up through a mount',
+          599: "a path's step up", 636: "a path's step refused", 649: 'path with no name',
+          663: 'path too long', 674: 'path one component up', 676: "a path's end",
+          344: "the walk's own reference kept across a step",
+          460: 'the forty-first link refused', 477: 'a link with an absolute target',
+          314: "a link released by the put at its text's end", 510: 'a link released by the unwinding after an error'}
+
+# The same of a pc and the CPU's locals there (the model's `wk` is
+# what path_component answered: 3 the last component, 4 a step).
+EVENTS2 = [
+    (465, lambda c: c.l.get('wk', 0) == 4, 'a link followed in the middle of a text'),
+    (465, lambda c: c.l.get('wk', 0) == 3, 'a link followed at the end of a text'),
+    (465, lambda c: c.l.get('stk', 0) != 0, 'a frame opened over another'),
+    (465, lambda c: len(stack_list(c.l.get('stk', 0))) >= 39, 'forty frames open'),
+    (480, lambda c: c.l.get('wk', 0) == 0, 'a link with a relative target'),
+    (307, lambda c: True, "a text read out and its link put"),
+    (503, lambda c: True, 'a frame left by an error and its link put'),
+    (427, lambda c: c.l.get('stk', 0) != 0, 'a step refused under an open frame (a dangling target)'),
+    (304, lambda c: c.l.get('nl', 0) != 0, 'a result after a link'),
+    (291, lambda c: c.l.get('nl', 0) != 0, 'a result after a link refused as no directory'),
+    (501, lambda c: c.l.get('r', 0) == 0, 'a walk returned with its result'),
+    (501, lambda c: c.l.get('r', 0) != 0, 'a walk returned with an error'),
+]
 
 
 def run(steps, ncpu, seed, prog=None):
@@ -375,11 +414,17 @@ def run(steps, ncpu, seed, prog=None):
     prog = prog or read_prog()
     read_defs()
     loc, glob = read_struct('LocOK'), read_struct('GlobOK')
+    MISSING[:] = []
     seen = {pc: 0 for pc in EVENTS}
+    seen2 = [0] * len(EVENTS2)
     # Mounts are for good and the tables are small, so a run is many
     # short episodes, each from the initial state.
     for first in range(0, steps, EPISODE):
         g, cpus = G(), [Cpu(i) for i in range(ncpu)]
+        # one episode in eight walks deep: links one after another to
+        # the limit and past it, every frame left open (1) or some
+        # texts read out on the way (2)
+        deep = {7: 1, 15: 2}.get((first // EPISODE) % 16, 0)
         stalled, until = None, 0
         err = check(g, cpus, loc, glob)
         if err:
@@ -393,10 +438,21 @@ def run(steps, ncpu, seed, prog=None):
             k = rng.randrange(ncpu)
             while k == stalled and ncpu > 1:
                 k = rng.randrange(ncpu)
+            if deep and rng.random() < 0.6:
+                # forty-one links are some fifteen hundred steps of
+                # one CPU: give the first most of a deep episode
+                k = 0
             c = cpus[k]
             pc = c.pc
             v = rng.randrange(16) if rng.random() < 0.9 else rng.randrange(40)
-            if prog[pc][0] == '.choose':
+            if prog[pc][0] == '.choose' and prog[pc][1] in ('lnk', 'sq') and rng.random() < 0.9:
+                # the pop's answer is the environment's, taken until it
+                # is the newest frame: mostly give it at once
+                stk = c.l.get('stk', 0)
+                v = stk % SB if prog[pc][1] == 'lnk' else stk // SB
+            elif prog[pc][0] == '.choose' and deep and pc in DEEP and rng.random() < 0.995:
+                v = rng.choice(DEEP[pc][deep - 1])
+            elif prog[pc][0] == '.choose':
                 # steer: a value inside the bound, so the few files and
                 # mounts are reused and every kind of component comes
                 # up; and toward the drops and the walk, or every vnode
@@ -407,6 +463,9 @@ def run(steps, ncpu, seed, prog=None):
                     v = rng.choice((2, 3, 3, 7, 8, 8, 13, 13, 13, 14, 14))
             if pc in seen:
                 seen[pc] += 1
+            for i, (epc, when, _) in enumerate(EVENTS2):
+                if pc == epc and when(c):
+                    seen2[i] += 1
             step(prog, g, c, v)
             err = check(g, cpus, loc, glob)
             if err:
@@ -415,8 +474,12 @@ def run(steps, ncpu, seed, prog=None):
                 print('  memory:', {k2: v2 for k2, v2 in sorted(g.items()) if v2})
                 return 1
     bad = [name for pc, name in EVENTS.items() if seen[pc] == 0]
+    bad += [name for i, (_, _, name) in enumerate(EVENTS2) if seen2[i] == 0]
     for pc, name in EVENTS.items():
         print(f'  {seen[pc]:8d}  {name}')
+    for i, (_, _, name) in enumerate(EVENTS2):
+        print(f'  {seen2[i]:8d}  {name}')
+    MISSING[:] = bad
     if bad:
         print('no event of kind: ' + ', '.join(bad))
         return 1
@@ -425,7 +488,32 @@ def run(steps, ncpu, seed, prog=None):
 
 
 EPISODE = 4000
+# A deep episode's answers, by the pc of the choice, for its two
+# kinds: lookups by vfs_lookup with a context, and in them steps down
+# that find a vnode which is a link to follow, its target relative or
+# absolute.
+DEEP = {1: ((13,), (13,)), 234: ((0,), (0,)), 236: ((1, 2, 3), (1, 2, 3)),
+        264: ((0, 1), (0, 1)), 279: ((4, 4, 3), (4, 4, 4, 3, 3, 0)), 345: ((3,), (3,)),
+        388: ((1, 2, 3), (1, 2, 3)), 406: ((0,), (0,)), 438: ((1,), (1,)), 466: ((0, 0, 1), (0, 0, 1))}
+
+MISSING = []
 
 if __name__ == '__main__':
     a = sys.argv[1:]
-    sys.exit(run(int(a[0]) if a else 400000, int(a[1]) if len(a) > 1 else 3, int(a[2]) if len(a) > 2 else 1))
+    steps, ncpu = int(a[0]) if a else 400000, int(a[1]) if len(a) > 1 else 3
+    if len(a) > 2:
+        sys.exit(run(steps, ncpu, int(a[2])))
+    # With no seed named the check of the events spans seeds, the next
+    # run only while a kind is missing: the rarest (a path up through
+    # a mount) comes a few times a seed or not at all, and a run that
+    # misses one says nothing of the invariant (HACKING.md, traps).
+    missing = None
+    for seed in (1, 2, 3, 4):
+        if run(steps, ncpu, seed) != 0 and not MISSING:
+            sys.exit(1)
+        missing = set(MISSING) if missing is None else missing & set(MISSING)
+        if not missing:
+            print(f'every kind of event in seeds 1 to {seed}')
+            sys.exit(0)
+    print('in no seed, an event of kind: ' + ', '.join(sorted(missing)))
+    sys.exit(1)

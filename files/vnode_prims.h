@@ -142,3 +142,65 @@ uint64_t path_begin(struct path_walk *ws, const char *path);
 uint64_t path_component(struct path_walk *ws, struct vnode *cur, bool want_last, const char **nmout,
                         uint64_t *nlout);
 uint64_t path_wants_dir(const struct path_walk *ws, struct vnode *w);
+
+/* The walk's frames (vfs.c), for the symbolic links vfs_walk_run
+ * follows: a stack of the texts being read, on vfs_walk's stack. A
+ * frame is opened where a link is followed: it keeps where the rest
+ * of the text the link was found in begins, and the link, with the
+ * reference the walk held to it, so the link's vnode is not released
+ * while its text (vnode.link, files/vfs.h) is read. The frames are
+ * one walk's own: no other thread reads or writes them. The model: a
+ * local of the CPU, the open frames' links newest first
+ * (files/vnode.lean, `stackList`); it does not see the texts.
+ *
+ * SYMLINK_MAX is the most links one lookup follows (Linux's
+ * MAXSYMLINKS): vfs_walk_run counts them and answers ELOOP for the
+ * next, so at most SYMLINK_MAX frames are ever open (walk_push
+ * panics on one more: the bound is the caller's count, read, not
+ * proved). */
+#define SYMLINK_MAX 40
+struct walk_frame {
+    const char *rest;               /* where the text below goes on */
+    struct vnode *link;             /* the link read above it, held */
+};
+/* dir: 0, or one more than the depth at which a last component
+ * before a slash asked for a directory. */
+struct walk_frames {
+    uint64_t depth;                 /* frames open */
+    uint64_t dir;
+    struct walk_frame fr[SYMLINK_MAX];
+};
+/* No frame open. The model: the local zero. */
+void walk_init(struct walk_frames *wf);
+/* want_last for path_component: the caller's, for the path itself; a
+ * link's text is walked to its last component whoever asked. The
+ * model does not read it. */
+bool walk_last(const struct walk_frames *wf, bool want_last);
+/* After a step found w by the component path_component answered wk
+ * for (PATH_STEP or PATH_LAST): whether w is a symbolic link to
+ * follow here: a link, and not the last component of its text, or
+ * the caller follows, or a slash comes after it, or a link's text is
+ * being read (its last component is not the lookup's own to leave
+ * unfollowed: Linux, link_path_walk). It also keeps wf->dir: a last
+ * component before a slash asks that what the lookup arrives at be a
+ * directory, until a component of a text below it is walked. The
+ * model: yes or no. */
+uint64_t walk_link(struct walk_frames *wf, const struct path_walk *ws, struct vnode *w, uint64_t wk,
+                   bool follow);
+/* A frame for the link w, which the caller holds a reference to: the
+ * frame takes that reference, and keeps where the text being read
+ * goes on; the cursor is then at w's text, and the answer is
+ * path_begin's of it: not zero for an absolute target. The model:
+ * w's reference moved from the walk's hand to the newest frame, and
+ * either answer. */
+uint64_t walk_push(struct walk_frames *wf, struct path_walk *ws, struct vnode *w);
+/* The newest frame closed: its link, with the frame's reference, now
+ * the caller's to put, and (walk_pop) the cursor back where the text
+ * below goes on; NULL with no frame open, the cursor untouched. The
+ * model: the newest link out of the local, or NULL where it is
+ * zero. */
+struct vnode *walk_pop(struct walk_frames *wf, struct path_walk *ws);
+struct vnode *walk_drop(struct walk_frames *wf);
+/* With every frame closed and the text at its end: a slash asked for
+ * a directory (wf->dir) and cur is none. The model: yes or no. */
+uint64_t walk_wants_dir(const struct walk_frames *wf, struct vnode *cur);

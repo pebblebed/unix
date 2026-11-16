@@ -20,167 +20,159 @@ theorem inv_step_w15 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 450 �
   · omega
   · exact neutral_pc h hp (by decide +kernel)   -- 450
   · exact neutral_pc h hp (by decide +kernel)   -- 451
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ   -- 452
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ
-    have hLC : carryOK 452 453 (some "dir") none [36, 45] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 452 453 (some "dir") none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 452 453 (some "dir") = true := by decide +kernel
-    have hMC : (mfillF.imp 452 453 (some "dir") && notIn (some "dir") ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 452 453 (some "dir") [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 452 453 (some "dir") [] 0 heldFE = true := by decide +kernel
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ   -- 452
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_curNZ
+    have hLC : carryOK 452 453 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 452 453 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 452 453 (some "sn") = true := by decide +kernel
+    have hMC : (mfillF.imp 452 453 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 452 453 (some "sn") [19] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [19] 0 heldVE = HAt heldVE c a 19 := fun _ _ => rfl
+    have hHF0 : keepOK 452 453 (some "sn") [] 0 heldFE = true := by decide +kernel
+    vn_vput hp
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ   -- 453
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_curNZ
+    have hLC : carryOK 453 454 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 453 454 none none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 453 454 none = true := by decide +kernel
+    have hMC : (mfillF.imp 453 454 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 453 454 none [19] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [19] 0 heldVE = HAt heldVE c a 19 := fun _ _ => rfl
+    have hHF0 : keepOK 453 454 none [] 0 heldFE = true := by decide +kernel
+    have hLC2 : carryOK 453 457 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 453 457 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : fstakeF.imp 453 457 none = true := by decide +kernel
+    have hMC2 : (mfillF.imp 453 457 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV2 : keepOK 453 457 none [19] 0 heldVE = true := by decide +kernel
+    have hHVs2 : ∀ c a, hsum c a [19] 0 heldVE = HAt heldVE c a 19 := fun _ _ => rfl
+    have hHF02 : keepOK 453 457 none [] 0 heldFE = true := by decide +kernel
     vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ; have l_dirCur := (h.loc k).dirCur   -- 453
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ l_dirCur
-    have hLC : carryOK 453 454 (some "_") none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 453 454 (some "_") (some "vcnt") [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 453 454 (some "_") = true := by decide +kernel
-    have hMC : (mfillF.imp 453 454 (some "_") && notIn (some "_") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 453 454 (some "_") [25] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [25] 0 heldVE = HAt heldVE c a 25 := fun _ _ => rfl
-    have hHF0 : keepOK 453 454 (some "_") [] 0 heldFE = true := by decide +kernel
-    vn_vget hp
   · exact neutral_pc h hp (by decide +kernel)   -- 454
-  · exact neutral_pc h hp (by decide +kernel)   -- 455
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ   -- 455
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_curNZ
+    have hLC : carryOK 455 456 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 455 456 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 455 456 (some "sn") = true := by decide +kernel
+    have hMC : (mfillF.imp 455 456 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 455 456 (some "sn") [19] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [19] 0 heldVE = HAt heldVE c a 19 := fun _ _ => rfl
+    have hHF0 : keepOK 455 456 (some "sn") [] 0 heldFE = true := by decide +kernel
+    vn_vput hp
   · exact neutral_pc h hp (by decide +kernel)   -- 456
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ   -- 457
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ
-    have hLC : carryOK 457 458 (some "sn") none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 457 458 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 457 458 (some "sn") = true := by decide +kernel
-    have hMC : (mfillF.imp 457 458 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 457 458 (some "sn") [25] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [25] 0 heldVE = HAt heldVE c a 25 := fun _ _ => rfl
-    have hHF0 : keepOK 457 458 (some "sn") [] 0 heldFE = true := by decide +kernel
-    vn_vput hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ   -- 458
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ
-    have hLC : carryOK 458 459 none none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 458 459 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 458 459 none = true := by decide +kernel
-    have hMC : (mfillF.imp 458 459 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 458 459 none [25] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [25] 0 heldVE = HAt heldVE c a 25 := fun _ _ => rfl
-    have hHF0 : keepOK 458 459 none [] 0 heldFE = true := by decide +kernel
-    have hLC2 : carryOK 458 462 none none [] 0 locCl = true := by decide +kernel
-    have hGC2 : carryOK 458 462 none none [] 0 globCl = true := by decide +kernel
-    have hSC2 : fstakeF.imp 458 462 none = true := by decide +kernel
-    have hMC2 : (mfillF.imp 458 462 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV2 : keepOK 458 462 none [25] 0 heldVE = true := by decide +kernel
-    have hHVs2 : ∀ c a, hsum c a [25] 0 heldVE = HAt heldVE c a 25 := fun _ _ => rfl
-    have hHF02 : keepOK 458 462 none [] 0 heldFE = true := by decide +kernel
-    vn_local hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 457
+  · exact neutral_pc h hp (by decide +kernel)   -- 458
   · exact neutral_pc h hp (by decide +kernel)   -- 459
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ   -- 460
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ
-    have hLC : carryOK 460 461 (some "sn") none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 460 461 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 460 461 (some "sn") = true := by decide +kernel
-    have hMC : (mfillF.imp 460 461 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 460 461 (some "sn") [25] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [25] 0 heldVE = HAt heldVE c a 25 := fun _ _ => rfl
-    have hHF0 : keepOK 460 461 (some "sn") [] 0 heldFE = true := by decide +kernel
-    vn_vput hp
-  · exact neutral_pc h hp (by decide +kernel)   -- 461
-  · exact neutral_pc h hp (by decide +kernel)   -- 462
-  · exact neutral_pc h hp (by decide +kernel)   -- 463
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ   -- 460
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ
+    have hLC : carryOK 460 461 (some "r") none [42] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 460 461 (some "r") none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 460 461 (some "r") = true := by decide +kernel
+    have hMC : (mfillF.imp 460 461 (some "r") && notIn (some "r") ["nm"]) = true := by decide +kernel
+    have hHV0 : keepOK 460 461 (some "r") [] 0 heldVE = true := by decide +kernel
+    have hHF0 : keepOK 460 461 (some "r") [] 0 heldFE = true := by decide +kernel
+    vn_local hp
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_rNZ2 := (h.loc k).rNZ2   -- 461
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_rNZ2
+    have hLC : carryOK 461 492 none none [41] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 461 492 none none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 461 492 none = true := by decide +kernel
+    have hMC : (mfillF.imp 461 492 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 461 492 none [24] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [24] 0 heldVE = HAt heldVE c a 24 := fun _ _ => rfl
+    have hHF0 : keepOK 461 492 none [] 0 heldFE = true := by decide +kernel
+    vn_local hp
+  · (exfalso; have := (h.loc k).dead; omega)   -- 462
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ   -- 463
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_curNZ l_wNZ
+    have hLC : carryOK 463 464 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 463 464 none none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 463 464 none = true := by decide +kernel
+    have hMC : (mfillF.imp 463 464 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV0 : keepOK 463 464 none [] 0 heldVE = true := by decide +kernel
+    have hHF0 : keepOK 463 464 none [] 0 heldFE = true := by decide +kernel
+    have hLC2 : carryOK 463 465 none none [52] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 463 465 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : fstakeF.imp 463 465 none = true := by decide +kernel
+    have hMC2 : (mfillF.imp 463 465 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV02 : keepOK 463 465 none [] 0 heldVE = true := by decide +kernel
+    have hHF02 : keepOK 463 465 none [] 0 heldFE = true := by decide +kernel
+    vn_local hp
   · exact neutral_pc h hp (by decide +kernel)   -- 464
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ   -- 465
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ
-    have hLC : carryOK 465 466 (some "r") none [42] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 465 466 (some "r") none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 465 466 (some "r") = true := by decide +kernel
-    have hMC : (mfillF.imp 465 466 (some "r") && notIn (some "r") ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 465 466 (some "r") [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 465 466 (some "r") [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_rNZ2 := (h.loc k).rNZ2   -- 466
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_rNZ2
-    have hLC : carryOK 466 535 none none [41] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 466 535 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 466 535 none = true := by decide +kernel
-    have hMC : (mfillF.imp 466 535 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 466 535 none [28] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [28] 0 heldVE = HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF0 : keepOK 466 535 none [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · (exfalso; have := (h.loc k).dead; omega)   -- 467
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ; have l_pushB := (h.loc k).pushB   -- 465
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_curNZ l_wNZ l_pushB
+    have hLC : carryOK 465 466 (some "stk") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 465 466 (some "stk") none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 465 466 (some "stk") = true := by decide +kernel
+    have hMC : (mfillF.imp 465 466 (some "stk") && notIn (some "stk") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 465 466 (some "stk") [24, 34] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [24, 34] 0 heldVE = HAt heldVE c a 24 + HAt heldVE c a 34 := fun _ _ => rfl
+    have hHF0 : keepOK 465 466 (some "stk") [] 0 heldFE = true := by decide +kernel
+    vn_push hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 466
+  · exact neutral_pc h hp (by decide +kernel)   -- 467
   · exact neutral_pc h hp (by decide +kernel)   -- 468
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ   -- 469
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ
-    have hLC : carryOK 469 470 (some "w") none [38] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 469 470 (some "w") none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 469 470 (some "w") = true := by decide +kernel
-    have hMC : (mfillF.imp 469 470 (some "w") && notIn (some "w") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 469 470 (some "w") [25, 28] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [25, 28] 0 heldVE = HAt heldVE c a 25 + HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF0 : keepOK 469 470 (some "w") [] 0 heldFE = true := by decide +kernel
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ   -- 469
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_curNZ
+    have hLC : carryOK 469 470 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 469 470 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 469 470 (some "sn") = true := by decide +kernel
+    have hMC : (mfillF.imp 469 470 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 469 470 (some "sn") [19] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [19] 0 heldVE = HAt heldVE c a 19 := fun _ _ => rfl
+    have hHF0 : keepOK 469 470 (some "sn") [] 0 heldFE = true := by decide +kernel
+    vn_vput hp
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ   -- 470
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_curNZ
+    have hLC : carryOK 470 471 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 470 471 none none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 470 471 none = true := by decide +kernel
+    have hMC : (mfillF.imp 470 471 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 470 471 none [19] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [19] 0 heldVE = HAt heldVE c a 19 := fun _ _ => rfl
+    have hHF0 : keepOK 470 471 none [] 0 heldFE = true := by decide +kernel
+    have hLC2 : carryOK 470 474 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 470 474 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : fstakeF.imp 470 474 none = true := by decide +kernel
+    have hMC2 : (mfillF.imp 470 474 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV2 : keepOK 470 474 none [19] 0 heldVE = true := by decide +kernel
+    have hHVs2 : ∀ c a, hsum c a [19] 0 heldVE = HAt heldVE c a 19 := fun _ _ => rfl
+    have hHF02 : keepOK 470 474 none [] 0 heldFE = true := by decide +kernel
     vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ   -- 470
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_wNZ
-    have hLC : carryOK 470 471 (some "r") none [43] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 470 471 (some "r") none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 470 471 (some "r") = true := by decide +kernel
-    have hMC : (mfillF.imp 470 471 (some "r") && notIn (some "r") ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 470 471 (some "r") [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 470 471 (some "r") [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ; have l_rZ := (h.loc k).rZ   -- 471
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_wNZ l_rZ
-    have hLC : carryOK 471 535 none none [41] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 471 535 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 471 535 none = true := by decide +kernel
-    have hMC : (mfillF.imp 471 535 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 471 535 none [28] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [28] 0 heldVE = HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF0 : keepOK 471 535 none [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · (exfalso; have := (h.loc k).dead; omega)   -- 472
+  · exact neutral_pc h hp (by decide +kernel)   -- 471
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ   -- 472
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_curNZ
+    have hLC : carryOK 472 473 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 472 473 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 472 473 (some "sn") = true := by decide +kernel
+    have hMC : (mfillF.imp 472 473 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 472 473 (some "sn") [19] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [19] 0 heldVE = HAt heldVE c a 19 := fun _ _ => rfl
+    have hHF0 : keepOK 472 473 (some "sn") [] 0 heldFE = true := by decide +kernel
+    vn_vput hp
   · exact neutral_pc h hp (by decide +kernel)   -- 473
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ   -- 474
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ
-    have hLC : carryOK 474 475 (some "m") none [6] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 474 475 (some "m") none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 474 475 (some "m") = true := by decide +kernel
-    have hMC : (mfillF.imp 474 475 (some "m") && notIn (some "m") ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 474 475 (some "m") [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 474 475 (some "m") [] 0 heldFE = true := by decide +kernel
-    vn_local hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 474
   · exact neutral_pc h hp (by decide +kernel)   -- 475
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ   -- 476
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ
-    have hLC : carryOK 476 477 (some "x") none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 476 477 (some "x") none [12] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 476 477 (some "x") = true := by decide +kernel
-    have hMC : (mfillF.imp 476 477 (some "x") && notIn (some "x") ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 476 477 (some "x") [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 476 477 (some "x") [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ; have g_rdC := (h.glob k).rdC   -- 477
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ g_rdC
-    have hLC : carryOK 477 478 none none [21] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 477 478 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 477 478 none = true := by decide +kernel
-    have hMC : (mfillF.imp 477 478 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 477 478 none [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 477 478 none [] 0 heldFE = true := by decide +kernel
-    have hLC2 : carryOK 477 480 none none [] 0 locCl = true := by decide +kernel
-    have hGC2 : carryOK 477 480 none none [] 0 globCl = true := by decide +kernel
-    have hSC2 : fstakeF.imp 477 480 none = true := by decide +kernel
-    have hMC2 : (mfillF.imp 477 480 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV2 : keepOK 477 480 none [26] 0 heldVE = true := by decide +kernel
-    have hHVs2 : ∀ c a, hsum c a [26] 0 heldVE = HAt heldVE c a 26 := fun _ _ => rfl
-    have hHF02 : keepOK 477 480 none [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_xNZ := (h.loc k).xNZ; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ; have g_rdC := (h.glob k).rdC   -- 478
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_xNZ l_rootNZ l_curNZ l_dirNZ g_rdC
-    have hLC : carryOK 478 479 (some "_") none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 478 479 (some "_") (some "vcnt") [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 478 479 (some "_") = true := by decide +kernel
-    have hMC : (mfillF.imp 478 479 (some "_") && notIn (some "_") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 478 479 (some "_") [26] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [26] 0 heldVE = HAt heldVE c a 26 := fun _ _ => rfl
-    have hHF0 : keepOK 478 479 (some "_") [] 0 heldFE = true := by decide +kernel
+  · exact neutral_pc h hp (by decide +kernel)   -- 476
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ   -- 477
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ
+    have hLC : carryOK 477 478 (some "_") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 477 478 (some "_") (some "vcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 477 478 (some "_") = true := by decide +kernel
+    have hMC : (mfillF.imp 477 478 (some "_") && notIn (some "_") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 477 478 (some "_") [16] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [16] 0 heldVE = HAt heldVE c a 16 := fun _ _ => rfl
+    have hHF0 : keepOK 477 478 (some "_") [] 0 heldFE = true := by decide +kernel
     vn_vget hp
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ   -- 478
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ
+    have hLC : carryOK 478 479 (some "cur") none [35] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 478 479 (some "cur") none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 478 479 (some "cur") = true := by decide +kernel
+    have hMC : (mfillF.imp 478 479 (some "cur") && notIn (some "cur") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 478 479 (some "cur") [16, 19] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [16, 19] 0 heldVE = HAt heldVE c a 16 + HAt heldVE c a 19 := fun _ _ => rfl
+    have hHF0 : keepOK 478 479 (some "cur") [] 0 heldFE = true := by decide +kernel
+    vn_local hp
   · exact neutral_pc h hp (by decide +kernel)   -- 479
   · omega
 
@@ -190,163 +182,155 @@ theorem inv_step_w16 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 480 �
     Inv (step prog s k v) := by
   pc_cases (s.cpu k).pc : 480 .. 510 with hp
   · omega
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ   -- 480
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ
-    have hLC : carryOK 480 481 (some "c") none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 480 481 (some "c") none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 480 481 (some "c") = true := by decide +kernel
-    have hMC : (mfillF.imp 480 481 (some "c") && notIn (some "c") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 480 481 (some "c") [26, 27] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [26, 27] 0 heldVE = HAt heldVE c a 26 + HAt heldVE c a 27 := fun _ _ => rfl
-    have hHF0 : keepOK 480 481 (some "c") [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ   -- 481
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ
-    have hLC : carryOK 481 482 none none [37] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 481 482 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 481 482 none = true := by decide +kernel
-    have hMC : (mfillF.imp 481 482 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 481 482 none [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 481 482 none [] 0 heldFE = true := by decide +kernel
-    have hLC2 : carryOK 481 494 none none [] 0 locCl = true := by decide +kernel
-    have hGC2 : carryOK 481 494 none none [] 0 globCl = true := by decide +kernel
-    have hSC2 : fstakeF.imp 481 494 none = true := by decide +kernel
-    have hMC2 : (mfillF.imp 481 494 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV2 : keepOK 481 494 none [27] 0 heldVE = true := by decide +kernel
-    have hHVs2 : ∀ c a, hsum c a [27] 0 heldVE = HAt heldVE c a 27 := fun _ _ => rfl
-    have hHF02 : keepOK 481 494 none [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · exact neutral_pc h hp (by decide +kernel)   -- 482
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ; have l_cNZ := (h.loc k).cNZ   -- 483
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ l_cNZ
-    have hLC : carryOK 483 484 (some "sn") none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 483 484 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 483 484 (some "sn") = true := by decide +kernel
-    have hMC : (mfillF.imp 483 484 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 483 484 (some "sn") [25] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [25] 0 heldVE = HAt heldVE c a 25 := fun _ _ => rfl
-    have hHF0 : keepOK 483 484 (some "sn") [] 0 heldFE = true := by decide +kernel
+  · exact neutral_pc h hp (by decide +kernel)   -- 480
+  · exact neutral_pc h hp (by decide +kernel)   -- 481
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ   -- 482
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_curNZ l_wNZ
+    have hLC : carryOK 482 483 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 482 483 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 482 483 (some "sn") = true := by decide +kernel
+    have hMC : (mfillF.imp 482 483 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 482 483 (some "sn") [19] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [19] 0 heldVE = HAt heldVE c a 19 := fun _ _ => rfl
+    have hHF0 : keepOK 482 483 (some "sn") [] 0 heldFE = true := by decide +kernel
     vn_vput hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ; have l_cNZ := (h.loc k).cNZ   -- 484
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ l_cNZ
-    have hLC : carryOK 484 485 none none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 484 485 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 484 485 none = true := by decide +kernel
-    have hMC : (mfillF.imp 484 485 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 484 485 none [25] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [25] 0 heldVE = HAt heldVE c a 25 := fun _ _ => rfl
-    have hHF0 : keepOK 484 485 none [] 0 heldFE = true := by decide +kernel
-    have hLC2 : carryOK 484 488 none none [] 0 locCl = true := by decide +kernel
-    have hGC2 : carryOK 484 488 none none [] 0 globCl = true := by decide +kernel
-    have hSC2 : fstakeF.imp 484 488 none = true := by decide +kernel
-    have hMC2 : (mfillF.imp 484 488 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV2 : keepOK 484 488 none [25] 0 heldVE = true := by decide +kernel
-    have hHVs2 : ∀ c a, hsum c a [25] 0 heldVE = HAt heldVE c a 25 := fun _ _ => rfl
-    have hHF02 : keepOK 484 488 none [] 0 heldFE = true := by decide +kernel
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ   -- 483
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_curNZ l_wNZ
+    have hLC : carryOK 483 484 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 483 484 none none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 483 484 none = true := by decide +kernel
+    have hMC : (mfillF.imp 483 484 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 483 484 none [19] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [19] 0 heldVE = HAt heldVE c a 19 := fun _ _ => rfl
+    have hHF0 : keepOK 483 484 none [] 0 heldFE = true := by decide +kernel
+    have hLC2 : carryOK 483 487 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 483 487 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : fstakeF.imp 483 487 none = true := by decide +kernel
+    have hMC2 : (mfillF.imp 483 487 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV2 : keepOK 483 487 none [19] 0 heldVE = true := by decide +kernel
+    have hHVs2 : ∀ c a, hsum c a [19] 0 heldVE = HAt heldVE c a 19 := fun _ _ => rfl
+    have hHF02 : keepOK 483 487 none [] 0 heldFE = true := by decide +kernel
     vn_local hp
-  · exact neutral_pc h hp (by decide +kernel)   -- 485
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ; have l_cNZ := (h.loc k).cNZ   -- 486
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ l_cNZ
-    have hLC : carryOK 486 487 (some "sn") none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 486 487 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 486 487 (some "sn") = true := by decide +kernel
-    have hMC : (mfillF.imp 486 487 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 486 487 (some "sn") [25] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [25] 0 heldVE = HAt heldVE c a 25 := fun _ _ => rfl
-    have hHF0 : keepOK 486 487 (some "sn") [] 0 heldFE = true := by decide +kernel
+  · exact neutral_pc h hp (by decide +kernel)   -- 484
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ   -- 485
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_curNZ l_wNZ
+    have hLC : carryOK 485 486 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 485 486 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 485 486 (some "sn") = true := by decide +kernel
+    have hMC : (mfillF.imp 485 486 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 485 486 (some "sn") [19] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [19] 0 heldVE = HAt heldVE c a 19 := fun _ _ => rfl
+    have hHF0 : keepOK 485 486 (some "sn") [] 0 heldFE = true := by decide +kernel
     vn_vput hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 486
   · exact neutral_pc h hp (by decide +kernel)   -- 487
   · exact neutral_pc h hp (by decide +kernel)   -- 488
   · exact neutral_pc h hp (by decide +kernel)   -- 489
-  · exact neutral_pc h hp (by decide +kernel)   -- 490
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_cNZ := (h.loc k).cNZ   -- 491
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_cNZ
-    have hLC : carryOK 491 492 (some "dir") none [36] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 491 492 (some "dir") none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 491 492 (some "dir") = true := by decide +kernel
-    have hMC : (mfillF.imp 491 492 (some "dir") && notIn (some "dir") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 491 492 (some "dir") [25, 27] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [25, 27] 0 heldVE = HAt heldVE c a 25 + HAt heldVE c a 27 := fun _ _ => rfl
-    have hHF0 : keepOK 491 492 (some "dir") [] 0 heldFE = true := by decide +kernel
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_wNZ := (h.loc k).wNZ   -- 490
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_wNZ
+    have hLC : carryOK 490 491 (some "cur") none [35] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 490 491 (some "cur") none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 490 491 (some "cur") = true := by decide +kernel
+    have hMC : (mfillF.imp 490 491 (some "cur") && notIn (some "cur") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 490 491 (some "cur") [19, 24] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [19, 24] 0 heldVE = HAt heldVE c a 19 + HAt heldVE c a 24 := fun _ _ => rfl
+    have hHF0 : keepOK 490 491 (some "cur") [] 0 heldFE = true := by decide +kernel
     vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ   -- 492
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ
-    have hLC : carryOK 492 493 (some "m") none [6] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 492 493 (some "m") none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 492 493 (some "m") = true := by decide +kernel
-    have hMC : (mfillF.imp 492 493 (some "m") && notIn (some "m") ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 492 493 (some "m") [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 492 493 (some "m") [] 0 heldFE = true := by decide +kernel
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ   -- 491
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_curNZ
+    have hLC : carryOK 491 278 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 491 278 none none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 491 278 none = true := by decide +kernel
+    have hMC : (mfillF.imp 491 278 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 491 278 none [17, 19] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [17, 19] 0 heldVE = HAt heldVE c a 17 + HAt heldVE c a 19 := fun _ _ => rfl
+    have hHF0 : keepOK 491 278 none [] 0 heldFE = true := by decide +kernel
     vn_local hp
-  · exact neutral_pc h hp (by decide +kernel)   -- 493
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ   -- 494
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ
-    have hLC : carryOK 494 495 (some "m") none [6] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 494 495 (some "m") none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 494 495 (some "m") = true := by decide +kernel
-    have hMC : (mfillF.imp 494 495 (some "m") && notIn (some "m") ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 494 495 (some "m") [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 494 495 (some "m") [] 0 heldFE = true := by decide +kernel
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_wR := (h.loc k).wR   -- 492
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_wR
+    have hLC : carryOK 492 493 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 492 493 none none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 492 493 none = true := by decide +kernel
+    have hMC : (mfillF.imp 492 493 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV0 : keepOK 492 493 none [] 0 heldVE = true := by decide +kernel
+    have hHF0 : keepOK 492 493 none [] 0 heldFE = true := by decide +kernel
+    vn_tt hp
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_wR := (h.loc k).wR   -- 493
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_wR
+    have hLC : carryOK 493 494 (some "lnk") none [48] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 493 494 (some "lnk") none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 493 494 (some "lnk") = true := by decide +kernel
+    have hMC : (mfillF.imp 493 494 (some "lnk") && notIn (some "lnk") ["nm"]) = true := by decide +kernel
+    have hHV0 : keepOK 493 494 (some "lnk") [] 0 heldVE = true := by decide +kernel
+    have hHF0 : keepOK 493 494 (some "lnk") [] 0 heldFE = true := by decide +kernel
     vn_local hp
-  · exact neutral_pc h hp (by decide +kernel)   -- 495
-  · exact neutral_pc h hp (by decide +kernel)   -- 496
+  · exact neutral_pc h hp (by decide +kernel)   -- 494
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_wR := (h.loc k).wR; have l_lnkB := (h.loc k).lnkB   -- 495
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_wR l_lnkB
+    have hLC : carryOK 495 496 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 495 496 none none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 495 496 none = true := by decide +kernel
+    have hMC : (mfillF.imp 495 496 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV0 : keepOK 495 496 none [] 0 heldVE = true := by decide +kernel
+    have hHF0 : keepOK 495 496 none [] 0 heldFE = true := by decide +kernel
+    have hLC2 : carryOK 495 499 none none [49, 50] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 495 499 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : fstakeF.imp 495 499 none = true := by decide +kernel
+    have hMC2 : (mfillF.imp 495 499 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV02 : keepOK 495 499 none [] 0 heldVE = true := by decide +kernel
+    have hHF02 : keepOK 495 499 none [] 0 heldFE = true := by decide +kernel
+    vn_local hp
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_wR := (h.loc k).wR; have l_lnkB := (h.loc k).lnkB   -- 496
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_wR l_lnkB
+    have hLC : carryOK 496 497 (some "lnk") none [48] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 496 497 (some "lnk") none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 496 497 (some "lnk") = true := by decide +kernel
+    have hMC : (mfillF.imp 496 497 (some "lnk") && notIn (some "lnk") ["nm"]) = true := by decide +kernel
+    have hHV0 : keepOK 496 497 (some "lnk") [] 0 heldVE = true := by decide +kernel
+    have hHF0 : keepOK 496 497 (some "lnk") [] 0 heldFE = true := by decide +kernel
+    vn_local hp
   · exact neutral_pc h hp (by decide +kernel)   -- 497
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ   -- 498
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ
-    have hLC : carryOK 498 499 none none [38] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 498 499 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 498 499 none = true := by decide +kernel
-    have hMC : (mfillF.imp 498 499 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 498 499 none [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 498 499 none [] 0 heldFE = true := by decide +kernel
-    have hLC2 : carryOK 498 502 none none [39, 40] 0 locCl = true := by decide +kernel
-    have hGC2 : carryOK 498 502 none none [] 0 globCl = true := by decide +kernel
-    have hSC2 : fstakeF.imp 498 502 none = true := by decide +kernel
-    have hMC2 : (mfillF.imp 498 502 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV2 : keepOK 498 502 none [28] 0 heldVE = true := by decide +kernel
-    have hHVs2 : ∀ c a, hsum c a [28] 0 heldVE = HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF02 : keepOK 498 502 none [] 0 heldFE = true := by decide +kernel
+  · exact neutral_pc h hp (by decide +kernel)   -- 498
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_wR := (h.loc k).wR; have l_lnkB := (h.loc k).lnkB; have l_popEq := (h.loc k).popEq; have l_popNZ := (h.loc k).popNZ   -- 499
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_wR l_lnkB l_popEq l_popNZ
+    have hLC : carryOK 499 500 (some "stk") none [47] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 499 500 (some "stk") none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 499 500 (some "stk") = true := by decide +kernel
+    have hMC : (mfillF.imp 499 500 (some "stk") && notIn (some "stk") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 499 500 (some "stk") [25, 34] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [25, 34] 0 heldVE = HAt heldVE c a 25 + HAt heldVE c a 34 := fun _ _ => rfl
+    have hHF0 : keepOK 499 500 (some "stk") [] 0 heldFE = true := by decide +kernel
+    vn_pop hp
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_wR := (h.loc k).wR; have l_popZ := (h.loc k).popZ   -- 500
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_wR l_popZ
+    have hLC : carryOK 500 501 none none [46] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 500 501 none none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 500 501 none = true := by decide +kernel
+    have hMC : (mfillF.imp 500 501 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 500 501 none [25] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [25] 0 heldVE = HAt heldVE c a 25 := fun _ _ => rfl
+    have hHF0 : keepOK 500 501 none [] 0 heldFE = true := by decide +kernel
+    have hLC2 : carryOK 500 503 none none [51] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 500 503 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : fstakeF.imp 500 503 none = true := by decide +kernel
+    have hMC2 : (mfillF.imp 500 503 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV02 : keepOK 500 503 none [] 0 heldVE = true := by decide +kernel
+    have hHF02 : keepOK 500 503 none [] 0 heldFE = true := by decide +kernel
     vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ; have l_wNZ := (h.loc k).wNZ   -- 499
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ l_wNZ
-    have hLC : carryOK 499 500 (some "_") none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 499 500 (some "_") (some "vcnt") [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 499 500 (some "_") = true := by decide +kernel
-    have hMC : (mfillF.imp 499 500 (some "_") && notIn (some "_") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 499 500 (some "_") [28] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [28] 0 heldVE = HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF0 : keepOK 499 500 (some "_") [] 0 heldFE = true := by decide +kernel
-    vn_vget hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ; have l_wNZ := (h.loc k).wNZ   -- 500
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ l_wNZ
-    have hLC : carryOK 500 501 (some "r") none [40] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 500 501 (some "r") none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 500 501 (some "r") = true := by decide +kernel
-    have hMC : (mfillF.imp 500 501 (some "r") && notIn (some "r") ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 500 501 (some "r") [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 500 501 (some "r") [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ; have l_wNZ := (h.loc k).wNZ; have l_rW := (h.loc k).rW   -- 501
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ l_wNZ l_rW
-    have hLC : carryOK 501 503 none none [41] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 501 503 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 501 503 none = true := by decide +kernel
-    have hMC : (mfillF.imp 501 503 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 501 503 none [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 501 503 none [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ; have l_wZ := (h.loc k).wZ; have l_rW := (h.loc k).rW   -- 502
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ l_wZ l_rW
-    have hLC : carryOK 502 503 (some "r") none [40, 41] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 502 503 (some "r") none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 502 503 (some "r") = true := by decide +kernel
-    have hMC : (mfillF.imp 502 503 (some "r") && notIn (some "r") ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 502 503 (some "r") [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 502 503 (some "r") [] 0 heldFE = true := by decide +kernel
-    vn_local hp
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_wR := (h.loc k).wR; have l_stkZ := (h.loc k).stkZ   -- 501
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_wR l_stkZ
+    have hLC : carryOK 501 513 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 501 513 none none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 501 513 none = true := by decide +kernel
+    have hMC : (mfillF.imp 501 513 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 501 513 none [34] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [34] 0 heldVE = HAt heldVE c a 34 := fun _ _ => rfl
+    have hHF0 : keepOK 501 513 none [] 0 heldFE = true := by decide +kernel
+    vn_stkout hp
+  · (exfalso; have := (h.loc k).dead; omega)   -- 502
   · exact neutral_pc h hp (by decide +kernel)   -- 503
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ; have l_rW := (h.loc k).rW; have l_wR := (h.loc k).wR   -- 504
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ l_rW l_wR
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_wR := (h.loc k).wR; have l_lnkNZ := (h.loc k).lnkNZ   -- 504
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_wR l_lnkNZ
     have hLC : carryOK 504 505 (some "sn") none [] 0 locCl = true := by decide +kernel
     have hGC : carryOK 504 505 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
     have hSC : fstakeF.imp 504 505 (some "sn") = true := by decide +kernel
@@ -355,8 +339,8 @@ theorem inv_step_w16 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 480 �
     have hHVs : ∀ c a, hsum c a [25] 0 heldVE = HAt heldVE c a 25 := fun _ _ => rfl
     have hHF0 : keepOK 504 505 (some "sn") [] 0 heldFE = true := by decide +kernel
     vn_vput hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ; have l_rW := (h.loc k).rW; have l_wR := (h.loc k).wR   -- 505
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ l_rW l_wR
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_wR := (h.loc k).wR; have l_lnkNZ := (h.loc k).lnkNZ   -- 505
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_wR l_lnkNZ
     have hLC : carryOK 505 506 none none [] 0 locCl = true := by decide +kernel
     have hGC : carryOK 505 506 none none [] 0 globCl = true := by decide +kernel
     have hSC : fstakeF.imp 505 506 none = true := by decide +kernel
@@ -373,8 +357,8 @@ theorem inv_step_w16 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 480 �
     have hHF02 : keepOK 505 509 none [] 0 heldFE = true := by decide +kernel
     vn_local hp
   · exact neutral_pc h hp (by decide +kernel)   -- 506
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_dirNZ := (h.loc k).dirNZ; have l_rW := (h.loc k).rW; have l_wR := (h.loc k).wR   -- 507
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_dirNZ l_rW l_wR
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_wR := (h.loc k).wR; have l_lnkNZ := (h.loc k).lnkNZ   -- 507
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_wR l_lnkNZ
     have hLC : carryOK 507 508 (some "sn") none [] 0 locCl = true := by decide +kernel
     have hGC : carryOK 507 508 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
     have hSC : fstakeF.imp 507 508 (some "sn") = true := by decide +kernel
@@ -395,204 +379,165 @@ theorem inv_step_w17 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 510 �
   · omega
   · exact neutral_pc h hp (by decide +kernel)   -- 510
   · exact neutral_pc h hp (by decide +kernel)   -- 511
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_rW := (h.loc k).rW; have l_wR := (h.loc k).wR   -- 512
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_rW l_wR
-    have hLC : carryOK 512 513 none none [42] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 512 513 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 512 513 none = true := by decide +kernel
-    have hMC : (mfillF.imp 512 513 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 512 513 none [28] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [28] 0 heldVE = HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF0 : keepOK 512 513 none [] 0 heldFE = true := by decide +kernel
-    have hLC2 : carryOK 512 515 none none [38, 43] 0 locCl = true := by decide +kernel
-    have hGC2 : carryOK 512 515 none none [] 0 globCl = true := by decide +kernel
-    have hSC2 : fstakeF.imp 512 515 none = true := by decide +kernel
-    have hMC2 : (mfillF.imp 512 515 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV02 : keepOK 512 515 none [] 0 heldVE = true := by decide +kernel
-    have hHF02 : keepOK 512 515 none [] 0 heldFE = true := by decide +kernel
+  · exact neutral_pc h hp (by decide +kernel)   -- 512
+  · exact neutral_pc h hp (by decide +kernel)   -- 513
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_wR := (h.loc k).wR   -- 514
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_wR
+    have hLC : carryOK 514 515 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 514 515 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 514 515 (some "sn") = true := by decide +kernel
+    have hMC : (mfillF.imp 514 515 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 514 515 (some "sn") [13] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [13] 0 heldVE = HAt heldVE c a 13 := fun _ _ => rfl
+    have hHF0 : keepOK 514 515 (some "sn") [] 0 heldFE = true := by decide +kernel
+    vn_vput hp
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_wR := (h.loc k).wR   -- 515
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_wR
+    have hLC : carryOK 515 516 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 515 516 none none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 515 516 none = true := by decide +kernel
+    have hMC : (mfillF.imp 515 516 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 515 516 none [13] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [13] 0 heldVE = HAt heldVE c a 13 := fun _ _ => rfl
+    have hHF0 : keepOK 515 516 none [] 0 heldFE = true := by decide +kernel
+    have hLC2 : carryOK 515 519 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 515 519 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : fstakeF.imp 515 519 none = true := by decide +kernel
+    have hMC2 : (mfillF.imp 515 519 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV2 : keepOK 515 519 none [13] 0 heldVE = true := by decide +kernel
+    have hHVs2 : ∀ c a, hsum c a [13] 0 heldVE = HAt heldVE c a 13 := fun _ _ => rfl
+    have hHF02 : keepOK 515 519 none [] 0 heldFE = true := by decide +kernel
     vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_rNZ2 := (h.loc k).rNZ2   -- 513
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_rNZ2
-    have hLC : carryOK 513 535 none none [41] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 513 535 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 513 535 none = true := by decide +kernel
-    have hMC : (mfillF.imp 513 535 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 513 535 none [28] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [28] 0 heldVE = HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF0 : keepOK 513 535 none [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · (exfalso; have := (h.loc k).dead; omega)   -- 514
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ; have l_rZ := (h.loc k).rZ   -- 515
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_wNZ l_rZ
-    have hLC : carryOK 515 516 (some "m") none [6] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 515 516 (some "m") none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 515 516 (some "m") = true := by decide +kernel
-    have hMC : (mfillF.imp 515 516 (some "m") && notIn (some "m") ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 515 516 (some "m") [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 515 516 (some "m") [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ; have l_rZ := (h.loc k).rZ   -- 516
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_wNZ l_rZ
-    have hLC : carryOK 516 517 none none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 516 517 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 516 517 none = true := by decide +kernel
-    have hMC : (mfillF.imp 516 517 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 516 517 none [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 516 517 none [] 0 heldFE = true := by decide +kernel
-    have hLC2 : carryOK 516 535 none none [41] 0 locCl = true := by decide +kernel
-    have hGC2 : carryOK 516 535 none none [] 0 globCl = true := by decide +kernel
-    have hSC2 : fstakeF.imp 516 535 none = true := by decide +kernel
-    have hMC2 : (mfillF.imp 516 535 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV2 : keepOK 516 535 none [28] 0 heldVE = true := by decide +kernel
-    have hHVs2 : ∀ c a, hsum c a [28] 0 heldVE = HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF02 : keepOK 516 535 none [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ; have l_rZ := (h.loc k).rZ   -- 517
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_wNZ l_rZ
-    have hLC : carryOK 517 518 (some "x") none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 517 518 (some "x") none [11] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 517 518 (some "x") = true := by decide +kernel
-    have hMC : (mfillF.imp 517 518 (some "x") && notIn (some "x") ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 517 518 (some "x") [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 517 518 (some "x") [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ; have l_rZ := (h.loc k).rZ; have g_rdR := (h.glob k).rdR   -- 518
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_wNZ l_rZ g_rdR
-    have hLC : carryOK 518 519 none none [21] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 518 519 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 518 519 none = true := by decide +kernel
-    have hMC : (mfillF.imp 518 519 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 518 519 none [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 518 519 none [] 0 heldFE = true := by decide +kernel
-    have hLC2 : carryOK 518 521 none none [] 0 locCl = true := by decide +kernel
-    have hGC2 : carryOK 518 521 none none [] 0 globCl = true := by decide +kernel
-    have hSC2 : fstakeF.imp 518 521 none = true := by decide +kernel
-    have hMC2 : (mfillF.imp 518 521 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV2 : keepOK 518 521 none [26] 0 heldVE = true := by decide +kernel
-    have hHVs2 : ∀ c a, hsum c a [26] 0 heldVE = HAt heldVE c a 26 := fun _ _ => rfl
-    have hHF02 : keepOK 518 521 none [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_xNZ := (h.loc k).xNZ; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ; have l_rZ := (h.loc k).rZ; have g_rdR := (h.glob k).rdR   -- 519
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_xNZ l_rootNZ l_curNZ l_wNZ l_rZ g_rdR
-    have hLC : carryOK 519 520 (some "_") none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 519 520 (some "_") (some "vcnt") [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 519 520 (some "_") = true := by decide +kernel
-    have hMC : (mfillF.imp 519 520 (some "_") && notIn (some "_") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 519 520 (some "_") [26] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [26] 0 heldVE = HAt heldVE c a 26 := fun _ _ => rfl
-    have hHF0 : keepOK 519 520 (some "_") [] 0 heldFE = true := by decide +kernel
-    vn_vget hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 516
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_rootNZ := (h.loc k).rootNZ; have l_wR := (h.loc k).wR   -- 517
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_rootNZ l_wR
+    have hLC : carryOK 517 518 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 517 518 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 517 518 (some "sn") = true := by decide +kernel
+    have hMC : (mfillF.imp 517 518 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 517 518 (some "sn") [13] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [13] 0 heldVE = HAt heldVE c a 13 := fun _ _ => rfl
+    have hHF0 : keepOK 517 518 (some "sn") [] 0 heldFE = true := by decide +kernel
+    vn_vput hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 518
+  · exact neutral_pc h hp (by decide +kernel)   -- 519
   · exact neutral_pc h hp (by decide +kernel)   -- 520
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ; have l_rZ := (h.loc k).rZ   -- 521
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_wNZ l_rZ
-    have hLC : carryOK 521 522 (some "c") none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 521 522 (some "c") none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 521 522 (some "c") = true := by decide +kernel
-    have hMC : (mfillF.imp 521 522 (some "c") && notIn (some "c") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 521 522 (some "c") [26, 27] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [26, 27] 0 heldVE = HAt heldVE c a 26 + HAt heldVE c a 27 := fun _ _ => rfl
-    have hHF0 : keepOK 521 522 (some "c") [] 0 heldFE = true := by decide +kernel
+  · exact neutral_pc h hp (by decide +kernel)   -- 521
+  · exact neutral_pc h hp (by decide +kernel)   -- 522
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv   -- 523
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv
+    have hLC : carryOK 523 524 (some "r") none [41] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 523 524 (some "r") none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 523 524 (some "r") = true := by decide +kernel
+    have hMC : (mfillF.imp 523 524 (some "r") && notIn (some "r") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 523 524 (some "r") [24] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [24] 0 heldVE = HAt heldVE c a 24 := fun _ _ => rfl
+    have hHF0 : keepOK 523 524 (some "r") [] 0 heldFE = true := by decide +kernel
     vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ; have l_rZ := (h.loc k).rZ   -- 522
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_wNZ l_rZ
-    have hLC : carryOK 522 523 none none [37] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 522 523 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 522 523 none = true := by decide +kernel
-    have hMC : (mfillF.imp 522 523 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV0 : keepOK 522 523 none [] 0 heldVE = true := by decide +kernel
-    have hHF0 : keepOK 522 523 none [] 0 heldFE = true := by decide +kernel
-    have hLC2 : carryOK 522 534 none none [] 0 locCl = true := by decide +kernel
-    have hGC2 : carryOK 522 534 none none [] 0 globCl = true := by decide +kernel
-    have hSC2 : fstakeF.imp 522 534 none = true := by decide +kernel
-    have hMC2 : (mfillF.imp 522 534 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV2 : keepOK 522 534 none [27] 0 heldVE = true := by decide +kernel
-    have hHVs2 : ∀ c a, hsum c a [27] 0 heldVE = HAt heldVE c a 27 := fun _ _ => rfl
-    have hHF02 : keepOK 522 534 none [] 0 heldFE = true := by decide +kernel
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_wR := (h.loc k).wR   -- 524
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_wR
+    have hLC : carryOK 524 525 none none [29] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 524 525 none none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 524 525 none = true := by decide +kernel
+    have hMC : (mfillF.imp 524 525 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV0 : keepOK 524 525 none [] 0 heldVE = true := by decide +kernel
+    have hHF0 : keepOK 524 525 none [] 0 heldFE = true := by decide +kernel
+    have hLC2 : carryOK 524 537 none none [9] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 524 537 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : fstakeF.imp 524 537 none = true := by decide +kernel
+    have hMC2 : (mfillF.imp 524 537 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV02 : keepOK 524 537 none [] 0 heldVE = true := by decide +kernel
+    have hHF02 : keepOK 524 537 none [] 0 heldFE = true := by decide +kernel
     vn_local hp
-  · exact neutral_pc h hp (by decide +kernel)   -- 523
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_cNZ := (h.loc k).cNZ; have l_wNZ := (h.loc k).wNZ; have l_rZ := (h.loc k).rZ   -- 524
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_cNZ l_wNZ l_rZ
-    have hLC : carryOK 524 525 (some "sn") none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 524 525 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 524 525 (some "sn") = true := by decide +kernel
-    have hMC : (mfillF.imp 524 525 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 524 525 (some "sn") [28] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [28] 0 heldVE = HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF0 : keepOK 524 525 (some "sn") [] 0 heldFE = true := by decide +kernel
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_lsHv := (h.loc k).lsHv; have l_lsNZ := (h.loc k).lsNZ   -- 525
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_lsHv l_lsNZ
+    have hLC : carryOK 525 526 (some "v") none [11, 12] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 525 526 (some "v") none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 525 526 (some "v") = true := by decide +kernel
+    have hMC : (mfillF.imp 525 526 (some "v") && notIn (some "v") ["nm"]) = true := by decide +kernel
+    have hHV0 : keepOK 525 526 (some "v") [] 0 heldVE = true := by decide +kernel
+    have hHF0 : keepOK 525 526 (some "v") [] 0 heldFE = true := by decide +kernel
+    vn_local hp
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_vHv := (h.loc k).vHv; have l_vNZ := (h.loc k).vNZ; have l_lsHv := (h.loc k).lsHv; have l_lsNZ := (h.loc k).lsNZ   -- 526
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_vHv l_vNZ l_lsHv l_lsNZ
+    have hLC : carryOK 526 527 (some "hv") none [9] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 526 527 (some "hv") none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 526 527 (some "hv") = true := by decide +kernel
+    have hMC : (mfillF.imp 526 527 (some "hv") && notIn (some "hv") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 526 527 (some "hv") [0, 26] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [0, 26] 0 heldVE = HAt heldVE c a 0 + HAt heldVE c a 26 := fun _ _ => rfl
+    have hHF0 : keepOK 526 527 (some "hv") [] 0 heldFE = true := by decide +kernel
+    vn_local hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 527
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvZ := (h.loc k).hvZ; have l_vNZ := (h.loc k).vNZ; have l_lsNZ := (h.loc k).lsNZ   -- 528
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvZ l_vNZ l_lsNZ
+    have hLC : carryOK 528 529 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 528 529 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 528 529 (some "sn") = true := by decide +kernel
+    have hMC : (mfillF.imp 528 529 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 528 529 (some "sn") [26] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [26] 0 heldVE = HAt heldVE c a 26 := fun _ _ => rfl
+    have hHF0 : keepOK 528 529 (some "sn") [] 0 heldFE = true := by decide +kernel
     vn_vput hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_cNZ := (h.loc k).cNZ; have l_wNZ := (h.loc k).wNZ; have l_rZ := (h.loc k).rZ   -- 525
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_cNZ l_wNZ l_rZ
-    have hLC : carryOK 525 526 none none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 525 526 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 525 526 none = true := by decide +kernel
-    have hMC : (mfillF.imp 525 526 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 525 526 none [28] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [28] 0 heldVE = HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF0 : keepOK 525 526 none [] 0 heldFE = true := by decide +kernel
-    have hLC2 : carryOK 525 529 none none [] 0 locCl = true := by decide +kernel
-    have hGC2 : carryOK 525 529 none none [] 0 globCl = true := by decide +kernel
-    have hSC2 : fstakeF.imp 525 529 none = true := by decide +kernel
-    have hMC2 : (mfillF.imp 525 529 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV2 : keepOK 525 529 none [28] 0 heldVE = true := by decide +kernel
-    have hHVs2 : ∀ c a, hsum c a [28] 0 heldVE = HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF02 : keepOK 525 529 none [] 0 heldFE = true := by decide +kernel
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvZ := (h.loc k).hvZ; have l_vNZ := (h.loc k).vNZ; have l_lsNZ := (h.loc k).lsNZ   -- 529
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvZ l_vNZ l_lsNZ
+    have hLC : carryOK 529 530 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 529 530 none none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 529 530 none = true := by decide +kernel
+    have hMC : (mfillF.imp 529 530 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 529 530 none [26] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [26] 0 heldVE = HAt heldVE c a 26 := fun _ _ => rfl
+    have hHF0 : keepOK 529 530 none [] 0 heldFE = true := by decide +kernel
+    have hLC2 : carryOK 529 533 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 529 533 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : fstakeF.imp 529 533 none = true := by decide +kernel
+    have hMC2 : (mfillF.imp 529 533 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV2 : keepOK 529 533 none [26] 0 heldVE = true := by decide +kernel
+    have hHVs2 : ∀ c a, hsum c a [26] 0 heldVE = HAt heldVE c a 26 := fun _ _ => rfl
+    have hHF02 : keepOK 529 533 none [] 0 heldFE = true := by decide +kernel
     vn_local hp
-  · exact neutral_pc h hp (by decide +kernel)   -- 526
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_cNZ := (h.loc k).cNZ; have l_wNZ := (h.loc k).wNZ; have l_rZ := (h.loc k).rZ   -- 527
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_cNZ l_wNZ l_rZ
-    have hLC : carryOK 527 528 (some "sn") none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 527 528 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 527 528 (some "sn") = true := by decide +kernel
-    have hMC : (mfillF.imp 527 528 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 527 528 (some "sn") [28] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [28] 0 heldVE = HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF0 : keepOK 527 528 (some "sn") [] 0 heldFE = true := by decide +kernel
-    vn_vput hp
-  · exact neutral_pc h hp (by decide +kernel)   -- 528
-  · exact neutral_pc h hp (by decide +kernel)   -- 529
   · exact neutral_pc h hp (by decide +kernel)   -- 530
-  · exact neutral_pc h hp (by decide +kernel)   -- 531
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_cNZ := (h.loc k).cNZ; have l_rZ := (h.loc k).rZ   -- 532
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_cNZ l_rZ
-    have hLC : carryOK 532 533 (some "w") none [38] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 532 533 (some "w") none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 532 533 (some "w") = true := by decide +kernel
-    have hMC : (mfillF.imp 532 533 (some "w") && notIn (some "w") ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 532 533 (some "w") [27, 28] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [27, 28] 0 heldVE = HAt heldVE c a 27 + HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF0 : keepOK 532 533 (some "w") [] 0 heldFE = true := by decide +kernel
-    vn_local hp
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvZ := (h.loc k).hvZ; have l_vNZ := (h.loc k).vNZ; have l_lsNZ := (h.loc k).lsNZ   -- 531
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvZ l_vNZ l_lsNZ
+    have hLC : carryOK 531 532 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 531 532 (some "sn") (some "vcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 531 532 (some "sn") = true := by decide +kernel
+    have hMC : (mfillF.imp 531 532 (some "sn") && notIn (some "sn") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 531 532 (some "sn") [26] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [26] 0 heldVE = HAt heldVE c a 26 := fun _ _ => rfl
+    have hHF0 : keepOK 531 532 (some "sn") [] 0 heldFE = true := by decide +kernel
+    vn_vput hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 532
   · exact neutral_pc h hp (by decide +kernel)   -- 533
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wNZ := (h.loc k).wNZ; have l_rZ := (h.loc k).rZ   -- 534
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_wNZ l_rZ
-    have hLC : carryOK 534 535 none none [41] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 534 535 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 534 535 none = true := by decide +kernel
-    have hMC : (mfillF.imp 534 535 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 534 535 none [28] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [28] 0 heldVE = HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF0 : keepOK 534 535 none [] 0 heldFE = true := by decide +kernel
-    vn_local hp
-  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvNZ := (h.loc k).hvNZ; have l_vHv := (h.loc k).vHv; have l_rootNZ := (h.loc k).rootNZ; have l_curNZ := (h.loc k).curNZ; have l_wR := (h.loc k).wR   -- 535
-    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvNZ l_vHv l_rootNZ l_curNZ l_wR
-    have hLC : carryOK 535 536 none none [] 0 locCl = true := by decide +kernel
-    have hGC : carryOK 535 536 none none [] 0 globCl = true := by decide +kernel
-    have hSC : fstakeF.imp 535 536 none = true := by decide +kernel
-    have hMC : (mfillF.imp 535 536 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV : keepOK 535 536 none [28] 0 heldVE = true := by decide +kernel
-    have hHVs : ∀ c a, hsum c a [28] 0 heldVE = HAt heldVE c a 28 := fun _ _ => rfl
-    have hHF0 : keepOK 535 536 none [] 0 heldFE = true := by decide +kernel
-    have hLC2 : carryOK 535 538 none none [38] 0 locCl = true := by decide +kernel
-    have hGC2 : carryOK 535 538 none none [] 0 globCl = true := by decide +kernel
-    have hSC2 : fstakeF.imp 535 538 none = true := by decide +kernel
-    have hMC2 : (mfillF.imp 535 538 none && notIn none ["nm"]) = true := by decide +kernel
-    have hHV2 : keepOK 535 538 none [28, 29] 0 heldVE = true := by decide +kernel
-    have hHVs2 : ∀ c a, hsum c a [28, 29] 0 heldVE = HAt heldVE c a 28 + HAt heldVE c a 29 := fun _ _ => rfl
-    have hHF02 : keepOK 535 538 none [] 0 heldFE = true := by decide +kernel
-    vn_local hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 534
+  · exact neutral_pc h hp (by decide +kernel)   -- 535
   · exact neutral_pc h hp (by decide +kernel)   -- 536
-  · (exfalso; have := (h.loc k).dead; omega)   -- 537
-  · exact neutral_pc h hp (by decide +kernel)   -- 538
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvZ := (h.loc k).hvZ   -- 537
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvZ
+    have hLC : carryOK 537 538 none none [43] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 537 538 none none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 537 538 none = true := by decide +kernel
+    have hMC : (mfillF.imp 537 538 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV0 : keepOK 537 538 none [] 0 heldVE = true := by decide +kernel
+    have hHF0 : keepOK 537 538 none [] 0 heldFE = true := by decide +kernel
+    have hLC2 : carryOK 537 540 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 537 540 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : fstakeF.imp 537 540 none = true := by decide +kernel
+    have hMC2 : (mfillF.imp 537 540 none && notIn none ["nm"]) = true := by decide +kernel
+    have hHV2 : keepOK 537 540 none [24] 0 heldVE = true := by decide +kernel
+    have hHVs2 : ∀ c a, hsum c a [24] 0 heldVE = HAt heldVE c a 24 := fun _ _ => rfl
+    have hHF02 : keepOK 537 540 none [] 0 heldFE = true := by decide +kernel
+    vn_local hp
+  · have l_bNf := (h.loc k).bNf; have l_bF := (h.loc k).bF; have l_bHf := (h.loc k).bHf; have l_bNm := (h.loc k).bNm; have l_bM := (h.loc k).bM; have l_hvZ := (h.loc k).hvZ; have l_rZ := (h.loc k).rZ   -- 538
+    cut_at hp l_bNf l_bF l_bHf l_bNm l_bM l_hvZ l_rZ
+    have hLC : carryOK 538 539 (some "hv") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 538 539 (some "hv") none [] 0 globCl = true := by decide +kernel
+    have hSC : fstakeF.imp 538 539 (some "hv") = true := by decide +kernel
+    have hMC : (mfillF.imp 538 539 (some "hv") && notIn (some "hv") ["nm"]) = true := by decide +kernel
+    have hHV : keepOK 538 539 (some "hv") [0, 24] 0 heldVE = true := by decide +kernel
+    have hHVs : ∀ c a, hsum c a [0, 24] 0 heldVE = HAt heldVE c a 0 + HAt heldVE c a 24 := fun _ _ => rfl
+    have hHF0 : keepOK 538 539 (some "hv") [] 0 heldFE = true := by decide +kernel
+    vn_local hp
   · exact neutral_pc h hp (by decide +kernel)   -- 539
   · omega
 

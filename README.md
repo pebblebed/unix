@@ -1198,8 +1198,12 @@ Map of the source tree:
                          names by the reference kernel's rules, and
                          that the walk's function of the text arrives
                          there under the boot mount table (walk_names)
-      walk.lean          vnode.c's walk with the readers' bodies in
-                         it (proof-only): walk_inv.lean, whenever a
+      walk.lean          the walk as it was before it followed
+                         symbolic links (vnode.lean's walkS, which
+                         vnode.c's vfs_walk is no longer printed
+                         from: PLAN.md, F4d, F4e) with the readers'
+                         bodies in it (proof-only): walk_inv.lean,
+                         whenever a
                          CPU's walk ends, r and w are what the path
                          names (walk_arrives, walk_arrives_names),
                          over every state the program reaches, with
@@ -1248,16 +1252,20 @@ Map of the source tree:
                          file_put, an open file's hold on its vnode
                          from the open to the last put, a mount's
                          hold, and the path walk (vfs_step,
-                         vfs_walk), with no lock and no plain store; the
+                         vfs_walk and its loop vfs_walk_run, which
+                         follows symbolic links, each link's vnode
+                         held by a frame while its target is read),
+                         with no lock and no plain store; the
                          invariant (a vnode's count is the references
                          kept elsewhere, the files' words, the
                          mounts' words and what the CPUs hold);
                          vnode_step.lean the step closers,
-                         vnode_w1..7.lean the windows (vnode_regen.py
+                         vnode_w1..8.lean the windows (vnode_regen.py
                          writes them), vnode_inv.lean the theorems
                          (vnode_count, freed_unnamed, named_live,
                          mount_live, get_live, put_live, lookup_holds,
-                         walk_result, file_count, teardown_alone,
+                         walk_result, frames_held, frames_unwound,
+                         file_count, teardown_alone,
                          fv_by_stake, mroot_for_good)
                          under SC and x86-TSO; vnode_gen.lean prints
                          vnode.c; vnode_sim.py checks the invariant
@@ -1266,7 +1274,8 @@ Map of the source tree:
       vnode.c            generated; vnode_prims.h (the calls through
                          the tables of operations, the storage of
                          files and mounts, what the walk reads of a
-                         path's text: trusted)
+                         path's text, the frames of the links a walk
+                         is following: trusted)
       fd.lean            descriptor tables, proc's shareable
                          resource: the operations under the adaptive
                          lock's specification and the invariant

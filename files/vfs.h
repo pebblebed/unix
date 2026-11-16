@@ -281,16 +281,23 @@ void cdev_register(uint64_t major, const struct file_ops *ops);
  * and a path from start, whose reference is consumed, to *out with
  * one reference (with want_last false: to the last component's
  * parent, the name through `name` and `namelen`), root the caller's,
- * borrowed. An error leaves no reference. */
+ * borrowed. An error leaves no reference. The walk follows symbolic
+ * links: one that is not the path's last component, or is before a
+ * slash, always; the last one where `follow` says; at most
+ * SYMLINK_MAX (40) in one walk, the next is ELOOP. A link's target
+ * is read from the root where it is absolute and from the directory
+ * the link is in where it is not. */
 uint64_t vfs_step(struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out);
-uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, struct vnode **out,
-                  const char **name, uint64_t *namelen);
+uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow,
+                  struct vnode **out, const char **name, uint64_t *namelen);
 
 #define PATH_MAX_KERNEL 256         /* EXEC_STR_MAX: a path the dispatcher copies in; the AT_*
                                        flags are syscall/syscall.h's */
 
 /* Resolve path, absolute or relative to `start` (a directory vnode;
- * NULL: the caller's cwd), to a vnode with one reference. */
+ * NULL: the caller's cwd), to a vnode with one reference. A symbolic
+ * link that is the last component is answered itself, not followed
+ * (until the calls pass which they want: PLAN.md, F4f). */
 uint64_t vfs_lookup(struct vnode *start, const char *path, struct vnode **out);
 /* The same from the namespace's root, for the kernel's own opens at
  * boot (no group). */

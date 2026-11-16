@@ -4,15 +4,17 @@
  * files: the get and the put of each, an open file's hold on its
  * vnode from the open to the last put, a mount's hold on its root
  * and on the vnode it covers, and the path walk's (vfs_step,
- * vfs_walk); the proofs (files/vnode_inv.lean: vnode_count,
+ * vfs_walk and its loop, vfs_walk_run, which follows symbolic
+ * links); the proofs (files/vnode_inv.lean: vnode_count,
  * freed_unnamed, named_live, mount_live, get_live, put_live,
- * lookup_holds, step_result, walk_result, file_count,
- * teardown_alone, fv_by_stake, mroot_for_good, and the same under
- * x86-TSO: every write here is a read-modify-write); and the printer
- * that produced this text. A file and a mount are made and freed by
- * files/vfs.c, a vnode by its filesystem; the calls through the
- * tables of operations, and what a path's text says, are
- * files/vnode_prims.h's.
+ * lookup_holds, step_result, walk_result, frames_held,
+ * frames_unwound, file_count, teardown_alone, fv_by_stake,
+ * mroot_for_good, and the same under x86-TSO: every write here is a
+ * read-modify-write); and the printer that produced this text. A
+ * file and a mount are made and freed by files/vfs.c, a vnode by its
+ * filesystem; the calls through the tables of operations, what a
+ * path's text says, and the walk's frames (the stack of texts being
+ * read, each with its link) are files/vnode_prims.h's.
  */
 #include <stdbool.h>
 #include <stddef.h>
@@ -30,7 +32,8 @@ struct mount * mount_make(const struct fs_type *fs, const void *source, uint64_t
 struct vnode * mount_root_get(struct mount *m);
 struct vnode * mount_covered_get(struct mount *m);
 uint64_t vfs_step(struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out);
-uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, struct vnode **out, const char **name, uint64_t *namelen);
+uint64_t vfs_walk_run(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct walk_frames *wf, struct vnode **out, const char **name, uint64_t *namelen);
+uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct vnode **out, const char **name, uint64_t *namelen);
 
 struct vnode * vnode_get(struct vnode *v)
 {
@@ -209,15 +212,20 @@ uint64_t vfs_step(struct vnode *dir, const char *name, uint64_t len, struct vnod
     return r;
 }
 
-uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, struct vnode **out, const char **name, uint64_t *namelen)
+uint64_t vfs_walk_run(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct walk_frames *wf, struct vnode **out, const char **name, uint64_t *namelen)
 {
     uint64_t wk;
     struct path_walk ws;
+    struct vnode *dir;
     struct vnode *w;
     uint64_t r;
+    uint64_t fol;
+    struct vnode *lnk;
     uint64_t nd;
     struct vnode *cur;
+    uint64_t nl;
     cur = start;
+    nl = 0;
     wk = path_begin(&ws, path);
     if (wk != 0) {
         vnode_put(cur);
@@ -225,38 +233,77 @@ uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, boo
         cur = root;
     }
     while (1) {
-        wk = path_component(&ws, cur, want_last, name, namelen);
+        wk = path_component(&ws, cur, walk_last(wf, want_last), name, namelen);
         if (wk == PATH_END) {
-            *out = cur;
-            r = 0;
-            return r;
-        }
-        if (wk == PATH_TOOLONG) {
-            vnode_put(cur);
-            r = ERR(ENAMETOOLONG);
-            return r;
-        }
-        if (wk == PATH_NOTDIR) {
-            vnode_put(cur);
-            r = ERR(ENOTDIR);
-            return r;
-        }
-        r = vfs_step(cur, ws.comp, ws.len, root, &w);
-        if (r != 0) {
-            return r;
-        }
-        if (wk == PATH_LAST) {
-            nd = path_wants_dir(&ws, w);
-            if (nd != 0) {
-                vnode_put(w);
-                r = ERR(ENOTDIR);
-                return r;
+            lnk = walk_pop(wf, &ws);
+            if (lnk == NULL) {
+                nd = walk_wants_dir(wf, cur);
+                if (nd != 0) {
+                    vnode_put(cur);
+                    r = ERR(ENOTDIR);
+                    return r;
+                } else {
+                    *out = cur;
+                    r = 0;
+                    return r;
+                }
             } else {
-                *out = w;
+                vnode_put(lnk);
+            }
+        } else {
+            if (wk == PATH_TOOLONG) {
+                vnode_put(cur);
+                r = ERR(ENAMETOOLONG);
                 return r;
             }
+            if (wk == PATH_NOTDIR) {
+                vnode_put(cur);
+                r = ERR(ENOTDIR);
+                return r;
+            }
+            dir = vnode_get(cur);
+            r = vfs_step(dir, ws.comp, ws.len, root, &w);
+            if (r != 0) {
+                vnode_put(cur);
+                return r;
+            }
+            fol = walk_link(wf, &ws, w, wk, follow);
+            if (fol != 0) {
+                nl = nl + 1;
+                if (SYMLINK_MAX < nl) {
+                    vnode_put(w);
+                    vnode_put(cur);
+                    r = ERR(ELOOP);
+                    return r;
+                }
+                wk = walk_push(wf, &ws, w);
+                if (wk != 0) {
+                    vnode_put(cur);
+                    vnode_get(root);
+                    cur = root;
+                }
+            } else {
+                vnode_put(cur);
+                cur = w;
+            }
         }
-        cur = w;
+    }
+    return r;
+}
+
+uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct vnode **out, const char **name, uint64_t *namelen)
+{
+    struct walk_frames wf;
+    uint64_t r;
+    struct vnode *lnk;
+    walk_init(&wf);
+    r = vfs_walk_run(start, root, path, want_last, follow, &wf, out, name, namelen);
+    while (1) {
+        lnk = walk_drop(&wf);
+        if (lnk == NULL) {
+            return r;
+        }
+        vnode_put(lnk);
     }
     return r;
 }

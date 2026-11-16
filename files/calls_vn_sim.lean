@@ -210,9 +210,9 @@ theorem a157 : Vn.progL[157]? = some (.br (.eq (.var "op") (.lit 9)) 167) := by 
 theorem a167 : Vn.progL[167]? = some (.br (.eq (.var "op") (.lit 10)) 212) := by decide +kernel
 theorem a212 : Vn.progL[212]? = some (.br (.eq (.var "op") (.lit 11)) 222) := by decide +kernel
 theorem a222 : Vn.progL[222]? = some (.br (.eq (.var "op") (.lit 12)) 232) := by decide +kernel
-theorem a232 : Vn.progL[232]? = some (.br (.eq (.var "op") (.lit 13)) 441) := by decide +kernel
+theorem a232 : Vn.progL[232]? = some (.br (.eq (.var "op") (.lit 13)) 541) := by decide +kernel
 theorem a234 : Vn.progL[234]? = some (.choose "lk" (.lit 2)) := by decide +kernel
-theorem a424 : Vn.progL[424]? = some (.br (.ne (.var "ls") (.sym "NULL" 0)) 437) := by
+theorem a424 : Vn.progL[524]? = some (.br (.ne (.var "ls") (.sym "NULL" 0)) 537) := by
   decide +kernel
 
 theorem keep_op : m.keepL "op" = true := by decide
@@ -308,13 +308,13 @@ the hand empty (`hand_empty`). -/
 theorem glue_noStart {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     (hI : LocOK (a.cpu k)) (hhv : (c.cpu k).l "hv" = 0)
     (hins : progL[(c.cpu k).pc]? = some (.assign "t_" (.lit 0)))
-    (hφ : m.φ (c.cpu k).pc = 424) (hφ1 : m.φ ((c.cpu k).pc + 1) = 437) :
+    (hφ : m.φ (c.cpu k).pc = 524) (hφ1 : m.φ ((c.cpu k).pc + 1) = 537) :
     ∃ vs, m.absS (step progL c k v) = m.projS (stepsK Vn.progL k a vs) := by
-  have hpa : (a.cpu k).pc = 424 := by rw [rel_pc m he k]; exact hφ
+  have hpa : (a.cpu k).pc = 524 := by rw [rel_pc m he k]; exact hφ
   have hls : (a.cpu k).l "ls" = 0 := by
     rw [hI.lsHv (by omega), rel_local m he k keep_hv]; exact hhv
   have hrun : lrun Vn.progL a.g (a.cpu k) [0] =
-      some { pc := 437, id := (a.cpu k).id, l := (a.cpu k).l } := by
+      some { pc := 537, id := (a.cpu k).id, l := (a.cpu k).l } := by
     simp [lrun, hpa, a424, isLoc, execInstr, Expr.eval, Cond.eval, hls]
   refine ⟨[0], ?_⟩
   rw [stepsK_lrun' a k hrun, step_plain hins rfl]
@@ -328,7 +328,7 @@ theorem glue_noStart {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.proj
 theorem namedOK_spec {p : Nat} {ins : Instr} (h : namedOK m p ins = true) :
     (∃ j, ins = .assign "op" (.lit j) ∧ m.φ p = 1 ∧ j < 15 ∧ m.φ (p + 1) = goPc.getD j 0) ∨
     (ins = .assign "lk" (.lit 0) ∧ m.φ p = 234 ∧ m.φ (p + 1) = 235) ∨
-    (ins = .assign "t_" (.lit 0) ∧ m.φ p = 424 ∧ m.φ (p + 1) = 437) := by
+    (ins = .assign "t_" (.lit 0) ∧ m.φ p = 524 ∧ m.φ (p + 1) = 537) := by
   unfold namedOK at h
   split at h
   · rename_i x j
@@ -570,7 +570,7 @@ theorem use_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
   obtain ⟨e, hnz⟩ := use_fact (by rw [← prog_eq]; exact h) c hin
   have hh : heldV (m.abs (s.cpu c)) = [(s.cpu c).l "cv"] := by
     have : (m.locals (s.cpu c).l) "hv" = (s.cpu c).l "hv" := by simp [RMap.locals, keep_hv]
-    simp [heldV, heldL, heldW1, heldW2, heldP, putHeld, RMap.abs, hφ, this, e]
+    simp [heldV, heldL, heldW1, heldW2, heldP, heldS, putHeld, RMap.abs, hφ, this, e]
   exact ⟨hnz, hh, held_live h c hnz (by rw [hh]; simp)⟩
 
 /-! ## sys_getcwd's use -/
@@ -609,7 +609,7 @@ theorem path_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
   have e := cwd_hand (by rw [← prog_eq]; exact h) c hin
   have hh : heldV (m.abs (s.cpu c)) = [(s.cpu c).l "cwd"] := by
     have : (m.locals (s.cpu c).l) "hv" = (s.cpu c).l "hv" := by simp [RMap.locals, keep_hv]
-    simp [heldV, heldL, heldW1, heldW2, heldP, putHeld, RMap.abs, hφ, this, e]
+    simp [heldV, heldL, heldW1, heldW2, heldP, heldS, putHeld, RMap.abs, hφ, this, e]
   exact ⟨hh, fun hnz => held_live h c hnz (by rw [hh]; simp)⟩
 
 /-! ## Under x86-TSO

@@ -103,8 +103,15 @@ bodies):
                        and gid 0, rdev for a device, size,
                        blksize 4096, blocks by 512, zero times
     fstat          5
-    lstat          6   as stat: the walk follows no link yet, so
-                       stat is lstat (PLAN.md, F4d)
+    lstat          6   as stat, and stat as lstat still: a symbolic
+                       link that is the path's last component is
+                       answered itself by every call (the calls
+                       pass no follow yet: PLAN.md, F4f). A link
+                       elsewhere in a path, and a last one before
+                       a slash, is followed by every call, as
+                       Linux: its target from the root or from the
+                       link's directory, at most 40 in one lookup,
+                       ELOOP for the next and for a loop
     lseek          8   SEEK_SET, SEEK_CUR, SEEK_END on a regular
                        file (EINVAL on a negative result), SET and
                        CUR on a directory's entry index, 0 on the

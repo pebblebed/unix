@@ -67,7 +67,7 @@ def kind(i): return i.split()[0]
 def tgt(i): return int(i.split()[-1])
 def body(i): return i[:i.rindex(' ')] if kind(i) in ('.br', '.jmp') else i
 
-KEPT = set('op hv hf mv ok v e nf r ov sn x f mf at nm root m c w dir sk cur start wk nd ls lk _'.split())
+KEPT = set('op hv hf mv ok v e nf r ov sn x f mf at nm root m c w dir sk cur start wk nd ls lk nl fol lnk sq stk _'.split())
 WORDS = set('vcnt frefs fv flive mroot mcov mlive ext fext'.split())
 
 def effect_free(i):
@@ -262,7 +262,11 @@ if __name__ == '__main__':
     lines = [f'      {ins},   -- {i}' if i + 1 < n else f'      {ins}   -- {i}' for i, ins in enumerate(conc)]
     t = open(TAB).read()
     t = between(t, 'prog', 'def progL : List Instr :=\n    [\n' + '\n'.join(lines) + '\n    ]\n')
-    t = between(t, 'phi', 'def phiT : List Nat :=\n' + nat_list(phi) + '\n')
+    # (the option first: a docstring before `set_option .. in` does not
+    # parse; a literal of six thousand numerals passes the default depth)
+    t = between(t, 'phi', 'set_option maxRecDepth 100000 in\n'
+                '/-- Where vnode.lean\'s program stands while the joined one is at each\n'
+                'of its instructions. -/\ndef phiT : List Nat :=\n' + nat_list(phi) + '\n')
     t = between(t, 'trie', 'def phiTr : Tr Nat :=\n' + textwrap.fill(trie(phi), width=96, initial_indent='  ',
                                                                 subsequent_indent='  ') + '\n')
     t = between(t, 'chunks', chunks('cls_chunk', ('cls', 'cls_chunk'), n))

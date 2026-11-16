@@ -22,9 +22,11 @@ def ctx : Ctx where
     else s!"{g}[{i}]"
   prim    := fun p => p
   localType := fun x =>
-    if x = "v" ∨ x = "x" ∨ x = "at" ∨ x = "root" ∨ x = "cur" ∨ x = "dir" ∨ x = "c" ∨ x = "w" ∨ x = "start"
+    if x = "v" ∨ x = "x" ∨ x = "at" ∨ x = "root" ∨ x = "cur" ∨ x = "dir" ∨ x = "c" ∨ x = "w" ∨ x = "start" ∨
+        x = "lnk"
       then "struct vnode *"
     else if x = "ws" then "struct path_walk"
+    else if x = "wf" then "struct walk_frames"
     else if x = "f" ∨ x = "nf" then "struct file *"
     else if x = "m" ∨ x = "nm" then "struct mount *"
     else "uint64_t"
@@ -69,11 +71,17 @@ def stepFn : Fn :=
     params := "struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out",
     paramNames := ["dir", "name", "len", "root", "out"], body := stepS,
     retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["sk", "m", "c", "w", "r"] }
+def walkRunFn : Fn :=
+  { name := "vfs_walk_run",
+    params := "struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct walk_frames *wf, struct vnode **out, const char **name, uint64_t *namelen",
+    paramNames := ["start", "root", "path", "want_last", "follow", "wf", "out", "name", "namelen"],
+    body := walkRunS, retType := "uint64_t", retVal := some (.var "r"),
+    extraLocals := ["wk", "ws", "dir", "w", "r", "fol", "lnk", "nd"] }
 def walkFn : Fn :=
   { name := "vfs_walk",
-    params := "struct vnode *start, struct vnode *root, const char *path, bool want_last, struct vnode **out, const char **name, uint64_t *namelen",
-    paramNames := ["start", "root", "path", "want_last", "out", "name", "namelen"], body := walkS,
-    retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["wk", "ws", "w", "r", "nd"] }
+    params := "struct vnode *start, struct vnode *root, const char *path, bool want_last, bool follow, struct vnode **out, const char **name, uint64_t *namelen",
+    paramNames := ["start", "root", "path", "want_last", "follow", "out", "name", "namelen"], body := walkLS,
+    retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["wf", "r", "lnk"] }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
@@ -82,15 +90,17 @@ def header : String :=
  * files: the get and the put of each, an open file's hold on its
  * vnode from the open to the last put, a mount's hold on its root
  * and on the vnode it covers, and the path walk's (vfs_step,
- * vfs_walk); the proofs (files/vnode_inv.lean: vnode_count,
+ * vfs_walk and its loop, vfs_walk_run, which follows symbolic
+ * links); the proofs (files/vnode_inv.lean: vnode_count,
  * freed_unnamed, named_live, mount_live, get_live, put_live,
- * lookup_holds, step_result, walk_result, file_count,
- * teardown_alone, fv_by_stake, mroot_for_good, and the same under
- * x86-TSO: every write here is a read-modify-write); and the printer
- * that produced this text. A file and a mount are made and freed by
- * files/vfs.c, a vnode by its filesystem; the calls through the
- * tables of operations, and what a path's text says, are
- * files/vnode_prims.h's.
+ * lookup_holds, step_result, walk_result, frames_held,
+ * frames_unwound, file_count, teardown_alone, fv_by_stake,
+ * mroot_for_good, and the same under x86-TSO: every write here is a
+ * read-modify-write); and the printer that produced this text. A
+ * file and a mount are made and freed by files/vfs.c, a vnode by its
+ * filesystem; the calls through the tables of operations, what a
+ * path's text says, and the walk's frames (the stack of texts being
+ * read, each with its link) are files/vnode_prims.h's.
  */
 #include <stdbool.h>
 #include <stddef.h>
@@ -105,4 +115,4 @@ def main : IO Unit :=
   IO.print (Model.emit Files.Vn.ctx Files.Vn.header
     [Files.Vn.vnodeGetFn, Files.Vn.vnodePutFn, Files.Vn.fileGetFn, Files.Vn.filePutFn, Files.Vn.openFn,
      Files.Vn.fvGetFn, Files.Vn.mountFn, Files.Vn.mrootGetFn, Files.Vn.mcovGetFn, Files.Vn.stepFn,
-     Files.Vn.walkFn])
+     Files.Vn.walkRunFn, Files.Vn.walkFn])

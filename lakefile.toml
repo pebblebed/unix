@@ -904,6 +904,7 @@ roots = [
   "files.vnode_w5",
   "files.vnode_w6",
   "files.vnode_w7",
+  "files.vnode_w8",
   "files.walk",
   "files.walk_facts",
   "files.walk_inv",

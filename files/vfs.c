@@ -20,7 +20,8 @@
  * references; this file makes and frees the records (file_new,
  * file_for_vnode, file_free, mount_alloc, mount_free, with the
  * contracts files/vnode_prims.h states) and reads a path's text for
- * the walk, which is vnode.c's too (vfs_step, vfs_walk). A
+ * the walk, which is vnode.c's too (vfs_step, vfs_walk), and keeps
+ * the frames of the symbolic links a walk is following. A
  * filesystem's vnodes live as long as the
  * filesystem's own structures say (the initramfs's for the kernel's
  * life: its release is a no-op), so the count's zero is the
@@ -315,9 +316,80 @@ struct vnode *vfs_root(void)
  * down from a directory with mounts crossed (".." at a mount's root
  * goes to the covered vnode's parent; a vnode a mount covers is
  * replaced by that mount's root), and vfs_walk, a path from a vnode
- * to a vnode. What they read of the path's text is files/path.c's,
- * generated from files/path.lean (files/vnode_prims.h). */
+ * to a vnode, following symbolic links (vfs_walk_run, its loop).
+ * What they read of the path's text is files/path.c's, generated
+ * from files/path.lean (files/vnode_prims.h); the frames of the
+ * links being followed are below. */
 
+/* The walk's frames (files/vnode_prims.h has each contract; vnode.c's
+ * vfs_walk makes them on its stack and vfs_walk_run pushes and pops).
+ * Trusted: the model has the links as a list and not the texts. */
+void walk_init(struct walk_frames *wf)
+{
+    wf->depth = 0;
+    wf->dir = 0;
+}
+
+bool walk_last(const struct walk_frames *wf, bool want_last)
+{
+    return want_last || wf->depth != 0;
+}
+
+uint64_t walk_link(struct walk_frames *wf, const struct path_walk *ws, struct vnode *w, uint64_t wk, bool follow)
+{
+    bool slash = wk == PATH_LAST && *ws->end == '/';
+    /* A component of a text below the one whose last component asked
+     * for a directory: that text is read out, and with it the asking. */
+    if (wf->dir != 0 && wf->depth + 1 < wf->dir)
+        wf->dir = 0;
+    if (slash && wf->dir == 0)
+        wf->dir = wf->depth + 1;
+    if (!S_ISLNK(w->mode))
+        return 0;
+    if (wk != PATH_LAST)
+        return 1;
+    return follow || slash || wf->depth != 0;
+}
+
+uint64_t walk_push(struct walk_frames *wf, struct path_walk *ws, struct vnode *w)
+{
+    if (wf->depth >= SYMLINK_MAX)
+        panic("vfs: a walk with %lu frames open", wf->depth);   /* vfs_walk_run's count of links */
+    if (w->link == NULL)
+        panic("vfs: a link with no text");                      /* the vnode's link (files/vfs.h) */
+    wf->fr[wf->depth].rest = ws->p;
+    wf->fr[wf->depth].link = w;
+    wf->depth++;
+    return path_begin(ws, w->link);
+}
+
+struct vnode *walk_drop(struct walk_frames *wf)
+{
+    if (wf->depth == 0)
+        return NULL;
+    wf->depth--;
+    return wf->fr[wf->depth].link;
+}
+
+struct vnode *walk_pop(struct walk_frames *wf, struct path_walk *ws)
+{
+    struct vnode *lw = walk_drop(wf);
+    if (lw != NULL)
+        ws->p = wf->fr[wf->depth].rest;
+    return lw;
+}
+
+uint64_t walk_wants_dir(const struct walk_frames *wf, struct vnode *cur)
+{
+    return wf->dir != 0 && !S_ISDIR(cur->mode);
+}
+
+/* The lookups. Each passes vfs_walk `follow`: whether a symbolic
+ * link that is the path's last component is followed. Until the
+ * calls say which they want (PLAN.md, F4f) every lookup passes
+ * false, the answer before the walk followed links: a last link is
+ * answered itself. A link anywhere else in a path, and a last one
+ * before a slash, is followed whatever is passed. */
 uint64_t vfs_lookup(struct vnode *start, const char *path, struct vnode **out)
 {
     struct proc *pr = me()->proc;
@@ -325,7 +397,7 @@ uint64_t vfs_lookup(struct vnode *start, const char *path, struct vnode **out)
         return ERR(EPERM);
     struct vnode *root = fscontext_root(pr->fs);
     struct vnode *cur = start != NULL ? vnode_get(start) : fscontext_cwd(pr->fs);
-    uint64_t r = vfs_walk(cur, root, path, true, out, NULL, NULL);
+    uint64_t r = vfs_walk(cur, root, path, true, false, out, NULL, NULL);
     vnode_put(root);
     return r;
 }
@@ -335,7 +407,7 @@ uint64_t vfs_lookup(struct vnode *start, const char *path, struct vnode **out)
 uint64_t vfs_lookup_root(const char *path, struct vnode **out)
 {
     struct vnode *root = vfs_root();
-    uint64_t r = vfs_walk(vnode_get(root), root, path, true, out, NULL, NULL);
+    uint64_t r = vfs_walk(vnode_get(root), root, path, true, false, out, NULL, NULL);
     vnode_put(root);
     return r;
 }
@@ -348,7 +420,7 @@ uint64_t vfs_lookup_parent(struct vnode *start, const char *path, struct vnode *
         return ERR(EPERM);
     struct vnode *root = fscontext_root(pr->fs);
     struct vnode *cur = start != NULL ? vnode_get(start) : fscontext_cwd(pr->fs);
-    uint64_t r = vfs_walk(cur, root, path, false, dir, name, namelen);
+    uint64_t r = vfs_walk(cur, root, path, false, false, dir, name, namelen);
     vnode_put(root);
     return r;
 }

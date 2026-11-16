@@ -71,7 +71,18 @@ current directory or from a directory descriptor (the at-calls);
 each component looked up by the directory's filesystem, "." and
 ".." by the core (".." at the namespace's root is the root; at a
 mount's root it continues from the covered vnode), a vnode a mount
-covers replaced by that mount's root. A component longer than
+covers replaced by that mount's root. A symbolic link that a step
+arrives at (mounts crossed first, as Linux orders it) is followed:
+always where it is not the path's last component, or a slash comes
+after it, or it is met in another link's target; as the last
+component where the caller follows, which no call asks until PLAN.md's
+F4f (every lookup answers a last link itself, as before links were
+followed). The target is read from the context's root where it is
+absolute and from the directory the link is in where it is not, the
+rest of the path after it; at most SYMLINK_MAX (40, Linux's
+MAXSYMLINKS) links are followed in one walk and the forty-first is
+ELOOP, which is also what a loop of links answers. A component
+longer than
 NAME_MAX is ENAMETOOLONG where it would be looked up in a directory
 and ENOTDIR under anything else, as on Linux; a path longer than the
 dispatcher's PATH_MAX_KERNEL (EXEC_STR_MAX) is ENAMETOOLONG before the
@@ -741,7 +752,41 @@ directory; step_result and walk_result, where a step or the walk
 returns with answer zero the CPU holds exactly its result, one
 reference to a vnode that is not released, and with an error nothing
 of the walk's: the reference it started with is consumed either way
-and the root's was borrowed. The walk's two callers (grain g7):
+and the root's was borrowed. The walk follows symbolic links (grain
+F4d): vfs_walk makes the frames of the links being followed on its
+stack and unwinds them, and vfs_walk_run, its loop, keeps its
+reference to the directory it stands in across a step (the step is
+handed a second one), so that a relative target is read from a
+directory it holds: walk_dir_held, at every instruction of the step
+the walk calls that directory is a vnode the walk holds a reference
+to; push_holds, a link is pushed with the reference the step gave the
+walk, which the frame takes; frames_held, the link of every open
+frame is a vnode whose count is at least one, from its push to the
+pop or the drop that hands it back, so a link's text is read under a
+reference; walk_restart_held, the walk goes on from a directory it
+holds (the one the link was found in, or the root, whose get is of
+the root the lookup holds: get_live, walk_root_held);
+frames_unwound, where vfs_walk's last drop answers NULL no frame is
+open, so on every way out, ELOOP and a refused step among them, each
+link an error left in a frame has been put; walk_result as before,
+at vfs_walk's return, with no frame open. step_result's statement
+changed with the kept reference: where vfs_step returns the walk
+holds its own reference to the directory beside the step's result,
+where it held nothing of its own before. Read, not proved, of the
+frames: vfs.c's walk_init, walk_push, walk_pop and walk_drop are a
+stack (a pop answers the newest link pushed and not popped, NULL
+with none), which the model has as one local of the CPU, the links
+newest first, since its language indexes no local: a push is of a
+vnode of the test and a pop takes the newest link and the rest from
+the environment until they are that (files/vnode.lean, `pushS`,
+`popS`: a CPU that would push anything else, or pop from a number no
+push made, stays where it is); that at most SYMLINK_MAX frames are
+open (walk_push panics on one more: the emitted count of links
+bounds it, which is read); and walk_link, walk_last and
+walk_wants_dir, which read the text, the link's mode and the frames
+and touch no count (which link is followed, and that a slash asks
+for a directory, are theirs and files/path.c's: what the walk then
+arrives at is PLAN.md's F4e). The walk's two callers (grain g7):
 vfs.c's vfs_lookup and vfs_lookup_root, by their references, are an
 operation of the proof's test in their own shape (the root from the
 caller's context with a reference, or no context and EPERM with
@@ -776,7 +821,10 @@ not proved, of the lookups and of vfs_path_of: that the test's
 operation is vfs.c's
 text (hand-written and trusted, read against the C: six lines each),
 and vfs_lookup_parent, whose text is vfs_lookup's but for the walk's
-want_last, which this model does not read. file_count, a file's count is the
+want_last, which this model does not read; and that each of the
+three passes the walk follow = false, a last link answered itself
+(the model does not read the flag either: whether a link is followed
+is walk_link's answer, and the model takes both). file_count, a file's count is the
 references the descriptors keep and the CPUs hold: the model here
 keeps the descriptors' as a number, and fd_inv.lean's
 open_file_count is what that number is. The contexts' share and this
@@ -977,16 +1025,26 @@ by initramfs.c's lookup of ".." (trusted). A mount system call, or a
 chroot, would have to re-establish Boot or the walk would have to
 follow stacks and stop at the root as Names does.
 
-That vnode.c's walk computes walkP (files/walk.lean, walk_j.lean,
-walk_own.lean, walk_inv.lean). The program is vnode.lean's walkS,
-the statement vfs_walk and vfs_step are printed from, with each
+That the walk computes walkP (files/walk.lean, walk_j.lean,
+walk_own.lean, walk_inv.lean), of the walk as it was before it
+followed symbolic links: since grain F4d vfs_walk is printed from
+vnode.lean's walkLS and walkRunS, and walkS, the statement this
+paragraph's theorems are of, is kept in vnode.lean for them and
+emitted no longer (vfs_step is still printed from stepS, which did
+not change). So what follows is not a theorem of vnode.c's vfs_walk
+today: it is one of a walk that answers a link itself wherever it
+meets one, which the emitted walk is on a path that has no link in
+it, read and not proved. The arrival of the emitted walk, with what
+a path names where it has links, is owed (PLAN.md, F4e). The program
+is vnode.lean's walkS, with each
 call of a reader of the text given path.lean's statement for its
 body and each call of a reader of the mount table mtab.lean's, the
 call of the filesystem's lookup ifs.lean's with the reference and
 the answer as ifs_lookup makes them, the calls of vfs_step and
 mount_covering loading their arguments into the callee's locals, and
 the walk's two errors their numbers; the printer's text of it is
-vnode.c's (same_text). Every CPU walks forever, in any interleaving.
+walkS's and stepS's (same_text). Every CPU walks forever, in any
+interleaving.
 Guarantees: walk_arrives, whenever a CPU's walk ends its r and w are
 walkP's answer for the root, the start and the text it was given
 (r zero and w the vnode, or r the error); walk_arrives_names, so

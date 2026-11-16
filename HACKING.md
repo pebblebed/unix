@@ -273,7 +273,7 @@ What builds what
                                 fscontext_w1..2, fscontext_inv and the
                                 proof-only fscontext_tso), and
                                 vnode.lean (with vnode_step,
-                                vnode_w1..7 and vnode_inv), and the
+                                vnode_w1..8 and vnode_inv), and the
                                 proof-only join of the two counts
                                 (vcount with vcount_model,
                                 vnode_gauge, fscontext_gauge,
@@ -720,7 +720,7 @@ their lines here say: "Slow step theorems", below):
                                        fd's macros ported, the clauses
                                        carried)
     files/fscontext_inv, _tso  <5 each (447 instructions, five chunks)
-    files/vnode_w1 to w7       ~18 each (598 pcs in twenty windows,
+    files/vnode_w1 to w8       ~18 each (698 pcs in twenty-four windows,
                                        by fscontext's macros ported,
                                        the clauses carried; no lock, so
                                        no refinement and no _tso
@@ -2460,6 +2460,74 @@ Lean
   reach, so the count was never zero and the check passed without
   saying anything. After a renumbering, read each event's instruction
   in the new listing.
+- A stack on a function's stack, in a language that indexes no
+  local (files/vnode.lean, 2026-11-16: the frames of the symbolic
+  links a walk follows). The C keeps the array behind trusted calls
+  (`walk_push`, `walk_pop`); the model keeps the stack in one local,
+  its entries the digits of a number, the newest the lowest, and a
+  function reads the list back (`stackList`). A push is one
+  assignment (`stk * B + w`); there is no division, so a pop takes
+  its two answers from the environment until they are the newest
+  digit and the rest (a loop of two `choose`s on `sq * B + lnk =
+  stk`), and the invariant has the equation at the one instruction
+  that assigns the rest. The clauses then read nothing but
+  arithmetic omega closes (`lnk ≤ NV`, `sq * 4 + lnk = stk`, `lnk ≠
+  0 ∨ stk = 0`: a disjunction, not an implication, which omega does
+  not use), and the list is one entry of the held lists whose value
+  is no `[x]`: files/vnode_regen.py reads it as the local it is a
+  function of and writes the function back, so only the three steps
+  that assign the local, or cross its range, except it, and each has
+  a macro of a few lines (`vn_push`, `vn_pop`: the count of the list
+  before and after as an equation in the context, by cases on whether
+  the vnode asked about is the one moved, then the family's own
+  closer). Two things to decide before the windows. Make the list
+  conditional on the pcs it means something at (`if 262 ≤ c.pc ∧
+  c.pc ≤ 512 then stackList .. else []`), not "the local is zero
+  elsewhere": a module that joins this program to another parks a
+  CPU at the loop's top with locals of its own choosing
+  (files/vcount.lean, `keepV`), and a clause about a local at pc 0
+  is a clause its views must then keep. And say what the model
+  leaves out: a push of a value that is no digit and a pop from a
+  number no push made stall the CPU, so they are no behaviour of the
+  test; the bound on the array is the trusted call's own check. A
+  simulator gives a pop's `choose`s their answer most of the time,
+  or every walk sits in the loop.
+- A `ret` prints as `return` whatever block it is in, and compiles
+  to a jump to the end of the innermost one: an emitted function
+  cannot return early to its own clean-up. Where every early return
+  needs the same unwinding, the loop is a function of its own and
+  the caller unwinds after the call (files/vnode.lean: `vfs_walk`
+  makes the frames, calls `vfs_walk_run` and closes what an error
+  left open); in the model the callee's block ends at the call, as
+  in the C.
+- A new local's name is checked against every program the statement
+  is inlined into, not only its module: files/vcount_c.lean renames
+  the adaptive lock's `w` to `lw`, files/calls_vn_phi.py reads the
+  ghost `lk`, and a walk's local of either name would have been
+  dropped by one map and taken for a glue instruction by the other.
+  List the locals of every program that embeds the round (a grep of
+  `.assign "`, `.choose "`, `.var "` over the family) first.
+- A statement another family's theorems are of, changed: keep the
+  old statement under its name, emitted no longer and in no program,
+  and give the new one a new name, so the family builds and its
+  theorems say what they said (files/vnode.lean's `walkS`, kept for
+  files/walk.lean's family when `vfs_walk` became `walkLS`). Say in
+  the statement's docstring, in the directory's INVARIANTS.md and in
+  PLAN.md that the theorems are of a text the C no longer has, and
+  what is owed.
+- The joined count's family moves by files/vcount_regen.py when
+  vnode.lean's program changes length (`a`, then `lake build
+  files.vcount_inv`, then `c`); files/calls_vn_phi.py does the call
+  layer's. What is left by hand each time: a new local in the kept
+  lists (`keepL` in vcount_c.lean with its line in `held_proj`,
+  `keptL` in calls_vn_tab.lean, `KEPT` in calls_vn_phi.py, a field
+  of `Eqv` in vnode_gauge.lean), and the simulators' event pcs.
+- A first full `make` that the work will overtake is stopped, not
+  waited for: what it built is cached, and a baseline kernel for a
+  before-and-after count is seconds in a `git worktree` with `make
+  NOCHECK=1`. The same worktree, with the changed trusted C and the
+  generator's output copied in, boots the new kernel while the
+  proofs build (never the gate: the gate is the plain `make`).
 - A `while (1)` compiles to `br .tt`, and a closer that splits the
   branch gets the arm that leaves the loop as a goal with `¬ true =
   true` among its hypotheses, which `simp_all` closes and `omega`

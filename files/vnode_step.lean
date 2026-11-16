@@ -12,8 +12,9 @@ for a pc that writes no shared word; `vn_vget`, `vn_vput` and
 elsewhere; `vn_fget`, `vn_fput` and `vn_frefs1` for a file's count;
 `vn_fclaim` and `vn_ffree` for the file allocator; `vn_fvset` and
 `vn_fvtake` for a file's vnode word; `vn_mclaim`, `vn_mfree`,
-`vn_mcov` and `vn_mroot` for a mount; `vn_tt` for a `while (1)`.
-files/vnode_regen.py writes the windows (vnode_w1..7.lean) that apply
+`vn_mcov` and `vn_mroot` for a mount; `vn_tt` for a `while (1)`;
+`vn_stk0`, `vn_push`, `vn_pop` and `vn_stkout` for the walk's frames.
+files/vnode_regen.py writes the windows (vnode_w1..8.lean) that apply
 them pc by pc.
 -/
 
@@ -48,6 +49,11 @@ theorem cond_and_true (c : Cpu) (a b : Cond) :
     (Cond.eval c (.and a b) = true) = (Cond.eval c a = true ∧ Cond.eval c b = true) := by
   simp [Cond.eval]
 theorem cond_tt_true (c : Cpu) : (Cond.eval c .tt = true) = True := by simp [Cond.eval]
+theorem cond_or_true (c : Cpu) (a b : Cond) :
+    (Cond.eval c (.or a b) = true) = (Cond.eval c a = true ∨ Cond.eval c b = true) := by
+  simp [Cond.eval]
+theorem cond_lt_true (c : Cpu) (a b : Expr) : (Cond.eval c (.lt a b) = true) = (a.eval c < b.eval c) := by
+  simp [Cond.eval]
 
 /-- A compare-and-swap's test with the expected value evaluated,
 instance and all (as `choose_eval`). -/
@@ -76,6 +82,10 @@ theorem sys_ite {n : Nat} (p : Prop) {_ : Decidable p} (A B : Store) (X : Fin n 
 step's `Expr.eval` would rewrite the condition and not the instance
 (HACKING.md, traps), so this runs first. -/
 theorem choose_eval (c : Cpu) (v m : Nat) : (if v < Expr.eval c (.lit m) then v else 0) = (if v < m then v else 0) := rfl
+/-- The same of a bound that is a local and a literal (the pop's
+`sq`, below the frames' number and one). -/
+theorem choose_eval_add (c : Cpu) (v m : Nat) (y : String) :
+    (if v < Expr.eval c (.add (.var y) (.lit m)) then v else 0) = (if v < c.l y + m then v else 0) := rfl
 
 /-- The cut of a goal about the new record: the ranges that exclude
 the pc reduced to `True`, the rest to their facts, the locals' updates
@@ -106,7 +116,7 @@ arithmetic left to omega with the pc's facts. The goal is any equation
 of counts and tests of `x`, `x` introduced. -/
 macro "held_core " hp:ident : tactic =>
   `(tactic| (
-    simp only [heldV, heldL, heldW1, heldW2, heldP, heldF, putHeld, $hp:ident] <;> (try cut_goal) <;>
+    simp only [heldV, heldL, heldW1, heldW2, heldP, heldS, heldF, putHeld, $hp:ident] <;> (try cut_goal) <;>
       (try simp only [List.count_cons, List.count_nil, List.count_append, List.nil_append, List.append_nil,
                       List.cons_append, List.singleton_append, beq_iff_eq, count_ite, Nat.add_zero,
                       Nat.zero_add]) <;>
@@ -234,8 +244,9 @@ macro "mfill_mono " hp:ident : tactic =>
 /-- The step at a numeral pc, opened: the pc's instruction and its
 effect, the branch conditions and `choose` bounds as propositions. -/
 macro "gopen " hp:ident : tactic =>
-  `(tactic| step_simp $hp prog_eq with [progL, ↓choose_eval, ↓cond_eq_true, ↓cond_ne_true,
-                                         ↓cond_and_true, ↓cond_tt_true, ↓ite_eval_lit, ↓ite_eval_var])
+  `(tactic| step_simp $hp prog_eq with [progL, ↓choose_eval, ↓choose_eval_add, ↓cond_eq_true, ↓cond_ne_true,
+                                         ↓cond_and_true, ↓cond_or_true, ↓cond_lt_true, ↓cond_tt_true,
+                                         ↓ite_eval_lit, ↓ite_eval_var])
 
 /-- A compare-and-swap's step, opened only as far as the instruction and
 its `if` on the store, lifted and split while its instance still
@@ -275,6 +286,75 @@ set_option hygiene false in
 so the arm that leaves is not a case. -/
 macro "vn_tt " hp:ident : tactic =>
   `(tactic| (gopen $hp; (try simp only [eq_self, ite_true, ↓reduceIte]); local_finish $hp))
+
+set_option hygiene false in
+/-- The walk's frames made: none is open. -/
+macro "vn_stk0 " hp:ident : tactic =>
+  `(tactic| (
+      gopen $hp
+      refine Inv.step_local h k _ ?_ ?_ ?_ ?_ ?_ ?_
+      · loc_close
+      · glob_close
+      · fstake_mono $hp
+      · mfill_mono $hp
+      · intro x hx
+        have e : (stackList 0).count x = 0 := by rw [stackList_zero]; rfl
+        heldV_core $hp
+      · held_f $hp))
+
+set_option hygiene false in
+/-- The walk's return, the last drop having answered NULL: no frame
+is open (`stkZ`), and from here there are none. -/
+macro "vn_stkout " hp:ident : tactic =>
+  `(tactic| (
+      gopen $hp
+      refine Inv.step_local h k _ ?_ ?_ ?_ ?_ ?_ ?_
+      · loc_close
+      · glob_close
+      · fstake_mono $hp
+      · mfill_mono $hp
+      · intro x hx
+        have e : (stackList ((s.cpu k).l "stk")).count x = 0 := by rw [l_stkZ, stackList_zero]; rfl
+        heldV_core $hp
+      · held_f $hp))
+
+set_option hygiene false in
+/-- A pop's or a drop's last instruction: the newest frame's link is
+the CPU's own (`lnk`), the rest are the frames (`count_pop_eq`,
+`count_pop_ne`, from `popEq`, `lnkB` and `popNZ`). -/
+macro "vn_pop " hp:ident : tactic =>
+  `(tactic| (
+      gopen $hp
+      refine Inv.step_local h k _ ?_ ?_ ?_ ?_ ?_ ?_
+      · loc_close
+      · glob_close
+      · fstake_mono $hp
+      · mfill_mono $hp
+      · intro x hx
+        by_cases hlx : (s.cpu k).l "lnk" = x
+        · have e := count_pop_eq l_popEq l_lnkB (by omega) hlx
+          heldV_core $hp
+        · have e := count_pop_ne l_popEq l_lnkB l_popNZ hlx
+          heldV_core $hp
+      · held_f $hp))
+
+set_option hygiene false in
+/-- A push: the reference to the link `w` is the new frame's. -/
+macro "vn_push " hp:ident : tactic =>
+  `(tactic| (
+      gopen $hp
+      refine Inv.step_local h k _ ?_ ?_ ?_ ?_ ?_ ?_
+      · loc_close
+      · glob_close
+      · fstake_mono $hp
+      · mfill_mono $hp
+      · intro x hx
+        by_cases hwx : (s.cpu k).l "w" = x
+        · have e := count_push_eq (m := (s.cpu k).l "stk") l_wNZ l_pushB hwx
+          heldV_core $hp
+        · have e := count_push_ne (m := (s.cpu k).l "stk") l_wNZ l_pushB hwx
+          heldV_core $hp
+      · held_f $hp))
 
 set_option hygiene false in
 /-- vnode_get's increment. -/
