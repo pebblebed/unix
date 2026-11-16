@@ -7908,7 +7908,7 @@ beyond it is needed, to the 1024 RLIMIT_NOFILE reports, so that a
 process with a handful of files does not hold three mapped frames.
 IN PART, 2026-11-16, first landing (23cce1d): the judge, the design,
 and the proved program's text with its invariant, checked on
-executions; second landing (@M2@): the invariant's step theorem and
+executions; second landing (5c88e65): the invariant's step theorem and
 what is read off it, of the logical program. The kernel's table is
 as it was: files/fd.c is still files/fd.lean's text and its theorems
 are of that text; nothing emitted or trusted changed. Owed, in this
@@ -8142,7 +8142,9 @@ Gate of the second landing, whole on its tree: make from no .olean
 of files/fdg* (no warning, 71 "matches" lines, fd.c unchanged;
 seventeen minutes on two threads, nearly all of it the family's
 nineteen modules), test/boot/run.sh PASS, test/diff/run.sh PASS at its first
-run (19 programs; t_file 211 lines agree, t_poll 47).
+run (19 programs; t_file 211 lines agree, t_poll 47); and again
+whole after the rebase onto the day's other landings (72 "matches"
+lines there, no warning, both PASS at the first run).
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
