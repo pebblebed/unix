@@ -8460,6 +8460,8 @@ gate; go is in the environment's image already and fetches the
 pinned toolchain from the module proxy (HACKING.md), so no change
 to the environment is needed.
 n1f taken, 2026-11-16
+(w1, smaller model; cut 2026-11-16 on n1f's finding; taken,
+2026-11-16) wait4 with a rusage, as the reference kernel answers it.
 (e1, smaller model) n1d's owed theorem: no lost wakeup for an epoll
 waiter.
 e1 taken, 2026-11-16
