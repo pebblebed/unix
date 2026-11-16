@@ -8897,6 +8897,7 @@ memory after.
 The commits: 6483bde (the heading), 23cce1d and b714752 (first
 landing), 5c88e65 and 638179b (second), 944858a and a2bbef1 (third),
 52bf755 (fourth).
+(c26b, larger model; what c26 left; taken, 2026-11-16)
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
