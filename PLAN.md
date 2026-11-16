@@ -8644,6 +8644,149 @@ t_gotimers, t_mmap in test/diff; the boot test's t_touch case),
 all passing, on the tree pushed but for two commits of documents
 and test/sched that came in last.
 (p2, smaller model; cut 2026-11-16 on m5b's finding: a faulting read consumes the pipe's bytes; taken, 2026-11-16)
+p2, 2026-11-16: a read whose copy out faults counts the bytes copied,
+and a positioned file's position moves by those alone, as the
+reference kernel's; the pipe's lost chunk is left to p3, below (the
+coordinating session's word: the pipe's program is not renumbered
+under n2f). The judge, user/t_rdfault.c, in test/diff; the pipe's
+reads that find bytes are printed "n: " and not compared. Its gate on
+the tree it was done on: make with no warning and 78 "matches"
+lines (rw.c matches rw.lean among them), the boot test PASS, the
+differential test with every program agreeing (t_rdfault 32 lines)
+but t_bigroexec, "linux printed nothing", which fails so on main
+since 4d252fc (the coordinating session's word; w2b mends it). After
+the rebases onto m5b and w2b, both having changed C: lake build of
+files.rw, rw_ledger, rw_gen, dispatch_copy and ucopy_sites, the
+lean-roots check, make NOCHECK=1, the boot test PASS and the
+differential test PASS (t_rdfault 32 lines, t_tmpfs 120).
+The table (Linux 6.12 under QEMU, then this kernel before p2; a
+buffer: unmapped, read-only, across the edge of an unmapped page;
+"then" is the next good read; every pipe case on a fresh pipe):
+  pipe read unmapped, read-only     EFAULT, then all 16 / EFAULT,
+                                    then EAGAIN (lost)
+  pipe read 16 across the edge by 8 EFAULT, then 16 / EFAULT, lost
+  pipe read 4096 from 1024 and 300  EFAULT, then 4096 / 1024 then
+    below the edge                  2816; 256 then 3584 (a chunk lost)
+  pipe read 8192, first page good   4096, then 4096 / 4096, then
+                                    EAGAIN (the ring is 4096 here)
+  pipe readv good then bad, and     EFAULT, then 16 / 8, then EAGAIN;
+    bad then good                   EFAULT, then 8
+  pipe read untouched (demand-zero) 16 / 16
+  pipe read bad, empty; at EOF      EAGAIN; 0 / the same
+  pipe write bad, read-only (a      EFAULT, nothing in; 16 / the same
+    read fault), across by 8        EFAULT, nothing in / the same
+  pipe write 4096 from 1024 below   EFAULT, nothing in / the same
+  pipe write 6144 from 4396 below   4096, 4096 in / the same
+  pipe writev good then bad         EFAULT, nothing in / 8, 8 in
+  tty canonical read bad            EFAULT, the line lost / the same
+  tty canonical across the edge 2   2, the rest of the line lost /
+                                    EFAULT, the line lost
+  tty raw bad; across by 2          EFAULT, 4 lost; 2, 2 lost /
+                                    EFAULT; EFAULT, all lost
+  eventfd read bad; across by 4     EFAULT, the count taken; the same
+                                    / the same
+  eventfd write bad                 EFAULT, nothing added / the same
+  /dev/zero read bad; across 8; 300 EFAULT; 8; 300 / EFAULT; EFAULT;
+                                    256
+  /dev/zero, /dev/null write bad    16 (not read) / EFAULT
+  /dev/null read bad                0 / 0
+  file read bad, read-only          EFAULT, position 0 / EFAULT,
+                                    position moved 16
+  file read 16 across by 8          8, position 8 / EFAULT, moved 16
+  file read 4096 300 below          300, position + 300 / 256, + 512
+  file readv good then bad          8, position + 8 / the same
+  file read bad at end of file      0 / 0
+The rule, corrected. The brief's "bytes copied so far are returned
+and consumed; none, EFAULT and nothing consumed" is Linux's for a
+regular file and /dev/zero, to the byte. For a pipe it is by whole
+page buffers: a buffer whose copy faults is left whole (its bytes
+written to the program's memory in part, and not counted), so a read
+of 16 bytes of which 8 could be copied is EFAULT with all 16 left.
+The terminal and eventfd consume on a fault there too (n_tty copies
+into a kernel buffer first; eventfd takes its count under its lock
+and copies after): agreements, not faults. A write's bytes enter by
+pieces of a page: a piece whose copy in faults does not enter.
+The cause. vfs_read_user (files/rw.lean) asks the file for a chunk
+of up to SYS_WRITE_MAX bytes with file_read_chunk, which runs the
+file's read into the thread's chunk buffer: pipe_read copies the
+bytes out of the ring and moves head and len under the pipe's lock
+before it returns, and a regular file's read moves the position.
+Only then is the chunk copied to user memory (vfs_copy_out_chunk,
+through uaccess_copy_out and its copy-on-write retry), and on a
+residue the loop threw the whole chunk away and stopped, so the
+pipe's bytes were gone and the file's position past them.
+The mend (rw.lean, vfs.c). After a copy out that leaves `left` of a
+chunk's `got` bytes, the read asks the file what it keeps
+(file_read_keep): the copied prefix, got - left, with a positioned
+file's position moved back by `left` (under the position lock
+sys_read holds across vfs_read_user, so no other call sees the
+moment between); none for FILE_RECORD and the new FILE_WHOLE
+(eventfd), whose read is whole or EFAULT. The read counts what is
+kept and ends with EFAULT, turned into the count when it is not
+zero. getdents64's keep is none (file_getdents_keep: a directory's
+position counts records), so its loop is as before. Proved:
+rw.lean's copy_within with the new pcs (`kept ≤ got` at the count,
+`i ≤ n` after it), so the copies stay inside the checked range;
+rw_ledger.lean ported (pcs moved by two); calls_eq with the keep
+calls. A pipe's chunk is still taken before its copy: what was
+copied is counted now, the rest lost, until p3.
+The question asked of SYS_WRITE_MAX's chunk: another thread
+unmapping a regular file's buffer while the copy runs skips nothing.
+The copy stops at the first byte it cannot write, the residue is
+exact, and the position is moved back over it, so the position is
+the call's start plus the count returned, the bytes the program got.
+Left. The pipe (p3). writev of a good vector then a bad one, and
+readv likewise: one call a vector here, one copy of the call there
+(syscall/ABI.md). /dev/null and /dev/zero copy a write's source in
+first, so a bad source is EFAULT where Linux answers the count
+without reading it. A socket pair's cases wait in t_rdfault.c's
+marked place for n2f. A FUSE file: not measured (it would take a
+daemon in the judge; the keep is the position's, as a regular
+file's, since fuse_vnops reads at f->pos).
+(p3, larger model; cut 2026-11-16 by p2, for the coordinating
+session to start when n2f's first checkpoint is on main) A pipe's
+read that faults leaves the bytes in the pipe. The program
+(files/pipe.lean) gains two operations beside pipe_read.
+pipe_peek(p, buf, n, nb, &tok): pipe_read's wait and copy, the ring
+and head and len unchanged, no wake; tok is a new word `taken` (bytes
+ever taken from the pipe, counted up only by a commit, the C's twin
+of the proof's ghost rtot), read under the lock with the bytes.
+pipe_commit(p, n, tok): under the lock, if taken = tok, head and len
+advanced by n, taken by n, and the writers woken as pipe_read wakes
+them; else nothing and 0 (another reader committed since the peek).
+rw.lean's read loop for a pipe: peek, copy out, commit the bytes
+copied; a stale token peeks again (the bytes copied by a failed
+commit are not counted, so none is duplicated; the program's buffer
+beyond the count is overwritten by the retry or not counted). A
+fault commits only what was copied, so a read that answers EFAULT
+made no commit. Wakeups: a peek changes no condition anyone waits
+on (writers wait for room, which only a commit makes, and it wakes
+as pipe_read did); a reader waits in the peek exactly as in
+pipe_read. Writers only append, so the bytes at [head, head + len)
+a peek saw are the ones a matching commit takes. The retry: each
+stale token means another reader's commit, so the reads together
+make progress; one reader's retries are bounded by the others'
+commits, which the plan should bound or state.
+The proofs, by expand, port, contract as X12b's drain: the new
+operations in a second program beside the first (pipe2*.lean), its
+test with readers that peek and commit, two readers on one read end
+(the first program's test holds an end on one CPU at a time, which
+is why it never met this); pipe_lock and pipe_safe (the new word
+under the lock; touch_live through the new instructions),
+pipe_bytes (read_bytes for commit: the bytes committed are the next
+taken, in order, each once, a peek's copy not being a read),
+pipe_wakeup and pipe_wake_step (no_lost_wakeup with commit as the
+writers' waker, peek waking none), pipe_life_step and pipe_ring_step
+(the ring's facts through peek's loads and commit's stores),
+pipe_bound (PIPE_MAX with the commit's section), pipe_tso (`taken`
+a plain store under the lock, so `prot`); then pipe.c emitted from
+the second program, the first deleted. The theorem to reach:
+`efault_keeps`, a read whose copy faulted made no commit, so head,
+len and the ring are as the peek found them (with the rest of the
+family's guarantees: no lost wakeup, bytes in order, none
+duplicated, none lost). n2f's AF_UNIX pairs read through the same
+operations, so they inherit it; n2f needs the read end's operations
+to keep their names and contracts, the peek and commit beside them.
 (p4, larger model; cut 2026-11-16 on G8s's finding: the pipe freed under its own lock; taken, 2026-11-16)
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;

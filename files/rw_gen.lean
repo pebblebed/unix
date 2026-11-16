@@ -18,15 +18,15 @@ def ctx : Ctx where
     if x = "f" then "struct file *" else if x = "fr" then "struct frame *" else "uint64_t"
 
 /-- The three functions: a file, the user range's base and length.
-`got`, `err` and `left` are assigned by the calls' texts. -/
+`got`, `err`, `left` and `kept` are assigned by the calls' texts. -/
 def readFn : Fn :=
   { name := "vfs_read_user", params := "struct file *f, uint64_t p, uint64_t n",
     paramNames := ["f", "p", "n"], body := readUser, retType := "uint64_t",
-    retVal := some (.var "ret"), extraLocals := ["got", "err", "left"] }
+    retVal := some (.var "ret"), extraLocals := ["got", "err", "left", "kept"] }
 def getdentsFn : Fn :=
   { name := "vfs_getdents_user", params := "struct file *f, uint64_t p, uint64_t n",
     paramNames := ["f", "p", "n"], body := getdentsUser, retType := "uint64_t",
-    retVal := some (.var "ret"), extraLocals := ["got", "err", "left"] }
+    retVal := some (.var "ret"), extraLocals := ["got", "err", "left", "kept"] }
 def writeFn : Fn :=
   { name := "vfs_write_user", params := "struct file *f, uint64_t p, uint64_t n",
     paramNames := ["f", "p", "n"], body := writeUser, retType := "uint64_t",
@@ -37,7 +37,9 @@ def header : String :=
  * Generated from files/rw.lean by `lake build rw_gen`. Do not edit.
  * The Lean file holds the chunk loops, the proof that every copy
  * lies inside the range the dispatcher checked (copy_within), and
- * the printer that produced this text. The primitives are
+ * the printer that produced this text. A read whose copy out
+ * faults asks the file what of the chunk it keeps
+ * (file_read_keep) and ends there. The primitives are
  * files/rw_prims.h (files/vfs.c) and, for a pipe write's stage,
  * files/vfs.h and the frame allocator; the dispatcher calls these
  * three with a checked range (syscall/dispatch.lean).

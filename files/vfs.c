@@ -626,6 +626,41 @@ uint64_t file_read_chunk(struct file *f, uint64_t k, uint64_t *err)
     return got;
 }
 
+/* After a copy out of the chunk that left `left` of its `got` bytes
+ * uncopied (files/rw.lean, `faulted`): what of the chunk the read
+ * counts. The bytes copied, the reference kernel's count for a
+ * regular file, a terminal and /dev/zero; a positioned file is given
+ * the rest back, its position moved back over the bytes not copied,
+ * under the position lock sys_read holds across vfs_read_user, so the
+ * next read starts at the first byte the program did not get. None
+ * for a file whose read is whole or not at all (FILE_RECORD,
+ * FILE_WHOLE: a record, an eventfd's count), whose partial copy is
+ * EFAULT there. A stream's bytes not copied are gone, as the
+ * reference kernel's terminal and eventfd lose them; a pipe's too,
+ * for now (PLAN.md, p2). */
+uint64_t file_read_keep(struct file *f, uint64_t got, uint64_t left)
+{
+    if (left == 0 || left > got)
+        panic("file_read_keep: %lu of %lu bytes left", left, got);
+    if ((f->flags & (FILE_RECORD | FILE_WHOLE)) != 0)
+        return 0;
+    if ((f->flags & FILE_STREAM) == 0)
+        f->pos -= left;
+    return got - left;
+}
+
+/* getdents64's: none. A directory's position counts records, not
+ * bytes, and the chunk's records were packed from it: the call ends
+ * at the fault as before (EFAULT, or the count copied before the
+ * chunk). */
+uint64_t file_getdents_keep(struct file *f, uint64_t got, uint64_t left)
+{
+    (void)f;
+    if (left == 0 || left > got)
+        panic("file_getdents_keep: %lu of %lu bytes left", left, got);
+    return 0;
+}
+
 uint64_t file_getdents_chunk(struct file *f, uint64_t k, uint64_t *err)
 {
     if (k > SYS_WRITE_MAX)

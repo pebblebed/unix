@@ -21,6 +21,14 @@ uint64_t file_read_chunk(struct file *f, uint64_t k, uint64_t *err);
 uint64_t file_write_chunk(struct file *f, uint64_t k, uint64_t *err);
 uint64_t file_getdents_chunk(struct file *f, uint64_t k, uint64_t *err);
 uint64_t vfs_copy_out_chunk(uint64_t p, uint64_t n);
+/* After a copy out that left `left` (0 < left <= got) of a chunk's
+ * `got` bytes uncopied: the count of the chunk the call keeps, at
+ * most got - left (vfs.c panics on left out of range). A read's
+ * keeps the copied prefix and moves a positioned file's position
+ * back by `left`, or keeps none for a whole-or-nothing file
+ * (FILE_RECORD, FILE_WHOLE); getdents64's keeps none. */
+uint64_t file_read_keep(struct file *f, uint64_t got, uint64_t left);
+uint64_t file_getdents_keep(struct file *f, uint64_t got, uint64_t left);
 uint64_t vfs_copy_in_chunk(uint64_t p, uint64_t n);
 
 /* The three emitted entry points (rw.c). Preconditions: f is a file

@@ -2,7 +2,9 @@
  * Generated from files/rw.lean by `lake build rw_gen`. Do not edit.
  * The Lean file holds the chunk loops, the proof that every copy
  * lies inside the range the dispatcher checked (copy_within), and
- * the printer that produced this text. The primitives are
+ * the printer that produced this text. A read whose copy out
+ * faults asks the file what of the chunk it keeps
+ * (file_read_keep) and ends there. The primitives are
  * files/rw_prims.h (files/vfs.c) and, for a pipe write's stage,
  * files/vfs.h and the frame allocator; the dispatcher calls these
  * three with a checked range (syscall/dispatch.lean).
@@ -23,6 +25,7 @@ uint64_t vfs_read_user(struct file *f, uint64_t p, uint64_t n)
     uint64_t got;
     uint64_t err;
     uint64_t left;
+    uint64_t kept;
     uint64_t i;
     uint64_t more;
     uint64_t ret;
@@ -45,6 +48,8 @@ uint64_t vfs_read_user(struct file *f, uint64_t p, uint64_t n)
             } else {
                 left = vfs_copy_out_chunk(p + i, got);
                 if (left != 0) {
+                    kept = file_read_keep(f, got, left);
+                    i = i + kept;
                     more = 0;
                     ret = ERR(EFAULT);
                 } else {
@@ -67,6 +72,7 @@ uint64_t vfs_getdents_user(struct file *f, uint64_t p, uint64_t n)
     uint64_t got;
     uint64_t err;
     uint64_t left;
+    uint64_t kept;
     uint64_t i;
     uint64_t more;
     uint64_t ret;
@@ -89,6 +95,8 @@ uint64_t vfs_getdents_user(struct file *f, uint64_t p, uint64_t n)
             } else {
                 left = vfs_copy_out_chunk(p + i, got);
                 if (left != 0) {
+                    kept = file_getdents_keep(f, got, left);
+                    i = i + kept;
                     more = 0;
                     ret = ERR(EFAULT);
                 } else {

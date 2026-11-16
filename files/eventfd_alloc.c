@@ -75,7 +75,7 @@ uint64_t sys_eventfd2(uint64_t initval, uint64_t flags)
         return ERR(ENOMEM);
     e->count = (uint32_t)initval;       /* Linux's unsigned int */
     e->seq = 0;
-    struct file *f = file_new(&eventfd_ops, O_RDWR | (flags & O_NONBLOCK) | FILE_READ | FILE_WRITE | FILE_STREAM, e);
+    struct file *f = file_new(&eventfd_ops, O_RDWR | (flags & O_NONBLOCK) | FILE_READ | FILE_WRITE | FILE_STREAM | FILE_WHOLE, e);
     if (f == NULL) {
         kfree(e);
         return ERR(ENOMEM);

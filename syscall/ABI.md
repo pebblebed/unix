@@ -86,12 +86,27 @@ bodies):
     read           0   any open descriptor with the read mode; the
                        whole range checked, then moved in chunks
                        by the file layer (files/rw.lean); a short
-                       count at the end of a file; a fault after
-                       some bytes returns the count; on the
+                       count at the end of a file; on the
                        console, a line of the discipline (canonical)
                        or the bytes there (raw), blocking until
                        one is, EINTR on a signal, EAGAIN
-                       non-blocking
+                       non-blocking. A copy out that faults
+                       (PLAN.md, p2; user/t_rdfault.c, measured
+                       on both kernels): the bytes copied are the
+                       count, EFAULT if none. A regular file's
+                       position moves by the bytes copied only, as
+                       Linux's. The terminal and /dev/zero count
+                       the bytes copied; the terminal's line or
+                       bytes not copied are gone, as on Linux
+                       (its n_tty takes them into a kernel buffer
+                       first). An eventfd's read is whole or EFAULT,
+                       and its count is taken either way, as on
+                       Linux. Known difference, until p3: a pipe's
+                       chunk (SYS_WRITE_MAX) is taken before its
+                       copy, so a fault loses it (the bytes before
+                       it counted), where Linux leaves the bytes
+                       in the pipe, EFAULT with none copied, and
+                       counts only its whole page buffers copied
     write          1   any open descriptor with the write mode, the
                        same way; EBADF otherwise. To a file of a
                        tmpfs: at the position, or at the end under
@@ -102,7 +117,14 @@ bodies):
                        tmpfs allows more), ENOSPC at the mount's
                        limit (half of memory), ENOMEM when no frame
                        is to be had, a short count when some bytes
-                       were taken first
+                       were taken first. A copy in that
+                       faults: nothing of the faulting chunk
+                       (SYS_WRITE_MAX; to a pipe, the PIPE_BUF
+                       piece) enters, the count before it returned,
+                       EFAULT if none, as Linux's page pieces. Known
+                       difference: /dev/null and /dev/zero copy in
+                       first, so a bad source is EFAULT where Linux,
+                       which never reads it, answers the count
     open           2   see openat
     close          3
     stat           4   struct stat as Linux fills it (files/vfs.h,
@@ -127,7 +149,11 @@ bodies):
                        file (EINVAL on a negative result), SET and
                        CUR on a directory's entry index, 0 on the
                        memory devices, ESPIPE on the console
-    readv         19   as read over at most WRITEV_IOV_MAX iovecs
+    readv         19   as read over at most WRITEV_IOV_MAX iovecs,
+                       one read a vector; a vector that faults ends
+                       the call with the count before it (on a
+                       pipe, Linux's single copy of the whole call
+                       answers EFAULT with the bytes left: p3)
     access        21   see faccessat
     pipe          22   see pipe2
     dup           32   the lowest free descriptor
@@ -491,7 +517,12 @@ bodies):
     writev        20   descriptors as write; at most WRITEV_IOV_MAX
                        iovecs, else EINVAL; a vector outside the
                        user half is EFAULT;
-                       the count written so far on a fault; on a
+                       the count written so far on a fault (one
+                       write a vector: a good vector then a bad one
+                       puts the first in and answers its count, where
+                       Linux, whose pipe copies the call's bytes into
+                       one page buffer, answers EFAULT with nothing
+                       in; measured, user/t_rdfault.c); on a
                        record file (/dev/net0, /dev/fuse) the
                        iovecs gathered into one write of their
                        total: at most the device's message size

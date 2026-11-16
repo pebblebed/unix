@@ -325,6 +325,9 @@ static inline void record_msg_copy(void *dst, const struct record_msg *m, uint64
                                              iovecs are gathered into one message of at most its ops'
                                              msg_max, handed to write (or write_msg) once
                                              (syscall/dispatch.lean, `gather`; files/netdev_glue.c) */
+#define FILE_WHOLE   (UINT64_C(1) << 44)  /* a read's bytes count whole or not at all: a copy out that faults
+                                             part way is EFAULT, nothing counted (an eventfd's count;
+                                             files/vfs.c, file_read_keep) */
 #define FILE_MODES(flags) ((((flags) + 1) & O_ACCMODE) << 40)   /* FILE_READ | FILE_WRITE as the access mode says */
 
 struct file {

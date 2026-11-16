@@ -2045,6 +2045,18 @@ establishes is taken as an axiom by everything that runs after it.
     (memory_management/page_alloc/frame.lean), with no lock held and
     before any lock of the files layer (concurrency/LOCKORDER: frame
     is a leaf), and frame_alloc answers FRAME_NONE rather than wait.
+  files/vfs.c's file_read_keep and file_getdents_keep, the trusted
+    answers to a read's copy out that faulted (files/rw.lean's
+    `faulted`; PLAN.md, p2). file_read_keep(f, got, left), with
+    0 < left <= got checked (a panic outside it), answers got - left
+    and moves a positioned file's position back by left, or answers 0
+    for FILE_RECORD and FILE_WHOLE (an eventfd's: files/vfs.h);
+    file_getdents_keep answers 0. To the model each is a choice below
+    got + 1. The position is written under the position lock sys_read
+    holds across vfs_read_user (files/fdcall.lean); a stream's is not
+    touched. Relied on: uaccess_copy_out's residue is exact, the bytes
+    before it copied (hal/uaccess_site.S's landing reports the bytes
+    not moved), so the count is the bytes the program got.
   memory_management/slab_alloc/slab_prims.h, slab_table.c and the two
     casts of slab.h, the trusted parts of the slab whose protocol is
     the emitted slab_alloc/slab.c. In the model an object is its

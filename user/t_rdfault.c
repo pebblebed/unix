@@ -16,7 +16,13 @@
  * fact; each line computes its facts before printing them. A fact
  * the two kernels are known to answer differently, and that PLAN.md
  * (p2) records as left, is printed "n: ", which the harness does not
- * compare: it stays in the serial log (DIFF_KEEP) for the record. It ends
+ * compare: it stays in the serial log (DIFF_KEEP) for the record.
+ * So are the pipe's reads that find bytes: this kernel takes a
+ * chunk before its copy out and loses it when the copy faults, where
+ * the reference kernel leaves the bytes in the pipe; the mend is
+ * PLAN.md's p3 (a peek, then a commit of what was copied), and its
+ * lines become "t: " with it. The pipe's empty, end-of-file and
+ * untouched-buffer reads, and its writes, are compared. It ends
  * by sleeping, so neither kernel has an init exit to react to. */
 #include <errno.h>
 #include <fcntl.h>
@@ -154,11 +160,11 @@ static void pipe_reads(void)
     fresh_pipe();
     wr(pw, s, 16);
     r = rd(pr, edge, 16);
-    printf("t: pipe read unmapped %s, then %s\n", ans(r), next(pr, 64));
+    printf("n: pipe read unmapped %s, then %s\n", ans(r), next(pr, 64));
     fresh_pipe();
     wr(pw, s, 16);
     r = rd(pr, ro, 16);
-    printf("t: pipe read read-only %s, then %s\n", ans(r), next(pr, 64));
+    printf("n: pipe read read-only %s, then %s\n", ans(r), next(pr, 64));
     fresh_pipe();
     wr(pw, s, 16);
     r = rd(pr, fresh, 16);
@@ -171,7 +177,7 @@ static void pipe_reads(void)
     fresh_pipe();
     wr(pw, s, 16);
     r = rd(pr, edge - 8, 16);
-    printf("t: pipe read across the edge by 8 %s, then %s\n", ans(r), next(pr, 64));
+    printf("n: pipe read across the edge by 8 %s, then %s\n", ans(r), next(pr, 64));
     /* 8192 bytes, one write; the buffer's first page good */
     fresh_pipe();
     fill(good, 8192, 0);
@@ -180,7 +186,7 @@ static void pipe_reads(void)
     r = rd(pr, base + PG, 8192);
     long run = pattern_run(base + PG, PG, 0);
     long left = rd(pr, good, sizeof good);
-    printf("t: pipe read 8192 a page below the edge %s (pattern %ld), then %s from %ld\n",
+    printf("n: pipe read 8192 a page below the edge %s (pattern %ld), then %s from %ld\n",
            ans(r), run, ans(left), left > 0 ? pattern_run(good, left, r > 0 ? r : 0) : 0);
     /* 4096 bytes, one write; the buffer starting 1024 below the edge */
     fresh_pipe();
@@ -188,31 +194,31 @@ static void pipe_reads(void)
     wr(pw, good, PG);
     r = rd(pr, edge - 1024, PG);
     left = rd(pr, good, sizeof good);
-    printf("t: pipe read 4096 1024 below the edge %s, then %s\n", ans(r), ans(left));
+    printf("n: pipe read 4096 1024 below the edge %s, then %s\n", ans(r), ans(left));
     /* the same with 300 below: a whole chunk and a part */
     fresh_pipe();
     fill(good, PG, 0);
     wr(pw, good, PG);
     r = rd(pr, edge - 300, PG);
     left = rd(pr, good, sizeof good);
-    printf("t: pipe read 4096 300 below the edge %s, then %s\n", ans(r), ans(left));
+    printf("n: pipe read 4096 300 below the edge %s, then %s\n", ans(r), ans(left));
     /* the same with 16 bytes in four writes of 4 */
     fresh_pipe();
     for (int i = 0; i < 4; i++)
         wr(pw, s + 4 * i, 4);
     r = rd(pr, edge - 8, 16);
-    printf("t: pipe read four writes across the edge by 8 %s, then %s\n", ans(r), next(pr, 64));
+    printf("n: pipe read four writes across the edge by 8 %s, then %s\n", ans(r), next(pr, 64));
     /* readv: a good first vector, a bad second */
     fresh_pipe();
     wr(pw, s, 16);
     struct iovec v[2] = { { base, 8 }, { edge, 8 } };
     r = sc(syscall(SYS_readv, pr, v, 2));
-    printf("t: pipe readv good then unmapped %s, then %s\n", ans(r), next(pr, 64));
+    printf("n: pipe readv good then unmapped %s, then %s\n", ans(r), next(pr, 64));
     fresh_pipe();
     wr(pw, s, 16);
     struct iovec v2[2] = { { edge, 8 }, { base, 8 } };
     r = sc(syscall(SYS_readv, pr, v2, 2));
-    printf("t: pipe readv unmapped then good %s, then %s\n", ans(r), next(pr, 64));
+    printf("n: pipe readv unmapped then good %s, then %s\n", ans(r), next(pr, 64));
 }
 
 static void pipe_writes(void)
