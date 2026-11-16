@@ -6891,6 +6891,74 @@ Commits: da94633 (the judge), 437ed21 (the change), 2543d86
 (t_hold), and those after for this paragraph.
 (j1, larger model; cut 2026-11-16 on m5's note; taken, 2026-11-16)
 (m5c, smaller model; cut 2026-11-16 as what m5 left; taken, 2026-11-16)
+m5c done, 2026-11-16 (948225c the judge, 3decb24 the change; its
+gate three times, on the tree it was done on and after each of two
+rebases, the last the tree pushed: make with no warning and 73, 74
+and 75 "matches" lines, the boot test PASS, the differential test
+PASS, 28, 28 and 29 programs, each on its first run).
+MADV_DONTNEED of private anonymous memory is one step to the other
+threads of the group: a page of the run reads as it was or zero,
+and a touch of it never faults, as on the reference kernel. Before,
+madvise unmapped a run (space_unmap_pages, a section and its
+cross-call) and then mapped the zero frame there (space_map_zero, a
+section a page), and another thread's touch of a page between the
+two found no entry: space_fault answered SPACE_FAULT_NO and the
+thread took SIGSEGV. vm/space.lean, space_switch, space_put,
+space_evict and the exit path untouched: the LIMIT was not met.
+The judge first, user/t_dontneed.c, 8 lines in test/diff. The main
+thread writes 64 pages and gives them up with MADV_DONTNEED, 2000
+times; a second thread reads and writes word 0 and word 1 of each
+page round and round, catching SIGSEGV and SIGBUS (siglongjmp, the
+access skipped) and counting the faults and the words that are
+neither the last store nor zero. Both counts print, neither depends
+on the interleaving. On main, no widened build needed: "faults
+between the steps" 465, 873 and 1214 in three runs where the
+reference kernel prints 0 (and the first run was cut short of its
+last line by the harness's settle); with the change it agrees, in
+every run (four before the gate and the gate's three).
+The change. vm/space.c: space_zero_run(S, va, n), n at most
+SPACE_RUN_MAX, in one section of the space's lock: each mapped
+entry of the run that is not the zero frame's cleared (its frame,
+entry and permission kept in local arrays of the run's bound), the
+fence, one cross-call over the run to S's set, then for each the
+zero frame shared and its word stored with the entry's own
+permission (copy-on-write for writable) into the emptied entry;
+the lock released, each old frame dropped. That is unmap_shared_run
+and then space_map's store in the same section, the order
+space_fault's copying path has for one entry; a thread that faults
+on a cleared entry waits in space_fault for the lock and finds the
+zero page there (a read retried, a write the copying path).
+proc/sys.c: sys_madvise calls it for each run of written pages in
+place of unmap_pages and space_map_zero; the run no longer stops at
+a change of permission, the replace keeping each page's own.
+vm/space.h declares it.
+Proved and trusted. No theorem changed and nothing is emitted: the
+proved operations each take the space's lock themselves (the
+emitted space_unmap_run and space_map), so no sequence of them is
+one section, and the replace had to be by hand. Trusted, its axiom
+line in arch/x86_64/INVARIANTS.md, "vm/space.c" (copy-on-write's
+functions now five, four writing entries by hand; space_map_zero's
+callers no longer sys_madvise); vm/INVARIANTS.md ("The zero frame
+and anonymous memory": DONTNEED's step, the trusted list, the
+bounds); proc/INVARIANTS.md; syscall/ABI.md (madvise). The model
+the copy-on-write steps will be printed from (cow.lean) has the
+batch of one of the unmap; a run of more than one, and the store
+after it in the same section, are read, as unmap_shared_run's run
+is.
+Bounds. One section of an adaptive lock (preemption and interrupts
+on) for a run of at most SPACE_RUN_MAX pages: as many entry reads
+and clears, one fence, one cross-call, as many frame_shares and
+stores; the drops after it. Nothing masked grows with the range:
+INTR_OFF_MAX is as it was.
+Left. MAP_FIXED over mapped pages (mmap_fixed) is still two steps,
+unmap_pages and then space_map_zero, and another thread touching a
+page between them takes SIGSEGV, where the reference kernel holds
+its mmap lock for writing and a fault waits for it; the same
+space_zero_run would serve for a writable or readable replace,
+with the caller's permission in place of the entry's. Neither the
+replace nor unmap_shared_run is an emitted program: owed with the
+copy-on-write steps (PLAN.md, item 9). The first write's
+cross-call (m5b) is unchanged.
 (m5b, larger model; cut by m5, the owner's word of 2026-11-16; taken, 2026-11-16)
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
