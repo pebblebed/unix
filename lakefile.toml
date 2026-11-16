@@ -51,6 +51,7 @@ defaultTargets = [
   "fd_gen",
   "pipe_gen",
   "eventfd_gen",
+  "sock_gen",
   "netdev_gen",
   "fuse_gen",
   "fuse_opts_gen",
@@ -931,6 +932,12 @@ roots = [
   "files.eventfd",
   "files.eventfd_inv",
   "files.eventfd_gen",
+  "files.sock",
+  "files.sock_wake",
+  "files.sock_inv",
+  "files.sock_step",
+  "files.sock_cover",
+  "files.sock_gen",
   "files.netdev",
   "files.netdev_inv",
   "files.netdev_step",
@@ -1021,6 +1028,11 @@ root = "files.fd_gen"
 name = "pipe_gen"
 srcDir = "."
 root = "files.pipe_gen"
+
+[[lean_exe]]
+name = "sock_gen"
+srcDir = "."
+root = "files.sock_gen"
 
 [[lean_exe]]
 name = "eventfd_gen"

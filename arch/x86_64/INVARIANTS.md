@@ -1671,6 +1671,49 @@ establishes is taken as an axiom by everything that runs after it.
     (`record_done_once`). No lock is held across a user copy: the
     frame allocator's lock is taken and released inside
     sys_fd_record and record_done, outside every copy.
+  files/sock_glue.c, files/sock_prims.h and files/sock_glue.h, the
+    trusted half of the socket layer whose table is the emitted
+    files/sock.c (files/sock.lean: alloc, free, notify, abort,
+    wait) and whose requests travel on a connection of the emitted
+    files/fuse.c, unchanged (PLAN.md, n2b; doc/netsock.md). The
+    emitted code owns every word of a table (st, word, wseq, pin,
+    pout, down) and the ticket counter netsock_ctr, one for every
+    table. sock_wake(n, i) is the model's count of `wseq[i]`: the
+    word counted up under the channel's sleep-queue lock, everyone
+    on the channel woken, poll notified; it touches no other word.
+    sleepq_wait on `wseq[i]` is the model's `waitBody`. sock_free is
+    called once an id, by the socket file's release (the one holder:
+    files/vnode.lean's last put), which the model's `mine` stands
+    for; sock_notify only with 1 <= sq <= SOCK_SEQ_MAX and a mask
+    below SOCK_SEQ_STEP (ns_notify's checks, of the whole message,
+    before it); sock_wait only by a caller holding a reference to
+    the socket's file. A table and its blocks are slab objects with
+    a reference count: the device's open file, each socket file and
+    a caller of ns_get hold one; ns_get takes its reference between
+    two counts of a gate the device's release waits on after it has
+    exchanged the live table for none, so no table is freed under a
+    reader of the pointer. One open of /dev/netsock at a time
+    (ns_busy, a compare-and-swap). The release aborts the
+    connection, then the table (sock_abort), in that order. A
+    request is fuse_request's: its reply is at most `cap` bytes and
+    its error in (-512, 0], and every reply is checked here against
+    its request (a body of another length than the opcode's, a SEND
+    count of 0 or over the payload, an SO_ERROR outside 0..4095:
+    EIO); nothing of a reply is used as an index, a length or an
+    address. No lock is taken in the file. The socket file's read
+    stages one RECV's bytes (at most NS_STAGE, 2048) in the calling
+    thread's exec buffer's pack, valid for the call that took them
+    (thread.stage_serial), as /dev/fuse's read stages a request; a
+    write's SEND is built in one slab object of FUSE_ARG_MAX bytes,
+    freed before the call returns. sys_connect reads SOCKADDR_IN_LEN
+    bytes of the scratch area, which the dispatcher's site filled
+    from a checked range (`siteConnectIn`). The family's sock_ops
+    (files/sock.h) are shutdown and getsockopt, each one request
+    with its reply checked as above. files/fuse_glue.c gives
+    this file four of its own functions by name and no new code:
+    fuse_conn_new (conn_new), fuse_dev_read (the descriptor's read,
+    its file's O_NONBLOCK passed in), fuse_dev_write (dev_write) and
+    fuse_call_room (call_room).
   files/fuse_glue.c and files/fuse_prims.h, the trusted half of a
     FUSE connection whose program is the emitted files/fuse.c
     (files/fuse.lean: send, take, reply, abort, poll, mount). The

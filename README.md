@@ -1701,6 +1701,24 @@ Map of the source tree:
                          mount and the vnode operations call) trusted;
                          fuse_sim.py, the adversary daemon on
                          executions
+      sock.lean          the socket layer over the network daemon
+                         (/dev/netsock, 10:230; doc/netsock.md): no
+                         protocol in the kernel. A table of 1024
+                         slots, a socket an id and one word of
+                         readiness the daemon's notifications write;
+                         no lock. sock_wake.lean: no lost wakeup of a
+                         waiter on the word; sock_inv.lean and
+                         sock_step.lean: a late notification never
+                         reaches the slot's next socket, one owner a
+                         slot, an id published once; sock_cover.lean:
+                         the abort covers every socket, a stale
+                         sequence is ignored, a dead word stays;
+                         under SC and x86-TSO; sock_gen.lean prints
+                         sock.c; sock_glue.c, sock_prims.h, sock_glue.h
+                         (the descriptor, the requests on a connection
+                         of fuse.c's, socket and connect) trusted;
+                         netsock.h, the wire; sock_sim.py, the
+                         program on executions with four mutants
       fuse_opts.lean     mount(2)'s data string for the type "fuse",
                          read a byte at a time as the reference kernel
                          reads it (fd=, rootmode=, user_id=, ...);

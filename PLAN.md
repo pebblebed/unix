@@ -6654,6 +6654,222 @@ grain: this kernel panics at boot on an image with no /etc/motd
 (start.c's mount_selftest). Commits: 0c86ccc (taken), the survey's
 and this paragraph's.
 (n2b, kernel half, larger model; n2a's first grain, the owner's question of 2026-11-16; taken, 2026-11-16)
+n2b's kernel half DONE, 2026-11-16 (commits below): socket(2) and
+connect(2) on this kernel, the kernel holding no protocol, judged
+without netd by a C stand-in daemon.
+What landed. doc/netsock.md and files/netsock.h, the wire, 1.0 (the
+netd half was built from them; changed only through the
+coordinating session). files/sock.lean (104 instructions: alloc,
+free, notify, abort, wait), sock_wake.lean, sock_inv.lean,
+sock_step.lean, sock_cover.lean, sock_gen.lean -> the emitted
+files/sock.c; files/sock_sim.py; trusted files/sock_glue.c,
+sock_prims.h, sock_glue.h; syscall/dispatch.lean: two cases at the
+end of `cases` (no earlier pc moved; 1303 instructions, 41 windows,
+91 sites, one new: connect's address, SOCKADDR_IN_LEN bytes, by
+inOpt), dispatch_copy.lean's and ucopy_sites.lean's rows;
+user/t_netsock.c and its case in test/boot/run.sh; /dev/netsock
+(10:230) in the image. Outside the brief's list, each small:
+files/fuse_glue.c exports four of its functions by name
+(fuse_conn_new, fuse_dev_read, fuse_dev_write, fuse_call_room; no
+new code, fuse.lean and fuse.c byte for byte); files/calls.c
+(fstat of a socket: S_IFSOCK 0777); files/netdev_glue.c (the misc
+major's open hands minor 230 to netsock_open); syscall/syscall.h
+(nine errnos, SYS_socket, SYS_connect, SOCKADDR_IN_LEN).
+The design, and where it is not the survey's. /dev/netsock is a
+second device on the fuse connection's code: its open makes a
+connection (fuse_conn_new, mounted at once) and a socket table,
+and its file's write looks at the header first: unique 0 is a
+notification, taken here; anything else is the connection's reply
+(fuse_dev_write). So the connection's program did not change for
+notifications: they never reach it. INIT is the connection's first
+request and expects no reply (nobody could wait for one: the
+opener is the daemon); the daemon answers with a notification,
+NOTIFY_INIT, and socket(2) is EAFNOSUPPORT until it is taken. A
+socket is a slot of the table: `st` (0, SOCK_CLAIM, or the id,
+ticket * 1024 + slot), `word` (seq * 65536 + mask, or SOCK_DEAD),
+`wseq` (the wait word and the file's gen), and two counters the
+survey did not have, `pin` and `pout`. They are for one race: a
+notification checks the id in `st` and then writes `word`, two
+instructions, between which the socket may be closed and the slot
+taken; a late write would land in the next socket's word. A
+notification counts `pin` up before it reads `st` and `pout` when
+done; a creator that has claimed a slot reads `pout`, then `pin`,
+and takes the slot only if they are equal, else gives it back and
+tries the next. Nothing waits and nothing retries but a
+notification's own compare-and-swap against another notification's;
+a daemon that floods notifications can make socket(2) answer
+ENFILE and nothing else. Found by thinking, then by the simulator's
+mutant `nopin` (22 of 300 runs: a late notification lands in the
+next socket). No lock anywhere, no plain store, so x86-TSO for nothing.
+One table a connection, not one for the kernel: sockets of a dead
+connection keep their table until they are closed, and a table's
+`down` goes 0 to 1 once, as the model has it. Ids are drawn from
+one counter for every table, so an id is never used twice at all.
+The readiness, as the wire defines it: the mask is 0 until a
+CONNECT is answered and while one is in progress, else Linux's
+poll mask; the kernel keeps the notification with the greatest
+sequence. A blocking call reads the word, sends its request only
+if the word allows (always, on a socket with no CONNECT sent: the
+daemon answers ENOTCONN or EPIPE), and on the daemon's EAGAIN
+sleeps until the word is not the one it read. A blocking connect
+answered EINPROGRESS sleeps until the word has changed and shows
+OUT, ERR or HUP, then asks SO_ERROR.
+PROVED (no sorry; propext, Classical.choice, Quot.sound; of every
+state reached, any number of CPUs, each forever making a socket
+when it holds none, freeing the one it holds, notifying any 64-bit
+id with any sequence below 2^47 and any mask, waiting on any slot
+for any word to change, or aborting; under SC and, the program
+having no plain store, x86-TSO, `sock_tso`).
+sock_wake.lean (`WInv`, 4 clauses a CPU): `no_lost_wakeup`: a
+waiter in sleepq_wait's loop whose wait word is still the one it
+read has the readiness word still the value it sleeps on, or some
+CPU owes the slot a wake; `owe_paid`; `word_owed`: a step that
+changes a readiness word leaves its CPU owing that slot's wake;
+`wseq_mono`. The last three are the hypothesis files/
+epoll_wake.lean and poll make of a file (a change that makes it
+ready is followed by the same CPU's count of the file's generation
+and of the poll sequence), with the notification's handler in the
+daemon's write, or the abort, as the source: joined by statement
+and by sock_wake's text (the count, then poll_notify), not by a
+theorem over the two programs, as for the eventfd and the pipe.
+sock_inv.lean and sock_step.lean (`PInv`: 16 clauses a CPU, and
+three of the state: `pin[i]` is `pout[i]` plus the notifications
+inside slot i, a count over the CPUs; two CPUs do not own one
+slot; a published id's digits are its slot and its ticket is
+drawn): `notify_exact`: a notification at its exchange of word[i]
+finds st[i] the id it names, or 0, or SOCK_CLAIM with the claimer
+not yet past its look at the pins: never another socket's word,
+never a word after its creator's reset; `one_owner`;
+`holder_named`; `id_slot`, `id_ticket`, `draw_fresh`.
+sock_cover.lean (`CInv`, on `PInv`): `abort_covers`: on a table
+that is down every published socket's word is SOCK_DEAD, or an
+abort's scan has not yet passed its slot, or its creator has not
+yet looked at `down` or is about to kill it; `word_step`: a word
+changes only by a notification's exchange from an older sequence
+to its own sequence and mask, a creator's reset of a claimed slot,
+or a kill; `stale_ignored`; `dead_stays`.
+The statements that are not the brief's. "An abort wakes every
+waiter on every socket with an error" is, as a state's property,
+`abort_covers` with `word_owed` and `owe_paid` (the scan takes
+steps); that a woken waiter then answers an error is trusted C
+(sock_glue.c: SOCK_DEAD read, nothing sent, ECONNRESET or
+ENOTCONN). "Close of a socket with calls in flight": there are
+none at the release, which runs at the file's last reference
+(vnode.lean); what is proved is that a notification in flight then
+cannot touch the next socket (`notify_exact`), and a request in
+flight whose caller was killed is the connection's (a late reply
+is ENOENT, `reply_exact`). "A fatal signal ends a wait": the wait
+is sleepq_wait's plain form, which any signal ends (the waiter
+answers ERESTARTSYS: `waitBody`); the request's own wait is
+fuse_send's. No bound in steps is proved for any wait or loop: a
+notification retries its exchange only when another's succeeded.
+On executions (files/sock_sim.py, 3 slots, sequences below 6): 300
+runs of 6000 steps, 1 to 5 CPUs, stalls of up to 150 steps: every
+clause of the three invariants, a ledger of ids (published once)
+and of each slot's word (written since its reset only for the id
+it holds); mutants `nopin`, `nodown` (the creator does not look at
+`down`), `nostale` (no compare of sequences) and `noreload` (the
+waiter reads the word before its wait word) fail in 22, 34, 270
+and 299 of the 300.
+TRUSTED (arch/x86_64/INVARIANTS.md has the lines): sock_glue.c:
+the table's making, references and free, the gate by which a
+socket() finds the live table, /dev/netsock's file operations and
+its one open at a time, the notifications' decoding and checks
+before sock_notify, each request's encoding and each reply's check
+(EIO), the socket file's read (one RECV a call, staged in the exec
+buffer's pack), write (SENDs of 2040 from one slab object), poll,
+gen and release (CLOSE with no reply, then sock_free), the waits'
+loops over sock_wait, socket(2)'s family table and connect(2);
+sock_prims.h: sock_wake and the wait's shape; the four exports of
+fuse_glue.c; calls.c's S_IFSOCK.
+What a misbehaving daemon can do: answer an error or bytes of its
+choosing within the request's cap (the caller's errno, or data it
+asked the daemon for); notify falsely (a caller wakes, asks, is
+told EAGAIN and sleeps again: one round trip a notification) or
+never (callers sleep, each ended by a signal); hold requests (64,
+then callers pause a tick at a time, killable); flood
+notifications (socket(2) ENFILE); exit (everything wakes, dead).
+What it cannot: have the kernel read or write outside a caller's
+buffer (the connection's cap, and the checks here); reach a socket
+by an old id or a guessed one (`notify_exact`, `draw_fresh`; a
+guessed live id is a socket of its own connection, which it serves
+anyway); revive a dead socket (`dead_stays`); make the kernel loop
+without the daemon acting each time round; hold a lock (there is
+none); leak: frames and descriptors are back after the judge's
+rounds (MEM_GETFRAMES: 0).
+THE JUDGE (test/boot/run.sh, "init=/bin/t_netsock", 32 checks):
+user/t_netsock.c is init, the stand-in daemon (a scripted peer on
+a 20 ms clock) and, forked, the client. Good: socket, fstat
+S_IFSOCK, the refusals of (4), a blocking connect asleep until the
+notification, a stale and a repeated notification ignored, writev,
+read to the peer's close across a stale IN (the daemon's EAGAIN,
+then the newer word), fcntl O_NONBLOCK, a 5000-byte write across a
+short count and an EAGAIN, dup, epoll, ioctl ENOTTY, a refused
+connect by SO_ERROR, a non-blocking connect then poll, a second
+open EBUSY, close and the daemon's CLOSE count. Bad: a wrong major,
+a second INIT, a wrong unique, an id with a phase in it, a header
+with a bad error or length, a reply twice, a short SO_ERROR, a
+RECV reply one byte over, SEND counts 0 and over, a short SEND
+reply, an error with a body, notifications for ids that never
+were, for a closed socket, with a bad mask, sequence 0, 2^47, a
+short body, and a stale one: each an errno to the daemon's write
+or EIO to the client, the next call served. Silent: a reader
+killed in its sleep, then the daemon exits with one client asleep
+in read and one in a connect it never answered: both ECONNRESET,
+poll 0x1d, socket EAFNOSUPPORT, close 0. Then the three rounds
+again in silence: frames free as before, descriptors as before.
+Worked on its first boot but for three slips of the script's own.
+Not in test/diff (the reference kernel has no /dev/netsock). The
+judge with netd and busybox wget is the netd half's
+(test/netd/run.sh); it has not been run by this session.
+WHAT THE NETD HALF AND n2c CAN CALL. The wire is doc/netsock.md;
+this kernel's INIT says max_send 2040, max_recv 4080. For a new
+call on a socket (n2c: bind, sendto, recvfrom, getsockname,
+getpeername, setsockopt): an opcode in files/netsock.h (9 to 16
+are reserved, told to the coordinating session first), a function
+in sock_glue.c over sk_request (one request, its reply checked
+there) and, to wait, sk_wait on the word the call read; sk_recv
+and sk_send are the stream's two and take a kernel buffer.
+Datagram sockets need the mask to be live from SOCKET (the wire's
+section 5 says 0 until a CONNECT: n2c changes that sentence for
+SOCK_DGRAM) and inet_make's type test. Where a family plugs in
+(n2f): sock_glue.c's `sock_families`, one line a family, a maker
+`(type, protocol, nonblock, &file)` that returns an open file;
+sys_socket takes the flags, installs the descriptor and knows
+nothing else. A family whose files are not sock_glue.c's must also
+say so to sys_connect (today: sock_file_is, else ENOTSOCK; n2f's
+sock_ops_of is the test to use once connect is a family's) and to
+fstat (calls.c, the same). This family's sock_ops (files/sock.h,
+n2f's header, on main as this landed) has shutdown (SHUTDOWN) and
+getsockopt (SO_ERROR by GETSOCKOPT, any other ENOPROTOOPT); the
+arms that call them are n2f's (the coordinating session's ruling)
+and not here, so neither has run: SO_ERROR by getsockopt(2) is
+ENOSYS until they land, and Go's client waits on it (n2d).
+LEFT. (1) A CLOSE is lost where its sender is dying while all 64
+slots of the connection are taken (fuse_send's EINTR): the daemon
+keeps that socket until the connection ends; a close owed and paid
+by a later caller would mend it. (2) getsockopt, setsockopt,
+shutdown, sendto, recvfrom: n2f's arms over its sock_ops, then
+this file's operations behind them. (3) A read takes at most 2048
+bytes a call and a write is cut at 2040 a SEND (FUSE_ARG_MAX; u1f
+raises it): three copies and a round trip each, as the survey
+counted. (4) EPOLLRDHUP: the word carries it and poll reports it;
+epoll's own mask of it is e4's. (5) The abort wakes all 1024 slots
+whether used or not. (6) connect with AF_UNSPEC (disconnect) is
+EAFNOSUPPORT; a second blocking connect while one is in progress
+is the daemon's answer (EALREADY). (7) A table is 33 slab objects,
+41 KB, beside its connection's five. (8) The join of sock_wake's
+theorems to epoll's and poll's programs as a theorem, not a
+hypothesis by name. (9) A blocking connect interrupted by a caught signal is
+EINTR, never restarted.
+The gate, on the tree as landed (2026-11-16): `make`, no warning,
+76 "matches" lines, "sock.c matches sock.lean" and "dispatch.c
+matches dispatch.lean" among them; test/boot/run.sh PASS (209
+checks, the new case's 32 on its first run); test/diff/run.sh PASS.
+Build times on a four-core cloud container, two threads: sock_wake
+46 s, sock_step 49 s, sock_cover 40 s, sock_inv under 1 s;
+syscall.dispatch 200 s after the two cases. The simulator: 90 s
+for its 300 runs and four mutants.
 (n2b, netd half, smaller model; n2a's first grain; taken, 2026-11-16)
 n2b netd half, checkpoint 1, 2026-11-16. In: user/go/netd/
 netsock.go, the server of doc/netsock.md 1.0 (INIT, SOCKET, CONNECT,

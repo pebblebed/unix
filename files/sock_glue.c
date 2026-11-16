@@ -1,0 +1,691 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The kernel's socket layer over the network daemon (PLAN.md, n2b;
+ * doc/sock-survey.md; doc/netsock.md, the wire): the trusted half.
+ * The table's words, its waits and what a notification may write are
+ * the emitted files/sock.c (files/sock.lean, with the theorems of
+ * sock_wake.lean, sock_step.lean and sock_cover.lean); the requests
+ * and their replies travel on a connection of files/fuse.c's, emitted
+ * and unchanged. This file is /dev/netsock's descriptor, a table's
+ * making and its free, the socket file's operations, each request's
+ * encoding and each reply's checks, the notifications' decoding, and
+ * socket(2) and connect(2). Trusted C (arch/x86_64/INVARIANTS.md).
+ *
+ * No protocol is here: a call becomes a request, and a wait is on the
+ * socket's word. The daemon is not trusted. A reply is used only
+ * through fuse_request's contract (never more bytes than `cap`, an
+ * error in (-512, 0]) and is checked against its request below: any
+ * other length is EIO. A notification is checked whole before
+ * sock_notify sees it. No lock is held anywhere in this file, so
+ * none is held across a wait; every wait is fuse_request's (ended by
+ * the abort or by the thread's dying) or sock_wait's (ended by any
+ * signal). */
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include "files/vfs.h"
+#include "files/fd.h"
+#include "files/fdtab_prims.h"
+#include "files/fuse.h"
+#include "files/fuse_prims.h"
+#include "files/netsock.h"
+#include "files/pipe_prims.h"
+#include "files/sock.h"
+#include "files/sock_glue.h"
+#include "files/sock_prims.h"
+#include "memory_management/slab_alloc/slab.h"
+#include "proc/proc.h"
+#include "syscall/syscall.h"
+#include "threads/thread.h"
+#include "threads/thread_prims.h"
+#include "time/callout.h"
+#include "lib/string.h"
+#include "lib/panic.h"
+
+uint64_t netsock_ctr;
+
+#define NS_MAX_SEND (FUSE_ARG_MAX - sizeof(struct netsock_send_in))    /* INIT's max_send: 2040 */
+#define NS_STAGE    2048                                                /* a read's stage */
+#define NS_MAX_RECV 4080                                                /* INIT's max_recv */
+
+_Static_assert(sizeof(struct netsock_in_header) == sizeof(struct fuse_in_header) &&
+               sizeof(struct netsock_out_header) == sizeof(struct fuse_out_header) &&
+               offsetof(struct netsock_in_header, sock) == offsetof(struct fuse_in_header, nodeid) &&
+               offsetof(struct netsock_in_header, pid) == offsetof(struct fuse_in_header, pid),
+               "the wire's headers are the connection's");
+_Static_assert(NETSOCK_READ_MIN == FUSE_MIN_READ_BUFFER && NETSOCK_DEV_MAJOR == FUSE_MAJOR, "the descriptor's");
+_Static_assert(NETSOCK_SEQ_MAX == SOCK_SEQ_MAX && NETSOCK_EV_ALL < SOCK_SEQ_STEP, "sock_notify's bounds");
+_Static_assert(NETSOCK_EV_IN == POLLIN && NETSOCK_EV_OUT == POLLOUT && NETSOCK_EV_ERR == POLLERR &&
+               NETSOCK_EV_HUP == POLLHUP && NETSOCK_EV_RDHUP == EPOLLRDHUP, "the mask is poll's");
+_Static_assert(NS_MAX_SEND <= NETSOCK_IO_MAX && NS_MAX_RECV <= NETSOCK_IO_MAX && NS_STAGE <= NS_MAX_RECV &&
+               NS_MAX_RECV <= FUSE_REPLY_MAX - sizeof(struct fuse_out_header), "INIT's bounds");
+_Static_assert(sizeof(struct netsock_init_in) <= FUSE_NOREPLY_MAX, "INIT is kept in the connection");
+_Static_assert(SOCK_SLOT_BLK * sizeof(struct sock_slot) <= KMALLOC_MAX && sizeof(struct netsock) <= KMALLOC_MAX,
+               "a table is slab objects");
+
+/* --- The table --------------------------------------------------------- */
+
+/* The live table, NULL for none; and the gate: a count of the threads
+ * between their look at `ns_cur` and their reference. The device's
+ * release exchanges NULL in and then waits for the gate to read 0, so
+ * whoever saw the table has its reference before the open's is put
+ * (every access is a locked instruction or sequentially consistent). */
+static struct netsock *ns_cur;
+static uint64_t ns_gate;
+static uint64_t ns_busy;                /* 1 while an open of /dev/netsock lives */
+
+static void ns_free(struct netsock *n)
+{
+    for (uint64_t b = 0; b < NETSOCK_SOCK_MAX / SOCK_SLOT_BLK; b++)
+        if (n->blk[b] != NULL)
+            kfree(n->blk[b]);
+    if (n->conn != NULL)
+        fuse_conn_put(n->conn);
+    kfree(n);
+}
+
+static struct netsock *ns_new(void)
+{
+    struct netsock *n = kmalloc(sizeof *n);
+    if (n == NULL)
+        return NULL;
+    memset(n, 0, sizeof *n);
+    n->refs = 1;
+    n->conn = fuse_conn_new();
+    if (n->conn == NULL) {
+        ns_free(n);
+        return NULL;
+    }
+    for (uint64_t b = 0; b < NETSOCK_SOCK_MAX / SOCK_SLOT_BLK; b++) {
+        n->blk[b] = kmalloc(SOCK_SLOT_BLK * sizeof(struct sock_slot));
+        if (n->blk[b] == NULL) {
+            ns_free(n);
+            return NULL;
+        }
+        memset(n->blk[b], 0, SOCK_SLOT_BLK * sizeof(struct sock_slot));
+    }
+    return n;
+}
+
+static void ns_put(struct netsock *n)
+{
+    if (__atomic_fetch_sub(&n->refs, 1, __ATOMIC_ACQ_REL) == 1)
+        ns_free(n);
+}
+
+/* The live table with a reference, or NULL. */
+static struct netsock *ns_get(void)
+{
+    (void)__atomic_fetch_add(&ns_gate, 1, __ATOMIC_SEQ_CST);
+    struct netsock *n = __atomic_load_n(&ns_cur, __ATOMIC_SEQ_CST);
+    if (n != NULL)
+        (void)__atomic_fetch_add(&n->refs, 1, __ATOMIC_ACQ_REL);
+    (void)__atomic_fetch_sub(&ns_gate, 1, __ATOMIC_SEQ_CST);
+    return n;
+}
+
+static uint64_t my_pid(void)
+{
+    struct proc *p = thread_self()->proc;
+    return p != NULL ? p->pid : 0;
+}
+
+/* --- /dev/netsock ------------------------------------------------------ */
+
+/* A notification, whole, in kernel memory; h is its header. */
+static uint64_t ns_notify(struct netsock *n, const struct record_msg *m, const struct netsock_out_header *h)
+{
+    if (h->error == NETSOCK_NOTIFY_INIT) {
+        struct netsock_notify_init a;
+        if (m->n != sizeof *h + sizeof a)
+            return ERR(EINVAL);
+        record_msg_copy(&a, m, sizeof *h, sizeof a);
+        if (a.major != NETSOCK_MAJOR_VERSION)
+            return ERR(EPROTO);
+        if (a.flags != 0 || a.zero != 0)
+            return ERR(EINVAL);
+        uint64_t was = 0;
+        if (!__atomic_compare_exchange_n(&n->ready, &was, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+            return ERR(EINVAL);         /* taken once */
+        return m->n;
+    }
+    if (h->error == NETSOCK_NOTIFY_READY) {
+        struct netsock_notify_ready a;
+        if (m->n != sizeof *h + sizeof a)
+            return ERR(EINVAL);
+        record_msg_copy(&a, m, sizeof *h, sizeof a);
+        if (a.zero != 0 || (a.mask & ~(uint32_t)NETSOCK_EV_ALL) != 0 || a.seq == 0 || a.seq > NETSOCK_SEQ_MAX)
+            return ERR(EINVAL);
+        uint64_t r = sock_notify(n, a.sock, a.seq, a.mask);
+        return IS_ERR(r) ? r : m->n;
+    }
+    return ERR(EINVAL);
+}
+
+/* One whole message of the daemon's: a notification (unique 0, its
+ * code in `error`), or a reply, which is the connection's. */
+static uint64_t ns_dev_write(struct netsock *n, const struct record_msg *m)
+{
+    struct netsock_out_header h;
+    if (m->n < sizeof h)
+        return ERR(EINVAL);
+    record_msg_copy(&h, m, 0, sizeof h);
+    if (h.len != m->n)
+        return ERR(EINVAL);
+    if (h.unique == 0)
+        return ns_notify(n, m, &h);
+    return fuse_dev_write(n->conn, m);
+}
+
+static uint64_t dev_read_op(struct file *f, void *buf, uint64_t n)
+{
+    struct netsock *ns = f->priv;
+    return fuse_dev_read(ns->conn, f->flags & O_NONBLOCK, buf, n);
+}
+
+static uint64_t dev_write_op(struct file *f, const void *buf, uint64_t n)
+{
+    struct record_msg m = { .n = n, .part = { buf } };
+    return ns_dev_write(f->priv, &m);
+}
+
+static uint64_t dev_write_msg_op(struct file *f, const struct record_msg *m)
+{
+    return ns_dev_write(f->priv, m);
+}
+
+static uint64_t dev_poll_op(struct file *f)
+{
+    return fuse_poll(((struct netsock *)f->priv)->conn);
+}
+
+static uint64_t dev_gen_op(struct file *f)
+{
+    return __atomic_load_n(&((struct netsock *)f->priv)->conn->rseq, __ATOMIC_ACQUIRE);
+}
+
+static uint64_t dev_lseek_op(struct file *f, uint64_t off, uint64_t whence)
+{
+    (void)f; (void)off; (void)whence;
+    return ERR(ESPIPE);
+}
+
+/* The daemon's last close, its death included: the connection ends
+ * (every request answered ENOTCONN), then every socket of the table
+ * is dead and its sleepers woken (sock_cover.lean, abort_covers); the
+ * table is no longer the live one, and the open's reference goes once
+ * nobody is between a look at it and a reference. */
+static void dev_release_op(struct file *f)
+{
+    struct netsock *n = f->priv;
+    fuse_abort(n->conn);
+    sock_abort(n);
+    (void)__atomic_exchange_n(&ns_cur, NULL, __ATOMIC_SEQ_CST);
+    while (__atomic_load_n(&ns_gate, __ATOMIC_SEQ_CST) != 0)
+        sleep_ticks(1);
+    ns_put(n);
+    __atomic_store_n(&ns_busy, 0, __ATOMIC_SEQ_CST);
+}
+
+static const struct file_ops netsock_dev_ops = {
+    .read = dev_read_op, .write = dev_write_op, .lseek = dev_lseek_op, .poll = dev_poll_op,
+    .release = dev_release_op, .gen = dev_gen_op,
+    .msg_max = FUSE_REPLY_MAX, .msg_toolong = ERR(EINVAL),
+    .write_msg = dev_write_msg_op,
+};
+
+/* One open at a time. The connection is mounted at once and INIT is
+ * its first request; no socket is made on the table until the daemon
+ * has answered it (NOTIFY_INIT). A refused open keeps the major's
+ * table, whose release is none. */
+uint64_t netsock_open(struct file *f)
+{
+    uint64_t was = 0;
+    if (!__atomic_compare_exchange_n(&ns_busy, &was, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+        return ERR(EBUSY);
+    struct netsock *n = ns_new();
+    if (n == NULL) {
+        __atomic_store_n(&ns_busy, 0, __ATOMIC_SEQ_CST);
+        return ERR(ENOMEM);
+    }
+    n->owner = my_pid();
+    (void)fuse_mount(n->conn);
+    struct netsock_init_in a = { .major = NETSOCK_MAJOR_VERSION, .minor = NETSOCK_MINOR_VERSION,
+                                 .max_send = NS_MAX_SEND, .max_recv = NS_MAX_RECV };
+    struct fuse_req q = { .opcode = NETSOCK_INIT, .nodeid = 0, .arg = &a, .arglen = sizeof a };
+    uint64_t r = fuse_request_noreply(n->conn, &q);
+    if (r != 0) {                       /* the opener is dying: nothing was made */
+        ns_free(n);
+        __atomic_store_n(&ns_busy, 0, __ATOMIC_SEQ_CST);
+        return r;
+    }
+    f->priv = n;
+    f->flags |= FILE_RECORD;
+    f->ops = &netsock_dev_ops;
+    (void)__atomic_exchange_n(&ns_cur, n, __ATOMIC_SEQ_CST);
+    return 0;
+}
+
+/* --- A socket ----------------------------------------------------------- */
+
+#define SK_CONNECT 1                    /* state: a CONNECT was sent */
+
+struct sock {
+    struct netsock *n;                  /* one reference */
+    uint64_t id;
+    uint64_t state;                     /* SK_*, only ever set, by a locked or */
+};
+
+/* The thread's stage for a read in progress (the exec buffer's pack,
+ * as the frame descriptor's and /dev/fuse's): the bytes one RECV
+ * brought, handed out a chunk at a time; valid while
+ * thread.stage_serial is the thread's current call. */
+struct sock_stage {
+    uint64_t len;
+    uint64_t off;
+    uint8_t bytes[NS_STAGE];
+};
+_Static_assert(sizeof(struct sock_stage) <= sizeof ((struct exec_buf *)0)->pack &&
+               sizeof(struct sock_stage) <= SOCK_CALL_OFF,
+               "a read's stage fits the exec buffer's pack, before a socket call's state (files/sock.h)");
+
+static uint64_t sk_slot(const struct sock *sk) { return sk->id % NETSOCK_SOCK_MAX; }
+
+static uint64_t sk_word(const struct sock *sk)
+{
+    return __atomic_load_n(&sock_slot(sk->n, sk_slot(sk))->word, __ATOMIC_ACQUIRE);
+}
+
+static uint64_t sk_connected(const struct sock *sk)
+{
+    return __atomic_load_n(&sk->state, __ATOMIC_ACQUIRE) & SK_CONNECT;
+}
+
+/* What every call on a dead socket answers (doc/netsock.md, 7). */
+static uint64_t sk_dead_err(const struct sock *sk)
+{
+    return sk_connected(sk) ? ERR(ECONNRESET) : ERR(ENOTCONN);
+}
+
+/* One request about sk and its reply: 0 with *rlen bytes (at most
+ * cap) at reply, or the error. Nothing is sent for a dead socket. */
+static uint64_t sk_request(struct sock *sk, uint32_t opcode, const void *arg, uint64_t arglen,
+                           void *reply, uint64_t cap, uint64_t *rlen)
+{
+    if (sk_word(sk) == SOCK_DEAD)
+        return sk_dead_err(sk);
+    struct fuse_req q = { .opcode = opcode, .nodeid = sk->id, .arg = arg, .arglen = arglen,
+                          .reply = reply, .cap = cap };
+    uint64_t r = fuse_request(sk->n->conn, &q);
+    if (r == ERR(ENOTCONN))
+        return sk_dead_err(sk);
+    if (rlen != NULL)
+        *rlen = q.rlen;
+    else if (r == 0 && q.rlen != 0)
+        return ERR(EIO);                /* a body where the opcode has none */
+    return r;
+}
+
+/* Sleep until the word is not w. 0, or ERR(ERESTARTSYS). */
+static uint64_t sk_wait(struct sock *sk, uint64_t w)
+{
+    return sock_wait(sk->n, sk_slot(sk), w);
+}
+
+/* Up to max bytes of the stream into buf (kernel memory): the count,
+ * 0 at the stream's end, or an error; EAGAIN with nothing to read on
+ * a non-blocking call. */
+static uint64_t sk_recv(struct sock *sk, void *buf, uint64_t max, uint64_t nb)
+{
+    if (max > NS_MAX_RECV)
+        max = NS_MAX_RECV;
+    for (;;) {
+        uint64_t w = sk_word(sk);
+        if (sk_connected(sk) && (w % SOCK_SEQ_STEP & (POLLIN | POLLERR | POLLHUP | EPOLLRDHUP)) == 0) {
+            if (nb)
+                return ERR(EAGAIN);
+            uint64_t r = sk_wait(sk, w);
+            if (r != 0)
+                return r;
+            continue;
+        }
+        struct netsock_recv_in a = { .max = (uint32_t)max, .flags = 0 };
+        uint64_t got = 0;
+        uint64_t r = sk_request(sk, NETSOCK_RECV, &a, sizeof a, buf, max, &got);
+        if (r == 0)
+            return got;                 /* at most max: the connection's cap */
+        if (r != ERR(EAGAIN) || nb)
+            return r;
+        r = sk_wait(sk, w);             /* the bit was stale: a newer word will say */
+        if (r != 0)
+            return r;
+    }
+}
+
+/* n bytes of buf (kernel memory) to the stream, in SENDs of at most
+ * NS_MAX_SEND: the count taken, n unless the call does not block or
+ * is ended; an error with none taken. EPIPE raises SIGPIPE, as a
+ * pipe's. */
+static uint64_t sk_send(struct sock *sk, const uint8_t *buf, uint64_t n, uint64_t nb)
+{
+    uint64_t done = 0, err = 0;
+    struct {
+        struct netsock_send_in h;
+        uint8_t data[NS_MAX_SEND];
+    } *a = kmalloc(sizeof *a);
+    _Static_assert(sizeof *a == FUSE_ARG_MAX, "a SEND is the connection's largest argument");
+    if (a == NULL)
+        return ERR(ENOMEM);
+    memset(&a->h, 0, sizeof a->h);
+    while (done < n) {
+        uint64_t w = sk_word(sk);
+        if (sk_connected(sk) && (w % SOCK_SEQ_STEP & (POLLOUT | POLLERR | POLLHUP)) == 0) {
+            if (nb) {
+                err = ERR(EAGAIN);
+                break;
+            }
+            err = sk_wait(sk, w);
+            if (err != 0)
+                break;
+            continue;
+        }
+        uint64_t k = n - done < NS_MAX_SEND ? n - done : NS_MAX_SEND;
+        struct netsock_send_out o = { 0, 0 };
+        uint64_t got = 0;
+        memcpy(a->data, buf + done, k);
+        err = sk_request(sk, NETSOCK_SEND, a, sizeof a->h + k, &o, sizeof o, &got);
+        if (err == 0) {
+            if (got != sizeof o || o.count == 0 || o.count > k) {
+                err = ERR(EIO);
+                break;
+            }
+            done += o.count;
+            continue;
+        }
+        if (err != ERR(EAGAIN) || nb)
+            break;
+        err = sk_wait(sk, w);
+        if (err != 0)
+            break;
+    }
+    kfree(a);
+    if (done != 0)
+        return done;
+    if (err == ERR(EPIPE))
+        pipe_sigpipe();
+    return err;
+}
+
+static uint64_t sk_read_op(struct file *f, void *buf, uint64_t n)
+{
+    struct sock *sk = f->priv;
+    struct thread *t = thread_self();
+    struct sock_stage *st = (struct sock_stage *)t->exec->pack;
+    if (t->stage_serial != t->sys_serial) {         /* the call's first chunk: one RECV for the call */
+        uint64_t room = fuse_call_room();
+        if (IS_ERR(room))
+            room = n;                               /* a call that is no read or readv: this chunk */
+        if (room > NS_STAGE)
+            room = NS_STAGE;
+        if (room == 0)
+            return 0;
+        uint64_t got = sk_recv(sk, st->bytes, room, f->flags & O_NONBLOCK);
+        if (IS_ERR(got) || got == 0)
+            return got;
+        st->len = got;
+        st->off = 0;
+        t->stage_serial = t->sys_serial;
+    }
+    uint64_t m = st->len - st->off;
+    if (m > n)
+        m = n;
+    memcpy(buf, st->bytes + st->off, m);
+    st->off += m;
+    return m;                                       /* 0 once the RECV's bytes are out: the call ends */
+}
+
+/* A piece of a write: at most PIPE_BUF by the stage (files/rw.lean),
+ * at most SYS_WRITE_MAX by the chunk. */
+static uint64_t sk_write_op(struct file *f, const void *buf, uint64_t n)
+{
+    if (n == 0)
+        return 0;
+    return sk_send(f->priv, buf, n, f->flags & O_NONBLOCK);
+}
+
+/* The word's mask, and nothing asked of the daemon. A stream socket
+ * with no connect yet: writable and hung up, as Linux's. */
+static uint64_t sk_poll_op(struct file *f)
+{
+    struct sock *sk = f->priv;
+    uint64_t w = sk_word(sk);
+    if (w != SOCK_DEAD && !sk_connected(sk))
+        return POLLOUT | POLLHUP;
+    return w % SOCK_SEQ_STEP & NETSOCK_EV_ALL;
+}
+
+/* The event generation (file_ops' gen): the slot's wait word, counted
+ * up before poll is notified at every change of the readiness word
+ * (sock_wake.lean: word_owed, owe_paid). */
+static uint64_t sk_gen_op(struct file *f)
+{
+    struct sock *sk = f->priv;
+    return __atomic_load_n(sock_wseq(sk->n, sk_slot(sk)), __ATOMIC_ACQUIRE);
+}
+
+static uint64_t sk_lseek_op(struct file *f, uint64_t off, uint64_t whence)
+{
+    (void)f; (void)off; (void)whence;
+    return ERR(ESPIPE);
+}
+
+/* CLOSE for id: no reply, nobody waits. Not sent on a connection
+ * that has ended. It is lost only where its sender is dying while
+ * every slot of the connection is taken (fuse_send's EINTR). */
+static void ns_send_close(struct netsock *n, uint64_t id)
+{
+    struct fuse_req q = { .opcode = NETSOCK_CLOSE, .nodeid = id, .arg = &q, .arglen = 0 };
+    (void)fuse_request_noreply(n->conn, &q);
+}
+
+/* The last reference to the socket's file: no call is in it. */
+static void sk_release_op(struct file *f)
+{
+    struct sock *sk = f->priv;
+    ns_send_close(sk->n, sk->id);
+    sock_free(sk->n, sk->id);
+    ns_put(sk->n);
+    kfree(sk);
+}
+
+/* What the family-neutral calls ask of this family (files/sock.h;
+ * files/sockcall.c has the arms). shutdown: the daemon's answer.
+ * getsockopt: SO_ERROR alone, the daemon's pending error, which it
+ * clears in answering; neither waits on the network (one request,
+ * answered at once or ended by the abort or the thread's dying). */
+#define SOL_SOCKET    1
+#define SO_ERROR      4
+
+static uint64_t sk_shutdown_op(struct file *f, uint64_t how)
+{
+    struct netsock_shutdown_in a = { .how = (uint32_t)how };
+    return sk_request(f->priv, NETSOCK_SHUTDOWN, &a, sizeof a, NULL, 0, NULL);
+}
+
+/* SO_ERROR of sk: 0 with *e the pending errno (0 for none), or the
+ * request's error; a reply of another length or value is EIO. */
+static uint64_t sk_so_error(struct sock *sk, int32_t *e)
+{
+    struct netsock_getsockopt_in g = { .level = SOL_SOCKET, .name = SO_ERROR, .len = 4 };
+    uint64_t got = 0;
+    uint64_t r = sk_request(sk, NETSOCK_GETSOCKOPT, &g, sizeof g, e, sizeof *e, &got);
+    if (r != 0)
+        return r;
+    if (got != sizeof *e || *e < 0 || *e > 4095)
+        return ERR(EIO);
+    return 0;
+}
+
+static uint64_t sk_getsockopt_op(struct file *f, uint64_t level, uint64_t opt, uint8_t *val, uint64_t *len)
+{
+    int32_t e = 0;
+    if (level != SOL_SOCKET || opt != SO_ERROR)
+        return ERR(ENOPROTOOPT);
+    uint64_t r = sk_so_error(f->priv, &e);
+    if (r != 0)
+        return r;
+    memcpy(val, &e, sizeof e);
+    *len = sizeof e;
+    return 0;
+}
+
+static const struct sock_ops inet_sock_ops = {
+    .shutdown = sk_shutdown_op, .getsockopt = sk_getsockopt_op,
+};
+
+static const struct file_ops sock_ops = {
+    .read = sk_read_op, .write = sk_write_op, .lseek = sk_lseek_op, .poll = sk_poll_op,
+    .release = sk_release_op, .gen = sk_gen_op, .sock = &inet_sock_ops,
+};
+
+bool sock_file_is(struct file *f)
+{
+    return f->ops == &sock_ops;
+}
+
+/* --- socket(2) ----------------------------------------------------------- */
+
+#define AF_INET       2
+#define SOCK_STREAM   1
+#define SOCK_TYPE_MASK 0xf
+#define IPPROTO_TCP   6
+_Static_assert(O_NONBLOCK == 04000 && O_CLOEXEC == 02000000, "SOCK_NONBLOCK and SOCK_CLOEXEC are open's");
+
+/* A family's maker: a new open file (one reference, the caller's) for
+ * (type, protocol), `nonblock` its O_NONBLOCK; or the error. */
+typedef uint64_t sock_maker(uint64_t type, uint64_t protocol, uint64_t nonblock, struct file **out);
+
+/* AF_INET: the daemon's. Stream sockets of protocol 0 or TCP in this
+ * cut; with no daemon, or one that has not answered INIT, or from the
+ * daemon itself, the family is not there. */
+static uint64_t inet_make(uint64_t type, uint64_t protocol, uint64_t nonblock, struct file **out)
+{
+    if (type != SOCK_STREAM)
+        return ERR(ESOCKTNOSUPPORT);
+    if (protocol != 0 && protocol != IPPROTO_TCP)
+        return ERR(EPROTONOSUPPORT);
+    struct netsock *n = ns_get();
+    if (n == NULL)
+        return ERR(EAFNOSUPPORT);
+    if (__atomic_load_n(&n->ready, __ATOMIC_ACQUIRE) == 0 || n->owner == my_pid()) {
+        ns_put(n);
+        return ERR(EAFNOSUPPORT);
+    }
+    struct sock *sk = kmalloc(sizeof *sk);
+    if (sk == NULL) {
+        ns_put(n);
+        return ERR(ENOMEM);
+    }
+    sk->n = n;
+    sk->state = 0;
+    sk->id = sock_alloc(n);
+    if (sk->id == 0) {
+        kfree(sk);
+        ns_put(n);
+        return ERR(ENFILE);
+    }
+    struct netsock_socket_in a = { .family = AF_INET, .type = SOCK_STREAM, .protocol = (uint32_t)protocol };
+    uint64_t r = sk_request(sk, NETSOCK_SOCKET, &a, sizeof a, NULL, 0, NULL);
+    struct file *f = NULL;
+    if (r == 0) {
+        f = file_new(&sock_ops, O_RDWR | nonblock | FILE_READ | FILE_WRITE | FILE_STREAM, sk);
+        if (f == NULL)
+            r = ERR(ENOMEM);
+    }
+    if (r != 0) {
+        /* The daemon may hold the id (its answer unseen, or seen and
+         * no file made): CLOSE, which it drops for an id it has not. */
+        ns_send_close(n, sk->id);
+        sock_free(n, sk->id);
+        kfree(sk);
+        ns_put(n);
+        return r == ERR(ENOTCONN) || r == ERR(ECONNRESET) ? ERR(EAFNOSUPPORT) : r;
+    }
+    *out = f;
+    return 0;
+}
+
+/* The families, by number: one line a family. */
+#define AF_MAX_KERNEL 46
+static sock_maker *const sock_families[AF_MAX_KERNEL] = {
+    [AF_INET] = inet_make,
+};
+
+uint64_t sys_socket(uint64_t domain, uint64_t type, uint64_t protocol)
+{
+    domain = (uint32_t)domain;
+    type = (uint32_t)type;
+    protocol = (uint32_t)protocol;
+    if ((type & ~(uint64_t)(SOCK_TYPE_MASK | O_NONBLOCK | O_CLOEXEC)) != 0)
+        return ERR(EINVAL);
+    if (domain >= AF_MAX_KERNEL || sock_families[domain] == NULL)
+        return ERR(EAFNOSUPPORT);
+    struct fdtable *t = fd_table();
+    if (t == NULL)
+        return ERR(EPERM);
+    struct file *f = NULL;
+    uint64_t r = sock_families[domain](type & SOCK_TYPE_MASK, protocol, type & O_NONBLOCK, &f);
+    if (r != 0)
+        return r;
+    r = fd_install(t, f, (type & O_CLOEXEC) != 0, 0);
+    if (IS_ERR(r))
+        file_put(f);                    /* the last reference: the release sends CLOSE */
+    return r;
+}
+
+/* --- connect(2) ---------------------------------------------------------- */
+
+static uint64_t inet_connect(struct file *f, bool has, uint64_t addrlen)
+{
+    struct sock *sk = f->priv;
+    struct netsock_connect_in a = { .addrlen = SOCKADDR_IN_LEN, .flags = 0 };
+    uint16_t family;
+    if (!has)
+        return ERR(EFAULT);
+    if ((int32_t)addrlen < (int32_t)SOCKADDR_IN_LEN)
+        return ERR(EINVAL);
+    memcpy(a.addr, thread_self()->exec->scratch, SOCKADDR_IN_LEN);
+    memcpy(&family, a.addr, sizeof family);
+    if (family != AF_INET)
+        return ERR(EAFNOSUPPORT);
+    uint64_t w0 = sk_word(sk);
+    (void)__atomic_fetch_or(&sk->state, SK_CONNECT, __ATOMIC_ACQ_REL);
+    uint64_t r = sk_request(sk, NETSOCK_CONNECT, &a, sizeof a, NULL, 0, NULL);
+    if (r != ERR(EINPROGRESS) || (f->flags & O_NONBLOCK) != 0)
+        return r;
+    /* Blocking: the outcome is the first word after the request's that
+     * shows OUT, ERR or HUP; then SO_ERROR says which. */
+    for (;;) {
+        uint64_t w = sk_word(sk);
+        if (w != w0 && (w % SOCK_SEQ_STEP & (POLLOUT | POLLERR | POLLHUP)) != 0)
+            break;
+        r = sk_wait(sk, w);
+        if (r != 0)
+            return ERR(EINTR);          /* the connect goes on, as Linux's */
+    }
+    int32_t e = 0;
+    r = sk_so_error(sk, &e);
+    if (r != 0)
+        return r;
+    return e == 0 ? 0 : ERR((uint64_t)e);
+}
+
+uint64_t sys_connect(uint64_t fd, bool has, uint64_t addrlen)
+{
+    struct fdtable *t = fd_table();
+    struct file *f = t != NULL ? fd_lookup(t, (uint32_t)fd) : NULL;
+    if (f == NULL)
+        return ERR(EBADF);
+    uint64_t r = sock_file_is(f) ? inet_connect(f, has, addrlen) : ERR(ENOTSOCK);
+    file_put(f);
+    return r;
+}

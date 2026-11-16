@@ -59,6 +59,8 @@
 #define SYS_madvise         28
 #define SYS_nanosleep       35
 #define SYS_getpid          39
+#define SYS_socket          41
+#define SYS_connect         42
 #define SYS_clone           56
 #define SYS_fork            57
 #define SYS_vfork           58
@@ -175,6 +177,7 @@
 #define EPOLL_CTL_DEL 2
 #define EPOLL_CTL_MOD 3
 #define EPOLL_CLOEXEC O_CLOEXEC
+#define SOCKADDR_IN_LEN 16                /* struct sockaddr_in: connect's address (files/sock_glue.c) */
 #define EPOLL_EVENT_LEN 12                /* struct epoll_event, packed: uint32 events, uint64 data */
 #define EPOLL_WATCH_MAX 64                /* an epoll's registrations: one frame of slots (files/epoll_prims.h) */
 #define EPOLL_MAXEVENTS (0x7fffffff / 16) /* Linux's EP_MAX_EVENTS: INT_MAX over its unpacked event */
@@ -378,6 +381,14 @@
 #define ELOOP   40
 #define EMSGSIZE 90
 #define ECONNREFUSED 111                  /* a FUSE mount whose daemon answered INIT wrongly (files/fuse_mount.c) */
+#define EPROTO  71
+#define ENOTSOCK 88
+#define ENOPROTOOPT 92
+#define EPROTONOSUPPORT 93
+#define ESOCKTNOSUPPORT 94
+#define EAFNOSUPPORT 97
+#define ECONNRESET 104
+#define EINPROGRESS 115
 #define ENOTCONN 107                      /* a FUSE mount whose connection has ended (files/fuse.h) */
 #define ETIMEDOUT 110
 /* Two results a primitive may return that never reach ring 3: the

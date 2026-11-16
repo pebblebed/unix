@@ -34,6 +34,8 @@
 #include "files/netdev.h"
 #include "files/netdev_prims.h"
 #include "files/fuse.h"
+#include "files/netsock.h"
+#include "files/sock_glue.h"
 #include "devices/virtio/virtq.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
@@ -177,6 +179,8 @@ static uint64_t net_open(struct file *f)
 {
     if (vnode_minor(f->v) == FUSE_MINOR)            /* the misc major's other device: /dev/fuse */
         return fusedev_open(f);
+    if (vnode_minor(f->v) == NETSOCK_DEV_MINOR)     /* and /dev/netsock (files/sock_glue.c) */
+        return netsock_open(f);
     if (vnode_minor(f->v) != 0 || !virtio_net_up())
         return ERR(ENXIO);
     uint64_t r = netdev_open();

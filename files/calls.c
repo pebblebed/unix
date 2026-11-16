@@ -9,6 +9,7 @@
  * is one operation on the position. Trusted C. */
 #include <stddef.h>
 #include "files/vfs.h"
+#include "files/sock_glue.h"
 #include "files/fd.h"
 #include "files/rw_prims.h"
 #include "files/fdcall_prims.h"
@@ -159,10 +160,9 @@ static uint64_t stat_of(struct file *f, struct vnode *v)
         r = vfs_getattr(v, &st);
     } else {                                         /* a file with no vnode: a pipe */
         memset(&st, 0, sizeof st);
-        st.mode = S_IFIFO | 0600;
+        st.mode = sock_file_is(f) ? S_IFSOCK | 0777 : S_IFIFO | 0600;   /* a socket's, as Linux's */
         st.nlink = 1;
         st.blksize = 4096;
-        (void)f;
         r = 0;
     }
     if (!IS_ERR(r))

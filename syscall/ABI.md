@@ -697,6 +697,51 @@ bodies):
                        a wait here could never end, there being no
                        other source. Not under the gate's QEMU
                        (-cpu max: RDSEED on both kernels)
+    socket       41    AF_INET, SOCK_STREAM, protocol 0 or
+                       IPPROTO_TCP, with SOCK_NONBLOCK and
+                       SOCK_CLOEXEC: a descriptor whose calls are
+                       requests to the network daemon behind
+                       /dev/netsock (files/sock_glue.c; doc/
+                       netsock.md; PLAN.md, n2b); the kernel has no
+                       protocol. A type bit unknown EINVAL; any
+                       other family EAFNOSUPPORT (AF_INET6,
+                       AF_NETLINK, AF_UNIX until n2f), another type
+                       ESOCKTNOSUPPORT (datagrams until n2c; raw),
+                       another protocol EPROTONOSUPPORT (MPTCP):
+                       the reference kernel's answers when it lacks
+                       the thing. With no daemon, one that has not
+                       answered INIT, or from the daemon's own
+                       process: EAFNOSUPPORT. ENFILE with 1024
+                       sockets. The descriptor: read, readv, write
+                       and writev are RECV and SEND (a read takes at
+                       most 2048 bytes a call, a write goes in
+                       pieces of 2040); blocking calls sleep on the
+                       socket's readiness, which the daemon's
+                       notifications write, and any signal ends the
+                       sleep; O_NONBLOCK by fcntl; poll, select and
+                       epoll read the readiness (before a connect:
+                       POLLOUT|POLLHUP, as Linux); fstat S_IFSOCK
+                       0777; ioctl ENOTTY; lseek ESPIPE; EPIPE with
+                       SIGPIPE; dup, fork and close-on-exec as any
+                       file; the last close tells the daemon. After
+                       the daemon's exit: ECONNRESET (ENOTCONN on a
+                       socket never connected), POLLIN|POLLOUT|
+                       POLLERR|POLLHUP, close 0. A reply the daemon
+                       gets wrong is EIO. Every other call of the
+                       family (43 to 55, 288) is ENOSYS until its
+                       grain
+    connect      42    a struct sockaddr_in. EBADF, ENOTSOCK, EFAULT
+                       (16 bytes are checked whatever addrlen says:
+                       a shorter address at the end of user memory
+                       is EFAULT where Linux answers EINVAL),
+                       EINVAL for addrlen under 16, EAFNOSUPPORT for
+                       another family (AF_UNSPEC too: no
+                       disconnect), then the daemon's answer.
+                       Non-blocking: EINPROGRESS, then POLLOUT and
+                       SO_ERROR. Blocking: a sleep until the
+                       readiness shows the outcome, then 0 or the
+                       error; a signal in that sleep is EINTR and
+                       the connect goes on
     mount        165   the filesystem type "fuse" or "fuse.NAME"
                        over a /dev/fuse descriptor (files/
                        mountcall.c, files/fuse_mount.c; PLAN.md,

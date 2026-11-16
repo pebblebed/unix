@@ -234,6 +234,12 @@ uint64_t sys_eventfd2(uint64_t initval, uint64_t flags);
  * when buf_ok; the scan copies each event out by copy_out_scratch. */
 uint64_t sys_epoll_create1(uint64_t flags);
 uint64_t sys_epoll_ctl(uint64_t epfd, uint64_t op, uint64_t fd, bool has_event);
+/* socket(2) and connect(2) (files/sock_glue.c; PLAN.md, n2b).
+ * sys_connect: the address in the scratch area when `has`,
+ * SOCKADDR_IN_LEN bytes of it, [p, p + SOCKADDR_IN_LEN) the checked
+ * range; `addrlen` is the primitive's to check. */
+uint64_t sys_socket(uint64_t domain, uint64_t type, uint64_t protocol);
+uint64_t sys_connect(uint64_t fd, bool has, uint64_t addrlen);
 uint64_t sys_epoll_pwait(uint64_t epfd, uint64_t p, uint64_t maxevents, uint64_t c, uint64_t timeout_ms,
                          bool has_mask, uint64_t mask, bool buf_ok);
 uint64_t sys_tgkill(uint64_t tgid, uint64_t tid, uint64_t sig);

@@ -381,6 +381,49 @@ expect serial "no panic, exception or halt" no_fault
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 
+# The socket layer with no network daemon (files/sock*; PLAN.md, n2b;
+# doc/netsock.md): user/t_netsock.c as init, as the stand-in daemon
+# over /dev/netsock and, forked, as the client. Not in test/diff: the
+# reference kernel has no /dev/netsock. The judge with netd and a
+# real peer is test/netd/run.sh's.
+echo "case: init=/bin/t_netsock, sockets over /dev/netsock"
+fail=0
+boot "init=/bin/t_netsock" "^t: netsock done" || fail=1
+expect serial "/dev/netsock is 10:230; a short read EINVAL; no socket for the daemon itself" grep -q "^d: netsock open: ok, chr 1, rdev 10:230; a small read: -1 Invalid argument; the daemon's own socket: -1 Address family not supported by protocol$" "$serial"
+expect serial "INIT is the first request" grep -q "^d: netsock INIT: len 72, version 1.0, max_send 2040, max_recv 4080, sock 0, unique set$" "$serial"
+expect serial "a socket is S_IFSOCK, writable and hung up before a connect" grep -q "^t: netsock socket: ok, S_IFSOCK 1, mode 777, events 0x14$" "$serial"
+expect serial "the families not served" grep -q "^t: netsock families: AF_INET6 -1 Address family not supported by protocol; AF_NETLINK -1 Address family not supported by protocol; AF_UNIX -1 Address family not supported by protocol$" "$serial"
+expect serial "the types and protocols not served" grep -q "^t: netsock types: SOCK_DGRAM -1 Socket type not supported; SOCK_RAW -1 Socket type not supported; IPPROTO_MPTCP -1 Protocol not supported; a flag unknown -1 Invalid argument$" "$serial"
+expect serial "SOCK_CLOEXEC and SOCK_NONBLOCK" grep -q "^t: netsock SOCK_CLOEXEC|SOCK_NONBLOCK: ok, FD_CLOEXEC 1, O_NONBLOCK 1$" "$serial"
+expect serial "a read before connect is the daemon's ENOTCONN" grep -q "^t: netsock read before connect: -1 Socket not connected; a write of nothing: 0$" "$serial"
+expect serial "connect's refusals" grep -q "^t: netsock connect refusals: short -1 Invalid argument; a bad pointer -1 Bad address; not a socket -1 Not a socket$" "$serial"
+expect serial "a blocking connect sleeps for the notification" grep -q "^t: netsock blocking connect: 0 ok, events 0x4$" "$serial"
+expect serial "a stale notification and a repeated one change nothing" grep -q "^t: netsock after a stale and a repeated notification: events 0x4$" "$serial"
+expect serial "writev" grep -q "^t: netsock writev: 43 of 43$" "$serial"
+expect serial "a blocking read to the peer's close, across a stale IN" grep -q "^t: netsock read to the end: 63 bytes in more than one read, sum right, then 0 ok; events 0x2005$" "$serial"
+expect serial "fcntl O_NONBLOCK" grep -q "^t: netsock O_NONBLOCK by fcntl: flags 0x2 to 0x802, read at the end 0$" "$serial"
+expect serial "a write cut into SENDs, a short count and an EAGAIN" grep -q "^t: netsock write of 5000 across a short count and an EAGAIN: 5000, sum sent 639163$" "$serial"
+expect serial "dup, epoll, ioctl ENOTTY, lseek ESPIPE" grep -q "^t: netsock dup ok; epoll add 0, wait 1, events 0x5, data 7; ioctl -1 Not a tty; lseek -1 Invalid seek$" "$serial"
+expect serial "a refused connect, by SO_ERROR" grep -q "^t: netsock a refused connect: -1 Connection refused, events 0x1d$" "$serial"
+expect serial "a non-blocking connect: EINPROGRESS, then POLLOUT" grep -q "^t: netsock non-blocking connect: -1 Operation in progress; poll 1, revents 0x4$" "$serial"
+expect serial "one open at a time" grep -q "^t: netsock a second open: -1 Resource busy$" "$serial"
+expect serial "close" grep -q "^t: netsock close: 0 0 0 0, then read -1 Bad file descriptor$" "$serial"
+expect serial "the daemon saw each call, and a CLOSE a socket" grep -q "^d: netsock good: INIT 1, SOCKET 4, CONNECT 3, GETSOCKOPT 2, SEND 6, RECV [0-9]*, CLOSE 4, other 0; client exit 0$" "$serial"
+expect serial "the peer got the bytes; the stale notifications were taken and ignored" grep -q "^d: netsock good: the peer got 5043 bytes, sum 639163; stale taken; the same again taken;$" "$serial"
+expect serial "a short SO_ERROR is EIO" grep -q "^t: netsock bad: connect with a short SO_ERROR: -1 I/O error$" "$serial"
+expect serial "bad notifications changed nothing but the one taken" grep -q "^t: netsock bad: connect answered at once: 0, events 0x5$" "$serial"
+expect serial "a reply too long is EIO, the next is delivered" grep -q "^t: netsock bad: read of a reply too long: -1 I/O error; the next: 3 abc$" "$serial"
+expect serial "counts out of range and short replies are EIO" grep -q "^t: netsock bad: write with count 0: -1 I/O error; count over: -1 I/O error; a short reply: -1 I/O error; an error with a body: -1 I/O error$" "$serial"
+expect serial "the bad writes' answers" grep -q "^d: netsock bad writes: init major 2 Protocol error; init taken; init again Invalid argument; notify code 9 Invalid argument; unique + 1000448 No such file or directory; unique + 64 No such file or directory; error -5000 Invalid argument; len 99 Invalid argument; eight bytes Invalid argument; the reply twice No such file or directory;$" "$serial"
+expect serial "the bad notifications' answers" grep -q "^d: netsock bad notifications: for id 12345 No such file or directory; for id 5 No such file or directory; for a closed socket No such file or directory; mask 2 Invalid argument; seq 0 Invalid argument; seq 2^47 Invalid argument; 20 bytes Invalid argument; seq 40 taken; seq 39 after it taken; a reply longer than asked Invalid argument; an error with a body Invalid argument;$" "$serial"
+expect serial "a fatal signal ends a wait on the word" grep -q "^t: netsock silent: connect 0; a reader killed in its sleep: signal 9$" "$serial"
+expect serial "the daemon's exit ends a held connect" grep -q "^t: netsock silent: the connect the daemon held: -1 Connection reset by peer; close 0$" "$serial"
+expect serial "and wakes a reader; the socket is dead for good" grep -q "^t: netsock silent: read when the daemon exits: -1 Connection reset by peer; write -1 Connection reset by peer; events 0x1d; socket -1 Address family not supported by protocol; close 0$" "$serial"
+expect serial "frames and descriptors back after the rounds again" grep -q "^t: netsock the rounds again: frames free as before (0), the lowest descriptor as before$" "$serial"
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+
 # /dev/fuse and a FUSE connection (files/fuse*; PLAN.md, u1c, u1d):
 # user/t_fusedev.c as init and as the daemon, its descriptor mounted
 # on /mnt by mount(2), the kernel's requests sent by the boot test's

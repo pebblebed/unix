@@ -95,6 +95,20 @@ void fuse_abort(struct fuse_conn *c);
  * read with no lock. */
 uint64_t fuse_conn_dead(struct fuse_conn *c);
 
+/* The descriptor's halves for a second device on the same connection
+ * code, /dev/netsock (files/sock_glue.c; PLAN.md, n2b): a connection
+ * with one reference, not mounted (NULL: no memory); one chunk of a
+ * read(2) or readv(2) of the descriptor, nb nonzero on a non-blocking
+ * file, as /dev/fuse's read; one whole reply (never a notification:
+ * unique 0 is EINVAL), as /dev/fuse's write; and the bytes the calling
+ * read(2) or readv(2) has room for, from the thread's saved frame, or
+ * an error for any other call. */
+struct record_msg;
+struct fuse_conn *fuse_conn_new(void);
+uint64_t fuse_dev_read(struct fuse_conn *c, uint64_t nb, void *buf, uint64_t n);
+uint64_t fuse_dev_write(struct fuse_conn *c, const struct record_msg *m);
+uint64_t fuse_call_room(void);
+
 /* The misc major's open, for minor FUSE_MINOR (files/netdev_glue.c
  * owns the major's table entry). */
 uint64_t fusedev_open(struct file *f);

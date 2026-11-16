@@ -20,8 +20,8 @@ proves each asks only for copies inside the range its arguments name
 ## The table
 
 `rows` pairs a site of the dispatcher with the copy call of the body
-its primitive runs (a pc of ucopy.lean's program): eighty of the
-dispatcher's ninety sites. `chunkRows` has five more, the ranges
+its primitive runs (a pc of ucopy.lean's program): eighty-one of the
+dispatcher's ninety-one sites. `chunkRows` has five more, the ranges
 handed to the file layer, whose chunk loop (files/rw.lean) calls a
 chunk copy of ucopy.lean for each chunk, and `scanRows` two, the
 pollfds handed to poll's scan (files/pollscan.lean), which calls
@@ -196,7 +196,8 @@ def rows : List (Nat × Nat) := [
   (Dispatch.siteMountSrc, Ucopy.sitePath),         -- vfs_path_in: exec_path
   (Dispatch.siteMountData, Ucopy.siteStr),         -- mount_data_in: copy_in_str, the scratch area
   (Dispatch.sitePathMount, Ucopy.sitePath),
-  (Dispatch.sitePathUmount, Ucopy.sitePath)
+  (Dispatch.sitePathUmount, Ucopy.sitePath),
+  (Dispatch.siteConnectIn, Ucopy.siteScratchIn)
 ]
 
 /-- The sites whose range goes to the file layer, with the chunk
@@ -233,7 +234,7 @@ theorem rows_cover :
     all.length = pcs.length := by
   decide
 
-theorem rows_count : rows.length = 80 ∧ chunkRows.length = 5 ∧ scanRows.length = 2 ∧
+theorem rows_count : rows.length = 81 ∧ chunkRows.length = 5 ∧ scanRows.length = 2 ∧
     outside.length = 3 := by decide
 
 def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
@@ -371,7 +372,8 @@ theorem site_calls :
   (1238, "left = vfs_path_in(p)"),
   (1250, "left = mount_data_in(p)"),
   (1260, "left = vfs_path_in(p)"),
-  (1274, "left = vfs_path_in(p)")
+  (1274, "left = vfs_path_in(p)"),
+  (1291, "left = copy_in_scratch(p, SOCKADDR_IN_LEN)")
 ] := by
   decide +kernel
 

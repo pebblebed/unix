@@ -1871,6 +1871,55 @@ Implementations:
     (eventfd_prims.h), the pipe's assumption; a sequence word does
     not wrap. Readiness: poll answers from one load of the count;
     eventfd_wake notifies the poll queue after every change.
+  sock (sock.c, emitted from sock.lean; sock_glue.c, trusted, has
+    /dev/netsock's descriptor, the socket file's table, the
+    requests and their checks, socket(2) and connect(2);
+    doc/netsock.md is the wire): the kernel's sockets of the
+    network daemon, with no protocol in the kernel. What an open of
+    /dev/netsock (10:230, one at a time) makes is a connection of
+    fuse.c's and a table of NETSOCK_SOCK_MAX (1024) slots; a socket
+    is a slot: its id, `ticket * NETSOCK_SOCK_MAX + slot`, and one
+    word of readiness, `seq * SOCK_SEQ_STEP + mask`, which only the
+    daemon's notifications and the connection's end write and which
+    poll, epoll and every blocking call read without asking the
+    daemon. No lock and no plain store: a notification's change of
+    the word is one compare-and-swap from a word of an older
+    sequence, a creator's and the abort's an exchange, each followed
+    by a wake (the slot's wait word counted up, poll notified); a
+    notification counts the slot's `pin` before it reads the slot's
+    id and `pout` when done, and a creator takes a free slot only
+    after reading the two equal, so a notification handled late
+    never writes the word of the slot's next socket. Proved, of
+    every state the program reaches, any number of CPUs, each
+    forever making a socket, freeing the one it holds, notifying
+    any id with any sequence and mask, waiting on any slot, or
+    aborting (sock_sim.py checks the clauses on executions and
+    fails on four mutants): sock_wake.lean: `no_lost_wakeup`, a
+    waiter in the wait whose wait word is still what it read has
+    the readiness word still the value it sleeps on, or a wake on
+    its way; `owe_paid`; `word_owed`, a step that changes a
+    readiness word leaves its CPU owing that slot's wake;
+    `wseq_mono`. sock_inv.lean and sock_step.lean: `notify_exact`,
+    a notification at its exchange finds in the slot the id it
+    names, or nothing, or a claim whose creator has not yet looked
+    at the pins; `one_owner`; `holder_named`; `id_slot`,
+    `id_ticket`, `draw_fresh`, an id is published once.
+    sock_cover.lean: `abort_covers`, on a table that is down every
+    published socket's word is SOCK_DEAD, or the abort's scan has
+    not passed it, or its creator is about to look at `down` or to
+    kill it; `word_step`, `stale_ignored`, a notification not newer
+    than the word changes nothing; `dead_stays`. `sock_tso`: the
+    same of x86-TSO runs. Relied on, not proved here: sleepq_wait
+    and sock_wake as the model has them (sock_prims.h); one holder
+    an id, the socket file's release (vnode.lean); a table outlives
+    every call on it (sock_glue.c's references); the connection's
+    theorems (fuse_step.lean) for the requests; counts do not wrap.
+    Readiness, and what epoll and poll rely on: `gen` is the slot's
+    wait word, counted up before poll is notified at every change
+    of the readiness word (`word_owed`, `owe_paid`, sock_wake): the
+    hypothesis epoll_wake.lean makes of a file, with the daemon as
+    the source of the change. What is not said anywhere: that the
+    daemon notifies.
   epoll (epoll.c, emitted from epoll.lean; epoll_alloc.c, trusted,
     makes it with its open file, frees it at the file's release and
     is sys_epoll_create1; calls.c, trusted, has sys_epoll_ctl's and

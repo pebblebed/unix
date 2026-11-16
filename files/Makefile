@@ -108,6 +108,7 @@ MDGEN  := $(ROOT)/.lake/build/bin/mtabd_gen
 IGEN   := $(ROOT)/.lake/build/bin/ifs_gen
 PIGEN  := $(ROOT)/.lake/build/bin/pipe_gen
 EFGEN  := $(ROOT)/.lake/build/bin/eventfd_gen
+SKGEN  := $(ROOT)/.lake/build/bin/sock_gen
 EPGEN  := $(ROOT)/.lake/build/bin/epoll_gen
 NDGEN  := $(ROOT)/.lake/build/bin/netdev_gen
 FUGEN  := $(ROOT)/.lake/build/bin/fuse_gen
@@ -159,7 +160,7 @@ PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.
           $(ROOT)/model/Refine.lean $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
 all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
-     opencall.o pipe2call.o resolve.o pollscan.o eventfd.o epoll.o netdev.o fuse.o fuse_opts.o \
+     opencall.o pipe2call.o resolve.o pollscan.o eventfd.o sock.o epoll.o netdev.o fuse.o fuse_opts.o \
      fuse_reply.o fuse_node.o
 
 $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
@@ -251,6 +252,16 @@ $(EFGEN): eventfd.lean eventfd_inv.lean eventfd_gen.lean $(MODEL) $(ROOT)/model/
 
 eventfd.c: $(EFGEN)
 	$(EFGEN) > $@.tmp && mv $@.tmp $@
+
+# The socket table (PLAN.md, n2b): its operations and its three
+# invariants with their step theorems (sock_wake.lean; sock_inv.lean
+# and sock_step.lean; sock_cover.lean, all of which sock_gen imports)
+# -> sock.c; sock_glue.c and sock_prims.h are trusted.
+$(SKGEN): sock.lean sock_wake.lean sock_inv.lean sock_step.lean sock_cover.lean sock_gen.lean $(MODEL) $(ROOT)/model/Cut.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Count.lean
+	cd $(ROOT) && $(LAKE) build sock_gen
+
+sock.c: $(SKGEN)
+	$(SKGEN) > $@.tmp && mv $@.tmp $@
 
 # The epoll: its operations, its invariant and step theorem
 # (epoll_inv.lean, which epoll_gen imports) -> epoll.c; epoll_alloc.c,
@@ -414,6 +425,7 @@ ifs.o: ifs.c vfs.h ifs_prims.h
 epoll.o: epoll.c epoll_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
 netdev.o: netdev.c netdev_prims.h $(ROOT)/devices/virtio/virtio_net.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
 fuse.o: fuse.c fuse_prims.h fuse.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
+sock.o: sock.c sock_prims.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
 fuse_reply.o: fuse_reply.c fuse_reply.h fuse_reply_prims.h vfs.h pack_prims.h
 fuse_node.o: fuse_node.c fuse_fs.h fuse.h fuse_reply.h vfs.h $(ROOT)/concurrency/adaptive.h $(ROOT)/syscall/syscall.h
 eventfd.o: eventfd.c eventfd_prims.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
@@ -447,7 +459,7 @@ pollscan.o: pollscan.c pollscan_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscal
 resolve.o: resolve.c vfs.h resolve_prims.h fdcall_prims.h cwdcall_prims.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN) $(PIGEN) $(EFGEN) $(EPGEN) $(FCGEN) $(VCGEN) $(FTGEN) $(CWGEN) $(FNGEN) \
+check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN) $(PIGEN) $(EFGEN) $(SKGEN) $(EPGEN) $(FCGEN) $(VCGEN) $(FTGEN) $(CWGEN) $(FNGEN) \
        $(OCGEN) $(P2GEN) $(RSGEN) $(PSGEN) $(FUGEN)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
@@ -473,6 +485,8 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "pipe.c matches pipe.lean"
 	$(EFGEN) | diff -u eventfd.c -
 	@echo "eventfd.c matches eventfd.lean"
+	$(SKGEN) | diff -u sock.c -
+	@echo "sock.c matches sock.lean"
 	$(EPGEN) | diff -u epoll.c -
 	@echo "epoll.c matches epoll.lean"
 	$(NDGEN) | diff -u netdev.c -
@@ -512,7 +526,7 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 clean:
 	rm -f opencall.o opencall.c.tmp
 	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp mtabd.o mtabd.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
-	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp epoll.o epoll.c.tmp netdev.o netdev.c.tmp fuse.o fuse.c.tmp
+	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp sock.o sock.c.tmp epoll.o epoll.c.tmp netdev.o netdev.c.tmp fuse.o fuse.c.tmp
 	rm -f fuse_reply.o fuse_reply.c.tmp fuse_node.o fuse_node.c.tmp
 	rm -f resolve.o resolve.c.tmp
 	rm -f pollscan.o pollscan.c.tmp

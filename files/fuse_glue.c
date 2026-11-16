@@ -262,7 +262,7 @@ static uint64_t dev_write(struct fuse_conn *c, const struct record_msg *m)
 
 /* The bytes the calling read(2) or readv(2) has room for, or an
  * error. */
-static uint64_t call_room(void)
+uint64_t fuse_call_room(void)
 {
     struct thread *t = thread_self();
     struct trap_frame *f = user_frame(t);
@@ -287,20 +287,19 @@ static uint64_t call_room(void)
 }
 _Static_assert(16 * WRITEV_IOV_MAX <= SYS_WRITE_MAX, "readv's iovecs fit one chunk");
 
-static uint64_t read_op(struct file *f, void *buf, uint64_t n)
+uint64_t fuse_dev_read(struct fuse_conn *c, uint64_t nb, void *buf, uint64_t n)
 {
-    struct fuse_conn *c = f->priv;
     struct thread *t = thread_self();
     struct fuse_stage *st = stage();
     if (t->stage_serial != t->sys_serial) {         /* the call's first chunk: take a request */
         if (__atomic_load_n(&c->mounted, __ATOMIC_ACQUIRE) == 0)
             return ERR(EPERM);
-        uint64_t room = call_room();
+        uint64_t room = fuse_call_room();
         if (IS_ERR(room))
             return room;
         if (room < FUSE_MIN_READ_BUFFER)
             return ERR(EINVAL);
-        uint64_t r = fuse_take(c, f->flags & O_NONBLOCK);
+        uint64_t r = fuse_take(c, nb);
         if (r == 0)
             return ERR(EAGAIN);
         if (IS_ERR(r))
@@ -313,6 +312,11 @@ static uint64_t read_op(struct file *f, void *buf, uint64_t n)
     memcpy(buf, st->bytes + st->off, m);
     st->off += m;
     return m;                                       /* 0 once the request is out: the call ends */
+}
+
+static uint64_t read_op(struct file *f, void *buf, uint64_t n)
+{
+    return fuse_dev_read(f->priv, f->flags & O_NONBLOCK, buf, n);
 }
 
 /* A piece of write(2) (at most PIPE_BUF), or a writev gathered into
@@ -399,6 +403,11 @@ uint64_t fusedev_open(struct file *f)
     f->ops = &fuse_ops;
     return 0;
 }
+
+/* /dev/netsock's (files/sock_glue.c): a connection of its own, and a
+ * whole reply handed to it. */
+struct fuse_conn *fuse_conn_new(void) { return conn_new(); }
+uint64_t fuse_dev_write(struct fuse_conn *c, const struct record_msg *m) { return dev_write(c, m); }
 
 struct fuse_conn *fuse_file_conn(struct file *f)
 {
