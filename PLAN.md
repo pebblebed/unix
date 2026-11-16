@@ -7601,8 +7601,8 @@ the case ended before its panic); it passed run again. Told
 Commit: e1264d7 (the test, HACKING.md's trap, ABI.md's line).
 (s3, smaller model; cut 2026-11-16 on j1's finding; taken, 2026-11-16)
 s3 done, 2026-11-16: the first process takes no signal whose action
-is the default, as on the reference kernel. Commit ae4b80f (the change, the judge,
-the docs). Its whole gate on its own tree: make with no warning and
+is the default, as on the reference kernel. Commit ae4b80f (the
+change, the judge, the docs). Its whole gate on its own tree: make with no warning and
 75 "matches" lines, the boot test PASS, the differential test PASS
 (30 programs, t_initsig 34 lines); after the rebases, HACKING.md's
 lighter rule (the coordinator's word): lean-roots, make NOCHECK=1,
