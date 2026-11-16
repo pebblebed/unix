@@ -2998,6 +2998,110 @@ ff193a3, dc33944, e7c0852 (the report's).
 (X16, smaller model; cut 2026-11-16 as what X15 left; taken, 2026-11-16)
 (X17, larger model; cut 2026-11-16 on X15's gaps 7, 11, 12; taken,
 2026-11-16)
+X17 DONE, 2026-11-16 (commits below). Proof only: no emitted byte
+changed, files/vnode.lean and its invariant's files are as they
+were, and no statement tried was false of the program.
+THE PCS FIRST. X15's report is of 598 instructions; F4d made them
+698 and u1b changed four in kind. Pcs below 232 are the same; the
+walk's step went up by 35 and vfs_path_of by 100. The listed
+mutants, old number and pc to the number `python3
+tools/sim_mutate.py vnode --list` gives today: 454, 455 (pc 190,
+191) the same; 767, 806, 809 (331, 350, 351) are 836, 875, 878
+(366, 385, 386); 1071, 1110, 1113 (475, 494, 495) are 1265, 1304,
+1307 (575, 594, 595); 1018, 1019, 1020 (450, 451) are 1212, 1213,
+1214 (550, 551); 1200, 1208, 1227 (536, 539, 549) are 1394, 1402,
+1421 (636, 639, 649); 1278, 1280 (575) are 1472, 1474 (675); 1312,
+1313, 1314, 1316 (593, 594, 595) are 1506, 1507, 1508, 1510 (693,
+694, 695). One thing u1b changed under item 11: the crossing at
+367 and 576 is a choice now, not a load of a word never written,
+so "loops for good at m = NULL" is no longer what those mutants
+do; they call mount_up with no record.
+HOW. files/vnode_path.lean: `PathOK`, thirteen clauses of one
+CPU's locals by pc, a second record beside `Inv` (which is not
+edited: its family, vcount's and calls_vn's stand untouched). The
+clauses read no shared word, so a step's proof is the CPU's alone:
+model/Clause.lean's check, run by the kernel over the 698
+instructions, leaves 25 to argue (22 by one macro, 3 that
+`LocOK.dead` says are never reached); 105 s to build. On
+executions first: files/vnode_sim.py reads `PathOK` and `upRank`
+from the Lean text as it reads `LocOK`, and checks them, with
+mount_rooted and up_step, after every step (400000 steps of three
+CPUs held before any proof was written).
+THEOREMS (files/vnode_path.lean; of every state vnode.lean's
+program reaches from its initial state, any number of CPUs, any
+interleaving; no sorry, no axiom beyond propext, Quot.sound,
+Classical.choice; the _tso forms by vnode_tso, the program being
+store-free):
+- path_reach: `PathOK` holds of every CPU. Hypothesis: none.
+- Item 7. path_stops: at every instruction of vfs_path_of's loop
+  body (pcs 552 to 674, the step it calls among them) the vnode
+  stood on is not the caller's root: no parent of the root is
+  asked for. path_step_from: at the step's first instruction the
+  directory handed in is the vnode stood on, so not the root.
+  path_stops_tso. Hypothesis: none; no mount word is read.
+- Item 12, the answer. path_answer (and _tso): where vfs_path_of
+  returns (pc 696), with no context the answer is not zero; with
+  one, the answer is zero exactly where the loop ended standing
+  on the root. path_loop_zero: at the loop's test the answer is
+  zero. path_starts: it begins on the vnode asked about, the
+  hand's. path_next: after a pass it stands on `w`. path_w_kept
+  (of any state): no step from the step's return to there changes
+  `w`. Covered: the vnodes visited, their order, the stopping
+  point, zero or not. Trusted still, and files/INVARIANTS.md says
+  so: that the step asked for is ".." and its answer the parent
+  (the model's step takes any name and has no tree: "not past the
+  root" is that no step is taken from it); which error; every byte
+  (name_in, path_prepend, path_root, path_out, the length
+  returned).
+- Item 12, the mount. mount_rooted (and _tso): a record whose
+  `mlive` is not zero has a root, or some CPU is filling it
+  (`mfill`, with that record). mount_root_stored: at the one
+  store of a root word (pc 210, mroot_tab) the value is a vnode
+  and the record is one. Of mount_make, the boot's; a mount made
+  after boot is files/mtabd.lean's (covering_has_root there).
+- mount_up_record, mount_down_record: at the crossings (367, 576;
+  408, 617) `m` is not NULL. Not asked for; what the item 11
+  mutants do since u1b.
+- Item 11. `upRank`: what a CPU has left of the walk up once
+  mount_up (`x` = 0 after its answer) or mount_rooted_at (`m` = 0)
+  has answered NULL; UP_TAIL = 6. up_step, of any state and any
+  step: the CPU's own step lowers upRank by one, and from one it
+  is at the instruction after the loop (387, 596); up_other:
+  another CPU's step leaves it. up_ranked, up_bounded:
+  model/Progress.lean's `Ranked` and its bound, at most UP_TAIL
+  awaited steps while pending, the CPU itself awaited. Hypothesis
+  about the table: none, the tail reads no shared word.
+  NOT PROVED, and no hypothesis this module can state gives it:
+  the number of passes before the NULL. Each is one crossing the
+  table answered, and its put's compare-and-swap is retried when
+  another CPU moved the count; vnode.lean's readers are choices,
+  so the program as it is loops for as long as it is answered.
+  For a table that does not change during the step there is at
+  most one crossing (mtabd_thm's no_mount_on_root: a covered
+  vnode is no record's root), read, not joined to this program;
+  beside a changing table it is u1b's LEFT (a), not taken here.
+THE MUTANTS. `python3 tools/sim_mutate.py vnode --only
+454,455,836,875,878,1212,1213,1214,1265,1304,1307,1394,1402,1421,
+1472,1474,1506,1507,1508,1510`: 20 killed, 0 survived, each at its
+first seed but 1304 (its second). By clause: 454 PathOK.mkR, 455
+mkAns; 836, 878, 1265, 1307 upM; 875, 1304 up_step (upRank 3 to
+0); 1212, 1394, 1421 pRZ; 1213, 1474 pNe; 1214, 1472 pAns; 1402
+pRN; 1506, 1507, 1508 pNoCtx; 1510 pEnd. tools/sim_mutate.py: one
+line, so that a kill names a PathOK clause.
+Guarantees.lean: "Kernel entries terminate" cites up_bounded, its
+instance and what it does not cover (the passes) beside it.
+LEFT. (a) tools/sim_mutate_report.md's vnode section and its gaps
+7, 11 and 12 are as X15 wrote them: the rerun on 698 instructions
+is X16's, and with these checks in vnode_sim.py its counts will
+have these twenty killed and whatever else the new clauses catch;
+the vnode readings in tools/sim_mutate.py for them (V_PATHR and
+the gaps') are then stale. Not run here: the whole section is
+hours. (b) The passes of the walk up, above. (c) That vfs.c's
+vfs_path_of is `pathOf` and passes "..": read, as before. (d)
+mount_rooted is of mount_make; nothing joins it to mtabd's
+records. (e) The same statements of files/calls_vn.lean's program
+(sys_getcwd's use): joined_inv carries `Inv`, not `PathOK`; the
+clauses are of locals the join maps, so it is a port, not done.
 (X14, smaller model; taken, 2026-11-15; the owner's order of
 2026-11-14, "the
 dispatcher and calls_fd_tab by the build method": c21 did the
