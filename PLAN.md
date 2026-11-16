@@ -6439,6 +6439,7 @@ For m2: a process's tables cost its root and 6 frames for a small
 static program (22 pages mapped), one more a 2 MB span it maps in,
 and are all freed at its exit; before m3 a process also kept every
 table its lookups had made.
+(m4, smaller model; cut 2026-11-16 on m3's finding; taken, 2026-11-16)
 (m5, larger model; cut 2026-11-16 on n1f2's finding; taken, 2026-11-16)
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 (n1b, smaller model; taken, 2026-11-15)
