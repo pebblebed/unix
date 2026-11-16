@@ -21,6 +21,12 @@ if [ ! -d "$src" ]; then
 fi
 [ -x "$musl/bin/musl-clang" ] || { echo "no musl prefix at $musl: run tools/musl-build.sh"; exit 1; }
 cd "$src"
+# The network applets want the kernel's uapi headers beside musl's
+# (as test/sock/survey/survey.sh builds them): the host's, linked
+# into the source tree, outside this repository.
+mkdir -p kh
+for d in linux asm-generic; do ln -sfn "/usr/include/$d" "kh/$d"; done
+ln -sfn /usr/include/x86_64-linux-gnu/asm kh/asm
 make -s allnoconfig
 # Each option replaces its allnoconfig line (a duplicate appended
 # after "# CONFIG_X is not set" is ignored by oldconfig). The link is
@@ -103,8 +109,44 @@ for opt in \
     'CONFIG_MKDIR=y' \
     'CONFIG_KILL=y' \
     'CONFIG_SETSID=y' \
+    'CONFIG_DF=y' \
+    'CONFIG_CP=y' \
+    'CONFIG_MV=y' \
+    'CONFIG_RM=y' \
+    'CONFIG_RMDIR=y' \
+    'CONFIG_TOUCH=y' \
+    'CONFIG_LN=y' \
+    'CONFIG_CHMOD=y' \
+    'CONFIG_MKTEMP=y' \
+    'CONFIG_DD=y' \
+    'CONFIG_FEATURE_DD_IBS_OBS=y' \
+    'CONFIG_SED=y' \
+    'CONFIG_TAR=y' \
+    'CONFIG_FEATURE_TAR_CREATE=y' \
+    'CONFIG_VI=y' \
+    'CONFIG_FEATURE_IPV6=y' \
+    'CONFIG_VERBOSE_RESOLUTION_ERRORS=y' \
+    'CONFIG_IFCONFIG=y' \
+    'CONFIG_FEATURE_IFCONFIG_STATUS=y' \
+    'CONFIG_ROUTE=y' \
+    'CONFIG_IP=y' \
+    'CONFIG_FEATURE_IP_ADDRESS=y' \
+    'CONFIG_FEATURE_IP_LINK=y' \
+    'CONFIG_FEATURE_IP_ROUTE=y' \
+    'CONFIG_NETSTAT=y' \
+    'CONFIG_FEATURE_NETSTAT_WIDE=y' \
+    'CONFIG_NSLOOKUP=y' \
+    'CONFIG_FEATURE_NSLOOKUP_BIG=y' \
+    'CONFIG_PING=y' \
+    'CONFIG_FEATURE_FANCY_PING=y' \
+    'CONFIG_WGET=y' \
+    'CONFIG_FEATURE_WGET_TIMEOUT=y' \
+    'CONFIG_NC=y' \
+    'CONFIG_NC_SERVER=y' \
+    'CONFIG_NC_EXTRA=y' \
+    'CONFIG_TELNET=y' \
     'CONFIG_PIE=n' \
-    'CONFIG_EXTRA_CFLAGS="-fno-pie"' \
+    "CONFIG_EXTRA_CFLAGS=\"-fno-pie -isystem $src/kh\"" \
     'CONFIG_EXTRA_LDFLAGS="-no-pie"'
 do
     set_opt "$opt"

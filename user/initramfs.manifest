@@ -83,6 +83,28 @@ link bin/tee bin/busybox
 link bin/mkdir bin/busybox
 link bin/kill bin/busybox
 link bin/setsid bin/busybox
+link bin/df bin/busybox
+link bin/cp bin/busybox
+link bin/mv bin/busybox
+link bin/rm bin/busybox
+link bin/rmdir bin/busybox
+link bin/touch bin/busybox
+link bin/ln bin/busybox
+link bin/chmod bin/busybox
+link bin/mktemp bin/busybox
+link bin/dd bin/busybox
+link bin/sed bin/busybox
+link bin/tar bin/busybox
+link bin/vi bin/busybox
+link bin/ifconfig bin/busybox
+link bin/route bin/busybox
+link bin/ip bin/busybox
+link bin/netstat bin/busybox
+link bin/nslookup bin/busybox
+link bin/ping bin/busybox
+link bin/wget bin/busybox
+link bin/nc bin/busybox
+link bin/telnet bin/busybox
 dir  dev 755
 chr  dev/console 600 5 1
 chr  dev/tty 666 5 0
