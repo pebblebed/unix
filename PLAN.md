@@ -5994,6 +5994,72 @@ option made. A megabyte over overlay TCP each way would need netd
 to serve bulk, not done. Left: README.md's n1j and nebsvc lines
 still say writev is a frame an iovec (not this grain's to edit).
 (n1k2, smaller model; cut 2026-11-16 by n1k; taken, 2026-11-16)
+n1k2 done, 2026-11-16 (fbade90 and 87bb183, and the commit after
+them for this paragraph; its gate on the tree it was done on: make
+with no warning and 72 "matches" lines, the boot and differential
+tests PASS; after the rebase onto n1f, make NOCHECK=1, the boot test
+PASS and the differential test PASS, 23 programs, each on its first
+run once t_bigroexec had its own image, below). The cut's second
+choice: EXEC_MAX_PAGES 4096 to 8192 (proc/exec.c), trusted C, no Lean.
+Why not the first. Mapping a read-only segment's pages from the
+initramfs in place needs a file's data page-aligned in memory, and
+newc aligns it to four bytes (files/initramfs.c: data at
+pad4(header + name)); the module's own start is page-aligned, a
+file's data is not. And the archive's frames are in the frame table
+but no allocator's (owner 0, never released by boot_alloc, no share
+count), so a mapping's frame_drop would free an unowned frame and
+panic. Doing it would take: the image laid out again at boot (each
+executable's data copied once into page-aligned frames the
+filesystem owns, with a kernel reference never dropped, as the zero
+frame has: a page cache of the initramfs; or mkinitrd padding names
+with NULs so data lands on a page, which Linux's parser takes and
+ifs_mount would have to read by strnlen); exec_load.lean's file loop
+calling a new primitive exec_file_page beside exec_zero_page, its
+pcs renumbered; a trusted line that those frames are written by
+nothing while mapped, mprotect to writable making them
+copy-on-write (space_protect_user, as for the zero frame) and a
+kernel write through a user copy faulting to the copy. Cut as a
+grain, n1k3 (larger model: it touches files/ and tools/), with that.
+The value. 8192 is netd's 4382 file pages twice over (the judge is
+5129). It bounds what one exec holds of the frame pool before the
+old image goes, both alive until the switch. What bounds the copy:
+EXEC_MAX_PAGES page steps, each a frame_alloc, a lookup and a map,
+each its own section of the frame or the new space's lock, and a
+fill by the file's read under none; nothing held from one page to
+the next, preemptible throughout, so no section or masked stretch
+grows with it, only the execve's time (arch/x86_64/INVARIANTS.md,
+Constants). No theorem reads it: exec_load.lean is unchanged, its
+docstrings name the bound, not the value. Proved: nothing new, the
+loader's theorems as they were, checked again by make. Trusted:
+proc/exec.c's constant; its axiom line (arch/x86_64/INVARIANTS.md,
+"proc/exec.c": fewer than EXEC_MAX_PAGES frames) stands as written.
+The judge: user/t_bigro.c (5120 pages of .rodata the assembler
+writes, page p's words p, a magic and a value of p; sums the first,
+middle and last pages) exec'd by user/t_bigroexec.c, in test/diff,
+10 lines agreeing with the reference kernel. Before: "t: child exit
+112" and "t: execve failed, errno 12". It boots an image of its own,
+the gate's manifest and user/t_bigroexec.manifest, made by
+test/diff/run.sh for a program with such a file: in the shared image
+(7.6 to 28.8 MB) t_gohello under -m 128M ran out of frames and the
+kernel panicked, "panic: space_unmap_run: batch longer than
+SPACE_RUN_MAX". A finding for proc/sys.c (n1b's, outside this
+grain): map_zero_pages, on a frame_alloc failure after more than
+SPACE_RUN_MAX pages, undoes them with one space_unmap_run of all of
+them, which panics; it should unmap in runs of SPACE_RUN_MAX and
+answer ENOMEM.
+Memory, measured on a boot (-m 3G, init=/bin/t_bigmem, which counts
+free frames from user space by eager anonymous mmaps, n1b's; from
+t_bigroexec's image): free
+762960 pages before, 246848 with a hundred t_bigro running (every
+sum right), 5161 pages a process, 5129 of them the copied file
+pages; 762352 after they were killed (608 pages fewer than before,
+not looked into: caches the hundred grew, or a leak). In place, a
+process would take about 32.
+netd: build.sh's inlining-off default is gone (NETD_GCFLAGS, if
+set, passes -gcflags); built as Go builds it, 4382 file pages,
+test/netd/run.sh on this kernel: every check ok, PASS. The HACKING
+note and syscall/ABI.md's execve line say the value; doc/netd.md's
+paragraph on inlining off (n1k's) is stale, outside this grain.
 (n1b, smaller model; taken, 2026-11-15)
 n1b done, 2026-11-15 (5fd2cf4; its gate: make with no warning and
 every "matches" line, the boot and differential tests PASS, each on
