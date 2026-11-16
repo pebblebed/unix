@@ -8464,6 +8464,7 @@ e1 taken, 2026-11-16
 (q1, smaller model) n1i's owed: the virtqueue's x86-TSO theorem
 joined to the contract device's invariant; VIRTQ_SECTION_MAX a
 theorem.
+q1 taken, 2026-11-16
 (t1, smaller model) X12c's owed: the callout pass ends, and a due
 callout runs within two passes; X12a's (4), a cancel's wait ends.
 t1 taken, 2026-11-16
