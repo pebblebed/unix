@@ -10,7 +10,7 @@
 # Beside the machine it keeps what the proof keeps: each buffered store
 # tagged with the level that made it (a ghost), and a shadow machine in
 # which every agent has a buffer of its own (model/TSO.lean's, the one
-# concurrency/xcall_tso.lean and scheduler/wakelist_tso.lean are
+# concurrency/xcall_tso.lean and scheduler/wakebatch_tso.lean are
 # theorems of). The shadow takes the same steps; before a shared
 # read-modify-write it flushes the two levels' buffers in the order the
 # shared buffer holds them. After every step: the two memories are
@@ -19,9 +19,10 @@
 # simulation, and it holds as long as no load is forwarded across
 # levels, which is counted (`cross`) and must be zero.
 #
-# The clients (concurrency/xcall_tso_irq_sim.py,
-# scheduler/wakelist_tso_irq_sim.py) give the program, the discipline
-# and the checks of their theorems.
+# The clients (concurrency/xcall_tso_irq_sim.py and
+# xcall2_tso_irq_sim.py; until X12g also
+# scheduler/wakelist_tso_irq_sim.py, the whole-list drain's) give the
+# program, the discipline and the checks of their theorems.
 import re
 
 

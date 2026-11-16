@@ -195,7 +195,7 @@ What builds what
                                 thread_life.c (thread_exit, thread_reap);
                                 proves the proof-only life2.lean (a
                                 thread's making and its end in
-                                scheduler/whole2.lean's program, over
+                                scheduler/whole3.lean's program, over
                                 thread_alloc.lean's allocCap and
                                 freeCap; its listing, life2_at and
                                 the map from the 400-instruction
@@ -226,37 +226,43 @@ What builds what
                                 in its lake build line), emits+checks
                                 thread_alloc.c (the thread cache,
                                 thread_alloc, thread_free)
-      scheduler/Makefile        proves wakelist.lean and the proof-only
-                                wakelist_tso.lean, wakelist_irq.lean
-                                and wakelist_tso_irq.lean,
+      scheduler/Makefile        proves wakelist.lean (kept for its push
+                                and whole_defs.lean), wakebatch.lean
+                                (the wake list with the drain in
+                                batches, X12b) and the proof-only
+                                wakebatch_tso.lean, wakebatch_irq.lean
+                                and wakebatch_tso_irq.lean,
                                 runqueue2.lean with its proof modules
                                 (runqueue2_inv to runqueue2_tso),
                                 loop.lean with loop_tac, loop_w1..12
                                 and loop_step.lean, the
                                 proof-only 7b modules (loop_bound,
-                                fifo, whole_defs, whole2, whole2_j,
-                                whole2_w, whole2_r, whole2_thm),
-                                7e's (whole2_live), the loop under
-                                x86-TSO (loop_tso2), the tick's
-                                (loop_irq2), the root guarantee's
-                                (root_live2), the peers'
-                                (root_fair2), the reschedule
-                                interrupt's (loop_ipi2), the
-                                requeue beside the loop (whole2_jf,
-                                whole2_rf, whole2_df, whole2_qa,
-                                whole2_qp, whole2_qs, whole2_q) and
-                                its liveness (whole2_ql, whole2_qt,
-                                whole2_qv, whole2_qf, over
+                                fifo, whole_defs, whole3, whole3_j,
+                                whole3_w, whole3_r, whole3_thm),
+                                7e's (whole3_live), the passes a
+                                listed thread waits (whole3_pass),
+                                the loop under x86-TSO (loop_tso3,
+                                whole3_live_tso), the tick's
+                                (loop_irq3), the root guarantee's
+                                (root_live3), the peers'
+                                (root_fair3), the reschedule
+                                interrupt's (loop_ipi3), the
+                                requeue beside the loop (whole3_jf,
+                                whole3_rf, whole3_df, whole3_qa,
+                                whole3_qp, whole3_qs, whole3_q) and
+                                its liveness (whole3_ql, whole3_qt,
+                                whole3_qv, whole3_qf, over
                                 model/Actors.lean), and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3, sleepq_inv,
                                 and the proof-only sleepq_tso,
                                 sleepq_wakers and sleepq_kick, the
                                 kick's rounds), and what the cap on
-                                threads bounds (whole2_cap,
-                                wakelist_cap, sleepq_cap, over
+                                threads bounds (whole3_cap,
+                                wakebatch_cap, sleepq_cap, over
                                 threads/threads_max.lean),
-                                emits+checks wakelist.c, runqueue.c, loop.c
+                                emits+checks wakelist.c (by
+                                wakebatch_gen.lean), runqueue.c, loop.c
                                 (schedule and sched_finish) and sleepq.c;
                                 sched.c is trusted glue
       time/Makefile             proves handoff.lean, emits+checks handoff.c
@@ -1106,7 +1112,7 @@ and scheduler/runqueue2.lean. The recipe:
 10. Or, where the specification keeps state the real body lacks (a
    membership word for a FIFO) or one real step stands for several
    abstract ones, prove a forward simulation (model/Sim.lean;
-   scheduler/whole2_r.lean is the worked example). The relation is
+   scheduler/whole3_r.lean is the worked example). The relation is
    Refine.lean's equation of projections, a structural invariant of
    the real body's own words, and what the abstract program's own
    words say of them. Per real instruction: `stutter_rel` (no
@@ -1126,7 +1132,7 @@ and scheduler/runqueue2.lean. The recipe:
    packed in one conjunction, so give each equation of an invariant
    its own field.
 11. A bound on how long something takes (model/Progress.lean;
-   scheduler/whole2_live.lean is the worked example). The model has
+   scheduler/whole3_live.lean is the worked example). The model has
    no scheduler, so the bound is in steps of the CPU waited on:
    say who that is at every state (`Aw`: the CPU itself, or the
    one it spins behind, or the one whose store it polls for), and
@@ -1139,7 +1145,7 @@ and scheduler/runqueue2.lean. The recipe:
    with each wait ahead of it budgeted at its worst, plus the wait
    it is in; a wait behind several CPUs is a `cpuSum` compared term
    by term (`cpuSum_mono`, `cpuSum_lt`). Check the ranking on
-   executions first (scheduler/whole2_sim.py, `mu`): a wrong
+   executions first (scheduler/whole3_sim.py, `mu`): a wrong
    constant fails in seconds there and in minutes here. A step of
    the CPU itself is a `step_simp` per pc; a step of another is a
    frame, so classify what it can touch by a table. Three traps:
@@ -1186,7 +1192,7 @@ and scheduler/runqueue2.lean. The recipe:
    stub returns drained); the thread level's pcs entered by a
    locked instruction and masked, where its loads are if a stub may
    return with a store pending (`TQ`). concurrency/xcall_tso_irq.lean
-   is the first shape, scheduler/wakelist_tso_irq.lean the second;
+   is the first shape, scheduler/wakebatch_tso_irq.lean the second;
    each is a page. Assume nothing of the hardware at an interrupt:
    the machine drains nothing there, and a CPU that does has only
    runs the machine already has. Run model/tso_irq_sim.py's machine
@@ -1196,7 +1202,7 @@ and scheduler/runqueue2.lean. The recipe:
    thread's run ends), there is no second agent to schedule: the
    interrupt is a condition on a choice the program already has,
    with a clock beside the system (model/Pace.lean: `Pace`, `Paced`,
-   `PRanked`; scheduler/loop_irq2.lean is the worked example). Count
+   `PRanked`; scheduler/loop_irq3.lean is the worked example). Count
    the clock in the steps of the CPU waited on, as the bound is
    counted: a clock in the CPU's own steps does not see the steps of
    the holder it spins behind, and the waits then multiply the slice
@@ -1445,7 +1451,7 @@ window, of a word another CPU writes is neither, unless the reader
 waits out the one value it can read stale (the wake list's link under
 a pending state store, which reads PENDING until its pusher's store
 lands, and the drainer spins on PENDING): model/Wait.lean
-(`wait_view`), as scheduler/wakelist_tso.lean does. The module gives
+(`wait_view`), as scheduler/wakebatch_tso.lean does. The module gives
 the sites, the stale value, the spin relation `Sp` with its closure
 by cases on the spin's pcs (`Spin`), and a stable set that may grow
 as the awaited stores are made; the view is then SC-reachable up to
@@ -1463,7 +1469,7 @@ stale read the protocol
 does not wait out is still a port of its own. A program that switches
 contexts with stores pending (the scheduler loop): model/Switch.lean
 (`switch_view`), whose machine keeps the buffer with the CPU across a
-switch and puts the switch's save in it, as scheduler/loop_tso2.lean
+switch and puts the switch's save in it, as scheduler/loop_tso3.lean
 does. Beside model/Lag.lean's hypotheses the module gives the
 contexts a windowed switch may resume (`CStab`: none another CPU
 saves or prepares meanwhile) and where a switch resumes (`resume`),
@@ -1527,8 +1533,9 @@ cloud container, 2026-11-14; PLAN.md, X6, has the table with memory and
 .olean sizes): scheduler/loop_w1..12, 801 to 146; vm/space_step_a..f,
 969 to 88; vm/cow_step, 508 to 71; concurrency/turnstile2_step and
 _step2, 511 to 45; turnstile_step, 137 to 17, and turnstile.lean with
-its special steps, 85 to 23; scheduler/whole2_j and whole2_jf, 183 to
-70; page_alloc/frame, 104 to 26. An hour's work for the first five. A
+its special steps, 85 to 23; scheduler/whole2_j and whole2_jf (the
+second family's, deleted in X12g; their whole3 twins kept the cut), 183
+to 70; page_alloc/frame, 104 to 26. An hour's work for the first five. A
 variant that only adds the cut and keeps `(try intro hh) <;> simp only
 ... at *` after the split is half as good (loop_w9: 25 s against 14),
 since each goal still visits every surviving clause.
@@ -1580,9 +1587,10 @@ goes only to pcs in the class it came from), do not evaluate the
 instruction at each pc. Write the reason as a Bool of one instruction
 and its pc, prove once that an instruction which passes keeps the fact,
 and let the kernel run the check over the listing.
-scheduler/whole2_dw.lean is the worked example (two facts of each of 239
-instructions: 229 s as a `simp` an instruction, 4 s so, in a hundred
-lines, and its .olean 79 MB where it is now 1.3); threads/life2_inv.lean
+scheduler/whole3_dw.lean is the worked example (two facts of each of 249
+instructions; of its twin before it, whole2_dw over 239, deleted in
+X12g: 229 s as a `simp` an instruction, 4 s so, in a hundred lines,
+and its .olean 79 MB where it was then 1.3); threads/life2_inv.lean
 (`neutral2`), threads/life2_tok.lean and files/pipe_lock.lean are the
 earlier ones, over a whole invariant.
 
@@ -1608,7 +1616,8 @@ not assign (`exec_keeps`). `step_cpu` turns the step's CPU into
 `EX` the pcs argued by name, and `allPcs_get` to use it at a pc. Before
 proving it, `#eval` the pcs that fail (`(List.range N).filter fun p =>
 !(...)`): they are the list of cases to write, and the old proof's
-tactic for one pc usually still serves each (whole2_dw: 2 of 239).
+tactic for one pc usually still serves each (whole2_dw, whole3_dw's
+twin before it: 2 of 239).
 
 Which first. The cut costs an hour and needs nothing of the invariant;
 do it wherever a closer has the square. The table needs the invariant's
@@ -2248,7 +2257,7 @@ Lean
   the rest (runqueue2.lean, wakelist.lean). The honest end state is a
   contract the real body is proved to meet and a simulation theorem
   that links the two (PLAN.md item 7b; the loop's three calls have
-  it, scheduler/whole2_r.lean).
+  it, scheduler/whole3_r.lean).
 - A `call` body's locals are the callee's and are not declared in the
   caller's C; a result the caller reads (`next = sched_pick(q)`) must
   also be assigned by the caller's own text, or listed in the `Fn`'s
@@ -2993,7 +3002,7 @@ Lean
   link fails on their symbols ("undefined symbol: strstr"); the
   proofs it built stand, and the next make links.
 - A module that proves again, over a larger system, what a sibling
-  proves (whole2_ql.lean's second copy of whole2_live.lean's
+  proves (whole3_ql.lean's second copy of whole3_live.lean's
   ranking) is ported by a three-way merge, declaration by
   declaration: base the sibling's naive port, ours the sibling's
   repaired twin, theirs the module's naive port (`git merge-file`
@@ -3135,7 +3144,7 @@ Lean
   as of the CPU that runs it, keyed by the running thread; `own`
   carries the second back over the switch into the first.
   `Stable.own` is closed backwards, so the claim reaches to wherever
-  a window that holds the load can begin (in scheduler/whole2.lean's
+  a window that holds the load can begin (in scheduler/whole3.lean's
   program, the decision to switch or to keep on). The stand-in
   scheduler of hal/fpu_tso.lean hid this by writing its words with
   exchanges; the real loop does not (arch/x86_64/hal/fpu_loop_tso.lean,

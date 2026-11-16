@@ -1,6 +1,7 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
-# (The third family's twin of scheduler/loop_tso_sim.py: the loop with
-# the wake list's drain in batches, scheduler/whole3.lean; PLAN.md,
+# (The third family's twin of scheduler/loop_tso_sim.py, deleted
+# in X12g: the loop with the wake list's drain in batches,
+# scheduler/whole3.lean; PLAN.md,
 # X12b. The pcs are that program's.)
 # The scheduler loop under x86-TSO on executions (scheduler/loop_tso3.lean;
 # HACKING.md: check a statement on executions before proving it). The

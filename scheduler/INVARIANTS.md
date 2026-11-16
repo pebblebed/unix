@@ -554,8 +554,10 @@ whole-list drain's, whose modules are gone):
     and the pass's entry lowers, `passes_step`): the passes a
     remainder found at the push can take, the pass that takes the
     list, and the passes its chain then needs. A thread woken alone
-    waits one pass. BATCH is the program's batch, 2: the count is of
-    the program, and the kernel's with DRAIN_BATCH for BATCH is read;
+    waits one pass. BATCH is the program's batch, 2, and the
+    kernel's DRAIN_BATCH is 16: PASSES_MAX is proved with 2, and with
+    16 in its place it is read, not proved (PLAN.md, X12b, "What is
+    left" (4));
   and a pass comes: while a CPU has a thread on its list or as its
     remainder, its reschedule clock is running or it is inside its
     drain, the drain's own call a start of the clock (loop_ipi3.lean,

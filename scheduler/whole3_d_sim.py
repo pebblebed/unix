@@ -1,6 +1,7 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
-# (The third family's twin of scheduler/whole2_d_sim.py: the loop with
-# the wake list's drain in batches, scheduler/whole3.lean; PLAN.md,
+# (The third family's twin of scheduler/whole2_d_sim.py, deleted
+# in X12g: the loop with the wake list's drain in batches,
+# scheduler/whole3.lean; PLAN.md,
 # X12b. The pcs are that program's.)
 # What the loop's program says of the run queue's new words, on
 # executions (scheduler/whole3_d.lean's invariant `JD`, to be proved;

@@ -88,7 +88,7 @@ RUNNING; a RUNNING worker has one owner; a thread whose wake is in
 flight is WAKING; a worker on a run queue is RUNNABLE or in a window
 that makes it WAKING or RUNNING. (scheduler/loop_step.lean,
 `inv_reach`; of the program with the real queues and wake lists,
-scheduler/whole2_thm.lean, where a thread on a wake list is WAKING:
+scheduler/whole3_thm.lean, where a thread on a wake list is WAKING:
 `listed_waking`)
 
 A waker names an enrolled thread, and takes it. This is the wakers'
@@ -143,7 +143,7 @@ interrupt thread is not in it. The eight:
 
 Three of the eight are trusted C, and so is the glue. The wake list
 is not a ninth: a thread on it is WAKING, the compare-and-swap made
-(scheduler/whole2_thm.lean, `listed_waking`). wait4, poll, pipes, the
+(scheduler/whole3_thm.lean, `listed_waking`). wait4, poll, pipes, the
 terminal, futexes and signals sleep and wake through the sleep queue.
 The reaper and the adaptive lock's spin load a state word and wake
 nothing; the second reads the word of an owner that may have exited,
@@ -193,7 +193,7 @@ one CPU is there (`recycle_published`); it is on neither the zombie
 list nor the reaper's (`recycle_unlisted`), so it is freed once; and
 from thread_exit's mark to that point it is RUNNING and owned or
 BLOCKED, never RUNNABLE and never WAKING (`zombie_states`). BLOCKED
-is also "on no wake list" (whole2_thm.lean, `listed_waking`). Its
+is also "on no wake list" (whole3_thm.lean, `listed_waking`). Its
 token is its own from its mark to thread_free (`exit_holds_token`,
 `recycle_unnamed`): it is enrolled nowhere and in no waker's hand,
 and two wakers never hold one thread (`hand_exclusive`). That it is
@@ -203,7 +203,7 @@ program; thread_free panics on a turnstile in use.
 
 The same of the scheduler's real program with a thread's making and
 its end in it, and no discipline assumed of the run (life2_thm.lean,
-of life2.lean's program: scheduler/whole2.lean's loop, the real run
+of life2.lean's program: scheduler/whole3.lean's loop, the real run
 queues and wake lists, with thread_alloc from the cache, a new
 thread's first act, thread_exit, the reaper's pass with thread_free
 and a waker; every theorem of `Reach prog (init n)`, n ≤ 4 CPUs, 8

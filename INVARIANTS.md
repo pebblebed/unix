@@ -199,8 +199,11 @@ Threads are conserved. Every thread that exists is in exactly one of:
 running on exactly one CPU, runnable on exactly one run queue, waking
 on exactly one CPU's wake list, or blocked in exactly one named wait
 state. A thread is never in two of these at once, and never in none of
-them. Waking is the brief state between a stub's wake and the target
-CPU's scheduler draining its wake list; see concurrency/INVARIANTS.md.
+them. Waking is the state between a stub's wake and the pass of the
+target CPU's scheduler whose drain makes the thread runnable; the
+drain is in batches, so that may be a later pass than the next (a
+thread left over waits on its CPU's remainder, a wake list only that
+CPU's drain touches); see concurrency/INVARIANTS.md.
 
 No lost wakeups. If a thread blocks waiting for a condition, and the
 condition is later made true, the thread becomes runnable. The

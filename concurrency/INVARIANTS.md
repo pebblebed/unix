@@ -398,19 +398,27 @@ Condition variable: a wait queue paired, at every use, with one
 adaptive lock. Waiting releases the lock and blocks atomically with
 respect to signalers holding that lock.
 
-Wake list: a per-CPU, push-only, drain-all list of threads, intrusive
-through a link word in the thread. The only structure a stub writes.
-Pushing is one atomic exchange on the head, bracketed by two plain
-stores to the pushed thread's link: PENDING before the exchange, the
-old head after it. Draining is one atomic exchange by the owning
-CPU's scheduler, which then walks the private chain it received,
-waiting on any link that still reads PENDING. That wait is for one
-store by one CPU (scheduler/wakelist.lean, pending_has_linker; under
-x86-TSO for that store and its flush from the CPU's buffer,
-wakelist_tso.lean, spin_waits_tso), so a
-push is made only from a stub or with preemption disabled. A thread
-on a wake list is in the "waking" state of the root conservation
-guarantee.
+Wake list: a per-CPU, push-only list of threads, intrusive through a
+link word in the thread, drained by its CPU in batches. The only
+structure a stub writes. Pushing is one atomic exchange on the head,
+bracketed by two plain stores to the pushed thread's link: PENDING
+before the exchange, the old head after it. Draining is the owning
+CPU's scheduler's, masked, once a pass (scheduler/wakebatch.lean,
+emitted as wakelist.c; PLAN.md, X12b): an atomic exchange takes the
+remainder the CPU's last pass left (ccb.wake_rest), or, when there
+is none, a second takes the whole list; the drain walks at most
+DRAIN_BATCH threads of the private chain it received, waiting on any
+link that still reads PENDING, stores the chain's rest as the
+remainder by a third exchange, and asks for another pass
+(wakelist_rearm, the reschedule interrupt to its own CPU) when it
+left a remainder or began with one. A remainder is a wake list that
+only its CPU's drain reads or writes. The wait on a link is for one
+store by one CPU (scheduler/wakebatch.lean, pending_has_linker;
+under x86-TSO for that store and its flush from the CPU's buffer,
+wakebatch_tso.lean, spin_waits_tso), so a push is made only from a
+stub or with preemption disabled. A thread on a wake list, a
+remainder or a drainer's chain is in the "waking" state of the root
+conservation guarantee.
 
 Pending flag: a word, written by a stub and read by its interrupt
 thread, that records that an interrupt has arrived and has not yet
@@ -429,9 +437,10 @@ target's cross-call stub (or by the target itself while it waits on a
 cross-call of its own) with an atomic exchange. A request carries one
 link per CPU, so the same request is on every target's mailbox at
 once; the push and the drain are the wake list's protocol over the
-target's link, with interrupts masked from the push's exchange to its
-link's store, and a waiting initiator's drain masked from its exchange
-to the end of the chain it took (concurrency/xcall2.lean, emitted as
+target's link (its drain the whole chain, with no batch), with
+interrupts masked from the push's exchange to its link's store, and
+a waiting initiator's drain masked from its exchange to the end of
+the chain it took (concurrency/xcall2.lean, emitted as
 xcall.c).
 
 Cross-call handler: one of the functions enumerated in
@@ -479,8 +488,9 @@ The HAL runs every stub with interrupts masked, on the interrupted
 context, and honours need-resched on return. (arch/INVARIANTS.md)
 
 The scheduler provides a stub wake that is safe to call from interrupt
-context, dispatches on effective priority, and drains the wake list on
-every entry. (scheduler/INVARIANTS.md)
+context, dispatches on effective priority, and drains a batch of its
+wake list on every entry, asking for another entry while threads are
+left. (scheduler/INVARIANTS.md, "Wake lists are drained")
 
 The HAL can send an IPI to one CPU, to a set, or to all but the
 sender, on each of the reschedule, cross-call and stop vectors, within
@@ -856,20 +866,38 @@ sleep-queue lock ("No lost wakeups"); a stub cannot take that lock,
 so a stub wakes only pinned interrupt threads, by this protocol.
 
 Wake lists lose nothing. Every push onto a wake list is observed by
-exactly one subsequent drain, and a thread is on at most one wake list.
-Proved in scheduler/wakelist.lean over the exchange protocol above:
-the lists and the drainers' private chains are duplicate-free and
-pairwise disjoint, a thread is WAKING exactly while it is being
-pushed or is on one of them, and the drain's RUNNABLE store is to the
-head of the drainer's own chain. Under x86-TSO (wakelist_tso.lean, by
+exactly one subsequent drain, which makes the thread RUNNABLE in that
+pass or leaves it on its CPU's remainder for a later one, and a
+thread is on at most one wake list, remainder or drainer's chain.
+Proved in scheduler/wakebatch.lean over the exchange protocol above,
+for any number of CPUs: the lists, the remainders and the drainers'
+private chains are duplicate-free and pairwise disjoint
+(chains_separate), a thread is WAKING exactly while it is being
+pushed or is on one of them (waking_in_flight), the store that leaves
+a remainder is to an empty word (rest_empty), and the drain's
+RUNNABLE store is to the head of the drainer's own chain
+(drain_pops_head). Under x86-TSO (wakebatch_tso.lean, by
 model/Wait.lean) the same holds of the state with the store buffers
 drained: the drainer loads a link with its RUNNABLE stores still
 buffered, and what it can read stale is PENDING, on which it spins.
 And of the machine with one buffer a CPU, a stub's stores and the
-interrupted code's in it together (wakelist_tso_irq.lean, by
+interrupted code's in it together (wakebatch_tso_irq.lean, by
 model/TSOIrq.lean): a stub returns with its link's store pending, and
 no load meets it, because a stub loads nothing and the drain, the
-only code that loads, begins with a locked exchange and runs masked.
+only code that loads, begins with a locked exchange and runs masked
+(drainer_alone). Not this guarantee: that a thread left on a
+remainder is made RUNNABLE, within PASSES_MAX passes of its CPU, and
+that those passes come; that is scheduler/INVARIANTS.md's "Wake lists
+are drained" (whole3_pass.lean, unlisted_runnable, passes_bounded;
+loop_ipi3.lean, listed_enter_bounded). PASSES_MAX is proved of the
+model's batch of 2; the kernel's DRAIN_BATCH is 16, and the count
+with 16 is read, not proved. Relies: the drain runs only in
+schedule, on its own CPU, masked (scheduler/INVARIANTS.md, "Wake
+lists are drained"); ccb.wake_rest is read and written by that
+drain alone, and wakelist_rearm is the reschedule interrupt to this
+CPU (arch/x86_64/INVARIANTS.md, "The wake list's drain in
+batches"); a stub never drains (scheduler/INVARIANTS.md, "Stub wake
+is safe and bounded").
 
 Cross-calls (the Solaris discipline). The initiator pushes the request
 onto each target's mailbox, sends each target the cross-call IPI,

@@ -2,7 +2,8 @@
 # The scheduler loop with the wake list's drain in batches, on
 # executions (scheduler/whole3.lean; PLAN.md, X12b; HACKING.md, traps:
 # check an invariant on executions before proving it).
-# scheduler/whole2_sim.py's harness on the third family's program,
+# scheduler/whole2_sim.py's harness (deleted in X12g with the second
+# family; in git before it) on the third family's program,
 # its pcs moved by scheduler/whole3_renum.py's map: the program is
 # read from whole3.lean's progL literal and run by model/Sem.lean's
 # semantics, transliterated, contexts and switches included. Checked

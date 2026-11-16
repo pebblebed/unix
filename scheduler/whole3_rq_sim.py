@@ -1,6 +1,7 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
-# (The third family's twin of scheduler/whole2_rq_sim.py: the loop with
-# the wake list's drain in batches, scheduler/whole3.lean; PLAN.md,
+# (The third family's twin of scheduler/whole2_rq_sim.py, deleted
+# in X12g: the loop with the wake list's drain in batches,
+# scheduler/whole3.lean; PLAN.md,
 # X12b. The pcs are that program's, the pass's ranking
 # whole3_sim.py's, a pass's entry the remainder's exchange at 70.)
 # A requeue beside the loop, on executions (PLAN.md, "Lending", (d);

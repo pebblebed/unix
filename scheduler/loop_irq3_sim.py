@@ -1,6 +1,7 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
-# (The third family's twin of scheduler/loop_irq2_sim.py: the loop with
-# the wake list's drain in batches, scheduler/whole3.lean; PLAN.md,
+# (The third family's twin of scheduler/loop_irq2_sim.py, deleted
+# in X12g: the loop with the wake list's drain in batches,
+# scheduler/whole3.lean; PLAN.md,
 # X12b. A pass's entry is the remainder's exchange at 70. The
 # reschedule interrupt's clock is started by a push and by the drain's
 # own call for another pass (`wakelist_rearm`, 116), and stopped by the

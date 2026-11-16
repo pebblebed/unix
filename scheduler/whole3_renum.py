@@ -25,6 +25,11 @@ by 5; 107 is 113; 108..239 move by 10 (239, the program's end, is
 where a module means the entry by its 70, that is kept (`ENTRY70`) or
 restored by hand.
 
+The second family's modules and simulators were deleted in X12g,
+once the kernel's drain was the third's; `port` reads a source, so
+take one from git before X12g (git show ec2d762:scheduler/whole2_w.lean
+> /tmp/whole2_w.lean). `map` reads nothing and still runs.
+
 Run from the repository root:
 
     python3 scheduler/whole3_renum.py map           # the map

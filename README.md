@@ -206,7 +206,7 @@ Map of the source tree:
                          the mark's clear prevents
           fpu_loop.lean  the lazy program's statements in the
                          scheduler's own
-                         program (scheduler/whole2.lean's loop) in
+                         program (scheduler/whole3.lean's loop) in
                          place of the stand-in scheduler: the loop's
                          theorems hold beneath them, ccb.current is
                          the running thread, and the specification
@@ -546,7 +546,7 @@ Map of the source tree:
                          program)
       life2.lean         a thread's making and its end in the
                          scheduler's real program (proof-only):
-                         scheduler/whole2.lean's loop with creation
+                         scheduler/whole3.lean's loop with creation
                          from the cache, the first act, the exit, the
                          reaper's pass and a waker that takes what it
                          wakes; rel_reach, the loop's theorems hold
@@ -594,8 +594,8 @@ Map of the source tree:
                          thread_alloc_sim.py checks the invariants on
                          random interleavings, the cap small
       thread_alloc_cap.lean is listed above; what the cap bounds
-                         elsewhere is scheduler/whole2_cap.lean and
-                         wakelist_cap.lean (a wake list, a drainer's
+                         elsewhere is scheduler/whole3_cap.lean and
+                         wakebatch_cap.lean (a wake list, a drainer's
                          chain), scheduler/sleepq_cap.lean (a sleep
                          queue; a kick's rounds, KICK_ROUNDS_MAX, are
                          scheduler/sleepq_kick.lean's theorem) and
@@ -611,11 +611,10 @@ Map of the source tree:
                          left, exit_losses (thread_exit's push loses its
                          compare-and-swap at most EXIT_LOSSES_MAX times;
                          X12d, not started), and the bound's largest
-                         term is the pass's drain, which grows with
-                         THREADS_MAX; hal/intr_off_max_batch.lean is the
-                         bound with the batched drain of
-                         scheduler/wakebatch.lean, of a program the
-                         kernel does not run yet
+                         term is the pass, its drain a batch of
+                         DRAIN_BATCH (scheduler/wakebatch.lean, the
+                         kernel's since X12b); THREADS_MAX is in no
+                         term
       threads_max.lean   THREADS_MAX, the kernel-wide cap on live
                          threads, and CALLOUTS_MAX; the counting
                          lemma the theorems that cite them share
@@ -655,90 +654,97 @@ Map of the source tree:
                          the wake list's drain and push in the
                          loop's namespace, replacing the bodies of
                          a statement's calls
-      whole2.lean        PLAN's 7b, the real program: the loop with
+      whole3.lean        PLAN's 7b, the real program: the loop with
                          runqueue2.lean's pick and enqueue (lists
                          doubly linked, qof and qlv) and
-                         wakelist.lean's push and drain in its
-                         calls; whole2_sim.py runs it on random
+                         wakebatch.lean's push and drain in its
+                         calls; the drain in batches (X12b): a pass
+                         takes the remainder the last pass left, or
+                         the list, makes at most DRAIN_BATCH of it
+                         runnable, keeps the rest and asks for
+                         another pass by the reschedule interrupt;
+                         whole3_sim.py runs it on random
                          interleavings beside loop.lean's abstract
                          program and checks the relation after
-                         every step. (The "2": until 2026-11-12 a
-                         first family stood beside this one, over a
-                         singly linked run queue; the module keeps
-                         the table of that program's pcs as a
-                         record)
-      whole2_j.lean      the queue invariant over it: FIFOs, the
+                         every step. (The "3": until 2026-11-16 a
+                         second family, whole2*.lean, stood beside
+                         it with the whole list drained in one
+                         pass, and before 2026-11-12 a first, over a
+                         singly linked run queue; whole3_renum.py
+                         is the map from the second's pcs, which
+                         every module below was ported by)
+      whole3_j.lean      the queue invariant over it: FIFOs, the
                          core lock's tickets, each CPU's locals in
                          an enqueue or a pick; kept by every step
                          given callers that enqueue only what is on
                          no queue. Of the heads, tails and forward
                          links; what qprev, qof and qlv say of
-                         this program is whole2_d.lean's (jd_reach)
-      whole2_jf.lean     whole2_j's invariant and step theorem
+                         this program is whole3_d.lean's (jd_reach)
+      whole3_jf.lean     whole3_j's invariant and step theorem
                          beside a second source of excuses and
                          lock tickets (a requeue, a second
-                         program); whole2_j's is the instance with
+                         program); whole3_j's is the instance with
                          none
-      whole2_rf.lean     whole2_r's relation and step theorem
+      whole3_rf.lean     whole3_r's relation and step theorem
                          beside that source (rel_stepF): a thread
                          the source has off its list in mid-move
                          keeps its abstract membership word, and is
                          on no FIFO, popped by nobody, on no wake
-                         list; whole2_r's is the instance with none
-      whole2_df.lean     whole2_d's list facts and step theorem
+                         list; whole3_r's is the instance with none
+      whole3_df.lean     whole3_d's list facts and step theorem
                          beside a source's excuses (JDF_step)
-      whole2_qa.lean     sched_requeue beside the loop as one
+      whole3_qa.lean     sched_requeue beside the loop as one
                          system: the loop's CPUs and any number
                          of callers of the requeue on one store
                          (Joint, JReach), and its invariant (QI)
-      whole2_qp.lean     a step of the loop's program keeps it:
+      whole3_qp.lean     a step of the loop's program keeps it:
                          what each instruction writes of the list
                          words, and that it leaves standing what
                          a requeue knows
-      whole2_qs.lean     a step of a requeue keeps it, each of
+      whole3_qs.lean     a step of a requeue keeps it, each of
                          its fifty-six instructions; no step of
                          loop.lean's program
-      whole2_q.lean      whole2_thm's twelve theorems and
+      whole3_q.lean      whole3_thm's twelve theorems and
                          runqueue2_thm's requeue_moves of every
                          state the joined system reaches
-      whole2_ql.lean     whole2_live's bounds of the joined
+      whole3_ql.lean     whole3_live's bounds of the joined
                          system: an agent's tenure of a queue's
                          lock counted in a CPU's wait, so the
                          constants stand with n + m for n; a step
                          is a CPU's or an agent's (jstep), and who
                          is waited on may be an agent (AwJ)
-      whole2_qt.lean     loop_irq2's tick of it: the clock counts
+      whole3_qt.lean     loop_irq3's tick of it: the clock counts
                          the steps of whoever a CPU waits on
-      whole2_qv.lean     root_live2's root guarantee of it
-      whole2_qf.lean     starvation freedom among peers under
+      whole3_qv.lean     root_live3's root guarantee of it
+      whole3_qf.lean     starvation freedom among peers under
                          requeues: a requeue's step leaves a FIFO
                          as it was, adds at its tail or takes its
                          own thread out (fifo_agent), and
-                         root_fair2's bound (peers_bounded)
-      whole2_d.lean      what qprev, qof and qlv say of it, in
+                         root_fair3's bound (peers_bounded)
+      whole3_d.lean      what qprev, qof and qlv say of it, in
                          every reachable state (jd_reach): the
                          mirror, a listed thread names its list, a
                          thread that names a list is on it, up to
                          the excuses of dlist.lean as this
-                         program's roles; whole2_dw.lean the two
+                         program's roles; whole3_dw.lean the two
                          facts of every instruction it needs, by
-                         evaluation; whole2_d_sim.py checks the
+                         evaluation; whole3_d_sim.py checks the
                          clauses after every step
-      whole2_w.lean      the wake-list invariant over it: each
-                         CPU's list and each drainer's chain;
-                         kept by every step given callers that
-                         push only what is on no list
-      whole2_r.lean      the simulation: every state of it is
+      whole3_w.lean      the wake-list invariant over it: each
+                         CPU's list, its remainder and each
+                         drainer's chain; kept by every step given
+                         callers that push only what is on no list
+      whole3_r.lean      the simulation: every state of it is
                          related to a state of loop.lean's program
                          (rel_reach); a wake to another CPU is an
                          arrival there
-      whole2_thm.lean    loop.lean's five theorems of it, and
+      whole3_thm.lean    loop.lean's five theorems of it, and
                          that a RUNNABLE worker is on a FIFO or
                          popped, a queued thread RUNNABLE or being
                          inserted, a WAKING worker held by its
                          waker, a list or a drainer, a listed
                          thread WAKING
-      loop_tso2.lean     the same program under x86-TSO:
+      loop_tso3.lean     the same program under x86-TSO:
                          model/Switch.lean applied (the switch with
                          five stores to the CPU's control block
                          pending, loaded back by the resumed
@@ -747,23 +753,34 @@ Map of the source tree:
                          save is in another CPU's buffer, and a
                          thread with its save pending RUNNING in
                          memory, so BLOCKED is published behind the
-                         save; loop_tso_sim.py runs the machine
+                         save; loop_tso3_sim.py runs the machine
                          beside the lagging SC state and checks the
                          hypotheses on executions
-      whole2_live_tso.lean 7e's bounds on that machine
+      whole3_live_tso.lean 7e's bounds on that machine
                          (model/SwitchRun.lean): the lagging run is
                          an SC run of the CPUs that moved, so the
                          rankings bound it; and a machine that keeps
                          executing and flushing leaves schedule
                          within 2 * Fq * SCHED_MAX events
-      whole2_live.lean   PLAN's 7e, its bounds: a pass through
+      whole3_live.lean   PLAN's 7e, its bounds: a pass through
                          schedule, the drain and a ticket's tenure
                          (53 steps to those behind it, CORE) each
                          take a bounded number of steps of the
                          CPUs waited on (schedule_bounded,
                          drain_bounded, tenure_bounded); under a
-                         scheduler, of all steps (schedule_fair)
-      loop_irq2.lean     what brings a CPU to schedule: the tick as
+                         scheduler, of all steps (schedule_fair).
+                         SCHED_MAX and DRAIN_MAX are in DRAIN_BATCH
+                         and n, THREADS_MAX in neither
+      whole3_pass.lean   how many passes a listed thread waits: it
+                         leaves the list, the remainder and the
+                         drainer's chain only RUNNABLE on a run
+                         queue (unlisted_runnable), and while listed
+                         its CPU enters at most PASSES_MAX passes
+                         (passes_bounded). PASSES_MAX is counted with
+                         the program's batch of two, not the
+                         kernel's DRAIN_BATCH of sixteen (PLAN.md,
+                         X12b, "What is left" (4))
+      loop_irq3.lean     what brings a CPU to schedule: the tick as
                          a discipline on the loop's schedules (a
                          clock per CPU, and the choice that keeps a
                          CPU at its thread's work forced once the
@@ -771,9 +788,9 @@ Map of the source tree:
                          within the rest of a pass, the slice and
                          one arrival (enter_bounded), and without
                          the discipline never (lax_runs_on);
-                         loop_irq2_sim.py checks the ranking, and
+                         loop_irq3_sim.py checks the ranking, and
                          the root guarantee's, on executions
-      root_live2.lean    the root liveness guarantee: on those
+      root_live3.lean    the root liveness guarantee: on those
                          schedules, with an online count of at
                          least 1, a run queue is not left with a
                          thread on it, its CPU claiming none, for
@@ -783,37 +800,23 @@ Map of the source tree:
                          thread claimed is RUNNING and the head of
                          its queue's best level (claimed_running,
                          pick_best)
-      root_fair2.lean    starvation freedom among peers: a step
+      root_fair3.lean    starvation freedom among peers: a step
                          pops a FIFO's head or leaves it, or adds
                          at its tail (fifo_step); a thread with p
                          ahead of it and nothing outranking its
                          level is taken within p + 2 rounds of the
                          root guarantee (peers_bounded)
-      loop_ipi2.lean     the reschedule interrupt as a second
-                         discipline: a clock a push onto a CPU's
-                         wake list starts and its drain stops; a
-                         CPU with a thread on its list is at its
-                         drain within the rest of a pass, the
-                         interrupt's delivery and one arrival
-                         (listed_enter_bounded)
-      whole3*.lean       the third family, proof-only: a proved twin not
-                         yet in the kernel (X12b, checkpoint 1). The
-                         pass's drain takes at most DRAIN_BATCH threads,
-                         leaves the rest as the CPU's remainder and asks
-                         for another pass by the reschedule interrupt;
-                         wakebatch.lean is the wake list's program with
-                         that drain (wakebatch_cap, _irq;
-                         wakebatch_gen.lean the printer for the switch),
-                         whole3.lean the loop with it, whole3_r.lean its
-                         refinement of loop.lean's program,
-                         whole3_live.lean SCHED_MAX and DRAIN_MAX
-                         without THREADS_MAX, and the second family's
-                         twins ported (loop_tso3, loop_irq3, loop_ipi3,
-                         root_live3, root_fair3, whole3_d, _q and the
-                         rest); whole3_sim.py and the others check it on
-                         executions. Owed before wakelist.c is printed
-                         from it: the remaining twins, the wake list's
-                         x86-TSO form, the liveness in passes
+      loop_ipi3.lean     the reschedule interrupt as a second
+                         discipline: a clock that a push onto a
+                         CPU's wake list starts, and the CPU's own
+                         call for another pass (wakelist_rearm,
+                         when its drain leaves or finds a
+                         remainder), and that the exchange at its
+                         pass's entry stops; a CPU with a thread on
+                         its list or remainder, and not inside its
+                         drain, is at its drain within the rest of
+                         a pass, the interrupt's delivery and one
+                         arrival (listed_enter_bounded)
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h
@@ -853,23 +856,35 @@ Map of the source tree:
                          time/callout_thm.lean's cancel_sync gives by
                          reading; the two programs are not joined);
                          sleepq_kick_sim.py checks the ranking
-      wakelist.lean, runqueue2.lean  proved; emit wakelist.c, runqueue.c
-      wakelist.lean      per-CPU wake list: exchange push, drain-all;
-                         proofs that a thread is on at most one list
-                         and every push is drained once; printer
-      wakelist_tso.lean  the same under x86-TSO: model/Wait.lean
+      wakebatch.lean, runqueue2.lean  proved; emit wakelist.c,
+                         runqueue.c
+      wakebatch.lean     per-CPU wake list (X12b): exchange push, the
+                         drain in batches of DRAIN_BATCH, the rest
+                         kept as the CPU's remainder and another
+                         pass asked for (wakelist_rearm); proofs
+                         that a thread is on at most one list,
+                         remainder or chain and every push is
+                         drained once; wakebatch_gen.lean prints
+                         wakelist.c
+      wakebatch_tso.lean the same under x86-TSO: model/Wait.lean
                          applied, the stable words the written links
                          of a drainer's private chain, the stale
                          value PENDING
-      wakelist_irq.lean  the same program under interrupts: a stub
+      wakebatch_irq.lean the same program under interrupts: a stub
                          never drains, and a drainer waits on a
                          linker that can step or on one bounded stub
-      wakelist_tso_irq.lean both at once: the stub on its CPU's own
+      wakebatch_tso_irq.lean both at once: the stub on its CPU's own
                          store buffer (model/TSOIrq.lean), where it
-                         returns with its link's store pending;
-                         wakelist_tso_irq_sim.py runs it
-      wakelist.c         generated (wakelist_gen.lean); wakelist.h,
-                         wakelist_prims.h
+                         returns with its link's store pending
+      wakebatch_cap.lean THREADS_MAX bounds a list and a chain
+      wakelist.lean      the whole-list drain's program and proofs,
+                         kept for its push, which wakebatch.lean's is
+                         instruction for instruction, and because
+                         whole_defs.lean builds the loop's calls
+                         from it; no C is printed from it
+      wakelist.c         generated (wakebatch_gen.lean); wakelist.h
+                         (DRAIN_BATCH), wakelist_prims.h
+                         (wakelist_rearm)
       runqueue.c         generated (runqueue_gen.lean); runqueue.h,
                          runqueue_prims.h
       runqueue2.lean     per-CPU lists per priority under the core
@@ -1854,14 +1869,13 @@ Models that emit nothing. concurrency/lendlock.lean, the adaptive lock
 with priority lending: turnstile.c was printed from it on 2026-11-15 and
 printed again from turnstile.lean's proved FIFO the same day, by the
 owner's ruling (G8r), so the kernel's lock does not lend.
-scheduler/whole3.lean and wakebatch.lean, the batched drain: a proved
-twin, the kernel's drain unchanged. vm/space_evict.lean, the eviction's
-protocol as a model, not the C.
+vm/space_evict.lean, the eviction's protocol as a model, not the C.
 
 Interrupt latency. INTR_OFF_MAX's chain theorem
 (arch/x86_64/hal/intr_off_max.lean) has one hypothesis left,
-exit_losses; the figure at four CPUs is 260 915 model steps
-(`intr_off_max_4`), its largest term the pass's drain, in THREADS_MAX.
+exit_losses; the figure at four CPUs is 6 924 model steps
+(`intr_off_max_4`), its largest term the pass (5 754, `pass_max_4`),
+whose drain is a batch of DRAIN_BATCH = 16: no term has THREADS_MAX.
 
 Known gaps, in progress as of 2026-11-16 in other sessions: the walk's
 arrival theorem restated for links (F4e: walk_arrives and walk_names are

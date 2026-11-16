@@ -2140,9 +2140,12 @@ establishes is taken as an axiom by everything that runs after it.
     a word of the CPU's own block that nothing but the emitted
     wakelist_drain on that CPU reads or writes, THREAD_NONE at boot.
     DRAIN_BATCH in scheduler/wakelist.h is the number
-    scheduler/wakebatch.lean's symbol of that name has (16); the
-    program's batch is 2 (whole3_live.lean, `batch_le`), so the
-    count of passes (whole3_pass.lean) is of the program's.
+    scheduler/wakebatch.lean's symbol of that name has (16). The
+    bounds in steps are stated in DRAIN_BATCH (whole3_live.lean,
+    `batch_le`: the program's batch, 2, is at most it); the count
+    of passes, PASSES_MAX (whole3_pass.lean), is proved of the
+    program's batch of 2 only, and with the kernel's 16 it is read,
+    not proved.
   boot/start.c's storm (kthread_storm, kthread_stormer,
     kthread_stormed, kthread_stormpin, storm_pay; PLAN.md,
     X12b), started only by "storm" on the command line (the boot
