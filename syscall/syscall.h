@@ -349,6 +349,7 @@
 #define ENOSPC  28
 #define ELOOP   40
 #define EMSGSIZE 90
+#define ENOTCONN 107                      /* a FUSE mount whose connection has ended (files/fuse.h) */
 #define ETIMEDOUT 110
 /* Two results a primitive may return that never reach ring 3: the
  * call was interrupted by a signal and is restarted, or returns

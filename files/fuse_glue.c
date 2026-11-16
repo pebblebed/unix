@@ -1,0 +1,648 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* /dev/fuse, character major FUSE_MAJOR minor FUSE_MINOR, and the
+ * kernel's side of a FUSE request (files/INVARIANTS.md, "file_ops",
+ * fuse; PLAN.md, u1c): the trusted half. The connection's words, its
+ * waits and what a misbehaving daemon can do to them are the emitted
+ * files/fuse.c (files/fuse.lean, with fuse_inv.lean's and
+ * fuse_step.lean's theorems). This file is the connection's making
+ * and its free, the file_ops table that calls the emitted operations,
+ * a request's bytes between its sender, the daemon's reader and the
+ * daemon's writer (the four fuse_slot_* functions of fuse_prims.h),
+ * the checks of a reply's header, and the boot's selftest. Trusted C
+ * (arch/x86_64/INVARIANTS.md).
+ *
+ * One request a read, one reply a write. The file layer moves a
+ * call's bytes in chunks of at most SYS_WRITE_MAX (files/rw.lean), so
+ * a read's first chunk in a call takes a request into the thread's
+ * stage (the exec buffer's pack, as the frame descriptor's:
+ * files/netdev_glue.c), which that call's later chunks continue and,
+ * once it is out, answer 0. A request always fits its reader: the
+ * first chunk refuses a call with room for less than
+ * FUSE_MIN_READ_BUFFER bytes (EINVAL, Linux's rule and number), and a
+ * request is at most 40 + FUSE_ARG_MAX. The room is the call's, which
+ * a file operation is not told: it is read from the thread's saved
+ * user frame, read(2)'s third argument or the sum of readv(2)'s
+ * iovecs, those read again from user memory by the file layer's chunk
+ * copy. A daemon that changes its iovecs between that sum and the
+ * dispatcher's own read of them can only cut its own request short.
+ *
+ * A write hands this file its piece whole: write(2) up to PIPE_BUF
+ * (FILE_RECORD, files/vfs.c), writev(2) gathered up to RECORD_MAX
+ * (syscall/dispatch.lean). A reply's header says its length, so a
+ * longer write, cut by the file layer, is refused on its first piece
+ * (EINVAL), nothing answered. */
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include "files/vfs.h"
+#include "files/fuse.h"
+#include "files/fuse_prims.h"
+#include "arch/x86_64/boot/layout.h"
+#include "arch/x86_64/hal/trap.h"
+#include "arch/x86_64/hal/user.h"
+#include "devices/console/console.h"
+#include "memory_management/slab_alloc/slab.h"
+#include "proc/proc.h"
+#include "scheduler/sched.h"
+#include "syscall/dispatch_prims.h"
+#include "syscall/syscall.h"
+#include "threads/thread.h"
+#include "threads/thread_prims.h"
+#include "time/callout.h"
+#include "lib/string.h"
+#include "lib/panic.h"
+
+uint64_t fuse_test_enabled;
+/* The selftest's dying thread: a kernel thread has no group to die
+ * with. Read by fuse_fatal alone. */
+static struct thread *fuse_test_dying;
+
+/* --- The thread's stage ---------------------------------------------- */
+
+/* The request a read in progress has taken, in the exec buffer's
+ * pack: valid while thread.stage_serial is the thread's current call,
+ * as the frame descriptor's stage (which a call on another file uses
+ * in a call of its own). */
+struct fuse_stage {
+    uint64_t len;
+    uint64_t off;
+    uint8_t bytes[sizeof(struct fuse_in_header) + FUSE_ARG_MAX];
+};
+_Static_assert(sizeof(struct fuse_stage) <= sizeof ((struct exec_buf *)0)->pack,
+               "a request's stage fits the exec buffer's pack");
+_Static_assert(sizeof(struct fuse_in_header) + FUSE_ARG_MAX <= FUSE_MIN_READ_BUFFER,
+               "a request fits the smallest buffer a read may bring");
+_Static_assert(FUSE_REPLY_MAX <= 4096, "a reply is one piece of a write (PIPE_BUF, files/pipe_prims.h)");
+
+static struct fuse_stage *stage(void)
+{
+    return (struct fuse_stage *)thread_self()->exec->pack;
+}
+
+/* --- What the emitted code calls (fuse_prims.h) ---------------------- */
+
+uint64_t fuse_fatal(void)
+{
+    struct thread *t = thread_self();
+    if (__atomic_load_n(&fuse_test_dying, __ATOMIC_ACQUIRE) == t)
+        return 1;
+    struct proc *p = t->proc;
+    if (p == NULL)
+        return 0;
+    return __atomic_load_n(&p->pending, __ATOMIC_ACQUIRE) != 0 ||
+           __atomic_load_n(&p->group_exit, __ATOMIC_ACQUIRE) != 0 ||
+           __atomic_load_n(&p->exec_pending, __ATOMIC_ACQUIRE) != 0;
+}
+
+void fuse_pause(void)
+{
+    sleep_ticks(1);
+}
+
+void fuse_slot_fill(struct fuse_conn *c, uint64_t i, uint64_t uq, struct fuse_req *q)
+{
+    struct fuse_slot *s = fuse_slot_at(c, i);
+    struct proc *p = thread_self()->proc;
+    s->unique = uq;
+    s->nodeid = q->nodeid;
+    s->opcode = q->opcode;
+    s->pid = p != NULL ? (uint32_t)p->pid : 0;
+    s->arglen = q->arglen;
+    if (q->noreply) {                   /* the sender will not wait: its bytes are kept here */
+        memcpy(s->keep, q->arg, q->arglen);
+        s->arg = s->keep;
+        s->reply = NULL;
+        s->cap = 0;
+    } else {
+        s->arg = q->arg;
+        s->reply = q->reply;
+        s->cap = q->cap;
+    }
+    s->rlen = 0;
+    s->err = 0;
+}
+
+void fuse_slot_out(struct fuse_conn *c, uint64_t i)
+{
+    struct fuse_slot *s = fuse_slot_at(c, i);
+    struct fuse_stage *st = stage();
+    struct fuse_in_header h = {
+        .len = (uint32_t)(sizeof h + s->arglen), .opcode = s->opcode, .unique = s->unique,
+        .nodeid = s->nodeid, .uid = 0, .gid = 0, .pid = s->pid,
+    };
+    memcpy(st->bytes, &h, sizeof h);
+    memcpy(st->bytes + sizeof h, s->arg, s->arglen);
+    st->len = sizeof h + s->arglen;
+    st->off = 0;
+}
+
+uint64_t fuse_slot_in(struct fuse_conn *c, uint64_t i, const void *buf, uint64_t len)
+{
+    struct fuse_slot *s = fuse_slot_at(c, i);
+    struct fuse_out_header h;
+    memcpy(&h, buf, sizeof h);
+    uint64_t body = len - sizeof h;
+    if ((h.error != 0 && body != 0) || body > s->cap) {
+        s->rlen = 0;
+        s->err = EIO;                   /* the sender's answer; the daemon's is EINVAL, as Linux's */
+        return ERR(EINVAL);
+    }
+    if (body != 0)
+        memcpy(s->reply, (const uint8_t *)buf + sizeof h, body);
+    s->rlen = body;
+    s->err = (uint64_t)(-(int64_t)h.error);
+    return len;
+}
+
+uint64_t fuse_slot_result(struct fuse_conn *c, uint64_t i, struct fuse_req *q)
+{
+    struct fuse_slot *s = fuse_slot_at(c, i);
+    q->rlen = s->rlen;
+    return s->err != 0 ? ERR(s->err) : 0;
+}
+
+/* --- The connection --------------------------------------------------- */
+
+_Static_assert(sizeof(struct fuse_conn) <= KMALLOC_MAX && FUSE_SLOT_BLK * sizeof(struct fuse_slot) <= KMALLOC_MAX,
+               "a connection is five objects of the slab");
+
+static void conn_free(struct fuse_conn *c)
+{
+    for (uint64_t b = 0; b < FUSE_REQ_MAX / FUSE_SLOT_BLK; b++)
+        if (c->blk[b] != NULL)
+            kfree(c->blk[b]);
+    kfree(c);
+}
+
+static struct fuse_conn *conn_new(void)
+{
+    struct fuse_conn *c = kmalloc(sizeof *c);
+    if (c == NULL)
+        return NULL;
+    memset(c, 0, sizeof *c);
+    for (uint64_t b = 0; b < FUSE_REQ_MAX / FUSE_SLOT_BLK; b++) {
+        c->blk[b] = kmalloc(FUSE_SLOT_BLK * sizeof(struct fuse_slot));
+        if (c->blk[b] == NULL) {
+            conn_free(c);
+            return NULL;
+        }
+        memset(c->blk[b], 0, FUSE_SLOT_BLK * sizeof(struct fuse_slot));
+    }
+    c->refs = 1;
+    return c;
+}
+
+struct fuse_conn *fuse_conn_get(struct fuse_conn *c)
+{
+    (void)__atomic_fetch_add(&c->refs, 1, __ATOMIC_ACQ_REL);
+    return c;
+}
+
+void fuse_conn_put(struct fuse_conn *c)
+{
+    if (__atomic_fetch_sub(&c->refs, 1, __ATOMIC_ACQ_REL) == 1)
+        conn_free(c);
+}
+
+uint64_t fuse_request(struct fuse_conn *c, struct fuse_req *q)
+{
+    if (q->arglen > FUSE_ARG_MAX || q->cap > FUSE_REPLY_MAX - sizeof(struct fuse_out_header))
+        return ERR(EINVAL);
+    q->noreply = 0;
+    q->rlen = 0;
+    return fuse_send(c, q, 0);
+}
+
+uint64_t fuse_request_noreply(struct fuse_conn *c, struct fuse_req *q)
+{
+    if (q->arglen > FUSE_NOREPLY_MAX)
+        return ERR(EINVAL);
+    q->noreply = 1;
+    return fuse_send(c, q, 1);
+}
+
+/* One whole reply, buf[0..n), in kernel memory: Linux's checks in
+ * Linux's order (fs/fuse/dev.c, fuse_dev_do_write), then the claim of
+ * the request it names. A notification (unique 0) is refused: none
+ * is taken. */
+static uint64_t dev_write(struct fuse_conn *c, const void *buf, uint64_t n)
+{
+    struct fuse_out_header h;
+    if (__atomic_load_n(&c->mounted, __ATOMIC_ACQUIRE) == 0)
+        return ERR(EPERM);
+    if (n < sizeof h)
+        return ERR(EINVAL);
+    memcpy(&h, buf, sizeof h);
+    if (h.len != n || h.unique == 0 || h.error <= -512 || h.error > 0)
+        return ERR(EINVAL);
+    return fuse_reply(c, h.unique, buf, n);
+}
+
+/* --- The descriptor ---------------------------------------------------- */
+
+/* The bytes the calling read(2) or readv(2) has room for, or an
+ * error. */
+static uint64_t call_room(void)
+{
+    struct thread *t = thread_self();
+    struct trap_frame *f = user_frame(t);
+    uint64_t nr = t->sys_nr - 1;
+    if (nr == SYS_read)
+        return f->rdx;
+    if (nr != SYS_readv)
+        return ERR(EINVAL);
+    uint64_t p = f->rsi, cnt = f->rdx, sum = 0;
+    if (cnt > WRITEV_IOV_MAX)
+        return ERR(EINVAL);
+    if (cnt == 0)
+        return 0;
+    if (p >= USER_TOP || 16 * cnt > USER_TOP - p || vfs_copy_in_chunk(p, 16 * cnt) != 0)
+        return ERR(EFAULT);
+    for (uint64_t j = 0; j < cnt; j++) {
+        uint64_t len;
+        memcpy(&len, t->exec->chunk + 16 * j + 8, sizeof len);
+        sum = len > UINT64_MAX / 2 - sum ? UINT64_MAX / 2 : sum + len;
+    }
+    return sum;
+}
+_Static_assert(16 * WRITEV_IOV_MAX <= SYS_WRITE_MAX, "readv's iovecs fit one chunk");
+
+static uint64_t read_op(struct file *f, void *buf, uint64_t n)
+{
+    struct fuse_conn *c = f->priv;
+    struct thread *t = thread_self();
+    struct fuse_stage *st = stage();
+    if (t->stage_serial != t->sys_serial) {         /* the call's first chunk: take a request */
+        if (__atomic_load_n(&c->mounted, __ATOMIC_ACQUIRE) == 0)
+            return ERR(EPERM);
+        uint64_t room = call_room();
+        if (IS_ERR(room))
+            return room;
+        if (room < FUSE_MIN_READ_BUFFER)
+            return ERR(EINVAL);
+        uint64_t r = fuse_take(c, f->flags & O_NONBLOCK);
+        if (r == 0)
+            return ERR(EAGAIN);
+        if (IS_ERR(r))
+            return r;
+        t->stage_serial = t->sys_serial;
+    }
+    uint64_t m = st->len - st->off;
+    if (m > n)
+        m = n;
+    memcpy(buf, st->bytes + st->off, m);
+    st->off += m;
+    return m;                                       /* 0 once the request is out: the call ends */
+}
+
+static uint64_t write_op(struct file *f, const void *buf, uint64_t n)
+{
+    return dev_write(f->priv, buf, n);
+}
+
+static uint64_t poll_op(struct file *f)
+{
+    return fuse_poll(f->priv);
+}
+
+/* The event generation (file_ops' gen): the readers' wait word,
+ * counted up before poll is notified after every request queued and
+ * at the abort. */
+static uint64_t gen_op(struct file *f)
+{
+    return __atomic_load_n(&((struct fuse_conn *)f->priv)->rseq, __ATOMIC_ACQUIRE);
+}
+
+static uint64_t lseek_op(struct file *f, uint64_t off, uint64_t whence)
+{
+    (void)f; (void)off; (void)whence;
+    return ERR(ESPIPE);
+}
+
+static void test_sender(void *arg);
+
+/* FUSE_DEV_IOC_CLONE and every other request: ENOTTY. The boot test's
+ * own request is taken only under "fusetest". */
+static uint64_t ioctl_op(struct file *f, uint64_t req, uint64_t arg, void *buf)
+{
+    struct fuse_conn *c = f->priv;
+    (void)buf;
+    if (!fuse_test_enabled || req != FUSE_DEV_IOC_SELFTEST)
+        return ERR(ENOTTY);
+    if (arg == 1)
+        return fuse_mount(c);
+    if (arg == 2) {
+        fuse_conn_get(c);
+        if (thread_create_try("fusereq", test_sender, c, 1) == THREAD_NONE) {
+            fuse_conn_put(c);
+            return ERR(ENOMEM);
+        }
+        return 0;
+    }
+    return ERR(EINVAL);
+}
+
+/* The last reference to the open file, the daemon's last close: the
+ * connection ends, and the file's reference to it goes. */
+static void release_op(struct file *f)
+{
+    struct fuse_conn *c = f->priv;
+    fuse_abort(c);
+    fuse_conn_put(c);
+}
+
+static const struct file_ops fuse_ops = {
+    .read = read_op, .write = write_op, .lseek = lseek_op, .ioctl = ioctl_op, .poll = poll_op,
+    .release = release_op, .gen = gen_op,
+};
+
+/* Each open makes a connection, not yet mounted. A refused open keeps
+ * the major's table, whose release is none. */
+uint64_t fusedev_open(struct file *f)
+{
+    struct fuse_conn *c = conn_new();
+    if (c == NULL)
+        return ERR(ENOMEM);
+    f->priv = c;
+    f->flags |= FILE_RECORD;
+    f->ops = &fuse_ops;
+    return 0;
+}
+
+struct fuse_conn *fuse_file_conn(struct file *f)
+{
+    return f->ops == &fuse_ops ? fuse_conn_get(f->priv) : NULL;
+}
+
+/* --- The selftests ------------------------------------------------------ */
+
+#define ST_ECHO   0x7001                /* the daemon answers with the argument */
+#define ST_HOLD   0x7002                /* it holds two and answers the second first */
+#define ST_NEVER  0x7003                /* it reads and never answers */
+#define ST_FORGET 0x7004                /* no reply expected */
+#define ST_TICKS  3000                  /* a step of the selftest that takes longer has failed */
+
+/* The boot test's request from a kernel thread to the daemon that is
+ * user/t_fusedev.c (FUSE_DEV_IOC_SELFTEST, arg 2). */
+static void test_sender(void *arg)
+{
+    struct fuse_conn *c = arg;
+    static const char msg[] = "hello fuse";
+    char reply[64];
+    struct fuse_req q = { .opcode = ST_ECHO, .nodeid = 7, .arg = msg, .arglen = 10,
+                          .reply = reply, .cap = sizeof reply };
+    uint64_t r = fuse_request(c, &q);
+    if (r == 0)
+        printk("fuse selftest: user answered: error 0, %lu bytes, echo %s\n", q.rlen,
+               q.rlen == 10 && memcmp(reply, msg, 10) == 0 ? "ok" : "differs");
+    else
+        printk("fuse selftest: user answered: error %lu\n", (uint64_t)-r);
+    fuse_conn_put(c);
+}
+
+static struct {
+    struct fuse_conn *c;
+    uint64_t pause;                     /* the daemon takes nothing while set */
+    uint64_t paused;
+    uint64_t echoed, last_echo;         /* ST_ECHO requests answered; the last one's unique */
+    uint64_t nheld;
+    uint64_t held_uq[2];
+    uint64_t held_arg[2];
+    uint64_t out_of_order;              /* pairs answered second first */
+    uint64_t nnever;
+    uint64_t never_uq[4];
+    uint64_t nforget, forget_uq;
+    uint64_t daemon_done;
+    /* a sender thread's request and what it got */
+    struct {
+        uint64_t op, arg, done, r, rlen, got;
+        struct thread *t;
+    } s[4];
+} st_;
+
+static void st_wait(const uint64_t *word, uint64_t atleast, const char *what)
+{
+    for (uint64_t i = 0; i < ST_TICKS; i++) {
+        if (__atomic_load_n(word, __ATOMIC_ACQUIRE) >= atleast)
+            return;
+        sleep_ticks(1);
+    }
+    panic("fuse selftest: timed out waiting for %s", what);
+}
+
+/* A reply of error `err` (0 or a negative errno) and n bytes. */
+static uint64_t st_reply(uint64_t uq, int32_t err, const void *body, uint64_t n)
+{
+    uint8_t buf[sizeof(struct fuse_out_header) + 16];
+    struct fuse_out_header h = { .len = (uint32_t)(sizeof h + n), .error = err, .unique = uq };
+    if (n > 16)
+        panic("fuse selftest: a reply of %lu bytes", n);
+    memcpy(buf, &h, sizeof h);
+    memcpy(buf + sizeof h, body, n);
+    return dev_write(st_.c, buf, sizeof h + n);
+}
+
+static void st_daemon(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        while (__atomic_load_n(&st_.pause, __ATOMIC_ACQUIRE) != 0) {
+            __atomic_store_n(&st_.paused, 1, __ATOMIC_RELEASE);
+            sleep_ticks(1);
+        }
+        __atomic_store_n(&st_.paused, 0, __ATOMIC_RELEASE);
+        uint64_t r = fuse_take(st_.c, 0);
+        if (r == ERR(ENODEV))
+            break;
+        if (r != 1)
+            panic("fuse selftest: the daemon's take answered %lx", r);
+        struct fuse_stage *sg = stage();
+        struct fuse_in_header h;
+        uint64_t a = 0;
+        memcpy(&h, sg->bytes, sizeof h);
+        if (h.len != sg->len || h.len < sizeof h || h.len > sizeof h + 8 || h.unique == 0 || h.nodeid != 1)
+            panic("fuse selftest: a request of %u bytes, unique %lx", h.len, h.unique);
+        memcpy(&a, sg->bytes + sizeof h, h.len - sizeof h);
+        switch (h.opcode) {
+        case ST_ECHO:
+            if (st_reply(h.unique, 0, &a, 8) != sizeof(struct fuse_out_header) + 8)
+                panic("fuse selftest: an echo's reply refused");
+            __atomic_store_n(&st_.last_echo, h.unique, __ATOMIC_RELEASE);
+            (void)__atomic_fetch_add(&st_.echoed, 1, __ATOMIC_ACQ_REL);
+            break;
+        case ST_HOLD:
+            st_.held_uq[st_.nheld] = h.unique;
+            st_.held_arg[st_.nheld] = a;
+            if (++st_.nheld == 2) {     /* the second read is answered first */
+                st_.nheld = 0;
+                if (st_reply(st_.held_uq[1], 0, &st_.held_arg[1], 8) != 24 ||
+                    st_reply(st_.held_uq[0], 0, &st_.held_arg[0], 8) != 24)
+                    panic("fuse selftest: a held reply refused");
+                (void)__atomic_fetch_add(&st_.out_of_order, 1, __ATOMIC_ACQ_REL);
+            }
+            break;
+        case ST_NEVER:
+            st_.never_uq[__atomic_load_n(&st_.nnever, __ATOMIC_ACQUIRE) % 4] = h.unique;
+            (void)__atomic_fetch_add(&st_.nnever, 1, __ATOMIC_ACQ_REL);
+            break;
+        case ST_FORGET:
+            st_.forget_uq = h.unique;
+            (void)__atomic_fetch_add(&st_.nforget, 1, __ATOMIC_ACQ_REL);
+            break;
+        default:
+            panic("fuse selftest: opcode %u", h.opcode);
+        }
+    }
+    __atomic_store_n(&st_.daemon_done, 1, __ATOMIC_RELEASE);
+}
+
+static void st_sender(void *arg)
+{
+    uint64_t k = (uint64_t)arg;
+    uint64_t reply = 0;
+    struct fuse_req q = { .opcode = (uint32_t)st_.s[k].op, .nodeid = 1, .arg = &st_.s[k].arg, .arglen = 8,
+                          .reply = &reply, .cap = 8 };
+    __atomic_store_n(&st_.s[k].t, thread_self(), __ATOMIC_RELEASE);
+    st_.s[k].r = fuse_request(st_.c, &q);
+    st_.s[k].rlen = q.rlen;
+    st_.s[k].got = reply;
+    __atomic_store_n(&st_.s[k].done, 1, __ATOMIC_RELEASE);
+}
+
+static void st_start(uint64_t k, uint64_t op, uint64_t arg)
+{
+    st_.s[k].op = op;
+    st_.s[k].arg = arg;
+    st_.s[k].t = NULL;
+    __atomic_store_n(&st_.s[k].done, 0, __ATOMIC_RELEASE);
+    thread_create("fusesend", st_sender, (void *)k, 1);
+}
+
+static uint64_t st_echo(uint64_t arg)
+{
+    uint64_t reply = 0;
+    struct fuse_req q = { .opcode = ST_ECHO, .nodeid = 1, .arg = &arg, .arglen = 8, .reply = &reply, .cap = 8 };
+    uint64_t r = fuse_request(st_.c, &q);
+    if (r != 0 || q.rlen != 8 || reply != arg)
+        panic("fuse selftest: an echo answered %lx, %lu bytes, %lx for %lx", r, q.rlen, reply, arg);
+    return reply;
+}
+
+/* A sender made to die (fuse_fatal says so of it; the kick is a fatal
+ * signal's) leaves with EINTR. */
+static void st_kill(uint64_t k)
+{
+    st_wait((const uint64_t *)&st_.s[k].t, 1, "a sender to start");
+    __atomic_store_n(&fuse_test_dying, st_.s[k].t, __ATOMIC_RELEASE);
+    for (uint64_t i = 0; i < ST_TICKS && __atomic_load_n(&st_.s[k].done, __ATOMIC_ACQUIRE) == 0; i++) {
+        sleepq_kick(st_.s[k].t, SLEEPQ_INTR);
+        sleep_ticks(1);
+    }
+    st_wait(&st_.s[k].done, 1, "a dying sender to leave");
+    __atomic_store_n(&fuse_test_dying, NULL, __ATOMIC_RELEASE);
+    if (st_.s[k].r != ERR(EINTR))
+        panic("fuse selftest: a dying sender answered %lx", st_.s[k].r);
+}
+
+void fuse_selftest(void)
+{
+    uint64_t one = 1;
+    struct fuse_conn *c = conn_new();
+    if (c == NULL)
+        panic("fuse selftest: no memory");
+    memset(&st_, 0, sizeof st_);
+    st_.c = c;
+
+    /* Before the mount the descriptor's two calls are refused. */
+    if (fuse_take(c, 1) != ERR(EPERM) || st_reply(1024, 0, &one, 8) != ERR(EPERM) || fuse_poll(c) != POLLERR)
+        panic("fuse selftest: an unmounted connection");
+    if (fuse_mount(c) != 0 || fuse_mount(c) != 1)
+        panic("fuse selftest: the mount");
+    if (fuse_take(c, 1) != 0 || fuse_poll(c) != POLLOUT)
+        panic("fuse selftest: an idle connection");
+    thread_create("fusedaemon", st_daemon, NULL, 1);
+
+    /* A request and its reply; then a second reply to it, and a reply
+     * to an id that was never drawn. */
+    st_echo(0x1111);
+    st_wait(&st_.echoed, 1, "the echo");
+    if (st_reply(st_.last_echo, 0, &one, 8) != ERR(ENOENT) || st_reply(977 * FUSE_UNIQ_STEP, 0, &one, 8) != ERR(ENOENT))
+        panic("fuse selftest: a second reply or an unknown id was taken");
+    printk("fuse selftest: a request and its reply ok\n");
+
+    /* Two requests answered in the other order: each sender gets its
+     * own bytes. */
+    st_start(0, ST_HOLD, 0xAAAA);
+    st_start(1, ST_HOLD, 0xBBBB);
+    st_wait(&st_.s[0].done, 1, "the first held sender");
+    st_wait(&st_.s[1].done, 1, "the second held sender");
+    if (st_.s[0].r != 0 || st_.s[0].got != 0xAAAA || st_.s[1].r != 0 || st_.s[1].got != 0xBBBB ||
+        __atomic_load_n(&st_.out_of_order, __ATOMIC_ACQUIRE) != 1)
+        panic("fuse selftest: out of order: %lx %lx, %lx %lx", st_.s[0].r, st_.s[0].got, st_.s[1].r, st_.s[1].got);
+    printk("fuse selftest: replies out of order ok\n");
+
+    /* A request that expects no reply is read once; a reply to it is
+     * refused. */
+    struct fuse_req fq = { .opcode = ST_FORGET, .nodeid = 1, .arg = &one, .arglen = 8 };
+    if (fuse_request_noreply(c, &fq) != 0)
+        panic("fuse selftest: a request with no reply");
+    st_wait(&st_.nforget, 1, "the request with no reply");
+    if (st_reply(st_.forget_uq, 0, &one, 8) != ERR(ENOENT))
+        panic("fuse selftest: a reply to a request that expects none was taken");
+    printk("fuse selftest: a request with no reply ok\n");
+
+    /* A sender interrupted after the daemon read its request: it
+     * leaves; the late reply is refused, as is its id with a phase
+     * added; the next request has the slot and its own answer. */
+    st_start(2, ST_NEVER, 0xCCCC);
+    st_wait(&st_.nnever, 1, "the daemon to read a request it will not answer");
+    uint64_t late = st_.never_uq[0];
+    if (st_reply(late + FUSE_REQ_MAX, 0, &one, 8) != ERR(ENOENT))
+        panic("fuse selftest: an id with a phase in it was taken");
+    st_kill(2);
+    if (st_reply(late, 0, &one, 8) != ERR(ENOENT))
+        panic("fuse selftest: a late reply was taken");
+    st_echo(0x2222);
+    if (st_reply(late, 0, &one, 8) != ERR(ENOENT))
+        panic("fuse selftest: a late reply was given to a later request");
+    printk("fuse selftest: a late reply after an interrupted sender is dropped ok\n");
+
+    /* A sender interrupted before its request is read: the daemon
+     * never sees the request. */
+    __atomic_store_n(&st_.pause, 1, __ATOMIC_RELEASE);
+    struct fuse_req nq = { .opcode = ST_FORGET, .nodeid = 1, .arg = &one, .arglen = 8 };
+    if (fuse_request_noreply(c, &nq) != 0)                 /* wakes the daemon into its pause */
+        panic("fuse selftest: a request with no reply");
+    st_wait(&st_.nforget, 2, "the daemon's pause");
+    st_wait(&st_.paused, 1, "the daemon's pause");
+    st_start(3, ST_NEVER, 0xDDDD);
+    st_kill(3);
+    __atomic_store_n(&st_.pause, 0, __ATOMIC_RELEASE);
+    st_echo(0x3333);
+    if (__atomic_load_n(&st_.nnever, __ATOMIC_ACQUIRE) != 1)
+        panic("fuse selftest: the daemon read a request its sender had taken back");
+    printk("fuse selftest: a sender interrupted before the read ok\n");
+
+    /* An abort with senders asleep: each is answered ENOTCONN, the
+     * daemon's read ENODEV, a later request refused at once, a late
+     * reply refused. */
+    st_start(0, ST_NEVER, 0xEEEE);
+    st_start(1, ST_NEVER, 0xFFFF);
+    st_wait(&st_.nnever, 3, "the daemon to read two more");
+    fuse_abort(c);
+    st_wait(&st_.s[0].done, 1, "an aborted sender");
+    st_wait(&st_.s[1].done, 1, "an aborted sender");
+    st_wait(&st_.daemon_done, 1, "the daemon's ENODEV");
+    uint64_t arg = 5, reply = 0;
+    struct fuse_req aq = { .opcode = ST_ECHO, .nodeid = 1, .arg = &arg, .arglen = 8, .reply = &reply, .cap = 8 };
+    if (st_.s[0].r != ERR(ENOTCONN) || st_.s[1].r != ERR(ENOTCONN) || fuse_request(c, &aq) != ERR(ENOTCONN) ||
+        fuse_request_noreply(c, &fq) != ERR(ENOTCONN) || st_reply(st_.never_uq[1], 0, &one, 8) != ERR(ENOENT) ||
+        fuse_take(c, 1) != ERR(ENODEV) || fuse_poll(c) != POLLERR)
+        panic("fuse selftest: after the abort: %lx %lx", st_.s[0].r, st_.s[1].r);
+    for (uint64_t i = 0; i < FUSE_REQ_MAX; i++)
+        if (__atomic_load_n(&c->state[i], __ATOMIC_ACQUIRE) != 0)
+            panic("fuse selftest: slot %lu was not freed: %lx", i, c->state[i]);
+    printk("fuse selftest: an abort with senders asleep ok\n");
+    fuse_conn_put(c);
+    printk("fuse selftest: PASS\n");
+}

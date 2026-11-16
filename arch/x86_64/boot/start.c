@@ -41,6 +41,7 @@
 #include "arch/x86_64/hal/user.h"
 #include "proc/proc.h"
 #include "files/vfs.h"
+#include "files/fuse.h"
 #include "devices/tty/tty.h"
 #include "arch/x86_64/hal/ioapic.h"
 #include "arch/x86_64/hal/rtc.h"
@@ -748,6 +749,7 @@ static void kthread_vmtest(void *arg)
     virtq_selftest();                        /* the proved queue against a loopback device (devices/virtio) */
     if (virtio_net_probe() && virtio_net_init())   /* the network device (devices/virtio; PLAN.md, n1i) */
         virtio_net_selftest();               /* the judge: ARP with the user network's gateway */
+    fuse_selftest();                         /* a FUSE connection against an in-kernel daemon (files/fuse*) */
     user_selftest();
     ring3_selftest();
     proc_start_init(init_image);             /* pid 1: the processes exercise (user/init.c), or the
@@ -1047,6 +1049,8 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     printk("cmdline: \"%s\"\n", cmdline);
     init_option(cmdline);
     selftest(cmdline);
+    if (strstr(cmdline, "fusetest") != NULL)
+        fuse_test_enabled = 1;               /* /dev/fuse takes the boot test's ioctl (files/fuse.h) */
     boot_mem_init(magic, info_phys);
     mmu_physmap_extend(boot_mem_frames() << FRAME_SHIFT);
 

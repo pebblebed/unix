@@ -1571,6 +1571,21 @@ Map of the source tree:
                          and netdev.h (the driver's calls, the stage,
                          the copies) trusted. writev sends one frame an
                          iovec, a documented difference
+      fuse.lean          /dev/fuse (10:229) and the kernel's side of a
+                         FUSE request, no filesystem attached: a
+                         connection of 64 request slots, a slot one
+                         word moved only by compare-and-swap (no lock);
+                         send, a daemon's read and reply, abort, poll.
+                         fuse_inv.lean and fuse_step.lean: one reader a
+                         request, one reply and only by its id, one CPU
+                         at a slot's fields, no orphaned request, no
+                         lost wakeup of a sender or a reader, the abort
+                         covers every request, under SC and x86-TSO;
+                         fuse_gen.lean prints fuse.c; fuse_glue.c,
+                         fuse_prims.h and fuse.h (the interface the
+                         mount and the vnode operations call) trusted;
+                         fuse_sim.py, the adversary daemon on
+                         executions
       fdg.lean           a descriptor table that grows, from a small
                          storage to FD_MAX: the program's text (two
                          programs, the C's words and the table's own)

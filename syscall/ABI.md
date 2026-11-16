@@ -629,7 +629,36 @@ changing the settings under a blocked read and a byte typed after,
 and the harness types its one line when the program starts, so the
 case is covered by proof alone, devices/tty/ldisc_latch.lean); the device nodes carry
 Linux's numbers (/dev/null 1:3, /dev/zero 1:5, /dev/console 5:1,
-/dev/tty 5:0). /dev/net0 (10:0, Linux's misc major; no node of
+/dev/tty 5:0, /dev/fuse 10:229). /dev/fuse is the kernel's end of a
+FUSE daemon (files/fuse_glue.c; PLAN.md, u1c: no mount call takes it
+yet, so on this kernel as on Linux every read and write of an
+unmounted descriptor is EPERM and its poll POLLERR, and that is all
+a program can see of it; what follows is the descriptor once
+mounted, proved and exercised by the boot test). Each open is a new
+connection; fstat S_IFCHR. read and readv take one whole request (a
+40-byte fuse_in_header and its argument): EINVAL when the call's
+buffers together are under 8192 bytes (FUSE_MIN_READ_BUFFER), EAGAIN
+on an O_NONBLOCK file with none queued, else a sleep (EINTR or a
+restart for a signal), ENODEV once the connection is aborted. write
+and writev give one whole reply (a 16-byte fuse_out_header and its
+bytes): EINVAL for fewer than 16 bytes, a header length that is not
+the call's, an error not in (-512, 0], unique 0, a body with an
+error or longer than the request allows; ENOENT when unique names no
+request waiting (never read, answered already, taken back by a dying
+sender, expecting no reply, or after the abort). A reply is at most
+4096 bytes by write and 1514 by writev (the gather's RECORD_MAX).
+poll: POLLOUT, and POLLIN with a request queued; POLLERR alone
+before the mount and after the abort. lseek ESPIPE; every ioctl
+ENOTTY (FUSE_DEV_IOC_CLONE among them). The last close aborts the
+connection. Differences from Linux 6.12, each deliberate
+(doc/fuse-survey.md's recommendations): requests are read in the
+connection's slot order, not first in, first out; a waiter on a
+request the daemon has read is killable (Linux's is not), its
+request forgotten and a late reply ENOENT; no FUSE_INTERRUPT is ever
+sent; no notification is accepted; a request read into a buffer that
+faults is not ended with EIO (its sender waits for the abort or its
+own death). /dev/net0 (10:0, Linux's misc
+major; no node of
 Linux's) is this kernel's frame descriptor over the virtio network
 device (files/netdev_glue.c): open O_RDWR by one file at a time, a
 second open EBUSY until the first is closed, ENXIO with no device;

@@ -52,6 +52,7 @@ defaultTargets = [
   "pipe_gen",
   "eventfd_gen",
   "netdev_gen",
+  "fuse_gen",
   "epoll_gen",
   "fscontext_gen",
   "vnode_gen",
@@ -900,6 +901,10 @@ roots = [
   "files.netdev_inv",
   "files.netdev_step",
   "files.netdev_gen",
+  "files.fuse",
+  "files.fuse_inv",
+  "files.fuse_step",
+  "files.fuse_gen",
   "files.pipe",
   "files.pipe_gen",
   "files.pipe_bound",
@@ -974,6 +979,11 @@ root = "files.eventfd_gen"
 name = "netdev_gen"
 srcDir = "."
 root = "files.netdev_gen"
+
+[[lean_exe]]
+name = "fuse_gen"
+srcDir = "."
+root = "files.fuse_gen"
 
 [[lean_exe]]
 name = "epoll_gen"

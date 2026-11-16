@@ -51,9 +51,14 @@
 # epoll's (epoll.lean with epoll_inv.lean -> epoll.c: epoll_ctl_slot,
 # epoll_wait_user), and the frame descriptor's (netdev.lean with
 # netdev_inv.lean and netdev_step.lean, its invariant and step
-# theorem -> netdev.c: /dev/net0's open count, wait and wake).
+# theorem -> netdev.c: /dev/net0's open count, wait and wake), and
+# the FUSE connection's (fuse.lean with fuse_inv.lean and
+# fuse_step.lean, its invariant and step theorem -> fuse.c: a
+# request's send, a daemon's read and reply, the abort; the step
+# theorem's windows are written by fuse_mkstep.py, and fuse_sim.py
+# is the program on executions, run by hand).
 # vfs.c, fd_alloc.c, pipe_alloc.c,
-# eventfd_alloc.c, epoll_alloc.c, netdev_glue.c,
+# eventfd_alloc.c, epoll_alloc.c, netdev_glue.c, fuse_glue.c,
 # fscontext_alloc.c, initramfs.c, memdev.c and consdev.c are trusted C
 # built by the root Makefile's pattern rule.
 ROOT := ..
@@ -77,6 +82,7 @@ PIGEN  := $(ROOT)/.lake/build/bin/pipe_gen
 EFGEN  := $(ROOT)/.lake/build/bin/eventfd_gen
 EPGEN  := $(ROOT)/.lake/build/bin/epoll_gen
 NDGEN  := $(ROOT)/.lake/build/bin/netdev_gen
+FUGEN  := $(ROOT)/.lake/build/bin/fuse_gen
 FCGEN  := $(ROOT)/.lake/build/bin/fdcall_gen
 VCGEN  := $(ROOT)/.lake/build/bin/vncall_gen
 FTGEN  := $(ROOT)/.lake/build/bin/fdtab_gen
@@ -120,7 +126,7 @@ PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.
           $(ROOT)/model/Refine.lean $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
 all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
-     opencall.o pipe2call.o resolve.o pollscan.o eventfd.o epoll.o netdev.o
+     opencall.o pipe2call.o resolve.o pollscan.o eventfd.o epoll.o netdev.o fuse.o
 
 $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build rw_gen files.rw_ledger
@@ -216,6 +222,15 @@ $(NDGEN): netdev.lean netdev_inv.lean netdev_step.lean netdev_gen.lean $(MODEL) 
 netdev.c: $(NDGEN)
 	$(NDGEN) > $@.tmp && mv $@.tmp $@
 
+# The FUSE connection: its operations, its invariant and step theorem
+# (fuse_inv.lean, fuse_step.lean, which fuse_gen imports) -> fuse.c;
+# fuse_glue.c and fuse_prims.h are trusted.
+$(FUGEN): fuse.lean fuse_inv.lean fuse_step.lean fuse_gen.lean $(MODEL) $(ROOT)/model/Cut.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Frame.lean
+	cd $(ROOT) && $(LAKE) build fuse_gen
+
+fuse.c: $(FUGEN)
+	$(FUGEN) > $@.tmp && mv $@.tmp $@
+
 $(FCGEN): fdcall.lean fdcall_gen.lean calls_fd.lean calls_fd_tab.lean calls_fd_sim.lean \
           calls_fd_inv_tab.lean calls_fd_inv.lean calls_fd_tso.lean \
           fdtab.lean fcntl.lean pipe2call.lean \
@@ -306,6 +321,7 @@ ifs.o: ifs.c vfs.h ifs_prims.h
 
 epoll.o: epoll.c epoll_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
 netdev.o: netdev.c netdev_prims.h $(ROOT)/devices/virtio/virtio_net.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
+fuse.o: fuse.c fuse_prims.h fuse.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
 eventfd.o: eventfd.c eventfd_prims.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
 pipe.o: pipe.c pipe_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/scheduler/sleepq.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -338,7 +354,7 @@ resolve.o: resolve.c vfs.h resolve_prims.h fdcall_prims.h cwdcall_prims.h $(ROOT
 	$(CC) $(CFLAGS) -c $< -o $@
 
 check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN) $(PIGEN) $(EFGEN) $(EPGEN) $(FCGEN) $(VCGEN) $(FTGEN) $(CWGEN) $(FNGEN) \
-       $(OCGEN) $(P2GEN) $(RSGEN) $(PSGEN)
+       $(OCGEN) $(P2GEN) $(RSGEN) $(PSGEN) $(FUGEN)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
 	$(MEMGEN) | diff -u mem.c -
@@ -365,6 +381,8 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "epoll.c matches epoll.lean"
 	$(NDGEN) | diff -u netdev.c -
 	@echo "netdev.c matches netdev.lean"
+	$(FUGEN) | diff -u fuse.c -
+	@echo "fuse.c matches fuse.lean"
 	$(FCGEN) | diff -u fdcall.c -
 	@echo "fdcall.c matches fdcall.lean"
 	$(VCGEN) | diff -u vncall.c -
@@ -392,7 +410,7 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 clean:
 	rm -f opencall.o opencall.c.tmp
 	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
-	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp epoll.o epoll.c.tmp netdev.o netdev.c.tmp
+	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp epoll.o epoll.c.tmp netdev.o netdev.c.tmp fuse.o fuse.c.tmp
 	rm -f resolve.o resolve.c.tmp
 	rm -f pollscan.o pollscan.c.tmp
 

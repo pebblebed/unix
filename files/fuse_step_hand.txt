@@ -1,0 +1,85 @@
+@54
+    step_simp hp prog_eq
+    refine Inv.local h k _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    · fowR hp
+    · fowS hp
+    · ftk hp
+    · intro hh
+      have hd := hh
+      simp [Hold, HoldF, SeenDone, ROwn, WOwn, IsDone, upd_apply] at hd
+      exact Or.inr (by simpa [upd_apply] using h1_done (k := k) h (by simp [SOwn, hp]) hd)
+    · fcov hp
+    · fcl hp
+    · fkeep hp
+    · fkeep hp
+    · fkeep hp
+@116
+    fsplit hp
+    · flocr hp
+    · refine Inv.local h k _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+      · fowR hp
+      · fowS hp
+      · ftk hp
+      · fhh hp
+      · fcov hp
+      · fcl0 hp
+        case slR2 =>
+          exact (k_slR3 (by assumption)).imp
+            (fun hx => hx.elim id (fun he => by rw [he]; unfold Pend; omega))
+        all_goals fend
+      · fkeep hp
+      · fkeep hp
+      · fkeep hp
+@124
+    step_simp hp prog_eq
+    refine Inv.local h k _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    · fowR hp
+    · fowS hp
+    · ftk hp
+    · fhh hp
+    · fcov hp
+    · fcl0 hp
+      case slRs =>
+        exact ((k_slRs (by assumption)).and (k_slR2 (by assumption))).imp
+          (fun hx => NPB.succ hx.1 hx.2)
+      all_goals fend
+    · fkeep hp
+    · fkeep hp
+    · fkeep hp
+@178
+    step_simp hp prog_eq
+    refine Inv.local h k _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    · fowR hp
+    · fowS hp
+    · ftk hp
+    · fhh hp
+    · intro ha y hy hp3 hcv
+      cut_simp [Cover, hp, upd_apply, String.reduceEq] at hcv ⊢
+      rcases Nat.lt_or_eq_of_le hcv with hlt | heq
+      · exact Or.inl hlt
+      · exact Or.inr ⟨heq, by rw [heq]⟩
+    · fcl hp
+    · fkeep hp
+    · fkeep hp
+    · fkeep hp
+@191
+    fsplit hp
+    · flocr hp
+    · refine Inv.local h k _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+      · fowR hp
+      · fowS hp
+      · ftk hp
+      · fhh hp
+      · intro ha y hy hp3 hcv
+        cut_simp [Cover, hp, upd_apply, String.reduceEq] at hcv ⊢
+        rcases hcv with h1 | ⟨h1, h2⟩
+        · exact h1
+        · exfalso
+          kcut hp
+          rw [h2, ← h1] at hp3
+          unfold Pend3 at hp3
+          omega
+      · fcl hp
+      · fkeep hp
+      · fkeep hp
+      · fkeep hp

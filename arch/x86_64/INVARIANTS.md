@@ -1401,6 +1401,57 @@ establishes is taken as an axiom by everything that runs after it.
     nothing but the file's own locks, after every user copy, puts
     the file, and answers EBADF with nothing written if the
     descriptor no longer names a record file open for writing.
+  files/fuse_glue.c and files/fuse_prims.h, the trusted half of a
+    FUSE connection whose program is the emitted files/fuse.c
+    (files/fuse.lean: send, take, reply, abort, poll, mount). The
+    emitted code owns the connection's words; this half owns a
+    slot's fields. fuse_wake_readers(c) and fuse_wake_slot(c, i) are
+    the model's count of `rseq` and `seq[i]`: the word counted up
+    under its channel's sleep-queue lock, everyone on the channel
+    woken, and for the readers poll notified; they touch no other
+    word. fuse_wait_readers(c, sq) is sleepq_wait on `rseq`, the
+    model's `waitBody`. fuse_wait_slot(c, i, sq) is sleepq_wait on
+    `seq[i]` and, when that answers SLEEPQ_INTR, one uninterruptible
+    wait of at most FUSE_SIG_TICKS: it returns once the word may no
+    longer be sq, or within FUSE_SIG_TICKS of a kick, and the emitted
+    loop tests again whatever it answers. fuse_fatal() answers
+    nonzero exactly when the calling thread's group has a fatal
+    signal, is exiting or is being replaced by an exec (the words
+    proc/signal.c's `leaving` reads), each of which kicks the
+    group's threads out of their waits (proc/proc.c, kick_threads),
+    or when the thread is the one the boot's selftest named; the
+    model takes any answer. fuse_pause() sleeps a tick.
+    fuse_slot_fill, fuse_slot_out, fuse_slot_in and fuse_slot_result
+    read and write slot i's fields and the caller's own memory only
+    (the request and its buffers; the calling thread's stage), and
+    are called by the emitted code only in a phase that gives the
+    caller the slot (`own_excl`); fuse_slot_out copies at most 40 +
+    FUSE_ARG_MAX bytes, fuse_slot_in at most the sender's cap, each
+    checked where the request is made (fuse_request) or in
+    fuse_slot_in. A sender's buffers are its own until fuse_send
+    returns, and fuse_send returns only with the slot's word freed
+    or never its request's, so no reader or writer copies after
+    that; a request with no reply has its argument in the slot. A
+    connection is made by the major's open with one reference, the
+    open file's, and freed when the last reference goes
+    (fuse_conn_put); the file's release aborts it and drops that
+    reference; a caller of fuse_request holds one. The read's first
+    chunk in a call refuses EPERM before the mount, then reads the
+    call's room from the thread's saved user frame (user_frame:
+    read's third argument; readv's iovecs, copied again from user
+    memory by vfs_copy_in_chunk into the thread's chunk buffer,
+    which the file layer fills only afterwards) and refuses less
+    than FUSE_MIN_READ_BUFFER, then takes a request into the
+    thread's stage (the exec buffer's pack, under
+    thread.stage_serial, as the frame descriptor's); later chunks
+    copy out of it. The write checks the reply's header as Linux's
+    fuse_dev_do_write does and hands the piece to fuse_reply. The
+    misc major's open (files/netdev_glue.c) hands minor 229 to
+    fusedev_open. FUSE_DEV_IOC_SELFTEST is ENOTTY unless the kernel
+    was booted with "fusetest"; under it, 1 marks the connection
+    mounted and 2 starts a kernel thread that sends one request.
+    fuse_selftest runs the interface against a kernel thread at
+    boot and panics on a wrong answer.
   arch/x86_64/hal/user.c's syscall_glue counts thread.sys_serial up
     before each dispatch, the thread's own word: a call in progress
     is named by it, and a restarted call is a new one.

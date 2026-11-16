@@ -8976,6 +8976,181 @@ only with no helper; INIT 7.31 with no flag; no kernel caching; no
 FUSE_INTERRUPT and a fatal signal ends a wait; a tmpfs after u1e and
 before u1f; the pos_lock released across a daemon's answer.
 (u1c, larger model; from u1a's cut; taken, 2026-11-16)
+u1c DONE, 2026-11-16 (commits below). /dev/fuse and the kernel's
+side of a FUSE request, with no filesystem attached: the queue
+carries bytes.
+What landed. files/fuse.lean (219 instructions: send, take, reply,
+abort, poll, mount), fuse_inv.lean (the invariant, 40 clauses a CPU
+and six of the state, and the lemmas a step is proved by),
+fuse_step.lean (the step theorem, every pc, and the theorems of a
+run), fuse_gen.lean -> the emitted files/fuse.c; trusted
+files/fuse_glue.c, fuse_prims.h, fuse.h; files/fuse_sim.py (the
+adversary's simulator), fuse_mkstep.py with fuse_step_hand.txt (the
+windows' generator); user/t_fusedev.c and its case in
+test/boot/run.sh; the kernel's selftest at every boot
+(fuse_selftest, from start.c's vmtest thread); /dev/fuse (10:229)
+in the initramfs. Outside the brief's list, each a line or two:
+files/netdev_glue.c (the misc major's open hands minor 229 to
+fusedev_open); syscall/syscall.h (ENOTCONN, 107).
+The design, and where it is not the brief's. The brief and the
+survey supposed a lock, a queue and a table. There is no lock: a
+connection is FUSE_REQ_MAX (64) slots, a slot one word, `ticket *
+1024 + phase + slot`, and every move of a word is one
+compare-and-swap from the value its mover saw or an exchange by the
+one CPU the phase gives the slot to. "The queue" is the slots in
+PEND or PENDN, "the table" the slots in SENT; a reply's unique id is
+the word less its phase, so its low digits name the slot and the
+compare-and-swap of `id + SENT` is the lookup, the check that the
+request is awaited and the claim, at once. What that gives: no lock
+held across any sleep, by construction; x86-TSO for nothing (no
+plain store); no section to bound. What it costs, each said in
+syscall/ABI.md: requests are read in slot order, not first in,
+first out (the reference kernel's order; no daemon measured depends
+on it, go-fuse reading from six threads); at most 64 requests in
+flight a connection, the next sender sleeping a tick at a time
+until a slot frees (no wait word: fuse_pause), dying or the abort
+ending that too. Found on the way and now a line of the program: a
+reply's id is the daemon's to choose, and an id with a phase added
+would pass the compare-and-swap for the same request in another
+phase (write `id + 64` while another thread's reply is being copied
+in and the word becomes "answered" under that copy); fuse_reply
+first checks that the id has no phase in it. The simulator's
+adversary found it before any proof (mutant `nocheck`: 373 of 600
+runs fail). The unique id: 64 bits, ten for the phase and slot,
+the ticket from a counter that only counts up; never reused in a
+connection; a wrap needs 2^54 requests on one connection.
+The descriptor (syscall/ABI.md has it whole). Each open a new
+connection, not mounted; before the mount read and write EPERM and
+poll POLLERR, as Linux. Mounted: a read takes one whole request,
+EINVAL when the call's buffers hold under FUSE_MIN_READ_BUFFER,
+8192 (Linux's number and error; the room is the call's, read from
+the thread's saved frame: read's count or readv's iovecs' sum),
+EAGAIN non-blocking with none queued, else a sleep, ENODEV once
+aborted; a write is one whole reply, EINVAL for a header that is
+short, of another length, with an error outside (-512, 0] or
+unique 0, ENOENT for an id that names no request with the daemon
+(unknown, answered already, taken back, expecting none, after the
+abort), EINVAL to the writer and EIO to the sender for a body with
+an error or longer than the sender's buffer. A reply is at most
+4096 bytes by write(2) and RECORD_MAX, 1514, by writev(2): n1j2's
+gather takes no more, so u1e keeps a READ's and a READDIR's size at
+or under 1498 bytes (the kernel chooses the size it asks for) until
+syscall/dispatch.lean's RECORD_MAX and the record stage are raised.
+The last close aborts.
+The interface u1d and u1e call (files/fuse.h; contracts there):
+  fuse_request(c, q): send opcode, node id and at most FUSE_ARG_MAX
+    (2048) argument bytes; sleep for the reply. 0 with q->rlen bytes
+    at q->reply (never more than q->cap, at most 4080); ERR(e) for
+    the daemon's error e, or EIO for a malformed reply; ENOTCONN on
+    an aborted connection (before, or while asleep); EINTR when the
+    calling thread is dying, the request then forgotten. A caught
+    signal does not end the wait. The caller holds a reference to
+    the connection and no lock a daemon's system calls need, and
+    keeps its two buffers until the call returns.
+  fuse_request_noreply(c, q): FORGET's shape: queued, the argument
+    (at most 56 bytes) copied, no sleep for the daemon.
+  fuse_mount(c): 0, or 1 if it was mounted. fuse_abort(c): the
+    connection ended, idempotent. fuse_file_conn(f): the connection
+    of an open /dev/fuse file with a reference, or NULL (mount's
+    fd=). fuse_conn_get, fuse_conn_put.
+Proved (files/fuse_step.lean; of every state reached, any number of
+CPUs, each forever sending either kind, reading in either mode,
+replying with any 64-bit id, aborting, polling or mounting; no
+sorry, no axiom; under SC and, the program having no plain store,
+x86-TSO, `fuse_tso`): `Inv_step`, `Inv_reach`; `take_once` (a
+request is delivered to one reader); `reply_once`, `reply_exact`,
+`answered_stays` (answered at most once, only by a reply with its
+id, and it stays answered until its sender frees it); `own_excl`
+(the CPUs that may touch a request's fields are one at a time);
+`sender_owns`, `no_orphan` (a slot not free has the CPU that frees
+it: the sender filling it, the reader of a request with no reply,
+else its sender; or it is queued with no reply expected, for the
+reader or abort that takes it); `ticket_fresh`, `ctr_mono` (an id is
+drawn once); `no_lost_wakeup_sender`, `sender_not_left` (in its wait
+with its wait word unchanged and its slot's word changed, a reply
+written or the abort among the changes, a wake is owed);
+`no_lost_wakeup_reader` (the same with a request queued or the
+connection aborted); `oweR_paid`; `abort_covers` (on an aborted
+connection every slot queued or with the daemon has a CPU that will
+end it: the abort's scan, or the sender or reader that put it there
+and will look at the abort word).
+On executions (files/fuse_sim.py; 600 runs of 20000 scheduler
+steps, 2 to 5 CPUs, stalls of up to 300 steps, FUSE_REQ_MAX 3): a
+ledger of every request (one reader; one answer, by its id, of a
+request read and awaited; freed once and by the party its phase
+names: answered, aborted, interrupted before the read, interrupted
+after; the sender's result) and every clause of the invariant;
+mutants `nocheck`, `norecheck` (the sender does not look at the
+abort word after queueing) and `noreload` (the reader's wait word
+read after its scan) each fail.
+The statements that are not the brief's, and why. "After an abort
+no sender sleeps" is false as a state's property (the abort's scan
+takes steps): proved is `abort_covers`, and with `no_orphan` and
+`no_lost_wakeup_sender`: every request in flight on an aborted
+connection is done or has a CPU on it, and its sender is not left
+asleep when it is done. "Freed exactly once on every path" is a
+property of a run: the theorems are of states (one owner, no
+orphan, a free only from a word its mover knows); the count is the
+simulator's ledger. "A fatal signal pending and the sender is not
+left asleep": the sender's leaving is proved (a dying sender's
+compare-and-swap frees a queued or delivered request, and nothing
+else of it); that the signal wakes it is the sleep queue's kick
+(trusted, scheduler/sleepq.h) and fuse_wait_slot's
+FUSE_SIG_TICKS. No bound in steps is proved for any wait.
+Trusted (arch/x86_64/INVARIANTS.md has the lines): fuse_glue.c and
+fuse_prims.h: the wakes and waits (the eventfd's shapes), the
+request's fields and their four copies (not in the model: that a
+phase's locked instructions order the plain stores to them under
+x86-TSO is argued in fuse.lean, not proved), the connection's
+making, reference count and free, the descriptor's operations (the
+stage, the call's room from the saved frame, the reply header's
+checks), fuse_fatal, the selftests.
+What a misbehaving daemon can do: answer in any order; answer with
+an error or bytes of its choosing (u1e checks them); never answer
+(its senders wait, each killable, none holding a lock; a caught
+signal does not free them, by the owner-recommended rule); hold at
+most 64 requests, after which later senders pause, killable; close,
+which answers everyone ENOTCONN. What it cannot: have a reply taken
+for a request it did not read, taken twice, or delivered to another
+request (a late reply after a kill is ENOENT); make a reply's bytes
+land outside the sender's buffer (cap checked) or in a buffer whose
+sender has left (the sender leaves only by freeing the word, which
+no copy is under: `own_excl`); corrupt a word (every id is checked
+to have no phase in it, then compared whole); make the kernel hold
+a lock or sleep unkillably.
+The judges. test/boot/run.sh: the plain boot checks the kernel
+selftest's lines (a request and its reply; a second reply and an
+unknown id refused; two replies out of order, each sender its own
+bytes; a request with no reply read once, a reply to it refused; a
+sender killed after its request was read, the late reply and the id
+with a phase added refused, the next request getting its own answer;
+a sender killed before the read, the daemon never seeing it; an
+abort with two senders asleep, ENOTCONN to both, ENODEV to the
+daemon, every slot free). "init=/bin/t_fusedev fusetest": the user
+program as the daemon over read, readv, write, writev and poll, the
+kernel's requests sent by the test's ioctl (FUSE_DEV_IOC_SELFTEST,
+ENOTTY unless booted with "fusetest": no mount exists yet to stand
+in its place). Not in test/diff, and nothing to compare there: the
+reference boot loads no fuse module, and an unmounted descriptor
+answers EPERM to everything on both kernels (t_fusedev's first
+lines say it of this one).
+Left. (1) u1d: mount(2) and umount2(2) (fuse_file_conn, fuse_mount,
+fuse_abort are its calls); the test ioctl can go when a mount can
+stand in. (2) u1e: the opcodes; it must check every reply's length
+and content (this layer checks only that a reply fits). (3) First
+in, first out among queued requests, if a daemon is found to need
+it: a ticket-ordered scan, or the queue as a list under a lock (the
+design not taken). (4) Replies over 1514 bytes by writev: RECORD_MAX
+(syscall/dispatch.lean) and the stage. (5) A wait word for senders
+with every slot taken, in place of the tick's pause, if 64 in
+flight is ever met. (6) The fields in the model, so that the
+x86-TSO argument for them is a theorem. (7) FUSE_DEV_IOC_CLONE
+(ENOTTY; libfuse's clone_fd only). (8) A connection's memory is
+five slab objects, 9 KB, a slot's 128 bytes whether used or not.
+(9) A request read into a buffer that then faults is lost to the
+daemon (the file layer copies out after the operation returns):
+its sender waits for a reply that cannot come, killable, until the
+abort; Linux ends such a request with EIO.
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,

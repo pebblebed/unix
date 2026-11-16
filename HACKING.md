@@ -365,14 +365,19 @@ What builds what
                                 eventfd_inv, its invariant and
                                 x86-TSO form), epoll.lean
                                 (epoll_gen, with epoll_inv),
+                                fuse.lean (fuse_gen, with fuse_inv,
+                                its invariant, and fuse_step, the
+                                step theorem, whose windows
+                                fuse_mkstep.py writes),
                                 emits+checks rw.c, mem.c, fd.c,
                                 fscontext.c, vnode.c, path.c, pack.c,
                                 mtab.c, ifs.c, fdcall.c, vncall.c,
                                 fdtab.c, cwdcall.c, fcntl.c,
-                                opencall.c, pipe2call.c, eventfd.c
-                                and epoll.c;
+                                opencall.c, pipe2call.c, eventfd.c,
+                                epoll.c and fuse.c;
                                 vfs.c, fd_alloc.c, eventfd_alloc.c,
-                                epoll_alloc.c, fscontext_alloc.c,
+                                epoll_alloc.c, fuse_glue.c,
+                                fscontext_alloc.c,
                                 initramfs.c, memdev.c, consdev.c and
                                 calls.c are trusted
       devices/tty/Makefile      proves ldisc.lean (with ldisc_ring,
@@ -3302,3 +3307,51 @@ Build and boot
   build/initramfs.cpio depends on that list, not on user/Makefile's
   (n1d: user/t_epoll.c rebuilt, the old one run, one line "still"
   differing). Add a new user program to both lists.
+- A cloud container's checkout can be a shallow clone hundreds of
+  commits behind origin, and `git status` then says "up to date"
+  (u1c, 2026-11-16: 638 behind; the first fetch showed a "forced
+  update" and no common ancestor). `git fetch --unshallow origin
+  main` and a fast-forward before anything is read or built.
+- A module compiled by hand beside a running `make` (`lake env lean
+  -o DIR/files/x.olean`): put DIR first on LEAN_PATH. Once lake's
+  build directory has a `files/` of its own, a path that lists it
+  first answers "object file ... does not exist" for a module only
+  DIR has.
+- omega does not read a hypothesis whose type is `P → False`, though
+  it reads `¬ P`: a branch's negated condition made by `replace hc
+  := fun hx => hc (decide_eq_true hx)` has the first type. Ascribe
+  it: `replace hc : ¬ _ := fun hx => ...` (files/fuse_step.lean,
+  `fsplit`; the symptom was a counterexample that satisfied the
+  very test the branch had refuted).
+- A lemma whose conclusion is `P ((s.cpu j).l "uq")` for an implicit
+  `P` does not unify with a goal (the argument is not a bound
+  variable, so it is no pattern): state the conclusion with the
+  goal's own shape and explicit parameters, and give `False` its
+  own lemma (files/fuse_inv.lean, `h2_none`, `h2_selfF`). And a
+  `(by simp [Role, hp])` argument about `s.cpu k` is elaborated
+  before an implicit `k` is fixed: write `(k := k)`.
+- A lock-free object whose every move is one compare-and-swap of
+  one word (files/fuse.lean: a request slot's phase and unique id
+  in a word). The invariant is three kinds of clause and one lemma
+  a kind of step: a CPU that has the object to itself knows the
+  word exactly (`Hold`), and two holders of one object are one CPU;
+  a CPU that only waits on it knows the word within a set that the
+  others' moves stay in (`SOwn`, `InS`); and every sleeper's clause
+  is "the wait word is still what I read → what I saw still holds,
+  or a wake is owed". Then a write of the word is one lemma
+  (`Inv.write`) whose conditions are about the old and new values
+  alone (no other holder: the old word has no holder's phase, or
+  the writer is the holder; the move stays within a waiter's set
+  and the writer now owes its wake; the readers' and the abort's
+  conditions likewise), each closed by `omega` on the phases. 219
+  instructions, 40 clauses, 17 writes by hand and 5 other cases;
+  the step theorem builds in a minute. The daemon's id being
+  arbitrary bytes, the check that it has no phase in it was found
+  by writing the simulator's adversary first (files/fuse_sim.py,
+  `nocheck`): a compare-and-swap of `id + SENT` passes for the
+  request in another phase when the id is a phase off.
+- A file operation is not told its call's whole count, only a chunk
+  (files/rw.lean): where a rule is about the call (FUSE's smallest
+  read buffer), the count is in the thread's saved user frame
+  (user_frame, thread.sys_nr), and a readv's is its iovecs' sum
+  (files/fuse_glue.c, call_room).

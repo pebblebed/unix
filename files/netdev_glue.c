@@ -33,6 +33,7 @@
 #include "files/vfs.h"
 #include "files/netdev.h"
 #include "files/netdev_prims.h"
+#include "files/fuse.h"
 #include "devices/virtio/virtq.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
@@ -168,6 +169,8 @@ static const struct file_ops net_ops = {
  * of the device's. */
 static uint64_t net_open(struct file *f)
 {
+    if (vnode_minor(f->v) == FUSE_MINOR)            /* the misc major's other device: /dev/fuse */
+        return fusedev_open(f);
     if (vnode_minor(f->v) != 0 || !virtio_net_up())
         return ERR(ENXIO);
     uint64_t r = netdev_open();
