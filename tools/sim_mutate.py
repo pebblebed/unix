@@ -1617,6 +1617,14 @@ read('vnode', [1208], V_PATHR.format('with the test negated a refused name answe
                                      'and a name found goes on with 1 kept'))
 read('vnode', [1313, 1314], V_PATHR.format('the store of EPERM is not jumped over, so a '
                                            'path that reached the root answers EPERM'))
+read('vnode', [284], V_CAS)
+read('vnode', [115, 434], SUBSET.format('the local keeps a value in the range its choose '
+                                        'draws from'))
+read('vnode', [12], 'behaviour-preserving: `mv` is not incremented, so the vnode made is '
+                    'one of 1 and 2, or NULL, whose count no clause reads and whose hand '
+                    'stays empty.')
+read('vnode', [52], 'behaviour-preserving: `mv` is not incremented, so the word taken back '
+                    'is of vnode 1 or 2, or of NULL, which is 0, and nothing is taken.')
 
 # tty_rw: the simulator checks the wake (no lost wakeup) and the two
 # calls the proofs specify (a byte's, `InPost`; a read's take,
