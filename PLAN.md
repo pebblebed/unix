@@ -15399,6 +15399,208 @@ queue to be in memory before its scan reads: store then load.
 running on the lending run queue; taken, 2026-11-16)
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
+G8s, 2026-11-16, about 19:40 UTC: THE SWITCH IS PREPARED AND HELD
+(the coordinating session's hold, the owner may overrule), on two
+faults found by reading while switching. No boot showed either and
+no simulator run; both are of the join between the listing and the
+kernel, where the listing has no step for what the kernel does. What
+follows is (I) the two faults, (II) the protocol that mends them, as
+a specification for G8t to model, (III) what is prepared.
+(I) THE FAULTS. The listing has one thread a CPU for ever, no exit,
+and locks that are indices and live for ever, a lock its own chain.
+The kernel (a) recycles a thread's record to a new thread
+(threads/thread_alloc_unit.c, thread_unit_reset, which zeroes it)
+and (b) keeps adaptive locks in objects that are freed and whose
+memory kmalloc hands out again (proc.mm_lock, the descriptor
+table's, the pipe's, epoll's, fuse's), and a lock's chain is read
+from the lock (adaptive_prims.h, adaptive_chain: l->cls).
+FAULT 1, the count. A walker reads e0 = o->ts_enrols and l2 =
+o->ts_on under chain(x), lets go of chain(x) if x is not its own
+lock, takes chain(l2), reads both again and raises o only if they
+agree. Past its first hop it holds no chain of o's while it waits.
+If o releases, exits, is reaped and recycled, and the new thread in
+the record enrols on the same lock as many times as the old one had,
+inside that wait, the readings agree and the walker raises a thread
+nobody lent to and lends that level on up from l2. E1's direction
+for one sleep; not exclusion, not a wake, not the cover. Not on the
+first hop (the walker holds its own lock's chain, the flag is set,
+so the owner's release waits for it).
+FAULT 2, the dead lock. The walker's `ch = adaptive_chain(l2)` reads
+l2->cls after o->ts_on was read and before any chain of l2 is held.
+Between the two o can be popped, take l2, release it, and the object
+be freed and its memory given to another kmalloc; l2->cls is then
+any word, and corelock_acquire(SQ_LOCK(cls + 1)) is a locked add
+outside sleepq_lock[] (NSLEEPQ = 16, ADAPTIVE_NCLASS = 15, a band
+of one chain a class). On any hop, the first included. It needs the
+walker stalled, preemption off and interrupts on, across another
+CPU's wake, section, free and reuse: a descheduled virtual CPU.
+After the chain is held and the re-check has passed the text is
+sound: o is still asleep on l2, so l2 is alive and stays so while
+that chain is held.
+Read for the same pattern, nothing found: a thread's turnstile (kept
+with its unit, never freed); a lock's inheritor and epri at its free
+(nobody is inside acquire or release of a lock being freed, so by
+lends_to_cand its record lends to nobody; ADAPTIVE_INIT at the next
+init); a chain shared by every lock of a class (by design; the
+listing's bounds "of chain b" are of one lock's chain, the kernel's
+wait is behind any lock of the class, still at most n tickets);
+sched_requeue as on main (it reads t->qof of a thread, never freed,
+and indexes a static table by a value that was a queue's index or 0,
+0 returning first). runqueue3's requeue: to be read when it lands.
+(II) THE PROTOCOL, as prepared in trusted C (concurrency/
+adaptive_prims.h, three primitives; threads/thread.h, one word
+ts_chain in line 0's padding; thread_unit_reset keeps ts_enrols),
+with three call texts of lendlock.lean changed and no body, so no
+pc moved. To be put in the listing by G8t; until then it is an
+argument by reading, which is why the switch is held.
+The words, per thread record: ts_on (the lock slept on, 0 none),
+ts_enrols (a count, only grows, over all the record's lives),
+ts_chain (a chain index or a stale one or 0). Per lock: cls, read
+only while the lock is alive.
+P1, adaptive_chain_of(l): returns chain(l) = l->cls * BAND + (l's
+address reduced into the band) + 1. One read of l->cls. Called only
+with l alive: the caller's own lock (it is inside acquire or
+release of l) or a lock whose chain the caller holds with a thread
+asleep on it. turnstile.c's block (its own lock, for ccb.block_lock)
+and the walk's drop of a hop's chain use it.
+P2, adaptive_chain(l), by thread s = the caller, enrolled nowhere
+(ts_on[s] = 0), holding no chain, l its own lock (alive). In order:
+  P2.1  ts_enrols[s] += 1     locked add
+  P2.2  ts_chain[s] = chain(l)  plain store
+  P2.3  return chain(l)
+Its callers, all in adaptive.c: adaptive_acquire on its way to
+block (then corelock_acquire of that chain, a locked add, so P2.2
+is in memory before it; then the flag, the second compare-and-swap,
+and turnstile_block, whose first writes are ts_on[s] = l by
+exchange and ts_enrols[s] += 1); and a contended adaptive_release
+(then the chain, turnstile_wakeone). turnstile_block has no other
+caller. Nothing else writes ts_chain.
+P3, adaptive_chain_asleep(o, l), by a walker w that is enrolled on
+its own lock l (alive) and holds chain(l) and no other chain:
+  P3.1  c = ts_chain[o]       load; o's record may be any thread's
+  P3.2  m = chain(l)          P1 on the walker's own lock
+  P3.3  return c if m < c < NSLEEPQ, else NSLEEPQ
+NSLEEPQ is a sleepq lock above every chain (static assert
+ADAPTIVE_NCLASS * BAND < NSLEEPQ); sleep queues use it too, and
+never take a chain under it.
+The walk around P3, the emitted order (lend_walk, each hop; x is
+the lock stood at, x = l on the first hop):
+  W1  o = owner[x], or inh[x] if none; none: drop x's chain, return
+  W2  lend to o at x (lend_inherit, waive once if refused)
+  W3  e0 = ts_enrols[o]
+  W4  l2 = ts_on[o]
+  W5  if x != l: release chain(x)     (P1 on x, its chain held)
+  W6  if l2 = 0: return
+  W7  ch = P3(o, l)                    (l2 is NOT read)
+  W8  acquire SQ_LOCK(ch)
+  W9  ml = ts_on[o]; e1 = ts_enrols[o]
+  W10 if e1 != e0 or ml != l2: release SQ_LOCK(ch), return
+  W11 q = tspri[o]; if not p < q: release, return
+  W12 turnstile_change_pri(l2, o, p)   (first read of l2's words)
+  W13 x = l2; again
+THE CLAIM (the joining line): at a pass of W10, ch = chain(l2), o is
+enrolled on l2 in the enrolment W4 read, and l2 is alive and stays
+so while w holds SQ_LOCK(ch).
+The argument. Let B be the times o's record passes P2.1 and E the
+times it passes turnstile_block's own add; ts_enrols changes at
+exactly these, upward. A pass has e1 = e0, so no time of B or E is
+in (W3, W9]. ml = l2 at W9 with no E between: the exchange that set
+ts_on = l2 as read at W9 is followed at once by an E (same thread,
+under its lock's chain), so either that E is before W3, and then
+the exchange is the one W4 saw, o not having been popped between
+(a pop clears ts_on; a later enrolment needs a new B), or the
+exchange is after W3 with its E not yet made, at W9. The second is
+the window "ts_on set, count not yet": o holds its lock's chain
+through it, and before it o passed P2 for that lock, a time of B,
+which is then in (W3, W9]: excluded. So the enrolment is one, begun
+before W3, standing at W9. Its P2.2 stored chain(l2) before its
+chain's ticket, before its exchange; ts_chain[o] is written again
+only at a later B. So at W7, between W4 and W9, ts_chain[o] =
+chain(l2); it is above chain(l) by the classes' order (below), so
+P3 returns it: ch = chain(l2). w holds it from W8; o is asleep on
+l2 and can be popped only under it; o is inside adaptive_acquire(l2)
+and so holds its object: l2 is alive.
+With the record recycled between W3 and W9: the new thread's first
+P2.1 is a B (the count is kept across lives, FAULT 1's mend), so no
+pass.
+THE THREE STALE CASES, at W9/W10: (a) o awake: popped (ts_on 0 or
+another lock) or past a B: reject. (b) o asleep on another lock l3:
+it passed P2 for l3, a B after W3: reject; the lock taken at W8 was
+chain(l2), chain(l3), or NSLEEPQ, whichever ts_chain[o] read at W7
+and the clamp gave. (c) o's record another thread's: a B: reject.
+In each, w holds a sleepq lock at W9 that may be no lock of o's; it
+reads two words of a thread's record, which is live memory whoever
+lives in it, and releases.
+THE ORDER, as the checklist's step 6 reads it. At W8 w holds
+chain(l) (its own lock's, taken by adaptive_acquire) and no other:
+W5 released a hop's. It asks for ch, and P3.3 gives m < ch, m =
+chain(l): above the one lock held, whatever the record said. Every
+other nesting of sleepq locks ascends too (the sleep queue's
+requeue takes lo then hi; the run queue's lock is a leaf under
+both), and no holder of NSLEEPQ's lock takes a lower one. So no
+cycle. The true chain is above chain(l): o holds x and sleeps on
+l2, so class(l2) > class(x) >= class(l) by the order of the classes
+(LOCKORDER; checked at run time under LOCKORDER_CHECK), and chains
+ascend with the class.
+WHAT THE EXTRA COUNT COSTS. P2.1 counts where the listing does not:
+by a thread enrolled nowhere, awake. A walker whose readings span
+one is refused; that thread is not in the enrolment the walker
+read, so the listing's walker (which has no B) would have been
+refused by ts_on or by the next E, or would have raised a thread
+that had since been popped and enrolled again on the same lock with
+the E not yet made, which the listing excludes by the chain being
+held and the kernel now excludes by B. A contended release counts
+too: harmless, the releaser is enrolled nowhere.
+FOR THE MODEL (G8t), the two environment steps the listing lacks,
+as the kernel has them. RECYCLE(t): enabled when thread t is at
+rest: enrolled nowhere, owner of no lock, in no call, lent to by no
+record, its counts equal, no CPU's wake holding it; effect: every
+word of t's record to its initial value but ts_enrols[t] (and with
+the mend, nothing else is kept; ts_chain[t] = 0). A new thread in
+the record is the old one going on. FREE(b) and its reuse: enabled
+when no thread is inside acquire or release of lock b, none is
+enrolled on it and its record lends to nobody (the last two follow
+from the first by the listing's theorems); effect: cls[b] becomes
+any value (the memory is another object's), and later b may be
+initialised again with any class, owner 0, flag 0, no turnstile, no
+record. A walker's W4 may hold a b that is freed before W7. In the
+listing a lock's chain is the lock; the model needs chain(b) =
+f(cls[b]) with cls a word, ascending in the class, and the test's
+nesting upward in class.
+Mutants the model should reject: P2 without P2.1; P2.1 after P2.2;
+P3 without the clamp (a chain below the walker's own); W7 reading
+cls[l2] (FAULT 2); RECYCLE zeroing ts_enrols (FAULT 1); P2 called
+by turnstile.c's block or walk (a walker enrolled on l overwrites
+its own record with a hop's chain, and a second walker passes under
+the wrong chain).
+NOT covered by the protocol, trusted still: a thread's record is
+never returned to the slab; the classes' order; that adaptive.c's
+call is the only path to turnstile_block.
+(III) PREPARED, in a worktree, not pushed (nothing that changes
+turnstile.c, lend.c, the generator or adaptive.c's callers is
+pushed while the hold stands): the generator importing
+lendlock_all and lendlock_abs_step; dbc22b7's hunks by hand over
+today's files (adaptive.h, lend_gen.lean, lend.h, lend_prims.h,
+turnstile.h, turnstile_prims.h, thread.h, sched.c, start.c's judge
+and its line in test/boot/run.sh, concurrency/Makefile); the
+documents (concurrency/, threads/, arch/x86_64/ INVARIANTS.md,
+README, HACKING, the two Guarantees.lean), each weaker row saying
+so; the two mends above. Read: no offset of struct thread moves
+(rsp stays at 256, the record 896 bytes; five words in line 0's
+padding, to 184); struct adaptive is 48 bytes where it was 32.
+Evidence so far, on kernels built with NOCHECK from that worktree
+(turnstile.c as dbc22b7 printed it, the call texts changed by hand
+to what the generator will print; not a gate): test/boot whole,
+once, every check ok with the judge's line (before the chain's
+mend); ten boots each of the unswitched and the switched kernel,
+alternating, under a build's load: sleeper, burst and storm lines
+passed in 10 of 10 each, the judge's line in 10 of 10 switched;
+lendlock_sim.py `20 n=4 inv` PASS (3.0 million steps, 1860 blocks,
+12 hops). The simulator has a recycle step (`recycle=keep|zero`);
+the zeroing mutant has not failed in random runs so far (a hop past
+the first with its thread at rest is rare): a directed schedule is
+owed, and FREE is not in the simulator (no chain apart from the
+lock there).
 (g5 is NOT started: its own paragraph says "decide with the owner
 whether it is wanted before memory objects", and it adds to
 model/Lang, which every proof imports.)
