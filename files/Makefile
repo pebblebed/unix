@@ -12,7 +12,12 @@
 # and what is read off it; fdg_view.lean, fdg_vstep.lean,
 # fdg_v1..7.lean and fdg_vinv.lean the simulation of the program
 # with its slots in storages onto the one the invariant is over;
-# fdg_cinv.lean the lock's real bodies under it),
+# fdg_cinv.lean the lock's real bodies under it; fdg_foot.lean the
+# footprint argument under x86-TSO, of any program with the table's
+# text in it, over fdg_tso_data.lean and fdg_tso_chk.lean, and
+# fdg_tso.lean that argument of the program with the lock's bodies,
+# over fdg_tso_key.lean; the data and the key are written by
+# fdg_tso_regen.py),
 # proof only and named there too by its last module, with
 # files/fdg_sim.py its simulator, run by hand.
 # The filesystem contexts likewise (fscontext.lean with
@@ -105,6 +110,7 @@ FDLEAN := fd.lean fd_data.lean fd_step.lean fd_w1.lean fd_w2.lean fd_w3.lean fd_
           fdg_lem.lean fdg_data.lean fdg_step.lean fdg_w1.lean fdg_w2.lean fdg_w3.lean fdg_w4.lean fdg_w5.lean fdg_w6.lean fdg_w7.lean \
           fdg_w8.lean fdg_w9.lean fdg_w10.lean fdg_w11.lean fdg_w12.lean fdg_w13.lean fdg_w14.lean fdg_inv.lean \
           fdg_view.lean fdg_vstep.lean fdg_v1.lean fdg_v2.lean fdg_v3.lean fdg_v4.lean fdg_v5.lean fdg_v6.lean fdg_v7.lean fdg_vinv.lean fdg_cinv.lean \
+          fdg_tso_data.lean fdg_tso_chk.lean fdg_tso_key.lean fdg_foot.lean fdg_tso.lean \
           fd_gen.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
           $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean $(ROOT)/model/Trie.lean \
           $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Chain.lean \
@@ -148,7 +154,7 @@ $(MEMGEN): mem.lean mem_tso.lean mem_gen.lean $(MODEL) $(ROOT)/model/Lag.lean
 	cd $(ROOT) && $(LAKE) build mem_gen files.mem_tso
 
 $(FDGEN): $(FDLEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build fd_gen files.fd_tso files.fdg_cinv
+	cd $(ROOT) && $(LAKE) build fd_gen files.fd_tso files.fdg_cinv files.fdg_tso
 
 rw.c: $(RWGEN)
 	$(RWGEN) > $@.tmp && mv $@.tmp $@

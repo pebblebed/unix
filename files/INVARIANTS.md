@@ -1907,7 +1907,46 @@ reserved slots, a slot from the size up empty, a storage in one
 hand alone and no table's, a table's storage out, and that a growth
 writes no slot, flag or mark and publishes a storage that holds the
 table's below the old size (`growth_keeps`, `growth_copied`).
-Owed: the simulation that carries these to the storages' words,
-the lock's real bodies, x86-TSO, the calls' joined programs. Until
-the family is whole fd.c is fd.lean's text, the guarantees above are
+And the program whose slots are its storages' words, as the C is to
+have them, is that one seen through each table's storage and size,
+step for step (files/fdg_vinv.lean, `sim`: the same CPUs at the same
+pcs, every other word the same, a table's slot the word of its
+storage below its size), with the specification's lock; and the
+program with the lock's real bodies inlined, the text fd.c is to be
+emitted from, reaches only states that program reaches, through the
+lock's pc map (files/fdg_cinv.lean, `refines`, `c_view`).
+Under x86-TSO (PLAN.md, c26b; files/fdg_foot.lean, the argument, of
+any program with the table's text in it; files/fdg_tso.lean, of the
+program with the lock's bodies): every state it reaches under TSO
+has, with its store buffers drained, a state it reaches under SC
+(`fdg_tso`), so the theorems above hold of it. The words stored
+plainly are a storage's slots, flags and marks, a table's storage
+and size, and a new table's count. A CPU's footprint is the tables
+it has (the one whose lock it holds, the one its last put is
+freeing, the one its allocator has claimed, one whose only share is
+its own) with their storage and size, and the storages it has
+(those tables', read through the table's word, and one in its hand:
+from the allocator before it is a table's, replaced by its growth
+and not yet freed, taken from the table it frees). The table's
+storage is an address that changes under that footprint, at three
+stores, and the footprint only grows across each: at a growth's
+publication the new storage goes from the hand to the table and
+the old one from the table to the hand, until its free, which
+drains. What the lock gives: every load of a table's storage or
+size and every access to a storage's word is by a CPU with that
+table or storage in its footprint, and no two CPUs have one
+(`table_pending_tso`, `storage_pending_tso`); so a reader between
+its load of the address and its load of an entry sees neither an
+old address with new contents nor the reverse, the publisher having
+drained before the lock could be taken. What the publication's
+order gives (the copy, then the storage, then the size, then the
+free): the SC invariant at every instruction of the growth, and
+nothing to another CPU, none reading without the lock. And no
+instruction of the program loads or stores a word of a storage that
+is not out (`access_out`; in memory under TSO, `access_out_tso`).
+Relied on: the allocators' claims and frees drain the caller's
+buffer (each takes a lock first); one thread a CPU and no
+preemption inside a window, as model/DRF.lean.
+Owed: the calls' joined programs over this text. Until the family
+is whole fd.c is fd.lean's text, the guarantees above are
 of that text, and a table is the three frames fd_alloc.c maps.

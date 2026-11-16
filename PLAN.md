@@ -9538,6 +9538,99 @@ The commits: 6483bde (the heading), 23cce1d and b714752 (first
 landing), 5c88e65 and 638179b (second), 944858a and a2bbef1 (third),
 52bf755 (fourth).
 (c26b, larger model; what c26 left; taken, 2026-11-16)
+What c26 left, in its order: x86-TSO for the growing table's
+program; the call layer's joined programs and the other readers over
+the new text; the switch; the judge and the memory after.
+IN PART, 2026-11-16. Step 1 (x86-TSO) landed; the kernel is not
+switched: files/fd.c is still files/fd.lean's text and nothing
+emitted or trusted has changed.
+Step 1, x86-TSO. files/fdg_foot.lean: model/DRF.lean's footprint
+discipline of the growing table's text, by files/fd_tso.lean's method
+with what a storage behind an address needs. The words stored plainly
+are a storage's slots, flags and marks, a table's storage and size,
+and a new table's count; every other write is a read-modify-write.
+The footprint (`Pend`) has two layers. A table's storage and size
+(`tfoot`): the table whose lock the CPU holds from the acquire's
+return to the release, the table its last put is freeing, the table
+its allocator has claimed at its three stores (windows by pc, `inL`,
+`inF`, `inA`), and a table whose one share is the CPU's (`Sole`, as
+fd_tso.lean has it for the count alone: the allocator's stores are
+pending while the caller goes on, and the copy's new table is its
+copier's until the source is released). A storage's words (`sfoot`):
+the storage of a table of the first layer, read through the SC
+memory's word; or a storage in hand (`hand`): from the allocator in
+`ns` from its zeroing to the claim of its table, its giving back or
+the growth's publication, the one a growth replaced in `os` to its
+free, the one a teardown took out of its table in `sl` at its free.
+Which words are stored plainly, under what, and who reads them when.
+Every load of a table's storage or size and every load or store of a
+storage's word is by a CPU with that table (`acc_tab`) or storage
+(`acc_stor`) in its footprint: inside a section of the table's lock,
+in the teardown of a table nobody else shares, or by the maker of a
+table nobody else has a share of. No two CPUs have one table
+(`tfoot_apart`: `Inv.excl`; two shares of a table whose count is one
+contradict the count theorem; who holds a lock holds a share of its
+own table, `share_hold`) or one storage (`sfoot_apart`: `Inv.sinj`,
+`Inv.spriv`, `Inv.sexcl`). The address changes under its own
+footprint at three stores, which are all there are (`chkStor`, the
+kernel's check of the text), and the footprint only grows across
+each: at a growth's publication the new storage, in hand with its
+zeroing and the copy pending, is from that store the table's, and
+the old one, the table's, is from that store in hand until its free,
+which drains; at the teardown's store the storage goes to the hand;
+at the allocator's the table had none.
+What the lock gives, and what the publication's order gives. A
+reader that loads the storage's address and then an entry holds the
+table's lock between the two; while it does, no other CPU has a store
+pending to the address, the size or any word of the storage, and the
+growth that published the address drained its buffer (the old
+storage's free, then the release) before the lock could be taken: it
+sees neither an old address with new contents nor the reverse, by
+the lock alone. The order of the publication (the copy complete, then
+the storage, then the size, then the free) gives no other CPU
+anything, none reading without the lock; it is what makes the SC
+invariant hold at every instruction of the growth (`growth_copied`;
+an index below the size is inside the storage the table names). An
+unlocked reader would need that order and a wait before the free;
+there is none in this kernel, `enter` being the one way to a table's
+storage.
+What was not a port. A window by pc is left only by a draining
+instruction, and the storage in `ns` cannot be one: the allocator's
+code after the zeroing is reached with the storage (its stores
+pending) and without, and one way out of it is the caller's. So the
+hand knows what three tests know, and their steps are argued from the
+instruction, whose text the kernel checks: `if (ns != NULL)` falls
+through because the storage is one (`nsBr`), `if (nt != 0)` goes to
+the claim or to the way out with `nt = 0` (`ntBr`), and there `if (nt
+== 0)` goes to the giving back (`n2Br`). And the allocator's window
+leaves by a plain store, the count's, into `Sole`.
+The argument is of any program with the table's text in it and its
+map onto `progP` (`Foot.Setup`: the check of every instruction, and
+every reachable state beside a state of the logical program,
+`Foot.CI`), so that the call layer's joined program gives its own
+check and relation and has the theorems by the same lines.
+files/fdg_tso.lean gives both for `progC` (`setup`; the check over
+its 3134 instructions is files/fdg_tso_key.lean, thirty-two chunks,
+half a minute) and states: `fdg_tso` (a TSO-reachable state's view is
+SC-reachable); `storage_pending_tso` (a store pending to a storage's
+word is to a storage out in memory that no other CPU has),
+`table_pending_tso`, `count_pending_tso`; `unprot_tso`; `view_tso`
+and fdg_cinv.lean's four of the view (`storage_out_tso`,
+`storage_one_table_tso`, `sized_tso`, `reserved_empty_tso`);
+`c_table_count`, `table_count_tso`, `c_open_file_count`,
+`open_file_count_tso`; and c26's (b), `access_out`: every load and
+every store of a storage's word, by any instruction of the program,
+is to a storage that is out, with `access_out_tso` of memory itself.
+The axioms are propext, Quot.sound and Classical.choice. Trusted, as
+before: the allocators' claims and frees drain the caller's buffer
+(each takes a lock first), one thread a CPU, no preemption inside a
+window. files/fdg_tso_regen.py reads the windows, the access sites
+and the cited clauses' ranges from files/fdg.lean's text and writes
+files/fdg_tso_data.lean and fdg_tso_key.lean, checking on the
+abstract listing what the kernel then checks on the concrete one, so
+a renumbering of fdg.lean is a rerun. Not restated: fd_inv.lean's
+seven (c26's (c)), which need the logical state's CPUs as `Foot.CI`
+now gives them.
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
