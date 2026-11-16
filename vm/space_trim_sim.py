@@ -1,0 +1,520 @@
+#!/usr/bin/env python3
+# Copyright 2026 Pebblebed Management Company, LLC.
+"""vm/space_trim_sim.py
+
+Freeing a page table when it is empty, on executions, before the
+proof and the C (PLAN.md, m3b; HACKING.md, "Try the statement on
+executions"). One space with three levels of tables below its root
+(a root, directories, page tables; FAN entries each), a frame
+allocator that hands a freed frame out again at once, and CPUs with
+two caches each: translations (a page to a frame) and
+paging-structure entries (a path to a table).
+
+Who walks a space's tables, and what each holds:
+  the hardware, on a CPU that has the space loaded: from the root or
+    from any structure entry it has cached, an entry a step, at any
+    time; nothing held. A cross-call's handler runs between walks,
+    never inside one, and not inside a switch (the HAL masks it);
+  the kernel under the space's lock: every lookup, the fault, the
+    reserve's count and its link, the stores of a mapping call, the
+    unmap's clears, the trim. A pointer to an entry is not kept
+    across a release (the first write's second section looks again);
+  the kernel under no lock of the space: the fork's walk over the
+    parent's tables, under its group's mm lock;
+  the destroy, when nothing else can.
+The mm lock is a group's, and a space may be two groups' (clone with
+CLONE_VM and without CLONE_THREAD). So the trim frees only where the
+space has one group, read under the space's lock, and its caller
+holds that group's mm lock: then the fork's walk and every stretch
+from a reserve to its map are excluded by the mm lock.
+
+The protocol tried: munmap clears its entries, flushes its pages and
+frees their frames (as the kernel does today); then, in one section
+of the space's lock, the trim takes each page table under the range
+whose every word is zero, clears the entry above it (and the entry
+above a directory so emptied), reads the space's set, has every
+member flush everything, and only then gives the tables back.
+
+Checked at every step:
+  no cache of any CPU names a frame that is free or was handed out
+    again (vm/tlb.lean's free_uncached);
+  no walk, the hardware's or the kernel's, reads an entry of a frame
+    that is not a table now, and no store goes into one;
+  a mapper finds the table it reserved (the kernel's panic);
+  a fault on a page that stayed mapped through it is not refused.
+At the end, with everything unmapped by the one group: no table is
+left but the root, and every frame is free.
+
+    python3 -B vm/space_trim_sim.py [runs] [steps] [seed]
+
+`mutant` turns one piece off and expects a failure from each:
+  early    the tables freed before the cross-call
+  noflush  no cross-call at all
+  leaf     a flush that drops translations and no structure entry
+  lazy     a scan that takes an untouched page's word for empty
+  shared   the trim not asking whether the space is one group's
+  keep     the first write keeping its entry pointer across the lock
+
+    python3 -B vm/space_trim_sim.py mutant
+"""
+import random
+import sys
+
+FAN = 2
+LEVELS = 3                      # entries of the root, a directory, a page table
+PAGES = FAN ** LEVELS
+NFRAMES = 40
+
+
+class Fail(Exception):
+    pass
+
+
+def path(va):
+    """Indices of page va, the root's first."""
+    return [(va // FAN ** (LEVELS - 1 - k)) % FAN for k in range(LEVELS)]
+
+
+class Sim:
+    def __init__(self, ncpu, rng, mutant=None, groups=1):
+        self.rng, self.mut, self.ncpu = rng, mutant, ncpu
+        self.kind = ['free'] * NFRAMES          # free, table, data
+        self.gen = [0] * NFRAMES
+        self.mem = [[0] * FAN for _ in range(NFRAMES)]
+        self.freelist = list(range(NFRAMES - 1, 0, -1))
+        self.root = self.alloc('table')
+        self.lock = None                        # the space's lock: its holder
+        self.mm = [None, None]                  # a group's mm lock
+        self.refs = groups
+        self.cpus = set()                       # the space's set
+        self.cr3 = [0] * ncpu                   # 1: the space loaded
+        self.masked = [False] * ncpu
+        self.tlb = [dict() for _ in range(ncpu)]    # va -> (frame, gen)
+        self.pwc = [dict() for _ in range(ncpu)]    # prefix -> (frame, gen)
+        self.hw = [None] * ncpu                 # a walk in progress
+        self.pend = [None] * ncpu               # a flush owed: ('pages', [...]) or ('all',)
+        self.shadow = [set(), set()]            # a group's mapped pages
+        self.sgen = [0] * PAGES                 # counted up when a page is mapped or unmapped
+        self.thr = [None] * ncpu
+        self.group = [0] * ncpu
+        if groups == 2:
+            self.group[ncpu - 1] = 1
+
+    # --- frames ---
+    def alloc(self, kind):
+        if not self.freelist:
+            return None
+        f = self.freelist.pop()
+        self.kind[f] = kind
+        self.gen[f] += 1
+        self.mem[f] = [0] * FAN if kind == 'table' else ['junk'] * FAN
+        return f
+
+    def free(self, f):
+        if self.kind[f] == 'free':
+            raise Fail('a frame freed twice')
+        self.kind[f] = 'free'
+        self.gen[f] += 1
+        self.mem[f] = ['junk'] * FAN
+        self.freelist.append(f)                 # handed out again first
+
+    def rd(self, who, f, g, i):
+        if self.kind[f] != 'table' or self.gen[f] != g:
+            raise Fail(who + ' reads a frame that is not the table it was')
+        return self.mem[f][i]
+
+    def wr(self, who, f, g, i, w):
+        if self.kind[f] != 'table' or self.gen[f] != g:
+            raise Fail(who + ' stores into a frame that is not the table it was')
+        self.mem[f][i] = w
+
+    # --- the kernel's walks, under the space's lock ---
+    def look(self, va, level=0):
+        """The entry of va at a level (0: a page table's), as (frame,
+        gen, index), or None where a table above it is missing."""
+        f = self.root
+        p = path(va)
+        for k in range(LEVELS - 1 - level):
+            w = self.rd('a lookup', f, self.gen[f], p[k])
+            if w == 0:
+                return None
+            f = w[1]
+        return (f, self.gen[f], p[LEVELS - 1 - level])
+
+    def acquire(self, me):
+        while self.lock is not None:
+            yield
+        self.lock = me
+
+    def release(self, me):
+        assert self.lock == me
+        self.lock = None
+
+    def mm_acquire(self, me):
+        g = self.group[me]
+        while self.mm[g] is not None:
+            yield
+        self.mm[g] = me
+
+    def flush(self, me, what):
+        """The cross-call: the set read now, every member flushes."""
+        targets = set(self.cpus)
+        for c in targets:
+            if c == me:
+                self.hw[c] = None               # this CPU is in the kernel: no walk of its own stands
+                self.do_flush(c, what)
+            else:
+                self.pend[c] = what
+        while any(self.pend[c] is not None for c in targets if c != me):
+            yield
+
+    def do_flush(self, c, what):
+        if what[0] == 'all':
+            self.tlb[c].clear()
+            if self.mut != 'leaf':
+                self.pwc[c].clear()
+        else:
+            for va in what[1]:
+                self.tlb[c].pop(va, None)
+            self.pwc[c].clear()                 # INVLPG drops every structure entry
+
+    # --- the operations of a thread ---
+    def op_mmap(self, me, pages):
+        g = self.group[me]
+        yield from self.mm_acquire(me)
+        pages = [va for va in pages if va not in self.shadow[g]]
+        # reserve: count, take, link
+        yield from self.acquire(me)
+        need = 0
+        seen = set()
+        for va in pages:
+            p = path(va)
+            for lev in range(LEVELS - 1, 0, -1):            # the entries above a page table's
+                key = tuple(p[:LEVELS - lev])
+                if key in seen:
+                    continue
+                e = self.look(va, lev)
+                if e is None or self.rd('the count', *e) == 0:
+                    seen.add(key)
+                    need += 1
+        self.release(me)
+        yield
+        spare = []
+        ok = True
+        for _ in range(need):
+            f = self.alloc('table')
+            if f is None:
+                ok = False
+                break
+            spare.append(f)
+        for va in pages:
+            if not ok:
+                break
+            yield from self.acquire(me)
+            for lev in range(LEVELS - 1, 0, -1):
+                e = self.look(va, lev)
+                if self.rd('the link', *e) == 0:
+                    f = spare.pop() if spare else self.alloc('table')
+                    if f is None:
+                        ok = False
+                        break
+                    self.wr('the link', *e, ('P', f))
+            self.release(me)
+            yield
+        for f in spare:
+            self.free(f)
+        if ok:
+            for va in pages:
+                yield from self.acquire(me)
+                e = self.look(va)
+                if e is None:
+                    raise Fail('panic: no page table for a page its mapper reserved')
+                self.wr('the map', *e, ('L',))              # untouched
+                self.shadow[g].add(va)
+                self.sgen[va] += 1
+                self.release(me)
+                yield
+        self.mm[g] = None
+
+    def op_fault(self, me, va):
+        g = self.group[me]
+        was = va in self.shadow[g]
+        seq = self.sgen[va]
+        while True:
+            yield from self.acquire(me)
+            e = self.look(va)
+            x = self.rd('the fault', *e) if e is not None else 0
+            if x == 0:
+                self.release(me)
+                if was and va in self.shadow[g] and self.sgen[va] == seq:
+                    raise Fail('a fault on a mapped page is refused')
+                return
+            if x[0] == 'P':
+                self.release(me)
+                return
+            self.release(me)                                # untouched: the frame under no lock
+            yield
+            n = self.alloc('data')
+            if n is None:
+                return
+            yield
+            yield from self.acquire(me)
+            if self.mut != 'keep':
+                e = self.look(va)
+            if e is None or self.rd('the fault', *e) != x:
+                self.release(me)
+                self.free(n)
+                yield
+                continue
+            self.wr('the fault', *e, ('P', n))
+            self.release(me)
+            return
+
+    def op_munmap(self, me, pages):
+        g = self.group[me]
+        yield from self.mm_acquire(me)
+        yield from self.acquire(me)
+        gone, hit = [], []
+        for va in pages:
+            if va in self.shadow[g]:
+                self.shadow[g].discard(va)
+                self.sgen[va] += 1
+            elif self.refs > 1:
+                continue                                    # the other group's page
+            e = self.look(va)
+            x = self.rd('the unmap', *e) if e is not None else 0
+            if x == 0:
+                continue
+            if x[0] == 'P':
+                gone.append(x[1])
+                hit.append(va)
+            self.wr('the unmap', *e, 0)
+            yield
+        if hit:
+            yield from self.flush(me, ('pages', hit))
+        self.release(me)
+        for f in gone:
+            self.free(f)
+        yield
+        yield from self.trim(me, pages)
+        self.mm[g] = None
+
+    def trim(self, me, pages):
+        yield from self.acquire(me)
+        if self.refs != 1 and self.mut != 'shared':
+            self.release(me)
+            return
+        rec = []
+        for va in pages:
+            e = self.look(va, 1)                            # the entry above va's page table
+            w = self.rd('the trim', *e) if e is not None else 0
+            if w == 0:
+                continue
+            t = w[1]
+            words = [self.rd('the trim', t, self.gen[t], i) for i in range(FAN)]
+            empty = all(x == 0 or (self.mut == 'lazy' and x[0] == 'L') for x in words)
+            if not empty:
+                continue
+            self.wr('the trim', *e, 0)                      # detached
+            rec.append(t)
+            yield
+            for lev in range(2, LEVELS):                    # a directory so emptied, and above
+                d = e[0]
+                if any(self.rd('the trim', d, self.gen[d], i) != 0 for i in range(FAN)):
+                    break
+                e = self.look(va, lev)
+                self.wr('the trim', *e, 0)
+                rec.append(d)
+                yield
+        if rec:
+            if self.mut == 'early':
+                for f in rec:
+                    self.free(f)
+                rec = []
+            if self.mut != 'noflush':
+                yield from self.flush(me, ('all',))
+            for f in rec:
+                self.free(f)                                # after every member's flush
+        self.release(me)
+
+    def op_forkwalk(self, me):
+        """The fork's walk: under the mm lock, no lock of the space."""
+        g = self.group[me]
+        yield from self.mm_acquire(me)
+        stack = [(self.root, self.gen[self.root], LEVELS - 1)]
+        while stack:
+            f, gn, lev = stack.pop()
+            for i in range(FAN):
+                w = self.rd("the fork's walk", f, gn, i)
+                yield
+                if w != 0 and lev > 0:
+                    stack.append((w[1], self.gen[w[1]], lev - 1))
+        self.mm[g] = None
+
+    def op_switch(self, me):
+        if self.cr3[me] == 0:
+            self.masked[me] = True
+            self.cpus.add(me)                               # join, visible before the load
+            yield
+            self.cr3[me] = 1
+            self.tlb[me].clear()
+            self.pwc[me].clear()
+            self.masked[me] = False
+        else:
+            self.masked[me] = True
+            self.hw[me] = None
+            self.cr3[me] = 0                                # the kernel space: every pair dropped
+            self.tlb[me].clear()
+            self.pwc[me].clear()
+            self.cpus.discard(me)
+            self.masked[me] = False
+        yield
+
+    # --- the hardware ---
+    def hw_step(self, c):
+        if self.cr3[c] != 1:
+            return
+        if self.hw[c] is None:
+            va = self.rng.randrange(PAGES)
+            if va in self.tlb[c] and self.rng.random() < 0.5:
+                f, g = self.tlb[c][va]
+                if self.kind[f] != 'data' or self.gen[f] != g:
+                    raise Fail('a translation is used for a frame that is not the page it was')
+                return
+            p = path(va)
+            starts = [(self.root, self.gen[self.root], 0)]
+            for k in range(1, LEVELS):
+                hit = self.pwc[c].get(tuple(p[:k]))
+                if hit is not None:
+                    starts.append((hit[0], hit[1], k))
+            self.hw[c] = (va,) + self.rng.choice(starts)
+            return
+        va, f, g, k = self.hw[c]
+        p = path(va)
+        w = self.rd("the hardware's walk", f, g, p[k])
+        if w == 0 or w[0] != 'P':
+            self.hw[c] = None                               # not present: nothing cached
+        elif k == LEVELS - 1:
+            self.tlb[c][va] = (w[1], self.gen[w[1]])
+            self.hw[c] = None
+        else:
+            self.pwc[c][tuple(p[:k + 1])] = (w[1], self.gen[w[1]])
+            self.hw[c] = (va, w[1], self.gen[w[1]], k + 1)
+
+    def check(self):
+        for c in range(self.ncpu):
+            for f, g in list(self.tlb[c].values()) + list(self.pwc[c].values()):
+                if self.kind[f] == 'free' or self.gen[f] != g:
+                    raise Fail('a CPU has cached a frame that is free or was handed out again')
+            if self.hw[c] is not None:
+                _, f, g, _ = self.hw[c]
+                if self.kind[f] != 'table' or self.gen[f] != g:
+                    raise Fail('a walk in progress is in a frame that was freed')
+
+    def new_op(self, me):
+        r = self.rng.random()
+        g = self.group[me]
+        mine = [va for va in range(PAGES) if self.refs == 1 or va % 2 == g]
+        lo = self.rng.choice(mine)
+        run = [va for va in mine if lo <= va < lo + self.rng.choice([1, 2, 4, 8])]
+        if r < 0.25:
+            return self.op_mmap(me, run)
+        if r < 0.5:
+            return self.op_munmap(me, run)
+        if r < 0.8:
+            return self.op_fault(me, self.rng.choice(mine))
+        if r < 0.9:
+            return self.op_forkwalk(me)
+        return self.op_switch(me)
+
+    def thread_step(self, c):
+        if self.thr[c] is None:
+            self.thr[c] = self.new_op(c)
+        try:
+            next(self.thr[c])
+        except StopIteration:
+            self.thr[c] = None
+
+    def step(self):
+        c = self.rng.randrange(self.ncpu)
+        r = self.rng.random()
+        if self.pend[c] is not None and self.hw[c] is None and not self.masked[c] and r < 0.5:
+            self.do_flush(c, self.pend[c])                  # the handler, between walks
+            self.pend[c] = None
+        elif r < 0.7:
+            self.thread_step(c)
+        else:
+            self.hw_step(c)
+        self.check()
+
+    def finish(self):
+        """Every operation to its end, then everything unmapped by a
+        thread of each group; with one group no table is left."""
+        for _ in range(100000):
+            if all(t is None for t in self.thr) and all(p is None for p in self.pend):
+                break
+            c = self.rng.randrange(self.ncpu)
+            if self.pend[c] is not None and not self.masked[c]:
+                self.hw[c] = None
+                self.do_flush(c, self.pend[c])
+                self.pend[c] = None
+            elif self.thr[c] is not None:
+                self.thread_step(c)
+            self.check()
+        else:
+            raise Fail('the operations do not end')
+        for c in ([0] if self.refs == 1 else [0, self.ncpu - 1]):
+            self.thr[c] = self.op_munmap(c, list(range(PAGES)))
+            for _ in range(100000):
+                if self.thr[c] is None:
+                    break
+                d = self.rng.randrange(self.ncpu)
+                if self.pend[d] is not None and not self.masked[d]:
+                    self.hw[d] = None
+                    self.do_flush(d, self.pend[d])
+                    self.pend[d] = None
+                else:
+                    self.thread_step(c)
+                self.check()
+        if self.refs == 1:
+            if any(w != 0 for w in self.mem[self.root]):
+                raise Fail('a table is left behind with nothing mapped')
+            if len(self.freelist) != NFRAMES - 2:
+                raise Fail('a frame is lost: %d free of %d' % (len(self.freelist), NFRAMES - 2))
+
+
+def run(runs, steps, seed, mutant=None):
+    """The first failure's text, or None."""
+    for r in range(runs):
+        rng = random.Random(seed * 1000003 + r)
+        groups = 2 if (mutant == 'shared' or (mutant is None and r % 3 == 0)) else 1
+        s = Sim(rng.choice([2, 3, 4]), rng, mutant, groups)
+        try:
+            for _ in range(steps):
+                s.step()
+            s.finish()
+        except Fail as e:
+            return 'run %d: %s' % (r, e)
+    return None
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == 'mutant':
+        bad = 0
+        for m in ['early', 'noflush', 'leaf', 'lazy', 'shared', 'keep']:
+            got = run(4000, 400, 1, m)
+            print('mutant %-8s %s' % (m, got if got else 'NOT CAUGHT'))
+            bad += got is None
+        sys.exit(1 if bad else 0)
+    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 20000
+    steps = int(sys.argv[2]) if len(sys.argv) > 2 else 400
+    seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1
+    got = run(runs, steps, seed)
+    if got:
+        print('FAIL', got)
+        sys.exit(1)
+    print('PASS %d runs of %d steps' % (runs, steps))
+
+
+if __name__ == '__main__':
+    main()

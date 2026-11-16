@@ -7558,6 +7558,56 @@ static program (22 pages mapped), one more a 2 MB span it maps in,
 and are all freed at its exit; before m3 a process also kept every
 table its lookups had made.
 (m3b, larger model; cut by m3, after v7c2's edit of vm/space.lean; taken, 2026-11-16)
+m3b, IN PROGRESS, 2026-11-16. Standing for the edit of vm/space.lean:
+the owner's word of 2026-11-16, about 14:30 UTC ("Bring address-space
+switch and eviction within the proof boundary"), given to v7c2; the
+coordinating session told the owner then that it read that leave as
+covering this grain too, after v7c2's edit (3df9fcf7, under this
+work), and the owner has not objected.
+STEP 1 IN: the statement and the simulator, vm/space_trim_sim.py (a
+root, directories and page tables, a frame allocator that hands a
+freed frame out again at once, CPUs with a translation cache and a
+paging-structure cache each; the walkers listed in its head with
+what each holds). 20 000 runs PASS; six mutants each fail: the
+tables freed before the cross-call, no cross-call, a flush that
+drops no structure entry, a scan that takes an untouched word for
+empty, a space of two groups, a first write that keeps its entry
+pointer across the lock.
+The design, three departures from m3's sketch, each said to the
+coordinating session before any C.
+  No count. A table is empty when every word of it is zero, read by
+    one trusted scan under the space's lock at the moment of the
+    detach (any nonzero word keeps it: mapped, kept with no access,
+    untouched). A count in the frame record would be kept right by
+    every by-hand store of vm/space.c, eight sites of trusted C, and
+    its theorem would be of the emitted two; the scan is one reader.
+    Its cost is the section: at most SPACE_RUN_MAX page tables of
+    PT_ENTRIES words.
+  Its own batch. An emitted space_trim, a section of the space's
+    lock after the unmap: detach, fence, one cross-call that has
+    every member of the space's set flush everything, then the
+    frames back. Not inside space_unmap_run's batch: that would move
+    every pc of vm/space.lean's test from 22 on, under v7c2's step
+    4; appended, pcs 0 to 190 keep their numbers. The price is one
+    cross-call more for each SPACE_RUN_MAX tables freed.
+  One group. A FAULT IN m3's SKETCH, found by listing the walkers:
+    "while the mm lock is held" is a group's lock, and clone with
+    CLONE_VM and without CLONE_THREAD makes two groups on one space,
+    each with its own. The other group's fork walks the tables under
+    no lock of the space (mmu_user_walk), and its reserve-then-map
+    relies on a table staying; the simulator's `shared` mutant has
+    the schedule (a table reserved by one group freed by the other's
+    trim: the mapper's panic). So the trim frees only where the
+    space has one group (refs == 1, read under the space's lock) and
+    its caller holds that group's mm lock; a space of two groups
+    keeps its tables as before. Found beside it and not this
+    grain's: with two groups on a space the emitted space_protect
+    and space_unmap_run already panic (space_bad_protect,
+    space_bad_unmap) if the other group unmaps the page between the
+    caller's lookup and its call; the mm lock that is said to keep
+    the page is the caller's group's alone.
+NEXT: vm/space.lean (the trim appended to the test, the table of a
+space detached, freed and made again in `Abs`), then the C.
 (m4, smaller model; cut 2026-11-16 on m3's finding; taken, 2026-11-16)
 m4 done, 2026-11-16 (55ec64d, and the commits after it for this
 paragraph; its gate on the tree it was done on: make with no warning
