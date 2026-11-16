@@ -6870,6 +6870,15 @@ Build times on a four-core cloud container, two threads: sock_wake
 46 s, sock_step 49 s, sock_cover 40 s, sock_inv under 1 s;
 syscall.dispatch 200 s after the two cases. The simulator: 90 s
 for its 300 runs and four mutants.
+That gate was run three times, each on a rebased tree, and main
+moved under each; the push was by the coordinating session's
+lighter rule of 17:58 UTC: after the last rebase the roots check, a
+NOCHECK make with no warning, test/boot PASS and test/diff PASS,
+then a clean rebase over commits that touched none of this grain's
+files. The sock_ops of files/sock.h (shutdown, getsockopt) were
+added after the second gate: compiled and booted, never called.
+Commits: df74886 (taken), 1457ab5 (the wire), a7a6b99 (the
+landing), and this line's.
 (n2b, netd half, smaller model; n2a's first grain; taken, 2026-11-16)
 n2b netd half, checkpoint 1, 2026-11-16. In: user/go/netd/
 netsock.go, the server of doc/netsock.md 1.0 (INIT, SOCKET, CONNECT,
