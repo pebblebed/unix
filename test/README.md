@@ -32,6 +32,11 @@ past the cap answers EAGAIN, every thread is reaped, and the frames
 are where they were (PLAN.md, t2). The plain boot's line `threads:
 cap ...` is the cap the test machine got.
 
+test/sched/ is the placement survey's probes (PLAN.md, sp1;
+doc/sched-survey.md), outside the gate: spinning threads, processes
+and goroutines and a pipe pair, booted on both kernels with QEMU's
+monitor sampled for what each vCPU ran; numbers, not a judge.
+
 A regression test is shown to bite by a manual check kept out of
 the gate. The boot test's first case boots build/widen/kernel.bin,
 the switch's window widened (PLAN.md, v7d), with t_evict as init;

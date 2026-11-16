@@ -10022,6 +10022,43 @@ simulators run without the deleted ones: whole3_d_sim.py 33 s and
 whole3_rq_sim.py 465 s, every check held.
 (sp1, smaller model; cut 2026-11-16 on X12b's and m5b's observations:
 a placement survey; taken, 2026-11-16)
+sp1 done, 2026-11-16: doc/sched-survey.md, no kernel change; the probes
+in test/sched/ (t_spread.c, gospin/, sample.py, run.sh, storm.sh,
+table.py), out of the gate. What the scheduler does: a thread's queue is
+the CPU that last enqueued it (creation, clone and fork on the creator's
+CPU, a wake on the waker's, a preemption on its own); a CPU looks at
+other queues only when it is idle, at its next interrupt, and takes the
+first head in the order cpu + 1, cpu + 2; nothing pushes or balances,
+levels are per queue, sched_setaffinity is ENOSYS and runqueue3 (G8o,
+not yet on main) changes where the level is read, not the queue. No
+theorem says an idle CPU does not stay idle while another queue has
+work, or that a level-1 thread does not wait behind a level-2 thread on
+another CPU; "Wakeup latency" names the choice of an idle CPU as owed,
+and no caller makes it. Measured, three boots each beside the reference
+kernel (-smp 4, TCG): with N of 4 to 16 spinning threads or processes
+this kernel occupies about 2.9 CPUs at 1000 ticks and about 1 at 10,
+Linux 3.8 to 3.9 and 3.3 to 3.8; in 18 phases of 18 one vCPU never ran a
+spinner, and 873 of its 899 samples read kthread_busy: the boot
+exercise's six busy threads (level 2, under init= too) keep every CPU
+busy, so none steals, so level-1 threads stay on the CPUs they were made
+on. That is m5b's observation. With the six not made (a scratch build,
+not committed) the spinners reach 3.8 by 100 ticks, the least share
+among eight about two thirds of Linux's. Go, four and eight spinning
+goroutines: 3.0 and 3.1 CPUs at 1000 ticks, 1.0 at 10; Linux 3.9. A pipe
+pair moves about an eighth of Linux's bytes a tick, with or without the
+busy threads: PIPE_SIZE 4096 against 65536, not placement. X12b's storm:
+not reproduced in 80 storm boots (init's exercise 1.4 to 3.6 s; 15 plain
+boots 1.6 to 2.4 s); its mechanism read as 2.1's, fork's children on
+init's CPU with no idle CPU to steal them. Recommended (the survey's
+section 3): sp2, placement at creation by round robin through the stub
+wake, trusted C in sched.c, no proof moved, no term of INTR_OFF_MAX
+grown; sp3, placement at wake to an idle CPU; then sp4, pull by level on
+runqueue3 once G8o and G8p are in, which proves level conservation
+inside the pass's five budgeted rounds (about 10 steps of 6 924). Grains
+sp2 to sp7, each with its judge; six questions for the owner in the
+survey's section 5 (work conservation proved or measured; INTR_OFF_MAX's
+growth, recommended none; real-time threads pinned and exempt; the busy
+threads under init=; the order; affinity of one CPU or all only).
 (X12c, larger model; taken, 2026-11-15; done the same day; the same
 order, second half;
 after X12b, or beside it when a larger-model slot is free) The
