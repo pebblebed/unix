@@ -3404,3 +3404,20 @@ Build and boot
   Scattered mappings are a reservation each (mmap PROT_NONE, mprotect
   a page, munmap): MAP_FIXED into one reservation splits it, and a
   group holds USER_RESERVE_MAX pieces.
+- The `--memory=6144` cap is checked only at some allocations: a
+  lean on files/epoll_wake_step.lean grew to 13.9 GB resident and
+  was killed by the kernel (exit 137) without the "excessive
+  memory" stop. The cause was one case: a generic closer's
+  `simp_all`, tried first, over a context grown by six clauses
+  (240 s and 5 GB at pc 208 alone). Find such a case in a scratch
+  copy with every window but one, then every case but a range,
+  replaced by `sorry`; then try the targeted closer first, guarded
+  by its pc (`guard_hyp hp : (s.cpu k).pc = 208`), so the generic
+  one is not run where it is slow (e2).
+- Instructions inserted into a program whose proofs name pcs: shift
+  every pc literal past the insertion by a script (names that end in
+  a pc too, `u139`, `w_a169`), insert the new cases, and take the
+  new `prog_eq` listing from `progEqSource`, not from a rewrite of
+  the old one: a regex that moved the jumps' targets missed
+  `.br .tt N` (e2). The ranges then need reading where an endpoint
+  sits at the insertion.
