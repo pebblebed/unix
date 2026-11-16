@@ -12871,15 +12871,17 @@ calls serialised on one open file (the mark is a chunk's). (8)
 ECONNABORTED for a request in flight at the abort (fuse.lean's
 constant: u1c's). (9) exec and mmap of a file of the mount. (10)
 The survey's judge on this kernel (finit's calls).
-The gate, on the tree as landed (before the last rebase, at a4e4677):
-make with no warning and 77 "matches" lines (fuse_reply.c's and
-fuse_node.c's among them); the boot test PASS; the differential
-test PASS (t_fusemount 106, t_fusehello 28 and t_fusebad 44 lines).
-One boot test failed before it, on the "even" of (d). The mount
-selftest's line once read "0 the mount" on a scratch kernel booted
-beside a proof build (the walkers never met a mount in 40): not
-seen on an idle machine.
-Commits: 32f9d69 (taken), the landing, and this line's.
+The gate, whole, on this work rebased onto a4e4677: make with no
+warning and 77 "matches" lines (fuse_reply.c's and fuse_node.c's
+among them); the boot test PASS; the differential test PASS
+(t_fusemount 106, t_fusehello 28 and t_fusebad 44 lines). main
+moved twice more before the push; after each rebase, by HACKING's
+lighter rule: the roots check, `make NOCHECK=1`, the boot test and
+the differential test (the last time its three fuse programs only),
+all PASS. One boot test failed before the gate, on the "even" of
+(d). The mount selftest's line once read "0 the mount" on a scratch
+kernel booted beside a proof build: not seen on an idle machine.
+Commits: 32f9d69 (taken), 7667021 (the landing), and this line's.
 (w2a, smaller model; the owner's word of 2026-11-16 on a tmpfs before FUSE's writes; taken, 2026-11-16)
 w2a DONE, 2026-11-16: doc/tmpfs-survey.md, measured on the reference
 kernel's tmpfs at /tmp under strace (test/tmpfs/survey: busybox's
