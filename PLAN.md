@@ -5964,6 +5964,7 @@ it), DHCP (gVisor has none), IPv6, the owner's Q1 (C) client library
 (doc/netd.md says what the daemon would offer, and the kernel's
 AF_UNIX and SCM_RIGHTS it needs), the patch offered upstream.
 (n1k2, smaller model; cut 2026-11-16 by n1k; taken, 2026-11-16)
+(n1k3, smaller model; cut 2026-11-16 on n1j2's landing; taken, 2026-11-16)
 (n1b, smaller model; taken, 2026-11-15)
 n1b done, 2026-11-15 (5fd2cf4; its gate: make with no warning and
 every "matches" line, the boot and differential tests PASS, each on
