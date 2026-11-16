@@ -18,7 +18,13 @@
  * that the reference kernel passes over in silence and this one
  * refuses (a record cut short, bytes left over), a fatal signal's
  * reader (unkillable there once the daemon has read its request),
- * and the FORGETs a full node table sends. */
+ * the FORGETs a full node table sends, and DESTROY (u1e2): this
+ * kernel sends it at an unmount and the reference kernel, for a fuse
+ * mount, does not, so what a daemon saw of it is a "d:" line, and
+ * an unmounter killed while DESTROY waits has finished there before
+ * the signal. What is compared of DESTROY is what follows it: the
+ * unmount done, the daemon's exit, the mount point free, and (here)
+ * the frames. */
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -30,6 +36,7 @@
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
+#include <sys/statfs.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -54,8 +61,9 @@ struct init_out {
     uint32_t flags2, unused[7];
 };
 struct forget_in { uint64_t nlookup; };
-enum { LOOKUP = 1, FORGET = 2, GETATTR = 3, READLINK = 5, OPEN = 14, READ = 15, RELEASE = 18, INIT = 26,
-       OPENDIR = 27, READDIR = 28, RELEASEDIR = 29 };
+struct kstatfs { uint64_t blocks, bfree, bavail, files, ffree; uint32_t bsize, namelen, frsize, pad, spare[6]; };
+enum { LOOKUP = 1, FORGET = 2, GETATTR = 3, READLINK = 5, OPEN = 14, READ = 15, STATFS = 17, RELEASE = 18,
+       INIT = 26, OPENDIR = 27, READDIR = 28, RELEASEDIR = 29, DESTROY = 38 };
 
 /* What a daemon does wrong. */
 enum {
@@ -67,6 +75,8 @@ enum {
     R_MORE, R_SLEEP,
     D_NAMELEN, D_ZERO, D_SLASH, D_NUL, D_CUT, D_TAIL, D_HUGE, D_MORE, D_LONGNAME,
     K_EMPTY, K_NUL,
+    S_SHORT, S_LONG, S_EMPTY, S_EIO, S_ENOSYS, S_SILENT, S_FRSIZE,
+    X_LEAVE, X_NEVER, X_ERROR, X_BODY, X_LATE,
 };
 
 static int dev = -1;
@@ -74,6 +84,7 @@ static int bad;
 static char in[16384];
 static unsigned long given[128], taken[128];    /* lookups answered and forgotten, by node */
 static int forget_wrong;
+static int seen[2] = { -1, -1 };        /* the daemon's report of a DESTROY: one byte each */
 
 /* One whole reply: the header says `len`, `n` bytes of body go. */
 static long put(uint64_t unique, int error, const void *body, size_t n)
@@ -271,6 +282,41 @@ static void serve(void)
         case RELEASEDIR:
             put(h->unique, 0, 0, 0);
             break;
+        case STATFS: {
+            struct kstatfs k = { 100, 50, 40, 30, 20, 512, 1000, 0, 0x77, { 1, 2, 3, 4, 5, 6 } };
+            char big[sizeof k + 8] = { 0 };
+            switch (bad) {
+            case S_SHORT: put(h->unique, 0, &k, sizeof k - 1); break;
+            case S_LONG: memcpy(big, &k, sizeof k); put(h->unique, 0, big, sizeof big); break;
+            case S_EMPTY: put(h->unique, 0, 0, 0); break;
+            case S_EIO: put(h->unique, -EIO, 0, 0); break;
+            case S_ENOSYS: put(h->unique, -ENOSYS, 0, 0); break;
+            case S_SILENT: leave(); break;
+            case S_FRSIZE: k.bsize = 0; k.frsize = 2048; put(h->unique, 0, &k, sizeof k); break;
+            default: put(h->unique, 0, &k, sizeof k);
+            }
+            break;
+        }
+        case DESTROY: {
+            struct timespec ts = { 0, 300000000L };
+            char b[8] = { 0 };
+            long w;
+            (void)!write(seen[1], "D", 1);
+            switch (bad) {
+            case X_LEAVE: nanosleep(&ts, 0); leave(); break;
+            case X_NEVER: break;        /* and read on */
+            case X_ERROR: put(h->unique, -EIO, 0, 0); break;
+            case X_BODY: put(h->unique, 0, b, sizeof b); break;
+            case X_LATE:                /* after the unmounter is killed and the abort */
+                ts.tv_nsec = 600000000L;
+                nanosleep(&ts, 0);
+                w = put(h->unique, 0, 0, 0);
+                (void)!write(seen[1], w < 0 && errno == ENOENT ? "e" : w < 0 ? "x" : "w", 1);
+                break;
+            default: put(h->unique, -ENOSYS, 0, 0);
+            }
+            break;
+        }
         default:
             put(h->unique, -ENOSYS, 0, 0);
         }
@@ -409,6 +455,88 @@ static void ls_case(const char *what, int b, const char *line)
     printf(", daemon %d\n", stop());
 }
 
+/* The DESTROYs the daemon reported since the last call, and the
+ * late reply's fate ("e" ENOENT, "x" another error, "w" taken). */
+static const char *seen_since(void)
+{
+    static char b[16];
+    long n = read(seen[0], b, sizeof b - 1);
+    b[n > 0 ? n : 0] = 0;
+    return b[0] ? b : "none";
+}
+
+static void show_statfs(const char *line, const char *what, long r, const struct statfs *f)
+{
+    if (r < 0) {
+        printf("%s: %s: %s\n", line, what, res(r));
+        return;
+    }
+    printf("%s: %s: type %#lx bsize %ld blocks %lu bfree %lu bavail %lu files %lu ffree %lu fsid %d,%d "
+           "namelen %ld frsize %ld flags %#lx\n", line, what, (long)f->f_type, (long)f->f_bsize,
+           (unsigned long)f->f_blocks, (unsigned long)f->f_bfree, (unsigned long)f->f_bavail,
+           (unsigned long)f->f_files, (unsigned long)f->f_ffree, f->f_fsid.__val[0], f->f_fsid.__val[1],
+           (long)f->f_namelen, (long)f->f_frsize, (long)f->f_flags);
+}
+
+static void statfs_case(const char *what, int b)
+{
+    struct statfs f;
+    if (start(b) != 0) {
+        printf("t: %s: no mount\n", what);
+        return;
+    }
+    long r = statfs("/mnt/a", &f);
+    show_statfs("t", what, r, &f);
+    printf("t: %s: daemon %d\n", what, stop());
+    (void)seen_since();
+}
+
+/* An unmount whose DESTROY the daemon answers as `b` says: the
+ * unmounter is a child, killed after `kill_ms` (0: never); then the
+ * daemon's exit, the mount point and a mount there again, on "t:"
+ * lines but where `all` is "d" (a round this kernel alone runs). */
+static void destroy_case2(const char *what, int b, long kill_ms, const char *line, const char *all)
+{
+    if (start(b) != 0) {
+        printf("t: %s: no mount\n", what);
+        return;
+    }
+    long st = do_stat("/mnt/a/f");      /* INIT answered and a vnode made */
+    fflush(stdout);
+    pid_t u = fork();
+    if (u == 0)
+        _exit(umount2("/mnt/a", 0) == 0 ? 0 : 1);
+    int status = 0;
+    if (kill_ms != 0) {
+        struct timespec ts = { 0, kill_ms * 1000000L };
+        nanosleep(&ts, 0);
+        kill(u, SIGKILL);
+    }
+    waitpid(u, &status, 0);
+    char um[32];
+    if (WIFEXITED(status))
+        snprintf(um, sizeof um, "exit %d", WEXITSTATUS(status));
+    else
+        snprintf(um, sizeof um, "signal %d", WTERMSIG(status));
+    int ds = 0;
+    waitpid(child, &ds, 0);
+    printf("%s: %s: unmounter %s\n", kill_ms ? "d" : all, what, um);
+    printf("%s: %s: stat %s, daemon %d, then the mount point %s\n", all, what, res(st),
+           WIFEXITED(ds) ? WEXITSTATUS(ds) : 100 + WTERMSIG(ds), res(do_stat("/mnt/a/f")));
+    printf("%s: %s: the daemon saw DESTROY: %s\n", line, what, seen_since());
+    if (start(GOOD) == 0) {
+        printf("%s: %s: a mount again: stat %s, daemon %d\n", all, what, res(do_stat("/mnt/a/f")), stop());
+        (void)seen_since();
+    } else {
+        printf("t: %s: a mount again: no mount\n", what);
+    }
+}
+
+static void destroy_case(const char *what, int b, long kill_ms, const char *line)
+{
+    destroy_case2(what, b, kill_ms, line, "t");
+}
+
 #define MEM_GETFRAMES 0x89f8            /* files/mem.h: this kernel's count of free frames */
 static int frames_fd = -1;
 
@@ -459,6 +587,8 @@ int main(void)
         close(ko);
     setvbuf(stdout, NULL, _IOLBF, 0);
     frames_fd = open("/dev/null", O_RDWR);
+    if (pipe2(seen, O_NONBLOCK | O_CLOEXEC) != 0)
+        printf("t: no pipe\n");
 
     /* A daemon that answers well, first: the tree as the cases see it. */
     if (start(GOOD) != 0) {
@@ -469,7 +599,17 @@ int main(void)
            res(do_stat("/mnt/a/none")));
     printf("t: good: read f %s, ls %s, read through the link %s\n", res(do_read("/mnt/a/f")), res(do_ls()),
            res(do_read("/mnt/a/l")));
+    {
+        struct statfs f;
+        long r = statfs("/mnt/a", &f);
+        show_statfs("t", "good: statfs", r, &f);
+        int fd = open("/mnt/a/f", O_RDONLY);
+        r = fstatfs(fd, &f);
+        show_statfs("t", "good: fstatfs of f", r, &f);
+        close(fd);
+    }
     printf("t: good: daemon %d\n", stop());
+    printf("d: good: the daemon saw DESTROY: %s\n", seen_since());
     long f0 = ours ? free_frames() : 0;
 
     /* INIT. */
@@ -519,6 +659,24 @@ int main(void)
     ls_case("bytes after the last record", D_TAIL, "d");
     ls_case("a name of 300 bytes", D_LONGNAME, "d");
 
+    /* STATFS (u1e2). */
+    statfs_case("a statfs reply a byte short", S_SHORT);
+    statfs_case("a statfs reply 8 bytes long", S_LONG);
+    statfs_case("an empty statfs reply", S_EMPTY);
+    statfs_case("statfs answered EIO", S_EIO);
+    statfs_case("statfs answered ENOSYS", S_ENOSYS);
+    statfs_case("statfs never answered", S_SILENT);
+    statfs_case("a statfs reply with frsize and no bsize", S_FRSIZE);
+
+    /* DESTROY (u1e2): the unmount waits for it until the daemon
+     * answers, leaves, or the unmounter is killed. */
+    destroy_case("DESTROY answered ENOSYS", GOOD, 0, "d");
+    destroy_case("DESTROY answered EIO", X_ERROR, 0, "d");
+    destroy_case("DESTROY answered with a body", X_BODY, 0, "d");
+    destroy_case("DESTROY never answered, the daemon leaving", X_LEAVE, 0, "d");
+    destroy_case("DESTROY never answered, the unmounter killed", X_NEVER, 300, "d");
+    destroy_case("DESTROY answered after the abort", X_LATE, 300, "d");
+
     /* A reader killed while the daemon sleeps on its READ. */
     if (start(R_SLEEP) == 0) {
         fflush(stdout);
@@ -557,11 +715,13 @@ int main(void)
             (void)many();
         lookup_case("an entry a byte short, again", L_SHORT, "d");
         ls_case("a name with a slash, again", D_SLASH, "d");
+        destroy_case2("DESTROY never answered, again", X_NEVER, 300, "d", "d");
         long f1 = free_frames();
         for (int i = 0; i < 10; i++)
             (void)many();
         lookup_case("an entry a byte short, again", L_SHORT, "d");
         ls_case("a name with a slash, again", D_SLASH, "d");
+        destroy_case2("DESTROY never answered, again", X_NEVER, 300, "d", "d");
         long f2 = free_frames();
         printf("d: free frames: %ld at the start, %ld after ten rounds, %ld after twenty\n", f0, f1, f2);
         /* A cache's frame or two may come or go (a slab's, a stack's);

@@ -20,6 +20,7 @@
 uint64_t sys_stat(uint64_t dirfd, uint64_t atflags);
 uint64_t sys_faccessat(uint64_t dirfd, uint64_t mode, uint64_t atflags);
 uint64_t sys_readlinkat(uint64_t dirfd);
+uint64_t sys_statfs(uint64_t dirfd);
 
 uint64_t sys_stat(uint64_t dirfd, uint64_t atflags)
 {
@@ -85,6 +86,18 @@ uint64_t sys_readlinkat(uint64_t dirfd)
             r = vn_readlink(v);
             vnode_put(v);
         }
+    }
+    return r;
+}
+
+uint64_t sys_statfs(uint64_t dirfd)
+{
+    struct vnode *v;
+    uint64_t r;
+    v = vn_resolve(dirfd, 0, &r);
+    if (v != NULL) {
+        r = vn_statfs(v);
+        vnode_put(v);
     }
     return r;
 }

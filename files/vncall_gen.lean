@@ -57,4 +57,5 @@ def main : IO Unit :=
     [Files.VnCall.fnOf Files.VnCall.statI "uint64_t dirfd, uint64_t atflags" ["dirfd", "atflags"],
      Files.VnCall.fnOf Files.VnCall.accessI "uint64_t dirfd, uint64_t mode, uint64_t atflags"
        ["dirfd", "mode", "atflags"],
-     Files.VnCall.readlinkFn])
+     Files.VnCall.readlinkFn,
+     Files.VnCall.fnOf Files.VnCall.statfsI "uint64_t dirfd" ["dirfd"]])

@@ -3,7 +3,7 @@ import model.Print
 import files.fuse_reply_run
 
 /-! The generator for files/fuse_reply.c: the printer's context and
-files/fuse_reply.lean's six functions. It imports the proofs, so the
+files/fuse_reply.lean's seven functions. It imports the proofs, so the
 C is never emitted from a listing whose theorems fail. -/
 
 namespace Files.FuseReply
@@ -69,6 +69,7 @@ def main : IO Unit := do
     ("fuse_rattr", fixedFn "fuse_reply_attr" "fuse_rattr" attrOutS),
     ("fuse_ropen", fixedFn "fuse_reply_open" "fuse_ropen" openS),
     ("fuse_rinit", fixedFn "fuse_reply_init" "fuse_rinit" initS),
+    ("fuse_rstatfs", fixedFn "fuse_reply_statfs" "fuse_rstatfs" statfsS),
     ("fuse_rattr", readFn),
     ("fuse_rdir", dirFn)]
   IO.print header

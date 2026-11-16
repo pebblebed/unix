@@ -852,8 +852,9 @@ bodies):
                        and ".." only if it gives them), a close
                        RELEASE or RELEASEDIR, a link's target
                        READLINK; FORGET when a vnode nothing holds
-                       makes room; no FLUSH, POLL, INTERRUPT,
-                       STATFS or DESTROY is sent. Errors: the
+                       makes room; a statfs STATFS (statfs, below);
+                       DESTROY at the unmount (umount2, below); no
+                       FLUSH, POLL or INTERRUPT is sent. Errors: the
                        daemon's own; EIO for a reply the kernel
                        refuses (of another length than its
                        structure's, a child with the root's node
@@ -901,8 +902,16 @@ bodies):
                        walked; EINVAL for no mount's root and for the
                        root; EBUSY while a file, a context's cwd or
                        root, or a walk holds a vnode of the mount;
+                       then DESTROY, when INIT was answered, waited
+                       for until the daemon answers (anything: an
+                       error or a body is ignored), closes its
+                       descriptor, or the caller is killed (the
+                       mount is gone from the namespace meanwhile);
                        then 0, the connection aborted (its daemon's
-                       reads ENODEV). MNT_FORCE aborts the
+                       reads ENODEV). The reference kernel sends
+                       DESTROY for fuseblk only, so its daemon sees
+                       none and its umount2 never waits (measured,
+                       u1e2). MNT_FORCE aborts the
                        connection before the check, as Linux's
                        umount_begin does; MNT_EXPIRE EINVAL with
                        either other, EBUSY when held, else EAGAIN
@@ -1014,6 +1023,39 @@ bodies):
                        length written back. setsockopt takes
                        SO_PASSCRED, SO_SNDBUF and SO_RCVBUF (a value
                        shorter than an int EINVAL)
+    statfs       137   the path walked as stat's (EFAULT, ENOENT,
+                       ENOTDIR, ...), its last link followed; then
+                       the filesystem's struct statfs (120 bytes;
+                       a fault on it EFAULT): f_frsize f_bsize's
+                       where the filesystem gives none, f_flags
+                       ST_VALID and the mount's flags, as the
+                       reference kernel's (u1e2, measured). A FUSE
+                       mount: STATFS of the path's node, its reply
+                       of 80 bytes taken as numbers, f_type
+                       FUSE_SUPER_MAGIC, fsid 0, f_flags the
+                       mount(2) flags' (ST_NOSUID, ST_NODEV, ...,
+                       ST_RELATIME unless MS_NOATIME or
+                       MS_STRICTATIME); the daemon's error (ENOSYS
+                       too) as it is; EIO for a reply of another
+                       length; ENOTCONN once the daemon is gone
+                       (the reference kernel: ECONNABORTED for a
+                       request it had read). The initramfs, and
+                       the device nodes in it: ramfs's answer
+                       (RAMFS_MAGIC, f_bsize 4096, f_namelen 255,
+                       no counts, fsid the mount's st_dev). A
+                       difference: the reference kernel's
+                       initramfs is a tmpfs (TMPFS_MAGIC and its
+                       counts of blocks and inodes, fsid a
+                       number of its own), which this kernel's
+                       read-only archive is not
+    fstatfs      138   statfs of a descriptor's file, an O_PATH one
+                       too (EBADF for none); a pipe's pipefs's
+                       (PIPEFS_MAGIC) and an eventfd's or an
+                       epoll's anon_inodefs' (ANON_INODE_FS_MAGIC),
+                       each f_bsize 4096, f_namelen 255, no counts,
+                       as on the reference kernel, but fsid 0 (st_dev
+                       is 0 for them here; Linux numbers its pseudo
+                       filesystems)
 
 Everything else is ENOSYS. Files: the root is the initramfs the
 boot loader placed in memory, the same archive the reference kernel

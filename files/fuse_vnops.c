@@ -497,3 +497,40 @@ const struct vnode_ops fusefs_vops = {
     .lookup = ff_lookup, .getattr = ff_getattr, .readlink = ff_readlink, .release = ff_release,
     .reg_fops = &fusefs_file_ops, .dir_fops = &fusefs_dir_ops, .nodev = true,
 };
+
+/* --- The filesystem's own requests (u1e2) ---------------------------- */
+
+uint64_t fusefs_statfs(struct vnode *v, struct kstatfs *st)
+{
+    struct fuse_node *n = fuse_node_of(v);
+    struct fusefs *fs = n->fs;
+    uint8_t reply[FUSE_STATFS_OUT_SIZE];
+    uint64_t rlen = 0;
+    uint64_t r = call(fs, FUSE_STATFS, n->nodeid, NULL, 0, reply, sizeof reply, &rlen);
+    if (r != 0)
+        return r;
+    struct fuse_rstatfs o;
+    if (fuse_reply_statfs(reply, rlen, &o) != 0)
+        return ERR(EIO);
+    st->type = FUSE_SUPER_MAGIC;
+    st->bsize = o.bsize;
+    st->blocks = o.blocks;
+    st->bfree = o.bfree;
+    st->bavail = o.bavail;
+    st->files = o.files;
+    st->ffree = o.ffree;
+    st->namelen = o.namelen;
+    st->frsize = o.frsize;
+    st->flags = fs->stflags;            /* fsid 0, as the reference kernel leaves it */
+    return 0;
+}
+
+void fusefs_destroy(struct fusefs *fs)
+{
+    if (__atomic_load_n(&fs->init, __ATOMIC_ACQUIRE) != FF_INIT_OK)
+        return;                         /* no INIT taken: nothing to destroy (the reference kernel's
+                                           rule, fc->conn_init) */
+    uint8_t none[1];
+    uint64_t rlen = 0;
+    (void)call(fs, FUSE_DESTROY, 0, NULL, 0, none, 0, &rlen);
+}

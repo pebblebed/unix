@@ -29,6 +29,11 @@
  * file_stat(f): calls.c's stat_of(f, f->v), the attributes of f's
  *   vnode (a pipe's made up when f has none) into the thread's scratch
  *   area, 0 or the getattr's error; touches no count.
+ * file_statfs(f): calls.c's statfs_of(f, f->v), the struct statfs
+ *   of f's vnode's filesystem (pipefs's or anon_inodefs' when f has
+ *   none) into the thread's scratch area, 0 or the filesystem's
+ *   error; may block (a FUSE mount asks its daemon), holding no lock;
+ *   touches no count.
  * file_ioctl(f, req, arg): f->ops->ioctl(f, req, arg, scratch) when f
  *   has an ioctl, else ERR(ENOTTY); touches no count.
  *
@@ -52,4 +57,5 @@ void file_pos_unlock(struct file *f);
 bool file_has_lseek(struct file *f);
 uint64_t file_lseek(struct file *f, uint64_t off, uint64_t whence);
 uint64_t file_stat(struct file *f);
+uint64_t file_statfs(struct file *f);
 uint64_t file_ioctl(struct file *f, uint64_t req, uint64_t arg);

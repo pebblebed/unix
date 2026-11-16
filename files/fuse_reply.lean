@@ -31,6 +31,11 @@ INIT offers it; the offsets are that header's):
 * `fuse_reply_init`: INIT's struct fuse_init_out, 64 bytes: major 7
   and a minor of 23 or more (the first whose structure is the 64
   bytes), max_write.
+* `fuse_reply_statfs`: STATFS's struct fuse_statfs_out, 80 bytes:
+  struct fuse_kstatfs's five counts and its bsize, namelen and
+  frsize, taken as they are (the reference kernel copies them
+  unchecked: they are numbers the caller reads, not sizes the kernel
+  uses).
 * `fuse_reply_read`: READ's bytes: no more than were asked for.
 * `fuse_reply_dirents`: READDIR's stream of struct fuse_dirent, each
   24 bytes, a name of 1 to NAME_MAX bytes with no '/' and no NUL,
@@ -140,6 +145,13 @@ def initS : Stmt := shape "FUSE_INIT_OUT_SIZE" 64 (
   [.ite (.and (.eq (v "major") (.sym "FUSE_KERNEL_VERSION" 7)) (.lt (.sym "FUSE_MINOR_MIN - 1" 22) (v "minor")))
      .skip refuse] ++
   initFlds.map st)
+
+/-- struct fuse_kstatfs, but its padding and spare words. -/
+def statfsFlds : List Fld := [
+  ⟨"blocks", 0, 8⟩, ⟨"bfree", 8, 8⟩, ⟨"bavail", 16, 8⟩, ⟨"files", 24, 8⟩, ⟨"ffree", 32, 8⟩,
+  ⟨"bsize", 40, 4⟩, ⟨"namelen", 44, 4⟩, ⟨"frsize", 48, 4⟩]
+
+def statfsS : Stmt := shape "FUSE_STATFS_OUT_SIZE" 80 (statfsFlds.map (ld 0) ++ statfsFlds.map st)
 
 /-- READ's reply: `len` bytes for `n` asked. -/
 def readS : Stmt :=

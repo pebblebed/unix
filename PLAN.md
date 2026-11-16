@@ -14870,6 +14870,104 @@ differential test PASS; after the last rebase the roots check,
 `make NOCHECK=1`, the boot test and the three fuse programs of the
 differential test, PASS.
 (u1e2, smaller model; cut 2026-11-16 as what u1e left: STATFS and DESTROY; taken, 2026-11-16)
+u1e2 DONE, 2026-11-16 (commits below). statfs(2) and fstatfs(2), a
+FUSE mount's STATFS, and DESTROY at a FUSE unmount; busybox df runs
+on the Go hello server's mount on both kernels.
+What landed. syscall/dispatch.lean: two cases at the end of `cases`
+after n2b's socket and connect, w2b's unlink and unlinkat and n2f's
+socket calls (1690 instructions, 53 windows, 117 sites, three new: statfs's path, statfs's and fstatfs's struct out,
+120 bytes, STATFS_LEN), with dispatch_copy.lean's and ucopy_sites
+.lean's rows. files/vncall.lean and fdcall.lean: sys_statfs and
+sys_fstatfs, one instance each of the get, use, put shapes
+(`statfs_tr`, `fstatfs_tr`, `calls_eq`). files/fuse_reply.lean:
+`fuse_reply_statfs`, the 80-byte struct fuse_statfs_out, its eight
+numbers taken as they are (the reference kernel checks none).
+files/vfs.h: struct kstatfs, the ST_* bits, fs_ops' `statfs(v, st)`
+(a vnode, not a mount: FUSE's request names the node, as Linux's
+names its dentry; doc/tmpfs-survey.md's entry otherwise; NULL is
+ENOSYS) and vfs_statfs (frsize from bsize, ST_VALID, as Linux's
+statfs_by_dentry). Trusted: vfs.c's vfs_statfs, calls.c's statfs_of,
+initramfs.c's ifs_statfs, mountcall.c's mount_stflags,
+fuse_vnops.c's fusefs_statfs and fusefs_destroy, fuse_mount.c's
+busy mark and unmount; their lines are in arch/x86_64/INVARIANTS.md,
+files/INVARIANTS.md has fs_ops' new entry, syscall/ABI.md statfs's,
+fstatfs's and umount2's lines.
+Measured on the reference kernel first (a scratch probe): STATFS
+carries no argument and the node of the path; a reply of 79, 88 or
+0 bytes EIO (its write EINVAL), the daemon's error as it is
+(ENOSYS too), a gone daemon ECONNABORTED; f_frsize f_bsize's when
+0; fsid 0; f_flags 0x1026 for MS_NOSUID|MS_NODEV (relatime by
+default); go-fuse answers zeros. No DESTROY for a fuse mount, ever
+(fc->destroy is fuseblk's), so umount2 never waits there. The
+initramfs is a tmpfs there (TMPFS_MAGIC, counts); a pipe pipefs's,
+an eventfd anon_inodefs', each fsid a number of its own.
+The answers here. A FUSE mount: STATFS of the vnode's node, f_type
+FUSE_SUPER_MAGIC, the reply's numbers, f_flags mount(2)'s. The
+initramfs and its device nodes: ramfs's (RAMFS_MAGIC, 4096, 255, no
+counts, fsid the mount's st_dev), recorded in ABI.md as a difference
+rather than a tmpfs's counts made up. A pipe and an anon file: the
+reference kernel's fields, fsid 0 (st_dev is 0 for them here).
+DESTROY, the rule. Sent at an unmount only when INIT was taken and
+busy said 0 (busy is asked only by mount_remove, whose 0 is final;
+vfs_mount's refusal path sends none, since the mount's caller is its
+daemon). It is waited for as any request, with no lock held and the
+mount already out of the namespace: until any answer (an error or a
+body is the same as none), the connection's end (the daemon's last
+close) or the unmounter's death (SIGKILL: the unmount completes on
+the dying thread). Then the abort and the drain as before. A daemon
+that never answers holds its unmounter, killable, and nothing else;
+there is no time bound (MNT_FORCE from another thread cannot reach
+an unpublished mount).
+PROVED (no sorry; propext, Classical.choice, Quot.sound):
+`statfs_inside`, `statfs_ends`, `statfs_whole` (fuse_reply_run.lean,
+by the fixed shapes' table, 20 instructions: every read inside the
+reply's length, the run over within the listing, an answer of 0
+only for 80 bytes); `statfs_tr` and `fstatfs_tr` (the vnode or file
+got is put once, the result the use's); the dispatcher's
+sites_checked and the rest over the new listing (statfs's path 256
+bytes and both outs 120 bytes checked straight before the copy),
+range_checked and rows_cover with them.
+NOT PROVED: that fusefs_statfs copies what the reader took and
+names the held vnode's node; DESTROY's place in the unmount (trusted
+C, argued in fuse_mount.c); ramfs's and pseudo filesystems' numbers
+(judged).
+THE JUDGES, test/diff, both kernels. t_fusehello: 35 lines agree
+(28 before): statfs of the root and the file, of a missing name,
+fstatfs of the open file, and busybox `df /mnt/a` (its header, the
+mount's line, exit 0). df reads /proc/mounts: the judge's image
+carries a text file there on both kernels (t_fusehello.manifest).
+t_fusebad: 76 lines agree (44 before): the good daemon's statfs and
+fstatfs (every field), seven STATFS cases (79, 88, 0 bytes; EIO;
+ENOSYS; no answer; frsize without bsize), six DESTROY cases
+(answered ENOSYS, EIO, with a body; never, the daemon leaving after
+300 ms; never, the unmounter killed after 300 ms; answered after the
+abort): each unmount done, the daemon's exit 0, the mount point free
+and a mount there again. On "d:" lines, by design: that the daemon
+saw DESTROY (here, not there), the killed unmounter (signal 9 here,
+exit 0 there), the late reply's ENOENT. Two more never-answered
+DESTROYs in the rounds before each frame count: 28419 free frames
+after ten rounds and after twenty. t_fusemount: 106 lines, as
+before (no INIT is answered there, so no DESTROY).
+The gate, whole, on main at 0f14dd7 (after n2b's, w2b's and n2f's
+arms, renumbered three times): make with no warning and 83 "matches"
+lines (fuse_reply.c's, vncall.c's, fdcall.c's and dispatch.c's
+among them); the lean-roots check; test/boot PASS; test/diff PASS,
+38 programs agree. Before the last rebase t_bigroexec failed as on
+main (before 1b964bf's mend), and nothing else.
+Commits: f07c1e5 (taken), 4d252fc (busybox), and the landing.
+busybox: one rebuild for every grain ahead (the coordinator's ask),
+4d252fc: df, the tmpfs survey's applets and the socket survey's,
+366272 bytes, under the lighter rule.
+FOUND. (a) Every hand-written count beside the dispatcher's listing
+fails on a new site: dispatch.lean's calls_eq, dispatch_copy.lean's
+rcases (one rfl a site: 117), ucopy_sites.lean's rows_count and its
+callAt table; regen_proof.py writes none of them. (b) A local clone
+on an unrelated history (forced on origin): taken from origin/main.
+LEFT. (1) A time bound on DESTROY's wait, or MNT_FORCE reaching an
+unpublished mount. (2) statfs of tmpfs (w2c, by fs_ops' entry). (3)
+/proc/mounts (df reads a file the image carries). (4) fsid of pipes
+and anon files as Linux numbers them. (5) STATFS's fields beyond the
+eight (f_spare, fsid) if a daemon ever needs them.
 (w2a, smaller model; the owner's word of 2026-11-16 on a tmpfs before FUSE's writes; taken, 2026-11-16)
 w2a DONE, 2026-11-16: doc/tmpfs-survey.md, measured on the reference
 kernel's tmpfs at /tmp under strace (test/tmpfs/survey: busybox's

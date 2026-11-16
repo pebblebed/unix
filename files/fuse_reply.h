@@ -18,6 +18,7 @@
 #define FUSE_ATTR_OUT_SIZE  104         /* struct fuse_attr_out */
 #define FUSE_OPEN_OUT_SIZE  16          /* struct fuse_open_out */
 #define FUSE_INIT_OUT_SIZE  64          /* struct fuse_init_out, minor 23 and later */
+#define FUSE_STATFS_OUT_SIZE 80         /* struct fuse_statfs_out */
 #define FUSE_DIRENT_HDR     24          /* struct fuse_dirent before its name */
 #define FUSE_ROOT_ID        1
 #define FUSE_KERNEL_VERSION 7
@@ -40,6 +41,12 @@ struct fuse_ropen {
 struct fuse_rinit {
     uint64_t major, minor, max_write;
 };
+/* STATFS's answer (struct fuse_kstatfs, but its padding and spare
+ * words). */
+struct fuse_rstatfs {
+    uint64_t blocks, bfree, bavail, files, ffree;
+    uint64_t bsize, namelen, frsize;
+};
 /* What a directory walk did: `done` bytes of linux_dirent64 records
  * packed, `pos` the directory position after the last one packed
  * (the position given, if none was), `full` 1 when a record did not
@@ -60,6 +67,8 @@ uint64_t fuse_reply_open(const uint8_t *p, uint64_t len, struct fuse_ropen *o);
 /* INIT: 64 bytes, major FUSE_KERNEL_VERSION, minor FUSE_MINOR_MIN or
  * more. */
 uint64_t fuse_reply_init(const uint8_t *p, uint64_t len, struct fuse_rinit *o);
+/* STATFS: 80 bytes, every number taken as it is. */
+uint64_t fuse_reply_statfs(const uint8_t *p, uint64_t len, struct fuse_rstatfs *o);
 /* READ: len bytes came for n asked: 0 exactly when len <= n. */
 uint64_t fuse_reply_read(uint64_t len, uint64_t n);
 /* READDIR: the len bytes at p are whole struct fuse_dirent records,

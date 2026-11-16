@@ -21,6 +21,7 @@
 #include <string.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
+#include <sys/statfs.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -42,6 +43,52 @@ static void show_stat(const char *what, const char *path)
     }
     printf("t: stat %s: mode %o, ino %lu, nlink %lu, uid %u, gid %u, size %ld\n", what, st.st_mode,
            (unsigned long)st.st_ino, (unsigned long)st.st_nlink, st.st_uid, st.st_gid, (long)st.st_size);
+}
+
+static void show_statfs(const char *what, long r, const struct statfs *f)
+{
+    if (r < 0) {
+        printf("t: %s: -1 %s\n", what, strerror(errno));
+        return;
+    }
+    printf("t: %s: type %#lx bsize %ld blocks %lu bfree %lu bavail %lu files %lu ffree %lu fsid %d,%d "
+           "namelen %ld frsize %ld flags %#lx\n", what, (long)f->f_type, (long)f->f_bsize,
+           (unsigned long)f->f_blocks, (unsigned long)f->f_bfree, (unsigned long)f->f_bavail,
+           (unsigned long)f->f_files, (unsigned long)f->f_ffree, f->f_fsid.__val[0], f->f_fsid.__val[1],
+           (long)f->f_namelen, (long)f->f_frsize, (long)f->f_flags);
+}
+
+/* busybox df with `arg`, its output a "t: df: " line each. */
+static void df(const char *arg)
+{
+    int p[2];
+    if (pipe(p) != 0) {
+        printf("t: df %s: no pipe\n", arg);
+        return;
+    }
+    fflush(stdout);
+    pid_t c = fork();
+    if (c == 0) {
+        dup2(p[1], 1);
+        dup2(p[1], 2);
+        close(p[0]);
+        close(p[1]);
+        execl("/bin/df", "df", arg, (char *)NULL);
+        _exit(127);
+    }
+    close(p[1]);
+    static char out[1024];
+    size_t n = 0;
+    long r;
+    while (n < sizeof out - 1 && (r = read(p[0], out + n, sizeof out - 1 - n)) > 0)
+        n += (size_t)r;
+    out[n] = 0;
+    close(p[0]);
+    int status = 0;
+    waitpid(c, &status, 0);
+    for (char *l = strtok(out, "\n"); l != NULL; l = strtok(NULL, "\n"))
+        printf("t: df: %s\n", l);
+    printf("t: df %s: exit %d\n", arg, WIFEXITED(status) ? WEXITSTATUS(status) : -1);
 }
 
 static int by_name(const void *a, const void *b)
@@ -125,6 +172,17 @@ int main(void)
         struct stat fs;
         show("fstat", fstat(fd, &fs));
         show("close", close(fd));
+    }
+    /* statfs, fstatfs, df: go-fuse answers STATFS with zeros. */
+    {
+        struct statfs f;
+        show_statfs("statfs of the root", statfs("/mnt/a", &f), &f);
+        show_statfs("statfs of the file", statfs("/mnt/a/file.txt", &f), &f);
+        show_statfs("statfs of a missing name", statfs("/mnt/a/none", &f), &f);
+        int sfd = open("/mnt/a/file.txt", O_RDONLY);
+        show_statfs("fstatfs of the file", fstatfs(sfd, &f), &f);
+        close(sfd);
+        df("/mnt/a");
     }
     show("open of the directory for writing", open("/mnt/a", O_WRONLY));
     show("open of a missing name", open("/mnt/a/none", O_RDONLY));

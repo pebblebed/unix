@@ -23,11 +23,19 @@
  * (fusefs_held): a vnode of the mount is held beyond those and the
  * unmounter's one exactly when the root's count is past 3 and its
  * children, or a vnode in the table has more than the table's one
- * and its children's. The unmount aborts the connection (every
- * waiter ENOTCONN, every read of the daemon's ENODEV, as the
- * reference kernel's unmount of a fuse mount does, with no FORGET
- * and no DESTROY sent, as there), waits for the INIT thread to have
- * left, frees the table's vnodes and puts the instance's reference. */
+ * and its children's. The unmount sends DESTROY (u1e2; the reference
+ * kernel sends it for fuseblk only) when INIT was taken and busy has
+ * said 0, and waits for its answer as for any request: until the
+ * daemon answers, its last close ends the connection, or the
+ * unmounter dies (files/fuse_fs.h, fusefs_destroy). The mount is
+ * unpublished by then and no lock is held, so a daemon that never
+ * answers holds its unmounter, killable, and nothing else. Then it
+ * aborts the connection (every waiter ENOTCONN, every read of the
+ * daemon's ENODEV, as the reference kernel's unmount of a fuse mount
+ * does, with no FORGET sent, as there), waits for the INIT thread to
+ * have left, frees the table's vnodes and puts the instance's
+ * reference. statfs is STATFS (fusefs_statfs), with the mount's
+ * flags as mount(2) gave them. */
 #include <stdbool.h>
 #include <stdint.h>
 #include "files/vfs.h"
@@ -118,6 +126,7 @@ static uint64_t ff_mount(struct mount *m, const void *source, uint64_t len, stru
     f->gid = a->gid;
     f->max_read = a->max_read;
     f->flags = a->flags;
+    f->stflags = a->stflags;
     f->root.fs = f;
     f->root.nodeid = FUSE_ROOT_ID;
     f->root.v.ops = &fusefs_vops;
@@ -138,14 +147,24 @@ static uint64_t ff_mount(struct mount *m, const void *source, uint64_t len, stru
     return 0;
 }
 
+/* Asked only by mount_remove, under the mount lock: an answer of 0
+ * is the unmount's, final (files/mtabd.c), so DESTROY is owed. The
+ * word is the unmounter's alone from then: ff_unmount reads it on the
+ * same thread. */
 static uint64_t ff_busy(struct mount *m)
 {
-    return fusefs_held(m->priv, 3);
+    struct fusefs *f = m->priv;
+    uint64_t held = fusefs_held(f, 3);
+    if (held == 0)
+        f->destroy = 1;
+    return held;
 }
 
 static void ff_unmount(struct mount *m)
 {
     struct fusefs *f = m->priv;
+    if (f->destroy)
+        fusefs_destroy(f);
     fuse_abort(f->conn);
     while (__atomic_load_n(&f->init_gone, __ATOMIC_ACQUIRE) == 0)
         sleep_ticks(1);                  /* its request is answered ENOTCONN by the abort */
@@ -158,7 +177,9 @@ static void ff_unmount(struct mount *m)
     kfree(f);
 }
 
-static const struct fs_ops fusefs_ops = { .mount = ff_mount, .busy = ff_busy, .unmount = ff_unmount };
+static const struct fs_ops fusefs_ops = {
+    .mount = ff_mount, .busy = ff_busy, .unmount = ff_unmount, .statfs = fusefs_statfs,
+};
 static struct fs_type fusefs_type = { .name = "fuse", .ops = &fusefs_ops };
 
 void fusefs_register(void)

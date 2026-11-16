@@ -353,6 +353,44 @@ struct vnode *vn_resolve(uint64_t dirfd, uint64_t atflags, uint64_t *err)
 
 uint64_t vn_stat(struct vnode *v) { return stat_of(NULL, v); }
 
+/* --- statfs -------------------------------------------------------- */
+
+/* The struct statfs of v's filesystem, or of a file with no vnode:
+ * a pipe is pipefs's, any other (an eventfd, an epoll) anon_inodefs',
+ * each with the numbers the reference kernel's simple_statfs gives
+ * them (a page as the block, NAME_MAX, no counts). The fsid of these
+ * is st_dev's, 0 here as fstat says (Linux numbers its pseudo
+ * filesystems: syscall/ABI.md, statfs). Into the thread's scratch
+ * area. */
+_Static_assert(sizeof(struct kstatfs) == STATFS_LEN && STATFS_LEN <= SCRATCH_LEN,
+               "a struct statfs fits the scratch area the dispatcher copies out of");
+
+static uint64_t statfs_of(struct file *f, struct vnode *v)
+{
+    struct kstatfs st;
+    uint64_t r;
+    if (v != NULL) {
+        r = vfs_statfs(v, &st);
+    } else {
+        memset(&st, 0, sizeof st);
+        st.type = (f->flags & FILE_STREAM) != 0 ? PIPEFS_MAGIC : ANON_INODE_FS_MAGIC;
+        st.bsize = 4096;
+        st.frsize = 4096;
+        st.namelen = NAME_MAX;
+        st.flags = ST_VALID;
+        r = 0;
+    }
+    if (!IS_ERR(r))
+        memcpy(scratch(), &st, sizeof st);
+    return r;
+}
+
+/* sys_statfs is emitted (files/vncall.c) and sys_fstatfs (files/
+ * fdcall.c, the second shape); their uses, with their contracts in
+ * files/vncall_prims.h and files/fdcall_prims.h: */
+uint64_t vn_statfs(struct vnode *v) { return statfs_of(NULL, v); }
+uint64_t file_statfs(struct file *f) { return statfs_of(f, f->v); }
+
 /* --- dup, fcntl ----------------------------------------------------- */
 
 /* sys_dup, sys_dup2 and sys_dup3 are emitted (files/fdtab.c, from

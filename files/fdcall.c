@@ -22,6 +22,7 @@ uint64_t sys_getdents64(uint64_t fd, uint64_t p, uint64_t n);
 uint64_t sys_lseek(uint64_t fd, uint64_t off, uint64_t whence);
 uint64_t sys_fstat(uint64_t fd);
 uint64_t sys_ioctl(uint64_t fd, uint64_t req, uint64_t arg);
+uint64_t sys_fstatfs(uint64_t fd);
 
 uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n)
 {
@@ -164,6 +165,20 @@ uint64_t sys_ioctl(uint64_t fd, uint64_t req, uint64_t arg)
         } else {
             r = file_ioctl(f, req, arg);
         }
+        file_put(f);
+    }
+    return r;
+}
+
+uint64_t sys_fstatfs(uint64_t fd)
+{
+    struct file *f;
+    uint64_t r;
+    f = fd_file(fd);
+    if (f == NULL) {
+        r = ERR(EBADF);
+    } else {
+        r = file_statfs(f);
         file_put(f);
     }
     return r;

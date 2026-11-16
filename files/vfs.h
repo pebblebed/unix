@@ -42,6 +42,39 @@ struct kstat {
     uint64_t ctime[2];
     uint64_t unused[3];
 };
+
+/* --- A filesystem's numbers, as Linux x86_64's struct statfs lays
+ * them out (120 bytes; statfs(2), fstatfs(2)). fsid is two 32-bit
+ * words; flags the ST_* bits. ------------------------------------- */
+
+struct kstatfs {
+    uint64_t type;
+    uint64_t bsize;
+    uint64_t blocks, bfree, bavail;
+    uint64_t files, ffree;
+    uint32_t fsid[2];
+    uint64_t namelen;
+    uint64_t frsize;
+    uint64_t flags;
+    uint64_t spare[4];
+};
+_Static_assert(sizeof(struct kstatfs) == 120, "struct statfs is 120 bytes");
+
+#define ST_RDONLY       1
+#define ST_NOSUID       2
+#define ST_NODEV        4
+#define ST_NOEXEC       8
+#define ST_SYNCHRONOUS  16
+#define ST_VALID        32              /* every answer's: f_flags is meaningful */
+#define ST_MANDLOCK     64
+#define ST_NOATIME      1024
+#define ST_NODIRATIME   2048
+#define ST_RELATIME     4096
+#define ST_NOSYMFOLLOW  0x2000
+#define RAMFS_MAGIC         0x858458f6
+#define PIPEFS_MAGIC        0x50495045
+#define ANON_INODE_FS_MAGIC 0x09041934
+#define FUSE_SUPER_MAGIC    0x65735546
 _Static_assert(sizeof(struct kstat) == 144, "struct stat is 144 bytes on x86_64");
 
 /* The mode's type bits and the types the VFS knows. */
@@ -393,14 +426,20 @@ uint64_t vfs_copy_in_stage(struct frame *fr, uint64_t p, uint64_t n);
  * the mount lock. NULL: the filesystem is never unmounted (EBUSY).
  * `unmount` runs after a mount is unpublished and its references put,
  * with no lock held: nothing references a vnode of the mount but the
- * filesystem, which frees what `mount` made. NULL: nothing to free. */
-struct kstatfs;
+ * filesystem, which frees what `mount` made. NULL: nothing to free.
+ * `statfs` answers statfs(2) and fstatfs(2) of `v`, a vnode of a
+ * mount of the filesystem that the caller holds (so the mount stays):
+ * it fills what it knows of *st, which vfs_statfs zeroed, and may
+ * block (FUSE asks its daemon, naming v's node, as the reference
+ * kernel's super_operations.statfs names its dentry). vfs_statfs
+ * then sets frsize to bsize where it is 0 and adds ST_VALID, as
+ * Linux's statfs_by_dentry. NULL: ENOSYS, Linux's answer for a
+ * filesystem with none. */
 struct fs_ops {
     uint64_t (*mount)(struct mount *m, const void *source, uint64_t source_len, struct vnode **root);
     uint64_t (*busy)(struct mount *m);
     void (*unmount)(struct mount *m);
-    uint64_t (*statfs)(struct mount *m, struct kstatfs *st);   /* statfs's answer (PLAN.md, w2c); filled
-                                                                  by no filesystem and called by nothing yet */
+    uint64_t (*statfs)(struct vnode *v, struct kstatfs *st);
 };
 
 struct fs_type {
@@ -503,6 +542,10 @@ uint64_t vfs_path_of(struct vnode *v, char *buf, uint64_t n);
 /* --- Operations on open files, the file layer's core ----------------- */
 
 uint64_t vfs_getattr(struct vnode *v, struct kstat *st);
+/* statfs(2) of v, which the caller holds: *st zeroed, then its
+ * filesystem's fs_ops.statfs (ENOSYS when it has none), then frsize
+ * and ST_VALID as Linux's statfs_by_dentry. */
+uint64_t vfs_statfs(struct vnode *v, struct kstatfs *st);
 
 /* Register the filesystems and devices (before the root mount), and,
  * after it, make the descriptor table the boot exercise's bare user

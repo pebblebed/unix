@@ -8,7 +8,8 @@ The vnode calls' one shape, get, use, put (PLAN.md, F1b's g9 as the
 owner decided it on 2026-11-13; grain c5, by imitation of
 files/fdcall.lean, grain c1), and its three instances, emitted as
 files/vncall.c by vncall_gen.lean in place of files/calls.c's
-hand-written sys_stat, sys_faccessat and sys_readlinkat:
+hand-written sys_stat, sys_faccessat and sys_readlinkat, and
+sys_statfs (u1e2):
 
     [ok = <the instance's check>(arg);  -- before the get, nothing got
      if (ok == 0) {
@@ -27,6 +28,7 @@ hand-written sys_stat, sys_faccessat and sys_readlinkat:
     sys_stat         (none)                                 atflags      vn_stat(v)
     sys_faccessat    vn_access_mode_ok(mode)  ERR(EINVAL)   atflags      vn_access(v, mode)
     sys_readlinkat   (none)                                 (below)      vn_readlink(v)
+    sys_statfs       (none)                                 0            vn_statfs(v)
 
     (below): AT_SYMLINK_NOFOLLOW
 
@@ -36,7 +38,8 @@ grain F4f): stat follows a last symbolic link unless its atflags
 hold AT_SYMLINK_NOFOLLOW (lstat's and newfstatat's, from the
 dispatcher), faccessat follows (the dispatcher passes 0), and
 readlinkat does not, as Linux's do_readlinkat looks its path up with
-no LOOKUP_FOLLOW. The flag is the text of the get's call, pinned by
+no LOOKUP_FOLLOW, and statfs follows (Linux's user_statfs looks up
+with LOOKUP_FOLLOW; the dispatcher passes AT_FDCWD as dirfd). The flag is the text of the get's call, pinned by
 `calls_eq`; the model's get answers anything whatever it is.
 
 sys_readlinkat takes the empty path first, before resolve is asked
@@ -199,7 +202,7 @@ def shape (i : Inst) : Stmt :=
     .seq (.call p.check (checkBody p.arg))
       (.ite (.eq (v "ok") (.lit 0)) (.assign "r" (.sym p.errName p.errVal)) (core i))
 
-/-! ## The three instances -/
+/-! ## The instances -/
 
 def statI : Inst :=
   { name := "sys_stat", pre := none, get := "v = vn_resolve(dirfd, atflags, &r)",
@@ -214,6 +217,9 @@ def rlGetCall : String := "v = vn_resolve(dirfd, AT_SYMLINK_NOFOLLOW, &r)"
 def readlinkI : Inst :=
   { name := "sys_readlinkat", pre := none, get := rlGetCall,
     use := "r = vn_readlink(v)" }
+def statfsI : Inst :=
+  { name := "sys_statfs", pre := none, get := "v = vn_resolve(dirfd, 0, &r)",
+    use := "r = vn_statfs(v)" }
 
 /-! ## What a run ends in -/
 
@@ -301,6 +307,10 @@ theorem access_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     Tr B id (shape accessI).size (fun g l => g = g0 ∧ l = l0) (shape accessI)
       (Post accessI g0 l0) :=
   shape_tr accessI g0 l0 h0
+theorem statfs_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
+    Tr B id (shape statfsI).size (fun g l => g = g0 ∧ l = l0) (shape statfsI)
+      (Post statfsI g0 l0) :=
+  shape_tr statfsI g0 l0 h0
 
 /-! ## readlinkat: the empty path looked up from dirfd itself
 
@@ -427,6 +437,8 @@ theorem calls_eq :
     callTexts readlinkS = ["e = resolve_path_empty()", "f = fd_file(dirfd)",
       "v = file_vnode_get(f)", "r = vn_readlink(v)", "vnode_put(v)", "file_put(f)",
       "v = vn_resolve(dirfd, AT_SYMLINK_NOFOLLOW, &r)", "r = vn_readlink(v)",
+      "vnode_put(v)"] ∧
+    callTexts (shape statfsI) = ["v = vn_resolve(dirfd, 0, &r)", "r = vn_statfs(v)",
       "vnode_put(v)"] := by
   decide
 

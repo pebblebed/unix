@@ -1841,13 +1841,20 @@ layer held, and may allocate. The core calls it holding its own
 reference to the vnode the mount will cover, and stores the mount's
 two vnode words only after it has succeeded (vnode.c, mount_make;
 vnode_prims.h's mount_fs panics on a success with no root).
+`statfs(v, st)` (u1e2) answers statfs(2) and fstatfs(2) of a vnode
+of the filesystem that the caller holds, so the mount and its
+instance stay for the call: it fills what it knows of a struct
+statfs vfs_statfs zeroed, may block, holds no lock of this layer
+across a wait, and touches no count; vfs_statfs then sets frsize to
+bsize where it is 0 and adds ST_VALID. NULL is ENOSYS.
 
 Implementations:
 
   initramfs (initramfs.c): the newc cpio archive at `source`, parsed
     once into a tree of nodes; the archive's bytes are read in place
     and never copied, so the tree lives as long as the kernel and
-    `release` does nothing.
+    `release` does nothing. statfs is ramfs's answer (RAMFS_MAGIC,
+    a page, NAME_MAX, no counts; fsid the mount's st_dev).
   fuse (fuse_mount.c, trusted; mountcall.c's mount(2) its one
     caller; PLAN.md, u1d, u1e): `source` is a struct
     fuse_mount_args, a /dev/fuse connection (fuse.h) and the options
@@ -1871,9 +1878,18 @@ Implementations:
     it, and a vnode in the table has the table's one and one for
     each looked up in it, exactly when nothing else holds a vnode of
     the mount; a walk inside the mount holds one, and takes another
-    only from fnode_get, under that lock. unmount aborts the
-    connection (no FORGET and no DESTROY is sent, as the reference
-    kernel sends none for a fuse mount), waits for the INIT thread
+    only from fnode_get, under that lock; an answer of 0 marks the
+    instance for DESTROY (busy is asked only by mount_remove, whose
+    0 is final). statfs is STATFS of the vnode's node (fusefs_statfs,
+    fuse_vnops.c): the reply read by fuse_reply_statfs (fuse_reply.c,
+    emitted: 80 bytes or refused, EIO), f_type FUSE_SUPER_MAGIC, the
+    flags mount(2) gave. unmount sends DESTROY when INIT was taken
+    and busy marked it (u1e2; the reference kernel sends it for
+    fuseblk only) and waits for it as for any request, holding no
+    lock with the mount unpublished: until an answer (any, ignored),
+    the connection's end or the unmounter's death; then it aborts
+    the connection (no FORGET is sent, as the reference kernel sends
+    none for a fuse mount), waits for the INIT thread
     to have left the instance, takes every vnode out of the table
     and puts it (fnode_evict: leaves first, a child holding its
     parent), and panics if one is left or the root's count is not

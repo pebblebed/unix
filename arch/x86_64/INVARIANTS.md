@@ -1945,15 +1945,23 @@ establishes is taken as an axiom by everything that runs after it.
     init_thread: the instance outlives it, the unmount waiting for
     init_gone; a wrong answer aborts the connection); busy is
     fusefs_held's count under the node table's lock (files/
-    INVARIANTS.md, fs_ops); unmount, run by vfs_umount after busy
-    said no and the record was unpublished, aborts the connection,
+    INVARIANTS.md, fs_ops), and its answer of 0 stores the
+    instance's DESTROY mark, read later by the same thread; unmount,
+    run by vfs_umount after busy said no and the record was
+    unpublished, sends DESTROY when the mark is set and INIT was
+    taken (fusefs_destroy: fuse_request with no argument and a reply
+    cap of 0, its answer ignored, its wait the connection's,
+    killable), then aborts the connection,
     waits for the INIT thread, drains the table, finds the root's
     count 1 and no slot taken (a panic otherwise), puts the
     instance's reference and frees the instance. sys_umount2 holds
     the vnode its walk arrived at, so a
     mount rooted there is not unmounted under MNT_FORCE's abort or
     MNT_EXPIRE's mark (the instance's word, exchanged), and hands the
-    reference to vfs_umount, which consumes it.
+    reference to vfs_umount, which consumes it. mount_stflags turns
+    mount(2)'s flags into statfs's ST_* bits as the reference
+    kernel's path_mount and flags_by_mnt do (u1e2), stored once in
+    the instance at the mount.
   files/fuse_vnops.c and files/fuse_fs.h, the operations of the
     filesystem "fuse" (PLAN.md, u1e; files/INVARIANTS.md, vnode_ops,
     file_ops). Each operation builds its request's argument on its
@@ -1981,6 +1989,17 @@ establishes is taken as an axiom by everything that runs after it.
     fuse_rd8, fuse_rd32 and fuse_rd64 read exactly the 1, 4 and 8
     bytes at the address given (a memcpy: no alignment assumed),
     which is what fuse_reply_run.lean's trace records of each read.
+    fusefs_statfs (u1e2) sends STATFS with no argument for the
+    held vnode's node into an 80-byte buffer with that cap, and
+    copies only what fuse_reply_statfs took.
+  files/vfs.c's vfs_statfs, files/calls.c's statfs_of, vn_statfs and
+    file_statfs, files/initramfs.c's ifs_statfs (u1e2): the struct
+    statfs zeroed, the filesystem's fs_ops.statfs called on a vnode
+    the caller holds (ENOSYS without one), frsize and ST_VALID as
+    Linux's statfs_by_dentry; a file with no vnode answered without
+    a call (pipefs's, anon_inodefs'); the 120 bytes copied into the
+    thread's scratch area, at least STATFS_LEN (a static assert of
+    the structure's size in vfs.h), for the dispatcher's copy out.
   files/vfs.c's file_for_vnode takes a filesystem's own file_ops for
     a regular file and a directory (vnode_ops' reg_fops, dir_fops)
     after its own refusals (EISDIR, EROFS), and refuses a character

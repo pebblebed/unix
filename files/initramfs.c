@@ -34,6 +34,7 @@
 #include "lib/panic.h"
 #include "files/ifs_prims.h"
 #include "files/pack_prims.h"
+#include "arch/x86_64/hal/page.h"
 
 static const struct vnode_ops initramfs_vops;
 
@@ -317,7 +318,21 @@ static uint64_t ifs_mount(struct mount *m, const void *source, uint64_t len, str
     return 0;
 }
 
-static const struct fs_ops initramfs_ops = { .mount = ifs_mount };
+/* statfs(2): ramfs's answer, as the reference kernel's simple_statfs
+ * gives it (the type, a page as the block, NAME_MAX, no counts) and
+ * its fsid, the mount's st_dev. The reference kernel's initramfs is
+ * a tmpfs, whose type and counts differ (syscall/ABI.md, statfs). */
+static uint64_t ifs_statfs(struct vnode *v, struct kstatfs *st)
+{
+    st->type = RAMFS_MAGIC;
+    st->bsize = PAGE_SIZE;
+    st->namelen = NAME_MAX;
+    st->fsid[0] = (uint32_t)v->mnt->dev;
+    st->fsid[1] = (uint32_t)(v->mnt->dev >> 32);
+    return 0;
+}
+
+static const struct fs_ops initramfs_ops = { .mount = ifs_mount, .statfs = ifs_statfs };
 static struct fs_type initramfs_type = { .name = "initramfs", .ops = &initramfs_ops };
 
 void initramfs_register(void)

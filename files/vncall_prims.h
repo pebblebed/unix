@@ -17,6 +17,9 @@
  *   Reads its argument only.
  * vn_stat(v): calls.c's stat_of of v, the kstat into the thread's
  *   scratch area; its result, vfs_getattr's.
+ * vn_statfs(v): calls.c's statfs_of of v, vfs_statfs's struct
+ *   statfs into the thread's scratch area; its result, vfs_statfs's.
+ *   It may block (a FUSE mount asks its daemon), holding no lock.
  * vn_access(v, mode): as the one user, root: ERR(EROFS) for W_OK on
  *   a vnode of a read-only filesystem that is no character device (a
  *   regular file whose filesystem has no write, a directory whose
@@ -46,5 +49,6 @@ struct vnode;
 struct vnode *vn_resolve(uint64_t dirfd, uint64_t atflags, uint64_t *err);
 bool vn_access_mode_ok(uint64_t mode);
 uint64_t vn_stat(struct vnode *v);
+uint64_t vn_statfs(struct vnode *v);
 uint64_t vn_access(struct vnode *v, uint64_t mode);
 uint64_t vn_readlink(struct vnode *v);

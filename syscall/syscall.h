@@ -91,6 +91,8 @@
 #define SYS_set_robust_list 273
 #define SYS_prlimit64       302
 #define SYS_getrandom       318
+#define SYS_statfs          137
+#define SYS_fstatfs         138
 #define SYS_mount           165
 #define SYS_umount2         166
 #define SYS_unlink          87
@@ -108,8 +110,19 @@
  * the top 16 bits, is taken off; these are the ones that ask for
  * something other than a new mount (a remount, a bind, a move, a
  * change of propagation), refused here (EINVAL), and MS_NOUSER,
- * which the reference kernel refuses too. The rest are taken and
- * ignored. umount2(2)'s flags: any other bit is EINVAL. */
+ * which the reference kernel refuses too. The rest are taken; those
+ * below them are kept as statfs's f_flags of the mount (files/
+ * mountcall.c, mount_stflags), the others ignored. umount2(2)'s
+ * flags: any other bit is EINVAL. */
+#define MS_RDONLY        1
+#define MS_NOSUID        2
+#define MS_NODEV         4
+#define MS_NOEXEC        8
+#define MS_SYNCHRONOUS   16
+#define MS_NOSYMFOLLOW   256
+#define MS_NOATIME       1024
+#define MS_NODIRATIME    2048
+#define MS_STRICTATIME   (1u << 24)
 #define MS_MGC_MSK       0xffff0000u
 #define MS_MGC_VAL       0xc0ed0000u
 #define MS_REMOUNT       32
@@ -168,6 +181,7 @@
 #define W_OK  2
 #define R_OK  4
 #define STAT_LEN  144                     /* struct stat (files/vfs.h, struct kstat) */
+#define STATFS_LEN 120                    /* struct statfs (files/vfs.h, struct kstatfs) */
 #define POLLIN   0x001                    /* poll's events (files/calls.c) */
 #define POLLPRI  0x002
 #define POLLOUT  0x004

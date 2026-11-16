@@ -20,6 +20,7 @@ struct fuse_mount_args {
     uint32_t uid, gid;
     uint64_t max_read;                  /* 0: not given (kept for u1e's INIT) */
     uint64_t flags;                     /* bit 0 default_permissions, bit 1 allow_other */
+    uint64_t stflags;                   /* statfs's f_flags (files/vfs.h's ST_*) of mount(2)'s flags */
 };
 
 void fusefs_register(void);

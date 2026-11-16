@@ -75,8 +75,10 @@ get, use, put, with no check and no lock (grain c2):
     instance         use
     sys_fstat        file_stat(f)             (calls.c's stat_of of f and its vnode)
     sys_ioctl        file_ioctl(f, req, arg)  (f's ioctl over the scratch area, or ERR(ENOTTY))
+    sys_fstatfs      file_statfs(f)           (calls.c's statfs_of of f and its vnode; u1e2)
 
-sys_fstat takes an O_PATH file, as Linux's fdget_raw does; sys_ioctl
+sys_fstat and sys_fstatfs take an O_PATH file, as Linux's fdget_raw
+does (fstatfs's measured on the reference kernel); sys_ioctl
 refuses one with EBADF before the use, as fdget does (grain c11), by
 the first shape's `file_is_path(f)` (`path2`, `Inst2`'s `pathOk`).
 
@@ -326,6 +328,7 @@ def shape2 (i : Inst2) : Stmt :=
 def fstatI : Inst2 := { name := "sys_fstat", use := "r = file_stat(f)", pathOk := true }
 def ioctlI : Inst2 :=
   { name := "sys_ioctl", use := "r = file_ioctl(f, req, arg)", pathOk := false }
+def fstatfsI : Inst2 := { name := "sys_fstatfs", use := "r = file_statfs(f)", pathOk := true }
 
 /-- The ghosts at zero, at entry. -/
 def Start2 (l : Loc) : Prop := l "gets" = 0 ∧ l "puts" = 0 ∧ l "used" = 0
@@ -374,6 +377,10 @@ theorem ioctl_tr (g0 : Store) (l0 : Loc) (h0 : Start2 l0) :
     Tr B id (shape2 ioctlI).size (fun g l => g = g0 ∧ l = l0) (shape2 ioctlI)
       (Post2 ioctlI g0 l0) :=
   shape2_tr ioctlI g0 l0 h0
+theorem fstatfs_tr (g0 : Store) (l0 : Loc) (h0 : Start2 l0) :
+    Tr B id (shape2 fstatfsI).size (fun g l => g = g0 ∧ l = l0) (shape2 fstatfsI)
+      (Post2 fstatfsI g0 l0) :=
+  shape2_tr fstatfsI g0 l0 h0
 
 /-- The calls a statement's text makes, in order (a call's body is
 the model of its callee and is not the caller's text). -/
@@ -413,7 +420,7 @@ theorem lseek_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     Tr B id (shape lseekI).size (fun g l => g = g0 ∧ l = l0) (shape lseekI) (Post lseekI g0 l0) :=
   shape_tr lseekI g0 l0 h0
 
-/-- The calls of the six, as the C has them. -/
+/-- The calls of the seven, as the C has them. -/
 theorem calls_eq :
     callTexts (shape readI) = ["f = fd_file(fd)", "pa = file_is_path(f)",
       "ok = file_readable(f)", "file_pos_lock(f)",
@@ -429,7 +436,8 @@ theorem calls_eq :
       "r = file_lseek(f, off, whence)", "file_pos_unlock(f)", "file_put(f)"] ∧
     callTexts (shape2 fstatI) = ["f = fd_file(fd)", "r = file_stat(f)", "file_put(f)"] ∧
     callTexts (shape2 ioctlI) = ["f = fd_file(fd)", "pa = file_is_path(f)",
-      "r = file_ioctl(f, req, arg)", "file_put(f)"] := by
+      "r = file_ioctl(f, req, arg)", "file_put(f)"] ∧
+    callTexts (shape2 fstatfsI) = ["f = fd_file(fd)", "r = file_statfs(f)", "file_put(f)"] := by
   decide
 
 /-- info: 'Files.FdCall.shape_tr' depends on axioms: [propext, Classical.choice, Quot.sound] -/

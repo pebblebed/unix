@@ -71,6 +71,35 @@ static uint64_t type_kind(bool have_type)
     return TYPE_OTHER;
 }
 
+/* statfs's f_flags of a new mount with mount(2)'s flags, as the
+ * reference kernel's path_mount turns them into the mount's flags
+ * (relatime unless MS_NOATIME or MS_STRICTATIME) and flags_by_mnt
+ * and flags_by_sb turn those into ST_*.
+ * ST_VALID is vfs_statfs's. */
+static uint64_t mount_stflags(uint64_t flags)
+{
+    uint64_t st = 0;
+    if (flags & MS_RDONLY)
+        st |= ST_RDONLY;
+    if (flags & MS_NOSUID)
+        st |= ST_NOSUID;
+    if (flags & MS_NODEV)
+        st |= ST_NODEV;
+    if (flags & MS_NOEXEC)
+        st |= ST_NOEXEC;
+    if (flags & MS_SYNCHRONOUS)
+        st |= ST_SYNCHRONOUS;
+    if (flags & MS_NOATIME)
+        st |= ST_NOATIME;
+    if (flags & MS_NODIRATIME)
+        st |= ST_NODIRATIME;
+    if (!(flags & (MS_NOATIME | MS_STRICTATIME)))
+        st |= ST_RELATIME;
+    if (flags & MS_NOSYMFOLLOW)
+        st |= ST_NOSYMFOLLOW;
+    return st;
+}
+
 #define MS_REFUSED (MS_REMOUNT | MS_BIND | MS_MOVE | MS_UNBINDABLE | MS_PRIVATE | MS_SLAVE | MS_SHARED | MS_NOUSER)
 
 uint64_t sys_mount(bool have_src, bool have_type, uint64_t flags, bool have_data)
@@ -128,6 +157,7 @@ uint64_t sys_mount(bool have_src, bool have_type, uint64_t flags, bool have_data
         struct fuse_mount_args a = {
             .conn = c, .rootmode = (uint32_t)o.rmode, .uid = (uint32_t)o.uid, .gid = (uint32_t)o.gid,
             .max_read = o.mread, .flags = (o.dperm ? 1 : 0) | (o.aother ? 2 : 0),
+            .stflags = mount_stflags(flags),
         };
         r = vfs_mount("fuse", &a, sizeof a, at);
         if (r != 0)

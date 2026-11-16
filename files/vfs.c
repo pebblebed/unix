@@ -603,6 +603,21 @@ uint64_t vfs_getattr(struct vnode *v, struct kstat *st)
     return 0;
 }
 
+uint64_t vfs_statfs(struct vnode *v, struct kstatfs *st)
+{
+    memset(st, 0, sizeof *st);
+    struct mount *m = v->mnt;
+    if (m == NULL || m->fs->ops->statfs == NULL)
+        return ERR(ENOSYS);
+    uint64_t r = m->fs->ops->statfs(v, st);
+    if (IS_ERR(r))
+        return r;
+    if (st->frsize == 0)
+        st->frsize = st->bsize;
+    st->flags |= ST_VALID;
+    return 0;
+}
+
 /* --- The chunk primitives behind rw.c (files/rw_prims.h) ----------- */
 
 static uint8_t *chunk(void) { return me()->exec->chunk; }

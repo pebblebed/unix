@@ -59,6 +59,10 @@ uint64_t sys_stat(uint64_t dirfd, uint64_t atflags);
 uint64_t sys_faccessat(uint64_t dirfd, uint64_t mode, uint64_t atflags);
 uint64_t sys_chdir(void);
 uint64_t sys_readlinkat(uint64_t dirfd);
+/* statfs of the path buffer's vnode, and fstatfs of a descriptor's
+ * file: the struct statfs into the scratch area (STATFS_LEN). */
+uint64_t sys_statfs(uint64_t dirfd);
+uint64_t sys_fstatfs(uint64_t fd);
 /* mount and umount2 (files/mountcall.c). mount_type_in: mount's type
  * into the thread's chunk buffer (precondition p + EXEC_STR_MAX <=
  * USER_TOP), 0 or EFAULT (a type with no NUL within EXEC_STR_MAX is

@@ -18,6 +18,7 @@ uint64_t fuse_reply_entry(const uint8_t *p, uint64_t len, struct fuse_rattr *o);
 uint64_t fuse_reply_attr(const uint8_t *p, uint64_t len, struct fuse_rattr *o);
 uint64_t fuse_reply_open(const uint8_t *p, uint64_t len, struct fuse_ropen *o);
 uint64_t fuse_reply_init(const uint8_t *p, uint64_t len, struct fuse_rinit *o);
+uint64_t fuse_reply_statfs(const uint8_t *p, uint64_t len, struct fuse_rstatfs *o);
 uint64_t fuse_reply_read(uint64_t len, uint64_t n);
 uint64_t fuse_reply_dirents(const uint8_t *p, uint64_t len, void *buf, uint64_t n, uint64_t pos, struct fuse_rdir *o);
 
@@ -192,6 +193,40 @@ uint64_t fuse_reply_init(const uint8_t *p, uint64_t len, struct fuse_rinit *o)
         o->major = major;
         o->minor = minor;
         o->max_write = max_write;
+        err = 0;
+    }
+    return err;
+}
+
+uint64_t fuse_reply_statfs(const uint8_t *p, uint64_t len, struct fuse_rstatfs *o)
+{
+    uint64_t err;
+    uint64_t blocks;
+    uint64_t bfree;
+    uint64_t bavail;
+    uint64_t files;
+    uint64_t ffree;
+    uint64_t bsize;
+    uint64_t namelen;
+    uint64_t frsize;
+    err = 1;
+    if (len == FUSE_STATFS_OUT_SIZE) {
+        blocks = fuse_rd64(p + 0);
+        bfree = fuse_rd64(p + 8);
+        bavail = fuse_rd64(p + 16);
+        files = fuse_rd64(p + 24);
+        ffree = fuse_rd64(p + 32);
+        bsize = fuse_rd32(p + 40);
+        namelen = fuse_rd32(p + 44);
+        frsize = fuse_rd32(p + 48);
+        o->blocks = blocks;
+        o->bfree = bfree;
+        o->bavail = bavail;
+        o->files = files;
+        o->ffree = ffree;
+        o->bsize = bsize;
+        o->namelen = namelen;
+        o->frsize = frsize;
         err = 0;
     }
     return err;

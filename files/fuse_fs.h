@@ -11,20 +11,22 @@
 #include "files/fuse_reply.h"
 
 /* The opcodes this kernel sends (Linux 6.12's include/uapi/linux/
- * fuse.h). No other is sent: no INTERRUPT, POLL, FLUSH, DESTROY (the
- * reference kernel sends that one for fuseblk only), STATFS (no
- * statfs call yet) or any that changes a file. */
+ * fuse.h). No other is sent: no INTERRUPT, POLL, FLUSH or any that
+ * changes a file. DESTROY is sent at an unmount (u1e2), where the
+ * reference kernel sends it for fuseblk only. */
 #define FUSE_LOOKUP     1
 #define FUSE_FORGET     2
 #define FUSE_GETATTR    3
 #define FUSE_READLINK   5
 #define FUSE_OPEN       14
 #define FUSE_READ       15
+#define FUSE_STATFS     17
 #define FUSE_RELEASE    18
 #define FUSE_INIT       26
 #define FUSE_OPENDIR    27
 #define FUSE_READDIR    28
 #define FUSE_RELEASEDIR 29
+#define FUSE_DESTROY    38
 
 #define FUSE_MINOR_OFFERED 31           /* INIT offers 7.31, and no flag */
 #define FUSE_NODES_MAX  64              /* the vnodes of one mount besides its root, at one time */
@@ -73,6 +75,9 @@ struct fusefs {
     uint64_t init;                      /* FF_INIT_*: stored once by the INIT thread, release */
     uint64_t init_gone;                 /* 1 when the INIT thread will touch the instance no more */
     uint64_t minor, max_write;          /* INIT's answer */
+    uint64_t stflags;                   /* statfs's f_flags of the mount (ST_*), from mount(2)'s */
+    uint64_t destroy;                   /* 1 once busy has said 0: the unmount is an unmount, so
+                                           DESTROY is sent (vfs_mount's refusal sends none) */
 };
 
 extern const struct vnode_ops fusefs_vops;
@@ -106,6 +111,18 @@ uint64_t fusefs_held(struct fusefs *fs, uint64_t root_extra);
 /* Every vnode out of the table and freed, no FORGET sent: the
  * unmount's, when nothing holds any. */
 void fusefs_drain(struct fusefs *fs);
+/* STATFS for statfs(2) of v, a vnode of the instance the caller
+ * holds: 0 with *st filled (FUSE_SUPER_MAGIC, the reply's numbers,
+ * the mount's flags), or the error (EIO for a reply that is not 80
+ * bytes). files/vfs.h's fs_ops.statfs. */
+uint64_t fusefs_statfs(struct vnode *v, struct kstatfs *st);
+/* DESTROY, at an unmount, when INIT was answered and taken: sent and
+ * waited for as any request, so the wait ends at the answer (any:
+ * an error, or a body, which is EIO, is the same as none), the
+ * connection's end (the daemon's last close) or the unmounter's
+ * death, whichever comes first. No lock is held, and the mount is
+ * unpublished: nothing else waits on it. */
+void fusefs_destroy(struct fusefs *fs);
 /* 0 once INIT is answered and taken; ERR(ECONNREFUSED) when the
  * answer was refused (the reference kernel's answer on a connection
  * whose INIT failed); ERR(ENOTCONN) when the connection ended first;
