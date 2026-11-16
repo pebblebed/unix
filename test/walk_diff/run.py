@@ -328,9 +328,9 @@ def compare(m, c, skipped, compared):
             if me[0] == "call" and k != ck:
                 skipped.add(f"{me[1]}: argument {pos} ({ck}) is `{k}` in the text")
                 continue
-            compared.add(f"{me[1]}.{ck}")
             if cval == "?":
                 continue
+            compared.add(f"{me[1]}.{ck}")
             if val != cval:
                 return (f"event {i} {me[1]}: argument {ck}: the model's {k} is {val}, "
                         f"the C passes {cval}")
@@ -356,7 +356,7 @@ def compare(m, c, skipped, compared):
 
 def main():
     argv = sys.argv[1:]
-    model = os.path.join(ROOT, ".lake", "build", "bin", "walk_diff")
+    model = None
     src = ROOT
     nrand = 400
     verbose = "-v" in argv
@@ -369,7 +369,11 @@ def main():
     exe = build_c(src)
     cs = cases(nrand)
     inp = "".join(c[2] for c in cs)
-    mo = subprocess.run([model], input=inp, capture_output=True, text=True)
+    env = dict(os.environ)
+    env["LEAN_PATH"] = os.path.join(src, ".lake", "build", "lib", "lean")
+    env["PATH"] = os.path.expanduser("~/.elan/bin") + ":" + env.get("PATH", "")
+    cmd = [model] if model else ["lean", "--run", os.path.join(HERE, "Model.lean")]
+    mo = subprocess.run(cmd, input=inp, capture_output=True, text=True, env=env, cwd=src)
     if mo.returncode != 0:
         sys.exit("walk_diff: the model's run failed:\n" + mo.stderr[-2000:])
     co = subprocess.run([exe], input=inp, capture_output=True, text=True)
