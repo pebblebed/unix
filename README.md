@@ -1744,6 +1744,26 @@ Map of the source tree:
                          of fuse.c's, socket and connect) trusted;
                          netsock.h, the wire; sock_sim.py, the
                          program on executions with four mutants
+      tmpfs_dir.lean     a tmpfs directory (PLAN.md, w2b): a list of
+                         records under the name lock, lookup, insert,
+                         remove and the next record below a cookie;
+                         tmpfs_dir_inv.lean its invariant,
+                         tmpfs_dir_step.lean the step theorem
+                         (written by tmpfs_dir_mkstep.py from
+                         tmpfs_dir_custom.py), tmpfs_dir_thm.lean
+                         what they say of a run (a name is a
+                         reference; each call answers for the
+                         directory at one instant), under x86-TSO
+                         too; nothing emitted yet. tmpfs_dir_sim.py
+                         runs the program with the clauses
+      tmpfs_pages.lean   a tmpfs file's pages: an index of two levels
+                         of frames under the node's data lock, the
+                         mount's charge, the detach and the free;
+                         tmpfs_pages_inv.lean, _step.lean and
+                         _thm.lean as the directory's (a frame has
+                         one referrer; the charge is the pages; a
+                         detached index is freed leaf by leaf);
+                         nothing emitted yet; tmpfs_pages_sim.py
       fuse_opts.lean     mount(2)'s data string for the type "fuse",
                          read a byte at a time as the reference kernel
                          reads it (fd=, rootmode=, user_id=, ...);

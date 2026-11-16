@@ -127,6 +127,17 @@ RSGEN  := $(ROOT)/.lake/build/bin/resolve_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
+# The tmpfs (PLAN.md, w2b): a directory's list under the name lock
+# (tmpfs_dir.lean) and a file's two-level index of frames under the
+# node's data lock (tmpfs_pages.lean), each with its invariant
+# (_inv.lean), its step theorem (_step.lean, written by its
+# _mkstep.py from its _custom.py) and what they say of a run
+# (_thm.lean), built by the root's lake line; nothing is emitted from
+# them yet. Their simulators are tmpfs_dir_sim.py and
+# tmpfs_pages_sim.py.
+TMPLEAN := tmpfs_dir.lean tmpfs_dir_inv.lean tmpfs_dir_step.lean tmpfs_dir_thm.lean \
+           tmpfs_pages.lean tmpfs_pages_inv.lean tmpfs_pages_step.lean tmpfs_pages_thm.lean
+
 FDLEAN := fd.lean fd_data.lean fd_step.lean fd_w1.lean fd_w2.lean fd_w3.lean fd_w4.lean fd_w5.lean \
           fd_w6.lean fd_w7.lean fd_w8.lean fd_w9.lean fd_inv.lean fd_tso.lean fdg.lean \
           fdg_lem.lean fdg_data.lean fdg_step.lean fdg_w1.lean fdg_w2.lean fdg_w3.lean fdg_w4.lean fdg_w5.lean fdg_w6.lean fdg_w7.lean \

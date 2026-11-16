@@ -14273,6 +14273,70 @@ u1g follows w2e. Questions (section 5): file mmap later; size= half
 of memory by default; only /tmp a tmpfs, / stays the initramfs; one
 lock per tmpfs; hard links yes; xattrs and the rarer flags refused.
 (w2b, larger model; w2a's first grain, the owner's word of 2026-11-16; taken, 2026-11-16)
+w2b, FIRST CHECKPOINT (2026-11-16): the two programs and their
+simulators, and the directory's proof; nothing emitted, nothing in
+the kernel. files/
+tmpfs_dir.lean: a directory as a list of records (a name, its node,
+a cookie) under one name lock a tmpfs; tmpfs_dir_lookup, _insert,
+_remove and _next, each one section of the lock, every write an
+exchange; a name's record holds a reference to its node, taken
+before the record's word is stored and put after it is cleared and
+the lock released; a lookup's reference taken inside its section.
+files/tmpfs_pages.lean: a file's pages in an index of two levels of
+TMPFS_SLOTS slots under the node's data lock; tmpfs_page_find,
+_make (the mount's charge by compare-and-swap below its limit, given
+back where no frame is to be had), tmpfs_index_detach (a truncation
+to nothing: one exchange under the lock) and tmpfs_tree_free (with
+no lock held: no section grows with a file's size). The invariants
+are the simulators' clauses (files/tmpfs_dir_sim.py,
+tmpfs_pages_sim.py: every clause on 20 runs of 60000 steps, four
+mutants each): the list's structure and each scan's place in it, a
+vnode's count as the references elsewhere, the records naming it
+and what the CPUs hold, nlink the records naming a node, a record in
+one hand; a frame's one referrer, the kinds along an index, the
+charge the pages. Decided here, each easy to change: a partial
+truncation is w2c's (ftruncate), and wants its own design under the
+node's lock; the data lock is taken by the core around one read,
+write or lseek of an open file through two operations added to the
+survey's list, lock and unlock (so O_APPEND is atomic over a call's
+chunks, which reach the filesystem 256 bytes at a time); a record
+is taken out of the list at its unlink and freed by the caller.
+PROVED of the directory's program (files/tmpfs_dir_inv.lean, its
+step theorem tmpfs_dir_step.lean by tmpfs_dir_mkstep.py, and
+tmpfs_dir_thm.lean; every reachable state, any number of CPUs, the
+lock's specification, SC and x86-TSO: no plain store; no sorry, no
+axiom): name_mutex; dir_list (a list from the head, no record
+twice, each listed record naming a node, no two of one name, at
+every instant); vnode_count (the references elsewhere, the records
+naming the vnode, what the CPUs hold) and named_live; get_live (the
+three vnode_gets, a lookup's inside its section among them);
+lookup_sees, insert_sees and remove_sees (each answers for the
+directory at one instant, its release: what a racing lookup is
+promised, in u1b's form); link_count and link_names; record_once;
+freed_unnamed (at count zero no name and no holder: the name's half
+of tmpfs_freed). Not proved: the cookies' order and that
+tmpfs_dir_next answers the greatest below pos (the simulator's).
+PROVED of the index's program (files/tmpfs_pages_inv.lean,
+tmpfs_pages_step.lean, tmpfs_pages_thm.lean; the same form, SC and
+x86-TSO, no sorry, no axiom): node_mutex; frame_once (a frame's
+allocator word is the root words and the slots naming it and the
+hands it is in, at most 1: no frame in two slots or two files);
+index_kinds (two levels; a page's frame and a free frame have no
+slot set); charge_is, charge_pages and charge_le (the mount's count
+is the pages and the charges in flight, at most the limit at every
+instant); find_in_index; detach_empty (a truncation to nothing
+leaves no frame); free_clean (each frame of a detached index freed
+once, in one hand, after every slot of it is cleared). What keeps a
+CPU's facts about a frame across the others' steps is `ctl_apart`:
+two CPUs control no frame in common, from the one count. Not proved:
+that tmpfs_tree_free ends (two counted loops, read) and "nothing
+left once everything is detached and freed" as a statement of a run
+(the simulator's).
+Next: the emitted C, the glue (files/tmpfs.c), the calls and the
+judges. The judges are
+written and measured on the reference kernel (user/t_tmpfs.c, 120
+lines; user/t_tmpstress.c; busybox with rm) and land with the
+kernel side.
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,
