@@ -262,7 +262,11 @@ What builds what
                                 the callouts under the cap on threads,
                                 and callout_bound, its masked
                                 sections' bounds, and callout_wait,
-                                the wait for its lock)
+                                the wait for its lock, and the
+                                proof-only callout_pass_thm, the pass
+                                ends and runs what is due, over
+                                callout_pass, _rank and _own, and
+                                callout_round, a cancel's rounds)
       memory_management/Makefile proves page_alloc/frame.lean and the
                                 proof-only frame_tso.lean (named in its
                                 lake build line), emits+checks
@@ -3229,6 +3233,18 @@ Build and boot
   `list_other` and its lemmas were three hundred). When a section's
   length can be made a function of its own locals (a batch count), the
   bound's proof shrinks with the bound.
+- A ranking that reads a list another CPU may shrink (a pass's walk
+  that a cancel unlinks from, time/callout_pass.lean, PLAN.md t1):
+  do not re-run the step theorem for the frame. The invariant's lists
+  are memory's (`list_is`, by `Chain.unique`), so one lemma over the
+  step says the list is as it was, or lost one callout to the holder
+  of its lock (`list_step`: a check of the text that only six pcs
+  write a head or a link, then those six by hand, the unlinks by the
+  step module's own `at_gap` and `unlink_lists`), and the rank is
+  monotone in what it reads between sections (`prk_mono`). And look
+  at the words the loop's exit reads before stating "it ends": the
+  pass leaves when the hint is above the tick count, which fails at
+  CALLOUT_NEVER, so the true statement has `ticks < CALLOUT_NEVER`.
 - A module checked beside a running `make` (n1d): a bare `lean -j1
   -o DIR/files/x.olean files/x.lean` with `LEAN_PATH=DIR:.lake/
   build/lib/lean` runs no lake, so the workspace is not shared. The

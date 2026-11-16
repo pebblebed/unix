@@ -224,12 +224,22 @@ callout segment, mask to unmask, is within CALLOUT_SEG_MAX n = 4 + n
 `callout_seg_eq`; the four are the instructions from the mask to the
 ticket, read). The bound is in steps of the CPUs awaited, as the
 scheduler's are; owed until X12c, when it was the ticket lock's
-order by reading. Not proved: that a pass ends, with a count of its
-sections (on executions, time/callout_sim.py: a pass over a list of
-L callouts, D of them due, is at most L / CALLOUT_BATCH + D + 1
-sections, counted from the list as it stood at the pass's start). The
-function's own run, a wake or a kick, is no longer in a masked
-section.
+order by reading. A pass ends (2026-11-16; PLAN.md, t1;
+time/callout_pass_thm.lean, `pass_ends`): one call of
+callout_run_due on a CPU whose tick count is below CALLOUT_NEVER
+returns within CALLOUT_PASS_MAX n = (CALLOUTS_MAX + 1) * (57 +
+CALLOUT_WAIT_MAX n) steps of the CPUs it waits on (its own, and in
+each section's lock wait those of the CPUs served first), whatever
+the other CPUs arm and cancel meanwhile: a set links on the setter's
+own list and a cancel only unlinks, so nothing joins the pass's list
+(`list_step`); with the list's length L at the call it is (L + 1) *
+(57 + CALLOUT_WAIT_MAX n) (`pass_ends_len`). The hypothesis is
+needed: with the tick count at CALLOUT_NEVER every pass finds the
+hint reached and goes round for ever (time/callout_sim.py `never`).
+The ranking pays a section for each callout passed, L + 1 sections;
+on executions a pass is at most L / CALLOUT_BATCH + D + 1 sections
+for D due (time/callout_sim.py), which is not proved. The function's
+own run, a wake or a kick, is no longer in a masked section.
 
 Callouts run exactly once, or not at all if cancelled, and
 cancellation is synchronous: when cancel returns, the callout is not
@@ -276,17 +286,32 @@ callout whatever was set or cancelled while it was unmasked
 deadline of any listed callout, or that deadline is CALLOUT_NEVER or
 later (`hint_low`); and a due callout is still run: where
 callout_run_due decides to return, under the lock, no listed callout
-was due at the tick count it read (`run_due_clean`). Checked on
-executions and not proved: a callout on the list and due when a pass
-starts has been run or cancelled when that pass ends, one pass
-(time/callout_sim.py). What a cancel racing a function may see: the
+was due at the tick count it read (`run_due_clean`). A due callout is run by
+the pass (`due_run`, time/callout_pass_thm.lean): a callout due at
+its CPU's tick count when callout_run_due is called is off that CPU's
+list when the call returns, popped and its function called by the
+call or unlinked by a cancel; one pass, since in the model nothing
+falls due or joins the list while its CPU is in its pass (the kernel's
+tick stub may advance the count between two sections, which is the
+second pass time/callout_sim.py allows and the model does not have). What a cancel racing a function may see: the
 callout armed, and it unlinks it (the function will not run); or
 disarmed with the word naming it, and it waits; or disarmed with
 the word not naming it, and the function has returned. It never
-returns while the function runs. Not proved: that the cancel's wait
-ends (it ends when the function returns, a wake or a kick, and the
-clearing exchange follows; no ranking is stated, the function being
-a prim), and a count of its rounds. The model Relies on its caller for one thing,
+returns while the function runs. The cancel's wait ends (2026-11-16;
+time/callout_round.lean): the timer thread clears the running word
+within CALLOUT_POP_MAX = 16 of its own steps from its pop, the
+function's call one of them (`pop_bounded`; 15 + F for a function of
+F steps); a cancel's round is seventeen of its own steps at the
+least (`rounds_le`), and once the callout is disarmed and no CPU has
+it popped the cancel goes round once more at most (`after_clear`,
+over `run_inv`: a running word names only a callout its CPU has
+popped); so if the function returns within F steps of an execution
+the cancel goes round at most (F + 16) / 17 + 1 times
+(`cancel_rounds`, F the named hypothesis). For the kernel's two
+functions F is a wake (sleep_ticks': sched_wake) and a kick (the
+timeout's: sleepq_kick, round at most twice between two clearings of
+its thread's mark, scheduler/sleepq_kick.lean), joined by reading,
+not by a theorem over the two programs. The model Relies on its caller for one thing,
 stated as the test's claim word: a callout has one owner at a time,
 who sets it only knowing it unarmed and cancels it only having set
 it. sleep_ticks follows it since 2026-11-15: it cancels its stack

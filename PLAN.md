@@ -8989,6 +8989,54 @@ q1 taken, 2026-11-16
 (t1, smaller model) X12c's owed: the callout pass ends, and a due
 callout runs within two passes; X12a's (4), a cancel's wait ends.
 t1 taken, 2026-11-16
+t1 DONE, 2026-11-16 (COMMIT; proofs only: no program, no existing
+statement and no emitted byte changed). Of time/callout.lean's
+program as X12c left it, any number of CPUs, every schedule, sequential
+consistency; checked first on time/callout_sim.py (a rank printed and
+checked at every step, the rounds and the timer's tail counted).
+(1) The pass ends: `pass_ends` (time/callout_pass_thm.lean). From pc
+15, while CPU k is in one call of callout_run_due, the CPUs awaited (k,
+or in its lock's spin the CPU the lock serves, callout_wait's `AwL`)
+take at most CALLOUT_PASS_MAX n = (CALLOUTS_MAX + 1) * (57 +
+CALLOUT_WAIT_MAX n) steps; `pass_ends_len` the same with the list's
+length L at the call, (L + 1) * (57 + CALLOUT_WAIT_MAX n). Hypothesis,
+named: k's tick count below CALLOUT_NEVER. REFUTED without it, and
+said to @parent at once: a CPU whose ticks are at CALLOUT_NEVER never
+returns, every pass finding the hint (NEVER) reached and going round
+(time/callout_sim.py `never`, a directed schedule); the tick count is
+the CPU's own, so it stands still in the pass. "Whatever others arm"
+needs nothing: a set links on the setter's own list and a cancel only
+unlinks (`list_step`), so no count of arms is in it. The ranking
+(`prk`, time/callout_pass_rank.lean; own steps
+time/callout_pass_own.lean) pays a section, 44 + CALLOUT_WAIT_MAX n,
+for every callout passed: L + 1 sections, where the simulator sees
+L / CALLOUT_BATCH + D + 1 (not proved, the difference).
+(2) A due callout is run: `due_run`. Hypotheses: k at pc 15, ticks
+below CALLOUT_NEVER, x's deadline at or before k's ticks, k staying in
+the call along the execution. Where the call returns (pc 84) x is on
+no list the invariant has for k: popped and run by the call, or
+unlinked by a cancel. One pass, not two: in the model nothing falls
+due or joins k's list while k is in its pass; the second pass of
+time/INVARIANTS.md is the kernel's tick stub advancing the count
+between sections, which the model's test does not do.
+(3) A cancel's wait ends: time/callout_round.lean. `pop_bounded`: from
+its pop the timer thread clears the running word within
+CALLOUT_POP_MAX = 16 of its own steps, the function's call one (15 + F
+for a function of F steps). `rounds_le`: 17 * rounds <= the
+canceller's own steps + 16 (a distance to pc 163 by the program's
+text). `after_clear`: once x is disarmed and no CPU has it popped, one
+round more at most (`run_inv`: a running word names only a callout its
+CPU has popped). `cancel_rounds`: with `hF`, the named hypothesis
+that the function has returned and the word been cleared within F
+steps of the execution, the cancel goes round at most (F + 16) / 17 +
+1 times. For sleep_ticks' function (a wake) and the timeout's (a kick,
+at most twice round between clearings of its mark, X12f) F is their
+run; joined by reading, not by a theorem over the two programs.
+What is left: the section count L / CALLOUT_BATCH + D + 1 as a theorem
+(a ranking with a batch's credit, not a callout's); F for the wake and
+the kick as theorems of their programs joined to this one; the x86-TSO
+forms of the three (callout_tso.lean's view carries them, not
+written); "exactly once" as a count.
 (r1, smaller model) n1g's cost: the generator's block computed
 outside its lock, RANDOM_SECTION_MAX back under the other sections.
 r1 taken, 2026-11-16

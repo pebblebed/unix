@@ -285,6 +285,16 @@ chosen it is recorded here, with how it was obtained.
                  only callouts are a thread's sq_timer (in its
                  record) and sleep_ticks' (on its stack). Not
                  enforced by code (time/INVARIANTS.md, "Who arms")
+  CALLOUT_PASS_MAX bound, 2026-11-16 (PLAN.md, t1;
+                 time/callout_pass_thm.lean, `pass_ends`), in model
+                 steps of the CPU and of the CPUs it waits on: one
+                 call of callout_run_due, (CALLOUTS_MAX + 1) * (57 +
+                 CALLOUT_WAIT_MAX n), given the CPU's tick count
+                 below CALLOUT_NEVER. Unmasked between its sections,
+                 so in no masked stretch; CALLOUT_POP_MAX = 16, the
+                 timer thread's steps from a pop to its clearing of
+                 the running word, the function's call one of them
+                 (time/callout_round.lean, `pop_bounded`)
   S              unbound; at least SCHED_MAX n = THREADS_MAX * (40
                  + 53 n) + 419 + 318 n model steps on n CPUs, the
                  lock waits and the drain of at most THREADS_MAX

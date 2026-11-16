@@ -42,10 +42,23 @@
 #   - the wait for a lock: its ranking (callout_wait.lean) is raised
 #     by no step and lowered by every step of the CPU whose ticket is
 #     the owner's;
-#   - callout_set never finds its callout armed.
+#   - callout_set never finds its callout armed;
+#   - the pass ends (time/callout_pass_thm.lean): one call of
+#     callout_run_due, from pc 15 to its return, under a rank (`prk`,
+#     the Lean's, plus the lock wait's in the spin) that no step raises
+#     and every step of the CPU awaited lowers, at most (L + 1) * (57 +
+#     CALLOUT_WAIT_MAX n) at the call for a list of L; it never goes
+#     round (pc 73); a callout due at the call is off the list at the
+#     return, run or cancelled;
+#   - a cancel's rounds (time/callout_round.lean): 17 a round at the
+#     least against its own steps, one at most after its callout is
+#     disarmed and the running word clear, and the timer's tail from a
+#     pop to its clearing falls at each of its steps.
+# `never` is a directed schedule that refutes "the pass ends" without
+# its hypothesis: a CPU whose ticks are at CALLOUT_NEVER never returns.
 # The events are counted, and a run of the whole with none of a kind
 # fails. From the repository root:
-#   python3 time/callout_sim.py [runs] [nowait|nofix]
+#   python3 time/callout_sim.py [runs] [nowait|nofix|never]
 import os, re, random, sys
 sys.dont_write_bytecode = True
 
@@ -454,6 +467,75 @@ def awaited(s, k, i):
     return holding(cpus[i]) and lq2(cpus[i]) == lq2(cpus[k]) and \
         cpus[i]['l'].get('tk', 0) == G(g, 'cl_owner', lq2(cpus[k]))
 
+# The pass ends (time/callout_pass.lean, `prk`, `pass_ranked`): one
+# call of callout_run_due on CPU k, from pc 15 to its return at 84, as a
+# rank no step raises and every step of the CPU awaited lowers (k
+# itself, or in the lock's spin the CPU whose ticket is the owner's, by
+# `MeasW` added). R is the count of listed callouts at or ahead of the
+# pass's place; a section is budgeted E = 44 + W own and awaited steps
+# (W = CALLOUT_WAIT_MAX n), each callout 13 more, and a section that
+# examined one already its next section's E. Its entry value is at most
+# (L + 1) * (57 + W) for a list of L. It needs the CPU's ticks below
+# CALLOUT_NEVER (the `never` mode refutes the statement without it).
+def wait_max(n): return 6 + (n - 1) * (6 + SECTION_MAX)
+def ahead(L, x): return len(L) - L.index(x) if x in L else 0
+def prk(s, k, n):
+    g = s['g']; c = s['cpu'][k]; pc = c['pc']; l = lambda v: c['l'].get(v, 0)
+    W = wait_max(n); E = 44 + W; L = chain(g, k)
+    G = lambda R, m: R if m == 0 else R + 1
+    base = lambda R: 13 * R + E * R + 33
+    Rh = len(L) if l('st') == 0 else ahead(L, G0(g, k))
+    Rc = ahead(L, l('cu')); Rs = ahead(L, G0(g, k)); cz = 0 if l('cu') == 0 else 1
+    T1 = (13 + E) * (Rs + 1)
+    if pc in (15, 16, 17): return base(len(L)) + 11 + W + (18 - pc)
+    if pc == 18: return 2 if l('more') == 0 else base(Rh) + 11 + W
+    if pc in (19, 20, 21): return base(Rh) + 29 - pc + W
+    if 22 <= pc <= 27: return base(Rh) + 7
+    if pc == 28: return base(len(L)) + 6
+    if pc in (29, 30, 31): return base(Rc) + 34 - pc
+    if pc == 32: return base(Rs) + 3
+    if pc in (33, 34): return base(Rc) + 35 - pc
+    if pc == 35: return 13 * Rc + E * G(Rc, l('n')) + (27 if l('due') == 1 else 33)
+    if 36 <= pc <= 43: return 13 * Rc + E * G(Rc, l('n')) + 68 - pc
+    if pc == 44: return 13 * (Rc + 1) + E * G(Rc + 1, l('n')) + 24
+    if pc == 45: return 13 * (Rc + 1) + E * G(Rc + 1, l('n') - 1) + 23
+    if pc == 46: return 13 * Rc + E * G(Rc, l('n')) + 29
+    if pc == 47:
+        if l('due') == 1: return 13 * Rc + E * G(Rc, l('n')) + 28
+        return 13 * (Rc + 1) + E * G(Rc + 1, l('n') - 1) + 22
+    if 48 <= pc <= 52 and l('due') == 1: return 13 * Rc + E * G(Rc, l('n')) + 74 - pc
+    if pc == 48: return 13 * Rc + E * (Rc + cz) + 32
+    if 53 <= pc <= 55: return T1 + 74 - pc
+    if 56 <= pc <= 65: return T1 + 75 - pc
+    if pc == 66: return 13 * Rc + E * (Rc + cz) + 31
+    if 67 <= pc <= 71: return 13 * Rs + E * (Rs + cz) + 97 - pc
+    if l('more') == 0:
+        return {72: 9, 74: 8, 75: 7, 76: 6, 77: 5, 78: 4, 83: 3, 84: 1}.get(pc, 0)
+    if 75 <= pc <= 83:
+        if l('due') == 1: return T1 + 84 - pc
+        return 13 * Rs + E * (Rs + 1) + (84 - pc if pc <= 78 else 5)
+    return 0
+def G0(g, k): return G(g, 'cscan', k)
+def in_pass(c): return 15 <= c['pc'] <= 84
+def pass_total(s, k, n):
+    m = prk(s, k, n); w = meas_wait(s, k)
+    return m + (w if w is not None else 0)
+def pass_awaited(s, k, i):
+    if meas_wait(s, k) is not None: return awaited(s, k, i)
+    return i == k
+
+# The cancel's rounds (time/callout_round.lean): `dist` is the fewest
+# steps from a pc to the cancel's `again = 1` (pc 163), capped at 16;
+# it falls by at most one along any edge of the listing but 163's, so
+# 17 * rounds <= the canceller's own steps + 16. The timer thread from
+# its pop to its clearing of crun is within `ftail` of its own steps
+# (16, the function one of them; 15 + F with a function of F steps).
+DIST = {163: 0, 162: 1, 161: 2, 144: 3, 143: 4, 139: 5, 142: 6, 138: 6, 141: 7, 137: 7,
+        140: 8, 136: 8, 135: 9, 134: 10, 133: 11, 168: 12, 132: 12, 167: 13, 131: 13,
+        166: 14, 130: 14, 165: 15, 129: 15}
+def dist(pc): return DIST.get(pc, 16)
+def ftail(pc): return 81 - pc if pc >= 75 else (72 - pc if pc >= 57 else 16)
+
 def before(s, k, cnt, n):
     """What is checked of a step from the state it is taken in."""
     g = s['g']; c = s['cpu'][k]; pc = c['pc']; l = c['l']; me = c['id']
@@ -499,6 +581,72 @@ def before(s, k, cnt, n):
             key = 'len%d' % lo
             cnt[key] = max(cnt.get(key, 0), gh['sec'])
 
+def pass_checks(s, k, n, cnt):
+    """The pass's call, the cancel's rounds and the timer's tail, at a
+    step of cpu k from the state it is taken in."""
+    g = s['g']; c = s['cpu'][k]; pc = c['pc']; l = c['l']; me = c['id']
+    gh = s['ghost'][k]
+    if pc == 15:                               # callout_run_due is called
+        L = chain(g, me); now = G(g, 'ticks', me)
+        m = pass_total(s, k, n)
+        if m > (len(L) + 1) * (57 + wait_max(n)):
+            raise Bad(f'pass of cpu {k}: entry rank {m}, list of {len(L)}')
+        gh['call'] = {x: s['serial'][x] for x in L if G(g, 'dl', x) <= now}
+        cnt['calls'] += 1; cnt['maxentry'] = max(cnt['maxentry'], m)
+    if pc == 73: raise Bad(f'pass of cpu {k} goes round again (ticks {G(g, "ticks", me)})')
+    if pc == 84 and 'call' in gh:              # callout_run_due returns
+        L = chain(g, me)
+        for x, ser in gh['call'].items():
+            if x in L: raise Bad(f'callout_run_due of cpu {k} returns, {x} due at its call still listed')
+            if s['serial'][x] == ser and G(g, 'armed', x) == 1:
+                raise Bad(f'callout_run_due of cpu {k} returns, {x} neither run nor cancelled')
+        cnt['call_due'] += len(gh['call'])
+        del gh['call']
+    # the cancel's rounds
+    if pc == 130: gh['can'] = dict(steps=0, rounds=0, after=0)
+    if 'can' in gh:
+        cg = gh['can']; cg['steps'] += 1
+        if pc == 163:
+            cg['rounds'] += 1
+            if cg.get('cleared'): cg['after'] += 1
+            cnt['rounds'] += 1
+        if 17 * cg['rounds'] > cg['steps'] + 16:
+            raise Bad(f'cpu {k}: {cg["rounds"]} rounds in {cg["steps"]} steps of its cancel')
+        co = l.get('co', 0)
+        if pc >= 133 and G(g, 'armed', co) == 0 and G(g, 'crun', l.get('cc', 0)) != co and cg['rounds']:
+            cg['cleared'] = True
+        if cg['after'] > 1: raise Bad(f'cpu {k}: {cg["after"]} rounds after the running word was cleared')
+        cnt['maxrounds'] = max(cnt['maxrounds'], cg['rounds'])
+        if pc == CANCEL_DONE: del gh['can']
+    # the timer's tail, from the pop to the clearing of crun
+    if pop_at(c):
+        t = ftail(pc)
+        if 'tail' in gh and t >= gh['tail']: raise Bad(f'cpu {k}: the tail at pc {pc} does not fall')
+        gh['tail'] = t
+    else:
+        gh.pop('tail', None)
+
+def never_run():
+    """A directed schedule: one CPU whose tick count has reached
+    CALLOUT_NEVER (NEVER ticks of op 0 from the initial state, taken at
+    once) calls callout_run_due and never returns: every pass ends with
+    the hint, NEVER, reached, and goes round."""
+    SYM['CALLOUT_BATCH'] = 16
+    s = {'g': {('ticks', 0): NEVER}, 'cpu': [{'pc': 0, 'id': 0, 'l': {}}],
+         'serial': [0] * (NCO + 1), 'ghost': [dict()]}
+    cnt = dict(sets=[0] * (NCO + 1), fires=[0] * (NCO + 1), cancels=[0] * (NCO + 1), ran=0)
+    c = s['cpu'][0]
+    exec1(s, 0, 2, cnt)                          # pc 0 -> 1
+    exec1(s, 0, 2, cnt)                          # op = 2: callout_run_due
+    while c['pc'] != 15: exec1(s, 0, 0, cnt)
+    rounds = 0
+    for _ in range(100000):
+        if c['pc'] == 73: rounds += 1
+        if c['pc'] == 84: raise Bad('never: the pass returned')
+        exec1(s, 0, 0, cnt)
+    print(f'never: ticks at CALLOUT_NEVER, callout_run_due called with an empty list: '
+          f'100000 steps, {rounds} rounds, no return: "the pass ends" needs ticks < CALLOUT_NEVER')
+
 def one_run(seed, n, steps, cnt):
     rnd = random.Random(seed)
     s = {'g': {}, 'cpu': [{'pc': 0, 'id': k, 'l': {}} for k in range(n)],
@@ -514,6 +662,7 @@ def one_run(seed, n, steps, cnt):
             stall[k] = rnd.randrange(30, 400); continue
         try:
             pc = s['cpu'][k]['pc']
+            pass_checks(s, k, n, cnt)
             if pc == CANCEL_DONE:
                 cnt['removed' if s['cpu'][k]['l'].get('removed') else 'missed'] += 1
             if pc == WAIT: cnt['waited'] += 1
@@ -521,7 +670,16 @@ def one_run(seed, n, steps, cnt):
             before(s, k, cnt, n)
             m0 = [meas_wait(s, j) for j in range(n)]
             aw = [m0[j] is not None and awaited(s, j, k) for j in range(n)]
+            p0 = [pass_total(s, j, n) if in_pass(s['cpu'][j]) else None for j in range(n)]
+            pa = [p0[j] is not None and pass_awaited(s, j, k) for j in range(n)]
             exec1(s, k, rnd.randrange(1 << 20), cnt)
+            for j in range(n):
+                if p0[j] is None or not in_pass(s['cpu'][j]): continue
+                p1 = pass_total(s, j, n)
+                if p1 > p0[j] or (pa[j] and p1 >= p0[j]):
+                    raise Bad(f'the pass of cpu {j}: rank {p0[j]} to {p1} at a step of cpu {k} '
+                              f'(pc {s["cpu"][j]["pc"]}), awaited {pa[j]}')
+                cnt['pass_steps'] += 1
             for j in range(n):
                 m1 = meas_wait(s, j)
                 if m0[j] is None or m1 is None: continue
@@ -536,13 +694,14 @@ def one_run(seed, n, steps, cnt):
     cnt['tot_sets'] += sum(cnt['sets']); cnt['tot_fires'] += sum(cnt['fires'])
 
 def main():
+    if MODE == 'never': never_run(); return
     runs = int(sys.argv[1]) if len(sys.argv) > 1 else 40
-    cnt = dict(ran=0, removed=0, missed=0, waited=0, tot_sets=0, tot_fires=0, found=0, passes=0,
+    cnt = dict(calls=0, maxentry=0, call_due=0, rounds=0, maxrounds=0, pass_steps=0, ran=0, removed=0, missed=0, waited=0, tot_sets=0, tot_fires=0, found=0, passes=0,
                returns=0, fixed=0, cut=0, maxsecs=0, waits=0, maxwait=0)
     for r in range(runs):
         SYM['CALLOUT_BATCH'] = (1, 2, 3, 16)[(r // 4) % 4]
         one_run(4000 + r, 1 + r % 4, 60000, cnt)
-    for key in ('ran', 'removed', 'missed', 'waited', 'tot_sets', 'found', 'passes', 'returns', 'fixed', 'cut', 'waits'):
+    for key in ('calls', 'call_due', 'rounds', 'pass_steps', 'ran', 'removed', 'missed', 'waited', 'tot_sets', 'found', 'passes', 'returns', 'fixed', 'cut', 'waits'):
         if cnt[key] == 0: raise Bad(f'no event of kind {key}: the checks are about nothing')
     print(f'{runs} runs, {N} instructions: {cnt["tot_sets"]} callouts armed, {cnt["ran"]} functions run, '
           f'{cnt["removed"]} cancelled, {cnt["missed"]} cancels that found theirs fired, '
@@ -551,7 +710,10 @@ def main():
           f'{cnt["fixed"]} cursors moved on by a cancel, {cnt["returns"]} returns with nothing due; '
           f'longest sections, own steps: run {cnt.get("len27")}, set {cnt.get("len100")}, '
           f'cancel {cnt.get("len143")}; {cnt["waits"]} steps under a lock\'s wait, its rank {cnt["maxwait"]} '
-          f'at most: every check held')
+          f'at most; {cnt["calls"]} calls of callout_run_due, the pass rank checked over '
+          f'{cnt["pass_steps"]} steps, {cnt["maxentry"]} at most at a call, {cnt["call_due"]} callouts '
+          f'due at a call and off the list at its return, {cnt["rounds"]} cancel rounds '
+          f'({cnt["maxrounds"]} at most in one cancel): every check held')
 
 if __name__ == '__main__':
     main()
