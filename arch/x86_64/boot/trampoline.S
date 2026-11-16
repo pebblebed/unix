@@ -10,8 +10,11 @@
  *
  * Real mode -> protected mode (own GDT) -> long mode on the boot page
  * tables (identity map still live) -> a 64-bit jump to the kernel's
- * high addresses. Each AP takes a stack by one atomic increment of
- * ap_next_index and calls ap_start(index), which does not return. */
+ * high addresses. Each AP takes an index by one atomic increment of
+ * ap_next_index (its claim); an index at or past ap_index_limit
+ * (MAX_CPUS, and every claim after smp_start closes its window)
+ * parks in ap_park before any stack is touched; any other takes its
+ * stack and calls ap_start(index), which does not return. */
 #include "arch/x86_64/boot/layout.h"
 #include "arch/x86_64/hal/page.h"
 
@@ -76,7 +79,10 @@ tramp64:
     movw %ax, %gs
     movabsq $ap_next_index, %rbx
     movl $1, %eax
-    lock xaddq %rax, (%rbx)             /* rax = my index */
+    lock xaddq %rax, (%rbx)             /* rax = my index: the claim */
+    movabsq $ap_index_limit, %rbx
+    cmpq (%rbx), %rax
+    jae 1f                              /* no stack for this index */
     movq %rax, %rdi
     leaq 1(%rax), %rcx
     shlq $AP_STACK_SHIFT, %rcx          /* (index + 1) * stack size */
@@ -86,6 +92,8 @@ tramp64:
     movabsq $ap_start, %rax
     call *%rax
     ud2
+1:  movabsq $ap_park, %rax
+    jmp *%rax                           /* parked out of this page */
 
     .align 8
 tramp_gdt:
@@ -97,3 +105,13 @@ tramp_gdt_ptr:
     .word tramp_gdt_ptr - tramp_gdt - 1
     .long AT(tramp_gdt)
 trampoline_end:
+
+    /* A parked AP: masked, halted for good, on the boot tables; no
+     * stack, no per-CPU record, never counted online. In the kernel's
+     * text, so it does not run from the trampoline's page. */
+    .text
+    .globl ap_park
+ap_park:
+    cli
+2:  hlt
+    jmp 2b

@@ -3,11 +3,14 @@
 #include <stdint.h>
 
 /* Bring up every other CPU: copy the trampoline, broadcast INIT and
- * start-up IPIs, wait for arrivals. Boot CPU, with its timer running
- * and interrupts unmasked (the waits are in ticks). */
+ * start-up IPIs, wait the claim window, then wait for each claimed
+ * CPU's own answer; panics naming a CPU that claimed and never
+ * answered. Boot CPU, with its timer running and interrupts unmasked
+ * (the sequence's delays are in its own ticks), holding no lock. */
 void smp_start(void);
 
-/* CPUs that have reached ap_start (plus the boot CPU). */
+/* The CPUs online: 1 until smp_start publishes the count, once, when
+ * every index below it has answered; constant from then on. */
 uint64_t smp_online(void);
 
 /* Per-CPU setup every CPU does before it schedules: per-CPU base,

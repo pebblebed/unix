@@ -1084,13 +1084,13 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
            apic_id(), VECTOR_TIMER, count);
 
     intr_set(true);
-    smp_start();
-    /* What is on PCI bus 0, read once here on the boot CPU, after
-     * smp_start (a BAR probe's writes make QEMU remap, which before
-     * it slowed the APs past its fixed wait) and before any thread is
-     * made that could read the table; nothing is driven
-     * (devices/pci/INVARIANTS.md). */
+    /* What is on PCI bus 0, read once here on the boot CPU, before
+     * the other CPUs start and before any thread is made that could
+     * read the table; nothing is driven (devices/pci/INVARIANTS.md).
+     * Its BAR probes slow the APs' start-up under QEMU, which
+     * smp_start waits out (each CPU's own answer, not a fixed time). */
     pci_scan();
+    smp_start();
     thread_reaper_start();
     thread_create("vmtest", kthread_vmtest, NULL, 1);
 

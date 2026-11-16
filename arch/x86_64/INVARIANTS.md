@@ -1625,12 +1625,32 @@ establishes is taken as an axiom by everything that runs after it.
   boot/trampoline.S and hal/smp.c. A start-up IPI with vector V begins
     execution on the target at physical V << 12 in real mode. The
     trampoline, copied there, takes the AP through protected and long
-    mode on the boot page tables, assigns it the next dense index by
-    one atomic increment, gives it a 16KB stack, and calls
-    ap_start(index) with interrupts masked. INIT then two start-up
-    IPIs to all-but-self start every other CPU the firmware left in
-    wait-for-SIPI (Intel SDM vol. 3, MP initialization). Delays are
-    in ticks of the boot CPU's timer.
+    mode on the boot page tables and assigns it the next dense index
+    by one atomic increment of ap_next_index (its claim). An index at
+    or past ap_index_limit (MAX_CPUS) parks the AP, masked and halted
+    in ap_park, before it touches a stack; any other gets a 16KB
+    stack and calls ap_start(index) with interrupts masked. INIT then
+    two start-up IPIs to all-but-self start every other CPU the
+    firmware left in wait-for-SIPI (Intel SDM vol. 3, MP
+    initialization); the delays that manual asks for (10 ms after
+    INIT, 200 us after each start-up IPI) are INIT_WAIT_TICKS and
+    SIPI_WAIT_TICKS, ticks of the boot CPU's own timer (ccb[0].ticks),
+    so they rest on the calibration of T. Broadcast discovery knows
+    no count of CPUs: a CPU is one that claims within AP_CLAIM_TICKS
+    more of those ticks, after which smp_start closes the window by
+    one exchange that sets ap_next_index to the limit, so every later
+    claim parks. A started CPU writes its own word ap_up[index], once,
+    by a release store, in ap_start after its records are set (the
+    per-CPU base and CCB id, descriptor tables, local APIC and APIC
+    id, kernel tables and kernel_cpus, idle thread, timer thread,
+    timer started) and before its first unmask, so before any
+    interrupt; the locks it takes before it (the console's, the
+    thread allocation's core locks) are none the boot CPU holds
+    while it waits, for smp_start holds no lock. The boot CPU reads
+    each claimed index's word, with acquire loads, only after the
+    close, waiting at most AP_UP_POLLS polls (a load and a PAUSE
+    each, so no timer is involved), and panics naming the index when
+    one does not answer; only then does it publish the count.
   adaptive_chain (concurrency/adaptive_prims.h): a lock's chain is a
     function of the lock, which is all adaptive.lean assumes; it is
     the lock's class times the band of chains a class has, plus its
@@ -1944,10 +1964,13 @@ establishes is taken as an axiom by everything that runs after it.
     the Lean's.
     The idle thread is the record in the CCB, written by sched_init on
     the CPU running it before it takes interrupts.
-  hal/smp.c, smp_online. Returns the number of CPUs that have reached
-    ap_start, with an acquire load; it only grows. The scheduler's
-    steal rounds (scheduler/loop.c, from loop.lean) are bounded by it
-    and index queues modulo it.
+  hal/smp.c, smp_online. Returns, with an acquire load, 1 until
+    smp_start publishes the count of CPUs claimed by a release store,
+    once, after every index below it has written its ap_up word; so
+    every CPU it counts has its records set, and the indices it
+    counts are dense. It only grows. The scheduler's steal rounds
+    (scheduler/loop.c, from loop.lean) are bounded by it and index
+    queues modulo it.
   Per-CPU base (hal/cpu_prims.h cpu_set_percpu_base,
     threads/thread_prims.h cpu_id). Writing IA32_GS_BASE makes %gs:0
     read the first word of the CPU control block; loading the GS

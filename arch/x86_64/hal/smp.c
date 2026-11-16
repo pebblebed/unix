@@ -5,7 +5,15 @@
  * takes the next index when it arrives in the trampoline. APIC ids
  * are recorded in the CCB for later IPIs. No ACPI: INIT and start-up
  * IPIs are broadcast to all-but-self, and whoever shows up is online
- * (PLAN.md, "CPU discovery"). */
+ * (PLAN.md, "CPU discovery").
+ *
+ * Showing up is two events. The claim: the trampoline's one locked
+ * increment of ap_next_index, a few dozen instructions after the
+ * start-up IPI. The answer: ap_up[index], written by the AP once its
+ * records are set (ap_start). smp_start waits a fixed window for
+ * claims only, which broadcast discovery cannot avoid (it does not
+ * know how many CPUs there are), then closes it and waits for each
+ * claimed index's own answer, bounded in polls, not in ticks. */
 #include <stdint.h>
 #include "arch/x86_64/hal/smp.h"
 #include "arch/x86_64/hal/fpu.h"
@@ -32,9 +40,32 @@
 
 extern char trampoline_start[], trampoline_end[];
 
-/* Read by the trampoline: the next index to hand out, and the stacks. */
+/* The INIT and start-up sequence's own delays, which the manual asks
+ * for (Intel SDM vol. 3, "MP Initialization Protocol Algorithm":
+ * 10 ms after INIT, 200 us after each start-up IPI), in ticks of the
+ * boot CPU's own timer; n ticks are at least n - 1 periods T. */
+#define INIT_WAIT_TICKS  2              /* >= T = 10 ms */
+#define SIPI_WAIT_TICKS  2              /* >= T, >= 200 us */
+/* The claim window: from the second start-up IPI's wait to the close.
+ * What it waits for is the trampoline's path to its claim. */
+#define AP_CLAIM_TICKS   4
+/* The bound on one AP's answer after the close, in polls of its word
+ * (a load and a PAUSE each), so a timer calibrated wrongly cannot
+ * shorten it. Far above any honest start-up: under QEMU TCG the most
+ * measured was 46k with no claim window at all, and 2^26 polls took
+ * about half a minute (PLAN.md, b1). */
+#define AP_UP_POLLS      (UINT64_C(1) << 28)
+
+/* Read by the trampoline: the next index to hand out, the limit at
+ * and past which a claimer parks (before it touches a stack), and the
+ * stacks. */
 uint64_t ap_next_index = 1;
+const uint64_t ap_index_limit = MAX_CPUS;
 _Alignas(16) uint8_t ap_stacks[MAX_CPUS][AP_STACK_SIZE];
+
+/* Each AP's answer: 0 until ap_start has set its records, then 1.
+ * Written once, by that AP; read by the boot CPU in smp_start. */
+static uint64_t ap_up[MAX_CPUS];
 
 static uint64_t online = 1;
 
@@ -61,10 +92,13 @@ void cpu_init_percpu(uint64_t idx)
     ccb[idx].apic_id = apic_id();
 }
 
+/* n ticks of the boot CPU's own timer (not ticks_read, which counts
+ * every CPU's and so runs faster as APs start theirs). Boot CPU,
+ * unmasked. */
 static void delay_ticks(uint64_t n)
 {
-    uint64_t t0 = ticks_read();
-    while (ticks_read() - t0 < n)
+    uint64_t t0 = __atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED);
+    while (__atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED) - t0 < n)
         pause();
 }
 
@@ -76,12 +110,32 @@ void smp_start(void)
     memcpy((void *)phys_to_virt(TRAMPOLINE_BASE), trampoline_start, len);
 
     apic_ipi_init_all();
-    delay_ticks(2);                     /* >= 10ms at any plausible tick */
+    delay_ticks(INIT_WAIT_TICKS);
     apic_ipi_startup_all(TRAMPOLINE_BASE >> 12);
-    delay_ticks(1);
+    delay_ticks(SIPI_WAIT_TICKS);
     apic_ipi_startup_all(TRAMPOLINE_BASE >> 12);
-    delay_ticks(4);                     /* let arrivals settle */
-    printk("smp: %lu cpus online\n", smp_online());
+    delay_ticks(SIPI_WAIT_TICKS);
+    delay_ticks(AP_CLAIM_TICKS);
+
+    /* Close the window: every later claim gets an index at or past
+     * the limit and parks. claimed counts the boot CPU's index 0. */
+    uint64_t claimed = __atomic_exchange_n(&ap_next_index, ap_index_limit,
+                                           __ATOMIC_ACQ_REL);
+    uint64_t n = claimed < ap_index_limit ? claimed : ap_index_limit;
+    for (uint64_t i = 1; i < n; i++) {
+        uint64_t polls = 0;
+        while (!__atomic_load_n(&ap_up[i], __ATOMIC_ACQUIRE)) {
+            if (++polls == AP_UP_POLLS)
+                panic("smp: cpu %lu claimed its index and did not answer "
+                      "in %lu polls", i, AP_UP_POLLS);
+            pause();
+        }
+    }
+    __atomic_store_n(&online, n, __ATOMIC_RELEASE);
+    printk("smp: %lu cpus online\n", n);
+    if (claimed > n)
+        printk("smp: %lu cpus beyond MAX_CPUS (%lu) parked\n",
+               claimed - n, ap_index_limit);
 }
 
 /* Entered from the trampoline on each AP: interrupts masked, on its
@@ -95,7 +149,9 @@ void ap_start(uint64_t idx)
     sched_init();
     callout_init_cpu();
     apic_timer_start(apic_timer_period_count);
-    __atomic_fetch_add(&online, 1, __ATOMIC_ACQ_REL);
+    /* The answer: records set, still masked; smp_start counts this
+     * CPU online once every claimed index has answered. */
+    __atomic_store_n(&ap_up[idx], 1, __ATOMIC_RELEASE);
     printk("cpu %lu: up, apic id %lu\n", idx, ccb[idx].apic_id);
     sched_idle_loop();
 }

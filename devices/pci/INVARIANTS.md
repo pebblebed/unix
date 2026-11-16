@@ -82,10 +82,10 @@ inside 0xCFC..0xCFF, aligned to the size (`port_window`), and is
 arguments and write no memory (`addr_tr`, `port_tr`).
 
 The scan. pci_scan, once, from start_kernel on the boot CPU just
-after smp_start and before any thread is created (the other CPUs
-are in their idle loops and touch no PCI register; before
-smp_start, the probes' remapping in QEMU slowed the APs past its
-fixed wait), records every present function of
+before smp_start, so before any other CPU runs and before any
+thread is created (the probes' remapping in QEMU slows the APs'
+start-up, which smp_start waits out since b1), records every
+present function of
 bus 0 in the table: function 0 of each device, and functions 1 to 7
 where function 0's header type has bit 7 set. It prints one line per
 function, built whole and written by one printk:

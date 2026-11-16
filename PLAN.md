@@ -8854,6 +8854,54 @@ r1 taken, 2026-11-16
 (b1, smaller model) n1h's finding: smp_start waits for each CPU's
 own word, not for a fixed time.
 b1 taken, 2026-11-16
+b1 done, 2026-11-16 (COMMIT). Reproduced: with n1h's scan put back
+before smp_start, 6 of 10 boots brought four CPUs up; the others
+printed "smp: 3" (three) or "smp: 2" (one) and went on, the late
+APs joining a moment later ("cpu N: up" after the smp line). In
+every boot all three APs had claimed an index in time: what was
+short was smp_start's last wait, delay_ticks(4), "let arrivals
+settle", which waited for online, bumped at the end of ap_start,
+in ticks_read, every CPU's ticks summed, so shorter with each AP
+that came up. A slow AP (a PAUSE loop in ap_start, scratch) gave 0
+of 3 with the old code. With -smp 9 the old code hung silently: a
+ninth AP's index 8 took a stack past ap_stacks.
+The mend (hal/smp.c, smp.h, boot/trampoline.S): the SDM's own
+delays kept and named, INIT_WAIT_TICKS and SIPI_WAIT_TICKS, now in
+the boot CPU's own ccb[0].ticks; a claim window, AP_CLAIM_TICKS
+more, closed by one exchange setting ap_next_index to
+ap_index_limit (MAX_CPUS, 8); then, for each claimed index, the
+CPU's own word ap_up[i], a release store at the end of ap_start's
+setup, before its first unmask, read by acquire polls, at most
+AP_UP_POLLS = 2^28 (a load and a PAUSE each, no timer: the most
+measured, with no claim window, was 46k; 2^26 took about 30 s
+under TCG). All at once, as before: the page of code is read only
+and each index has its own stack. smp_online is published once, by
+the boot CPU, after every index below it answered, so the count is
+dense and every counted CPU fully set; the AP no longer bumps it.
+A claim at or past the limit parks in ap_park, in kernel text,
+before touching a stack: "smp: N cpus beyond MAX_CPUS (8) parked".
+A CPU that never answers: panic "smp: cpu I claimed its index and
+did not answer in 268435456 polls" (seen in scratch at 2^26). Not
+going on with fewer: indices are claimed in arrival order and are
+the stacks, and every reader of the count (the steal's rounds, the
+cross-call's walk, sched_getaffinity, kernel_cpus' members) takes
+0..n-1 as up; a hole would be a cross-call that never returns.
+Judged: 10 of 10 with four up, the scan first, in scratch with an
+AP slowed by a PAUSE loop (up to 4.2M polls waited) and in the
+tree as it lands; -smp 1 "smp: 1 cpus online", -smp 8 "smp: 8",
+-smp 9 the parked line, each to "init: done". pci_scan is back
+before smp_start (start.c; devices/pci/INVARIANTS.md's place line).
+Still fixed: the claim window. Broadcast discovery (DECIDED, "CPU
+discovery") knows no count, so a CPU that claims after it is
+parked and not counted; to wait for each CPU by name needs the
+CPUs from firmware (ACPI's MADT, or CPUID's topology leaves): the
+owner's, and a new trusted line. Recommendation: keep it until
+ACPI is read for another reason; no boot measured a claim after the
+start-up IPIs' own waits. Axiom lines corrected in
+arch/x86_64/INVARIANTS.md (trampoline and smp; smp_online): the AP
+writes its word after its records and before any interrupt; the
+locks it takes first are none the boot CPU holds, which holds none
+in smp_start; the boot CPU reads it only after the close.
 (v7d, smaller model) a regression test for v7b's panic: a test
 build with the switch's window widened, in the boot test.
 v7d taken, 2026-11-16

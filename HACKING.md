@@ -2950,6 +2950,13 @@ Build and boot
   loaded the kernel tables; before that a read through it faults
   silently (no IDT, triple fault, QEMU reboots). Static data and
   linker symbols translate with kernel_virt_to_phys, not virt_to_phys.
+- A boot-time wait in ticks_read runs faster as CPUs start: it counts
+  every CPU's ticks, so smp_start's "four ticks" grew shorter with
+  each AP that came up and ticked, against the last AP to come up
+  (b1, 2026-11-16).
+  Wait in the boot CPU's own ccb[0].ticks, or better for an event,
+  wait for the event's own word, bounded in polls. Under QEMU TCG
+  2^26 polls of a word with PAUSE took about half a minute.
 - A cross-call target that has not enabled its APIC never sees the
   IPI and the initiator waits for ever: an AP joins kernel_cpus
   (space_switch, in mmu_init_cpu) only after cpu_init_percpu.
