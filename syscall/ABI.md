@@ -680,6 +680,65 @@ bodies):
                        a wait here could never end, there being no
                        other source. Not under the gate's QEMU
                        (-cpu max: RDSEED on both kernels)
+    mount        165   the filesystem type "fuse" or "fuse.NAME"
+                       over a /dev/fuse descriptor (files/
+                       mountcall.c, files/fuse_mount.c; PLAN.md,
+                       u1d), every caller being root. As the
+                       reference kernel orders it, measured
+                       (user/t_fusemount.c): the type, the source
+                       and the data copied (EFAULT; each may be
+                       NULL), the target walked (ENOENT, ENOTDIR,
+                       ...), the flags, the type (NULL or "fuse."
+                       EINVAL, any other ENODEV), the data string
+                       (files/fuse_opts.lean: fd=, rootmode=
+                       (octal), user_id=, group_id=, max_read=,
+                       default_permissions, allow_other, subtype=,
+                       source=, the superblock's flag words; an
+                       empty option or key skipped; a number as
+                       kstrtouint reads it, base 0; anything else,
+                       or one of the four missing, EINVAL), the
+                       descriptor (not open, not /dev/fuse, O_PATH:
+                       EINVAL, never EBADF), ENOTCONN for one
+                       mounted before whose connection has ended
+                       (an unmount or a refusal ends it), then
+                       ENOTDIR for a target or a rootmode that is no
+                       directory, the connection ended with it.
+                       Then 0: the mount's root is a directory with
+                       ino 1, rootmode's mode, user_id, group_id;
+                       before u1e its stat answers from those and a
+                       lookup or readdir in it ENOSYS while the
+                       daemon's descriptor is open, and each of them
+                       ENOTCONN once it is closed (the reference
+                       kernel's answer then too). No INIT is sent
+                       (u1e): the reference kernel sends it and
+                       makes the root's stat and open wait for its
+                       answer. Differences, each a refusal: the
+                       flags that remount, bind, move or change
+                       propagation EINVAL; a data string over
+                       SCRATCH_LEN - 1 bytes EINVAL and a source
+                       over EXEC_STR_MAX - 1 ENAMETOOLONG (Linux
+                       takes a page); a connection mounted and live
+                       EINVAL (Linux mounts its filesystem again); a
+                       target that is a mount's root or covered
+                       EBUSY (Linux stacks); a rootmode that is no
+                       directory over a target that is none ENOTDIR
+                       (Linux mounts a file over a file). Any other
+                       type ENODEV (Linux knows others)
+    umount2      166   a flag but MNT_FORCE, MNT_DETACH, MNT_EXPIRE
+                       and UMOUNT_NOFOLLOW EINVAL first; the target
+                       walked; EINVAL for no mount's root and for the
+                       root; EBUSY while a file, a context's cwd or
+                       root, or a walk holds a vnode of the mount;
+                       then 0, the connection aborted (its daemon's
+                       reads ENODEV). MNT_FORCE aborts the
+                       connection before the check, as Linux's
+                       umount_begin does; MNT_EXPIRE EINVAL with
+                       either other, EBUSY when held, else EAGAIN
+                       the first time and an unmount the second (the
+                       mark is never cleared by a use, as Linux's
+                       is); MNT_DETACH unmounts what nothing holds,
+                       and is EBUSY where Linux would detach a held
+                       mount lazily (u1h)
 
 Everything else is ENOSYS. Files: the root is the initramfs the
 boot loader placed in memory, the same archive the reference kernel
@@ -700,11 +759,12 @@ and the harness types its one line when the program starts, so the
 case is covered by proof alone, devices/tty/ldisc_latch.lean); the device nodes carry
 Linux's numbers (/dev/null 1:3, /dev/zero 1:5, /dev/console 5:1,
 /dev/tty 5:0, /dev/fuse 10:229). /dev/fuse is the kernel's end of a
-FUSE daemon (files/fuse_glue.c; PLAN.md, u1c: no mount call takes it
-yet, so on this kernel as on Linux every read and write of an
-unmounted descriptor is EPERM and its poll POLLERR, and that is all
-a program can see of it; what follows is the descriptor once
-mounted, proved and exercised by the boot test). Each open is a new
+FUSE daemon (files/fuse_glue.c; PLAN.md, u1c, u1d: mount takes it,
+above; on this kernel as on Linux every read and write of an
+unmounted descriptor is EPERM and its poll POLLERR; once mounted no
+request is sent until u1e's opcodes, so a read waits, and what
+follows is the descriptor's queue, proved and exercised by the boot
+test). Each open is a new
 connection; fstat S_IFCHR. read and readv take one whole request (a
 40-byte fuse_in_header and its argument): EINVAL when the call's
 buffers together are under 8192 bytes (FUSE_MIN_READ_BUFFER), EAGAIN

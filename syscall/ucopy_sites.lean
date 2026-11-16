@@ -20,8 +20,8 @@ proves each asks only for copies inside the range its arguments name
 ## The table
 
 `rows` pairs a site of the dispatcher with the copy call of the body
-its primitive runs (a pc of ucopy.lean's program): seventy-two of
-the dispatcher's eighty-two sites. `chunkRows` has five more, the ranges
+its primitive runs (a pc of ucopy.lean's program): eighty of the
+dispatcher's ninety sites. `chunkRows` has five more, the ranges
 handed to the file layer, whose chunk loop (files/rw.lean) calls a
 chunk copy of ucopy.lean for each chunk, and `scanRows` two, the
 pollfds handed to poll's scan (files/pollscan.lean), which calls
@@ -81,7 +81,10 @@ the dispatcher and of the bodies, computed from the statements.
   the pointer on unchanged with a constant bound: `vfs_path_in`
   (files/calls.c) to `exec_path`; `exec_arg` and `exec_env`
   (proc/exec.c, `pack_str`) to `copy_in_str` with EXEC_STR_MAX and a
-  buffer of that many bytes; `clone_settid` (proc/proc.c) to
+  buffer of that many bytes; `mount_type_in` and `mount_data_in`
+  (files/mountcall.c) to `copy_in_str` with EXEC_STR_MAX and the
+  chunk buffer, and with SCRATCH_LEN and the scratch area;
+  `clone_settid` (proc/proc.c) to
   `copy_out_word`; `copy_in_fpu` (hal/fpu_image.c) to `fpu_image_in` with
   a buffer of FPSTATE_LEN bytes. syscall/INVARIANTS.md lists them.
 * The three sites in `outside`: the futex word (`sys_futex` passes
@@ -188,7 +191,12 @@ def rows : List (Nat × Nat) := [
   (Dispatch.siteGatherIn, Ucopy.siteChunkIn),      -- vfs_copy_in_chunk: one chunk gathered
   (Dispatch.siteWaitRuStatus, Ucopy.siteWordOut),  -- copy_out_word
   (Dispatch.siteWaitRu, Ucopy.siteScratchOut),
-  (Dispatch.siteGetrusage, Ucopy.siteScratchOut)
+  (Dispatch.siteGetrusage, Ucopy.siteScratchOut),
+  (Dispatch.siteMountType, Ucopy.siteStr),         -- mount_type_in: copy_in_str, the chunk buffer
+  (Dispatch.siteMountSrc, Ucopy.sitePath),         -- vfs_path_in: exec_path
+  (Dispatch.siteMountData, Ucopy.siteStr),         -- mount_data_in: copy_in_str, the scratch area
+  (Dispatch.sitePathMount, Ucopy.sitePath),
+  (Dispatch.sitePathUmount, Ucopy.sitePath)
 ]
 
 /-- The sites whose range goes to the file layer, with the chunk
@@ -225,7 +233,7 @@ theorem rows_cover :
     all.length = pcs.length := by
   decide
 
-theorem rows_count : rows.length = 75 ∧ chunkRows.length = 5 ∧ scanRows.length = 2 ∧
+theorem rows_count : rows.length = 80 ∧ chunkRows.length = 5 ∧ scanRows.length = 2 ∧
     outside.length = 3 := by decide
 
 def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
@@ -358,7 +366,12 @@ theorem site_calls :
   (1158, "left = copy_in_word(q, &w)"),
   (1189, "left = copy_out_word(p, st)"),
   (1196, "left = copy_out_scratch(q, RUSAGE_LEN)"),
-  (1211, "left = copy_out_scratch(q, RUSAGE_LEN)")
+  (1211, "left = copy_out_scratch(q, RUSAGE_LEN)"),
+  (1226, "left = mount_type_in(p)"),
+  (1238, "left = vfs_path_in(p)"),
+  (1250, "left = mount_data_in(p)"),
+  (1260, "left = vfs_path_in(p)"),
+  (1274, "left = vfs_path_in(p)")
 ] := by
   decide +kernel
 

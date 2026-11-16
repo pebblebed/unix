@@ -10921,6 +10921,75 @@ and frees two frames; a stage kept with the thread would save it.
 over FUSE_REPLY_MAX leaves its request waiting where Linux answers
 it EIO.
 (u1d, smaller model; from u1a's cut; taken, 2026-11-16)
+u1d DONE, 2026-11-16 (commits below). mount(2) and umount2(2) for
+the type "fuse" (and "fuse.NAME"), every caller being root, with no
+helper; a mount whose root asks the daemon nothing until u1e.
+What landed. syscall/dispatch.lean: two cases at the end of `cases`
+(no earlier pc moved; 1286 instructions, 41 windows, 90 sites, five
+new: mount's type, source and data string, each NULL or checked
+straight before its copy, and the two targets), dispatch_copy.lean
+and ucopy_sites.lean's rows. files/fuse_opts.lean -> fuse_opts.c:
+the data string read a byte at a time (442 instructions).
+files/mountcall.c (sys_mount, sys_umount2) and files/fuse_mount.c
+(the type: fs_ops and the root's vnode_ops), trusted, with their
+axiom lines in arch/x86_64/INVARIANTS.md; fuse.h's fuse_conn_dead.
+/mnt, /mnt/a, /mnt/b in the image.
+Measured first on the reference kernel (fuse.ko loaded by the
+judge; scratch probes, then user/t_fusemount.c): every fd problem
+(not open, not /dev/fuse, an O_PATH one, past INT_MAX) is EINVAL,
+never EBADF; the data string's options and numbers as fuse_opts.lean
+says (kstrtouint base 0, rootmode base 8, '+', one '\n', empty
+options and empty keys skipped, the superblock's flag words taken);
+a target that is no directory ENOTDIR with the connection spent (its
+next mount ENOTCONN), and after an unmount the same; umount2 EBUSY
+while an O_PATH holds the root, MNT_FORCE aborting the connection
+before that answer, MNT_EXPIRE EAGAIN then 0, MNT_DETACH 0, an
+unknown flag EINVAL first; a dead daemon's mount: stat ENOTCONN.
+The differences, each a refusal (syscall/ABI.md, mount): remount,
+bind, move and propagation flags EINVAL; a live connection mounted
+again EINVAL (Linux mounts it again); a mount on a mount EBUSY
+(Linux stacks); MNT_DETACH of a held mount EBUSY (u1h); the root's
+stat and open answer without the daemon here, where Linux waits for
+INIT's answer (no INIT is sent: u1e); data over 511 bytes EINVAL.
+The root before u1e: ino 1, rootmode's mode, user_id, group_id;
+lookup and readdir ENOSYS while the connection lives, ENOTCONN (and
+getattr ENOTCONN) once it is aborted; busy exact (one vnode).
+PROVED (no sorry; propext, Classical.choice, Quot.sound): the
+dispatcher's sites_checked and the rest over the new listing, so
+mount's four strings and umount2's path reach their copies checked
+(type 256 bytes, source and targets 256, data 512), and
+rows_cover/site_calls join them to ucopy.lean's copy_in_str and
+exec_path; files/fuse_opts_run.lean, of one CPU running the parser
+alone from its first instruction: `opts_inside`, every byte read is
+at s + i with i < len (none before the string, none at or past its
+end, so no NUL is needed); `opts_ends`, the run is over within
+(len + 2) * optsW + optsC instructions (optsW 381 a byte, optsC 62),
+by an invariant and a ranking measure over a per-pc table decided
+on the listing. That the answer is the reference kernel's is not
+proved: it is judged (51 strings on the host, and the 106 lines).
+TRUSTED: mountcall.c (the buffers read, the order of the answers,
+the references held), fuse_mount.c (the instance, busy, unmount),
+mount_type_in/mount_data_in passing the checked pointer unchanged.
+THE JUDGE: user/t_fusemount.c in test/diff's list, its image with
+the reference kernel's fuse.ko (test/diff/run.sh fetches it once by
+user/fuse/refmod.py into build/fuse.ko): 106 "t:" lines agree (the
+type, every refusal of the brief but "not root" (every process is
+root here: not testable), the data string's forms, sixteen mounts
+taken and unmounted, EBUSY, MNT_FORCE, MNT_EXPIRE, MNT_DETACH, a
+daemon's close, a mount again); the deliberate differences on "d:"
+lines, not compared. user/t_fusedev.c (the boot test) now mounts its
+descriptor by mount(2) and unmounts it at the end: the test ioctl's
+arg 1 (mark mounted) is gone; args 2 and 3 stay until u1e's opcodes
+send requests of their own.
+WHAT u1e CAN CALL: files/fuse_mount.c's instance (m->priv: the
+connection, uid, gid, max_read, the flags) and its root; replace the
+root's ENOSYS operations, send INIT at the mount (fusefs mount op)
+and grow busy past one vnode with the node table.
+LEFT. (1) u1e: INIT and the opcodes. (2) u1h: MNT_DETACH of a held
+mount, stacked mounts. (3) A data string over SCRATCH_LEN - 1 and a
+source over EXEC_STR_MAX - 1 (Linux takes a page). (4) MNT_EXPIRE's
+mark is never cleared by a use. (5) The parser's answer as a theorem
+(a spec of the options) rather than a judge.
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,

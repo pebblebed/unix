@@ -1613,6 +1613,15 @@ Map of the source tree:
                          mount and the vnode operations call) trusted;
                          fuse_sim.py, the adversary daemon on
                          executions
+      fuse_opts.lean     mount(2)'s data string for the type "fuse",
+                         read a byte at a time as the reference kernel
+                         reads it (fd=, rootmode=, user_id=, ...);
+                         fuse_opts_run.lean: no byte read at or past
+                         the length given, done within (len + 2) * 381
+                         + 62 instructions; fuse_opts_gen.lean prints
+                         fuse_opts.c. mountcall.c (mount, umount2) and
+                         fuse_mount.c (the filesystem type: one root
+                         vnode until u1e's opcodes) trusted
       fdg.lean           a descriptor table that grows, from a small
                          storage to FD_MAX: the program's text (two
                          programs, the C's words and the table's own)

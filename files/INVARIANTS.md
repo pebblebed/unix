@@ -1009,10 +1009,11 @@ with parent NULL); and the caller's root not NULL (the caller's).
 
 The mount table after boot (files/mtabd.lean -> mtabd.c, with
 mtabd_inv.lean, mtabd_step.lean, mtabd_thm.lean; PLAN.md, u1b). A
-mount can be made and unmade while walks on other CPUs go on. No
-system call does yet (u1d); the kernel's side is vfs_mount with a
-vnode to cover and vfs_umount (files/vfs.c, trusted), over four
-emitted functions.
+mount can be made and unmade while walks on other CPUs go on: by
+mount(2) and umount2(2) for the type "fuse" (files/mountcall.c,
+PLAN.md, u1d) and by start.c's selftest; the kernel's side is
+vfs_mount with a vnode to cover and vfs_umount (files/vfs.c,
+trusted), over four emitted functions.
 The design. The records are a pool (MOUNT_MAX, files/vfs.c), linked
 into the table's list once at boot by mount_link and never unlinked
 or freed, so the list the readers walk never changes and a record's
@@ -1037,8 +1038,8 @@ claimed record: it refuses a mount on a mount's root (EBUSY) and so a
 second mount on one directory, which a walk reaches as the first
 mount's root (the reference kernel stacks the second on the first:
 measured on Linux 6.12, mount of a tmpfs twice on one directory
-answers 0 twice and the first is under the second; syscall/ABI.md
-when u1d adds the call); a mount on a vnode already covered (EBUSY:
+answers 0 twice and the first is under the second; syscall/ABI.md,
+mount); a mount on a vnode already covered (EBUSY:
 two mounters that both walked before either mounted); a root that is
 the mount point, is not the record's, or is covered (EINVAL, EINVAL,
 EBUSY: a filesystem's mistake); and with every record in use
@@ -1418,6 +1419,23 @@ Implementations:
     once into a tree of nodes; the archive's bytes are read in place
     and never copied, so the tree lives as long as the kernel and
     `release` does nothing.
+  fuse (fuse_mount.c, trusted; mountcall.c's mount(2) its one
+    caller; PLAN.md, u1d): `source` is a struct fuse_mount_args,
+    a /dev/fuse connection (fuse.h) and the options mount's data
+    string gave (fuse_opts.c, emitted from fuse_opts.lean, its proof
+    fuse_opts_run.lean: it reads no byte at or past the length it
+    is given and ends within (len + 2) * optsW + optsC
+    instructions). The instance is one vnode, the root (ino 1, a
+    directory, rootmode's permission bits, user_id and group_id),
+    and one reference to the connection, taken at the mount and put
+    at the unmount, which aborts the connection first. busy is exact:
+    the root is the instance's only vnode, so the mount is held
+    exactly when the root's count is past its three (the
+    filesystem's, the mount's, the unmounter's). Until u1e the root
+    asks the daemon nothing: lookup of a name and readdir answer
+    ENOSYS, getattr the options, and all three ENOTCONN once the
+    connection is aborted (fuse_conn_dead, a word read with no lock:
+    a stale read answers as the moment before the abort).
 
 
 vnode_ops

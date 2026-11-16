@@ -4,11 +4,14 @@
  * in test/diff: before a mount every read and write of the
  * descriptor is EPERM on the reference kernel too, and its boot loads
  * no fuse module, so there is nothing to compare past the first three
- * lines here. The rest runs on this kernel alone, with the boot
- * test's ioctl standing in for the mount (FUSE_DEV_IOC_SELFTEST: 1
- * marks the connection mounted, 2 has a kernel thread send one
- * request, opcode 0x7001, node 7, the ten bytes "hello fuse", and
- * print the answer it gets). This program is the daemon. */
+ * lines here. The rest runs on this kernel alone: the descriptor is
+ * mounted on /mnt by mount(2) (PLAN.md, u1d; user/t_fusemount.c is
+ * that call's judge), and the boot test's ioctl stands in for the
+ * requests a filesystem would send until u1e's opcodes
+ * (FUSE_DEV_IOC_SELFTEST: 2 has a kernel thread send one request,
+ * opcode 0x7001, node 7, the ten bytes "hello fuse", and print the
+ * answer it gets; ENOTTY unless booted with "fusetest"). This
+ * program is the daemon. */
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -16,6 +19,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <sys/uio.h>
@@ -86,10 +90,12 @@ int main(void)
     r = ioctl(fd, 0x8004e500, &n);      /* FUSE_DEV_IOC_CLONE */
     printf("t: fuse clone ioctl: %ld, %s\n", r, err(r));
 
-    r = ioctl(fd, FUSE_DEV_IOC_SELFTEST, 1);
-    printf("t: fuse test mount: %ld\n", r);
+    char data[96];
+    snprintf(data, sizeof data, "fd=%d,rootmode=40000,user_id=0,group_id=0", fd);
+    r = mount("fuse", "/mnt", "fuse", MS_NOSUID | MS_NODEV, data);
+    printf("t: fuse mount: %ld\n", r);
     if (r != 0) {
-        printf("t: fuse done (no test ioctl: %s)\n", strerror(errno));
+        printf("t: fuse done (no mount: %s)\n", strerror(errno));
         return 0;
     }
 
@@ -124,6 +130,10 @@ int main(void)
 
     /* A request from the kernel, read whole and answered by write. */
     r = ioctl(fd, FUSE_DEV_IOC_SELFTEST, 2);
+    if (r != 0) {
+        printf("t: fuse done (no test ioctl: %s)\n", strerror(errno));
+        return 0;
+    }
     n = wait_in(fd);
     ready(fd, &in, &out, &er);
     printf("t: fuse a request sent: %ld; poll %d, in %d, out %d\n", r, n, in, out);
@@ -218,8 +228,10 @@ int main(void)
     wait_in(fd);
     r = read(fd, big, sizeof big);
     r2 = close(fd);
+    usleep(300000);                     /* the kernel thread's line first: one serial port */
     printf("t: fuse a request read and left: %ld bytes; close: %ld\n", r, r2);
-    usleep(300000);                     /* the kernel thread's line */
+    r = umount2("/mnt", 0);
+    printf("t: fuse umount2 after the close: %ld\n", r);
     printf("t: fuse done\n");
     return 0;
 }

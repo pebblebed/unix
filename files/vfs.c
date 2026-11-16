@@ -672,9 +672,11 @@ void vfs_init(void)
     extern void memdev_init(void);
     extern void consdev_init(void);
     extern void netdev_init(void);
+    extern void fusefs_register(void);
     for (uint64_t i = 0; i < MOUNT_MAX; i++)         /* the table's list, for good: one CPU, nothing reads it yet */
         mount_link(&mount_pool[i]);
     initramfs_register();
+    fusefs_register();                               /* "fuse": files/fuse_mount.c */
     memdev_init();
     consdev_init();
     netdev_init();

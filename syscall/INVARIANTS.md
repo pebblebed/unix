@@ -81,8 +81,12 @@ stage given back once on every path out of the gather
 of the stage reached only when every iovec was copied whole
 (`record_write_whole`), so a fault part-way hands nothing on;
 the paths of open, openat, stat, lstat, newfstatat, access,
-faccessat, chdir and readlinkat (EXEC_STR_MAX bytes each, into the
-thread's path buffer); the struct stat copies of fstat, stat, lstat
+faccessat, chdir, readlinkat, mount (its target and its source) and
+umount2 (EXEC_STR_MAX bytes each, into the thread's path buffer);
+mount's type (EXEC_STR_MAX bytes, into the thread's chunk buffer)
+and its data string (SCRATCH_LEN bytes, into its scratch area), each
+NULL or checked straight before its copy; the struct stat copies
+of fstat, stat, lstat
 and newfstatat (STAT_LEN); getcwd's copy out of `len` bytes, `len`
 the primitive's answer drawn at most `n`, the checked size;
 sched_getaffinity's mask, `n` bytes, the primitive's answer cut to
@@ -177,7 +181,7 @@ proofs (`prim_copy_in`, `prim_copy_out`, `chunk_copy_in`,
 `chunk_copy_out`, `scan_copy_in`, `scan_copy_out`): a site of the
 dispatcher, its body at its copy call with the site's arguments, and
 the copy run on the machine of arch/x86_64/hal/uaccess.lean;
-eighty-two of the eighty-five sites
+eighty-seven of the ninety sites
 (`rows_cover`), the other three being the futex word and the two
 kept pointers. A copy out goes on through the HAL's wrapper
 (`wrap_copy_out`): between one and UACCESS_COW_TRIES + 1 raw copies,
@@ -188,7 +192,10 @@ uaccess_copy_out but the boot exercise's probes
 line or two of trusted C that hands a checked pointer on unchanged
 (inspection, as it was, of much less): the dispatcher's call text
 to the body's arguments, directly for fifty-three sites and through
-vfs_path_in (files/calls.c, to exec_path: ten sites), pack_str
+vfs_path_in (files/calls.c, to exec_path: thirteen sites),
+mount_type_in and mount_data_in (files/mountcall.c, to copy_in_str
+with EXEC_STR_MAX and the chunk buffer, SCRATCH_LEN and the scratch
+area: two sites), pack_str
 (proc/exec.c, exec_arg and exec_env to copy_in_str with EXEC_STR_MAX
 and that many bytes of the pack), clone_settid (proc/proc.c, to
 copy_out_word) and copy_in_fpu (arch/x86_64/hal/fpu_image.c, to

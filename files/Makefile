@@ -69,9 +69,12 @@
 # fuse_step.lean, its invariant and step theorem -> fuse.c: a
 # request's send, a daemon's read and reply, the abort; the step
 # theorem's windows are written by fuse_mkstep.py, and fuse_sim.py
-# is the program on executions, run by hand).
+# is the program on executions, run by hand), and mount's data string
+# for the type "fuse" (fuse_opts.lean with fuse_opts_run.lean, the
+# proof that it reads inside its length and ends -> fuse_opts.c).
 # vfs.c, fd_alloc.c, pipe_alloc.c,
 # eventfd_alloc.c, epoll_alloc.c, netdev_glue.c, fuse_glue.c,
+# fuse_mount.c, mountcall.c,
 # fscontext_alloc.c, initramfs.c, memdev.c and consdev.c are trusted C
 # built by the root Makefile's pattern rule.
 ROOT := ..
@@ -97,6 +100,7 @@ EFGEN  := $(ROOT)/.lake/build/bin/eventfd_gen
 EPGEN  := $(ROOT)/.lake/build/bin/epoll_gen
 NDGEN  := $(ROOT)/.lake/build/bin/netdev_gen
 FUGEN  := $(ROOT)/.lake/build/bin/fuse_gen
+FOGEN  := $(ROOT)/.lake/build/bin/fuse_opts_gen
 FCGEN  := $(ROOT)/.lake/build/bin/fdcall_gen
 VCGEN  := $(ROOT)/.lake/build/bin/vncall_gen
 FTGEN  := $(ROOT)/.lake/build/bin/fdtab_gen
@@ -142,7 +146,7 @@ PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.
           $(ROOT)/model/Refine.lean $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
 all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
-     opencall.o pipe2call.o resolve.o pollscan.o eventfd.o epoll.o netdev.o fuse.o
+     opencall.o pipe2call.o resolve.o pollscan.o eventfd.o epoll.o netdev.o fuse.o fuse_opts.o
 
 $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build rw_gen files.rw_ledger
@@ -265,6 +269,15 @@ $(FUGEN): fuse.lean fuse_inv.lean fuse_step.lean fuse_gen.lean $(MODEL) $(ROOT)/
 
 fuse.c: $(FUGEN)
 	$(FUGEN) > $@.tmp && mv $@.tmp $@
+
+# mount's data string for "fuse": the reader, and the proof that it
+# reads inside its length and ends (fuse_opts_run.lean, named here)
+# -> fuse_opts.c; fuse_opts.h is trusted.
+$(FOGEN): fuse_opts.lean fuse_opts_run.lean fuse_opts_gen.lean path.lean path_run.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build fuse_opts_gen files.fuse_opts_run
+
+fuse_opts.c: $(FOGEN)
+	$(FOGEN) > $@.tmp && mv $@.tmp $@
 
 $(FCGEN): fdcall.lean fdcall_gen.lean calls_fd.lean calls_fd_tab.lean calls_fd_sim.lean \
           calls_fd_inv_tab.lean calls_fd_inv.lean calls_fd_tso.lean \
@@ -425,6 +438,8 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "netdev.c matches netdev.lean"
 	$(FUGEN) | diff -u fuse.c -
 	@echo "fuse.c matches fuse.lean"
+	$(FOGEN) | diff -u fuse_opts.c -
+	@echo "fuse_opts.c matches fuse_opts.lean"
 	$(FCGEN) | diff -u fdcall.c -
 	@echo "fdcall.c matches fdcall.lean"
 	$(VCGEN) | diff -u vncall.c -

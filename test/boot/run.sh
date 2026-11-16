@@ -352,11 +352,12 @@ expect serial "no panic, exception or halt" no_fault
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 
-# /dev/fuse and a FUSE connection (files/fuse*; PLAN.md, u1c):
-# user/t_fusedev.c as init and as the daemon, the kernel's requests
-# sent by the boot test's ioctl ("fusetest"). Not in test/diff: the
-# reference kernel's /dev/fuse answers EPERM to everything before a
-# mount, and its boot loads no fuse module.
+# /dev/fuse and a FUSE connection (files/fuse*; PLAN.md, u1c, u1d):
+# user/t_fusedev.c as init and as the daemon, its descriptor mounted
+# on /mnt by mount(2), the kernel's requests sent by the boot test's
+# ioctl ("fusetest") until u1e's opcodes send them. Not in test/diff:
+# the reference kernel sends INIT at the mount, which this kernel's
+# u1d does not, and nothing else here has a request of its own.
 echo "case: init=/bin/t_fusedev fusetest, /dev/fuse"
 fail=0
 boot "init=/bin/t_fusedev fusetest" "^t: fuse done" || fail=1
@@ -365,7 +366,7 @@ expect serial "it is 10:229"      grep -q "^t: fuse fstat: chr 1, rdev 10:229$" 
 expect serial "EPERM before the mount" grep -q "^t: fuse before the mount: read -1, Operation not permitted; write -1, Operation not permitted$" "$serial"
 expect serial "POLLERR before the mount" grep -q "^t: fuse poll before the mount: 1, in 0, out 0, err 1$" "$serial"
 expect serial "no clone ioctl"    grep -q "^t: fuse clone ioctl: -1, Not a tty$" "$serial"
-expect serial "the test's mount"  grep -q "^t: fuse test mount: 0$" "$serial"
+expect serial "the mount"         grep -q "^t: fuse mount: 0$" "$serial"
 expect serial "a buffer under 8192: EINVAL" grep -q "^t: fuse read into 8191 bytes: -1, Invalid argument$" "$serial"
 expect serial "nothing queued: EAGAIN" grep -q "^t: fuse non-blocking read with nothing queued: -1, Resource temporarily unavailable$" "$serial"
 expect serial "nothing queued: writable only" grep -q "^t: fuse poll with nothing queued: 1, in 0, out 1, err 0$" "$serial"
@@ -381,6 +382,7 @@ expect serial "a reply too long"  grep -q "^t: fuse reply longer than the sender
 expect serial "the largest reply by writev; one byte more; a bad iovec" grep -q "^t: fuse writev of 4113 bytes: -1, Invalid argument; with a bad second iovec: -1, Bad address; of 4112 in three: 4112$" "$serial"
 expect serial "the largest reply delivered exact" grep -q "^fuse selftest: user answered: error 0, 4096 bytes, the page exact$" "$serial"
 expect serial "the close"         grep -q "^t: fuse a request read and left: 50 bytes; close: 0$" "$serial"
+expect serial "the unmount after" grep -q "^t: fuse umount2 after the close: 0$" "$serial"
 expect serial "two echoes"        sh -c "[ \$(grep -c '^fuse selftest: user answered: error 0, 10 bytes, echo ok\$' '$serial') -eq 2 ]"
 expect serial "the daemon's error" grep -q "^fuse selftest: user answered: error 2$" "$serial"
 expect serial "a malformed reply is EIO to its sender" sh -c "[ \$(grep -c '^fuse selftest: user answered: error 5\$' '$serial') -eq 2 ]"

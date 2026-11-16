@@ -90,6 +90,10 @@ uint64_t fuse_mount(struct fuse_conn *c);
  * ERR(ENOTCONN) to its sender, every later request fails at once,
  * every reader of the descriptor gets ENODEV. Idempotent. */
 void fuse_abort(struct fuse_conn *c);
+/* Whether c is aborted: once 1, 1 for good. A hint for an answer that
+ * needs no request (the mount's root before u1e: files/fuse_mount.c),
+ * read with no lock. */
+uint64_t fuse_conn_dead(struct fuse_conn *c);
 
 /* The misc major's open, for minor FUSE_MINOR (files/netdev_glue.c
  * owns the major's table entry). */
@@ -101,7 +105,7 @@ void fuse_selftest(void);
 /* "fusetest" on the command line: the descriptor takes
  * FUSE_DEV_IOC_SELFTEST (test/boot/run.sh, user/t_fusedev.c). */
 extern uint64_t fuse_test_enabled;
-#define FUSE_DEV_IOC_SELFTEST 0xe570    /* _IO(229, 0x70): arg 1 marks the connection mounted; arg 2
-                                           has a kernel thread send one request and print its answer;
+#define FUSE_DEV_IOC_SELFTEST 0xe570    /* _IO(229, 0x70): arg 2 has a kernel thread send one request
+                                           on the connection (mounted by mount(2)) and print its answer;
                                            arg 3 the same with room for FUSE_IO_MAX bytes of reply.
                                            ENOTTY unless the kernel was booted with "fusetest" */

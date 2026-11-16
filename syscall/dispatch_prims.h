@@ -59,6 +59,22 @@ uint64_t sys_stat(uint64_t dirfd, uint64_t atflags);
 uint64_t sys_faccessat(uint64_t dirfd, uint64_t mode, uint64_t atflags);
 uint64_t sys_chdir(void);
 uint64_t sys_readlinkat(uint64_t dirfd);
+/* mount and umount2 (files/mountcall.c). mount_type_in: mount's type
+ * into the thread's chunk buffer (precondition p + EXEC_STR_MAX <=
+ * USER_TOP), 0 or EFAULT (a type with no NUL within EXEC_STR_MAX is
+ * kept as the empty type, which no filesystem is); mount_data_in: its
+ * data string into the scratch area (p + SCRATCH_LEN <= USER_TOP), 0,
+ * EFAULT, or EINVAL with no NUL within SCRATCH_LEN. Each hands p
+ * unchanged to the emitted copy_in_str with that bound and that
+ * buffer. sys_mount: the target in the path buffer, told which of
+ * the source, the type and the data were given; sys_umount2_flags:
+ * EINVAL for a flag the reference kernel does not know, before the
+ * path; sys_umount2: the target in the path buffer. */
+uint64_t mount_type_in(uint64_t p);
+uint64_t mount_data_in(uint64_t p);
+uint64_t sys_mount(bool have_src, bool have_type, uint64_t flags, bool have_data);
+uint64_t sys_umount2_flags(uint64_t flags);
+uint64_t sys_umount2(uint64_t flags);
 /* Descriptors alone. */
 uint64_t sys_close(uint64_t fd);
 uint64_t sys_lseek(uint64_t fd, uint64_t off, uint64_t whence);

@@ -89,6 +89,29 @@
 #define SYS_set_robust_list 273
 #define SYS_prlimit64       302
 #define SYS_getrandom       318
+#define SYS_mount           165
+#define SYS_umount2         166
+
+/* mount(2)'s flags (files/mountcall.c): MS_MGC_VAL, the old magic in
+ * the top 16 bits, is taken off; these are the ones that ask for
+ * something other than a new mount (a remount, a bind, a move, a
+ * change of propagation), refused here (EINVAL), and MS_NOUSER,
+ * which the reference kernel refuses too. The rest are taken and
+ * ignored. umount2(2)'s flags: any other bit is EINVAL. */
+#define MS_MGC_MSK       0xffff0000u
+#define MS_MGC_VAL       0xc0ed0000u
+#define MS_REMOUNT       32
+#define MS_BIND          4096
+#define MS_MOVE          8192
+#define MS_UNBINDABLE    (1u << 17)
+#define MS_PRIVATE       (1u << 18)
+#define MS_SLAVE         (1u << 19)
+#define MS_SHARED        (1u << 20)
+#define MS_NOUSER        (1u << 31)
+#define MNT_FORCE        1
+#define MNT_DETACH       2
+#define MNT_EXPIRE       4
+#define UMOUNT_NOFOLLOW  8
 
 /* The most bytes one copy of a write or a getrandom moves: a longer
  * range goes in chunks of this size through the same site. */

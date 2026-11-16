@@ -1603,10 +1603,36 @@ establishes is taken as an axiom by everything that runs after it.
     fuse_dev_do_write does and hands the piece to fuse_reply. The
     misc major's open (files/netdev_glue.c) hands minor 229 to
     fusedev_open. FUSE_DEV_IOC_SELFTEST is ENOTTY unless the kernel
-    was booted with "fusetest"; under it, 1 marks the connection
-    mounted and 2 starts a kernel thread that sends one request.
+    was booted with "fusetest"; under it, 2 and 3 start a kernel
+    thread that sends one request (the mount is mount(2)'s, u1d).
     fuse_selftest runs the interface against a kernel thread at
-    boot and panics on a wrong answer.
+    boot and panics on a wrong answer. fuse_conn_dead(c) reads the
+    abort word once, with no lock (files/fuse_mount.c's hint).
+  files/mountcall.c and files/fuse_mount.c, mount(2) and umount2(2)
+    for the filesystem type "fuse" (PLAN.md, u1d; syscall/ABI.md).
+    mount_type_in and mount_data_in hand the pointer the dispatcher
+    checked to the emitted copy_in_str unchanged, with EXEC_STR_MAX
+    and the thread's chunk buffer, SCRATCH_LEN and its scratch area
+    (each at least that many bytes: ucopy_prims.h's static asserts),
+    and read nothing else of the user. sys_mount reads the three
+    buffers before its walk: the type as a string within the chunk
+    buffer (the copy put a NUL there), the data string by the
+    emitted fuse_opts_parse with its strlen, which the copy bounds at
+    SCRATCH_LEN - 1; it holds the target's vnode from its walk to its
+    return and the connection's reference from fuse_file_conn to its
+    return, and claims the connection (fuse_mount) only when nothing
+    but vfs_mount's own refusals is left to answer, aborting it when
+    vfs_mount then refuses. The filesystem's mount takes a reference
+    to the connection for the instance and makes the root with the
+    filesystem's and the mount's references; busy reads the root's
+    count, exact because the root is the instance's one vnode;
+    unmount, run by vfs_umount after busy said no and the record was
+    unpublished, finds the count 1 (a panic otherwise), aborts the
+    connection, puts the instance's reference and frees the
+    instance. sys_umount2 holds the vnode its walk arrived at, so a
+    mount rooted there is not unmounted under MNT_FORCE's abort or
+    MNT_EXPIRE's mark (the instance's word, exchanged), and hands the
+    reference to vfs_umount, which consumes it.
   files/memdev.c's null_ioctl, MEM_GETFRAMES (files/mem.h; PLAN.md,
     m2): /dev/null's own request, ENOTTY for any other. It writes
     MEM_FRAMES_WORDS words to the scratch area the dispatcher sized

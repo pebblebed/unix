@@ -216,6 +216,11 @@ void fuse_conn_put(struct fuse_conn *c)
         conn_free(c);
 }
 
+uint64_t fuse_conn_dead(struct fuse_conn *c)
+{
+    return __atomic_load_n(&c->abort, __ATOMIC_ACQUIRE) != 0;
+}
+
 uint64_t fuse_request(struct fuse_conn *c, struct fuse_req *q)
 {
     if (q->arglen > FUSE_ARG_MAX || q->cap > FUSE_REPLY_MAX - sizeof(struct fuse_out_header))
@@ -355,8 +360,6 @@ static uint64_t ioctl_op(struct file *f, uint64_t req, uint64_t arg, void *buf)
     (void)buf;
     if (!fuse_test_enabled || req != FUSE_DEV_IOC_SELFTEST)
         return ERR(ENOTTY);
-    if (arg == 1)
-        return fuse_mount(c);
     if (arg == 2 || arg == 3) {
         fuse_conn_get(c);
         if (thread_create_try("fusereq", arg == 2 ? test_sender : test_sender_io, c, 1) == THREAD_NONE) {
