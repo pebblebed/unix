@@ -65,6 +65,11 @@
 # read by concurrency/lendlock_regen.py), under its name there
 # (`I:`). The clauses were run here before lendlock_step.lean proved
 # them: `60 n=4 inv` and `60 n=4 deep inv` pass (2026-11-15).
+# Also with `inv`, by pc, the sleeper's side (`Z:`; concurrency/
+# lendlock_sleep.lean): `woke`, `asleepAbove`, `sleepSt`, `stOn`, the
+# layer `PopL` (a popper's lock is its popped thread's CPU's, 273 to
+# 335) and `Popped`. Run before they were proved: `20 n=4 inv` and
+# `20 n=4 deep inv` pass (2026-11-16).
 # With `view`, at every step: the queue's words and each CPU's
 # tracked locals are those of a state of concurrency/turnstile2.lean's
 # program run beside the listing, two agents to a CPU (`V:`;
@@ -305,11 +310,34 @@ def epri(g, t):
         if back(g, t, q) != lent(g, t, q): return q
     return b
 
+def check_sleep(s, n):
+    """The sleeper's side (concurrency/lendlock_sleep.lean), by pc."""
+    g = s['g']; cpus = s['cpu']
+    for k, c in enumerate(cpus):
+        pc, l, me = c['pc'], c['l'], k + 1
+        on, st = g.get(('on', me), 0), g.get(('state', me), 0)
+        if (pc <= 38 or pc >= 224) and on: return f'woke: cpu {k} pc {pc}'
+        if on and not (39 <= pc <= 223 and on == l.get('l', 0)): return f'asleepAbove: cpu {k} pc {pc}'
+        if 218 <= pc <= 223 and on and st != BLOCKED: return f'sleepSt: cpu {k} pc {pc}'
+        if pc in (220, 223) and l.get('st2', 0) != BLOCKED and (on or st == BLOCKED):
+            return f'stOn: cpu {k} pc {pc}'
+        if 273 <= pc <= 335:
+            t = l.get('wk', 0) if 290 <= pc <= 298 else l.get('t', 0)
+            if not 1 <= t <= n: return f'popL: cpu {k} pc {pc} pops {t}'
+            d = cpus[t - 1]
+            if d['l'].get('l', 0) != l.get('l', 0): return f'popL: cpu {k} pc {pc}'
+            if not 219 <= d['pc'] <= 223 or g.get(('state', t), 0) != BLOCKED:
+                return f'popped: cpu {k} pc {pc}, thread {t} at {d["pc"]}'
+            if pc >= 280 and g.get(('on', t), 0): return f'popped: cpu {k} pc {pc}, on'
+    return None
+
 def check(s, n, stats):
     g = s['g']; cpus = s['cpu']
     if INVCL is not None:
         bad = lendlock_regen.check_inv(s, n, INVCL)
         if bad: raise Bad('I: ' + bad)
+        bad = check_sleep(s, n)
+        if bad: raise Bad('Z: ' + bad)
     busy = set()
     for c in cpus: busy.update(c['held'])
     rel = set(c['clearing'] for c in cpus if c['clearing'])

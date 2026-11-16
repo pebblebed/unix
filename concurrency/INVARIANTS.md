@@ -120,10 +120,21 @@ and on the view (concurrency/lendlock_flag.lean) waiters_flagged
 past the fast path (while a thread's `on` word names a lock the
 lock's flag is set, so that lock's release takes the chain) and
 flag_while_lends (while a lock's record lends its flag is set).
-Checked on that program's executions only (concurrency/
-lendlock_sim.py): the queue's structure at a quiet lock in the
-listing's own words, that the two chains ascend, and the walk's
-statements. The lock's chain, chosen by its class and within the
+And the sleeper's side (PLAN.md, "G8c"; concurrency/
+lendlock_sleep.lean, lendlock_quiet.lean; the same bound): woke and
+asleep_above (a thread's `on` word names a lock only inside its
+block, from the exchange to the end of the sleep loop, and then its
+own lock), sleep_st and st_on (asleep and named, a thread is
+BLOCKED; read as not BLOCKED, it is not, and is named by nothing),
+popped (a thread a release has popped is in its sleep loop on the
+releaser's lock, BLOCKED, until the wake; its `on` clear from the
+release's clear), and quiet_queue (of a lock whose chain no CPU
+holds: the best level is the least a sleeper says and its head's;
+the threads that name the lock are exactly those queued on its
+turnstile, at the levels they say, BLOCKED; the count, tails,
+back links and the turnstile's mark agree). Checked on that
+program's executions only (concurrency/lendlock_sim.py): that the
+two chains ascend, and the walk's statements. The lock's chain, chosen by its class and within the
 class by its address, names the sleepq lock that guards its
 turnstile (PLAN.md, "Wait queues"); chain indexes ascend with the
 classes in LOCKORDER's order (adaptive.h, enum adaptive_class), so

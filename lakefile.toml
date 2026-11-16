@@ -240,6 +240,8 @@ roots = [
   "concurrency.lendlock_view_step",
   "concurrency.lendlock_lists",
   "concurrency.lendlock_flag",
+  "concurrency.lendlock_sleep",
+  "concurrency.lendlock_quiet",
   "concurrency.turnstile",
   "concurrency.turnstile2",
   "concurrency.turnstile2_inv",
