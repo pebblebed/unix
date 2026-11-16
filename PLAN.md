@@ -8875,10 +8875,6 @@ gate PASS again on the first rebased tree, and make and one run of
 the boot test PASS on the second, the tree pushed.
 The commits: 847a4b6 (checkpoint 2), 5b60b3a (checkpoint 3), 5c88940 (the
 switch).
-(t2, larger model; the owner's ruling of 2026-11-15 on the thread
-cap, after X12b; taken, 2026-11-16)
-(X12g, smaller model; cut 2026-11-16 as what X12b left; taken,
-2026-11-16)
 X12b, the storm case mended, 2026-11-16. The case as landed judged
 a time ("the last within ten thousand microseconds of the unmask,
 most rounds") and missed about one boot in ten on an idle host
@@ -8900,6 +8896,106 @@ alone on an idle host and 60 three at once: 120 PASS, no miss.
 Touched: boot/start.c's storm and test/boot/run.sh's case. The
 gate: make with no warning and every "matches" line, the boot test
 three times and the differential test PASS on a first run.
+(t2, larger model; the owner's ruling of 2026-11-15 on the thread
+cap, after X12b; taken, 2026-11-16)
+(X12g, smaller model; cut 2026-11-16 as what X12b left; taken,
+2026-11-16)
+The tidy-up of the whole-list drain's family. The list first,
+made on the tree at ec2d762 (X12b's Status) before anything was
+deleted.
+Its modules: 31, every one a root of lakefile.toml's lean_lib
+"scheduler" (wakelist_gen also a lean_exe and in defaultTargets),
+named on scheduler/Makefile's two lake lines (the wake list's and
+the loop's) and in its SIM_LEAN and WAKE_GEN prerequisites;
+whole2, whole2_r, whole2_thm and loop_tso2 also in the
+prerequisites of arch/x86_64/hal/Makefile's fpu lines, whole2 and
+loop_tso2 in threads/Makefile's life2 line (prerequisites only:
+those modules import whole3 and loop_tso3 since X12b). No module
+outside the family imports one of them (the import graph of every
+.lean in the tree, and with the 31 removed from the roots no other
+module leaves the build).
+  old module        batched twin       cited at ec2d762  imported by
+  whole2            whole3             I R H M           whole2_j, _w
+  whole2_w          whole3_w           R H M             whole2_r
+  whole2_j          whole3_j           R H M             _dw, _jf, _r
+  whole2_r          whole3_r           R H M             _d, _live,
+                                                         _rf, _thm
+  whole2_thm        whole3_thm         I R H M           loop_tso2,
+                                                         root_live2,
+                                                         _cap, _q
+  whole2_cap        whole3_cap         R H M             whole2_live
+  whole2_live       whole3_live        R H M             loop_irq2,
+                                                         _live_tso,
+                                                         _ql
+  whole2_live_tso   whole3_live_tso    R M               (none)
+  whole2_dw         whole3_dw          R H M             whole2_d
+  whole2_d          whole3_d           R H M             whole2_df
+  whole2_df         whole3_df          R H M             whole2_qa
+  whole2_jf         whole3_jf          R H M             _df, _rf
+  whole2_rf         whole3_rf          R H M             whole2_qa
+  whole2_qa         whole3_qa          R H M             whole2_qp
+  whole2_qp         whole3_qp          R H M             whole2_qs
+  whole2_qs         whole3_qs          R H M             whole2_q
+  whole2_q          whole3_q           R H M             whole2_ql
+  whole2_ql         whole3_ql          R H M             whole2_qt
+  whole2_qt         whole3_qt          R H M             whole2_qv
+  whole2_qv         whole3_qv          R H M             whole2_qf
+  whole2_qf         whole3_qf          R H M             (none)
+  loop_tso2         loop_tso3          R H M             _live_tso
+  loop_irq2         loop_irq3          R H M             root_live2,
+                                                         whole2_qt
+  root_live2        root_live3         R H M             loop_ipi2,
+                                                         root_fair2,
+                                                         whole2_qv
+  root_fair2        root_fair3         R H M             whole2_qf
+  loop_ipi2         loop_ipi3          R H M             (none)
+  wakelist_tso      wakebatch_tso      I R H M           _tso_irq
+  wakelist_irq      wakebatch_irq      R H M             _tso_irq
+  wakelist_tso_irq  wakebatch_tso_irq  I R H M           (none)
+  wakelist_cap      wakebatch_cap      R H M             (none)
+  wakelist_gen      wakebatch_gen      R M               (none)
+(I an INVARIANTS.md, R README.md, H HACKING.md, M a Makefile, by
+the module's file or name. No Guarantees.lean, root or scheduler/,
+names one: X12b re-pointed both, and they import none. PLAN's
+Status line names none; PLAN's record below it names most, as
+history, and is left as written.)
+The theorems. Of the old modules' theorems, 122 are cited by name in
+Guarantees.lean, scheduler/Guarantees.lean, an INVARIANTS.md, README.md
+or PLAN.md (a search of each name; short names with no underscore set
+aside). 120 have a theorem of the same name in the twin; the other two,
+own_66 (a pc lemma) and wakelist_view (now wakebatch_view), are cited
+only in PLAN's record. The Guarantees files cite the twins' already. The
+statements, compared declaration by declaration with the namespace and
+the numerals (pcs) set aside: 845 the same, 19 renamed (pc-numbered
+lemmas, and the views wakelist_view, wakelist_mem_tso,
+wakelist_view_irq, now wakebatch_view, wakebatch_mem_tso,
+wakebatch_view_irq), 13 different. Of the 13, ten are of the program's
+text (ipi_landmarks, coverWh, whead_step, droot_zero, rest_B,
+Lstep_same, WC.congr, JW_step_D, Woutpcs_ne', coverW: the drain's new
+pcs). Three say less of the batched program, each as X12b recorded
+("Refuted and restated"):
+  drained: a thread leaves the drainer's chain RUNNABLE, or with
+    the chain's rest as the remainder; what nothing is lost by is
+    whole3_pass.lean's unlisted_runnable;
+  listed_sent: a listed CPU's clock runs, or the CPU is inside its
+    drain (71 to 116);
+  listed_enter_bounded: the same bound, for a CPU not inside its
+    drain (`¬ covered`); one inside it is already in its pass, which
+    ends within DRAIN_MAX n and asks again if threads are left
+    (drain_bounded, `rearms`).
+And one that was proved of the whole-list drain and is false of the
+batched one by design, not owed: "runnable within one entry", now
+"within PASSES_MAX entries" (passes_bounded). None of the four is
+a property of the emitted kernel's drain, which is wakebatch's, so
+no old module is kept for one; no Guarantees row changes.
+The simulators of the family: whole2_sim.py, whole2_d_sim.py,
+whole2_rq_sim.py, loop_irq2_sim.py, loop_tso_sim.py (whole2's
+program under x86-TSO), wakelist_irq_sim.py and
+wakelist_tso_irq_sim.py. Nothing imports or runs one but another
+of them (the twins whole3_sim, _d_sim, _rq_sim, loop_irq3_sim and
+loop_tso3_sim import whole3_sim only; model/tso_irq_sim.py, the
+machine, stays for its other clients). The wake list's two have no
+twin of the batched program.
 (X12c, larger model; taken, 2026-11-15; done the same day; the same
 order, second half;
 after X12b, or beside it when a larger-model slot is free) The
