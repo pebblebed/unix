@@ -9151,6 +9151,18 @@ five slab objects, 9 KB, a slot's 128 bytes whether used or not.
 daemon (the file layer copies out after the operation returns):
 its sender waits for a reply that cannot come, killable, until the
 abort; Linux ends such a request with EIO.
+The gate, on the tree as landed (2026-11-16): `make`, no warning,
+73 "matches" lines, "fuse.c matches fuse.lean" among them (the new
+modules' .olean files deleted first); test/boot/run.sh PASS three
+times, 156 checks each; test/diff/run.sh PASS. No test differed on
+a first run. The simulator: 600 runs agree (2.1 million steps: 1968
+requests sent and 604 with no reply, 634 answered, 20946 replies
+refused of which 13349 late and 118 a second reply, 466 forged ids,
+1054 aborts, 84 senders killed, 53473 sender sleeps, 9729 reader
+sleeps); `nocheck` fails in 373 runs, `norecheck` in 40, `noreload`
+in 69. After the rebase onto fa4f9c4 (no kernel C and nothing under
+model/ incoming): the four modules built by name, fuse.c matched.
+Commits: e383385 (taken), 8156a1f (the landing).
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,
