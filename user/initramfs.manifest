@@ -30,9 +30,6 @@ file bin/t_net 755 user/bin/t_net.elf
 file bin/t_link 755 user/bin/t_link.elf
 file bin/t_gohello 755 user/bin/t_gohello.elf
 file bin/t_gotimers 755 user/bin/t_gotimers.elf
-file bin/t_bigro 755 user/bin/t_bigro.elf
-file bin/t_bigroexec 755 user/bin/t_bigroexec.elf
-file bin/t_bigmem 755 user/bin/t_bigmem.elf
 # busybox (tools/busybox-build.sh) and its applets as hard links: one
 # copy of the bytes, the shell and the commands a session runs by
 # path (item 14)

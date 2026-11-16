@@ -100,15 +100,24 @@ for p in $progs; do
     input=$root/user/$p.stdin
     [ -f "$input" ] || input=
     ready=$(cat "$root/user/$p.ready" 2>/dev/null || echo '^t: ready')
+    # A program with a manifest of its own (user/NAME.manifest) boots
+    # an image of the gate's manifest and those lines, so what only
+    # it needs (t_bigroexec's 20 MB image) costs no other boot memory.
+    img=$initrd
+    if [ -f "$root/user/$p.manifest" ]; then
+        img=$out/initramfs.cpio
+        cat "$root/user/initramfs.manifest" "$root/user/$p.manifest" > "$out/manifest"
+        (cd "$root" && python3 -I tools/mkinitrd.py "$out/manifest" "$img") || status=1
+    fi
     # The reference kernel's own messages share the port and can land
     # inside a program's line, which takes the line out of the
     # comparison. loglevel=1 quiets most; the report of an unhandled
     # fault (the "segfault at" line and its "Code:" line) it does not,
     # since x86 prints it at KERN_EMERG when the task is pid 1, which
     # the program is: debug.exception-trace=0 turns that report off.
-    lines_of "$out/linux.txt" "$out/linux.log" "$input" -kernel "$linux" -initrd "$initrd" \
+    lines_of "$out/linux.txt" "$out/linux.log" "$input" -kernel "$linux" -initrd "$img" \
         -append "console=ttyS0 rdinit=/bin/$p panic=-1 quiet loglevel=1 sysctl.debug.exception-trace=0"
-    lines_of "$out/ours.txt" "$out/ours.log" "$input" -kernel "$kernel" -initrd "$initrd" -append "init=/bin/$p"
+    lines_of "$out/ours.txt" "$out/ours.log" "$input" -kernel "$kernel" -initrd "$img" -append "init=/bin/$p"
     # The check of this kernel's log comes first and does not stop the
     # comparison: a panic after the last line is a failure all the same.
     if tr -d '\r' < "$out/ours.log" | grep -Eq "$kfault"; then

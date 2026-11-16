@@ -1,0 +1,8 @@
+# Copyright 2026 Pebblebed Management Company, LLC.
+# t_bigroexec's image (PLAN.md, n1k2): the gate's manifest and these
+# lines, made by test/diff/run.sh for this program alone, so the
+# 20 MB image costs no other boot its memory. t_bigmem is the
+# measurement's (boot it from this image, -m 3G, init=/bin/t_bigmem).
+file bin/t_bigro 755 user/bin/t_bigro.elf
+file bin/t_bigroexec 755 user/bin/t_bigroexec.elf
+file bin/t_bigmem 755 user/bin/t_bigmem.elf

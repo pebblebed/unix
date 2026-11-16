@@ -10,7 +10,8 @@
  * whether it is the one the formula gives. Run as init it ends by
  * sleeping; run as a child (user/t_bigroexec.c) it exits with 7 when
  * every sum is right; with "hold" (user/t_bigmem.c) it writes a byte
- * to descriptor 3 and sleeps, so a hundred of it can be counted. */
+ * to descriptor 3 and sleeps, so a hundred of it can be counted.
+ * The gate's image does not carry it: user/t_bigroexec.manifest. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
