@@ -2539,15 +2539,16 @@ Lean
   "batches of 2: ... a listed thread runnable within 5 passes
   (bound 8)"; it fails if no pass left a remainder.
   scheduler/whole3_d_sim.py is the loop's list facts (whole3_d's
-  `JD`), about @D@, last line "40 runs: mirror, ... held after
+  `JD`), about 35 s, last line "40 runs: mirror, ... held after
   every step"; scheduler/whole3_rq_sim.py is the requeue beside the
-  loop (row B1b), about @RQ@, last line "24 runs, 2 agents: ...
+  loop (row B1b), about 8 min, last line "24 runs, 2 agents: ...
   every check held (...); the bounds at n + m, TS = 150: ...
-  instants with a CPU waiting on a requeue" (@DATE@; it checks
-  whole3_rf's relation at every instant and fails if no instant had
-  a thread in mid-move; its runs are paced and it checks the loop's
-  rankings with the agents' tenures counted, row B1b's G7, and with
-  `--lax` or `--cpus` it must fail, and does within a second);
+  instants with a CPU waiting on a requeue" (2026-11-16, alone on
+  the machine; it checks whole3_rf's relation at every instant and
+  fails if no instant had a thread in mid-move; its runs are paced
+  and it checks the loop's rankings with the agents' tenures
+  counted, row B1b's G7, and with `--lax` or `--cpus` it must fail,
+  and does within a second);
   loop_irq3_sim.py and loop_tso3_sim.py are the tick's ranking and
   the loop under x86-TSO on the same program.
   concurrency/xcall_sim.py is the cross-call's, and also runs the

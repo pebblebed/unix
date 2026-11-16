@@ -26,7 +26,8 @@ walk of a list, and INTR_OFF_MAX's chain theorem with one hypothesis
 left, exit_losses. The lending lock is a model again (G8r). The
 wake list's drain is in batches of DRAIN_BATCH in the kernel, and no
 term of INTR_OFF_MAX grows with the number of threads (X12b, done
-2026-11-16).
+2026-11-16). The whole-list drain's proof family is deleted
+(X12g, done 2026-11-16).
 Proofs 1, 2, 3a, 3b, 3c and 4 done; the scheduler loop is emitted
 (scheduler/loop.c: schedule and sched_finish, 2026-10-29) with the
 run queue, the wake list and the sleep-queue serve as call-refined
@@ -8996,6 +8997,77 @@ of them (the twins whole3_sim, _d_sim, _rq_sim, loop_irq3_sim and
 loop_tso3_sim import whole3_sim only; model/tso_irq_sim.py, the
 machine, stays for its other clients). The wake list's two have no
 twin of the batched program.
+X12g, done 2026-11-16. Deleted (ece4ce7): the 31 modules above, their
+roots in lakefile.toml's "scheduler" lean_lib, the wakelist_gen
+lean_exe (defaultTargets names wakebatch_gen in its place, which it
+lacked), their names on scheduler/Makefile's two lake lines and in
+its WAKE_GEN and SIM_LEAN prerequisites, the stale prerequisites
+whole2, whole2_r, whole2_thm and loop_tso2 in
+arch/x86_64/hal/Makefile and threads/Makefile (whole3's and
+loop_tso3's now), and the seven simulators. tools/lean-roots.py
+passes. No emitted C changed: `git diff` over the .c and .S files
+is empty on the tree before the rebase, and the 74 "matches" lines
+are the same before and after.
+Re-pointed (d3dd5f2, 8a4cb9f), each to a theorem of the same name
+and statement up to pcs, or as said: threads/INVARIANTS.md's
+`listed_waking` and life2's loop (whole2_thm, whole2 to whole3_thm,
+whole3); concurrency/INVARIANTS.md's wake list (wakelist.lean,
+wakelist_tso and wakelist_tso_irq to wakebatch, wakebatch_tso and
+wakebatch_tso_irq: pending_has_linker, spin_waits_tso,
+chains_separate, waking_in_flight, drain_pops_head, drainer_alone,
+and rest_empty new). No Guarantees row changed; none cited the old
+family.
+Mended: concurrency/INVARIANTS.md, "Wake list" (the definition: the
+drain in batches of DRAIN_BATCH, the remainder in ccb.wake_rest,
+the re-arm), its Relies line on the scheduler, and "Wake lists lose
+nothing" restated with the remainder (what it Guarantees: every
+push drained once, made RUNNABLE in that pass or kept on the
+remainder; one list, remainder or chain a thread; Relies: the
+drain masked in schedule on its own CPU, ccb.wake_rest the drain's
+alone and wakelist_rearm the reschedule interrupt to itself, from
+arch/x86_64/INVARIANTS.md, a stub never drains), with "within
+PASSES_MAX passes" left to scheduler/INVARIANTS.md's "Wake lists
+are drained"; the root INVARIANTS.md's waking state; README.md's
+map (the scheduler's modules are the third family's, the wake list
+wakebatch's, INTR_OFF_MAX 6 924 at n = 4 and the pass its largest
+term with no THREADS_MAX in it, the stale "proved twin, not yet in
+the kernel" lines gone); HACKING.md's What builds what, its build
+times (the third family's, measured), its worked examples and
+simulators, and a trap: contract after a twin, as its own grain;
+the surviving simulators' comments; whole3_renum.py's docstring
+(`port` needs a source from git before X12g). The batch, plainly,
+where the count of passes is given (scheduler/ and
+concurrency/INVARIANTS.md, arch/x86_64/INVARIANTS.md's trust line,
+README.md): PASSES_MAX is proved of the model's batch of 2; the
+kernel's DRAIN_BATCH is 16, and the count with 16 is read, not
+proved. The bounds in steps (SCHED_MAX, DRAIN_MAX) are stated in
+DRAIN_BATCH and hold with 16 (`batch_le`).
+Kept, and why: scheduler/wakelist.lean (whole_defs.lean builds the
+loop's push from it; its drain-all program is now only that
+module's own test); whole3_renum.py and threads/life2_renum.py
+(the maps the twins' docstrings cite); the whole3 modules'
+docstrings that say "the twin of whole2_X.lean" (provenance, true
+of git; changing them would rebuild the family for no statement);
+PLAN's record above (history). model/tso_irq_sim.py stays for the
+cross-call's clients.
+Left: (1) the wake list's two interrupt simulators were of the
+whole-list program and have no twin of wakebatch_irq or
+wakebatch_tso_irq (the proofs stand; an execution check of the
+batched program under interrupts is not in the tree); (2) X12b's
+(3) to (5) stand: the count of passes with the kernel's batch of
+16, the passes and the pass's bound as one bound from the wake,
+DRAIN_BATCH's value. No property of the emitted kernel was proved
+only of the old family, so no module was kept for one.
+Build time, a clean `make -j4` at LEAN_THREADS=2 alone on one
+four-core 16 GB container: 5 010 s wall before (ec2d762's tree, 9
+851 module-seconds, the old family 280 of them), 4 929 s after
+(caa2866, the deletion before the rebase, 9 641 module-seconds):
+81 s, about 2 %, saved.
+The gate, on the tree as pushed (rebased onto main's 842a574): make
+with no warning and 75 "matches" lines, test/boot/run.sh PASS and
+test/diff/run.sh PASS, each on a first run. The surviving
+simulators run without the deleted ones: whole3_d_sim.py 33 s and
+whole3_rq_sim.py 465 s, every check held.
 (X12c, larger model; taken, 2026-11-15; done the same day; the same
 order, second half;
 after X12b, or beside it when a larger-model slot is free) The
