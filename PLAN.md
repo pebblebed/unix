@@ -10998,6 +10998,7 @@ ENOTCONN line inside t_fusedev's close line on the one serial port;
 the program now waits before printing it. After the rebase onto
 2797774 (Lean only): the modules built by name, roots checked.
 Commits: 06b4f9f (taken), 68dc47d (the landing), and this line's.
+(u1e, larger model; from u1a's cut; taken, 2026-11-16)
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,
