@@ -21,7 +21,9 @@ joins the two on executions:
              from the kernel's headers (a host compile)
 
 and fails on a site where the text's base is not the site's base or
-the length the callee copies is more than the site's length. Which
+the length the callee copies is not the site's length (more would
+leave the checked range; less is a copy of another size than the
+one checked, as wrong a length, if a safe one). Which
 argument is the base and what length the callee copies from its
 arguments is CALLEES below, one row a callee with its reason; for an
 emitted body of syscall/ucopy.c the row is checked against the
@@ -35,6 +37,8 @@ row at a pc that is no site (a copy `sites` does not cover); a site
 no run reached.
 
 Usage: python3 -I test/copy_len/run.py [--model EXE] [--calls N] [--seed S] [-v]
+       [--mutate OLD NEW]   (OLD replaced by NEW in every call text:
+                             to see the check fail on a drift)
 Exit 0 and one line when every arrival agrees.
 """
 
@@ -93,6 +97,13 @@ CALLEES = {
 # scratch area the copy after them reads (ucopy_sites.lean, site_calls).
 NOADDR = {"sys_select_get", "sys_time_left"}
 
+# Exact call texts of a callee in CALLEES that copy nothing, and why.
+NOT_COPIES = {
+    "ret = sys_futex(w, a1, a2, false, a3, a4, a5)":
+        "proc/sys.c, trusted: the operations that are not a wait (FUTEX_WAKE, "
+        "FUTEX_REQUEUE) hash the address (futex_chan) and never read the word",
+}
+
 CALL = re.compile(r"^\s*(?:[\w.>*-]+\s*=\s*)?(\w+)\s*\((.*)\)\s*$", re.S)
 EXPR = re.compile(r"^[\w\s+*<>!=()$-]+$")
 
@@ -130,7 +141,7 @@ def ucopy_rows():
         fn, ps, body = m.group(1), m.group(2), m.group(3)
         us = re.findall(r"^\s*u = (.*);$", body, re.M)
         ls = re.findall(r"^\s*len = (.*);$", body, re.M)
-        if len(us) == 1 and len(ls) == 1:
+        if len(us) == 1 and len(ls) == 1 and re.fullmatch(r"\w+", us[0]):
             names = [re.search(r"(\w+)\s*$", p).group(1) for p in ps.split(",")]
             out[fn] = (names, us[0], ls[0])
     return out
@@ -188,7 +199,7 @@ def c_eval(expr, env):
 def main():
     argv = sys.argv[1:]
     model = None
-    ncalls = 40000
+    ncalls = 100000
     seed = 1
     verbose = "-v" in argv
     if "--model" in argv:
@@ -197,6 +208,10 @@ def main():
         ncalls = int(argv[argv.index("--calls") + 1])
     if "--seed" in argv:
         seed = int(argv[argv.index("--seed") + 1])
+    mutate = None
+    if "--mutate" in argv:
+        i = argv.index("--mutate")
+        mutate = (argv[i + 1], argv[i + 2])
     bad = check_rows()
     env = dict(os.environ)
     env["LEAN_PATH"] = os.path.join(ROOT, ".lake", "build", "lib", "lean")
@@ -205,7 +220,7 @@ def main():
     mo = subprocess.run(cmd, input=f"seed {seed}\ncalls {ncalls}\n", capture_output=True,
                         text=True, env=env, cwd=ROOT)
     if mo.returncode != 0:
-        sys.exit("copy_len: the model's run failed:\n" + mo.stderr[-2000:])
+        sys.exit("copy_len: the model's run failed:\n" + (mo.stderr + mo.stdout)[-2000:])
     sites, calls, hits = {}, {}, []
     steps = syscalls = 0
     for l in mo.stdout.splitlines():
@@ -213,7 +228,10 @@ def main():
         if w[0] == "site":
             sites[int(w[1])] = w[2]
         elif w[0] == "call":
-            calls.setdefault(int(w[1]), []).append(l.split(" ", 2)[2])
+            t = l.split(" ", 2)[2]
+            if mutate:
+                t = t.replace(*mutate)
+            calls.setdefault(int(w[1]), []).append(t)
         elif w[0] == "hit":
             hits.append((int(w[1]), int(w[2]), int(w[3]),
                          {a: int(b) for a, b in (x.split("=") for x in w[4:])}))
@@ -235,24 +253,25 @@ def main():
         at[pc] = copy[0]
     for pc, texts in sorted(calls.items()):
         for t in texts:
-            if parse_call(t)[0] in CALLEES and pc not in sites:
+            if parse_call(t)[0] in CALLEES and pc not in sites and t not in NOT_COPIES:
                 bad.append(f"pc {pc}: `{t}` copies and is no site of dispatch_copy.lean's sites")
     macros = set()
     for pc, t in at.items():
         fn, args = parse_call(t)
         b, ln, _ = CALLEES[fn]
-        for e in (args[b], ln):
+        lsub = re.sub(r"\$(\d+)", lambda m: "(" + args[int(m.group(1))] + ")", ln)
+        for e in (args[b], lsub):
             macros |= {x for x in re.findall(r"\b[A-Z_][A-Z0-9_]*\b", e)}
     mv = macro_values(macros)
-    reached, equal, less = {}, 0, 0
+    reached, equal, less, lessAt = {}, 0, 0, {}
     for pc, base, ln, loc in hits:
         if pc not in at:
             continue
         t = at[pc]
         fn, args = parse_call(t)
         bi, lexp, _ = CALLEES[fn]
-        envv = dict(mv)
-        envv.update(loc)
+        envv = dict(loc)
+        envv.update(mv)                  # a macro is never a local
         try:
             cb = c_eval(args[bi], envv)
             lsub = re.sub(r"\$(\d+)", lambda m: "(" + args[int(m.group(1))] + ")", lexp)
@@ -272,20 +291,25 @@ def main():
             equal += 1
         else:
             less += 1
+            lessAt[pc] = lessAt.get(pc, 0) + 1
+            bad.append(f"site {pc}: `{t}`: the callee copies {lsub} = {cl}, less than the site's "
+                       f"checked length {ln}: inside the range, but not the size checked "
+                       f"(locals {loc})")
     for pc in sorted(sites):
         if pc in at and pc not in reached:
             bad.append(f"site {pc}: `{at[pc]}`: no run reached it (raise --calls, or a "
                        f"choice Model.lean does not make)")
     if verbose or bad:
         for pc in sorted(sites):
-            print(f"  site {pc:5} {sites[pc]:3} {reached.get(pc, 0):6}  {at.get(pc, '?')}")
+            print(f"  site {pc:5} {sites[pc]:3} {reached.get(pc, 0):6} {lessAt.get(pc, 0):6}  "
+                  f"{at.get(pc, '?')}")
     if bad:
         print(f"copy_len: {len(bad)} differences; the first:")
         for x in bad[:20]:
             print("  " + x)
         sys.exit(1)
     print(f"dispatch.c's copy texts match dispatch.lean's checked ranges: {len(at)} sites, "
-          f"{equal + less} arrivals ({less} copy less than checked), {syscalls} system calls, "
+          f"{equal} arrivals, {syscalls} system calls, "
           f"{steps} model steps")
 
 

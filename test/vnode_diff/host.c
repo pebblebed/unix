@@ -13,7 +13,7 @@
  *                                  put, then an answer; on 0 the
  *                                  queue's next vnode into *out, one
  *                                  reference
- *   name_in                        the queue's answer (0 or an errno)
+ *   name_in                        the queue's bit: 1 is ENOENT
  *   path_prepend                   the queue's bit: 1 is "does not fit"
  *   path_root, path_out            the root's text and a length of 5
  *   vnode_get, vnode_put           a count a vnode; the put to zero
@@ -164,8 +164,7 @@ static uint64_t name_in(struct vnode *dir, struct vnode *child, struct kdirent *
     printf("ev call name_in 0:%llu 1:%llu\n", (unsigned long long)vi(dir), (unsigned long long)vi(child));
     de->namelen = 1;
     de->name[0] = 'x';
-    uint64_t r = next("name_in");
-    return r == 0 ? 0 : ERR(r);
+    return next("name_in") == 0 ? 0 : ERR(ENOENT);
 }
 
 uint64_t path_prepend(char *tmp, uint64_t end, const char *name, uint64_t namelen)
@@ -216,6 +215,7 @@ int main(void)
     static const struct { const char *name; uint64_t v; } syms[] = {
         {"ERR(EPERM)", ERR(EPERM)}, {"ERR(ERANGE)", ERR(ERANGE)}, {"ERR(ENOTDIR)", ERR(ENOTDIR)},
         {"ERR(ENAMETOOLONG)", ERR(ENAMETOOLONG)}, {"ERR(ELOOP)", ERR(ELOOP)}, {"ERR(ENOSPC)", ERR(ENOSPC)},
+        {"ERR_FIRST", ERR_FIRST},
     };
     for (unsigned i = 0; i < sizeof syms / sizeof syms[0]; i++)
         printf("sym %s %llu\n", syms[i].name, (unsigned long long)syms[i].v);

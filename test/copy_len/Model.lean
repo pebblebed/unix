@@ -30,7 +30,8 @@ BASE LEN x=v ...` line at each arrival at a site, `steps N` and
 The choices: a `choose` of a flag (bound 2) gives 0 four times in
 five (the copy moved every byte); `nr` is one of the numbers the
 dispatcher's conditions compare it with; other locals are, by turns,
-a constant some condition compares them with, a small number, a
+a constant some condition compares them with, a small number (the
+likeliest: lengths and counts that pass the checks), a
 pointer in the first megabyte above 4096, a pointer within 600 bytes
 of USER_TOP, an error value, or any 64-bit value.
 -/
@@ -97,9 +98,15 @@ def run (seed : UInt64) (ncalls : Nat) : IO Unit := do
   let mut byPc : Std.HashMap Nat (List Syscall.DispatchCopy.Site) := {}
   for σ in sites do
     byPc := byPc.insert σ.pc (byPc.getD σ.pc [] ++ [σ])
+  -- The locals: the names some instruction writes. A name of a text
+  -- that is none (a macro, a field) is not printed, so that it is
+  -- never read as a local of value 0.
+  let locals := prog.filterMap fun
+    | .assign x _ | .load x _ | .fetchAdd x _ _ | .cas x _ _ _ | .xchg x _ _ | .choose x _ => some x
+    | _ => none
   let mut namesAt : Std.HashMap Nat (List String) := {}
   for (pc, t) in cs do
-    namesAt := namesAt.insert pc ((namesAt.getD pc []) ++ names t)
+    namesAt := namesAt.insert pc ((namesAt.getD pc []) ++ (names t).filter locals.contains)
   let mut consts : Std.HashMap String (Array Nat) := {}
   for (x, n) in stmtConsts Syscall.Dispatch.test do
     let a := consts.getD x #[]
@@ -134,12 +141,12 @@ def run (seed : UInt64) (ncalls : Nat) : IO Unit := do
       let cx := consts.getD x #[]
       v := if bound == 2 then (if u % 5 == 0 then 1 else 0)
         else if x == "nr" && !cx.isEmpty then cx[u % cx.size]!
-        else match u % 8 with
+        else match u % 10 with
           | 0 | 1 => if cx.isEmpty then w % 16 else cx[w % cx.size]!
-          | 2 => w % 16
-          | 3 | 4 => 4096 + w % (1 <<< 20)
-          | 5 => userTop - 1 - w % 600
-          | 6 => 2 ^ 64 - 1 - w % 4095
+          | 2 | 3 | 4 => w % 16
+          | 5 | 6 => 4096 + w % (1 <<< 20)
+          | 7 => userTop - 1 - w % 600
+          | 8 => 2 ^ 64 - 1 - w % 4095
           | _ => w
     match ins with
     | .switch _ _ | .ctxinit _ _ => throw (IO.userError s!"pc {pc}: not an instruction of execInstr")

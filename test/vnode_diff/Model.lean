@@ -35,7 +35,8 @@ vnode_put (the values of the arguments that are locals); `ev cnt I
 +1` or `-1` for each change of a vnode's count; `ev release I`;
 `ev word W I OLD NEW` for any other word written; at the end `res`
 with the locals r, w, nf, nm, and `rsym` the last constant assigned to
-r (`0`, a symbol's text, or `stub` when an answered call set it).
+r (`0`, a symbol's text, `stub` when an answered call set it, or
+`choose` when a call's body chose it: zero or not).
 -/
 
 open Model
@@ -129,14 +130,16 @@ def run (k : Case) (fuel : Nat := 100000) : IO Unit := do
     let c : Cpu := { pc := pc, id := 0, l := fun x => l0.getD x 0 }
     -- Entering a call: its event, and an answered call's answer.
     let mut jumped := false
+    let pc0 := pc
     for (a, b, txt) in ss do
-      if a == pc then
+      -- Outer calls come first; nothing inside an answered call is entered.
+      if a == pc0 && !jumped && (txt.toList.contains '(') then
         let f := callee txt
         if f != "vnode_get" && f != "vnode_put" then
           let as := (args txt).zipIdx.filter (fun (s, _) => isName s)
           out := out ++ s!"ev call {f} {" ".intercalate (as.map fun (s, i) => s!"{i}:{c.l s}")}\n"
         if let some (_, ci, oi) := answered.find? (·.1 == f) then
-          if !jumped then
+          if true then
             let given := c.l ((args txt).getD ci "")
             let old := mem.getD ("vcnt", given) 0
             mem := mem.insert ("vcnt", given) (old - 1)
@@ -173,9 +176,9 @@ def run (k : Case) (fuel : Nat := 100000) : IO Unit := do
       qs := qs.insert qn q.tail
     if let .prim t := ins then
       if t.startsWith "vnode_release(" then
-        let x := ((t.drop 14).toString.dropRight 1).toString
+        let x := String.ofList ((t.toList.drop 14).dropLast)
         out := out ++ s!"ev release {c.l x}\n"
-    if let .choose "r" _ := ins then rsym := "stub"
+    if let .choose "r" _ := ins then rsym := "choose"
     if let .assign "r" e := ins then
       rsym := match e with | .sym s _ => s | .lit 0 => "0" | _ => "expr"
     let s : Sys 1 := { g := fun nm i => m0.getD (nm, i) 0, cpu := fun _ => c,
