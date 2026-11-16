@@ -6060,6 +6060,7 @@ set, passes -gcflags); built as Go builds it, 4382 file pages,
 test/netd/run.sh on this kernel: every check ok, PASS. The HACKING
 note and syscall/ABI.md's execve line say the value; doc/netd.md's
 paragraph on inlining off (n1k's) is stale, outside this grain.
+(m1, smaller model; cut 2026-11-16 on n1k2's finding; taken, 2026-11-16)
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 (n1b, smaller model; taken, 2026-11-15)
 n1b done, 2026-11-15 (5fd2cf4; its gate: make with no warning and
