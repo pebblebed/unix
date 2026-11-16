@@ -8481,6 +8481,7 @@ until the owner says) v7b's LEFT (ii): an exiting thread's
 t->space cleared at its put.
 (d1, smaller model) README.md's tree and status brought up to what
 landed on 2026-11-15 and 2026-11-16.
+d1 taken, 2026-11-16
 X12 (not started; the owner's "batching as a responsiveness
 improvement", for real-time applications). Each masked loop does a
 fixed amount and leaves the rest: the pass's drain takes at most a
