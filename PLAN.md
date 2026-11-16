@@ -6885,6 +6885,7 @@ terminal. Not this grain's to mend.
 Commits: da94633 (the judge), 437ed21 (the change), 2543d86
 (t_hold), and those after for this paragraph.
 (j1, larger model; cut 2026-11-16 on m5's note; taken, 2026-11-16)
+(m5c, smaller model; cut 2026-11-16 as what m5 left; taken, 2026-11-16)
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
 n1k2's 608 pages were thread units and the slab's records, made once
