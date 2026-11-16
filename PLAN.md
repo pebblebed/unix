@@ -1713,7 +1713,8 @@ tree), then passed whole on the mended tree (make with no warning,
 diff PASS); after the rebase onto f07c1e5 its modules and
 Guarantees.lean were built by name and the roots check run:
 78317c5 (the walk, the proof, the rows) and db2d276 (this section).
-(g6b, smaller model; cut by g6 2026-11-16: models run against their C; taken, 2026-11-16)
+(g6b, smaller model; cut by g6 2026-11-16: models run against their C; taken, 2026-11-16;
+done, 2026-11-16, 8dae45c)
 g6b's findings, 2026-11-16. No place where a model and its C differ
 was found that was not already known; every flagged one reads as a
 documented binding. Two tools, in the tree: tools/census.py (all
@@ -1953,6 +1954,15 @@ fpu_defer.lean (about fifteen instructions); the 86 lock ids are an
 assignment of l each in about twenty listings, every pc after it
 moving: the larger part, and the reason to take it a family at a
 time, the lock's clients last.
+THE GATE, as it was run, and the commits. make -j4 with no warning,
+79 "matches" lines and the new one (walk.lean's program runs as
+vnode.c: 6069 cases); test/boot PASS; test/diff every program agrees
+but t_bigroexec, "linux printed nothing", the reference boot's known
+failure (m5's paragraph: its image outgrew -m 128M), twice. Main moved
+under it (tmpfs_dir's generator): after the rebase the roots check,
+walk_diff built by name and its run again. Commits: ffba3c2, e0f6e91,
+35854af (the tools, in progress), d305f30 (this section, the census),
+0ac5ef2, 8dae45c (the check in files/'s check, HACKING.md's rule).
 (g7, larger model: the count invariant's roles at new pcs; done,
 2026-11-15, by c22, whose paragraph has what landed)
 vfs_lookup and vfs_lookup_root's references. An operation of
