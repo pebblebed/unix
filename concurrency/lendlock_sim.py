@@ -2,9 +2,10 @@
 # The adaptive lock with priority lending, on executions
 # (concurrency/lendlock.lean; PLAN.md, "G8"). The program is read from
 # `prog_eq` there and run by model/Sem.lean's semantics on random
-# schedules. Evidence, not proof: lendlock.lean proves nothing of its
-# program's reachable states, and what is checked here is what the
-# four families prove of their own programs, restated of this one.
+# schedules. Evidence beside the proofs: the checks began as what
+# the four families prove of their own programs, restated of this
+# one, and are theorems of this listing since (lendlock_*.lean,
+# PLAN.md, G8a to G8n). The listing emits nothing yet (G8r, G8s).
 #
 # The checks know no pc. A CPU's role is kept beside the run from
 # the instructions it executes (a ticket drawn and served, the owner
@@ -231,6 +232,27 @@
 #       [seed=N] [stall=P] [deep] [inv] [view] [order] [rank]
 #       [mut=NAME] [waive | waive=owed]
 #       [countmore | noreturn | nocount | nowaive | fifo]
+#       [recycle=keep | recycle=zero]
+# `recycle` (PLAN.md, "G8s"): the kernel recycles a thread's record
+# and the listing has no exit. A thread at rest (at one of the test's
+# choices, holding and awaiting no lock, enrolled nowhere, not in
+# transit, lent to by no record, its counts equal) is what an exited
+# thread's record is when the reaper hands it on, and a new thread
+# in the record differs from the old one going on only in the words
+# the recycling resets. `recycle=keep` is threads/thread_alloc_unit.c
+# as it is, the enrolment count kept: every such instant is counted
+# (`recycled`) and nothing is written, so the run is the plain run.
+# `recycle=zero` zeroes the count there, which is what zeroing the
+# whole record would do: a mutant. Random runs do not catch it (a
+# walker past its first hop whose thread comes to rest is rare: `16
+# n=4 deep inv recycle=zero` is to be read with its `recycled` count
+# and no failure is no evidence); the hand schedule does:
+#   python3 concurrency/lendlock_sim.py recycled recycle=keep
+#   python3 concurrency/lendlock_sim.py recycled recycle=zero
+# (see recycle_schedule below; 2026-11-16: kept, the walker is
+# refused and every check holds; zeroed, `e0le` fails at the zeroing
+# and, the run going on, a thread of base 3 is raised to level 0
+# with no warrant but its base).
 # The variants edit the program after it is read; each line is with
 # `60 n=4` (2026-11-15):
 #   countmore  the wake's last instruction (more = 1 while the record
@@ -312,8 +334,10 @@ for o in OPTS:
     if o.startswith('stall='): STALL = float(o[6:])
     if o.startswith('n='): NFIX = int(o[2:])
 DEEP = 'deep' in OPTS
+RECYCLE = ([o[8:] for o in OPTS if o.startswith('recycle=')] or [None])[0]
 WAIVE = bool(OPTS & {'waive', 'waive=owed'})
-if WAIVE: OPTS.add('inv')
+RSCHED = 'recycled' in OPTS
+if WAIVE or RSCHED: OPTS.add('inv')
 INVCL = None
 if 'inv' in OPTS:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1205,6 +1229,17 @@ def check(s, n, stats):
                 if g.get(('tpri', w), 0) < min(warr): raise Bad(f'E: {w} queued at {g.get(("tpri", w), 0)}, its warrants {warr}')
                 stats['e1'] += 1
 
+# A thread at rest, as an exited thread's record is at its recycling.
+def recycle(s, n, stats):
+    g = s['g']
+    j = random.randrange(n); t = j + 1; c = s['cpu'][j]
+    if PROG[c['pc']][0] != '.choose' or c['held'] or c['own'] or c['asleep'] or c['walk'] or c['clearing']: return
+    if g.get(('on', t), 0) or t in s['transit'] or g.get(('state', t), 0) == BLOCKED: return
+    if any(g.get(('inh', b), 0) == t for b in range(1, NLOCKS + 1)): return
+    if any(g.get(('lent', t * NPRIO + p), 0) != g.get(('back', t * NPRIO + p), 0) for p in range(NPRIO)): return
+    stats['recycled'] = stats.get('recycled', 0) + 1
+    if RECYCLE == 'zero': g[('ep', t)] = 0
+
 def run(seed, stats):
     random.seed(seed)
     n = NFIX or random.choice([2, 3, 4, 4, 6, 8])
@@ -1234,6 +1269,7 @@ def run(seed, stats):
                 x = random.random()
                 v = 0 if x < 0.45 else (1 if x < 0.8 else 2)
         p0 = c['pc']
+        if RECYCLE and random.random() < 0.05: recycle(s, n, stats)
         try:
             opre = order_pre(s, n) if ORDER else None
             rpre = rank_pre(s, n) if RANK else None
@@ -1341,6 +1377,88 @@ def waive_schedule(owed):
     print('PASS' if ok else 'FAIL')
     sys.exit(0 if ok else 1)
 
+# recycled recycle=keep|zero: FAULT 1 of PLAN.md's "G8s" as a hand
+# schedule. Four threads: H owns z = 3; O owns y = 2 and sleeps on z;
+# A owns x = 1 and sleeps on y; W, at level 0, blocks on x. W's walk
+# raises A on y, stands at y, lends to O, reads O's count (1) and
+# where it sleeps (z), lets go of y's chain and stops before it
+# takes z's. H releases z; O wakes, takes and releases z, releases
+# y, and is at rest: the record is recycled. H takes z again and the
+# thread in O's record blocks on it, its first enrolment. W goes on.
+# With the count kept W's two readings differ (1 and 2) and it lets
+# go; with the count zeroed they agree (1 and 1), W raises the
+# thread to level 0 on z, where its base is 3 and no record lends
+# to it, and a check of `inv` fails. PASS means: kept, every check
+# held and W was refused; zeroed, a check failed after the raise.
+def recycle_schedule():
+    n = 4; H, O, A, W = 0, 1, 2, 3; X, Y, Z = 1, 2, 3
+    stats = {k: 0 for k in STAT_KEYS}
+    s = {'g': {}, 'transit': {}, 'waived': set(), 'W': set(),
+         'cpu': [{'id': k, 'pc': 0, 'l': {}, 'held': [], 'own': [], 'clearing': 0, 'walk': 0, 'hops': 0,
+                  'refused': 0, 'hopw': None, 'asleep': 0, 'stall': 0} for k in range(n)]}
+    st = [0]; first = []
+    def step(k, v=0):
+        mark_waived(s, n, k)
+        exec1(s, k, v, stats)
+        try: check(s, n, stats)
+        except Bad as e:
+            if RECYCLE != 'zero' or not zeroed[0]: raise
+            if not first: first.append(f'step {st[0]}: {e}')    # the first check to fail; the run goes on
+        st[0] += 1
+    zeroed = [False]
+    def until(k, pred, ch=()):
+        ch = list(ch); lim = 0
+        while not pred(s['cpu'][k]):
+            c = s['cpu'][k]
+            step(k, ch.pop(0) if PROG[c['pc']][0] == '.choose' else 0)
+            lim += 1
+            if lim > 4000: raise Bad(f'recycled: cpu {k} does not get there (at {c["pc"]})')
+    def go(k, pc, ch=()): until(k, lambda c: c['pc'] == pc, ch)
+    IDLE = 6
+    def take(k, l): go(k, 7, [0]); go(k, IDLE, [l - 1])
+    def release(k): go(k, 7, [1]); go(k, IDLE)
+    def off(k): go(k, 7, [2]); go(k, 349)
+    def block(k, l, holder=None, to=219):
+        if holder is not None: off(holder)
+        go(k, 7, [0]); go(k, to, [l - 1])
+        if holder is not None: go(holder, IDLE)
+    ASLEEP = [i for i, x in enumerate(PROG) if x == ('.assign', 'ch', ('.var', 'l2'))]
+    assert len(ASLEEP) == 1, ASLEEP
+    g = s['g']; o = O + 1
+    raised = False
+    try:
+        for k, b in ((H, 3), (O, 3), (A, 3), (W, 0)): go(k, IDLE, [b])
+        take(H, Z); take(O, Y); block(O, Z, H)
+        take(A, X); block(A, Y)                    # O is asleep: A blocks, its walk raises nobody
+        go(W, 7, [0])
+        until(W, lambda c: c['pc'] == ASLEEP[0] and c['l'].get('x', 0) == Y and c['l'].get('o', 0) == o, [X - 1])
+        e0 = s['cpu'][W]['l'].get('e0', 0)
+        release(H)                                 # pops O
+        go(O, IDLE); release(O); release(O)        # O takes z, releases z and y
+        c = s['cpu'][O]
+        rest = (not c['held'] and not c['own'] and not g.get(('on', o), 0) and o not in s['transit']
+                and not any(g.get(('inh', b), 0) == o for b in range(1, NLOCKS + 1))
+                and all(g.get(('lent', o * NPRIO + p), 0) == g.get(('back', o * NPRIO + p), 0) for p in range(NPRIO)))
+        if not rest: raise Bad('recycled: the thread is not at rest')
+        if RECYCLE == 'zero': g[('ep', o)] = 0; zeroed[0] = True
+        take(H, Z); block(O, Z, H)                 # the record's new thread enrols on z, once
+        e1 = g.get(('ep', o), 0)
+        q0 = g.get(('tpri', o), 0)
+        go(W, 219)
+        raised = first[0] if first else False
+        q1 = g.get(('tpri', o), 0)
+        warr = [g.get(('base', o), 0)] + [g.get(('tepri', b), 0) for b in range(1, NLOCKS + 1) if g.get(('inh', b), 0) == o]
+    except Bad as e:
+        print(f'recycled: step {st[0]}, pcs {[c["pc"] for c in s["cpu"]]}: {e}'); print('FAIL'); sys.exit(1)
+    print(f'recycled recycle={RECYCLE}: {st[0]} steps: the walker read the count {e0}, the record\'s is {e1} at its '
+          f're-check; the thread, base {g.get(("base", o), 0)}, asleep on lock {g.get(("on", o), 0)}, queued at '
+          f'{q0} then {q1}, its warrants {warr}; '
+          f'{"the first check to fail, " + raised if raised else "every check held"}')
+    ok = ((bool(raised) and e0 == e1 and q1 < q0 and q1 < min(warr)) if RECYCLE == 'zero'
+          else (not raised and e0 != e1 and q1 == q0))
+    print('PASS' if ok else 'FAIL')
+    sys.exit(0 if ok else 1)
+
 STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops', 'refused', 'waives',
              'quiet', 'covered', 'hopping', 'quiet_all', 'e1', 'e1_waived', 'agent', 'moves',
              'opops', 'overtaken', 'omoves', 'hopwit', 'marked', 'excess',
@@ -1348,6 +1466,7 @@ STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops
 
 def main():
     if WAIVE: waive_schedule('waive=owed' in OPTS)
+    if RSCHED: recycle_schedule()
     stats = {k: 0 for k in STAT_KEYS}
     ok = True
     for r in range(RUNS):

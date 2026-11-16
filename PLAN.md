@@ -15399,7 +15399,7 @@ queue to be in memory before its scan reads: store then load.
 running on the lending run queue; taken, 2026-11-16)
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
-G8s, 2026-11-16, about 19:40 UTC: THE SWITCH IS PREPARED AND HELD
+G8s, 2026-11-16, about 19:35 UTC: THE SWITCH IS PREPARED AND HELD
 (the coordinating session's hold, the owner may overrule), on two
 faults found by reading while switching. No boot showed either and
 no simulator run; both are of the join between the listing and the
@@ -15520,7 +15520,7 @@ before its exchange to its sleep, so w's W9 is after o's E or before
 o's exchange, and with e1 = e0 the E is before W3: o is asleep on l2
 at W9, can be popped only under the chain w holds, and is inside
 adaptive_acquire(l2) and so holds its object: l2 is alive.
-(A correction, 19:50: this paragraph first said the B of an
+(A correction, 19:38: this paragraph first said the B of an
 enrolment whose E is not yet made must lie in (W3, W9]; it need
 not, B < W3 < exchange < W4 is a run, and the conclusion stands by
 the chain's exclusion as written here.)
@@ -15600,11 +15600,26 @@ mend); ten boots each of the unswitched and the switched kernel,
 alternating, under a build's load: sleeper, burst and storm lines
 passed in 10 of 10 each, the judge's line in 10 of 10 switched;
 lendlock_sim.py `20 n=4 inv` PASS (3.0 million steps, 1860 blocks,
-12 hops). The simulator has a recycle step (`recycle=keep|zero`);
-the zeroing mutant has not failed in random runs so far (a hop past
-the first with its thread at rest is rare): a directed schedule is
-owed, and FREE is not in the simulator (no chain apart from the
-lock there).
+12 hops). test/boot whole again with both mends in the kernel: PASS,
+217 checks, the judge's line among them.
+FAULT 1 ON THE LISTING (concurrency/lendlock_sim.py, pushed): a
+recycle step, `recycle=keep|zero`, at a thread at rest, and a hand
+schedule, `recycled`. Four threads, three locks: H owns z; O owns y
+and sleeps on z; A owns x and sleeps on y; W, level 0, blocks on x,
+raises A on y, lends to O at y, reads O's count (1) and where it
+sleeps (z), lets go of y's chain and stops before z's. H releases
+z; O wakes, takes and releases z, releases y, is at rest; the
+record is recycled; H takes z and the record's new thread blocks on
+it. W goes on. `recycled recycle=keep` (thread_unit_reset as
+mended): W reads 2 for its 1, lets go, every check of `inv` holds,
+763 steps. `recycled recycle=zero` (the record zeroed whole): the
+clause `e0le` (a walker's reading is not ahead of the count, ep_reach)
+fails at the zeroing, and, the run going on, W reads 1 for its 1 and
+raises the thread, base 3, to level 0 on z with no warrant but its
+base. Random runs do not find it (`16 n=4 deep inv recycle=zero`,
+2.4 million steps, 60 hops, 586 recyclings: no failure, which is no
+evidence). FREE is not in the simulator: a lock there has no chain
+apart from itself; G8t's model is where it goes.
 (G8t, larger model; cut 2026-11-16 on G8s's findings: the lending
 model with locks that die and records recycled; taken, 2026-11-16)
 (g5 is NOT started: its own paragraph says "decide with the owner
