@@ -23,8 +23,10 @@ followed by the walk except as the last component; poll to
 RLIMIT_NOFILE; the stacks and descriptor tables on slot arenas;
 space_switch masked against an eviction; the callouts with no masked
 walk of a list, and INTR_OFF_MAX's chain theorem with one hypothesis
-left, exit_losses. The lending lock is a model again (G8r), and the
-batched drain a proved twin not yet in the kernel (X12b).
+left, exit_losses. The lending lock is a model again (G8r). The
+wake list's drain is in batches of DRAIN_BATCH in the kernel, and no
+term of INTR_OFF_MAX grows with the number of threads (X12b, done
+2026-11-16).
 Proofs 1, 2, 3a, 3b, 3c and 4 done; the scheduler loop is emitted
 (scheduler/loop.c: schedule and sched_finish, 2026-10-29) with the
 run queue, the wake list and the sleep-queue serve as call-refined
