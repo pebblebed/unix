@@ -120,6 +120,19 @@ and on the view (concurrency/lendlock_flag.lean) waiters_flagged
 past the fast path (while a thread's `on` word names a lock the
 lock's flag is set, so that lock's release takes the chain) and
 flag_while_lends (while a lock's record lends its flag is set).
+Under x86-TSO (PLAN.md, "G8j"; concurrency/lendlock_tso.lean, on
+lendlock_tso_scan.lean; on at most four CPUs): the drained view of
+every state the listing reaches under x86-TSO is a state it reaches
+under SC (lendlock_view_tso, by model/DRF.lean's drf_tso_foot), so
+every theorem above holds of it (mutual_exclusion_tso to
+flag_while_lends_tso; sc_to_tso carries any later one in a line).
+The footprint: a CPU may have pending only the words it claims, the
+`lts` word of a lock whose chain it holds, the thread and turnstile
+words of that lock's sleepers and turnstile, those of the thread its
+wake unlinked, and its own `blk`, which no instruction reads; two
+CPUs' claims are apart because a chain has one holder
+(`Chains.one`), shown through the view as two agents' claims of
+turnstile2.lean's program (turnstile2_tso.lean's nf_apart).
 And the sleeper's side (PLAN.md, "G8c"; concurrency/
 lendlock_sleep.lean, lendlock_quiet.lean; the same bound): woke and
 asleep_above (a thread's `on` word names a lock only inside its

@@ -9891,6 +9891,53 @@ chain `b` (the first invariant's `Chains.one`), which is
 model/DRF.lean's footprint (`drf_tso_foot`, as turnstile2_tso.lean
 does of that program).
 G8j taken, 2026-11-16
+G8j DONE, 2026-11-16 (COMMIT): the listing under x86-TSO, proofs
+only (concurrency/lendlock_tso.lean, lendlock_tso_scan.lean); no
+program, statement or emitted byte changed. No finding: the
+footprint is as the paragraph says.
+The footprint (`Pend`, `NFL`): a CPU may have pending the words it
+claims: the `lts` word of each lock whose chain it `Holds`; `tnext`,
+`tprev`, `tpri`, `ts` of each thread whose `on` names such a lock,
+and of the thread its wake unlinked (280 to 335, `popL`: `t`, `wk`
+from 290 to 298); `sobj`, `cnt` and the levels' `head`, `tail` of
+such a lock's turnstile and of a claimed thread's; its own `blk`.
+So every plain store of a queue word of lock `b` is at a pc where
+the CPU holds `b`'s chain (`store_holds`, `store_claimed`). `blk`:
+stored by CPU `c` at `blk[c]` at 216, drained by 217's exchange, read
+by no instruction (`blk_unread`), so by no CPU, pending or not.
+Apartness is `Chains.one` with turnstile2_tso.lean's claims: each
+reachable state is seen as turnstile2.lean's (`vinv_reach`), a CPU's
+claims are its two agents' claims there (`nfl_fwd`, `nfl_back`), and
+two agents' claims are apart (`nf_apart`). Every access to a plain
+word is an agent's access to it (`t2_access`, by table `tblAcc`),
+but pc 2 (`first_apart`) and five reads no agent makes: the two
+scans of the level heads (95, 101, 302, 308), whose turnstile is
+the scanned lock's (`sinv_reach`, a new layer of six clauses: 342
+of 351 instructions by one table, nine cases), and 183's `tpri[o]`
+(the view's `OnK`).
+The DRF conditions (model/DRF.lean's `Footprint`): `footprint`, its
+checks by the kernel once down the listing each (`tblW`, `tblOwn`,
+`tblSt`, `tblHold`, `tblAcc`, `tblRole`, `blk_text`), ten own-step
+cases and seven other-CPU writers (2, 38, 66, 279, 283, 296, 297)
+by name.
+The theorems, of the drained view `T.view` of every state the
+listing reaches under x86-TSO, n + n ≤ NTHREADS (turnstile2_tso.lean's
+form): `lendlock_view_tso` (T.view is SC-reachable), G8a's
+`mutual_exclusion_tso`, `release_by_owner_tso`, `owner_on_stack_tso`,
+`chain_exclusive_tso`, `two_chains_tso`, `no_self_wait_tso`,
+`flag_under_chain_tso`; G8b's `wake_finds_blocked_tso`,
+`queue_lists_tso`, `waiters_flagged_tso`, `flag_while_lends_tso`;
+`pending_tso` (a buffer holds its CPU's claims only), `unprot_tso`
+(memory is the view at every word not stored plainly).
+FOR G8c ONWARD, one line each: `sc_to_tso hn (fun _ hs => foo hs) h`
+gives `P T.view` from `foo : Reach prog (init n) s → P s` (or `fun _
+hs => foo hn hs` where `foo` carries the bound), with `hn : n + n ≤
+Concurrency.Turnstile2.NTHREADS` and `h : ReachT prog (initT n) T`.
+LEFT: the bound on CPUs is the view's (G8a's SC theorems have none);
+G8c's and later theorems' TSO forms, by that line; a reader outside
+the listing is outside the theorem.
+The gate, 2026-11-16, on the tree rebased onto a60113b: `make` with
+no warning and 73 "matches" lines, test/boot PASS, test/diff PASS.
 (G8k, any model; when wanted) the bound. `n + n ≤ 8` is
 turnstile2.lean's NTHREADS; nothing in the view reads it but
 `hT.small`, once, for the move's choice of its thread below 9. A
