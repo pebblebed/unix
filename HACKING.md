@@ -530,8 +530,8 @@ re-checks the whole file. So the cost of a change is the sum of the
 modules downstream of it, and the files that matter are the slow
 ones (a full rebuild on 2026-11-01, seconds; the step theorems of
 scheduler/loop, vm/space, vm/cow, concurrency/turnstile and
-turnstile2, the lend walk's step and count, scheduler/whole2_j and
-page_alloc/frame have since been made two to ten times faster than
+turnstile2, the lend walk's step and count, scheduler/whole2_j (now
+whole3_j) and page_alloc/frame have since been made two to ten times faster than
 their lines here say: "Slow step theorems", below):
 
     scheduler/loop_w1 .. w12   58-111 each (inv_step over 119
@@ -551,55 +551,25 @@ their lines here say: "Slow step theorems", below):
                                        schedule by decide +kernel)
     scheduler/loop               17   (model, invariant, lemmas)
     scheduler/loop_bound         <8
-    scheduler/whole2             <1   (a listing and the record of a
-                                       table, by decide)
-    scheduler/whole2_w           <1   (the wake-list invariant)
-    scheduler/whole2_j           1    (the queue invariant over 239
-                                       instructions; step_simp only on
-                                       those inside an enqueue or the
-                                       pick)
-    scheduler/whole2_r           <1   (the simulation: most
-                                       instructions by decide +kernel
-                                       on the program text)
-    scheduler/whole2_thm         <1
-    scheduler/whole2_jf          ~50  (whole2_j's step proofs beside a
-                                       second source)
-    scheduler/whole2_rf          <5   (whole2_r's answers beside it, on
-                                       whole2_r's tables; one more table
-                                       by decide +kernel)
-    scheduler/whole2_df          <5   (whole2_d's cases beside a source's
-                                       excuses, on whole2_dw's facts)
-    scheduler/whole2_qp, _qs    <10 each (the requeue beside the loop:
-                                       a program step by two tables of
-                                       the text and some eighty pcs
-                                       evaluated; the requeue's
-                                       fifty-six instructions, forty by
-                                       one macro, the stores by
-                                       dlist.lean's lemmas; whole2_qa
-                                       and whole2_q <2)
-    scheduler/whole2_ql, _qt,
-      _qv, _qf, model/Actors     <15 each (the liveness modules over the
-                                       joined system: a program step by
-                                       whole2_live's, loop_irq2's,
-                                       root_live2's and root_fair2's own
-                                       proofs, generated from their text
-                                       with the agents a parameter; an
-                                       agent's step by one table of the
-                                       requeue's text and nine pcs
-                                       evaluated)
-    scheduler/whole2_dw          <2   (two facts of each of the 239
-                                       instructions, by a table of the
-                                       text since 2026-11-14; ~210 as an
-                                       evaluation an instruction;
-                                       whole2_d, the assembly, <5)
-    scheduler/whole2_live        <1   (the ranking: step_simp where
-                                       a CPU's own step is in schedule
-                                       or holds a ticket; another CPU's
-                                       step by a table)
-    scheduler/loop_irq2 .. loop_ipi2  <1 each (the ranking before the
-                                       drain, the root guarantee's
-                                       three invariants, the FIFOs'
-                                       order, a second clock)
+    scheduler/whole3 .. loop_ipi3  the third family, the loop with
+                                       the drain in batches (X12b),
+                                       timed in a clean `make` on
+                                       2026-11-16 (two lean processes
+                                       at once, so each a little slow):
+                                       whole3 14, _w 16, _j 31, _jf 31,
+                                       _r 12, _rf 9, _thm 1, _live 25,
+                                       _pass 4, _d, _df, _dw 5 each,
+                                       _qa <1, _qp 19, _qs 20, _q 2,
+                                       _ql 17, _qt 4, _qv 12, _qf 5,
+                                       _cap and _live_tso <1;
+                                       loop_irq3 and loop_ipi3 10,
+                                       root_live3 34, root_fair3 6,
+                                       loop_tso3 4; wakebatch 8, its
+                                       _irq, _tso, _tso_irq and _cap
+                                       3 or less. The second family
+                                       they were ported from, deleted
+                                       in X12g, was 280 s of the same
+                                       build's 9 851 module-seconds
     memory_management/.../frame  35
     concurrency/turnstile        21
     concurrency/turnstile_fifo   <10  (each lock's FIFO after each
@@ -710,18 +680,18 @@ their lines here say: "Slow step theorems", below):
                                        the clients' checks are decide
                                        +kernel on the program text)
     model/Switch,
-      scheduler/loop_tso2         <5 each (Lag.lean's simulation with
+      scheduler/loop_tso3         <5 each (Lag.lean's simulation with
                                        saves among the entries; the
                                        client's checks decide +kernel
-                                       on the 223 instructions, its
-                                       facts read across whole2_r's
+                                       on the program's instructions,
+                                       its facts read across whole3_r's
                                        relation)
     model/Wait,
-      scheduler/wakelist_tso,
+      scheduler/wakebatch_tso,
       concurrency/xcall_tso      <6 each (the same; the spin's closure
                                        is a case per pc of the spin)
     model/TSOIrq,
-      scheduler/wakelist_tso_irq,
+      scheduler/wakebatch_tso_irq,
       concurrency/xcall_tso_irq  <2 each (a simulation, structural; the
                                        clients' check is one decide on
                                        the program text)
@@ -2561,26 +2531,25 @@ Lean
   (the sleep queue's stale kick was unreachable without them).
   scheduler/sleepq_sim.py is the sleep queue's;
   scheduler/whole3_sim.py is the loop with the drain in batches
-  (PLAN.md, X12b), whole2_sim.py's harness and checks on that
-  program with the batches' own (a remainder stored only into an
-  empty word; a listed thread runnable within `PASSES_MAX` passes),
-  about 10 min, last lines "40 runs, 249 instructions, ... every
-  check held" and "batches of 2: ... a listed thread runnable
-  within 5 passes (bound 8)"; it fails if no pass left a remainder.
-  Its companions are whole3_d_sim.py, loop_irq3_sim.py,
-  loop_tso3_sim.py and whole3_rq_sim.py, the second family's four
-  on the same program.
-  scheduler/whole2_d_sim.py is the loop's list facts (whole2_d's
-  `JD`), about 40 s, last line "40 runs: mirror, ... held after
-  every step"; scheduler/whole2_rq_sim.py is the requeue beside the
-  loop (row B1b), about 7 min, last line "24 runs, 2 agents: ...
+  (PLAN.md, X12b; the harness and checks of whole2_sim.py, the
+  whole-list drain's, deleted in X12g, on that program with the
+  batches' own: a remainder stored only into an empty word; a
+  listed thread runnable within `PASSES_MAX` passes), about 10 min,
+  last lines "40 runs, 249 instructions, ... every check held" and
+  "batches of 2: ... a listed thread runnable within 5 passes
+  (bound 8)"; it fails if no pass left a remainder.
+  scheduler/whole3_d_sim.py is the loop's list facts (whole3_d's
+  `JD`), about @D@, last line "40 runs: mirror, ... held after
+  every step"; scheduler/whole3_rq_sim.py is the requeue beside the
+  loop (row B1b), about @RQ@, last line "24 runs, 2 agents: ...
   every check held (...); the bounds at n + m, TS = 150: ...
-  instants with a CPU waiting on a requeue" (2026-11-13, a full
-  `make` beside them; it checks whole2_rf's relation at every
-  instant and fails if no instant had a thread in mid-move; its runs
-  are paced and it checks the loop's rankings with the agents'
-  tenures counted, row B1b's G7, and with `--lax` or `--cpus` it
-  must fail, and does within a second);
+  instants with a CPU waiting on a requeue" (@DATE@; it checks
+  whole3_rf's relation at every instant and fails if no instant had
+  a thread in mid-move; its runs are paced and it checks the loop's
+  rankings with the agents' tenures counted, row B1b's G7, and with
+  `--lax` or `--cpus` it must fail, and does within a second);
+  loop_irq3_sim.py and loop_tso3_sim.py are the tick's ranking and
+  the loop under x86-TSO on the same program.
   concurrency/xcall_sim.py is the cross-call's, and also runs the
   interrupt discipline with the push window masked and open;
   threads/thread_life_sim.py is the thread lifetime's, contexts and
@@ -2947,6 +2916,15 @@ Lean
   empty word into the per-CPU `WC`, the ids into the callers'
   hypothesis `FreshW`), not added as a new hypothesis of the step
   theorem that every module downstream must then supply.
+  Contract when the switch has landed, as its own grain (X12g): list
+  every old module with what imports it, which theorems the
+  Guarantees files and INVARIANTS.md cite, and the twin's theorem of
+  each, compare the statements (the pcs and the namespace set
+  aside), and delete only what nothing about the emitted kernel
+  imports, with its lakefile roots, Makefile names and simulators in
+  one commit. The second family was 31 modules, and a clean `make` 81 s
+  shorter without it (5 010 s to 4 929 s wall, four cores,
+  LEAN_THREADS=2; 9 851 to 9 641 module-seconds).
 - A joined family's twin when the program under it is a twin whose
   round has the old shape (files/calls_fdg*.lean over files/fdg.lean,
   PLAN.md, c26b): two spaces of pcs, the table's and the joined
