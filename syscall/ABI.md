@@ -307,13 +307,30 @@ bodies):
                        USER_RESERVE_MAX per group), bounded only by
                        the user half's addresses (the area ends at
                        the heap's ceiling); a mapping with a
-                       permission takes zeroed frames at the call,
-                       USER_MMAP_MAX pages of them ever, and with
-                       too few free, ENOMEM with every frame taken
-                       so far given back (user/t_oom.c), where
-                       Linux, committing at the touch, answers
-                       ENOMEM only above all of memory and maps a
-                       read-only one of any size; addresses
+                       permission is given untouched, as Linux
+                       gives it: every page reads zero and takes a
+                       frame at its first write, none at the call
+                       (PLAN.md, m5; user/t_anon.c), so its size
+                       is bounded by the addresses too. One
+                       request for more writable pages than the
+                       machine has frames is ENOMEM unless it says
+                       MAP_NORESERVE, Linux's overcommit heuristic
+                       (its mode 0: above all of memory and swap;
+                       here above the frame table's count, so the
+                       two differ for a request between Linux's
+                       managed pages and the machine's); a
+                       read-only one maps at any size on both. A
+                       write that finds no frame kills the process
+                       with SIGKILL, which no handler takes, as
+                       Linux's OOM killer kills one (there the
+                       killer chooses its victim; here it is
+                       always the writer, and the last
+                       USER_FRAME_RESERVE frames are kept from
+                       such writes); the kernel's own write to
+                       such a page for a system call (a read into
+                       untouched memory) is EFAULT here with the
+                       process living, where Linux's would invoke
+                       the killer. Addresses
                        are never reused. MAP_FIXED only where every
                        page of the range is the caller's own,
                        reserved or mapped by its mmap, and EINVAL
@@ -321,18 +338,20 @@ bodies):
                        reservation's end into one, anywhere else),
                        where Linux maps over anything (PLAN.md,
                        n1a's Q5); what is there is replaced, by a
-                       reservation or by zeroed frames had before
-                       the old pages go (ENOMEM leaves the range as
-                       it was), so a page reads zero at its first
-                       touch, its frame taken at the call where
-                       Linux takes it at the touch. ENOMEM also
+                       reservation or by untouched zero pages
+                       (ENOMEM leaves the range as it was). ENOMEM
+                       also
                        when the frames for the range's page tables
                        are not to be had: none is made then, and
-                       nothing is mapped (PLAN.md, m3)
+                       nothing is mapped (PLAN.md, m3; this kernel
+                       takes a mapping's page tables at the call,
+                       512 pages of memory a table, where Linux
+                       takes them at the touch: user/t_oom.c)
     mprotect      10   every page of the range mapped or reserved
                        (ENOMEM otherwise, nothing changed); a
-                       reserved page given a permission gets a
-                       zeroed frame and leaves its reservation,
+                       reserved page given a permission becomes
+                       an untouched zero page (no frame until its
+                       first write) and leaves its reservation,
                        the rest staying reserved; a mapped page's
                        permission changes with a flush when a
                        right goes; W+X is EPERM where Linux allows
@@ -342,11 +361,17 @@ bodies):
                        and its contents behind a not-present word,
                        a fault on it SEGV_ACCERR, and a later change
                        gives them back (PLAN.md, decision 14);
-                       with too few frames for a reserved run,
+                       with too few frames for a reserved run's
+                       page tables, or a reserved run asked
+                       writable that is more pages than the
+                       machine has frames (mmap's rule; no
+                       MAP_NORESERVE is remembered for a
+                       reservation, and mapped read-only pages
+                       asked writable are not counted, where
+                       Linux charges both by the mapping),
                        ENOMEM, the run reserved again with none
                        kept and the pages before it changed, as
-                       on Linux; Linux commits at the touch and
-                       succeeds below all of memory.
+                       on Linux.
                        The check passes what is not mapped a
                        missing page table's span at a step and a
                        reservation at a step, so a range of any
@@ -362,8 +387,11 @@ bodies):
                        page went stays the caller's until its
                        exit
     brk           12   a heap of at most USER_BRK_MAX bytes above the
-                       image; the unchanged break on any refusal,
-                       too few frames among them, with none kept
+                       image, grown by untouched zero pages (no
+                       frame until a page's first write, as
+                       mmap's); the unchanged break on any refusal,
+                       too few frames for the page tables among
+                       them, with none kept
     rt_sigaction  13   handler, flags, restorer and mask; SA_SIGINFO
                        (the handler always gets all three arguments),
                        SA_ONSTACK, SA_NODEFER and SA_RESETHAND act as
@@ -433,10 +461,14 @@ bodies):
                        anywhere EFAULT with nothing written
     sched_yield   24
     madvise       28   MADV_NORMAL, DONTNEED and FREE accepted;
-                       DONTNEED gives a mapped page's contents up,
-                       so it reads zero after with its permission
-                       kept (a fresh zeroed frame), as Linux's
-                       private anonymous pages; NORMAL and FREE do
+                       DONTNEED gives a mapped page's contents and
+                       its frame up, so it reads zero after with
+                       its permission kept and takes a frame again
+                       at its next write, as Linux's private
+                       anonymous pages (a page never written is
+                       passed over; the call needs no frame and
+                       is not ENOMEM for want of one); NORMAL and
+                       FREE do
                        nothing; ENOMEM if a page of the range is
                        neither mapped nor reserved, the advice still
                        taken for the rest, as on Linux; EINVAL for

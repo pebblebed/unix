@@ -97,13 +97,23 @@ thread's exit. sys.c (item 12): the heap
 (brk) and the mmap area (anonymous, private; munmap, madvise,
 mprotect over space_protect, with the PROT_NONE reservations in a
 table of at most USER_RESERVE_MAX, bounded by the area's addresses
-down to the heap's ceiling and not by USER_MMAP_MAX, which counts
-the pages mmap ever gave frames without MAP_FIXED; MAP_FIXED only
+down to the heap's ceiling, as a mapping with a permission now is
+(USER_MMAP_MAX is gone: PLAN.md, m5); MAP_FIXED only
 inside the group's own reservations and mappings, so no address is
-handed out twice; madvise's DONTNEED replacing contents by zeroed
-frames; a call whose frames run out part way gives back each frame
-it took, once, in unmap batches of at most SPACE_RUN_MAX, and
-answers ENOMEM, the break unmoved for brk: PLAN.md, m1) of a group's
+handed out twice. Private anonymous memory takes a frame when it is
+first written, not when it is mapped (PLAN.md, m5): a page brk, mmap,
+mprotect of a reservation or MAP_FIXED gives is a mapping of vm's
+zero frame (vm/INVARIANTS.md, "The zero frame and anonymous
+memory"), and madvise's DONTNEED makes a written page one again,
+its frame given up; so these calls take the frames of a range's page
+tables, all or none (ENOMEM, the break unmoved for brk: PLAN.md, m3),
+and no other, and no call of them fails part way for want of a frame
+(m1's undo is gone with the eager frames). One request for more
+writable pages than the machine has frames is ENOMEM without
+MAP_NORESERVE (the reference kernel's heuristic). A write that finds
+no frame ends the group with SIGKILL (arch/x86_64/hal/user.c, on
+vm's SPACE_FAULT_NOMEM); the kernel's own write for a call fails the
+copy, EFAULT.) of a group's
 user half, under
 the group's mm_lock (class mm, concurrency/LOCKORDER: the counters,
 the table and each call's lookups and vm calls as one section, so

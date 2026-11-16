@@ -137,21 +137,53 @@ _Bool space_reserve(struct space *S, uintptr_t va, uint64_t n);
  * meanwhile; S's threads may fault. Thread context. */
 struct space *space_fork(struct space *S);
 
+/* The zero frame: one frame of zeros that nothing writes after its
+ * publication, held by a reference of the kernel's that is never
+ * dropped, so no mapping of it is ever sole. space_zero_frame makes
+ * it at its first call (FRAME_NONE when memory is short);
+ * space_zero_frame_made is the frame if it has been made and
+ * FRAME_NONE if not, for a caller that only compares. */
+struct frame *space_zero_frame(void);
+struct frame *space_zero_frame_made(void);
+
+/* Pages [va, va + n pages) of S, unmapped and with their page tables
+ * there (space_reserve), each a mapping of the zero frame with prot,
+ * copy-on-write where prot is SPACE_PROT_W: the page reads zero and
+ * takes a frame of its own at its first write (space_fault), none
+ * before. Each mapping holds a reference to the zero frame
+ * (frame_share), dropped by its unmap or the destroy. False, with
+ * nothing mapped, only if the zero frame cannot be made. The caller
+ * holds S's group's mm lock, or S is no thread's yet. Thread
+ * context. */
+_Bool space_map_zero(struct space *S, uintptr_t va, uint64_t n, uint64_t prot);
+
 /* A page fault at user page va of S: what the access was
- * (SPACE_FAULT_*). True if the access is possible now and the
+ * (SPACE_FAULT_WRITE, SPACE_FAULT_EXEC). SPACE_FAULT_OK if the access
+ * is possible now and the
  * faulting instruction is to be run again: a write to a
  * copy-on-write page was made private (the sole holder's entry made
  * writable; a sharer's page replaced by a copy in a fresh frame, the
  * old translation flushed from S's set first), or the entry already
  * allows the access (a stale pair, which a fault drops; another
  * thread's fault resolved first: vm/INVARIANTS.md, "Copy-on-write").
- * False if the page is not mapped or does not allow it, or no frame
- * could be had for the copy: the fault is the program's. Takes S's
+ * SPACE_FAULT_NO if the page is not mapped or does not allow it: the
+ * fault is the program's. SPACE_FAULT_NOMEM if the write is allowed
+ * (a copy-on-write page whose frame is shared) and no frame could be
+ * had for the copy: nothing was taken and the entry is as it was;
+ * the caller ends the process (arch/x86_64/hal/user.c: SIGKILL) or
+ * fails its copy (space_fault_in). Takes S's
  * lock and, under it, frame; may cross-call. Thread context, holding
  * no lock ranked at or below space. */
 #define SPACE_FAULT_WRITE 1
 #define SPACE_FAULT_EXEC  2
-_Bool space_fault(struct space *S, uintptr_t va, uint64_t kind);
+/* Frames a program's write does not take: with this many free or
+ * fewer, a write that wants a frame is answered SPACE_FAULT_NOMEM
+ * (arch/x86_64/INVARIANTS.md, "Constants"). */
+#define USER_FRAME_RESERVE 64
+#define SPACE_FAULT_NO    0     /* the fault is the program's */
+#define SPACE_FAULT_OK    1     /* run the instruction again */
+#define SPACE_FAULT_NOMEM 2     /* a write that is allowed, and no frame for its page */
+uint64_t space_fault(struct space *S, uintptr_t va, uint64_t kind);
 
 /* space_fault for a write to each page of [va, va + n): true if every
  * page is writable after. For the kernel's own copy to user memory,

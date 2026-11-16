@@ -3,21 +3,21 @@
  * private anonymous memory takes on this kernel, step by step. Hosted
  * C against musl 1.2.5, run as init (init=/bin/t_anonmem, -m 128M).
  *
- * The free frames are read from user space, user/t_bigmem.c's way
- * turned to what a mapping costs now: a probe child maps 32 MB at a
- * time and writes a byte to each page, telling a pipe its count every
- * GRAIN pages, until a write finds no frame and the kernel kills it;
- * the last count the pipe gave is what was free, to GRAIN pages, the
- * probe's own page tables and the frames the kernel keeps from user
- * writes (USER_FRAME_RESERVE). Init probes; a worker it forked makes
- * the mappings and waits at each step, so a probe never carries the
- * worker's page tables. Each line is the step and the frames it took
- * (the free count before it less the count after). The reference
- * kernel is not asked: its OOM killer would answer each probe. */
+ * The count is the kernel's own, /dev/null's MEM_GETFRAMES
+ * (files/mem.h; PLAN.md, m2): the free frames, and the frames by
+ * owner, of which a program's pages (user) and the page tables (pt)
+ * are printed. A worker makes the mappings and waits at each step;
+ * init reads the count when the worker has answered and the count
+ * has stood still for two reads. Each line is the step and what it
+ * took: the free frames before it less those after, and the change
+ * in each owner's. The reference kernel has no such request. */
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <fcntl.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -25,51 +25,46 @@
 #define PG 4096ul
 #define MB (1ul << 20)
 #define GB (1ul << 30)
-#define GRAIN 16
+#define MEM_GETFRAMES 0x89f8                         /* files/mem.h: this kernel's count */
+#define MEM_FRAMES_WORDS 19
+#define OWNER_PT 4
+#define OWNER_USER 6
 
-static long free_pages(void)
+struct count { unsigned long w[MEM_FRAMES_WORDS]; };
+static int frames_fd = -1;
+
+/* The count at a quiet moment: two reads 50 ms apart that agree. */
+static struct count quiet(void)
 {
-    int fd[2];
-    if (pipe(fd) != 0)
-        return -1;
-    pid_t pid = fork();
-    if (pid == 0) {
-        volatile char onstack = 1;                   /* the stack page is the child's own first */
-        unsigned long n = 0;
-        (void)onstack;
-        close(fd[0]);
-        for (;;) {
-            char *q = mmap(0, 32 * MB, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-            if (q == MAP_FAILED)
-                _exit(0);
-            for (unsigned long o = 0; o < 32 * MB; o += PG) {
-                q[o] = 1;
-                if (++n % GRAIN == 0)
-                    write(fd[1], &n, sizeof n);
-            }
-        }
+    struct count a, b;
+    struct timespec ts = { 0, 50000000L };
+    memset(&a, 0, sizeof a);
+    ioctl(frames_fd, MEM_GETFRAMES, a.w);
+    for (int i = 0; i < 40; i++) {
+        nanosleep(&ts, 0);
+        memset(&b, 0, sizeof b);
+        ioctl(frames_fd, MEM_GETFRAMES, b.w);
+        if (b.w[0] == a.w[0] && b.w[OWNER_USER] == a.w[OWNER_USER] && b.w[OWNER_PT] == a.w[OWNER_PT])
+            break;
+        a = b;
     }
-    unsigned long n = 0, last = 0;
-    close(fd[1]);
-    while (read(fd[0], &n, sizeof n) == sizeof n)
-        last = n;
-    close(fd[0]);
-    waitpid(pid, 0, 0);
-    return (long)last;
+    return b;
 }
 
 static int to_worker[2], from_worker[2];
 
 /* The worker has done its next step; the frames it took. */
-static long was;
+static struct count was;
 static void step(const char *what)
 {
     char c;
     write(to_worker[1], "g", 1);
     if (read(from_worker[0], &c, 1) != 1)
         c = '?';
-    long now = free_pages();
-    printf("m: %-44s %6ld frames (free %ld)%s\n", what, was - now, now, c == 'y' ? "" : " WRONG");
+    struct count now = quiet();
+    printf("m: %-34s %6ld frames: user %+6ld, pt %+5ld (free %lu)%s\n", what, (long)(was.w[0] - now.w[0]),
+           (long)(now.w[OWNER_USER] - was.w[OWNER_USER]), (long)(now.w[OWNER_PT] - was.w[OWNER_PT]), now.w[0],
+           c == 'y' ? "" : " WRONG");
     was = now;
 }
 
@@ -162,10 +157,15 @@ int main(void)
     pid_t w = fork();
     if (w == 0)
         worker();
-    was = free_pages();
-    long again = free_pages();
-    printf("m: free at the start %ld pages, read again %ld\n", was, again);
-    was = again;
+    frames_fd = open("/dev/null", O_RDONLY);
+    was = quiet();
+    if (frames_fd < 0 || was.w[0] == 0) {
+        printf("m: no MEM_GETFRAMES on this kernel\n");
+        printf("t: done\n");
+        for (;;)
+            pause();
+    }
+    printf("m: free at the start %lu frames (user %lu, pt %lu)\n", was.w[0], was.w[OWNER_USER], was.w[OWNER_PT]);
     step("mmap 32 MB read-write");
     step("read every page of it");
     step("write 1000 pages");
@@ -184,8 +184,8 @@ int main(void)
     step("munmap of the 1 GB");
     write(to_worker[1], "g", 1);
     waitpid(w, 0, 0);
-    long end = free_pages();
-    printf("m: free at the end %ld pages\n", end);
+    struct count end = quiet();
+    printf("m: free at the end %lu frames (user %lu, pt %lu)\n", end.w[0], end.w[OWNER_USER], end.w[OWNER_PT]);
     printf("t: done\n");
     fflush(stdout);
     for (;;)

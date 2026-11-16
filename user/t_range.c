@@ -11,11 +11,15 @@
  * 64 GB of it panicked the kernel for want of a frame. So each call
  * here is made over 1 GB and over 64 GB never mapped, over a range
  * with one mapping in its middle, and over the whole user half, and
- * the free memory is read before and after: a child maps anonymous
- * memory 64 KB at a time until it is refused or has PROBE_CHUNKS
- * (user/t_bigmem.c's count; this kernel takes an anonymous mapping's
- * frames at the call, PLAN.md, n1b; the reference kernel at the
- * touch, so there the count is always the cap). The line is whether
+ * the free memory is read before and after. On this kernel it is
+ * the kernel's own count of free frames (/dev/null's MEM_GETFRAMES,
+ * files/mem.h; PLAN.md, m2), read when two reads agree: an anonymous
+ * page takes its frame at its first write since PLAN.md's m5, so a
+ * child that maps until it is refused, the probe this test had,
+ * counts nothing here any more. The reference kernel has no such
+ * request and never took frames at a mapping: there a child maps
+ * 64 KB at a time until it is refused or has PROBE_CHUNKS, which it
+ * always has. The line is whether
  * the count moved by more than SLACK pages. Then a store to each of
  * a thousand never-mapped addresses, a GB apart, each fault taken and
  * stepped over; and a thousand pages mapped and unmapped at scattered
@@ -30,6 +34,9 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <time.h>
 #include <sys/wait.h>
 #include <ucontext.h>
 #include <unistd.h>
@@ -38,7 +45,7 @@
 #define MB (1ul << 20)
 #define GB (1ul << 30)
 #define CHUNK (64ul << 10)
-#define PROBE_CHUNKS 3900                /* under USER_MMAP_MAX's 65536 pages */
+#define PROBE_CHUNKS 3900                /* 243 MB, more than the machine: a cap */
 #define SLACK 64                         /* pages: a probe's grain and its own tables */
 #define HALF 0x7ffffffff000ul            /* the user half, as both kernels bound it */
 
@@ -47,12 +54,39 @@ static long sc(int r)
     return r < 0 ? -(long)errno : r;
 }
 
-/* The pages a child can map before it is refused, PROBE_CHUNKS * 16
- * at most. */
+#define MEM_GETFRAMES 0x89f8                         /* files/mem.h: this kernel's count */
+#define MEM_FRAMES_WORDS 19
+static int frames_fd = -1;               /* /dev/null where MEM_GETFRAMES answers: this kernel */
+
+/* This kernel's free frames at a quiet moment: two reads 20 ms apart
+ * that agree (a child just reaped is freed by the reaper a little
+ * later). */
+static long free_frames(void)
+{
+    unsigned long a[MEM_FRAMES_WORDS], b[MEM_FRAMES_WORDS];
+    struct timespec ts = { 0, 20000000L };
+    a[0] = 0;
+    ioctl(frames_fd, MEM_GETFRAMES, a);
+    for (int i = 0; i < 100; i++) {
+        nanosleep(&ts, 0);
+        b[0] = 0;
+        ioctl(frames_fd, MEM_GETFRAMES, b);
+        if (b[0] == a[0])
+            break;
+        a[0] = b[0];
+    }
+    return (long)b[0];
+}
+
+/* The free memory: this kernel's free frames; on the reference
+ * kernel the pages a child can map before it is refused,
+ * PROBE_CHUNKS * 16 at most and always. */
 static long free_pages(void)
 {
     int fd[2];
     unsigned long n = 0;
+    if (frames_fd >= 0)
+        return free_frames();
     if (pipe(fd) != 0)
         return -1;
     pid_t pid = fork();
@@ -122,6 +156,12 @@ static int zero(const char *p, unsigned long n)
 int main(void)
 {
     setvbuf(stdout, 0, _IOLBF, 0);
+    unsigned long w[MEM_FRAMES_WORDS];
+    frames_fd = open("/dev/null", O_RDONLY);
+    if (frames_fd >= 0 && ioctl(frames_fd, MEM_GETFRAMES, w) != 0) {
+        close(frames_fd);                             /* the reference kernel: ENOTTY */
+        frames_fd = -1;
+    }
     char *never = (char *)0x100000000000ul;           /* nothing at 16 TB on either */
     was = free_pages();
     printf("t: the free memory can be read %d\n", was > 0);

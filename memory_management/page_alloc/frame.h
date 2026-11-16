@@ -45,6 +45,7 @@ struct frame {
 #define FRAME_OWNER_EPOLL 12   /* an epoll's slots (files/epoll_alloc.c) */
 #define FRAME_OWNER_FDT   11   /* a page of a descriptor table (files/fd_alloc.c) */
 #define FRAME_OWNER_VIRTIO 12  /* a virtqueue's area or buffer, read and written by the device (devices/virtio) */
+#define FRAME_OWNER_ZERO  13   /* the zero frame: one, the kernel's, mapped by every zero page (vm/space.c) */
 
 struct adaptive;
 extern struct adaptive frame_lock;   /* guards the list and the counters */

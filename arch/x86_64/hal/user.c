@@ -133,13 +133,27 @@ void user_fault(struct trap_frame *f)
     uint64_t sig = f->vector == VECTOR_PF ? SIGSEGV : f->vector == 6 ? SIGILL :
                    f->vector == 0 || f->vector == 16 || f->vector == 19 ? SIGFPE :
                    f->vector == 17 ? SIGBUS : SIGSEGV;
-    if (f->vector == VECTOR_PF && t->space != 0 && va < USER_TOP &&
-        space_fault(t->space, va & ~(uint64_t)(PAGE_SIZE - 1),
-                    ((f->error & PF_ERR_WRITE) ? SPACE_FAULT_WRITE : 0) |
-                    ((f->error & PF_ERR_FETCH) ? SPACE_FAULT_EXEC : 0))) {
+    uint64_t answer = SPACE_FAULT_NO;
+    if (f->vector == VECTOR_PF && t->space != 0 && va < USER_TOP)
+        answer = space_fault(t->space, va & ~(uint64_t)(PAGE_SIZE - 1),
+                             ((f->error & PF_ERR_WRITE) ? SPACE_FAULT_WRITE : 0) |
+                             ((f->error & PF_ERR_FETCH) ? SPACE_FAULT_EXEC : 0));
+    if (answer == SPACE_FAULT_OK) {
         intr_disable();                        /* the page is the thread's now (copy-on-write), or the
                                                   fault was stale: the instruction runs again */
         return;
+    }
+    if (answer == SPACE_FAULT_NOMEM) {
+        /* A write the program may make, and no frame for its page:
+         * the process dies with SIGKILL, which no handler takes, as
+         * under the reference kernel's OOM killer (PLAN.md, m5). The
+         * fault took nothing; the exit gives back what the process
+         * holds. */
+        printk("user: thread %lu killed: no frame for its write at %lx, rip %lx\n", thread_tid(t), va, f->rip);
+        if (t->proc != NULL)
+            proc_fault_exit(SIGKILL);
+        __atomic_fetch_add(&user_killed, 1, __ATOMIC_ACQ_REL);
+        thread_exit();
     }
     if (t->proc != NULL &&
         proc_fault_signal(sig, f->vector == VECTOR_PF ? va : f->rip, f->error, f->vector, f)) {

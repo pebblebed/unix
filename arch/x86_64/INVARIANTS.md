@@ -347,6 +347,21 @@ chosen it is recorded here, with how it was obtained.
                  lock, and a fill with none, preemptible between;
                  only the execve's time, EXEC_MAX_PAGES page steps.
                  No theorem reads it (proc/exec_load.lean)
+  USER_FRAME_RESERVE 64 (vm/space.h), chosen 2026-11-16 (PLAN.md,
+                 m5): with this many frames free or fewer, a
+                 program's write that wants a frame (a zero page's
+                 first write, a shared page's copy: vm/space.c,
+                 space_fault) gets none and its process is killed.
+                 The count is read under no lock, so at most one
+                 fault a CPU passes the test together and the free
+                 frames go at most MAX_CPUS below it by faults.
+                 Nothing else honours it: page tables, an exec's
+                 pages and the kernel's own allocations take the
+                 last frame. A policy, the owner's to change or
+                 strike; no theorem reads it. Chosen so that the
+                 boot exercise's threads and a judge's probes,
+                 which write until they are killed, do not meet
+                 (HACKING.md, "A judge that fills memory")
   PAGE_SHIFT     12 (hal/page.h): the base page is 4 KB
   PT_INDEX_BITS  9: 512 entries per table, four levels (no 5-level
                  paging); a leaf may sit at levels 0, 1, 2
@@ -1140,7 +1155,10 @@ establishes is taken as an axiom by everything that runs after it.
     section more than the tables of the space under the range;
     space_unmap_pages goes from mapped page to mapped page by it.
     space_reserve(S, va, n) counts the range's missing tables (a
-    section a GB), takes that many frames under no lock, and links
+    section a GB), answers false at once, no frame taken, if they
+    are more than the free frames as read under no lock (m5: a
+    request that cannot be met does not first take the last
+    frames), takes that many frames under no lock, and links
     them (mmu_upte_make, a section a page table's span): true with
     every table present, false with none made and no frame kept;
     a table present stays present (the destroy alone frees one),
@@ -1151,9 +1169,36 @@ establishes is taken as an axiom by everything that runs after it.
     fork then puts the half-made child and returns NULL; a parent
     page already narrowed to copy-on-write is the parent's alone
     again and writable at its next write fault). space_fault,
-    unmap_shared_page, space_protect_user and the fork's read of
+    unmap_shared_run, space_protect_user and the fork's read of
     the parent's entry ask (mmu_upte_look) and make nothing.
-    (New 2026-11-16, m3.) Copy-on-write
+    (New 2026-11-16, m3.) The zero frame (new here 2026-11-16, m5;
+    until then proc/exec.c's): space_zero_frame makes one frame
+    (owner FRAME_OWNER_ZERO, so a census of frames by owner does
+    not count it a process's),
+    zeroes it before it is published (a compare-and-swap of the one
+    word; the loser frees its own, never shared) and returns it
+    ever after; nothing writes it after its publication, and the
+    kernel's reference to it (the allocation's one) is never
+    dropped, so no mapping of it is sole and every write to a page
+    that maps it goes by the copy-on-write fault's copy.
+    space_map_zero(S, va, n, prot) is, for each of n unmapped
+    pages whose tables its caller reserved, frame_share of the
+    zero frame and the emitted space_map with prot, SPACE_PROT_COW
+    for SPACE_PROT_W: no entry is written by hand. Its callers:
+    proc/exec.c's exec_zero_page (a page, in a space no CPU has
+    loaded) and proc/sys.c's map_zero_pages, mmap_fixed and
+    sys_madvise, under the group's mm lock. The zero frame's share
+    count is two 64-bit words that only grow (share.lean,
+    "Assumptions": no wrap), one by each frame_share, the other by
+    each frame_drop; the frame is never freed, so they are never
+    made equal again and what bounds them is the calls ever made,
+    below 2^64 for any machine's life (a share is a system call's
+    or an exec's work for a page; at a billion a second, five
+    hundred years), not the mappings standing, which the frames
+    for page tables bound far lower. Read, not proved; were a word
+    to wrap, frame_sole and frame_drop compare the two words for
+    equality only, which stays right while the references
+    standing are below 2^64. Copy-on-write
     (vm/INVARIANTS.md, "Copy-on-write") is four functions, three of
     which write user entries by hand, each in one section of the
     space's lock, each a protocol the emitted space_vm.c already runs
@@ -1170,11 +1215,25 @@ establishes is taken as an axiom by everything that runs after it.
     space's mask, then written to name a fresh frame holding a copy
     of the old one's bytes, and the old frame's reference dropped
     after the section: space_unmap_run's batch of one, then
-    space_map's store); space_unmap_pages' step for a page whose
-    frame is shared (the same batch of one, then frame_drop; pages
+    space_map's store; its answer is SPACE_FAULT_OK, or
+    SPACE_FAULT_NO for a fault that is the program's, or, since m5,
+    SPACE_FAULT_NOMEM when the write is allowed and frame_alloc
+    gave no frame or USER_FRAME_RESERVE, above, kept it: then
+    nothing was taken and no entry written, the section having
+    only read); space_unmap_pages' step for a run of at most
+    SPACE_RUN_MAX pages whose frames are shared (unmap_shared_run,
+    m5; a batch of one until then: each mapped entry of the run
+    cleared, one fence, one xcall2 over the run, and, after the
+    section, a frame_drop for each entry cleared, the frames kept
+    in a local array of SPACE_RUN_MAX; that is space_unmap_run's
+    batch without its chain, and vm/cow.lean's unmapStep is the
+    batch of one of it, so the run of more than one is read, not
+    modelled; pages
     whose frames are the space's alone go through the emitted
     space_unmap_run, whose chain through frame->vnext a second
-    mapper of the frame would race); and space_protect_user, which reads the
+    mapper of the frame would race, and which one frame at two
+    pages of a run, as the zero frame is, cannot be linked into
+    twice); and space_protect_user, which reads the
     entry and the frame's count and calls the emitted space_protect
     with SPACE_PROT_COW in place of SPACE_PROT_W for a shared frame.
     Assumed of them, beyond the protocols: that the frame's bytes do
@@ -2102,10 +2161,9 @@ establishes is taken as an axiom by everything that runs after it.
     gives one already there the permission (space_protect_user), or
     zeroes and keeps a frame of the image's own already there, and
     fails when the image has EXEC_ZERO_MAX_PAGES zero pages. The zero
-    frame is zeroed before it is published, written by nothing after,
-    and held by a kernel reference never dropped, so no mapping of it
-    is sole and every write to it goes by the copy-on-write fault's
-    copy (vm/space.c). exec_frame_zero zeroes the frame from the
+    frame is vm's since m5 (above, "vm/space.c": space_zero_frame,
+    space_map_zero; exec_page_frame compares with
+    space_zero_frame_made). exec_frame_zero zeroes the frame from the
     offset to its end; exec_load_set stores its arguments. exec_into, on
     ERR(EINVAL) from the loader, makes the caller its group's only
     thread and ends it with SIGSEGV (proc_fault_exit). Of what the
@@ -2338,6 +2396,11 @@ establishes is taken as an axiom by everything that runs after it.
     entry code, which runs the instruction again; a page fault
     invalidates the faulting translation in this CPU's TLB (SDM vol.
     3, 4.10.4.3), so the retry walks the tables as they now are.
+    If the space answers SPACE_FAULT_NOMEM (a write the program may
+    make, to a page whose frame is shared, and no frame for it:
+    PLAN.md, m5) it prints and ends the thread's group with SIGKILL
+    (proc_fault_exit), which no handler takes and which is asked
+    of no disposition: the reference kernel's OOM killer's signal.
     Otherwise it either hands
     the fault to the group's handler for the signal the vector means
     (SIGSEGV for a page fault, SIGILL, SIGFPE, SIGBUS;

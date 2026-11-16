@@ -1036,6 +1036,9 @@ Map of the source tree:
                          t_eventfd, t_epoll and t_random in test/diff;
                          since 2026-11-16 t_range too (m3: the range
                          calls over addresses never mapped);
+                         and t_anon (m5: anonymous memory takes a
+                         frame at its first write; t_anonmem is its
+                         measurement on this kernel, not in the gate);
                          t_grow (c26's, its select lines differing until
                          the switch) and t_evict (v7b's eviction) in the
                          image and not in its list; t_link test/link's;

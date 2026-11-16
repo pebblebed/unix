@@ -15,17 +15,26 @@
  *
  * The user half beyond the image. exec leaves [brk_start, brk) empty
  * at the page above the image's highest byte and mmap_next at
- * USER_MMAP_TOP, the page below the stack's guard. brk grows the heap
- * by whole pages of zeroed frames, writable, up to USER_BRK_MAX
+ * USER_MMAP_TOP, the page below the stack's guard. Private anonymous
+ * memory takes a frame when it is first written, not when it is
+ * mapped (PLAN.md, m5): a page brk, mmap, mprotect of a reservation
+ * or MADV_DONTNEED gives is a mapping of the one zero frame
+ * (vm/space.h, space_map_zero), copy-on-write where it is writable,
+ * and the write fault copy-on-write already has gives it a zeroed
+ * frame of its own (space_fault). So these calls take page tables
+ * (space_reserve: all of a range's or none) and no other frame. brk
+ * grows the heap by whole such pages, writable, up to USER_BRK_MAX
  * bytes, and shrinks it by unmapping; mmap hands out pages downward
  * from mmap_next, never reusing an address, so a munmap frees frames
  * and leaves a hole. The area ends at the heap's ceiling (brk_start
- * + USER_BRK_MAX): a reservation (PROT_NONE) costs addresses and no
- * frames and is bounded by that alone; a mapping with a permission
- * also counts in USER_MMAP_MAX. MAP_FIXED hands out no address: it
+ * + USER_BRK_MAX), and that bounds a mapping as it bounds a
+ * reservation (PROT_NONE: addresses, no page tables); a writable
+ * mapping of more pages than the machine has frames is refused
+ * unless it says MAP_NORESERVE (overcommitted, below). MAP_FIXED
+ * hands out no address: it
  * is taken only where every page is already the caller's, reserved
  * or mapped by mmap (PLAN.md, n1a's Q5), and replaces what is there
- * with zeroed frames or with a reservation. Both are under
+ * with zero pages or with a reservation. Both are under
  * the space's lock through the vm calls; the counters are the
  * group's and are read and written by one thread at a time because
  * every mapper takes the lock first. A thread group's threads share
@@ -65,8 +74,6 @@
 /* The heap's bound and the mmap area's (proc/proc.h has the
  * layout). */
 #define USER_BRK_MAX   (64ull << 20)                        /* bytes of heap */
-#define USER_MMAP_MAX  (65536ull)                           /* pages ever given frames by mmap
-                                                               without MAP_FIXED: 256 MB */
 
 #define TICK_NS ((uint64_t)TICK_MS * 1000000ull)
 
@@ -424,64 +431,30 @@ uint64_t sys_set_robust_list(uint64_t head, uint64_t len)
 
 /* --- The heap and the mmap area ------------------------------------- */
 
-/* Map n zeroed, writable-or-not pages at page va of S, or undo and
- * fail. The pages must be unmapped. The undo, when the frames run out
- * after i pages, is space_unmap_pages of those i: batches of at most
- * SPACE_RUN_MAX through space_unmap_run (one batch of all i panicked
- * past SPACE_RUN_MAX: PLAN.md, m1), each frame's reference dropped
- * once after its batch's shootdown; the frames are fresh, so each is
- * S's alone and freed. The tables the i pages made stay, empty, as
+/* Pages [va, va + n pages) of S, unmapped, made n zero pages with
+ * prot: the page tables first, all of them or none (space_reserve;
+ * PLAN.md, m3), then each page a mapping of the zero frame,
+ * copy-on-write where prot is writable (space_map_zero). No frame is
+ * taken but the tables' (and the zero frame's, once): a page gets
+ * its own at its first write, by the fault. False with nothing
+ * mapped when the tables or the zero frame cannot be had; nothing is
+ * undone, there being nothing made but tables, which stay, empty, as
  * Linux keeps its page tables. */
 static bool map_zero_pages(struct space *S, uintptr_t va, uint64_t n, uint64_t prot)
 {
     if (!space_reserve(S, va, n))
         return false;                                /* no frames for the page tables: nothing was made (m3) */
-    for (uint64_t i = 0; i < n; i++) {
-        struct frame *f = frame_alloc(FRAME_OWNER_USER);
-        if (f == FRAME_NONE) {
-            space_unmap_pages(S, va, i);
-            return false;
-        }
-        memset(frame_virt(f), 0, FRAME_SIZE);
-        space_map(S, va + i * PAGE_SIZE, f, prot);
-    }
-    return true;
+    return space_map_zero(S, va, n, prot);
 }
 
-/* n zeroed frames, chained through frame->vnext (each is the
- * caller's alone, so the word is its own to write), or FRAME_NONE
- * with none kept. For a replacement that must not fail half way:
- * the frames are had before anything is unmapped. */
-static struct frame *zero_frames(uint64_t n)
+/* The reference kernel's refusal at the call (its overcommit
+ * heuristic, mode 0): n pages asked writable in one request, more
+ * than the machine has frames, without MAP_NORESERVE. Anything
+ * smaller is given untouched and its writes find frames or do not
+ * (arch/x86_64/hal/user.c, user_fault: SIGKILL). */
+static bool overcommitted(uint64_t n, uint64_t prot, uint64_t flags)
 {
-    struct frame *chain = FRAME_NONE;
-    for (uint64_t i = 0; i < n; i++) {
-        struct frame *f = frame_alloc(FRAME_OWNER_USER);
-        if (f == FRAME_NONE) {
-            while (chain != FRAME_NONE) {
-                struct frame *next = chain->vnext;
-                frame_drop(chain);
-                chain = next;
-            }
-            return FRAME_NONE;
-        }
-        memset(frame_virt(f), 0, FRAME_SIZE);
-        f->vnext = chain;
-        chain = f;
-    }
-    return chain;
-}
-
-/* Map the n frames of chain at the n unmapped pages from va, whose
- * page tables exist: the caller reserved them (space_reserve) or the
- * pages were mapped a moment ago, under the mm lock. */
-static void map_frames(struct space *S, uintptr_t va, uint64_t n, struct frame *chain, uint64_t prot)
-{
-    for (uint64_t i = 0; i < n; i++) {
-        struct frame *next = chain->vnext;
-        space_map(S, va + i * PAGE_SIZE, chain, prot);
-        chain = next;
-    }
+    return (prot & PROT_WRITE) != 0 && (flags & MAP_NORESERVE) == 0 && n > frame_count;
 }
 
 /* Unmap whatever is mapped in [va, va + n pages) and give up the
@@ -662,12 +635,13 @@ static bool mmap_own(struct proc *p, uint64_t a, uint64_t b)
  * caller's own (mmap_own), or EINVAL with nothing changed, where Linux
  * maps over anything. What is there goes, as Linux's replace does:
  * the pages are unmapped (each mapping's reference to its frame given
- * up) and the range is a reservation again (PROT_NONE) or mapped to n
- * zeroed frames had before anything was unmapped, so a page reads
- * zero at its first touch and a failure (ENOMEM: no frames, or no
- * slot for the reservation) leaves the range as it was. No address
- * is handed out: mmap_next and mmap_pages do not move. */
-static uint64_t mmap_fixed(uint64_t a, uint64_t n, uint64_t prot)
+ * up) and the range is a reservation again (PROT_NONE) or n zero
+ * pages, their page tables and the zero frame had before anything
+ * was unmapped, so a page reads zero at its first touch and a
+ * failure (ENOMEM: no frame for a page table, no slot for the
+ * reservation, or overcommitted) leaves the range as it was. No
+ * address is handed out: mmap_next does not move. */
+static uint64_t mmap_fixed(uint64_t a, uint64_t n, uint64_t prot, uint64_t flags)
 {
     if ((a & (PAGE_SIZE - 1)) != 0 || a >= USER_TOP || n > (USER_TOP - a) / PAGE_SIZE)
         return ERR(EINVAL);
@@ -685,21 +659,15 @@ static uint64_t mmap_fixed(uint64_t a, uint64_t n, uint64_t prot)
         unmap_pages(p->space, a, n);
         reserve_add(p, a, b);
     } else {
-        if (!space_reserve(p->space, a, n))
-            goto out;                                /* the page tables first: map_frames then cannot fail */
-        struct frame *chain = zero_frames(n);
-        if (chain == FRAME_NONE)
+        if (overcommitted(n, prot, flags))
             goto out;
-        if (!reserve_cut(p, a, b)) {
-            while (chain != FRAME_NONE) {
-                struct frame *next = chain->vnext;
-                frame_drop(chain);
-                chain = next;
-            }
+        if (!space_reserve(p->space, a, n) || space_zero_frame() == FRAME_NONE)
+            goto out;                                /* the page tables and the zero frame first:
+                                                        space_map_zero then cannot fail */
+        if (!reserve_cut(p, a, b))
             goto out;
-        }
         unmap_pages(p->space, a, n);
-        map_frames(p->space, a, n, chain, space_prot_of(prot));
+        space_map_zero(p->space, a, n, space_prot_of(prot));
     }
     ret = a;
 out:
@@ -722,7 +690,7 @@ uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, ui
     (void)fd;
     uint64_t pages = page_up(len) / PAGE_SIZE;
     if (flags & MAP_FIXED)
-        return mmap_fixed(addr, pages, prot);
+        return mmap_fixed(addr, pages, prot, flags);
     struct proc *p = mm_lock();
     if (p == NULL)
         return ERR(EPERM);
@@ -732,11 +700,12 @@ uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, ui
         goto out;                                    /* the user half's addresses are spent */
     uint64_t va = p->mmap_next - pages * PAGE_SIZE;
     if (prot != PROT_NONE) {
-        if (pages > USER_MMAP_MAX || p->mmap_pages + pages > USER_MMAP_MAX)
+        if (overcommitted(pages, prot, flags))
             goto out;
         if (!map_zero_pages(p->space, va, pages, space_prot_of(prot)))
             goto out;
-        p->mmap_pages += pages;
+        p->mmap_pages += pages;                      /* the pages ever mapped by the kernel's choice:
+                                                        counted, bounded by the addresses alone */
     } else if (!reserve_add(p, va, va + pages * PAGE_SIZE)) {
         goto out;                                    /* PROT_NONE: the addresses alone, no frames */
     }
@@ -766,12 +735,16 @@ uint64_t sys_munmap(uint64_t addr, uint64_t len)
 
 /* mprotect, syscall/ABI.md. Every page of the range must be mapped
  * or reserved (ENOMEM otherwise, nothing changed); W+X is EPERM as
- * mmap's is. A reserved page given a permission gets a zeroed frame
- * and leaves the reservation; a mapped page's permission is changed
+ * mmap's is. A reserved page given a permission becomes a zero page
+ * (map_zero_pages: no frame until written) and leaves the
+ * reservation; a mapped page's permission is changed
  * by space_protect, which flushes when a right goes (vm/space.h);
  * PROT_NONE on a mapped page keeps the frame and its contents with
- * no access (SPACE_PROT_NONE; PLAN.md, decision 14). A failure of
- * frames part way leaves the pages so far changed, as Linux does. */
+ * no access (SPACE_PROT_NONE; PLAN.md, decision 14). A reservation's
+ * run asked writable that is more pages than the machine has frames
+ * is ENOMEM, as mmap's is (no MAP_NORESERVE is remembered for a
+ * reservation). A failure part way (that, or no frame for a run's
+ * page tables) leaves the pages so far changed, as Linux does. */
 uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot)
 {
     if ((addr & (PAGE_SIZE - 1)) != 0 || (prot & ~(uint64_t)(PROT_READ | PROT_WRITE | PROT_EXEC)) != 0)
@@ -817,7 +790,7 @@ uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot)
             va += run;
             continue;
         }
-        if (!reserve_cut(p, va, va + run)) {
+        if (overcommitted(run / PAGE_SIZE, prot, 0) || !reserve_cut(p, va, va + run)) {
             ret = ERR(ENOMEM);
             goto out;
         }
@@ -836,14 +809,17 @@ out:
 /* madvise (syscall/ABI.md). Every page of the range mapped or
  * reserved, or ENOMEM; as Linux, the advice is still taken for the
  * pages that are. MADV_NORMAL and MADV_FREE are taken and nothing
- * done. MADV_DONTNEED gives a mapped page's contents up: it reads
- * zero afterwards, as a private anonymous page does on Linux, with
- * its permission kept. Each run of mapped pages of one permission
- * gets that many zeroed frames first, then is unmapped as one batch
- * (each mapping's reference to its old frame given up: a frame a
- * fork shares stays the other space's) and mapped to them; with no
- * frames for a run, ENOMEM and the run as it was. A reserved page
- * has no contents and stays reserved. */
+ * done. MADV_DONTNEED gives a mapped page's contents and its frame
+ * up: it reads zero afterwards, as a private anonymous page does on
+ * Linux, with its permission kept, and is a zero page again (no
+ * frame until its next write). A page that is a zero page already
+ * is passed over. Each run of other mapped pages of one permission,
+ * of at most SPACE_RUN_MAX pages, is unmapped (each mapping's
+ * reference to its frame given up, so a frame of the caller's alone
+ * is freed and one a fork shares stays the other space's) and mapped
+ * to the zero frame; its page tables are there and the zero frame is
+ * had before the unmap, so nothing fails between the two. A reserved
+ * page has no contents and stays reserved. */
 uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
 {
     if ((addr & (PAGE_SIZE - 1)) != 0 || addr >= USER_TOP || len > USER_TOP - addr)
@@ -854,6 +830,7 @@ uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
     if (p == NULL)
         return ERR(EPERM);
     uint64_t ret = 0, end = addr + page_up(len);
+    struct frame *z = advice == MADV_DONTNEED ? space_zero_frame() : FRAME_NONE;
     for (uint64_t va = addr; va < end; ) {
         uint64_t prot, cur;
         uint64_t next = space_next_mapped(p->space, va, end);   /* over what is not mapped at a step (m3) */
@@ -862,23 +839,24 @@ uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
         if (next == end)
             break;
         va = next;
-        if (space_lookup(p->space, va, &prot) == FRAME_NONE) {
-            va += PAGE_SIZE;
+        struct frame *f = space_lookup(p->space, va, &prot);
+        if (f == FRAME_NONE || advice != MADV_DONTNEED || f == z) {
+            va += PAGE_SIZE;                         /* nothing to give up: a zero page reads zero */
             continue;
         }
-        uint64_t n = 1;                              /* the run of mapped pages of this permission */
-        while (va + n * PAGE_SIZE < end && space_lookup(p->space, va + n * PAGE_SIZE, &cur) != FRAME_NONE &&
-               cur == prot)
-            n++;
-        if (advice == MADV_DONTNEED) {
-            struct frame *chain = zero_frames(n);
-            if (chain == FRAME_NONE) {
-                ret = ERR(ENOMEM);
-                break;
-            }
-            unmap_pages(p->space, va, n);
-            map_frames(p->space, va, n, chain, prot);
+        if (z == FRAME_NONE) {
+            ret = ERR(ENOMEM);                       /* no zero frame was ever made, and none can be */
+            break;
         }
+        uint64_t n = 1;                              /* the run of such pages of this permission */
+        while (n < SPACE_RUN_MAX && va + n * PAGE_SIZE < end) {
+            f = space_lookup(p->space, va + n * PAGE_SIZE, &cur);
+            if (f == FRAME_NONE || f == z || cur != prot)
+                break;
+            n++;
+        }
+        unmap_pages(p->space, va, n);
+        space_map_zero(p->space, va, n, prot);
         va += n * PAGE_SIZE;
     }
     mm_unlock(p);

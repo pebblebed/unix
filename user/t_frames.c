@@ -61,7 +61,7 @@
 
 static const char *tag_name[16] = {
     "free", "boot", "slab", "test", "pt", "kstack", "user", "exec",
-    "fpu", "pipe", "stage", "fdt", "epoll/virtio", "13", "14", "15",
+    "fpu", "pipe", "stage", "fdt", "epoll/virtio", "zero", "14", "15",
 };
 
 struct count { unsigned long w[MEM_FRAMES_WORDS]; };

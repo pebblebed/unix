@@ -2,64 +2,44 @@
 /* A measurement, not a differential test (PLAN.md, n1k2): the frames
  * a hundred processes of user/t_bigro.c take on this kernel. Hosted C
  * against musl 1.2.5, run as init with plenty of memory (-m 3G). The
- * free frames are counted from user space: an anonymous mmap here
- * takes its frames at the call (PLAN.md, n1b), so probe children map
- * CHUNK bytes at a time until ENOMEM, each to its own USER_MMAP_MAX,
- * the full ones holding theirs while the next maps on; the sum, in
- * pages, is what was free, to a chunk and a probe's page tables. The
+ * free frames are the kernel's own count (/dev/null's MEM_GETFRAMES,
+ * files/mem.h; PLAN.md, m2), read when two reads agree. (Until
+ * PLAN.md's m5 a child mapped until it was refused and its pages
+ * were the count; a mapping takes no frame now.) The
  * count before, the hundred started (each execs /bin/t_bigro "hold",
  * checks its sums and writes a byte to descriptor 3), the count with
  * them running, and the difference a process. Linux commits an
  * anonymous mapping at the touch, so this counts nothing there. */
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
+#include <sys/ioctl.h>
+#include <time.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define CHUNK (64u << 10)
-#define PROBE_CHUNKS 4000                            /* under USER_MMAP_MAX's 65536 pages */
 #define NPROC 100
-
-static pid_t holders[64];
+#define MEM_GETFRAMES 0x89f8                         /* files/mem.h */
+#define MEM_FRAMES_WORDS 19
 
 static unsigned long free_pages(void)
 {
-    unsigned long total = 0;
-    int nh = 0;
-    for (;;) {
-        int fd[2];
-        if (pipe(fd) != 0)
+    unsigned long a[MEM_FRAMES_WORDS], b[MEM_FRAMES_WORDS];
+    struct timespec ts = { 0, 100000000L };
+    int fd = open("/dev/null", O_RDONLY);
+    a[0] = b[0] = 0;
+    if (fd < 0 || ioctl(fd, MEM_GETFRAMES, a) != 0)
+        return 0;
+    for (int i = 0; i < 100; i++) {
+        nanosleep(&ts, NULL);
+        ioctl(fd, MEM_GETFRAMES, b);
+        if (b[0] == a[0])
             break;
-        pid_t pid = fork();
-        if (pid == 0) {
-            unsigned long n = 0;
-            while (n < PROBE_CHUNKS &&
-                   mmap(NULL, CHUNK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) != MAP_FAILED)
-                n++;
-            write(fd[1], &n, sizeof n);
-            if (n < PROBE_CHUNKS)
-                _exit(0);
-            for (;;)
-                pause();
-        }
-        unsigned long n = 0;
-        close(fd[1]);
-        if (pid < 0 || read(fd[0], &n, sizeof n) != sizeof n)
-            n = 0;
-        close(fd[0]);
-        total += n * (CHUNK / 4096);
-        if (n < PROBE_CHUNKS || nh == 64) {
-            waitpid(pid, NULL, 0);
-            break;
-        }
-        holders[nh++] = pid;
+        a[0] = b[0];
     }
-    for (int i = 0; i < nh; i++) {
-        kill(holders[i], SIGKILL);
-        waitpid(holders[i], NULL, 0);
-    }
-    return total;
+    close(fd);
+    return b[0];
 }
 
 int main(void)

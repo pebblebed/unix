@@ -3485,6 +3485,16 @@ Build and boot
   read buffer), the count is in the thread's saved user frame
   (user_frame, thread.sys_nr), and a readv's is its iovecs' sum
   (files/fuse_glue.c, call_room).
+- Timing a boot while Lean builds on the same machine misleads, and
+  by more since m5: a first write to an untouched anonymous page is a
+  fault with a cross-call to every CPU that has the space loaded, a
+  cross-call's initiator polls until each target has answered, and
+  under QEMU a target vCPU answers when the host runs it. With two
+  lean processes beside four vCPUs on four cores t_gotimers took 11 s
+  and 27 s on the kernel that took 3 s alone; the eager kernel, 4 to
+  5 s either way. Time the differential test on a quiet machine, as
+  the gate runs it (after `make`, chained), before reading a slow
+  boot as a kernel's fault.
 - A judge that fills memory (m3). The boot exercise's kernel threads
   run on beside init, and its frame_round panics "frame_alloc: out
   of frames" (arch/x86_64/boot/start.c) the moment a program holds
@@ -3494,9 +3504,20 @@ Build and boot
   through a new pipe page, and its first write to a stack page it
   still shares with its parent kills it (the copy has no frame):
   have it touch its stack and print once before it starts.
-- Free memory read from user space is user/t_range.c's free_pages
-  (t_bigmem's probe, one child): pages a child can map 64 KB at a
-  time, so its grain is 16 pages and a process's own page tables.
+- Free memory read from user space is the kernel's own count
+  (/dev/null's MEM_GETFRAMES, m2), and since PLAN.md's m5 nothing
+  else is: a mapping takes no frame, so a child that maps until it
+  is refused (t_bigmem's old probe) counts nothing. user/t_range.c
+  and user/t_anonmem.c read it when two reads agree; a test that
+  wants memory short has a child write and hold all but a few
+  hundred of the frames counted (user/t_oom.c's `hold`). Writing
+  until the kernel kills the writer also counts (a second under QEMU
+  for 128 MB, less USER_FRAME_RESERVE), and is what the reference
+  kernel's OOM killer would answer too.
+  A store a test means to fault must be
+  to a volatile object: the compiler drops a dead store to a static
+  array, and the failure armed for it then falls on the parent's next
+  write to a page it shares with the child (seen in a scratch build).
   Scattered mappings are a reservation each (mmap PROT_NONE, mprotect
   a page, munmap): MAP_FIXED into one reservation splits it, and a
   group holds USER_RESERVE_MAX pieces.

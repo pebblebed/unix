@@ -692,9 +692,13 @@ two model stores, both under the lock with the entry empty until the
 second, are the one store of the C.
 
 Copy-on-write (space.c, trusted; memory_management/page_alloc/
-share.lean for the count). A frame is mapped in more than one space
-only by a fork, each mapping holding a reference to it. Stated, and
-kept by the code below; proved so far only where the paragraph says:
+share.lean for the count). A frame is mapped in more than one space,
+or at more than one page of a space, only by a fork or because it is
+the zero frame ("The zero frame and anonymous memory", below), each
+mapping holding a reference to it. (Until PLAN.md's m5 this said
+"only by a fork", which exec's zero pages had made false since n1c.)
+Stated, and kept by the code below; proved so far only where the
+paragraph says:
 
   a frame mapped writable (SPACE_PROT_W) is mapped by one space;
   a frame's references are its mappings (and a fault's or an unmap's
@@ -728,8 +732,15 @@ moved. Any other fault is answered by what the entry says now: true
 (run the instruction again) if it allows the access, which is the
 spurious fault of a stale pair or of a page another thread's fault
 has just resolved, a thread that faults on the cleared entry between
-the clear and the map among them; false, the program's own fault, if
-it does not, or if no frame could be had.
+the clear and the map among them; no (SPACE_FAULT_NO), the program's
+own fault, if it does not. If the write is allowed and no frame can
+be had for the copy (frame_alloc gave none, or the free frames are
+at or below USER_FRAME_RESERVE, read under no lock), the answer is
+SPACE_FAULT_NOMEM, a third answer since PLAN.md's m5 (until then
+"false", and the process took SIGSEGV as for its own fault): the
+section has read the entry and written nothing, taken no frame and
+dropped no reference. What the caller does with it is "A write with
+no frame", below.
 
 The kernel's own write to a copy-on-write page faults as a user's
 does (CR0.WP, arch/x86_64/INVARIANTS.md) at a user-access site, whose
@@ -743,20 +754,113 @@ faults"), and both rank below every lock of files and proc
 
 space_unmap_pages(S, va, n) is munmap's: the pages whose frames are
 S's alone go in batches through the emitted space_unmap_run and each
-frame's reference is dropped after its batch's shootdown; a page whose
-frame is shared is unmapped by itself (the entry cleared, fenced and
-flushed from S's set, then the reference dropped), because the
+frame's reference is dropped after its batch's shootdown; pages whose
+frames are shared go in runs of at most SPACE_RUN_MAX by hand
+(unmap_shared_run, PLAN.md, m5; a page at a time until then: each
+mapped entry of the run cleared, one fence, one cross-call over the
+run to S's set, then each cleared mapping's reference dropped), and
+not through the emitted batch, because the
 batch's chain is linked through frame->vnext, a word of the frame:
 space_unmap_run's proof takes a frame to be mapped at one page of one
 space (space.lean, "Assumptions"), and that is the caller's to keep
 now that a frame can have two mappers. The destroy of a space drops
 each mapping's reference with no chain (mmu_user_free).
 space_unmap_run's callers keep n at most SPACE_RUN_MAX: this function,
-whose runs stop there, and the boot's selftest (three pages). An undo
-of many pages is this function, not one batch: proc/sys.c's eager
-mapping that runs out of frames part way unmaps what it mapped by
-space_unmap_pages and answers ENOMEM (PLAN.md, m1; until then it was
-one batch of all of them, which panicked past SPACE_RUN_MAX).
+whose runs stop there, and the boot's selftest (three pages). (An
+undo of many pages was this function too, PLAN.md, m1: proc/sys.c's
+eager mapping that ran out of frames part way. Since m5 a mapping
+call takes no frame but its page tables', all or none, and has
+nothing to undo.)
+The zero frame and anonymous memory (space.c, trusted; PLAN.md, n1c
+and m5). One frame of zeros (space_zero_frame: made at its first use,
+never written after its publication, never freed) is held by a
+reference of the kernel's that is never dropped. So its count is
+never one: no mapping of it is sole, a write fault on a copy-on-write
+mapping of it always takes the copying path, a request to make a
+mapping of it writable makes it copy-on-write (space_protect_user),
+and an unmap or a destroy drops a reference that is not the last.
+space_map_zero(S, va, n, prot) makes n unmapped pages mappings of it
+(frame_share, then the emitted space_map with prot, copy-on-write
+for writable): a zero page, which reads zero and holds no frame of
+its own. Two users: an image's zero-filled part (proc/exec.c), and,
+since m5, private anonymous memory (proc/sys.c): a page brk, mmap,
+mprotect of a reservation or MAP_FIXED gives is a zero page, and
+MADV_DONTNEED unmaps a written page and maps the zero frame there
+again. Private anonymous memory therefore takes a frame when it is
+first written, not when it is mapped: the first write to a writable
+zero page is the copy-on-write fault above (a zeroed frame, being a
+copy of the zero frame, mapped writable in its place), and nothing
+else gives such a page a frame. Until m5 a mapping's frames existed
+from the call that made it and a write to a mapped writable page
+that no fork shared could not fault; neither holds now, and what is
+true instead is: a mapped page has an entry and its page tables from
+the call (space_reserve, all of a range's or none), reads without a
+fault, and its first write may fault and may find no frame.
+What that costs (measured, PLAN.md, m5): a first write is a fault,
+and where the space is loaded on other CPUs a cross-call to them,
+the copying path's flush, since the zero page is readable and so may
+be cached; a zero page that no CPU could have cached would need no
+flush, which this encoding cannot say (PLAN.md, m5, "left").
+A write with no frame. space_fault answers SPACE_FAULT_NOMEM
+(above). From ring 3, hal/user.c's user_fault ends the thread's
+group with SIGKILL, taken by no handler: the process is killed, as
+the reference kernel's OOM killer kills one, with this difference,
+that the victim is always the writer. From the kernel's own write
+at a user-access site, space_fault_in answers false as for a fault
+that is the program's and the copy fails (EFAULT to the call; a
+signal frame that cannot be written is SIGSEGV, proc/signal.c),
+where the reference kernel would kill. Nothing is leaked on either:
+the fault took nothing, and the exit unmaps as any exit does.
+The zero frame's count. Two words of 64 bits, `shared` and `dropped`,
+each grown by one a share or a drop (share.lean), never reset for a
+frame that is never freed; share.lean assumes no wrap. What bounds
+them is the number of calls ever made, not the mappings standing:
+2^64 shares is out of any machine's reach (arch/x86_64/INVARIANTS.md,
+"vm/space.c"). The mappings standing at once are bounded far lower,
+by the frames for the page tables that hold their entries.
+What is proved of it and what is trusted. Proved, the same programs
+with a new caller: the count (share.lean: count_refs, held_live,
+freed_alone, sole_sound, free_equal, of frame_share, frame_drop and
+frame_sole whoever calls them, the caller of frame_share a holder,
+which the kernel is of the zero frame); the entry store of each zero
+page (space.lean's space_map, emitted, whose test maps with
+SPACE_PROT_COW, and space_prot.lean's encoding: copy-on-write is
+read-only to the walker); and, of the model the fault, the fork's
+share and the unmap will be printed from (cow_thm.lean and
+cow_tlb.lean, below; nothing is emitted from it, so of space.c these
+are read), the statements that speak of any entry whose frame has
+more than one reference, which a zero page's is: fault_private (the
+first write ends with the entry writable on a frame nothing else
+refers to), count_mappings, writable_single (the zero frame, never
+sole, is mapped writable nowhere), mapped_live (it is not freed
+while mapped), fault_clean and unmap_clean (no CPU remembers the
+zero page's translation when the fresh frame is stored or the
+reference dropped). In that model the kernel's reference is a
+mapping no step removes (the test maps a frame, shares it to a box
+and maps the box elsewhere, any number of times); that the kernel's
+is a variable and not an entry, and that space_map_zero's share by
+a holder outside any entry keeps the count's equation, is read.
+Trusted (arch/x86_64/INVARIANTS.md, "vm/space.c", "proc/exec.c",
+"hal/user.c"; proc/INVARIANTS.md for sys.c): space_zero_frame and
+its never-written, never-dropped frame; unmap_shared_run, whose run
+of more than one entry no model has; the fault's third answer and
+the reserve; user_fault's SIGKILL; and proc/sys.c's choice of ranges
+and its order (tables, then the zero frame, then the unmap, then the
+map, under the group's mm lock, so nothing fails between the last
+two). proc/exec_load.lean is untouched: exec_zero_page is the
+primitive it was, its C now one call of space_map_zero.
+Bounds. A fault is one section of the space's lock (adaptive:
+preemption and interrupts on), as it was for a fork's page: a look
+of at most four entries, a frame_alloc, a page copied, and for the
+copy the clear, the fence, one cross-call to the space's set and a
+store; no mm lock, nothing masked. A mapping call holds the group's
+mm lock for a count of its pages (a frame_share and a section of
+one store each; before m5 a frame_alloc and a page zeroed each), a
+call that unmaps for a run of at most SPACE_RUN_MAX pages a section
+and a cross-call, sole or shared; MADV_DONTNEED passes a zero page
+with a lookup and unmaps the rest in such runs. Nothing masked grows
+with a range: INTR_OFF_MAX is as it was.
+
 What is not mended (PLAN.md, m1). A lookup (space_lookup) reaches its
 entry through mmu_upte, which makes the missing tables, so a lookup
 over a range never mapped (this function's, mprotect's, madvise's,

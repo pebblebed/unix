@@ -167,31 +167,10 @@ uint64_t exec_read_phdrs(struct vnode *img, struct elf64_phdr *ph, uint64_t phof
     return image_read(img, phoff, ph, phnum * sizeof *ph);
 }
 
-/* The zero frame: one frame of zeros, made by the first exec that
- * needs it and never written or freed. The kernel holds a reference
- * of its own that it never drops, so no mapping of it is ever sole
- * (frame_sole): a write fault on a copy-on-write mapping of it copies
- * (vm/space.c, space_fault), mprotect asking it writable makes it
- * copy-on-write (space_protect_user), and the unmap and the destroy
- * drop a reference (frame_drop) that is never the last. Nothing in
- * this file writes it after the memset that precedes its
- * publication: exec_page_frame does not return it. */
-static struct frame *zero_frame;
-
-static struct frame *exec_zero_frame(void)
-{
-    struct frame *z = __atomic_load_n(&zero_frame, __ATOMIC_ACQUIRE);
-    if (z != FRAME_NONE)
-        return z;
-    struct frame *f = frame_alloc(FRAME_OWNER_USER);
-    if (f == FRAME_NONE)
-        return FRAME_NONE;
-    memset(frame_virt(f), 0, FRAME_SIZE);
-    if (__atomic_compare_exchange_n(&zero_frame, &z, f, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-        return f;
-    frame_free(f);                                   /* another exec made it first: never shared */
-    return z;
-}
+/* The zero frame is vm's (vm/space.h, space_zero_frame): one frame
+ * of zeros no mapping of which is ever sole, shared with private
+ * anonymous memory since PLAN.md's m5. Nothing in this file writes
+ * it: exec_page_frame does not return it. */
 
 /* The frame of the image's own mapped at page va of L->S with prot:
  * made and mapped if absent, given prot if it had another; NULL if
@@ -205,7 +184,7 @@ struct frame *exec_page_frame(struct load *L, uint64_t va, uint64_t prot)
 {
     uint64_t have;
     struct frame *f = space_lookup(L->S, va, &have);
-    if (f != FRAME_NONE && f == __atomic_load_n(&zero_frame, __ATOMIC_ACQUIRE)) {
+    if (f != FRAME_NONE && f == space_zero_frame_made()) {
         space_unmap_pages(L->S, va, 1);              /* this mapping's reference to the zero frame */
         f = FRAME_NONE;
     }
@@ -234,7 +213,7 @@ struct frame *exec_page_frame(struct load *L, uint64_t va, uint64_t prot)
  * earlier one's contents. */
 uint64_t exec_zero_page(struct load *L, uint64_t va, uint64_t prot)
 {
-    struct frame *z = exec_zero_frame();
+    struct frame *z = space_zero_frame();
     if (z == FRAME_NONE)
         return 0;
     uint64_t have;
@@ -252,8 +231,7 @@ uint64_t exec_zero_page(struct load *L, uint64_t va, uint64_t prot)
     }
     if (L->zero_pages >= EXEC_ZERO_MAX_PAGES || !space_reserve(L->S, va, 1))
         return 0;                                    /* no frame for the page's tables: as no zero frame */
-    frame_share(z);                                  /* this mapping's reference */
-    space_map(L->S, va, z, prot == SPACE_PROT_W ? SPACE_PROT_COW : prot);
+    space_map_zero(L->S, va, 1, prot);               /* true: the zero frame is made */
     L->zero_pages++;
     return 1;
 }

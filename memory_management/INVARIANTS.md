@@ -29,7 +29,9 @@ FRAME_OWNER_BOOT (held by the boot allocator for the instant before it
 frees the frame), FRAME_OWNER_SLAB (carved into objects by the slab),
 FRAME_OWNER_TEST, FRAME_OWNER_PT (a page table of the kernel virtual
 area, arch/x86_64/hal/mmu.c), FRAME_OWNER_USER (a page of a user
-half: an image's, a stack's, a fork's copy; proc/), FRAME_OWNER_EXEC
+half: an image's, a stack's, a fork's copy, an anonymous page once
+written; proc/), FRAME_OWNER_ZERO (the one zero frame, the kernel's,
+which every zero page maps: vm/space.c; PLAN.md, m5), FRAME_OWNER_EXEC
 (a thread's exec buffer, threads/thread_alloc.c), FRAME_OWNER_FPU (a
 thread's floating-point save area, threads/thread_alloc.c),
 FRAME_OWNER_KSTACK (a page of a kernel stack, vm/kstack.c),
