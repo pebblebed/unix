@@ -1422,7 +1422,8 @@ at NULL, files/vnode.lean's mountS; every vnode's mnt is M:
 files/initramfs.c's node_new). No new C. Check: `make -C files
 check`.
 (g6, larger model: a new naming function and new arms of the pc
-table; taken, 2026-11-16) The walk to the parent. vfs_lookup_parent has no caller today
+table; taken, 2026-11-16; done, 2026-11-16, below) The walk to the
+parent. vfs_lookup_parent has no caller today
 and stays (the owner, 2026-11-12: a writable filesystem is in the
 MVP, and create, remove and rename are its callers); want_last = 0
 is the one hypothesis of walk_arrives that excludes code in the
@@ -1469,6 +1470,232 @@ is a link (the reference kernel's open with O_CREAT follows a
 dangling one and creates its target, which is not one call of this
 walk). The table of the reference kernel's answers is below, with
 the proof, when it lands.
+g6 (the walk's) DONE, 2026-11-16 (commits below). ParentArrives and
+ParentArrivesTab are theorems: files/parent_inv.lean, parent_arrives
+and parent_arrives_tab; no sorry, no axiom (propext, Quot.sound,
+Classical.choice). No emitted C changed (`git diff` over the emitted
+.c files empty, every "matches" line as before); files/walk.lean's
+program changed in two instructions' conditions, said first to the
+coordinating session and agreed (below, THE MODEL'S DRIFT).
+THE THEOREM, in plain words. As THE STATEMENT above says it, now
+proved: of files/walk.lean's program, one walk a CPU, any
+interleaving, beside an environment that changes the mount records'
+words at will, for a CPU whose walk began with want_last zero: when
+the walk has ended, in every world that satisfies Boot and agrees
+with the table at each of the walk's readings, r is the error
+ParentOf names there, or r is 0, w is the directory ParentOf names,
+the word nmout points at holds an address at which the path's text
+from its last component on stands (in the memory no CPU writes), and
+the word nlout points at holds that component's length.
+parent_arrives_tab is the corollary for a run with no step of the
+environment, word for word in walk_arrives_tab's form.
+HYPOTHESES. walk_arrives_mounts's (IsRunE; Hist of the covered
+words; the table a list as the run begins; the CPU at the walk's
+top; the path's and the links' texts strings; each CPU's walk state
+its own; the tree a tree; Boot of the world; the world agrees with
+the table at each reading's instants; the walk has ended at T), with
+want_last zero for not zero, and two more: nmout is not NULL
+(vnode.c's path_component stores through it unasked where the path
+has a component, and vfs_lookup_parent passes its caller's pointer);
+no other CPU's nmout or nlout is this CPU's (locals of each caller).
+THE RULE, and the reference kernel. ParentOf (files/naming.lean) is
+filename_parentat as fs/namei.c has it: link_path_walk over all but
+the last component, each followed where it is a link, each a
+directory; the last component not looked up. test/parent (t_parent.c,
+run.sh; not in the gate) asks the reference kernel (6.12) 40 paths
+under eight calls on a tmpfs, the tree d/ (with d/f a file and d/e
+an empty directory), f, ld -> d, lf -> f, dang -> nothing, lds ->
+"d/", loop -> loop, the cwd its parent; creat is open with O_CREAT,
+excl with O_CREAT|O_EXCL, ren-fr is rename(path, "x"), ren-tf
+rename("f", path), ren-td rename("d/e", path) (for "/" and "//" the
+other name is on the root's filesystem). E is dropped from the
+errors' names, 2LONG is ENAMETOOLONG, NEMPTY ENOTEMPTY; 0* made the
+link's target:
+path         mkdir  unlink rmdir  creat  excl   ren-fr ren-tf ren-td
+""           NOENT  NOENT  NOENT  NOENT  NOENT  NOENT  NOENT  NOENT
+"/"          EXIST  ISDIR  BUSY   ISDIR  EXIST  BUSY   BUSY   BUSY
+"//"         EXIST  ISDIR  BUSY   ISDIR  EXIST  BUSY   BUSY   BUSY
+"."          EXIST  ISDIR  INVAL  ISDIR  EXIST  BUSY   BUSY   BUSY
+".."         EXIST  ISDIR  NEMPTY ISDIR  EXIST  BUSY   BUSY   BUSY
+"d/."        EXIST  ISDIR  INVAL  ISDIR  EXIST  BUSY   BUSY   BUSY
+"d/.."       EXIST  ISDIR  NEMPTY ISDIR  EXIST  BUSY   BUSY   BUSY
+"./"         EXIST  ISDIR  INVAL  ISDIR  EXIST  BUSY   BUSY   BUSY
+"new"        0      NOENT  NOENT  0      0      NOENT  0      0
+"new/"       0      NOENT  NOENT  ISDIR  ISDIR  NOENT  NOTDIR 0
+"new//"      0      NOENT  NOENT  ISDIR  ISDIR  NOENT  NOTDIR 0
+"d/new"      0      NOENT  NOENT  0      0      NOENT  0      0
+"d/new/"     0      NOENT  NOENT  ISDIR  ISDIR  NOENT  NOTDIR 0
+"f"          EXIST  0      NOTDIR 0      EXIST  0      0      NOTDIR
+"f/"         EXIST  NOTDIR NOTDIR ISDIR  ISDIR  NOTDIR NOTDIR NOTDIR
+"d"          EXIST  ISDIR  NEMPTY ISDIR  EXIST  0      ISDIR  NEMPTY
+"d/"         EXIST  ISDIR  NEMPTY ISDIR  ISDIR  0      NOTDIR NEMPTY
+"d/e"        EXIST  ISDIR  0      ISDIR  EXIST  0      ISDIR  0
+"d/e/"       EXIST  ISDIR  0      ISDIR  ISDIR  0      NOTDIR 0
+"d/f/"       EXIST  NOTDIR NOTDIR ISDIR  ISDIR  NOTDIR NOTDIR NOTDIR
+"f/new"      NOTDIR NOTDIR NOTDIR NOTDIR NOTDIR NOTDIR NOTDIR NOTDIR
+"nx/new"     NOENT  NOENT  NOENT  NOENT  NOENT  NOENT  NOENT  NOENT
+"ld"         EXIST  0      NOTDIR ISDIR  EXIST  0      0      NOTDIR
+"ld/"        EXIST  NOTDIR NOTDIR ISDIR  ISDIR  NOTDIR NOTDIR NOTDIR
+"ld/new"     0      NOENT  NOENT  0      0      NOENT  0      0
+"ld/new/"    0      NOENT  NOENT  ISDIR  ISDIR  NOENT  NOTDIR 0
+"lf"         EXIST  0      NOTDIR 0      EXIST  0      0      NOTDIR
+"lf/"        EXIST  NOTDIR NOTDIR ISDIR  ISDIR  NOTDIR NOTDIR NOTDIR
+"lf/new"     NOTDIR NOTDIR NOTDIR NOTDIR NOTDIR NOTDIR NOTDIR NOTDIR
+"dang"       EXIST  0      NOTDIR 0*     EXIST  0      0      NOTDIR
+"dang/"      EXIST  NOTDIR NOTDIR ISDIR  ISDIR  NOTDIR NOTDIR NOTDIR
+"dang/new"   NOENT  NOENT  NOENT  NOENT  NOENT  NOENT  NOENT  NOENT
+"lds"        EXIST  0      NOTDIR ISDIR  EXIST  0      0      NOTDIR
+"lds/new"    0      NOENT  NOENT  0      0      NOENT  0      0
+"loop"       EXIST  0      NOTDIR LOOP   EXIST  0      0      NOTDIR
+"loop/"      EXIST  NOTDIR NOTDIR ISDIR  ISDIR  NOTDIR NOTDIR NOTDIR
+"loop/new"   LOOP   LOOP   LOOP   LOOP   LOOP   LOOP   LOOP   LOOP
+"<256>"      2LONG  2LONG  2LONG  2LONG  2LONG  2LONG  2LONG  2LONG
+"d/<256>"    2LONG  2LONG  2LONG  2LONG  2LONG  2LONG  2LONG  2LONG
+"f/<256>"    NOTDIR NOTDIR NOTDIR NOTDIR NOTDIR NOTDIR NOTDIR NOTDIR
+Read against the rule: every answer is the rule's parent (or the
+rule's error: the rows f/new, nx/new, lf/new, dang/new, loop/new,
+f/<256>) and then the call's own decision on the name the walk hands
+out. What the walk itself must do, it does as the reference kernel:
+a link in the middle followed (ld/new, lds/new: the slash at the
+end of lds's target asks nothing), a dangling one ENOENT, a loop
+ELOOP, a file in the middle ENOTDIR, a last name of 256 bytes
+ENAMETOOLONG in a directory and ENOTDIR under a file. What is the
+caller's, since the walk answers 0 with the name: (1) no component
+(""  is ENOENT on the reference kernel before any walk; "/" is
+EEXIST, EISDIR or EBUSY by the call): the walk hands out a name of
+length 0. (2) "." and ".." as the last component (EEXIST, EISDIR,
+EINVAL, ENOTEMPTY, EBUSY by the call): handed out as names. (3)
+slashes after the last component: a directory may be made or removed
+through them (new/, d/e/), a file may not be named so (f/ is ENOTDIR
+for unlink, EISDIR for open with O_CREAT), and a link before them is
+not followed by mkdir, unlink, rmdir or rename (ld/ is EEXIST and
+ENOTDIR: the link, which is no directory): the caller sees the slash
+at (*name)[*namelen]. (4) a last component that is a link is the
+link itself for mkdir (EEXIST, dangling or not), unlink (the link is
+removed), rmdir (ENOTDIR) and rename (the link is renamed, or
+replaced); open with O_CREAT alone follows it (creat on dang made
+the target, on loop is ELOOP, on ld is EISDIR), which is open's own
+walk on the reference kernel and here is not one call of this walk:
+a creator that opens must look the name up and follow.
+THE MODEL'S DRIFT, the finding (said to the coordinating session
+before the statement was written; the mend agreed). vnode.c calls
+path_component(&ws, cur, walk_last(wf, want_last), name, namelen):
+the third argument is want_last or a frame open. files/walk.lean's
+transcription gave the call path.lean's body, which reads the local
+want_last; so on a walk with want_last zero the model handed the
+name out from inside a link's text and did not step the text's last
+component, which the C does not do, and no theorem of the C's walk
+to the parent was true of it. Mended: the body the call is given is
+path.lean's with walk_last's value where its text reads its
+parameter (files/walk_last.lean, wlS: the conditions of pcs 39 and
+65 read want_last == 0 && wfd == 0; no pc moves, no instruction is
+added). For X16: progL's instructions 39 and 65, in their condition
+only. How the printed text could be the same while the model
+differed: same_text compares what the printer prints, and a call
+prints as its text, a string ("wk = path_component(&ws, cur,
+walk_last(wf, want_last), name, namelen)"), whatever body the model
+gives it; the body is chosen by relink from the text's first words
+and is not printed; and a model's call binds no arguments (the body
+shares its caller's locals), so the text's argument list is read by
+nobody. An argument that is not the callee's parameter under the
+same name is therefore a place where relink must bind by hand, and
+nothing checked that it had. Can the same gap be elsewhere in
+walk.lean: every call of the walk was read again for it
+(files/walk_inv.lean, walk_calls, whose comment has the list with
+each call's binding): vfs_step's ws.comp and ws.len and
+mount_covering's w were bound already (loads and an assignment
+before the body, as the header said), walk_push's w->link was (the
+load of `path`), path_component's name and namelen are its nmout
+and nlout under which the program has them from the start; every
+other argument is the callee's parameter by the same name; the one
+unbound expression was walk_last. The check: walk_calls is a
+decided theorem that the walk's calls are exactly that list, so a
+call whose text changes, an argument among it, fails the build
+until its binding is read again. It is a tripwire and a reading,
+not a proof that the bindings are right. What would be one, and is
+cut here as a named item and not done: (g6b, smaller model) a
+differential run of files/walk.lean's program against vnode.c on
+the walk's test paths, want_last zero among them (an interpreter of
+progL over the judge's image beside the kernel's answers), or the
+printer made to print a call's arguments from terms the model
+binds, so that the text and the binding are one thing.
+HOW. One invariant for both walks. files/naming.lean: walkZ, walkL
+with one more arm (with `par` and no frame open, a component that is
+its text's last is not stepped: the answer is where the walk stands,
+if a directory, and the text from there on), walkZ_false (without
+`par` it is walkL), and parent_names and parent_tail by walkL_resolve's
+induction (the rules' f and d both true throughout, so no Fq and Dq).
+files/walk_j.lean: Kc has `par` and `tl`; the turn's fact is of
+walkZ; Fx has par exactly when want_last is zero; K80's arms and Ek
+have the end a walk to the parent makes at the path's last component
+(Tm) and S0c that a stepped component is not it (Rn). The table of
+predicates by pc is unchanged. files/walk_facts.lean: the lemmas
+that unfold the walk (a_long to a_push, pop_head, fin_ans, k80_end
+to k80_step, ep1_dec) restated over walkZ. files/walk_own.lean:
+generated again by
+walk_regen.py (one line of its template: hA's statement); all 290
+steps as they were, no tactic of walk_custom.py changed.
+files/walk_inv.lean: exit_component has the new arms (comp_exit is
+its first half, shared with parent_inv.lean); walk_arrives and
+walk_arrives_names are as they were, statement and all.
+files/walk_env.lean and walk_inst.lean: inv_envZ and sees_mounts
+take either walk; inv_env, walk_arrives_env, walk_arrives_mounts and
+walk_arrives_tab_of_env are as they were, each now three lines over
+them. files/walk_last.lean (new): path_run.lean's component_run
+carried to the mended body by a step-for-step check (wm, stepW,
+compW_ok), not proved again. files/parent_inv.lean (new): the two
+words. path_component's footprint (walk_inv.lean's F) counts nmout
+and nlout as written and never read, so the old invariant says
+nothing of them; CInv says: in path_component the two words in
+memory are the two words of the function's run alone from its entry
+(a quiet instruction keeps a word equal in two memories that had it
+equal); at its return compSpec says what the run stored; from a
+return with PATH_END and no frame open, the only way on to r = 0
+(Done, by a decided table of where each instruction can go:
+flow_all), this CPU writes neither word again (out_pcs) and no
+other CPU's step does (step_out_g: each writes at its own nmout and
+nlout). What was stored is the turn's text, which parent_tail says
+is lastTail.
+ONE MODULE MOVED A THEOREM. same_text is files/walk_same.lean's now
+(it was walk_inv.lean's): it needs the printer's context, which is
+vnode_gen.lean's, a generator with a `main`, and with it in
+walk_inv.lean the root's Guarantees.lean, which imports another
+generator, could not import the walk's theorems at all (the first
+gate of this grain failed there). Its statement is as it was.
+STATEMENTS UNCHANGED (asked for): walk_names, walkT_le, walk_arrives,
+walk_arrives_names, walk_arrives_tab, walk_arrives_boot,
+walk_arrives_env, walk_arrives_mounts, walk_arrives_tab_of_env,
+rooted_inst, covering_inst: `git diff` shows none of their
+statements touched; X17's are of vnode.lean, not touched.
+THE ROWS. The root INVARIANTS.md has a fourteenth guarantee, Names
+(before Text), and Guarantees.lean its row (backed in part), citing
+walk_names, parent_names, walk_arrives_mounts and parent_arrives,
+each restated in full (ParentArrives written out). files/INVARIANTS.md
+has "The walk to the parent" and loses the walk to the parent from
+its Owed list; want_last not zero stays as the hypothesis of
+walk_arrives's own family and is no longer a limit of what is
+proved.
+BUILD TIMES (this container, four cores, LEAN_THREADS 2; lake's
+figures): naming 3.1 s, walk_last 1.3 s, walk 4.3 s, walk_text
+0.6 s, walk_j 1.0 s, walk_jp 7.1 s, walk_facts 3.4 s, walk_own 27 s
+(29 s before), walk_inv 7.0 s (5.7 s before), walk_same under 1 s,
+mtab_boot 0.8 s, walk_env 16 s (13 s), walk_inst 33 s (29 s), parent
+0.4 s, parent_inv 23 s to 33 s, Guarantees 1.5 s. The family from
+naming.lean to parent_inv.lean builds in about two and a half
+minutes. A clean make of the tree here was about ninety minutes.
+LEFT. (a) g6b, above. (b) The crossings as the kernel has them
+(u1b2's NOT PROVED (a)): unchanged by this, and walk.lean's program
+is free for that grain now. (c) The reference the walk holds on the
+directory it hands out is vnode_count's, of vnode.lean's program
+(both walks: that model does not read want_last); it is not joined
+to this theorem. (d) That the directory is still the name's parent
+when the caller acts is the caller's (the walk returns holding a
+reference and no lock). (e) vfs_lookup_parent itself is six
+hand-written lines of vfs.c. (f) Differential cases of the walk to
+the parent in the gate wait for a call that uses it (w2b's mkdir and
+unlink); test/parent is the reference kernel's side, by hand. (g)
+doc/tmpfs-survey.md and doc/fuse-survey.md say the parent walk's
+proof is g6's to come; not edited here (w2b's and u1's files).
 (g7, larger model: the count invariant's roles at new pcs; done,
 2026-11-15, by c22, whose paragraph has what landed)
 vfs_lookup and vfs_lookup_root's references. An operation of
