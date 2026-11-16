@@ -1005,6 +1005,8 @@ roots = [
   "files.vnode_w8",
   "files.vnode_path",
   "files.walk",
+  "files.walk_env",
+  "files.walk_inst",
   "files.walk_facts",
   "files.walk_inv",
   "files.walk_j",

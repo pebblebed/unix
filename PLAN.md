@@ -11131,6 +11131,110 @@ missed (the most retries in one, 36033), where a leak holds past
 any bound, and the end's check of /etc's count and of both
 instances has never failed.
 (u1b2, larger model; cut 2026-11-16 as what u1b left; taken, 2026-11-16)
+u1b2 DONE, 2026-11-16 (commit below): the walk's theorem over a run
+in which the mount table changes, u1b's LEFT (a). No emitted C
+changed; no step of files/walk_own.lean proved again.
+THE THEOREM, in plain words (files/walk_inst.lean,
+walk_arrives_mounts). Take files/walk.lean's program, a walk a CPU,
+in any interleaving, beside an environment that at any instant may
+change any record's two words, covered and root, in any way
+(EnvStep: a mount or an unmount on another CPU). The walk asks the
+table four kinds of question, each a reading: mount_rooted_at(dir)
+at its two calls, mount_covering(w), and the one word each crossing
+loads (the record's covered word going up, its root going down).
+Each reading has its instants: for a reader, an instant at which
+the CPU was in the reader, stayed in it until the return, and the
+table's answer was the one returned; for a crossing, the load's.
+Then: for every world (the tree and the links as memory has them;
+any answers to the two questions, any records' words) that
+satisfies naming.lean's Boot and agrees with the table as it was at
+each reading's instants, when the walk has ended its r and w are
+walkP's answer in that world, which walk_names says is what the
+path names there. This is u1b's "arrives where the path names in
+every world that agrees with the table at each of the walk's
+readings". Where the readings fit no world (u1b's mixture: A's
+directory a answered bare, then covered), nothing is promised.
+ITS PARTS. (1) files/walk_env.lean, walk_arrives_env: the same
+conclusion for every Boot world that answers each question as the
+walk was answered; no hypothesis on the environment at all, and no
+list. (2) files/walk_inst.lean, rooted_inst and covering_inst: each
+reader's answer is the table's at one instant of its call.
+covering_inst is u1b's covering_none and scan_some given their
+place in the walk: the scan's loads, in the list's order, carried
+by an invariant of the reader's eleven instructions (Key: at an
+instant since the call nothing covered v, or what covers v now is
+none of the records read), with mtabd_lin's Hist.between and
+Hist.uq. (3) Their sum is the theorem. (4)
+walk_arrives_tab_of_env: files/mtab_boot.lean's walk_arrives_tab,
+word for word, derived from it: a run of the program alone is a
+run with no step of the environment.
+HYPOTHESES of walk_arrives_mounts. The run is IsRunE (a step of
+some CPU or of the environment at each instant). The records'
+covered words through the run are files/mtabd_lin.lean's Hist (at
+most one record covers a vnode; a step changes at most one covered
+word, from NULL or to NULL): what run_hist proves of
+files/mtabd.lean's program. The table is a list (Chain) as the run
+begins; its links and a vnode's mnt are not the environment's. The
+rest are walk_arrives's own, of the first state: the CPU at the
+walk's top, want_last not zero, the path's text and the links'
+texts strings, each CPU's walk state its own, the tree a tree.
+Boot is asked of the world, not of memory. The walk has ended at T
+(pc 464).
+HOW, and what it cost. walk_own.lean's steps are over an Env whose
+ra and cv are any functions; only walk_inv.lean's ends of the two
+readers tied them to memory (Tab). So: memory with the world's
+records in place of its own (sub) is a memory whose records never
+change, walk_inv's RO holds of it at every instant, and a step of
+the walking CPU that loads no record's word is the same step over
+it (step_sub; the six pcs that load one are a decided table). At
+the two crossings' loads it is the same step because the world
+sees the reading. Inside the two readers nothing is claimed of
+what was read, only the frame (Win, a decided check of their
+instructions); the return is Jp again because the world sees the
+answer. Another CPU's step and the environment's change nothing
+the invariant reads (Out). walk_inv.lean changed in one place: Tab
+is split, its tree half is Tree, which is all exit_lookup needs
+(Tab extends Tree; inv_step, walk_arrives and their statements are
+as they were, and every other name is unchanged). For the
+mutation report (X16): the program is untouched, and
+walk_inv.lean's names are as they were but that Tab's tree and lk
+are Tree's, reached through Tab as before.
+BUILD TIMES (this container, four cores, LEAN_THREADS 2; lake's
+figures). Before: walk_own 29 s, walk_inv 5.7 s, mtab_boot 0.65 s,
+in a clean make of 91 minutes. After: walk_own not rebuilt,
+walk_inv 5.7 s, mtab_boot 0.73 s, walk_env 13 s, walk_inst 29 s;
+the gate's make after them 15 s. The two new files are 760 and 893
+lines, written by hand.
+NOT PROVED. (a) The crossings as the kernel has them. In
+files/walk.lean a crossing's body is one load of the record's
+word; the kernel's are mount_up and mount_down (files/mtabd.c),
+which take the lock, look at the record again and answer NULL when
+it is no longer the reader's, and vnode.c takes that NULL as no
+mount. This program's load reads the word whatever it holds, that
+of a record unmounted and used again included (u1b's finding on
+the second look); the theorem is true of it because the promise is
+in the worlds that see the reading, and it says less than the
+kernel's walk does. Joining the walk to mtabd.lean's two functions
+by their specifications (down_sees, up_sees as a crossing's
+reading at the release) is the next grain; walk.lean's program
+changes there, with its family's regeneration. (b) That
+files/mtabd.lean's steps are this environment. EnvStep is more
+than they do, and Hist is what run_hist proves of that program's
+runs, but the two programs are not composed: no theorem has a walk
+of walk.lean and a mount of mtabd.lean in one run. (c) That the
+walk ends, as before. (d) The count: that a walk holds what it
+crossed into (u1b's vnode_count is mtabd's). (e) x86-TSO: the
+walk's family has no TSO form (walk_arrives, walk_arrives_tab are
+of sequentially consistent runs), so none is added.
+FINDINGS. (1) The brief's "698-instruction program" is
+files/vnode.lean's; files/walk.lean's progL is 464 instructions.
+(2) No row of Guarantees.lean cites walk_arrives or
+walk_arrives_tab, so none was changed. (3) The answer need not be
+split by reader "run alone" (files/alone.lean): Alone compares the
+CPU with a run over one fixed memory, which a changing word has
+not got; the readers of the table are held by their frame instead
+and their answers by a history of the run.
+Commit: this section's.
 (u1c, larger model; from u1a's cut; taken, 2026-11-16)
 u1c DONE, 2026-11-16 (commits below). /dev/fuse and the kernel's
 side of a FUSE request, with no filesystem attached: the queue

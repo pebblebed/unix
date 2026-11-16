@@ -1138,6 +1138,36 @@ as it finds it. A walk during which no mount is made or unmade
 arrives where the path names in the table (walk_arrives_tab). And a
 walk that has crossed into a mount holds a vnode of it, so the mount
 is not unmounted under it (EBUSY).
+Guarantees, of files/walk.lean's program beside an environment that
+changes the records' two words at will, at any instant (EnvStep;
+files/walk_env.lean, files/walk_inst.lean), one walk a CPU, any
+interleaving: walk_arrives_env, for every world (the tree and the
+links' texts as memory has them; any answers to the two questions
+and any records' words) that satisfies Boot and answers each of the
+walk's questions as the walk was answered (the two calls of
+mount_rooted_at, mount_covering, and the record's word each
+crossing loads), a walk that has ended has walkP's answer in that
+world; rooted_inst and covering_inst, each reader's answer is the
+table's at an instant at which the CPU was in the reader and stayed
+in it until the return (mount_covering's when the covered words
+through the run are mtabd_lin's Hist, the table is a list and the
+argument is not NULL, which the walk's invariant gives); and their
+sum, walk_arrives_mounts: the walk arrives where the path names
+(walk_names) in every world that satisfies Boot and agrees with the
+table at each of the walk's readings, at the reading's instants.
+Where the readings fit no world (the mixture above: the two answers
+for A's a), nothing is promised. walk_arrives_tab_of_env is
+walk_arrives_tab again, as the case of a run with no step of the
+environment. Relies on, not proved: the crossings' bodies in
+files/walk.lean are one load each (the record's word, whatever it
+holds then, that of a record unmounted and used again included),
+where the kernel's are mount_up and mount_down, which look at the
+record again under the lock and answer NULL when it is not the
+reader's any more; files/mtabd.lean's steps as that environment,
+with Hist (run_hist proves Hist of that program's runs; the two
+programs are not one program in any theorem); that the walk ends.
+No x86-TSO form: the walk's family has none (walk_arrives and
+walk_arrives_tab are of the model's sequentially consistent runs).
 Guarantees, of files/mtabd.lean's program (the four functions under
 the lock's specification, and a test that crosses, mounts and
 unmounts with any record and any vnode), on any number of CPUs, in
@@ -1160,7 +1190,9 @@ mount or its unmount, so with no mount or unmount in progress every
 claimed record is published: a refused mount's record has been
 freed. boot_tab, walk_arrives_tab and tab_boot are
 files/mtab_boot.lean's; mcov_step, covering_none and scan_some
-files/mtabd_lin.lean's.
+files/mtabd_lin.lean's; walk_arrives_env files/walk_env.lean's;
+rooted_inst, covering_inst, walk_arrives_mounts and
+walk_arrives_tab_of_env files/walk_inst.lean's.
 Relies on (files/vfs.c and the filesystems, trusted): the pool and
 its linking at boot, before any other CPU reads the list;
 mount_alloc's claim a compare-and-swap of the record's state, and
@@ -1313,7 +1345,8 @@ the table a list and each directory's children a list, and the
 records' words, which no CPU writes during the walk: the theorem is
 of a walk during which the table does not change, and what a walk
 that races a mount or an unmount is promised is "The mount table
-after boot", below; the path's text a
+after boot", below (walk_arrives_mounts, the theorem of a run in
+which the records' words change); the path's text a
 NUL-terminated string in memory no CPU writes (Str.of_nul,
 walk_text.lean: a buffer with a NUL in it holds one, so this is that
 the caller's buffer has a NUL, which its copy-in leaves); each

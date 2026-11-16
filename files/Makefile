@@ -200,8 +200,9 @@ $(KGEN): pack.lean pack_gen.lean $(MODEL) $(ROOT)/model/Seq.lean
 pack.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@
 
-$(MTGEN): mtab.lean mtab_gen.lean mtab_boot.lean mtabd.lean mtabd_inv.lean $(PLEAN) $(MODEL) $(ROOT)/model/Seq.lean
-	cd $(ROOT) && $(LAKE) build mtab_gen files.mtab_boot
+$(MTGEN): mtab.lean mtab_gen.lean mtab_boot.lean mtabd.lean mtabd_inv.lean mtabd_step.lean mtabd_thm.lean \
+          mtabd_lin.lean walk_env.lean walk_inst.lean $(PLEAN) $(MODEL) $(ROOT)/model/Seq.lean
+	cd $(ROOT) && $(LAKE) build mtab_gen files.mtab_boot files.walk_env files.walk_inst
 
 mtab.c: $(MTGEN)
 	$(MTGEN) > $@.tmp && mv $@.tmp $@

@@ -1394,7 +1394,23 @@ Map of the source tree:
                          rules over the judge's image against the
                          reference kernel's lines; alone.lean a
                          function proved as run alone, carried to a
-                         CPU that runs it among others
+                         CPU that runs it among others;
+                         walk_env.lean (proof-only) the same walk
+                         beside mounts and unmounts (an environment
+                         that changes the records' words): it
+                         arrives where the path names in every
+                         world that answers its questions of the
+                         table as it was answered
+                         (walk_arrives_env), by walk_own.lean's
+                         steps over memory with the world's
+                         records; walk_inst.lean (proof-only) each
+                         answer is the table's at one instant of
+                         its call (rooted_inst, covering_inst), so
+                         the walk arrives where the path names in
+                         every world that agrees with the table at
+                         each of its readings (walk_arrives_mounts),
+                         and walk_arrives_tab again as the case of
+                         no change (walk_arrives_tab_of_env)
       path.c             generated
       pack.lean          where the core writes kernel memory at an
                          offset it computes: dirent_pack (a directory

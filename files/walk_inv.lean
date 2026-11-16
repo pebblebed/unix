@@ -361,16 +361,21 @@ theorem exit_component {s : Sys n} {k : Fin n} {G : Gh} {g1 : Store} {c1 : Cpu} 
   · rw [hg']; simp [Store.set_def]
   · rw [hg']; simp only [Store.set_def, and_self, ite_true]; exact s3
 
+/-- The tree as the walk's `lk` sees it: each directory's children a
+list (`kids`), and `lk` files/ifs.lean's function of them. -/
+structure Tree (E : Env) (kids : Nat → List Nat) : Prop where
+  tree : ∀ d, Ifs.Sib E.g0 (E.g0 "ichild" d) (kids d)
+  lk : ∀ d nm, E.lk d nm = Ifs.lkOf E.g0 (kids d) d nm
+
 /-- The mount table and the tree as the walk's `ra`, `cv` and `lk` see
 them: the table a list, each directory's children a list (`kids`),
 and the three are files/mtab.lean's and files/ifs.lean's functions of
-them. -/
-structure Tab (E : Env) (L : List Nat) (kids : Nat → List Nat) : Prop where
+them. The tree's half is `Tree`, which is all the lookup's end needs
+(files/walk_env.lean has the table's half from the run instead). -/
+structure Tab (E : Env) (L : List Nat) (kids : Nat → List Nat) : Prop extends Tree E kids where
   chain : Chain E.g0 (E.g0 "mounts" 0) L
   ra : ∀ d, E.ra d = raOf E.g0 d
   cv : ∀ w, E.cv w = cvOf E.g0 L w
-  tree : ∀ d, Ifs.Sib E.g0 (E.g0 "ichild" d) (kids d)
-  lk : ∀ d nm, E.lk d nm = Ifs.lkOf E.g0 (kids d) d nm
 
 theorem sib_congr {g g' : Store} (h : g' "inext" = g "inext") :
     ∀ {m : Nat} {L : List Nat}, Ifs.Sib g m L → Ifs.Sib g' m L
@@ -472,7 +477,7 @@ theorem exit_covering {L : List Nat} {kids : Nat → List Nat} (hT : Tab E L kid
   · rw [fw]; exact l183_found hL183 hw
   · rw [hm, fw, hv, hT.cv]; simp only [cvOf]; exact cvFind_congr hro.2.2.1 _ L
 
-theorem exit_lookup {L : List Nat} {kids : Nat → List Nat} (hT : Tab E L kids) {s : Sys n} {k : Fin n}
+theorem exit_lookup {kids : Nat → List Nat} (hT : Tree E kids) {s : Sys n} {k : Fin n}
     {G : Gh} {g1 : Store} {c1 : Cpu} {m : Nat} (hal : Alone Ifs.ifsL 250 F s k g1 c1 m) (hpc0 : c1.pc = 0)
     (hro : RO E g1)
     (hJ : Jp E K G 250 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
@@ -565,7 +570,7 @@ theorem inv_step (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
     have c301 : ∀ {X : Prop}, (In E K 301 coveringL (step progL s i v) i ∨ X) →
         (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
       fun h' f => h'.elim (fun a => .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl a)))))))) f
-    have r250 := fun hin => fin e_ifs q_ifs j_ifs hin (exit_lookup hT)
+    have r250 := fun hin => fin e_ifs q_ifs j_ifs hin (exit_lookup hT.toTree)
     have c250 : ∀ {X : Prop}, (In E K 250 Ifs.ifsL (step progL s i v) i ∨ X) →
         (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
       fun h' f => h'.elim (fun a => .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr a)))))))) f
@@ -654,7 +659,7 @@ theorem walk_arrives (kids : Nat → List Nat) (tab : List Nat) (lt : Nat → Li
   let K : Kc := ⟨(s0.cpu k).l "root", (s0.cpu k).l "start", (s0.cpu k).l "path", (s0.cpu k).l "ws", text,
     decide ((s0.cpu k).l "follow" ≠ 0),
     walkP E.W ((s0.cpu k).l "root") ((s0.cpu k).l "start") (decide ((s0.cpu k).l "follow" ≠ 0)) text⟩
-  have hT : Tab E tab kids := ⟨htab, fun _ => rfl, fun _ => rfl, htree, fun _ _ => rfl⟩
+  have hT : Tab E tab kids := ⟨⟨htree, fun _ _ => rfl⟩, htab, fun _ => rfl, fun _ => rfl⟩
   have hW : Lnk E := ⟨hl0, hlt⟩
   have hinv : Inv E K k s := by
     clear hend
