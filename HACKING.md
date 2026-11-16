@@ -1917,6 +1917,14 @@ Landing.
   No pull requests.
 - Before every push, `git pull --rebase origin main`, and the gate
   again if the rebase brought changes under your modules.
+- A session's checkout can be a shallow clone some commits behind:
+  `git status` then says "ahead 50, behind 50" of origin/main with a
+  clean tree, and the files a brief names are missing. Nothing has
+  diverged: `git fetch --unshallow origin main`, see that HEAD is an
+  ancestor (`git merge-base --is-ancestor HEAD origin/main`), and
+  fast-forward. Do it before the first `make`: renaming or adding
+  modules under a running `make` fails that run (lake has read the
+  roots), and the hour is spent again.
 - The gate: `make` with no warning and every "X.c matches X.lean"
   line; `test/boot/run.sh build/kernel.bin` ending in PASS, run
   alone; and, where emitted or trusted C changed,
@@ -2654,10 +2662,38 @@ Lean
   old statement under its name, emitted no longer and in no program,
   and give the new one a new name, so the family builds and its
   theorems say what they said (files/vnode.lean's `walkS`, kept for
-  files/walk.lean's family when `vfs_walk` became `walkLS`). Say in
+  files/walk.lean's family when `vfs_walk` became `walkLS`, and
+  removed with that family's restating, PLAN.md's F4e). Say in
   the statement's docstring, in the directory's INVARIANTS.md and in
   PLAN.md that the theorems are of a text the C no longer has, and
   what is owed.
+- A body given to a call shares its caller's locals. The model
+  inlines a call's body into one name space, where the C's two
+  functions each have their own: files/ifs.lean's lookup has a local
+  `nl` (a name's length) and vnode.lean's walk a local `nl` (its
+  count of links), and files/walk.lean's program, which gives the
+  lookup its body inside the walk, had the count overwritten by
+  every lookup until the call saved it (`nl0`) and put it back.
+  Nothing fails to compile: the program is only wrong. Before giving
+  a body to a call, list the locals the body assigns against the
+  locals live across the call (the same grep as above).
+- A function defined by well-founded recursion (files/naming.lean's
+  `walkL`, on the count of links left and the bytes left) does not
+  unfold by `rw [walkL]`: use `rw [walkL.eq_def]`, which rewrites
+  the one instance. And do not state its unfolding as one lemma with
+  a `match` on the right: the lemma's `match` is another matcher
+  than the definition's, the two sides print alike and no tactic
+  closes the goal. State one lemma a case, each with the case's
+  facts as hypotheses, proved by `rw [f.eq_def]; simp only [...]`
+  (files/walk_text.lean, `walkL_long` to `walkL_push`). A binder the
+  termination proof alone uses (`if hs : s = [] then`) is an unused
+  variable to the linter: write `if _ : s = [] then` and take the
+  fact back in `decreasing_by` with `by assumption`.
+- `progEqSource` prints a reference as `Ref.at "w" (.var "x")`
+  where the older listings have the structure written out. A closer
+  copied from an older family leaves `match (Ref.at ..).idx with`
+  in every goal that reads memory: add `Ref.at` and `Ref.scalar` to
+  its `simp` sets (files/walk_facts.lean's `wclose'`).
 - The joined count's family moves by files/vcount_regen.py when
   vnode.lean's program changes length (`a`, then `lake build
   files.vcount_inv`, then `c`); files/calls_vn_phi.py does the call

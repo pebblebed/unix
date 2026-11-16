@@ -1,114 +1,100 @@
 #!/usr/bin/env python3
 # Copyright 2026 Pebblebed Management Company, LLC.
-"""Writes files/walk_j.lean's table of predicates by pc (`Jp`) and
-files/walk_own.lean, the step of the walking CPU at each pc outside
-the readers, from the tables below. Run from the tree's root after
-changing a table: python3 files/walk_regen.py"""
+"""Writes, for the walk that follows symbolic links (PLAN.md, F4e):
+files/walk_j.lean's table of predicates by pc (`Jp`), between its two
+marks; files/walk_jp.lean, `Jp`'s arm at each pc as a lemma proved by
+`rfl`; and files/walk_own.lean, the step of the walking CPU at each
+pc outside the readers. The predicates by pc (RANGES), the readers'
+first pcs (ENTRIES) and the steps that need more than the default
+tactic (CUSTOM) are files/walk_custom.py's; the instructions and
+where each goes are read from files/walk.lean's `progL`. Run from
+the tree's root after changing either:
+    python3 files/walk_regen.py
+`python3 files/walk_regen.py listing` prints the program with its pcs
+(the form the tables are written against)."""
 import re, sys
 
-# The table is written by the walk's pcs as they were with the three
-# calls of the mount table's readers and the filesystem's lookup one
-# instruction each (159, 177, 200; 182); `phi` gives the pc with their
-# bodies in the program.
-def phi(p):
-    return p + (6 if p > 159 else 0) + (6 if p > 177 else 0) + (32 if p > 182 else 0) + (11 if p > 200 else 0)
+SRC = "files/walk.lean"
 
-# The pc at which mount_covering's body begins, after its argument is
-# loaded at phi(200).
-EXTRA = [(245, "L183 E K G l P C N En ∧ l \"w\" ≠ 0 ∧ l \"r\" = 0 ∧ l \"v\" = l \"w\"")]
 
-# pc ranges (inclusive) -> the predicate there, over E K G l P C N En.
-RANGES = [
-    (0, 1, "Fx K l"),
-    (2, 2, "Fx K l ∧ l \"cur\" = K.start"),
-    (18, 18, "B18 E K l P"),
-    (19, 29, "B19 E K l P"),
-    (30, 30, "B19 E K l P ∧ l \"cur\" = K.root"),
-    (31, 32, "H31 E K G l P"),
-    (80, 80, "K80 E K G l P C N En"),
-    (81, 81, "Fx K l ∧ l \"cur\" = G.cur ∧ K.A = .ok G.cur"),
-    (82, 82, "Fx K l ∧ l \"w\" = G.cur ∧ K.A = .ok G.cur"),
-    (83, 83, "Fx K l ∧ l \"w\" = G.cur ∧ K.A = .ok G.cur ∧ l \"r\" = 0"),
-    (85, 85, "K80 E K G l P C N En ∧ l \"wk\" ≠ 0"),
-    (86, 95, "Fx K l ∧ K.A = .error .toolong"),
-    (96, 96, "Fx K l ∧ K.A = .error .toolong ∧ l \"r\" = 36"),
-    (98, 98, "K80 E K G l P C N En ∧ l \"wk\" ≠ 0 ∧ l \"wk\" ≠ 1"),
-    (99, 108, "Fx K l ∧ K.A = .error .notdir"),
-    (109, 109, "Fx K l ∧ K.A = .error .notdir ∧ l \"r\" = 20"),
-    (111, 111, "Sc E K G l P C N En ∧ l \"cur\" = G.cur"),
-    (112, 112, "Sc E K G l P C N En ∧ l \"cur\" = G.cur ∧ l \"name\" = G.p"),
-    (113, 113, "Sn E K G l P C N En ∧ l \"cur\" = G.cur"),
-    (114, 114, "Sn E K G l P C N En ∧ l \"dir\" = G.cur"),
-    (140, 140, "Sn E K G l P C N En ∧ l \"dir\" = G.cur ∧ l \"sk\" = SK E K G"),
-    (141, 150, "Sc E K G l P C N En ∧ E.g0 \"isdir\" G.cur = 0"),
-    (151, 151, "Sc E K G l P C N En ∧ E.g0 \"isdir\" G.cur = 0 ∧ l \"r\" = 20"),
-    (153, 153, "Sn E K G l P C N En ∧ l \"dir\" = G.cur ∧ l \"sk\" = SK E K G ∧ l \"sk\" ≠ 0"),
-    (154, 154, "Sc E K G l P C N En ∧ l \"dir\" = G.cur ∧ ST E K G = .ok G.cur"),
-    (155, 155, "Sc E K G l P C N En ∧ l \"w\" = G.cur ∧ ST E K G = .ok G.cur"),
-    (156, 156, "Sc E K G l P C N En ∧ l \"w\" = G.cur ∧ ST E K G = .ok G.cur ∧ l \"r\" = 0"),
-    (158, 158, "Sn E K G l P C N En ∧ l \"dir\" = G.cur ∧ l \"sk\" = SK E K G ∧ l \"sk\" ≠ 0 ∧ l \"sk\" ≠ 1"),
-    (159, 159, "Uc E K G l P C N En ∧ l \"dir\" = G.cur"),
-    (160, 160, "Uc E K G l P C N En ∧ ((l \"dir\" = G.cur ∧ l \"m\" = E.ra G.cur) ∨ (l \"dir\" = Dd E G ∧ l \"m\" = 0))"),
-    (161, 161, "U161 E K G l P C N En"),
-    (162, 165, "U161 E K G l P C N En ∧ l \"x\" = E.g0 \"mcov\" (l \"m\")"),
-    (166, 166, "U161 E K G l P C N En ∧ l \"c\" = E.g0 \"mcov\" (l \"m\")"),
-    (167, 176, "U161 E K G l P C N En ∧ l \"c\" = E.g0 \"mcov\" (l \"m\") ∧ l \"c\" ≠ 0"),
-    (177, 177, "Uc E K G l P C N En ∧ l \"dir\" = Dd E G ∧ E.ra (Dd E G) = 0"),
-    (178, 178, "Uc E K G l P C N En ∧ l \"dir\" = Dd E G ∧ l \"m\" = 0"),
-    (179, 179, "U161 E K G l P C N En ∧ l \"c\" = E.g0 \"mcov\" (l \"m\") ∧ l \"c\" = 0"),
-    (180, 180, "Uc E K G l P C N En ∧ l \"dir\" = Dd E G ∧ l \"m\" = 0"),
-    (181, 181, "Uc E K G l P C N En ∧ l \"dir\" = Dd E G"),
-    (182, 182, "Lc E K G l P C N En ∧ l \"dir\" = Dd E G"),
-    (183, 183, "L183 E K G l P C N En"),
-    (184, 185, "L183 E K G l P C N En ∧ l \"w\" ≠ 0"),
-    (186, 186, "L183 E K G l P C N En ∧ l \"w\" ≠ 0 ∧ l \"r\" = 0"),
-    (187, 187, "L183 E K G l P C N En ∧ l \"w\" = 0"),
-    (188, 197, "L183 E K G l P C N En ∧ ((l \"w\" ≠ 0 ∧ l \"r\" = 0) ∨ (l \"w\" = 0 ∧ l \"r\" = 2))"),
-    (198, 198, "L183 E K G l P C N En ∧ l \"w\" = 0 ∧ l \"r\" = 2"),
-    (200, 200, "L183 E K G l P C N En ∧ l \"w\" ≠ 0 ∧ l \"r\" = 0"),
-    (201, 201, "M201 E K G l P C N En"),
-    (202, 202, "M201 E K G l P C N En ∧ l \"m\" ≠ 0"),
-    (203, 206, "M201 E K G l P C N En ∧ l \"m\" ≠ 0 ∧ l \"x\" = E.g0 \"mroot\" (l \"m\")"),
-    (207, 207, "M201 E K G l P C N En ∧ l \"m\" ≠ 0 ∧ l \"c\" = E.g0 \"mroot\" (l \"m\")"),
-    (208, 217, "M201 E K G l P C N En ∧ l \"m\" ≠ 0 ∧ l \"c\" = E.g0 \"mroot\" (l \"m\") ∧ l \"c\" ≠ 0"),
-    (218, 220, "SD E K G l P C N En"),
-    (221, 221, "Fx K l ∧ ∃ e, K.A = .error e ∧ l \"r\" = code e"),
-    (223, 223, "T223 E K G l P C N En"),
-    (224, 224, "T223 E K G l P C N En ∧ l \"wk\" = 3"),
-    (231, 231, "T231 E K G l P C N En"),
-    (232, 241, "Fx K l ∧ K.A = .error .notdir"),
-    (242, 242, "Fx K l ∧ K.A = .error .notdir ∧ l \"r\" = 20"),
-    (244, 244, "Fx K l ∧ K.A = .ok (l \"w\") ∧ l \"r\" = 0"),
-    (246, 246, "T223 E K G l P C N En ∧ l \"wk\" = 4"),
-    (247, 247, "Fx K l ∧ Str E.g0 P G.rest ∧ loopA E.W K.root (l \"cur\") G.rest = K.A"),
-    (248, 248, "Fx K l ∧ Post K l"),
-]
+def listing():
+    t = open(SRC, encoding="utf-8").read()
+    a = t.index("def progL : List Instr :=")
+    body = t[a:t.index("set_option maxRecDepth", a)]
+    lines = [l.strip() for l in body.splitlines()[1:] if l.strip()]
+    ins = []
+    for l in lines:
+        l = re.sub(r"\s*--.*$", "", l).lstrip("[ ").rstrip("] ").rstrip(",")
+        if l.startswith("."):
+            ins.append(l)
+    return ins
+
+
+def succs(p, text):
+    """The pcs an instruction at p can go to."""
+    kind = re.match(r"\.(\w+)", text).group(1)
+    if kind == "jmp":
+        return [int(text.split()[-1])]
+    if kind == "br":
+        return [p + 1, int(text.split()[-1])]
+    return [p + 1]
+
+
+RANGES, ENTRIES, CUSTOM = [], [], {}
+exec(open("files/walk_custom.py", encoding="utf-8").read())
+
+
+def pred_at():
+    at = {}
+    for a, b, body in RANGES:
+        for p in range(a, b + 1):
+            assert p not in at, p
+            at[p] = body
+    return at
+
 
 def table():
     out = []
     for a, b, body in RANGES:
-        pat = " | ".join(str(phi(p)) for p in range(a, b + 1))
-        out.append(f"  | {pat} => {body}")
-    for p, body in EXTRA:
-        out.append(f"  | {p} => {body}")
+        out.append("  | %s => %s" % (" | ".join(str(p) for p in range(a, b + 1)), body))
     out.append("  | _ => False")
     return "\n".join(out)
 
 
-ENTRIES = [2, 32, 114, 159, 183, 194, 245, 279]   # the readers' first pcs: stepped by files/alone.lean
-HNE = ["1", "2.1", "2.2.1", "2.2.2.1", "2.2.2.2.1", "2.2.2.2.2.1", "2.2.2.2.2.2.1", "2.2.2.2.2.2.2"]
-NPC = 304
-# pcs whose step needs more than the default; the tactic after `wopen`.
-CUSTOM = {}
-exec(open("files/walk_custom.py").read())
+JP_HEAD = """-- Copyright 2026 Pebblebed Management Company, LLC.
+-- Generated by files/walk_regen.py from files/walk_custom.py's table;
+-- edit those, not this file.
+import files.walk_j
 
-HEAD = """-- Copyright 2026 Pebblebed Management Company, LLC.
--- Generated by files/walk_regen.py; edit the script or files/walk_custom.py, not this file.
+/-!
+# files/walk_jp.lean
+
+`Jp`'s arms by pc, each proved once by `rfl` (PLAN.md, X8a): what
+files/walk_own.lean rewrites with at a pc, where `simp only [Jp]`
+would open or refute the `match` on the pc every time it was asked.
+A pc in no arm has `False`. A lemma that no longer says what `Jp`
+says fails its `rfl`.
+-/
+
+set_option warningAsError true
+
+namespace Files.Walk
+open Model Files.Naming
+
+variable {E : Env} {K : Kc} {G : Gh} {l : L} {P C N En : Nat}
+
+"""
+
+OWN_HEAD = """-- Copyright 2026 Pebblebed Management Company, LLC.
+-- Generated by files/walk_regen.py; edit the script or
+-- files/walk_custom.py, not this file.
 import files.walk_facts
+import files.walk_jp
 import model.Tactics
 
 /-! The step of the walking CPU at each pc outside the readers of the
-path's text: `Jp` at the pc and the instruction give `Jp` at the next. -/
+texts and of the mount table: `Jp` at the pc and the instruction give
+`Jp` at the next. -/
 
 set_option warningAsError true
 set_option linter.unusedSimpArgs false
@@ -119,75 +105,99 @@ namespace Files.Walk
 open Model Files.Naming
 
 variable {E : Env} {K : Kc}
+
 """
 
-def kinds():
-    t = open("files/walk.lean").read()
-    a = t.index("def progL : List Instr :=")
-    body = t[a:t.index("set_option maxRecDepth", a)]
-    ins = re.findall(r"^\s+(?:\[ )?\.(\w+)", body, re.M)
-    assert len(ins) == NPC, len(ins)
-    return ins
+HYPS = ("(hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)\n"
+        "    (hA : walkP E.W K.root K.start K.follow K.s = K.A)")
+ARGS = "hB hW hS hA"
 
-def own():
-    ks = kinds()
-    out = [HEAD]
-    pcs = []
-    for a, b, _ in RANGES:
-        for q in range(a, b + 1):
-            p = phi(q)
-            if p in ENTRIES:
-                continue
-            pcs.append(p)
-            tac = CUSTOM.get(q, "wbr" if ks[p] in ("br", "cas") else "wdef")
-            out.append(f"""theorem o{p} (hB : Boot E.W K.root) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.s = K.A) {{g : Store}} {{c : Cpu}} {{v : Nat}} {{G : Gh}} (hpc : c.pc = {p})
-    (hro : RO E g) (hJ : Jg E K G g c) {{ins : Instr}} (hi : progL[{p}]? = some ins) :
-    Nx E K g c v ins := by
-  wopen hpc hJ hi
-  {tac}
-""")
-    live = set(pcs)
-    def line(p):
-        if p in ENTRIES:
-            return f"  · exact absurd hp hne.{HNE[ENTRIES.index(p)]}   -- {p}"
-        if p in live:
-            return f"  · exact o{p} hB hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- {p}"
-        return f"  · simp only [Jg, hp, Jp] at hJ   -- {p}"
-    W = 25
-    wins = [(a, min(a + W, NPC)) for a in range(0, NPC, W)]
-    for a, b in wins:
-        out.append(f"""set_option maxHeartbeats 4000000 in
-theorem own_w{a} (hB : Boot E.W K.root) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.s = K.A) {{g : Store}} {{c : Cpu}} {{v : Nat}} {{G : Gh}} (hro : RO E g)
-    (hJ : Jg E K G g c) {{ins : Instr}} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 2 ∧ c.pc ≠ 32 ∧ c.pc ≠ 114 ∧ c.pc ≠ 159 ∧ c.pc ≠ 183 ∧ c.pc ≠ 194 ∧\n      c.pc ≠ 245 ∧ c.pc ≠ 279) (hlo : {a} ≤ c.pc) (hhi : c.pc < {b}) :
-    Nx E K g c v ins := by
-  pc_cases c.pc : {a} .. {b} with hp
-  · omega
-""" + "\n".join(line(p) for p in range(a, b)) + "\n  · omega\n")
-    chain = "".join(
-        f"  rcases Nat.lt_or_ge c.pc {b} with h{b} | h{b}\n"
-        f"  · exact own_w{a} hB hS hA hro hJ hi hne (by omega) h{b}\n" for a, b in wins[:-1])
-    la, lb = wins[-1]
-    out.append("""/-- The step at any pc outside the readers. -/
-theorem own (hB : Boot E.W K.root) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.s = K.A) {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
-    (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 2 ∧ c.pc ≠ 32 ∧ c.pc ≠ 114 ∧ c.pc ≠ 159 ∧ c.pc ≠ 183 ∧ c.pc ≠ 194 ∧\n      c.pc ≠ 245 ∧ c.pc ≠ 279) : Nx E K g c v ins := by
-  have hlen : progL.length = 304 := by decide
-  have hlt : c.pc < 304 := by
-    rcases Nat.lt_or_ge c.pc 304 with h | h
-    · exact h
-    · rw [List.getElem?_eq_none (by rw [hlen]; exact h)] at hi; cases hi
-""" + chain + f"  exact own_w{la} hB hS hA hro hJ hi hne (by omega) hlt\n")
-    out.append("end Files.Walk\n")
-    open("files/walk_own.lean", "w").write("\n".join(out))
-    return pcs
 
-if __name__ == "__main__":
-    src = open("files/walk_j.lean").read()
+def main():
+    ins = listing()
+    npc = len(ins)
+    if len(sys.argv) > 1 and sys.argv[1] == "listing":
+        for p, t in enumerate(ins):
+            print("%4d  %s" % (p, t))
+        return
+    at = pred_at()
+    src = open("files/walk_j.lean", encoding="utf-8").read()
     a = src.index("-- BEGIN TABLE\n") + len("-- BEGIN TABLE\n")
     b = src.index("-- END TABLE")
-    open("files/walk_j.lean", "w").write(src[:a] + table() + "\n" + src[b:])
-    own()
+    open("files/walk_j.lean", "w", encoding="utf-8").write(src[:a] + table() + "\n" + src[b:])
+
+    jp = [JP_HEAD]
+    for p in range(npc + 1):
+        jp.append("theorem jp%d : Jp E K G %d l P C N En = (%s) := rfl" % (p, p, at.get(p, "False")))
+    jp.append("\nend Files.Walk\n")
+    open("files/walk_jp.lean", "w", encoding="utf-8").write("\n".join(jp))
+
+    out = [OWN_HEAD]
+    live = []
+    for p in range(npc):
+        if p not in at or p in ENTRIES:
+            continue
+        live.append(p)
+        nx = sorted(set(succs(p, ins[p])))
+        js = ", ".join("jp%d" % q for q in nx)
+        kind = re.match(r"\.(\w+)", ins[p]).group(1)
+        tac = CUSTOM.get(p)
+        if tac is None:
+            tac = ("wbr' [%s]" if kind in ("br", "cas") else "wdef' [%s]") % js
+        else:
+            tac = tac.replace("@J", js)
+        out.append("""theorem o%d %s
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hpc : c.pc = %d)
+    (hro : RO E g) (hJ : Jg E K G g c) {ins : Instr} (hi : progL[%d]? = some ins) :
+    Nx E K g c v ins := by
+  wopen' hpc hJ hi jp%d
+  %s
+""" % (p, HYPS, p, p, p, tac))
+    liveset = set(live)
+    hne = " ∧ ".join("c.pc ≠ %d" % e for e in ENTRIES)
+
+    def proj(i):
+        return ".".join(["2"] * i + (["1"] if i < len(ENTRIES) - 1 else []))
+
+    def line(p):
+        if p in ENTRIES:
+            return "  · exact absurd hp hne.%s   -- %d" % (proj(ENTRIES.index(p)), p)
+        if p in liveset:
+            return "  · exact o%d %s hp hro hJ (by rw [hp] at hi; exact hi)   -- %d" % (p, ARGS, p)
+        return "  · simp only [Jg, hp, jp%d] at hJ   -- %d" % (p, p)
+
+    W = 25
+    wins = [(a, min(a + W, npc)) for a in range(0, npc, W)]
+    for a, b in wins:
+        out.append("""set_option maxHeartbeats 4000000 in
+theorem own_w%d %s
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
+    (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
+    (hne : %s) (hlo : %d ≤ c.pc) (hhi : c.pc < %d) :
+    Nx E K g c v ins := by
+  pc_cases c.pc : %d .. %d with hp
+  · omega
+""" % (a, HYPS, hne, a, b, a, b) + "\n".join(line(p) for p in range(a, b)) + "\n  · omega\n")
+    chain = "".join(
+        "  rcases Nat.lt_or_ge c.pc %d with h%d | h%d\n"
+        "  · exact own_w%d %s hro hJ hi hne (by omega) h%d\n" % (b, b, b, a, ARGS, b) for a, b in wins[:-1])
+    la, _ = wins[-1]
+    out.append("""/-- The step at any pc outside the readers. -/
+theorem own %s
+    {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
+    (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
+    (hne : %s) : Nx E K g c v ins := by
+  have hlen : progL.length = %d := by decide
+  have hlt : c.pc < %d := by
+    rcases Nat.lt_or_ge c.pc %d with h | h
+    · exact h
+    · rw [List.getElem?_eq_none (by rw [hlen]; exact h)] at hi; cases hi
+""" % (HYPS, hne, npc, npc, npc) + chain + "  exact own_w%d %s hro hJ hi hne (by omega) hlt\n" % (la, ARGS))
+    out.append("end Files.Walk\n")
+    open("files/walk_own.lean", "w", encoding="utf-8").write("\n".join(out))
+    print("%d instructions, %d with a predicate, %d steps, %d custom" %
+          (npc, len(at), len(live), len([p for p in live if p in CUSTOM])))
+
+
+if __name__ == "__main__":
+    main()

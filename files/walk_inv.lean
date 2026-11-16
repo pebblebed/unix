@@ -6,17 +6,20 @@ import files.vnode_gen
 /-!
 # files/walk_inv.lean
 
-vnode.c's walk arrives where the path names.
+vnode.c's walk, the one that follows symbolic links, arrives where
+the path names.
 
-Of files/walk.lean's program, every CPU walking forever, in any
-interleaving and with no choice in it: in every state it reaches,
-whenever a CPU's walk has ended, its `r` and `w` are what
-files/naming.lean's `walkP` says of the path it was given, so, by
+Of files/walk.lean's program, one walk on each CPU, in any
+interleaving: in every state it reaches, whenever a CPU's walk has
+ended, its `r` and `w` are what files/naming.lean's `walkP` says of
+the path it was given and of whether it follows a last link, so, by
 `walk_names`, what the reference kernel's rules say the path names,
-error for error (`walk_arrives`, `walk_arrives_names`). The tree is
-the initramfs's inodes in memory and the lookup files/ifs.lean's; the
-mount table is the records in memory and its readers
-files/mtab.lean's.
+error for error: ELOOP where a forty-first link would be followed,
+ENOENT for a dangling target, ENOTDIR through what is no directory
+(`walk_arrives`, `walk_arrives_names`). The tree is the initramfs's
+inodes in memory and the lookup files/ifs.lean's; the mount table is
+the records in memory and its readers files/mtab.lean's; a link's
+text is the string at its vnode's `link`.
 
 Under what:
 
@@ -29,22 +32,35 @@ Under what:
   the readers the program runs. For the table this kernel has it is
   files/mtab_boot.lean's theorem.
 * The path's text is a NUL-terminated string in memory no CPU
-  writes, and each CPU's walk state is its own (`ws` distinct): the
-  program writes neither (`calm`), so the first is a fact of the
-  caller's buffer and the second of the stack.
+  writes, and so is each link's text, at the address its vnode's
+  `link` word holds (`lt`: the texts as lists; files/initramfs.c's
+  link_set writes one, NUL-terminated, before the vnode is reachable
+  and never after: trusted); NULL is no link; and whether a vnode is
+  a link and where its text is are not written during the walk (the
+  program has no instruction that does: `calm`). Each CPU's walk
+  state is its own (`ws` distinct): a fact of the stack. The frames
+  are the CPU's locals (files/walk.lean).
 * `want_last` is not zero: the walk to the last component. The
   walk to the parent (`vfs_lookup_parent`) is not stated here.
 * Every vnode's lookup is the initramfs's (the one filesystem; the
   call through `ops->lookup` is files/vnode_prims.h's, trusted).
 
+What is not here: that the walk ends. The theorem is of a walk that
+has ended (`hend`). The walk as a function of the texts ends, and in
+how many turns of its loop (files/naming.lean: `walkL`'s definition,
+`walkT_le`); that this program takes a bounded number of steps is not
+proved (the lookup's loop over a directory and the mount readers'
+have no bound stated either).
+
 How: files/walk_j.lean's `Jp` at every pc outside the readers of
-the text and of the mount table (files/walk_own.lean's steps), and
-inside a reader, or the lookup, that
-the CPU runs it alone (files/alone.lean) from an entry at which `Jp`
-held; at a reader's end its theorem (files/path_run.lean, files/mtab_run.lean)
-is `Jp` again (`exit_begin`, `exit_component`, `exit_stepKind`,
-`exit_wantsDir`, `exit_rooted1`, `exit_rooted2`, `exit_covering`,
-`exit_lookup`).
+the texts and of the mount table (files/walk_own.lean's steps), and
+inside a reader, or the lookup, that the CPU runs it alone
+(files/alone.lean) from an entry at which `Jp` held; at a reader's
+end its theorem (files/path_run.lean, files/mtab_run.lean) is `Jp`
+again (`exit_begin1`, `exit_begin2`, `exit_component`,
+`exit_stepKind`, `exit_rooted1`, `exit_rooted2`, `exit_covering`,
+`exit_lookup`). `path_begin` is run twice over: on the path, and in
+`walk_push` on each link's text.
 -/
 
 set_option warningAsError true
@@ -55,12 +71,15 @@ open Model Files.Naming Files.Path Files.Alone Files.Join Files.Mtab
 
 variable {n : Nat}
 
-/-- The program's statements print as vnode.c's `vfs_walk` and
-`vfs_step` do: the bodies given to the calls, the two loads and the
-errors' numbers are not text. -/
+/-- The program's statements print as vnode.c's `vfs_walk`,
+`vfs_walk_run` and `vfs_step` do: the bodies given to the calls, the
+loads and the count's keeping around the step, and the errors'
+numbers are not text. -/
 theorem same_text :
-    (relink Vn.walkS).toC Vn.ctx "" "" = Vn.walkS.toC Vn.ctx "" "" ∧
-    (relink Vn.walkS).locals = Vn.walkS.locals ∧
+    (relink Vn.walkLS).toC Vn.ctx "" "" = Vn.walkLS.toC Vn.ctx "" "" ∧
+    (relink Vn.walkLS).locals = Vn.walkLS.locals ∧
+    (relink Vn.walkRunS).toC Vn.ctx "" "" = Vn.walkRunS.toC Vn.ctx "" "" ∧
+    (relink Vn.walkRunS).locals = Vn.walkRunS.locals ∧
     (relink Vn.stepS).toC Vn.ctx "" "" = Vn.stepS.toC Vn.ctx "" "" ∧
     (relink Vn.stepS).locals = Vn.stepS.locals := by
   decide +kernel
@@ -68,7 +87,7 @@ theorem same_text :
 /-- What a reader of the text reads and writes. -/
 def F : Foot :=
   { ro := ["pbyte", "isdir", "mcov", "mroot", "vmnt", "mnext", "mounts", "iparent", "ichild", "inext", "inlen",
-           "iname"], pr := ["ws_p", "ws_comp", "ws_len", "ws_end"],
+           "iname", "islnk", "vlink"], pr := ["ws_p", "ws_comp", "ws_len", "ws_end"],
     jk := ["nmout", "nlout"], X := "ws" }
 
 theorem calm : progL.all (calmI F) = true := by decide
@@ -76,24 +95,22 @@ theorem calm : progL.all (calmI F) = true := by decide
 theorem q_begin : beginL.all (quietI F) = true := by decide
 theorem q_component : componentL.all (quietI F) = true := by decide
 theorem q_stepKind : stepKindL.all (quietI F) = true := by decide
-theorem q_wantsDir : wantsDirL.all (quietI F) = true := by decide
 theorem q_rooted : rootedL.all (quietI F) = true := by decide
 theorem q_covering : coveringL.all (quietI F) = true := by decide
 theorem q_ifs : Ifs.ifsL.all (quietI F) = true := by decide
 
-theorem e_begin : Emb progL 2 beginL := emb_of_ok (by decide)
-theorem e_component : Emb progL 32 componentL := emb_of_ok (by decide)
-theorem e_stepKind : Emb progL 114 stepKindL := emb_of_ok (by decide)
-theorem e_wantsDir : Emb progL 279 wantsDirL := emb_of_ok (by decide)
-theorem e_rooted1 : Emb progL 159 rootedL := emb_of_ok (by decide)
-theorem e_rooted2 : Emb progL 183 rootedL := emb_of_ok (by decide)
-theorem e_covering : Emb progL 245 coveringL := emb_of_ok (by decide)
-theorem e_ifs : Emb progL 194 Ifs.ifsL := emb_of_ok (by decide)
+theorem e_begin1 : Emb progL 6 beginL := emb_of_ok (by decide)
+theorem e_begin2 : Emb progL 398 beginL := emb_of_ok (by decide)
+theorem e_component : Emb progL 36 componentL := emb_of_ok (by decide)
+theorem e_stepKind : Emb progL 170 stepKindL := emb_of_ok (by decide)
+theorem e_rooted1 : Emb progL 215 rootedL := emb_of_ok (by decide)
+theorem e_rooted2 : Emb progL 239 rootedL := emb_of_ok (by decide)
+theorem e_covering : Emb progL 301 coveringL := emb_of_ok (by decide)
+theorem e_ifs : Emb progL 250 Ifs.ifsL := emb_of_ok (by decide)
 
 theorem j_begin : jumpsIn beginL = true := by decide
 theorem j_component : jumpsIn componentL = true := by decide
 theorem j_stepKind : jumpsIn stepKindL = true := by decide
-theorem j_wantsDir : jumpsIn wantsDirL = true := by decide
 theorem j_rooted : jumpsIn rootedL = true := by decide
 theorem j_covering : jumpsIn coveringL = true := by decide
 theorem j_ifs : jumpsIn Ifs.ifsL = true := by decide
@@ -108,9 +125,9 @@ def In (E : Env) (K : Kc) (a : Nat) (P : List Instr) (s : Sys n) (k : Fin n) : P
 
 /-- Where CPU `k` is in its walk. -/
 def Jk (E : Env) (K : Kc) (s : Sys n) (k : Fin n) : Prop :=
-  (∃ G, Jg E K G s.g (s.cpu k)) ∨ In E K 2 beginL s k ∨ In E K 32 componentL s k ∨
-  In E K 114 stepKindL s k ∨ In E K 279 wantsDirL s k ∨ In E K 159 rootedL s k ∨ In E K 183 rootedL s k ∨
-  In E K 245 coveringL s k ∨ In E K 194 Ifs.ifsL s k
+  (∃ G, Jg E K G s.g (s.cpu k)) ∨ In E K 6 beginL s k ∨ In E K 398 beginL s k ∨ In E K 36 componentL s k ∨
+  In E K 170 stepKindL s k ∨ In E K 215 rootedL s k ∨ In E K 239 rootedL s k ∨
+  In E K 301 coveringL s k ∨ In E K 250 Ifs.ifsL s k
 
 structure Inv (E : Env) (K : Kc) (k : Fin n) (s : Sys n) : Prop where
   ro : RO E s.g
@@ -121,8 +138,8 @@ structure Inv (E : Env) (K : Kc) (k : Fin n) (s : Sys n) : Prop where
 /-! ## A reader, entered, stepped, left -/
 
 theorem ro_step (h : RO E s.g) (j : Fin n) (v : Nat) : RO E (step progL s j v).g := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩ := h
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [← h1]; funext i; exact step_ro calm s j v (by simp [F]) i
   · rw [← h2]; funext i; exact step_ro calm s j v (by simp [F]) i
   · rw [← h3]; funext i; exact step_ro calm s j v (by simp [F]) i
@@ -135,6 +152,8 @@ theorem ro_step (h : RO E s.g) (j : Fin n) (v : Nat) : RO E (step progL s j v).g
   · rw [← h10]; funext i; exact step_ro calm s j v (by simp [F]) i
   · rw [← h11]; funext i; exact step_ro calm s j v (by simp [F]) i
   · rw [← h12]; funext i; exact step_ro calm s j v (by simp [F]) i
+  · rw [← h13]; funext i; exact step_ro calm s j v (by simp [F]) i
+  · rw [← h14]; funext i; exact step_ro calm s j v (by simp [F]) i
 
 theorem in_other {a : Nat} {P : List Instr} {s : Sys n} {k j : Fin n} (h : In E K a P s k) (hj : j ≠ k)
     (hx : (s.cpu k).l "ws" = K.X) (hne : (s.cpu j).l "ws" ≠ K.X) (v : Nat) :
@@ -171,31 +190,38 @@ theorem agree_ws {g g' : Store} (h : Agree F K.X g g') :
     g "ws_end" K.X = g' "ws_end" K.X :=
   ⟨h.2 _ (by simp [F]), h.2 _ (by simp [F]), h.2 _ (by simp [F]), h.2 _ (by simp [F])⟩
 
-theorem exit_begin (hS : Str E.g0 K.path K.s) {s : Sys n} {k : Fin n} {G : Gh} {g1 : Store} {c1 : Cpu}
-    {m : Nat} (hal : Alone beginL 2 F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
-    (hJ : Jp E K G 2 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
+/-- A reader's frame, as a function of the locals a predicate reads. -/
+theorem fr3 {l l' : L} {a b c : String} (hfr : ∀ x, x ≠ a → x ≠ b → x ≠ c → l' x = l x) (xs : List String)
+    (ha : a ∉ xs) (hb : b ∉ xs) (hc : c ∉ xs) : ∀ x, x ∈ xs → l' x = l x :=
+  fun x hx => hfr x (fun e => ha (e ▸ hx)) (fun e => hb (e ▸ hx)) (fun e => hc (e ▸ hx))
+
+/-- `path_begin`'s end, of the path and of a link's text. -/
+theorem begin_end {a : Nat} {s : Sys n} {k : Fin n} {G : Gh} {g1 : Store} {c1 : Cpu} {m : Nat}
+    (hal : Alone beginL a F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1) (hJ : Be E K G c1.l)
     (hx : c1.l "ws" = K.X) (hend : (run beginL m (g1, c1, [])).2.1.pc = beginL.length) :
-    ∃ G', Jg E K G' s.g (s.cpu k) := by
-  simp only [Jp] at hJ
-  obtain ⟨⟨hroot, hstart, hpath, hws, hwl⟩, hcur⟩ := hJ
-  obtain ⟨kk, h1, h2, h3, h4⟩ := Str.slashes hS
+    (s.cpu k).pc = 16 + a ∧ B18 E K G (s.cpu k).l (s.g "ws_p" K.X) := by
+  obtain ⟨hf, hcur, hfw, hdir, hnl, hpath, hstr, hia⟩ := hJ
+  obtain ⟨kk, h1, h2, h3, h4⟩ := Str.slashes hstr
   obtain ⟨c', t', hrun, hpc', _, hwk, hfr, _⟩ := begin_run g1 c1 hpc0 kk
     (fun j hj => by rw [hpath, hro.1]; exact h1 j hj) (by rw [hpath, hro.1]; exact h2)
   rw [beginP_eq] at hrun
   obtain ⟨e1, e2, e3⟩ := hal.exit (by rw [hend]; rfl) hrun (by rw [hpc']; rfl)
   rw [show c1.l F.X = K.X from hx] at e3
   obtain ⟨w1, _, _, _⟩ := agree_ws e3
-  refine ⟨G, ?_⟩
-  unfold Jg
-  rw [e1, hpc', e2, w1]
-  simp only [Nat.reduceAdd, Jp]
   have fr : ∀ x, x ≠ "pq" → x ≠ "pb" → x ≠ "wk" → c'.l x = c1.l x := hfr
-  refine ⟨⟨by rw [fr _ (by decide) (by decide) (by decide)]; exact hroot,
-      by rw [fr _ (by decide) (by decide) (by decide)]; exact hstart,
-      by rw [fr _ (by decide) (by decide) (by decide)]; exact hpath,
-      by rw [fr _ (by decide) (by decide) (by decide)]; exact hws,
-      by rw [fr _ (by decide) (by decide) (by decide)]; exact hwl⟩,
-    by rw [fr _ (by decide) (by decide) (by decide)]; exact hcur, ?_, ?_⟩
+  refine ⟨by rw [e1, hpc'], ?_⟩
+  rw [e2, w1]
+  refine ⟨⟨⟨by rw [fr _ (by decide) (by decide) (by decide)]; exact hf.1,
+      by rw [fr _ (by decide) (by decide) (by decide)]; exact hf.2.1,
+      by rw [fr _ (by decide) (by decide) (by decide)]; exact hf.2.2.1,
+      by rw [fr _ (by decide) (by decide) (by decide)]; exact hf.2.2.2.1,
+      by rw [fr _ (by decide) (by decide) (by decide)]; exact hf.2.2.2.2⟩,
+    ⟨by rw [fr _ (by decide) (by decide) (by decide)]; exact hfw.1,
+      by rw [fr _ (by decide) (by decide) (by decide)]; exact hfw.2.1,
+      by rw [fr _ (by decide) (by decide) (by decide)]; exact hfw.2.2.1, hfw.2.2.2⟩,
+    by rw [fr _ (by decide) (by decide) (by decide)]; exact hdir,
+    by rw [fr _ (by decide) (by decide) (by decide)]; exact hnl, ?_, hia⟩,
+    by rw [fr _ (by decide) (by decide) (by decide)]; exact hcur, ?_⟩
   · simpa [Store.set_def, hx, hpath] using h3
   · rw [hwk]
     by_cases hk : kk = 0
@@ -203,13 +229,43 @@ theorem exit_begin (hS : Str E.g0 K.path K.s) {s : Sys n} {k : Fin n} {G : Gh} {
     · refine .inr ⟨by simp [hk], ?_⟩
       exact Classical.byContradiction (fun hn => hk (h4.2 hn))
 
+theorem exit_begin1 {s : Sys n} {k : Fin n} {G : Gh} {g1 : Store} {c1 : Cpu}
+    {m : Nat} (hal : Alone beginL 6 F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
+    (hJ : Jp E K G 6 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
+    (hx : c1.l "ws" = K.X) (hend : (run beginL m (g1, c1, [])).2.1.pc = beginL.length) :
+    ∃ G', Jg E K G' s.g (s.cpu k) := by
+  simp only [jp6] at hJ
+  obtain ⟨e, hb⟩ := begin_end hal hpc0 hro hJ hx hend
+  refine ⟨G, ?_⟩
+  unfold Jg
+  rw [e]
+  simp only [Nat.reduceAdd, jp22]
+  exact hb
+
+theorem exit_begin2 {s : Sys n} {k : Fin n} {G : Gh} {g1 : Store} {c1 : Cpu}
+    {m : Nat} (hal : Alone beginL 398 F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
+    (hJ : Jp E K G 398 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
+    (hx : c1.l "ws" = K.X) (hend : (run beginL m (g1, c1, [])).2.1.pc = beginL.length) :
+    ∃ G', Jg E K G' s.g (s.cpu k) := by
+  simp only [jp398] at hJ
+  obtain ⟨e, hb⟩ := begin_end hal hpc0 hro hJ hx hend
+  refine ⟨G, ?_⟩
+  unfold Jg
+  rw [e]
+  simp only [Nat.reduceAdd, jp414]
+  exact hb
+
 theorem exit_stepKind {s : Sys n} {k : Fin n} {G : Gh} {g1 : Store} {c1 : Cpu} {m : Nat}
-    (hal : Alone stepKindL 114 F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
-    (hJ : Jp E K G 114 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
+    (hal : Alone stepKindL 170 F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
+    (hJ : Jp E K G 170 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
     (hx : c1.l "ws" = K.X) (hend : (run stepKindL m (g1, c1, [])).2.1.pc = stepKindL.length) :
     ∃ G', Jg E K G' s.g (s.cpu k) := by
-  simp only [Jp] at hJ
-  obtain ⟨⟨⟨⟨hroot, hstart, hpath, hws, hwl⟩, hI, hs0⟩, hname, hlen⟩, hdir⟩ := hJ
+  simp only [jp170] at hJ
+  obtain ⟨hSn, hdir⟩ := hJ
+  have hroot : c1.l "root" = K.root := (sc_fx hSn.1).1
+  have hI := sc_it hSn.1
+  have hname := hSn.2.1
+  have hlen := hSn.2.2
   obtain ⟨hg, hpc', _, hsk, hfr, _⟩ := stepKind_run g1 c1 hpc0
   rw [stepKindP_eq] at hg hpc' hsk hfr
   generalize hR : run stepKindL 12 (g1, c1, []) = R at hg hpc' hsk hfr
@@ -222,17 +278,10 @@ theorem exit_stepKind {s : Sys n} {k : Fin n} {G : Gh} {g1 : Store} {c1 : Cpu} {
   refine ⟨G, ?_⟩
   unfold Jg
   rw [e1, hpc', e2, w1, w2, w3, w4]
-  simp only [Nat.reduceAdd, Jp]
+  simp only [Nat.reduceAdd, jp196]
   have fr : ∀ x, x ≠ "sk" → x ≠ "pd" → x ≠ "pb" → c'.l x = c1.l x := hfr
   have hb : bytesAt g' G.p G.wd.length = G.wd := bytes_wd hro hI
-  refine ⟨⟨⟨⟨by rw [fr _ (by decide) (by decide) (by decide)]; exact hroot,
-      by rw [fr _ (by decide) (by decide) (by decide)]; exact hstart,
-      by rw [fr _ (by decide) (by decide) (by decide)]; exact hpath,
-      by rw [fr _ (by decide) (by decide) (by decide)]; exact hws,
-      by rw [fr _ (by decide) (by decide) (by decide)]; exact hwl⟩, hI,
-      by rw [fr _ (by decide) (by decide) (by decide)]; exact hs0⟩,
-      by rw [fr _ (by decide) (by decide) (by decide)]; exact hname,
-      by rw [fr _ (by decide) (by decide) (by decide)]; exact hlen⟩,
+  refine ⟨sn_frame hSn (fr3 fr _ (by decide) (by decide) (by decide)),
     by rw [fr _ (by decide) (by decide) (by decide)]; exact hdir, ?_⟩
   rw [hsk, hdir, hname, hlen, hroot]
   unfold stepKindSpec SK
@@ -258,53 +307,16 @@ theorem exit_stepKind {s : Sys n} {k : Fin n} {G : Gh} {g1 : Store} {c1 : Cpu} {
       exact ⟨hl, this⟩
   simp only [k1, k2]
 
-theorem exit_wantsDir {s : Sys n} {k : Fin n} {G : Gh} {g1 : Store} {c1 : Cpu} {m : Nat}
-    (hal : Alone wantsDirL 279 F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
-    (hJ : Jp E K G 279 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
-    (hx : c1.l "ws" = K.X) (hend : (run wantsDirL m (g1, c1, [])).2.1.pc = wantsDirL.length) :
-    ∃ G', Jg E K G' s.g (s.cpu k) := by
-  simp only [Jp] at hJ
-  obtain ⟨hT, hwk3⟩ := hJ
-  have hrest := t223_three hT hwk3
-  obtain ⟨⟨⟨hroot, hstart, hpath, hws, hwl⟩, hI, hs0⟩, hst, hr⟩ := hT
-  obtain ⟨hg, hpc', _, hnd, hfr, _⟩ := wantsDir_run g1 c1 hpc0
-  rw [wantsDirP_eq] at hg hpc' hnd hfr
-  generalize hR : run wantsDirL 6 (g1, c1, []) = R at hg hpc' hnd hfr
-  obtain ⟨g', c', t'⟩ := R
-  simp only at hg hpc' hnd hfr
-  subst hg
-  obtain ⟨e1, e2, e3⟩ := hal.exit (by rw [hend]; rfl) hR (by rw [hpc']; rfl)
-  rw [show c1.l F.X = K.X from hx] at e3
-  obtain ⟨w1, w2, w3, w4⟩ := agree_ws e3
-  refine ⟨G, ?_⟩
-  unfold Jg
-  rw [e1, hpc', e2, w1, w2, w3, w4]
-  simp only [Nat.reduceAdd, Jp]
-  have fr : ∀ x, x ≠ "pq" → x ≠ "pb" → x ≠ "pd" → x ≠ "nd" → c'.l x = c1.l x := hfr
-  have hw' : c'.l "w" = c1.l "w" := fr _ (by decide) (by decide) (by decide) (by decide)
-  refine ⟨⟨⟨⟨by rw [fr _ (by decide) (by decide) (by decide) (by decide)]; exact hroot,
-      by rw [fr _ (by decide) (by decide) (by decide) (by decide)]; exact hstart,
-      by rw [fr _ (by decide) (by decide) (by decide) (by decide)]; exact hpath,
-      by rw [fr _ (by decide) (by decide) (by decide) (by decide)]; exact hws,
-      by rw [fr _ (by decide) (by decide) (by decide) (by decide)]; exact hwl⟩, hI,
-      by rw [fr _ (by decide) (by decide) (by decide) (by decide)]; exact hs0⟩,
-      by rw [hw']; exact hst, by rw [fr _ (by decide) (by decide) (by decide) (by decide)]; exact hr⟩,
-    hrest, ?_⟩
-  rw [hnd, hw', hx, hs0.2.2.2.2.2.1, hro.1, hro.2.1]
-  have hsl := Str.after_slash G.rem (Str.comp hI.1).2.2.1
-  have : (E.g0 "pbyte" (G.p + G.wd.length) = 47) ↔ G.aw ≠ [] := hsl
-  by_cases ha : G.aw ≠ []
-  · simp [this.2 ha, ha]
-  · have h47 : ¬ E.g0 "pbyte" (G.p + G.wd.length) = 47 := fun h => ha (this.1 h)
-    simp [h47, ha]
-
 theorem exit_component {s : Sys n} {k : Fin n} {G : Gh} {g1 : Store} {c1 : Cpu} {m : Nat}
-    (hal : Alone componentL 32 F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
-    (hJ : Jp E K G 32 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
+    (hal : Alone componentL 36 F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
+    (hJ : Jp E K G 36 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
     (hx : c1.l "ws" = K.X) (hend : (run componentL m (g1, c1, [])).2.1.pc = componentL.length) :
     ∃ G', Jg E K G' s.g (s.cpu k) := by
-  simp only [Jp] at hJ
-  obtain ⟨⟨hroot, hstart, hpath, hws, hwl⟩, hcur, hP, hI⟩ := hJ
+  simp only [jp36] at hJ
+  obtain ⟨hHc, hnl, hP⟩ := hJ
+  have hwl : c1.l "want_last" ≠ 0 := (hd_fx hHc.1).2.2.2.1
+  have hcur : c1.l "cur" = G.cur := hHc.1.2.1
+  have hI := hd_it hHc.1
   obtain ⟨c1a, c1b, c1c, _⟩ := Str.comp hI.1
   obtain ⟨mm, s1, s2, s3, _⟩ := Str.slashes c1c
   have hp : g1 "ws_p" (c1.l "ws") = G.p := by rw [hx]; exact hP
@@ -318,13 +330,11 @@ theorem exit_component {s : Sys n} {k : Fin n} {G : Gh} {g1 : Store} {c1 : Cpu} 
   refine ⟨G, ?_⟩
   unfold Jg
   rw [e1, hpc', e2, w1, w2, w3, w4]
-  simp only [Nat.reduceAdd, Jp]
+  simp only [Nat.reduceAdd, jp84]
   have fr : ∀ x, x ∉ scratch → c'.l x = c1.l x := hfr
-  have hfx : Fx K c'.l :=
-    ⟨by rw [fr _ (by decide)]; exact hroot, by rw [fr _ (by decide)]; exact hstart,
-     by rw [fr _ (by decide)]; exact hpath, by rw [fr _ (by decide)]; exact hws,
-     by rw [fr _ (by decide)]; exact hwl⟩
-  refine ⟨hfx, by rw [fr _ (by decide)]; exact hcur, hI, ?_⟩
+  have hsc : ∀ x ∈ ["root", "start", "ws", "want_last", "follow", "cur", "wfd", "wfr", "wfl", "wfdir"],
+      x ∉ scratch := by decide
+  refine ⟨hc_frame hHc (fun x hx' => fr x (hsc x hx')), by rw [fr _ (by decide)]; exact hnl, ?_⟩
   unfold compSpec at hspec
   rw [hp, hx, hcur, hro.1, hro.2.1] at hspec
   have hnil := Str.nil_iff hI.1
@@ -388,21 +398,6 @@ theorem cvFind_congr {g g' : Store} (h : g' "mcov" = g "mcov") (w : Nat) :
   | [] => rfl
   | x :: L => by simp only [cvFind, h, cvFind_congr h w L]
 
-theorem Sc_frame {G : Gh} {l l' : L} {P C N En : Nat} (h : Sc E K G l P C N En)
-    (e : ∀ x, x ≠ "m" → x ≠ "x" → x ≠ "c" → l' x = l x) : Sc E K G l' P C N En := by
-  have e1 := e "root" (by decide) (by decide) (by decide)
-  have e2 := e "start" (by decide) (by decide) (by decide)
-  have e3 := e "path" (by decide) (by decide) (by decide)
-  have e4 := e "ws" (by decide) (by decide) (by decide)
-  have e5 := e "want_last" (by decide) (by decide) (by decide)
-  have e6 := e "wk" (by decide) (by decide) (by decide)
-  simpa only [Sc, Fx, e1, e2, e3, e4, e5, e6] using h
-
-theorem Uc_frame {G : Gh} {l l' : L} {P C N En : Nat} (h : Uc E K G l P C N En)
-    (e : ∀ x, x ≠ "m" → x ≠ "x" → x ≠ "c" → l' x = l x) : Uc E K G l' P C N En :=
-  ⟨⟨Sc_frame h.1.1 e, by rw [e _ (by decide) (by decide) (by decide)]; exact h.1.2.1,
-    by rw [e _ (by decide) (by decide) (by decide)]; exact h.1.2.2⟩, h.2⟩
-
 /-- `mount_rooted_at`'s end, at either of its two calls. -/
 theorem rooted_end {L : List Nat} {kids : Nat → List Nat} (hT : Tab E L kids) {a : Nat} {s : Sys n} {k : Fin n} {g1 : Store} {c1 : Cpu}
     {m : Nat} (hal : Alone rootedL a F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
@@ -424,39 +419,41 @@ theorem rooted_end {L : List Nat} {kids : Nat → List Nat} (hT : Tab E L kids) 
   simp only [raOf, hro.2.2.2.1, hro.2.2.2.2.1]
 
 theorem exit_rooted1 {L : List Nat} {kids : Nat → List Nat} (hT : Tab E L kids) {s : Sys n} {k : Fin n} {G : Gh} {g1 : Store} {c1 : Cpu}
-    {m : Nat} (hal : Alone rootedL 159 F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
-    (hJ : Jp E K G 159 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
+    {m : Nat} (hal : Alone rootedL 215 F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
+    (hJ : Jp E K G 215 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
     (hx : c1.l "ws" = K.X) (hend : (run rootedL m (g1, c1, [])).2.1.pc = rootedL.length) :
     ∃ G', Jg E K G' s.g (s.cpu k) := by
-  simp only [Jp] at hJ
+  simp only [jp215] at hJ
   obtain ⟨e1, e2, e3, w1, w2, w3, w4⟩ := rooted_end hT hal hpc0 hro hx hend
   refine ⟨G, ?_⟩
   unfold Jg
   rw [e1, w1, w2, w3, w4]
-  simp only [Nat.reduceAdd, Jp]
+  simp only [Nat.reduceAdd, jp222]
   have hd : (s.cpu k).l "dir" = c1.l "dir" := e3 _ (by decide) (by decide) (by decide)
-  exact ⟨Uc_frame hJ.1 e3, .inl ⟨by rw [hd]; exact hJ.2, by rw [e2, hJ.2]⟩⟩
+  exact ⟨⟨sn_frame hJ.1.1 (fr3 e3 _ (by decide) (by decide) (by decide)), hJ.1.2⟩,
+    .inl ⟨by rw [hd]; exact hJ.2, by rw [e2, hJ.2]⟩⟩
 
 theorem exit_rooted2 {L : List Nat} {kids : Nat → List Nat} (hT : Tab E L kids) {s : Sys n} {k : Fin n} {G : Gh} {g1 : Store} {c1 : Cpu}
-    {m : Nat} (hal : Alone rootedL 183 F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
-    (hJ : Jp E K G 183 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
+    {m : Nat} (hal : Alone rootedL 239 F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
+    (hJ : Jp E K G 239 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
     (hx : c1.l "ws" = K.X) (hend : (run rootedL m (g1, c1, [])).2.1.pc = rootedL.length) :
     ∃ G', Jg E K G' s.g (s.cpu k) := by
-  simp only [Jp] at hJ
+  simp only [jp239] at hJ
   obtain ⟨e1, e2, e3, w1, w2, w3, w4⟩ := rooted_end hT hal hpc0 hro hx hend
   refine ⟨G, ?_⟩
   unfold Jg
   rw [e1, w1, w2, w3, w4]
-  simp only [Nat.reduceAdd, Jp]
+  simp only [Nat.reduceAdd, jp246]
   have hd : (s.cpu k).l "dir" = c1.l "dir" := e3 _ (by decide) (by decide) (by decide)
-  exact ⟨Uc_frame hJ.1 e3, by rw [hd]; exact hJ.2.1, by rw [e2, hJ.2.1]; exact hJ.2.2⟩
+  exact ⟨⟨sn_frame hJ.1.1 (fr3 e3 _ (by decide) (by decide) (by decide)), hJ.1.2⟩, by rw [hd]; exact hJ.2.1,
+    by rw [e2, hJ.2.1]; exact hJ.2.2⟩
 
 theorem exit_covering {L : List Nat} {kids : Nat → List Nat} (hT : Tab E L kids) {s : Sys n} {k : Fin n} {G : Gh} {g1 : Store}
-    {c1 : Cpu} {m : Nat} (hal : Alone coveringL 245 F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
-    (hJ : Jp E K G 245 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
+    {c1 : Cpu} {m : Nat} (hal : Alone coveringL 301 F s k g1 c1 m) (hpc0 : c1.pc = 0) (hro : RO E g1)
+    (hJ : Jp E K G 301 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
     (hx : c1.l "ws" = K.X) (hend : (run coveringL m (g1, c1, [])).2.1.pc = coveringL.length) :
     ∃ G', Jg E K G' s.g (s.cpu k) := by
-  simp only [Jp] at hJ
+  simp only [jp301] at hJ
   obtain ⟨hL183, hw, hr, hv⟩ := hJ
   have hch : Chain g1 (g1 "mounts" 0) L := by
     rw [hro.2.2.2.2.2.2.1]; exact chain_congr hro.2.2.2.2.2.1 hT.chain
@@ -467,22 +464,23 @@ theorem exit_covering {L : List Nat} {kids : Nat → List Nat} (hT : Tab E L kid
   refine ⟨G, ?_⟩
   unfold Jg
   rw [e1, hpc', e2, w1, w2, w3, w4]
-  simp only [Nat.reduceAdd, Jp]
+  simp only [Nat.reduceAdd, jp312]
   have fw : c'.l "w" = c1.l "w" := hfr _ (by decide) (by decide)
   have fr : c'.l "r" = c1.l "r" := hfr _ (by decide) (by decide)
-  refine ⟨Sc_frame hL183.1.1.1 (fun x h1 _ h3 => hfr x h1 h3), by rw [fr]; exact hr, ?_, ?_⟩
+  refine ⟨sc_frame hL183.1.1.1 (fun x hx' => hfr x (by rintro rfl; revert hx'; decide)
+    (by rintro rfl; revert hx'; decide)), by rw [fr]; exact hr, ?_, ?_⟩
   · rw [fw]; exact l183_found hL183 hw
   · rw [hm, fw, hv, hT.cv]; simp only [cvOf]; exact cvFind_congr hro.2.2.1 _ L
 
 theorem exit_lookup {L : List Nat} {kids : Nat → List Nat} (hT : Tab E L kids) {s : Sys n} {k : Fin n}
-    {G : Gh} {g1 : Store} {c1 : Cpu} {m : Nat} (hal : Alone Ifs.ifsL 194 F s k g1 c1 m) (hpc0 : c1.pc = 0)
+    {G : Gh} {g1 : Store} {c1 : Cpu} {m : Nat} (hal : Alone Ifs.ifsL 250 F s k g1 c1 m) (hpc0 : c1.pc = 0)
     (hro : RO E g1)
-    (hJ : Jp E K G 194 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
+    (hJ : Jp E K G 250 c1.l (g1 "ws_p" K.X) (g1 "ws_comp" K.X) (g1 "ws_len" K.X) (g1 "ws_end" K.X))
     (hx : c1.l "ws" = K.X) (hend : (run Ifs.ifsL m (g1, c1, [])).2.1.pc = Ifs.ifsL.length) :
     ∃ G', Jg E K G' s.g (s.cpu k) := by
-  simp only [Jp] at hJ
+  simp only [jp250] at hJ
   obtain ⟨hLc, hdir⟩ := hJ
-  obtain ⟨hi1, hi2, hi3, hi4, hi5⟩ := hro.2.2.2.2.2.2.2
+  obtain ⟨hi1, hi2, hi3, hi4, hi5, _⟩ := hro.2.2.2.2.2.2.2
   have hsib : Ifs.Sib g1 (g1 "ichild" (c1.l "dir")) (kids (c1.l "dir")) := by
     rw [hi2]; exact sib_congr hi3 (hT.tree _)
   obtain ⟨kk, c', t', hrun, hpc', hw, hfr⟩ := Ifs.ifs_run g1 c1 hpc0 _ hsib
@@ -492,17 +490,14 @@ theorem exit_lookup {L : List Nat} {kids : Nat → List Nat} (hT : Tab E L kids)
   refine ⟨G, ?_⟩
   unfold Jg
   rw [e1, hpc', e2, w1, w2, w3, w4]
-  simp only [Nat.reduceAdd, Jp]
+  simp only [Nat.reduceAdd, jp283]
   have fr : ∀ x, x ≠ "w" → x ≠ "nl" → x ≠ "i" → x ≠ "a" → x ≠ "b" → x ≠ "ok" → c'.l x = c1.l x := hfr
-  obtain ⟨⟨⟨⟨hroot, hstart, hpath, hws, hwl⟩, hI, hs0⟩, hname, hlen⟩, hrest⟩ := hLc
-  refine ⟨⟨⟨⟨⟨by rw [fr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hroot,
-      by rw [fr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hstart,
-      by rw [fr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hpath,
-      by rw [fr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hws,
-      by rw [fr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hwl⟩, hI,
-      by rw [fr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hs0⟩,
-      by rw [fr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hname,
-      by rw [fr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hlen⟩, hrest⟩, ?_⟩
+  have hI := sc_it hLc.1.1
+  have hname := hLc.1.2.1
+  have hlen := hLc.1.2.2
+  refine ⟨⟨sn_frame hLc.1 (fun x hx' => fr x (by rintro rfl; revert hx'; decide)
+    (by rintro rfl; revert hx'; decide) (by rintro rfl; revert hx'; decide) (by rintro rfl; revert hx'; decide)
+    (by rintro rfl; revert hx'; decide) (by rintro rfl; revert hx'; decide)), hLc.2⟩, ?_⟩
   rw [hw, hdir, hname, hlen, hT.lk]
   have hb : Ifs.nameBytes g1 G.p G.wd.length = G.wd := bytes_wd hro hI
   rw [hb]
@@ -520,8 +515,8 @@ theorem ws_other {s : Sys n} {k j : Fin n} (hne : (s.cpu j).l "ws" ≠ K.X) (v :
   exact h
 
 /-- The invariant is kept by every step of every CPU. -/
-theorem inv_step (hB : Boot E.W K.root) (hS : Str E.g0 K.path K.s)
-    (hA : walkP E.W K.root K.start K.s = K.A) {L : List Nat} {kids : Nat → List Nat} (hT : Tab E L kids)
+theorem inv_step (hB : Boot E.W K.root) (hW : Lnk E) (hS : Str E.g0 K.path K.s)
+    (hA : walkP E.W K.root K.start K.follow K.s = K.A) {L : List Nat} {kids : Nat → List Nat} (hT : Tab E L kids)
     {k : Fin n} {s : Sys n} (h : Inv E K k s) (i : Fin n) (v : Nat) : Inv E K k (step progL s i v) := by
   refine ⟨ro_step h.ro i v, ?_, fun j hj => ?_, ?_⟩
   · rw [show "ws" = F.X from rfl, step_X calm]; exact h.x
@@ -540,84 +535,84 @@ theorem inv_step (hB : Boot E.W K.root) (hS : Str E.g0 K.path K.s)
       rcases in_self he hq hj hin v with h' | ⟨G, g1, c1, m, h1, h2, h3, h4, h5, h6⟩
       · exact .inl h'
       · exact .inr (hexit h1 h2 h3 h4 h5 h6)
-    have r2 := fun hin => fin e_begin q_begin j_begin hin (exit_begin hS)
-    have r32 := fun hin => fin e_component q_component j_component hin exit_component
-    have r114 := fun hin => fin e_stepKind q_stepKind j_stepKind hin exit_stepKind
-    have r279 := fun hin => fin e_wantsDir q_wantsDir j_wantsDir hin exit_wantsDir
-    have r159 := fun hin => fin e_rooted1 q_rooted j_rooted hin (exit_rooted1 hT)
-    have r183 := fun hin => fin e_rooted2 q_rooted j_rooted hin (exit_rooted2 hT)
-    have r245 := fun hin => fin e_covering q_covering j_covering hin (exit_covering hT)
-    have r194 := fun hin => fin e_ifs q_ifs j_ifs hin (exit_lookup hT)
-    have c2 : ∀ {X : Prop}, (In E K 2 beginL (step progL s i v) i ∨ X) →
-        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
-      fun h' f => h'.elim (fun a => .inr (.inl a)) f
-    have c32 : ∀ {X : Prop}, (In E K 32 componentL (step progL s i v) i ∨ X) →
-        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
-      fun h' f => h'.elim (fun a => .inr (.inr (.inl a))) f
-    have c114 : ∀ {X : Prop}, (In E K 114 stepKindL (step progL s i v) i ∨ X) →
-        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
-      fun h' f => h'.elim (fun a => .inr (.inr (.inr (.inl a)))) f
-    have c279 : ∀ {X : Prop}, (In E K 279 wantsDirL (step progL s i v) i ∨ X) →
-        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
-      fun h' f => h'.elim (fun a => .inr (.inr (.inr (.inr (.inl a))))) f
-    have c159 : ∀ {X : Prop}, (In E K 159 rootedL (step progL s i v) i ∨ X) →
-        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
-      fun h' f => h'.elim (fun a => .inr (.inr (.inr (.inr (.inr (.inl a)))))) f
-    have c183 : ∀ {X : Prop}, (In E K 183 rootedL (step progL s i v) i ∨ X) →
-        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
-      fun h' f => h'.elim (fun a => .inr (.inr (.inr (.inr (.inr (.inr (.inl a))))))) f
-    have c245 : ∀ {X : Prop}, (In E K 245 coveringL (step progL s i v) i ∨ X) →
-        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
-      fun h' f => h'.elim (fun a => .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl a)))))))) f
-    have c194 : ∀ {X : Prop}, (In E K 194 Ifs.ifsL (step progL s i v) i ∨ X) →
-        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
-      fun h' f => h'.elim (fun a => .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (a))))))))) f
     have pl : (∃ G', Jg E K G' (step progL s i v).g ((step progL s i v).cpu i)) → Jk E K (step progL s i v) i :=
       fun h' => .inl h'
-    rcases h.j with ⟨G, hJ⟩ | h2 | h32 | h114 | h279 | h159 | h183 | h245 | h194
-    · by_cases p2 : (s.cpu i).pc = 2
-      · exact c2 (r2 (in_enter hJ p2 h.ro h.x (by decide))) pl
-      by_cases p32 : (s.cpu i).pc = 32
-      · exact c32 (r32 (in_enter hJ p32 h.ro h.x (by decide))) pl
-      by_cases p114 : (s.cpu i).pc = 114
-      · exact c114 (r114 (in_enter hJ p114 h.ro h.x (by decide))) pl
-      by_cases p159 : (s.cpu i).pc = 159
-      · exact c159 (r159 (in_enter hJ p159 h.ro h.x (by decide))) pl
-      by_cases p183 : (s.cpu i).pc = 183
-      · exact c183 (r183 (in_enter hJ p183 h.ro h.x (by decide))) pl
-      by_cases p194 : (s.cpu i).pc = 194
-      · exact c194 (r194 (in_enter hJ p194 h.ro h.x (by decide))) pl
-      by_cases p245 : (s.cpu i).pc = 245
-      · exact c245 (r245 (in_enter hJ p245 h.ro h.x (by decide))) pl
-      by_cases p279 : (s.cpu i).pc = 279
-      · exact c279 (r279 (in_enter hJ p279 h.ro h.x (by decide))) pl
+    have r6 := fun hin => fin e_begin1 q_begin j_begin hin exit_begin1
+    have c6 : ∀ {X : Prop}, (In E K 6 beginL (step progL s i v) i ∨ X) →
+        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
+      fun h' f => h'.elim (fun a => .inr (.inl a)) f
+    have r398 := fun hin => fin e_begin2 q_begin j_begin hin exit_begin2
+    have c398 : ∀ {X : Prop}, (In E K 398 beginL (step progL s i v) i ∨ X) →
+        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
+      fun h' f => h'.elim (fun a => .inr (.inr (.inl a))) f
+    have r36 := fun hin => fin e_component q_component j_component hin exit_component
+    have c36 : ∀ {X : Prop}, (In E K 36 componentL (step progL s i v) i ∨ X) →
+        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
+      fun h' f => h'.elim (fun a => .inr (.inr (.inr (.inl a)))) f
+    have r170 := fun hin => fin e_stepKind q_stepKind j_stepKind hin exit_stepKind
+    have c170 : ∀ {X : Prop}, (In E K 170 stepKindL (step progL s i v) i ∨ X) →
+        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
+      fun h' f => h'.elim (fun a => .inr (.inr (.inr (.inr (.inl a))))) f
+    have r215 := fun hin => fin e_rooted1 q_rooted j_rooted hin (exit_rooted1 hT)
+    have c215 : ∀ {X : Prop}, (In E K 215 rootedL (step progL s i v) i ∨ X) →
+        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
+      fun h' f => h'.elim (fun a => .inr (.inr (.inr (.inr (.inr (.inl a)))))) f
+    have r239 := fun hin => fin e_rooted2 q_rooted j_rooted hin (exit_rooted2 hT)
+    have c239 : ∀ {X : Prop}, (In E K 239 rootedL (step progL s i v) i ∨ X) →
+        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
+      fun h' f => h'.elim (fun a => .inr (.inr (.inr (.inr (.inr (.inr (.inl a))))))) f
+    have r301 := fun hin => fin e_covering q_covering j_covering hin (exit_covering hT)
+    have c301 : ∀ {X : Prop}, (In E K 301 coveringL (step progL s i v) i ∨ X) →
+        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
+      fun h' f => h'.elim (fun a => .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl a)))))))) f
+    have r250 := fun hin => fin e_ifs q_ifs j_ifs hin (exit_lookup hT)
+    have c250 : ∀ {X : Prop}, (In E K 250 Ifs.ifsL (step progL s i v) i ∨ X) →
+        (X → Jk E K (step progL s i v) i) → Jk E K (step progL s i v) i :=
+      fun h' f => h'.elim (fun a => .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr a)))))))) f
+    rcases h.j with ⟨G, hJ⟩ | h6 | h398 | h36 | h170 | h215 | h239 | h301 | h250
+    · by_cases p6 : (s.cpu i).pc = 6
+      · exact c6 (r6 (in_enter hJ p6 h.ro h.x (by decide))) pl
+      by_cases p36 : (s.cpu i).pc = 36
+      · exact c36 (r36 (in_enter hJ p36 h.ro h.x (by decide))) pl
+      by_cases p170 : (s.cpu i).pc = 170
+      · exact c170 (r170 (in_enter hJ p170 h.ro h.x (by decide))) pl
+      by_cases p215 : (s.cpu i).pc = 215
+      · exact c215 (r215 (in_enter hJ p215 h.ro h.x (by decide))) pl
+      by_cases p239 : (s.cpu i).pc = 239
+      · exact c239 (r239 (in_enter hJ p239 h.ro h.x (by decide))) pl
+      by_cases p250 : (s.cpu i).pc = 250
+      · exact c250 (r250 (in_enter hJ p250 h.ro h.x (by decide))) pl
+      by_cases p301 : (s.cpu i).pc = 301
+      · exact c301 (r301 (in_enter hJ p301 h.ro h.x (by decide))) pl
+      by_cases p398 : (s.cpu i).pc = 398
+      · exact c398 (r398 (in_enter hJ p398 h.ro h.x (by decide))) pl
       cases hins : progL[(s.cpu i).pc]? with
       | none => rw [step_none hins]; exact .inl ⟨G, hJ⟩
       | some ins =>
         have hcalm : calmI F ins = true := List.all_eq_true.1 calm ins (List.mem_of_getElem? hins)
         have hpl : ins.plain = true := by simp only [calmI, Bool.and_eq_true] at hcalm; exact hcalm.1.1
-        obtain ⟨G', hG'⟩ := own hB hS hA h.ro hJ hins ⟨p2, p32, p114, p159, p183, p194, p245, p279⟩
+        obtain ⟨G', hG'⟩ := own hB hW hS hA h.ro hJ hins ⟨p6, p36, p170, p215, p239, p250, p301, p398⟩ (v := v)
         refine .inl ⟨G', ?_⟩
         rw [step_g hins hpl, step_cpu_self hins hpl]; exact hG'
-    · exact c2 (r2 h2) pl
-    · exact c32 (r32 h32) pl
-    · exact c114 (r114 h114) pl
-    · exact c279 (r279 h279) pl
-    · exact c159 (r159 h159) pl
-    · exact c183 (r183 h183) pl
-    · exact c245 (r245 h245) pl
-    · exact c194 (r194 h194) pl
+    · exact c6 (r6 h6) pl
+    · exact c398 (r398 h398) pl
+    · exact c36 (r36 h36) pl
+    · exact c170 (r170 h170) pl
+    · exact c215 (r215 h215) pl
+    · exact c239 (r239 h239) pl
+    · exact c301 (r301 h301) pl
+    · exact c250 (r250 h250) pl
   · have hne := h.inj i hik
-    rcases h.j with ⟨G, hJ⟩ | h2 | h32 | h114 | h279 | h159 | h183 | h245 | h194
+    rcases h.j with ⟨G, hJ⟩ | h6 | h398 | h36 | h170 | h215 | h239 | h301 | h250
     · exact .inl ⟨G, ws_other hne v hik hJ⟩
-    · exact .inr (.inl (in_other h2 hik h.x hne v))
-    · exact .inr (.inr (.inl (in_other h32 hik h.x hne v)))
-    · exact .inr (.inr (.inr (.inl (in_other h114 hik h.x hne v))))
-    · exact .inr (.inr (.inr (.inr (.inl (in_other h279 hik h.x hne v)))))
-    · exact .inr (.inr (.inr (.inr (.inr (.inl (in_other h159 hik h.x hne v))))))
-    · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl (in_other h183 hik h.x hne v)))))))
-    · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (in_other h245 hik h.x hne v))))))))
-    · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ((in_other h194 hik h.x hne v)))))))))
+    · exact .inr (.inl (in_other h6 hik h.x hne v))
+    · exact .inr (.inr (.inl (in_other h398 hik h.x hne v)))
+    · exact .inr (.inr (.inr (.inl (in_other h36 hik h.x hne v))))
+    · exact .inr (.inr (.inr (.inr (.inl (in_other h170 hik h.x hne v)))))
+    · exact .inr (.inr (.inr (.inr (.inr (.inl (in_other h215 hik h.x hne v))))))
+    · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl (in_other h239 hik h.x hne v)))))))
+    · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (in_other h301 hik h.x hne v))))))))
+    · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (in_other h250 hik h.x hne v))))))))
 
 /-! ## The theorem -/
 
@@ -628,69 +623,82 @@ def Arrived (A : Res) (l : L) : Prop :=
   | .error e => l "r" = code e
 
 /-- The world of a memory: its directories and their children
-(`kids`: each directory's, a list), with files/ifs.lean's lookup, and
-files/mtab.lean's two readers over the mount table `tab`. -/
-def envOf (g : Store) (kids : Nat → List Nat) (tab : List Nat) : Env :=
-  ⟨g, fun d nm => Ifs.lkOf g (kids d) d nm, raOf g, cvOf g tab⟩
+(`kids`: each directory's, a list), with files/ifs.lean's lookup,
+files/mtab.lean's two readers over the mount table `tab`, and the
+links' texts `lt`. -/
+def envOf (g : Store) (kids : Nat → List Nat) (tab : List Nat) (lt : Nat → List Nat) : Env :=
+  ⟨g, fun d nm => Ifs.lkOf g (kids d) d nm, raOf g, cvOf g tab, lt⟩
 
 /-- vnode.c's walk arrives where `walkP` says: for a CPU `k` that
 starts at the walk's top with a path whose text is `text`, over a
-tree whose directories' children are the lists `kids` and a mount
-table that is the list `tab`, in every state the program reaches,
-whenever its walk has ended, `r` and `w` are `walkP`'s answer for the
-root, the start and the text it was given. -/
-theorem walk_arrives (kids : Nat → List Nat) (tab : List Nat) (s0 : Sys n) (k : Fin n) (text : List Nat)
-    (hpc : (s0.cpu k).pc = 0)
-    (hwl : (s0.cpu k).l "want_last" ≠ 0)
-    (hS : Str s0.g ((s0.cpu k).l "path") text)
-    (hX : ∀ j, j ≠ k → (s0.cpu j).l "ws" ≠ (s0.cpu k).l "ws")
-    (htree : ∀ d, Ifs.Sib s0.g (s0.g "ichild" d) (kids d))
-    (htab : Chain s0.g (s0.g "mounts" 0) tab)
-    (hB : Boot (envOf s0.g kids tab).W ((s0.cpu k).l "root"))
-    {s : Sys n} (h : Reach prog s0 s) (hend : (s.cpu k).pc = 303) :
-    Arrived (walkP (envOf s0.g kids tab).W ((s0.cpu k).l "root") ((s0.cpu k).l "start") text) (s.cpu k).l := by
-  let E : Env := envOf s0.g kids tab
-  let K : Kc := ⟨(s0.cpu k).l "root", (s0.cpu k).l "start", (s0.cpu k).l "path", (s0.cpu k).l "ws", text,
-    walkP E.W ((s0.cpu k).l "root") ((s0.cpu k).l "start") text⟩
-  have hT : Tab E tab kids := ⟨htab, fun _ => rfl, fun _ => rfl, htree, fun _ _ => rfl⟩
-  have hinv : Inv E K k s := by
-    clear hend
-    induction h with
-    | refl =>
-      refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, hX, .inl ⟨⟨0, [], 0⟩, ?_⟩⟩
-      unfold Jg; rw [hpc]; simp only [Jp]
-      exact ⟨rfl, rfl, rfl, rfl, hwl⟩
-    | next i vv _ ih =>
-      rw [prog_eq]
-      exact inv_step (K := K) hB hS rfl hT ih i vv
-  have l1 : beginL.length = 16 := by decide
-  have l2 : componentL.length = 48 := by decide
-  have l3 : stepKindL.length = 26 := by decide
-  have l4 : wantsDirL.length = 7 := by decide
-  have l5 : rootedL.length = 7 := by decide
-  have l6 : coveringL.length = 11 := by decide
-  have l7 : Ifs.ifsL.length = 33 := by decide
-  rcases hinv.j with ⟨G, hJ⟩ | hin | hin | hin | hin | hin | hin | hin | hin
-  · unfold Jg at hJ; rw [hend] at hJ; simp only [Jp] at hJ
-    exact hJ.2
-  all_goals
-    obtain ⟨G, g1, c1, m, hal, _, _, _, _, hlt⟩ := hin
-    have := hal.pc; omega
-
-/-- And so where the reference kernel's rules say the path names. -/
-theorem walk_arrives_names (kids : Nat → List Nat) (tab : List Nat) (s0 : Sys n) (k : Fin n)
+tree whose directories' children are the lists `kids`, a mount table
+that is the list `tab` and links whose texts are `lt`, in every state
+the program reaches, whenever its walk has ended, `r` and `w` are
+`walkP`'s answer for the root, the start, the text and the `follow`
+it was given. -/
+theorem walk_arrives (kids : Nat → List Nat) (tab : List Nat) (lt : Nat → List Nat) (s0 : Sys n) (k : Fin n)
     (text : List Nat)
     (hpc : (s0.cpu k).pc = 0)
     (hwl : (s0.cpu k).l "want_last" ≠ 0)
     (hS : Str s0.g ((s0.cpu k).l "path") text)
+    (hl0 : s0.g "islnk" 0 = 0)
+    (hlt : ∀ v, s0.g "islnk" v ≠ 0 → Str s0.g (s0.g "vlink" v) (lt v))
     (hX : ∀ j, j ≠ k → (s0.cpu j).l "ws" ≠ (s0.cpu k).l "ws")
     (htree : ∀ d, Ifs.Sib s0.g (s0.g "ichild" d) (kids d))
     (htab : Chain s0.g (s0.g "mounts" 0) tab)
-    (hB : Boot (envOf s0.g kids tab).W ((s0.cpu k).l "root"))
-    {s : Sys n} (h : Reach prog s0 s) (hend : (s.cpu k).pc = 303) :
-    ∃ A, Names (envOf s0.g kids tab).W ((s0.cpu k).l "root") ((s0.cpu k).l "start") text A ∧
+    (hB : Boot (envOf s0.g kids tab lt).W ((s0.cpu k).l "root"))
+    {s : Sys n} (h : Reach prog s0 s) (hend : (s.cpu k).pc = 464) :
+    Arrived (walkP (envOf s0.g kids tab lt).W ((s0.cpu k).l "root") ((s0.cpu k).l "start")
+      (decide ((s0.cpu k).l "follow" ≠ 0)) text) (s.cpu k).l := by
+  let E : Env := envOf s0.g kids tab lt
+  let K : Kc := ⟨(s0.cpu k).l "root", (s0.cpu k).l "start", (s0.cpu k).l "path", (s0.cpu k).l "ws", text,
+    decide ((s0.cpu k).l "follow" ≠ 0),
+    walkP E.W ((s0.cpu k).l "root") ((s0.cpu k).l "start") (decide ((s0.cpu k).l "follow" ≠ 0)) text⟩
+  have hT : Tab E tab kids := ⟨htab, fun _ => rfl, fun _ => rfl, htree, fun _ _ => rfl⟩
+  have hW : Lnk E := ⟨hl0, hlt⟩
+  have hinv : Inv E K k s := by
+    clear hend
+    induction h with
+    | refl =>
+      refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, hX,
+        .inl ⟨⟨0, [], 0, [], 0, 0⟩, ?_⟩⟩
+      unfold Jg; rw [hpc]; simp only [jp0]
+      exact ⟨⟨rfl, rfl, rfl, hwl, by simp [K]⟩, rfl⟩
+    | next i vv _ ih =>
+      rw [prog_eq]
+      exact inv_step (K := K) hB hW hS rfl hT ih i vv
+  have l1 : beginL.length = 16 := by decide
+  have l2 : componentL.length = 48 := by decide
+  have l3 : stepKindL.length = 26 := by decide
+  have l5 : rootedL.length = 7 := by decide
+  have l6 : coveringL.length = 11 := by decide
+  have l7 : Ifs.ifsL.length = 33 := by decide
+  rcases hinv.j with ⟨G, hJ⟩ | hin | hin | hin | hin | hin | hin | hin | hin
+  · unfold Jg at hJ; rw [hend] at hJ; simp only [jp464] at hJ
+    exact hJ.2
+  all_goals
+    obtain ⟨G, g1, c1, m, hal, _, _, _, _, hlt'⟩ := hin
+    have := hal.pc; omega
+
+/-- And so where the reference kernel's rules say the path names,
+with its symbolic links: for a lookup that follows a last link
+(`follow` not zero) and for one that does not. -/
+theorem walk_arrives_names (kids : Nat → List Nat) (tab : List Nat) (lt : Nat → List Nat) (s0 : Sys n)
+    (k : Fin n) (text : List Nat)
+    (hpc : (s0.cpu k).pc = 0)
+    (hwl : (s0.cpu k).l "want_last" ≠ 0)
+    (hS : Str s0.g ((s0.cpu k).l "path") text)
+    (hl0 : s0.g "islnk" 0 = 0)
+    (hlt : ∀ v, s0.g "islnk" v ≠ 0 → Str s0.g (s0.g "vlink" v) (lt v))
+    (hX : ∀ j, j ≠ k → (s0.cpu j).l "ws" ≠ (s0.cpu k).l "ws")
+    (htree : ∀ d, Ifs.Sib s0.g (s0.g "ichild" d) (kids d))
+    (htab : Chain s0.g (s0.g "mounts" 0) tab)
+    (hB : Boot (envOf s0.g kids tab lt).W ((s0.cpu k).l "root"))
+    {s : Sys n} (h : Reach prog s0 s) (hend : (s.cpu k).pc = 464) :
+    ∃ A, Names (envOf s0.g kids tab lt).W ((s0.cpu k).l "root") ((s0.cpu k).l "start")
+        (decide ((s0.cpu k).l "follow" ≠ 0)) text A ∧
       Arrived A (s.cpu k).l :=
-  ⟨_, walk_names hB _ _, walk_arrives kids tab s0 k text hpc hwl hS hX htree htab hB h hend⟩
+  ⟨_, walk_names hB _ _ _, walk_arrives kids tab lt s0 k text hpc hwl hS hl0 hlt hX htree htab hB h hend⟩
 
 /-- info: 'Files.Walk.walk_arrives_names' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

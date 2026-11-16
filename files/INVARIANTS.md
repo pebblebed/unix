@@ -796,8 +796,9 @@ open (walk_push panics on one more: the emitted count of links
 bounds it, which is read); and walk_link, walk_last and
 walk_wants_dir, which read the text, the link's mode and the frames
 and touch no count (which link is followed, and that a slash asks
-for a directory, are theirs and files/path.c's: what the walk then
-arrives at is PLAN.md's F4e). The walk's two callers (grain g7):
+for a directory, are theirs and files/path.c's: that the walk then
+arrives where the path names is walk_arrives, below, of a
+transcription of them). The walk's two callers (grain g7):
 vfs.c's vfs_lookup and vfs_lookup_root, by their references, are an
 operation of the proof's test in their own shape (the root from the
 caller's context with a reference, or no context and EPERM with
@@ -1013,24 +1014,54 @@ as it was and answers L[i - 2], or NULL past the last; ifs_readdir
 answers "." and ".." itself and copies the child into the kdirent.
 
 What a path names (files/naming.lean; no program is in it). Names is
-the reference kernel's rule, over the path's components, a tree and
-a mount table: "." stays; ".." stays at the caller's root, and at a
-mount's root goes to the mountpoint under the lowest mount stacked
-there and then to its parent; a name is looked up; what is arrived
-at is followed down through every mount stacked on it; ENOTDIR under
-what is no directory, ENAMETOOLONG for a name over NAME_MAX in a
-directory, ENOTDIR for a path ending in '/' that arrives at none; an
-absolute path starts at the caller's root; the empty path names
-where it starts (ENOENT for it is the system call's). walkP is the
-walk as vnode.lean's vfs_walk and vfs_step make it of the readers'
-answers: one mount crossed down, one climbed, no stop at the
-caller's root on the climb. Guarantees: walk_names, under Boot,
-walkP's answer is what the path Names, error for error. Boot, the
-hypothesis, is four facts of the mount table and one of a
-filesystem: no mount is on the root of a mount; what covers a vnode
-is a mount's root; a mountpoint is covered; the caller's root is
-covered by nothing; the namespace's root is its own "..". They hold
-of this kernel because its table is the one mount made at boot
+the reference kernel's rule, over the path's components, a tree, the
+links' texts and a mount table, to be read against Linux's
+path_resolution(7): "." stays; ".." stays at the caller's root, and
+at a mount's root goes to the mountpoint under the lowest mount
+stacked there and then to its parent; a name is looked up; what is
+arrived at is followed down through every mount stacked on it;
+ENOTDIR under what is no directory, ENAMETOOLONG for a name over
+NAME_MAX in a directory; an absolute path starts at the caller's
+root; the empty path names where it starts (ENOENT for it is the
+system call's). With symbolic links (PLAN.md, F4e): where a
+component arrives at a link and components come after it, resolution
+goes on over the target's components and then the rest, from the
+caller's root for a target that begins with '/' and else from the
+directory the link is in (so ".." after a link is the target's
+parent); where the link is the last component it is followed only if
+the lookup follows, which is the caller's word (stat, not lstat) or a
+'/' at the path's end, and otherwise the link is the answer; at most
+SYMLINK_MAX (40) links are followed and where a forty-first would be
+the answer is ELOOP, so a loop of links is ELOOP; a path that ends in
+'/' after a component must arrive at a directory, ENOTDIR otherwise,
+and so must a lookup whose last component is a link it follows to a
+target that ends in '/' after a component. The module's header names
+each rule's constructor and its place in Linux's fs/namei.c, and what
+the rules leave out: a link under a mount (none can be made here; the
+order is Linux's, mounts first), "." and ".." (never followed on
+Linux; here they arrive at directories, which are no links), an empty
+target (in neither kernel's image), and the nesting limit (Linux's is
+40 too, so the count binds first). The rules themselves are run over
+the judge's image by files/walk_judge.py and agree with the reference
+kernel on every line of user/t_link.c that says where a path arrives
+(68 lines: the 55 names by stat and by lstat, the limit at 40 and 41,
+faccessat, chdir, the stats after a chdir). walkP is the walk as
+vnode.lean's vfs_walk, vfs_walk_run and vfs_step make it of the
+readers' answers and vfs.c's frames: one mount crossed down, one
+climbed, no stop at the caller's root on the climb; the texts being
+read a stack, the count of links, and wf->dir. It is a recursive
+function whose definition Lean accepts because a link followed raises
+the count and every other turn shortens what is left to read: that
+is the theorem that the walk, as a function of the texts, ends.
+Guarantees: walk_names, under Boot, walkP's answer is what the path
+Names, error for error, for a lookup that follows a last link and for
+one that does not; walkT_le, the loop turns at most the path's length
+plus SYMLINK_MAX times (the longest target's length plus one) plus
+one times. Boot, the hypothesis, is four facts of the mount table and
+one of a filesystem: no mount is on the root of a mount; what covers
+a vnode is a mount's root; a mountpoint is covered; the caller's root
+is covered by nothing; the namespace's root is its own "..". They
+hold of this kernel because its table is the one mount made at boot
 (arch/x86_64/boot/start.c mounts the initramfs at the root and no
 system call mounts: nothing is covered and nothing is climbed) and
 by initramfs.c's lookup of ".." (trusted). A mount system call, or a
@@ -1038,55 +1069,77 @@ chroot, would have to re-establish Boot or the walk would have to
 follow stacks and stop at the root as Names does.
 
 That the walk computes walkP (files/walk.lean, walk_j.lean,
-walk_own.lean, walk_inv.lean), of the walk as it was before it
-followed symbolic links: since grain F4d vfs_walk is printed from
-vnode.lean's walkLS and walkRunS, and walkS, the statement this
-paragraph's theorems are of, is kept in vnode.lean for them and
-emitted no longer (vfs_step is still printed from stepS, which did
-not change). So what follows is not a theorem of vnode.c's vfs_walk
-today: it is one of a walk that answers a link itself wherever it
-meets one, which the emitted walk is on a path that has no link in
-it, read and not proved. The arrival of the emitted walk, with what
-a path names where it has links, is owed (PLAN.md, F4e). The program
-is vnode.lean's walkS, with each
-call of a reader of the text given path.lean's statement for its
-body and each call of a reader of the mount table mtab.lean's, the
-call of the filesystem's lookup ifs.lean's with the reference and
-the answer as ifs_lookup makes them, the calls of vfs_step and
-mount_covering loading their arguments into the callee's locals, and
-the walk's two errors their numbers; the printer's text of it is
-walkS's and stepS's (same_text). Every CPU walks forever, in any
-interleaving.
+walk_own.lean, walk_inv.lean), of the walk that follows symbolic
+links: the program is vnode.lean's walkLS (with walkRunS and stepS
+inside it), the statement vnode.c's vfs_walk, vfs_walk_run and
+vfs_step are printed from, with each call of a reader of a text given
+path.lean's statement for its body and each call of a reader of the
+mount table mtab.lean's, the call of the filesystem's lookup
+ifs.lean's with the reference and the answer as ifs_lookup makes
+them, the calls of vfs_step and mount_covering loading their
+arguments into the callee's locals (and the count of links kept over
+vfs_step, whose callee has a local of its name), the walk's errors
+their numbers, and the frames their bodies; the printer's text of it
+is walkLS's, walkRunS's and stepS's (same_text). Trusted, and said
+so: the frames' bodies in the program (walk_init, walk_push,
+walk_pop, walk_drop, walk_link, walk_wants_dir) are a transcription
+by reading of vfs.c's hand-written functions, not emitted text; the
+frames are locals of the CPU (wf->depth, wf->dir, and the two columns
+of wf->fr[] each folded into a number by a pairing, a pop taking the
+newest value and the rest from the environment until they pair to
+it: the pairing is one-to-one, pair_inj, so the pop has one outcome);
+walk_last is read as want_last, which is what it answers on a walk
+to the last component. The old statement (walkS, the walk before
+links) and its family are gone: no theorem is left of a walk that is
+not emitted. One walk on each CPU, in any interleaving (a walk
+assigns `path` at a push, so the program is not the walk in a loop).
 Guarantees: walk_arrives, whenever a CPU's walk ends its r and w are
-walkP's answer for the root, the start and the text it was given
-(r zero and w the vnode, or r the error); walk_arrives_names, so
-they are what the path Names. It is a theorem of every state the
-program reaches (Reach): the lookup's body (ifs.lean) and the mount
-readers' (mtab.lean) are in the program and no choice is. Relies on:
-Boot, above, of the mount table with mtab.lean's two readers
-(boot_one, below, for the table this kernel has); the table a list
-and each directory's children a list, which no CPU writes during the
-walk; the text a NUL-terminated
-string in memory no CPU writes (Str.of_nul, walk_text.lean: a buffer
-with a NUL in it holds one, so this is that the caller's buffer has
-a NUL, which its copy-in leaves), and each CPU's walk state its own
-(the program writes neither: calm); want_last not zero. How: one
-predicate per pc outside the readers (Jp, with the turn of the loop
-as its ghost), and inside a reader that the CPU runs it alone from
-an entry where Jp held (files/alone.lean: a function that reads only
-memory nobody writes and words of its caller's own is not disturbed
-by other CPUs' steps, and its own steps are path_run.lean's run), so
-that at the reader's end its theorem gives Jp again. Owed: the walk
+walkP's answer for the root, the start, the text and the follow flag
+it was given (r zero and w the vnode, or r the error: ELOOP 40,
+ENOTDIR 20, ENAMETOOLONG 36, the lookup's ENOENT 2);
+walk_arrives_names, so they are what the path Names, for both values
+of follow. In this model of the frames walk_push's panic on a frame
+past SYMLINK_MAX is a loop the walk is proved never to enter (the
+frames open are at most the links followed, at most 40: Fs, and the
+step at the push), so the bound is a clause; of vfs.c's array it is
+still read. It is a theorem of every state the program reaches
+(Reach): the lookup's body (ifs.lean) and the mount readers'
+(mtab.lean) are in the program. Relies on: Boot, above, of the mount
+table with mtab.lean's two readers (boot_one, below, for the table
+this kernel has); the table a list and each directory's children a
+list, which no CPU writes during the walk; the path's text a
+NUL-terminated string in memory no CPU writes (Str.of_nul,
+walk_text.lean: a buffer with a NUL in it holds one, so this is that
+the caller's buffer has a NUL, which its copy-in leaves); each
+link's text a NUL-terminated string at the address its vnode's link
+word holds, and a vnode's being a link and that word not written
+during the walk (files/initramfs.c's link_set writes the text once,
+NUL-terminated, before the vnode is reachable, files/vfs.h: trusted;
+the program writes none of it: calm); NULL no link; each CPU's walk
+state its own (the program writes no other's: calm); want_last not
+zero. How: one predicate per pc outside the readers (Jp, with the
+turn of the loop as its ghost: where it stands, the text at the
+cursor, the open frames, the count, wf->dir), and inside a reader
+that the CPU runs it alone from an entry where Jp held
+(files/alone.lean: a function that reads only memory nobody writes
+and words of its caller's own is not disturbed by other CPUs' steps,
+and its own steps are path_run.lean's run), so that at the reader's
+end its theorem gives Jp again; path_begin is entered at two places,
+on the path and in walk_push on a link's text. Not proved: that the
+program's walk ends (the theorem is of a walk that has ended; the
+function ends, above, and the lookup's and the mount readers' loops
+have no bound stated). Owed: the frames emitted from Lean, which
+would end their transcription's trust (PLAN.md, F4d's note); the walk
 to the parent (want_last zero, vfs_lookup_parent, which nothing calls
 today and which is kept for the writable filesystem's create, remove
-and rename: path_component's theorem has it, naming.lean's function does
-not); the arrival under x86-TSO (the walk's only stores are to its
-own walk state and to counts it does not read back); the references and
-the arrival as one theorem (the counts are vnode_count's, of
-vnode.lean's program, where the readers are any answer; this
-program has the same instructions around them); vfs.c's three
-callers and vfs_path_in, which pass the root, the start and the
-buffer.
+and rename: path_component's theorem has it, naming.lean's function
+does not); the arrival under x86-TSO (the walk's only stores are to
+its own walk state and to counts it does not read back); the
+references and the arrival as one theorem (the counts are
+vnode_count's, of vnode.lean's program, where the readers and the
+frames are any answer; this program has the same instructions around
+them); vfs.c's three callers and vfs_path_in, which pass the root,
+the start, the buffer and the follow flag.
 
 Memory ordering. fd_inv.lean's proof is under SC; files/fd_tso.lean
 carries it to x86-TSO by the data-race-freedom theorem's footprint

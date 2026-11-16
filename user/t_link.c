@@ -116,6 +116,11 @@ int main(int argc, char **argv)
         "/lnk/root/..", "/lnk/slash", "/lnk/slash/etc", "/lnk/hello", "/lnk/c01", "/lnk/c00",
         "/lnk/c40", "/lnk/c39/x", "/lnk/d/back", "/lnk/d/back/motd", "lnk/motd", "lnk/etc/motd",
         "motd", "etc/motd", "/lnk/./motd", "/lnk/../lnk/motd",
+        /* a target that ends in a slash asks for a directory where the
+         * link is the path's last, and asks nothing where more follows */
+        "/lnk/fslash", "/lnk/fslash/", "/lnk/fslash/x", "/lnk/dslash", "/lnk/dslash/motd",
+        "/lnk/dslash/../lnk/motd", "/lnk/tofs", "/lnk/tofs/", "/lnk/lslash", "/lnk/lslash/motd",
+        "/lnk/lslash/..",
     };
     for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++) {
         if (i == 38)

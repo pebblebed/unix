@@ -9225,9 +9225,155 @@ edits: README.md's entries for vnode.lean, vnode.c and walk.lean
 (the kept locals; the pc map's depth), and files/vcount_regen.py,
 new. Commit: 94b9d44.
 F4e (larger model; files/naming.lean, walk.lean and the walk_*
-family; waits on F4d's text; taken, 2026-11-16): (c) above,
-walk_names and
-walk_arrives with links. Judge: none (a proof of F4d's answers).
+family; waits on F4d's text; taken, 2026-11-16; done, 2026-11-16):
+(c) above, walk_names and walk_arrives with links. Judge: none (a
+proof of F4d's answers).
+DONE, 2026-11-16 (the gate whole on the tree as written, 72
+"matches" lines, and whole again on the tree pushed, rebased onto
+F4f and what landed beside it, the new modules' .olean files deleted
+first: make with no warning and 73 "matches" lines, the boot test,
+test/diff passing at its first run both times). No kernel change: no emitted byte and no
+trusted C moved; the image gains four links and the judge eleven
+lines (below). The statement, in plain words (files/naming.lean,
+whose header says each rule's constructor and its place in Linux's
+path_resolution(7) and fs/namei.c): a path's components are resolved
+in order from the caller's root (an absolute path) or from where the
+caller says; "." stays, ".." goes up (staying at the caller's root,
+climbing out of a mount at its root), a name is looked up, mounts are
+crossed down, ENOTDIR under what is no directory and ENAMETOOLONG for
+a long name, all as before. New: where a component arrives at a
+symbolic link and components come after it, resolution goes on over
+the target's components and then the rest, from the caller's root
+for a target that begins with '/' and else from the directory the
+link is in (so ".." after a link is the target's parent); where the
+link is the last component it is followed only if the lookup follows
+(the caller asked, stat and not lstat, or the path ends in '/'), and
+else the link is the answer; at most SYMLINK_MAX = 40 links are
+followed, and where a forty-first would be the answer is ELOOP (a
+loop of links, and a link to itself, end so); a path that ends in '/'
+after a component must arrive at a directory, and so must a lookup
+whose last component is a link it follows to a target that ends in
+'/' after a component (a slash at the end of a target read in the
+middle asks nothing by itself: the next component does). `Resolve`
+carries the count n, the flag f (follow a last link) and d (a slash
+has asked for a directory); `Names W root start follow s r` is the
+statement. Left out, and said there: a link under a mount (none can
+be made on this kernel; the order is Linux's, mounts first); "." and
+".." are never followed on Linux and here arrive at directories,
+which are no links; an empty target (in neither kernel's image; the
+rule read at one does what Linux's pick_link does, nothing); Linux's
+limit on nesting (40 as well, so the count binds first: the limit is
+Linux's exactly).
+Against the judge, before any proof of the program: files/
+walk_judge.py runs `Resolve`'s rules themselves (one branch a
+constructor, nothing of the kernel's walk read) over the judge's
+image and sets the answers against the reference kernel's lines of
+user/t_link.c: 68 lines checked, none differs (every "names" line by
+stat and by lstat, the limit at 40 and 41 links, faccessat, chdir,
+the stats after a chdir). The image had no target ending in a slash,
+the one rule it did not ask: four links added (user/
+initramfs.manifest: /lnk/fslash to "/etc/motd/", /lnk/dslash to
+"/etc/", /lnk/tofs to "fslash", /lnk/lslash to "etc/") and eleven
+names (user/t_link.c, names 44 to 54); the reference kernel's
+answers: stat of /lnk/fslash and of /lnk/tofs ENOTDIR, lstat of each
+the link; /lnk/dslash/motd the file (the slash in the middle asks
+nothing); /lnk/lslash the directory /etc through two links. The
+rules agreed at the first run on all of them.
+Proved (theorem names; no sorry, no axiom, `propext`, `Quot.sound`
+and `Classical.choice` as before):
+- files/naming.lean, `walk_names`: under Boot (unchanged), for every
+  root, start, path and both values of follow, `Names W root start
+  follow s (walkP W root start follow s)`: the walk as a function of
+  the texts (the stack of texts being read, the count of links,
+  vfs.c's wf->dir as it is kept by walk_link) answers what the rules
+  say, error for error, ELOOP included. The work is one invariant
+  between the walk's state and the rules' (`Fq`, `Dq`: the rules' f
+  and d read off the texts and wf->dir; `walkL_resolve`).
+- files/walk_inv.lean, `walk_arrives`: of files/walk.lean's program
+  (vnode.lean's walkLS, the statement vfs_walk, vfs_walk_run and
+  vfs_step are printed from: `same_text`; 464 instructions with the
+  readers', the lookup's, the mount readers' and the frames' bodies
+  in it), any number of CPUs, any interleaving: whenever a CPU's
+  walk has ended, r and w are walkP's answer for the root, the
+  start, the text and the follow flag it was given (r = 0 and w the
+  vnode; or r = 40 ELOOP, 20 ENOTDIR, 36 ENAMETOOLONG, 2 the
+  lookup's ENOENT, a dangling target among them).
+  `walk_arrives_names`: so they are what the path Names.
+  files/mtab_boot.lean, `walk_arrives_boot`: the same over the table
+  this kernel has, no hypothesis on the mount table but that it is
+  that one.
+- The frames' bound, in this model of them: walk_push's panic on a
+  frame past SYMLINK_MAX is a loop the walk is proved never to enter
+  (frames open at most links followed, at most 40: `Fs`, `te_depth`).
+How: the old family's method on the new text. One predicate a pc
+(299 of 464 pcs; walk_j.lean, its ghost the turn: where the walk
+stands, the text at the cursor, the open frames with their texts,
+the count, wf->dir), 290 steps (walk_own.lean, 79 with a tactic of
+their own, the rest by the default closers; 30 s to build), written
+by files/walk_regen.py from files/walk_custom.py's table; the eight
+entries of a reader run alone (files/alone.lean), path_begin at two
+of them (the path, and in walk_push each link's text). The step's
+160 pcs kept their predicates, moved by 56. The family builds in
+under a minute.
+Trusted, and said in files/INVARIANTS.md ("That the walk computes
+walkP"): the image's link texts (files/initramfs.c's link_set: each a
+NUL-terminated string at the vnode's `link`, written once before the
+vnode is reachable; NULL no link; the theorem's hl0 and hlt); and
+that the frames' bodies in the program are vfs.c's: walk_init,
+walk_push, walk_pop, walk_drop, walk_link and walk_wants_dir are
+hand-written C still, and files/walk.lean has them by transcription,
+read (walk_last as want_last, which it is on a walk to the last
+component). The frames are locals of the CPU there, as in
+vnode.lean: wf->depth, wf->dir, and each column of wf->fr[] one
+number under a pairing proved one-to-one (`pair_inj`), a pop taking
+its values from the environment until they pair to it, so the pop
+has one outcome. Emitting the six from Lean (F4d's note) would end
+this trust; it is not this grain's (vfs.c is not in its list and an
+emitted byte would change).
+Termination: of the walk as a function of the texts, a theorem: Lean
+accepts `walkL`'s recursion on (links left to the limit, bytes left
+to read and frames open), so a loop of links ends by the count; and
+`walkT_le` bounds the loop's turns by the path's length plus
+SYMLINK_MAX times (the longest target's length plus one) plus one.
+Of the program, not a theorem: `walk_arrives` is of a walk that has
+ended, as it was before links; the lookup's loop over a directory's
+children and the mount readers' have no step bound stated, and a
+bound in steps is what is left there.
+Findings. (1) No rule of Resolve was false of the walk: the first
+statement written was the one proved, and the walk was not mended.
+(2) The model of the walk's program was wrong where the old relink
+was copied: files/ifs.lean's lookup has a local `nl` and the walk
+now has a local `nl`, its count of links, and a call's body shares
+its caller's locals, so every lookup overwrote the count. The C is
+right (two functions); the program now keeps the count in `nl0`
+over vfs_step (walk.lean's header; HACKING.md). (3) A walk assigns
+`path` at a push, so the proof's test is one walk and not a walk in
+a loop; the theorem is of every call as before (the locals are
+whatever the CPU began with). (4) The brief's "Guarantees.lean's
+row that cites walk_arrives": there is none and there was none
+(Guarantees.lean indexes the root INVARIANTS.md's guarantees, and
+what a path names is not one of them; its two scope rows on vfs.c's
+frames are of the reference counts and stand as they are). None was
+added: a new root guarantee is the owner's to state.
+The old statement and its family are gone: files/vnode.lean's
+walkS, and the walk before links' walk.lean, walk_text, walk_j,
+walk_jp, walk_facts, walk_own, walk_inv (replaced under the same
+names). No proved statement is left of a walk that is not emitted.
+What is left: nothing of the judge (F4f landed while this was
+written: t_link is in the gate, and on the tree pushed, rebased
+onto it, its 136 lines agree on both kernels, the eleven new names
+among them; walk_judge.py's 68 lines agree with this kernel's
+answers too); the six frame functions
+emitted from Lean; the walk to the parent (want_last zero), the
+arrival under x86-TSO, the references and the arrival as one
+theorem, the three callers (files/INVARIANTS.md, "Owed"); a step
+bound for the program's walk.
+Outside the grain's list, the smallest edits: user/
+initramfs.manifest (the four links; t_file's and the shell's lines
+unchanged on both kernels), files/mtab_boot.lean (walk_arrives_boot
+restated; boot_one takes the links' texts, which Boot does not
+read), README.md's entries for naming.lean and walk.lean,
+files/walk_judge.py (new).
 F4f (smaller model; resolve.lean, vncall.lean, opencall.lean,
 cwdcall.lean, emitted and proved; vfs.c's file_for_vnode, calls.c,
 proc/exec.c trusted; waits on F4d; taken, 2026-11-16): (d) above.

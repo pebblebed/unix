@@ -354,42 +354,6 @@ def stepS : Stmt := .block (seqs [
     .skip,
   .call "*out = w" .skip])
 
-/-- The walk as it was before it followed symbolic links (to grain
-F4d): `r = vfs_walk(start, root, path, want_last, out, name,
-namelen)`, which answers a link itself wherever it meets one. It is
-emitted no longer and is in no program of this module: `vfs_walk` is
-printed from `walkLS` and `walkRunS` below, and the test's lookup
-calls those. It is kept, unchanged, for files/walk.lean's family,
-whose theorems of what a path names are of this statement until they
-are restated of the walk with links (PLAN.md, F4e).
-
-Resolve `path` from `start`, whose reference is consumed, to a vnode
-with one reference, or to an error with none; `root` is the caller's,
-borrowed. The path's text is vfs.c's (`path_begin`, `path_component`,
-`path_wants_dir`): the model sees what kind of component comes next. -/
-def walkS : Stmt := .block (seqs [
-  .assign "cur" (v "start"),
-  .call "wk = path_begin(&ws, path)" (.choose "wk" (.lit 2)),
-  .ite (.ne (v "wk") (.lit 0))
-    (seqs [vnodePut "cur", vnodeGet "root", .assign "cur" (v "root")]) .skip,
-  .«while» .tt (seqs [
-    .call "wk = path_component(&ws, cur, want_last, name, namelen)" (.choose "wk" (.lit 5)),
-    .ite (.eq (v "wk") (.sym "PATH_END" 0))
-      (seqs [.call "*out = cur" (.assign "w" (v "cur")), .assign "r" (.lit 0), .ret]) .skip,
-    .ite (.eq (v "wk") (.sym "PATH_TOOLONG" 1))
-      (seqs [vnodePut "cur", .assign "r" ENAMETOOLONG, .ret]) .skip,
-    .ite (.eq (v "wk") (.sym "PATH_NOTDIR" 2))
-      (seqs [vnodePut "cur", .assign "r" ENOTDIR, .ret]) .skip,
-    .call "r = vfs_step(cur, ws.comp, ws.len, root, &w)" (.seq (.assign "dir" (v "cur")) stepS),
-    .ite (.ne (v "r") (.lit 0)) .ret .skip,
-    .ite (.eq (v "wk") (.sym "PATH_LAST" 3))
-      (seqs [.call "nd = path_wants_dir(&ws, w)" (.choose "nd" (.lit 2)),
-             .ite (.ne (v "nd") (.lit 0))
-               (seqs [vnodePut "w", .assign "r" ENOTDIR, .ret])
-               (seqs [.call "*out = w" .skip, .ret])])
-      .skip,
-    .assign "cur" (v "w")])])
-
 /-- The errors of a walk that follows links, and the most it follows
 in one lookup (Linux's MAXSYMLINKS: the forty-first is ELOOP). -/
 def ELOOP : Expr := .sym "ERR(ELOOP)" 1

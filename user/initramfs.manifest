@@ -149,6 +149,12 @@ symlink lnk/hello /bin/hello
 symlink lnk/me /bin/t_link
 symlink lnk/merel ../bin/t_link
 symlink lnk/d/back ../motd
+# targets that end in a slash (PLAN.md, F4e): of a file, of a
+# directory, a link to the first, and one whose last component is a link
+symlink lnk/fslash /etc/motd/
+symlink lnk/dslash /etc/
+symlink lnk/tofs fslash
+symlink lnk/lslash etc/
 symlink lnk/c00 c01
 symlink lnk/c01 c02
 symlink lnk/c02 c03

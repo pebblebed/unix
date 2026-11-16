@@ -3,39 +3,100 @@
 /-!
 # files/naming.lean
 
-What a path names, and that the walk's way of reading one arrives
-there. No program is here: the two sides are functions and relations
-on a path's bytes, a directory tree and a mount table.
+What a path names, with symbolic links, and that the walk's way of
+reading one arrives there. No program is here: the two sides are
+functions and relations on a path's bytes, a directory tree, the
+links' texts and a mount table.
 
 * `World`: the tree and the table as the walk reads them. `isdir`
   and `child` are the filesystem's (vnode_ops.lookup, of ".." too);
-  `isroot v` says `v` is the root of the mount it is in
-  (`mount_rooted_at`), `up v` is the vnode that mount covers and
-  `down v` the root of the mount that covers `v` (`mount_covering`).
-* `Names`: the reference kernel's rules (fs/namei.c: link_path_walk,
-  follow_dotdot and choose_mountpoint, traverse_mounts), over the
-  path's components. A component is a maximal run of bytes that are
-  not '/'; "." stays; ".." at the caller's root stays, at a mount's
-  root goes to the mountpoint under the lowest mount stacked there
-  and from it to its parent, and stays when there is no mountpoint
-  or it is the caller's root; a name is looked up; what is arrived
-  at is followed down through every mount stacked on it; a component
-  under what is no directory is ENOTDIR; a name over NAME_MAX is
-  ENAMETOOLONG in a directory; a path that ends in '/' after a
-  component must arrive at a directory. An absolute path starts at
-  the caller's root. The empty path names where it starts: ENOENT
-  for it is the system call's, before any walk.
-* `walkP`: the walk as files/vnode.lean's `walkS` and `stepS` make
-  it from files/path.lean's readers, on the text: one mount crossed
-  down, one climbed up, no stop at the caller's root on the climb.
+  `link v` is the text of the symbolic link `v` (its target's bytes),
+  none for what is no link; `isroot v` says `v` is the root of the
+  mount it is in (`mount_rooted_at`), `up v` is the vnode that mount
+  covers and `down v` the root of the mount that covers `v`
+  (`mount_covering`).
+* `Names`: the reference kernel's rules, to be read against Linux's
+  path_resolution(7) and fs/namei.c (link_path_walk, walk_component,
+  step_into and pick_link, follow_dotdot and choose_mountpoint,
+  traverse_mounts, lookup_last, complete_walk), over the path's
+  components. The rules, one a constructor of `One` or `Resolve`:
+  - A component is a maximal run of bytes that are not '/'. An
+    absolute path starts at the caller's root, any other where the
+    caller says (`Names.mk`). The empty path names where it starts:
+    ENOENT for it is the system call's, before any walk.
+  - "." stays (`One.self`). ".." at the caller's root stays; at a
+    mount's root it goes to the mountpoint under the lowest mount
+    stacked there and from it to its parent, and stays when there is
+    no mountpoint or it is the caller's root (`One.at_root`, `up_in`,
+    `up_stay`, `up_out`). A name is looked up (`One.name`). What is
+    arrived at is followed down through every mount stacked on it
+    (`Crossed`). A component under what is no directory is ENOTDIR
+    (`One.notdir`); a name over NAME_MAX is ENAMETOOLONG in a
+    directory (`Resolve.long_dir`, `long_notdir`).
+  - Symbolic links (path_resolution(7), "Symbolic links"; pick_link).
+    Where a component arrives at a link and components come after
+    it, the link is followed: resolution goes on over the target's
+    components and then the rest, from the caller's root where the
+    target begins with '/' and else from the directory the link was
+    found in (`Resolve.link`). So ".." after a link is the target's
+    parent. Where the link is the last component it is followed
+    only if the lookup follows (`f`): the caller asked (stat, not
+    lstat), or the path ends in '/' (lookup_last: a trailing slash
+    sets LOOKUP_FOLLOW); otherwise the link itself is the answer
+    (`Resolve.step`). The last component of a link's target is last
+    exactly when nothing comes after the link, so the rule is one
+    rule: a target read in the middle is followed to its end
+    (Linux's nested walk, walk_component with no WALK_TRAILING).
+  - The limit (path_resolution(7): "the maximum number of symbolic
+    links followed"; pick_link's total_link_count): at most
+    SYMLINK_MAX = 40 links are followed in one lookup; where a
+    forty-first would be, the answer is ELOOP (`Resolve.loop`). A
+    loop of links ends so.
+  - A slash that asks for a directory (`d`; complete_walk's
+    LOOKUP_DIRECTORY): a path that ends in '/' after a component
+    must arrive at a directory, ENOTDIR otherwise (`Resolve.nil`,
+    `fin`); and so must a lookup that follows, as its last component,
+    a link whose target ends in '/' after a component (lookup_last
+    again, on the target's text). A slash at the end of a target read
+    in the middle asks nothing by itself: the component after it
+    does, by `One.notdir`.
+  What the rules leave out. A link under a mount: `One` crosses the
+  mounts first and then the link is looked at, Linux's order
+  (step_into), but no mount can be made on this kernel after boot and
+  the one there is covers no link, so the case is not judged. "." and
+  "..": Linux never follows there (handle_dots); here the rule is the
+  same for every component, and never fires at one, because what "."
+  and ".." arrive at is a directory and a link is none (the modes).
+  An empty target: neither kernel's image can hold one
+  (tools/mkinitrd.py and files/initramfs.c refuse it; Linux refuses
+  to make one), and the rule read at one says what pick_link does,
+  nothing: resolution goes on from the directory. Linux bounds the
+  nesting of links too (the frames, 40); with one constant for both
+  the nesting never binds first, so the limit here is Linux's.
+* `walkP`: the walk as files/vnode.lean's `walkRunS` and `stepS`
+  make it from files/path.lean's readers and files/vfs.c's frames, on
+  the text: one mount crossed down, one climbed up, no stop at the
+  caller's root on the climb; the texts being read a stack (the
+  current one and the rest of each below it), the count of links
+  followed, and `dir`, zero or one more than the depth at which a
+  last component before a slash asked for a directory (vfs.c's
+  `walk_link`). It is defined by recursion on what is left: a link
+  followed raises the count, which SYMLINK_MAX bounds, and every
+  other turn of the loop shortens the texts or closes one. That the
+  definition is accepted is the theorem that the walk, as a function
+  of the texts, ends; `walkT` counts its turns and `walkT_le` bounds
+  them by the path's length, SYMLINK_MAX and the longest target.
 * `Boot`: what makes the two the same, facts of this kernel while no
   system call mounts: no mount is on the root of a mount, a
   mountpoint is covered, the caller's root is covered by nothing,
   and a filesystem's root is its own "..".
-* `walk_names`: under `Boot`, `Names … (walkP …)`.
+* `walk_names`: under `Boot`, `Names … (walkP …)`, for both values
+  of `follow`, ELOOP and the errors included.
 
-The cases the reference kernel is asked are user/t_file.c's
-("names"); test/diff compares the answers.
+The cases the reference kernel is asked are user/t_file.c's ("names")
+and user/t_link.c's; test/diff compares the answers.
+files/walk_judge.py runs `Resolve`'s rules themselves over the
+judge's image and sets them against the reference kernel's lines.
 -/
 
 set_option warningAsError true
@@ -46,15 +107,17 @@ namespace Files.Naming
 inductive Err
   | notdir
   | toolong
+  | loop
   | fs (e : Nat)
   deriving DecidableEq
 
 abbrev Res := Except Err Nat
 
-/-- The directory tree and the mount table. -/
+/-- The directory tree, the links' texts and the mount table. -/
 structure World where
   isdir : Nat → Bool
   child : Nat → List Nat → Res
+  link : Nat → Option (List Nat)
   isroot : Nat → Bool
   up : Nat → Option Nat
   down : Nat → Option Nat
@@ -62,6 +125,8 @@ structure World where
 def DOT : List Nat := [46]
 def DOTDOT : List Nat := [46, 46]
 def NAME_MAX : Nat := 255
+/-- The most links one lookup follows (Linux's MAXSYMLINKS). -/
+def SYMLINK_MAX : Nat := 40
 
 /-! ## The text -/
 
@@ -233,28 +298,50 @@ inductive One (W : World) (root : Nat) : Nat → List Nat → Res → Prop
   | name {dir : Nat} {name : List Nat} {r : Res} : W.isdir dir = true → name ≠ DOT → name ≠ DOTDOT →
       Crossed W (W.child dir name) r → One W root dir name r
 
-/-- The components in order. -/
-inductive Resolve (W : World) (root : Nat) : Nat → List (List Nat) → Res → Prop
-  | nil {cur : Nat} : Resolve W root cur [] (.ok cur)
-  | long_dir {cur : Nat} {w : List Nat} {ws : List (List Nat)} : NAME_MAX < w.length → W.isdir cur = true →
-      Resolve W root cur (w :: ws) (.error .toolong)
-  | long_notdir {cur : Nat} {w : List Nat} {ws : List (List Nat)} : NAME_MAX < w.length →
-      W.isdir cur = false → Resolve W root cur (w :: ws) (.error .notdir)
-  | fail {cur : Nat} {w : List Nat} {ws : List (List Nat)} {e : Err} : w.length ≤ NAME_MAX →
-      One W root cur w (.error e) → Resolve W root cur (w :: ws) (.error e)
-  | step {cur v : Nat} {w : List Nat} {ws : List (List Nat)} {r : Res} : w.length ≤ NAME_MAX →
-      One W root cur w (.ok v) → Resolve W root v ws r → Resolve W root cur (w :: ws) r
-
-/-- A path that must arrive at a directory, and did not. -/
+/-- A lookup that must arrive at a directory, and did not. -/
 def fin (W : World) (mustDir : Bool) : Res → Res
   | .ok v => if mustDir = true ∧ W.isdir v = false then .error .notdir else .ok v
   | .error e => .error e
 
+/-- The path ends in a slash after a component. -/
+def slashed (s : List Nat) : Bool := decide (comps s ≠ []) && endsSlash s
+
+/-- The components in order: from `cur`, with `n` links followed so
+far; `f` says whether a link that is the last component is followed,
+`d` whether a slash has asked that the lookup arrive at a directory. -/
+inductive Resolve (W : World) (root : Nat) (f : Bool) : Nat → List (List Nat) → Nat → Bool → Res → Prop
+  | nil {cur n : Nat} {d : Bool} : Resolve W root f cur [] n d (fin W d (.ok cur))
+  | long_dir {cur n : Nat} {d : Bool} {w : List Nat} {ws : List (List Nat)} : NAME_MAX < w.length →
+      W.isdir cur = true → Resolve W root f cur (w :: ws) n d (.error .toolong)
+  | long_notdir {cur n : Nat} {d : Bool} {w : List Nat} {ws : List (List Nat)} : NAME_MAX < w.length →
+      W.isdir cur = false → Resolve W root f cur (w :: ws) n d (.error .notdir)
+  | fail {cur n : Nat} {d : Bool} {w : List Nat} {ws : List (List Nat)} {e : Err} : w.length ≤ NAME_MAX →
+      One W root cur w (.error e) → Resolve W root f cur (w :: ws) n d (.error e)
+  /-- What the component arrives at is no link, or is a link that is
+  the last component of a lookup that does not follow: go on from it. -/
+  | step {cur v n : Nat} {d : Bool} {w : List Nat} {ws : List (List Nat)} {r : Res} : w.length ≤ NAME_MAX →
+      One W root cur w (.ok v) → (W.link v = none ∨ (ws = [] ∧ f = false)) →
+      Resolve W root f v ws n d r → Resolve W root f cur (w :: ws) n d r
+  /-- A link, with components after it or as the last of a lookup that
+  follows, below the limit: the target's components and then the rest,
+  from the caller's root or from the directory the link is in. -/
+  | link {cur v n : Nat} {d : Bool} {w t : List Nat} {ws : List (List Nat)} {r : Res} : w.length ≤ NAME_MAX →
+      One W root cur w (.ok v) → W.link v = some t → (ws ≠ [] ∨ f = true) → n < SYMLINK_MAX →
+      Resolve W root f (if t.head? = some 47 then root else cur) (comps t ++ ws) (n + 1)
+        (d || (decide (ws = []) && slashed t)) r →
+      Resolve W root f cur (w :: ws) n d r
+  /-- The same link at the limit. -/
+  | loop {cur v n : Nat} {d : Bool} {w t : List Nat} {ws : List (List Nat)} : w.length ≤ NAME_MAX →
+      One W root cur w (.ok v) → W.link v = some t → (ws ≠ [] ∨ f = true) → SYMLINK_MAX ≤ n →
+      Resolve W root f cur (w :: ws) n d (.error .loop)
+
 /-- What the path `s` names for a caller whose root is `root`, from
-`start`. -/
-inductive Names (W : World) (root start : Nat) (s : List Nat) : Res → Prop
-  | mk {r : Res} : Resolve W root (if s.head? = some 47 then root else start) (comps s) r →
-      Names W root start s (fin W (decide (comps s ≠ []) && endsSlash s) r)
+`start`; `follow` says whether a symbolic link that is the path's last
+component is followed (stat) or is itself the answer (lstat). -/
+inductive Names (W : World) (root start : Nat) (follow : Bool) (s : List Nat) : Res → Prop
+  | mk {r : Res} :
+      Resolve W root (follow || slashed s) (if s.head? = some 47 then root else start) (comps s) 0 (slashed s) r →
+      Names W root start follow s r
 
 /-! ## The walk -/
 
@@ -269,24 +356,102 @@ def stepL (W : World) (root dir : Nat) (name : List Nat) : Res :=
     | .error e => .error e
     | .ok w => .ok ((W.down w).getD w)
 
-/-- `vfs_walk`'s loop, from the cursor on: `path_component`'s
-answers, the step, `path_wants_dir` after the last. -/
-def walkL (W : World) (root : Nat) : Nat → Nat → List Nat → Res
-  | 0, cur, _ => .ok cur
-  | n + 1, cur, s =>
-    if s = [] then .ok cur
-    else if NAME_MAX < (word s).length then .error (if W.isdir cur = true then .toolong else .notdir)
-    else
-      match stepL W root cur (word s) with
-      | .error e => .error e
-      | .ok v =>
-        if skip (afterWord s) = [] then
-          (if afterWord s ≠ [] ∧ W.isdir v = false then .error .notdir else .ok v)
-        else walkL W root n v (skip (afterWord s))
+/-- What is left to read: the text at the cursor and the rest of each
+text below it, a NUL each. -/
+def size (s : List Nat) (stk : List (List Nat)) : Nat := s.length + (stk.map (fun r => r.length + 1)).sum
 
-/-- `vfs_walk`: `path_begin`, then the loop. -/
-def walkP (W : World) (root start : Nat) (s : List Nat) : Res :=
-  walkL W root (s.length + 1) (if s.head? = some 47 then root else start) (skip s)
+/-- vfs.c's `walk_link`, its answer for a link: the component is not
+the last of its text, or the caller follows, or a slash comes after
+it, or a link's text is being read. -/
+def followsAt (follow : Bool) (s : List Nat) (stk : List (List Nat)) : Prop :=
+  skip (afterWord s) ≠ [] ∨ follow = true ∨ (skip (afterWord s) = [] ∧ afterWord s ≠ []) ∨ stk ≠ []
+
+instance (follow : Bool) (s : List Nat) (stk : List (List Nat)) : Decidable (followsAt follow s stk) := by
+  unfold followsAt; infer_instance
+
+/-- vfs.c's `walk_link`, what it leaves in `wf->dir`: forgotten once a
+component of a text below the asking one is walked; set where the
+component is its text's last and a slash comes after it. -/
+def dirAfter (s : List Nat) (stk : List (List Nat)) (dir : Nat) : Nat :=
+  if (skip (afterWord s) = [] ∧ afterWord s ≠ []) ∧ (if dir ≠ 0 ∧ stk.length + 1 < dir then 0 else dir) = 0
+  then stk.length + 1
+  else (if dir ≠ 0 ∧ stk.length + 1 < dir then 0 else dir)
+
+theorem rest_lt (s : List Nat) (h : s ≠ []) : (skip (afterWord s)).length < s.length := by
+  obtain ⟨b, t, rfl⟩ := List.exists_cons_of_ne_nil h
+  by_cases hb : b = 47
+  · have := skip_length t
+    simp [afterWord, skip, hb]; omega
+  · have := skip_length (afterWord (b :: t))
+    have := afterWord_length b t hb
+    simp only [List.length_cons]; omega
+
+/-- `vfs_walk_run`'s loop, from the cursor on: at a text's end
+`walk_pop`, and with no frame open the answer (`walk_wants_dir`);
+else `path_component`'s answers, the step, `walk_link`, and for a
+link to follow the count and `walk_push`. `s` is the text at the
+cursor, `stk` the rest of each text below, newest first, `nl` the
+links followed. -/
+def walkL (W : World) (root : Nat) (follow : Bool) (cur : Nat) (s : List Nat) (stk : List (List Nat))
+    (nl dir : Nat) : Res :=
+  if _ : s = [] then
+    match stk with
+    | [] => if dir ≠ 0 ∧ W.isdir cur = false then .error .notdir else .ok cur
+    | r :: stk' => walkL W root follow cur r stk' nl dir
+  else if NAME_MAX < (word s).length then .error (if W.isdir cur = true then .toolong else .notdir)
+  else
+    match stepL W root cur (word s) with
+    | .error e => .error e
+    | .ok v =>
+      match W.link v with
+      | none => walkL W root follow v (skip (afterWord s)) stk nl (dirAfter s stk dir)
+      | some t =>
+        if followsAt follow s stk then
+          if _ : SYMLINK_MAX ≤ nl then .error .loop
+          else walkL W root follow (if t.head? = some 47 then root else cur) (skip t) (skip (afterWord s) :: stk)
+            (nl + 1) (dirAfter s stk dir)
+        else walkL W root follow v (skip (afterWord s)) stk nl (dirAfter s stk dir)
+termination_by (SYMLINK_MAX - nl, size s stk)
+decreasing_by
+  · exact Prod.Lex.right _ (by have hs : s = [] := by assumption
+                               subst hs; simp [size])
+  · exact Prod.Lex.right _ (by have := rest_lt s (by assumption); simp [size]; omega)
+  · exact Prod.Lex.left _ _ (by have : ¬ SYMLINK_MAX ≤ nl := by assumption
+                                omega)
+  · exact Prod.Lex.right _ (by have := rest_lt s (by assumption); simp [size]; omega)
+
+/-- `vfs_walk`: `walk_init`, `path_begin`, then the loop. -/
+def walkP (W : World) (root start : Nat) (follow : Bool) (s : List Nat) : Res :=
+  walkL W root follow (if s.head? = some 47 then root else start) (skip s) [] 0 0
+
+/-- The loop's turns, by the same recursion. -/
+def walkT (W : World) (root : Nat) (follow : Bool) (cur : Nat) (s : List Nat) (stk : List (List Nat))
+    (nl dir : Nat) : Nat :=
+  if _ : s = [] then
+    match stk with
+    | [] => 1
+    | r :: stk' => walkT W root follow cur r stk' nl dir + 1
+  else if NAME_MAX < (word s).length then 1
+  else
+    match stepL W root cur (word s) with
+    | .error _ => 1
+    | .ok v =>
+      match W.link v with
+      | none => walkT W root follow v (skip (afterWord s)) stk nl (dirAfter s stk dir) + 1
+      | some t =>
+        if followsAt follow s stk then
+          if _ : SYMLINK_MAX ≤ nl then 1
+          else walkT W root follow (if t.head? = some 47 then root else cur) (skip t) (skip (afterWord s) :: stk)
+            (nl + 1) (dirAfter s stk dir) + 1
+        else walkT W root follow v (skip (afterWord s)) stk nl (dirAfter s stk dir) + 1
+termination_by (SYMLINK_MAX - nl, size s stk)
+decreasing_by
+  · exact Prod.Lex.right _ (by have hs : s = [] := by assumption
+                               subst hs; simp [size])
+  · exact Prod.Lex.right _ (by have := rest_lt s (by assumption); simp [size]; omega)
+  · exact Prod.Lex.left _ _ (by have : ¬ SYMLINK_MAX ≤ nl := by assumption
+                                omega)
+  · exact Prod.Lex.right _ (by have := rest_lt s (by assumption); simp [size]; omega)
 
 /-! ## Where they agree -/
 
@@ -355,84 +520,454 @@ theorem stepL_one (h : Boot W root) (dir : Nat) (name : List Nat) :
   · simp only [h2, false_and, ite_false]
     exact .name hd' h1 h2 (crossed_one h _)
 
-/-- The loop, from a cursor at a component or at the end. -/
-theorem walkL_resolve (h : Boot W root) :
-    ∀ (n cur : Nat) (s : List Nat), s.length ≤ n → (s = [] ∨ ∃ b t, s = b :: t ∧ b ≠ 47) →
-      ∃ r, Resolve W root cur (comps s) r ∧ walkL W root (n + 1) cur s = fin W (endsSlash s) r := by
-  intro n
-  induction n with
-  | zero =>
-    intro cur s hl _
-    have : s = [] := List.length_eq_zero_iff.1 (Nat.le_zero.1 hl)
-    subst this
-    exact ⟨_, .nil, by simp [walkL, fin, endsSlash]⟩
-  | succ n ih =>
-    intro cur s hl hs
-    rcases hs with rfl | ⟨b, t, rfl, hb⟩
-    · exact ⟨_, .nil, by simp [walkL, fin, endsSlash]⟩
-    rw [comps_word b t hb]
-    have hne : (b :: t) ≠ [] := by simp
-    unfold walkL
-    simp only [hne, ite_false]
-    by_cases hlong : NAME_MAX < (word (b :: t)).length
-    · simp only [hlong, ite_true]
-      by_cases hd : W.isdir cur = true
-      · exact ⟨_, .long_dir hlong hd, by simp [hd, fin]⟩
-      · have hd' : W.isdir cur = false := by simpa using hd
-        exact ⟨_, .long_notdir hlong hd', by simp [hd', fin]⟩
-    simp only [hlong, ite_false]
-    have hone := stepL_one h cur (word (b :: t))
-    cases hst : stepL W root cur (word (b :: t)) with
-    | error e =>
-      rw [hst] at hone
-      exact ⟨_, .fail (Nat.le_of_not_lt hlong) hone, by simp [fin]⟩
-    | ok v =>
-      rw [hst] at hone
+/-! ## The walk's state against the rules' -/
+
+/-- Nothing, or a component first: where a cursor stands. -/
+def nsl (s : List Nat) : Prop := s = [] ∨ ∃ b t, s = b :: t ∧ b ≠ 47
+
+/-- The components still to come from the texts below. -/
+def flat : List (List Nat) → List (List Nat)
+  | [] => []
+  | r :: rs => comps r ++ flat rs
+
+/-- The text the lookup was given, what is left of it. -/
+def bottom : List Nat → List (List Nat) → List Nat
+  | s, [] => s
+  | _, r :: rs => bottom r rs
+
+def allNil : List (List Nat) → Bool
+  | [] => true
+  | r :: rs => decide (r = []) && allNil rs
+
+/-- Whether the lookup must arrive at a directory, read from the
+texts below: the lowest text with anything left decides, by its own
+last slash or by an asking not above it. -/
+def Dstk : List (List Nat) → Nat → Bool
+  | [], _ => false
+  | r :: rs, dir => if allNil rs then (decide (dir ≠ 0 ∧ dir ≤ rs.length + 1) || endsSlash r) else Dstk rs dir
+
+/-- The rules' `d` at a state of the walk. -/
+def Dq (s : List Nat) (stk : List (List Nat)) (dir : Nat) : Bool :=
+  if allNil stk then (decide (dir ≠ 0 ∧ (dir ≤ stk.length + 1 ∨ s = [])) || endsSlash s) else Dstk stk dir
+
+/-- The rules' `f` at a state of the walk. -/
+def Fq (follow : Bool) (s : List Nat) (stk : List (List Nat)) (dir : Nat) : Bool :=
+  follow || decide (dir = 1) || endsSlash (bottom s stk)
+
+theorem nsl_skip (s : List Nat) : nsl (skip s) := skip_head s
+
+theorem comps_ne {s : List Nat} (hn : nsl s) (hs : s ≠ []) : comps s ≠ [] := by
+  rcases hn with e | ⟨b, t, rfl, hb⟩
+  · exact absurd e hs
+  · rw [comps_word b t hb]; simp
+
+theorem comps_step {s : List Nat} (hn : nsl s) (hs : s ≠ []) :
+    comps s = word s :: comps (skip (afterWord s)) := by
+  rcases hn with e | ⟨b, t, rfl, hb⟩
+  · exact absurd e hs
+  · rw [comps_word b t hb, comps_skip]
+
+theorem flat_nil {stk : List (List Nat)} (h : ∀ r ∈ stk, nsl r) : flat stk = [] ↔ allNil stk = true := by
+  induction stk with
+  | nil => simp [flat, allNil]
+  | cons r rs ih =>
+    have ih' := ih (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    have hr := h r (List.mem_cons_self ..)
+    by_cases e : r = []
+    · subst e; simpa [flat, allNil, comps_nil] using ih'
+    · have := comps_ne hr e
+      simp [flat, allNil, e, this]
+
+theorem bottom_allNil {s : List Nat} : ∀ {stk : List (List Nat)}, stk ≠ [] → allNil stk = true → bottom s stk = []
+  | [], h, _ => absurd rfl h
+  | [r], _, h => by simpa [allNil, bottom] using h
+  | r :: r' :: rs, _, h => by
+    have h' : allNil (r' :: rs) = true := by
+      simp only [allNil, Bool.and_eq_true] at h ⊢; exact h.2
+    simpa [bottom] using bottom_allNil (s := r) (stk := r' :: rs) (by simp) h'
+
+theorem slashed_skip (t : List Nat) : slashed t = endsSlash (skip t) := by
+  unfold slashed
+  by_cases hk : skip t = []
+  · have hc : comps t = [] := by rw [← comps_skip, hk]; rfl
+    simp [hk, hc, endsSlash]
+  · have hc : comps t ≠ [] := by rw [← comps_skip]; exact comps_ne (nsl_skip t) hk
+    simp [hc, ends_skip t hk]
+
+theorem ends_rest {s : List Nat} (hr : skip (afterWord s) ≠ []) :
+    endsSlash (skip (afterWord s)) = endsSlash s := by
+  have ha : afterWord s ≠ [] := fun e => hr (by simp [e, skip])
+  rw [ends_afterWord _ ha, ends_skip _ hr]
+
+theorem ends_last {s : List Nat} (hr : skip (afterWord s) = []) : endsSlash s = decide (afterWord s ≠ []) := by
+  by_cases ha : afterWord s = []
+  · simp [ha, ends_word _ ha]
+  · simp [ha, ends_afterWord _ ha, ends_slashes _ hr ha]
+
+/-! `dirAfter`, case by case. -/
+
+theorem da_low (s : List Nat) (stk : List (List Nat)) (dir k : Nat) (hk : k < stk.length) :
+    (dirAfter s stk dir ≠ 0 ∧ dirAfter s stk dir ≤ k + 1) ↔ (dir ≠ 0 ∧ dir ≤ k + 1) := by
+  unfold dirAfter
+  by_cases h0 : dir = 0 <;> by_cases h2 : stk.length + 1 < dir <;>
+    by_cases h1 : (skip (afterWord s) = [] ∧ afterWord s ≠ []) <;> simp [h0, h1, h2] <;> omega
+
+theorem da_more (s : List Nat) (stk : List (List Nat)) (dir : Nat) (hr : skip (afterWord s) ≠ []) :
+    dirAfter s stk dir = (if dir ≠ 0 ∧ stk.length + 1 < dir then 0 else dir) := by
+  unfold dirAfter; simp [hr]
+
+theorem da_top (s : List Nat) (stk : List (List Nat)) (dir : Nat) (hr : skip (afterWord s) ≠ []) :
+    (dirAfter s stk dir ≠ 0 ∧ dirAfter s stk dir ≤ stk.length + 1) ↔ (dir ≠ 0 ∧ dir ≤ stk.length + 1) := by
+  rw [da_more s stk dir hr]
+  by_cases h0 : dir = 0 <;> by_cases h2 : stk.length + 1 < dir <;> simp [h0, h2] <;> omega
+
+theorem da_last (s : List Nat) (stk : List (List Nat)) (dir : Nat) (hr : skip (afterWord s) = []) :
+    (dirAfter s stk dir ≠ 0 ↔ (afterWord s ≠ [] ∨ (dir ≠ 0 ∧ dir ≤ stk.length + 1))) ∧
+    dirAfter s stk dir ≤ stk.length + 1 := by
+  unfold dirAfter
+  by_cases h0 : dir = 0 <;> by_cases h2 : stk.length + 1 < dir <;>
+    by_cases h1 : afterWord s = [] <;> simp [h0, h1, h2, hr] <;> omega
+
+theorem da_one (s : List Nat) (stk : List (List Nat)) (dir : Nat) :
+    dirAfter s stk dir = 1 ↔
+      (dir = 1 ∨ (stk = [] ∧ skip (afterWord s) = [] ∧ afterWord s ≠ [])) := by
+  unfold dirAfter
+  cases stk with
+  | nil =>
+    by_cases h0 : dir = 0 <;> by_cases h2 : 1 < dir <;>
+      by_cases h1 : (skip (afterWord s) = [] ∧ afterWord s ≠ []) <;> simp [h0, h1, h2] <;> omega
+  | cons r rs =>
+    by_cases h0 : dir = 0 <;> by_cases h2 : rs.length + 1 + 1 < dir <;>
+      by_cases h1 : (skip (afterWord s) = [] ∧ afterWord s ≠ []) <;> simp [h0, h1, h2] <;> omega
+
+/-! `d` and `f` along the walk. -/
+
+theorem Dstk_dir {dir dir' : Nat} : ∀ (stk : List (List Nat)), allNil stk = false →
+    (∀ k, k < stk.length → ((dir' ≠ 0 ∧ dir' ≤ k + 1) ↔ (dir ≠ 0 ∧ dir ≤ k + 1))) → Dstk stk dir' = Dstk stk dir
+  | [], h, _ => by simp [allNil] at h
+  | r :: rs, h, hd => by
+    unfold Dstk
+    by_cases ha : allNil rs = true
+    · have := hd rs.length (by simp)
+      simp [ha, this]
+    · have ha' : allNil rs = false := by simpa using ha
+      simp only [ha', Bool.false_eq_true, ite_false]
+      exact Dstk_dir rs ha' (fun k hk => hd k (by simp only [List.length_cons]; omega))
+
+theorem Dq_pop (r : List Nat) (stk : List (List Nat)) (dir : Nat) : Dq [] (r :: stk) dir = Dq r stk dir := by
+  unfold Dq
+  by_cases ha : allNil stk = true
+  · by_cases e : r = []
+    · subst e; simp [allNil, ha, endsSlash]
+    · simp [allNil, ha, e, Dstk]
+  · have ha' : allNil stk = false := by simpa using ha
+    simp [allNil, ha', Dstk]
+
+theorem Dq_step {s : List Nat} (stk : List (List Nat)) (dir : Nat) (hs : s ≠ []) :
+    Dq (skip (afterWord s)) stk (dirAfter s stk dir) = Dq s stk dir := by
+  unfold Dq
+  by_cases ha : allNil stk = true
+  · simp only [ha, ite_true]
+    by_cases hr : skip (afterWord s) = []
+    · obtain ⟨h1, h2⟩ := da_last s stk dir hr
+      rw [hr, ends_last hr]
+      rw [Bool.eq_iff_iff]
+      simp only [Bool.or_eq_true, decide_eq_true_eq, endsSlash, or_true, and_true, hs, or_false,
+        Bool.false_eq_true]
+      rw [h1]; constructor <;> intro h <;> rcases h with h | h <;> simp [h]
+    · have h1 := da_top s stk dir hr
+      rw [ends_rest hr, Bool.eq_iff_iff]
+      simp only [Bool.or_eq_true, decide_eq_true_eq, hr, hs, or_false]
+      rw [h1]
+  · have ha' : allNil stk = false := by simpa using ha
+    simp only [ha', Bool.false_eq_true, ite_false]
+    exact Dstk_dir stk ha' (fun k hk => da_low s stk dir k hk)
+
+theorem Dq_push {s : List Nat} (stk : List (List Nat)) (dir : Nat) (t : List Nat) (hs : s ≠ [])
+    (hstk : ∀ r ∈ stk, nsl r) :
+    Dq (skip t) (skip (afterWord s) :: stk) (dirAfter s stk dir) =
+      (Dq s stk dir || (decide (comps (skip (afterWord s)) ++ flat stk = []) && slashed t)) := by
+  by_cases ha : allNil stk = true
+  · by_cases hr : skip (afterWord s) = []
+    · obtain ⟨h1, h2⟩ := da_last s stk dir hr
+      have hf : flat stk = [] := (flat_nil hstk).2 ha
+      unfold Dq
+      rw [hr, ends_last hr, slashed_skip, Bool.eq_iff_iff]
+      simp only [allNil, ha, hf, comps_nil, decide_true, Bool.and_self, ite_true, Bool.or_eq_true,
+        decide_eq_true_eq, List.length_cons, List.append_nil, Bool.true_and, hs, or_false]
+      have h3 : dirAfter s stk dir ≤ stk.length + 1 + 1 := by omega
+      simp only [h3, true_or, and_true]
+      rw [h1]; constructor <;> intro h <;> rcases h with h | h
+      · rcases h with h | h <;> simp [h]
+      · simp [h]
+      · rcases h with h | h <;> simp [h]
+      · simp [h]
+    · have h1 := da_top s stk dir hr
+      have hc : comps (skip (afterWord s)) ≠ [] := comps_ne (nsl_skip _) hr
+      unfold Dq
+      rw [Bool.eq_iff_iff]
+      simp only [allNil, ha, hr, decide_false, Bool.false_and, Bool.false_eq_true, ite_false, Dstk, ite_true,
+        Bool.or_eq_true, decide_eq_true_eq, ends_rest hr, hs, or_false, List.append_eq_nil_iff, hc, false_and]
+      rw [h1]
+  · have ha' : allNil stk = false := by simpa using ha
+    have hf : flat stk ≠ [] := fun e => ha ((flat_nil hstk).1 e)
+    unfold Dq
+    simp only [allNil, ha', Bool.and_false, Bool.false_eq_true, ite_false, Dstk, List.append_eq_nil_iff, hf,
+      and_false, decide_false, Bool.false_and, Bool.or_false]
+    exact Dstk_dir stk ha' (fun k hk => da_low s stk dir k hk)
+
+theorem Fq_step (follow : Bool) {s : List Nat} (stk : List (List Nat)) (dir : Nat) :
+    Fq follow (skip (afterWord s)) stk (dirAfter s stk dir) = Fq follow s stk dir := by
+  unfold Fq
+  cases stk with
+  | nil =>
+    have h1 := da_one s [] dir
+    rw [Bool.eq_iff_iff]
+    simp only [bottom, Bool.or_eq_true, decide_eq_true_eq, h1, true_and]
+    by_cases hr : skip (afterWord s) = []
+    · rw [hr, ends_last hr]; simp only [endsSlash, true_and, decide_eq_true_eq, Bool.false_eq_true, or_false]
+      by_cases hf : follow = true <;> by_cases hd : dir = 1 <;> by_cases ha : afterWord s = [] <;>
+        simp [hf, hd, ha]
+    · rw [ends_rest hr]; simp [hr]
+  | cons r rs =>
+    have h1 := da_one s (r :: rs) dir
+    rw [Bool.eq_iff_iff]
+    simp [bottom, h1]
+
+theorem follows_iff (follow : Bool) {s : List Nat} (stk : List (List Nat)) (dir : Nat)
+    (hstk : ∀ r ∈ stk, nsl r) (i1 : dir = 1 → bottom s stk = [])
+    (i2 : stk ≠ [] → bottom s stk = [] → follow = true ∨ dir = 1) (hs : s ≠ []) :
+    followsAt follow s stk ↔ (comps (skip (afterWord s)) ++ flat stk ≠ [] ∨ Fq follow s stk dir = true) := by
+  unfold followsAt
+  by_cases hr : skip (afterWord s) = []
+  · cases stk with
+    | nil =>
+      have hd : dir ≠ 1 := fun e => hs (i1 e)
+      simp [hr, flat, Fq, bottom, comps_nil, hd, ends_last hr]
+    | cons r rs =>
+      by_cases ha : allNil (r :: rs) = true
+      · have hb := bottom_allNil (s := s) (stk := r :: rs) (by simp) ha
+        have := i2 (by simp) hb
+        simp only [hr, ne_eq, not_true_eq_false, true_and, reduceCtorEq, not_false_eq_true, or_true, true_iff]
+        right; unfold Fq; rcases this with h | h <;> simp [h]
+      · have hf : flat (r :: rs) ≠ [] := fun e => ha ((flat_nil hstk).1 e)
+        simp [hr, comps_nil, hf]
+  · have hc : comps (skip (afterWord s)) ≠ [] := comps_ne (nsl_skip _) hr
+    simp [hr, hc]
+
+theorem i1_step {s : List Nat} (stk : List (List Nat)) (dir : Nat) (hs : s ≠ [])
+    (i1 : dir = 1 → bottom s stk = []) :
+    dirAfter s stk dir = 1 → bottom (skip (afterWord s)) stk = [] := by
+  intro h
+  rcases (da_one s stk dir).1 h with e | ⟨e, hr, _⟩
+  · cases stk with
+    | nil => exact absurd (i1 e) hs
+    | cons r rs => exact i1 e
+  · subst e; exact hr
+
+theorem i2_step (follow : Bool) {s : List Nat} (stk : List (List Nat)) (dir : Nat)
+    (i2 : stk ≠ [] → bottom s stk = [] → follow = true ∨ dir = 1) :
+    stk ≠ [] → bottom (skip (afterWord s)) stk = [] → follow = true ∨ dirAfter s stk dir = 1 := by
+  intro hne hb
+  cases stk with
+  | nil => exact absurd rfl hne
+  | cons r rs =>
+    rcases i2 hne hb with h | h
+    · exact .inl h
+    · exact .inr ((da_one s _ dir).2 (.inl h))
+
+theorem i2_push (follow : Bool) {s : List Nat} (stk : List (List Nat)) (dir : Nat)
+    (i2 : stk ≠ [] → bottom s stk = [] → follow = true ∨ dir = 1) (hf : followsAt follow s stk) :
+    bottom (skip (afterWord s)) stk = [] → follow = true ∨ dirAfter s stk dir = 1 := by
+  intro hb
+  cases stk with
+  | nil =>
+    have hr : skip (afterWord s) = [] := hb
+    rcases hf with h | h | h | h
+    · exact absurd hr h
+    · exact .inl h
+    · exact .inr ((da_one s [] dir).2 (.inr ⟨rfl, h⟩))
+    · exact absurd rfl h
+  | cons r rs => exact i2_step follow (r :: rs) dir i2 (by simp) hb
+
+/-- The loop, from any state the walk is in: the answer is the rules'
+for the components still to come. -/
+theorem walkL_resolve (h : Boot W root) (follow : Bool) :
+    ∀ (a b cur : Nat) (s : List Nat) (stk : List (List Nat)) (nl dir : Nat),
+      SYMLINK_MAX - nl ≤ a → size s stk ≤ b → nsl s → (∀ r ∈ stk, nsl r) →
+      (dir = 1 → bottom s stk = []) → (stk ≠ [] → bottom s stk = [] → follow = true ∨ dir = 1) →
+      Resolve W root (Fq follow s stk dir) cur (comps s ++ flat stk) nl (Dq s stk dir)
+        (walkL W root follow cur s stk nl dir) := by
+  intro a
+  induction a using Nat.strongRecOn with
+  | _ a iha =>
+  intro b
+  induction b using Nat.strongRecOn with
+  | _ b ihb =>
+  intro cur s stk nl dir ha hb hn hstk i1 i2
+  by_cases hs : s = []
+  · subst hs
+    cases stk with
+    | nil =>
+      rw [walkL.eq_def]
+      have : Resolve W root (Fq follow [] [] dir) cur [] nl (Dq [] [] dir) (fin W (Dq [] [] dir) (.ok cur)) := .nil
+      simpa [comps_nil, flat, fin, Dq, allNil, endsSlash] using this
+    | cons r stk' =>
+      rw [walkL.eq_def]
+      simp only [dite_true, comps_nil, List.nil_append, flat]
+      rw [Dq_pop]
+      exact ihb (size r stk') (by simp [size] at hb ⊢; omega) cur r stk' nl dir ha (Nat.le_refl _)
+        (hstk r (List.mem_cons_self ..)) (fun x hx => hstk x (List.mem_cons_of_mem _ hx)) i1
+        (fun _ hb' => i2 (by simp) hb')
+  have hlt := rest_lt s hs
+  have hsz : size (skip (afterWord s)) stk < b := by simp [size] at hb ⊢; omega
+  rw [walkL.eq_def, comps_step hn hs]
+  simp only [hs, dite_false, List.cons_append]
+  by_cases hlong : NAME_MAX < (word s).length
+  · simp only [hlong, ite_true]
+    by_cases hd : W.isdir cur = true
+    · simpa [hd] using Resolve.long_dir (f := Fq follow s stk dir) (n := nl) (d := Dq s stk dir)
+        (ws := comps (skip (afterWord s)) ++ flat stk) hlong hd
+    · have hd' : W.isdir cur = false := by simpa using hd
+      simpa [hd'] using Resolve.long_notdir (f := Fq follow s stk dir) (n := nl) (d := Dq s stk dir)
+        (ws := comps (skip (afterWord s)) ++ flat stk) hlong hd'
+  simp only [hlong, ite_false]
+  have hle := Nat.le_of_not_lt hlong
+  have hone := stepL_one h cur (word s)
+  cases hst : stepL W root cur (word s) with
+  | error e => rw [hst] at hone; exact .fail hle hone
+  | ok v =>
+    rw [hst] at hone
+    simp only
+    have go : Resolve W root (Fq follow s stk dir) v (comps (skip (afterWord s)) ++ flat stk) nl (Dq s stk dir)
+        (walkL W root follow v (skip (afterWord s)) stk nl (dirAfter s stk dir)) := by
+      have := ihb (size (skip (afterWord s)) stk) hsz v (skip (afterWord s)) stk nl (dirAfter s stk dir) ha
+        (Nat.le_refl _) (nsl_skip _) hstk (i1_step stk dir hs i1) (i2_step follow stk dir i2)
+      rwa [Fq_step, Dq_step stk dir hs] at this
+    cases hl : W.link v with
+    | none => exact .step hle hone (.inl hl) go
+    | some t =>
       simp only
-      by_cases hrest : skip (afterWord (b :: t)) = []
-      · simp only [hrest, ite_true]
-        refine ⟨.ok v, .step (Nat.le_of_not_lt hlong) hone ?_, ?_⟩
-        · rw [← comps_skip, hrest]; exact .nil
-        · by_cases ha : afterWord (b :: t) = []
-          · simp [ha, fin, ends_word _ ha]
-          · simp [ha, fin, ends_afterWord _ ha, ends_slashes _ hrest ha]
-      · simp only [hrest, ite_false]
-        have ha : afterWord (b :: t) ≠ [] := fun e => hrest (by simp [e, skip])
-        have hlen : (skip (afterWord (b :: t))).length ≤ n := by
-          have := skip_length (afterWord (b :: t))
-          have := afterWord_length b t hb
-          simp only [List.length_cons] at hl
-          omega
-        obtain ⟨r, hr, hw⟩ := ih v (skip (afterWord (b :: t))) hlen (by
-          rcases skip_head (afterWord (b :: t)) with e | e
-          · exact absurd e hrest
-          · exact .inr e)
-        refine ⟨r, .step (Nat.le_of_not_lt hlong) hone ?_, ?_⟩
-        · rw [← comps_skip]; exact hr
-        · rw [hw, ends_afterWord _ ha, ends_skip _ hrest]
+      have hiff := follows_iff follow stk dir hstk i1 i2 hs
+      by_cases hf : followsAt follow s stk
+      · simp only [hf, ite_true]
+        have hf' := hiff.1 hf
+        by_cases hnl : SYMLINK_MAX ≤ nl
+        · simp only [hnl, dite_true]
+          exact .loop hle hone hl hf' hnl
+        · simp only [hnl, dite_false]
+          refine .link hle hone hl hf' (Nat.lt_of_not_le hnl) ?_
+          have := iha (SYMLINK_MAX - (nl + 1)) (by omega) (size (skip t) (skip (afterWord s) :: stk))
+            (if t.head? = some 47 then root else cur) (skip t) (skip (afterWord s) :: stk) (nl + 1)
+            (dirAfter s stk dir) (Nat.le_refl _) (Nat.le_refl _) (nsl_skip _)
+            (fun x hx => by
+              rcases List.mem_cons.1 hx with e | e
+              · rw [e]; exact nsl_skip _
+              · exact hstk x e)
+            (i1_step stk dir hs i1) (fun _ hb' => i2_push follow stk dir i2 hf hb')
+          rw [Dq_push stk dir t hs hstk] at this
+          have hF : Fq follow (skip t) (skip (afterWord s) :: stk) (dirAfter s stk dir) = Fq follow s stk dir :=
+            Fq_step follow stk dir
+          rw [hF, comps_skip] at this
+          simpa [flat, List.append_assoc] using this
+      · simp only [hf, ite_false]
+        have hf' : ¬ (comps (skip (afterWord s)) ++ flat stk ≠ [] ∨ Fq follow s stk dir = true) :=
+          fun x => hf (hiff.2 x)
+        refine .step hle hone (.inr ⟨?_, ?_⟩) go
+        · exact Classical.byContradiction (fun x => hf' (.inl x))
+        · cases hq : Fq follow s stk dir with
+          | false => rfl
+          | true => exact absurd (.inr hq) hf'
 
 /-- The walk arrives where the path names, with the error the
-reference kernel answers. -/
-theorem walk_names (h : Boot W root) (start : Nat) (s : List Nat) :
-    Names W root start s (walkP W root start s) := by
-  obtain ⟨r, hr, hw⟩ := walkL_resolve h s.length (if s.head? = some 47 then root else start) (skip s)
-    (skip_length s) (skip_head s)
-  rw [comps_skip] at hr
-  have := Names.mk (start := start) hr
-  unfold walkP
-  rw [hw]
-  by_cases hk : skip s = []
-  · have hc : comps s = [] := by rw [← comps_skip, hk]; rfl
-    simpa [hk, hc, endsSlash] using this
-  · have hc : comps s ≠ [] := by
-      rw [← comps_skip]
-      rcases skip_head s with e | ⟨b, t, e, hb⟩
-      · exact absurd e hk
-      · rw [e, comps_word b t hb]; simp
-    simpa [hc, ends_skip s hk] using this
+reference kernel answers: for a lookup that follows a last link and
+for one that does not. -/
+theorem walk_names (h : Boot W root) (start : Nat) (follow : Bool) (s : List Nat) :
+    Names W root start follow s (walkP W root start follow s) := by
+  have := walkL_resolve h follow _ _ (if s.head? = some 47 then root else start) (skip s) [] 0 0
+    (Nat.le_refl _) (Nat.le_refl _) (nsl_skip s) (by simp) (by simp) (by simp)
+  refine .mk ?_
+  have hF : Fq follow (skip s) [] 0 = (follow || slashed s) := by simp [Fq, bottom, slashed_skip]
+  have hD : Dq (skip s) [] 0 = slashed s := by simp [Dq, allNil, slashed_skip]
+  rw [hF, hD, comps_skip] at this
+  simpa [flat, walkP] using this
 
 /-- info: 'Files.Naming.walk_names' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms walk_names
+
+/-! ## The walk ends -/
+
+/-- The loop's turns are bounded by what is left to read and, for
+each link that may still be followed, the longest target and its
+frame. -/
+theorem walkT_le_aux (W : World) (root : Nat) (follow : Bool) (L : Nat)
+    (hL : ∀ v t, W.link v = some t → t.length ≤ L) :
+    ∀ (a b cur : Nat) (s : List Nat) (stk : List (List Nat)) (nl dir : Nat),
+      SYMLINK_MAX - nl ≤ a → size s stk ≤ b →
+      walkT W root follow cur s stk nl dir ≤ size s stk + (SYMLINK_MAX - nl) * (L + 1) + 1 := by
+  intro a
+  induction a using Nat.strongRecOn with
+  | _ a iha =>
+  intro b
+  induction b using Nat.strongRecOn with
+  | _ b ihb =>
+  intro cur s stk nl dir ha hb
+  by_cases hs : s = []
+  · subst hs
+    cases stk with
+    | nil => rw [walkT.eq_def]; simp
+    | cons r stk' =>
+      rw [walkT.eq_def]
+      simp only [dite_true]
+      have := ihb (size r stk') (by simp [size] at hb ⊢; omega) cur r stk' nl dir ha (Nat.le_refl _)
+      simp [size] at this ⊢; omega
+  have hlt := rest_lt s hs
+  have hsz : size (skip (afterWord s)) stk < size s stk := by simp [size]; omega
+  rw [walkT.eq_def]
+  simp only [hs, dite_false]
+  by_cases hlong : NAME_MAX < (word s).length
+  · simp [hlong]
+  simp only [hlong, ite_false]
+  cases hst : stepL W root cur (word s) with
+  | error e => simp
+  | ok v =>
+    simp only
+    have go := fun d' => ihb (size (skip (afterWord s)) stk) (by omega) v (skip (afterWord s)) stk nl d' ha
+      (Nat.le_refl _)
+    cases hl : W.link v with
+    | none => have := go (dirAfter s stk dir); simp only; omega
+    | some t =>
+      simp only
+      by_cases hf : followsAt follow s stk
+      · simp only [hf, ite_true]
+        by_cases hnl : SYMLINK_MAX ≤ nl
+        · simp [hnl]
+        · simp only [hnl, dite_false]
+          have := iha (SYMLINK_MAX - (nl + 1)) (by omega) (size (skip t) (skip (afterWord s) :: stk))
+            (if t.head? = some 47 then root else cur) (skip t) (skip (afterWord s) :: stk) (nl + 1)
+            (dirAfter s stk dir) (Nat.le_refl _) (Nat.le_refl _)
+          have ht := hL v t hl
+          have hk := skip_length t
+          have hm : (SYMLINK_MAX - nl) * (L + 1) = (SYMLINK_MAX - (nl + 1)) * (L + 1) + (L + 1) := by
+            have : SYMLINK_MAX - nl = (SYMLINK_MAX - (nl + 1)) + 1 := by omega
+            rw [this, Nat.succ_mul]
+          have hz : size (skip t) (skip (afterWord s) :: stk) ≤ size s stk + L := by
+            simp [size]; omega
+          omega
+      · simp only [hf, ite_false]
+        have := go (dirAfter s stk dir); omega
+
+/-- The walk's loop turns at most the path's length, and for each of
+the SYMLINK_MAX links it may follow the longest target's length and
+one more (the frame's closing), and one more times. -/
+theorem walkT_le (W : World) (root start : Nat) (follow : Bool) (s : List Nat) (L : Nat)
+    (hL : ∀ v t, W.link v = some t → t.length ≤ L) :
+    walkT W root follow (if s.head? = some 47 then root else start) (skip s) [] 0 0 ≤
+      s.length + SYMLINK_MAX * (L + 1) + 1 := by
+  have := walkT_le_aux W root follow L hL _ _ (if s.head? = some 47 then root else start) (skip s) [] 0 0
+    (Nat.le_refl _) (Nat.le_refl _)
+  have hk := skip_length s
+  simp [size] at this; omega
 
 end Files.Naming

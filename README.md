@@ -1360,33 +1360,36 @@ Map of the source tree:
                          theorem, run alone (its answer, the cursor,
                          the bytes it reads); path_gen.lean prints
                          path.c; naming.lean (proof-only) what a path
-                         names by the reference kernel's rules, and
-                         that the walk's function of the text arrives
-                         there under the boot mount table (walk_names):
-                         of the walk before links, its restatement with
-                         links in progress as of 2026-11-16 (F4e)
-      walk.lean          the walk as it was before it followed
-                         symbolic links (vnode.lean's walkS, which
-                         vnode.c's vfs_walk is no longer printed
-                         from: PLAN.md, F4d, F4e) with the readers'
-                         bodies in it (proof-only): walk_inv.lean,
-                         whenever a
+                         names by the reference kernel's rules, its
+                         symbolic links, the limit of 40 and the
+                         slash that asks for a directory among them,
+                         and that the walk's function of the texts
+                         arrives there under the boot mount table
+                         (walk_names) and ends (walkT_le)
+      walk.lean          the walk, following symbolic links
+                         (vnode.lean's walkLS, which vnode.c's
+                         vfs_walk is printed from), with the readers'
+                         bodies in it and vfs.c's frames transcribed
+                         (proof-only): walk_inv.lean, whenever a
                          CPU's walk ends, r and w are what the path
-                         names (walk_arrives, walk_arrives_names),
+                         names, links followed by the reference
+                         kernel's rules, ELOOP at the forty-first
+                         (walk_arrives, walk_arrives_names),
                          over every state the program reaches, with
                          the lookup's and the mount readers' bodies
-                         in it and no choice;
+                         in it;
                          walk_j.lean the predicate at each pc,
+                         walk_jp.lean its arms as lemmas,
                          walk_text.lean the text in memory as a
                          list, walk_facts.lean and walk_own.lean the
                          step at each pc outside the readers
-                         (walk_own is written by walk_regen.py from
-                         its table and walk_custom.py); alone.lean a
-                         function proved as run alone, carried to a CPU
-                         that runs it among others. On a path with no
-                         link in it the two walks answer alike, read and
-                         not proved; walk_arrives restated for links is
-                         F4e's, in progress as of 2026-11-16
+                         (walk_jp and walk_own are written by
+                         walk_regen.py from walk_custom.py's
+                         tables); walk_judge.py runs naming.lean's
+                         rules over the judge's image against the
+                         reference kernel's lines; alone.lean a
+                         function proved as run alone, carried to a
+                         CPU that runs it among others
       path.c             generated
       pack.lean          where the core writes kernel memory at an
                          offset it computes: dirent_pack (a directory

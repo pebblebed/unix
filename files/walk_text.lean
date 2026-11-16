@@ -8,8 +8,9 @@ import files.path_run
 Between a path's bytes in memory and files/naming.lean's lists: what
 files/path_run.lean's theorems ask of the bytes at a cursor (so many
 that are no slash, then so many slashes) in terms of the list that
-is there (`Str`), and the walk's function unfolded one component at a
-time whatever its fuel (`loopA_step`).
+is there (`Str`), and the walk's function unfolded one turn of its
+loop at a time (`walkL_end`, `walkL_pop`, and `walkL_long` to
+`walkL_push` for a component, by what it meets).
 -/
 
 set_option warningAsError true
@@ -121,64 +122,58 @@ theorem Str.bytes {g : Store} {p : Nat} {s : List Nat} (h : Str g p s) :
     simp only [bytesAt, List.getElem_map, List.getElem_range]
     exact (Str.comp h).2.2.2 i h2
 
-theorem rest_lt (s : List Nat) (h : s ≠ []) : (skip (afterWord s)).length < s.length := by
-  obtain ⟨b, t, rfl⟩ := List.exists_cons_of_ne_nil h
-  by_cases hb : b = 47
-  · have := skip_length t
-    simp [afterWord, skip, hb]; omega
-  · have := skip_length (afterWord (b :: t))
-    have := afterWord_length b t hb
-    simp only [List.length_cons]; omega
+/-- The loop at the end of the path's text with no frame open. -/
+theorem walkL_end (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) :
+    walkL W root follow cur [] [] nl dir =
+      if dir ≠ 0 ∧ W.isdir cur = false then .error .notdir else .ok cur := by
+  rw [walkL.eq_def]; simp
 
-/-- The walk's loop does not depend on fuel it does not use. -/
-theorem walkL_fuel (W : World) (root : Nat) :
-    ∀ (n m cur : Nat) (s : List Nat), s.length ≤ n → s.length ≤ m →
-      walkL W root (n + 1) cur s = walkL W root (m + 1) cur s := by
-  intro n
-  induction n with
-  | zero =>
-    intro m cur s hn _
-    have : s = [] := List.length_eq_zero_iff.1 (Nat.le_zero.1 hn)
-    subst this; simp [walkL]
-  | succ n ih =>
-    intro m cur s hn hm
-    by_cases hs : s = []
-    · subst hs; simp [walkL]
-    have hlt := rest_lt s hs
-    obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
-    rw [walkL, walkL]
-    simp only [hs, ite_false]
-    have := fun v => ih m' v (skip (afterWord s)) (by omega) (by omega)
-    simp only [this]
+/-- At the end of a link's text: the frame below. -/
+theorem walkL_pop (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) (r : List Nat)
+    (stk : List (List Nat)) :
+    walkL W root follow cur [] (r :: stk) nl dir = walkL W root follow cur r stk nl dir := by
+  rw [walkL.eq_def]; simp
 
-/-- The loop from a cursor. -/
-def loopA (W : World) (root cur : Nat) (s : List Nat) : Res := walkL W root (s.length + 1) cur s
+/-! One component of the loop, by what it meets. -/
 
-theorem walkP_loopA (W : World) (root start : Nat) (s : List Nat) :
-    walkP W root start s = loopA W root (if s.head? = some 47 then root else start) (skip s) :=
-  walkL_fuel W root _ _ _ _ (skip_length s) (Nat.le_refl _)
+theorem walkL_long (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
+    (stk : List (List Nat)) (hs : s ≠ []) (hl : NAME_MAX < (word s).length) :
+    walkL W root follow cur s stk nl dir = .error (if W.isdir cur = true then .toolong else .notdir) := by
+  rw [walkL.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte]
 
-theorem loopA_nil (W : World) (root cur : Nat) : loopA W root cur [] = .ok cur := by simp [loopA, walkL]
+theorem walkL_err (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
+    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length) {e : Err}
+    (hst : stepL W root cur (word s) = .error e) :
+    walkL W root follow cur s stk nl dir = .error e := by
+  rw [walkL.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hst]
 
-/-- One component of the loop. -/
-theorem loopA_step (W : World) (root cur : Nat) (s : List Nat) (hs : s ≠ []) :
-    loopA W root cur s =
-      if NAME_MAX < (word s).length then .error (if W.isdir cur = true then .toolong else .notdir)
-      else
-        match stepL W root cur (word s) with
-        | .error e => .error e
-        | .ok v =>
-          if skip (afterWord s) = [] then
-            (if afterWord s ≠ [] ∧ W.isdir v = false then .error .notdir else .ok v)
-          else loopA W root v (skip (afterWord s)) := by
-  have hlt := rest_lt s hs
-  obtain ⟨n, hn⟩ : ∃ n, s.length = n + 1 := ⟨s.length - 1, by omega⟩
-  unfold loopA
-  rw [hn, walkL]
-  simp only [hs, ite_false]
-  have := fun v => walkL_fuel W root n (skip (afterWord s)).length v (skip (afterWord s)) (by omega)
-    (Nat.le_refl _)
-  simp only [this]
-  rfl
+theorem walkL_none (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
+    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length) {v : Nat}
+    (hst : stepL W root cur (word s) = .ok v) (hk : W.link v = none) :
+    walkL W root follow cur s stk nl dir =
+      walkL W root follow v (skip (afterWord s)) stk nl (dirAfter s stk dir) := by
+  rw [walkL.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hst, hk]
+
+theorem walkL_stay (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
+    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length) {v : Nat} {t : List Nat}
+    (hst : stepL W root cur (word s) = .ok v) (hk : W.link v = some t) (hf : ¬ followsAt follow s stk) :
+    walkL W root follow cur s stk nl dir =
+      walkL W root follow v (skip (afterWord s)) stk nl (dirAfter s stk dir) := by
+  rw [walkL.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hst, hk, hf]
+
+theorem walkL_loop (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
+    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length) {v : Nat} {t : List Nat}
+    (hst : stepL W root cur (word s) = .ok v) (hk : W.link v = some t) (hf : followsAt follow s stk)
+    (hn : SYMLINK_MAX ≤ nl) : walkL W root follow cur s stk nl dir = .error .loop := by
+  rw [walkL.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hst, hk, hf, hn]
+
+theorem walkL_push (W : World) (root : Nat) (follow : Bool) (cur nl dir : Nat) {s : List Nat}
+    (stk : List (List Nat)) (hs : s ≠ []) (hl : ¬ NAME_MAX < (word s).length) {v : Nat} {t : List Nat}
+    (hst : stepL W root cur (word s) = .ok v) (hk : W.link v = some t) (hf : followsAt follow s stk)
+    (hn : ¬ SYMLINK_MAX ≤ nl) :
+    walkL W root follow cur s stk nl dir =
+      walkL W root follow (if t.head? = some 47 then root else cur) (skip t) (skip (afterWord s) :: stk)
+        (nl + 1) (dirAfter s stk dir) := by
+  rw [walkL.eq_def]; simp only [hs, ↓reduceDIte, hl, ↓reduceIte, hst, hk, hf, hn]
 
 end Files.Walk
