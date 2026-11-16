@@ -9791,6 +9791,7 @@ across `view_reach` (the walk's scan of the heads, 95 to 107 and
 302 to 314, is not a step of that program: its loop invariant is
 this module's, `emptyBelow` of the words, which are the same).
 (G8f, larger model; after G8d, beside G8e) lendlock_cover.lean:
+G8f taken, 2026-11-16
 cover_whole and the counts (lend_walk2_cover, _count).
 (G8g, larger model; after G8f) lendlock_lends.lean: lent_queued
 (lend_walk2_lends).
