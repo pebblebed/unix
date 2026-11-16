@@ -7775,8 +7775,9 @@ Still differing, as foretold: "through a link" and "dir link slash"
 the missing target: F4f). The gate's t_file: 211 lines agree, its
 readlink lines on both kernels. Gate passed first time. Commit:
 977724f.
-F4d (larger model; files/vnode.lean and its family, emitted
-vnode.c; vfs.c's lookups; the vcount family re-printed; waits on
+F4d (taken, 2026-11-16; larger model; files/vnode.lean and its
+family, emitted vnode.c; vfs.c's lookups; the vcount family
+re-printed; waits on
 F4b): (b) above, the walk's frames and the follow flag, its
 reference theorems on the new text. Judge: none alone (the calls
 pass follow only in F4f); vnode_sim.py's new events counted.
