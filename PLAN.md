@@ -12233,6 +12233,8 @@ Lending is switched on (G8r's line in turnstile_gen.lean) when G8d
 to G8h are in, with (b), adaptive.lean's abstract wake, as G8 left
 it.
 (G8m, larger model; G8g's order (4); taken, 2026-11-16)
+(G8n, larger model; G8's list (b), the owner's word of 2026-11-16;
+taken, 2026-11-16)
 (G8o, larger model; G8's list (c), the owner's word of 2026-11-16;
 taken, 2026-11-16)
 (g5 is NOT started: its own paragraph says "decide with the owner
