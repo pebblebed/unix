@@ -10703,6 +10703,7 @@ Commits: 647eca8 (taken), ee112ed (the five modules), 1ef54ff
 G8g taken, 2026-11-16
 (lend_walk2_lends).
 (G8h, larger model; after G8f, beside G8g) lendlock_warr.lean:
+G8h taken, 2026-11-16
 e1_unwaived (lend_walk2_warr, _warr_step, _exact).
 (G8i, larger model; after G8c, beside the walk's) lendlock_fifo.
 G8i taken, 2026-11-16
