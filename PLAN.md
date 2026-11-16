@@ -7600,6 +7600,117 @@ the case ended before its panic); it passed run again. Told
 @parent.
 Commit: e1264d7 (the test, HACKING.md's trap, ABI.md's line).
 (s3, smaller model; cut 2026-11-16 on j1's finding; taken, 2026-11-16)
+s3 done, 2026-11-16: the first process takes no signal whose action
+is the default, as on the reference kernel. Commit ae4b80f (the change, the judge,
+the docs). Its whole gate on its own tree: make with no warning and
+75 "matches" lines, the boot test PASS, the differential test PASS
+(30 programs, t_initsig 34 lines); after the rebases, HACKING.md's
+lighter rule (the coordinator's word): lean-roots, make NOCHECK=1,
+both tests PASS (33 programs), the last rebase only Lean of files/
+and docs. Seen and not this grain's: the boot test's t_fusedev case
+failed once in three runs on the tree rebased onto 2fd0892, a
+kernel line ("fuse selftest: user answered: error 5") inside the
+program's "an error with a body" line; it passed run again twice.
+Measured first, on the reference kernel (Alpine 3.21's, as test/diff
+boots it, rdinit= a scratch init that became user/t_initsig.c) and
+on this kernel at a791978 (the same init, which died at its first
+case; the rows marked * were run there alone, the others are read
+off the code: a default at the send or the take). "Ref": the
+reference kernel; "was": this kernel before; both answer "ref" now.
+Pending sets were read by sigpending on the reference kernel only:
+rt_sigpending is ENOSYS here.
+
+  case (as pid 1)              ref                    was
+  kill(1, SIGINT), unblocked   0, dropped, none       killed, status 2*
+    pending after
+  same, SIGTERM, SIGHUP,       0, dropped             killed by each
+    SIGSEGV by kill
+  kill(1, SIGKILL)             0, dropped             killed, status 9*
+  kill(1, SIGSTOP), SIGTSTP    0, dropped             stopped for good*
+  raise(SIGINT) (musl:         0, none pending        killed
+    tgkill with all blocked)
+  tgkill(1, 1, SIGTERM)        0, none pending        killed
+  a handled SIGUSR1            delivered              the same
+  an ignored SIGUSR2           dropped                the same
+  SIGINT dropped, then a       the handler sees       (killed first)
+    handler installed          nothing, none pending
+  SIGINT blocked, sent,        pending; delivered     the same
+    handler, unblocked         to the handler
+  SIGTERM, SIGTSTP blocked,    pending, then dropped  killed; stopped
+    sent, unblocked (SIG_DFL)  at the take
+  write to a broken pipe       -1 EPIPE, SIGPIPE      killed
+                               dropped
+  a child's kill(1, each of    0 each; init lives;    killed at the
+    the six), tgkill(1, 1,     SIGUSR1 delivered      first
+    SIGINT), kill(1, SIGUSR1)
+  a second thread: kill(1,     0 each; init lives;    killed
+    SIGINT), raise(SIGTERM),   SIGQUIT not pending
+    tgkill to the first and    after (the second
+    to itself, kill(1,         took and dropped it)
+    SIGQUIT) the first blocks
+  ^C typed, init's group the   dropped; the read      killed
+    terminal's foreground      goes on to the line
+  a fault init handles         delivered              the same
+  a store through a wild       "Kernel panic - not    "proc: pid 1
+    pointer, unhandled *       syncing: Attempted to  exited with status
+                               kill init! exitcode=   b and no parent";
+                               0x0000000b"            the kernel goes on
+
+The reference kernel's rule, which these cases bear out: pid 1 has
+SIGNAL_UNKILLABLE; a signal sent to it whose handler is SIG_DFL is
+dropped at the send (sig_task_ignored) unless the thread sent to
+blocks it, SIGKILL and SIGSTOP too unless the kernel or an ancestor
+namespace forces them; one kept because blocked is dropped at the
+take (get_signal) if still SIG_DFL then, SIGKILL and SIGSTOP excepted
+there; a fault it does not handle clears the flag and it dies, and
+its death panics.
+
+The rule here, in the same two places. At the send (proc/proc.c,
+init_drops, from post_signal for kill, the terminal's characters
+and SIGPIPE, and from kill_thread for tkill and tgkill; trusted C):
+a signal to pid 1 whose handler is SIG_DFL is dropped unless the
+thread sent to blocks it (for a send to the group, its first
+thread, whose id is the pid), so SIGKILL and SIGSTOP always; kill
+answers 0. At the take (proc/sigtake.lean's take, emitted to
+sigtake.c's sig_take): for pid 1 (sig_is_init, a new primitive) an
+outcome SIG_TAKE_DEFAULT becomes SIG_TAKE_DROP, SIGKILL and SIGSTOP
+excepted, as the reference kernel's get_signal excepts them.
+The theorems (proc/sigtake_step.lean): init_spared, at the end of
+the take's taken path, a group the take found to be pid 1 has the
+default only for SIGKILL or SIGSTOP; init_drop, its drop is of a
+signal whose action is SIG_DFL, never SIGKILL or SIGSTOP. With the
+send's rule (read, not proved: proc/INVARIANTS.md) neither of those
+two reaches pid 1, so the first process is never chosen to die or
+stop by a signal whose action is the default. The program grew four
+pcs (122; every later pc and its theorem renumbered, ninety by
+plain_pc); outcome_drop and the rest are unchanged in content.
+proc/sigtake_sim.py: the two checks, and a mutant `nospare` (the
+take's drop skipped) that must fail and does; plain, late, blind
+and fblind as before.
+A fault: decided, not mended (syscall/ABI.md, "Signals"). A fault
+pid 1 does not handle ends it here as any process, the console's
+"proc: pid 1 exited with status b and no parent" and the kernel
+going on; the reference kernel panics. That is today's behaviour
+and stays: what follows init's exit is the exit path's (the LIMIT).
+The judge: user/t_initsig.c with t_initsig.stdin, in test/diff's
+list; test/diff boots every program as pid 1 on both kernels
+(rdinit= and init=), so the judge needed no boot of its own. 34
+lines (whether a blocked signal was kept shows by the handler
+installed after; rt_sigpending is ENOSYS here); before the change
+this kernel printed the first two and "proc: pid 1 exited with
+status 2". Built with -DWILD it ends with
+the wild store (the last row; not in the list).
+syscall/ABI.md: the "Not yet" item is out, the rule is in
+("Signals", and kill's row).
+Left. (1) rt_sigpending (127) is ENOSYS here; musl's sigpending
+then reports an empty set, so a program cannot see a blocked
+signal kept pending (the dispatcher is emitted, syscall/
+dispatch.lean). (2) A kernel-forced SIGKILL to pid 1 (the
+reference kernel's from an ancestor namespace) has no sender here;
+the OOM kill is proc_fault_exit's, not a send, and takes init as
+before. (3) The send's rule is trusted C, not a call of the emitted
+program: a send model with the group's pid and the target's mask
+would let init_spared cover it.
 (m5c, smaller model; cut 2026-11-16 as what m5 left; taken, 2026-11-16)
 m5c done, 2026-11-16 (948225c the judge, 3decb24 the change; its
 gate three times, on the tree it was done on and after each of two
