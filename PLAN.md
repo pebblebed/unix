@@ -10292,6 +10292,7 @@ X16: files/vnode.lean's program changed in four instructions (pcs
 the mutation report's vnode section is stale there.
 Commits: 671aaf3 (taken), da87ad1 (the simulator), 8548697 (the
 landing), 6e6ed0d (this section), and this line's.
+(u1b2, larger model; cut 2026-11-16 as what u1b left; taken, 2026-11-16)
 (u1c, larger model; from u1a's cut; taken, 2026-11-16)
 u1c DONE, 2026-11-16 (commits below). /dev/fuse and the kernel's
 side of a FUSE request, with no filesystem attached: the queue
