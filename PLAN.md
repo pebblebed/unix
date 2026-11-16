@@ -9046,6 +9046,71 @@ a lock whose chain no CPU holds or waits for, turnstile2_export.
 lean's `best_is_min` shape (`lagging` there is `Holds` here: an
 agent in a chain section is a CPU that holds the chain, by `apc`,
 `mpc` and `Chains`).
+G8c DONE, 2026-11-16 (a60113b): the sleeper's side, proofs only, the
+listing unchanged and no emitted byte. Two new modules,
+concurrency/lendlock_sleep.lean and lendlock_quiet.lean, each
+theorem of `Reach prog (init n) s` with `hn : n + n ≤ 8`, on
+`vinv_reach` and `view_inv` (no other hypothesis), SC; no sorry, no
+axiom, no warning; 7 s and 2 s to build. Every clause was run first
+on lendlock_sim.py's `inv` (its new `Z:` checks, each made to fail
+by widening its range one pc): `20 n=4 inv`, `20 n=4 deep inv` pass.
+The theorems, by name (namespace Concurrency.LendLock; a CPU `k`'s
+thread is `k.val + 1`):
+- `woke : Woke s`: pc ≤ 38 ∨ 224 ≤ pc → on[k+1] = 0 (awake_off of
+  the thread's agent). `asleep_pc`: on[k+1] ≠ 0 → 39 ≤ pc ≤ 223,
+  asleepAbove's first half.
+- `sleep_st : SleepSt s`: 218 ≤ pc ≤ 223 → on[k+1] ≠ 0 →
+  state[k+1] = BLOCKED. `st_on : StOn s`: (pc = 220 ∨ pc = 223) →
+  st2 ≠ BLOCKED → on[k+1] = 0 ∧ state[k+1] ≠ BLOCKED.
+- `asleep_above_view`: on[k+1] ≠ 0 → (no CPU at 273..279 with
+  t = k+1) → 39 ≤ pc ≤ 223 ∧ on[k+1] = l of k: of the view alone.
+- the layer, `popl_reach : PopL s`: ∀ k j, 273 ≤ pc k ≤ 335 →
+  j+1 = pT k → l of j = l of k, where `pT c` is `wk` in 290..298
+  and `t` elsewhere (turnstile2's poppedT). 347 of 351 instructions
+  by one table (`pOK`, `tblP`); 271 (the branch, `pv` 0), 272 (the
+  unlink: the head of a level, so `mem`), 289 and 298 (the swap's
+  `wk`) by name. 274 is dead (the agent's 65).
+- `popped : Popped s`: 273 ≤ pc k ≤ 335 → ∃ j, j+1 = pT k ∧
+  219 ≤ pc j ≤ 223 ∧ l of j = l of k ∧ (280 ≤ pc k → on[pT k] = 0)
+  ∧ state[pT k] = BLOCKED. Not as the paragraph had it: the sleep
+  loop is 219 to 223, not 224 (BLOCKED excludes `woken`'s pc); the
+  range is the whole pop, 273 to 335, the family's 218 to 253.
+- `asleep_above : AsleepAbove s`: on[k+1] ≠ 0 → (39 ≤ pc ≤ 223) ∧
+  on[k+1] = l of k: the family's asleepAbove, `blocking` = 39..223.
+- `quiet_queue (hl0 : l ≠ 0) (hq : ∀ c, ¬ Holds (s.cpu c) l) :
+  QuietQueue s l`, the simulator's `S:`, its fields: `least` and
+  `best` (best_is_min with bestLevel of the listing's heads), `named`
+  (on τ = l → lts l ≠ 0, tpri τ < NPRIO, τ on that level's list,
+  BLOCKED), `queued` (on a level p of the lock's turnstile → on τ = l
+  ∧ tpri τ = p), `nonempty` (lts l ≠ 0 → some τ names l), `count`
+  (cnt = total of any lists walked from the heads), `tail`, `prev`
+  (the mirror), `sobj`. The hypothesis is weaker than the
+  simulator's (no holder; a waiter allowed). By `agent_holds`: an
+  agent in a chain section of turnstile2.lean's program is a CPU of
+  this listing that `Holds` the chain its lock names (the thread's
+  agent: outerP or relP, by phiA; the second: hopNewP and `l2`, or
+  hopOldP and `x`, read through `mx` and the agent's `bChain`; the
+  lock order is not needed). `sobj` at turnstile2's 75 (a release has
+  handed the turnstile back, not yet unmarked) is `t2_handback`:
+  `carry`, `ownInj`, `popU`, `onClr`. What `S:` checks and the
+  statement does not say in those words: the count equal to the
+  number of threads that name the lock (it is the lists' total, and
+  the lists hold exactly those threads, without repeats).
+FOR G8d AND G8i: `asleep_above` (a thread sleeps only in 39..223 and
+on its own lock, so above its `top`, by lendlock_inv's `lAbove`),
+`popped` and `popl_reach` (the family's `Popped`; `PopL` is the
+clause a candidate in transit needs: the popped thread's lock is the
+releaser's from the unlink), `sleep_st`, `st_on`, `woke`,
+`popped_at` (the same of a state seen, for a step proof that has
+`Rel s s2` and turnstile2's `Inv s2` in hand: give it to `Cand.keep`
+cases), `on_lock`, `sleep_on_blocked` (turnstile2's program), and
+`agent_holds` and `quiet_no_crit` (any clause of turnstile2's
+ListsOK at a lock with no holder, excuses gone), `quiet_queue`.
+The gate on that tree: `make` with no warning and 72 "matches"
+lines, test/boot PASS, test/diff PASS.
+LEFT: nothing of the grain. Not attempted, said here: the `S:` count
+as a number of threads (above); the hypothesis with waiters is not
+needed.
 (G8d, larger model; after G8c) lendlock_cand.lean, lendlock_order.
 lean: `Cand` with the fast path excluded by `waiters_flagged` (a
 candidate's release, its flag set, goes to the chain), `ownerPinned`
