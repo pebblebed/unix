@@ -12711,6 +12711,86 @@ differential tests not run again on those.
 The commits: dcb1760 (the heading), 97bb2a8 (step 1), 2797774 (step
 2), 1e0a9cb (the switch, steps 3 and 4).
 (c26c, smaller model; cut 2026-11-16 as what c26b left; taken, 2026-11-16)
+DONE, 2026-11-16. select cuts its descriptors to the table's size
+by an emitted read of it, and fd_inv.lean's five not restated are.
+(1) The size's read. files/fdg.lean: `size` (fd_size: the table's
+lock, a load of its size into `r`, the release), the test's
+sixteenth operation (`sizeOp`, op 15 of the round's second choice,
+on the CPU's table), placed last in the round so that every pc below
+1234 is where it was: sixteen instructions at 1234 to 1249, the
+loop's jump to 2 at 1250 (1251 a listing; the concrete text 3211).
+Its clauses: hSz (the lock held at 1242 to 1247, in holdsL), lSz,
+fdtSz, tabSz, and szR, at the release the table's size is `r`. What
+it answers while a growth runs on another CPU: the growth stores the
+size inside a section of the same lock, so it is wholly before the
+answer's section or wholly after; the answer is the size the table
+has at the release, FD_SMALL or FD_MAX, of a table with a storage,
+while the caller holds the lock (`size_read`); under x86-TSO the same
+of the view (`size_read_tso`) and no other CPU has a store to that
+table's size or storage pending (`size_unpending_tso`).
+Re-proved, every family that enumerates the program's operations:
+the step theorem's data and windows (fdg_regen.py, which also gives
+the load `fd_ld`), the view (fdg_vregen.py), the real lock
+(fdg_cinv.lean's literals and chunks reprinted), the TSO data and
+key (fdg_tso_regen.py; hSz and lSz added to its lists, fdg_foot's
+`lfd` a thirteenth clause), the hand lemmas (fdg_lem.lean's
+hold_hSz, share_hold, GlobOK.frame's szR; fdg_step.lean's role
+lists), and the call layer's twin: its round ends with the same arm
+(calls_fdg.lean's test, phiTail sixteen places more), its listings,
+maps and tries reprinted (2137 instructions over the specification,
+5200 with the lock's bodies), calls_fdg_sim.lean's run from the
+round's end one step longer. fd.c re-emitted (fd_size; `fd.c
+matches fdg.lean`). On executions (fdg_sim.py, which now counts the
+size's reads and checks the answer at the release): eight runs of
+200000 steps, seeds 1 to 8 on 2 to 4 CPUs, held, 112 to 170 reads a
+run; the fifteen mutants and two new ones (an answer of FD_SMALL
+whatever the size, killed by szR; a read that takes no lock, by
+`holds`) all die.
+select: files/calls.c's sys_select_len cuts n to fd_size's answer
+and keeps the cut for sys_select (SEL_BITS, after the time left in
+the pack area), so a growth by another thread between the copy in
+and the scan changes neither, as the reference kernel reads max_fds
+once; pselect6 is the same call. poll and ppoll need no cut: a
+pollfd at or above the size finds no file, POLLNVAL, as there.
+syscall/ABI.md and files/INVARIANTS.md say what remains different:
+this table grows once, to 1024, the reference kernel's by powers of
+two, so a bit from 128 up for a descriptor not open in a table grown
+here and not that far there is EBADF here, ignored there. user/
+t_grow agrees whole and is in test/diff/run.sh's list.
+(2) fd_inv.lean's five, of `progC` (files/fdg_thm.lean, through
+`c_beside`, the state beside the logical one with the CPUs, the
+kept words and the view): `named_live` (a storage's slot below its
+table's size naming a file keeps its count from 0), `teardown_alone`
+(as before), `get_live` (four gets: the copy's, the lookup's, dup2's
+and the thirteenth operation's lookup, which fd_inv.lean left out),
+`handout_unreserved` and `reserved_unseen` (of the mark the C loads
+or stores, `sl[i]` with `sl` the storage the section loaded, by
+`sec_word`); and `c_reserved_count`, the marks' count of the logical
+state, which no row had over this text. Every one is true of the
+growing table; none needed replacing. Rows: files/INVARIANTS.md's
+paragraph of the counts now cites these and fdg_tso.lean's, and the
+joined calls' and memory ordering's paragraphs say their guarantees
+are the twins' (calls_fdg*, fdg_tso); Guarantees.lean cites fdg's
+and calls_fdg's only, with `fd_size_read` added; README's tree.
+Kept, not deleted: files/fd.lean, fd_data, fd_step, fd_w1 to fd_w9,
+fd_inv, fd_tso, calls_fd, calls_fd_tab, calls_fd_sim,
+calls_fd_inv_tab, calls_fd_inv, calls_fd_tso (twenty modules),
+imported only by each other; nothing emitted imports them (fd_gen
+imports fdg_tso, fdcall_gen fdcall) and no row cites them now. Kept
+because files/calls_fdg_regen.py makes the twin from calls_fd*.lean
+and fd.lean's text, so they are the twin's sources (this grain
+ported the twin by hand rather than rerun it); their deletion, with
+the regen script retired, the Makefile and lakefile lines and the
+paragraphs that are the first family's account, is a contraction
+grain of its own as X12g was, which would also shorten the build.
+Left for c25 (the table, the vnode count and the contexts in one
+program): nothing of this grain; the size's read is one more
+operation of the table's text for c25's join to take, and the
+call layer's twin has it.
+Gate, whole, on 2f7e56b's tree: make (no warning, 77 "matches",
+`fd.c matches fdg.lean`), test/boot/run.sh PASS, test/diff/run.sh
+PASS at its first run (34 programs, t_grow 38 lines, t_bigroexec
+agreed here).
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
