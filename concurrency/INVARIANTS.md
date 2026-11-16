@@ -207,8 +207,11 @@ priority; and the walk through a holder that is itself asleep
 
 Adaptive lock: a mutual-exclusion lock whose holder is preemptible. A
 thread that finds it held spins while the holder is running on some
-CPU, and blocks otherwise. Blocking lends the waiter's effective
-priority to the holder (see "Priority is lent"). Never taken in
+CPU, and blocks otherwise. Blocking does not lend the waiter's
+priority to the holder in the kernel as emitted: lending is a model
+on main since 2026-11-15 (lendlock.lean, emitting nothing; "Priority
+is lent"; PLAN.md, G8r), switched on when its theorems are in. Never
+taken in
 interrupt context, while masked, or while holding a core lock. Taken
 only by a thread: the owner word is the holder's thread id and
 THREAD_NONE is "free" (threads/thread.h: a thread is never null), so
