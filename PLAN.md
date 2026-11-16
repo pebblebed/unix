@@ -1416,7 +1416,7 @@ at NULL, files/vnode.lean's mountS; every vnode's mnt is M:
 files/initramfs.c's node_new). No new C. Check: `make -C files
 check`.
 (g6, larger model: a new naming function and new arms of the pc
-table) The walk to the parent. vfs_lookup_parent has no caller today
+table; taken, 2026-11-16) The walk to the parent. vfs_lookup_parent has no caller today
 and stays (the owner, 2026-11-12: a writable filesystem is in the
 MVP, and create, remove and rename are its callers); want_last = 0
 is the one hypothesis of walk_arrives that excludes code in the
