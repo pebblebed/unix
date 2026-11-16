@@ -13549,6 +13549,37 @@ all PASS. One boot test failed before the gate, on the "even" of
 (d). The mount selftest's line once read "0 the mount" on a scratch
 kernel booted beside a proof build: not seen on an idle machine.
 Commits: 32f9d69 (taken), 7667021 (the landing), and this line's.
+
+u1e, after the landing: the boot's fuse selftest silent in one boot
+(the coordinator's gate at f07c1e5: the case "init=/bin/t_fusedev
+fusetest" abandoned, the serial port's last line "a late reply
+after an interrupted sender is dropped ok"). It is the selftest's
+own arrangement (files/fuse_glue.c, u1c's; no file of the landing
+is in it, and no "fuseinit" thread exists on that connection), not
+the connection: the step "a sender interrupted before the read"
+set the daemon's pause, sent a request with no reply to wake the
+daemon out of its take, and waited for the daemon both to read
+that request and to pause. A daemon still on its way back from the
+echo before (its reply written, its loop's top not yet reached)
+pauses first and reads nothing, so the first wait ran its whole
+ST_TICKS, 3000 ticks, which is more than test/boot's `deadline`
+for the case: the named panic never reached the serial port.
+Shown by a test-only kernel whose daemon sleeps 3 ticks after that
+echo: every boot stops there and panics "timed out waiting for the
+daemon's pause" (ST_TICKS cut to 300 to see it). Not met unforced
+here: 0 of 60 boots idle, 0 of 60 three at once, 0 of 64 eight at
+once, on main at 6dddbc7; the tree before 7667021 was not looped,
+the cause being in a file it shares. Mended: the step waits for
+the pause alone (no request is read during it either way, which is
+what the step needs), and ST_TICKS is 1000, under the case's
+deadline, so a step that fails says which. The mended selftest
+passes under the same forced delay. No sender slept through an
+abort: nothing here is a finding against u1c's theorems.
+The gate, whole, on the mend rebased onto 3073350: make with no
+warning and 77 "matches" lines, the boot test PASS, the
+differential test PASS; after the last rebase the roots check,
+`make NOCHECK=1`, the boot test and the three fuse programs of the
+differential test, PASS.
 (u1e2, smaller model; cut 2026-11-16 as what u1e left: STATFS and DESTROY; taken, 2026-11-16)
 (w2a, smaller model; the owner's word of 2026-11-16 on a tmpfs before FUSE's writes; taken, 2026-11-16)
 w2a DONE, 2026-11-16: doc/tmpfs-survey.md, measured on the reference

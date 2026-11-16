@@ -420,7 +420,11 @@ struct fuse_conn *fuse_file_conn(struct file *f)
 #define ST_HOLD   0x7002                /* it holds two and answers the second first */
 #define ST_NEVER  0x7003                /* it reads and never answers */
 #define ST_FORGET 0x7004                /* no reply expected */
-#define ST_TICKS  3000                  /* a step of the selftest that takes longer has failed */
+/* A step of the selftest that takes longer has failed, with a panic
+ * that names it: fewer ticks than test/boot gives a case (its
+ * `deadline`), so the name is on the serial port before the case is
+ * abandoned. */
+#define ST_TICKS  1000
 
 /* The boot test's request from a kernel thread to the daemon that is
  * user/t_fusedev.c (FUSE_DEV_IOC_SELFTEST, arg 2). */
@@ -679,7 +683,13 @@ void fuse_selftest(void)
     struct fuse_req nq = { .opcode = ST_FORGET, .nodeid = 1, .arg = &one, .arglen = 8 };
     if (fuse_request_noreply(c, &nq) != 0)                 /* wakes the daemon into its pause */
         panic("fuse selftest: a request with no reply");
-    st_wait(&st_.nforget, 2, "the daemon's pause");
+    /* The daemon pauses at its loop's top: after reading this request
+     * where it was asleep in its take, before reading it where it was
+     * still on its way back from the echo above (then the request
+     * waits, and is read after the pause). Either way no request is
+     * read while it is paused, which is all the step needs; to wait
+     * for the read as well was to wait ST_TICKS for nothing in the
+     * second case. */
     st_wait(&st_.paused, 1, "the daemon's pause");
     st_start(3, ST_NEVER, 0xDDDD);
     st_kill(3);
