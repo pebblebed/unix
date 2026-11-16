@@ -4,7 +4,7 @@ import arch.x86_64.hal.masked_ends
 import arch.x86_64.hal.fpu_masked
 import arch.x86_64.hal.entry
 import concurrency.xcall2_masked
-import scheduler.loop_irq2
+import scheduler.loop_irq3
 import time.callout_wait
 
 /-!
@@ -12,9 +12,10 @@ import time.callout_wait
 
 INTR_OFF_MAX, bound (INVARIANTS.md, "Interrupt latency"; PLAN.md,
 X11d, and X12a for the chain as it is now): one definition, `INTR_OFF_MAX n`, an expression in the
-tree's named constants, the number of CPUs and THREADS_MAX, and the
-theorem that it is at least the sum of the links' bounds along every
-masked stretch the kernel has (`chain_bounded`).
+tree's named constants and the number of CPUs (the cap on threads is
+in no term since X12b: the pass's drain is in batches of DRAIN_BATCH),
+and the theorem that it is at least the sum of the links' bounds
+along every masked stretch the kernel has (`chain_bounded`).
 
 The scope and the unit, as the owner ruled (2026-11-15): from a
 CPU's first unmask after boot; panic and halt excepted (they never
@@ -57,9 +58,9 @@ thread_start's.
 
 ## What the theorem is of
 
-No one program has a whole chain: scheduler/whole2.lean has the pass
+No one program has a whole chain: scheduler/whole3.lean has the pass
 and no interrupt; hal/intr.lean and time/handoff.lean have the flag
-as state and no scheduler; scheduler/wakelist_irq.lean and
+as state and no scheduler; scheduler/wakebatch_irq.lean and
 concurrency/xcall2_irq.lean have masked pcs by a discipline;
 hal/entry.lean has the gate's asm with its C callees one step each.
 So the theorem is in two parts, and the index (Guarantees.lean,
@@ -131,7 +132,7 @@ lock and the UART), which no constant here bounds: that no vector
 arrives but those with handlers is a line of arch/x86_64/
 INVARIANTS.md.
 
-The pass's theorem is of at most NCPU = 4 CPUs (whole2_live.lean);
+The pass's theorem is of at most NCPU = 4 CPUs (whole3_live.lean);
 the definition is written for any `n`.
 -/
 
@@ -144,7 +145,7 @@ open Model
 
 Proved, in their own modules: `Arch.Stub.STUB_MAX`,
 `Concurrency.XCall2.XCALL_STUB_MAX`, `XCALL_PUSH_MAX`,
-`XCALL_POLL_MAX`, `Scheduler.Whole2.SCHED_MAX`, `WORK`,
+`XCALL_POLL_MAX`, `Scheduler.Whole3.SCHED_MAX`, `WORK`,
 `Arch.FpuDefer.FPU_SYNC_MAX`, `THREAD_SELF_MAX`,
 `Time.Callout.CALLOUT_SECTION_MAX`, `CALLOUT_WAIT_MAX`,
 `Arch.Masked.ENDS_MAX` and its
@@ -201,7 +202,7 @@ def STUB_ANY_MAX (n : Nat) : Nat := max Arch.Stub.STUB_MAX (Concurrency.XCall2.X
 /-- A pass: `schedule` to `sched_finish`'s return in the thread
 switched to, with fpu_sync's body where the pass's program has one
 step for it. -/
-def PASS_MAX (n : Nat) : Nat := Scheduler.Whole2.SCHED_MAX n + Arch.FpuDefer.FPU_SYNC_MAX
+def PASS_MAX (n : Nat) : Nat := Scheduler.Whole3.SCHED_MAX n + Arch.FpuDefer.FPU_SYNC_MAX
 
 /-! ### The exception's constant -/
 
@@ -258,7 +259,7 @@ def Head.cost (n losses : Nat) : Head → Nat
       Arch.Masked.IRQ_EXIT_MAX
   | .sysexit => SYSCALL_EDGE_MAX + Arch.Masked.IRQ_EXIT_MAX
   | .plain => Arch.Masked.ENDS_MAX
-  | .runnable => Arch.Masked.MAKE_RUNNABLE_MAX + Scheduler.Whole2.WORK n +
+  | .runnable => Arch.Masked.MAKE_RUNNABLE_MAX + Scheduler.Whole3.WORK n +
       Arch.Masked.PREEMPT_ENABLE_MAX
   | .callout => CALLOUT_SEG_MAX n + Arch.Masked.PREEMPT_ENABLE_MAX
   | .sleep => Arch.Masked.SLEEP_TICKS_MAX + CALLOUT_SEG_MAX n +
@@ -394,14 +395,22 @@ theorem chain_bounded_but_exit (n l : Nat) (h : Head) (hx : h ≠ .exit) (t : Ta
   simp only [Shape.cost] at this ⊢
   rw [Head.cost_free n l h hx]; exact this
 
-/-- The figure at four CPUs, in model steps, with THREADS_MAX as it
-is: the pass is 259 745 of it. Before X12a (i) it was 16 339 591,
-the callout lock's wait behind kicks 16 079 715 of that; before
-X12c 309 183, the head 49 307 of it, sleep_ticks behind four tenures
-of a callout lock whose sections walked a list of CALLOUTS_MAX; the
-head is 1 039 now, with no term in the number of callouts, and the
-wait behind the callout lock's tenures a theorem. -/
-theorem intr_off_max_4 : INTR_OFF_MAX 4 = 260915 := by decide +kernel
+/-- The figure at four CPUs, in model steps: the pass is 5 754 of it,
+sixteen trips of the drain and the pick (`pass_max_4`), the head
+1 039 (`head_max_4`), the tail 131. Before X12a (i) it was
+16 339 591, the callout lock's wait behind kicks 16 079 715 of that;
+before X12c 309 183, the head 49 307 of it, sleep_ticks behind four
+tenures of a callout lock whose sections walked a list of
+CALLOUTS_MAX; before X12b 260 915, the pass 259 745 of it, a drain of
+THREADS_MAX threads. No term has the number of callouts or of
+threads now. -/
+theorem intr_off_max_4 : INTR_OFF_MAX 4 = 6924 := by decide +kernel
+
+/-- Its terms at four CPUs: the pass, now the largest; the head; the
+tail. -/
+theorem pass_max_4 : PASS_MAX 4 = 5754 := by decide +kernel
+theorem head_max_4 : HEAD_MAX 4 EXIT_LOSSES_MAX = 1039 := by decide +kernel
+theorem tail_max_is : TAIL_MAX = 131 := by decide +kernel
 
 /-! ## The links, each with its theorem
 
@@ -409,18 +418,19 @@ The constants above that are theorems elsewhere, restated or
 exported here so that this module fails to build if one is renamed
 or its constant changes. -/
 
-/-- The pass (X10's row 15): whole2_live.lean's `schedule_bounded`,
+/-- The pass (X10's row 15): whole3_live.lean's `schedule_bounded`,
 in steps of the CPUs awaited, for at most NCPU CPUs. -/
 theorem pass {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
-    (hr : Reach Scheduler.Whole2.prog (init n) s)
+    (hr : Reach Scheduler.Whole3.prog (init n) s)
     (hp : (s.cpu d).pc = 70) {σ : Trace n} {c : Nat}
-    (ha : Awaited Scheduler.Whole2.prog (Scheduler.Whole2.InSched d) (Scheduler.Whole2.Aw d) s σ c) :
+    (ha : Awaited Scheduler.Whole3.prog (Scheduler.Whole3.InSched d) (Scheduler.Whole3.Aw d) s σ c) :
     c ≤ PASS_MAX n :=
-  Nat.le_trans (Scheduler.Whole2.schedule_bounded hn d hr hp ha) (Nat.le_add_right _ _)
+  Nat.le_trans (Scheduler.Whole3.schedule_bounded hn d hr hp ha) (Nat.le_add_right _ _)
 
-/-- The pass's bound is an expression in `n` and THREADS_MAX. -/
+/-- The pass's bound is an expression in `n` and DRAIN_BATCH: the cap
+on threads is not in it. -/
 theorem pass_eq (n : Nat) : PASS_MAX n =
-    Threads.THREADS_MAX * Scheduler.Whole2.TB n + 2 + Scheduler.Whole2.B108 n +
+    Scheduler.WakeBatch.DRAIN_BATCH * Scheduler.Whole3.TB n + 11 + Scheduler.Whole3.B118 n +
       Arch.FpuDefer.FPU_SYNC_MAX := rfl
 
 /-- The five handlers' stubs (rows 10, 11, 13, 14). -/
@@ -485,7 +495,7 @@ window and poll (`Concurrency.XCall2.stub_bounded`, `push_bounded`,
 `poll_bounded`), fpu_sync and thread_self
 (`Arch.FpuDefer.sync_bounded`, `self_bounded`), the ends around a
 pass (`Arch.Masked.ends_bounded`, `exit_bounded`),
-make_runnable_here's enqueue (`Scheduler.Whole2.work_bounded`), the
+make_runnable_here's enqueue (`Scheduler.Whole3.work_bounded`), the
 gate from ring 3 (`Arch.Entry.user_path`). -/
 
 namespace Arch.IntrOff
@@ -493,7 +503,7 @@ export Arch.Stub (stubs_bounded)
 export Concurrency.XCall2 (stub_bounded push_bounded poll_bounded)
 export Arch.FpuDefer (sync_bounded self_bounded)
 export Arch.Masked (ends_bounded exit_bounded)
-export Scheduler.Whole2 (work_bounded)
+export Scheduler.Whole3 (work_bounded)
 export Arch.Entry (user_path)
 
 /-! No `sorry` beneath the theorems. -/

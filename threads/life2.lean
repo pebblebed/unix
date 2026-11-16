@@ -1,13 +1,13 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Lang
 import model.Sem
-import scheduler.whole2
+import scheduler.whole3
 import threads.thread_life
 import threads.thread_alloc
 import arch.x86_64.hal.fpu_loop
 import model.Tactics
 import model.Sim
-import scheduler.loop_tso2
+import scheduler.loop_tso3
 
 /-!
 # threads/life2.lean
@@ -19,13 +19,13 @@ loop.lean's abstract program with an exit and the reaper's pass
 beside it, assuming a discipline of the wakers (`Allowed`) and with
 no creation; threads/thread_alloc.lean proves the thread cache of a
 program of its own; arch/x86_64/hal/fpu_loop.lean has the
-floating-point code in scheduler/whole2.lean's program with neither
+floating-point code in scheduler/whole3.lean's program with neither
 a making nor an end. This module is the one program with all of it,
-and the first of its theorems: it simulates whole2.lean's.
+and the first of its theorems: it simulates whole3.lean's.
 
 ## The program
 
-`prog` is scheduler/whole2.lean's program with `work` (pcs 7 to 206)
+`prog` is scheduler/whole3.lean's program with `work` (pcs 7 to 206)
 at the head of the loop's body, and five of that program's choices
 made by the work (`swap`). In the work a thread, or a CPU's idle
 thread where it says so:
@@ -60,7 +60,7 @@ thread where it says so:
     copy of `schedule`;
 * and, if it is about to block and is not exiting, enrols itself.
 
-The five choices. scheduler/whole2.lean's body chooses to yield or to
+The five choices. scheduler/whole3.lean's body chooses to yield or to
 block and which sleep-queue lock it holds (`op`, `sq`); its drain
 chooses how many threads arrive and which (`more`, `t`). Here the
 first two are the work's (`xop`, `xsq`: thread_exit's are a block
@@ -76,14 +76,14 @@ callout), not the queues. The stub's wake of its interrupt thread
 ## What is proved
 
 `rel_reach`: every state the program reaches projects to a state
-scheduler/whole2.lean's program reaches (model/Sim.lean; `rm` keeps
+scheduler/whole3.lean's program reaches (model/Sim.lean; `rm` keeps
 that program's words and every local but the work's own). Each
 instruction of the work is no step of it (`classes`: none writes a
 word or a local of the loop's); each of the loop's is its own; each
 of the five assignments is the loop's choice of the value assigned
 (`choice_rel`: the value is below the choice's bound, by a `mod` in
 the text); the read of `current` is no step because the loop's
-invariant says it is `self` already. So scheduler/whole2_thm.lean's
+invariant says it is `self` already. So scheduler/whole3_thm.lean's
 theorems and scheduler/loop.lean's invariant hold beneath this
 program, and `Sched` reads off what the work needs of them.
 
@@ -109,9 +109,9 @@ floating-point clauses), and four wrong programs fail there.
 ## Over the capped allocation (2026-11-15)
 
 Until 2026-11-15 the program took thread_alloc.lean's allocation
-before the cap on threads (400 instructions); it takes `allocCap`
+before the cap on threads (410 instructions); it takes `allocCap`
 and `freeCap` now, the statements thread_alloc.c is emitted from
-(439). New: thread_free's drop of the live count after its push
+(449). New: thread_free's drop of the live count after its push
 (57..67); thread_alloc's take of a place and its test (80..93), the
 drop of a place no unit was found for where the bad path's prim was
 (124..134), the answer THREAD_NONE at the cap (137) and the name's
@@ -161,12 +161,12 @@ def wantOf (t : Expr) : Ref := Ref.at "want" t
 
 /-! ## The cache's statements, in this program's names -/
 
-/-- The cache's record in hand is `ct` here: scheduler/whole2.lean's
+/-- The cache's record in hand is `ct` here: scheduler/whole3.lean's
 `t` is the arrival's. -/
 def renC : String → String
   | "t" => "ct" | x => x
 
-/-- The cache's lock under names of its own (whole2.lean's `lk_next`
+/-- The cache's lock under names of its own (whole3.lean's `lk_next`
 and `lk_owner` are the run queues'), and its link under the name the
 zombie list has for the same field of the record, `reap_next`. -/
 def renCW : String → String
@@ -297,7 +297,7 @@ def workL : List Instr := compile work 7
 /-- The number of instructions of `work`. -/
 def LEN : Nat := 200
 
-/-- Where scheduler/whole2.lean's pc `t` is in this program. -/
+/-- Where scheduler/whole3.lean's pc `t` is in this program. -/
 def shift (t : Nat) : Nat := if 7 ≤ t then t + LEN else t
 
 /-- An instruction with its targets moved. -/
@@ -307,7 +307,7 @@ def retarget : Instr → Instr
   | .ctxinit t pc => .ctxinit t (shift pc)
   | i => i
 
-/-- scheduler/whole2.lean's instruction at its pc `p`, as this program
+/-- scheduler/whole3.lean's instruction at its pc `p`, as this program
 has it: moved, and five of its choices made by the work. The body's
 yield or block and its sleep-queue lock are the work's `xop` and
 `xsq` (thread_exit's are a block with no lock); the drain makes one
@@ -322,10 +322,10 @@ def swap (p : Nat) (i : Instr) : Instr :=
   else retarget i
 
 /-- What every CPU and every thread's context runs: scheduler/
-whole2.lean's program with `work` at the head of the loop's body. -/
+whole3.lean's program with `work` at the head of the loop's body. -/
 def prog : List Instr :=
-  (Scheduler.Whole2.progL.take 7).map retarget ++ workL ++
-  (List.range 232).map fun j => swap (j + 7) (Scheduler.Whole2.progL.getD (j + 7) .fence)
+  (Scheduler.Whole3.progL.take 7).map retarget ++ workL ++
+  (List.range 242).map fun j => swap (j + 7) (Scheduler.Whole3.progL.getD (j + 7) .fence)
 
 set_option maxRecDepth 16000 in
 /-- The program as a literal, so pcs can be named. -/
@@ -337,7 +337,7 @@ def progL : List Instr :=
     .store (Ref.at "state" (.var "self")) (.lit 1),   -- 3
     .store (Ref.at "current" (.var "me")) (.var "self"),   -- 4
     .store (Ref.at "idle" (.var "me")) (.var "self"),   -- 5
-    .br .tt 439,   -- 6
+    .br .tt 449,   -- 6
     .load "self" (Ref.at "current" .cpu),   -- 7
     .assign "tg" (.sym "THREAD_NONE" 0),   -- 8
     .assign "hv" (.lit 0),   -- 9
@@ -419,12 +419,12 @@ def progL : List Instr :=
     .load "sv" (Ref.scalar "tc_owner"),   -- 85
     .jmp 83,   -- 86
     .load "nl" (Ref.scalar "clive"),   -- 87
-    .br (.lt (.var "nl") (.sym "THREADS_MAX" THREADS_MAX)) 91,   -- 88
+    .br (.lt (.var "nl") (.sym "THREADS_MAX" 1024)) 91,   -- 88
     .store (Ref.scalar "clive") (.add (.var "nl") (.lit 1)),   -- 89
     .jmp 91,   -- 90
     .fetchAdd "_" (Ref.scalar "tc_owner") (.lit 1),   -- 91
     .prim "preempt_enable",   -- 92
-    .br (.lt (.var "nl") (.sym "THREADS_MAX" THREADS_MAX)) 137,   -- 93
+    .br (.lt (.var "nl") (.sym "THREADS_MAX" 1024)) 137,   -- 93
     .prim "preempt_disable",   -- 94
     .fetchAdd "tk" (Ref.scalar "tc_next") (.lit 1),   -- 95
     .load "sv" (Ref.scalar "tc_owner"),   -- 96
@@ -559,7 +559,7 @@ def progL : List Instr :=
     .cas "old" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 225
     .br (.eq (.var "old") (.lit 0)) 268,   -- 226
     .assign "fresh" (.lit 1),   -- 227
-    .ctxinit (.var "t") 383,   -- 228
+    .ctxinit (.var "t") 393,   -- 228
     .assign "fresh" (.lit 0),   -- 229
     .choose "kind" (.lit 2),   -- 230
     .br (.eq (.var "kind") (.lit 0)) 263,   -- 231
@@ -601,193 +601,203 @@ def progL : List Instr :=
     .jmp 268,   -- 267
     .assign "more" (.lit 0),   -- 268
     .jmp 222,   -- 269
-    .xchg "wc" (Ref.at "whead" .cpu) (.sym "THREAD_NONE" 0),   -- 270
-    .br (.ne (.var "wc") (.sym "THREAD_NONE" 0)) 308,   -- 271
-    .load "wn" (Ref.at "wnext" (.var "wc")),   -- 272
-    .br (.eq (.var "wn") (.sym "WAKE_LINK_PENDING" 65)) 276,   -- 273
-    .load "wn" (Ref.at "wnext" (.var "wc")),   -- 274
-    .jmp 273,   -- 275
-    .assign "et" (.var "wc"),   -- 276
-    .choose "ep" (.lit 4),   -- 277
-    .choose "pin" (.lit 2),   -- 278
-    .br (.eq (.var "pin") (.lit 1)) 282,   -- 279
-    .assign "eq" (.add .cpu (.sym "MAX_CPUS" 8)),   -- 280
-    .jmp 283,   -- 281
-    .assign "eq" .cpu,   -- 282
-    .prim "preempt_disable",   -- 283
-    .fetchAdd "ek" (Ref.at "lk_next" (.var "eq")) (.lit 1),   -- 284
-    .load "es" (Ref.at "lk_owner" (.var "eq")),   -- 285
-    .br (.ne (.var "es") (.var "ek")) 290,   -- 286
-    .prim "pause",   -- 287
-    .load "es" (Ref.at "lk_owner" (.var "eq")),   -- 288
-    .jmp 286,   -- 289
-    .assign "ei" (.add (.mul (.var "eq") (.lit 4)) (.var "ep")),   -- 290
-    .store (Ref.at "qnext" (.var "et")) (.sym "THREAD_NONE" 0),   -- 291
-    .load "eh" (Ref.at "qhead" (.var "ei")),   -- 292
-    .br (.eq (.var "eh") (.sym "THREAD_NONE" 0)) 297,   -- 293
-    .store (Ref.at "qprev" (.var "et")) (.sym "THREAD_NONE" 0),   -- 294
-    .store (Ref.at "qhead" (.var "ei")) (.var "et"),   -- 295
-    .jmp 300,   -- 296
-    .load "el" (Ref.at "qtail" (.var "ei")),   -- 297
-    .store (Ref.at "qprev" (.var "et")) (.var "el"),   -- 298
-    .store (Ref.at "qnext" (.var "el")) (.var "et"),   -- 299
-    .store (Ref.at "qtail" (.var "ei")) (.var "et"),   -- 300
-    .store (Ref.at "qlv" (.var "et")) (.var "ep"),   -- 301
-    .store (Ref.at "qof" (.var "et")) (.add (.var "eq") (.lit 1)),   -- 302
-    .store (Ref.at "state" (.var "et")) (.lit 2),   -- 303
-    .fetchAdd "_" (Ref.at "lk_owner" (.var "eq")) (.lit 1),   -- 304
-    .prim "preempt_enable",   -- 305
-    .assign "wc" (.var "wn"),   -- 306
-    .jmp 271,   -- 307
-    .choose "nc" (.lit 5),   -- 308
-    .assign "lim" (.lit 2),   -- 309
-    .br (.eq (.var "cur") (.var "idl")) 313,   -- 310
-    .assign "lim" (.add (.var "nc") (.lit 1)),   -- 311
-    .jmp 313,   -- 312
-    .assign "next" (.sym "THREAD_NONE" 0),   -- 313
-    .assign "q" (.add (.var "me") (.sym "MAX_CPUS" 8)),   -- 314
-    .assign "off" (.lit 1),   -- 315
-    .assign "rnd" (.lit 0),   -- 316
-    .br (.lt (.var "rnd") (.var "lim")) 358,   -- 317
-    .br (.eq (.var "next") (.sym "THREAD_NONE" 0)) 351,   -- 318
-    .prim "preempt_disable",   -- 319
-    .fetchAdd "pk" (Ref.at "lk_next" (.var "q")) (.lit 1),   -- 320
-    .load "ps" (Ref.at "lk_owner" (.var "q")),   -- 321
-    .br (.ne (.var "ps") (.var "pk")) 326,   -- 322
-    .prim "pause",   -- 323
-    .load "ps" (Ref.at "lk_owner" (.var "q")),   -- 324
-    .jmp 322,   -- 325
-    .assign "pp" (.lit 0),   -- 326
-    .assign "next" (.sym "THREAD_NONE" 0),   -- 327
-    .br (.lt (.var "pp") (.lit 4)) 337,   -- 328
-    .assign "pi" (.add (.mul (.var "q") (.lit 4)) (.var "pp")),   -- 329
-    .load "next" (Ref.at "qhead" (.var "pi")),   -- 330
-    .br (.ne (.var "next") (.sym "THREAD_NONE" 0)) 335,   -- 331
-    .assign "lvl" (.var "pp"),   -- 332
-    .assign "pp" (.lit 4),   -- 333
-    .jmp 336,   -- 334
-    .assign "pp" (.add (.var "pp") (.lit 1)),   -- 335
-    .jmp 328,   -- 336
-    .br (.ne (.var "next") (.sym "THREAD_NONE" 0)) 345,   -- 337
-    .load "nx" (Ref.at "qnext" (.var "next")),   -- 338
-    .store (Ref.at "qhead" (.var "pi")) (.var "nx"),   -- 339
-    .br (.ne (.var "nx") (.sym "THREAD_NONE" 0)) 343,   -- 340
-    .store (Ref.at "qprev" (.var "nx")) (.sym "THREAD_NONE" 0),   -- 341
-    .jmp 343,   -- 342
-    .store (Ref.at "qof" (.var "next")) (.lit 0),   -- 343
-    .jmp 345,   -- 344
-    .br (.ne (.var "next") (.sym "THREAD_NONE" 0)) 348,   -- 345
-    .cas "old" (Ref.at "state" (.var "next")) (.lit 2) (.lit 1),   -- 346
-    .jmp 348,   -- 347
-    .fetchAdd "_" (Ref.at "lk_owner" (.var "q")) (.lit 1),   -- 348
-    .prim "preempt_enable",   -- 349
-    .jmp 351,   -- 350
-    .assign "rnd" (.add (.var "rnd") (.lit 1)),   -- 351
-    .br (.eq (.var "rnd") (.lit 1)) 355,   -- 352
-    .assign "q" (.var "me"),   -- 353
-    .jmp 357,   -- 354
-    .assign "q" (.mod (.add (.var "me") (.var "off")) (.var "nc")),   -- 355
-    .assign "off" (.add (.var "off") (.lit 1)),   -- 356
-    .jmp 317,   -- 357
-    .br (.eq (.var "next") (.sym "THREAD_NONE" 0)) 375,   -- 358
-    .assign "keep" (.lit 0),   -- 359
-    .br (.eq (.var "cur") (.var "idl")) 363,   -- 360
-    .assign "keep" (.lit 1),   -- 361
-    .jmp 363,   -- 362
-    .br (.eq (.var "st") (.sym "SCHED_YIELD" 1)) 366,   -- 363
-    .assign "keep" (.lit 1),   -- 364
-    .jmp 366,   -- 365
-    .br (.eq (.var "keep") (.lit 1)) 372,   -- 366
-    .store (Ref.at "need_resched" (.var "me")) (.lit 0),   -- 367
-    .store (Ref.at "slice" (.var "me")) (.sym "SLICE_TICKS" 5),   -- 368
-    .store (Ref.at "pcount" (.var "me")) (.lit 0),   -- 369
-    .assign "dosw" (.lit 0),   -- 370
-    .jmp 374,   -- 371
-    .assign "next" (.var "idl"),   -- 372
-    .assign "dosw" (.lit 1),   -- 373
-    .jmp 376,   -- 374
-    .assign "dosw" (.lit 1),   -- 375
-    .br (.eq (.var "dosw") (.lit 1)) 438,   -- 376
-    .store (Ref.at "prev" (.var "me")) (.var "cur"),   -- 377
-    .store (Ref.at "prevst" (.var "me")) (.var "st"),   -- 378
-    .store (Ref.at "next" (.var "me")) (.var "next"),   -- 379
-    .store (Ref.at "need_resched" (.var "me")) (.lit 0),   -- 380
-    .store (Ref.at "slice" (.var "me")) (.sym "SLICE_TICKS" 5),   -- 381
-    .switch (.var "cur") (.var "next"),   -- 382
-    .br (.eq (.var "fresh") (.lit 1)) 387,   -- 383
-    .assign "self" (.var "t"),   -- 384
-    .assign "fresh" (.lit 0),   -- 385
-    .jmp 387,   -- 386
-    .assign "me" .cpu,   -- 387
-    .load "p" (Ref.at "prev" (.var "me")),   -- 388
-    .load "pst" (Ref.at "prevst" (.var "me")),   -- 389
-    .load "n" (Ref.at "next" (.var "me")),   -- 390
-    .load "idl" (Ref.at "idle" (.var "me")),   -- 391
-    .br (.eq (.var "p") (.var "idl")) 395,   -- 392
-    .store (Ref.at "current" (.var "me")) (.var "n"),   -- 393
-    .jmp 436,   -- 394
-    .br (.eq (.var "pst") (.sym "SCHED_YIELD" 1)) 428,   -- 395
-    .store (Ref.at "current" (.var "me")) (.var "n"),   -- 396
-    .assign "et" (.var "p"),   -- 397
-    .choose "ep" (.lit 4),   -- 398
-    .choose "pin" (.lit 2),   -- 399
-    .br (.eq (.var "pin") (.lit 1)) 403,   -- 400
-    .assign "eq" (.add .cpu (.sym "MAX_CPUS" 8)),   -- 401
-    .jmp 404,   -- 402
-    .assign "eq" .cpu,   -- 403
-    .prim "preempt_disable",   -- 404
-    .fetchAdd "ek" (Ref.at "lk_next" (.var "eq")) (.lit 1),   -- 405
-    .load "es" (Ref.at "lk_owner" (.var "eq")),   -- 406
-    .br (.ne (.var "es") (.var "ek")) 411,   -- 407
-    .prim "pause",   -- 408
-    .load "es" (Ref.at "lk_owner" (.var "eq")),   -- 409
-    .jmp 407,   -- 410
-    .assign "ei" (.add (.mul (.var "eq") (.lit 4)) (.var "ep")),   -- 411
-    .store (Ref.at "qnext" (.var "et")) (.sym "THREAD_NONE" 0),   -- 412
-    .load "eh" (Ref.at "qhead" (.var "ei")),   -- 413
-    .br (.eq (.var "eh") (.sym "THREAD_NONE" 0)) 418,   -- 414
-    .store (Ref.at "qprev" (.var "et")) (.sym "THREAD_NONE" 0),   -- 415
-    .store (Ref.at "qhead" (.var "ei")) (.var "et"),   -- 416
-    .jmp 421,   -- 417
-    .load "el" (Ref.at "qtail" (.var "ei")),   -- 418
-    .store (Ref.at "qprev" (.var "et")) (.var "el"),   -- 419
-    .store (Ref.at "qnext" (.var "el")) (.var "et"),   -- 420
-    .store (Ref.at "qtail" (.var "ei")) (.var "et"),   -- 421
-    .store (Ref.at "qlv" (.var "et")) (.var "ep"),   -- 422
-    .store (Ref.at "qof" (.var "et")) (.add (.var "eq") (.lit 1)),   -- 423
-    .store (Ref.at "state" (.var "et")) (.lit 2),   -- 424
-    .fetchAdd "_" (Ref.at "lk_owner" (.var "eq")) (.lit 1),   -- 425
-    .prim "preempt_enable",   -- 426
-    .jmp 436,   -- 427
-    .store (Ref.at "current" (.var "me")) (.sym "THREAD_NONE" 0),   -- 428
-    .store (Ref.at "state" (.var "p")) (.sym "THREAD_BLOCKED" 0),   -- 429
-    .store (Ref.at "current" (.var "me")) (.var "n"),   -- 430
-    .load "lk" (Ref.at "blk" (.var "me")),   -- 431
-    .br (.ne (.var "lk") (.lit 0)) 436,   -- 432
-    .store (Ref.at "blk" (.var "me")) (.lit 0),   -- 433
-    .prim "sq_serve",   -- 434
-    .jmp 436,   -- 435
-    .store (Ref.at "pcount" (.var "me")) (.lit 0),   -- 436
-    .jmp 438,   -- 437
-    .jmp 6   -- 438
+    .xchg "wr" (Ref.at "whead" (.add .cpu (.sym "MAX_CPUS" 8))) (.sym "THREAD_NONE" 0),   -- 270
+    .br (.eq (.var "wr") (.sym "THREAD_NONE" 0)) 274,   -- 271
+    .xchg "wc" (Ref.at "whead" .cpu) (.sym "THREAD_NONE" 0),   -- 272
+    .jmp 275,   -- 273
+    .assign "wc" (.var "wr"),   -- 274
+    .assign "wi" (.lit 0),   -- 275
+    .br (.and (.ne (.var "wc") (.sym "THREAD_NONE" 0)) (.lt (.var "wi") (.sym "DRAIN_BATCH" 2))) 314,   -- 276
+    .load "wn" (Ref.at "wnext" (.var "wc")),   -- 277
+    .br (.eq (.var "wn") (.sym "WAKE_LINK_PENDING" 65)) 281,   -- 278
+    .load "wn" (Ref.at "wnext" (.var "wc")),   -- 279
+    .jmp 278,   -- 280
+    .assign "et" (.var "wc"),   -- 281
+    .choose "ep" (.lit 4),   -- 282
+    .choose "pin" (.lit 2),   -- 283
+    .br (.eq (.var "pin") (.lit 1)) 287,   -- 284
+    .assign "eq" (.add .cpu (.sym "MAX_CPUS" 8)),   -- 285
+    .jmp 288,   -- 286
+    .assign "eq" .cpu,   -- 287
+    .prim "preempt_disable",   -- 288
+    .fetchAdd "ek" (Ref.at "lk_next" (.var "eq")) (.lit 1),   -- 289
+    .load "es" (Ref.at "lk_owner" (.var "eq")),   -- 290
+    .br (.ne (.var "es") (.var "ek")) 295,   -- 291
+    .prim "pause",   -- 292
+    .load "es" (Ref.at "lk_owner" (.var "eq")),   -- 293
+    .jmp 291,   -- 294
+    .assign "ei" (.add (.mul (.var "eq") (.lit 4)) (.var "ep")),   -- 295
+    .store (Ref.at "qnext" (.var "et")) (.sym "THREAD_NONE" 0),   -- 296
+    .load "eh" (Ref.at "qhead" (.var "ei")),   -- 297
+    .br (.eq (.var "eh") (.sym "THREAD_NONE" 0)) 302,   -- 298
+    .store (Ref.at "qprev" (.var "et")) (.sym "THREAD_NONE" 0),   -- 299
+    .store (Ref.at "qhead" (.var "ei")) (.var "et"),   -- 300
+    .jmp 305,   -- 301
+    .load "el" (Ref.at "qtail" (.var "ei")),   -- 302
+    .store (Ref.at "qprev" (.var "et")) (.var "el"),   -- 303
+    .store (Ref.at "qnext" (.var "el")) (.var "et"),   -- 304
+    .store (Ref.at "qtail" (.var "ei")) (.var "et"),   -- 305
+    .store (Ref.at "qlv" (.var "et")) (.var "ep"),   -- 306
+    .store (Ref.at "qof" (.var "et")) (.add (.var "eq") (.lit 1)),   -- 307
+    .store (Ref.at "state" (.var "et")) (.lit 2),   -- 308
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "eq")) (.lit 1),   -- 309
+    .prim "preempt_enable",   -- 310
+    .assign "wc" (.var "wn"),   -- 311
+    .assign "wi" (.add (.var "wi") (.lit 1)),   -- 312
+    .jmp 276,   -- 313
+    .xchg "_" (Ref.at "whead" (.add .cpu (.sym "MAX_CPUS" 8))) (.var "wc"),   -- 314
+    .br (.or (.ne (.var "wc") (.sym "THREAD_NONE" 0)) (.ne (.var "wr") (.sym "THREAD_NONE" 0))) 318,   -- 315
+    .prim "wakelist_rearm",   -- 316
+    .jmp 318,   -- 317
+    .choose "nc" (.lit 5),   -- 318
+    .assign "lim" (.lit 2),   -- 319
+    .br (.eq (.var "cur") (.var "idl")) 323,   -- 320
+    .assign "lim" (.add (.var "nc") (.lit 1)),   -- 321
+    .jmp 323,   -- 322
+    .assign "next" (.sym "THREAD_NONE" 0),   -- 323
+    .assign "q" (.add (.var "me") (.sym "MAX_CPUS" 8)),   -- 324
+    .assign "off" (.lit 1),   -- 325
+    .assign "rnd" (.lit 0),   -- 326
+    .br (.lt (.var "rnd") (.var "lim")) 368,   -- 327
+    .br (.eq (.var "next") (.sym "THREAD_NONE" 0)) 361,   -- 328
+    .prim "preempt_disable",   -- 329
+    .fetchAdd "pk" (Ref.at "lk_next" (.var "q")) (.lit 1),   -- 330
+    .load "ps" (Ref.at "lk_owner" (.var "q")),   -- 331
+    .br (.ne (.var "ps") (.var "pk")) 336,   -- 332
+    .prim "pause",   -- 333
+    .load "ps" (Ref.at "lk_owner" (.var "q")),   -- 334
+    .jmp 332,   -- 335
+    .assign "pp" (.lit 0),   -- 336
+    .assign "next" (.sym "THREAD_NONE" 0),   -- 337
+    .br (.lt (.var "pp") (.lit 4)) 347,   -- 338
+    .assign "pi" (.add (.mul (.var "q") (.lit 4)) (.var "pp")),   -- 339
+    .load "next" (Ref.at "qhead" (.var "pi")),   -- 340
+    .br (.ne (.var "next") (.sym "THREAD_NONE" 0)) 345,   -- 341
+    .assign "lvl" (.var "pp"),   -- 342
+    .assign "pp" (.lit 4),   -- 343
+    .jmp 346,   -- 344
+    .assign "pp" (.add (.var "pp") (.lit 1)),   -- 345
+    .jmp 338,   -- 346
+    .br (.ne (.var "next") (.sym "THREAD_NONE" 0)) 355,   -- 347
+    .load "nx" (Ref.at "qnext" (.var "next")),   -- 348
+    .store (Ref.at "qhead" (.var "pi")) (.var "nx"),   -- 349
+    .br (.ne (.var "nx") (.sym "THREAD_NONE" 0)) 353,   -- 350
+    .store (Ref.at "qprev" (.var "nx")) (.sym "THREAD_NONE" 0),   -- 351
+    .jmp 353,   -- 352
+    .store (Ref.at "qof" (.var "next")) (.lit 0),   -- 353
+    .jmp 355,   -- 354
+    .br (.ne (.var "next") (.sym "THREAD_NONE" 0)) 358,   -- 355
+    .cas "old" (Ref.at "state" (.var "next")) (.lit 2) (.lit 1),   -- 356
+    .jmp 358,   -- 357
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "q")) (.lit 1),   -- 358
+    .prim "preempt_enable",   -- 359
+    .jmp 361,   -- 360
+    .assign "rnd" (.add (.var "rnd") (.lit 1)),   -- 361
+    .br (.eq (.var "rnd") (.lit 1)) 365,   -- 362
+    .assign "q" (.var "me"),   -- 363
+    .jmp 367,   -- 364
+    .assign "q" (.mod (.add (.var "me") (.var "off")) (.var "nc")),   -- 365
+    .assign "off" (.add (.var "off") (.lit 1)),   -- 366
+    .jmp 327,   -- 367
+    .br (.eq (.var "next") (.sym "THREAD_NONE" 0)) 385,   -- 368
+    .assign "keep" (.lit 0),   -- 369
+    .br (.eq (.var "cur") (.var "idl")) 373,   -- 370
+    .assign "keep" (.lit 1),   -- 371
+    .jmp 373,   -- 372
+    .br (.eq (.var "st") (.sym "SCHED_YIELD" 1)) 376,   -- 373
+    .assign "keep" (.lit 1),   -- 374
+    .jmp 376,   -- 375
+    .br (.eq (.var "keep") (.lit 1)) 382,   -- 376
+    .store (Ref.at "need_resched" (.var "me")) (.lit 0),   -- 377
+    .store (Ref.at "slice" (.var "me")) (.sym "SLICE_TICKS" 5),   -- 378
+    .store (Ref.at "pcount" (.var "me")) (.lit 0),   -- 379
+    .assign "dosw" (.lit 0),   -- 380
+    .jmp 384,   -- 381
+    .assign "next" (.var "idl"),   -- 382
+    .assign "dosw" (.lit 1),   -- 383
+    .jmp 386,   -- 384
+    .assign "dosw" (.lit 1),   -- 385
+    .br (.eq (.var "dosw") (.lit 1)) 448,   -- 386
+    .store (Ref.at "prev" (.var "me")) (.var "cur"),   -- 387
+    .store (Ref.at "prevst" (.var "me")) (.var "st"),   -- 388
+    .store (Ref.at "next" (.var "me")) (.var "next"),   -- 389
+    .store (Ref.at "need_resched" (.var "me")) (.lit 0),   -- 390
+    .store (Ref.at "slice" (.var "me")) (.sym "SLICE_TICKS" 5),   -- 391
+    .switch (.var "cur") (.var "next"),   -- 392
+    .br (.eq (.var "fresh") (.lit 1)) 397,   -- 393
+    .assign "self" (.var "t"),   -- 394
+    .assign "fresh" (.lit 0),   -- 395
+    .jmp 397,   -- 396
+    .assign "me" .cpu,   -- 397
+    .load "p" (Ref.at "prev" (.var "me")),   -- 398
+    .load "pst" (Ref.at "prevst" (.var "me")),   -- 399
+    .load "n" (Ref.at "next" (.var "me")),   -- 400
+    .load "idl" (Ref.at "idle" (.var "me")),   -- 401
+    .br (.eq (.var "p") (.var "idl")) 405,   -- 402
+    .store (Ref.at "current" (.var "me")) (.var "n"),   -- 403
+    .jmp 446,   -- 404
+    .br (.eq (.var "pst") (.sym "SCHED_YIELD" 1)) 438,   -- 405
+    .store (Ref.at "current" (.var "me")) (.var "n"),   -- 406
+    .assign "et" (.var "p"),   -- 407
+    .choose "ep" (.lit 4),   -- 408
+    .choose "pin" (.lit 2),   -- 409
+    .br (.eq (.var "pin") (.lit 1)) 413,   -- 410
+    .assign "eq" (.add .cpu (.sym "MAX_CPUS" 8)),   -- 411
+    .jmp 414,   -- 412
+    .assign "eq" .cpu,   -- 413
+    .prim "preempt_disable",   -- 414
+    .fetchAdd "ek" (Ref.at "lk_next" (.var "eq")) (.lit 1),   -- 415
+    .load "es" (Ref.at "lk_owner" (.var "eq")),   -- 416
+    .br (.ne (.var "es") (.var "ek")) 421,   -- 417
+    .prim "pause",   -- 418
+    .load "es" (Ref.at "lk_owner" (.var "eq")),   -- 419
+    .jmp 417,   -- 420
+    .assign "ei" (.add (.mul (.var "eq") (.lit 4)) (.var "ep")),   -- 421
+    .store (Ref.at "qnext" (.var "et")) (.sym "THREAD_NONE" 0),   -- 422
+    .load "eh" (Ref.at "qhead" (.var "ei")),   -- 423
+    .br (.eq (.var "eh") (.sym "THREAD_NONE" 0)) 428,   -- 424
+    .store (Ref.at "qprev" (.var "et")) (.sym "THREAD_NONE" 0),   -- 425
+    .store (Ref.at "qhead" (.var "ei")) (.var "et"),   -- 426
+    .jmp 431,   -- 427
+    .load "el" (Ref.at "qtail" (.var "ei")),   -- 428
+    .store (Ref.at "qprev" (.var "et")) (.var "el"),   -- 429
+    .store (Ref.at "qnext" (.var "el")) (.var "et"),   -- 430
+    .store (Ref.at "qtail" (.var "ei")) (.var "et"),   -- 431
+    .store (Ref.at "qlv" (.var "et")) (.var "ep"),   -- 432
+    .store (Ref.at "qof" (.var "et")) (.add (.var "eq") (.lit 1)),   -- 433
+    .store (Ref.at "state" (.var "et")) (.lit 2),   -- 434
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "eq")) (.lit 1),   -- 435
+    .prim "preempt_enable",   -- 436
+    .jmp 446,   -- 437
+    .store (Ref.at "current" (.var "me")) (.sym "THREAD_NONE" 0),   -- 438
+    .store (Ref.at "state" (.var "p")) (.sym "THREAD_BLOCKED" 0),   -- 439
+    .store (Ref.at "current" (.var "me")) (.var "n"),   -- 440
+    .load "lk" (Ref.at "blk" (.var "me")),   -- 441
+    .br (.ne (.var "lk") (.lit 0)) 446,   -- 442
+    .store (Ref.at "blk" (.var "me")) (.lit 0),   -- 443
+    .prim "sq_serve",   -- 444
+    .jmp 446,   -- 445
+    .store (Ref.at "pcount" (.var "me")) (.lit 0),   -- 446
+    .jmp 448,   -- 447
+    .jmp 6   -- 448
   ]
 
 set_option maxRecDepth 100000 in
 theorem prog_eq : prog = progL := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem prog_length : prog.length = 439 := by decide +kernel
+theorem prog_length : prog.length = 449 := by decide +kernel
 
 set_option maxRecDepth 2000
 
 /-! ## The map onto the loop's program -/
 
 /-- The pc map: the work stands before the first instruction of the
-loop's body; the rest is scheduler/whole2.lean's instruction, `LEN`
+loop's body; the rest is scheduler/whole3.lean's instruction, `LEN`
 on. -/
 def phi (p : Nat) : Nat := if p ≤ 7 then p else if p ≤ 207 then 7 else p - 200
 
-/-- The words of scheduler/whole2.lean's program. -/
+/-- The words of scheduler/whole3.lean's program. -/
 def loopW : List String :=
   ["blk", "current", "idle", "lk_next", "lk_owner", "need_resched", "next", "pcount", "prev",
    "prevst", "qhead", "qlv", "qnext", "qof", "qprev", "qtail", "slice", "state", "whead", "wnext"]
@@ -814,13 +824,13 @@ def chkS (p : Nat) : Bool :=
 /-- A pc whose instruction is the loop's program's at `phi p`. -/
 def chkM (p : Nat) : Bool :=
   match progL[p]? with
-  | some ins => matchOK rm Scheduler.Whole2.progL p ins
+  | some ins => matchOK rm Scheduler.Whole3.progL p ins
   | none => false
 
 /-- A pc where the loop's program chooses and this one assigns a
 value below the choice's bound. -/
 def chkC (p : Nat) : Bool :=
-  match progL[p]?, Scheduler.Whole2.progL[phi p]? with
+  match progL[p]?, Scheduler.Whole3.progL[phi p]? with
   | some (.assign x (.mod _ (.lit b))), some (.choose x' (.lit b')) =>
       x == x' && b == b' && decide (0 < b) && rm.keepL x && (phi (p + 1) == phi p + 1)
   | some (.assign x (.lit 0)), some (.choose x' (.lit b')) =>
@@ -830,8 +840,8 @@ def chkC (p : Nat) : Bool :=
 set_option maxRecDepth 100000 in
 /-- Every pc stutters, matches or assigns for a choice, but the read
 of `current`, the prepared context and the switch. -/
-theorem classes : ∀ p, p < 439 →
-    (chkS p || chkM p || chkC p || p == 7 || p == 228 || p == 382) = true := by
+theorem classes : ∀ p, p < 449 →
+    (chkS p || chkM p || chkC p || p == 7 || p == 228 || p == 392) = true := by
   decide +kernel
 
 variable {n : Nat}
@@ -846,15 +856,15 @@ theorem sim_stutter {c a : Sys n} {k : Fin n} {v : Nat} (he : rm.absS c = rm.pro
 
 theorem sim_match {c a : Sys n} {k : Fin n} {v : Nat} (he : rm.absS c = rm.projS a)
     (h : chkM (c.cpu k).pc = true) :
-    rm.absS (step prog c k v) = rm.projS (step Scheduler.Whole2.prog a k v) := by
+    rm.absS (step prog c k v) = rm.projS (step Scheduler.Whole3.prog a k v) := by
   unfold chkM at h
-  rw [prog_eq, Scheduler.Whole2.prog_eq]
+  rw [prog_eq, Scheduler.Whole3.prog_eq]
   cases hins : progL[(c.cpu k).pc]? with
   | none => rw [hins] at h; cases h
   | some ins =>
     rw [hins] at h
     obtain ⟨insA, hA, hk⟩ := matchOK_abs h
-    have hA' : Scheduler.Whole2.progL[(a.cpu k).pc]? = some insA := by
+    have hA' : Scheduler.Whole3.progL[(a.cpu k).pc]? = some insA := by
       rw [rel_pc rm he k]; exact hA
     exact match_rel rm he hins h hA' hk
 
@@ -863,14 +873,14 @@ chooses: the loop's step that chooses `val`. -/
 theorem choice_rel {c a : Sys n} {k : Fin n} {v : Nat} {x : String} {e : Expr} {b : Nat}
     (he : rm.absS c = rm.projS a)
     (hc : progL[(c.cpu k).pc]? = some (.assign x e))
-    (ha : Scheduler.Whole2.progL[phi (c.cpu k).pc]? = some (.choose x (.lit b)))
+    (ha : Scheduler.Whole3.progL[phi (c.cpu k).pc]? = some (.choose x (.lit b)))
     (hlt : e.eval (c.cpu k) < b) (hx : rm.keepL x = true)
     (hφ : phi ((c.cpu k).pc + 1) = phi (c.cpu k).pc + 1) :
     rm.absS (step prog c k v) =
-      rm.projS (step Scheduler.Whole2.prog a k (e.eval (c.cpu k))) := by
-  have hA : Scheduler.Whole2.progL[(a.cpu k).pc]? = some (.choose x (.lit b)) := by
+      rm.projS (step Scheduler.Whole3.prog a k (e.eval (c.cpu k))) := by
+  have hA : Scheduler.Whole3.progL[(a.cpu k).pc]? = some (.choose x (.lit b)) := by
     rw [rel_pc rm he k]; exact ha
-  rw [prog_eq, Scheduler.Whole2.prog_eq]
+  rw [prog_eq, Scheduler.Whole3.prog_eq]
   simp only [step, hc, hA, execInstr, Expr.eval, hlt, ite_true]
   refine Sys.ext' ?_ ?_ ?_
   · show rm.store c.g = rm.store a.g
@@ -890,7 +900,7 @@ theorem choice_rel {c a : Sys n} {k : Fin n} {v : Nat} {x : String} {e : Expr} {
 
 theorem sim_choice {c a : Sys n} {k : Fin n} {v : Nat} (he : rm.absS c = rm.projS a)
     (h : chkC (c.cpu k).pc = true) :
-    ∃ v', rm.absS (step prog c k v) = rm.projS (step Scheduler.Whole2.prog a k v') := by
+    ∃ v', rm.absS (step prog c k v) = rm.projS (step Scheduler.Whole3.prog a k v') := by
   unfold chkC at h
   split at h
   · rename_i x e b x' b' hc ha
@@ -922,7 +932,7 @@ theorem sim_self {c a : Sys n} {k : Fin n} {v : Nat} (he : rm.absS c = rm.projS 
     rw [hp]; decide
   · simp only [RMap.absS, upd_ne _ _ _ _ hik]
 
-theorem prog_none {p : Nat} (h : 439 ≤ p) : prog[p]? = none := by
+theorem prog_none {p : Nat} (h : 449 ≤ p) : prog[p]? = none := by
   apply List.getElem?_eq_none; rw [prog_length]; exact h
 
 /-- Every step of the program is a step of the loop's program at the
@@ -930,8 +940,8 @@ mapped pc, or none. -/
 theorem sim {c a : Sys n} (k : Fin n) (v : Nat) (he : rm.absS c = rm.projS a)
     (hcur : (c.cpu k).pc = 7 → c.g "current" (c.cpu k).id = (c.cpu k).l "self") :
     rm.absS (step prog c k v) = rm.projS a ∨
-      ∃ v', rm.absS (step prog c k v) = rm.projS (step Scheduler.Whole2.prog a k v') := by
-  by_cases hlt : (c.cpu k).pc < 439
+      ∃ v', rm.absS (step prog c k v) = rm.projS (step Scheduler.Whole3.prog a k v') := by
+  by_cases hlt : (c.cpu k).pc < 449
   · have hcl := classes _ hlt
     simp only [Bool.or_eq_true, beq_iff_eq] at hcl
     rcases hcl with ((((hs | hm) | hch) | hp) | hp) | hp
@@ -940,18 +950,18 @@ theorem sim {c a : Sys n} (k : Fin n) (v : Nat) (he : rm.absS c = rm.projS a)
     · exact Or.inr (sim_choice he hch)
     · exact Or.inl (sim_self he hp (hcur hp))
     · right
-      refine ⟨v, ctxinit_rel rm he (t := .var "t") (p0 := 383) (p0' := 183) ?_ ?_ (by decide)
+      refine ⟨v, ctxinit_rel rm he (t := .var "t") (p0 := 393) (p0' := 193) ?_ ?_ (by decide)
         (by decide) ?_⟩
       · rw [hp, prog_eq]; rfl
-      · rw [rel_pc rm he k, hp]; show Scheduler.Whole2.prog[28]? = _
-        rw [Scheduler.Whole2.prog_eq]; rfl
+      · rw [rel_pc rm he k, hp]; show Scheduler.Whole3.prog[28]? = _
+        rw [Scheduler.Whole3.prog_eq]; rfl
       · rw [hp]; decide
     · right
       refine ⟨v, switch_rel rm he (sv := .var "cur") (ld := .var "next") ?_ ?_ (by decide)
         (by decide) ?_⟩
       · rw [hp, prog_eq]; rfl
-      · rw [rel_pc rm he k, hp]; show Scheduler.Whole2.prog[182]? = _
-        rw [Scheduler.Whole2.prog_eq]; rfl
+      · rw [rel_pc rm he k, hp]; show Scheduler.Whole3.prog[192]? = _
+        rw [Scheduler.Whole3.prog_eq]; rfl
       · rw [hp]; decide
   · left
     have hnone := prog_none (p := (c.cpu k).pc) (by omega)
@@ -984,20 +994,20 @@ theorem phi_work {p : Nat} (h : inWork p) : phi p = 7 := by
     · omega
 
 theorem sched_of_rel (hn : n ≤ Scheduler.Loop.NCPU) {c a : Sys n}
-    (he : rm.absS c = rm.projS a) (ha : Reach Scheduler.Whole2.prog (init n) a) : Sched c := by
-  obtain ⟨b, hb, hE, -, Q, L, -, -, hSt, -, -⟩ := Scheduler.Whole2.rel_reach hn ha
+    (he : rm.absS c = rm.projS a) (ha : Reach Scheduler.Whole3.prog (init n) a) : Sched c := by
+  obtain ⟨b, hb, hE, -, Q, L, -, -, hSt, -, -⟩ := Scheduler.Whole3.rel_reach hn ha
   have hI := (Scheduler.Loop.bound_reach hn hb).1
   have hid : ∀ k : Fin n, (c.cpu k).id = k.val := fun k => by
     rw [← rel_id rm he k, ← hE.id k]; exact hI.ids k
   have hpc : ∀ k : Fin n, inWork (c.cpu k).pc → (b.cpu k).pc = 7 := fun k hw => by
     rw [hE.pc k, rel_pc rm he k]
-    show Scheduler.Whole2.phi (phi (c.cpu k).pc) = 7
+    show Scheduler.Whole3.phi (phi (c.cpu k).pc) = 7
     rw [phi_work hw]; rfl
-  have hns : ∀ k : Fin n, inWork (c.cpu k).pc → ¬ Scheduler.Whole2.inScan (a.cpu k).pc :=
+  have hns : ∀ k : Fin n, inWork (c.cpu k).pc → ¬ Scheduler.Whole3.inScan (a.cpu k).pc :=
     fun k hw => by
       rw [rel_pc rm he k]
-      show ¬ Scheduler.Whole2.inScan (phi (c.cpu k).pc)
-      rw [phi_work hw]; unfold Scheduler.Whole2.inScan; omega
+      show ¬ Scheduler.Whole3.inScan (phi (c.cpu k).pc)
+      rw [phi_work hw]; unfold Scheduler.Whole3.inScan; omega
   have hself : ∀ k : Fin n, inWork (c.cpu k).pc →
       Scheduler.Loop.run (b.cpu k) = (c.cpu k).l "self" := fun k hw => by
     have h7 := hpc k hw
@@ -1028,7 +1038,7 @@ theorem sched_of_rel (hn : n ≤ Scheduler.Loop.NCPU) {c a : Sys n}
     have := (hI.cpu k).runKind (by omega)
     rwa [hself k hw, hI.ids k] at this
   · have h7 := hpc k hw
-    have := Scheduler.Whole2.state_of_abs hSt ((hI.cpu k).runState (by omega)) (by decide)
+    have := Scheduler.Whole3.state_of_abs hSt ((hI.cpu k).runState (by omega)) (by decide)
     rwa [hself k hw, rel_word rm he (by decide)] at this
 
 theorem rel_init (n : Nat) : rm.absS (init n) = rm.projS (init n) := by
@@ -1037,14 +1047,14 @@ theorem rel_init (n : Nat) : rm.absS (init n) = rm.projS (init n) := by
   · funext t; rfl
 
 /-- **The scheduler under the making and the end.** Every state the
-program reaches projects to a state scheduler/whole2.lean's program
+program reaches projects to a state scheduler/whole3.lean's program
 reaches: the same scheduler words, contexts and locals, each CPU at
 the loop's instruction its pc maps to. The work is no step of that
 program; the five choices the work makes for the loop are choices
 the loop's program could make. So every theorem of the loop's
 program holds here. -/
 theorem rel_reach (hn : n ≤ Scheduler.Loop.NCPU) {c : Sys n} (h : Reach prog (init n) c) :
-    ∃ a, Reach Scheduler.Whole2.prog (init n) a ∧ rm.absS c = rm.projS a := by
+    ∃ a, Reach Scheduler.Whole3.prog (init n) a ∧ rm.absS c = rm.projS a := by
   refine sim_reach (Rel := fun c a => rm.absS c = rm.projS a) (rel_init n) ?_ h
   intro c a k v _ ha he
   have hS := sched_of_rel hn he ha

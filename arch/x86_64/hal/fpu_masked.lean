@@ -15,7 +15,7 @@ model the register file's load and the area's store), `intr_set`. The
 two calls are `.call` texts over `.skip`, no instruction of the model,
 so the stretch is the statement's six instructions: pcs 13 to 18, 25
 to 30 and 36 to 41 (`sync self` in fpu_area_init and in the two forms
-of fpu_area_copy) and 239 to 244 (the hook before the switch), each
+of fpu_area_copy) and 249 to 254 (the hook before the switch), each
 ending at the instruction after it (`syncWins`). Each goes forward only
 (model/Window.lean's `fwdChk`, by `decide`), so a CPU in one leaves it
 within `FPU_SYNC_MAX = 6` of its own steps on every schedule, whatever
@@ -47,7 +47,7 @@ def THREAD_SELF_MAX : Nat := 1
 
 /-- The first pc of each `sync`: in fpu_area_init, in fpu_area_copy's
 two forms, and the hook's. -/
-def syncWins : List Nat := [13, 25, 36, 239]
+def syncWins : List Nat := [13, 25, 36, 249]
 
 set_option maxRecDepth 100000 in
 /-- Each `sync` goes forward only. -/

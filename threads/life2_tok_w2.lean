@@ -5,13 +5,13 @@ import threads.life2_tok_tac
 # threads/life2_tok_w2.lean
 
 The token's step theorem (threads/life2_tok.lean), second window: the
-exit, the enrolment, and `schedule` and sched_finish (pcs 189 to 429
+exit, the enrolment, and `schedule` and sched_finish (pcs 189 to 439
 of `tLeft`). The exit's mark (192) and the enrolment (205) are of the
 running thread, which is in no hand and on no other CPU's way; the
 arrival's compare-and-swap (225) is the holder's; the scheduler's
-other stores of the state word (259, 303, 346, 424) are to threads
-that are not BLOCKED, and its publication (429) makes one BLOCKED;
-the switch (382) hands an armed CPU's thread to its publication.
+other stores of the state word (259, 308, 356, 434) are to threads
+that are not BLOCKED, and its publication (439) makes one BLOCKED;
+the switch (392) hands an armed CPU's thread to its publication.
 -/
 
 set_option warningAsError true
@@ -41,25 +41,25 @@ theorem t224 (h : T s) (hp : (s.cpu k).pc = 224) : T (step prog s k v) := by t_l
 theorem t228 (h : T s) (hp : (s.cpu k).pc = 228) : T (step prog s k v) := by t_local hp 228
 theorem t268 (h : T s) (hp : (s.cpu k).pc = 268) : T (step prog s k v) := by t_local hp 268
 theorem t269 (h : T s) (hp : (s.cpu k).pc = 269) : T (step prog s k v) := by t_local hp 269
-theorem t359 (h : T s) (hp : (s.cpu k).pc = 359) : T (step prog s k v) := by t_local hp 359
-theorem t361 (h : T s) (hp : (s.cpu k).pc = 361) : T (step prog s k v) := by t_local hp 361
-theorem t362 (h : T s) (hp : (s.cpu k).pc = 362) : T (step prog s k v) := by t_local hp 362
-theorem t364 (h : T s) (hp : (s.cpu k).pc = 364) : T (step prog s k v) := by t_local hp 364
-theorem t365 (h : T s) (hp : (s.cpu k).pc = 365) : T (step prog s k v) := by t_local hp 365
-theorem t370 (h : T s) (hp : (s.cpu k).pc = 370) : T (step prog s k v) := by t_local hp 370
+theorem t369 (h : T s) (hp : (s.cpu k).pc = 369) : T (step prog s k v) := by t_local hp 369
 theorem t371 (h : T s) (hp : (s.cpu k).pc = 371) : T (step prog s k v) := by t_local hp 371
-theorem t373 (h : T s) (hp : (s.cpu k).pc = 373) : T (step prog s k v) := by t_local hp 373
+theorem t372 (h : T s) (hp : (s.cpu k).pc = 372) : T (step prog s k v) := by t_local hp 372
+theorem t374 (h : T s) (hp : (s.cpu k).pc = 374) : T (step prog s k v) := by t_local hp 374
 theorem t375 (h : T s) (hp : (s.cpu k).pc = 375) : T (step prog s k v) := by t_local hp 375
-theorem t384 (h : T s) (hp : (s.cpu k).pc = 384) : T (step prog s k v) := by t_local hp 384
-theorem t391 (h : T s) (hp : (s.cpu k).pc = 391) : T (step prog s k v) := by t_local hp 391
+theorem t380 (h : T s) (hp : (s.cpu k).pc = 380) : T (step prog s k v) := by t_local hp 380
+theorem t381 (h : T s) (hp : (s.cpu k).pc = 381) : T (step prog s k v) := by t_local hp 381
+theorem t383 (h : T s) (hp : (s.cpu k).pc = 383) : T (step prog s k v) := by t_local hp 383
+theorem t385 (h : T s) (hp : (s.cpu k).pc = 385) : T (step prog s k v) := by t_local hp 385
+theorem t394 (h : T s) (hp : (s.cpu k).pc = 394) : T (step prog s k v) := by t_local hp 394
+theorem t401 (h : T s) (hp : (s.cpu k).pc = 401) : T (step prog s k v) := by t_local hp 401
 
 theorem t189 (h : T s) (hp : (s.cpu k).pc = 189) : T (step prog s k v) := by t_br hp 189
 theorem t204 (h : T s) (hp : (s.cpu k).pc = 204) : T (step prog s k v) := by t_br hp 204
 theorem t209 (h : T s) (hp : (s.cpu k).pc = 209) : T (step prog s k v) := by t_br hp 209
 theorem t222 (h : T s) (hp : (s.cpu k).pc = 222) : T (step prog s k v) := by t_br hp 222
-theorem t363 (h : T s) (hp : (s.cpu k).pc = 363) : T (step prog s k v) := by t_br hp 363
-theorem t366 (h : T s) (hp : (s.cpu k).pc = 366) : T (step prog s k v) := by t_br hp 366
+theorem t373 (h : T s) (hp : (s.cpu k).pc = 373) : T (step prog s k v) := by t_br hp 373
 theorem t376 (h : T s) (hp : (s.cpu k).pc = 376) : T (step prog s k v) := by t_br hp 376
+theorem t386 (h : T s) (hp : (s.cpu k).pc = 386) : T (step prog s k v) := by t_br hp 386
 
 /-- The block arm's load of the idle thread. -/
 theorem t210 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 210) : T (step prog s k v) := by
@@ -72,24 +72,24 @@ theorem t211 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 211) : T (step prog s 
   t_br hp 211
 
 /-- The decision's test for the idle thread. -/
-theorem t360 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 360) : T (step prog s k v) := by
+theorem t370 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 370) : T (step prog s k v) := by
   have hsm := id_small hF k
   have hcur := self_cur hF (k := k) (by omega) (by omega)
   have hidl := idl_a hF (k := k) (by omega) (by omega)
-  t_br hp 360
+  t_br hp 370
 
 /-- sched_finish's test for the idle thread: a worker being published
 is not it. -/
-theorem t392 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 392) : T (step prog s k v) := by
+theorem t402 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 402) : T (step prog s k v) := by
   have hsm := id_small hF k
   have hpl := hF.pLoc k (by omega)
   have hidl := idl_b hF (k := k) (by omega) (by omega)
-  t_br hp 392
+  t_br hp 402
 
 /-- Its test for a yield: SCHED_BLOCK was recorded. -/
-theorem t395 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 395) : T (step prog s k v) := by
+theorem t405 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 405) : T (step prog s k v) := by
   have hpst := hF.pstLoc k (by omega)
-  t_br hp 395
+  t_br hp 405
 
 /-! ### The exit's mark and the enrolment -/
 
@@ -273,17 +273,17 @@ macro "t_runnable " hp:ident n:num : tactic =>
 theorem t259 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 259) : T (step prog s k v) := by
   have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st259 k hp]; decide
   t_runnable hp 259
-theorem t303 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 303) : T (step prog s k v) := by
-  have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st303 k hp]; decide
-  t_runnable hp 303
-theorem t424 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 424) : T (step prog s k v) := by
-  have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st424 k hp]; decide
-  t_runnable hp 424
+theorem t308 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 308) : T (step prog s k v) := by
+  have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st308 k hp]; decide
+  t_runnable hp 308
+theorem t434 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 434) : T (step prog s k v) := by
+  have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st434 k hp]; decide
+  t_runnable hp 434
 
 /-- The pick's claim: of a RUNNABLE thread. -/
-theorem t346 (h : T s) (hp : (s.cpu k).pc = 346) : T (step prog s k v) := by
+theorem t356 (h : T s) (hp : (s.cpu k).pc = 356) : T (step prog s k v) := by
   t_old hp
-  t_open hp 346
+  t_open hp 356
   by_cases hc : s.g "state" ((s.cpu k).l "next") = 2 <;> simp only [hc, ↓reduceIte]
   · t_keep' hp "state"
     case hO => t_oth
@@ -302,10 +302,10 @@ theorem t346 (h : T s) (hp : (s.cpu k).pc = 346) : T (step prog s k v) := by
     · t_hands hp
 
 /-- The record of the thread switched from. -/
-theorem t377 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 377) : T (step prog s k v) := by
+theorem t387 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 387) : T (step prog s k v) := by
   have hme := hF.me k (Or.inl ⟨by omega, by omega⟩)
   have hids := hF.ids
-  t_keep hp 377 "prev"
+  t_keep hp 387 "prev"
   case hO => t_oth
   case hrn => t_hrn
   case hst => t_hst
@@ -318,12 +318,12 @@ theorem t377 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 377) : T (step prog s 
 
 /-- The record of how it was switched from: SCHED_BLOCK, of an armed
 CPU. -/
-theorem t378 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 378) : T (step prog s k v) := by
+theorem t388 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 388) : T (step prog s k v) := by
   have hme := hF.me k (Or.inl ⟨by omega, by omega⟩)
   have hids := hF.ids
   have hne : ∀ c, c ≠ k → (s.cpu c).id ≠ (s.cpu k).id := fun c hck => by
     rw [hids, hids]; exact fun e => hck (Fin.ext e)
-  t_keep hp 378 "prevst"
+  t_keep hp 388 "prevst"
   case hrn => t_hrn
   case hst => t_hst
   case hwp => t_hands hp
@@ -335,12 +335,12 @@ theorem t378 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 378) : T (step prog s 
     simp [Store.set_def, keyG, hme, hne c hck]
 
 /-- The switch: an armed CPU's thread is handed to its publication. -/
-theorem t382 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 382) : T (step prog s k v) := by
+theorem t392 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 392) : T (step prog s k v) := by
   obtain ⟨hne, hent⟩ := hF.swEntry k hp
   have hps := hF.prevSlot k (by omega)
   have hcur := self_cur hF (k := k) (by omega) (by omega)
   t_old hp
-  sstep hp 382
+  sstep hp 392
   simp only [upd_ne _ _ _ _ hne, hent]
   unfold T at h ⊢
   simp only [keyG_upd]
@@ -352,9 +352,9 @@ theorem t382 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 382) : T (step prog s 
   · t_hands hp
 
 /-- The publication: the thread switched from is BLOCKED. -/
-theorem t429 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 429) : T (step prog s k v) := by
+theorem t439 (hF : Sch2 s) (h : T s) (hp : (s.cpu k).pc = 439) : T (step prog s k v) := by
   have hpl := hF.pLoc k (by omega)
-  t_keep hp 429 "state"
+  t_keep hp 439 "state"
   case hO => t_oth
   case hrn => t_hrn
   case hpv => t_hpv

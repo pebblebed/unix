@@ -50,7 +50,7 @@ recorded and being published (`park`).
 assignment of the loop's choice to the switch: `xop` 1 at 207, `op`
 1 at 208 and 209, the idle thread loaded at 211, `st` 2 from 214
 with the decision's `keep` 0 and `dosw` 1 where it reads them, the
-recorded `prevst` 2 at 379..382; no armed CPU is at the idle arm
+recorded `prevst` 2 at 389..382; no armed CPU is at the idle arm
 (212) or on the decision's keep-running path. `TC`, one CPU's
 clauses, has that an exiting thread's CPU is armed (`arm`), which is
 what the lifetime invariant's step theorem needs at the three
@@ -92,11 +92,11 @@ switch. -/
 def awOf (p : Nat) : Nat :=
   if p = 207 then 1 else if p = 208 ∨ p = 209 then 2 else if p = 210 then 3
   else if p = 211 then 4 else if p = 213 then 5 else if p = 212 then 6
-  else if 214 ≤ p ∧ p ≤ 378 then
-    (if p = 361 ∨ p = 362 ∨ p = 364 ∨ p = 365 ∨ (367 ≤ p ∧ p ≤ 371) then 8
-     else if p = 360 ∨ p = 363 ∨ p = 366 then 9
-     else if p = 374 ∨ p = 376 then 10 else 7)
-  else if 379 ≤ p ∧ p ≤ 382 then 11 else 0
+  else if 214 ≤ p ∧ p ≤ 388 then
+    (if p = 371 ∨ p = 372 ∨ p = 374 ∨ p = 375 ∨ (377 ≤ p ∧ p ≤ 381) then 8
+     else if p = 370 ∨ p = 373 ∨ p = 376 then 9
+     else if p = 384 ∨ p = 386 then 10 else 7)
+  else if 389 ≤ p ∧ p ≤ 392 then 11 else 0
 
 /-- The classes of a pc the token reads. -/
 structure PcT where
@@ -178,7 +178,7 @@ def tcls (p : Nat) : PcT :=
     a52 := decide (p = 52),
     cH := decide (102 ≤ p ∧ p ≤ 104),
     a104 := decide (p = 104),
-    pub := decide ((383 ≤ p ∧ p ≤ 392) ∨ p = 395 ∨ p = 428 ∨ p = 429) }
+    pub := decide ((393 ≤ p ∧ p ≤ 402) ∨ p = 405 ∨ p = 438 ∨ p = 439) }
 
 def tW (w : String) : Bool :=
   w == "state" || w == "born" || w == "dead" || w == "enr" || w == "chead" ||

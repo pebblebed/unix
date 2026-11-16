@@ -22,10 +22,10 @@ import arch.x86_64.hal.sigreturn
 import syscall.dispatch
 import syscall.dispatch_copy
 import syscall.ucopy_sites
-import scheduler.wakelist_irq
+import scheduler.wakebatch_irq
 import arch.x86_64.hal.stub_max
 import scheduler.runqueue2_thm
-import scheduler.whole2_thm
+import scheduler.whole3_thm
 import scheduler.sleepq_wakers
 import concurrency.xcall2_irq
 import concurrency.xcall2_call
@@ -497,9 +497,9 @@ def kernelEntriesTerminate : Row where
 > the constant in the next item.
 -/
 
-open Model Scheduler.WakeList in
-/-- wakelist.lean's `chains_separate` applied through
-wakelist_irq.lean's `IReach.reach`: the wake lists' separation holds
+open Model Scheduler.WakeBatch in
+/-- wakebatch.lean's `chains_separate` applied through
+wakebatch_irq.lean's `IReach.reach`: the wake lists' separation holds
 at every state of the two-level machine, where each CPU's thread level
 can be interrupted by its stub at any pc outside `M`. -/
 theorem wakelist_separate_interrupted {n : Nat} {M : Nat → Prop} {s : Sys (n + n)}
@@ -512,7 +512,7 @@ theorem wakelist_separate_interrupted {n : Nat} {M : Nat → Prop} {s : Sys (n +
        ∀ τ, τ ∈ L → τ ∈ L' → c = c') ∧
     (∀ d c L L', Chain (Succ s) (s.g "head" d) L → Chain (Succ s) (droot (s.cpu c)) L' →
        ∀ τ, τ ∈ L → τ ∉ L') :=
-  Scheduler.WakeList.chains_separate h.reach
+  Scheduler.WakeBatch.chains_separate h.reach
 
 open Model Concurrency.XCall2 Concurrency.XCall in
 /-- xcall2_irq.lean, `IReach.unmasked`: while a CPU's stub is active,
@@ -524,12 +524,12 @@ theorem xcall_stub_only_unmasked {n : Nat} {M : Nat → Prop} {s : Sys (n + n)} 
 def invariantsSurvivePreemption : Row where
   guarantee := "Invariants survive preemption"
   status := .backedInPart
-  theorems := [``Scheduler.WakeList.chains_separate, ``Concurrency.XCall2.IReach.unmasked]
+  theorems := [``Scheduler.WakeBatch.chains_separate, ``Concurrency.XCall2.IReach.unmasked]
   «instance» := [
-    "wake list: wakelist.lean's prog over n + n agents (agent c a CPU's thread level, n + c its stub), schedules restricted by Allowed M, any n and any M",
+    "wake list: wakebatch.lean's prog over n + n agents (agent c a CPU's thread level, n + c its stub), schedules restricted by Allowed M, any n and any M",
     "cross-call: xcall2.lean's prog over n + n agents under xcall2_irq.lean's Allowed M"]
   trusted := [
-    "wakelist_irq.lean and xcall2_irq.lean, \"What is read, not proved\": that an x86 interrupt is this discipline on schedules, that intr_disable and intr_set bound the masked stretches as the prims do, and that a stub does only a wake",
+    "wakebatch_irq.lean and xcall2_irq.lean, \"What is read, not proved\": that an x86 interrupt is this discipline on schedules, that intr_disable and intr_set bound the masked stretches as the prims do, and that a stub does only a wake",
     "arch/x86_64/INVARIANTS.md, the interrupt lines (an interrupt is taken only when IF is set; hal/intr.lean's cli, sti, tick)"]
   notCovered := [
     "\"Every module\" is not stated: of the proved modules, two programs are cited where an interrupt is modelled as a second agent under a discipline; the other modules' theorems hold over every interleaving of their CPUs, which covers preemption between CPUs only as concurrency, not a stub on the same CPU.",
@@ -638,17 +638,19 @@ theorem intr_chain_bounded_but_exit (n l : Nat) (h : Head) (hx : h ≠ .exit) (t
 
 open Arch.IntrOff in
 /-- intr_off_max.lean, `intr_off_max_4`: the figure at four CPUs. -/
-theorem intr_off_max_at_4 : INTR_OFF_MAX 4 = 260915 := Arch.IntrOff.intr_off_max_4
+theorem intr_off_max_at_4 : INTR_OFF_MAX 4 = 6924 := Arch.IntrOff.intr_off_max_4
 
 open Model in
-/-- intr_off_max.lean, `pass` (whole2_live.lean's `schedule_bounded`
-under the chain's constant): a pass, from the drain's exchange to the
-return, takes at most PASS_MAX n = SCHED_MAX n + FPU_SYNC_MAX steps
-of the CPUs awaited, SCHED_MAX n = THREADS_MAX * TB n + 2 + B108 n. -/
+/-- intr_off_max.lean, `pass` (whole3_live.lean's `schedule_bounded`
+under the chain's constant): a pass, from the drain's first exchange
+to the return, takes at most PASS_MAX n = SCHED_MAX n + FPU_SYNC_MAX
+steps of the CPUs awaited, SCHED_MAX n = DRAIN_BATCH * TB n + 11 +
+B118 n: the drain is in batches, and the cap on threads is not in
+it. -/
 theorem intr_pass_bounded {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
-    (hr : Reach Scheduler.Whole2.prog (init n) s) (hp : (s.cpu d).pc = 70) {σ : Trace n}
+    (hr : Reach Scheduler.Whole3.prog (init n) s) (hp : (s.cpu d).pc = 70) {σ : Trace n}
     {c : Nat}
-    (ha : Awaited Scheduler.Whole2.prog (Scheduler.Whole2.InSched d) (Scheduler.Whole2.Aw d) s σ c) :
+    (ha : Awaited Scheduler.Whole3.prog (Scheduler.Whole3.InSched d) (Scheduler.Whole3.Aw d) s σ c) :
     c ≤ Arch.IntrOff.PASS_MAX n :=
   Arch.IntrOff.pass hn d hr hp ha
 
@@ -709,7 +711,7 @@ def interruptLatency : Row where
   status := .backedInPart
   theorems := [``Arch.IntrOff.chain_bounded, ``Arch.IntrOff.chain_bounded_at,
     ``Arch.IntrOff.chain_bounded_but_exit, ``Arch.IntrOff.intr_off_max_4,
-    ``Arch.IntrOff.pass, ``Scheduler.Whole2.schedule_bounded,
+    ``Arch.IntrOff.pass, ``Scheduler.Whole3.schedule_bounded,
     ``Time.Callout.set_bounded, ``Time.Callout.cancel_bounded, ``Time.Callout.run_bounded,
     ``Time.Callout.lock_wait_bounded,
     ``Arch.Masked.ends_bounded, ``Arch.Masked.exit_bounded,
@@ -720,7 +722,7 @@ def interruptLatency : Row where
   «instance» := [
     "the definition (arch/x86_64/hal/intr_off_max.lean): INTR_OFF_MAX n := max (ALONE_MAX n) (HEAD_MAX n EXIT_LOSSES_MAX + PASS_MAX n + TAIL_MAX), in the tree's named constants, the number of CPUs and THREADS_MAX; the scope from a CPU's first unmask after boot, panic and halt excepted; the unit model steps of the CPU and of the CPUs it waits on",
     "chain_bounded: arithmetic over the definitions, for every n: a Shape is a stretch alone or a head, a pass and a tail, and its cost the sum of its links' constants. It is a theorem of the constants, of no program: no one program has a whole chain",
-    "the pass: whole2.lean's prog on n ≤ NCPU CPUs, steps of the CPUs awaited (Aw d); SCHED_MAX n := THREADS_MAX * TB n + 2 + B108 n, the instance's twelve thread records standing in for the cap (whole2_cap.lean, twelve_capped)",
+    "the pass: whole3.lean's prog on n ≤ NCPU CPUs, steps of the CPUs awaited (Aw d); SCHED_MAX n := DRAIN_BATCH * TB n + 11 + B118 n, the program's batch of two standing in for DRAIN_BATCH (whole3_live.lean, batch_le)",
     "the callout's sections: callout.lean's prog on any n CPUs and any schedule, the CPU's own steps from its ticket's service to past its unmask; CALLOUT_SET_MAX := 25, CALLOUT_CANCEL_MAX := 25, CALLOUT_RUN_MAX := 39 + 13 * CALLOUT_BATCH (a section of the pass, to its unmask; the function is called after it), CALLOUT_BATCH := 16, proposed; none has a term in the number of callouts since X12c (the lists doubly linked and in no order, the pass's walk in batches from a cursor); NCO = 4 callouts in the instance",
     "the ends around a pass (masked_ends.lean): nine straight-line programs written from the trusted C's text, the pass a prim of one step, the CPU's own steps on any run; ENDS_MAX := 13, EXIT_ONCE_MAX := 17",
     "cross-call: xcall2.lean's prog over n + n agents; the push window over any agents and any schedule, XCALL_PUSH_MAX := 4 of the agent's own model steps; the poll and the stub (n + n ≤ 4096) under the pace arrive IPI, XCALL_POLL_MAX n := POLL n - 4 = 3 + 16 (n - 1) and XCALL_STUB_MAX n := 7 + 16 (n - 1), counted in steps of the agents awaited (AwP i, AwS t: the level itself, or the issuer at pc 23 whose pending link it spins on); XCALL_MASKED_MAX n, the largest, is XCALL_STUB_MAX n",
@@ -739,7 +741,7 @@ def interruptLatency : Row where
     "time/INVARIANTS.md, \"Who arms\": two callouts a thread, by reading, so CALLOUTS_MAX; devices (the UART, the PIT)"]
   notCovered := [
     "INTR_OFF_MAX n bounds the sum of the links' constants along a chain (chain_bounded); that a CPU of the kernel is unmasked within it is not a theorem: the links are theorems of different programs in different units (a CPU's own steps; steps of the CPUs awaited) and what joins them is the trusted list. No composed program has a gate, a stub, a pass and a tail.",
-    "No longer owed (X12c): the callout lock's wait, at most n - 1 tenures ahead by the ticket lock's order, is callout_wait.lean's lock_wait_bounded, in steps of the CPUs awaited, and CALLOUT_SEG_MAX n is the way to the ticket (4, read), that wait and the section (intr_off_max.lean, callout_seg_eq). The sleep queue's sections, owed until X12a, are on no masked chain any more. At n = 4 INTR_OFF_MAX is 260 915 model steps (intr_off_max_4), the pass 259 745 of it and a callout segment 1 016; before X12c it was 309 183, four tenures of a callout lock whose sections walked a list of CALLOUTS_MAX 49 284 of that; before X12a (i) 16 339 591, the callout lock's wait behind kicks 16 079 692.",
+    "No longer owed (X12c): the callout lock's wait, at most n - 1 tenures ahead by the ticket lock's order, is callout_wait.lean's lock_wait_bounded, in steps of the CPUs awaited, and CALLOUT_SEG_MAX n is the way to the ticket (4, read), that wait and the section (intr_off_max.lean, callout_seg_eq). The sleep queue's sections, owed until X12a, are on no masked chain any more. At n = 4 INTR_OFF_MAX is 6 924 model steps (intr_off_max_4), the pass 5 754 of it (pass_max_4: sixteen trips of the drain, X12b) and a callout segment 1 016; before X12b it was 260 915, the pass a drain of THREADS_MAX threads, 259 745; before X12c it was 309 183, four tenures of a callout lock whose sections walked a list of CALLOUTS_MAX 49 284 of that; before X12a (i) 16 339 591, the callout lock's wait behind kicks 16 079 692.",
     "Not in the theorem: a stretch that never unmasks (panic, the stop stub, the halt); boot before a CPU's first unmask; and the message for an unexpected vector (hal/trap.c: a printk masked behind the console lock and the UART's poll, a device, no constant).",
     "The pass's theorem is of n ≤ NCPU = 4 CPUs and twelve thread records; the callout's of four callouts; the definition is written for any n.",
     "The bounds are in model steps, not instructions, and \"instructions\" in the Guarantee's text is the old word: the root INVARIANTS.md now says model steps of the CPU and of the CPUs it waits on.",
@@ -778,15 +780,15 @@ def preemptibleByDefault : Row where
 > scheduler ordering.
 -/
 
-open Model Scheduler.WakeList in
-/-- wakelist_irq.lean, `stub_never_drains`: in the wake list's
+open Model Scheduler.WakeBatch in
+/-- wakebatch_irq.lean, `stub_never_drains`: in the wake list's
 two-level machine an interrupt level is never in the block or the
 drain. -/
 theorem wakelist_stub_never_drains {n : Nat} {M : Nat → Prop} {s : Sys (n + n)} (h : IReach M s)
     (c : Fin n) :
     let p := (s.cpu (stub c)).pc
-    (p = 0 ∨ p = 1 ∨ p = 2 ∨ (7 ≤ p ∧ p ≤ 17) ∨ p = 27) ∧ ¬ (18 ≤ p ∧ p ≤ 26) :=
-  Scheduler.WakeList.stub_never_drains h c
+    (p = 0 ∨ p = 1 ∨ p = 2 ∨ (7 ≤ p ∧ p ≤ 17) ∨ p = 37) ∧ ¬ (18 ≤ p ∧ p ≤ 36) :=
+  Scheduler.WakeBatch.stub_never_drains h c
 
 open Time.Handoff in
 /-- handoff.lean, `post_wakes_waiter`: a stub's post to an interrupt
@@ -798,12 +800,12 @@ theorem handoff_post_wakes_waiter {m : M} (h : Reach m) (hb : m.st = .blocked) (
 def interruptsAreThreads : Row where
   guarantee := "Interrupts are threads"
   status := .backedInPart
-  theorems := [``Scheduler.WakeList.stub_never_drains, ``Time.Handoff.post_wakes_waiter]
+  theorems := [``Scheduler.WakeBatch.stub_never_drains, ``Time.Handoff.post_wakes_waiter]
   «instance» := [
-    "wake list: wakelist.lean's prog over n + n agents under Allowed M, any n, any M",
+    "wake list: wakebatch.lean's prog over n + n agents under Allowed M, any n, any M",
     "handoff: handoff.lean's own machine, one interrupt thread pinned to one CPU with its stub, the stub's post an atomic step"]
   trusted := [
-    "wakelist_irq.lean, \"What is read, not proved\": that a stub does only the four things the root INVARIANTS.md lists",
+    "wakebatch_irq.lean, \"What is read, not proved\": that a stub does only the four things the root INVARIANTS.md lists",
     "time/handoff.lean, Assumptions beyond the model: the thread is pinned and the stub is its CPU's; the stub wake's effect is thread_wake's",
     "arch/x86_64/INVARIANTS.md, hal/trap.c (a registered handler for a vector runs on the interrupted stack) and hal/entry.S"]
   notCovered := [
@@ -830,8 +832,8 @@ def interruptsAreThreads : Row where
 > that never waits.
 -/
 
-open Model Scheduler.WakeList in
-/-- wakelist_irq.lean, `stub_ranked`: a started wake stub is back at
+open Model Scheduler.WakeBatch in
+/-- wakebatch_irq.lean, `stub_ranked`: a started wake stub is back at
 pc 0 within STUB_WAKE_MAX (14) of its own steps, reading no link and
 leaving its thread level as it was. -/
 theorem wakelist_stub_ranked {n : Nat} {M : Nat → Prop} {s : Sys (n + n)} (h : IReach M s)
@@ -842,7 +844,7 @@ theorem wakelist_stub_ranked {n : Nat} {M : Nat → Prop} {s : Sys (n + n)} (h :
     ((s.cpu (stub c)).pc ≠ 0 →
       wakeRank ((Model.step prog s (stub c) v).cpu (stub c)).pc < wakeRank (s.cpu (stub c)).pc) ∧
     (Model.step prog s (stub c) v).cpu (thr c) = s.cpu (thr c) :=
-  Scheduler.WakeList.stub_ranked h c v hal
+  Scheduler.WakeBatch.stub_ranked h c v hal
 
 open Model Concurrency.XCall2 Concurrency.XCall in
 /-- xcall2_call.lean, `call_bounded`: a cross-call returns within
@@ -873,14 +875,14 @@ theorem stubs_bounded_max {n : Nat} {k : Fin n} {s : Sys n} {c : Nat}
 def stubsAreBounded : Row where
   guarantee := "Stubs are bounded"
   status := .backedInPart
-  theorems := [``Scheduler.WakeList.stub_ranked, ``Concurrency.XCall2.call_bounded,
+  theorems := [``Scheduler.WakeBatch.stub_ranked, ``Concurrency.XCall2.call_bounded,
     ``Concurrency.XCall2.stub_bounded, ``Concurrency.XCall2.push_bounded,
     ``Concurrency.XCall2.poll_bounded, ``Concurrency.XCall2.masked_max_eq,
     ``Arch.Stub.stubs_bounded, ``Arch.Stub.Timer.timer_stub_bounded,
     ``Arch.Stub.Resched.resched_stub_bounded, ``Arch.Stub.Serial.serial_stub_bounded,
     ``Arch.Stub.Keyboard.keyboard_stub_bounded, ``Arch.Stub.Spurious.spurious_stub_bounded]
   «instance» := [
-    "wake stub: wakelist.lean's prog over n + n agents under Allowed M; STUB_WAKE_MAX := 14 of the stub's own model steps",
+    "wake stub: wakebatch.lean's prog over n + n agents under Allowed M; STUB_WAKE_MAX := 14 of the stub's own model steps",
     "the timer's, reschedule, serial, keyboard and spurious stubs (arch/x86_64/hal/*_stub.lean): each its handler's program, compiled at 0, on any n CPUs, under any run that leaves the stub's CPU's pc and locals between its own steps (Run); STUB_TICK_MAX := 43, STUB_RESCHED_MAX := 5, STUB_SERIAL_MAX := 20, STUB_KBD_MAX := 20, STUB_SPURIOUS_MAX := 0 of the CPU's own model steps; STUB_MAX := their largest with STUB_WAKE_MAX, the timer's",
     "cross-call: xcall2.lean's prog over n + n agents (n + n ≤ 4096) under the pace arrive IPI; CALL IPI n := ISSUE n + (n - 1) * WAIT IPI n + FIN n, H := 16, counted in steps of the agents awaited (AwC i), several CPUs' levels",
     "cross-call stub, push window and poll, each alone (xcall2_masked.lean): XCALL_STUB_MAX n := 7 + 16 (n - 1) and XCALL_POLL_MAX n := POLL n - 4 in steps of the agents awaited (AwS t, AwP i) under arrive IPI; XCALL_PUSH_MAX := 4 of the pusher's own steps on any schedule; XCALL_MASKED_MAX n the largest of the three"]
@@ -1008,52 +1010,52 @@ def kernelModeFaults : Row where
 > concurrency/INVARIANTS.md.
 -/
 
-open Model Scheduler.Whole2 in
-/-- whole2_thm.lean, `owner_unique`: a worker thread is owned (run,
+open Model Scheduler.Whole3 in
+/-- whole3_thm.lean, `owner_unique`: a worker thread is owned (run,
 picked or switched to) by at most one CPU. -/
 theorem whole_owner_unique {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
     (h : Reach prog (init n) c) (k k' : Fin n) (τ : Nat) (hw : Scheduler.Loop.isWorker τ)
     (h1 : ownsQ c.g (c.cpu k) τ) (h2 : ownsQ c.g (c.cpu k') τ) : k = k' :=
-  Scheduler.Whole2.owner_unique hn h k k' τ hw h1 h2
+  Scheduler.Whole3.owner_unique hn h k k' τ hw h1 h2
 
-open Model Scheduler.Whole2 Threads in
-/-- whole2_thm.lean, `runnable_queued`: a RUNNABLE worker is on a run
+open Model Scheduler.Whole3 Threads in
+/-- whole3_thm.lean, `runnable_queued`: a RUNNABLE worker is on a run
 queue or popped by a CPU. -/
 theorem whole_runnable_queued {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
-    (h : Reach Scheduler.Whole2.prog (init n) c) (τ : Nat) (hw : Scheduler.Loop.isWorker τ)
+    (h : Reach Scheduler.Whole3.prog (init n) c) (τ : Nat) (hw : Scheduler.Loop.isWorker τ)
     (hs : c.g "state" τ = RUNNABLE) :
     (∃ i M, Chain (Scheduler.Fifo.Nx c.g) (c.g "qhead" i) M ∧ τ ∈ M) ∨ ∃ k, popped (c.cpu k) τ :=
-  Scheduler.Whole2.runnable_queued hn h τ hw hs
+  Scheduler.Whole3.runnable_queued hn h τ hw hs
 
-open Model Scheduler.Whole2 in
-/-- whole2_thm.lean, `queues_separate`: a run queue has no repeats and
+open Model Scheduler.Whole3 in
+/-- whole3_thm.lean, `queues_separate`: a run queue has no repeats and
 a thread on two queues' chains is on one queue. -/
 theorem whole_queues_separate {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
-    (h : Reach Scheduler.Whole2.prog (init n) c) (i i' : Nat) (M M' : List Nat)
+    (h : Reach Scheduler.Whole3.prog (init n) c) (i i' : Nat) (M M' : List Nat)
     (hc : Chain (Scheduler.Fifo.Nx c.g) (c.g "qhead" i) M)
     (hc' : Chain (Scheduler.Fifo.Nx c.g) (c.g "qhead" i') M') :
     M.Nodup ∧ ∀ τ, τ ∈ M → τ ∈ M' → i = i' :=
-  Scheduler.Whole2.queues_separate hn h i i' M M' hc hc'
+  Scheduler.Whole3.queues_separate hn h i i' M M' hc hc'
 
-open Model Scheduler.Whole2 Threads in
-/-- whole2_thm.lean, `waking_held`: a WAKING worker is in a waker's
+open Model Scheduler.Whole3 Threads in
+/-- whole3_thm.lean, `waking_held`: a WAKING worker is in a waker's
 hand, on a wake list or on a CPU's drained chain. -/
 theorem whole_waking_held {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
-    (h : Reach Scheduler.Whole2.prog (init n) c) (τ : Nat) (hw : Scheduler.Loop.isWorker τ)
+    (h : Reach Scheduler.Whole3.prog (init n) c) (τ : Nat) (hw : Scheduler.Loop.isWorker τ)
     (hs : c.g "state" τ = WAKING) :
     (∃ k, wakingQ (c.cpu k) τ) ∨ (∃ d M, Chain (WSucc c) (c.g "whead" d) M ∧ τ ∈ M) ∨
     (∃ k M, Chain (WSucc c) (droot (c.cpu k)) M ∧ τ ∈ M) :=
-  Scheduler.Whole2.waking_held hn h τ hw hs
+  Scheduler.Whole3.waking_held hn h τ hw hs
 
-open Model Scheduler.Whole2 in
-/-- whole2_thm.lean, `lists_separate`: a wake list has no repeats, a
+open Model Scheduler.Whole3 in
+/-- whole3_thm.lean, `lists_separate`: a wake list has no repeats, a
 thread is on one CPU's list, and not on a drained chain besides. -/
 theorem whole_lists_separate {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
     (h : Reach prog (init n) c) (d d' : Nat) (k : Fin n) (M M' D : List Nat)
     (hc : Chain (WSucc c) (c.g "whead" d) M) (hc' : Chain (WSucc c) (c.g "whead" d') M')
     (hD : Chain (WSucc c) (droot (c.cpu k)) D) :
     M.Nodup ∧ (∀ τ, τ ∈ M → τ ∈ M' → d = d') ∧ ∀ τ, τ ∈ M → τ ∉ D :=
-  Scheduler.Whole2.lists_separate hn h d d' k M M' D hc hc' hD
+  Scheduler.Whole3.lists_separate hn h d d' k M M' D hc hc' hD
 
 open Model Scheduler.RunQueue2 in
 /-- runqueue2_thm.lean, `blocked_nowhere`: of the run queue's own
@@ -1146,9 +1148,9 @@ theorem life2_cache_ok {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
 def threadsAreConserved : Row where
   guarantee := "Threads are conserved"
   status := .backedInPart
-  theorems := [``Scheduler.Whole2.owner_unique, ``Scheduler.Whole2.runnable_queued,
-    ``Scheduler.Whole2.queues_separate, ``Scheduler.Whole2.waking_held,
-    ``Scheduler.Whole2.lists_separate, ``Scheduler.RunQueue2.blocked_nowhere,
+  theorems := [``Scheduler.Whole3.owner_unique, ``Scheduler.Whole3.runnable_queued,
+    ``Scheduler.Whole3.queues_separate, ``Scheduler.Whole3.waking_held,
+    ``Scheduler.Whole3.lists_separate, ``Scheduler.RunQueue2.blocked_nowhere,
     ``Threads.Life2.recycle_published, ``Threads.Life2.zombie_states,
     ``Threads.Life2.arrival_holds, ``Threads.Life2.hand_exclusive, ``Threads.Life2.firm_blocked,
     ``Threads.Life2.enrolled_parked, ``Threads.Life2.cache_ok, ``Threads.Life2.life_tso,
@@ -1157,20 +1159,20 @@ def threadsAreConserved : Row where
     ``Threads.Life2.firm_blocked_tso, ``Threads.Life2.enrolled_parked_tso,
     ``Threads.Life2.cache_ok_tso]
   «instance» := [
-    "whole2: whole2.lean's prog (the scheduler loop with the run queue's and the wake list's bodies, 239 instructions), n ≤ NCPU := 4 CPUs, NTHREADS := 12 (NWORK := 8 workers), NPRIO := 4, NSQ := 3, SC, no sched_requeue in the program",
-    "life2: threads/life2.lean's prog (whole2's program with the work at the head of the loop's body: thread_alloc from the thread cache and the first enqueue, a new thread's first act, thread_exit, the reaper's pass with thread_free, a waker that takes an enrolled thread by compare-and-swap; thread_alloc and thread_free the capped ones the C is emitted from, allocCap and freeCap; 439 instructions), n ≤ NCPU := 4 CPUs, 8 workers, SC, no discipline assumed of the run",
+    "whole3: whole3.lean's prog (the scheduler loop with the run queue's and the wake list's bodies, the drain in batches, 249 instructions), n ≤ NCPU := 4 CPUs, NTHREADS := 12 (NWORK := 8 workers), NPRIO := 4, NSQ := 3, SC, no sched_requeue in the program",
+    "life2: threads/life2.lean's prog (whole3's program with the work at the head of the loop's body: thread_alloc from the thread cache and the first enqueue, a new thread's first act, thread_exit, the reaper's pass with thread_free, a waker that takes an enrolled thread by compare-and-swap; thread_alloc and thread_free the capped ones the C is emitted from, allocCap and freeCap; 449 instructions), n ≤ NCPU := 4 CPUs, 8 workers, SC, no discipline assumed of the run",
     "life2 under x86-TSO (the _tso theorems): model/Switch.lean's store-buffer machine on life2.lean's prog, a switch's save in the buffer, n ≤ NCPU := 4 CPUs; each theorem is of the drained view, which life_tso proves a state threads/life2_tso_prog.lean's comparison program reaches under SC (life2's prog with thread_reap's two stores of `reaping` made at once and thread_exit's first read of `zombies` a read of any value)",
     "runqueue2: runqueue2.lean's own prog (enqueue, pick, requeue), any n CPUs, NTHREADS := 64, NQUEUES := 16, NPRIO := 4"]
   trusted := [
     "scheduler/loop.lean's Assumptions beyond the model: ctx_switch is what `switch` says (arch/x86_64/INVARIANTS.md, hal/ctx.S); need_resched and slice are hints; schedule entered with the preemption count 0, or 1 holding exactly the sleep-queue lock",
-    "whole2.lean's header: that the loop's theorems stand with sched_requeue beside the loop is argued and proved by no module"]
+    "whole3.lean's header: that the loop's theorems stand with sched_requeue beside the loop is argued and proved by no module"]
   notCovered := [
-    "\"Blocked in exactly one named wait state\" is not stated of the composed program: whole2 places RUNNING, RUNNABLE and WAKING threads, and BLOCKED ones only by the state word; blocked_nowhere is of the run queue's own program, and the sleep queues' placement (sleepq_wakers.lean's listed_in_wait) of the sleep queue's own.",
+    "\"Blocked in exactly one named wait state\" is not stated of the composed program: whole3 places RUNNING, RUNNABLE and WAKING threads, and BLOCKED ones only by the state word; blocked_nowhere is of the run queue's own program, and the sleep queues' placement (sleepq_wakers.lean's listed_in_wait) of the sleep queue's own.",
     "\"Never in two of these at once\" across the categories follows only through the one state word per thread, with exceptions in the theorems (queued_runnable's `linked`, popped); no theorem states the partition as one statement.",
     "\"Never in none of them\" is not stated as one theorem; each conclusion above is conditioned on the state word's value.",
-    "The instance is fixed: at most 4 CPUs and 12 threads, the 4 idle threads excluded by isWorker. Creation and exit are in life2's program and not in whole2's: the life2 theorems place a worker that is unborn, cached, in a CPU's hand, enrolled or exited, and whole2's theorems hold of the state beneath every life2 state (life2.lean, rel_reach) but are cited here of whole2's own program.",
+    "The instance is fixed: at most 4 CPUs and 12 threads, the 4 idle threads excluded by isWorker. Creation and exit are in life2's program and not in whole3's: the life2 theorems place a worker that is unborn, cached, in a CPU's hand, enrolled or exited, and whole3's theorems hold of the state beneath every life2 state (life2.lean, rel_reach) but are cited here of whole3's own program.",
     "In life2 a blocked thread's wait is one stand-in word (`enr`, for a sleep queue's list, a turnstile's FIFO or an armed callout) and its waker a stand-in for theirs; the queues themselves, and the stub's wake of its interrupt thread, are not in that program. A worker that is none of unborn, cached, held, enrolled or exited is \"its own\", and that those six are all the places is not stated as one theorem.",
-    "whole2's and runqueue2's theorems are cited under sequential consistency (the loop's x86-TSO forms are scheduler/loop_tso2.lean's and are not restated here). life2's are cited under both; under x86-TSO they are of the drained view, which is a state of the comparison program and is not claimed to be one of life2's own program: thread_exit's first read of `zombies` can return a value no interleaving gives (threads/life2_tso_prog.lean's header)."]
+    "whole3's and runqueue2's theorems are cited under sequential consistency (the loop's x86-TSO forms are scheduler/loop_tso3.lean's and are not restated here). life2's are cited under both; under x86-TSO they are of the drained view, which is a state of the comparison program and is not claimed to be one of life2's own program: thread_exit's first read of `zombies` can return a value no interleaving gives (threads/life2_tso_prog.lean's header)."]
 
 /-! ## 12. No lost wakeups
 
@@ -1241,7 +1243,7 @@ def noLostWakeups : Row where
     "\"System-wide\" is not stated: each mechanism is proved of its own program (the handoff, the sleep queue, one device's wait), and no theorem composes them or ranges over every wait in the kernel.",
     "\"The thread becomes runnable\" is the conclusion for the handoff alone; the sleep queue's theorem says a woken thread is in its wait and taken by one waker, the tty's says the reader's word changed or a waker is in its window, and that either ends in RUNNABLE is the scheduler's and other modules', not cited.",
     "\"Later made true\" is not a temporal statement in any cited theorem: each is an invariant of reachable states.",
-    "Waits whose clients are trusted C (pipes beside pipe_wakeup.lean, futexes, poll) are not cited; the adaptive lock's progress (adaptive_live.lean) and the wake list's drain (whole2_live.lean's drained) bear on this and are not cited."]
+    "Waits whose clients are trusted C (pipes beside pipe_wakeup.lean, futexes, poll) are not cited; the adaptive lock's progress (adaptive_live.lean) and the wake list's drain (whole3_pass.lean's unlisted_runnable and passes_bounded) bear on this and are not cited."]
 
 /-! ## 13. Text
 

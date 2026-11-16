@@ -6,7 +6,7 @@ import threads.life2_at
 # arch/x86_64/hal/fpu_life.lean
 
 hal/fpu_loop.lean's invariant of the floating-point state, `FInv`,
-of threads/life2.lean's program: scheduler/whole2.lean's loop with a
+of threads/life2.lean's program: scheduler/whole3.lean's loop with a
 thread's making and its end in it (thread_alloc from the cache, a new
 thread's first act, thread_exit, the reaper's pass with thread_free,
 a waker). PLAN.md, the composition's grain (5). Every theorem is of
@@ -244,7 +244,7 @@ structure FInv (s : Sys n) : Prop where
   fork : ∀ τ, s.g "start" τ = 1 → s.g "sblk" τ = s.g "want" τ ∨ ∃ k : Fin n, forking (s.cpu k) τ
   /-- A saved context resumes after the switch (or is the unused
   initial one). -/
-  ctx : ∀ τ, (s.ctx τ).pc = 383 ∨ (s.ctx τ).pc = 0
+  ctx : ∀ τ, (s.ctx τ).pc = 393 ∨ (s.ctx τ).pc = 0
 
 /-- The words the clauses read of a thread. -/
 def fw (w : String) : Bool :=
@@ -317,7 +317,7 @@ theorem FInv.quiet {s s' : Sys n} (hF : FInv s) (k : Fin n)
     (hg : ∀ w, fpuW w = true → ∀ i, s'.g w i = s.g w i)
     (ho : ∀ j, j ≠ k → s'.cpu j = s.cpu j)
     (hq : quiet (s.cpu k).pc) (hq' : quiet (s'.cpu k).pc)
-    (hctx : ∀ τ, (s'.ctx τ).pc = 383 ∨ (s'.ctx τ).pc = 0) : FInv s' where
+    (hctx : ∀ τ, (s'.ctx τ).pc = 393 ∨ (s'.ctx τ).pc = 0) : FInv s' where
   cpu := fun j => by
     by_cases hjk : j = k
     · subst hjk; exact CpuF.quiet hq'
@@ -358,7 +358,7 @@ theorem FInv.next {s : Sys n} (k : Fin n) (g' : Store) (c' : Cpu)
       g' "reg" j.val = g' "area" τ ∨ (j = k ∧ vd c' τ) ∨ (j ≠ k ∧ vd (s.cpu j) τ))
     (hfork : ∀ τ, g' "start" τ = 1 →
       g' "sblk" τ = g' "want" τ ∨ forking c' τ ∨ ∃ j, j ≠ k ∧ forking (s.cpu j) τ)
-    (hctx : ∀ τ, (s.ctx τ).pc = 383 ∨ (s.ctx τ).pc = 0) :
+    (hctx : ∀ τ, (s.ctx τ).pc = 393 ∨ (s.ctx τ).pc = 0) :
     FInv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } where
   cpu := fun j => by
     show CpuF g' (upd s.cpu k c' j)
@@ -580,7 +580,7 @@ instance : DecidablePred handPc := fun p =>
 set_option maxRecDepth 100000 in
 /-- Every instruction is one of those, or argued by hand, or the
 prepared context, or the switch. -/
-theorem gen_tbl : ∀ p, p < 439 → (genOK p || decide (handPc p) || p == 228 || p == 382) = true := by
+theorem gen_tbl : ∀ p, p < 449 → (genOK p || decide (handPc p) || p == 228 || p == 392) = true := by
   decide +kernel
 
 theorem step_gen {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
@@ -614,14 +614,14 @@ theorem step_gen {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
 /-- The switch: the saved context resumes after it, and the resumed
 one does. -/
 theorem step_sw {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
-    (hp : (c.cpu k).pc = 382) : FInv (step prog c k v) := by
+    (hp : (c.cpu k).pc = 392) : FInv (step prog c k v) := by
   have hins : prog[(c.cpu k).pc]? = some (.switch (.var "cur") (.var "next")) := by
-    rw [hp]; exact Threads.Life2.at_382
-  have hctx : ∀ τ, (upd c.ctx ((c.cpu k).l "cur") ⟨(c.cpu k).pc + 1, (c.cpu k).l⟩ τ).pc = 383 ∨
+    rw [hp]; exact Threads.Life2.at_392
+  have hctx : ∀ τ, (upd c.ctx ((c.cpu k).l "cur") ⟨(c.cpu k).pc + 1, (c.cpu k).l⟩ τ).pc = 393 ∨
       (upd c.ctx ((c.cpu k).l "cur") ⟨(c.cpu k).pc + 1, (c.cpu k).l⟩ τ).pc = 0 := by
     intro τ
     by_cases e : τ = (c.cpu k).l "cur"
-    · subst e; rw [upd_same]; left; show (c.cpu k).pc + 1 = 383; omega
+    · subst e; rw [upd_same]; left; show (c.cpu k).pc + 1 = 393; omega
     · rw [upd_ne _ _ _ _ e]; exact hF.ctx τ
   rw [Model.Switch.step_switch c k v hins]
   refine hF.quiet k (fun _ _ _ => rfl) (fun j hjk => upd_ne _ _ _ _ hjk)
@@ -636,7 +636,7 @@ theorem step_sw {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
 /-- The prepared context begins after the switch. -/
 theorem step_ci {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
     (hp : (c.cpu k).pc = 228) : FInv (step prog c k v) := by
-  have hins : prog[(c.cpu k).pc]? = some (.ctxinit (.var "t") 383) := by
+  have hins : prog[(c.cpu k).pc]? = some (.ctxinit (.var "t") 393) := by
     rw [hp]; exact Threads.Life2.at_228
   rw [Model.Switch.step_ctxinit c k v hins]
   refine hF.quiet k (fun _ _ _ => rfl) (fun j hjk => upd_ne _ _ _ _ hjk)
@@ -644,8 +644,8 @@ theorem step_ci {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
   · show FpuLife.quiet (upd c.cpu k { c.cpu k with pc := (c.cpu k).pc + 1 } k).pc
     rw [upd_same]; unfold FpuLife.quiet; show _ ≤ 12 ∨ _; simp only []; omega
   · intro τ
-    show (upd c.ctx ((c.cpu k).l "t") ⟨383, (c.cpu k).l⟩ τ).pc = 383 ∨
-      (upd c.ctx ((c.cpu k).l "t") ⟨383, (c.cpu k).l⟩ τ).pc = 0
+    show (upd c.ctx ((c.cpu k).l "t") ⟨393, (c.cpu k).l⟩ τ).pc = 393 ∨
+      (upd c.ctx ((c.cpu k).l "t") ⟨393, (c.cpu k).l⟩ τ).pc = 0
     by_cases e : τ = (c.cpu k).l "t"
     · subst e; rw [upd_same]; exact Or.inl rfl
     · rw [upd_ne _ _ _ _ e]; exact hF.ctx τ
@@ -1274,7 +1274,7 @@ theorem step_load {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
 /-- The invariant is kept by every step, given the facts. -/
 theorem FInv_step {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat) :
     FInv (step prog c k v) := by
-  by_cases hlt : (c.cpu k).pc < 439
+  by_cases hlt : (c.cpu k).pc < 449
   · have htbl := gen_tbl _ hlt
     simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at htbl
     rcases htbl with ((hgen | hhand) | hp) | hp
@@ -1313,7 +1313,7 @@ theorem finv (hn : n ≤ Scheduler.Loop.NCPU) {c : Sys n} (h : Reach prog (init 
 
 hal/fpu.lean's specification of the program in which threads are
 made, exit and are recycled, the scheduler being scheduler/
-whole2.lean's loop and the thread a CPU runs the one its control
+whole3.lean's loop and the thread a CPU runs the one its control
 block names. -/
 
 section theorems
@@ -1409,7 +1409,7 @@ def valFree (p : Nat) : Bool :=
   | none => true
 
 set_option maxRecDepth 100000 in
-theorem val_tbl : ∀ p, p < 439 → (valFree p || p == 17 || p == 41 || p == 167 || p == 184) = true := by
+theorem val_tbl : ∀ p, p < 449 → (valFree p || p == 17 || p == 41 || p == 167 || p == 184) = true := by
   decide +kernel
 
 /-- **A thread's register file is its own.** A step changes `val[τ]`
@@ -1426,7 +1426,7 @@ theorem val_step_life (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) 
         c.g "current" k.val = τ) ∨
       ((c.cpu k).pc = 41 ∧ (c.cpu k).l "ct" = τ ∧ c.g "state" τ = BLOCKED) := by
   have hX := facts hn h
-  by_cases hlt : (c.cpu k).pc < 439
+  by_cases hlt : (c.cpu k).pc < 449
   · have ht := val_tbl _ hlt
     simp only [Bool.or_eq_true, beq_iff_eq] at ht
     rcases ht with (((hfree | hp) | hp) | hp) | hp

@@ -19,7 +19,7 @@ program are not:
 * 34, the reaper's read of a zombie's state. The reaper has just
   stored the list it took as `reaping` (30), a plain store, and that
   store may be pending; the zombie's last CPU publishes it BLOCKED by
-  a plain store of its own (429) meanwhile. The store of `reaping` is
+  a plain store of its own (439) meanwhile. The store of `reaping` is
   read by nobody but the holder of `reap_busy`, so nothing is lost by
   taking it as made at once; the bridge has no such store.
 * 193, thread_exit's first read of `zombies`. The exiting thread's
@@ -47,7 +47,7 @@ what x86-TSO runs of life2.lean's program are runs of
 
 Under sequential consistency, of every state `prog` reaches, any
 number of CPUs up to NCPU: it projects to a state scheduler/
-whole2.lean's program reaches (`rel_reach`), so the scheduler's facts
+whole3.lean's program reaches (`rel_reach`), so the scheduler's facts
 hold (`sch2`, `sched`); and the lifetime invariant, the token and the
 cache's lock hold (`inv_reach`). At 30 and 37 the step is life2.lean's
 own (`step_30`, `step_37`: the exchange returns what the local
@@ -84,10 +84,10 @@ made at once and thread_exit's first read of `zombies` a read of any
 value below 13. -/
 def prog : List Instr := ((Life2.progL.set 30 i30).set 37 i37).set 193 i193
 
-theorem prog_length : prog.length = 439 := by
+theorem prog_length : prog.length = 449 := by
   simp only [prog, List.length_set]; exact Life2.prog_eq ▸ Life2.prog_length
 
-theorem prog_none {p : Nat} (h : 439 ≤ p) : prog[p]? = none := by
+theorem prog_none {p : Nat} (h : 449 ≤ p) : prog[p]? = none := by
   apply List.getElem?_eq_none; rw [prog_length]; exact h
 
 /-- Everywhere else the instruction is life2.lean's. -/
@@ -160,7 +160,7 @@ none (threads/life2.lean's `sim`, of this program). -/
 theorem sim {c a : Sys n} (k : Fin n) (v : Nat) (he : rm.absS c = rm.projS a)
     (hcur : (c.cpu k).pc = 7 → c.g "current" (c.cpu k).id = (c.cpu k).l "self") :
     rm.absS (step prog c k v) = rm.projS a ∨
-      ∃ v', rm.absS (step prog c k v) = rm.projS (step Scheduler.Whole2.prog a k v') := by
+      ∃ v', rm.absS (step prog c k v) = rm.projS (step Scheduler.Whole3.prog a k v') := by
   by_cases h30 : (c.cpu k).pc = 30
   · left
     exact stutter_rel rm he (by rw [h30]; exact at_30) (by rw [h30]; exact stutter3.1)
@@ -174,9 +174,9 @@ theorem sim {c a : Sys n} (k : Fin n) (v : Nat) (he : rm.absS c = rm.projS a)
   exact Life2.sim k v he hcur
 
 /-- **The scheduler beneath this program.** Every state it reaches
-projects to a state scheduler/whole2.lean's program reaches. -/
+projects to a state scheduler/whole3.lean's program reaches. -/
 theorem rel_reach (hn : n ≤ Scheduler.Loop.NCPU) {c : Sys n} (h : Reach prog (init n) c) :
-    ∃ a, Reach Scheduler.Whole2.prog (init n) a ∧ rm.absS c = rm.projS a := by
+    ∃ a, Reach Scheduler.Whole3.prog (init n) a ∧ rm.absS c = rm.projS a := by
   refine sim_reach (Rel := fun c a => rm.absS c = rm.projS a) (rel_init n) ?_ h
   intro c a k v _ ha he
   have hS := sched_of_rel hn he ha
@@ -196,10 +196,10 @@ theorem sched (hn : n ≤ Scheduler.Loop.NCPU) {c : Sys n} (h : Reach prog (init
 /-- **The scheduler beneath, at this program's pcs.** -/
 theorem sch2 (hn : n ≤ NCPU) {c : Sys n} (h : Reach prog (init n) c) : Sch2 c := by
   obtain ⟨a, ha, he⟩ := rel_reach hn h
-  obtain ⟨b, hb, hE, -, Q, L, hJ, hW, hS, -, -⟩ := Scheduler.Whole2.rel_reach hn ha
+  obtain ⟨b, hb, hE, -, Q, L, hJ, hW, hS, -, -⟩ := Scheduler.Whole3.rel_reach hn ha
   have hI := (Scheduler.Loop.bound_reach hn hb).1
   have hB : Br c b := br_of he hE hS
-  have hlt : ∀ k, (c.cpu k).pc < 439 := fun k => by
+  have hlt : ∀ k, (c.cpu k).pc < 449 := fun k => by
     apply Classical.byContradiction
     intro hge
     have h1 := lpc_big (p := (c.cpu k).pc) (by omega)
@@ -210,7 +210,7 @@ theorem sch2 (hn : n ≤ NCPU) {c : Sys n} (h : Reach prog (init n) c) : Sch2 c 
   have hid : ∀ k : Fin n, (c.cpu k).id = k.val := fun k => by rw [← hB.id k]; exact hI.ids k
   have hpa : ∀ k, (a.cpu k).pc = phi (c.cpu k).pc := fun k => rel_pc rm he k
   -- the thread switched from, at sched_finish's stores
-  have hpLoc : ∀ k, (389 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 437) →
+  have hpLoc : ∀ k, (399 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 447) →
       (c.cpu k).l "p" = c.g "prev" (c.cpu k).id := fun k hp => by
     have := (hI.cpu k).pLoc (by rw [hB.pc k]; exact (lpc_b _ (hlt k)).1 hp)
     rwa [hB.loc k "p" (by decide) (by decide) (by decide), hB.id k,
@@ -223,7 +223,7 @@ theorem sch2 (hn : n ≤ NCPU) {c : Sys n} (h : Reach prog (init n) c) : Sch2 c 
       idleSlot := fun k hp => ?_, prevSlot := fun k hp => ?_, curLocal := fun k hp => ?_,
       idlA := fun k hp => ?_, pLoc := hpLoc, pstLoc := fun k hp => ?_, idlB := fun k hp => ?_,
       prevWorker := fun k hp => ?_, ownS := hownS, ownU := fun k k' τ hw h1 h2 => ?_,
-      st259 := fun k hp => ?_, st303 := fun k hp => ?_, st424 := fun k hp => ?_,
+      st259 := fun k hp => ?_, st308 := fun k hp => ?_, st434 := fun k hp => ?_,
       swEntry := fun k hp => ?_ }
   · have := (hI.cpu k).me (by rw [hB.pc k]; exact (lpc_a _ (hlt k)).2.2.2.2.1 hp)
     rwa [hB.loc k "me" (by decide) (by decide) (by decide), hB.id k] at this
@@ -266,19 +266,19 @@ theorem sch2 (hn : n ≤ NCPU) {c : Sys n} (h : Reach prog (init n) c) : Sch2 c 
     rw [het]
     exact hB.st _ _ (hI.crS k _ hcr) (by decide)
   · -- the drain: its thread heads the drainer's chain
-    have hap : (a.cpu k).pc = 103 := by rw [hpa k, hp]; rfl
+    have hap : (a.cpu k).pc = 108 := by rw [hpa k, hp]; rfl
     have het : (a.cpu k).l "et" = (a.cpu k).l "wc" := (hJ.cpu k).etB (by omega)
     have hnz : (a.cpu k).l "wc" ≠ 0 := (hW.cpu k).wcNZ (by omega)
     have hch := hW.chD k
-    have hroot : Scheduler.Whole2.droot (a.cpu k) = (a.cpu k).l "wc" := by
-      unfold Scheduler.Whole2.droot; simp [hap]
+    have hroot : Scheduler.Whole3.droot (a.cpu k) = (a.cpu k).l "wc" := by
+      unfold Scheduler.Whole3.droot; simp [hap]
     rw [hroot] at hch
     have hm : L.mem ((a.cpu k).l "wc") := Or.inr ⟨k, hch.head_mem hnz⟩
     have hst := ((hS _).1 hm).1
     rw [← het, rel_local rm he k (by decide), rel_word rm he (by decide)] at hst
     exact hst
   · -- the yield: its thread is the one switched from
-    have hap : (a.cpu k).pc = 224 := by rw [hpa k, hp]; rfl
+    have hap : (a.cpu k).pc = 234 := by rw [hpa k, hp]; rfl
     have het : (a.cpu k).l "et" = (a.cpu k).l "p" := (hJ.cpu k).etC (by omega)
     rw [rel_local rm he k (by decide), rel_local rm he k (by decide)] at het
     have hpl := hpLoc k (by omega)
@@ -287,17 +287,17 @@ theorem sch2 (hn : n ≤ NCPU) {c : Sys n} (h : Reach prog (init n) c) : Sch2 c 
       rwa [hB.id k, hB.word "prev" _ (by decide) (by decide)] at this
     rw [het, hpl]
     exact hownS k _ hpw (Or.inr (Or.inr ⟨rfl, by omega, by omega, by omega⟩))
-  · have hap : (a.cpu k).pc = 182 := by rw [hpa k, hp]; rfl
-    have h1 := Scheduler.Whole2.resume_pc hn ha k hap
+  · have hap : (a.cpu k).pc = 192 := by rw [hpa k, hp]; rfl
+    have h1 := Scheduler.Whole3.resume_pc hn ha k hap
     rw [rel_local rm he k (by decide)] at h1
     have h2 : phi (c.ctx ((c.cpu k).l "next")).pc = (a.ctx ((c.cpu k).l "next")).pc :=
       congrArg Ctxt.pc (rel_ctx rm he _)
-    have h3 : phi (c.ctx ((c.cpu k).l "next")).pc = 183 := h2.trans h1
+    have h3 : phi (c.ctx ((c.cpu k).l "next")).pc = 193 := h2.trans h1
     have hl90 : (b.cpu k).pc = 90 := by rw [hB.pc k]; exact (lpc_b _ (hlt k)).2.2.2.2.2.2.2 hp
     have hnz := (hI.cpu k).nextNZ (Or.inr (Or.inr (Or.inl ⟨by omega, by omega⟩)))
     have hne := (hI.cpu k).nextNeCur ⟨by omega, by omega⟩
-    have hns : ¬ Scheduler.Whole2.inScan (phi (c.cpu k).pc) := by
-      rw [hp]; unfold Scheduler.Whole2.inScan; decide
+    have hns : ¬ Scheduler.Whole3.inScan (phi (c.cpu k).pc) := by
+      rw [hp]; unfold Scheduler.Whole3.inScan; decide
     rw [hB.nxt k hns] at hnz hne
     rw [hB.loc k "cur" (by decide) (by decide) (by decide)] at hne
     refine ⟨fun e => ?_, ?_⟩

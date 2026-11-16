@@ -10,7 +10,7 @@ step, and the theorem that it ends within its constant of its CPU's
 own steps, waiting on nobody: the stretch from the mask to the call
 of `schedule` and from `schedule`'s return to the unmask, both
 within the one constant. The pass itself is
-scheduler/whole2_live.lean's `schedule_bounded`; the stretch that
+scheduler/whole3_live.lean's `schedule_bounded`; the stretch that
 crosses a switch ends in the suffix of the thread switched to, which
 is another of these programs (arch/x86_64/hal/intr_off_max.lean has
 the composition).
@@ -29,7 +29,7 @@ the composition).
                          (time/callout_bound.lean has its section)
     thread_start         sched.c: sched_finish and the unmask
     make_runnable_here   sched.c: the wake's CAS, the home enqueue a
-                         prim (scheduler/loop_irq2.lean's WORK n)
+                         prim (scheduler/loop_irq3.lean's WORK n)
     thread_exit          threads/thread_life.c: with its push winning
                          at once; a trip of the retry is EXIT_TRIP
                          more

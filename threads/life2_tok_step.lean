@@ -9,7 +9,7 @@ The token's step theorem (threads/life2_tok.lean): `T_step`, of every
 step of threads/life2.lean's program, given of the state it leaves
 the scheduler's facts (threads/life2_sched.lean), the lifetime
 invariant (threads/life2_inv.lean) and the cache's lock (threads/
-life2_cache.lean). Of the 439 instructions 349 write no word and no
+life2_cache.lean). Of the 449 instructions 359 write no word and no
 local the token reads and stay in their pc's classes (`tTbl`, a check
 of the program's text); the other 90 are a theorem each (threads/
 life2_tok_w1.lean, threads/life2_tok_w2.lean).
@@ -35,10 +35,10 @@ def tX : List Nat :=
   [1, 3, 7, 8, 9, 10, 20, 27, 29, 38, 42, 50, 51, 52, 69, 79, 101, 102, 103, 104, 105, 115, 116,
    117, 118, 119, 137, 140, 146, 147, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 189, 192,
    194, 198, 201, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 220, 221, 222, 223, 224,
-   225, 228, 259, 268, 269, 303, 346, 359, 360, 361, 362, 363, 364, 365, 366, 370, 371, 373, 375,
-   376, 377, 378, 382, 384, 391, 392, 395, 424, 429]
+   225, 228, 259, 268, 269, 308, 356, 369, 370, 371, 372, 373, 374, 375, 376, 380, 381, 383, 385,
+   386, 387, 388, 392, 394, 401, 402, 405, 434, 439]
 
-def tN : List Nat := (List.range 439).filter (fun p => !tX.contains p)
+def tN : List Nat := (List.range 449).filter (fun p => !tX.contains p)
 
 set_option maxRecDepth 100000 in
 /-- The list is exactly what evaluation leaves: 90 pcs. -/
@@ -48,11 +48,11 @@ set_option maxRecDepth 100000 in
 theorem tTbl : allAtG (neutralG tcls tW tL) tN = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem tCover : ∀ p, p < 439 → p ∈ tN ∨ p ∈ tX := by decide +kernel
+theorem tCover : ∀ p, p < 449 → p ∈ tN ∨ p ∈ tX := by decide +kernel
 
 /-- **The token's invariant is kept by every step.** -/
 theorem T_step (hF : Sch2 s) (hL : L2 s) (hC : CL s) (h : T s) : T (step prog s k v) := by
-  by_cases hlt : (s.cpu k).pc < 439
+  by_cases hlt : (s.cpu k).pc < 449
   · rcases tCover _ hlt with hN | hX
     · obtain ⟨ins, hins, hn⟩ := allAtG_mem tTbl hN
       obtain ⟨hg, hk⟩ := neutralG_frame (s := s) (k := k) (v := v) hins hn
@@ -131,30 +131,30 @@ theorem T_step (hF : Sch2 s) (hL : L2 s) (hC : CL s) (h : T s) : T (step prog s 
     · exact t259 hF h hp
     · exact t268 h hp
     · exact t269 h hp
-    · exact t303 hF h hp
-    · exact t346 h hp
-    · exact t359 h hp
-    · exact t360 hF h hp
-    · exact t361 h hp
-    · exact t362 h hp
-    · exact t363 h hp
-    · exact t364 h hp
-    · exact t365 h hp
-    · exact t366 h hp
-    · exact t370 h hp
+    · exact t308 hF h hp
+    · exact t356 h hp
+    · exact t369 h hp
+    · exact t370 hF h hp
     · exact t371 h hp
+    · exact t372 h hp
     · exact t373 h hp
+    · exact t374 h hp
     · exact t375 h hp
     · exact t376 h hp
-    · exact t377 hF h hp
-    · exact t378 hF h hp
-    · exact t382 hF h hp
-    · exact t384 h hp
-    · exact t391 h hp
+    · exact t380 h hp
+    · exact t381 h hp
+    · exact t383 h hp
+    · exact t385 h hp
+    · exact t386 h hp
+    · exact t387 hF h hp
+    · exact t388 hF h hp
     · exact t392 hF h hp
-    · exact t395 hF h hp
-    · exact t424 hF h hp
-    · exact t429 hF h hp
+    · exact t394 h hp
+    · exact t401 h hp
+    · exact t402 hF h hp
+    · exact t405 hF h hp
+    · exact t434 hF h hp
+    · exact t439 hF h hp
   · have hnone : prog[(s.cpu k).pc]? = none := prog_none (by omega)
     rw [step_none hnone]; exact h
 

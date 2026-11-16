@@ -25,7 +25,7 @@ release, by the same lemmas as the push's and the pop's.
 This is threads/thread_alloc_step.lean's `LockInv` of this program's
 pcs, proved by pc: twenty-five instructions touch the lock's words
 or its two locals or move a CPU between its classes, the switch and
-the prepared context are not plain instructions, and the other 412
+the prepared context are not plain instructions, and the other 422
 are a check of the program's text (`lkTbl`). The cache's chain, which
 thread_alloc_inv.lean proves with the lock by running each section,
 is here a clause of the token (threads/life2_tok.lean, `TT.chain`,
@@ -186,9 +186,9 @@ releases; and the two instructions that are not plain, the prepared
 context and the switch. -/
 def lkX : List Nat :=
   [44, 45, 46, 48, 55, 58, 59, 60, 62, 66, 81, 82, 83, 85, 91, 95, 96, 97, 99, 109, 125, 126,
-   127, 129, 133, 228, 382]
+   127, 129, 133, 228, 392]
 
-def lkN : List Nat := (List.range 439).filter (fun p => !lkX.contains p)
+def lkN : List Nat := (List.range 449).filter (fun p => !lkX.contains p)
 
 set_option maxRecDepth 100000 in
 theorem lk_left : leftG (neutralG lkc lkW lkL) = lkX := by decide +kernel
@@ -197,7 +197,7 @@ set_option maxRecDepth 100000 in
 theorem lkTbl : allAtG (neutralG lkc lkW lkL) lkN = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem lkCover : ∀ p, p < 439 → p ∈ lkN ∨ p ∈ lkX := by decide +kernel
+theorem lkCover : ∀ p, p < 449 → p ∈ lkN ∨ p ∈ lkX := by decide +kernel
 
 /-! ## The step theorem -/
 
@@ -269,9 +269,9 @@ theorem c83 (h : CL s) (hp : (s.cpu k).pc = 83) : CL (step prog s k v) := by lk_
 theorem c97 (h : CL s) (hp : (s.cpu k).pc = 97) : CL (step prog s k v) := by lk_br hp 97
 theorem c127 (h : CL s) (hp : (s.cpu k).pc = 127) : CL (step prog s k v) := by lk_br hp 127
 
-theorem c382 (hF : Sch2 s) (h : CL s) (hp : (s.cpu k).pc = 382) : CL (step prog s k v) := by
+theorem c392 (hF : Sch2 s) (h : CL s) (hp : (s.cpu k).pc = 392) : CL (step prog s k v) := by
   obtain ⟨hne, hent⟩ := hF.swEntry k hp
-  sstep hp 382
+  sstep hp 392
   simp only [upd_ne _ _ _ _ hne, hent]
   unfold CL at h ⊢
   simp only [keyG_upd]
@@ -279,7 +279,7 @@ theorem c382 (hF : Sch2 s) (h : CL s) (hp : (s.cpu k).pc = 382) : CL (step prog 
 
 /-- **The lock's invariant is kept by every step.** -/
 theorem CL_step (hF : Sch2 s) (h : CL s) : CL (step prog s k v) := by
-  by_cases hlt : (s.cpu k).pc < 439
+  by_cases hlt : (s.cpu k).pc < 449
   · rcases lkCover _ hlt with hN | hX
     · obtain ⟨ins, hins, hn⟩ := allAtG_mem lkTbl hN
       obtain ⟨hg, hk⟩ := neutralG_frame (s := s) (k := k) (v := v) hins hn
@@ -315,7 +315,7 @@ theorem CL_step (hF : Sch2 s) (h : CL s) : CL (step prog s k v) := by
     · exact c129 h hp
     · exact c133 h hp
     · exact c228 h hp
-    · exact c382 hF h hp
+    · exact c392 hF h hp
   · have hnone : prog[(s.cpu k).pc]? = none := prog_none (by omega)
     rw [step_none hnone]; exact h
 

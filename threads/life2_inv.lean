@@ -16,7 +16,7 @@ program (`key2`), so that `L2 s := LL (gR s.g) (fun c => key2 (s.cpu
 c))` is the lifetime invariant of this program, and proves that an
 instruction that touches nothing the key reads keeps it
 (`neutral_step2`), with the table of those instructions checked on
-the program text (`tblN2`, `coverN2`): of the 439 instructions, the
+the program text (`tblN2`, `coverN2`): of the 449 instructions, the
 ones left (`Xpcs2`) are what the step theorem argues by name.
 
 The roles. `rp` is thread_life.lean's pc inside thread_reap and the
@@ -27,10 +27,10 @@ the exit's 190..200; 55 at 201..203 (the exit's choices of the
 loop's arms); 0 elsewhere. There is one copy of `schedule`, so an
 exiting thread is known in it by its
 role: `ex` is 193..203, or 207..382 with the local `role` 6 and
-`self` not the CPU's idle thread; `st` is 214..378 and `pst` 379..382
+`self` not the CPU's idle thread; `st` is 214..378 and `pst` 389..382
 with the same condition. `pub`, `a24` and `a25` are
 thread_life_inv.lean's formulas on loop.lean's pc,
-`Scheduler.Whole2.phi (phi p)`.
+`Scheduler.Whole3.phi (phi p)`.
 
 So the key reads the pc only through its classes (`pcc`), and the
 locals `role`, `self` and the CPU's id beside thread_life_inv.lean's
@@ -40,7 +40,7 @@ among the locals not written and the classes for the pc's.
 Checked on executions before it was proved of anything: `LL` read
 through `key2` holds after every step of 40 of threads/life2_sim.py's
 runs (98 exits, 92 frees, 85 records recycled), and fails with the
-role dropped from `ex` or with `pst` begun at 378.
+role dropped from `ex` or with `pst` begun at 388.
 
 What is proved here is the key and the frame; the step theorem of
 `L2` (PLAN.md, S4's grain (4)) is not. A note for it: at 38..42 the
@@ -60,7 +60,7 @@ variable {n : Nat}
 /-! ## The key -/
 
 /-- loop.lean's pc of this program's pc `p`. -/
-def lpc (p : Nat) : Nat := Scheduler.Whole2.phi (phi p)
+def lpc (p : Nat) : Nat := Scheduler.Whole3.phi (phi p)
 
 /-- thread_life.lean's pc inside thread_reap and the exit's push. -/
 def rp2 (p : Nat) : Nat :=
@@ -89,9 +89,9 @@ structure PcC where
 def pcc (p : Nat) : PcC :=
   { rp := rp2 p,
     ex0 := decide (193 ≤ p ∧ p ≤ 203),
-    exL := decide (207 ≤ p ∧ p ≤ 382),
-    stL := decide (214 ≤ p ∧ p ≤ 378),
-    pstL := decide (379 ≤ p ∧ p ≤ 382),
+    exL := decide (207 ≤ p ∧ p ≤ 392),
+    stL := decide (214 ≤ p ∧ p ≤ 388),
+    pstL := decide (389 ≤ p ∧ p ≤ 392),
     pub := decide ((91 ≤ lpc p ∧ lpc p ≤ 100) ∨ lpc p = 103 ∨ lpc p = 108 ∨ lpc p = 109),
     a24 := decide (lpc p = 24),
     a25 := decide (lpc p = 25) }
@@ -188,24 +188,24 @@ theorem allAt2_mem {f : Nat → Instr → Bool} {ps : List Nat} (h : allAt2 f ps
 
 /-- The pcs whose instruction is not neutral, by evaluation. -/
 def leftPcs : List Nat :=
-  (List.range 439).filter fun p => match progL[p]? with
+  (List.range 449).filter fun p => match progL[p]? with
     | some i => !neutral2 p i
     | none => true
 
 /-- The pcs the step theorem argues by name: thread_reap from its
 flag's exchange (22..37, 42, 69..78), the cache's link stores (51,
 105), the exit (189..200, 203) and the enrolment's branch (204, 206),
-the writes of `self` (1, 7, 384) and `role` (20), and of the
+the writes of `self` (1, 7, 394) and `role` (20), and of the
 scheduler's instructions those that write the state word, `st` or
 `t`, record the thread switched from, switch, branch into or out of
 an exiting thread's classes, or branch in sched_finish. -/
 def Xpcs2 : List Nat :=
   [1, 3, 7, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 42, 51, 69,
    70, 71, 72, 73, 74, 75, 76, 77, 78, 105, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198,
-   199, 200, 203, 204, 206, 208, 209, 212, 213, 223, 224, 225, 228, 259, 303, 346, 376, 377,
-   378, 382, 384, 392, 395, 424, 429]
+   199, 200, 203, 204, 206, 208, 209, 212, 213, 223, 224, 225, 228, 259, 308, 356, 386, 387,
+   388, 392, 394, 402, 405, 434, 439]
 
-def Npcs2 : List Nat := (List.range 439).filter (fun p => !Xpcs2.contains p)
+def Npcs2 : List Nat := (List.range 449).filter (fun p => !Xpcs2.contains p)
 
 set_option maxRecDepth 100000 in
 /-- The list is exactly what evaluation leaves: 68 pcs. -/
@@ -217,9 +217,9 @@ set_option maxRecDepth 100000 in
 theorem tblN2 : allAt2 neutral2 Npcs2 = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem coverN2 : ∀ p, p < 439 → p ∈ Npcs2 ∨ p ∈ Xpcs2 := by decide +kernel
+theorem coverN2 : ∀ p, p < 449 → p ∈ Npcs2 ∨ p ∈ Xpcs2 := by decide +kernel
 
-/-- **The frame of the key.** A CPU at any of the 371 pcs outside
+/-- **The frame of the key.** A CPU at any of the 381 pcs outside
 `Xpcs2` keeps the lifetime invariant. -/
 theorem neutral_pc2 {s : Sys n} {k : Fin n} {v : Nat} (hN : (s.cpu k).pc ∈ Npcs2)
     (h : L2 s) : L2 (step prog s k v) := by

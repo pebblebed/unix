@@ -2,12 +2,12 @@
 # The save deferred to the switch, on executions (PLAN.md, S4's grains
 # (7) and (8); HACKING.md, traps: check an invariant on executions
 # before proving it). The program is hal/fpu_defer.lean's progL, read
-# from the file: scheduler/whole2.lean's loop with the work at the
+# from the file: scheduler/whole3.lean's loop with the work at the
 # head of its body and the hook before its switch.
 #   - entry from ring 3 does not save: the registers stay live in the
 #     CPU across the system call;
 #   - `sync x`, the forced save (13..18, 25..30, 36..41 of `self`,
-#     239..244 of `cur`): if this CPU's owner is x and x's mark names
+#     249..244 of `cur`): if this CPU's owner is x and x's mark names
 #     this CPU, FXSAVE64 into x's area. The same two words as the lazy
 #     restore (`owner`, `fcpu`), no third;
 #   - the kernel's uses of the thread's own area, as hal/fpu.c has
@@ -30,11 +30,11 @@
 #     mark that another may plainly load in its window.
 # `mut` runs a wrong program, one forced save dropped or misplaced,
 # and checks only the theorem and the reads, which must fail:
-#   noswitch  the switch does not save (243 gone)
+#   noswitch  the switch does not save (253 gone)
 #   nocopy    the copy out does not save first (40 gone)
 #   late      the copy out's save after the mark's clear
 # Random interleavings of 1 to 4 CPUs, one now and then stalled. From
-# the repository root (about two minutes for the default 200 runs; a
+# the repository root (about two minutes for the default 210 runs; a
 # mutation stops at its third failure, within seconds):
 #   python3 arch/x86_64/hal/fpu_defer_sim.py [runs] [mut]
 import os, re, random, sys
@@ -76,12 +76,12 @@ def load_prog():
 
 PROG = load_prog()
 N = len(PROG)
-assert N == 302
-SWITCH, ENTRY = 245, 246
+assert N == 312
+SWITCH, ENTRY = 255, 256
 assert PROG[SWITCH] == ('.switch', ('.var', 'cur'), ('.var', 'next'))
 assert [x for x in PROG if x[0] == '.ctxinit'][0][2] == ENTRY
 assert PROG[7] == ('.load', 'self', ('Ref.at', 'current', ('.cpu',)))
-for b_, x in ((13, 'self'), (25, 'self'), (36, 'self'), (239, 'cur')):
+for b_, x in ((13, 'self'), (25, 'self'), (36, 'self'), (249, 'cur')):
     assert PROG[b_ + 4] == ('.store', ('Ref.at', 'area', ('.var', x)), ('.var', 'sr')), b_
 for b_ in (19, 31, 42):
     assert PROG[b_] == ('.store', ('Ref.at', 'fcpu', ('.var', 'self')), ('.lit', 0)), b_
@@ -92,7 +92,7 @@ MUT = sys.argv[2] if len(sys.argv) > 2 else ''
 if MUT not in ('', 'noswitch', 'nocopy', 'late'):
     raise SystemExit('unknown mutation ' + MUT)
 if MUT == 'noswitch':
-    PROG[243] = ('.label', 'mut')
+    PROG[253] = ('.label', 'mut')
 if MUT == 'nocopy':
     PROG[40] = ('.label', 'mut')
 if MUT == 'late':
@@ -172,9 +172,9 @@ def exec1(s, k, v):
 
 def L_(c, x): return c['l'].get(x, 0)
 def inwork(pc): return 7 <= pc <= 64
-def inhook(pc): return 239 <= pc <= 245
-def selfB(pc): return 3 <= pc <= 63 or 224 <= pc
-def csB(pc): return 224 <= pc <= 228 or pc == 231 or 233 <= pc <= 245
+def inhook(pc): return 249 <= pc <= 255
+def selfB(pc): return 3 <= pc <= 63 or 234 <= pc
+def csB(pc): return 234 <= pc <= 238 or pc == 241 or 243 <= pc <= 255
 def run(c):
     """The thread whose context this CPU runs (fpu_defer.lean's `runC`)."""
     if c['pc'] in (ENTRY, ENTRY + 1) and L_(c, 'fresh') == 1:
@@ -202,12 +202,12 @@ def check(s, n):
         if MUT:
             continue
         # CpuF
-        if pc in (14, 15, 26, 27, 37, 38, 240, 241): need(l('so') == G('owner', k), 'soLoc', k)
-        if pc in (15, 27, 38, 241): need(l('sf') == G('fcpu', S), 'sfLoc', k)
-        if pc in (16, 17, 28, 29, 39, 40, 242, 243):
+        if pc in (14, 15, 26, 27, 37, 38, 250, 251): need(l('so') == G('owner', k), 'soLoc', k)
+        if pc in (15, 27, 38, 251): need(l('sf') == G('fcpu', S), 'sfLoc', k)
+        if pc in (16, 17, 28, 29, 39, 40, 252, 253):
             need(G('owner', k) == S and G('fcpu', S) == k + 1, 'sv', k)
-        if pc in (17, 29, 40, 243): need(l('sr') == G('reg', k), 'srLoc', k)
-        if pc in (18, 19, 30, 31, 41, 42, 43, 244, 245): need(G('area', S) == G('val', S), 'syn', k)
+        if pc in (17, 29, 40, 253): need(l('sr') == G('reg', k), 'srLoc', k)
+        if pc in (18, 19, 30, 31, 41, 42, 43, 254, 255): need(G('area', S) == G('val', S), 'syn', k)
         if pc in (20, 21, 32, 33): need(G('fcpu', S) == 0, 'clr', k)
         if pc in (21, 33): need(G('area', S) == l('v'), 'a21', k)
         if pc in (49, 50): need(l('o') == G('owner', k), 'oLoc', k)
@@ -219,7 +219,7 @@ def check(s, n):
         if 55 <= pc <= 57: need(G('owner', k) == S, 'own', k)
         if pc == 56: need(l('a') == G('val', S), 'a56', k)
         if pc == 57: need(G('reg', k) == G('val', S), 'r57', k)
-        if pc == 247: need(l('fresh') == 1, 'f247', k)
+        if pc == 257: need(l('fresh') == 1, 'f257', k)
         # Sched
         if inwork(pc):
             need(l('me') == k, 'me', k)
@@ -292,11 +292,11 @@ def one_run(seed, n, steps):
         val0 = {t: gget(s['g'], ('val', t)) for t in range(NTHREADS + 2)}
         self0 = L_(c, 'self')
         if pc == SWITCH: COUNT['switch'] += 1
-        if pc == 239:
+        if pc == 249:
             t = L_(c, 'cur')
             if gget(s['g'], ('area', t)) != gget(s['g'], ('val', t)): COUNT['live'] += 1
         exec1(s, k, rng.randrange(1 << 16))
-        if pc == 243: COUNT['switchsave'] += 1
+        if pc == 253: COUNT['switchsave'] += 1
         if pc == 40: COUNT['copysave'] += 1
         if pc == 17: COUNT['resetsave'] += 1
         if pc == 52: COUNT['skip'] += 1
@@ -316,7 +316,7 @@ def one_run(seed, n, steps):
             raise Bad(f'seed {seed} n {n} step {i} (cpu {k} from pc {pc}): {e}')
 
 def main():
-    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 200
+    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 210
     bad = 0
     for seed in range(runs):
         n = 1 + seed % 4

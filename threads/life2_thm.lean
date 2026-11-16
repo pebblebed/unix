@@ -210,11 +210,11 @@ theorem enrolled_parked (hn : n ≤ NCPU) (h : Reach prog (init n) s) {τ : Nat}
 /-- **An exiting thread's CPU is armed**, from the loop's choice to
 the switch: it takes the block arm and it switches. -/
 theorem exit_armed (hn : n ≤ NCPU) (h : Reach prog (init n) s) (k : Fin n)
-    (hp : 207 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 382) (hr : (s.cpu k).l "role" = 6)
+    (hp : 207 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 392) (hr : (s.cpu k).l "role" = 6)
     (hs : (s.cpu k).l "self" ≠ (s.cpu k).id + 1) : armed s.g (s.cpu k) := by
   obtain ⟨-, hT, -⟩ := inv_reach hn h
   refine (hT.cpu k).arm ?_ ⟨by simpa [keyG, tL] using hr, by simpa [keyG, tL] using hs⟩
-  have hlt : (s.cpu k).pc < 439 := by omega
+  have hlt : (s.cpu k).pc < 449 := by omega
   show awOf (s.cpu k).pc ≠ 0
   unfold awOf
   repeat' split
@@ -322,13 +322,13 @@ theorem zombie_states (hn : n ≤ NCPU) (h : Reach prog (init n) s) (τ : Nat)
   obtain ⟨hw, hcase⟩ := hL.dead τ (by simpa [gR, readW] using hd)
   refine ⟨hw, ?_⟩
   rcases hcase with ⟨c, hc, hs⟩ | ⟨c, hc, hp, -⟩ | hst
-  · have hpc : 193 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 382 := by
+  · have hpc : 193 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 392 := by
       simp [key2, kpc2, pcc] at hc
       omega
     have hs' : (s.cpu c).l "self" = τ := by simpa [key2, readL] using hs
     have ho : own2 s.g (s.cpu c) τ := by
       refine Or.inl ?_
-      have hne : ¬ (((s.cpu c).pc = 383 ∨ (s.cpu c).pc = 384) ∧ (s.cpu c).l "fresh" = 1) := by
+      have hne : ¬ (((s.cpu c).pc = 393 ∨ (s.cpu c).pc = 394) ∧ (s.cpu c).l "fresh" = 1) := by
         omega
       simp only [run2, hne, ite_false]
       exact hs'
@@ -349,7 +349,7 @@ theorem exit_marks_running (hn : n ≤ NCPU) (h : Reach prog (init n) s) (k : Fi
   have hrp : rp2 (s.cpu k).pc = (s.cpu k).pc - 146 := rp2_push (by omega)
   have hx := (hL.priv k).xtSelf (by simp only [key2, kpc2, pcc, hrp]; omega)
   simp [key2, readL] at hx
-  have hne : ¬ (((s.cpu k).pc = 383 ∨ (s.cpu k).pc = 384) ∧ (s.cpu k).l "fresh" = 1) := by omega
+  have hne : ¬ (((s.cpu k).pc = 393 ∨ (s.cpu k).pc = 394) ∧ (s.cpu k).l "fresh" = 1) := by omega
   simp only [run2, hne, ite_false]
   exact hx
 

@@ -8069,8 +8069,9 @@ to 0c3b757: every wait's timeout a scheduling slice late.
 The commits: ff75381 (taken); 0108c8f (i), fac2d1f its PLAN lines;
 1a4ebf5 (ii); 0c3b757 (i) mended; 3a5cc30 the bound and (iii)'s
 simulator.
-(X12b, larger model; taken, 2026-11-15, checkpoint 1 landed and the
-kernel's drain NOT yet switched, see below; cut 2026-11-15, the
+(X12b, larger model; DONE 2026-11-16: the kernel's drain is in
+batches, its report last below, after the checkpoints'; taken
+2026-11-15; cut 2026-11-15, the
 owner's order "the rest of
 X12", X12a's "what is left" (5), first half) The pass's drain in
 batches: the scheduler's pass takes at most DRAIN_BATCH threads off
@@ -8276,7 +8277,158 @@ second, the differing line, of t_job, exactly:
 a report of the kernel's (boot/start.c's region_watch) printed into
 a user program's line on the console; this checkpoint adds proofs
 and no byte of the kernel.
-The commits: 12a67d7 (checkpoint 2), and checkpoint 3's below.
+The commits: checkpoints 2 and 3 were pushed with the switch, below.
+X12b, the switch, 2026-11-16: DONE. The kernel's wakelist_drain is
+the batched one.
+What changed in the kernel's behaviour. A pass of the scheduler
+takes at most DRAIN_BATCH = 16 threads off its wake list (proposed;
+scheduler/wakelist.h; the owner's to change), where it took the
+whole list. It takes the remainder its last pass left (the CCB's
+new word wake_rest) or, with none, the list; leaves what is over as
+the remainder; and when a remainder is left or was found it sends
+itself the reschedule interrupt (wakelist_rearm), which is latched
+through the masked pass and taken when the thread switched to
+unmasks, so the next pass follows at once and is not a tick away. A
+thread woken alone is runnable in the pass that takes it, as
+before. A thread woken in a storm is runnable within PASSES_MAX
+entries of its CPU, where it was one. scheduler/wakelist.c is
+emitted from scheduler/wakebatch.lean ("wakelist.c matches
+wakebatch.lean"); loop.c, fpu.c and every other emitted file are
+byte for byte what they were (their "matches" lines, 73 in all).
+What is proved (no sorry, no axiom, no warning). Of the batched
+wake list (scheduler/wakebatch.lean, _cap, _irq, _tso, _tso_irq):
+`chains_separate`, `waking_in_flight`, `rest_empty`,
+`drain_pops_head`, `pending_has_linker`, and under x86-TSO and with
+the stub's level `chains_separate_tso`, `drainer_alone`,
+`stub_never_drains`, `stub_ranked`. Of the loop with it
+(scheduler/whole3*.lean, loop_irq3, loop_ipi3, loop_tso3,
+root_live3, root_fair3: every module the whole-list drain's family
+had, by whole3_renum.py's map): `rel_reach` and the conservation
+theorems; `schedule_bounded`, SCHED_MAX n = DRAIN_BATCH * (41 + 53
+n) + 428 + 318 n, and `drain_bounded`, DRAIN_MAX n = DRAIN_BATCH *
+(41 + 53 n) + 11, THREADS_MAX in neither; `listed_sent` and
+`listed_enter_bounded` (a pass comes, the drain's own call a start
+of the clock); `unlisted_runnable` and `passes_bounded`
+(whole3_pass.lean: the liveness in passes, PASSES_MAX = ceil
+(THREADS_MAX / BATCH) + 1 + (THREADS_MAX - 1) / BATCH, of the
+program's batch of two). The programs built on the loop's are over
+it, in place: arch/x86_64/hal/fpu_loop, fpu_loop_tso, fpu_defer,
+_inv, _step, _thm, _tso, fpu_masked, fpu_life, fpu_life_tso and
+threads/life2 with its twenty modules, their listings printed again
+(279, 312 and 449 instructions), their statements unchanged but for
+the pcs; hal/intr_off_max.lean's PASS_MAX is the batched pass's
+(`pass`, `pass_eq`, `chain_bounded`), and intr_off_max_batch.lean is
+gone into it. Guarantees.lean and scheduler/Guarantees.lean cite
+the batched family; the row "Wake lists are drained" is restated
+(the two exchanges, `unlisted_runnable`, `passes_bounded`), and so
+is scheduler/INVARIANTS.md's guarantee of that name: "runnable
+within one scheduler entry" was true of the whole-list drain and is
+false of this one; "within PASSES_MAX entries, one when woken
+alone" is what holds.
+Refuted and restated, with the difference. (1) "A woken thread is
+runnable within one entry": false by design; restated as above.
+(2) `drained` (a thread leaves the drainer's chain only RUNNABLE):
+it may also leave with the chain's rest as the remainder
+(`drain_leaves`); the statement with nothing lost is
+`unlisted_runnable`, of the list, the remainder and the chain
+together. (3) loop_ipi2's `listed_sent` (a listed CPU's clock is
+running): false between the remainder's exchange and the drain's
+call; restated with "or the CPU is inside its drain". (4) The brief
+named need-resched or the list's own test for the later pass:
+neither brings one (schedule clears need-resched after its drain;
+the list is not looked at by a pass that found a remainder), so the
+pass asks by the reschedule interrupt, when a remainder is left or
+was found.
+What is trusted (arch/x86_64/INVARIANTS.md, "The wake list's drain
+in batches"): wakelist_rearm in scheduler/wakelist_prims.h
+(smp_send_resched(this_ccb()), read as loop_ipi3's `rearms`);
+ccb.wake_rest, a word of the CPU's block that only the emitted
+drain reads or writes; DRAIN_BATCH = 16 in wakelist.h against the
+model's symbol, the program's batch 2 its stand-in (the bounds in
+steps are stated in DRAIN_BATCH by `batch_le`; the count of passes
+is of the program's batch, and the kernel's with 16 is read). And
+boot/start.c's storm, test code, its own line.
+The figures, model steps at n = 4. INTR_OFF_MAX 4: 260 915 before
+the switch (the pass 259 745, a drain of THREADS_MAX threads);
+6 924 after (`intr_off_max_4`): the pass 5 754 (`pass_max_4`), the
+head 1 039, the tail 131. The largest term is the pass, and of it
+the drain's batch, DRAIN_BATCH * (41 + 53 n) = 4 048. (At checkpoint
+1, before X12c's landings lowered the head, the same definitions
+gave 309 183 and 55 192.) DRAIN_BATCH, the reason again with the
+head gone: a thread less in a batch is 253 steps off the bound,
+down to the pass's fixed 1 706; against it PASSES_MAX grows as the
+batch shrinks. Sixteen keeps the batch's share under the rest of
+the pass times three; the owner's to weigh.
+Measured on a boot (QEMU, four CPUs, three boots each of two
+kernels linked from one tree, the one with the whole-list
+wakelist.o for "before"; the storm's period 60 ticks then, 40 as
+landed). The sleeper: 48 of its 50 rounds (before) and 51 of 51
+(after) slept 50 to 55 ticks for 50 asked, 47 and 47 of them
+exactly 50; before had one of 70 and one of 77. A storm of
+wakes (boot/start.c, kthread_storm: 48 parked threads pushed onto
+cpu 0's list from another CPU while cpu 0 is masked, then the
+unmask): in 24 rounds of each kernel all 48 were pushed and all 48
+ran; the last ran a median 212 us after the unmask before and 254
+us after (the smallest 151 and 191; the largest, in a boot's first
+rounds under the init exercise, 282 348 and 29 893); cpu 0 took 1
+reschedule interrupt a storm before and 4 after: the storm's own,
+and the drain's three (two passes that left a remainder, one that
+found one and ran it out). So the batches cost three interrupts and
+some tens of microseconds for 48 threads, and nothing shows in the
+sleeper. The boot test has the case "storm" (the word on the
+command line starts the storm; the default boot has none) with the
+line "a storm of wakes mostly drained within a tick": most rounds
+all 48 pushed, all 48 run, the last within ten thousand microseconds
+of the unmask; a rate, and false of a drain that left its remainder
+for the tick. A case of its own because the storm is load: beside
+it, in 3 boots of 80 (2 of 46 with the batched drain, 1 of 32 with
+the whole-list one; none of 40 with no storm), init's exercise did
+not end within the boot test's wait. Not a lost wake: at the QEMU
+monitor init was in its loop of system calls, it and its seven
+children on one CPU and so eight times slower, the idle CPUs' steals
+that usually spread them not made. Why the storm's threads change
+that is not found; it is of the balance of the test boot, and the
+scheduler has no guarantee of balance to break
+(scheduler/INVARIANTS.md, "Stealing is atomic": BALANCE_MAX is not
+bound).
+X12a's kind, met twice. In the model: the rearm's test (checkpoint
+1). In the measurement, not the kernel: a storm test that made its
+48 threads at once emptied the boot's cache of thread units, and a
+creator that is not a thread panicked in one boot of six and in
+the gate's widened-switch case ("no thread for net"); the test now
+pushes a fresh unit on the cache for each thread before it makes
+one (HACKING.md). And the storm in the default boot slowed init's
+exercise past its wait in one boot of twenty-six, so it is a case
+of its own (above). Both failed a gate before they were mended; the
+gates are recorded below.
+What is left. (1) The whole-list drain's family is still in the
+tree and proves nothing of the kernel now: scheduler/whole2*.lean
+(24 modules), loop_irq2, loop_ipi2, loop_tso2, root_live2,
+root_fair2, wakelist_irq, _tso, _tso_irq, _cap, wakelist_gen and
+their simulators; wakelist.lean stays (the push is its, and
+whole_defs.lean's import). Deleting them is one commit that removes
+their lakefile roots and Makefile names; not made here, so that
+the switch could be read alone. (2) README.md's map and
+concurrency/INVARIANTS.md's "Wake list" paragraph ("drain-all";
+wakelist.lean and wakelist_tso.lean for wakebatch's) are not this
+grain's files and are stale by this switch. (3) The count of
+passes, the bound to a pass's entry and the pass's bound as one
+bound in steps from the wake. (4) The count of passes with the
+kernel's batch: a program with a batch of sixteen and seventeen
+threads to wake, or the proof made parametric in the batch. (5)
+DRAIN_BATCH's value, the owner's.
+The gate, on the switched tree as landed: make with no warning and
+73 "matches" lines, the boot test three times (the storm's case in
+each) and the differential test, PASS on a first run. Two gates
+before it failed, each by the storm test and not by the drain, and
+each was mended, not run again: (1) the boot test's first case,
+init=/bin/t_evict on the widened switch, `panic: thread_new: no
+thread for net (THREADS_MAX alive, or no unit)`; (2) the default
+boot of the second of three runs, init's exercise not ended in its
+wait (`serial: fpu state survives syscalls: FAIL` to `serial: init
+finishes: FAIL`, six lines).
+The commits: 74abdac (checkpoint 2), 6294a74 (checkpoint 3), and the
+switch's (COMMIT).
 (X12c, larger model; taken, 2026-11-15; done the same day; the same
 order, second half;
 after X12b, or beside it when a larger-model slot is free) The

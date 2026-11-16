@@ -16,7 +16,7 @@
 #     the two instructions that write it;
 #   - of fpu_loop_tso.lean's `stable`, the clauses about the five
 #     words: no CPU writes an area or a mark that another may plainly
-#     load before its store buffer drains (scheduler/loop_tso_sim.py
+#     load before its store buffer drains (scheduler/loop_tso3_sim.py
 #     checks the loop's own).
 # Counted, so the checks are known to have been tried: switches,
 # returns to ring 3 that skip the load, returns of a thread on a CPU
@@ -70,7 +70,7 @@ N = len(PROG)
 W0, WEND = 7, 37                      # the work: pcs W0 .. WEND - 1
 SWITCH = [i for i, x in enumerate(PROG) if x[0] == '.switch'][0]
 ENTRY = SWITCH + 1
-assert N == 269 and ENTRY == 213, (N, ENTRY)
+assert N == 279 and ENTRY == 223, (N, ENTRY)
 assert PROG[W0] == ('.load', 'self', ('Ref.at', 'current', ('.cpu',)))
 assert PROG[WEND][0] == '.choose' and PROG[WEND][1] == 'op'
 
@@ -160,8 +160,8 @@ def exec1(s, k, v):
 
 def L_(c, x): return c['l'].get(x, 0)
 def inwork(pc): return W0 <= pc < WEND
-def selfB(pc): return 3 <= pc <= 36 or 197 <= pc
-def csB(pc): return 197 <= pc <= 201 or pc == 204 or 206 <= pc <= 212
+def selfB(pc): return 3 <= pc <= 36 or 207 <= pc
+def csB(pc): return 207 <= pc <= 211 or pc == 214 or 216 <= pc <= 222
 def run(c):
     """The thread whose context this CPU runs (loop.lean's `run`)."""
     if c['pc'] in (ENTRY, ENTRY + 1) and L_(c, 'fresh') == 1:
@@ -282,7 +282,7 @@ def one_run(seed, n, steps):
             raise Bad(f'seed {seed} n {n} step {i} (cpu {k} from pc {pc}): {e}')
 
 def main():
-    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 200
+    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 210
     bad = 0
     for seed in range(runs):
         n = 1 + seed % 4

@@ -11,7 +11,7 @@ import arch.x86_64.hal.fpu_defer_step
 The FPU save deferred to the switch: the theorems, of every state
 hal/fpu_defer.lean's program reaches. They are hal/fpu.lean's
 specification (`user_registers`, `val_step`) with scheduler/
-whole2.lean's loop as the scheduler and with no save at the entry
+whole3.lean's loop as the scheduler and with no save at the entry
 from ring 3; hal/fpu_defer_inv.lean says what each is and how the
 invariant beneath them (`finv`, hal/fpu_defer_step.lean) is shaped.
 The thread is named by the CPU's control block (`current`), which
@@ -106,7 +106,7 @@ theorem read_is_state (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) 
 /-- **At the switch the outgoing thread is saved**: its area is its
 state, whether the hook saved it or found it saved. -/
 theorem switch_saved (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (k : Fin n)
-    (hp : (c.cpu k).pc = 245) :
+    (hp : (c.cpu k).pc = 255) :
     c.g "area" ((c.cpu k).l "cur") = c.g "val" ((c.cpu k).l "cur") := by
   obtain ⟨hS, hF⟩ := finv hn h
   rw [hS.hook k (by unfold inHook; omega)]
@@ -142,7 +142,7 @@ def valFree (p : Nat) : Bool :=
   | none => true
 
 set_option maxRecDepth 100000 in
-theorem val_tbl : ∀ p, p < 302 → (valFree p || p == 21 || p == 33 || p == 61) = true := by
+theorem val_tbl : ∀ p, p < 312 → (valFree p || p == 21 || p == 33 || p == 61) = true := by
   decide +kernel
 
 /-- **A thread's register file is its own.** A step changes `val[τ]`
@@ -157,7 +157,7 @@ theorem val_step_defer (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n)
     (step prog c k v).g "val" τ = c.g "val" τ ∨
       (((c.cpu k).pc = 21 ∨ (c.cpu k).pc = 33 ∨ (c.cpu k).pc = 61) ∧ c.g "current" k.val = τ) := by
   have hS := sched hn h
-  by_cases hlt : (c.cpu k).pc < 302
+  by_cases hlt : (c.cpu k).pc < 312
   · have ht := val_tbl _ hlt
     simp only [Bool.or_eq_true, beq_iff_eq] at ht
     have hand : ((c.cpu k).pc = 21 ∨ (c.cpu k).pc = 33 ∨ (c.cpu k).pc = 61) →

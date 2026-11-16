@@ -21,9 +21,14 @@ chosen it is recorded here, with how it was obtained.
                  model" below; O: owed, read off a model, no
                  theorem):
                    PASS_MAX n = SCHED_MAX n + FPU_SYNC_MAX, T
-                     (scheduler/whole2_live.lean, schedule_bounded;
+                     (scheduler/whole3_live.lean, schedule_bounded;
                      hal/fpu_masked.lean), SCHED_MAX n =
-                     THREADS_MAX * (40 + 53 n) + 419 + 318 n
+                     DRAIN_BATCH * (41 + 53 n) + 428 + 318 n: the
+                     pass's drain takes at most DRAIN_BATCH = 16
+                     threads off its wake list (proposed, X12b;
+                     scheduler/wakelist.h) and leaves the rest for
+                     the next pass; THREADS_MAX * (40 + 53 n) + 419
+                     + 318 n until then
                    heads: an interrupt, ENTRY_ASM_MAX (64, T:
                      hal/entry.lean) + DISPATCH_MAX (7, R) + max
                      STUB_MAX (XCALL_STUB_MAX n) (T) + IRQ_EXIT_MAX
@@ -36,7 +41,7 @@ chosen it is recorded here, with how it was obtained.
                      and blocks, preempt_enable, the handoff's
                      block), ENDS_MAX (13, T); make_runnable_here,
                      MAKE_RUNNABLE_MAX (10, T) + WORK n (T:
-                     scheduler/loop_irq2.lean) +
+                     scheduler/loop_irq3.lean) +
                      PREEMPT_ENABLE_MAX (13, T); a callout's
                      segment, CALLOUT_SEG_MAX n +
                      PREEMPT_ENABLE_MAX; sleep_ticks, that and
@@ -123,23 +128,25 @@ chosen it is recorded here, with how it was obtained.
                  kick_rounds; a timeout's kick to its return given
                  callout_cancel's synchrony, timeout_kick_rounds;
                  scheduler/INVARIANTS.md, "The kick's rounds").
-                 At n = 4 the expression is 260 915 model steps
-                 (THREADS_MAX = 1024): the head 1 039 (sleep_ticks
+                 At n = 4 the expression is 6 924 model steps: the
+                 head 1 039 (sleep_ticks
                  and a callout segment of 1 016: four tenures of
                  the callout lock, each at most 253, and the four
-                 steps to the ticket), the pass 259 745, the tail
-                 131. Before
+                 steps to the ticket), the pass 5 754 (sixteen
+                 trips of the drain at 253, and 1 706), the tail
+                 131 (intr_off_max_4, pass_max_4, head_max_4).
+                 Before X12b it was 260 915, the pass 259 745 of
+                 it, a drain of THREADS_MAX = 1024 threads. Before
                  X12c it was 309 183, the head 49 307 (each tenure
                  a walk of CALLOUTS_MAX callouts). Before X12a (i)
                  it was 16 339 591,
                  the head 16 079 715 of it: the callout lock's
                  wait behind kicks, n * KICK_ROUNDS_MAX * (n - 1) *
-                 SLEEPQ_TENURE_MAX n. The largest term is now the
-                 pass, THREADS_MAX * (40 + 53 n), the drain of a
-                 wake list, which is X12b's (the drain in batches).
-                 The callout's walks, the next largest until X12c,
-                 are gone from the expression: no callout term
-                 grows with CALLOUTS_MAX.
+                 SLEEPQ_TENURE_MAX n. The largest term is the
+                 pass, and of it the drain's batch, DRAIN_BATCH *
+                 (41 + 53 n): 4 048 at n = 4. No term grows with
+                 THREADS_MAX since X12b (the drain in batches) or
+                 with CALLOUTS_MAX since X12c.
   STUB_MAX       43 model steps of the stub's own CPU
                  (hal/stub_max.lean, stubs_bounded): the largest of
                  STUB_TICK_MAX = 43 (hal/timer_stub.lean; 46 until
@@ -154,7 +161,7 @@ chosen it is recorded here, with how it was obtained.
                  it; net_le_max: at most STUB_MAX, which stands;
                  no ring is read, so it grows with nothing),
                  STUB_SPURIOUS_MAX = 0 (spurious_stub.lean) and
-                 STUB_WAKE_MAX = 14 (scheduler/wakelist_irq.lean):
+                 STUB_WAKE_MAX = 14 (scheduler/wakebatch_irq.lean):
                  each stub, as one program with its callees' bodies,
                  from its first instruction to its return, whatever
                  the other CPUs do; none loops or waits. Not the
@@ -219,7 +226,7 @@ chosen it is recorded here, with how it was obtained.
                  (vm/kva_region_pool.lean). In the scheduler
                  loop's own program a tenure of the rq
                  lock, the spin's exit included, is at most CORE = 53
-                 (scheduler/whole2_live.lean)
+                 (scheduler/whole3_live.lean)
   NPRIO          4 (scheduler/runqueue.h); the proofs are parametric
   KVA_EXTENTS    11 = KVA_RUNS_MAX + 1 (vm/kva_region.h): the
                  region allocator's record pool, a record a free
@@ -274,11 +281,13 @@ chosen it is recorded here, with how it was obtained.
                  differential test meets both limits (user/
                  t_thread.c). Cost: the cap multiplies the masked
                  loops that run a trip a thread (PLAN.md, X11d):
-                 the pass's drain is TB n = 40 + 53 n awaited
-                 steps a thread (scheduler/whole2_live.lean), a
-                 quarter of a million model steps at the cap on
-                 four CPUs. A real-time configuration wants it
-                 smaller until the loops are batched (X12).
+                 the pass's drain was TB n = 40 + 53 n awaited
+                 steps a thread, a quarter of a million model
+                 steps at the cap on four CPUs, until X12b put it
+                 in batches (scheduler/whole3_live.lean: the cap
+                 is in no term of the pass now, and is in the
+                 count of passes a woken thread may wait,
+                 scheduler/whole3_pass.lean).
                  Enforced in thread_alloc (threads/thread_alloc.c,
                  emitted; thread_alloc_cap.lean, `live_capped`,
                  `threads_capped`).
@@ -297,12 +306,13 @@ chosen it is recorded here, with how it was obtained.
                  timer thread's steps from a pop to its clearing of
                  the running word, the function's call one of them
                  (time/callout_round.lean, `pop_bounded`)
-  S              unbound; at least SCHED_MAX n = THREADS_MAX * (40
-                 + 53 n) + 419 + 318 n model steps on n CPUs, the
-                 lock waits and the drain of at most THREADS_MAX
+  S              unbound; at least SCHED_MAX n = DRAIN_BATCH * (41
+                 + 53 n) + 428 + 318 n model steps on n CPUs, the
+                 lock waits and the drain of at most DRAIN_BATCH
                  threads inside it, counted in steps of the CPUs
-                 waited on (scheduler/whole2_live.lean,
-                 schedule_bounded; 899 + 954 n until 2026-11-15,
+                 waited on (scheduler/whole3_live.lean,
+                 schedule_bounded; THREADS_MAX * (40 + 53 n) + 419
+                 + 318 n until X12b; 899 + 954 n until 2026-11-15,
                  with the model's twelve threads for the cap)
   IPI_MAX        unbound
   T              10 ms (TICK_HZ = 100, hal/apic.h): the APIC timer's
@@ -313,7 +323,7 @@ chosen it is recorded here, with how it was obtained.
   TS             50 ms: the timeslice, SLICE_TICKS = 5 periods T
                  (scheduler/sched.h; scheduler/INVARIANTS.md,
                  "Timeslice"); the proofs take it as a parameter
-                 (scheduler/loop_irq2.lean, `tick TS`)
+                 (scheduler/loop_irq3.lean, `tick TS`)
   TIMER_SLOP     unbound (no one-shot source yet). The local APIC
                  timer's interrupt is delivered timely once raised
                  and unmasked, up to a limit that depends on the
@@ -459,7 +469,7 @@ is serializing, so that a stub would begin and end with it empty. It
 was never checked against the SDM and is retired, not confirmed: the
 TSO forms of the two protocols a stub takes part in,
 concurrency/xcall2_tso_irq.lean (read back from xcall_tso_irq.lean)
-and scheduler/wakelist_tso_irq.lean,
+and scheduler/wakebatch_tso_irq.lean,
 are proved of the shared buffer without it, and a machine that does
 drain there has only executions the model already has.) What the
 interrupt discipline assumed of an interrupt before is unchanged
@@ -475,7 +485,7 @@ buffer, in order, behind them. No further fact about the processor is
 assumed for this: it is the first sentence above applied to ctx.S's
 text. model/Switch.lean is the model with the save as a buffer entry
 (model/TSO.lean's switch writes the context table at once), and
-scheduler/loop_tso2.lean proves of the scheduler loop on it that no CPU
+scheduler/loop_tso3.lean proves of the scheduler loop on it that no CPU
 resumes a thread whose save is still in another CPU's buffer
 (`resume_saved`) and that a thread is visible as BLOCKED only once its
 save is in memory (`blocked_saved`). ctx_stack_init's stores to a fresh
@@ -2016,7 +2026,7 @@ establishes is taken as an axiom by everything that runs after it.
     and neither writes a word of the cache; so thread_alloc returns a
     zeroed record (every
     word 0 but ts, stack and tid: BLOCKED, on no queue, list or chain,
-    the initial state of thread.lean, wakelist.lean, runqueue2.lean
+    the initial state of thread.lean, wakebatch.lean, runqueue2.lean
     and turnstile.lean) that no other CPU can name until its creator
     publishes it; thread_may_block is true only of a thread that is
     not idle with preemption and interrupts on (there is no bad
@@ -2071,6 +2081,40 @@ establishes is taken as an axiom by everything that runs after it.
     was proved under is a theorem too (threads/thread_wakers_thm.lean,
     wakers_allowed), from the shape of each wake; what is trusted of
     the wakers is the next entry.
+  The wake list's drain in batches, around scheduler/wakelist.c
+    (generated from wakebatch.lean; PLAN.md, X12b). Trusted:
+    wakelist_rearm (scheduler/wakelist_prims.h) is the model's prim
+    of that name, smp_send_resched(this_ccb()), the reschedule
+    interrupt to this CPU: sent inside a pass, masked, so latched and
+    taken when the thread switched to unmasks, where its stub sets
+    need-resched and the return from interrupt enters the scheduler.
+    scheduler/loop_ipi3.lean's discipline reads the call as a start
+    of this CPU's clock (`rearms`), and that reading is this line.
+    ccb.wake_rest (scheduler/ccb.h) is the model's second word of
+    the heads' array for this CPU (wakebatch_gen.lean, `indexedE`):
+    a word of the CPU's own block that nothing but the emitted
+    wakelist_drain on that CPU reads or writes, THREAD_NONE at boot.
+    DRAIN_BATCH in scheduler/wakelist.h is the number
+    scheduler/wakebatch.lean's symbol of that name has (16); the
+    program's batch is 2 (whole3_live.lean, `batch_le`), so the
+    count of passes (whole3_pass.lean) is of the program's.
+  boot/start.c's storm (kthread_storm, kthread_stormer,
+    kthread_stormed, kthread_stormpin, storm_pay; PLAN.md,
+    X12b), started only by "storm" on the command line (the boot
+    test's case of that name; its load slows init's exercise), parks
+    STORM threads by schedule(SCHED_BLOCK) under a mask
+    and wakes them by sched_stub_wake from one thread pinned to
+    another CPU: a waker of threads that never exit, which touches a
+    thread only by that call. The storm's CPU waits masked for the
+    pushes, half a tick at most by the time-stamp counter: the
+    test's own masked stretch, in no bound. Before it makes a
+    thread it pushes a fresh unit on the thread cache
+    (thread_unit_new, thread_cache_push: threads/
+    thread_alloc_prims.h, the boot fill's two calls, from a
+    thread), so that its threads do not leave the cache empty for a
+    creator that is not a thread; a unit so pushed has never been
+    handed out, as the boot fill's have not. By reading; no model
+    has it.
   The wakers (threads/INVARIANTS.md, Relies, has all eight). Trusted,
     of the three that are not emitted and of the glue: sched_wake and
     sched_stub_wake (scheduler/sched.c) make thread_wake's
@@ -2538,10 +2582,10 @@ establishes is taken as an axiom by everything that runs after it.
     ctx_switch (scheduler/loop_gen.lean prints it as part of the
     switch; the text is fpu_defer.lean's hookCall).
     Proved of the scheduler's own program. hal/fpu_defer.lean:
-    scheduler/whole2.lean's loop with the real run queue, wake list
+    scheduler/whole3.lean's loop with the real run queue, wake list
     and drain, the floating-point code (the work) at the head of the
     loop's body and the forced save of cur before its one switch.
-    rel_reach: that program simulates whole2.lean's, the work and
+    rel_reach: that program simulates whole3.lean's, the work and
     the hook no step of it (the hook at the switch's pc), so the
     loop's theorems hold beneath it and no pc of the loop or of the
     families proved over it moved to put the save there. Sched,
@@ -2568,7 +2612,7 @@ establishes is taken as an axiom by everything that runs after it.
     thread's own ring-3 write or its own whole write of its area in
     the kernel (val_step_defer: hal/fpu.lean's val_step). Under
     x86-TSO hal/fpu_defer_tso.lean (model/Switch.lean, as
-    scheduler/loop_tso2.lean): the drained view of every state is
+    scheduler/loop_tso3.lean): the drained view of every state is
     SC-reachable (fpu_defer_tso); in memory itself the area of a
     thread that memory shows not RUNNING is its state
     (off_cpu_saved_tso), though the hook's save is a plain store

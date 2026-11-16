@@ -85,7 +85,7 @@ variable {n : Nat}
 /-- The pcs at which no clause speaks of the CPU. -/
 def quiet (pc : Nat) : Prop :=
   pc ≤ 13 ∨ (22 ≤ pc ∧ pc ≤ 25) ∨ (34 ≤ pc ∧ pc ≤ 36) ∨ (45 ≤ pc ∧ pc ≤ 48) ∨
-    (64 ≤ pc ∧ pc ≤ 239) ∨ pc = 246 ∨ 248 ≤ pc
+    (64 ≤ pc ∧ pc ≤ 249) ∨ pc = 256 ∨ 258 ≤ pc
 /-- Between a whole write of the area and the ghost's. -/
 def bdirty (pc : Nat) : Prop := pc = 21 ∨ pc = 33
 /-- Where a CPU that holds a thread does not have its state in its
@@ -94,19 +94,19 @@ ghost's. -/
 def vdirty (pc : Nat) : Prop := pc = 55 ∨ pc = 56 ∨ pc = 61
 
 /-- The per-CPU clauses. A `sync` is six instructions from 13, 25, 36
-(of `self`) and 239 (of `cur`, which is `self` there). -/
+(of `self`) and 249 (of `cur`, which is `self` there). -/
 structure CpuF (g : Store) (c : Cpu) : Prop where
   soLoc : ((14 ≤ c.pc ∧ c.pc ≤ 15) ∨ (26 ≤ c.pc ∧ c.pc ≤ 27) ∨ (37 ≤ c.pc ∧ c.pc ≤ 38) ∨
-    (240 ≤ c.pc ∧ c.pc ≤ 241)) → c.l "so" = g "owner" c.id
-  sfLoc : (c.pc = 15 ∨ c.pc = 27 ∨ c.pc = 38 ∨ c.pc = 241) → c.l "sf" = g "fcpu" (c.l "self")
+    (250 ≤ c.pc ∧ c.pc ≤ 251)) → c.l "so" = g "owner" c.id
+  sfLoc : (c.pc = 15 ∨ c.pc = 27 ∨ c.pc = 38 ∨ c.pc = 251) → c.l "sf" = g "fcpu" (c.l "self")
   /-- The test passed: this CPU holds the thread. -/
   sv : ((16 ≤ c.pc ∧ c.pc ≤ 17) ∨ (28 ≤ c.pc ∧ c.pc ≤ 29) ∨ (39 ≤ c.pc ∧ c.pc ≤ 40) ∨
-    (242 ≤ c.pc ∧ c.pc ≤ 243)) → g "owner" c.id = c.l "self" ∧ g "fcpu" (c.l "self") = c.id + 1
-  srLoc : (c.pc = 17 ∨ c.pc = 29 ∨ c.pc = 40 ∨ c.pc = 243) → c.l "sr" = g "reg" c.id
+    (252 ≤ c.pc ∧ c.pc ≤ 253)) → g "owner" c.id = c.l "self" ∧ g "fcpu" (c.l "self") = c.id + 1
+  srLoc : (c.pc = 17 ∨ c.pc = 29 ∨ c.pc = 40 ∨ c.pc = 253) → c.l "sr" = g "reg" c.id
   /-- After `sync`: the area is the state, to the mark's clear, the
   read, the switch. -/
   syn : ((18 ≤ c.pc ∧ c.pc ≤ 19) ∨ (30 ≤ c.pc ∧ c.pc ≤ 31) ∨ (41 ≤ c.pc ∧ c.pc ≤ 43) ∨
-    (244 ≤ c.pc ∧ c.pc ≤ 245)) → g "area" (c.l "self") = g "val" (c.l "self")
+    (254 ≤ c.pc ∧ c.pc ≤ 255)) → g "area" (c.l "self") = g "val" (c.l "self")
   clr : ((20 ≤ c.pc ∧ c.pc ≤ 21) ∨ (32 ≤ c.pc ∧ c.pc ≤ 33)) → g "fcpu" (c.l "self") = 0
   a21 : (c.pc = 21 ∨ c.pc = 33) → g "area" (c.l "self") = c.l "v"
   /-- What the read copies out is the thread's state. -/
@@ -126,7 +126,7 @@ structure CpuF (g : Store) (c : Cpu) : Prop where
   a56 : c.pc = 56 → c.l "a" = g "val" (c.l "self")
   r57 : c.pc = 57 → g "reg" c.id = g "val" (c.l "self")
   /-- A fresh context about to name itself. -/
-  f247 : c.pc = 247 → c.l "fresh" = 1
+  f257 : c.pc = 257 → c.l "fresh" = 1
 
 structure FInv (s : Sys n) : Prop where
   cpu : ∀ k, CpuF s.g (s.cpu k)
@@ -140,11 +140,11 @@ structure FInv (s : Sys n) : Prop where
     s.g "reg" k.val = s.g "val" τ ∨ (vdirty (s.cpu k).pc ∧ runC (s.cpu k) = τ)
   /-- A saved context resumes after the switch (or is the unused
   initial one). -/
-  ctx : ∀ τ, (s.ctx τ).pc = 246 ∨ (s.ctx τ).pc = 0
+  ctx : ∀ τ, (s.ctx τ).pc = 256 ∨ (s.ctx τ).pc = 0
 
 theorem CpuF.congr {g g' : Store} {c : Cpu} (h : CpuF g c)
     (hr : g' "reg" c.id = g "reg" c.id) (ho : g' "owner" c.id = g "owner" c.id)
-    (hs : ((14 ≤ c.pc ∧ c.pc ≤ 63) ∨ (240 ≤ c.pc ∧ c.pc ≤ 245)) → ∀ w,
+    (hs : ((14 ≤ c.pc ∧ c.pc ≤ 63) ∨ (250 ≤ c.pc ∧ c.pc ≤ 255)) → ∀ w,
       (w = "val" ∨ w = "area" ∨ w = "fcpu") → g' w (c.l "self") = g w (c.l "self")) :
     CpuF g' c where
   soLoc := fun hp => by rw [ho]; exact h.soLoc hp
@@ -169,7 +169,7 @@ theorem CpuF.congr {g g' : Store} {c : Cpu} (h : CpuF g c)
   own := fun hp => by rw [ho]; exact h.own hp
   a56 := fun hp => by rw [hs (by omega) "val" (Or.inl rfl)]; exact h.a56 hp
   r57 := fun hp => by rw [hr, hs (by omega) "val" (Or.inl rfl)]; exact h.r57 hp
-  f247 := h.f247
+  f257 := h.f257
 
 theorem CpuF.quiet {g : Store} {c : Cpu} (hq : quiet c.pc) : CpuF g c := by
   unfold FpuDefer.quiet at hq
@@ -233,7 +233,7 @@ theorem FInv.quiet {s s' : Sys n} (hF : FInv s) (k : Fin n)
     (ho : ∀ j, j ≠ k → s'.cpu j = s.cpu j)
     (hq : quiet (s.cpu k).pc) (hq' : quiet (s'.cpu k).pc)
     (hrun : 4 ≤ (s.cpu k).pc → 4 ≤ (s'.cpu k).pc ∧ runC (s'.cpu k) = runC (s.cpu k))
-    (hctx : ∀ τ, (s'.ctx τ).pc = 246 ∨ (s'.ctx τ).pc = 0) : FInv s' where
+    (hctx : ∀ τ, (s'.ctx τ).pc = 256 ∨ (s'.ctx τ).pc = 0) : FInv s' where
   cpu := fun j => by
     by_cases hjk : j = k
     · subst hjk; exact CpuF.quiet hq'
@@ -404,23 +404,23 @@ def genOK (p : Nat) : Bool :=
   match progL[p]? with
   | some ins =>
     decide (p ≤ 13 ∨ (22 ≤ p ∧ p ≤ 25) ∨ (34 ≤ p ∧ p ≤ 36) ∨ (45 ≤ p ∧ p ≤ 48) ∨
-      (64 ≤ p ∧ p ≤ 239) ∨ p = 246 ∨ 248 ≤ p) &&
+      (64 ≤ p ∧ p ≤ 249) ∨ p = 256 ∨ 258 ≤ p) &&
     (match ins.wref? with | some r => !fiveW r.name | none => true) &&
     (ins.nextPcs p).all (fun q => decide (q ≤ 13 ∨ (22 ≤ q ∧ q ≤ 25) ∨ (34 ≤ q ∧ q ≤ 36) ∨
-      (45 ≤ q ∧ q ≤ 48) ∨ (64 ≤ q ∧ q ≤ 239) ∨ q = 246 ∨ 248 ≤ q)) &&
+      (45 ≤ q ∧ q ≤ 48) ∨ (64 ≤ q ∧ q ≤ 249) ∨ q = 256 ∨ 258 ≤ q)) &&
     (match ins with | .switch .. => false | .ctxinit .. => false | _ => true) &&
     (decide (p < 4) ||
-      (ins.def? != some "self" && decide (p ≠ 246) &&
-        (ins.nextPcs p).all (fun q => decide (q ≠ 246 ∧ 4 ≤ q))))
+      (ins.def? != some "self" && decide (p ≠ 256) &&
+        (ins.nextPcs p).all (fun q => decide (q ≠ 256 ∧ 4 ≤ q))))
   | none => false
 
 set_option maxRecDepth 100000 in
 /-- Every instruction is one of those, but the read of `current`, the
 work's and the hook's that a clause names, the prepared context, the
 switch and a context's first two. -/
-theorem gen_tbl : ∀ p, p < 302 →
+theorem gen_tbl : ∀ p, p < 312 →
     (genOK p || decide (p = 7 ∨ (13 ≤ p ∧ p ≤ 21) ∨ (25 ≤ p ∧ p ≤ 33) ∨ (36 ≤ p ∧ p ≤ 44) ∨
-      (48 ≤ p ∧ p ≤ 63) ∨ (239 ≤ p ∧ p ≤ 244) ∨ p = 246 ∨ p = 247) || p == 85 || p == 245)
+      (48 ≤ p ∧ p ≤ 63) ∨ (249 ≤ p ∧ p ≤ 254) ∨ p = 256 ∨ p = 257) || p == 85 || p == 255)
       = true := by
   decide +kernel
 
@@ -469,16 +469,16 @@ theorem step_gen {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
 its state; the saved context resumes after the switch, and the
 resumed one does. -/
 theorem step_sw {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
-    (hp : (c.cpu k).pc = 245) : FInv (step prog c k v) := by
+    (hp : (c.cpu k).pc = 255) : FInv (step prog c k v) := by
   have hins : prog[(c.cpu k).pc]? = some (.switch (.var "cur") (.var "next")) := by
     rw [hp, prog_eq]; rfl
   have hsyn := (hF.cpu k).syn (Or.inr (Or.inr (Or.inr ⟨by omega, by omega⟩)))
   have hrc : runC (c.cpu k) = (c.cpu k).l "self" := runC_self (by omega)
-  have hctx : ∀ τ, (upd c.ctx ((c.cpu k).l "cur") ⟨(c.cpu k).pc + 1, (c.cpu k).l⟩ τ).pc = 246 ∨
+  have hctx : ∀ τ, (upd c.ctx ((c.cpu k).l "cur") ⟨(c.cpu k).pc + 1, (c.cpu k).l⟩ τ).pc = 256 ∨
       (upd c.ctx ((c.cpu k).l "cur") ⟨(c.cpu k).pc + 1, (c.cpu k).l⟩ τ).pc = 0 := by
     intro τ
     by_cases e : τ = (c.cpu k).l "cur"
-    · subst e; rw [upd_same]; left; show (c.cpu k).pc + 1 = 246; omega
+    · subst e; rw [upd_same]; left; show (c.cpu k).pc + 1 = 256; omega
     · rw [upd_ne _ _ _ _ e]; exact hF.ctx τ
   have hland : FpuDefer.quiet (Model.Switch.swTo c.ctx (c.cpu k) (.var "cur") (.var "next")).pc := by
     show FpuDefer.quiet (upd c.ctx ((c.cpu k).l "cur") ⟨(c.cpu k).pc + 1, (c.cpu k).l⟩
@@ -509,7 +509,7 @@ theorem step_sw {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
 /-- The prepared context begins after the switch. -/
 theorem step_ci {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
     (hp : (c.cpu k).pc = 85) : FInv (step prog c k v) := by
-  have hins : prog[(c.cpu k).pc]? = some (.ctxinit (.var "t") 246) := by
+  have hins : prog[(c.cpu k).pc]? = some (.ctxinit (.var "t") 256) := by
     rw [hp, prog_eq]; rfl
   rw [Model.Switch.step_ctxinit c k v hins]
   refine hF.quiet k (fun _ _ _ => rfl) (fun j hjk => upd_ne _ _ _ _ hjk)
@@ -521,11 +521,11 @@ theorem step_ci {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
       runC (upd c.cpu k { c.cpu k with pc := (c.cpu k).pc + 1 } k) = runC (c.cpu k)
     rw [upd_same]
     refine ⟨by show 4 ≤ (c.cpu k).pc + 1; omega, ?_⟩
-    rw [runC_self (by show (c.cpu k).pc + 1 ≠ 246 ∧ (c.cpu k).pc + 1 ≠ 247; omega),
+    rw [runC_self (by show (c.cpu k).pc + 1 ≠ 256 ∧ (c.cpu k).pc + 1 ≠ 257; omega),
       runC_self (by omega)]
   · intro τ
-    show (upd c.ctx ((c.cpu k).l "t") ⟨246, (c.cpu k).l⟩ τ).pc = 246 ∨
-      (upd c.ctx ((c.cpu k).l "t") ⟨246, (c.cpu k).l⟩ τ).pc = 0
+    show (upd c.ctx ((c.cpu k).l "t") ⟨256, (c.cpu k).l⟩ τ).pc = 256 ∨
+      (upd c.ctx ((c.cpu k).l "t") ⟨256, (c.cpu k).l⟩ τ).pc = 0
     by_cases e : τ = (c.cpu k).l "t"
     · subst e; rw [upd_same]; exact Or.inl rfl
     · rw [upd_ne _ _ _ _ e]; exact hF.ctx τ

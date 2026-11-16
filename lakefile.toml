@@ -119,7 +119,6 @@ roots = [
   "arch.x86_64.hal.stub_max",
   "arch.x86_64.hal.masked_ends",
   "arch.x86_64.hal.intr_off_max",
-  "arch.x86_64.hal.intr_off_max_batch",
 ]
 
 [[lean_exe]]

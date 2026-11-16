@@ -10,7 +10,7 @@ program: `L2_step`, of every step, given of the state it leaves the
 scheduler's facts (threads/life2_sched.lean) and the token (threads/
 life2_tok.lean). No discipline is assumed of the step: where threads/
 thread_life_step.lean's `L_step` takes `Allowed`, the cases take the
-token. Of the 439 instructions 371 are threads/life2_inv.lean's
+token. Of the 449 instructions 381 are threads/life2_inv.lean's
 frame (`neutral_pc2`); the other 68 are a theorem each (threads/
 life2_step_w1.lean, threads/life2_step_w2.lean).
 -/
@@ -24,7 +24,7 @@ variable {n : Nat} {s : Sys n} {k : Fin n} {v : Nat}
 
 /-- **The lifetime invariant is kept by every step.** -/
 theorem L2_step (hF : Sch2 s) (hT : T s) (h : L2 s) : L2 (step prog s k v) := by
-  by_cases hlt : (s.cpu k).pc < 439
+  by_cases hlt : (s.cpu k).pc < 449
   · rcases coverN2 _ hlt with hN | hX
     · exact neutral_pc2 hN h
     simp only [Xpcs2, List.mem_cons, List.mem_nil_iff, or_false] at hX
@@ -90,17 +90,17 @@ theorem L2_step (hF : Sch2 s) (hT : T s) (h : L2 s) : L2 (step prog s k v) := by
     · exact s225 h hp
     · exact s228 h hp
     · exact s259 hF h hp
-    · exact s303 hF h hp
-    · exact s346 h hp
-    · exact s376 hT h hp
-    · exact s377 hF h hp
-    · exact s378 hF h hp
-    · exact s382 hF h hp
-    · exact s384 h hp
+    · exact s308 hF h hp
+    · exact s356 h hp
+    · exact s386 hT h hp
+    · exact s387 hF h hp
+    · exact s388 hF h hp
     · exact s392 hF h hp
-    · exact s395 hF h hp
-    · exact s424 hF h hp
-    · exact s429 hF h hp
+    · exact s394 h hp
+    · exact s402 hF h hp
+    · exact s405 hF h hp
+    · exact s434 hF h hp
+    · exact s439 hF h hp
   · have hnone : prog[(s.cpu k).pc]? = none := prog_none (by omega)
     rw [step_none hnone]; exact h
 
@@ -119,6 +119,6 @@ theorem L2_init : L2 (init n) := by
     · intro c hc; simp [Threads.Life.preK, key2, kpc2, pcc, rp2, init] at hc
     · intro c hc; simp [Threads.Life.detK, key2, kpc2, pcc, rp2, init] at hc
   · intro τ hτ; simp at hτ
-  · intro c; simp [key2, kpc2, pcc, lpc, phi, Scheduler.Whole2.phi, init]
+  · intro c; simp [key2, kpc2, pcc, lpc, phi, Scheduler.Whole3.phi, init]
 
 end Threads.Life2

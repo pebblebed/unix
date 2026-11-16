@@ -415,6 +415,23 @@ expect serial "no panic, exception or halt" no_fault
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 
+echo "case: storm (a storm of wakes onto one CPU's wake list)"
+# PLAN.md, X12b: with "storm" on the command line each round 48
+# parked threads are pushed onto cpu 0's wake list while it is masked,
+# and its drain takes them a batch a pass (DRAIN_BATCH, scheduler/
+# wakelist.h), the drain's own reschedule interrupt between passes.
+# Most rounds, not one: all 48 pushed before the unmask, all 48 ran,
+# and the last within a tick of the unmask (under ten thousand
+# microseconds). A case of its own: the storm's threads slow init's
+# exercise, which this case does not wait for.
+fail=0
+boot "storm" "^storm: round 6" || fail=1
+expect serial "banner"           grep -q "$banner" "$serial"
+expect serial "a storm of wakes mostly drained within a tick" sh -c "[ \$(grep -c '^storm: round' '$serial') -ge 2 ] && [ \$((2 * \$(grep -c '^storm: round [0-9]*, 48 of 48 wakes pushed onto cpu [0-3] masked [0-9]* us, 48 ran, the last [0-9]\{1,4\} us after the unmask' '$serial'))) -ge \$(grep -c '^storm: round' '$serial') ]"
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+
 echo "case: selftest=div0"
 fail=0
 boot "selftest=div0" || fail=1

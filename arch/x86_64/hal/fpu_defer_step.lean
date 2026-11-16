@@ -545,24 +545,24 @@ theorem step_w5 {c : Sys n} (hS : Sched c) (hF : FInv c) (k : Fin n) (v : Nat)
 
 /-! ## The hook -/
 
-/-- 239 to 244: `sync cur`, and `cur` is the thread the CPU runs. -/
+/-- 249 to 254: `sync cur`, and `cur` is the thread the CPU runs. -/
 theorem step_hook {c : Sys n} (hS : Sched c) (hF : FInv c) (k : Fin n) (v : Nat)
-    (hh : 239 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 244) : FInv (step prog c k v) := by
+    (hh : 249 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 254) : FInv (step prog c k v) := by
   have h4 : 4 ≤ (c.cpu k).pc := by omega
   have hrc : runC (c.cpu k) = (c.cpu k).l "self" := runC_self (by omega)
   have hcur := hS.hook k (by unfold inHook; omega)
   f_pre
-  pc_cases (c.cpu k).pc : 239 .. 245 with hp
+  pc_cases (c.cpu k).pc : 249 .. 255 with hp
   · omega
-  · sync_so hp                                                -- 239
-  · have hso := hc.soLoc (by omega)                           -- 240 the mark of `cur`
+  · sync_so hp                                                -- 249
+  · have hso := hc.soLoc (by omega)                           -- 250 the mark of `cur`
     step_simp hp prog_eq with [progL]
     f_loc
     constructor
     cf_vac
     · intro _; simpa [upd_apply] using hso
     · intro _; simp [upd_apply, hcur]
-  · have hso := hc.soLoc (by omega)                           -- 241 the test
+  · have hso := hc.soLoc (by omega)                           -- 251 the test
     have hsf := hc.sfLoc (by omega)
     by_cases hcnd : (c.cpu k).l "so" = (c.cpu k).l "cur" ∧ (c.cpu k).l "sf" = (c.cpu k).id + 1
     · have hcb : ((c.cpu k).l "so" == (c.cpu k).l "cur" &&
@@ -584,18 +584,18 @@ theorem step_hook {c : Sys n} (hS : Sched c) (hF : FInv c) (k : Fin n) (v : Nat)
         · exact h
         · exact absurd ⟨by rw [hso, hid, hcur]; exact h1, by rw [hsf, hid]; exact h2⟩ hcnd
         · exact absurd h (by unfold bdirty; omega)
-  · sync_sr hp                                                -- 242
-  · sync_save_pre                                             -- 243 the outgoing thread saved
+  · sync_sr hp                                                -- 252
+  · sync_save_pre                                             -- 253 the outgoing thread saved
     step_simp hp prog_eq with [progL]
     simp only [hcur]
     sync_save_fin
-  · sync_jmp hp                                               -- 244
+  · sync_jmp hp                                               -- 254
   · omega
 
 /-! ## The rest: the read of `current`, a context's first two -/
 
 theorem step_misc {c : Sys n} (hS : Sched c) (hF : FInv c) (k : Fin n) (v : Nat)
-    (hh : (c.cpu k).pc = 7 ∨ (c.cpu k).pc = 246 ∨ (c.cpu k).pc = 247) :
+    (hh : (c.cpu k).pc = 7 ∨ (c.cpu k).pc = 256 ∨ (c.cpu k).pc = 257) :
     FInv (step prog c k v) := by
   have hid := hS.ids k
   have hc := hF.cpu k
@@ -608,7 +608,7 @@ theorem step_misc {c : Sys n} (hS : Sched c) (hF : FInv c) (k : Fin n) (v : Nat)
     f_loc
     constructor
     cf_vac
-  · by_cases hf : (c.cpu k).l "fresh" = 1                     -- 246 a fresh context, or not
+  · by_cases hf : (c.cpu k).l "fresh" = 1                     -- 256 a fresh context, or not
     · step_simp hp prog_eq with [progL]
       simp only [hf, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false]
       refine hF.local k _ _ (fun _ _ _ => rfl) ?_ (fun _ => ⟨by simp, by simp [runC, hp, hf]⟩)
@@ -621,7 +621,7 @@ theorem step_misc {c : Sys n} (hS : Sched c) (hF : FInv c) (k : Fin n) (v : Nat)
         (fun h => absurd h (by unfold bdirty; omega)) (fun h => absurd h (by unfold vdirty; omega))
       constructor
       cf_vac
-  · have hf := hc.f247 hp                                     -- 247 it names itself
+  · have hf := hc.f257 hp                                     -- 257 it names itself
     step_simp hp prog_eq with [progL]
     refine hF.local k _ _ (fun _ _ _ => rfl) ?_
       (fun _ => ⟨by simp, by simp [runC, hp, hf, upd_apply]⟩)
@@ -634,7 +634,7 @@ theorem step_misc {c : Sys n} (hS : Sched c) (hF : FInv c) (k : Fin n) (v : Nat)
 /-- The invariant is kept by every step, given what the loop gives. -/
 theorem FInv_step {c : Sys n} (hS : Sched c) (hF : FInv c) (k : Fin n) (v : Nat) :
     FInv (step prog c k v) := by
-  by_cases hlt : (c.cpu k).pc < 302
+  by_cases hlt : (c.cpu k).pc < 312
   · have htbl := gen_tbl _ hlt
     simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at htbl
     rcases htbl with ((hgen | hhand) | hp) | hp

@@ -4,7 +4,7 @@ import arch.x86_64.hal.resched_stub
 import arch.x86_64.hal.serial_stub
 import arch.x86_64.hal.keyboard_stub
 import arch.x86_64.hal.spurious_stub
-import scheduler.wakelist_irq
+import scheduler.wakebatch_irq
 
 /-!
 # arch/x86_64/hal/stub_max.lean
@@ -15,7 +15,7 @@ X11a). It is the largest of the stubs' constants and the wake
 list's: `STUB_TICK_MAX` (timer_stub.lean), `STUB_RESCHED_MAX`
 (resched_stub.lean), `STUB_SERIAL_MAX` (serial_stub.lean),
 `STUB_KBD_MAX` (keyboard_stub.lean), `STUB_SPURIOUS_MAX`
-(spurious_stub.lean) and scheduler/wakelist_irq.lean's
+(spurious_stub.lean) and scheduler/wakebatch_irq.lean's
 `STUB_WAKE_MAX`, its test's wake path. Each is at most it
 (`*_le_max`), and each stub ends within it (`stubs_bounded`).
 
@@ -35,14 +35,14 @@ open Model
 def STUB_MAX : Nat :=
   max Timer.STUB_TICK_MAX (max Resched.STUB_RESCHED_MAX (max Serial.STUB_SERIAL_MAX
     (max Keyboard.STUB_KBD_MAX (max Spurious.STUB_SPURIOUS_MAX
-      Scheduler.WakeList.STUB_WAKE_MAX))))
+      Scheduler.WakeBatch.STUB_WAKE_MAX))))
 
 theorem tick_le_max : Timer.STUB_TICK_MAX ≤ STUB_MAX := by decide
 theorem resched_le_max : Resched.STUB_RESCHED_MAX ≤ STUB_MAX := by decide
 theorem serial_le_max : Serial.STUB_SERIAL_MAX ≤ STUB_MAX := by decide
 theorem kbd_le_max : Keyboard.STUB_KBD_MAX ≤ STUB_MAX := by decide
 theorem spurious_le_max : Spurious.STUB_SPURIOUS_MAX ≤ STUB_MAX := by decide
-theorem wake_le_max : Scheduler.WakeList.STUB_WAKE_MAX ≤ STUB_MAX := by decide
+theorem wake_le_max : Scheduler.WakeBatch.STUB_WAKE_MAX ≤ STUB_MAX := by decide
 
 /-- The largest is the timer's. -/
 theorem max_is_tick : STUB_MAX = Timer.STUB_TICK_MAX := by decide

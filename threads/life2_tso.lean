@@ -89,7 +89,7 @@ set_option maxRecDepth 2000
 
 namespace Threads.Life2.P2
 open Model Model.Switch
-open Scheduler.Whole2 (isSw isSw_false)
+open Scheduler.Whole3 (isSw isSw_false)
 open Threads (BLOCKED RUNNING RUNNABLE WAKING)
 open Scheduler.Loop (NCPU isWorker)
 open Threads.Life (LL Lists holdK gR readW readL)
@@ -312,15 +312,15 @@ theorem text (pc : Nat) (ins : Instr) (hins : prog[pc]? = some ins) :
 
 set_option maxRecDepth 100000 in
 /-- Where the flag is held, by the lifetime invariant's key. -/
-theorem hold_tbl : ∀ p, p < 439 →
+theorem hold_tbl : ∀ p, p < 449 →
     ((27 ≤ p ∧ p ≤ 77) → 14 ≤ rp2 p ∧ rp2 p ≤ 34) ∧
     (¬ (23 ≤ p ∧ p ≤ 77) → ¬ (rp2 p = 10 ∨ rp2 p = 11 ∨ (14 ≤ rp2 p ∧ rp2 p ≤ 34))) := by
   decide +kernel
 
-theorem held_pc {c : Cpu} (hlt : c.pc < 439) (h : 27 ≤ c.pc ∧ c.pc ≤ 77) : holdK (key2 c) :=
+theorem held_pc {c : Cpu} (hlt : c.pc < 449) (h : 27 ≤ c.pc ∧ c.pc ≤ 77) : holdK (key2 c) :=
   Or.inr (by simpa [key2, kpc2, pcc] using (hold_tbl _ hlt).1 h)
 
-theorem held_zone {c : Cpu} (hlt : c.pc < 439) (h : holdK (key2 c)) : 23 ≤ c.pc ∧ c.pc ≤ 77 := by
+theorem held_zone {c : Cpu} (hlt : c.pc < 449) (h : holdK (key2 c)) : 23 ≤ c.pc ∧ c.pc ≤ 77 := by
   apply Classical.byContradiction
   intro hn
   refine (hold_tbl _ hlt).2 hn ?_
@@ -392,7 +392,7 @@ theorem lag_held (hn : n ≤ NCPU) {F2 : SysF n} {s : Sys n}
       prog[(s.cpu k).pc]? = some ins → Wb (s.cpu k).pc = true → ins.drains = false →
       holdK (key2 ((step prog s k v).cpu k)) → holdK (key2 (s.cpu k)) :=
     fun s hr k v ins hins hW hdr hq => held_back hn s hr k v ins hins hW hdr hq
-  have hzone : ∀ c : Cpu, c.pc < 439 → zoneB c.pc = true → holdK (key2 c) := fun c hlt hz => by
+  have hzone : ∀ c : Cpu, c.pc < 449 → zoneB c.pc = true → holdK (key2 c) := fun c hlt hz => by
     simp only [zoneB, decide_eq_true_eq] at hz
     exact held_pc hlt (by omega)
   rcases hs.cpu k with ⟨hb, hck⟩ | ⟨-, hrun, -, -⟩
@@ -413,7 +413,7 @@ theorem lag_held (hn : n ≤ NCPU) {F2 : SysF n} {s : Sys n}
       refine hq ?_
       show holdK (key2 (s'.cpu k))
       rw [hc']
-      have hlt : cm.pc < 439 := by rw [← hc']; exact (sch2 hn hr').pcLt k
+      have hlt : cm.pc < 449 := by rw [← hc']; exact (sch2 hn hr').pcLt k
       have h := (text _ _ hi).1
       simp only [chkNames, hrn, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, beq_iff_eq] at h
       have h77 : cm.pc = 77 := by
@@ -1136,7 +1136,7 @@ theorem inv_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) :
 /-- No CPU is at the switch about to resume a thread whose save is
 still in another CPU's buffer. -/
 theorem resume_saved_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (i j : Fin n)
-    (hij : i ≠ j) (hp : (F.cpu j).pc = 382) (cx : Ctxt) :
+    (hij : i ≠ j) (hp : (F.cpu j).pc = 392) (cx : Ctxt) :
     Ent.sv ((F.cpu j).l "next") cx ∉ F.buf i := by
   obtain ⟨F2, E, h2, hR⟩ := P2.tso_sim hn h
   intro hm
@@ -1263,7 +1263,7 @@ theorem exit_in_no_hand_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (k :
 /-- An exiting thread's CPU is armed for a switch with SCHED_BLOCK
 recorded. -/
 theorem exit_armed_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (k : Fin n)
-    (hp : 207 ≤ (F.view.cpu k).pc ∧ (F.view.cpu k).pc ≤ 382) (hr : (F.view.cpu k).l "role" = 6)
+    (hp : 207 ≤ (F.view.cpu k).pc ∧ (F.view.cpu k).pc ≤ 392) (hr : (F.view.cpu k).l "role" = 6)
     (hs : (F.view.cpu k).l "self" ≠ (F.view.cpu k).id + 1) : armed F.view.g (F.view.cpu k) :=
   P2.exit_armed hn (life_tso hn h) k hp hr hs
 

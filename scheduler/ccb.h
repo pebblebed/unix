@@ -44,6 +44,9 @@ struct ccb {
     uint64_t kstack_top;                     /* the current thread's kernel stack top while it may be in
                                                 ring 3: the syscall entry's rsp (arch/x86_64/hal/user.c) */
     uint64_t user_rsp;                       /* the syscall entry's scratch for the user rsp, masked */
+    struct thread *wake_rest;                /* what this CPU's last drain left of its chain; THREAD_NONE at
+                                                boot; read and written by wakelist_drain on this CPU alone
+                                                (wakebatch.lean, the heads' word at cpu + MAX_CPUS) */
 
     /* Line 2: remote-written. */
     _Alignas(CACHE_LINE) struct thread *wake_head; /* wakelist.lean */

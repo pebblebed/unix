@@ -23,12 +23,15 @@
 # joined system, over model/Actors.lean: whole2_ql, whole2_qt,
 # whole2_qv, whole2_qf) and are named in
 # the loop's lake build line.
-# The third family (PLAN.md, X12b), beside the second until its twins
-# are all made: the batched wake list (wakebatch.lean with its cap and
-# interrupt modules; wakebatch_gen prints the C the kernel does not yet
-# take) on the wake list's lake build line, and the loop over it
-# (whole3.lean and the modules of the second family's names over it,
-# loop_irq3, loop_ipi3, loop_tso3, root_live3, root_fair3) on the loop's.
+# The third family (PLAN.md, X12b) is the kernel's since 2026-11-16:
+# the batched wake list (wakebatch.lean with its cap, interrupt and
+# x86-TSO modules; wakebatch_gen prints wakelist.c) on the wake list's
+# lake build line, and the loop over it (whole3.lean and the modules
+# of the second family's names over it, loop_irq3, loop_ipi3,
+# loop_tso3, root_live3, root_fair3, whole3_pass) on the loop's. The
+# second family (whole2*.lean and the modules named above, the
+# whole-list drain's) is still built and is of no program the kernel
+# runs; its deletion is left (PLAN.md, X12b, "What is left").
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -37,7 +40,7 @@ include $(ROOT)/mk/flags.mk
 # files the rules above write.
 .NOTPARALLEL:
 
-WAKE_GEN := $(ROOT)/.lake/build/bin/wakelist_gen
+WAKE_GEN := $(ROOT)/.lake/build/bin/wakebatch_gen
 RQ_GEN   := $(ROOT)/.lake/build/bin/runqueue_gen
 LOOP_GEN := $(ROOT)/.lake/build/bin/loop_gen
 SQ_GEN   := $(ROOT)/.lake/build/bin/sleepq_gen
@@ -128,7 +131,7 @@ sleepq.o: sleepq.c sleepq.h sleepq_prims.h sched.h ccb.h $(ROOT)/threads/thread.
 
 check: $(WAKE_GEN) $(RQ_GEN) $(LOOP_GEN) $(SQ_GEN)
 	$(WAKE_GEN) | diff -u wakelist.c -
-	@echo "wakelist.c matches wakelist.lean"
+	@echo "wakelist.c matches wakebatch.lean"
 	$(RQ_GEN) | diff -u runqueue.c -
 	@echo "runqueue.c matches runqueue2.lean"
 	$(LOOP_GEN) | diff -u loop.c -

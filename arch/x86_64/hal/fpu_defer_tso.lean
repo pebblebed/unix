@@ -1,6 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Switch
-import scheduler.loop_tso2
+import scheduler.loop_tso3
 import arch.x86_64.hal.fpu_defer_thm
 
 /-!
@@ -15,7 +15,7 @@ grain (8).
 ## What changes from hal/fpu_loop_tso.lean
 
 The hook's instructions stand at the switch (`Wb`, `csB`, `meB` are
-scheduler/loop_tso2.lean's through `phi`, which sends them to the
+scheduler/loop_tso3.lean's through `phi`, which sends them to the
 switch's pc), inside the window that runs on across the switch. Its
 save is a plain store to the outgoing thread's area, and `ctx_switch`
 drains nothing: so the forced save, the context's save, `sched_finish`
@@ -46,7 +46,7 @@ fpu_defer_thm.lean's theorems hold of it (`user_registers_defer_tso`,
 `no_other_in_ring3_tso`, `read_is_state_tso`, `state_is_val_tso`,
 `skip_sound_defer_tso`); `off_cpu_saved_tso`, of memory itself;
 `resume_saved`, `pending_running`, `blocked_saved`, scheduler/
-loop_tso2.lean's three about a context's save, of this program;
+loop_tso3.lean's three about a context's save, of this program;
 `buffers_tso`, `mem_tso`.
 
 hal/fpu_defer_sim.py checks `Stab`'s clauses about the five words on
@@ -66,24 +66,24 @@ set_option maxRecDepth 2000
 
 namespace Arch.FpuDefer
 open Model Model.Switch Scheduler.Fifo
-open Scheduler.Whole2 (isSw isSw_false crIdx)
+open Scheduler.Whole3 (isSw isSw_false crIdx)
 open Threads (BLOCKED RUNNING RUNNABLE WAKING)
 
 variable {n : Nat}
 
 /-! ## The windows and the per-instruction check -/
 
-/-- The windows: scheduler/loop_tso2.lean's, with the work inside the
+/-- The windows: scheduler/loop_tso3.lean's, with the work inside the
 one that runs from `sched_finish`'s last stores to the drain's
 exchange. -/
-def Wb (pc : Nat) : Bool := Scheduler.Whole2.Wb (phi pc)
+def Wb (pc : Nat) : Bool := Scheduler.Whole3.Wb (phi pc)
 /-- Inside an enqueue's stores. -/
-def insB (pc : Nat) : Bool := Scheduler.Whole2.insB (phi pc)
+def insB (pc : Nat) : Bool := Scheduler.Whole3.insB (phi pc)
 /-- In a window, with the switch ahead and nothing that drains before
 it. -/
-def csB (pc : Nat) : Bool := Scheduler.Whole2.csB (phi pc)
+def csB (pc : Nat) : Bool := Scheduler.Whole3.csB (phi pc)
 /-- Where `me` is the CPU's index. -/
-def meB (pc : Nat) : Bool := Scheduler.Whole2.meB (phi pc)
+def meB (pc : Nat) : Bool := Scheduler.Whole3.meB (phi pc)
 
 /-- Where a CPU may plainly load its running thread's area and mark
 before its buffer drains: wherever a window that reaches the work can
@@ -91,17 +91,17 @@ begin. From the boot context's first store; and from the decision to
 switch or to keep on, across the switch and `sched_finish`, to the
 loop's head: the switch drains nothing, so the window that holds the
 resumed thread's work may have begun in the thread switched from. -/
-def selfB (pc : Nat) : Bool := decide ((3 ≤ pc ∧ pc ≤ 63) ∨ 224 ≤ pc)
+def selfB (pc : Nat) : Bool := decide ((3 ≤ pc ∧ pc ≤ 63) ∨ 234 ≤ pc)
 
 /-- The work, to its last instruction. -/
 def workB (pc : Nat) : Bool := decide (7 ≤ pc ∧ pc ≤ 63)
 
 /-- The hook: `sync cur`, before the switch. -/
-def hookB (pc : Nat) : Bool := decide (239 ≤ pc ∧ pc ≤ 244)
+def hookB (pc : Nat) : Bool := decide (249 ≤ pc ∧ pc ≤ 254)
 
 /-- The words of a CPU's own: its control block, its registers and
 their owner. -/
-def percpu (w : String) : Bool := Scheduler.Whole2.percpu w || w == "reg" || w == "owner"
+def percpu (w : String) : Bool := Scheduler.Whole3.percpu w || w == "reg" || w == "owner"
 
 /-- A reference to this CPU's slot of a per-CPU word. -/
 def ownRef (pc : Nat) (r : Ref) : Bool :=
@@ -127,7 +127,7 @@ def chkPercpu (pc : Nat) (ins : Instr) : Bool :=
 def chkQueue (pc : Nat) (ins : Instr) : Bool :=
   match ins.wref? with
   | some r => !(r.name == "qhead" || r.name == "qtail") ||
-      (insB pc && r.idx == some (.var "ei")) || (pc == 196 && r.idx == some (.var "pi"))
+      (insB pc && r.idx == some (.var "ei")) || (pc == 206 && r.idx == some (.var "pi"))
   | none => true
 
 /-- A write to an area or a mark is the work's, of `self`. -/
@@ -153,23 +153,23 @@ def chkCs (pc : Nat) (ins : Instr) : Bool :=
 def chk58 (pc : Nat) (ins : Instr) : Bool :=
   !Wb pc || ins.drains || isSw ins || !((ins.nextPcs pc).any (· == 85))
 
-/-- The one switch is at 245, from `cur` to `next`, and the one
+/-- The one switch is at 255, from `cur` to `next`, and the one
 prepared context at 85, of `t`. -/
 def chkCtx (pc : Nat) : Instr → Bool
-  | .switch a b => pc == 245 && a == .var "cur" && b == .var "next"
+  | .switch a b => pc == 255 && a == .var "cur" && b == .var "next"
   | .ctxinit t _ => pc == 85 && t == .var "t"
   | _ => true
 
 /-- One that can step into `selfB` is in it, and keeps `self`, or is
 the read of `current` at 7 or the fresh context's naming of itself at
-247. -/
+257. -/
 def chkSelf (pc : Nat) (ins : Instr) : Bool :=
   !Wb pc || ins.drains || isSw ins || !((ins.nextPcs pc).any selfB) ||
-    (selfB pc && (ins.def? != some "self" || pc == 7 || pc == 247))
+    (selfB pc && (ins.def? != some "self" || pc == 7 || pc == 257))
 
-/-- Only the switch lands at 246, and only 246 steps to 247. -/
+/-- Only the switch lands at 256, and only 256 steps to 257. -/
 def chkLand (pc : Nat) (ins : Instr) : Bool :=
-  isSw ins || pc == 246 || !((ins.nextPcs pc).any (fun q => q == 246 || q == 247))
+  isSw ins || pc == 256 || !((ins.nextPcs pc).any (fun q => q == 256 || q == 257))
 
 /-- The per-instruction facts. -/
 def insCheck (pc : Nat) (ins : Instr) : Bool :=
@@ -203,9 +203,9 @@ theorem key (pc : Nat) (ins : Instr) (hins : prog[pc]? = some ins) :
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩ := this
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩
 
-/-- The one switch: at 245, from `cur` to `next`. -/
+/-- The one switch: at 255, from `cur` to `next`. -/
 theorem switch_where {pc : Nat} {a b : Expr} (hins : prog[pc]? = some (Instr.switch a b)) :
-    pc = 245 ∧ a = .var "cur" ∧ b = .var "next" := by
+    pc = 255 ∧ a = .var "cur" ∧ b = .var "next" := by
   have h := (key pc _ hins).2.2.2.2.2.2.2.1
   simp only [chkCtx, Bool.and_eq_true, beq_iff_eq] at h
   exact ⟨h.1.1, h.1.2, h.2⟩
@@ -246,7 +246,7 @@ theorem write_percpu {pc : Nat} {ins : Instr} {r : Ref} (hins : prog[pc]? = some
 `pi`. -/
 theorem write_queue {pc : Nat} {ins : Instr} {r : Ref} (hins : prog[pc]? = some ins)
     (hrf : ins.wref? = some r) (hn : r.name = "qhead" ∨ r.name = "qtail") :
-    (insB pc = true ∧ r.idx = some (.var "ei")) ∨ (pc = 196 ∧ r.idx = some (.var "pi")) := by
+    (insB pc = true ∧ r.idx = some (.var "ei")) ∨ (pc = 206 ∧ r.idx = some (.var "pi")) := by
   have h := (key pc ins hins).2.2.1
   have hq : (r.name == "qhead" || r.name == "qtail") = true := by
     rcases hn with hn | hn <;> simp [hn]
@@ -304,17 +304,17 @@ one of the two that set it to what it is. -/
 theorem into_self {pc pc' : Nat} {ins : Instr} (hins : prog[pc]? = some ins) (hW : Wb pc = true)
     (hdr : ins.drains = false) (hns : ∀ a b, ins ≠ Instr.switch a b)
     (hmem : pc' ∈ ins.nextPcs pc) (hin : selfB pc' = true) :
-    selfB pc = true ∧ (ins.def? ≠ some "self" ∨ pc = 7 ∨ pc = 247) := by
+    selfB pc = true ∧ (ins.def? ≠ some "self" ∨ pc = 7 ∨ pc = 257) := by
   have h := (key pc ins hins).2.2.2.2.2.2.2.2.1
   have hany : (ins.nextPcs pc).any selfB = true := List.any_eq_true.2 ⟨pc', hmem, hin⟩
   simp only [chkSelf, hW, hdr, isSw_false hns, hany, Bool.not_true, Bool.false_or,
     Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h
   exact ⟨h.1, by rcases h.2 with (h | h) | h <;> simp [h]⟩
 
-/-- Where a step that is no switch and not from 246 lands. -/
+/-- Where a step that is no switch and not from 256 lands. -/
 theorem land {pc pc' : Nat} {ins : Instr} (hins : prog[pc]? = some ins)
-    (hns : ∀ a b, ins ≠ Instr.switch a b) (hp : pc ≠ 246) (hmem : pc' ∈ ins.nextPcs pc) :
-    pc' ≠ 246 ∧ pc' ≠ 247 := by
+    (hns : ∀ a b, ins ≠ Instr.switch a b) (hp : pc ≠ 256) (hmem : pc' ∈ ins.nextPcs pc) :
+    pc' ≠ 256 ∧ pc' ≠ 257 := by
   have h := (key pc ins hins).2.2.2.2.2.2.2.2.2
   simp only [chkLand, isSw_false hns, Bool.false_or, Bool.or_eq_true, beq_iff_eq, hp, false_or,
     Bool.not_eq_true', List.any_eq_false, Bool.or_eq_true, beq_iff_eq, not_or] at h
@@ -322,24 +322,24 @@ theorem land {pc pc' : Nat} {ins : Instr} (hins : prog[pc]? = some ins)
 
 /-! ## What the SC invariants give -/
 
-theorem phi_high {p : Nat} (h : 246 ≤ p) : phi p = p - 63 := by
+theorem phi_high {p : Nat} (h : 256 ≤ p) : phi p = p - 63 := by
   unfold phi
   repeat (first | omega | rfl | split)
 
-theorem phi_eq_183 {p : Nat} (h : phi p = 183) : p = 246 := by
+theorem phi_eq_193 {p : Nat} (h : phi p = 193) : p = 256 := by
   unfold phi at h
   repeat (first | omega | split at h)
 
 section sc
 variable {c : Sys n}
 
-/-- The two states beneath a reachable one: scheduler/whole2.lean's
+/-- The two states beneath a reachable one: scheduler/whole3.lean's
 and scheduler/loop.lean's, with the latter's invariant. -/
 theorem loop_of (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) :
-    ∃ a b : Sys n, Reach Scheduler.Whole2.prog (init n) a ∧ rm.absS c = rm.projS a ∧
-      Scheduler.Whole2.E a b ∧ Scheduler.Loop.Inv b := by
+    ∃ a b : Sys n, Reach Scheduler.Whole3.prog (init n) a ∧ rm.absS c = rm.projS a ∧
+      Scheduler.Whole3.E a b ∧ Scheduler.Loop.Inv b := by
   obtain ⟨a, ha, he⟩ := rel_reach hn h
-  obtain ⟨b, hb, hE, -⟩ := Scheduler.Whole2.rel_reach hn ha
+  obtain ⟨b, hb, hE, -⟩ := Scheduler.Whole3.rel_reach hn ha
   exact ⟨a, b, ha, he, hE, (Scheduler.Loop.bound_reach hn hb).1⟩
 
 theorem cpu_id (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (k : Fin n) :
@@ -349,7 +349,7 @@ theorem cpu_id (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (k :
 theorem me_id (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (k : Fin n)
     (hp : meB (c.cpu k).pc = true) : (c.cpu k).l "me" = (c.cpu k).id := by
   obtain ⟨a, ha, he⟩ := rel_reach hn h
-  have := Scheduler.Whole2.me_id hn ha k (by rw [rel_pc rm he k]; exact hp)
+  have := Scheduler.Whole3.me_id hn ha k (by rw [rel_pc rm he k]; exact hp)
   rwa [rel_local rm he k (by decide), rel_id rm he k] at this
 
 /-- A reference to the CPU's own slot evaluates to its number. -/
@@ -365,20 +365,20 @@ theorem ownRef_eval (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c)
 
 /-- Every context a switch resumes is at the loop's entry. -/
 theorem resume_pc (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (k : Fin n)
-    (hp : (c.cpu k).pc = 245) : (c.ctx ((c.cpu k).l "next")).pc = 246 := by
+    (hp : (c.cpu k).pc = 255) : (c.ctx ((c.cpu k).l "next")).pc = 256 := by
   obtain ⟨a, ha, he⟩ := rel_reach hn h
-  have hpa : (a.cpu k).pc = 182 := by
-    rw [rel_pc rm he k]; show phi (c.cpu k).pc = 182; rw [hp]; decide
-  have h1 := Scheduler.Whole2.resume_pc hn ha k hpa
+  have hpa : (a.cpu k).pc = 192 := by
+    rw [rel_pc rm he k]; show phi (c.cpu k).pc = 192; rw [hp]; decide
+  have h1 := Scheduler.Whole3.resume_pc hn ha k hpa
   rw [rel_local rm he k (by decide)] at h1
   have h2 : phi (c.ctx ((c.cpu k).l "next")).pc = (a.ctx ((c.cpu k).l "next")).pc :=
     congrArg Ctxt.pc (rel_ctx rm he _)
-  exact phi_eq_183 (h2.trans h1)
+  exact phi_eq_193 (h2.trans h1)
 
 /-- Where a switch lands. -/
 theorem switch_pc (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (k : Fin n)
     (v : Nat) {sa ld : Expr} (hins : prog[(c.cpu k).pc]? = some (Instr.switch sa ld)) :
-    ((step prog c k v).cpu k).pc = 246 := by
+    ((step prog c k v).cpu k).pc = 256 := by
   obtain ⟨hp, rfl, rfl⟩ := switch_where hins
   rw [step_switch c k v hins]
   simp only [upd_same, swTo, upd_apply, Expr.eval]
@@ -387,33 +387,33 @@ theorem switch_pc (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (
   · exact resume_pc hn h k hp
 
 /-- The thread a CPU saves or prepares is not the one another is on
-its way to resume (scheduler/loop_tso2.lean's `save_apart`, of the
+its way to resume (scheduler/loop_tso3.lean's `save_apart`, of the
 state beneath). -/
 theorem save_apart (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (i j : Fin n)
     (hij : i ≠ j) {ins : Instr} {e : Expr} (hins : prog[(c.cpu i).pc]? = some ins)
     (hsv : saves? ins = some e) (hj : csB (c.cpu j).pc = true) :
     e.eval (c.cpu i) ≠ (c.cpu j).l "next" := by
   obtain ⟨a, ha, he⟩ := rel_reach hn h
-  have hja : Scheduler.Whole2.csB (a.cpu j).pc = true := by rw [rel_pc rm he j]; exact hj
+  have hja : Scheduler.Whole3.csB (a.cpu j).pc = true := by rw [rel_pc rm he j]; exact hj
   have hnx := rel_local rm he j (x := "next") (by decide)
   cases ins with
   | switch sa ld =>
     obtain ⟨hp, rfl, -⟩ := switch_where hins
     cases hsv
-    have hA : Scheduler.Whole2.prog[(a.cpu i).pc]? =
+    have hA : Scheduler.Whole3.prog[(a.cpu i).pc]? =
         some (Instr.switch (.var "cur") (.var "next")) := by
-      rw [rel_pc rm he i]; show Scheduler.Whole2.prog[phi (c.cpu i).pc]? = _
-      rw [hp]; exact Scheduler.Whole2.entry_is
-    have := Scheduler.Whole2.save_apart hn ha i j hij hA rfl hja
+      rw [rel_pc rm he i]; show Scheduler.Whole3.prog[phi (c.cpu i).pc]? = _
+      rw [hp]; exact Scheduler.Whole3.entry_is
+    have := Scheduler.Whole3.save_apart hn ha i j hij hA rfl hja
     show (c.cpu i).l "cur" ≠ _
     rw [← rel_local rm he i (x := "cur") (by decide), ← hnx]; exact this
   | ctxinit t p =>
     obtain ⟨hp, rfl⟩ := ctxinit_where hins
     cases hsv
-    have hA : Scheduler.Whole2.prog[(a.cpu i).pc]? = some (Instr.ctxinit (.var "t") 183) := by
-      rw [rel_pc rm he i]; show Scheduler.Whole2.prog[phi (c.cpu i).pc]? = _
-      rw [hp, Scheduler.Whole2.prog_eq]; rfl
-    have := Scheduler.Whole2.save_apart hn ha i j hij hA rfl hja
+    have hA : Scheduler.Whole3.prog[(a.cpu i).pc]? = some (Instr.ctxinit (.var "t") 193) := by
+      rw [rel_pc rm he i]; show Scheduler.Whole3.prog[phi (c.cpu i).pc]? = _
+      rw [hp, Scheduler.Whole3.prog_eq]; rfl
+    have := Scheduler.Whole3.save_apart hn ha i j hij hA rfl hja
     show (c.cpu i).l "t" ≠ _
     rw [← rel_local rm he i (x := "t") (by decide), ← hnx]; exact this
   | _ => simp [saves?] at hsv
@@ -430,21 +430,21 @@ theorem run_ne_next (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c)
     runC (c.cpu i) ≠ (c.cpu j).l "next" := by
   obtain ⟨a, b, -, he, hE, hI⟩ := loop_of hn h
   have hrun : Scheduler.Loop.run (b.cpu i) = runC (c.cpu i) :=
-    (Scheduler.Whole2.run_eq hE i).trans (runC_abs he i)
+    (Scheduler.Whole3.run_eq hE i).trans (runC_abs he i)
   have hpi : 2 ≤ (b.cpu i).pc := by
     have : 4 ≤ (b.cpu i).pc := by
       rw [hE.pc i, rel_pc rm he i]; exact w2phi_ge (phi_ge4 hi)
     omega
   -- CPU j, beneath: between its claim and the switch
-  have hja : (167 ≤ (a.cpu j).pc ∧ (a.cpu j).pc ≤ 171) ∨ (a.cpu j).pc = 174 ∨
-      (176 ≤ (a.cpu j).pc ∧ (a.cpu j).pc ≤ 182) := by
-    have : Scheduler.Whole2.csB (a.cpu j).pc = true := by rw [rel_pc rm he j]; exact hj
-    simpa [Scheduler.Whole2.csB] using this
+  have hja : (177 ≤ (a.cpu j).pc ∧ (a.cpu j).pc ≤ 181) ∨ (a.cpu j).pc = 184 ∨
+      (186 ≤ (a.cpu j).pc ∧ (a.cpu j).pc ≤ 192) := by
+    have : Scheduler.Whole3.csB (a.cpu j).pc = true := by rw [rel_pc rm he j]; exact hj
+    simpa [Scheduler.Whole3.csB] using this
   have hpj : 41 ≤ (b.cpu j).pc ∧ (b.cpu j).pc ≤ 90 := by
     rw [hE.pc j]
-    exact (Scheduler.Whole2.phi_roles _ (by omega)).2.2.2.1 (Or.inr ⟨by omega, by omega⟩)
-  have hnsj : ¬ Scheduler.Whole2.inScan (a.cpu j).pc := by
-    unfold Scheduler.Whole2.inScan; omega
+    exact (Scheduler.Whole3.phi_roles _ (by omega)).2.2.2.1 (Or.inr ⟨by omega, by omega⟩)
+  have hnsj : ¬ Scheduler.Whole3.inScan (a.cpu j).pc := by
+    unfold Scheduler.Whole3.inScan; omega
   have hnx : (b.cpu j).l "next" = (c.cpu j).l "next" :=
     (hE.locOut j hnsj (by decide)).trans (rel_local rm he j (by decide))
   have hownj : Scheduler.Loop.owns b.g (b.cpu j) ((b.cpu j).l "next") :=
@@ -464,31 +464,31 @@ theorem run_ne_next (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c)
 /-- After the switch, until `sched_finish` has read the slot, the
 thread a CPU runs is the `next` its control block records. -/
 theorem run_next (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (k : Fin n)
-    (hp : 246 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 253) :
+    (hp : 256 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 263) :
     runC (c.cpu k) = c.g "next" k.val := by
   obtain ⟨a, b, -, he, hE, hI⟩ := loop_of hn h
   have hpa : (a.cpu k).pc = (c.cpu k).pc - 63 := by
     rw [rel_pc rm he k]; exact phi_high (by omega)
   have hpb : 91 ≤ (b.cpu k).pc ∧ (b.cpu k).pc ≤ 117 := by
     rw [hE.pc k]
-    have := (Scheduler.Whole2.phi_roles _ (by omega)).2.2.2.2.1
-      (show 183 ≤ (a.cpu k).pc ∧ (a.cpu k).pc ≤ 229 ∧ ¬ (225 ≤ (a.cpu k).pc ∧ (a.cpu k).pc ≤ 227)
+    have := (Scheduler.Whole3.phi_roles _ (by omega)).2.2.2.2.1
+      (show 193 ≤ (a.cpu k).pc ∧ (a.cpu k).pc ≤ 239 ∧ ¬ (235 ≤ (a.cpu k).pc ∧ (a.cpu k).pc ≤ 237)
         from by omega)
     omega
   have := (hI.cpu k).runNext hpb
-  rw [(Scheduler.Whole2.run_eq hE k).trans (runC_abs he k), hI.ids k, hE.word (by decide),
+  rw [(Scheduler.Whole3.run_eq hE k).trans (runC_abs he k), hI.ids k, hE.word (by decide),
     rel_word rm he (by decide)] at this
   exact this
 
 /-- At the switch the slot is the local. -/
 theorem next_slot (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (k : Fin n)
-    (hp : (c.cpu k).pc = 245) : c.g "next" k.val = (c.cpu k).l "next" := by
+    (hp : (c.cpu k).pc = 255) : c.g "next" k.val = (c.cpu k).l "next" := by
   obtain ⟨a, b, -, he, hE, hI⟩ := loop_of hn h
-  have hpa : (a.cpu k).pc = 182 := by
-    rw [rel_pc rm he k]; show phi (c.cpu k).pc = 182; rw [hp]; decide
+  have hpa : (a.cpu k).pc = 192 := by
+    rw [rel_pc rm he k]; show phi (c.cpu k).pc = 192; rw [hp]; decide
   have hpb : (b.cpu k).pc = 90 := by rw [hE.pc k, hpa]; rfl
-  have hns : ¬ Scheduler.Whole2.inScan (a.cpu k).pc := by
-    unfold Scheduler.Whole2.inScan; omega
+  have hns : ¬ Scheduler.Whole3.inScan (a.cpu k).pc := by
+    unfold Scheduler.Whole3.inScan; omega
   have := (hI.cpu k).nextSlot (by omega)
   rw [hI.ids k, hE.word (by decide), rel_word rm he (by decide), hE.locOut k hns (by decide),
     rel_local rm he k (by decide)] at this
@@ -503,33 +503,33 @@ theorem runC_step (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (
     runC ((step prog c k v).cpu k) = runC (c.cpu k) := by
   have hmem := step_pc_mem (prog := prog) c k v hins hs
   obtain ⟨hpc, hdef⟩ := into_self hins hW hdr hs hmem hsb
-  by_cases h246 : (c.cpu k).pc = 246
+  by_cases h256 : (c.cpu k).pc = 256
   · -- the test of `fresh`: the slot names the thread on both sides
-    have hi : ins = .br (.eq (.var "fresh") (.lit 1)) 250 := by
-      have : prog[(c.cpu k).pc]? = some (.br (.eq (.var "fresh") (.lit 1)) 250) := by
-        rw [h246, prog_eq]; rfl
+    have hi : ins = .br (.eq (.var "fresh") (.lit 1)) 260 := by
+      have : prog[(c.cpu k).pc]? = some (.br (.eq (.var "fresh") (.lit 1)) 260) := by
+        rw [h256, prog_eq]; rfl
       rw [this] at hins; exact (Option.some.inj hins).symm
     subst hi
-    have hp' : 246 ≤ ((step prog c k v).cpu k).pc ∧ ((step prog c k v).cpu k).pc ≤ 253 := by
+    have hp' : 256 ≤ ((step prog c k v).cpu k).pc ∧ ((step prog c k v).cpu k).pc ≤ 263 := by
       simp [Instr.nextPcs] at hmem
       omega
     rw [run_next hn (Reach.next k v h) k hp', run_next hn h k (by omega)]
     exact step_g_frame prog c k v hins (fun r hr => by simp [Instr.wref?] at hr)
-  by_cases h247 : (c.cpu k).pc = 247
+  by_cases h257 : (c.cpu k).pc = 257
   · have hi : ins = .assign "self" (.var "t") := by
       have : prog[(c.cpu k).pc]? = some (.assign "self" (.var "t")) := by
-        rw [h247, prog_eq]; rfl
+        rw [h257, prog_eq]; rfl
       rw [this] at hins; exact (Option.some.inj hins).symm
     subst hi
-    have hp' : 246 ≤ ((step prog c k v).cpu k).pc ∧ ((step prog c k v).cpu k).pc ≤ 253 := by
+    have hp' : 256 ≤ ((step prog c k v).cpu k).pc ∧ ((step prog c k v).cpu k).pc ≤ 263 := by
       simp [Instr.nextPcs] at hmem
       omega
     rw [run_next hn (Reach.next k v h) k hp', run_next hn h k (by omega)]
     exact step_g_frame prog c k v hins (fun r hr => by simp [Instr.wref?] at hr)
-  have hl := land hins hs h246 hmem
+  have hl := land hins hs h256 hmem
   have hr1 : runC ((step prog c k v).cpu k) = ((step prog c k v).cpu k).l "self" :=
     runC_self hl
-  have hr2 : runC (c.cpu k) = (c.cpu k).l "self" := runC_self ⟨h246, h247⟩
+  have hr2 : runC (c.cpu k) = (c.cpu k).l "self" := runC_self ⟨h256, h257⟩
   rw [hr1, hr2]
   rcases hdef with hdef | h7 | h
   · exact step_keeps_local prog c k v hins hs hdef
@@ -538,7 +538,7 @@ theorem runC_step (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (
     have hid := cpu_id hn h k
     step_simp h7 prog_eq with [progL]
     simp [hid, hcur]
-  · exact absurd h h247
+  · exact absurd h h257
 
 /-- A write to an area or a mark is of the thread the writer runs:
 the work's of `self`, the hook's of `cur`. -/
@@ -641,21 +641,21 @@ theorem stable (hn : n ≤ Scheduler.Loop.NCPU) :
       exact hij (Fin.ext hx)
     · -- a head or a tail: two sections are of two queues
       obtain ⟨a, ha, he⟩ := rel_reach hn hr
-      obtain ⟨b, -, -, -, Q, L, hJ, -⟩ := Scheduler.Whole2.rel_reach hn ha
-      have hinA : Scheduler.Whole2.insB (a.cpu j).pc = true := by rw [rel_pc rm he j]; exact hin
-      simp only [Scheduler.Whole2.insB, decide_eq_true_eq] at hinA
+      obtain ⟨b, -, -, -, Q, L, hJ, -⟩ := Scheduler.Whole3.rel_reach hn ha
+      have hinA : Scheduler.Whole3.insB (a.cpu j).pc = true := by rw [rel_pc rm he j]; exact hin
+      simp only [Scheduler.Whole3.insB, decide_eq_true_eq] at hinA
       have hcj : crIdx (a.cpu j) ((a.cpu j).l "ei") := (hJ.cpu j).cr_ei hinA
       rcases write_queue hins hrf hw with ⟨hpi, hidx⟩ | ⟨hpi, hidx⟩
-      · have hpiA : Scheduler.Whole2.insB (a.cpu i).pc = true := by
+      · have hpiA : Scheduler.Whole3.insB (a.cpu i).pc = true := by
           rw [rel_pc rm he i]; exact hpi
-        simp only [Scheduler.Whole2.insB, decide_eq_true_eq] at hpiA
+        simp only [Scheduler.Whole3.insB, decide_eq_true_eq] at hpiA
         have hci : crIdx (a.cpu i) ((a.cpu i).l "ei") := (hJ.cpu i).cr_ei hpiA
         have hev : r.eval (s.cpu i) = (s.cpu i).l "ei" := by unfold Ref.eval; rw [hidx]; rfl
         rw [hev, ← rel_local rm he i (x := "ei") (by decide),
           ← rel_local rm he j (x := "ei") (by decide)] at hx
         exact hJ.cr_ne hij hci hcj hx
-      · have hpA : (a.cpu i).pc = 139 := by
-          rw [rel_pc rm he i]; show phi (s.cpu i).pc = 139; rw [hpi]; decide
+      · have hpA : (a.cpu i).pc = 149 := by
+          rw [rel_pc rm he i]; show phi (s.cpu i).pc = 149; rw [hpi]; decide
         have hci : crIdx (a.cpu i) ((a.cpu i).l "pi") :=
           ((hJ.cpu i).fnd (Or.inr (Or.inr hpA))).cr (by omega)
         have hev : r.eval (s.cpu i) = (s.cpu i).l "pi" := by unfold Ref.eval; rw [hidx]; rfl
@@ -729,7 +729,7 @@ theorem mem_tso (hn : n ≤ Scheduler.Loop.NCPU) (h : ReachF prog (initF n) F) :
 /-- A CPU at the switch is not about to resume a thread whose save is
 still in another CPU's buffer. -/
 theorem resume_saved (hn : n ≤ Scheduler.Loop.NCPU) (h : ReachF prog (initF n) F) (i j : Fin n)
-    (hij : i ≠ j) (hp : (F.cpu j).pc = 245) (cx : Ctxt) :
+    (hij : i ≠ j) (hp : (F.cpu j).pc = 255) (cx : Ctxt) :
     Ent.sv ((F.cpu j).l "next") cx ∉ F.buf i := by
   have hins : prog[(F.cpu j).pc]? = some (Instr.switch (.var "cur") (.var "next")) := by
     rw [hp, prog_eq]; rfl
@@ -740,7 +740,7 @@ switch with `τ` its `cur`, or at the instruction that prepares `τ`. -/
 def saving (τ : Nat) (s : Sys n) (k : Fin n) : Prop :=
   (csB (s.cpu k).pc = true ∧ (s.cpu k).l "cur" = τ) ∨ ((s.cpu k).pc = 85 ∧ (s.cpu k).l "t" = τ)
 
-/-- The block across the switch (scheduler/loop_tso2.lean's, of this
+/-- The block across the switch (scheduler/loop_tso3.lean's, of this
 program): while a thread's save is in a store buffer, memory itself
 holds RUNNING for it (a switch's save) or WAKING (a prepared
 context's). -/
@@ -779,35 +779,35 @@ theorem pending_running (hn : n ≤ Scheduler.Loop.NCPU) (h : ReachF prog (initF
   rw [← hg]
   -- the state word is the loop's: read it of the two states beneath
   obtain ⟨a, ha, he⟩ := rel_reach hn hr
-  obtain ⟨b, hb, hE, -, Q, L, -, -, hS, -, -⟩ := Scheduler.Whole2.rel_reach hn ha
+  obtain ⟨b, hb, hE, -, Q, L, -, -, hS, -, -⟩ := Scheduler.Whole3.rel_reach hn ha
   have hI := (Scheduler.Loop.bound_reach hn hb).1
   have hci := hI.cpu i
   rw [← rel_word rm he (w := "state") (by decide)]
   rcases hq with ⟨hc, hcur⟩ | ⟨hc, ht⟩
   · left
-    have hca : (167 ≤ (a.cpu i).pc ∧ (a.cpu i).pc ≤ 171) ∨ (a.cpu i).pc = 174 ∨
-        (176 ≤ (a.cpu i).pc ∧ (a.cpu i).pc ≤ 182) := by
-      have : Scheduler.Whole2.csB (a.cpu i).pc = true := by rw [rel_pc rm he i]; exact hc
-      simpa [Scheduler.Whole2.csB] using this
+    have hca : (177 ≤ (a.cpu i).pc ∧ (a.cpu i).pc ≤ 181) ∨ (a.cpu i).pc = 184 ∨
+        (186 ≤ (a.cpu i).pc ∧ (a.cpu i).pc ≤ 192) := by
+      have : Scheduler.Whole3.csB (a.cpu i).pc = true := by rw [rel_pc rm he i]; exact hc
+      simpa [Scheduler.Whole3.csB] using this
     have hpb : 41 ≤ (b.cpu i).pc ∧ (b.cpu i).pc ≤ 90 := by
       rw [hE.pc i]
-      exact (Scheduler.Whole2.phi_roles _ (by omega)).2.2.2.1 (Or.inr ⟨by omega, by omega⟩)
-    have hns : ¬ Scheduler.Whole2.inScan (a.cpu i).pc := by
-      unfold Scheduler.Whole2.inScan; omega
+      exact (Scheduler.Whole3.phi_roles _ (by omega)).2.2.2.1 (Or.inr ⟨by omega, by omega⟩)
+    have hns : ¬ Scheduler.Whole3.inScan (a.cpu i).pc := by
+      unfold Scheduler.Whole3.inScan; omega
     have hrun : Scheduler.Loop.run (b.cpu i) = τ := by
       rw [← hci.curLocal (by omega), hE.locOut i hns (by decide), rel_local rm he i (by decide)]
       exact hcur
     rw [← hrun]
-    exact Scheduler.Whole2.state_of_abs hS (hci.runState (by omega)) (by decide)
+    exact Scheduler.Whole3.state_of_abs hS (hci.runState (by omega)) (by decide)
   · right
     have hpa : (a.cpu i).pc = 28 := by
       rw [rel_pc rm he i]; show phi (s.cpu i).pc = 28; rw [hc]; decide
     have hpb : (b.cpu i).pc = 28 := by rw [hE.pc i, hpa]; rfl
-    have hns : ¬ Scheduler.Whole2.inScan (a.cpu i).pc := by
-      unfold Scheduler.Whole2.inScan; omega
+    have hns : ¬ Scheduler.Whole3.inScan (a.cpu i).pc := by
+      unfold Scheduler.Whole3.inScan; omega
     have hta : (b.cpu i).l "t" = τ := by
       rw [hE.locOut i hns (by decide), rel_local rm he i (by decide)]; exact ht
-    exact Scheduler.Whole2.state_of_abs hS (hI.crS i τ ⟨hta, Or.inr ⟨by omega, by omega⟩⟩)
+    exact Scheduler.Whole3.state_of_abs hS (hI.crS i τ ⟨hta, Or.inr ⟨by omega, by omega⟩⟩)
       (by decide)
 
 /-- A thread that memory shows BLOCKED has no save pending anywhere:

@@ -9,7 +9,7 @@ program, second window: the exit, and `schedule` and sched_finish
 (`Xpcs2` from 189). The cases are threads/thread_life_step.lean's at
 this program's pcs, but four that are of this program: there is one
 copy of `schedule`, so an exiting thread must be shown to take the
-block arm and to switch (203, 209, 212, 376: the token's `xex` and
+block arm and to switch (203, 209, 212, 386: the token's `xex` and
 `arm`); and where thread_life_step.lean took `Allowed` from its
 schedules, the token gives it: the exit's mark (192) is of a running
 thread and an arrival's target is BLOCKED in its CPU's hand
@@ -42,7 +42,7 @@ theorem s208 (h : L2 s) (hp : (s.cpu k).pc = 208) : L2 (step prog s k v) := by l
 theorem s213 (h : L2 s) (hp : (s.cpu k).pc = 213) : L2 (step prog s k v) := by l_local hp 213
 theorem s224 (h : L2 s) (hp : (s.cpu k).pc = 224) : L2 (step prog s k v) := by l_local hp 224
 theorem s228 (h : L2 s) (hp : (s.cpu k).pc = 228) : L2 (step prog s k v) := by l_local hp 228
-theorem s384 (h : L2 s) (hp : (s.cpu k).pc = 384) : L2 (step prog s k v) := by l_local hp 384
+theorem s394 (h : L2 s) (hp : (s.cpu k).pc = 394) : L2 (step prog s k v) := by l_local hp 394
 
 /-! ### The exit -/
 
@@ -217,9 +217,9 @@ theorem s212 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 212) : L2 (step prog s k
   l_arm hp
   l_local hp 212
 
-theorem s376 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 376) : L2 (step prog s k v) := by
+theorem s386 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 386) : L2 (step prog s k v) := by
   l_arm hp
-  l_br hp 376
+  l_br hp 386
 
 /-! ### The arrival -/
 
@@ -248,7 +248,7 @@ set_option hygiene false in
 /-- The wake's compare-and-swap: its thread has not exited. -/
 macro "l_wake " hp:ident n:num : tactic =>
   `(tactic| (have ha := (h.aim k).2
-             simp [key2, kpc2, pcc, lpc, phi, Scheduler.Whole2.phi, readL, $hp:ident] at ha
+             simp [key2, kpc2, pcc, lpc, phi, Scheduler.Whole3.phi, readL, $hp:ident] at ha
              l_open $hp $n
              by_cases hc : s.g "state" ((s.cpu k).l "t") = 0 <;> simp only [hc, ↓reduceIte]
              · rw [gR_set (w := "state") rfl]
@@ -278,16 +278,16 @@ macro "l_runnable " hp:ident n:num : tactic =>
 theorem s259 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 259) : L2 (step prog s k v) := by
   have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st259 k hp]; decide
   l_runnable hp 259
-theorem s303 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 303) : L2 (step prog s k v) := by
-  have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st303 k hp]; decide
-  l_runnable hp 303
-theorem s424 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 424) : L2 (step prog s k v) := by
-  have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st424 k hp]; decide
-  l_runnable hp 424
+theorem s308 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 308) : L2 (step prog s k v) := by
+  have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st308 k hp]; decide
+  l_runnable hp 308
+theorem s434 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 434) : L2 (step prog s k v) := by
+  have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st434 k hp]; decide
+  l_runnable hp 434
 
 /-- The pick's claim: its thread is RUNNABLE. -/
-theorem s346 (h : L2 s) (hp : (s.cpu k).pc = 346) : L2 (step prog s k v) := by
-  l_open hp 346
+theorem s356 (h : L2 s) (hp : (s.cpu k).pc = 356) : L2 (step prog s k v) := by
+  l_open hp 356
   by_cases hc : s.g "state" ((s.cpu k).l "next") = 2 <;> simp only [hc, ↓reduceIte]
   · rw [gR_set (w := "state") rfl]
     l_sched hp
@@ -300,9 +300,9 @@ theorem s346 (h : L2 s) (hp : (s.cpu k).pc = 346) : L2 (step prog s k v) := by
     l_roles hp
 
 /-- The publication: the thread switched from becomes BLOCKED. -/
-theorem s429 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 429) : L2 (step prog s k v) := by
+theorem s439 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 439) : L2 (step prog s k v) := by
   have hpl := hF.pLoc k (by omega)
-  l_open hp 429
+  l_open hp 439
   rw [gR_set (w := "state") rfl]
   refine LL.sched h k _ rfl ?hsame ?hst ?hpv ?hpriv ?_ ?_ ?_ ?_ ?_ ?_ ?hpub ?_ ?_
   case hsame => intro w _ h1 h2 h3; funext i; simp [Store.set_def, h1, h2, h3]
@@ -333,20 +333,20 @@ macro "l_slot " hp:ident n:num w:str : tactic =>
              case hpriv => l_priv $hp
              l_roles $hp))
 
-theorem s377 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 377) : L2 (step prog s k v) := by
-  l_slot hp 377 "prev"
-theorem s378 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 378) : L2 (step prog s k v) := by
-  l_slot hp 378 "prevst"
+theorem s387 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 387) : L2 (step prog s k v) := by
+  l_slot hp 387 "prev"
+theorem s388 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 388) : L2 (step prog s k v) := by
+  l_slot hp 388 "prevst"
 
 /-! ### The switch -/
 
-theorem s382 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 382) : L2 (step prog s k v) := by
+theorem s392 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 392) : L2 (step prog s k v) := by
   obtain ⟨hne, hent⟩ := hF.swEntry k hp
   have hps := hF.prevSlot k (by omega)
   have hcl := self_cur hF (k := k) (by omega) (by omega)
   have hxp := (h.priv k).xPst
   simp [key2, kpc2, pcc, exiting, gR, readW, hp] at hxp
-  sstep hp 382
+  sstep hp 392
   simp only [upd_ne _ _ _ _ hne, hent]
   unfold L2 at h ⊢
   simp only [key2_upd]
@@ -360,7 +360,7 @@ theorem s382 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 382) : L2 (step prog 
     | (l_role hp; done)
     | (intro hex; right
        simp [key2, kpc2, pcc, exiting, readL, hp] at hex
-       simp [key2, kpc2, pcc, lpc, phi, Scheduler.Whole2.phi, exiting, gR, readW, readL]
+       simp [key2, kpc2, pcc, lpc, phi, Scheduler.Whole3.phi, exiting, gR, readW, readL]
        simp_all)
   l_roles hp
 
@@ -368,11 +368,11 @@ theorem s382 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 382) : L2 (step prog 
 
 /-- Its test for the idle thread: a thread being published that has
 exited is a worker, so the test fails. -/
-theorem s392 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 392) : L2 (step prog s k v) := by
+theorem s402 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 402) : L2 (step prog s k v) := by
   have hpl := hF.pLoc k (by omega)
   have hidl := idl_b hF (k := k) (by omega) (by omega)
   have hsm := id_small hF k
-  l_open hp 392
+  l_open hp 402
   split <;> rename_i hc <;>
     (try simp only [beq_iff_eq] at hc) <;>
   · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?hpub ?_ ?_
@@ -389,9 +389,9 @@ theorem s392 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 392) : L2 (step prog 
 
 /-- Its test for a yield: an exited thread recorded SCHED_BLOCK, so
 the test fails. -/
-theorem s395 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 395) : L2 (step prog s k v) := by
+theorem s405 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 405) : L2 (step prog s k v) := by
   have hps := hF.pstLoc k (by omega)
-  l_open hp 395
+  l_open hp 405
   split <;> rename_i hc <;>
     (try simp only [beq_iff_eq] at hc) <;>
   · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?hpub ?_ ?_

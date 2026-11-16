@@ -29,6 +29,7 @@
 #include "scheduler/ccb.h"
 #include "arch/x86_64/hal/smp.h"
 #include "threads/thread_prims.h"
+#include "threads/thread_alloc_prims.h"
 #include "time/callout.h"
 #include "concurrency/adaptive.h"
 #include "concurrency/turnstile.h"
@@ -1080,6 +1081,154 @@ static void kthread_burst(void *arg)
     }
 }
 
+/* A storm of wakes onto one CPU's wake list (PLAN.md, X12b). STORM
+ * parked threads are woken by one thread, pinned to another CPU, onto
+ * the storm's CPU while that CPU holds interrupts masked, so they
+ * stand on its wake list together. It unmasks, takes the reschedule
+ * interrupt and drains them: DRAIN_BATCH a pass (scheduler/
+ * wakelist.h), the drain's own reschedule interrupt between passes.
+ * The round's line says how many were pushed before the unmask, how
+ * long the mask was held, how many had run half a period later, how
+ * long after the unmask the last of them ran (by the time-stamp
+ * counter, scaled by the round's own sleep), and the reschedule
+ * interrupts the CPU took for it. The masked wait is the test's own:
+ * at most half a tick, and it ends when the last wake is pushed. The
+ * waker spins for the storm's CPU to mask, three ticks at most.
+ *
+ * The threads would take the boot's cache of units (threads/
+ * thread_alloc_unit.c) to nothing and leave a creator that is not a
+ * thread with none, so the storm pays first: before it makes a
+ * thread it pushes a fresh unit on the cache (storm_pay), and the
+ * cache is never lower than it would be with no storm.
+ *
+ * Only on a boot with "storm" on the command line (the boot test's
+ * case of that name): its fifty threads, and a waker that looks for
+ * the round every tick, change which CPUs are idle and so how a
+ * fork's children are spread, and init's exercise, eight processes
+ * of system calls, ran eight times slower on one CPU in three boots
+ * of eighty with the storm beside it (PLAN.md, X12b). */
+#define STORM 48
+#define STORM_TICKS 40
+static bool storm_wanted;
+static struct thread *storm_thread[STORM];
+static uint64_t storm_prep, storm_fire, storm_scale, storm_pushed, storm_ran, storm_last;
+static uint64_t storm_waker;                 /* 0 none yet, 1 pinned off the storm's CPU, 2 try again */
+
+static void kthread_stormed(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        bool was = intr_disable();
+        schedule(SCHED_BLOCK);                /* parked: BLOCKED until the waker's push */
+        uint64_t t = rdtsc();
+        intr_set(was);
+        __atomic_fetch_add(&storm_ran, 1, __ATOMIC_ACQ_REL);
+        uint64_t last = __atomic_load_n(&storm_last, __ATOMIC_ACQUIRE);
+        while (t > last && !__atomic_compare_exchange_n(&storm_last, &last, t, false,
+                                                        __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+            ;
+    }
+}
+
+/* A fresh unit for the cache, for each of `n` threads about to be
+ * made. Thread context (thread_unit_new). False if memory is short. */
+static bool storm_pay(unsigned n)
+{
+    for (unsigned i = 0; i < n; i++) {
+        struct thread *u = thread_unit_new();
+        if (u == NULL)
+            return false;
+        thread_cache_push(u);
+    }
+    return true;
+}
+
+/* Pinned by its maker to the CPU that one ran on. */
+static void kthread_stormer(void *arg)
+{
+    struct ccb *d = ccb_at((uint64_t)arg);
+    uint64_t seen = 0;
+    if (this_ccb() == d) {                    /* pinned to the storm's CPU: of no use there */
+        __atomic_store_n(&storm_waker, 2, __ATOMIC_RELEASE);
+        return;
+    }
+    __atomic_store_n(&storm_waker, 1, __ATOMIC_RELEASE);
+    for (;;) {
+        uint64_t round = __atomic_load_n(&storm_prep, __ATOMIC_ACQUIRE);
+        if (round == seen) {
+            sleep_ticks(1);
+            continue;
+        }
+        seen = round;
+        uint64_t per_tick = __atomic_load_n(&storm_scale, __ATOMIC_ACQUIRE);
+        uint64_t t0 = rdtsc();
+        while (__atomic_load_n(&storm_fire, __ATOMIC_ACQUIRE) != round && rdtsc() - t0 < 3 * per_tick)
+            __asm__ volatile("pause");
+        if (__atomic_load_n(&storm_fire, __ATOMIC_ACQUIRE) != round)
+            continue;
+        for (unsigned i = 0; i < STORM; i++) {
+            preempt_disable();
+            bool woke = sched_stub_wake(storm_thread[i], d);
+            preempt_enable();
+            if (woke)
+                __atomic_fetch_add(&storm_pushed, 1, __ATOMIC_ACQ_REL);
+        }
+    }
+}
+
+/* Runs wherever it was woken, pins the waker there, and exits. */
+static void kthread_stormpin(void *arg)
+{
+    (void)thread_create_pinned("stormer", kthread_stormer, arg, 1);
+}
+
+/* Pinned: the storm's CPU is the one this thread runs on. */
+static void kthread_storm(void *arg)
+{
+    (void)arg;
+    uint64_t cpu = cpu_id();
+    if (smp_online() < 2 || !storm_pay(STORM))
+        return;
+    for (unsigned i = 0; i < STORM; i++)
+        storm_thread[i] = thread_create("stormed", kthread_stormed, NULL, 1);
+    for (uint64_t round = 1;; round++) {
+        uint64_t c0 = rdtsc(), t0 = ccb[cpu].ticks;
+        sleep_ticks(STORM_TICKS);
+        uint64_t per_tick = (rdtsc() - c0) / (ccb[cpu].ticks - t0 ? ccb[cpu].ticks - t0 : 1);
+        uint64_t waker = __atomic_load_n(&storm_waker, __ATOMIC_ACQUIRE);
+        if (waker != 1) {                     /* no waker off this CPU yet: make one, next round */
+            if ((waker == 2 || round == 1) && storm_pay(2)) {   /* the pinner and the waker */
+                __atomic_store_n(&storm_waker, 0, __ATOMIC_RELEASE);
+                thread_create_on("stormpin", kthread_stormpin, (void *)cpu, 1,
+                                 ccb_at((cpu + 1 + round % (smp_online() - 1)) % smp_online()));
+            }
+            continue;
+        }
+        __atomic_store_n(&storm_pushed, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&storm_ran, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&storm_last, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&storm_scale, per_tick, __ATOMIC_RELEASE);
+        __atomic_store_n(&storm_prep, round, __ATOMIC_RELEASE);
+        sleep_ticks(2);                       /* the waker sees the round and spins */
+        bool was = intr_disable();
+        uint64_t ipis = ccb[cpu].resched_ipis, m0 = rdtsc();
+        __atomic_store_n(&storm_fire, round, __ATOMIC_RELEASE);
+        while (__atomic_load_n(&storm_pushed, __ATOMIC_ACQUIRE) < STORM && rdtsc() - m0 < per_tick / 2)
+            __asm__ volatile("pause");
+        uint64_t pushed = __atomic_load_n(&storm_pushed, __ATOMIC_ACQUIRE), m1 = rdtsc();
+        intr_set(was);
+        sleep_ticks(STORM_TICKS / 2);
+        uint64_t last = __atomic_load_n(&storm_last, __ATOMIC_ACQUIRE);
+        if (!quiet_reports)
+            printk("storm: round %lu, %lu of %u wakes pushed onto cpu %lu masked %lu us, %lu ran, "
+                   "the last %lu us after the unmask, %lu resched ipis\n",
+                   round, pushed, STORM, cpu, per_tick ? (m1 - m0) * 10000 / per_tick : 0,
+                   __atomic_load_n(&storm_ran, __ATOMIC_ACQUIRE),
+                   per_tick && last > m1 ? (last - m1) * 10000 / per_tick : 0,
+                   ccb[cpu].resched_ipis - ipis);
+    }
+}
+
 /* Threads that exit: the spawner creates a batch each round, each
  * runs once and returns, and the reaper recycles them. The counts show
  * the cache turning over rather than growing. It runs while user
@@ -1296,6 +1445,8 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     printk("cmdline: \"%s\"\n", cmdline);
     init_option(cmdline);
     selftest(cmdline);
+    if (strstr(cmdline, "storm") != NULL)
+        storm_wanted = true;                 /* the boot test's storm case */
     if (strstr(cmdline, "fusetest") != NULL)
         fuse_test_enabled = 1;               /* /dev/fuse takes the boot test's ioctl (files/fuse.h) */
     boot_mem_init(magic, info_phys);
@@ -1353,6 +1504,8 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
         thread_create(names[i], kthread_busy, (void *)names[i], 2);
     thread_create("sleeper", kthread_sleeper, NULL, 1);
     thread_create("burst", kthread_burst, NULL, 1);
+    if (storm_wanted)
+        thread_create_pinned("storm", kthread_storm, NULL, 1);
     thread_create("spawner", kthread_spawner, NULL, 1);
     uint64_t target = smp_online() > 1 ? 2 % smp_online() : 0;
     thread_create_on("remote", kthread_remote, (void *)target, 1, ccb_at(target));

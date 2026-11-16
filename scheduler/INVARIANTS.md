@@ -137,7 +137,7 @@ pick. From the CPU's thread's own code the bound is TS + INTR_OFF_MAX
 + CORE_MAX + S; the second S is the pass a CPU may be finishing,
 having picked already, when the count begins. The thread claimed is
 the oldest of the best level of the queue it is taken from. This
-holds regardless of priority. Proved (scheduler/root_live2.lean:
+holds regardless of priority. Proved (scheduler/root_live3.lean:
 claim_bounded, claim_from_work, claim_in_pass, claim_fair;
 claimed_running, pick_best) of the scheduler's program on n CPUs (n
 at most NCPU), on the schedules of "The tick brings a CPU to the
@@ -150,7 +150,7 @@ at its last store, queued_runnable), and "claimed" is the pick's
 compare-and-swap done, the thread RUNNING and the CPU's own. Without
 the clause the guarantee fails: an idle CPU that reads an online
 count of 0 makes one round of its pick, the pinned queue's, and never
-looks at its own (scheduler/loop_irq2_sim.py, --nc0). Until 2026-11-11
+looks at its own (scheduler/loop_irq3_sim.py, --nc0). Until 2026-11-11
 this read "within T + INTR_OFF_MAX + CORE_MAX + S some CPU is running
 a thread that was runnable": T for TS (Definitions), one S where the
 worst case has two, and no word of which CPU or of the online count.
@@ -165,7 +165,7 @@ the pop of a pick that then claims it, and a thread is added to a
 level at its tail, so the levels are FIFOs in fact. Threads of lower
 priority than some runnable thread may be starved by it; that is by
 design, and is the only form of starvation the scheduler permits.
-Proved (scheduler/root_fair2.lean: peers_bounded, peers_fair;
+Proved (scheduler/root_fair3.lean: peers_bounded, peers_fair;
 fifo_step, leaves_by_pop) of the same program on Liveness's
 schedules, in steps of the CPUs waited on: (p + 2) * (LIVE_MAX n TS +
 1), a round of Liveness for each thread ahead, one for the thread
@@ -181,9 +181,9 @@ moves a thread to the tail of another level of its queue, so the
 bound runs from the last instant the thread itself was enqueued or
 requeued, with p the threads ahead of it at its level at that
 instant; other threads' moves into its level land behind it. Proved
-(scheduler/whole2_qf.lean: Whole2Q.peers_bounded, peers_fair;
+(scheduler/whole3_qf.lean: Whole3Q.peers_bounded, peers_fair;
 fifo_agent, leaves_by_pop_or_requeue, pos_step) of the same program
-with requeues beside it (scheduler/whole2_qa.lean's joined system: n
+with requeues beside it (scheduler/whole3_qa.lean's joined system: n
 CPUs, and m agents each forever calling sched_requeue on any thread
 and any level, on one store and the same queue locks), on Liveness's
 schedules read of that system, in steps of those the thread's CPU
@@ -195,8 +195,8 @@ is in the ranking, within the CORE = 53 a CPU's tenure costs. The
 bound is (p + 2) * (LIVE_MAX (n + m) TS + 1): Liveness's constants
 with an agent one more party at each lock; Liveness, "The scheduler
 is bounded" and "The tick brings a CPU to the scheduler" hold of the
-joined system with n + m for n likewise (scheduler/whole2_qv.lean,
-whole2_ql.lean, whole2_qt.lean). A requeue's step leaves a FIFO as it
+joined system with n + m for n likewise (scheduler/whole3_qv.lean,
+whole3_ql.lean, whole3_qt.lean). A requeue's step leaves a FIFO as it
 was, adds a thread at its tail, or takes the requeue's own thread out
 of it; so a thread leaves a FIFO only by a pick's pop or by its own
 requeue, after which its count begins again at the tail of the level
@@ -207,8 +207,8 @@ then on the thread is outranked. Under requeues Liveness's goal has
 one more way to lapse: a queue whose only thread is in mid-move by a
 requeue, off its level and not yet on the level asked, has no head
 for those steps. Counting the CPUs' steps alone there is no bound:
-behind a requeue's ticket a CPU waits on no CPU (Whole2Q.behind_agent;
-scheduler/whole2_rq_sim.py --cpus fails at the first such instant).
+behind a requeue's ticket a CPU waits on no CPU (Whole3Q.behind_agent;
+scheduler/whole3_rq_sim.py --cpus fails at the first such instant).
 So the guarantee rests on a thread inside a requeue's section being
 run, which the section's preempt_disable is read, not proved, to
 give; and the agents' calls are of any thread and any level, the
@@ -221,7 +221,7 @@ running at a lent priority counts as its own CPU time for this
 purpose. This is the whole of the fairness guarantee. Statements about
 long-run averages follow from it and are not stated separately. Not
 proved, and not provable of the tick's discipline as it stands
-(scheduler/loop_irq2.lean), which bounds a slice from above only: a
+(scheduler/loop_irq3.lean), which bounds a slice from above only: a
 thread that yields before its slice is up, or whose slice a tick
 cuts short, gets less than its share, and as written the guarantee
 is false of such a thread. What is proved of peers is the guarantee
@@ -235,8 +235,10 @@ starvation freedom bound applies instead. Proved in three stretches,
 of the CPU the thread is woken onto, idle or not: that CPU is at its
 drain within IPI_MAX + INTR_OFF_MAX + CORE_MAX of the wake, and S more
 if it is in a pass ("Wake lists are drained"); the drain makes the
-thread runnable; and that pass claims the best thread on the CPU's
-queues, the woken one or one that outranks or precedes it
+thread runnable, in that pass when it was woken alone and within
+PASSES_MAX entries otherwise (the drain is in batches); and that
+pass claims the best thread on the CPU's queues, the woken one or
+one that outranks or precedes it
 (Liveness). Owed: the three as one statement, which wants the two
 disciplines as one, and the choice of an idle CPU, which is policy
 the stub wake's callers make and no proof reads.
@@ -270,10 +272,10 @@ simulates this one with those instructions no step of it
 (`rel_reach` there), so every theorem here holds of the C as
 emitted and no pc of the loop moved. In loop.lean the run queue pick, the
 home enqueue and the wake-list drain are calls whose bodies abstract
-runqueue2.lean and wakelist.lean; the two sides are linked by a proved
-simulation (whole2_r.lean, `rel_reach`), so the same theorems hold of
+runqueue2.lean and wakebatch.lean; the two sides are linked by a proved
+simulation (whole3_r.lean, `rel_reach`), so the same theorems hold of
 the loop with the real pick, enqueue, push and drain in its calls
-(whole2_thm.lean). Of that one program: a RUNNABLE worker is on a FIFO
+(whole3_thm.lean). Of that one program: a RUNNABLE worker is on a FIFO
 or popped by a pick about to claim it (`runnable_queued`); a thread on
 a FIFO is RUNNABLE, or its enqueue is between its link and its state
 store (`queued_runnable`); a WAKING worker is held by the CPU that won
@@ -283,16 +285,16 @@ thread on a wake list or a drainer's chain is WAKING
 (`queues_separate`, `lists_separate`); the idle thread is on neither
 (`idle_honest`). With sched_requeue beside it, called from a thread's
 own code on the same store and the same queue locks while the loop's
-CPUs run (whole2_q.lean; the system is whole2_qa.lean's `Joint` with
+CPUs run (whole3_q.lean; the system is whole3_qa.lean's `Joint` with
 `JReach`, any number of callers): the same theorems hold of every
-state the two reach together (`Scheduler.Whole2Q`), a RUNNABLE worker
+state the two reach together (`Scheduler.Whole3Q`), a RUNNABLE worker
 being on a FIFO, popped by a pick, or in mid-move by a requeue
 (`runnable_queued`); a queue's lock section holds one CPU or one
 requeue (`lock_exclusive`); and a requeue that returns 1 has its
 thread RUNNABLE on the list of the level asked, `qof` and `qlv`
 saying so (`requeue_moves`). Of sequentially consistent memory, and
 without the bounds: a requeue's tenure of a queue lock is a wait the
-rankings of whole2_live do not count (PLAN.md, row B1b). Under x86-TSO (loop_tso2.lean, on model/Switch.lean:
+rankings of whole3_live do not count (PLAN.md, row B1b). Under x86-TSO (loop_tso3.lean, on model/Switch.lean:
 the store buffer stays with the CPU across the switch and the
 switch's save is an entry in it) the same theorems hold of that
 program's state with the buffers drained and the pending saves in the
@@ -333,7 +335,7 @@ it as sleepq.c; and under x86-TSO (sleepq_tso.lean, the same theorems
 of the state with the store buffers drained, and the lists in memory
 well formed with the buffers as they are). The TSO form is of the
 queues' own program, whose block is an exchange and a spin; the
-block across the switch is the loop's (loop_tso2.lean, above: the
+block across the switch is the loop's (loop_tso3.lean, above: the
 BLOCKED store is behind the save in the blocker's CPU's buffer, and
 the serve, a read-modify-write in the C, drains both before the lock
 is free). The two programs composed, the queues' wait with the loop's
@@ -341,7 +343,7 @@ switch and finish under it and the serve the lock's real release, is
 owed: `wake_blocked` under x86-TSO is of the queues' own program
 until then.
 
-The bounds under x86-TSO (whole2_live_tso.lean, on
+The bounds under x86-TSO (whole3_live_tso.lean, on
 model/SwitchRun.lean). Along any run of the machine the lagging
 states are an SC run made of steps of the CPUs whose instructions and
 flushes they are, and in it the CPUs waited on take at most
@@ -382,26 +384,38 @@ sleep-queue lock, below every object lock (concurrency/LOCKORDER), so
 any layer calls it after releasing its own.
 
 Wake lists are drained. Every entry to the scheduler on a CPU drains
-that CPU's wake list onto its run queues before selecting, so a waking
-thread is runnable within one scheduler entry of its wake. The drain's
+that CPU's wake list onto its run queues before selecting, a batch
+of DRAIN_BATCH threads a pass (scheduler/wakelist.h; 16, proposed):
+the pass takes the remainder its last pass left, or the list when
+there is none, and leaves what is over as the remainder, so that a
+masked pass is bounded by the batch and not by the number of
+threads. A waking thread is runnable within PASSES_MAX entries of
+its CPU (whole3_pass.lean: passes_bounded, unlisted_runnable; "The
+drain in batches" below has the count), one entry when it was woken
+alone; until 2026-11-16 a pass took the whole list and the thread
+was runnable within one entry. The drain's
 RUNNABLE store is the home enqueue (sched_enqueue_home: pinned or
 stealable queue of this CPU, under its lock), which is where
-wakelist.lean's proof hands over to runqueue2.lean's. And the entry
-comes: a CPU with a thread on its wake list is at its drain's
-exchange within SCHED_MAX n + IPI_MAX + WORK n + 1 steps of the CPUs
-it waits on, IPI_MAX + WORK n + 1 from its thread's own code
-(scheduler/loop_ipi2.lean: listed_enter_bounded, wake_enter_bounded,
-wake_work_bounded, wake_enter_fair); the exchange takes the whole
-list, and the drain has every thread of it RUNNABLE on a FIFO within
-DRAIN_MAX n more (whole2_live.lean: drain_takes, drain_bounded,
-drained), where Liveness takes over, that pass claiming within
-SCHED_MAX n of the exchange (claim_in_pass). Proved of the same
-program on the schedules of a second discipline, the reschedule
+wakebatch.lean's proof hands over to runqueue2.lean's. And the entry
+comes: a CPU with a thread on its wake list or left as its remainder
+is at its pass's entry within SCHED_MAX n + IPI_MAX + WORK n + 1
+steps of the CPUs it waits on, IPI_MAX + WORK n + 1 from its
+thread's own code (scheduler/loop_ipi3.lean: listed_enter_bounded,
+wake_enter_bounded, wake_work_bounded, wake_enter_fair); the pass's
+first exchange takes the whole remainder and, with none, its second
+the whole list (whole3_live.lean: drain_takes_rest, drain_takes),
+the drain has at most a batch of that chain RUNNABLE on a FIFO
+within DRAIN_MAX n more and the rest left as the remainder
+(drain_bounded, drained, drain_leaves), where Liveness takes over,
+that pass claiming within SCHED_MAX n of the entry (claim_in_pass).
+Proved of the same program on the schedules of a second discipline, the reschedule
 interrupt's: each CPU has a clock that a push onto its wake list
-starts and its own drain's exchange stops, counting the steps of the
+starts, its own drain's call for another pass starts, and its pass's
+entry stops, counting the steps of the
 CPU it waits on, and once it has reached IPI_MAX the CPU's choice to
-stay in its thread's work is made for the drain; while a list is not
-empty its CPU's clock is running (listed_sent). Read, not proved:
+stay in its thread's work is made for the drain; while a list or a
+remainder is not empty its CPU's clock is running or the CPU is
+inside its drain (listed_sent). Read, not proved:
 that the kernel's schedules are that discipline's, which is the stub
 wake's need-resched on its own CPU or its reschedule interrupt to
 another (sched_stub_wake), the Inter-processor interrupt Rely, and
@@ -429,19 +443,19 @@ with interrupts masked, from a stub, on any CPU; it completes within a
 bounded number of steps, takes no lock, and leaves the woken thread
 on the target CPU's wake list with that CPU marked as needing to
 reschedule if the thread outranks what it is running. The list half
-is wakelist.lean: the push is a wake CAS (threads/thread.lean) and
+is wakebatch.lean: the push is a wake CAS (threads/thread.lean) and
 then three straight-line instructions, and the drain that observes it
 is exactly one. Stub wake is called only from a stub or with
 preemption disabled; this is what bounds the drainer's wait on a
 pending link (concurrency/INVARIANTS.md, "Wake list"): one step of
-the pusher, in the model (whole2_live.lean, `pn`). Preemption off does
+the pusher, in the model (whole3_live.lean, `pn`). Preemption off does
 not keep a stub out of the push; the wait is bounded under interrupts
 because the drain runs only in schedule, masked, and a stub never
 drains, so a pusher interrupted at its link store waits only for the
 stub over it, a straight-line wake of at most STUB_WAKE_MAX steps
-(wakelist_irq.lean, `spin_awaits`). Under x86-TSO with the stub on
+(wakebatch_irq.lean, `spin_awaits`). Under x86-TSO with the stub on
 its CPU's own store buffer the same holds, the wait being for a
-flush or for such a linker (wakelist_tso_irq.lean,
+flush or for such a linker (wakebatch_tso_irq.lean,
 `spin_awaits_irq`); there the masking of the drain does a second
 job: it is why no stub's pending store is in the buffer a drainer
 loads through (`drainer_alone`).
@@ -449,19 +463,24 @@ loads through (`drainer_alone`).
 The scheduler is bounded. A pass through schedule and sched_finish,
 from the wake-list drain to the return, takes a bounded number of
 steps, and so does each part of it that waits on another CPU. Proved
-over the program of the conservation theorems (whole2.lean), on n CPUs
-(n at most NCPU, twelve threads, NPRIO = 4), in whole2_live.lean. A
+over the program of the conservation theorems (whole3.lean), on n CPUs
+(n at most NCPU, twelve threads, NPRIO = 4), in whole3_live.lean. A
 ticket at a run queue lock is released within (n + 1) * CORE steps of
 being taken (tenure_bounded; CORE = 53). The drain is over within
-DRAIN_MAX n = THREADS_MAX * (40 + 53 * n) + 2 (drain_bounded; a
-trip a thread of the list, at most THREADS_MAX of them, the
-model's twelve standing in), with every thread that
-was on the list RUNNABLE and on a FIFO: the exchange takes the whole
-list (drain_takes), a thread leaves the drainer's chain only by the
-store that makes it RUNNABLE, after its insert (drained), and the
-chain is empty outside the drain (chain_out). The whole pass is over
-within SCHED_MAX n = THREADS_MAX * (40 + 53 * n) + 419 + 318 * n
-(schedule_bounded): the model's value for S, lock waits included.
+DRAIN_MAX n = DRAIN_BATCH * (41 + 53 * n) + 11 (drain_bounded; a
+trip a thread of the chain, at most DRAIN_BATCH of them, counted,
+the program's batch of two standing in; THREADS_MAX * (40 + 53 * n)
++ 2 until X12b, a trip for every thread of the list), with at most
+a batch of the chain RUNNABLE and on a FIFO and the rest left as
+the remainder: the pass's exchanges take the whole remainder or the
+whole list (drain_takes_rest, drain_takes), a thread leaves the
+drainer's chain only by the store that makes it RUNNABLE, after its
+insert, or with the chain's rest as the remainder (drained,
+drain_leaves), and the chain is empty outside the drain
+(chain_out). The whole pass is over within SCHED_MAX n =
+DRAIN_BATCH * (41 + 53 * n) + 428 + 318 * n (schedule_bounded): the
+model's value for S, lock waits included; THREADS_MAX is in neither
+(THREADS_MAX * (40 + 53 * n) + 419 + 318 * n until X12b).
 The steps counted are those of the
 CPU waited on at the time: the CPU itself, or the holder of the
 ticket being served while it spins, or the pusher of a link it reads
@@ -480,9 +499,9 @@ masked stretches' bounds on them):
 
   the pass's drain: a CPU's wake list holds at most THREADS_MAX
     threads, and so does the chain a drainer has taken, of the
-    scheduler's whole loop (whole2_cap.lean, `wake_list_capped`,
+    scheduler's whole loop (whole3_cap.lean, `wake_list_capped`,
     `drain_chain_capped`; n at most NCPU) and of the wake list's own
-    program for any number of CPUs (wakelist_cap.lean, the same two
+    program for any number of CPUs (wakebatch_cap.lean, the same two
     names);
   the sleep queues: a queue's list holds at most THREADS_MAX waiters
     (sleepq_cap.lean, `queue_capped`). A requeue or a wake runs
@@ -493,32 +512,32 @@ masked stretches' bounds on them):
 
 The sizes the instances fix are the cap's stand-ins, each compared
 with THREADS_MAX by one `decide` and read nowhere else in these
-modules: whole2's twelve thread records (`twelve_capped`),
-wakelist.lean's NTHREADS = 64 (`nthreads_capped`), sleepq.lean's
-NTH = 4 (`nth_capped`). Since X11d whole2_live.lean's SCHED_MAX n
-and DRAIN_MAX n hold the cap where they held the twelve
-(`THREADS_MAX * TB n`): the ranking reads the list's length at the
-drain's exchange only, and there needs only that a wake list is
-within the cap (`LH_len`, by `twelve_capped`). The theorems are
-still of the program with twelve records; the bound's expression is
-the kernel's.
+modules: whole3's twelve thread records (`twelve_capped`),
+wakebatch.lean's NTHREADS = 64 (`nthreads_capped`), sleepq.lean's
+NTH = 4 (`nth_capped`). From X11d to X12b the pass's SCHED_MAX n
+and DRAIN_MAX n held the cap (`THREADS_MAX * TB n`); since X12b they
+hold DRAIN_BATCH and the cap is in the count of passes instead
+(whole3_pass.lean, PASSES_MAX, by `LH_len` and
+`drain_chain_capped`). The theorems are still of the program with
+twelve records and a batch of two; the bounds' expressions are the
+kernel's.
 
-The drain in batches (PLAN.md, X12b; NOT YET THE KERNEL'S: the
-emitted wakelist.c is still the whole-list drain above, and what
-follows is proved of the program that replaces it, beside it, until
-every module that states a guarantee of the loop has its twin). A
-pass takes the remainder its CPU's last pass left, or its list when
-there is none, makes at most DRAIN_BATCH threads of that chain
-runnable, leaves the rest as the remainder and asks for another
-pass (the reschedule interrupt to itself, latched while the pass is
-masked: wakelist_rearm) when a remainder is left or the pass began
-with one and so did not look at its list. Proved, of the wake
-list's own program for any number of CPUs (wakebatch.lean) and of
-the scheduler's whole loop on at most NCPU (whole3.lean and the
-second family's modules of the same names over it: whole3_w, _j, _r,
-_thm, _cap, _live, _live_tso, _dw, _d, _df, _jf, _rf, _qa, _qp, _qs,
-_q, loop_irq3, loop_ipi3, loop_tso3, root_live3, root_fair3;
-whole3_renum.py is the map from whole2's pcs):
+The drain in batches (PLAN.md, X12b; the kernel's since the switch
+of 2026-11-16: scheduler/wakelist.c is emitted from wakebatch.lean).
+A pass takes the remainder its CPU's last pass left (the CCB's
+wake_rest; in the model a second word of the heads' array, at the
+CPU's index plus MAX_CPUS, so a remainder is a wake list to every
+invariant), or its list when there is none, makes at most
+DRAIN_BATCH threads of that chain runnable, leaves the rest as the
+remainder and asks for another pass (wakelist_rearm: the reschedule
+interrupt to itself, latched while the pass is masked) when a
+remainder is left or the pass began with one and so did not look at
+its list. Proved, of the wake list's own program for any number of
+CPUs (wakebatch.lean, with wakebatch_irq, wakebatch_tso,
+wakebatch_tso_irq, wakebatch_cap) and of the scheduler's whole loop
+on at most NCPU (whole3.lean and the modules over it;
+whole3_renum.py is the map from the pcs of the program before, the
+whole-list drain's, whose modules are gone):
   a remainder is a wake list like any other: the lists, the
     remainders and the drainers' chains are duplicate-free and
     pairwise disjoint, a WAKING thread is on exactly one of them or
@@ -526,38 +545,28 @@ whole3_renum.py is the map from whole2's pcs):
     empty word (wakebatch.lean: `chains_separate`,
     `waking_in_flight`, `rest_empty`; whole3_w.lean: `JW`, `WC.rz`,
     `JW.leaveStep`);
-  the loop with this drain refines loop.lean's program, so the
-    conservation theorems hold of it (whole3_r.lean, `rel_reach`;
-    whole3_thm.lean);
-  a pass is over within SCHED_MAX n = DRAIN_BATCH * (41 + 53 n) +
-    428 + 318 n awaited steps, and its drain within DRAIN_MAX n =
-    DRAIN_BATCH * (41 + 53 n) + 11 (whole3_live.lean,
-    `schedule_bounded`, `drain_bounded`): THREADS_MAX is in neither.
-    The program's batch is 2 and stands in for the kernel's
-    DRAIN_BATCH, compared by one `decide` (`batch_le`);
-  a thread leaves a drainer's chain RUNNABLE and queued, or with
-    the rest of the chain as the remainder (whole3_live.lean,
-    `drained`, `drain_leaves`);
-  while a CPU has a thread on its list or as its remainder, its
-    reschedule clock is running or it is inside its drain, the
-    drain's own call a start of the clock (loop_ipi3.lean,
-    `listed_sent`), and from outside the drain it enters a pass
-    within SCHED_MAX n + IPI + WORK n + 1 awaited steps
-    (`listed_enter_bounded`): that a pass comes, not yet that the
-    thread is taken by it.
-Not proved: that a listed thread is made runnable, and within how
-many passes. On executions it is within ceil((T - 1) / DRAIN_BATCH)
-+ ceil(T / DRAIN_BATCH) passes of its list's CPU, T the threads
-that can be listed (whole3_sim.py, `PASSES_MAX`): the remainder at
-its push first, then the list it is on, a batch a pass. Owed with
-it: the third family's last list-fact modules (the twins of
-whole2_ql, _qt, _qv, _qf), the batched wake list's x86-TSO modules
-(wakelist_tso and wakelist_tso_irq's twins; wakebatch_cap and
-wakebatch_irq are made) with arch/x86_64/hal/stub_post.lean's, and
-the programs built on whole2's (threads/life2*, arch/x86_64/hal/
-fpu_loop*, fpu_defer*, fpu_life*, masked_ends).
-Their simulators run on the batched program and hold
-(whole3_d_sim.py, loop_irq3_sim.py, loop_tso3_sim.py,
+  a thread stops being on its CPU's list, remainder or chain by one
+    step only, the drain's store that makes it RUNNABLE on a run
+    queue (whole3_pass.lean, `unlisted_runnable`);
+  while it stays there its CPU enters at most PASSES_MAX = ceil
+    (THREADS_MAX / BATCH) + 1 + (THREADS_MAX - 1) / BATCH passes
+    (whole3_pass.lean, `passes_bounded`, by a count no step raises
+    and the pass's entry lowers, `passes_step`): the passes a
+    remainder found at the push can take, the pass that takes the
+    list, and the passes its chain then needs. A thread woken alone
+    waits one pass. BATCH is the program's batch, 2: the count is of
+    the program, and the kernel's with DRAIN_BATCH for BATCH is read;
+  and a pass comes: while a CPU has a thread on its list or as its
+    remainder, its reschedule clock is running or it is inside its
+    drain, the drain's own call a start of the clock (loop_ipi3.lean,
+    `listed_sent`), and from outside the drain it is at a pass's
+    entry within SCHED_MAX n + IPI + WORK n + 1 awaited steps
+    (`listed_enter_bounded`).
+Not proved: the count of passes, the bound to a pass's entry and the
+pass's own bound as one bound in steps from the wake. The
+simulators run the batched program with these checks
+(whole3_sim.py: every listed thread runnable within the passes
+named; loop_irq3_sim.py, whole3_d_sim.py, loop_tso3_sim.py,
 whole3_rq_sim.py).
 
 The requeue is not masked. The sleep-queue lock is taken unmasked,
@@ -640,7 +649,7 @@ code is at its drain's exchange within TS + WORK n + 1 steps, and a
 CPU anywhere within ENTER_MAX n TS = SCHED_MAX n + TS + WORK n + 1:
 the rest of the pass it is in, the slice, and the stretch the tick
 finds it in, which it finishes. Proved of the same program (n at most
-NCPU) on the schedules the tick allows (scheduler/loop_irq2.lean,
+NCPU) on the schedules the tick allows (scheduler/loop_irq3.lean,
 enter_bounded, work_bounded; enter_fair, F times as many steps of all
 CPUs where every CPU steps in every F). The tick is a discipline on
 the schedules, since the program has no interrupt: each CPU has a

@@ -43,14 +43,14 @@ macro "l_priv " hp:ident : tactic =>
   `(tactic| (have hk := h.priv k
              obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14⟩ := hk
              constructor <;> (try intro hh) <;>
-               simp [key2, kpc2, pcc, rp2, lpc, phi, Scheduler.Whole2.phi, exiting, readL, readW,
+               simp [key2, kpc2, pcc, rp2, lpc, phi, Scheduler.Whole3.phi, exiting, readL, readW,
                  gR, seenK, $hp:ident, upd_apply, bne_iff_ne, beq_iff_eq, Store.set_def]
                  at hh p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 ⊢ <;>
                (first | omega | simp_all | skip)))
 
 set_option hygiene false in
 macro "l_role " hp:ident : tactic =>
-  `(tactic| (simp [key2, kpc2, pcc, rp2, lpc, phi, Scheduler.Whole2.phi, exiting, readL, readW,
+  `(tactic| (simp [key2, kpc2, pcc, rp2, lpc, phi, Scheduler.Whole3.phi, exiting, readL, readW,
       gR, holdK, takeK, detK, preK, seenK, $hp:ident, upd_apply, bne_iff_ne, beq_iff_eq,
       Store.set_def]))
 
@@ -60,7 +60,7 @@ macro "l_roles " hp:ident : tactic =>
       | (l_role $hp; done)
       | (l_role $hp; simp_all; done)
       | (have ha := h.aim k
-         simp [key2, kpc2, pcc, rp2, lpc, phi, Scheduler.Whole2.phi, exiting, readL, readW, gR,
+         simp [key2, kpc2, pcc, rp2, lpc, phi, Scheduler.Whole3.phi, exiting, readL, readW, gR,
            holdK, takeK, detK, preK, seenK, $hp:ident, upd_apply, bne_iff_ne, beq_iff_eq] at ha ⊢
          simp_all; done)
       | (l_role $hp; omega)))
@@ -143,7 +143,7 @@ theorem rp2_exit {p : Nat} (h : 44 ≤ rp2 p ∧ rp2 p ≤ 54) : 190 ≤ p ∧ p
 
 set_option maxRecDepth 100000 in
 /-- Where an arrival's choice is still to be made. -/
-theorem aim_pcs : ∀ p, p < 439 → ((pcc p).a24 = true → p = 224) ∧ ((pcc p).a25 = true → p = 225) := by
+theorem aim_pcs : ∀ p, p < 449 → ((pcc p).a24 = true → p = 224) ∧ ((pcc p).a25 = true → p = 225) := by
   decide +kernel
 
 /-! ## From the scheduler and the token -/

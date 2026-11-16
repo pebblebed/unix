@@ -171,7 +171,7 @@ macro "t_one " hp:ident x:term : tactic =>
 
 /-! ## The pc classes, read backwards -/
 
-theorem aw_range {p : Nat} (h : awOf p ≠ 0) : 207 ≤ p ∧ p ≤ 382 := by
+theorem aw_range {p : Nat} (h : awOf p ≠ 0) : 207 ≤ p ∧ p ≤ 392 := by
   unfold awOf at h
   repeat' split at h
   all_goals omega
@@ -200,13 +200,13 @@ theorem no_wp (hF : Sch2 s) {x : Nat} (hx : isWorker x) (ho : own2 s.g (s.cpu k)
     (h : wayK (gM tW s.g) (tkey (s.cpu c)) x ∨ pubK (gM tW s.g) (tkey (s.cpu c)) x) : c = k := by
   refine hF.ownU c k x hx ?_ ho
   rcases h with ⟨hs, hw⟩ | ⟨hp, hpr, -⟩
-  · have hpc : 206 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 382 := by
+  · have hpc : 206 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 392 := by
       rcases hw with h1 | h1
       · simp [keyG, tcls] at h1; omega
       · have := aw_range (armed_aw h1); omega
     refine Or.inl ?_
     have hs' : (s.cpu c).l "self" = x := by simpa [keyG, tL] using hs
-    have hne : ¬ (((s.cpu c).pc = 383 ∨ (s.cpu c).pc = 384) ∧ (s.cpu c).l "fresh" = 1) := by omega
+    have hne : ¬ (((s.cpu c).pc = 393 ∨ (s.cpu c).pc = 394) ∧ (s.cpu c).l "fresh" = 1) := by omega
     simp only [run2, hne, ite_false]
     exact hs'
   · refine Or.inr (Or.inr ⟨by simpa [keyG, gM, tW] using hpr, ?_⟩)
@@ -215,11 +215,11 @@ theorem no_wp (hF : Sch2 s) {x : Nat} (hx : isWorker x) (ho : own2 s.g (s.cpu k)
 
 /-- The thread a CPU runs in the work and in `schedule`: RUNNING, and
 the CPU owns it. -/
-theorem self_run (hF : Sch2 s) (hlo : 7 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc ≤ 382) :
+theorem self_run (hF : Sch2 s) (hlo : 7 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc ≤ 392) :
     s.g "state" ((s.cpu k).l "self") = RUNNING ∧ own2 s.g (s.cpu k) ((s.cpu k).l "self") ∧
       ((s.cpu k).l "self" = (s.cpu k).id + 1 ∨ isWorker ((s.cpu k).l "self")) := by
   have hr : run2 (s.cpu k) = (s.cpu k).l "self" := by
-    have hne : ¬ (((s.cpu k).pc = 383 ∨ (s.cpu k).pc = 384) ∧ (s.cpu k).l "fresh" = 1) := by omega
+    have hne : ¬ (((s.cpu k).pc = 393 ∨ (s.cpu k).pc = 394) ∧ (s.cpu k).l "fresh" = 1) := by omega
     simp only [run2, hne, ite_false]
   have h1 := hF.runState k (by omega)
   have h2 := hF.runKind k (by omega)
@@ -227,18 +227,18 @@ theorem self_run (hF : Sch2 s) (hlo : 7 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc �
   exact ⟨h1, Or.inl hr, h2⟩
 
 /-- `cur` is the running thread, from its load to the switch. -/
-theorem self_cur (hF : Sch2 s) (hlo : 220 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc ≤ 382) :
+theorem self_cur (hF : Sch2 s) (hlo : 220 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc ≤ 392) :
     (s.cpu k).l "cur" = (s.cpu k).l "self" := by
   have h1 := hF.curLocal k ⟨hlo, hhi⟩
-  have hne : ¬ (((s.cpu k).pc = 383 ∨ (s.cpu k).pc = 384) ∧ (s.cpu k).l "fresh" = 1) := by omega
+  have hne : ¬ (((s.cpu k).pc = 393 ∨ (s.cpu k).pc = 394) ∧ (s.cpu k).l "fresh" = 1) := by omega
   simpa only [run2, hne, ite_false] using h1
 
 /-- `idl` is the CPU's idle thread, in `schedule` and in sched_finish. -/
-theorem idl_a (hF : Sch2 s) (hlo : 221 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc ≤ 382) :
+theorem idl_a (hF : Sch2 s) (hlo : 221 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc ≤ 392) :
     (s.cpu k).l "idl" = (s.cpu k).id + 1 := by
   rw [hF.idlA k ⟨hlo, hhi⟩, hF.idleSlot k (by omega)]
 
-theorem idl_b (hF : Sch2 s) (hlo : 392 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc ≤ 437) :
+theorem idl_b (hF : Sch2 s) (hlo : 402 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc ≤ 447) :
     (s.cpu k).l "idl" = (s.cpu k).id + 1 := by
   rw [hF.idlB k ⟨hlo, hhi⟩, hF.idleSlot k (by omega)]
 
@@ -254,8 +254,8 @@ theorem id_small (hF : Sch2 s) (k : Fin n) : (s.cpu k).id + 1 ≤ 4 := by
 
 set_option maxRecDepth 100000 in
 /-- Where a CPU is publishing the thread it switched from. -/
-theorem pub_pcs : ∀ p, p < 439 → (pcc p).pub = true →
-    (383 ≤ p ∧ p ≤ 392) ∨ p = 395 ∨ p = 428 ∨ p = 429 := by decide +kernel
+theorem pub_pcs : ∀ p, p < 449 → (pcc p).pub = true →
+    (393 ≤ p ∧ p ≤ 402) ∨ p = 405 ∨ p = 438 ∨ p = 439 := by decide +kernel
 
 /-- An exited worker a CPU owns: the CPU is on the exit's way out, or
 is publishing it. -/
@@ -264,20 +264,20 @@ theorem dead_owner (hF : Sch2 s) (hL : L2 s) {x : Nat} (hx : isWorker x)
     (kpc2 (s.cpu k)).ex = true ∨ (pcc (s.cpu k).pc).pub = true := by
   have hd' : gR s.g "dead" x = 1 := by simpa [gR, readW] using hd
   rcases (hL.dead x hd').2 with ⟨c, hc, hs⟩ | ⟨c, hc, hpr, -⟩ | hst
-  · have hpc : 193 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 382 := by
+  · have hpc : 193 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 392 := by
       simp [key2, kpc2, pcc] at hc
       omega
     have hs' : (s.cpu c).l "self" = x := by simpa [key2, readL] using hs
     have hoc : own2 s.g (s.cpu c) x := by
       refine Or.inl ?_
-      have hne : ¬ (((s.cpu c).pc = 383 ∨ (s.cpu c).pc = 384) ∧ (s.cpu c).l "fresh" = 1) := by
+      have hne : ¬ (((s.cpu c).pc = 393 ∨ (s.cpu c).pc = 394) ∧ (s.cpu c).l "fresh" = 1) := by
         omega
       simp only [run2, hne, ite_false]
       exact hs'
     have := hF.ownU c k x hx hoc ho
     rw [← this]; exact Or.inl hc
-  · have hpc : (383 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 392) ∨ (s.cpu c).pc = 395 ∨
-        (s.cpu c).pc = 428 ∨ (s.cpu c).pc = 429 := by
+  · have hpc : (393 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 402) ∨ (s.cpu c).pc = 405 ∨
+        (s.cpu c).pc = 438 ∨ (s.cpu c).pc = 439 := by
       have hlt := hF.pcLt c
       have hc' : (pcc (s.cpu c).pc).pub = true := hc
       exact pub_pcs _ hlt hc'

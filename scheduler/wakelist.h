@@ -1,10 +1,12 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* The per-CPU wake list: push-only, drain-all, intrusive. The only
- * scheduler structure a stub writes. concurrency/INVARIANTS.md "Wake
- * list"; scheduler/INVARIANTS.md "Stub wake is safe and bounded".
- * Implemented by wakelist.c, generated from wakelist.lean, which
- * proves that a thread is on at most one list and that every push is
- * drained exactly once. */
+/* The per-CPU wake list: push-only, drained in batches, intrusive.
+ * The only scheduler structure a stub writes. concurrency/INVARIANTS.md
+ * "Wake list"; scheduler/INVARIANTS.md "Stub wake is safe and bounded"
+ * and "Wake lists are drained". Implemented by wakelist.c, generated
+ * from wakebatch.lean, which proves that a thread is on at most one
+ * list, remainder or drainer's chain, and that a drain makes at most
+ * DRAIN_BATCH threads runnable and leaves the rest where the next
+ * pass finds them. */
 #pragma once
 #include <stdint.h>
 #include "threads/thread.h"
@@ -25,8 +27,19 @@ extern struct thread wakelist_pending;
  * for the link word is bounded. */
 void wakelist_push(struct thread *t, struct ccb *d);
 
-/* Take this CPU's whole list and make every thread on it RUNNABLE on
- * its home queue (sched_enqueue_home: the RUNNABLE store under the
- * queue lock). Called by the scheduler on entry, with preemption
- * disabled. */
+/* The most threads one pass's drain makes runnable: the model's
+ * DRAIN_BATCH (scheduler/wakebatch.lean), so that a masked pass is
+ * bounded by it and not by THREADS_MAX. Proposed (PLAN.md, X12b), the
+ * owner's to change: a larger batch is a longer masked pass (a trip
+ * is 41 + 53 n model steps on n CPUs), a smaller one more passes
+ * before the last of a storm of wakes runs. */
+#define DRAIN_BATCH 16
+
+/* Take the remainder this CPU's last pass left (ccb.wake_rest), or
+ * its whole list when there is none, make at most DRAIN_BATCH threads
+ * of it RUNNABLE on their home queues (sched_enqueue_home: the
+ * RUNNABLE store under the queue lock), leave the rest as the
+ * remainder, and ask for another pass (wakelist_rearm) when a
+ * remainder is left or was found. Called by the scheduler on entry,
+ * masked. */
 void wakelist_drain(void);

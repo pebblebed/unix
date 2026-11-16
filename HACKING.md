@@ -2900,6 +2900,55 @@ Lean
   Makefile's list of objects, compiles the new sources, and its
   link fails on their symbols ("undefined symbol: strstr"); the
   proofs it built stand, and the next make links.
+- A module that proves again, over a larger system, what a sibling
+  proves (whole2_ql.lean's second copy of whole2_live.lean's
+  ranking) is ported by a three-way merge, declaration by
+  declaration: base the sibling's naive port, ours the sibling's
+  repaired twin, theirs the module's naive port (`git merge-file`
+  on each pair of same-named declarations). The repairs made once
+  arrive where the text is parallel, and what is left is the
+  conflicts: sixteen for 37 compile errors in X12b.
+- A program built over another's by an offset (hal/fpu_loop.lean,
+  fpu_defer.lean, threads/life2.lean over the scheduler's loop) has
+  three kinds of number in its proofs: its own pcs, the inner
+  program's, and the abstract loop's. scheduler/whole3_renum.py's
+  `OUTER=1 OFF=n` tells them apart by what the line names (`a` the
+  inner state, `b` the abstract, `phi`'s values inner, `lpc`'s
+  abstract); the listing is printed again from the definition
+  (`progEqSource`), never mapped; and a table of lemmas one a pc
+  (life2_at.lean) is generated again from the listing. Eight
+  hal modules and twenty-three of threads' moved that way in an
+  afternoon, most with no hand edit. Port the simulators with the
+  same map and run them: they read the listing from the .lean file
+  and check the invariants' pcs on executions.
+- A wake list holds more than a thread or two only when its CPU is
+  kept from its scheduler: sched_wake sets need-resched and the
+  preempt_enable after it enters the scheduler, which drains at
+  once. To measure a drain of many, push from another CPU while the
+  list's CPU is masked (boot/start.c's storm).
+- A boot test that makes many threads takes the boot's cache of
+  units (THREAD_CACHE_BOOT) to nothing, and a creator that is not
+  a thread then panics ("no thread for net"): one boot in six, and
+  the gate's widened-switch case, where everything is slower. Pay
+  first: push a fresh unit (thread_unit_new, thread_cache_push)
+  for each thread about to be made, so the cache is never lower
+  than without the test. Making threads that only exit afterwards
+  refills it too late.
+- A test thread in the default boot is load on every other test of
+  that boot. The storm's fifty threads and a waker that slept a
+  tick at a time passed six boots and then failed the gate: in
+  three boots of eighty init's exercise (eight processes of system
+  calls) stayed on one CPU, eight times slower, past the boot
+  test's wait, with the old drain as with the new. It looked like a
+  lost wake (a grep for "round 1[0-9]" made the sleeper seem to
+  stop) and was not: `info registers -a` at the QEMU monitor showed
+  init at work, its pattern in the registers. A load test is a boot
+  of its own (a word on the command line), and a count of boots
+  that pass is a rate only at thirty or more.
+- sleep_ticks wakes its thread on the CPU that armed the callout,
+  so a thread that sleeps stays where it last ran. A test thread
+  that must stay off a CPU is pinned there by thread_create_pinned
+  from a thread running on the CPU wanted.
 - A branch on a Bool `||` of two tests leaves `(a != 0 || b != 0) =
   true` after the step's simp, and `simp only [ha, hb, bne_iff_ne,
   ...]` makes no progress on it: give it `Bool.or_eq_true` (and
