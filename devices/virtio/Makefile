@@ -3,7 +3,8 @@
 # virtq.c is emitted from it by virtq_gen.lean and checked; the
 # driver under x86-TSO, virtq_tso.lean, and the interrupt stub's
 # bound, net_stub.lean, are proof only and named in the lake build
-# line. The
+# line, as are the TSO machine joined to the contract device,
+# virtq_join.lean, and the functions' bound, virtq_bound.lean. The
 # transport (virtio_pci.c), the queue's making and selftest
 # (virtq_glue.c) and the network device (virtio_net.c) are trusted C
 # built by the root Makefile's pattern rule.
@@ -22,8 +23,9 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
 all: virtq.o
 
 $(GEN): virtq.lean virtq_inv.lean virtq_step.lean virtq_thm.lean virtq_gen.lean virtq_tso.lean \
-        net_stub.lean $(MODEL) $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean
-	cd $(ROOT) && $(LAKE) build virtq_gen devices.virtio.virtq_tso devices.virtio.net_stub
+        net_stub.lean virtq_join.lean virtq_bound.lean $(MODEL) $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean
+	cd $(ROOT) && $(LAKE) build virtq_gen devices.virtio.virtq_tso devices.virtio.net_stub \
+	  devices.virtio.virtq_join devices.virtio.virtq_bound
 
 virtq.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@

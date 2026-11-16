@@ -176,13 +176,15 @@ chosen it is recorded here, with how it was obtained.
   CORE_MAX       unbound; at least SECTION_MAX = 26 + 10 * NPRIO
                  model steps for the rq lock class,
                  VIRTQ_SECTION_MAX = 27 model steps for the virtq
-                 class (PLAN.md, n1i; R: the longest pair of
-                 virtq.lean's functions one section runs,
-                 virtq_alloc's 7 and virtq_offer's 20, or
-                 virtq_reap's 15 and virtq_free's 10, and the few
-                 loads and stores of virtio_net.c's queue of
-                 received frames; none loops, so none grows with
-                 VIRTQ_N or with what waits in a ring),
+                 class (PLAN.md, n1i, q1; T, devices/virtio/
+                 virtq_bound.lean, section_bounded: virtq_alloc 7,
+                 virtq_offer 20, virtq_reap 15, virtq_free 10, so
+                 max (7 + 20) (VIRTQ_REAP_BATCH * (15 + 10)) with
+                 the batch 1, section_max_eq; R: which calls one
+                 section of virtio_net.c makes, and the few loads
+                 and stores of its queue of received frames; none
+                 loops, so none grows with VIRTQ_N or with what
+                 waits in a ring),
                  KVAREGION_MAX = 30 + 7 * KVA_EXTENTS for the
                  kvaregion class (vm/kva_region_step.lean)
                  (concurrency/LOCKORDER), and, since 2026-11-15

@@ -188,13 +188,25 @@ buffer holds nothing else), so memory never holds an available index
 covering a descriptor whose stores, made before it in virtq_offer's
 order, are still buffered.
 
-Not proved: the areas' invariant itself for the store-buffer machine
-with a device within its contract (its `take` reads memory while
-stores to other descriptors wait): `idx_last` joined to `Inv` on the
-view. virtq_sim.py checks the joined statement on executions (mode
-tso: no take over a pending store in 1.6 million steps; with the
-index's store moved before the ring's, mode tso-swapped, 140 such
-takes). No bound on a wait: a device may keep a buffer for ever.
+Under x86-TSO with a device within its contract, reading and writing
+memory (virtq_join.lean, `StepTC`; from `Start` with an empty buffer,
+for N dividing 65536 and N < 65536): every state reached is related
+to a state of the sequentially consistent machine with ghosts that
+keeps `Inv`, whose driver is this one's view (`join_reach`), so every
+guarantee of the paragraph above holds of the view (`tsoc_reach`);
+the device never sees an available index covering a descriptor
+whose stores are still buffered: memory's index counts the offers
+whose index's store has left the buffer, and for each entry it covers
+past the device's count the ring's slot and the descriptor's three
+fields have no store waiting, the descriptor marked offered and its
+address field its buffer's (`covered_flushed`); and a used entry the
+driver reads is one the device has filled and published, read from
+memory (`reap_reads_filled`). The words shared with the device and
+who writes each, and the one fence (pc 31), are in the module's
+docstring. virtq_sim.py checks the same on executions (mode tso: no
+take over a pending store in 1.6 million steps; with the index's
+store moved before the ring's, mode tso-swapped, 140 such takes). No
+bound on a wait: a device may keep a buffer for ever.
 
 A buffer is not freed while offered: a queue's frames are never
 freed while the device runs (virtq_selftest frees its private
@@ -235,7 +247,13 @@ STUB_NET_MAX = 22 steps (net_stub.lean, `net_stub_bounded`), no ring
 read, no lock. The thread reaps both used rings an entry at a time,
 unmasked and preemptible, each entry its own lock sections of at
 most VIRTQ_SECTION_MAX; nothing masked and no lock section grows
-with VIRTQ_N or with the backlog.
+with VIRTQ_N or with the backlog. Each of the four functions ends
+within its constant of the driver's steps whatever the device does,
+under x86-TSO too (virtq_bound.lean, `section_bounded`,
+`section_bounded_tso`: alloc 7, offer 20, reap 15, free 10), so
+VIRTQ_SECTION_MAX = max (7 + 20) (VIRTQ_REAP_BATCH * (15 + 10)) = 27
+with the batch 1 (`section_max_eq`); which calls a section makes is
+virtio_net.c's, by reading.
 
 Refused, with a line: a device with no common configuration
 capability (legacy-only); structures not all in one memory BAR of at

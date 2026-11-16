@@ -1069,6 +1069,8 @@ roots = [
   "devices.virtio.virtq_gen",
   "devices.virtio.virtq_tso",
   "devices.virtio.net_stub",
+  "devices.virtio.virtq_join",
+  "devices.virtio.virtq_bound",
   "devices.console.printk_gen",
   "devices.tty.ldisc",
   "devices.tty.ldisc_gen",

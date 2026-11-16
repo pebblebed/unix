@@ -405,8 +405,9 @@ What builds what
                                 virtq_step and virtq_thm: a machine of
                                 its own, one driver and the device as
                                 the environment) and the proof-only
-                                net_stub.lean (named in its lake build
-                                line), emits+checks virtq.c;
+                                net_stub.lean, virtq_join.lean and
+                                virtq_bound.lean (named in its lake
+                                build line), emits+checks virtq.c;
                                 virtio_pci.c, virtq_glue.c and
                                 virtio_net.c are trusted
       tools/mkinitrd.py         writes build/initramfs.cpio from
@@ -2834,6 +2835,15 @@ Lean
   theorem a pc (`pc17 ... : CI N (gdrv N s val)`, generated) instead
   of one theorem of eighty-three cases keeps each inside the default
   heartbeats and makes an error name its instruction.
+- A table over a listing with a parameter (devices/virtio/
+  virtq_bound.lean's ranks): `decide` refuses a goal with `N` free
+  ("Expected type must not contain free variables"), and so does a
+  `by decide` for `(Ref.at "a_ring" (... N)).name ≠ "a_idx"` (use
+  `simp`). Erase what the check does not read (`ctl`: a `br` keeps
+  its target, a `jmp` its own, every other instruction becomes one
+  that falls through), prove `(prog N).map ctl = (prog 0).map ctl`
+  by `rw [prog_eq, prog_eq]; rfl`, and `decide +kernel` the table at
+  `N = 0`: a second to check, and it holds for every `N`.
 - A clause `pc = 55 ∨ pc = 57 → False` simplified at its own pc
   becomes `False` and closes the goal, and the closer's next tactic
   then fails with "no goals": give such a pc its own one-line case.
