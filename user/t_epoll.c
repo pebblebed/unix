@@ -159,9 +159,13 @@ static long now_ms(void)
     return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
 }
 
+/* when write_later made its write (now_ms, before the write) */
+static long wl_at;
+
 static void *write_later(void *arg)
 {
     usleep(50000);
+    __atomic_store_n(&wl_at, now_ms(), __ATOMIC_SEQ_CST);
     return (void *)put((int)(long)arg, 1);
 }
 
@@ -581,16 +585,18 @@ int main(void)
     w0 = wt(ep, 8, -1);
     t1 = now_ms();
     pthread_join(th, &tr);
-    printf("t: ep timeout -1, a thread writes after 50 ms: %s, waited %d, its write %ld\n", w0, t1 - t0 >= 40,
-           (long)tr);
+    int after = t1 >= __atomic_load_n(&wl_at, __ATOMIC_SEQ_CST);
+    printf("t: ep timeout -1, a thread writes after 50 ms: %s, returned after the write %d, its write %ld\n", w0,
+           after, (long)tr);
     take(e1);
     pthread_create(&th, NULL, write_later, (void *)(long)e1);
     t0 = now_ms();
     w0 = wt(ep, 8, 5000);
     t1 = now_ms();
     pthread_join(th, &tr);
-    printf("t: ep timeout 5 s, a thread writes after 50 ms: %s, waited %d, well before the timeout %d\n", w0,
-           t1 - t0 >= 40, t1 - t0 < 3000);
+    after = t1 >= __atomic_load_n(&wl_at, __ATOMIC_SEQ_CST);
+    printf("t: ep timeout 5 s, a thread writes after 50 ms: %s, returned after the write %d, well before the "
+           "timeout %d\n", w0, after, t1 - t0 < 3000);
     take(e1);
     pthread_create(&th, NULL, write_later, (void *)(long)e1);
     memset(evs, 0, sizeof evs);
