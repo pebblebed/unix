@@ -8,7 +8,8 @@
 # certificates with nebula-cert into the build directory (never kept,
 # made again every run), starts the host's node (a TUN device, the
 # lighthouse, UDP on the host's loopback), boots the kernel with
-# netd as init in an image of its own, and checks:
+# netd as init in an image of its own, and checks (n1k's eight, then
+# n1m's four):
 #   the guest's clock (certificates are checked against it);
 #   the outer stack: an ICMP echo to the gateway answered;
 #   the handshake completes (both ends log it);
@@ -17,7 +18,21 @@
 #   the guest fetches the host's line over overlay TCP;
 #   a hundred echoes host to guest over the overlay, none lost;
 #   the lighthouse has the guest's outer address, which netd's
-#   outer stack gave Nebula in place of netlink.
+#   outer stack gave Nebula in place of netlink;
+#   the DHCP client's tests (go test: renewing, rebinding, the
+#   lease's end, a NAK, against a server of the test's own);
+#   the lease: netd has no address configured and gets 10.0.2.15/24
+#   with the router 10.0.2.2 and the DNS server 10.0.2.3 from QEMU's
+#   DHCP server;
+#   the lighthouse given by name in static_host_map (lighthouse.
+#   netd.test), resolved through the outer stack by dns.py, a
+#   responder on the host's loopback the guest reaches as
+#   10.0.2.2:DNS_PORT (-dns in netd.conf; QEMU's own DNS serves no
+#   name, it forwards to the host's resolver);
+#   a renewal: netd keeps QEMU's lease of a day as one of 20 s
+#   (-dhcp-lease), so it renews with 10.0.2.2 at 10 s, unicast.
+# NETD_STATIC=1 gives netd the address instead (-addr, -gw): the
+# lease's and the renewal's checks become the static address's.
 # The guest reaches the host through QEMU's user network: netd sends
 # to 10.0.2.2:HOST_PORT, which QEMU's slirp delivers to the host's
 # 127.0.0.1:HOST_PORT, where the host's node listens; its answers go
@@ -42,6 +57,9 @@ else
 fi
 kernel=$(cd "$(dirname "$kernel")" && pwd)/$(basename "$kernel")
 HOST_PORT=${HOST_PORT:-4242}
+DNS_PORT=${DNS_PORT:-10053}
+static=${NETD_STATIC:-0}
+lh_name=lighthouse.netd.test
 host_ip=192.168.100.1
 guest_ip=192.168.100.2
 guest_port=7000                 # netd serves its line here
@@ -58,6 +76,10 @@ export GOTOOLCHAIN=${GOTOOLCHAIN:-go1.27.4} CGO_ENABLED=0
 (cd "$b" && GOBIN="$b/bin" go install \
     github.com/slackhq/nebula/cmd/nebula@v1.12.0 \
     github.com/slackhq/nebula/cmd/nebula-cert@v1.12.0)
+
+# The DHCP client's tests, on the host (dhcp_test.go): needs the
+# patched Nebula build.sh just made, as the build does.
+if (cd "$root/user/go/netd" && go test -count=1 .) > "$b/gotest.log" 2>&1; then gotest=0; else gotest=1; fi
 
 # The certificates: a CA of two hours, nodes of one.
 cert=$b/bin/nebula-cert
@@ -81,7 +103,7 @@ $firewall
 EOF
 cat > "$b/etc/nebula.yml" <<EOF
 pki: {ca: /etc/netd/ca.crt, cert: /etc/netd/guest.crt, key: /etc/netd/guest.key}
-static_host_map: {"$host_ip": ["10.0.2.2:$HOST_PORT"]}
+static_host_map: {"$host_ip": ["$lh_name:$HOST_PORT"]}
 lighthouse: {hosts: ["$host_ip"], interval: 10}
 listen: {host: 0.0.0.0, port: 4242}
 punchy: {punch: true}
@@ -90,14 +112,16 @@ logging: {level: info}
 $firewall
 EOF
 cat > "$b/etc/netd.conf" <<EOF
-# netd's configuration (doc/netd.md): flag names, one a line.
-addr 10.0.2.15/24
-gw 10.0.2.2
+# netd's configuration (doc/netd.md): flag names, one a line. No
+# address: DHCP gives it.
+dns 10.0.2.2:$DNS_PORT
+dhcp-lease 20s
 nebula /etc/netd/nebula.yml
 serve $guest_port
 line $guest_line
 fetch $host_ip:$host_line_port
 EOF
+[ "$static" = 1 ] && printf 'addr 10.0.2.15/24\ngw 10.0.2.2\n' >> "$b/etc/netd.conf"
 
 # The image: netd as init, its files under /etc/netd. Not the gate's.
 init=/bin/netd
@@ -136,6 +160,8 @@ trap cleanup EXIT INT TERM
 "$b/bin/nebula" -config "$b/etc/host.yml" > "$b/host.log" 2>&1 &
 pids="$pids $!"
 python3 -I "$here/serve.py" "$host_ip" "$host_line_port" "$host_line" > "$b/serve.log" 2>&1 &
+pids="$pids $!"
+python3 -I "$here/dns.py" "$DNS_PORT" "$lh_name" 10.0.2.2 > "$b/dns.log" 2>&1 &
 pids="$pids $!"
 # The certificates' notBefore is their making, to the second; the
 # guest reads a clock of whole seconds. Let a second pass.
@@ -176,7 +202,25 @@ if wait_for "$serial" "^netd: time " 60; then
 else
     fail "netd starts" "$(tail -n 3 "$serial" 2>/dev/null | tr '\n' ' ')"
 fi
+if [ "$static" = 1 ]; then
+    if wait_for "$serial" "^netd: outer stack: 10.0.2.15/24 via 10.0.2.2" 20; then
+        ok "the static address 10.0.2.15/24 via 10.0.2.2"
+    else
+        fail "the static address" "$(grep '^netd: outer' "$serial" | tr '\n' ' ')"
+    fi
+elif wait_for "$serial" "^netd: dhcp: lease 10.0.2.15/24 from 10.0.2.2, router 10.0.2.2, dns \[10.0.2.3\]" 60 &&
+    ! grep -q "^netd: addr\|^addr" "$b/etc/netd.conf"; then
+    ok "the lease, no address configured: $(sed -n 's/^netd: dhcp: lease //p' "$serial" | head -n 1)"
+else
+    fail "the lease" "$(grep '^netd: dhcp' "$serial" | tail -n 3 | tr '\n' ' ')"
+fi
 if wait_for "$serial" "^netd: ping 10.0.2.2: reply" 20; then ok "the gateway answers ping"; else fail "the gateway answers ping"; fi
+if wait_for "$serial" "^netd: dns: resolved $lh_name (static host $host_ip): \[10.0.2.2\]" 30 &&
+    wait_for "$b/dns.log" "^query $lh_name 1 -> 10.0.2.2" 5; then
+    ok "the lighthouse by name: $lh_name is 10.0.2.2, through the outer stack"
+else
+    fail "the lighthouse by name" "$(grep '^netd: dns' "$serial" | tr '\n' ' ') $(tail -n 2 "$b/dns.log" | tr '\n' ' ')"
+fi
 if wait_for "$serial" "Handshake message received.*certName=host" 60 &&
     wait_for "$b/host.log" "Handshake message received.*certName=guest" 10; then
     ok "handshake"
@@ -220,5 +264,19 @@ if grep -q '"reported":\["10.0.2.15:4242"\]' "$b/addrmap.log"; then
     ok "the lighthouse has the guest's own address 10.0.2.15:4242, and no other"
 else
     fail "the lighthouse has the guest's own address" "$(tr '\n' ' ' < "$b/addrmap.log" | head -c 300)"
+fi
+if [ $gotest = 0 ]; then
+    ok "the DHCP client's tests: $(tail -n 1 "$b/gotest.log")"
+else
+    fail "the DHCP client's tests" "$(tail -n 5 "$b/gotest.log" | tr '\n' ' ')"
+fi
+if [ "$static" = 1 ]; then
+    if grep -q "^netd: dhcp" "$serial"; then fail "no DHCP with a static address"; else ok "no DHCP with a static address"; fi
+elif wait_for "$serial" "^netd: dhcp: renewed 10.0.2.15/24 from 10.0.2.2" 30 &&
+    grep -q "^netd: dhcp: renewing 10.0.2.15 with 10.0.2.2" "$serial" &&
+    ! grep -q "^netd: dhcp: rebinding\|expired\|NAK" "$serial"; then
+    ok "a renewal: $(grep -c '^netd: dhcp: renewed' "$serial") by $(date -u +%T), unicast to 10.0.2.2, the address kept"
+else
+    fail "a renewal" "$(grep '^netd: dhcp' "$serial" | tail -n 3 | tr '\n' ' ')"
 fi
 if [ $fails = 0 ]; then echo "netd: PASS"; else echo "netd: FAIL ($fails)"; exit 1; fi

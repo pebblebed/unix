@@ -1,12 +1,13 @@
-netd, this system's network (PLAN.md, n1k).
+netd, this system's network (PLAN.md, n1k; DHCP and DNS, n1m).
 
 One Go program, user/go/netd, that owns the frame device and is a
 Nebula node. The kernel gives it Ethernet frames (/dev/net0, n1j);
 everything above the frame is netd's:
 
     /dev/net0 (one frame a read, one a write; files/netdev*)
-      -> the outer stack: gVisor's netstack on fdbased, a static
-         IPv4 address, a default route, ARP and ICMP (outer.go)
+      -> the outer stack: gVisor's netstack on fdbased, an IPv4
+         address and default route from a DHCP lease or given, ARP
+         and ICMP (outer.go, dhcp.go), a resolver (dns.go)
       -> Nebula's outside: a udp.Conn on that stack's UDP (gonet),
          made by the listener factory nebula.patch adds (udpconn.go)
       -> Nebula v1.12.0, the noise handshake, the tunnels
@@ -32,10 +33,10 @@ patch there, and builds; go.mod's `replace` names that directory, and
 go.sum pins every other module. Nothing of Nebula's or gVisor's
 source is in this repository, and nothing built is committed.
 
-The build turns inlining off (-gcflags=all=-l): with it the image's
-file-backed pages are 4382, past this kernel's EXEC_MAX_PAGES (4096)
-and exec answers ENOMEM; without it they are 4013 (PLAN.md, n1k, the
-first stop). NETD_GCFLAGS= builds it as Go would by default.
+The build is Go's default: the image's 4382 file-backed pages are
+under this kernel's EXEC_MAX_PAGES since n1k2 (8192). NETD_GCFLAGS,
+if set, passes -gcflags (all=-l, inlining off, was the default while
+the bound was 4096: PLAN.md, n1k, the first stop).
 
 The patch (user/go/netd/nebula.patch, 127 lines, 51 of them changed,
 five files; written to be offered upstream, no behaviour change
@@ -76,8 +77,12 @@ The configuration is flags, or the same names one a line in the
 | config  | /etc/netd/netd.conf  | the file of flags                 |
 | dev     | /dev/net0            | the frame device, or packet:IFNAME|
 |         |                      | (an AF_PACKET socket, Linux only) |
-| addr    | 10.0.2.15/24         | the outer stack's address         |
-| gw      | 10.0.2.2             | its gateway (QEMU's user network) |
+| addr    | (none: DHCP)         | the outer stack's address, static |
+| gw      | (none)               | its gateway, with addr only       |
+| dns     | (none: the lease's)  | DNS servers, addr[:port], commas; |
+|         |                      | used over the lease's when given  |
+| dhcp-lease | 0 (the server's)  | the longest lease kept: a longer  |
+|         |                      | one is renewed as if this long    |
 | nebula  | /etc/netd/nebula.yml | Nebula's own configuration        |
 | serve   | 7000                 | overlay TCP port of the line, 0 no|
 | line    | hello from netd      | the line served                   |
@@ -88,16 +93,55 @@ Nebula's file is its usual YAML, read by Nebula's config package,
 with what this outside implies: `tun` is ignored (the inside is the
 service package's user device); `listen.host` is 0.0.0.0 or an IPv4
 address of the outer stack (it is IPv4 only); `static_host_map`
-names peers by outer addresses, which the outer stack routes through
-the gateway; the stack has no DNS client yet, so names there are not
-resolved; `pki` names files in the image. netd prints the time it
-reads at start: certificates are checked against it (s2a's clock).
+names peers by outer addresses or names, which the outer stack
+routes through the gateway and resolves (below); `pki` names files
+in the image. netd prints the time it reads at start: certificates
+are checked against it (s2a's clock).
 
-QEMU's user network, as the judge uses it: netd is 10.0.2.15, the
-gateway 10.0.2.2; a UDP datagram to 10.0.2.2:P leaves QEMU from the
-host's loopback to 127.0.0.1:P, where the host's Nebula listens,
-and the answer comes back through slirp's mapping of that flow. So
-the guest dials out and is reached only through the tunnel it made.
+QEMU's user network, as the judge uses it: QEMU's DHCP server gives
+netd 10.0.2.15/24, the router 10.0.2.2 and the DNS server 10.0.2.3,
+a lease of a day (fixed in QEMU's slirp, no option sets it; the
+judge's -dhcp-lease 20s makes netd renew at 10 s). A UDP datagram
+to 10.0.2.2:P leaves QEMU from the host's loopback to 127.0.0.1:P,
+where the host's Nebula listens (P 4242) or the judge's DNS
+responder (P 10053), and the answer comes back through slirp's
+mapping of that flow. So the guest dials out and is reached only
+through the tunnel it made. QEMU's DNS at 10.0.2.3 serves no name
+of its own: it forwards every query to the host's resolver, so the
+judge does not use it.
+
+
+The address and names
+---------------------
+
+With no -addr netd asks for a lease (dhcp.go, RFC 2131, small and
+plain; no library: none in Go is maintained for a gonet connection,
+and the client is the four messages and three timers). DISCOVER and
+REQUEST go from 0.0.0.0:68 to 255.255.255.255:67 with the broadcast
+flag, on a UDP endpoint of the outer stack with broadcast on; the
+stack holds 0.0.0.0 meanwhile (gVisor routes a broadcast only from
+an address its NIC has). The ACK's address and mask, its router and
+DNS servers are applied: the address replaces 0.0.0.0, the routes
+are the subnet's and the default through the router. Then, at T1
+(the lease's, or half of it), a REQUEST unicast to the server
+(RENEWING), sent again at half the time left; at T2 (or seven
+eighths) broadcast (REBINDING); at the lease's end the address is
+dropped, 0.0.0.0 again, and discovery begins again. A NAK drops it
+at once. Not done: INIT-REBOOT (no address is remembered across
+boots), DECLINE (no ARP probe of the offered address), RELEASE,
+relay agents, and the other options (domain, MTU, static routes).
+Nebula runs on through a loss: its listener is the stack's any
+address, and its own addresses are read from the stack each time
+the lighthouse is told.
+
+The resolver (dns.go) is Go's own (net.Resolver, PreferGo) with a
+Dial over the outer stack's UDP to the -dns servers or else the
+lease's, in turn; it is net.DefaultResolver, which is what Nebula
+uses for a name in static_host_map (again every static_map.cadence,
+30 s) and in lighthouse.advertise_addrs. netd looks up the
+static_host_map names once itself before Nebula starts, and prints
+them. No /etc/resolv.conf or /etc/hosts is read in the image (there
+is none). UDP only: an answer too long for a datagram fails.
 
 
 What it trusts
@@ -121,6 +165,26 @@ What it trusts
   any host and unauthenticated; what crosses it inside a tunnel is
   Nebula's to protect (noise IX, the CA's certificates, its
   firewall, which the judge leaves open: any port, any host).
+- Not the DHCP server, and yet it decides the underlay. Anything on
+  the local segment can answer a DISCOVER first and give any
+  address, any router and any DNS server; DHCP has no
+  authentication here (none in the protocol as deployed). What
+  Nebula's certificates protect all the same: a tunnel's peer is
+  who the CA says (the handshake proves the key a certificate
+  names), and what crosses the tunnel is encrypted and
+  authenticated, so a false router or DNS server cannot read or
+  change the overlay's traffic, nor be a peer. What they do not:
+  the underlay's routing. A false router sees every datagram's
+  outer addresses and timing, and can drop, delay or misdirect
+  them (the overlay goes down, or slows); a false address or mask
+  can cut netd off; a false lease can be ended early by a NAK.
+- Not DNS. Answers are unauthenticated (no DNSSEC, no DNS over TLS),
+  so whoever answers, or is between netd and the server, chooses
+  where a named lighthouse or static host is on the underlay. That
+  is the same exposure as a false router: the handshake with a
+  wrong address fails, since only the real peer holds the key its
+  certificate names; the cost is reachability, not the tunnel's
+  secrecy. A name given as an address is not looked up.
 
 
 How other programs would reach the network

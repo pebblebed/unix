@@ -3,8 +3,9 @@
 // netd: this system's network (PLAN.md, n1k; doc/netd.md). One Go
 // process that owns the frame device and is a Nebula node:
 //
-//	/dev/net0 -> the outer stack (outer.go: gVisor's netstack, a
-//	static address, ARP, ICMP) -> Nebula's outside (udpconn.go: a
+//	/dev/net0 -> the outer stack (outer.go: gVisor's netstack, an
+//	address by DHCP or given, ARP, ICMP; dhcp.go, and dns.go for
+//	the names in Nebula's file) -> Nebula's outside (udpconn.go: a
 //	udp.Conn on that stack's UDP, by the listener factory of
 //	nebula.patch) -> Nebula -> its inside (the `service` package:
 //	a second netstack, the overlay address)
@@ -21,6 +22,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"net"
 	"net/netip"
 	"os"
 	"strings"
@@ -36,8 +38,10 @@ import (
 var (
 	configPath = flag.String("config", "/etc/netd/netd.conf", "file of `name value` lines setting the flags below")
 	dev        = flag.String("dev", "/dev/net0", "the frame device, or packet:IFNAME (an AF_PACKET socket)")
-	addrFlag   = flag.String("addr", "10.0.2.15/24", "the outer stack's IPv4 address and prefix")
-	gwFlag     = flag.String("gw", "10.0.2.2", "the outer stack's gateway")
+	addrFlag   = flag.String("addr", "", "the outer stack's IPv4 address and prefix (none: DHCP)")
+	gwFlag     = flag.String("gw", "", "the outer stack's gateway, with -addr")
+	dnsFlag    = flag.String("dns", "", "DNS servers, addr[:port] by commas (none: the lease's)")
+	maxLease   = flag.Duration("dhcp-lease", 0, "the longest lease kept before renewing as if it were that long (0: the server's)")
 	nebulaPath = flag.String("nebula", "/etc/netd/nebula.yml", "Nebula's configuration")
 	servePort  = flag.Int("serve", 7000, "overlay TCP port on which to serve -line (0: none)")
 	line       = flag.String("line", "hello from netd", "the line served")
@@ -93,26 +97,33 @@ func main() {
 	// Certificates are checked against the clock (doc/netd.md).
 	logf("time %s", time.Now().UTC().Format(time.RFC3339))
 
-	prefix, err := netip.ParsePrefix(*addrFlag)
-	if err != nil || !prefix.Addr().Is4() {
-		fatal("-addr %q: want an IPv4 prefix", *addrFlag)
+	fixDNS, err := parseServers(*dnsFlag)
+	if err != nil {
+		fatal("-dns: %v", err)
 	}
-	gw, err := netip.ParseAddr(*gwFlag)
-	if err != nil || !gw.Is4() {
-		fatal("-gw %q: want an IPv4 address", *gwFlag)
-	}
-	outer, err := newOuter(*dev, prefix, gw)
+	outer, err := newOuter(*dev)
 	if err != nil {
 		fatal("%v", err)
 	}
-	pingGateway(outer, gw)
+	res := &outerResolver{o: outer, fix: fixDNS}
+	res.install()
+	gw := startAddress(outer, res)
+	if len(fixDNS) > 0 {
+		logf("dns: servers %v (given)", fixDNS)
+	} else {
+		logf("dns: servers %v (the lease's)", res.servers())
+	}
+	if gw.IsValid() {
+		pingGateway(outer.Stack, gw)
+	}
 
 	var cfg config.C
 	if err := cfg.Load(*nebulaPath); err != nil {
 		fatal("nebula config: %v", err)
 	}
+	resolveStaticHosts(&cfg)
 	l := logging.NewLogger(os.Stdout)
-	control, err := nebula.MainWithListener(&cfg, false, "netd", l, overlay.NewUserDeviceFromConfig, listenerFactory(outer))
+	control, err := nebula.MainWithListener(&cfg, false, "netd", l, overlay.NewUserDeviceFromConfig, listenerFactory(outer.Stack))
 	if err != nil {
 		fatal("nebula: %v", err)
 	}
@@ -132,6 +143,90 @@ func main() {
 		fatal("nebula stopped: %v", err)
 	}
 	logf("nebula stopped")
+}
+
+// startAddress gives the outer stack its address: -addr and -gw if
+// given, else a DHCP lease, waited for, kept by a goroutine for the
+// daemon's life (dhcp.go). It returns the gateway.
+func startAddress(o *outerNet, res *outerResolver) netip.Addr {
+	if *addrFlag != "" {
+		prefix, err := netip.ParsePrefix(*addrFlag)
+		if err != nil || !prefix.Addr().Is4() {
+			fatal("-addr %q: want an IPv4 prefix", *addrFlag)
+		}
+		var gw netip.Addr
+		if *gwFlag != "" {
+			if gw, err = netip.ParseAddr(*gwFlag); err != nil || !gw.Is4() {
+				fatal("-gw %q: want an IPv4 address", *gwFlag)
+			}
+		}
+		if err := o.setAddr(prefix, gw); err != nil {
+			fatal("%v", err)
+		}
+		return gw
+	}
+	if *gwFlag != "" {
+		fatal("-gw without -addr: the gateway is the lease's")
+	}
+	if err := o.setAddr(netip.Prefix{}, netip.Addr{}); err != nil {
+		fatal("%v", err)
+	}
+	conn, err := o.dhcpConn()
+	if err != nil {
+		fatal("%v", err)
+	}
+	c := &dhcpClient{
+		conn:     conn,
+		mac:      [6]byte([]byte(o.mac)),
+		maxLease: *maxLease,
+		retry:    4 * time.Second,
+		logf:     logf,
+		apply: func(l *lease) {
+			var err error
+			if l == nil {
+				err = o.setAddr(netip.Prefix{}, netip.Addr{})
+				res.setLease(nil)
+			} else {
+				err = o.setAddr(l.addr, l.router)
+				res.setLease(l.dns)
+			}
+			if err != nil {
+				logf("dhcp: %v", err)
+			}
+		},
+	}
+	logf("dhcp: discover on %s", o.dev)
+	first := make(chan *lease, 1)
+	go c.run(first)
+	return (<-first).router
+}
+
+// resolveStaticHosts looks up, through the outer stack, the names in
+// Nebula's static_host_map and prints what they are; Nebula looks
+// them up again itself (and every static_map.cadence), by the same
+// net.DefaultResolver. An address there is passed over.
+func resolveStaticHosts(cfg *config.C) {
+	for vpn, v := range cfg.GetMap("static_host_map", map[string]any{}) {
+		list, _ := v.([]any)
+		for _, e := range list {
+			hp, _ := e.(string)
+			host, _, err := net.SplitHostPort(hp)
+			if err != nil {
+				continue
+			}
+			if _, err := netip.ParseAddr(host); err == nil {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", host)
+			cancel()
+			if err != nil {
+				logf("dns: %s (static host %v): %v", host, vpn, err)
+				continue
+			}
+			logf("dns: resolved %s (static host %v): %v", host, vpn, addrs)
+		}
+	}
 }
 
 // serveLine answers each overlay connection to port with the line.

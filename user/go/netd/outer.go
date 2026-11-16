@@ -1,19 +1,23 @@
 // Copyright 2026 Pebblebed Management Company, LLC.
 
 // The outer stack: one gVisor netstack whose only NIC is the frame
-// device, with a static IPv4 address and a default route through the
-// gateway. ARP and ICMP echo replies are the stack's own. This is the
-// underlay Nebula's UDP runs on (udpconn.go).
+// device, with an IPv4 address and a default route through the
+// gateway, from a DHCP lease (dhcp.go) or given. ARP and ICMP echo
+// replies are the stack's own. This is the underlay Nebula's UDP
+// runs on (udpconn.go), and the path of the resolver's queries
+// (dns.go).
 package main
 
 import (
 	"fmt"
 	"net/netip"
 	"strings"
+	"sync"
 	"syscall"
 	"unsafe"
 
 	"gvisor.dev/gvisor/pkg/tcpip"
+	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/header"
 	"gvisor.dev/gvisor/pkg/tcpip/link/fdbased"
 	"gvisor.dev/gvisor/pkg/tcpip/network/arp"
@@ -21,6 +25,7 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/icmp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
+	"gvisor.dev/gvisor/pkg/waiter"
 )
 
 const (
@@ -83,9 +88,20 @@ func openPacket(name string) (int, tcpip.LinkAddress, error) {
 
 func htons(v uint16) uint16 { return v<<8 | v>>8 }
 
-// newOuter makes the stack on the device at addr (a prefix) with the
-// default route through gw.
-func newOuter(dev string, addr netip.Prefix, gw netip.Addr) (*stack.Stack, error) {
+// outerNet is the outer stack and the address it holds: a lease's
+// or the static one, or, with none, 0.0.0.0, the source of DHCP's
+// first broadcasts (gVisor routes a broadcast only from an address
+// the NIC has; it takes 255.255.255.255 in without one).
+type outerNet struct {
+	*stack.Stack
+	dev string
+	mac tcpip.LinkAddress
+	mu  sync.Mutex
+	cur tcpip.AddressWithPrefix // what was added; zero before the first
+}
+
+// newOuter makes the stack on the device with no address yet.
+func newOuter(dev string) (*outerNet, error) {
 	fd, mac, err := openDev(dev)
 	if err != nil {
 		return nil, err
@@ -106,20 +122,59 @@ func newOuter(dev string, addr netip.Prefix, gw netip.Addr) (*stack.Stack, error
 	if e := s.CreateNIC(outerNIC, ep); e != nil {
 		return nil, fmt.Errorf("CreateNIC: %v", e)
 	}
-	pa := tcpip.ProtocolAddress{
-		Protocol: ipv4.ProtocolNumber,
-		AddressWithPrefix: tcpip.AddressWithPrefix{
-			Address:   tcpip.AddrFrom4(addr.Addr().As4()),
-			PrefixLen: addr.Bits(),
-		},
+	logf("outer stack on %s, mac %s", dev, mac)
+	return &outerNet{Stack: s, dev: dev, mac: mac}, nil
+}
+
+var unbound = tcpip.AddressWithPrefix{Address: header.IPv4Any, PrefixLen: 32}
+
+// setAddr makes addr (a prefix) the stack's one address, with a
+// route to its subnet and the default route through gw when gw is
+// valid; an invalid addr leaves the stack unbound (0.0.0.0, no route).
+func (o *outerNet) setAddr(addr netip.Prefix, gw netip.Addr) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	next := unbound
+	if addr.IsValid() {
+		next = tcpip.AddressWithPrefix{Address: tcpip.AddrFrom4(addr.Addr().As4()), PrefixLen: addr.Bits()}
 	}
-	if e := s.AddProtocolAddress(outerNIC, pa, stack.AddressProperties{}); e != nil {
-		return nil, fmt.Errorf("AddProtocolAddress: %v", e)
+	if next != o.cur {
+		if o.cur.Address.Len() != 0 {
+			if e := o.RemoveAddress(outerNIC, o.cur.Address); e != nil {
+				return fmt.Errorf("RemoveAddress %s: %v", o.cur, e)
+			}
+		}
+		pa := tcpip.ProtocolAddress{Protocol: ipv4.ProtocolNumber, AddressWithPrefix: next}
+		if e := o.AddProtocolAddress(outerNIC, pa, stack.AddressProperties{}); e != nil {
+			return fmt.Errorf("AddProtocolAddress %s: %v", next, e)
+		}
+		o.cur = next
 	}
-	s.SetRouteTable([]tcpip.Route{
-		{Destination: pa.AddressWithPrefix.Subnet(), NIC: outerNIC},
-		{Destination: header.IPv4EmptySubnet, Gateway: tcpip.AddrFrom4(gw.As4()), NIC: outerNIC},
-	})
-	logf("outer stack on %s, mac %s, %s via %s", dev, mac, addr, gw)
-	return s, nil
+	if !addr.IsValid() {
+		o.SetRouteTable(nil)
+		return nil
+	}
+	routes := []tcpip.Route{{Destination: next.Subnet(), NIC: outerNIC}}
+	if gw.Is4() {
+		routes = append(routes, tcpip.Route{Destination: header.IPv4EmptySubnet, Gateway: tcpip.AddrFrom4(gw.As4()), NIC: outerNIC})
+	}
+	o.SetRouteTable(routes)
+	logf("outer stack: %s via %v", addr, gw)
+	return nil
+}
+
+// dhcpConn is UDP port 68 on the stack, broadcast allowed, for the
+// DHCP client (dhcp.go).
+func (o *outerNet) dhcpConn() (*gonet.UDPConn, error) {
+	var wq waiter.Queue
+	ep, e := o.NewEndpoint(udp.ProtocolNumber, ipv4.ProtocolNumber, &wq)
+	if e != nil {
+		return nil, fmt.Errorf("dhcp endpoint: %v", e)
+	}
+	ep.SocketOptions().SetBroadcast(true)
+	if e := ep.Bind(tcpip.FullAddress{NIC: outerNIC, Port: dhcpClientPort}); e != nil {
+		ep.Close()
+		return nil, fmt.Errorf("dhcp bind: %v", e)
+	}
+	return gonet.NewUDPConn(&wq, ep), nil
 }
