@@ -34,7 +34,7 @@ timeout 120 qemu-system-x86_64 -cpu max -smp 2 -m 512M -display none -no-reboot 
     -append "$append" || true
 # t_fuse's lines and the scenario headers; not finit's, not the kernel's.
 tr -d '\r' < "$b/console.txt" |
-    grep -E '^(=== SCENARIO |[a-z0-9 ]+: )' | grep -v '^finit: ' > "$b/lines.txt" || true
+    grep -E '^(=== SCENARIO |[a-z0-9 ]+: )' | grep -Ev '^(finit|syscall|proc|vm): ' > "$b/lines.txt" || true
 if diff -u "$here/expected.txt" "$b/lines.txt"; then
     echo PASS
 else

@@ -575,8 +575,12 @@ arguments (start.c's init= takes the image's name only), so finit
 with none runs both judge scenarios; on the reference kernel the
 script passes them after "--".
 
-On this kernel today it fails, as it must: `test/fuse/run.sh
-build/kernel.bin` at this survey's commit. It stays out of the gate
+On this kernel today it fails, as it must (`test/fuse/run.sh
+build/kernel.bin`, 2026-11-16, on 72ed21a's kernel): finit_module
+and mkdir answer ENOSYS, there is no /dev/fuse, so minfuse exits at
+its open; goloop gets ENOSYS for prctl and statx and then fails at
+its open of /dev/fuse; no mount is made and t_fuse never runs.
+It stays out of the gate
 until the grains below land: nothing in test/boot or test/diff names
 it, and it needs the module proxy's Go and the reference image's
 fuse.ko, as test/netd does. It joins the gate when a grain's
