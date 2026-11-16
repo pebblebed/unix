@@ -75,6 +75,12 @@
 #             walker's own is asked for (the second sketch).
 #   hopstore  the walk's P3 stores the hop's chain in the walker's
 #             own record and counts, as P2 would (the first sketch).
+#   shortbound  P3's upper bound one too low (the last chain taken for
+#             no chain: the C's NSLEEPQ read as the model's
+#             ADAPTIVE_CHAIN_END would be this): a sleeper on a lock
+#             of the last class is never raised, and `J:` fails (it
+#             is lent a level and queued worse, no walker on its
+#             way): `sched=lastclass`.
 # And one that is not must-fail:
 #   bumplate  P2's count after its store. No check fails and none
 #             should: see PLAN.md, "G8t".
@@ -178,6 +184,10 @@ if 'nobump' in OPTS:
     for pc in PC_P2: PROG[pc + 1] = ('.prim', 'nothing')
 if 'bumplate' in OPTS:
     for pc in PC_P2: PROG[pc + 1], PROG[pc + 2], PROG[pc + 3] = PROG[pc + 2], PROG[pc + 3], PROG[pc + 1]
+if 'shortbound' in OPTS:
+    c0 = PROG[PC_P3 + 3][1]
+    assert c0[2] == ('.lt', V('sc'), ('.sym', 'ADAPTIVE_CHAIN_END', NCLASS + 1))
+    PROG[PC_P3 + 3] = ('.br', ('.and', c0[1], ('.lt', V('sc'), ('.lit', NCLASS))), PROG[PC_P3 + 3][2])
 if 'noclamp' in OPTS:
     PROG[PC_P3 + 3] = ('.br', ('.tt',), PROG[PC_P3 + 3][2])
 
@@ -645,6 +655,19 @@ def sched_run(name):
             take(W2, 1, PC_SLEEP)
             what = f'the second walker passed {passes() - p0} time, under the true chain'
             ok = passes() == p0 + 1
+        elif name == 'lastclass':
+            # The bound. Locks 1, 2, 3 of classes 0, 1, 2, the last. T3
+            # holds 3; T2 (base 3) holds 2 and sleeps on 3; w = T1
+            # (base 0) holds 1 and blocks on 2: it must raise T2 on
+            # lock 3, whose chain is the last.
+            W1, T2, T3 = 1, 2, 3
+            for k, b in ((0, 0), (W1, 0), (T2, 3), (T3, 3)): go(k, IDLE, [b])
+            retire(T3, 2, 1); retire(T3, 3, 2)
+            take(T3, 3); take(T2, 2); take(W1, 1)
+            block(T2, 3, T3)
+            h0 = stats['hops']; take(W1, 2, PC_SLEEP)
+            what = f'the walker made {stats["hops"] - h0} hops to the last chain'
+            ok = stats['hops'] == h0 + 1 and g.get(('tpri', T2 + 1), 9) == 0
         else:
             raise SystemExit(f'no schedule {name}')
     except Bad as e:
@@ -656,12 +679,13 @@ def sched_run(name):
 # the check named with its variant.
 EXPECT = {'zero': 'A: a pass on another enrolment', 'clsread': 'D: cls[2] of a dead lock',
           'nobump': 'A: a pass under chain 2', 'noclamp': 'O: chain 2 wanted under [2]',
-          'hopstore': 'A: a pass under chain 3'}
+          'hopstore': 'A: a pass under chain 3',
+          'lastclass': 'J: 3 is lent 0 by lock 2'}
 def selftest():
     import subprocess
     ok = True
     for name, want in EXPECT.items():
-        for var in ('', name):
+        for var in ('', 'shortbound' if name == 'lastclass' else name):
             r = subprocess.run([sys.executable, os.path.abspath(__file__), f'sched={name}'] + ([var] if var else []),
                                capture_output=True, text=True)
             good = (r.returncode == 0) if not var else (r.returncode == 1 and want in r.stdout)

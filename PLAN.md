@@ -17399,6 +17399,60 @@ mutual_exclusion, chain_exclusive, lock_order, two_chains (with
 the ascent in it: there is no separate two_chains_ascend); every
 other name on its list is still of lendlock.lean only, and there
 is no lendlock2_all yet.
+G8t, after G8s read the walk (2026-11-16). (i) THE BOUND'S NAME.
+P3's upper bound printed as NSLEEPQ and meant one past the last
+chain; the C's NSLEEPQ is the last sleep-queue lock's own index
+and, with sixteen classes, the last chain's: a primitive written
+from the model's text would answer 0 for every sleeper on a lock
+of the last class. The symbol is now ADAPTIVE_CHAIN_END (value
+NCLASS + 1), for G8s to define and assert inside the table. No
+instruction moved. The simulator has the wrong bound as a mutant
+that must fail, `shortbound`, on a new schedule, `lastclass` (a
+sleeper on a lock of the last class is raised): it fails `J:`,
+lent_queued, the sleeper lent a level, queued worse and no walker
+on its way. Six schedules now. (ii) THE THIRD TRUSTED LINE HAS A
+NAME: release_reads_alive (lendlock2_step.lean): from the owner
+word cleared to the reference given back, the lock a release
+reads and writes (its flag, and on the slow path its class, its
+record, its turnstile) is alive, because the releaser holds a
+reference. What an audit of the kernel's callers has to
+discharge is the test's discipline, its hypothesis: every object
+that embeds an adaptive lock is referenced by the thread from
+before adaptive_acquire of the lock until adaptive_release of it
+has returned. As G8s says, the FIFO lock needs the same line
+today.
+G8t, THE WIDENING MEASURED before any edit (2026-11-16; the
+coordinating session's condition, as G8k measured NTHREADS). The
+change tried, on copies outside the tree compiled against the
+tree's oleans: turnstile2.lean's NLOCKS 3 to 9 (NLOCKS * NCLASS)
+and NCHAIN 4 to 3 (NCLASS), and the two numerals of its listing
+that are those constants (pc 4, the lock chosen; pc 6, the chain).
+WHAT NAMES THE BOUNDS in turnstile2's 24 modules: `chain l = l %
+NCHAIN + 1` (turnstile2_inv.lean), three clauses that say NLOCKS
+(lChosen, lRange, ltsDead), and thirteen simp sets that unfold
+`chain, NLOCKS, NCHAIN` before omega (turnstile2_lock, _step,
+_step2, _w1, _w3, _w4, _w5u, _w6, _w6l). No `decide`, no `Fin`,
+no enumeration of locks fixes either bound; the `decide +kernel`
+lines (turnstile2_fifo, turnstile2_tso) are over the listing's
+pcs and words. ONE PROOF BROKE: turnstile2_step.lean, step_pre's
+case of pc 4, `by_cases hv : v < 3`, the choose's bound as a
+numeral; with 9 there, all 24 modules compile, no other edit.
+BUILD TIME of the 24 (lean -j 2, one after another): 330 s
+widened; the heaviest turnstile2_lock 38 s, _w3 35 s, _step and
+_w6t 30 s. Not measured as it stands: 29 modules import
+turnstile2*, six of them lendlock.lean's (lendlock_view, _place,
+_sleep, _lists, _level, and lendlock_tso), whose view says a
+chain's words are the same at `Turnstile2.chain l`: with NCHAIN 3
+the old three locks' chains are 2, 3, 1, still one to one, but
+whether lendlock_view_step's cases that write a chain word stand
+is the next measurement, and if they do not, the widening goes in
+a twin of turnstile2.lean's constants and not in place while the
+old family lives. THE EMITTED FIFO LOCK IS NOT TOUCHED either
+way: turnstile.lean, _step, _fifo, _wakers, _tso and
+turnstile_gen import no turnstile2 module (turnstile_gen imports
+model.Print and turnstile_step only). So the honest cost of the
+widening itself is minutes; the knot's cost is the view's step
+and the joining line's, not this.
 FOR THE SWITCH (G8s): nothing to import yet. The generator's line
 should name lendlock2's twins of lendlock_all and lendlock_abs_step
 when they exist, and the listing printed is lendlock2.lean's lock,

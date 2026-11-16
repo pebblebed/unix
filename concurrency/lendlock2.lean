@@ -71,7 +71,7 @@ primitives where lendlock.lean has one assignment:
     P3  ch = adaptive_chain_asleep(o, l)   chainAsleep
           sc = tchain[o]                the record may be anyone's
           kc = cls[l]; mc = kc + 1      the walker's own lock
-          ch = sc if mc < sc < NSLEEPQ, else 0
+          ch = sc if mc < sc < ADAPTIVE_CHAIN_END, else 0
         the hop's chain, from the thread's record and never from
         the lock `l2` it was read as sleeping on, which may be dead.
         On 0 the walk returns: a refusal.
@@ -127,8 +127,9 @@ def NLOCKS : Nat := 3
 def NPRIO : Nat := Concurrency.Lend.NPRIO
 /-- Lock classes, 0 to NCLASS - 1; the chain of class `k` is `k + 1`. -/
 def NCLASS : Nat := 3
-/-- One more than the last chain (the C's NSLEEPQ): a word at or
-above it is no chain. -/
+/-- One more than the last chain, printed ADAPTIVE_CHAIN_END: a word
+at or above it is no chain. NOT the C's NSLEEPQ, which is the last
+sleep-queue lock's own index and may be the last chain's. -/
 def NTOP : Nat := NCLASS + 1
 /-- What a dead lock's class word may read as: any value below this,
 classes and words that are no class. -/
@@ -216,7 +217,7 @@ def chainAsleep : Stmt :=
     .load "sc" (tchainOf (.var "o")),
     .load "kc" (clsOf (.var "l")),
     .assign "mc" chainE,
-    .ite (.and (.lt (.var "mc") (.var "sc")) (.lt (.var "sc") (.sym "NSLEEPQ" NTOP)))
+    .ite (.and (.lt (.var "mc") (.var "sc")) (.lt (.var "sc") (.sym "ADAPTIVE_CHAIN_END" NTOP)))
       (.assign "ch" (.var "sc"))
       (.assign "ch" (.lit 0))])
 
@@ -739,7 +740,7 @@ theorem prog_eq : prog =
       .load "sc" (Ref.at "tchain" (.var "o")),   -- 176
       .load "kc" (Ref.at "cls" (.var "l")),   -- 177
       .assign "mc" (.add (.var "kc") (.lit 1)),   -- 178
-      .br (.and (.lt (.var "mc") (.var "sc")) (.lt (.var "sc") (.sym "NSLEEPQ" 4))) 182,   -- 179
+      .br (.and (.lt (.var "mc") (.var "sc")) (.lt (.var "sc") (.sym "ADAPTIVE_CHAIN_END" 4))) 182,   -- 179
       .assign "ch" (.var "sc"),   -- 180
       .jmp 183,   -- 181
       .assign "ch" (.lit 0),   -- 182

@@ -29,7 +29,8 @@ lock, and eight are new.
 * `flag_under_chain`: the lock's flag is set from the blocker's
   second compare-and-swap to the end of turnstile_block's chain
   section.
-* `used_alive`, `retired_unused`, `class_read_alive` (new): a lock a
+* `used_alive`, `release_reads_alive`, `retired_unused`,
+  `class_read_alive` (new): a lock a
   CPU holds a reference on, or that has an owner, is alive; a
   retirer's lock has no owner and no reference out; the class word
   is read only of a live lock where it is read by the lock's own
@@ -2973,6 +2974,21 @@ theorem chain_asked (h : Reach prog (init n) s) : ChainAsked s := by
 /-- **A lock in use is alive.** -/
 theorem used_alive (h : Reach prog (init n) s) : UsedAlive s :=
   ⟨fun c hu => (inv_reach h).life.useAlive c hu, fun _ ho => (inv_reach h).life.ownAlive ho⟩
+
+/-- **A release reads a live lock.** After it has cleared the owner
+word a release reads the lock's flag and, on its slow path, its
+class, its record and its turnstile, and writes the flag: the lock
+is alive throughout, because the releaser holds the reference its
+caller took before the acquire and gives back after the release
+returns. That discipline of the callers is the test's, and is what
+an audit of the kernel's callers has to discharge: every object
+that embeds an adaptive lock is referenced by the thread from
+before adaptive_acquire of the lock until adaptive_release of it
+has returned. -/
+theorem release_reads_alive (h : Reach prog (init n) s) (c : Fin n)
+    (hp : 257 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 371) :
+    s.g "gets" ((s.cpu c).l "l") % 2 = 0 :=
+  (inv_reach h).life.useAlive c (by unfold inUse; omega)
 
 /-- **A retirer's lock is nobody's.** -/
 theorem retired_unused (h : Reach prog (init n) s) : RetiredUnused s := by
