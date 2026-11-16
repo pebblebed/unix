@@ -115,11 +115,15 @@ that makes the walk's moves, the queue's nine words the same in
 both (view_reach), so that family's invariant holds of what is seen
 (view_inv); from it wake_finds_blocked (the wake's compare-and-swap
 finds its thread BLOCKED) and queue_lists (each level of each
-turnstile a list by its links, without repeats, no thread on two).
+turnstile a list by its links, without repeats, no thread on two);
+and on the view (concurrency/lendlock_flag.lean) waiters_flagged
+past the fast path (while a thread's `on` word names a lock the
+lock's flag is set, so that lock's release takes the chain) and
+flag_while_lends (while a lock's record lends its flag is set).
 Checked on that program's executions only (concurrency/
 lendlock_sim.py): the queue's structure at a quiet lock in the
-listing's own words, that the two chains ascend, waiters_flagged of
-a sleeper whose chain is dropped, and the walk's statements. The lock's chain, chosen by its class and within the
+listing's own words, that the two chains ascend, and the walk's
+statements. The lock's chain, chosen by its class and within the
 class by its address, names the sleepq lock that guards its
 turnstile (PLAN.md, "Wait queues"); chain indexes ascend with the
 classes in LOCKORDER's order (adaptive.h, enum adaptive_class), so

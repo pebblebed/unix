@@ -163,9 +163,10 @@ What builds what
                                 invariant (lendlock_inv, _data,
                                 _step) and its queue seen as a run
                                 of turnstile2.lean's program
-                                (lendlock_view, _view_step, _lists,
-                                the last named in the lake build
-                                line),
+                                (lendlock_view, _view_step, _lists)
+                                and the flag's invariant on it
+                                (lendlock_flag, named in the lake
+                                build line),
                                 lend.lean (and the proof-only
                                 lend_scan.lean, named likewise, with
                                 the walk's lend_walk2_exact.lean, which
@@ -601,6 +602,9 @@ their lines here say: "Slow step theorems", below):
                                        two step_simps each; cloud
                                        seconds; lendlock_view <5,
                                        lendlock_lists <1)
+    concurrency/lendlock_flag    ~10  (a second layer on the view: ten
+                                       clauses, their carry a Bool by
+                                       hand and one table, 24 cases)
     concurrency/lend_walk2_step  ~3   (259 instructions in eight
                                        windows, the first family's
                                        cases carried by a pc map)

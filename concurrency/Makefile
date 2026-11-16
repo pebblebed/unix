@@ -4,7 +4,8 @@
 # turnstile.c; its lake build line also names lendlock_step.lean,
 # G8a's proofs of lendlock.lean, the lock with lending and the walk,
 # a model that emits nothing: PLAN.md, G8, G8r; and lendlock_lists.lean,
-# G8b's, which imports lendlock_view.lean and lendlock_view_step.lean), the lending record (lend.lean -> lend.c; its lake build
+# G8b's, with lendlock_flag.lean, which imports it, lendlock_view.lean
+# and lendlock_view_step.lean), the lending record (lend.lean -> lend.c; its lake build
 # line also names the walk's last proof-only modules,
 # lend_walk2_exact.lean, which imports the rest of that family, and
 # lend_walk2_scan_ep.lean, neither imported by anything emitted) and
@@ -57,7 +58,7 @@ adaptive.c: $(AGEN)
 	$(AGEN) > $@.tmp && mv $@.tmp $@
 
 $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean lendlock_regen.py \
-         lendlock_view.lean lendlock_view_step.lean lendlock_lists.lean \
+         lendlock_view.lean lendlock_view_step.lean lendlock_lists.lean lendlock_flag.lean \
          $(ROOT)/model/Clause.lean \
          lend.lean turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers.lean turnstile_gen.lean \
          turnstile2.lean turnstile2_inv.lean turnstile2_lem.lean turnstile2_fr.lean \
@@ -74,7 +75,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
 	  concurrency.turnstile2_w5u concurrency.turnstile2_w6l concurrency.turnstile2_thm \
 	  concurrency.turnstile2_named concurrency.turnstile2_wakers concurrency.turnstile2_tso concurrency.turnstile2_fifo \
 	  concurrency.turnstile2_export concurrency.turnstile_tso concurrency.lendlock_step \
-	  concurrency.lendlock_lists
+	  concurrency.lendlock_flag
 
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@

@@ -8906,6 +8906,112 @@ clause is read back by the relation where it is needed (the pattern
 is lendlock_lists.lean's `wake_finds_blocked`: the agent's pc from
 `apc`, its local from `la`, the word from `MemRel`). The bound on
 CPUs is new to this listing's theorems: G8a's are of any number.
+Commit: c6dabef. The gate, 2026-11-16: `make` with no warning and
+72 "matches" lines (lendlock_data.lean matches lendlock_inv.lean
+among them), test/boot PASS, test/diff PASS; lendlock_sim.py `40
+n=4 view inv` and `40 n=4 deep view inv` pass, 6 million steps
+each, and turnstile2_sim.py with its sizes widened.
+G8b, SECOND LANDING (2026-11-16): the flag past the fast path
+(concurrency/lendlock_flag.lean; `finv_reach`, on `vinv_reach`).
+`waiters_flagged`: while a thread's `on` word names a lock the
+lock's flag is set, of every reachable state, so of a sleeper after
+its chain is dropped; the release's clear at 341 is of a lock that
+names no turnstile, which it knows from `more` (the view's `more91`
+at 335 and `tsLoaded` at 260). `flag_while_lends`: while a lock's
+record lends its flag is set (G8's finding (2), the simulator's
+`F:`); the clear is also of a record read as lending to nobody
+after the wake. Ten per-CPU clauses and two of the words, the carry
+a Bool by hand (`fOK`, `tblF`: 327 of 351), 24 cases.
+G8b, WHAT IS PROVED OF THE LISTING NOW, by name: lendlock_step.lean's
+seven (G8a) on thirteen more clauses; `vinv_reach`, `view_reach`,
+`view_inv`, `wake_finds_blocked`, `queue_lists` (lendlock_view_step,
+lendlock_lists); `finv_reach`, `waiters_flagged`, `flag_while_lends`
+(lendlock_flag). STILL ONLY CHECKED (lendlock_sim.py): that the two
+chains ascend and the hop bound; the queue's structure at a quiet
+lock in the listing's own words (`S:`: it is turnstile2_named.lean's
+of the state seen, not yet read back); the counts; quiet_lends,
+level_covers, cover_whole, lent_queued, E1 of unwaived threads.
+G8b, WHAT IS LEFT OF ITS OWN (i) AND (ii), exactly. Not reached in
+the session: `Popped` in the family's form, `ownerPinned` and the
+lock order, `asleepAbove` and what follows it. One thing found on
+the way, which orders them: turnstile2_inv.lean has no clause that a
+waker's lock is its popped thread's (`popSpin` gives the sleeper,
+`movSpin` gives a mover's thread's lock, a waker's is not said), and
+both `Popped` and the half of `asleepAbove` between a wake's unlink
+and its clear of `on` (273 to 279) need it. It is true and small: at
+the unlink the thread is on the lock's lists, where `mem` gives its
+CPU's `l`; after it neither CPU assigns `l` (the sleeper is in 219
+to 223 by `popSpin` of the state seen, at every state). So it is a
+clause of a third layer here, not an edit to that family.
+THE GRAINS CUT, each in new modules beside lendlock_flag.lean, the
+listing unchanged, lendlock_flag.lean the pattern for a layer (a
+structure of clauses `range → fact`, a Bool of an instruction that
+says none is entered and no word or local it reads is written, one
+`decide +kernel`, the rest a case each with `fk` carrying what
+stands) and lendlock_lists.lean's `wake_finds_blocked` the pattern
+for reading a clause of the queue's back. Every one takes
+`vinv_reach` and `finv_reach` as given and proves `n + n ≤ 8`
+states' theorems.
+(G8c, smaller model; ready) lendlock_sleep.lean: the sleeper's
+side. Theorems read from the view: `woke` (224 to the next block's
+exchange: `on` of the thread is 0; turnstile2_named.lean's
+awake_off), `sleepSt` and `stOn` (turnstile2_inv.lean's `spin`,
+`st2`, `woken`, `mem`'s last conjunct), `asleepAbove`'s first half
+(`on` not 0 only in 39 to 223) and its second outside 273 to 279
+(`onSelf`; `onMem` then `mem`; `movSpin`). A layer of one clause:
+the popper's lock is its thread's CPU's (above), from the unlink
+(272, 274) to the wake (335); with it `Popped` (the family's: the
+popped thread's CPU in its sleep loop on the popper's lock, `on`
+0 from 280, BLOCKED: `popSpin`, `onClr`, `blockedT`) and the rest of
+`asleepAbove`. And the simulator's `S:` in the listing's words: of
+a lock whose chain no CPU holds or waits for, turnstile2_export.
+lean's `best_is_min` shape (`lagging` there is `Holds` here: an
+agent in a chain section is a CPU that holds the chain, by `apc`,
+`mpc` and `Chains`).
+(G8d, larger model; after G8c) lendlock_cand.lean, lendlock_order.
+lean: `Cand` with the fast path excluded by `waiters_flagged` (a
+candidate's release, its flag set, goes to the chain), `ownerPinned`
+and lends-to-a-candidate together (lend_walk2_cover.lean's pattern;
+`flag_while_lends` is the clause that family had no need of), then
+`xAbove` and `l2Above`: lock_order, the ascending half of
+two_chains, hop_bound. By lend_walk2_step.lean's lemmas
+(`Cand.keep`, `ownerPinned.keep`, `.own`), `asleepAbove` from G8c
+(a thread sleeps only above its top).
+(G8e, larger model; after G8d) lendlock_level.lean: level_covers
+and pop_takes_best (lend_walk2_level, _hop, _hopn). They read the
+lists: turnstile2_export.lean's best_is_min, pop_best_rest,
+wake_scan_best and move_lands are of `Reach` there and are read
+across `view_reach` (the walk's scan of the heads, 95 to 107 and
+302 to 314, is not a step of that program: its loop invariant is
+this module's, `emptyBelow` of the words, which are the same).
+(G8f, larger model; after G8d, beside G8e) lendlock_cover.lean:
+cover_whole and the counts (lend_walk2_cover, _count).
+(G8g, larger model; after G8f) lendlock_lends.lean: lent_queued
+(lend_walk2_lends).
+(G8h, larger model; after G8f, beside G8g) lendlock_warr.lean:
+e1_unwaived (lend_walk2_warr, _warr_step, _exact).
+(G8i, larger model; after G8c, beside the walk's) lendlock_fifo.
+lean: G8a's (iv), in the form it gives. turnstile2_fifo.lean's
+theorems are of traces; the view relates states. What it needs: the
+agents' steps of `view_step` as a list (each case names them:
+`Reach.next`, `Reach.stepsK`), so that a run of the listing is a
+run of that program with the pops in the same order; then
+pop_first, wake_order and leaves_by are read across, and the
+hypothesis that the lock is released again is adaptive_progress.
+lean's.
+(G8j, smaller model; any time) (v): x86-TSO. The plain stores are
+the queue's and `blk` (lendlock.lean, `prog_storeKinds`); each
+queue word of lock `b` is written at a pc where the CPU `Holds`
+chain `b` (the first invariant's `Chains.one`), which is
+model/DRF.lean's footprint (`drf_tso_foot`, as turnstile2_tso.lean
+does of that program).
+(G8k, any model; when wanted) the bound. `n + n ≤ 8` is
+turnstile2.lean's NTHREADS; nothing in the view reads it but
+`hT.small`, once, for the move's choice of its thread below 9. A
+larger NTHREADS there is one numeral and the listing's line 95.
+Lending is switched on (G8r's line in turnstile_gen.lean) when G8d
+to G8h are in, with (b), adaptive.lean's abstract wake, as G8 left
+it.
 (g5 is NOT started: its own paragraph says "decide with the owner
 whether it is wanted before memory objects", and it adds to
 model/Lang, which every proof imports.)
