@@ -358,6 +358,51 @@ void space_unmap_pages(struct space *S, uintptr_t va, uint64_t n)
     }
 }
 
+/* The unmap of unmap_shared_run and the store of space_map in one
+ * section (vm/space.h, space_zero_run; PLAN.md, m5c): the protocol of
+ * space_fault's copying path, the clear, the fence, the cross-call
+ * and the store into the empty entry, over a run. The frames, the
+ * entries and their permissions are kept in locals of the run's
+ * bound, as unmap_shared_run keeps its frames, for the batch's chain
+ * through frame->vnext is a sole mapper's. An entry is read under
+ * the lock, so one a fault has just made private goes with the frame
+ * it has now; one that is not mapped, or is a zero page already, is
+ * left as it is. */
+bool space_zero_run(struct space *S, uintptr_t va, uint64_t n)
+{
+    struct frame *z = space_zero_frame_made(), *gone[SPACE_RUN_MAX];
+    pte_t *at[SPACE_RUN_MAX];
+    uint64_t prot[SPACE_RUN_MAX], k = 0;
+    if (n > SPACE_RUN_MAX)
+        panic("space_zero_run: batch longer than SPACE_RUN_MAX");
+    if (z == FRAME_NONE)
+        return false;
+    adaptive_acquire(&S->lock);
+    for (uint64_t i = 0; i < n; i++) {
+        pte_t *e = mmu_upte_look(S, va + i * PAGE_SIZE);
+        pte_t x = e != NULL ? pte_read(e) : 0;
+        if ((x & PTE_MAPPED) == 0 || space_frame(x) == z)
+            continue;
+        uint64_t p = space_prot(x);
+        at[k] = e;
+        gone[k] = space_frame(x);
+        prot[k++] = p == SPACE_PROT_W ? SPACE_PROT_COW : p;  /* writable on a shared frame */
+        pte_write(e, 0);
+    }
+    if (k != 0) {
+        tlb_unmap_fence();
+        xcall2(XCALL_TLB_FLUSH, va, n, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE));
+    }
+    for (uint64_t j = 0; j < k; j++) {
+        frame_share(z);                              /* this mapping's reference */
+        pte_write(at[j], space_word(z, prot[j]));    /* map: the entry was empty, no flush */
+    }
+    adaptive_release(&S->lock);
+    for (uint64_t j = 0; j < k; j++)
+        frame_drop(gone[j]);                         /* after the shootdown: the old mapping's reference */
+    return true;
+}
+
 void space_protect_user(struct space *S, uintptr_t va, uint64_t prot)
 {
     if (prot == SPACE_PROT_W) {

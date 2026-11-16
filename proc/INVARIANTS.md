@@ -105,7 +105,9 @@ first written, not when it is mapped (PLAN.md, m5): a page brk, mmap,
 mprotect of a reservation or MAP_FIXED gives is a mapping of vm's
 zero frame (vm/INVARIANTS.md, "The zero frame and anonymous
 memory"), and madvise's DONTNEED makes a written page one again,
-its frame given up; so these calls take the frames of a range's page
+its frame given up, in one step to the group's other threads (vm's
+space_zero_run, PLAN.md, m5c); so these calls take the frames of a
+range's page
 tables, all or none (ENOMEM, the break unmoved for brk: PLAN.md, m3),
 and no other, and no call of them fails part way for want of a frame
 (m1's undo is gone with the eager frames). One request for more

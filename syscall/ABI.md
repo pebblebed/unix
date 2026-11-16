@@ -467,7 +467,10 @@ bodies):
                        at its next write, as Linux's private
                        anonymous pages (a page never written is
                        passed over; the call needs no frame and
-                       is not ENOMEM for want of one); NORMAL and
+                       is not ENOMEM for want of one); another
+                       thread of the group that touches the page
+                       meanwhile finds it as it was or zero, never
+                       unmapped (m5c); NORMAL and
                        FREE do
                        nothing; ENOMEM if a page of the range is
                        neither mapped nor reserved, the advice still

@@ -785,8 +785,11 @@ for writable): a zero page, which reads zero and holds no frame of
 its own. Two users: an image's zero-filled part (proc/exec.c), and,
 since m5, private anonymous memory (proc/sys.c): a page brk, mmap,
 mprotect of a reservation or MAP_FIXED gives is a zero page, and
-MADV_DONTNEED unmaps a written page and maps the zero frame there
-again. Private anonymous memory therefore takes a frame when it is
+MADV_DONTNEED makes a written page a zero page again, in one step
+to every other thread of the group (space_zero_run, PLAN.md, m5c:
+until then an unmap and then a map, between which another thread's
+touch of the page took SIGSEGV). Private anonymous memory therefore
+takes a frame when it is
 first written, not when it is mapped: the first write to a writable
 zero page is the copy-on-write fault above (a zeroed frame, being a
 copy of the zero frame, mapped writable in its place), and nothing
@@ -843,11 +846,14 @@ a holder outside any entry keeps the count's equation, is read.
 Trusted (arch/x86_64/INVARIANTS.md, "vm/space.c", "proc/exec.c",
 "hal/user.c"; proc/INVARIANTS.md for sys.c): space_zero_frame and
 its never-written, never-dropped frame; unmap_shared_run, whose run
-of more than one entry no model has; the fault's third answer and
+of more than one entry no model has, and space_zero_run, that run
+with space_map's store after it in the same section (m5c); the
+fault's third answer and
 the reserve; user_fault's SIGKILL; and proc/sys.c's choice of ranges
 and its order (tables, then the zero frame, then the unmap, then the
 map, under the group's mm lock, so nothing fails between the last
-two). proc/exec_load.lean is untouched: exec_zero_page is the
+two; for MADV_DONTNEED the zero frame, then space_zero_run).
+proc/exec_load.lean is untouched: exec_zero_page is the
 primitive it was, its C now one call of space_map_zero.
 Bounds. A fault is one section of the space's lock (adaptive:
 preemption and interrupts on), as it was for a fork's page: a look
@@ -858,7 +864,9 @@ mm lock for a count of its pages (a frame_share and a section of
 one store each; before m5 a frame_alloc and a page zeroed each), a
 call that unmaps for a run of at most SPACE_RUN_MAX pages a section
 and a cross-call, sole or shared; MADV_DONTNEED passes a zero page
-with a lookup and unmaps the rest in such runs. Nothing masked grows
+with a lookup and replaces the rest in such runs, a section, a
+cross-call and a store a page each (space_zero_run). Nothing masked
+grows
 with a range: INTR_OFF_MAX is as it was.
 
 What is not mended (PLAN.md, m1). A lookup (space_lookup) reaches its

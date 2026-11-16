@@ -202,6 +202,20 @@ _Bool space_fault_in(struct space *S, uintptr_t va, uint64_t n);
  * meanwhile, so a frame found S's alone stays so. Thread context. */
 void space_unmap_pages(struct space *S, uintptr_t va, uint64_t n);
 
+/* MADV_DONTNEED's replace (PLAN.md, m5c): each page of the n from
+ * va, n at most SPACE_RUN_MAX, that is mapped and not a zero page
+ * becomes a zero page with the permission it had (writable as
+ * copy-on-write), in one section of S's lock: every such entry
+ * cleared, the fence, one cross-call over the run to S's set, then
+ * the zero frame stored in each (a reference taken for each), and,
+ * the lock released, each old frame's reference dropped. Another
+ * thread of the group that touches a page of the run meanwhile
+ * faults on the cleared entry, waits in space_fault for the lock and
+ * finds the zero page: the replace is one step to it. False, with
+ * nothing changed, only if the zero frame was never made. The caller
+ * holds the group's mm lock. Thread context. */
+_Bool space_zero_run(struct space *S, uintptr_t va, uint64_t n);
+
 /* space_protect for a program's own request (mprotect): a page asked
  * writable whose frame is shared becomes copy-on-write instead, and
  * writable on its first write. The caller holds the group's mm lock

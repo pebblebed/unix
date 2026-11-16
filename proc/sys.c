@@ -813,13 +813,15 @@ out:
  * up: it reads zero afterwards, as a private anonymous page does on
  * Linux, with its permission kept, and is a zero page again (no
  * frame until its next write). A page that is a zero page already
- * is passed over. Each run of other mapped pages of one permission,
- * of at most SPACE_RUN_MAX pages, is unmapped (each mapping's
- * reference to its frame given up, so a frame of the caller's alone
- * is freed and one a fork shares stays the other space's) and mapped
- * to the zero frame; its page tables are there and the zero frame is
- * had before the unmap, so nothing fails between the two. A reserved
- * page has no contents and stays reserved. */
+ * is passed over. Each run of other mapped pages, of at most
+ * SPACE_RUN_MAX pages, is replaced by zero pages in one step to the
+ * group's other threads (vm's space_zero_run, PLAN.md, m5c: each
+ * page keeps its permission, each mapping's reference to its old
+ * frame is given up, so a frame of the caller's alone is freed and
+ * one a fork shares stays the other space's); a thread touching a
+ * page of the run meanwhile finds it as it was or zero, never
+ * unmapped. The zero frame is had first, so the replace cannot fail.
+ * A reserved page has no contents and stays reserved. */
 uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
 {
     if ((addr & (PAGE_SIZE - 1)) != 0 || addr >= USER_TOP || len > USER_TOP - addr)
@@ -848,15 +850,14 @@ uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
             ret = ERR(ENOMEM);                       /* no zero frame was ever made, and none can be */
             break;
         }
-        uint64_t n = 1;                              /* the run of such pages of this permission */
+        uint64_t n = 1;                              /* the run of such pages */
         while (n < SPACE_RUN_MAX && va + n * PAGE_SIZE < end) {
             f = space_lookup(p->space, va + n * PAGE_SIZE, &cur);
-            if (f == FRAME_NONE || f == z || cur != prot)
+            if (f == FRAME_NONE || f == z)
                 break;
             n++;
         }
-        unmap_pages(p->space, va, n);
-        space_map_zero(p->space, va, n, prot);
+        space_zero_run(p->space, va, n);             /* z is made: it cannot fail */
         va += n * PAGE_SIZE;
     }
     mm_unlock(p);

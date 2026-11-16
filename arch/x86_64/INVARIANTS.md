@@ -1196,8 +1196,9 @@ establishes is taken as an axiom by everything that runs after it.
     zero frame and the emitted space_map with prot, SPACE_PROT_COW
     for SPACE_PROT_W: no entry is written by hand. Its callers:
     proc/exec.c's exec_zero_page (a page, in a space no CPU has
-    loaded) and proc/sys.c's map_zero_pages, mmap_fixed and
-    sys_madvise, under the group's mm lock. The zero frame's share
+    loaded) and proc/sys.c's map_zero_pages and mmap_fixed, under
+    the group's mm lock (and sys_madvise's until m5c: now
+    space_zero_run, below). The zero frame's share
     count is two 64-bit words that only grow (share.lean,
     "Assumptions": no wrap), one by each frame_share, the other by
     each frame_drop; the frame is never freed, so they are never
@@ -1209,7 +1210,7 @@ establishes is taken as an axiom by everything that runs after it.
     to wrap, frame_sole and frame_drop compare the two words for
     equality only, which stays right while the references
     standing are below 2^64. Copy-on-write
-    (vm/INVARIANTS.md, "Copy-on-write") is four functions, three of
+    (vm/INVARIANTS.md, "Copy-on-write") is five functions, four of
     which write user entries by hand, each in one section of the
     space's lock, each a protocol the emitted space_vm.c already runs
     and each trusted to be that protocol until space.lean emits it:
@@ -1245,7 +1246,22 @@ establishes is taken as an axiom by everything that runs after it.
     pages of a run, as the zero frame is, cannot be linked into
     twice); and space_protect_user, which reads the
     entry and the frame's count and calls the emitted space_protect
-    with SPACE_PROT_COW in place of SPACE_PROT_W for a shared frame.
+    with SPACE_PROT_COW in place of SPACE_PROT_W for a shared frame;
+    and space_zero_run (m5c), MADV_DONTNEED's replace of a run of at
+    most SPACE_RUN_MAX pages by zero pages, in one section: each
+    mapped entry of the run that is not the zero frame's cleared,
+    one fence, one xcall2 over the run, then for each cleared entry
+    frame_share of the zero frame and one pte_write of space_word(z,
+    p), p the entry's own permission with SPACE_PROT_COW for
+    SPACE_PROT_W, into the entry the clear emptied, and, after the
+    section, a frame_drop of each old frame; the entries, frames and
+    permissions kept in local arrays of SPACE_RUN_MAX. That is
+    unmap_shared_run's batch and then space_map's store, the order
+    space_fault's copying path has for one entry, so no CPU holds
+    the old frame's translation when the zero frame's is written,
+    and a thread that faults on a cleared entry waits for the lock
+    in space_fault and finds the zero page; read, not modelled, as
+    unmap_shared_run's run is.
     Assumed of them, beyond the protocols: that the frame's bytes do
     not change during the copy, the frame being writable in no space
     (every writable-to-copy-on-write narrowing flushed before a
