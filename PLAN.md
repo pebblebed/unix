@@ -8696,6 +8696,38 @@ wanted. (3) The longest target: PATH_MAX_KERNEL - 1 (255) where
 Linux allows 4095, refused by mkinitrd.py (recommended: one path
 buffer's bound throughout; syscall/ABI.md says it).
 Commits: ee0670e and dfa1adc (the judge), 6909364 (this survey).
+THE OWNER, 2026-11-16, 04:20 UTC. (1) "yes, we want to do the
+address-space panic fix": 2a61181 stays (v7b's mend, read by the
+owner after the coordinating session's explanation). (2) On the
+network, the owner's sentence "TCP is going to be in user-space as
+nebula on top of an in-kernel UDP implementation; correct me now if
+this is not the plan or if the in-kernel UDP is not necessary" was
+answered: there is no UDP in the kernel and none is needed; the
+kernel carries whole Ethernet frames (/dev/net0) and ARP, IP, UDP
+and TCP are all in netd (n1k). (3) "Let's also have enough support
+for FUSE so that we can have userspace filesystems": u1a below.
+(u1a, smaller model; the owner's word (3)) A survey and the judge,
+no kernel change, as n1a was for the network. Measured on the
+reference kernel under strace: what a FUSE filesystem's daemon asks
+of a kernel (libfuse's hello and passthrough examples in C against
+musl if they build, and a Go server on go-fuse, since Go runs here):
+how it mounts (the mount call's arguments with fd=, fusermount's
+part, what works with no helper), every operation on /dev/fuse
+(read and write of whole requests, poll, the clone ioctl), and the
+protocol's opcodes each needs for a read-only tree, for writes, and
+for a directory's changes, with the INIT negotiation's flags. Then
+what this kernel has and lacks: a mount call and a mount table that
+changes after boot (files/mtab*.lean is proved of the boot's);
+vnode operations that block on a daemon's answer; a writable
+filesystem's calls (the whiteboard's "A writable filesystem": open
+for writing, create, unlink, mkdir, rename, truncate, the walk to a
+parent); how the proved walk and the vnode count treat a filesystem
+whose answers come from user space (what is trusted of the daemon,
+what cannot be: it may answer anything or never). The judge: a test
+program's lines over a FUSE mount, run against the reference
+kernel. The grains cut, smallest useful first (a read-only mount of
+a Go server), each with its files, what is proved and trusted, its
+size; questions for the owner with recommendations.
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,
