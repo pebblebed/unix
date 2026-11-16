@@ -6488,7 +6488,9 @@ only empty, and a class keeps one (memory_management/INVARIANTS.md,
 (3) Kernel page tables over the stacks' stretch, never freed (vm/
 INVARIANTS.md, mmu_kpte): at most the stretch's, KSTACK_SLOTS *
 (KSTACK_PAGES + 1) pages over 512 a table. User tables go back at
-the destroy (pt flat).
+the destroy (pt flat), so m1's empty tables a lookup leaves over a
+range never mapped are the space's until its destroy and are not
+lost across lifetimes (the workloads look up only what they map).
 The 608. t_bigmem replayed on this kernel with the census at each of
 its points: from "before" to the hundred killed and reaped, 603
 frames: 91 units (546), slab 55, a kernel table 1, and the pipe
