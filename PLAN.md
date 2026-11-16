@@ -8427,8 +8427,12 @@ thread for net (THREADS_MAX alive, or no unit)`; (2) the default
 boot of the second of three runs, init's exercise not ended in its
 wait (`serial: fpu state survives syscalls: FAIL` to `serial: init
 finishes: FAIL`, six lines).
-The commits: 74abdac (checkpoint 2), 6294a74 (checkpoint 3), and the
-switch's (COMMIT).
+After it the three commits were rebased twice onto a main that had
+moved (a conflict in test/boot/run.sh, both cases kept): the whole
+gate PASS again on the first rebased tree, and make and one run of
+the boot test PASS on the second, the tree pushed.
+The commits: 847a4b6 (checkpoint 2), 5b60b3a (checkpoint 3), 5c88940 (the
+switch).
 (X12c, larger model; taken, 2026-11-15; done the same day; the same
 order, second half;
 after X12b, or beside it when a larger-model slot is free) The
