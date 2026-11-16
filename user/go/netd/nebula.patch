@@ -1,0 +1,127 @@
+diff -ruN a/lighthouse.go b/lighthouse.go
+--- a/lighthouse.go
++++ b/lighthouse.go
+@@ -127,7 +127,13 @@
+ 		queryDropped:       metrics.GetOrRegisterCounter("lighthouse.query.dropped", nil),
+ 		l:                  l,
+ 	}
++	lister, _ := pc.(udp.LocalAddrsLister)
+ 	h.localAddrsFn = func(al *LocalAllowList) []netip.Addr {
++		if lister != nil {
++			addrs, err := lister.LocalAddrs()
++			h.logLocalAddrsErr(err)
++			return nicfinder.FilterAddrs(ctx, h.l, al, addrs)
++		}
+ 		addrs, err := nicfinder.Find(ctx, h.l, al)
+ 		h.logLocalAddrsErr(err)
+ 		return addrs
+diff -ruN a/main.go b/main.go
+--- a/main.go
++++ b/main.go
+@@ -31,7 +31,14 @@
+ // The reject headroom must exceed every sender that can be mid-reservation at once, about two per routine.
+ const _ = noiseutil.RejectHeadroom - 4*maxRoutines
+ 
+-func Main(c *config.C, configTest bool, buildVersion string, l *slog.Logger, deviceFactory overlay.DeviceFactory) (retcon *Control, reterr error) {
++func Main(c *config.C, configTest bool, buildVersion string, l *slog.Logger, deviceFactory overlay.DeviceFactory) (*Control, error) {
++	return MainWithListener(c, configTest, buildVersion, l, deviceFactory, nil)
++}
++
++// MainWithListener is Main with the outside's UDP listeners made by listenerFactory, for a node whose
++// underlay is not the kernel's network (a userspace stack on a frame device, for one). With a nil
++// listenerFactory it is Main: each listener is udp.NewListener's.
++func MainWithListener(c *config.C, configTest bool, buildVersion string, l *slog.Logger, deviceFactory overlay.DeviceFactory, listenerFactory udp.ListenerFactory) (retcon *Control, reterr error) {
+ 	ctx, cancel := context.WithCancel(context.Background())
+ 	// The goroutines started below stop only when this context does, and only a caller holding the
+ 	// Control can arrange that. Cancel whenever we are not handing one back, which covers an error
+@@ -227,7 +234,10 @@
+ 				Batch:    batchSize,
+ 				Offloads: c.GetBool("listen.udp_offloads", false),
+ 			}
+-			udpServer, err := udp.NewListener(l, udpSettings)
++			if listenerFactory == nil {
++				listenerFactory = udp.NewListener
++			}
++			udpServer, err := listenerFactory(l, udpSettings)
+ 			if err != nil {
+ 				return nil, util.NewContextualError("Failed to open udp listener", m{"queue": i}, err)
+ 			}
+diff -ruN a/nicfinder/nicfinder.go b/nicfinder/nicfinder.go
+--- a/nicfinder/nicfinder.go
++++ b/nicfinder/nicfinder.go
+@@ -23,6 +23,19 @@
+ 	return localAddrs(ctx, l, allowList)
+ }
+ 
++// FilterAddrs returns the addresses of addrs that Find would return were they an interface's: loopback
++// and link-local addresses left out, the rest as allowList answers. It is for an underlay whose
++// addresses are not the host's interfaces'.
++func FilterAddrs(ctx context.Context, l *slog.Logger, allowList Filter, addrs []netip.Addr) []netip.Addr {
++	var out []netip.Addr
++	for _, a := range addrs {
++		if addr, ok := allowedAddr(ctx, l, allowList, &net.IPAddr{IP: a.AsSlice()}); ok {
++			out = append(out, addr)
++		}
++	}
++	return out
++}
++
+ // allowName asks filter about an interface name and traces the answer.
+ func allowName(ctx context.Context, l *slog.Logger, filter Filter, name string) bool {
+ 	allow := filter.AllowName(name)
+diff -ruN a/udp/conn.go b/udp/conn.go
+--- a/udp/conn.go
++++ b/udp/conn.go
+@@ -1,6 +1,7 @@
+ package udp
+ 
+ import (
++	"log/slog"
+ 	"net/netip"
+ 
+ 	"github.com/slackhq/nebula/config"
+@@ -26,6 +27,16 @@
+ 	Offloads bool
+ }
+ 
++// ListenerFactory makes a listener for the given settings. NewListener is one; nebula.MainWithListener
++// takes another for an underlay that is not the kernel's network.
++type ListenerFactory func(l *slog.Logger, s Settings) (Conn, error)
++
++// LocalAddrsLister is implemented by a Conn that knows the underlay addresses of its own network.
++// The lighthouse advertises those, through the local allow list, instead of the host's interfaces.
++type LocalAddrsLister interface {
++	LocalAddrs() ([]netip.Addr, error)
++}
++
+ type Conn interface {
+ 	Rebind() error
+ 	LocalAddr() (netip.AddrPort, error)
+diff -ruN a/udp/udp_linux.go b/udp/udp_linux.go
+--- a/udp/udp_linux.go
++++ b/udp/udp_linux.go
+@@ -491,7 +491,14 @@
+ 	// Check if our kernel supports SO_MEMINFO before registering the gauges
+ 	var udpGauges [][unix.SK_MEMINFO_VARS]metrics.Gauge
+ 	var meminfo [unix.SK_MEMINFO_VARS]uint32
+-	if err := udpConns[0].(*StdConn).getMemInfo(&meminfo); err == nil {
++	std := make([]*StdConn, len(udpConns))
++	for i, c := range udpConns {
++		if std[i], _ = c.(*StdConn); std[i] == nil {
++			// Not a kernel socket (a ListenerFactory's): no SO_MEMINFO to read
++			return func() {}
++		}
++	}
++	if err := std[0].getMemInfo(&meminfo); err == nil {
+ 		udpGauges = make([][unix.SK_MEMINFO_VARS]metrics.Gauge, len(udpConns))
+ 		for i := range udpConns {
+ 			udpGauges[i] = [unix.SK_MEMINFO_VARS]metrics.Gauge{
+@@ -510,7 +517,7 @@
+ 
+ 	return func() {
+ 		for i, gauges := range udpGauges {
+-			if err := udpConns[i].(*StdConn).getMemInfo(&meminfo); err == nil {
++			if err := std[i].getMemInfo(&meminfo); err == nil {
+ 				for j := range unix.SK_MEMINFO_VARS {
+ 					gauges[j].Update(int64(meminfo[j]))
+ 				}

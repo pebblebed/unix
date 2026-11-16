@@ -5858,6 +5858,108 @@ in n1a's order as slots free: n1b, n1c and n1e first (a Go program
 starts), n1f (the Go runtime in the gate), n1d (epoll and eventfd,
 larger model), n1g, n1h, n1i (larger model), n1j, n1k.
 (n1k, smaller model; taken, 2026-11-16)
+n1k done, 2026-11-16 (COMMIT; no kernel change: no Lean, no kernel
+C, no emitted byte; its gate on the tree it was done on: make with no
+warning and every "matches" line, the boot test and the differential
+test PASS). user/go/netd is this system's network: one Go program
+that owns /dev/net0 and is a Nebula node (doc/netd.md).
+What it is. The outer stack: gVisor's netstack on fdbased over
+/dev/net0, MAC and MTU by n1j's ioctls, 10.0.2.15/24 with the
+gateway 10.0.2.2 (flags, or /etc/netd/netd.conf in the image), ARP,
+ICMP and UDP; netd pings the gateway first. Nebula's outside: a
+udp.Conn over the stack's gonet UDP (udpconn.go, after Nebula's
+udp_generic.go), made by the patch's listener factory, the underlay's
+addresses from the stack's NIC (unicast only: gVisor lists the
+broadcast address among a NIC's own) where Nebula would ask netlink.
+Nebula's inside: its `service` package, so the overlay address is
+the daemon's own: it answers ping there (the inner stack's echo),
+serves a line on overlay TCP 7000, and with -fetch reads a peer's
+line and prints it. Built by user/go/netd/build.sh (go1.27.4 from
+the module proxy, static, cgo off); started as init=/bin/netd.
+The patch: user/go/netd/nebula.patch against Nebula v1.12.0 (the
+version is in build.sh, which copies the module to build/netd/nebula
+and applies it; go.mod's replace names that copy), 127 lines, 47
+added and 4 removed in five files: udp.ListenerFactory and the
+optional udp.LocalAddrsLister (udp/conn.go); MainWithListener, Main
+being it with nil, which is udp.NewListener as before (main.go); the
+lighthouse's local addresses from a LocalAddrsLister when the Conn is
+one, else netlink as before (lighthouse.go), through a new
+nicfinder.FilterAddrs (the same loopback, link-local and allow-list
+filter); NewUDPStatsEmitter's `.(*StdConn)` assertion checked (no
+gauges, not a panic, for a factory's Conn with stats on). No
+behaviour change without a factory: Nebula's own tests of udp,
+nicfinder and the root package fail and pass alike with and without
+it (udp's two IPv6 cases fail on this container either way, no IPv6).
+Not offered upstream yet: that is the owner's to send.
+The judge, test/netd/run.sh, outside the gate (the gate has no Go
+toolchain; the owner has been asked). It builds netd, and cmd/nebula
+and cmd/nebula-cert as shipped at v1.12.0; makes a CA of two hours
+and two node certificates of one with nebula-cert into build/netd-
+judge at every run (no key is kept or committed); runs the host's
+node (TUN nebjudge0, 192.168.100.1/24, the lighthouse, UDP on
+127.0.0.1:4242) and serve.py's line on 192.168.100.1:7001; boots the
+kernel (-cpu max -smp 4 -m 512M, -netdev user,ipv6=off, virtio-net at
+slot 4) with netd as init in an image of its own (bin/netd, /dev/
+net0, /etc/netd; not the gate's manifest, which is unchanged). The
+guest dials out: its datagrams to 10.0.2.2:4242 leave QEMU's slirp
+from the host's loopback to 127.0.0.1:4242, and the answers come
+back through slirp's mapping; the host reaches the guest only
+through the tunnel. Each check, on this kernel (main at b68a901,
+NOCHECK in a worktree; five runs, each PASS on its first try after
+the checks were final): the guest's clock (its "netd: time" line
+within a minute of the host's) ok; the gateway answers the outer
+stack's echo ok; the handshake completes (the guest logs "Handshake
+message received" with certName=host, the host with certName=guest)
+ok; the host pings 192.168.100.2 (five echoes, ping.py) ok; the host
+fetches "hello from the guest" from overlay TCP 7000 ok; the guest
+fetches "hello from the host" from 192.168.100.1:7001 ok; a hundred
+echoes host to guest over the overlay, sent 100, received 100, ok;
+the lighthouse's map (nebula ctl list-lighthouse-addrmap) has the
+guest's reported address 10.0.2.15:4242 and no other, which only the
+patch's path gives (the host saw the guest as 127.0.0.1) ok. PASS.
+The reference kernel, `test/netd/run.sh -linux`: the same netd
+binary, with an AF_PACKET socket bound to eth0 standing in for
+/dev/net0 (-dev packet:eth0; eth0 up with no address, so Linux's own
+stack does not answer for it). Alpine's linux-virt has virtio_net
+and af_packet as modules: test/netd/refmods.py takes them, with
+failover and net_failover, from Alpine's netboot initramfs of the
+same version (checked against the bzImage's version string), and
+test/netd/refinit loads them by finit_module and execs netd. Every
+check as above, PASS. What differs there: fdbased on a socket reads
+and writes by recvmmsg and sendmmsg, and the one-iovec option is off.
+What stops it, exactly, and what was done in Go.
+(1) exec: "panic: init: exec of /bin/netd failed: 12" (ENOMEM), the
+image's file-backed pages 4382 (8.0 MB text, 8.7 MB rodata, 0.4 MB
+data) past EXEC_MAX_PAGES (4096, proc/exec.c), with n1c's zero pages
+not counted; n1d's paragraph had seen it for nebsvc. Around it:
+build.sh builds with inlining off (-gcflags=all=-l), 4013 pages, 83
+to spare; a Go that grows or a Nebula that adds a dependency passes
+it again. The mend, a grain cut: n1k2 (smaller) exec maps a
+read-only segment's file pages from the initramfs's own bytes, one
+frame shared and no copy (the initramfs stays in memory), as n1c
+did for zeros, so EXEC_MAX_PAGES counts only the writable data, the
+tails and the stack; exec_load.lean's loop calling a new primitive
+beside exec_zero_page, its pcs renumbered, one trusted line (the
+initramfs's pages never written while mapped); a judge of a 20 MB
+text in test/diff. Or, the smallest, EXEC_MAX_PAGES raised to 8192
+with that judge. Then build.sh's NETD_GCFLAGS default goes.
+(2) writev is a frame an iovec (n1j): fdbased's
+MaxSyscallHeaderBytes 16, one iovec a write, as n1j's probe; n1j2
+(taken) gathers them; when it lands the option goes (outer.go,
+`oneIovec`) and this paragraph says so.
+(3) prctl (157) ENOSYS, once at start: the runtime ignores it.
+Nothing else: no other ENOSYS line, no dropped-frame count, no
+kernel message during a run.
+Trusted (doc/netd.md, "What it trusts"): the frame device's whole
+frames, getrandom (n1g's RDSEED line) for every key and sequence
+number, the clock for the certificates, Nebula v1.12.0 and gVisor as
+the proxy serves them under go.sum's checksums, the patch as read,
+the CA and node files in the image (made per run by the judge); not
+the outer network (Nebula's handshake and firewall; the judge's
+firewall is open). Left: DNS on the outer stack (net.Resolver over
+it), DHCP (gVisor has none), IPv6, the owner's Q1 (C) client library
+(doc/netd.md says what the daemon would offer, and the kernel's
+AF_UNIX and SCM_RIGHTS it needs), the patch offered upstream.
 (n1b, smaller model; taken, 2026-11-15)
 n1b done, 2026-11-15 (5fd2cf4; its gate: make with no warning and
 every "matches" line, the boot and differential tests PASS, each on
