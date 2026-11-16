@@ -371,7 +371,10 @@ What builds what
                                 eventfd.lean (eventfd_gen, with
                                 eventfd_inv, its invariant and
                                 x86-TSO form), epoll.lean
-                                (epoll_gen, with epoll_inv),
+                                (epoll_gen, with epoll_inv, and
+                                the proof-only epoll_wake_step,
+                                epoll_wake and epoll_keep, named
+                                in its lake build line),
                                 fuse.lean (fuse_gen, with fuse_inv,
                                 its invariant, and fuse_step, the
                                 step theorem, whose windows
@@ -851,9 +854,12 @@ their lines here say: "Slow step theorems", below):
     files/pipe2call            <3    (one triple, six ways out)
     files/eventfd_inv          ~25   (89 instructions, a macro a kind
                                        of step; cut_clauses)
-    files/epoll_inv            ~240 on a cloud container (237
-                                       instructions, 34 clauses, one
+    files/epoll_inv            ~220 on a cloud container (241
+                                       instructions, 35 clauses, one
                                        theorem: a window split is owed)
+    files/epoll_wake_step,
+      epoll_keep               ~70, ~22 on a cloud container (four
+                                       windows each, a closer a pc)
     files/resolve              <1    (two triples on statements; 19
                                        cases for resolve)
     files/walk_own             ~3    (141 pcs, one small theorem each,
@@ -3623,6 +3629,18 @@ Build and boot
   renumbering a family for a changed call, ask what the caller's
   model needs of the callee, and whether a body of the old shape
   says it.
+- `decide` on `∀ pc, pc < N → pc ≠ a → pc ≠ b → pc ≠ c → pc ≠ d →
+  fact` fails to synthesize its `Decidable` instance where the same
+  with two `≠` worked (files/epoll_wake.lean's `sgen_writers`): state
+  it as `∀ pc, pc < N → (pc = a ∨ ... ∨ pc = d) ∨ fact` and derive
+  the curried form by `omega` (files/epoll_keep.lean,
+  `used_writers`) (e3).
+- A differential judge of a race: keep the waiter scanning (an
+  eventfd always ready, level-triggered, beside what is raced), or
+  its scans seldom meet the other thread's steps; and wait for the
+  other thread with `sched_yield()`, not `usleep(100)`, which sleeps
+  a tick here: 2000 rounds of user/t_epoll.c's re-add took over a
+  minute so, and the boot's 12 s were spent (e3).
 - Instructions inserted into a program whose proofs name pcs: shift
   every pc literal past the insertion by a script (names that end in
   a pc too, `u139`, `w_a169`), insert the new cases, and take the

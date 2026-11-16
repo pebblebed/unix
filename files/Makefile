@@ -227,11 +227,13 @@ eventfd.c: $(EFGEN)
 # (epoll_inv.lean, which epoll_gen imports) -> epoll.c; epoll_alloc.c,
 # epoll_prims.h and the epoll part of calls.c are trusted. The
 # proof-only epoll_wake.lean (with epoll_wake_step.lean), no lost
-# wakeup for a waiter, is named in the lake build line.
-$(EPGEN): epoll.lean epoll_inv.lean epoll_gen.lean epoll_wake_step.lean epoll_wake.lean $(MODEL) \
+# wakeup for a waiter, and epoll_keep.lean, what removes a
+# registration, are named in the lake build line.
+$(EPGEN): epoll.lean epoll_inv.lean epoll_gen.lean epoll_wake_step.lean epoll_wake.lean \
+          epoll_keep.lean $(MODEL) \
           $(ROOT)/model/Cut.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Lag.lean \
           $(ROOT)/concurrency/adaptive_spec.lean
-	cd $(ROOT) && $(LAKE) build epoll_gen files.epoll_wake
+	cd $(ROOT) && $(LAKE) build epoll_gen files.epoll_wake files.epoll_keep
 
 epoll.c: $(EPGEN)
 	$(EPGEN) > $@.tmp && mv $@.tmp $@

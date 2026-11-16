@@ -12,11 +12,13 @@
  * registered descriptor closed, and closed with a duplicate left;
  * poll on the epoll descriptor; two threads waiting on one epoll;
  * two threads on one epoll with edge-triggered registrations under
- * repeated events, as counts; and last an epoll inside another. Two things this kernel answers
- * otherwise than Linux, as syscall/ABI.md says, are a line each that
- * is true when the kernel it runs on (uname) answers as it
- * documents: a registration after its descriptor is closed with a
- * duplicate left open, and the nesting.
+ * repeated events, as counts; one thread waiting while another
+ * closes a pipe, makes a new one on the same descriptor and adds it,
+ * as counts; and last an epoll inside another. Two things this
+ * kernel answers otherwise than Linux, as syscall/ABI.md says, are a
+ * line each that is true when the kernel it runs on (uname) answers
+ * as it documents: a registration after its descriptor is closed
+ * with a duplicate left open, and the nesting.
  *
  * Every wait is printed as its count and its events sorted by their
  * data, each as data:events in hex, so the order a kernel returns
@@ -33,6 +35,7 @@
 #include <limits.h>
 #include <poll.h>
 #include <pthread.h>
+#include <sched.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -48,6 +51,7 @@
 #define DB 0xb1b2b3b4b5b6b7b8ull
 #define DC 0xc1c2c3c4c5c6c7c8ull
 #define DD 0xd1d2d3d4d5d6d7d8ull
+#define DE 0xe1e2e3e4e5e6e7e8ull
 
 static const char *en(int e)
 {
@@ -211,6 +215,29 @@ static void *er_wait(void *arg)
         }
     }
     __atomic_add_fetch(&er_left, 1, __ATOMIC_SEQ_CST);
+    return NULL;
+}
+
+/* One waiter on an epoll while another thread closes a pipe's read
+ * end, makes a new pipe that gets the same descriptor and adds it
+ * (PLAN.md, e3). A report's data is its round (DE, an eventfd always
+ * ready, keeps the waiter scanning); the waiter marks the round
+ * heard and waits again until told to stop. */
+#define RR_ROUNDS 2000
+static int rr_ep, rr_stop, rr_left;
+static char rr_heard[RR_ROUNDS];
+
+static void *rr_wait(void *arg)
+{
+    (void)arg;
+    struct epoll_event ev[4];
+    while (!__atomic_load_n(&rr_stop, __ATOMIC_SEQ_CST)) {
+        int n = epoll_wait(rr_ep, ev, 4, 5000);
+        for (int i = 0; i < n; i++)
+            if (ev[i].data.u64 < RR_ROUNDS)
+                __atomic_store_n(&rr_heard[ev[i].data.u64], 1, __ATOMIC_SEQ_CST);
+    }
+    __atomic_add_fetch(&rr_left, 1, __ATOMIC_SEQ_CST);
     return NULL;
 }
 
@@ -772,6 +799,54 @@ int main(void)
     close(er_p[1]);
     close(er_efd);
     close(er_ep);
+
+    /* One thread waiting on an epoll while another, each round,
+     * closes the pipe it made the round before (its read end
+     * registered, edge-triggered), makes a new pipe, whose read end
+     * gets the same descriptor, adds it with the round as its data
+     * and writes a byte; the next round only once this one is heard
+     * or two seconds have passed. What both kernels promise, as
+     * counts and never as an order: every round's ADD answers 0 and
+     * every round's event is reported (rounds heard, the rounds run).
+     * An eventfd always ready, level-triggered, keeps the waiter
+     * scanning, so its scans meet the closes and the ADDs; this
+     * kernel's scan once cleared such an ADD's registration as stale
+     * (PLAN.md, e2's finding, e3). */
+    int rr_p[2];
+    pipe2(rr_p, O_NONBLOCK);
+    rr_ep = epoll_create1(0);
+    int rr_busy = efd();
+    put(rr_busy, 1);
+    ctl(rr_ep, EPOLL_CTL_ADD, rr_busy, EPOLLIN, DE);
+    pthread_t rra;
+    pthread_create(&rra, NULL, rr_wait, NULL);
+    int rr_fd = rr_p[0], rr_same = 1, rr_added = 0;
+    for (int r = 0; r < RR_ROUNDS; r++) {
+        close(rr_p[0]);
+        close(rr_p[1]);
+        pipe2(rr_p, O_NONBLOCK);
+        rr_same = rr_same && rr_p[0] == rr_fd;
+        if (ctl(rr_ep, EPOLL_CTL_ADD, rr_p[0], EPOLLIN | EPOLLET, (uint64_t)r) == 0)
+            rr_added++;
+        if (write(rr_p[1], "x", 1) != 1)
+            break;
+        long t0 = now_ms();
+        while (!__atomic_load_n(&rr_heard[r], __ATOMIC_SEQ_CST) && now_ms() - t0 < 2000)
+            sched_yield();
+    }
+    int rr_n = 0;
+    for (int r = 0; r < RR_ROUNDS; r++)
+        rr_n += __atomic_load_n(&rr_heard[r], __ATOMIC_SEQ_CST);
+    __atomic_store_n(&rr_stop, 1, __ATOMIC_SEQ_CST);
+    pthread_join(rra, NULL);
+    printf("t: ep re-added descriptor, %d rounds: the same number each round %d, ADD answered 0 %d, "
+           "rounds heard %d\n", RR_ROUNDS, rr_same, rr_added, rr_n);
+    printf("t: ep re-added descriptor: the waiter returned once told to stop %d\n",
+           __atomic_load_n(&rr_left, __ATOMIC_SEQ_CST));
+    close(rr_p[0]);
+    close(rr_p[1]);
+    close(rr_busy);
+    close(rr_ep);
 
     /* Last: an epoll inside another. Linux nests them; this kernel
      * refuses the ADD, EINVAL (syscall/ABI.md). One line, true on

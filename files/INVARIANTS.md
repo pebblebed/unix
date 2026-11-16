@@ -1488,12 +1488,7 @@ teardown drops that reference) and may refuse, or replace
 f->ops by the minor's (a device). `read(f, buf, n)` fills at most n
 bytes of the kernel buffer and returns the count, 0 at the end;
 `write(f, buf, n)` takes at most n bytes and returns the count
-accepted; a record file (FILE_RECORD) also names its message size
-`msg_max` (at most RECORD_MSG_MAX), the error `msg_toolong` of a
-writev that gathers more, and, if msg_max is over RECORD_SCRATCH,
-`write_msg(f, m)`, the hand-over of a message staged in frames
-(files/vfs.h, struct record_msg), answered as write;
-`readdir(f, buf, n)` packs whole linux_dirent64 records
+accepted; `readdir(f, buf, n)` packs whole linux_dirent64 records
 from the file's position and returns the bytes packed, 0 at the end,
 EINVAL if the first does not fit; `lseek(f, off, whence)` moves the
 position and returns it; `ioctl` acts on the file; `release(f)` runs
@@ -1659,8 +1654,10 @@ Implementations:
     epoll_ctl that meets it. A readiness change reaches a waiter by
     the poll wait queue: the waiter reads the sequence, scans every
     slot (the lock taken twice a slot, the probe between with no
-    lock held), and sleeps comparing the sequence; epoll_ctl
-    notifies the queue after a change. An edge is the file's
+    lock held: a slot whose descriptor, events or serial changed
+    between the two is passed over), and sleeps comparing the
+    sequence; epoll_ctl notifies the queue after a change. An
+    edge is the file's
     generation (file_ops' gen) moving past the one recorded; a
     report records its probe's generation only if it is newer than
     the one recorded, and an ADD records 0.
@@ -1670,8 +1667,10 @@ Implementations:
     is at an index below EPOLL_WATCH_MAX; `report_sound`, what a
     scan reports its probe found ready with the descriptor naming
     the registered file, and an edge-triggered one armed or at
-    another generation; `stale_only`, a scan clears a slot only
-    when the descriptor no longer names its file; `copy_in_range`,
+    another generation; `stale_only`, a scan clears only the
+    registration its first look saw (its serial read at both
+    looks), and only when its probe found the descriptor naming
+    another file or none; `copy_in_range`,
     the copy of an event is of entry cnt < max, inside the
     dispatcher's checked range; `epoll_tso`, every slot store is an
     exchange and the program has no plain store, so the theorems
@@ -1684,11 +1683,19 @@ Implementations:
     owes a notify (`no_lost_wakeup`, e1's, the first two kinds, a
     case of it); `sgen_le`, `sgen_mono`, `sgen_le_tso`: a slot in
     use records a generation at most its file's, and no step
-    lowers it (PLAN.md, e2). Not proved: one report an event on
-    one CPU (`edge`, on executions). Not mended (PLAN.md, e2's
-    finding; epoll_sim.py's `fresh_clear`): a scan whose probe
-    predates a close, an open and an ADD of the same descriptor
-    takes the new registration for stale and clears it. Relied
+    lowers it (PLAN.md, e2). And (epoll_keep.lean, `reg_kept`,
+    `clear_only`, `stale_clear`, the _tso forms; PLAN.md, e3): a
+    registration stays, its descriptor and serial the ADD's, until
+    a DEL of its descriptor, an epoll_ctl on its descriptor whose
+    caller's serial is not the registration's, or a scan's clear,
+    which takes the slot its first look saw and only once its
+    descriptor names its file no more; no other step clears a
+    slot. Not proved: one report an event on one CPU (`edge`, on
+    executions). Not mended (PLAN.md, e3's finding; epoll_sim.py's
+    `ctl_stale`): an epoll_ctl that asked for its descriptor's
+    serial before a close, an open of the same number and an ADD
+    on another thread takes that ADD's registration for stale and
+    clears it. Relied
     on: the record outlives every operation (the file's
     reference, fd.lean); epoll_probe's contract (epoll_prims.h):
     the generation read before the readiness; every file's gen a
@@ -1711,11 +1718,9 @@ Implementations:
     with the call. A write sends what it is handed, one piece, as
     one frame: below NET_FRAME_MIN EINVAL, above NET_FRAME_MAX
     EMSGSIZE. The file is a record file (FILE_RECORD, set by its
-    open, its message size NET_FRAME_MAX and its refusal of a
-    longer one EMSGSIZE in its file_ops): the dispatcher gathers a
-    writev's iovecs into the thread's scratch stage and hands them
-    to this write as one piece (syscall/dispatch.lean, `gather`),
-    so a writev is one frame, and
+    open): the dispatcher gathers a writev's iovecs into the
+    thread's stage and hands them to this write as one piece
+    (syscall/dispatch.lean, `gather`), so a writev is one frame, and
     a readv's iovecs take one frame as a read's chunks do. With
     nothing to take (every transmit buffer out) a
     caller loads the driver's sequence word, tries again, and only
@@ -1775,7 +1780,7 @@ Implementations:
     the frame descriptor's read takes a frame: before the mount
     EPERM; into room for less than FUSE_MIN_READ_BUFFER (8192)
     bytes EINVAL, the room being the call's (read's count, readv's
-    iovecs' sum), so a request, at most FUSE_REQUEST_MAX bytes,
+    iovecs' sum), so a request, at most 40 + FUSE_ARG_MAX bytes,
     always fits; with none queued EAGAIN on a non-blocking file,
     else a sleep on the readers' wait word, loaded before the scan
     that found none, ERESTARTSYS for a signal; ENODEV once the
@@ -1783,11 +1788,7 @@ Implementations:
     goes to the one whose compare-and-swap took it. The order is
     the slots', not the order of queueing (Linux's is first in,
     first out). A write is one whole reply (the file is a record
-    file whose message size is FUSE_REPLY_MAX, a header and
-    FUSE_IO_MAX, so a writev's iovecs are gathered into one of up
-    to that, a longer one EINVAL in the dispatcher, and one over
-    RECORD_SCRATCH handed over in frames by write_msg; write(2)
-    hands at most PIPE_BUF): EPERM before
+    file, so a writev's iovecs are gathered into one): EPERM before
     the mount; shorter than its 16-byte header, a length that is
     not the write's, an error not in (-512, 0], or unique 0 (a
     notification: none is taken) EINVAL; then the request its
@@ -1906,17 +1907,7 @@ reserved slots, a slot from the size up empty, a storage in one
 hand alone and no table's, a table's storage out, and that a growth
 writes no slot, flag or mark and publishes a storage that holds the
 table's below the old size (`growth_keeps`, `growth_copied`).
-And the program whose slots are its storages' words, as the C is to
-have them, is that one seen through each table's storage and size,
-step for step (files/fdg_vinv.lean, `sim`: the same CPUs at the same
-pcs, every other word the same, a table's slot the word of its
-storage below its size), with the specification's lock; and the
-program with the lock's real bodies inlined, the text fd.c is to be
-emitted from, reaches only states that program reaches, through the
-lock's pc map (files/fdg_cinv.lean, `refines`, `c_view`).
-Owed: x86-TSO (the footprint is now a storage's words under its
-table's lock or in one hand, and a table's size and storage), the
-calls' joined programs, and that no instruction reads a storage
-that is not out, as a statement of the program's own loads. Until
+Owed: the simulation that carries these to the storages' words,
+the lock's real bodies, x86-TSO, the calls' joined programs. Until
 the family is whole fd.c is fd.lean's text, the guarantees above are
 of that text, and a table is the three frames fd_alloc.c maps.

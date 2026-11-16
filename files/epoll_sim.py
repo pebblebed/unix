@@ -28,6 +28,16 @@
 #   mono       a slot's recorded generation never exceeds its file's
 #              while the slot is in use, and no step that finds a
 #              slot in use and leaves it in use lowers it (e2).
+#   kept       a registration's descriptor and serial do not change
+#              while its slot is in use, and its slot leaves use only
+#              by a DEL of its descriptor, an epoll_ctl's clear of a
+#              serial not its caller's, or a scan's clear (e3:
+#              files/epoll_keep.lean's clear_only).
+#   fresh      a scan clears no registration whose descriptor names
+#              its file (e3's mend; e2's finding).
+#   live       (directed schedules only; counted as `ctlfresh` in the
+#              random runs) no epoll_ctl clears a registration whose
+#              descriptor names its file (the sibling e3 found).
 #   counted    the runs did the things.
 #
 # Two mutants must fail `wakeup`: `level` reports an edge-triggered
@@ -42,9 +52,21 @@
 # its siblings (`mod_race`, `lt_to_et`, `del_add`) now pass, and the
 # runs `waiters` put two and three waiters on one epoll with
 # edge-triggered slots. A mutant `older` (the record unconditional,
-# e1's program) fails `stale_gen` and `mono`. `fresh_clear` shows a
-# different fault, not of generations, that no check here but
-# `fresh` catches (PLAN.md, e2).
+# e1's program) fails `stale_gen` and `mono`.
+#
+# e2 found `fresh_clear`, not a fault of generations: a scan whose
+# probe came before a close, an open of the same number and an ADD
+# took the ADD's registration for stale and cleared it. The mend
+# (e3): the first look reads the slot's serial too and the second
+# look's test compares it, so a scan clears only the registration its
+# first look saw. `fresh_clear` and `full_readd` pass; the mutant
+# `unmended` (the comparison dropped, e2's program) fails both, and
+# `fresh` in the random runs with a re-adder (role 'r'). The other
+# looks that may be old: `del_scan`, `del_add_ev`, `mod_scan` and
+# `full_reclaim` pass; `ctl_stale` fails `live`: an epoll_ctl that
+# read its descriptor's serial before a close, an open and an ADD on
+# another CPU clears that ADD's registration (PLAN.md, e3's finding,
+# not mended).
 #
 # From the root:  python3 files/epoll_sim.py [runs]
 import os, random, sys
@@ -106,6 +128,11 @@ class Sites:
         self.recorded = find(prog, lambda i: i[0] == '.xchg' and is_ref(i, 2, 'sgen')
                              and i[3] == ('.var', 'pgen'))[0] + 2
         self.stale = [pc for pc in find(prog, lambda i: i[0] == '.xchg' and is_ref(i, 2, 'used')) if pc > idl][0]
+        # epoll_ctl's two clears: a stale slot's (its serial not the caller's), a DEL's
+        clr = [pc for pc in find(prog, lambda i: i[0] == '.xchg' and is_ref(i, 2, 'used')
+                                 and i[3] == ('.lit', 0)) if pc < self.sq]
+        self.ctlstale, self.dele = clr
+        self.idld = find(prog, lambda i: i[0] == '.load' and i[1] == 'id' and is_ref(i, 2, 'ftab'))[0]
 
 
 def level(prog, S):
@@ -140,9 +167,11 @@ class Model:
         self.forced = None                  # per CPU, the values of its chooses (`stale_gen`)
         self.role = None                    # per CPU, 'w' (a waiter) or 'k' (the kernel), `waiters`
         self.mono = True                    # `mono` asserted
-        self.fresh = False                  # `fresh` asserted (`fresh_clear`); else counted
+        self.fresh = True                   # `fresh` asserted; off for the unmended program
+        self.live = False                   # `live` asserted (directed schedules); else counted
+        self.cyc = {}                       # per CPU of role 'r', where it is in its cycle
         self.count = dict(steps=0, lt=0, et=0, stale=0, eexist=0, enospc=0, enoent=0, add=0, mod=0,
-                          dele=0, mono=0, fresh=0, sleep=0, woken=0, timeout=0, intr=0, fault=0, peek=0, passed=0)
+                          dele=0, mono=0, fresh=0, ctlfresh=0, kept=0, readd=0, sleep=0, woken=0, timeout=0, intr=0, fault=0, peek=0, passed=0)
 
     def gw(self, name, i=0): return self.g.get((name, i), 0)
 
@@ -165,6 +194,12 @@ class Model:
             val = self.forced[k].pop(0)
         elif h == '.choose' and role and ins[1] in ('ep', 'tfd') and T.ev(c, ins[2]) in (NEP + 1, 4):
             val = 1 if ins[1] == 'ep' else self.rng.choice((1, 1, 2))
+        elif h == '.choose' and role == 'r' and ins[1] == 'op':
+            if T.ev(c, ins[2]) == 6:
+                i = self.cyc.get(k, 0); self.cyc[k] = (i + 1) % 4
+                val = (2, 3, 4, 0)[i]
+            else:
+                val = 1; cnt['readd'] += 1
         elif h == '.choose' and role and ins[1] == 'op' and T.ev(c, ins[2]) == 6:
             val = self.rng.choice((5,) * 9 + (4,)) if role == 'w' else \
                 self.rng.choice((0, 0, 0, 0, 1, 1, 2, 3, 3, 4, 4))
@@ -193,10 +228,24 @@ class Model:
                     self.owe[k] = True
                 if name == 'sarm' and new == 1: self.edge[(ep, j)] = False
                 if name == 'used' and new == 1: self.edge[(ep, j)] = False
-            if name == 'used' and new == 0 and pc == S.stale and \
-                    self.gw('ftab', self.slot(ep, j, 'sfd')) == self.slot(ep, j, 'sid'):
-                assert not self.fresh, ('fresh: a scan clears a registration whose descriptor names its file', pc)
-                cnt['fresh'] += 1
+            if name in ('sfd', 'sid'):
+                assert not self.slot(ep, j, 'used'), ('kept: a registration\'s descriptor or serial changed', pc)
+            if name == 'used' and new == 0 and self.slot(ep, j, 'used'):
+                sfd = self.slot(ep, j, 'sfd'); sid = self.slot(ep, j, 'sid')
+                named = self.gw('ftab', sfd) == sid
+                assert pc in (S.stale, S.ctlstale, S.dele), ('kept: a registration cleared elsewhere', pc)
+                assert L(c, 'ep') == ep
+                cnt['kept'] += 1
+                if pc == S.stale and named:
+                    assert not self.fresh, ('fresh: a scan clears a registration whose descriptor names its file', pc)
+                    cnt['fresh'] += 1
+                if pc == S.ctlstale:
+                    assert L(c, 'fd') == sfd and L(c, 'id') != sid, ('kept: epoll_ctl\'s clear', pc)
+                    if named:
+                        assert not self.live, ('live: epoll_ctl clears a registration whose descriptor names its file', pc)
+                        cnt['ctlfresh'] += 1
+                if pc == S.dele:
+                    assert L(c, 'fd') == sfd, ('kept: a DEL of another descriptor', pc)
             if name == 'frdy' and new != 0:
                 self.owe[k] = True
                 f = T.ev(c, ins[2][2])
@@ -284,13 +333,16 @@ def older(prog, S):
 
 
 # The test's operations as the values of their chooses: epoll 1,
-# descriptor 1 (the forced schedules use no other).
+# descriptor 1 unless said (descriptors 2 and 3 for a full list).
 OPEN = [1, 1, 3]
+OPEN2 = [1, 2, 3]
+OPEN3 = [1, 3, 3]
 CLOSE = [1, 1, 2]
 EVENT = [1, 1, 0, 1]
-def ADD(et): return [1, 1, 4, 1, 1, et, 0]
-def MOD(et): return [1, 1, 4, 3, 1, et, 0]
+def ADD(et, fd=1, ev=1): return [1, fd, 4, 1, ev, et, 0]
+def MOD(et, ev=1): return [1, 1, 4, 3, ev, et, 0]
 DEL = [1, 1, 4, 2, 1, 0, 0]
+PEEK2 = [1, 1, 5, 2, 1, 0]             # a scan of both slots, max 2, zero, that reports nothing
 WAIT1 = [1, 1, 5, 1, 0, 0, 0]          # a wait, max 1, that reports (the copy's choose)
 SLEEP = [1, 1, 5, 1, 0, 0] + [0] * 8   # a wait that blocks
 PROBE = [1, 1, 5, 1, 1, 0, 0]          # CPU 0's wait, max 1, zero
@@ -305,11 +357,11 @@ def top(S, n):
     return f
 
 
-def directed(prog, S, forced, plan, fresh=False, mono=True):
+def directed(prog, S, forced, plan, fresh=True, mono=True, live=True):
     """Run `plan`, a list of (CPU, mark), each CPU stepped alone to
     its mark. 'pass' if every check held, else the failed check."""
     m = Model(prog, 2, random.Random(0), S)
-    m.forced = [list(f) for f in forced]; m.fresh = fresh; m.mono = mono
+    m.forced = [list(f) for f in forced]; m.fresh = fresh; m.mono = mono; m.live = live
     try:
         for k, done in plan:
             for _ in range(3000):
@@ -385,35 +437,117 @@ def del_add(prog, S, mono=True):
     return directed(prog, S, forced, plan, mono=mono)
 
 
-def fresh_clear(prog, S):
-    """Not a fault of generations (PLAN.md, e2's finding). CPU 1
-    registers descriptor 1 (serial 1) in slot 0; CPU 0 probes it and
-    stops. CPU 1 closes descriptor 1, opens it again (serial 2) and
-    adds it (the ADD finds the stale slot, clears it and reuses it:
-    serial 2, the same events). CPU 0's second look sees a slot in use
-    for its descriptor with its events and a serial, 2, not its
-    probe's 1: it takes the slot for stale and clears it, though its
-    descriptor names the file it was registered with. CPU 1's ADD
-    returned 0 and its registration is gone."""
+def unmended(prog, S):
+    """e2's program: the second look does not compare the serial the
+    first look read (the clause `id = id0` of its test dropped)."""
+    t = ('.and', ('.eq', ('.var', 'e2'), ('.var', 'ev')), ('.eq', ('.var', 'id'), ('.var', 'id0')))
+    def f(x):
+        if isinstance(x, tuple):
+            if x == t: return ('.eq', ('.var', 'e2'), ('.var', 'ev'))
+            return tuple(f(y) for y in x)
+        return x
+    return [f(i) for i in prog]
+
+
+def fresh_clear(prog, S, fresh=True):
+    """e2's finding, mended here (e3). CPU 1 registers descriptor 1
+    (serial 1) in slot 0; CPU 0 probes it and stops. CPU 1 closes
+    descriptor 1, opens it again (serial 2) and adds it (the ADD finds
+    the stale slot, clears it and reuses it: serial 2, the same
+    events). CPU 0's second look sees a slot in use for its descriptor
+    with its events and the serial 2, not the 1 its first look read:
+    another registration, passed over. e2's program took it for stale
+    and cleared it, though its descriptor names its file (`fresh`)."""
     forced = [PROBE, OPEN + ADD(1) + CLOSE + OPEN + ADD(1)]
     plan = [(1, top(S, 3)), (0, lambda c: c['pc'] == S.probed), (1, top(S, 3)),
             (0, lambda c: c['pc'] == S.look)]
-    return directed(prog, S, forced, plan, fresh=True)
+    return directed(prog, S, forced, plan, fresh=fresh)
 
 
-def waiters(prog, S, w, runs, steps):
-    """`w` waiters on epoll 1 and one CPU for the rest of the kernel
-    (events, drains, closes, opens, epoll_ctl), descriptors 1 and 2,
-    registrations edge-triggered at odds of 85 in 100; the waiters
-    now and then epoll_ctl too. Every check after every step."""
+def del_scan(prog, S):
+    """A DEL racing a scan. CPU 1 registers descriptor 1 and makes it
+    ready; CPU 0 probes it and stops. CPU 1 removes the registration.
+    CPU 0's look finds the slot not in use and passes it over."""
+    forced = [PROBE, OPEN + ADD(1) + EVENT + DEL]
+    plan = [(1, top(S, 4)), (0, lambda c: c['pc'] == S.probed), (1, top(S, 1)),
+            (0, lambda c: c['pc'] == S.look)]
+    return directed(prog, S, forced, plan)
+
+
+def del_add_ev(prog, S):
+    """A DEL and an ADD of the same descriptor and file with other
+    events between a probe and its look: the look finds other events
+    and passes the slot over (the ADD notifies)."""
+    forced = [PROBE, OPEN + ADD(1) + EVENT + DEL + ADD(1, ev=2)]
+    plan = [(1, top(S, 4)), (0, lambda c: c['pc'] == S.probed), (1, top(S, 2)),
+            (0, lambda c: c['pc'] == S.look)]
+    return directed(prog, S, forced, plan)
+
+
+def mod_scan(prog, S):
+    """A MOD of the events racing a scan: passed over, as above."""
+    forced = [PROBE, OPEN + ADD(1) + EVENT + MOD(1, ev=2)]
+    plan = [(1, top(S, 4)), (0, lambda c: c['pc'] == S.probed), (1, top(S, 1)),
+            (0, lambda c: c['pc'] == S.look)]
+    return directed(prog, S, forced, plan)
+
+
+def full_reclaim(prog, S):
+    """The list full (two slots here), a stale slot reclaimed while a
+    waiter holds a probe of it. CPU 1 registers descriptors 1 and 2
+    (slots 0 and 1); CPU 0 probes slot 0 and stops. CPU 1 closes
+    descriptor 1; its own scan clears slot 0 (stale: the probe finds
+    nothing open); it opens descriptor 3 and adds it, in slot 0. CPU
+    0's look finds another descriptor there and passes it over."""
+    forced = [PROBE, OPEN + ADD(1) + OPEN2 + ADD(1, fd=2) + CLOSE + PEEK2 + OPEN3 + ADD(1, fd=3)]
+    plan = [(1, top(S, 5)), (0, lambda c: c['pc'] == S.probed), (1, top(S, 4)),
+            (0, lambda c: c['pc'] == S.look)]
+    return directed(prog, S, forced, plan)
+
+
+def full_readd(prog, S):
+    """The list full; descriptor 1 closed and opened again and added
+    while CPU 0 holds a probe of its slot: the ADD finds its stale slot
+    (the serial not the caller's), clears it and reuses it; CPU 0's look
+    finds the new serial and passes it over (with e2's program it
+    cleared it: `fresh`). An ADD of a third descriptor meanwhile is
+    ENOSPC: an ADD reclaims a stale slot of its own descriptor only."""
+    forced = [PROBE, OPEN + ADD(1) + OPEN2 + ADD(1, fd=2) + CLOSE + OPEN3 + ADD(1, fd=3) + OPEN + ADD(1)]
+    plan = [(1, top(S, 5)), (0, lambda c: c['pc'] == S.probed), (1, top(S, 5)),
+            (0, lambda c: c['pc'] == S.look)]
+    return directed(prog, S, forced, plan)
+
+
+def ctl_stale(prog, S):
+    """A close racing an ADD of the same number on another thread (the
+    sibling in epoll_ctl, not mended here). CPU 1 opens descriptor 1
+    (serial 1). CPU 0 begins an epoll_ctl MOD of descriptor 1 and reads
+    its serial, 1, and stops before the lock. CPU 1 closes descriptor
+    1, opens it again (serial 2) and adds it: a registration whose ADD
+    returned 0. CPU 0 takes the lock, finds the slot for descriptor 1
+    with serial 2, not its 1, takes it for stale and clears it
+    (`live`), and answers ENOENT; descriptor 1 names serial 2 still."""
+    forced = [MOD(1), OPEN + CLOSE + OPEN + ADD(1)]
+    plan = [(1, top(S, 2)), (0, lambda c: c['pc'] == S.idld + 1), (1, top(S, 3)),
+            (0, top(S, 1))]
+    return directed(prog, S, forced, plan)
+
+
+def waiters(prog, S, w, runs, steps, fresh=True):
+    """`w` waiters on epoll 1, one CPU for the rest of the kernel
+    (events, drains, closes, opens, epoll_ctl), and one that closes,
+    opens again and re-adds (role 'r': close, open, ADD, an event, on
+    descriptor 1 or 2), registrations edge-triggered at odds of 85 in
+    100; the waiters now and then epoll_ctl too. Every check after
+    every step."""
     tot = {}
     for seed in range(runs):
         rng = random.Random(1000 * w + seed)
-        m = Model(prog, w + 1, rng, S)
-        m.role = ['w'] * w + ['k']
+        m = Model(prog, w + 2, rng, S)
+        m.role = ['w'] * w + ['k', 'r']; m.fresh = fresh
         stall = {}
         for _ in range(steps):
-            k = rng.randrange(w + 1)
+            k = rng.randrange(w + 2)
             if stall.get(k, 0) > 0:
                 stall[k] -= 1; continue
             if rng.random() < 0.004: stall[k] = rng.randrange(200)
@@ -431,12 +565,15 @@ def main():
         cnt = run(PROG0, rng, rng.choice((1, 2, 3, 4)), 6000, S)
         for a, b in cnt.items(): tot[a] = tot.get(a, 0) + b
     for a, b in tot.items():
-        if a not in ('mod', 'dele', 'passed', 'fresh'): assert b > 0, ('counted', a, tot)
+        if a not in ('mod', 'dele', 'passed', 'fresh', 'ctlfresh', 'readd'): assert b > 0, ('counted', a, tot)
+    assert tot['fresh'] == 0
     print('epoll_sim: %d runs agree' % runs, tot)
     for w in (2, 3):
         t = waiters(PROG0, S, w, runs, 6000)
-        for a in ('et', 'sleep', 'woken', 'mono', 'add'): assert t[a] > 0, ('counted', a, t)
-        print('epoll_sim: %d waiters on one epoll, %d runs agree' % (w, runs), t)
+        for a in ('et', 'sleep', 'woken', 'mono', 'add', 'kept', 'readd', 'stale'):
+            assert t[a] > 0, ('counted', a, t)
+        assert t['fresh'] == 0
+        print('epoll_sim: %d waiters on one epoll and a re-adder, %d runs agree' % (w, runs), t)
     for name, mk in (('level', level), ('quiet', quiet)):
         bad = mk(PROG0, S); caught = 0
         for seed in range(runs):
@@ -460,10 +597,27 @@ def main():
             assert r1 != 'pass' and str(r1[0]).startswith(bad), (name, 'older', r1)
         print('epoll_sim: %s passes; e1\'s program (older) fails mono%s' %
               (name, ', and without it ' + bad if bad != 'mono' else ''))
-    r = fresh_clear(PROG0, S)
-    assert r != 'pass' and str(r[0]).startswith('fresh'), r
-    print('epoll_sim: fresh_clear fails fresh (e2\'s finding, not mended):', r[0])
-
+    e2p = unmended(PROG0, S)
+    assert e2p != PROG0
+    for name, sch in (('fresh_clear', fresh_clear), ('full_readd', full_readd)):
+        r = sch(PROG0, S)
+        assert r == 'pass', (name, r)
+        r0 = sch(e2p, S)
+        assert r0 != 'pass' and str(r0[0]).startswith('fresh'), (name, 'unmended', r0)
+        print('epoll_sim: %s passes; e2\'s program (unmended) fails fresh' % name)
+    for name, sch in (('del_scan', del_scan), ('del_add_ev', del_add_ev), ('mod_scan', mod_scan),
+                      ('full_reclaim', full_reclaim)):
+        r = sch(PROG0, S)
+        assert r == 'pass', (name, r)
+        print('epoll_sim: %s passes' % name)
+    r = ctl_stale(PROG0, S)
+    assert r != 'pass' and str(r[0]).startswith('live'), r
+    print('epoll_sim: ctl_stale fails live (the sibling in epoll_ctl, not mended):', r[0])
+    for w in (2, 3):
+        t = waiters(e2p, S, w, runs, 6000, fresh=False)
+        assert t['fresh'] > 0, ('unmended: fresh not counted', w, t)
+        print('epoll_sim: e2\'s program (unmended), %d waiters and a re-adder: fresh %d times in %d runs'
+              % (w, t['fresh'], runs))
 
 if __name__ == '__main__':
     main()

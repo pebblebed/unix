@@ -14,7 +14,7 @@ them.
 ## The statements
 
 `no_lost_wakeup_all`: in every reachable state, a thread blocked in
-the epoll's wait (epoll_block's loop, pcs 218 to 228) whose poll
+the epoll's wait (epoll_block's loop, pcs 219 to 229) whose poll
 sequence is still the one it read before its last scan has no slot
 of its epoll that is in use, its descriptor naming the file it was
 registered with, that file ready, and the slot level-triggered,
@@ -107,7 +107,7 @@ it read, with a slot of its epoll reportable (level-triggered, armed,
 or edge-triggered and behind its file's generation): some CPU owes a
 notify. -/
 theorem no_lost_wakeup_all {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
-    (hp : 218 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 228)
+    (hp : 219 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 229)
     (hq : s.g "pseq" 0 = (s.cpu k).l "sq") (j : Nat) (hj : j < 64)
     (hrep : Rep s.g ((s.cpu k).l "ep") j) : ∃ c, OweP (s.cpu c) := by
   have hJ := J_reach hr
@@ -121,7 +121,7 @@ theorem no_lost_wakeup_all {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
 /-- e1's theorem, level-triggered or armed, kept: a case of
 `no_lost_wakeup_all`. -/
 theorem no_lost_wakeup {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
-    (hp : 218 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 228)
+    (hp : 219 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 229)
     (hq : s.g "pseq" 0 = (s.cpu k).l "sq") (j : Nat) (hj : j < 64)
     (hrep : RepLA s.g ((s.cpu k).l "ep") j) : ∃ c, OweP (s.cpu c) :=
   no_lost_wakeup_all hr k hp hq j hj hrep.rep
@@ -136,7 +136,7 @@ theorem owe_paid (s : Sys n) (k : Fin n) (v : Nat) (ho : OweP (s.cpu k)) :
       (s.cpu k).pc = 92 ∨ (s.cpu k).pc = 93 ∨ (s.cpu k).pc = 94 ∨ (s.cpu k).pc = 95 ∨ (s.cpu k).pc = 101 ∨
       (s.cpu k).pc = 102 ∨ (s.cpu k).pc = 103 ∨ (s.cpu k).pc = 104 ∨ (s.cpu k).pc = 105 ∨
       (s.cpu k).pc = 106 ∨ (s.cpu k).pc = 107 ∨ (s.cpu k).pc = 108 ∨ (s.cpu k).pc = 109 ∨
-      (s.cpu k).pc = 110 ∨ (s.cpu k).pc = 203 ∨ (s.cpu k).pc = 204 := by
+      (s.cpu k).pc = 110 ∨ (s.cpu k).pc = 204 ∨ (s.cpu k).pc = 205 := by
     unfold OweP at ho; omega
   have hr : ((s.cpu k).pc = 95 ∨ (108 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 110)) →
       (s.cpu k).l "r" = 0 := by
@@ -154,12 +154,12 @@ theorem sgen_le {s : Sys n} (hr : Reach prog (init n) s) (a : Nat) (hu : s.g "us
     s.g "sgen" a ≤ s.g "fgen" (s.g "sid" a) :=
   (J_reach hr).sg a hu
 
-theorem prog_length : prog.length = 240 := by rw [prog_eq]; rfl
+theorem prog_length : prog.length = 241 := by rw [prog_eq]; rfl
 
 set_option maxRecDepth 100000 in
 /-- The instructions that write a slot's recorded generation: ADD's
-store of 0 (pc 92) and a report's of a newer one (pc 174). -/
-theorem sgen_writers : ∀ pc, pc < 240 → pc ≠ 92 → pc ≠ 174 →
+store of 0 (pc 92) and a report's of a newer one (pc 175). -/
+theorem sgen_writers : ∀ pc, pc < 241 → pc ≠ 92 → pc ≠ 175 →
     ((prog[pc]?).bind Instr.wref?).map Ref.name ≠ some "sgen" := by
   rw [prog_eq]; decide
 
@@ -188,22 +188,22 @@ theorem sgen_mono {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n) (v : Nat)
       intro e; rw [e] at hu; rw [hjf.1] at hu; exact hu hfr.2
     step_simp h92 prog_eq
     simp [Store.set_def, hne]
-  by_cases h174 : (s.cpu k).pc = 174
-  · have hg := (hJ.wk k).g170 (by omega)
-    have hlt := (hJ.wk k).lt174 h174
-    step_simp h174 prog_eq
+  by_cases h175 : (s.cpu k).pc = 175
+  · have hg := (hJ.wk k).g171 (by omega)
+    have hlt := (hJ.wk k).lt175 h175
+    step_simp h175 prog_eq
     simp only [Store.set_def, true_and]
     split
     · rename_i e; subst e; simp only [sa] at hg; omega
     · exact Nat.le_refl _
-  by_cases hlt : (s.cpu k).pc < 240
-  · exact Nat.le_of_eq (step_g_keep s k v "sgen" a (sgen_writers _ hlt h92 h174)).symm
+  by_cases hlt : (s.cpu k).pc < 241
+  · exact Nat.le_of_eq (step_g_keep s k v "sgen" a (sgen_writers _ hlt h92 h175)).symm
   · exact Nat.le_of_eq (step_g_keep s k v "sgen" a (by
       rw [List.getElem?_eq_none (by rw [prog_length]; omega)]; simp)).symm
 
 /-- `no_lost_wakeup_all` of x86-TSO runs. -/
 theorem no_lost_wakeup_all_tso {T : SysT n} (h : ReachT prog (initT n) T) (k : Fin n)
-    (hp : 218 ≤ (T.cpu k).pc ∧ (T.cpu k).pc ≤ 228)
+    (hp : 219 ≤ (T.cpu k).pc ∧ (T.cpu k).pc ≤ 229)
     (hq : T.g "pseq" 0 = (T.cpu k).l "sq") (j : Nat) (hj : j < 64)
     (hrep : Rep T.g ((T.cpu k).l "ep") j) : ∃ c, OweP (T.cpu c) :=
   no_lost_wakeup_all (epoll_tso h).1 k hp hq j hj hrep
@@ -215,7 +215,7 @@ theorem sgen_le_tso {T : SysT n} (h : ReachT prog (initT n) T) (a : Nat)
 
 /-- `no_lost_wakeup` of x86-TSO runs. -/
 theorem no_lost_wakeup_tso {T : SysT n} (h : ReachT prog (initT n) T) (k : Fin n)
-    (hp : 218 ≤ (T.cpu k).pc ∧ (T.cpu k).pc ≤ 228)
+    (hp : 219 ≤ (T.cpu k).pc ∧ (T.cpu k).pc ≤ 229)
     (hq : T.g "pseq" 0 = (T.cpu k).l "sq") (j : Nat) (hj : j < 64)
     (hrep : RepLA T.g ((T.cpu k).l "ep") j) : ∃ c, OweP (T.cpu c) :=
   no_lost_wakeup (epoll_tso h).1 k hp hq j hj hrep

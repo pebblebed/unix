@@ -112,6 +112,7 @@ uint64_t epoll_wait_user(struct epoll *ep, uint64_t p, uint64_t max, uint64_t ze
     uint64_t u;
     uint64_t fd;
     uint64_t ev;
+    uint64_t id0;
     uint64_t f;
     uint64_t e2;
     uint64_t id;
@@ -133,6 +134,7 @@ uint64_t epoll_wait_user(struct epoll *ep, uint64_t p, uint64_t max, uint64_t ze
             u = __atomic_load_n(&ep->slot[j].used, __ATOMIC_ACQUIRE);
             fd = __atomic_load_n(&ep->slot[j].sfd, __ATOMIC_ACQUIRE);
             ev = __atomic_load_n(&ep->slot[j].sev, __ATOMIC_ACQUIRE);
+            id0 = __atomic_load_n(&ep->slot[j].sid, __ATOMIC_ACQUIRE);
             adaptive_release(&ep->lock);
             if (u != 0) {
                 m = epoll_probe(fd, ev, &pid, &pgen);
@@ -141,7 +143,7 @@ uint64_t epoll_wait_user(struct epoll *ep, uint64_t p, uint64_t max, uint64_t ze
                 f = __atomic_load_n(&ep->slot[j].sfd, __ATOMIC_ACQUIRE);
                 e2 = __atomic_load_n(&ep->slot[j].sev, __ATOMIC_ACQUIRE);
                 id = __atomic_load_n(&ep->slot[j].sid, __ATOMIC_ACQUIRE);
-                if (u != 0 && f == fd && e2 == ev) {
+                if (u != 0 && f == fd && e2 == ev && id == id0) {
                     if (id != pid) {
                         (void)__atomic_exchange_n(&ep->slot[j].used, 0, __ATOMIC_ACQ_REL);
                     } else {

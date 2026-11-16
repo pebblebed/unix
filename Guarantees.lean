@@ -1218,7 +1218,7 @@ with its sequence unchanged has no slot of its epoll reportable
 (level-triggered, armed, or edge-triggered behind its file's
 generation) unless some CPU owes a notify. -/
 theorem epoll_no_lost_wakeup {n : Nat} {s : Sys n} (h : Reach Files.Epoll.prog (init n) s)
-    (k : Fin n) (hp : 218 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 228)
+    (k : Fin n) (hp : 219 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 229)
     (hq : s.g "pseq" 0 = (s.cpu k).l "sq") (j : Nat) (hj : j < 64)
     (hrep : Files.Epoll.Rep s.g ((s.cpu k).l "ep") j) : ∃ c, Files.Epoll.OweP (s.cpu c) :=
   Files.Epoll.no_lost_wakeup_all h k hp hq j hj hrep

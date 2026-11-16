@@ -933,6 +933,7 @@ roots = [
   "files.epoll_gen",
   "files.epoll_wake_step",
   "files.epoll_wake",
+  "files.epoll_keep",
   "files.eventfd",
   "files.eventfd_inv",
   "files.eventfd_gen",
