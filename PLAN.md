@@ -8452,8 +8452,9 @@ left owed (its paragraph named), none inventing a design:
 (G8b, larger model) lendlock.lean's lists and the rest of its `Inv`:
 G8b taken, 2026-11-16
 G8a's (i) and (ii).
-(g5, larger model) cut before: "(g5, LARGER model; any time, not
-blocking)", a frame's bytes in the copy-on-write model.
+(g5 is NOT started: its own paragraph says "decide with the owner
+whether it is wanted before memory objects", and it adds to
+model/Lang, which every proof imports.)
 (n1f, smaller model) the Go hello-world and timers probes in the
 gate; go is in the environment's image already and fetches the
 pinned toolchain from the module proxy (HACKING.md), so no change
