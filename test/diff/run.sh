@@ -102,7 +102,8 @@ for p in $progs; do
     [ -f "$input" ] || input=
     ready=$(cat "$root/user/$p.ready" 2>/dev/null || echo '^t: ready')
     # A program with a manifest of its own (user/NAME.manifest) boots
-    # an image of the gate's manifest and those lines, so what only
+    # an image of the gate's manifest, less the other test programs
+    # (below), and those lines, so what only
     # it needs (t_bigroexec's 20 MB image) costs no other boot memory.
     img=$initrd
     # The FUSE judges' images carry the reference kernel's fuse.ko
@@ -116,7 +117,22 @@ for p in $progs; do
     esac
     if [ -f "$root/user/$p.manifest" ]; then
         img=$out/initramfs.cpio
-        cat "$root/user/initramfs.manifest" "$root/user/$p.manifest" > "$out/manifest"
+        # Of the gate's manifest, every test program but this one is
+        # left out (the "file bin/t_NAME" lines and the links to
+        # them); what the program runs beside itself, its own
+        # manifest names. The reference kernel unpacks the image into
+        # its root, which at the machine's 128 MB stopped holding the
+        # gate's programs and t_bigroexec's 20 MB together on
+        # 2026-11-16 (30.5 MB of files: "Initramfs unpacking failed",
+        # and nothing printed; 30.3 MB had passed), as each new test
+        # program would make it again. Without the others the image
+        # is that program's own files and the system's, whatever the
+        # gate carries, and the machine stays the suite's.
+        awk -v own="bin/$p" '
+            $1 == "file" && $2 ~ /^bin\/t_/ && $2 != own { next }
+            $1 == "link" && $3 ~ /^bin\/t_/ && $3 != own { next }
+            { print }' "$root/user/initramfs.manifest" > "$out/manifest"
+        cat "$root/user/$p.manifest" >> "$out/manifest"
         (cd "$root" && python3 -I tools/mkinitrd.py "$out/manifest" "$img") || status=1
     fi
     # The reference kernel's own messages share the port and can land
