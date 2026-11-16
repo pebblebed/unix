@@ -8424,7 +8424,8 @@ edits: README.md's entries for vnode.lean, vnode.c and walk.lean
 (the kept locals; the pc map's depth), and files/vcount_regen.py,
 new. Commit: 94b9d44.
 F4e (larger model; files/naming.lean, walk.lean and the walk_*
-family; waits on F4d's text): (c) above, walk_names and
+family; waits on F4d's text; taken, 2026-11-16): (c) above,
+walk_names and
 walk_arrives with links. Judge: none (a proof of F4d's answers).
 F4f (smaller model; resolve.lean, vncall.lean, opencall.lean,
 cwdcall.lean, emitted and proved; vfs.c's file_for_vnode, calls.c,
