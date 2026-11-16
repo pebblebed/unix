@@ -40,15 +40,11 @@ Proved of every reachable state (`Inv_reach`), whence:
   sequentially consistent run reaches, every store buffer empty: the
   program has no plain store (`prog_storeFree`).
 
-Not proved, and what stands in: no lost wakeup for a waiter (a
-waiter in epoll_block whose sequence is still what it read, with a
-slot to report, has a notify on its way) and at most one report of
-an edge-triggered registration an event on one CPU are
-files/epoll_sim.py's `wakeup` and `edge`, checked on executions with
-two mutants that fail the first. The statement needs the scan's
-passes as a loop invariant over the slots and the debts of every CPU
-that arms a slot or counts a file's generation; PLAN.md, n1d, says
-so.
+No lost wakeup for a waiter is files/epoll_wake.lean's (e1's, and
+e2's for every slot, the generation's clause included, with the
+recorded generation's bounds). Not proved, and what stands in: at
+most one report of an edge-triggered registration an event on one
+CPU is files/epoll_sim.py's `edge`, on executions.
 -/
 
 set_option warningAsError true
@@ -63,16 +59,16 @@ variable {n : Nat}
 
 /-- Inside a section of the lock, past the exchange's test. -/
 abbrev heldP (p : Nat) : Prop :=
-  p = 50 ∨ (53 ≤ p ∧ p ≤ 107) ∨ p = 134 ∨ (137 ≤ p ∧ p ≤ 140) ∨ p = 154 ∨ (157 ≤ p ∧ p ≤ 179) ∨
-    p = 196 ∨ (199 ≤ p ∧ p ≤ 200)
+  p = 50 ∨ (53 ≤ p ∧ p ≤ 108) ∨ p = 135 ∨ (138 ≤ p ∧ p ≤ 141) ∨ p = 155 ∨ (158 ≤ p ∧ p ≤ 182) ∨
+    p = 199 ∨ (202 ≤ p ∧ p ≤ 203)
 /-- The test of an acquire's exchange. -/
-abbrev testP (p : Nat) : Prop := p = 49 ∨ p = 133 ∨ p = 153 ∨ p = 195
+abbrev testP (p : Nat) : Prop := p = 49 ∨ p = 134 ∨ p = 154 ∨ p = 198
 abbrev meP (p : Nat) : Prop :=
-  (46 ≤ p ∧ p ≤ 52) ∨ (130 ≤ p ∧ p ≤ 136) ∨ (150 ≤ p ∧ p ≤ 156) ∨ (192 ≤ p ∧ p ≤ 198)
+  (46 ≤ p ∧ p ≤ 52) ∨ (131 ≤ p ∧ p ≤ 137) ∨ (151 ≤ p ∧ p ≤ 157) ∨ (195 ≤ p ∧ p ≤ 201)
 abbrev selfP (p : Nat) : Prop :=
-  (47 ≤ p ∧ p ≤ 52) ∨ (131 ≤ p ∧ p ≤ 136) ∨ (151 ≤ p ∧ p ≤ 156) ∨ (193 ≤ p ∧ p ≤ 198)
+  (47 ≤ p ∧ p ≤ 52) ∨ (132 ≤ p ∧ p ≤ 137) ∨ (152 ≤ p ∧ p ≤ 157) ∨ (196 ≤ p ∧ p ≤ 201)
 abbrev lpP (p : Nat) : Prop :=
-  (45 ≤ p ∧ p ≤ 52) ∨ (129 ≤ p ∧ p ≤ 136) ∨ (149 ≤ p ∧ p ≤ 156) ∨ (191 ≤ p ∧ p ≤ 198)
+  (45 ≤ p ∧ p ≤ 52) ∨ (130 ≤ p ∧ p ≤ 137) ∨ (150 ≤ p ∧ p ≤ 157) ∨ (194 ≤ p ∧ p ≤ 201)
 
 /-- This CPU's thread owns its lock. -/
 def holding (c : Cpu) : Prop := heldP c.pc ∨ (testP c.pc ∧ c.l "old" = 0)
@@ -89,11 +85,11 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   lp     : lpP c.pc ∨ heldP c.pc → c.l "l" = c.l "ep"
   holdsH : heldP c.pc → g "owner" (c.l "l") = c.id + 1
   holdsT : testP c.pc → c.l "old" = 0 → g "owner" (c.l "l") = c.id + 1
-  jb     : (57 ≤ c.pc ∧ c.pc ≤ 67) ∨ (127 ≤ c.pc ∧ c.pc ≤ 204) → c.l "j" < 64
+  jb     : (57 ≤ c.pc ∧ c.pc ≤ 67) ∨ (128 ≤ c.pc ∧ c.pc ≤ 207) → c.l "j" < 64
   jle    : 56 ≤ c.pc ∧ c.pc ≤ 68 → c.l "j" ≤ 64
   j0     : 54 ≤ c.pc ∧ c.pc ≤ 55 → c.l "j" = 0
   h0     : c.pc = 55 → c.l "hit" = 64
-  hn     : c.pc = 70 ∨ c.pc = 98 → c.l "hit" ≠ 64
+  hn     : c.pc = 70 ∨ c.pc = 99 → c.l "hit" ≠ 64
   uv     : c.pc = 58 → c.l "u" = g "used" (sa c (c.l "j"))
   un     : 59 ≤ c.pc ∧ c.pc ≤ 61 → g "used" (sa c (c.l "j")) ≠ 0
   fv     : c.pc = 60 → c.l "f" = g "sfd" (sa c (c.l "j"))
@@ -103,26 +99,26 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
              g "sfd" (sa c (c.l "j")) ≠ c.l "fd"
   nm     : 56 ≤ c.pc ∧ c.pc ≤ 68 → c.l "hit" = 64 →
              ∀ j', j' < c.l "j" → g "used" (sa c j') ≠ 0 → g "sfd" (sa c j') ≠ c.l "fd"
-  nmW    : (69 ≤ c.pc ∧ c.pc ≤ 72) ∨ (76 ≤ c.pc ∧ c.pc ≤ 92) → c.l "hit" = 64 →
+  nmW    : (69 ≤ c.pc ∧ c.pc ≤ 72) ∨ (76 ≤ c.pc ∧ c.pc ≤ 93) → c.l "hit" = 64 →
              ∀ j', j' < 64 → g "used" (sa c j') ≠ 0 → g "sfd" (sa c j') ≠ c.l "fd"
   nmS    : 74 ≤ c.pc ∧ c.pc ≤ 75 →
              ∀ j', j' < 64 → g "used" (sa c j') ≠ 0 → g "sfd" (sa c j') ≠ c.l "fd"
-  hitv   : (56 ≤ c.pc ∧ c.pc ≤ 73) ∨ (76 ≤ c.pc ∧ c.pc ≤ 105) → c.l "hit" ≠ 64 →
+  hitv   : (56 ≤ c.pc ∧ c.pc ≤ 73) ∨ (76 ≤ c.pc ∧ c.pc ≤ 106) → c.l "hit" ≠ 64 →
              c.l "hit" < 64 ∧ g "used" (sa c (c.l "hit")) ≠ 0 ∧ g "sfd" (sa c (c.l "hit")) = c.l "fd"
-  jh     : (71 ≤ c.pc ∧ c.pc ≤ 73) ∨ (99 ≤ c.pc ∧ c.pc ≤ 105) → c.l "j" = c.l "hit" ∧ c.l "j" < 64
+  jh     : (71 ≤ c.pc ∧ c.pc ≤ 73) ∨ (100 ≤ c.pc ∧ c.pc ≤ 106) → c.l "j" = c.l "hit" ∧ c.l "j" < 64
   hz     : c.pc = 74 → c.l "hit" < 64 ∧ g "used" (sa c (c.l "hit")) = 0
-  frv    : 56 ≤ c.pc ∧ c.pc ≤ 92 → c.l "fr" ≠ 64 →
+  frv    : 56 ≤ c.pc ∧ c.pc ≤ 93 → c.l "fr" ≠ 64 →
              c.l "fr" < 64 ∧ g "used" (sa c (c.l "fr")) = 0
-  hW     : 82 ≤ c.pc ∧ c.pc ≤ 92 → c.l "hit" = 64
+  hW     : 82 ≤ c.pc ∧ c.pc ≤ 93 → c.l "hit" = 64
   frn    : c.pc = 85 → c.l "fr" ≠ 64
-  jf     : 86 ≤ c.pc ∧ c.pc ≤ 92 → c.l "j" = c.l "fr" ∧ c.l "j" < 64
-  sfv    : 87 ≤ c.pc ∧ c.pc ≤ 92 → g "sfd" (sa c (c.l "j")) = c.l "fd"
-  stl    : c.pc = 163 → c.l "id" ≠ c.l "pid"
-  idp    : 165 ≤ c.pc ∧ c.pc ≤ 175 → c.l "id" = c.l "pid"
-  mn     : 166 ≤ c.pc ∧ c.pc ≤ 175 → c.l "m" ≠ 0
-  edg    : 170 ≤ c.pc ∧ c.pc ≤ 175 → c.l "et" = 0 ∨ c.l "a" ≠ 0 ∨ c.l "g" ≠ c.l "pgen"
-  cm     : (126 ≤ c.pc ∧ c.pc ≤ 182) ∨ (185 ≤ c.pc ∧ c.pc ≤ 187) → c.l "cnt" < c.l "max"
-  qv     : c.pc = 187 → c.l "q" = c.l "p" + 12 * c.l "cnt"
+  jf     : 86 ≤ c.pc ∧ c.pc ≤ 93 → c.l "j" = c.l "fr" ∧ c.l "j" < 64
+  sfv    : 87 ≤ c.pc ∧ c.pc ≤ 93 → g "sfd" (sa c (c.l "j")) = c.l "fd"
+  stl    : c.pc = 164 → c.l "id" ≠ c.l "pid"
+  idp    : 166 ≤ c.pc ∧ c.pc ≤ 178 → c.l "id" = c.l "pid"
+  mn     : 167 ≤ c.pc ∧ c.pc ≤ 178 → c.l "m" ≠ 0
+  edg    : 171 ≤ c.pc ∧ c.pc ≤ 178 → c.l "et" = 0 ∨ c.l "a" ≠ 0 ∨ c.l "g" ≠ c.l "pgen"
+  cm     : (127 ≤ c.pc ∧ c.pc ≤ 185) ∨ (188 ≤ c.pc ∧ c.pc ≤ 190) → c.l "cnt" < c.l "max"
+  qv     : c.pc = 190 → c.l "q" = c.l "p" + 12 * c.l "cnt"
 
 /-- No two slots in use of one epoll are for one descriptor. -/
 def NoDup (g : Store) : Prop :=
@@ -154,7 +150,7 @@ is in epoll_ctl's section, its epoll's `used` and `sfd`. -/
 theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
     (hcur : g' "current" c.id = g "current" c.id)
     (hown : holding c → g' "owner" (c.l "l") = g "owner" (c.l "l"))
-    (hsl : 56 ≤ c.pc ∧ c.pc ≤ 105 → ∀ j', j' < 64 →
+    (hsl : 56 ≤ c.pc ∧ c.pc ≤ 106 → ∀ j', j' < 64 →
       g' "used" (sa c j') = g "used" (sa c j') ∧ g' "sfd" (sa c j') = g "sfd" (sa c j')) :
     CpuOK g' c where
   cur := fun hp => by rw [hcur]; exact h.cur hp
@@ -424,7 +420,7 @@ macro "eboot " hp:ident : tactic =>
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem Inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 237 with hp
+  pc_cases (s.cpu k).pc : 240 with hp
   · eboot hp      -- 0
   · eloc hp      -- 1
   · ebr hp      -- 2
@@ -563,33 +559,33 @@ theorem Inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   · eloc hp      -- 89
   · eloc hp      -- 90
   · eloc hp      -- 91
+  · eloc hp      -- 92
   · step_simp hp prog_eq
     have hjf := (h.cpu k).jf (by omega)
     have hnm := (h.cpu k).nmW (by omega) ((h.cpu k).hW (by omega))
     have hsf := (h.cpu k).sfv (by omega)
     refine Inv.slotw h k _ "used" (Or.inl rfl) 1 rfl (by simp [heldP, hp]) hjf.2
       (h.nodup.add _ _ hjf.2 (fun j' hj' hu => by rw [hsf]; exact hnm j' hj' hu)) ?_
-    ecl hp      -- 92
-  · eloc hp      -- 93
+    ecl hp      -- 93
   · eloc hp      -- 94
-  · ebr hp      -- 95
-  · eloc hp      -- 96
+  · eloc hp      -- 95
+  · ebr hp      -- 96
   · eloc hp      -- 97
   · eloc hp      -- 98
-  · ebr hp      -- 99
-  · eloc hp      -- 100
+  · eloc hp      -- 99
+  · ebr hp      -- 100
   · eloc hp      -- 101
   · eloc hp      -- 102
   · eloc hp      -- 103
   · eloc hp      -- 104
+  · eloc hp      -- 105
   · step_simp hp prog_eq
     refine Inv.slotw h k _ "used" (Or.inl rfl) 0 rfl (by simp [heldP, hp]) ((h.cpu k).jh (by omega)).2
       (h.nodup.clear _) ?_
-    ecl hp      -- 105
-  · eloc hp      -- 106
-  · erel hp      -- 107
-  · ebr hp      -- 108
-  · eloc hp      -- 109
+    ecl hp      -- 106
+  · eloc hp      -- 107
+  · erel hp      -- 108
+  · ebr hp      -- 109
   · eloc hp      -- 110
   · eloc hp      -- 111
   · eloc hp      -- 112
@@ -598,13 +594,14 @@ theorem Inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   · eloc hp      -- 115
   · eloc hp      -- 116
   · eloc hp      -- 117
-  · ebr hp      -- 118
+  · eloc hp      -- 118
   · ebr hp      -- 119
-  · eloc hp      -- 120
+  · ebr hp      -- 120
   · eloc hp      -- 121
   · eloc hp      -- 122
   · eloc hp      -- 123
   · eloc hp      -- 124
+  · eloc hp      -- 125
   · step_simp hp prog_eq
     split
     · rename_i hc
@@ -613,121 +610,123 @@ theorem Inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
       refine Inv.quiet h k _ _ rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) ?_
       ecl hp
     · refine Inv.quiet h k _ _ rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) ?_
-      ecl hp      -- 125
-  · eloc hp      -- 126
+      ecl hp      -- 126
   · eloc hp      -- 127
   · eloc hp      -- 128
   · eloc hp      -- 129
   · eloc hp      -- 130
-  · ebr hp      -- 131
-  · eacq hp      -- 132
-  · ebr hp      -- 133
-  · eloc hp      -- 134
+  · eloc hp      -- 131
+  · ebr hp      -- 132
+  · eacq hp      -- 133
+  · ebr hp      -- 134
   · eloc hp      -- 135
   · eloc hp      -- 136
   · eloc hp      -- 137
   · eloc hp      -- 138
   · eloc hp      -- 139
-  · erel hp      -- 140
-  · ebr hp      -- 141
-  · eloc hp      -- 142
-  · ebr hp      -- 143
-  · eloc hp      -- 144
+  · eloc hp      -- 140
+  · erel hp      -- 141
+  · ebr hp      -- 142
+  · eloc hp      -- 143
+  · ebr hp      -- 144
   · eloc hp      -- 145
   · eloc hp      -- 146
   · eloc hp      -- 147
   · eloc hp      -- 148
   · eloc hp      -- 149
   · eloc hp      -- 150
-  · ebr hp      -- 151
-  · eacq hp      -- 152
-  · ebr hp      -- 153
-  · eloc hp      -- 154
+  · eloc hp      -- 151
+  · ebr hp      -- 152
+  · eacq hp      -- 153
+  · ebr hp      -- 154
   · eloc hp      -- 155
   · eloc hp      -- 156
   · eloc hp      -- 157
   · eloc hp      -- 158
   · eloc hp      -- 159
   · eloc hp      -- 160
-  · ebr hp      -- 161
+  · eloc hp      -- 161
   · ebr hp      -- 162
+  · ebr hp      -- 163
   · step_simp hp prog_eq
     refine Inv.slotw h k _ "used" (Or.inl rfl) 0 rfl (by simp [heldP, hp]) ((h.cpu k).jb (by omega))
       (h.nodup.clear _) ?_
-    ecl hp      -- 163
-  · eloc hp      -- 164
-  · ebr hp      -- 165
-  · eloc hp      -- 166
+    ecl hp      -- 164
+  · eloc hp      -- 165
+  · ebr hp      -- 166
   · eloc hp      -- 167
   · eloc hp      -- 168
-  · ebr hp      -- 169
+  · eloc hp      -- 169
   · ebr hp      -- 170
-  · eloc hp      -- 171
+  · ebr hp      -- 171
   · eloc hp      -- 172
-  · eloc hp      -- 173
+  · ebr hp      -- 173
   · eloc hp      -- 174
   · eloc hp      -- 175
   · eloc hp      -- 176
   · eloc hp      -- 177
   · eloc hp      -- 178
-  · erel hp      -- 179
+  · eloc hp      -- 179
   · eloc hp      -- 180
-  · ebr hp      -- 181
-  · ebr hp      -- 182
+  · eloc hp      -- 181
+  · erel hp      -- 182
   · eloc hp      -- 183
-  · eloc hp      -- 184
-  · eloc hp      -- 185
+  · ebr hp      -- 184
+  · ebr hp      -- 185
   · eloc hp      -- 186
   · eloc hp      -- 187
-  · ebr hp      -- 188
+  · eloc hp      -- 188
   · eloc hp      -- 189
   · eloc hp      -- 190
-  · eloc hp      -- 191
+  · ebr hp      -- 191
   · eloc hp      -- 192
-  · ebr hp      -- 193
-  · eacq hp      -- 194
-  · ebr hp      -- 195
-  · eloc hp      -- 196
-  · eloc hp      -- 197
-  · eloc hp      -- 198
+  · eloc hp      -- 193
+  · eloc hp      -- 194
+  · eloc hp      -- 195
+  · ebr hp      -- 196
+  · eacq hp      -- 197
+  · ebr hp      -- 198
   · eloc hp      -- 199
-  · erel hp      -- 200
+  · eloc hp      -- 200
   · eloc hp      -- 201
   · eloc hp      -- 202
-  · eloc hp      -- 203
+  · erel hp      -- 203
   · eloc hp      -- 204
   · eloc hp      -- 205
   · eloc hp      -- 206
   · eloc hp      -- 207
-  · ebr hp      -- 208
+  · eloc hp      -- 208
   · eloc hp      -- 209
   · eloc hp      -- 210
   · ebr hp      -- 211
   · eloc hp      -- 212
   · eloc hp      -- 213
-  · eloc hp      -- 214
+  · ebr hp      -- 214
   · eloc hp      -- 215
-  · ebr hp      -- 216
+  · eloc hp      -- 216
   · eloc hp      -- 217
-  · ebr hp      -- 218
-  · eloc hp      -- 219
+  · eloc hp      -- 218
+  · ebr hp      -- 219
   · eloc hp      -- 220
   · ebr hp      -- 221
   · eloc hp      -- 222
   · eloc hp      -- 223
-  · eloc hp      -- 224
+  · ebr hp      -- 224
   · eloc hp      -- 225
-  · ebr hp      -- 226
+  · eloc hp      -- 226
   · eloc hp      -- 227
   · eloc hp      -- 228
-  · eloc hp      -- 229
-  · ebr hp      -- 230
+  · ebr hp      -- 229
+  · eloc hp      -- 230
   · eloc hp      -- 231
   · eloc hp      -- 232
-  · eloc hp      -- 233
+  · ebr hp      -- 233
   · eloc hp      -- 234
   · eloc hp      -- 235
   · eloc hp      -- 236
+  · eloc hp      -- 237
+  · eloc hp      -- 238
+  · eloc hp      -- 239
   · step_halted prog prog_eq h (s.cpu k).pc
 
 theorem Inv_reach {s : Sys n} (hr : Reach prog (init n) s) : Inv s :=
@@ -751,8 +750,8 @@ theorem list_nodup {s : Sys n} (hr : Reach prog (init n) s) (ep j1 j2 : Nat) (h1
 
 /-- The pcs of the instructions that read or write a word of a slot. -/
 def slotAcc (p : Nat) : Bool :=
-  p == 57 || p == 59 || (decide (71 ≤ p) && decide (p ≤ 73)) || (decide (86 ≤ p) && decide (p ≤ 92)) ||
-    (decide (99 ≤ p) && decide (p ≤ 105)) || (decide (127 ≤ p) && decide (p ≤ 204))
+  p == 57 || p == 59 || (decide (71 ≤ p) && decide (p ≤ 73)) || (decide (86 ≤ p) && decide (p ≤ 93)) ||
+    (decide (100 ≤ p) && decide (p ≤ 106)) || (decide (128 ≤ p) && decide (p ≤ 207))
 
 /-- The word an instruction reads or writes. -/
 def insRef : Instr → Option Ref
@@ -798,7 +797,7 @@ theorem slot_in_bounds {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
 naming the registered file; an edge-triggered registration only when
 armed or at a generation other than the one recorded. -/
 theorem report_sound {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
-    (hp : (s.cpu k).pc = 175) :
+    (hp : (s.cpu k).pc = 178) :
     (s.cpu k).l "m" ≠ 0 ∧ (s.cpu k).l "id" = (s.cpu k).l "pid" ∧
       ((s.cpu k).l "et" = 0 ∨ (s.cpu k).l "a" ≠ 0 ∨ (s.cpu k).l "g" ≠ (s.cpu k).l "pgen") :=
   have hk := (Inv_reach hr).cpu k
@@ -807,13 +806,13 @@ theorem report_sound {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
 /-- The scan clears a slot only when its descriptor no longer names
 the file it was registered with. -/
 theorem stale_only {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
-    (hp : (s.cpu k).pc = 163) : (s.cpu k).l "id" ≠ (s.cpu k).l "pid" :=
+    (hp : (s.cpu k).pc = 164) : (s.cpu k).l "id" ≠ (s.cpu k).l "pid" :=
   ((Inv_reach hr).cpu k).stl hp
 
 /-- The copy of an event is of entry `cnt` below `max`: inside
 `[p, p + 12 * max)`, the range the dispatcher checked. -/
 theorem copy_in_range {s : Sys n} (hr : Reach prog (init n) s) (k : Fin n)
-    (hp : (s.cpu k).pc = 187) :
+    (hp : (s.cpu k).pc = 190) :
     (s.cpu k).l "q" = (s.cpu k).l "p" + 12 * (s.cpu k).l "cnt" ∧
       (s.cpu k).l "q" + 12 ≤ (s.cpu k).l "p" + 12 * (s.cpu k).l "max" := by
   have hk := (Inv_reach hr).cpu k

@@ -25,18 +25,26 @@
 #   stale      a slot is cleared by a scan only when its descriptor
 #              no longer named its file at the probe.
 #   copy       a copy is made at p + 12 * cnt with cnt < max.
+#   mono       a slot's recorded generation never exceeds its file's
+#              while the slot is in use, and no step that finds a
+#              slot in use and leaves it in use lowers it (e2).
 #   counted    the runs did the things.
 #
 # Two mutants must fail `wakeup`: `level` reports an edge-triggered
 # slot by its arming alone, never by the generation, and `quiet`
 # leaves epoll_ctl's notify out.
 #
-# And so does the program itself, on the directed schedule
-# `stale_gen` (PLAN.md, e1): a report from a probe made before
-# another CPU's report records the older generation, and a waiter
-# then blocks with the slot behind its file's generation. `wakeup`
-# without its generation clause is files/epoll_wake.lean's
-# no_lost_wakeup, proved.
+# Before e2 the program itself failed `wakeup` on the directed
+# schedule `stale_gen` (PLAN.md, e1): a report from a probe made
+# before another CPU's report recorded the older generation. The
+# mend (e2): a report records its probe's generation only if it is
+# newer than the one recorded, and an ADD records 0. `stale_gen` and
+# its siblings (`mod_race`, `lt_to_et`, `del_add`) now pass, and the
+# runs `waiters` put two and three waiters on one epoll with
+# edge-triggered slots. A mutant `older` (the record unconditional,
+# e1's program) fails `stale_gen` and `mono`. `fresh_clear` shows a
+# different fault, not of generations, that no check here but
+# `fresh` catches (PLAN.md, e2).
 #
 # From the root:  python3 files/epoll_sim.py [runs]
 import os, random, sys
@@ -92,6 +100,11 @@ class Sites:
         self.top = find(prog, lambda i: i[0] == '.choose' and i[1] == 'ep')[0]
         # the scan's clear of a stale slot: the xchg of `used` after the load of `id`
         idl = find(prog, lambda i: i[0] == '.load' and i[1] == 'id' and is_ref(i, 2, 'sid'))[0]
+        self.probed = [pc for pc in find(prog, lambda i: i[0] == '.assign' and i[1] == 'l')
+                       if pc > find(prog, lambda i: i[0] == '.load' and i[1] == 'pid')[0]][0]
+        self.look = find(prog, lambda i: i[0] == '.br' and i[1] == ('.ne', ('.var', 'got'), ('.lit', 0)))[0]
+        self.recorded = find(prog, lambda i: i[0] == '.xchg' and is_ref(i, 2, 'sgen')
+                             and i[3] == ('.var', 'pgen'))[0] + 2
         self.stale = [pc for pc in find(prog, lambda i: i[0] == '.xchg' and is_ref(i, 2, 'used')) if pc > idl][0]
 
 
@@ -125,8 +138,11 @@ class Model:
         self.holds = [None] * n
         self.edge = {}                      # (ep, j) -> reported since the last event or arming
         self.forced = None                  # per CPU, the values of its chooses (`stale_gen`)
+        self.role = None                    # per CPU, 'w' (a waiter) or 'k' (the kernel), `waiters`
+        self.mono = True                    # `mono` asserted
+        self.fresh = False                  # `fresh` asserted (`fresh_clear`); else counted
         self.count = dict(steps=0, lt=0, et=0, stale=0, eexist=0, enospc=0, enoent=0, add=0, mod=0,
-                          dele=0, sleep=0, woken=0, timeout=0, intr=0, fault=0, peek=0, passed=0)
+                          dele=0, mono=0, fresh=0, sleep=0, woken=0, timeout=0, intr=0, fault=0, peek=0, passed=0)
 
     def gw(self, name, i=0): return self.g.get((name, i), 0)
 
@@ -144,8 +160,18 @@ class Model:
         c = self.cpus[k]; pc = c['pc']; ins = self.prog[pc]; h = ins[0]; cnt = self.count; S = self.S
         cnt['steps'] += 1
         val = 0
+        role = self.role[k] if self.role else None
         if h == '.choose' and self.forced is not None:
             val = self.forced[k].pop(0)
+        elif h == '.choose' and role and ins[1] in ('ep', 'tfd') and T.ev(c, ins[2]) in (NEP + 1, 4):
+            val = 1 if ins[1] == 'ep' else self.rng.choice((1, 1, 2))
+        elif h == '.choose' and role and ins[1] == 'op' and T.ev(c, ins[2]) == 6:
+            val = self.rng.choice((5,) * 9 + (4,)) if role == 'w' else \
+                self.rng.choice((0, 0, 0, 0, 1, 1, 2, 3, 3, 4, 4))
+        elif h == '.choose' and role and ins[1] == 'et':
+            val = 1 if self.rng.random() < 0.85 else 0
+        elif h == '.choose' and role and ins[1] == 'zero':
+            val = 0
         elif h == '.choose':
             x = ins[1]; b = T.ev(c, ins[2])
             if x == 'sg': val = self.rng.choices((0, 1, 2), weights=(96, 1, 3))[0]
@@ -167,6 +193,10 @@ class Model:
                     self.owe[k] = True
                 if name == 'sarm' and new == 1: self.edge[(ep, j)] = False
                 if name == 'used' and new == 1: self.edge[(ep, j)] = False
+            if name == 'used' and new == 0 and pc == S.stale and \
+                    self.gw('ftab', self.slot(ep, j, 'sfd')) == self.slot(ep, j, 'sid'):
+                assert not self.fresh, ('fresh: a scan clears a registration whose descriptor names its file', pc)
+                cnt['fresh'] += 1
             if name == 'frdy' and new != 0:
                 self.owe[k] = True
                 f = T.ev(c, ins[2][2])
@@ -194,7 +224,15 @@ class Model:
             cnt['fault' if ins[2][1] == 'ERR(EFAULT)' else 'intr'] += 1
         if h == '.xchg' and is_ref(ins, 2, 'used') and T.ev(c, ins[3]) == 1: cnt['add'] += 1
         was_owner = pc in S.cas and self.gw('owner', L(c, 'l')) == 0
+        before = {}
+        if h == '.xchg' and is_ref(ins, 2, 'sgen'):
+            a = ep * WM + j
+            before[a] = (self.gw('used', a), self.gw('sgen', a))
         step_sc(self.prog, self.g, c, val)
+        for a, (u0, g0) in before.items():
+            if u0 and self.gw('used', a) and self.mono:
+                assert self.gw('sgen', a) >= g0, ('mono: the recorded generation went back', pc)
+                cnt['mono'] += 1
         if was_owner:
             assert all(hh != L(c, 'l') for hh in self.holds), ('mutex', pc)
             self.holds[k] = L(c, 'l')
@@ -206,6 +244,11 @@ class Model:
 
     def check(self):
         S = self.S
+        for ep in range(1, NEP + 1):
+            for j in range(WM):
+                if self.slot(ep, j, 'used') and self.mono:
+                    assert self.slot(ep, j, 'sgen') <= self.gw('fgen', self.slot(ep, j, 'sid')), \
+                        ('mono: the recorded generation past its file\'s', ep, j)
         for ep in range(1, NEP + 1):
             if ep not in self.holds:
                 fds = [self.slot(ep, j, 'sfd') for j in range(WM) if self.slot(ep, j, 'used')]
@@ -231,56 +274,156 @@ def run(prog, rng, n, steps, sites, mutant=None):
     return m.count
 
 
-def stale_gen(S):
-    """A directed schedule (e1's finding, 2026-11-16) that fails
-    `wakeup` on the program as it is. CPU 1 opens descriptor 1
-    (serial 1), makes an event (generation 1) and registers it
-    edge-triggered in epoll 1, slot 0. CPU 0 begins a wait and probes
-    slot 0: generation 1, ready; it stops there, before its second
-    look. CPU 1 makes a second event (generation 2, the poll sequence
-    counted), waits and reports slot 0 (disarmed, generation 2
-    recorded), then waits again: its scan finds slot 0 disarmed at
-    the generation recorded, not to be reported. Now CPU 0 takes its
-    second look: armed no, but the recorded generation 2 is not its
-    probe's 1, so it reports too and records generation 1. CPU 1's
-    scan ends with nothing and it blocks on a sequence nobody will
-    count: slot 0 is ready, disarmed, and behind the file's
-    generation (2 against 1), reportable by the trigger rule, and no
-    CPU owes a notify. The generation recorded went backward, a
-    change of reportability that is neither seen by the waiter's
-    look nor followed by a notify. No event of the file is lost:
-    generation 2 was reported (to CPU 1, and again to CPU 0); what
-    the waiter misses is a second report of it."""
-    m = Model(PROG0, 2, random.Random(0), S)
-    m.forced = [
-        [1, 1, 5, 1, 1, 0],                         # CPU 0: a wait, max 1, zero
-        [1, 1, 3,                                   # CPU 1: open fd 1
-         1, 1, 0, 1,                                # event, x = 1
-         1, 1, 4, 1, 1, 1, 0,                       # ADD, ev 1, edge, data 0
-         1, 1, 0, 1,                                # event
-         1, 1, 5, 1, 0, 0, 0,                       # a wait, max 1; copy ok
-         1, 1, 5, 1, 0, 0] + [0] * 8]               # a wait; asleep
-    def go(k, done):
-        for _ in range(2000):
-            m.step(k); m.check()
-            if done(m.cpus[k]): return
-        raise RuntimeError('stale_gen: the schedule did not reach its mark')
-    top = lambda n: (lambda c, a=[0]: c['pc'] == S.top and (a.__setitem__(0, a[0] + 1) or a[0] == n))
-    go(1, top(4))                                   # open, event, ADD
-    go(0, lambda c: c['pc'] == 148)                 # CPU 0's probe made
-    go(1, top(2))                                   # event, the first wait
-    go(1, lambda c: c['pc'] == 181 and L(c, 'j') == 0)   # second look at slot 0
-    go(0, lambda c: c['pc'] == 173)                 # CPU 0's stale report
+
+
+def older(prog, S):
+    """e1's program: a report records its probe's generation whether
+    or not it is newer (the record's test always true)."""
+    t = ('.lt', ('.var', 'g'), ('.var', 'pgen'))
+    return [('.br', ('.tt',), i[2]) if i[0] == '.br' and i[1] == t else i for i in prog]
+
+
+# The test's operations as the values of their chooses: epoll 1,
+# descriptor 1 (the forced schedules use no other).
+OPEN = [1, 1, 3]
+CLOSE = [1, 1, 2]
+EVENT = [1, 1, 0, 1]
+def ADD(et): return [1, 1, 4, 1, 1, et, 0]
+def MOD(et): return [1, 1, 4, 3, 1, et, 0]
+DEL = [1, 1, 4, 2, 1, 0, 0]
+WAIT1 = [1, 1, 5, 1, 0, 0, 0]          # a wait, max 1, that reports (the copy's choose)
+SLEEP = [1, 1, 5, 1, 0, 0] + [0] * 8   # a wait that blocks
+PROBE = [1, 1, 5, 1, 1, 0, 0]          # CPU 0's wait, max 1, zero
+
+
+def top(S, n):
+    a = [0]
+    def f(c):
+        if c['pc'] == S.top:
+            a[0] += 1
+        return c['pc'] == S.top and a[0] == n
+    return f
+
+
+def directed(prog, S, forced, plan, fresh=False, mono=True):
+    """Run `plan`, a list of (CPU, mark), each CPU stepped alone to
+    its mark. 'pass' if every check held, else the failed check."""
+    m = Model(prog, 2, random.Random(0), S)
+    m.forced = [list(f) for f in forced]; m.fresh = fresh; m.mono = mono
     try:
-        go(1, lambda c: c['pc'] == S.block_lo + 3)
+        for k, done in plan:
+            for _ in range(3000):
+                m.step(k); m.check()
+                if done(m.cpus[k]): break
+            else:
+                raise RuntimeError('the schedule did not reach its mark')
     except AssertionError as ex:
-        assert str(ex.args[0][0]).startswith('wakeup'), ex
         return ex.args[0]
-    raise AssertionError('stale_gen: the waiter blocked and wakeup held')
+    return 'pass'
+
+
+def stale_gen(prog, S, mono=True):
+    """e1's schedule. CPU 1 opens descriptor 1 (serial 1), makes an
+    event (generation 1) and registers it edge-triggered in epoll 1,
+    slot 0. CPU 0 begins a wait and probes slot 0 (generation 1,
+    ready) and stops before its second look. CPU 1 makes a second
+    event (generation 2), waits and reports slot 0 (generation 2
+    recorded), and waits again up to its look at slot 0, disarmed at
+    the generation recorded. CPU 0 takes its second look and reports
+    (2 is not its 1); e1's program recorded 1 there. CPU 1 then
+    blocks: with the mend the slot records 2, its file's, and is not
+    reportable; with e1's, it is behind and nobody owes a notify."""
+    forced = [PROBE, OPEN + EVENT + ADD(1) + EVENT + WAIT1 + SLEEP]
+    plan = [(1, top(S, 4)), (0, lambda c: c['pc'] == S.probed), (1, top(S, 2)),
+            (1, lambda c: c['pc'] == S.look and L(c, 'j') == 0),
+            (0, lambda c: c['pc'] == S.recorded), (1, lambda c: c['pc'] == S.block_lo + 3)]
+    return directed(prog, S, forced, plan, mono=mono)
+
+
+def mod_race(prog, S, mono=True):
+    """A MOD between another CPU's report and a stale probe's look.
+    As stale_gen to CPU 1's first report (generation 2 recorded);
+    then CPU 1 re-arms the slot by MOD (it notifies). CPU 0's look
+    finds it armed and reports; e1's program recorded its 1 under the
+    2 (`mono` fails). CPU 1 then waits and blocks: nothing reportable
+    with the mend (disarmed, 2 recorded, 2 the file's)."""
+    forced = [PROBE, OPEN + EVENT + ADD(1) + EVENT + WAIT1 + MOD(1) + SLEEP]
+    plan = [(1, top(S, 4)), (0, lambda c: c['pc'] == S.probed), (1, top(S, 3)),
+            (0, lambda c: c['pc'] == S.look), (1, lambda c: c['pc'] == S.block_lo + 3)]
+    return directed(prog, S, forced, plan, mono=mono)
+
+
+def lt_to_et(prog, S, mono=True):
+    """A level-triggered slot switched to edge-triggered by MOD while
+    a waiter holds a probe. CPU 1 registers slot 0 level-triggered and
+    makes an event (generation 1); CPU 0 probes (1, ready) and stops.
+    CPU 1 makes it edge-triggered by MOD (armed), makes an event
+    (generation 2), waits and reports (2 recorded, disarmed), waits
+    again up to its look at slot 0. CPU 0's look finds it
+    edge-triggered, disarmed, at 2 against its 1, and reports; e1's
+    program recorded 1. CPU 1 then blocks."""
+    forced = [PROBE, OPEN + ADD(0) + EVENT + MOD(1) + EVENT + WAIT1 + SLEEP]
+    plan = [(1, top(S, 4)), (0, lambda c: c['pc'] == S.probed), (1, top(S, 3)),
+            (1, lambda c: c['pc'] == S.look and L(c, 'j') == 0),
+            (0, lambda c: c['pc'] == S.recorded), (1, lambda c: c['pc'] == S.block_lo + 3)]
+    return directed(prog, S, forced, plan, mono=mono)
+
+
+def del_add(prog, S, mono=True):
+    """A DEL and an ADD of the same descriptor and file between a
+    probe and its look. CPU 1 registers slot 0 edge-triggered and makes
+    an event (generation 1); CPU 0 probes (1) and stops. CPU 1
+    removes the registration (DEL), makes an event (2), adds it again
+    (armed, 0 recorded: the mend), waits and reports (2 recorded),
+    waits again up to its look. CPU 0's look sees a registration of
+    its descriptor and file with its events, the new one, and reports;
+    e1's program recorded 1. CPU 1 then blocks."""
+    forced = [PROBE, OPEN + ADD(1) + EVENT + DEL + EVENT + ADD(1) + WAIT1 + SLEEP]
+    plan = [(1, top(S, 4)), (0, lambda c: c['pc'] == S.probed), (1, top(S, 4)),
+            (1, lambda c: c['pc'] == S.look and L(c, 'j') == 0),
+            (0, lambda c: c['pc'] == S.recorded), (1, lambda c: c['pc'] == S.block_lo + 3)]
+    return directed(prog, S, forced, plan, mono=mono)
+
+
+def fresh_clear(prog, S):
+    """Not a fault of generations (PLAN.md, e2's finding). CPU 1
+    registers descriptor 1 (serial 1) in slot 0; CPU 0 probes it and
+    stops. CPU 1 closes descriptor 1, opens it again (serial 2) and
+    adds it (the ADD finds the stale slot, clears it and reuses it:
+    serial 2, the same events). CPU 0's second look sees a slot in use
+    for its descriptor with its events and a serial, 2, not its
+    probe's 1: it takes the slot for stale and clears it, though its
+    descriptor names the file it was registered with. CPU 1's ADD
+    returned 0 and its registration is gone."""
+    forced = [PROBE, OPEN + ADD(1) + CLOSE + OPEN + ADD(1)]
+    plan = [(1, top(S, 3)), (0, lambda c: c['pc'] == S.probed), (1, top(S, 3)),
+            (0, lambda c: c['pc'] == S.look)]
+    return directed(prog, S, forced, plan, fresh=True)
+
+
+def waiters(prog, S, w, runs, steps):
+    """`w` waiters on epoll 1 and one CPU for the rest of the kernel
+    (events, drains, closes, opens, epoll_ctl), descriptors 1 and 2,
+    registrations edge-triggered at odds of 85 in 100; the waiters
+    now and then epoll_ctl too. Every check after every step."""
+    tot = {}
+    for seed in range(runs):
+        rng = random.Random(1000 * w + seed)
+        m = Model(prog, w + 1, rng, S)
+        m.role = ['w'] * w + ['k']
+        stall = {}
+        for _ in range(steps):
+            k = rng.randrange(w + 1)
+            if stall.get(k, 0) > 0:
+                stall[k] -= 1; continue
+            if rng.random() < 0.004: stall[k] = rng.randrange(200)
+            m.step(k); m.check()
+        for a, b in m.count.items(): tot[a] = tot.get(a, 0) + b
+    return tot
 
 
 def main():
-    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 200
+    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 300
     S = Sites(PROG0)
     tot = {}
     for seed in range(runs):
@@ -288,8 +431,12 @@ def main():
         cnt = run(PROG0, rng, rng.choice((1, 2, 3, 4)), 6000, S)
         for a, b in cnt.items(): tot[a] = tot.get(a, 0) + b
     for a, b in tot.items():
-        if a not in ('mod', 'dele', 'passed'): assert b > 0, ('counted', a, tot)
+        if a not in ('mod', 'dele', 'passed', 'fresh'): assert b > 0, ('counted', a, tot)
     print('epoll_sim: %d runs agree' % runs, tot)
+    for w in (2, 3):
+        t = waiters(PROG0, S, w, runs, 6000)
+        for a in ('et', 'sleep', 'woken', 'mono', 'add'): assert t[a] > 0, ('counted', a, t)
+        print('epoll_sim: %d waiters on one epoll, %d runs agree' % (w, runs), t)
     for name, mk in (('level', level), ('quiet', quiet)):
         bad = mk(PROG0, S); caught = 0
         for seed in range(runs):
@@ -301,7 +448,21 @@ def main():
                 else: raise
         assert caught > 0, name + ': the lost wakeup was not found'
         print('epoll_sim: %s fails wakeup in %d of %d runs' % (name, caught, runs))
-    print('epoll_sim: the directed schedule stale_gen fails wakeup:', stale_gen(S))
+    old = older(PROG0, S)
+    for name, sch, bad in (('stale_gen', stale_gen, 'wakeup'), ('mod_race', mod_race, 'mono'),
+                           ('lt_to_et', lt_to_et, 'wakeup'), ('del_add', del_add, 'wakeup')):
+        r = sch(PROG0, S)
+        assert r == 'pass', (name, r)
+        r0 = sch(old, S)
+        assert r0 != 'pass' and str(r0[0]).startswith('mono'), (name, 'older', r0)
+        if bad != 'mono':
+            r1 = sch(old, S, mono=False)
+            assert r1 != 'pass' and str(r1[0]).startswith(bad), (name, 'older', r1)
+        print('epoll_sim: %s passes; e1\'s program (older) fails mono%s' %
+              (name, ', and without it ' + bad if bad != 'mono' else ''))
+    r = fresh_clear(PROG0, S)
+    assert r != 'pass' and str(r[0]).startswith('fresh'), r
+    print('epoll_sim: fresh_clear fails fresh (e2\'s finding, not mended):', r[0])
 
 
 if __name__ == '__main__':

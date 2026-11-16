@@ -11,7 +11,8 @@
  * write ends; the signal-set argument; more ready than maxevents; a
  * registered descriptor closed, and closed with a duplicate left;
  * poll on the epoll descriptor; two threads waiting on one epoll;
- * and last an epoll inside another. Two things this kernel answers
+ * two threads on one epoll with edge-triggered registrations under
+ * repeated events, as counts; and last an epoll inside another. Two things this kernel answers
  * otherwise than Linux, as syscall/ABI.md says, are a line each that
  * is true when the kernel it runs on (uname) answers as it
  * documents: a registration after its descriptor is closed with a
@@ -178,6 +179,38 @@ static void *tw_wait(void *arg)
     t->data = ev[0].data.u64;
     t->events = ev[0].events;
     __atomic_add_fetch(&tw_done, 1, __ATOMIC_SEQ_CST);
+    return NULL;
+}
+
+/* Two waiters on one epoll under repeated events (PLAN.md, e2): an
+ * eventfd and a pipe's read end, both edge-triggered. A waiter takes
+ * what each report is of (the eventfd's count, the pipe's bytes to
+ * EAGAIN) and counts the reports; it waits again until told to stop. */
+static int er_ep, er_efd, er_rfd, er_stop, er_left;
+static long er_took[2], er_reports[2];
+
+static void *er_wait(void *arg)
+{
+    (void)arg;
+    struct epoll_event ev[2];
+    while (!__atomic_load_n(&er_stop, __ATOMIC_SEQ_CST)) {
+        int n = epoll_wait(er_ep, ev, 2, 5000);
+        for (int i = 0; i < n; i++) {
+            int w = ev[i].data.u64 == DA ? 0 : 1;
+            __atomic_add_fetch(&er_reports[w], 1, __ATOMIC_SEQ_CST);
+            if (w == 0) {
+                uint64_t v;
+                if (read(er_efd, &v, sizeof v) == sizeof v)
+                    __atomic_add_fetch(&er_took[0], (long)v, __ATOMIC_SEQ_CST);
+            } else {
+                char b[64];
+                long r;
+                while ((r = read(er_rfd, b, sizeof b)) > 0)
+                    __atomic_add_fetch(&er_took[1], r, __ATOMIC_SEQ_CST);
+            }
+        }
+    }
+    __atomic_add_fetch(&er_left, 1, __ATOMIC_SEQ_CST);
     return NULL;
 }
 
@@ -678,6 +711,67 @@ int main(void)
     take(e2);
     ctl(ep, EPOLL_CTL_DEL, e1, 0, 0);
     ctl(ep, EPOLL_CTL_DEL, e2, 0, 0);
+
+    /* Two threads waiting on one epoll, an eventfd and a pipe
+     * registered edge-triggered, under repeated events: rounds of one
+     * to three events on each, the next round only once all of this
+     * one's are taken. What both kernels promise, as counts and never
+     * as an order: every event is reported to at least one waiter
+     * (all that was written is taken, each registration reported at
+     * least once a round), and no waiter stays blocked while an
+     * unreported event is pending (no round waits a second, where a
+     * waiter's own timeout is five). Which waiter takes what, and how
+     * many reports an event makes, are each kernel's own. */
+    int er_p[2];
+    pipe2(er_p, O_NONBLOCK);
+    er_ep = epoll_create1(0);
+    er_efd = efd();
+    er_rfd = er_p[0];
+    ctl(er_ep, EPOLL_CTL_ADD, er_efd, EPOLLIN | EPOLLET, DA);
+    ctl(er_ep, EPOLL_CTL_ADD, er_rfd, EPOLLIN | EPOLLET, DB);
+    pthread_t era, erb;
+    pthread_create(&era, NULL, er_wait, NULL);
+    pthread_create(&erb, NULL, er_wait, NULL);
+    usleep(50000);
+    const int rounds = 200;
+    long wrote[2] = { 0, 0 };
+    int late = 0;
+    for (int r = 0; r < rounds; r++) {
+        for (int i = 0; i < 1 + r % 3; i++) {
+            if (put(er_efd, 1) == 8)
+                wrote[0]++;
+            if (write(er_p[1], "x", 1) == 1)
+                wrote[1]++;
+        }
+        long t0 = now_ms();
+        while ((__atomic_load_n(&er_took[0], __ATOMIC_SEQ_CST) < wrote[0] ||
+                __atomic_load_n(&er_took[1], __ATOMIC_SEQ_CST) < wrote[1]) &&
+               now_ms() - t0 < 1000)
+            usleep(200);
+        if (__atomic_load_n(&er_took[0], __ATOMIC_SEQ_CST) < wrote[0] ||
+            __atomic_load_n(&er_took[1], __ATOMIC_SEQ_CST) < wrote[1])
+            late++;
+    }
+    long took0 = __atomic_load_n(&er_took[0], __ATOMIC_SEQ_CST);
+    long took1 = __atomic_load_n(&er_took[1], __ATOMIC_SEQ_CST);
+    int each = __atomic_load_n(&er_reports[0], __ATOMIC_SEQ_CST) >= rounds &&
+               __atomic_load_n(&er_reports[1], __ATOMIC_SEQ_CST) >= rounds;
+    __atomic_store_n(&er_stop, 1, __ATOMIC_SEQ_CST);
+    for (int i = 0; i < 1000 && __atomic_load_n(&er_left, __ATOMIC_SEQ_CST) < 2; i++) {
+        put(er_efd, 1);
+        usleep(2000);
+    }
+    pthread_join(era, NULL);
+    pthread_join(erb, NULL);
+    printf("t: ep ET two waiters, %d rounds of 1 to 3 events: eventfd %ld written %ld taken, pipe %ld written "
+           "%ld taken\n", rounds, wrote[0], took0, wrote[1], took1);
+    printf("t: ep ET two waiters: rounds not all taken within a second %d, each registration reported "
+           "once a round at least %d\n", late, each);
+    printf("t: ep ET two waiters: returned once told to stop %d\n", __atomic_load_n(&er_left, __ATOMIC_SEQ_CST));
+    close(er_p[0]);
+    close(er_p[1]);
+    close(er_efd);
+    close(er_ep);
 
     /* Last: an epoll inside another. Linux nests them; this kernel
      * refuses the ADD, EINVAL (syscall/ABI.md). One line, true on

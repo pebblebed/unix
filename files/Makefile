@@ -207,7 +207,8 @@ eventfd.c: $(EFGEN)
 # proof-only epoll_wake.lean (with epoll_wake_step.lean), no lost
 # wakeup for a waiter, is named in the lake build line.
 $(EPGEN): epoll.lean epoll_inv.lean epoll_gen.lean epoll_wake_step.lean epoll_wake.lean $(MODEL) \
-          $(ROOT)/model/Cut.lean $(ROOT)/model/TSO.lean $(ROOT)/concurrency/adaptive_spec.lean
+          $(ROOT)/model/Cut.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Lag.lean \
+          $(ROOT)/concurrency/adaptive_spec.lean
 	cd $(ROOT) && $(LAKE) build epoll_gen files.epoll_wake
 
 epoll.c: $(EPGEN)

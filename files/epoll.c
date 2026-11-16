@@ -67,6 +67,7 @@ uint64_t epoll_ctl_slot(struct epoll *ep, uint64_t op, uint64_t fd, uint64_t id,
                 (void)__atomic_exchange_n(&ep->slot[j].set, et, __ATOMIC_ACQ_REL);
                 (void)__atomic_exchange_n(&ep->slot[j].sdata, data, __ATOMIC_ACQ_REL);
                 (void)__atomic_exchange_n(&ep->slot[j].sarm, 1, __ATOMIC_ACQ_REL);
+                (void)__atomic_exchange_n(&ep->slot[j].sgen, 0, __ATOMIC_ACQ_REL);
                 (void)__atomic_exchange_n(&ep->slot[j].used, 1, __ATOMIC_ACQ_REL);
                 r = 0;
             }
@@ -151,7 +152,9 @@ uint64_t epoll_wait_user(struct epoll *ep, uint64_t p, uint64_t max, uint64_t ze
                             if (et == 0 || a != 0 || g != pgen) {
                                 if (et != 0 && peek == 0) {
                                     (void)__atomic_exchange_n(&ep->slot[j].sarm, 0, __ATOMIC_ACQ_REL);
-                                    (void)__atomic_exchange_n(&ep->slot[j].sgen, pgen, __ATOMIC_ACQ_REL);
+                                    if (g < pgen) {
+                                        (void)__atomic_exchange_n(&ep->slot[j].sgen, pgen, __ATOMIC_ACQ_REL);
+                                    }
                                 }
                                 d = __atomic_load_n(&ep->slot[j].sdata, __ATOMIC_ACQUIRE);
                                 got = 1;
