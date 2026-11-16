@@ -9783,6 +9783,7 @@ simulator): lendlock_order and G8i's lendlock_trace built by name,
 no warning; `6 n=4 inv` passes on the merged simulator; no C of this
 grain's.
 (G8e, larger model; after G8d) lendlock_level.lean: level_covers
+G8e taken, 2026-11-16
 and pop_takes_best (lend_walk2_level, _hop, _hopn). They read the
 lists: turnstile2_export.lean's best_is_min, pop_best_rest,
 wake_scan_best and move_lands are of `Reach` there and are read
