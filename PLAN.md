@@ -10175,7 +10175,7 @@ alone (237 pcs in four windows, a closer a pc, 22 stores by hand).
 Gate on the tree it was done on: make with no warning and every
 "matches" line, test/boot PASS, test/diff PASS.
 (e2, smaller model; cut 2026-11-16 on e1's finding; taken, 2026-11-16)
-e2 done, 2026-11-16 (commit 0a33f4b, "epoll: the recorded generation
+e2 done, 2026-11-16 (commit cacb434, "epoll: the recorded generation
 never goes back; no lost wakeup for every slot (e2)"). The change
 (files/epoll.lean, three instructions; epoll.c emitted again, its
 "matches" line): a report records its probe's generation only if it
