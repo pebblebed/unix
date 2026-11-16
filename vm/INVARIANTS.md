@@ -420,7 +420,9 @@ arena is one run, its stretch, taken at boot and never freed.
     FDT_PAGES pages), both on the boot CPU after kva_region_init and
     before any stack or table is made.
   The rest, KVA_RUNS_BOOT = 8 at most: the IOAPIC's page
-    (arch/x86_64/hal/ioapic.c), never freed; the boot exercise's
+    (arch/x86_64/hal/ioapic.c), never freed; the virtio network
+    device's BAR (devices/virtio/virtio_pci.c: one run of at most
+    VIRTIO_BAR_PAGES_MAX pages), never freed; the boot exercise's
     (arch/x86_64/boot/start.c: four at once and then one in the
     region selftest, the slot arena selftest's stretch, one in each
     of the batch and shootdown selftests), one after another in the

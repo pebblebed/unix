@@ -148,6 +148,11 @@ chosen it is recorded here, with how it was obtained.
                  STUB_RESCHED_MAX = 5 (resched_stub.lean),
                  STUB_SERIAL_MAX = 20 (serial_stub.lean),
                  STUB_KBD_MAX = 20 (keyboard_stub.lean),
+                 STUB_NET_MAX = 22 (devices/virtio/net_stub.lean:
+                 the network device's stub, the keyboard's with a
+                 read of the device's ISR status and a count before
+                 it; net_le_max: at most STUB_MAX, which stands;
+                 no ring is read, so it grows with nothing),
                  STUB_SPURIOUS_MAX = 0 (spurious_stub.lean) and
                  STUB_WAKE_MAX = 14 (scheduler/wakelist_irq.lean):
                  each stub, as one program with its callees' bodies,
@@ -157,7 +162,10 @@ chosen it is recorded here, with how it was obtained.
                  or the gate and exit around a stub (hal/entry.lean).
                  Trusted, read: that the C of hal/apic.c's
                  timer_handler, resched_handler and spurious_handler,
-                 hal/serial.c's serial_stub, hal/keyboard.c's
+                 hal/serial.c's serial_stub,
+                 devices/virtio/virtio_net.c's net_stub (its ISR
+                 status read one load that does not wait),
+                 hal/keyboard.c's
                  kbd_stub, scheduler/sched.c's sched_tick,
                  sched_resched_stub and sched_stub_wake past
                  thread_wake and wakelist_push, time/callout_glue.c's
@@ -167,6 +175,14 @@ chosen it is recorded here, with how it was obtained.
                  ICR) is one step and does not wait
   CORE_MAX       unbound; at least SECTION_MAX = 26 + 10 * NPRIO
                  model steps for the rq lock class,
+                 VIRTQ_SECTION_MAX = 27 model steps for the virtq
+                 class (PLAN.md, n1i; R: the longest pair of
+                 virtq.lean's functions one section runs,
+                 virtq_alloc's 7 and virtq_offer's 20, or
+                 virtq_reap's 15 and virtq_free's 10, and the few
+                 loads and stores of virtio_net.c's queue of
+                 received frames; none loops, so none grows with
+                 VIRTQ_N or with what waits in a ring),
                  KVAREGION_MAX = 30 + 7 * KVA_EXTENTS for the
                  kvaregion class (vm/kva_region_step.lean)
                  (concurrency/LOCKORDER), and, since 2026-11-15
@@ -795,6 +811,66 @@ establishes is taken as an axiom by everything that runs after it.
     the scan's before the thread's publication). It writes no register but the command
     register (its other bits written back as read) and the BARs
     (each written back), maps nothing and routes no interrupt.
+  devices/virtio/ (NEW 2026-11-16, n1i): virtio_pci.c, virtq_glue.c,
+    virtio_net.c, virtio.h's register accessors and hal/ioapic.c's
+    ioapic_route_level. Trusted C, and trusted of the device: the
+    function with vendor 0x1af4 and device 0x1041 or 0x1000 is a
+    virtio 1.x network device whose modern interface is as the
+    specification says, in the ten numbered facts of
+    devices/virtio/INVARIANTS.md ("Assumed of the device"), each
+    quoted there: its vendor capabilities locate the common, notify,
+    ISR and device configuration structures in a memory BAR, with
+    the fields at the offsets of devices/virtio/virtio.h; a write of
+    0 to the status resets it and the status bits written in order
+    (ACKNOWLEDGE, DRIVER, FEATURES_OK after the features, DRIVER_OK
+    after the queues) bring it up; with only VERSION_1 and MAC
+    accepted it uses no offload, no mergeable buffers and no control
+    queue, and its MAC address is the device configuration's first
+    six bytes; queue 0 receives and queue 1 transmits, each of the
+    size and at the three physical addresses written for it; a
+    write of a queue's index to its notify address tells the device
+    of new buffers; with MSI-X disabled it raises its INTx line when
+    it has used a buffer and a read of the ISR status lowers it. Of
+    each queue the device keeps the contract of
+    devices/virtio/virtq.lean (`Dev`), which is what
+    devices/virtio/virtq_thm.lean's theorems are proved against: it
+    reads a descriptor only after the available index covers it,
+    writes only into buffers offered as device-writable and at most
+    their length, writes a used entry before raising the used index,
+    and returns each offered head exactly once. A DEVICE THAT BREAKS
+    ITS CONTRACT IS NOT CONTAINED: bus mastering is on and the
+    machine has no IOMMU, so the device can read and write any
+    physical memory, the kernel's text, page tables and every
+    process's pages included; against a device that at least leaves
+    the driver's own words alone the queue's accounting and its
+    indexes stay sound (virtq_inv.lean, pinv_reachH, index_safe),
+    and nothing else is claimed. Of the machine: the function's
+    interrupt line register names the I/O APIC input its INTx pin
+    drives (QEMU's pc machine routes the PIIX's PIRQs as the
+    firmware set them; no ACPI table is read), level-triggered,
+    active high, shared with no device that asserts it (QEMU's
+    e1000, if present, shares the line and is left reset, its
+    interrupts masked); a redirection entry with bit 15 set delivers
+    the vector while the line is high and remote-IRR is clear, and
+    the local APIC's EOI clears remote-IRR. The BAR is mapped
+    uncached at a run of the kernel virtual area by writes of its
+    entries under kva_lock, the HAL's kind of mapping (not RAM, no
+    frame of the allocator, made once, never unmapped), and a
+    register access through it is one access of its width, in
+    program order. Of the C, by reading: virtio_net_probe and
+    virtio_net_init run once, in the boot's vmtest thread;
+    virtq_init leaves a queue as virtq_thm.lean's `Start` says
+    (every descriptor free and on the stack, the areas zeroed, each
+    buffer a frame of its own from frame_alloc, owner
+    FRAME_OWNER_VIRTIO, never freed while the device runs); every
+    call of virtq_alloc, virtq_free, virtq_offer and virtq_reap is
+    under that queue's virtq_lock with a descriptor the caller
+    holds, and a buffer is read or written only while its
+    descriptor is held; the network thread is pinned to the CPU the
+    line is routed to (time/handoff.lean's condition) and its stub
+    is net_stub.lean's program; neither the stub nor the thread
+    takes a lock a stub may not (the thread takes the virtq locks
+    and a sleep-queue lock, as a thread may).
   hal/vga.c. Physical 0xB8000 is an 80x25 array of (character,
     attribute) byte pairs that the text-mode display shows; ports
     0x3D4/0x3D5 are the CRT controller's index and data registers.

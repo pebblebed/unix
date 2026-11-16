@@ -38,6 +38,10 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         devices/tty/tty_io.o \
         devices/pci/pci.o \
         devices/pci/pci_cfg.o \
+        devices/virtio/virtio_pci.o \
+        devices/virtio/virtq.o \
+        devices/virtio/virtq_glue.o \
+        devices/virtio/virtio_net.o \
         arch/$(ARCH)/hal/ctx.o \
         arch/$(ARCH)/hal/ctxinit.o \
         arch/$(ARCH)/hal/user.o \
@@ -332,8 +336,12 @@ gen-pci: lean | gen-files
 	+$(GEN) -C devices/pci pci_cfg.c check
 devices/pci/pci_cfg.c: gen-pci ;
 
+gen-virtio: lean | gen-pci
+	+$(GEN) -C devices/virtio virtq.c check
+devices/virtio/virtq.c: gen-virtio ;
+
 GEN_DIRS := gen-hal gen-console gen-tty gen-concurrency gen-threads gen-scheduler gen-lib gen-time gen-random \
-            gen-memory_management gen-vm gen-syscall gen-proc gen-files gen-pci
+            gen-memory_management gen-vm gen-syscall gen-proc gen-files gen-pci gen-virtio
 
 # The index of the root INVARIANTS.md's Guarantees (Guarantees.lean):
 # built after the kernel, so a cited theorem that changed breaks the

@@ -6121,6 +6121,186 @@ past smp_start's fixed four-tick wait. Boots to the smp line: 7 of
 10 with four CPUs with the probes, 10 of 10 with the scan's call or
 its BAR probes taken out. After smp_start nothing waits on it.
 (n1i, larger model; taken, 2026-11-15)
+n1i done but for one joined theorem, 2026-11-16 (COMMITS; its gate:
+make with no warning and every "matches" line, virtq.c's among them,
+the boot test PASS three times and the differential test PASS, each
+on its first run). The kernel sends and receives Ethernet frames
+through a virtio-net device; the queue's protocol is proved, the
+device's side trusted and written down. All in one landing: the four
+steps were built and gated together (the first full make of the
+container took the session's first hours, and each step's gate would
+have been that again), so no emitted program was ahead of its step
+theorem at any commit.
+What landed, by step. (1) The transport, devices/virtio/virtio_pci.c
+and virtio.h, trusted: the four structures found through n1h's
+vendor capabilities and the BAR mapped uncached in the kernel's area
+(one run more of KVA_RUNS_BOOT, under kva_lock), reset, ACKNOWLEDGE,
+DRIVER, features (VERSION_1 required, MAC required and taken,
+nothing else: no offload, no mergeable buffers, no control queue,
+no event index, no indirect descriptors; QEMU's device works
+without a control queue), FEATURES_OK re-read, the two queues'
+sizes (VIRTQ_N = 64 of the device's 256) and three addresses, each
+enabled, DRIVER_OK; memory decoding and bus mastering on, INTx
+enabled. Refused with a line: legacy-only (no common configuration
+capability), structures not in one memory BAR of at most
+VIRTIO_BAR_PAGES_MAX pages, no VERSION_1, no MAC, fewer than two
+queues, a queue smaller than VIRTQ_N. (2) The split virtqueue,
+devices/virtio/virtq.lean, emitted as virtq.c (virtq_gen.lean):
+virtq_alloc, virtq_free, virtq_offer (the descriptor's three fields,
+the ring's slot, the index, in that order, then the fence, then the
+notify decision from the used ring's flags) and virtq_reap (up to
+the device's index, one entry a call, the entry's descriptor checked
+before use). One descriptor a buffer, no chains. virtq_glue.c,
+trusted, makes a queue (frames of a new owner FRAME_OWNER_VIRTIO)
+and holds the loopback selftest: a device within its contract played
+in C on a private queue, 65728 buffers through it so the 16-bit
+indexes wrap, out-of-order returns, misuses refused. (3)
+devices/virtio/virtio_net.c, trusted: 64 receive buffers offered at
+start and offered again as each is done with; a received frame's
+length checked against the 12-byte header, NET_FRAME_MAX and the
+buffer, its descriptor queued for a reader (at most NET_RXQ_MAX =
+16; one beyond is dropped, counted, and its buffer offered again);
+transmit of one frame behind a zeroed header, REFUSING (NET_FULL)
+when all 64 transmit buffers are with the device, never waiting;
+the interrupt INTx through the I/O APIC, level-triggered
+(ioapic_route_level, new in hal/ioapic.c; VECTOR_NET 36), not MSI-X:
+the line was there on the harness's machine (irq 11) and a level
+entry acknowledged at the device needs no message table, so less is
+trusted. The stub reads the ISR status (lowering the line), posts,
+EOIs; the thread, pinned, reaps an entry of each ring a turn,
+unmasked. (4) The judge, in the boot test, QEMU's user network
+behind the device (test/boot/run.sh: -netdev user,ipv6=off, so the
+network sends nothing unasked): the MAC 52:54:00:12:34:56 printed;
+an ARP request for 10.0.2.2 answered, the reply's first 42 bytes
+checked against the expected frame byte for byte (64 bytes long:
+"10.0.2.2 is at 52:55:0a:00:02:02"); "100 ARP exchanges with the
+gateway, none lost (100 sent, 100 received, 0 other frames, 0
+dropped)"; "24 requests with no reader: 16 replies kept (NET_RXQ_MAX
+16), 8 dropped and counted"; 124 interrupts for 124 frames each
+way, 0 bad lengths, 0 bad used entries. Eight checked lines.
+Proved (all for any N dividing 65536; axioms propext,
+Classical.choice, Quot.sound). The machine is its own, not Sem.lean's
+n CPUs: one driver (the callers serialise a queue's four operations
+under its lock, trusted by reading) and the device as the
+environment, between any two instructions. virtq_inv.lean, against
+ANY device that cannot write the driver's own words (`Hav`):
+`pinv_reachH` (the free stack distinct, below N, exactly the
+descriptors marked free; a mark changed only from the mark the
+operation expects) and `index_safe` (every array indexed below N,
+for each instruction of the listing that indexes one). virtq_thm.lean,
+against a device within its contract (`Dev`), from a queue as
+virtq_init leaves it (`Start`): `inv_greach`, and from it
+`avail_distinct`, `used_distinct`, `parts_disjoint`, `mine_nowhere`
+(a descriptor is the driver's, the available ring's, the device's or
+the used ring's, and never two), `in_hand_offered` and
+`not_offered_stable` (the device has and writes only buffers marked
+offered), `touch_exclusive` (the caller's write to a held buffer is
+to one the device does not have), `desc_write_mine`, `wrap_ok` with
+`slot_ne` and `slot_wrap` (at most N out, the indexes the totals
+modulo 65536, live entries in different slots), `reap_never_bad`;
+`erase` (the proof's ghosts constrain no run). virtq_tso.lean, the
+driver with a store buffer: `tso_reachH` (its run seen through the
+buffer is a sequentially consistent run, so `tso_pinv` and
+`tso_index_safe`) and `idx_last` (when the index's store is next to
+reach memory the buffer holds nothing else). net_stub.lean:
+`net_stub_bounded`, STUB_NET_MAX = 22, `net_le_max` (at most
+STUB_MAX, so INTR_OFF_MAX stands as it was).
+The statement asked and the one proved, where they differ. "Not
+freed while offered (the frame allocator's out at most once
+joined)": a queue's frames are never freed while its device runs,
+so the join is an assumption of the start, `Start.ba` (the buffers'
+addresses distinct, which is one owner per frame), not a theorem
+across the two modules. "Under x86-TSO the device never sees an
+available index covering a descriptor whose stores are still
+buffered": proved as `idx_last` plus the listing's order (the
+descriptor's and the slot's stores at pcs 23 to 27, the index's at
+30, the fence at 31), against any device; NOT proved as one theorem
+of the store-buffer machine with the contract's device, which is
+the areas' invariant on the view joined to the buffer's shape
+(sketched in virtq_tso.lean's docstring: the pending stores are for
+the descriptor being offered and its slot, the index pending only
+at the fence; a take then reads no pending word because its index
+is below the pending one). The simulator checks the joined
+statement.
+On executions first (devices/virtio/virtq_sim.py, the program read
+out of virtq.lean's listing, N 4, the indexes started below a wrap;
+last line "virtq_sim: ok"): contract, every clause of PI, PLoc, CG
+and CL after each of 1.6 million steps, with about 5000 each of
+offers, takes, fills, publishes and reaps; tso, no take over a
+pending store; tso-swapped (the index stored before the ring's
+slot), 140 such takes and VIRTQ_BAD answers; and a device outside
+its contract, one breach a run: `early` (takes an entry the index
+does not cover) fails CG.inf, k2, k3, nd, ow, us, CL.l22, r46, r49,
+r55 and writes a buffer not offered; `unfilled` (raises the used
+index over an unwritten entry) fails CG.k2, k3, CL.r46, r49, r55;
+`twice` (a head returned twice) fails CG.av, k1, k3, ow, us, CL.l22,
+r46, r49, r55 and writes a buffer not offered; `stray` (writes a
+buffer it does not have) fails only the frame. In all four the
+driver's own clauses (PI, PLoc) held: what pinv_reachH says.
+The device's contract as assumed (virtq.lean, `Dev`; quoted with
+the specification's sections in devices/virtio/INVARIANTS.md,
+"Assumed of the device", ten numbered facts, each observed on QEMU
+9.2.4): it takes an entry (the ring's slot and that descriptor's
+fields) only when its count of entries taken differs from the
+available index; it writes a buffer only of an entry it has taken
+and not returned, and only if the descriptor said device-writable;
+it writes a used entry once for an entry it has taken, with a
+length at most the descriptor's; it raises the used index only over
+entries it has written, by any number; it may set the used flags to
+anything. Atomic in the model and not in a device: a take reads
+four words at once and a fill writes two, which the invariant makes
+harmless (the driver writes none of them meanwhile: `desc_write_mine`,
+`CG.ring`) but which is not itself a theorem.
+Trusted, the axiom lines (arch/x86_64/INVARIANTS.md). "devices/
+virtio/ ... the function with vendor 0x1af4 and device 0x1041 or
+0x1000 is a virtio 1.x network device whose modern interface is as
+the specification says, in the ten numbered facts of
+devices/virtio/INVARIANTS.md ... Of each queue the device keeps the
+contract of devices/virtio/virtq.lean (`Dev`) ... A DEVICE THAT
+BREAKS ITS CONTRACT IS NOT CONTAINED: bus mastering is on and the
+machine has no IOMMU, so the device can read and write any physical
+memory, the kernel's text, page tables and every process's pages
+included; against a device that at least leaves the driver's own
+words alone the queue's accounting and its indexes stay sound
+(virtq_inv.lean, pinv_reachH, index_safe), and nothing else is
+claimed. Of the machine: the function's interrupt line register
+names the I/O APIC input its INTx pin drives ... level-triggered,
+active high, shared with no device that asserts it ... a
+redirection entry with bit 15 set delivers the vector while the line
+is high and remote-IRR is clear, and the local APIC's EOI clears
+remote-IRR." And, by reading, that the C keeps the queue's lock and
+holds what it touches. Constants given there: STUB_NET_MAX = 22 (T,
+under STUB_MAX) and, to CORE_MAX, VIRTQ_SECTION_MAX = 27 model steps
+(R: virtq_alloc's 7 and virtq_offer's 20, or virtq_reap's 15 and
+virtq_free's 10); neither grows with VIRTQ_N or with a backlog: the
+stub reads no ring and the thread reaps an entry a section,
+unmasked. A new lock class virtq (devices 4, core, a leaf;
+concurrency/LOCKORDER and lockorder.c).
+For n1j (devices/virtio/virtio_net.h, the contracts there):
+virtio_net_send(frame, len) -> NET_OK, NET_NODEV, NET_BADLEN or
+NET_FULL, never waits; virtio_net_recv(buf, cap) -> the frame's
+whole length (above cap: the copy is cut) or 0, never waits;
+virtio_net_readable() for a poll's scan; virtio_net_seq() and
+virtio_net_wait(seq, ticks), the wait: read the word, test, sleep on
+it; it counts up, with a wake and poll_notify, after each frame
+queued and each transmit buffer returned; virtio_net_mac,
+virtio_net_up, virtio_net_stats_read.
+Outside the brief's list, added lines only: concurrency/lockorder.c
+(the class's four lines, as n1h's), memory_management/page_alloc/
+frame.h and memory_management/INVARIANTS.md (FRAME_OWNER_VIRTIO),
+vm/kva_region.h and vm/INVARIANTS.md (the BAR's run named among
+KVA_RUNS_BOOT), arch/x86_64/hal/apic.h (VECTOR_NET). devices/pci:
+no helper was lacking.
+Left: the joined TSO theorem above; VIRTQ_SECTION_MAX as a theorem
+(a rank over virtq.lean's listing, stub_line.lean's shape) and the
+callers' discipline in virtio_net.c as a proved program (today the
+queue's lock and "touch only what you hold" are by reading); a
+bound on the device (none can exist: it may keep a buffer for
+ever); link state, a second device, a reset after start; the
+differential test's machine has no network device, so the driver is
+judged in the boot test only; virtio-rng on this transport (n1g's
+left item) is now possible. HACKING: the directory in "What builds
+what" and the two modules' times.
 (n1d, larger model; taken, 2026-11-15)
 n1d done, 2026-11-16, in two landings (step 1, the eventfd:
 de48ada; step 2, epoll: d7ee50f).

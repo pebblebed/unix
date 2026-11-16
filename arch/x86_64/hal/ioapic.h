@@ -12,3 +12,8 @@ void ioapic_init(void);
  * given: fixed delivery, edge-triggered, active high, unmasked. The
  * vector's handler is registered first (hal/trap.h, intr_register). */
 void ioapic_route(unsigned gsi, uint8_t vector, uint32_t apic_id);
+
+/* The same for a level-triggered line, active high (a PCI function's
+ * INTx as the machine routes it): the vector's stub lowers the line
+ * at the device before its end-of-interrupt. */
+void ioapic_route_level(unsigned gsi, uint8_t vector, uint32_t apic_id);

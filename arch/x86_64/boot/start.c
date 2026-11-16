@@ -45,6 +45,9 @@
 #include "arch/x86_64/hal/ioapic.h"
 #include "arch/x86_64/hal/rtc.h"
 #include "devices/pci/pci.h"
+#include "devices/virtio/virtio.h"
+#include "devices/virtio/virtq.h"
+#include "devices/virtio/virtio_net.h"
 #include "time/epoch.h"
 #include "random/random.h"
 #include "syscall/syscall.h"
@@ -742,6 +745,9 @@ static void kthread_vmtest(void *arg)
     ioapic_init();
     serial_rx_init(tty_console_input);
     keyboard_init(tty_console_input);        /* the text-mode display's input, IRQ 1 */
+    virtq_selftest();                        /* the proved queue against a loopback device (devices/virtio) */
+    if (virtio_net_probe() && virtio_net_init())   /* the network device (devices/virtio; PLAN.md, n1i) */
+        virtio_net_selftest();               /* the judge: ARP with the user network's gateway */
     user_selftest();
     ring3_selftest();
     proc_start_init(init_image);             /* pid 1: the processes exercise (user/init.c), or the

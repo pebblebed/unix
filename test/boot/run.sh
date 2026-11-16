@@ -13,10 +13,13 @@ settle_max=12     # seconds to wait for a line a case names, at most
 deadline=20       # seconds before a case is abandoned
 min_rounds=6      # kthread lines expected in the settle time
 # A virtio-net device at slot 4 of bus 0, for the PCI scan's line
-# (devices/pci; PLAN.md, n1h): this kernel's boot test only, no
-# backend (nothing drives it), the differential test's machine as it
-# was.
-net_dev="-device virtio-net-pci,addr=4"
+# (devices/pci; PLAN.md, n1h) and, since n1i, driven (devices/virtio):
+# QEMU's user-mode network behind it, whose gateway 10.0.2.2 answers
+# the judge's ARP requests; IPv6 off, so the network sends nothing
+# unasked (no router advertisements among the counted frames). This
+# kernel's boot test only; the differential test's machine has no
+# network device and is as it was.
+net_dev="-netdev user,id=n0,ipv6=off -device virtio-net-pci,addr=4,netdev=n0"
 
 # boot <cmdline> [<pattern>] -> fills $serial and $vga. With a
 # pattern, the snapshot waits for a serial line that matches it, up to
@@ -202,6 +205,19 @@ expect serial "pci: its ACPI function" grep -q "^pci: 00:01.3 8086:7113 class 06
 expect serial "pci: the VGA" grep -q "^pci: 00:02.0 1234:1111 class 03.00 header 00 irq [0-9]* pin [0-9]* bar0 mem32 [0-9a-f]*000000/1000000 bar2 mem32 [0-9a-f]*000/1000$" "$serial"
 expect serial "pci: virtio-net, its BARs and capabilities" grep -q "^pci: 00:04.0 1af4:1000 class 02.00 header 00 irq [0-9]* pin 1 bar0 io [0-9a-f]*/20 bar1 mem32 [0-9a-f]*000/1000 bar4 mem64 [0-9a-f]*000/4000 msix 98 vendor 84 70 60 50 40$" "$serial"
 expect serial "pci: bus 0 scanned" grep -q "^pci: bus 0 scanned, [6-9] functions$" "$serial"
+# The virtio network device (devices/virtio; PLAN.md, n1i): the proved
+# queue against a loopback device, the transport's line and the MAC,
+# then the judge: an ARP reply from the user network's gateway
+# checked byte for byte, a hundred exchanges with none lost, and the
+# overflow of the receive queue counted when nobody reads.
+expect serial "virtq: the loopback selftest, the indexes wrapped" grep -q "^virtq: selftest ok, [0-9]* buffers offered and reaped through a loopback device, the indexes wrapped, [0-9]* misuses refused$" "$serial"
+expect serial "virtio-net: the modern transport, VERSION_1 and MAC accepted" grep -q "^virtio-net: 00:04.0 modern, bar4 at [0-9a-f]*, features [0-9a-f]*\.[0-9a-f]* accepted 00000001\.00000020, [0-9]* queues, sizes [0-9]* [0-9]*, notify multiplier [0-9]*$" "$serial"
+expect serial "virtio-net: the MAC" grep -q "^virtio-net: mac 52:54:00:12:34:56$" "$serial"
+expect serial "virtio-net: up, the interrupt routed" grep -q "^virtio-net: up, 64 receive buffers offered, 64 transmit buffers, irq [0-9]* level, vector 36, cpu [0-3], thread [0-9]*$" "$serial"
+expect serial "virtio-net: the gateway's ARP reply" grep -q "^virtio-net: ARP reply, [0-9]* bytes: 10.0.2.2 is at 52:55:0a:00:02:02$" "$serial"
+expect serial "virtio-net: a hundred exchanges, none lost" grep -q "^virtio-net: 100 ARP exchanges with the gateway, none lost (100 sent, 100 received, 0 other frames, 0 dropped)$" "$serial"
+expect serial "virtio-net: the overflow counted" grep -q "^virtio-net: 24 requests with no reader: 16 replies kept (NET_RXQ_MAX 16), 8 dropped and counted$" "$serial"
+expect serial "virtio-net: no bad length, no bad used entry" grep -q "^virtio-net: [0-9]* interrupts, 124 frames sent, [0-9]* transmit buffers returned, 116 received, 8 dropped, 0 bad lengths, 0 bad used entries, [0-9]* sends refused full$" "$serial"
 expect serial "the i/o apic is mapped" grep -q "^ioapic: id [0-9]*, version [0-9a-f]*, [0-9]* lines, at ffff8080" "$serial"
 # The vmtest thread routes both lines to the CPU it is on and prints
 # that CPU; it is not pinned and is on cpu 1 or 2 in some boots.

@@ -35,6 +35,7 @@ defaultTargets = [
   "epoch_gen",
   "random_gen",
   "pci_gen",
+  "virtq_gen",
   "frame_gen",
   "share_gen",
   "boot_alloc_gen",
@@ -689,6 +690,11 @@ srcDir = "."
 root = "devices.pci.pci_gen"
 
 [[lean_exe]]
+name = "virtq_gen"
+srcDir = "."
+root = "devices.virtio.virtq_gen"
+
+[[lean_exe]]
 name = "intr_gen"
 srcDir = "."
 root = "arch.x86_64.hal.intr"
@@ -1013,6 +1019,13 @@ roots = [
   "devices.console.printk",
   "devices.pci.pci",
   "devices.pci.pci_gen",
+  "devices.virtio.virtq",
+  "devices.virtio.virtq_inv",
+  "devices.virtio.virtq_step",
+  "devices.virtio.virtq_thm",
+  "devices.virtio.virtq_gen",
+  "devices.virtio.virtq_tso",
+  "devices.virtio.net_stub",
   "devices.console.printk_gen",
   "devices.tty.ldisc",
   "devices.tty.ldisc_gen",

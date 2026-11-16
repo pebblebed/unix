@@ -352,6 +352,14 @@ What builds what
                                 string.c (memcpy, memset, memcmp,
                                 strlen, strncmp); strstr.c and panic.c
                                 are trusted
+      devices/virtio/Makefile   proves virtq.lean (with virtq_inv,
+                                virtq_step and virtq_thm: a machine of
+                                its own, one driver and the device as
+                                the environment) and the proof-only
+                                net_stub.lean (named in its lake build
+                                line), emits+checks virtq.c;
+                                virtio_pci.c, virtq_glue.c and
+                                virtio_net.c are trusted
       tools/mkinitrd.py         writes build/initramfs.cpio from
                                 user/initramfs.manifest: the multiboot
                                 module the kernel mounts as its root
@@ -801,6 +809,12 @@ their lines here say: "Slow step theorems", below):
                                        argued but three branches;
                                        tty_rw_wait the same with a
                                        second table)
+    devices/virtio/virtq_inv,
+      virtq_thm                 ~150 each (83 pcs twice: the driver's
+                                       own accounting, then the areas';
+                                       a theorem a pc in the second, so
+                                       an error names its instruction;
+                                       virtq_step's lemmas <5)
     everything else together    <15
 
 The cloud containers of 2026-11-11 (four cores, 16 GB) ran Lean at

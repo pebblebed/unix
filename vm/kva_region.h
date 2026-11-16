@@ -22,7 +22,8 @@
  *                              fd_alloc.c), each taken once at boot
  *                              and never freed: the stacks and the
  *                              tables are slots, not runs;
- *   KVA_RUNS_BOOT              the IOAPIC's page, for good, and the
+ *   KVA_RUNS_BOOT              the IOAPIC's page and the virtio
+ *                              network device's BAR, for good, and the
  *                              boot exercise's (arch/x86_64/boot/
  *                              start.c: four at once, then one, in
  *                              the region selftest; the slot arena

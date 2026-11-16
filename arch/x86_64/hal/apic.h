@@ -9,6 +9,9 @@
                                     the serial thread (hal/serial.c) */
 #define VECTOR_KEYBOARD  35      /* the PS/2 keyboard's interrupt through the I/O APIC: its stub posts to
                                     the keyboard thread (hal/keyboard.c) */
+#define VECTOR_NET       36      /* the virtio network device's INTx through the I/O APIC, level: its stub
+                                    reads the device's ISR status, posts to the network thread
+                                    (devices/virtio/virtio_net.c) */
 #define VECTOR_XCALL     0xF0    /* the cross-call IPI: its stub drains the mailbox; priority
                                     class 15, above every device vector (arch/INVARIANTS.md) */
 #define VECTOR_STOP      0xF1    /* the stop IPI, for panic: mask and halt, never acknowledged */

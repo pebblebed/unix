@@ -131,6 +131,17 @@ Classes, one per line:
                                             arithmetic between; a
                                             leaf, nothing taken under
                                             it; never taken by a stub
+  devices    4     core  VIRTQ_SECTION_MAX virtq  one virtqueue's
+                                            driver side, or the network
+                                            device's queue of received
+                                            frames (devices/virtio/
+                                            virtq_glue.c, virtq_lock[]):
+                                            one or two of virtq.c's
+                                            operations, none a loop
+                                            (VIRTQ_SECTION_MAX = 27
+                                            model steps, by reading);
+                                            a leaf, nothing taken under
+                                            it; never taken by a stub
 
 SECTION_MAX = 26 + 10 * NPRIO model steps, proved in runqueue.lean
 (section_bounded); CORE_MAX must be at least that, in instructions,

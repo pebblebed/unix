@@ -29,6 +29,7 @@
 #define IOAPIC_REG_VER   0x01
 #define IOAPIC_REG_REDIR 0x10     /* two registers per entry */
 #define REDIR_MASKED     (UINT64_C(1) << 16)
+#define REDIR_LEVEL      (UINT64_C(1) << 15)
 
 static volatile uint32_t *ioapic;            /* the mapped page */
 static unsigned ioapic_entries;
@@ -70,4 +71,21 @@ void ioapic_route(unsigned gsi, uint8_t vector, uint32_t apic_id)
         panic("ioapic: apic id %u needs interrupt remapping", apic_id);
     ioapic_write(IOAPIC_REG_REDIR + 2 * gsi + 1, apic_id << 24);
     ioapic_write(IOAPIC_REG_REDIR + 2 * gsi, vector);    /* fixed, physical, edge, high, unmasked */
+}
+
+/* The same for a level-triggered line (a PCI function's INTx): the
+ * entry's trigger mode bit set, active high as the machine presents
+ * it. The I/O APIC sends the vector while the line is high and its
+ * remote-IRR bit is clear, sets the bit on delivery and clears it on
+ * the local APIC's end-of-interrupt for that vector, so a stub that
+ * lowers the line at the device before its EOI is entered once per
+ * assertion. */
+void ioapic_route_level(unsigned gsi, uint8_t vector, uint32_t apic_id)
+{
+    if (ioapic == NULL || gsi >= ioapic_entries)
+        panic("ioapic: no line %u", gsi);
+    if (apic_id > 0xff)
+        panic("ioapic: apic id %u needs interrupt remapping", apic_id);
+    ioapic_write(IOAPIC_REG_REDIR + 2 * gsi + 1, apic_id << 24);
+    ioapic_write(IOAPIC_REG_REDIR + 2 * gsi, (uint32_t)(vector | REDIR_LEVEL));  /* fixed, physical, level, high */
 }
