@@ -10175,21 +10175,57 @@ session's first tree was stopped two thirds through when main had
 moved thirty-one commits, and the gate run whole on the rebased
 tree. After the rebase before the push (C incoming, none of this
 grain's): the five modules built by name.
-NEXT. Step 3, vm/space.lean's edit (not begun; the owner's word of
-2026-11-16 covers it): the test's second CPU that loads a space it
-does not own, and the eviction before the destroy, so that
-`destroy_step`'s precondition is `mask_empty` at the eviction's
-return. It renumbers space.lean's 136 pcs and every module under it
-(space_step_a to _f, space_sim, space_tso, space_walk_tso, cow*):
-say so to the coordinating session before it lands, and measure.
-Step 4, the switch-over: a `*_gen.lean` printing `switchOn` as
-space_switch (hal/mmu.c's; `me = this_ccb()` and `bit` under call
-texts, kernel_cpus's OR the `join_kernel` primitive), `leaveOn` as
-a function xcall_handlers.c's case calls, `evict` and `put` in
-vm/space.c's place; v7d's two flags then go into the emitted text
-(the widened kernel must keep passing, `make widen-bites` keep
-failing); the masked stretch is the switch's ten instructions, a
-straight line, for INTR_OFF_MAX's table (hal/intr_off_max.lean).
+LEFT, as this session ends (2026-11-16): steps 3 and 4, neither
+begun; nothing of them is on main, and vm/space.lean is unedited.
+What a session taking them up should know.
+Step 3, vm/space.lean's edit (the owner's word of 2026-11-16 covers
+it; tell the coordinating session before it lands: m3b waits on the
+file and m5b is in vm/). Read by this session, not tried:
+  what blocks  the invariant's `cr3Val` (a CPU's loaded space is
+    the kernel's or its own, space.lean line 634) and with it
+    `desCr3`, `deadCr3` and `destroy_step`: "no other CPU ever
+    loads or joins this space" is that clause.
+  a way  keep the switch three ghost stores (tlb.lean's join and
+    load are one step each; that a handler never lands inside is
+    space_switch_thm's business, not this module's) and add to the
+    test (a) space_switch.lean's token, `own[X]`, so a CPU may
+    switch to a space whose thread it has; (b) the eviction as
+    space_switch.lean has it for a caller, `owe` set for each CPU
+    whose `cr3` or `joined` word names the space, the wait; (c) a
+    round in which a CPU that owes switches to the kernel space and
+    stops owing (the handler, as the target's own step: this model
+    has no interrupt level and needs none once a switch is one
+    step). `destroy_step`'s precondition is then the wait's exit:
+    no `cr3` or `joined` word names S, which is `Abs`'s set empty.
+    The flush's snapshot (`space_flush`, `space_flush_one`) already
+    reads the set off the ghost words and needs no change.
+  the cost  the listing grows by some forty instructions before
+    pc 85, so every pc after moves: space_step_a to _f,
+    space_sim, space_tso, space_walk_tso and the cow modules that
+    name space.lean's pcs. Measure the rebuild and say it.
+Step 4, the switch-over (hal/mmu.c's space_switch, vm/space.c's
+space_evict and space_put, xcall_handlers.c's case). The printer's
+needs, from a draft made and not landed: a `Ctx` with `space` a
+plain field of `struct ccb *` indexed by `me`, the locals T, old,
+S, arg, cur as `struct space *`; `intr_off` and `intr_on` printed
+`was = intr_disable()` and `intr_set(was)`; `join_kernel` the OR
+into kernel_cpus; each function's body the proved statement after
+two call texts that compile to nothing (`me = this_ccb()`, `bit =
+UINT64_C(1) << ccb_index(me)`), so `prog_eq` stands. One emitted
+file (vm/space_switch.c) with the four functions; hal/mmu.c,
+vm/space.c and xcall_handlers.c lose theirs, the last calling
+`space_leave((struct space *)arg)`. v7d's two flags must act on the
+emitted text: the root Makefile's WIDEN rules compile that file in
+hal/mmu.c's place, and a trusted prims header gives, under the
+flags only, the delay after the root load and the unmasked
+primitives (arch/x86_64/INVARIANTS.md's line for the flags moves
+with them). INTR_OFF_MAX: the switch is counted today as one call
+inside USER_RETURN_MAX (hal/intr_off_max.lean, by reading); its
+masked stretch alone is ten instructions of its own CPU, a straight
+line with one branch (pcs 28 to 36), to be proved as model/
+Window.lean's stretches are and added as a head; it is far below
+the maximum, so 6924 at four CPUs should stand, to be checked.
+The axiom lines to change are named in v7b's paragraph, "TRUSTED".
 (v6b, smaller model; the owner's ruling (2), after v6a; taken,
 2026-11-15) The wiring,
 as v6a's "What the next grain needs" has it: the two instances made
