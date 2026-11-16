@@ -7782,6 +7782,7 @@ copy-on-write steps (PLAN.md, item 9). The first write's
 cross-call (m5b) is unchanged.
 (j2, larger model; cut 2026-11-16 on t_dontneed's misses in three sessions' gates; taken, 2026-11-16)
 (m5b, larger model; cut by m5, the owner's word of 2026-11-16; taken, 2026-11-16)
+(p2, smaller model; cut 2026-11-16 on m5b's finding: a faulting read consumes the pipe's bytes; taken, 2026-11-16)
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
 n1k2's 608 pages were thread units and the slab's records, made once
