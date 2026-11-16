@@ -10664,6 +10664,32 @@ wanted. (3) The longest target: PATH_MAX_KERNEL - 1 (255) where
 Linux allows 4095, refused by mkinitrd.py (recommended: one path
 buffer's bound throughout; syscall/ABI.md says it).
 Commits: ee0670e and dfa1adc (the judge), 6909364 (this survey).
+THE OWNER, 2026-11-16, about 15:20 UTC (the paragraph below is the
+word of 14:30). (1) "Yes, in-kernel tmpfs before FUSE": w2a surveys
+and cuts it (doc/tmpfs-survey.md), no kernel change; g6 (the walk
+to the parent) goes when u1b2 has landed its split of the walk's
+invariant. (2) On G8o's note that the scheduler's side of lending
+is a new run-queue family and that porting whole3 onto its enqueue
+is the size of X12b: "Go ahead and start running on the
+priority-lending versions of the runq assuming testing supports
+it." So G8o lands scheduler/runqueue3.lean with its own family
+proved, then flips the kernel's callers to it before the port,
+if the gate, the boot's timing cases and its simulator support it;
+from the flip until the port lands, whole3's family and the pinned
+INTR_OFF_MAX are theorems of the enqueue before runqueue3 and not
+of the running text, and every INVARIANTS.md row and Guarantees
+citation that names them says so, with the expected figure given
+as arithmetic. The port follows at once in the same session. The
+turnstile's own switch still waits for G8k, G8m and G8n. (3) On
+n2a's questions: "Underlay by explicit address, overlay by
+default" (a listener on INADDR_ANY is on the overlay; the
+coordinating session reads connects as still routed by
+destination, n2a's recommendation, and has said so to the owner);
+"AF_UNIX in-kernel" (n2f is taken: socketpair and SCM_RIGHTS
+first); "Policy is entirely in-daemon" (the kernel enforces
+nothing of ports or addresses and passes uid, gid and pid in each
+request). n2b's kernel half was taken at 15:10 on n2a's
+recommendations (1), (2) and (4).
 THE OWNER, 2026-11-16, about 14:30 UTC, on the whiteboard's open
 items (the paragraph below is the earlier word of 04:20). (1) "yes,
 land the hardening for an exiting thread's address space": v7e's
