@@ -1,0 +1,302 @@
+The wire between the kernel's socket layer and the network daemon
+(PLAN.md, n2b; doc/sock-survey.md is the design this follows).
+
+Version 1.0, for the first cut: AF_INET stream sockets as a client
+(socket, connect, send, recv, SO_ERROR, shutdown, close). The numbers
+and structures are files/netsock.h, which includes <stdint.h> alone;
+this file says what each message means, what the daemon must do and
+what the kernel does with what it is given. The kernel holds no
+protocol: it forwards calls and keeps, per socket, one word of
+readiness that the daemon's notifications write.
+
+Changing this file: it is the contract between two halves built
+apart (the kernel's, files/sock*; the daemon's, user/go/netd/
+netsock.go). A change is told to the coordinating session first.
+
+
+1. The descriptor
+-----------------
+
+/dev/netsock is a character device, major 10 minor 230. One process
+has it open at a time: a second open answers EBUSY while the first
+open file lives. The open makes a connection (the proved connection
+of /dev/fuse, files/fuse.lean, unchanged: 64 requests in flight at
+most) and queues INIT on it. The last close of the open file, or
+the daemon's death, ends the connection (section 7).
+
+Reading. One read(2) or readv(2) takes one whole request: a struct
+netsock_in_header (40 bytes) and the opcode's argument. The call's
+buffers must hold NETSOCK_READ_MIN (8192) bytes or the read is
+EINVAL; no request of this major version is longer. With none
+queued a blocking read sleeps and a non-blocking one answers
+EAGAIN; poll and epoll report POLLIN while a request is queued.
+Requests are not read in the order they were queued (the
+connection's rule: the lowest slot first). Several threads may
+read at once; each request goes to one of them.
+
+Writing. One write(2) or writev(2) is one whole message: a struct
+netsock_out_header (16 bytes) whose `len` is the call's count, and
+a body. A message of up to NETSOCK_WRITE_PLAIN (4096) bytes may be
+a write(2); a longer one (only a RECV's reply can be, and only when
+INIT's max_recv is over 4080) must be one writev(2). Several threads
+may write at once. The answers:
+
+    the count     the message was taken
+    EINVAL        malformed: shorter than a header, `len` not the
+                  count, an error outside -511..0 in a reply, an
+                  unknown notification code, a notification's body
+                  of the wrong length or with a field out of range;
+                  or a reply longer than its request has room for,
+                  or with both an error and a body (the request is
+                  then answered EIO to its caller)
+    ENOENT        a reply whose unique names no request awaited
+                  (answered already, expecting none, or its caller
+                  was killed: not the daemon's error, drop it); a
+                  READY notification for a socket that does not
+                  exist (closed already: drop it)
+    EPROTO        NOTIFY_INIT with another major version
+
+Nothing the daemon writes, omits or delays makes the kernel read or
+write outside its buffers, loop without bound, panic or leak: a
+malformed message is an error to the daemon's write and EIO to the
+caller it concerned; a missing reply or notification is a wait its
+caller can be killed out of.
+
+
+2. INIT and versions
+--------------------
+
+The first request of a connection is NETSOCK_INIT (sock 0, no
+reply): the kernel's major and minor version, max_send and max_recv
+(the payload bounds this kernel uses, each at most NETSOCK_IO_MAX),
+flags 0. The daemon answers with the notification NOTIFY_INIT: its
+major, its minor, flags 0. The kernel takes it once (a second is
+EINVAL), and only with its own major (else EPROTO, and the
+connection never serves a socket). Until it is taken, socket(2)
+answers EAFNOSUPPORT, as with no daemon at all.
+
+A minor version adds opcodes and never changes a message of an
+earlier minor. A daemon answers -ENOSYS to an opcode it does not
+know; a kernel sends no opcode above the lesser of the two minors'.
+A field named `zero` or `flags` is written 0 and, in 1.0, a
+nonzero one in a notification is EINVAL.
+
+This kernel's 1.0 values: max_send 2040 (the connection's argument
+bound, FUSE_ARG_MAX, less SEND's 8 bytes; it grows to 4096 when
+that bound is raised), max_recv 4080 (so that every reply fits
+write(2)).
+
+
+3. Sockets and their ids
+------------------------
+
+A socket's id is the `sock` of every request about it: 64 bits,
+never 0, chosen by the kernel, never used for two sockets (not on
+one connection and not across connections), opaque to the daemon.
+
+NETSOCK_SOCKET carries a new id with the family, type (no
+SOCK_NONBLOCK or SOCK_CLOEXEC bit: those are the kernel's) and
+protocol. Error 0 makes the socket; an error makes none and the id
+is dead. A 1.0 kernel sends only AF_INET, SOCK_STREAM, protocol 0
+or IPPROTO_TCP, and answers every other combination itself
+(AF_INET6 and AF_NETLINK EAFNOSUPPORT, another type
+ESOCKTNOSUPPORT, another protocol EPROTONOSUPPORT).
+
+NETSOCK_CLOSE (no reply) ends the id: the daemon closes the socket
+as close(2) of the last descriptor would (an orderly release, no
+linger) and forgets the id. After it the kernel names the id in no
+request, and a notification for it is ENOENT. A request for the id
+that the daemon had read before the CLOSE and answers after is
+harmless either way.
+
+Two rules for a daemon's table follow from callers being killable:
+- A CLOSE for an id the daemon does not hold is not an error: drop
+  it. The kernel sends CLOSE for an id whose SOCKET it sent and
+  whose answer it never saw (the caller was killed), whether or not
+  the daemon read that SOCKET.
+- If the daemon read that SOCKET, it read it before the CLOSE was
+  queued. A daemon that enters a SOCKET's id in its table before it
+  reads its next request therefore never leaks one; a daemon that
+  hands requests to several threads before entering ids must
+  itself order a CLOSE after the SOCKET it follows.
+A CLOSE may also come late (after other requests' closes), and is
+not sent at all once the connection has ended.
+
+A request naming an id the daemon does not hold (other than CLOSE)
+is answered -EBADF.
+
+
+4. The requests
+---------------
+
+Every request but INIT and CLOSE is answered, and answered at once
+(section 6). The header's uid, gid and pid are the calling
+process's. A reply's error is 0 or a negative Linux errno
+(x86_64's numbers), and an error has no body. Unless said below, an
+error is passed to the calling program as its errno, so the daemon
+answers what Linux would.
+
+    opcode       argument               reply's body on error 0
+    SOCKET       netsock_socket_in      none
+    CONNECT      netsock_connect_in     none
+    GETSOCKOPT   netsock_getsockopt_in  exactly `len` bytes
+    SEND         netsock_send_in, then  netsock_send_out
+                 the payload
+    RECV         netsock_recv_in        the payload, 0..max bytes
+    SHUTDOWN     netsock_shutdown_in    none
+
+The kernel checks every reply against its request: a body of
+another length than the table's (or over `max`, or a SEND count of
+0 or over the payload's length, or an SO_ERROR outside 0..4095) is
+EIO to the caller, and the socket is otherwise untouched.
+
+CONNECT. The address is a struct sockaddr_in (the kernel has
+checked the length and the family). The daemon starts the connect
+and answers: 0 if it is already complete; -EINPROGRESS if it has
+started, which is the usual answer; or the refusal (-EISCONN,
+-EALREADY, -ENETUNREACH, ...). It never waits for the handshake.
+The outcome is told by the socket's readiness (section 5) and
+fetched by GETSOCKOPT SO_ERROR. What the kernel does: a
+non-blocking connect(2) returns the daemon's answer; a blocking one
+that was answered -EINPROGRESS sleeps until the socket's word shows
+OUT, ERR or HUP, then sends GETSOCKOPT SO_ERROR and returns 0 or
+that error.
+
+GETSOCKOPT. A 1.0 kernel sends only SOL_SOCKET, SO_ERROR, len 4:
+the reply is the pending error as a positive errno in an int32 (0
+for none), and the daemon clears it in answering, as Linux does.
+Other options are answered by the kernel or refused there
+(ENOPROTOOPT) until a later minor.
+
+SEND. 1..max_send payload bytes of a stream. The reply's count is
+the bytes the daemon took, at least 1; if it can take none now it
+answers -EAGAIN; on a socket whose sending side is closed -EPIPE
+(the kernel raises SIGPIPE as for a pipe); not connected, -EPIPE or
+-ENOTCONN as Linux. The kernel cuts a longer write(2) into SENDs
+and, on a blocking socket, waits for OUT after a short count or
+-EAGAIN and sends the rest; a non-blocking write returns the bytes
+taken so far, or EAGAIN with none.
+
+RECV. The reply is up to `max` bytes of the stream, removed from
+the socket's receive buffer; no bytes with error 0 means the peer
+has closed and everything was read (it is answered so every time
+from then on); nothing to read now is -EAGAIN; a pending error is
+answered as that error once (-ECONNRESET, ...); not connected,
+-ENOTCONN.
+
+SHUTDOWN. As shutdown(2).
+
+
+5. Readiness
+------------
+
+The kernel keeps one word per socket: a sequence number and a mask
+of NETSOCK_EV_IN, _OUT, _ERR, _HUP and _RDHUP (Linux's poll bits).
+It starts as sequence 0, mask 0, and only NOTIFY_READY (and the
+connection's end) writes it. poll, select and epoll on a socket
+read the word and never ask the daemon; every blocking call sleeps
+on it. So the daemon's part is to keep it true.
+
+The mask of a socket, by definition:
+- 0 while no CONNECT on it has been answered, and 0 again while a
+  connect is in progress (from the daemon's -EINPROGRESS to the
+  outcome);
+- otherwise what Linux's poll would report for it: IN when a RECV
+  would not answer -EAGAIN (bytes, the stream's end, or a pending
+  error); OUT when a SEND would not answer -EAGAIN; ERR when an
+  error is pending (SO_ERROR is not 0); RDHUP when the peer has
+  closed its sending side; HUP when both sides are closed. A
+  connect that succeeded shows OUT without ERR; one that failed
+  shows ERR (with IN, OUT and HUP, as Linux).
+
+NOTIFY_READY carries the id, the whole mask, and a sequence number.
+The rules:
+- Per socket the daemon draws sequence numbers 1, 2, 3, ... (any
+  increasing numbers up to NETSOCK_SEQ_MAX), and draws one together
+  with the mask it describes: under one lock, so that a greater
+  number always carries a later mask.
+- The kernel keeps the notification with the greatest sequence
+  number it has seen and ignores every other: one that arrives late
+  or twice changes nothing and is answered with its count like any
+  other. So notifications may be written by any thread in any order.
+- The duty: whenever a socket's mask is not the one in the last
+  notification drawn for it (or not 0, if none was drawn), a
+  notification with the new mask is drawn and written without
+  waiting on anything. That includes changes the daemon's own
+  answers cause: a RECV that empties the buffer clears IN, a SEND
+  that fills it clears OUT, an -EINPROGRESS clears everything.
+- When an answer changes the mask, write the notification before
+  the reply. This is advice, not a rule the kernel depends on: it
+  saves the caller a second round trip on a stale bit.
+
+What the kernel does with the word, which is what the duty keeps
+live:
+- A non-blocking recv with none of IN, ERR, HUP, RDHUP in the word
+  answers EAGAIN without a request; a blocking one sleeps until one
+  of them shows. Then RECV is sent. If the daemon answers -EAGAIN
+  (the bit was stale), a non-blocking call returns EAGAIN and a
+  blocking one sleeps until the word is no longer what it was
+  before the request, and looks again.
+- Send likewise with OUT, ERR, HUP.
+- On a stream socket for which the kernel has sent no CONNECT,
+  RECV and SEND are sent without looking at the word (the daemon
+  answers -ENOTCONN, -EPIPE).
+- A stale bit therefore costs one round trip and an EAGAIN, never a
+  wrong byte. A bit the daemon never sets is a caller that sleeps
+  until it is killed; a daemon that answers -EAGAIN and changes
+  nothing leaves a blocking caller asleep the same way.
+- epoll's edge-triggered registrations see an edge at every
+  notification that changes the word.
+
+
+6. At once
+----------
+
+The daemon never holds a request. Each is answered from what the
+stack knows when it is handled: -EAGAIN or -EINPROGRESS where the
+operation cannot finish now. The connection has 64 slots for
+requests in flight, for every socket of the system together; a
+request held for a peer would be a slot lost to everyone, and a
+65th caller sleeps a tick at a time until a slot frees. Waiting is
+the kernel's, on the readiness word.
+
+A handler must also not need the kernel's socket layer itself: a
+socket(2) made by the process that holds /dev/netsock answers
+EAFNOSUPPORT, so the daemon cannot wait on its own service.
+
+
+7. The connection's end
+-----------------------
+
+The last close of the daemon's open file (its exit or death
+included) ends the connection: every request queued or awaited
+answers ENOTCONN to its caller; every socket of the connection is
+dead from then on: its word shows IN, OUT, ERR and HUP for good,
+every sleeper on it wakes, and every later call on it fails
+(ECONNRESET on a socket that had sent a CONNECT, ENOTCONN on one
+that had not; close succeeds, and sends nothing). The kernel sends
+nothing more. A daemon started again opens a new connection and
+starts with no sockets; ids of the old one are never seen again.
+
+
+8. What a 1.0 kernel sends, call by call
+----------------------------------------
+
+    socket(AF_INET, SOCK_STREAM, 0|6)   SOCKET
+    connect                             CONNECT; if blocking and
+                                        -EINPROGRESS: a wait on the
+                                        word, then GETSOCKOPT
+    getsockopt(SOL_SOCKET, SO_ERROR)    GETSOCKOPT
+    read, readv, recvfrom with no       RECV, after the word (5)
+      address
+    write, writev, sendto with no       SEND, one per max_send
+      address                           bytes, after the word (5)
+    shutdown                            SHUTDOWN
+    the last close                      CLOSE
+    poll, select, epoll, fcntl, dup,    nothing
+      fork, fstat
+
+Everything else of the socket family is answered by the kernel
+(ENOSYS, or the errors of section 3) until its grain: bind, listen
+and accept (n2e), datagrams and addresses on send and recv (n2c),
+the other options (n2c, n2d).

@@ -1,0 +1,164 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The wire between the kernel's socket layer and the network daemon
+ * over /dev/netsock (doc/netsock.md is the specification; doc/
+ * sock-survey.md the design; PLAN.md, n2b). Version 1.0.
+ *
+ * This header is the protocol and nothing of the kernel's: it
+ * includes <stdint.h> alone, so the daemon's side (user/t_netsock.c;
+ * user/go/netd transcribes it) reads the same numbers. Every field is
+ * little-endian, as the machine's; a socket address is carried as
+ * Linux's struct sockaddr_in carries it (port and address in network
+ * order).
+ *
+ * A message from the kernel is one read of the descriptor: a struct
+ * netsock_in_header and the opcode's argument. A message to the
+ * kernel is one write: a struct netsock_out_header and a body; with
+ * `unique` the request's it is that request's reply, with `unique` 0
+ * it is a notification whose code is in `error`. The two headers are
+ * FUSE's (Linux's include/uapi/linux/fuse.h): the connection under
+ * them is files/fuse.lean's, which knows no opcode. */
+#pragma once
+#include <stdint.h>
+
+#define NETSOCK_MAJOR_VERSION 1
+#define NETSOCK_MINOR_VERSION 0
+
+#define NETSOCK_DEV_MAJOR 10            /* /dev/netsock: the misc major */
+#define NETSOCK_DEV_MINOR 230
+
+/* --- Bounds ----------------------------------------------------------- */
+
+#define NETSOCK_IO_MAX        4096      /* the protocol's most payload bytes in one SEND or one RECV;
+                                           a kernel says what it uses in INIT, never more */
+#define NETSOCK_READ_MIN      8192      /* a read of the descriptor into less is EINVAL: every
+                                           request of this major version fits it */
+#define NETSOCK_WRITE_PLAIN   4096      /* the longest message write(2) delivers whole; a longer one
+                                           (to 16 + NETSOCK_IO_MAX) must be one writev(2) */
+#define NETSOCK_ADDR_MAX      16        /* the longest address of this version: sockaddr_in */
+#define NETSOCK_SEQ_MAX       ((UINT64_C(1) << 47) - 1)
+                                        /* a notification's sequence number is 1..this */
+
+/* --- The headers ------------------------------------------------------ */
+
+struct netsock_in_header {              /* the kernel's request: 40 bytes */
+    uint32_t len;                       /* the whole message, this header counted */
+    uint32_t opcode;                    /* NETSOCK_* below */
+    uint64_t unique;                    /* the reply's name; never 0, never reused on a connection */
+    uint64_t sock;                      /* the socket's id (0 in INIT): the kernel's choice, never 0,
+                                           never reused, opaque to the daemon */
+    uint32_t uid;                       /* the calling process's (0 today) */
+    uint32_t gid;
+    uint32_t pid;
+    uint32_t zero;
+};
+
+struct netsock_out_header {             /* the daemon's message: 16 bytes */
+    uint32_t len;                       /* the whole message, this header counted; the write's count */
+    int32_t error;                      /* a reply: 0 or -errno, -511..0. A notification: its code */
+    uint64_t unique;                    /* a reply: the request's. A notification: 0 */
+};
+
+_Static_assert(sizeof(struct netsock_in_header) == 40 && sizeof(struct netsock_out_header) == 16,
+               "FUSE's two headers");
+
+/* --- Requests ---------------------------------------------------------- */
+
+/* "No reply": the daemon reads it and writes nothing for it (a write
+ * naming its unique is ENOENT). Every other request is answered at
+ * once: without waiting for the network, for a peer or for another
+ * request (doc/netsock.md, "At once"). An opcode the daemon does not
+ * know is answered -ENOSYS. */
+#define NETSOCK_INIT        1           /* no reply; the first message of a connection */
+#define NETSOCK_SOCKET      2
+#define NETSOCK_CLOSE       3           /* no reply */
+#define NETSOCK_CONNECT     4
+#define NETSOCK_GETSOCKOPT  5
+#define NETSOCK_SEND        6
+#define NETSOCK_RECV        7
+#define NETSOCK_SHUTDOWN    8
+/* Reserved for the grains after n2b; not sent by a 1.0 kernel:
+ * 9 SETSOCKOPT, 10 BIND, 11 LISTEN, 12 ACCEPT, 13 SENDTO,
+ * 14 RECVFROM, 15 GETSOCKNAME, 16 GETPEERNAME. */
+
+struct netsock_init_in {                /* INIT's argument: 32 bytes */
+    uint32_t major;                     /* NETSOCK_MAJOR_VERSION */
+    uint32_t minor;                     /* the kernel's */
+    uint32_t max_send;                  /* the most payload bytes of a SEND this kernel sends */
+    uint32_t max_recv;                  /* the most bytes it asks of a RECV */
+    uint32_t flags;                     /* 0 */
+    uint32_t zero[3];
+};
+
+struct netsock_socket_in {              /* SOCKET: the header's sock is the new socket's id */
+    uint32_t family;                    /* AF_INET (2) */
+    uint32_t type;                      /* SOCK_STREAM (1); no SOCK_NONBLOCK or SOCK_CLOEXEC bit */
+    uint32_t protocol;                  /* 0 or IPPROTO_TCP (6) */
+    uint32_t flags;                     /* 0 */
+};                                      /* reply: no body */
+
+/* CLOSE: no argument. The id is never named by the kernel again. */
+
+struct netsock_connect_in {
+    uint32_t addrlen;                   /* 16 */
+    uint32_t flags;                     /* 0 */
+    uint8_t addr[NETSOCK_ADDR_MAX];     /* struct sockaddr_in: family (2, host order), port and
+                                           address in network order, eight bytes of zero */
+};                                      /* reply: no body; 0, -EINPROGRESS, or the refusal */
+
+struct netsock_getsockopt_in {
+    uint32_t level;                     /* SOL_SOCKET (1) */
+    uint32_t name;                      /* SO_ERROR (4) */
+    uint32_t len;                       /* the bytes wanted: 4 */
+    uint32_t zero;
+};                                      /* reply: exactly `len` bytes; SO_ERROR's are an int32, the
+                                           pending errno (positive, 0 for none), which the daemon
+                                           clears as it answers */
+
+struct netsock_send_in {
+    uint32_t flags;                     /* 0 */
+    uint32_t zero;
+    /* then 1..max_send bytes of payload: header.len - 48 of them */
+};
+struct netsock_send_out {               /* SEND's reply: 8 bytes */
+    uint32_t count;                     /* the bytes taken, 1..the payload's length */
+    uint32_t zero;
+};
+
+struct netsock_recv_in {
+    uint32_t max;                       /* the most bytes wanted, 1..max_recv */
+    uint32_t flags;                     /* 0 */
+};                                      /* reply: 0..max bytes, the payload alone; none with error 0
+                                           is the stream's end */
+
+struct netsock_shutdown_in {
+    uint32_t how;                       /* SHUT_RD 0, SHUT_WR 1, SHUT_RDWR 2 */
+    uint32_t zero;
+};                                      /* reply: no body */
+
+/* --- Notifications (unique 0; the code in `error`) -------------------- */
+
+#define NETSOCK_NOTIFY_INIT   1
+#define NETSOCK_NOTIFY_READY  2
+
+struct netsock_notify_init {            /* the daemon's answer to INIT: 16 bytes */
+    uint32_t major;                     /* must be the kernel's */
+    uint32_t minor;                     /* the daemon's */
+    uint32_t flags;                     /* 0 */
+    uint32_t zero;
+};
+
+struct netsock_notify_ready {           /* a socket's readiness: 24 bytes */
+    uint64_t sock;
+    uint64_t seq;                       /* 1..NETSOCK_SEQ_MAX: greater than that of every earlier
+                                           notification the daemon made for this socket */
+    uint32_t mask;                      /* the socket's whole mask when seq was drawn: NETSOCK_EV_* */
+    uint32_t zero;
+};
+
+/* The mask's bits: Linux's poll(2) values (and gVisor's waiter's). */
+#define NETSOCK_EV_IN     0x0001
+#define NETSOCK_EV_OUT    0x0004
+#define NETSOCK_EV_ERR    0x0008
+#define NETSOCK_EV_HUP    0x0010
+#define NETSOCK_EV_RDHUP  0x2000
+#define NETSOCK_EV_ALL    0x201d
