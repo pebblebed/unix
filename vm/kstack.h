@@ -17,14 +17,19 @@
 #define KSTACK_BOOT  40                        /* stacks mapped at boot; at least THREAD_CACHE_BOOT */
 /* The arena's slots: one for every stack that can be out at once, the
  * boot's and one for each thread unit made after it (vm/INVARIANTS.md,
- * "The runs out at once"); THREADS_MAX is threads/thread.h's. */
-#define KSTACK_SLOTS (THREADS_MAX + KSTACK_BOOT)
+ * "The runs out at once"): kstack_slots = thread_cap + KSTACK_BOOT,
+ * fixed by kstack_init from the boot's cap (threads/thread.h) and
+ * never written again. KSTACK_SLOTS_MAX is the most it can be, the
+ * size of the arena's two static arrays; THREADS_MAX is
+ * threads/thread.h's. */
+#define KSTACK_SLOTS_MAX (THREADS_MAX + KSTACK_BOOT)
+extern uint64_t kstack_slots;
 
 /* Boot CPU, after boot_mem_release (frames and the area's tables come
- * from the frame allocator) and before thread_cache_init: make the
- * arena over one stretch of KSTACK_SLOTS * (KSTACK_PAGES + 1) pages
- * from the region allocator, never freed, and map KSTACK_BOOT stacks
- * into the cache. */
+ * from the frame allocator) and thread_cap_init, and before
+ * thread_cache_init: make the arena over one stretch of
+ * kstack_slots * (KSTACK_PAGES + 1) pages from the region allocator,
+ * never freed, and map KSTACK_BOOT stacks into the cache. */
 void kstack_init(void);
 
 /* The base of a stack no live thread has (its lowest address; the top

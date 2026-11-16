@@ -277,7 +277,7 @@ A table is a struct fdtable from the slab, and a storage of
 FD_SMALL slots is from the slab too (1024 bytes). A storage of
 FD_MAX slots is FDS_PAGES (4) pages, past the slab's largest
 class and a frame: fd_alloc.c takes a slot of the storages' arena
-(vm/slot_arena.h; FDT_SLOTS slots of FDS_PAGES pages over one
+(vm/slot_arena.h; fdtable_slots slots of FDS_PAGES pages over one
 stretch of the kernel virtual area that fdtable_init takes from the
 region allocator at boot and never gives back), maps a frame of its
 own at each page (kva_map, FRAME_OWNER_FDT) and zeroes it, and
@@ -285,7 +285,8 @@ frees by unmapping the slot's pages as one batch (kva_unmap_run),
 giving each frame back zeroed and then the slot, whose number it
 reads off the storage's address: vm/INVARIANTS.md's rules for a
 slot's holder, kept by trusted C. Trusted too, read: the arena's
-slots out at once are at most FDT_SLOTS = THREADS_MAX + 1, a full
+slots out at once are at most fdtable_slots = thread_cap + 1 (the
+boot's cap on threads; fdtable_init fixes the count), a full
 storage for each process with a thread that has its place and one
 for the bare threads (a table has one storage; a growth takes the
 full one while the table's is the slab's, and a copy of a grown

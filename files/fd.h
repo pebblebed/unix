@@ -76,13 +76,17 @@ void fdtable_free(struct fdtable *t);
  * trusted). fd.c's fd_grow calls both holding the table's lock. */
 struct fdslot *fdslots_new(uint64_t n);
 void fdslots_free(struct fdslot *s, uint64_t n);
-/* Boot CPU, once, after kva_region_init and before any fdtable_new:
- * the arena of the storages of FD_MAX slots (fd_alloc.c), FDT_SLOTS
- * slots, one for each process with a thread that has its place and
- * one for the bare threads (vm/INVARIANTS.md, "The runs out at
- * once"; THREADS_MAX is threads/thread.h's). Its slots out, now and
- * at most so far, for the boot's line. */
-#define FDT_SLOTS (THREADS_MAX + 1)
+/* Boot CPU, once, after kva_region_init and thread_cap_init and
+ * before any fdtable_new: the arena of the storages of FD_MAX slots
+ * (fd_alloc.c), fdtable_slots = thread_cap + 1 slots, one for each
+ * process with a thread that has its place and one for the bare
+ * threads (vm/INVARIANTS.md, "The runs out at once"), fixed here
+ * from the boot's cap (threads/thread.h) and never written again.
+ * FDT_SLOTS_MAX is the most it can be, the size of the arena's two
+ * static arrays; THREADS_MAX is threads/thread.h's. Its slots out,
+ * now and at most so far, for the boot's line. */
+#define FDT_SLOTS_MAX (THREADS_MAX + 1)
+extern uint64_t fdtable_slots;
 void fdtable_init(void);
 extern uint64_t fdtable_slots_out, fdtable_slots_high;
 struct fdtable *fdtable_copy(struct fdtable *t);

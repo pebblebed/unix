@@ -16,7 +16,7 @@
  * size or the next above; under KMALLOC_MAX). A storage of FD_MAX
  * slots is FDS_PAGES pages, larger than the slab's largest and than
  * a frame, so it is a slot of the storages' slot arena
- * (vm/slot_arena.h): FDT_SLOTS slots of FDS_PAGES pages over one
+ * (vm/slot_arena.h): fdtable_slots slots of FDS_PAGES pages over one
  * stretch of the kernel virtual area that fdtable_init takes from
  * the region allocator (vm/kva_region.h) at boot and never gives
  * back, each page of a slot mapped from a frame of its own when the
@@ -66,10 +66,12 @@ _Static_assert(FDS_SMALL_BYTES <= KMALLOC_MAX, "a small storage is a slab object
 _Static_assert(FDS_PAGES <= KVA_RUN_MAX, "a full storage is unmapped as one batch");
 _Static_assert(FD_SMALL < FD_MAX, "a table grows");
 
-/* The arena of the full storages: FDT_SLOTS slots (fd.h), next[] and
- * in[] count + 1 words each. */
+/* The arena of the full storages: fdtable_slots slots (fd.h), next[]
+ * and in[] count + 1 words each, static and so sized for the most
+ * the count can be. */
 static struct slot_arena fdt_arena;
-static uint64_t fdt_arena_next[FDT_SLOTS + 1], fdt_arena_in[FDT_SLOTS + 1];
+static uint64_t fdt_arena_next[FDT_SLOTS_MAX + 1], fdt_arena_in[FDT_SLOTS_MAX + 1];
+uint64_t fdtable_slots;                            /* the arena's count; fdtable_init's one store */
 uint64_t fdtable_slots_out, fdtable_slots_high;    /* slots out now, and at most so far */
 static uint64_t fds_small_out;                     /* small storages out now */
 
@@ -87,13 +89,16 @@ static void slots_count(int64_t d)
 
 void fdtable_init(void)
 {
-    uintptr_t stretch = kva_alloc(FDT_SLOTS * FDS_PAGES);
+    if (thread_cap == 0 || thread_cap > THREADS_MAX)
+        panic("fdtable: the cap on threads is %lu, not yet fixed or past %lu", thread_cap, THREADS_MAX);
+    fdtable_slots = thread_cap + 1;                  /* at most FDT_SLOTS_MAX: the arrays hold it */
+    uintptr_t stretch = kva_alloc(fdtable_slots * FDS_PAGES);
     if (stretch == 0)
-        panic("fdtable: no stretch of the area for %lu full storages", FDT_SLOTS);
-    slot_arena_init(&fdt_arena, stretch, FDS_PAGES * PAGE_SIZE, FDT_SLOTS, fdt_arena_next,
+        panic("fdtable: no stretch of the area for %lu full storages", fdtable_slots);
+    slot_arena_init(&fdt_arena, stretch, FDS_PAGES * PAGE_SIZE, fdtable_slots, fdt_arena_next,
                     fdt_arena_in);
     adaptive_acquire(&kva_lock);                     /* the stretch's page tables now, as the stacks' (PLAN.md, m3) */
-    mmu_kva_tables(stretch, FDT_SLOTS * FDS_PAGES);
+    mmu_kva_tables(stretch, fdtable_slots * FDS_PAGES);
     adaptive_release(&kva_lock);
 }
 

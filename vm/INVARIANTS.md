@@ -356,8 +356,10 @@ no table, returns the frames zeroed, and then the slot, whose number
 it reads off the address ((base - PAGE_SIZE - arena base) / slot size
 + 1, a panic for an address that is not a slot's stack). A stack is
 never handed to a device and its address is never translated to a
-physical one. kstack_init makes the arena, KSTACK_SLOTS =
-THREADS_MAX + KSTACK_BOOT slots over one stretch taken from the
+physical one. kstack_init makes the arena, kstack_slots =
+thread_cap + KSTACK_BOOT slots (the boot's cap on threads,
+threads/INVARIANTS.md, "Threads are capped"; the count is fixed
+there and never written again) over one stretch taken from the
 region allocator and never given back, and fills the cache with
 KSTACK_BOOT stacks, before any creator exists.
 
@@ -434,13 +436,19 @@ run is out from its kva_alloc's call to its kva_free's return.
 Since PLAN.md's v6b the kernel stacks and the descriptor tables are
 slots of two slot arenas (below) and take no run of their own: each
 arena is one run, its stretch, taken at boot and never freed.
-  The two stretches: the stacks' (kstack_init, KSTACK_SLOTS =
-    THREADS_MAX + KSTACK_BOOT slots of KSTACK_PAGES + 1 pages) and
-    the descriptor tables' full storages' (fdtable_init, FDT_SLOTS =
-    THREADS_MAX + 1 slots of FDS_PAGES pages; PLAN.md, c26b: a table
-    and a storage of FD_SMALL slots are the slab's), both on the
-    boot CPU after kva_region_init and before any stack or table is
-    made.
+  The two stretches: the stacks' (kstack_init, kstack_slots =
+    thread_cap + KSTACK_BOOT slots of KSTACK_PAGES + 1 pages) and
+    the descriptor tables' full storages' (fdtable_init,
+    fdtable_slots = thread_cap + 1 slots of FDS_PAGES pages;
+    PLAN.md, c26b: a table and a storage of FD_SMALL slots are the
+    slab's), both on the boot CPU after kva_region_init and
+    thread_cap_init and before any stack or table is made. The
+    counts are sized at boot from the cap; an arena's next[] and
+    in[] are static arrays of the most a count can be
+    (KSTACK_SLOTS_MAX, FDT_SLOTS_MAX: the cap at THREADS_MAX), and
+    each init panics on a cap of 0 or past THREADS_MAX, so a count
+    is within its arrays. That is the one place a cap past the
+    compile-time maximum would be unsound, and the boot refuses it.
   The rest, KVA_RUNS_BOOT = 8 at most: the IOAPIC's page
     (arch/x86_64/hal/ioapic.c), never freed; the virtio network
     device's BAR (devices/virtio/virtio_pci.c: one run of at most
@@ -453,22 +461,22 @@ The slots out at once, by the same reading. A slot is out from its
 slot_arena_alloc's return to its slot_arena_free's call; an arena
 with none free answers SLOT_NONE, which the callers answer as no
 memory, so a count past the slots is a refusal and not a fault.
-  Stacks (kstack.c): at most KSTACK_SLOTS. kstack_init makes
+  Stacks (kstack.c): at most kstack_slots. kstack_init makes
     KSTACK_BOOT. After it a stack is made only by kstack_alloc on
     an empty cache, whose callers are thread_unit_new
     (threads/thread_alloc_unit.c) and the boot's stack selftest.
     thread_unit_new is called by thread_alloc alone once the boot
     has filled the unit cache, after thread_live_take has given the
-    caller one of the THREADS_MAX places and the unit cache was
+    caller one of the thread_cap places and the unit cache was
     found empty (threads/thread_alloc_cap.lean: the places taken
-    are at most THREADS_MAX); every unit then in being is a live
-    thread's or in the hands of such a caller, each with a place of
-    its own, so the units, and the stacks made for them, are at
-    most THREADS_MAX. A unit keeps its stack for good (thread_free
+    are at most the cap, whatever it is); every unit then in being
+    is a live thread's or in the hands of such a caller, each with
+    a place of its own, so the units, and the stacks made for them,
+    are at most thread_cap. A unit keeps its stack for good (thread_free
     pushes the unit on its cache); kstack_free is called only for a
     unit that could not be completed, and by the selftest.
-  Descriptor tables (files/fd_alloc.c): at most FDT_SLOTS, and so
-    at most FDT_SLOTS full storages out, a table having one storage
+  Descriptor tables (files/fd_alloc.c): at most fdtable_slots, and
+    so at most fdtable_slots full storages out, a table having one storage
     (its growth takes the full one while its own is the slab's and
     frees that after; a grown table's copy takes one for the new
     table).

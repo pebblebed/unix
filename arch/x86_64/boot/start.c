@@ -940,7 +940,7 @@ static void __attribute__((noreturn)) region_watch(void)
         if (p != was_p || st != was_s || t != was_t)
             printk("vm: region pool high-water %lu of %lu records; most slots out: stacks %lu "
                    "of %lu, tables %lu of %lu\n",
-                   p, (uint64_t)KVA_EXTENTS, st, (uint64_t)KSTACK_SLOTS, t, (uint64_t)FDT_SLOTS);
+                   p, (uint64_t)KVA_EXTENTS, st, kstack_slots, t, fdtable_slots);
         was_p = p;
         was_s = st;
         was_t = t;

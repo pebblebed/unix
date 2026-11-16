@@ -218,7 +218,8 @@ struct thread *thread_alloc(void);
  *
  * The cap is the word thread_cap, a number fixed at boot from memory
  * (PLAN.md, t2): thread_cap_init stores it once, on the boot CPU,
- * before any thread is made and before another CPU starts, and
+ * before any thread is made, before the arenas sized from it
+ * (vm/kstack.h, files/fd.h) and before another CPU starts, and
  * nothing writes it again. thread_alloc's compare reads it; the
  * theorems are of every value it can hold (thread_alloc_cap.lean).
  * thread_live is the count, under thread_cache_lock.
@@ -236,8 +237,9 @@ struct thread *thread_alloc(void);
  *
  * THREADS_MAX        the compile-time maximum: threads/
  *                    threads_max.lean's, which the other modules'
- *                    theorems name and the arenas are sized by.
- *                    The boot never stores more.
+ *                    theorems name and whose arrays the arenas'
+ *                    are (static, sized by it). The boot never
+ *                    stores more.
  * THREAD_UNIT_FRAMES what a thread pins for as long as the kernel
  *                    runs, in frames: its stack's and two (the
  *                    start block's and the floating-point area's);
@@ -258,7 +260,7 @@ extern uint64_t thread_cap;
 extern uint64_t thread_live;
 /* Fix the cap: frames is F above, limit the command line's N or 0
  * for none. Once, on the boot CPU, after boot_mem_release and before
- * thread_cache_init. Returns the cap. */
+ * fdtable_init, kstack_init and thread_cache_init. Returns the cap. */
 uint64_t thread_cap_init(uint64_t frames, uint64_t limit);
 
 /* Whether the caller may take an adaptive lock: a thread that is not

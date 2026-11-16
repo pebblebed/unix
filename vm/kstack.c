@@ -4,8 +4,9 @@
  * slot arena (vm/slot_arena.h), the lowest page of the slot left
  * unmapped as the guard. The arena is made by kstack_init over one
  * stretch of the area taken from the region allocator and never
- * given back: KSTACK_SLOTS slots, one for every stack that can be out
- * at once (vm/INVARIANTS.md, "The runs out at once"). The cache is a
+ * given back: kstack_slots slots, one for every stack that can be out
+ * at once (vm/INVARIANTS.md, "The runs out at once"), counted from
+ * the boot's cap on threads. The cache is a
  * list through each free stack's first word, under kstack_lock (class
  * kstack, concurrency/LOCKORDER). Making a stack takes the arena's
  * core lock alone, then the area's and the frame allocator's adaptive
@@ -34,11 +35,13 @@ static struct free_stack *free_head;
 uint64_t kstack_nfree;
 uint64_t kstack_slots_out, kstack_slots_high;      /* slots out now, and at most so far */
 
-/* The stacks' arena: KSTACK_SLOTS slots of KSTACK_SLOT_PAGES pages,
- * next[] and in[] count + 1 words each. */
+/* The stacks' arena: kstack_slots slots of KSTACK_SLOT_PAGES pages,
+ * next[] and in[] count + 1 words each, static and so sized for the
+ * most the count can be. */
 #define KSTACK_SLOT_PAGES (KSTACK_PAGES + 1)
 static struct slot_arena kstack_arena;
-static uint64_t kstack_arena_next[KSTACK_SLOTS + 1], kstack_arena_in[KSTACK_SLOTS + 1];
+static uint64_t kstack_arena_next[KSTACK_SLOTS_MAX + 1], kstack_arena_in[KSTACK_SLOTS_MAX + 1];
+uint64_t kstack_slots;                             /* the arena's count; kstack_init's one store */
 
 _Static_assert(KSTACK_SIZE % PAGE_SIZE == 0, "a stack is whole pages");
 _Static_assert(KSTACK_PAGES <= KVA_RUN_MAX, "a stack is unmapped as one batch");
@@ -116,14 +119,17 @@ static void *stack_make(void)
 
 void kstack_init(void)
 {
-    uintptr_t stretch = kva_alloc(KSTACK_SLOTS * KSTACK_SLOT_PAGES);
+    if (thread_cap == 0 || thread_cap > THREADS_MAX)
+        panic("kstack: the cap on threads is %lu, not yet fixed or past %lu", thread_cap, THREADS_MAX);
+    kstack_slots = thread_cap + KSTACK_BOOT;         /* at most KSTACK_SLOTS_MAX: the arrays hold it */
+    uintptr_t stretch = kva_alloc(kstack_slots * KSTACK_SLOT_PAGES);
     if (stretch == 0)
-        panic("kstack: no stretch of the area for %lu stacks", KSTACK_SLOTS);
-    slot_arena_init(&kstack_arena, stretch, KSTACK_SLOT_PAGES * PAGE_SIZE, KSTACK_SLOTS,
+        panic("kstack: no stretch of the area for %lu stacks", kstack_slots);
+    slot_arena_init(&kstack_arena, stretch, KSTACK_SLOT_PAGES * PAGE_SIZE, kstack_slots,
                     kstack_arena_next, kstack_arena_in);
     adaptive_acquire(&kva_lock);                     /* the stretch's page tables now: a stack made later, on a
                                                         clone's behalf, never wants a frame for one (PLAN.md, m3) */
-    mmu_kva_tables(stretch, KSTACK_SLOTS * KSTACK_SLOT_PAGES);
+    mmu_kva_tables(stretch, kstack_slots * KSTACK_SLOT_PAGES);
     adaptive_release(&kva_lock);
     for (unsigned i = 0; i < KSTACK_BOOT; i++) {
         void *s = stack_make();

@@ -298,7 +298,7 @@ chosen it is recorded here, with how it was obtained.
                  other modules' bounds name (the lists' lengths,
                  PASSES_MAX, CALLOUTS_MAX) and what the two arenas'
                  static arrays are sized by; the boot stores no
-                 more. It is
+                 more, and the arenas' inits panic on more. It is
                  the owner's to change, and no proof reads the
                  number: raising it moves those bounds' values, the
                  arrays (16 bytes a place in each arena) and
@@ -2141,18 +2141,22 @@ establishes is taken as an axiom by everything that runs after it.
     the stacks' slot arena (vm/slot_arena.c), handed to at most one
     live thread at a time from a cache under a core lock, and
     unmapped as one batch through kva_unmap_run when freed, its
-    frames zeroed and freed and then its slot; the arena, KSTACK_SLOTS
-    = THREADS_MAX + KSTACK_BOOT slots of KSTACK_PAGES + 1 pages over
-    one stretch from vm/kva_region.c never given back, is made and
-    the first KSTACK_BOOT stacks mapped by the boot CPU after
-    boot_mem_release. Trusted, read: it frees only slots it was
-    handed, each once, the one it reads off the stack's address
+    frames zeroed and freed and then its slot; the arena,
+    kstack_slots = thread_cap + KSTACK_BOOT slots of KSTACK_PAGES +
+    1 pages over one stretch from vm/kva_region.c never given back,
+    is made and the first KSTACK_BOOT stacks mapped by the boot CPU
+    after boot_mem_release and thread_cap_init; the count is stored
+    once there, and a cap of 0 or past THREADS_MAX is a panic, the
+    arena's two arrays being static, of KSTACK_SLOTS_MAX + 1 words
+    (files/fd_alloc.c's fdtable_init the same of fdtable_slots =
+    thread_cap + 1 and FDT_SLOTS_MAX). Trusted, read: it frees only
+    slots it was handed, each once, the one it reads off the stack's address
     being the one it took (so slot_arena_step.lean's bad_dead is of
     its runs, and the arena's bad path dead); it maps and unmaps only
     the pages of slots it holds, so with slot_once (a slot out is in
     one hand) and va_apart (two holders' slots do not meet) each page
     of the stretch has one owner, vm/INVARIANTS.md's rule for a
-    run's holder; and its slots out at once are at most KSTACK_SLOTS,
+    run's holder; and its slots out at once are at most kstack_slots,
     the boot's and one for each thread unit made after it, past which
     the arena answers no slot and kstack_alloc no stack
     (vm/INVARIANTS.md, "The runs out at once", has the reading).

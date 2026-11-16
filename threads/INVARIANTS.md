@@ -276,7 +276,8 @@ the numbers were obtained; they are the owner's to change):
 thread_cap_init stores it once, on the boot CPU, before any thread
 is made and before another CPU starts, and nothing writes it again.
 THREADS_MAX is the compile-time maximum (1024, thread.h and
-threads_max.lean): the boot stores no more. A thread is alive
+threads_max.lean): the boot stores no more, and a number past it is
+a panic in the two arenas' inits, never a cap. A thread is alive
 from the thread_alloc that hands out its record to the thread_free
 that takes it back. thread_alloc takes a place first
 (thread_live_take: under the lock tcache, the count thread_live is
@@ -301,12 +302,27 @@ number: these hold of every cap, with no maximum. What holds for
 caps up to THREADS_MAX and no further is what names it: the other
 modules' bounds in that symbol (scheduler/INVARIANTS.md, "What the
 cap on threads bounds"; time/INVARIANTS.md, CALLOUTS_MAX), true of
-the kernel because thread_cap is at most it, and the arenas, sized
-by it (vm/INVARIANTS.md, "The runs out at once"). The margin
+the kernel because thread_cap is at most it, and the arenas' static
+arrays (vm/INVARIANTS.md, "The runs out at once"). The margin
 THREADS_KERNEL is in the number and is not places held back:
 thread_alloc has one compare, and user programs can take every
-place (the kernel's creators that run beside them ask by
-thread_create_try). Trusted, by reading: that thread_cap is stored
+place. That is sound today for one reason, by reading every caller
+of thread_create and its kin (2026-11-16): the kernel creates the
+threads it needs before the first user thread exists (the timer
+threads, the reaper, serial, keyboard and net threads, the boot
+exercise's, the selftests'), and a creator that has no error to
+give panics by name on a refusal (sched.c, thread_new). Three
+creations come after init has started, all the boot exercise's or a
+test's: the spawner's threads and the FUSE test's senders
+(files/fuse_glue.c), which ask by thread_create_try and take a
+refusal, and the storm's pinner and waker (start.c), made by
+thread_create on a boot with "storm" on the command line only. If
+that changes, and it may (the socket layer, FUSE's operations and a
+tmpfs are being built): a kernel thread made after init starts must
+ask by thread_create_try and take a refusal, or the margin must be
+held back from clone, which is one more instruction in thread_alloc
+(a limit the caller passes to the take's compare), its 119 pcs and
+life2's renumbered. Trusted, by reading: that thread_cap is stored
 once, before the first thread_alloc and before another CPU runs, is
 at least THREADS_KERNEL and at most THREADS_MAX, and is never
 written again (thread_alloc_unit.c, thread_cap_init; start.c's
