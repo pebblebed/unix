@@ -31,6 +31,13 @@
 # slot by its arming alone, never by the generation, and `quiet`
 # leaves epoll_ctl's notify out.
 #
+# And so does the program itself, on the directed schedule
+# `stale_gen` (PLAN.md, e1): a report from a probe made before
+# another CPU's report records the older generation, and a waiter
+# then blocks with the slot behind its file's generation. `wakeup`
+# without its generation clause is files/epoll_wake.lean's
+# no_lost_wakeup, proved.
+#
 # From the root:  python3 files/epoll_sim.py [runs]
 import os, random, sys
 
@@ -117,6 +124,7 @@ class Model:
         self.owe = [False] * n
         self.holds = [None] * n
         self.edge = {}                      # (ep, j) -> reported since the last event or arming
+        self.forced = None                  # per CPU, the values of its chooses (`stale_gen`)
         self.count = dict(steps=0, lt=0, et=0, stale=0, eexist=0, enospc=0, enoent=0, add=0, mod=0,
                           dele=0, sleep=0, woken=0, timeout=0, intr=0, fault=0, peek=0, passed=0)
 
@@ -136,7 +144,9 @@ class Model:
         c = self.cpus[k]; pc = c['pc']; ins = self.prog[pc]; h = ins[0]; cnt = self.count; S = self.S
         cnt['steps'] += 1
         val = 0
-        if h == '.choose':
+        if h == '.choose' and self.forced is not None:
+            val = self.forced[k].pop(0)
+        elif h == '.choose':
             x = ins[1]; b = T.ev(c, ins[2])
             if x == 'sg': val = self.rng.choices((0, 1, 2), weights=(96, 1, 3))[0]
             elif x == 'left': val = 1 if self.rng.random() < 0.05 else 0
@@ -221,6 +231,54 @@ def run(prog, rng, n, steps, sites, mutant=None):
     return m.count
 
 
+def stale_gen(S):
+    """A directed schedule (e1's finding, 2026-11-16) that fails
+    `wakeup` on the program as it is. CPU 1 opens descriptor 1
+    (serial 1), makes an event (generation 1) and registers it
+    edge-triggered in epoll 1, slot 0. CPU 0 begins a wait and probes
+    slot 0: generation 1, ready; it stops there, before its second
+    look. CPU 1 makes a second event (generation 2, the poll sequence
+    counted), waits and reports slot 0 (disarmed, generation 2
+    recorded), then waits again: its scan finds slot 0 disarmed at
+    the generation recorded, not to be reported. Now CPU 0 takes its
+    second look: armed no, but the recorded generation 2 is not its
+    probe's 1, so it reports too and records generation 1. CPU 1's
+    scan ends with nothing and it blocks on a sequence nobody will
+    count: slot 0 is ready, disarmed, and behind the file's
+    generation (2 against 1), reportable by the trigger rule, and no
+    CPU owes a notify. The generation recorded went backward, a
+    change of reportability that is neither seen by the waiter's
+    look nor followed by a notify. No event of the file is lost:
+    generation 2 was reported (to CPU 1, and again to CPU 0); what
+    the waiter misses is a second report of it."""
+    m = Model(PROG0, 2, random.Random(0), S)
+    m.forced = [
+        [1, 1, 5, 1, 1, 0],                         # CPU 0: a wait, max 1, zero
+        [1, 1, 3,                                   # CPU 1: open fd 1
+         1, 1, 0, 1,                                # event, x = 1
+         1, 1, 4, 1, 1, 1, 0,                       # ADD, ev 1, edge, data 0
+         1, 1, 0, 1,                                # event
+         1, 1, 5, 1, 0, 0, 0,                       # a wait, max 1; copy ok
+         1, 1, 5, 1, 0, 0] + [0] * 8]               # a wait; asleep
+    def go(k, done):
+        for _ in range(2000):
+            m.step(k); m.check()
+            if done(m.cpus[k]): return
+        raise RuntimeError('stale_gen: the schedule did not reach its mark')
+    top = lambda n: (lambda c, a=[0]: c['pc'] == S.top and (a.__setitem__(0, a[0] + 1) or a[0] == n))
+    go(1, top(4))                                   # open, event, ADD
+    go(0, lambda c: c['pc'] == 148)                 # CPU 0's probe made
+    go(1, top(2))                                   # event, the first wait
+    go(1, lambda c: c['pc'] == 181 and L(c, 'j') == 0)   # second look at slot 0
+    go(0, lambda c: c['pc'] == 173)                 # CPU 0's stale report
+    try:
+        go(1, lambda c: c['pc'] == S.block_lo + 3)
+    except AssertionError as ex:
+        assert str(ex.args[0][0]).startswith('wakeup'), ex
+        return ex.args[0]
+    raise AssertionError('stale_gen: the waiter blocked and wakeup held')
+
+
 def main():
     runs = int(sys.argv[1]) if len(sys.argv) > 1 else 200
     S = Sites(PROG0)
@@ -243,6 +301,7 @@ def main():
                 else: raise
         assert caught > 0, name + ': the lost wakeup was not found'
         print('epoll_sim: %s fails wakeup in %d of %d runs' % (name, caught, runs))
+    print('epoll_sim: the directed schedule stale_gen fails wakeup:', stale_gen(S))
 
 
 if __name__ == '__main__':

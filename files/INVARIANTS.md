@@ -1458,11 +1458,18 @@ Implementations:
     the copy of an event is of entry cnt < max, inside the
     dispatcher's checked range; `epoll_tso`, every slot store is an
     exchange and the program has no plain store, so the theorems
-    hold of x86-TSO runs. Not proved: no lost wakeup for a waiter,
-    and one report an event on one CPU; epoll_sim.py checks both on
-    executions (`wakeup`, `edge`), with two mutants that lose a
-    wakeup (PLAN.md, n1d). Relied on: the record outlives every
-    operation (the file's reference, fd.lean); epoll_probe's
+    hold of x86-TSO runs. And (epoll_wake.lean, `no_lost_wakeup`,
+    `owe_paid`, `no_lost_wakeup_tso`): a waiter blocked with its
+    sequence still the one it read has no slot of its epoll in use,
+    naming its file, ready, and level-triggered or armed, unless
+    some CPU owes a notify. Not so of an edge-triggered slot
+    disarmed behind its file's generation: a report from a stale
+    probe records the older generation, and a waiter misses a
+    second report of an event already reported (epoll_sim.py's
+    `stale_gen`; PLAN.md, e1). Not proved: one report an event on
+    one CPU (`edge`, on executions). Relied on: the record
+    outlives every operation (the file's reference, fd.lean);
+    epoll_probe's
     contract (epoll_prims.h): the generation read before the
     readiness; every file's gen counted up before its poll_notify.
     Bound: an event on any file wakes every waiter, each scanning

@@ -10,6 +10,7 @@ import files.fd_inv
 import files.calls_fd_tso
 import files.calls_vn_sim
 import files.vnode_inv
+import files.epoll_wake
 import vm.space_prot
 import vm.space_sim
 import arch.x86_64.hal.uaccess_table
@@ -1209,19 +1210,32 @@ theorem tty_no_lost_wakeup {N : Nat} {s : Sys N} (h : Reach progW (init N) s)
     s.g "seq" 0 ≠ (s.cpu r).l "sq" ∨ ∃ k : Fin N, inWin (s.cpu k) :=
   Devices.Tty.Wait.no_lost_wakeup h hq r hr hrd
 
+open Model in
+/-- epoll_wake.lean, `no_lost_wakeup`: an epoll waiter blocked with its
+sequence unchanged has no slot of its epoll reportable,
+level-triggered or armed, unless some CPU owes a notify. -/
+theorem epoll_no_lost_wakeup {n : Nat} {s : Sys n} (h : Reach Files.Epoll.prog (init n) s)
+    (k : Fin n) (hp : 215 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 225)
+    (hq : s.g "pseq" 0 = (s.cpu k).l "sq") (j : Nat) (hj : j < 64)
+    (hrep : Files.Epoll.Rep s.g ((s.cpu k).l "ep") j) : ∃ c, Files.Epoll.OweP (s.cpu c) :=
+  Files.Epoll.no_lost_wakeup h k hp hq j hj hrep
+
 def noLostWakeups : Row where
   guarantee := "No lost wakeups"
   status := .backedInPart
   theorems := [``Time.Handoff.post_wakes_waiter, ``Time.Handoff.blocked_clean,
-    ``Scheduler.Sleepq.wake_takes_one, ``Devices.Tty.Wait.no_lost_wakeup]
+    ``Scheduler.Sleepq.wake_takes_one, ``Devices.Tty.Wait.no_lost_wakeup,
+    ``Files.Epoll.no_lost_wakeup]
   «instance» := [
     "handoff: one interrupt thread and its stub on one CPU (handoff.lean's own machine); post_wakes_waiter is cited under \"Interrupts are threads\" and applies here too",
     "sleepq: sleepq.lean's prog, n ≤ NTH := 4 CPUs, NQ := 2 queues, SC",
-    "tty: ldisc_wait.lean's progW (the reader's wait and the writers' wakes, the lock by its specification), any N CPUs, SC"]
+    "tty: ldisc_wait.lean's progW (the reader's wait and the writers' wakes, the lock by its specification), any N CPUs, SC",
+    "epoll: epoll.lean's prog (the epoll's calls and the files' events, the lock by its specification), any n CPUs, SC and x86-TSO; level-triggered or armed slots only (an edge-triggered slot behind its generation is not covered: epoll_sim.py's stale_gen)"]
   trusted := [
     "time/handoff.lean, Assumptions beyond the model: the switched-to thread publishes the block before unmasking; the scheduler's liveness, by which a runnable thread runs",
     "devices/tty/ldisc_wait.lean's header: the sleep queue is its specification to a client, assumed; tty.c is this program around the discipline; no wrap of the sequence word",
-    "the futex-shaped wait of concurrency/INVARIANTS.md, \"Sleep queue\", for the clients not cited"]
+    "the futex-shaped wait of concurrency/INVARIANTS.md, \"Sleep queue\", for the clients not cited",
+    "files/epoll_wake.lean's header: epoll_block is blockBody (poll_wait and sleepq's wake_blocked, wait_reason, not joined); each file's poll and notify meet the test's events"]
   notCovered := [
     "\"System-wide\" is not stated: each mechanism is proved of its own program (the handoff, the sleep queue, one device's wait), and no theorem composes them or ranges over every wait in the kernel.",
     "\"The thread becomes runnable\" is the conclusion for the handoff alone; the sleep queue's theorem says a woken thread is in its wait and taken by one waker, the tty's says the reader's word changed or a waker is in its window, and that either ends in RUNNABLE is the scheduler's and other modules', not cited.",
@@ -1354,5 +1368,7 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms sleepq_wake_takes_one
 /-- info: 'Guarantees.tty_no_lost_wakeup' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms tty_no_lost_wakeup
+/-- info: 'Guarantees.epoll_no_lost_wakeup' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms epoll_no_lost_wakeup
 
 end Guarantees
