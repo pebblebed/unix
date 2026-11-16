@@ -135,6 +135,9 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         files/eventfd_alloc.o \
         files/sock.o \
         files/sock_glue.o \
+        files/flight.o \
+        files/unix_glue.o \
+        files/sockcall.o \
         files/epoll.o \
         files/epoll_alloc.o \
         files/netdev.o \
@@ -381,9 +384,9 @@ proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigma
 
 gen-files: lean | gen-proc
 	+$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c mtabd.c tmpfs_dir.c tmpfs_pages.c ifs.c pipe.c fdcall.c vncall.c fdtab.c cwdcall.c fcntl.c \
-	  opencall.c pipe2call.c resolve.c pollscan.c eventfd.c sock.c epoll.c netdev.c fuse.c fuse_opts.c fuse_reply.c fuse_node.c check
+	  opencall.c pipe2call.c resolve.c pollscan.c eventfd.c sock.c epoll.c netdev.c fuse.c fuse_opts.c fuse_reply.c fuse_node.c flight.c check
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/mtabd.c files/tmpfs_dir.c files/tmpfs_pages.c files/ifs.c files/pipe.c files/fdcall.c files/vncall.c files/fdtab.c files/cwdcall.c files/fcntl.c \
-  files/opencall.c files/pipe2call.c files/resolve.c files/pollscan.c files/eventfd.c files/sock.c files/epoll.c files/netdev.c files/fuse.c files/fuse_opts.c files/fuse_reply.c files/fuse_node.c: gen-files ;
+  files/opencall.c files/pipe2call.c files/resolve.c files/pollscan.c files/eventfd.c files/sock.c files/epoll.c files/netdev.c files/fuse.c files/fuse_opts.c files/fuse_reply.c files/fuse_node.c files/flight.c: gen-files ;
 
 gen-pci: lean | gen-files
 	+$(GEN) -C devices/pci pci_cfg.c check
@@ -409,7 +412,7 @@ guarantees: build/kernel.bin | $(GEN_DIRS)
 # kernel mounts as its root, and the reference kernel's initrd.
 USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
               user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/t_region.elf user/bin/t_evict.elf user/bin/t_cap.elf user/bin/t_random.elf user/bin/x/ok user/bin/t_eventfd.elf user/bin/t_epoll.elf user/bin/t_net.elf user/bin/t_frames.elf \
-              user/bin/t_gohello.elf user/bin/t_gotimers.elf user/bin/t_wait.elf user/bin/t_fusedev.elf user/bin/t_netsock.elf user/bin/t_fusehello.elf user/bin/t_fusebad.elf user/bin/gohello.elf user/bin/t_oom.elf user/bin/t_range.elf user/bin/t_storm.elf user/bin/t_hold.elf user/bin/t_anon.elf user/bin/t_anonmem.elf user/bin/t_dontneed.elf user/bin/t_touch.elf user/bin/t_fixed.elf user/bin/t_initsig.elf \
+              user/bin/t_gohello.elf user/bin/t_gotimers.elf user/bin/t_wait.elf user/bin/t_fusedev.elf user/bin/t_netsock.elf user/bin/t_fusehello.elf user/bin/t_fusebad.elf user/bin/gohello.elf user/bin/t_oom.elf user/bin/t_range.elf user/bin/t_unix.elf user/bin/t_storm.elf user/bin/t_hold.elf user/bin/t_anon.elf user/bin/t_anonmem.elf user/bin/t_dontneed.elf user/bin/t_touch.elf user/bin/t_fixed.elf user/bin/t_initsig.elf \
               user/bin/t_tmpfs.elf user/bin/t_tmpstress.elf user/bin/t_rdfault.elf
 # One sub-make for all of them (a target a program would start one
 # each under -j, side by side in one directory).

@@ -1596,7 +1596,11 @@ establishes is taken as an axiom by everything that runs after it.
     write end, no pin, both sequence words 0; or nothing allocated
     and ENOMEM. pipe_free(p) frees the frame and the record and is
     the model's exchange of `plive` to 0; it is called only by the
-    emitted release, with no end open and no pin. The file_ops
+    emitted release, with no end open and no pin; a pipe whose
+    maker set `drain` (a local socket's record pipe,
+    files/unix_glue.c) has it called first, on the pipe as that last
+    closer left it, with no lock: no other CPU reaches the pipe
+    then (files/pipe_safe.lean). The file_ops
     tables call the emitted functions with `f->priv`, the pipe of
     the open file the caller holds a reference to, a buffer of at
     least n bytes (files/rw.c's chunk, or its stage frame) and nb
@@ -1675,6 +1679,69 @@ establishes is taken as an axiom by everything that runs after it.
     the proofs read (EFD_MAX, EVENTFD_INTR) are asserted there. An
     eventfd is a number in the model and its address in the C; both
     words are atomic in the emitted accesses.
+  files/unix_glue.c, the trusted half of a local socket (AF_UNIX;
+    files/INVARIANTS.md, "file_ops", local socket; PLAN.md, n2f).
+    The smallest statement that covers it:
+    (a) Ends. A socket calls files/pipe.c only on a pipe one of
+    whose end files it holds a reference to for the length of the
+    call: rx, crx, keep_rd, keep_crd and keep_wr are set at the
+    making and taken only by the socket's release (no operation is
+    inside a file being released: files/fdg.lean's count); tx and
+    ctx are read, and taken by shutdown, under the socket file's
+    position lock, the reader taking its own reference (file_get)
+    before the lock is released and putting it after its call. No
+    pipe function is called with that lock held.
+    (b) Records. Every write to a record pipe is of the eight bytes
+    of a `struct unix_msg *` the writer allocated and, once the
+    write has answered eight, never touches again; every read of
+    one asks for eight bytes; pipe_free's walk (unix_drain) reads
+    whole records between head and head + len. So a message's
+    address is read at most once (files/pipe_bytes.lean), by the
+    one that frees it: a receive, the receiver's release, or the
+    walk at the pipe's free.
+    (c) Cells. A file passed by SCM_RIGHTS is looked up with a
+    reference (fd_file) and that reference is given to a cell by
+    flight_park, or put when the park or the send is refused; a
+    cell's file leaves it only by flight_take (then fd_install,
+    whose slot takes the reference, or file_put) or flight_drop;
+    msg_free drops every cell of the message before freeing it,
+    and every message made is queued or freed on every path
+    (sock_ops' call_end frees what a call still holds). A local
+    socket is never parked (unix_is_sock: ETOOMANYREFS), which is
+    what keeps a pair's release from depending on a message.
+    (d) The call's state and the read stage lie in the calling
+    thread's exec buffer's pack and are read only after sock_call
+    has made the state this call's (files/sockcall.c).
+    (e) Bounds: a message is at most UNIX_MSG_MAX bytes and
+    SCM_MAX_FD cells, each one slab allocation; a direction holds
+    at most PIPE_SIZE / 8 records; the release frees what was sent
+    to the socket and not received, and the two releases free the
+    pair, its pipes and every message.
+    The answers (which errno, which poll bits, SIGPIPE) are compared
+    with the reference kernel by user/t_unix.c and are otherwise
+    read. sys_socketpair is sys_pipe2's first half in C: two files
+    made, two slots reserved (fd_reserve; a failure gives a first
+    slot back and puts both files), the record kept by pipe2_keep
+    for the emitted sys_pipe2_commit and sys_pipe2_abort.
+  files/sockcall.c, the family-neutral socket calls' bodies
+    (files/sock.h). It looks a descriptor up with a reference
+    (fd_file) and puts it before it returns, at every step; it
+    calls a family's operation only on a file whose file_ops names
+    that family (sock_ops_of) and, after the first step, only when
+    that is still the family the call began with; it keeps the
+    call's state in the thread's pack past the record stage
+    (SOCK_CALL_OFF; static asserts there and in
+    files/netdev_glue.c), zeroed by sock_call at the call's first
+    use and never read before, valid while thread.sock_serial is
+    the thread's sys_serial; the control bytes are one slab
+    allocation of at most SOCK_CTL_MAX, freed by the call's end,
+    and sock_ctl_in and sock_ctl_out panic on a chunk outside it,
+    so the dispatcher's chunk (proved inside the control range the
+    msghdr named: dispatch.lean's clauses at their sites) is inside
+    the allocation as well; they reach user memory only through
+    vfs_copy_in_chunk and vfs_copy_out_chunk (emitted,
+    syscall/ucopy.lean). The msghdr and an option's value pass
+    through the scratch area by the dispatcher's copies.
   files/epoll_alloc.c and the epoll part of files/calls.c, the
     trusted half of an epoll whose operations are the emitted
     files/epoll.c (files/epoll.lean: ctl, waitUser). An epoll is a

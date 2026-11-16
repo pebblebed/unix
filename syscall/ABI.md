@@ -327,8 +327,9 @@ bodies):
                        cannot be registered in an epoll: EINVAL
                        (Linux nests them, ELOOP for a cycle).
                        EPOLLONESHOT and EPOLLEXCLUSIVE are EINVAL;
-                       EPOLLRDHUP is taken and never reported (no
-                       file here half-closes); a DEL whose event
+                       EPOLLRDHUP is reported for a local socket
+                       whose peer wrote its last (no other file
+                       here half-closes); a DEL whose event
                        pointer is not NULL and faults is EFAULT
                        (Linux does not read it)
     epoll_pwait  281   the events ready, at most maxevents, a timeout
@@ -924,6 +925,95 @@ bodies):
                        EROFS, after the answers above, where
                        Linux's read-only answer comes before the
                        name is looked up
+    socketpair   53    AF_UNIX only (any other family
+                       EAFNOSUPPORT), SOCK_STREAM, SOCK_SEQPACKET,
+                       SOCK_DGRAM (and SOCK_RAW, a datagram socket,
+                       as Linux has it), protocol 0 or 1, with
+                       SOCK_NONBLOCK and SOCK_CLOEXEC; Linux's
+                       errors in its order (EINVAL for a flag or a
+                       type past SOCK_MAX, EPROTONOSUPPORT,
+                       ESOCKTNOSUPPORT); a faulting sv leaves no
+                       descriptor (pipe2's two halves). A pair's
+                       directions are pipes (files/unix_glue.c over
+                       the emitted files/pipe.c): a stream direction
+                       holds PIPE_SIZE (4096) bytes where Linux's
+                       holds its SO_SNDBUF; a write of at most
+                       PIPE_BUF waits for room for all of it, so a
+                       non-blocking one is EAGAIN where Linux
+                       writes a part; a datagram or seqpacket
+                       direction holds 512 messages of at most 2048
+                       bytes (EMSGSIZE beyond; Linux's limit is its
+                       SO_SNDBUF). read, write, readv, writev, poll,
+                       epoll, fcntl, fstat (S_IFSOCK), close as on
+                       Linux for a pair (user/t_unix.c compares
+                       them): end of file, ECONNRESET once after a
+                       peer that closed with bytes unread, EPIPE
+                       (SIGPIPE for a stream), ECONNREFUSED then
+                       ENOTCONN for a datagram socket whose peer is
+                       gone, POLLRDHUP and POLLHUP. Differences: a
+                       write(2) of no bytes sends no empty
+                       datagram (the file layer calls no file for
+                       none; send and sendmsg do send it); a writer
+                       blocked for room when its peer closes, and a
+                       reader blocked when its own socket is shut
+                       down for reading by another thread, are not
+                       woken by that (the writer goes on when the
+                       closing peer's drain makes room, and its
+                       bytes are dropped)
+    shutdown     48    SHUT_RD, SHUT_WR, SHUT_RDWR (other EINVAL);
+                       ENOTSOCK for a file that is no socket. After
+                       SHUT_RD bytes already queued are still read,
+                       then 0, as Linux
+    sendto       44    with no address: write with flags.
+    recvfrom     45    MSG_DONTWAIT and MSG_NOSIGNAL are honoured;
+                       MSG_PEEK and MSG_OOB are EOPNOTSUPP (Linux
+                       peeks; t_unix's line says which kernel it is
+                       on); other flags are ignored. An address:
+                       EISCONN for a stream socket, ignored by a
+                       seqpacket one, EOPNOTSUPP for a datagram one
+                       until sockets have names; recvfrom writes no
+                       address and leaves the length word alone
+                       (Linux stores 0 for an unnamed peer)
+    sendmsg      46    one message of the iovecs (at most
+    recvmsg      47    WRITEV_IOV_MAX, 16; Linux 1024) and control
+                       of at most SOCK_CTL_MAX (2048) bytes (ENOBUFS
+                       beyond). SCM_RIGHTS: up to 253 descriptors a
+                       message (EINVAL for more, EBADF for one not
+                       open), each received as a new descriptor,
+                       close-on-exec with MSG_CMSG_CLOEXEC; a
+                       control buffer too short takes what fits,
+                       the rest are released and MSG_CTRUNC is set;
+                       a read or a recvmsg with no control buffer
+                       releases them all; MSG_TRUNC for a record
+                       longer than the buffers. A message never
+                       received releases its files when its
+                       receiver closes. On a stream the files
+                       arrive with the first byte sent with them
+                       and a read stops at the end of those bytes,
+                       as Linux; with several threads sending or
+                       receiving on one end at once a file may
+                       arrive a read early or late. Differences: a
+                       descriptor that is itself a local socket is
+                       refused, ETOOMANYREFS (Linux passes it and
+                       collects cycles; here no socket travels in a
+                       socket, so there is no cycle to collect:
+                       files/INVARIANTS.md); SCM_CREDENTIALS is
+                       accepted and not delivered, SO_PASSCRED is
+                       stored and has no effect; a sendmsg that
+                       wrote its bytes and whose wait to queue the
+                       files a signal ended returns the count with
+                       the files dropped; msg_name is not written
+    getsockopt   55    SOL_SOCKET (another level EOPNOTSUPP): SO_TYPE,
+    setsockopt   54    SO_ERROR (read and cleared), SO_DOMAIN,
+                       SO_PROTOCOL, SO_ACCEPTCONN (0), SO_PEERCRED
+                       (the maker's pid, uid 0, gid 0), SO_PASSCRED,
+                       SO_SNDBUF and SO_RCVBUF (212992, Linux's
+                       default, whatever was set: the bounds are
+                       the pipes'); another option ENOPROTOOPT. The
+                       value is cut to the caller's length and that
+                       length written back. setsockopt takes
+                       SO_PASSCRED, SO_SNDBUF and SO_RCVBUF (a value
+                       shorter than an int EINVAL)
 
 Everything else is ENOSYS. Files: the root is the initramfs the
 boot loader placed in memory, the same archive the reference kernel

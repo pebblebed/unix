@@ -19,6 +19,8 @@
 
 void pipe_free(struct pipe *p)
 {
+    if (p->drain != NULL)
+        p->drain(p);                    /* a record pipe's unread messages (files/unix_glue.c) */
     frame_free(p->ring_frame);
     kfree(p);
 }

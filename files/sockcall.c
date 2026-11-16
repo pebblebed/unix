@@ -1,0 +1,381 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The family-neutral socket calls (files/sock.h; PLAN.md, n2f;
+ * arch/x86_64/INVARIANTS.md, "files/sockcall.c"): the bodies of the
+ * dispatcher's arms for shutdown, sendto, recvfrom, sendmsg, recvmsg,
+ * getsockopt and setsockopt (syscall/dispatch.lean), which find the
+ * file a descriptor names, ask sock_ops_of for its family and call
+ * it. A call's bytes are not moved here: the dispatcher runs
+ * write's, writev's, read's and readv's statements between a call's
+ * first step and its last, and this file keeps what the call adds
+ * (its flags, its msghdr, its control bytes) in the call's state.
+ *
+ * The state (struct sock_call) is in the calling thread's exec
+ * buffer's pack, past the record stage: valid while
+ * thread.sock_serial is the thread's current call (sys_serial, which
+ * the entry glue counts), and sock_call() is the one place that makes
+ * it so, after zeroing the state. The pack's bytes are a program's to
+ * choose in other calls (execve's strings, select's sets), so nothing
+ * of them is read before that zeroing. A descriptor is looked up
+ * again at each step, as the gather's is (files/netdev_glue.c): a
+ * step that finds another file there, or none, answers for what it
+ * finds, and call_end frees the call's own whatever happened.
+ * Trusted C. No lock is taken here. */
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include "files/vfs.h"
+#include "files/sock.h"
+#include "files/fdcall_prims.h"
+#include "threads/thread.h"
+#include "threads/thread_prims.h"
+#include "syscall/syscall.h"
+#include "syscall/dispatch_prims.h"
+#include "syscall/ucopy_prims.h"
+#include "memory_management/slab_alloc/slab.h"
+#include "lib/string.h"
+#include "lib/panic.h"
+
+struct msghdr64 {
+    uint64_t name;
+    uint32_t namelen, pad0;
+    uint64_t iov, iovlen;
+    uint64_t control, controllen;
+    uint32_t flags, pad1;
+};
+_Static_assert(sizeof(struct msghdr64) == 56 && sizeof(struct msghdr64) == sizeof ((struct sock_call *)0)->msg,
+               "struct msghdr is 56 bytes on x86_64");
+_Static_assert(SOCK_CALL_OFF + sizeof(struct sock_call) <= sizeof ((struct exec_buf *)0)->pack,
+               "the call's state fits the exec buffer's pack");
+_Static_assert(SOCK_CTL_MAX <= KMALLOC_MAX, "a call's control bytes fit an allocation");
+_Static_assert(SOCK_OPT_MAX + 16 <= SCRATCH_LEN, "an option's value and its length fit the scratch area");
+
+static uint8_t *scratch(void) { return thread_self()->exec->scratch; }
+static uint8_t *chunk(void) { return (uint8_t *)thread_self()->exec->chunk; }
+
+struct sock_call *sock_call(void)
+{
+    struct thread *t = thread_self();
+    struct sock_call *c = (struct sock_call *)(t->exec->pack + SOCK_CALL_OFF);
+    if (t->sock_serial != t->sys_serial) {
+        memset(c, 0, sizeof *c);
+        t->sock_serial = t->sys_serial;
+    }
+    return c;
+}
+
+static struct msghdr64 *hdr(struct sock_call *c) { return (struct msghdr64 *)c->msg; }
+
+/* The socket fd names, with a reference, and its family; or NULL and
+ * *err: EBADF for no file, ENOTSOCK for a file that is no socket. */
+static struct file *sock_file(uint64_t fd, const struct sock_ops **ops, uint64_t *err)
+{
+    struct file *f = fd_file(fd);
+    if (f == NULL) {
+        *err = ERR(EBADF);
+        return NULL;
+    }
+    *ops = sock_ops_of(f);
+    if (*ops == NULL) {
+        file_put(f);
+        *err = ERR(ENOTSOCK);
+        return NULL;
+    }
+    return f;
+}
+
+uint64_t sys_shutdown(uint64_t fd, uint64_t how)
+{
+    const struct sock_ops *ops;
+    uint64_t r;
+    struct file *f = sock_file(fd, &ops, &r);
+    if (f == NULL)
+        return r;
+    how = (uint32_t)how;
+    if (how > 2)
+        r = ERR(EINVAL);
+    else
+        r = ops->shutdown != NULL ? ops->shutdown(f, how) : ERR(EOPNOTSUPP);
+    file_put(f);
+    return r;
+}
+
+/* The call is over: the family frees what it hung on it, the control
+ * bytes are freed, the state is empty again. */
+static uint64_t call_end(uint64_t ret)
+{
+    struct sock_call *c = sock_call();
+    if (c->ops != NULL && c->ops->call_end != NULL)
+        c->ops->call_end(c);
+    if (c->cbuf != NULL)
+        kfree(c->cbuf);
+    memset(c, 0, sizeof *c);
+    return ret;
+}
+
+/* A call's first step: the socket found, the family's check, the
+ * state begun. 0, or the error with no state left. */
+static uint64_t call_begin(uint64_t fd, uint64_t flags, bool send, bool has_name, bool recvmsg,
+                           const struct msghdr64 *h)
+{
+    const struct sock_ops *ops;
+    uint64_t r;
+    struct file *f = sock_file(fd, &ops, &r);
+    if (f == NULL)
+        return r;
+    struct sock_call *c = sock_call();
+    memset(c, 0, sizeof *c);
+    c->flags = (uint32_t)flags;
+    c->recvmsg = recvmsg;
+    c->ops = ops;
+    if (h != NULL)
+        memcpy(c->msg, h, sizeof *h);
+    r = 0;
+    if (send && ops->send_check != NULL)
+        r = ops->send_check(f, c->flags, has_name);
+    if (!send && ops->recv_check != NULL)
+        r = ops->recv_check(f, c->flags);
+    file_put(f);
+    return r != 0 ? call_end(r) : 0;
+}
+
+/* A send of no bytes: the family's empty message, if it has one. */
+static uint64_t send_empty(uint64_t fd)
+{
+    const struct sock_ops *ops;
+    uint64_t r;
+    struct file *f = sock_file(fd, &ops, &r);
+    if (f == NULL)
+        return r;
+    r = ops == sock_call()->ops && ops->send_empty != NULL ? ops->send_empty(f) : 0;
+    file_put(f);
+    return r;
+}
+
+/* send and sendto: the state for the write that follows, which is
+ * write's own statement. The address's bytes are not copied in (no
+ * arm does yet): the family is told whether one was given. */
+uint64_t sys_send_begin(uint64_t fd, uint64_t flags, uint64_t addr, uint64_t alen)
+{
+    return call_begin(fd, flags, true, addr != 0 && (uint32_t)alen != 0, false, NULL);
+}
+
+uint64_t sys_send_end(uint64_t fd, uint64_t n, uint64_t ret)
+{
+    if (n == 0 && ret == 0)
+        ret = send_empty(fd);
+    return call_end(ret);
+}
+
+/* recv and recvfrom: the state for the read that follows. The
+ * address is not written. */
+uint64_t sys_recv_begin(uint64_t fd, uint64_t flags)
+{
+    return call_begin(fd, flags, false, false, false, NULL);
+}
+
+uint64_t sys_recv_end(uint64_t ret)
+{
+    return call_end(ret);
+}
+
+/* sendmsg's first step: the msghdr the dispatcher copied into the
+ * scratch area; room made for its control bytes, at most
+ * SOCK_CTL_MAX (ENOBUFS beyond, the reference kernel's answer to a
+ * control message past its limit). */
+uint64_t sys_sendmsg_begin(uint64_t fd, uint64_t flags)
+{
+    struct msghdr64 h;
+    memcpy(&h, scratch(), sizeof h);
+    if (h.control == 0)
+        h.controllen = 0;
+    uint64_t r = call_begin(fd, flags, true, h.name != 0 && h.namelen != 0, false, &h);
+    if (r != 0)
+        return r;
+    struct sock_call *c = sock_call();
+    if (h.controllen > SOCK_CTL_MAX)
+        return call_end(ERR(ENOBUFS));
+    if (h.controllen != 0) {
+        c->cbuf = kmalloc(h.controllen);
+        if (c->cbuf == NULL)
+            return call_end(ERR(ENOBUFS));
+        c->clen = h.controllen;
+    }
+    return 0;
+}
+
+uint64_t sock_iov(void) { return hdr(sock_call())->iov; }
+uint64_t sock_iovlen(void) { return hdr(sock_call())->iovlen; }
+uint64_t sock_ctl_ptr(void) { return hdr(sock_call())->control; }
+uint64_t sock_ctl_len(void) { return sock_call()->clen; }
+
+/* A chunk of the control bytes, k <= SYS_WRITE_MAX at user address p
+ * inside the range the dispatcher checked, [control, control + clen):
+ * in through the file layer's chunk copy to its place in cbuf, or out
+ * from it. The count not copied. A chunk outside cbuf is a panic. */
+static uint64_t ctl_off(struct sock_call *c, uint64_t p, uint64_t k)
+{
+    uint64_t off = p - hdr(c)->control;
+    if (k > SYS_WRITE_MAX || c->cbuf == NULL || off > c->clen || k > c->clen - off)
+        panic("sock_ctl: %lu bytes at %lu of %lu", k, off, c->clen);
+    return off;
+}
+
+uint64_t sock_ctl_in(uint64_t p, uint64_t k)
+{
+    struct sock_call *c = sock_call();
+    uint64_t off = ctl_off(c, p, k);
+    uint64_t left = vfs_copy_in_chunk(p, k);
+    if (left == 0)
+        memcpy(c->cbuf + off, chunk(), k);
+    return left;
+}
+
+uint64_t sock_ctl_out(uint64_t p, uint64_t k)
+{
+    struct sock_call *c = sock_call();
+    uint64_t off = ctl_off(c, p, k);
+    memcpy(chunk(), c->cbuf + off, k);
+    return vfs_copy_out_chunk(p, k);
+}
+
+/* sendmsg's control bytes, all in cbuf: the family's to parse. */
+uint64_t sys_sendmsg_ctl(uint64_t fd)
+{
+    struct sock_call *c = sock_call();
+    if (c->clen == 0)
+        return 0;
+    const struct sock_ops *ops;
+    uint64_t r;
+    struct file *f = sock_file(fd, &ops, &r);
+    if (f == NULL)
+        return r;
+    r = ops == c->ops && ops->send_ctl != NULL ? ops->send_ctl(f, c->cbuf, c->clen) : 0;
+    file_put(f);
+    return r;
+}
+
+uint64_t sys_sendmsg_end(uint64_t fd, uint64_t ret)
+{
+    if (ret == 0 && sock_call()->wrote == 0)
+        ret = send_empty(fd);
+    return call_end(ret);
+}
+
+/* recvmsg's first step: the msghdr read. */
+uint64_t sys_recvmsg_begin(uint64_t fd, uint64_t flags)
+{
+    struct msghdr64 h;
+    memcpy(&h, scratch(), sizeof h);
+    if (h.control == 0)
+        h.controllen = 0;
+    return call_begin(fd, flags, false, false, true, &h);
+}
+
+/* recvmsg after its bytes: the family builds the control message in
+ * cbuf, at most the caller's room; the msghdr's answer (no address,
+ * the control's length, the flags) goes to the scratch area for the
+ * dispatcher's copy. Answers the control bytes to copy out. */
+uint64_t sys_recvmsg_ctl(uint64_t fd)
+{
+    struct sock_call *c = sock_call();
+    struct msghdr64 *h = hdr(c);
+    uint64_t room = h->controllen < SOCK_CTL_MAX ? h->controllen : SOCK_CTL_MAX;
+    uint64_t n = 0, used = 0;
+    c->clen = 0;
+    const struct sock_ops *ops;
+    uint64_t err;
+    struct file *f = sock_file(fd, &ops, &err);
+    if (f != NULL) {
+        if (ops == c->ops && ops->recv_ctl != NULL) {
+            if (room != 0)
+                c->cbuf = kmalloc(room);
+            if (c->cbuf == NULL)
+                room = 0;
+            n = ops->recv_ctl(f, c->cbuf, room, &used);
+            if (n > room || used > room)
+                panic("sys_recvmsg_ctl: %lu bytes, %lu used, room %lu", n, used, room);
+        }
+        file_put(f);
+    }
+    c->clen = n;
+    struct msghdr64 out = *h;
+    out.namelen = 0;
+    out.controllen = used;
+    out.flags = (uint32_t)c->mflags;
+    memcpy(scratch(), &out, sizeof out);
+    return n;
+}
+
+uint64_t sys_recvmsg_end(uint64_t ret)
+{
+    return call_end(ret);
+}
+
+/* getsockopt, after the dispatcher copied the caller's length (an
+ * int) into the scratch area: the option's value in the area's first
+ * bytes, cut to that length, and the length kept after it for
+ * sys_getsockopt_len and sys_getsockopt_put. */
+uint64_t sys_getsockopt(uint64_t fd, uint64_t level, uint64_t opt)
+{
+    int32_t len;
+    memcpy(&len, scratch(), sizeof len);
+    const struct sock_ops *ops;
+    uint64_t r;
+    struct file *f = sock_file(fd, &ops, &r);
+    if (f == NULL)
+        return r;
+    uint8_t val[SOCK_OPT_MAX];
+    uint64_t have = 0;
+    memset(val, 0, sizeof val);
+    if (ops->getsockopt == NULL)
+        r = ERR(EOPNOTSUPP);
+    else if (len < 0)
+        r = ERR(EINVAL);
+    else
+        r = ops->getsockopt(f, (uint32_t)level, (uint32_t)opt, val, &have);
+    file_put(f);
+    if (IS_ERR(r))
+        return r;
+    if (have > SOCK_OPT_MAX)
+        panic("sys_getsockopt: a value of %lu bytes", have);
+    if ((uint64_t)len < have)
+        have = (uint64_t)len;
+    memcpy(scratch(), val, sizeof val);
+    memcpy(scratch() + SOCK_OPT_MAX, &have, sizeof have);
+    return 0;
+}
+
+/* The value's length, for its copy out, at most SOCK_OPT_MAX. */
+uint64_t sys_getsockopt_len(void)
+{
+    uint64_t have;
+    memcpy(&have, scratch() + SOCK_OPT_MAX, sizeof have);
+    return have <= SOCK_OPT_MAX ? have : 0;
+}
+
+/* That length as the int the caller's length word becomes. */
+void sys_getsockopt_put(void)
+{
+    uint64_t have;
+    memcpy(&have, scratch() + SOCK_OPT_MAX, sizeof have);
+    uint32_t l = (uint32_t)have;
+    memcpy(scratch(), &l, sizeof l);
+}
+
+/* setsockopt: has_val says the dispatcher copied an int into the
+ * scratch area (the program's length was at least four); without
+ * one the family sees a length of 0. */
+uint64_t sys_setsockopt(uint64_t fd, uint64_t level, uint64_t opt, uint64_t has_val)
+{
+    uint8_t val[4];
+    memcpy(val, scratch(), sizeof val);
+    const struct sock_ops *ops;
+    uint64_t r;
+    struct file *f = sock_file(fd, &ops, &r);
+    if (f == NULL)
+        return r;
+    r = ops->setsockopt != NULL ? ops->setsockopt(f, (uint32_t)level, (uint32_t)opt, val, has_val != 0 ? 4 : 0)
+                                : ERR(EOPNOTSUPP);
+    file_put(f);
+    return r;
+}

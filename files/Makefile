@@ -111,6 +111,7 @@ IGEN   := $(ROOT)/.lake/build/bin/ifs_gen
 PIGEN  := $(ROOT)/.lake/build/bin/pipe_gen
 EFGEN  := $(ROOT)/.lake/build/bin/eventfd_gen
 SKGEN  := $(ROOT)/.lake/build/bin/sock_gen
+FLGEN  := $(ROOT)/.lake/build/bin/flight_gen
 EPGEN  := $(ROOT)/.lake/build/bin/epoll_gen
 NDGEN  := $(ROOT)/.lake/build/bin/netdev_gen
 FUGEN  := $(ROOT)/.lake/build/bin/fuse_gen
@@ -164,7 +165,7 @@ PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.
 
 all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o tmpfs_dir.o tmpfs_pages.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
      opencall.o pipe2call.o resolve.o pollscan.o eventfd.o sock.o epoll.o netdev.o fuse.o fuse_opts.o \
-     fuse_reply.o fuse_node.o
+     fuse_reply.o fuse_node.o flight.o
 
 $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build rw_gen files.rw_ledger
@@ -277,6 +278,16 @@ ifs.c: $(IGEN)
 
 pipe.c: $(PIGEN)
 	$(PIGEN) > $@.tmp && mv $@.tmp $@
+
+# Descriptors in flight: the three operations on a cell of a local
+# socket's message, their invariant and step theorem (flight_inv.lean,
+# which flight_gen imports) -> flight.c; unix_glue.c, their caller,
+# is trusted.
+$(FLGEN): flight.lean flight_inv.lean flight_gen.lean $(MODEL) $(ROOT)/model/Cut.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Count.lean
+	cd $(ROOT) && $(LAKE) build flight_gen
+
+flight.c: $(FLGEN)
+	$(FLGEN) > $@.tmp && mv $@.tmp $@
 
 # The eventfd: its operations, its invariant and step theorem
 # (eventfd_inv.lean, which eventfd_gen imports) -> eventfd.c;
@@ -466,6 +477,7 @@ epoll.o: epoll.c epoll_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/scheduler/
 netdev.o: netdev.c netdev_prims.h $(ROOT)/devices/virtio/virtio_net.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
 fuse.o: fuse.c fuse_prims.h fuse.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
 sock.o: sock.c sock_prims.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
+flight.o: flight.c unix.h vfs.h
 fuse_reply.o: fuse_reply.c fuse_reply.h fuse_reply_prims.h vfs.h pack_prims.h
 fuse_node.o: fuse_node.c fuse_fs.h fuse.h fuse_reply.h vfs.h $(ROOT)/concurrency/adaptive.h $(ROOT)/syscall/syscall.h
 eventfd.o: eventfd.c eventfd_prims.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
@@ -531,6 +543,8 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "eventfd.c matches eventfd.lean"
 	$(SKGEN) | diff -u sock.c -
 	@echo "sock.c matches sock.lean"
+	$(FLGEN) | diff -u flight.c -
+	@echo "flight.c matches flight.lean"
 	$(EPGEN) | diff -u epoll.c -
 	@echo "epoll.c matches epoll.lean"
 	$(NDGEN) | diff -u netdev.c -
@@ -573,6 +587,8 @@ clean:
 	rm -f opencall.o opencall.c.tmp
 	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp mtabd.o mtabd.c.tmp tmpfs_dir.o tmpfs_dir.c.tmp tmpfs_pages.o tmpfs_pages.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
 	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp sock.o sock.c.tmp epoll.o epoll.c.tmp netdev.o netdev.c.tmp fuse.o fuse.c.tmp
+	rm -f flight.o flight.c.tmp
+	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp epoll.o epoll.c.tmp netdev.o netdev.c.tmp fuse.o fuse.c.tmp
 	rm -f fuse_reply.o fuse_reply.c.tmp fuse_node.o fuse_node.c.tmp
 	rm -f resolve.o resolve.c.tmp
 	rm -f pollscan.o pollscan.c.tmp

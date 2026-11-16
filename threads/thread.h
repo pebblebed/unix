@@ -157,6 +157,11 @@ struct thread {
     uint64_t stage_serial;               /* the call whose read holds a frame in the thread's stage
                                             (files/netdev_glue.c); the frame is that call's alone.
                                             The thread's own */
+    uint64_t sock_serial;                /* the call whose socket state lies in the thread's exec
+                                            buffer's pack (files/sockcall.c, sock_call): written
+                                            only there, after the state is zeroed; apart from
+                                            stage_serial, which a family's read uses for its own
+                                            stage in the same call. The thread's own */
 #if LOCKORDER_CHECK
     uint64_t lock_classes;               /* the adaptive classes it holds, bit enum adaptive_class,
                                             and the interrupt and exception entries it is inside

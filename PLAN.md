@@ -7284,6 +7284,70 @@ Trusted, to be read: files/unix_glue.c (the pair's making, the
 socket's file_ops, a message's bytes, the control message's
 decoding and encoding, the options) and files/sockcall.c (the calls'
 bodies), each with its line in arch/x86_64/INVARIANTS.md.
+n2f, cut 1 in, 2026-11-16. What is in: files/sock.h (2fd0892, pushed
+first and alone on the coordinator's ruling: struct sock_ops, what a
+family gives the family-neutral calls; sock_ops_of reads a field of
+the file's file_ops, no table, no lock); files/flight.lean ->
+flight.c with flight_inv.lean (62 instructions; `flight_count`,
+`freed_unnamed`, `cell_live`, `held_live`, `take_empties`,
+`park_fills`, `park_refused`, `flight_tso`; about 13 s);
+files/unix_glue.c and files/sockcall.c, trusted, with their lines in
+arch/x86_64/INVARIANTS.md; eight arms of syscall/dispatch.lean
+(socketpair, shutdown, sendto, recvfrom, sendmsg, recvmsg,
+getsockopt, setsockopt, after n2b's socket and connect and w2b's
+unlink and unlinkat: 1656 instructions from 1325, 114 sites from
+93, the invariant's clauses
+for each new site and loop, the copy tables of dispatch_copy.lean
+and ucopy_sites.lean, 100 rows and 9 chunk rows); user/t_unix.c
+in test/diff, 98 lines, each the
+reference kernel's. Changed from the design above, by what the judge
+showed: a stream's control record is queued before its bytes, not
+after (a reader the bytes woke ran before the record was there), the
+sender keeping a reference to the record across the write of the
+bytes and marking it dead, by one compare-and-swap against the
+receive that would take it, if the bytes do not go; EPIPE, SIGPIPE
+and a datagram socket's ECONNREFUSED and ENOTCONN are the glue's,
+from two shutdown bits a socket, each socket keeping a second
+reference to its peer's read ends so that pipe.c's own EPIPE (which
+signals, whatever MSG_NOSIGNAL says) is never reached; a record
+read's bytes pass through the thread's stage, as /dev/net0's, so
+UNIX_MSG_MAX is 2048; the call's state has a tag of its own in the
+thread (thread.sock_serial), since every family's read marks its
+stage with thread.stage_serial in the same call (n2b's does: with
+one tag a recv on its socket would have read a stale stage). Found
+on the way: syscall/regen_proof.py's
+`quiet` and InvCpu_quiet need maxRecDepth raised past 190 clauses
+(the script writes the option now; without it the module ran out
+of memory rather than saying so), and the closer's and inv_init's
+site lists are written by hand, not by the script. fstat's S_IFSOCK
+in files/calls.c is sock_ops_of now, for both families. files/calls.c's epoll_probe
+lets a registration ask for EPOLLRDHUP (e4's contract is unchanged).
+Trusted, not proved: unix_glue.c and sockcall.c whole (the ends'
+discipline, a record read at most once being the message's one
+free, the cells' callers, the answers), by the axiom lines' five
+statements and the judge. Differs from the reference kernel,
+written in syscall/ABI.md: a local socket as SCM_RIGHTS payload is
+ETOOMANYREFS; MSG_PEEK is EOPNOTSUPP; a direction's capacity is a
+pipe's (4096 bytes, or 512 messages of at most 2048 bytes); a
+write(2) of no bytes sends no empty datagram; SCM_CREDENTIALS is
+not delivered; no address is taken or written; a writer blocked
+for room is not woken by its peer's close but by the room that
+close makes. The gate, on the tree rebased onto n2b's landing (e9b18fd):
+make with no warning and 79 "matches" lines, the boot test PASS, the
+differential test 33 of 34 programs agreeing, t_unix's 98 lines
+among them (t_bigroexec failed as main's did then, the harness's
+image, since mended). Renumbered twice after that for arms landed
+ahead of it (n2b's, then w2b's), each time with the dispatcher's
+and the copy tables' proofs rebuilt clean, the roots checked, a
+NOCHECK make with no warning, the boot test PASS and the
+differential test PASS, the last on fb823ce with all 36 programs
+agreeing.
+Left: cut 2 (socket(AF_UNIX), bind, listen, accept,
+connect, getsockname, getpeername on abstract names, after n2b's
+socket arm; AF_UNIX is one line of its sock_families); the calls'
+link to flight.lean and to fdg.lean as one program; a proof of the
+glue's ends (a small table of two words under a lock: fd.lean's
+get_live in small); paths, with tmpfs.
 (m1, smaller model; cut 2026-11-16 on n1k2's finding; taken, 2026-11-16)
 m1 done, 2026-11-16 (8b021d0, and the commit after it for this
 paragraph; its gate on the tree it was done on: make with no

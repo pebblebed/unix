@@ -36,6 +36,7 @@
 #include "files/fuse.h"
 #include "files/netsock.h"
 #include "files/sock_glue.h"
+#include "files/sock.h"
 #include "devices/virtio/virtq.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
@@ -229,6 +230,8 @@ struct record_stage {
 };
 _Static_assert(sizeof(struct record_stage) <= sizeof ((struct exec_buf *)0)->pack,
                "the record stage fits the exec buffer's pack");
+_Static_assert(sizeof(struct record_stage) <= SOCK_CALL_OFF,
+               "the record stage ends before a socket call's state (files/unix.h)");
 _Static_assert(RECORD_PART == FRAME_SIZE, "a message's part is a frame");
 _Static_assert(NET_FRAME_MAX <= RECORD_SCRATCH, "a frame is gathered in the scratch stage, no frame taken");
 _Static_assert(16 * WRITEV_IOV_MAX <= SYS_WRITE_MAX, "writev's iovecs fit one chunk");

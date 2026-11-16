@@ -409,6 +409,9 @@ What builds what
                                 the proof-only epoll_wake_step,
                                 epoll_wake and epoll_keep, named
                                 in its lake build line),
+                                flight.lean (flight_gen, with
+                                flight_inv, its invariant, step
+                                theorem and x86-TSO form),
                                 fuse.lean (fuse_gen, with fuse_inv,
                                 its invariant, and fuse_step, the
                                 step theorem, whose windows
@@ -420,9 +423,10 @@ What builds what
                                 vncall.c,
                                 fdtab.c, cwdcall.c, fcntl.c,
                                 opencall.c, pipe2call.c, eventfd.c,
-                                epoll.c and fuse.c;
+                                flight.c, epoll.c and fuse.c;
                                 vfs.c, fd_alloc.c, eventfd_alloc.c,
                                 epoll_alloc.c, fuse_glue.c,
+                                unix_glue.c, sockcall.c,
                                 fscontext_alloc.c,
                                 initramfs.c, tmpfs.c, memdev.c,
                                 consdev.c and calls.c are trusted
@@ -866,6 +870,10 @@ their lines here say: "Slow step theorems", below):
     files/pipe2call            <3    (one triple, six ways out)
     files/eventfd_inv          ~25   (89 instructions, a macro a kind
                                        of step; cut_clauses)
+    files/flight_inv           ~13 on a cloud container (62
+                                       instructions; one lemma for
+                                       every step, the balance of a
+                                       count, and a macro a kind)
     files/epoll_inv            ~190 on a cloud container (233
                                        instructions since e4, 35
                                        clauses, one theorem: a window

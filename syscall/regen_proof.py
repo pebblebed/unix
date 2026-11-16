@@ -54,7 +54,11 @@ quiet = 'def quiet (p : Nat) : Bool :=\n' + ''.join(f'  !decide ({x}) && (\n' fo
 quiet += f'  !decide ({ants[-1]})' + ')' * (len(ants) - 1) + '\n'
 a = s.index('def quiet (p : Nat) : Bool :=')
 b = s.index('/-- At a quiet pc')
-s = s[:a] + quiet + '\n' + s[b:]
+# Past some 190 clauses `quiet` and the simp of InvCpu_quiet need the
+# recursion depth raised (without it the module ran out of memory
+# rather than saying so): the line before `def quiet` is kept as it
+# stands, the one before InvCpu_quiet's docstring is written here.
+s = s[:a] + quiet + '\nset_option maxRecDepth 100000 in\n' + s[b:]
 
 a = s.index('set_option maxRecDepth 100000 in\ndef text0 ')
 b = s.index('/-! ## The theorems -/')

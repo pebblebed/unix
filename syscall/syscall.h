@@ -95,6 +95,14 @@
 #define SYS_umount2         166
 #define SYS_unlink          87
 #define SYS_unlinkat        263
+#define SYS_sendto          44       /* the socket calls (files/sock.h, files/sockcall.c) */
+#define SYS_recvfrom        45
+#define SYS_sendmsg         46
+#define SYS_recvmsg         47
+#define SYS_shutdown        48
+#define SYS_socketpair      53
+#define SYS_setsockopt      54
+#define SYS_getsockopt      55
 
 /* mount(2)'s flags (files/mountcall.c): MS_MGC_VAL, the old magic in
  * the top 16 bits, is taken off; these are the ones that ask for
@@ -170,7 +178,7 @@
 #define EPOLLOUT     0x004
 #define EPOLLERR     0x008
 #define EPOLLHUP     0x010
-#define EPOLLRDHUP   0x2000               /* asked for and never reported: no file here half-closes */
+#define EPOLLRDHUP   0x2000               /* POLLRDHUP: a local socket whose peer wrote its last */
 #define EPOLLEXCLUSIVE (1u << 28)         /* refused: EINVAL */
 #define EPOLLWAKEUP  (1u << 29)           /* taken and ignored, as Linux does without the capability */
 #define EPOLLONESHOT (1u << 30)           /* refused: EINVAL */
@@ -214,6 +222,7 @@
 #define SIGFRAME_UC_LEN 304               /* the struct ucontext of a signal frame (rt_sigreturn) */
 #define FPSTATE_LEN   512                 /* the FXSAVE image a signal frame points to */
 #define CPUMASK_LEN   32                  /* a CPU mask: the reference kernel's cpumask_size(), NR_CPUS 256 */
+#define MSGHDR_LEN    56                  /* a struct msghdr (sendmsg, recvmsg) */
 #define RUSAGE_LEN    144                 /* a struct rusage: two timevals, fourteen longs (wait4, getrusage) */
 #define SCRATCH_LEN   512                 /* holds any of them */
 
@@ -389,10 +398,14 @@
 #define ENOPROTOOPT 92
 #define EPROTONOSUPPORT 93
 #define ESOCKTNOSUPPORT 94
+#define EOPNOTSUPP 95
 #define EAFNOSUPPORT 97
 #define ECONNRESET 104
+#define ENOBUFS 105
+#define EISCONN 106
 #define EINPROGRESS 115
 #define ENOTCONN 107                      /* a FUSE mount whose connection has ended (files/fuse.h) */
+#define ETOOMANYREFS 109                  /* a local socket as SCM_RIGHTS payload (syscall/ABI.md) */
 #define ETIMEDOUT 110
 /* Two results a primitive may return that never reach ring 3: the
  * call was interrupted by a signal and is restarted, or returns

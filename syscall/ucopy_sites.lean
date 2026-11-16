@@ -20,8 +20,10 @@ proves each asks only for copies inside the range its arguments name
 ## The table
 
 `rows` pairs a site of the dispatcher with the copy call of the body
-its primitive runs (a pc of ucopy.lean's program): eighty-three of
-the dispatcher's ninety-three sites. `chunkRows` has five more, the ranges
+its primitive runs (a pc of ucopy.lean's program): a hundred of the
+dispatcher's hundred and fourteen sites (sock_ctl_in and
+sock_ctl_out, files/sockcall.c, hand their chunk to the file layer's
+chunk copies unchanged). `chunkRows` has nine more, the ranges
 handed to the file layer, whose chunk loop (files/rw.lean) calls a
 chunk copy of ucopy.lean for each chunk, and `scanRows` two, the
 pollfds handed to poll's scan (files/pollscan.lean), which calls
@@ -200,7 +202,24 @@ def rows : List (Nat × Nat) := [
   (Dispatch.sitePathUmount, Ucopy.sitePath),
   (Dispatch.siteConnectIn, Ucopy.siteScratchIn),
   (Dispatch.sitePathUnlink, Ucopy.sitePath),
-  (Dispatch.sitePathUnlinkat, Ucopy.sitePath)
+  (Dispatch.sitePathUnlinkat, Ucopy.sitePath),
+  (Dispatch.siteSockpairOut, Ucopy.siteScratchOut),
+  (Dispatch.siteSendmsgIn, Ucopy.siteScratchIn),
+  (Dispatch.siteSendmsgCtl, Ucopy.siteChunkIn),    -- sock_ctl_in: vfs_copy_in_chunk
+  (Dispatch.siteSIovBase, Ucopy.siteWordIn),
+  (Dispatch.siteSIovLen, Ucopy.siteWordIn),
+  (Dispatch.siteSGIovBase, Ucopy.siteWordIn),
+  (Dispatch.siteSGIovLen, Ucopy.siteWordIn),
+  (Dispatch.siteSGatherIn, Ucopy.siteChunkIn),
+  (Dispatch.siteRecvmsgIn, Ucopy.siteScratchIn),
+  (Dispatch.siteMIovBase, Ucopy.siteWordIn),
+  (Dispatch.siteMIovLen, Ucopy.siteWordIn),
+  (Dispatch.siteRecvmsgCtl, Ucopy.siteChunkOut),   -- sock_ctl_out: vfs_copy_out_chunk
+  (Dispatch.siteRecvmsgOut, Ucopy.siteScratchOut),
+  (Dispatch.siteSockoptLenIn, Ucopy.siteScratchIn),
+  (Dispatch.siteSockoptOut, Ucopy.siteScratchOut),
+  (Dispatch.siteSockoptLenOut, Ucopy.siteScratchOut),
+  (Dispatch.siteSetsockoptIn, Ucopy.siteScratchIn)
 ]
 
 /-- The sites whose range goes to the file layer, with the chunk
@@ -210,7 +229,11 @@ def chunkRows : List (Nat × Nat) := [
   (Dispatch.siteWritevBuf, Ucopy.siteChunkIn),
   (Dispatch.siteRead, Ucopy.siteChunkOut),
   (Dispatch.siteReadvBuf, Ucopy.siteChunkOut),
-  (Dispatch.siteGetdents, Ucopy.siteChunkOut)
+  (Dispatch.siteGetdents, Ucopy.siteChunkOut),
+  (Dispatch.siteSendtoBuf, Ucopy.siteChunkIn),
+  (Dispatch.siteSendmsgBuf, Ucopy.siteChunkIn),
+  (Dispatch.siteRecvfromBuf, Ucopy.siteChunkOut),
+  (Dispatch.siteRecvmsgBuf, Ucopy.siteChunkOut)
 ]
 
 /-- The sites whose range goes to poll's scan, with the scratch copy
@@ -237,7 +260,7 @@ theorem rows_cover :
     all.length = pcs.length := by
   decide
 
-theorem rows_count : rows.length = 83 ∧ chunkRows.length = 5 ∧ scanRows.length = 2 ∧
+theorem rows_count : rows.length = 100 ∧ chunkRows.length = 9 ∧ scanRows.length = 2 ∧
     outside.length = 3 := by decide
 
 def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
@@ -378,7 +401,28 @@ theorem site_calls :
   (1274, "left = vfs_path_in(p)"),
   (1291, "left = copy_in_scratch(p, SOCKADDR_IN_LEN)"),
   (1303, "left = vfs_path_in(p)"),
-  (1314, "left = vfs_path_in(p)")
+  (1314, "left = vfs_path_in(p)"),
+  (1327, "left = copy_out_scratch(q, 8)"),
+  (1344, "ret = sys_write(a0, p, n)"),
+  (1356, "ret = sys_read(a0, p, n)"),
+  (1365, "left = copy_in_scratch(p, MSGHDR_LEN)"),
+  (1382, "left = sock_ctl_in(p + i, k)"),
+  (1412, "left = copy_in_word(v + 16 * j, &w)"),
+  (1419, "left = copy_in_word(v + 16 * j + 8, &w)"),
+  (1427, "ret = sys_write(a0, p, n)"),
+  (1455, "left = copy_in_word(v + 16 * j, &w)"),
+  (1462, "left = copy_in_word(v + 16 * j + 8, &w)"),
+  (1478, "left = vfs_copy_in_chunk(p + i, k)"),
+  (1512, "left = copy_in_scratch(p, MSGHDR_LEN)"),
+  (1526, "left = copy_in_word(v + 16 * j, &w)"),
+  (1533, "left = copy_in_word(v + 16 * j + 8, &w)"),
+  (1541, "ret = sys_read(a0, p, n)"),
+  (1575, "left = sock_ctl_out(p + i, k)"),
+  (1595, "left = copy_out_scratch(q, MSGHDR_LEN)"),
+  (1612, "left = copy_in_scratch(p, 4)"),
+  (1623, "left = copy_out_scratch(p, n)"),
+  (1629, "left = copy_out_scratch(q, 4)"),
+  (1645, "left = copy_in_scratch(p, 4)")
 ] := by
   decide +kernel
 
@@ -678,7 +722,8 @@ and `got`. The copy asked for is inside the dispatcher's range, at
 most the chunk buffer, and safe on the machine. -/
 theorem chunk_copy_out (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (init n) s) (c : Fin n)
     (hpc : (s.cpu c).pc = Dispatch.siteRead ∨ (s.cpu c).pc = Dispatch.siteReadvBuf ∨
-           (s.cpu c).pc = Dispatch.siteGetdents)
+           (s.cpu c).pc = Dispatch.siteGetdents ∨ (s.cpu c).pc = Dispatch.siteRecvfromBuf ∨
+           (s.cpu c).pc = Dispatch.siteRecvmsgBuf)
     (n₁ : Nat) {q : Sys n₁} (hq : Reach Files.RW.prog (init n₁) q) (c₁ : Fin n₁)
     (hs : (q.cpu c₁).pc = Files.RW.siteCopyOut)
     (hn : (q.cpu c₁).l "n" = (s.cpu c).l "n")
@@ -692,11 +737,7 @@ theorem chunk_copy_out (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (i
     SafeOut ((s.cpu c).l "p") ((s.cpu c).l "p" + (s.cpu c).l "n")
       ((r.cpu c').l "u") ((r.cpu c').l "len") := by
   obtain ⟨g1, g2, g3⟩ := DispatchCopy.read_chunks_stay n h c hpc n₁ hq c₁ hs hn
-  have hr0 := DispatchCopy.file_range (sites_checked n h c) (by
-    rcases hpc with h | h | h
-    · exact Or.inl h
-    · exact Or.inr (Or.inl h)
-    · exact Or.inr (Or.inr (Or.inl h)))
+  have hr0 := DispatchCopy.file_range (sites_checked n h c) (by rcases hpc with h | h | h | h | h <;> simp [h])
   obtain ⟨w1, w2, w3⟩ := Ucopy.copies_within n' hr c' chunk_out_site hpc'
   simp only at w1 w2 w3
   have hin : (s.cpu c).l "p" ≤ (r.cpu c').l "u" ∧
@@ -708,7 +749,8 @@ theorem chunk_copy_out (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (i
 
 /-- write and writev, likewise, with the loop's copy in and `k`. -/
 theorem chunk_copy_in (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (init n) s) (c : Fin n)
-    (hpc : (s.cpu c).pc = Dispatch.siteWrite ∨ (s.cpu c).pc = Dispatch.siteWritevBuf)
+    (hpc : (s.cpu c).pc = Dispatch.siteWrite ∨ (s.cpu c).pc = Dispatch.siteWritevBuf ∨
+           (s.cpu c).pc = Dispatch.siteSendtoBuf ∨ (s.cpu c).pc = Dispatch.siteSendmsgBuf)
     (n₁ : Nat) {q : Sys n₁} (hq : Reach Files.RW.prog (init n₁) q) (c₁ : Fin n₁)
     (hs : (q.cpu c₁).pc = Files.RW.siteCopyIn)
     (hn : (q.cpu c₁).l "n" = (s.cpu c).l "n")
@@ -722,10 +764,7 @@ theorem chunk_copy_in (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (in
     SafeIn ((s.cpu c).l "p") ((s.cpu c).l "p" + (s.cpu c).l "n")
       ((r.cpu c').l "u") ((r.cpu c').l "len") := by
   obtain ⟨g1, g2, g3⟩ := DispatchCopy.write_chunks_stay n h c hpc n₁ hq c₁ hs hn
-  have hr0 := DispatchCopy.file_range (sites_checked n h c) (by
-    rcases hpc with h | h
-    · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr h))))
+  have hr0 := DispatchCopy.file_range (sites_checked n h c) (by rcases hpc with h | h | h | h <;> simp [h])
   obtain ⟨w1, w2, w3⟩ := Ucopy.copies_within n' hr c' chunk_in_site hpc'
   simp only at w1 w2 w3
   have hin : (s.cpu c).l "p" ≤ (r.cpu c').l "u" ∧

@@ -80,6 +80,52 @@ uint64_t sys_umount2(uint64_t flags);
  * rmdir is: PLAN.md, w2d). */
 uint64_t sys_unlink(void);
 uint64_t sys_unlinkat(uint64_t dirfd, uint64_t flags);
+
+
+/* The socket calls (files/sockcall.c, trusted, over files/sock.h's
+ * family operations; socketpair's first half is files/unix_glue.c's).
+ * sys_socketpair: a pair made and two descriptors reserved, the two
+ * numbers kept in the scratch area as sys_pipe2 keeps them, so the
+ * dispatcher's copy is followed by sys_pipe2_commit or
+ * sys_pipe2_abort; an error, and nothing made. sys_send_begin,
+ * sys_recv_begin, sys_sendmsg_begin and sys_recvmsg_begin: 0 with the
+ * call's state begun, or an error with none (the msghdr is read from
+ * the scratch area); after a 0 the matching _end runs on every path
+ * and answers the call's result. sock_ctl_len and sock_ctl_ptr: the
+ * control range the msghdr named, as numbers; the dispatcher checks
+ * the range. sock_ctl_in and sock_ctl_out: k <= SYS_WRITE_MAX bytes
+ * at p, which the dispatcher checked inside that range, through
+ * vfs_copy_in_chunk and vfs_copy_out_chunk and the thread's chunk
+ * buffer; the count not copied. sock_iov and sock_iovlen: the vector
+ * the msghdr named, checked by the dispatcher as writev's.
+ * sys_recvmsg_ctl: the control bytes to copy out, at most what the
+ * msghdr gave room for; the msghdr's answer in the scratch area.
+ * sys_getsockopt: the value in the scratch area; sys_getsockopt_len
+ * its length, at most SOCK_OPT_MAX; sys_getsockopt_put that length
+ * into the scratch area's first four bytes. None dereferences a user
+ * pointer but through those copies. */
+uint64_t sys_socketpair(uint64_t domain, uint64_t type, uint64_t protocol);
+uint64_t sys_shutdown(uint64_t fd, uint64_t how);
+uint64_t sys_send_begin(uint64_t fd, uint64_t flags, uint64_t addr, uint64_t alen);
+uint64_t sys_send_end(uint64_t fd, uint64_t n, uint64_t ret);
+uint64_t sys_recv_begin(uint64_t fd, uint64_t flags);
+uint64_t sys_recv_end(uint64_t ret);
+uint64_t sys_sendmsg_begin(uint64_t fd, uint64_t flags);
+uint64_t sys_sendmsg_ctl(uint64_t fd);
+uint64_t sys_sendmsg_end(uint64_t fd, uint64_t ret);
+uint64_t sys_recvmsg_begin(uint64_t fd, uint64_t flags);
+uint64_t sys_recvmsg_ctl(uint64_t fd);
+uint64_t sys_recvmsg_end(uint64_t ret);
+uint64_t sock_iov(void);
+uint64_t sock_iovlen(void);
+uint64_t sock_ctl_ptr(void);
+uint64_t sock_ctl_len(void);
+uint64_t sock_ctl_in(uint64_t p, uint64_t k);
+uint64_t sock_ctl_out(uint64_t p, uint64_t k);
+uint64_t sys_getsockopt(uint64_t fd, uint64_t level, uint64_t opt);
+uint64_t sys_getsockopt_len(void);
+void sys_getsockopt_put(void);
+uint64_t sys_setsockopt(uint64_t fd, uint64_t level, uint64_t opt, uint64_t has_val);
 /* Descriptors alone. */
 uint64_t sys_close(uint64_t fd);
 uint64_t sys_lseek(uint64_t fd, uint64_t off, uint64_t whence);

@@ -1704,6 +1704,21 @@ Map of the source tree:
                          lost wakeup and its x86-TSO form; emitted
                          as eventfd.c; eventfd_alloc.c (trusted)
                          makes it and is eventfd2; eventfd_sim.py
+      flight.lean        descriptors in flight: a cell of a local
+                         socket's message, parked, taken and
+                         dropped by one atomic step each;
+                         flight_inv.lean proves a cell a counted
+                         holder of its file (the count is the
+                         references elsewhere, the cells and the
+                         CPUs'; nothing in flight at zero), under
+                         x86-TSO too; emitted as flight.c
+      sock.h             what a socket's family gives the
+                         family-neutral socket calls (sock_ops),
+                         whose bodies are sockcall.c (trusted)
+      unix_glue.c        local sockets, AF_UNIX (trusted): a
+                         socketpair over two pipes of pipe.c each
+                         way, messages as records, SCM_RIGHTS in
+                         flight.c's cells; unix.h its bounds
       epoll.lean         the epoll: an interest list of slots under
                          a lock, a scan that asks the descriptor
                          table again, edges by a file's generation;

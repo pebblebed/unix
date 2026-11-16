@@ -58,7 +58,9 @@
  * call, so a plain read(2) or write(2) on a socket sees no flags.
  * It lies in the thread's exec buffer's pack past the record stage
  * (files/netdev_glue.c), trusted only once this call has emptied it
- * (files/sockcall.c, sock_call). */
+ * (files/sockcall.c, sock_call, under thread.sock_serial; a family's
+ * read keeps its own stage at the pack's start under
+ * thread.stage_serial, which sock_call does not touch). */
 struct sock_ops;
 struct sock_call {
     uint64_t flags;                     /* the call's MSG_* as given */
@@ -90,15 +92,20 @@ struct sock_call *sock_call(void);
 
 struct sock_ops {
     /* shutdown(2), how already checked to be 0 (SHUT_RD), 1 or 2.
-     * Does not block. 0, or ENOTCONN and the like. NULL: EOPNOTSUPP. */
+     * Takes no lock across a sleep; a family that must ask a daemon
+     * may sleep in its own named wait for the answer. 0, or ENOTCONN
+     * and the like. NULL: EOPNOTSUPP. */
     uint64_t (*shutdown)(struct file *f, uint64_t how);
 
     /* getsockopt(2): the option's value into val (SOCK_OPT_MAX bytes,
      * zeroed), *len its length; the caller cuts it to the length the
      * program gave and writes that back, as the reference kernel
      * does for an int. Does not block (a family that must ask a
-     * daemon may sleep in its own named wait). EOPNOTSUPP for a
-     * level it does not serve, ENOPROTOOPT for an option. NULL:
+     * daemon may sleep in its own named wait). The errors are the
+     * family's, as the reference kernel answers for it: a local
+     * socket EOPNOTSUPP for a level other than SOL_SOCKET and
+     * ENOPROTOOPT for an option it does not have (measured,
+     * user/t_unix.c); a TCP socket ENOPROTOOPT for either. NULL:
      * EOPNOTSUPP. */
     uint64_t (*getsockopt)(struct file *f, uint64_t level, uint64_t opt, uint8_t *val, uint64_t *len);
 

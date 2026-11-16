@@ -2215,6 +2215,96 @@ Implementations:
     hypothesis epoll_wake.lean makes of a file, with the daemon as
     the source of the change. What is not said anywhere: that the
     daemon notifies.
+  local socket, AF_UNIX (unix_glue.c, trusted, over pipe.c and
+    flight.c, both emitted; sockcall.c, trusted, the calls' bodies
+    over sock.h's family operations; PLAN.md, n2f; doc/
+    sock-survey.md): a pair made by socketpair(2), two open files
+    of one type. Each direction is a pipe of pipe.c's program,
+    unchanged, reached through end files pipe_create made: a
+    stream's bytes are a pipe's bytes; a datagram, a seqpacket
+    record and a stream's control record are eight bytes in a pipe,
+    the address of a message its sender made and its reader frees
+    (a write of eight goes in whole and every read asks for eight,
+    so the ring holds whole records). So the ring's bound, the
+    order of bytes and of messages and each being read once, a
+    reader's and a writer's sleep and wakeup, and end of file at
+    the last write end's release are pipe.lean's theorems of that
+    text (pipe_bytes, pipe_wakeup, pipe_safe, pipe_bound,
+    pipe_tso), relied on here with the pipe's own contract: the
+    caller holds an end. That contract is kept by holding end
+    *files* (arch/x86_64/INVARIANTS.md, "files/unix_glue.c", (a)):
+    shutdown takes a write end's word away under the socket file's
+    position lock and puts the file, so the end is released, and
+    the peer's readers see end of file, when the last writer inside
+    it has left. A socket keeps a second reference to its peer's
+    read ends, so pipe.c's "no reader" is never reached and EPIPE,
+    SIGPIPE, MSG_NOSIGNAL, ECONNREFUSED and ENOTCONN are the
+    glue's, from two shutdown bits a socket; a datagram socket
+    keeps one to its peer's write end too, and never reads end of
+    file.
+    A descriptor in flight. A message's passed files (SCM_RIGHTS)
+    are held by cells, a word each, moved only by flight.c's three
+    operations: flight_park, a compare-and-swap of an empty cell
+    for the file; flight_take, an exchange for empty; flight_drop,
+    a take and a file_put. Proved (flight_inv.lean, of every state
+    flight.lean's program reaches, any number of CPUs, each making
+    files, taking and giving references kept elsewhere, parking,
+    taking, dropping and putting in any order; under x86-TSO as
+    under SC, the program having no plain store, `flight_tso`):
+    `flight_count`, a file's count is the references kept
+    elsewhere, plus the cells naming it, plus the references the
+    CPUs hold; `freed_unnamed`, at count zero none of the three is
+    left, so vnode.c's free at zero is of a file with nothing in
+    flight; `cell_live` and `held_live`, a file a cell names or a
+    CPU holds has a count of at least one; `take_empties`,
+    `park_fills`, `park_refused`, a take leaves the cell empty and
+    hands over what it held, a park into an empty cell fills it and
+    answers 0, a park into a taken cell changes nothing. So "in a
+    queued message" is one more counted holder beside fd.lean's
+    slots and CPUs, and a reference parked is taken once. Not
+    proved: one program with fdg.lean's instructions and these (the
+    two meet at file_get and file_put; here the descriptors' share
+    is the number `ext`, as vnode.lean has it); that the glue calls
+    them as the model's CPUs do (the axiom line's (c)); the model
+    of file_put is its decrement, as fd.lean's.
+    No socket travels in a socket: sendmsg refuses a descriptor
+    that is a local socket (ETOOMANYREFS). No other kind of open
+    file here holds a reference to a file (an epoll keeps
+    descriptors and serials), so no message keeps a socket alive,
+    a pair is released by its descriptors alone, and its release
+    frees its messages: there is no cycle of sockets in flight to
+    collect, where the reference kernel has a collector. What is
+    sent to a socket and never received is freed, its files put, at
+    that socket's release, which reads its pipes dry before it lets
+    its ends go; a record a sender queues after that drain is freed
+    when its pipe is (pipe_free's walk), at the sender's release at
+    the latest.
+    A stream's files arrive with the first byte sent with them: a
+    control record carries the offset of that byte in its
+    direction's stream and how many bytes were sent with it, each
+    socket counts the bytes it sent and received by atomic adds,
+    and a read is cut at the end of those bytes and takes the
+    records whose first byte it read. Exact for callers one at a
+    time; a record another reader parked meanwhile is delivered
+    early, none is lost.
+    Bounds: a stream direction PIPE_SIZE bytes and UNIX_QUEUE_MAX
+    (PIPE_SIZE / 8) control records; a datagram or seqpacket
+    direction UNIX_QUEUE_MAX messages of at most UNIX_MSG_MAX
+    bytes; a message at most SCM_MAX_FD files; a sender at the
+    bound sleeps in pipe_write or answers EAGAIN. A record read's
+    bytes pass through the reading thread's stage (the exec
+    buffer's pack) as the frame device's.
+    Readiness: poll is the two pipes' poll answers and the
+    shutdown bits (POLLIN, POLLOUT, POLLRDHUP, POLLHUP, POLLERR as
+    the reference kernel reports them for a pair); gen is the sum
+    of the pipes' two wait words on this socket's side, which
+    pipe_wake counts up before it notifies poll, and the socket's
+    own count of its shutdowns and closes, counted up before their
+    poll_notify: what epoll_wake.lean asks of a file's gen.
+    Relied on: fdg.lean's count for the socket's own file and for
+    the end files (a file is released when its last reference
+    goes); pipe2call.lean's two second halves for socketpair's
+    descriptors.
   epoll (epoll.c, emitted from epoll.lean; epoll_alloc.c, trusted,
     makes it with its open file, frees it at the file's release and
     is sys_epoll_create1; calls.c, trusted, has sys_epoll_ctl's and
@@ -2546,6 +2636,25 @@ steps beyond the scan's FUSE_NODES_MAX rounds; the link of this
 program's `vcnt` and `ext` to vnode.lean's own count (the two are
 the same word, struct vnode's refs, and each module's theorem is
 of its own program: files/vcount.lean's kind of join is not made).
+
+
+sock_ops
+--------
+
+The contract is files/sock.h's: what a socket's family gives the
+family-neutral calls (sockcall.c). A socket is an open file whose
+file_ops names its family's sock_ops; the bytes of a call go through
+file_ops' read and write by the dispatcher's own read and write
+statements, and the family sees the call's flags, control message
+and options through these operations, each called with a reference
+to the file held and no lock of the layer, none blocking but
+send_empty (as the family's write does).
+
+Implementations:
+
+  local sockets (unix_glue.c, unix_sock_ops): shutdown, the options
+    as measured, SCM_RIGHTS in send_ctl and recv_ctl, the empty
+    datagram, and call_end freeing a message the call still holds.
 
 
 Devices

@@ -16,7 +16,10 @@
  * code loops back to the test whatever else it returns.
  * pipe_sigpipe() sends SIGPIPE to the caller's group and touches no
  * word of a pipe. pipe_free(p) (pipe_alloc.c) frees the ring's frame
- * and the record: the model's exchange of `plive` to 0. */
+ * and the record: the model's exchange of `plive` to 0. A pipe with a
+ * drain has it called first, on the pipe as its last closer left it:
+ * no other CPU reaches the pipe then (files/pipe_safe.lean), so the
+ * drain reads head, len and the ring with no lock. */
 #pragma once
 #include <stdint.h>
 #include "concurrency/adaptive.h"
@@ -42,6 +45,9 @@ struct pipe {
     uint64_t readers, writers;      /* open ends */
     uint64_t pins;                  /* closers between their count's decrement and their wake */
     uint64_t rseq, wseq;            /* the channels' sequence words */
+    void (*drain)(struct pipe *);   /* NULL, or what pipe_free calls first: a local socket's record
+                                       pipe frees the messages its ring still names (files/unix_glue.c).
+                                       Written once, by the pipe's maker, before anyone else has it */
 };
 
 static inline struct wchan pipe_rchan(struct pipe *p) { return (struct wchan){ (uint64_t)p, 1 }; }

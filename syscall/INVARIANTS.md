@@ -131,7 +131,23 @@ i` with `i < nfds`); and the time left written back where the
 timeout was read, its address checked again at the write; and
 set_tid_address, whose pointer is not followed now but kept for the
 write at exit, so the primitive receives NULL or a
-checked word. The invariant carries a checked pointer across
+checked word; and the socket calls' (files/sockcall.c, 2026-11-16):
+socketpair's two descriptors out (eight bytes, pipe2's shape);
+sendto's and recvfrom's ranges, checked whole and handed to the file
+layer as write's and read's; sendmsg's and recvmsg's msghdr
+(MSGHDR_LEN) through the scratch area, the iovecs the msghdr names
+read and checked as writev's and readv's at sites of their own (the
+vector's address and count are a primitive's answers, checked here
+like any pointer: read from user memory and then followed), a record
+socket's gathered as a record file's; the control bytes, `n` at `p`,
+both a primitive's answers, the range checked whole and moved in
+chunks of at most SYS_WRITE_MAX at `p + i`, in for sendmsg and out
+for recvmsg, with the chunk loop's bookkeeping as getrandom's;
+recvmsg's msghdr back out, its address checked again; getsockopt's
+length in and out (four bytes) and its value out, `n <=
+SOCK_OPT_MAX` from the primitive's answer, the range checked
+straight before the copy; setsockopt's value in (four bytes). The
+invariant carries a checked pointer across
 the block that uses it by pc range, since the pointers are not
 written there, and inside a chunk loop carries `i <= n` and, once
 the chunk is cut, `i + k <= n` and `k <= SYS_WRITE_MAX`. `calls_eq`
@@ -181,7 +197,7 @@ proofs (`prim_copy_in`, `prim_copy_out`, `chunk_copy_in`,
 `chunk_copy_out`, `scan_copy_in`, `scan_copy_out`): a site of the
 dispatcher, its body at its copy call with the site's arguments, and
 the copy run on the machine of arch/x86_64/hal/uaccess.lean;
-ninety of the ninety-three sites
+a hundred and eleven of the hundred and fourteen sites
 (`rows_cover`), the other three being the futex word and the two
 kept pointers. A copy out goes on through the HAL's wrapper
 (`wrap_copy_out`): between one and UACCESS_COW_TRIES + 1 raw copies,
@@ -193,6 +209,9 @@ line or two of trusted C that hands a checked pointer on unchanged
 (inspection, as it was, of much less): the dispatcher's call text
 to the body's arguments, directly for fifty-three sites and through
 vfs_path_in (files/calls.c, to exec_path: thirteen sites),
+sock_ctl_in and sock_ctl_out (files/sockcall.c, to
+vfs_copy_in_chunk and vfs_copy_out_chunk with the chunk the
+dispatcher cut: two sites),
 mount_type_in and mount_data_in (files/mountcall.c, to copy_in_str
 with EXEC_STR_MAX and the chunk buffer, SCRATCH_LEN and the scratch
 area: two sites), pack_str
