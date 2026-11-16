@@ -6441,7 +6441,9 @@ and are all freed at its exit; before m3 a process also kept every
 table its lookups had made.
 (m4, smaller model; cut 2026-11-16 on m3's finding; taken, 2026-11-16)
 m4 done, 2026-11-16 (4a719d5, and the commit after it for this
-paragraph; its gate below). A user program that
+paragraph; its gate on the tree it was done on: make with no warning
+and 73 "matches" lines, the boot test PASS three times, the new case
+in each, the differential test PASS, 26 programs). A user program that
 holds every frame no longer panics the kernel: the boot exercise's
 busy threads skip a round they cannot have, and clone takes its
 thread's start block before it makes anything. No Lean touched,
