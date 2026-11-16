@@ -24,3 +24,10 @@ the program fixes, never a duration, an address or an order the
 scheduler picks, so both kernels print the same lines. `make` builds
 them static with cgo off by the pinned toolchain (user/Makefile;
 HACKING.md, "Go programs").
+
+A regression test is shown to bite by a manual check kept out of
+the gate. The boot test's first case boots build/widen/kernel.bin,
+the switch's window widened (PLAN.md, v7d), with t_evict as init;
+`make widen-bites` (WIDEN_RUNS=10 by default) runs that case alone
+on build/widen-unmasked/kernel.bin, the same with v7b's mask off,
+and passes only if the case failed in nine runs of ten or more.

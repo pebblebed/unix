@@ -166,7 +166,7 @@ LOCKORDER_GLOBAL := vm/kstack.o
 endif
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin build/initramfs.cpio guarantees
+all: lean build/kernel.bin build/widen/kernel.bin build/initramfs.cpio guarantees
 
 $(LOCKORDER_STAMP):
 	@mkdir -p build
@@ -242,6 +242,42 @@ endif
 	$(call lockorder_boot,4)
 	$(call lockorder_boot,5)
 	$(call lockorder_boot,6)
+
+# The switch's window widened (PLAN.md, v7d; hal/mmu.c,
+# SPACE_SWITCH_WIDEN): a test-only kernel, the shipped one's objects
+# but hal/mmu.c compiled again with the flag, booted by the boot
+# test's t_evict case. With SPACE_SWITCH_UNMASKED too, the switch as
+# before v7b's mend: `make widen-bites` runs that case on it
+# WIDEN_RUNS times and counts the failures and each panic's kind
+# (test/README.md); not in the gate. Neither kernel is shipped.
+WIDEN_KERNELS := widen widen-unmasked
+WIDEN_FLAGS_widen := -DSPACE_SWITCH_WIDEN
+WIDEN_FLAGS_widen-unmasked := -DSPACE_SWITCH_WIDEN -DSPACE_SWITCH_UNMASKED
+WIDEN_BASE := $(filter-out arch/$(ARCH)/hal/mmu.o,$(LINK_OBJS))
+
+$(foreach k,$(WIDEN_KERNELS),build/$(k)/mmu.o): build/%/mmu.o: arch/$(ARCH)/hal/mmu.c $(LOCKORDER_STAMP)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(WIDEN_FLAGS_$*) -MMD -MP -c $< -o $@
+
+$(foreach k,$(WIDEN_KERNELS),build/$(k)/kernel.elf): build/%/kernel.elf: $(WIDEN_BASE) build/%/mmu.o $(LDSCRIPT)
+	$(LD) -T $(LDSCRIPT) -z max-page-size=0x1000 --build-id=none $(LOCKORDER_LDFLAGS) -o $@ \
+	  $(patsubst arch/$(ARCH)/hal/mmu.o,build/$*/mmu.o,$(LINK_OBJS))
+
+$(foreach k,$(WIDEN_KERNELS),build/$(k)/kernel.bin): %.bin: %.elf
+	$(OBJCOPY) -O binary $< $@
+
+WIDEN_RUNS ?= 10
+widen-bites: build/kernel.bin build/widen-unmasked/kernel.bin build/initramfs.cpio
+	@log=build/widen-unmasked/runs.log; : > $$log; n=0; f=0; d=0; l=0; \
+	while [ $$n -lt $(WIDEN_RUNS) ]; do n=$$((n + 1)); \
+	  EVICT_ONLY=1 WIDEN_KERNEL=build/widen-unmasked/kernel.bin \
+	    test/boot/run.sh build/kernel.bin > $$log.run 2>&1 || f=$$((f + 1)); \
+	  grep -q 'panic: space_destroy: a cpu has root' $$log.run && d=$$((d + 1)); \
+	  grep -q 'panic: space_switch: cpu' $$log.run && l=$$((l + 1)); \
+	  cat $$log.run >> $$log; done; \
+	echo "widen-bites: the case failed in $$f of $(WIDEN_RUNS) runs; the destroy's" \
+	  "check panicked in $$d, the leave of a left space in $$l (logs: $$log)"; \
+	[ $$((10 * f)) -ge $$((9 * $(WIDEN_RUNS))) ]
 
 # Generated C (and the user-access sites' assembly): prove, emit, and
 # check before compiling.
@@ -370,7 +406,8 @@ build/initramfs.cpio: user/initramfs.manifest tools/mkinitrd.py $(USER_PROGS) us
 	python3 -I tools/mkinitrd.py user/initramfs.manifest $@
 
 # Header dependencies, so a changed header rebuilds its users.
--include $(OBJS:.o=.d) $(foreach n,$(LOCKORDER_SELFTESTS),concurrency/lockorder_selftest$(n).d)
+-include $(OBJS:.o=.d) $(foreach n,$(LOCKORDER_SELFTESTS),concurrency/lockorder_selftest$(n).d) \
+  $(foreach k,$(WIDEN_KERNELS),build/$(k)/mmu.d)
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -404,4 +441,4 @@ clean:
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean lockorder-selftest guarantees lean user-progs $(GEN_DIRS) FORCE
+.PHONY: all run run-gui test disasm clean lockorder-selftest widen-bites guarantees lean user-progs $(GEN_DIRS) FORCE

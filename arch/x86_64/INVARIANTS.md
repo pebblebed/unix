@@ -1038,6 +1038,16 @@ establishes is taken as an axiom by everything that runs after it.
     under no lock; its caller (vm/space.c's fork) reads each entry
     again under the space's lock before acting on it, and the tables
     themselves are freed only by the destroy.
+  hal/mmu.c, SPACE_SWITCH_WIDEN and SPACE_SWITCH_UNMASKED: both
+    off in the shipped kernel (build/kernel.bin is compiled without
+    them; the root Makefile passes them only to build/widen/ and
+    build/widen-unmasked/, test-only kernels never shipped). With
+    WIDEN, space_switch spins after the root load, counts and prints
+    a switch that met an eviction there, and panics where its leave
+    would write a space it was already made to leave; with UNMASKED
+    too, the body is not masked, the switch as before v7b's mend. For
+    the boot test's t_evict case, which must pass on the first and
+    fail on the second (PLAN.md, v7d). Nothing proved relies on them.
   vm/space.c: a space's root is a frame (owner FRAME_OWNER_PT) made a
     root by mmu_root_init, so its kernel half is the kernel's and its
     user half empty: tlb.lean's `create` and the `map` of the half's

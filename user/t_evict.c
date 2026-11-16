@@ -30,7 +30,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define ROUNDS 100
+/* 300: the boot test's widened case counts the evictions that met
+ * the window and wants one at least (PLAN.md, v7d). */
+#define ROUNDS 300
 #define KIDS 3
 
 static volatile int ran;

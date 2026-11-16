@@ -151,6 +151,34 @@ dump() {
 
 status=0
 
+# v7b's panic kept out (PLAN.md, v7d): the test-only kernel beside
+# this one (build/widen/: hal/mmu.c's SPACE_SWITCH_WIDEN, the
+# switch's window widened) with user/t_evict.c as init. Each switch
+# that met an eviction in the window prints its count; fewer than
+# evict_floor means the run did not reach the window, and fails
+# (one, what the panic needs; 3 to 22 in twenty runs: PLAN.md, v7d).
+# The wait ends at "t: done" or a panic.
+# WIDEN_KERNEL= boots another (`make widen-bites`: the mask off,
+# where this case must fail); EVICT_ONLY=1 runs this case alone.
+widen=${WIDEN_KERNEL:-$(dirname "$kernel")/widen/kernel.bin}
+evict_floor=1
+echo "case: init=/bin/t_evict on the widened switch"
+fail=0
+kernel_shipped=$kernel; kernel=$(cd "$(dirname "$widen")" && pwd)/$(basename "$widen")
+settle_max=100; deadline=110
+boot "init=/bin/t_evict" "^t: done\|panic:" || fail=1
+settle_max=12; deadline=20; kernel=$kernel_shipped
+met=$(grep -o 'widen: eviction [0-9]* met' "$serial" | awk '{print $3}' | sort -n | tail -1)
+echo "  serial: ${met:-0} evictions met the window (at least $evict_floor wanted)"
+expect serial "made every child" grep -q "^t: evict made 900 of 900$" "$serial"
+expect serial "answered and reaped every child" grep -q "^t: evict answered and reaped 900$" "$serial"
+expect serial "done" grep -q "^t: done$" "$serial"
+expect serial "the window was reached" [ "${met:-0}" -ge $evict_floor ]
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+[ -n "${EVICT_ONLY:-}" ] && exit $status
+
 echo "case: plain boot, 4 cpus"
 fail=0
 boot "" "^init: done" || fail=1
