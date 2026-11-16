@@ -12026,6 +12026,99 @@ one CPU), still the simulator's alone; fresh_clear's mend. Gate on
 the tree it was done on: make with no warning and every "matches"
 line, test/boot PASS, test/diff PASS three times.
 (e3, smaller model; cut 2026-11-16 on e2's finding; taken, 2026-11-16)
+e3 done, 2026-11-16 (commit e31f517, "epoll: a scan clears as stale
+only the registration its first look saw (e3)"). The change
+(files/epoll.lean, one instruction and one clause; epoll.c emitted again, its "matches"
+line): the scan's first look reads the slot's serial too (`id0`, pc
+141), and the second look's test of "still that registration" has
+`id = id0` beside the descriptor and the events, so a slot whose
+serial changed between the looks is passed over (its changer
+notifies) and a stale clear takes only the registration the first
+look saw. e2's mend as named, written as a pass-over rather than a
+guard on the clear alone: it is the design's rule for a slot changed
+meanwhile, and the wake proof's `fl` clause then needs only the
+serial added. Schedules run (files/epoll_sim.py, 50 s): every check
+of e2's, and three new: `kept` (a registration's descriptor and
+serial are unchanged while it is in use, and it leaves use only by a
+DEL of its descriptor, an epoll_ctl's clear of a serial not its
+caller's, or a scan's clear), `fresh` (asserted now: no scan clears
+a registration whose descriptor names its file), `live` (directed
+only; counted `ctlfresh` in the random runs: no epoll_ctl does).
+Directed: `fresh_clear` and `full_readd` (the list full, descriptor
+1 closed, opened again and added while a waiter holds a probe of
+its slot; an ADD of a third descriptor meanwhile ENOSPC) pass, and
+e2's program (`unmended`) fails `fresh` on both; `del_scan` (a DEL
+between probe and look: not in use, passed over), `del_add_ev` (DEL
+and ADD with other events: passed over), `mod_scan` (MOD of the
+events: passed over), `full_reclaim` (the list full, the slot
+cleared stale by another scan and taken by another descriptor:
+passed over) pass; e1's and e2's schedules pass as before. Random:
+300 runs of 6000 steps, one to four CPUs; 300 each with two and
+three waiters beside a CPU for the rest of the kernel and one that
+closes, opens again, re-adds and makes an event (2046 and 1597
+re-adds): `fresh` 0 times; e2's program fails `fresh` 7 and 11
+times there. `level` and `quiet` still fail `wakeup` (37, 65 of
+300). The serial: a 64-bit count (vfs.c's file_serials, the model's
+`nser`); a wrap would need 2^64 files made while one registration
+lives, and a file of the wrapped serial at the same descriptor.
+Finding, not mended (`ctl_stale`; `ctlfresh` 4 and 11 times in the
+random runs): a close racing an ADD of the same number on another
+thread. An epoll_ctl reads its descriptor's serial before the lock
+(sys_epoll_ctl's get); if a close, an open of the same number and
+an ADD come between, it finds that ADD's slot with a serial not its
+own, takes it for stale and clears it (pc 73), though the
+descriptor names its file. The epoll_ctl cannot tell which of the
+two serials is the stale one: the serials a descriptor names are
+not in order (an open's serial is counted before its descriptor is
+installed), and the epoll lock is held across no call, so it cannot
+ask the table again. A mend is a design decision: (a, recommended)
+key a registration by descriptor and serial, as Linux keys by file
+and descriptor: an epoll_ctl acts on its own (fd, serial) only and
+never clears another's, stale ones leave at the scan (mended here),
+list_nodup becomes "one registration a descriptor and serial", and
+a list of stale slots can answer ENOSPC until a scan; (b) a count of
+ADDs in the epoll read before the descriptor, recorded in the slot,
+so an epoll_ctl clears only a slot older than its own look. Proved
+(lakefile roots; axioms propext, Classical.choice, Quot.sound):
+files/epoll_inv.lean over the new listing (pcs shifted; 217 s),
+`stale_only` restated (the serial of the second look is the first
+look's, `id0`, and not the probe's; clause `ii0`);
+files/epoll_wake_step.lean's `J` with `fl` carrying the serial and a
+clause `i142`, and every theorem of epoll_wake.lean kept
+(no_lost_wakeup_all, no_lost_wakeup, owe_paid, sgen_le, sgen_mono,
+the _tso forms; the block's pcs now 219 to 229; 68 s); new,
+files/epoll_keep.lean (invariant `K` over Inv and J: a scan's
+first-look serial was handed out and is no serial an open is handing
+out, so once its probe saw the descriptor name another file the
+descriptor names it no more; 22 s): `reg_kept`, a registration
+stays, its descriptor and serial the ADD's, until a step that
+removes it; `clear_only`, the steps that remove one, at the stepping
+CPU's own slot, and no other: a DEL of its descriptor (pc 106), an
+epoll_ctl on its descriptor whose caller's serial is not its own (pc
+73), a scan's clear (pc 165) with its descriptor naming its file no
+more; `ident_kept`; `stale_clear`, whose slot a scan clears: in use,
+the scan's descriptor, the serial its first look read, the
+descriptor naming it no more; `reg_kept_tso`, `stale_clear_tso`.
+The statement asked, "until a DEL of it, a close of its
+descriptor's last reference, or the epoll's end", is refuted by the
+finding above: the strongest true one is clear_only's, with the
+epoll_ctl's clear as the third way. And a registration here is of a
+descriptor: it leaves at the close of the descriptor, whatever
+duplicate is open (n1d's design (b)), not at the last reference's;
+the epoll's end is the trusted glue's, outside the model. The judge:
+user/t_epoll.c gains two lines: one thread waits on an epoll (kept
+scanning by an eventfd always ready) while the main thread, 2000
+rounds, closes the pipe it made the round before, makes a new one
+whose read end gets the same number, adds it edge-triggered with the
+round as its data and writes a byte: same number every round, every
+ADD 0, rounds heard 2000, on both kernels; the waiter returns when
+told to stop; 156 lines agreeing with the reference kernel. On the
+kernel before the mend the same judge heard 1998 and 1999 rounds in
+two runs of three. Outside
+the row's files, one edit: Guarantees.lean's epoll row, its pcs
+shifted (219 to 229). Gate on the tree it was done on: make with no
+warning and every "matches" line, test/boot PASS, test/diff PASS
+three times.
 (q1, smaller model) n1i's owed: the virtqueue's x86-TSO theorem
 joined to the contract device's invariant; VIRTQ_SECTION_MAX a
 theorem.
