@@ -57,9 +57,10 @@ gate's `make` proves, build one in a separate worktree with `make
 NOCHECK=1` (no Lean runs, so the two do not compete). A Go binary
 that imports crypto/rand carries a 32 MB .bss (the FIPS DRBG's
 buffer), zero pages here since n1c; exec's file pages are bounded at
-16 MB, EXEC_MAX_PAGES (4096): netd (user/go/netd, Nebula and two
-netstacks) is 4382 of them as Go builds it and fits only with
-inlining off (its build.sh; doc/netd.md).
+32 MB, EXEC_MAX_PAGES (8192 since n1k2; it was 4096): netd
+(user/go/netd, Nebula and two netstacks) is 4382 of them as Go
+builds it, and exec copies each, so a hundred of a 20 MB image take
+2 GB (PLAN.md, n1k2).
 test/netd/run.sh is netd's judge, outside the gate; it needs root,
 /dev/net/tun and the module proxy. Its -linux run loads the reference
 kernel's virtio_net and af_packet, modules in Alpine's linux-virt,

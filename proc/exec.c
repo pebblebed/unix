@@ -58,8 +58,23 @@
  * frames exec makes: the pages filled from the file, the tails and
  * the stack. The zero pages, which take no frame until written but a
  * page table's entry each: what bounds the tables an image's .bss
- * takes, as Linux's overcommit bounds a private writable mapping. */
-#define EXEC_MAX_PAGES       4096                    /* 16 MB of frames */
+ * takes, as Linux's overcommit bounds a private writable mapping.
+ *
+ * EXEC_MAX_PAGES is 8192 (PLAN.md, n1k2; it was 4096): a Go program
+ * of a network stack and Nebula (user/go/netd) is 4382 file pages as
+ * Go builds it and the judge (user/t_bigro.c) 5129, so twice the
+ * first. The file's pages are copied, not mapped from the initramfs
+ * in place (newc aligns a file's data to four bytes, not a page, and
+ * the archive's frames are in no allocator's hands), so the bound is
+ * on what one exec may hold before the old image goes: both are
+ * alive until the switch, and the frames are the frame pool's. The
+ * copy is EXEC_MAX_PAGES page steps, each a frame_alloc, a lookup
+ * and a map under the new space's lock, and a fill by the file's
+ * read with no lock; nothing is held from one page to the next and
+ * the thread may be preempted throughout, so no section and no
+ * masked stretch grows with it (arch/x86_64/INVARIANTS.md,
+ * Constants), only the execve's own time. */
+#define EXEC_MAX_PAGES       8192                    /* 32 MB of frames */
 #define EXEC_ZERO_MAX_PAGES  65536                   /* 256 MB of zero pages: 128 page tables */
 
 /* --- The exec buffer (threads/thread.h, thread->exec) --------------- */

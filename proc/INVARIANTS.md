@@ -303,7 +303,13 @@ EXEC_ZERO_MAX_PAGES zero pages, which bounds the page tables a .bss
 takes; a segment's memory size is otherwise bounded by the user
 half's addresses (it ends at or below the stack's base, proved).
 Each of the loader's loops moves a page at a time towards such an
-end, so it ends (said, not proved).
+end, so it ends (said, not proved). EXEC_MAX_PAGES is 8192 (PLAN.md,
+n1k2): the file's pages are copied, not mapped from the initramfs
+(a newc file's data is four-byte aligned and the archive's frames
+are no allocator's), and the copy holds no lock from one page to
+the next and may be preempted throughout, so the bound grows the
+execve's time and the frames held while both images live, and no
+section or masked stretch.
 
 The initial stack fits, whatever the arguments. The argument and
 environment counts and every string's size are checked before any

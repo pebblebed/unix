@@ -434,9 +434,12 @@ bodies):
                        static ET_EXEC only, ENOEXEC otherwise; a
                        segment's memory past its file bytes (.bss)
                        is zero pages taking a frame at first write;
-                       ENOMEM past EXEC_MAX_PAGES frames filled from
-                       the file or EXEC_ZERO_MAX_PAGES zero pages
-                       (proc/exec.c), the old image whole; resets
+                       ENOMEM past EXEC_MAX_PAGES (8192) frames
+                       filled from the file, the tails and the
+                       stack, or EXEC_ZERO_MAX_PAGES zero pages
+                       (proc/exec.c), the old image whole; the
+                       file's pages copied, where Linux maps the
+                       page cache's; resets
                        the dispositions (SIG_IGN kept), the FS base
                        and the tid word, keeps the mask
     exit          60

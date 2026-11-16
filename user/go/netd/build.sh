@@ -23,9 +23,9 @@ cp -R "$src" "$dst"
 chmod -R u+w "$dst"
 patch -s -p1 -d "$dst" < "$here/nebula.patch"
 mkdir -p "$(dirname "$out")"
-# Inlining off: the image's file-backed pages, 4382 with inlining, are
-# 4013 without, under this kernel's EXEC_MAX_PAGES (4096, proc/exec.c),
-# so exec does not answer ENOMEM (PLAN.md, n1k, the first stop).
-# NETD_GCFLAGS= builds it as Go would by default.
-(cd "$here" && go build -trimpath -gcflags="${NETD_GCFLAGS-all=-l}" -o "$out" .)
+# Built as Go builds it by default: its 4382 file-backed pages are
+# under this kernel's EXEC_MAX_PAGES since n1k2 (8192, proc/exec.c;
+# PLAN.md). NETD_GCFLAGS passes -gcflags if set (all=-l, inlining
+# off, was the default while the bound was 4096).
+(cd "$here" && go build -trimpath ${NETD_GCFLAGS+-gcflags="$NETD_GCFLAGS"} -o "$out" .)
 echo "netd: $out"

@@ -336,6 +336,15 @@ chosen it is recorded here, with how it was obtained.
                  path or argument's longest string, and the most
                  pointers read from argv or envp; the bounds the
                  dispatcher's proof carries to exec's five sites
+  EXEC_MAX_PAGES 8192 (proc/exec.c), chosen 2026-11-16 (PLAN.md,
+                 n1k2; 4096 before): the frames one exec fills, the
+                 file's pages, the tails and the stack; netd's 4382
+                 twice over. No section or masked stretch grows
+                 with it: each page is a frame_alloc, a lookup and
+                 a map, each its own section of the frame or space
+                 lock, and a fill with none, preemptible between;
+                 only the execve's time, EXEC_MAX_PAGES page steps.
+                 No theorem reads it (proc/exec_load.lean)
   PAGE_SHIFT     12 (hal/page.h): the base page is 4 KB
   PT_INDEX_BITS  9: 512 entries per table, four levels (no 5-level
                  paging); a leaf may sit at levels 0, 1, 2
