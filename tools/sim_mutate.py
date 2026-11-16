@@ -390,7 +390,7 @@ SIMS = {
                   ev=lambda m, c, e: m.ev(e, c), drive=drive_vnode,
                   budget='1 run of 120000 steps (30 episodes of 4000), seed 2, 3 CPUs '
                          '(seed 1 misses two events since the lookups and vfs_path_of); '
-                         'its check that every event happened, over seeds 2 to 5 '
+                         'its check that every event happened, over seeds 2 to 13 '
                          'together, the next run only while a kind is missing (deeper: '
                          '480000 steps, seeds 6 to 9)'),
     'tty_rw': dict(path='devices/tty/tty_rw_sim.lean', step='step', mem=None, ev=None,
