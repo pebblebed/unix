@@ -13675,6 +13675,11 @@ both sides kept): the two modules restated with `n ≤ MAX_CPUS`, the
 family rebuilt, `2 n=8 rank` and `waive rank` pass, and the gate
 again, whole, on the tree pushed: `make` with no warning and 75
 "matches" lines, test/boot PASS (177 checks), test/diff PASS.
+After the last rebase (v7c, c26b, t2 and X16 incoming; no file under
+concurrency/ or model/ that these modules import): lean-roots check
+and `lake build concurrency.lendlock_all` clean, pushed as gated.
+Commits: the taken line's, 304b769 (step 1), d482411 (the modules,
+the simulator, this entry), and this line's.
 Outside the grain's file list: HACKING.md (the import trap as mended;
 a line on a ranking as a table), concurrency/INVARIANTS.md (the
 bound's paragraph under "Turnstile"), concurrency/Makefile and
