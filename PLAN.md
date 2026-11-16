@@ -8854,7 +8854,7 @@ r1 taken, 2026-11-16
 (b1, smaller model) n1h's finding: smp_start waits for each CPU's
 own word, not for a fixed time.
 b1 taken, 2026-11-16
-b1 done, 2026-11-16 (COMMIT). Reproduced: with n1h's scan put back
+b1 done, 2026-11-16 (01810cf). Reproduced: with n1h's scan put back
 before smp_start, 6 of 10 boots brought four CPUs up; the others
 printed "smp: 3" (three) or "smp: 2" (one) and went on, the late
 APs joining a moment later ("cpu N: up" after the smp line). In
