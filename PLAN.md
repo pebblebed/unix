@@ -12594,6 +12594,7 @@ CPU with a run over one fixed memory, which a changing word has
 not got; the readers of the table are held by their frame instead
 and their answers by a history of the run.
 Commit: this section's.
+(u1b3, larger model; cut 2026-11-16 as what u1b2 left (a), (b), (c); taken, 2026-11-16)
 (u1c, larger model; from u1a's cut; taken, 2026-11-16)
 u1c DONE, 2026-11-16 (commits below). /dev/fuse and the kernel's
 side of a FUSE request, with no filesystem attached: the queue
