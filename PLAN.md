@@ -8527,7 +8527,7 @@ process with a handful of files does not hold three mapped frames.
 IN PART, 2026-11-16, first landing (23cce1d): the judge, the design,
 and the proved program's text with its invariant, checked on
 executions; second landing (5c88e65): the invariant's step theorem and
-what is read off it, of the logical program; third landing (@M3@):
+what is read off it, of the logical program; third landing (944858a):
 the simulation of the physical program onto it. The kernel's table is
 as it was: files/fd.c is still files/fd.lean's text and its theorems
 are of that text; nothing emitted or trusted changed. Owed, in this
@@ -8809,7 +8809,9 @@ owed as a theorem. The counts over the storages' words
 Gate of the third landing, whole on its tree: make from no .olean
 of files/fdg_v* (no warning, 72 "matches" lines, fd.c unchanged; the
 seven modules of `vstep` build in four minutes), test/boot/run.sh
-PASS, test/diff/run.sh PASS at its first run (19 programs).
+PASS, test/diff/run.sh PASS at its first run (19 programs); and
+again whole after the rebase (73 "matches" lines, no warning, both
+PASS at the first run, 26 programs there).
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
