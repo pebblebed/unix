@@ -15091,6 +15091,27 @@ copy of that kernel: 100 runs, 100 to "t: done", no panic, none
 stuck. The baseline make at dfd9e68 (no change) passed the same way
 first.
 To land it: cherry-pick 15dd74b onto main, once the owner says.
+v7f, 2026-11-16: landed on the owner's word (14:30 UTC, item (1)),
+made afresh on today's main, items 1 and 2 of the brief and nothing
+else (not user_exited's or user_killed's bare threads: p == NULL,
+the panic's test excludes them). Commit: "An exiting thread's
+space cleared at its leave; a late copy panics (v7f)". Where, for v7c's
+callers' proviso: proc/proc.c, proc_thread_exit, the line after
+proc_tree_thread_leave(p, t), under proc_lock, for every leaver,
+last or not: t->space = NULL. Then uaccess_enter
+(arch/x86_64/hal/user.c), before any switch, panics "thread N
+copies user memory after leaving its group" for t->proc set and
+t->space NULL. Both trusted C; lines in proc/INVARIANTS.md
+(Guarantees), threads/INVARIANTS.md ("Attachment is explicit"),
+arch/x86_64/INVARIANTS.md ("hal/user.c"); thread.h's comment.
+Evidence (scratch, not committed: one copy_out_word after the last
+out's space_put, once a boot, init=/bin/t_wait): without the
+change QEMU exits with no message, 4 runs of 4, before init's "no
+parent" line; with it, the named panic, 4 of 4 (threads 68, 100,
+92, 108). GATE on the pushed tree (rebased three times, each
+re-gated): make, no warning, 75 "matches" lines; test/boot three
+times PASS; test/diff PASS (29 programs agree); the new panic in
+no log.
 (d1, smaller model) README.md's tree and status brought up to what
 landed on 2026-11-15 and 2026-11-16.
 d1 taken, 2026-11-16
