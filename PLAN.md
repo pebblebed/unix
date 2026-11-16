@@ -9167,6 +9167,9 @@ status pointer outside the user half is EFAULT before the wait,
 where Linux waits first. Go: user/go/exec (os/exec on itself, not
 in the gate) failed before with "wait: invalid argument" and
 zombies; after, its lines are the reference kernel's.
+Commits: e2c4368 (the judge), 61ce528 (the change). Gate: make
+(no warning, every matches line), boot and diff PASS, each on its
+first run; after the last rebases make NOCHECK=1, boot, diff PASS.
 (e1, smaller model) n1d's owed theorem: no lost wakeup for an epoll
 waiter.
 e1 taken, 2026-11-16
