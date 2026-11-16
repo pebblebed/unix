@@ -854,11 +854,12 @@ their lines here say: "Slow step theorems", below):
     files/pipe2call            <3    (one triple, six ways out)
     files/eventfd_inv          ~25   (89 instructions, a macro a kind
                                        of step; cut_clauses)
-    files/epoll_inv            ~220 on a cloud container (241
-                                       instructions, 35 clauses, one
-                                       theorem: a window split is owed)
+    files/epoll_inv            ~190 on a cloud container (233
+                                       instructions since e4, 35
+                                       clauses, one theorem: a window
+                                       split is owed)
     files/epoll_wake_step,
-      epoll_keep               ~70, ~22 on a cloud container (four
+      epoll_keep               ~52, ~20 on a cloud container (four
                                        windows each, a closer a pc)
     files/resolve              <1    (two triples on statements; 19
                                        cases for resolve)

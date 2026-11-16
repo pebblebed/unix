@@ -13231,6 +13231,92 @@ shifted (219 to 229). Gate on the tree it was done on: make with no
 warning and every "matches" line, test/boot PASS, test/diff PASS
 three times.
 (e4, smaller model; cut 2026-11-16 on e3's finding, design (a); taken, 2026-11-16)
+e4 done, 2026-11-16 (commit 1ff53e9, "epoll: a registration keyed
+by descriptor and serial; epoll_ctl clears none (e4)"). The design
+as built, (a): epoll_ctl's search (files/epoll.lean, `ctl`) matches
+a slot in use whose descriptor and serial are the caller's (one
+load added, `fi`, pc 60); the clear of a slot of the same
+descriptor with another serial is gone (eight instructions), so an
+epoll_ctl acts on its own registration only and clears none of
+another's. What that newly allows: two slots of one descriptor in
+use at once, a stale one beside the one made after a close and an
+open of the number; an ADD beside the stale one is 0, not EEXIST; a
+MOD or DEL that meets only another's is ENOENT, Linux's answer for a
+file not registered. Stale slots leave at the scan (e3's mend). The
+full list: chosen, a reclaim before ENOSPC, in the trusted glue
+(files/calls.c's sys_epoll_ctl): an ADD answered ENOSPC is made once
+more after epoll_wait_user with peek and zero over the whole list
+(max EPOLL_WATCH_MAX), the scan that clears stale slots. Why: Linux
+has no such refusal (its registrations leave at the last close), so
+a program that closes registered descriptors without a DEL and adds
+new ones would see ENOSPC here and 0 there; the reclaim is two runs
+of proved code, no new proof, and costs a scan only on a full list.
+For it the test's `max` now ranges to EPOLL_WATCH_MAX (was 1 or 2),
+so the peek is one of its runs; arch/x86_64/INVARIANTS.md's epoll
+line says so. The listing is 233 instructions (241): pcs 60 to 68
+one later, 78 on eight earlier; epoll.c emitted again, its "matches"
+line. Schedules (files/epoll_sim.py, 45 s): the program (a); `list`
+of descriptor and serial, with `two`, the states with one
+descriptor in two slots, counted (3750, 995, 206); `live` asserted
+everywhere (no epoll_ctl clears a registration whose descriptor
+names its file but a DEL of its caller's descriptor and serial),
+`ctlfresh` 0 in every random run; `kept` with the DEL's serial the
+caller's. Directed: `ctl_stale` and `ctl_stale_del` (e3's finding,
+with MOD and with DEL) pass, ENOENT and the ADD's registration kept,
+and fail `live` on e3's program (read from git at e31f517, the
+mutant `e3prog`); `two_regs` (a stale slot and a new one of one
+descriptor; the second ADD 0; MOD and DEL act on the caller's; one
+scan reports the one and clears the other) and `full_stale` (a list
+of stale slots answers ENOSPC; the reclaim's peek clears them and
+the ADD again is 0) pass; `full_readd` now expects ENOSPC twice
+then the reclaim, and `fresh_clear` has a scan before its ADD (an
+ADD reuses a stale slot no more by itself), both still failing
+`fresh` on e2's program; every other check of e1's, e2's and e3's
+passes as before. Random: 300 runs of 6000 steps, one to four CPUs;
+300 each with two and three waiters, a CPU for the kernel and a
+re-adder that now runs the reclaim's peek before its ADD (965 and
+699 re-adds): fresh and ctlfresh 0; e2's program fresh 2 and 1
+times; e3's program ctlfresh 4 and 2 times; `level` and `quiet`
+fail wakeup 36 and 53 of 300. Proved (axioms propext,
+Classical.choice, Quot.sound): files/epoll_inv.lean over the new
+listing (188 s): `NoDup` and `list_nodup` (and `_tso`) of descriptor
+and serial; the search's clauses `nm`, `nmW`, `nmj`, `hitv`, `fe`
+on both, `sid` framed beside `used` and `sfd`; `epoll_mutex`,
+`slot_in_bounds`, `report_sound`, `stale_only`, `copy_in_range`,
+`epoll_tso` kept. files/epoll_wake_step.lean and epoll_wake.lean
+(52 s, 21 s with keep): every theorem kept, the block's pcs 211 to
+221 (`no_lost_wakeup_all`, `no_lost_wakeup`, `owe_paid`, `sgen_le`,
+`sgen_mono`, the _tso forms). files/epoll_keep.lean: `clear_only`
+and `reg_kept` (and `_tso`) with two ways, at least as strong as
+e3's (a DEL whose caller's descriptor and serial are the slot's; a
+scan's clear of a slot whose descriptor names its file no more);
+`stale_clear`, `ident_kept` kept; new, `ctl_clear_own` (an
+epoll_ctl step, pcs 36 to 106, that takes a slot out of use is a
+DEL of the caller's descriptor and serial) and `ctl_keeps`,
+`ctl_keeps_tso` (an epoll_ctl leaves every registration not its
+caller's in use, whether its descriptor names its file or not):
+the statement asked, "no epoll_ctl removes a registration whose
+descriptor names its file", is that but for the caller's own DEL.
+Guarantees.lean's "No lost wakeups" row cites no_lost_wakeup_all,
+its pcs shifted (211 to 221). The judge: user/t_epoll.c gains three
+lines: an eventfd registered, a thread waiting, the descriptor
+closed and an eventfd made on its number: MOD ENOENT, DEL ENOENT,
+ADD 0, ADD again EEXIST, and the waiter hears the new data; then
+MOD 0, a wait, DEL 0, MOD after it ENOENT; and 64 registered,
+closed without DEL, 64 new on the same numbers added: every ADD 0
+and 64 ready after a write (here the reclaim's path). The two timed
+waits are e3's (7f4f3e0, "returned after the write"), kept. Also
+syscall/ABI.md's epoll_ctl (ENOSPC of open descriptors only),
+files/INVARIANTS.md's epoll. Gate: make with no
+warning and every "matches" line (75), test/boot PASS, test/diff
+PASS (t_epoll 160 lines agreeing; the new lines read as intended on
+both), on the tree rebased onto b6901fe; rebased once more before
+the push (origin's new commits touch no epoll file nor an importer)
+and the epoll modules and Guarantees built again. Left:
+`edge` (one report an event on one CPU), still the simulator's
+alone; the registration is still of a descriptor, not of the open
+file (n1d's design (b)); the 65th live registration is ENOSPC where
+Linux takes it.
 (q1, smaller model) n1i's owed: the virtqueue's x86-TSO theorem
 joined to the contract device's invariant; VIRTQ_SECTION_MAX a
 theorem.
