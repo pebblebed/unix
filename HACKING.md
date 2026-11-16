@@ -3156,6 +3156,16 @@ Build and boot
   session's container (2026-11-11). It now marks each frame the
   space holds (its free-list link, which only frame_free writes) and
   checks each mark was overwritten by the destroy.
+- A count of free frames from user space moves with the counting.
+  t_bigmem's probes fork; every thread the kernel has ever had alive
+  at once keeps a unit made for good (threads/INVARIANTS.md, "Thread
+  cache"), so n1k2's "608 pages fewer after" was units and slab, not
+  a leak (PLAN.md, m2). Ask the kernel: /dev/null's MEM_GETFRAMES
+  (files/mem.h; user/t_frames.c reads it) gives frame_nfree and a
+  census by owner tag, which at a quiet moment accounts for every
+  managed frame. Rounds run back to back also hold the zombies the
+  reaper has not freed (REAP_TICKS): wait that long before a count
+  that is compared.
 - An `if` the model states on an abstract type is decided classically
   (`Classical.propDecidable`); the same `if` written in a client module
   on `Fin n` or `Nat` picks the decidable-equality instance and is not

@@ -6442,6 +6442,71 @@ table its lookups had made.
 (m4, smaller model; cut 2026-11-16 on m3's finding; taken, 2026-11-16)
 (m5, larger model; cut 2026-11-16 on n1f2's finding; taken, 2026-11-16)
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
+m2 done, 2026-11-16: no frame is lost across process lifetimes;
+n1k2's 608 pages were thread units and the slab's records, made once
+when more threads were out at once than before (commit below).
+The measure. /dev/null's ioctl MEM_GETFRAMES (files/mem.h, memdev.c,
+one line in calls.c; trusted C, its axiom line in arch/x86_64/
+INVARIANTS.md, "files/memdev.c"): frame_nfree, a census of the frame
+table by owner tag, the stack cache's count, the thread cache's and
+the live threads. No per-CPU frame cache exists, so the census is
+every managed frame: free plus the tags is 763629 on a -m 3G boot,
+the count boot_mem_release freed, at every quiet read. Quiet: past
+REAP_TICKS, two reads 100 ms apart that agree; the boot exercise's
+busy threads hold a test frame for an instant, counted as free. It
+stays: read-only, a pass of frame_count loads, no lock.
+The experiment, user/t_frames.c (workload by its link's name,
+user/t_frames.manifest), -m 3G, a round a hundred children alive at
+once, all reaped; free frames against the quiet start, after rounds
+1, 2, 5, 10, 50 (u: thread units made, s: slab frames gained):
+  fork    -604 u95 s57, -604, -955 u149, -1239 u193, -1240 u193
+  exec    -615 u95 s68, -616, -621 u96, -621, -706 u110
+  mmap    -601 u95 s54, -601, -601, -649 u103, -791 u126
+  thread  -1231 u195 s83, -1231, -1231, -1231, -1279 u203
+  pipe    -608 u95 s61, -609, -681 u107, -704 u111, -704 u111
+  full    -1189 u188 s83, -1231 u195, -1231, -1231, -1279 u203
+  kill    -1233 u195 s85, -1233, -1233, -1233, -1282 u203
+  big     -611 u95 s64, -611, -1061 u168 (t_bigro hold, killed;
+          stopped there: a round copies two gigabytes)
+In every row and at every point the frames a process holds (owner
+user, pipe, stage, fdt, epoll) are back at their level, and the
+free count's fall is exactly 6 a unit (KSTACK_PAGES + 2), the
+slab's gain and one or two kernel page tables (residual 0). Killed
+or exited, threads or not, the same. Nothing grows with N but the
+units, and they grow only in a round where more records were out at
+once than ever before: a hundred processes and their threads, plus
+the zombies of the round before when rounds run back to back (fork:
+the reaper frees a zombie at REAP_TICKS, and a zombie holds its
+place, so back-to-back rounds held two rounds' records).
+The plateaus. (1) Thread units, threads/thread_alloc_unit.c: never
+given back, by design (threads/INVARIANTS.md, "Thread cache", a
+line added; arch/x86_64/INVARIANTS.md, THREADS_MAX): at most
+THREADS_MAX, each KSTACK_PAGES + 2 frames and a 1024-byte record and
+a turnstile in the slab. (2) The slab's frames: a frame goes back
+only empty, and a class keeps one (memory_management/INVARIANTS.md,
+"A frame goes back"); bounded by the most objects out at once.
+(3) Kernel page tables over the stacks' stretch, never freed (vm/
+INVARIANTS.md, mmu_kpte): at most the stretch's, KSTACK_SLOTS *
+(KSTACK_PAGES + 1) pages over 512 a table. User tables go back at
+the destroy (pt flat).
+The 608. t_bigmem replayed on this kernel with the census at each of
+its points: from "before" to the hundred killed and reaped, 603
+frames: 91 units (546), slab 55, a kernel table 1, and the pipe
+t_bigmem itself holds open 1; its probes said 608 again, the other 5
+the probes' own forks. No leak, so nothing to mend; "out at most
+once" (frame.lean) says nothing of given back, and no statement is
+owed for what was seen. Not exercised: failure paths (no memory):
+m1's.
+The judge, test/boot/run.sh's case init=/bin/t_frames_check (in the
+gate's image): eight rounds of fifty full children at -m 128M, about
+twenty seconds; the frames a process holds at their level every
+round, a round that made no unit moves no frame but the slab's kept
+ones (SLAB_CLASSES), at least three such rounds. It fails on two
+scratch kernels: proc_free skipped in wait4 ("no new unit and 56
+frames fewer free") and a pipe's ring kept ("frames a process holds
+left behind"). Finding outside the grain: FRAME_OWNER_EPOLL and
+FRAME_OWNER_VIRTIO are both 12 (frame.h), so the census cannot tell
+them apart.
 (n1b, smaller model; taken, 2026-11-15)
 n1b done, 2026-11-15 (5fd2cf4; its gate: make with no warning and
 every "matches" line, the boot and differential tests PASS, each on
