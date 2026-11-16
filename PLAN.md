@@ -8989,7 +8989,7 @@ q1 taken, 2026-11-16
 (t1, smaller model) X12c's owed: the callout pass ends, and a due
 callout runs within two passes; X12a's (4), a cancel's wait ends.
 t1 taken, 2026-11-16
-t1 DONE, 2026-11-16 (COMMIT; proofs only: no program, no existing
+t1 DONE, 2026-11-16 (a552f12; proofs only: no program, no existing
 statement and no emitted byte changed). Of time/callout.lean's
 program as X12c left it, any number of CPUs, every schedule, sequential
 consistency; checked first on time/callout_sim.py (a rank printed and
