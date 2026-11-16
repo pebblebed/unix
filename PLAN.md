@@ -10411,6 +10411,110 @@ wake_scan_best and move_lands are of `Reach` there and are read
 across `view_reach` (the walk's scan of the heads, 95 to 107 and
 302 to 314, is not a step of that program: its loop invariant is
 this module's, `emptyBelow` of the words, which are the same).
+G8e DONE, 2026-11-16 (c85493d): the levels, proofs only, the listing
+unchanged and no emitted byte. One new module, concurrency/
+lendlock_level.lean, each theorem of `Reach prog (init n) s` with
+`hn : n + n ≤ 8`, on `vinv_reach`, `finv_reach`, `popped` and
+`asleep_above` (no other hypothesis; the candidates' and the order's
+layers are not read), SC; no sorry, no axiom, no warning; 30 s to
+build on a cloud container. Every clause was run first on
+lendlock_sim.py's `inv` (its new `Y:` checks): `20 n=4 inv` and
+`20 n=4 deep inv` pass, 3 million steps each; narrowed or widened by
+one pc, `Lev`'s two windows and its thread range, `okT` and `popB`
+fail as they should (the script's header lists them, and the three
+that do not fail and why).
+The definitions (namespace Concurrency.LendLock; a CPU `k`'s thread
+is `k.val + 1`):
+- `Scanned g b p`: ∀ w, on[w] = b → p ≤ tpri[w].
+- `lendingWin c b`: (78 ≤ pc ≤ 81 ∧ l = b) ∨ (82 ≤ pc ≤ 134 ∧ x = b ∧
+  (x = l ∨ pc ≤ 90 ∨ 95 ≤ pc)). `raisedWin c b`: 213 ≤ pc ≤ 214 ∧
+  l2 = b. `Win` is either. `queuedP p`: 78 ≤ p ≤ 223.
+- `Lev s`: ∀ b ≠ 0, (∀ c, ¬ Win (s.cpu c) b) → inh[b] ≠ 0 → ∀ k,
+  on[k+1] = b → queuedP (pc k) → tepri[b] ≤ tpri[k+1].
+The theorems, by name:
+- `lvl_reach : Lvl s`, the layer: `lev : Lev s` and per CPU `LevCpu`
+  (lend_walk2_level.lean's `LevOK`, its names where the clause is the
+  same): the walk's turnstile_best, `tqW` (96..107 → tq = lts[x]),
+  `scanQ` (100..103 ∨ 107 → Scanned x q), `scanQ1` (106 → Scanned x
+  (q+1)), `hZ` (102 → h = 0 → Scanned x (q+1)), `scanned` (97 ∨ 104
+  ∨ 108..152 → Scanned x p); the lend, `inhNone` (((86 ∨ 87) ∧ o = 0)
+  ∨ 88..90 ∨ (91..93 ∧ x = l) ∨ 131 → inh[x] = 0), `eRd` (121 → e =
+  tepri[x]), `okZ` (113 → ok = 0), `okT` (118..119 ∨ 124..127 ∨ (128
+  ∧ ok ≠ 0) → tepri[x] ≤ p), `iW` (130 → i = inh[x]), `tepP` (147 →
+  tepri[x] ≤ p), `xL2` (214 → x = l2 ∧ x ≠ l); the release's,
+  `tqR` (303..314), `scanRq` (307..310 ∨ 314), `scanR1` (313), `hZR`
+  (309), `scannedR` (304 ∨ 311 ∨ 315..329 → Scanned l p), `tepR`
+  (324 → tepri[l] ≤ p); the pop, `popB` (269..279 → on[t] = l ∧
+  Scanned l tpri[t]); and `dead` (105 and 312 are not reached). 295
+  of 351 instructions by one table (`lvOK`, `tblL`), 56 cases by
+  name, two of them the dead pcs.
+- `level_covers`: b ≠ 0 → (∀ c, ¬ lendingWin (s.cpu c) b ∧ ¬
+  raisedWin (s.cpu c) b) → inh[b] ≠ 0 → on[k+1] = b → 78 ≤ pc k →
+  tepri[b] ≤ tpri[k+1].
+- `win_holds`: Win (s.cpu c) b → Holds (s.cpu c) b. `level_quiet`:
+  the same conclusion from ∀ c, ¬ Holds (s.cpu c) b.
+- `pop_takes_best`: (pc = 265 ∧ t ≠ 0) ∨ 269 ≤ pc ≤ 279 → on[t] = l
+  ∧ ∀ w, on[w] = l → tpri[t] ≤ tpri[w].
+- `walk_scanned` (108 ≤ pc ≤ 152 → ∀ w, on[w] = x → p ≤ tpri[w]) and
+  `release_scanned` (315 ≤ pc ≤ 329, of `l`, the threads that remain
+  after the pop).
+NOT as the family has them, and why. (1) Its two scans of the
+threads are here scans of the level heads. The pop's (263 to 268) is
+a step of turnstile2.lean's program: `pop_takes_best` up to the
+unlink is `wake_scan_best` and `best_is_min` of the state seen
+(`pop_best_view`), and the layer only carries it from there to the
+clear (`popB`). The walk's and the release's (95 to 107, 302 to 314)
+are no step of that program: the loop invariant is `Scanned` at the
+level reached, which is `emptyBelow` of the heads said in the `on`
+and `tpri` words (the words the frame keeps under a chain lock), and
+a head read as none moves it one level on by `named_head`: a thread
+that names the lock is on the list of the level it says
+(turnstile2_inv.lean's `onMem` of the state seen, no excuse standing
+because the reader holds the chain and neither of its agents lags
+the lists, `holder_no_lag`). A lock with no turnstile has nobody
+enrolled, the same lemma. `pop_best_rest` and `move_lands` were not
+needed: the release's scan after its pop is the same invariant, and
+of the move only that its thread is enrolled on the hop's lock is
+read (`move_on`: `onT`). (2) The family's `LevOK` rests on its
+cover's clauses for what a lend leaves (`ok`, `none`); those are
+G8f's here, beside this grain, so the layer has its own, the five
+from `eRd` to `tepP` and `inhNone` at 131. (3) The blocker's window
+opens at its store of `tpri` (77), three instructions before the
+walk (the count's): 78 to 81 for the family's one pc. (4) `Scanned`
+is of every `w`, not of `w` below NTHREADS + 1; `level_covers` asks
+78 ≤ pc only (the upper end is `asleep_above`). (5) Under x86-TSO
+the theorems are of the drained view, by G8j's `sc_to_tso` (landed
+meanwhile): `lvl_tso`, `level_covers_tso`, `level_quiet_tso`,
+`pop_takes_best_tso`; the family's are of its store-free program.
+FOR G8f (lendlock_cover.lean): `lvl_reach`'s clauses: `scanned` and
+`scannedR` (the level about to be lent is at or better than every
+enrolled thread's), `okT`, `tepP`, `tepR`, `eRd` (what the record's
+level is against `p` across lend_inherit; the family's `ok` and
+`eG` in part), `inhNone` and `iW` (its `none`, `iRd` at the waive).
+For a step proof with a state in hand: `lvl_step` takes the view's
+state (`hr`, `hR`) and `Inv`, `FInv`, `Popped`, `AsleepAbove`;
+`Lvl.wr`, `Lvl.keep`, `Lvl.out` assemble a step; `Same`,
+`LevCpu.frame` are the frame under a chain; `holds_ne0`, `holds_x`,
+`holds_rel`.
+FOR G8g (lent_queued) AND G8h (e1_unwaived): `level_covers` and
+`level_quiet` (lend_walk2_hop.lean's `quiet_covers` is `level_quiet`
+with G8f's cover); `move_on` (212: on[o] = l2) and `xL2`; of the
+queue under a held chain, `named_head`, `none_enrolled`, `scan_next`
+and `holder_no_lag` (any clause of turnstile2's ListsOK at a lock
+whose holder is in a scan, 95..107, 259..272, 301..314: the pattern
+for a clause at other pcs is a `decide` that neither agent lags
+there, `phiA_nolag`); `agent_holds_of` (lendlock_quiet.lean's
+`agent_holds` with the CPU named); `pop_takes_best` and
+`release_scanned` (the popped thread and what remains).
+LEFT: nothing of the grain. Not attempted, said here: the level lent as the *best* enrolled level (an equality:
+the theorems are the inequality the cover needs); that a lock with
+sleepers lends at all (quiet_lends, G8g's).
+The gate, on the tree rebased over G8j's modules and the day's
+landings up to a2bbef1, the module's .olean deleted first: `make`
+with no warning and every "matches" line (73), test/boot PASS,
+test/diff PASS. After the last rebase (no model/ and no concurrency/
+Lean incoming): lendlock_level built by name; no C of this grain's.
+Outside the grain's file list: nothing. Commit: c85493d.
 (G8f, larger model; after G8d, beside G8e) lendlock_cover.lean:
 G8f taken, 2026-11-16
 cover_whole and the counts (lend_walk2_cover, _count).
