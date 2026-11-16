@@ -9719,8 +9719,20 @@ in the chain's unit is masked_ends.lean's program, written from the
 emitted C's text; thread_exit_bound.lean is of the emitted program
 but in its own count. (4) t_storm does not find a three-instruction
 race; said above.
-The commits: 7fb4d7c (taken); the survey's and the landing's are
-in the line that follows this paragraph, written after the push.
+The gate. `make` (no warning, 75 "matches" lines, thread_life.c
+among them), the boot test and the whole of test/diff (30 programs,
+t_storm among them), PASS, on the tree with the change; the same
+whole again after the first rebase (t2's step A beneath life2). Two
+more rebases followed while it ran (t2's B and C, g6, v7c: one Lean
+file, files/parent.lean, which nothing of this grain imports; the
+conflicts were the test lists): after each, `make` whole (no warning,
+75 lines) and the boot test, and of test/diff the programs that make
+and end threads (t_storm, t_thread, and after the first of the two
+t_region and t_wait), not the thirty again. So the tree pushed had
+`make` and the boot test whole and test/diff in part; the whole of
+test/diff was two rebases earlier.
+The commits: 7fb4d7c (taken); bd7ca69 (the survey and checkpoint 1's
+simulators); 89f01b0 (the landing).
 (X12f, smaller model; X12a's "what is left" (3); the owner's ruling
 on the kick, "a theorem"; taken, 2026-11-15) scheduler/sleepq_kick.lean, a new module,
 proofs only: a kick goes round at most twice between two clearings
