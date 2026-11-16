@@ -7707,6 +7707,7 @@ never readable is in no cache, and the kernel's reads of user memory
 hal/uaccess_wrap.lean's copy-in does not do. A grain to cut, m5b,
 larger model; until then a judge of a Go program is timed on a quiet
 machine (HACKING.md).
+(Done the same day: m5b, below, with an entry that names no frame.)
 For m2: a process's zero pages are not frames, the zero frame is one
 frame for the machine, tag 13 in the census (FRAME_OWNER_ZERO), made
 at the first zero page and never freed; with tag FRAME_OWNER_USER,
@@ -8060,6 +8061,232 @@ for a leave inside a flush, and v7b's masked window read again.
 xcall's program is not to change: a yield in its wait would serve
 an emulator only.
 (m5b, larger model; cut by m5, the owner's word of 2026-11-16; taken, 2026-11-16)
+m5b done, 2026-11-16 (the commits named at this paragraph's end;
+its gate on the tree as pushed: make with no warning and every
+"matches" line, the boot test PASS with its new case, the
+differential test PASS with t_fixed in its list).
+The first touch of private anonymous memory makes no cross-call. An
+untouched page is an entry the hardware finds not present, so no
+CPU can have cached it, and its first touch replaces the entry with
+one store: no fence, no flush, no shootdown. vm/space.lean,
+space_switch, space_put, space_evict and the exit path untouched:
+the LIMIT was not met. tlb.lean is unchanged (a file beside it).
+The design as built. The untouched entry names no frame: the word is
+PTE_LAZY (bit 11) with P and KEPT clear and the page's permission
+code from bit 12 (hal/mmu.h). m5 wrote "a no-access entry on the
+zero frame"; a word with no frame behind it was taken instead, for
+three reasons: to tlb.lean it is an empty entry, so the first touch
+is the machine's `map` as it stands and no step had to be added; a
+mapping call, an unmap and a fork of pages never touched then take
+and drop no reference (m5's share of the zero frame a page, on one
+frame's two words from every CPU, is gone, and with it the growth
+of that count by untouched pages); and nothing is owed a flush when
+such a page is unmapped, protected or forked. To the callers above
+vm the page is what it was, a zero page: space_lookup answers the
+zero frame and the page's permission, so proc/sys.c and proc/exec.c
+did not change for it.
+space_map_zero writes the word by hand, a section of the space's
+lock a page table (PT_ENTRIES stores at most; it was a frame_share
+and a section a page). space_fault, at the first touch: a write to
+a writable page takes a frame and zeroes it with the lock released
+(the threads of a group zero side by side), reads the entry again
+under the lock and stores the frame's word if the entry is still
+the word it read, else gives the frame back and answers from the
+entry as it is; a read (or a fetch from an executable page) maps
+the zero frame read-only, copy-on-write where the page is writable,
+taking that mapping's reference; a touch the permission does not
+allow is the program's fault; no frame for the write is
+SPACE_FAULT_NOMEM as before.
+The first read: the zero frame, as the reference kernel. Both were
+built and measured (a scratch kernel in which a first read of a
+writable page takes a frame too; never committed):
+  t_gotimers, one run's counts (the kernel's own, read through
+    QEMU's monitor after the program's last line): the zero frame at
+    a read, 6230 first reads and 6540 first writes, 28280 frames
+    free at the end; a frame at a read, 0 and 12780, 22150 free. So
+    6130 frames, 24 MB of 128, for one Go program: its collector
+    reads the 32 MB .bss crypto/rand carries (HACKING.md) and writes
+    almost none of it.
+  t_anonmem, "read every page of it" (32 MB): 0 frames against 8192.
+  t_gotimers' time beside two lean processes, five runs each in
+    turn: 3.6, 2.4, 4.2, 3.7, 2.7 s with the zero frame; 4.2, 5.2,
+    3.4, 1.7, 4.1 s with a frame: not told apart.
+  The flush handler's runs for user memory in those runs: 1330 to
+    1760 against 410 to 1620. A page read first and written after is
+    the copying path with its cross-call still; they are few.
+  t_anon agrees with the reference kernel either way (nothing it
+    prints can tell).
+The theorem (vm/tlb_untouched.lean, proof-only, over tlb.lean's
+machine, no step added or changed). `untouched_uncached`: an empty
+entry (P, j) at q ++ [j] of the user half of S, with no operation
+in flight on that half, is at no path q ++ [j] ++ r of the cache of
+any CPU that has S loaded, for any page. `map_noflush`: the store
+is `map`, which changes no cache and opens no operation, and the
+invariant holds after. `unreadable_uncached`: an entry that names a
+page and lacks r (PROT_NONE's kept page) is in no CPU's cache at
+all while its half has no operation in flight, from `Inv` alone.
+The first needs more than `Inv`, and that is the finding: tlbOK
+lets a pair be stale under any owner's operation that covers its
+path and owes the CPU a flush; paths are lists of indices, the same
+in every space, and a CPU is in a space's set from `join`, before
+its `load` drops the pairs of the space it has loaded. So `Inv`
+does not exclude a CPU with S loaded, joining S', "holding" a pair
+at a user path an operation of S' covers. No reachable state has
+one. `Own` says so (tlbOK with the operation named: the one of the
+path's owner in the CPU's loaded space, as permOK already names it)
+and `own_step` proves every step keeps it, given `Inv`: `load`
+keeps only global pairs, whose owner is the kernel half in every
+space; `join` only adds to a set; `ack` removes pairs and pending
+CPUs together; `done` frees what was detached with nothing pending;
+`unmap`, the one step that makes a reachable page detached, is
+where the forest's one walk to a page (walk_unique) gives that the
+pair's space is the unmapping one. `own_of_empty`: it holds where
+no CPU has cached anything; `untouched_reach` is the theorem of
+every state reached from there. Guarantees.lean indexes it under
+Isolation.
+Its assumptions. Of the hardware, a named line in arch/x86_64/
+INVARIANTS.md, "A not-present entry is never cached": a walk that
+reads an entry with P clear caches nothing for it, no TLB entry and
+no paging-structure entry, so not-present to present needs no
+invalidation, and with P clear the word's other bits are software's
+(SDM vol. 3, 4.10.2.3, 4.10.3.1, 4.10.4.3, 4.5; section numbers
+from memory, to be verified; new and not yet put to the owner; it
+says nothing of speculation, L1TF named there). Of the kernel,
+read and not proved: that the by-hand stores are those steps (no
+program is emitted for them, as for the rest of vm/space.c), and
+the premise "no operation in flight", which is the lock's: every
+store of or over an untouched word, and every batch that clears a
+present entry with its flush, is one section of the space's lock.
+The kernel's own accesses to user memory, all of them. Every one
+is at one of two sites (hal/uaccess_site.S), reached only through
+the two emitted wrappers; nothing reads or writes a user page
+through the direct map but exec, on frames of its own making.
+  uaccess_copy_in (every read: syscall/ucopy.c's copy_in_scratch,
+    vfs_copy_in_chunk, copy_in_word, copy_in_str, exec_path,
+    fpu_image_in, vfs_copy_in_stage; the boot selftest's
+    user_word): it did not fault a page in, and since a page is not
+    present until touched it had to. It is now the copy out's loop
+    (hal/uaccess_wrap.lean, emitted: one `copyLoop` for both): the
+    raw copy, and after a residue uaccess_fault_in_read (hal/user.c:
+    space_fault_in on the source for a read, each page given what a
+    read fault gives it) and the raw copy again, at most
+    UACCESS_COW_TRIES times; a page that is not the program's to
+    read is refused and the copy fails as it did.
+  uaccess_copy_out (every write: copy_out_scratch,
+    vfs_copy_out_chunk, copy_out_random, copy_out_word with the
+    kept clear_child_tid and clone's tid, the signal frame): as it
+    was; its fault-in's write fault now gives an untouched page its
+    frame where it gave a zero page a copy.
+  The futex word (scheduler/sleepq.c, a copy in under the sleep
+    queue's lock, where no fault can be answered and the wrapper's
+    leave says so): it comes back SLEEPQ_FAULT with the thread not
+    queued; sys_futex then faults the word's page in for a read
+    and waits again, at most UACCESS_COW_TRIES times, EFAULT if
+    refused. A word in a page never touched reads zero, as on the
+    reference kernel.
+  exec's fills (exec_page_fill, exec_frame_zero, the stack
+    builder): frames the loader made; an untouched page under a
+    file page is unmapped first (exec_page_frame), as a zero page
+    was.
+  A kernel copy that finds no frame is EFAULT, not a kill: kept as
+    m5 left it. A kernel read wants no frame.
+Theorems restated (hal/uaccess_wrap.lean): raw_calls_bounded and
+fault_in_asked as they were, raw_in_calls_bounded and
+fault_in_read_asked the same of the copy in, args_kept, calls_eq
+and result_is_last over both loops; syscall/ucopy_sites.lean's
+WrapExit over both, raw_in_calls_between and wrap_copy_in beside
+wrap_copy_out; Guarantees.lean, "Kernel entries terminate".
+What each operation does with the new entry (vm/INVARIANTS.md, "The
+zero frame and anonymous memory", has each).
+  MAP_NORESERVE: nothing; it is the refusal at the call.
+  mprotect: the permission in the word rewritten, one store, no
+    flush, whichever way the rights go; PROT_NONE keeps the page
+    untouched and mapped.
+  MADV_DONTNEED (m5c's space_zero_run, pulled): a written page is
+    cleared, flushed and made untouched again with its permission
+    in the one section; an untouched page, or one that maps the
+    zero frame, is passed over.
+  fork: the word copied to the child's entry. The parent's entry is
+    not written, nothing is narrowed, shared or flushed, and nothing
+    of the page is readable in either space.
+  munmap: the word cleared, no reference to drop; a run in which
+    nothing cleared was present makes no fence and no cross-call.
+  MAP_FIXED over mapped pages (asked by the coordinating session,
+    m5c's "left"): one step to the group's other threads now,
+    space_remap_zero, a section a page table or SPACE_RUN_MAX
+    mappings: the mappings cleared, flushed, replaced by the
+    untouched word with the caller's permission. Its judge,
+    user/t_fixed.c in test/diff, t_dontneed's shape: "faults between
+    the steps" 346, 190 and 494 on the kernel before, 0 after and on
+    the reference kernel.
+  the destroy: no frame to free; the emitted space_map,
+    space_unmap_run and space_protect are never called on one.
+Judges. user/t_touch.c, a case of the boot test (the kernel's own
+counts, /dev/null's MEM_GETTOUCH: first writes, first reads, the
+flush handler's runs for user memory). The process gets a thread
+onto every CPU and proves it: 64 pages read and then written must
+run the handler 256 times, four CPUs a shootdown (batches of
+spinners until one shows it; one CPU took no thread of eight
+spinners for a hundred batches until they were made anew each
+batch, the scheduler's placement and not this grain's). Then 1024
+first writes: 1024 frames, 0 runs; 1024 first reads: 0; a protect
+of 1024 untouched pages and back: 0; an unmap of 1024: 0; 1024
+first touches by the kernel's own write (read(2) into them): 1024
+frames, 0; four threads racing for 1024 pages' first writes: every
+byte there, 1024 frames and their stacks' few, 0; the control
+again, 256. user/t_anon.c, 9 lines more (34): write(2) from and
+read(2) into untouched pages, a futex wait on an untouched word
+(EAGAIN for another value, ETIMEDOUT for zero), a path in an
+untouched page, read first and written after, read-only and
+no-access untouched pages under the kernel's read and write.
+t_anonmem's table is m5's line for line.
+The timing that motivated it, t_gotimers from its first line to its
+last, four vCPUs on four cores, QEMU without KVM, in seconds.
+Beside two lean processes (a `make` of this tree proving), runs in
+turn, before (main) and after:
+  first series: 37.4 29.5 3.6 18.3 13.7 2.8 4.7 16.2 before;
+    3.8 2.0 3.8 3.6 2.4 4.2 3.7 2.7 after;
+  second, on the tree pushed: 4.5 4.6 28.4 21.5 33.1 13.5 17.7 31.5
+    before; 2.6 4.3 4.3 2.2 3.3 3.8 4.5 3.2 after.
+  Medians 15 and 20 before, 3.6 and 3.6 after: a ratio of 4 to 5.5,
+  and the worst run 37 against 4.5.
+  t_gohello likewise: 12.7 15.4 6.6 3.3 before, 2.2 2.6 2.4 1.5
+  after.
+Beside two busy loops (`while :; do :; done`, twice), six runs in
+turn: 3.6 25.0 3.8 20.6 2.7 9.2 before, 2.1 2.4 2.1 4.2 3.9 3.7
+after. Alone on the machine, four in turn: 1.3 1.5 1.2 1.2 before,
+1.2 1.3 1.3 1.3 after: no change, as m5 found for its own.
+HACKING.md's note on timing beside a build is rewritten to say what
+still cross-calls.
+m5c's judge under load, asked by the coordinating session.
+t_dontneed, 40 boots three at a time, the harness's 12 s wait, on
+main before this change and after: 39 of 40 printed two lines and
+no more, both times, and the one that finished printed the right
+ones; no run printed a count that was not 0. So it is the test's
+time and not a window: 2000 rounds are 2000 cross-calls and more,
+and a loaded host does not run them in 12 s. Mended in the test:
+the rounds are bounded by the clock (2 s, and until the other
+thread has been round once), which prints the same lines.
+Found on the way, not this grain's. A read(2) from a pipe into a
+page the kernel may not write (EFAULT): the bytes are gone from
+this kernel's pipe and still there on the reference kernel's (the
+next read of 16 bytes blocked here and returned 16 there); t_anon
+does not read the pipe again after it. And the placement above.
+Bounds. Nothing masked is added and no section grows with a range:
+INTR_OFF_MAX unchanged. A first write is two sections of the
+space's lock with the frame's zeroing between them under no lock;
+a first read one; space_map_zero and space_remap_zero a section a
+page table. The flush handler counts with one atomic add.
+Left. The by-hand stores are trusted C: an emitted program for the
+fault, the fork and the unmap with the untouched word in its state
+is owed with copy-on-write's (item 9), and with it `Own` joined to
+space_sim's traces. The hardware line is to be put to the owner. A
+page read before it is written still pays the copying path's
+cross-call at its write (the reference kernel does too). A kernel
+copy with no frame is EFAULT. Tables are still taken at the call.
+MAP_FIXED to PROT_NONE over mapped pages is an unmap and a
+reservation, two steps, both of which fault a toucher as PROT_NONE
+would. The pipe's EFAULT, above.
 (p2, smaller model; cut 2026-11-16 on m5b's finding: a faulting read consumes the pipe's bytes; taken, 2026-11-16)
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
