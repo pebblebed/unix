@@ -6247,10 +6247,13 @@ answer is the one documented for the kernel it runs on; the chunks
 read as written and memory is back after their munmap. Before the
 mend: the panic above, at its second line.
 (m3, larger model; cut 2026-11-16 on m1's finding; taken, 2026-11-16)
-m3, 2026-11-16 (6eabbce as first committed; its gate on the tree it
-was done on, make with no warning and 72 "matches" lines, the boot
-and differential tests PASS: once so far, the second and third
-rounds running as this is written). A lookup makes nothing now, a mapper has its page
+m3 done, 2026-11-16 (1ef4332, and the commits after it for this
+paragraph; its gate on the tree it was done on, three times, each
+make with no warning and 72 "matches" lines, the boot and
+differential tests PASS; after the rebase onto m1 and the rest,
+both sides having changed C, make NOCHECK=1, the boot test PASS and
+the differential test PASS, 26 programs, t_range and m1's t_oom
+among them). A lookup makes nothing now, a mapper has its page
 tables before it maps or answers ENOMEM, and no path from user space
 reaches the page-table panic. vm/space.lean and vm/tlb.lean are
 untouched: the LIMIT was not met (below, "Proved and trusted").
