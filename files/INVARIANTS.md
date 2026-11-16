@@ -1947,6 +1947,31 @@ is not out (`access_out`; in memory under TSO, `access_out_tso`).
 Relied on: the allocators' claims and frees drain the caller's
 buffer (each takes a lock first); one thread a CPU and no
 preemption inside a window, as model/DRF.lean.
-Owed: the calls' joined programs over this text. Until the family
-is whole fd.c is fd.lean's text, the guarantees above are
-of that text, and a table is the three frames fd_alloc.c maps.
+The descriptor calls over this text (PLAN.md, c26b; the twins
+files/calls_fdg*.lean of files/calls_fd*.lean, written by
+files/calls_fdg_regen.py): the joined program, the calls' statements
+with the table's calls given this program's operations, is a
+simulation onto the program above (files/calls_fdg_sim.lean,
+`joined`), with the lock's real bodies a refinement of that
+(files/calls_fdg_inv.lean, `refines`, `beside`), and under x86-TSO
+by the argument above with nothing argued again
+(files/calls_fdg_tso.lean, `setup`, `calls_tso`). Of a CPU inside a
+call, in memory under TSO: a file's count is the slots naming it
+plus the references held, a call's among them
+(`open_file_count_tso`); the file a call holds is one and its count
+at least one, for the six calls, sys_dup, sys_fcntl and sys_pipe2's
+three (`call_live_tso`, `call_holds_hf_tso`, `call_holds_ab_tso`);
+fd_commit's and fd_unreserve's stores are to a slot marked in the
+table's storage and reserved by this CPU alone (`resv_own_at_tso`);
+no instruction of a call reads a storage that is not out
+(`access_out_tso`). The slots in these are the logical state's,
+this memory's storages' words through each table's storage and
+size. The poll scan and epoll's registration have no joined
+program to redo: files/pollscan.lean and files/epoll*.lean import
+no table's text, and reach the table through trusted primitives
+(`poll_one` and epoll's part of calls.c by `fd_file`,
+epoll_alloc.c by `fd_install`), so what they have of the table is
+those two functions' theorems and their contracts. Owed: the
+switch. fd.c is still fd.lean's text, the guarantees above are
+of that text until it is emitted from this one, and a table is the
+three frames fd_alloc.c maps.

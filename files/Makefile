@@ -39,7 +39,11 @@
 # sys_pipe2's three joined to fd.lean's invariant, and calls_fd_inv.lean
 # with calls_fd_inv_tab.lean, the same over the lock's real bodies,
 # and calls_fd_tso.lean, those under x86-TSO, named in its lake build
-# line), and the vnode
+# line; and the same family over the growing table, proof only, the
+# twins calls_fdg.lean, calls_fdg_tab.lean, calls_fdg_sim.lean,
+# calls_fdg_ci.lean, calls_fdg_inv_tab.lean, calls_fdg_inv.lean and
+# calls_fdg_tso.lean, written by calls_fdg_regen.py with
+# calls_fdg_phi.py, named there too), and the vnode
 # calls' (vncall.lean -> vncall.c: sys_stat, sys_faccessat,
 # sys_readlinkat; the proof-only calls_vn.lean, calls_vn_tab.lean
 # and calls_vn_sim.lean, the calls that take a vnode joined to
@@ -264,10 +268,12 @@ fuse.c: $(FUGEN)
 
 $(FCGEN): fdcall.lean fdcall_gen.lean calls_fd.lean calls_fd_tab.lean calls_fd_sim.lean \
           calls_fd_inv_tab.lean calls_fd_inv.lean calls_fd_tso.lean \
+          calls_fdg.lean calls_fdg_tab.lean calls_fdg_sim.lean calls_fdg_ci.lean \
+          calls_fdg_inv_tab.lean calls_fdg_inv.lean calls_fdg_tso.lean \
           fdtab.lean fcntl.lean pipe2call.lean \
           $(FDLEAN) $(MODEL) $(ROOT)/model/Seq.lean $(ROOT)/model/Sim.lean
 	cd $(ROOT) && $(LAKE) build fdcall_gen files.calls_fd_sim files.calls_fd_inv \
-	  files.calls_fd_tso
+	  files.calls_fd_tso files.calls_fdg_tso
 
 fdcall.c: $(FCGEN)
 	$(FCGEN) > $@.tmp && mv $@.tmp $@

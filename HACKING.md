@@ -2933,6 +2933,36 @@ Lean
   empty word into the per-CPU `WC`, the ids into the callers'
   hypothesis `FreshW`), not added as a new hypothesis of the step
   theorem that every module downstream must then supply.
+- A joined family's twin when the program under it is a twin whose
+  round has the old shape (files/calls_fdg*.lean over files/fdg.lean,
+  PLAN.md, c26b): two spaces of pcs, the table's and the joined
+  program's, and they are told apart by where a number stands, not
+  by its size. The table's map is difflib on the two literals with
+  the jump targets erased (and the new words read as the old); the
+  joined program's places are found again by aligning its new
+  listing with the old. Every integer of a hand-argued module from
+  17 up that is not a known constant is a table's pc; the glue
+  lists' right-hand sides and the witnesses of the `_ok` theorems
+  are the joined program's. The simulation of 1500 lines then
+  compiled with three edits: a region with a new way in (list what
+  jumps to each region's places in the new listing before the first
+  build), the place the program is never at (the invariant's `dead`
+  clause names the new one), and `set_option maxRecDepth` for the
+  runs unified against a longer listing. State the family's
+  theorems once over a structure (`CJ`) that any map onto the table
+  gives, and the real-lock and TSO layers are instances.
+- Do not alias a listing literal with `abbrev` to keep an old name
+  compiling: the unifier unfolds it into the list at every defeq
+  check and runs out of recursion depth. Rename in the text.
+- A literal `List Nat` of five thousand entries needs `set_option
+  maxRecDepth 100000 in` on its `def`, or the file fails there and
+  everything after it is "noncomputable".
+- A `decide` instance for a disjunction of forty ranges is not
+  synthesized at the default `synthInstance.maxSize` (the generated
+  data of files/fdg_tso_data.lean sets it), and `omega` over forty
+  disjuncts times out where an explicit `Or.inr (... (Or.inl (by
+  omega)))` to the one disjunct is instant: let the generator find
+  the disjunct.
 - A loop that does a fixed amount and leaves the rest must ask for
   the next pass itself, and when it asks is found on the simulator
   of what brings a pass, not of the program. The model's CPU passes

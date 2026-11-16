@@ -9631,6 +9631,63 @@ abstract listing what the kernel then checks on the concrete one, so
 a renumbering of fdg.lean is a rerun. Not restated: fd_inv.lean's
 seven (c26's (c)), which need the logical state's CPUs as `Foot.CI`
 now gives them.
+Step 1's commit: 97bb2a8, pushed after `make` (no warning, 74
+"matches" lines), test/boot/run.sh and test/diff/run.sh on its tree.
+One run of the boot test between failed one line of t_hold's ("an
+exercise round found nothing and was skipped"; the next run on the
+same C passed it; the commit changes no C), and the rebase met a
+commit that had taken c26's sentences on `sim` and `refines` out of
+files/INVARIANTS.md's paragraph: they are kept, the modules being
+there.
+Step 2, the readers. The descriptor calls: the family
+files/calls_fd*.lean has a twin over the growing table,
+files/calls_fdg*.lean, and files/calls_fd*.lean stays as it is until
+the switch (HACKING.md, "A proved program many families are built
+on, changed"). files/fdg.lean's round has fd.lean's shape with longer
+operations, so the joined program is the same statements with
+fdg.lean's operations (the storages' words) for fd.lean's:
+2121 instructions for 1477, 5123 with the lock's real bodies for
+4107. files/calls_fdg_regen.py writes the twin from the old family
+and the two table programs' listings (the map from fd.lean's 806 pcs
+to `progP`'s 1235 by difflib; all but eighteen have a place, the old
+allocator's body and three loop tests), with files/calls_fdg_phi.py
+for the last part of the joined map. Proved, each a whole proof of
+what it states: `CallsFdg.joined` (files/calls_fdg_sim.lean: every
+state of the joined program over the lock's specification is,
+through the map, a state of `progP`; the forty-two glued places are
+calls_fd_sim.lean's at moved pcs, and the one new thing is the
+install's fourth way out, ENOMEM from a growth with no storage, which
+the region of the install's answer takes in); `CallsFdgC.refines`
+and `beside` (files/calls_fdg_inv_tab.lean, fifty-two chunks, and
+files/calls_fdg_inv.lean: the program with the lock's real bodies,
+through the composed map, beside a state of the logical program);
+`CallsFdgC.setup` and `calls_tso` (files/calls_fdg_tso.lean: step
+1's argument of `progR`, which asked for the check of its 5123
+instructions through the composed map and nothing else; it passed as
+first run, fifty-two chunks, under a minute). The theorems of a CPU
+inside a call are stated once, of any program beside the logical one
+(files/calls_fdg_ci.lean, `CJ`: `open_file_count_j`,
+`freed_unnamed_j`, `call_holds_j`, `call_file_j`, `call_live_j`,
+`call_holds_hf_j`, `call_holds_ab_j`, `resv_own_at_j`), then of
+`progR` (calls_fdg_inv.lean) and of memory under TSO
+(calls_fdg_tso.lean: `open_file_count_tso`, `freed_unheld_tso`,
+`call_live_tso`, `call_holds_hf_tso`, `call_holds_ab_tso`,
+`resv_own_at_tso`, `access_out_tso`, and the three of what may be
+pending). Statements changed from calls_fd*.lean's, and how: a slot
+is the logical state's word (`a.g "slot"`, with `CJ` saying it is
+this memory's storage's word through the table's storage and size)
+where fd.lean's table had it as its own; so `freed_unnamed`'s half
+about slots is of that state (`freed_unnamed_j`) and the half about
+holders is `freed_unheld`; `resv_own_at` says the mark of the word
+the C stores to (`prsv` at the table's storage) and the holds of the
+logical CPUs; `call_live` no longer needs the pc below the round.
+The poll scan and epoll's registration: nothing to redo.
+files/pollscan.lean and files/epoll*.lean import no table's text;
+they reach the table through trusted primitives (`poll_one` and
+epoll's part of calls.c by `fd_file`, epoll_alloc.c by `fd_install`),
+so no joined program of theirs names fd.lean's pcs, and e3's landing
+(e31f517) changed none of that. c26's (d) had them as joined
+programs to renumber; they are not.
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
