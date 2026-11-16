@@ -9163,6 +9163,7 @@ sleeps); `nocheck` fails in 373 runs, `norecheck` in 40, `noreload`
 in 69. After the rebase onto fa4f9c4 (no kernel C and nothing under
 model/ incoming): the four modules built by name, fuse.c matched.
 Commits: e383385 (taken), 8156a1f (the landing).
+(u1c2, smaller model; cut 2026-11-16 as what u1c left; taken, 2026-11-16)
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,
