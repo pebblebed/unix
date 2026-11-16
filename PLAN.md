@@ -9450,6 +9450,32 @@ test pass there, so nothing was changed for memory. Finding: wait4
 with a rusage, above (w1). No kernel change, no binary committed.
 (n1f2, smaller model; cut 2026-11-16 on w1's landing; taken,
 2026-11-16)
+t_gohello reaps its child the ordinary way, by os/exec; the
+ForkExec and nil-rusage wait4 and their comment are gone. Lines
+added (15 now, 12 before): Run of itself with argv and environment
+of its own, the code 7 from the ExitError; ProcessState's user and
+system times not negative; Output, "child says hi\n" through a pipe,
+err nil; a child SIGKILLed after Start, ProcessState "signal:
+killed", Exited false, ExitCode -1, signaled, signal 9. All agree
+with the reference kernel.
+n1f2's finding, 2026-11-16: memory, not a line. Every Go runtime
+starts with mmap(NULL, 33554432, PROT_READ|PROT_WRITE,
+MAP_PRIVATE|MAP_ANONYMOUS), its arena index. Linux backs it as it is
+touched; this kernel with 8192 zeroed frames at once (proc/sys.c,
+map_zero_pages), and MADV_DONTNEED puts a fresh frame in, freeing
+none, so a heap once grown keeps its frames. A Go parent past its
+9 MB of allocations and one os/exec child of it come near -m 128M's
+116 MB of frames, and when frame_alloc fails past SPACE_RUN_MAX
+pages the undo panics, "space_unmap_run: batch longer than
+SPACE_RUN_MAX" (n1k2's finding for n1b's map_zero_pages), where
+Linux answers the mmap. Measured on a NOCHECK kernel, the children
+after the allocations: 3 panics in 9 boots (1 in 10 with Run alone);
+0 in 8 at -m 256M; the old ForkExec program 0 in 8. Kept every line:
+t_gohello starts its children before it allocates (its comment
+names this), 12 boots of 12 agree. Owed (kernel grains): the undo in
+runs of SPACE_RUN_MAX and ENOMEM; anonymous memory backed on touch,
+or DONTNEED giving frames back. HACKING.md's sentence that os/exec's
+wait4 is refused is stale since w1 (not this grain's file).
 (w1, smaller model; cut 2026-11-16 on n1f's finding; taken,
 2026-11-16) wait4 with a rusage, as the reference kernel answers it.
 Done 2026-11-16. Judge user/t_wait.c (27 lines, in test/diff's

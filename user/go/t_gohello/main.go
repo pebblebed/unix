@@ -6,18 +6,23 @@
 // a function of the program alone, never of timing, addresses or the
 // scheduler's order, so the two kernels print the same lines.
 //
-// Run as init it starts, reports the CPUs and GOMAXPROCS, allocates
-// at several sizes, exercises a map and a slice, prints its argv and
-// two environment variables (the kernels give init argv {path} and
-// HOME=/, TERM=linux), then forks and execs itself as a child with
-// arguments and an environment of its own, which prints them and
-// exits with code 7, and reports the code. As pid 1 it then sleeps
-// for ever (an init that exits panics the reference kernel).
+// Run as init it starts, reports the CPUs and GOMAXPROCS, prints its
+// argv and two environment variables (the kernels give init argv
+// {path} and HOME=/, TERM=linux), then runs itself by os/exec as a
+// child with arguments and an environment of its own, which prints
+// them and exits with code 7, and reports the code and that the
+// child's user and system times are not negative; takes a child's
+// output through a pipe; kills a child and reports its ProcessState.
+// Then it allocates at several sizes and exercises a map and a
+// slice. As pid 1 it then sleeps for ever (an init that exits panics
+// the reference kernel).
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"runtime"
 	"sort"
 	"strings"
@@ -53,12 +58,66 @@ func allocs() (int, uint64) {
 }
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "child" {
-		child()
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "child":
+			child()
+		case "say":
+			os.Stdout.WriteString("child says hi\n")
+			os.Exit(0)
+		case "hang":
+			for {
+				time.Sleep(time.Hour)
+			}
+		}
 	}
 	fmt.Println("t: gohello started")
 	fmt.Println("t: NumCPU", runtime.NumCPU())
 	fmt.Println("t: GOMAXPROCS", runtime.GOMAXPROCS(0))
+
+	fmt.Printf("t: args %d %q\n", len(os.Args), os.Args[0])
+	fmt.Printf("t: env HOME=%q TERM=%q\n", os.Getenv("HOME"), os.Getenv("TERM"))
+
+	// The children by os/exec (wait4 with a rusage underneath;
+	// PLAN.md, n1f2), before the allocations below: this kernel backs
+	// every mapping with frames at once (the runtime's 32 MB arena
+	// index among them) and DONTNEED frees none, so a parent whose
+	// heap has grown and a child of it come near -m 128M's frames,
+	// and running out panics the kernel (PLAN.md, n1f2's finding).
+	// The child: Run, and the code from the ExitError.
+	cmd := exec.Command(os.Args[0], "child", "one", "two words")
+	cmd.Env = []string{"T_GOHELLO=42", "HOME=/nowhere"}
+	cmd.Stdout = os.Stdout
+	code := -1
+	var ee *exec.ExitError
+	if err := cmd.Run(); errors.As(err, &ee) {
+		code = ee.ExitCode()
+	} else {
+		fmt.Println("t: run gave no exit error:", err)
+	}
+	fmt.Println("t: child exit code", code)
+	if ps := cmd.ProcessState; ps != nil {
+		fmt.Println("t: child times non-negative",
+			ps.UserTime() >= 0 && ps.SystemTime() >= 0)
+	}
+
+	// Output: the child's standard output through a pipe.
+	out, err := exec.Command(os.Args[0], "say").Output()
+	fmt.Printf("t: child output %q err %v\n", out, err)
+
+	// A child killed by SIGKILL: what ProcessState reports. The
+	// signal is the same whether it lands before or after the exec.
+	cmd = exec.Command(os.Args[0], "hang")
+	if err := cmd.Start(); err != nil {
+		fmt.Println("t: start failed:", err)
+	} else {
+		cmd.Process.Kill()
+		cmd.Wait()
+		ps := cmd.ProcessState
+		ws := ps.Sys().(syscall.WaitStatus)
+		fmt.Println("t: killed child", ps.String(), "exited", ps.Exited(),
+			"code", ps.ExitCode(), "signaled", ws.Signaled(), "signal", int(ws.Signal()))
+	}
 
 	n, sum := allocs()
 	fmt.Println("t: allocations", n, "sum", sum)
@@ -82,32 +141,6 @@ func main() {
 	}
 	sort.Ints(s)
 	fmt.Println("t: slice len", len(s), "first", s[0], "last", s[len(s)-1], "sorted", sort.IntsAreSorted(s))
-
-	fmt.Printf("t: args %d %q\n", len(os.Args), os.Args[0])
-	fmt.Printf("t: env HOME=%q TERM=%q\n", os.Getenv("HOME"), os.Getenv("TERM"))
-
-	// Not os/exec: its Wait passes wait4 a rusage, which this kernel
-	// answers EINVAL where Linux fills it (PLAN.md, n1f's finding:
-	// wait4 with a non-NULL rusage). The same child is started and
-	// reaped here by syscall.ForkExec and wait4 with no rusage.
-	pid, err := syscall.ForkExec(os.Args[0], []string{os.Args[0], "child", "one", "two words"},
-		&syscall.ProcAttr{Env: []string{"T_GOHELLO=42", "HOME=/nowhere"}, Files: []uintptr{0, 1, 2}})
-	code := -1
-	if err != nil {
-		fmt.Println("t: fork and exec failed:", err)
-	} else {
-		var ws syscall.WaitStatus
-		got, err := syscall.Wait4(pid, &ws, 0, nil)
-		switch {
-		case err != nil:
-			fmt.Println("t: wait4 failed:", err)
-		case got != pid || !ws.Exited():
-			fmt.Println("t: wait4 gave another child or no exit")
-		default:
-			code = ws.ExitStatus()
-		}
-	}
-	fmt.Println("t: child exit code", code)
 
 	fmt.Println("t: gohello done")
 	if os.Getpid() != 1 {
