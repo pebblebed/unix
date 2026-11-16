@@ -10,7 +10,7 @@ at this listing's pcs, a layer on the first invariant
 (concurrency/lendlock_step.lean), the flag's (lendlock_flag.lean:
 which lock a record's index is) and the candidates'
 (lendlock_cand.lean: whose thread `t` is). Of every state the listing
-reaches on at most four CPUs (`n + n ≤ 8`), under SC.
+reaches on at most MAX_CPUS CPUs (`n ≤ MAX_CPUS`), under SC.
 
   `hop_lends`        done with lend_inherit at the lock it stands
                      at, and while it holds that lock's chain, the
@@ -1037,7 +1037,7 @@ theorem cov_init : Cov (init n) where
     constructor <;> simp [init]
 
 /-- **The cover's invariant, of every reachable state.** -/
-theorem cov_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem cov_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     Cov s := by
   induction h with
   | refl => exact cov_init
@@ -1053,7 +1053,7 @@ chain (to 159; to 162 at a lock that is not its own), the lock's
 record lends to the thread `o` the walk read (the owner, or at a free
 lock the thread lent to), at a level at least as good as the level
 `p` the walk carries. -/
-theorem hop_lends (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem hop_lends (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (c : Fin n)
     (hp : (155 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 159) ∨
       (160 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 162 ∧ (s.cpu c).l "x" ≠ (s.cpu c).l "l")) :
@@ -1070,7 +1070,7 @@ theorem hop_lends (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach pr
 /-- **One refusal to a hop.** After lend_waive the record lends to
 nobody, so the second lend_inherit is not refused (141 to 143) and
 does not find a level to raise (149 to 154). -/
-theorem second_inherit_accepts (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem second_inherit_accepts (hn : n ≤ MAX_CPUS)
     (h : Reach prog (init n) s) (c : Fin n) :
     ¬ ((141 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 143) ∨ (149 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 154)) :=
   ((cov_reach hn h).cpu c).never
@@ -1081,7 +1081,7 @@ caller's own lock's record lends to some thread at a level at least
 as good as the caller's own (`r`, what the scan of its counts
 answered); but for a walk that found its lock free and lent to
 nobody. -/
-theorem own_lent (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem own_lent (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (c : Fin n)
     (hp : (160 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 214) ∨
       (82 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 159 ∧ (s.cpu c).l "x" ≠ (s.cpu c).l "l") ∨
@@ -1098,7 +1098,7 @@ theorem own_lent (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach pro
 it popped (it was not refused: the record lent to nobody, or to that
 thread): the lock's record lends to the thread, at the best level
 the release found among the sleepers that remain, or better. -/
-theorem release_lends (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem release_lends (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (c : Fin n) (hp : (s.cpu c).pc = 325 ∨ (331 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 333)) :
     s.g "inh" ((s.cpu c).l "l") = (s.cpu c).l "t" ∧
       s.g "tepri" ((s.cpu c).l "l") ≤ (s.cpu c).l "p" := by

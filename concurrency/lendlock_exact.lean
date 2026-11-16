@@ -25,7 +25,7 @@ program and for the same cause, the walk's waive on a stale read of
 the owner (lend_walk2_exact.lean's header has the schedule; the
 owner's ruling of 2026-11-15 leaves the waive as it is). What is
 proved is the statement that ruling asks for, of every state the
-listing reaches on at most four CPUs (`n + n ≤ 8`, the view's
+listing reaches on at most MAX_CPUS CPUs (`n ≤ MAX_CPUS`, the view's
 bound), under SC:
 
   `e1_run`       **E1 holds of every thread no waive has taken a
@@ -319,7 +319,7 @@ theorem Xa.marks {F : Fin n → Nat → Prop} {T T' : Nat → Prop} {Lv : Fin n 
     fun c j a b d r => h.stands c j a (fun x => b (hT _ x)) d r,
     fun w a b => h.ex w a (fun x => b (hT _ x))⟩
 
-theorem ex_step (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) {W : Nat → Prop}
+theorem ex_step (hn : n ≤ MAX_CPUS) {W : Nat → Prop}
     (hr : Reach prog (init n) s) (h : Ex s W) (k : Fin n) (v : Nat) :
     Ex (step prog s k v) (waived s k W) := by
   by_cases hN' : 351 ≤ (s.cpu k).pc
@@ -330,7 +330,7 @@ theorem ex_step (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) {W : Nat → Pr
     exact xa_step P h k (xh_of P k v hN) v hN
 
 /-- **The invariant, of every run of the listing.** -/
-theorem ex_run (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) {W : Nat → Prop} (h : Run s W) :
+theorem ex_run (hn : n ≤ MAX_CPUS) {W : Nat → Prop} (h : Run s W) :
     Ex s W := by
   induction h with
   | start => exact xa_init
@@ -351,13 +351,13 @@ theorem e1_of_ex {W : Nat → Prop} (h : Ex s W) : E1W s W := by
     omega
 
 /-- **E1 of every thread no waive has taken a loan from since it
-enrolled**, of every run of the listing on at most four CPUs. -/
-theorem e1_run (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) {W : Nat → Prop} (h : Run s W) :
+enrolled**, of every run of the listing on at most MAX_CPUS CPUs. -/
+theorem e1_run (hn : n ≤ MAX_CPUS) {W : Nat → Prop} (h : Run s W) :
     E1W s W :=
   e1_of_ex (ex_run hn h)
 
 /-- So, at the end of a run that leaves no thread marked, E1. -/
-theorem e1_unwaived (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) {W : Nat → Prop} (h : Run s W)
+theorem e1_unwaived (hn : n ≤ MAX_CPUS) {W : Nat → Prop} (h : Run s W)
     (hW : ∀ t, ¬ W t) : E1 s :=
   fun w hq => e1_run hn h w hq (hW _)
 
@@ -369,18 +369,18 @@ marks give E1 of its unmarked threads. -/
 
 /-- Of every state SC reaches: it is the end of a run, and E1 holds
 of that run's unmarked threads. -/
-theorem e1_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem e1_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     ∃ W, Run s W ∧ E1W s W := by
   obtain ⟨W, hW⟩ := run_of_reach h
   exact ⟨W, hW, e1_run hn hW⟩
 
-theorem e1_run_tso {T : SysT n} (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem e1_run_tso {T : SysT n} (hn : n ≤ MAX_CPUS)
     (h : ReachT prog (initT n) T) : ∃ W, Run T.view W ∧ E1W T.view W :=
   sc_to_tso hn (fun _ hs => e1_reach hn hs) h
 
 /-- So, if the SC run the view ends leaves no thread marked, E1 of
 the view. -/
-theorem e1_unwaived_tso {T : SysT n} (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem e1_unwaived_tso {T : SysT n} (hn : n ≤ MAX_CPUS)
     (h : ReachT prog (initT n) T) :
     ∃ W, Run T.view W ∧ ((∀ t, ¬ W t) → E1 T.view) := by
   obtain ⟨W, hW, hE⟩ := e1_run_tso hn h

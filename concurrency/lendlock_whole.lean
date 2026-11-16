@@ -8,8 +8,8 @@ import concurrency.lendlock_level
 
 The cover with no chain lock held, of concurrency/lendlock.lean's
 listing (PLAN.md, "G8f"): lend_walk2_lends.lean's `cover_whole`. Of
-every state the listing reaches on at most four CPUs (`n + n ≤ 8`),
-under SC.
+every state the listing reaches on at most MAX_CPUS CPUs (`n ≤
+MAX_CPUS`), under SC.
 
   `cover_lent`    with no chain lock held on `b` and no releaser of
                   `b` clearing, if a thread is enrolled on `b` then
@@ -52,7 +52,7 @@ priority covers what it lends.** With no chain lock held on `b` and
 no releaser of `b` clearing, a thread enrolled on `b` means b's
 record lends, and the effective priority of the thread lent to, by
 its counts and any base, is at least as good as the level lent. -/
-theorem cover_lent (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem cover_lent (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (b : Nat) (hb : b ≠ 0) (hq : ∀ c : Fin n, ¬ Holds (s.cpu c) b)
     (hc : ∀ c : Fin n, ¬ (clearing (s.cpu c) ∧ (s.cpu c).l "l" = b))
     (τ : Nat) (hon : s.g "on" τ = b) (base : Nat) :
@@ -62,7 +62,7 @@ theorem cover_lent (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach p
 
 /-- The same against a thread's level, where the level the record
 lends is at least as good as it (`hlv`). -/
-theorem cover_of_level (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem cover_of_level (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (b : Nat) (hb : b ≠ 0) (hq : ∀ c : Fin n, ¬ Holds (s.cpu c) b)
     (hc : ∀ c : Fin n, ¬ (clearing (s.cpu c) ∧ (s.cpu c).l "l" = b))
     (τ : Nat) (hon : s.g "on" τ = b) (hlv : s.g "tepri" b ≤ s.g "tpri" τ) (base : Nat) :
@@ -75,7 +75,7 @@ held on `b` and no releaser of `b` clearing, if a thread is asleep on
 `b` then b's record lends, and the thread it lends to has an
 effective priority (lend.lean's `best`, from any base) at least as
 good as that sleeper's level. -/
-theorem cover_whole (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem cover_whole (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (b : Nat) (hb : b ≠ 0) (hq : ∀ c : Fin n, ¬ Holds (s.cpu c) b)
     (hc : ∀ c : Fin n, ¬ (clearing (s.cpu c) ∧ (s.cpu c).l "l" = b))
     (k : Fin n) (hon : s.g "on" (k.val + 1) = b) (base : Nat) :
@@ -103,25 +103,25 @@ same way, in a line. -/
 section tso
 variable {T : SysT n}
 
-theorem lends_counted_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem lends_counted_tso (hn : n ≤ MAX_CPUS)
     (h : ReachT prog (initT n) T) (b : Nat) (hb : T.view.g "inh" b ≠ 0) :
     T.view.g "back" (T.view.g "inh" b * NPRIO + T.view.g "tepri" b) <
       T.view.g "lent" (T.view.g "inh" b * NPRIO + T.view.g "tepri" b) :=
   lends_counted hn (lendlock_view_tso hn h) b hb
 
-theorem lends_or_busy_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem lends_or_busy_tso (hn : n ≤ MAX_CPUS)
     (h : ReachT prog (initT n) T) (b : Nat) (hb : b ≠ 0) (t : Nat) (ht : T.view.g "on" t = b) :
     T.view.g "inh" b ≠ 0 ∨ Clr T.view b ∨ ∃ c : Fin n, unWin (T.view.cpu c) b :=
   lends_or_busy hn (lendlock_view_tso hn h) b hb t ht
 
-theorem quiet_lends_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem quiet_lends_tso (hn : n ≤ MAX_CPUS)
     (h : ReachT prog (initT n) T) (b : Nat) (hb : b ≠ 0)
     (hq : ∀ c : Fin n, ¬ Holds (T.view.cpu c) b)
     (hc : ∀ c : Fin n, ¬ (clearing (T.view.cpu c) ∧ (T.view.cpu c).l "l" = b))
     (t : Nat) (ht : T.view.g "on" t = b) : T.view.g "inh" b ≠ 0 :=
   quiet_lends hn (lendlock_view_tso hn h) b hb hq hc t ht
 
-theorem cover_lent_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem cover_lent_tso (hn : n ≤ MAX_CPUS)
     (h : ReachT prog (initT n) T) (b : Nat) (hb : b ≠ 0)
     (hq : ∀ c : Fin n, ¬ Holds (T.view.cpu c) b)
     (hc : ∀ c : Fin n, ¬ (clearing (T.view.cpu c) ∧ (T.view.cpu c).l "l" = b))
@@ -130,7 +130,7 @@ theorem cover_lent_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
       Concurrency.Lend.best T.view.g (T.view.g "inh" b) base ≤ T.view.g "tepri" b :=
   cover_lent hn (lendlock_view_tso hn h) b hb hq hc τ hon base
 
-theorem cover_whole_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem cover_whole_tso (hn : n ≤ MAX_CPUS)
     (h : ReachT prog (initT n) T) (b : Nat) (hb : b ≠ 0)
     (hq : ∀ c : Fin n, ¬ Holds (T.view.cpu c) b)
     (hc : ∀ c : Fin n, ¬ (clearing (T.view.cpu c) ∧ (T.view.cpu c).l "l" = b))

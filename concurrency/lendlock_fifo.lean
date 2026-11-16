@@ -9,8 +9,8 @@ The order of the queue by level, of concurrency/lendlock.lean's
 listing (PLAN.md, "G8i"; "G8a", (iv)): which sleeper a release
 pops, and how long a sleeper waits in pops of its lock. Proof-only;
 the listing is unchanged. Of every state and trace the listing
-reaches on at most four CPUs (`n + n ≤ 8`, the view's bound), under
-SC.
+reaches on at most MAX_CPUS CPUs (`n ≤ MAX_CPUS`, the view's bound),
+under SC.
 
 A lock's waiters are its levels' lists, each by `tnext` from its
 head, read best level first (concurrency/turnstile2_fifo.lean's
@@ -379,7 +379,7 @@ threads on the lock's better levels: lendlock_place.lean's `Verdict`
 of the step, a pop being the wake's head store (272) for lock `l`, a
 link the block's or the move's into a better level (`arrives`), and
 the sleeper's own move its unlink by the walk (`movesOf`). -/
-theorem place_step (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach prog (init n) s)
+theorem place_step (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
     (k : Fin n) (v : Nat) {l q τ p : Nat} (hq : Placed s l q τ p) :
     Verdict (better s l q) (better (step prog s k v) l q) p q (popsOf l s k) (arrives l q s k)
       (movesOf l q τ s k) ((s.cpu k).l "q") ((s.cpu k).l "t") τ
@@ -404,7 +404,7 @@ theorem place_step (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach 
 /-- **The pop takes the first waiter.** At the wake's head store the
 thread in hand is the first of the lock's waiters, read best level
 first and in order within a level. -/
-theorem pop_first (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach prog (init n) s)
+theorem pop_first (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
     (k : Fin n) (hp : (s.cpu k).pc = 272) :
     ∃ rest, waiters s ((s.cpu k).l "l") = (s.cpu k).l "t" :: rest := by
   obtain ⟨s2, hR, -, hr2⟩ := view_inv hn hr
@@ -414,12 +414,12 @@ theorem pop_first (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach p
     simpa [ρa] using hC.la "l" (by rw [hp]; decide)
   have et : (s2.cpu (aI k)).l "t" = (s.cpu k).l "t" := by
     simpa [ρa] using hC.la "t" (by rw [hp]; decide)
-  obtain ⟨rest, e⟩ := Concurrency.Turnstile2.pop_first hn hr2 (aI k) hp2
+  obtain ⟨rest, e⟩ := Concurrency.Turnstile2.pop_first (agents_le hn) hr2 (aI k) hp2
   rw [el, et, waiters_congr hR.head hR.tnext hR.lts] at e
   exact ⟨rest, e⟩
 
 /-- Each pop finds the better levels of its lock empty. -/
-theorem pop_better_empty (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem pop_better_empty (hn : n ≤ MAX_CPUS)
     (hr : Reach prog (init n) s) (k : Fin n) (hp : (s.cpu k).pc = 272) :
     ∀ j, j < (s.cpu k).l "q" →
       s.g "head" (s.g "lts" ((s.cpu k).l "l") * Concurrency.Turnstile2.NPRIO + j) = 0 := by
@@ -431,7 +431,7 @@ theorem pop_better_empty (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
   have eq : (s2.cpu (aI k)).l "q" = (s.cpu k).l "q" := by
     simpa [ρa] using hC.la "q" (by rw [hp]; decide)
   intro j hj
-  have := Concurrency.Turnstile2.pop_better_empty hn hr2 (l := (s.cpu k).l "l")
+  have := Concurrency.Turnstile2.pop_better_empty (agents_le hn) hr2 (l := (s.cpu k).l "l")
     (p := (s.cpu k).l "q") (k := aI k) ⟨hp2, el, eq⟩ j hj
   rw [hR.head, hR.lts] at this
   exact this
@@ -462,7 +462,7 @@ into levels of `l` better than `q` (`a`). With no such arrival it is
 the `(p + r + 1)`-th thread popped at the latest. Nothing bounds the
 arrivals: a sleeper at a worse level is overtaken by every blocker
 at a better one. -/
-theorem wake_order (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (l q τ : Nat) :
+theorem wake_order (hn : n ≤ MAX_CPUS) (l q τ : Nat) :
     ∀ (σ : Trace n) (s : Sys n) (p c a : Nat), Reach prog (init n) s → Placed s l q τ p →
       Awaited prog (OnLevel l q τ) (popsOf l) s σ c →
       Awaited prog (OnLevel l q τ) (arrives l q) s σ a → c ≤ p + better s l q + 1 + a
@@ -494,7 +494,7 @@ level `q` of lock `l`, at most `p + 1` pops of that level are made,
 `p` its place: one for each thread ahead of it and its own, whatever
 arrives meanwhile, at this level or any other. Each such pop finds
 the better levels empty (`pop_better_empty`). -/
-theorem wake_order_level (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (l q τ : Nat) :
+theorem wake_order_level (hn : n ≤ MAX_CPUS) (l q τ : Nat) :
     ∀ (σ : Trace n) (s : Sys n) (p c : Nat), Reach prog (init n) s → Placed s l q τ p →
       Awaited prog (OnLevel l q τ) (popsAt l q) s σ c → c ≤ p + 1
   | [], _, _, _, _, _, hc => by have := hc.nil_inv; omega
@@ -521,7 +521,7 @@ popper then holds it to the compare-and-swap, which finds it
 BLOCKED: concurrency/lendlock_lists.lean, `wake_finds_blocked`), or
 the walk's unlink of that thread, which is followed by its link at
 the back of the mover's level (`move_last`). -/
-theorem leaves_by (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach prog (init n) s)
+theorem leaves_by (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
     (k : Fin n) (v : Nat) {l q τ p : Nat} (hq : Placed s l q τ p)
     (hno : ¬ OnLevel l q τ (step prog s k v)) :
     (popsOf l s k ∧ (s.cpu k).l "q" = q ∧ (s.cpu k).l "t" = τ ∧ p = 0 ∧ better s l q = 0) ∨
@@ -535,7 +535,7 @@ theorem leaves_by (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach p
 
 /-- **A blocker joins at the tail**: after the block's link (73, 75)
 its thread is behind every thread that was on its level. -/
-theorem enrol_last (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach prog (init n) s)
+theorem enrol_last (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
     (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 73 ∨ (s.cpu k).pc = 75) :
     Placed (step prog s k v) ((s.cpu k).l "l") ((s.cpu k).l "p") (k.val + 1)
       (level s (s.g "lts" ((s.cpu k).l "l") * Concurrency.Turnstile2.NPRIO + (s.cpu k).l "p")).length := by
@@ -573,7 +573,7 @@ theorem enrol_last (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach 
 /-- **A move joins its new level at the tail**: after the move's
 link (208, 210) the thread moved is behind every thread that was on
 the level. -/
-theorem move_last (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach prog (init n) s)
+theorem move_last (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
     (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 208 ∨ (s.cpu k).pc = 210) :
     Placed (step prog s k v) ((s.cpu k).l "l2") ((s.cpu k).l "p") ((s.cpu k).l "o")
       (level s (s.g "lts" ((s.cpu k).l "l2") * Concurrency.Turnstile2.NPRIO + (s.cpu k).l "p")).length := by

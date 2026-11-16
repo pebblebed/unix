@@ -9,7 +9,7 @@ lendlock.lean's listing (PLAN.md, "G8i"). A layer of its invariant,
 on the first (concurrency/lendlock_step.lean) and the view
 (concurrency/lendlock_view_step.lean), by concurrency/
 lendlock_flag.lean's method. Of every state the listing reaches on
-at most four CPUs (`n + n ≤ 8`), under SC.
+at most MAX_CPUS CPUs (`n ≤ MAX_CPUS`), under SC.
 
 concurrency/lendlock_fifo.lean's `leaves_by` says a sleeper leaves
 its level, other than by a pop that found it first, only by the
@@ -275,19 +275,19 @@ theorem moveup_init : MoveUp (init n) := fun k =>
     fun hq => by simp [init] at hq⟩
 
 /-- **The layer, of every reachable state.** -/
-theorem moveup_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem moveup_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     MoveUp s := by
   induction h with
   | refl => exact moveup_init
   | next i v hr ih =>
     obtain ⟨hI, hK, s2, hr2, hR⟩ := vinv_reach hn hr
-    exact moveup_step hI (Concurrency.Turnstile2.inv_reach hn hr2) hR hK ih i v
+    exact moveup_step hI (Concurrency.Turnstile2.inv_reach (agents_le hn) hr2) hR hK ih i v
 
 /-- **The walk moves a sleeper only to a better level.** At the
 move's unlink of thread `τ` from level `q` of lock `l`, the level
 the mover asks, where its link will put the thread at the back
 (concurrency/lendlock_fifo.lean, `move_last`), is better than `q`. -/
-theorem move_better (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach prog (init n) s)
+theorem move_better (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
     {k : Fin n} {l q τ : Nat} (hm : movesOf l q τ s k) : (s.cpu k).l "p" < q := by
   obtain ⟨hp, -, hq, -⟩ := hm
   rw [← hq]
@@ -296,7 +296,7 @@ theorem move_better (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach
 /-- The same of the word: from the walk's test to the move's last
 store, the level asked is better than the level the thread's `tpri`
 says. -/
-theorem move_up (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach prog (init n) s)
+theorem move_up (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
     (k : Fin n) (hp : upP (s.cpu k).pc) : (s.cpu k).l "p" < s.g "tpri" ((s.cpu k).l "o") :=
   (moveup_reach hn hr k).up hp
 

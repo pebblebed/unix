@@ -632,7 +632,7 @@ theorem popped_on (hP : Popped s) (k : Fin n)
 structure XPre (s : Sys n) : Prop extends HPre s where
   hop : WHop s
 
-theorem xpre (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) : XPre s :=
+theorem xpre (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) : XPre s :=
   { hpre hn h with hop := whop_reach hn h }
 
 /-- What the caller keeps of the parameters across a step of `k`:

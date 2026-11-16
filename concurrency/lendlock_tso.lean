@@ -61,7 +61,7 @@ plain stores are (`tblSt`, `tblHold`), where the agents' pcs are
 by name read their instruction from a lemma each (`p2` to `p308`).
 
 What is proved, for every x86-TSO state `T` the listing reaches on at
-most four CPUs (n + n ≤ NTHREADS, the view's bound), of `T.view`, the
+most MAX_CPUS CPUs (n ≤ MAX_CPUS, the view's bound), of `T.view`, the
 state with every store buffer drained, with `T`'s own pcs and locals
 (model/DRF.lean's `drf_tso_foot`; turnstile2_tso.lean's form):
 
@@ -80,7 +80,7 @@ state with every store buffer drained, with `T`'s own pcs and locals
 For the later grains (G8c onward). A theorem `foo : Reach prog (init
 n) s → P s` of this listing gives its x86-TSO form in one line:
 
-    theorem foo_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+    theorem foo_tso (hn : n ≤ MAX_CPUS)
         (h : ReachT prog (initT n) T) : P T.view :=
       sc_to_tso hn (fun _ hs => foo hs) h
 
@@ -271,12 +271,12 @@ structure Seen (s : Sys n) (S : Sys (n + n)) (W : Nat → List Nat) : Prop where
   onK : ∀ c, OnK s.g (s.cpu c)
   scan : SInv s
 
-theorem seen (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem seen (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     ∃ S W, Seen s S W := by
   obtain ⟨hI, hK, S, hr, hR⟩ := vinv_reach hn h
-  have hT := Concurrency.Turnstile2.inv_reach hn hr
+  have hT := Concurrency.Turnstile2.inv_reach (agents_le hn) hr
   obtain ⟨W, hL, hC⟩ := hT.lists
-  exact ⟨S, W, hI, hR, hT, hr, hL, hC, Concurrency.Turnstile2.awake_off hn hr, Concurrency.Turnstile2.aux_reach hn hr, hK, sinv_reach h⟩
+  exact ⟨S, W, hI, hR, hT, hr, hL, hC, Concurrency.Turnstile2.awake_off (agents_le hn) hr, Concurrency.Turnstile2.aux_reach (agents_le hn) hr, hK, sinv_reach h⟩
 
 /-- An agent of CPU `k`. -/
 def Ag (k : Fin n) (A : Fin (n + n)) : Prop := A = aI k ∨ A = mI k
@@ -1137,7 +1137,7 @@ CPUs: every plain store's word is one its CPU claims, a CPU's claims
 only grow until it drains and are kept by other CPUs' steps, and two
 CPUs' claims, and one CPU's claims and another's access to a plain
 word, are apart. -/
-theorem footprint (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) : Footprint (n := n) prog protW Pend where
+theorem footprint (hn : n ≤ MAX_CPUS) : Footprint (n := n) prog protW Pend where
   plain := fun pc r e hins => by
     have := List.all_eq_true.1 prog_storeKinds _ (List.mem_of_getElem? hins)
     simpa [protW] using this
@@ -1178,24 +1178,24 @@ variable {T : SysT n}
 
 /-- **The drained view of every x86-TSO state the listing reaches is a
 state it reaches under SC.** -/
-theorem lendlock_view_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem lendlock_view_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     Reach prog (init n) T.view :=
   (drf_tso_foot (footprint hn) h).1
 
 /-- **One step from SC to x86-TSO**: a theorem of every state the
 listing reaches under SC holds of the drained view of every state it
 reaches under x86-TSO. -/
-theorem sc_to_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) {Q : Sys n → Prop}
+theorem sc_to_tso (hn : n ≤ MAX_CPUS) {Q : Sys n → Prop}
     (hq : ∀ s, Reach prog (init n) s → Q s) (h : ReachT prog (initT n) T) : Q T.view :=
   hq _ (lendlock_view_tso hn h)
 
 /-- A buffer holds only its CPU's claims. -/
-theorem pending_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem pending_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     BufIn Pend T :=
   (drf_tso_foot (footprint hn) h).2
 
 /-- A word not stored plainly is in memory as the view has it. -/
-theorem unprot_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) {w : String}
+theorem unprot_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) {w : String}
     (hw : ¬ protW w) (x : Nat) : T.g w x = T.view.g w x := by
   have := drf_tso_foot (footprint hn) h
   simp only [SysT.view]
@@ -1203,30 +1203,30 @@ theorem unprot_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT 
 
 /-! G8a's theorems (concurrency/lendlock_step.lean). -/
 
-theorem mutual_exclusion_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem mutual_exclusion_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     MutualExclusion T.view := sc_to_tso hn (fun _ hs => mutual_exclusion hs) h
-theorem release_by_owner_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem release_by_owner_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     ReleaseByOwner T.view := sc_to_tso hn (fun _ hs => release_by_owner hs) h
-theorem owner_on_stack_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem owner_on_stack_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     OwnerOnStack T.view := sc_to_tso hn (fun _ hs => owner_on_stack hs) h
-theorem chain_exclusive_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem chain_exclusive_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     ChainExclusive T.view := sc_to_tso hn (fun _ hs => chain_exclusive hs) h
-theorem two_chains_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem two_chains_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     TwoChains T.view := sc_to_tso hn (fun _ hs => two_chains hs) h
-theorem no_self_wait_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem no_self_wait_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     NoSelfWait T.view := sc_to_tso hn (fun _ hs => no_self_wait hs) h
-theorem flag_under_chain_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem flag_under_chain_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     FlagUnderChain T.view := sc_to_tso hn (fun _ hs => flag_under_chain hs) h
 
 /-! G8b's (concurrency/lendlock_lists.lean, lendlock_flag.lean). -/
 
-theorem wake_finds_blocked_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem wake_finds_blocked_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     WakeFindsBlocked T.view := sc_to_tso hn (fun _ hs => wake_finds_blocked hn hs) h
-theorem queue_lists_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem queue_lists_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     QueueLists T.view := sc_to_tso hn (fun _ hs => queue_lists hn hs) h
-theorem waiters_flagged_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem waiters_flagged_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     WaitersFlagged T.view := sc_to_tso hn (fun _ hs => waiters_flagged hn hs) h
-theorem flag_while_lends_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem flag_while_lends_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     FlagWhileLends T.view := sc_to_tso hn (fun _ hs => flag_while_lends hn hs) h
 
 end tso
@@ -1256,7 +1256,7 @@ theorem store_holds {k : Fin n} {r : Ref} {e : Expr}
 /-- **Each plainly stored word is the storing CPU's**: a word of a lock
 whose chain it holds (the lock's `lts`, its turnstile's, its sleepers'),
 of the thread its wake unlinked, or its own `blk`. -/
-theorem store_claimed (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) {k : Fin n}
+theorem store_claimed (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) {k : Fin n}
     {r : Ref} {e : Expr} (hi : prog[(s.cpu k).pc]? = some (.store r e)) :
     NFL n s.g (s.cpu k) r.name (r.eval (s.cpu k)) := by
   obtain ⟨S, W, hs⟩ := seen hn h

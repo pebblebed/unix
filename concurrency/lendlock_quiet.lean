@@ -6,8 +6,8 @@ import concurrency.lendlock_sleep
 
 The queue of a quiet lock, in the words of concurrency/lendlock.lean's
 listing (PLAN.md, "G8c"): the simulator's `S:` (lendlock_sim.py), of
-every state the listing reaches on at most four CPUs (`n + n ≤ 8`),
-under SC, of a lock whose chain no CPU holds.
+every state the listing reaches on at most MAX_CPUS CPUs (`n ≤
+MAX_CPUS`), under SC, of a lock whose chain no CPU holds.
 
 The shape is turnstile2_export.lean's `best_is_min`: there the
 hypothesis is that no CPU on the lock is at a pc where `on` or `tpri`
@@ -252,10 +252,10 @@ theorem t2_handback {m : Nat} {t : Sys m} (hi : Concurrency.Turnstile2.Inv t) (c
 
 /-- **The queue of a quiet lock** (the simulator's `S:`). Of a lock
 whose chain no CPU holds. -/
-theorem quiet_queue (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem quiet_queue (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     {l : Nat} (hl0 : l ≠ 0) (hq : ∀ c : Fin n, ¬ Holds (s.cpu c) l) : QuietQueue s l := by
   obtain ⟨hI, -, s2, hr, hR⟩ := vinv_reach hn h
-  have hT := Concurrency.Turnstile2.inv_reach hn hr
+  have hT := Concurrency.Turnstile2.inv_reach (agents_le hn) hr
   obtain ⟨W, hL, hC⟩ := hT.lists
   have noC := quiet_no_crit hI hT hR hq
   have noLag : ∀ c, (s2.cpu c).l "l" = l → ¬ Concurrency.Turnstile2.lagging (s2.cpu c) :=
@@ -272,12 +272,12 @@ theorem quiet_queue (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach 
       ¬ (unlinked (s2.cpu c) τ ∨ enrolling (s2.cpu c) τ ∨
         Concurrency.Turnstile2.priStale (s2.cpu c) τ) :=
     fun τ hon' c hx => by
-      obtain ⟨e, hlag⟩ := Concurrency.Turnstile2.excuse_on hn hr hon' hx
+      obtain ⟨e, hlag⟩ := Concurrency.Turnstile2.excuse_on (agents_le hn) hr hon' hx
       exact noLag c e hlag
   have sameL : ∀ c, s2.g "lts" ((s2.cpu c).l "l") = (s2.cpu c).l "ts" →
       (s2.cpu c).l "ts" = s.g "lts" l → s.g "lts" l ≠ 0 → (s2.cpu c).l "l" = l :=
     fun c h1 h2 h3 => hL.ltsInj _ _ (by rw [h1, h2]; exact h3) (by rw [h1, h2, hlts])
-  have hbm := Concurrency.Turnstile2.best_is_min hn hr hl0 noLag
+  have hbm := Concurrency.Turnstile2.best_is_min (agents_le hn) hr hl0 noLag
   refine ⟨fun τ hτ => ?_, fun hb => ?_, fun τ hτ => ?_, fun hl' p τ hp hon' => ?_,
     fun hl' => ?_, fun hl' W' hW' => ?_, fun hl' p L hp hc => ?_,
     fun hl' p L l1 b l2 hp hc eL0 => ?_, fun hl' => ?_⟩

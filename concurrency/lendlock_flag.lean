@@ -8,7 +8,7 @@ The lock's flag past the fast path, of concurrency/lendlock.lean's
 listing (PLAN.md, "G8b", (i) and (ii)): the second layer of its
 invariant, on the first (concurrency/lendlock_step.lean) and the
 view of its queue (concurrency/lendlock_view_step.lean). Of every
-state the listing reaches on at most four CPUs, under SC:
+state the listing reaches on at most MAX_CPUS CPUs, under SC:
 
 * `waiters_flagged`: while a thread is enrolled on a lock (its `on`
   word names it), the lock's flag is set. So a release of that lock
@@ -648,13 +648,13 @@ theorem finv_init : FInv (init n) where
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hq <;> simp [init, hopOldP] at hq
 
 /-- **The flag's invariant, of every reachable state.** -/
-theorem finv_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem finv_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     FInv s := by
   induction h with
   | refl => exact finv_init
   | next i v hr ih =>
     obtain ⟨hI, -, s2, hr2, hR⟩ := vinv_reach hn hr
-    exact finv_step hI (Concurrency.Turnstile2.inv_reach hn hr2) hR ih i v
+    exact finv_step hI (Concurrency.Turnstile2.inv_reach (agents_le hn) hr2) hR ih i v
 
 /-! ## The theorems -/
 
@@ -681,13 +681,13 @@ mover has it off the lists (the lock still names its turnstile), or
 while it is on the lock's lists (turnstile2_inv.lean's `onMem`: the
 lock names a turnstile); and a lock that names a turnstile is
 flagged (`FInv.wf`). -/
-theorem waiters_flagged (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem waiters_flagged (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     WaitersFlagged s := by
   intro τ l hon hl0
   subst hon
   obtain ⟨hI, -, s2, hr, hR⟩ := vinv_reach hn h
   have hF := finv_reach hn h
-  have hT := Concurrency.Turnstile2.inv_reach hn hr
+  have hT := Concurrency.Turnstile2.inv_reach (agents_le hn) hr
   obtain ⟨W, hL, hC2⟩ := hT.lists
   have hon2 : s2.g "on" τ = s.g "on" τ := hR.mem.lw "on" (by decide) τ
   have hlts : ∀ l, s2.g "lts" l = s.g "lts" l := hR.mem.lw "lts" (by decide)
@@ -728,7 +728,7 @@ theorem waiters_flagged (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Re
       exact hF.wf _ a
 
 /-- **The flag while the record lends.** -/
-theorem flag_while_lends (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem flag_while_lends (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     FlagWhileLends s :=
   (finv_reach hn h).lf
 

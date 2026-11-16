@@ -14,8 +14,8 @@ its lock's record lending to nobody with the chain let go. That no
 thread is then enrolled on the lock is what concurrency/
 lendlock_busy.lean needs of the queue, and what
 concurrency/lend_walk2_lends.lean's program read from its scan of the
-threads. Of every state the listing reaches on at most four CPUs
-(`n + n ≤ 8`), under SC.
+threads. Of every state the listing reaches on at most MAX_CPUS CPUs
+(`n ≤ MAX_CPUS`), under SC.
 
   `enrolled_queued`  while a release holds its lock's chain and has
                      no thread of the queue in hand (before its
@@ -86,7 +86,7 @@ theorem phiA_last : ∀ p, p < 351 → 284 ≤ p → p ≤ 286 → 75 ≤ phiA p
 /-- **A thread enrolled on a lock whose chain a release holds, with
 no thread of the queue in hand, is queued**: the lock names a
 turnstile, and one of its level heads is a thread. -/
-theorem enrolled_queued (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem enrolled_queued (hn : n ≤ MAX_CPUS)
     (h : Reach prog (init n) s) {τ : Nat} (k : Fin n)
     (hon : s.g "on" τ = (s.cpu k).l "l")
     (hk : (s.cpu k).pc = 261 ∨ (s.cpu k).pc = 262 ∨
@@ -101,7 +101,7 @@ theorem enrolled_queued (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
   have hon2 : S.g "on" τ = (s.cpu k).l "l" := by rw [g_on hs]; exact hon
   have noex : ∀ c, ¬ (unlinked (S.cpu c) τ ∨ enrolling (S.cpu c) τ ∨ priStale (S.cpu c) τ) := by
     intro c hx
-    obtain ⟨e, hlag⟩ := Concurrency.Turnstile2.excuse_on hn hs.reach hon2 hx
+    obtain ⟨e, hlag⟩ := Concurrency.Turnstile2.excuse_on (agents_le hn) hs.reach hon2 hx
     have hcr := Concurrency.Turnstile2.inCrit_of_lagging hlag
     rcases agent_cases c with ⟨j, rfl⟩ | ⟨j, rfl⟩
     · have hh := role_back hs (Or.inl rfl) hcr
@@ -135,7 +135,7 @@ theorem enrolled_queued (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
 
 /-- **Nobody is enrolled on a lock that names no turnstile**, its
 chain held by a release with no thread of the queue in hand. -/
-theorem none_at (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem none_at (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (k : Fin n)
     (hk : (s.cpu k).pc = 261 ∨ (s.cpu k).pc = 262 ∨
       (280 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 343))
@@ -143,7 +143,7 @@ theorem none_at (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog
   fun _ hon => (enrolled_queued hn h k hon hk).1 hz
 
 /-- Past the pop of its last sleeper the lock names no turnstile. -/
-theorem lts_gone (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem lts_gone (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (k : Fin n) (hk : 284 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 286) :
     s.g "lts" ((s.cpu k).l "l") = 0 := by
   obtain ⟨S, W, hs⟩ := seen hn h
@@ -338,7 +338,7 @@ theorem p272 : prog[272]? = some (.store (Ref.at "head" (.add (.mul (.var "tq") 
 /-- A store to a level head: no other CPU claims the word
 (concurrency/lendlock_tso.lean's `footprint`), and the storing CPU is
 in no scan before or after. -/
-theorem e_head (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach prog (init n) s)
+theorem e_head (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
     (hE : EInv s) {k : Fin n} {v : Nat} {a e : Expr}
     (hi : prog[(s.cpu k).pc]? = some (.store (Ref.at "head" a) e))
     (ho : (s.cpu k).pc < 300) : EInv (step prog s k v) := by
@@ -516,7 +516,7 @@ theorem e_313 (hS : SInv s) (hE : EInv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).
     · rw [e]; exact hz.2
     · exact hb j (by omega)
 
-theorem einv_step (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach prog (init n) s)
+theorem einv_step (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
     (hE : EInv s) (k : Fin n) (v : Nat) : EInv (step prog s k v) := by
   by_cases hN' : 351 ≤ (s.cpu k).pc
   · rw [step_none (by rw [List.getElem?_eq_none_iff, prog_length]; omega)]; exact hE
@@ -554,7 +554,7 @@ theorem einv_init : EInv (init n) := fun c => by
   constructor <;> intro hq <;> simp [init] at hq
 
 /-- **The scan's invariant, of every reachable state.** -/
-theorem einv_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem einv_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     EInv s := by
   induction h with
   | refl => exact einv_init
@@ -564,7 +564,7 @@ theorem einv_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach p
 on the lock.** At its test of what the scan answered (315): the level
 is below NPRIO, so that the release lends; or no thread's `on` word
 names the lock. -/
-theorem scan_finds (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem scan_finds (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (k : Fin n) (hp : (s.cpu k).pc = 315) :
     (s.cpu k).l "p" < 4 ∨ ∀ τ, s.g "on" τ ≠ (s.cpu k).l "l" := by
   rcases (einv_reach hn h k).ed (Or.inr (Or.inr hp)) with a | a | a

@@ -9,7 +9,7 @@ A lock with sleepers lends, of concurrency/lendlock.lean's listing
 (PLAN.md, "G8f"): lend_walk2_lends.lean's `Un` carried to this
 listing, a layer on the cover's (concurrency/lendlock_cover.lean),
 the candidates' and the flag's. Of every state the listing reaches
-on at most four CPUs (`n + n ≤ 8`), under SC.
+on at most MAX_CPUS CPUs (`n ≤ MAX_CPUS`), under SC.
 
   `lends_or_busy`  Of every lock `b` with a thread enrolled on it:
                    b's record lends; or a releaser of `b` stands
@@ -1318,7 +1318,7 @@ theorem ux_out : ∀ p, p < 351 → uX.contains p = false →
     uwX.contains p = false ∧ ucX.contains p = false := by
   decide +kernel
 
-theorem un_step (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach prog (init n) s)
+theorem un_step (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
     (h : Un s) (k : Fin n) (v : Nat) : Un (step prog s k v) := by
   by_cases hN' : 351 ≤ (s.cpu k).pc
   · rw [step_none (by rw [List.getElem?_eq_none_iff, prog_length]; omega)]; exact h
@@ -1394,7 +1394,7 @@ theorem un_init : Un (init n) where
   lends := fun b t hb ht => absurd (by simpa [init] using ht.symm) hb
 
 /-- **The invariant, of every reachable state.** -/
-theorem un_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem un_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     Un s := by
   induction h with
   | refl => exact un_init
@@ -1406,14 +1406,14 @@ theorem un_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach pro
 on.** Its record lends; or a releaser of it stands between its clear
 of the owner word and the lock's chain lock, bound for the chain; or
 a CPU holding its chain is in a window (`unWin`). -/
-theorem lends_or_busy (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem lends_or_busy (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (b : Nat) (hb : b ≠ 0) (t : Nat) (ht : s.g "on" t = b) :
     s.g "inh" b ≠ 0 ∨ Clr s b ∨ ∃ c : Fin n, unWin (s.cpu c) b :=
   (un_reach hn h).lends b t hb ht
 
 /-- **With no chain lock held on `b` and no releaser of `b`
 clearing**, a thread enrolled on `b` means b's record lends. -/
-theorem quiet_lends (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem quiet_lends (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (b : Nat) (hb : b ≠ 0) (hq : ∀ c : Fin n, ¬ Holds (s.cpu c) b)
     (hc : ∀ c : Fin n, ¬ (clearing (s.cpu c) ∧ (s.cpu c).l "l" = b))
     (t : Nat) (ht : s.g "on" t = b) : s.g "inh" b ≠ 0 := by
@@ -1425,7 +1425,7 @@ theorem quiet_lends (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach 
 /-- A walk that has read its thread as asleep on the next lock and
 holds that lock's chain: the lock's record lends, or a releaser of
 it is clearing (the family's `hop1`, from the read on). -/
-theorem hop_arrives (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem hop_arrives (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (c : Fin n)
     (hp : (183 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 186) ∨ (189 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 213)) :
     s.g "inh" ((s.cpu c).l "l2") ≠ 0 ∨ Clr s ((s.cpu c).l "l2") :=

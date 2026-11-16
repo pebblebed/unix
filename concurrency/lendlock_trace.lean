@@ -1112,7 +1112,7 @@ theorem w_184 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     simpa [ρm] using hC.lm "l2" (by rw [hp]; decide)
   have hon : s2.g "on" ((s.cpu k).l "o") = (s2.cpu (mI k)).l "l" := by
     rw [hml, hR.mem.lw "on" (by decide)]; exact (hK k).2 (by omega)
-  have ho : (s.cpu k).l "o" < 9 := by
+  have ho : (s.cpu k).l "o" < 17 := by
     have hlive : Concurrency.Turnstile2.live s2 ((s.cpu k).l "o") :=
       Classical.byContradiction fun hnl => f_l2Pos (by
         rw [← hml, ← hon]; exact (hL.ownDead _ hnl).2)
@@ -1285,14 +1285,14 @@ theorem view_trace (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 
 /-- A trace of the listing from a state seen as a reachable `s2` has
 a trace of turnstile2.lean's program from `s2` beside it. -/
-theorem view_run_from (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) :
+theorem view_run_from (hn : n ≤ MAX_CPUS) :
     ∀ (σ : Trace n) {s : Sys n} {s2 : Sys (n + n)}, Inv s → (∀ c, OnK s.g (s.cpu c)) →
       Reach Concurrency.Turnstile2.prog (init (n + n)) s2 → Rel s s2 →
       ∃ τ : Trace (n + n), Rel (runTrace prog s σ) (runTrace Concurrency.Turnstile2.prog s2 τ) ∧
         pops2 s2 τ = popsL s σ
   | [], _, _, _, _, _, hR => ⟨[], hR, rfl⟩
   | (k, v) :: σ, s, s2, hI, hK, hr, hR => by
-    have hT := Concurrency.Turnstile2.inv_reach hn hr
+    have hT := Concurrency.Turnstile2.inv_reach (agents_le hn) hr
     obtain ⟨τ1, -, hR1, hp1⟩ := view_trace hI hT hr hR hK k v
     obtain ⟨τ2, hR2, hp2⟩ := view_run_from hn σ (inv_step hI k v) (onK_step hI hT hR hK k v)
       (hr.runTrace τ1) hR1
@@ -1302,11 +1302,11 @@ theorem view_run_from (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) :
 
 /-- **A run of the listing is a run of turnstile2.lean's program,
 with the pops in the same order.** For every trace of the listing
-from its initial state, on at most four CPUs, there is a trace of
+from its initial state, on at most MAX_CPUS CPUs, there is a trace of
 that program from its own, on two agents a CPU, that ends in a
 related state and makes the same pops (lock, level, thread) in the
 same order. -/
-theorem view_run (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (σ : Trace n) :
+theorem view_run (hn : n ≤ MAX_CPUS) (σ : Trace n) :
     ∃ τ : Trace (n + n),
       Rel (runTrace prog (init n) σ) (runTrace Concurrency.Turnstile2.prog (init (n + n)) τ) ∧
       pops2 (init (n + n)) τ = popsL (init n) σ :=

@@ -1026,7 +1026,7 @@ def check(s, n, stats):
 
 def run(seed, stats):
     random.seed(seed)
-    n = NFIX or random.choice([2, 3, 4, 4])
+    n = NFIX or random.choice([2, 3, 4, 4, 6, 8])
     s = {'g': {}, 'transit': {}, 'waived': set(), 'W': set(),
          'cpu': [{'id': k, 'pc': 0, 'l': {}, 'held': [], 'own': [], 'clearing': 0, 'walk': 0, 'hops': 0,
                   'refused': 0, 'hopw': None, 'asleep': 0, 'stall': 0} for k in range(n)]}

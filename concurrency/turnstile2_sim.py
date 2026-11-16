@@ -447,7 +447,7 @@ if __name__ == '__main__':
     runs = int(sys.argv[1]) if len(sys.argv) > 1 else 12
     stats = {'wakes': 0, 'appends': 0, 'moves': 0, 'swaps': 0, 'kept': 0, 'last': 0}
     for r in range(runs):
-        run(1000 + r, (2, 3, 4, 4, 3, 4, 1, 4)[r % 8], 60000, stats)
+        run(1000 + r, (2, 3, 4, 4, 3, 4, 1, 4, 8, 16)[r % 10], 60000, stats)
     if 0 in stats.values():
         print(f'nothing exercised: {stats}'); sys.exit(1)
     print(f'{runs} runs, {N} instructions, {stats}: every check held')

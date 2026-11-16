@@ -126,7 +126,6 @@ def BLOCKED  : Nat := 0
 def RUNNING  : Nat := 1
 def RUNNABLE : Nat := 2
 def WAKING   : Nat := 3
-def NTHREADS : Nat := 4
 def NLOCKS : Nat := 3
 def NPRIO : Nat := Concurrency.Lend.NPRIO
 

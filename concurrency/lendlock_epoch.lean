@@ -7,7 +7,7 @@ import concurrency.lendlock_whole
 What the walk knows of the thread it lent to, of
 concurrency/lendlock.lean's listing (PLAN.md, "G8h"): three small
 layers under lendlock_hopn.lean and lendlock_warr.lean, each of every
-state the listing reaches on at most four CPUs (`n + n ≤ 8`, the
+state the listing reaches on at most MAX_CPUS CPUs (`n ≤ MAX_CPUS`, the
 view's bound), under SC.
 
 `walker_on : WalkerOn s`: at the walk's comparison with the thread's
@@ -102,7 +102,7 @@ def WalkerOn (s : Sys n) : Prop :=
       wPastCmp (s.cpu c).pc) →
     s.g "on" ((s.cpu c).l "o") = (s.cpu c).l "l2"
 
-theorem walker_on (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem walker_on (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     WalkerOn s := by
   intro c hp
   obtain ⟨hI, hK, s2, hr2, hR⟩ := vinv_reach hn h
@@ -110,7 +110,7 @@ theorem walker_on (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach pr
   · exact (hK c).1 hp hm
   · by_cases h3 : 183 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 185
     · exact (hK c).2 h3
-    · exact wmover_on (Concurrency.Turnstile2.inv_reach hn hr2) hR hK c
+    · exact wmover_on (Concurrency.Turnstile2.inv_reach (agents_le hn) hr2) hR hK c
         (Or.inr (show wUpP (s.cpu c).pc from Or.inr (by omega)))
 
 /-- A walker that holds the hop's chain with its thread asleep on the
@@ -308,7 +308,7 @@ theorem wmoveup_init : WMoveUp (init n) := fun k =>
     fun hq => by simp [init] at hq⟩
 
 /-- **The layer, of every reachable state.** -/
-theorem wmoveup_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem wmoveup_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     WMoveUp s := by
   induction h with
   | refl => exact wmoveup_init
@@ -523,7 +523,7 @@ theorem ep_init : EpInv (init n) := fun c => by
   constructor <;> intro hq <;> simp [init, wReadE0, wPastCmp] at hq
 
 /-- **The count's layer, of every reachable state.** -/
-theorem ep_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem ep_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     EpInv s := by
   induction h with
   | refl => exact ep_init

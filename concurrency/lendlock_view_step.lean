@@ -5,7 +5,7 @@ import concurrency.lendlock_view
 # concurrency/lendlock_view_step.lean
 
 Every state concurrency/lendlock.lean's listing reaches, on at most
-four CPUs, is seen as a state concurrency/turnstile2.lean's program
+MAX_CPUS CPUs, is seen as a state concurrency/turnstile2.lean's program
 reaches with two agents to a CPU (`vinv_reach`; PLAN.md, "G8b",
 (i)). The relation is concurrency/lendlock_view.lean's; this module
 is its step theorem. concurrency/lendlock_lists.lean has what
@@ -401,7 +401,7 @@ theorem t2_toWake (hp : (t.cpu j).pc = 14) :
 
 /-- From the section's top into the move of thread `o` to level `p`:
 the thread sleeps on the agent's lock. -/
-theorem t2_toMove (hp : (t.cpu j).pc = 14) (p o : Nat) (hpp : p < 4) (ho : o < 9)
+theorem t2_toMove (hp : (t.cpu j).pc = 14) (p o : Nat) (hpp : p < 4) (ho : o < 17)
     (hon : t.g "on" o = (t.cpu j).l "l") :
     (stepsK Concurrency.Turnstile2.prog j t [2, 0, 0, p, o, 0, 0]).g = t.g ∧
     ((stepsK Concurrency.Turnstile2.prog j t [2, 0, 0, p, o, 0, 0]).cpu j).pc = 98 ∧
@@ -1556,7 +1556,7 @@ theorem v_184 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     simpa [ρm] using hC.lm "l2" (by rw [hp]; decide)
   have hon : s2.g "on" ((s.cpu k).l "o") = (s2.cpu (mI k)).l "l" := by
     rw [hml, hR.mem.lw "on" (by decide)]; exact (hK k).2 (by omega)
-  have ho : (s.cpu k).l "o" < 9 := by
+  have ho : (s.cpu k).l "o" < 17 := by
     have hlive : Concurrency.Turnstile2.live s2 ((s.cpu k).l "o") :=
       Classical.byContradiction fun hnl => f_l2Pos (by
         rw [← hml, ← hon]; exact (hL.ownDead _ hnl).2)
@@ -1852,16 +1852,16 @@ structure VInv (s : Sys n) : Prop where
   view : View s
 
 /-- **Every reachable state of the listing is seen as a reachable
-state of turnstile2.lean's program**, on at most four CPUs (two
-agents each, of that program's eight threads). -/
-theorem vinv_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+state of turnstile2.lean's program**, on at most MAX_CPUS CPUs
+(two agents each, of that program's sixteen threads). -/
+theorem vinv_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     VInv s := by
   induction h with
   | refl => exact ⟨inv_init, fun c => by constructor <;> intro hq <;> simp [init] at hq,
       _, Reach.refl, rel_init⟩
   | next i v _ ih =>
     obtain ⟨hI, hK, s2, hr, hR⟩ := ih
-    have hT := Concurrency.Turnstile2.inv_reach hn hr
+    have hT := Concurrency.Turnstile2.inv_reach (agents_le hn) hr
     exact ⟨inv_step hI i v, onK_step hI hT hR hK i v, view_step hI hT hr hR hK i v⟩
 
 /-- info: 'Concurrency.LendLock.vinv_reach' depends on axioms: [propext, Classical.choice, Quot.sound] -/

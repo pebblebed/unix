@@ -108,7 +108,9 @@ lock's flag is set from the blocker's second compare-and-swap to
 the end of turnstile_block's chain section: the half of
 waiters_flagged that reads no queue). And of its queue (PLAN.md,
 "G8b"; concurrency/lendlock_view.lean, lendlock_view_step.lean,
-lendlock_lists.lean; on at most four CPUs, under SC): every state
+lendlock_lists.lean; on at most MAX_CPUS CPUs, the kernel's eight,
+scheduler/ccb.h, under SC; every lending theorem below is of the
+same bound, `n ≤ MAX_CPUS`, and four CPUs until G8k): every state
 the listing reaches is seen as a state turnstile2.lean's program
 reaches, two agents of that program to a CPU, the thread and one
 that makes the walk's moves, the queue's nine words the same in
@@ -121,7 +123,7 @@ past the fast path (while a thread's `on` word names a lock the
 lock's flag is set, so that lock's release takes the chain) and
 flag_while_lends (while a lock's record lends its flag is set).
 Under x86-TSO (PLAN.md, "G8j"; concurrency/lendlock_tso.lean, on
-lendlock_tso_scan.lean; on at most four CPUs): the drained view of
+lendlock_tso_scan.lean; on at most MAX_CPUS CPUs): the drained view of
 every state the listing reaches under x86-TSO is a state it reaches
 under SC (lendlock_view_tso, by model/DRF.lean's drf_tso_foot), so
 every theorem above holds of it (mutual_exclusion_tso to

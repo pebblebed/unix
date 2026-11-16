@@ -8,8 +8,8 @@ import concurrency.turnstile2_export
 The sleeper's side of concurrency/lendlock.lean's listing (PLAN.md,
 "G8c"): lend_walk2_inv.lean's clauses of a thread's `on` word and
 state, and its `Popped`, at this listing's pcs. Of every state the
-listing reaches on at most four CPUs (`n + n ≤ 8`), under SC, each
-on `vinv_reach` (concurrency/lendlock_view_step.lean).
+listing reaches on at most MAX_CPUS CPUs (`n ≤ MAX_CPUS`), under SC,
+each on `vinv_reach` (concurrency/lendlock_view_step.lean).
 
 Read from the view (turnstile2_inv.lean's clauses of the state
 seen, read back by the relation, lendlock_lists.lean's pattern):
@@ -154,11 +154,11 @@ def Woke (s : Sys n) : Prop :=
 
 /-- **woke** (turnstile2_named.lean's `awake_off`, of the thread's
 agent). -/
-theorem woke (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem woke (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     Woke s := by
   intro k hk
   obtain ⟨s2, hR, -, hr⟩ := view_inv hn h
-  have ha := Concurrency.Turnstile2.awake_off hn hr (aI k) (by
+  have ha := Concurrency.Turnstile2.awake_off (agents_le hn) hr (aI k) (by
     rw [(hR.cpu k).apc]
     by_cases hN : (s.cpu k).pc < 351
     · exact phiA_awake _ hN (by omega)
@@ -168,7 +168,7 @@ theorem woke (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (i
 
 /-- The first half of `asleepAbove`: `on` names a lock only from the
 block's exchange (38) to the end of the sleep loop. -/
-theorem asleep_pc (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem asleep_pc (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (k : Fin n) (hon : s.g "on" (k.val + 1) ≠ 0) :
     39 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 223 := by
   by_cases h1 : 39 ≤ (s.cpu k).pc
@@ -184,7 +184,7 @@ def SleepSt (s : Sys n) : Prop :=
     s.g "state" (k.val + 1) = BLOCKED
 
 /-- **sleepSt** (`blocked39`, `spin`, and `mem`'s last conjunct). -/
-theorem sleep_st (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem sleep_st (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     SleepSt s := by
   intro k hp hon
   obtain ⟨s2, hR, hT, -⟩ := view_inv hn h
@@ -203,7 +203,7 @@ def StOn (s : Sys n) : Prop :=
     s.g "on" (k.val + 1) = 0 ∧ s.g "state" (k.val + 1) ≠ BLOCKED
 
 /-- **stOn** (`st2`, the relation's `st2`, and `sleep_on_blocked`). -/
-theorem st_on (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem st_on (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     StOn s := by
   intro k hp hst
   obtain ⟨s2, hR, hT, -⟩ := view_inv hn h
@@ -287,7 +287,7 @@ theorem on_lock (hT : Concurrency.Turnstile2.Inv s2) (hR : Rel s s2) (k : Fin n)
 /-- **asleepAbove outside 273 to 279**, of the view alone: a thread
 whose `on` names a lock is in 39 to 223 and sleeps on its own lock,
 unless a release has it unlinked and not yet cleared. -/
-theorem asleep_above_view (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem asleep_above_view (hn : n ≤ MAX_CPUS)
     (h : Reach prog (init n) s) (k : Fin n) (hon : s.g "on" (k.val + 1) ≠ 0)
     (hno : ∀ j : Fin n, (273 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 279) → (s.cpu j).l "t" ≠ k.val + 1) :
     (39 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 223) ∧ s.g "on" (k.val + 1) = (s.cpu k).l "l" := by
@@ -559,13 +559,13 @@ theorem popl_step (hT : Concurrency.Turnstile2.Inv s2) (hR : Rel s s2) (hP : Pop
 theorem popl_init : PopL (init n) := fun k _ hk => absurd hk (by simp [init, popP])
 
 /-- **The layer, of every reachable state.** -/
-theorem popl_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem popl_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     PopL s := by
   induction h with
   | refl => exact popl_init
   | next i v hr ih =>
     obtain ⟨-, -, s2, hr2, hR⟩ := vinv_reach hn hr
-    exact popl_step (Concurrency.Turnstile2.inv_reach hn hr2) hR ih i v
+    exact popl_step (Concurrency.Turnstile2.inv_reach (agents_le hn) hr2) hR ih i v
 
 /-! ## Popped, and asleepAbove whole -/
 
@@ -579,7 +579,7 @@ def Popped (s : Sys n) : Prop :=
     (280 ≤ (s.cpu k).pc → s.g "on" (pT (s.cpu k)) = 0) ∧ s.g "state" (pT (s.cpu k)) = BLOCKED
 
 /-- **Popped** (`popSpin`, `blockedT`, `onClr`; the lock by `PopL`). -/
-theorem popped (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem popped (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     Popped s := by
   intro k hk
   obtain ⟨s2, hR, hT, -⟩ := view_inv hn h
@@ -595,7 +595,7 @@ def AsleepAbove (s : Sys n) : Prop :=
 
 /-- **asleepAbove** (the view, and `PopL` from the unlink to the
 clear). -/
-theorem asleep_above (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem asleep_above (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     AsleepAbove s := by
   intro k hon
   have hpc := asleep_pc hn h k hon

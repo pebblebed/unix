@@ -9,8 +9,8 @@ import concurrency.lendlock_flag
 lendlock.lean's listing gives (PLAN.md, "G8i"; "G8a", (iv)): a
 thread asleep on a lock is popped within a number of releases of
 that lock that the theorem names. Proof-only; the listing is
-unchanged. Of every trace the listing makes on at most four CPUs
-(`n + n ≤ 8`), under SC.
+unchanged. Of every trace the listing makes on at most MAX_CPUS CPUs
+(`n ≤ MAX_CPUS`), under SC.
 
 concurrency/lendlock_fifo.lean counts pops: a sleeper at place `p` of
 level `q`, with `r` threads on better levels, is taken within
@@ -132,7 +132,7 @@ set_option maxRecDepth 100000 in
 set_option maxHeartbeats 2000000 in
 /-- **A release in flight stays in flight to its pop**, while a
 thread is queued on the lock. -/
-theorem flight_keep (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach prog (init n) s)
+theorem flight_keep (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
     (k : Fin n) (v : Nat) {l q τ : Nat} (hw : OnLevel l q τ s) (hf : inFlight l (s.cpu k)) :
     popsOf l s k ∨ inFlight l ((step prog s k v).cpu k) := by
   obtain ⟨s2, hR, hT, -⟩ := view_inv hn hr
@@ -206,7 +206,7 @@ theorem step_cpu_eq (k : Fin n) (v : Nat) :
 /-- The releases in flight across a step, while a thread is queued
 on the lock: one more when a release begins, one less at most when a
 pop is made, and no fewer otherwise. -/
-theorem flights_step (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach prog (init n) s)
+theorem flights_step (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
     (k : Fin n) (v : Nat) {l q τ : Nat} (hw : OnLevel l q τ s) :
     (releases l s k → flights l s + 1 ≤ flights l (step prog s k v)) ∧
     (popsOf l s k → flights l s ≤ flights l (step prog s k v) + 1) ∧
@@ -239,7 +239,7 @@ flight.** While thread `τ` is on level `q` of lock `l`: the releases
 of `l` begun (`r`), with those in flight at the start, are at most
 the pops of `l` made (`c`) and `n`, the CPUs, which bound the
 releases in flight at any time. -/
-theorem releases_le (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (l q τ : Nat) :
+theorem releases_le (hn : n ≤ MAX_CPUS) (l q τ : Nat) :
     ∀ (σ : Trace n) (s : Sys n) (r c : Nat), Reach prog (init n) s →
       Awaited prog (OnLevel l q τ) (releases l) s σ r →
       Awaited prog (OnLevel l q τ) (popsOf l) s σ c → r + flights l s ≤ c + n
@@ -270,7 +270,7 @@ is released again that often the thread is popped, and its popper
 wakes it (`popped`, `wake_finds_blocked`). The arrivals are not
 bounded, by the queue or by lending: a sleeper at a worse level can
 be overtaken for ever. -/
-theorem woken_within (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (l q τ : Nat)
+theorem woken_within (hn : n ≤ MAX_CPUS) (l q τ : Nat)
     {s : Sys n} {σ : Trace n} {p r c a : Nat} (hr : Reach prog (init n) s)
     (hq : Placed s l q τ p)
     (hx : Awaited prog (OnLevel l q τ) (releases l) s σ r)

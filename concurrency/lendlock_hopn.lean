@@ -11,8 +11,8 @@ the enrolment count, carried to this listing's pcs. It is what
 lendlock_warr.lean's E1 rests on, and it is stated here, not there,
 so that the raise's case there reads it of the state before.
 
-Of every state the listing reaches on at most four CPUs (`n + n ≤ 8`,
-the view's bound), under SC.
+Of every state the listing reaches on at most MAX_CPUS CPUs (`n ≤
+MAX_CPUS`, the view's bound), under SC.
 
 `whop_reach : WHop s`: of a record `b` lending to a thread enrolled on
 a lock, the thread has not read past b's level (`WDir`: its scan of
@@ -859,7 +859,7 @@ structure HPre (s : Sys n) : Prop where
   won : WalkerOn s
   ep : EpInv s
 
-theorem hpre (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) : HPre s :=
+theorem hpre (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) : HPre s :=
   ⟨(vinv_reach hn h).inv, finv_reach hn h, cinv_reach hn h, cov_reach hn h, cnt_reach hn h,
     ord_reach hn h, popped hn h, asleep_above hn h, wmoveup_reach hn h, walker_on hn h,
     ep_reach hn h⟩
@@ -900,7 +900,7 @@ theorem whop_step (P : HPre s) (h : WHop s) (k : Fin n) (v : Nat) : WHop (step p
 theorem whop_init : WHop (init n) := fun _ _ hi _ => by simp [init] at hi
 
 /-- **The hop's invariant, of every reachable state.** -/
-theorem whop_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem whop_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     WHop s := by
   induction h with
   | refl => exact whop_init

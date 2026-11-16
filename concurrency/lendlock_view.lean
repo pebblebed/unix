@@ -58,9 +58,10 @@ agent takes several steps for one of this listing's, or one of a
 different kind.
 
 turnstile2.lean's test was widened for this: three locks, four
-chains (so that a lock's chain is its own), eight threads (so that
-four CPUs have two agents each). Its theorems are of every state of
-that program; nothing else of it changed.
+chains (so that a lock's chain is its own), sixteen threads (so that
+MAX_CPUS = 8 CPUs have two agents each; eight threads and four CPUs
+until G8k). Its theorems are of every state of that program; nothing
+else of it changed.
 -/
 
 set_option warningAsError true
@@ -72,6 +73,16 @@ open Model
 variable {n : Nat}
 
 /-! ## The agents -/
+
+/-- The kernel's CPUs, scheduler/ccb.h's MAX_CPUS. Every theorem of
+the listing read through the view is of at most this many CPUs: two
+agents of turnstile2.lean's program to a CPU, and that program's
+test has NTHREADS = MAX_CPUS + MAX_CPUS threads (`agents_le`). -/
+def MAX_CPUS : Nat := 8
+
+/-- At most MAX_CPUS CPUs are at most NTHREADS agents. -/
+theorem agents_le (hn : n ≤ MAX_CPUS) : n + n ≤ Concurrency.Turnstile2.NTHREADS := by
+  simp only [MAX_CPUS] at hn; simp only [Concurrency.Turnstile2.NTHREADS]; omega
 
 /-- CPU `k`'s thread. -/
 def aI (k : Fin n) : Fin (n + n) := ⟨k.val, by omega⟩

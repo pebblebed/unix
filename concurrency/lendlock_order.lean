@@ -9,7 +9,7 @@ The lock order of concurrency/lendlock.lean's listing (PLAN.md,
 listing's pcs, a layer on the candidates' (concurrency/
 lendlock_cand.lean) and on `asleep_above` (concurrency/
 lendlock_sleep.lean). Of every state the listing reaches on at most
-four CPUs (`n + n ≤ 8`), under SC:
+MAX_CPUS CPUs (`n ≤ MAX_CPUS`), under SC:
 
 * `lock_order`: a CPU waits for a chain only while every chain it
   holds has a lower index. No deadlock among the chain locks by the
@@ -194,7 +194,7 @@ theorem ord_init : OInv (init n) := fun c => by
   refine ⟨?_, ?_⟩ <;> intro hq <;> simp [init] at hq
 
 /-- **The order's invariant, of every reachable state.** -/
-theorem ord_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem ord_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     OInv s := by
   induction h with
   | refl => exact ord_init
@@ -229,13 +229,13 @@ def HopAscends (s : Sys n) : Prop :=
     (s.cpu c).l "x" < (s.cpu c).l "l2" ∧ (s.cpu c).l "l2" ≤ NLOCKS
 
 /-- The clause `xAbove`. -/
-theorem x_above (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem x_above (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (c : Fin n) (hp : 82 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 214) :
     (s.cpu c).l "l" ≤ (s.cpu c).l "x" :=
   (ord_reach hn h c).xAbove hp
 
 /-- The clause `l2Above`. -/
-theorem l2_above (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem l2_above (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (c : Fin n) (hp : 160 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 213) :
     (s.cpu c).l "l2" = 0 ∨ (s.cpu c).l "x" < (s.cpu c).l "l2" :=
   (ord_reach hn h c).l2Above hp
@@ -243,7 +243,7 @@ theorem l2_above (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach pro
 /-- **Lock order.** Only the walk's hop waits with a chain held: its
 own lock's, and the chain it waits for is that of a lock above where
 the walk stands, which is at or above its own. -/
-theorem lock_order (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem lock_order (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     LockOrder s := by
   intro c hw b hb
   obtain ⟨hI, -, -⟩ := vinv_reach hn h
@@ -270,7 +270,7 @@ theorem lock_order (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach p
   omega
 
 /-- **The ascending half of two_chains.** -/
-theorem two_chains_ascend (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem two_chains_ascend (hn : n ≤ MAX_CPUS)
     (h : Reach prog (init n) s) : TwoChainsAscend s := by
   intro c b b' hb hb2 hlt
   obtain ⟨hI, -, -⟩ := vinv_reach hn h
@@ -305,14 +305,14 @@ theorem two_chains_ascend (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
   · omega
 
 /-- **The hop bound.** -/
-theorem hop_bound (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem hop_bound (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     HopBound s := by
   intro c hp
   obtain ⟨hI, -, -⟩ := vinv_reach hn h
   exact ⟨(ord_reach hn h c).xAbove hp, ((hI.cpu c).xB hp).2⟩
 
 /-- **A walk moves only upward.** -/
-theorem hop_ascends (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem hop_ascends (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     HopAscends s := by
   intro c hp
   obtain ⟨hI, -, -⟩ := vinv_reach hn h

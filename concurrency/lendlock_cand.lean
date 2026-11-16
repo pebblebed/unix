@@ -11,7 +11,7 @@ listing's pcs, the two proved together as there. A layer on the
 first invariant (concurrency/lendlock_step.lean), the flag's
 (concurrency/lendlock_flag.lean) and the sleeper's side
 (concurrency/lendlock_sleep.lean's `Popped`). Of every state the
-listing reaches on at most four CPUs (`n + n ≤ 8`), under SC.
+listing reaches on at most MAX_CPUS CPUs (`n ≤ MAX_CPUS`), under SC.
 
 `Cand s t b`: thread `t` owns lock `b`, or its CPU, with `l = b`, is
 
@@ -954,7 +954,7 @@ theorem cinv_init : CInv (init n) where
   onDead := fun t _ => rfl
 
 /-- **The candidates' invariant, of every reachable state.** -/
-theorem cinv_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem cinv_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     CInv s := by
   induction h with
   | refl => exact cinv_init
@@ -967,21 +967,21 @@ theorem cinv_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach p
 /-- **ownerPinned.** A walker that has read whom to lend to at the
 lock it stands at, and holds that lock's chain: the thread owns the
 lock, or is in its release's window, or is in transit for it. -/
-theorem owner_pinned (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem owner_pinned (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     ownerPinned s :=
   (cinv_reach hn h).pinned
 
 /-- **A record lends only to a candidate of its lock**: to the
 owner, to a releaser that has not yet given its loan back and is
 bound for the chain, or to a thread in transit. -/
-theorem lends_to_cand (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem lends_to_cand (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     LendsCand s :=
   (cinv_reach hn h).lends
 
 /-- A candidate's release does not return by its fast path: at the
 test of the flag (237) a thread a walker rests on, or the record
 lends to, has read the flag as set. -/
-theorem cand_slow (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem cand_slow (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (k : Fin n) (hp : (s.cpu k).pc = 237)
     (hc : s.g "inh" ((s.cpu k).l "l") = k.val + 1 ∨
       ∃ c : Fin n, pinP (s.cpu c).pc ∧ (s.cpu c).l "o" = k.val + 1 ∧

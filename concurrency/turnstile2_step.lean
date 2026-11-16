@@ -340,7 +340,7 @@ set_option maxHeartbeats 1000000 in
 theorem step_95 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 95) :
     Inv (step prog s k v) := by
-  by_cases hv : v < 9
+  by_cases hv : v < 17
   · step_simp hp prog_eq; simp only [hv, ↓reduceIte]; t_local hp
   · step_simp hp prog_eq; simp only [hv, ↓reduceIte]; t_local hp
 

@@ -9,8 +9,8 @@ What the view gives of concurrency/lendlock.lean's listing, in the
 listing's own words (PLAN.md, "G8b", (i)): theorems of
 concurrency/turnstile2.lean's family read back across the relation
 of concurrency/lendlock_view.lean. Of every state the listing
-reaches on at most four CPUs (`n + n ≤ 8`: each CPU is two agents of
-that program's eight threads), under SC.
+reaches on at most MAX_CPUS CPUs (`n ≤ MAX_CPUS`: each CPU is two agents
+of that program's NTHREADS = 16 threads), under SC.
 
 * `view_reach`: the state is seen as a reachable state of
   turnstile2.lean's program, so that program's invariant holds of
@@ -31,16 +31,16 @@ open Model
 variable {n : Nat} {s : Sys n}
 
 /-- **The view, of every reachable state.** -/
-theorem view_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem view_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     View s :=
   (vinv_reach hn h).view
 
 /-- The view with turnstile2.lean's invariant of the state seen. -/
-theorem view_inv (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem view_inv (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     ∃ s2 : Sys (n + n), Rel s s2 ∧ Concurrency.Turnstile2.Inv s2 ∧
       Reach Concurrency.Turnstile2.prog (init (n + n)) s2 := by
   obtain ⟨s2, hr, hR⟩ := view_reach hn h
-  exact ⟨s2, hR, Concurrency.Turnstile2.inv_reach hn hr, hr⟩
+  exact ⟨s2, hR, Concurrency.Turnstile2.inv_reach (agents_le hn) hr, hr⟩
 
 /-- A wake's compare-and-swap finds its thread BLOCKED. -/
 def WakeFindsBlocked (s : Sys n) : Prop :=
@@ -50,7 +50,7 @@ def WakeFindsBlocked (s : Sys n) : Prop :=
 (259 to 299) is asleep and stays BLOCKED until the popper's
 compare-and-swap: turnstile2_inv.lean's `blockedT`, of the thread's
 agent at its pc 92. -/
-theorem wake_finds_blocked (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem wake_finds_blocked (hn : n ≤ MAX_CPUS)
     (h : Reach prog (init n) s) : WakeFindsBlocked s := by
   intro c hp
   obtain ⟨s2, hR, hT, -⟩ := view_inv hn h
@@ -77,7 +77,7 @@ def QueueLists (s : Sys n) : Prop :=
     (∀ i, (W i).Nodup) ∧ ∀ i i' τ, τ ∈ W i → τ ∈ W i' → i = i'
 
 /-- **The queue's lists.** -/
-theorem queue_lists (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem queue_lists (hn : n ≤ MAX_CPUS)
     (h : Reach prog (init n) s) : QueueLists s := by
   obtain ⟨s2, hR, hT, -⟩ := view_inv hn h
   obtain ⟨W, hL, -⟩ := hT.lists

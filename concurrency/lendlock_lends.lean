@@ -1148,13 +1148,13 @@ theorem hq_rel (hF : FInv s) (hV : Cov s) (hPop : Popped s) (h : HInv s)
 
 /-! ## Every step, every reachable state -/
 
-theorem hq_step (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach prog (init n) s)
+theorem hq_step (hn : n ≤ MAX_CPUS) (hr : Reach prog (init n) s)
     (h : HInv s) (k : Fin n) (v : Nat) : HInv (step prog s k v) := by
   by_cases hN' : 351 ≤ (s.cpu k).pc
   · rw [step_none (by rw [List.getElem?_eq_none_iff, prog_length]; omega)]; exact h
   have hN : (s.cpu k).pc < 351 := by omega
   obtain ⟨hI, -, s2, hr2, hR⟩ := vinv_reach hn hr
-  have hT := Concurrency.Turnstile2.inv_reach hn hr2
+  have hT := Concurrency.Turnstile2.inv_reach (agents_le hn) hr2
   have hF := finv_reach hn hr
   have hC := cinv_reach hn hr
   have hV := cov_reach hn hr
@@ -1218,7 +1218,7 @@ theorem hq_init : HInv (init n) where
   hop := fun b j hi _ => by simp [init] at hi
 
 /-- **The invariant, of every reachable state.** -/
-theorem hinv_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem hinv_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     HInv s := by
   induction h with
   | refl => exact hq_init
@@ -1230,7 +1230,7 @@ theorem hinv_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach p
 itself enrolled on a lock, past the store of its level, is queued
 there at least as well as what `b` lends it, whenever no walker that
 lent to it at `b` is on its way to raise it. -/
-theorem lent_queued (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem lent_queued (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (b : Nat) (j : Fin n) (hi : s.g "inh" b = j.val + 1) (hon : s.g "on" (j.val + 1) ≠ 0)
     (hlo : 78 ≤ (s.cpu j).pc) (hw : ∀ c : Fin n, ¬ HopWit s.g (s.cpu c) b (j.val + 1)) :
     s.g "tpri" (j.val + 1) ≤ s.g "tepri" b := by
@@ -1241,7 +1241,7 @@ theorem lent_queued (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach 
 
 /-- The hop with the window a pc and a lock: no walker between its
 lend and its raise (119 to 212) standing at `b`. -/
-theorem lent_queued_pc (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem lent_queued_pc (hn : n ≤ MAX_CPUS)
     (h : Reach prog (init n) s) (b : Nat) (j : Fin n) (hi : s.g "inh" b = j.val + 1)
     (hon : s.g "on" (j.val + 1) ≠ 0) (hlo : 78 ≤ (s.cpu j).pc)
     (hw : ∀ c : Fin n, ¬ hopWin (s.cpu c) b) : s.g "tpri" (j.val + 1) ≤ s.g "tepri" b :=
@@ -1252,7 +1252,7 @@ theorem lent_queued_pc (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
 thread enrolled on `b` and the thread `b` lends to, itself enrolled
 and past the store of its level, give the second queued at the
 first's level or better. -/
-theorem hop_travels (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem hop_travels (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (b : Nat) (hb : b ≠ 0) (hq : ∀ c : Fin n, ¬ Holds (s.cpu c) b) (j : Fin n)
     (hw : ∀ c : Fin n, ¬ HopWit s.g (s.cpu c) b (j.val + 1))
     (hi : s.g "inh" b = j.val + 1) (hon : s.g "on" (j.val + 1) ≠ 0) (hlo : 78 ≤ (s.cpu j).pc)
@@ -1273,10 +1273,10 @@ variable {T : SysT n}
 /-- The invariant of the drained view of every state the listing
 reaches under x86-TSO (concurrency/lendlock_tso.lean's
 `sc_to_tso`). -/
-theorem hinv_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem hinv_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     HInv T.view := sc_to_tso hn (fun _ hs => hinv_reach hn hs) h
 
-theorem lent_queued_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem lent_queued_tso (hn : n ≤ MAX_CPUS)
     (h : ReachT prog (initT n) T) (b : Nat) (j : Fin n) (hi : T.view.g "inh" b = j.val + 1)
     (hon : T.view.g "on" (j.val + 1) ≠ 0) (hlo : 78 ≤ (T.view.cpu j).pc)
     (hw : ∀ c : Fin n, ¬ HopWit T.view.g (T.view.cpu c) b (j.val + 1)) :
@@ -1287,14 +1287,14 @@ theorem lent_queued_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
       s.g "tpri" (j.val + 1) ≤ s.g "tepri" b)
     (fun _ hs => lent_queued hn hs) h b j hi hon hlo hw
 
-theorem lent_queued_pc_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem lent_queued_pc_tso (hn : n ≤ MAX_CPUS)
     (h : ReachT prog (initT n) T) (b : Nat) (j : Fin n) (hi : T.view.g "inh" b = j.val + 1)
     (hon : T.view.g "on" (j.val + 1) ≠ 0) (hlo : 78 ≤ (T.view.cpu j).pc)
     (hw : ∀ c : Fin n, ¬ hopWin (T.view.cpu c) b) :
     T.view.g "tpri" (j.val + 1) ≤ T.view.g "tepri" b :=
   lent_queued_tso hn h b j hi hon hlo (fun c hc => hw c hc.win)
 
-theorem hop_travels_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem hop_travels_tso (hn : n ≤ MAX_CPUS)
     (h : ReachT prog (initT n) T) (b : Nat) (hb : b ≠ 0)
     (hq : ∀ c : Fin n, ¬ Holds (T.view.cpu c) b) (j : Fin n)
     (hw : ∀ c : Fin n, ¬ HopWit T.view.g (T.view.cpu c) b (j.val + 1))

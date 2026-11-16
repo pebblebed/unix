@@ -14,8 +14,8 @@ lend_walk2_level.lean's `Lvl`, `level_covers`, `level_quiet` and
 invariant (concurrency/lendlock_step.lean), the view (concurrency/
 lendlock_view_step.lean), the flag's (concurrency/lendlock_flag.lean)
 and the sleeper's side (concurrency/lendlock_sleep.lean). Of every
-state the listing reaches on at most four CPUs (`n + n ≤ 8`), under
-SC.
+state the listing reaches on at most MAX_CPUS CPUs (`n ≤ MAX_CPUS`),
+under SC.
 
 A level is better when its number is lower. `Scanned g b p`: every
 thread whose `on` word names lock `b` says level `p` or worse.
@@ -632,12 +632,12 @@ theorem holder_no_lag (hI : Inv s) (hT : Concurrency.Turnstile2.Inv s2) (hR : Re
 says**, when the lock's chain is held by a CPU in a scan: the lock
 names a turnstile, and that level of it has a head.
 turnstile2_inv.lean's `onMem` of the state seen, no excuse standing. -/
-theorem named_head (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem named_head (hn : n ≤ MAX_CPUS)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hI : Inv s) (hR : Rel s s2)
     {k : Fin n} {b : Nat} (hk : Holds (s.cpu k) b) (hp : scanP (s.cpu k).pc) {τ : Nat}
     (hτ : s.g "on" τ = b) :
     s.g "lts" b ≠ 0 ∧ s.g "head" (s.g "lts" b * 4 + s.g "tpri" τ) ≠ 0 := by
-  have hT := Concurrency.Turnstile2.inv_reach hn hr
+  have hT := Concurrency.Turnstile2.inv_reach (agents_le hn) hr
   obtain ⟨W, hL, hC⟩ := hT.lists
   have hb0 := holds_ne0 (hI.cpu k) hk
   have noLag := holder_no_lag hI hT hR hk hp
@@ -646,7 +646,7 @@ theorem named_head (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
   have noex : ∀ c, ¬ (Concurrency.Turnstile2.unlinked (s2.cpu c) τ ∨
       Concurrency.Turnstile2.enrolling (s2.cpu c) τ ∨
       Concurrency.Turnstile2.priStale (s2.cpu c) τ) := fun c hx => by
-    obtain ⟨e, hlag⟩ := Concurrency.Turnstile2.excuse_on hn hr hτ2 hx
+    obtain ⟨e, hlag⟩ := Concurrency.Turnstile2.excuse_on (agents_le hn) hr hτ2 hx
     exact noLag c e hlag
   obtain ⟨h1, -, h3⟩ := hL.onMem τ (by rw [hτ2]; exact hb0) (fun c hc => noex c (Or.inl hc))
     (fun c hc => noex c (Or.inr (Or.inl hc)))
@@ -662,7 +662,7 @@ theorem named_head (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
 
 /-- A lock that names no turnstile, its chain held by a CPU in a
 scan, has no thread enrolled. -/
-theorem none_enrolled (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem none_enrolled (hn : n ≤ MAX_CPUS)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hI : Inv s) (hR : Rel s s2)
     {k : Fin n} {b : Nat} (hk : Holds (s.cpu k) b) (hp : scanP (s.cpu k).pc)
     (h0 : s.g "lts" b = 0) (p : Nat) : Scanned s.g b p :=
@@ -670,7 +670,7 @@ theorem none_enrolled (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
 
 /-- A level of the lock's turnstile with no head, the levels below
 it scanned: the next level is scanned. -/
-theorem scan_next (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem scan_next (hn : n ≤ MAX_CPUS)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hI : Inv s) (hR : Rel s s2)
     {k : Fin n} {b q : Nat} (hk : Holds (s.cpu k) b) (hp : scanP (s.cpu k).pc)
     (hs : Scanned s.g b q) (h0 : s.g "head" (s.g "lts" b * 4 + q) = 0) :
@@ -685,13 +685,13 @@ theorem scan_next (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
 the unlink (265, 269 to 272): a thread enrolled on the lock, at a
 level at least as good as every thread's enrolled on it.
 turnstile2_export.lean's `wake_scan_best` and `best_is_min`. -/
-theorem pop_best_view (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem pop_best_view (hn : n ≤ MAX_CPUS)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hI : Inv s) (hR : Rel s s2)
     (k : Fin n)
     (hp : ((s.cpu k).pc = 265 ∧ (s.cpu k).l "t" ≠ 0) ∨ (269 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 272)) :
     s.g "on" ((s.cpu k).l "t") = (s.cpu k).l "l" ∧
       Scanned s.g ((s.cpu k).l "l") (s.g "tpri" ((s.cpu k).l "t")) := by
-  have hT := Concurrency.Turnstile2.inv_reach hn hr
+  have hT := Concurrency.Turnstile2.inv_reach (agents_le hn) hr
   obtain ⟨W, hL, hC2⟩ := hT.lists
   have hC := hR.cpu k
   have hN : (s.cpu k).pc < 351 := by omega
@@ -703,7 +703,7 @@ theorem pop_best_view (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
   have hp2 : ((s2.cpu (aI k)).pc = 56 ∧ (s2.cpu (aI k)).l "t" ≠ 0) ∨
       (60 ≤ (s2.cpu (aI k)).pc ∧ (s2.cpu (aI k)).pc ≤ 63) := by
     rw [hpc, ht]; omega
-  obtain ⟨hts, hq, hh⟩ := Concurrency.Turnstile2.wake_scan_best hn hr (aI k) hp2
+  obtain ⟨hts, hq, hh⟩ := Concurrency.Turnstile2.wake_scan_best (agents_le hn) hr (aI k) hp2
   have hqt : (s2.cpu (aI k)).l "q" < Concurrency.Turnstile2.NPRIO ∧ (s2.cpu (aI k)).l "t" ≠ 0 := by
     rcases hp2 with ⟨a, b⟩ | a
     · exact ⟨((hC2 (aI k)).tHead (Or.inl a)).2, b⟩
@@ -713,7 +713,7 @@ theorem pop_best_view (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
   have noLag := holder_no_lag hI hT hR hk
     (show (95 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 107) ∨ (259 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 272) ∨
       (301 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 314) by omega)
-  obtain ⟨hmin, hbest⟩ := Concurrency.Turnstile2.best_is_min hn hr hl0 noLag
+  obtain ⟨hmin, hbest⟩ := Concurrency.Turnstile2.best_is_min (agents_le hn) hr hl0 noLag
   rw [hl] at hts hq
   rw [← hq] at hmin hbest
   obtain ⟨-, hbo, hbp⟩ := hbest hqt.1
@@ -872,7 +872,7 @@ macro "lkeep " hp:ident : tactic => `(tactic| (
 
 section Cases
 
-variable (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+variable (hn : n ≤ MAX_CPUS)
   (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2) (hI : Inv s)
   (hF : FInv s) (hPop : Popped s) (hA : AsleepAbove s) (h : Lvl s) (k : Fin n) (v : Nat)
 include hn hr hR hI hF hPop hA h
@@ -1318,7 +1318,7 @@ theorem l_147 (hp : (s.cpu k).pc = 147) : Lvl (step prog s k v) := by
 /-- The move's store of the level: of a thread enrolled on the hop's
 lock, whose chain is held; the raised window opens. -/
 theorem l_212 (hp : (s.cpu k).pc = 212) : Lvl (step prog s k v) := by
-  have hon := move_on (Concurrency.Turnstile2.inv_reach hn hr) hR k hp
+  have hon := move_on (Concurrency.Turnstile2.inv_reach (agents_le hn) hr) hR k hp
   have hh : Holds (s.cpu k) ((s.cpu k).l "l2") :=
     Or.inr (Or.inl ⟨show (176 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 179) ∨
       (183 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 186) ∨
@@ -1523,7 +1523,7 @@ end Cases
 
 /-! ## Every step, every reachable state -/
 
-theorem lvl_step (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem lvl_step (hn : n ≤ MAX_CPUS)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2) (hI : Inv s)
     (hF : FInv s) (hPop : Popped s) (hA : AsleepAbove s) (h : Lvl s) (k : Fin n) (v : Nat) :
     Lvl (step prog s k v) := by
@@ -1606,7 +1606,7 @@ theorem lvl_init : Lvl (init n) where
   lev := fun b _ _ hinh => absurd rfl hinh
 
 /-- **The levels' invariant, of every reachable state.** -/
-theorem lvl_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem lvl_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     Lvl s := by
   induction h with
   | refl => exact lvl_init
@@ -1620,7 +1620,7 @@ theorem lvl_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach pr
 reachable state, of every lock `b` that lends with neither window
 open on it, and every thread enrolled on `b` past its store of
 `tpri` (lend_walk2_level.lean's `level_covers`). -/
-theorem level_covers (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem level_covers (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (b : Nat) (hb : b ≠ 0)
     (hw : ∀ c : Fin n, ¬ lendingWin (s.cpu c) b ∧ ¬ raisedWin (s.cpu c) b)
     (hl : s.g "inh" b ≠ 0) (k : Fin n) (hon : s.g "on" (k.val + 1) = b)
@@ -1656,7 +1656,7 @@ theorem win_holds (hL : Lvl s) (c : Fin n) (b : Nat) (hw : Win (s.cpu c) b) :
 /-- **With no chain lock held on `b`**, a record of `b` that lends,
 lends at least every sleeper's level (lend_walk2_level.lean's
 `level_quiet`). -/
-theorem level_quiet (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem level_quiet (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (b : Nat) (hb : b ≠ 0) (hq : ∀ c : Fin n, ¬ Holds (s.cpu c) b)
     (hl : s.g "inh" b ≠ 0) (k : Fin n) (hon : s.g "on" (k.val + 1) = b)
     (hlo : 78 ≤ (s.cpu k).pc) : s.g "tepri" b ≤ s.g "tpri" (k.val + 1) := by
@@ -1670,7 +1670,7 @@ scan with a head read (265) to the clear of the popped thread's `on`
 word (279), the thread found is enrolled on the lock and says a
 level at least as good as every thread's enrolled on it
 (lend_walk2_level.lean's `pop_takes_best`). -/
-theorem pop_takes_best (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem pop_takes_best (hn : n ≤ MAX_CPUS)
     (h : Reach prog (init n) s) (c : Fin n)
     (hp : ((s.cpu c).pc = 265 ∧ (s.cpu c).l "t" ≠ 0) ∨
       (269 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 279)) :
@@ -1685,14 +1685,14 @@ theorem pop_takes_best (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
 of `turnstile_best` to the last write of the record (108 to 152),
 `p` is at least as good as the level of every thread enrolled on
 the lock the walk stands at. -/
-theorem walk_scanned (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem walk_scanned (hn : n ≤ MAX_CPUS)
     (h : Reach prog (init n) s) (c : Fin n) (hp : 108 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 152) :
     ∀ w, s.g "on" w = (s.cpu c).l "x" → (s.cpu c).l "p" ≤ s.g "tpri" w :=
   ((lvl_reach hn h).cpu c).scanned (Or.inr (Or.inr hp))
 
 /-- The same of the release, of the threads that remain after its
 pop (315 to 329). -/
-theorem release_scanned (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem release_scanned (hn : n ≤ MAX_CPUS)
     (h : Reach prog (init n) s) (c : Fin n) (hp : 315 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 329) :
     ∀ w, s.g "on" w = (s.cpu c).l "l" → (s.cpu c).l "p" ≤ s.g "tpri" w :=
   ((lvl_reach hn h).cpu c).scannedR (Or.inr (Or.inr hp))
@@ -1704,24 +1704,24 @@ variable {T : SysT n}
 
 /-- The same of the drained view of every state the listing reaches
 under x86-TSO (concurrency/lendlock_tso.lean's `sc_to_tso`). -/
-theorem lvl_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : ReachT prog (initT n) T) :
+theorem lvl_tso (hn : n ≤ MAX_CPUS) (h : ReachT prog (initT n) T) :
     Lvl T.view := sc_to_tso hn (fun _ hs => lvl_reach hn hs) h
 
-theorem level_covers_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem level_covers_tso (hn : n ≤ MAX_CPUS)
     (h : ReachT prog (initT n) T) (b : Nat) (hb : b ≠ 0)
     (hw : ∀ c : Fin n, ¬ lendingWin (T.view.cpu c) b ∧ ¬ raisedWin (T.view.cpu c) b)
     (hl : T.view.g "inh" b ≠ 0) (k : Fin n) (hon : T.view.g "on" (k.val + 1) = b)
     (hq : 78 ≤ (T.view.cpu k).pc) : T.view.g "tepri" b ≤ T.view.g "tpri" (k.val + 1) :=
   level_covers hn (lendlock_view_tso hn h) b hb hw hl k hon hq
 
-theorem level_quiet_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem level_quiet_tso (hn : n ≤ MAX_CPUS)
     (h : ReachT prog (initT n) T) (b : Nat) (hb : b ≠ 0)
     (hq : ∀ c : Fin n, ¬ Holds (T.view.cpu c) b)
     (hl : T.view.g "inh" b ≠ 0) (k : Fin n) (hon : T.view.g "on" (k.val + 1) = b)
     (hlo : 78 ≤ (T.view.cpu k).pc) : T.view.g "tepri" b ≤ T.view.g "tpri" (k.val + 1) :=
   level_quiet hn (lendlock_view_tso hn h) b hb hq hl k hon hlo
 
-theorem pop_takes_best_tso (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem pop_takes_best_tso (hn : n ≤ MAX_CPUS)
     (h : ReachT prog (initT n) T) (c : Fin n)
     (hp : ((T.view.cpu c).pc = 265 ∧ (T.view.cpu c).l "t" ≠ 0) ∨
       (269 ≤ (T.view.cpu c).pc ∧ (T.view.cpu c).pc ≤ 279)) :

@@ -14,7 +14,7 @@ lend.lean's equation over the locks' records,
 
 (`Cnt.cnt`; `lockSum` and `lk` are that module's, `J` this listing's
 pcs), a layer on lendlock_cover.lean's `Cov`. Of every state the
-listing reaches on at most four CPUs (`n + n ≤ 8`), under SC.
+listing reaches on at most MAX_CPUS CPUs (`n ≤ MAX_CPUS`), under SC.
 
   `lend_counts`      the equation, of every reachable state
   `lends_counted`    a record that lends is counted, at every
@@ -482,7 +482,7 @@ theorem cnt_init : Cnt (init n) where
     rw [h1, h2]; rfl
 
 /-- **The counts' invariant, of every reachable state.** -/
-theorem cnt_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s) :
+theorem cnt_reach (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s) :
     Cnt s := by
   induction h with
   | refl => exact cnt_init
@@ -495,7 +495,7 @@ theorem cnt_reach (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach pr
 /-- **A count is its lenders.** What thread `t` has been lent at
 level `p` and not given back is the records that lend it `p`, and
 the CPUs between a count and the words (`J`). -/
-theorem lend_counts (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem lend_counts (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (t p : Nat) (ht : t ≠ 0) (hp : p < NPRIO) :
     s.g "lent" (t * NPRIO + p) =
       s.g "back" (t * NPRIO + p) + lockSum s.g t p NLOCKS + cpuSum s.cpu (J t p) :=
@@ -504,7 +504,7 @@ theorem lend_counts (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach 
 /-- **Never less than is lent.** At every instant a record that lends
 is counted: the count of its thread at its level stands above what
 has been given back. -/
-theorem lends_counted (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem lends_counted (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (b : Nat) (hb : s.g "inh" b ≠ 0) :
     s.g "back" (s.g "inh" b * NPRIO + s.g "tepri" b) <
       s.g "lent" (s.g "inh" b * NPRIO + s.g "tepri" b) := by
@@ -519,7 +519,7 @@ theorem lends_counted (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reac
 /-- **Effective priority.** Computed from a base `b` and the counts
 (lend.lean's `best`, what lend_epri returns of a quiet thread), it
 is at least the level of every record that lends to the thread. -/
-theorem epri_covers (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem epri_covers (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (u : Nat) (hu : s.g "inh" u ≠ 0) (b : Nat) :
     Concurrency.Lend.best s.g (s.g "inh" u) b ≤ s.g "tepri" u := by
   by_cases e : s.g "tepri" u < b
@@ -530,7 +530,7 @@ theorem epri_covers (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach 
 lend_inherit at a lock, and while it holds that lock's chain, the
 effective priority of the thread it read, computed from the counts
 and any base, is at least as good as the walker's level. -/
-theorem hop_covers (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem hop_covers (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (c : Fin n)
     (hp : (155 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 159) ∨
       (160 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 162 ∧ (s.cpu c).l "x" ≠ (s.cpu c).l "l"))
@@ -544,7 +544,7 @@ theorem hop_covers (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach p
 /-- **Nothing is counted that nobody lends.** A count that stands
 above what was given back has a record behind it, or a CPU in the
 few instructions between a count and its words. -/
-theorem counted_attained (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
+theorem counted_attained (hn : n ≤ MAX_CPUS)
     (h : Reach prog (init n) s) (t p : Nat) (ht : t ≠ 0) (hp : p < NPRIO)
     (hlt : s.g "back" (t * NPRIO + p) < s.g "lent" (t * NPRIO + p)) :
     0 < lockSum s.g t p NLOCKS ∨ ∃ c, 0 < J t p (s.cpu c) := by
@@ -562,7 +562,7 @@ theorem counted_attained (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)
 
 /-- A CPU between a count and its words holds the chain of the lock
 whose record it is at. -/
-theorem j_holds (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem j_holds (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (c : Fin n) (t p : Nat) (hj : 0 < J t p (s.cpu c)) :
     Holds (s.cpu c) ((s.cpu c).l "l") ∨ Holds (s.cpu c) ((s.cpu c).l "x") := by
   have hb : jB (s.cpu c).pc = true := by
@@ -581,7 +581,7 @@ theorem j_holds (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog
 /-- **The counts are exact where no chain lock is held.** With no CPU
 holding a chain lock, a thread's count at a level is the records
 that lend it that level: the simulator's `C=`. -/
-theorem counts_exact (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (h : Reach prog (init n) s)
+theorem counts_exact (hn : n ≤ MAX_CPUS) (h : Reach prog (init n) s)
     (hq : ∀ c : Fin n, ∀ b, ¬ Holds (s.cpu c) b) (t p : Nat) (ht : t ≠ 0) (hp : p < NPRIO) :
     s.g "lent" (t * NPRIO + p) = s.g "back" (t * NPRIO + p) + lockSum s.g t p NLOCKS := by
   have hz : cpuSum s.cpu (J t p) = 0 := cpuSum_eq_zero (fun c => by
