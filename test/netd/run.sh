@@ -200,6 +200,11 @@ if python3 -I "$here/ping.py" "$guest_ip" 100 > "$b/ping100.log" 2>&1; then
 else
     fail "100 round trips" "$(cat "$b/ping100.log")"
 fi
+# A measure, not a check: a hundred echoes of 1200 bytes, each a
+# frame of about 1300 bytes each way on the outer stack (with
+# Nebula's header and the tunnel's IP around it), timed.
+python3 -I "$here/ping.py" "$guest_ip" 100 1200 > "$b/ping1200.log" 2>&1 || true
+echo "netd: measure: 100 echoes of 1200 bytes: $(cat "$b/ping1200.log")"
 # The guest's own addresses reach the lighthouse from the outer stack
 # (the patch's udp.LocalAddrsLister), not from netlink: the guest
 # reports 10.0.2.15 with its port, an address the host never saw on

@@ -5929,7 +5929,9 @@ failover and net_failover, from Alpine's netboot initramfs of the
 same version (checked against the bzImage's version string), and
 test/netd/refinit loads them by finit_module and execs netd. Every
 check as above, PASS. What differs there: fdbased on a socket reads
-and writes by recvmmsg and sendmmsg, and the one-iovec option is off.
+and writes by recvmmsg and sendmmsg; on this kernel it writes a
+frame as one writev of its header and payload (fdbased's defaults
+on both since n1k3).
 What stops it, exactly, and what was done in Go.
 (1) exec: "panic: init: exec of /bin/netd failed: 12" (ENOMEM), the
 image's file-backed pages 4382 (8.0 MB text, 8.7 MB rodata, 0.4 MB
@@ -5946,10 +5948,11 @@ beside exec_zero_page, its pcs renumbered, one trusted line (the
 initramfs's pages never written while mapped); a judge of a 20 MB
 text in test/diff. Or, the smallest, EXEC_MAX_PAGES raised to 8192
 with that judge. Then build.sh's NETD_GCFLAGS default goes.
-(2) writev is a frame an iovec (n1j): fdbased's
-MaxSyscallHeaderBytes 16, one iovec a write, as n1j's probe; n1j2
-(taken) gathers them; when it lands the option goes (outer.go,
-`oneIovec`) and this paragraph says so.
+(2) writev was a frame an iovec (n1j): fdbased's
+MaxSyscallHeaderBytes 16, one iovec a write, as n1j's probe. Gone:
+n1j2 (d5fe14a) gathers a writev on /dev/net0 into one frame, and
+n1k3 removed the option (outer.go's `oneIovec`); the judge passes
+with fdbased's defaults.
 (3) prctl (157) ENOSYS, once at start: the runtime ignores it.
 Nothing else: no other ENOSYS line, no dropped-frame count, no
 kernel message during a run.
@@ -5963,8 +5966,8 @@ firewall is open). Left: DNS on the outer stack (net.Resolver over
 it), DHCP (gVisor has none), IPv6, the owner's Q1 (C) client library
 (doc/netd.md says what the daemon would offer, and the kernel's
 AF_UNIX and SCM_RIGHTS it needs), the patch offered upstream.
-(n1k2, smaller model; cut 2026-11-16 by n1k; taken, 2026-11-16)
 (n1k3, smaller model; cut 2026-11-16 on n1j2's landing; taken, 2026-11-16)
+(n1k2, smaller model; cut 2026-11-16 by n1k; taken, 2026-11-16)
 (n1b, smaller model; taken, 2026-11-15)
 n1b done, 2026-11-15 (5fd2cf4; its gate: make with no warning and
 every "matches" line, the boot and differential tests PASS, each on

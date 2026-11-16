@@ -36,30 +36,30 @@ const (
 // device that carries one Ethernet frame a read and a write), or
 // "packet:IFNAME", an AF_PACKET socket on a Linux interface, which is
 // what stands in for /dev/net0 on the reference kernel. It returns
-// the descriptor, the MAC and whether writes must be one iovec.
-func openDev(dev string) (fd int, mac tcpip.LinkAddress, oneIovec bool, err error) {
+// the descriptor and the MAC.
+func openDev(dev string) (int, tcpip.LinkAddress, error) {
 	if name, ok := strings.CutPrefix(dev, "packet:"); ok {
-		fd, mac, err = openPacket(name)
-		return fd, mac, false, err
+		return openPacket(name)
 	}
-	fd, err = syscall.Open(dev, syscall.O_RDWR, 0)
+	fd, err := syscall.Open(dev, syscall.O_RDWR, 0)
 	if err != nil {
-		return -1, "", false, fmt.Errorf("open %s: %w", dev, err)
+		return -1, "", fmt.Errorf("open %s: %w", dev, err)
 	}
 	var m [6]byte
 	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), netdevGetMAC, uintptr(unsafe.Pointer(&m[0]))); e != 0 {
-		return -1, "", false, fmt.Errorf("%s: NETDEV_GETMAC: %w", dev, e)
+		return -1, "", fmt.Errorf("%s: NETDEV_GETMAC: %w", dev, e)
 	}
 	var devMTU int32
 	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), netdevGetMTU, uintptr(unsafe.Pointer(&devMTU))); e != 0 {
-		return -1, "", false, fmt.Errorf("%s: NETDEV_GETMTU: %w", dev, e)
+		return -1, "", fmt.Errorf("%s: NETDEV_GETMTU: %w", dev, e)
 	}
 	if devMTU != mtu {
-		return -1, "", false, fmt.Errorf("%s: MTU %d, want %d", dev, devMTU, mtu)
+		return -1, "", fmt.Errorf("%s: MTU %d, want %d", dev, devMTU, mtu)
 	}
-	// This kernel's writev sends one frame an iovec (syscall/ABI.md,
-	// /dev/net0; PLAN.md, n1j), so every frame must leave as one.
-	return fd, tcpip.LinkAddress(m[:]), true, nil
+	// A writev on /dev/net0 is one frame of all its iovecs (PLAN.md,
+	// n1j2), so fdbased's default header-and-payload writes need no
+	// option.
+	return fd, tcpip.LinkAddress(m[:]), nil
 }
 
 // openPacket opens an AF_PACKET socket bound to the interface, which
@@ -86,23 +86,16 @@ func htons(v uint16) uint16 { return v<<8 | v>>8 }
 // newOuter makes the stack on the device at addr (a prefix) with the
 // default route through gw.
 func newOuter(dev string, addr netip.Prefix, gw netip.Addr) (*stack.Stack, error) {
-	fd, mac, oneIovec, err := openDev(dev)
+	fd, mac, err := openDev(dev)
 	if err != nil {
 		return nil, err
 	}
-	opts := fdbased.Options{
+	ep, err := fdbased.New(&fdbased.Options{
 		FDs:            []int{fd},
 		MTU:            mtu,
 		EthernetHeader: true,
 		Address:        mac,
-	}
-	if oneIovec {
-		// One iovec a writev: header and payload are copied into one
-		// buffer, a documented fdbased option. Dropped once writev
-		// gathers (PLAN.md, n1j2).
-		opts.MaxSyscallHeaderBytes = 16
-	}
-	ep, err := fdbased.New(&opts)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("fdbased: %w", err)
 	}

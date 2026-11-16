@@ -104,9 +104,9 @@ What it trusts
 --------------
 
 - The kernel's frame device: a read is one whole received frame, a
-  write one whole frame sent (n1j's theorems and its trusted glue);
-  writev is a frame an iovec until n1j2, so netd asks fdbased for
-  one iovec a write (MaxSyscallHeaderBytes).
+  write one whole frame sent (n1j's theorems and its trusted glue),
+  and a writev one frame of all its iovecs (n1j2), so netd runs
+  fdbased with its default options.
 - getrandom for every key and nonce (Nebula's handshake, gVisor's
   TCP sequence numbers): n1g's generator and its RDSEED axiom.
 - The clock, for the certificates' dates.
