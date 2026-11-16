@@ -12505,9 +12505,9 @@ of at most four CPUs: the view sees a CPU as two agents of
 turnstile2.lean's program, whose test has eight threads. The kernel
 is built for MAX_CPUS = 8 (scheduler/ccb.h) and the gate boots four.
 G8k says the bound is one numeral there and the listing's line 95,
-read by nothing in the view but `hT.small`, once; it is not done.
-Until it is, concurrency/INVARIANTS.md must say "on at most four
-CPUs" of every lending guarantee, as it does of the model's now.
+read by nothing in the view but `hT.small`, once. Done (G8k,
+2026-11-16): every lending theorem is of `n ≤ MAX_CPUS`, eight, and
+concurrency/INVARIANTS.md says "on at most MAX_CPUS CPUs".
 Also assumed by every family and by the listing, and so by the
 emitted lock: one thread a CPU in the model (a thread taken off its
 CPU is the test's RUNNABLE step, not a switch); a level below NPRIO;
@@ -12858,20 +12858,99 @@ form): `lendlock_view_tso` (T.view is SC-reachable), G8a's
 (memory is the view at every word not stored plainly).
 FOR G8c ONWARD, one line each: `sc_to_tso hn (fun _ hs => foo hs) h`
 gives `P T.view` from `foo : Reach prog (init n) s → P s` (or `fun _
-hs => foo hn hs` where `foo` carries the bound), with `hn : n + n ≤
-Concurrency.Turnstile2.NTHREADS` and `h : ReachT prog (initT n) T`.
+hs => foo hn hs` where `foo` carries the bound), with `hn : n ≤
+MAX_CPUS` (G8k; `n + n ≤ Concurrency.Turnstile2.NTHREADS` before)
+and `h : ReachT prog (initT n) T`.
 LEFT: the bound on CPUs is the view's (G8a's SC theorems have none);
 G8c's and later theorems' TSO forms, by that line; a reader outside
 the listing is outside the theorem.
 The gate, 2026-11-16, on the tree rebased onto a60113b: `make` with
 no warning and 73 "matches" lines, test/boot PASS, test/diff PASS.
 (G8k, any model; when wanted) the bound; taken, 2026-11-16
-`n + n ≤ 8` is turnstile2.lean's NTHREADS; nothing in the view reads it but
-`hT.small`, once, for the move's choice of its thread below 9. A
-larger NTHREADS there is one numeral and the listing's line 95.
+`n + n ≤ 8` is turnstile2.lean's NTHREADS; nothing in the view reads
+it but `hT.small`, once, for the move's choice of its thread below
+9. A larger NTHREADS there is one numeral and the listing's line 95.
 Lending is switched on (G8r's line in turnstile_gen.lean) when G8d
 to G8h are in, with (b), adaptive.lean's abstract wake, as G8 left
 it.
+G8k done, 2026-11-16. Every lending theorem is of at most MAX_CPUS
+CPUs, the kernel's eight (scheduler/ccb.h): `hn : n ≤ MAX_CPUS`.
+The measurement, before any change. turnstile2.lean is imported,
+directly or not, by 50 modules: its own family (turnstile2_inv,
+_lem, _fr, _step, _step2, _lock, _w1, _w3, _w3d, _w4, _w5, _w5s,
+_w5h, _w5u, _w6, _w6t, _w6l, _thm, _named, _wakers, _tso, _fifo,
+_export) and the 27 lendlock modules that read the listing through
+the view (all but lendlock.lean, _inv, _data, _step). The emitted
+FIFO imports none of them: turnstile.c is printed from
+turnstile_step.lean over turnstile.lean, and turnstile, _step,
+_fifo, _wakers, _tso and adaptive* were not rebuilt; Guarantees.lean
+imports nothing of the family. turnstile_gen's lake line names the
+family, so `make` builds it, but the C does not depend on it.
+Where 8 is fixed: NTHREADS (8) and NT1 (its successor, the test's
+choice of a thread to move) in turnstile2.lean; the listing's pc 95,
+`.choose "t" (.lit 9)`; turnstile2_step.lean's step_95, `v < 9`;
+and in the view the two proofs that the move's thread is below 9
+(lendlock_view_step.lean's step for pc 184, lendlock_trace.lean's
+twin, each by `hT.small` and omega) with `t2_toMove`'s `o < 9`. No
+`decide` over a thread count, no `Fin 8`, no enumeration of threads.
+In turnstile2's family the bound is `Inv.small`, carried and never
+read; its theorems were of n ≤ NTHREADS agents and are now of
+sixteen, stronger and nothing else. lendlock.lean had an unused
+`NTHREADS := 4`, gone. So G8g's "one numeral" held: four numerals
+(8, 9, 9, 9) and the hypotheses.
+The change (one commit). NTHREADS 16, pc 95 below 17, step_95 and
+the two proofs and `t2_toMove` at 17. lendlock_view.lean names
+`MAX_CPUS := 8` and `agents_le : n ≤ MAX_CPUS → n + n ≤ NTHREADS`;
+every `(hn : n + n ≤ Concurrency.Turnstile2.NTHREADS)`, 135 in the
+23 lendlock modules that had one, is `(hn : n ≤ MAX_CPUS)`, and the
+25 calls of a turnstile2 theorem pass `agents_le hn`. Each module
+header and concurrency/INVARIANTS.md say "on at most MAX_CPUS
+CPUs". No proof but those named needed a change; no emitted C
+changed (git diff over *.c, *.h, *.S empty; turnstile.c byte for
+byte).
+Each guarantee's new hypothesis: `n ≤ MAX_CPUS`, for every theorem
+G8b to G8h listed under "The limit n + n ≤ 8" above (view_reach,
+view_inv, queue_lists, wake_finds_blocked, waiters_flagged,
+flag_while_lends, the sleeper's, pop_first, wake_order,
+wake_order_level, woken_within, leaves_by, move_last, move_better,
+owner_pinned, lends_to_cand, lock_order, two_chains_ascend,
+hop_bound, hop_ascends, level_covers, the cover's, lend_counts,
+counts_exact, lends_or_busy, quiet_lends, lent_queued,
+hop_travels, e1_run, e1_unwaived) and their `_tso` forms
+(`sc_to_tso hn` with the new `hn`). lendlock_step.lean's had none
+and have none. The "FOR G8c ONWARD" line in G8j's paragraph now
+reads `hn : n ≤ MAX_CPUS`.
+Build times (this container, four cores, LEAN_THREADS 2): the 51
+modules of turnstile2's family and its importers, 665
+module-seconds before and 696 after (the largest: turnstile2_step
+and _lock 41 s, lendlock_count 40 s); a clean `make` before, 89 min
+45 s; the rebuild after the change, 13 min 32 s; after the rebase
+onto G8m's step 1, 3 min 9 s.
+The simulators. Before G8k, lendlock_sim.py chose n from 2, 3, 4
+(4 twice) and turnstile2_sim.py's runs had at most four agents: no
+run covered more than four CPUs. Now lendlock_sim.py's default
+also takes 6 and 8 and turnstile2_sim.py's runs 8 and 16 agents.
+Run at eight CPUs: `20 n=8 view` (9 moves), `20 n=8 deep view` (45
+hops), `20 n=8 order`, `20 n=8 deep order`, `10 n=8 inv` pass; and
+turnstile2_sim.py `12` (277 moves). The same eight-CPU runs pass on
+the tree before: the moved thread is a lending thread, id at most
+n, so it was always below 9 on eight CPUs; the bound was the
+proof's (it read the thread's id off the 2n agents), not the
+program's. No directed schedule of this family depends on the count
+(the hand schedules are lend_walk2_sim.py's and lend_release_sim.py's,
+of lend_walk2.lean's program, whose theorems have no such bound);
+`deep`'s roles go by id mod NLOCKS and serve eight.
+The gate, on the tree pushed (rebased onto 304b769): `make` with no
+warning and 75 "matches" lines, test/boot PASS, test/diff PASS. A
+first test/diff run failed t_dontneed (cut after two lines, three
+times) while the simulators held a core; alone on the machine it
+agrees: m5c's judge needs an idle machine for the harness's settle.
+Left: nothing of the bound. `n ≤ MAX_CPUS` is a fixed eight; any n
+would make turnstile2.lean's test parametric in its thread count
+(the choice at pc 95 is a literal), a rebuild of the family's proofs
+over a parameter, not wanted now. G8m's lendlock_rank.lean and
+lendlock_bound.lean, stated by `n + n ≤ ...NTHREADS`, take
+`n ≤ MAX_CPUS` (or `agents_le`) when they land.
 (G8m, larger model; G8g's order (4); taken, 2026-11-16)
 (G8n, larger model; G8's list (b), the owner's word of 2026-11-16;
 taken, 2026-11-16)

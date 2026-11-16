@@ -28,6 +28,8 @@
 # appended (a ghost stamp); at the wake's unlink the thread taken is
 # the head of its level and every better level is empty
 # (wake_takes_best).
+# Run r has (2, 3, 4, 4, 3, 4, 1, 4, 8, 16)[r % 10] agents, sixteen
+# NTHREADS since G8k (PLAN.md): `12` passes (2026-11-16, 277 moves).
 # From the repository root:
 #   python3 concurrency/turnstile2_sim.py [runs]
 import os, re, random, sys

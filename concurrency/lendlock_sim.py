@@ -196,6 +196,11 @@
 # turnstile read; 263 to 272) until its pop, and 274 is not reached.
 # Run before they were proved: `40 n=4 order`, `40 n=4 deep order`
 # and `20 n=4 deep order stall=0.02` pass (2026-11-16).
+# More than four CPUs (PLAN.md, G8k): the default n is 2, 3, 4, 4, 6
+# or 8, eight the kernel's MAX_CPUS; `20 n=8 view`, `20 n=8 deep
+# view`, `20 n=8 order`, `20 n=8 deep order` and `10 n=8 inv` pass
+# (2026-11-16), on the listing before G8k too: the move's thread is
+# a lending thread, its id at most n.
 # From the repository root:
 #   python3 concurrency/lendlock_sim.py [runs] [n=4] [steps=N]
 #       [seed=N] [stall=P] [deep] [inv] [view] [order] [mut=NAME]
