@@ -9508,6 +9508,7 @@ Six questions for the owner there, each with a recommendation: root
 only with no helper; INIT 7.31 with no flag; no kernel caching; no
 FUSE_INTERRUPT and a fatal signal ends a wait; a tmpfs after u1e and
 before u1f; the pos_lock released across a daemon's answer.
+(u1b, larger model; from u1a's cut; taken, 2026-11-16)
 (u1c, larger model; from u1a's cut; taken, 2026-11-16)
 u1c DONE, 2026-11-16 (commits below). /dev/fuse and the kernel's
 side of a FUSE request, with no filesystem attached: the queue
