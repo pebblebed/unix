@@ -8060,6 +8060,41 @@ needs the space in the flush's request, tlb.lean's cpuset argument
 for a leave inside a flush, and v7b's masked window read again.
 xcall's program is not to change: a yield in its wait would serve
 an emulator only.
+j2 on m5b's tree (03b2e41), 2026-11-16, the judge as m5b left it (a
+span of 2 s, at most 2000 rounds). Idle, 40 boots: all finish,
+faults 0, in 2.9 to 5.4 s (median 3.8), 683 to 1369 rounds. Loaded
+as above, 42 boots: all finish, faults 0, in 5.4 to 14.9 s (median
+7.7), one over the settle (a boot that was slow to reach init, not
+the rounds), 13 to 266 rounds (median 70). The same judge on the
+kernel before 3decb24: idle, six boots, 399 to 479 rounds and 27 to
+135 faults; loaded, 30 boots, 3 to 132 rounds and 0 to 7 faults, 0
+in 8 of the 30. So the misses are gone with margin on an idle
+machine and nearly so on one loaded past a gate's load, and a
+loaded run can agree without having judged: under load the two
+threads seldom run at once, and no span that fits the settle makes
+up for it. The mend, in the judge and the harness alone: the judge
+prints the rounds it did and what the other thread did on a line
+that begins "note: ", adding that it judged little below LOW_ROUNDS
+(200: under every idle count measured on either kernel, over most
+loaded ones), and test/diff/run.sh shows a program's "note: " lines
+without comparing them. A longer settle was not taken: the span is
+the clock's, so more wait buys no rounds.
+The cross-calls after m5b, six idle runs counted: 16 to 22 a round
+where there were 68 (the writer's first writes make none; what is
+left is the other thread's copying faults and the madvise's runs).
+The set is still wider than the two CPUs that run the threads: in
+the six runs 57 to 97% of the calls went to three or four CPUs. The
+finding above stands, and its remedy has gone to v7c2.
+The push's tests, on a NOCHECK kernel of this tree (the lighter
+rule, the coordinator's word): no warning, test/boot PASS, test/diff
+33 programs agree and one does not run: t_bigroexec, "linux printed
+nothing". A finding outside this grain: the reference kernel, -m
+128M, reports "Initramfs unpacking failed: write error" and panics
+in mount_root on that program's image (the gate's manifest and the
+20 MB t_bigro), on main at 03b2e41 without this grain's change too,
+three runs of three. The image has outgrown the reference boot's
+memory; the mend is that boot's -m or a smaller image, not taken
+here.
 (m5b, larger model; cut by m5, the owner's word of 2026-11-16; taken, 2026-11-16)
 m5b done, 2026-11-16 (b60ea42 the change, b3e5ce9 this paragraph;
 its gate, whole three times and then by the rule after a rebase,
