@@ -8246,6 +8246,37 @@ for DRAIN_BATCH = 16 no longer holds as written: each thread less in
 a batch is 253 steps off INTR_OFF_MAX_B 4, down to the pass's fixed
 part (1 706 with the save). The owner's to weigh against the passes
 a woken thread waits.
+X12b, checkpoints 2 and 3, 2026-11-16 (the kernel's drain still
+unchanged; the switch is next). Checkpoint 2: the last twins,
+whole3_ql, _qt, _qv, _qf (the list facts and their liveness under
+requeues; whole2_ql's second copy of the ranking by a three-way
+merge of whole3_live.lean's repairs, theorem by theorem) and
+wakebatch_tso, wakebatch_tso_irq (the batched wake list under
+x86-TSO: the drain's own-step case rewritten for its pcs, the
+window with no stub's store pending from the remainder's exchange,
+`drainer_alone` restated for it). Checkpoint 3: the liveness in
+passes, a theorem now. scheduler/whole3_pass.lean:
+`unlisted_runnable` (a thread stops being on its CPU's list,
+remainder or chain by one step only, the drain's store that makes it
+RUNNABLE on a run queue), `passes_step` (a count of the entries
+still needed, by the thread's place against what the pass in hand
+may still take, that no step raises and the pass's entry lowers)
+and `passes_bounded`: while a thread stays listed its CPU enters at
+most PASSES_MAX = ceil (THREADS_MAX / BATCH) + 1 + (THREADS_MAX -
+1) / BATCH passes, along any schedule from any reachable state. Of
+the program's batch (2); a thread woken alone waits one pass. Not
+joined to loop_ipi3's bound to a pass's entry and whole3_live's
+bound on a pass as one bound in steps.
+The gates: checkpoint 2's whole on a first run. Checkpoint 3's, on
+the tree rebased: make and the boot test three times PASS; the
+differential test differed on its first run and passed on its
+second, the differing line, of t_job, exactly:
+  < t: nocldstop stop 1 0
+  > t: nocldstop stop 1 0vm: region pool high-water 2 of 11 records; most slots out: stacks 40 of 1064, tables 3 of 1025
+a report of the kernel's (boot/start.c's region_watch) printed into
+a user program's line on the console; this checkpoint adds proofs
+and no byte of the kernel.
+The commits: 12a67d7 (checkpoint 2), and checkpoint 3's below.
 (X12c, larger model; taken, 2026-11-15; done the same day; the same
 order, second half;
 after X12b, or beside it when a larger-model slot is free) The

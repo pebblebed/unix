@@ -79,7 +79,7 @@ SIM_LEAN := loop_bound.lean fifo.lean whole_defs.lean \
             whole3.lean whole3_w.lean whole3_j.lean whole3_r.lean whole3_thm.lean whole3_cap.lean \
             whole3_live.lean whole3_live_tso.lean whole3_dw.lean whole3_d.lean whole3_df.lean \
             whole3_jf.lean whole3_rf.lean whole3_qa.lean whole3_qp.lean whole3_qs.lean whole3_q.lean \
-            whole3_ql.lean whole3_qt.lean whole3_qv.lean whole3_qf.lean \
+            whole3_ql.lean whole3_qt.lean whole3_qv.lean whole3_qf.lean whole3_pass.lean \
             loop_irq3.lean loop_ipi3.lean loop_tso3.lean root_live3.lean root_fair3.lean
 
 $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean \
@@ -94,7 +94,7 @@ $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean
 	  scheduler.whole2_jf scheduler.whole2_rf scheduler.whole2_q scheduler.whole2_qf \
 	  scheduler.whole2_cap \
 	  scheduler.whole3_live_tso scheduler.loop_tso3 scheduler.root_fair3 scheduler.whole3_q \
-	  scheduler.whole3_d scheduler.loop_ipi3 scheduler.whole3_cap scheduler.whole3_qf
+	  scheduler.whole3_d scheduler.whole3_pass scheduler.whole3_cap scheduler.whole3_qf
 
 $(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Count.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)

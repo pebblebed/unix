@@ -478,6 +478,7 @@ roots = [
   "scheduler.whole3_qt",
   "scheduler.whole3_qv",
   "scheduler.whole3_qf",
+  "scheduler.whole3_pass",
   "scheduler.loop_irq3",
   "scheduler.loop_ipi3",
   "scheduler.loop_tso3",
