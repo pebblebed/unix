@@ -8997,7 +8997,7 @@ of them (the twins whole3_sim, _d_sim, _rq_sim, loop_irq3_sim and
 loop_tso3_sim import whole3_sim only; model/tso_irq_sim.py, the
 machine, stays for its other clients). The wake list's two have no
 twin of the batched program.
-X12g, done 2026-11-16. Deleted (ece4ce7): the 31 modules above, their
+X12g, done 2026-11-16. Deleted (c83f8fc): the 31 modules above, their
 roots in lakefile.toml's "scheduler" lean_lib, the wakelist_gen
 lean_exe (defaultTargets names wakebatch_gen in its place, which it
 lacked), their names on scheduler/Makefile's two lake lines and in
@@ -9008,7 +9008,7 @@ loop_tso3's now), and the seven simulators. tools/lean-roots.py
 passes. No emitted C changed: `git diff` over the .c and .S files
 is empty on the tree before the rebase, and the 74 "matches" lines
 are the same before and after.
-Re-pointed (d3dd5f2, 8a4cb9f), each to a theorem of the same name
+Re-pointed (3df8420, a3f5868), each to a theorem of the same name
 and statement up to pcs, or as said: threads/INVARIANTS.md's
 `listed_waking` and life2's loop (whole2_thm, whole2 to whole3_thm,
 whole3); concurrency/INVARIANTS.md's wake list (wakelist.lean,
@@ -9063,7 +9063,7 @@ four-core 16 GB container: 5 010 s wall before (ec2d762's tree, 9
 851 module-seconds, the old family 280 of them), 4 929 s after
 (caa2866, the deletion before the rebase, 9 641 module-seconds):
 81 s, about 2 %, saved.
-The gate, on the tree as pushed (rebased onto main's 842a574): make
+The gate, on the tree as pushed (rebased onto main's 0bb3118): make
 with no warning and 75 "matches" lines, test/boot/run.sh PASS and
 test/diff/run.sh PASS, each on a first run. The surviving
 simulators run without the deleted ones: whole3_d_sim.py 33 s and
