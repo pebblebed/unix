@@ -8734,7 +8734,7 @@ answers on a read-only root need the parent's lookup and the name's
 them), a trusted call and two arms with two paths in the
 dispatcher, whose proof is renumbered by script while n1j2 works in
 it; more than an hour, so a grain of its own. F4e (what a path names,
-with links) is unchanged and still owed.
+with links) is unchanged and still owed. Commit: 7155d27.
 Questions for the owner. (1) The limit: SYMLINK_MAX = 40, Linux's
 MAXSYMLINKS, the reference kernel's answer at 40 and 41
 (recommended: it is the one value the judge agrees with). (2) Links
