@@ -8959,6 +8959,7 @@ for reading a clause of the queue's back. Every one takes
 `vinv_reach` and `finv_reach` as given and proves `n + n ≤ 8`
 states' theorems.
 (G8c, smaller model; ready) lendlock_sleep.lean: the sleeper's
+G8c taken, 2026-11-16
 side. Theorems read from the view: `woke` (224 to the next block's
 exchange: `on` of the thread is 0; turnstile2_named.lean's
 awake_off), `sleepSt` and `stOn` (turnstile2_inv.lean's `spin`,
