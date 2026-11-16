@@ -57,7 +57,7 @@
 #   cpuok    at every point where a CPU can take an interrupt, its bit
 #            is in a space's mask exactly when ccb.space is that space
 #            and CR3 its root (space_evict.lean's `CpuOK` at `out`;
-#            arch/x86_64/INVARIANTS.md, hal/mmu.c)
+#            arch/x86_64/INVARIANTS.md, vm/space_switch.c)
 #   phase    while an eviction of S is out, a CPU in S's mask is a
 #            member that has not yet run the handler to its end
 #            (`PhaseOK`)
@@ -71,8 +71,9 @@
 #   bfs       every state of two CPUs and two user spaces within a
 #             budget of harness steps, masked: no check fails
 #   random    random schedules on 2, 3 and 4 CPUs, masked: none fails
-#   mutant    the same search with the switch's mask off (hal/mmu.c's
-#             SPACE_SWITCH_UNMASKED): `panic` and `freed` are both
+#   mutant    the same search with the switch's mask off
+#             (SPACE_SWITCH_UNMASKED, vm/space_switch_prims.h):
+#             `panic` and `freed` are both
 #             reached, and each failing switch's caller is counted
 #   late      the mask on, t->space not cleared at the exit (v7e's
 #             hazard, the callers' proviso broken): a later copy

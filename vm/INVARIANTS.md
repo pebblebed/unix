@@ -134,9 +134,10 @@ is stated on the generalized TLB, never on instructions:
     anything from S's root, and the load drops every non-global pair.
     x86_64: a locked OR into the set, then MOV CR3. The load and the
     leave of the previous set are one step to this CPU's interrupt
-    handlers, as they are one step of `load`: the HAL masks the
-    switch (arch/x86_64/INVARIANTS.md, hal/mmu.c), so space_evict's
-    handler finds a CPU inside no switch.
+    handlers, as they are one step of `load`: the switch masks
+    itself (emitted, vm/space_switch.c; arch/x86_64/INVARIANTS.md
+    has what its theorems rest on), so space_evict's handler finds
+    a CPU inside no switch.
   The initiator's entry write is visible to every CPU before it reads
     the CPU set (`unmap` before `snapshot`): a fence between them,
     tlb_unmap_fence. x86_64: MFENCE.
@@ -577,19 +578,24 @@ thread of S will return to ring 3 or copy to or from user memory:
 true only because a switch is masked, so that a member of the set is
 never caught between its record of a new space and its leaving S's
 set (2026-11-15, v7b: it was, and the destroy's check panicked).
-Proved of the protocol alone (space_evict.lean, `evicted`: after the
-eviction returns no CPU is in S's set, has S's root or record, or is
-in a switch to or from S; `unmasked_refuted`, `unmasked_owes`: the
-two schedules of the unmasked switch); that the trusted C is that
-protocol, and the callers' proviso, are axiom lines
-(arch/x86_64/INVARIANTS.md, "vm/space.c"). Proved again of the
-pieces as programs, an instruction a step and each CPU a thread
-level and an interrupt level, the mask's read a bit at a time and
-the handler interleaved with every other CPU (space_switch.lean and
-the modules beside it; space_switch_thm.lean, `evicted`,
-`mask_empty`, `check_dead`): models of the C until that text is
-emitted (PLAN.md, v7c), with the cross-call as its interface and
-the callers' proviso as one thread a space. A space is counted
+Proved of the text the kernel runs: space_switch, the handler,
+space_evict and space_put are emitted (vm/space_switch.c, from
+space_switch.lean, since 2026-11-16; PLAN.md, v7c2), an instruction
+a step, each CPU a thread level and an interrupt level, the mask's
+read a bit at a time and the handler interleaved with every other
+CPU (space_switch_thm.lean): after the eviction returns no CPU is in
+S's set, has S's root or record, or is in a switch to or from S
+(`evicted`, `mask_empty`), and the destroy's check does not panic
+(`check_dead`), on every run in which a stub starts only outside the
+switch's masked stretch; that stretch ends within SPACE_SWITCH_MAX of
+its CPU's own steps (space_switch_masked.lean). The cross-call as its
+interface, the callers' proviso as one thread a space, the
+primitives, the interrupt as the discipline and sequential
+consistency are what the theorems rest on, each an axiom line
+(arch/x86_64/INVARIANTS.md, "vm/space_switch.c", (a) to (g)). The
+protocol's first model (space_evict.lean: `evicted`, and
+`unmasked_refuted` and `unmasked_owes`, the two schedules of the
+unmasked switch) stays as its short statement. A space is counted
 (space_get, space_put: proc/INVARIANTS.md's references), the last put
 evicting and destroying; space_fork shares a user half with a new
 space copy-on-write ("Copy-on-write", below).

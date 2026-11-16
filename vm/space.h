@@ -27,7 +27,7 @@ struct space {
     uint64_t root;      /* physical address of the top-level table; what the HAL loads */
     uint64_t cpus;      /* bit c set while CPU c may hold this space's non-global pairs:
                            set before c loads root, cleared after c loads another
-                           (space_switch, arch/x86_64/hal/mmu.c) */
+                           (space_switch, vm/space_switch.c) */
     struct frame *root_frame;   /* the root's frame; FRAME_NONE for kernel_space, whose root is static */
     struct adaptive lock;       /* serialises the user half's mappers (class space, concurrency/LOCKORDER);
                                    mmu_upte makes tables under it */
@@ -90,8 +90,15 @@ void space_destroy(struct space *S);
  * S). For a space no thread will return to ring 3 in again (its
  * threads have exited): a CPU loads a thread's space lazily on the
  * way back to ring 3 (arch/x86_64/hal/user.c), and keeps it while it
- * runs kernel threads. Before space_destroy. Thread context. */
+ * runs kernel threads. Before space_destroy. Thread context. Emitted
+ * (vm/space_switch.c), as are space_put and the handler. */
 void space_evict(struct space *S);
+
+/* XCALL_SPACE_LEAVE's handler (concurrency/xcall_handlers.c calls
+ * it): if this CPU's ccb.space is S, space_switch to the kernel
+ * space. Interrupts masked (the stub, a waiting initiator's poll) or
+ * preemption off (the initiator's own CPU). */
+void space_leave(struct space *S);
 
 /* Counted references (proc/INVARIANTS.md, "Each shareable resource is
  * reached only through a reference"): space_get takes one and returns

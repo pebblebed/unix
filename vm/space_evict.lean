@@ -4,12 +4,16 @@
 # vm/space_evict.lean
 
 The eviction of a space before its destroy, as a protocol of its own:
-arch/x86_64/hal/mmu.c's `space_switch`, vm/space.c's `space_evict`
-and concurrency/xcall_handlers.c's XCALL_SPACE_LEAVE, all trusted C.
-Proof-only; nothing is emitted from here. It is the statement behind
-the axiom line of `space_evict` (arch/x86_64/INVARIANTS.md,
-"vm/space.c"), which was false until the switch was masked (PLAN.md,
-v7b: the panic "space_destroy: a cpu has root ... loaded").
+`space_switch`, `space_evict` and XCALL_SPACE_LEAVE's handler, which
+were trusted C when this was written (v7b) and are emitted from
+vm/space_switch.lean since 2026-11-16 (PLAN.md, v7c2), where the same
+statement is proved of the text an instruction a step. Proof-only;
+nothing is emitted from here. It was the statement behind the axiom
+line of `space_evict`, which was false until the switch was masked
+(PLAN.md, v7b: the panic "space_destroy: a cpu has root ...
+loaded"), and it stays as the protocol's short statement and the
+two schedules of the unmasked switch (arch/x86_64/INVARIANTS.md,
+"vm/space_switch.c", (g)).
 
 Why it was needed. vm/tlb.lean's `load` loads the root and leaves the
 old space's set in one step, and vm/space.lean's test program

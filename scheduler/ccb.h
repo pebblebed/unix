@@ -39,7 +39,7 @@ struct ccb {
                                                 set by the blocker before schedule(SCHED_BLOCK), served and cleared
                                                 by the thread switched to (loop.lean, finish; scheduler/sleepq.h) */
     struct space *space;                     /* the space whose root this CPU has loaded; 0 before the first
-                                                space_switch (arch/x86_64/hal/mmu.c, vm/space.h) */
+                                                space_switch (vm/space_switch.c, emitted; vm/space.h) */
     uint64_t xcalls;                         /* cross-call handlers run here; counted by xcall_drain */
     uint64_t kstack_top;                     /* the current thread's kernel stack top while it may be in
                                                 ring 3: the syscall entry's rsp (arch/x86_64/hal/user.c) */

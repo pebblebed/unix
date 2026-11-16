@@ -209,9 +209,11 @@ void tlb_flush_local_all(void);
  * itself, from its read of ccb.space to the leave, so that to this
  * CPU's interrupt handlers (the cross-call's stub) a switch is one
  * step: outside it, this CPU's bit is in a space's set exactly when
- * ccb.space is that space and CR3 its root. */
+ * ccb.space is that space and CR3 its root. Emitted: vm/space_switch.c
+ * (vm/space_switch.lean; its theorems vm/space_switch_thm.lean, the
+ * masked stretch's bound vm/space_switch_masked.lean). */
 struct space;
-void space_switch(struct space *S);
+void space_switch(struct space *T);
 
 /* The fence between an initiator's entry write and its read of the
  * CPU set (tlb.lean: `unmap` before `snapshot`): the write is visible

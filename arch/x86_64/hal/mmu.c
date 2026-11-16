@@ -395,72 +395,10 @@ void tlb_flush_local_all(void)
     write_cr4(cr4);
 }
 
-#ifdef SPACE_SWITCH_WIDEN
-/* The test-only kernel, build/widen/ (the root Makefile; PLAN.md,
- * v7d): v7b's delay after the root load (PLAN.md, v7b, "FORCED"),
- * on a switch away from a user space with interrupts on at entry.
- * A switch into another user space whose old space's count reached
- * zero during the delay met another CPU's eviction there (the last
- * put's own leave is into the kernel space): counted and printed.
- * Before the leave, this CPU's bit must still be in the old mask:
- * only this CPU clears it, so gone means a handler's nested switch
- * left the space inside this one, and the leave would write a space
- * whose destroy may have run (v7b's second window).
- * SPACE_SWITCH_UNMASKED (build/widen-unmasked/, `make widen-bites`)
- * takes the mask off: the switch as before v7b's mend. Both off in
- * the shipped kernel (arch/x86_64/INVARIANTS.md, hal/mmu.c). */
-#include "devices/console/console.h"
-#define SPACE_SWITCH_WIDEN_SPIN 20000
-static uint64_t widen_met;
-#endif
-
-/* Masked from the read of ccb.space to the leave: a cross-call's
- * stub on this CPU (XCALL_SPACE_LEAVE, xcall_handlers.c) never runs
- * between the record of the new space and the bit's leaving the old
- * one's set. Unmasked, it did, under uaccess_enter and under the
- * initiator's own handler, which hold preemption off only: the stub
- * found ccb.space no longer the evicted space, left nothing and
- * acknowledged with this CPU still in the set (space_destroy's
- * panic, "a cpu has root ... loaded"; before the load, with the root
- * still in CR3), or, taken before the record, left for this switch
- * and this switch's AND then wrote a space already freed (PLAN.md,
- * v7b). */
-void space_switch(struct space *S)
-{
-#ifdef SPACE_SWITCH_UNMASKED
-    bool was = intr_enabled();
-#else
-    bool was = intr_disable();
-#endif
-    struct ccb *c = this_ccb();
-    struct space *old = c->space;
-    uint64_t bit = UINT64_C(1) << ccb_index(c);
-    __atomic_fetch_or(&kernel_cpus, bit, __ATOMIC_SEQ_CST);
-    __atomic_fetch_or(&S->cpus, bit, __ATOMIC_SEQ_CST);  /* join: a locked instruction, visible before the load */
-    c->space = S;
-    write_cr3(S->root);                                   /* load: serializing */
-#ifdef SPACE_SWITCH_WIDEN
-    bool met = false;
-    if (was && old != 0 && old != S && old != &kernel_space)
-        for (volatile uint64_t i = 0; i < SPACE_SWITCH_WIDEN_SPIN; i++) {
-            __builtin_ia32_pause();
-            met |= S != &kernel_space && __atomic_load_n(&old->refs, __ATOMIC_ACQUIRE) == 0;
-        }
-    if (old != 0 && old != S && !(__atomic_load_n(&old->cpus, __ATOMIC_ACQUIRE) & bit))
-        panic("space_switch: cpu %lu left space %lx inside its switch from it; the leave would write a space "
-              "perhaps destroyed", ccb_index(c), (uint64_t)old);
-#endif
-    if (old != 0 && old != S)
-        __atomic_fetch_and(&old->cpus, ~bit, __ATOMIC_SEQ_CST);
-#ifndef SPACE_SWITCH_UNMASKED
-    intr_set(was);
-#endif
-#ifdef SPACE_SWITCH_WIDEN
-    if (met)
-        printk("widen: eviction %lu met the switch's window on cpu %lu\n",
-               __atomic_add_fetch(&widen_met, 1, __ATOMIC_RELAXED), ccb_index(c));
-#endif
-}
+/* space_switch is emitted: vm/space_switch.c, from
+ * vm/space_switch.lean, with the eviction's handler, the eviction and
+ * the last put (PLAN.md, v7c2). What it uses of this file is
+ * kernel_cpus; its root load is write_cr3 (mmu_prims.h). */
 
 void tlb_unmap_fence(void)
 {

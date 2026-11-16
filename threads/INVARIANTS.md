@@ -434,8 +434,8 @@ proc_lock after proc_tree_thread_leave), and a copy by a thread of
 a group with no space panics by name (uaccess_enter). No other code
 changes a thread's space. A
 CPU may keep a user root loaded while it runs kernel threads (every
-root carries the kernel half); vm/space.c's space_evict takes such a
-root back before a destroy.
+root carries the kernel half); space_evict (emitted,
+vm/space_switch.c) takes such a root back before a destroy.
 
 The floating-point state is the thread's. A user thread's x87, SSE
 and MXCSR registers stay in the hardware while it is in the kernel,
@@ -569,7 +569,7 @@ nothing checks the table against the code):
   hal/user.c user_return_prepare,       masked                   safe
     hal/gdt.c tss_set_rsp0
   hal/user.c uaccess_enter (current,    after preempt_disable    safe
-    space), hal/mmu.c space_switch
+    space), vm/space_switch.c space_switch
   hal/fpu.c fpu_sync,                   masked (its own mask;    safe
     fpu_user_return                       the return path)
   hal/serial.c, keyboard.c (apic_id),   boot, on the boot CPU's  safe

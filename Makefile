@@ -98,6 +98,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         vm/kstack.o \
         vm/space.o \
         vm/space_vm.o \
+        vm/space_switch.o \
         syscall/dispatch.o \
         syscall/ucopy.o \
         proc/proc_table.o \
@@ -261,25 +262,26 @@ endif
 	$(call lockorder_boot,5)
 	$(call lockorder_boot,6)
 
-# The switch's window widened (PLAN.md, v7d; hal/mmu.c,
-# SPACE_SWITCH_WIDEN): a test-only kernel, the shipped one's objects
-# but hal/mmu.c compiled again with the flag, booted by the boot
-# test's t_evict case. With SPACE_SWITCH_UNMASKED too, the switch as
-# before v7b's mend: `make widen-bites` runs that case on it
-# WIDEN_RUNS times and counts the failures and each panic's kind
-# (test/README.md); not in the gate. Neither kernel is shipped.
+# The switch's window widened (PLAN.md, v7d and v7c2;
+# vm/space_switch_prims.h, SPACE_SWITCH_WIDEN): a test-only kernel,
+# the shipped one's objects but the emitted vm/space_switch.c
+# compiled again with the flag, booted by the boot test's t_evict
+# case. With SPACE_SWITCH_UNMASKED too, the emitted switch with its
+# mask off, as before v7b's mend: `make widen-bites` runs that case
+# on it WIDEN_RUNS times and counts the failures and each panic's
+# kind (test/README.md); not in the gate. Neither kernel is shipped.
 WIDEN_KERNELS := widen widen-unmasked
 WIDEN_FLAGS_widen := -DSPACE_SWITCH_WIDEN
 WIDEN_FLAGS_widen-unmasked := -DSPACE_SWITCH_WIDEN -DSPACE_SWITCH_UNMASKED
-WIDEN_BASE := $(filter-out arch/$(ARCH)/hal/mmu.o,$(LINK_OBJS))
+WIDEN_BASE := $(filter-out vm/space_switch.o,$(LINK_OBJS))
 
-$(foreach k,$(WIDEN_KERNELS),build/$(k)/mmu.o): build/%/mmu.o: arch/$(ARCH)/hal/mmu.c $(LOCKORDER_STAMP)
+$(foreach k,$(WIDEN_KERNELS),build/$(k)/space_switch.o): build/%/space_switch.o: vm/space_switch.c vm/space_switch_prims.h $(LOCKORDER_STAMP)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(WIDEN_FLAGS_$*) -MMD -MP -c $< -o $@
 
-$(foreach k,$(WIDEN_KERNELS),build/$(k)/kernel.elf): build/%/kernel.elf: $(WIDEN_BASE) build/%/mmu.o $(LDSCRIPT)
+$(foreach k,$(WIDEN_KERNELS),build/$(k)/kernel.elf): build/%/kernel.elf: $(WIDEN_BASE) build/%/space_switch.o $(LDSCRIPT)
 	$(LD) -T $(LDSCRIPT) -z max-page-size=0x1000 --build-id=none $(LOCKORDER_LDFLAGS) -o $@ \
-	  $(patsubst arch/$(ARCH)/hal/mmu.o,build/$*/mmu.o,$(LINK_OBJS))
+	  $(patsubst vm/space_switch.o,build/$*/space_switch.o,$(LINK_OBJS))
 
 $(foreach k,$(WIDEN_KERNELS),build/$(k)/kernel.bin): %.bin: %.elf
 	$(OBJCOPY) -O binary $< $@
@@ -371,8 +373,8 @@ gen-memory_management: lean | gen-random
 memory_management/page_alloc/frame.c memory_management/page_alloc/share.c memory_management/slab_alloc/slab.c memory_management/boot_alloc.c: gen-memory_management ;
 
 gen-vm: lean | gen-memory_management
-	+$(GEN) -C vm kva.c space_vm.c kva_region.c slot_arena.c check
-vm/kva.c vm/space_vm.c vm/kva_region.c vm/slot_arena.c: gen-vm ;
+	+$(GEN) -C vm kva.c space_vm.c space_switch.c kva_region.c slot_arena.c check
+vm/kva.c vm/space_vm.c vm/space_switch.c vm/kva_region.c vm/slot_arena.c: gen-vm ;
 
 gen-syscall: lean | gen-vm
 	+$(GEN) -C syscall dispatch.c ucopy.c check
@@ -435,7 +437,7 @@ build/initramfs.cpio: user/initramfs.manifest user/sh.session tools/mkinitrd.py 
 
 # Header dependencies, so a changed header rebuilds its users.
 -include $(OBJS:.o=.d) $(foreach n,$(LOCKORDER_SELFTESTS),concurrency/lockorder_selftest$(n).d) \
-  $(foreach k,$(WIDEN_KERNELS),build/$(k)/mmu.d)
+  $(foreach k,$(WIDEN_KERNELS),build/$(k)/space_switch.d)
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@

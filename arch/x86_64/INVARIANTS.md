@@ -98,7 +98,15 @@ chosen it is recorded here, with how it was obtained.
                      16 (n - 1) (T: concurrency/xcall2_masked.lean),
                      FPU_SYNC_MAX = 6 and THREAD_SELF_MAX = 1 (T),
                      SHORT_MAX (9, R), LOCKORDER_MAX = 8 + 12 *
-                     CORE_DEPTH (R)
+                     CORE_DEPTH (R), SPACE_SWITCH_MAX = 9 (T:
+                     vm/space_switch_masked.lean, switch_bounded,
+                     of the emitted switch where it is entered
+                     unmasked: a copy's, and the initiator's own
+                     run of the eviction's handler; where its
+                     caller is masked it is a callee counted as
+                     one step, as it was, so no figure moved:
+                     counted in place it would add 8 to
+                     USER_RETURN_MAX and to the figure)
                  Proved of the expression: the sum of the links'
                  constants along every such chain is at most it
                  (chain_bounded), arithmetic. Trusted: that the
@@ -584,10 +592,13 @@ enumeration in concurrency/xcall.h:
                     reads do not.
   XCALL_TEST_READ   one load through the address arg into this CPU's
                     test word: the shootdown exercise's probe.
-  XCALL_SPACE_LEAVE if ccb.space is the space arg, space_switch to
-                    the kernel space: vm/space.c's space_evict, which
-                    empties a space's set before its destroy, since a
-                    CPU keeps a user root it loaded lazily (hal/user.c)
+  XCALL_SPACE_LEAVE space_leave(arg), emitted (vm/space_switch.c):
+                    if ccb.space is the space arg, space_switch to
+                    the kernel space, within SPACE_LEAVE_MAX steps
+                    of its own (vm/space_switch_masked.lean). For
+                    the emitted space_evict, which empties a
+                    space's set before its destroy, since a CPU
+                    keeps a user root it loaded lazily (hal/user.c)
                     while it runs kernel threads.
 
 The stop is its own vector (VECTOR_STOP), not a mailbox request: its
@@ -1126,22 +1137,10 @@ establishes is taken as an axiom by everything that runs after it.
     image and direct map are mapped writable, so no kernel write
     depended on WP being clear. (New with copy-on-write,
     2026-11-12; CONFIRMED by the owner the same day: ring 0 still
-    obeys read-only.) space_switch is tlb.lean's join then load: the CPU's bit
-    goes into kernel_cpus and the space's set by locked instructions,
-    the root is loaded, and the bit leaves the previous space's set;
-    ccb.space names the loaded space. The body is masked, from its
-    read of ccb.space to the leave (its callers hold preemption off
-    or the mask; uaccess_enter and the cross-call's own-CPU handler
-    hold preemption off only): no interrupt handler of this CPU
-    runs inside a switch, so at every point where this CPU can take
-    an interrupt its bit is in a space's mask exactly when ccb.space
-    is that space and CR3 is its root, which is what
-    XCALL_SPACE_LEAVE's handler reads. (Corrected 2026-11-15, v7b:
-    the body was not masked, and a handler between the store of
-    ccb.space and the locked AND saw neither; tlb.lean's `load`
-    leaves the old set in the step that loads the root.) The masked
-    stretch is two locked instructions, a store and a root load,
-    as it already was on the return to ring 3. tlb_flush_local is
+    obeys read-only.) space_switch is not this file's since
+    2026-11-16: it is emitted ("vm/space_switch.c", below), and what
+    it uses of this file is kernel_cpus and, in mmu_prims.h, the
+    root load. tlb_flush_local is
     INVLPG;
     tlb_flush_local_run is one INVLPG per page of the run, or
     tlb_flush_local_all past TLB_FLUSH_RUN_MAX pages (a flush of more
@@ -1198,10 +1197,12 @@ establishes is taken as an axiom by everything that runs after it.
     too, so asking about a page made its tables, and its panic
     for want of a frame was reached from munmap, mprotect, madvise
     and a page fault at an address never mapped.)
-    space_switch's locked OR into S->cpus before the root load and
-    locked AND out of the previous space's mask after it keep the
-    masks equal to vm/space.lean's ghost sets (a CPU is in S's mask
-    iff it has loaded S or is joining it), and the mask read by
+    The emitted space_switch's locked OR into S->cpus before the
+    root load and locked AND out of the previous space's mask after
+    it keep the masks equal to vm/space.lean's ghost sets (a CPU is
+    in S's mask iff it has loaded S or is joining it; trusted: the
+    two modules are two programs, and vm/space.lean has a switch as
+    three exchanges of ghost words), and the mask read by
     space_vm.c's flush is a read of that word with acquire after
     MFENCE. mmu_user_free walks the root's user entries and frees
     every table page (zeroed first) to the frame allocator and gives
@@ -1222,16 +1223,22 @@ establishes is taken as an axiom by everything that runs after it.
     under no lock; its caller (vm/space.c's fork) reads each entry
     again under the space's lock before acting on it, and the tables
     themselves are freed only by the destroy.
-  hal/mmu.c, SPACE_SWITCH_WIDEN and SPACE_SWITCH_UNMASKED: both
-    off in the shipped kernel (build/kernel.bin is compiled without
-    them; the root Makefile passes them only to build/widen/ and
-    build/widen-unmasked/, test-only kernels never shipped). With
-    WIDEN, space_switch spins after the root load, counts and prints
-    a switch that met an eviction there, and panics where its leave
-    would write a space it was already made to leave; with UNMASKED
-    too, the body is not masked, the switch as before v7b's mend. For
-    the boot test's t_evict case, which must pass on the first and
-    fail on the second (PLAN.md, v7d). Nothing proved relies on them.
+  vm/space_switch_prims.h, SPACE_SWITCH_WIDEN and
+    SPACE_SWITCH_UNMASKED: both off in the shipped kernel
+    (build/kernel.bin is compiled without them; the root Makefile
+    passes them only to build/widen/ and build/widen-unmasked/,
+    test-only kernels never shipped). Under them the emitted
+    vm/space_switch.c is compiled again with three of its
+    primitives replaced by macros that read the switch's locals.
+    With WIDEN, the root load is followed by a spin, a switch that
+    met an eviction there is counted and, after the unmask,
+    printed, and the switch panics where its leave would write a
+    space it was already made to leave; with UNMASKED too, the
+    mask's two ends are a read of the flag and nothing: the emitted
+    switch with its mask off, as before v7b's mend. For the boot
+    test's t_evict case, which must pass on the first and fail on
+    the second (PLAN.md, v7d). Nothing proved relies on them, and
+    the text compiled under them is not the proved one.
   vm/space.c: a space's root is a frame (owner FRAME_OWNER_PT) made a
     root by mmu_root_init, so its kernel half is the kernel's and its
     user half empty: tlb.lean's `create` and the `map` of the half's
@@ -1239,32 +1246,9 @@ establishes is taken as an axiom by everything that runs after it.
     root; space_root_free, called after the lock's release, checks
     the user half is empty, zeroes the root and frees it and the
     object. Both are called by the emitted space_destroy alone.
-    space_evict(S) is XCALL_SPACE_LEAVE to S's mask as read once:
-    every member acknowledges from a handler that runs outside any
-    space_switch of its CPU (the switch is masked, above), so it
-    either finds ccb.space S and loads the kernel space (join and
-    load) or has already left, its bit out of the mask before the
-    acknowledgement either way; so S's mask is empty, no CPU has
-    S's root in CR3 and no switch still owes S's mask a clear when
-    the call returns, provided no space_switch(S) is running or
-    begins once space_evict(S) is called: no thread attached to S
-    returns to ring 3 or copies to or from user memory again (its
-    threads have left the group, the last of them the caller, or,
-    in exec, the one thread has taken another space). (Corrected
-    2026-11-15, v7b: the line said "every CPU whose ccb.space is
-    S", which a CPU in the mask and inside a switch away from S
-    was not; space_destroy_check panicked on it.) The inference
-    is proved of a model of the three pieces (vm/space_evict.lean:
-    the switch's four instructions, the mask's read, the handler,
-    the return; `evicted` with the switch masked, and
-    `unmasked_refuted` and `unmasked_owes`, the two schedules
-    without); that hal/mmu.c, vm/space.c and xcall_handlers.c are
-    that model, and that the callers keep the proviso, is trusted:
-    none of the three is emitted (PLAN.md, v7c2, step 4);
-    vm/space.lean's test destroys a space any CPU may have loaded,
-    after an eviction as its caller sees it (v7c2, step 3).
-    space_get and space_put
-    count references atomically; the last put evicts and destroys.
+    space_get takes a reference atomically (space_put, whose last
+    evicts and destroys, and space_evict are emitted:
+    "vm/space_switch.c", below).
     space_lookup reads a page's entry under the space's lock, by
     the walk that asks (mmu_upte_look: nothing written, FRAME_NONE
     where a table is absent), and reports a copy-on-write page as
@@ -1430,6 +1414,92 @@ establishes is taken as an axiom by everything that runs after it.
     space's lock, holds until the entry is rewritten, the frame's
     only mapping being this space's and a fork of this space taking
     the same lock for the page.
+  vm/space_switch.c, emitted from vm/space_switch.lean (2026-11-16;
+    PLAN.md, v7c2), and vm/space_switch_prims.h, trusted:
+    space_switch, space_leave (XCALL_SPACE_LEAVE's handler),
+    space_evict and space_put. Until then the four were trusted C
+    (hal/mmu.c, xcall_handlers.c, vm/space.c) and the line here
+    said that they were a model's steps. Proved of the text, an
+    instruction a step, each CPU a thread level and an interrupt
+    level (vm/space_switch_thm.lean; any number of CPUs up to
+    MAX_CPUS): when space_evict(S) has returned, no CPU is in S's
+    mask, has S's root in CR3 or S in ccb.space, or is inside a
+    switch to or from S (`evicted`, `mask_empty`), and the
+    destroy's check does not panic (`check_dead`); the switch's
+    masked stretch ends within SPACE_SWITCH_MAX of its CPU's own
+    steps and the handler within SPACE_LEAVE_MAX
+    (vm/space_switch_masked.lean). space_switch is tlb.lean's join
+    then load: the CPU's bit goes into kernel_cpus and the space's
+    set by locked instructions, the root is loaded, and the bit
+    leaves the previous space's set; ccb.space names the loaded
+    space; the body is masked from its read of ccb.space to the
+    leave, so no interrupt handler of its CPU runs inside a switch
+    (v7b: unmasked, one did, and space_destroy_check panicked).
+    What the theorems rest on, each trusted:
+    (a) The primitives are the model's (space_switch_prims.h lists
+        them): intr_disable and intr_set are the two ends of the
+        pcs the discipline calls masked; MOV CR3 is the store of
+        `cr3[me]`; a locked OR or AND of one bit of a mask is the
+        exchange of one cell of `cpus`; me->space is this CPU's
+        alone. this_ccb() is read before the mask where hal/mmu.c
+        read it after: every caller has preemption off or
+        interrupts masked (hal/mmu.h), so the CPU does not change
+        between the two.
+    (b) An interrupt is the discipline: a stub starts only where
+        its thread level is outside the masked pcs, runs to its
+        end, and the code under it does not move (HACKING.md,
+        recipe 12). A waiting initiator's poll (xcall_poll: masked,
+        at thread level) is to the model the stub running while
+        the thread level stands at the wait's unmasked pcs.
+    (c) The cross-call as its interface; the two programs are not
+        joined. To the model, xcall(XCALL_SPACE_LEAVE, S, members)
+        is: `owe` set for each member but the caller, the handler
+        here if the caller is a member, and a wait until no target
+        owes; a target's stub runs the handler and then clears
+        `owe`. Of the emitted xcall.c that is three theorems of
+        concurrency/xcall2.lean, with their x86-TSO forms in
+        xcall2_tso.lean: a handler runs only where a counted
+        mailbox owes its request a run, with the initiator's
+        operation and arguments and the initiator inside its call
+        (`run_owed`); a mailbox is counted once (`push_fresh`); an
+        initiator outside its call has a request that no mailbox
+        owes a run and no drain holds (`wait_covers`). That the
+        handler's run comes before its acknowledgement is the
+        order of xcall.c's drain. Not proved: that xcall2.lean's
+        program, with this handler, refines the model's text.
+    (d) The callers' proviso: no space_switch(S) is running or
+        begins once the last space_put(S) has begun. The model has
+        it as one thread a space, taken at the put and never given
+        back. Of the C, by reading (proc's C is trusted): a
+        thread's t->space is cleared when it leaves its group,
+        under proc_lock, before the last leaver's put
+        (proc/proc.c, v7f); exec gives its one thread the new
+        space before it puts the old (proc/exec.c); and a switch
+        is to the kernel space or to the current thread's
+        t->space, a copy by a thread with none panicking
+        (hal/user.c, below). The C's several threads of a space
+        and its count are one thread in the model.
+    (e) The count is a choice to the model: that the put which
+        reads 1 is the last is the references' discipline
+        (proc/INVARIANTS.md).
+    (f) Sequential consistency. Of this text under x86-TSO: every
+        write to a mask is a locked instruction and the root load
+        serializes, so each drains the store buffer; the one plain
+        store is me->space, read by its own CPU alone, at either
+        level, through that CPU's one buffer; the eviction's read
+        of the mask is a load of a word written by locked
+        instructions only. That every x86-TSO run is therefore an
+        SC run of the model is argued here, not proved:
+        model/TSOIrq.lean's `share_sim` asks that a stub's first
+        shared access drain, which xcall.c's stub does (its
+        mailbox's exchange) and the model's plain load of `owe`
+        does not, so the theorem waits on (c)'s join.
+    (g) The mask off. That the unmasked text reaches the panic is
+        a theorem of the protocol's first model
+        (vm/space_evict.lean, `unmasked_refuted`,
+        `unmasked_owes`), the simulator's search
+        (vm/space_evict_sim.py) and the boot test's case on
+        build/widen-unmasked/, not a theorem of this text.
   vm/space_prims.h, the trusted parts of a space's user half whose
     protocol is the emitted vm/space_vm.c. space_word(f, prot) is
     frame_phys(f) | P | US with RW for SPACE_PROT_W and NX unless

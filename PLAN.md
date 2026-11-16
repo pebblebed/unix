@@ -23,8 +23,10 @@ followed by the walk except as the last component; poll to
 RLIMIT_NOFILE; the stacks and descriptor tables on slot arenas; a
 descriptor table that grows on demand, in the kernel (c26b: 64 slots
 from the slab, 1024 at the first need; select's cut owed);
-space_switch masked against an eviction; the callouts with no masked
-walk of a list, and INTR_OFF_MAX's chain theorem with no hypothesis
+space_switch masked against an eviction, and emitted with the
+eviction, the last put and the handler (v7c2); the callouts with
+no masked walk of a list, and INTR_OFF_MAX's chain theorem with no
+hypothesis
 (X12d, 2026-11-16: thread_exit's push is one exchange that cannot
 lose, exit_losses struck). The lending lock is a model again (G8r). The
 wake list's drain is in batches of DRAIN_BATCH in the kernel, and no
@@ -12199,12 +12201,112 @@ and no C of this step's. After the rebase onto eighteen commits
 (m5b's among them; no Lean of theirs under these modules, none of
 this step's C): the lean-roots check and the modules by name.
 Commit: 3df9fcf7.
-NEXT: step 4, the switch-over. In scratch as this is written: the
-printer's module (the four functions print as the hand-written C
-does, this_ccb() read before the mask the one difference), the
-masked stretch's bound (SPACE_SWITCH_MAX = 9, the handler's
-SPACE_LEAVE_MAX = 14, by model/Window.lean), and the trusted prims
-header that carries v7d's two flags.
+v7c2, STEP 4 DONE, 2026-11-16: the switch-over. The kernel's
+space_switch, XCALL_SPACE_LEAVE's handler, space_evict and
+space_put are emitted from vm/space_switch.lean, the text
+space_switch_thm.lean's theorems are of; the hand-written four are
+gone from hal/mmu.c, xcall_handlers.c and vm/space.c. One commit
+(its hash after this record).
+WHAT IS IN.
+  vm/space_switch.c   emitted (vm/space_switch_gen.lean; "matches"
+    in `make`). space_switch(T), space_leave(arg), space_evict(S),
+    space_put(S). Each body is the proved statement after call
+    texts that compile to nothing (`me = this_ccb()`, `bit = ...`;
+    `body_switch`, `body_leave`). It reads as the hand-written C
+    did, with one difference: this_ccb() is read before the mask
+    (the model's `me := cpu` at the round's head); every caller has
+    preemption off or the mask, as hal/mmu.h already asked.
+    xcall_handlers.c's case calls space_leave.
+  vm/space_switch_prims.h   trusted: what the text names that is
+    not emitted, and v7d's two flags. The shipped kernel's text is
+    plain (intr_disable, intr_set, write_cr3). Under
+    SPACE_SWITCH_WIDEN and SPACE_SWITCH_UNMASKED the same emitted
+    file is compiled again with those three replaced by macros
+    that read the switch's locals: the delay and the second
+    window's panic after the root load, the count's print after
+    the unmask, and, unmasked, the mask's ends a read of the flag
+    and nothing. The root Makefile's WIDEN rules compile
+    vm/space_switch.c where they compiled hal/mmu.c.
+  vm/space_switch_masked.lean   the masked stretch as a bound
+    (model/Window.lean): pcs 28 to 36, and the initiator's own
+    handler's copy, end within SPACE_SWITCH_MAX = 9 of the CPU's
+    own steps whatever the others do (`switch_bounded`,
+    `self_bounded`, `switch_run`, `switch_moves`); the handler in
+    the stub within SPACE_LEAVE_MAX = 14 (`leave_bounded`).
+  INTR_OFF_MAX   hal/intr_off_max.lean has a tenth `alone` shape,
+    the switch entered unmasked (a copy's; the initiator's own run
+    of the handler), cost SPACE_SWITCH_MAX, with its link's theorem
+    (`space_switch`) and `space_switch_le_short`. The pinned figure
+    did not move: intr_off_max_4 is 6924 by `decide` as before.
+    Inside user_return_prepare the switch is a callee counted as
+    one step, as it was (X10's rule: a callee is one step and has
+    its own link), and its own link is now this theorem; counted
+    in place of the one it would add SPACE_SWITCH_MAX - 1 = 8 to
+    USER_RETURN_MAX and so to the figure. Composed with the file
+    as it stood on the day (X12d in, G8p not yet).
+PROVED of the text the kernel runs: `evicted`, `mask_empty`,
+`check_dead` (v7c's, unchanged; the text was the model's and is now
+the C's by the "matches" line), and the two bounds above.
+STILL TRUSTED OR ASSUMED, v7c's list after this grain
+(arch/x86_64/INVARIANTS.md, "vm/space_switch.c", (a) to (g), is
+the full text):
+  that the C is this text      GONE: emitted, "space_switch.c
+    matches space_switch.lean".
+  the primitives   (a): intr_disable and intr_set as the masked
+    pcs' two ends, MOV CR3, a locked OR or AND as a cell's
+    exchange, me->space this CPU's alone, this_ccb() before the
+    mask. Trusted, with their lines.
+  an interrupt is the discipline   (b). Trusted; the waiting
+    initiator's poll is the stub to the model, as v7c said.
+  the cross-call as its interface   (c), NOT joined to xcall2's
+    program. Stated exactly: the model's `owe` (set for each
+    member but the caller, the handler here if the caller is one,
+    a wait until none owes; a target runs the handler and then
+    clears) is, of the emitted xcall.c, concurrency/xcall2.lean's
+    `run_owed`, `push_fresh` and `wait_covers`, with xcall2_tso's
+    forms. Not proved: that xcall2's program with this handler
+    refines the model's text. The join is a third family's worth
+    (xcall2's 70 instructions with their own invariant and lists
+    inside this one's 119) and was not begun.
+  the callers' proviso   (d), stated of the C as it is now that v7f
+    is on main: t->space cleared at the leave under proc_lock
+    before the last put, exec's new space before its put of the
+    old, a switch only to the kernel space or the current thread's
+    space. By reading; one thread a space in the model.
+  the count   (e): a `choose`; the references' discipline.
+  sequential consistency   (f), stated in the family's x86-TSO
+    terms: every write to a mask is locked, the root load
+    serializes, the one plain store is me->space, read by its own
+    CPU alone through its one buffer. Argued, not proved:
+    model/TSOIrq.lean's `share_sim` wants a stub's first shared
+    access to drain, true of xcall.c's stub and not of the model's
+    plain load of `owe`; it waits on (c)'s join.
+  the mask off   (g): left as v7c left it (not cheap: the loops to
+    MAX_CPUS). A theorem of space_evict.lean's protocol, the
+    simulator's search and the widened test kernel, which now
+    compiles the emitted text: `make widen-bites`, 10 of 10 fail
+    at the destroy's check.
+GATE of step 4 (on b9764ccc with the commit): make, no warning, 80
+"matches" lines, space_switch.c and space_vm.c among them;
+test/boot PASS (the eviction case on the widened emitted switch:
+25 met the window, no panic); `make widen-bites`: the case failed
+in 10 of 10 runs, the destroy's check in each; test/diff: 33 of 34
+programs agree and no log has a panic; the other is t_bigroexec,
+the reference kernel's own failure as in step 3's gate (j2's
+ff188308 has it too).
+LEFT after v7c2, each its own piece: (i) the join of xcall2's
+program with this text, and with it (f) as a theorem; (ii) several
+threads a space and the count; (iii) "for ever after the destroy"
+(the ghost `gone`); (iv) the mask-off program reaching the panic as
+a schedule of this text; (v) hal/user.c's uaccess_enter and
+user_return_prepare, the switch's callers, are hand-written still
+(the model's `enter` is their compare and call); (vi) vm/space.lean
+and vm/space_switch.lean are two programs: that the mask the one
+keeps is the ghost set the other reads is an axiom line still.
+Also left: vm/space.lean's head and its `switchCall` still say
+arch/x86_64/hal/mmu.c for space_switch (two comments; an edit there
+is every session's rebuild, so it waits for that module's next
+edit, m3b's).
 (v6b, smaller model; the owner's ruling (2), after v6a; taken,
 2026-11-15) The wiring,
 as v6a's "What the next grain needs" has it: the two instances made

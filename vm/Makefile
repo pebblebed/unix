@@ -12,11 +12,11 @@
 # (kva_region_count.lean) and the pool (kva_region_pool.lean) are
 # proof-only and nothing emitted imports
 # them, so they are named in the lake build lines; the eviction's
-# protocol (space_evict.lean, of trusted C) likewise, and the switch,
-# the handler, the eviction and the put as programs
-# (space_switch.lean with space_switch_inv, _mem and _step, and
-# space_switch_thm, which imports them and is named in the lake build
-# line: models, nothing emitted from them yet; PLAN.md, v7c)
+# protocol (space_evict.lean, a model) likewise. The switch, the
+# handler, the eviction and the put (space_switch.lean ->
+# space_switch.c; its generator imports the invariant, the stores,
+# the step theorem, space_switch_thm and space_switch_masked;
+# space_switch_prims.h is trusted; PLAN.md, v7c and v7c2)
 # (HACKING.md, "Build times").
 ROOT := ..
 include $(ROOT)/mk/flags.mk
@@ -28,6 +28,7 @@ include $(ROOT)/mk/flags.mk
 
 KGEN  := $(ROOT)/.lake/build/bin/kva_gen
 SGEN  := $(ROOT)/.lake/build/bin/space_gen
+WGEN  := $(ROOT)/.lake/build/bin/space_switch_gen
 RGEN  := $(ROOT)/.lake/build/bin/kva_region_gen
 AGEN  := $(ROOT)/.lake/build/bin/slot_arena_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
@@ -36,7 +37,7 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
 all: kva.o kva_table.o kva_region.o kva_region_table.o slot_arena.o slot_arena_table.o kstack.o \
-     space.o space_vm.o
+     space.o space_vm.o space_switch.o
 
 $(KGEN): kva.lean kva_tso.lean kva_walk_tso.lean kva_gen.lean tlb.lean tlb_untouched.lean $(ROOT)/model/DRF.lean \
          $(ROOT)/model/Lag.lean $(ROOT)/model/Switch.lean $(MODEL)
@@ -45,13 +46,21 @@ $(KGEN): kva.lean kva_tso.lean kva_walk_tso.lean kva_gen.lean tlb.lean tlb_untou
 kva.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@
 
-$(SGEN): space.lean space_thr.lean $(wildcard space_step*.lean) space_sim.lean space_tso.lean space_walk_tso.lean space_evict.lean $(wildcard space_switch*.lean) space_prot.lean space_gen.lean tlb.lean cow.lean cow_inv.lean \
+$(SGEN): space.lean space_thr.lean $(wildcard space_step*.lean) space_sim.lean space_tso.lean space_walk_tso.lean space_evict.lean space_prot.lean space_gen.lean tlb.lean cow.lean cow_inv.lean \
          cow_lem.lean cow_step.lean cow_thm.lean cow_tso.lean cow_ref.lean cow_ref_tlb.lean cow_ref_tso.lean cow_tlb.lean \
          $(ROOT)/memory_management/page_alloc/share.lean $(ROOT)/model/DRF.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build space_gen vm.space_tso vm.space_walk_tso vm.space_evict vm.space_switch_thm vm.cow_tso vm.cow_ref vm.cow_ref_tlb vm.cow_ref_tso vm.cow_tlb
+	cd $(ROOT) && $(LAKE) build space_gen vm.space_tso vm.space_walk_tso vm.space_evict vm.cow_tso vm.cow_ref vm.cow_ref_tlb vm.cow_ref_tso vm.cow_tlb
 
 space_vm.c: $(SGEN)
 	$(SGEN) > $@.tmp && mv $@.tmp $@
+
+$(WGEN): $(wildcard space_switch*.lean) $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean \
+         $(ROOT)/model/Sem.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Window.lean \
+         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
+	cd $(ROOT) && $(LAKE) build space_switch_gen
+
+space_switch.c: $(WGEN)
+	$(WGEN) > $@.tmp && mv $@.tmp $@
 
 $(RGEN): kva_region.lean kva_region_list.lean kva_region_inv.lean kva_region_step.lean \
          kva_region_tso.lean kva_region_count.lean kva_region_count_tso.lean kva_region_pool.lean kva_region_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean \
@@ -75,6 +84,11 @@ slot_arena.c: $(AGEN)
 
 space_vm.o: space_vm.c space.h space_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/concurrency/xcall.h \
             $(ROOT)/arch/x86_64/hal/mmu.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+space_switch.o: space_switch.c space_switch_prims.h space.h $(ROOT)/arch/x86_64/hal/mmu.h \
+                $(ROOT)/arch/x86_64/hal/mmu_prims.h $(ROOT)/arch/x86_64/hal/intr.h \
+                $(ROOT)/concurrency/xcall.h $(ROOT)/scheduler/ccb.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 kva.o: kva.c kva.h kva_prims.h space.h $(ROOT)/concurrency/adaptive.h $(ROOT)/concurrency/xcall.h \
@@ -111,11 +125,13 @@ space.o: space.c space.h space_prims.h $(ROOT)/arch/x86_64/hal/mmu.h $(ROOT)/mem
          $(ROOT)/concurrency/xcall.h $(ROOT)/lib/string.h $(ROOT)/lib/panic.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(KGEN) $(SGEN) $(RGEN) $(AGEN)
+check: $(KGEN) $(SGEN) $(WGEN) $(RGEN) $(AGEN)
 	$(KGEN) | diff -u kva.c -
 	@echo "kva.c matches kva.lean"
 	$(SGEN) | diff -u space_vm.c -
 	@echo "space_vm.c matches space.lean"
+	$(WGEN) | diff -u space_switch.c -
+	@echo "space_switch.c matches space_switch.lean"
 	$(RGEN) | diff -u kva_region.c -
 	@echo "kva_region.c matches kva_region.lean"
 	$(AGEN) | diff -u slot_arena.c -
@@ -123,6 +139,6 @@ check: $(KGEN) $(SGEN) $(RGEN) $(AGEN)
 
 clean:
 	rm -f kva.o kva.c.tmp kva_table.o kva_region.o kva_region.c.tmp kva_region_table.o kstack.o \
-	      space.o space_vm.o space_vm.c.tmp slot_arena.o slot_arena.c.tmp slot_arena_table.o
+	      space.o space_vm.o space_vm.c.tmp space_switch.o space_switch.c.tmp slot_arena.o slot_arena.c.tmp slot_arena_table.o
 
 .PHONY: all check clean

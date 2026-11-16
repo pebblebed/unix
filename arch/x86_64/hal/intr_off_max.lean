@@ -6,6 +6,7 @@ import arch.x86_64.hal.entry
 import concurrency.xcall2_masked
 import scheduler.loop_irq3
 import time.callout_wait
+import vm.space_switch_masked
 
 /-!
 # arch/x86_64/hal/intr_off_max.lean
@@ -33,7 +34,8 @@ one of two shapes (`Shape`):
 * `alone a`: masked and unmasked by one piece of code, no pass
   between (`Alone`: the system call's entry, a ring-3 fault to its
   unmask, the cross-call's push window and poll, fpu_sync,
-  thread_self, the short masks, the lock-order check, user_enter);
+  thread_self, the short masks, the lock-order check, user_enter,
+  the address-space switch where its caller is not masked);
 * `through h t`: a head (`Head`), from the mask to the scheduler's
   entry; a pass; and a tail (`Tail`), from the pass's return in the
   thread switched to, to its unmask. A head whose pass is not taken
@@ -151,7 +153,7 @@ Proved, in their own modules: `Arch.Stub.STUB_MAX`,
 `Arch.FpuDefer.FPU_SYNC_MAX`, `THREAD_SELF_MAX`,
 `Time.Callout.CALLOUT_SECTION_MAX`, `CALLOUT_WAIT_MAX`,
 `Arch.Masked.ENDS_MAX` and its
-parts, `EXIT_MAX`. Here: the entry's, the counts by reading,
+parts, `EXIT_MAX`, `VM.Switch.SPACE_SWITCH_MAX`. Here: the entry's, the counts by reading,
 and the expressions with no theorem yet. -/
 
 /-- The gate's entry and exit asm around one interrupt or fault,
@@ -168,7 +170,11 @@ def DISPATCH_MAX : Nat := 7
 `proc_return_to_user` (hal/user.c, proc/signal.c; read: at most
 forty loads, tests, stores and calls, `space_switch`,
 `fpu_user_return`, `tss_set_rsp0` and the `wrmsr` one each; a pass
-that takes a signal, parks or exits unmasks first). -/
+that takes a signal, parks or exits unmasks first). `space_switch`
+is a callee counted as one step here, as it was; its own steps are
+a theorem since PLAN.md's v7c2 (`space_switch`, below:
+`SPACE_SWITCH_MAX`). Counted in place of the one they would add
+`SPACE_SWITCH_MAX - 1` to this constant and to the figure. -/
 def USER_RETURN_MAX : Nat := 40
 
 /-- An edge of hal/user_entry.S: the system call's entry to its
@@ -242,7 +248,7 @@ inductive Tail where
 
 /-- Masked and unmasked with no pass between. -/
 inductive Alone where
-  | sysentry | userfault | push | poll | fpu | self | short | lockorder | userenter
+  | sysentry | userfault | push | poll | fpu | self | short | lockorder | userenter | switch
   deriving DecidableEq
 
 def Head.cost (n : Nat) : Head → Nat
@@ -274,12 +280,13 @@ def Alone.cost (n : Nat) : Alone → Nat
   | .short => SHORT_MAX
   | .lockorder => LOCKORDER_MAX
   | .userenter => SYSCALL_EDGE_MAX + USER_RETURN_MAX + ENTRY_ASM_MAX
+  | .switch => VM.Switch.SPACE_SWITCH_MAX
 
 def Head.all : List Head :=
   [.interrupt, .fault, .sysexit, .plain, .runnable, .callout, .sleep, .exit]
 def Tail.all : List Tail := [.interrupt, .syscall, .plain, .start]
 def Alone.all : List Alone :=
-  [.sysentry, .userfault, .push, .poll, .fpu, .self, .short, .lockorder, .userenter]
+  [.sysentry, .userfault, .push, .poll, .fpu, .self, .short, .lockorder, .userenter, .switch]
 
 theorem Head.mem_all (h : Head) : h ∈ Head.all := by cases h <;> decide
 theorem Tail.mem_all (t : Tail) : t ∈ Tail.all := by cases t <;> decide
@@ -382,6 +389,22 @@ on threads is not in it. -/
 theorem pass_eq (n : Nat) : PASS_MAX n =
     Scheduler.WakeBatch.DRAIN_BATCH * Scheduler.Whole3.TB n + 11 + Scheduler.Whole3.B118 n +
       Arch.FpuDefer.FPU_SYNC_MAX := rfl
+
+/-- The address-space switch's masked stretch, a stretch of its own
+where the switch is entered unmasked (the copy's, hal/user.c's
+uaccess_enter, and the initiator's own run of the eviction's
+handler): vm/space_switch_masked.lean's `switch_bounded`, of the
+emitted text (vm/space_switch.c), in the CPU's own steps, whatever
+the other CPUs do. -/
+theorem space_switch {n m : Nat} {s0 s : Sys m} (k : Fin m) (hr : Reach VM.Switch.prog s0 s)
+    (hin : InWin 28 36 k s) {σ : Trace m} {c : Nat}
+    (ha : Awaited VM.Switch.prog (InWin 28 36 k) (fun _ j => j = k) s σ c) :
+    c ≤ (Alone.switch).cost n :=
+  VM.Switch.switch_bounded k hr hin ha
+
+/-- The switch is no longer than a short mask: it is not the longest
+stretch with no pass, and no figure moves. -/
+theorem space_switch_le_short : VM.Switch.SPACE_SWITCH_MAX ≤ SHORT_MAX := by decide
 
 /-- The five handlers' stubs (rows 10, 11, 13, 14). -/
 theorem stubs_le (n : Nat) : Arch.Stub.STUB_MAX ≤ STUB_ANY_MAX n := Nat.le_max_left _ _

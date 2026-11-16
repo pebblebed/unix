@@ -43,6 +43,7 @@ defaultTargets = [
   "slab_gen",
   "kva_gen",
   "space_gen",
+  "space_switch_gen",
   "kva_region_gen",
   "slot_arena_gen",
   "dispatch_gen",
@@ -572,7 +573,9 @@ roots = [
   "vm.space_walk_tso",
   "vm.space_evict",
   "vm.space_switch",
+  "vm.space_switch_gen",
   "vm.space_switch_inv",
+  "vm.space_switch_masked",
   "vm.space_switch_mem",
   "vm.space_switch_step",
   "vm.space_switch_thm",
@@ -700,6 +703,11 @@ root = "vm.kva_gen"
 name = "space_gen"
 srcDir = "."
 root = "vm.space_gen"
+
+[[lean_exe]]
+name = "space_switch_gen"
+srcDir = "."
+root = "vm.space_switch_gen"
 
 [[lean_exe]]
 name = "kva_region_gen"

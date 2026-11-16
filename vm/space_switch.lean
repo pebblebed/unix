@@ -7,13 +7,15 @@ import model.Tactics
 # vm/space_switch.lean
 
 The address-space switch, the eviction's handler, the eviction and
-the last put as programs: `space_switch` (arch/x86_64/hal/mmu.c),
-XCALL_SPACE_LEAVE's handler (concurrency/xcall_handlers.c),
-`space_evict` and `space_put` (vm/space.c), all trusted C today
-(PLAN.md, v7c, step 2). A model: nothing is emitted from here, and
-the hand-written C stays the kernel's until these programs'
-theorems are whole (the invariant is vm/space_switch_inv.lean, the
-step theorem vm/space_switch_step.lean). vm/space_evict.lean is
+the last put as programs: `space_switch`, `space_leave`
+(XCALL_SPACE_LEAVE's handler), `space_evict` and `space_put`, emitted
+as vm/space_switch.c by vm/space_switch_gen.lean since 2026-11-16
+(PLAN.md, v7c2, step 4; until then they were trusted C in
+arch/x86_64/hal/mmu.c, concurrency/xcall_handlers.c and vm/space.c,
+and this module a model of them: v7c, step 2). The invariant is
+vm/space_switch_inv.lean, the step theorem vm/space_switch_step.lean,
+what follows vm/space_switch_thm.lean, the masked stretch's bound
+vm/space_switch_masked.lean. vm/space_evict.lean is
 the protocol's first model (v7b), four steps a switch and the
 eviction's read and the handler each one; this is the same protocol
 an instruction a step, and vm/space_evict_sim.py is its simulator.

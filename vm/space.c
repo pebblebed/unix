@@ -2,12 +2,13 @@
 /* Address spaces as objects; vm/space.h. Trusted C: a space is a root
  * page from the frame allocator, its kernel half the kernel root's
  * top-level entries (mmu_root_init), its user half empty until the
- * emitted vm code maps into it, and the CPU set the HAL's space_switch
- * keeps. space_create is tlb.lean's create (a root with no parent and
- * an empty user half) and the map of the half's table, which the HAL
- * makes lazily; the destroy is emitted (vm/space_vm.c, space_destroy)
- * and calls the two trusted frees below. vm/INVARIANTS.md, "Address
- * spaces". */
+ * emitted vm code maps into it, and the CPU set the emitted
+ * space_switch keeps (vm/space_switch.c). space_create is tlb.lean's
+ * create (a root with no parent and an empty user half) and the map
+ * of the half's table, which the HAL makes lazily; the destroy is
+ * emitted (vm/space_vm.c, space_destroy) and calls the two trusted
+ * frees below; the last put and the eviction are emitted too
+ * (vm/space_switch.c). vm/INVARIANTS.md, "Address spaces". */
 #include <stdbool.h>
 #include <stdint.h>
 #include "vm/space.h"
@@ -43,23 +44,12 @@ struct space *space_create(void)
     return S;
 }
 
-void space_evict(struct space *S)
-{
-    xcall(XCALL_SPACE_LEAVE, (uint64_t)S, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE));
-}
+/* space_evict and space_put are emitted: vm/space_switch.c. */
 
 struct space *space_get(struct space *S)
 {
     __atomic_fetch_add(&S->refs, 1, __ATOMIC_ACQ_REL);
     return S;
-}
-
-void space_put(struct space *S)
-{
-    if (__atomic_fetch_sub(&S->refs, 1, __ATOMIC_ACQ_REL) != 1)
-        return;
-    space_evict(S);
-    space_destroy(S);
 }
 
 /* The entry word of user page va of S, read under S's lock by the

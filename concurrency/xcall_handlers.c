@@ -30,8 +30,8 @@ void xcall_run(enum xcall_op op, uint64_t arg, uint64_t arg2)
         xcall_test_slot[me] = *(volatile uint64_t *)arg;
         break;
     case XCALL_SPACE_LEAVE:
-        if (ccb[me].space == (struct space *)arg)
-            space_switch(&kernel_space);     /* masked, or preemption disabled: the initiator's own */
+        space_leave((struct space *)arg);    /* emitted, vm/space_switch.c; masked, or preemption
+                                              * disabled: the initiator's own */
         break;
     }
     ccb[me].xcalls++;

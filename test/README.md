@@ -39,7 +39,8 @@ monitor sampled for what each vCPU ran; numbers, not a judge.
 
 A regression test is shown to bite by a manual check kept out of
 the gate. The boot test's first case boots build/widen/kernel.bin,
-the switch's window widened (PLAN.md, v7d), with t_evict as init;
+the emitted switch's window widened (PLAN.md, v7d and v7c2: the
+flags are vm/space_switch_prims.h's), with t_evict as init;
 `make widen-bites` (WIDEN_RUNS=10 by default) runs that case alone
 on build/widen-unmasked/kernel.bin, the same with v7b's mask off,
 and passes only if the case failed in nine runs of ten or more.

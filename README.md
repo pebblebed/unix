@@ -289,12 +289,11 @@ Map of the source tree:
                          asm_offsets.h
           apic.c         x2APIC: timer, EOI, the IPI vectors
           mmu.c          the kernel page tables and the HAL's TLB
-                         primitives (tlb.lean's join, load, ack and the
-                         fence); space_switch, masked from its read of
-                         ccb.space to the leave of the old mask since
-                         2026-11-15 (v7b: an eviction's handler never
-                         lands inside a switch; vm/space_evict.lean);
-                         trusted; mmu.h, mmu_prims.h
+                         primitives (tlb.lean's ack and the fence,
+                         and the root load space_switch is made of;
+                         the switch itself is emitted since
+                         2026-11-16, vm/space_switch.c); trusted;
+                         mmu.h, mmu_prims.h
           page.h         the page sizes as three numbers: the base
                          shift, the index bits per level, the leaf
                          levels; FRAME_SIZE is PAGE_SIZE
@@ -1326,15 +1325,18 @@ Map of the source tree:
                          space_evict(S) returns no CPU is in S's mask or
                          has S loaded (evicted), and unmasked the
                          panic's schedule and a write after the free
-                         (unmasked_refuted, unmasked_owes).
-                         space_switch, space_put, space_evict and the
-                         handler are trusted C; the proof over them is
-                         v7c, taken 2026-11-16 (its simulator below)
+                         (unmasked_refuted, unmasked_owes). The
+                         protocol's short statement; the kernel's
+                         text is space_switch.lean's
       space_switch.lean  the switch, the eviction's handler, the
                          eviction and the last put as programs, an
                          instruction a step, each CPU a thread level
-                         and a stub (PLAN.md, v7c): models, nothing
-                         emitted yet. space_switch_inv.lean has the
+                         and a stub (PLAN.md, v7c and v7c2), emitted
+                         as space_switch.c (space_switch_gen.lean
+                         prints it; space_switch_prims.h, trusted,
+                         has the primitives and the test-only
+                         flags of the widened kernels).
+                         space_switch_inv.lean has the
                          interrupt discipline and the invariant,
                          space_switch_mem.lean the frames and the
                          eighteen stores, space_switch_step.lean the
@@ -1342,7 +1344,10 @@ Map of the source tree:
                          follows: evicted (when the eviction returns
                          no CPU is in the mask, has the root or the
                          record, or is in a switch to or from the
-                         space), mask_empty, check_dead
+                         space), mask_empty, check_dead;
+                         space_switch_masked.lean bounds the masked
+                         stretch (SPACE_SWITCH_MAX) and the handler
+                         (SPACE_LEAVE_MAX)
       space_evict_sim.py the switch, the put, the eviction and the
                          handler on executions, an instruction a step
                          and each CPU a thread level and a stub
@@ -2040,19 +2045,18 @@ Proved against trusted. The C inside the proved boundary is emitted, and
 each emitted file has its "matches" line in `make`. New among it:
 random/random.c, devices/pci/pci_cfg.c, devices/virtio/virtq.c,
 files/netdev.c, eventfd.c, epoll.c and pollscan.c, vm/slot_arena.c,
-time/epoch.c, vnode.c's walk with links (its frames are vfs.c's,
-trusted), and the tmpfs's two, files/tmpfs_dir.c (a directory's names
-under the name lock: a name is a reference to its node) and
-files/tmpfs_pages.c (a file's index of frames: a frame in one place,
-the mount's charge its pages). New hand-written trusted C, each with
-its axiom line in arch/x86_64/INVARIANTS.md or its directory's: the virtio
-transport and driver (virtio_pci.c, virtio_net.c, virtq_glue.c), the PCI
-port traffic (pci.c), the address-space switch and eviction (hal/mmu.c's
-space_switch, vm/space.c's space_put and space_evict, the cross-call's
-handler), the RTC read (hal/rtc.c), RDSEED and RDRAND (hal/rdseed.c),
-the glue of the generator, /dev/net0, the eventfd, the epoll and the
-slot arenas, and the tmpfs's glue with the core's paths to a writable
-filesystem (files/tmpfs.c; open's create and truncation and unlink in
+vm/space_switch.c, time/epoch.c, vnode.c's walk with links (its
+frames are vfs.c's, trusted), and the tmpfs's two, files/tmpfs_dir.c
+(a directory's names under the name lock: a name is a reference to
+its node) and files/tmpfs_pages.c (a file's index of frames: a frame
+in one place, the mount's charge its pages). New hand-written
+trusted C, each with its axiom line in arch/x86_64/INVARIANTS.md or
+its directory's: the virtio transport and driver (virtio_pci.c,
+virtio_net.c, virtq_glue.c), the PCI port traffic (pci.c), the RTC
+read (hal/rtc.c), RDSEED and RDRAND (hal/rdseed.c), the glue of the
+generator, /dev/net0, the eventfd, the epoll and the slot arenas,
+and the tmpfs's glue with the core's paths to a writable filesystem
+(files/tmpfs.c; open's create and truncation and unlink in
 files/calls.c and files/vfs.c). A virtio device is not contained: bus
 mastering is on and the machine has no IOMMU.
 
@@ -2060,7 +2064,11 @@ Models that emit nothing. concurrency/lendlock.lean, the adaptive lock
 with priority lending: turnstile.c was printed from it on 2026-11-15 and
 printed again from turnstile.lean's proved FIFO the same day, by the
 owner's ruling (G8r), so the kernel's lock does not lend.
-vm/space_evict.lean, the eviction's protocol as a model, not the C.
+vm/space_evict.lean, the eviction's protocol as a model, not the C:
+the C is emitted from vm/space_switch.lean since 2026-11-16 (the
+address-space switch, the eviction, the last put and the cross-call's
+handler: vm/space_switch.c; what its theorems rest on is
+arch/x86_64/INVARIANTS.md's entry of that name).
 
 Interrupt latency. INTR_OFF_MAX's chain theorem
 (arch/x86_64/hal/intr_off_max.lean) has no hypothesis (X12d:
