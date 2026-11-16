@@ -12264,6 +12264,51 @@ it.
 taken, 2026-11-16)
 (G8o, larger model; G8's list (c), the owner's word of 2026-11-16;
 taken, 2026-11-16)
+G8o's SURVEY, 2026-11-16, of the tree at a697efb (X12b's drain in).
+What the emitted kernel has of this with lending off: nothing reads
+a level from the counts. sched_enqueue_home (scheduler/sched.c, by
+hand) passes t->epri, which thread_fill writes once as the base and
+nothing writes after; lend_changed (concurrency/lend_prims.h) is
+empty; lend.c's three writers of the counts and lend_epri are
+emitted and have no caller; sched_requeue (runqueue.c, emitted from
+runqueue2.lean) has no caller. The level under a lender's hands is
+the lending listing's model only (lendlock.lean, lend_walk2*.lean).
+The readers of the level, were lending on as dbc22b7 had it, and
+the lock each holds: (1) sched_enqueue_home: lend_epri(t, t->prio)
+with no lock, then sched_enqueue(q, t, p) takes the queue's lock.
+Its callers since X12b: the pass's drain (wakelist.c, a batch of at
+most DRAIN_BATCH a pass, masked), the switch's publish of the
+thread switched from (loop.c, sched_finish, masked), and
+make_runnable_here (masked). (2) lend_changed: lend_epri with the
+lender's chain lock (a sleepq-class lock; two on a hop) and no
+queue lock, then sched_requeue(t, p), which reads qof with no lock,
+takes that queue's lock, reads qof again and compares qlv with the
+p it was given. (3) sched_pick reads no level: it takes the best
+head of a queue, the levels being where the inserts put threads.
+What the two promise today (scheduler/INVARIANTS.md, Conservation
+and "Switches publish late"; runqueue2_thm.lean): the lists
+(queues_separate, runnable_iff, active_owned, owned_off_fifo,
+blocked_nowhere), the pop (take_is_best, claim_wins), the lock
+(lock_exclusive, section_bounded) and requeue_moves: a requeue that
+returns 1 has its thread RUNNABLE on the list of the level ASKED,
+and one that returns 0 wrote no list word (runqueue2_zero.lean).
+Each is of the level as an argument: `p` is the test's free choice
+at the listing's pcs 5 and 116. No theorem says the level asked is
+the thread's, and with the scan before the lock none could.
+Who depends on the two texts: scheduler/whole3.lean has the
+enqueue's body at its three sites (40, 89, 215) and whole3_qa.lean
+the requeue as runqueue2's pcs 3 to 62; INTR_OFF_MAX is pinned to
+whole3_live's SCHED_MAX and WORK (arch/x86_64/hal/intr_off_max.
+lean, PASS_MAX and Head.runnable).
+A FINDING of the survey: the read under the lock is not enough.
+sched_requeue returns 0 when its first read of qof is 0, and qof is
+0 (a) in an enqueue until the insert's last store, after the level
+was read, and (b) in another requeue's move between its removal
+and its insert. A lender whose count moves in either window reads
+0, returns, and the thread is linked at the level read before the
+move: stale with nobody left to mend it, the scan under the lock
+or not. Under x86-TSO (a) also needs the enqueue's naming of its
+queue to be in memory before its scan reads: store then load.
 (g5 is NOT started: its own paragraph says "decide with the owner
 whether it is wanted before memory objects", and it adds to
 model/Lang, which every proof imports.)
