@@ -218,6 +218,7 @@ static struct {
     struct vnode *under;                 /* the initramfs's /etc */
     struct vnode *top;                   /* the namespace's root */
     uint64_t stop, done, walks, saw_under, saw_mount, bad;
+    uint64_t seen[MT_WALKERS][2];           /* walker i has seen the directory, the mount */
 } mt_;
 
 static bool mt_is_root(const struct vnode *v)
@@ -321,7 +322,7 @@ static bool mt_up(void)
 
 static void mt_walker(void *arg)
 {
-    (void)arg;
+    uint64_t me = (uint64_t)arg;
     while (__atomic_load_n(&mt_.stop, __ATOMIC_ACQUIRE) == 0) {
         bool found;
         uint64_t side = mt_look();
@@ -329,8 +330,35 @@ static void mt_walker(void *arg)
             (void)__atomic_fetch_add(&mt_.bad, 1, __ATOMIC_ACQ_REL);
         (void)__atomic_fetch_add(side == 0 ? &mt_.saw_under : &mt_.saw_mount, 1, __ATOMIC_ACQ_REL);
         (void)__atomic_fetch_add(&mt_.walks, 1, __ATOMIC_ACQ_REL);
+        if (side < 2)
+            __atomic_store_n(&mt_.seen[me][side], 1, __ATOMIC_RELEASE);
     }
     (void)__atomic_fetch_add(&mt_.done, 1, __ATOMIC_ACQ_REL);
+}
+
+/* The selftest's line claims walks that saw the directory and walks
+ * that saw the mount. A busy host can keep every walker off its cpu
+ * for the whole of a short window (54 boots of 120 beside a load saw
+ * 0 the mount, 2026-11-16), so the test waits for what it claims:
+ * each walker to have seen side `side`, at most MT_WAIT ticks. */
+#define MT_WAIT 2000
+static bool mt_all_seen(uint64_t side)
+{
+    for (uint64_t i = 0; i < MT_WALKERS; i++)
+        if (__atomic_load_n(&mt_.seen[i][side], __ATOMIC_ACQUIRE) == 0)
+            return false;
+    return true;
+}
+
+static void mt_await(uint64_t side)
+{
+    for (uint64_t t = 0; !mt_all_seen(side); t++) {
+        if (t == MT_WAIT)
+            panic("mount selftest: a walker did not see %s in %u ticks", side == 0 ? "the directory" : "the mount", MT_WAIT);
+        if (mt_look() != side)
+            panic("mount selftest: /etc changed sides with no mount or unmount");
+        sleep_ticks(1);
+    }
 }
 
 static uint64_t mt_published(void)
@@ -354,7 +382,7 @@ static void mount_selftest(void)
     if (mt_look() != 0 || !mt_motd(&found) || !found || !mt_up())
         panic("mount selftest: the lookups before a mount");
     for (uint64_t i = 0; i < MT_WALKERS; i++)
-        thread_create("mntwalk", mt_walker, NULL, 1);
+        thread_create("mntwalk", mt_walker, (void *)i, 1);
 
     uint64_t retried = 0;
     for (uint64_t round = 0; round < MT_ROUNDS; round++) {
@@ -369,6 +397,7 @@ static void mount_selftest(void)
         for (uint64_t i = 0; i < 64; i++)            /* and for a while, so the walkers meet the mount */
             if (mt_look() != 1)
                 panic("mount selftest: round %lu: /etc left the mount with no unmount", round);
+        mt_await(1);                                 /* until each walker has, once */
         /* A second mount on the directory, both ways. */
         if (vfs_mount("mtest", NULL, 0, held) != ERR(EBUSY))
             panic("mount selftest: a mount on a mount's root was not refused");
@@ -386,9 +415,15 @@ static void mount_selftest(void)
             r = vfs_umount(held);
             if (r == 0)
                 break;
-            if (r != ERR(EBUSY) || tries == 100000)
-                panic("mount selftest: round %lu: the unmount answered %lx", round, r);
+            /* A walker holds the mount's root for the length of a walk,
+             * and a host that takes its cpu away mid-walk makes that long
+             * (one boot of 120 beside a load refused 100000 tries on end,
+             * 2026-11-16): the bound is in ticks, not tries. */
+            if (r != ERR(EBUSY) || tries == 1000 * (uint64_t)MT_WAIT)
+                panic("mount selftest: round %lu: the unmount answered %lx after %lu tries", round, r, tries);
             retried++;
+            if (tries % 1000 == 999)
+                sleep_ticks(1);
             if (vfs_lookup_root("/etc", true, &held) != 0 || !mt_is_root(held))
                 panic("mount selftest: round %lu: the mount went away under a refused unmount", round);
         }
@@ -398,6 +433,7 @@ static void mount_selftest(void)
             sleep_ticks(1);
     }
 
+    mt_await(0);
     __atomic_store_n(&mt_.stop, 1, __ATOMIC_RELEASE);
     for (uint64_t i = 0; __atomic_load_n(&mt_.done, __ATOMIC_ACQUIRE) != MT_WALKERS; i++) {
         if (i == 2000)

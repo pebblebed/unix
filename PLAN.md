@@ -10663,6 +10663,32 @@ X16: files/vnode.lean's program changed in four instructions (pcs
 the mutation report's vnode section is stale there.
 Commits: 671aaf3 (taken), da87ad1 (the simulator), 8548697 (the
 landing), 6e6ed0d (this section), and this line's.
+THE JUDGE, CORRECTED (2026-11-16, after the landing). The
+coordinating session's gate missed "mounts and unmounts beside
+walks" once on a busy host. Measured: the default case booted 120
+times, three at once beside four busy loops on four cpus; 54 said
+"N saw the directory, 0 the mount" with every check before it
+passed (a boot's line: "beside 41868 walks on 3 threads (41868 saw
+the directory, 0 the mount, 0 unmounts retried past a walker)").
+The test, not the kernel: the mounted window was 64 lookups of the
+selftest's own thread, and a host that kept the walkers' cpus away
+for each of the forty left none to see it. The selftest now waits
+for what its line claims: each walker to have seen the mount in a
+mounted window and the directory before the end, at most MT_WAIT
+ticks, a panic that says which past it. The pattern is as it was.
+With that, one boot of 120 beside the same load panicked: "round 0:
+the unmount answered fffffffffffffff0", EBUSY on each of 100000
+tries with no pause. Read as the test again: a walker holds the
+mount's root for the length of a walk, a host that takes its cpu
+mid-walk makes that long, and the bound counted tries where it
+should count time. It now sleeps a tick each thousand tries and
+gives up after MT_WAIT ticks. Not shown by an execution: that
+boot's log does not say where the walkers were, and a reference
+leaked in a race would print the same line. What speaks against a
+leak: 240 further boots beside the load with the new bound, none
+missed (the most retries in one, 36033), where a leak holds past
+any bound, and the end's check of /etc's count and of both
+instances has never failed.
 (u1b2, larger model; cut 2026-11-16 as what u1b left; taken, 2026-11-16)
 (u1c, larger model; from u1a's cut; taken, 2026-11-16)
 u1c DONE, 2026-11-16 (commits below). /dev/fuse and the kernel's
