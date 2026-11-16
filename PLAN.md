@@ -8644,6 +8644,7 @@ t_gotimers, t_mmap in test/diff; the boot test's t_touch case),
 all passing, on the tree pushed but for two commits of documents
 and test/sched that came in last.
 (p2, smaller model; cut 2026-11-16 on m5b's finding: a faulting read consumes the pipe's bytes; taken, 2026-11-16)
+(p4, larger model; cut 2026-11-16 on G8s's finding: the pipe freed under its own lock; taken, 2026-11-16)
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
 n1k2's 608 pages were thread units and the slab's records, made once
