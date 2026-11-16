@@ -6615,6 +6615,275 @@ after the release, /bin/hello run (exit 7), no panic, trap or halt.
 It adds about 10 s to the boot test. Before the mend it fails at
 the panic.
 (m5, larger model; cut 2026-11-16 on n1f2's finding; taken, 2026-11-16)
+m5 done, 2026-11-16 (179a55f the judge, 24b2751 the change, 5923715
+m4's judge mended; its gate on the tree it was done on, three times,
+each make with no warning and 73 "matches" lines, the boot test PASS
+and the differential test PASS, 27 programs; after the rebase onto
+m4, both sides having changed C: make NOCHECK=1, the boot test PASS,
+the differential test as "After the rebase" says, below).
+Private anonymous memory takes a frame when it is first written, not
+when it is mapped. The mechanism is n1c's: brk, mmap with a
+permission, mprotect of a reservation and MAP_FIXED make each page a
+mapping of the one zero frame, copy-on-write where writable
+(vm/space.c, space_map_zero), and the write fault copy-on-write
+already had gives the page a zeroed frame. Trusted C; no Lean changed
+and vm/space.lean, space_switch, space_put and space_evict are
+untouched: the LIMIT was not met.
+The judge first, user/t_anon.c, 25 lines in test/diff, and what the
+reference kernel does (128 MB, its overcommit mode 0). 32 MB
+read-write maps at once and reads zero. 1 GB read-write is ENOMEM
+there: the brief's "a 1 GB mapping succeeds at once" is refuted as
+written, m1's finding again (one request for writable private memory
+above all of memory is refused at the call). The strongest true
+form: 1 GB read-write with MAP_NORESERVE maps at once on both, its
+ends and middle read zero and hold a write; without the flag both
+answer ENOMEM. So this kernel keeps the refusal (proc/sys.c,
+overcommitted: more writable pages in one request than the frame
+table's count, no MAP_NORESERVE; for mmap, MAP_FIXED and a
+reservation's run under mprotect), or t_oom's 200 MB line and every
+program that probes with such a request would differ. A write to one
+page is its own, its neighbours read zero; MADV_DONTNEED of written
+pages reads zero and takes a write again; brk the same; after a fork
+parent and child each write a page written before and one never
+written and neither reads the other's; untouched pages made
+read-only read zero, a store is SIGSEGV, writable again takes one.
+A write when no frame can be had: a child maps 256 MB, 32 MB at a
+time, and writes every page; on the reference kernel it dies of
+SIGKILL (the OOM killer; init, unkillable, lives) and so it does
+here. Before the change this kernel stopped at line 4 (the 1 GB
+mapping, ENOMEM for USER_MMAP_MAX) and the child's mmaps failed where
+its writes should have (exit 2, no signal).
+The change, by file.
+vm/space.c: the zero frame moves here from proc/exec.c
+(space_zero_frame, space_zero_frame_made; its owner tag is now
+FRAME_OWNER_ZERO, below); space_map_zero (frame_share and the
+emitted space_map a page); space_fault answers three ways, the third
+SPACE_FAULT_NOMEM for an allowed write with no frame;
+USER_FRAME_RESERVE; unmap_shared_run in place of unmap_shared_page;
+space_reserve refuses at once a request for more tables than frames
+are free.
+proc/sys.c: map_zero_pages is space_reserve then space_map_zero, so
+brk, mmap and mprotect's reserved run take the range's page tables,
+all or none, and no other frame; mmap_fixed has the tables and the
+zero frame before it unmaps; madvise's DONTNEED passes zero pages
+over and, for the rest, unmaps a run of at most SPACE_RUN_MAX and
+maps the zero frame there with the permission kept, so it needs no
+frame and cannot fail for one; zero_frames and map_frames are gone
+with m1's undo, there being nothing to undo. USER_MMAP_MAX is gone:
+it counted pages given frames at the call, and none is; a mapping is
+bounded by the mmap area's addresses, as a reservation is, by the
+refusal above and by the frames for its page tables.
+arch/x86_64/hal/user.c: user_fault ends the group with SIGKILL on
+SPACE_FAULT_NOMEM. proc/exec.c: three lines, the zero frame's new
+home; exec_load.lean and exec_load.c untouched.
+Outside the brief's list, a line or two each: syscall/syscall.h
+(MAP_NORESERVE), memory_management/page_alloc/frame.h and
+memory_management/INVARIANTS.md (FRAME_OWNER_ZERO), user/t_frames.c
+(the tag's name), README.md.
+Page tables: by m3's rule at the call, not at the fault. A zero page
+is an entry, so its tables exist from the map (space_reserve, all of
+the range's or none, ENOMEM and nothing mapped on none). A fault
+therefore never wants a table and no fault path makes one: there is
+no "fault when a table cannot be had". The cost is the tables of
+what is mapped but never written: 1 GB untouched is 513 frames,
+where the reference kernel has none until the touch.
+The frames, on this kernel (user/t_anonmem.c, not in the gate: the
+kernel's own count, m2's MEM_GETFRAMES, a worker stepping while init
+reads; -m 128M, the frames each step took, by owner):
+  mmap 32 MB read-write          18   pt +16, user +2 (the worker's)
+  read every page of it           0
+  write 1000 pages             1000   user +1000
+  MADV_DONTNEED of the 1000   -1000
+  write all 8192               8192
+  MADV_DONTNEED of all        -8192
+  write all again, munmap         0
+  brk up 8 MB                     4   pt +4
+  write its 2047 pages         2047
+  brk back                    -2047
+  mmap 1 GB, no reserve         513   pt +513
+  write 100 pages of it         100
+  fork                          529   pt +521: the child's tables
+  the child writes 50            50
+  the child exits              -576
+  munmap of the 1 GB           -100   the 513 tables stay (m3b)
+Before the change the first line was 8192 and the 1 GB was refused.
+Go, the low-water mark of free frames over a run (a scratch kernel
+that keeps the least frame_nfree its ticks saw, read through QEMU's
+gdb stub; the image with the two probes in it, 13.5 MB, where a C
+hello's mark is 28069), before and after:
+  user/go/hello (the hello-world)   17637 -> 27613: 10432 frames
+                                    at its peak before, 456 after
+  user/go/timers (the probe)        17434 -> 27427: 10635, 642
+  t_gohello (the gate's, with its
+    os/exec children)                6746 -> 23847: 21323, 4222
+  t_gotimers (the gate's)           10070 -> 21006: 17999, 7063
+So n1f2's parent and child, 83 MB of 116 before, are 16.5 MB. netd:
+its judge (test/netd/run.sh, -m 512M) passes on both kernels, every
+check; the same mark over its run, 105389 before and 115598 after,
+10209 frames (40 MB) fewer at its peak.
+A write fault with no frame. space_fault's copying path gets no
+frame when frame_alloc has none or the free frames are at or below
+USER_FRAME_RESERVE (64, vm/space.h; read under no lock). It has
+then read the entry and written nothing, taken nothing and dropped
+nothing, and answers SPACE_FAULT_NOMEM. Every path from there, each
+forced in a scratch build (a counter that fails the n-th copy's
+frame, armed from user space, and frame_nfree read back; never
+committed), a child doing the write, frames before and after its
+reaping:
+  page of an mmap, of brk, of an           SIGKILL; frames 0 (+-3,
+    mprotected reservation, of             other CPUs)
+    MAP_FIXED, after DONTNEED, of
+    .bss (exec's zero page)
+  a fork's shared page, the child          the child SIGKILL (m1's
+    writing                                table: SIGSEGV then), the
+                                           parent's page as it was; 0
+  the third write of three                 SIGKILL; the two frames
+                                           taken come back at exit; 0
+  with handlers for SIGSEGV and SIGBUS     SIGKILL, no handler run; 0
+  the kernel's own write for a call        the copy fails: EFAULT,
+    (read into an untouched page;          the process lives and the
+    space_fault_in)                        page takes a write after; 0
+  a signal's frame onto an untouched       SIGSEGV, fatal: the frame
+    alternate stack                        could not be written
+                                           (proc/signal.c's rule); 0
+No kernel panic on any. The difference from the reference kernel,
+said: there the OOM killer chooses a victim, which may be another
+process, and a kernel copy that finds no memory invokes it too; here
+the victim is always the faulting thread's process, and a kernel
+copy fails with EFAULT and kills nobody (the signal frame's case is
+SIGSEGV). The reserve is a choice the brief did not make: with every
+frame taken by a program's writes the boot exercise's threads, which
+run beside init, panic "frame_alloc: out of frames" (m3's finding,
+m4's list), and t_anon and t_oom go to that edge every gate; 64
+frames kept from user writes, read without the lock, is the smallest
+thing that keeps them apart. It is the owner's to change or strike
+(one test in space_fault; arch/x86_64/INVARIANTS.md, Constants).
+Proved and trusted. No theorem changed; none had to move.
+The same programs with a new caller: share.lean's count_refs,
+held_live, freed_alone, sole_sound and free_equal (frame_share's
+caller a holder: the kernel is, of the zero frame); space.lean's
+emitted space_map, whose test maps with SPACE_PROT_COW, and
+space_prot.lean's encoding; exec_load.lean's theorems, its primitive
+exec_zero_page kept and its C now one call of space_map_zero.
+Of the model the fault will be printed from (cow_thm.lean,
+cow_tlb.lean; nothing is emitted from it, so of vm/space.c these are
+read, as they were for a fork's page and for exec's): the statements
+about any entry whose frame has more than one reference cover a zero
+page as they stand, fault_private, count_mappings, writable_single,
+mapped_live, fault_clean, unmap_clean. Not in that model, and so
+read: the kernel's reference as a holder that is no entry (the test
+has a mapping no step need remove standing where it stands), and
+the shared unmap in a run of more than one (unmapStep is the batch
+of one).
+Statements that assumed a mapping's frames exist from the map, and
+the strongest true ones instead: vm/INVARIANTS.md's "a frame is
+mapped in more than one space only by a fork" (false since n1c; now
+"or because it is the zero frame, at any number of pages of any
+spaces"); proc/sys.c's, proc/INVARIANTS.md's and syscall/ABI.md's
+"takes zeroed frames at the call, ENOMEM with every frame given
+back" (now: page tables at the call, all or none; a frame at the
+first write, or SIGKILL); MADV_DONTNEED's "a fresh frame, or
+ENOMEM" (now: the frame given back, no frame wanted); m1's undo
+paths for map_zero_pages and zero_frames (gone); space_fault's
+"false ... or if no frame could be had" (a third answer). One left
+as it is and said here: hal/uaccess_wrap.lean's docstring says vm
+refuses a fault-in when "the fault is the program's"; it also
+refuses for want of a frame now, and the module's theorems hold
+whatever vm answers (not this grain's file).
+The zero frame's count: two 64-bit words that only grow, never
+reset since the frame is never freed (share.lean assumes no wrap).
+What bounds them is the shares ever made, 2^64, out of reach of any
+machine's life; the mappings standing are bounded by page-table
+frames. Read, not proved (arch/x86_64/INVARIANTS.md, "vm/space.c").
+Trusted, axiom lines corrected: arch/x86_64/INVARIANTS.md "vm/space.c"
+(the zero frame, space_map_zero, the fault's third answer and the
+reserve, unmap_shared_run, space_reserve's early refusal),
+"proc/exec.c", "hal/user.c" (SIGKILL), Constants (USER_FRAME_RESERVE);
+vm/INVARIANTS.md, "The zero frame and anonymous memory";
+proc/INVARIANTS.md; syscall/ABI.md (mmap, mprotect, brk, madvise).
+Bounds. A fault: one section of the space's lock (adaptive,
+preemption and interrupts on), a look of four entries, a
+frame_alloc, a page copied, the clear, the fence, one cross-call to
+the space's set, a store; no mm lock; nothing masked. A mapping call
+holds the mm lock for a count of its pages, a frame_share and a
+one-store section each: 1 GB mapped in 0.48 s under QEMU, forked in
+0.99 s, unmapped untouched in 0.59 s (before: a frame_alloc and a
+page zeroed each, and 1 GB refused). munmap and DONTNEED over a
+written range go in runs of at most SPACE_RUN_MAX, a section and a
+cross-call a run, sole frames by the emitted batch and shared ones
+(untouched zero pages) by unmap_shared_run; 8192 written pages,
+0.05 s. Nothing masked grows with a range: INTR_OFF_MAX as it was.
+A finding, the cost of the mechanism. A zero page is readable, so a
+CPU may have cached it, so its first write is the copying path with
+its flush: a cross-call to every CPU that has the space loaded. For
+one thread on one CPU that is nothing (8192 first writes, 0.36 s
+under QEMU). A Go program's space is loaded on every CPU, and its
+heap's first writes are a cross-call each. Alone on the machine the
+gate's two Go programs take what they took (t_gotimers 1.7 to 1.9 s
+before and after, four boots each in turn); beside two lean
+processes t_gotimers took 11 s and 27 s where the eager kernel took
+4.7 and 4.2, the initiator polling for vCPUs the host was not
+running. The reference kernel avoids it by having no entry until
+the touch. The remedy here is not in this grain: an untouched page
+no CPU can have cached (a no-access entry on the zero frame, which
+the walker never caches, replaced with no flush) needs a
+permission to come back to, a theorem over tlb.lean that an entry
+never readable is in no cache, and the kernel's reads of user memory
+(copy-in, the futex word) to fault such a page in, which
+hal/uaccess_wrap.lean's copy-in does not do. A grain to cut, m5b,
+larger model; until then a judge of a Go program is timed on a quiet
+machine (HACKING.md).
+For m2: a process's zero pages are not frames, the zero frame is one
+frame for the machine, tag 13 in the census (FRAME_OWNER_ZERO), made
+at the first zero page and never freed; with tag FRAME_OWNER_USER,
+as it first was here, t_frames_check failed "frames a process holds
+left behind" (user +1 after round 1). Its mmap workload's 64 pages
+are frames only once touched, which it does.
+Other judges moved with it. user/t_oom.c: nearly every line is now
+one both kernels agree on (256 chunks of 1 MB map on both; brk,
+mprotect and MAP_FIXED of 4 MB succeed on both; 200 MB read-only
+maps on both); what is left of running out at the call is the page
+tables, so here a child holds all but 300 frames and 1 GB with
+MAP_NORESERVE is ENOMEM by mmap and by MAP_FIXED with the
+reservation kept; 20 lines. user/t_range.c and user/t_bigmem.c read
+the free frames by MEM_GETFRAMES: their probe, a child mapping until
+refused, counts nothing now.
+Left. The first write's cross-call (above, m5b). MADV_DONTNEED
+unmaps a run and then maps the zero frame there, two steps: another
+thread of the group that touches a page of the run between them
+takes SIGSEGV (as before m5, when the second step mapped fresh
+frames); one step would be a by-hand replace under the space's
+lock. mprotect of mapped read-only pages to writable is not counted
+against the refusal, and no MAP_NORESERVE is remembered for a
+reservation. A kernel copy that finds no frame is EFAULT, not a
+kill. Empty tables stay (m3b), now also those of a mapping never
+written. doc/net-survey.md still names USER_MMAP_MAX (history).
+After the rebase onto m4 (55ec64d). Its judge user/t_hold.c held
+every frame by mapping memory it never touched, which holds page
+tables and nothing else now (and would map 57 GB before the tables
+ran out): mended here, a holder writes a byte to each page and
+stops while 192 frames are free by MEM_GETFRAMES, above the frames
+kept from writes, then makes its epolls as before; its boot case
+passes, every check. The boot test PASS. The differential test's
+first run on the rebased tree differed in one program, t_job, line
+29, "t: intr 1 0 0" for "1 1 1", and the program stopped there: the
+child that reads the terminal exited by itself where SIGINT should
+have killed it. Run again whole, the differential test PASSed, 27
+programs. t_job alone after that: 21 runs of 22 agreed on the
+rebased tree with this change, 15 of 15 on main without it, and it
+agreed in each of the gate's three rounds before the rebase. One
+miss in 26 with the change, none in 15 without: not told apart by
+these counts, and the cause not found. What the line says is that
+the child's read returned (it exits 9 after it) where the typed ^C
+should have reached it first; no page of this grain's is on that
+path that was not there before (the child's stack is a fork's
+shared page, as it was). Told @parent; owed, by whoever takes it:
+whether a SIGINT to a group whose one thread has not yet run from
+its clone is kept (m4 moved clone's start block the same day), or
+the test's child reads before the parent has handed it the
+terminal. Not this grain's to mend.
+Commits: 179a55f (the judge), 24b2751 (the change), 5923715
+(t_hold), and those after for this paragraph.
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
 n1k2's 608 pages were thread units and the slab's records, made once
