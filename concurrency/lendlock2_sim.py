@@ -16,7 +16,7 @@
 #   M   mutual exclusion.
 #   O   lock order: a ticket for a chain is drawn only above every
 #       chain held, at most two are held, and (new) the chain is a
-#       sleep-queue lock, 1 to NTOP.
+#       chain, 1 to NCLASS.
 #   H   a walk makes at most NCLASS hops; one refusal a hop.
 #   W   a wake finds its thread BLOCKED.
 #   G   a thread enrolled on a lock: the lock's flag is set.
@@ -63,8 +63,8 @@
 #             sketch).
 #   noclamp   P3 without the clamp: a stale chain at or below the
 #             walker's own is asked for (the second sketch).
-#   hopstore  the walk's P1 on a hop's lock stores it in the walker's
-#             own record, as P2 would (the first sketch).
+#   hopstore  the walk's P3 stores the hop's chain in the walker's
+#             own record and counts, as P2 would (the first sketch).
 # And one that is not must-fail:
 #   bumplate  P2's count after its store. No check fails and none
 #             should: see PLAN.md, "G8t".
@@ -75,7 +75,6 @@ import os, re, random, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lendlock2.lean')
 NPRIO, NLOCKS, NCLASS = 4, 3, 3
-NTOP = NCLASS + 1
 BLOCKED, RUNNING, RUNNABLE, WAKING = 0, 1, 2, 3
 LOCKWORDS = ('owner', 'waiters', 'inh', 'tepri', 'lts', 'cls', 'below')
 
@@ -146,10 +145,10 @@ PC_RCAS = find(lambda i: i[0] == '.cas' and i[2] == R('gets', V('rl')), 'the ret
 PC_RPUB = find(lambda i: i == ('.xchg', '_', R('gets', V('rl')), V('rp')), 'the publication')[0]
 PC_REL = find(lambda i: i == ('.xchg', '_', R('owner', V('l')), ('.sym', 'THREAD_NONE', 0)), 'the release')[0]
 PC_OFF = find(lambda i: i == ('.xchg', '_', R('state', V('self')), ('.lit', RUNNING)), 'back on CPU')[-1]
-PC_HOPDROP = find(lambda i: i == ('.load', 'kc', R('cls', V('x'))), 'the hop\'s drop')
 assert PROG[PC_P2[0] + 1] == ('.fetchAdd', '_', R('ep', V('cs')), ('.lit', 1))
 assert PROG[PC_P2[0] + 3] == ('.store', R('tchain', V('cs')), CH)
-assert PROG[PC_P3 + 3][0] == '.br' and PROG[PC_P3 + 6] == ('.assign', 'ch', ('.sym', 'NSLEEPQ', NTOP))
+assert PROG[PC_P3 + 3][0] == '.br' and PROG[PC_P3 + 6] == ('.assign', 'ch', ('.lit', 0))
+assert PROG[PC_P3 + 7] == ('.br', ('.eq', V('ch'), ('.lit', 0)), PC_P3 + 10)
 
 # The variants.
 VARIANTS = ('clsread', 'zero', 'nobump', 'noclamp', 'hopstore', 'bumplate')
@@ -214,7 +213,9 @@ def exec1(s, k, v, stats):
             if ins[2] == V('l'): c['walk'] = 1; c['hops'] = 0; c['hopw'] = None; stats['walks'] += 1
             else: stats['hops'] += 1; c['hopw'] = None
         if ins == ('.assign', 'top', V('l')) and c['clearing']: raise Bad('a take inside a release')
-        if ins == ('.assign', 'ch', ('.sym', 'NSLEEPQ', NTOP)): stats['clamped'] += 1
+        if ins == ('.assign', 'ch', ('.lit', 0)): stats['clamped'] += 1
+        if 'hopstore' in OPTS and ins == ('.assign', 'ch', V('sc')):
+            g[('ep', me)] = g.get(('ep', me), 0) + 1; g[('tchain', me)] = l.get('sc', 0)
         l[ins[1]] = ev(c, ins[2])
     elif h == '.load':
         r = ref(c, ins[2]); touch(s, c, r, ins)
@@ -227,8 +228,6 @@ def exec1(s, k, v, stats):
             if c['hopw']: c['hopw'] = c['hopw'][:3] + (l['l2'],)
             c['hopen'] = s['enrol'].get(l.get('o', 0), 0)
         if ins[1] == 'w' and ins[2][1] == 'waiters' and l['w'] == 0: stats['fast'] += 1
-        if 'hopstore' in OPTS and pc in PC_HOPDROP:
-            g[('ep', me)] = g.get(('ep', me), 0) + 1; g[('tchain', me)] = l['kc'] + 1
         if c['walk'] and ins == ('.load', 'kc', R('cls', V('l'))) and PROG[pc + 1][1] == 'ch':
             c['walk'] = 0; c['hopw'] = None                                     # the walk is over
     elif h == '.store':
@@ -239,7 +238,7 @@ def exec1(s, k, v, stats):
         old = g.get(r, 0); g[r] = old + ev(c, ins[3]); l[ins[1]] = old
         if r[0] == 'puts': c['clearing'] = 0                                    # the release is over
         if r[0] == 'lk_next':
-            if not 1 <= r[1] <= NTOP: raise Bad(f'O: chain {r[1]} is no sleep-queue lock')
+            if not 1 <= r[1] <= NCLASS: raise Bad(f'O: chain {r[1]} is no chain')
             if any(b >= r[1] for b in c['held']): raise Bad(f'O: chain {r[1]} wanted under {c["held"]}')
             c['held'].append(r[1])
             if len(c['held']) > 2: raise Bad('O: three chain locks')
@@ -544,7 +543,7 @@ def sched_run(name):
             for k, b in ((W, 0), (T1, 3), (T2, 3), (3, 3)): go(k, IDLE, [b])
             retire(T2, 2, 1)
             take(T2, 2); take(T1, 1); block(T1, 2, T2)
-            take(W, 1, PC_P3 + 7)                     # the chain read: 2
+            take(W, 1, PC_P3 + 10)                    # the chain read: 2
             assert s['cpu'][W]['l']['ch'] == 2
             release(T2); go(T1, IDLE); release(T1)
             retire(T2, 2, 2); take(T2, 2)
@@ -557,7 +556,8 @@ def sched_run(name):
             # (its chain 2), lends to o, reads o's count and lock 2.
             # Held there. T2 releases 2 (o popped); o takes 2 and
             # releases it, then releases 1: contended, so P2 names
-            # chain 2, w's own, in o's record, and o waits for it.
+            # chain 2, w's own, in o's record, and o waits for it. w
+            # reads no chain above its own and returns.
             W, T1, T2 = 0, 1, 2
             for k, b in ((W, 0), (T1, 3), (T2, 3), (3, 3)): go(k, IDLE, [b])
             retire(T2, 1, 1); retire(T2, 2, 2)
@@ -570,9 +570,9 @@ def sched_run(name):
         elif name == 'hopstore':
             # The first sketch. Locks 1, 2, 3 of classes 0, 1, 2. T3
             # holds 3; T2 holds 2 and sleeps on 3; w1 = T1 holds 1 and
-            # blocks on 2: it raises T2 on 3 and, at 3, lets the hop's
-            # chain go by P1 on lock 3, then sleeps on 2. w2 = T0
-            # blocks on 1 and reads w1's chain.
+            # blocks on 2: it reads T2's chain, 3, by P3, raises T2 on
+            # 3, and sleeps on 2. w2 = T0 blocks on 1 and reads w1's
+            # chain.
             W2, W1, T2, T3 = 0, 1, 2, 3
             for k, b in ((W2, 0), (W1, 0), (T2, 3), (T3, 3)): go(k, IDLE, [b])
             retire(T3, 2, 1); retire(T3, 3, 2)
@@ -582,7 +582,7 @@ def sched_run(name):
             assert stats['hops'] == h0 + 1
             p0 = passes()
             take(W2, 1, PC_SLEEP)
-            what = f'the second walker passed {passes() - p0} times, under chain {s["cpu"][W2]["l"].get("ch")}'
+            what = f'the second walker passed {passes() - p0} time, under the true chain'
             ok = passes() == p0 + 1
         else:
             raise SystemExit(f'no schedule {name}')
