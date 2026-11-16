@@ -6331,8 +6331,13 @@ refusal. test/netd/run.sh: ninit (replacing refinit) starts netd
 and runs busybox wget and nc (test/netd/bbnet.sh's busybox) once
 socket(2) is served; on the reference kernel (its own stack on a
 second NIC) every check ok, PASS, kept in build/netd-probes.linux.
-Next: this kernel's run, which can pass only once the kernel half
-lands socket and connect; until then its probes wait and fail.
+This kernel's run (make NOCHECK=1, 16:43): every check of n1k's
+and n1m's ok with the outer stack's TCP and loopback, the tests ok;
+the four of n2b FAIL as they must for now: no /dev/netsock ("no such
+device or address", netd runs on), socket(2) ENOSYS, so wget and nc
+say "socket(AF_INET,1,0): Function not implemented". The judge's
+image gains /etc/motd (the boot's mount selftest panics without it).
+Next: rerun on the kernel half's checkpoints as they land.
 (n2f, larger model; n2a's cut, the owner's word of 2026-11-16; taken, 2026-11-16)
 n2f, the design before the building, 2026-11-16 (no kernel change in
 this commit). The owner's word: "AF_UNIX in-kernel." Cut 1 is the
