@@ -482,6 +482,15 @@ def setCl (p : Bool) (acq rel : Stmt) : Stmt := seqs [
            unlockOn "fdt" rel])
     .skip]
 
+/-- `fd_size(fdt)`: the table's size, FD_SMALL or FD_MAX, read under
+its lock (select's cut, files/calls.c). The size changes only under
+the lock, so the answer is the size the table has from the load to
+the release, never more than the table then has. -/
+def size (acq rel : Stmt) : Stmt := seqs [
+  lockOn "fdt" acq,
+  .load "r" (capOf (v "fdt")),
+  unlockOn "fdt" rel]
+
 /-- fcntl's requests, as files/fcntl.lean spells them. -/
 def fDupfd : Expr := .sym "F_DUPFD" 0
 def fGetfd : Expr := .sym "F_GETFD" 1
@@ -747,13 +756,23 @@ def roundHead (p : Bool) (acq rel : Stmt) : Stmt :=
       (seqs [.assign "f" (v "pf"), filePut "f", .assign "pf" (.lit 0)])
       .skip]
 
+/-- The test's sixteenth operation: the size of the CPU's table read,
+as select reads it (files/calls.c; the call layer's joined program,
+files/calls_fdg.lean, has it at the same place). -/
+def sizeOp (acq rel : Stmt) : Stmt :=
+  .ite (.ne (v "tab") (.lit 0))
+    (seqs [.assign "fdt" (v "tab"), .call "r = fd_size(fdt)" (size acq rel)])
+    .skip
+
 /-- The round's end: one of the two operations in the call layer's
-shapes, or neither, by a second choice into `op` (13, 14, or any
-other value). -/
+shapes, the size's read, or none, by a second choice into `op` (13,
+14, 15, or any other value). The read is last, so that every pc
+before it is where it was without it (c26c). -/
 def roundTail (p : Bool) (acq rel : Stmt) : Stmt :=
   .seq (.choose "op" (.lit 16))
     (.ite (.eq (v "op") (.lit 13)) (opA p acq rel)
-      (.ite (.eq (v "op") (.lit 14)) (opB p acq rel) .skip))
+      (.ite (.eq (v "op") (.lit 14)) (opB p acq rel)
+        (.ite (.eq (v "op") (.lit 15)) (sizeOp acq rel) .skip)))
 
 /-- What every CPU in the proof runs, forever: a round's first
 thirteen operations and its drops (`roundHead`), then `roundTail`. -/
@@ -775,7 +794,7 @@ def progAL : List Instr :=
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 1235,   -- 2
+      .br .tt 1251,   -- 2
       .choose "op" (.lit 13),   -- 3
       .br (.eq (.var "op") (.lit 0)) 39,   -- 4
       .br (.eq (.var "tab") (.lit 0)) 38,   -- 5
@@ -1694,7 +1713,7 @@ def progAL : List Instr :=
       .assign "ov" (.var "sn"),   -- 918
       .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 919
       .jmp 917,   -- 920
-      .jmp 1234,   -- 921
+      .jmp 1250,   -- 921
       .br (.eq (.var "op") (.lit 14)) 1234,   -- 922
       .assign "fdt" (.var "tab"),   -- 923
       .br (.eq (.var "fdt") (.sym "NULL" 0)) 927,   -- 924
@@ -2006,8 +2025,24 @@ def progAL : List Instr :=
       .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 1024)) (.var "fd"))) (.var "cloexec"),   -- 1230
       .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1231
       .jmp 1233,   -- 1232
-      .jmp 1234,   -- 1233
-      .jmp 2   -- 1234
+      .jmp 1250,   -- 1233
+      .br (.eq (.var "op") (.lit 15)) 1250,   -- 1234
+      .br (.ne (.var "tab") (.lit 0)) 1249,   -- 1235
+      .assign "fdt" (.var "tab"),   -- 1236
+      .assign "l" (.var "fdt"),   -- 1237
+      .assign "me" .cpu,   -- 1238
+      .load "self" (Ref.at "current" (.var "me")),   -- 1239
+      .br .tt 1246,   -- 1240
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1241
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1245,   -- 1242
+      .jmp 1246,   -- 1243
+      .jmp 1245,   -- 1244
+      .jmp 1240,   -- 1245
+      .load "r" (Ref.at "cap" (.var "fdt")),   -- 1246
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1247
+      .jmp 1249,   -- 1248
+      .jmp 1250,   -- 1249
+      .jmp 2   -- 1250
     ] 
 
 set_option maxRecDepth 40000 in
@@ -2022,7 +2057,7 @@ def progPL : List Instr :=
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 1235,   -- 2
+      .br .tt 1251,   -- 2
       .choose "op" (.lit 13),   -- 3
       .br (.eq (.var "op") (.lit 0)) 39,   -- 4
       .br (.eq (.var "tab") (.lit 0)) 38,   -- 5
@@ -2941,7 +2976,7 @@ def progPL : List Instr :=
       .assign "ov" (.var "sn"),   -- 918
       .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 919
       .jmp 917,   -- 920
-      .jmp 1234,   -- 921
+      .jmp 1250,   -- 921
       .br (.eq (.var "op") (.lit 14)) 1234,   -- 922
       .assign "fdt" (.var "tab"),   -- 923
       .br (.eq (.var "fdt") (.sym "NULL" 0)) 927,   -- 924
@@ -3253,8 +3288,24 @@ def progPL : List Instr :=
       .store (Ref.at "pclx" (.add (.mul (.var "sl") (.sym "FD_MAX" 1024)) (.var "fd"))) (.var "cloexec"),   -- 1230
       .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1231
       .jmp 1233,   -- 1232
-      .jmp 1234,   -- 1233
-      .jmp 2   -- 1234
+      .jmp 1250,   -- 1233
+      .br (.eq (.var "op") (.lit 15)) 1250,   -- 1234
+      .br (.ne (.var "tab") (.lit 0)) 1249,   -- 1235
+      .assign "fdt" (.var "tab"),   -- 1236
+      .assign "l" (.var "fdt"),   -- 1237
+      .assign "me" .cpu,   -- 1238
+      .load "self" (Ref.at "current" (.var "me")),   -- 1239
+      .br .tt 1246,   -- 1240
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1241
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1245,   -- 1242
+      .jmp 1246,   -- 1243
+      .jmp 1245,   -- 1244
+      .jmp 1240,   -- 1245
+      .load "r" (Ref.at "cap" (.var "fdt")),   -- 1246
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1247
+      .jmp 1249,   -- 1248
+      .jmp 1250,   -- 1249
+      .jmp 2   -- 1250
     ] 
 
 set_option maxRecDepth 40000 in
@@ -3264,10 +3315,10 @@ theorem progP_eq : progP = progPL := by
 /-! ## Roles by pc -/
 
 /-- This CPU's thread holds its table's lock (`l`): from a successful
-exchange to the release, at each site of the twelve functions (copy,
-install, lookup, close, dup2, the flag's read and set, exec's close,
-the two reserves, the commit, the giving back), the copies in the
-test's last two operations among them. -/
+exchange to the release, at each site of the thirteen functions
+(copy, install, lookup, close, dup2, the flag's read and set, exec's
+close, the two reserves, the commit, the giving back, the size's
+read), the copies in the test's last three operations among them. -/
 def hCp (c : Cpu) : Prop :=
   (c.pc = 47 ∧ c.l "old" = 0) ∨ c.pc = 48 ∨ (51 ≤ c.pc ∧ c.pc ≤ 116) ∨ (119 ≤ c.pc ∧ c.pc ≤ 131)
 def hIn (c : Cpu) : Prop :=
@@ -3303,8 +3354,11 @@ def hUr (c : Cpu) : Prop :=
   (c.pc = 645 ∧ c.l "old" = 0) ∨ c.pc = 646 ∨ (649 ≤ c.pc ∧ c.pc ≤ 651) ∨ (c.pc = 1110 ∧ c.l "old" = 0) ∨
     c.pc = 1111 ∨ (1114 ≤ c.pc ∧ c.pc ≤ 1116) ∨ (c.pc = 1159 ∧ c.l "old" = 0) ∨ c.pc = 1160 ∨
     (1163 ≤ c.pc ∧ c.pc ≤ 1165) ∨ (c.pc = 1172 ∧ c.l "old" = 0) ∨ c.pc = 1173 ∨ (1176 ≤ c.pc ∧ c.pc ≤ 1178)
+def hSz (c : Cpu) : Prop :=
+  (c.pc = 1242 ∧ c.l "old" = 0) ∨ c.pc = 1243 ∨ (1246 ≤ c.pc ∧ c.pc ≤ 1247)
 def holdsL (c : Cpu) : Prop :=
-  hCp c ∨ hIn c ∨ hLu c ∨ hCl c ∨ hDp c ∨ hGc c ∨ hSc c ∨ hCe c ∨ hR1 c ∨ hR2 c ∨ hCm c ∨ hUr c
+  hCp c ∨ hIn c ∨ hLu c ∨ hCl c ∨ hDp c ∨ hGc c ∨ hSc c ∨ hCe c ∨ hR1 c ∨ hR2 c ∨ hCm c ∨ hUr c ∨
+    hSz c
 
 /-- The copy's new table `nt` is this CPU's alone: from the allocator's
 count store to the release of the source. -/
@@ -3495,10 +3549,10 @@ def SB : Nat := (NT + 1) * FDMAX
 
 /-- The per-CPU facts about its own locals, by pc. -/
 structure LocOK (c : Cpu) : Prop where
-  pcMax : c.pc ≤ 1234
+  pcMax : c.pc ≤ 1250
   dead : c.pc ≠ 118 ∧ c.pc ≠ 49 ∧ c.pc ≠ 180 ∧ c.pc ≠ 195 ∧ c.pc ≠ 260 ∧ c.pc ≠ 288 ∧ c.pc ≠ 326 ∧
     c.pc ≠ 337 ∧ c.pc ≠ 418 ∧ c.pc ≠ 446 ∧ c.pc ≠ 669 ∧ c.pc ≠ 708 ∧ c.pc ≠ 384 ∧ c.pc ≠ 475 ∧
-    c.pc ≠ 489 ∧ c.pc ≠ 549 ∧ c.pc ≠ 563 ∧ c.pc ≠ 632 ∧ c.pc ≠ 647 ∧ c.pc ≠ 760 ∧ c.pc ≠ 794 ∧ c.pc ≠ 809 ∧ c.pc ≠ 874 ∧ c.pc ≠ 897 ∧ c.pc ≠ 963 ∧ c.pc ≠ 977 ∧ c.pc ≠ 1035 ∧ c.pc ≠ 1049 ∧ c.pc ≠ 1112 ∧ c.pc ≠ 1161 ∧ c.pc ≠ 1174 ∧ c.pc ≠ 1208 ∧ c.pc ≠ 1225 ∧ c.pc ≠ 234 ∧ c.pc ≠ 376 ∧ c.pc ≠ 528 ∧ c.pc ≠ 602 ∧ c.pc ≠ 848 ∧ c.pc ≠ 1016 ∧ c.pc ≠ 1088
+    c.pc ≠ 489 ∧ c.pc ≠ 549 ∧ c.pc ≠ 563 ∧ c.pc ≠ 632 ∧ c.pc ≠ 647 ∧ c.pc ≠ 760 ∧ c.pc ≠ 794 ∧ c.pc ≠ 809 ∧ c.pc ≠ 874 ∧ c.pc ≠ 897 ∧ c.pc ≠ 963 ∧ c.pc ≠ 977 ∧ c.pc ≠ 1035 ∧ c.pc ≠ 1049 ∧ c.pc ≠ 1112 ∧ c.pc ≠ 1161 ∧ c.pc ≠ 1174 ∧ c.pc ≠ 1208 ∧ c.pc ≠ 1225 ∧ c.pc ≠ 234 ∧ c.pc ≠ 376 ∧ c.pc ≠ 528 ∧ c.pc ≠ 602 ∧ c.pc ≠ 848 ∧ c.pc ≠ 1016 ∧ c.pc ≠ 1088 ∧ c.pc ≠ 1244
   bTab : c.l "tab" ≤ NT
   bPt : c.l "pt" ≤ NT
   bNt : c.l "nt" ≤ NT
@@ -3508,7 +3562,7 @@ structure LocOK (c : Cpu) : Prop where
   me : (c.pc = 44 ∨ c.pc = 175 ∨ c.pc = 255 ∨ c.pc = 283 ∨ c.pc = 321 ∨ c.pc = 413 ∨ c.pc = 441 ∨
     c.pc = 664 ∨ c.pc = 470 ∨ c.pc = 544 ∨ c.pc = 627 ∨ c.pc = 642 ∨ c.pc = 755 ∨ c.pc = 789 ∨ c.pc = 869 ∨
     c.pc = 892 ∨ c.pc = 958 ∨ c.pc = 1030 ∨ c.pc = 1107 ∨ c.pc = 1156 ∨ c.pc = 1169 ∨ c.pc = 1203 ∨
-    c.pc = 1220) → c.l "me" = c.id
+    c.pc = 1220 ∨ c.pc = 1239) → c.l "me" = c.id
   self : ((45 ≤ c.pc ∧ c.pc ≤ 50) ∨ (176 ≤ c.pc ∧ c.pc ≤ 181) ∨ (256 ≤ c.pc ∧ c.pc ≤ 261) ∨
     (284 ≤ c.pc ∧ c.pc ≤ 289) ∨ (322 ≤ c.pc ∧ c.pc ≤ 327) ∨ (414 ≤ c.pc ∧ c.pc ≤ 419) ∨
     (442 ≤ c.pc ∧ c.pc ≤ 447) ∨ (665 ≤ c.pc ∧ c.pc ≤ 670) ∨ (471 ≤ c.pc ∧ c.pc ≤ 476) ∨
@@ -3516,7 +3570,8 @@ structure LocOK (c : Cpu) : Prop where
     (756 ≤ c.pc ∧ c.pc ≤ 761) ∨ (790 ≤ c.pc ∧ c.pc ≤ 795) ∨ (870 ≤ c.pc ∧ c.pc ≤ 875) ∨
     (893 ≤ c.pc ∧ c.pc ≤ 898) ∨ (959 ≤ c.pc ∧ c.pc ≤ 964) ∨ (1031 ≤ c.pc ∧ c.pc ≤ 1036) ∨
     (1108 ≤ c.pc ∧ c.pc ≤ 1113) ∨ (1157 ≤ c.pc ∧ c.pc ≤ 1162) ∨ (1170 ≤ c.pc ∧ c.pc ≤ 1175) ∨
-    (1204 ≤ c.pc ∧ c.pc ≤ 1209) ∨ (1221 ≤ c.pc ∧ c.pc ≤ 1226)) → c.l "self" = c.id + 1
+    (1204 ≤ c.pc ∧ c.pc ≤ 1209) ∨ (1221 ≤ c.pc ∧ c.pc ≤ 1226) ∨ (1240 ≤ c.pc ∧ c.pc ≤ 1245)) →
+    c.l "self" = c.id + 1
   /-- The lock is the table's. -/
   lSrc : (43 ≤ c.pc ∧ c.pc ≤ 131) → c.l "l" = c.l "src"
   lIn : ((174 ≤ c.pc ∧ c.pc ≤ 238) ∨ (788 ≤ c.pc ∧ c.pc ≤ 852)) → c.l "l" = c.l "fdt"
@@ -3525,6 +3580,7 @@ structure LocOK (c : Cpu) : Prop where
   lDp : (320 ≤ c.pc ∧ c.pc ≤ 392) → c.l "l" = c.l "fdt"
   lGc : ((412 ≤ c.pc ∧ c.pc ≤ 428) ∨ (868 ≤ c.pc ∧ c.pc ≤ 884)) → c.l "l" = c.l "fdt"
   lSc : ((440 ≤ c.pc ∧ c.pc ≤ 457) ∨ (891 ≤ c.pc ∧ c.pc ≤ 908)) → c.l "l" = c.l "fdt"
+  lSz : (1238 ≤ c.pc ∧ c.pc ≤ 1247) → c.l "l" = c.l "fdt"
   lCe : (663 ≤ c.pc ∧ c.pc ≤ 687) → c.l "l" = c.l "fdt"
   /-- The table an operation is on is the CPU's own, and is one. -/
   srcTab : (42 ≤ c.pc ∧ c.pc ≤ 131) → c.l "src" = c.l "tab"
@@ -3535,6 +3591,7 @@ structure LocOK (c : Cpu) : Prop where
   fdtDp : (314 ≤ c.pc ∧ c.pc ≤ 403) → c.l "fdt" = c.l "tab"
   fdtGc : ((408 ≤ c.pc ∧ c.pc ≤ 430) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "fdt" = c.l "tab"
   fdtSc : ((435 ≤ c.pc ∧ c.pc ≤ 459) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "fdt" = c.l "tab"
+  fdtSz : (1237 ≤ c.pc ∧ c.pc ≤ 1248) → c.l "fdt" = c.l "tab"
   fdtCe : (660 ≤ c.pc ∧ c.pc ≤ 697) → c.l "fdt" = c.l "tab"
   tabCp : (41 ≤ c.pc ∧ c.pc ≤ 138) → c.l "tab" ≠ 0
   tabSh : (142 ≤ c.pc ∧ c.pc ≤ 148) → c.l "tab" ≠ 0
@@ -3544,6 +3601,7 @@ structure LocOK (c : Cpu) : Prop where
   tabDp : (313 ≤ c.pc ∧ c.pc ≤ 403) → c.l "tab" ≠ 0
   tabGc : ((407 ≤ c.pc ∧ c.pc ≤ 430) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "tab" ≠ 0
   tabSc : ((434 ≤ c.pc ∧ c.pc ≤ 459) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "tab" ≠ 0
+  tabSz : (1236 ≤ c.pc ∧ c.pc ≤ 1248) → c.l "tab" ≠ 0
   tabCe : (659 ≤ c.pc ∧ c.pc ≤ 697) → c.l "tab" ≠ 0
   tabZ : ((6 ≤ c.pc ∧ c.pc ≤ 36) ∨ c.pc = 152) → c.l "tab" = 0
   fdtPt : (700 ≤ c.pc ∧ c.pc ≤ 728) → c.l "fdt" = c.l "pt"
@@ -3836,6 +3894,8 @@ structure GlobOK (g : Store) (c : Cpu) : Prop where
     (1091 ≤ c.pc ∧ c.pc ≤ 1092)) →
     g "cap" (c.l "fdt") = c.l "n"
   capS : ((53 ≤ c.pc ∧ c.pc ≤ 116) ∨ (119 ≤ c.pc ∧ c.pc ≤ 131)) → g "cap" (c.l "src") = c.l "n"
+  /-- fd_size's answer is the table's size from its load to the release. -/
+  szR : c.pc = 1247 → g "cap" (c.l "fdt") = c.l "r"
   nsL : sownN c → c.l "ns" ≠ 0 → g "slive" (c.l "ns") = 1 ∧ c.l "ns" ≤ NS
   osL : sownO c → c.l "os" ≠ 0 ∧ g "slive" (c.l "os") = 1
   slL : sownS c → c.l "sl" ≠ 0 ∧ g "slive" (c.l "sl") = 1
@@ -3990,10 +4050,10 @@ theorem inv_init : Inv (init n) where
   ids := fun _ => rfl
   loc := fun c => by constructor <;> simp [init, NT, NF, zLoop, zBody]
   glob := fun c => by
-    constructor <;> simp [init, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, copyLive, allocWin, tearing,
+    constructor <;> simp [init, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, hSz, copyLive, allocWin, tearing,
       sownN, sownO, sownS, zLoop, zP1, zP2, zP3, zFull, cpyWin]
   excl := fun c c' t _ h _ => by
-    simp [stake, init, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, copyLive, allocWin, tearing] at h
+    simp [stake, init, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, hSz, copyLive, allocWin, tearing] at h
   fcount := fun x hx => by
     simp only [init]; rw [countBelow_zero _ _ hx]
     have := cpuSum_init_F (n := n) x hx; simp only [init] at this; rw [this]

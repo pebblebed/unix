@@ -135,6 +135,12 @@ uint64_t fd_dup2(struct fdtable *t, uint64_t oldfd, uint64_t newfd, bool cloexec
  * and set. */
 uint64_t fd_get_cloexec(struct fdtable *t, uint64_t fd);
 uint64_t fd_set_cloexec(struct fdtable *t, uint64_t fd, bool on);
+/* The table's size, FD_SMALL or FD_MAX, read under its lock: the
+ * size the table has at an instant of the call, a growth on another
+ * CPU being wholly before that instant or wholly after it
+ * (files/fdg_thm.lean, size_read). select cuts its descriptors to
+ * it, as Linux's to its table's max_fds (files/calls.c). */
+uint64_t fd_size(struct fdtable *t);
 
 /* Contexts (fscontext.c, generated). A new context has `root` as
  * its root and its current directory, a reference each of its own

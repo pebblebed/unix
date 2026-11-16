@@ -201,7 +201,7 @@ kept). -/
 syntax "cut_at " ident (ppSpace colGt ident)+ : tactic
 macro_rules
   | `(tactic| cut_at $hp $hs*) =>
-    `(tactic| simp only [$hp:ident, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, copyLive,
+    `(tactic| simp only [$hp:ident, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, hSz, copyLive,
                allocWin, tearing, sownN, sownO, sownS, zLoop, zBody, zP1, zP2, zP3, zFull, cpyWin, pubWin,
                Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.reduceAdd, true_and, and_true, false_and,
                and_false, true_implies, false_implies, implies_true, and_self, or_false, false_or,
@@ -214,7 +214,7 @@ macro "loc_goal" : tactic => `(tactic| ((try cut_goal) <;> first | omega | simp_
 set_option hygiene false in
 /-- One clause of `GlobOK` of the new record. -/
 macro "glob_goal" : tactic =>
-  `(tactic| ((try simp only [holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, copyLive,
+  `(tactic| ((try simp only [holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, hSz, copyLive,
                               allocWin, tearing, sownN, sownO, sownS, zLoop, zBody, zP1, zP2, zP3, zFull, cpyWin, pubWin]) <;> (try cut_goal) <;>
              first
              | omega
@@ -272,7 +272,7 @@ set_option hygiene false in
 /-- `k`'s stakes after a step that takes none, `t` introduced. -/
 macro "stake_mono0 " hp:ident : tactic =>
   `(tactic| (intro hs
-             simp only [stake, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, copyLive, allocWin, tearing, sownN, sownO, sownS, zLoop, zBody, zP1, zP2, zP3, zFull, cpyWin, pubWin,
+             simp only [stake, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, hSz, copyLive, allocWin, tearing, sownN, sownO, sownS, zLoop, zBody, zP1, zP2, zP3, zFull, cpyWin, pubWin,
                         $hp:ident] at hs ⊢ <;> (try cut_all) <;>
                first | exact hs | omega | simp_all))
 
@@ -305,7 +305,7 @@ set_option hygiene false in
 /-- The CPU's stake in the table a store is to: `k`'s lock, its copy,
 its allocation or its teardown, by the pc. -/
 macro "stake_goal " hp:ident : tactic =>
-  `(tactic| (simp only [stake, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, copyLive,
+  `(tactic| (simp only [stake, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, hSz, copyLive,
                         allocWin, tearing, $hp:ident] <;> (try cut_goal) <;> first | omega | simp_all))
 
 set_option hygiene false in
@@ -419,7 +419,7 @@ macro "fd_acq " hp:ident : tactic =>
         · have e5 : (s.cpu k).l "l" = (s.cpu k).l "tab" := by omega
           rw [e5]; exact count_tab (by omega)
         · intro t hs
-          simp only [stake, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, copyLive, allocWin, tearing, sownN, sownO, sownS, zLoop, zBody, zP1, zP2, zP3, zFull, cpyWin, pubWin,
+          simp only [stake, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, hSz, copyLive, allocWin, tearing, sownN, sownO, sownS, zLoop, zBody, zP1, zP2, zP3, zFull, cpyWin, pubWin,
                      $hp:ident] at hs ⊢ <;> (try cut_all) <;> first | omega | simp_all
         · sown_mono $hp
         · held_f $hp
@@ -489,7 +489,7 @@ macro "fd_slot " hp:ident old:term:max rz:term:max cap:term : tactic =>
   `(tactic| (
       gopen $hp
       refine Inv.step_slot h k _ _ _ _ (by omega) ?_ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-      · simp only [stake, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, copyLive, allocWin, tearing, sownN, sownO, sownS, zLoop, zBody, zP1, zP2, zP3, zFull, cpyWin, pubWin,
+      · simp only [stake, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, hSz, copyLive, allocWin, tearing, sownN, sownO, sownS, zLoop, zBody, zP1, zP2, zP3, zFull, cpyWin, pubWin,
                    $hp:ident] <;> (try cut_goal) <;> first | omega | simp_all
       · loc_close
       · glob_close
@@ -511,7 +511,7 @@ macro "fd_resv " hp:ident old:term:max sz:term:max pre:term:max cap:term : tacti
       gopen $hp
       have hpre := $pre
       refine Inv.step_resv h k _ _ _ _ _ (by omega) ?_ rfl ?_ ?_ ?_ ?_ ?_ ?_ $old (by omega) $sz ?_ $cap
-      · simp only [stake, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, copyLive,
+      · simp only [stake, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, hSz, copyLive,
                    allocWin, tearing, sownN, sownO, sownS, zLoop, zBody, zP1, zP2, zP3, zFull, cpyWin, pubWin, $hp:ident] <;> (try cut_goal) <;> first | omega | simp_all
       · loc_close
       · glob_close
@@ -591,7 +591,7 @@ macro "fd_tput " hp:ident : tactic =>
         · loc_close
         · glob_close
         · intro t hs
-          simp only [stake, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, copyLive, allocWin, tearing, sownN, sownO, sownS, zLoop, zBody, zP1, zP2, zP3, zFull, cpyWin, pubWin,
+          simp only [stake, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, hSz, copyLive, allocWin, tearing, sownN, sownO, sownS, zLoop, zBody, zP1, zP2, zP3, zFull, cpyWin, pubWin,
                      $hp:ident] at hs ⊢ <;> (try cut_all) <;> first | omega | simp_all
         · sown_mono $hp
         · held_f $hp
@@ -614,7 +614,7 @@ macro "fd_tlive " hp:ident : tactic =>
         · loc_close
         · glob_close
         · intro t hs
-          simp only [stake, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, copyLive, allocWin, tearing, sownN, sownO, sownS, zLoop, zBody, zP1, zP2, zP3, zFull, cpyWin, pubWin,
+          simp only [stake, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, hSz, copyLive, allocWin, tearing, sownN, sownO, sownS, zLoop, zBody, zP1, zP2, zP3, zFull, cpyWin, pubWin,
                      $hp:ident] at hs ⊢ <;> (try cut_all) <;> first | omega | simp_all
         · sown_mono $hp
         · held_f $hp
@@ -665,7 +665,7 @@ that names the table. -/
 macro "fd_ld " hp:ident x:str : tactic =>
   `(tactic| (
       have hin := h.hold_init k (x := $x)
-        (by simp only [holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, $hp:ident] <;>
+        (by simp only [holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, hSz, $hp:ident] <;>
               (try cut_goal) <;> first | omega | simp_all)
         (by omega)
       obtain ⟨hin1, hin2⟩ := hin

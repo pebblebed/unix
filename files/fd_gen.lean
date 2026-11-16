@@ -101,6 +101,10 @@ def setClFn : Fn :=
     paramNames := ["fdt", "fd", "on"], body := setCl true acquire release,
     retType := "uint64_t", retVal := some (.var "r") }
 
+def sizeFn : Fn :=
+  { name := "fd_size", params := "struct fdtable *fdt", paramNames := ["fdt"],
+    body := size acquire release, retType := "uint64_t", retVal := some (.var "r") }
+
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/fdg.lean by `lake build fd_gen`. Do not edit.
@@ -110,7 +114,8 @@ def header : String :=
  * files/fdg_vinv.lean and files/fdg_cinv.lean, this text's states
  * beside it; files/fdg_tso.lean, under x86-TSO; files/fdg_thm.lean,
  * what is read off: freed_unnamed, c_reserved_empty, reserved_alone,
- * the storages' theorems) and the printer that produced this text.
+ * the storages' theorems, size_read) and the printer that produced
+ * this text.
  * The lock is the adaptive lock through its specification
  * (concurrency/adaptive_spec.lean); a file's count moves by vfs.c's
  * file_get and file_put; a table and a storage are made and freed
@@ -130,4 +135,5 @@ end Files.FdGen
 def main : IO Unit :=
   IO.print (Model.emit Files.FdGen.ctx Files.FdGen.header
     [Files.FdGen.growFn, Files.FdGen.copyFn, Files.FdGen.getFn, Files.FdGen.putFn, Files.FdGen.closeExecFn, Files.FdGen.installFn,
-     Files.FdGen.reserveFn, Files.FdGen.commitFn, Files.FdGen.unreserveFn, Files.FdGen.lookupFn, Files.FdGen.closeFn, Files.FdGen.dup2Fn, Files.FdGen.getClFn, Files.FdGen.setClFn])
+     Files.FdGen.reserveFn, Files.FdGen.commitFn, Files.FdGen.unreserveFn, Files.FdGen.lookupFn, Files.FdGen.closeFn, Files.FdGen.dup2Fn, Files.FdGen.getClFn, Files.FdGen.setClFn,
+     Files.FdGen.sizeFn])

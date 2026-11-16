@@ -41,7 +41,7 @@ def progRL : List Instr :=
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 5123,   -- 2
+      .br .tt 5200,   -- 2
       .choose "again" (.lit 2),   -- 3
       .br (.ne (.var "again") (.lit 0)) 1683,   -- 4
       .choose "kind" (.lit 5),   -- 5
@@ -4297,7 +4297,7 @@ def progRL : List Instr :=
       .assign "ov" (.var "sn"),   -- 4255
       .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 4256
       .jmp 4254,   -- 4257
-      .jmp 5122,   -- 4258
+      .jmp 5199,   -- 4258
       .br (.eq (.var "op") (.lit 14)) 5122,   -- 4259
       .assign "fdt" (.var "tab"),   -- 4260
       .br (.eq (.var "fdt") (.sym "NULL" 0)) 4264,   -- 4261
@@ -5160,14 +5160,91 @@ def progRL : List Instr :=
       .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 5118
       .prim "preempt_enable",   -- 5119
       .jmp 5121,   -- 5120
-      .jmp 5122,   -- 5121
-      .jmp 2   -- 5122
+      .jmp 5199,   -- 5121
+      .br (.eq (.var "op") (.lit 15)) 5199,   -- 5122
+      .br (.ne (.var "tab") (.lit 0)) 5198,   -- 5123
+      .assign "fdt" (.var "tab"),   -- 5124
+      .assign "l" (.var "fdt"),   -- 5125
+      .assign "me" .cpu,   -- 5126
+      .load "self" (Ref.at "current" (.var "me")),   -- 5127
+      .br .tt 5164,   -- 5128
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 5129
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 5133,   -- 5130
+      .jmp 5164,   -- 5131
+      .jmp 5133,   -- 5132
+      .load "st" (Ref.at "state" (.var "old")),   -- 5133
+      .br (.eq (.var "st") (.sym "THREAD_RUNNING" 1)) 5137,   -- 5134
+      .prim "pause",   -- 5135
+      .jmp 5163,   -- 5136
+      .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 5137
+      .prim "preempt_disable",   -- 5138
+      .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 5139
+      .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 5140
+      .br (.ne (.var "sv") (.var "tk")) 5145,   -- 5141
+      .prim "pause",   -- 5142
+      .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 5143
+      .jmp 5141,   -- 5144
+      .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 1),   -- 5145
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 5146
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 5152,   -- 5147
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 5148
+      .prim "preempt_enable",   -- 5149
+      .jmp 5164,   -- 5150
+      .jmp 5163,   -- 5151
+      .xchg "_" (Ref.at "onts" (.var "self")) (.var "l"),   -- 5152
+      .fetchAdd "_" (Ref.at "nwait" (.var "l")) (.lit 1),   -- 5153
+      .xchg "_" (Ref.at "blk" (.var "me")) (.var "b"),   -- 5154
+      .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 5155
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 5156
+      .load "st2" (Ref.at "state" (.var "self")),   -- 5157
+      .br (.eq (.var "st2") (.lit 0)) 5162,   -- 5158
+      .prim "pause",   -- 5159
+      .load "st2" (Ref.at "state" (.var "self")),   -- 5160
+      .jmp 5158,   -- 5161
+      .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 5162
+      .jmp 5128,   -- 5163
+      .load "r" (Ref.at "cap" (.var "fdt")),   -- 5164
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 5165
+      .load "w" (Ref.at "waiters" (.var "l")),   -- 5166
+      .br (.eq (.var "w") (.lit 0)) 5170,   -- 5167
+      .jmp 5197,   -- 5168
+      .jmp 5170,   -- 5169
+      .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 5170
+      .prim "preempt_disable",   -- 5171
+      .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 5172
+      .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 5173
+      .br (.ne (.var "sv") (.var "tk")) 5178,   -- 5174
+      .prim "pause",   -- 5175
+      .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 5176
+      .jmp 5174,   -- 5177
+      .choose "more" (.lit 2),   -- 5178
+      .load "cnt" (Ref.at "nwait" (.var "l")),   -- 5179
+      .br (.eq (.var "cnt") (.lit 0)) 5182,   -- 5180
+      .jmp 5192,   -- 5181
+      .choose "t" (.lit 9),   -- 5182
+      .load "m" (Ref.at "onts" (.var "t")),   -- 5183
+      .br (.ne (.var "m") (.var "l")) 5188,   -- 5184
+      .choose "t" (.lit 9),   -- 5185
+      .load "m" (Ref.at "onts" (.var "t")),   -- 5186
+      .jmp 5184,   -- 5187
+      .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 5188
+      .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 5189
+      .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 5190
+      .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 5191
+      .br (.eq (.var "more") (.lit 0)) 5195,   -- 5192
+      .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 5193
+      .jmp 5195,   -- 5194
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 5195
+      .prim "preempt_enable",   -- 5196
+      .jmp 5198,   -- 5197
+      .jmp 5199,   -- 5198
+      .jmp 2   -- 5199
     ]
 
 set_option maxRecDepth 200000 in
 theorem progR_eq : progR = progRL := by decide +kernel
 
-theorem progRL_length : progRL.length = 5123 := by decide +kernel
+theorem progRL_length : progRL.length = 5200 := by decide +kernel
 
 set_option maxRecDepth 100000 in
 /-- The pc map onto files/calls_fdg.lean's `prog`, printed from
@@ -5469,7 +5546,12 @@ def phiTable : List Nat :=
    2108, 2108, 2108, 2108, 2108, 2108, 2108, 2109, 2110, 2110, 2110, 2112, 2112, 2112, 2112, 2112,
    2112, 2112, 2112, 2112, 2112, 2112, 2112, 2112, 2113, 2114, 2115, 2116, 2117, 2118, 2118, 2118,
    2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118,
-   2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2119, 2120]
+   2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2118, 2119, 2120, 2121,
+   2122, 2123, 2124, 2125, 2126, 2127, 2128, 2129, 2131, 2131, 2131, 2131, 2131, 2131, 2126, 2127,
+   2127, 2127, 2127, 2127, 2127, 2127, 2127, 2128, 2129, 2129, 2129, 2131, 2131, 2131, 2131, 2131,
+   2131, 2131, 2131, 2131, 2131, 2131, 2131, 2131, 2132, 2133, 2134, 2134, 2134, 2134, 2134, 2134,
+   2134, 2134, 2134, 2134, 2134, 2134, 2134, 2134, 2134, 2134, 2134, 2134, 2134, 2134, 2134, 2134,
+   2134, 2134, 2134, 2134, 2134, 2134, 2134, 2134, 2134, 2134, 2135, 2136]
 
 #guard Fdg.phiOf (CallsFdg.test acquire release) (CallsFdg.test absAcquire absRelease) 0 == phiTable
 
@@ -5481,7 +5563,7 @@ def rc : RMap :=
     keepL := fun x => !(x == "st" || x == "b" || x == "tk" || x == "sv" || x == "st2" ||
                         x == "w" || x == "more" || x == "cnt" || x == "t" || x == "m" ||
                         x == "wo" || x == "_")
-    φ := fun p => phiTable.getD p 2121 }
+    φ := fun p => phiTable.getD p 2137 }
 
 set_option maxRecDepth 100000 in
 /-- `phiTable` as a trie (model/Trie.lean). Printed by `#eval
@@ -5501,48 +5583,49 @@ def rcT : Tr Nat :=
   (some 1907) .nil .nil) .nil) (.node (some 1494) .nil .nil)) (.node (some 908) (.node (some 1294)
   (.node (some 2093) .nil .nil) .nil) (.node (some 1700) .nil .nil))))) (.node (some 90) (.node
   (some 147) (.node (some 270) (.node (some 484) (.node (some 1000) (.node (some 1769) .nil .nil)
-  .nil) (.node (some 1368) .nil .nil)) (.node (some 729) (.node (some 1183) (.node (some 1979)
-  .nil .nil) .nil) (.node (some 1564) .nil .nil))) (.node (some 385) (.node (some 594) (.node
-  (some 1088) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878)
-  (.node (some 1286) (.node (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node
-  (some 204) (.node (some 337) (.node (some 543) (.node (some 1044) (.node (some 1836) .nil .nil)
-  .nil) (.node (some 1407) .nil .nil)) (.node (some 808) (.node (some 1219) (.node (some 2041)
-  .nil .nil) .nil) (.node (some 1630) .nil .nil))) (.node (some 438) (.node (some 675) (.node
-  (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1528) .nil .nil)) (.node (some 942)
-  (.node (some 1322) (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node
-  (some 34) (.node (some 80) (.node (some 137) (.node (some 261) (.node (some 476) (.node (some
-  993) (.node (some 1764) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node (some 710) (.node
-  (some 1180) (.node (some 1973) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some
-  372) (.node (some 586) (.node (some 1079) (.node (some 1871) .nil .nil) .nil) (.node (some 1431)
-  .nil .nil)) (.node (some 874) (.node (some 1254) (.node (some 2059) .nil .nil) .nil) (.node
-  (some 1665) .nil .nil)))) (.node (some 202) (.node (some 305) (.node (some 539) (.node (some
-  1032) (.node (some 1804) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 776)
-  (.node (some 1218) (.node (some 2009) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node
-  (some 425) (.node (some 643) (.node (some 1135) (.node (some 1920) .nil .nil) .nil) (.node (some
-  1525) .nil .nil)) (.node (some 940) (.node (some 1307) (.node (some 2101) .nil .nil) .nil)
-  (.node (some 1724) .nil .nil))))) (.node (some 101) (.node (some 168) (.node (some 285) (.node
-  (some 495) (.node (some 1009) (.node (some 1778) .nil .nil) .nil) (.node (some 1389) .nil .nil))
-  (.node (some 736) (.node (some 1190) (.node (some 1995) .nil .nil) .nil) (.node (some 1596) .nil
-  .nil))) (.node (some 397) (.node (some 605) (.node (some 1097) (.node (some 1904) .nil .nil)
-  .nil) (.node (some 1462) .nil .nil)) (.node (some 893) (.node (some 1287) (.node (some 2079)
-  .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 235) (.node (some 341) (.node
-  (some 548) (.node (some 1050) (.node (some 1850) .nil .nil) .nil) (.node (some 1413) .nil .nil))
-  (.node (some 811) (.node (some 1234) (.node (some 2048) .nil .nil) .nil) (.node (some 1637) .nil
-  .nil))) (.node (some 442) (.node (some 678) (.node (some 1148) (.node (some 1940) .nil .nil)
-  .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1323) (.node (some 2116)
-  .nil .nil) .nil) (.node (some 1734) .nil .nil))))))) (.node (some 23) (.node (some 33) (.node
-  (some 80) (.node (some 133) (.node (some 253) (.node (some 476) (.node (some 991) (.node (some
-  1754) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node (some 694) (.node (some 1165)
-  (.node (some 1972) .nil .nil) .nil) (.node (some 1551) .nil .nil))) (.node (some 356) (.node
-  (some 586) (.node (some 1063) (.node (some 1861) .nil .nil) .nil) (.node (some 1427) .nil .nil))
-  (.node (some 858) (.node (some 1248) (.node (some 2061) .nil .nil) .nil) (.node (some 1649) .nil
-  .nil)))) (.node (some 194) (.node (some 299) (.node (some 525) (.node (some 1027) (.node (some
-  1789) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 760) (.node (some 1208)
-  (.node (some 2003) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 423) (.node
-  (some 627) (.node (some 1130) (.node (some 1922) .nil .nil) .nil) (.node (some 1510) .nil .nil))
-  (.node (some 924) (.node (some 1304) (.node (some 2097) .nil .nil) .nil) (.node (some 1716) .nil
-  .nil))))) (.node (some 90) (.node (some 152) (.node (some 286) (.node (some 492) (.node (some
-  1000) (.node (some 1774) .nil .nil) .nil) (.node (some 1373) .nil .nil)) (.node (some 729)
+  .nil) (.node (some 1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 729) (.node (some
+  1183) (.node (some 1979) .nil .nil) .nil) (.node (some 1564) .nil .nil))) (.node (some 385)
+  (.node (some 594) (.node (some 1088) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil
+  .nil)) (.node (some 878) (.node (some 1286) (.node (some 2065) .nil .nil) .nil) (.node (some
+  1673) .nil .nil)))) (.node (some 204) (.node (some 337) (.node (some 543) (.node (some 1044)
+  (.node (some 1836) .nil .nil) .nil) (.node (some 1407) .nil .nil)) (.node (some 808) (.node
+  (some 1219) (.node (some 2041) .nil .nil) .nil) (.node (some 1630) .nil .nil))) (.node (some
+  438) (.node (some 675) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1528)
+  .nil .nil)) (.node (some 942) (.node (some 1322) (.node (some 2112) .nil .nil) .nil) (.node
+  (some 1731) .nil .nil)))))) (.node (some 34) (.node (some 80) (.node (some 137) (.node (some
+  261) (.node (some 476) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1361)
+  (.node (some 2131) .nil .nil) .nil)) (.node (some 710) (.node (some 1180) (.node (some 1973)
+  .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 372) (.node (some 586) (.node
+  (some 1079) (.node (some 1871) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 874)
+  (.node (some 1254) (.node (some 2059) .nil .nil) .nil) (.node (some 1665) .nil .nil)))) (.node
+  (some 202) (.node (some 305) (.node (some 539) (.node (some 1032) (.node (some 1804) .nil .nil)
+  .nil) (.node (some 1400) .nil .nil)) (.node (some 776) (.node (some 1218) (.node (some 2009)
+  .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 425) (.node (some 643) (.node
+  (some 1135) (.node (some 1920) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 940)
+  (.node (some 1307) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node
+  (some 101) (.node (some 168) (.node (some 285) (.node (some 495) (.node (some 1009) (.node (some
+  1778) .nil .nil) .nil) (.node (some 1389) .nil .nil)) (.node (some 736) (.node (some 1190)
+  (.node (some 1995) .nil .nil) .nil) (.node (some 1596) .nil .nil))) (.node (some 397) (.node
+  (some 605) (.node (some 1097) (.node (some 1904) .nil .nil) .nil) (.node (some 1462) .nil .nil))
+  (.node (some 893) (.node (some 1287) (.node (some 2079) .nil .nil) .nil) (.node (some 1685) .nil
+  .nil)))) (.node (some 235) (.node (some 341) (.node (some 548) (.node (some 1050) (.node (some
+  1850) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 811) (.node (some 1234)
+  (.node (some 2048) .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node (some 442) (.node
+  (some 678) (.node (some 1148) (.node (some 1940) .nil .nil) .nil) (.node (some 1535) .nil .nil))
+  (.node (some 954) (.node (some 1323) (.node (some 2116) .nil .nil) .nil) (.node (some 1734) .nil
+  .nil))))))) (.node (some 23) (.node (some 33) (.node (some 80) (.node (some 133) (.node (some
+  253) (.node (some 476) (.node (some 991) (.node (some 1754) .nil .nil) .nil) (.node (some 1361)
+  (.node (some 2131) .nil .nil) .nil)) (.node (some 694) (.node (some 1165) (.node (some 1972)
+  .nil .nil) .nil) (.node (some 1551) .nil .nil))) (.node (some 356) (.node (some 586) (.node
+  (some 1063) (.node (some 1861) .nil .nil) .nil) (.node (some 1427) .nil .nil)) (.node (some 858)
+  (.node (some 1248) (.node (some 2061) .nil .nil) .nil) (.node (some 1649) .nil .nil)))) (.node
+  (some 194) (.node (some 299) (.node (some 525) (.node (some 1027) (.node (some 1789) .nil .nil)
+  .nil) (.node (some 1400) .nil .nil)) (.node (some 760) (.node (some 1208) (.node (some 2003)
+  .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 423) (.node (some 627) (.node
+  (some 1130) (.node (some 1922) .nil .nil) .nil) (.node (some 1510) .nil .nil)) (.node (some 924)
+  (.node (some 1304) (.node (some 2097) .nil .nil) .nil) (.node (some 1716) .nil .nil))))) (.node
+  (some 90) (.node (some 152) (.node (some 286) (.node (some 492) (.node (some 1000) (.node (some
+  1774) .nil .nil) .nil) (.node (some 1373) (.node (some 2136) .nil .nil) .nil)) (.node (some 729)
   (.node (some 1190) (.node (some 1990) .nil .nil) .nil) (.node (some 1580) .nil .nil))) (.node
   (some 390) (.node (some 594) (.node (some 1097) (.node (some 1900) .nil .nil) .nil) (.node (some
   1449) .nil .nil)) (.node (some 891) (.node (some 1287) (.node (some 2065) .nil .nil) .nil)
@@ -5553,240 +5636,244 @@ def rcT : Tr Nat :=
   1535) .nil .nil)) (.node (some 954) (.node (some 1322) (.node (some 2112) .nil .nil) .nil)
   (.node (some 1731) .nil .nil)))))) (.node (some 50) (.node (some 84) (.node (some 147) (.node
   (some 261) (.node (some 484) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some
-  1368) .nil .nil)) (.node (some 726) (.node (some 1178) (.node (some 1979) .nil .nil) .nil)
-  (.node (some 1563) .nil .nil))) (.node (some 387) (.node (some 593) (.node (some 1084) (.node
-  (some 1887) .nil .nil) .nil) (.node (some 1445) .nil .nil)) (.node (some 878) (.node (some 1270)
-  (.node (some 2062) .nil .nil) .nil) (.node (some 1669) .nil .nil)))) (.node (some 204) (.node
-  (some 321) (.node (some 539) (.node (some 1032) (.node (some 1820) .nil .nil) .nil) (.node (some
-  1409) .nil .nil)) (.node (some 792) (.node (some 1219) (.node (some 2025) .nil .nil) .nil)
-  (.node (some 1614) .nil .nil))) (.node (some 429) (.node (some 659) (.node (some 1135) (.node
-  (some 1923) .nil .nil) .nil) (.node (some 1523) .nil .nil)) (.node (some 939) (.node (some 1311)
-  (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 117) (.node
-  (some 184) (.node (some 289) (.node (some 495) (.node (some 1022) (.node (some 1787) .nil .nil)
-  .nil) (.node (some 1390) .nil .nil)) (.node (some 736) (.node (some 1200) (.node (some 1999)
-  .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 397) (.node (some 605) (.node
-  (some 1098) (.node (some 1907) .nil .nil) .nil) (.node (some 1478) .nil .nil)) (.node (some 893)
-  (.node (some 1294) (.node (some 2095) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node
-  (some 251) (.node (some 351) (.node (some 560) (.node (some 1060) (.node (some 1854) .nil .nil)
-  .nil) (.node (some 1413) .nil .nil)) (.node (some 826) (.node (some 1237) (.node (some 2052)
-  .nil .nil) .nil) (.node (some 1647) .nil .nil))) (.node (some 458) (.node (some 690) (.node
-  (some 1154) (.node (some 1956) .nil .nil) .nil) (.node (some 1545) .nil .nil)) (.node (some 959)
-  (.node (some 1339) (.node (some 2118) .nil .nil) .nil) (.node (some 1750) .nil .nil))))))))
-  (.node (some 23) (.node (some 21) (.node (some 33) (.node (some 74) (.node (some 137) (.node
-  (some 251) (.node (some 476) (.node (some 983) (.node (some 1754) .nil .nil) .nil) (.node (some
-  1361) .nil .nil)) (.node (some 690) (.node (some 1157) (.node (some 1972) .nil .nil) .nil)
-  (.node (some 1551) .nil .nil))) (.node (some 351) (.node (some 584) (.node (some 1060) (.node
-  (some 1861) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 850) (.node (some 1248)
-  (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node (some 191) (.node
-  (some 299) (.node (some 517) (.node (some 1022) (.node (some 1789) .nil .nil) .nil) (.node (some
-  1399) .nil .nil)) (.node (some 752) (.node (some 1206) (.node (some 2003) .nil .nil) .nil)
-  (.node (some 1605) .nil .nil))) (.node (some 415) (.node (some 619) (.node (some 1122) (.node
-  (some 1913) .nil .nil) .nil) (.node (some 1502) .nil .nil)) (.node (some 916) (.node (some 1296)
-  (.node (some 2095) .nil .nil) .nil) (.node (some 1708) .nil .nil))))) (.node (some 90) (.node
-  (some 147) (.node (some 278) (.node (some 484) (.node (some 1000) (.node (some 1778) .nil .nil)
-  .nil) (.node (some 1368) .nil .nil)) (.node (some 729) (.node (some 1190) (.node (some 1982)
-  .nil .nil) .nil) (.node (some 1572) .nil .nil))) (.node (some 387) (.node (some 594) (.node
-  (some 1089) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 883)
-  (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1675) .nil .nil)))) (.node
-  (some 211) (.node (some 341) (.node (some 548) (.node (some 1050) (.node (some 1844) .nil .nil)
-  .nil) (.node (some 1409) .nil .nil)) (.node (some 806) (.node (some 1227) (.node (some 2048)
-  .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node (some 438) (.node (some 673) (.node
-  (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 950)
+  1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 726) (.node (some 1178) (.node (some
+  1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 387) (.node (some 593)
+  (.node (some 1084) (.node (some 1887) .nil .nil) .nil) (.node (some 1445) .nil .nil)) (.node
+  (some 878) (.node (some 1270) (.node (some 2062) .nil .nil) .nil) (.node (some 1669) .nil
+  .nil)))) (.node (some 204) (.node (some 321) (.node (some 539) (.node (some 1032) (.node (some
+  1820) .nil .nil) .nil) (.node (some 1409) .nil .nil)) (.node (some 792) (.node (some 1219)
+  (.node (some 2025) .nil .nil) .nil) (.node (some 1614) .nil .nil))) (.node (some 429) (.node
+  (some 659) (.node (some 1135) (.node (some 1923) .nil .nil) .nil) (.node (some 1523) .nil .nil))
+  (.node (some 939) (.node (some 1311) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil
+  .nil))))) (.node (some 117) (.node (some 184) (.node (some 289) (.node (some 495) (.node (some
+  1022) (.node (some 1787) .nil .nil) .nil) (.node (some 1390) .nil .nil)) (.node (some 736)
+  (.node (some 1200) (.node (some 1999) .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node
+  (some 397) (.node (some 605) (.node (some 1098) (.node (some 1907) .nil .nil) .nil) (.node (some
+  1478) .nil .nil)) (.node (some 893) (.node (some 1294) (.node (some 2095) .nil .nil) .nil)
+  (.node (some 1685) .nil .nil)))) (.node (some 251) (.node (some 351) (.node (some 560) (.node
+  (some 1060) (.node (some 1854) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 826)
+  (.node (some 1237) (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil .nil))) (.node
+  (some 458) (.node (some 690) (.node (some 1154) (.node (some 1956) .nil .nil) .nil) (.node (some
+  1545) .nil .nil)) (.node (some 959) (.node (some 1339) (.node (some 2118) .nil .nil) .nil)
+  (.node (some 1750) .nil .nil)))))))) (.node (some 23) (.node (some 21) (.node (some 33) (.node
+  (some 74) (.node (some 137) (.node (some 251) (.node (some 476) (.node (some 983) (.node (some
+  1754) .nil .nil) .nil) (.node (some 1361) (.node (some 2125) .nil .nil) .nil)) (.node (some 690)
+  (.node (some 1157) (.node (some 1972) .nil .nil) .nil) (.node (some 1551) .nil .nil))) (.node
+  (some 351) (.node (some 584) (.node (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some
+  1431) .nil .nil)) (.node (some 850) (.node (some 1248) (.node (some 2052) .nil .nil) .nil)
+  (.node (some 1647) .nil .nil)))) (.node (some 191) (.node (some 299) (.node (some 517) (.node
+  (some 1022) (.node (some 1789) .nil .nil) .nil) (.node (some 1399) .nil .nil)) (.node (some 752)
+  (.node (some 1206) (.node (some 2003) .nil .nil) .nil) (.node (some 1605) .nil .nil))) (.node
+  (some 415) (.node (some 619) (.node (some 1122) (.node (some 1913) .nil .nil) .nil) (.node (some
+  1502) .nil .nil)) (.node (some 916) (.node (some 1296) (.node (some 2095) .nil .nil) .nil)
+  (.node (some 1708) .nil .nil))))) (.node (some 90) (.node (some 147) (.node (some 278) (.node
+  (some 484) (.node (some 1000) (.node (some 1778) .nil .nil) .nil) (.node (some 1368) (.node
+  (some 2134) .nil .nil) .nil)) (.node (some 729) (.node (some 1190) (.node (some 1982) .nil .nil)
+  .nil) (.node (some 1572) .nil .nil))) (.node (some 387) (.node (some 594) (.node (some 1089)
+  (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 883) (.node
+  (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1675) .nil .nil)))) (.node (some
+  211) (.node (some 341) (.node (some 548) (.node (some 1050) (.node (some 1844) .nil .nil) .nil)
+  (.node (some 1409) .nil .nil)) (.node (some 806) (.node (some 1227) (.node (some 2048) .nil
+  .nil) .nil) (.node (some 1637) .nil .nil))) (.node (some 438) (.node (some 673) (.node (some
+  1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 950)
   (.node (some 1322) (.node (some 2108) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node
   (some 42) (.node (some 80) (.node (some 143) (.node (some 261) (.node (some 483) (.node (some
-  993) (.node (some 1764) .nil .nil) .nil) (.node (some 1364) .nil .nil)) (.node (some 718) (.node
-  (some 1176) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some
-  380) (.node (some 586) (.node (some 1088) (.node (some 1879) .nil .nil) .nil) (.node (some 1437)
-  .nil .nil)) (.node (some 878) (.node (some 1262) (.node (some 2061) .nil .nil) .nil) (.node
-  (some 1673) .nil .nil)))) (.node (some 204) (.node (some 313) (.node (some 535) (.node (some
-  1032) (.node (some 1812) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 784)
-  (.node (some 1219) (.node (some 2017) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node
-  (some 429) (.node (some 651) (.node (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some
-  1521) .nil .nil)) (.node (some 938) (.node (some 1309) (.node (some 2101) .nil .nil) .nil)
-  (.node (some 1724) .nil .nil))))) (.node (some 109) (.node (some 176) (.node (some 289) (.node
-  (some 495) (.node (some 1017) (.node (some 1779) .nil .nil) .nil) (.node (some 1394) .nil .nil))
-  (.node (some 736) (.node (some 1192) (.node (some 1997) .nil .nil) .nil) (.node (some 1602) .nil
-  .nil))) (.node (some 397) (.node (some 605) (.node (some 1097) (.node (some 1907) .nil .nil)
-  .nil) (.node (some 1470) .nil .nil)) (.node (some 893) (.node (some 1294) (.node (some 2087)
-  .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 243) (.node (some 347) (.node
-  (some 552) (.node (some 1054) (.node (some 1850) .nil .nil) .nil) (.node (some 1413) .nil .nil))
-  (.node (some 818) (.node (some 1237) (.node (some 2051) .nil .nil) .nil) (.node (some 1640) .nil
-  .nil))) (.node (some 450) (.node (some 685) (.node (some 1154) (.node (some 1948) .nil .nil)
-  .nil) (.node (some 1537) .nil .nil)) (.node (some 954) (.node (some 1331) (.node (some 2118)
-  .nil .nil) .nil) (.node (some 1742) .nil .nil))))))) (.node (some 25) (.node (some 33) (.node
-  (some 76) (.node (some 137) (.node (some 261) (.node (some 476) (.node (some 993) (.node (some
-  1760) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node (some 702) (.node (some 1173)
-  (.node (some 1972) .nil .nil) .nil) (.node (some 1555) .nil .nil))) (.node (some 364) (.node
-  (some 586) (.node (some 1071) (.node (some 1863) .nil .nil) .nil) (.node (some 1431) .nil .nil))
-  (.node (some 866) (.node (some 1248) (.node (some 2057) .nil .nil) .nil) (.node (some 1657) .nil
-  .nil)))) (.node (some 194) (.node (some 299) (.node (some 533) (.node (some 1032) (.node (some
-  1796) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 768) (.node (some 1210)
-  (.node (some 2003) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 429) (.node
-  (some 635) (.node (some 1135) (.node (some 1918) .nil .nil) .nil) (.node (some 1518) .nil .nil))
-  (.node (some 932) (.node (some 1311) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil
-  .nil))))) (.node (some 93) (.node (some 160) (.node (some 284) (.node (some 495) (.node (some
-  1001) (.node (some 1776) .nil .nil) .nil) (.node (some 1381) .nil .nil)) (.node (some 735)
-  (.node (some 1190) (.node (some 1999) .nil .nil) .nil) (.node (some 1588) .nil .nil))) (.node
-  (some 397) (.node (some 602) (.node (some 1097) (.node (some 1900) .nil .nil) .nil) (.node (some
-  1454) .nil .nil)) (.node (some 893) (.node (some 1287) (.node (some 2071) .nil .nil) .nil)
-  (.node (some 1685) .nil .nil)))) (.node (some 227) (.node (some 341) (.node (some 548) (.node
-  (some 1050) (.node (some 1846) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 811)
-  (.node (some 1233) (.node (some 2046) .nil .nil) .nil) (.node (some 1635) .nil .nil))) (.node
-  (some 438) (.node (some 678) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some
-  1535) .nil .nil)) (.node (some 954) (.node (some 1322) (.node (some 2112) .nil .nil) .nil)
-  (.node (some 1731) .nil .nil)))))) (.node (some 58) (.node (some 90) (.node (some 147) (.node
-  (some 262) (.node (some 484) (.node (some 1000) (.node (some 1764) .nil .nil) .nil) (.node (some
-  1368) .nil .nil)) (.node (some 729) (.node (some 1180) (.node (some 1979) .nil .nil) .nil)
-  (.node (some 1563) .nil .nil))) (.node (some 383) (.node (some 594) (.node (some 1086) (.node
-  (some 1895) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1278)
-  (.node (some 2065) .nil .nil) .nil) (.node (some 1671) .nil .nil)))) (.node (some 204) (.node
-  (some 329) (.node (some 539) (.node (some 1036) (.node (some 1828) .nil .nil) .nil) (.node (some
-  1405) .nil .nil)) (.node (some 800) (.node (some 1219) (.node (some 2033) .nil .nil) .nil)
-  (.node (some 1622) .nil .nil))) (.node (some 433) (.node (some 667) (.node (some 1139) (.node
-  (some 1931) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 942) (.node (some 1314)
-  (.node (some 2106) .nil .nil) .nil) (.node (some 1725) .nil .nil))))) (.node (some 125) (.node
-  (some 192) (.node (some 296) (.node (some 501) (.node (some 1018) (.node (some 1789) .nil .nil)
-  .nil) (.node (some 1394) .nil .nil)) (.node (some 736) (.node (some 1208) (.node (some 2000)
-  .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 399) (.node (some 605) (.node
-  (some 1106) (.node (some 1907) .nil .nil) .nil) (.node (some 1486) .nil .nil)) (.node (some 900)
-  (.node (some 1294) (.node (some 2091) .nil .nil) .nil) (.node (some 1692) .nil .nil)))) (.node
-  (some 247) (.node (some 351) (.node (some 568) (.node (some 1060) (.node (some 1861) .nil .nil)
-  .nil) (.node (some 1419) .nil .nil)) (.node (some 834) (.node (some 1245) (.node (some 2052)
-  .nil .nil) .nil) (.node (some 1647) .nil .nil))) (.node (some 466) (.node (some 690) (.node
-  (some 1154) (.node (some 1964) .nil .nil) .nil) (.node (some 1551) .nil .nil)) (.node (some 967)
-  (.node (some 1347) (.node (some 2118) .nil .nil) .nil) (.node (some 1754) .nil .nil)))))))))
-  (.node (some 11) (.node (some 19) (.node (some 19) (.node (some 33) (.node (some 70) (.node
-  (some 137) (.node (some 251) (.node (some 476) (.node (some 979) (.node (some 1752) .nil .nil)
-  .nil) (.node (some 1359) .nil .nil)) (.node (some 690) (.node (some 1154) (.node (some 1972)
-  .nil .nil) .nil) (.node (some 1548) .nil .nil))) (.node (some 351) (.node (some 580) (.node
-  (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 846)
-  (.node (some 1248) (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node
-  (some 190) (.node (some 299) (.node (some 513) (.node (some 1022) (.node (some 1789) .nil .nil)
-  .nil) (.node (some 1395) .nil .nil)) (.node (some 748) (.node (some 1204) (.node (some 2003)
-  .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 411) (.node (some 615) (.node
-  (some 1118) (.node (some 1909) .nil .nil) .nil) (.node (some 1498) .nil .nil)) (.node (some 912)
-  (.node (some 1294) (.node (some 2095) .nil .nil) .nil) (.node (some 1704) .nil .nil))))) (.node
-  (some 90) (.node (some 147) (.node (some 274) (.node (some 484) (.node (some 1000) (.node (some
-  1773) .nil .nil) .nil) (.node (some 1368) .nil .nil)) (.node (some 729) (.node (some 1187)
-  (.node (some 1979) .nil .nil) .nil) (.node (some 1568) .nil .nil))) (.node (some 387) (.node
-  (some 594) (.node (some 1088) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil))
-  (.node (some 879) (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1673) .nil
-  .nil)))) (.node (some 207) (.node (some 341) (.node (some 547) (.node (some 1048) (.node (some
-  1840) .nil .nil) .nil) (.node (some 1409) .nil .nil)) (.node (some 811) (.node (some 1223)
-  (.node (some 2045) .nil .nil) .nil) (.node (some 1634) .nil .nil))) (.node (some 438) (.node
-  (some 678) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1532) .nil .nil))
-  (.node (some 946) (.node (some 1322) (.node (some 2108) .nil .nil) .nil) (.node (some 1731) .nil
-  .nil)))))) (.node (some 38) (.node (some 80) (.node (some 139) (.node (some 261) (.node (some
-  479) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node
-  (some 714) (.node (some 1175) (.node (some 1977) .nil .nil) .nil) (.node (some 1563) .nil
-  .nil))) (.node (some 376) (.node (some 586) (.node (some 1083) (.node (some 1875) .nil .nil)
-  .nil) (.node (some 1433) .nil .nil)) (.node (some 878) (.node (some 1258) (.node (some 2061)
-  .nil .nil) .nil) (.node (some 1669) .nil .nil)))) (.node (some 204) (.node (some 309) (.node
-  (some 535) (.node (some 1032) (.node (some 1808) .nil .nil) .nil) (.node (some 1400) .nil .nil))
-  (.node (some 780) (.node (some 1219) (.node (some 2013) .nil .nil) .nil) (.node (some 1609) .nil
-  .nil))) (.node (some 426) (.node (some 647) (.node (some 1135) (.node (some 1922) .nil .nil)
-  .nil) (.node (some 1520) .nil .nil)) (.node (some 942) (.node (some 1307) (.node (some 2101)
-  .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 105) (.node (some 172) (.node
-  (some 287) (.node (some 495) (.node (some 1013) (.node (some 1778) .nil .nil) .nil) (.node (some
-  1394) .nil .nil)) (.node (some 736) (.node (some 1190) (.node (some 1995) .nil .nil) .nil)
-  (.node (some 1600) .nil .nil))) (.node (some 397) (.node (some 605) (.node (some 1097) (.node
-  (some 1907) .nil .nil) .nil) (.node (some 1466) .nil .nil)) (.node (some 893) (.node (some 1291)
-  (.node (some 2083) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 239) (.node
-  (some 343) (.node (some 548) (.node (some 1050) (.node (some 1850) .nil .nil) .nil) (.node (some
-  1413) .nil .nil)) (.node (some 814) (.node (some 1237) (.node (some 2048) .nil .nil) .nil)
-  (.node (some 1637) .nil .nil))) (.node (some 446) (.node (some 681) (.node (some 1152) (.node
-  (some 1944) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1327)
-  (.node (some 2118) .nil .nil) .nil) (.node (some 1738) .nil .nil))))))) (.node (some 23) (.node
-  (some 33) (.node (some 76) (.node (some 135) (.node (some 257) (.node (some 476) (.node (some
-  993) (.node (some 1756) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node (some 698) (.node
-  (some 1169) (.node (some 1972) .nil .nil) .nil) (.node (some 1551) .nil .nil))) (.node (some
-  360) (.node (some 586) (.node (some 1067) (.node (some 1861) .nil .nil) .nil) (.node (some 1429)
-  .nil .nil)) (.node (some 862) (.node (some 1248) (.node (some 2061) .nil .nil) .nil) (.node
-  (some 1653) .nil .nil)))) (.node (some 194) (.node (some 299) (.node (some 529) (.node (some
-  1031) (.node (some 1792) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 764)
-  (.node (some 1208) (.node (some 2003) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node
-  (some 427) (.node (some 631) (.node (some 1134) (.node (some 1922) .nil .nil) .nil) (.node (some
-  1514) .nil .nil)) (.node (some 928) (.node (some 1308) (.node (some 2101) .nil .nil) .nil)
-  (.node (some 1720) .nil .nil))))) (.node (some 90) (.node (some 156) (.node (some 289) (.node
-  (some 495) (.node (some 1000) (.node (some 1774) .nil .nil) .nil) (.node (some 1377) .nil .nil))
-  (.node (some 731) (.node (some 1190) (.node (some 1994) .nil .nil) .nil) (.node (some 1584) .nil
-  .nil))) (.node (some 394) (.node (some 598) (.node (some 1097) (.node (some 1900) .nil .nil)
-  .nil) (.node (some 1450) .nil .nil)) (.node (some 893) (.node (some 1287) (.node (some 2067)
-  .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 223) (.node (some 339) (.node
-  (some 548) (.node (some 1047) (.node (some 1846) .nil .nil) .nil) (.node (some 1413) .nil .nil))
-  (.node (some 809) (.node (some 1237) (.node (some 2044) .nil .nil) .nil) (.node (some 1633) .nil
-  .nil))) (.node (some 438) (.node (some 676) (.node (some 1143) (.node (some 1933) .nil .nil)
-  .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1322) (.node (some 2112)
-  .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 54) (.node (some 88) (.node
-  (some 147) (.node (some 261) (.node (some 484) (.node (some 996) (.node (some 1764) .nil .nil)
-  .nil) (.node (some 1368) .nil .nil)) (.node (some 729) (.node (some 1180) (.node (some 1979)
-  .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 382) (.node (some 594) (.node
-  (some 1084) (.node (some 1891) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878)
-  (.node (some 1274) (.node (some 2065) .nil .nil) .nil) (.node (some 1669) .nil .nil)))) (.node
-  (some 204) (.node (some 325) (.node (some 539) (.node (some 1032) (.node (some 1824) .nil .nil)
-  .nil) (.node (some 1409) .nil .nil)) (.node (some 796) (.node (some 1219) (.node (some 2029)
-  .nil .nil) .nil) (.node (some 1618) .nil .nil))) (.node (some 429) (.node (some 663) (.node
-  (some 1135) (.node (some 1927) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 942)
-  (.node (some 1311) (.node (some 2102) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node
-  (some 121) (.node (some 188) (.node (some 292) (.node (some 497) (.node (some 1018) (.node (some
-  1789) .nil .nil) .nil) (.node (some 1392) .nil .nil)) (.node (some 736) (.node (some 1204)
-  (.node (some 1999) .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 397) (.node
-  (some 605) (.node (some 1102) (.node (some 1907) .nil .nil) .nil) (.node (some 1482) .nil .nil))
-  (.node (some 896) (.node (some 1294) (.node (some 2095) .nil .nil) .nil) (.node (some 1688) .nil
-  .nil)))) (.node (some 251) (.node (some 351) (.node (some 564) (.node (some 1060) (.node (some
-  1858) .nil .nil) .nil) (.node (some 1415) .nil .nil)) (.node (some 830) (.node (some 1241)
-  (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil .nil))) (.node (some 462) (.node
-  (some 690) (.node (some 1154) (.node (some 1960) .nil .nil) .nil) (.node (some 1549) .nil .nil))
-  (.node (some 963) (.node (some 1343) (.node (some 2118) .nil .nil) .nil) (.node (some 1754) .nil
-  .nil)))))))) (.node (some 23) (.node (some 23) (.node (some 33) (.node (some 78) (.node (some
-  133) (.node (some 251) (.node (some 476) (.node (some 987) (.node (some 1754) .nil .nil) .nil)
-  (.node (some 1361) .nil .nil)) (.node (some 690) (.node (some 1161) (.node (some 1972) .nil
-  .nil) .nil) (.node (some 1551) .nil .nil))) (.node (some 352) (.node (some 586) (.node (some
-  1060) (.node (some 1861) .nil .nil) .nil) (.node (some 1427) .nil .nil)) (.node (some 854)
-  (.node (some 1248) (.node (some 2056) .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node
-  (some 194) (.node (some 299) (.node (some 521) (.node (some 1023) (.node (some 1789) .nil .nil)
-  .nil) (.node (some 1400) .nil .nil)) (.node (some 756) (.node (some 1208) (.node (some 2003)
-  .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 419) (.node (some 623) (.node
-  (some 1126) (.node (some 1917) .nil .nil) .nil) (.node (some 1506) .nil .nil)) (.node (some 920)
-  (.node (some 1300) (.node (some 2095) .nil .nil) .nil) (.node (some 1712) .nil .nil))))) (.node
-  (some 90) (.node (some 148) (.node (some 282) (.node (some 488) (.node (some 1000) (.node (some
-  1778) .nil .nil) .nil) (.node (some 1369) .nil .nil)) (.node (some 729) (.node (some 1190)
-  (.node (some 1986) .nil .nil) .nil) (.node (some 1576) .nil .nil))) (.node (some 387) (.node
-  (some 594) (.node (some 1093) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil))
-  (.node (some 887) (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1679) .nil
-  .nil)))) (.node (some 215) (.node (some 337) (.node (some 548) (.node (some 1046) (.node (some
-  1848) .nil .nil) .nil) (.node (some 1409) .nil .nil)) (.node (some 807) (.node (some 1231)
-  (.node (some 2043) .nil .nil) .nil) (.node (some 1632) .nil .nil))) (.node (some 438) (.node
-  (some 674) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil))
-  (.node (some 954) (.node (some 1322) (.node (some 2109) .nil .nil) .nil) (.node (some 1731) .nil
-  .nil)))))) (.node (some 46) (.node (some 80) (.node (some 147) (.node (some 261) (.node (some
-  484) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) .nil .nil)) (.node
-  (some 722) (.node (some 1176) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil
-  .nil))) (.node (some 384) (.node (some 589) (.node (some 1088) (.node (some 1883) .nil .nil)
-  .nil) (.node (some 1441) .nil .nil)) (.node (some 878) (.node (some 1266) (.node (some 2061)
-  .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 204) (.node (some 317) (.node
-  (some 536) (.node (some 1032) (.node (some 1816) .nil .nil) .nil) (.node (some 1404) .nil .nil))
-  (.node (some 788) (.node (some 1219) (.node (some 2021) .nil .nil) .nil) (.node (some 1610) .nil
-  .nil))) (.node (some 429) (.node (some 655) (.node (some 1135) (.node (some 1922) .nil .nil)
-  .nil) (.node (some 1521) .nil .nil)) (.node (some 938) (.node (some 1311) (.node (some 2101)
-  .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 113) (.node (some 180) (.node
-  (some 289) (.node (some 495) (.node (some 1022) (.node (some 1783) .nil .nil) .nil) (.node (some
-  1390) .nil .nil)) (.node (some 736) (.node (some 1196) (.node (some 1999) .nil .nil) .nil)
+  993) (.node (some 1764) .nil .nil) .nil) (.node (some 1364) (.node (some 2131) .nil .nil) .nil))
+  (.node (some 718) (.node (some 1176) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil
+  .nil))) (.node (some 380) (.node (some 586) (.node (some 1088) (.node (some 1879) .nil .nil)
+  .nil) (.node (some 1437) .nil .nil)) (.node (some 878) (.node (some 1262) (.node (some 2061)
+  .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 204) (.node (some 313) (.node
+  (some 535) (.node (some 1032) (.node (some 1812) .nil .nil) .nil) (.node (some 1400) .nil .nil))
+  (.node (some 784) (.node (some 1219) (.node (some 2017) .nil .nil) .nil) (.node (some 1609) .nil
+  .nil))) (.node (some 429) (.node (some 651) (.node (some 1135) (.node (some 1922) .nil .nil)
+  .nil) (.node (some 1521) .nil .nil)) (.node (some 938) (.node (some 1309) (.node (some 2101)
+  .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 109) (.node (some 176) (.node
+  (some 289) (.node (some 495) (.node (some 1017) (.node (some 1779) .nil .nil) .nil) (.node (some
+  1394) .nil .nil)) (.node (some 736) (.node (some 1192) (.node (some 1997) .nil .nil) .nil)
   (.node (some 1602) .nil .nil))) (.node (some 397) (.node (some 605) (.node (some 1097) (.node
-  (some 1907) .nil .nil) .nil) (.node (some 1474) .nil .nil)) (.node (some 893) (.node (some 1294)
-  (.node (some 2091) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 247) (.node
-  (some 351) (.node (some 556) (.node (some 1058) (.node (some 1850) .nil .nil) .nil) (.node (some
-  1413) .nil .nil)) (.node (some 822) (.node (some 1237) (.node (some 2052) .nil .nil) .nil)
-  (.node (some 1644) .nil .nil))) (.node (some 454) (.node (some 689) (.node (some 1154) (.node
-  (some 1952) .nil .nil) .nil) (.node (some 1541) .nil .nil)) (.node (some 955) (.node (some 1335)
-  (.node (some 2118) .nil .nil) .nil) (.node (some 1746) .nil .nil))))))) (.node (some 29) (.node
-  (some 33) (.node (some 77) (.node (some 137) (.node (some 261) (.node (some 476) (.node (some
-  993) (.node (some 1764) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node (some 706) (.node
-  (some 1177) (.node (some 1972) .nil .nil) .nil) (.node (some 1559) .nil .nil))) (.node (some
-  368) (.node (some 586) (.node (some 1075) (.node (some 1867) .nil .nil) .nil) (.node (some 1431)
-  .nil .nil)) (.node (some 870) (.node (some 1250) (.node (some 2057) .nil .nil) .nil) (.node
-  (some 1661) .nil .nil)))) (.node (some 198) (.node (some 301) (.node (some 537) (.node (some
-  1032) (.node (some 1800) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 772)
+  (some 1907) .nil .nil) .nil) (.node (some 1470) .nil .nil)) (.node (some 893) (.node (some 1294)
+  (.node (some 2087) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 243) (.node
+  (some 347) (.node (some 552) (.node (some 1054) (.node (some 1850) .nil .nil) .nil) (.node (some
+  1413) .nil .nil)) (.node (some 818) (.node (some 1237) (.node (some 2051) .nil .nil) .nil)
+  (.node (some 1640) .nil .nil))) (.node (some 450) (.node (some 685) (.node (some 1154) (.node
+  (some 1948) .nil .nil) .nil) (.node (some 1537) .nil .nil)) (.node (some 954) (.node (some 1331)
+  (.node (some 2118) .nil .nil) .nil) (.node (some 1742) .nil .nil))))))) (.node (some 25) (.node
+  (some 33) (.node (some 76) (.node (some 137) (.node (some 261) (.node (some 476) (.node (some
+  993) (.node (some 1760) .nil .nil) .nil) (.node (some 1361) (.node (some 2127) .nil .nil) .nil))
+  (.node (some 702) (.node (some 1173) (.node (some 1972) .nil .nil) .nil) (.node (some 1555) .nil
+  .nil))) (.node (some 364) (.node (some 586) (.node (some 1071) (.node (some 1863) .nil .nil)
+  .nil) (.node (some 1431) .nil .nil)) (.node (some 866) (.node (some 1248) (.node (some 2057)
+  .nil .nil) .nil) (.node (some 1657) .nil .nil)))) (.node (some 194) (.node (some 299) (.node
+  (some 533) (.node (some 1032) (.node (some 1796) .nil .nil) .nil) (.node (some 1400) .nil .nil))
+  (.node (some 768) (.node (some 1210) (.node (some 2003) .nil .nil) .nil) (.node (some 1609) .nil
+  .nil))) (.node (some 429) (.node (some 635) (.node (some 1135) (.node (some 1918) .nil .nil)
+  .nil) (.node (some 1518) .nil .nil)) (.node (some 932) (.node (some 1311) (.node (some 2101)
+  .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 93) (.node (some 160) (.node
+  (some 284) (.node (some 495) (.node (some 1001) (.node (some 1776) .nil .nil) .nil) (.node (some
+  1381) .nil .nil)) (.node (some 735) (.node (some 1190) (.node (some 1999) .nil .nil) .nil)
+  (.node (some 1588) .nil .nil))) (.node (some 397) (.node (some 602) (.node (some 1097) (.node
+  (some 1900) .nil .nil) .nil) (.node (some 1454) .nil .nil)) (.node (some 893) (.node (some 1287)
+  (.node (some 2071) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 227) (.node
+  (some 341) (.node (some 548) (.node (some 1050) (.node (some 1846) .nil .nil) .nil) (.node (some
+  1413) .nil .nil)) (.node (some 811) (.node (some 1233) (.node (some 2046) .nil .nil) .nil)
+  (.node (some 1635) .nil .nil))) (.node (some 438) (.node (some 678) (.node (some 1143) (.node
+  (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1322)
+  (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 58) (.node
+  (some 90) (.node (some 147) (.node (some 262) (.node (some 484) (.node (some 1000) (.node (some
+  1764) .nil .nil) .nil) (.node (some 1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 729)
+  (.node (some 1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node
+  (some 383) (.node (some 594) (.node (some 1086) (.node (some 1895) .nil .nil) .nil) (.node (some
+  1449) .nil .nil)) (.node (some 878) (.node (some 1278) (.node (some 2065) .nil .nil) .nil)
+  (.node (some 1671) .nil .nil)))) (.node (some 204) (.node (some 329) (.node (some 539) (.node
+  (some 1036) (.node (some 1828) .nil .nil) .nil) (.node (some 1405) .nil .nil)) (.node (some 800)
+  (.node (some 1219) (.node (some 2033) .nil .nil) .nil) (.node (some 1622) .nil .nil))) (.node
+  (some 433) (.node (some 667) (.node (some 1139) (.node (some 1931) .nil .nil) .nil) (.node (some
+  1525) .nil .nil)) (.node (some 942) (.node (some 1314) (.node (some 2106) .nil .nil) .nil)
+  (.node (some 1725) .nil .nil))))) (.node (some 125) (.node (some 192) (.node (some 296) (.node
+  (some 501) (.node (some 1018) (.node (some 1789) .nil .nil) .nil) (.node (some 1394) .nil .nil))
+  (.node (some 736) (.node (some 1208) (.node (some 2000) .nil .nil) .nil) (.node (some 1602) .nil
+  .nil))) (.node (some 399) (.node (some 605) (.node (some 1106) (.node (some 1907) .nil .nil)
+  .nil) (.node (some 1486) .nil .nil)) (.node (some 900) (.node (some 1294) (.node (some 2091)
+  .nil .nil) .nil) (.node (some 1692) .nil .nil)))) (.node (some 247) (.node (some 351) (.node
+  (some 568) (.node (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some 1419) .nil .nil))
+  (.node (some 834) (.node (some 1245) (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil
+  .nil))) (.node (some 466) (.node (some 690) (.node (some 1154) (.node (some 1964) .nil .nil)
+  .nil) (.node (some 1551) .nil .nil)) (.node (some 967) (.node (some 1347) (.node (some 2118)
+  .nil .nil) .nil) (.node (some 1754) .nil .nil))))))))) (.node (some 11) (.node (some 19) (.node
+  (some 19) (.node (some 33) (.node (some 70) (.node (some 137) (.node (some 251) (.node (some
+  476) (.node (some 979) (.node (some 1752) .nil .nil) .nil) (.node (some 1359) (.node (some 2121)
+  .nil .nil) .nil)) (.node (some 690) (.node (some 1154) (.node (some 1972) .nil .nil) .nil)
+  (.node (some 1548) .nil .nil))) (.node (some 351) (.node (some 580) (.node (some 1060) (.node
+  (some 1861) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 846) (.node (some 1248)
+  (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node (some 190) (.node
+  (some 299) (.node (some 513) (.node (some 1022) (.node (some 1789) .nil .nil) .nil) (.node (some
+  1395) .nil .nil)) (.node (some 748) (.node (some 1204) (.node (some 2003) .nil .nil) .nil)
+  (.node (some 1602) .nil .nil))) (.node (some 411) (.node (some 615) (.node (some 1118) (.node
+  (some 1909) .nil .nil) .nil) (.node (some 1498) .nil .nil)) (.node (some 912) (.node (some 1294)
+  (.node (some 2095) .nil .nil) .nil) (.node (some 1704) .nil .nil))))) (.node (some 90) (.node
+  (some 147) (.node (some 274) (.node (some 484) (.node (some 1000) (.node (some 1773) .nil .nil)
+  .nil) (.node (some 1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 729) (.node (some
+  1187) (.node (some 1979) .nil .nil) .nil) (.node (some 1568) .nil .nil))) (.node (some 387)
+  (.node (some 594) (.node (some 1088) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil
+  .nil)) (.node (some 879) (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some
+  1673) .nil .nil)))) (.node (some 207) (.node (some 341) (.node (some 547) (.node (some 1048)
+  (.node (some 1840) .nil .nil) .nil) (.node (some 1409) .nil .nil)) (.node (some 811) (.node
+  (some 1223) (.node (some 2045) .nil .nil) .nil) (.node (some 1634) .nil .nil))) (.node (some
+  438) (.node (some 678) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1532)
+  .nil .nil)) (.node (some 946) (.node (some 1322) (.node (some 2108) .nil .nil) .nil) (.node
+  (some 1731) .nil .nil)))))) (.node (some 38) (.node (some 80) (.node (some 139) (.node (some
+  261) (.node (some 479) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1361)
+  (.node (some 2131) .nil .nil) .nil)) (.node (some 714) (.node (some 1175) (.node (some 1977)
+  .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 376) (.node (some 586) (.node
+  (some 1083) (.node (some 1875) .nil .nil) .nil) (.node (some 1433) .nil .nil)) (.node (some 878)
+  (.node (some 1258) (.node (some 2061) .nil .nil) .nil) (.node (some 1669) .nil .nil)))) (.node
+  (some 204) (.node (some 309) (.node (some 535) (.node (some 1032) (.node (some 1808) .nil .nil)
+  .nil) (.node (some 1400) .nil .nil)) (.node (some 780) (.node (some 1219) (.node (some 2013)
+  .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 426) (.node (some 647) (.node
+  (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some 1520) .nil .nil)) (.node (some 942)
+  (.node (some 1307) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node
+  (some 105) (.node (some 172) (.node (some 287) (.node (some 495) (.node (some 1013) (.node (some
+  1778) .nil .nil) .nil) (.node (some 1394) .nil .nil)) (.node (some 736) (.node (some 1190)
+  (.node (some 1995) .nil .nil) .nil) (.node (some 1600) .nil .nil))) (.node (some 397) (.node
+  (some 605) (.node (some 1097) (.node (some 1907) .nil .nil) .nil) (.node (some 1466) .nil .nil))
+  (.node (some 893) (.node (some 1291) (.node (some 2083) .nil .nil) .nil) (.node (some 1685) .nil
+  .nil)))) (.node (some 239) (.node (some 343) (.node (some 548) (.node (some 1050) (.node (some
+  1850) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 814) (.node (some 1237)
+  (.node (some 2048) .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node (some 446) (.node
+  (some 681) (.node (some 1152) (.node (some 1944) .nil .nil) .nil) (.node (some 1535) .nil .nil))
+  (.node (some 954) (.node (some 1327) (.node (some 2118) .nil .nil) .nil) (.node (some 1738) .nil
+  .nil))))))) (.node (some 23) (.node (some 33) (.node (some 76) (.node (some 135) (.node (some
+  257) (.node (some 476) (.node (some 993) (.node (some 1756) .nil .nil) .nil) (.node (some 1361)
+  (.node (some 2127) .nil .nil) .nil)) (.node (some 698) (.node (some 1169) (.node (some 1972)
+  .nil .nil) .nil) (.node (some 1551) .nil .nil))) (.node (some 360) (.node (some 586) (.node
+  (some 1067) (.node (some 1861) .nil .nil) .nil) (.node (some 1429) .nil .nil)) (.node (some 862)
+  (.node (some 1248) (.node (some 2061) .nil .nil) .nil) (.node (some 1653) .nil .nil)))) (.node
+  (some 194) (.node (some 299) (.node (some 529) (.node (some 1031) (.node (some 1792) .nil .nil)
+  .nil) (.node (some 1400) .nil .nil)) (.node (some 764) (.node (some 1208) (.node (some 2003)
+  .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 427) (.node (some 631) (.node
+  (some 1134) (.node (some 1922) .nil .nil) .nil) (.node (some 1514) .nil .nil)) (.node (some 928)
+  (.node (some 1308) (.node (some 2101) .nil .nil) .nil) (.node (some 1720) .nil .nil))))) (.node
+  (some 90) (.node (some 156) (.node (some 289) (.node (some 495) (.node (some 1000) (.node (some
+  1774) .nil .nil) .nil) (.node (some 1377) .nil .nil)) (.node (some 731) (.node (some 1190)
+  (.node (some 1994) .nil .nil) .nil) (.node (some 1584) .nil .nil))) (.node (some 394) (.node
+  (some 598) (.node (some 1097) (.node (some 1900) .nil .nil) .nil) (.node (some 1450) .nil .nil))
+  (.node (some 893) (.node (some 1287) (.node (some 2067) .nil .nil) .nil) (.node (some 1685) .nil
+  .nil)))) (.node (some 223) (.node (some 339) (.node (some 548) (.node (some 1047) (.node (some
+  1846) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 809) (.node (some 1237)
+  (.node (some 2044) .nil .nil) .nil) (.node (some 1633) .nil .nil))) (.node (some 438) (.node
+  (some 676) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil))
+  (.node (some 954) (.node (some 1322) (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil
+  .nil)))))) (.node (some 54) (.node (some 88) (.node (some 147) (.node (some 261) (.node (some
+  484) (.node (some 996) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) (.node (some 2134)
+  .nil .nil) .nil)) (.node (some 729) (.node (some 1180) (.node (some 1979) .nil .nil) .nil)
+  (.node (some 1563) .nil .nil))) (.node (some 382) (.node (some 594) (.node (some 1084) (.node
+  (some 1891) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1274)
+  (.node (some 2065) .nil .nil) .nil) (.node (some 1669) .nil .nil)))) (.node (some 204) (.node
+  (some 325) (.node (some 539) (.node (some 1032) (.node (some 1824) .nil .nil) .nil) (.node (some
+  1409) .nil .nil)) (.node (some 796) (.node (some 1219) (.node (some 2029) .nil .nil) .nil)
+  (.node (some 1618) .nil .nil))) (.node (some 429) (.node (some 663) (.node (some 1135) (.node
+  (some 1927) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 942) (.node (some 1311)
+  (.node (some 2102) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 121) (.node
+  (some 188) (.node (some 292) (.node (some 497) (.node (some 1018) (.node (some 1789) .nil .nil)
+  .nil) (.node (some 1392) .nil .nil)) (.node (some 736) (.node (some 1204) (.node (some 1999)
+  .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 397) (.node (some 605) (.node
+  (some 1102) (.node (some 1907) .nil .nil) .nil) (.node (some 1482) .nil .nil)) (.node (some 896)
+  (.node (some 1294) (.node (some 2095) .nil .nil) .nil) (.node (some 1688) .nil .nil)))) (.node
+  (some 251) (.node (some 351) (.node (some 564) (.node (some 1060) (.node (some 1858) .nil .nil)
+  .nil) (.node (some 1415) .nil .nil)) (.node (some 830) (.node (some 1241) (.node (some 2052)
+  .nil .nil) .nil) (.node (some 1647) .nil .nil))) (.node (some 462) (.node (some 690) (.node
+  (some 1154) (.node (some 1960) .nil .nil) .nil) (.node (some 1549) .nil .nil)) (.node (some 963)
+  (.node (some 1343) (.node (some 2118) .nil .nil) .nil) (.node (some 1754) .nil .nil))))))))
+  (.node (some 23) (.node (some 23) (.node (some 33) (.node (some 78) (.node (some 133) (.node
+  (some 251) (.node (some 476) (.node (some 987) (.node (some 1754) .nil .nil) .nil) (.node (some
+  1361) (.node (some 2129) .nil .nil) .nil)) (.node (some 690) (.node (some 1161) (.node (some
+  1972) .nil .nil) .nil) (.node (some 1551) .nil .nil))) (.node (some 352) (.node (some 586)
+  (.node (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some 1427) .nil .nil)) (.node
+  (some 854) (.node (some 1248) (.node (some 2056) .nil .nil) .nil) (.node (some 1647) .nil
+  .nil)))) (.node (some 194) (.node (some 299) (.node (some 521) (.node (some 1023) (.node (some
+  1789) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 756) (.node (some 1208)
+  (.node (some 2003) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 419) (.node
+  (some 623) (.node (some 1126) (.node (some 1917) .nil .nil) .nil) (.node (some 1506) .nil .nil))
+  (.node (some 920) (.node (some 1300) (.node (some 2095) .nil .nil) .nil) (.node (some 1712) .nil
+  .nil))))) (.node (some 90) (.node (some 148) (.node (some 282) (.node (some 488) (.node (some
+  1000) (.node (some 1778) .nil .nil) .nil) (.node (some 1369) (.node (some 2134) .nil .nil)
+  .nil)) (.node (some 729) (.node (some 1190) (.node (some 1986) .nil .nil) .nil) (.node (some
+  1576) .nil .nil))) (.node (some 387) (.node (some 594) (.node (some 1093) (.node (some 1900)
+  .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 887) (.node (some 1287) (.node
+  (some 2065) .nil .nil) .nil) (.node (some 1679) .nil .nil)))) (.node (some 215) (.node (some
+  337) (.node (some 548) (.node (some 1046) (.node (some 1848) .nil .nil) .nil) (.node (some 1409)
+  .nil .nil)) (.node (some 807) (.node (some 1231) (.node (some 2043) .nil .nil) .nil) (.node
+  (some 1632) .nil .nil))) (.node (some 438) (.node (some 674) (.node (some 1143) (.node (some
+  1933) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1322)
+  (.node (some 2109) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 46) (.node
+  (some 80) (.node (some 147) (.node (some 261) (.node (some 484) (.node (some 993) (.node (some
+  1764) .nil .nil) .nil) (.node (some 1368) (.node (some 2131) .nil .nil) .nil)) (.node (some 722)
+  (.node (some 1176) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node
+  (some 384) (.node (some 589) (.node (some 1088) (.node (some 1883) .nil .nil) .nil) (.node (some
+  1441) .nil .nil)) (.node (some 878) (.node (some 1266) (.node (some 2061) .nil .nil) .nil)
+  (.node (some 1673) .nil .nil)))) (.node (some 204) (.node (some 317) (.node (some 536) (.node
+  (some 1032) (.node (some 1816) .nil .nil) .nil) (.node (some 1404) .nil .nil)) (.node (some 788)
+  (.node (some 1219) (.node (some 2021) .nil .nil) .nil) (.node (some 1610) .nil .nil))) (.node
+  (some 429) (.node (some 655) (.node (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some
+  1521) .nil .nil)) (.node (some 938) (.node (some 1311) (.node (some 2101) .nil .nil) .nil)
+  (.node (some 1724) .nil .nil))))) (.node (some 113) (.node (some 180) (.node (some 289) (.node
+  (some 495) (.node (some 1022) (.node (some 1783) .nil .nil) .nil) (.node (some 1390) .nil .nil))
+  (.node (some 736) (.node (some 1196) (.node (some 1999) .nil .nil) .nil) (.node (some 1602) .nil
+  .nil))) (.node (some 397) (.node (some 605) (.node (some 1097) (.node (some 1907) .nil .nil)
+  .nil) (.node (some 1474) .nil .nil)) (.node (some 893) (.node (some 1294) (.node (some 2091)
+  .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 247) (.node (some 351) (.node
+  (some 556) (.node (some 1058) (.node (some 1850) .nil .nil) .nil) (.node (some 1413) .nil .nil))
+  (.node (some 822) (.node (some 1237) (.node (some 2052) .nil .nil) .nil) (.node (some 1644) .nil
+  .nil))) (.node (some 454) (.node (some 689) (.node (some 1154) (.node (some 1952) .nil .nil)
+  .nil) (.node (some 1541) .nil .nil)) (.node (some 955) (.node (some 1335) (.node (some 2118)
+  .nil .nil) .nil) (.node (some 1746) .nil .nil))))))) (.node (some 29) (.node (some 33) (.node
+  (some 77) (.node (some 137) (.node (some 261) (.node (some 476) (.node (some 993) (.node (some
+  1764) .nil .nil) .nil) (.node (some 1361) (.node (some 2128) .nil .nil) .nil)) (.node (some 706)
+  (.node (some 1177) (.node (some 1972) .nil .nil) .nil) (.node (some 1559) .nil .nil))) (.node
+  (some 368) (.node (some 586) (.node (some 1075) (.node (some 1867) .nil .nil) .nil) (.node (some
+  1431) .nil .nil)) (.node (some 870) (.node (some 1250) (.node (some 2057) .nil .nil) .nil)
+  (.node (some 1661) .nil .nil)))) (.node (some 198) (.node (some 301) (.node (some 537) (.node
+  (some 1032) (.node (some 1800) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 772)
   (.node (some 1214) (.node (some 2005) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node
   (some 425) (.node (some 639) (.node (some 1135) (.node (some 1918) .nil .nil) .nil) (.node (some
   1522) .nil .nil)) (.node (some 936) (.node (some 1306) (.node (some 2101) .nil .nil) .nil)
@@ -5802,52 +5889,53 @@ def rcT : Tr Nat :=
   .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1322) (.node (some 2112)
   .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 62) (.node (some 90) (.node
   (some 147) (.node (some 266) (.node (some 484) (.node (some 1000) (.node (some 1765) .nil .nil)
-  .nil) (.node (some 1368) .nil .nil)) (.node (some 729) (.node (some 1180) (.node (some 1979)
-  .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 383) (.node (some 594) (.node
-  (some 1088) (.node (some 1899) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878)
-  (.node (some 1282) (.node (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node
-  (some 204) (.node (some 333) (.node (some 539) (.node (some 1040) (.node (some 1832) .nil .nil)
-  .nil) (.node (some 1405) .nil .nil)) (.node (some 804) (.node (some 1219) (.node (some 2037)
-  .nil .nil) .nil) (.node (some 1626) .nil .nil))) (.node (some 437) (.node (some 671) (.node
-  (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 942)
-  (.node (some 1318) (.node (some 2110) .nil .nil) .nil) (.node (some 1729) .nil .nil))))) (.node
-  (some 129) (.node (some 194) (.node (some 299) (.node (some 505) (.node (some 1020) (.node (some
-  1789) .nil .nil) .nil) (.node (some 1394) .nil .nil)) (.node (some 740) (.node (some 1208)
-  (.node (some 2003) .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 403) (.node
-  (some 607) (.node (some 1110) (.node (some 1907) .nil .nil) .nil) (.node (some 1490) .nil .nil))
-  (.node (some 904) (.node (some 1294) (.node (some 2091) .nil .nil) .nil) (.node (some 1696) .nil
-  .nil)))) (.node (some 247) (.node (some 351) (.node (some 572) (.node (some 1060) (.node (some
-  1861) .nil .nil) .nil) (.node (some 1423) .nil .nil)) (.node (some 838) (.node (some 1248)
-  (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil .nil))) (.node (some 470) (.node
-  (some 690) (.node (some 1154) (.node (some 1968) .nil .nil) .nil) (.node (some 1547) .nil .nil))
-  (.node (some 971) (.node (some 1351) (.node (some 2118) .nil .nil) .nil) (.node (some 1750) .nil
-  .nil)))))))))) (.node (some 5) (.node (some 9) (.node (some 17) (.node (some 19) (.node (some
-  33) (.node (some 68) (.node (some 135) (.node (some 251) (.node (some 476) (.node (some 977)
-  (.node (some 1751) .nil .nil) .nil) (.node (some 1357) (.node (some 2119) .nil .nil) .nil))
-  (.node (some 690) (.node (some 1154) (.node (some 1972) .nil .nil) .nil) (.node (some 1547) .nil
-  .nil))) (.node (some 351) (.node (some 578) (.node (some 1060) (.node (some 1861) .nil .nil)
-  .nil) (.node (some 1429) .nil .nil)) (.node (some 844) (.node (some 1248) (.node (some 2052)
-  .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node (some 190) (.node (some 299) (.node
-  (some 511) (.node (some 1022) (.node (some 1789) .nil .nil) .nil) (.node (some 1394) .nil .nil))
-  (.node (some 746) (.node (some 1204) (.node (some 2003) .nil .nil) .nil) (.node (some 1602) .nil
-  .nil))) (.node (some 409) (.node (some 613) (.node (some 1116) (.node (some 1907) .nil .nil)
-  .nil) (.node (some 1496) .nil .nil)) (.node (some 910) (.node (some 1294) (.node (some 2095)
-  .nil .nil) .nil) (.node (some 1702) .nil .nil))))) (.node (some 90) (.node (some 147) (.node
-  (some 272) (.node (some 484) (.node (some 1000) (.node (some 1771) .nil .nil) .nil) (.node (some
-  1368) .nil .nil)) (.node (some 729) (.node (some 1185) (.node (some 1979) .nil .nil) .nil)
-  (.node (some 1566) .nil .nil))) (.node (some 387) (.node (some 594) (.node (some 1088) (.node
-  (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1287)
-  (.node (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 205) (.node
-  (some 339) (.node (some 545) (.node (some 1046) (.node (some 1838) .nil .nil) .nil) (.node (some
-  1407) .nil .nil)) (.node (some 811) (.node (some 1221) (.node (some 2043) .nil .nil) .nil)
-  (.node (some 1632) .nil .nil))) (.node (some 438) (.node (some 678) (.node (some 1143) (.node
-  (some 1933) .nil .nil) .nil) (.node (some 1530) .nil .nil)) (.node (some 944) (.node (some 1322)
-  (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 36) (.node
-  (some 80) (.node (some 137) (.node (some 261) (.node (some 477) (.node (some 993) (.node (some
-  1764) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node (some 712) (.node (some 1180)
-  (.node (some 1975) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 374) (.node
-  (some 586) (.node (some 1081) (.node (some 1873) .nil .nil) .nil) (.node (some 1431) .nil .nil))
-  (.node (some 876) (.node (some 1256) (.node (some 2059) .nil .nil) .nil) (.node (some 1667) .nil
+  .nil) (.node (some 1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 729) (.node (some
+  1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 383)
+  (.node (some 594) (.node (some 1088) (.node (some 1899) .nil .nil) .nil) (.node (some 1449) .nil
+  .nil)) (.node (some 878) (.node (some 1282) (.node (some 2065) .nil .nil) .nil) (.node (some
+  1673) .nil .nil)))) (.node (some 204) (.node (some 333) (.node (some 539) (.node (some 1040)
+  (.node (some 1832) .nil .nil) .nil) (.node (some 1405) .nil .nil)) (.node (some 804) (.node
+  (some 1219) (.node (some 2037) .nil .nil) .nil) (.node (some 1626) .nil .nil))) (.node (some
+  437) (.node (some 671) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1525)
+  .nil .nil)) (.node (some 942) (.node (some 1318) (.node (some 2110) .nil .nil) .nil) (.node
+  (some 1729) .nil .nil))))) (.node (some 129) (.node (some 194) (.node (some 299) (.node (some
+  505) (.node (some 1020) (.node (some 1789) .nil .nil) .nil) (.node (some 1394) .nil .nil))
+  (.node (some 740) (.node (some 1208) (.node (some 2003) .nil .nil) .nil) (.node (some 1602) .nil
+  .nil))) (.node (some 403) (.node (some 607) (.node (some 1110) (.node (some 1907) .nil .nil)
+  .nil) (.node (some 1490) .nil .nil)) (.node (some 904) (.node (some 1294) (.node (some 2091)
+  .nil .nil) .nil) (.node (some 1696) .nil .nil)))) (.node (some 247) (.node (some 351) (.node
+  (some 572) (.node (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some 1423) .nil .nil))
+  (.node (some 838) (.node (some 1248) (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil
+  .nil))) (.node (some 470) (.node (some 690) (.node (some 1154) (.node (some 1968) .nil .nil)
+  .nil) (.node (some 1547) .nil .nil)) (.node (some 971) (.node (some 1351) (.node (some 2118)
+  .nil .nil) .nil) (.node (some 1750) .nil .nil)))))))))) (.node (some 5) (.node (some 9) (.node
+  (some 17) (.node (some 19) (.node (some 33) (.node (some 68) (.node (some 135) (.node (some 251)
+  (.node (some 476) (.node (some 977) (.node (some 1751) .nil .nil) .nil) (.node (some 1357)
+  (.node (some 2119) .nil .nil) .nil)) (.node (some 690) (.node (some 1154) (.node (some 1972)
+  .nil .nil) .nil) (.node (some 1547) .nil .nil))) (.node (some 351) (.node (some 578) (.node
+  (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some 1429) .nil .nil)) (.node (some 844)
+  (.node (some 1248) (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node
+  (some 190) (.node (some 299) (.node (some 511) (.node (some 1022) (.node (some 1789) .nil .nil)
+  .nil) (.node (some 1394) .nil .nil)) (.node (some 746) (.node (some 1204) (.node (some 2003)
+  .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 409) (.node (some 613) (.node
+  (some 1116) (.node (some 1907) .nil .nil) .nil) (.node (some 1496) .nil .nil)) (.node (some 910)
+  (.node (some 1294) (.node (some 2095) .nil .nil) .nil) (.node (some 1702) .nil .nil))))) (.node
+  (some 90) (.node (some 147) (.node (some 272) (.node (some 484) (.node (some 1000) (.node (some
+  1771) .nil .nil) .nil) (.node (some 1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 729)
+  (.node (some 1185) (.node (some 1979) .nil .nil) .nil) (.node (some 1566) .nil .nil))) (.node
+  (some 387) (.node (some 594) (.node (some 1088) (.node (some 1900) .nil .nil) .nil) (.node (some
+  1449) .nil .nil)) (.node (some 878) (.node (some 1287) (.node (some 2065) .nil .nil) .nil)
+  (.node (some 1673) .nil .nil)))) (.node (some 205) (.node (some 339) (.node (some 545) (.node
+  (some 1046) (.node (some 1838) .nil .nil) .nil) (.node (some 1407) .nil .nil)) (.node (some 811)
+  (.node (some 1221) (.node (some 2043) .nil .nil) .nil) (.node (some 1632) .nil .nil))) (.node
+  (some 438) (.node (some 678) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some
+  1530) .nil .nil)) (.node (some 944) (.node (some 1322) (.node (some 2112) .nil .nil) .nil)
+  (.node (some 1731) .nil .nil)))))) (.node (some 36) (.node (some 80) (.node (some 137) (.node
+  (some 261) (.node (some 477) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some
+  1361) (.node (some 2131) .nil .nil) .nil)) (.node (some 712) (.node (some 1180) (.node (some
+  1975) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 374) (.node (some 586)
+  (.node (some 1081) (.node (some 1873) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node
+  (some 876) (.node (some 1256) (.node (some 2059) .nil .nil) .nil) (.node (some 1667) .nil
   .nil)))) (.node (some 204) (.node (some 307) (.node (some 539) (.node (some 1032) (.node (some
   1806) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 778) (.node (some 1219)
   (.node (some 2011) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 425) (.node
@@ -5865,49 +5953,50 @@ def rcT : Tr Nat :=
   1535) .nil .nil)) (.node (some 954) (.node (some 1325) (.node (some 2118) .nil .nil) .nil)
   (.node (some 1736) .nil .nil))))))) (.node (some 23) (.node (some 33) (.node (some 80) (.node
   (some 134) (.node (some 255) (.node (some 476) (.node (some 993) (.node (some 1754) .nil .nil)
-  .nil) (.node (some 1361) .nil .nil)) (.node (some 696) (.node (some 1167) (.node (some 1972)
-  .nil .nil) .nil) (.node (some 1551) .nil .nil))) (.node (some 358) (.node (some 586) (.node
-  (some 1065) (.node (some 1861) .nil .nil) .nil) (.node (some 1428) .nil .nil)) (.node (some 860)
-  (.node (some 1248) (.node (some 2061) .nil .nil) .nil) (.node (some 1651) .nil .nil)))) (.node
-  (some 194) (.node (some 299) (.node (some 527) (.node (some 1029) (.node (some 1790) .nil .nil)
-  .nil) (.node (some 1400) .nil .nil)) (.node (some 762) (.node (some 1208) (.node (some 2003)
-  .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 425) (.node (some 629) (.node
-  (some 1132) (.node (some 1922) .nil .nil) .nil) (.node (some 1512) .nil .nil)) (.node (some 926)
-  (.node (some 1306) (.node (some 2099) .nil .nil) .nil) (.node (some 1718) .nil .nil))))) (.node
-  (some 90) (.node (some 154) (.node (some 289) (.node (some 494) (.node (some 1000) (.node (some
-  1774) .nil .nil) .nil) (.node (some 1375) .nil .nil)) (.node (some 729) (.node (some 1190)
-  (.node (some 1992) .nil .nil) .nil) (.node (some 1582) .nil .nil))) (.node (some 392) (.node
-  (some 596) (.node (some 1097) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil))
-  (.node (some 893) (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1685) .nil
-  .nil)))) (.node (some 221) (.node (some 338) (.node (some 548) (.node (some 1046) (.node (some
-  1850) .nil .nil) .nil) (.node (some 1412) .nil .nil)) (.node (some 809) (.node (some 1237)
-  (.node (some 2044) .nil .nil) .nil) (.node (some 1633) .nil .nil))) (.node (some 438) (.node
-  (some 676) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil))
-  (.node (some 954) (.node (some 1322) (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil
-  .nil)))))) (.node (some 52) (.node (some 86) (.node (some 147) (.node (some 261) (.node (some
-  484) (.node (some 994) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) .nil .nil)) (.node
-  (some 728) (.node (some 1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil
-  .nil))) (.node (some 387) (.node (some 594) (.node (some 1084) (.node (some 1889) .nil .nil)
-  .nil) (.node (some 1447) .nil .nil)) (.node (some 878) (.node (some 1272) (.node (some 2064)
-  .nil .nil) .nil) (.node (some 1669) .nil .nil)))) (.node (some 204) (.node (some 323) (.node
-  (some 539) (.node (some 1032) (.node (some 1822) .nil .nil) .nil) (.node (some 1409) .nil .nil))
-  (.node (some 794) (.node (some 1219) (.node (some 2027) .nil .nil) .nil) (.node (some 1616) .nil
-  .nil))) (.node (some 429) (.node (some 661) (.node (some 1135) (.node (some 1925) .nil .nil)
-  .nil) (.node (some 1525) .nil .nil)) (.node (some 940) (.node (some 1311) (.node (some 2101)
-  .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 119) (.node (some 186) (.node
-  (some 290) (.node (some 495) (.node (some 1017) (.node (some 1789) .nil .nil) .nil) (.node (some
-  1390) .nil .nil)) (.node (some 736) (.node (some 1202) (.node (some 1999) .nil .nil) .nil)
-  (.node (some 1602) .nil .nil))) (.node (some 397) (.node (some 605) (.node (some 1100) (.node
-  (some 1907) .nil .nil) .nil) (.node (some 1480) .nil .nil)) (.node (some 894) (.node (some 1294)
-  (.node (some 2095) .nil .nil) .nil) (.node (some 1686) .nil .nil)))) (.node (some 251) (.node
-  (some 351) (.node (some 562) (.node (some 1060) (.node (some 1856) .nil .nil) .nil) (.node (some
-  1413) .nil .nil)) (.node (some 828) (.node (some 1239) (.node (some 2052) .nil .nil) .nil)
-  (.node (some 1647) .nil .nil))) (.node (some 460) (.node (some 690) (.node (some 1154) (.node
-  (some 1958) .nil .nil) .nil) (.node (some 1547) .nil .nil)) (.node (some 961) (.node (some 1341)
-  (.node (some 2118) .nil .nil) .nil) (.node (some 1752) .nil .nil)))))))) (.node (some 23) (.node
-  (some 23) (.node (some 33) (.node (some 76) (.node (some 133) (.node (some 251) (.node (some
-  476) (.node (some 985) (.node (some 1754) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node
-  (some 690) (.node (some 1159) (.node (some 1972) .nil .nil) .nil) (.node (some 1551) .nil
+  .nil) (.node (some 1361) (.node (some 2131) .nil .nil) .nil)) (.node (some 696) (.node (some
+  1167) (.node (some 1972) .nil .nil) .nil) (.node (some 1551) .nil .nil))) (.node (some 358)
+  (.node (some 586) (.node (some 1065) (.node (some 1861) .nil .nil) .nil) (.node (some 1428) .nil
+  .nil)) (.node (some 860) (.node (some 1248) (.node (some 2061) .nil .nil) .nil) (.node (some
+  1651) .nil .nil)))) (.node (some 194) (.node (some 299) (.node (some 527) (.node (some 1029)
+  (.node (some 1790) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 762) (.node
+  (some 1208) (.node (some 2003) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some
+  425) (.node (some 629) (.node (some 1132) (.node (some 1922) .nil .nil) .nil) (.node (some 1512)
+  .nil .nil)) (.node (some 926) (.node (some 1306) (.node (some 2099) .nil .nil) .nil) (.node
+  (some 1718) .nil .nil))))) (.node (some 90) (.node (some 154) (.node (some 289) (.node (some
+  494) (.node (some 1000) (.node (some 1774) .nil .nil) .nil) (.node (some 1375) .nil .nil))
+  (.node (some 729) (.node (some 1190) (.node (some 1992) .nil .nil) .nil) (.node (some 1582) .nil
+  .nil))) (.node (some 392) (.node (some 596) (.node (some 1097) (.node (some 1900) .nil .nil)
+  .nil) (.node (some 1449) .nil .nil)) (.node (some 893) (.node (some 1287) (.node (some 2065)
+  .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 221) (.node (some 338) (.node
+  (some 548) (.node (some 1046) (.node (some 1850) .nil .nil) .nil) (.node (some 1412) .nil .nil))
+  (.node (some 809) (.node (some 1237) (.node (some 2044) .nil .nil) .nil) (.node (some 1633) .nil
+  .nil))) (.node (some 438) (.node (some 676) (.node (some 1143) (.node (some 1933) .nil .nil)
+  .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1322) (.node (some 2112)
+  .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 52) (.node (some 86) (.node
+  (some 147) (.node (some 261) (.node (some 484) (.node (some 994) (.node (some 1764) .nil .nil)
+  .nil) (.node (some 1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 728) (.node (some
+  1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 387)
+  (.node (some 594) (.node (some 1084) (.node (some 1889) .nil .nil) .nil) (.node (some 1447) .nil
+  .nil)) (.node (some 878) (.node (some 1272) (.node (some 2064) .nil .nil) .nil) (.node (some
+  1669) .nil .nil)))) (.node (some 204) (.node (some 323) (.node (some 539) (.node (some 1032)
+  (.node (some 1822) .nil .nil) .nil) (.node (some 1409) .nil .nil)) (.node (some 794) (.node
+  (some 1219) (.node (some 2027) .nil .nil) .nil) (.node (some 1616) .nil .nil))) (.node (some
+  429) (.node (some 661) (.node (some 1135) (.node (some 1925) .nil .nil) .nil) (.node (some 1525)
+  .nil .nil)) (.node (some 940) (.node (some 1311) (.node (some 2101) .nil .nil) .nil) (.node
+  (some 1724) .nil .nil))))) (.node (some 119) (.node (some 186) (.node (some 290) (.node (some
+  495) (.node (some 1017) (.node (some 1789) .nil .nil) .nil) (.node (some 1390) .nil .nil))
+  (.node (some 736) (.node (some 1202) (.node (some 1999) .nil .nil) .nil) (.node (some 1602) .nil
+  .nil))) (.node (some 397) (.node (some 605) (.node (some 1100) (.node (some 1907) .nil .nil)
+  .nil) (.node (some 1480) .nil .nil)) (.node (some 894) (.node (some 1294) (.node (some 2095)
+  .nil .nil) .nil) (.node (some 1686) .nil .nil)))) (.node (some 251) (.node (some 351) (.node
+  (some 562) (.node (some 1060) (.node (some 1856) .nil .nil) .nil) (.node (some 1413) .nil .nil))
+  (.node (some 828) (.node (some 1239) (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil
+  .nil))) (.node (some 460) (.node (some 690) (.node (some 1154) (.node (some 1958) .nil .nil)
+  .nil) (.node (some 1547) .nil .nil)) (.node (some 961) (.node (some 1341) (.node (some 2118)
+  .nil .nil) .nil) (.node (some 1752) .nil .nil)))))))) (.node (some 23) (.node (some 23) (.node
+  (some 33) (.node (some 76) (.node (some 133) (.node (some 251) (.node (some 476) (.node (some
+  985) (.node (some 1754) .nil .nil) .nil) (.node (some 1361) (.node (some 2127) .nil .nil) .nil))
+  (.node (some 690) (.node (some 1159) (.node (some 1972) .nil .nil) .nil) (.node (some 1551) .nil
   .nil))) (.node (some 351) (.node (some 586) (.node (some 1060) (.node (some 1861) .nil .nil)
   .nil) (.node (some 1427) .nil .nil)) (.node (some 852) (.node (some 1248) (.node (some 2054)
   .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node (some 192) (.node (some 299) (.node
@@ -5917,105 +6006,107 @@ def rcT : Tr Nat :=
   .nil) (.node (some 1504) .nil .nil)) (.node (some 918) (.node (some 1298) (.node (some 2095)
   .nil .nil) .nil) (.node (some 1710) .nil .nil))))) (.node (some 90) (.node (some 147) (.node
   (some 280) (.node (some 486) (.node (some 1000) (.node (some 1778) .nil .nil) .nil) (.node (some
-  1368) .nil .nil)) (.node (some 729) (.node (some 1190) (.node (some 1984) .nil .nil) .nil)
-  (.node (some 1574) .nil .nil))) (.node (some 387) (.node (some 594) (.node (some 1091) (.node
-  (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 885) (.node (some 1287)
-  (.node (some 2065) .nil .nil) .nil) (.node (some 1677) .nil .nil)))) (.node (some 213) (.node
-  (some 337) (.node (some 548) (.node (some 1050) (.node (some 1846) .nil .nil) .nil) (.node (some
-  1409) .nil .nil)) (.node (some 807) (.node (some 1229) (.node (some 2048) .nil .nil) .nil)
-  (.node (some 1637) .nil .nil))) (.node (some 438) (.node (some 674) (.node (some 1143) (.node
-  (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 952) (.node (some 1322)
-  (.node (some 2108) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 44) (.node
-  (some 80) (.node (some 145) (.node (some 261) (.node (some 484) (.node (some 993) (.node (some
-  1764) .nil .nil) .nil) (.node (some 1366) .nil .nil)) (.node (some 720) (.node (some 1176)
-  (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 382) (.node
-  (some 587) (.node (some 1088) (.node (some 1881) .nil .nil) .nil) (.node (some 1439) .nil .nil))
-  (.node (some 878) (.node (some 1264) (.node (some 2061) .nil .nil) .nil) (.node (some 1673) .nil
-  .nil)))) (.node (some 204) (.node (some 315) (.node (some 535) (.node (some 1032) (.node (some
-  1814) .nil .nil) .nil) (.node (some 1402) .nil .nil)) (.node (some 786) (.node (some 1219)
-  (.node (some 2019) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 429) (.node
-  (some 653) (.node (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some 1521) .nil .nil))
-  (.node (some 938) (.node (some 1311) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil
-  .nil))))) (.node (some 111) (.node (some 178) (.node (some 289) (.node (some 495) (.node (some
-  1019) (.node (some 1781) .nil .nil) .nil) (.node (some 1389) .nil .nil)) (.node (some 736)
-  (.node (some 1194) (.node (some 1997) .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node
-  (some 397) (.node (some 605) (.node (some 1097) (.node (some 1907) .nil .nil) .nil) (.node (some
-  1472) .nil .nil)) (.node (some 893) (.node (some 1294) (.node (some 2089) .nil .nil) .nil)
-  (.node (some 1685) .nil .nil)))) (.node (some 245) (.node (some 349) (.node (some 554) (.node
-  (some 1056) (.node (some 1850) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 820)
-  (.node (some 1237) (.node (some 2052) .nil .nil) .nil) (.node (some 1642) .nil .nil))) (.node
-  (some 452) (.node (some 687) (.node (some 1154) (.node (some 1950) .nil .nil) .nil) (.node (some
-  1539) .nil .nil)) (.node (some 954) (.node (some 1333) (.node (some 2118) .nil .nil) .nil)
-  (.node (some 1744) .nil .nil))))))) (.node (some 27) (.node (some 33) (.node (some 76) (.node
-  (some 137) (.node (some 261) (.node (some 476) (.node (some 993) (.node (some 1762) .nil .nil)
-  .nil) (.node (some 1361) .nil .nil)) (.node (some 704) (.node (some 1175) (.node (some 1972)
-  .nil .nil) .nil) (.node (some 1557) .nil .nil))) (.node (some 366) (.node (some 586) (.node
-  (some 1073) (.node (some 1865) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 868)
-  (.node (some 1248) (.node (some 2057) .nil .nil) .nil) (.node (some 1659) .nil .nil)))) (.node
-  (some 196) (.node (some 299) (.node (some 535) (.node (some 1032) (.node (some 1798) .nil .nil)
-  .nil) (.node (some 1400) .nil .nil)) (.node (some 770) (.node (some 1212) (.node (some 2003)
-  .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 429) (.node (some 637) (.node
-  (some 1135) (.node (some 1918) .nil .nil) .nil) (.node (some 1520) .nil .nil)) (.node (some 934)
-  (.node (some 1311) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node
-  (some 95) (.node (some 162) (.node (some 285) (.node (some 495) (.node (some 1003) (.node (some
-  1776) .nil .nil) .nil) (.node (some 1383) .nil .nil)) (.node (some 736) (.node (some 1190)
-  (.node (some 1999) .nil .nil) .nil) (.node (some 1590) .nil .nil))) (.node (some 397) (.node
-  (some 604) (.node (some 1097) (.node (some 1900) .nil .nil) .nil) (.node (some 1456) .nil .nil))
-  (.node (some 893) (.node (some 1287) (.node (some 2073) .nil .nil) .nil) (.node (some 1685) .nil
-  .nil)))) (.node (some 229) (.node (some 341) (.node (some 548) (.node (some 1050) (.node (some
-  1846) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 811) (.node (some 1233)
+  1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 729) (.node (some 1190) (.node (some
+  1984) .nil .nil) .nil) (.node (some 1574) .nil .nil))) (.node (some 387) (.node (some 594)
+  (.node (some 1091) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node
+  (some 885) (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1677) .nil
+  .nil)))) (.node (some 213) (.node (some 337) (.node (some 548) (.node (some 1050) (.node (some
+  1846) .nil .nil) .nil) (.node (some 1409) .nil .nil)) (.node (some 807) (.node (some 1229)
   (.node (some 2048) .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node (some 438) (.node
-  (some 678) (.node (some 1143) (.node (some 1934) .nil .nil) .nil) (.node (some 1535) .nil .nil))
-  (.node (some 954) (.node (some 1322) (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil
-  .nil)))))) (.node (some 60) (.node (some 90) (.node (some 147) (.node (some 264) (.node (some
-  484) (.node (some 1000) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) .nil .nil))
-  (.node (some 729) (.node (some 1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil
-  .nil))) (.node (some 383) (.node (some 594) (.node (some 1086) (.node (some 1897) .nil .nil)
-  .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1280) (.node (some 2065)
-  .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 204) (.node (some 331) (.node
-  (some 539) (.node (some 1038) (.node (some 1830) .nil .nil) .nil) (.node (some 1405) .nil .nil))
-  (.node (some 802) (.node (some 1219) (.node (some 2035) .nil .nil) .nil) (.node (some 1624) .nil
-  .nil))) (.node (some 435) (.node (some 669) (.node (some 1141) (.node (some 1933) .nil .nil)
-  .nil) (.node (some 1525) .nil .nil)) (.node (some 942) (.node (some 1316) (.node (some 2108)
-  .nil .nil) .nil) (.node (some 1727) .nil .nil))))) (.node (some 127) (.node (some 194) (.node
-  (some 298) (.node (some 503) (.node (some 1018) (.node (some 1789) .nil .nil) .nil) (.node (some
-  1394) .nil .nil)) (.node (some 738) (.node (some 1208) (.node (some 2002) .nil .nil) .nil)
-  (.node (some 1602) .nil .nil))) (.node (some 401) (.node (some 605) (.node (some 1108) (.node
-  (some 1907) .nil .nil) .nil) (.node (some 1488) .nil .nil)) (.node (some 902) (.node (some 1294)
-  (.node (some 2091) .nil .nil) .nil) (.node (some 1694) .nil .nil)))) (.node (some 247) (.node
-  (some 351) (.node (some 570) (.node (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some
-  1421) .nil .nil)) (.node (some 836) (.node (some 1247) (.node (some 2052) .nil .nil) .nil)
-  (.node (some 1647) .nil .nil))) (.node (some 468) (.node (some 690) (.node (some 1154) (.node
-  (some 1966) .nil .nil) .nil) (.node (some 1551) .nil .nil)) (.node (some 969) (.node (some 1349)
-  (.node (some 2118) .nil .nil) .nil) (.node (some 1750) .nil .nil))))))))) (.node (some 13)
-  (.node (some 21) (.node (some 20) (.node (some 33) (.node (some 72) (.node (some 137) (.node
-  (some 251) (.node (some 476) (.node (some 981) (.node (some 1754) .nil .nil) .nil) (.node (some
-  1361) .nil .nil)) (.node (some 690) (.node (some 1155) (.node (some 1972) .nil .nil) .nil)
-  (.node (some 1549) .nil .nil))) (.node (some 351) (.node (some 582) (.node (some 1060) (.node
-  (some 1861) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 848) (.node (some 1248)
-  (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node (some 190) (.node
-  (some 299) (.node (some 515) (.node (some 1022) (.node (some 1789) .nil .nil) .nil) (.node (some
-  1397) .nil .nil)) (.node (some 750) (.node (some 1205) (.node (some 2003) .nil .nil) .nil)
-  (.node (some 1603) .nil .nil))) (.node (some 413) (.node (some 617) (.node (some 1120) (.node
-  (some 1911) .nil .nil) .nil) (.node (some 1500) .nil .nil)) (.node (some 914) (.node (some 1294)
-  (.node (some 2095) .nil .nil) .nil) (.node (some 1706) .nil .nil))))) (.node (some 90) (.node
-  (some 147) (.node (some 276) (.node (some 484) (.node (some 1000) (.node (some 1775) .nil .nil)
-  .nil) (.node (some 1368) .nil .nil)) (.node (some 729) (.node (some 1189) (.node (some 1980)
-  .nil .nil) .nil) (.node (some 1570) .nil .nil))) (.node (some 387) (.node (some 594) (.node
-  (some 1088) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 881)
-  (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node
-  (some 209) (.node (some 341) (.node (some 548) (.node (some 1050) (.node (some 1842) .nil .nil)
-  .nil) (.node (some 1409) .nil .nil)) (.node (some 811) (.node (some 1225) (.node (some 2048)
+  (some 674) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil))
+  (.node (some 952) (.node (some 1322) (.node (some 2108) .nil .nil) .nil) (.node (some 1731) .nil
+  .nil)))))) (.node (some 44) (.node (some 80) (.node (some 145) (.node (some 261) (.node (some
+  484) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1366) (.node (some 2131)
+  .nil .nil) .nil)) (.node (some 720) (.node (some 1176) (.node (some 1979) .nil .nil) .nil)
+  (.node (some 1563) .nil .nil))) (.node (some 382) (.node (some 587) (.node (some 1088) (.node
+  (some 1881) .nil .nil) .nil) (.node (some 1439) .nil .nil)) (.node (some 878) (.node (some 1264)
+  (.node (some 2061) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 204) (.node
+  (some 315) (.node (some 535) (.node (some 1032) (.node (some 1814) .nil .nil) .nil) (.node (some
+  1402) .nil .nil)) (.node (some 786) (.node (some 1219) (.node (some 2019) .nil .nil) .nil)
+  (.node (some 1609) .nil .nil))) (.node (some 429) (.node (some 653) (.node (some 1135) (.node
+  (some 1922) .nil .nil) .nil) (.node (some 1521) .nil .nil)) (.node (some 938) (.node (some 1311)
+  (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 111) (.node
+  (some 178) (.node (some 289) (.node (some 495) (.node (some 1019) (.node (some 1781) .nil .nil)
+  .nil) (.node (some 1389) .nil .nil)) (.node (some 736) (.node (some 1194) (.node (some 1997)
+  .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 397) (.node (some 605) (.node
+  (some 1097) (.node (some 1907) .nil .nil) .nil) (.node (some 1472) .nil .nil)) (.node (some 893)
+  (.node (some 1294) (.node (some 2089) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node
+  (some 245) (.node (some 349) (.node (some 554) (.node (some 1056) (.node (some 1850) .nil .nil)
+  .nil) (.node (some 1413) .nil .nil)) (.node (some 820) (.node (some 1237) (.node (some 2052)
+  .nil .nil) .nil) (.node (some 1642) .nil .nil))) (.node (some 452) (.node (some 687) (.node
+  (some 1154) (.node (some 1950) .nil .nil) .nil) (.node (some 1539) .nil .nil)) (.node (some 954)
+  (.node (some 1333) (.node (some 2118) .nil .nil) .nil) (.node (some 1744) .nil .nil)))))))
+  (.node (some 27) (.node (some 33) (.node (some 76) (.node (some 137) (.node (some 261) (.node
+  (some 476) (.node (some 993) (.node (some 1762) .nil .nil) .nil) (.node (some 1361) (.node (some
+  2127) .nil .nil) .nil)) (.node (some 704) (.node (some 1175) (.node (some 1972) .nil .nil) .nil)
+  (.node (some 1557) .nil .nil))) (.node (some 366) (.node (some 586) (.node (some 1073) (.node
+  (some 1865) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 868) (.node (some 1248)
+  (.node (some 2057) .nil .nil) .nil) (.node (some 1659) .nil .nil)))) (.node (some 196) (.node
+  (some 299) (.node (some 535) (.node (some 1032) (.node (some 1798) .nil .nil) .nil) (.node (some
+  1400) .nil .nil)) (.node (some 770) (.node (some 1212) (.node (some 2003) .nil .nil) .nil)
+  (.node (some 1609) .nil .nil))) (.node (some 429) (.node (some 637) (.node (some 1135) (.node
+  (some 1918) .nil .nil) .nil) (.node (some 1520) .nil .nil)) (.node (some 934) (.node (some 1311)
+  (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 95) (.node
+  (some 162) (.node (some 285) (.node (some 495) (.node (some 1003) (.node (some 1776) .nil .nil)
+  .nil) (.node (some 1383) .nil .nil)) (.node (some 736) (.node (some 1190) (.node (some 1999)
+  .nil .nil) .nil) (.node (some 1590) .nil .nil))) (.node (some 397) (.node (some 604) (.node
+  (some 1097) (.node (some 1900) .nil .nil) .nil) (.node (some 1456) .nil .nil)) (.node (some 893)
+  (.node (some 1287) (.node (some 2073) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node
+  (some 229) (.node (some 341) (.node (some 548) (.node (some 1050) (.node (some 1846) .nil .nil)
+  .nil) (.node (some 1413) .nil .nil)) (.node (some 811) (.node (some 1233) (.node (some 2048)
   .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node (some 438) (.node (some 678) (.node
-  (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1534) .nil .nil)) (.node (some 948)
-  (.node (some 1322) (.node (some 2108) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node
-  (some 40) (.node (some 80) (.node (some 141) (.node (some 261) (.node (some 481) (.node (some
-  993) (.node (some 1764) .nil .nil) .nil) (.node (some 1362) .nil .nil)) (.node (some 716) (.node
-  (some 1176) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some
-  378) (.node (some 586) (.node (some 1085) (.node (some 1877) .nil .nil) .nil) (.node (some 1435)
-  .nil .nil)) (.node (some 878) (.node (some 1260) (.node (some 2061) .nil .nil) .nil) (.node
-  (some 1671) .nil .nil)))) (.node (some 204) (.node (some 311) (.node (some 535) (.node (some
-  1032) (.node (some 1810) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 782)
+  (some 1143) (.node (some 1934) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954)
+  (.node (some 1322) (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node
+  (some 60) (.node (some 90) (.node (some 147) (.node (some 264) (.node (some 484) (.node (some
+  1000) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) (.node (some 2134) .nil .nil)
+  .nil)) (.node (some 729) (.node (some 1180) (.node (some 1979) .nil .nil) .nil) (.node (some
+  1563) .nil .nil))) (.node (some 383) (.node (some 594) (.node (some 1086) (.node (some 1897)
+  .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1280) (.node
+  (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 204) (.node (some
+  331) (.node (some 539) (.node (some 1038) (.node (some 1830) .nil .nil) .nil) (.node (some 1405)
+  .nil .nil)) (.node (some 802) (.node (some 1219) (.node (some 2035) .nil .nil) .nil) (.node
+  (some 1624) .nil .nil))) (.node (some 435) (.node (some 669) (.node (some 1141) (.node (some
+  1933) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 942) (.node (some 1316)
+  (.node (some 2108) .nil .nil) .nil) (.node (some 1727) .nil .nil))))) (.node (some 127) (.node
+  (some 194) (.node (some 298) (.node (some 503) (.node (some 1018) (.node (some 1789) .nil .nil)
+  .nil) (.node (some 1394) .nil .nil)) (.node (some 738) (.node (some 1208) (.node (some 2002)
+  .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 401) (.node (some 605) (.node
+  (some 1108) (.node (some 1907) .nil .nil) .nil) (.node (some 1488) .nil .nil)) (.node (some 902)
+  (.node (some 1294) (.node (some 2091) .nil .nil) .nil) (.node (some 1694) .nil .nil)))) (.node
+  (some 247) (.node (some 351) (.node (some 570) (.node (some 1060) (.node (some 1861) .nil .nil)
+  .nil) (.node (some 1421) .nil .nil)) (.node (some 836) (.node (some 1247) (.node (some 2052)
+  .nil .nil) .nil) (.node (some 1647) .nil .nil))) (.node (some 468) (.node (some 690) (.node
+  (some 1154) (.node (some 1966) .nil .nil) .nil) (.node (some 1551) .nil .nil)) (.node (some 969)
+  (.node (some 1349) (.node (some 2118) .nil .nil) .nil) (.node (some 1750) .nil .nil)))))))))
+  (.node (some 13) (.node (some 21) (.node (some 20) (.node (some 33) (.node (some 72) (.node
+  (some 137) (.node (some 251) (.node (some 476) (.node (some 981) (.node (some 1754) .nil .nil)
+  .nil) (.node (some 1361) (.node (some 2123) .nil .nil) .nil)) (.node (some 690) (.node (some
+  1155) (.node (some 1972) .nil .nil) .nil) (.node (some 1549) .nil .nil))) (.node (some 351)
+  (.node (some 582) (.node (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some 1431) .nil
+  .nil)) (.node (some 848) (.node (some 1248) (.node (some 2052) .nil .nil) .nil) (.node (some
+  1647) .nil .nil)))) (.node (some 190) (.node (some 299) (.node (some 515) (.node (some 1022)
+  (.node (some 1789) .nil .nil) .nil) (.node (some 1397) .nil .nil)) (.node (some 750) (.node
+  (some 1205) (.node (some 2003) .nil .nil) .nil) (.node (some 1603) .nil .nil))) (.node (some
+  413) (.node (some 617) (.node (some 1120) (.node (some 1911) .nil .nil) .nil) (.node (some 1500)
+  .nil .nil)) (.node (some 914) (.node (some 1294) (.node (some 2095) .nil .nil) .nil) (.node
+  (some 1706) .nil .nil))))) (.node (some 90) (.node (some 147) (.node (some 276) (.node (some
+  484) (.node (some 1000) (.node (some 1775) .nil .nil) .nil) (.node (some 1368) (.node (some
+  2134) .nil .nil) .nil)) (.node (some 729) (.node (some 1189) (.node (some 1980) .nil .nil) .nil)
+  (.node (some 1570) .nil .nil))) (.node (some 387) (.node (some 594) (.node (some 1088) (.node
+  (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 881) (.node (some 1287)
+  (.node (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 209) (.node
+  (some 341) (.node (some 548) (.node (some 1050) (.node (some 1842) .nil .nil) .nil) (.node (some
+  1409) .nil .nil)) (.node (some 811) (.node (some 1225) (.node (some 2048) .nil .nil) .nil)
+  (.node (some 1637) .nil .nil))) (.node (some 438) (.node (some 678) (.node (some 1143) (.node
+  (some 1933) .nil .nil) .nil) (.node (some 1534) .nil .nil)) (.node (some 948) (.node (some 1322)
+  (.node (some 2108) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 40) (.node
+  (some 80) (.node (some 141) (.node (some 261) (.node (some 481) (.node (some 993) (.node (some
+  1764) .nil .nil) .nil) (.node (some 1362) (.node (some 2131) .nil .nil) .nil)) (.node (some 716)
+  (.node (some 1176) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node
+  (some 378) (.node (some 586) (.node (some 1085) (.node (some 1877) .nil .nil) .nil) (.node (some
+  1435) .nil .nil)) (.node (some 878) (.node (some 1260) (.node (some 2061) .nil .nil) .nil)
+  (.node (some 1671) .nil .nil)))) (.node (some 204) (.node (some 311) (.node (some 535) (.node
+  (some 1032) (.node (some 1810) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 782)
   (.node (some 1219) (.node (some 2015) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node
   (some 427) (.node (some 649) (.node (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some
   1521) .nil .nil)) (.node (some 942) (.node (some 1309) (.node (some 2101) .nil .nil) .nil)
@@ -6031,118 +6122,120 @@ def rcT : Tr Nat :=
   .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1329) (.node (some 2118)
   .nil .nil) .nil) (.node (some 1740) .nil .nil))))))) (.node (some 23) (.node (some 33) (.node
   (some 76) (.node (some 137) (.node (some 259) (.node (some 476) (.node (some 993) (.node (some
-  1758) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node (some 700) (.node (some 1171)
-  (.node (some 1972) .nil .nil) .nil) (.node (some 1553) .nil .nil))) (.node (some 362) (.node
-  (some 586) (.node (some 1069) (.node (some 1861) .nil .nil) .nil) (.node (some 1431) .nil .nil))
-  (.node (some 864) (.node (some 1248) (.node (some 2056) .nil .nil) .nil) (.node (some 1655) .nil
-  .nil)))) (.node (some 194) (.node (some 299) (.node (some 531) (.node (some 1032) (.node (some
-  1794) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 766) (.node (some 1208)
-  (.node (some 2003) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 429) (.node
-  (some 633) (.node (some 1135) (.node (some 1917) .nil .nil) .nil) (.node (some 1516) .nil .nil))
-  (.node (some 930) (.node (some 1311) (.node (some 2101) .nil .nil) .nil) (.node (some 1722) .nil
-  .nil))))) (.node (some 91) (.node (some 158) (.node (some 289) (.node (some 495) (.node (some
-  1000) (.node (some 1774) .nil .nil) .nil) (.node (some 1379) .nil .nil)) (.node (some 733)
-  (.node (some 1190) (.node (some 1996) .nil .nil) .nil) (.node (some 1586) .nil .nil))) (.node
-  (some 396) (.node (some 600) (.node (some 1097) (.node (some 1900) .nil .nil) .nil) (.node (some
-  1452) .nil .nil)) (.node (some 893) (.node (some 1287) (.node (some 2069) .nil .nil) .nil)
-  (.node (some 1685) .nil .nil)))) (.node (some 225) (.node (some 341) (.node (some 548) (.node
-  (some 1048) (.node (some 1846) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 811)
-  (.node (some 1237) (.node (some 2046) .nil .nil) .nil) (.node (some 1635) .nil .nil))) (.node
-  (some 438) (.node (some 678) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some
-  1535) .nil .nil)) (.node (some 954) (.node (some 1322) (.node (some 2112) .nil .nil) .nil)
-  (.node (some 1731) .nil .nil)))))) (.node (some 56) (.node (some 90) (.node (some 147) (.node
-  (some 261) (.node (some 484) (.node (some 998) (.node (some 1764) .nil .nil) .nil) (.node (some
-  1368) .nil .nil)) (.node (some 729) (.node (some 1180) (.node (some 1979) .nil .nil) .nil)
-  (.node (some 1563) .nil .nil))) (.node (some 383) (.node (some 594) (.node (some 1084) (.node
-  (some 1893) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1276)
-  (.node (some 2065) .nil .nil) .nil) (.node (some 1670) .nil .nil)))) (.node (some 204) (.node
-  (some 327) (.node (some 539) (.node (some 1034) (.node (some 1826) .nil .nil) .nil) (.node (some
-  1404) .nil .nil)) (.node (some 798) (.node (some 1219) (.node (some 2031) .nil .nil) .nil)
-  (.node (some 1620) .nil .nil))) (.node (some 431) (.node (some 665) (.node (some 1137) (.node
-  (some 1929) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 942) (.node (some 1312)
-  (.node (some 2104) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 123) (.node
-  (some 190) (.node (some 294) (.node (some 499) (.node (some 1018) (.node (some 1789) .nil .nil)
-  .nil) (.node (some 1392) .nil .nil)) (.node (some 736) (.node (some 1206) (.node (some 1999)
+  1758) .nil .nil) .nil) (.node (some 1361) (.node (some 2127) .nil .nil) .nil)) (.node (some 700)
+  (.node (some 1171) (.node (some 1972) .nil .nil) .nil) (.node (some 1553) .nil .nil))) (.node
+  (some 362) (.node (some 586) (.node (some 1069) (.node (some 1861) .nil .nil) .nil) (.node (some
+  1431) .nil .nil)) (.node (some 864) (.node (some 1248) (.node (some 2056) .nil .nil) .nil)
+  (.node (some 1655) .nil .nil)))) (.node (some 194) (.node (some 299) (.node (some 531) (.node
+  (some 1032) (.node (some 1794) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 766)
+  (.node (some 1208) (.node (some 2003) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node
+  (some 429) (.node (some 633) (.node (some 1135) (.node (some 1917) .nil .nil) .nil) (.node (some
+  1516) .nil .nil)) (.node (some 930) (.node (some 1311) (.node (some 2101) .nil .nil) .nil)
+  (.node (some 1722) .nil .nil))))) (.node (some 91) (.node (some 158) (.node (some 289) (.node
+  (some 495) (.node (some 1000) (.node (some 1774) .nil .nil) .nil) (.node (some 1379) .nil .nil))
+  (.node (some 733) (.node (some 1190) (.node (some 1996) .nil .nil) .nil) (.node (some 1586) .nil
+  .nil))) (.node (some 396) (.node (some 600) (.node (some 1097) (.node (some 1900) .nil .nil)
+  .nil) (.node (some 1452) .nil .nil)) (.node (some 893) (.node (some 1287) (.node (some 2069)
+  .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 225) (.node (some 341) (.node
+  (some 548) (.node (some 1048) (.node (some 1846) .nil .nil) .nil) (.node (some 1413) .nil .nil))
+  (.node (some 811) (.node (some 1237) (.node (some 2046) .nil .nil) .nil) (.node (some 1635) .nil
+  .nil))) (.node (some 438) (.node (some 678) (.node (some 1143) (.node (some 1933) .nil .nil)
+  .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1322) (.node (some 2112)
+  .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 56) (.node (some 90) (.node
+  (some 147) (.node (some 261) (.node (some 484) (.node (some 998) (.node (some 1764) .nil .nil)
+  .nil) (.node (some 1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 729) (.node (some
+  1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 383)
+  (.node (some 594) (.node (some 1084) (.node (some 1893) .nil .nil) .nil) (.node (some 1449) .nil
+  .nil)) (.node (some 878) (.node (some 1276) (.node (some 2065) .nil .nil) .nil) (.node (some
+  1670) .nil .nil)))) (.node (some 204) (.node (some 327) (.node (some 539) (.node (some 1034)
+  (.node (some 1826) .nil .nil) .nil) (.node (some 1404) .nil .nil)) (.node (some 798) (.node
+  (some 1219) (.node (some 2031) .nil .nil) .nil) (.node (some 1620) .nil .nil))) (.node (some
+  431) (.node (some 665) (.node (some 1137) (.node (some 1929) .nil .nil) .nil) (.node (some 1525)
+  .nil .nil)) (.node (some 942) (.node (some 1312) (.node (some 2104) .nil .nil) .nil) (.node
+  (some 1724) .nil .nil))))) (.node (some 123) (.node (some 190) (.node (some 294) (.node (some
+  499) (.node (some 1018) (.node (some 1789) .nil .nil) .nil) (.node (some 1392) .nil .nil))
+  (.node (some 736) (.node (some 1206) (.node (some 1999) .nil .nil) .nil) (.node (some 1602) .nil
+  .nil))) (.node (some 397) (.node (some 605) (.node (some 1104) (.node (some 1907) .nil .nil)
+  .nil) (.node (some 1484) .nil .nil)) (.node (some 898) (.node (some 1294) (.node (some 2091)
+  .nil .nil) .nil) (.node (some 1690) .nil .nil)))) (.node (some 247) (.node (some 351) (.node
+  (some 566) (.node (some 1060) (.node (some 1860) .nil .nil) .nil) (.node (some 1417) .nil .nil))
+  (.node (some 832) (.node (some 1243) (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil
+  .nil))) (.node (some 464) (.node (some 690) (.node (some 1154) (.node (some 1962) .nil .nil)
+  .nil) (.node (some 1551) .nil .nil)) (.node (some 965) (.node (some 1345) (.node (some 2118)
+  .nil .nil) .nil) (.node (some 1754) .nil .nil)))))))) (.node (some 19) (.node (some 23) (.node
+  (some 33) (.node (some 80) (.node (some 133) (.node (some 251) (.node (some 476) (.node (some
+  989) (.node (some 1754) .nil .nil) .nil) (.node (some 1361) (.node (some 2131) .nil .nil) .nil))
+  (.node (some 692) (.node (some 1163) (.node (some 1972) .nil .nil) .nil) (.node (some 1551) .nil
+  .nil))) (.node (some 354) (.node (some 586) (.node (some 1061) (.node (some 1861) .nil .nil)
+  .nil) (.node (some 1427) .nil .nil)) (.node (some 856) (.node (some 1248) (.node (some 2058)
+  .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node (some 194) (.node (some 299) (.node
+  (some 523) (.node (some 1025) (.node (some 1789) .nil .nil) .nil) (.node (some 1400) .nil .nil))
+  (.node (some 758) (.node (some 1208) (.node (some 2003) .nil .nil) .nil) (.node (some 1609) .nil
+  .nil))) (.node (some 421) (.node (some 625) (.node (some 1128) (.node (some 1919) .nil .nil)
+  .nil) (.node (some 1508) .nil .nil)) (.node (some 922) (.node (some 1302) (.node (some 2095)
+  .nil .nil) .nil) (.node (some 1714) .nil .nil))))) (.node (some 90) (.node (some 150) (.node
+  (some 284) (.node (some 490) (.node (some 1000) (.node (some 1773) .nil .nil) .nil) (.node (some
+  1371) (.node (some 2134) .nil .nil) .nil)) (.node (some 729) (.node (some 1190) (.node (some
+  1988) .nil .nil) .nil) (.node (some 1578) .nil .nil))) (.node (some 388) (.node (some 594)
+  (.node (some 1095) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node
+  (some 889) (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1681) .nil
+  .nil)))) (.node (some 217) (.node (some 337) (.node (some 548) (.node (some 1046) (.node (some
+  1850) .nil .nil) .nil) (.node (some 1409) .nil .nil)) (.node (some 807) (.node (some 1233)
+  (.node (some 2044) .nil .nil) .nil) (.node (some 1633) .nil .nil))) (.node (some 438) (.node
+  (some 674) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil))
+  (.node (some 954) (.node (some 1322) (.node (some 2110) .nil .nil) .nil) (.node (some 1731) .nil
+  .nil)))))) (.node (some 48) (.node (some 82) (.node (some 147) (.node (some 261) (.node (some
+  484) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) (.node (some 2133)
+  .nil .nil) .nil)) (.node (some 724) (.node (some 1178) (.node (some 1979) .nil .nil) .nil)
+  (.node (some 1563) .nil .nil))) (.node (some 387) (.node (some 591) (.node (some 1083) (.node
+  (some 1885) .nil .nil) .nil) (.node (some 1443) .nil .nil)) (.node (some 878) (.node (some 1268)
+  (.node (some 2061) .nil .nil) .nil) (.node (some 1669) .nil .nil)))) (.node (some 204) (.node
+  (some 319) (.node (some 537) (.node (some 1032) (.node (some 1818) .nil .nil) .nil) (.node (some
+  1406) .nil .nil)) (.node (some 790) (.node (some 1219) (.node (some 2023) .nil .nil) .nil)
+  (.node (some 1612) .nil .nil))) (.node (some 429) (.node (some 657) (.node (some 1135) (.node
+  (some 1922) .nil .nil) .nil) (.node (some 1523) .nil .nil)) (.node (some 938) (.node (some 1311)
+  (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 115) (.node
+  (some 182) (.node (some 289) (.node (some 495) (.node (some 1022) (.node (some 1785) .nil .nil)
+  .nil) (.node (some 1390) .nil .nil)) (.node (some 736) (.node (some 1198) (.node (some 1999)
   .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 397) (.node (some 605) (.node
-  (some 1104) (.node (some 1907) .nil .nil) .nil) (.node (some 1484) .nil .nil)) (.node (some 898)
-  (.node (some 1294) (.node (some 2091) .nil .nil) .nil) (.node (some 1690) .nil .nil)))) (.node
-  (some 247) (.node (some 351) (.node (some 566) (.node (some 1060) (.node (some 1860) .nil .nil)
-  .nil) (.node (some 1417) .nil .nil)) (.node (some 832) (.node (some 1243) (.node (some 2052)
-  .nil .nil) .nil) (.node (some 1647) .nil .nil))) (.node (some 464) (.node (some 690) (.node
-  (some 1154) (.node (some 1962) .nil .nil) .nil) (.node (some 1551) .nil .nil)) (.node (some 965)
-  (.node (some 1345) (.node (some 2118) .nil .nil) .nil) (.node (some 1754) .nil .nil))))))))
-  (.node (some 19) (.node (some 23) (.node (some 33) (.node (some 80) (.node (some 133) (.node
-  (some 251) (.node (some 476) (.node (some 989) (.node (some 1754) .nil .nil) .nil) (.node (some
-  1361) .nil .nil)) (.node (some 692) (.node (some 1163) (.node (some 1972) .nil .nil) .nil)
-  (.node (some 1551) .nil .nil))) (.node (some 354) (.node (some 586) (.node (some 1061) (.node
-  (some 1861) .nil .nil) .nil) (.node (some 1427) .nil .nil)) (.node (some 856) (.node (some 1248)
-  (.node (some 2058) .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node (some 194) (.node
-  (some 299) (.node (some 523) (.node (some 1025) (.node (some 1789) .nil .nil) .nil) (.node (some
-  1400) .nil .nil)) (.node (some 758) (.node (some 1208) (.node (some 2003) .nil .nil) .nil)
-  (.node (some 1609) .nil .nil))) (.node (some 421) (.node (some 625) (.node (some 1128) (.node
-  (some 1919) .nil .nil) .nil) (.node (some 1508) .nil .nil)) (.node (some 922) (.node (some 1302)
-  (.node (some 2095) .nil .nil) .nil) (.node (some 1714) .nil .nil))))) (.node (some 90) (.node
-  (some 150) (.node (some 284) (.node (some 490) (.node (some 1000) (.node (some 1773) .nil .nil)
-  .nil) (.node (some 1371) .nil .nil)) (.node (some 729) (.node (some 1190) (.node (some 1988)
-  .nil .nil) .nil) (.node (some 1578) .nil .nil))) (.node (some 388) (.node (some 594) (.node
-  (some 1095) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 889)
-  (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1681) .nil .nil)))) (.node
-  (some 217) (.node (some 337) (.node (some 548) (.node (some 1046) (.node (some 1850) .nil .nil)
-  .nil) (.node (some 1409) .nil .nil)) (.node (some 807) (.node (some 1233) (.node (some 2044)
-  .nil .nil) .nil) (.node (some 1633) .nil .nil))) (.node (some 438) (.node (some 674) (.node
-  (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954)
-  (.node (some 1322) (.node (some 2110) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node
-  (some 48) (.node (some 82) (.node (some 147) (.node (some 261) (.node (some 484) (.node (some
-  993) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) .nil .nil)) (.node (some 724) (.node
-  (some 1178) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some
-  387) (.node (some 591) (.node (some 1083) (.node (some 1885) .nil .nil) .nil) (.node (some 1443)
-  .nil .nil)) (.node (some 878) (.node (some 1268) (.node (some 2061) .nil .nil) .nil) (.node
-  (some 1669) .nil .nil)))) (.node (some 204) (.node (some 319) (.node (some 537) (.node (some
-  1032) (.node (some 1818) .nil .nil) .nil) (.node (some 1406) .nil .nil)) (.node (some 790)
-  (.node (some 1219) (.node (some 2023) .nil .nil) .nil) (.node (some 1612) .nil .nil))) (.node
-  (some 429) (.node (some 657) (.node (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some
-  1523) .nil .nil)) (.node (some 938) (.node (some 1311) (.node (some 2101) .nil .nil) .nil)
-  (.node (some 1724) .nil .nil))))) (.node (some 115) (.node (some 182) (.node (some 289) (.node
-  (some 495) (.node (some 1022) (.node (some 1785) .nil .nil) .nil) (.node (some 1390) .nil .nil))
-  (.node (some 736) (.node (some 1198) (.node (some 1999) .nil .nil) .nil) (.node (some 1602) .nil
-  .nil))) (.node (some 397) (.node (some 605) (.node (some 1097) (.node (some 1907) .nil .nil)
-  .nil) (.node (some 1476) .nil .nil)) (.node (some 893) (.node (some 1294) (.node (some 2093)
-  .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 249) (.node (some 351) (.node
-  (some 558) (.node (some 1060) (.node (some 1852) .nil .nil) .nil) (.node (some 1413) .nil .nil))
-  (.node (some 824) (.node (some 1237) (.node (some 2052) .nil .nil) .nil) (.node (some 1646) .nil
-  .nil))) (.node (some 456) (.node (some 690) (.node (some 1154) (.node (some 1954) .nil .nil)
-  .nil) (.node (some 1543) .nil .nil)) (.node (some 957) (.node (some 1337) (.node (some 2118)
-  .nil .nil) .nil) (.node (some 1748) .nil .nil))))))) (.node (some 31) (.node (some 33) (.node
-  (some 78) (.node (some 137) (.node (some 261) (.node (some 476) (.node (some 993) (.node (some
-  1764) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node (some 708) (.node (some 1180)
-  (.node (some 1972) .nil .nil) .nil) (.node (some 1561) .nil .nil))) (.node (some 370) (.node
-  (some 586) (.node (some 1077) (.node (some 1869) .nil .nil) .nil) (.node (some 1431) .nil .nil))
-  (.node (some 872) (.node (some 1252) (.node (some 2057) .nil .nil) .nil) (.node (some 1663) .nil
-  .nil)))) (.node (some 200) (.node (some 303) (.node (some 539) (.node (some 1032) (.node (some
-  1802) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 774) (.node (some 1216)
-  (.node (some 2007) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 425) (.node
-  (some 641) (.node (some 1135) (.node (some 1918) .nil .nil) .nil) (.node (some 1525) .nil .nil))
-  (.node (some 938) (.node (some 1307) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil
-  .nil))))) (.node (some 99) (.node (some 166) (.node (some 285) (.node (some 495) (.node (some
-  1007) (.node (some 1778) .nil .nil) .nil) (.node (some 1387) .nil .nil)) (.node (some 736)
-  (.node (some 1190) (.node (some 1994) .nil .nil) .nil) (.node (some 1594) .nil .nil))) (.node
-  (some 397) (.node (some 605) (.node (some 1097) (.node (some 1902) .nil .nil) .nil) (.node (some
-  1460) .nil .nil)) (.node (some 893) (.node (some 1287) (.node (some 2077) .nil .nil) .nil)
-  (.node (some 1685) .nil .nil)))) (.node (some 233) (.node (some 341) (.node (some 548) (.node
-  (some 1050) (.node (some 1848) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 811)
-  (.node (some 1233) (.node (some 2048) .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node
-  (some 440) (.node (some 678) (.node (some 1146) (.node (some 1938) .nil .nil) .nil) (.node (some
-  1535) .nil .nil)) (.node (some 954) (.node (some 1322) (.node (some 2114) .nil .nil) .nil)
-  (.node (some 1732) .nil .nil)))))) (.node (some 64) (.node (some 90) (.node (some 147) (.node
-  (some 268) (.node (some 484) (.node (some 1000) (.node (some 1767) .nil .nil) .nil) (.node (some
-  1368) .nil .nil)) (.node (some 729) (.node (some 1181) (.node (some 1979) .nil .nil) .nil)
-  (.node (some 1563) .nil .nil))) (.node (some 385) (.node (some 594) (.node (some 1088) (.node
-  (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1284)
-  (.node (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 204) (.node
-  (some 335) (.node (some 541) (.node (some 1042) (.node (some 1834) .nil .nil) .nil) (.node (some
-  1405) .nil .nil)) (.node (some 806) (.node (some 1219) (.node (some 2039) .nil .nil) .nil)
-  (.node (some 1628) .nil .nil))) (.node (some 438) (.node (some 673) (.node (some 1143) (.node
-  (some 1933) .nil .nil) .nil) (.node (some 1526) .nil .nil)) (.node (some 942) (.node (some 1320)
+  (some 1097) (.node (some 1907) .nil .nil) .nil) (.node (some 1476) .nil .nil)) (.node (some 893)
+  (.node (some 1294) (.node (some 2093) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node
+  (some 249) (.node (some 351) (.node (some 558) (.node (some 1060) (.node (some 1852) .nil .nil)
+  .nil) (.node (some 1413) .nil .nil)) (.node (some 824) (.node (some 1237) (.node (some 2052)
+  .nil .nil) .nil) (.node (some 1646) .nil .nil))) (.node (some 456) (.node (some 690) (.node
+  (some 1154) (.node (some 1954) .nil .nil) .nil) (.node (some 1543) .nil .nil)) (.node (some 957)
+  (.node (some 1337) (.node (some 2118) .nil .nil) .nil) (.node (some 1748) .nil .nil)))))))
+  (.node (some 31) (.node (some 33) (.node (some 78) (.node (some 137) (.node (some 261) (.node
+  (some 476) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1361) (.node (some
+  2129) .nil .nil) .nil)) (.node (some 708) (.node (some 1180) (.node (some 1972) .nil .nil) .nil)
+  (.node (some 1561) .nil .nil))) (.node (some 370) (.node (some 586) (.node (some 1077) (.node
+  (some 1869) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 872) (.node (some 1252)
+  (.node (some 2057) .nil .nil) .nil) (.node (some 1663) .nil .nil)))) (.node (some 200) (.node
+  (some 303) (.node (some 539) (.node (some 1032) (.node (some 1802) .nil .nil) .nil) (.node (some
+  1400) .nil .nil)) (.node (some 774) (.node (some 1216) (.node (some 2007) .nil .nil) .nil)
+  (.node (some 1609) .nil .nil))) (.node (some 425) (.node (some 641) (.node (some 1135) (.node
+  (some 1918) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 938) (.node (some 1307)
+  (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 99) (.node
+  (some 166) (.node (some 285) (.node (some 495) (.node (some 1007) (.node (some 1778) .nil .nil)
+  .nil) (.node (some 1387) .nil .nil)) (.node (some 736) (.node (some 1190) (.node (some 1994)
+  .nil .nil) .nil) (.node (some 1594) .nil .nil))) (.node (some 397) (.node (some 605) (.node
+  (some 1097) (.node (some 1902) .nil .nil) .nil) (.node (some 1460) .nil .nil)) (.node (some 893)
+  (.node (some 1287) (.node (some 2077) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node
+  (some 233) (.node (some 341) (.node (some 548) (.node (some 1050) (.node (some 1848) .nil .nil)
+  .nil) (.node (some 1413) .nil .nil)) (.node (some 811) (.node (some 1233) (.node (some 2048)
+  .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node (some 440) (.node (some 678) (.node
+  (some 1146) (.node (some 1938) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954)
+  (.node (some 1322) (.node (some 2114) .nil .nil) .nil) (.node (some 1732) .nil .nil)))))) (.node
+  (some 64) (.node (some 90) (.node (some 147) (.node (some 268) (.node (some 484) (.node (some
+  1000) (.node (some 1767) .nil .nil) .nil) (.node (some 1368) (.node (some 2134) .nil .nil)
+  .nil)) (.node (some 729) (.node (some 1181) (.node (some 1979) .nil .nil) .nil) (.node (some
+  1563) .nil .nil))) (.node (some 385) (.node (some 594) (.node (some 1088) (.node (some 1900)
+  .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1284) (.node
+  (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 204) (.node (some
+  335) (.node (some 541) (.node (some 1042) (.node (some 1834) .nil .nil) .nil) (.node (some 1405)
+  .nil .nil)) (.node (some 806) (.node (some 1219) (.node (some 2039) .nil .nil) .nil) (.node
+  (some 1628) .nil .nil))) (.node (some 438) (.node (some 673) (.node (some 1143) (.node (some
+  1933) .nil .nil) .nil) (.node (some 1526) .nil .nil)) (.node (some 942) (.node (some 1320)
   (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil .nil))))) (.node (some 131) (.node
   (some 194) (.node (some 299) (.node (some 507) (.node (some 1020) (.node (some 1789) .nil .nil)
   .nil) (.node (some 1394) .nil .nil)) (.node (some 742) (.node (some 1204) (.node (some 2003)
@@ -6167,59 +6260,60 @@ def rcT : Tr Nat :=
   .nil) (.node (some 1495) .nil .nil)) (.node (some 909) (.node (some 1294) (.node (some 2093)
   .nil .nil) .nil) (.node (some 1701) .nil .nil))))) (.node (some 90) (.node (some 147) (.node
   (some 271) (.node (some 484) (.node (some 1000) (.node (some 1770) .nil .nil) .nil) (.node (some
-  1368) .nil .nil)) (.node (some 729) (.node (some 1184) (.node (some 1979) .nil .nil) .nil)
-  (.node (some 1565) .nil .nil))) (.node (some 387) (.node (some 594) (.node (some 1088) (.node
-  (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1287)
-  (.node (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 204) (.node
-  (some 338) (.node (some 544) (.node (some 1045) (.node (some 1837) .nil .nil) .nil) (.node (some
-  1407) .nil .nil)) (.node (some 809) (.node (some 1220) (.node (some 2042) .nil .nil) .nil)
-  (.node (some 1631) .nil .nil))) (.node (some 438) (.node (some 676) (.node (some 1143) (.node
-  (some 1933) .nil .nil) .nil) (.node (some 1529) .nil .nil)) (.node (some 943) (.node (some 1322)
-  (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 35) (.node
-  (some 80) (.node (some 137) (.node (some 261) (.node (some 476) (.node (some 993) (.node (some
-  1764) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node (some 711) (.node (some 1180)
-  (.node (some 1974) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 373) (.node
-  (some 586) (.node (some 1080) (.node (some 1872) .nil .nil) .nil) (.node (some 1431) .nil .nil))
-  (.node (some 875) (.node (some 1255) (.node (some 2059) .nil .nil) .nil) (.node (some 1666) .nil
-  .nil)))) (.node (some 203) (.node (some 306) (.node (some 539) (.node (some 1032) (.node (some
-  1805) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 777) (.node (some 1219)
-  (.node (some 2010) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 425) (.node
-  (some 644) (.node (some 1135) (.node (some 1920) .nil .nil) .nil) (.node (some 1525) .nil .nil))
-  (.node (some 942) (.node (some 1307) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil
-  .nil))))) (.node (some 102) (.node (some 169) (.node (some 286) (.node (some 495) (.node (some
-  1010) (.node (some 1778) .nil .nil) .nil) (.node (some 1390) .nil .nil)) (.node (some 736)
-  (.node (some 1190) (.node (some 1995) .nil .nil) .nil) (.node (some 1597) .nil .nil))) (.node
-  (some 397) (.node (some 605) (.node (some 1097) (.node (some 1905) .nil .nil) .nil) (.node (some
-  1463) .nil .nil)) (.node (some 893) (.node (some 1288) (.node (some 2080) .nil .nil) .nil)
-  (.node (some 1685) .nil .nil)))) (.node (some 236) (.node (some 341) (.node (some 548) (.node
-  (some 1050) (.node (some 1850) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 811)
-  (.node (some 1235) (.node (some 2048) .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node
-  (some 443) (.node (some 678) (.node (some 1149) (.node (some 1941) .nil .nil) .nil) (.node (some
-  1535) .nil .nil)) (.node (some 954) (.node (some 1324) (.node (some 2117) .nil .nil) .nil)
-  (.node (some 1735) .nil .nil))))))) (.node (some 23) (.node (some 33) (.node (some 80) (.node
-  (some 133) (.node (some 254) (.node (some 476) (.node (some 992) (.node (some 1754) .nil .nil)
-  .nil) (.node (some 1361) .nil .nil)) (.node (some 695) (.node (some 1166) (.node (some 1972)
-  .nil .nil) .nil) (.node (some 1551) .nil .nil))) (.node (some 357) (.node (some 586) (.node
-  (some 1064) (.node (some 1861) .nil .nil) .nil) (.node (some 1427) .nil .nil)) (.node (some 859)
-  (.node (some 1248) (.node (some 2061) .nil .nil) .nil) (.node (some 1650) .nil .nil)))) (.node
-  (some 194) (.node (some 299) (.node (some 526) (.node (some 1028) (.node (some 1789) .nil .nil)
-  .nil) (.node (some 1400) .nil .nil)) (.node (some 761) (.node (some 1208) (.node (some 2003)
-  .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 424) (.node (some 628) (.node
-  (some 1131) (.node (some 1922) .nil .nil) .nil) (.node (some 1511) .nil .nil)) (.node (some 925)
-  (.node (some 1305) (.node (some 2098) .nil .nil) .nil) (.node (some 1717) .nil .nil))))) (.node
-  (some 90) (.node (some 153) (.node (some 287) (.node (some 493) (.node (some 1000) (.node (some
-  1774) .nil .nil) .nil) (.node (some 1374) .nil .nil)) (.node (some 729) (.node (some 1190)
-  (.node (some 1991) .nil .nil) .nil) (.node (some 1581) .nil .nil))) (.node (some 391) (.node
-  (some 595) (.node (some 1097) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil))
-  (.node (some 892) (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1684) .nil
-  .nil)))) (.node (some 220) (.node (some 337) (.node (some 548) (.node (some 1046) (.node (some
-  1850) .nil .nil) .nil) (.node (some 1411) .nil .nil)) (.node (some 808) (.node (some 1237)
-  (.node (some 2044) .nil .nil) .nil) (.node (some 1633) .nil .nil))) (.node (some 438) (.node
-  (some 675) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil))
-  (.node (some 954) (.node (some 1322) (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil
-  .nil)))))) (.node (some 51) (.node (some 85) (.node (some 147) (.node (some 261) (.node (some
-  484) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) .nil .nil)) (.node
-  (some 727) (.node (some 1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil
+  1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 729) (.node (some 1184) (.node (some
+  1979) .nil .nil) .nil) (.node (some 1565) .nil .nil))) (.node (some 387) (.node (some 594)
+  (.node (some 1088) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node
+  (some 878) (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1673) .nil
+  .nil)))) (.node (some 204) (.node (some 338) (.node (some 544) (.node (some 1045) (.node (some
+  1837) .nil .nil) .nil) (.node (some 1407) .nil .nil)) (.node (some 809) (.node (some 1220)
+  (.node (some 2042) .nil .nil) .nil) (.node (some 1631) .nil .nil))) (.node (some 438) (.node
+  (some 676) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1529) .nil .nil))
+  (.node (some 943) (.node (some 1322) (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil
+  .nil)))))) (.node (some 35) (.node (some 80) (.node (some 137) (.node (some 261) (.node (some
+  476) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1361) (.node (some 2131)
+  .nil .nil) .nil)) (.node (some 711) (.node (some 1180) (.node (some 1974) .nil .nil) .nil)
+  (.node (some 1563) .nil .nil))) (.node (some 373) (.node (some 586) (.node (some 1080) (.node
+  (some 1872) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 875) (.node (some 1255)
+  (.node (some 2059) .nil .nil) .nil) (.node (some 1666) .nil .nil)))) (.node (some 203) (.node
+  (some 306) (.node (some 539) (.node (some 1032) (.node (some 1805) .nil .nil) .nil) (.node (some
+  1400) .nil .nil)) (.node (some 777) (.node (some 1219) (.node (some 2010) .nil .nil) .nil)
+  (.node (some 1609) .nil .nil))) (.node (some 425) (.node (some 644) (.node (some 1135) (.node
+  (some 1920) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 942) (.node (some 1307)
+  (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 102) (.node
+  (some 169) (.node (some 286) (.node (some 495) (.node (some 1010) (.node (some 1778) .nil .nil)
+  .nil) (.node (some 1390) .nil .nil)) (.node (some 736) (.node (some 1190) (.node (some 1995)
+  .nil .nil) .nil) (.node (some 1597) .nil .nil))) (.node (some 397) (.node (some 605) (.node
+  (some 1097) (.node (some 1905) .nil .nil) .nil) (.node (some 1463) .nil .nil)) (.node (some 893)
+  (.node (some 1288) (.node (some 2080) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node
+  (some 236) (.node (some 341) (.node (some 548) (.node (some 1050) (.node (some 1850) .nil .nil)
+  .nil) (.node (some 1413) .nil .nil)) (.node (some 811) (.node (some 1235) (.node (some 2048)
+  .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node (some 443) (.node (some 678) (.node
+  (some 1149) (.node (some 1941) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954)
+  (.node (some 1324) (.node (some 2117) .nil .nil) .nil) (.node (some 1735) .nil .nil)))))))
+  (.node (some 23) (.node (some 33) (.node (some 80) (.node (some 133) (.node (some 254) (.node
+  (some 476) (.node (some 992) (.node (some 1754) .nil .nil) .nil) (.node (some 1361) (.node (some
+  2131) .nil .nil) .nil)) (.node (some 695) (.node (some 1166) (.node (some 1972) .nil .nil) .nil)
+  (.node (some 1551) .nil .nil))) (.node (some 357) (.node (some 586) (.node (some 1064) (.node
+  (some 1861) .nil .nil) .nil) (.node (some 1427) .nil .nil)) (.node (some 859) (.node (some 1248)
+  (.node (some 2061) .nil .nil) .nil) (.node (some 1650) .nil .nil)))) (.node (some 194) (.node
+  (some 299) (.node (some 526) (.node (some 1028) (.node (some 1789) .nil .nil) .nil) (.node (some
+  1400) .nil .nil)) (.node (some 761) (.node (some 1208) (.node (some 2003) .nil .nil) .nil)
+  (.node (some 1609) .nil .nil))) (.node (some 424) (.node (some 628) (.node (some 1131) (.node
+  (some 1922) .nil .nil) .nil) (.node (some 1511) .nil .nil)) (.node (some 925) (.node (some 1305)
+  (.node (some 2098) .nil .nil) .nil) (.node (some 1717) .nil .nil))))) (.node (some 90) (.node
+  (some 153) (.node (some 287) (.node (some 493) (.node (some 1000) (.node (some 1774) .nil .nil)
+  .nil) (.node (some 1374) .nil .nil)) (.node (some 729) (.node (some 1190) (.node (some 1991)
+  .nil .nil) .nil) (.node (some 1581) .nil .nil))) (.node (some 391) (.node (some 595) (.node
+  (some 1097) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 892)
+  (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1684) .nil .nil)))) (.node
+  (some 220) (.node (some 337) (.node (some 548) (.node (some 1046) (.node (some 1850) .nil .nil)
+  .nil) (.node (some 1411) .nil .nil)) (.node (some 808) (.node (some 1237) (.node (some 2044)
+  .nil .nil) .nil) (.node (some 1633) .nil .nil))) (.node (some 438) (.node (some 675) (.node
+  (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954)
+  (.node (some 1322) (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node
+  (some 51) (.node (some 85) (.node (some 147) (.node (some 261) (.node (some 484) (.node (some
+  993) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) (.node (some 2134) .nil .nil) .nil))
+  (.node (some 727) (.node (some 1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil
   .nil))) (.node (some 387) (.node (some 594) (.node (some 1084) (.node (some 1888) .nil .nil)
   .nil) (.node (some 1446) .nil .nil)) (.node (some 878) (.node (some 1271) (.node (some 2063)
   .nil .nil) .nil) (.node (some 1669) .nil .nil)))) (.node (some 204) (.node (some 322) (.node
@@ -6239,49 +6333,50 @@ def rcT : Tr Nat :=
   (some 1957) .nil .nil) .nil) (.node (some 1546) .nil .nil)) (.node (some 960) (.node (some 1340)
   (.node (some 2118) .nil .nil) .nil) (.node (some 1751) .nil .nil)))))))) (.node (some 23) (.node
   (some 21) (.node (some 33) (.node (some 75) (.node (some 132) (.node (some 251) (.node (some
-  476) (.node (some 984) (.node (some 1754) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node
-  (some 690) (.node (some 1158) (.node (some 1972) .nil .nil) .nil) (.node (some 1551) .nil
-  .nil))) (.node (some 351) (.node (some 585) (.node (some 1060) (.node (some 1861) .nil .nil)
-  .nil) (.node (some 1426) .nil .nil)) (.node (some 851) (.node (some 1248) (.node (some 2053)
-  .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node (some 192) (.node (some 299) (.node
-  (some 518) (.node (some 1022) (.node (some 1789) .nil .nil) .nil) (.node (some 1400) .nil .nil))
-  (.node (some 753) (.node (some 1206) (.node (some 2003) .nil .nil) .nil) (.node (some 1606) .nil
-  .nil))) (.node (some 416) (.node (some 620) (.node (some 1123) (.node (some 1914) .nil .nil)
-  .nil) (.node (some 1503) .nil .nil)) (.node (some 917) (.node (some 1297) (.node (some 2095)
-  .nil .nil) .nil) (.node (some 1709) .nil .nil))))) (.node (some 90) (.node (some 147) (.node
-  (some 279) (.node (some 485) (.node (some 1000) (.node (some 1778) .nil .nil) .nil) (.node (some
-  1368) .nil .nil)) (.node (some 729) (.node (some 1190) (.node (some 1983) .nil .nil) .nil)
-  (.node (some 1573) .nil .nil))) (.node (some 387) (.node (some 594) (.node (some 1090) (.node
-  (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 884) (.node (some 1287)
-  (.node (some 2065) .nil .nil) .nil) (.node (some 1676) .nil .nil)))) (.node (some 212) (.node
-  (some 336) (.node (some 548) (.node (some 1050) (.node (some 1845) .nil .nil) .nil) (.node (some
-  1409) .nil .nil)) (.node (some 807) (.node (some 1228) (.node (some 2048) .nil .nil) .nil)
-  (.node (some 1637) .nil .nil))) (.node (some 438) (.node (some 674) (.node (some 1143) (.node
-  (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 951) (.node (some 1322)
-  (.node (some 2108) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 43) (.node
-  (some 80) (.node (some 144) (.node (some 261) (.node (some 484) (.node (some 993) (.node (some
-  1764) .nil .nil) .nil) (.node (some 1365) .nil .nil)) (.node (some 719) (.node (some 1176)
-  (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 381) (.node
-  (some 586) (.node (some 1088) (.node (some 1880) .nil .nil) .nil) (.node (some 1438) .nil .nil))
-  (.node (some 878) (.node (some 1263) (.node (some 2061) .nil .nil) .nil) (.node (some 1673) .nil
-  .nil)))) (.node (some 204) (.node (some 314) (.node (some 535) (.node (some 1032) (.node (some
-  1813) .nil .nil) .nil) (.node (some 1401) .nil .nil)) (.node (some 785) (.node (some 1219)
-  (.node (some 2018) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 429) (.node
-  (some 652) (.node (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some 1521) .nil .nil))
-  (.node (some 938) (.node (some 1311) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil
-  .nil))))) (.node (some 110) (.node (some 177) (.node (some 289) (.node (some 495) (.node (some
-  1018) (.node (some 1780) .nil .nil) .nil) (.node (some 1394) .nil .nil)) (.node (some 736)
-  (.node (some 1193) (.node (some 1997) .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node
-  (some 397) (.node (some 605) (.node (some 1097) (.node (some 1907) .nil .nil) .nil) (.node (some
-  1471) .nil .nil)) (.node (some 893) (.node (some 1294) (.node (some 2088) .nil .nil) .nil)
-  (.node (some 1685) .nil .nil)))) (.node (some 244) (.node (some 348) (.node (some 553) (.node
-  (some 1055) (.node (some 1850) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 819)
-  (.node (some 1237) (.node (some 2052) .nil .nil) .nil) (.node (some 1641) .nil .nil))) (.node
-  (some 451) (.node (some 686) (.node (some 1154) (.node (some 1949) .nil .nil) .nil) (.node (some
-  1538) .nil .nil)) (.node (some 954) (.node (some 1332) (.node (some 2118) .nil .nil) .nil)
-  (.node (some 1743) .nil .nil))))))) (.node (some 26) (.node (some 33) (.node (some 76) (.node
-  (some 137) (.node (some 261) (.node (some 476) (.node (some 993) (.node (some 1761) .nil .nil)
-  .nil) (.node (some 1361) .nil .nil)) (.node (some 703) (.node (some 1174) (.node (some 1972)
+  476) (.node (some 984) (.node (some 1754) .nil .nil) .nil) (.node (some 1361) (.node (some 2126)
+  .nil .nil) .nil)) (.node (some 690) (.node (some 1158) (.node (some 1972) .nil .nil) .nil)
+  (.node (some 1551) .nil .nil))) (.node (some 351) (.node (some 585) (.node (some 1060) (.node
+  (some 1861) .nil .nil) .nil) (.node (some 1426) .nil .nil)) (.node (some 851) (.node (some 1248)
+  (.node (some 2053) .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node (some 192) (.node
+  (some 299) (.node (some 518) (.node (some 1022) (.node (some 1789) .nil .nil) .nil) (.node (some
+  1400) .nil .nil)) (.node (some 753) (.node (some 1206) (.node (some 2003) .nil .nil) .nil)
+  (.node (some 1606) .nil .nil))) (.node (some 416) (.node (some 620) (.node (some 1123) (.node
+  (some 1914) .nil .nil) .nil) (.node (some 1503) .nil .nil)) (.node (some 917) (.node (some 1297)
+  (.node (some 2095) .nil .nil) .nil) (.node (some 1709) .nil .nil))))) (.node (some 90) (.node
+  (some 147) (.node (some 279) (.node (some 485) (.node (some 1000) (.node (some 1778) .nil .nil)
+  .nil) (.node (some 1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 729) (.node (some
+  1190) (.node (some 1983) .nil .nil) .nil) (.node (some 1573) .nil .nil))) (.node (some 387)
+  (.node (some 594) (.node (some 1090) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil
+  .nil)) (.node (some 884) (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some
+  1676) .nil .nil)))) (.node (some 212) (.node (some 336) (.node (some 548) (.node (some 1050)
+  (.node (some 1845) .nil .nil) .nil) (.node (some 1409) .nil .nil)) (.node (some 807) (.node
+  (some 1228) (.node (some 2048) .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node (some
+  438) (.node (some 674) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535)
+  .nil .nil)) (.node (some 951) (.node (some 1322) (.node (some 2108) .nil .nil) .nil) (.node
+  (some 1731) .nil .nil)))))) (.node (some 43) (.node (some 80) (.node (some 144) (.node (some
+  261) (.node (some 484) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1365)
+  (.node (some 2131) .nil .nil) .nil)) (.node (some 719) (.node (some 1176) (.node (some 1979)
+  .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 381) (.node (some 586) (.node
+  (some 1088) (.node (some 1880) .nil .nil) .nil) (.node (some 1438) .nil .nil)) (.node (some 878)
+  (.node (some 1263) (.node (some 2061) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node
+  (some 204) (.node (some 314) (.node (some 535) (.node (some 1032) (.node (some 1813) .nil .nil)
+  .nil) (.node (some 1401) .nil .nil)) (.node (some 785) (.node (some 1219) (.node (some 2018)
+  .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 429) (.node (some 652) (.node
+  (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some 1521) .nil .nil)) (.node (some 938)
+  (.node (some 1311) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node
+  (some 110) (.node (some 177) (.node (some 289) (.node (some 495) (.node (some 1018) (.node (some
+  1780) .nil .nil) .nil) (.node (some 1394) .nil .nil)) (.node (some 736) (.node (some 1193)
+  (.node (some 1997) .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 397) (.node
+  (some 605) (.node (some 1097) (.node (some 1907) .nil .nil) .nil) (.node (some 1471) .nil .nil))
+  (.node (some 893) (.node (some 1294) (.node (some 2088) .nil .nil) .nil) (.node (some 1685) .nil
+  .nil)))) (.node (some 244) (.node (some 348) (.node (some 553) (.node (some 1055) (.node (some
+  1850) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 819) (.node (some 1237)
+  (.node (some 2052) .nil .nil) .nil) (.node (some 1641) .nil .nil))) (.node (some 451) (.node
+  (some 686) (.node (some 1154) (.node (some 1949) .nil .nil) .nil) (.node (some 1538) .nil .nil))
+  (.node (some 954) (.node (some 1332) (.node (some 2118) .nil .nil) .nil) (.node (some 1743) .nil
+  .nil))))))) (.node (some 26) (.node (some 33) (.node (some 76) (.node (some 137) (.node (some
+  261) (.node (some 476) (.node (some 993) (.node (some 1761) .nil .nil) .nil) (.node (some 1361)
+  (.node (some 2127) .nil .nil) .nil)) (.node (some 703) (.node (some 1174) (.node (some 1972)
   .nil .nil) .nil) (.node (some 1556) .nil .nil))) (.node (some 365) (.node (some 586) (.node
   (some 1072) (.node (some 1864) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 867)
   (.node (some 1248) (.node (some 2057) .nil .nil) .nil) (.node (some 1658) .nil .nil)))) (.node
@@ -6301,54 +6396,55 @@ def rcT : Tr Nat :=
   (some 678) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil))
   (.node (some 954) (.node (some 1322) (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil
   .nil)))))) (.node (some 59) (.node (some 90) (.node (some 147) (.node (some 263) (.node (some
-  484) (.node (some 1000) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) .nil .nil))
-  (.node (some 729) (.node (some 1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil
-  .nil))) (.node (some 383) (.node (some 594) (.node (some 1086) (.node (some 1896) .nil .nil)
-  .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1279) (.node (some 2065)
-  .nil .nil) .nil) (.node (some 1671) .nil .nil)))) (.node (some 204) (.node (some 330) (.node
-  (some 539) (.node (some 1037) (.node (some 1829) .nil .nil) .nil) (.node (some 1405) .nil .nil))
-  (.node (some 801) (.node (some 1219) (.node (some 2034) .nil .nil) .nil) (.node (some 1623) .nil
-  .nil))) (.node (some 434) (.node (some 668) (.node (some 1140) (.node (some 1932) .nil .nil)
-  .nil) (.node (some 1525) .nil .nil)) (.node (some 942) (.node (some 1315) (.node (some 2107)
-  .nil .nil) .nil) (.node (some 1726) .nil .nil))))) (.node (some 126) (.node (some 194) (.node
-  (some 297) (.node (some 502) (.node (some 1018) (.node (some 1789) .nil .nil) .nil) (.node (some
-  1394) .nil .nil)) (.node (some 737) (.node (some 1208) (.node (some 2001) .nil .nil) .nil)
-  (.node (some 1602) .nil .nil))) (.node (some 400) (.node (some 605) (.node (some 1107) (.node
-  (some 1907) .nil .nil) .nil) (.node (some 1487) .nil .nil)) (.node (some 901) (.node (some 1294)
-  (.node (some 2091) .nil .nil) .nil) (.node (some 1693) .nil .nil)))) (.node (some 247) (.node
-  (some 351) (.node (some 569) (.node (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some
-  1420) .nil .nil)) (.node (some 835) (.node (some 1246) (.node (some 2052) .nil .nil) .nil)
-  (.node (some 1647) .nil .nil))) (.node (some 467) (.node (some 690) (.node (some 1154) (.node
-  (some 1965) .nil .nil) .nil) (.node (some 1551) .nil .nil)) (.node (some 968) (.node (some 1348)
-  (.node (some 2118) .nil .nil) .nil) (.node (some 1749) .nil .nil))))))))) (.node (some 12)
-  (.node (some 20) (.node (some 19) (.node (some 33) (.node (some 71) (.node (some 137) (.node
-  (some 251) (.node (some 476) (.node (some 980) (.node (some 1752) .nil .nil) .nil) (.node (some
-  1360) .nil .nil)) (.node (some 690) (.node (some 1154) (.node (some 1972) .nil .nil) .nil)
-  (.node (some 1549) .nil .nil))) (.node (some 351) (.node (some 581) (.node (some 1060) (.node
-  (some 1861) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 847) (.node (some 1248)
-  (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node (some 190) (.node
-  (some 299) (.node (some 514) (.node (some 1022) (.node (some 1789) .nil .nil) .nil) (.node (some
-  1396) .nil .nil)) (.node (some 749) (.node (some 1204) (.node (some 2003) .nil .nil) .nil)
-  (.node (some 1602) .nil .nil))) (.node (some 412) (.node (some 616) (.node (some 1119) (.node
-  (some 1910) .nil .nil) .nil) (.node (some 1499) .nil .nil)) (.node (some 913) (.node (some 1294)
-  (.node (some 2095) .nil .nil) .nil) (.node (some 1705) .nil .nil))))) (.node (some 90) (.node
-  (some 147) (.node (some 275) (.node (some 484) (.node (some 1000) (.node (some 1774) .nil .nil)
-  .nil) (.node (some 1368) .nil .nil)) (.node (some 729) (.node (some 1188) (.node (some 1979)
-  .nil .nil) .nil) (.node (some 1569) .nil .nil))) (.node (some 387) (.node (some 594) (.node
-  (some 1088) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 880)
-  (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node
-  (some 208) (.node (some 341) (.node (some 548) (.node (some 1050) (.node (some 1841) .nil .nil)
-  .nil) (.node (some 1409) .nil .nil)) (.node (some 811) (.node (some 1224) (.node (some 2046)
-  .nil .nil) .nil) (.node (some 1635) .nil .nil))) (.node (some 438) (.node (some 678) (.node
-  (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1533) .nil .nil)) (.node (some 947)
-  (.node (some 1322) (.node (some 2108) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node
-  (some 39) (.node (some 80) (.node (some 140) (.node (some 261) (.node (some 480) (.node (some
-  993) (.node (some 1764) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node (some 715) (.node
-  (some 1176) (.node (some 1978) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some
-  377) (.node (some 586) (.node (some 1084) (.node (some 1876) .nil .nil) .nil) (.node (some 1434)
-  .nil .nil)) (.node (some 878) (.node (some 1259) (.node (some 2061) .nil .nil) .nil) (.node
-  (some 1670) .nil .nil)))) (.node (some 204) (.node (some 310) (.node (some 535) (.node (some
-  1032) (.node (some 1809) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 781)
+  484) (.node (some 1000) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) (.node (some
+  2134) .nil .nil) .nil)) (.node (some 729) (.node (some 1180) (.node (some 1979) .nil .nil) .nil)
+  (.node (some 1563) .nil .nil))) (.node (some 383) (.node (some 594) (.node (some 1086) (.node
+  (some 1896) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1279)
+  (.node (some 2065) .nil .nil) .nil) (.node (some 1671) .nil .nil)))) (.node (some 204) (.node
+  (some 330) (.node (some 539) (.node (some 1037) (.node (some 1829) .nil .nil) .nil) (.node (some
+  1405) .nil .nil)) (.node (some 801) (.node (some 1219) (.node (some 2034) .nil .nil) .nil)
+  (.node (some 1623) .nil .nil))) (.node (some 434) (.node (some 668) (.node (some 1140) (.node
+  (some 1932) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 942) (.node (some 1315)
+  (.node (some 2107) .nil .nil) .nil) (.node (some 1726) .nil .nil))))) (.node (some 126) (.node
+  (some 194) (.node (some 297) (.node (some 502) (.node (some 1018) (.node (some 1789) .nil .nil)
+  .nil) (.node (some 1394) .nil .nil)) (.node (some 737) (.node (some 1208) (.node (some 2001)
+  .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 400) (.node (some 605) (.node
+  (some 1107) (.node (some 1907) .nil .nil) .nil) (.node (some 1487) .nil .nil)) (.node (some 901)
+  (.node (some 1294) (.node (some 2091) .nil .nil) .nil) (.node (some 1693) .nil .nil)))) (.node
+  (some 247) (.node (some 351) (.node (some 569) (.node (some 1060) (.node (some 1861) .nil .nil)
+  .nil) (.node (some 1420) .nil .nil)) (.node (some 835) (.node (some 1246) (.node (some 2052)
+  .nil .nil) .nil) (.node (some 1647) .nil .nil))) (.node (some 467) (.node (some 690) (.node
+  (some 1154) (.node (some 1965) .nil .nil) .nil) (.node (some 1551) .nil .nil)) (.node (some 968)
+  (.node (some 1348) (.node (some 2118) .nil .nil) .nil) (.node (some 1749) .nil .nil)))))))))
+  (.node (some 12) (.node (some 20) (.node (some 19) (.node (some 33) (.node (some 71) (.node
+  (some 137) (.node (some 251) (.node (some 476) (.node (some 980) (.node (some 1752) .nil .nil)
+  .nil) (.node (some 1360) (.node (some 2122) .nil .nil) .nil)) (.node (some 690) (.node (some
+  1154) (.node (some 1972) .nil .nil) .nil) (.node (some 1549) .nil .nil))) (.node (some 351)
+  (.node (some 581) (.node (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some 1431) .nil
+  .nil)) (.node (some 847) (.node (some 1248) (.node (some 2052) .nil .nil) .nil) (.node (some
+  1647) .nil .nil)))) (.node (some 190) (.node (some 299) (.node (some 514) (.node (some 1022)
+  (.node (some 1789) .nil .nil) .nil) (.node (some 1396) .nil .nil)) (.node (some 749) (.node
+  (some 1204) (.node (some 2003) .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some
+  412) (.node (some 616) (.node (some 1119) (.node (some 1910) .nil .nil) .nil) (.node (some 1499)
+  .nil .nil)) (.node (some 913) (.node (some 1294) (.node (some 2095) .nil .nil) .nil) (.node
+  (some 1705) .nil .nil))))) (.node (some 90) (.node (some 147) (.node (some 275) (.node (some
+  484) (.node (some 1000) (.node (some 1774) .nil .nil) .nil) (.node (some 1368) (.node (some
+  2134) .nil .nil) .nil)) (.node (some 729) (.node (some 1188) (.node (some 1979) .nil .nil) .nil)
+  (.node (some 1569) .nil .nil))) (.node (some 387) (.node (some 594) (.node (some 1088) (.node
+  (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 880) (.node (some 1287)
+  (.node (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 208) (.node
+  (some 341) (.node (some 548) (.node (some 1050) (.node (some 1841) .nil .nil) .nil) (.node (some
+  1409) .nil .nil)) (.node (some 811) (.node (some 1224) (.node (some 2046) .nil .nil) .nil)
+  (.node (some 1635) .nil .nil))) (.node (some 438) (.node (some 678) (.node (some 1143) (.node
+  (some 1933) .nil .nil) .nil) (.node (some 1533) .nil .nil)) (.node (some 947) (.node (some 1322)
+  (.node (some 2108) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 39) (.node
+  (some 80) (.node (some 140) (.node (some 261) (.node (some 480) (.node (some 993) (.node (some
+  1764) .nil .nil) .nil) (.node (some 1361) (.node (some 2131) .nil .nil) .nil)) (.node (some 715)
+  (.node (some 1176) (.node (some 1978) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node
+  (some 377) (.node (some 586) (.node (some 1084) (.node (some 1876) .nil .nil) .nil) (.node (some
+  1434) .nil .nil)) (.node (some 878) (.node (some 1259) (.node (some 2061) .nil .nil) .nil)
+  (.node (some 1670) .nil .nil)))) (.node (some 204) (.node (some 310) (.node (some 535) (.node
+  (some 1032) (.node (some 1809) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 781)
   (.node (some 1219) (.node (some 2014) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node
   (some 427) (.node (some 648) (.node (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some
   1521) .nil .nil)) (.node (some 942) (.node (some 1308) (.node (some 2101) .nil .nil) .nil)
@@ -6364,118 +6460,120 @@ def rcT : Tr Nat :=
   .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1328) (.node (some 2118)
   .nil .nil) .nil) (.node (some 1739) .nil .nil))))))) (.node (some 23) (.node (some 33) (.node
   (some 76) (.node (some 135) (.node (some 258) (.node (some 476) (.node (some 993) (.node (some
-  1757) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node (some 699) (.node (some 1170)
-  (.node (some 1972) .nil .nil) .nil) (.node (some 1552) .nil .nil))) (.node (some 361) (.node
-  (some 586) (.node (some 1068) (.node (some 1861) .nil .nil) .nil) (.node (some 1429) .nil .nil))
-  (.node (some 863) (.node (some 1248) (.node (some 2061) .nil .nil) .nil) (.node (some 1654) .nil
-  .nil)))) (.node (some 194) (.node (some 299) (.node (some 530) (.node (some 1032) (.node (some
-  1793) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 765) (.node (some 1208)
-  (.node (some 2003) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 429) (.node
-  (some 632) (.node (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some 1515) .nil .nil))
-  (.node (some 929) (.node (some 1309) (.node (some 2101) .nil .nil) .nil) (.node (some 1721) .nil
-  .nil))))) (.node (some 90) (.node (some 157) (.node (some 289) (.node (some 495) (.node (some
-  1000) (.node (some 1774) .nil .nil) .nil) (.node (some 1378) .nil .nil)) (.node (some 732)
-  (.node (some 1190) (.node (some 1995) .nil .nil) .nil) (.node (some 1585) .nil .nil))) (.node
-  (some 395) (.node (some 599) (.node (some 1097) (.node (some 1900) .nil .nil) .nil) (.node (some
-  1451) .nil .nil)) (.node (some 893) (.node (some 1287) (.node (some 2068) .nil .nil) .nil)
-  (.node (some 1685) .nil .nil)))) (.node (some 224) (.node (some 339) (.node (some 548) (.node
-  (some 1048) (.node (some 1846) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 811)
-  (.node (some 1237) (.node (some 2045) .nil .nil) .nil) (.node (some 1634) .nil .nil))) (.node
-  (some 438) (.node (some 678) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some
-  1535) .nil .nil)) (.node (some 954) (.node (some 1322) (.node (some 2112) .nil .nil) .nil)
-  (.node (some 1731) .nil .nil)))))) (.node (some 55) (.node (some 89) (.node (some 147) (.node
-  (some 261) (.node (some 484) (.node (some 997) (.node (some 1764) .nil .nil) .nil) (.node (some
-  1368) .nil .nil)) (.node (some 729) (.node (some 1180) (.node (some 1979) .nil .nil) .nil)
-  (.node (some 1563) .nil .nil))) (.node (some 383) (.node (some 594) (.node (some 1084) (.node
-  (some 1892) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1275)
-  (.node (some 2065) .nil .nil) .nil) (.node (some 1669) .nil .nil)))) (.node (some 204) (.node
-  (some 326) (.node (some 539) (.node (some 1033) (.node (some 1825) .nil .nil) .nil) (.node (some
-  1409) .nil .nil)) (.node (some 797) (.node (some 1219) (.node (some 2030) .nil .nil) .nil)
-  (.node (some 1619) .nil .nil))) (.node (some 430) (.node (some 664) (.node (some 1136) (.node
-  (some 1928) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 942) (.node (some 1311)
-  (.node (some 2103) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 122) (.node
-  (some 189) (.node (some 293) (.node (some 498) (.node (some 1018) (.node (some 1789) .nil .nil)
-  .nil) (.node (some 1392) .nil .nil)) (.node (some 736) (.node (some 1205) (.node (some 1999)
+  1757) .nil .nil) .nil) (.node (some 1361) (.node (some 2127) .nil .nil) .nil)) (.node (some 699)
+  (.node (some 1170) (.node (some 1972) .nil .nil) .nil) (.node (some 1552) .nil .nil))) (.node
+  (some 361) (.node (some 586) (.node (some 1068) (.node (some 1861) .nil .nil) .nil) (.node (some
+  1429) .nil .nil)) (.node (some 863) (.node (some 1248) (.node (some 2061) .nil .nil) .nil)
+  (.node (some 1654) .nil .nil)))) (.node (some 194) (.node (some 299) (.node (some 530) (.node
+  (some 1032) (.node (some 1793) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 765)
+  (.node (some 1208) (.node (some 2003) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node
+  (some 429) (.node (some 632) (.node (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some
+  1515) .nil .nil)) (.node (some 929) (.node (some 1309) (.node (some 2101) .nil .nil) .nil)
+  (.node (some 1721) .nil .nil))))) (.node (some 90) (.node (some 157) (.node (some 289) (.node
+  (some 495) (.node (some 1000) (.node (some 1774) .nil .nil) .nil) (.node (some 1378) .nil .nil))
+  (.node (some 732) (.node (some 1190) (.node (some 1995) .nil .nil) .nil) (.node (some 1585) .nil
+  .nil))) (.node (some 395) (.node (some 599) (.node (some 1097) (.node (some 1900) .nil .nil)
+  .nil) (.node (some 1451) .nil .nil)) (.node (some 893) (.node (some 1287) (.node (some 2068)
+  .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 224) (.node (some 339) (.node
+  (some 548) (.node (some 1048) (.node (some 1846) .nil .nil) .nil) (.node (some 1413) .nil .nil))
+  (.node (some 811) (.node (some 1237) (.node (some 2045) .nil .nil) .nil) (.node (some 1634) .nil
+  .nil))) (.node (some 438) (.node (some 678) (.node (some 1143) (.node (some 1933) .nil .nil)
+  .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1322) (.node (some 2112)
+  .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 55) (.node (some 89) (.node
+  (some 147) (.node (some 261) (.node (some 484) (.node (some 997) (.node (some 1764) .nil .nil)
+  .nil) (.node (some 1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 729) (.node (some
+  1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 383)
+  (.node (some 594) (.node (some 1084) (.node (some 1892) .nil .nil) .nil) (.node (some 1449) .nil
+  .nil)) (.node (some 878) (.node (some 1275) (.node (some 2065) .nil .nil) .nil) (.node (some
+  1669) .nil .nil)))) (.node (some 204) (.node (some 326) (.node (some 539) (.node (some 1033)
+  (.node (some 1825) .nil .nil) .nil) (.node (some 1409) .nil .nil)) (.node (some 797) (.node
+  (some 1219) (.node (some 2030) .nil .nil) .nil) (.node (some 1619) .nil .nil))) (.node (some
+  430) (.node (some 664) (.node (some 1136) (.node (some 1928) .nil .nil) .nil) (.node (some 1525)
+  .nil .nil)) (.node (some 942) (.node (some 1311) (.node (some 2103) .nil .nil) .nil) (.node
+  (some 1724) .nil .nil))))) (.node (some 122) (.node (some 189) (.node (some 293) (.node (some
+  498) (.node (some 1018) (.node (some 1789) .nil .nil) .nil) (.node (some 1392) .nil .nil))
+  (.node (some 736) (.node (some 1205) (.node (some 1999) .nil .nil) .nil) (.node (some 1602) .nil
+  .nil))) (.node (some 397) (.node (some 605) (.node (some 1103) (.node (some 1907) .nil .nil)
+  .nil) (.node (some 1483) .nil .nil)) (.node (some 897) (.node (some 1294) (.node (some 2090)
+  .nil .nil) .nil) (.node (some 1689) .nil .nil)))) (.node (some 246) (.node (some 351) (.node
+  (some 565) (.node (some 1060) (.node (some 1859) .nil .nil) .nil) (.node (some 1416) .nil .nil))
+  (.node (some 831) (.node (some 1242) (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil
+  .nil))) (.node (some 463) (.node (some 690) (.node (some 1154) (.node (some 1961) .nil .nil)
+  .nil) (.node (some 1551) .nil .nil)) (.node (some 964) (.node (some 1344) (.node (some 2118)
+  .nil .nil) .nil) (.node (some 1754) .nil .nil)))))))) (.node (some 18) (.node (some 23) (.node
+  (some 33) (.node (some 80) (.node (some 133) (.node (some 251) (.node (some 476) (.node (some
+  988) (.node (some 1754) .nil .nil) .nil) (.node (some 1361) (.node (some 2131) .nil .nil) .nil))
+  (.node (some 691) (.node (some 1162) (.node (some 1972) .nil .nil) .nil) (.node (some 1551) .nil
+  .nil))) (.node (some 353) (.node (some 586) (.node (some 1060) (.node (some 1861) .nil .nil)
+  .nil) (.node (some 1427) .nil .nil)) (.node (some 855) (.node (some 1248) (.node (some 2057)
+  .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node (some 194) (.node (some 299) (.node
+  (some 522) (.node (some 1024) (.node (some 1789) .nil .nil) .nil) (.node (some 1400) .nil .nil))
+  (.node (some 757) (.node (some 1208) (.node (some 2003) .nil .nil) .nil) (.node (some 1609) .nil
+  .nil))) (.node (some 420) (.node (some 624) (.node (some 1127) (.node (some 1918) .nil .nil)
+  .nil) (.node (some 1507) .nil .nil)) (.node (some 921) (.node (some 1301) (.node (some 2095)
+  .nil .nil) .nil) (.node (some 1713) .nil .nil))))) (.node (some 90) (.node (some 149) (.node
+  (some 283) (.node (some 489) (.node (some 1000) (.node (some 1778) .nil .nil) .nil) (.node (some
+  1370) (.node (some 2134) .nil .nil) .nil)) (.node (some 729) (.node (some 1190) (.node (some
+  1987) .nil .nil) .nil) (.node (some 1577) .nil .nil))) (.node (some 387) (.node (some 594)
+  (.node (some 1094) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node
+  (some 888) (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1680) .nil
+  .nil)))) (.node (some 216) (.node (some 337) (.node (some 548) (.node (some 1046) (.node (some
+  1850) .nil .nil) .nil) (.node (some 1409) .nil .nil)) (.node (some 807) (.node (some 1232)
+  (.node (some 2044) .nil .nil) .nil) (.node (some 1633) .nil .nil))) (.node (some 438) (.node
+  (some 674) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil))
+  (.node (some 954) (.node (some 1322) (.node (some 2110) .nil .nil) .nil) (.node (some 1731) .nil
+  .nil)))))) (.node (some 47) (.node (some 81) (.node (some 147) (.node (some 261) (.node (some
+  484) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) (.node (some 2132)
+  .nil .nil) .nil)) (.node (some 723) (.node (some 1177) (.node (some 1979) .nil .nil) .nil)
+  (.node (some 1563) .nil .nil))) (.node (some 385) (.node (some 590) (.node (some 1088) (.node
+  (some 1884) .nil .nil) .nil) (.node (some 1442) .nil .nil)) (.node (some 878) (.node (some 1267)
+  (.node (some 2061) .nil .nil) .nil) (.node (some 1668) .nil .nil)))) (.node (some 204) (.node
+  (some 318) (.node (some 537) (.node (some 1032) (.node (some 1817) .nil .nil) .nil) (.node (some
+  1405) .nil .nil)) (.node (some 789) (.node (some 1219) (.node (some 2022) .nil .nil) .nil)
+  (.node (some 1611) .nil .nil))) (.node (some 429) (.node (some 656) (.node (some 1135) (.node
+  (some 1922) .nil .nil) .nil) (.node (some 1522) .nil .nil)) (.node (some 938) (.node (some 1311)
+  (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 114) (.node
+  (some 181) (.node (some 289) (.node (some 495) (.node (some 1022) (.node (some 1784) .nil .nil)
+  .nil) (.node (some 1390) .nil .nil)) (.node (some 736) (.node (some 1197) (.node (some 1999)
   .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 397) (.node (some 605) (.node
-  (some 1103) (.node (some 1907) .nil .nil) .nil) (.node (some 1483) .nil .nil)) (.node (some 897)
-  (.node (some 1294) (.node (some 2090) .nil .nil) .nil) (.node (some 1689) .nil .nil)))) (.node
-  (some 246) (.node (some 351) (.node (some 565) (.node (some 1060) (.node (some 1859) .nil .nil)
-  .nil) (.node (some 1416) .nil .nil)) (.node (some 831) (.node (some 1242) (.node (some 2052)
-  .nil .nil) .nil) (.node (some 1647) .nil .nil))) (.node (some 463) (.node (some 690) (.node
-  (some 1154) (.node (some 1961) .nil .nil) .nil) (.node (some 1551) .nil .nil)) (.node (some 964)
-  (.node (some 1344) (.node (some 2118) .nil .nil) .nil) (.node (some 1754) .nil .nil))))))))
-  (.node (some 18) (.node (some 23) (.node (some 33) (.node (some 80) (.node (some 133) (.node
-  (some 251) (.node (some 476) (.node (some 988) (.node (some 1754) .nil .nil) .nil) (.node (some
-  1361) .nil .nil)) (.node (some 691) (.node (some 1162) (.node (some 1972) .nil .nil) .nil)
-  (.node (some 1551) .nil .nil))) (.node (some 353) (.node (some 586) (.node (some 1060) (.node
-  (some 1861) .nil .nil) .nil) (.node (some 1427) .nil .nil)) (.node (some 855) (.node (some 1248)
-  (.node (some 2057) .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node (some 194) (.node
-  (some 299) (.node (some 522) (.node (some 1024) (.node (some 1789) .nil .nil) .nil) (.node (some
-  1400) .nil .nil)) (.node (some 757) (.node (some 1208) (.node (some 2003) .nil .nil) .nil)
-  (.node (some 1609) .nil .nil))) (.node (some 420) (.node (some 624) (.node (some 1127) (.node
-  (some 1918) .nil .nil) .nil) (.node (some 1507) .nil .nil)) (.node (some 921) (.node (some 1301)
-  (.node (some 2095) .nil .nil) .nil) (.node (some 1713) .nil .nil))))) (.node (some 90) (.node
-  (some 149) (.node (some 283) (.node (some 489) (.node (some 1000) (.node (some 1778) .nil .nil)
-  .nil) (.node (some 1370) .nil .nil)) (.node (some 729) (.node (some 1190) (.node (some 1987)
-  .nil .nil) .nil) (.node (some 1577) .nil .nil))) (.node (some 387) (.node (some 594) (.node
-  (some 1094) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 888)
-  (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1680) .nil .nil)))) (.node
-  (some 216) (.node (some 337) (.node (some 548) (.node (some 1046) (.node (some 1850) .nil .nil)
-  .nil) (.node (some 1409) .nil .nil)) (.node (some 807) (.node (some 1232) (.node (some 2044)
-  .nil .nil) .nil) (.node (some 1633) .nil .nil))) (.node (some 438) (.node (some 674) (.node
-  (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954)
-  (.node (some 1322) (.node (some 2110) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node
-  (some 47) (.node (some 81) (.node (some 147) (.node (some 261) (.node (some 484) (.node (some
-  993) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) .nil .nil)) (.node (some 723) (.node
-  (some 1177) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some
-  385) (.node (some 590) (.node (some 1088) (.node (some 1884) .nil .nil) .nil) (.node (some 1442)
-  .nil .nil)) (.node (some 878) (.node (some 1267) (.node (some 2061) .nil .nil) .nil) (.node
-  (some 1668) .nil .nil)))) (.node (some 204) (.node (some 318) (.node (some 537) (.node (some
-  1032) (.node (some 1817) .nil .nil) .nil) (.node (some 1405) .nil .nil)) (.node (some 789)
-  (.node (some 1219) (.node (some 2022) .nil .nil) .nil) (.node (some 1611) .nil .nil))) (.node
-  (some 429) (.node (some 656) (.node (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some
-  1522) .nil .nil)) (.node (some 938) (.node (some 1311) (.node (some 2101) .nil .nil) .nil)
-  (.node (some 1724) .nil .nil))))) (.node (some 114) (.node (some 181) (.node (some 289) (.node
-  (some 495) (.node (some 1022) (.node (some 1784) .nil .nil) .nil) (.node (some 1390) .nil .nil))
-  (.node (some 736) (.node (some 1197) (.node (some 1999) .nil .nil) .nil) (.node (some 1602) .nil
-  .nil))) (.node (some 397) (.node (some 605) (.node (some 1097) (.node (some 1907) .nil .nil)
-  .nil) (.node (some 1475) .nil .nil)) (.node (some 893) (.node (some 1294) (.node (some 2092)
-  .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 248) (.node (some 351) (.node
-  (some 557) (.node (some 1059) (.node (some 1851) .nil .nil) .nil) (.node (some 1413) .nil .nil))
-  (.node (some 823) (.node (some 1237) (.node (some 2052) .nil .nil) .nil) (.node (some 1645) .nil
-  .nil))) (.node (some 455) (.node (some 690) (.node (some 1154) (.node (some 1953) .nil .nil)
-  .nil) (.node (some 1542) .nil .nil)) (.node (some 956) (.node (some 1336) (.node (some 2118)
-  .nil .nil) .nil) (.node (some 1747) .nil .nil))))))) (.node (some 30) (.node (some 33) (.node
-  (some 78) (.node (some 137) (.node (some 261) (.node (some 476) (.node (some 993) (.node (some
-  1764) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node (some 707) (.node (some 1178)
-  (.node (some 1972) .nil .nil) .nil) (.node (some 1560) .nil .nil))) (.node (some 369) (.node
-  (some 586) (.node (some 1076) (.node (some 1868) .nil .nil) .nil) (.node (some 1431) .nil .nil))
-  (.node (some 871) (.node (some 1251) (.node (some 2057) .nil .nil) .nil) (.node (some 1662) .nil
-  .nil)))) (.node (some 199) (.node (some 302) (.node (some 539) (.node (some 1032) (.node (some
-  1801) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 773) (.node (some 1215)
-  (.node (some 2006) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 425) (.node
-  (some 640) (.node (some 1135) (.node (some 1918) .nil .nil) .nil) (.node (some 1523) .nil .nil))
-  (.node (some 937) (.node (some 1307) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil
-  .nil))))) (.node (some 98) (.node (some 165) (.node (some 285) (.node (some 495) (.node (some
-  1006) (.node (some 1778) .nil .nil) .nil) (.node (some 1386) .nil .nil)) (.node (some 736)
-  (.node (some 1190) (.node (some 1999) .nil .nil) .nil) (.node (some 1593) .nil .nil))) (.node
-  (some 397) (.node (some 605) (.node (some 1097) (.node (some 1901) .nil .nil) .nil) (.node (some
-  1459) .nil .nil)) (.node (some 893) (.node (some 1287) (.node (some 2076) .nil .nil) .nil)
-  (.node (some 1685) .nil .nil)))) (.node (some 232) (.node (some 341) (.node (some 548) (.node
-  (some 1050) (.node (some 1848) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 811)
-  (.node (some 1233) (.node (some 2048) .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node
-  (some 439) (.node (some 678) (.node (some 1145) (.node (some 1937) .nil .nil) .nil) (.node (some
-  1535) .nil .nil)) (.node (some 954) (.node (some 1322) (.node (some 2113) .nil .nil) .nil)
-  (.node (some 1731) .nil .nil)))))) (.node (some 63) (.node (some 90) (.node (some 147) (.node
-  (some 267) (.node (some 484) (.node (some 1000) (.node (some 1766) .nil .nil) .nil) (.node (some
-  1368) .nil .nil)) (.node (some 729) (.node (some 1180) (.node (some 1979) .nil .nil) .nil)
-  (.node (some 1563) .nil .nil))) (.node (some 384) (.node (some 594) (.node (some 1088) (.node
-  (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1283)
-  (.node (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 204) (.node
-  (some 334) (.node (some 540) (.node (some 1041) (.node (some 1833) .nil .nil) .nil) (.node (some
-  1405) .nil .nil)) (.node (some 805) (.node (some 1219) (.node (some 2038) .nil .nil) .nil)
-  (.node (some 1627) .nil .nil))) (.node (some 438) (.node (some 672) (.node (some 1143) (.node
-  (some 1933) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 942) (.node (some 1319)
+  (some 1097) (.node (some 1907) .nil .nil) .nil) (.node (some 1475) .nil .nil)) (.node (some 893)
+  (.node (some 1294) (.node (some 2092) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node
+  (some 248) (.node (some 351) (.node (some 557) (.node (some 1059) (.node (some 1851) .nil .nil)
+  .nil) (.node (some 1413) .nil .nil)) (.node (some 823) (.node (some 1237) (.node (some 2052)
+  .nil .nil) .nil) (.node (some 1645) .nil .nil))) (.node (some 455) (.node (some 690) (.node
+  (some 1154) (.node (some 1953) .nil .nil) .nil) (.node (some 1542) .nil .nil)) (.node (some 956)
+  (.node (some 1336) (.node (some 2118) .nil .nil) .nil) (.node (some 1747) .nil .nil)))))))
+  (.node (some 30) (.node (some 33) (.node (some 78) (.node (some 137) (.node (some 261) (.node
+  (some 476) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1361) (.node (some
+  2129) .nil .nil) .nil)) (.node (some 707) (.node (some 1178) (.node (some 1972) .nil .nil) .nil)
+  (.node (some 1560) .nil .nil))) (.node (some 369) (.node (some 586) (.node (some 1076) (.node
+  (some 1868) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 871) (.node (some 1251)
+  (.node (some 2057) .nil .nil) .nil) (.node (some 1662) .nil .nil)))) (.node (some 199) (.node
+  (some 302) (.node (some 539) (.node (some 1032) (.node (some 1801) .nil .nil) .nil) (.node (some
+  1400) .nil .nil)) (.node (some 773) (.node (some 1215) (.node (some 2006) .nil .nil) .nil)
+  (.node (some 1609) .nil .nil))) (.node (some 425) (.node (some 640) (.node (some 1135) (.node
+  (some 1918) .nil .nil) .nil) (.node (some 1523) .nil .nil)) (.node (some 937) (.node (some 1307)
+  (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 98) (.node
+  (some 165) (.node (some 285) (.node (some 495) (.node (some 1006) (.node (some 1778) .nil .nil)
+  .nil) (.node (some 1386) .nil .nil)) (.node (some 736) (.node (some 1190) (.node (some 1999)
+  .nil .nil) .nil) (.node (some 1593) .nil .nil))) (.node (some 397) (.node (some 605) (.node
+  (some 1097) (.node (some 1901) .nil .nil) .nil) (.node (some 1459) .nil .nil)) (.node (some 893)
+  (.node (some 1287) (.node (some 2076) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node
+  (some 232) (.node (some 341) (.node (some 548) (.node (some 1050) (.node (some 1848) .nil .nil)
+  .nil) (.node (some 1413) .nil .nil)) (.node (some 811) (.node (some 1233) (.node (some 2048)
+  .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node (some 439) (.node (some 678) (.node
+  (some 1145) (.node (some 1937) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954)
+  (.node (some 1322) (.node (some 2113) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node
+  (some 63) (.node (some 90) (.node (some 147) (.node (some 267) (.node (some 484) (.node (some
+  1000) (.node (some 1766) .nil .nil) .nil) (.node (some 1368) (.node (some 2134) .nil .nil)
+  .nil)) (.node (some 729) (.node (some 1180) (.node (some 1979) .nil .nil) .nil) (.node (some
+  1563) .nil .nil))) (.node (some 384) (.node (some 594) (.node (some 1088) (.node (some 1900)
+  .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1283) (.node
+  (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 204) (.node (some
+  334) (.node (some 540) (.node (some 1041) (.node (some 1833) .nil .nil) .nil) (.node (some 1405)
+  .nil .nil)) (.node (some 805) (.node (some 1219) (.node (some 2038) .nil .nil) .nil) (.node
+  (some 1627) .nil .nil))) (.node (some 438) (.node (some 672) (.node (some 1143) (.node (some
+  1933) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 942) (.node (some 1319)
   (.node (some 2112) .nil .nil) .nil) (.node (some 1730) .nil .nil))))) (.node (some 130) (.node
   (some 194) (.node (some 299) (.node (some 506) (.node (some 1020) (.node (some 1789) .nil .nil)
   .nil) (.node (some 1394) .nil .nil)) (.node (some 741) (.node (some 1203) (.node (some 2003)
@@ -6499,64 +6597,65 @@ def rcT : Tr Nat :=
   (some 410) (.node (some 614) (.node (some 1117) (.node (some 1908) .nil .nil) .nil) (.node (some
   1497) .nil .nil)) (.node (some 911) (.node (some 1294) (.node (some 2095) .nil .nil) .nil)
   (.node (some 1703) .nil .nil))))) (.node (some 90) (.node (some 147) (.node (some 273) (.node
-  (some 484) (.node (some 1000) (.node (some 1772) .nil .nil) .nil) (.node (some 1368) .nil .nil))
-  (.node (some 729) (.node (some 1186) (.node (some 1979) .nil .nil) .nil) (.node (some 1567) .nil
-  .nil))) (.node (some 387) (.node (some 594) (.node (some 1088) (.node (some 1900) .nil .nil)
-  .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1287) (.node (some 2065)
-  .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 206) (.node (some 341) (.node
-  (some 546) (.node (some 1047) (.node (some 1839) .nil .nil) .nil) (.node (some 1409) .nil .nil))
-  (.node (some 811) (.node (some 1222) (.node (some 2044) .nil .nil) .nil) (.node (some 1633) .nil
-  .nil))) (.node (some 438) (.node (some 678) (.node (some 1143) (.node (some 1933) .nil .nil)
-  .nil) (.node (some 1531) .nil .nil)) (.node (some 945) (.node (some 1322) (.node (some 2107)
-  .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 37) (.node (some 80) (.node
-  (some 138) (.node (some 261) (.node (some 478) (.node (some 993) (.node (some 1764) .nil .nil)
-  .nil) (.node (some 1361) .nil .nil)) (.node (some 713) (.node (some 1180) (.node (some 1976)
-  .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 375) (.node (some 586) (.node
-  (some 1082) (.node (some 1874) .nil .nil) .nil) (.node (some 1432) .nil .nil)) (.node (some 877)
-  (.node (some 1257) (.node (some 2061) .nil .nil) .nil) (.node (some 1668) .nil .nil)))) (.node
-  (some 204) (.node (some 308) (.node (some 534) (.node (some 1032) (.node (some 1807) .nil .nil)
-  .nil) (.node (some 1400) .nil .nil)) (.node (some 779) (.node (some 1219) (.node (some 2012)
-  .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 425) (.node (some 646) (.node
-  (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 942)
-  (.node (some 1307) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node
-  (some 104) (.node (some 171) (.node (some 287) (.node (some 495) (.node (some 1012) (.node (some
-  1778) .nil .nil) .nil) (.node (some 1392) .nil .nil)) (.node (some 736) (.node (some 1190)
-  (.node (some 1995) .nil .nil) .nil) (.node (some 1599) .nil .nil))) (.node (some 397) (.node
-  (some 605) (.node (some 1097) (.node (some 1907) .nil .nil) .nil) (.node (some 1465) .nil .nil))
-  (.node (some 893) (.node (some 1290) (.node (some 2082) .nil .nil) .nil) (.node (some 1685) .nil
-  .nil)))) (.node (some 238) (.node (some 342) (.node (some 548) (.node (some 1050) (.node (some
-  1850) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 813) (.node (some 1235)
-  (.node (some 2048) .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node (some 445) (.node
-  (some 680) (.node (some 1151) (.node (some 1943) .nil .nil) .nil) (.node (some 1535) .nil .nil))
-  (.node (some 954) (.node (some 1326) (.node (some 2118) .nil .nil) .nil) (.node (some 1737) .nil
-  .nil))))))) (.node (some 23) (.node (some 33) (.node (some 75) (.node (some 135) (.node (some
-  256) (.node (some 476) (.node (some 993) (.node (some 1755) .nil .nil) .nil) (.node (some 1361)
-  .nil .nil)) (.node (some 697) (.node (some 1168) (.node (some 1972) .nil .nil) .nil) (.node
-  (some 1551) .nil .nil))) (.node (some 359) (.node (some 586) (.node (some 1066) (.node (some
-  1861) .nil .nil) .nil) (.node (some 1429) .nil .nil)) (.node (some 861) (.node (some 1248)
-  (.node (some 2061) .nil .nil) .nil) (.node (some 1652) .nil .nil)))) (.node (some 194) (.node
-  (some 299) (.node (some 528) (.node (some 1030) (.node (some 1791) .nil .nil) .nil) (.node (some
-  1400) .nil .nil)) (.node (some 763) (.node (some 1208) (.node (some 2003) .nil .nil) .nil)
-  (.node (some 1609) .nil .nil))) (.node (some 426) (.node (some 630) (.node (some 1133) (.node
-  (some 1922) .nil .nil) .nil) (.node (some 1513) .nil .nil)) (.node (some 927) (.node (some 1307)
-  (.node (some 2100) .nil .nil) .nil) (.node (some 1719) .nil .nil))))) (.node (some 90) (.node
-  (some 155) (.node (some 289) (.node (some 495) (.node (some 1000) (.node (some 1774) .nil .nil)
-  .nil) (.node (some 1376) .nil .nil)) (.node (some 730) (.node (some 1190) (.node (some 1993)
-  .nil .nil) .nil) (.node (some 1583) .nil .nil))) (.node (some 393) (.node (some 597) (.node
-  (some 1097) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 893)
-  (.node (some 1287) (.node (some 2066) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node
-  (some 222) (.node (some 339) (.node (some 548) (.node (some 1046) (.node (some 1845) .nil .nil)
-  .nil) (.node (some 1413) .nil .nil)) (.node (some 809) (.node (some 1237) (.node (some 2044)
-  .nil .nil) .nil) (.node (some 1633) .nil .nil))) (.node (some 438) (.node (some 676) (.node
-  (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954)
-  (.node (some 1322) (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node
-  (some 53) (.node (some 87) (.node (some 147) (.node (some 261) (.node (some 484) (.node (some
-  995) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) .nil .nil)) (.node (some 729) (.node
-  (some 1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some
-  387) (.node (some 594) (.node (some 1084) (.node (some 1890) .nil .nil) .nil) (.node (some 1448)
-  .nil .nil)) (.node (some 878) (.node (some 1273) (.node (some 2065) .nil .nil) .nil) (.node
-  (some 1669) .nil .nil)))) (.node (some 204) (.node (some 324) (.node (some 539) (.node (some
-  1032) (.node (some 1823) .nil .nil) .nil) (.node (some 1409) .nil .nil)) (.node (some 795)
+  (some 484) (.node (some 1000) (.node (some 1772) .nil .nil) .nil) (.node (some 1368) (.node
+  (some 2134) .nil .nil) .nil)) (.node (some 729) (.node (some 1186) (.node (some 1979) .nil .nil)
+  .nil) (.node (some 1567) .nil .nil))) (.node (some 387) (.node (some 594) (.node (some 1088)
+  (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node
+  (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some
+  206) (.node (some 341) (.node (some 546) (.node (some 1047) (.node (some 1839) .nil .nil) .nil)
+  (.node (some 1409) .nil .nil)) (.node (some 811) (.node (some 1222) (.node (some 2044) .nil
+  .nil) .nil) (.node (some 1633) .nil .nil))) (.node (some 438) (.node (some 678) (.node (some
+  1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1531) .nil .nil)) (.node (some 945)
+  (.node (some 1322) (.node (some 2107) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node
+  (some 37) (.node (some 80) (.node (some 138) (.node (some 261) (.node (some 478) (.node (some
+  993) (.node (some 1764) .nil .nil) .nil) (.node (some 1361) (.node (some 2131) .nil .nil) .nil))
+  (.node (some 713) (.node (some 1180) (.node (some 1976) .nil .nil) .nil) (.node (some 1563) .nil
+  .nil))) (.node (some 375) (.node (some 586) (.node (some 1082) (.node (some 1874) .nil .nil)
+  .nil) (.node (some 1432) .nil .nil)) (.node (some 877) (.node (some 1257) (.node (some 2061)
+  .nil .nil) .nil) (.node (some 1668) .nil .nil)))) (.node (some 204) (.node (some 308) (.node
+  (some 534) (.node (some 1032) (.node (some 1807) .nil .nil) .nil) (.node (some 1400) .nil .nil))
+  (.node (some 779) (.node (some 1219) (.node (some 2012) .nil .nil) .nil) (.node (some 1609) .nil
+  .nil))) (.node (some 425) (.node (some 646) (.node (some 1135) (.node (some 1922) .nil .nil)
+  .nil) (.node (some 1525) .nil .nil)) (.node (some 942) (.node (some 1307) (.node (some 2101)
+  .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 104) (.node (some 171) (.node
+  (some 287) (.node (some 495) (.node (some 1012) (.node (some 1778) .nil .nil) .nil) (.node (some
+  1392) .nil .nil)) (.node (some 736) (.node (some 1190) (.node (some 1995) .nil .nil) .nil)
+  (.node (some 1599) .nil .nil))) (.node (some 397) (.node (some 605) (.node (some 1097) (.node
+  (some 1907) .nil .nil) .nil) (.node (some 1465) .nil .nil)) (.node (some 893) (.node (some 1290)
+  (.node (some 2082) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 238) (.node
+  (some 342) (.node (some 548) (.node (some 1050) (.node (some 1850) .nil .nil) .nil) (.node (some
+  1413) .nil .nil)) (.node (some 813) (.node (some 1235) (.node (some 2048) .nil .nil) .nil)
+  (.node (some 1637) .nil .nil))) (.node (some 445) (.node (some 680) (.node (some 1151) (.node
+  (some 1943) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1326)
+  (.node (some 2118) .nil .nil) .nil) (.node (some 1737) .nil .nil))))))) (.node (some 23) (.node
+  (some 33) (.node (some 75) (.node (some 135) (.node (some 256) (.node (some 476) (.node (some
+  993) (.node (some 1755) .nil .nil) .nil) (.node (some 1361) (.node (some 2126) .nil .nil) .nil))
+  (.node (some 697) (.node (some 1168) (.node (some 1972) .nil .nil) .nil) (.node (some 1551) .nil
+  .nil))) (.node (some 359) (.node (some 586) (.node (some 1066) (.node (some 1861) .nil .nil)
+  .nil) (.node (some 1429) .nil .nil)) (.node (some 861) (.node (some 1248) (.node (some 2061)
+  .nil .nil) .nil) (.node (some 1652) .nil .nil)))) (.node (some 194) (.node (some 299) (.node
+  (some 528) (.node (some 1030) (.node (some 1791) .nil .nil) .nil) (.node (some 1400) .nil .nil))
+  (.node (some 763) (.node (some 1208) (.node (some 2003) .nil .nil) .nil) (.node (some 1609) .nil
+  .nil))) (.node (some 426) (.node (some 630) (.node (some 1133) (.node (some 1922) .nil .nil)
+  .nil) (.node (some 1513) .nil .nil)) (.node (some 927) (.node (some 1307) (.node (some 2100)
+  .nil .nil) .nil) (.node (some 1719) .nil .nil))))) (.node (some 90) (.node (some 155) (.node
+  (some 289) (.node (some 495) (.node (some 1000) (.node (some 1774) .nil .nil) .nil) (.node (some
+  1376) .nil .nil)) (.node (some 730) (.node (some 1190) (.node (some 1993) .nil .nil) .nil)
+  (.node (some 1583) .nil .nil))) (.node (some 393) (.node (some 597) (.node (some 1097) (.node
+  (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 893) (.node (some 1287)
+  (.node (some 2066) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 222) (.node
+  (some 339) (.node (some 548) (.node (some 1046) (.node (some 1845) .nil .nil) .nil) (.node (some
+  1413) .nil .nil)) (.node (some 809) (.node (some 1237) (.node (some 2044) .nil .nil) .nil)
+  (.node (some 1633) .nil .nil))) (.node (some 438) (.node (some 676) (.node (some 1143) (.node
+  (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1322)
+  (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 53) (.node
+  (some 87) (.node (some 147) (.node (some 261) (.node (some 484) (.node (some 995) (.node (some
+  1764) .nil .nil) .nil) (.node (some 1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 729)
+  (.node (some 1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node
+  (some 387) (.node (some 594) (.node (some 1084) (.node (some 1890) .nil .nil) .nil) (.node (some
+  1448) .nil .nil)) (.node (some 878) (.node (some 1273) (.node (some 2065) .nil .nil) .nil)
+  (.node (some 1669) .nil .nil)))) (.node (some 204) (.node (some 324) (.node (some 539) (.node
+  (some 1032) (.node (some 1823) .nil .nil) .nil) (.node (some 1409) .nil .nil)) (.node (some 795)
   (.node (some 1219) (.node (some 2028) .nil .nil) .nil) (.node (some 1617) .nil .nil))) (.node
   (some 429) (.node (some 662) (.node (some 1135) (.node (some 1926) .nil .nil) .nil) (.node (some
   1525) .nil .nil)) (.node (some 940) (.node (some 1311) (.node (some 2101) .nil .nil) .nil)
@@ -6572,51 +6671,52 @@ def rcT : Tr Nat :=
   .nil) (.node (some 1548) .nil .nil)) (.node (some 962) (.node (some 1342) (.node (some 2118)
   .nil .nil) .nil) (.node (some 1754) .nil .nil)))))))) (.node (some 23) (.node (some 23) (.node
   (some 33) (.node (some 77) (.node (some 133) (.node (some 251) (.node (some 476) (.node (some
-  986) (.node (some 1754) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node (some 690) (.node
-  (some 1160) (.node (some 1972) .nil .nil) .nil) (.node (some 1551) .nil .nil))) (.node (some
-  351) (.node (some 586) (.node (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some 1427)
-  .nil .nil)) (.node (some 853) (.node (some 1248) (.node (some 2055) .nil .nil) .nil) (.node
-  (some 1647) .nil .nil)))) (.node (some 192) (.node (some 299) (.node (some 520) (.node (some
-  1022) (.node (some 1789) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 755)
-  (.node (some 1208) (.node (some 2003) .nil .nil) .nil) (.node (some 1608) .nil .nil))) (.node
-  (some 418) (.node (some 622) (.node (some 1125) (.node (some 1916) .nil .nil) .nil) (.node (some
-  1505) .nil .nil)) (.node (some 919) (.node (some 1299) (.node (some 2095) .nil .nil) .nil)
-  (.node (some 1711) .nil .nil))))) (.node (some 90) (.node (some 147) (.node (some 281) (.node
-  (some 487) (.node (some 1000) (.node (some 1778) .nil .nil) .nil) (.node (some 1368) .nil .nil))
-  (.node (some 729) (.node (some 1190) (.node (some 1985) .nil .nil) .nil) (.node (some 1575) .nil
-  .nil))) (.node (some 387) (.node (some 594) (.node (some 1092) (.node (some 1900) .nil .nil)
-  .nil) (.node (some 1449) .nil .nil)) (.node (some 886) (.node (some 1287) (.node (some 2065)
-  .nil .nil) .nil) (.node (some 1678) .nil .nil)))) (.node (some 214) (.node (some 337) (.node
-  (some 548) (.node (some 1045) (.node (some 1847) .nil .nil) .nil) (.node (some 1409) .nil .nil))
-  (.node (some 807) (.node (some 1230) (.node (some 2048) .nil .nil) .nil) (.node (some 1637) .nil
-  .nil))) (.node (some 438) (.node (some 674) (.node (some 1143) (.node (some 1933) .nil .nil)
-  .nil) (.node (some 1535) .nil .nil)) (.node (some 953) (.node (some 1322) (.node (some 2108)
-  .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 45) (.node (some 80) (.node
-  (some 146) (.node (some 261) (.node (some 484) (.node (some 993) (.node (some 1764) .nil .nil)
-  .nil) (.node (some 1367) .nil .nil)) (.node (some 721) (.node (some 1176) (.node (some 1979)
-  .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 383) (.node (some 588) (.node
-  (some 1088) (.node (some 1882) .nil .nil) .nil) (.node (some 1440) .nil .nil)) (.node (some 878)
-  (.node (some 1265) (.node (some 2061) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node
-  (some 204) (.node (some 316) (.node (some 535) (.node (some 1032) (.node (some 1815) .nil .nil)
-  .nil) (.node (some 1403) .nil .nil)) (.node (some 787) (.node (some 1219) (.node (some 2020)
-  .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 429) (.node (some 654) (.node
-  (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some 1521) .nil .nil)) (.node (some 938)
-  (.node (some 1311) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node
-  (some 112) (.node (some 179) (.node (some 289) (.node (some 495) (.node (some 1020) (.node (some
-  1782) .nil .nil) .nil) (.node (some 1390) .nil .nil)) (.node (some 736) (.node (some 1195)
-  (.node (some 1999) .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 397) (.node
-  (some 605) (.node (some 1097) (.node (some 1907) .nil .nil) .nil) (.node (some 1473) .nil .nil))
-  (.node (some 893) (.node (some 1294) (.node (some 2090) .nil .nil) .nil) (.node (some 1685) .nil
-  .nil)))) (.node (some 246) (.node (some 350) (.node (some 555) (.node (some 1057) (.node (some
-  1850) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 821) (.node (some 1237)
-  (.node (some 2052) .nil .nil) .nil) (.node (some 1643) .nil .nil))) (.node (some 453) (.node
-  (some 688) (.node (some 1154) (.node (some 1951) .nil .nil) .nil) (.node (some 1540) .nil .nil))
-  (.node (some 954) (.node (some 1334) (.node (some 2118) .nil .nil) .nil) (.node (some 1745) .nil
-  .nil))))))) (.node (some 28) (.node (some 33) (.node (some 76) (.node (some 137) (.node (some
-  261) (.node (some 476) (.node (some 993) (.node (some 1763) .nil .nil) .nil) (.node (some 1361)
-  .nil .nil)) (.node (some 705) (.node (some 1176) (.node (some 1972) .nil .nil) .nil) (.node
-  (some 1558) .nil .nil))) (.node (some 367) (.node (some 586) (.node (some 1074) (.node (some
-  1866) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 869) (.node (some 1249)
+  986) (.node (some 1754) .nil .nil) .nil) (.node (some 1361) (.node (some 2128) .nil .nil) .nil))
+  (.node (some 690) (.node (some 1160) (.node (some 1972) .nil .nil) .nil) (.node (some 1551) .nil
+  .nil))) (.node (some 351) (.node (some 586) (.node (some 1060) (.node (some 1861) .nil .nil)
+  .nil) (.node (some 1427) .nil .nil)) (.node (some 853) (.node (some 1248) (.node (some 2055)
+  .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node (some 192) (.node (some 299) (.node
+  (some 520) (.node (some 1022) (.node (some 1789) .nil .nil) .nil) (.node (some 1400) .nil .nil))
+  (.node (some 755) (.node (some 1208) (.node (some 2003) .nil .nil) .nil) (.node (some 1608) .nil
+  .nil))) (.node (some 418) (.node (some 622) (.node (some 1125) (.node (some 1916) .nil .nil)
+  .nil) (.node (some 1505) .nil .nil)) (.node (some 919) (.node (some 1299) (.node (some 2095)
+  .nil .nil) .nil) (.node (some 1711) .nil .nil))))) (.node (some 90) (.node (some 147) (.node
+  (some 281) (.node (some 487) (.node (some 1000) (.node (some 1778) .nil .nil) .nil) (.node (some
+  1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 729) (.node (some 1190) (.node (some
+  1985) .nil .nil) .nil) (.node (some 1575) .nil .nil))) (.node (some 387) (.node (some 594)
+  (.node (some 1092) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node
+  (some 886) (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1678) .nil
+  .nil)))) (.node (some 214) (.node (some 337) (.node (some 548) (.node (some 1045) (.node (some
+  1847) .nil .nil) .nil) (.node (some 1409) .nil .nil)) (.node (some 807) (.node (some 1230)
+  (.node (some 2048) .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node (some 438) (.node
+  (some 674) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil))
+  (.node (some 953) (.node (some 1322) (.node (some 2108) .nil .nil) .nil) (.node (some 1731) .nil
+  .nil)))))) (.node (some 45) (.node (some 80) (.node (some 146) (.node (some 261) (.node (some
+  484) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1367) (.node (some 2131)
+  .nil .nil) .nil)) (.node (some 721) (.node (some 1176) (.node (some 1979) .nil .nil) .nil)
+  (.node (some 1563) .nil .nil))) (.node (some 383) (.node (some 588) (.node (some 1088) (.node
+  (some 1882) .nil .nil) .nil) (.node (some 1440) .nil .nil)) (.node (some 878) (.node (some 1265)
+  (.node (some 2061) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 204) (.node
+  (some 316) (.node (some 535) (.node (some 1032) (.node (some 1815) .nil .nil) .nil) (.node (some
+  1403) .nil .nil)) (.node (some 787) (.node (some 1219) (.node (some 2020) .nil .nil) .nil)
+  (.node (some 1609) .nil .nil))) (.node (some 429) (.node (some 654) (.node (some 1135) (.node
+  (some 1922) .nil .nil) .nil) (.node (some 1521) .nil .nil)) (.node (some 938) (.node (some 1311)
+  (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 112) (.node
+  (some 179) (.node (some 289) (.node (some 495) (.node (some 1020) (.node (some 1782) .nil .nil)
+  .nil) (.node (some 1390) .nil .nil)) (.node (some 736) (.node (some 1195) (.node (some 1999)
+  .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 397) (.node (some 605) (.node
+  (some 1097) (.node (some 1907) .nil .nil) .nil) (.node (some 1473) .nil .nil)) (.node (some 893)
+  (.node (some 1294) (.node (some 2090) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node
+  (some 246) (.node (some 350) (.node (some 555) (.node (some 1057) (.node (some 1850) .nil .nil)
+  .nil) (.node (some 1413) .nil .nil)) (.node (some 821) (.node (some 1237) (.node (some 2052)
+  .nil .nil) .nil) (.node (some 1643) .nil .nil))) (.node (some 453) (.node (some 688) (.node
+  (some 1154) (.node (some 1951) .nil .nil) .nil) (.node (some 1540) .nil .nil)) (.node (some 954)
+  (.node (some 1334) (.node (some 2118) .nil .nil) .nil) (.node (some 1745) .nil .nil)))))))
+  (.node (some 28) (.node (some 33) (.node (some 76) (.node (some 137) (.node (some 261) (.node
+  (some 476) (.node (some 993) (.node (some 1763) .nil .nil) .nil) (.node (some 1361) (.node (some
+  2127) .nil .nil) .nil)) (.node (some 705) (.node (some 1176) (.node (some 1972) .nil .nil) .nil)
+  (.node (some 1558) .nil .nil))) (.node (some 367) (.node (some 586) (.node (some 1074) (.node
+  (some 1866) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 869) (.node (some 1249)
   (.node (some 2057) .nil .nil) .nil) (.node (some 1660) .nil .nil)))) (.node (some 197) (.node
   (some 300) (.node (some 536) (.node (some 1032) (.node (some 1799) .nil .nil) .nil) (.node (some
   1400) .nil .nil)) (.node (some 771) (.node (some 1213) (.node (some 2004) .nil .nil) .nil)
@@ -6634,39 +6734,40 @@ def rcT : Tr Nat :=
   (some 1143) (.node (some 1935) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954)
   (.node (some 1322) (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node
   (some 61) (.node (some 90) (.node (some 147) (.node (some 265) (.node (some 484) (.node (some
-  1000) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) .nil .nil)) (.node (some 729)
-  (.node (some 1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node
-  (some 383) (.node (some 594) (.node (some 1088) (.node (some 1898) .nil .nil) .nil) (.node (some
-  1449) .nil .nil)) (.node (some 878) (.node (some 1281) (.node (some 2065) .nil .nil) .nil)
-  (.node (some 1673) .nil .nil)))) (.node (some 204) (.node (some 332) (.node (some 539) (.node
-  (some 1039) (.node (some 1831) .nil .nil) .nil) (.node (some 1405) .nil .nil)) (.node (some 803)
-  (.node (some 1219) (.node (some 2036) .nil .nil) .nil) (.node (some 1625) .nil .nil))) (.node
-  (some 436) (.node (some 670) (.node (some 1142) (.node (some 1933) .nil .nil) .nil) (.node (some
-  1525) .nil .nil)) (.node (some 942) (.node (some 1317) (.node (some 2109) .nil .nil) .nil)
-  (.node (some 1728) .nil .nil))))) (.node (some 128) (.node (some 194) (.node (some 299) (.node
-  (some 504) (.node (some 1019) (.node (some 1789) .nil .nil) .nil) (.node (some 1394) .nil .nil))
-  (.node (some 739) (.node (some 1208) (.node (some 2003) .nil .nil) .nil) (.node (some 1602) .nil
-  .nil))) (.node (some 402) (.node (some 606) (.node (some 1109) (.node (some 1907) .nil .nil)
-  .nil) (.node (some 1489) .nil .nil)) (.node (some 903) (.node (some 1294) (.node (some 2091)
-  .nil .nil) .nil) (.node (some 1695) .nil .nil)))) (.node (some 247) (.node (some 351) (.node
-  (some 571) (.node (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some 1422) .nil .nil))
-  (.node (some 837) (.node (some 1248) (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil
-  .nil))) (.node (some 469) (.node (some 690) (.node (some 1154) (.node (some 1967) .nil .nil)
-  .nil) (.node (some 1546) .nil .nil)) (.node (some 970) (.node (some 1350) (.node (some 2118)
-  .nil .nil) .nil) (.node (some 1750) .nil .nil))))))))) (.node (some 14) (.node (some 23) (.node
-  (some 21) (.node (some 33) (.node (some 73) (.node (some 137) (.node (some 251) (.node (some
-  476) (.node (some 982) (.node (some 1754) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node
-  (some 690) (.node (some 1156) (.node (some 1972) .nil .nil) .nil) (.node (some 1549) .nil
-  .nil))) (.node (some 351) (.node (some 583) (.node (some 1060) (.node (some 1861) .nil .nil)
-  .nil) (.node (some 1431) .nil .nil)) (.node (some 849) (.node (some 1248) (.node (some 2052)
-  .nil .nil) .nil) (.node (some 1647) .nil .nil)))) (.node (some 190) (.node (some 299) (.node
-  (some 516) (.node (some 1022) (.node (some 1789) .nil .nil) .nil) (.node (some 1398) .nil .nil))
-  (.node (some 751) (.node (some 1206) (.node (some 2003) .nil .nil) .nil) (.node (some 1604) .nil
-  .nil))) (.node (some 414) (.node (some 618) (.node (some 1121) (.node (some 1912) .nil .nil)
-  .nil) (.node (some 1501) .nil .nil)) (.node (some 915) (.node (some 1295) (.node (some 2095)
-  .nil .nil) .nil) (.node (some 1707) .nil .nil))))) (.node (some 90) (.node (some 147) (.node
-  (some 277) (.node (some 484) (.node (some 1000) (.node (some 1776) .nil .nil) .nil) (.node (some
-  1368) .nil .nil)) (.node (some 729) (.node (some 1190) (.node (some 1981) .nil .nil) .nil)
+  1000) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) (.node (some 2134) .nil .nil)
+  .nil)) (.node (some 729) (.node (some 1180) (.node (some 1979) .nil .nil) .nil) (.node (some
+  1563) .nil .nil))) (.node (some 383) (.node (some 594) (.node (some 1088) (.node (some 1898)
+  .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1281) (.node
+  (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 204) (.node (some
+  332) (.node (some 539) (.node (some 1039) (.node (some 1831) .nil .nil) .nil) (.node (some 1405)
+  .nil .nil)) (.node (some 803) (.node (some 1219) (.node (some 2036) .nil .nil) .nil) (.node
+  (some 1625) .nil .nil))) (.node (some 436) (.node (some 670) (.node (some 1142) (.node (some
+  1933) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 942) (.node (some 1317)
+  (.node (some 2109) .nil .nil) .nil) (.node (some 1728) .nil .nil))))) (.node (some 128) (.node
+  (some 194) (.node (some 299) (.node (some 504) (.node (some 1019) (.node (some 1789) .nil .nil)
+  .nil) (.node (some 1394) .nil .nil)) (.node (some 739) (.node (some 1208) (.node (some 2003)
+  .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 402) (.node (some 606) (.node
+  (some 1109) (.node (some 1907) .nil .nil) .nil) (.node (some 1489) .nil .nil)) (.node (some 903)
+  (.node (some 1294) (.node (some 2091) .nil .nil) .nil) (.node (some 1695) .nil .nil)))) (.node
+  (some 247) (.node (some 351) (.node (some 571) (.node (some 1060) (.node (some 1861) .nil .nil)
+  .nil) (.node (some 1422) .nil .nil)) (.node (some 837) (.node (some 1248) (.node (some 2052)
+  .nil .nil) .nil) (.node (some 1647) .nil .nil))) (.node (some 469) (.node (some 690) (.node
+  (some 1154) (.node (some 1967) .nil .nil) .nil) (.node (some 1546) .nil .nil)) (.node (some 970)
+  (.node (some 1350) (.node (some 2118) .nil .nil) .nil) (.node (some 1750) .nil .nil)))))))))
+  (.node (some 14) (.node (some 23) (.node (some 21) (.node (some 33) (.node (some 73) (.node
+  (some 137) (.node (some 251) (.node (some 476) (.node (some 982) (.node (some 1754) .nil .nil)
+  .nil) (.node (some 1361) (.node (some 2124) .nil .nil) .nil)) (.node (some 690) (.node (some
+  1156) (.node (some 1972) .nil .nil) .nil) (.node (some 1549) .nil .nil))) (.node (some 351)
+  (.node (some 583) (.node (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some 1431) .nil
+  .nil)) (.node (some 849) (.node (some 1248) (.node (some 2052) .nil .nil) .nil) (.node (some
+  1647) .nil .nil)))) (.node (some 190) (.node (some 299) (.node (some 516) (.node (some 1022)
+  (.node (some 1789) .nil .nil) .nil) (.node (some 1398) .nil .nil)) (.node (some 751) (.node
+  (some 1206) (.node (some 2003) .nil .nil) .nil) (.node (some 1604) .nil .nil))) (.node (some
+  414) (.node (some 618) (.node (some 1121) (.node (some 1912) .nil .nil) .nil) (.node (some 1501)
+  .nil .nil)) (.node (some 915) (.node (some 1295) (.node (some 2095) .nil .nil) .nil) (.node
+  (some 1707) .nil .nil))))) (.node (some 90) (.node (some 147) (.node (some 277) (.node (some
+  484) (.node (some 1000) (.node (some 1776) .nil .nil) .nil) (.node (some 1368) (.node (some
+  2134) .nil .nil) .nil)) (.node (some 729) (.node (some 1190) (.node (some 1981) .nil .nil) .nil)
   (.node (some 1571) .nil .nil))) (.node (some 387) (.node (some 594) (.node (some 1088) (.node
   (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 882) (.node (some 1287)
   (.node (some 2065) .nil .nil) .nil) (.node (some 1674) .nil .nil)))) (.node (some 210) (.node
@@ -6676,70 +6777,71 @@ def rcT : Tr Nat :=
   (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 949) (.node (some 1322)
   (.node (some 2108) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 41) (.node
   (some 80) (.node (some 142) (.node (some 261) (.node (some 482) (.node (some 993) (.node (some
-  1764) .nil .nil) .nil) (.node (some 1363) .nil .nil)) (.node (some 717) (.node (some 1176)
-  (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 379) (.node
-  (some 586) (.node (some 1086) (.node (some 1878) .nil .nil) .nil) (.node (some 1436) .nil .nil))
-  (.node (some 878) (.node (some 1261) (.node (some 2061) .nil .nil) .nil) (.node (some 1673) .nil
-  .nil)))) (.node (some 204) (.node (some 312) (.node (some 535) (.node (some 1032) (.node (some
-  1811) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 783) (.node (some 1219)
-  (.node (some 2016) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 427) (.node
-  (some 650) (.node (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some 1521) .nil .nil))
-  (.node (some 937) (.node (some 1309) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil
-  .nil))))) (.node (some 108) (.node (some 175) (.node (some 289) (.node (some 495) (.node (some
-  1016) (.node (some 1778) .nil .nil) .nil) (.node (some 1394) .nil .nil)) (.node (some 736)
-  (.node (some 1191) (.node (some 1996) .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node
-  (some 397) (.node (some 605) (.node (some 1097) (.node (some 1907) .nil .nil) .nil) (.node (some
-  1469) .nil .nil)) (.node (some 893) (.node (some 1294) (.node (some 2086) .nil .nil) .nil)
-  (.node (some 1685) .nil .nil)))) (.node (some 242) (.node (some 346) (.node (some 551) (.node
-  (some 1053) (.node (some 1850) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 817)
-  (.node (some 1237) (.node (some 2050) .nil .nil) .nil) (.node (some 1639) .nil .nil))) (.node
-  (some 449) (.node (some 684) (.node (some 1154) (.node (some 1947) .nil .nil) .nil) (.node (some
-  1536) .nil .nil)) (.node (some 954) (.node (some 1330) (.node (some 2118) .nil .nil) .nil)
-  (.node (some 1741) .nil .nil))))))) (.node (some 24) (.node (some 33) (.node (some 76) (.node
-  (some 137) (.node (some 260) (.node (some 476) (.node (some 993) (.node (some 1759) .nil .nil)
-  .nil) (.node (some 1361) .nil .nil)) (.node (some 701) (.node (some 1172) (.node (some 1972)
-  .nil .nil) .nil) (.node (some 1554) .nil .nil))) (.node (some 363) (.node (some 586) (.node
-  (some 1070) (.node (some 1862) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 865)
-  (.node (some 1248) (.node (some 2057) .nil .nil) .nil) (.node (some 1656) .nil .nil)))) (.node
-  (some 194) (.node (some 299) (.node (some 532) (.node (some 1032) (.node (some 1795) .nil .nil)
-  .nil) (.node (some 1400) .nil .nil)) (.node (some 767) (.node (some 1209) (.node (some 2003)
-  .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 429) (.node (some 634) (.node
-  (some 1135) (.node (some 1918) .nil .nil) .nil) (.node (some 1517) .nil .nil)) (.node (some 931)
-  (.node (some 1311) (.node (some 2101) .nil .nil) .nil) (.node (some 1723) .nil .nil))))) (.node
-  (some 92) (.node (some 159) (.node (some 289) (.node (some 495) (.node (some 1000) (.node (some
-  1775) .nil .nil) .nil) (.node (some 1380) .nil .nil)) (.node (some 734) (.node (some 1190)
-  (.node (some 1997) .nil .nil) .nil) (.node (some 1587) .nil .nil))) (.node (some 397) (.node
-  (some 601) (.node (some 1097) (.node (some 1900) .nil .nil) .nil) (.node (some 1453) .nil .nil))
-  (.node (some 893) (.node (some 1287) (.node (some 2070) .nil .nil) .nil) (.node (some 1685) .nil
-  .nil)))) (.node (some 226) (.node (some 341) (.node (some 548) (.node (some 1048) (.node (some
-  1846) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 811) (.node (some 1232)
-  (.node (some 2046) .nil .nil) .nil) (.node (some 1635) .nil .nil))) (.node (some 438) (.node
-  (some 678) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil))
-  (.node (some 954) (.node (some 1322) (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil
-  .nil)))))) (.node (some 57) (.node (some 90) (.node (some 147) (.node (some 261) (.node (some
-  484) (.node (some 999) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) .nil .nil)) (.node
-  (some 729) (.node (some 1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil
-  .nil))) (.node (some 383) (.node (some 594) (.node (some 1085) (.node (some 1894) .nil .nil)
-  .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1277) (.node (some 2065)
-  .nil .nil) .nil) (.node (some 1671) .nil .nil)))) (.node (some 204) (.node (some 328) (.node
-  (some 539) (.node (some 1035) (.node (some 1827) .nil .nil) .nil) (.node (some 1405) .nil .nil))
-  (.node (some 799) (.node (some 1219) (.node (some 2032) .nil .nil) .nil) (.node (some 1621) .nil
-  .nil))) (.node (some 432) (.node (some 666) (.node (some 1138) (.node (some 1930) .nil .nil)
-  .nil) (.node (some 1525) .nil .nil)) (.node (some 942) (.node (some 1313) (.node (some 2105)
-  .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 124) (.node (some 191) (.node
-  (some 295) (.node (some 500) (.node (some 1018) (.node (some 1789) .nil .nil) .nil) (.node (some
-  1394) .nil .nil)) (.node (some 736) (.node (some 1208) (.node (some 1999) .nil .nil) .nil)
-  (.node (some 1602) .nil .nil))) (.node (some 398) (.node (some 605) (.node (some 1105) (.node
-  (some 1907) .nil .nil) .nil) (.node (some 1485) .nil .nil)) (.node (some 899) (.node (some 1294)
-  (.node (some 2091) .nil .nil) .nil) (.node (some 1691) .nil .nil)))) (.node (some 247) (.node
-  (some 351) (.node (some 567) (.node (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some
-  1418) .nil .nil)) (.node (some 833) (.node (some 1244) (.node (some 2052) .nil .nil) .nil)
-  (.node (some 1647) .nil .nil))) (.node (some 465) (.node (some 690) (.node (some 1154) (.node
-  (some 1963) .nil .nil) .nil) (.node (some 1551) .nil .nil)) (.node (some 966) (.node (some 1346)
-  (.node (some 2118) .nil .nil) .nil) (.node (some 1754) .nil .nil)))))))) (.node (some 19) (.node
-  (some 23) (.node (some 33) (.node (some 80) (.node (some 133) (.node (some 252) (.node (some
-  476) (.node (some 990) (.node (some 1754) .nil .nil) .nil) (.node (some 1361) .nil .nil)) (.node
-  (some 693) (.node (some 1164) (.node (some 1972) .nil .nil) .nil) (.node (some 1551) .nil
+  1764) .nil .nil) .nil) (.node (some 1363) (.node (some 2131) .nil .nil) .nil)) (.node (some 717)
+  (.node (some 1176) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node
+  (some 379) (.node (some 586) (.node (some 1086) (.node (some 1878) .nil .nil) .nil) (.node (some
+  1436) .nil .nil)) (.node (some 878) (.node (some 1261) (.node (some 2061) .nil .nil) .nil)
+  (.node (some 1673) .nil .nil)))) (.node (some 204) (.node (some 312) (.node (some 535) (.node
+  (some 1032) (.node (some 1811) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 783)
+  (.node (some 1219) (.node (some 2016) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node
+  (some 427) (.node (some 650) (.node (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some
+  1521) .nil .nil)) (.node (some 937) (.node (some 1309) (.node (some 2101) .nil .nil) .nil)
+  (.node (some 1724) .nil .nil))))) (.node (some 108) (.node (some 175) (.node (some 289) (.node
+  (some 495) (.node (some 1016) (.node (some 1778) .nil .nil) .nil) (.node (some 1394) .nil .nil))
+  (.node (some 736) (.node (some 1191) (.node (some 1996) .nil .nil) .nil) (.node (some 1602) .nil
+  .nil))) (.node (some 397) (.node (some 605) (.node (some 1097) (.node (some 1907) .nil .nil)
+  .nil) (.node (some 1469) .nil .nil)) (.node (some 893) (.node (some 1294) (.node (some 2086)
+  .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 242) (.node (some 346) (.node
+  (some 551) (.node (some 1053) (.node (some 1850) .nil .nil) .nil) (.node (some 1413) .nil .nil))
+  (.node (some 817) (.node (some 1237) (.node (some 2050) .nil .nil) .nil) (.node (some 1639) .nil
+  .nil))) (.node (some 449) (.node (some 684) (.node (some 1154) (.node (some 1947) .nil .nil)
+  .nil) (.node (some 1536) .nil .nil)) (.node (some 954) (.node (some 1330) (.node (some 2118)
+  .nil .nil) .nil) (.node (some 1741) .nil .nil))))))) (.node (some 24) (.node (some 33) (.node
+  (some 76) (.node (some 137) (.node (some 260) (.node (some 476) (.node (some 993) (.node (some
+  1759) .nil .nil) .nil) (.node (some 1361) (.node (some 2127) .nil .nil) .nil)) (.node (some 701)
+  (.node (some 1172) (.node (some 1972) .nil .nil) .nil) (.node (some 1554) .nil .nil))) (.node
+  (some 363) (.node (some 586) (.node (some 1070) (.node (some 1862) .nil .nil) .nil) (.node (some
+  1431) .nil .nil)) (.node (some 865) (.node (some 1248) (.node (some 2057) .nil .nil) .nil)
+  (.node (some 1656) .nil .nil)))) (.node (some 194) (.node (some 299) (.node (some 532) (.node
+  (some 1032) (.node (some 1795) .nil .nil) .nil) (.node (some 1400) .nil .nil)) (.node (some 767)
+  (.node (some 1209) (.node (some 2003) .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node
+  (some 429) (.node (some 634) (.node (some 1135) (.node (some 1918) .nil .nil) .nil) (.node (some
+  1517) .nil .nil)) (.node (some 931) (.node (some 1311) (.node (some 2101) .nil .nil) .nil)
+  (.node (some 1723) .nil .nil))))) (.node (some 92) (.node (some 159) (.node (some 289) (.node
+  (some 495) (.node (some 1000) (.node (some 1775) .nil .nil) .nil) (.node (some 1380) .nil .nil))
+  (.node (some 734) (.node (some 1190) (.node (some 1997) .nil .nil) .nil) (.node (some 1587) .nil
+  .nil))) (.node (some 397) (.node (some 601) (.node (some 1097) (.node (some 1900) .nil .nil)
+  .nil) (.node (some 1453) .nil .nil)) (.node (some 893) (.node (some 1287) (.node (some 2070)
+  .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node (some 226) (.node (some 341) (.node
+  (some 548) (.node (some 1048) (.node (some 1846) .nil .nil) .nil) (.node (some 1413) .nil .nil))
+  (.node (some 811) (.node (some 1232) (.node (some 2046) .nil .nil) .nil) (.node (some 1635) .nil
+  .nil))) (.node (some 438) (.node (some 678) (.node (some 1143) (.node (some 1933) .nil .nil)
+  .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1322) (.node (some 2112)
+  .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 57) (.node (some 90) (.node
+  (some 147) (.node (some 261) (.node (some 484) (.node (some 999) (.node (some 1764) .nil .nil)
+  .nil) (.node (some 1368) (.node (some 2134) .nil .nil) .nil)) (.node (some 729) (.node (some
+  1180) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 383)
+  (.node (some 594) (.node (some 1085) (.node (some 1894) .nil .nil) .nil) (.node (some 1449) .nil
+  .nil)) (.node (some 878) (.node (some 1277) (.node (some 2065) .nil .nil) .nil) (.node (some
+  1671) .nil .nil)))) (.node (some 204) (.node (some 328) (.node (some 539) (.node (some 1035)
+  (.node (some 1827) .nil .nil) .nil) (.node (some 1405) .nil .nil)) (.node (some 799) (.node
+  (some 1219) (.node (some 2032) .nil .nil) .nil) (.node (some 1621) .nil .nil))) (.node (some
+  432) (.node (some 666) (.node (some 1138) (.node (some 1930) .nil .nil) .nil) (.node (some 1525)
+  .nil .nil)) (.node (some 942) (.node (some 1313) (.node (some 2105) .nil .nil) .nil) (.node
+  (some 1724) .nil .nil))))) (.node (some 124) (.node (some 191) (.node (some 295) (.node (some
+  500) (.node (some 1018) (.node (some 1789) .nil .nil) .nil) (.node (some 1394) .nil .nil))
+  (.node (some 736) (.node (some 1208) (.node (some 1999) .nil .nil) .nil) (.node (some 1602) .nil
+  .nil))) (.node (some 398) (.node (some 605) (.node (some 1105) (.node (some 1907) .nil .nil)
+  .nil) (.node (some 1485) .nil .nil)) (.node (some 899) (.node (some 1294) (.node (some 2091)
+  .nil .nil) .nil) (.node (some 1691) .nil .nil)))) (.node (some 247) (.node (some 351) (.node
+  (some 567) (.node (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some 1418) .nil .nil))
+  (.node (some 833) (.node (some 1244) (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil
+  .nil))) (.node (some 465) (.node (some 690) (.node (some 1154) (.node (some 1963) .nil .nil)
+  .nil) (.node (some 1551) .nil .nil)) (.node (some 966) (.node (some 1346) (.node (some 2118)
+  .nil .nil) .nil) (.node (some 1754) .nil .nil)))))))) (.node (some 19) (.node (some 23) (.node
+  (some 33) (.node (some 80) (.node (some 133) (.node (some 252) (.node (some 476) (.node (some
+  990) (.node (some 1754) .nil .nil) .nil) (.node (some 1361) (.node (some 2131) .nil .nil) .nil))
+  (.node (some 693) (.node (some 1164) (.node (some 1972) .nil .nil) .nil) (.node (some 1551) .nil
   .nil))) (.node (some 355) (.node (some 586) (.node (some 1062) (.node (some 1861) .nil .nil)
   .nil) (.node (some 1427) .nil .nil)) (.node (some 857) (.node (some 1248) (.node (some 2059)
   .nil .nil) .nil) (.node (some 1648) .nil .nil)))) (.node (some 194) (.node (some 299) (.node
@@ -6749,87 +6851,88 @@ def rcT : Tr Nat :=
   .nil) (.node (some 1509) .nil .nil)) (.node (some 923) (.node (some 1303) (.node (some 2096)
   .nil .nil) .nil) (.node (some 1715) .nil .nil))))) (.node (some 90) (.node (some 151) (.node
   (some 285) (.node (some 491) (.node (some 1000) (.node (some 1774) .nil .nil) .nil) (.node (some
-  1372) .nil .nil)) (.node (some 729) (.node (some 1190) (.node (some 1989) .nil .nil) .nil)
-  (.node (some 1579) .nil .nil))) (.node (some 389) (.node (some 594) (.node (some 1096) (.node
-  (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 890) (.node (some 1287)
-  (.node (some 2065) .nil .nil) .nil) (.node (some 1682) .nil .nil)))) (.node (some 218) (.node
-  (some 337) (.node (some 548) (.node (some 1046) (.node (some 1850) .nil .nil) .nil) (.node (some
-  1409) .nil .nil)) (.node (some 807) (.node (some 1234) (.node (some 2044) .nil .nil) .nil)
-  (.node (some 1633) .nil .nil))) (.node (some 438) (.node (some 674) (.node (some 1143) (.node
-  (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954) (.node (some 1322)
-  (.node (some 2110) .nil .nil) .nil) (.node (some 1731) .nil .nil)))))) (.node (some 49) (.node
-  (some 83) (.node (some 147) (.node (some 261) (.node (some 484) (.node (some 993) (.node (some
-  1764) .nil .nil) .nil) (.node (some 1368) .nil .nil)) (.node (some 725) (.node (some 1178)
-  (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil .nil))) (.node (some 387) (.node
-  (some 592) (.node (some 1084) (.node (some 1886) .nil .nil) .nil) (.node (some 1444) .nil .nil))
-  (.node (some 878) (.node (some 1269) (.node (some 2061) .nil .nil) .nil) (.node (some 1669) .nil
-  .nil)))) (.node (some 204) (.node (some 320) (.node (some 537) (.node (some 1032) (.node (some
-  1819) .nil .nil) .nil) (.node (some 1407) .nil .nil)) (.node (some 791) (.node (some 1219)
-  (.node (some 2024) .nil .nil) .nil) (.node (some 1613) .nil .nil))) (.node (some 429) (.node
-  (some 658) (.node (some 1135) (.node (some 1922) .nil .nil) .nil) (.node (some 1523) .nil .nil))
-  (.node (some 938) (.node (some 1311) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil
-  .nil))))) (.node (some 116) (.node (some 183) (.node (some 289) (.node (some 495) (.node (some
-  1022) (.node (some 1786) .nil .nil) .nil) (.node (some 1390) .nil .nil)) (.node (some 736)
-  (.node (some 1199) (.node (some 1999) .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node
-  (some 397) (.node (some 605) (.node (some 1097) (.node (some 1907) .nil .nil) .nil) (.node (some
-  1477) .nil .nil)) (.node (some 893) (.node (some 1294) (.node (some 2095) .nil .nil) .nil)
-  (.node (some 1685) .nil .nil)))) (.node (some 251) (.node (some 351) (.node (some 559) (.node
-  (some 1060) (.node (some 1853) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 825)
-  (.node (some 1237) (.node (some 2052) .nil .nil) .nil) (.node (some 1647) .nil .nil))) (.node
-  (some 457) (.node (some 690) (.node (some 1154) (.node (some 1955) .nil .nil) .nil) (.node (some
-  1544) .nil .nil)) (.node (some 958) (.node (some 1338) (.node (some 2118) .nil .nil) .nil)
-  (.node (some 1749) .nil .nil))))))) (.node (some 32) (.node (some 33) (.node (some 78) (.node
-  (some 137) (.node (some 261) (.node (some 476) (.node (some 993) (.node (some 1764) .nil .nil)
-  .nil) (.node (some 1361) .nil .nil)) (.node (some 709) (.node (some 1180) (.node (some 1972)
-  .nil .nil) .nil) (.node (some 1562) .nil .nil))) (.node (some 371) (.node (some 586) (.node
-  (some 1078) (.node (some 1870) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 873)
-  (.node (some 1253) (.node (some 2058) .nil .nil) .nil) (.node (some 1664) .nil .nil)))) (.node
-  (some 201) (.node (some 304) (.node (some 539) (.node (some 1032) (.node (some 1803) .nil .nil)
-  .nil) (.node (some 1400) .nil .nil)) (.node (some 775) (.node (some 1217) (.node (some 2008)
-  .nil .nil) .nil) (.node (some 1609) .nil .nil))) (.node (some 425) (.node (some 642) (.node
-  (some 1135) (.node (some 1919) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 939)
-  (.node (some 1307) (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node
-  (some 100) (.node (some 167) (.node (some 285) (.node (some 495) (.node (some 1008) (.node (some
-  1778) .nil .nil) .nil) (.node (some 1388) .nil .nil)) (.node (some 736) (.node (some 1190)
-  (.node (some 1995) .nil .nil) .nil) (.node (some 1595) .nil .nil))) (.node (some 397) (.node
-  (some 605) (.node (some 1097) (.node (some 1903) .nil .nil) .nil) (.node (some 1461) .nil .nil))
-  (.node (some 893) (.node (some 1287) (.node (some 2078) .nil .nil) .nil) (.node (some 1685) .nil
-  .nil)))) (.node (some 234) (.node (some 341) (.node (some 548) (.node (some 1050) (.node (some
-  1848) .nil .nil) .nil) (.node (some 1413) .nil .nil)) (.node (some 811) (.node (some 1233)
-  (.node (some 2048) .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node (some 441) (.node
-  (some 678) (.node (some 1147) (.node (some 1939) .nil .nil) .nil) (.node (some 1535) .nil .nil))
-  (.node (some 954) (.node (some 1322) (.node (some 2115) .nil .nil) .nil) (.node (some 1733) .nil
-  .nil)))))) (.node (some 65) (.node (some 90) (.node (some 147) (.node (some 269) (.node (some
-  484) (.node (some 1000) (.node (some 1768) .nil .nil) .nil) (.node (some 1368) .nil .nil))
-  (.node (some 729) (.node (some 1182) (.node (some 1979) .nil .nil) .nil) (.node (some 1563) .nil
-  .nil))) (.node (some 385) (.node (some 594) (.node (some 1088) (.node (some 1900) .nil .nil)
-  .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1285) (.node (some 2065)
-  .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 204) (.node (some 336) (.node
-  (some 542) (.node (some 1043) (.node (some 1835) .nil .nil) .nil) (.node (some 1406) .nil .nil))
-  (.node (some 807) (.node (some 1219) (.node (some 2040) .nil .nil) .nil) (.node (some 1629) .nil
-  .nil))) (.node (some 438) (.node (some 674) (.node (some 1143) (.node (some 1933) .nil .nil)
-  .nil) (.node (some 1527) .nil .nil)) (.node (some 942) (.node (some 1321) (.node (some 2112)
-  .nil .nil) .nil) (.node (some 1731) .nil .nil))))) (.node (some 132) (.node (some 189) (.node
-  (some 299) (.node (some 508) (.node (some 1022) (.node (some 1789) .nil .nil) .nil) (.node (some
-  1394) .nil .nil)) (.node (some 743) (.node (some 1204) (.node (some 2003) .nil .nil) .nil)
-  (.node (some 1602) .nil .nil))) (.node (some 406) (.node (some 610) (.node (some 1113) (.node
-  (some 1907) .nil .nil) .nil) (.node (some 1493) .nil .nil)) (.node (some 907) (.node (some 1294)
-  (.node (some 2093) .nil .nil) .nil) (.node (some 1699) .nil .nil)))) (.node (some 249) (.node
-  (some 351) (.node (some 575) (.node (some 1060) (.node (some 1861) .nil .nil) .nil) (.node (some
-  1426) .nil .nil)) (.node (some 841) (.node (some 1248) (.node (some 2052) .nil .nil) .nil)
-  (.node (some 1647) .nil .nil))) (.node (some 473) (.node (some 690) (.node (some 1154) (.node
-  (some 1971) .nil .nil) .nil) (.node (some 1547) .nil .nil)) (.node (some 974) (.node (some 1354)
-  (.node (some 2118) .nil .nil) .nil) (.node (some 1750) .nil .nil))))))))))))
+  1372) (.node (some 2135) .nil .nil) .nil)) (.node (some 729) (.node (some 1190) (.node (some
+  1989) .nil .nil) .nil) (.node (some 1579) .nil .nil))) (.node (some 389) (.node (some 594)
+  (.node (some 1096) (.node (some 1900) .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node
+  (some 890) (.node (some 1287) (.node (some 2065) .nil .nil) .nil) (.node (some 1682) .nil
+  .nil)))) (.node (some 218) (.node (some 337) (.node (some 548) (.node (some 1046) (.node (some
+  1850) .nil .nil) .nil) (.node (some 1409) .nil .nil)) (.node (some 807) (.node (some 1234)
+  (.node (some 2044) .nil .nil) .nil) (.node (some 1633) .nil .nil))) (.node (some 438) (.node
+  (some 674) (.node (some 1143) (.node (some 1933) .nil .nil) .nil) (.node (some 1535) .nil .nil))
+  (.node (some 954) (.node (some 1322) (.node (some 2110) .nil .nil) .nil) (.node (some 1731) .nil
+  .nil)))))) (.node (some 49) (.node (some 83) (.node (some 147) (.node (some 261) (.node (some
+  484) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1368) (.node (some 2134)
+  .nil .nil) .nil)) (.node (some 725) (.node (some 1178) (.node (some 1979) .nil .nil) .nil)
+  (.node (some 1563) .nil .nil))) (.node (some 387) (.node (some 592) (.node (some 1084) (.node
+  (some 1886) .nil .nil) .nil) (.node (some 1444) .nil .nil)) (.node (some 878) (.node (some 1269)
+  (.node (some 2061) .nil .nil) .nil) (.node (some 1669) .nil .nil)))) (.node (some 204) (.node
+  (some 320) (.node (some 537) (.node (some 1032) (.node (some 1819) .nil .nil) .nil) (.node (some
+  1407) .nil .nil)) (.node (some 791) (.node (some 1219) (.node (some 2024) .nil .nil) .nil)
+  (.node (some 1613) .nil .nil))) (.node (some 429) (.node (some 658) (.node (some 1135) (.node
+  (some 1922) .nil .nil) .nil) (.node (some 1523) .nil .nil)) (.node (some 938) (.node (some 1311)
+  (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 116) (.node
+  (some 183) (.node (some 289) (.node (some 495) (.node (some 1022) (.node (some 1786) .nil .nil)
+  .nil) (.node (some 1390) .nil .nil)) (.node (some 736) (.node (some 1199) (.node (some 1999)
+  .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 397) (.node (some 605) (.node
+  (some 1097) (.node (some 1907) .nil .nil) .nil) (.node (some 1477) .nil .nil)) (.node (some 893)
+  (.node (some 1294) (.node (some 2095) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node
+  (some 251) (.node (some 351) (.node (some 559) (.node (some 1060) (.node (some 1853) .nil .nil)
+  .nil) (.node (some 1413) .nil .nil)) (.node (some 825) (.node (some 1237) (.node (some 2052)
+  .nil .nil) .nil) (.node (some 1647) .nil .nil))) (.node (some 457) (.node (some 690) (.node
+  (some 1154) (.node (some 1955) .nil .nil) .nil) (.node (some 1544) .nil .nil)) (.node (some 958)
+  (.node (some 1338) (.node (some 2118) .nil .nil) .nil) (.node (some 1749) .nil .nil)))))))
+  (.node (some 32) (.node (some 33) (.node (some 78) (.node (some 137) (.node (some 261) (.node
+  (some 476) (.node (some 993) (.node (some 1764) .nil .nil) .nil) (.node (some 1361) (.node (some
+  2129) .nil .nil) .nil)) (.node (some 709) (.node (some 1180) (.node (some 1972) .nil .nil) .nil)
+  (.node (some 1562) .nil .nil))) (.node (some 371) (.node (some 586) (.node (some 1078) (.node
+  (some 1870) .nil .nil) .nil) (.node (some 1431) .nil .nil)) (.node (some 873) (.node (some 1253)
+  (.node (some 2058) .nil .nil) .nil) (.node (some 1664) .nil .nil)))) (.node (some 201) (.node
+  (some 304) (.node (some 539) (.node (some 1032) (.node (some 1803) .nil .nil) .nil) (.node (some
+  1400) .nil .nil)) (.node (some 775) (.node (some 1217) (.node (some 2008) .nil .nil) .nil)
+  (.node (some 1609) .nil .nil))) (.node (some 425) (.node (some 642) (.node (some 1135) (.node
+  (some 1919) .nil .nil) .nil) (.node (some 1525) .nil .nil)) (.node (some 939) (.node (some 1307)
+  (.node (some 2101) .nil .nil) .nil) (.node (some 1724) .nil .nil))))) (.node (some 100) (.node
+  (some 167) (.node (some 285) (.node (some 495) (.node (some 1008) (.node (some 1778) .nil .nil)
+  .nil) (.node (some 1388) .nil .nil)) (.node (some 736) (.node (some 1190) (.node (some 1995)
+  .nil .nil) .nil) (.node (some 1595) .nil .nil))) (.node (some 397) (.node (some 605) (.node
+  (some 1097) (.node (some 1903) .nil .nil) .nil) (.node (some 1461) .nil .nil)) (.node (some 893)
+  (.node (some 1287) (.node (some 2078) .nil .nil) .nil) (.node (some 1685) .nil .nil)))) (.node
+  (some 234) (.node (some 341) (.node (some 548) (.node (some 1050) (.node (some 1848) .nil .nil)
+  .nil) (.node (some 1413) .nil .nil)) (.node (some 811) (.node (some 1233) (.node (some 2048)
+  .nil .nil) .nil) (.node (some 1637) .nil .nil))) (.node (some 441) (.node (some 678) (.node
+  (some 1147) (.node (some 1939) .nil .nil) .nil) (.node (some 1535) .nil .nil)) (.node (some 954)
+  (.node (some 1322) (.node (some 2115) .nil .nil) .nil) (.node (some 1733) .nil .nil)))))) (.node
+  (some 65) (.node (some 90) (.node (some 147) (.node (some 269) (.node (some 484) (.node (some
+  1000) (.node (some 1768) .nil .nil) .nil) (.node (some 1368) (.node (some 2134) .nil .nil)
+  .nil)) (.node (some 729) (.node (some 1182) (.node (some 1979) .nil .nil) .nil) (.node (some
+  1563) .nil .nil))) (.node (some 385) (.node (some 594) (.node (some 1088) (.node (some 1900)
+  .nil .nil) .nil) (.node (some 1449) .nil .nil)) (.node (some 878) (.node (some 1285) (.node
+  (some 2065) .nil .nil) .nil) (.node (some 1673) .nil .nil)))) (.node (some 204) (.node (some
+  336) (.node (some 542) (.node (some 1043) (.node (some 1835) .nil .nil) .nil) (.node (some 1406)
+  .nil .nil)) (.node (some 807) (.node (some 1219) (.node (some 2040) .nil .nil) .nil) (.node
+  (some 1629) .nil .nil))) (.node (some 438) (.node (some 674) (.node (some 1143) (.node (some
+  1933) .nil .nil) .nil) (.node (some 1527) .nil .nil)) (.node (some 942) (.node (some 1321)
+  (.node (some 2112) .nil .nil) .nil) (.node (some 1731) .nil .nil))))) (.node (some 132) (.node
+  (some 189) (.node (some 299) (.node (some 508) (.node (some 1022) (.node (some 1789) .nil .nil)
+  .nil) (.node (some 1394) .nil .nil)) (.node (some 743) (.node (some 1204) (.node (some 2003)
+  .nil .nil) .nil) (.node (some 1602) .nil .nil))) (.node (some 406) (.node (some 610) (.node
+  (some 1113) (.node (some 1907) .nil .nil) .nil) (.node (some 1493) .nil .nil)) (.node (some 907)
+  (.node (some 1294) (.node (some 2093) .nil .nil) .nil) (.node (some 1699) .nil .nil)))) (.node
+  (some 249) (.node (some 351) (.node (some 575) (.node (some 1060) (.node (some 1861) .nil .nil)
+  .nil) (.node (some 1426) .nil .nil)) (.node (some 841) (.node (some 1248) (.node (some 2052)
+  .nil .nil) .nil) (.node (some 1647) .nil .nil))) (.node (some 473) (.node (some 690) (.node
+  (some 1154) (.node (some 1971) .nil .nil) .nil) (.node (some 1547) .nil .nil)) (.node (some 974)
+  (.node (some 1354) (.node (some 2118) .nil .nil) .nil) (.node (some 1750) .nil .nil))))))))))))
 
 set_option maxRecDepth 100000 in
 theorem rcT_ok : rcT.holds 0 phiTable = true := by decide +kernel
 
-theorem phiTable_length : phiTable.length = 5123 := by decide +kernel
+theorem phiTable_length : phiTable.length = 5200 := by decide +kernel
 
 /-- `rc` with its pc map read from the trie: the same map (`rc_eq`),
 for the kernel's evaluation only. -/
 def rcF : RMap :=
-  { keepW := rc.keepW, keepL := rc.keepL, φ := fun p => (rcT.idx 5123 p).getD 2121 }
+  { keepW := rc.keepW, keepL := rc.keepL, φ := fun p => (rcT.idx 5200 p).getD 2137 }
 
 theorem rc_eq : rc = rcF := by
   show RMap.mk rc.keepW rc.keepL rc.φ = _
@@ -6966,7 +7069,7 @@ theorem sim_chunk49 : (List.range' 4900 100).all simAt = true := by sim_chunk
 set_option maxRecDepth 100000 in
 theorem sim_chunk50 : (List.range' 5000 100).all simAt = true := by sim_chunk
 set_option maxRecDepth 100000 in
-theorem sim_chunk51 : (List.range' 5100 23).all simAt = true := by sim_chunk
+theorem sim_chunk51 : (List.range' 5100 100).all simAt = true := by sim_chunk
 
 set_option maxRecDepth 100000 in
 theorem sim_ok : simOK rc progR CallsFdg.prog = true := by
@@ -6974,7 +7077,7 @@ theorem sim_ok : simOK rc progR CallsFdg.prog = true := by
   unfold simOK
   rw [List.all_eq_true]
   intro p hp
-  have hp' : p < 5123 := by
+  have hp' : p < 5200 := by
     have := List.mem_range.1 hp
     rw [progRL_length] at this
     exact this
@@ -7083,6 +7186,6 @@ theorem sim_ok : simOK rc progR CallsFdg.prog = true := by
   · exact List.all_eq_true.1 sim_chunk49 p (hmem 4900 100 (by omega) (by omega))
   by_cases h50 : p < 5100
   · exact List.all_eq_true.1 sim_chunk50 p (hmem 5000 100 (by omega) (by omega))
-  exact List.all_eq_true.1 sim_chunk51 p (hmem 5100 23 (by omega) (by omega))
+  exact List.all_eq_true.1 sim_chunk51 p (hmem 5100 100 (by omega) (by omega))
 
 end Files.CallsFdgC

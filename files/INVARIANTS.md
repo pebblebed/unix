@@ -215,38 +215,55 @@ one, file_put drops it); the file is freed at zero, after its
 release operation, and its vnode reference dropped. A descriptor
 table's and a context's count is the number of groups sharing it; at
 zero the table closes every slot and the context drops its two
-vnodes. Proved for open files and tables over fd.c's text
-(files/fd_inv.lean, against the adaptive lock's specification and
-carried to its real bodies by model/Refine.lean, for any number of
-CPUs): open_file_count, a file's count is the slots naming it in
-every table below the bound (shared, copied or being closed) plus
-the references the CPUs hold (in an operation, or the caller's);
-freed_unnamed, at count zero no slot names it and no CPU holds it,
-so it is freed exactly when the last reference goes; named_live, a
-file a slot names is not freed; get_live, every file_get is of a
-file a slot under the lock names; table_count, a table's count is
-the shares held; teardown_alone, while the last put closes a table
-with no lock, no other CPU holds a share of it or has a stake in it
-(its lock, a copy into it, its allocation). Proved of the reserved
-slots, over the same text and likewise carried to the real lock
-bodies: reserved_empty, a reserved slot's own word is empty, so it
-holds no reference (open_file_count counts none for it) and no
-lookup, close, copy, exec or teardown finds a file in it;
+vnodes. Proved for open files and tables over fd.c's text, the
+growing table's (files/fdg.lean's `progC`, the lock's real bodies;
+files/fdg_cinv.lean carries the specification's proof to them by
+model/Refine.lean, files/fdg_tso.lean to x86-TSO; for any number of
+CPUs), each of a state the program reaches beside a state of the
+logical program, whose slots, flags and marks are this memory's
+storages' words through each table's storage and size:
+c_open_file_count, a file's count is the slots naming it in every
+table (shared, copied or being closed) plus the references the CPUs
+hold (in an operation, or the caller's); freed_unnamed
+(files/fdg_thm.lean), at count zero no slot names it and no CPU
+holds it, so it is freed exactly when the last reference goes;
+named_live, a file a storage's slot below its table's size names is
+not freed; get_live, every file_get (the copy's, the lookups', the
+dup2's) is of a file a slot under the lock names; c_table_count, a
+table's count is the shares held; teardown_alone, while the last put
+closes a table with no lock, no other CPU holds a share of it or has
+a stake in it (its lock, a copy into it, its allocation). Proved of
+the reserved slots, over the same text: c_reserved_empty
+(files/fdg_cinv.lean), a reserved slot's own word in its storage is
+empty, so it holds no reference (the count counts none for it) and
+no lookup, close, copy, exec or teardown finds a file in it;
 reserved_count and reserved_alone, a slot's mark is the number of
 CPUs holding it reserved, which is at most one, so a reserved slot
 is one CPU's from the reserve until it is committed or given back
 (a CPU holds at most two at once in the proof's test, both in its
 own table); handout_unreserved, fd_install's and fd_dup2's stores of
 a file and each fd_reserve's store of the mark are to a slot whose
-mark is clear, read under the lock still held, so a reserved slot is
-not handed out again; reserved_unseen, fd_lookup's load of a reserved
-slot reads no file and gets nothing. fd_commit and fd_unreserve rely
-on their caller: the slot is one it reserved in this table and has
-neither committed nor given back (fd.h), which the proof's test does
-and each emitted caller's own theorem says of its text
-(pipe2call.lean). The proof's test has, beside its twelve operations
-on a table, two in the shapes of the call layer's texts (grain c16;
-every theorem of this paragraph is of the test with them):
+mark, in the storage the section loaded, is clear, read under the
+lock still held, so a reserved slot is not handed out again;
+reserved_unseen, fd_lookup's load of a reserved slot reads no file
+and gets nothing. Proved of the table's size: size_read, fd_size
+answers the size the table has at its release, FD_SMALL or FD_MAX,
+of a table with a storage, the caller holding its lock, so a growth
+on another CPU is wholly before the answer or wholly after it
+(size_read_tso and size_unpending_tso the same under x86-TSO: no
+other CPU has a store to the size pending); select cuts its
+descriptors to it (files/calls.c), as the reference kernel cuts n to
+its table's max_fds. The statements differ from files/fd_inv.lean's,
+which were of a table of one size whose slots were its own words, by
+where a slot is: the logical state's word or the storage's.
+fd_commit and fd_unreserve rely on their caller: the slot is one it
+reserved in this table and has neither committed nor given back (fd.h),
+which the proof's test does and each emitted caller's own theorem says
+of its text (pipe2call.lean). The proof's test has, beside its
+twelve operations on a table, two in the shapes of the call layer's
+texts (grain c16;
+every theorem of this paragraph is of the test with them) and the
+size's read (c26c):
 sys_fcntl's, of which sys_dup's is one arm (a file looked up and
 held while it is installed, or while the descriptor's flag is read
 or set in a second section of the table's lock, and put unless a
@@ -349,7 +366,17 @@ and file_is_path (none touches a count); the link to fd.lean is the
 same theorem, of all six.
 
 The calls joined to the table (files/calls_fd.lean, calls_fd_tab.lean,
-calls_fd_sim.lean; proof only). The program: every CPU, forever, makes
+calls_fd_sim.lean; proof only). Of the kernel's text since c26b this
+paragraph holds through the twin over the growing table,
+files/calls_fdg.lean, calls_fdg_tab.lean, calls_fdg_sim.lean (with
+calls_fdg_inv_tab.lean, calls_fdg_inv.lean and calls_fdg_tso.lean
+for the real lock and x86-TSO), whose round ends also with the
+size's read (c26c): each guarantee below is the twin's theorem of
+the same name, or of the name PLAN.md's c26b (step 2) gives where a
+slot moved into a storage (freed_unnamed_j, call_live, resv_own_at
+of the word the C stores to), and fd.lean below reads fdg.lean
+(`progP`) there; Guarantees.lean cites the twin's. The program:
+every CPU, forever, makes
 any number of descriptor calls, then the first part of a round of
 fd.lean's own test, then, where that round ends with one of its last two
 operations or neither, sys_dup or sys_fcntl, sys_pipe2 with its second
@@ -1684,8 +1711,16 @@ this theorem of where the walk stands, and they are not joined); that
 the walk ends; x86-TSO (the two stores through nmout and nlout are
 plain stores to the caller's own words, read by nobody else).
 
-Memory ordering. fd_inv.lean's proof is under SC; files/fd_tso.lean
-carries it to x86-TSO by the data-race-freedom theorem's footprint
+Memory ordering. Of the kernel's text since c26b:
+files/fdg_tso.lean (fdg_tso, c_open_file_count, open_file_count_tso,
+c_table_count, table_count_tso, storage_pending_tso,
+table_pending_tso, count_pending_tso, access_out_tso, and
+fdg_thm.lean's size_read_tso and size_unpending_tso), as the end of
+"A descriptor table that grows on demand" says; what follows is
+the first family's account
+of a table of one size. fd_inv.lean's proof is under SC;
+files/fd_tso.lean carries it to x86-TSO by the data-race-freedom
+theorem's footprint
 form (model/DRF.lean): every state fd.c's program reaches under TSO
 has, with its store buffers drained, a state reached under SC
 (fd_tso), so the theorems above hold of it, and the counts of files
@@ -1755,15 +1790,15 @@ under a sequence read before the scan, so an event during the scan
 is not lost
 (scheduler/pollwait.h). A descriptor named may be any the table
 holds, below FD_MAX. select reads and writes the first min(nfds,
-FD_MAX) bits of each set, in whole words: FD_MAX is the most a
-table grows to and the reference kernel's FD_SETSIZE, a bit from
-there up is neither examined nor written, and a bit below it for a
-descriptor not open is EBADF. (The reference kernel cuts at its
-table's present size, so a bit set at or above that for a
-descriptor not open is ignored there and EBADF here, whatever this
-table's size: the cut by the table's size is owed, files/fdg.lean
-having no operation that reads the size for a caller; PLAN.md,
-c26b.) poll and ppoll take at most POLL_MAX_FDS
+size) bits of each set, in whole words, size the table's as fd_size
+reads it under the table's lock once a call (FD_SMALL, or FD_MAX
+once grown: files/fdg_thm.lean, size_read), as the reference kernel
+cuts nfds to its table's max_fds: a bit from there up is neither
+examined nor written, and a bit below it for a descriptor not open
+is EBADF. (The reference kernel's table grows by powers of two, this
+one once to FD_MAX: a bit from 128 up for a descriptor not open, in
+a table grown here and not that far there, is EBADF here and ignored
+there; PLAN.md, c26c.) poll and ppoll take at most POLL_MAX_FDS
 pollfds, which is FD_MAX, the table's size and RLIMIT_NOFILE (1024),
 more being EINVAL, as the reference kernel answers (PLAN.md, c24;
 until then 64, the scratch area's 512 bytes). The pollfds stay in
@@ -2639,8 +2674,9 @@ fd.lean, fd_inv.lean and fd_tso.lean are the first family's
 account, of a table of one size, which stays proved beside this
 one and is no longer the kernel's text; where they state a
 guarantee of fd.c, the statement that holds of it is this
-paragraph's. Owed: fd_inv.lean's `named_live`, `teardown_alone`,
-`get_live`, `handout_unreserved` and `reserved_unseen` restated
-over this text (c26's (c); `freed_unnamed`, `reserved_alone` and
-the reserved slot's emptiness are); select's cut by the table's
-size.
+paragraph's. fd_inv.lean's theorems are all restated over this
+text (files/fdg_thm.lean, c26c: `named_live`, `teardown_alone`,
+`get_live`, `handout_unreserved`, `reserved_unseen` and
+`c_reserved_count` beside c26b's `freed_unnamed` and
+`reserved_alone`), and select cuts its descriptors to the table's
+size by fd_size, an operation of this text (`size_read`).

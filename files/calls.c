@@ -789,15 +789,18 @@ static bool timeout_ticks(uint64_t sec, uint64_t frac, bool timeval, uint64_t *d
  * buffer (threads/thread.h; execve's strings, idle while the thread
  * is in one of these calls: exec_begin resets it and execve reads
  * only what it packed): three descriptor sets in, three out, and the
- * time left. A set is FD_MAX bits, the table's size, which is the
- * reference kernel's FD_SETSIZE. */
+ * time left, and the cut (SEL_BITS, below). A set is at most FD_MAX
+ * bits, the size a table grows to, which is the reference kernel's
+ * FD_SETSIZE. */
 #define SEL_SET_BYTES (FD_MAX / 8)
 #define SEL_AREA    ((uint8_t *)ucopy_buf()->pack)
 #define SEL_IN(k)   (SEL_AREA + (k) * SEL_SET_BYTES)
 #define SEL_OUT(k)  (SEL_AREA + (3 + (k)) * SEL_SET_BYTES)
 #define SEL_LEFT    (SEL_AREA + 6 * SEL_SET_BYTES)
+#define SEL_BITS    (SEL_LEFT + 16)
 _Static_assert(FD_MAX % 64 == 0, "a descriptor set is whole words of the table's descriptors");
 _Static_assert(7 * SEL_SET_BYTES <= sizeof(((struct exec_buf *)0)->pack), "the sets and the time fit the pack area");
+_Static_assert(6 * SEL_SET_BYTES + 16 + 8 <= 7 * SEL_SET_BYTES, "the cut fits after the time");
 _Static_assert(SEL_SET_BYTES <= SCRATCH_LEN, "a set passes through the scratch area");
 _Static_assert(SEL_SET_BYTES == 128, "syscall/dispatch.lean's SEL_SET_BYTES: the bound its copies are proved against");
 
@@ -837,23 +840,35 @@ uint64_t sys_ppoll(uint64_t p, uint64_t nfds, bool has_time, uint64_t sec, uint6
     return r;
 }
 
-/* The bits of a descriptor set select looks at: n cut to FD_MAX, the
- * table's size, as the reference kernel cuts it to its table's (so a
- * bit from FD_MAX up is neither read nor written, and the sets'
- * bytes, whole words of the bits, are at most SEL_SET_BYTES, which
- * the dispatcher's copies are proved against). A negative n is
- * select's EINVAL, and has no bytes. */
+/* The bits of a descriptor set select looks at: n cut to the
+ * table's size, FD_SMALL or FD_MAX as fd_size reads it under the
+ * table's lock (files/fdg_thm.lean, size_read), as the reference
+ * kernel cuts n to its table's max_fds (fs/select.c, core_sys_select).
+ * A bit from the size up is neither read nor written, so a set bit
+ * there whose descriptor is not open is no EBADF and is left as it
+ * was; the sets' bytes, whole words of the bits, are at most
+ * SEL_SET_BYTES, which the dispatcher's copies are proved against.
+ * A negative n is select's EINVAL, and has no bytes. The cut is made
+ * once a call, by sys_select_len, which the dispatcher runs before
+ * the sets are copied in, and kept for sys_select (SEL_BITS): a
+ * growth by another thread between the two changes neither the bytes
+ * copied nor the bits scanned, as the reference kernel reads max_fds
+ * once. */
 static uint64_t select_bits(uint64_t n)
 {
     int64_t bits = (int32_t)n;
     if (bits < 0)
         return 0;
-    return bits > FD_MAX ? FD_MAX : (uint64_t)bits;
+    struct fdtable *t = files();
+    uint64_t size = t != NULL ? fd_size(t) : 0;
+    return (uint64_t)bits > size ? size : (uint64_t)bits;
 }
 
 uint64_t sys_select_len(uint64_t n)
 {
-    return (select_bits(n) + 63) / 64 * 8;
+    uint64_t bits = select_bits(n);
+    memcpy(SEL_BITS, &bits, sizeof bits);
+    return (bits + 63) / 64 * 8;
 }
 
 void sys_select_set(uint64_t k)
@@ -913,7 +928,10 @@ uint64_t sys_select(uint64_t n, bool has_r, bool has_w, bool has_e, bool has_tim
 {
     if ((int32_t)n < 0)
         return ERR(EINVAL);
-    uint64_t bits = select_bits(n);
+    uint64_t bits = 0;
+    memcpy(&bits, SEL_BITS, sizeof bits);          /* sys_select_len's cut, made before the sets came in */
+    if (bits > FD_MAX)
+        panic("sys_select: a cut of %lu bits", bits);
     const bool has[3] = { has_r, has_w, has_e };
     uint64_t fresh = 0;
     bool zero = false;

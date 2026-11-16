@@ -1837,10 +1837,10 @@ Map of the source tree:
                          storage to FD_MAX: the program's text (two
                          programs, the C's words and the table's own)
                          and its invariant, checked on executions by
-                         fdg_sim.py; no step theorem yet and nothing
-                         emitted (c26, first landing): fd.c is printed
-                         from fd.lean, a table three frames whatever it
-                         holds
+                         fdg_sim.py; fd.c is printed from it (c26b), the
+                         step theorem, the view, the real lock and
+                         x86-TSO in fdg_*.lean; fd_size, select's cut
+                         (c26c); fdg_thm.lean what is cited
       pipe_lock.lean     the first layer of its invariant, proved:
                          two CPUs in sections of one pipe's lock are
                          one CPU (335 of the 366 instructions by one

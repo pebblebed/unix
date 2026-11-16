@@ -89,8 +89,12 @@ def hUrF : Fm :=
   .or (.and (.pc (fun p => p = 645) (fun _ => inferInstance)) (.loc ["old"] (fun _ c => c.l "old" = 0) (fun _ c c' hl hid => by simp only [hl "old" (by simp), iff_self]))) (.or (.pc (fun p => p = 646) (fun _ => inferInstance)) (.or (.pc (fun p => (649 ≤ p ∧ p ≤ 651)) (fun _ => inferInstance)) (.or (.and (.pc (fun p => p = 1110) (fun _ => inferInstance)) (.loc ["old"] (fun _ c => c.l "old" = 0) (fun _ c c' hl hid => by simp only [hl "old" (by simp), iff_self]))) (.or (.pc (fun p => p = 1111) (fun _ => inferInstance)) (.or (.pc (fun p => (1114 ≤ p ∧ p ≤ 1116)) (fun _ => inferInstance)) (.or (.and (.pc (fun p => p = 1159) (fun _ => inferInstance)) (.loc ["old"] (fun _ c => c.l "old" = 0) (fun _ c c' hl hid => by simp only [hl "old" (by simp), iff_self]))) (.or (.pc (fun p => p = 1160) (fun _ => inferInstance)) (.or (.pc (fun p => (1163 ≤ p ∧ p ≤ 1165)) (fun _ => inferInstance)) (.or (.and (.pc (fun p => p = 1172) (fun _ => inferInstance)) (.loc ["old"] (fun _ c => c.l "old" = 0) (fun _ c c' hl hid => by simp only [hl "old" (by simp), iff_self]))) (.pc (fun p => p = 1173 ∨ (1176 ≤ p ∧ p ≤ 1178)) (fun _ => inferInstance)))))))))))
 theorem hUr_fm (c : Cpu) (t : Nat) : hUrF.eval t c = hUr c := rfl
 
+def hSzF : Fm :=
+  .or (.and (.pc (fun p => p = 1242) (fun _ => inferInstance)) (.loc ["old"] (fun _ c => c.l "old" = 0) (fun _ c c' hl hid => by simp only [hl "old" (by simp), iff_self]))) (.pc (fun p => p = 1243 ∨ (1246 ≤ p ∧ p ≤ 1247)) (fun _ => inferInstance))
+theorem hSz_fm (c : Cpu) (t : Nat) : hSzF.eval t c = hSz c := rfl
+
 def holdsLF : Fm :=
-  .or (hCpF) (.or (hInF) (.or (hLuF) (.or (hClF) (.or (hDpF) (.or (hGcF) (.or (hScF) (.or (hCeF) (.or (hR1F) (.or (hR2F) (.or (hCmF) (hUrF)))))))))))
+  .or (hCpF) (.or (hInF) (.or (hLuF) (.or (hClF) (.or (hDpF) (.or (hGcF) (.or (hScF) (.or (hCeF) (.or (hR1F) (.or (hR2F) (.or (hCmF) (.or (hUrF) (hSzF))))))))))))
 theorem holdsL_fm (c : Cpu) (t : Nat) : holdsLF.eval t c = holdsL c := rfl
 
 def copyLiveF : Fm :=
@@ -172,12 +176,12 @@ theorem sown_fm (c : Cpu) (x : Nat) : sownF.eval x c = sown c x := rfl
 /-! ## The clauses of `LocOK` -/
 
 def L_pcMax : Cl :=
-  ⟨.pc (fun p => ¬ (p ≤ 1234)) (fun _ => inferInstance),
+  ⟨.pc (fun p => ¬ (p ≤ 1250)) (fun _ => inferInstance),
    [], [], fun _ _ => False,
    fun _ _ _ _ _ _ _ h => h⟩
 
 def L_dead : Cl :=
-  ⟨.pc (fun p => ¬ (p ≠ 118 ∧ p ≠ 49 ∧ p ≠ 180 ∧ p ≠ 195 ∧ p ≠ 260 ∧ p ≠ 288 ∧ p ≠ 326 ∧ p ≠ 337 ∧ p ≠ 418 ∧ p ≠ 446 ∧ p ≠ 669 ∧ p ≠ 708 ∧ p ≠ 384 ∧ p ≠ 475 ∧ p ≠ 489 ∧ p ≠ 549 ∧ p ≠ 563 ∧ p ≠ 632 ∧ p ≠ 647 ∧ p ≠ 760 ∧ p ≠ 794 ∧ p ≠ 809 ∧ p ≠ 874 ∧ p ≠ 897 ∧ p ≠ 963 ∧ p ≠ 977 ∧ p ≠ 1035 ∧ p ≠ 1049 ∧ p ≠ 1112 ∧ p ≠ 1161 ∧ p ≠ 1174 ∧ p ≠ 1208 ∧ p ≠ 1225 ∧ p ≠ 234 ∧ p ≠ 376 ∧ p ≠ 528 ∧ p ≠ 602 ∧ p ≠ 848 ∧ p ≠ 1016 ∧ p ≠ 1088)) (fun _ => inferInstance),
+  ⟨.pc (fun p => ¬ (p ≠ 118 ∧ p ≠ 49 ∧ p ≠ 180 ∧ p ≠ 195 ∧ p ≠ 260 ∧ p ≠ 288 ∧ p ≠ 326 ∧ p ≠ 337 ∧ p ≠ 418 ∧ p ≠ 446 ∧ p ≠ 669 ∧ p ≠ 708 ∧ p ≠ 384 ∧ p ≠ 475 ∧ p ≠ 489 ∧ p ≠ 549 ∧ p ≠ 563 ∧ p ≠ 632 ∧ p ≠ 647 ∧ p ≠ 760 ∧ p ≠ 794 ∧ p ≠ 809 ∧ p ≠ 874 ∧ p ≠ 897 ∧ p ≠ 963 ∧ p ≠ 977 ∧ p ≠ 1035 ∧ p ≠ 1049 ∧ p ≠ 1112 ∧ p ≠ 1161 ∧ p ≠ 1174 ∧ p ≠ 1208 ∧ p ≠ 1225 ∧ p ≠ 234 ∧ p ≠ 376 ∧ p ≠ 528 ∧ p ≠ 602 ∧ p ≠ 848 ∧ p ≠ 1016 ∧ p ≠ 1088 ∧ p ≠ 1244)) (fun _ => inferInstance),
    [], [], fun _ _ => False,
    fun _ _ _ _ _ _ _ h => h⟩
 
@@ -207,12 +211,12 @@ def L_bSrc : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hl "src" (by simp)] using h⟩
 
 def L_me : Cl :=
-  ⟨.pc (fun p => (p = 44 ∨ p = 175 ∨ p = 255 ∨ p = 283 ∨ p = 321 ∨ p = 413 ∨ p = 441 ∨ p = 664 ∨ p = 470 ∨ p = 544 ∨ p = 627 ∨ p = 642 ∨ p = 755 ∨ p = 789 ∨ p = 869 ∨ p = 892 ∨ p = 958 ∨ p = 1030 ∨ p = 1107 ∨ p = 1156 ∨ p = 1169 ∨ p = 1203 ∨ p = 1220)) (fun _ => inferInstance),
+  ⟨.pc (fun p => (p = 44 ∨ p = 175 ∨ p = 255 ∨ p = 283 ∨ p = 321 ∨ p = 413 ∨ p = 441 ∨ p = 664 ∨ p = 470 ∨ p = 544 ∨ p = 627 ∨ p = 642 ∨ p = 755 ∨ p = 789 ∨ p = 869 ∨ p = 892 ∨ p = 958 ∨ p = 1030 ∨ p = 1107 ∨ p = 1156 ∨ p = 1169 ∨ p = 1203 ∨ p = 1220 ∨ p = 1239)) (fun _ => inferInstance),
    ["me"], [], fun _ c => c.l "me" = c.id,
    fun g g' c c' hg hl hid h => by simpa only [hl "me" (by simp), hid] using h⟩
 
 def L_self : Cl :=
-  ⟨.pc (fun p => ((45 ≤ p ∧ p ≤ 50) ∨ (176 ≤ p ∧ p ≤ 181) ∨ (256 ≤ p ∧ p ≤ 261) ∨ (284 ≤ p ∧ p ≤ 289) ∨ (322 ≤ p ∧ p ≤ 327) ∨ (414 ≤ p ∧ p ≤ 419) ∨ (442 ≤ p ∧ p ≤ 447) ∨ (665 ≤ p ∧ p ≤ 670) ∨ (471 ≤ p ∧ p ≤ 476) ∨ (545 ≤ p ∧ p ≤ 550) ∨ (628 ≤ p ∧ p ≤ 633) ∨ (643 ≤ p ∧ p ≤ 648) ∨ (756 ≤ p ∧ p ≤ 761) ∨ (790 ≤ p ∧ p ≤ 795) ∨ (870 ≤ p ∧ p ≤ 875) ∨ (893 ≤ p ∧ p ≤ 898) ∨ (959 ≤ p ∧ p ≤ 964) ∨ (1031 ≤ p ∧ p ≤ 1036) ∨ (1108 ≤ p ∧ p ≤ 1113) ∨ (1157 ≤ p ∧ p ≤ 1162) ∨ (1170 ≤ p ∧ p ≤ 1175) ∨ (1204 ≤ p ∧ p ≤ 1209) ∨ (1221 ≤ p ∧ p ≤ 1226))) (fun _ => inferInstance),
+  ⟨.pc (fun p => ((45 ≤ p ∧ p ≤ 50) ∨ (176 ≤ p ∧ p ≤ 181) ∨ (256 ≤ p ∧ p ≤ 261) ∨ (284 ≤ p ∧ p ≤ 289) ∨ (322 ≤ p ∧ p ≤ 327) ∨ (414 ≤ p ∧ p ≤ 419) ∨ (442 ≤ p ∧ p ≤ 447) ∨ (665 ≤ p ∧ p ≤ 670) ∨ (471 ≤ p ∧ p ≤ 476) ∨ (545 ≤ p ∧ p ≤ 550) ∨ (628 ≤ p ∧ p ≤ 633) ∨ (643 ≤ p ∧ p ≤ 648) ∨ (756 ≤ p ∧ p ≤ 761) ∨ (790 ≤ p ∧ p ≤ 795) ∨ (870 ≤ p ∧ p ≤ 875) ∨ (893 ≤ p ∧ p ≤ 898) ∨ (959 ≤ p ∧ p ≤ 964) ∨ (1031 ≤ p ∧ p ≤ 1036) ∨ (1108 ≤ p ∧ p ≤ 1113) ∨ (1157 ≤ p ∧ p ≤ 1162) ∨ (1170 ≤ p ∧ p ≤ 1175) ∨ (1204 ≤ p ∧ p ≤ 1209) ∨ (1221 ≤ p ∧ p ≤ 1226) ∨ (1240 ≤ p ∧ p ≤ 1245))) (fun _ => inferInstance),
    ["self"], [], fun _ c => c.l "self" = c.id + 1,
    fun g g' c c' hg hl hid h => by simpa only [hl "self" (by simp), hid] using h⟩
 
@@ -248,6 +252,11 @@ def L_lGc : Cl :=
 
 def L_lSc : Cl :=
   ⟨.pc (fun p => ((440 ≤ p ∧ p ≤ 457) ∨ (891 ≤ p ∧ p ≤ 908))) (fun _ => inferInstance),
+   ["fdt", "l"], [], fun _ c => c.l "l" = c.l "fdt",
+   fun g g' c c' hg hl hid h => by simpa only [hl "fdt" (by simp), hl "l" (by simp)] using h⟩
+
+def L_lSz : Cl :=
+  ⟨.pc (fun p => (1238 ≤ p ∧ p ≤ 1247)) (fun _ => inferInstance),
    ["fdt", "l"], [], fun _ c => c.l "l" = c.l "fdt",
    fun g g' c c' hg hl hid h => by simpa only [hl "fdt" (by simp), hl "l" (by simp)] using h⟩
 
@@ -296,6 +305,11 @@ def L_fdtSc : Cl :=
    ["fdt", "tab"], [], fun _ c => c.l "fdt" = c.l "tab",
    fun g g' c c' hg hl hid h => by simpa only [hl "fdt" (by simp), hl "tab" (by simp)] using h⟩
 
+def L_fdtSz : Cl :=
+  ⟨.pc (fun p => (1237 ≤ p ∧ p ≤ 1248)) (fun _ => inferInstance),
+   ["fdt", "tab"], [], fun _ c => c.l "fdt" = c.l "tab",
+   fun g g' c c' hg hl hid h => by simpa only [hl "fdt" (by simp), hl "tab" (by simp)] using h⟩
+
 def L_fdtCe : Cl :=
   ⟨.pc (fun p => (660 ≤ p ∧ p ≤ 697)) (fun _ => inferInstance),
    ["fdt", "tab"], [], fun _ c => c.l "fdt" = c.l "tab",
@@ -338,6 +352,11 @@ def L_tabGc : Cl :=
 
 def L_tabSc : Cl :=
   ⟨.pc (fun p => ((434 ≤ p ∧ p ≤ 459) ∨ (751 ≤ p ∧ p ≤ 920))) (fun _ => inferInstance),
+   ["tab"], [], fun _ c => c.l "tab" ≠ 0,
+   fun g g' c c' hg hl hid h => by simpa only [hl "tab" (by simp)] using h⟩
+
+def L_tabSz : Cl :=
+  ⟨.pc (fun p => (1236 ≤ p ∧ p ≤ 1248)) (fun _ => inferInstance),
    ["tab"], [], fun _ c => c.l "tab" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "tab" (by simp)] using h⟩
 
@@ -1003,6 +1022,11 @@ def G_capS : Cl :=
    ["n", "src"], ["cap"], fun g c => g "cap" (c.l "src") = c.l "n",
    fun g g' c c' hg hl hid h => by simpa only [hg "cap" (by simp), hl "n" (by simp), hl "src" (by simp)] using h⟩
 
+def G_szR : Cl :=
+  ⟨.pc (fun p => p = 1247) (fun _ => inferInstance),
+   ["fdt", "r"], ["cap"], fun g c => g "cap" (c.l "fdt") = c.l "r",
+   fun g g' c c' hg hl hid h => by simpa only [hg "cap" (by simp), hl "fdt" (by simp), hl "r" (by simp)] using h⟩
+
 def G_nsL : Cl :=
   ⟨sownNF,
    ["ns"], ["slive"], fun g c => c.l "ns" ≠ 0 → g "slive" (c.l "ns") = 1 ∧ c.l "ns" ≤ NS,
@@ -1174,12 +1198,12 @@ def G_cmCap2 : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hg "cap" (by simp), hl "fd" (by simp), hl "fdt" (by simp)] using h⟩
 
 def locCl : List Cl :=
-  [L_pcMax, L_dead, L_bTab, L_bPt, L_bNt, L_bFdt, L_bSrc, L_me, L_self, L_lSrc, L_lIn, L_lLu, L_lCl, L_lDp, L_lGc, L_lSc, L_lCe, L_srcTab, L_fdtSh, L_fdtIn, L_fdtLu, L_fdtCl, L_fdtDp, L_fdtGc, L_fdtSc, L_fdtCe, L_tabCp, L_tabSh, L_tabIn, L_tabLu, L_tabCl, L_tabDp, L_tabGc, L_tabSc, L_tabCe, L_tabZ, L_fdtPt, L_ptNZ, L_ptZ, L_pfZ, L_ntNZ, L_iCp1, L_iCp2, L_minfdB, L_iIn1, L_iIn2, L_fdLu, L_fdCl, L_fdDp, L_fdGc, L_fdSc, L_iCe1, L_iCe2, L_iTd1, L_iTd2, L_iTd3, L_rIn, L_rIn2, L_fCe0, L_fCeS, L_fPf, L_nfB, L_nfC, L_fLu0, L_bxNZ, L_lR1, L_lR2, L_lCm, L_lUr, L_fdtRs, L_tabRs, L_minfdR1, L_minfdR2, L_iR1a, L_iR1b, L_iR2a, L_iR2b, L_rR1, L_rR2, L_rbNo, L_raB, L_fdRa, L_rbHead, L_rbEnd, L_fRs0, L_opB, L_hfZ, L_hfNZ, L_fHf, L_rvE, L_raE, L_rbE, L_raErr, L_rbErr, L_prErr, L_pr0, L_rbB, L_fdRb, L_fFa, L_fFb, L_faNZ, L_fbNZ, L_mkB, L_kT, L_kA, L_kB, L_kRd, L_kWr, L_jB, L_nV, L_iLtN, L_fdLtN, L_oldLtN, L_newLtN, L_zJ, L_zJ2, L_zJ3, L_nsB, L_nsNZ, L_nSmall, L_gJ, L_gJ2, L_gJ3, L_lGr, L_ntZ0, L_grZ, L_grErr, L_nSm, L_slNZ]
+  [L_pcMax, L_dead, L_bTab, L_bPt, L_bNt, L_bFdt, L_bSrc, L_me, L_self, L_lSrc, L_lIn, L_lLu, L_lCl, L_lDp, L_lGc, L_lSc, L_lSz, L_lCe, L_srcTab, L_fdtSh, L_fdtIn, L_fdtLu, L_fdtCl, L_fdtDp, L_fdtGc, L_fdtSc, L_fdtSz, L_fdtCe, L_tabCp, L_tabSh, L_tabIn, L_tabLu, L_tabCl, L_tabDp, L_tabGc, L_tabSc, L_tabSz, L_tabCe, L_tabZ, L_fdtPt, L_ptNZ, L_ptZ, L_pfZ, L_ntNZ, L_iCp1, L_iCp2, L_minfdB, L_iIn1, L_iIn2, L_fdLu, L_fdCl, L_fdDp, L_fdGc, L_fdSc, L_iCe1, L_iCe2, L_iTd1, L_iTd2, L_iTd3, L_rIn, L_rIn2, L_fCe0, L_fCeS, L_fPf, L_nfB, L_nfC, L_fLu0, L_bxNZ, L_lR1, L_lR2, L_lCm, L_lUr, L_fdtRs, L_tabRs, L_minfdR1, L_minfdR2, L_iR1a, L_iR1b, L_iR2a, L_iR2b, L_rR1, L_rR2, L_rbNo, L_raB, L_fdRa, L_rbHead, L_rbEnd, L_fRs0, L_opB, L_hfZ, L_hfNZ, L_fHf, L_rvE, L_raE, L_rbE, L_raErr, L_rbErr, L_prErr, L_pr0, L_rbB, L_fdRb, L_fFa, L_fFb, L_faNZ, L_fbNZ, L_mkB, L_kT, L_kA, L_kB, L_kRd, L_kWr, L_jB, L_nV, L_iLtN, L_fdLtN, L_oldLtN, L_newLtN, L_zJ, L_zJ2, L_zJ3, L_nsB, L_nsNZ, L_nSmall, L_gJ, L_gJ2, L_gJ3, L_lGr, L_ntZ0, L_grZ, L_grErr, L_nSm, L_slNZ]
 
 theorem L_pcMax_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 0 = (¬ (c.pc ≤ 1234) → False) := rfl
+    OblAt g c locCl 0 = (¬ (c.pc ≤ 1250) → False) := rfl
 theorem L_dead_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 1 = (¬ (c.pc ≠ 118 ∧ c.pc ≠ 49 ∧ c.pc ≠ 180 ∧ c.pc ≠ 195 ∧ c.pc ≠ 260 ∧ c.pc ≠ 288 ∧ c.pc ≠ 326 ∧ c.pc ≠ 337 ∧ c.pc ≠ 418 ∧ c.pc ≠ 446 ∧ c.pc ≠ 669 ∧ c.pc ≠ 708 ∧ c.pc ≠ 384 ∧ c.pc ≠ 475 ∧ c.pc ≠ 489 ∧ c.pc ≠ 549 ∧ c.pc ≠ 563 ∧ c.pc ≠ 632 ∧ c.pc ≠ 647 ∧ c.pc ≠ 760 ∧ c.pc ≠ 794 ∧ c.pc ≠ 809 ∧ c.pc ≠ 874 ∧ c.pc ≠ 897 ∧ c.pc ≠ 963 ∧ c.pc ≠ 977 ∧ c.pc ≠ 1035 ∧ c.pc ≠ 1049 ∧ c.pc ≠ 1112 ∧ c.pc ≠ 1161 ∧ c.pc ≠ 1174 ∧ c.pc ≠ 1208 ∧ c.pc ≠ 1225 ∧ c.pc ≠ 234 ∧ c.pc ≠ 376 ∧ c.pc ≠ 528 ∧ c.pc ≠ 602 ∧ c.pc ≠ 848 ∧ c.pc ≠ 1016 ∧ c.pc ≠ 1088) → False) := rfl
+    OblAt g c locCl 1 = (¬ (c.pc ≠ 118 ∧ c.pc ≠ 49 ∧ c.pc ≠ 180 ∧ c.pc ≠ 195 ∧ c.pc ≠ 260 ∧ c.pc ≠ 288 ∧ c.pc ≠ 326 ∧ c.pc ≠ 337 ∧ c.pc ≠ 418 ∧ c.pc ≠ 446 ∧ c.pc ≠ 669 ∧ c.pc ≠ 708 ∧ c.pc ≠ 384 ∧ c.pc ≠ 475 ∧ c.pc ≠ 489 ∧ c.pc ≠ 549 ∧ c.pc ≠ 563 ∧ c.pc ≠ 632 ∧ c.pc ≠ 647 ∧ c.pc ≠ 760 ∧ c.pc ≠ 794 ∧ c.pc ≠ 809 ∧ c.pc ≠ 874 ∧ c.pc ≠ 897 ∧ c.pc ≠ 963 ∧ c.pc ≠ 977 ∧ c.pc ≠ 1035 ∧ c.pc ≠ 1049 ∧ c.pc ≠ 1112 ∧ c.pc ≠ 1161 ∧ c.pc ≠ 1174 ∧ c.pc ≠ 1208 ∧ c.pc ≠ 1225 ∧ c.pc ≠ 234 ∧ c.pc ≠ 376 ∧ c.pc ≠ 528 ∧ c.pc ≠ 602 ∧ c.pc ≠ 848 ∧ c.pc ≠ 1016 ∧ c.pc ≠ 1088 ∧ c.pc ≠ 1244) → False) := rfl
 theorem L_bTab_at (g : Store) (c : Cpu) :
     OblAt g c locCl 2 = (True → c.l "tab" ≤ NT) := rfl
 theorem L_bPt_at (g : Store) (c : Cpu) :
@@ -1191,9 +1215,9 @@ theorem L_bFdt_at (g : Store) (c : Cpu) :
 theorem L_bSrc_at (g : Store) (c : Cpu) :
     OblAt g c locCl 6 = (True → c.l "src" ≤ NT) := rfl
 theorem L_me_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 7 = ((c.pc = 44 ∨ c.pc = 175 ∨ c.pc = 255 ∨ c.pc = 283 ∨ c.pc = 321 ∨ c.pc = 413 ∨ c.pc = 441 ∨ c.pc = 664 ∨ c.pc = 470 ∨ c.pc = 544 ∨ c.pc = 627 ∨ c.pc = 642 ∨ c.pc = 755 ∨ c.pc = 789 ∨ c.pc = 869 ∨ c.pc = 892 ∨ c.pc = 958 ∨ c.pc = 1030 ∨ c.pc = 1107 ∨ c.pc = 1156 ∨ c.pc = 1169 ∨ c.pc = 1203 ∨ c.pc = 1220) → c.l "me" = c.id) := rfl
+    OblAt g c locCl 7 = ((c.pc = 44 ∨ c.pc = 175 ∨ c.pc = 255 ∨ c.pc = 283 ∨ c.pc = 321 ∨ c.pc = 413 ∨ c.pc = 441 ∨ c.pc = 664 ∨ c.pc = 470 ∨ c.pc = 544 ∨ c.pc = 627 ∨ c.pc = 642 ∨ c.pc = 755 ∨ c.pc = 789 ∨ c.pc = 869 ∨ c.pc = 892 ∨ c.pc = 958 ∨ c.pc = 1030 ∨ c.pc = 1107 ∨ c.pc = 1156 ∨ c.pc = 1169 ∨ c.pc = 1203 ∨ c.pc = 1220 ∨ c.pc = 1239) → c.l "me" = c.id) := rfl
 theorem L_self_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 8 = (((45 ≤ c.pc ∧ c.pc ≤ 50) ∨ (176 ≤ c.pc ∧ c.pc ≤ 181) ∨ (256 ≤ c.pc ∧ c.pc ≤ 261) ∨ (284 ≤ c.pc ∧ c.pc ≤ 289) ∨ (322 ≤ c.pc ∧ c.pc ≤ 327) ∨ (414 ≤ c.pc ∧ c.pc ≤ 419) ∨ (442 ≤ c.pc ∧ c.pc ≤ 447) ∨ (665 ≤ c.pc ∧ c.pc ≤ 670) ∨ (471 ≤ c.pc ∧ c.pc ≤ 476) ∨ (545 ≤ c.pc ∧ c.pc ≤ 550) ∨ (628 ≤ c.pc ∧ c.pc ≤ 633) ∨ (643 ≤ c.pc ∧ c.pc ≤ 648) ∨ (756 ≤ c.pc ∧ c.pc ≤ 761) ∨ (790 ≤ c.pc ∧ c.pc ≤ 795) ∨ (870 ≤ c.pc ∧ c.pc ≤ 875) ∨ (893 ≤ c.pc ∧ c.pc ≤ 898) ∨ (959 ≤ c.pc ∧ c.pc ≤ 964) ∨ (1031 ≤ c.pc ∧ c.pc ≤ 1036) ∨ (1108 ≤ c.pc ∧ c.pc ≤ 1113) ∨ (1157 ≤ c.pc ∧ c.pc ≤ 1162) ∨ (1170 ≤ c.pc ∧ c.pc ≤ 1175) ∨ (1204 ≤ c.pc ∧ c.pc ≤ 1209) ∨ (1221 ≤ c.pc ∧ c.pc ≤ 1226)) → c.l "self" = c.id + 1) := rfl
+    OblAt g c locCl 8 = (((45 ≤ c.pc ∧ c.pc ≤ 50) ∨ (176 ≤ c.pc ∧ c.pc ≤ 181) ∨ (256 ≤ c.pc ∧ c.pc ≤ 261) ∨ (284 ≤ c.pc ∧ c.pc ≤ 289) ∨ (322 ≤ c.pc ∧ c.pc ≤ 327) ∨ (414 ≤ c.pc ∧ c.pc ≤ 419) ∨ (442 ≤ c.pc ∧ c.pc ≤ 447) ∨ (665 ≤ c.pc ∧ c.pc ≤ 670) ∨ (471 ≤ c.pc ∧ c.pc ≤ 476) ∨ (545 ≤ c.pc ∧ c.pc ≤ 550) ∨ (628 ≤ c.pc ∧ c.pc ≤ 633) ∨ (643 ≤ c.pc ∧ c.pc ≤ 648) ∨ (756 ≤ c.pc ∧ c.pc ≤ 761) ∨ (790 ≤ c.pc ∧ c.pc ≤ 795) ∨ (870 ≤ c.pc ∧ c.pc ≤ 875) ∨ (893 ≤ c.pc ∧ c.pc ≤ 898) ∨ (959 ≤ c.pc ∧ c.pc ≤ 964) ∨ (1031 ≤ c.pc ∧ c.pc ≤ 1036) ∨ (1108 ≤ c.pc ∧ c.pc ≤ 1113) ∨ (1157 ≤ c.pc ∧ c.pc ≤ 1162) ∨ (1170 ≤ c.pc ∧ c.pc ≤ 1175) ∨ (1204 ≤ c.pc ∧ c.pc ≤ 1209) ∨ (1221 ≤ c.pc ∧ c.pc ≤ 1226) ∨ (1240 ≤ c.pc ∧ c.pc ≤ 1245)) → c.l "self" = c.id + 1) := rfl
 theorem L_lSrc_at (g : Store) (c : Cpu) :
     OblAt g c locCl 9 = ((43 ≤ c.pc ∧ c.pc ≤ 131) → c.l "l" = c.l "src") := rfl
 theorem L_lIn_at (g : Store) (c : Cpu) :
@@ -1208,235 +1232,241 @@ theorem L_lGc_at (g : Store) (c : Cpu) :
     OblAt g c locCl 14 = (((412 ≤ c.pc ∧ c.pc ≤ 428) ∨ (868 ≤ c.pc ∧ c.pc ≤ 884)) → c.l "l" = c.l "fdt") := rfl
 theorem L_lSc_at (g : Store) (c : Cpu) :
     OblAt g c locCl 15 = (((440 ≤ c.pc ∧ c.pc ≤ 457) ∨ (891 ≤ c.pc ∧ c.pc ≤ 908)) → c.l "l" = c.l "fdt") := rfl
+theorem L_lSz_at (g : Store) (c : Cpu) :
+    OblAt g c locCl 16 = ((1238 ≤ c.pc ∧ c.pc ≤ 1247) → c.l "l" = c.l "fdt") := rfl
 theorem L_lCe_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 16 = ((663 ≤ c.pc ∧ c.pc ≤ 687) → c.l "l" = c.l "fdt") := rfl
+    OblAt g c locCl 17 = ((663 ≤ c.pc ∧ c.pc ≤ 687) → c.l "l" = c.l "fdt") := rfl
 theorem L_srcTab_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 17 = ((42 ≤ c.pc ∧ c.pc ≤ 131) → c.l "src" = c.l "tab") := rfl
+    OblAt g c locCl 18 = ((42 ≤ c.pc ∧ c.pc ≤ 131) → c.l "src" = c.l "tab") := rfl
 theorem L_fdtSh_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 18 = (c.pc = 143 → c.l "fdt" = c.l "tab") := rfl
+    OblAt g c locCl 19 = (c.pc = 143 → c.l "fdt" = c.l "tab") := rfl
 theorem L_fdtIn_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 19 = (((168 ≤ c.pc ∧ c.pc ≤ 240) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "fdt" = c.l "tab") := rfl
+    OblAt g c locCl 20 = (((168 ≤ c.pc ∧ c.pc ≤ 240) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "fdt" = c.l "tab") := rfl
 theorem L_fdtLu_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 20 = (((250 ≤ c.pc ∧ c.pc ≤ 272) ∨ c.pc = 749 ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "fdt" = c.l "tab") := rfl
+    OblAt g c locCl 21 = (((250 ≤ c.pc ∧ c.pc ≤ 272) ∨ c.pc = 749 ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "fdt" = c.l "tab") := rfl
 theorem L_fdtCl_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 21 = ((278 ≤ c.pc ∧ c.pc ≤ 309) → c.l "fdt" = c.l "tab") := rfl
+    OblAt g c locCl 22 = ((278 ≤ c.pc ∧ c.pc ≤ 309) → c.l "fdt" = c.l "tab") := rfl
 theorem L_fdtDp_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 22 = ((314 ≤ c.pc ∧ c.pc ≤ 403) → c.l "fdt" = c.l "tab") := rfl
+    OblAt g c locCl 23 = ((314 ≤ c.pc ∧ c.pc ≤ 403) → c.l "fdt" = c.l "tab") := rfl
 theorem L_fdtGc_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 23 = (((408 ≤ c.pc ∧ c.pc ≤ 430) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "fdt" = c.l "tab") := rfl
+    OblAt g c locCl 24 = (((408 ≤ c.pc ∧ c.pc ≤ 430) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "fdt" = c.l "tab") := rfl
 theorem L_fdtSc_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 24 = (((435 ≤ c.pc ∧ c.pc ≤ 459) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "fdt" = c.l "tab") := rfl
+    OblAt g c locCl 25 = (((435 ≤ c.pc ∧ c.pc ≤ 459) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "fdt" = c.l "tab") := rfl
+theorem L_fdtSz_at (g : Store) (c : Cpu) :
+    OblAt g c locCl 26 = ((1237 ≤ c.pc ∧ c.pc ≤ 1248) → c.l "fdt" = c.l "tab") := rfl
 theorem L_fdtCe_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 25 = ((660 ≤ c.pc ∧ c.pc ≤ 697) → c.l "fdt" = c.l "tab") := rfl
+    OblAt g c locCl 27 = ((660 ≤ c.pc ∧ c.pc ≤ 697) → c.l "fdt" = c.l "tab") := rfl
 theorem L_tabCp_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 26 = ((41 ≤ c.pc ∧ c.pc ≤ 138) → c.l "tab" ≠ 0) := rfl
+    OblAt g c locCl 28 = ((41 ≤ c.pc ∧ c.pc ≤ 138) → c.l "tab" ≠ 0) := rfl
 theorem L_tabSh_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 27 = ((142 ≤ c.pc ∧ c.pc ≤ 148) → c.l "tab" ≠ 0) := rfl
+    OblAt g c locCl 29 = ((142 ≤ c.pc ∧ c.pc ≤ 148) → c.l "tab" ≠ 0) := rfl
 theorem L_tabIn_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 28 = (((163 ≤ c.pc ∧ c.pc ≤ 245) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "tab" ≠ 0) := rfl
+    OblAt g c locCl 30 = (((163 ≤ c.pc ∧ c.pc ≤ 245) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "tab" ≠ 0) := rfl
 theorem L_tabLu_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 29 = (((249 ≤ c.pc ∧ c.pc ≤ 273) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "tab" ≠ 0) := rfl
+    OblAt g c locCl 31 = (((249 ≤ c.pc ∧ c.pc ≤ 273) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "tab" ≠ 0) := rfl
 theorem L_tabCl_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 30 = ((277 ≤ c.pc ∧ c.pc ≤ 309) → c.l "tab" ≠ 0) := rfl
+    OblAt g c locCl 32 = ((277 ≤ c.pc ∧ c.pc ≤ 309) → c.l "tab" ≠ 0) := rfl
 theorem L_tabDp_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 31 = ((313 ≤ c.pc ∧ c.pc ≤ 403) → c.l "tab" ≠ 0) := rfl
+    OblAt g c locCl 33 = ((313 ≤ c.pc ∧ c.pc ≤ 403) → c.l "tab" ≠ 0) := rfl
 theorem L_tabGc_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 32 = (((407 ≤ c.pc ∧ c.pc ≤ 430) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "tab" ≠ 0) := rfl
+    OblAt g c locCl 34 = (((407 ≤ c.pc ∧ c.pc ≤ 430) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "tab" ≠ 0) := rfl
 theorem L_tabSc_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 33 = (((434 ≤ c.pc ∧ c.pc ≤ 459) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "tab" ≠ 0) := rfl
+    OblAt g c locCl 35 = (((434 ≤ c.pc ∧ c.pc ≤ 459) ∨ (751 ≤ c.pc ∧ c.pc ≤ 920)) → c.l "tab" ≠ 0) := rfl
+theorem L_tabSz_at (g : Store) (c : Cpu) :
+    OblAt g c locCl 36 = ((1236 ≤ c.pc ∧ c.pc ≤ 1248) → c.l "tab" ≠ 0) := rfl
 theorem L_tabCe_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 34 = ((659 ≤ c.pc ∧ c.pc ≤ 697) → c.l "tab" ≠ 0) := rfl
+    OblAt g c locCl 37 = ((659 ≤ c.pc ∧ c.pc ≤ 697) → c.l "tab" ≠ 0) := rfl
 theorem L_tabZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 35 = (((6 ≤ c.pc ∧ c.pc ≤ 36) ∨ c.pc = 152) → c.l "tab" = 0) := rfl
+    OblAt g c locCl 38 = (((6 ≤ c.pc ∧ c.pc ≤ 36) ∨ c.pc = 152) → c.l "tab" = 0) := rfl
 theorem L_fdtPt_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 36 = ((700 ≤ c.pc ∧ c.pc ≤ 728) → c.l "fdt" = c.l "pt") := rfl
+    OblAt g c locCl 39 = ((700 ≤ c.pc ∧ c.pc ≤ 728) → c.l "fdt" = c.l "pt") := rfl
 theorem L_ptNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 37 = ((699 ≤ c.pc ∧ c.pc ≤ 729) → c.l "pt" ≠ 0) := rfl
+    OblAt g c locCl 40 = ((699 ≤ c.pc ∧ c.pc ≤ 729) → c.l "pt" ≠ 0) := rfl
 theorem L_ptZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 38 = ((c.pc ≤ 135 ∨ (140 ≤ c.pc ∧ c.pc ≤ 146) ∨ (150 ≤ c.pc ∧ c.pc ≤ 157) ∨ (161 ≤ c.pc ∧ c.pc ≤ 697) ∨ 730 ≤ c.pc) → c.l "pt" = 0) := rfl
+    OblAt g c locCl 41 = ((c.pc ≤ 135 ∨ (140 ≤ c.pc ∧ c.pc ≤ 146) ∨ (150 ≤ c.pc ∧ c.pc ≤ 157) ∨ (161 ≤ c.pc ∧ c.pc ≤ 697) ∨ 730 ≤ c.pc) → c.l "pt" = 0) := rfl
 theorem L_pfZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 39 = ((c.pc ≤ 243 ∨ (247 ≤ c.pc ∧ c.pc ≤ 272) ∨ (275 ≤ c.pc ∧ c.pc ≤ 697) ∨ 740 ≤ c.pc) → c.l "pf" = 0) := rfl
+    OblAt g c locCl 42 = ((c.pc ≤ 243 ∨ (247 ≤ c.pc ∧ c.pc ≤ 272) ∨ (275 ≤ c.pc ∧ c.pc ≤ 697) ∨ 740 ≤ c.pc) → c.l "pf" = 0) := rfl
 theorem L_ntNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 40 = (((24 ≤ c.pc ∧ c.pc ≤ 29) ∨ (72 ≤ c.pc ∧ c.pc ≤ 77) ∨ (103 ≤ c.pc ∧ c.pc ≤ 108) ∨ (119 ≤ c.pc ∧ c.pc ≤ 131)) → c.l "nt" ≠ 0) := rfl
+    OblAt g c locCl 43 = (((24 ≤ c.pc ∧ c.pc ≤ 29) ∨ (72 ≤ c.pc ∧ c.pc ≤ 77) ∨ (103 ≤ c.pc ∧ c.pc ≤ 108) ∨ (119 ≤ c.pc ∧ c.pc ≤ 131)) → c.l "nt" ≠ 0) := rfl
 theorem L_iCp1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 41 = ((121 ≤ c.pc ∧ c.pc ≤ 130) → c.l "i" ≤ 1024) := rfl
+    OblAt g c locCl 44 = ((121 ≤ c.pc ∧ c.pc ≤ 130) → c.l "i" ≤ 1024) := rfl
 theorem L_iCp2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 42 = ((122 ≤ c.pc ∧ c.pc ≤ 129) → c.l "i" < 1024) := rfl
+    OblAt g c locCl 45 = ((122 ≤ c.pc ∧ c.pc ≤ 129) → c.l "i" < 1024) := rfl
 theorem L_minfdB_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 43 = (((173 ≤ c.pc ∧ c.pc ≤ 184) ∨ (787 ≤ c.pc ∧ c.pc ≤ 798)) → c.l "minfd" < 1024) := rfl
+    OblAt g c locCl 46 = (((173 ≤ c.pc ∧ c.pc ≤ 184) ∨ (787 ≤ c.pc ∧ c.pc ≤ 798)) → c.l "minfd" < 1024) := rfl
 theorem L_iIn1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 44 = (((185 ≤ c.pc ∧ c.pc ≤ 237) ∨ (799 ≤ c.pc ∧ c.pc ≤ 851)) → c.l "i" ≤ 1024) := rfl
+    OblAt g c locCl 47 = (((185 ≤ c.pc ∧ c.pc ≤ 237) ∨ (799 ≤ c.pc ∧ c.pc ≤ 851)) → c.l "i" ≤ 1024) := rfl
 theorem L_iIn2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 45 = (((186 ≤ c.pc ∧ c.pc ≤ 196) ∨ (800 ≤ c.pc ∧ c.pc ≤ 810)) → c.l "i" < 1024) := rfl
+    OblAt g c locCl 48 = (((186 ≤ c.pc ∧ c.pc ≤ 196) ∨ (800 ≤ c.pc ∧ c.pc ≤ 810)) → c.l "i" < 1024) := rfl
 theorem L_fdLu_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 46 = (((253 ≤ c.pc ∧ c.pc ≤ 270) ∨ (753 ≤ c.pc ∧ c.pc ≤ 770)) → c.l "fd" < 1024) := rfl
+    OblAt g c locCl 49 = (((253 ≤ c.pc ∧ c.pc ≤ 270) ∨ (753 ≤ c.pc ∧ c.pc ≤ 770)) → c.l "fd" < 1024) := rfl
 theorem L_fdCl_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 47 = ((281 ≤ c.pc ∧ c.pc ≤ 298) → c.l "fd" < 1024) := rfl
+    OblAt g c locCl 50 = ((281 ≤ c.pc ∧ c.pc ≤ 298) → c.l "fd" < 1024) := rfl
 theorem L_fdDp_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 48 = ((319 ≤ c.pc ∧ c.pc ≤ 392) → c.l "oldfd" < 1024 ∧ c.l "newfd" < 1024) := rfl
+    OblAt g c locCl 51 = ((319 ≤ c.pc ∧ c.pc ≤ 392) → c.l "oldfd" < 1024 ∧ c.l "newfd" < 1024) := rfl
 theorem L_fdGc_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 49 = (((411 ≤ c.pc ∧ c.pc ≤ 428) ∨ (867 ≤ c.pc ∧ c.pc ≤ 884)) → c.l "fd" < 1024) := rfl
+    OblAt g c locCl 52 = (((411 ≤ c.pc ∧ c.pc ≤ 428) ∨ (867 ≤ c.pc ∧ c.pc ≤ 884)) → c.l "fd" < 1024) := rfl
 theorem L_fdSc_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 50 = (((439 ≤ c.pc ∧ c.pc ≤ 457) ∨ (890 ≤ c.pc ∧ c.pc ≤ 908)) → c.l "fd" < 1024) := rfl
+    OblAt g c locCl 53 = (((439 ≤ c.pc ∧ c.pc ≤ 457) ∨ (890 ≤ c.pc ∧ c.pc ≤ 908)) → c.l "fd" < 1024) := rfl
 theorem L_iCe1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 51 = ((661 ≤ c.pc ∧ c.pc ≤ 696) → c.l "i" ≤ 1024) := rfl
+    OblAt g c locCl 54 = ((661 ≤ c.pc ∧ c.pc ≤ 696) → c.l "i" ≤ 1024) := rfl
 theorem L_iCe2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 52 = ((675 ≤ c.pc ∧ c.pc ≤ 682) → c.l "i" < 1024) := rfl
+    OblAt g c locCl 55 = ((675 ≤ c.pc ∧ c.pc ≤ 682) → c.l "i" < 1024) := rfl
 theorem L_iTd1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 53 = ((712 ≤ c.pc ∧ c.pc ≤ 728) → c.l "i" ≤ 1024) := rfl
+    OblAt g c locCl 56 = ((712 ≤ c.pc ∧ c.pc ≤ 728) → c.l "i" ≤ 1024) := rfl
 theorem L_iTd2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 54 = ((713 ≤ c.pc ∧ c.pc ≤ 724) → c.l "i" < 1024) := rfl
+    OblAt g c locCl 57 = ((713 ≤ c.pc ∧ c.pc ≤ 724) → c.l "i" < 1024) := rfl
 theorem L_iTd3_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 55 = ((726 ≤ c.pc ∧ c.pc ≤ 728) → c.l "n" ≤ c.l "i") := rfl
+    OblAt g c locCl 58 = ((726 ≤ c.pc ∧ c.pc ≤ 728) → c.l "n" ≤ c.l "i") := rfl
 theorem L_rIn_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 56 = (((172 ≤ c.pc ∧ c.pc ≤ 192) ∨ (196 ≤ c.pc ∧ c.pc ≤ 232) ∨ (235 ≤ c.pc ∧ c.pc ≤ 239) ∨ (786 ≤ c.pc ∧ c.pc ≤ 806) ∨ (810 ≤ c.pc ∧ c.pc ≤ 846) ∨ (849 ≤ c.pc ∧ c.pc ≤ 853)) → c.l "r" = 2 ^ 64 - 24) := rfl
+    OblAt g c locCl 59 = (((172 ≤ c.pc ∧ c.pc ≤ 192) ∨ (196 ≤ c.pc ∧ c.pc ≤ 232) ∨ (235 ≤ c.pc ∧ c.pc ≤ 239) ∨ (786 ≤ c.pc ∧ c.pc ≤ 806) ∨ (810 ≤ c.pc ∧ c.pc ≤ 846) ∨ (849 ≤ c.pc ∧ c.pc ≤ 853)) → c.l "r" = 2 ^ 64 - 24) := rfl
 theorem L_rIn2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 57 = ((c.pc = 194 ∨ c.pc = 808 ∨ c.pc = 976 ∨ c.pc = 1048) → c.l "r" < 1024) := rfl
+    OblAt g c locCl 60 = ((c.pc = 194 ∨ c.pc = 808 ∨ c.pc = 976 ∨ c.pc = 1048) → c.l "r" < 1024) := rfl
 theorem L_fCe0_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 58 = ((675 ≤ c.pc ∧ c.pc ≤ 678) → c.l "f" = 0) := rfl
+    OblAt g c locCl 61 = ((675 ≤ c.pc ∧ c.pc ≤ 678) → c.l "f" = 0) := rfl
 theorem L_fCeS_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 59 = (c.pc = 679 → c.l "f" = c.l "s") := rfl
+    OblAt g c locCl 62 = (c.pc = 679 → c.l "f" = c.l "s") := rfl
 theorem L_fPf_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 60 = ((733 ≤ c.pc ∧ c.pc ≤ 738) → c.l "f" = c.l "pf") := rfl
+    OblAt g c locCl 63 = ((733 ≤ c.pc ∧ c.pc ≤ 738) → c.l "f" = c.l "pf") := rfl
 theorem L_nfB_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 61 = (((165 ≤ c.pc ∧ c.pc ≤ 168) ∨ (618 ≤ c.pc ∧ c.pc ≤ 620) ∨ (933 ≤ c.pc ∧ c.pc ≤ 935) ∨ (938 ≤ c.pc ∧ c.pc ≤ 940)) → 1 ≤ c.l "nf" ∧ c.l "nf" ≤ NF) := rfl
+    OblAt g c locCl 64 = (((165 ≤ c.pc ∧ c.pc ≤ 168) ∨ (618 ≤ c.pc ∧ c.pc ≤ 620) ∨ (933 ≤ c.pc ∧ c.pc ≤ 935) ∨ (938 ≤ c.pc ∧ c.pc ≤ 940)) → 1 ≤ c.l "nf" ∧ c.l "nf" ≤ NF) := rfl
 theorem L_nfC_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 62 = ((c.pc = 164 ∨ c.pc = 617 ∨ c.pc = 932 ∨ c.pc = 937) → c.l "nf" < NF) := rfl
+    OblAt g c locCl 65 = ((c.pc = 164 ∨ c.pc = 617 ∨ c.pc = 932 ∨ c.pc = 937) → c.l "nf" < NF) := rfl
 theorem L_fLu0_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 63 = (((252 ≤ c.pc ∧ c.pc ≤ 264) ∨ (752 ≤ c.pc ∧ c.pc ≤ 764)) → c.l "f" = 0) := rfl
+    OblAt g c locCl 66 = (((252 ≤ c.pc ∧ c.pc ≤ 264) ∨ (752 ≤ c.pc ∧ c.pc ≤ 764)) → c.l "f" = 0) := rfl
 theorem L_bxNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 64 = ((c.pc = 135 ∨ c.pc = 146) → c.l "bx" ≠ 0) := rfl
+    OblAt g c locCl 67 = ((c.pc = 135 ∨ c.pc = 146) → c.l "bx" ≠ 0) := rfl
 theorem L_lR1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 65 = (((469 ≤ c.pc ∧ c.pc ≤ 532) ∨ (957 ≤ c.pc ∧ c.pc ≤ 1020) ∨ (1029 ≤ c.pc ∧ c.pc ≤ 1092)) → c.l "l" = c.l "fdt") := rfl
+    OblAt g c locCl 68 = (((469 ≤ c.pc ∧ c.pc ≤ 532) ∨ (957 ≤ c.pc ∧ c.pc ≤ 1020) ∨ (1029 ≤ c.pc ∧ c.pc ≤ 1092)) → c.l "l" = c.l "fdt") := rfl
 theorem L_lR2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 66 = ((543 ≤ c.pc ∧ c.pc ≤ 606) → c.l "l" = c.l "fdt") := rfl
+    OblAt g c locCl 69 = ((543 ≤ c.pc ∧ c.pc ≤ 606) → c.l "l" = c.l "fdt") := rfl
 theorem L_lCm_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 67 = (((626 ≤ c.pc ∧ c.pc ≤ 638) ∨ (1202 ≤ c.pc ∧ c.pc ≤ 1214) ∨ (1219 ≤ c.pc ∧ c.pc ≤ 1231)) → c.l "l" = c.l "fdt") := rfl
+    OblAt g c locCl 70 = (((626 ≤ c.pc ∧ c.pc ≤ 638) ∨ (1202 ≤ c.pc ∧ c.pc ≤ 1214) ∨ (1219 ≤ c.pc ∧ c.pc ≤ 1231)) → c.l "l" = c.l "fdt") := rfl
 theorem L_lUr_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 68 = (((641 ≤ c.pc ∧ c.pc ≤ 651) ∨ (1106 ≤ c.pc ∧ c.pc ≤ 1116) ∨ (1155 ≤ c.pc ∧ c.pc ≤ 1165) ∨ (1168 ≤ c.pc ∧ c.pc ≤ 1178)) → c.l "l" = c.l "fdt") := rfl
+    OblAt g c locCl 71 = (((641 ≤ c.pc ∧ c.pc ≤ 651) ∨ (1106 ≤ c.pc ∧ c.pc ≤ 1116) ∨ (1155 ≤ c.pc ∧ c.pc ≤ 1165) ∨ (1168 ≤ c.pc ∧ c.pc ≤ 1178)) → c.l "l" = c.l "fdt") := rfl
 theorem L_fdtRs_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 69 = (((464 ≤ c.pc ∧ c.pc ≤ 656) ∨ c.pc = 924 ∨ (927 ≤ c.pc ∧ c.pc ≤ 1144) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "fdt" = c.l "tab") := rfl
+    OblAt g c locCl 72 = (((464 ≤ c.pc ∧ c.pc ≤ 656) ∨ c.pc = 924 ∨ (927 ≤ c.pc ∧ c.pc ≤ 1144) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "fdt" = c.l "tab") := rfl
 theorem L_tabRs_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 70 = (((463 ≤ c.pc ∧ c.pc ≤ 656) ∨ (927 ≤ c.pc ∧ c.pc ≤ 1144) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "tab" ≠ 0) := rfl
+    OblAt g c locCl 73 = (((463 ≤ c.pc ∧ c.pc ≤ 656) ∨ (927 ≤ c.pc ∧ c.pc ≤ 1144) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "tab" ≠ 0) := rfl
 theorem L_minfdR1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 71 = (((468 ≤ c.pc ∧ c.pc ≤ 479) ∨ (956 ≤ c.pc ∧ c.pc ≤ 967) ∨ (1028 ≤ c.pc ∧ c.pc ≤ 1039)) → c.l "minfd" < 1024) := rfl
+    OblAt g c locCl 74 = (((468 ≤ c.pc ∧ c.pc ≤ 479) ∨ (956 ≤ c.pc ∧ c.pc ≤ 967) ∨ (1028 ≤ c.pc ∧ c.pc ≤ 1039)) → c.l "minfd" < 1024) := rfl
 theorem L_minfdR2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 72 = ((542 ≤ c.pc ∧ c.pc ≤ 553) → c.l "minfd" < 1024) := rfl
+    OblAt g c locCl 75 = ((542 ≤ c.pc ∧ c.pc ≤ 553) → c.l "minfd" < 1024) := rfl
 theorem L_iR1a_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 73 = (((480 ≤ c.pc ∧ c.pc ≤ 531) ∨ (968 ≤ c.pc ∧ c.pc ≤ 1019) ∨ (1040 ≤ c.pc ∧ c.pc ≤ 1091)) → c.l "i" ≤ 1024) := rfl
+    OblAt g c locCl 76 = (((480 ≤ c.pc ∧ c.pc ≤ 531) ∨ (968 ≤ c.pc ∧ c.pc ≤ 1019) ∨ (1040 ≤ c.pc ∧ c.pc ≤ 1091)) → c.l "i" ≤ 1024) := rfl
 theorem L_iR1b_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 74 = (((481 ≤ c.pc ∧ c.pc ≤ 490) ∨ (969 ≤ c.pc ∧ c.pc ≤ 978) ∨ (1041 ≤ c.pc ∧ c.pc ≤ 1050)) → c.l "i" < 1024) := rfl
+    OblAt g c locCl 77 = (((481 ≤ c.pc ∧ c.pc ≤ 490) ∨ (969 ≤ c.pc ∧ c.pc ≤ 978) ∨ (1041 ≤ c.pc ∧ c.pc ≤ 1050)) → c.l "i" < 1024) := rfl
 theorem L_iR2a_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 75 = ((554 ≤ c.pc ∧ c.pc ≤ 605) → c.l "i" ≤ 1024) := rfl
+    OblAt g c locCl 78 = ((554 ≤ c.pc ∧ c.pc ≤ 605) → c.l "i" ≤ 1024) := rfl
 theorem L_iR2b_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 76 = ((555 ≤ c.pc ∧ c.pc ≤ 564) → c.l "i" < 1024) := rfl
+    OblAt g c locCl 79 = ((555 ≤ c.pc ∧ c.pc ≤ 564) → c.l "i" < 1024) := rfl
 theorem L_rR1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 77 = (((467 ≤ c.pc ∧ c.pc ≤ 486) ∨ (490 ≤ c.pc ∧ c.pc ≤ 526) ∨ (529 ≤ c.pc ∧ c.pc ≤ 533) ∨ (955 ≤ c.pc ∧ c.pc ≤ 974) ∨ (978 ≤ c.pc ∧ c.pc ≤ 1014) ∨ (1017 ≤ c.pc ∧ c.pc ≤ 1021) ∨ (1027 ≤ c.pc ∧ c.pc ≤ 1046) ∨ (1050 ≤ c.pc ∧ c.pc ≤ 1086) ∨ (1089 ≤ c.pc ∧ c.pc ≤ 1093)) → c.l "r" = 2 ^ 64 - 24) := rfl
+    OblAt g c locCl 80 = (((467 ≤ c.pc ∧ c.pc ≤ 486) ∨ (490 ≤ c.pc ∧ c.pc ≤ 526) ∨ (529 ≤ c.pc ∧ c.pc ≤ 533) ∨ (955 ≤ c.pc ∧ c.pc ≤ 974) ∨ (978 ≤ c.pc ∧ c.pc ≤ 1014) ∨ (1017 ≤ c.pc ∧ c.pc ≤ 1021) ∨ (1027 ≤ c.pc ∧ c.pc ≤ 1046) ∨ (1050 ≤ c.pc ∧ c.pc ≤ 1086) ∨ (1089 ≤ c.pc ∧ c.pc ≤ 1093)) → c.l "r" = 2 ^ 64 - 24) := rfl
 theorem L_rR2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 78 = (((541 ≤ c.pc ∧ c.pc ≤ 560) ∨ (564 ≤ c.pc ∧ c.pc ≤ 600) ∨ (603 ≤ c.pc ∧ c.pc ≤ 607)) → c.l "r" = 2 ^ 64 - 24) := rfl
+    OblAt g c locCl 81 = (((541 ≤ c.pc ∧ c.pc ≤ 560) ∨ (564 ≤ c.pc ∧ c.pc ≤ 600) ∨ (603 ≤ c.pc ∧ c.pc ≤ 607)) → c.l "r" = 2 ^ 64 - 24) := rfl
 theorem L_rbNo_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 79 = ((465 ≤ c.pc ∧ c.pc ≤ 609) → c.l "rb" = 1024) := rfl
+    OblAt g c locCl 82 = ((465 ≤ c.pc ∧ c.pc ≤ 609) → c.l "rb" = 1024) := rfl
 theorem L_raB_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 80 = (((537 ≤ c.pc ∧ c.pc ≤ 610) ∨ (612 ≤ c.pc ∧ c.pc ≤ 652) ∨ (1025 ≤ c.pc ∧ c.pc ≤ 1129) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "ra" < 1024) := rfl
+    OblAt g c locCl 83 = (((537 ≤ c.pc ∧ c.pc ≤ 610) ∨ (612 ≤ c.pc ∧ c.pc ≤ 652) ∨ (1025 ≤ c.pc ∧ c.pc ≤ 1129) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "ra" < 1024) := rfl
 theorem L_fdRa_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 81 = (((613 ≤ c.pc ∧ c.pc ≤ 652) ∨ (1105 ≤ c.pc ∧ c.pc ≤ 1116) ∨ (1154 ≤ c.pc ∧ c.pc ≤ 1165) ∨ (1199 ≤ c.pc ∧ c.pc ≤ 1214)) → c.l "fd" = c.l "ra") := rfl
+    OblAt g c locCl 84 = (((613 ≤ c.pc ∧ c.pc ≤ 652) ∨ (1105 ≤ c.pc ∧ c.pc ≤ 1116) ∨ (1154 ≤ c.pc ∧ c.pc ≤ 1165) ∨ (1199 ≤ c.pc ∧ c.pc ≤ 1214)) → c.l "fd" = c.l "ra") := rfl
 theorem L_rbHead_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 82 = (c.pc = 611 → (c.l "ra" < 1024 ∨ c.l "rb" = 1024)) := rfl
+    OblAt g c locCl 85 = (c.pc = 611 → (c.l "ra" < 1024 ∨ c.l "rb" = 1024)) := rfl
 theorem L_rbEnd_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 83 = (c.pc = 654 → c.l "rb" = 1024) := rfl
+    OblAt g c locCl 86 = (c.pc = 654 → c.l "rb" = 1024) := rfl
 theorem L_fRs0_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 84 = ((614 ≤ c.pc ∧ c.pc ≤ 620) → c.l "f" = 0) := rfl
+    OblAt g c locCl 87 = ((614 ≤ c.pc ∧ c.pc ≤ 620) → c.l "f" = 0) := rfl
 theorem L_opB_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 85 = ((4 ≤ c.pc ∧ c.pc ≤ 741) → c.l "op" < 13) := rfl
+    OblAt g c locCl 88 = ((4 ≤ c.pc ∧ c.pc ≤ 741) → c.l "op" < 13) := rfl
 theorem L_hfZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 86 = (c.pc = 774 → c.l "hf" = 0) := rfl
+    OblAt g c locCl 89 = (c.pc = 774 → c.l "hf" = 0) := rfl
 theorem L_hfNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 87 = ((775 ≤ c.pc ∧ c.pc ≤ 920) → c.l "hf" ≠ 0) := rfl
+    OblAt g c locCl 90 = ((775 ≤ c.pc ∧ c.pc ≤ 920) → c.l "hf" ≠ 0) := rfl
 theorem L_fHf_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 88 = (((773 ≤ c.pc ∧ c.pc ≤ 776) ∨ (784 ≤ c.pc ∧ c.pc ≤ 851)) → c.l "f" = c.l "hf") := rfl
+    OblAt g c locCl 91 = (((773 ≤ c.pc ∧ c.pc ≤ 776) ∨ (784 ≤ c.pc ∧ c.pc ≤ 851)) → c.l "f" = c.l "hf") := rfl
 theorem L_rvE_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 89 = ((c.pc = 1023 ∨ c.pc = 1095) → (c.l "r" < 1024 ∨ 18446744073709547521 ≤ c.l "r")) := rfl
+    OblAt g c locCl 92 = ((c.pc = 1023 ∨ c.pc = 1095) → (c.l "r" < 1024 ∨ 18446744073709547521 ≤ c.l "r")) := rfl
 theorem L_raE_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 90 = (c.pc = 1024 → (c.l "ra" < 1024 ∨ 18446744073709547521 ≤ c.l "ra")) := rfl
+    OblAt g c locCl 93 = (c.pc = 1024 → (c.l "ra" < 1024 ∨ 18446744073709547521 ≤ c.l "ra")) := rfl
 theorem L_rbE_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 91 = (c.pc = 1096 → (c.l "rb" < 1024 ∨ 18446744073709547521 ≤ c.l "rb")) := rfl
+    OblAt g c locCl 94 = (c.pc = 1096 → (c.l "rb" < 1024 ∨ 18446744073709547521 ≤ c.l "rb")) := rfl
 theorem L_raErr_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 92 = ((1131 ≤ c.pc ∧ c.pc ≤ 1143) → 18446744073709547521 ≤ c.l "ra") := rfl
+    OblAt g c locCl 95 = ((1131 ≤ c.pc ∧ c.pc ≤ 1143) → 18446744073709547521 ≤ c.l "ra") := rfl
 theorem L_rbErr_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 93 = ((1104 ≤ c.pc ∧ c.pc ≤ 1129) → 18446744073709547521 ≤ c.l "rb") := rfl
+    OblAt g c locCl 96 = ((1104 ≤ c.pc ∧ c.pc ≤ 1129) → 18446744073709547521 ≤ c.l "rb") := rfl
 theorem L_prErr_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 94 = ((c.pc = 926 ∨ c.pc = 930) → 18446744073709547521 ≤ c.l "pr") := rfl
+    OblAt g c locCl 97 = ((c.pc = 926 ∨ c.pc = 930) → 18446744073709547521 ≤ c.l "pr") := rfl
 theorem L_pr0_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 95 = ((c.pc = 942 ∨ c.pc = 1103) → c.l "pr" = 0) := rfl
+    OblAt g c locCl 98 = ((c.pc = 942 ∨ c.pc = 1103) → c.l "pr" = 0) := rfl
 theorem L_rbB_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 96 = (((1097 ≤ c.pc ∧ c.pc ≤ 1103) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "rb" < 1024) := rfl
+    OblAt g c locCl 99 = (((1097 ≤ c.pc ∧ c.pc ≤ 1103) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "rb" < 1024) := rfl
 theorem L_fdRb_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 97 = (((1167 ≤ c.pc ∧ c.pc ≤ 1178) ∨ (1216 ≤ c.pc ∧ c.pc ≤ 1231)) → c.l "fd" = c.l "rb") := rfl
+    OblAt g c locCl 100 = (((1167 ≤ c.pc ∧ c.pc ≤ 1178) ∨ (1216 ≤ c.pc ∧ c.pc ≤ 1231)) → c.l "fd" = c.l "rb") := rfl
 theorem L_fFa_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 98 = ((1200 ≤ c.pc ∧ c.pc ≤ 1212) → c.l "f" = c.l "fa") := rfl
+    OblAt g c locCl 101 = ((1200 ≤ c.pc ∧ c.pc ≤ 1212) → c.l "f" = c.l "fa") := rfl
 theorem L_fFb_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 99 = ((1217 ≤ c.pc ∧ c.pc ≤ 1229) → c.l "f" = c.l "fb") := rfl
+    OblAt g c locCl 102 = ((1217 ≤ c.pc ∧ c.pc ≤ 1229) → c.l "f" = c.l "fb") := rfl
 theorem L_faNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 100 = (((936 ≤ c.pc ∧ c.pc ≤ 950) ∨ (953 ≤ c.pc ∧ c.pc ≤ 1129) ∨ (1131 ≤ c.pc ∧ c.pc ≤ 1143) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → 1 ≤ c.l "fa") := rfl
+    OblAt g c locCl 103 = (((936 ≤ c.pc ∧ c.pc ≤ 950) ∨ (953 ≤ c.pc ∧ c.pc ≤ 1129) ∨ (1131 ≤ c.pc ∧ c.pc ≤ 1143) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → 1 ≤ c.l "fa") := rfl
 theorem L_fbNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 101 = (((941 ≤ c.pc ∧ c.pc ≤ 942) ∨ (953 ≤ c.pc ∧ c.pc ≤ 1129) ∨ (1131 ≤ c.pc ∧ c.pc ≤ 1143) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → 1 ≤ c.l "fb") := rfl
+    OblAt g c locCl 104 = (((941 ≤ c.pc ∧ c.pc ≤ 942) ∨ (953 ≤ c.pc ∧ c.pc ≤ 1129) ∨ (1131 ≤ c.pc ∧ c.pc ≤ 1143) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → 1 ≤ c.l "fb") := rfl
 theorem L_mkB_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 102 = ((c.pc = 950 ∨ c.pc = 952) → (18446744073709547521 ≤ c.l "pr" ∨ (1 ≤ c.l "fa" ∧ 1 ≤ c.l "fb"))) := rfl
+    OblAt g c locCl 105 = ((c.pc = 950 ∨ c.pc = 952) → (18446744073709547521 ≤ c.l "pr" ∨ (1 ≤ c.l "fa" ∧ 1 ≤ c.l "fb"))) := rfl
 theorem L_kT_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 103 = (((1098 ≤ c.pc ∧ c.pc ≤ 1103) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "kT" = c.l "fdt") := rfl
+    OblAt g c locCl 106 = (((1098 ≤ c.pc ∧ c.pc ≤ 1103) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "kT" = c.l "fdt") := rfl
 theorem L_kA_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 104 = (((1099 ≤ c.pc ∧ c.pc ≤ 1103) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "kA" = c.l "ra") := rfl
+    OblAt g c locCl 107 = (((1099 ≤ c.pc ∧ c.pc ≤ 1103) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "kA" = c.l "ra") := rfl
 theorem L_kB_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 105 = (((1100 ≤ c.pc ∧ c.pc ≤ 1103) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "kB" = c.l "rb") := rfl
+    OblAt g c locCl 108 = (((1100 ≤ c.pc ∧ c.pc ≤ 1103) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "kB" = c.l "rb") := rfl
 theorem L_kRd_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 106 = (((1101 ≤ c.pc ∧ c.pc ≤ 1103) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "kRd" = c.l "fa") := rfl
+    OblAt g c locCl 109 = (((1101 ≤ c.pc ∧ c.pc ≤ 1103) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "kRd" = c.l "fa") := rfl
 theorem L_kWr_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 107 = (((1102 ≤ c.pc ∧ c.pc ≤ 1103) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "kWr" = c.l "fb") := rfl
+    OblAt g c locCl 110 = (((1102 ≤ c.pc ∧ c.pc ≤ 1103) ∨ (1146 ≤ c.pc ∧ c.pc ≤ 1232)) → c.l "kWr" = c.l "fb") := rfl
 theorem L_jB_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 108 = ((c.pc = 1130 ∨ c.pc = 1144 ∨ c.pc = 1145) → (18446744073709547521 ≤ c.l "pr" ∨ (c.l "fdt" = c.l "tab" ∧ c.l "tab" ≠ 0 ∧ c.l "ra" < 1024 ∧ c.l "rb" < 1024 ∧ c.l "kT" = c.l "fdt" ∧ c.l "kA" = c.l "ra" ∧ c.l "kB" = c.l "rb" ∧ c.l "kRd" = c.l "fa" ∧ c.l "kWr" = c.l "fb" ∧ 1 ≤ c.l "fa" ∧ 1 ≤ c.l "fb"))) := rfl
+    OblAt g c locCl 111 = ((c.pc = 1130 ∨ c.pc = 1144 ∨ c.pc = 1145) → (18446744073709547521 ≤ c.l "pr" ∨ (c.l "fdt" = c.l "tab" ∧ c.l "tab" ≠ 0 ∧ c.l "ra" < 1024 ∧ c.l "rb" < 1024 ∧ c.l "kT" = c.l "fdt" ∧ c.l "kA" = c.l "ra" ∧ c.l "kB" = c.l "rb" ∧ c.l "kRd" = c.l "fa" ∧ c.l "kWr" = c.l "fb" ∧ 1 ≤ c.l "fa" ∧ 1 ≤ c.l "fb"))) := rfl
 theorem L_nV_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 109 = (((53 ≤ c.pc ∧ c.pc ≤ 116) ∨ (119 ≤ c.pc ∧ c.pc ≤ 131) ∨ (184 ≤ c.pc ∧ c.pc ≤ 192) ∨ (196 ≤ c.pc ∧ c.pc ≤ 231) ∨ (235 ≤ c.pc ∧ c.pc ≤ 238) ∨ (264 ≤ c.pc ∧ c.pc ≤ 270) ∨ (292 ≤ c.pc ∧ c.pc ≤ 298) ∨ (330 ≤ c.pc ∧ c.pc ≤ 335) ∨ (338 ≤ c.pc ∧ c.pc ≤ 373) ∨ (377 ≤ c.pc ∧ c.pc ≤ 381) ∨ (385 ≤ c.pc ∧ c.pc ≤ 392) ∨ (422 ≤ c.pc ∧ c.pc ≤ 428) ∨ (450 ≤ c.pc ∧ c.pc ≤ 457) ∨ (479 ≤ c.pc ∧ c.pc ≤ 486) ∨ (490 ≤ c.pc ∧ c.pc ≤ 525) ∨ (529 ≤ c.pc ∧ c.pc ≤ 532) ∨ (553 ≤ c.pc ∧ c.pc ≤ 560) ∨ (564 ≤ c.pc ∧ c.pc ≤ 599) ∨ (603 ≤ c.pc ∧ c.pc ≤ 606) ∨ (673 ≤ c.pc ∧ c.pc ≤ 687) ∨ (711 ≤ c.pc ∧ c.pc ≤ 728) ∨ (764 ≤ c.pc ∧ c.pc ≤ 770) ∨ (798 ≤ c.pc ∧ c.pc ≤ 806) ∨ (810 ≤ c.pc ∧ c.pc ≤ 845) ∨ (849 ≤ c.pc ∧ c.pc ≤ 852) ∨ (878 ≤ c.pc ∧ c.pc ≤ 884) ∨ (901 ≤ c.pc ∧ c.pc ≤ 908) ∨ (967 ≤ c.pc ∧ c.pc ≤ 974) ∨ (978 ≤ c.pc ∧ c.pc ≤ 1013) ∨ (1017 ≤ c.pc ∧ c.pc ≤ 1020) ∨ (1039 ≤ c.pc ∧ c.pc ≤ 1046) ∨ (1050 ≤ c.pc ∧ c.pc ≤ 1085) ∨ (1089 ≤ c.pc ∧ c.pc ≤ 1092)) → (c.l "n" = 64 ∨ c.l "n" = 1024)) := rfl
+    OblAt g c locCl 112 = (((53 ≤ c.pc ∧ c.pc ≤ 116) ∨ (119 ≤ c.pc ∧ c.pc ≤ 131) ∨ (184 ≤ c.pc ∧ c.pc ≤ 192) ∨ (196 ≤ c.pc ∧ c.pc ≤ 231) ∨ (235 ≤ c.pc ∧ c.pc ≤ 238) ∨ (264 ≤ c.pc ∧ c.pc ≤ 270) ∨ (292 ≤ c.pc ∧ c.pc ≤ 298) ∨ (330 ≤ c.pc ∧ c.pc ≤ 335) ∨ (338 ≤ c.pc ∧ c.pc ≤ 373) ∨ (377 ≤ c.pc ∧ c.pc ≤ 381) ∨ (385 ≤ c.pc ∧ c.pc ≤ 392) ∨ (422 ≤ c.pc ∧ c.pc ≤ 428) ∨ (450 ≤ c.pc ∧ c.pc ≤ 457) ∨ (479 ≤ c.pc ∧ c.pc ≤ 486) ∨ (490 ≤ c.pc ∧ c.pc ≤ 525) ∨ (529 ≤ c.pc ∧ c.pc ≤ 532) ∨ (553 ≤ c.pc ∧ c.pc ≤ 560) ∨ (564 ≤ c.pc ∧ c.pc ≤ 599) ∨ (603 ≤ c.pc ∧ c.pc ≤ 606) ∨ (673 ≤ c.pc ∧ c.pc ≤ 687) ∨ (711 ≤ c.pc ∧ c.pc ≤ 728) ∨ (764 ≤ c.pc ∧ c.pc ≤ 770) ∨ (798 ≤ c.pc ∧ c.pc ≤ 806) ∨ (810 ≤ c.pc ∧ c.pc ≤ 845) ∨ (849 ≤ c.pc ∧ c.pc ≤ 852) ∨ (878 ≤ c.pc ∧ c.pc ≤ 884) ∨ (901 ≤ c.pc ∧ c.pc ≤ 908) ∨ (967 ≤ c.pc ∧ c.pc ≤ 974) ∨ (978 ≤ c.pc ∧ c.pc ≤ 1013) ∨ (1017 ≤ c.pc ∧ c.pc ≤ 1020) ∨ (1039 ≤ c.pc ∧ c.pc ≤ 1046) ∨ (1050 ≤ c.pc ∧ c.pc ≤ 1085) ∨ (1089 ≤ c.pc ∧ c.pc ≤ 1092)) → (c.l "n" = 64 ∨ c.l "n" = 1024)) := rfl
 theorem L_iLtN_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 110 = (((122 ≤ c.pc ∧ c.pc ≤ 129) ∨ (187 ≤ c.pc ∧ c.pc ≤ 191) ∨ c.pc = 196 ∨ (482 ≤ c.pc ∧ c.pc ≤ 485) ∨ c.pc = 490 ∨ (556 ≤ c.pc ∧ c.pc ≤ 559) ∨ c.pc = 564 ∨ (675 ≤ c.pc ∧ c.pc ≤ 682) ∨ c.pc = 685 ∨ (713 ≤ c.pc ∧ c.pc ≤ 724) ∨ (801 ≤ c.pc ∧ c.pc ≤ 805) ∨ c.pc = 810 ∨ (970 ≤ c.pc ∧ c.pc ≤ 973) ∨ c.pc = 978 ∨ (1042 ≤ c.pc ∧ c.pc ≤ 1045) ∨ c.pc = 1050) → c.l "i" < c.l "n") := rfl
+    OblAt g c locCl 113 = (((122 ≤ c.pc ∧ c.pc ≤ 129) ∨ (187 ≤ c.pc ∧ c.pc ≤ 191) ∨ c.pc = 196 ∨ (482 ≤ c.pc ∧ c.pc ≤ 485) ∨ c.pc = 490 ∨ (556 ≤ c.pc ∧ c.pc ≤ 559) ∨ c.pc = 564 ∨ (675 ≤ c.pc ∧ c.pc ≤ 682) ∨ c.pc = 685 ∨ (713 ≤ c.pc ∧ c.pc ≤ 724) ∨ (801 ≤ c.pc ∧ c.pc ≤ 805) ∨ c.pc = 810 ∨ (970 ≤ c.pc ∧ c.pc ≤ 973) ∨ c.pc = 978 ∨ (1042 ≤ c.pc ∧ c.pc ≤ 1045) ∨ c.pc = 1050) → c.l "i" < c.l "n") := rfl
 theorem L_fdLtN_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 111 = (((265 ≤ c.pc ∧ c.pc ≤ 269) ∨ (293 ≤ c.pc ∧ c.pc ≤ 296) ∨ (423 ≤ c.pc ∧ c.pc ≤ 427) ∨ (451 ≤ c.pc ∧ c.pc ≤ 456) ∨ (765 ≤ c.pc ∧ c.pc ≤ 769) ∨ (879 ≤ c.pc ∧ c.pc ≤ 883) ∨ (902 ≤ c.pc ∧ c.pc ≤ 907)) → c.l "fd" < c.l "n") := rfl
+    OblAt g c locCl 114 = (((265 ≤ c.pc ∧ c.pc ≤ 269) ∨ (293 ≤ c.pc ∧ c.pc ≤ 296) ∨ (423 ≤ c.pc ∧ c.pc ≤ 427) ∨ (451 ≤ c.pc ∧ c.pc ≤ 456) ∨ (765 ≤ c.pc ∧ c.pc ≤ 769) ∨ (879 ≤ c.pc ∧ c.pc ≤ 883) ∨ (902 ≤ c.pc ∧ c.pc ≤ 907)) → c.l "fd" < c.l "n") := rfl
 theorem L_oldLtN_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 112 = ((c.pc = 331) → c.l "oldfd" < c.l "n") := rfl
+    OblAt g c locCl 115 = ((c.pc = 331) → c.l "oldfd" < c.l "n") := rfl
 theorem L_newLtN_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 113 = ((c.pc = 339 ∨ (379 ≤ c.pc ∧ c.pc ≤ 380) ∨ (385 ≤ c.pc ∧ c.pc ≤ 391)) → c.l "newfd" < c.l "n") := rfl
+    OblAt g c locCl 116 = ((c.pc = 339 ∨ (379 ≤ c.pc ∧ c.pc ≤ 380) ∨ (385 ≤ c.pc ∧ c.pc ≤ 391)) → c.l "newfd" < c.l "n") := rfl
 theorem L_zJ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 114 = (zLoop c → c.l "j" ≤ 1024) := rfl
+    OblAt g c locCl 117 = (zLoop c → c.l "j" ≤ 1024) := rfl
 theorem L_zJ2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 115 = (zBody c → c.l "j" < 1024) := rfl
+    OblAt g c locCl 118 = (zBody c → c.l "j" < 1024) := rfl
 theorem L_zJ3_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 116 = ((c.pc = 18 ∨ c.pc = 66 ∨ c.pc = 97 ∨ c.pc = 210 ∨ c.pc = 352 ∨ c.pc = 504 ∨ c.pc = 578 ∨ c.pc = 824 ∨ c.pc = 992 ∨ c.pc = 1064) → c.l "j" = 1024) := rfl
+    OblAt g c locCl 119 = ((c.pc = 18 ∨ c.pc = 66 ∨ c.pc = 97 ∨ c.pc = 210 ∨ c.pc = 352 ∨ c.pc = 504 ∨ c.pc = 578 ∨ c.pc = 824 ∨ c.pc = 992 ∨ c.pc = 1064) → c.l "j" = 1024) := rfl
 theorem L_nsB_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 117 = (((8 ≤ c.pc ∧ c.pc ≤ 35) ∨ (56 ≤ c.pc ∧ c.pc ≤ 83) ∨ (87 ≤ c.pc ∧ c.pc ≤ 114) ∨ (200 ≤ c.pc ∧ c.pc ≤ 229) ∨ (342 ≤ c.pc ∧ c.pc ≤ 371) ∨ (494 ≤ c.pc ∧ c.pc ≤ 523) ∨ (568 ≤ c.pc ∧ c.pc ≤ 597) ∨ (814 ≤ c.pc ∧ c.pc ≤ 843) ∨ (982 ≤ c.pc ∧ c.pc ≤ 1011) ∨ (1054 ≤ c.pc ∧ c.pc ≤ 1083)) → c.l "ns" ≤ NS) := rfl
+    OblAt g c locCl 120 = (((8 ≤ c.pc ∧ c.pc ≤ 35) ∨ (56 ≤ c.pc ∧ c.pc ≤ 83) ∨ (87 ≤ c.pc ∧ c.pc ≤ 114) ∨ (200 ≤ c.pc ∧ c.pc ≤ 229) ∨ (342 ≤ c.pc ∧ c.pc ≤ 371) ∨ (494 ≤ c.pc ∧ c.pc ≤ 523) ∨ (568 ≤ c.pc ∧ c.pc ≤ 597) ∨ (814 ≤ c.pc ∧ c.pc ≤ 843) ∨ (982 ≤ c.pc ∧ c.pc ≤ 1011) ∨ (1054 ≤ c.pc ∧ c.pc ≤ 1083)) → c.l "ns" ≤ NS) := rfl
 theorem L_nsNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 118 = (((9 ≤ c.pc ∧ c.pc ≤ 18) ∨ (22 ≤ c.pc ∧ c.pc ≤ 35) ∨ (57 ≤ c.pc ∧ c.pc ≤ 66) ∨ (70 ≤ c.pc ∧ c.pc ≤ 83) ∨ (88 ≤ c.pc ∧ c.pc ≤ 97) ∨ (101 ≤ c.pc ∧ c.pc ≤ 114) ∨ (201 ≤ c.pc ∧ c.pc ≤ 210) ∨ (214 ≤ c.pc ∧ c.pc ≤ 229) ∨ (343 ≤ c.pc ∧ c.pc ≤ 352) ∨ (356 ≤ c.pc ∧ c.pc ≤ 371) ∨ (495 ≤ c.pc ∧ c.pc ≤ 504) ∨ (508 ≤ c.pc ∧ c.pc ≤ 523) ∨ (569 ≤ c.pc ∧ c.pc ≤ 578) ∨ (582 ≤ c.pc ∧ c.pc ≤ 597) ∨ (815 ≤ c.pc ∧ c.pc ≤ 824) ∨ (828 ≤ c.pc ∧ c.pc ≤ 843) ∨ (983 ≤ c.pc ∧ c.pc ≤ 992) ∨ (996 ≤ c.pc ∧ c.pc ≤ 1011) ∨ (1055 ≤ c.pc ∧ c.pc ≤ 1064) ∨ (1068 ≤ c.pc ∧ c.pc ≤ 1083)) → c.l "ns" ≠ 0) := rfl
+    OblAt g c locCl 121 = (((9 ≤ c.pc ∧ c.pc ≤ 18) ∨ (22 ≤ c.pc ∧ c.pc ≤ 35) ∨ (57 ≤ c.pc ∧ c.pc ≤ 66) ∨ (70 ≤ c.pc ∧ c.pc ≤ 83) ∨ (88 ≤ c.pc ∧ c.pc ≤ 97) ∨ (101 ≤ c.pc ∧ c.pc ≤ 114) ∨ (201 ≤ c.pc ∧ c.pc ≤ 210) ∨ (214 ≤ c.pc ∧ c.pc ≤ 229) ∨ (343 ≤ c.pc ∧ c.pc ≤ 352) ∨ (356 ≤ c.pc ∧ c.pc ≤ 371) ∨ (495 ≤ c.pc ∧ c.pc ≤ 504) ∨ (508 ≤ c.pc ∧ c.pc ≤ 523) ∨ (569 ≤ c.pc ∧ c.pc ≤ 578) ∨ (582 ≤ c.pc ∧ c.pc ≤ 597) ∨ (815 ≤ c.pc ∧ c.pc ≤ 824) ∨ (828 ≤ c.pc ∧ c.pc ≤ 843) ∨ (983 ≤ c.pc ∧ c.pc ≤ 992) ∨ (996 ≤ c.pc ∧ c.pc ≤ 1011) ∨ (1055 ≤ c.pc ∧ c.pc ≤ 1064) ∨ (1068 ≤ c.pc ∧ c.pc ≤ 1083)) → c.l "ns" ≠ 0) := rfl
 theorem L_nSmall_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 119 = (((198 ≤ c.pc ∧ c.pc ≤ 226) ∨ (340 ≤ c.pc ∧ c.pc ≤ 368) ∨ (492 ≤ c.pc ∧ c.pc ≤ 520) ∨ (566 ≤ c.pc ∧ c.pc ≤ 594) ∨ (812 ≤ c.pc ∧ c.pc ≤ 840) ∨ (980 ≤ c.pc ∧ c.pc ≤ 1008) ∨ (1052 ≤ c.pc ∧ c.pc ≤ 1080)) → c.l "n" = 64) := rfl
+    OblAt g c locCl 122 = (((198 ≤ c.pc ∧ c.pc ≤ 226) ∨ (340 ≤ c.pc ∧ c.pc ≤ 368) ∨ (492 ≤ c.pc ∧ c.pc ≤ 520) ∨ (566 ≤ c.pc ∧ c.pc ≤ 594) ∨ (812 ≤ c.pc ∧ c.pc ≤ 840) ∨ (980 ≤ c.pc ∧ c.pc ≤ 1008) ∨ (1052 ≤ c.pc ∧ c.pc ≤ 1080)) → c.l "n" = 64) := rfl
 theorem L_gJ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 120 = (((216 ≤ c.pc ∧ c.pc ≤ 225) ∨ (358 ≤ c.pc ∧ c.pc ≤ 367) ∨ (510 ≤ c.pc ∧ c.pc ≤ 519) ∨ (584 ≤ c.pc ∧ c.pc ≤ 593) ∨ (830 ≤ c.pc ∧ c.pc ≤ 839) ∨ (998 ≤ c.pc ∧ c.pc ≤ 1007) ∨ (1070 ≤ c.pc ∧ c.pc ≤ 1079)) → c.l "j" ≤ 64) := rfl
+    OblAt g c locCl 123 = (((216 ≤ c.pc ∧ c.pc ≤ 225) ∨ (358 ≤ c.pc ∧ c.pc ≤ 367) ∨ (510 ≤ c.pc ∧ c.pc ≤ 519) ∨ (584 ≤ c.pc ∧ c.pc ≤ 593) ∨ (830 ≤ c.pc ∧ c.pc ≤ 839) ∨ (998 ≤ c.pc ∧ c.pc ≤ 1007) ∨ (1070 ≤ c.pc ∧ c.pc ≤ 1079)) → c.l "j" ≤ 64) := rfl
 theorem L_gJ2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 121 = (((217 ≤ c.pc ∧ c.pc ≤ 223) ∨ (359 ≤ c.pc ∧ c.pc ≤ 365) ∨ (511 ≤ c.pc ∧ c.pc ≤ 517) ∨ (585 ≤ c.pc ∧ c.pc ≤ 591) ∨ (831 ≤ c.pc ∧ c.pc ≤ 837) ∨ (999 ≤ c.pc ∧ c.pc ≤ 1005) ∨ (1071 ≤ c.pc ∧ c.pc ≤ 1077)) → c.l "j" < 64) := rfl
+    OblAt g c locCl 124 = (((217 ≤ c.pc ∧ c.pc ≤ 223) ∨ (359 ≤ c.pc ∧ c.pc ≤ 365) ∨ (511 ≤ c.pc ∧ c.pc ≤ 517) ∨ (585 ≤ c.pc ∧ c.pc ≤ 591) ∨ (831 ≤ c.pc ∧ c.pc ≤ 837) ∨ (999 ≤ c.pc ∧ c.pc ≤ 1005) ∨ (1071 ≤ c.pc ∧ c.pc ≤ 1077)) → c.l "j" < 64) := rfl
 theorem L_gJ3_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 122 = ((c.pc = 225 ∨ c.pc = 367 ∨ c.pc = 519 ∨ c.pc = 593 ∨ c.pc = 839 ∨ c.pc = 1007 ∨ c.pc = 1079) → c.l "j" = 64) := rfl
+    OblAt g c locCl 125 = ((c.pc = 225 ∨ c.pc = 367 ∨ c.pc = 519 ∨ c.pc = 593 ∨ c.pc = 839 ∨ c.pc = 1007 ∨ c.pc = 1079) → c.l "j" = 64) := rfl
 theorem L_lGr_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 123 = (((198 ≤ c.pc ∧ c.pc ≤ 236) ∨ (340 ≤ c.pc ∧ c.pc ≤ 378) ∨ (492 ≤ c.pc ∧ c.pc ≤ 530) ∨ (566 ≤ c.pc ∧ c.pc ≤ 604) ∨ (812 ≤ c.pc ∧ c.pc ≤ 850) ∨ (980 ≤ c.pc ∧ c.pc ≤ 1018) ∨ (1052 ≤ c.pc ∧ c.pc ≤ 1090)) → c.l "l" = c.l "fdt") := rfl
+    OblAt g c locCl 126 = (((198 ≤ c.pc ∧ c.pc ≤ 236) ∨ (340 ≤ c.pc ∧ c.pc ≤ 378) ∨ (492 ≤ c.pc ∧ c.pc ≤ 530) ∨ (566 ≤ c.pc ∧ c.pc ≤ 604) ∨ (812 ≤ c.pc ∧ c.pc ≤ 850) ∨ (980 ≤ c.pc ∧ c.pc ≤ 1018) ∨ (1052 ≤ c.pc ∧ c.pc ≤ 1090)) → c.l "l" = c.l "fdt") := rfl
 theorem L_ntZ0_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 124 = (((7 ≤ c.pc ∧ c.pc ≤ 21) ∨ (55 ≤ c.pc ∧ c.pc ≤ 69) ∨ (86 ≤ c.pc ∧ c.pc ≤ 100)) → c.l "nt" = 0) := rfl
+    OblAt g c locCl 127 = (((7 ≤ c.pc ∧ c.pc ≤ 21) ∨ (55 ≤ c.pc ∧ c.pc ≤ 69) ∨ (86 ≤ c.pc ∧ c.pc ≤ 100)) → c.l "nt" = 0) := rfl
 theorem L_grZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 125 = (((199 ≤ c.pc ∧ c.pc ≤ 227) ∨ (341 ≤ c.pc ∧ c.pc ≤ 369) ∨ (493 ≤ c.pc ∧ c.pc ≤ 521) ∨ (567 ≤ c.pc ∧ c.pc ≤ 595) ∨ (813 ≤ c.pc ∧ c.pc ≤ 841) ∨ (981 ≤ c.pc ∧ c.pc ≤ 1009) ∨ (1053 ≤ c.pc ∧ c.pc ≤ 1081)) → c.l "gr" = 0) := rfl
+    OblAt g c locCl 128 = (((199 ≤ c.pc ∧ c.pc ≤ 227) ∨ (341 ≤ c.pc ∧ c.pc ≤ 369) ∨ (493 ≤ c.pc ∧ c.pc ≤ 521) ∨ (567 ≤ c.pc ∧ c.pc ≤ 595) ∨ (813 ≤ c.pc ∧ c.pc ≤ 841) ∨ (981 ≤ c.pc ∧ c.pc ≤ 1009) ∨ (1053 ≤ c.pc ∧ c.pc ≤ 1081)) → c.l "gr" = 0) := rfl
 theorem L_grErr_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 126 = ((c.pc = 233 ∨ c.pc = 375 ∨ c.pc = 527 ∨ c.pc = 601 ∨ c.pc = 847 ∨ c.pc = 1015 ∨ c.pc = 1087) → c.l "r" = 18446744073709551604) := rfl
+    OblAt g c locCl 129 = ((c.pc = 233 ∨ c.pc = 375 ∨ c.pc = 527 ∨ c.pc = 601 ∨ c.pc = 847 ∨ c.pc = 1015 ∨ c.pc = 1087) → c.l "r" = 18446744073709551604) := rfl
 theorem L_nSm_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 127 = ((85 ≤ c.pc ∧ c.pc ≤ 114) → c.l "n" ≤ 64) := rfl
+    OblAt g c locCl 130 = ((85 ≤ c.pc ∧ c.pc ≤ 114) → c.l "n" ≤ 64) := rfl
 theorem L_slNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 128 = (((52 ≤ c.pc ∧ c.pc ≤ 116) ∨ (119 ≤ c.pc ∧ c.pc ≤ 131) ∨ (183 ≤ c.pc ∧ c.pc ≤ 192) ∨ (196 ≤ c.pc ∧ c.pc ≤ 225) ∨ (236 ≤ c.pc ∧ c.pc ≤ 238) ∨ (263 ≤ c.pc ∧ c.pc ≤ 270) ∨ (291 ≤ c.pc ∧ c.pc ≤ 298) ∨ (329 ≤ c.pc ∧ c.pc ≤ 335) ∨ (338 ≤ c.pc ∧ c.pc ≤ 367) ∨ (378 ≤ c.pc ∧ c.pc ≤ 381) ∨ (385 ≤ c.pc ∧ c.pc ≤ 392) ∨ (421 ≤ c.pc ∧ c.pc ≤ 428) ∨ (449 ≤ c.pc ∧ c.pc ≤ 457) ∨ (478 ≤ c.pc ∧ c.pc ≤ 486) ∨ (490 ≤ c.pc ∧ c.pc ≤ 519) ∨ (530 ≤ c.pc ∧ c.pc ≤ 532) ∨ (552 ≤ c.pc ∧ c.pc ≤ 560) ∨ (564 ≤ c.pc ∧ c.pc ≤ 593) ∨ (604 ≤ c.pc ∧ c.pc ≤ 606) ∨ (635 ≤ c.pc ∧ c.pc ≤ 638) ∨ (650 ≤ c.pc ∧ c.pc ≤ 651) ∨ (672 ≤ c.pc ∧ c.pc ≤ 687) ∨ (710 ≤ c.pc ∧ c.pc ≤ 726) ∨ (763 ≤ c.pc ∧ c.pc ≤ 770) ∨ (797 ≤ c.pc ∧ c.pc ≤ 806) ∨ (810 ≤ c.pc ∧ c.pc ≤ 839) ∨ (850 ≤ c.pc ∧ c.pc ≤ 852) ∨ (877 ≤ c.pc ∧ c.pc ≤ 884) ∨ (900 ≤ c.pc ∧ c.pc ≤ 908) ∨ (966 ≤ c.pc ∧ c.pc ≤ 974) ∨ (978 ≤ c.pc ∧ c.pc ≤ 1007) ∨ (1018 ≤ c.pc ∧ c.pc ≤ 1020) ∨ (1038 ≤ c.pc ∧ c.pc ≤ 1046) ∨ (1050 ≤ c.pc ∧ c.pc ≤ 1079) ∨ (1090 ≤ c.pc ∧ c.pc ≤ 1092) ∨ (1115 ≤ c.pc ∧ c.pc ≤ 1116) ∨ (1164 ≤ c.pc ∧ c.pc ≤ 1165) ∨ (1177 ≤ c.pc ∧ c.pc ≤ 1178) ∨ (1211 ≤ c.pc ∧ c.pc ≤ 1214) ∨ (1228 ≤ c.pc ∧ c.pc ≤ 1231)) → c.l "sl" ≠ 0) := rfl
+    OblAt g c locCl 131 = (((52 ≤ c.pc ∧ c.pc ≤ 116) ∨ (119 ≤ c.pc ∧ c.pc ≤ 131) ∨ (183 ≤ c.pc ∧ c.pc ≤ 192) ∨ (196 ≤ c.pc ∧ c.pc ≤ 225) ∨ (236 ≤ c.pc ∧ c.pc ≤ 238) ∨ (263 ≤ c.pc ∧ c.pc ≤ 270) ∨ (291 ≤ c.pc ∧ c.pc ≤ 298) ∨ (329 ≤ c.pc ∧ c.pc ≤ 335) ∨ (338 ≤ c.pc ∧ c.pc ≤ 367) ∨ (378 ≤ c.pc ∧ c.pc ≤ 381) ∨ (385 ≤ c.pc ∧ c.pc ≤ 392) ∨ (421 ≤ c.pc ∧ c.pc ≤ 428) ∨ (449 ≤ c.pc ∧ c.pc ≤ 457) ∨ (478 ≤ c.pc ∧ c.pc ≤ 486) ∨ (490 ≤ c.pc ∧ c.pc ≤ 519) ∨ (530 ≤ c.pc ∧ c.pc ≤ 532) ∨ (552 ≤ c.pc ∧ c.pc ≤ 560) ∨ (564 ≤ c.pc ∧ c.pc ≤ 593) ∨ (604 ≤ c.pc ∧ c.pc ≤ 606) ∨ (635 ≤ c.pc ∧ c.pc ≤ 638) ∨ (650 ≤ c.pc ∧ c.pc ≤ 651) ∨ (672 ≤ c.pc ∧ c.pc ≤ 687) ∨ (710 ≤ c.pc ∧ c.pc ≤ 726) ∨ (763 ≤ c.pc ∧ c.pc ≤ 770) ∨ (797 ≤ c.pc ∧ c.pc ≤ 806) ∨ (810 ≤ c.pc ∧ c.pc ≤ 839) ∨ (850 ≤ c.pc ∧ c.pc ≤ 852) ∨ (877 ≤ c.pc ∧ c.pc ≤ 884) ∨ (900 ≤ c.pc ∧ c.pc ≤ 908) ∨ (966 ≤ c.pc ∧ c.pc ≤ 974) ∨ (978 ≤ c.pc ∧ c.pc ≤ 1007) ∨ (1018 ≤ c.pc ∧ c.pc ≤ 1020) ∨ (1038 ≤ c.pc ∧ c.pc ≤ 1046) ∨ (1050 ≤ c.pc ∧ c.pc ≤ 1079) ∨ (1090 ≤ c.pc ∧ c.pc ≤ 1092) ∨ (1115 ≤ c.pc ∧ c.pc ≤ 1116) ∨ (1164 ≤ c.pc ∧ c.pc ≤ 1165) ∨ (1177 ≤ c.pc ∧ c.pc ≤ 1178) ∨ (1211 ≤ c.pc ∧ c.pc ≤ 1214) ∨ (1228 ≤ c.pc ∧ c.pc ≤ 1231)) → c.l "sl" ≠ 0) := rfl
 
 def globCl : List Cl :=
-  [G_cur, G_holds, G_cpRefs, G_cpFresh0, G_cpFreshA, G_cpFreshB, G_cpSrc, G_alT, G_inS, G_inZ, G_luF, G_clF, G_dpF, G_dpO, G_ceS, G_tdTop, G_tdZero, G_tdF, G_tdCur, G_inRv, G_inRZ, G_dpRv, G_dpRZ, G_r1S, G_r1Rv, G_r1SZ, G_r1RZ, G_r2S, G_r2Rv, G_r2SZ, G_r2RZ, G_cmSZ, G_cmRZ, G_slF, G_slS, G_capF, G_capS, G_nsL, G_osL, G_slL, G_zAll, G_z1, G_z2, G_z3, G_zDone, G_alCap, G_alCapB, G_alCapS, G_alStor, G_alStor0, G_gOs, G_gNs, G_pbNs, G_grCap, G_gCap, G_cAll, G_cHi, G_cGf, G_c1, G_cGe, G_c2, G_cGv, G_c3, G_cpNsl, G_cpCap, G_tdInit, G_tdZeroC, G_tdCurC, G_tdStor0, G_cmCap, G_cmCap2]
+  [G_cur, G_holds, G_cpRefs, G_cpFresh0, G_cpFreshA, G_cpFreshB, G_cpSrc, G_alT, G_inS, G_inZ, G_luF, G_clF, G_dpF, G_dpO, G_ceS, G_tdTop, G_tdZero, G_tdF, G_tdCur, G_inRv, G_inRZ, G_dpRv, G_dpRZ, G_r1S, G_r1Rv, G_r1SZ, G_r1RZ, G_r2S, G_r2Rv, G_r2SZ, G_r2RZ, G_cmSZ, G_cmRZ, G_slF, G_slS, G_capF, G_capS, G_szR, G_nsL, G_osL, G_slL, G_zAll, G_z1, G_z2, G_z3, G_zDone, G_alCap, G_alCapB, G_alCapS, G_alStor, G_alStor0, G_gOs, G_gNs, G_pbNs, G_grCap, G_gCap, G_cAll, G_cHi, G_cGf, G_c1, G_cGe, G_c2, G_cGv, G_c3, G_cpNsl, G_cpCap, G_tdInit, G_tdZeroC, G_tdCurC, G_tdStor0, G_cmCap, G_cmCap2]
 
 theorem G_cur_at (g : Store) (c : Cpu) :
     OblAt g c globCl 0 = (1 ≤ c.pc → g "current" c.id = c.id + 1) := rfl
@@ -1512,88 +1542,90 @@ theorem G_capF_at (g : Store) (c : Cpu) :
     OblAt g c globCl 35 = (((184 ≤ c.pc ∧ c.pc ≤ 192) ∨ (196 ≤ c.pc ∧ c.pc ≤ 226) ∨ (237 ≤ c.pc ∧ c.pc ≤ 238) ∨ (264 ≤ c.pc ∧ c.pc ≤ 270) ∨ (292 ≤ c.pc ∧ c.pc ≤ 298) ∨ (330 ≤ c.pc ∧ c.pc ≤ 335) ∨ (338 ≤ c.pc ∧ c.pc ≤ 368) ∨ (379 ≤ c.pc ∧ c.pc ≤ 381) ∨ (385 ≤ c.pc ∧ c.pc ≤ 392) ∨ (422 ≤ c.pc ∧ c.pc ≤ 428) ∨ (450 ≤ c.pc ∧ c.pc ≤ 457) ∨ (479 ≤ c.pc ∧ c.pc ≤ 486) ∨ (490 ≤ c.pc ∧ c.pc ≤ 520) ∨ (531 ≤ c.pc ∧ c.pc ≤ 532) ∨ (553 ≤ c.pc ∧ c.pc ≤ 560) ∨ (564 ≤ c.pc ∧ c.pc ≤ 594) ∨ (605 ≤ c.pc ∧ c.pc ≤ 606) ∨ (673 ≤ c.pc ∧ c.pc ≤ 687) ∨ (711 ≤ c.pc ∧ c.pc ≤ 728) ∨ (764 ≤ c.pc ∧ c.pc ≤ 770) ∨ (798 ≤ c.pc ∧ c.pc ≤ 806) ∨ (810 ≤ c.pc ∧ c.pc ≤ 840) ∨ (851 ≤ c.pc ∧ c.pc ≤ 852) ∨ (878 ≤ c.pc ∧ c.pc ≤ 884) ∨ (901 ≤ c.pc ∧ c.pc ≤ 908) ∨ (967 ≤ c.pc ∧ c.pc ≤ 974) ∨ (978 ≤ c.pc ∧ c.pc ≤ 1008) ∨ (1019 ≤ c.pc ∧ c.pc ≤ 1020) ∨ (1039 ≤ c.pc ∧ c.pc ≤ 1046) ∨ (1050 ≤ c.pc ∧ c.pc ≤ 1080) ∨ (1091 ≤ c.pc ∧ c.pc ≤ 1092)) → g "cap" (c.l "fdt") = c.l "n") := rfl
 theorem G_capS_at (g : Store) (c : Cpu) :
     OblAt g c globCl 36 = (((53 ≤ c.pc ∧ c.pc ≤ 116) ∨ (119 ≤ c.pc ∧ c.pc ≤ 131)) → g "cap" (c.l "src") = c.l "n") := rfl
+theorem G_szR_at (g : Store) (c : Cpu) :
+    OblAt g c globCl 37 = (c.pc = 1247 → g "cap" (c.l "fdt") = c.l "r") := rfl
 theorem G_nsL_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 37 = (sownN c → c.l "ns" ≠ 0 → g "slive" (c.l "ns") = 1 ∧ c.l "ns" ≤ NS) := rfl
+    OblAt g c globCl 38 = (sownN c → c.l "ns" ≠ 0 → g "slive" (c.l "ns") = 1 ∧ c.l "ns" ≤ NS) := rfl
 theorem G_osL_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 38 = (sownO c → c.l "os" ≠ 0 ∧ g "slive" (c.l "os") = 1) := rfl
+    OblAt g c globCl 39 = (sownO c → c.l "os" ≠ 0 ∧ g "slive" (c.l "os") = 1) := rfl
 theorem G_slL_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 39 = (sownS c → c.l "sl" ≠ 0 ∧ g "slive" (c.l "sl") = 1) := rfl
+    OblAt g c globCl 40 = (sownS c → c.l "sl" ≠ 0 ∧ g "slive" (c.l "sl") = 1) := rfl
 theorem G_zAll_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 40 = (zLoop c → ∀ x, x < c.l "j" → g "pslot" (c.l "ns" * 1024 + x) = 0 ∧ g "pclx" (c.l "ns" * 1024 + x) = 0 ∧ g "prsv" (c.l "ns" * 1024 + x) = 0) := rfl
+    OblAt g c globCl 41 = (zLoop c → ∀ x, x < c.l "j" → g "pslot" (c.l "ns" * 1024 + x) = 0 ∧ g "pclx" (c.l "ns" * 1024 + x) = 0 ∧ g "prsv" (c.l "ns" * 1024 + x) = 0) := rfl
 theorem G_z1_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 41 = (zP1 c → g "pslot" (c.l "ns" * 1024 + c.l "j") = 0) := rfl
+    OblAt g c globCl 42 = (zP1 c → g "pslot" (c.l "ns" * 1024 + c.l "j") = 0) := rfl
 theorem G_z2_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 42 = (zP2 c → g "pclx" (c.l "ns" * 1024 + c.l "j") = 0) := rfl
+    OblAt g c globCl 43 = (zP2 c → g "pclx" (c.l "ns" * 1024 + c.l "j") = 0) := rfl
 theorem G_z3_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 43 = (zP3 c → g "prsv" (c.l "ns" * 1024 + c.l "j") = 0) := rfl
+    OblAt g c globCl 44 = (zP3 c → g "prsv" (c.l "ns" * 1024 + c.l "j") = 0) := rfl
 theorem G_zDone_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 44 = (zFull c → c.l "ns" ≠ 0 → ∀ x, x < 1024 → g "pslot" (c.l "ns" * 1024 + x) = 0 ∧ g "pclx" (c.l "ns" * 1024 + x) = 0 ∧ g "prsv" (c.l "ns" * 1024 + x) = 0) := rfl
+    OblAt g c globCl 45 = (zFull c → c.l "ns" ≠ 0 → ∀ x, x < 1024 → g "pslot" (c.l "ns" * 1024 + x) = 0 ∧ g "pclx" (c.l "ns" * 1024 + x) = 0 ∧ g "prsv" (c.l "ns" * 1024 + x) = 0) := rfl
 theorem G_alCap_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 45 = (((27 ≤ c.pc ∧ c.pc ≤ 28) ∨ (75 ≤ c.pc ∧ c.pc ≤ 76) ∨ (106 ≤ c.pc ∧ c.pc ≤ 107)) → (g "cap" (c.l "nt") = 64 ∨ g "cap" (c.l "nt") = 1024)) := rfl
+    OblAt g c globCl 46 = (((27 ≤ c.pc ∧ c.pc ≤ 28) ∨ (75 ≤ c.pc ∧ c.pc ≤ 76) ∨ (106 ≤ c.pc ∧ c.pc ≤ 107)) → (g "cap" (c.l "nt") = 64 ∨ g "cap" (c.l "nt") = 1024)) := rfl
 theorem G_alCapB_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 46 = ((75 ≤ c.pc ∧ c.pc ≤ 76) → g "cap" (c.l "nt") = 1024) := rfl
+    OblAt g c globCl 47 = ((75 ≤ c.pc ∧ c.pc ≤ 76) → g "cap" (c.l "nt") = 1024) := rfl
 theorem G_alCapS_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 47 = ((106 ≤ c.pc ∧ c.pc ≤ 107) → g "cap" (c.l "nt") = 64) := rfl
+    OblAt g c globCl 48 = ((106 ≤ c.pc ∧ c.pc ≤ 107) → g "cap" (c.l "nt") = 64) := rfl
 theorem G_alStor_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 48 = ((c.pc = 28 ∨ c.pc = 76 ∨ c.pc = 107) → g "stor" (c.l "nt") = c.l "ns") := rfl
+    OblAt g c globCl 49 = ((c.pc = 28 ∨ c.pc = 76 ∨ c.pc = 107) → g "stor" (c.l "nt") = c.l "ns") := rfl
 theorem G_alStor0_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 49 = (((c.pc = 25 ∧ c.l "ok" = 0) ∨ (c.pc = 73 ∧ c.l "ok" = 0) ∨ (c.pc = 104 ∧ c.l "ok" = 0) ∨ (26 ≤ c.pc ∧ c.pc ≤ 27) ∨ (74 ≤ c.pc ∧ c.pc ≤ 75) ∨ (105 ≤ c.pc ∧ c.pc ≤ 106)) → g "stor" (c.l "nt") = 0) := rfl
+    OblAt g c globCl 50 = (((c.pc = 25 ∧ c.l "ok" = 0) ∨ (c.pc = 73 ∧ c.l "ok" = 0) ∨ (c.pc = 104 ∧ c.l "ok" = 0) ∨ (26 ≤ c.pc ∧ c.pc ≤ 27) ∨ (74 ≤ c.pc ∧ c.pc ≤ 75) ∨ (105 ≤ c.pc ∧ c.pc ≤ 106)) → g "stor" (c.l "nt") = 0) := rfl
 theorem G_gOs_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 50 = (((215 ≤ c.pc ∧ c.pc ≤ 225) ∨ (357 ≤ c.pc ∧ c.pc ≤ 367) ∨ (509 ≤ c.pc ∧ c.pc ≤ 519) ∨ (583 ≤ c.pc ∧ c.pc ≤ 593) ∨ (829 ≤ c.pc ∧ c.pc ≤ 839) ∨ (997 ≤ c.pc ∧ c.pc ≤ 1007) ∨ (1069 ≤ c.pc ∧ c.pc ≤ 1079)) → g "stor" (c.l "fdt") = c.l "os" ∧ c.l "os" ≠ 0) := rfl
+    OblAt g c globCl 51 = (((215 ≤ c.pc ∧ c.pc ≤ 225) ∨ (357 ≤ c.pc ∧ c.pc ≤ 367) ∨ (509 ≤ c.pc ∧ c.pc ≤ 519) ∨ (583 ≤ c.pc ∧ c.pc ≤ 593) ∨ (829 ≤ c.pc ∧ c.pc ≤ 839) ∨ (997 ≤ c.pc ∧ c.pc ≤ 1007) ∨ (1069 ≤ c.pc ∧ c.pc ≤ 1079)) → g "stor" (c.l "fdt") = c.l "os" ∧ c.l "os" ≠ 0) := rfl
 theorem G_gNs_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 51 = (((226 ≤ c.pc ∧ c.pc ≤ 229) ∨ (368 ≤ c.pc ∧ c.pc ≤ 371) ∨ (520 ≤ c.pc ∧ c.pc ≤ 523) ∨ (594 ≤ c.pc ∧ c.pc ≤ 597) ∨ (840 ≤ c.pc ∧ c.pc ≤ 843) ∨ (1008 ≤ c.pc ∧ c.pc ≤ 1011) ∨ (1080 ≤ c.pc ∧ c.pc ≤ 1083) ∨ (c.pc = 230 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 372 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 524 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 598 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 844 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 1012 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 1084 ∧ c.l "gr" ≠ 0) ∨ c.pc = 235 ∨ c.pc = 377 ∨ c.pc = 529 ∨ c.pc = 603 ∨ c.pc = 849 ∨ c.pc = 1017 ∨ c.pc = 1089) → g "stor" (c.l "fdt") = c.l "ns") := rfl
+    OblAt g c globCl 52 = (((226 ≤ c.pc ∧ c.pc ≤ 229) ∨ (368 ≤ c.pc ∧ c.pc ≤ 371) ∨ (520 ≤ c.pc ∧ c.pc ≤ 523) ∨ (594 ≤ c.pc ∧ c.pc ≤ 597) ∨ (840 ≤ c.pc ∧ c.pc ≤ 843) ∨ (1008 ≤ c.pc ∧ c.pc ≤ 1011) ∨ (1080 ≤ c.pc ∧ c.pc ≤ 1083) ∨ (c.pc = 230 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 372 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 524 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 598 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 844 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 1012 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 1084 ∧ c.l "gr" ≠ 0) ∨ c.pc = 235 ∨ c.pc = 377 ∨ c.pc = 529 ∨ c.pc = 603 ∨ c.pc = 849 ∨ c.pc = 1017 ∨ c.pc = 1089) → g "stor" (c.l "fdt") = c.l "ns") := rfl
 theorem G_pbNs_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 52 = (pubWin c → g "stor" (c.l "fdt") = c.l "ns") := rfl
+    OblAt g c globCl 53 = (pubWin c → g "stor" (c.l "fdt") = c.l "ns") := rfl
 theorem G_grCap_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 53 = (((227 ≤ c.pc ∧ c.pc ≤ 229) ∨ (369 ≤ c.pc ∧ c.pc ≤ 371) ∨ (521 ≤ c.pc ∧ c.pc ≤ 523) ∨ (595 ≤ c.pc ∧ c.pc ≤ 597) ∨ (841 ≤ c.pc ∧ c.pc ≤ 843) ∨ (1009 ≤ c.pc ∧ c.pc ≤ 1011) ∨ (1081 ≤ c.pc ∧ c.pc ≤ 1083) ∨ (c.pc = 230 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 372 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 524 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 598 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 844 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 1012 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 1084 ∧ c.l "gr" ≠ 0) ∨ (235 ≤ c.pc ∧ c.pc ≤ 236) ∨ (377 ≤ c.pc ∧ c.pc ≤ 378) ∨ (529 ≤ c.pc ∧ c.pc ≤ 530) ∨ (603 ≤ c.pc ∧ c.pc ≤ 604) ∨ (849 ≤ c.pc ∧ c.pc ≤ 850) ∨ (1017 ≤ c.pc ∧ c.pc ≤ 1018) ∨ (1089 ≤ c.pc ∧ c.pc ≤ 1090)) → g "cap" (c.l "fdt") = 1024) := rfl
+    OblAt g c globCl 54 = (((227 ≤ c.pc ∧ c.pc ≤ 229) ∨ (369 ≤ c.pc ∧ c.pc ≤ 371) ∨ (521 ≤ c.pc ∧ c.pc ≤ 523) ∨ (595 ≤ c.pc ∧ c.pc ≤ 597) ∨ (841 ≤ c.pc ∧ c.pc ≤ 843) ∨ (1009 ≤ c.pc ∧ c.pc ≤ 1011) ∨ (1081 ≤ c.pc ∧ c.pc ≤ 1083) ∨ (c.pc = 230 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 372 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 524 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 598 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 844 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 1012 ∧ c.l "gr" ≠ 0) ∨ (c.pc = 1084 ∧ c.l "gr" ≠ 0) ∨ (235 ≤ c.pc ∧ c.pc ≤ 236) ∨ (377 ≤ c.pc ∧ c.pc ≤ 378) ∨ (529 ≤ c.pc ∧ c.pc ≤ 530) ∨ (603 ≤ c.pc ∧ c.pc ≤ 604) ∨ (849 ≤ c.pc ∧ c.pc ≤ 850) ∨ (1017 ≤ c.pc ∧ c.pc ≤ 1018) ∨ (1089 ≤ c.pc ∧ c.pc ≤ 1090)) → g "cap" (c.l "fdt") = 1024) := rfl
 theorem G_gCap_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 54 = (((198 ≤ c.pc ∧ c.pc ≤ 226) ∨ (340 ≤ c.pc ∧ c.pc ≤ 368) ∨ (492 ≤ c.pc ∧ c.pc ≤ 520) ∨ (566 ≤ c.pc ∧ c.pc ≤ 594) ∨ (812 ≤ c.pc ∧ c.pc ≤ 840) ∨ (980 ≤ c.pc ∧ c.pc ≤ 1008) ∨ (1052 ≤ c.pc ∧ c.pc ≤ 1080)) → g "cap" (c.l "fdt") = 64) := rfl
+    OblAt g c globCl 55 = (((198 ≤ c.pc ∧ c.pc ≤ 226) ∨ (340 ≤ c.pc ∧ c.pc ≤ 368) ∨ (492 ≤ c.pc ∧ c.pc ≤ 520) ∨ (566 ≤ c.pc ∧ c.pc ≤ 594) ∨ (812 ≤ c.pc ∧ c.pc ≤ 840) ∨ (980 ≤ c.pc ∧ c.pc ≤ 1008) ∨ (1052 ≤ c.pc ∧ c.pc ≤ 1080)) → g "cap" (c.l "fdt") = 64) := rfl
 theorem G_cAll_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 55 = (((216 ≤ c.pc ∧ c.pc ≤ 225) ∨ (358 ≤ c.pc ∧ c.pc ≤ 367) ∨ (510 ≤ c.pc ∧ c.pc ≤ 519) ∨ (584 ≤ c.pc ∧ c.pc ≤ 593) ∨ (830 ≤ c.pc ∧ c.pc ≤ 839) ∨ (998 ≤ c.pc ∧ c.pc ≤ 1007) ∨ (1070 ≤ c.pc ∧ c.pc ≤ 1079)) → ∀ x, x < c.l "j" → g "pslot" (c.l "ns" * 1024 + x) = g "slot" (c.l "fdt" * 1024 + x) ∧ g "pclx" (c.l "ns" * 1024 + x) = g "cloex" (c.l "fdt" * 1024 + x) ∧ g "prsv" (c.l "ns" * 1024 + x) = g "resv" (c.l "fdt" * 1024 + x)) := rfl
+    OblAt g c globCl 56 = (((216 ≤ c.pc ∧ c.pc ≤ 225) ∨ (358 ≤ c.pc ∧ c.pc ≤ 367) ∨ (510 ≤ c.pc ∧ c.pc ≤ 519) ∨ (584 ≤ c.pc ∧ c.pc ≤ 593) ∨ (830 ≤ c.pc ∧ c.pc ≤ 839) ∨ (998 ≤ c.pc ∧ c.pc ≤ 1007) ∨ (1070 ≤ c.pc ∧ c.pc ≤ 1079)) → ∀ x, x < c.l "j" → g "pslot" (c.l "ns" * 1024 + x) = g "slot" (c.l "fdt" * 1024 + x) ∧ g "pclx" (c.l "ns" * 1024 + x) = g "cloex" (c.l "fdt" * 1024 + x) ∧ g "prsv" (c.l "ns" * 1024 + x) = g "resv" (c.l "fdt" * 1024 + x)) := rfl
 theorem G_cHi_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 56 = (cpyWin c → ∀ x, 64 ≤ x → x < 1024 → g "pslot" (c.l "ns" * 1024 + x) = 0 ∧ g "pclx" (c.l "ns" * 1024 + x) = 0 ∧ g "prsv" (c.l "ns" * 1024 + x) = 0) := rfl
+    OblAt g c globCl 57 = (cpyWin c → ∀ x, 64 ≤ x → x < 1024 → g "pslot" (c.l "ns" * 1024 + x) = 0 ∧ g "pclx" (c.l "ns" * 1024 + x) = 0 ∧ g "prsv" (c.l "ns" * 1024 + x) = 0) := rfl
 theorem G_cGf_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 57 = ((c.pc = 218 ∨ c.pc = 360 ∨ c.pc = 512 ∨ c.pc = 586 ∨ c.pc = 832 ∨ c.pc = 1000 ∨ c.pc = 1072) → g "slot" (c.l "fdt" * 1024 + c.l "j") = c.l "gf") := rfl
+    OblAt g c globCl 58 = ((c.pc = 218 ∨ c.pc = 360 ∨ c.pc = 512 ∨ c.pc = 586 ∨ c.pc = 832 ∨ c.pc = 1000 ∨ c.pc = 1072) → g "slot" (c.l "fdt" * 1024 + c.l "j") = c.l "gf") := rfl
 theorem G_c1_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 58 = (((219 ≤ c.pc ∧ c.pc ≤ 223) ∨ (361 ≤ c.pc ∧ c.pc ≤ 365) ∨ (513 ≤ c.pc ∧ c.pc ≤ 517) ∨ (587 ≤ c.pc ∧ c.pc ≤ 591) ∨ (833 ≤ c.pc ∧ c.pc ≤ 837) ∨ (1001 ≤ c.pc ∧ c.pc ≤ 1005) ∨ (1073 ≤ c.pc ∧ c.pc ≤ 1077)) → g "pslot" (c.l "ns" * 1024 + c.l "j") = g "slot" (c.l "fdt" * 1024 + c.l "j")) := rfl
+    OblAt g c globCl 59 = (((219 ≤ c.pc ∧ c.pc ≤ 223) ∨ (361 ≤ c.pc ∧ c.pc ≤ 365) ∨ (513 ≤ c.pc ∧ c.pc ≤ 517) ∨ (587 ≤ c.pc ∧ c.pc ≤ 591) ∨ (833 ≤ c.pc ∧ c.pc ≤ 837) ∨ (1001 ≤ c.pc ∧ c.pc ≤ 1005) ∨ (1073 ≤ c.pc ∧ c.pc ≤ 1077)) → g "pslot" (c.l "ns" * 1024 + c.l "j") = g "slot" (c.l "fdt" * 1024 + c.l "j")) := rfl
 theorem G_cGe_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 59 = ((c.pc = 220 ∨ c.pc = 362 ∨ c.pc = 514 ∨ c.pc = 588 ∨ c.pc = 834 ∨ c.pc = 1002 ∨ c.pc = 1074) → g "cloex" (c.l "fdt" * 1024 + c.l "j") = c.l "ge") := rfl
+    OblAt g c globCl 60 = ((c.pc = 220 ∨ c.pc = 362 ∨ c.pc = 514 ∨ c.pc = 588 ∨ c.pc = 834 ∨ c.pc = 1002 ∨ c.pc = 1074) → g "cloex" (c.l "fdt" * 1024 + c.l "j") = c.l "ge") := rfl
 theorem G_c2_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 60 = (((221 ≤ c.pc ∧ c.pc ≤ 223) ∨ (363 ≤ c.pc ∧ c.pc ≤ 365) ∨ (515 ≤ c.pc ∧ c.pc ≤ 517) ∨ (589 ≤ c.pc ∧ c.pc ≤ 591) ∨ (835 ≤ c.pc ∧ c.pc ≤ 837) ∨ (1003 ≤ c.pc ∧ c.pc ≤ 1005) ∨ (1075 ≤ c.pc ∧ c.pc ≤ 1077)) → g "pclx" (c.l "ns" * 1024 + c.l "j") = g "cloex" (c.l "fdt" * 1024 + c.l "j")) := rfl
+    OblAt g c globCl 61 = (((221 ≤ c.pc ∧ c.pc ≤ 223) ∨ (363 ≤ c.pc ∧ c.pc ≤ 365) ∨ (515 ≤ c.pc ∧ c.pc ≤ 517) ∨ (589 ≤ c.pc ∧ c.pc ≤ 591) ∨ (835 ≤ c.pc ∧ c.pc ≤ 837) ∨ (1003 ≤ c.pc ∧ c.pc ≤ 1005) ∨ (1075 ≤ c.pc ∧ c.pc ≤ 1077)) → g "pclx" (c.l "ns" * 1024 + c.l "j") = g "cloex" (c.l "fdt" * 1024 + c.l "j")) := rfl
 theorem G_cGv_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 61 = ((c.pc = 222 ∨ c.pc = 364 ∨ c.pc = 516 ∨ c.pc = 590 ∨ c.pc = 836 ∨ c.pc = 1004 ∨ c.pc = 1076) → g "resv" (c.l "fdt" * 1024 + c.l "j") = c.l "gv") := rfl
+    OblAt g c globCl 62 = ((c.pc = 222 ∨ c.pc = 364 ∨ c.pc = 516 ∨ c.pc = 590 ∨ c.pc = 836 ∨ c.pc = 1004 ∨ c.pc = 1076) → g "resv" (c.l "fdt" * 1024 + c.l "j") = c.l "gv") := rfl
 theorem G_c3_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 62 = ((c.pc = 223 ∨ c.pc = 365 ∨ c.pc = 517 ∨ c.pc = 591 ∨ c.pc = 837 ∨ c.pc = 1005 ∨ c.pc = 1077) → g "prsv" (c.l "ns" * 1024 + c.l "j") = g "resv" (c.l "fdt" * 1024 + c.l "j")) := rfl
+    OblAt g c globCl 63 = ((c.pc = 223 ∨ c.pc = 365 ∨ c.pc = 517 ∨ c.pc = 591 ∨ c.pc = 837 ∨ c.pc = 1005 ∨ c.pc = 1077) → g "prsv" (c.l "ns" * 1024 + c.l "j") = g "resv" (c.l "fdt" * 1024 + c.l "j")) := rfl
 theorem G_cpNsl_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 63 = ((120 ≤ c.pc ∧ c.pc ≤ 131) → g "stor" (c.l "nt") = c.l "nsl" ∧ c.l "nsl" ≠ 0) := rfl
+    OblAt g c globCl 64 = ((120 ≤ c.pc ∧ c.pc ≤ 131) → g "stor" (c.l "nt") = c.l "nsl" ∧ c.l "nsl" ≠ 0) := rfl
 theorem G_cpCap_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 64 = (copyLive c → c.l "n" ≤ g "cap" (c.l "nt") ∧ g "stor" (c.l "nt") ≠ 0) := rfl
+    OblAt g c globCl 65 = (copyLive c → c.l "n" ≤ g "cap" (c.l "nt") ∧ g "stor" (c.l "nt") ≠ 0) := rfl
 theorem G_tdInit_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 65 = ((tearing c) ∧ (c.pc ≤ 726) → (g "cap" (c.l "fdt") = 64 ∨ g "cap" (c.l "fdt") = 1024) ∧ g "stor" (c.l "fdt") ≠ 0) := rfl
+    OblAt g c globCl 66 = ((tearing c) ∧ (c.pc ≤ 726) → (g "cap" (c.l "fdt") = 64 ∨ g "cap" (c.l "fdt") = 1024) ∧ g "stor" (c.l "fdt") ≠ 0) := rfl
 theorem G_tdZeroC_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 66 = ((712 ≤ c.pc ∧ c.pc ≤ 728) → ∀ x, x < c.l "i" → g "cloex" (c.l "fdt" * 1024 + x) = 0) := rfl
+    OblAt g c globCl 67 = ((712 ≤ c.pc ∧ c.pc ≤ 728) → ∀ x, x < c.l "i" → g "cloex" (c.l "fdt" * 1024 + x) = 0) := rfl
 theorem G_tdCurC_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 67 = (c.pc = 724 → g "cloex" (c.l "fdt" * 1024 + c.l "i") = 0) := rfl
+    OblAt g c globCl 68 = (c.pc = 724 → g "cloex" (c.l "fdt" * 1024 + c.l "i") = 0) := rfl
 theorem G_tdStor0_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 68 = ((727 ≤ c.pc ∧ c.pc ≤ 728) → g "stor" (c.l "fdt") = 0) := rfl
+    OblAt g c globCl 69 = ((727 ≤ c.pc ∧ c.pc ≤ 728) → g "stor" (c.l "fdt") = 0) := rfl
 theorem G_cmCap_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 69 = ((c.pc = 636 ∨ c.pc = 1212 ∨ c.pc = 1229) → c.l "fd" < g "cap" (c.l "fdt")) := rfl
+    OblAt g c globCl 70 = ((c.pc = 636 ∨ c.pc = 1212 ∨ c.pc = 1229) → c.l "fd" < g "cap" (c.l "fdt")) := rfl
 theorem G_cmCap2_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 70 = ((c.pc = 637 ∨ c.pc = 1213 ∨ c.pc = 1230) → c.l "fd" < g "cap" (c.l "fdt")) := rfl
+    OblAt g c globCl 71 = ((c.pc = 637 ∨ c.pc = 1213 ∨ c.pc = 1230) → c.l "fd" < g "cap" (c.l "fdt")) := rfl
 
 theorem LocOK.all {c : Cpu} (h : LocOK c) (g : Store) : AllCl g c locCl :=
-  ⟨fun hn => hn h.pcMax, ⟨fun hn => hn h.dead, ⟨fun _ => h.bTab, ⟨fun _ => h.bPt, ⟨fun _ => h.bNt, ⟨fun _ => h.bFdt, ⟨fun _ => h.bSrc, ⟨h.me, ⟨h.self, ⟨h.lSrc, ⟨h.lIn, ⟨h.lLu, ⟨h.lCl, ⟨h.lDp, ⟨h.lGc, ⟨h.lSc, ⟨h.lCe, ⟨h.srcTab, ⟨h.fdtSh, ⟨h.fdtIn, ⟨h.fdtLu, ⟨h.fdtCl, ⟨h.fdtDp, ⟨h.fdtGc, ⟨h.fdtSc, ⟨h.fdtCe, ⟨h.tabCp, ⟨h.tabSh, ⟨h.tabIn, ⟨h.tabLu, ⟨h.tabCl, ⟨h.tabDp, ⟨h.tabGc, ⟨h.tabSc, ⟨h.tabCe, ⟨h.tabZ, ⟨h.fdtPt, ⟨h.ptNZ, ⟨h.ptZ, ⟨h.pfZ, ⟨h.ntNZ, ⟨h.iCp1, ⟨h.iCp2, ⟨h.minfdB, ⟨h.iIn1, ⟨h.iIn2, ⟨h.fdLu, ⟨h.fdCl, ⟨h.fdDp, ⟨h.fdGc, ⟨h.fdSc, ⟨h.iCe1, ⟨h.iCe2, ⟨h.iTd1, ⟨h.iTd2, ⟨h.iTd3, ⟨h.rIn, ⟨h.rIn2, ⟨h.fCe0, ⟨h.fCeS, ⟨h.fPf, ⟨h.nfB, ⟨h.nfC, ⟨h.fLu0, ⟨h.bxNZ, ⟨h.lR1, ⟨h.lR2, ⟨h.lCm, ⟨h.lUr, ⟨h.fdtRs, ⟨h.tabRs, ⟨h.minfdR1, ⟨h.minfdR2, ⟨h.iR1a, ⟨h.iR1b, ⟨h.iR2a, ⟨h.iR2b, ⟨h.rR1, ⟨h.rR2, ⟨h.rbNo, ⟨h.raB, ⟨h.fdRa, ⟨h.rbHead, ⟨h.rbEnd, ⟨h.fRs0, ⟨h.opB, ⟨h.hfZ, ⟨h.hfNZ, ⟨h.fHf, ⟨h.rvE, ⟨h.raE, ⟨h.rbE, ⟨h.raErr, ⟨h.rbErr, ⟨h.prErr, ⟨h.pr0, ⟨h.rbB, ⟨h.fdRb, ⟨h.fFa, ⟨h.fFb, ⟨h.faNZ, ⟨h.fbNZ, ⟨h.mkB, ⟨h.kT, ⟨h.kA, ⟨h.kB, ⟨h.kRd, ⟨h.kWr, ⟨h.jB, ⟨h.nV, ⟨h.iLtN, ⟨h.fdLtN, ⟨h.oldLtN, ⟨h.newLtN, ⟨h.zJ, ⟨h.zJ2, ⟨h.zJ3, ⟨h.nsB, ⟨h.nsNZ, ⟨h.nSmall, ⟨h.gJ, ⟨h.gJ2, ⟨h.gJ3, ⟨h.lGr, ⟨h.ntZ0, ⟨h.grZ, ⟨h.grErr, ⟨h.nSm, ⟨h.slNZ, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  ⟨fun hn => hn h.pcMax, ⟨fun hn => hn h.dead, ⟨fun _ => h.bTab, ⟨fun _ => h.bPt, ⟨fun _ => h.bNt, ⟨fun _ => h.bFdt, ⟨fun _ => h.bSrc, ⟨h.me, ⟨h.self, ⟨h.lSrc, ⟨h.lIn, ⟨h.lLu, ⟨h.lCl, ⟨h.lDp, ⟨h.lGc, ⟨h.lSc, ⟨h.lSz, ⟨h.lCe, ⟨h.srcTab, ⟨h.fdtSh, ⟨h.fdtIn, ⟨h.fdtLu, ⟨h.fdtCl, ⟨h.fdtDp, ⟨h.fdtGc, ⟨h.fdtSc, ⟨h.fdtSz, ⟨h.fdtCe, ⟨h.tabCp, ⟨h.tabSh, ⟨h.tabIn, ⟨h.tabLu, ⟨h.tabCl, ⟨h.tabDp, ⟨h.tabGc, ⟨h.tabSc, ⟨h.tabSz, ⟨h.tabCe, ⟨h.tabZ, ⟨h.fdtPt, ⟨h.ptNZ, ⟨h.ptZ, ⟨h.pfZ, ⟨h.ntNZ, ⟨h.iCp1, ⟨h.iCp2, ⟨h.minfdB, ⟨h.iIn1, ⟨h.iIn2, ⟨h.fdLu, ⟨h.fdCl, ⟨h.fdDp, ⟨h.fdGc, ⟨h.fdSc, ⟨h.iCe1, ⟨h.iCe2, ⟨h.iTd1, ⟨h.iTd2, ⟨h.iTd3, ⟨h.rIn, ⟨h.rIn2, ⟨h.fCe0, ⟨h.fCeS, ⟨h.fPf, ⟨h.nfB, ⟨h.nfC, ⟨h.fLu0, ⟨h.bxNZ, ⟨h.lR1, ⟨h.lR2, ⟨h.lCm, ⟨h.lUr, ⟨h.fdtRs, ⟨h.tabRs, ⟨h.minfdR1, ⟨h.minfdR2, ⟨h.iR1a, ⟨h.iR1b, ⟨h.iR2a, ⟨h.iR2b, ⟨h.rR1, ⟨h.rR2, ⟨h.rbNo, ⟨h.raB, ⟨h.fdRa, ⟨h.rbHead, ⟨h.rbEnd, ⟨h.fRs0, ⟨h.opB, ⟨h.hfZ, ⟨h.hfNZ, ⟨h.fHf, ⟨h.rvE, ⟨h.raE, ⟨h.rbE, ⟨h.raErr, ⟨h.rbErr, ⟨h.prErr, ⟨h.pr0, ⟨h.rbB, ⟨h.fdRb, ⟨h.fFa, ⟨h.fFb, ⟨h.faNZ, ⟨h.fbNZ, ⟨h.mkB, ⟨h.kT, ⟨h.kA, ⟨h.kB, ⟨h.kRd, ⟨h.kWr, ⟨h.jB, ⟨h.nV, ⟨h.iLtN, ⟨h.fdLtN, ⟨h.oldLtN, ⟨h.newLtN, ⟨h.zJ, ⟨h.zJ2, ⟨h.zJ3, ⟨h.nsB, ⟨h.nsNZ, ⟨h.nSmall, ⟨h.gJ, ⟨h.gJ2, ⟨h.gJ3, ⟨h.lGr, ⟨h.ntZ0, ⟨h.grZ, ⟨h.grErr, ⟨h.nSm, ⟨h.slNZ, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 theorem LocOK.of_all {c : Cpu} {g : Store} (h : AllCl g c locCl) : LocOK c := by
-  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, a55, a56, a57, a58, a59, a60, a61, a62, a63, a64, a65, a66, a67, a68, a69, a70, a71, a72, a73, a74, a75, a76, a77, a78, a79, a80, a81, a82, a83, a84, a85, a86, a87, a88, a89, a90, a91, a92, a93, a94, a95, a96, a97, a98, a99, a100, a101, a102, a103, a104, a105, a106, a107, a108, a109, a110, a111, a112, a113, a114, a115, a116, a117, a118, a119, a120, a121, a122, a123, a124, a125, a126, a127, a128, _⟩ := h
-  exact ⟨Classical.not_not.1 a0, Classical.not_not.1 a1, a2 trivial, a3 trivial, a4 trivial, a5 trivial, a6 trivial, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, a55, a56, a57, a58, a59, a60, a61, a62, a63, a64, a65, a66, a67, a68, a69, a70, a71, a72, a73, a74, a75, a76, a77, a78, a79, a80, a81, a82, a83, a84, a85, a86, a87, a88, a89, a90, a91, a92, a93, a94, a95, a96, a97, a98, a99, a100, a101, a102, a103, a104, a105, a106, a107, a108, a109, a110, a111, a112, a113, a114, a115, a116, a117, a118, a119, a120, a121, a122, a123, a124, a125, a126, a127, a128⟩
+  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, a55, a56, a57, a58, a59, a60, a61, a62, a63, a64, a65, a66, a67, a68, a69, a70, a71, a72, a73, a74, a75, a76, a77, a78, a79, a80, a81, a82, a83, a84, a85, a86, a87, a88, a89, a90, a91, a92, a93, a94, a95, a96, a97, a98, a99, a100, a101, a102, a103, a104, a105, a106, a107, a108, a109, a110, a111, a112, a113, a114, a115, a116, a117, a118, a119, a120, a121, a122, a123, a124, a125, a126, a127, a128, a129, a130, a131, _⟩ := h
+  exact ⟨Classical.not_not.1 a0, Classical.not_not.1 a1, a2 trivial, a3 trivial, a4 trivial, a5 trivial, a6 trivial, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, a55, a56, a57, a58, a59, a60, a61, a62, a63, a64, a65, a66, a67, a68, a69, a70, a71, a72, a73, a74, a75, a76, a77, a78, a79, a80, a81, a82, a83, a84, a85, a86, a87, a88, a89, a90, a91, a92, a93, a94, a95, a96, a97, a98, a99, a100, a101, a102, a103, a104, a105, a106, a107, a108, a109, a110, a111, a112, a113, a114, a115, a116, a117, a118, a119, a120, a121, a122, a123, a124, a125, a126, a127, a128, a129, a130, a131⟩
 
 theorem GlobOK.all {g : Store} {c : Cpu} (h : GlobOK g c) : AllCl g c globCl :=
-  ⟨h.cur, ⟨h.holds, ⟨h.cpRefs, ⟨h.cpFresh0, ⟨h.cpFreshA, ⟨h.cpFreshB, ⟨h.cpSrc, ⟨h.alT, ⟨h.inS, ⟨h.inZ, ⟨h.luF, ⟨h.clF, ⟨h.dpF, ⟨h.dpO, ⟨h.ceS, ⟨h.tdTop, ⟨h.tdZero, ⟨h.tdF, ⟨h.tdCur, ⟨h.inRv, ⟨h.inRZ, ⟨h.dpRv, ⟨h.dpRZ, ⟨h.r1S, ⟨h.r1Rv, ⟨h.r1SZ, ⟨h.r1RZ, ⟨h.r2S, ⟨h.r2Rv, ⟨h.r2SZ, ⟨h.r2RZ, ⟨h.cmSZ, ⟨h.cmRZ, ⟨h.slF, ⟨h.slS, ⟨h.capF, ⟨h.capS, ⟨h.nsL, ⟨h.osL, ⟨h.slL, ⟨h.zAll, ⟨h.z1, ⟨h.z2, ⟨h.z3, ⟨h.zDone, ⟨h.alCap, ⟨h.alCapB, ⟨h.alCapS, ⟨h.alStor, ⟨h.alStor0, ⟨h.gOs, ⟨h.gNs, ⟨h.pbNs, ⟨h.grCap, ⟨h.gCap, ⟨h.cAll, ⟨h.cHi, ⟨h.cGf, ⟨h.c1, ⟨h.cGe, ⟨h.c2, ⟨h.cGv, ⟨h.c3, ⟨h.cpNsl, ⟨h.cpCap, ⟨fun ha => h.tdInit ha.1 ha.2, ⟨h.tdZeroC, ⟨h.tdCurC, ⟨h.tdStor0, ⟨h.cmCap, ⟨h.cmCap2, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  ⟨h.cur, ⟨h.holds, ⟨h.cpRefs, ⟨h.cpFresh0, ⟨h.cpFreshA, ⟨h.cpFreshB, ⟨h.cpSrc, ⟨h.alT, ⟨h.inS, ⟨h.inZ, ⟨h.luF, ⟨h.clF, ⟨h.dpF, ⟨h.dpO, ⟨h.ceS, ⟨h.tdTop, ⟨h.tdZero, ⟨h.tdF, ⟨h.tdCur, ⟨h.inRv, ⟨h.inRZ, ⟨h.dpRv, ⟨h.dpRZ, ⟨h.r1S, ⟨h.r1Rv, ⟨h.r1SZ, ⟨h.r1RZ, ⟨h.r2S, ⟨h.r2Rv, ⟨h.r2SZ, ⟨h.r2RZ, ⟨h.cmSZ, ⟨h.cmRZ, ⟨h.slF, ⟨h.slS, ⟨h.capF, ⟨h.capS, ⟨h.szR, ⟨h.nsL, ⟨h.osL, ⟨h.slL, ⟨h.zAll, ⟨h.z1, ⟨h.z2, ⟨h.z3, ⟨h.zDone, ⟨h.alCap, ⟨h.alCapB, ⟨h.alCapS, ⟨h.alStor, ⟨h.alStor0, ⟨h.gOs, ⟨h.gNs, ⟨h.pbNs, ⟨h.grCap, ⟨h.gCap, ⟨h.cAll, ⟨h.cHi, ⟨h.cGf, ⟨h.c1, ⟨h.cGe, ⟨h.c2, ⟨h.cGv, ⟨h.c3, ⟨h.cpNsl, ⟨h.cpCap, ⟨fun ha => h.tdInit ha.1 ha.2, ⟨h.tdZeroC, ⟨h.tdCurC, ⟨h.tdStor0, ⟨h.cmCap, ⟨h.cmCap2, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 theorem GlobOK.of_all {g : Store} {c : Cpu} (h : AllCl g c globCl) : GlobOK g c := by
-  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, a55, a56, a57, a58, a59, a60, a61, a62, a63, a64, a65, a66, a67, a68, a69, a70, _⟩ := h
-  exact ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, a55, a56, a57, a58, a59, a60, a61, a62, a63, a64, fun ha hb => a65 ⟨ha, hb⟩, a66, a67, a68, a69, a70⟩
+  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, a55, a56, a57, a58, a59, a60, a61, a62, a63, a64, a65, a66, a67, a68, a69, a70, a71, _⟩ := h
+  exact ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, a55, a56, a57, a58, a59, a60, a61, a62, a63, a64, a65, fun ha hb => a66 ⟨ha, hb⟩, a67, a68, a69, a70, a71⟩
 
 /-- The clauses of `LocOK` a step cannot change are carried; the
 ones excepted are what is left to prove. The check comes first, so
@@ -1938,7 +1970,7 @@ def okAt (p : Nat) : Bool :=
   | none => false
 
 /-- **The neutral instructions.** A CPU at a pc that passes the
-check keeps the invariant: 361 of the 1235 pcs, each by `decide` in
+check keeps the invariant: 367 of the 1251 pcs, each by `decide` in
 its window. -/
 theorem neutral_pc {s : Sys n} {k : Fin n} {v : Nat} (h : Inv s) {p : Nat} (hp : (s.cpu k).pc = p)
     (hx : okAt p = true) : Inv (step progA s k v) := by
@@ -1964,8 +1996,8 @@ macro "heldT_open" : tactic =>
 macro "heldR_open" : tactic =>
   `(tactic| simp only [heldR_0_at, heldR_1_at, heldR_2_at, heldR_3_at, heldR_4_at, heldR_5_at])
 macro "loc_open" : tactic =>
-  `(tactic| simp only [L_pcMax_at, L_dead_at, L_bTab_at, L_bPt_at, L_bNt_at, L_bFdt_at, L_bSrc_at, L_me_at, L_self_at, L_lSrc_at, L_lIn_at, L_lLu_at, L_lCl_at, L_lDp_at, L_lGc_at, L_lSc_at, L_lCe_at, L_srcTab_at, L_fdtSh_at, L_fdtIn_at, L_fdtLu_at, L_fdtCl_at, L_fdtDp_at, L_fdtGc_at, L_fdtSc_at, L_fdtCe_at, L_tabCp_at, L_tabSh_at, L_tabIn_at, L_tabLu_at, L_tabCl_at, L_tabDp_at, L_tabGc_at, L_tabSc_at, L_tabCe_at, L_tabZ_at, L_fdtPt_at, L_ptNZ_at, L_ptZ_at, L_pfZ_at, L_ntNZ_at, L_iCp1_at, L_iCp2_at, L_minfdB_at, L_iIn1_at, L_iIn2_at, L_fdLu_at, L_fdCl_at, L_fdDp_at, L_fdGc_at, L_fdSc_at, L_iCe1_at, L_iCe2_at, L_iTd1_at, L_iTd2_at, L_iTd3_at, L_rIn_at, L_rIn2_at, L_fCe0_at, L_fCeS_at, L_fPf_at, L_nfB_at, L_nfC_at, L_fLu0_at, L_bxNZ_at, L_lR1_at, L_lR2_at, L_lCm_at, L_lUr_at, L_fdtRs_at, L_tabRs_at, L_minfdR1_at, L_minfdR2_at, L_iR1a_at, L_iR1b_at, L_iR2a_at, L_iR2b_at, L_rR1_at, L_rR2_at, L_rbNo_at, L_raB_at, L_fdRa_at, L_rbHead_at, L_rbEnd_at, L_fRs0_at, L_opB_at, L_hfZ_at, L_hfNZ_at, L_fHf_at, L_rvE_at, L_raE_at, L_rbE_at, L_raErr_at, L_rbErr_at, L_prErr_at, L_pr0_at, L_rbB_at, L_fdRb_at, L_fFa_at, L_fFb_at, L_faNZ_at, L_fbNZ_at, L_mkB_at, L_kT_at, L_kA_at, L_kB_at, L_kRd_at, L_kWr_at, L_jB_at, L_nV_at, L_iLtN_at, L_fdLtN_at, L_oldLtN_at, L_newLtN_at, L_zJ_at, L_zJ2_at, L_zJ3_at, L_nsB_at, L_nsNZ_at, L_nSmall_at, L_gJ_at, L_gJ2_at, L_gJ3_at, L_lGr_at, L_ntZ0_at, L_grZ_at, L_grErr_at, L_nSm_at, L_slNZ_at])
+  `(tactic| simp only [L_pcMax_at, L_dead_at, L_bTab_at, L_bPt_at, L_bNt_at, L_bFdt_at, L_bSrc_at, L_me_at, L_self_at, L_lSrc_at, L_lIn_at, L_lLu_at, L_lCl_at, L_lDp_at, L_lGc_at, L_lSc_at, L_lSz_at, L_lCe_at, L_srcTab_at, L_fdtSh_at, L_fdtIn_at, L_fdtLu_at, L_fdtCl_at, L_fdtDp_at, L_fdtGc_at, L_fdtSc_at, L_fdtSz_at, L_fdtCe_at, L_tabCp_at, L_tabSh_at, L_tabIn_at, L_tabLu_at, L_tabCl_at, L_tabDp_at, L_tabGc_at, L_tabSc_at, L_tabSz_at, L_tabCe_at, L_tabZ_at, L_fdtPt_at, L_ptNZ_at, L_ptZ_at, L_pfZ_at, L_ntNZ_at, L_iCp1_at, L_iCp2_at, L_minfdB_at, L_iIn1_at, L_iIn2_at, L_fdLu_at, L_fdCl_at, L_fdDp_at, L_fdGc_at, L_fdSc_at, L_iCe1_at, L_iCe2_at, L_iTd1_at, L_iTd2_at, L_iTd3_at, L_rIn_at, L_rIn2_at, L_fCe0_at, L_fCeS_at, L_fPf_at, L_nfB_at, L_nfC_at, L_fLu0_at, L_bxNZ_at, L_lR1_at, L_lR2_at, L_lCm_at, L_lUr_at, L_fdtRs_at, L_tabRs_at, L_minfdR1_at, L_minfdR2_at, L_iR1a_at, L_iR1b_at, L_iR2a_at, L_iR2b_at, L_rR1_at, L_rR2_at, L_rbNo_at, L_raB_at, L_fdRa_at, L_rbHead_at, L_rbEnd_at, L_fRs0_at, L_opB_at, L_hfZ_at, L_hfNZ_at, L_fHf_at, L_rvE_at, L_raE_at, L_rbE_at, L_raErr_at, L_rbErr_at, L_prErr_at, L_pr0_at, L_rbB_at, L_fdRb_at, L_fFa_at, L_fFb_at, L_faNZ_at, L_fbNZ_at, L_mkB_at, L_kT_at, L_kA_at, L_kB_at, L_kRd_at, L_kWr_at, L_jB_at, L_nV_at, L_iLtN_at, L_fdLtN_at, L_oldLtN_at, L_newLtN_at, L_zJ_at, L_zJ2_at, L_zJ3_at, L_nsB_at, L_nsNZ_at, L_nSmall_at, L_gJ_at, L_gJ2_at, L_gJ3_at, L_lGr_at, L_ntZ0_at, L_grZ_at, L_grErr_at, L_nSm_at, L_slNZ_at])
 macro "glob_open" : tactic =>
-  `(tactic| simp only [G_cur_at, G_holds_at, G_cpRefs_at, G_cpFresh0_at, G_cpFreshA_at, G_cpFreshB_at, G_cpSrc_at, G_alT_at, G_inS_at, G_inZ_at, G_luF_at, G_clF_at, G_dpF_at, G_dpO_at, G_ceS_at, G_tdTop_at, G_tdZero_at, G_tdF_at, G_tdCur_at, G_inRv_at, G_inRZ_at, G_dpRv_at, G_dpRZ_at, G_r1S_at, G_r1Rv_at, G_r1SZ_at, G_r1RZ_at, G_r2S_at, G_r2Rv_at, G_r2SZ_at, G_r2RZ_at, G_cmSZ_at, G_cmRZ_at, G_slF_at, G_slS_at, G_capF_at, G_capS_at, G_nsL_at, G_osL_at, G_slL_at, G_zAll_at, G_z1_at, G_z2_at, G_z3_at, G_zDone_at, G_alCap_at, G_alCapB_at, G_alCapS_at, G_alStor_at, G_alStor0_at, G_gOs_at, G_gNs_at, G_pbNs_at, G_grCap_at, G_gCap_at, G_cAll_at, G_cHi_at, G_cGf_at, G_c1_at, G_cGe_at, G_c2_at, G_cGv_at, G_c3_at, G_cpNsl_at, G_cpCap_at, G_tdInit_at, G_tdZeroC_at, G_tdCurC_at, G_tdStor0_at, G_cmCap_at, G_cmCap2_at])
+  `(tactic| simp only [G_cur_at, G_holds_at, G_cpRefs_at, G_cpFresh0_at, G_cpFreshA_at, G_cpFreshB_at, G_cpSrc_at, G_alT_at, G_inS_at, G_inZ_at, G_luF_at, G_clF_at, G_dpF_at, G_dpO_at, G_ceS_at, G_tdTop_at, G_tdZero_at, G_tdF_at, G_tdCur_at, G_inRv_at, G_inRZ_at, G_dpRv_at, G_dpRZ_at, G_r1S_at, G_r1Rv_at, G_r1SZ_at, G_r1RZ_at, G_r2S_at, G_r2Rv_at, G_r2SZ_at, G_r2RZ_at, G_cmSZ_at, G_cmRZ_at, G_slF_at, G_slS_at, G_capF_at, G_capS_at, G_szR_at, G_nsL_at, G_osL_at, G_slL_at, G_zAll_at, G_z1_at, G_z2_at, G_z3_at, G_zDone_at, G_alCap_at, G_alCapB_at, G_alCapS_at, G_alStor_at, G_alStor0_at, G_gOs_at, G_gNs_at, G_pbNs_at, G_grCap_at, G_gCap_at, G_cAll_at, G_cHi_at, G_cGf_at, G_c1_at, G_cGe_at, G_c2_at, G_cGv_at, G_c3_at, G_cpNsl_at, G_cpCap_at, G_tdInit_at, G_tdZeroC_at, G_tdCurC_at, G_tdStor0_at, G_cmCap_at, G_cmCap2_at])
 
 end Files.Fdg

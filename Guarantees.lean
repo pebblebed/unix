@@ -196,6 +196,18 @@ theorem fd_reserved_alone {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (a 
         (∀ k, heldR (rmap.abs (s.cpu k)) = heldR (l.cpu k)) ∧ l.g "resv" a = 1 :=
   Files.Fdg.reserved_alone h a hne hc
 
+open Model Files.Fdg in
+/-- fdg_thm.lean, `size_read`: fd_size, which select cuts its
+descriptors to, answers the size the table has at its release
+(FD_SMALL or FD_MAX, a table with a storage), its caller holding the
+table's lock: a growth on another CPU is wholly before or after. -/
+theorem fd_size_read {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (c : Fin n)
+    (hp : (rmap.abs (s.cpu c)).pc = 1247) :
+    (s.cpu c).l "r" = s.g "cap" ((s.cpu c).l "fdt") ∧
+      ((s.cpu c).l "r" = 64 ∨ (s.cpu c).l "r" = 1024) ∧ s.g "stor" ((s.cpu c).l "fdt") ≠ 0 ∧
+      s.g "owner" ((s.cpu c).l "fdt") = (s.cpu c).id + 1 :=
+  Files.Fdg.size_read h c hp
+
 open Model Files.CallsFdgC in
 /-- calls_fdg_inv.lean, `call_live`: the file a descriptor call holds,
 from its test that found one to its put, has a count of at least one:

@@ -49,8 +49,10 @@ bodies):
                        wait), and another thread's change to a
                        pollfd during the wait is seen at the next
                        scan (Linux's never)
-    select        23   n bits a set, n cut to the table's size,
-                       FD_MAX = 1024, Linux's FD_SETSIZE: a bit
+    select        23   n bits a set, n cut to the table's size
+                       as fd_size reads it once a call (64, or
+                       1024 = FD_MAX, Linux's FD_SETSIZE, once a
+                       descriptor from 64 up has been open): a bit
                        from there up is neither read nor written,
                        and the sets are read and written in whole
                        words of the bits below it; negative
@@ -58,15 +60,15 @@ bodies):
                        to read (data, a hang-up or an error), to
                        write (room, or an error), never exceptional;
                        one named and not open is EBADF (Linux
-                       cuts n to the size its table has grown to:
-                       64 at first, then 128, 256, 512 or 1024
-                       once a descriptor that high has been open,
-                       a forked child's cut back to what it
-                       holds; a bit from that size up for a
-                       descriptor not open is ignored there and
-                       left set, and is EBADF here, where the
-                       table has one size: measured 2026-11-15,
-                       PLAN.md, c21); the sets
+                       cuts n the same way to the size its table
+                       has grown to: 64 at first, then 128, 256,
+                       512 or 1024 once a descriptor that high has
+                       been open, a forked child's cut back to
+                       what it holds; so a bit from 128 up for a
+                       descriptor not open, in a table grown here
+                       and not there that far, is EBADF here and
+                       ignored there: measured 2026-11-15,
+                       PLAN.md, c21; c26c); the sets
                        rewritten to the ready ones and their count
                        returned, 0 with empty sets at the timeout;
                        the timeval rewritten to the time left, as

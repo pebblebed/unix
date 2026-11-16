@@ -218,7 +218,7 @@ def keepsEntries (ins : Instr) : Bool :=
   | some r => r.name != "slot" && r.name != "cloex" && r.name != "resv"
 
 theorem grow_text :
-    (List.range 1235).all (fun p => !growPc p || (match progAL[p]? with
+    (List.range 1251).all (fun p => !growPc p || (match progAL[p]? with
       | some ins => keepsEntries ins
       | none => true)) = true := by decide +kernel
 
@@ -235,7 +235,7 @@ theorem growth_keeps (s : Sys n) (k : Fin n) (v : Nat) (hg : growPc (s.cpu k).pc
   | none => simp only [step, hi]
   | some ins =>
     refine step_g_frame progA s k v hi (fun r hr hc => ?_)
-    have hlt : (s.cpu k).pc < 1235 := by
+    have hlt : (s.cpu k).pc < 1251 := by
       simp only [growPc, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hg; omega
     have ht := List.all_eq_true.1 grow_text _ (List.mem_range.2 hlt)
     rw [progA_eq] at hi

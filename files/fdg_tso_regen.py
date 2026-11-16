@@ -131,7 +131,7 @@ for p, ins in enumerate(PROG):
     assert not re.search(r'Ref\.at "(pslot|pclx|prsv|stor|cap|refs)"', ins), ins
 
 # ---- the windows ----
-HS = ['hCp', 'hIn', 'hLu', 'hCl', 'hDp', 'hGc', 'hSc', 'hCe', 'hR1', 'hR2', 'hCm', 'hUr']
+HS = ['hCp', 'hIn', 'hLu', 'hCl', 'hDp', 'hGc', 'hSc', 'hCe', 'hR1', 'hR2', 'hCm', 'hUr', 'hSz']
 inL = [(h,) + r for h in HS for r in role_ranges(h)]
 td = [p for p, i in enumerate(PROG) if i.startswith('.xchg "_" (Ref.at "tlive" (.var "fdt"))')]
 assert len(td) == 1
@@ -176,7 +176,7 @@ assert not closed(S(hN), 'ns', set(brs) | set(pubs))
 assert not closed(S(hO), 'os')
 
 # ---- every site is covered by the clauses the proof cites ----
-LFD = ['lIn', 'lLu', 'lCl', 'lDp', 'lGc', 'lSc', 'lCe', 'lR1', 'lR2', 'lCm', 'lUr', 'lGr']
+LFD = ['lIn', 'lLu', 'lCl', 'lDp', 'lGc', 'lSc', 'lCe', 'lR1', 'lR2', 'lCm', 'lUr', 'lGr', 'lSz']
 USED = LFD + ['lSrc', 'slF', 'slS', 'slNZ', 'iLtN', 'nV', 'iTd2', 'fdLtN', 'fdRa', 'raB',
               'fdRb', 'rbB', 'newLtN', 'oldLtN', 'cpNsl', 'ntNZ', 'nsNZ', 'gJ2', 'gOs',
               'fdtPt']

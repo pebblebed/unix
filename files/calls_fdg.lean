@@ -559,7 +559,8 @@ def test (acq rel : Stmt) : Stmt :=
     Fdg.roundHead true acq rel,
     .choose "op" (.lit 16),
     .ite (.eq (.var "op") (.lit 13)) (armA acq rel)
-      (.ite (.eq (.var "op") (.lit 14)) (armB acq rel) .skip)]))
+      (.ite (.eq (.var "op") (.lit 14)) (armB acq rel)
+        (.ite (.eq (.var "op") (.lit 15)) (Fdg.sizeOp acq rel) .skip))]))
 
 /-- The joined program, over the lock's specification (as fd.lean's
 `progA`, which the simulation is onto). -/
@@ -690,7 +691,8 @@ def phiTail : List Nat :=
    1172, 1173, 1174, 1175, 1176, 1177, 1178, 1179, 1180, 1181, 1182, 1183, 1184, 1185, 1186, 1187,
    1188, 1189, 1190, 1191, 1192, 1193, 1194, 1195, 1196, 1197, 1198, 1199, 1200, 1201, 1202, 1203,
    1204, 1205, 1206, 1207, 1208, 1209, 1210, 1211, 1212, 1213, 1214, 1215, 1216, 1217, 1218, 1219,
-   1220, 1221, 1222, 1223, 1224, 1225, 1226, 1227, 1228, 1229, 1230, 1231, 1232, 1233, 1234]
+   1220, 1221, 1222, 1223, 1224, 1225, 1226, 1227, 1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235,
+   1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244, 1245, 1246, 1247, 1248, 1249, 1250]
 
 /-- sys_dup2's arm: the test's two choices and its test for a table at
 3; in the call, everything at 3 but the calls on the table: the

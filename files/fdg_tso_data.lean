@@ -34,7 +34,7 @@ def inL (p : Nat) : Bool :=
           (965 ≤ p ∧ p ≤ 974) ∨ (977 ≤ p ∧ p ≤ 1013) ∨ (1017 ≤ p ∧ p ≤ 1020) ∨ (1037 ≤ p ∧ p ≤ 1046) ∨
           (1049 ≤ p ∧ p ≤ 1085) ∨ (1089 ≤ p ∧ p ≤ 1092) ∨ (1114 ≤ p ∧ p ≤ 1116) ∨
           (1163 ≤ p ∧ p ≤ 1165) ∨ (1176 ≤ p ∧ p ≤ 1178) ∨ (1210 ≤ p ∧ p ≤ 1214) ∨
-          (1227 ≤ p ∧ p ≤ 1231))
+          (1227 ≤ p ∧ p ≤ 1231) ∨ (1246 ≤ p ∧ p ≤ 1247))
 /-- The last put's teardown, from its first load to the table's free. -/
 def inF (p : Nat) : Bool :=
   decide ((709 ≤ p ∧ p ≤ 728))
@@ -132,7 +132,7 @@ def tFdt (p : Nat) : Bool :=
           (762 ≤ p ∧ p ≤ 763) ∨ (796 ≤ p ∧ p ≤ 797) ∨ p = 828 ∨ (839 ≤ p ∧ p ≤ 840) ∨ p = 849 ∨
           (876 ≤ p ∧ p ≤ 877) ∨ (899 ≤ p ∧ p ≤ 900) ∨ (965 ≤ p ∧ p ≤ 966) ∨ p = 996 ∨
           (1007 ≤ p ∧ p ≤ 1008) ∨ p = 1017 ∨ (1037 ≤ p ∧ p ≤ 1038) ∨ p = 1068 ∨ (1079 ≤ p ∧ p ≤ 1080) ∨
-          p = 1089 ∨ p = 1114 ∨ p = 1163 ∨ p = 1176 ∨ p = 1210 ∨ p = 1227)
+          p = 1089 ∨ p = 1114 ∨ p = 1163 ∨ p = 1176 ∨ p = 1210 ∨ p = 1227 ∨ p = 1246)
 /-- `src`'s storage or size. -/
 def tSrc (p : Nat) : Bool :=
   decide ((51 ≤ p ∧ p ≤ 52))
@@ -176,6 +176,8 @@ def r_lUr (p : Nat) : Bool :=
 def r_lGr (p : Nat) : Bool :=
   decide (((198 ≤ p ∧ p ≤ 236) ∨ (340 ≤ p ∧ p ≤ 378) ∨ (492 ≤ p ∧ p ≤ 530) ∨ (566 ≤ p ∧ p ≤ 604) ∨
           (812 ≤ p ∧ p ≤ 850) ∨ (980 ≤ p ∧ p ≤ 1018) ∨ (1052 ≤ p ∧ p ≤ 1090)))
+def r_lSz (p : Nat) : Bool :=
+  decide ((1238 ≤ p ∧ p ≤ 1247))
 def r_lSrc (p : Nat) : Bool :=
   decide ((43 ≤ p ∧ p ≤ 131))
 def r_slF (p : Nat) : Bool :=
@@ -261,7 +263,7 @@ end T
 /-- A CPU inside a section holds the lock. -/
 theorem inL_holds {c : Cpu} (h : T.inL c.pc = true) : holdsL c := by
   simp only [T.inL, decide_eq_true_eq] at h
-  rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
+  rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
   · exact hold_hCp (by unfold hCp; omega)
   · exact hold_hCp (by unfold hCp; omega)
   · exact hold_hIn (by unfold hIn; omega)
@@ -301,6 +303,7 @@ theorem inL_holds {c : Cpu} (h : T.inL c.pc = true) : holdsL c := by
   · exact hold_hUr (by unfold hUr; omega)
   · exact hold_hCm (by unfold hCm; omega)
   · exact hold_hCm (by unfold hCm; omega)
+  · exact hold_hSz (by unfold hSz; omega)
 
 /-- A storage the footprint has in `ns` is in its CPU's hand. -/
 theorem hN_sownN {c : Cpu} (h : T.hN c.pc = true) : sownN c := by

@@ -169,7 +169,7 @@ set_option warningAsError true
 namespace Files.CallsFdg
 
 -- The runs of the table's program below are unified against its
--- listing, 1235 instructions deep.
+-- listing, 1251 instructions deep.
 set_option maxRecDepth 100000
 open Model
 open Files.Fdg (progP progPL progP_eq LocOK)
@@ -183,7 +183,7 @@ theorem mem_of_contains {l : List Nat} {a : Nat} (h : l.contains a = true) : a �
 
 /-- At a place of `T`, reached only from the assignment `x = y`, the
 two locals are equal. -/
-theorem rec_gen {T : List Nat} {x y : String} (hall : ∀ p, p < 2121 → recG T x y p = true)
+theorem rec_gen {T : List Nat} {x y : String} (hall : ∀ p, p < 2137 → recG T x y p = true)
     (hT0 : T.contains 0 = false) {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
     (hp : (s.cpu i).pc ∈ T) : (s.cpu i).l x = (s.cpu i).l y := by
   induction h with
@@ -406,7 +406,7 @@ theorem rel_set {c a : Sys n} {k : Fin n} (he : m.absS c = m.projS a) {cc ac : C
 
 /-! ## fd.lean's instructions on the runs -/
 
-theorem a2 : progPL[2]? = some (.br .tt 1235) := by decide +kernel
+theorem a2 : progPL[2]? = some (.br .tt 1251) := by decide +kernel
 theorem a3 : progPL[3]? = some (.choose "op" (.lit 13)) := by decide +kernel
 theorem a4 : progPL[4]? = some (.br (.eq (.var "op") (.lit 0)) 39) := by decide +kernel
 theorem a39 : progPL[39]? = some (.br (.eq (.var "op") (.lit 1)) 140) := by decide +kernel
@@ -428,7 +428,8 @@ theorem a732 : progPL[732]? = some (.assign "f" (.var "pf")) := by decide +kerne
 theorem a741 : progPL[741]? = some (.choose "op" (.lit 16)) := by decide +kernel
 theorem a742 : progPL[742]? = some (.br (.eq (.var "op") (.lit 13)) 922) := by decide +kernel
 theorem a922 : progPL[922]? = some (.br (.eq (.var "op") (.lit 14)) 1234) := by decide +kernel
-theorem a1234 : progPL[1234]? = some (.jmp 2) := by decide +kernel
+theorem a1234 : progPL[1234]? = some (.br (.eq (.var "op") (.lit 15)) 1250) := by decide +kernel
+theorem a1250 : progPL[1250]? = some (.jmp 2) := by decide +kernel
 theorem a311 : progPL[311]? = some (.br (.eq (.var "op") (.lit 8)) 405) := by decide +kernel
 theorem a312 : progPL[312]? = some (.br (.ne (.var "tab") (.lit 0)) 404) := by decide +kernel
 theorem a403 : progPL[403]? = some (.jmp 404) := by decide +kernel
@@ -482,9 +483,9 @@ theorem abs_ok {s : Sys n} (h : Reach progPL (init n) s) (k : Fin n) : LocOK (s.
   obtain ⟨sA, ra, -, hc, -⟩ := Fdg.sim (by rw [progP_eq]; exact h)
   rw [hc]; exact (Fdg.inv_reach ra).loc k
 
-theorem abs_lt {p : Nat} {ins : Instr} (h : progPL[p]? = some ins) : p < 1235 := by
+theorem abs_lt {p : Nat} {ins : Instr} (h : progPL[p]? = some ins) : p < 1251 := by
   have := (List.getElem?_eq_some_iff.1 h).1
-  have e : progPL.length = 1235 := by decide +kernel
+  have e : progPL.length = 1251 := by decide +kernel
   omega
 
 theorem a162 : progPL[162]? = some (.br (.ne (.var "tab") (.lit 0)) 246) := by decide +kernel
@@ -573,21 +574,22 @@ theorem lrun_trans {P : List Instr} {g : Store} :
       · simp [hl] at h1
 
 /-- The round's end from its second choice: fd.lean's program chooses
-neither of its last two operations (the value `op` has, below 13:
+none of its last three operations (the value `op` has, below 13:
 its `opB`) and is at the loop's jump. -/
 theorem tail741 {g : Store} {c0 : Cpu} (hp : c0.pc = 741) (hop : c0.l "op" < 13) :
-    lrun progPL g c0 [c0.l "op", 0, 0, 0] = some { pc := 2, id := c0.id, l := c0.l } := by
+    lrun progPL g c0 [c0.l "op", 0, 0, 0, 0] = some { pc := 2, id := c0.id, l := c0.l } := by
   have h16 : c0.l "op" < 16 := by omega
   have h13 : (c0.l "op" = 13) = False := by simp; omega
   have h14 : (c0.l "op" = 14) = False := by simp; omega
-  simp [lrun, hp, a741, a742, a922, a1234, isLoc, execInstr, Expr.eval, Cond.eval, h16, h13, h14,
+  have h15 : (c0.l "op" = 15) = False := by simp; omega
+  simp [lrun, hp, a741, a742, a922, a1234, a1250, isLoc, execInstr, Expr.eval, Cond.eval, h16, h13, h14, h15,
     upd_eq_self]
 
 /-- The same from the round's test for a file to drop, with none: to
 its next round's choice. -/
 theorem tail731 {g : Store} {c0 : Cpu} (hp : c0.pc = 731) (hpf : c0.l "pf" = 0)
     (hop : c0.l "op" < 13) :
-    lrun progPL g c0 [0, c0.l "op", 0, 0, 0, 0] = some { pc := 3, id := c0.id, l := c0.l } := by
+    lrun progPL g c0 [0, c0.l "op", 0, 0, 0, 0, 0] = some { pc := 3, id := c0.id, l := c0.l } := by
   have h1 : lrun progPL g c0 [0] = some { pc := 741, id := c0.id, l := c0.l } := by
     simp [lrun, hp, a731, isLoc, execInstr, Expr.eval, Cond.eval, hpf]
   have h2 := tail741 (g := g) (c0 := { pc := 741, id := c0.id, l := c0.l }) rfl hop
@@ -630,7 +632,7 @@ theorem glue_tab6 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
   have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
   have hpf : (a.cpu k).l "pf" = 0 := hI.pfZ (by omega)
   by_cases ht : (c.cpu k).l "tab" = 0
-  · refine ⟨[0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
+  · refine ⟨[0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0, 0], ?_⟩
     have h1 : lrun progPL a.g (a.cpu k) [0, 0, 0] =
         some { pc := 731, id := (a.cpu k).id, l := (a.cpu k).l } := by
       simp [lrun, hpa, a248, a274, a698, isLoc, execInstr, Expr.eval, Cond.eval, htab, ht, hpt]
@@ -675,7 +677,7 @@ theorem glue_null {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
   have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
   have hpf : (a.cpu k).l "pf" = (c.cpu k).l "f" := by rw [rel_local m he k keep_pf, hF]
   by_cases hf : (c.cpu k).l "f" = 0
-  · refine ⟨[0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
+  · refine ⟨[0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0, 0], ?_⟩
     have h1 : lrun progPL a.g (a.cpu k) [0, 0, 0] =
         some { pc := 731, id := (a.cpu k).id, l := (a.cpu k).l } := by
       simp [lrun, hpa, a273, a274, a698, isLoc, execInstr, Expr.eval, Cond.eval, hpt]
@@ -713,7 +715,7 @@ theorem glue_xo {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
   simp only [Bool.and_eq_true, beq_iff_eq] at hx
   obtain ⟨⟨hins, hφ⟩, hφ1⟩ := hx
   have hpa : (a.cpu k).pc = 741 := by rw [rel_pc m he k]; exact hφ
-  refine ⟨[(a.cpu k).l "op", 0, 0, 0], ?_⟩
+  refine ⟨[(a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
   rw [stepsK_lrun' a k (tail741 hpa (hI.opB (by omega))), step_plain hins rfl]
   refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
   · simp only [RMap.abs, RMap.proj, execInstr]; exact hφ1
@@ -756,7 +758,7 @@ theorem glue_tab7 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
   have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
   have hpf : (a.cpu k).l "pf" = 0 := hI.pfZ (by omega)
   by_cases ht : (c.cpu k).l "tab" = 0
-  · refine ⟨[0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
+  · refine ⟨[0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0, 0], ?_⟩
     have h1 : lrun progPL a.g (a.cpu k) [0, 0, 0] =
         some { pc := 731, id := (a.cpu k).id, l := (a.cpu k).l } := by
       simp [lrun, hpa, a276, a310, a698, isLoc, execInstr, Expr.eval, Cond.eval, htab, ht, hpt]
@@ -929,7 +931,7 @@ theorem glue_tail {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
   have hpa : (a.cpu k).pc = 309 := by rw [rel_pc m he k, hp]; exact hφ
   have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
   have hpf : (a.cpu k).l "pf" = 0 := hI.pfZ (by omega)
-  refine ⟨[0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
+  refine ⟨[0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0, 0], ?_⟩
   have h1 : lrun progPL a.g (a.cpu k) [0, 0, 0] =
       some { pc := 731, id := (a.cpu k).id, l := (a.cpu k).l } := by
     simp [lrun, hpa, a309, a310, a698, isLoc, execInstr, Expr.eval, Cond.eval, hpt]
@@ -1002,7 +1004,7 @@ theorem glue_t403 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
   have hpa : (a.cpu k).pc = 403 := by rw [rel_pc m he k]; exact hφ
   have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
   have hpf : (a.cpu k).l "pf" = 0 := hI.pfZ (by omega)
-  refine ⟨[0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
+  refine ⟨[0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0, 0], ?_⟩
   have h1 : lrun progPL a.g (a.cpu k) [0, 0, 0] =
       some { pc := 731, id := (a.cpu k).id, l := (a.cpu k).l } := by
     simp [lrun, hpa, a403, a404, a698, isLoc, execInstr, Expr.eval, Cond.eval, hpt]
@@ -1067,7 +1069,7 @@ theorem glue_go {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     · exact (rel_id m he k).symm
     · exact (rel_locals m he k).symm
   · have hc1 : (c.cpu k).l "cr" = 18446744073709551593 := by rw [hcr]; omega
-    refine ⟨[0, 0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
+    refine ⟨[0, 0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0, 0], ?_⟩
     have h1 : lrun progPL a.g (a.cpu k) [0, 0, 0, 0] =
         some { pc := 731, id := (a.cpu k).id, l := (a.cpu k).l } := by
       simp [lrun, hpa, a166, a245, a246, a698, isLoc, execInstr, Expr.eval, Cond.eval, hok, h0, hpt]
@@ -1107,7 +1109,7 @@ theorem glue_gi {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     · exact (rel_id m he k).symm
     · exact (rel_locals m he k).symm
   · have hy : (a.cpu k).l "r" < 1024 := by omega
-    refine ⟨[0, 0, 0, 0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
+    refine ⟨[0, 0, 0, 0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0, 0], ?_⟩
     have h1 : lrun progPL a.g (a.cpu k) [0, 0, 0, 0, 0, 0] =
         some { pc := 731, id := (a.cpu k).id, l := (a.cpu k).l } := by
       simp [lrun, hpa, a241, a242, a244, a245, a246, a698, isLoc, execInstr, Expr.eval, Cond.eval,
@@ -1154,7 +1156,7 @@ theorem sim_step (c a : Sys n) (k : Fin n) (v : Nat) (hc : Reach progL (init n) 
   cases hins : progL[(c.cpu k).pc]? with
   | none => exact ⟨a, ha, by rw [step_none hins]; exact he⟩
   | some ins =>
-    have hlt : (c.cpu k).pc < 2121 := by
+    have hlt : (c.cpu k).pc < 2137 := by
       have := (List.getElem?_eq_some_iff.1 hins).1
       rw [progL_length] at this; exact this
     have hcl := cls_all _ hlt

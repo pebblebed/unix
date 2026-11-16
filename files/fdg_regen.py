@@ -31,7 +31,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, '.')
 from model.clause_gen import *
 
-N = 1235
+N = 1251
 W = 30
 
 SRC = open('files/fdg.lean').read()
@@ -90,6 +90,9 @@ for p in at('load "sl" (Ref.at "stor"'):
         put([p], f'fd_ld hp "{t}"')
         if entry and TEXT[p + 1].startswith('load "n" (Ref.at "cap"'):
             put([p + 1], f'fd_ld hp "{t}"')
+# fd_size's load of the size, the section's one load (c26c)
+for p in at('load "r" (Ref.at "cap" (.var "fdt"))'):
+    put([p], 'fd_ld hp "fdt"')
 # a slot's store: the slot's value before, that a file goes to a slot
 # not reserved, and that it goes below the size
 NULLV = '(fun hv => absurd rfl hv)'
@@ -151,7 +154,7 @@ MOVES = {'fd_slot': 'F', 'fd_fget': 'F', 'fd_fput': 'F', 'fd_falloc': 'F', 'fd_b
 # ---- the invariant, read from the text ----
 
 inv = Inv({'NT': 3, 'NF': 3, 'NS': 4})
-ROLES = ['hCp', 'hIn', 'hLu', 'hCl', 'hDp', 'hGc', 'hSc', 'hCe', 'hR1', 'hR2', 'hCm', 'hUr', 'holdsL',
+ROLES = ['hCp', 'hIn', 'hLu', 'hCl', 'hDp', 'hGc', 'hSc', 'hCe', 'hR1', 'hR2', 'hCm', 'hUr', 'hSz', 'holdsL',
          'copyLive', 'allocWin', 'tearing', 'sownN', 'sownO', 'sownS', 'pubWin', 'zLoop', 'zBody', 'zP1', 'zP2', 'zP3',
          'zFull', 'cpyWin', 'putHeld', 'pfDropped', 'ptDropped']
 for r in ROLES:

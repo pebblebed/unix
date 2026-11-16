@@ -58,7 +58,8 @@ theorem hold_hCe {c : Cpu} (h : hCe c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.
 theorem hold_hR1 {c : Cpu} (h : hR1 c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))))
 theorem hold_hR2 {c : Cpu} (h : hR2 c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))))))
 theorem hold_hCm {c : Cpu} (h : hCm c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))))))
-theorem hold_hUr {c : Cpu} (h : hUr c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (h)))))))))))
+theorem hold_hUr {c : Cpu} (h : hUr c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))))))))
+theorem hold_hSz {c : Cpu} (h : hSz c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h)))))))))))
 
 /-- A lock holder's stake in the table an operation names. -/
 theorem stake_at {c : Cpu} {x : String} (hh : holdsL c) (e : c.l "l" = c.l x) : stake c (c.l x) :=
@@ -392,6 +393,9 @@ theorem GlobOK.frame {g g' : Store} {c : Cpu} (hl : LocOK c) (h : GlobOK g c)
   slS := fun hp => by rw [hg "stor" _ (rd_stor (st_slS hl hp))]; exact h.slS hp
   capF := fun hp => by rw [hg "cap" _ (rd_cap (st_capF hl hp))]; exact h.capF hp
   capS := fun hp => by rw [hg "cap" _ (rd_cap (st_capS hl hp))]; exact h.capS hp
+  szR := fun hp => by
+    rw [hg "cap" _ (rd_cap (stake_at (hold_hSz (by unfold hSz; omega)) (hl.lSz (by omega))))]
+    exact h.szR hp
   nsL := fun hs hnz => by
     rw [hg "slive" _ (rd_slive ⟨hnz, Or.inl ⟨hs, rfl⟩⟩)]; exact h.nsL hs hnz
   osL := fun hs => by
@@ -682,8 +686,8 @@ theorem Inv.step_local {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu)
 /-- A lock holder's lock is its own table's, which is one. -/
 theorem share_hold {c : Cpu} (hl : LocOK c) (hh : holdsL c) :
     c.l "l" = c.l "tab" ∧ c.l "tab" ≠ 0 ∧ c.pc ≠ 158 := by
-  unfold holdsL hCp hIn hLu hCl hDp hGc hSc hCe hR1 hR2 hCm hUr at hh
-  rcases hh with h | h | h | h | h | h | h | h | h | h | h | h
+  unfold holdsL hCp hIn hLu hCl hDp hGc hSc hCe hR1 hR2 hCm hUr hSz at hh
+  rcases hh with h | h | h | h | h | h | h | h | h | h | h | h | h
   · exact ⟨(hl.lSrc (by omega)).trans (hl.srcTab (by omega)), hl.tabCp (by omega), by omega⟩
   · exact ⟨(hl.lIn (by omega)).trans (hl.fdtIn (by omega)), hl.tabIn (by omega), by omega⟩
   · exact ⟨(hl.lLu (by omega)).trans (hl.fdtLu (by omega)), hl.tabLu (by omega), by omega⟩
@@ -696,6 +700,7 @@ theorem share_hold {c : Cpu} (hl : LocOK c) (hh : holdsL c) :
   · exact ⟨(hl.lR2 (by omega)).trans (hl.fdtRs (by omega)), hl.tabRs (by omega), by omega⟩
   · exact ⟨(hl.lCm (by omega)).trans (hl.fdtRs (by omega)), hl.tabRs (by omega), by omega⟩
   · exact ⟨(hl.lUr (by omega)).trans (hl.fdtRs (by omega)), hl.tabRs (by omega), by omega⟩
+  · exact ⟨(hl.lSz (by omega)).trans (hl.fdtSz (by omega)), hl.tabSz (by omega), by omega⟩
 
 theorem count_pos_of_mem {a : Nat} {L : List Nat} (h : a ∈ L) : 1 ≤ L.count a :=
   List.count_pos_iff.2 h

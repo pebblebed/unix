@@ -6,7 +6,8 @@
  * files/fdg_vinv.lean and files/fdg_cinv.lean, this text's states
  * beside it; files/fdg_tso.lean, under x86-TSO; files/fdg_thm.lean,
  * what is read off: freed_unnamed, c_reserved_empty, reserved_alone,
- * the storages' theorems) and the printer that produced this text.
+ * the storages' theorems, size_read) and the printer that produced
+ * this text.
  * The lock is the adaptive lock through its specification
  * (concurrency/adaptive_spec.lean); a file's count moves by vfs.c's
  * file_get and file_put; a table and a storage are made and freed
@@ -34,6 +35,7 @@ uint64_t fd_close(struct fdtable *fdt, uint64_t fd);
 uint64_t fd_dup2(struct fdtable *fdt, uint64_t oldfd, uint64_t newfd, bool cloexec);
 uint64_t fd_get_cloexec(struct fdtable *fdt, uint64_t fd);
 uint64_t fd_set_cloexec(struct fdtable *fdt, uint64_t fd, bool on);
+uint64_t fd_size(struct fdtable *fdt);
 
 uint64_t fd_grow(struct fdtable *fdt)
 {
@@ -434,5 +436,14 @@ uint64_t fd_set_cloexec(struct fdtable *fdt, uint64_t fd, bool on)
         }
         adaptive_release(&fdt->lock);
     }
+    return r;
+}
+
+uint64_t fd_size(struct fdtable *fdt)
+{
+    uint64_t r;
+    adaptive_acquire(&fdt->lock);
+    r = __atomic_load_n(&fdt->size, __ATOMIC_ACQUIRE);
+    adaptive_release(&fdt->lock);
     return r;
 }

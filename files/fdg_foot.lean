@@ -359,14 +359,14 @@ def Pend (M : RMap) (s : Sys n) (j : Fin n) (w : String) (x : Nat) : Prop :=
 
 /-! ## Classes of pcs, by the kernel -/
 
-/-- The lock is `fdt`'s, by one of the twelve clauses that say so. -/
+/-- The lock is `fdt`'s, by one of the thirteen clauses that say so. -/
 abbrev lfd (q : Nat) : Prop :=
   T.r_lIn q = true ∨ T.r_lLu q = true ∨ T.r_lCl q = true ∨ T.r_lDp q = true ∨ T.r_lGc q = true ∨
   T.r_lSc q = true ∨ T.r_lCe q = true ∨ T.r_lR1 q = true ∨ T.r_lR2 q = true ∨ T.r_lCm q = true ∨
-  T.r_lUr q = true ∨ T.r_lGr q = true
+  T.r_lUr q = true ∨ T.r_lGr q = true ∨ T.r_lSz q = true
 
 theorem l_fdt {c : Cpu} (hl : LocOK c) (h : lfd c.pc) : c.l "l" = c.l "fdt" := by
-  rcases h with h | h | h | h | h | h | h | h | h | h | h | h
+  rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h
   · exact hl.lIn (of_decide_eq_true h)
   · exact hl.lLu (of_decide_eq_true h)
   · exact hl.lCl (of_decide_eq_true h)
@@ -379,71 +379,72 @@ theorem l_fdt {c : Cpu} (hl : LocOK c) (h : lfd c.pc) : c.l "l" = c.l "fdt" := b
   · exact hl.lCm (of_decide_eq_true h)
   · exact hl.lUr (of_decide_eq_true h)
   · exact hl.lGr (of_decide_eq_true h)
+  · exact hl.lSz (of_decide_eq_true h)
 
 set_option maxRecDepth 100000 in
-theorem bl_tFdt : ∀ q, q < 1235 → T.tFdt q = true →
+theorem bl_tFdt : ∀ q, q < 1251 → T.tFdt q = true →
     T.inF q = true ∨ (T.inL q = true ∧ lfd q) := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem bl_tSrc : ∀ q, q < 1235 → T.tSrc q = true → T.inL q = true ∧ T.r_lSrc q = true := by
+theorem bl_tSrc : ∀ q, q < 1251 → T.tSrc q = true → T.inL q = true ∧ T.r_lSrc q = true := by
   decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem bl_tNtL : ∀ q, q < 1235 → T.tNtL q = true → T.r_ntNZ q = true ∧ T.cpL q = true := by
+theorem bl_tNtL : ∀ q, q < 1251 → T.tNtL q = true → T.r_ntNZ q = true ∧ T.cpL q = true := by
   decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem bl_sl : ∀ q, q < 1235 →
+theorem bl_sl : ∀ q, q < 1251 →
     (T.sSlI q = true ∨ T.sSlFd q = true ∨ T.sSlNew q = true ∨ T.sSlOld q = true) →
     T.r_slNZ q = true ∧ ((T.inF q = true ∧ T.r_slF q = true) ∨
       (T.inL q = true ∧ T.r_lSrc q = true ∧ T.r_slS q = true) ∨
       (T.inL q = true ∧ T.r_slF q = true ∧ lfd q)) := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem bl_i : ∀ q, q < 1235 → (T.sSlI q = true ∨ T.sNslI q = true) →
+theorem bl_i : ∀ q, q < 1251 → (T.sSlI q = true ∨ T.sNslI q = true) →
     (T.r_iLtN q = true ∧ T.r_nV q = true) ∨ T.r_iTd2 q = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem bl_fd : ∀ q, q < 1235 → T.sSlFd q = true →
+theorem bl_fd : ∀ q, q < 1251 → T.sSlFd q = true →
     (T.r_fdLtN q = true ∧ T.r_nV q = true) ∨ (T.r_fdRa q = true ∧ T.r_raB q = true) ∨
     (T.r_fdRb q = true ∧ T.r_rbB q = true) := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem bl_new : ∀ q, q < 1235 → T.sSlNew q = true → T.r_newLtN q = true ∧ T.r_nV q = true := by
+theorem bl_new : ∀ q, q < 1251 → T.sSlNew q = true → T.r_newLtN q = true ∧ T.r_nV q = true := by
   decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem bl_old : ∀ q, q < 1235 → T.sSlOld q = true → T.r_oldLtN q = true ∧ T.r_nV q = true := by
+theorem bl_old : ∀ q, q < 1251 → T.sSlOld q = true → T.r_oldLtN q = true ∧ T.r_nV q = true := by
   decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem bl_nsl : ∀ q, q < 1235 → T.sNslI q = true →
+theorem bl_nsl : ∀ q, q < 1251 → T.sNslI q = true →
     T.r_cpNsl q = true ∧ T.r_ntNZ q = true ∧ T.cpL q = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem bl_ns : ∀ q, q < 1235 → T.sNsJ q = true →
+theorem bl_ns : ∀ q, q < 1251 → T.sNsJ q = true →
     T.hN q = true ∧ T.r_nsNZ q = true ∧ (T.zB q = true ∨ T.r_gJ2 q = true) := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem bl_os : ∀ q, q < 1235 → T.sOsJ q = true →
+theorem bl_os : ∀ q, q < 1251 → T.sOsJ q = true →
     T.inL q = true ∧ T.r_lGr q = true ∧ T.r_gOs q = true ∧ T.r_gJ2 q = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem bl_pub : ∀ q, q < 1235 → T.isPub q = true → T.r_lGr q = true ∧ T.r_gOs q = true := by
+theorem bl_pub : ∀ q, q < 1251 → T.isPub q = true → T.r_lGr q = true ∧ T.r_gOs q = true := by
   decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem bl_td : ∀ q, q < 1235 → T.isTd q = true → T.r_slF q = true := by decide +kernel
+theorem bl_td : ∀ q, q < 1251 → T.isTd q = true → T.r_slF q = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem bl_rNt : ∀ q, q < 1235 → T.rNt q = true → T.inA q = true ∧ T.r_ntNZ q = true := by
+theorem bl_rNt : ∀ q, q < 1251 → T.rNt q = true → T.inA q = true ∧ T.r_ntNZ q = true := by
   decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem bl_rPt : ∀ q, q < 1235 → T.rPt q = true → T.r_fdtPt q = true ∧ q < 702 ∨
+theorem bl_rPt : ∀ q, q < 1251 → T.rPt q = true → T.r_fdtPt q = true ∧ q < 702 ∨
     (T.r_fdtPt q = true ∧ 702 < q ∧ q < 705) := by decide +kernel
 
-theorem pcLt {c : Cpu} (hl : LocOK c) : c.pc < 1235 := by have := hl.pcMax; omega
+theorem pcLt {c : Cpu} (hl : LocOK c) : c.pc < 1251 := by have := hl.pcMax; omega
 
 /-! ## Facts of the logical state -/
 

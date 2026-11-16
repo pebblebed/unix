@@ -29,7 +29,7 @@ SRC = open('files/fdg.lean').read()
 A = read_prog(SRC, 'progAL')
 P = read_prog(SRC, 'progPL')
 N = len(A)
-assert N == len(P) == 1235
+assert N == len(P) == 1251
 W = 30
 
 def lit(ins):

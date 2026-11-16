@@ -6,7 +6,7 @@ import files.fdg_tso_chk
 
 Written by files/fdg_tso_regen.py; do not edit. The check of
 files/fdg_tso_chk.lean (`insCheck`) run by the kernel over the
-3134 instructions of `progC`, a hundred a chunk, down the list
+3211 instructions of `progC`, a hundred a chunk, down the list
 with the pc map read from its trie (model/Trie.lean), and `key`,
 the check at any pc.
 -/
@@ -79,15 +79,17 @@ theorem tchk29 : (List.range' 2900 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
 theorem tchk30 : (List.range' 3000 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem tchk31 : (List.range' 3100 34).all chkAt = true := by chk_chunk
+theorem tchk31 : (List.range' 3100 100).all chkAt = true := by chk_chunk
+set_option maxRecDepth 100000 in
+theorem tchk32 : (List.range' 3200 11).all chkAt = true := by chk_chunk
 
 set_option maxRecDepth 100000 in
 theorem key (pc : Nat) (ins : Instr) (hins : progC[pc]? = some ins) :
     insCheck rmap.φ pc ins = true := by
   rw [progC_eq] at hins
-  have hp : pc < 3134 := by
+  have hp : pc < 3211 := by
     have := (List.getElem?_eq_some_iff.1 hins).1
-    have e : progCL.length = 3134 := by decide +kernel
+    have e : progCL.length = 3211 := by decide +kernel
     omega
   have hmem : ∀ lo len, lo ≤ pc → pc < lo + len → pc ∈ List.range' lo len := fun lo len h1 h2 =>
     List.mem_range'_1.2 ⟨h1, h2⟩
@@ -154,7 +156,9 @@ theorem key (pc : Nat) (ins : Instr) (hins : progC[pc]? = some ins) :
     · exact List.all_eq_true.1 tchk29 pc (hmem 2900 100 (by omega) (by omega))
     by_cases h30 : pc < 3100
     · exact List.all_eq_true.1 tchk30 pc (hmem 3000 100 (by omega) (by omega))
-    · exact List.all_eq_true.1 tchk31 pc (hmem 3100 34 (by omega) (by omega))
+    by_cases h31 : pc < 3200
+    · exact List.all_eq_true.1 tchk31 pc (hmem 3100 100 (by omega) (by omega))
+    · exact List.all_eq_true.1 tchk32 pc (hmem 3200 11 (by omega) (by omega))
   simpa [chkAt, hins] using hc
 
 end Files.Fdg

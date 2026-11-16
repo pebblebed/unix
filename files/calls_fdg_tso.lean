@@ -11,7 +11,7 @@ over files/fdg.lean).
 The argument is files/fdg_foot.lean's, which is of any program with
 the table's text in it and a map onto the table's places: its `Setup`
 wants the check of every instruction through the map (`key`: here of
-`progR`'s 5123 through the composed map `mc`, both pc maps read from
+`progR`'s 5200 through the composed map `mc`, both pc maps read from
 their tries, a hundred pcs a kernel evaluation) and every reachable
 state beside a state of the logical program
 (files/calls_fdg_inv.lean's `beside`). That is `setup`; nothing of
@@ -195,13 +195,13 @@ theorem jchk49 : (List.range' 4900 100).all chkAt = true := by jchk
 set_option maxRecDepth 100000 in
 theorem jchk50 : (List.range' 5000 100).all chkAt = true := by jchk
 set_option maxRecDepth 100000 in
-theorem jchk51 : (List.range' 5100 23).all chkAt = true := by jchk
+theorem jchk51 : (List.range' 5100 100).all chkAt = true := by jchk
 
 set_option maxRecDepth 100000 in
 theorem key (pc : Nat) (ins : Instr) (hins : progR[pc]? = some ins) :
     Fdg.insCheck mc.φ pc ins = true := by
   rw [progR_eq] at hins
-  have hp : pc < 5123 := by
+  have hp : pc < 5200 := by
     have := (List.getElem?_eq_some_iff.1 hins).1
     rw [progRL_length] at this
     exact this
@@ -310,7 +310,7 @@ theorem key (pc : Nat) (ins : Instr) (hins : progR[pc]? = some ins) :
     · exact List.all_eq_true.1 jchk49 pc (hmem 4900 100 (by omega) (by omega))
     by_cases h50 : pc < 5100
     · exact List.all_eq_true.1 jchk50 pc (hmem 5000 100 (by omega) (by omega))
-    exact List.all_eq_true.1 jchk51 pc (hmem 5100 23 (by omega) (by omega))
+    exact List.all_eq_true.1 jchk51 pc (hmem 5100 100 (by omega) (by omega))
   simpa only [chkAt, hins] using hc
 
 /-- `progR` with the composed map is a program files/fdg_foot.lean's

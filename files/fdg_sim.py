@@ -555,7 +555,8 @@ EVENTS = [('.store (Ref.at "cap" (.var "fdt")) (.sym "FD_MAX"', 'a table grown')
           ('.assign "r" (.sym "ERR(EBUSY)"', 'dup2 onto a reserved slot'),
           ('.store (Ref.at "pslot" (.add (.mul (.var "ns") (.sym "FD_MAX" 16)) (.var "j"))) (.var "gf")',
            'a slot copied by a growth'),
-          ('.xchg "tab" (Ref.scalar "box")', 'a share taken from the box')]
+          ('.xchg "tab" (Ref.scalar "box")', 'a share taken from the box'),
+          ('.load "r" (Ref.at "cap" (.var "fdt"))', "a table's size read")]
 
 
 def src_of(prog_text):
@@ -630,7 +631,7 @@ def run(steps, ncpu, seed, mutate=None, quiet=False):
                 if prog[pc][1] in ('fd', 'minfd', 'oldfd', 'newfd') and rng.random() < 0.6:
                     v = rng.randrange(FDSMALL + 2)
                 if prog[pc][1] == 'op' and rng.random() < 0.6:
-                    v = rng.choice((1, 1, 2, 2, 3, 3, 5, 5, 8, 8, 8, 11, 11, 13, 14, 14))
+                    v = rng.choice((1, 1, 2, 2, 3, 3, 5, 5, 8, 8, 8, 11, 11, 13, 14, 14, 15))
                 if prog[pc][1] == 'two' and rng.random() < 0.7:
                     v = 1
                 if prog[pc][1] == 'oldfd' and rng.random() < 0.7:
@@ -647,8 +648,15 @@ def run(steps, ncpu, seed, mutate=None, quiet=False):
                         v = rng.choice(marks)
             if pc in kinds:
                 seen[kinds[pc]] += 1
+            # fd_size's answer at its release: the size the table has
+            # (c26c), FD_SMALL or FD_MAX
+            sz_err = None
+            if pc >= 1 and text[pc - 1].startswith('.load "r" (Ref.at "cap" (.var "fdt"))'):
+                t = c.l.get('fdt', 0)
+                if c.l.get('r') != g('cap', t) or c.l.get('r') not in (FDSMALL, FDMAX):
+                    sz_err = f'fd_size answers {c.l.get("r")}, the table {t} has {g("cap", t)}'
             step(prog, g, c, v)
-            err = check(g, cpus, loc, glob, only=c)
+            err = sz_err or check(g, cpus, loc, glob, only=c)
             if err is None and phys is not None:
                 step(phys, gp, cpup[k], v)
                 if cpup[k].pc != c.pc or cpup[k].l != c.l:
@@ -700,6 +708,11 @@ MUTANTS = [
     ('a copy of a grown table is made small', '.store (Ref.at "cap" (.var "nt")) (.sym "FD_MAX" 16)',
      ['.store', ['Ref.at', 'cap', ['.var', 'nt']], ['.sym', 'FD_SMALL', 4]]),
     ('the copy grows by the wrong count', '.br (.lt (.var "j") (.sym "FD_SMALL" 4))', 'short'),
+    # fd_size's (c26c)
+    ('fd_size answers the small size', '.load "r" (Ref.at "cap" (.var "fdt"))',
+     ['.assign', 'r', ['.sym', 'FD_SMALL', 4]]),
+    ('fd_size reads with no lock', '.cas "old" (Ref.at "owner" (.var "l"))',
+     ['.assign', 'old', ['.sym', 'THREAD_NONE', 0]], 'size'),
 ]
 
 
@@ -713,6 +726,8 @@ def mutant(spec):
             if not line.startswith(pat):
                 continue
             if where == 'after-grow' and not prog_text[pc + 1].startswith('.assign "n" (.sym "FD_MAX"'):
+                continue
+            if where == 'size' and not any(x.startswith('.load "r" (Ref.at "cap"') for x in prog_text[pc:pc + 8]):
                 continue
             if repl == 'short':
                 ins = list(prog[pc])
