@@ -45,11 +45,16 @@ O_NONBLOCK; FILE_STREAM for a file with no position), the position
 with its lock, a count of references, the operations' private data,
 and its file_ops. Shared by dup and across fork.
 
-Descriptor table (struct fdtable): a group's FD_MAX slots (1024,
-which prlimit64 reports as RLIMIT_NOFILE, by that name), each
-empty or a reference to an open file, with a close-on-exec bit and a
-reserved mark per slot, under one adaptive lock; a count of the
-groups sharing it. A slot is reserved from fd_reserve to the
+Descriptor table (struct fdtable): a group's slots, FD_SMALL (64)
+when the table is made and FD_MAX (1024, which prlimit64 reports as
+RLIMIT_NOFILE, by that name) from the first install, reserve or
+dup2 that needs a slot at or above FD_SMALL, which grows the table
+once inside a section of its lock (PLAN.md, c26 and c26b; a copy
+has its source's size; no table shrinks); each slot empty or a
+reference to an open file, with a close-on-exec bit and a reserved
+mark, in a storage the table names, under one adaptive lock; a
+count of the groups sharing it. A growth that finds no memory
+answers ENOMEM and changes nothing. A slot is reserved from fd_reserve to the
 fd_commit that puts a file in it or the fd_unreserve that gives it
 back: taken, and naming no file (Linux's get_unused_fd_flags,
 fd_install, put_unused_fd).
@@ -258,33 +263,47 @@ compare-and-swap decrement (the count at one is the last: the
 release and the free act on nothing fd.c reads), which is their
 emitted text (vnode.c, below; they were vfs.c's, trusted, when
 fd.lean was written), and of fd_alloc.c
-a table no one names with every slot, flag and reserved mark zero,
-its lock free and one share, and a free of a table whose slots are
-empty and whose last share is gone, trusted with that contract.
-Trusted too, read: fd_alloc.c's slots of the tables' slot arena
-out at once are at most FDT_SLOTS = THREADS_MAX + 1, a table for
-each process with a thread that has its place and one for the bare
-threads, past which the arena answers no slot and fdtable_new NULL
-(vm/INVARIANTS.md, "The runs out at once", has the reading).
-A table is one object of FDT_PAGES pages, past the slab's largest
-class and a frame: fd_alloc.c takes a slot of the tables' arena
-(vm/slot_arena.h; FDT_SLOTS slots of FDT_PAGES pages over one
+a storage no one has with every slot, flag and reserved mark zero
+(fdslots_new), a table no one names with such a storage, its size,
+its lock free and one share (fdtable_new, FD_SMALL slots;
+fdtable_new_big, FD_MAX), and a free of a storage its one holder
+gives back (fdslots_free) and of a table whose slots are empty and
+whose last share is gone, its storage with it (fdtable_free),
+trusted with that contract, and with this for x86-TSO: each of
+them executes a locked instruction before it hands out or takes
+back anything (files/fd_alloc.c's header says which), so the
+caller's pending stores are in memory first.
+A table is a struct fdtable from the slab, and a storage of
+FD_SMALL slots is from the slab too (1024 bytes). A storage of
+FD_MAX slots is FDS_PAGES (4) pages, past the slab's largest
+class and a frame: fd_alloc.c takes a slot of the storages' arena
+(vm/slot_arena.h; FDT_SLOTS slots of FDS_PAGES pages over one
 stretch of the kernel virtual area that fdtable_init takes from the
 region allocator at boot and never gives back), maps a frame of its
 own at each page (kva_map, FRAME_OWNER_FDT) and zeroes it, and
 frees by unmapping the slot's pages as one batch (kva_unmap_run),
 giving each frame back zeroed and then the slot, whose number it
-reads off the table's address: vm/INVARIANTS.md's rules for a
-slot's holder, kept by trusted C. It assumes of the arena, and its
+reads off the storage's address: vm/INVARIANTS.md's rules for a
+slot's holder, kept by trusted C. Trusted too, read: the arena's
+slots out at once are at most FDT_SLOTS = THREADS_MAX + 1, a full
+storage for each process with a thread that has its place and one
+for the bare threads (a table has one storage; a growth takes the
+full one while the table's is the slab's, and a copy of a grown
+table is the new process's), past which the arena answers no slot
+and the growth ENOMEM (vm/INVARIANTS.md, "The runs out at once",
+has the reading). It assumes of the arena, and its
 reading supplies the premise of each: that it frees only slots it
 was handed, each once (slot_arena_step.lean's bad_dead, so the
 arena's bad path is dead), and that a slot out is in one hand and
-two holders' slots do not meet (slot_once, va_apart), so a table's
-pages are its own. It is called with no lock held and takes
-slotarena, kva (frame under it) and frame, one after another;
-fdtable_new may sleep on those and answers NULL when a slot or a
-frame is not to be had, fdtable_free may sleep on them and across
-the unmap's shootdown.
+two holders' slots do not meet (slot_once, va_apart), so a
+storage's pages are its own. It takes slab, or slotarena, kva
+(frame under it) and frame, one after another, with no lock held
+or with one table's lock (fd.c's fdtable_copy and fd_grow; the
+files layer over vm's and memory_management's, concurrency/
+LOCKORDER); each may sleep on those, a maker answers NULL when
+memory is not to be had, and a full storage's free may sleep
+across the unmap's shootdown, inside the growing table's section
+when it is the growth's.
 
 The descriptor calls read, write and getdents64 (files/fdcall.lean ->
 fdcall.c; they were calls.c's, trusted) are one shape, get, use, put:
@@ -1451,10 +1470,15 @@ under a sequence read before the scan, so an event during the scan
 is not lost
 (scheduler/pollwait.h). A descriptor named may be any the table
 holds, below FD_MAX. select reads and writes the first min(nfds,
-FD_MAX) bits of each set, in whole words: FD_MAX is the table's
-size and the reference kernel's FD_SETSIZE, a bit from there up is
-neither examined nor written, and a bit below it for a descriptor
-not open is EBADF. poll and ppoll take at most POLL_MAX_FDS
+FD_MAX) bits of each set, in whole words: FD_MAX is the most a
+table grows to and the reference kernel's FD_SETSIZE, a bit from
+there up is neither examined nor written, and a bit below it for a
+descriptor not open is EBADF. (The reference kernel cuts at its
+table's present size, so a bit set at or above that for a
+descriptor not open is ignored there and EBADF here, whatever this
+table's size: the cut by the table's size is owed, files/fdg.lean
+having no operation that reads the size for a caller; PLAN.md,
+c26b.) poll and ppoll take at most POLL_MAX_FDS
 pollfds, which is FD_MAX, the table's size and RLIMIT_NOFILE (1024),
 more being EINVAL, as the reference kernel answers (PLAN.md, c24;
 until then 64, the scratch area's 512 bytes). The pollfds stay in
@@ -2075,7 +2099,17 @@ program to redo: files/pollscan.lean and files/epoll*.lean import
 no table's text, and reach the table through trusted primitives
 (`poll_one` and epoll's part of calls.c by `fd_file`,
 epoll_alloc.c by `fd_install`), so what they have of the table is
-those two functions' theorems and their contracts. Owed: the
-switch. fd.c is still fd.lean's text, the guarantees above are
-of that text until it is emitted from this one, and a table is the
-three frames fd_alloc.c maps.
+those two functions' theorems and their contracts. fd.c is this
+text since c26b (files/fd_gen.lean prints fdg.lean's operations
+with the storages' words; `fd.c matches fdg.lean`), and what
+Guarantees.lean cites of a table is files/fdg_thm.lean's and
+files/calls_fdg_inv.lean's. The paragraphs above that name
+fd.lean, fd_inv.lean and fd_tso.lean are the first family's
+account, of a table of one size, which stays proved beside this
+one and is no longer the kernel's text; where they state a
+guarantee of fd.c, the statement that holds of it is this
+paragraph's. Owed: fd_inv.lean's `named_live`, `teardown_alone`,
+`get_live`, `handout_unreserved` and `reserved_unseen` restated
+over this text (c26's (c); `freed_unnamed`, `reserved_alone` and
+the reserved slot's emptiness are); select's cut by the table's
+size.

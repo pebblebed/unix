@@ -20,7 +20,9 @@ needs of the kernel (item 18, in part: PCI by ports, virtio-net,
 mmap's reservations and MAP_FIXED, exec's zero pages; the Nebula daemon,
 n1k, in progress); the wall clock's epoch; the image's symbolic links,
 followed by the walk except as the last component; poll to
-RLIMIT_NOFILE; the stacks and descriptor tables on slot arenas;
+RLIMIT_NOFILE; the stacks and descriptor tables on slot arenas; a
+descriptor table that grows on demand, in the kernel (c26b: 64 slots
+from the slab, 1024 at the first need; select's cut owed);
 space_switch masked against an eviction; the callouts with no masked
 walk of a list, and INTR_OFF_MAX's chain theorem with one hypothesis
 left, exit_losses. The lending lock is a model again (G8r). The
@@ -10171,9 +10173,10 @@ landing), 5c88e65 and 638179b (second), 944858a and a2bbef1 (third),
 What c26 left, in its order: x86-TSO for the growing table's
 program; the call layer's joined programs and the other readers over
 the new text; the switch; the judge and the memory after.
-IN PART, 2026-11-16. Step 1 (x86-TSO) landed; the kernel is not
-switched: files/fd.c is still files/fd.lean's text and nothing
-emitted or trusted has changed.
+DONE, 2026-11-16, but for what "Left" lists at the end. The kernel
+is switched: files/fd.c is emitted from files/fdg.lean, a table
+starts with 64 slots and grows once to 1024, and a hundred idle
+processes hold 1652 frames where they held 1928.
 Step 1, x86-TSO. files/fdg_foot.lean: model/DRF.lean's footprint
 discipline of the growing table's text, by files/fd_tso.lean's method
 with what a storage behind an address needs. The words stored plainly
@@ -10318,6 +10321,98 @@ epoll's part of calls.c by `fd_file`, epoll_alloc.c by `fd_install`),
 so no joined program of theirs names fd.lean's pcs, and e3's landing
 (e31f517) changed none of that. c26's (d) had them as joined
 programs to renumber; they are not.
+Step 2's commit: 2797774, after `make` (no warning, 74 "matches"),
+test/boot/run.sh and test/diff/run.sh on its tree (the boot test's
+first run failed two lines of other grains' cases, "mounts and
+unmounts beside walks" and t_hold's skipped round, and its second
+run on the same binary passed all; the commit changes no C).
+Step 3, the switch. Every reader of the table that the switch
+touches has its join: the table's own callers in proc/ call the
+emitted operations; the descriptor calls are step 2's; the poll
+scan and epoll go through `fd_file` and `fd_install`; no other C
+names a field of struct fdtable (grep). So:
+files/fd_gen.lean prints fdg.lean's operations with the storages'
+words and the lock's real bodies (`progC`'s text; a slot is
+`sl[i].file`, a table's storage and size `t->slots` and `t->size`)
+and the one new function, fd_grow; it imports files/fdg_tso.lean,
+so no C is emitted from a failed proof of the invariant, the
+refinement or the TSO argument. files/fd.h: struct fdslot, struct
+fdtable with a storage and a size, FD_SMALL = 64. files/fd_alloc.c,
+trusted, rewritten: a table and a storage of 64 slots from the slab
+(1024 bytes), a storage of 1024 slots a slot of the arena that was
+the tables' (four pages, mapped when made), fdslots_new and
+fdslots_free called by fd_grow inside the table's section and
+fdtable_new or fdtable_new_big by fdtable_copy inside the source's;
+each executes a locked instruction first, which fdg_foot.lean's
+argument relies on. Its axiom line is new in
+arch/x86_64/INVARIANTS.md (there was none by its name), with the
+growth's bound in the Constants: FD_GROW_MAX = FDSLOTS_NEW_MAX +
+FD_SMALL * FD_GROW_TURN + FD_GROW_REST + FDSLOTS_FREE_MAX, the turn
+and the rest counted on the listing (9 and 9), the allocator's two
+unbound (they may sleep), FDT_MAX unbound as it was.
+concurrency/LOCKORDER's row for fd: "nothing blocks under it" is no
+longer so, slab or slotarena, kva and frame being taken under it at
+a growth and a copy; the order is the layers' as it stood (files
+over vm and memory_management), and the run-time check passes. That
+file is outside this grain's list; the row's text is the one edit.
+Guarantees.lean cites the growing table's theorems
+(files/fdg_thm.lean: `freed_unnamed`, `reserved_alone`;
+fdg_cinv.lean's `c_reserved_empty`; step 2's of a CPU inside a
+call), each restated there with what changed said: a slot and a
+mark are a storage's words or the logical state's. vm/INVARIANTS.md
+("The runs out at once"), files/INVARIANTS.md and syscall/ABI.md
+(ENOMEM from a call that needs a slot at or above 64 when the table
+cannot grow, as the reference kernel's) say the same.
+files/fd.lean's family and files/calls_fd*.lean stay, proved, the
+first table's account; they are no longer the kernel's text and
+nothing cites them.
+Not done in the switch, and why: select's cut by the table's size.
+c26 had it as "an emitted read of the size under the lock", and
+files/fdg.lean has no operation that reads a table's size for a
+caller; adding one is a new program under the whole family (the
+invariant's step theorem, the view's, the refinement, the TSO
+check, the call layer's join), and a read of the size by trusted C
+outside the lock is a reader with no join. So select cuts at FD_MAX
+as before, and its four lines of t_grow differ as before.
+Step 4, the judge and the memory. Against the reference kernel,
+test/diff/run.sh on the switched kernel: its twenty-six programs
+and sh agree (27 lines of sh), c19's eleven lines (t_file) and
+c21's sixteen (t_poll) among them. user/t_grow.c, c26's: every line
+agrees but the four of select on a set bit whose descriptor is not
+open at or above the reference kernel's table's size (lines 27 to
+29 and 36: 0 there, EBADF here), so a descriptor made at 63, 64,
+65, 200 and 1023 by dup2 and by F_DUPFD, what was open across a
+growth, a fork after a growth, a growth while another thread is
+blocked in a read and another in a poll, and threads growing one
+table at once all agree. t_grow is not in test/diff/run.sh's list,
+those four lines differing; it joins when select's cut lands.
+The memory, after: the same measurement as c26's before (a scratch
+init forks a hundred children that pause; MEM_GETFRAMES 300 ms
+after the last fork; -smp 4 -m 128M): 1652 frames fewer free than
+with none, where there were 1928; none with the descriptor tables'
+owner tag, where there were 300; 208 of the slab, where there were
+182 (a table's header and its 1024 bytes, about a quarter of a
+frame a process, as the sizes said). 276 frames, 14 per cent of
+what an idle process held.
+Proved, of the text the kernel runs: `Fdg.inv_reach`, `sim`,
+`refines`, `c_view`; `fdg_tso` and what files/fdg_tso.lean states
+with it; `Fdg.freed_unnamed`, `reserved_alone`, `c_reserved_empty`,
+`c_storage_out`, `c_storage_one_table`, `c_sized`, `access_out`;
+`growth_keeps`, `growth_copied`; `CallsFdg.joined`,
+`CallsFdgC.refines`, `beside`, `calls_tso` and the call layer's
+theorems named in step 2. Trusted: files/fd_alloc.c by its axiom
+line (the allocator's contract and its locked instruction first),
+the callers in proc/ and calls.c as before, one thread a CPU and no
+preemption inside a window (model/DRF.lean).
+Left: select's cut by the table's size, which needs the size's
+read as an operation of files/fdg.lean and so the family's step
+again (with it t_grow into the diff's list); fd_inv.lean's
+`named_live`, `teardown_alone`, `get_live`, `handout_unreserved`
+and `reserved_unseen` over the growing text (c26's (c); nothing
+cites them); FDSLOTS_NEW_MAX, FDSLOTS_FREE_MAX and FDT_MAX unbound;
+the prims headers of files/ that are not this grain's to edit
+(fdcall_prims.h, fdtab_prims.h, fcntl_prims.h) still say
+files/fd.lean where the table's functions are now fdg.lean's.
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),

@@ -196,15 +196,22 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             taken under proc, which is
                                             released before it
   files      0     adaptive FDT_MAX   fd    one group's descriptor
-                                            table: its slots and
+                                            table: its storage, its
+                                            size, its slots and
                                             close-on-exec bits
                                             (files/fd.c, struct
-                                            fdtable::lock); nothing
-                                            blocks under it and no lock
+                                            fdtable::lock); no lock
                                             of the files layer is taken
-                                            under it; taken under proc
-                                            never (a signal's sender
-                                            takes no files lock)
+                                            under it; the table's one
+                                            growth and a copy's making
+                                            take slab, or slotarena,
+                                            kva and frame, under it
+                                            (files/fd_alloc.c; PLAN.md,
+                                            c26b), so its holder may
+                                            block on those and on
+                                            nothing else; taken under
+                                            proc never (a signal's
+                                            sender takes no files lock)
   files      1     adaptive FS_MAX    fs    one filesystem context's
                                             root
                                             and cwd (files/fd.c, struct

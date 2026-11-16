@@ -2,24 +2,25 @@
 # copies (rw.lean -> rw.c, with the proof-only rw_ledger.lean named in
 # the lake build line), the memory devices (mem.lean -> mem.c, with
 # the proof-only mem_tso.lean named in the lake build line) and
-# the descriptor tables (fd.lean with fd_data.lean, fd_step.lean,
-# fd_w1..9.lean and fd_inv.lean -> fd.c) are proved, emitted and
-# checked; fd_tso.lean,
-# their x86-TSO form, is proof only, named in the lake build line;
-# and fdg.lean, the table that grows on demand (PLAN.md, c26: its
-# program and invariant, with fdg_lem.lean, fdg_data.lean,
-# fdg_step.lean, fdg_w1..14.lean and fdg_inv.lean the step theorem
-# and what is read off it; fdg_view.lean, fdg_vstep.lean,
-# fdg_v1..7.lean and fdg_vinv.lean the simulation of the program
-# with its slots in storages onto the one the invariant is over;
-# fdg_cinv.lean the lock's real bodies under it; fdg_foot.lean the
-# footprint argument under x86-TSO, of any program with the table's
-# text in it, over fdg_tso_data.lean and fdg_tso_chk.lean, and
-# fdg_tso.lean that argument of the program with the lock's bodies,
-# over fdg_tso_key.lean; the data and the key are written by
-# fdg_tso_regen.py),
-# proof only and named there too by its last module, with
-# files/fdg_sim.py its simulator, run by hand.
+# the descriptor tables (fdg.lean, the table that grows on demand,
+# -> fd.c; PLAN.md, c26 and c26b) are proved, emitted and checked.
+# fdg.lean has the program and invariant, with fdg_lem.lean,
+# fdg_data.lean, fdg_step.lean, fdg_w1..14.lean and fdg_inv.lean the
+# step theorem and what is read off it; fdg_view.lean,
+# fdg_vstep.lean, fdg_v1..7.lean and fdg_vinv.lean the simulation of
+# the program with its slots in storages onto the one the invariant
+# is over; fdg_cinv.lean the lock's real bodies under it;
+# fdg_foot.lean the footprint argument under x86-TSO, of any program
+# with the table's text in it, over fdg_tso_data.lean and
+# fdg_tso_chk.lean, and fdg_tso.lean that argument of the program
+# with the lock's bodies, over fdg_tso_key.lean (the data and the
+# key are written by fdg_tso_regen.py); fdg_thm.lean what
+# Guarantees.lean cites; fd_gen.lean prints fd.c from fdg.lean's
+# operations and imports fdg_tso.lean. files/fdg_sim.py is the
+# simulator, run by hand. fd.lean with fd_data.lean, fd_step.lean,
+# fd_w1..9.lean, fd_inv.lean and fd_tso.lean is the table of one
+# fixed size that fd.c was emitted from before c26b: proof only now,
+# named in the lake build line, the first family's own account.
 # The filesystem contexts likewise (fscontext.lean with
 # fscontext_data.lean, fscontext_step.lean, fscontext_w1..2.lean,
 # fscontext_inv.lean and fscontext_tso.lean -> fscontext.c), and the
@@ -122,7 +123,7 @@ FDLEAN := fd.lean fd_data.lean fd_step.lean fd_w1.lean fd_w2.lean fd_w3.lean fd_
           fdg_w8.lean fdg_w9.lean fdg_w10.lean fdg_w11.lean fdg_w12.lean fdg_w13.lean fdg_w14.lean fdg_inv.lean \
           fdg_view.lean fdg_vstep.lean fdg_v1.lean fdg_v2.lean fdg_v3.lean fdg_v4.lean fdg_v5.lean fdg_v6.lean fdg_v7.lean fdg_vinv.lean fdg_cinv.lean \
           fdg_tso_data.lean fdg_tso_chk.lean fdg_tso_key.lean fdg_foot.lean fdg_tso.lean \
-          fd_gen.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
+          fdg_thm.lean fd_gen.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
           $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean $(ROOT)/model/Trie.lean \
           $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Chain.lean \
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
@@ -165,7 +166,7 @@ $(MEMGEN): mem.lean mem_tso.lean mem_gen.lean $(MODEL) $(ROOT)/model/Lag.lean
 	cd $(ROOT) && $(LAKE) build mem_gen files.mem_tso
 
 $(FDGEN): $(FDLEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build fd_gen files.fd_tso files.fdg_cinv files.fdg_tso
+	cd $(ROOT) && $(LAKE) build fd_gen files.fd_tso files.fdg_cinv files.fdg_tso files.fdg_thm
 
 rw.c: $(RWGEN)
 	$(RWGEN) > $@.tmp && mv $@.tmp $@
@@ -417,7 +418,7 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	$(MEMGEN) | diff -u mem.c -
 	@echo "mem.c matches mem.lean"
 	$(FDGEN) | diff -u fd.c -
-	@echo "fd.c matches fd.lean"
+	@echo "fd.c matches fdg.lean"
 	$(FSGEN) | diff -u fscontext.c -
 	@echo "fscontext.c matches fscontext.lean"
 	$(VNGEN) | diff -u vnode.c -

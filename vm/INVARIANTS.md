@@ -436,9 +436,11 @@ slots of two slot arenas (below) and take no run of their own: each
 arena is one run, its stretch, taken at boot and never freed.
   The two stretches: the stacks' (kstack_init, KSTACK_SLOTS =
     THREADS_MAX + KSTACK_BOOT slots of KSTACK_PAGES + 1 pages) and
-    the tables' (fdtable_init, FDT_SLOTS = THREADS_MAX + 1 slots of
-    FDT_PAGES pages), both on the boot CPU after kva_region_init and
-    before any stack or table is made.
+    the descriptor tables' full storages' (fdtable_init, FDT_SLOTS =
+    THREADS_MAX + 1 slots of FDS_PAGES pages; PLAN.md, c26b: a table
+    and a storage of FD_SMALL slots are the slab's), both on the
+    boot CPU after kva_region_init and before any stack or table is
+    made.
   The rest, KVA_RUNS_BOOT = 8 at most: the IOAPIC's page
     (arch/x86_64/hal/ioapic.c), never freed; the virtio network
     device's BAR (devices/virtio/virtio_pci.c: one run of at most
@@ -465,7 +467,11 @@ memory, so a count past the slots is a refusal and not a fault.
     most THREADS_MAX. A unit keeps its stack for good (thread_free
     pushes the unit on its cache); kstack_free is called only for a
     unit that could not be completed, and by the selftest.
-  Descriptor tables (files/fd_alloc.c): at most FDT_SLOTS.
+  Descriptor tables (files/fd_alloc.c): at most FDT_SLOTS, and so
+    at most FDT_SLOTS full storages out, a table having one storage
+    (its growth takes the full one while its own is the slab's and
+    frees that after; a grown table's copy takes one for the new
+    table).
     fdtable_new is called by fdtable_copy in clone (proc/proc.c,
     do_clone), after thread_alloc has given the new thread its
     place; by proc_start_init, once; and by vfs_bare_init, once,

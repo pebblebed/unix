@@ -833,6 +833,7 @@ roots = [
   "files.fdg_tso_key",
   "files.fdg_foot",
   "files.fdg_tso",
+  "files.fdg_thm",
   "files.calls_fdg",
   "files.calls_fdg_tab",
   "files.calls_fdg_sim",

@@ -207,7 +207,8 @@ chosen it is recorded here, with how it was obtained.
                  lock). KVAREGION_MAX is the
                  largest: 107 model steps at KVA_EXTENTS
                  = 11 since 2026-11-15 (PLAN.md, v6b: the kernel
-                 stacks and the descriptor tables are slots of two
+                 stacks and the descriptor tables (since c26b
+                 their storages of FD_MAX slots) are slots of two
                  slot arenas, SLOTARENA_MAX = 10, and the region
                  allocator holds the boot's few runs), where it
                  was 14716 at 2098 (c20) and 1822 at 256;
@@ -233,7 +234,8 @@ chosen it is recorded here, with how it was obtained.
                  extent. Since 2026-11-15 (PLAN.md, v6b)
                  KVA_RUNS_MAX = KVA_RUNS_BOOT + 2 = 10 is the most
                  runs out at once: the two slot arenas' stretches
-                 (the kernel stacks', the descriptor tables'), each
+                 (the kernel stacks', the descriptor tables' full
+                 storages'), each
                  taken once at boot and never freed, and
                  KVA_RUNS_BOOT = 8 others (the IOAPIC's page and the
                  boot exercise's); read of the callers,
@@ -255,10 +257,37 @@ chosen it is recorded here, with how it was obtained.
                  every instance whatever its count: the free's
                  nine steps to its release, the alloc's six. Since
                  v6b the kernel stacks and the descriptor tables
-                 take their slots from arenas, so their sections
+                 (their full storages) take their slots from
+                 arenas, so their sections
                  are this long in place of KVAREGION_MAX's, and
                  CORE_MAX's lower bound no longer grows with
                  THREADS_MAX through them.
+  FD_GROW_MAX    named, 2026-11-16 (PLAN.md, c26b); not bound. The
+                 one growth of a descriptor table, inside a section
+                 of the table's lock (files/fd.c's fd_grow, emitted
+                 from files/fdg.lean's `grow`), in model steps of
+                 its own CPU:
+                   FD_GROW_MAX = FDSLOTS_NEW_MAX
+                     + FD_SMALL * FD_GROW_TURN + FD_GROW_REST
+                     + FDSLOTS_FREE_MAX
+                 FD_SMALL = 64 (files/fd.h) is the slots copied;
+                 FD_GROW_TURN = 9 and FD_GROW_REST = 9 are counts
+                 by reading fdg.lean's listing (R: a turn is the
+                 loop's test, three loads, three stores, the
+                 index's step and the jump; the rest is the
+                 result's two assignments, the test for a storage,
+                 the old storage's load, the index's zero, the
+                 loop's last test and the three after it, the new
+                 storage's store, the size's and the free's call).
+                 FDSLOTS_NEW_MAX and FDSLOTS_FREE_MAX are the
+                 trusted allocator's (files/fd_alloc.c: a full
+                 storage's four frames mapped and zeroed; the small
+                 one's return to the slab) and are unbound: each
+                 may sleep on slab, kva and frame, and neither is
+                 a masked stretch. FDT_MAX, the bound of a section
+                 of the fd class (concurrency/LOCKORDER), is
+                 unbound as it was; a section holds at most one
+                 growth, and a copy's holds one making of a table.
   THREADS_MAX    1024 (threads/thread.h; threads/threads_max.lean):
                  the most threads alive at once, the CPUs' idle
                  threads apart. Proposed 2026-11-15 (PLAN.md, X11c);
@@ -1058,7 +1087,8 @@ establishes is taken as an axiom by everything that runs after it.
     area"), which is reached at boot alone: mmu_kva_tables makes
     every table of the two stretches the area maps into after boot
     (the kernel stacks', vm/kstack.c's kstack_init; the descriptor
-    tables', files/fd_alloc.c's fdtable_init), under kva_lock, so
+    tables' full storages', files/fd_alloc.c's fdtable_init), under
+    kva_lock, so
     mmu_kpte of a page of either finds its tables and takes no
     frame; the other mappers of the area (the IOAPIC's page, the
     virtio BAR, the boot exercise's runs) map at boot. (New
@@ -1463,13 +1493,40 @@ establishes is taken as an axiom by everything that runs after it.
     cell `cpu * CHUNK + i` is `buf[i]`, each a byte. The emitted
     accesses are plain but for the two sequence words, atomic: every
     other word is the pipe lock's or the caller's.
+  files/fd_alloc.c, the trusted making and freeing of a descriptor
+    table and of a table's storage, whose operations are the emitted
+    files/fd.c (files/fdg.lean; PLAN.md, c26b). fdslots_new(n)
+    answers a storage of n slots, n FD_SMALL or FD_MAX, that no one
+    else has, every slot's file NULL and its flag and mark 0, or
+    NULL (the model's `storeNew`: a storage not out made so, its
+    words zeroed); fdtable_new() and fdtable_new_big() a table no
+    one names, its lock free, its count 1, its size FD_SMALL or
+    FD_MAX and its storage such a storage, or NULL with nothing
+    kept (`newBody`); fdslots_free(s, n) takes back a storage its
+    caller alone has, and fdtable_free(t) a table whose last share
+    is gone and whose slots are empty, with the storage it names.
+    A table and a small storage are the slab's; a full storage is a
+    slot of the storages' arena, four pages each mapped from a
+    frame of its own and zeroed, unmapped as one batch at its free.
+    That a storage handed out is in no other hand and its memory
+    no other object's is the slab's and the arena's theorems under
+    this file's reading (files/INVARIANTS.md). Each function
+    executes a locked instruction (an atomic add of a count, or a
+    lock's acquire) before it hands out or takes back anything:
+    files/fdg_foot.lean's x86-TSO argument relies on it for the
+    caller's pending stores. The values the proofs read (FD_SMALL
+    = 64, FD_MAX = 1024) are files/fd.h's. A table and a storage
+    are numbers in the model and addresses in the C; a storage's
+    word `x * FD_MAX + i` is `x[i].file`, `.cloexec` or
+    `.reserved`, and a table's `stor` and `cap` are `t->slots` and
+    `t->size`.
   files/eventfd_alloc.c, the trusted making and freeing of an
     eventfd whose operations are the emitted files/eventfd.c
     (files/eventfd.lean: read, write, poll), and sys_eventfd2. An
     eventfd is a `struct eventfd` from the slab, its count initval
     as an unsigned int and its sequence word 0, made together with
     its one open file (file_new: O_RDWR, FILE_STREAM, no vnode) and
-    installed by fd_install (emitted, files/fd.lean); the record is
+    installed by fd_install (emitted, files/fdg.lean); the record is
     freed by the file's release and nowhere else, so it outlives
     every operation, each of which runs under a reference to the
     file. The file_ops table calls the emitted functions with
@@ -1812,7 +1869,8 @@ establishes is taken as an axiom by everything that runs after it.
     1, through the emitted slot_arena_free: the model's fill, which
     gives each slot once (a ghost) and frees it. It records the
     arena in a list of SLOT_ARENA_INSTANCES = 4 before the fill (three
-    are made: the kernel stacks', the descriptor tables' and the boot
+    are made: the kernel stacks', the descriptor tables' full
+    storages' and the boot
     selftest's), for
     the lock-order check (slot_arena_owns_lock, read-only, the count
     published by a release store). The bad path,

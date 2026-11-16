@@ -126,6 +126,15 @@ bodies):
                        reserved and not yet installed (a pipe2 or
                        an open in flight), as on Linux; musl's dup2
                        and dup3 retry on it
+                       ; ENOMEM when the descriptor is at or above
+                       64 in a table that has not grown (it grows
+                       once, to 1024 slots: PLAN.md, c26b) and
+                       there is no memory to grow it, as Linux's
+                       when its table cannot be expanded; so too
+                       F_DUPFD, dup3 and every call that installs
+                       a descriptor (open, pipe2, socket, eventfd2,
+                       epoll_create1, the rest), where the lowest
+                       free slot is that high
     fcntl         72   F_DUPFD, F_DUPFD_CLOEXEC (the minimum cut to
                        32 bits, EINVAL from RLIMIT_NOFILE, the
                        table's size), F_GETFD, F_SETFD,

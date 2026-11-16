@@ -6,8 +6,8 @@ import memory_management.slab_alloc.slab_thm
 import threads.thread_alloc_step
 import threads.life2_thm
 import threads.life2_tso
-import files.fd_inv
-import files.calls_fd_tso
+import files.fdg_thm
+import files.calls_fdg_tso
 import files.calls_vn_sim
 import files.vnode_inv
 import files.vnode_path
@@ -158,75 +158,83 @@ theorem thread_handed_once {n : Nat} {s : Sys n} (h : Reach prog (init n) s) {c 
     (hcc : c ≠ c') {t t' : Nat} (ht : Handed (s.cpu c) t) (ht' : Handed (s.cpu c') t') : t ≠ t' :=
   Threads.Alloc.handed_once h hcc ht ht'
 
-open Model Files.Fd in
-/-- fd_inv.lean, `freed_unnamed`: an open file whose count is 0 is in
-no table slot and no CPU's hands. -/
+open Model Files.Fdg in
+/-- fdg_thm.lean, `freed_unnamed`: an open file whose count is 0 is in
+no table slot (of the logical state the program stands beside, its
+tables' slots the storages' words) and in no CPU's hands. -/
 theorem fd_freed_unnamed {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (x : Nat) (hx : 1 ≤ x)
     (hz : s.g "fcnt" x = 0) :
-    (∀ j, j < SB → s.g "slot" j ≠ x) ∧ ∀ c, x ∉ heldF (rmap.abs (s.cpu c)) :=
-  Files.Fd.freed_unnamed h x hx hz
+    (∃ a : Sys n, Foot.CI rmap s a ∧ ∀ j, j < SB → a.g "slot" j ≠ x) ∧
+      ∀ c, x ∉ heldF (rmap.abs (s.cpu c)) :=
+  Files.Fdg.freed_unnamed h x hx hz
 
-open Model Files.Fd in
-/-- fd_inv.lean, `reserved_empty`: a descriptor slot that is reserved
-(taken by fd_reserve, not yet committed or given back) names no file,
-so it holds no reference. -/
-theorem fd_reserved_empty {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (a : Nat)
-    (hr : s.g "resv" a ≠ 0) : s.g "slot" a = 0 :=
-  Files.Fd.reserved_empty h a hr
+open Model Files.Fdg in
+/-- fdg_cinv.lean, `c_reserved_empty`: a descriptor slot that is
+reserved (taken by fd_reserve, not yet committed or given back) names
+no file, so it holds no reference: of the table's storage's words. -/
+theorem fd_reserved_empty {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (t j : Nat)
+    (h0 : s.g "stor" t ≠ 0) (hj : j < s.g "cap" t) (hj' : j < 1024)
+    (hr : s.g "prsv" (s.g "stor" t * 1024 + j) ≠ 0) :
+    s.g "pslot" (s.g "stor" t * 1024 + j) = 0 :=
+  Files.Fdg.c_reserved_empty h t j h0 hj hj' hr
 
-open Model Files.Fd in
-/-- fd_inv.lean, `reserved_alone`: a reserved slot is one CPU's: no
-other CPU holds it, its holder holds it once, and its mark is set. -/
+open Model Files.Fdg in
+/-- fdg_thm.lean, `reserved_alone`: a reserved slot is one CPU's: no
+other CPU holds it, its holder holds it once, and its mark is set (in
+the logical state, whose CPUs hold what this program's hold). -/
 theorem fd_reserved_alone {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (a : Nat) {c c' : Fin n}
     (hne : c ≠ c') (hc : a ∈ heldR (rmap.abs (s.cpu c))) :
-    a ∉ heldR (rmap.abs (s.cpu c')) ∧ (heldR (rmap.abs (s.cpu c))).count a = 1 ∧ s.g "resv" a = 1 :=
-  Files.Fd.reserved_alone h a hne hc
+    a ∉ heldR (rmap.abs (s.cpu c')) ∧ (heldR (rmap.abs (s.cpu c))).count a = 1 ∧
+      ∃ l : Sys n, Reach progA (init n) l ∧
+        (∀ k, heldR (rmap.abs (s.cpu k)) = heldR (l.cpu k)) ∧ l.g "resv" a = 1 :=
+  Files.Fdg.reserved_alone h a hne hc
 
-open Model Files.CallsFdC in
-/-- calls_fd_inv.lean, `call_live`: the file a descriptor call holds,
+open Model Files.CallsFdgC in
+/-- calls_fdg_inv.lean, `call_live`: the file a descriptor call holds,
 from its test that found one to its put, has a count of at least one:
 it is not freed under the call (the lock's real bodies). -/
 theorem calls_call_live {n : Nat} {s : Sys n} (h : Reach progR (init n) s) (c : Fin n)
-    (hlt : rc.φ (s.cpu c).pc < Files.CallsFd.roundAt) (hp : mc.φ (s.cpu c).pc = 450) :
-    1 ≤ s.g "fcnt" ((s.cpu c).l "f") :=
-  Files.CallsFdC.call_live h c hlt hp
+    (hp : mc.φ (s.cpu c).pc = 733) : 1 ≤ s.g "fcnt" ((s.cpu c).l "f") :=
+  Files.CallsFdgC.call_live h c hp
 
-open Model Files.CallsFdC in
-/-- calls_fd_inv.lean, `call_holds_hf`: the file sys_dup or sys_fcntl
+open Model Files.CallsFdgC in
+/-- calls_fdg_inv.lean, `call_holds_hf`: the file sys_dup or sys_fcntl
 holds, from its test that found one to its put or to the store that
 hands it to a slot, is held by the CPU, is not NULL, and has a count
 of at least one: it is not freed under the call. -/
 theorem calls_holds_hf {n : Nat} {s : Sys n} (h : Reach progR (init n) s) (c : Fin n)
-    (hp : Files.CallsFd.holdsHf (mc.φ (s.cpu c).pc) = true) :
-    (s.cpu c).l "hf" ∈ Files.Fd.heldF (mc.abs (s.cpu c)) ∧ (s.cpu c).l "hf" ≠ 0 ∧
+    (hp : Files.CallsFdg.holdsHf (mc.φ (s.cpu c).pc) = true) :
+    (s.cpu c).l "hf" ∈ Files.Fdg.heldF (mc.abs (s.cpu c)) ∧ (s.cpu c).l "hf" ≠ 0 ∧
       1 ≤ s.g "fcnt" ((s.cpu c).l "hf") :=
-  Files.CallsFdC.call_holds_hf h c hp
+  Files.CallsFdgC.call_holds_hf h c hp
 
-open Model Files.CallsFdC in
-/-- calls_fd_inv.lean, `call_holds_ab`: the two files sys_pipe2 made,
+open Model Files.CallsFdgC in
+/-- calls_fdg_inv.lean, `call_holds_ab`: the two files sys_pipe2 made,
 from its first reserve to the first put or the first commit, through
 the dispatcher's copy and the call's second half, are held by the
 CPU and each has a count of at least one. -/
 theorem calls_holds_ab {n : Nat} {s : Sys n} (h : Reach progR (init n) s) (c : Fin n)
-    (hp : Files.CallsFd.holdsAB (mc.φ (s.cpu c).pc) = true) :
-    (s.cpu c).l "fa" ∈ Files.Fd.heldF (mc.abs (s.cpu c)) ∧
-      (s.cpu c).l "fb" ∈ Files.Fd.heldF (mc.abs (s.cpu c)) ∧
+    (hp : Files.CallsFdg.holdsAB (mc.φ (s.cpu c).pc) = true) :
+    (s.cpu c).l "fa" ∈ Files.Fdg.heldF (mc.abs (s.cpu c)) ∧
+      (s.cpu c).l "fb" ∈ Files.Fdg.heldF (mc.abs (s.cpu c)) ∧
       1 ≤ s.g "fcnt" ((s.cpu c).l "fa") ∧ 1 ≤ s.g "fcnt" ((s.cpu c).l "fb") :=
-  Files.CallsFdC.call_holds_ab h c hp
+  Files.CallsFdgC.call_holds_ab h c hp
 
-open Model Files.CallsFdC in
-/-- calls_fd_inv.lean, `resv_own_at`: at each fd_commit and
+open Model Files.CallsFdgC in
+/-- calls_fdg_inv.lean, `resv_own_at`: at each fd_commit and
 fd_unreserve of sys_pipe2's three, at the store that takes the mark
-away, the slot named is below FD_MAX, is marked, and is held reserved
-by this CPU and by no other. -/
+away, the slot named is below FD_MAX, is marked (the table's
+storage's word, which the store is to), and is held reserved by this
+CPU and by no other (of the logical state the program stands beside). -/
 theorem calls_resv_own {n : Nat} {s : Sys n} (h : Reach progR (init n) s) (c : Fin n)
-    (hp : mc.φ (s.cpu c).pc ∈ Files.CallsFd.markStores) :
+    (hp : mc.φ (s.cpu c).pc ∈ Files.CallsFdg.markStores) :
     (s.cpu c).l "fd" < 1024 ∧
-    s.g "resv" ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd") = 1 ∧
-    1 ≤ (Files.Fd.heldR (mc.abs (s.cpu c))).count ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd") ∧
-    ∀ c', c' ≠ c →
-      (s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd" ∉ Files.Fd.heldR (mc.abs (s.cpu c')) :=
-  Files.CallsFdC.resv_own_at h c hp
+    s.g "prsv" (s.g "stor" ((s.cpu c).l "fdt") * 1024 + (s.cpu c).l "fd") = 1 ∧
+    ∃ a : Sys n, Files.CallsFdg.CJ mc s a ∧
+      1 ≤ (Files.Fdg.heldR (a.cpu c)).count ((s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd") ∧
+      ∀ c', c' ≠ c →
+        (s.cpu c).l "fdt" * 1024 + (s.cpu c).l "fd" ∉ Files.Fdg.heldR (a.cpu c') :=
+  Files.CallsFdgC.resv_own_at h c hp
 
 open Model Files.Vn in
 /-- vnode_inv.lean, `freed_unnamed`: a vnode whose count is 0 is named
@@ -264,10 +272,10 @@ def memorySafety : Row where
   theorems := [``MemoryManagement.Frame.one_owner, ``MemoryManagement.Frame.freed_once,
     ``MM.Share.count_refs, ``MM.Share.freed_alone, ``MemoryManagement.Boot.freed_once,
     ``MemoryManagement.Slab.objects_disjoint, ``Threads.Alloc.handed_once,
-    ``Files.Fd.freed_unnamed, ``Files.Fd.reserved_empty, ``Files.Fd.reserved_alone,
-    ``Files.CallsFdC.freed_unnamed, ``Files.CallsFdC.call_live, ``Files.CallsFdC.call_holds_hf,
-    ``Files.CallsFdC.call_holds_ab, ``Files.CallsFdC.resv_own_at,
-    ``Files.CallsFdC.freed_unnamed_tso, ``Files.CallsFdC.call_live_tso,
+    ``Files.Fdg.freed_unnamed, ``Files.Fdg.c_reserved_empty, ``Files.Fdg.reserved_alone,
+    ``Files.CallsFdgC.freed_unheld, ``Files.CallsFdgC.call_live, ``Files.CallsFdgC.call_holds_hf,
+    ``Files.CallsFdgC.call_holds_ab, ``Files.CallsFdgC.resv_own_at,
+    ``Files.CallsFdgC.freed_unheld_tso, ``Files.CallsFdgC.call_live_tso,
     ``Files.Vn.freed_unnamed, ``Files.CallsVn.freed_unnamed, ``Files.CallsVn.use_live,
     ``Files.CallsVn.freed_unnamed_tso, ``Files.CallsVn.use_live_tso,
     ``Files.CallsVn.path_live, ``Files.CallsVn.path_live_tso]
@@ -277,14 +285,14 @@ def memorySafety : Row where
     "boot: boot_alloc.lean's prog on one CPU (Sys 1), whatever the memory map's entries and the module's range",
     "slab: progC of slab.lean (real lock bodies), any n CPUs, NFR := 1024 frames, reachability only by steps `Allowed` admits (DReachC)",
     "thread records: thread_alloc.lean's prog, any n CPUs, NREC := 64",
-    "open files and reserved descriptors: fd.lean's progC, any n CPUs, NT := 3 tables, NF := 3 files, FDMAX := 1024; a CPU holds at most two slots reserved at once, both in its own table",
-    "a file inside a descriptor call: calls_fd_inv_tab.lean's progR, calls_fd.lean's test over the adaptive lock's real bodies (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl, sys_close, sys_dup, sys_dup2, sys_dup3, sys_openat, sys_fcntl and sys_pipe2 with its two second halves as emitted, the table's calls and file_put given fd.lean's bodies, pipe_create the making of two files, file_open_vnode the making of one, the other primitives any answer; with a round of fd.lean's test), any n CPUs, SC (refined to the test over the lock's specification and composed with calls_fd_sim.lean's simulation), and x86-TSO by calls_fd_tso.lean's footprint (the counts in memory; the rest of the view)",
+    "open files and reserved descriptors: fdg.lean's progC (the table that grows once from FDSMALL := 64 slots to FDMAX := 1024, its slots the words of a storage the table names; the text fd.c is emitted from), any n CPUs, NT := 3 tables, NS := 4 storages, NF := 3 files; a slot and a mark are said of the storage's words or of the logical state the program stands beside (fdg_vinv.lean's sim, fdg_cinv.lean's refines); a CPU holds at most two slots reserved at once, both in its own table",
+    "a file inside a descriptor call: calls_fdg_inv_tab.lean's progR, calls_fdg.lean's test over the adaptive lock's real bodies (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl, sys_close, sys_dup, sys_dup2, sys_dup3, sys_openat, sys_fcntl and sys_pipe2 with its two second halves as emitted, the table's calls and file_put given fdg.lean's bodies, pipe_create the making of two files, file_open_vnode the making of one, the other primitives any answer; with a round of fdg.lean's test), any n CPUs, SC (refined to the test over the lock's specification and composed with calls_fdg_sim.lean's simulation), and x86-TSO by fdg_foot.lean's footprint through calls_fdg_tso.lean's check (the counts in memory; the rest of the view)",
     "vnodes: vnode.lean's prog, any n CPUs, NV := 3, NF := 3, NM := 2, no lock; its test's lookup is vfs.c's vfs_lookup and vfs_lookup_root by their references and its path operation vfs.c's vfs_path_of by its (read against the C, not emitted); the frames of the symbolic links a walk follows are one local of the CPU, a stack by vfs.c's contract (vnode_prims.h)",
     "a vnode inside a call: calls_vn.lean's prog (sys_stat, sys_faccessat, sys_readlinkat, sys_chdir, sys_openat and sys_getcwd as emitted, resolve and start_dir inside them, made with the test's hands empty; vnode.c's functions, vfs_lookup and vfs_path_of given vnode.lean's test's own operations, fd_file, fd_install, fscontext_set_cwd and fscontext_cwd bodies in that test's vocabulary (descriptors and contexts are the counts fext and ext there), the tests and the uses any answer; with a round of vnode.lean's test), any n CPUs, SC, and x86-TSO as stated (the only plain stores are sys_getcwd's two to the caller's word len, which no instruction reads: model/Erase.lean's ReachT_dead)"]
   trusted := [
     "memory_management/page_alloc/frame_prims.h (frame_bad_free panics on a second free)",
     "arch/x86_64/INVARIANTS.md, boot_map.c and boot_alloc_prims.h entries (boot_frame_release is frame_free)",
-    "files: fd_alloc.c and the callers (clone, exec, open, close in calls.c and proc.c), trusted per fd.lean's header",
+    "files: fd_alloc.c and the callers (clone, exec, open, close in calls.c and proc.c), trusted per fdg.lean's header",
     "files: vfs.c's vfs_lookup, vfs_lookup_root and vfs_path_of (hand-written; vnode.lean's lkHead and pathOf are their text by its references, read), vfs.c's walk_init, walk_push, walk_pop and walk_drop (the walk's frames: a stack of at most SYMLINK_MAX links, each with the reference its push was given), its walk_link, walk_last and walk_wants_dir (touch no count), and calls.c's tests and uses of a vnode (touch no count: vncall_prims.h, resolve_prims.h, cwdcall_prims.h, opencall_prims.h)",
     "share.lean, Assumptions: frame_alloc and frame_free are modelled as a CAS and an exchange on a ghost `live` word"]
   notCovered := [
@@ -294,7 +302,7 @@ def memorySafety : Row where
     "Each allocator is proved of its own test program with `choose` standing for its callers; that the kernel's callers keep each allocator's preconditions (a holder shares, a caller frees only what it holds) is not proved.",
     "The copy-on-write and address-space frame counts (vm/cow*.lean) are of a model not yet emitted (vm/INVARIANTS.md) and are not cited here.",
     "Kernel stacks, the process table's records (proc_table_step's free_owned is over the lock's specification only), page tables and the kernel virtual area's runs are not cited; their theorems, where they exist, are not composed with these.",
-    "The theorems are under sequential consistency; TSO forms exist for several (frame_tso, share's _tso, fd_tso, thread_alloc_tso) and are not cited."]
+    "The theorems are under sequential consistency; TSO forms exist for several (frame_tso, share's _tso, fdg_tso, thread_alloc_tso) and are not cited."]
 
 /-! ## 2. Isolation
 

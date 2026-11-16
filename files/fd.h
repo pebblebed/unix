@@ -3,12 +3,16 @@
  * resources of proc/INVARIANTS.md, each counted, shared by clone
  * with CLONE_FILES or CLONE_FS and copied otherwise (files/
  * INVARIANTS.md, "Descriptors"). The tables' operations are fd.c,
- * generated from files/fd.lean, which proves the open-file count (a
+ * generated from files/fdg.lean, which proves the open-file count (a
  * file's count is the slots naming it across every table plus the
  * references callers hold, so it is freed exactly when the last
- * reference goes) and that the last put closes a table alone
- * (files/fd_inv.lean); a table is made and freed by fd_alloc.c,
- * trusted: pages of the kernel virtual area, mapped from frames. The contexts' operations are fscontext.c, generated from
+ * reference goes), that the last put closes a table alone, and that
+ * a table's one growth keeps every slot (files/fdg_inv.lean and the
+ * modules files/fdg_thm.lean names); a table and its storage are
+ * made and freed by fd_alloc.c, trusted: the table and a storage of
+ * FD_SMALL slots from the slab, a storage of FD_MAX slots pages of
+ * the kernel virtual area, mapped from frames. The contexts'
+ * operations are fscontext.c, generated from
  * files/fscontext.lean in the same shape, which proves the vnode
  * count (a vnode's count is the contexts' root and current-directory
  * words naming it plus the references callers hold) and that the
@@ -22,19 +26,30 @@
 struct file;
 struct vnode;
 
-/* Descriptors per table. prlimit64 reports it as RLIMIT_NOFILE, by
- * this name (proc/sys.c), so a descriptor below the limit a program
- * is told is a slot of its table. files/fd.lean's FDMAX is the same
- * value; a table is larger than a frame, so its storage is a run of
- * the kernel virtual area (fd_alloc.c). */
+/* Descriptors a table can have. prlimit64 reports it as
+ * RLIMIT_NOFILE, by this name (proc/sys.c), so a descriptor below the
+ * limit a program is told is a slot its table has or can grow to
+ * have. files/fdg.lean's FDMAX is the same value. A table starts
+ * with FD_SMALL slots (fdg.lean's FDSMALL) and grows once, to
+ * FD_MAX, at the first install, reserve or dup2 that needs a slot at
+ * or above FD_SMALL (fd.c's fd_grow, inside a section of the table's
+ * lock); it never shrinks. A copy has its source's size. */
 #define FD_MAX 1024
+#define FD_SMALL 64
+
+/* One descriptor's slot: the file (a reference), its close-on-exec
+ * flag, and the mark of a slot reserved and not yet committed. */
+struct fdslot {
+    struct file *file;
+    uint8_t cloexec;
+    uint8_t reserved;
+};
 
 struct fdtable {
-    struct adaptive lock;           /* class fd: the slots and the close-on-exec flags */
+    struct adaptive lock;           /* class fd: the storage, the size, the slots */
     uint64_t refs;                  /* groups sharing the table; RMW */
-    struct file *fd[FD_MAX];        /* each a reference to its file */
-    uint8_t cloexec[FD_MAX];        /* 1: closed by exec */
-    uint8_t reserved[FD_MAX];       /* 1: reserved, fd[] still NULL */
+    struct fdslot *slots;           /* `size` of them; read and written under the lock */
+    uint64_t size;                  /* FD_SMALL or FD_MAX */
 };
 
 struct fscontext {
@@ -45,19 +60,28 @@ struct fscontext {
     uint64_t umask;
 };
 
-/* Tables. A new table is empty with one share (fd_alloc.c, trusted:
- * the allocation, the zeroing and the lock's initialisation); a copy
- * holds the same files, each with one more reference; a put drops a
- * group's share and, at zero, closes every file and frees the table
- * (fdtable_free, fd_alloc.c). */
+/* Tables. A new table is empty with one share and FD_SMALL slots
+ * (fd_alloc.c, trusted: the allocation, the zeroing and the lock's
+ * initialisation; fdtable_new_big the same with FD_MAX slots, for
+ * the copy of a table that has grown); a copy holds the same files,
+ * each with one more reference; a put drops a group's share and, at
+ * zero, closes every file and frees the storage and the table
+ * (fdtable_free, fd_alloc.c). Each answers NULL when there is no
+ * memory for the table or its storage. */
 struct fdtable *fdtable_new(void);
+struct fdtable *fdtable_new_big(void);
 void fdtable_free(struct fdtable *t);
+/* A storage of n slots, n FD_SMALL or FD_MAX, every slot empty,
+ * unflagged and unmarked, or NULL; and its return (fd_alloc.c,
+ * trusted). fd.c's fd_grow calls both holding the table's lock. */
+struct fdslot *fdslots_new(uint64_t n);
+void fdslots_free(struct fdslot *s, uint64_t n);
 /* Boot CPU, once, after kva_region_init and before any fdtable_new:
- * the tables' slot arena (fd_alloc.c), FDT_SLOTS slots, a table for
- * each process with a thread that has its place and one for the bare
- * threads (vm/INVARIANTS.md, "The runs out at once"; THREADS_MAX is
- * threads/thread.h's). Its slots out, now and at most so far, for the
- * boot's line. */
+ * the arena of the storages of FD_MAX slots (fd_alloc.c), FDT_SLOTS
+ * slots, one for each process with a thread that has its place and
+ * one for the bare threads (vm/INVARIANTS.md, "The runs out at
+ * once"; THREADS_MAX is threads/thread.h's). Its slots out, now and
+ * at most so far, for the boot's line. */
 #define FDT_SLOTS (THREADS_MAX + 1)
 void fdtable_init(void);
 extern uint64_t fdtable_slots_out, fdtable_slots_high;
@@ -71,13 +95,16 @@ void fdtable_close_exec(struct fdtable *t);
 
 /* Install f (the caller's reference, which the table takes over) in
  * the lowest slot at or above minfd that is empty and not reserved:
- * the descriptor, or ERR(EMFILE) with the reference still the
- * caller's. */
+ * the descriptor; or ERR(EMFILE) when there is none below FD_MAX, or
+ * ERR(ENOMEM) when the slot is at or above FD_SMALL in a table that
+ * has not grown and there is no memory to grow it, the reference
+ * still the caller's either way. */
 uint64_t fd_install(struct fdtable *t, struct file *f, bool cloexec, uint64_t minfd);
 /* Descriptors reserved before they are installed (Linux's
  * get_unused_fd_flags, fd_install, put_unused_fd). fd_reserve marks
  * the lowest slot at or above minfd that is empty and not reserved
- * and answers its number, or ERR(EMFILE): the slot is the caller's
+ * and answers its number, or ERR(EMFILE), or ERR(ENOMEM) as
+ * fd_install: the slot is the caller's
  * until it commits or gives it back, names no file meanwhile (a
  * lookup or a close of it finds nothing, EBADF; a dup2 onto it is
  * EBUSY) and holds no reference; no other call is handed it.
@@ -85,7 +112,7 @@ uint64_t fd_install(struct fdtable *t, struct file *f, bool cloexec, uint64_t mi
  * over) in a slot the caller reserved; fd_unreserve gives such a
  * slot back, empty. Both must be given a slot of this table that the
  * caller reserved and has neither committed nor given back, and
- * neither fails (files/fd_inv.lean, reserved_empty, reserved_alone). */
+ * neither fails (files/fdg_thm.lean, c_reserved_empty, reserved_alone). */
 uint64_t fd_reserve(struct fdtable *t, uint64_t minfd);
 void fd_commit(struct fdtable *t, uint64_t fd, struct file *f, bool cloexec);
 void fd_unreserve(struct fdtable *t, uint64_t fd);
@@ -97,7 +124,8 @@ uint64_t fd_close(struct fdtable *t, uint64_t fd);
 /* dup2 and dup3: newfd names oldfd's file (closing what it named),
  * returning newfd; oldfd == newfd is EINVAL for dup3 and a no-op for
  * dup2 (the caller says which); a newfd another thread has reserved
- * is ERR(EBUSY), as on Linux. */
+ * is ERR(EBUSY), as on Linux; ERR(ENOMEM) when newfd needs the table
+ * grown and there is no memory. */
 uint64_t fd_dup2(struct fdtable *t, uint64_t oldfd, uint64_t newfd, bool cloexec);
 /* The close-on-exec bit of a descriptor: read (0 or 1, or ERR(EBADF))
  * and set. */
