@@ -1,0 +1,173 @@
+# Copyright 2026 Pebblebed Management Company, LLC.
+#
+# tools/census.allow: the instructions of the emitted listings that
+# are in a class where a model and its C can differ unseen, each with
+# the reason it is right as read (PLAN.md, g6b and g6d). The census
+# (`python3 -I tools/census.py --check`, the last step of `make`)
+# fails on an instruction of such a class that is not here, and on an
+# entry here that no longer matches one (HACKING.md, "Rules that
+# follow", says what to do). The entry is the census's own line; the
+# reason is the indented lines under it.
+#
+#   read LISTING FUNCTION: PARAM `TEXT`   a call's argument (or result)
+#       the callee's body reads under PARAM while TEXT passes another
+#       expression: the binding is a reading
+#   text LISTING FUNCTION: `TEXT`         a statement whose C is the
+#       string alone; the call's body is the model
+#   sym LISTING NAME VALUE                a symbol whose macro is not
+#       the value the proofs read (a stand-in)
+#   unknown LISTING FUNCTION: `TEXT`      a call the census cannot
+#       match to a prototype, so its arguments are not sorted
+#
+# LISTING is the generator (or EXTRA's name), FUNCTION the emitted
+# function. Grouped by listing.
+
+# ---- arch/x86_64/hal: fpu.c, trap.c, uaccess_fixup.c
+
+read fpu_gen fpu_area_init: self `self = thread_self()`
+  scheduler/loop.lean:153, 218: the ghost local self names the thread
+  the CPU runs, which thread_self() returns (fpu_defer.lean).
+read fpu_gen fpu_area_copy: self `self = thread_self()`
+  As fpu_area_init's: self is the CPU's running thread.
+
+text trap_gen intr_dispatch: `ring = f->cs & 3`
+  trap.lean, "What is read, not proved": the frame entry.S built; the
+  model takes any ring below 4 (`any "ring" 4`).
+text trap_gen intr_dispatch: `vec = f->vector`
+  trap.lean: the vector entry.S stored in the frame; the model takes
+  any value.
+text trap_gen intr_dispatch: `fn = intr_handlers[vec]`
+  trap.lean: the handler table's entry, a function pointer; the model
+  takes any value and the call through it is `fn(f)`, below.
+unknown trap_gen intr_dispatch: `fn(f)`
+  A call through the table's pointer: no prototype to match. The
+  handler is handed the frame, f, the dispatcher's own parameter.
+unknown trap_gen intr_dispatch: `panic("unhandled exception")`
+  Varargs; one constant string. panic does not return (trap.lean).
+unknown trap_gen intr_dispatch: `printk("unexpected interrupt: vector %lu\n", vec)`
+  Varargs: the vector, the local read above, printed.
+unknown trap_gen intr_dispatch: `printk_nolock("\npanic: exception %lu (%s)\n", vec, trap_exception_name(vec))`
+  Varargs: the vector and its name, printed before the panic.
+
+text uaccess_fixup_gen uaccess_fixup: `rip = f->rip`
+  uaccess_fixup.lean: the faulting frame's rip; the model takes any
+  value (`any "rip"`) and the search over the table is the term.
+text uaccess_fixup_gen uaccess_fixup: `n = (uint64_t)(uaccess_fixup_end - uaccess_fixup_start)`
+  uaccess_fixup.lean: the table's length from the linker's two
+  symbols; any value in the model, its entries read through the
+  term's loads.
+text uaccess_fixup_gen uaccess_fixup: `f->rip = land`
+  uaccess_fixup.lean (calls_eq): the one frame write, of the landing
+  pad the term found; the model's body writes nothing (the frame is
+  not the model's).
+
+# ---- scheduler, devices, lib
+
+sym wakebatch_gen DRAIN_BATCH 2
+  scheduler/wakebatch.lean:82: the model drains 2 for the kernel's
+  16; no theorem reads the value (a bound by name).
+sym string_gen -1 4294967295
+  lib/string.lean:58: C's -1 in an int's 32 bits, the model's value
+  of the same bits.
+
+text netdev_gen netdev_send: `s = (uint64_t)virtio_net_send(buf, len)`
+  files/netdev.lean:118: a call with a cast; its body (sendBody) is
+  the ring's count taken by compare-and-swap, the contract of
+  virtio_net_send (devices/virtio): NET_OK or NET_FULL. buf and len
+  are the function's own parameters, unread by the body.
+
+# ---- syscall: dispatch.c, ucopy.c
+
+text dispatch_gen syscall_dispatch: `ret = c > WRITEV_IOV_MAX ? ERR(EINVAL) : ERR(EFAULT)`
+  dispatch.lean:330: the error of a vector that failed its check, as
+  Linux orders them; the model takes any answer (`result "ret"`), and
+  no theorem reads which.
+text dispatch_gen syscall_dispatch: `ret = a1 > POLL_MAX_FDS ? ERR(EINVAL) : ERR(EFAULT)`
+  dispatch.lean:821: poll's error of a range that failed its check,
+  as writev's; any answer in the model.
+
+text ucopy_gen copy_out_word: `word = (uint32_t)st`
+  ucopy.lean:156: the low four bytes of st into the local the copy
+  reads; the model's body is empty and its copy is of 4 bytes from
+  &word (test/copy_len checks the length at the dispatcher's sites).
+text ucopy_gen copy_in_str: `c = (uint8_t)dst[i]`
+  ucopy.lean:161: the byte just copied in, read back for the NUL
+  test; the model takes any byte (`choose "c" 256`).
+text ucopy_gen exec_path: `c = (uint8_t)ucopy_path()[i]`
+  As copy_in_str's, of the path buffer.
+
+# ---- vm: space_vm.c, kva.c
+
+read kva_gen kva_unmap_run: va `e = mmu_kpte(va + (i << PAGE_SHIFT))`
+  vm/kva.lean:33: the model's va counts pages; the body's e = va + i
+  is the text's va + (i << PAGE_SHIFT).
+read space_gen space_unmap_run: va `e = mmu_upte(S, va + (i << PAGE_SHIFT))`
+  vm/space.lean:59: as kva's, e = va + i, in pages.
+read space_gen space_protect: prot `word = space_word(f, prot & ~(uint64_t)(SPACE_PROT_W | SPACE_PROT_X))`
+  vm/space.lean:61: the body's word is floorProt, the text's mask of
+  W and X.
+
+text space_gen space_destroy: `l = &S->lock`
+  vm/space.lean:186 (lockCall): the space's lock, which the abstract
+  lock's id l names; the model's l is S (the census's lock class).
+text space_gen space_map: `l = &S->lock`
+  As space_destroy's.
+text space_gen space_protect: `l = &S->lock`
+  As space_destroy's.
+text space_gen space_unmap_run: `l = &S->lock`
+  As space_destroy's.
+
+# ---- files: resolve.c, vnode.c, and vnode.c's walk as walk.lean has it
+
+text resolve_gen start_dir: `*start = NULL`
+  files/resolve.lean:227: the out word; the model's body assigns its
+  local start NONE, the value the text stores.
+text resolve_gen start_dir: `*start = v`
+  files/resolve.lean:241: the out word, the local v; the body assigns
+  start := v and hands the reference over.
+text resolve_gen resolve: `*out = v`
+  files/resolve.lean:272: as start_dir's, rout := v.
+
+text vnode_gen file_open_vnode: `*out = nf`
+  files/vnode.lean:259: the out word, the local nf; the model's file
+  is its local, no word.
+text vnode_gen mount_make: `*err = r`
+  files/vnode.lean:297: the error out word, the local r.
+text vnode_gen vfs_step: `*out = dir`
+  files/vnode.lean:358: the body assigns w := dir, the out word's
+  value in the model.
+text vnode_gen vfs_step: `*out = w`
+  files/vnode.lean:376: the out word, the local w.
+text vnode_gen vfs_walk_run: `*out = cur`
+  files/vnode.lean:494: the body assigns w := cur.
+sym vnode_gen ERR(ELOOP) 1
+  files/vnode.lean: the model's errors are any value not zero (its
+  theorems read only "not zero"); C's ERR(e) is (uint64_t)-(e).
+sym vnode_gen ERR(ENAMETOOLONG) 1
+  As ERR(ELOOP).
+sym vnode_gen ERR(ENOTDIR) 1
+  As ERR(ELOOP).
+
+read walk.lean vfs_walk_run: want_last `wk = path_component(&ws, cur, walk_last(wf, want_last), name, namelen)`
+  files/walk_last.lean wlS (g6): the body's two conditions read
+  want_last == 0 && wfd == 0, walk_last(wf, want_last) unfolded; run
+  against the C by test/walk_diff.
+read walk.lean vfs_walk_run: nmout `wk = path_component(&ws, cur, walk_last(wf, want_last), name, namelen)`
+  files/walk.lean's header: the walk's name and namelen are kept
+  under the callee's names nmout and nlout from the start.
+read walk.lean vfs_walk_run: nlout `wk = path_component(&ws, cur, walk_last(wf, want_last), name, namelen)`
+  As nmout.
+text walk.lean vfs_step: `*out = dir`
+  As vnode_gen's vfs_step (the same text, walk.lean's listing of it).
+text walk.lean vfs_step: `*out = w`
+  As vnode_gen's.
+text walk.lean vfs_walk_run: `*out = cur`
+  As vnode_gen's.
+sym walk.lean ERR(ELOOP) 40
+  files/walk.lean has the errno, where C's ERR(e) is (uint64_t)-(e)
+  (syscall.h): parent_arrives's "r is the error ParentOf names" is of
+  the errno under that reading (PLAN.md, g6b).
+sym walk.lean ERR(ENAMETOOLONG) 36
+  As ERR(ELOOP).
+sym walk.lean ERR(ENOTDIR) 20
+  As ERR(ELOOP).

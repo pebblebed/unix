@@ -393,7 +393,7 @@ def syms(e, acc):
     return acc
 
 
-CALL = re.compile(r"^\s*(?:([\w.>*-]+)\s*=\s*)?(\w+)\s*\((.*)\)\s*$", re.S)
+CALL = re.compile(r"^\s*(?:([\w.>*-]+)\s*=\s*)?(?:\(void\)\s*)?(\w+)\s*\((.*)\)\s*$", re.S)
 
 
 def split_args(a):
