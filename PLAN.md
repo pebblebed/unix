@@ -10089,6 +10089,205 @@ only with no helper; INIT 7.31 with no flag; no kernel caching; no
 FUSE_INTERRUPT and a fatal signal ends a wait; a tmpfs after u1e and
 before u1f; the pos_lock released across a daemon's answer.
 (u1b, larger model; from u1a's cut; taken, 2026-11-16)
+u1b DONE, 2026-11-16 (commits below), but for the walk's theorem
+over a run in which the table changes, which is stated, simulated
+and judged and not proved (LEFT). The mount table can gain and lose
+an entry after boot beside walks on other CPUs. No system call (u1d)
+and no filesystem type (u1e): vfs_mount with a vnode to cover and
+vfs_umount, an emitted and proved program under them, and a boot
+selftest.
+THE DESIGN, and why (files/INVARIANTS.md, "The mount table after
+boot"; files/mtabd.lean's header). (1) The records are a pool of
+MOUNT_MAX (8, files/vfs.h), linked into the table's list once at
+boot and never unlinked or freed. So the list files/mtab.lean's
+readers walk is a constant, a record's address is a record for ever,
+and nothing is freed under a walk: the question "what frees the old
+table and when" does not arise. What changes is a record's two
+words, root and covered. (2) Every write of them after boot is an
+exchange under one adaptive lock, the mount lock (LOCKORDER, files
+5, class mount), and so is a vnode's `mounted` flag. (3) The walk's
+two questions (mount_rooted_at, mount_covering) take no lock; what
+takes it is the reference: mount_up(m, dir) and mount_down(m, w)
+take the lock, look at the record again, read the other word and
+take the vnode's reference before the release, and an unmount takes
+the words out under the same lock and puts the references after it.
+A walk holds the lock for two loads and an increment, only at a
+mount point (a path with no mount on it takes no lock but at ".."
+of a mount's root), never across a lookup or a sleep. (4) A mount's
+lifetime is from mount_add's store of its root to mount_remove's
+clearing of it. An unmount is refused EBUSY while any vnode of the
+mount is referenced: the filesystem's answer (fs_ops.busy), asked
+under the mount lock, when no walk can cross in. The vnode count
+says who holds a vnode; which vnodes are a mount's only the
+filesystem knows, and a count of them read one by one beside a walk
+moving inside is not exact, so the question is the filesystem's to
+answer against its own lookups (u1e's node table has the lock for
+it). A filesystem with no busy is never unmounted. (5) Mounted on
+what: a mount on a directory of any filesystem that is not a
+mount's root and not covered. Two mounts on one directory: REFUSED
+(EBUSY), where the reference kernel stacks. Measured on the
+reference kernel (6.12, a probe of mount(2) and umount2(2) with a
+tmpfs): a second mount on the same directory answers 0 and is on
+top, the first's file gone from view and back after one umount;
+umount2 with a descriptor open on the root, or a cwd inside, is
+EBUSY; of what is no mount point EINVAL; of "/" EINVAL. The walk
+here crosses one mount down at a step and Boot's `flat` says so;
+stacking is the walk's loop and Names' Top, a change to vnode.c's
+vfs_step and its three families that nothing asks for yet (a FUSE
+mount is on a directory). syscall/ABI.md gets the line when u1d
+adds the call. (6) The table's bound: MOUNT_MAX, a named constant;
+past it ENOSPC, Linux's answer past fs.mount-max.
+On a simulator first: files/mtab_sim.py is the design by hand, a
+shared-word instruction a step, with walks on several CPUs crossing
+mounts both ways and holding vnodes over stalls, mounters and
+unmounters; it checks the lock, the count's equation, no reference
+to a released vnode or a torn-down filesystem, the table's
+structure and Boot at every step, every crossing against the tables
+of its time, and every walk against the world it saw; seven changes
+to the design each fail (no lock, no second look, a mount on a
+mount's root, no flag, covered stored before root, no busy, a
+refused record not freed). The second look was found to matter only
+with the filesystems' instances told apart: a record unmounted and
+used again has the same address.
+WHAT A RACING WALK IS PROMISED. Each question a walk asks of the
+table is answered for the table as it is at one instant between the
+call and the return (the readers: one changing word read once, and
+at most one record covers a vnode; the crossings: at their release,
+down_sees and up_sees). So each crossing is as the table was at one
+instant. A walk's crossings are at different instants: it arrives
+where the path names in the world its own crossings saw, which is a
+table that held if no mount or unmount landed between two of them
+that the walk could tell apart, and need not be otherwise. Not
+"before or after, never a mixture": the mixture exists, and the
+simulator prints one (with A mounted on /a and A's directory a
+covered by B between the walk's two looks at it, /a/a/c/../a looks
+at it bare, goes in, comes back up, finds it covered and ends in B's
+a; every table of the time names an error). The reference kernel's
+walk in reference mode promises the same and no more. A walk that
+has crossed into a mount holds a vnode of it, so it is not
+unmounted under the walk; and a walk during which the table does
+not change arrives where the path names in it (walk_arrives_tab).
+PROVED (no sorry, no axiom; propext, Quot.sound, Classical.choice):
+- files/mtabd.lean, the program: mount_down, mount_up, mount_add,
+  mount_remove under the lock's specification and a test that
+  crosses, mounts and unmounts with any record and any vnode; 239
+  instructions. files/mtabd_inv.lean, `Inv`: 55 clauses a CPU, the
+  table's structure `Tab` (7 clauses, at every instant, inside the
+  sections too), the count's equation, a claimed record's one
+  owner. files/mtabd_step.lean, `Inv_step`: a case an instruction,
+  215 by seven macros and 24 by hand, written by mtabd_mkstep.py
+  from mtabd_custom.py; 140 s. files/mtabd_thm.lean, of every run
+  from any state `Inv` holds of, any CPUs, any interleaving:
+  mount_mutex; table, with covered_once, no_mount_on_root,
+  covering_has_root, root_mnt, covered_flagged; vnode_count (a
+  vnode's count is the references kept elsewhere, the root words
+  and the covered words naming it, and what the CPUs hold);
+  root_live and covered_live (no entry names a released vnode: an
+  entry's root and its mount point are held while listed);
+  get_live (the three vnode_gets are of a vnode whose count is not
+  zero); down_sees, up_sees; claimed_is_owned, no_leak. x86-TSO as
+  the family carries it: prog_storeFree, mtabd_tso and the _tso
+  forms (every write is an exchange, a compare-and-swap or an
+  increment).
+- files/mtabd_lin.lean, the unlocked reader: mcov_step, a step
+  changes at most one record's covered word, from NULL or to NULL;
+  covering_none (Hist.scan_none), a scan that read each record's
+  covered word once, in order, and found none covering w: at some
+  instant between its first read and its last none of them covered
+  w; scan_some, a record read covering w is the one that does then.
+  So mount_covering's answer is the table's at one instant, with
+  no lock (that mtab.c's loads are those reads is read).
+- files/mtab_boot.lean: boot_tab, any table with `Tab` is one of
+  naming.lean's Boot (a root's ".." being the filesystem's);
+  tab_boot, the table boot leaves has `Tab`; walk_arrives_tab,
+  walk_arrives_names with boot_tab in Boot's place: the walk's
+  theorem over any table the kernel can have, for a walk during
+  which it does not change. walk_names and walk_arrives themselves
+  are unchanged: Boot is a hypothesis of theirs, and boot_tab is
+  what discharges it now; walk_arrives_boot stands as the case of
+  the one-record table.
+- files/vnode.lean: the walk's two crossings are files/mtabd.c's
+  calls, to this module a vnode handed out with its count
+  incremented (`crossS`), as a filesystem's lookup: four
+  instructions of 698 changed (a load to a choose), no pc moved.
+  The family re-proved by its scripts (vnode_regen.py: two windows;
+  vcount_regen.py; calls_vn_phi.py); get_live no longer claims the
+  four crossings' gets, which are mtabd_thm's get_live. The walk's
+  program (files/walk.lean) has the crossings' bodies as before, so
+  its listing and proofs did not move (same_text decided again).
+The mutation report's gap "a file or refused mount never freed": the
+refused mount's half is closed for this program's mount_add
+(no_leak: with no mount or unmount in progress every claimed record
+is published, so a refusal's record was freed; the simulator's
+mutant `leak` fails on it). It is not closed for files/vnode.lean's
+mount_make (pcs 204, 205), the boot's, which this grain did not
+touch, nor for a file.
+TRUSTED (arch/x86_64/INVARIANTS.md's line; files/vfs.h, fs_ops):
+the pool, its linking at boot and mount_alloc's and mount_free's
+claims (files/vfs.c); vfs_mount's and vfs_umount's calls of the
+emitted functions in the test's order; that nothing else writes a
+record's words or a vnode's flag; fs_ops.busy exact against the
+filesystem's own lookups; a filesystem's vnodes' mnt and its root's
+"..". The lock is the adaptive lock through its specification, as
+epoll's is.
+THE JUDGE: start.c's mount_selftest, in the boot test: a filesystem
+of one directory mounted on /etc and unmounted forty times while
+three other kernel threads walk /etc, /etc/../etc/motd and /etc/..
+without a pause; lookups checked before, during and after each
+mount; a second mount refused both ways; an unmount with a vnode
+held refused and, after the put, done (retried past a walker that
+was passing through: some twenty a boot); the table left as found
+(one record published, /etc's flag and count as they were). A boot:
+"40 mounts and unmounts of /etc beside 137722 walks on 3 threads
+(137692 saw the directory, 30 the mount, 29 unmounts retried)".
+The gate's tests are unchanged on both kernels.
+WHAT u1d CAN CALL (files/vfs.h): vfs_mount(fsname, source, len, at)
+with `at` the vnode its walk arrived at, held (ENODEV, ENOSPC, the
+filesystem's refusal, EBUSY on a mount's root or a covered vnode);
+vfs_umount(root) with the root its walk arrived at, the reference
+consumed (EINVAL no mount's root or the root mount's, EBUSY). A
+filesystem type gives fs_ops.mount, and busy and unmount to be
+unmountable. umount2's walk arrives at the mount's root by the
+ordinary walk (it crosses down); MNT_DETACH is not here.
+LEFT. (a) The walk's theorem of a run in which the table changes:
+walk_arrives over files/walk.lean's program with a step that
+changes a record's words between the walk's questions, concluding
+"arrives where the path names in every world that agrees with the
+table at each of the walk's readings" (the statement above; its
+case of no change is walk_arrives_tab). Each question's answer is
+proved (covering_none, scan_some, down_sees, up_sees); what is not
+is their sum: walk_inv.lean's `RO` and `Tab` take the records' words
+as constants of the whole walk, and must be split so that those
+words are the environment's between the walk's questions and each
+reader's run alone (files/alone.lean) is given its instant by the
+lemmas above; a larger grain of the walk family, not started. (b)
+The three counts as one equation (files/vcount.lean joins two; this
+module's `ext` is the third's place). (c) A bound on the lock's
+section in instructions (MTAB_MAX, read).
+(d) Stacked mounts, if the reference kernel's
+behaviour is wanted (5). (e) fs_ops.busy for the initramfs (none:
+an initramfs instance mounted after boot is never unmounted, and a
+refused mount of one leaks its tree) and u1e's for FUSE. (f) The
+walk takes the lock at ".." of the namespace's root too (the root
+mount's record answers mount_rooted_at); a test of the record's
+covered word first would spare it.
+FINDINGS. (1) HACKING.md gains two: a closer that falls back on
+simp_all must not be given every clause of the CPU (10 GB and no
+end at 55 clauses; fourteen brought in by name, a second a pc); and
+a call's text can change with no pc moved where the caller's model
+of the new callee has the old body's shape (vnode.lean's crossings:
+four instructions changed in kind, no renumbering of its families).
+(2) The brief's "published immutable table swapped whole" was not
+taken: with the records never freed there is no old table to free,
+and a walk that kept one table for its whole length would hold
+every unmount for as long as a daemon's answer.
+Outside the grain's list, the smallest edits: concurrency/
+adaptive.h and lockorder.c (the class), arch/x86_64/INVARIANTS.md
+(the axiom line), README.md's entry, the root Makefile's three
+lines for mtabd.c.
+X16: files/vnode.lean's program changed in four instructions (pcs
+367, 408, 576, 617: a load of a mount's word became a choose), so
+the mutation report's vnode section is stale there.
 (u1c, larger model; from u1a's cut; taken, 2026-11-16)
 u1c DONE, 2026-11-16 (commits below). /dev/fuse and the kernel's
 side of a FUSE request, with no filesystem attached: the queue
