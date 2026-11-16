@@ -9891,7 +9891,7 @@ chain `b` (the first invariant's `Chains.one`), which is
 model/DRF.lean's footprint (`drf_tso_foot`, as turnstile2_tso.lean
 does of that program).
 G8j taken, 2026-11-16
-G8j DONE, 2026-11-16 (COMMIT): the listing under x86-TSO, proofs
+G8j DONE, 2026-11-16 (67d3610): the listing under x86-TSO, proofs
 only (concurrency/lendlock_tso.lean, lendlock_tso_scan.lean); no
 program, statement or emitted byte changed. No finding: the
 footprint is as the paragraph says.
