@@ -13491,6 +13491,194 @@ over a parameter, not wanted now. G8m's lendlock_rank.lean and
 lendlock_bound.lean, stated by `n + n ≤ ...NTHREADS`, take
 `n ≤ MAX_CPUS` (or `agents_le`) when they land.
 (G8m, larger model; G8g's order (4); taken, 2026-11-16)
+G8m DONE, 2026-11-16: the lending lock's liveness bound, proofs
+only, the listing unchanged and no emitted byte. Two new modules,
+concurrency/lendlock_rank.lean and lendlock_bound.lean, and
+lendlock_all.lean (step 1); every theorem of `Reach prog (init n)
+s`, or of a trace from such a state, with `hn : n ≤ MAX_CPUS` (the
+family's bound as G8k left it: proved with `n + n ≤ ...NTHREADS`,
+and G8k's landing under this one was the hypothesis's text in two
+files and `agents_le` at one call), SC; no sorry, no axiom, no
+warning;
+28 and 6 seconds to build. THE ORDER OF WORK, as it was: the ranking
+was a checked function of concurrency/lendlock_sim.py's runs before
+any Lean (its new `rank`: 86 runs, 12.9 million steps, passed at the
+first table); the statements below were then fixed and proved, and
+are written here after, the first gate being still in its build
+while they were proved. Nothing was found false of the listing.
+STEP 1, the import (pushed alone, 304b769). G8g and G8h found one name
+declared on both sides; importing every layer into one module found
+four, each stopping the import at the first: `Concurrency.
+Turnstile2.lts_keep` and `.step_g_frame` (turnstile2_fifo.lean and
+turnstile2_tso.lean), `Concurrency.LendLock.Seen` (lendlock_trace.
+lean and lendlock_tso.lean) and `.tblW` (lendlock_wake.lean and
+lendlock_tso.lean). The fifo side's are renamed, since less stands
+on it: `lts_keep_level`, `step_word_keep`, `Steps`, `tblFl`.
+concurrency/lendlock_all.lean imports lendlock_move, _wake and
+_trace beside lendlock_lends and _exact and is a root, so the next
+clash stops the build there. The hop proved twice (G8g's `Hop`,
+G8h's `WHop`) is left: neither is the other by one line (G8g's
+witness is wider at 120 to 123 and at 177 and 178; G8h's has 167
+and 193, which G8g's leaves out).
+THE CONSTANTS (lendlock_rank.lean; counts of instructions and of
+waits, of the listing's NPRIO = 4 and NLOCKS = 3, no time in them):
+  LEND_SCAN = 16 * NPRIO: one scan of the levels (the block's scan
+    of its counts, the walk's and the release's scans of the heads,
+    the pop's scans for a head), a weight of 16 a level.
+  LEND_HOP = 256: one hop of the walk, its own steps.
+  LEND_OWN = 1261: a CPU's own steps in one tenure of its lock's
+    chain, at most (the table's 231, four scans, a spin's exit and
+    NLOCKS hops); read as a bound, not as a count that is met.
+  LEND_SECTION_MAX n b = LEND_OWN * (n + 1) ^ (NLOCKS - b): a tenure
+    of chain b on n CPUs, its waits for the chains above b in it.
+  LEND_WAIT n b = n * LEND_SECTION_MAX n b: a wait for chain b.
+  LEND_POP = 192 + 2 * LEND_SCAN: a popper's steps under the chain.
+  LEND_MOVE = 24: the move.
+The exponent is the walk's and is what G8g's (d) asked: a blocker
+holds its lock's chain across every hop, a hop waits for a chain
+above (`lock_order`), behind at most n holders, and a holder there
+may be a blocker in its own walk. With NLOCKS = 3 and the gate's
+four CPUs LEND_SECTION_MAX n 1 is 25 * LEND_OWN (81 at MAX_CPUS).
+It is a worst case, and it is the price of the walk under the
+chain: (d)'s
+line for INTR_OFF_MAX stands as G8g left it (no masked stretch takes
+a sleep-queue lock since X12a), so the exponent is in no masked
+bound.
+THE THEOREMS, by name (namespace Concurrency.LendLock; all of the
+listing; none is of the view, which enters twice, as a fact of the
+listing read through it: the pop's scan reads a level below NPRIO,
+`pop_q_lt`, and G8i's `woken_within` under `woken_within_best`).
+- `step_facts` (lendlock_rank.lean): a step keeps the chains' two
+  words and its CPU's roles, or draws a ticket, or enters the chain
+  its ticket is served at, or releases a chain; and its CPU's own
+  rank (`own`: a table by pc, what its loops have left, where its
+  walk stands, its spin's exit) falls by every step it takes while
+  busy and not waiting unserved, by the whole wait when it draws,
+  and does not rise in an unserved spin. 302 of 351 instructions by
+  a table (`nOK`, `tblR`), 49 by name. With it `ple_reach` (through
+  the release's scan of the heads, p ≤ NPRIO).
+- `rank_step` (lendlock_bound.lean): no step of any CPU raises the
+  rank of a busy CPU, and a step of a CPU it waits on (`aw`: itself,
+  or, while it waits for a chain unserved, whom the CPU with the
+  ticket being served there waits on) lowers it. `rank` is the own
+  rank and, waiting unserved, the cost of each CPU ahead: its rank
+  if it holds the chain or is being served, LEND_SECTION_MAX if it
+  waits with an earlier ticket. By induction on the depth of waits
+  (`cost_step`).
+- `rank_le`: a CPU that holds chain b, or has the ticket being
+  served there, has rank at most LEND_SECTION_MAX n b.
+- `tickets_held`: the ticket being served at a chain and every
+  ticket drawn after it are held, by a waiter or by the chain's
+  holder; `awaited_exists`: so a busy CPU waits on some CPU that is
+  not itself waiting unserved (a chain of waits ascends and ends
+  within NLOCKS + 1). The bounds are not met by standing still.
+- `tenure_bounded`, THE WALK'S SECTION: while CPU j holds chain b
+  or has the ticket served there, the CPUs it waits on take at most
+  LEND_SECTION_MAX n b steps between them.
+- `wait_bounded`, THE WAIT FOR A CHAIN, a ranking by rank: while
+  CPU j waits unserved for chain b, at most LEND_WAIT n b.
+- `pop_bounded`, THE POPPER (G8i's first left item): from the serve
+  of its ticket (248) to its release of the chain (343), the wake's
+  compare-and-swap (335) on the way, a releaser takes at most
+  LEND_POP steps, all its own (`pop_awaits`).
+- `move_bounded`, THE MOVE: 189 to 212 is at most LEND_MOVE steps of
+  the mover.
+- `wake_bounded`, THE SUM, the stand-in for adaptive_bound.lean's
+  theorem of that name (adaptive_live.lean's wake_coming with its
+  bound): from a releaser's clear of the owner word of lock b (235)
+  to its wake's compare-and-swap, the CPUs it waits on take at most
+  LEND_WAIT n b + LEND_POP steps between them. The compare-and-swap
+  finds its thread BLOCKED (`wake_finds_blocked`), the thread is the
+  first of the lock's waiters at the pop (`pop_first`), and with a
+  thread queued the release does not leave early (`flight_keep`).
+- `woken_within_best`, what stands for `a`: a sleeper at place p of
+  the best level (0) waits through at most p + 1 + n releases of its
+  lock, whatever arrives, and is not moved.
+THE HYPOTHESES, named, against the FIFO's theorem. (1) The count is
+model/Progress.lean's `Awaited`, as there: steps of the CPUs waited
+on; the model has no scheduler. (2) Its good pick is not needed: the
+pop takes the queue's head. (3) Its S, the holder's section, and D,
+the holder's stretch off its CPU, are not in the bound, because the
+count starts at the release: adaptive.lean's test holds a lock for
+one label, the listing's for as long as it chooses (it takes locks
+above and goes off its CPU in between), which no state bounds. That
+the lock is released is the caller's hypothesis, as in G8i's
+`woken_within`; S and D come back when a client states its section.
+(4) A releaser between its clear and its preempt_disable (236 to
+240) can be preempted in the kernel; the listing's test does not,
+and the bound does not count it: the D of this theorem, the
+scheduler's. (5) SC: a count over traces. (6) n ≤ MAX_CPUS.
+WHAT REPLACES `a` AS A BOUND ON A WAIT. Nothing replaces it in the
+count of pops: `a` is the arrivals at levels better than the
+sleeper's, and a worse sleeper is overtaken by design. A wait is
+bounded by a product: the releases a sleeper waits through
+(`woken_within`: p + r + 1 + a + n) times a release's bound
+(`wake_bounded`) and the holders' sections between. `a` falls out
+where it is empty: at level 0 (`woken_within_best`), and so for the
+thread a lock lends for whenever that is the best level in the
+system, which is the case lending exists for. Elsewhere `a` is the
+count of better threads that arrive, the same term a RUNNABLE
+thread's wait has.
+G8h's LEFT, the waived thread's excess on this listing: `python3
+concurrency/lendlock_sim.py waive` and `waive=owed`, the family's
+hand schedule at the listing's pcs (each block made with the owner
+off its CPU, as the listing's spin needs). Thread 1 ends asleep on
+lock 2 at level 0, its only warrant its base 3, marked; `marked` 9
+and `excess` 9 (37 and 37 with `owed`); every check of `inv`, and of
+`rank`, holds at every step.
+The simulator's `rank`, before the proofs and again on the final
+table: `30 n=4 rank`, `30 n=4 deep rank`, `16 n=4 deep rank
+stall=0.02` and `10 deep rank` pass (12.9 million steps, 7393
+blocks, 173 hops; of 1.39 million steps of an awaited CPU, 230
+thousand of a CPU other than the waiter). Made to fail with
+`mut=`, each on `6 n=4 deep rank stall=0.02`: `flat`, `nofut`,
+`nowaiter`, `selfaw` (the simulator's header says what each is).
+NOT DONE, said here. (1) G8i's second left item as one theorem of a
+trace: `wake_order` across a move (the count restarts at the back of
+a better level, at most NPRIO - 1 times). What is in: the move's
+own steps (`move_bounded`), that it is to a better level (G8i's
+`move_better`), and the best level, which is not moved. Owed: a
+sleeper's place through the move's twelve instructions off every
+level, which needs the lists' frame under the mover's chain. (2) A
+bound from "a thread is enrolled" in the FIFO's form, with S and D:
+(3) above; it is a statement of a client's section, not of this
+test. (3) x86-TSO: the bounds are of SC traces, as the FIFO's.
+(4) `Waits` and `Ranked.fair_exit` (a bound on all steps under a
+scheduler that moves every CPU in every F): not stated; the FIFO's
+are not either.
+WHAT IS LEFT BEFORE THE SWITCH, by G8g's order. (1) G8h: in. (2)
+G8k: in (8f05078). (3) (b), adaptive.lean's abstract wake with
+the wider `more`, and the simulation from it to the listing's
+bodies: not started; the one item that edits a module every session
+rebuilds. (4) This grain: in, but for NOT DONE (1). (5) The switch,
+with (c), the scheduler's read of the level under the run queue's
+lock. For the documents at the switch: LEND_SECTION_MAX and
+LEND_SCAN are theorems' names now, to be bound in arch/x86_64/
+INVARIANTS.md as G8's (d) had them; the FIFO's wake_coming has its
+stand-in in `wake_bounded`, of a release begun, and the sentence
+that the liveness bound is weaker after the switch is no longer
+owed, only that it is exponential in the nesting where the FIFO's
+was linear in n.
+The gate. Step 1, on its tree before the rebase: `make` from an
+empty .lake with no warning and 74 "matches" lines, test/diff PASS,
+test/boot PASS (175 checks) at the second run; the first failed one
+check, "mounts and unmounts beside walks", with no C of this grain's
+in the tree: intermittent, not this grain's, told to the
+coordinating session. The modules, on the tree rebased over the
+day's landings: lendlock_all.lean stopped the first `make` at a name
+of this grain's own (`KeepF`, lendlock_warr.lean's; now `KeptF`),
+which is what it is for; then `make` with no warning and 75
+"matches" lines ("turnstile.c matches turnstile.lean" among them, no
+C or header changed), test/boot PASS (176 checks), test/diff PASS.
+Then G8k landed under it (the conflict was the simulator's header,
+both sides kept): the two modules restated with `n ≤ MAX_CPUS`, the
+family rebuilt, `2 n=8 rank` and `waive rank` pass, and the gate
+again, whole, on the tree pushed: `make` with no warning and 75
+"matches" lines, test/boot PASS (177 checks), test/diff PASS.
+Outside the grain's file list: HACKING.md (the import trap as mended;
+a line on a ranking as a table), concurrency/INVARIANTS.md (the
+bound's paragraph under "Turnstile"), concurrency/Makefile and
+lakefile.toml (three roots).
 (G8n, larger model; G8's list (b), the owner's word of 2026-11-16;
 taken, 2026-11-16)
 (G8o, larger model; G8's list (c), the owner's word of 2026-11-16;

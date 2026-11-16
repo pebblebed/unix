@@ -18,7 +18,9 @@
 # lendlock_lends.lean, the walk's hop, which imports lendlock_whole.lean;
 # and G8h's lendlock_exact.lean, E1 of unwaived threads, which imports
 # lendlock_warr_step.lean, lendlock_warr.lean, lendlock_hopn.lean and
-# lendlock_epoch.lean), the
+# lendlock_epoch.lean; and G8m's lendlock_bound.lean, the liveness
+# bound, which imports lendlock_rank.lean, and lendlock_all.lean,
+# every layer of the listing in one module), the
 # lending record
 # (lend.lean -> lend.c; its lake build
 # line also names the walk's last proof-only modules,
@@ -82,7 +84,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
          lendlock_cover.lean lendlock_count.lean lendlock_none.lean lendlock_busy.lean \
          lendlock_whole.lean lendlock_lends.lean lend_walk2_count.lean \
          lendlock_epoch.lean lendlock_hopn.lean lendlock_warr.lean lendlock_warr_step.lean \
-         lendlock_exact.lean lendlock_all.lean \
+         lendlock_exact.lean lendlock_rank.lean lendlock_bound.lean lendlock_all.lean \
          $(ROOT)/model/Clause.lean \
          lend.lean turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers.lean turnstile_gen.lean \
          turnstile2.lean turnstile2_inv.lean turnstile2_lem.lean turnstile2_fr.lean \
@@ -104,7 +106,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
 	  concurrency.lendlock_order concurrency.lendlock_tso \
 	  concurrency.lendlock_level concurrency.lendlock_whole \
 	  concurrency.lendlock_lends concurrency.lendlock_exact \
-	  concurrency.lendlock_all
+	  concurrency.lendlock_bound concurrency.lendlock_all
 
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@

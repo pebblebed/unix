@@ -201,9 +201,35 @@
 # view`, `20 n=8 order`, `20 n=8 deep order` and `10 n=8 inv` pass
 # (2026-11-16), on the listing before G8k too: the move's thread is
 # a lending thread, its id at most n.
+# With `rank`, across every step (`R:`; concurrency/lendlock_rank.lean
+# and lendlock_bound.lean; PLAN.md, "G8m"): the liveness ranking. Of
+# every CPU busy before the step (from the block path's first
+# instruction to its release of its lock's chain; from a release's
+# clear of the owner word to its release of the chain): its rank is
+# positive and within LEND_OWN * (n + 1) ^ NLOCKS; if it holds a chain
+# or has the ticket being served there, within that chain's tenure,
+# LEND_OWN * (n + 1) ^ (NLOCKS - chain); the step does not raise it;
+# and a step of the CPU it waits on (itself, or, while it waits for a
+# chain unserved, whom the CPU with the ticket being served there
+# waits on, which must exist) lowers it. The rank's table is computed
+# here (`rank ranktable` prints it) and must be the one
+# lendlock_rank.lean states. Run before they were proved: `30 n=4
+# rank`, `30 n=4 deep rank`, `16 n=4 deep rank stall=0.02` and `10
+# deep rank` pass (2026-11-16; 12.9 million steps, 7393 blocks, 173
+# hops; of 1.39 million steps of an awaited CPU, 230 thousand were of
+# a CPU other than the one waiting). Made to fail with
+# `mut=NAME`, each on `6 n=4 deep rank stall=0.02`: `flat` (a tenure
+# the same at every chain), `nofut` (a walk's rank without the waits
+# above it), `nowaiter` (a CPU waiting ahead costs nothing until it
+# is served), `selfaw` (a waiter awaits itself).
+# With `waive` or `waive=owed`: no random run, the hand schedule
+# above waive_schedule, which leaves a marked thread asleep with no
+# warrant (PLAN.md, "G8h", LEFT; "G8m"). `inv` is on in it, and
+# `rank` may be.
 # From the repository root:
 #   python3 concurrency/lendlock_sim.py [runs] [n=4] [steps=N]
-#       [seed=N] [stall=P] [deep] [inv] [view] [order] [mut=NAME]
+#       [seed=N] [stall=P] [deep] [inv] [view] [order] [rank]
+#       [mut=NAME] [waive | waive=owed]
 #       [countmore | noreturn | nocount | nowaive | fifo]
 # The variants edit the program after it is read; each line is with
 # `60 n=4` (2026-11-15):
@@ -286,6 +312,8 @@ for o in OPTS:
     if o.startswith('stall='): STALL = float(o[6:])
     if o.startswith('n='): NFIX = int(o[2:])
 DEEP = 'deep' in OPTS
+WAIVE = bool(OPTS & {'waive', 'waive=owed'})
+if WAIVE: OPTS.add('inv')
 INVCL = None
 if 'inv' in OPTS:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -302,6 +330,7 @@ if 'view' in OPTS:
     import lendlock_view_sim as VIEW
 
 ORDER = 'order' in OPTS
+RANK = 'rank' in OPTS
 
 V = lambda x: ('.var', x)
 def find(pred, what):
@@ -531,6 +560,153 @@ def order_post(pre, s, n, k, stats):
         if pc == 235 and lv('l') == l and not inflight(c, l): raise Bad(f'X: a release of {l} not in flight')
         if inflight(c0, l) and not (pc == 272 or inflight(c, l)):
             raise Bad(f'X: a release of {l} in flight at {pc} leaves without a pop, to {c["pc"]}')
+
+# The ranking (concurrency/lendlock_rank.lean; PLAN.md, "G8m"). A CPU
+# is busy from the block path's first instruction (22) to its release
+# of the lock's chain (33, 218) and from a release's clear of the
+# owner word (236) to its release of the chain (343). Its own rank is
+# a table by pc (`stat`, computed here as the longest way out and
+# compared with the table lendlock_rank.lean states) and what its
+# loops and its hops have left; a CPU that waits unserved for a chain
+# adds the rank of every CPU ahead of it there.
+W_SCAN, HOPW = 16, 256
+def busy_pc(pc): return 22 <= pc <= 33 or 37 <= pc <= 218 or 236 <= pc <= 343
+def wait_pc(pc): return 25 <= pc <= 29 or 171 <= pc <= 175 or 243 <= pc <= 247
+SPIN_ENTER = {25: 30, 171: 176, 243: 248}
+def spin_base(pc): return 25 if pc <= 29 else (171 if pc <= 175 else 243)
+RK_PRE = {(24, 25): 6, (242, 243): 6, (170, 171): 6, (51, 52): W_SCAN * NPRIO, (81, 82): W_SCAN * NPRIO,
+          (214, 82): W_SCAN * NPRIO, (263, 264): W_SCAN * NPRIO, (301, 302): W_SCAN * NPRIO}
+RK_CREDIT = {(52, 53): W_SCAN, (100, 101): W_SCAN, (266, 267): W_SCAN, (292, 293): W_SCAN,
+             (307, 308): W_SCAN, (170, 171): HOPW}
+
+def succs(pc):
+    ins = PROG[pc]
+    if ins[0] == '.br': return [pc + 1, ins[2]]
+    if ins[0] == '.jmp': return [ins[1]]
+    return [pc + 1]
+
+def rank_stat():
+    st = [0] * (N + 1)
+    for rnd in range(4 * N):
+        ch = False
+        for p in range(N):
+            if not busy_pc(p): continue
+            if wait_pc(p): v = st[SPIN_ENTER[spin_base(p)]]
+            else:
+                v = 1
+                for q in succs(p):
+                    if q >= N or not busy_pc(q): continue
+                    v = max(v, st[q] + 1 + RK_PRE.get((p, q), 0) - RK_CREDIT.get((p, q), 0))
+            if v != st[p]: st[p] = v; ch = True
+        if not ch: return st[:N]
+    raise SystemExit('rank: the table does not settle (a loop without its credit)')
+
+def rank_table_lean():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lendlock_rank.lean')
+    if not os.path.exists(path): return None
+    m = re.search(r'def stat : List Nat :=\s*\[(.*?)\]', open(path).read(), re.S)
+    return [int(x) for x in re.findall(r'\d+', m.group(1))]
+
+if RANK:
+    STAT = rank_stat()
+    LEAN_STAT = rank_table_lean()
+    if LEAN_STAT is not None and LEAN_STAT != STAT: raise SystemExit('rank: lendlock_rank.lean states another table')
+    LEND_OWN = max(STAT) + 4 * W_SCAN * NPRIO + 6 + HOPW * NLOCKS
+    if 'ranktable' in OPTS:
+        print('LEND_OWN', LEND_OWN, 'max stat', max(STAT))
+        for i in range(0, N, 16): print('  ' + ', '.join(str(x) for x in STAT[i:i + 16]) + ',')
+        sys.exit(0)
+
+RKMUT = [o[4:] for o in OPTS if o.startswith('mut=')]
+def ten(n, b): return LEND_OWN * (1 if 'flat' in RKMUT else (n + 1) ** max(0, NLOCKS - b))
+def fut(n, b): return 0 if 'nofut' in RKMUT else ten(n, b) - LEND_OWN
+def hopG(n, lo): return HOPW * max(0, NLOCKS - lo) + fut(n, lo)
+
+def rk_holds(c, b):
+    pc, L = c['pc'], c['l']; lv = lambda x: L.get(x, 0)
+    outer = 30 <= pc <= 33 or 37 <= pc <= 218
+    rel = 248 <= pc <= 343
+    hopnew = 176 <= pc <= 179 or 183 <= pc <= 186 or 189 <= pc <= 213
+    hopold = pc == 214 or 82 <= pc <= 90 or 95 <= pc <= 162
+    return ((outer or rel) and b == lv('l')) or (hopnew and b == lv('l2')) or (hopold and lv('x') != lv('l') and b == lv('x'))
+
+def rk_wch(c): return c['l'].get('ch', 0) if 168 <= c['pc'] <= 188 else c['l'].get('b', 0)
+
+def rk_notice(c):
+    off = c['pc'] - spin_base(c['pc']); eq = c['l'].get('sv', 0) == c['l'].get('tk', 0)
+    return [2, 1 if eq else 5, 4, 3, 2 if eq else 6][off]
+
+def rk_served(g, c): return g.get(('lk_owner', rk_wch(c)), 0) == c['l'].get('tk', 0)
+
+def rk_own(g, c, n):
+    pc, L = c['pc'], c['l']; lv = lambda x: L.get(x, 0); sub = lambda a, b: max(0, a - b)
+    if not busy_pc(pc): return 0
+    r = STAT[pc]
+    if pc in (52, 60): r += W_SCAN * sub(lv('b'), lv('q'))
+    elif 53 <= pc <= 59: r += W_SCAN * sub(lv('b'), lv('q') + 1)
+    if 82 <= pc <= 99: r += W_SCAN * lv('p')
+    elif pc in (100, 107): r += W_SCAN * sub(lv('p'), lv('q'))
+    elif 101 <= pc <= 106: r += W_SCAN * sub(lv('p'), lv('q') + 1)
+    if 264 <= pc <= 294: r += W_SCAN * sub(NPRIO, lv('q'))
+    if 302 <= pc <= 306: r += W_SCAN * lv('p')
+    elif pc in (307, 314): r += W_SCAN * sub(lv('p'), lv('q'))
+    elif 308 <= pc <= 310 or pc in (312, 313): r += W_SCAN * sub(lv('p'), lv('q') + 1)
+    if 22 <= pc <= 81: r += hopG(n, lv('l'))
+    elif 82 <= pc <= 170 or pc == 214: r += hopG(n, lv('x'))
+    elif 171 <= pc <= 213: r += hopG(n, lv('l2'))
+    if wait_pc(pc): r += rk_notice(c) if rk_served(g, c) else 6
+    if 22 <= pc <= 24 or 236 <= pc <= 242: r += n * ten(n, lv('l'))
+    return r
+
+def rk_unserved(g, c): return wait_pc(c['pc']) and not rk_served(g, c)
+
+def rk_R(s, n, j, depth=0):
+    g = s['g']; c = s['cpu'][j]
+    r = rk_own(g, c, n)
+    if rk_unserved(g, c):
+        if depth > NLOCKS: raise Bad('R: a chain of waits longer than NLOCKS')
+        b = rk_wch(c); tk = c['l'].get('tk', 0)
+        for k, d in enumerate(s['cpu']):
+            if k == j: continue
+            if rk_holds(d, b): r += rk_R(s, n, k, depth + 1)
+            elif wait_pc(d['pc']) and rk_wch(d) == b and d['l'].get('tk', 0) < tk:
+                r += rk_R(s, n, k, depth + 1) if rk_served(g, d) else (0 if 'nowaiter' in RKMUT else ten(n, b))
+    return r
+
+def rk_awaited(s, n, j, depth=0):
+    g = s['g']; c = s['cpu'][j]
+    if not rk_unserved(g, c) or 'selfaw' in RKMUT: return j
+    if depth > NLOCKS: raise Bad('R: a chain of waits longer than NLOCKS')
+    b = rk_wch(c)
+    for k, d in enumerate(s['cpu']):
+        if k != j and (rk_holds(d, b) or (wait_pc(d['pc']) and rk_wch(d) == b and rk_served(g, d))):
+            return rk_awaited(s, n, k, depth + 1)
+    raise Bad(f'R: cpu {j} waits for chain {b} and nobody has its ticket')
+
+def rank_pre(s, n):
+    out = []
+    for j, c in enumerate(s['cpu']):
+        if not busy_pc(c['pc']): out.append(None); continue
+        r = rk_R(s, n, j)
+        if r <= 0: raise Bad(f'R: cpu {j} busy at {c["pc"]} with rank 0')
+        if r > LEND_OWN * (n + 1) ** NLOCKS: raise Bad(f'R: cpu {j} at {c["pc"]}: rank {r} above the bound')
+        for b in range(1, NLOCKS + 1):
+            if (rk_holds(c, b) or (wait_pc(c['pc']) and rk_wch(c) == b and rk_served(s['g'], c))) and r > ten(n, b):
+                raise Bad(f'R: cpu {j} at {c["pc"]} has chain {b} with rank {r} above its tenure {ten(n, b)}')
+        out.append((r, rk_awaited(s, n, j), c['pc']))
+    return out
+
+def rank_post(pre, s, n, k, stats):
+    for j, x in enumerate(pre):
+        if x is None: continue
+        r0, aw, pc0 = x
+        r1 = rk_R(s, n, j) if busy_pc(s['cpu'][j]['pc']) else 0
+        if r1 > r0: raise Bad(f'R: a step of cpu {k} raises the rank of cpu {j} (at {pc0}) from {r0} to {r1}')
+        if aw == k:
+            if not r1 < r0: raise Bad(f'R: the awaited cpu {k} steps and the rank of cpu {j} (at {pc0}) stays {r0}')
+            stats['awaited'] += 1
+            if aw != j: stats['awaited_other'] += 1
+        stats['ranked'] += 1
 
 def rel_win(c):
     pc = c['pc']
@@ -1060,9 +1236,11 @@ def run(seed, stats):
         p0 = c['pc']
         try:
             opre = order_pre(s, n) if ORDER else None
+            rpre = rank_pre(s, n) if RANK else None
             if INVCL is not None: mark_waived(s, n, k)
             exec1(s, k, v, stats)
             if ORDER: order_post(opre, s, n, k, stats)
+            if RANK: rank_post(rpre, s, n, k, stats)
             check(s, n, stats)
             if VIEW:
                 try: VIEW.step_view(s, s2, n, k, p0, stats)
@@ -1073,10 +1251,104 @@ def run(seed, stats):
     stats['steps'] += STEPS
     return True
 
+# waive, waive=owed: a marked sleeper, on this listing (PLAN.md, "G8h",
+# LEFT; "G8m"). No random run here marks a thread asleep, so what a
+# waived thread is and is not promised was proved and never run. This
+# is lend_walk2_sim.py's hand schedule at the listing's pcs, with what
+# the listing adds: a thread blocks only on an owner that is off its
+# CPU (the lock spins while the owner runs), so each block is made
+# with the owner between its two exchanges (349). Four threads j, s,
+# B and R with bases 3, 3, 0, 0; locks x = 1 and y = 2.
+#   R takes x; j and s block on it. R releases: j is popped and lent
+#   s's level 3. R takes x again; B fails both tries, enrols and stops
+#   before the walk's read of the owner (83); R clears the owner word;
+#   B reads no owner, lends to the inheritor j and lowers its loan to
+#   its own level 0; B sleeps. R's release pops B. R takes and
+#   releases x once more (s is popped), s takes x, releases it and
+#   takes y. R takes x a last time. B wakes, enrols on x again, reads
+#   the owner R and the inheritor j: refused, on its way to waive
+#   (134). R clears the owner word. j wakes, takes x, and blocks on y,
+#   which s owns: it reads its counts, finds the loan at 0 standing,
+#   queues at 0 (its base is 3) and sleeps. B waives (134): x lends to
+#   nobody, and j is queued at 0 on y with no warrant, no lender
+#   counting for it and no walker hopping for it.
+# `waive=owed` is the same with the waive's exchange made before j
+# enrols and its count (135) after j has read `back`: j reads the
+# loan as standing, and its own enrolment (38) does not clear its
+# mark, a walker standing at 135 with it in `i`.
+# Every check of `inv` holds at every step of both (a marked thread
+# is checked for none of the six that speak of marks); the run prints
+# `marked`, the instants at which the marked thread sleeps enrolled,
+# and `excess`, those at which it has no warrant: both must be
+# positive, and thread j must be in the set at the end.
+def waive_schedule(owed):
+    n = 4; J, SX, B, R = 0, 1, 2, 3; X, Y = 1, 2
+    stats = {k: 0 for k in STAT_KEYS}
+    s = {'g': {}, 'transit': {}, 'waived': set(), 'W': set(),
+         'cpu': [{'id': k, 'pc': 0, 'l': {}, 'held': [], 'own': [], 'clearing': 0, 'walk': 0, 'hops': 0,
+                  'refused': 0, 'hopw': None, 'asleep': 0, 'stall': 0} for k in range(n)]}
+    st = [0]
+    def step(k, v=0):
+        mark_waived(s, n, k)
+        rpre = rank_pre(s, n) if RANK else None
+        exec1(s, k, v, stats)
+        if RANK: rank_post(rpre, s, n, k, stats)
+        check(s, n, stats)
+        st[0] += 1
+    def go(k, pc, ch=()):
+        ch = list(ch); lim = 0
+        while s['cpu'][k]['pc'] != pc:
+            c = s['cpu'][k]
+            step(k, ch.pop(0) if PROG[c['pc']][0] == '.choose' else 0)
+            lim += 1
+            if lim > 2000: raise Bad(f'waive: cpu {k} does not reach {pc} (at {c["pc"]})')
+    IDLE = 6
+    def take(k, l, to=IDLE): go(k, 7, [0]); go(k, to, [l - 1])
+    def release(k, to=IDLE): go(k, 7, [1]); go(k, to)
+    def off(k): go(k, 7, [2]); go(k, 349)
+    def on(k): go(k, IDLE)
+    def block(k, l, holder, to=219, fresh=True):
+        off(holder)
+        if fresh: go(k, 7, [0]); go(k, to, [l - 1])
+        else: go(k, to)
+        on(holder)
+    try:
+        for k, b in ((J, 3), (SX, 3), (B, 0), (R, 0)): go(k, IDLE, [b])
+        take(R, X); block(J, X, R); block(SX, X, R)
+        release(R)                              # pops j, lends it 3
+        take(R, X); block(B, X, R, to=83)
+        release(R, 236); go(B, 219)             # B lowers the loan to 0
+        go(R, IDLE)                             # pops B; the lend to it refused
+        take(R, X); release(R)                  # pops s
+        go(SX, IDLE); release(SX); take(SX, Y)
+        take(R, X); block(B, X, R, to=134, fresh=False)   # B refused: owner R, inheritor j
+        release(R, 236)
+        go(J, IDLE)                             # j takes x
+        if owed:
+            off(SX); go(J, 7, [0]); go(J, 38, [Y - 1]); go(B, 135); go(J, 54); step(B); go(J, 219); on(SX)
+        else:
+            block(J, Y, SX); go(B, 135)
+            for _ in range(8): step(R)          # others run on: the excess stands
+    except Bad as e:
+        print(f'waive: step {st[0]}, pcs {[c["pc"] for c in s["cpu"]]}: {e}'); print('FAIL'); sys.exit(1)
+    g = s['g']; j = J + 1
+    warr = [g.get(('base', j), 0)] + [g.get(('tepri', b), 0) for b in range(1, NLOCKS + 1) if g.get(('inh', b), 0) == j]
+    print(f'waive{"=owed" if owed else ""}: step {st[0]}, pcs {[c["pc"] for c in s["cpu"]]}: thread {j} asleep on lock '
+          f'{g.get(("on", j), 0)} at level {g.get(("tpri", j), 0)}, its warrants {warr}; '
+          f'{"marked" if j in s["W"] else "NOT marked"}; marked={XSTAT["marked"]} excess={XSTAT["excess"]}')
+    ok = j in s['W'] and XSTAT['marked'] > 0 and XSTAT['excess'] > 0 and g.get(('tpri', j), 0) < min(warr)
+    print('every check held at every step' if ok else 'the schedule did not leave a marked sleeper in excess')
+    print('PASS' if ok else 'FAIL')
+    sys.exit(0 if ok else 1)
+
+STAT_KEYS = ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops', 'refused', 'waives',
+             'quiet', 'covered', 'hopping', 'quiet_all', 'e1', 'e1_waived', 'agent', 'moves',
+             'opops', 'overtaken', 'omoves', 'hopwit', 'marked', 'excess',
+             'ranked', 'awaited', 'awaited_other')
+
 def main():
-    stats = {k: 0 for k in ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops', 'refused', 'waives',
-                            'quiet', 'covered', 'hopping', 'quiet_all', 'e1', 'e1_waived', 'agent', 'moves',
-                            'opops', 'overtaken', 'omoves', 'hopwit', 'marked', 'excess')}
+    if WAIVE: waive_schedule('waive=owed' in OPTS)
+    stats = {k: 0 for k in STAT_KEYS}
     ok = True
     for r in range(RUNS):
         if not run(SEED0 + r, stats): ok = False; break

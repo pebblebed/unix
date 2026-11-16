@@ -168,6 +168,31 @@ while it waits reaches its pop, flight_keep). Nothing bounds a: a
 priority queue lets a worse sleeper be overtaken for ever, and
 lending does not change that. And view_run: a run of the listing is
 a run of turnstile2.lean's program with the pops in the same order.
+And the liveness bound (PLAN.md, "G8m"; concurrency/
+lendlock_rank.lean, lendlock_bound.lean; the same bound, under SC,
+counted as model/Progress.lean counts, in steps of the CPUs waited
+on): tenure_bounded (while a CPU holds chain b, the walk and its
+hops in the section, or has the ticket being served there, the CPUs
+it waits on take at most LEND_SECTION_MAX n b = LEND_OWN * (n + 1) ^
+(NLOCKS - b) steps between them: a tenure waits only for chains
+above its own, behind at most n holders each), wait_bounded (while
+it waits unserved for chain b, at most LEND_WAIT n b = n *
+LEND_SECTION_MAX n b), pop_bounded (a releaser, from the serve of
+its ticket to its release of the chain, takes at most LEND_POP
+steps, all its own), move_bounded (the walk's move is at most
+LEND_MOVE steps of the mover) and wake_bounded (from a releaser's
+clear of the owner word of lock b to its wake's compare-and-swap,
+at most LEND_WAIT n b + LEND_POP: the FIFO's wake_bounded, of a
+release begun); under them rank_step (no step raises a busy CPU's
+rank and a step of a CPU it waits on lowers it), rank_le,
+tickets_held (every ticket from the one being served is held, by a
+waiter or the chain's holder) and awaited_exists (a busy CPU waits
+on some CPU that is not waiting unserved). And woken_within_best: a
+sleeper at place p of the best level waits through at most p + 1 +
+n releases, whatever arrives. Not in these: that the lock is
+released (the caller's, as in woken_within), a holder's section and
+its stretch off its CPU, a releaser preempted between its clear and
+its chain, and the order across a move as one theorem.
 And whom a record may lend to, and the order (PLAN.md, "G8d";
 concurrency/lendlock_cand.lean, lendlock_order.lean; the same
 bound): owner_pinned and lends_to_cand (the thread a walker has read

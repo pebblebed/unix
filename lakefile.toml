@@ -264,6 +264,8 @@ roots = [
   "concurrency.lendlock_warr",
   "concurrency.lendlock_warr_step",
   "concurrency.lendlock_exact",
+  "concurrency.lendlock_rank",
+  "concurrency.lendlock_bound",
   "concurrency.lendlock_all",
   "concurrency.turnstile",
   "concurrency.turnstile2",

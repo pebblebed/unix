@@ -1854,7 +1854,17 @@ in a three-line file before planning a proof on two sides. (9) A
 macro's name is a keyword from its declaration on: a hypothesis of
 that name later in the file no longer parses, and a script that
 renames a macro renames the binder with it. Give macros a prefix no
-binder has (`hq_`).
+binder has (`hq_`). (10) A ranking on such a listing
+(concurrency/lendlock_rank.lean; PLAN.md, G8m): make the own rank a
+table by pc plus terms each chosen by a code of the pc, so that one
+Bool an instruction says "the table falls and every term is gone or
+as it was" and the kernel takes most of the listing; let the
+simulator compute the table (the longest way out, each loop cut at
+one credited edge) and refuse another. A `decide +kernel` that
+"failed to reduce" on such a table usually means the Bool is false
+at some pc: `#eval` the failing pcs. After `split` on a branch the
+hypothesis may be `decide (a < b) = true`, which `simp at` does not
+always move: `of_decide_eq_true`.
 
 A family's layer carried to such a listing by its text (concurrency/
 lendlock_warr.lean and the four modules beside it; PLAN.md, G8h).
