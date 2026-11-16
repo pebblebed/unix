@@ -12063,8 +12063,8 @@ G8c's and later theorems' TSO forms, by that line; a reader outside
 the listing is outside the theorem.
 The gate, 2026-11-16, on the tree rebased onto a60113b: `make` with
 no warning and 73 "matches" lines, test/boot PASS, test/diff PASS.
-(G8k, any model; when wanted) the bound. `n + n ≤ 8` is
-turnstile2.lean's NTHREADS; nothing in the view reads it but
+(G8k, any model; when wanted) the bound; taken, 2026-11-16
+`n + n ≤ 8` is turnstile2.lean's NTHREADS; nothing in the view reads it but
 `hT.small`, once, for the move's choice of its thread below 9. A
 larger NTHREADS there is one numeral and the listing's line 95.
 Lending is switched on (G8r's line in turnstile_gen.lean) when G8d
