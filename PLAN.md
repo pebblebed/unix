@@ -6247,6 +6247,194 @@ answer is the one documented for the kernel it runs on; the chunks
 read as written and memory is back after their munmap. Before the
 mend: the panic above, at its second line.
 (m3, larger model; cut 2026-11-16 on m1's finding; taken, 2026-11-16)
+m3, 2026-11-16 (6eabbce as first committed; its gate on the tree it
+was done on, make with no warning and 72 "matches" lines, the boot
+and differential tests PASS: once so far, the second and third
+rounds running as this is written). A lookup makes nothing now, a mapper has its page
+tables before it maps or answers ENOMEM, and no path from user space
+reaches the page-table panic. vm/space.lean and vm/tlb.lean are
+untouched: the LIMIT was not met (below, "Proved and trusted").
+The reproduction, on main before the change (-m 128M, four CPUs; free
+memory read from user space, user/t_range.c's free_pages, grain 16
+pages): munmap of 1 GB never mapped answered 0 and took 512 frames by
+that reading (m1's 514: 512 page tables, a directory and a
+directory-pointer table), madvise(DONTNEED) of 1 GB answered ENOMEM
+and took 512, mprotect answered ENOMEM at its first page and, by
+the code, took that page's three tables (the probe, whose grain is
+coarser, read 0); none came back before the exit. The smallest panic: munmap((void *)0x100000000000, 64 GB)
+and nothing else, "panic: mmu: no frame for a page table". A page
+fault did the same a fault at a time: space_fault walked by mmu_upte,
+so a store to a never-mapped address made up to three tables before
+its SIGSEGV. The reference kernel: munmap 0, mprotect and madvise
+ENOMEM, nothing taken, whatever the length.
+The mend. hal/mmu.c has two kinds of walk of a user half. The walks
+that ask read and write nothing: mmu_upte_look (the leaf entry, or
+NULL at the first absent table), mmu_upte_seek (the next mapped page
+of a range, an absent entry's whole span passed in one step, at most
+4 * PT_ENTRIES entries read a call) and mmu_user_tables_missing (the
+tables a range lacks, an absent entry's by arithmetic). The walk that
+makes, mmu_upte_make, takes every frame it needs before it writes an
+entry, so a failure has made nothing and kept nothing. vm/space.c:
+space_next_mapped (seek, a lock section a call) and space_reserve
+(count, take the frames under no lock, link: all or nothing). The
+callers, each asks or maps, before and after:
+  space_lookup              asks   mmu_upte, which   mmu_upte_look
+    (munmap, mprotect,             made the tables
+    madvise, mmap_own,
+    proc_mm_noaccess, exec's
+    two page primitives)
+  space_unmap_pages         asks,  a lookup a page   space_next_mapped
+                            then                     to each mapped
+                            unmaps                   page, then as it
+                                                     was
+  space_fault               asks   mmu_upte          mmu_upte_look
+  unmap_shared_page         asks   mmu_upte          mmu_upte_look
+  space_protect_user        asks   mmu_upte          mmu_upte_look
+  fork_page, the parent's   asks   mmu_upte          mmu_upte_look
+    entry
+  fork_page, the child's    maps   space_map, panic  space_reserve of
+    page                           for want of a     the page first;
+                                   frame             on false the fork
+                                                     puts the child
+                                                     and is ENOMEM
+  map_zero_pages (brk,      maps   the same          space_reserve of
+    mmap, mprotect of a                              the range first;
+    reserved run)                                    false, nothing
+                                                     made
+  mmap_fixed's map_frames   maps   the same          space_reserve
+                                                     before the frames
+                                                     and the unmap;
+                                                     ENOMEM, the range
+                                                     as it was
+  madvise's map_frames      maps   the same          none wanted: the
+                                                     pages were mapped
+                                                     a moment before,
+                                                     under the mm lock
+  exec_page_frame,          maps   the same          space_reserve of
+    exec_zero_page                                   the page; NULL
+                                                     and 0, the exec
+                                                     ENOMEM as for a
+                                                     frame
+  space_map (emitted)       maps   mmu_upte makes    mmu_upte finds
+                                                     them made
+  space_unmap_run,          a      mmu_upte, the     unchanged
+    space_protect (emitted) mapped tables there
+                            page
+  the boot exercise's maps  maps   mmu_upte makes    unchanged: boot
+    (start.c)
+The range operations. munmap, mprotect and madvise go from mapped
+page to mapped page (space_next_mapped), and what lies between must
+be reserved whole, a reservation at a step (reserved_all); mprotect's
+second pass takes a reservation's pages in the range at once. Cost of
+a call, with T the page tables the caller's space has under the range
+(every level), M the pages mapped under it and R the group's
+reservations (at most USER_RESERVE_MAX): at most T + M + 1 seeks, a
+lookup or two a mapped page, R steps a gap between mapped runs, and
+what the call does to each mapped page (an unmap's batches of
+SPACE_RUN_MAX, a protect, a fresh frame); nothing in it counts the
+range's length. Measured: munmap of 64 GB never mapped, and mprotect
+and madvise of the whole user half, return at once; user/t_range.c is
+at "done" 3.7 s after QEMU starts, the reference kernel at 3.5.
+A user can still make a call long, by having much mapped: M and T are
+bounded by the machine's frames and by nothing smaller (USER_MMAP_MAX
+counts mmap's own pages; a page committed in a reservation is not
+counted). Across the call the caller holds its group's mm lock, an
+adaptive lock: its other threads' mapping calls block, preemption and
+interrupts stay on. Under it each section of the space's lock is
+bounded: a seek reads at most 4 * PT_ENTRIES entries, the count of
+missing tables one directory's entries (a section a GB), a link at
+most three tables, and the rest are the sections there were
+(SPACE_RUN_MAX entries and a cross-call for a batch). No masked
+stretch and no preemption-off section grew: INTR_OFF_MAX is as it
+was.
+Every path to the old panic (table_below, by mmu_upte or mmu_kpte),
+and what each does now:
+  munmap, mprotect, madvise, mmap(MAP_FIXED)'s check, and a fault's
+    classification (proc_mm_noaccess): a lookup; reads only.
+  A page fault at any user address, the kernel's own faults at a
+    user-access site among them (space_fault, space_fault_in): reads
+    only; false, so SIGSEGV or EFAULT as before.
+  brk, mmap, mprotect of reserved pages, mmap(MAP_FIXED): reserve
+    first; the unchanged break, ENOMEM.
+  execve's pages: reserve first; ENOMEM.
+  fork and clone without CLONE_VM: reserve a page at a time; ENOMEM,
+    the child put (forced in a scratch kernel, a failure every
+    hundredth page: twenty of forty forks ENOMEM, no panic, no
+    lock-order report, the parent's pages writable after).
+  clone, fork and exec's kernel stack and descriptor table (kva_map,
+    mmu_kpte): the two stretches' tables are made at boot
+    (mmu_kva_tables, from kstack_init and fdtable_init), so a slot
+    never used before no longer wants a frame for a table. This path
+    is not m1's finding: found by listing table_below's callers.
+  At boot only, and so not from user space: start.c's exercise
+    (space_map and kva_map with no reserve), the IOAPIC's page, the
+    virtio BAR, mmu_kva_tables itself.
+mmu_upte keeps a panic ("which its caller did not reserve") for a
+caller that maps without reserving; none from user space does.
+Proved and trusted. No theorem changed and none was needed: every
+function touched is trusted C. What the proofs assume of a walk, read
+in vm/space.lean and vm/tlb.lean: space.lean models `e =
+mmu_upte(S, va)` as the entry named by its page and says nothing of
+a lookup (space_lookup is not in it); tlb.lean has no lookup step,
+and its `fill` is the hardware's. Neither assumed that asking makes
+tables, and the new code keeps what they do assume, that mmu_upte
+returns the leaf entry of va under the space's lock: it does, the
+tables being there. So space_vm.c is byte for byte what it was and
+the LIMIT's case did not arise. Trusted, with axiom lines corrected
+(arch/x86_64/INVARIANTS.md, "hal/mmu.c" and "vm/space.c";
+vm/INVARIANTS.md, "A space's tables"): the asking walks write
+nothing; the making walk fails with nothing made; a table present
+stays present until the destroy, which is what lets a reservation
+outlive the lock section that made it; the kernel area's two
+stretches have their tables from boot. Outside the brief's file
+list, one or two lines each, for the paths above: proc/exec.c (two
+reserves), vm/kstack.c and files/fd_alloc.c (mmu_kva_tables),
+vm/space.h, the root Makefile and user/Makefile (the judge).
+The judge: user/t_range.c, in test/diff, 34 lines agreeing with the
+reference kernel: the three calls over 1 GB and over 64 GB never
+mapped and the free memory after each (within 64 pages); over 2 GB
+with three pages mapped in the middle (the answers, the bytes kept
+by the mprotect, zero after the madvise, gone after the munmap);
+mprotect and madvise of the whole user half, and munmap of it in a
+child, which dies on its return on both; a thousand stores to
+never-mapped addresses, each fault stepped over; a thousand pages
+mapped and unmapped 4 MB apart, and then 32 MB mapped and written.
+On main before the change it stops at its sixth line (the free
+memory after the 1 GB calls) and panics on the seventh.
+Left: tables that become empty. A page table whose last page is
+unmapped is kept, empty, until the space is destroyed, as before.
+Measured after the mend: the thousand scattered pages leave 1003
+tables (a small process has 6 below its root; t_gohello 31 to 37),
+and a loop of them (reserve 4 MB, commit a page, munmap) ran 29349
+times under -m 128M, to mprotect's ENOMEM with every free frame an
+empty table of the caller's; the kernel answered and did not panic
+on that path, and the frames came back at the exit. So a program
+can still hold every frame this way, as it can by committing pages
+in reservations, which nothing bounds either; what it cannot do any
+longer is take them by asking, or panic the kernel for one. Two
+remedies, neither done here. A count of a space's tables against a
+limit, ENOMEM past it: plain and sound, but the limit is a number
+the owner would choose (a Go heap's arenas are scattered by design),
+and it bounds tables while committed pages stay unbounded.
+Freeing a table when its last entry goes: tlb.lean's machine has it
+(an operation detaches a subtree and frees it after every member's
+flush, and `ack` drops the structure entries on the path, which
+INVLPG does), but space.lean's refinement sees the half as one
+table, so the emitted unmap proves nothing of a table freed; the
+trusted C would have to count a table's entries, detach it inside
+the unmap's batch before the cross-call, and free it after, and
+space_reserve's "a table present stays present" would become
+"while the mm lock is held". Not plainly sound without the model:
+cut as a grain, m3b (larger model; it needs vm/space.lean, the
+owner's), with a per-table count in the frame record as its first
+step. Found on the way, outside this grain: with every frame held
+by a user program, the boot exercise's frame_round (start.c)
+panics "frame_alloc: out of frames"; its threads run beside init
+in the shipped kernel.
+For m2: a process's tables cost its root and 6 frames for a small
+static program (22 pages mapped), one more a 2 MB span it maps in,
+and are all freed at its exit; before m3 a process also kept every
+table its lookups had made.
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 (n1b, smaller model; taken, 2026-11-15)
 n1b done, 2026-11-15 (5fd2cf4; its gate: make with no warning and
