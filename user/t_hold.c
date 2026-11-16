@@ -7,9 +7,14 @@
  * The parent execs holders (vfork, then execve of this image with
  * "holder"), each a process of its own, so no page is shared
  * copy-on-write between them and nobody needs a frame for a write
- * after the memory is gone. A holder maps anonymous memory, read and
- * write and never touched, in shrinking chunks until it is refused
- * (this kernel takes the frames at the call: PLAN.md, n1b), then makes
+ * after the memory is gone. A holder maps anonymous memory and
+ * writes a byte to each page (a page takes its frame at its first
+ * write since PLAN.md's m5; at the call, untouched, until then),
+ * stopping while WRITE_FLOOR frames are still free by the kernel's
+ * own count (/dev/null's MEM_GETFRAMES, files/mem.h): a write that
+ * found no frame would kill the holder and free all it held, and the
+ * kernel keeps its last USER_FRAME_RESERVE frames from such writes.
+ * Then it makes
  * epoll instances until it is refused (each takes a frame of its own,
  * files/epoll_alloc.c). Refused for want of descriptors (EMFILE), it
  * says so and the parent execs another; refused for want of memory,
@@ -23,8 +28,8 @@
  * Every line is one write (HACKING.md, "A line the boot harness
  * greps"). Nothing here writes a page it has not written before the
  * memory is gone: the parent and each holder write their stacks and
- * data first (say(), the report), and a holder never touches what it
- * maps. */
+ * data first (say(), the report, the count's buffer), and a holder's
+ * last write to what it maps is made with frames to spare. */
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -33,6 +38,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -79,14 +85,36 @@ static void nap_ms(long ms)
         ;
 }
 
-/* Map read-write and untouched in chunks of size, halving down to a
- * page, until refused; the pages mapped. */
+#define MEM_GETFRAMES 0x89f8            /* files/mem.h: word 0 is the free frames */
+#define MEM_FRAMES_WORDS 19
+#define WRITE_FLOOR 192                 /* frames free when the writing stops: above
+                                           USER_FRAME_RESERVE (64) and a check's stride */
+#define STRIDE 32                       /* pages written between two reads of the count */
+static unsigned long frames_w[MEM_FRAMES_WORDS] = { 1 };
+
+/* Map 1 MB at a time and write each page while the kernel counts
+ * more than WRITE_FLOOR frames free; the pages written. With no
+ * count to read, none: the epolls take the frames. */
 static long map_all(void)
 {
     long pages = 0;
-    for (unsigned long size = 1ul << 20; size >= PG; size /= 2)
-        while (mmap(0, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) != MAP_FAILED)
-            pages += (long)(size / PG);
+    int fd = open("/dev/null", O_RDONLY);
+    while (fd >= 0) {
+        char *q = mmap(0, 1ul << 20, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (q == MAP_FAILED)
+            break;
+        for (unsigned long o = 0; o < (1ul << 20); o += PG) {
+            if (o / PG % STRIDE == 0 &&
+                (ioctl(fd, MEM_GETFRAMES, frames_w) != 0 || frames_w[0] < WRITE_FLOOR + STRIDE)) {
+                close(fd);
+                return pages;
+            }
+            q[o] = 1;
+            pages++;
+        }
+    }
+    if (fd >= 0)
+        close(fd);
     return pages;
 }
 
@@ -117,10 +145,8 @@ static int holder(int rep, int rel)
         return 0;
     }
     /* The one that found the machine out: take what comes back. */
-    while (poll(&p, 1, TOPUP_MS) == 0) {
-        if (epoll_create1(0) < 0)
-            (void)mmap(0, PG, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    }
+    while (poll(&p, 1, TOPUP_MS) == 0)
+        (void)epoll_create1(0);         /* a frame if one came back; a page mapped would take none */
     return 0;
 }
 
