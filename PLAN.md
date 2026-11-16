@@ -7668,6 +7668,7 @@ Outside the list as well: files/fd.h (fdtable_init, FDT_SLOTS, the
 two counters) and vm/kva_region_table.c (kva_region_pool_high).
 What is left. The arenas' counts are read, not proved (as the
 region's were); a descriptor table that grows is c26's.
+(c26, larger model; the owner's ruling (5) of 2026-11-15; taken, 2026-11-16)
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
