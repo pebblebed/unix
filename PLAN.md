@@ -12215,6 +12215,27 @@ leak: 240 further boots beside the load with the new bound, none
 missed (the most retries in one, 36033), where a leak holds past
 any bound, and the end's check of /etc's count and of both
 instances has never failed.
+THE JUDGE AND THE IMAGE (2026-11-16). The selftest panicked the
+boot of an image with no /etc/motd (n2a's survey). It now asks of
+an image only what it finds: with no directory /etc it prints
+"mount selftest: skipped, this image has no /etc to mount on" (or
+"... /etc is not a directory") and returns; /etc/motd is looked up
+as what it was before the first mount, a file or absent, and the
+line of an image without one ends "(this image has no /etc/motd:
+looked up as absent throughout)". Both images booted, no panic. The
+gate's image and its pattern are as they were. test/netd/run.sh's
+/etc/motd, added for this (9645588), can come out.
+THE JUDGE AND THE OTHER BOOTS. The selftest=stop case missed its
+panic once in two runs elsewhere. Measured, that case twelve times
+beside a load (four busy loops and a second boot), the selftest's
+length by the tick counter: before 35d1777, 41 to 325, the middle
+230, and the panic too late for the case in 5 boots of 12; after,
+51 to 712, the middle 340, too late in 9 of 12. So the wait made a
+long selftest longer (the unmount waits for an instant with no
+walker inside, and a busy host makes those rare), and it was long
+for that case before. It is judged by the default case alone: the
+boots that judge something else on a budget, "selftest=" and
+"storm", now skip it with a line that says so.
 (u1b2, larger model; cut 2026-11-16 as what u1b left; taken, 2026-11-16)
 u1b2 DONE, 2026-11-16 (commit below): the walk's theorem over a run
 in which the mount table changes, u1b's LEFT (a). No emitted C

@@ -195,7 +195,9 @@ static void xcall_round(void)
  * MT_ROUNDS times, while MT_WALKERS other kernel threads walk paths
  * through /etc without a pause. Every lookup is checked: before a
  * mount and after its unmount /etc is the initramfs's directory and
- * /etc/motd its file; while mounted /etc is the mount's root,
+ * /etc/motd what the image has there (the gate's has a file; an
+ * image may have none, and one with no directory /etc skips the test
+ * with a line that says so); while mounted /etc is the mount's root,
  * /etc/motd is not there and /etc/.. is the namespace's root; a
  * walker, which may run at any instant of a mount or an unmount, sees
  * one or the other for each path and nothing else. A second mount on
@@ -205,6 +207,12 @@ static void xcall_round(void)
  * refused, and after the reference is put it is done. At the end the
  * table is as it was: one record published, the root mount; nothing
  * covers /etc, its flag clear and its count what it was. */
+/* Judged by the boot test's default case only, and long on a busy
+ * host (the unmount waits for an instant with no walker inside): the
+ * boots that judge something else on a budget of seconds, "selftest="
+ * and "storm", skip it (the stop case's panic came too late in 5
+ * boots of 12 beside a load with it, 2026-11-16). */
+static bool mt_skip;
 #define MT_ROUNDS  40
 #define MT_WALKERS 3
 #define MT_INST    2
@@ -300,7 +308,7 @@ static bool mt_motd(bool *found)
     struct vnode *v = NULL;
     uint64_t r = vfs_lookup_root("/etc/../etc/motd", true, &v);
     if (r == 0) {
-        bool ok = v->mnt == mt_.under->mnt && S_ISREG(v->mode);
+        bool ok = v->mnt == mt_.under->mnt;
         vnode_put(v);
         *found = true;
         return ok;
@@ -372,14 +380,32 @@ static uint64_t mt_published(void)
 static void mount_selftest(void)
 {
     bool found;
+    if (mt_skip) {
+        printk("mount selftest: skipped, this boot judges something else\n");
+        return;
+    }
     fs_register(&mt_type);
     memset(&mt_, 0, sizeof mt_);
     mt_.top = vfs_root();
-    if (vfs_lookup_root("/etc", true, &mt_.under) != 0)
-        panic("mount selftest: no /etc");
+    /* What an image holds is not the kernel's to assume: with no
+     * directory /etc there is nothing to mount on and the test says
+     * so; /etc/motd is looked up as what it was before the first
+     * mount, a file or a name that is not there. */
+    if (vfs_lookup_root("/etc", true, &mt_.under) != 0) {
+        printk("mount selftest: skipped, this image has no /etc to mount on\n");
+        vnode_put(mt_.top);
+        return;
+    }
+    if (!S_ISDIR(mt_.under->mode)) {
+        printk("mount selftest: skipped, this image's /etc is not a directory\n");
+        vnode_put(mt_.under);
+        vnode_put(mt_.top);
+        return;
+    }
     uint64_t refs0 = __atomic_load_n(&mt_.under->refs, __ATOMIC_ACQUIRE);
     uint64_t pub0 = mt_published();
-    if (mt_look() != 0 || !mt_motd(&found) || !found || !mt_up())
+    bool motd;                                       /* the image has /etc/motd */
+    if (mt_look() != 0 || !mt_motd(&motd) || !mt_up())
         panic("mount selftest: the lookups before a mount");
     for (uint64_t i = 0; i < MT_WALKERS; i++)
         thread_create("mntwalk", mt_walker, (void *)i, 1);
@@ -427,7 +453,7 @@ static void mount_selftest(void)
             if (vfs_lookup_root("/etc", true, &held) != 0 || !mt_is_root(held))
                 panic("mount selftest: round %lu: the mount went away under a refused unmount", round);
         }
-        if (mt_look() != 0 || !mt_motd(&found) || !found || !mt_up())
+        if (mt_look() != 0 || !mt_motd(&found) || found != motd || !mt_up())
             panic("mount selftest: round %lu: the lookups after the unmount", round);
         if (round % 8 == 7)
             sleep_ticks(1);
@@ -450,8 +476,9 @@ static void mount_selftest(void)
         panic("mount selftest: the table is not as it was");
     printk("mount selftest: ok, %lu mounts and unmounts of /etc beside %lu walks on %u threads "
            "(%lu saw the directory, %lu the mount, %lu unmounts retried past a walker); "
-           "a second mount and an unmount with a vnode held refused; the table as it was\n",
-           (uint64_t)MT_ROUNDS, mt_.walks, MT_WALKERS, mt_.saw_under, mt_.saw_mount, retried);
+           "a second mount and an unmount with a vnode held refused; the table as it was%s\n",
+           (uint64_t)MT_ROUNDS, mt_.walks, MT_WALKERS, mt_.saw_under, mt_.saw_mount, retried,
+           motd ? "" : " (this image has no /etc/motd: looked up as absent throughout)");
     vnode_put(mt_.under);
     vnode_put(mt_.top);
 }
@@ -1462,6 +1489,7 @@ static void selftest(const char *cmdline)
     const char *p = strstr(cmdline, "selftest=");
     if (!p)
         return;
+    mt_skip = true;                          /* the mount selftest is not this boot's (mt_skip) */
     p += sizeof "selftest=" - 1;
     if (strncmp(p, "stop", 4) == 0) {
         stop_requested = true;               /* the vmtest thread panics later */
@@ -1509,7 +1537,7 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     init_option(cmdline);
     selftest(cmdline);
     if (strstr(cmdline, "storm") != NULL)
-        storm_wanted = true;                 /* the boot test's storm case */
+        storm_wanted = mt_skip = true;       /* the boot test's storm case */
     if (strstr(cmdline, "fusetest") != NULL)
         fuse_test_enabled = 1;               /* /dev/fuse takes the boot test's ioctl (files/fuse.h) */
     boot_mem_init(magic, info_phys);
