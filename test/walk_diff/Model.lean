@@ -21,13 +21,13 @@ program:
   is the column). The value given is the one that ends the loop at
   once: the column unpaired (`unpair` below, the inverse of
   files/walk.lean's `pair`). Any other value only loops again.
-* the state's form: after each step the CPU's locals (every name the
-  program has) and the word the instruction wrote, if it wrote one,
-  are read out of `step`'s result into two maps, and the next step
-  starts from a state built from them. model/Sem.lean's `execInstr`
-  changes one word at most and the CPU's own fields, so the maps hold
-  what `step` left; the form only keeps a state from being a chain of
-  thousands of updates.
+* the state's form: after each step the local and the word the
+  instruction wrote, if it wrote them, are read out of `step`'s
+  result into two maps, and the next step starts from a state built
+  from them. model/Sem.lean's `execInstr` changes one local and one
+  word at most besides the pc, so the maps hold what `step` left;
+  the form only keeps a state from being a chain of thousands of
+  updates.
 * the trace: when the CPU enters a call's instructions (the pc is a
   call's first and the pc before it was outside the call), the call's
   text and the value of each argument that is a plain name of a local
@@ -40,7 +40,7 @@ CPU's initial locals, `mem NAME INDEX VALUE` for the initial memory
 printed at the end), `end`. Output: for each case, `case NAME`, an
 `ev ...` line an event, `res r W NAME NAMELEN` (the locals r and w,
 and the words at nmout and nlout), `cnt ID COUNT` for each vnode,
-`steps N`.
+`steps N`; `res deep` for a run stopped at `bigBits`.
 -/
 
 open Model
@@ -52,7 +52,7 @@ partial def isqrt (n : Nat) : Nat :=
   let rec go (x : Nat) : Nat :=
     let y := (x + n / x) / 2
     if y ≥ x then x else go y
-  go n
+  go (2 ^ (n.log2 / 2 + 1))
 
 /-- (a, b) with `Files.Walk.pair a b = z`, where there is one. -/
 def unpair (z : Nat) : Nat × Nat := Id.run do
@@ -106,47 +106,51 @@ structure Case where
   mem : List (String × Nat × Nat) := []
   nv : Nat := 0
 
-/-- Every local the program names. -/
-def localsOf (prog : List Instr) : List String :=
-  let rec e : Expr → List String
-    | .var x => [x]
-    | .add a b | .mul a b | .mod a b | .sub a b => e a ++ e b
-    | _ => []
-  let rec c : Cond → List String
-    | .eq a b | .ne a b | .lt a b => e a ++ e b
-    | .and a b | .or a b => c a ++ c b
-    | .tt => []
-  let r : Ref → List String := fun r => match r.idx with | some i => e i | none => []
-  (prog.flatMap fun
-    | .assign x v => x :: e v
-    | .load x g => x :: r g
-    | .store g v => r g ++ e v
-    | .fetchAdd x g v | .xchg x g v => x :: r g ++ e v
-    | .cas x g a b => x :: r g ++ e a ++ e b
-    | .choose x b => x :: e b
-    | .br k _ => c k
-    | _ => []).eraseDups
-
 /-- The word an instruction writes, if it writes one: its name and
 index as the CPU before the step evaluates them. -/
 def written (c : Cpu) : Instr → Option (String × Nat)
   | .store r _ | .fetchAdd _ r _ | .cas _ r _ _ | .xchg _ r _ => some (r.name, r.eval c)
   | _ => none
 
+/-- A local past this many bits ends the run: the frames' columns
+(files/walk.lean, `pairE`) double in length with each frame pushed,
+so a walk with more than about thirteen links open at once is out of reach of
+any run of the model, though not of its theorems. -/
+def bigBits : Nat := 2 ^ 17
+
+/-- The local an instruction writes, if it writes one. -/
+def setLocal : Instr → Option String
+  | .assign x _ | .load x _ | .fetchAdd x _ _ | .cas x _ _ _ | .xchg x _ _ | .choose x _ => some x
+  | _ => none
+
 abbrev Mem := Std.HashMap (String × Nat) Nat
 
-def run (k : Case) (fuel : Nat := 200000) : IO Unit := do
+/-- The program and where its calls are, computed once. -/
+structure Prog where
+  prog : List Instr
+  arr : Array Instr
+  byPc : Std.HashMap Nat (List (Nat × Nat × String))
+
+def Prog.make : Prog :=
   let prog := Files.Walk.prog
-  let arr := prog.toArray
   let ss := sites Files.Walk.test 0
-  let names := (localsOf prog ++ k.locs.map (·.1)).eraseDups
+  { prog, arr := prog.toArray,
+    byPc := ss.foldl (fun m e => m.insert e.1 (m.getD e.1 [] ++ [e])) {} }
+
+def run (P : Prog) (k : Case) (fuel : Nat := 200000) : IO Unit := do
+  let mut out := ""
+  let prog := P.prog
+  let arr := P.arr
+  let byPc := P.byPc
   let mut mem : Mem := k.mem.foldl (fun m (n, i, v) => m.insert (n, i) v) {}
   let mut loc : Std.HashMap String Nat := k.locs.foldl (fun m (x, v) => m.insert x v) {}
   let mut pc := 0
   let mut prev : Option Nat := none
   let mut n := 0
-  IO.println s!"case {k.name}"
-  while n < fuel do
+  let mut deep := false
+  let limit := 2 ^ bigBits
+  out := out ++ s!"case {k.name}" ++ "\n"
+  while n < fuel ∧ ¬deep do
     let some ins := arr[pc]? | break
     -- The state, from the maps: what the previous step left.
     let m0 := mem
@@ -154,30 +158,34 @@ def run (k : Case) (fuel : Nat := 200000) : IO Unit := do
     let c : Cpu := { pc := pc, id := 0, l := fun x => l0.getD x 0 }
     let s : Sys 1 := { g := fun nm i => m0.getD (nm, i) 0, cpu := fun _ => c,
                        ctx := fun _ => { pc := 0, l := fun _ => 0 } }
-    for (a, b, txt) in ss do
+    for (a, b, txt) in byPc.getD pc [] do
       let outside := match prev with | none => true | some p => decide (p < a ∨ b ≤ p)
-      if a == pc && outside then IO.println s!"ev call {txt} | {argVals c txt}"
+      if a == pc && outside then out := out ++ s!"ev call {txt} | {argVals c txt}" ++ "\n"
     let v := match ins with
       | .choose x (.add (.var col) (.lit 1)) =>
           let (a, b) := unpair (c.l col)
           if x = "sq" then a else b
       | _ => 0
-    if let .prim t := ins then IO.println s!"ev prim {t} | {argVals c t}"
+    if let .prim t := ins then out := out ++ s!"ev prim {t} | {argVals c t}" ++ "\n"
     -- One step of the semantics; the maps are read back from its result.
     let s' := step prog s 0 v
     let c' := s'.cpu 0
     if let some (nm, i) := written c ins then mem := mem.insert (nm, i) (s'.g nm i)
-    loc := names.foldl (fun m x => m.insert x (c'.l x)) {}
+    if let some x := setLocal ins then
+      loc := loc.insert x (c'.l x)
+      deep := c'.l x ≥ limit
     prev := some pc
     pc := c'.pc
     n := n + 1
   let r := loc.getD "r" 0
   let w := loc.getD "w" 0
-  if n ≥ fuel then IO.println "res fuel"
-  else IO.println s!"res {r} {w} {mem.getD ("nmout", loc.getD "nmout" 0) 0} {mem.getD ("nlout", loc.getD "nlout" 0) 0}"
+  if deep then out := out ++ "res deep" ++ "\n"
+  else if n ≥ fuel then out := out ++ "res fuel" ++ "\n"
+  else out := out ++ s!"res {r} {w} {mem.getD ("nmout", loc.getD "nmout" 0) 0} {mem.getD ("nlout", loc.getD "nlout" 0) 0}\n"
   for i in List.range k.nv do
-    IO.println s!"cnt {i + 1} {mem.getD ("vcnt", i + 1) 0}"
-  IO.println s!"steps {n}"
+    out := out ++ s!"cnt {i + 1} {mem.getD ("vcnt", i + 1) 0}\n"
+  out := out ++ s!"steps {n}" ++ "\n"
+  IO.print out
 
 def parse (lines : Array String) : Array Case := Id.run do
   let mut out : Array Case := #[]
@@ -201,5 +209,6 @@ def main : IO Unit := do
     let l ← stdin.getLine
     if l.isEmpty then break
     lines := lines.push l.trimAsciiEnd.toString
+  let P := WalkDiff.Prog.make
   for k in WalkDiff.parse lines do
-    WalkDiff.run k
+    WalkDiff.run P k

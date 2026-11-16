@@ -174,12 +174,15 @@ def tree():
     v["f"] = im.node("f", "file", R, 1)
     for n, t in [("ld", "d"), ("lf", "f"), ("dang", "nothing"), ("lds", "d/"), ("loop", "loop"),
                  ("abs", "/d/sub"), ("rel2", "ld/sub"), ("dotdot", ".."), ("ldd", "d/."),
-                 ("lmnt", "mnt/y"), ("lslash", "/"), ("lempty2", "d//sub//"), ("lfs", "f/")]:
+                 ("lmnt", "mnt/y"), ("lslash", "/"), ("lempty2", "d//sub//"), ("lfs", "f/"),
+                 ("self", ".")]:
         v[n] = im.node(n, "link", R, 1, t)
     v["mnt"] = mnt = im.node("mnt", "dir", R, 1)
     v["mnt/hidden"] = im.node("hidden", "file", mnt, 1)
-    # chains: c0 -> c1 -> ... -> c39 -> d is 40 links; e0 ... e40 -> d is 41
-    for pre, n in (("c", 40), ("e", 41)):
+    # chains: c0 -> c1 -> ... -> c11 -> d, twelve frames open at once
+    # (the model's frames are out of reach past about twenty: Model.lean,
+    # bigBits); forty links in a row are self/self/..., one frame each
+    for pre, n in (("c", 12),):
         for i in range(n):
             nxt = f"{pre}{i + 1}" if i + 1 < n else "d"
             v[f"{pre}{i}"] = im.node(f"{pre}{i}", "link", R, 1, nxt)
@@ -208,13 +211,15 @@ OWN = ["/d/sub/g", "d/sub/../f", "d/sub/up/f", "abs", "abs/g", "abs/", "rel2/g",
        "mnt/../d", "mnt/y/../..", "mnt/y/../../f", "mnt/up", "mnt/up/", "mnt/up/d",
        "mnt/out", "mnt/out/g", "mnt/root", "mnt/root/z", "lmnt", "lmnt/z", "lmnt/..",
        "lmnt/../x", "lslash", "lslash/d", "lempty2", "lempty2/g", "lfs", "lfs/x",
-       "c0", "c0/", "c0/f", "c39", "e0", "e0/f", "e1", "/../../d", "d/../../..",
+       "c0", "c0/", "c0/f", "c11", "/".join(["self"] * 40) + "/d",
+       "/".join(["self"] * 41) + "/d", "/".join(["self"] * 40), "/".join(["self"] * 41),
+       "/../../d", "d/../../..",
        "///d///sub///", "d/./sub/./g", "f/.", "f/..", "d/f/.", "x" * 255, "d/" + "x" * 255,
        "a/b/c", "d/e/../sub", "ld/../f", "lds/sub/up"]
 
 COMPS = ["d", "f", "e", "sub", "g", "up", "ld", "lf", "dang", "lds", "loop", "abs", "rel2",
          "dotdot", "ldd", "mnt", "x", "y", "z", "hidden", "out", "root", "lmnt", "lslash",
-         "lfs", "c0", "c38", "e1", "new", ".", "..", "", "nx"]
+         "lfs", "c0", "c9", "self", "new", ".", "..", "", "nx"]
 
 
 def randpaths(n, seed=6):
@@ -311,6 +316,8 @@ def compare(m, c, skipped, compared):
     or None."""
     if m is None or c is None:
         return "no output from " + ("the model" if m is None else "the C")
+    if m["res"] == ["deep"]:
+        return "deep"
     mev = [e for e in m["ev"] if e[1] in SEEN]
     cev = c["ev"]
     for i in range(max(len(mev), len(cev))):
@@ -380,9 +387,12 @@ def main():
     mres, cres = parse(mo.stdout), parse(co.stdout)
     skipped, compared = set(), set()
     bad = []
+    deep = []
     for name, path, text in cs:
         d = compare(mres.get(name), cres.get(name), skipped, compared)
-        if d:
+        if d == "deep":
+            deep.append(name)
+        elif d:
             bad.append((name, path, d))
     steps = sum(r["steps"] or 0 for r in mres.values())
     if verbose or bad:
@@ -395,7 +405,10 @@ def main():
         for name, path, d in bad[:12]:
             print(f"  {name} path {path[:40]!r}: {d}")
         sys.exit(1)
-    print(f"walk.lean's program runs as vnode.c: {len(cs)} cases, {steps} model steps")
+    print(f"walk.lean's program runs as vnode.c: {len(cs) - len(deep)} cases, {steps} model steps"
+          + (f"; {len(deep)} past the model's frames (bigBits)" if deep else ""))
+    if verbose and deep:
+        print("past the frames:", " ".join(deep))
 
 
 if __name__ == "__main__":
