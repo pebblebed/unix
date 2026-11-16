@@ -2675,7 +2675,14 @@ Lean
   branch gets the arm that leaves the loop as a goal with `¬ true =
   true` among its hypotheses, which `simp_all` closes and `omega`
   does not. Reduce the `if` before the split (files/vnode_step.lean,
-  `vn_tt`).
+  `vn_tt`). A table over `ins.nextPcs` sees that arm too: a check
+  that a window of pcs is not left fails at the loop's head, whose
+  exit is never taken, and the head is a case by name (concurrency/
+  lendlock_cand.lean, `c_13`).
+- `omega` with a hypothesis in context that is a disjunction with an
+  `∃` in one arm fails with an application type mismatch whose atoms
+  name `Exists.choose`: `clear` the hypothesis once what it gives is
+  had (concurrency/lendlock_cand.lean, `cand_slow`).
 - A clause that holds at every pc and is a disjunction (a permission
   code is "below five and not three, or eight") is in every goal's
   context, and each closer's `omega` cases on it: three such clauses

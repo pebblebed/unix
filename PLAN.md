@@ -9687,6 +9687,101 @@ and lends-to-a-candidate together (lend_walk2_cover.lean's pattern;
 two_chains, hop_bound. By lend_walk2_step.lean's lemmas
 (`Cand.keep`, `ownerPinned.keep`, `.own`), `asleepAbove` from G8c
 (a thread sleeps only above its top).
+G8d DONE, 2026-11-16 (e5027de): the candidates and the order,
+proofs only, the listing unchanged and no emitted byte. Two new
+modules, concurrency/lendlock_cand.lean and lendlock_order.lean,
+each theorem of `Reach prog (init n) s` with `hn : n + n ≤ 8`, on
+`vinv_reach`, `finv_reach`, `popped` and `asleep_above` (no other
+hypothesis), SC; no sorry, no axiom, no warning; under 10 s each to
+build. Every clause was run first on lendlock_sim.py's `inv` (its
+new `K:` checks): `20 n=4 inv`, `20 n=4 deep inv` pass, 3 million
+steps each, and nine narrowings or widenings by one pc fail as they
+should (the script's header lists them; `ownerPinned` widened to 163
+does not fail on those runs).
+The definitions (namespace Concurrency.LendLock; a CPU `k`'s thread
+is `k.val + 1`):
+- `relWin c`: pc = 236 ∨ (pc = 237 ∧ w ≠ 0) ∨ 240 ≤ pc ≤ 256.
+- `tranWin g c`: (219 ≤ pc ≤ 223 ∧ on[c.id+1] = 0) ∨ 224 ≤ pc ≤ 225
+  ∨ 13 ≤ pc ≤ 15 ∨ 18 ≤ pc ≤ 32 ∨ 37 ≤ pc ≤ 47.
+- `Cand s t b`: owner[b] = t ∨ ∃ k, k+1 = t ∧ l of k = b ∧
+  (relWin ∨ tranWin) of k. `pinP p`: 84 ≤ p ≤ 87 ∨ 95 ≤ p ≤ 159.
+NOT as the family has them, and why. (1) Its `relWin` is every pc
+from the clear of the owner word to lend_return. Here 237 is in it
+only with the flag read as set, and 238 (the fast path) not at all:
+a release that reads the flag as 0 is no candidate from that read
+on. It is one at 236 whatever the flag; that it then reads 1 is
+proved where something rests on it, at the step (`c_236`): a walker
+pinned to it holds the chain of a flagged lock (`flagOuter`,
+`hopFlag`), and a record that lends has its lock flagged
+(`flag_while_lends`). `CInv.mk'` carries that as a fourth way out of
+a window. (2) Its spinner goes from a failed compare-and-swap to the
+chain lock; here it may spin and try again (18 to 21, 225), which
+`tranWin` takes in. (3) The woken thread does not clear its own `on`
+word here, so the transit's first part is the sleep loop with `on`
+0 (219 to 223), then 224 and 225.
+The theorems, by name:
+- `cinv_reach : CInv s` (lendlock_cand.lean), the layer: `pinned`
+  (`ownerPinned s`: pinP (pc c) → o ≠ 0 → Cand s o x), `lends`
+  (`LendsCand s`: inh[b] ≠ 0 → Cand s inh[b] b), `ownerRange`
+  (owner[y] ≤ n), `onDead` (t = 0 ∨ n < t → on[t] = 0), and per CPU
+  `CandCpu`, lend_walk2_cover.lean's `CovOK` names: `tSelf` (42..49
+  ∨ 251..258 → t = id+1), `tO` (110..135 ∨ 139..157 → t = o), `iG`
+  (pc = 43 ∨ 252 → i = inh[l]), `gNot` (pc = 44 ∨ 253 → inh[l] ≠
+  id+1), `selfR` (249..250 → self = id+1). The two are proved
+  together as in the family: the walk's read of the record (85)
+  takes `lends`, and the record's writes (118, 147) take `pinned`.
+  321 of 351 instructions by one table (`cdOK`, `tblC`), 29 cases by
+  name and one dead (94).
+- `owner_pinned : ownerPinned s`, `lends_to_cand : LendsCand s`.
+- `cand_slow`: pc k = 237 → (inh[l] = k+1 ∨ a walker pinned with o =
+  k+1 and x = l of k) → w ≠ 0: a candidate's release goes to the
+  chain.
+- `ord_reach : OInv s` (lendlock_order.lean), the layer, two clauses
+  that read no shared word: `xAbove` (82 ≤ pc ≤ 214 → l ≤ x),
+  `l2Above` (160 ≤ pc ≤ 213 → l2 = 0 ∨ x < l2). 348 instructions by
+  a table (`oOK`, `tblO`); 81, 213 and 159 by name, the last
+  `l2_read`: `ownerPinned`, then an owner of `x` has it at or below
+  its top (`ownsA`) and sleeps above its top (`asleep_above`,
+  `lAbove`), and a candidate in a window is not asleep unless it is
+  enrolled again (39 to 47), and that one holds `x`'s chain.
+- `x_above`, `l2_above`: the clauses, of a CPU.
+- `lock_order : LockOrder s`: waitP (pc c) → Holds c b → b < wch c.
+- `two_chains_ascend : TwoChainsAscend s`: Holds c b → Holds c b' →
+  b < b' → b = l ∧ outerP (pc c). With lendlock_step.lean's
+  `two_chains` this is the family's TwoChains whole.
+- `hop_bound : HopBound s`: 82 ≤ pc ≤ 214 → l ≤ x ∧ x ≤ NLOCKS.
+  `hop_ascends`: 167 ≤ pc ≤ 213 → x < l2 ∧ l2 ≤ NLOCKS (each move
+  is upward, so NLOCKS - 1 moves at most).
+FOR G8e (lendlock_level.lean): `owner_pinned` and `lends_to_cand`
+(whom a level is lent to), `cinv_reach`'s `tO` and `tSelf` (which
+thread a lend_inherit or lend_return is for; `tsBlk`, `tsX`, `tsRel`
+are lendlock_flag.lean's), `hop_bound`, `hop_ascends` and `x_above`
+(where the walk stands), `lock_order`. For a step proof with a state
+in hand: `cinv_step`, `ord_step` take the layers under them as
+hypotheses of the state (`Inv s`, `FInv s`, `Popped s`, `CInv s`,
+`AsleepAbove s`), no view; `Cand.keep` and `Cand.same` carry a
+candidate across a step, `CInv.mk'` and `CInv.loc` the layer.
+FOR G8f (lendlock_cover.lean), beside G8e: the same, and the rest of
+`CovOK` is its own layer on `CandCpu` (the family's `iRd`, `none`,
+`mine`, `good`, `own`, `eG`, `iR` to `eRdR` are not here; `iG` is
+here at 43 and 252 only, the family's 37 and 195, and `gNot` at 44
+and 253, its 38 and 196). `pin_holds` (a pinned walker holds `x`'s
+chain) and `pin_flag` (and `x` is flagged) are the family's
+`pinning_holds` and what its release had no need of. The counts read
+no candidate.
+The two do not touch each other's clauses: G8e's are of the levels
+(`tpri`, `tepri`, the heads), G8f's of the record and the counts.
+LEFT: nothing of the grain. Not attempted, said here: x86-TSO forms
+(G8j's); `Cand` is not shown to be left only by lend_return or by
+owning the lock as a theorem of its own (it is what `CInv.mk'`'s
+`hW` checks at every step).
+The gate, on the tree before the rebase over G8i's modules: make
+with no warning and every "matches" line (72), test/boot PASS,
+test/diff PASS (27 lines agree). After the rebase (both sides' lines
+kept in the Makefile, lakefile.toml, INVARIANTS.md and the
+simulator): lendlock_order and G8i's lendlock_trace built by name,
+no warning; `6 n=4 inv` passes on the merged simulator; no C of this
+grain's.
 (G8e, larger model; after G8d) lendlock_level.lean: level_covers
 and pop_takes_best (lend_walk2_level, _hop, _hopn). They read the
 lists: turnstile2_export.lean's best_is_min, pop_best_rest,
