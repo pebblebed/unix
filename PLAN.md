@@ -1696,6 +1696,18 @@ the parent in the gate wait for a call that uses it (w2b's mkdir and
 unlink); test/parent is the reference kernel's side, by hand. (g)
 doc/tmpfs-survey.md and doc/fuse-survey.md say the parent walk's
 proof is g6's to come; not edited here (w2b's and u1's files).
+THE GATE, as it was run, and the commits. The statement: the whole
+gate twice (make with no warning, 75 "matches" lines, no emitted .c
+changed; the boot test; test/diff), main moved under it both times,
+and it went by HACKING's rule after a rebase (its module built by
+name, the roots check): 933c12f, with test/parent's probe, 10f292a.
+The proof: the whole gate failed once at Guarantees.lean's import
+(ONE MODULE MOVED A THEOREM, above; the two tests passed on that
+tree), then passed whole on the mended tree (make with no warning,
+75 "matches" lines, `git diff` empty, guarantees 14; boot PASS;
+diff PASS); after the rebase onto f07c1e5 its modules and
+Guarantees.lean were built by name and the roots check run:
+78317c5 (the walk, the proof, the rows) and db2d276 (this section).
 (g7, larger model: the count invariant's roles at new pcs; done,
 2026-11-15, by c22, whose paragraph has what landed)
 vfs_lookup and vfs_lookup_root's references. An operation of
