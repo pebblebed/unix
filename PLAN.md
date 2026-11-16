@@ -6269,6 +6269,50 @@ test/netd/run.sh on this kernel: every check ok, PASS. The HACKING
 note and syscall/ABI.md's execve line say the value; doc/netd.md's
 paragraph on inlining off (n1k's) is stale, outside this grain.
 (n2a, smaller model; the owner's question of 2026-11-16; taken, 2026-11-16)
+n2a done, 2026-11-16 (a survey, no kernel change: no Lean, no
+kernel C; doc/sock-survey.md and test/sock/survey, outside the
+gate). The owner's question: "For the network stuff, can we just
+keep the kernel API? socket(2) and all?" Measured on the reference
+kernel under strace, behind QEMU's user network with the host's
+http.server and a line server: busybox 1.36.1's network applets
+(ifconfig, route, ip, netstat, nslookup, ping, wget, nc, nc -l,
+telnet; survey.sh builds a busybox with them), a static musl
+getaddrinfo-and-connect (t_resolv), Go 1.27's net/http as client
+and server (httpget, httpserve), and an AF_UNIX probe with
+SCM_RIGHTS (t_unixfd); on this kernel the same image stops at the
+first socket call (ENOSYS) in every one. Found: busybox wget of a
+page by address needs only socket, a blocking connect, writev,
+read, fcntl O_NONBLOCK and close (poll for a longer body); UDP with
+recvmsg's msg_name and poll with a timeout adds every lookup by
+name (musl's resolver); SOCK_NONBLOCK, EINPROGRESS, SO_ERROR and
+epoll with EPOLLET and EPOLLRDHUP add Go's client; Go listens on
+IPPROTO_MPTCP and AF_INET6 by default and falls back on
+EPROTONOSUPPORT and EAFNOSUPPORT (read in its source); no network
+program measured uses AF_UNIX; ip alone uses AF_NETLINK, ping alone
+raw ICMP, ifconfig, route and netstat need /proc/net. Recommended:
+/dev/netsock as a second instance of u1c's proved connection (its
+program and theorems unchanged), readiness in a kernel word per
+socket written by netd's notifications (FUSE's unique-0 form) and
+read by poll and epoll without asking netd, netd answering every
+request at once so no slot is held across a wait, data copied
+through messages of 4096 bytes (three copies a call where Linux
+makes one; a ring per socket later if measured slow), the socket
+calls as dispatch arms on a socket file; about 250 to 400 new
+proved instructions and 1200 to 1600 lines of trusted C. Grains
+cut, smallest first: n2b (larger, two sessions) TCP and the first
+real program, busybox wget of the host's page by address through
+netd; n2c UDP and names; n2d Go's net/http client; n2e servers;
+n2f AF_UNIX native (socketpair and SCM_RIGHTS first, judged by
+test/diff); n2g ioctls, netlink dumps, ICMP. Six questions for the
+owner, each with a recommendation (doc/sock-survey.md, section 4):
+the transport, netd never holding a request, which network a
+socket reaches, the first cut's families and their errors, AF_UNIX's
+place, policy. The C client library of n1a's Q1 is not needed if
+the owner takes this; AF_UNIX with SCM_RIGHTS is still wanted for
+fusermount, syslog(3) and local daemons. A finding outside the
+grain: this kernel panics at boot on an image with no /etc/motd
+(start.c's mount_selftest). Commits: 0c86ccc (taken), the survey's
+and this paragraph's.
 (m1, smaller model; cut 2026-11-16 on n1k2's finding; taken, 2026-11-16)
 m1 done, 2026-11-16 (8b021d0, and the commit after it for this
 paragraph; its gate on the tree it was done on: make with no

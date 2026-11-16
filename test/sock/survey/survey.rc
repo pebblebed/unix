@@ -1,0 +1,59 @@
+# Copyright 2026 Pebblebed Management Company, LLC.
+# The socket survey's script on the reference kernel (PLAN.md, n2a;
+# doc/sock-survey.md), run by sinit. QEMU's user network: this guest
+# 10.0.2.15/24, the host 10.0.2.2 (its 127.0.0.1: an HTTP server on
+# 8080, a line on 7001); names from dnsone on 127.0.0.1:53,
+# untraced. Each case runs under strace -f into /tmp/CASE.st; the
+# traces are printed at the end between "=== FILE" and "=== END".
+# With no /bin/strace in the image (this kernel's: no ptrace) each
+# case runs untraced and only its output and exit status are printed.
+ifconfig lo 127.0.0.1 netmask 255.0.0.0 up
+ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up
+route add default gw 10.0.2.2
+dnsone 127.0.0.1 web.sock.test 10.0.2.2 &
+sleep 1
+
+T() {
+    name=$1
+    shift
+    echo "=== RUN $name: $*"
+    if [ -x /bin/strace ]; then
+        strace -f -s 96 -o "/tmp/$name.st" "$@"
+    else
+        "$@"
+    fi
+    echo "=== EXIT $name $?"
+}
+
+T ifconfig ifconfig
+T ifconfig-eth0 ifconfig eth0
+T ip-addr ip addr
+T ip-route ip route
+T ip-link ip link
+T route route -n
+T netstat netstat -tun
+T nslookup nslookup web.sock.test 127.0.0.1
+T ping ping -c 1 -W 2 10.0.2.2
+T wget wget -O /tmp/w1 http://10.0.2.2:8080/index.txt
+T wget-name wget -O /tmp/w2 http://web.sock.test:8080/index.txt
+T nc sh -c 'nc 10.0.2.2 7001 < /dev/null'
+T telnet sh -c 'sleep 2 | telnet 10.0.2.2 7001'
+(sleep 2; echo "a line to nc -l" | nc 127.0.0.1 8081) &
+peer=$!
+T nc-listen sh -c 'nc -l -p 8081 < /dev/null'
+wait $peer
+T t_resolv t_resolv web.sock.test 8080 /index.txt
+T t_resolv-v4 t_resolv 10.0.2.2 8080 /index.txt
+T httpget httpget http://web.sock.test:8080/index.txt
+(sleep 3; wget -q -O - http://127.0.0.1:8080/) &
+peer=$!
+T httpserve httpserve :8080
+wait $peer
+T t_unixfd t_unixfd
+
+[ -x /bin/strace ] || exit 0
+for f in /tmp/*.st; do
+    echo "=== FILE $f"
+    cat "$f"
+    echo "=== END"
+done
