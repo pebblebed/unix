@@ -1432,6 +1432,42 @@ the three arms of K80 where want_last is read; path_component's
 theorem (files/path_run.lean, compSpec) already has the want_last = 0
 arms. Check: a build with no sorry, and differential cases in
 user/t_file.c once a call that uses it exists.
+g6 (the walk's), THE STATEMENT, 2026-11-16 (files/parent.lean, pushed
+alone before any proof so that w2b can state against it; no proof
+obligation is in the file). `ParentArrives` is a Prop, the theorem to
+be, in walk_arrives_mounts's form; `ParentArrivesTab` the same over a
+table that does not change, in walk_arrives_tab's form. In plain
+words: take files/walk.lean's program with want_last zero, beside an
+environment that mounts and unmounts. When the walk has ended, then
+in every world that satisfies Boot and agrees with the table at each
+of the walk's readings: either r is an error's number, or r is 0 and
+(1) w, the C's *out, is the directory the path's last component
+would be looked up in; (2) the word nmout points at, the C's *name,
+is an address at which the path's text stands from its last
+component on (the component, then the slashes that follow it, then
+the NUL); (3) the word nlout points at, *namelen, is the component's
+length. The directory is by the reference kernel's rule
+(filename_parentat), written `ParentOf`: it is what the components
+before the last name by naming.lean's Resolve with every symbolic
+link among them followed and the arrival a directory (ENOTDIR if it
+is none; ENOENT, ELOOP at the forty-first link, ENAMETOOLONG and
+ENOTDIR on the way as for any lookup). The last component is not
+looked up and not followed: it need not exist, a link there stays a
+link with or without slashes after it, and "." and ".." there are
+names like any other, handed out. A last name over NAME_MAX is
+ENAMETOOLONG in a directory. A path with no component ("" or all
+slashes) answers 0, the directory where it starts (start, or the
+caller's root) and a name of length 0. So the caller reads the name
+at *name, and (*name)[*namelen] is '/' exactly when the path ended
+in slashes after its last component, the NUL otherwise. Hypotheses
+beyond walk_arrives_mounts's: want_last zero; nmout not NULL; no
+other CPU's nmout or nlout is this one's (locals of the caller, as
+ws is). What the caller decides, since the walk answers 0 there: a
+name of length 0; "." and ".."; the slashes; a last component that
+is a link (the reference kernel's open with O_CREAT follows a
+dangling one and creates its target, which is not one call of this
+walk). The table of the reference kernel's answers is below, with
+the proof, when it lands.
 (g7, larger model: the count invariant's roles at new pcs; done,
 2026-11-15, by c22, whose paragraph has what landed)
 vfs_lookup and vfs_lookup_root's references. An operation of

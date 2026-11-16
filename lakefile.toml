@@ -979,6 +979,7 @@ roots = [
   "files.walk",
   "files.walk_env",
   "files.walk_inst",
+  "files.parent",
   "files.walk_facts",
   "files.walk_inv",
   "files.walk_j",
