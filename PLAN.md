@@ -5967,6 +5967,32 @@ it), DHCP (gVisor has none), IPv6, the owner's Q1 (C) client library
 (doc/netd.md says what the daemon would offer, and the kernel's
 AF_UNIX and SCM_RIGHTS it needs), the patch offered upstream.
 (n1k3, smaller model; cut 2026-11-16 on n1j2's landing; taken, 2026-11-16)
+n1k3 done, 2026-11-16 (72ed21a; no kernel change: no Lean, no
+kernel C; its gate on the tree it was pushed on, F4f's 7155d27
+under it: make with no warning and every "matches" line, the boot
+and differential tests PASS). netd's outer stack runs fdbased with
+its default options: MaxSyscallHeaderBytes and outer.go's `oneIovec`
+are gone, so a frame leaves as one writev of header and payload,
+which n1j2's gather sends as one frame. doc/netd.md ("What it
+trusts") and n1k's (2) say so.
+The judge, test/netd/run.sh, on this kernel (7861bd1's tree, n1j2
+in it, built NOCHECK in a worktree): three runs, every one PASS,
+eight checks of eight; once more on the gate's build/kernel.bin,
+PASS. `test/netd/run.sh -linux` once: PASS, eight of eight (the
+socket path has no option and is as before). No kernel message, no
+dropped-frame count and no ENOSYS line beyond prctl's, as in n1k.
+The measure (test/netd: ping.py times its run and takes a payload
+size; run.sh reports, unchecked, a hundred echoes of 1200 bytes):
+with the workaround, the hundred echoes in 1.99, 1.58 and 1.82 s,
+of 1200 bytes in 1.64, 1.60 and 1.80 s; without it, 1.79, 1.91 and
+2.01 s, and 1.70, 1.86 and 1.98 s; the gate's kernel 1.72 and
+1.84 s (all with the gate's make running beside them). No
+difference the judge can see: an echo here is about 18 ms a round
+trip, and the reference kernel's run is 0.30 and 0.38 s, so the
+path is bound by latency somewhere else, not by the one copy the
+option made. A megabyte over overlay TCP each way would need netd
+to serve bulk, not done. Left: README.md's n1j and nebsvc lines
+still say writev is a frame an iovec (not this grain's to edit).
 (n1k2, smaller model; cut 2026-11-16 by n1k; taken, 2026-11-16)
 (n1b, smaller model; taken, 2026-11-15)
 n1b done, 2026-11-15 (5fd2cf4; its gate: make with no warning and
