@@ -18,7 +18,7 @@
 #     candidate waits on (`cand_step`);
 #   - `Pend` ends only by the wake's compare-and-swap (pc 74) of a
 #     releaser of l, or by a bad pick (`pend_exit`).
-# Random interleavings of 1 to 4 CPUs, a CPU now and then stalled for
+# Random interleavings of 1 to 8 CPUs, a CPU now and then stalled for
 # hundreds of steps. Nothing steers the spin. In adaptive.lean's test a
 # holder may be taken off its CPU inside its section (`offCpu`, pcs 44
 # to 48: its state word reads RUNNABLE at pc 47), a spinner that reads
@@ -145,7 +145,7 @@ def holds(c):
 def ent(c): return (c['pc'] == 26 and L_(c, 'old') != 0) or c['pc'] == 31
 def rel(c):
     pc = c['pc']
-    return pc == 50 or (pc == 51 and L_(c, 'w') != 0) or 54 <= pc <= 63 or 66 <= pc <= 74
+    return pc == 50 or (pc == 51 and L_(c, 'w') != 0) or 54 <= pc <= 64 or 66 <= pc <= 74
 def com(g, c):
     pc = c['pc']
     return pc in (7, 8, 41, 42) or (36 <= pc <= 40 and gget(g, ('state', c['id'] + 1)) == WAKING)
@@ -169,7 +169,7 @@ def pend(s, n, l):
 
 SECT = 1          # the client's section, in its holder's steps: the test's is one label
 AWAY = 1          # a holder's stretch off its CPU: in the model, the one step that puts it back
-CH = 19           # a chain lock's tenure, at most: the spin's exit and the longer section
+CH = 20           # a chain lock's tenure, at most: the spin's exit and the longer section
 
 def notice(c):
     """Steps for a spinner whose ticket is being served to leave the spin."""
@@ -187,9 +187,9 @@ def rk_sec(c):
     if pc == 26: return 2 if L_(c, 'old') == 0 else 6
     if pc == 27: return 1
     if 31 <= pc <= 35: return 36 - pc
-    return {62: 13, 63: 12, 64: 6, 65: 5, 66: 11, 67: 10, 68: 9, 69: 12, 70: 11, 71: 10,
+    return {62: 14, 63: 13, 64: 12, 65: 5, 66: 11, 67: 10, 68: 9, 69: 12, 70: 11, 71: 10,
             72: 8, 73: 7, 74: 6, 75: 5, 76: 4, 77: 3, 78: 2, 79: 1}[pc]
-def sec(c): return 8 if c['pc'] <= 35 else 13
+def sec(c): return 8 if c['pc'] <= 35 else 14
 def rk_owner(c): return rk_sec(c) if in_crit(c) else notice(c) + sec(c)
 def cost_ahead(o, b, tk, c):
     if holding(c) and L_(c, 'b') == b and L_(c, 'tk') < tk:
@@ -200,7 +200,7 @@ def wait(s, c):
     return sum(cost_ahead(o, L_(c, 'b'), L_(c, 'tk'), j) for j in s['cpu'])
 def served(s, c): return gget(s['g'], ('lk_owner', L_(c, 'b'))) == L_(c, 'tk')
 
-def R_REL(n): return 19 + n * CH
+def R_REL(n): return 20 + n * CH
 def H_MAX(n): return 9 + SECT + AWAY + R_REL(n)
 def WAKE_MAX(n): return 10 + H_MAX(n)
 
@@ -211,11 +211,12 @@ def rk(s, n, c):
     of it at its worst, and the wait it is in."""
     pc = c['pc']
     if 66 <= pc <= 74: return {66: 6, 67: 5, 68: 4, 69: 7, 70: 6, 71: 5, 72: 3, 73: 2, 74: 1}[pc]
-    if pc == 63: return 7
-    if pc == 62: return 8
-    if 57 <= pc <= 61: return 8 + (notice(c) if served(s, c) else 6 + wait(s, c))
-    if 54 <= pc <= 56: return (57 - pc) + 14 + n * CH
-    if pc == 51: return 4 + 14 + n * CH
+    if pc == 64: return 7
+    if pc == 63: return 8
+    if pc == 62: return 9
+    if 57 <= pc <= 61: return 9 + (notice(c) if served(s, c) else 6 + wait(s, c))
+    if 54 <= pc <= 56: return (57 - pc) + 15 + n * CH
+    if pc == 51: return 4 + 15 + n * CH
     if pc == 50: return R_REL(n)
     if pc == 49: return 1 + R_REL(n)
     if pc == 48: return 2 + R_REL(n)
@@ -307,7 +308,7 @@ def pick(s, n, k, rnd):
     enr = [t for t in range(1, n + 1) if gget(s['g'], ('onts', t)) == L_(c, 'l')]
     if enr and rnd.random() >= 1 / 30:
         return rnd.choice(enr)
-    return rnd.randrange(0, 5)
+    return rnd.randrange(0, 9)
 
 def one_run(seed, n, steps, stats):
     rnd = random.Random(seed)
@@ -352,7 +353,7 @@ def main():
     runs = int(sys.argv[1]) if len(sys.argv) > 1 else 40
     stats = {'wakes': 0, 'bad': 0, 'blocks': 0, 'away': 0, 'resumed': 0}
     for r in range(runs):
-        one_run(1000 + r, (1, 2, 3, 4, 4, 3, 4, 4)[r % 8], 60000, stats)
+        one_run(1000 + r, (1, 2, 3, 4, 8, 6, 4, 8)[r % 8], 60000, stats)
     if runs >= 8 and 0 in (stats['wakes'], stats['blocks'], stats['away'], stats['resumed']):
         raise Bad(f'an event the checks are about never happened: {stats}')
     print(f'{runs} runs, {N} instructions, {stats["blocks"]} threads asleep on a held lock '

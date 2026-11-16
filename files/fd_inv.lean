@@ -1001,20 +1001,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 91
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 92
     .jmp 90,   -- 93
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 94
-    .br (.eq (.var "cnt") (.lit 0)) 98,   -- 95
-    .assign "more" (.lit 0),   -- 96
+    .choose "more" (.lit 2),   -- 94
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 95
+    .br (.eq (.var "cnt") (.lit 0)) 98,   -- 96
     .jmp 108,   -- 97
-    .choose "t" (.lit 5),   -- 98
+    .choose "t" (.lit 9),   -- 98
     .load "m" (Ref.at "onts" (.var "t")),   -- 99
     .br (.ne (.var "m") (.var "l")) 104,   -- 100
-    .choose "t" (.lit 5),   -- 101
+    .choose "t" (.lit 9),   -- 101
     .load "m" (Ref.at "onts" (.var "t")),   -- 102
     .jmp 100,   -- 103
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 104
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 105
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 106
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 107
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 107
     .br (.eq (.var "more") (.lit 0)) 111,   -- 108
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 109
     .jmp 111,   -- 110
@@ -1120,20 +1120,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 210
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 211
     .jmp 209,   -- 212
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 213
-    .br (.eq (.var "cnt") (.lit 0)) 217,   -- 214
-    .assign "more" (.lit 0),   -- 215
+    .choose "more" (.lit 2),   -- 213
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 214
+    .br (.eq (.var "cnt") (.lit 0)) 217,   -- 215
     .jmp 227,   -- 216
-    .choose "t" (.lit 5),   -- 217
+    .choose "t" (.lit 9),   -- 217
     .load "m" (Ref.at "onts" (.var "t")),   -- 218
     .br (.ne (.var "m") (.var "l")) 223,   -- 219
-    .choose "t" (.lit 5),   -- 220
+    .choose "t" (.lit 9),   -- 220
     .load "m" (Ref.at "onts" (.var "t")),   -- 221
     .jmp 219,   -- 222
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 223
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 224
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 225
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 226
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 226
     .br (.eq (.var "more") (.lit 0)) 230,   -- 227
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 228
     .jmp 230,   -- 229
@@ -1157,20 +1157,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 247
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 248
     .jmp 246,   -- 249
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 250
-    .br (.eq (.var "cnt") (.lit 0)) 254,   -- 251
-    .assign "more" (.lit 0),   -- 252
+    .choose "more" (.lit 2),   -- 250
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 251
+    .br (.eq (.var "cnt") (.lit 0)) 254,   -- 252
     .jmp 264,   -- 253
-    .choose "t" (.lit 5),   -- 254
+    .choose "t" (.lit 9),   -- 254
     .load "m" (Ref.at "onts" (.var "t")),   -- 255
     .br (.ne (.var "m") (.var "l")) 260,   -- 256
-    .choose "t" (.lit 5),   -- 257
+    .choose "t" (.lit 9),   -- 257
     .load "m" (Ref.at "onts" (.var "t")),   -- 258
     .jmp 256,   -- 259
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 260
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 261
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 262
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 263
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 263
     .br (.eq (.var "more") (.lit 0)) 267,   -- 264
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 265
     .jmp 267,   -- 266
@@ -1246,20 +1246,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 336
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 337
     .jmp 335,   -- 338
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 339
-    .br (.eq (.var "cnt") (.lit 0)) 343,   -- 340
-    .assign "more" (.lit 0),   -- 341
+    .choose "more" (.lit 2),   -- 339
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 340
+    .br (.eq (.var "cnt") (.lit 0)) 343,   -- 341
     .jmp 353,   -- 342
-    .choose "t" (.lit 5),   -- 343
+    .choose "t" (.lit 9),   -- 343
     .load "m" (Ref.at "onts" (.var "t")),   -- 344
     .br (.ne (.var "m") (.var "l")) 349,   -- 345
-    .choose "t" (.lit 5),   -- 346
+    .choose "t" (.lit 9),   -- 346
     .load "m" (Ref.at "onts" (.var "t")),   -- 347
     .jmp 345,   -- 348
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 349
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 350
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 351
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 352
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 352
     .br (.eq (.var "more") (.lit 0)) 356,   -- 353
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 354
     .jmp 356,   -- 355
@@ -1330,20 +1330,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 420
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 421
     .jmp 419,   -- 422
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 423
-    .br (.eq (.var "cnt") (.lit 0)) 427,   -- 424
-    .assign "more" (.lit 0),   -- 425
+    .choose "more" (.lit 2),   -- 423
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 424
+    .br (.eq (.var "cnt") (.lit 0)) 427,   -- 425
     .jmp 437,   -- 426
-    .choose "t" (.lit 5),   -- 427
+    .choose "t" (.lit 9),   -- 427
     .load "m" (Ref.at "onts" (.var "t")),   -- 428
     .br (.ne (.var "m") (.var "l")) 433,   -- 429
-    .choose "t" (.lit 5),   -- 430
+    .choose "t" (.lit 9),   -- 430
     .load "m" (Ref.at "onts" (.var "t")),   -- 431
     .jmp 429,   -- 432
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 433
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 434
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 435
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 436
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 436
     .br (.eq (.var "more") (.lit 0)) 440,   -- 437
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 438
     .jmp 440,   -- 439
@@ -1423,20 +1423,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 513
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 514
     .jmp 512,   -- 515
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 516
-    .br (.eq (.var "cnt") (.lit 0)) 520,   -- 517
-    .assign "more" (.lit 0),   -- 518
+    .choose "more" (.lit 2),   -- 516
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 517
+    .br (.eq (.var "cnt") (.lit 0)) 520,   -- 518
     .jmp 530,   -- 519
-    .choose "t" (.lit 5),   -- 520
+    .choose "t" (.lit 9),   -- 520
     .load "m" (Ref.at "onts" (.var "t")),   -- 521
     .br (.ne (.var "m") (.var "l")) 526,   -- 522
-    .choose "t" (.lit 5),   -- 523
+    .choose "t" (.lit 9),   -- 523
     .load "m" (Ref.at "onts" (.var "t")),   -- 524
     .jmp 522,   -- 525
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 526
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 527
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 528
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 529
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 529
     .br (.eq (.var "more") (.lit 0)) 533,   -- 530
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 531
     .jmp 533,   -- 532
@@ -1459,20 +1459,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 549
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 550
     .jmp 548,   -- 551
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 552
-    .br (.eq (.var "cnt") (.lit 0)) 556,   -- 553
-    .assign "more" (.lit 0),   -- 554
+    .choose "more" (.lit 2),   -- 552
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 553
+    .br (.eq (.var "cnt") (.lit 0)) 556,   -- 554
     .jmp 566,   -- 555
-    .choose "t" (.lit 5),   -- 556
+    .choose "t" (.lit 9),   -- 556
     .load "m" (Ref.at "onts" (.var "t")),   -- 557
     .br (.ne (.var "m") (.var "l")) 562,   -- 558
-    .choose "t" (.lit 5),   -- 559
+    .choose "t" (.lit 9),   -- 559
     .load "m" (Ref.at "onts" (.var "t")),   -- 560
     .jmp 558,   -- 561
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 562
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 563
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 564
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 565
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 565
     .br (.eq (.var "more") (.lit 0)) 569,   -- 566
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 567
     .jmp 569,   -- 568
@@ -1501,20 +1501,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 591
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 592
     .jmp 590,   -- 593
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 594
-    .br (.eq (.var "cnt") (.lit 0)) 598,   -- 595
-    .assign "more" (.lit 0),   -- 596
+    .choose "more" (.lit 2),   -- 594
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 595
+    .br (.eq (.var "cnt") (.lit 0)) 598,   -- 596
     .jmp 608,   -- 597
-    .choose "t" (.lit 5),   -- 598
+    .choose "t" (.lit 9),   -- 598
     .load "m" (Ref.at "onts" (.var "t")),   -- 599
     .br (.ne (.var "m") (.var "l")) 604,   -- 600
-    .choose "t" (.lit 5),   -- 601
+    .choose "t" (.lit 9),   -- 601
     .load "m" (Ref.at "onts" (.var "t")),   -- 602
     .jmp 600,   -- 603
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 604
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 605
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 606
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 607
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 607
     .br (.eq (.var "more") (.lit 0)) 611,   -- 608
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 609
     .jmp 611,   -- 610
@@ -1594,20 +1594,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 684
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 685
     .jmp 683,   -- 686
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 687
-    .br (.eq (.var "cnt") (.lit 0)) 691,   -- 688
-    .assign "more" (.lit 0),   -- 689
+    .choose "more" (.lit 2),   -- 687
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 688
+    .br (.eq (.var "cnt") (.lit 0)) 691,   -- 689
     .jmp 701,   -- 690
-    .choose "t" (.lit 5),   -- 691
+    .choose "t" (.lit 9),   -- 691
     .load "m" (Ref.at "onts" (.var "t")),   -- 692
     .br (.ne (.var "m") (.var "l")) 697,   -- 693
-    .choose "t" (.lit 5),   -- 694
+    .choose "t" (.lit 9),   -- 694
     .load "m" (Ref.at "onts" (.var "t")),   -- 695
     .jmp 693,   -- 696
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 697
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 698
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 699
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 700
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 700
     .br (.eq (.var "more") (.lit 0)) 704,   -- 701
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 702
     .jmp 704,   -- 703
@@ -1680,20 +1680,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 770
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 771
     .jmp 769,   -- 772
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 773
-    .br (.eq (.var "cnt") (.lit 0)) 777,   -- 774
-    .assign "more" (.lit 0),   -- 775
+    .choose "more" (.lit 2),   -- 773
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 774
+    .br (.eq (.var "cnt") (.lit 0)) 777,   -- 775
     .jmp 787,   -- 776
-    .choose "t" (.lit 5),   -- 777
+    .choose "t" (.lit 9),   -- 777
     .load "m" (Ref.at "onts" (.var "t")),   -- 778
     .br (.ne (.var "m") (.var "l")) 783,   -- 779
-    .choose "t" (.lit 5),   -- 780
+    .choose "t" (.lit 9),   -- 780
     .load "m" (Ref.at "onts" (.var "t")),   -- 781
     .jmp 779,   -- 782
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 783
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 784
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 785
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 786
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 786
     .br (.eq (.var "more") (.lit 0)) 790,   -- 787
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 788
     .jmp 790,   -- 789
@@ -1767,20 +1767,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 857
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 858
     .jmp 856,   -- 859
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 860
-    .br (.eq (.var "cnt") (.lit 0)) 864,   -- 861
-    .assign "more" (.lit 0),   -- 862
+    .choose "more" (.lit 2),   -- 860
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 861
+    .br (.eq (.var "cnt") (.lit 0)) 864,   -- 862
     .jmp 874,   -- 863
-    .choose "t" (.lit 5),   -- 864
+    .choose "t" (.lit 9),   -- 864
     .load "m" (Ref.at "onts" (.var "t")),   -- 865
     .br (.ne (.var "m") (.var "l")) 870,   -- 866
-    .choose "t" (.lit 5),   -- 867
+    .choose "t" (.lit 9),   -- 867
     .load "m" (Ref.at "onts" (.var "t")),   -- 868
     .jmp 866,   -- 869
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 870
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 871
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 872
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 873
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 873
     .br (.eq (.var "more") (.lit 0)) 877,   -- 874
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 875
     .jmp 877,   -- 876
@@ -1804,20 +1804,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 894
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 895
     .jmp 893,   -- 896
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 897
-    .br (.eq (.var "cnt") (.lit 0)) 901,   -- 898
-    .assign "more" (.lit 0),   -- 899
+    .choose "more" (.lit 2),   -- 897
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 898
+    .br (.eq (.var "cnt") (.lit 0)) 901,   -- 899
     .jmp 911,   -- 900
-    .choose "t" (.lit 5),   -- 901
+    .choose "t" (.lit 9),   -- 901
     .load "m" (Ref.at "onts" (.var "t")),   -- 902
     .br (.ne (.var "m") (.var "l")) 907,   -- 903
-    .choose "t" (.lit 5),   -- 904
+    .choose "t" (.lit 9),   -- 904
     .load "m" (Ref.at "onts" (.var "t")),   -- 905
     .jmp 903,   -- 906
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 907
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 908
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 909
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 910
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 910
     .br (.eq (.var "more") (.lit 0)) 914,   -- 911
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 912
     .jmp 914,   -- 913
@@ -1890,20 +1890,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 980
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 981
     .jmp 979,   -- 982
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 983
-    .br (.eq (.var "cnt") (.lit 0)) 987,   -- 984
-    .assign "more" (.lit 0),   -- 985
+    .choose "more" (.lit 2),   -- 983
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 984
+    .br (.eq (.var "cnt") (.lit 0)) 987,   -- 985
     .jmp 997,   -- 986
-    .choose "t" (.lit 5),   -- 987
+    .choose "t" (.lit 9),   -- 987
     .load "m" (Ref.at "onts" (.var "t")),   -- 988
     .br (.ne (.var "m") (.var "l")) 993,   -- 989
-    .choose "t" (.lit 5),   -- 990
+    .choose "t" (.lit 9),   -- 990
     .load "m" (Ref.at "onts" (.var "t")),   -- 991
     .jmp 989,   -- 992
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 993
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 994
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 995
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 996
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 996
     .br (.eq (.var "more") (.lit 0)) 1000,   -- 997
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 998
     .jmp 1000,   -- 999
@@ -1927,20 +1927,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 1017
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1018
     .jmp 1016,   -- 1019
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1020
-    .br (.eq (.var "cnt") (.lit 0)) 1024,   -- 1021
-    .assign "more" (.lit 0),   -- 1022
+    .choose "more" (.lit 2),   -- 1020
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1021
+    .br (.eq (.var "cnt") (.lit 0)) 1024,   -- 1022
     .jmp 1034,   -- 1023
-    .choose "t" (.lit 5),   -- 1024
+    .choose "t" (.lit 9),   -- 1024
     .load "m" (Ref.at "onts" (.var "t")),   -- 1025
     .br (.ne (.var "m") (.var "l")) 1030,   -- 1026
-    .choose "t" (.lit 5),   -- 1027
+    .choose "t" (.lit 9),   -- 1027
     .load "m" (Ref.at "onts" (.var "t")),   -- 1028
     .jmp 1026,   -- 1029
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1030
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1031
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1032
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1033
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 1033
     .br (.eq (.var "more") (.lit 0)) 1037,   -- 1034
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1035
     .jmp 1037,   -- 1036
@@ -2019,20 +2019,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 1109
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1110
     .jmp 1108,   -- 1111
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1112
-    .br (.eq (.var "cnt") (.lit 0)) 1116,   -- 1113
-    .assign "more" (.lit 0),   -- 1114
+    .choose "more" (.lit 2),   -- 1112
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1113
+    .br (.eq (.var "cnt") (.lit 0)) 1116,   -- 1114
     .jmp 1126,   -- 1115
-    .choose "t" (.lit 5),   -- 1116
+    .choose "t" (.lit 9),   -- 1116
     .load "m" (Ref.at "onts" (.var "t")),   -- 1117
     .br (.ne (.var "m") (.var "l")) 1122,   -- 1118
-    .choose "t" (.lit 5),   -- 1119
+    .choose "t" (.lit 9),   -- 1119
     .load "m" (Ref.at "onts" (.var "t")),   -- 1120
     .jmp 1118,   -- 1121
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1122
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1123
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1124
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1125
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 1125
     .br (.eq (.var "more") (.lit 0)) 1129,   -- 1126
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1127
     .jmp 1129,   -- 1128
@@ -2092,20 +2092,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 1182
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1183
     .jmp 1181,   -- 1184
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1185
-    .br (.eq (.var "cnt") (.lit 0)) 1189,   -- 1186
-    .assign "more" (.lit 0),   -- 1187
+    .choose "more" (.lit 2),   -- 1185
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1186
+    .br (.eq (.var "cnt") (.lit 0)) 1189,   -- 1187
     .jmp 1199,   -- 1188
-    .choose "t" (.lit 5),   -- 1189
+    .choose "t" (.lit 9),   -- 1189
     .load "m" (Ref.at "onts" (.var "t")),   -- 1190
     .br (.ne (.var "m") (.var "l")) 1195,   -- 1191
-    .choose "t" (.lit 5),   -- 1192
+    .choose "t" (.lit 9),   -- 1192
     .load "m" (Ref.at "onts" (.var "t")),   -- 1193
     .jmp 1191,   -- 1194
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1195
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1196
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1197
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1198
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 1198
     .br (.eq (.var "more") (.lit 0)) 1202,   -- 1199
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1200
     .jmp 1202,   -- 1201
@@ -2184,20 +2184,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 1274
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1275
     .jmp 1273,   -- 1276
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1277
-    .br (.eq (.var "cnt") (.lit 0)) 1281,   -- 1278
-    .assign "more" (.lit 0),   -- 1279
+    .choose "more" (.lit 2),   -- 1277
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1278
+    .br (.eq (.var "cnt") (.lit 0)) 1281,   -- 1279
     .jmp 1291,   -- 1280
-    .choose "t" (.lit 5),   -- 1281
+    .choose "t" (.lit 9),   -- 1281
     .load "m" (Ref.at "onts" (.var "t")),   -- 1282
     .br (.ne (.var "m") (.var "l")) 1287,   -- 1283
-    .choose "t" (.lit 5),   -- 1284
+    .choose "t" (.lit 9),   -- 1284
     .load "m" (Ref.at "onts" (.var "t")),   -- 1285
     .jmp 1283,   -- 1286
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1287
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1288
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1289
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1290
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 1290
     .br (.eq (.var "more") (.lit 0)) 1294,   -- 1291
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1292
     .jmp 1294,   -- 1293
@@ -2320,20 +2320,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 1410
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1411
     .jmp 1409,   -- 1412
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1413
-    .br (.eq (.var "cnt") (.lit 0)) 1417,   -- 1414
-    .assign "more" (.lit 0),   -- 1415
+    .choose "more" (.lit 2),   -- 1413
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1414
+    .br (.eq (.var "cnt") (.lit 0)) 1417,   -- 1415
     .jmp 1427,   -- 1416
-    .choose "t" (.lit 5),   -- 1417
+    .choose "t" (.lit 9),   -- 1417
     .load "m" (Ref.at "onts" (.var "t")),   -- 1418
     .br (.ne (.var "m") (.var "l")) 1423,   -- 1419
-    .choose "t" (.lit 5),   -- 1420
+    .choose "t" (.lit 9),   -- 1420
     .load "m" (Ref.at "onts" (.var "t")),   -- 1421
     .jmp 1419,   -- 1422
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1423
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1424
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1425
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1426
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 1426
     .br (.eq (.var "more") (.lit 0)) 1430,   -- 1427
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1428
     .jmp 1430,   -- 1429
@@ -2414,20 +2414,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 1504
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1505
     .jmp 1503,   -- 1506
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1507
-    .br (.eq (.var "cnt") (.lit 0)) 1511,   -- 1508
-    .assign "more" (.lit 0),   -- 1509
+    .choose "more" (.lit 2),   -- 1507
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1508
+    .br (.eq (.var "cnt") (.lit 0)) 1511,   -- 1509
     .jmp 1521,   -- 1510
-    .choose "t" (.lit 5),   -- 1511
+    .choose "t" (.lit 9),   -- 1511
     .load "m" (Ref.at "onts" (.var "t")),   -- 1512
     .br (.ne (.var "m") (.var "l")) 1517,   -- 1513
-    .choose "t" (.lit 5),   -- 1514
+    .choose "t" (.lit 9),   -- 1514
     .load "m" (Ref.at "onts" (.var "t")),   -- 1515
     .jmp 1513,   -- 1516
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1517
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1518
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1519
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1520
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 1520
     .br (.eq (.var "more") (.lit 0)) 1524,   -- 1521
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1522
     .jmp 1524,   -- 1523
@@ -2451,20 +2451,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 1541
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1542
     .jmp 1540,   -- 1543
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1544
-    .br (.eq (.var "cnt") (.lit 0)) 1548,   -- 1545
-    .assign "more" (.lit 0),   -- 1546
+    .choose "more" (.lit 2),   -- 1544
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1545
+    .br (.eq (.var "cnt") (.lit 0)) 1548,   -- 1546
     .jmp 1558,   -- 1547
-    .choose "t" (.lit 5),   -- 1548
+    .choose "t" (.lit 9),   -- 1548
     .load "m" (Ref.at "onts" (.var "t")),   -- 1549
     .br (.ne (.var "m") (.var "l")) 1554,   -- 1550
-    .choose "t" (.lit 5),   -- 1551
+    .choose "t" (.lit 9),   -- 1551
     .load "m" (Ref.at "onts" (.var "t")),   -- 1552
     .jmp 1550,   -- 1553
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1554
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1555
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1556
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1557
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 1557
     .br (.eq (.var "more") (.lit 0)) 1561,   -- 1558
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1559
     .jmp 1561,   -- 1560
@@ -2540,20 +2540,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 1630
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1631
     .jmp 1629,   -- 1632
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1633
-    .br (.eq (.var "cnt") (.lit 0)) 1637,   -- 1634
-    .assign "more" (.lit 0),   -- 1635
+    .choose "more" (.lit 2),   -- 1633
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1634
+    .br (.eq (.var "cnt") (.lit 0)) 1637,   -- 1635
     .jmp 1647,   -- 1636
-    .choose "t" (.lit 5),   -- 1637
+    .choose "t" (.lit 9),   -- 1637
     .load "m" (Ref.at "onts" (.var "t")),   -- 1638
     .br (.ne (.var "m") (.var "l")) 1643,   -- 1639
-    .choose "t" (.lit 5),   -- 1640
+    .choose "t" (.lit 9),   -- 1640
     .load "m" (Ref.at "onts" (.var "t")),   -- 1641
     .jmp 1639,   -- 1642
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1643
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1644
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1645
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1646
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 1646
     .br (.eq (.var "more") (.lit 0)) 1650,   -- 1647
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1648
     .jmp 1650,   -- 1649
@@ -2621,20 +2621,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 1711
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1712
     .jmp 1710,   -- 1713
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1714
-    .br (.eq (.var "cnt") (.lit 0)) 1718,   -- 1715
-    .assign "more" (.lit 0),   -- 1716
+    .choose "more" (.lit 2),   -- 1714
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1715
+    .br (.eq (.var "cnt") (.lit 0)) 1718,   -- 1716
     .jmp 1728,   -- 1717
-    .choose "t" (.lit 5),   -- 1718
+    .choose "t" (.lit 9),   -- 1718
     .load "m" (Ref.at "onts" (.var "t")),   -- 1719
     .br (.ne (.var "m") (.var "l")) 1724,   -- 1720
-    .choose "t" (.lit 5),   -- 1721
+    .choose "t" (.lit 9),   -- 1721
     .load "m" (Ref.at "onts" (.var "t")),   -- 1722
     .jmp 1720,   -- 1723
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1724
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1725
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1726
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1727
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 1727
     .br (.eq (.var "more") (.lit 0)) 1731,   -- 1728
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1729
     .jmp 1731,   -- 1730
@@ -2745,20 +2745,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 1835
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1836
     .jmp 1834,   -- 1837
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1838
-    .br (.eq (.var "cnt") (.lit 0)) 1842,   -- 1839
-    .assign "more" (.lit 0),   -- 1840
+    .choose "more" (.lit 2),   -- 1838
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1839
+    .br (.eq (.var "cnt") (.lit 0)) 1842,   -- 1840
     .jmp 1852,   -- 1841
-    .choose "t" (.lit 5),   -- 1842
+    .choose "t" (.lit 9),   -- 1842
     .load "m" (Ref.at "onts" (.var "t")),   -- 1843
     .br (.ne (.var "m") (.var "l")) 1848,   -- 1844
-    .choose "t" (.lit 5),   -- 1845
+    .choose "t" (.lit 9),   -- 1845
     .load "m" (Ref.at "onts" (.var "t")),   -- 1846
     .jmp 1844,   -- 1847
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1848
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1849
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1850
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1851
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 1851
     .br (.eq (.var "more") (.lit 0)) 1855,   -- 1852
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1853
     .jmp 1855,   -- 1854
@@ -2782,20 +2782,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 1872
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1873
     .jmp 1871,   -- 1874
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1875
-    .br (.eq (.var "cnt") (.lit 0)) 1879,   -- 1876
-    .assign "more" (.lit 0),   -- 1877
+    .choose "more" (.lit 2),   -- 1875
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1876
+    .br (.eq (.var "cnt") (.lit 0)) 1879,   -- 1877
     .jmp 1889,   -- 1878
-    .choose "t" (.lit 5),   -- 1879
+    .choose "t" (.lit 9),   -- 1879
     .load "m" (Ref.at "onts" (.var "t")),   -- 1880
     .br (.ne (.var "m") (.var "l")) 1885,   -- 1881
-    .choose "t" (.lit 5),   -- 1882
+    .choose "t" (.lit 9),   -- 1882
     .load "m" (Ref.at "onts" (.var "t")),   -- 1883
     .jmp 1881,   -- 1884
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1885
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1886
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1887
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1888
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 1888
     .br (.eq (.var "more") (.lit 0)) 1892,   -- 1889
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1890
     .jmp 1892,   -- 1891
@@ -2866,20 +2866,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 1956
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1957
     .jmp 1955,   -- 1958
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1959
-    .br (.eq (.var "cnt") (.lit 0)) 1963,   -- 1960
-    .assign "more" (.lit 0),   -- 1961
+    .choose "more" (.lit 2),   -- 1959
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1960
+    .br (.eq (.var "cnt") (.lit 0)) 1963,   -- 1961
     .jmp 1973,   -- 1962
-    .choose "t" (.lit 5),   -- 1963
+    .choose "t" (.lit 9),   -- 1963
     .load "m" (Ref.at "onts" (.var "t")),   -- 1964
     .br (.ne (.var "m") (.var "l")) 1969,   -- 1965
-    .choose "t" (.lit 5),   -- 1966
+    .choose "t" (.lit 9),   -- 1966
     .load "m" (Ref.at "onts" (.var "t")),   -- 1967
     .jmp 1965,   -- 1968
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1969
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1970
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1971
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1972
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 1972
     .br (.eq (.var "more") (.lit 0)) 1976,   -- 1973
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1974
     .jmp 1976,   -- 1975
@@ -2903,20 +2903,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 1993
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1994
     .jmp 1992,   -- 1995
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1996
-    .br (.eq (.var "cnt") (.lit 0)) 2000,   -- 1997
-    .assign "more" (.lit 0),   -- 1998
+    .choose "more" (.lit 2),   -- 1996
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1997
+    .br (.eq (.var "cnt") (.lit 0)) 2000,   -- 1998
     .jmp 2010,   -- 1999
-    .choose "t" (.lit 5),   -- 2000
+    .choose "t" (.lit 9),   -- 2000
     .load "m" (Ref.at "onts" (.var "t")),   -- 2001
     .br (.ne (.var "m") (.var "l")) 2006,   -- 2002
-    .choose "t" (.lit 5),   -- 2003
+    .choose "t" (.lit 9),   -- 2003
     .load "m" (Ref.at "onts" (.var "t")),   -- 2004
     .jmp 2002,   -- 2005
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 2006
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 2007
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 2008
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 2009
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 2009
     .br (.eq (.var "more") (.lit 0)) 2013,   -- 2010
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 2011
     .jmp 2013,   -- 2012
@@ -2987,20 +2987,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 2077
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2078
     .jmp 2076,   -- 2079
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2080
-    .br (.eq (.var "cnt") (.lit 0)) 2084,   -- 2081
-    .assign "more" (.lit 0),   -- 2082
+    .choose "more" (.lit 2),   -- 2080
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2081
+    .br (.eq (.var "cnt") (.lit 0)) 2084,   -- 2082
     .jmp 2094,   -- 2083
-    .choose "t" (.lit 5),   -- 2084
+    .choose "t" (.lit 9),   -- 2084
     .load "m" (Ref.at "onts" (.var "t")),   -- 2085
     .br (.ne (.var "m") (.var "l")) 2090,   -- 2086
-    .choose "t" (.lit 5),   -- 2087
+    .choose "t" (.lit 9),   -- 2087
     .load "m" (Ref.at "onts" (.var "t")),   -- 2088
     .jmp 2086,   -- 2089
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 2090
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 2091
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 2092
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 2093
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 2093
     .br (.eq (.var "more") (.lit 0)) 2097,   -- 2094
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 2095
     .jmp 2097,   -- 2096
@@ -3096,20 +3096,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 2186
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2187
     .jmp 2185,   -- 2188
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2189
-    .br (.eq (.var "cnt") (.lit 0)) 2193,   -- 2190
-    .assign "more" (.lit 0),   -- 2191
+    .choose "more" (.lit 2),   -- 2189
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2190
+    .br (.eq (.var "cnt") (.lit 0)) 2193,   -- 2191
     .jmp 2203,   -- 2192
-    .choose "t" (.lit 5),   -- 2193
+    .choose "t" (.lit 9),   -- 2193
     .load "m" (Ref.at "onts" (.var "t")),   -- 2194
     .br (.ne (.var "m") (.var "l")) 2199,   -- 2195
-    .choose "t" (.lit 5),   -- 2196
+    .choose "t" (.lit 9),   -- 2196
     .load "m" (Ref.at "onts" (.var "t")),   -- 2197
     .jmp 2195,   -- 2198
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 2199
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 2200
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 2201
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 2202
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 2202
     .br (.eq (.var "more") (.lit 0)) 2206,   -- 2203
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 2204
     .jmp 2206,   -- 2205
@@ -3169,20 +3169,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 2259
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2260
     .jmp 2258,   -- 2261
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2262
-    .br (.eq (.var "cnt") (.lit 0)) 2266,   -- 2263
-    .assign "more" (.lit 0),   -- 2264
+    .choose "more" (.lit 2),   -- 2262
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2263
+    .br (.eq (.var "cnt") (.lit 0)) 2266,   -- 2264
     .jmp 2276,   -- 2265
-    .choose "t" (.lit 5),   -- 2266
+    .choose "t" (.lit 9),   -- 2266
     .load "m" (Ref.at "onts" (.var "t")),   -- 2267
     .br (.ne (.var "m") (.var "l")) 2272,   -- 2268
-    .choose "t" (.lit 5),   -- 2269
+    .choose "t" (.lit 9),   -- 2269
     .load "m" (Ref.at "onts" (.var "t")),   -- 2270
     .jmp 2268,   -- 2271
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 2272
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 2273
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 2274
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 2275
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 2275
     .br (.eq (.var "more") (.lit 0)) 2279,   -- 2276
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 2277
     .jmp 2279,   -- 2278
@@ -3265,20 +3265,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 2355
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2356
     .jmp 2354,   -- 2357
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2358
-    .br (.eq (.var "cnt") (.lit 0)) 2362,   -- 2359
-    .assign "more" (.lit 0),   -- 2360
+    .choose "more" (.lit 2),   -- 2358
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2359
+    .br (.eq (.var "cnt") (.lit 0)) 2362,   -- 2360
     .jmp 2372,   -- 2361
-    .choose "t" (.lit 5),   -- 2362
+    .choose "t" (.lit 9),   -- 2362
     .load "m" (Ref.at "onts" (.var "t")),   -- 2363
     .br (.ne (.var "m") (.var "l")) 2368,   -- 2364
-    .choose "t" (.lit 5),   -- 2365
+    .choose "t" (.lit 9),   -- 2365
     .load "m" (Ref.at "onts" (.var "t")),   -- 2366
     .jmp 2364,   -- 2367
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 2368
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 2369
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 2370
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 2371
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 2371
     .br (.eq (.var "more") (.lit 0)) 2375,   -- 2372
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 2373
     .jmp 2375,   -- 2374
@@ -3342,20 +3342,20 @@ def progCL : List Instr :=
     .prim "pause",   -- 2432
     .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2433
     .jmp 2431,   -- 2434
-    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2435
-    .br (.eq (.var "cnt") (.lit 0)) 2439,   -- 2436
-    .assign "more" (.lit 0),   -- 2437
+    .choose "more" (.lit 2),   -- 2435
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2436
+    .br (.eq (.var "cnt") (.lit 0)) 2439,   -- 2437
     .jmp 2449,   -- 2438
-    .choose "t" (.lit 5),   -- 2439
+    .choose "t" (.lit 9),   -- 2439
     .load "m" (Ref.at "onts" (.var "t")),   -- 2440
     .br (.ne (.var "m") (.var "l")) 2445,   -- 2441
-    .choose "t" (.lit 5),   -- 2442
+    .choose "t" (.lit 9),   -- 2442
     .load "m" (Ref.at "onts" (.var "t")),   -- 2443
     .jmp 2441,   -- 2444
     .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 2445
     .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 2446
     .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 2447
-    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 2448
+    .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 2448
     .br (.eq (.var "more") (.lit 0)) 2452,   -- 2449
     .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 2450
     .jmp 2452,   -- 2451

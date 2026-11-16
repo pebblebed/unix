@@ -39,11 +39,12 @@ awaited CPU lowers it (`cand_step`); a thread at the fast path that
 finds the lock held is replaced by the holder, whose rank is lower,
 and that is where "an owner word names a holder" is needed.
 
-What is proved, for any number of CPUs up to the model's four threads:
+What is proved, for any number of CPUs up to the model's eight
+threads (NTHREADS, the kernel's MAX_CPUS):
 
 * `wake_bounded_from`: from any state the invariants admit (`Sound`),
   while a wake of `l` is pending the awaited CPUs take at most
-  `WAKE_MAX n S D = S + D + 38 + n * CHAIN` steps between them.
+  `WAKE_MAX n S D = S + D + 39 + n * CHAIN` steps between them.
 * `awaited_some`: while a wake is pending some CPU is awaited; a
   spinner's ticket queue has a holder at its head (`Tickets`). The
   bound is not met by standing still.
@@ -659,7 +660,7 @@ instance (c : Cpu) : Decidable (inCrit c) := by unfold inCrit; infer_instance
 
 /-- A chain lock's tenure, at most: the spin's exit and the longer
 section, the release's. -/
-def CHAIN : Nat := 19
+def CHAIN : Nat := 20
 
 /-- Steps for a spinner whose ticket is being served to leave the
 spin. -/
@@ -677,9 +678,9 @@ def rkSec (c : Cpu) : Nat :=
   else if c.pc = 26 then (if c.l "old" = 0 then 2 else 6)
   else if c.pc = 27 then 1
   else if c.pc ≤ 35 then 36 - c.pc
-  else if c.pc = 62 then 13
-  else if c.pc = 63 then 12
-  else if c.pc = 64 then 6
+  else if c.pc = 62 then 14
+  else if c.pc = 63 then 13
+  else if c.pc = 64 then 12
   else if c.pc = 65 then 5
   else if c.pc = 66 then 11
   else if c.pc = 67 then 10
@@ -690,7 +691,7 @@ def rkSec (c : Cpu) : Nat :=
   else 80 - c.pc
 
 /-- The section's length by side: the acquire's, the release's. -/
-def SEC (c : Cpu) : Nat := if c.pc ≤ 35 then 8 else 13
+def SEC (c : Cpu) : Nat := if c.pc ≤ 35 then 8 else 14
 
 /-- Steps left in a tenure whose ticket is being served. -/
 def rkOwner (c : Cpu) : Nat := if inCrit c then rkSec c else notice c + SEC c
@@ -698,12 +699,12 @@ def rkOwner (c : Cpu) : Nat := if inCrit c then rkSec c else notice c + SEC c
 theorem notice_le (c : Cpu) : notice c ≤ 6 ∧ 0 < notice c := by
   unfold notice; (repeat' split) <;> omega
 
-theorem rkSec_bd {c : Cpu} (h : inCrit c) : 0 < rkSec c ∧ rkSec c ≤ 13 := by
+theorem rkSec_bd {c : Cpu} (h : inCrit c) : 0 < rkSec c ∧ rkSec c ≤ 14 := by
   unfold inCrit at h
   pc_cases c.pc : 24 .. 80 with hp <;>
     first | omega | (simp [rkSec, hp] <;> (try split) <;> omega)
 
-theorem SEC_le (c : Cpu) : SEC c ≤ 13 := by unfold SEC; split <;> omega
+theorem SEC_le (c : Cpu) : SEC c ≤ 14 := by unfold SEC; split <;> omega
 
 theorem rkOwner_le (c : Cpu) : rkOwner c ≤ CHAIN := by
   unfold rkOwner CHAIN
@@ -1030,7 +1031,7 @@ def cand (g : Store) (l : Nat) (c : Cpu) : Prop := c.l "l" = l ∧ (holds c ∨ 
 /-- The bound: a wake owed on `n` CPUs, in steps of the CPUs waited
 on, with `S` the holder's section. A thread on its way to the lock,
 the holder's section and release, the chain lock's queue, the pop. -/
-def WAKE_MAX (n S D : Nat) : Nat := S + D + 38 + n * CHAIN
+def WAKE_MAX (n S D : Nat) : Nat := S + D + 39 + n * CHAIN
 
 /-- A candidate's rank: its own steps to the wake's compare-and-swap,
 each wait ahead of it at its worst, and the wait it is in. -/
@@ -1044,31 +1045,32 @@ def rk (S D : Nat) (s : Sys n) (c : Cpu) : Nat :=
   else if c.pc = 69 then 7
   else if c.pc = 67 then 5
   else if c.pc = 66 then 6
-  else if c.pc = 63 then 7
-  else if c.pc = 62 then 8
-  else if 57 ≤ c.pc ∧ c.pc ≤ 61 then 8 + lp s c
-  else if 54 ≤ c.pc ∧ c.pc ≤ 56 then 71 - c.pc + n * CHAIN
-  else if c.pc = 51 then 18 + n * CHAIN
-  else if c.pc = 50 then 19 + n * CHAIN
-  else if c.pc = 49 then 20 + n * CHAIN
-  else if c.pc = 48 then 21 + n * CHAIN
-  else if c.pc = 47 then D + 21 + n * CHAIN
-  else if c.pc = 46 then D + 22 + n * CHAIN
-  else if c.pc = 45 then D + 23 + n * CHAIN
-  else if c.pc = 44 then D + 24 + n * CHAIN
-  else if c.pc = 43 then S + D + 24 + n * CHAIN
-  else if c.pc = 10 then S + D + 25 + n * CHAIN
-  else if c.pc = 9 then S + D + 26 + n * CHAIN
-  else if 26 ≤ c.pc ∧ c.pc ≤ 29 then S + D + 54 - c.pc + n * CHAIN
-  else if c.pc = 8 then S + D + 29 + n * CHAIN
-  else if c.pc = 7 then S + D + 30 + n * CHAIN
-  else if c.pc = 42 then S + D + 31 + n * CHAIN
-  else if c.pc = 41 then S + D + 32 + n * CHAIN
-  else if c.pc = 37 then (if c.l "st2" = 0 then S + D + 37 + n * CHAIN else S + D + 33 + n * CHAIN)
-  else if c.pc = 40 then (if c.l "st2" = 0 then S + D + 38 + n * CHAIN else S + D + 34 + n * CHAIN)
-  else if c.pc = 39 then S + D + 35 + n * CHAIN
-  else if c.pc = 38 then S + D + 36 + n * CHAIN
-  else S + D + 34 + n * CHAIN
+  else if c.pc = 64 then 7
+  else if c.pc = 63 then 8
+  else if c.pc = 62 then 9
+  else if 57 ≤ c.pc ∧ c.pc ≤ 61 then 9 + lp s c
+  else if 54 ≤ c.pc ∧ c.pc ≤ 56 then 72 - c.pc + n * CHAIN
+  else if c.pc = 51 then 19 + n * CHAIN
+  else if c.pc = 50 then 20 + n * CHAIN
+  else if c.pc = 49 then 21 + n * CHAIN
+  else if c.pc = 48 then 22 + n * CHAIN
+  else if c.pc = 47 then D + 22 + n * CHAIN
+  else if c.pc = 46 then D + 23 + n * CHAIN
+  else if c.pc = 45 then D + 24 + n * CHAIN
+  else if c.pc = 44 then D + 25 + n * CHAIN
+  else if c.pc = 43 then S + D + 25 + n * CHAIN
+  else if c.pc = 10 then S + D + 26 + n * CHAIN
+  else if c.pc = 9 then S + D + 27 + n * CHAIN
+  else if 26 ≤ c.pc ∧ c.pc ≤ 29 then S + D + 55 - c.pc + n * CHAIN
+  else if c.pc = 8 then S + D + 30 + n * CHAIN
+  else if c.pc = 7 then S + D + 31 + n * CHAIN
+  else if c.pc = 42 then S + D + 32 + n * CHAIN
+  else if c.pc = 41 then S + D + 33 + n * CHAIN
+  else if c.pc = 37 then (if c.l "st2" = 0 then S + D + 38 + n * CHAIN else S + D + 34 + n * CHAIN)
+  else if c.pc = 40 then (if c.l "st2" = 0 then S + D + 39 + n * CHAIN else S + D + 35 + n * CHAIN)
+  else if c.pc = 39 then S + D + 36 + n * CHAIN
+  else if c.pc = 38 then S + D + 37 + n * CHAIN
+  else S + D + 35 + n * CHAIN
 
 /-- A candidate's rank is positive and within the bound. -/
 theorem rk_bd (S D : Nat) (s : Sys n) {l : Nat} {c : Cpu} (h : cand s.g l c) :
@@ -1085,7 +1087,7 @@ theorem rk_bd (S D : Nat) (s : Sys n) {l : Nat} {c : Cpu} (h : cand s.g l c) :
 
 /-- A holder's rank. -/
 theorem rk_holds (S D : Nat) (s : Sys n) {c : Cpu} (h : holds c) :
-    rk S D s c ≤ S + D + 28 + n * CHAIN := by
+    rk S D s c ≤ S + D + 29 + n * CHAIN := by
   unfold holds at h
   pc_cases c.pc : 82 with hp <;> first | omega | (simp [rk, hp] <;> omega)
 
@@ -1115,7 +1117,7 @@ theorem owes_flag (hI : Inv s) {l : Nat} (hl : 1 ≤ l) (ho : owes s l) : s.g "w
     rw [hlc] at this; exact this
 
 /-- A releaser that reads the count as zero owes no wake. -/
-theorem cnt_zero_owes (hI : Inv s) (k : Fin n) (hp : (s.cpu k).pc = 63)
+theorem cnt_zero_owes (hI : Inv s) (k : Fin n) (hp : (s.cpu k).pc = 64)
     (hcnt : (s.cpu k).l "cnt" = 0) : ¬ owes s ((s.cpu k).l "l") := by
   have hkc : inCrit (s.cpu k) := by unfold inCrit; omega
   have hl := (hI.cpu k).lRange (by omega)
@@ -1264,8 +1266,8 @@ theorem own_step {S D : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) (hD : 0 < D
       step_simp hp prog_eq; simp [upd_apply, hl]
     refine ⟨k, ⟨hl', Or.inr (Or.inl (by unfold rel; omega))⟩, ?_⟩
     have e1 : rk S D (step prog s k v) ((step prog s k v).cpu k) =
-        8 + lp (step prog s k v) ((step prog s k v).cpu k) := by simp [rk, hpc]
-    have e2 : rk S D s (s.cpu k) = 15 + n * CHAIN := by simp [rk, hp]
+        9 + lp (step prog s k v) ((step prog s k v).cpu k) := by simp [rk, hpc]
+    have e2 : rk S D s (s.cpu k) = 16 + n * CHAIN := by simp [rk, hp]
     omega
   · have hs := hsv (by simp [holding, hp])   -- 57
     oc_k hp
@@ -1281,7 +1283,8 @@ theorem own_step {S D : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) (hD : 0 < D
     by_cases hx : (s.cpu k).l "sv" = (s.cpu k).l "tk" <;> refine ⟨k, ?_, ?_⟩ <;>
       simp [cand, rel, rk, lp, notice, hp, upd_apply, hl, hs, hx]
   · oc_k hp   -- 62
-  · by_cases hcnt : (s.cpu k).l "cnt" = 0   -- 63
+  · oc_k hp   -- 63
+  · by_cases hcnt : (s.cpu k).l "cnt" = 0   -- 64
     · -- a count of zero with a wake pending: neither owed nor popped
       exfalso
       rcases ho with ho | ⟨c2, hp2, hl2⟩
@@ -1292,7 +1295,6 @@ theorem own_step {S D : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) (hD : 0 < D
     · clear hI hH hg ho hsv
       step_simp hp prog_eq
       refine ⟨k, ?_, ?_⟩ <;> simp [cand, rel, rk, CHAIN, hp, upd_apply, hl, hcnt]
-  · oc_no hp   -- 64
   · oc_no hp   -- 65
   · oc_k hp   -- 66
   · oc_k hp   -- 67
@@ -1318,7 +1320,7 @@ theorem own_step {S D : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) (hD : 0 < D
 /-! ## A spinner's own steps -/
 
 theorem rk_spin (S D : Nat) (s : Sys n) {c : Cpu} (h : 57 ≤ c.pc ∧ c.pc ≤ 61) :
-    rk S D s c = 8 + lp s c := by
+    rk S D s c = 9 + lp s c := by
   obtain ⟨h1, h2⟩ := h
   pc_cases c.pc : 57 .. 62 with hp <;> first | omega | simp [rk, hp]
 
@@ -1344,7 +1346,7 @@ macro "sp_k " hp:ident : tactic => `(tactic| (
   rw [rk_spin S D _ (by simp), rk_spin S D s (by omega)]
   unfold lp
   simp only [upd_same, upd_apply, String.reduceEq, ↓reduceIte, hu]
-  exact congrArg (fun x => 8 + (6 + x)) (wait_upd rfl (by simp [upd_apply]) (by simp [upd_apply]))))
+  exact congrArg (fun x => 9 + (6 + x)) (wait_upd rfl (by simp [upd_apply]) (by simp [upd_apply]))))
 
 /-- A releaser spinning behind an earlier ticket stays a candidate at
 the same rank: its steps there are not the awaited ones. -/
@@ -1366,7 +1368,7 @@ theorem spin_step {S D : Nat} (hI : Inv s) {l : Nat} (k : Fin n) (v : Nat)
     rw [rk_spin S D _ (by simp), rk_spin S D s (by omega)]
     unfold lp
     simp only [upd_same, ↓reduceIte, hu]
-    exact congrArg (fun x => 8 + (6 + x)) (wait_upd rfl rfl rfl)
+    exact congrArg (fun x => 9 + (6 + x)) (wait_upd rfl rfl rfl)
   · sp_k hp   -- 59
   · sp_k hp   -- 60
   · sp_k hp   -- 61

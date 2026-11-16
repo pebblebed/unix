@@ -142,10 +142,10 @@ theorem inv_step_60_82 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
   · adaptive_local hp   -- pc 60
   · adaptive_local hp   -- pc 61
   · adaptive_local hp   -- pc 62
-  · by_cases hc : (s.cpu k).l "cnt" = 0   -- pc 63
+  · adaptive_local hp   -- pc 63
+  · by_cases hc : (s.cpu k).l "cnt" = 0   -- pc 64
     · adaptive_branch hp hc
     · adaptive_branch hp hc
-  · adaptive_local hp   -- pc 64
   · adaptive_local hp   -- pc 65
   · adaptive_local hp   -- pc 66
   · adaptive_local hp   -- pc 67

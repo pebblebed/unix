@@ -27,7 +27,7 @@ own. What it promises is to the lock:
 
 * `acquire_bounded_from`: while any thread is in `adaptive_acquire(l)`
   (`Want`), a compare-and-swap takes `l` within `ACQ_MAX n S D = S + D
-  + 37 + n * CHAIN` steps of the CPUs waited on: the holder, through
+  + 38 + n * CHAIN` steps of the CPUs waited on: the holder, through
   its section, its stretch off its CPU and its release; then a
   thread awake in its acquire, to its compare-and-swap, or, when the threads that want the lock are
   asleep, the releaser to its wake (adaptive_bound.lean's ranking)
@@ -267,21 +267,21 @@ def acand (s : Sys n) (l : Nat) (c : Cpu) : Prop :=
 /-- The bound: lock `l` wanted on `n` CPUs is taken within this many
 steps of the CPUs waited on: the holder's section and release, then
 the wake and the woken thread's way to the lock, or a spinner's. -/
-def ACQ_MAX (n S D : Nat) : Nat := S + D + 37 + n * CHAIN
+def ACQ_MAX (n S D : Nat) : Nat := S + D + 38 + n * CHAIN
 
 /-- A candidate's rank: the holder's steps to its release and the
 worst of what follows; a releaser's steps to its wake and the woken
 thread's to its compare-and-swap; an awake thread's to its own. -/
 def ark (S D : Nat) (s : Sys n) (c : Cpu) : Nat :=
-  if c.pc = 49 then 30 + n * CHAIN
-  else if c.pc = 48 then 31 + n * CHAIN
-  else if c.pc = 47 then D + 31 + n * CHAIN
-  else if c.pc = 46 then D + 32 + n * CHAIN
-  else if c.pc = 45 then D + 33 + n * CHAIN
-  else if c.pc = 44 then D + 34 + n * CHAIN
-  else if c.pc = 43 then S + D + 34 + n * CHAIN
-  else if c.pc = 10 then S + D + 35 + n * CHAIN
-  else if 26 ≤ c.pc ∧ c.pc ≤ 29 then S + D + 64 - c.pc + n * CHAIN
+  if c.pc = 49 then 31 + n * CHAIN
+  else if c.pc = 48 then 32 + n * CHAIN
+  else if c.pc = 47 then D + 32 + n * CHAIN
+  else if c.pc = 46 then D + 33 + n * CHAIN
+  else if c.pc = 45 then D + 34 + n * CHAIN
+  else if c.pc = 44 then D + 35 + n * CHAIN
+  else if c.pc = 43 then S + D + 35 + n * CHAIN
+  else if c.pc = 10 then S + D + 36 + n * CHAIN
+  else if 26 ≤ c.pc ∧ c.pc ≤ 29 then S + D + 65 - c.pc + n * CHAIN
   else if 50 ≤ c.pc then rk S D s c + 10
   else if c.pc = 8 then 1
   else if c.pc = 7 then 2
@@ -356,7 +356,7 @@ theorem ark_out (S D : Nat) (s s' : Sys n) {c : Cpu} (h1 : ¬ (19 ≤ c.pc ∧ c
 
 /-- A releaser's rank is below every holder's and every comer's. -/
 theorem rel_of_rk {S D : Nat} {l : Nat} {c : Cpu} (hc : cand s.g l c)
-    (h : rk S D s c ≤ 19 + n * CHAIN) : rel c := by
+    (h : rk S D s c ≤ 20 + n * CHAIN) : rel c := by
   obtain ⟨-, hc⟩ := hc
   rcases hc with hc | hc | hc
   · exfalso
@@ -373,7 +373,7 @@ theorem rel_of_rk {S D : Nat} {l : Nat} {c : Cpu} (hc : cand s.g l c)
       | (simp [rk, hp] <;> omega)
       | (simp [rk, hp]; split <;> omega)
 
-theorem rk_rel_le (S D : Nat) (s : Sys n) {c : Cpu} (h : rel c) : rk S D s c ≤ 19 + n * CHAIN := by
+theorem rk_rel_le (S D : Nat) (s : Sys n) {c : Cpu} (h : rel c) : rk S D s c ≤ 20 + n * CHAIN := by
   have hlp := lp_le s c
   unfold rel at h
   pc_cases c.pc : 82 with hp <;> first | omega | (simp [rk, hp] <;> omega)
@@ -856,7 +856,7 @@ theorem acand_step {S D : Nat} (hs : Sound s) (hS : 0 < S) (hD : 0 < D) {l : Nat
         have hpc' : ((step prog s k v).cpu k).pc = 50 := by step_simp hnr prog_eq; simp
         have hl' : ((step prog s k v).cpu k).l "l" = l := by
           step_simp hnr prog_eq; simp [upd_apply, hl]
-        have hark : ark S D s (s.cpu k) = 30 + n * CHAIN := by simp [ark, hnr]
+        have hark : ark S D s (s.cpu k) = 31 + n * CHAIN := by simp [ark, hnr]
         by_cases ho' : owes (step prog s k v) l ∨ popped (step prog s k v) l
         · have hrel' : rel ((step prog s k v).cpu k) := by unfold rel; omega
           refine ⟨k, ⟨hl', Or.inr ⟨hown', Or.inr ⟨ho', hrel'⟩⟩⟩, ?_⟩
@@ -1138,9 +1138,9 @@ def holderOff : Trace 2 := List.replicate 12 (1, 0) ++ [(1, 1), (1, 0), (1, 0)]
 state reads RUNNABLE, and it takes the slow path to its sleep. -/
 def sleeps : Trace 2 := List.replicate 25 (0, 0)
 /-- Thread 2 is put back on a CPU, releases lock 1, reads the flag
-set, takes the chain lock, pops thread 1 (the `choose` at pc 66) and
-makes the wake's compare-and-swap. -/
-def wakes : Trace 2 := List.replicate 12 (1, 0) ++ [(1, 1)] ++ List.replicate 5 (1, 0)
+set, takes the chain lock, pops thread 1 (the `choose` at pc 66; the
+one at pc 62 answers 0) and makes the wake's compare-and-swap. -/
+def wakes : Trace 2 := List.replicate 13 (1, 0) ++ [(1, 1)] ++ List.replicate 5 (1, 0)
 /-- Thread 1 sees that it is no longer BLOCKED and runs again. -/
 def resumes : Trace 2 := List.replicate 3 (0, 0)
 

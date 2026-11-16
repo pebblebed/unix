@@ -634,13 +634,13 @@ steps of CPUs not in the queue ahead are not counted and do not
 matter. The same of the sleepq locks that adaptive locks' chains
 take, in the adaptive lock's program
 (concurrency/adaptive_progress.lean, chain_tenure_bounded):
-(n + 1) * CHAIN steps, CHAIN = 19, the turnstile's pop counted as
+(n + 1) * CHAIN steps, CHAIN = 20, the turnstile's pop counted as
 its real body's, which takes the head.
 
 An adaptive lock that is wanted is taken; no thread is promised it.
 While any thread is in adaptive_acquire of a lock, some thread's
 compare-and-swap takes the lock within
-ACQ_MAX = S + D + 37 + n * CHAIN steps of the CPUs waited on, on n
+ACQ_MAX = S + D + 38 + n * CHAIN steps of the CPUs waited on, on n
 CPUs, S being the holder's section and D its stretch off its CPU
 (below, "No lost wakeups"): the holder to its release, then a
 thread awake in its acquire to its compare-and-swap, or the releaser
@@ -815,9 +815,14 @@ it pops BLOCKED and asleep), waiters_flagged (the flag a releaser's
 fast path reads is set while anyone is enrolled) and blocked_enrolled
 (a BLOCKED thread is on its lock's turnstile or being woken), with
 the turnstile abstracted to an enrolment word per thread and a waiter
-count per lock, the pop to a pick of some enrolled thread, and the
-scheduler's block path to "publish BLOCKED, then serve the chain
-lock". turnstile.lean discharges the turnstile side of that
+count per lock, the pop to a pick of some enrolled thread, the
+wake's answer to the count left or, by a choice, 1 where the count
+would say 0 (the lending turnstile's answer while the lock's record
+lends, lendlock.lean; the flag then stays set, which every theorem
+here admits: PLAN.md, "G8n"), and the scheduler's block path to
+"publish BLOCKED, then serve the chain lock". These, wake_coming
+and the two bounds are of every number of CPUs up to MAX_CPUS
+(adaptive.lean's NTHREADS, 8 since G8n; it was 4). turnstile.lean discharges the turnstile side of that
 abstraction: its wake_finds_blocked says the waker at its CAS holds
 the popped thread BLOCKED and asleep on its CPU, and fifos that the
 pop took the FIFO's head. That a wake happens at all is
@@ -830,10 +835,10 @@ nothing coming for it; the lock barges, so this is not a promise to
 the thread woken. And the wake is bounded
 (concurrency/adaptive_bound.lean, wake_bounded_from): while a lock
 owes a wake, the CPUs waited on take at most
-WAKE_MAX = S + D + 38 + n * CHAIN steps between them before a
+WAKE_MAX = S + D + 39 + n * CHAIN steps between them before a
 releaser's compare-and-swap wakes a thread of its turnstile, on n
 CPUs, S being the holder's section (the client's bound), D the
-holder's stretch off its CPU and CHAIN = 19 a chain lock's tenure
+holder's stretch off its CPU and CHAIN = 20 a chain lock's tenure
 with its spin's exit. D is assumed, not proved: a holder that is
 preempted inside its section is RUNNABLE, the sleepers on its lock
 wait for it to run again, and the bound charges that D steps on the

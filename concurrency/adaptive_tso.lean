@@ -29,7 +29,7 @@ instructions (`awaitedT_sc`). So every bound carries over with the
 number unchanged.
 
 What is proved, of every state x86-TSO reaches from the initial one
-on up to the model's four threads:
+on up to the model's eight threads (NTHREADS):
 
 * `wake_bounded_tso`: while a wake of lock `l` is pending the CPUs
   awaited execute at most `WAKE_MAX n S D` instructions between them,

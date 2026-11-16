@@ -38,7 +38,7 @@ The protocol.
       if waiters[l] = 0: return                          (fast path)
       take the chain lock of l
       more := turnstile_wakeone(l)                       (pop one, wake it)
-      if not more: waiters[l] := 0 (exchange)
+      if not more: waiters[l] := 0 (exchange)            (more: 0 only if none sleeps)
       release the chain lock
 
 Every write is a read-modify-write. That is what makes the release's
@@ -55,8 +55,11 @@ words this module reasons about. The turnstile becomes a membership
 word per thread, `onts`, and a count per lock, `nwait`, which is what
 the real turnstile keeps; the pop picks some enrolled thread (`choose`,
 retried until it is one) and reads "more" from the count, as the
-queue's head and count do, so which waiter wakes is turnstile.lean's
-business and not this module's. The block becomes "publish BLOCKED,
+queue's head and count do, or answers 1 by a choice where the count
+would say 0 (the lending turnstile's answer while the lock's record
+lends, concurrency/lendlock.lean; the FIFO turnstile never takes
+it), so which waiter wakes is turnstile.lean's business and not
+this module's. The block becomes "publish BLOCKED,
 then serve the chain lock" in the order loop.lean's finish fixes,
 followed by the thread's absence until a waker moves it
 BLOCKED -> WAKING and it runs again (the scheduler's drain and claim,
@@ -135,8 +138,11 @@ def RUNNING  : Nat := 1
 /-- Off its CPU and able to run: preempted (threads/thread.lean). -/
 def RUNNABLE : Nat := 2
 def WAKING   : Nat := 3
-/-- Threads are 1..NTHREADS; one per CPU in the test. -/
-def NTHREADS : Nat := 4
+/-- Threads are 1..NTHREADS; one per CPU in the test. The number is
+the kernel's MAX_CPUS (scheduler/ccb.h), as concurrency/
+lendlock_view.lean's `MAX_CPUS` is: the lock's theorems are of as
+many CPUs as the kernel is built for (PLAN.md, G8n). -/
+def NTHREADS : Nat := 8
 def NT1 : Nat := NTHREADS + 1
 /-- Locks are 1..NLOCKS; 0 is "no lock" in `onts`. -/
 def NLOCKS : Nat := 3
@@ -184,11 +190,17 @@ def tsBlock : Stmt :=
 
 /-- `more = turnstile_wakeone(l)`, abstracted: find a thread
 enrolled on `l`, un-enrol it, wake it (BLOCKED -> WAKING), and report
-whether another remains. -/
+whether another remains, or anything but 0 by a choice. The choice is
+the real turnstile's answer while the lock's record lends
+(concurrency/lendlock.lean, (2)): 1 with nobody left asleep, so that
+the flag stays set and the thread lent to releases by the slow path.
+It is made first, before the count is read, so that the wake is as
+long as it was and no pc after it moved (PLAN.md, G8n). -/
 def tsWake : Stmt :=
-  .seq (.load "cnt" (nwaitOf (.var "l")))
+  .seq (.choose "more" (.lit 2))
+  (.seq (.load "cnt" (nwaitOf (.var "l")))
   (.ite (.eq (.var "cnt") (.lit 0))
-    (.assign "more" (.lit 0))
+    .skip
     (.seq (.choose "t" (.lit NT1))
     (.seq (.load "m" (ontsOf (.var "t")))
     (.seq (.«while» (.ne (.var "m") (.var "l"))
@@ -196,7 +208,7 @@ def tsWake : Stmt :=
     (.seq (.xchg "_" (nwaitOf (.var "l")) (.sub (.var "cnt") (.lit 1)))
     (.seq (.xchg "_" (ontsOf (.var "t")) (.lit 0))
     (.seq (.cas "wo" (stateOf (.var "t")) (.lit BLOCKED) (.lit WAKING))
-          (.assign "more" (.sub (.var "cnt") (.lit 1))))))))))
+          (.assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))))))))))))
 
 /-- `adaptive_acquire(l)`. -/
 def acquire : Stmt :=
@@ -326,20 +338,20 @@ theorem prog_eq : prog =
       .prim "pause",   -- 59
       .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 60
       .jmp 58,   -- 61
-      .load "cnt" (Ref.at "nwait" (.var "l")),   -- 62
-      .br (.eq (.var "cnt") (.lit 0)) 66,   -- 63
-      .assign "more" (.lit 0),   -- 64
+      .choose "more" (.lit 2),   -- 62
+      .load "cnt" (Ref.at "nwait" (.var "l")),   -- 63
+      .br (.eq (.var "cnt") (.lit 0)) 66,   -- 64
       .jmp 76,   -- 65
-      .choose "t" (.lit 5),   -- 66
+      .choose "t" (.lit 9),   -- 66
       .load "m" (Ref.at "onts" (.var "t")),   -- 67
       .br (.ne (.var "m") (.var "l")) 72,   -- 68
-      .choose "t" (.lit 5),   -- 69
+      .choose "t" (.lit 9),   -- 69
       .load "m" (Ref.at "onts" (.var "t")),   -- 70
       .jmp 68,   -- 71
       .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 72
       .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 73
       .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 74
-      .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 75
+      .assign "more" (.add (.var "more") (.sub (.var "cnt") (.lit 1))),   -- 75
       .br (.eq (.var "more") (.lit 0)) 79,   -- 76
       .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 77
       .jmp 79,   -- 78
@@ -496,8 +508,8 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   holdS : holds c → g "owner" (c.l "l") = c.id + 1
   flagSet : flagPinned c → g "waiters" (c.l "l") = 1
   /-- The waker: the count it read, and the thread it picked. -/
-  cntOK : (63 ≤ c.pc ∧ c.pc ≤ 72) → c.l "cnt" = g "nwait" (c.l "l")
-  cntNone : c.pc = 64 → c.l "cnt" = 0
+  cntOK : (64 ≤ c.pc ∧ c.pc ≤ 72) → c.l "cnt" = g "nwait" (c.l "l")
+  cntNone : c.pc = 65 → c.l "cnt" = 0
   cntPos : (66 ≤ c.pc ∧ c.pc ≤ 75) → 1 ≤ c.l "cnt"
   /-- The loaded `m` is `onts[t]` at the loop test, whether it was
   reached from the first load or from the body's. -/

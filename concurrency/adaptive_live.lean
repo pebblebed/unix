@@ -41,8 +41,8 @@ enrolled and, the section being exclusive, nobody is about to be
 across the wake itself is that a waker's target took the lock the
 waker is releasing (`wakeL`).
 
-What is proved, for any number of CPUs up to the model's four threads
-under every interleaving of adaptive.lean's test:
+What is proved, for any number of CPUs up to the model's eight
+threads (NTHREADS, the kernel's MAX_CPUS), under every interleaving of adaptive.lean's test:
 
 * `wake_coming`: for every enrolled thread, `pipe` holds of its lock.
   No reachable state has a sleeper and nothing coming for it.
@@ -75,7 +75,7 @@ def ent (c : Cpu) : Prop := (c.pc = 26 ∧ c.l "old" ≠ 0) ∨ c.pc = 31
 /-- Releasing `l`, between the owner's clear and the wake: about to
 read the flag, having read it set, taking the chain lock, or popping. -/
 def rel (c : Cpu) : Prop :=
-  c.pc = 50 ∨ (c.pc = 51 ∧ c.l "w" ≠ 0) ∨ (54 ≤ c.pc ∧ c.pc ≤ 63) ∨ (66 ≤ c.pc ∧ c.pc ≤ 74)
+  c.pc = 50 ∨ (c.pc = 51 ∧ c.l "w" ≠ 0) ∨ (54 ≤ c.pc ∧ c.pc ≤ 64) ∨ (66 ≤ c.pc ∧ c.pc ≤ 74)
 /-- On its way to the fast path's CAS of `l`: woken and not yet
 running, or at the loop's top. -/
 def com (g : Store) (c : Cpu) : Prop :=
@@ -378,7 +378,8 @@ theorem live_step {s : Sys n} (hI : Inv s) (hL : Live s) (k : Fin n) (v : Nat) :
   · lv hp   -- 60
   · lv hp   -- 61
   · lv hp   -- 62
-  · step_simp hp prog_eq   -- 63
+  · lv hp   -- 63
+  · step_simp hp prog_eq   -- 64
     split <;> rename_i hc <;> (try simp at hc)
     · -- the count is zero: nobody is enrolled and nobody can be about to
       refine live_frame hL k _ _
@@ -401,7 +402,6 @@ theorem live_step {s : Sys n} (hI : Inv s) (hL : Live s) (k : Fin n) (v : Nat) :
       · have : c = k := hI.sameLock c k (by unfold ent at hc'; unfold inCrit; omega) hkc (hlc.trans e.symm)
         subst this; unfold ent at hc'; omega
     · lvfin hp
-  · lv hp   -- 64
   · lv hp   -- 65
   · lv hp   -- 66
   · lv hp   -- 67
@@ -518,10 +518,10 @@ theorem release_sees_flag {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (ini
     rw [hlc] at this; exact this
 
 /-- **A releaser that finds the count zero owes no wake.** In the
-chain lock's section with the count read as zero (pc 64), no thread is
+chain lock's section with the count read as zero (pc 65), no thread is
 enrolled on the lock and none is about to be. -/
 theorem empty_owes_none {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n)
-    (hp : (s.cpu c).pc = 64) : ¬ owes s ((s.cpu c).l "l") := by
+    (hp : (s.cpu c).pc = 65) : ¬ owes s ((s.cpu c).l "l") := by
   have hI := inv_reach hn h
   have hkc : inCrit (s.cpu c) := by unfold inCrit; omega
   have hl := (hI.cpu c).lRange (by omega)
