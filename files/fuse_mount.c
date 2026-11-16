@@ -1,85 +1,99 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* The filesystem type "fuse" (PLAN.md, u1d; files/fuse_mount.h;
- * files/INVARIANTS.md, "fs_ops"): a mount over a /dev/fuse
- * connection. Trusted C (arch/x86_64/INVARIANTS.md has its line).
+/* The filesystem type "fuse" (PLAN.md, u1d and u1e; files/
+ * fuse_mount.h; files/INVARIANTS.md, "fs_ops"): a mount over a
+ * /dev/fuse connection, its making and its end. The operations are
+ * files/fuse_vnops.c's. Trusted C (arch/x86_64/INVARIANTS.md has its
+ * line).
  *
- * What it is before u1e. A mount has one vnode, its root, made from
- * the mount's options and never from the daemon: ino 1 (FUSE_ROOT_ID),
- * the mode rootmode gave (a directory), user_id and group_id, one
- * link, size 0. The operations that would ask the daemon (lookup of a
- * name, readdir) answer ENOSYS while the connection lives, the
- * opcodes being u1e's, and ENOTCONN once it has ended (the daemon's
- * last close, MNT_FORCE), as the reference kernel answers every
- * operation of a mount whose daemon is gone; a stat of the root
- * answers from the options while it lives and ENOTCONN after. No
- * request is sent, INIT included (u1e's): a daemon's read of the
- * descriptor waits. The reference kernel sends INIT at the mount and
- * makes every operation wait for its answer; the difference shows
- * only to a program that stats the mount's root or opens it before
- * its daemon answers, which on that kernel blocks (syscall/ABI.md).
+ * The mount. An instance is its root (node 1, a directory with the
+ * mode rootmode gave), a node table for every other vnode, and one
+ * reference to the connection. mount(2) must not wait for the daemon
+ * (the daemon is its caller), so INIT is sent by a kernel thread the
+ * mount starts: protocol 7.31, max_readahead one page, no flag. Every
+ * other request waits for INIT's answer (fusefs_ready), as on the
+ * reference kernel; an answer that is not 64 bytes of major 7 and a
+ * minor of 23 or more (files/fuse_reply.c, fuse_reply_init), or an
+ * error, ends the connection, and every operation is ECONNREFUSED
+ * from then, as on the reference kernel after an INIT it refuses; a
+ * connection that ends before any answer is ENOTCONN.
  *
- * The references. The instance holds one reference to the connection
- * from fs_ops.mount to fs_ops.unmount. The root's count is the
- * filesystem's own one and the mount's one (2 at the mount); busy is
- * exact: the instance has no other vnode, so a vnode of the mount is
- * held beyond those two and the unmounter's exactly when the root's
- * count is past 3 (start.c's mount selftest has the same shape). The
- * unmount aborts the connection (every waiter ENOTCONN, every read of
- * the daemon's ENODEV, as the reference kernel's unmount of a fuse
- * mount does) and puts the instance's reference. */
+ * The references. The root's count is the filesystem's own one, the
+ * mount's one and one for each vnode looked up in it (a child holds
+ * its parent). busy is exact against the node table under its lock
+ * (fusefs_held): a vnode of the mount is held beyond those and the
+ * unmounter's one exactly when the root's count is past 3 and its
+ * children, or a vnode in the table has more than the table's one
+ * and its children's. The unmount aborts the connection (every
+ * waiter ENOTCONN, every read of the daemon's ENODEV, as the
+ * reference kernel's unmount of a fuse mount does, with no FORGET
+ * and no DESTROY sent, as there), waits for the INIT thread to have
+ * left, frees the table's vnodes and puts the instance's reference. */
 #include <stdbool.h>
 #include <stdint.h>
 #include "files/vfs.h"
 #include "files/fuse.h"
+#include "files/fuse_fs.h"
 #include "files/fuse_mount.h"
 #include "lib/panic.h"
 #include "lib/string.h"
 #include "memory_management/slab_alloc/slab.h"
+#include "scheduler/sched.h"
+#include "scheduler/sleepq.h"
+#include "time/callout.h"
+#include "threads/thread.h"
 
-#define FUSE_ROOT_ID 1
-
-struct fusefs {
-    struct vnode root;
-    struct fuse_conn *conn;             /* one reference, the instance's */
-    uint32_t uid, gid;
-    uint64_t max_read, flags;
-    uint64_t expire;                    /* MNT_EXPIRE's mark: 0, then 1; exchanged */
-};
-
-static struct fusefs *inst(const struct vnode *v) { return v->priv; }
-
-static uint64_t ff_lookup(struct vnode *dir, const char *name, uint64_t len, struct vnode **out)
+static struct wchan init_chan(struct fusefs *f)
 {
-    if (len == 2 && name[0] == '.' && name[1] == '.') {     /* a root is its own "..": the walk asks it only
-                                                               where no mount is over it any more */
-        *out = vnode_get(dir);
-        return 0;
+    return (struct wchan){ .a = (uint64_t)f, .b = 0xf5e1 };
+}
+
+/* The INIT exchange, on a kernel thread of its own. The instance
+ * outlives it: the unmount waits for init_gone. */
+static void init_thread(void *arg)
+{
+    struct fusefs *f = arg;
+    struct { uint32_t major, minor, max_readahead, flags; } in = {
+        .major = FUSE_KERNEL_VERSION, .minor = FUSE_MINOR_OFFERED, .max_readahead = FUSE_IO_MAX, .flags = 0,
+    };
+    uint8_t out[FUSE_INIT_OUT_SIZE];
+    struct fuse_req q = { .opcode = FUSE_INIT, .nodeid = 0, .arg = &in, .arglen = sizeof in,
+                          .reply = out, .cap = sizeof out };
+    struct fuse_rinit ri;
+    uint64_t s = FF_INIT_DEAD;
+    uint64_t r = fuse_request(f->conn, &q);
+    if (r == 0 && fuse_reply_init(out, q.rlen, &ri) == 0) {
+        f->minor = ri.minor;
+        f->max_write = ri.max_write < FUSE_IO_MAX ? ri.max_write : FUSE_IO_MAX;
+        s = FF_INIT_OK;
+    } else {
+        if (r != ERR(ENOTCONN))
+            s = FF_INIT_REFUSED;        /* answered, and not as a filesystem answers */
+        fuse_abort(f->conn);            /* the connection is no filesystem's: its daemon reads ENODEV */
     }
-    return fuse_conn_dead(inst(dir)->conn) ? ERR(ENOTCONN) : ERR(ENOSYS);
+    __atomic_store_n(&f->init, s, __ATOMIC_RELEASE);
+    (void)sleepq_wake(init_chan(f), UINT64_MAX);
+    __atomic_store_n(&f->init_gone, 1, __ATOMIC_RELEASE);
 }
 
-static uint64_t ff_getattr(struct vnode *v, struct kstat *st)
+extern uint64_t fuse_fatal(void);       /* files/fuse_glue.c: the calling thread is dying */
+#define FF_SIG_TICKS 10                 /* a wait looks at its thread's death this often (fuse_prims.h's
+                                           FUSE_SIG_TICKS, the connection's own) */
+
+uint64_t fusefs_ready(struct fusefs *f)
 {
-    struct fusefs *f = inst(v);
-    if (fuse_conn_dead(f->conn))
-        return ERR(ENOTCONN);
-    st->uid = f->uid;
-    st->gid = f->gid;
-    return 0;
+    for (;;) {
+        uint64_t s = __atomic_load_n(&f->init, __ATOMIC_ACQUIRE);
+        if (s == FF_INIT_OK)
+            return 0;
+        if (s == FF_INIT_DEAD)
+            return ERR(ENOTCONN);
+        if (s == FF_INIT_REFUSED)
+            return ERR(ECONNREFUSED);
+        if (fuse_fatal())
+            return ERR(EINTR);
+        (void)sleepq_wait(init_chan(f), &f->init, FF_INIT_WAIT, FF_SIG_TICKS, SLEEPQ_UNINTERRUPTIBLE);
+    }
 }
-
-static uint64_t ff_readdir(struct vnode *dir, uint64_t *pos, struct kdirent *out)
-{
-    (void)pos; (void)out;
-    return fuse_conn_dead(inst(dir)->conn) ? ERR(ENOTCONN) : ERR(ENOSYS);
-}
-
-static void ff_release(struct vnode *v) { (void)v; }     /* the root's count reaches 0 only at the unmount,
-                                                            which frees it */
-
-static const struct vnode_ops fusefs_vops = {
-    .lookup = ff_lookup, .getattr = ff_getattr, .readdir = ff_readdir, .release = ff_release,
-};
 
 static uint64_t ff_mount(struct mount *m, const void *source, uint64_t len, struct vnode **root)
 {
@@ -87,40 +101,60 @@ static uint64_t ff_mount(struct mount *m, const void *source, uint64_t len, stru
     if (len != sizeof *a || a->conn == NULL || !S_ISDIR(a->rootmode))
         panic("fusefs: a mount with %lu bytes of arguments", len);   /* mountcall.c's, checked there */
     struct fusefs *f = kmalloc(sizeof *f);
-    if (f == NULL)
+    struct fuse_nodes *t = kmalloc(sizeof *t);
+    if (f == NULL || t == NULL) {
+        if (f != NULL)
+            kfree(f);
+        if (t != NULL)
+            kfree(t);
         return ERR(ENOMEM);
+    }
     memset(f, 0, sizeof *f);
+    memset(t, 0, sizeof *t);
+    t->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_FUSE);
+    f->nodes = t;
     f->conn = fuse_conn_get(a->conn);
     f->uid = a->uid;
     f->gid = a->gid;
     f->max_read = a->max_read;
     f->flags = a->flags;
-    f->root.ops = &fusefs_vops;
-    f->root.mnt = m;
-    f->root.mode = S_IFDIR | (a->rootmode & 07777);
-    f->root.ino = FUSE_ROOT_ID;
-    f->root.nlink = 1;
-    f->root.priv = f;
-    f->root.refs = 2;                    /* the filesystem's own and the mount's */
+    f->root.fs = f;
+    f->root.nodeid = FUSE_ROOT_ID;
+    f->root.v.ops = &fusefs_vops;
+    f->root.v.mnt = m;
+    f->root.v.mode = S_IFDIR | (a->rootmode & 07777);
+    f->root.v.ino = FUSE_ROOT_ID;
+    f->root.v.nlink = 1;
+    f->root.v.priv = &f->root;
+    f->root.v.refs = 2;                  /* the filesystem's own and the mount's */
+    if (thread_create_try("fuseinit", init_thread, f, 1) == THREAD_NONE) {
+        fuse_conn_put(f->conn);
+        kfree(t);
+        kfree(f);
+        return ERR(ENOMEM);
+    }
     m->priv = f;
-    *root = &f->root;
+    *root = &f->root.v;
     return 0;
 }
 
 static uint64_t ff_busy(struct mount *m)
 {
-    struct fusefs *f = m->priv;
-    return __atomic_load_n(&f->root.refs, __ATOMIC_ACQUIRE) != 3;
+    return fusefs_held(m->priv, 3);
 }
 
 static void ff_unmount(struct mount *m)
 {
     struct fusefs *f = m->priv;
-    if (__atomic_load_n(&f->root.refs, __ATOMIC_ACQUIRE) != 1)
-        panic("fusefs: an instance torn down with %lu references", f->root.refs);
     fuse_abort(f->conn);
+    while (__atomic_load_n(&f->init_gone, __ATOMIC_ACQUIRE) == 0)
+        sleep_ticks(1);                  /* its request is answered ENOTCONN by the abort */
+    fusefs_drain(f);
+    if (__atomic_load_n(&f->root.v.refs, __ATOMIC_ACQUIRE) != 1)
+        panic("fusefs: an instance torn down with %lu references", f->root.v.refs);
     fuse_conn_put(f->conn);
     m->priv = NULL;
+    kfree(f->nodes);
     kfree(f);
 }
 
@@ -146,7 +180,7 @@ void fusefs_force(struct mount *m)
 uint64_t fusefs_expire(struct mount *m)
 {
     struct fusefs *f = m->priv;
-    if (__atomic_load_n(&f->root.refs, __ATOMIC_ACQUIRE) > 3)
+    if (fusefs_held(f, 3))
         return ERR(EBUSY);
     return __atomic_exchange_n(&f->expire, 1, __ATOMIC_ACQ_REL) != 0 ? 0 : ERR(EAGAIN);
 }

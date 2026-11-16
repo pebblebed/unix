@@ -1,0 +1,9 @@
+# t_fusehello's image (PLAN.md, u1e): the gate's manifest, the
+# survey's go-fuse hello server (user/fuse/go/gohello, built by
+# user/Makefile with the pinned toolchain) and the reference
+# kernel's fuse.ko (test/diff/run.sh takes it out of Alpine's
+# netboot initramfs by user/fuse/refmod.py into build/fuse.ko, once;
+# this kernel's finit_module is ENOSYS and the file goes unread).
+dir  lib 755
+file lib/fuse.ko 644 build/fuse.ko
+file bin/gohello 755 user/bin/gohello.elf

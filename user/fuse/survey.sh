@@ -37,7 +37,8 @@ export GOTOOLCHAIN=${GOTOOLCHAIN:-go1.27.4} CGO_ENABLED=0 GOOS=linux GOARCH=amd6
 python3 -I "$here/refmod.py" "$vmlinuz" "$out/fuse.ko"
 
 {
-    for d in bin lib lib64 lib/x86_64-linux-gnu proc sys dev tmp mnt; do echo "dir  $d 755"; done
+    for d in bin lib lib64 lib/x86_64-linux-gnu proc sys dev tmp mnt etc; do echo "dir  $d 755"; done
+    echo "text etc/motd 644 Welcome to Punix."     # the boot's mount selftest looks it up
     echo "chr  dev/console 600 5 1"
     echo "chr  dev/null 666 1 3"
     for p in minfuse t_fuse finit gohello goloop; do echo "file bin/$p 755 $out/$p.elf"; done

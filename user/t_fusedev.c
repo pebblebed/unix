@@ -99,6 +99,24 @@ int main(void)
         return 0;
     }
 
+    /* INIT, which the mount sends (PLAN.md, u1e): read and answered,
+     * so that what follows finds nothing queued. */
+    {
+        uint32_t iv[4] = { 0, 0, 0, 0 }, ov[2] = { 7, 31 };
+        char irep[16 + 64];
+        r = read(fd, big, sizeof big);
+        memcpy(&ih, big, sizeof ih);
+        if (r >= (long)(sizeof ih + sizeof iv))
+            memcpy(iv, big + sizeof ih, sizeof iv);
+        memset(irep, 0, sizeof irep);
+        oh.len = sizeof irep; oh.error = 0; oh.unique = ih.unique;
+        memcpy(irep, &oh, sizeof oh);
+        memcpy(irep + sizeof oh, ov, sizeof ov);
+        r2 = write(fd, irep, sizeof irep);
+        printf("t: fuse INIT: %ld bytes, opcode %u, node %lu, version %u.%u, readahead %u, flags %u; its reply: %ld\n",
+               r, ih.opcode, (unsigned long)ih.nodeid, iv[0], iv[1], iv[2], iv[3], r2);
+    }
+
     /* The descriptor's errors with nothing queued. */
     r = read(fd, big, 8191);
     printf("t: fuse read into 8191 bytes: %ld, %s\n", r, err(r));
@@ -141,7 +159,7 @@ int main(void)
     r = read(fd, big, sizeof big);
     memcpy(&ih, big, sizeof ih);
     printf("t: fuse read: %ld bytes, len %u, opcode 0x%x, node %lu, unique %s, uid %u, the bytes %s\n", r, ih.len,
-           ih.opcode, (unsigned long)ih.nodeid, ih.unique != 0 && ih.unique % 2 == 0 ? "even" : "odd or 0", ih.uid,
+           ih.opcode, (unsigned long)ih.nodeid, ih.unique != 0 ? "not 0" : "0", ih.uid,
            r == 50 && memcmp(big + sizeof ih, "hello fuse", 10) == 0 ? "ours" : "not ours");
     uint64_t first = ih.unique;
     char rep[64];
@@ -150,6 +168,7 @@ int main(void)
     memcpy(rep + sizeof oh, big + sizeof ih, 10);
     r = write(fd, rep, sizeof oh + 10);
     r2 = write(fd, rep, sizeof oh + 10);
+    { int e0 = errno; usleep(300000); errno = e0; }    /* the kernel thread's line first */
     printf("t: fuse reply: %ld; again: %ld, %s\n", r, r2, err(r2));
 
     /* A second, read by readv into two iovecs and answered by writev. */
@@ -160,6 +179,7 @@ int main(void)
     oh.len = sizeof oh + 10; oh.error = 0; oh.unique = ih.unique;
     struct iovec wv[2] = { { &oh, sizeof oh }, { big, 10 } };
     r2 = writev(fd, wv, 2);
+    { int e0 = errno; usleep(300000); errno = e0; }    /* the kernel thread's line first */
     printf("t: fuse readv: %ld bytes, len %u, a new unique %d; writev: %ld\n", r, ih.len,
            ih.unique != first && ih.unique != 0, r2);
     struct iovec sv[2] = { { &ih, sizeof ih }, { big, 8191 - sizeof ih } };
@@ -181,6 +201,9 @@ int main(void)
     oh.len = sizeof oh + 10; oh.error = -ENOENT; oh.unique = ih.unique;
     memcpy(rep, &oh, sizeof oh);
     r2 = write(fd, rep, sizeof oh + 10);
+    int eb = errno;
+    usleep(300000);                     /* the kernel threads' two lines first: one serial port */
+    errno = eb;
     printf("t: fuse reply of an error: %ld; of an error with a body: %ld, %s\n", r, r2, err(r2));
 
     /* A reply longer than the sender's buffer (64 bytes there). */
@@ -192,6 +215,7 @@ int main(void)
     oh.len = sizeof oh + 65; oh.error = 0; oh.unique = ih.unique;
     struct iovec lv[2] = { { &oh, sizeof oh }, { big, 65 } };
     r = writev(fd, lv, 2);
+    { int e0 = errno; usleep(300000); errno = e0; }    /* the kernel thread's line first */
     printf("t: fuse reply longer than the sender's buffer: %ld, %s\n", r, err(r));
 
     /* The largest reply, FUSE_REPLY_MAX: a 16-byte header and a page

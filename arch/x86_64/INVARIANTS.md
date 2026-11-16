@@ -1741,16 +1741,59 @@ establishes is taken as an axiom by everything that runs after it.
     return, and claims the connection (fuse_mount) only when nothing
     but vfs_mount's own refusals is left to answer, aborting it when
     vfs_mount then refuses. The filesystem's mount takes a reference
-    to the connection for the instance and makes the root with the
-    filesystem's and the mount's references; busy reads the root's
-    count, exact because the root is the instance's one vnode;
-    unmount, run by vfs_umount after busy said no and the record was
-    unpublished, finds the count 1 (a panic otherwise), aborts the
-    connection, puts the instance's reference and frees the
-    instance. sys_umount2 holds the vnode its walk arrived at, so a
+    to the connection for the instance, makes the root with the
+    filesystem's and the mount's references, and starts the kernel
+    thread that sends INIT and stores its outcome once (fuse_mount.c,
+    init_thread: the instance outlives it, the unmount waiting for
+    init_gone; a wrong answer aborts the connection); busy is
+    fusefs_held's count under the node table's lock (files/
+    INVARIANTS.md, fs_ops); unmount, run by vfs_umount after busy
+    said no and the record was unpublished, aborts the connection,
+    waits for the INIT thread, drains the table, finds the root's
+    count 1 and no slot taken (a panic otherwise), puts the
+    instance's reference and frees the instance. sys_umount2 holds
+    the vnode its walk arrived at, so a
     mount rooted there is not unmounted under MNT_FORCE's abort or
     MNT_EXPIRE's mark (the instance's word, exchanged), and hands the
     reference to vfs_umount, which consumes it.
+  files/fuse_vnops.c and files/fuse_fs.h, the operations of the
+    filesystem "fuse" (PLAN.md, u1e; files/INVARIANTS.md, vnode_ops,
+    file_ops). Each operation builds its request's argument on its
+    stack as Linux 6.12's fuse.h lays it out (static asserts where a
+    structure has padding), calls fuse_request holding no lock, and
+    hands the reply's buffer and the count fuse_request gave, and
+    nothing else, to fuse_reply.c's reader of that shape; a READ's
+    reply goes into the file layer's chunk with cap its length, a
+    READDIR's into the open file's FUSE_DIR_BUF bytes with that cap,
+    a READLINK's into PATH_MAX_KERNEL bytes with cap one fewer and a
+    NUL stored after the count. node_for makes a vnode with one
+    reference that nothing else names and gives it to fnode_get;
+    what fnode_get does not keep it frees unreferenced; a child
+    takes its reference to its parent after it is in the table, the
+    caller's walk holding the parent meanwhile. ff_release runs for
+    a vnode fnode_evict gave up and its caller put: it frees the
+    vnode and puts the parent. fusefs_held reads the table's words
+    and each vnode's count under the table's lock and compares each
+    with the table's one and its children's. pos_begin and pos_end
+    release and retake the file's pos_lock, which the file layer
+    took and will release (files/calls.c), around a mark stored
+    under it; a waiter on the mark is sleepq_wait on that word,
+    uninterruptible, for FF_SIG_TICKS at a time, and leaves when
+    fuse_fatal says its thread is dying. fuse_reply_prims.h's
+    fuse_rd8, fuse_rd32 and fuse_rd64 read exactly the 1, 4 and 8
+    bytes at the address given (a memcpy: no alignment assumed),
+    which is what fuse_reply_run.lean's trace records of each read.
+  files/vfs.c's file_for_vnode takes a filesystem's own file_ops for
+    a regular file and a directory (vnode_ops' reg_fops, dir_fops)
+    after its own refusals (EISDIR, EROFS), and refuses a character
+    device node of a filesystem that sets nodev (EACCES) before the
+    device table is read: a daemon's device node opens no device.
+  concurrency/adaptive.h and lockorder.c, the class fuse (files 6,
+    concurrency/LOCKORDER): after mount in the enumeration and in
+    the checker's key, so a node table's lock is taken under the
+    mount lock (an unmount's busy) and never the reverse;
+    ADAPTIVE_NCLASS is 15, within NSLEEPQ (adaptive_prims.h's
+    static assert), and the band of a class's chains is still one.
   files/memdev.c's null_ioctl, MEM_GETFRAMES (files/mem.h; PLAN.md,
     m2): /dev/null's own request, ENOTTY for any other. It writes
     MEM_FRAMES_WORDS words to the scratch area the dispatcher sized

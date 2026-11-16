@@ -268,6 +268,27 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             vnode_put, are outside it;
                                             taken by a walk holding no
                                             lock of vm or below
+  files      6     adaptive FUSE_MAX  fuse  one FUSE mount's node table:
+                                            its slots' node ids, vnodes
+                                            and counts (files/
+                                            fuse_node.c, struct
+                                            fuse_nodes::lock, one per
+                                            mount): a lookup's scan of
+                                            FUSE_NODES_MAX slots with a
+                                            vnode_get and at most four
+                                            exchanges, an eviction's
+                                            scan with four, and the
+                                            unmount's count of who holds
+                                            what (fuse_vnops.c,
+                                            fusefs_held: FUSE_NODES_MAX
+                                            squared loads); nothing
+                                            taken under it and nothing
+                                            blocks under it: a request
+                                            to the daemon is made with
+                                            no lock held; taken under
+                                            mount by an unmount's busy
+                                            answer, and by a walk
+                                            holding no lock
   vm         0     adaptive KVA_MAX    kva   the kernel virtual area's
                                             entries and in-flight record
                                             (vm/kva.lean, kva_lock); takes

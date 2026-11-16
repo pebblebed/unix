@@ -231,15 +231,19 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
             *err = ERR(EISDIR);
             return NULL;
         }
-        ops = &dir_ops;
+        ops = v->ops->dir_fops != NULL ? v->ops->dir_fops : &dir_ops;
     } else if (S_ISREG(v->mode)) {
         if (writes) {
             *err = ERR(EROFS);                       /* every filesystem is read-only (syscall/ABI.md) */
             return NULL;
         }
-        ops = &regfile_ops;
+        ops = v->ops->reg_fops != NULL ? v->ops->reg_fops : &regfile_ops;
     } else if (S_ISCHR(v->mode)) {
         uint64_t major = vnode_major(v);
+        if (v->ops->nodev) {
+            *err = ERR(EACCES);                      /* a daemon's device node names no device of ours */
+            return NULL;
+        }
         if (major >= CDEV_MAJOR_MAX || cdevs[major] == NULL) {
             *err = ERR(ENXIO);
             return NULL;

@@ -1530,22 +1530,35 @@ Implementations:
     and never copied, so the tree lives as long as the kernel and
     `release` does nothing.
   fuse (fuse_mount.c, trusted; mountcall.c's mount(2) its one
-    caller; PLAN.md, u1d): `source` is a struct fuse_mount_args,
-    a /dev/fuse connection (fuse.h) and the options mount's data
-    string gave (fuse_opts.c, emitted from fuse_opts.lean, its proof
-    fuse_opts_run.lean: it reads no byte at or past the length it
-    is given and ends within (len + 2) * optsW + optsC
-    instructions). The instance is one vnode, the root (ino 1, a
-    directory, rootmode's permission bits, user_id and group_id),
-    and one reference to the connection, taken at the mount and put
-    at the unmount, which aborts the connection first. busy is exact:
-    the root is the instance's only vnode, so the mount is held
-    exactly when the root's count is past its three (the
-    filesystem's, the mount's, the unmounter's). Until u1e the root
-    asks the daemon nothing: lookup of a name and readdir answer
-    ENOSYS, getattr the options, and all three ENOTCONN once the
-    connection is aborted (fuse_conn_dead, a word read with no lock:
-    a stale read answers as the moment before the abort).
+    caller; PLAN.md, u1d, u1e): `source` is a struct
+    fuse_mount_args, a /dev/fuse connection (fuse.h) and the options
+    mount's data string gave (fuse_opts.c, emitted from
+    fuse_opts.lean, its proof fuse_opts_run.lean: it reads no byte
+    at or past the length it is given and ends within (len + 2) *
+    optsW + optsC instructions). The instance is its root (node 1, a
+    directory, rootmode's permission bits), a node table for every
+    other vnode (fuse_node.c, below) and one reference to the
+    connection, taken at the mount and put at the unmount. mount
+    does not wait for the daemon, which is its caller: INIT (7.31,
+    max_readahead one page, no flag) is sent by a kernel thread the
+    mount starts, and every other request waits for its answer
+    (fusefs_ready: killable). An answer that fuse_reply_init refuses
+    (not 64 bytes of major 7, minor 23 or more), or an error, ends
+    the connection, and every operation is ECONNREFUSED from then;
+    a connection that ends before any answer is ENOTCONN. busy is
+    exact against the node table, under its lock (fusefs_held): the
+    root's count is 3 (the filesystem's, the mount's, the
+    unmounter's) and one for each vnode in the table looked up in
+    it, and a vnode in the table has the table's one and one for
+    each looked up in it, exactly when nothing else holds a vnode of
+    the mount; a walk inside the mount holds one, and takes another
+    only from fnode_get, under that lock. unmount aborts the
+    connection (no FORGET and no DESTROY is sent, as the reference
+    kernel sends none for a fuse mount), waits for the INIT thread
+    to have left the instance, takes every vnode out of the table
+    and puts it (fnode_evict: leaves first, a child holding its
+    parent), and panics if one is left or the root's count is not
+    then 1.
 
 
 vnode_ops
@@ -1580,6 +1593,12 @@ release. A NULL
 operation is the core's default: ENOENT for lookup on a vnode with
 none (ENOTDIR for a non-directory), EINVAL for read, ENOTDIR for
 readdir, EINVAL for readlink.
+`reg_fops`, `dir_fops`: the file_ops of an open of a regular file
+and of a directory of this filesystem, in place of the core's two
+(which forward to `read` and `readdir` above); for a filesystem
+whose open and close are operations of its own. NULL: the core's.
+`nodev`: a character device node of this filesystem is not opened as
+a device (EACCES, as Linux's on a mount with MS_NODEV).
 
 Implementations:
 
@@ -1601,6 +1620,33 @@ Implementations:
     reference (the parent's or the root's own for "..", the child's)
     and its error none; mount's failures return before the root is
     handed over. Read, not proved.
+  fuse (fuse_vnops.c, trusted; PLAN.md, u1e; doc/fuse-survey.md):
+    every operation is a request to the daemon over the connection
+    (fuse.h's fuse_request, with no lock held: the caller sleeps
+    until the answer, the connection's end or its own death) and a
+    reply read by fuse_reply.c (below). Nothing is cached: lookup is
+    LOOKUP, getattr GETATTR (the whole struct stat from the reply;
+    an answer of another file type than the vnode's is EIO), and the
+    daemon's timeouts are not read. lookup answers "." and ".."
+    itself (a vnode holds a reference to the directory it was looked
+    up in, from its making to its release; the root is its own
+    parent) and sends the name otherwise; a reply's node id 0 is
+    ENOENT, the root's id EIO; the vnode is the node table's
+    (fnode_get: one vnode a node id, its count the LOOKUP answers
+    owed). A table with FUSE_NODES_MAX vnodes held is ENFILE, after
+    one eviction is tried (fnode_evict, then FORGET with the count
+    owed and the vnode's put, whose release frees it and puts its
+    parent). A lookup the daemon counted and no vnode came of (no
+    memory, a full table, a link unread) is given back by FORGET(1).
+    A symbolic link's target is asked once, by READLINK when its
+    vnode is made, since the walk reads vnode.link with no lock: at
+    most PATH_MAX_KERNEL - 1 bytes (more is EIO), ended at its first
+    NUL, and an empty one is ENOENT for the link itself. read and
+    readdir are NULL: the open files are the filesystem's own
+    (reg_fops, dir_fops: file_ops, below). nodev is set. An exec of
+    a file of the mount is refused (exec reads through vnode_ops'
+    read: EACCES). release frees the vnode and puts its parent; the
+    root's is never called.
 
 
 file_ops
@@ -1982,6 +2028,120 @@ Implementations:
     POLLOUT, with POLLIN while a request is queued; the readers'
     wait word is file_ops' gen and is counted up before the poll
     queue is notified.
+  fuse, a file of a FUSE mount (fuse_vnops.c, trusted; PLAN.md,
+    u1e): vnode_ops' reg_fops and dir_fops. open is OPEN or OPENDIR
+    and keeps the daemon's handle (fuse_reply_open: 16 bytes); a
+    refused open leaves priv NULL and its put's release sends
+    nothing. release is RELEASE or RELEASEDIR, waited for unless the
+    thread is dying, when it is queued with no reply expected. read
+    is one READ of the chunk's size at the position (at most
+    SYS_WRITE_MAX bytes a chunk: rw.c), the reply's bytes copied by
+    the connection into the chunk, never more than asked
+    (fuse_req.cap; fuse_reply_read says so again). readdir is one
+    READDIR of FUSE_DIR_BUF bytes at the position, into a buffer the
+    open file keeps, walked by fuse_reply_dirents, which packs each
+    record by pack.c's dirent_pack until one does not fit; the
+    position becomes the last packed record's `off`; records packed
+    before a malformed one are answered, as the reference kernel
+    answers them, and the malformed one is EIO to the next call. A
+    name is passed through as the daemon gave it ("." and ".." too:
+    the core adds none). lseek: SEEK_END asks GETATTR for the size.
+    The position lock: the file layer calls read, readdir and lseek
+    holding the file's pos_lock; each marks the file busy under it,
+    releases it for the request and takes it again to move the
+    position and clear the mark, so the lock is never held across a
+    daemon's answer (FILE_MAX stays its bound, concurrency/
+    LOCKORDER), and a second caller on the same open file sleeps on
+    the mark with the lock released, killable. A call's chunks are
+    each a request, so two threads reading one open file at once may
+    interleave by chunk where the reference kernel serialises whole
+    calls. No write: an open for writing is EROFS from the core
+    (u1f).
+
+A FUSE daemon's replies (files/fuse_reply.lean -> fuse_reply.c, with
+fuse_reply_run.lean; fuse_reply.h and fuse_reply_prims.h trusted;
+PLAN.md, u1e). The daemon is not trusted: the connection hands the
+filesystem a reply's bytes in the caller's own buffer and their
+count, never more than the buffer (fuse.h), and every byte of a
+reply the kernel interprets is read by one of six emitted functions,
+each given that buffer and that count. A READ's bytes and a link's
+text are copied, not interpreted. Proved, of one CPU running each
+function alone from its first instruction (the buffer and the result
+are the calling thread's own; no sorry; propext, Classical.choice,
+Quot.sound): `entry_inside`, `attr_inside`, `open_inside`,
+`init_inside`, `dir_inside`: every read is of w bytes at an address
+a with p <= a and a + w <= p + len (the trace has each read's
+address and width; the three widths are fuse_reply_prims.h's
+fuse_rd8, fuse_rd32, fuse_rd64); `*_ends`: each fixed shape is over
+within its listing's length, and `dir_ends`: the directory walk
+within len * dirW + dirC instructions (128 a byte and 3303),
+whatever the bytes are, since a record takes the walk at least 32
+bytes on and a name is at most NAME_MAX; `entry_whole`,
+`attr_whole`, `open_whole`, `init_whole`: an answer of 0 is of a
+reply whose length is the shape's (128, 104, 16, 64 bytes), so a
+reply of another length is refused whole, none of it read;
+`dir_whole`: an answer of 0 with no record refused by the packer has
+walked exactly len bytes, so no record is cut short and no byte left
+over; `read_ok`: fuse_reply_read answers 0 exactly when len <= n.
+What a reply is checked for beyond its length (fuse_reply.lean's
+text, judged by user/t_fusebad.c, not proved against a
+specification): a LOOKUP's node id not the root's; a mode whose file
+type is one of the seven and a size at most INT64_MAX (the reference
+kernel's fuse_invalid_attr); INIT's major 7 and minor at least 23; a
+directory record's name of 1 to NAME_MAX bytes with no '/' and no
+NUL, padded to a multiple of 8. Relied on: dirent_pack's contract
+(pack.lean: it writes inside the n bytes it is given and answers at
+most what is left); fuse_reply_prims.h's three reads; that
+fuse_vnops.c passes the reply's own buffer and the connection's
+count. Bound: no lock; a walk is at most FUSE_DIR_BUF * dirW + dirC
+instructions.
+
+A FUSE mount's node table (files/fuse_node.lean -> fuse_node.c, with
+fuse_node_inv.lean, fuse_node_step.lean, fuse_node_thm.lean;
+PLAN.md, u1e). FUSE_NODES_MAX slots, each a node id, a vnode and a
+count, every word read and written under the table's lock
+(concurrency/LOCKORDER, class fuse, one lock a mount). The table
+holds a reference to each vnode in it, counted in the vnode's count
+like any other. fnode_get(t, nodeid, nv), nodeid not 0: nodeid's
+vnode with a reference taken under the lock and its count one more;
+or nv, a vnode the caller made and alone holds, put in with count 1
+and a second reference; or NULL, the table full. fnode_evict(t, o):
+a vnode whose count is one (the table's own, read under the lock),
+taken out, the table's reference the caller's and the node id and
+count in *o; or NULL. Proved (fuse_node_thm.lean; of every state
+reached from the state of all zeros, any number of CPUs, each
+forever making a vnode, keeping a reference elsewhere or taking one
+back, dropping one, calling fnode_get with any node id and
+fnode_evict; no sorry; propext, Classical.choice, Quot.sound; under
+SC and, the program having no plain store, x86-TSO: `Inv_tso`):
+`Inv_step`, `Inv_reach`; `node_mutex`; `nodeid_once` and
+`vnode_once`, a node id and a vnode are each in at most one slot, at
+every instant, inside the sections too; `vnode_count`, a vnode's
+count is the references kept elsewhere, the slots naming it and what
+the CPUs hold; `table_live` and `held_live`, a vnode a slot names,
+and one a CPU holds, has a count that is not zero, so (a vnode being
+released when its count reaches zero and not before: vnode.lean)
+none is freed while the table or a walk holds it; `get_live`,
+fnode_get's two vnode_gets are of a vnode whose count is not zero;
+`count_owed`, while no CPU owns the lock every slot's count is what
+is owed for its node id (a ghost word: the answers fnode_get has
+taken for the node id since it came into the table), and a slot
+with a vnode has a node id; `evict_count`, the count an eviction
+hands on is that number, for a node id that is not 0;
+`evict_idle`, the vnode an eviction takes out has, at its first
+write, no reference kept elsewhere and no CPU holding one: a node
+is forgotten only when nothing holds its vnode, and since a
+reference is taken only from one held or under this lock, nothing
+comes to; `insert_new`, the vnode fnode_get puts in is in no slot
+before. Not proved: that fnode_get's caller's nv is its own
+(fuse_vnops.c's node_for: kmalloc'd, one reference, known to
+nobody); that the FORGET sent carries what evict handed over, and
+is sent (fuse_request_noreply: lost with a connection that has
+ended, whose daemon's count ends with it); a bound on a section in
+steps beyond the scan's FUSE_NODES_MAX rounds; the link of this
+program's `vcnt` and `ext` to vnode.lean's own count (the two are
+the same word, struct vnode's refs, and each module's theorem is
+of its own program: files/vcount.lean's kind of join is not made).
 
 
 Devices

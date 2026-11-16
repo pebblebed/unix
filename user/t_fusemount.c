@@ -8,13 +8,14 @@
  * lines that begin "t: " are the same on both kernels.
  *
  * No case needs a daemon: nothing here answers a request (the
- * opcodes are u1e's), and every operation that would ask the daemon
- * on the reference kernel (a stat of the mount's root, an open of
- * it) is done only once the daemon's descriptor is closed, when both
- * kernels answer ENOTCONN. What differs by design is printed on
+ * operations with one are user/t_fusehello.c's and t_fusebad.c's),
+ * and every operation that asks the daemon (a stat of the mount's
+ * root, an open of it), which waits for INIT's answer on both
+ * kernels, is done only once the daemon's descriptor is closed,
+ * when both answer ENOTCONN. What differs by design is printed on
  * lines that begin "d: ", which test/diff does not compare
  * (syscall/ABI.md, mount: a second mount of one connection, a mount
- * on a mount's root, the root's attributes while connected).
+ * on a mount's root).
  *
  * Every process is root on this kernel, so mount's EPERM for one
  * that is not cannot be judged here. */
@@ -210,19 +211,6 @@ int main(void)
         if (!ours)
             (void)umount2("/mnt/a", 0);
         close(f3);
-    }
-    if (ours) {
-        struct stat st;
-        long s = stat("/mnt/a", &st);
-        dshow("stat of the root while connected", s);
-        if (s == 0)
-            printf("d: its mode %o, ino %lu, uid %u, gid %u, nlink %lu\n", st.st_mode,
-                   (unsigned long)st.st_ino, st.st_uid, st.st_gid, (unsigned long)st.st_nlink);
-        char b[8192];
-        int fl = fcntl(fd, F_GETFL);
-        fcntl(fd, F_SETFL, fl | O_NONBLOCK);
-        dshow("the daemon's read with no request", read(fd, b, sizeof b));
-        fcntl(fd, F_SETFL, fl);
     }
     {
         int held = open("/mnt/a", O_PATH | O_DIRECTORY | O_CLOEXEC);

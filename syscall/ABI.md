@@ -719,16 +719,53 @@ bodies):
                        (an unmount or a refusal ends it), then
                        ENOTDIR for a target or a rootmode that is no
                        directory, the connection ended with it.
-                       Then 0: the mount's root is a directory with
-                       ino 1, rootmode's mode, user_id, group_id;
-                       before u1e its stat answers from those and a
-                       lookup or readdir in it ENOSYS while the
-                       daemon's descriptor is open, and each of them
-                       ENOTCONN once it is closed (the reference
-                       kernel's answer then too). No INIT is sent
-                       (u1e): the reference kernel sends it and
-                       makes the root's stat and open wait for its
-                       answer. Differences, each a refusal: the
+                       Then 0, at once: INIT (protocol 7.31,
+                       max_readahead 4096, no flag) is queued for
+                       the daemon, and every operation on the mount
+                       waits for its answer, as on the reference
+                       kernel (PLAN.md, u1e; files/fuse_vnops.c).
+                       The mount is read-only and nothing of it is
+                       cached: a path's component is a LOOKUP, a
+                       stat a GETATTR (the daemon's attributes
+                       whole, the root's too), an open OPEN or
+                       OPENDIR, a read READ, a getdents64 READDIR
+                       (the daemon's records passed through, "."
+                       and ".." only if it gives them), a close
+                       RELEASE or RELEASEDIR, a link's target
+                       READLINK; FORGET when a vnode nothing holds
+                       makes room; no FLUSH, POLL, INTERRUPT,
+                       STATFS or DESTROY is sent. Errors: the
+                       daemon's own; EIO for a reply the kernel
+                       refuses (of another length than its
+                       structure's, a child with the root's node
+                       id, a mode with no file type, a size past
+                       INT64_MAX, a node that changed its type, a
+                       directory record with no name, a name over
+                       NAME_MAX or with a '/' or a NUL, cut short,
+                       or with bytes left over, a READ of more than
+                       asked); ENOTCONN once the daemon's descriptor
+                       is closed, for a call waiting and for every
+                       later one (the reference kernel: ECONNABORTED
+                       for a request the daemon had read);
+                       ECONNREFUSED after an INIT answered with an
+                       error, another major, a minor under 23 or
+                       not 64 bytes (the reference kernel takes
+                       older minors and shorter answers); ENFILE
+                       with FUSE_NODES_MAX (64) vnodes of the mount
+                       held; EROFS for an open for writing (the
+                       daemon is not asked: u1f); EACCES for an
+                       open of a device node and for an exec of a
+                       file of the mount. A thread killed while it
+                       waits for the daemon leaves at once (the
+                       reference kernel's stays until the answer or
+                       the connection's end); a caught signal does
+                       not end a wait. Differences besides, each a
+                       refusal: a reply's records after a
+                       malformed one (the reference kernel stops
+                       its walk at a record cut short and answers
+                       the end of the directory; here EIO); an
+                       empty symbolic link (ENOENT for the link
+                       itself; there the directory it is in); the
                        flags that remount, bind, move or change
                        propagation EINVAL; a data string over
                        SCRATCH_LEN - 1 bytes EINVAL and a source
@@ -777,10 +814,10 @@ Linux's numbers (/dev/null 1:3, /dev/zero 1:5, /dev/console 5:1,
 /dev/tty 5:0, /dev/fuse 10:229). /dev/fuse is the kernel's end of a
 FUSE daemon (files/fuse_glue.c; PLAN.md, u1c, u1d: mount takes it,
 above; on this kernel as on Linux every read and write of an
-unmounted descriptor is EPERM and its poll POLLERR; once mounted no
-request is sent until u1e's opcodes, so a read waits, and what
-follows is the descriptor's queue, proved and exercised by the boot
-test). Each open is a new
+unmounted descriptor is EPERM and its poll POLLERR; once mounted the
+first request is INIT, and the rest are the mount's operations
+(mount, above; PLAN.md, u1e); what follows is the descriptor's
+queue, proved and exercised by the boot test). Each open is a new
 connection; fstat S_IFCHR. read and readv take one whole request (a
 40-byte fuse_in_header and its argument): EINVAL when the call's
 buffers together are under 8192 bytes (FUSE_MIN_READ_BUFFER), EAGAIN

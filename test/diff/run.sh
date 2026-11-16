@@ -22,7 +22,7 @@ initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 linux=${LINUX_KERNEL:-$HOME/src/linux-images/alpine-3.21/vmlinuz-virt}
-progs=${*:-t_abi t_musl t_thread t_file t_tty t_job t_poll t_fault t_cow t_exec t_sigret t_region t_mmap t_bss t_bssexec t_bigroexec t_oom t_random t_eventfd t_epoll t_link t_gohello t_gotimers t_wait t_range t_storm t_anon t_fusemount t_dontneed sh}
+progs=${*:-t_abi t_musl t_thread t_file t_tty t_job t_poll t_fault t_cow t_exec t_sigret t_region t_mmap t_bss t_bssexec t_bigroexec t_oom t_random t_eventfd t_epoll t_link t_gohello t_gotimers t_wait t_range t_storm t_anon t_fusemount t_fusehello t_fusebad t_dontneed sh}
 settle=${DIFF_SETTLE:-12}     # seconds before each boot is abandoned
 # What fails a program whatever its lines say: this kernel's panic
 # (lib/panic.c, "panic: ..."; an exception in the kernel is "panic:
@@ -104,12 +104,15 @@ for p in $progs; do
     # an image of the gate's manifest and those lines, so what only
     # it needs (t_bigroexec's 20 MB image) costs no other boot memory.
     img=$initrd
-    # t_fusemount's image carries the reference kernel's fuse.ko
+    # The FUSE judges' images carry the reference kernel's fuse.ko
     # (user/fuse/refmod.py: from Alpine's netboot initramfs, fetched
     # once beside the bzImage).
-    if [ "$p" = t_fusemount ] && [ ! -f "$root/build/fuse.ko" ]; then
-        python3 -I "$root/user/fuse/refmod.py" "$linux" "$root/build/fuse.ko" || status=1
-    fi
+    case $p in
+    t_fuse*)
+        if [ ! -f "$root/build/fuse.ko" ]; then
+            python3 -I "$root/user/fuse/refmod.py" "$linux" "$root/build/fuse.ko" || status=1
+        fi ;;
+    esac
     if [ -f "$root/user/$p.manifest" ]; then
         img=$out/initramfs.cpio
         cat "$root/user/initramfs.manifest" "$root/user/$p.manifest" > "$out/manifest"

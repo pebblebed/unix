@@ -54,6 +54,8 @@ defaultTargets = [
   "netdev_gen",
   "fuse_gen",
   "fuse_opts_gen",
+  "fuse_reply_gen",
+  "fuse_node_gen",
   "epoll_gen",
   "fscontext_gen",
   "vnode_gen",
@@ -940,6 +942,14 @@ roots = [
   "files.fuse_opts",
   "files.fuse_opts_run",
   "files.fuse_opts_gen",
+  "files.fuse_reply",
+  "files.fuse_reply_run",
+  "files.fuse_reply_gen",
+  "files.fuse_node",
+  "files.fuse_node_inv",
+  "files.fuse_node_step",
+  "files.fuse_node_thm",
+  "files.fuse_node_gen",
   "files.pipe",
   "files.pipe_gen",
   "files.pipe_bound",
@@ -1028,6 +1038,16 @@ root = "files.fuse_gen"
 name = "fuse_opts_gen"
 srcDir = "."
 root = "files.fuse_opts_gen"
+
+[[lean_exe]]
+name = "fuse_reply_gen"
+srcDir = "."
+root = "files.fuse_reply_gen"
+
+[[lean_exe]]
+name = "fuse_node_gen"
+srcDir = "."
+root = "files.fuse_node_gen"
 
 [[lean_exe]]
 name = "epoll_gen"

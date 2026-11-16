@@ -1,0 +1,113 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The filesystem "fuse" from the inside (PLAN.md, u1e): what
+ * files/fuse_mount.c (the type and an instance's life) and
+ * files/fuse_vnops.c (the operations) share. Trusted C; the replies
+ * are read by files/fuse_reply.c, emitted. */
+#pragma once
+#include <stdint.h>
+#include "concurrency/adaptive.h"
+#include "files/vfs.h"
+#include "files/fuse.h"
+#include "files/fuse_reply.h"
+
+/* The opcodes this kernel sends (Linux 6.12's include/uapi/linux/
+ * fuse.h). No other is sent: no INTERRUPT, POLL, FLUSH, DESTROY (the
+ * reference kernel sends that one for fuseblk only), STATFS (no
+ * statfs call yet) or any that changes a file. */
+#define FUSE_LOOKUP     1
+#define FUSE_FORGET     2
+#define FUSE_GETATTR    3
+#define FUSE_READLINK   5
+#define FUSE_OPEN       14
+#define FUSE_READ       15
+#define FUSE_RELEASE    18
+#define FUSE_INIT       26
+#define FUSE_OPENDIR    27
+#define FUSE_READDIR    28
+#define FUSE_RELEASEDIR 29
+
+#define FUSE_MINOR_OFFERED 31           /* INIT offers 7.31, and no flag */
+#define FUSE_NODES_MAX  64              /* the vnodes of one mount besides its root, at one time */
+#define FUSE_DIR_BUF    2048            /* a READDIR's size: KMALLOC_MAX, at most FUSE_IO_MAX */
+
+/* A FUSE vnode: the daemon's node `nodeid`, looked up in `parent`
+ * (NULL for the root), which it holds a reference to from its making
+ * to its release: ".." is answered here and never asked of the
+ * daemon. `v.priv` is the node. */
+struct fuse_node {
+    struct vnode v;
+    struct fusefs *fs;
+    uint64_t nodeid;
+    struct fuse_node *parent;
+    char *text;                         /* a symbolic link's target (v.link), kmalloc'd */
+};
+
+/* The node table: which vnode is the daemon's node `nid[i]`, and how
+ * many LOOKUP replies have named it since (`cnt[i]`, the nlookup a
+ * FORGET owes). nvn[i] NULL: a free slot. Every word under `lock`
+ * (class fuse, files 6), read and written by files/fuse_node.c,
+ * emitted from files/fuse_node.lean; read under it by
+ * files/fuse_vnops.c's fusefs_held. The table holds one reference to
+ * each vnode in it. */
+struct fuse_nodes {
+    struct adaptive lock;
+    uint64_t nid[FUSE_NODES_MAX];
+    struct vnode *nvn[FUSE_NODES_MAX];
+    uint64_t cnt[FUSE_NODES_MAX];
+};
+
+/* INIT's state: asked and not answered; answered and taken; refused,
+ * or the connection ended first. */
+#define FF_INIT_WAIT 0
+#define FF_INIT_OK   1
+#define FF_INIT_DEAD 2                  /* the connection ended before an answer */
+#define FF_INIT_REFUSED 3               /* an answer that is no fuse_init_out of major 7, minor 23 or more */
+
+struct fusefs {
+    struct fuse_node root;              /* node 1 */
+    struct fuse_conn *conn;             /* one reference, the instance's */
+    struct fuse_nodes *nodes;
+    uint32_t uid, gid;
+    uint64_t max_read, flags;
+    uint64_t expire;                    /* MNT_EXPIRE's mark: 0, then 1; exchanged */
+    uint64_t init;                      /* FF_INIT_*: stored once by the INIT thread, release */
+    uint64_t init_gone;                 /* 1 when the INIT thread will touch the instance no more */
+    uint64_t minor, max_write;          /* INIT's answer */
+};
+
+extern const struct vnode_ops fusefs_vops;
+
+static inline struct fuse_node *fuse_node_of(const struct vnode *v) { return v->priv; }
+
+/* What an eviction hands its caller for the FORGET: the node id,
+ * which is not 0, and the count owed for it. */
+struct fuse_evicted {
+    uint64_t nodeid, count;
+};
+
+/* files/fuse_node.c, emitted from files/fuse_node.lean with its
+ * proofs (fuse_node_inv, fuse_node_step, fuse_node_thm): the node
+ * table's two operations. */
+/* nodeid's vnode, nodeid not 0, with a reference for the caller: the
+ * one in the table, its count one more; or nv, a vnode the caller
+ * made and alone holds, with its one reference, put in with count 1
+ * and a second reference, the table's; or NULL when the table is
+ * full and nodeid is not in it. */
+struct vnode *fnode_get(struct fuse_nodes *t, uint64_t nodeid, struct vnode *nv);
+/* A vnode nothing holds but the table, taken out of it: the table's
+ * reference is the caller's, *o what a FORGET owes. NULL when every
+ * vnode in the table is held. */
+struct vnode *fnode_evict(struct fuse_nodes *t, struct fuse_evicted *o);
+/* files/fuse_vnops.c. */
+/* Whether a vnode of the instance is held beyond the references the
+ * instance itself accounts for, `root_extra` being the root's beyond
+ * its children's. Takes the table's lock. */
+uint64_t fusefs_held(struct fusefs *fs, uint64_t root_extra);
+/* Every vnode out of the table and freed, no FORGET sent: the
+ * unmount's, when nothing holds any. */
+void fusefs_drain(struct fusefs *fs);
+/* 0 once INIT is answered and taken; ERR(ECONNREFUSED) when the
+ * answer was refused (the reference kernel's answer on a connection
+ * whose INIT failed); ERR(ENOTCONN) when the connection ended first;
+ * ERR(EINTR) for a dying thread. Sleeps until one of them. */
+uint64_t fusefs_ready(struct fusefs *fs);

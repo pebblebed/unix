@@ -82,6 +82,19 @@ libraries ldd names. On 2026-11-16 this session's policy refused to
 run a fetched source tree's build (strace's configure, libfuse's
 meson) and `apt-get install`; Go modules through the proxy built.
 test/fuse/run.sh is the FUSE judge, outside the gate.
+In the gate since u1e (PLAN.md): user/t_fusehello and t_fusebad, in
+test/diff's list beside t_fusemount, each with a manifest that
+carries build/fuse.ko (fetched once by refmod.py). t_fusehello's
+daemon is the survey's gohello, built by user/Makefile into
+user/bin/gohello.elf with the gate's pinned toolchain: its two
+modules (go-fuse v2.12.1 and golang.org/x/sys, pinned by
+user/fuse/go/go.sum) come from the module proxy once and stay in the
+user's module cache, so a fresh machine's first `make` needs the
+proxy for them as it does for the toolchain. The reference boot of
+t_fusehello loads the module, starts a Go program and unmounts in
+well under test/diff's settle time on an idle machine; beside a
+proof build it has run out of it (the last lines missing on the
+reference side): run test/diff with DIFF_SETTLE=30 then.
 
 mk/flags.mk finds every tool by full path (Homebrew's llvm is keg-only
 and macOS make 3.81 ignores an exported PATH for simple recipe lines),

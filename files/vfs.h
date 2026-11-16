@@ -93,6 +93,16 @@ struct vnode_ops {
     uint64_t (*readdir)(struct vnode *dir, uint64_t *pos, struct kdirent *out);
     uint64_t (*readlink)(struct vnode *v, char *buf, uint64_t n);
     void (*release)(struct vnode *v);           /* the last reference was dropped */
+    /* A filesystem whose open files are its own (files/fuse_vnops.c:
+     * an open and a close are requests, a read needs the open's
+     * handle): the file_ops of an open of a regular file and of a
+     * directory, in place of the core's two, which forward to `read`
+     * and `readdir` above. NULL: the core's. `nodev`: a device node
+     * of this filesystem is not a device (EACCES at its open, as
+     * Linux's on a mount with MS_NODEV). */
+    const struct file_ops *reg_fops;
+    const struct file_ops *dir_fops;
+    bool nodev;
 };
 
 struct vnode {

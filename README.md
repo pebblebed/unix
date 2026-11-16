@@ -1688,8 +1688,32 @@ Map of the source tree:
                          the length given, done within (len + 2) * 381
                          + 62 instructions; fuse_opts_gen.lean prints
                          fuse_opts.c. mountcall.c (mount, umount2) and
-                         fuse_mount.c (the filesystem type: one root
-                         vnode until u1e's opcodes) trusted
+                         fuse_mount.c (the filesystem type, INIT at
+                         the mount, busy and unmount) trusted
+      fuse_reply.lean    a FUSE daemon's replies, read: one function a
+                         reply shape (entry, attributes, open, init,
+                         READ's length, READDIR's records).
+                         fuse_reply_run.lean: every read inside the
+                         reply's length, a reply of another length
+                         refused whole, the directory walk over within
+                         len * 128 + 3303 instructions;
+                         fuse_reply_gen.lean prints fuse_reply.c;
+                         fuse_reply.h, fuse_reply_prims.h trusted
+      fuse_node.lean     a FUSE mount's node table under its lock:
+                         fnode_get (a LOOKUP answer's vnode found, its
+                         count one more, or put in) and fnode_evict (a
+                         vnode nothing holds taken out for its FORGET).
+                         fuse_node_inv.lean, fuse_node_step.lean,
+                         fuse_node_thm.lean: a node id and a vnode each
+                         in at most one slot, the vnode's count, no
+                         vnode freed while the table or a CPU holds it,
+                         the count owed, an evicted vnode held by
+                         nothing, under SC and x86-TSO;
+                         fuse_node_gen.lean prints fuse_node.c.
+                         fuse_vnops.c and fuse_fs.h (the read-only
+                         operations: every lookup, stat and read a
+                         request, the position lock released across
+                         it) trusted
       fdg.lean           a descriptor table that grows, from a small
                          storage to FD_MAX: the program's text (two
                          programs, the C's words and the table's own)

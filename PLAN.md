@@ -12717,6 +12717,169 @@ the program now waits before printing it. After the rebase onto
 2797774 (Lean only): the modules built by name, roots checked.
 Commits: 06b4f9f (taken), 68dc47d (the landing), and this line's.
 (u1e, larger model; from u1a's cut; taken, 2026-11-16)
+u1e DONE, 2026-11-16 (commits below), but for what LEFT lists. A
+read-only FUSE mount whose every lookup, stat and read is a request
+to its daemon; the survey's Go hello server runs on it.
+What landed. files/fuse_reply.lean -> fuse_reply.c (with
+fuse_reply_run.lean): a daemon's replies read, one function a shape
+(LOOKUP's entry, GETATTR's attributes, OPEN's handle, INIT's answer,
+READ's length, READDIR's records packed by pack.c's dirent_pack).
+files/fuse_node.lean -> fuse_node.c (with fuse_node_inv.lean,
+fuse_node_step.lean, fuse_node_thm.lean): a mount's node table,
+FUSE_NODES_MAX (64) slots of node id, vnode and count under one
+adaptive lock a mount (a new class, fuse, files 6: concurrency/
+LOCKORDER, adaptive.h, lockorder.c), fnode_get and fnode_evict.
+Trusted: files/fuse_vnops.c (the operations), fuse_mount.c (INIT at
+the mount, busy, unmount), fuse_fs.h, fuse_reply.h,
+fuse_reply_prims.h; files/vfs.h and vfs.c: three fields of
+vnode_ops (reg_fops, dir_fops: a filesystem's own file_ops for its
+regular files and directories; nodev) and their two uses in
+file_for_vnode; ENFILE and ECONNREFUSED in syscall.h. Their axiom
+lines are in arch/x86_64/INVARIANTS.md; files/INVARIANTS.md has
+fs_ops', vnode_ops' and file_ops' entries and the two modules'
+paragraphs; syscall/ABI.md the mount's.
+The design, and where it is not the survey's. (1) INIT is sent by a
+kernel thread the mount starts, since mount(2) is the daemon's own
+call and must return (go-fuse waits for INIT before it serves):
+7.31, max_readahead one page, no flag; every other request waits
+for the answer, killable. A wrong answer ends the connection and is
+ECONNREFUSED to every call (the reference kernel's errno, measured);
+the 24-byte and old-minor answers the reference kernel takes are
+refused here (the owner's ruling: minor 23 or more). (2) The open
+files are the filesystem's own file_ops: OPEN and RELEASE need a
+handle the core's regular-file operations have no place for.
+vnode_ops' read and readdir are NULL for it, so an exec of a file
+of the mount is EACCES (exec reads through vnode_ops' read). (3)
+The position lock: the file layer still takes pos_lock around the
+call (files/fdcall.lean untouched); the operation marks the open
+file busy under it, releases it for the request and takes it again.
+The file layer's chunks (256 bytes) are each a request, so a
+4096-byte read is sixteen READs where the reference kernel sends
+one, and a getdents64 asks READDIR again for each chunk it packs.
+(4) The node table holds a reference to each vnode in it (the
+survey's "simplest first"), and FORGET is sent when a full table
+evicts a vnode nothing else holds, with the count owed; none at the
+unmount (the reference kernel sends none either). A vnode holds its
+parent, so eviction is leaves first and busy counts the children.
+More than 64 vnodes of one mount held at once is ENFILE. (5) A
+symbolic link's target is read once, when its vnode is made, since
+the emitted walk reads vnode.link with no lock. (6) No STATFS (no
+statfs call exists; a stat of the mount needs none) and no DESTROY
+(the survey measured none for a plain fuse mount).
+PROVED (no sorry; propext, Classical.choice, Quot.sound).
+fuse_reply_run.lean, of one CPU running each reader alone:
+`entry_inside`, `attr_inside`, `open_inside`, `init_inside`,
+`dir_inside` (every read of w bytes at a has p <= a and a + w <= p
++ len); `*_ends` and `dir_ends` (the directory walk is over within
+len * 128 + 3303 instructions whatever the bytes: a record takes it
+at least 32 bytes on); `entry_whole`, `attr_whole`, `open_whole`,
+`init_whole` (an answer of 0 only for a reply of the shape's
+length: refused whole otherwise, none of it read), `dir_whole` (an
+answer of 0 with nothing refused by the packer walked exactly len
+bytes: no record cut short, no byte left over), `read_ok`. The
+fixed shapes by one argument over a table decided on each listing
+(`okF`, `fixed`); the walk by an invariant and a ranking measure,
+59 cases. fuse_node_thm.lean, of every state reached, any number of
+CPUs, under SC and x86-TSO (no plain store): `Inv_step` (142
+instructions, eight windows), `node_mutex`, `nodeid_once`,
+`vnode_once`, `vnode_count`, `table_live`, `held_live`, `get_live`,
+`count_owed`, `evict_count`, `evict_idle`, `insert_new`: a node id
+and a vnode each in at most one slot at every instant; a vnode's
+count is the references kept elsewhere, the slots naming it and the
+CPUs'; no vnode with a zero count is in the table or in a CPU's
+hand; a slot's count is the answers taken for its node id since it
+came in, and that is what an eviction hands on; an evicted vnode is
+held by nothing at the eviction's first write.
+NOT PROVED, each said where it stands: what a reply's content must
+be beyond its length (the text of fuse_reply.lean, judged); that
+fuse_vnops.c gives the readers the reply's own buffer and count,
+and gives fnode_get a vnode nobody else knows; that the FORGET sent
+is what evict handed on; the join of the node table's count with
+vnode.lean's (one word, two programs' theorems: vcount.lean's kind
+of join is not made); busy's exactness (argued in fuse_mount.c);
+no bound in steps on any wait for a daemon.
+THE JUDGES, both in test/diff's list (the reference side loads
+fuse.ko, as t_fusemount's). user/t_fusehello.c: the survey's
+gohello (user/fuse/go/gohello, go-fuse v2.12.1, built by
+user/Makefile with the pinned toolchain into the test's own image)
+mounted by its own mount(2), every capability refused; stat of the
+root, of the file, of a missing name and through the file, ls, cat,
+seek, an open of the directory for writing, umount2 busy with the
+cwd inside and then taken, the daemon's exit 0: 28 lines agree.
+user/t_fusebad.c: a daemon that answers one opcode wrongly a case,
+35 cases (INIT short, of another major, of an old minor, an error,
+never; an entry short, long, the root's node, node 0, no file
+type, a size past INT64_MAX, an error of the wrong sign, out of
+range, another unique, an error with a body, none, the daemon's
+own EIO; attributes short, long, another type, never; an open
+reply short and long; a READ of more than asked; an empty link; a
+READDIR with no name, a slash, a NUL, a name length past the reply,
+of 2^31, a record cut short, bytes left over, a name of 300 bytes,
+more than asked), a reader killed by SIGKILL while its READ is
+never answered (reaped while the daemon sleeps: here, not there),
+two hundred lookups of a hundred names through the 64 slots (every
+one answered, and the daemon's ledger of what it gave against what
+it was told to forget balanced), and this kernel's free frames
+after ten more rounds as after ten (MEM_GETFRAMES): 44 lines agree,
+no panic. The lines that differ by design are "d:" lines (not
+compared): the reference kernel takes a 24-byte INIT and an old
+minor; marks the whole mount bad after the root's node id comes for
+a child (here the one lookup is EIO); stops a directory's walk in
+silence at a record cut short; follows an empty link to its
+directory; answers ECONNABORTED where this kernel answers ENOTCONN
+for a request the daemon had read (the test prints one word for
+both). test/boot's t_fusedev reads and answers the mount's INIT
+first (a new check).
+FOUND. (a) go-fuse takes INIT 7.31 with 16 bytes of argument and
+no flag as it is; nothing of the Go runtime's needed a change. (b)
+doc/fuse-survey.md's judge (test/fuse/run.sh) cannot boot this
+kernel on its own image: start.c's mount selftest wants /etc and
+/etc/motd (added to user/fuse/survey.sh's image), and then finit's
+mkdir and statx are ENOSYS; its judge-c stays outside the gate. (c)
+Lost an hour to two slips of the session's own, not the tree's: a
+regular expression that replaced the middle of fuse_node_inv.lean
+and a script that truncated t_fusebad.c before reading it; commit
+locally before any scripted edit.
+(d) A request's unique id is odd whenever its slot is: t_fusedev
+said "even" of the one request it read while slot 0 was always
+free, and INIT's sender may still hold it; the line now says "not
+0", which is what this kernel promises (no INTERRUPT is sent, so
+bit 0 means nothing here). (e) Four of t_fusedev's lines now wait
+for the kernel thread's line before printing (the coordinator's
+report of one torn on the serial port).
+WHAT u1f CAN CALL. fuse_vnops.c's `call` (a request and its reply
+with INIT waited for), pos_begin and pos_end (the position's mark
+around a request), node_for (a reply's entry to a vnode: CREATE's
+and MKDIR's too), node_getattr; fuse_reply.lean's `shape` and
+`attrS` for a new reply (fuse_write_out is 8 bytes: one line and
+its table); fnode_get and fnode_evict as they are. For writes:
+fusefs_file_ops needs a write and ff_open its flags; the core's
+EROFS in file_for_vnode is before the filesystem's file_ops are
+chosen and must move behind a vnode_ops answer (w2b's design of
+the writing operations decides the shape); FUSE_ARG_MAX and the
+request stage for WRITE are u1c2's LEFT (3).
+LEFT. (1) The chunk: a READ and a READDIR a 256-byte chunk; a
+file layer piece of a page for a filesystem that asks for one. (2)
+The joins: the node table's count with vnode.lean's, and the
+readers' "alone" with a program many CPUs run (files/alone.lean's
+kind). (3) busy and the drain as emitted code with the table. (4)
+statfs and fstatfs with STATFS. (5) An empty symbolic link, a
+24-byte INIT and minors under 23, as the reference kernel takes
+them. (6) FORGET before a table is full (a count of idle vnodes,
+or a sweep), and FUSE_NODES_MAX as a number that grows. (7) Whole
+calls serialised on one open file (the mark is a chunk's). (8)
+ECONNABORTED for a request in flight at the abort (fuse.lean's
+constant: u1c's). (9) exec and mmap of a file of the mount. (10)
+The survey's judge on this kernel (finit's calls).
+The gate, on the tree as landed (before the last rebase, at a4e4677):
+make with no warning and 77 "matches" lines (fuse_reply.c's and
+fuse_node.c's among them); the boot test PASS; the differential
+test PASS (t_fusemount 106, t_fusehello 28 and t_fusebad 44 lines).
+One boot test failed before it, on the "even" of (d). The mount
+selftest's line once read "0 the mount" on a scratch kernel booted
+beside a proof build (the walkers never met a mount in 40): not
+seen on an idle machine.
+Commits: 32f9d69 (taken), the landing, and this line's.
 (w2a, smaller model; the owner's word of 2026-11-16 on a tmpfs before FUSE's writes; taken, 2026-11-16)
 w2a DONE, 2026-11-16: doc/tmpfs-survey.md, measured on the reference
 kernel's tmpfs at /tmp under strace (test/tmpfs/survey: busybox's

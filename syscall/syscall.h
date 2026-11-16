@@ -362,6 +362,7 @@
 #define EBUSY   16
 #define EEXIST  17
 #define ENODEV  19
+#define ENFILE  23                        /* a FUSE mount with FUSE_NODES_MAX vnodes held (files/fuse_fs.h) */
 #define ENOTDIR 20
 #define EISDIR  21
 #define EINVAL  22
@@ -376,6 +377,7 @@
 #define ENOSPC  28
 #define ELOOP   40
 #define EMSGSIZE 90
+#define ECONNREFUSED 111                  /* a FUSE mount whose daemon answered INIT wrongly (files/fuse_mount.c) */
 #define ENOTCONN 107                      /* a FUSE mount whose connection has ended (files/fuse.h) */
 #define ETIMEDOUT 110
 /* Two results a primitive may return that never reach ring 3: the

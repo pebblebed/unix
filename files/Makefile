@@ -75,10 +75,17 @@
 # theorem's windows are written by fuse_mkstep.py, and fuse_sim.py
 # is the program on executions, run by hand), and mount's data string
 # for the type "fuse" (fuse_opts.lean with fuse_opts_run.lean, the
-# proof that it reads inside its length and ends -> fuse_opts.c).
+# proof that it reads inside its length and ends -> fuse_opts.c),
+# and a FUSE daemon's replies read (fuse_reply.lean with
+# fuse_reply_run.lean, the proofs that each reader stays inside the
+# reply and the directory walk ends -> fuse_reply.c), and a FUSE
+# mount's node table (fuse_node.lean with fuse_node_inv.lean,
+# fuse_node_step.lean and fuse_node_thm.lean, its invariant, step
+# theorem and what they say of a run -> fuse_node.c: fnode_get,
+# fnode_evict).
 # vfs.c, fd_alloc.c, pipe_alloc.c,
 # eventfd_alloc.c, epoll_alloc.c, netdev_glue.c, fuse_glue.c,
-# fuse_mount.c, mountcall.c,
+# fuse_mount.c, fuse_vnops.c, mountcall.c,
 # fscontext_alloc.c, initramfs.c, memdev.c and consdev.c are trusted C
 # built by the root Makefile's pattern rule.
 ROOT := ..
@@ -105,6 +112,8 @@ EPGEN  := $(ROOT)/.lake/build/bin/epoll_gen
 NDGEN  := $(ROOT)/.lake/build/bin/netdev_gen
 FUGEN  := $(ROOT)/.lake/build/bin/fuse_gen
 FOGEN  := $(ROOT)/.lake/build/bin/fuse_opts_gen
+FRPGEN := $(ROOT)/.lake/build/bin/fuse_reply_gen
+FNDGEN := $(ROOT)/.lake/build/bin/fuse_node_gen
 FCGEN  := $(ROOT)/.lake/build/bin/fdcall_gen
 VCGEN  := $(ROOT)/.lake/build/bin/vncall_gen
 FTGEN  := $(ROOT)/.lake/build/bin/fdtab_gen
@@ -150,7 +159,8 @@ PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.
           $(ROOT)/model/Refine.lean $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
 all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
-     opencall.o pipe2call.o resolve.o pollscan.o eventfd.o epoll.o netdev.o fuse.o fuse_opts.o
+     opencall.o pipe2call.o resolve.o pollscan.o eventfd.o epoll.o netdev.o fuse.o fuse_opts.o \
+     fuse_reply.o fuse_node.o
 
 $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build rw_gen files.rw_ledger
@@ -284,6 +294,30 @@ $(FOGEN): fuse_opts.lean fuse_opts_run.lean fuse_opts_gen.lean path.lean path_ru
 fuse_opts.c: $(FOGEN)
 	$(FOGEN) > $@.tmp && mv $@.tmp $@
 
+# A FUSE daemon's replies: the readers, and the proofs that each
+# reads inside the reply's length, refuses a reply of another length
+# than its shape's, and that the directory walk ends
+# (fuse_reply_run.lean, which fuse_reply_gen imports) -> fuse_reply.c;
+# fuse_reply.h and fuse_reply_prims.h are trusted.
+$(FRPGEN): fuse_reply.lean fuse_reply_run.lean fuse_reply_gen.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build fuse_reply_gen
+
+fuse_reply.c: $(FRPGEN)
+	$(FRPGEN) > $@.tmp && mv $@.tmp $@
+
+# A FUSE mount's node table: its two operations, its invariant, its
+# step theorem and what they say of a run (fuse_node_inv.lean,
+# fuse_node_step.lean, fuse_node_thm.lean, which fuse_node_gen
+# imports) -> fuse_node.c; the lock is the adaptive lock through its
+# specification; fuse_fs.h is trusted.
+$(FNDGEN): fuse_node.lean fuse_node_inv.lean fuse_node_step.lean fuse_node_thm.lean fuse_node_gen.lean $(MODEL) \
+           $(ROOT)/model/Cut.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Refine.lean \
+           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
+	cd $(ROOT) && $(LAKE) build fuse_node_gen
+
+fuse_node.c: $(FNDGEN)
+	$(FNDGEN) > $@.tmp && mv $@.tmp $@
+
 $(FCGEN): fdcall.lean fdcall_gen.lean calls_fd.lean calls_fd_tab.lean calls_fd_sim.lean \
           calls_fd_inv_tab.lean calls_fd_inv.lean calls_fd_tso.lean \
           calls_fdg.lean calls_fdg_tab.lean calls_fdg_sim.lean calls_fdg_ci.lean \
@@ -380,6 +414,8 @@ ifs.o: ifs.c vfs.h ifs_prims.h
 epoll.o: epoll.c epoll_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
 netdev.o: netdev.c netdev_prims.h $(ROOT)/devices/virtio/virtio_net.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
 fuse.o: fuse.c fuse_prims.h fuse.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
+fuse_reply.o: fuse_reply.c fuse_reply.h fuse_reply_prims.h vfs.h pack_prims.h
+fuse_node.o: fuse_node.c fuse_fs.h fuse.h fuse_reply.h vfs.h $(ROOT)/concurrency/adaptive.h $(ROOT)/syscall/syscall.h
 eventfd.o: eventfd.c eventfd_prims.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
 pipe.o: pipe.c pipe_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/scheduler/sleepq.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -445,6 +481,10 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "fuse.c matches fuse.lean"
 	$(FOGEN) | diff -u fuse_opts.c -
 	@echo "fuse_opts.c matches fuse_opts.lean"
+	$(FRPGEN) | diff -u fuse_reply.c -
+	@echo "fuse_reply.c matches fuse_reply.lean"
+	$(FNDGEN) | diff -u fuse_node.c -
+	@echo "fuse_node.c matches fuse_node.lean"
 	$(FCGEN) | diff -u fdcall.c -
 	@echo "fdcall.c matches fdcall.lean"
 	$(VCGEN) | diff -u vncall.c -
@@ -473,6 +513,7 @@ clean:
 	rm -f opencall.o opencall.c.tmp
 	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp mtabd.o mtabd.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
 	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp epoll.o epoll.c.tmp netdev.o netdev.c.tmp fuse.o fuse.c.tmp
+	rm -f fuse_reply.o fuse_reply.c.tmp fuse_node.o fuse_node.c.tmp
 	rm -f resolve.o resolve.c.tmp
 	rm -f pollscan.o pollscan.c.tmp
 
