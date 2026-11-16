@@ -10990,6 +10990,14 @@ mount, stacked mounts. (3) A data string over SCRATCH_LEN - 1 and a
 source over EXEC_STR_MAX - 1 (Linux takes a page). (4) MNT_EXPIRE's
 mark is never cleared by a use. (5) The parser's answer as a theorem
 (a spec of the options) rather than a judge.
+The gate, on the tree as landed: make with no warning and 75
+"matches" lines (fuse_opts.c's and dispatch.c's among them); the
+boot test PASS; the differential test PASS (t_fusemount's 106 lines
+on its first run). One boot test failed before it: the kernel's
+ENOTCONN line inside t_fusedev's close line on the one serial port;
+the program now waits before printing it. After the rebase onto
+2797774 (Lean only): the modules built by name, roots checked.
+Commits: 06b4f9f (taken), 68dc47d (the landing), and this line's.
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,
