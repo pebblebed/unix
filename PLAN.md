@@ -10397,6 +10397,7 @@ its pcs shifted (218 to 228). Left: `edge` (one report an event on
 one CPU), still the simulator's alone; fresh_clear's mend. Gate on
 the tree it was done on: make with no warning and every "matches"
 line, test/boot PASS, test/diff PASS three times.
+(e3, smaller model; cut 2026-11-16 on e2's finding; taken, 2026-11-16)
 (q1, smaller model) n1i's owed: the virtqueue's x86-TSO theorem
 joined to the contract device's invariant; VIRTQ_SECTION_MAX a
 theorem.
