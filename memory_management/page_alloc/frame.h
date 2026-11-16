@@ -46,6 +46,8 @@ struct frame {
 #define FRAME_OWNER_FDT   11   /* a page of a descriptor table (files/fd_alloc.c) */
 #define FRAME_OWNER_VIRTIO 12  /* a virtqueue's area or buffer, read and written by the device (devices/virtio) */
 #define FRAME_OWNER_ZERO  13   /* the zero frame: one, the kernel's, mapped by every zero page (vm/space.c) */
+#define FRAME_OWNER_TMPFS 14   /* a page of a tmpfs file's bytes (files/tmpfs_pages.c) */
+#define FRAME_OWNER_TMPFS_INDEX 15   /* a frame of a tmpfs file's index of its pages (files/tmpfs_pages.c) */
 
 struct adaptive;
 extern struct adaptive frame_lock;   /* guards the list and the counters */

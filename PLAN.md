@@ -33,6 +33,11 @@ term of INTR_OFF_MAX grows with the number of threads (X12b, done
 (X12g, done 2026-11-16). The cap on threads is a word fixed at boot
 from memory, at most the compile-time THREADS_MAX, and
 thread_alloc's theorems are of every cap (t2, done 2026-11-16).
+A tmpfs is mounted on /tmp at boot, the first filesystem that can
+be written: files in one directory, created, written, truncated
+and unlinked, its names and its files' frames by emitted, proved
+programs (w2b, done 2026-11-16; directories, rename, links and the
+attribute calls are w2c to w2g).
 Proofs 1, 2, 3a, 3b, 3c and 4 done; the scheduler loop is emitted
 (scheduler/loop.c: schedule and sched_finish, 2026-10-29) with the
 run queue, the wake list and the sleep-queue serve as call-refined
@@ -14272,7 +14277,7 @@ times, statfs; w2d (larger) directories, after g6 proved; w2e
 u1g follows w2e. Questions (section 5): file mmap later; size= half
 of memory by default; only /tmp a tmpfs, / stays the initramfs; one
 lock per tmpfs; hard links yes; xattrs and the rarer flags refused.
-(w2b, larger model; w2a's first grain, the owner's word of 2026-11-16; taken, 2026-11-16)
+(w2b, larger model; w2a's first grain, the owner's word of 2026-11-16; taken, 2026-11-16; done, 2026-11-16, below)
 w2b, FIRST CHECKPOINT (2026-11-16): the two programs and their
 simulators, and the directory's proof; nothing emitted, nothing in
 the kernel. files/
@@ -14337,6 +14342,125 @@ judges. The judges are
 written and measured on the reference kernel (user/t_tmpfs.c, 120
 lines; user/t_tmpstress.c; busybox with rm) and land with the
 kernel side.
+w2b DONE (2026-11-16): a tmpfs is mounted on /tmp at boot, with
+files in its one directory: create, write, read, O_TRUNC, O_APPEND,
+holes, unlink, a listing by cookie. In, beside the first
+checkpoint's two programs and proofs:
+- files/tmpfs_dir.c and files/tmpfs_pages.c, emitted
+  (tmpfs_dir_gen.lean, tmpfs_pages_gen.lean; "matches" lines in
+  files/Makefile), after their invariants and step theorems.
+- files/tmpfs.c, trusted (axiom entry "files/tmpfs.c" in
+  arch/x86_64/INVARIANTS.md): the type "tmpfs", nodes and records
+  from kmalloc, the primitives (files/tmpfs_prims.h), and the vnode
+  operations over the two emitted files. Frames: owner 14 a page of
+  bytes, 15 a frame of an index. One lock class, tmpfs (files 7,
+  after u1e's fuse), for a mount's name lock and for each node's
+  lock, which never nest: the survey's second class, tmpnode, would
+  have been the seventeenth, and adaptive_prims.h allows a class a
+  chain, NSLEEPQ = 16 of them. The next class anyone adds needs
+  NSLEEPQ raised or classes shared.
+- files/vfs.h: the operations that change a filesystem, designed
+  once as the survey lays them out, each with its contract: create,
+  mkdir, unlink, rmdir, rename, link, symlink, write, setattr, open,
+  fsync, and fs_ops's statfs; and two the survey did not list, lock
+  and unlock (a file's data lock, held by the core across one read,
+  write or lseek). The tmpfs fills create, unlink, write, open, lock
+  and unlock; the rest are NULL in every filesystem and no core path
+  calls them. The initramfs fills none and answers EROFS through
+  the core's defaults. No signature u1e uses changed; its reg_fops,
+  dir_fops and nodev stand before them in the table.
+- sys_openat: files/opencall.lean's statement is test for test what
+  it was; three calls' texts changed (the get is open_resolve, which
+  asks the directory's filesystem to make a missing file under
+  O_CREAT; open_excl reads whether this call made it; the open is
+  handed O_TRUNC) and what the primitives answer
+  (files/opencall_prims.h), so the joins of calls_fd, calls_fdg and
+  calls_vn stand unchanged.
+- unlink (87) and unlinkat (263): two arms at the end of
+  syscall/dispatch.lean's cases, after n2b's socket and connect,
+  which landed first (no earlier pc moved; 1325 instructions, 42
+  windows, 93 sites, the two new ones, at 1303 and 1314, each a path
+  checked straight before its copy), files/calls.c's sys_unlinkat
+  behind them. AT_REMOVEDIR is ENOSYS until w2d. Three lists of the
+  sites' names in dispatch.lean are not syscall/regen_proof.py's
+  (Inv_init's simp, and the macros site_closer and at_site): a new
+  site is added to them by hand.
+- Judges: user/t_tmpfs.c in test/diff, 120 lines agreeing with the
+  reference kernel's tmpfs; the shell session's "t: tmp hi 0"
+  (busybox gains rm: CONFIG_RM); user/t_tmpstress.c in test/boot,
+  four threads on eight names, ending with no name left, no frame a
+  tmpfs's by the census (owners 14 and 15: exactly none) and the
+  free frames back within the program's tolerance.
+PROVED: as the first checkpoint says, of the two programs, on any
+number of CPUs, SC and x86-TSO. Nothing more was proved by the
+kernel side; files/tmpfs_path.lean adds two statements, below.
+RESTS ON g6's HYPOTHESIS: nothing any more. g6 proved
+ParentArrives while this grain ran (files/parent_inv.lean,
+parent_arrives), so files/tmpfs_path.lean's two theorems, written
+against it as a named hypothesis, cite the theorem instead:
+create_names and unlink_names join the walk's answer (the reference
+kernel's parent and last component) to insert_sees and remove_sees.
+Each is of two runs of two programs; that files/calls.c hands the
+walk's answer to the filesystem is read, not proved.
+TRUSTED: files/tmpfs.c; in files/vfs.c, regfile_write and
+file_for_vnode's asking of the filesystem's open; in files/calls.c,
+pos_lock's data lock, open_resolve, sys_unlinkat and the corner
+cases they decide from what the walk hands out (an empty last name,
+"." and "..", a slash after the name), judged by t_tmpfs's lines; in
+proc/exec.c, image_read's lock; start.c's mount.
+WHAT w2c AND u1f CAN CALL: the vnode_ops slots above, unchanged, to
+fill (setattr with struct kattr and its KATTR_* mask, FUSE's
+SETATTR's; fsync; statfs in fs_ops); tmpfs_page_find and
+tmpfs_page_make under a node's lock, tmpfs_index_detach and
+tmpfs_tree_free for a truncation to nothing; the tmpfs's `used` and
+`limit` for statfs; files/calls.c's parent_of (the walk to the
+parent from a dirfd, with the reference rules) and its dots test,
+for every call that acts on a name; open_resolve's create path,
+which already passes the open's mode (no umask yet); the dispatcher
+arm's shape for a path call (withPath, as unlink's).
+THE GATE, as it was run (2026-11-16): the whole gate on the two
+commits over 3953d42: make with no warning and 80 "matches" lines;
+test/boot PASS, the tmpfs case among them; test/diff 33 of 34
+programs agreeing, t_tmpfs's 120 lines and sh's 28 among them. The
+34th, t_bigroexec, was main's own failure, found here: since the
+busybox rebuild its composed image (the gate's programs and its 20
+MB, 30.5 MB of files) no longer unpacked on the reference kernel at
+128 MB, with or without this grain's two programs. Mended in a
+commit of its own before w2b's, by the coordinating session's word:
+test/diff/run.sh composes the image of a program that has a
+manifest from the gate's manifest less the other test programs, so
+it stays at 128 MB, as every frame count in the suite is sized, and
+does not come back with the next test program (more memory for that
+one boot was the other way, and would have). t_bigroexec's 10
+lines and the three FUSE judges' agree again. Then the whole gate
+once more, on the three commits over b42098f: make with no warning
+and 81 "matches" lines, test/boot PASS, test/diff PASS, 35 programs.
+A rebase after that goes by the lighter rule: the modules that
+import what changed, the roots check, and the NOCHECK make with both
+tests where C or a test could differ.
+LEFT, each recorded where it lives:
+- the three counts (the tmpfs's names, files/vnode.lean's, the
+  index's frames) as one equation; that release is called at zero
+  and frees the index is read (files/INVARIANTS.md, "The tmpfs").
+- the order of cookies and that a listing answers the greatest
+  below its bound: the simulator's, not a theorem.
+- a writev to a tmpfs file is a write for each iovec (the
+  dispatcher's loop): Linux's is one write (syscall/ABI.md).
+- a full descriptor table is found after O_TRUNC has emptied the
+  file, where Linux finds it before (syscall/ABI.md).
+- no umask, no times, st_blocks from the size (w2c); a partial
+  truncation (ftruncate, w2c) wants its own design under the node's
+  lock: frames wholly past the new end freed, the last page's tail
+  zeroed.
+- nodes and records are not charged (nr_inodes: w2g): a create is
+  refused at m5's reserve, the same racy test as a page's, and the
+  name lock's section is as long as the directory.
+- a file that is being executed can be written (Linux: ETXTBSY).
+- `(void)mode` is still sys_openat's first statement though the get
+  reads `mode`: the statement's shape is what three joins stand on.
+- the tmpfs's readdir fixes its bound when ".." is passed; whether
+  the reference kernel fixes it there or at the open is not
+  measured (t_tmpfs's line creates after "..").
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,

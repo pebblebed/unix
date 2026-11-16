@@ -5,25 +5,52 @@
  * anything (a word of its own the program never writes), so what it
  * relies on is this list:
  *
- * fd_table() (files/fdtab_prims.h) and vn_resolve(dirfd, a, &r)
- *   (files/vncall_prims.h, calls.c's resolve, trusted until grain c9:
- *   the one call that takes a vnode count) are those headers', with
- *   their contracts there.
+ * fd_table() (files/fdtab_prims.h) is that header's, with its
+ *   contract there.
+ * open_resolve(dirfd, flags, mode, &r): the open's vnode with a
+ *   reference, the caller's, and r 0 where the path named it or
+ *   OPEN_MADE where this call's create answered it; or NULL, no
+ *   reference, and the error in r. It is vn_resolve(dirfd,
+ *   open_atflags(flags), &r) (files/vncall_prims.h; the last
+ *   component followed unless O_NOFOLLOW), and, where that names
+ *   nothing and the open creates (O_CREAT without O_PATH), the
+ *   parent directory found by vfs_lookup_parent and the file asked
+ *   of its filesystem (vnode_ops.create, files/vfs.h: the name's
+ *   search and making one step, O_EXCL's refusal the filesystem's).
+ *   Linux's answers in its order: O_CREAT with O_DIRECTORY is EINVAL
+ *   before the path is read; a path ending in a slash under O_CREAT
+ *   is EISDIR once its parent is found; a parent that is missing or
+ *   not a directory is the walk's ENOENT or ENOTDIR. Where the
+ *   parent's filesystem has no create, r is ENOENT and the fact is
+ *   kept for open_creates in the thread's scratch area, which no
+ *   other primitive of an open touches. Trusted: the one call that
+ *   takes a vnode count, and the parent walk's (until PLAN.md's g6;
+ *   files/INVARIANTS.md, "The tmpfs").
  * open_atflags(flags): AT_SYMLINK_NOFOLLOW when (flags & O_NOFOLLOW)
- *   != 0, else 0; the atflags resolve is given (its last component
- *   followed unless O_NOFOLLOW). Reads its argument only.
- * The five yes-or-no reads, each exactly this C expression, reading
- *   the flags and a vnode the caller holds and touching no count:
- *   open_creates(flags):           (flags & O_CREAT) != 0
- *   open_excl(flags):              (flags & O_CREAT) && (flags & O_EXCL)
+ *   != 0, else 0. Reads its argument only; open_resolve's.
+ * The five yes-or-no reads, each reading the flags, a vnode the
+ *   caller holds and what is said here, and touching no count
+ *   (creating: O_CREAT without O_PATH, which drops it as Linux's
+ *   build_open_flags does):
+ *   open_creates(flags):           creating, and this thread's last
+ *                                  open_resolve found the parent with
+ *                                  no create operation: EROFS
+ *   open_excl(flags, r):           creating && (flags & O_EXCL) &&
+ *                                  r != OPEN_MADE: the name was there
  *   open_not_dir(flags, v):        (flags & O_DIRECTORY) && !S_ISDIR(v->mode)
- *   open_truncates(flags, v):      (flags & O_TRUNC) && S_ISREG(v->mode) && !(flags & O_PATH)
- *   open_truncates_dir(flags, v):  (flags & O_TRUNC) && S_ISDIR(v->mode) && !(flags & O_PATH)
- *   v->mode is fixed when the vnode is made. O_TRUNC asks to write
- *   whatever the access mode, as Linux's build_open_flags has it
- *   (MAY_WRITE), and O_PATH drops it: on a filesystem that is
- *   read-only, as every one here is, a regular file is EROFS and a
- *   directory EISDIR (do_open, may_open).
+ *   open_truncates(flags, v):      (flags & O_TRUNC) && S_ISREG(v->mode) &&
+ *                                  !(flags & O_PATH) && v->ops->open == NULL
+ *   open_truncates_dir(flags, v):  ((flags & O_TRUNC) || (flags & O_CREAT)) &&
+ *                                  S_ISDIR(v->mode) && !(flags & O_PATH)
+ *   v->mode and v->ops are fixed when the vnode is made. O_TRUNC
+ *   asks to write whatever the access mode, as Linux's
+ *   build_open_flags has it (MAY_WRITE), and O_PATH drops it: a
+ *   regular file of a filesystem with no open operation, which is
+ *   read-only, is EROFS, and a directory EISDIR, as it is under
+ *   O_CREAT (do_open, may_open). A regular file of a filesystem with
+ *   an open is truncated by it: file_open_vnode is handed O_TRUNC
+ *   and files/vfs.c's file_for_vnode asks the filesystem
+ *   (vnode_ops.open) once the file is made.
  *
  * The rest are emitted: vnode_put, file_open_vnode and file_put
  * (files/vfs.h, files/vnode.c: the open takes a vnode reference of its
@@ -37,9 +64,12 @@
 
 struct vnode;
 
+#define OPEN_MADE 1                 /* open_resolve's r: this call's create answered */
+
+struct vnode *open_resolve(uint64_t dirfd, uint64_t flags, uint64_t mode, uint64_t *r);
 uint64_t open_atflags(uint64_t flags);
 bool open_creates(uint64_t flags);
-bool open_excl(uint64_t flags);
+bool open_excl(uint64_t flags, uint64_t r);
 bool open_not_dir(uint64_t flags, struct vnode *v);
 bool open_truncates(uint64_t flags, struct vnode *v);
 bool open_truncates_dir(uint64_t flags, struct vnode *v);

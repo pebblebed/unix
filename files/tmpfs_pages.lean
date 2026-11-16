@@ -19,7 +19,7 @@ two-level sparse index of frames.
   of the leaf in slot `hi` of the root. A NULL anywhere on the way is
   a hole, which reads as zeros (files/tmpfs.c). TMPFS_SLOTS squared
   pages is the most a file holds (TMPFS_FILE_MAX bytes).
-* The node's data lock (concurrency/LOCKORDER, class tmpnode) is held
+* The node's data lock (concurrency/LOCKORDER, class tmpfs) is held
   by the caller around `tmpfs_page_find`, `tmpfs_page_make` and
   `tmpfs_index_detach` (files/tmpfs.c takes it for one whole read,
   write or truncation of the file); every store to the node's `root`

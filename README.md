@@ -1069,7 +1069,12 @@ Map of the source tree:
                          first touch makes a cross-call);
                          and t_dontneed (m5c: MADV_DONTNEED while
                          another thread uses the pages) and t_fixed
-                         (m5b: MAP_FIXED likewise);
+                         (m5b: MAP_FIXED likewise); t_tmpfs
+                         (w2b: the tmpfs at /tmp, create, write,
+                         holes, O_TRUNC, O_APPEND, unlink, listing,
+                         against the reference kernel's tmpfs);
+                         t_tmpstress the boot test's judge of the
+                         tmpfs under four threads, run as init;
                          t_grow (c26's, its select lines differing until
                          the switch) and t_evict (v7b's eviction) in the
                          image and not in its list; t_link test/link's;
@@ -1754,8 +1759,12 @@ Map of the source tree:
                          what they say of a run (a name is a
                          reference; each call answers for the
                          directory at one instant), under x86-TSO
-                         too; nothing emitted yet. tmpfs_dir_sim.py
-                         runs the program with the clauses
+                         too; tmpfs_dir_gen.lean prints tmpfs_dir.c.
+                         tmpfs_dir_sim.py runs the program with the
+                         clauses. tmpfs_path.lean: a create and an
+                         unlink by path, joined to the walk to the
+                         parent (parent_inv.lean's parent_arrives)
+      tmpfs_dir.c        generated
       tmpfs_pages.lean   a tmpfs file's pages: an index of two levels
                          of frames under the node's data lock, the
                          mount's charge, the detach and the free;
@@ -1763,7 +1772,17 @@ Map of the source tree:
                          _thm.lean as the directory's (a frame has
                          one referrer; the charge is the pages; a
                          detached index is freed leaf by leaf);
-                         nothing emitted yet; tmpfs_pages_sim.py
+                         tmpfs_pages_gen.lean prints tmpfs_pages.c;
+                         tmpfs_pages_sim.py
+      tmpfs_pages.c      generated
+      tmpfs.h            the tmpfs's structures and the two emitted
+                         files' functions, with their contracts
+      tmpfs_prims.h      the primitives the two emitted files call
+      tmpfs.c            the filesystem type "tmpfs", mounted on /tmp
+                         at boot: nodes and records, the primitives,
+                         and the vnode operations (lookup, readdir,
+                         create, unlink, read, write, open's O_TRUNC,
+                         the data lock, release) over the two; trusted
       fuse_opts.lean     mount(2)'s data string for the type "fuse",
                          read a byte at a time as the reference kernel
                          reads it (fd=, rootmode=, user_id=, ...);
@@ -1980,22 +1999,30 @@ eventfd2 and epoll; readlink and readlinkat; mmap's reservations by
 addresses and MAP_FIXED inside the caller's own; exec's .bss as zero
 pages; poll and ppoll to RLIMIT_NOFILE; CLOCK_REALTIME from the CMOS
 clock's epoch; the walk following symbolic links of the image, but a
-last link, which every call still answers itself (F4f).
+last link, which every call still answers itself (F4f); a tmpfs on
+/tmp, the first filesystem that can be written: files in its one
+directory created (O_CREAT, O_EXCL), written (holes, O_APPEND,
+O_TRUNC) and unlinked, with unlink and unlinkat (w2b).
 
 Proved against trusted. The C inside the proved boundary is emitted, and
 each emitted file has its "matches" line in `make`. New among it:
 random/random.c, devices/pci/pci_cfg.c, devices/virtio/virtq.c,
 files/netdev.c, eventfd.c, epoll.c and pollscan.c, vm/slot_arena.c,
-time/epoch.c, and vnode.c's walk with links (its frames are vfs.c's,
-trusted). New hand-written trusted C, each with its axiom line in
-arch/x86_64/INVARIANTS.md or its directory's: the virtio
+time/epoch.c, vnode.c's walk with links (its frames are vfs.c's,
+trusted), and the tmpfs's two, files/tmpfs_dir.c (a directory's names
+under the name lock: a name is a reference to its node) and
+files/tmpfs_pages.c (a file's index of frames: a frame in one place,
+the mount's charge its pages). New hand-written trusted C, each with
+its axiom line in arch/x86_64/INVARIANTS.md or its directory's: the virtio
 transport and driver (virtio_pci.c, virtio_net.c, virtq_glue.c), the PCI
 port traffic (pci.c), the address-space switch and eviction (hal/mmu.c's
 space_switch, vm/space.c's space_put and space_evict, the cross-call's
 handler), the RTC read (hal/rtc.c), RDSEED and RDRAND (hal/rdseed.c),
-and the glue of the generator, /dev/net0, the eventfd, the epoll and the
-slot arenas. A virtio device is not contained: bus mastering is on and
-the machine has no IOMMU.
+the glue of the generator, /dev/net0, the eventfd, the epoll and the
+slot arenas, and the tmpfs's glue with the core's paths to a writable
+filesystem (files/tmpfs.c; open's create and truncation and unlink in
+files/calls.c and files/vfs.c). A virtio device is not contained: bus
+mastering is on and the machine has no IOMMU.
 
 Models that emit nothing. concurrency/lendlock.lean, the adaptive lock
 with priority lending: turnstile.c was printed from it on 2026-11-15 and

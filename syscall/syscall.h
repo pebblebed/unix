@@ -93,6 +93,8 @@
 #define SYS_getrandom       318
 #define SYS_mount           165
 #define SYS_umount2         166
+#define SYS_unlink          87
+#define SYS_unlinkat        263
 
 /* mount(2)'s flags (files/mountcall.c): MS_MGC_VAL, the old magic in
  * the top 16 bits, is taken off; these are the ones that ask for
@@ -378,6 +380,7 @@
 #define ENAMETOOLONG 36
 #define ENOSYS  38
 #define ENOSPC  28
+#define EFBIG   27
 #define ELOOP   40
 #define EMSGSIZE 90
 #define ECONNREFUSED 111                  /* a FUSE mount whose daemon answered INIT wrongly (files/fuse_mount.c) */

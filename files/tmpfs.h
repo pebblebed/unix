@@ -1,0 +1,111 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The tmpfs (files/INVARIANTS.md, "The tmpfs"; doc/tmpfs-survey.md):
+ * a filesystem whose names and bytes are kernel memory. Its
+ * structures, which the emitted files/tmpfs_dir.c (a directory's
+ * list of names, from files/tmpfs_dir.lean) and files/tmpfs_pages.c
+ * (a file's index of its frames, from files/tmpfs_pages.lean) read
+ * and write, and files/tmpfs.c, trusted, makes and frees.
+ *
+ * One mount is one struct tmpfs. Its `lock` (class tmpfs) is the
+ * name lock: every search of a directory's list and every change of
+ * it is one section of it, and a name is the filesystem's reference
+ * to its node, taken and dropped inside that section. `used` is the
+ * pages of its files' bytes, never more than `limit`, moved by
+ * compare-and-swap.
+ *
+ * A node is a struct vnode with its tmpfs part after it. A regular
+ * file's bytes are in frames (owner FRAME_OWNER_TMPFS) found through
+ * a two-level index: `root`, a frame of TMPFS_SLOTS slots, each NULL
+ * or a frame of TMPFS_SLOTS slots, each NULL (a hole, read as zeros)
+ * or the frame of that page (the index's frames: owner
+ * FRAME_OWNER_TMPFS_INDEX). The index and the vnode's size are read
+ * and written under the node's `lock` (class tmpfs too), which the
+ * core holds across one whole read, write or lseek of an open file
+ * (vnode_ops.lock). A directory's names are `dir`. */
+#pragma once
+#include <stdint.h>
+#include "concurrency/adaptive.h"
+#include "files/vfs.h"
+#include "memory_management/page_alloc/frame.h"
+
+#define TMPFS_SLOTS    512                           /* FRAME_SIZE / 8: the slots of one frame of an index */
+#define TMPFS_FILE_MAX ((uint64_t)TMPFS_SLOTS * TMPFS_SLOTS * FRAME_SIZE)   /* a file's bytes: EFBIG past it */
+
+struct tmpfs_ent;
+
+struct tmpfs {
+    struct adaptive lock;           /* class tmpfs: the names of every directory of the mount */
+    uint64_t used;                  /* pages charged: the frames of bytes in its files' indexes; CAS */
+    uint64_t limit;                 /* used never passes it: ENOSPC; written at mount */
+    uint64_t next_ino;              /* the next inode number, never reused; RMW */
+    struct mount *mnt;
+};
+
+/* A directory's names: a list of records, newest first, and the
+ * cookie the next record gets (from 2, never reused). Both under the
+ * tmpfs's lock. */
+struct tmpfs_dir {
+    struct tmpfs_ent *head;
+    uint64_t nextc;
+};
+
+/* One name. `next`, `node` and `cookie` are written under the
+ * tmpfs's lock (tmpfs_dir.c); the name's bytes are written once, by
+ * tmpfs_ent_name under that lock, before the record is in the list. */
+struct tmpfs_ent {
+    struct tmpfs_ent *next;
+    struct vnode *node;             /* the node named; the record holds one reference while it is in a list */
+    uint64_t cookie;
+    uint8_t namelen;
+    char name[NAME_MAX + 1];
+};
+
+struct tmpfs_node {
+    struct vnode v;                 /* first: a tmpfs vnode is its node */
+    struct tmpfs *tf;
+    struct adaptive lock;           /* class tmpfs: a regular file's index and size */
+    struct frame *root;             /* a regular file's index; NULL: every page a hole */
+    struct tmpfs_dir dir;           /* a directory's names */
+};
+
+/* files/tmpfs_dir.c, generated from files/tmpfs_dir.lean. Each is
+ * one section of tf->lock.
+ * tmpfs_dir_lookup: the node `name` names in d with a reference for
+ *   the caller, taken inside the section; NULL when no record has
+ *   the name.
+ * tmpfs_dir_insert: where no record of d has the name, the caller's
+ *   record e, with the name, the next cookie and x as its node, at
+ *   the list's head, x's nlink one more and one more reference to x,
+ *   the name's: NULL. Where one has: its node with a reference for
+ *   the caller, and nothing changed (e is still the caller's).
+ * tmpfs_dir_remove: the record of d with the name, out of the list,
+ *   its node's nlink one fewer and, after the release, the name's
+ *   reference put: the record, the caller's to free. NULL when no
+ *   record has the name.
+ * tmpfs_dir_next: the record of d with the greatest cookie below
+ *   pos, reported into *out inside the section: its cookie. 0 when
+ *   there is none. */
+struct vnode *tmpfs_dir_lookup(struct tmpfs *tf, struct tmpfs_dir *d, const char *name, uint64_t len);
+struct vnode *tmpfs_dir_insert(struct tmpfs *tf, struct tmpfs_dir *d, struct tmpfs_ent *e, struct vnode *x,
+                               const char *name, uint64_t len);
+struct tmpfs_ent *tmpfs_dir_remove(struct tmpfs *tf, struct tmpfs_dir *d, const char *name, uint64_t len);
+uint64_t tmpfs_dir_next(struct tmpfs *tf, struct tmpfs_dir *d, uint64_t pos, struct kdirent *out);
+
+/* files/tmpfs_pages.c, generated from files/tmpfs_pages.lean. A page
+ * is (hi, lo): byte offset (hi * TMPFS_SLOTS + lo) * FRAME_SIZE. The
+ * caller of the first three holds n->lock.
+ * tmpfs_page_find: the frame of page (hi, lo) of n; NULL for a hole
+ *   or a page past TMPFS_FILE_MAX.
+ * tmpfs_page_make: page (hi, lo) of n has a frame after it, zeros
+ *   when new, charged to tf: 0. ERR(EFBIG) past TMPFS_FILE_MAX,
+ *   ERR(ENOSPC) at tf's limit, ERR(ENOMEM) when no frame is to be
+ *   had; nothing is charged then, and an index frame made on the way
+ *   stays in the index.
+ * tmpfs_index_detach: n's index out of n, the caller's: every page of
+ *   n is a hole after it.
+ * tmpfs_tree_free: every frame of a detached index freed, and tf's
+ *   charge for each frame of bytes given back. No lock. */
+struct frame *tmpfs_page_find(struct tmpfs_node *n, uint64_t hi, uint64_t lo);
+uint64_t tmpfs_page_make(struct tmpfs *tf, struct tmpfs_node *n, uint64_t hi, uint64_t lo);
+struct frame *tmpfs_index_detach(struct tmpfs_node *n);
+void tmpfs_tree_free(struct tmpfs *tf, struct frame *rt);

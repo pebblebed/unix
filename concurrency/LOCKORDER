@@ -289,6 +289,55 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             mount by an unmount's busy
                                             answer, and by a walk
                                             holding no lock
+  files      7     adaptive TMPFS_MAX tmpfs a tmpfs's locks, of two
+                                            kinds that are one class
+                                            because they never nest
+                                            (and a class a chain: the
+                                            classes are NSLEEPQ now).
+                                            A mount's name lock
+                                            (files/tmpfs_dir.c, struct
+                                            tmpfs::lock): every
+                                            directory's list of
+                                            records, their words and
+                                            cookies; one search of a
+                                            directory's list and at
+                                            most ten loads and
+                                            exchanges a section, and
+                                            a vnode_get; nothing
+                                            taken under it and never
+                                            held across a block: a
+                                            record's kmalloc and
+                                            kfree and every vnode_put
+                                            are outside it; taken by
+                                            a walk holding no lock,
+                                            and by a directory's
+                                            readdir under file. A
+                                            file's node lock (files/
+                                            tmpfs_pages.c, struct
+                                            tmpfs_node::lock; its
+                                            section's bound is the
+                                            call's count, TMPNODE_MAX
+                                            in doc/tmpfs-survey.md):
+                                            the file's index of
+                                            frames and its size; held
+                                            across one whole read,
+                                            write or lseek of an open
+                                            file, taken under file
+                                            (files/calls.c,
+                                            pos_lock), and around an
+                                            open's truncation, a
+                                            release's detach and
+                                            getattr's read of the
+                                            size with no other lock;
+                                            takes frame under it (a
+                                            page's frame), and space
+                                            where the copy between
+                                            the chunk and user memory
+                                            faults, as file does. No
+                                            two locks of the class
+                                            are held together: not
+                                            the name lock with a
+                                            node's, not two nodes'
   vm         0     adaptive KVA_MAX    kva   the kernel virtual area's
                                             entries and in-flight record
                                             (vm/kva.lean, kva_lock); takes

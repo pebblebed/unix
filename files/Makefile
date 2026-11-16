@@ -105,6 +105,8 @@ PGEN   := $(ROOT)/.lake/build/bin/path_gen
 KGEN   := $(ROOT)/.lake/build/bin/pack_gen
 MTGEN  := $(ROOT)/.lake/build/bin/mtab_gen
 MDGEN  := $(ROOT)/.lake/build/bin/mtabd_gen
+TDGEN  := $(ROOT)/.lake/build/bin/tmpfs_dir_gen
+TPGEN  := $(ROOT)/.lake/build/bin/tmpfs_pages_gen
 IGEN   := $(ROOT)/.lake/build/bin/ifs_gen
 PIGEN  := $(ROOT)/.lake/build/bin/pipe_gen
 EFGEN  := $(ROOT)/.lake/build/bin/eventfd_gen
@@ -126,17 +128,6 @@ PSGEN  := $(ROOT)/.lake/build/bin/pollscan_gen
 RSGEN  := $(ROOT)/.lake/build/bin/resolve_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-
-# The tmpfs (PLAN.md, w2b): a directory's list under the name lock
-# (tmpfs_dir.lean) and a file's two-level index of frames under the
-# node's data lock (tmpfs_pages.lean), each with its invariant
-# (_inv.lean), its step theorem (_step.lean, written by its
-# _mkstep.py from its _custom.py) and what they say of a run
-# (_thm.lean), built by the root's lake line; nothing is emitted from
-# them yet. Their simulators are tmpfs_dir_sim.py and
-# tmpfs_pages_sim.py.
-TMPLEAN := tmpfs_dir.lean tmpfs_dir_inv.lean tmpfs_dir_step.lean tmpfs_dir_thm.lean \
-           tmpfs_pages.lean tmpfs_pages_inv.lean tmpfs_pages_step.lean tmpfs_pages_thm.lean
 
 FDLEAN := fd.lean fd_data.lean fd_step.lean fd_w1.lean fd_w2.lean fd_w3.lean fd_w4.lean fd_w5.lean \
           fd_w6.lean fd_w7.lean fd_w8.lean fd_w9.lean fd_inv.lean fd_tso.lean fdg.lean \
@@ -170,7 +161,7 @@ PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.
           pipe_tso.lean pipe_bound.lean pipe_gen.lean $(ROOT)/model/Count.lean $(ROOT)/model/DRF.lean \
           $(ROOT)/model/Refine.lean $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
-all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
+all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o tmpfs_dir.o tmpfs_pages.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
      opencall.o pipe2call.o resolve.o pollscan.o eventfd.o sock.o epoll.o netdev.o fuse.o fuse_opts.o \
      fuse_reply.o fuse_node.o
 
@@ -245,6 +236,32 @@ $(MDGEN): mtabd.lean mtabd_inv.lean mtabd_step.lean mtabd_thm.lean mtabd_gen.lea
 
 mtabd.c: $(MDGEN)
 	$(MDGEN) > $@.tmp && mv $@.tmp $@
+
+# The tmpfs's two programs (PLAN.md, w2b): a directory's list of
+# names under the name lock (tmpfs_dir.lean), and a file's index of
+# its frames under its node's lock (tmpfs_pages.lean), each with its
+# invariant, its step theorem (_step.lean, written by its _mkstep.py
+# from its _custom.py) and what they say of a run (_thm.lean, which
+# the generator imports) -> tmpfs_dir.c, tmpfs_pages.c; the locks,
+# the records, the frames and the vnode operations over the two are
+# tmpfs.c's, trusted. The proof-only tmpfs_path.lean, a create and an
+# unlink by path joined to the walk to the parent (parent_inv.lean's
+# parent_arrives), is named in the directory's lake build line.
+TMPDEPS := $(MODEL) $(ROOT)/model/Cut.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean \
+           $(ROOT)/model/Chain.lean $(ROOT)/concurrency/adaptive_spec.lean
+$(TDGEN): tmpfs_dir.lean tmpfs_dir_inv.lean tmpfs_dir_step.lean tmpfs_dir_thm.lean tmpfs_dir_gen.lean \
+          tmpfs_path.lean parent.lean parent_inv.lean $(TMPDEPS)
+	cd $(ROOT) && $(LAKE) build tmpfs_dir_gen files.tmpfs_path
+
+tmpfs_dir.c: $(TDGEN)
+	$(TDGEN) > $@.tmp && mv $@.tmp $@
+
+$(TPGEN): tmpfs_pages.lean tmpfs_pages_inv.lean tmpfs_pages_step.lean tmpfs_pages_thm.lean tmpfs_pages_gen.lean \
+          $(TMPDEPS)
+	cd $(ROOT) && $(LAKE) build tmpfs_pages_gen
+
+tmpfs_pages.c: $(TPGEN)
+	$(TPGEN) > $@.tmp && mv $@.tmp $@
 
 $(IGEN): ifs.lean ifs_gen.lean path.lean path_run.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build ifs_gen
@@ -430,6 +447,12 @@ mtab.o: mtab.c vfs.h vnode_prims.h mtab_prims.h
 mtabd.o: mtabd.c vfs.h vnode_prims.h mtab_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+tmpfs_dir.o: tmpfs_dir.c vfs.h tmpfs.h tmpfs_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/syscall/syscall.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+tmpfs_pages.o: tmpfs_pages.c vfs.h tmpfs.h tmpfs_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/syscall/syscall.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 ifs.o: ifs.c vfs.h ifs_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -471,7 +494,7 @@ resolve.o: resolve.c vfs.h resolve_prims.h fdcall_prims.h cwdcall_prims.h $(ROOT
 	$(CC) $(CFLAGS) -c $< -o $@
 
 check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN) $(PIGEN) $(EFGEN) $(SKGEN) $(EPGEN) $(FCGEN) $(VCGEN) $(FTGEN) $(CWGEN) $(FNGEN) \
-       $(OCGEN) $(P2GEN) $(RSGEN) $(PSGEN) $(FUGEN)
+       $(OCGEN) $(P2GEN) $(RSGEN) $(PSGEN) $(FUGEN) $(TDGEN) $(TPGEN)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
 	$(MEMGEN) | diff -u mem.c -
@@ -490,6 +513,10 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "mtab.c matches mtab.lean"
 	$(MDGEN) | diff -u mtabd.c -
 	@echo "mtabd.c matches mtabd.lean"
+	$(TDGEN) | diff -u tmpfs_dir.c -
+	@echo "tmpfs_dir.c matches tmpfs_dir.lean"
+	$(TPGEN) | diff -u tmpfs_pages.c -
+	@echo "tmpfs_pages.c matches tmpfs_pages.lean"
 	$(IGEN) | diff -u ifs.c -
 	@echo "ifs.c matches ifs.lean"
 	$(PIGEN) | diff -u pipe.c -
@@ -536,7 +563,7 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 
 clean:
 	rm -f opencall.o opencall.c.tmp
-	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp mtabd.o mtabd.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
+	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp mtabd.o mtabd.c.tmp tmpfs_dir.o tmpfs_dir.c.tmp tmpfs_pages.o tmpfs_pages.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
 	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp sock.o sock.c.tmp epoll.o epoll.c.tmp netdev.o netdev.c.tmp fuse.o fuse.c.tmp
 	rm -f fuse_reply.o fuse_reply.c.tmp fuse_node.o fuse_node.c.tmp
 	rm -f resolve.o resolve.c.tmp

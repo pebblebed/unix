@@ -264,7 +264,9 @@ Every op assumes a filesystem that does not change, as follows:
 - The walk to the parent. vfs_lookup_parent (vfs.c:481-492, want_last
   false) has no caller and no theorem. That is g6 in PLAN.md
   (1418-1428): cut, not taken; the owner, 2026-11-16: "g6 goes when
-  u1b2 has landed its split of the walk's invariant". Every call
+  u1b2 has landed its split of the walk's invariant". (Since done:
+  parent_arrives, files/parent_inv.lean, the same day; open's
+  create and unlink are its first callers, w2b.) Every call
   below that names a new or removed last component (create, mkdir,
   unlink, rmdir, rename, link, symlink) needs it. It also turns
   O_CREAT's EROFS back into Linux's ENOENT and EISDIR (PLAN.md:1731).
@@ -615,6 +617,8 @@ and no directories. It covers:
 The parent walk is g6's. Until g6, this grain uses vfs_lookup_parent
 as it is, unproved, with its trust named in the axiom line and the
 walk theorem's want_last hypothesis kept, which g6 discharges.
+(2026-11-16: g6 is done, files/parent_inv.lean's parent_arrives, and
+w2b landed citing it: files/tmpfs_path.lean.)
 
 Proved: the directory's invariant and tmpfs_freed for a directory of
 one level, and the index's invariant. Judge: user/t_tmpfs.c (open

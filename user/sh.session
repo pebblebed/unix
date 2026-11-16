@@ -25,4 +25,5 @@ echo "t: for $(for f in /etc/motd /etc/hostname; do basename $f; done | tr '\n' 
 echo "t: read $(printf 'one two\n' | { read a b; echo "$b $a"; })"
 echo "t: missing $(nosuchcommand 2>&1 | wc -l) $(cat /nope 2>&1 | wc -l)"
 echo "t: dev $(head -c 5 /dev/zero | tr '\0' x) $(cat /dev/null | wc -c)"
+echo "t: tmp $(echo hi > /tmp/a; cat /tmp/a; rm /tmp/a) $(ls /tmp | wc -l)"
 echo "t: done"

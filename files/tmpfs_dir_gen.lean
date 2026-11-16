@@ -1,0 +1,102 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
+import model.Print
+import files.tmpfs_dir_thm
+
+/-! The printer's entry point for files/tmpfs_dir.c, kept apart from
+the proof modules (HACKING.md, "Build times"). It imports
+files/tmpfs_dir_thm.lean, and so the invariant and its step theorem:
+no C is emitted from a failed proof.
+
+What is emitted is files/tmpfs_dir.lean's four operations with the
+adaptive lock's real bodies as their calls' text (the proofs are of
+the lock's specification, concurrency/adaptive_spec.lean), not its
+`test`. A record is `e` in the model, a number, and `struct tmpfs_ent
+*` in the C; a directory `struct tmpfs_dir *`, a node `struct vnode
+*`. No word is plain: each is loaded by an atomic load and written by
+an exchange. The name `nm` of the model is the C's `name` and `len`,
+which only the two primitives' texts read. -/
+
+namespace Files.TmpfsDir
+open Model
+
+def ctx : Ctx where
+  global  := fun g => g
+  indexed := fun g i =>
+    if g = "dhead" then s!"{i}->head"
+    else if g = "dnextc" then s!"{i}->nextc"
+    else if g = "enext" then s!"{i}->next"
+    else if g = "enode" then s!"{i}->node"
+    else if g = "ecookie" then s!"{i}->cookie"
+    else if g = "nlink" then s!"{i}->nlink"
+    else s!"{g}[{i}]"
+  prim    := fun p => p
+  localType := fun x =>
+    if x = "d" then "struct tmpfs_dir *"
+    else if x = "e" ∨ x = "cur" ∨ x = "prev" ∨ x = "nx" ∨ x = "best" then "struct tmpfs_ent *"
+    else if x = "x" ∨ x = "x2" ∨ x = "nd" then "struct vnode *"
+    else "uint64_t"
+  wordType := fun w =>
+    if w = "dhead" ∨ w = "enext" then "struct tmpfs_ent *"
+    else if w = "enode" then "struct vnode *"
+    else "uint64_t"
+  indexType := fun w =>
+    if w = "dhead" ∨ w = "dnextc" then "struct tmpfs_dir *"
+    else if w = "nlink" then "struct vnode *"
+    else "struct tmpfs_ent *"
+
+def lookupFn : Fn :=
+  { name := "tmpfs_dir_lookup",
+    params := "struct tmpfs *tf, struct tmpfs_dir *d, const char *name, uint64_t len",
+    paramNames := ["tf", "d", "name", "len"],
+    body := lookupS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    retType := "struct vnode *", retVal := some (.var "x"), extraLocals := ["ok"] }
+def insertFn : Fn :=
+  { name := "tmpfs_dir_insert",
+    params := "struct tmpfs *tf, struct tmpfs_dir *d, struct tmpfs_ent *e, struct vnode *x, const char *name, uint64_t len",
+    paramNames := ["tf", "d", "e", "x", "name", "len"],
+    body := insertS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    retType := "struct vnode *", retVal := some (.var "x2"), extraLocals := ["ok"] }
+def removeFn : Fn :=
+  { name := "tmpfs_dir_remove",
+    params := "struct tmpfs *tf, struct tmpfs_dir *d, const char *name, uint64_t len",
+    paramNames := ["tf", "d", "name", "len"],
+    body := removeS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    retType := "struct tmpfs_ent *", retVal := some (.var "cur"), extraLocals := ["ok"] }
+def nextFn : Fn :=
+  { name := "tmpfs_dir_next",
+    params := "struct tmpfs *tf, struct tmpfs_dir *d, uint64_t pos, struct kdirent *out",
+    paramNames := ["tf", "d", "pos", "out"],
+    body := nextS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    retType := "uint64_t", retVal := some (.var "bc") }
+
+def header : String :=
+"/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from files/tmpfs_dir.lean by `lake build tmpfs_dir_gen`.
+ * Do not edit. The Lean files hold a tmpfs directory's four
+ * operations, each one section of the tmpfs's name lock: a name
+ * looked up, with the reference taken inside the section; a record
+ * put at the list's head under a name no record has, with the name's
+ * reference to its node; a name's record taken out of the list and
+ * its reference put after the release; the record of the greatest
+ * cookie below a position; the proofs (tmpfs_dir_inv, tmpfs_dir_step,
+ * tmpfs_dir_thm: name_mutex, dir_list, vnode_count, named_live,
+ * get_live, lookup_sees, insert_sees, remove_sees, link_count,
+ * record_once, freed_unnamed, and tmpfs_dir_tso, the same under
+ * x86-TSO: the program has no plain store) and the printer that
+ * produced this text. The lock is the adaptive lock through its
+ * specification (concurrency/adaptive_spec.lean); a name's bytes,
+ * a record's report and the records' storage are files/tmpfs.c's
+ * (files/tmpfs_prims.h), trusted.
+ */
+#include <stddef.h>
+#include <stdint.h>
+#include \"files/vfs.h\"
+#include \"files/tmpfs.h\"
+#include \"files/tmpfs_prims.h\"
+"
+
+end Files.TmpfsDir
+
+def main : IO Unit :=
+  IO.print (Model.emit Files.TmpfsDir.ctx Files.TmpfsDir.header
+    [Files.TmpfsDir.lookupFn, Files.TmpfsDir.insertFn, Files.TmpfsDir.removeFn, Files.TmpfsDir.nextFn])

@@ -17,10 +17,10 @@ put and handed to a slot; one triple by `Tr.wp`.
     if (t == NULL) {
         r = ERR(EPERM);
     } else {
-        v = vn_resolve(dirfd, open_atflags(flags), &r);  -- get: the vnode,
+        v = open_resolve(dirfd, flags, mode, &r);   -- get: the vnode,
                                                 -- with a reference,
         if (v != NULL) {                        -- or NULL and the error in r
-            ok = open_excl(flags);
+            ok = open_excl(flags, r);
             if (ok != 0) { vnode_put(v); r = ERR(EEXIST); }
             else { ok = open_not_dir(flags, v);
             if (ok != 0) { vnode_put(v); r = ERR(ENOTDIR); }
@@ -39,7 +39,7 @@ put and handed to a slot; one triple by `Tr.wp`.
             } } } }
         } else if (r == ERR(ENOENT)) {
             ok = open_creates(flags);
-            if (ok != 0) r = ERR(EROFS);         -- nothing can be made
+            if (ok != 0) r = ERR(EROFS);         -- the filesystem makes nothing
         }
     }
     return r;
@@ -59,6 +59,36 @@ primitive `vn_resolve`, whose NULL is the hand-written `IS_ERR(r)` on
 `resolve`'s answer (vncall_prims.h), so the first test is `v != NULL`
 with its arms swapped, and the table is files/fdtab.lean's `fd_table`.
 
+Since grain w2b (2026-11-16; doc/tmpfs-survey.md) a filesystem may
+make a file and empty one. The statement is the one above, test for
+test; three of its calls' texts changed, and what their primitives
+answer (opencall_prims.h):
+
+* the get is `open_resolve(dirfd, flags, mode, &r)`: `vn_resolve` as
+  before, and for O_CREAT where the path names nothing, the file its
+  directory's filesystem makes (vnode_ops.create), with `r`
+  OPEN_MADE. It is still the one call that takes a vnode count, and
+  still trusted; the parent directory is found by `vfs_lookup_parent`
+  (PLAN.md's g6 states what that walk answers; files/INVARIANTS.md,
+  "The tmpfs", says what rests on it);
+* `open_excl(flags, r)` reads `r`, so that O_EXCL refuses a name
+  that was there and not the file this call made;
+* `open_creates(flags)` is yes only where the create found the
+  directory and its filesystem makes nothing (the initramfs), so the
+  failed resolve's EROFS is that case alone, and a missing parent
+  stays ENOENT as on Linux;
+* `open_truncates(flags, v)` is yes only for a file whose filesystem
+  has no `open` operation, the read-only one; for any other the open
+  is handed O_TRUNC (the mask in its call's text), and
+  file_for_vnode (vfs.c, trusted) asks the filesystem to empty the
+  file once the open file is made. `open_truncates_dir` answers
+  O_CREAT on a directory too, EISDIR as Linux's do_open.
+
+`(void)mode` is still the statement's first instruction, though the
+get now reads `mode`: the statement's shape is what files/
+calls_fd.lean, calls_fdg.lean and calls_vn.lean join by, and it is
+kept.
+
 Symbolic links (grain F4f, PLAN.md): the resolve's atflags are
 `open_atflags(flags)`, AT_SYMLINK_NOFOLLOW exactly when the flags
 hold O_NOFOLLOW (opencall_prims.h), so a link that is the path's last
@@ -76,10 +106,12 @@ and `calls_eq` pins the text.
 
 * `fd_table()`: the word `atab`, NULL or the calling thread's table
   (calls.c's `files()`; fdtab.lean's model).
-* `vn_resolve(dirfd, open_atflags(flags), &r)`: `avn` at `dirfd`, the
-  vnode or NULL, and `aerr` at `dirfd`, the error; a vnode comes with one reference for
-  the caller, counted by the ghost `vgets` (calls.c's `resolve`,
-  trusted, grain c9; vncall.lean's model).
+* `open_resolve(dirfd, flags, mode, &r)`: `avn` at `dirfd`, the
+  vnode or NULL, and `aerr` at `dirfd`, the error (or, with a vnode,
+  0 or OPEN_MADE: the model's word is any); a vnode comes with one
+  reference for the caller, counted by the ghost `vgets` (calls.c's
+  `open_resolve` over `resolve` and vnode_ops.create, trusted;
+  vncall.lean's model of `vn_resolve`).
 * the five yes-or-no reads of the flags and the vnode's mode:
   `acreat` and `aexcl` at the flags, `anotdir`, `atrunc` and `atdir`
   at the vnode; their C expressions are opencall_prims.h's.
@@ -99,7 +131,7 @@ From every memory and from locals with the ghosts at zero, the call
 runs in at most `openS.size` instructions to (`open_tr`, `Post`):
 
 * the result, `resultOf`: EPERM with no table; on a failed resolve,
-  EROFS when it failed with ENOENT and the flags ask to create, else
+  EROFS when it failed with ENOENT and `open_creates` says yes, else
   its error; then EEXIST, ENOTDIR, EROFS, EISDIR for the four refusals
   in that order; the open's error; else what the install returned;
 * the vnode: a run that got one puts it exactly once, and that vnode
@@ -138,15 +170,15 @@ def errEROFS : Expr := .sym "ERR(EROFS)" (2 ^ 64 - 30)
 def errEISDIR : Expr := .sym "ERR(EISDIR)" (2 ^ 64 - 21)
 
 def filesCall : String := "t = fd_table()"
-def resolveCall : String := "v = vn_resolve(dirfd, open_atflags(flags), &r)"
+def resolveCall : String := "v = open_resolve(dirfd, flags, mode, &r)"
 def creatCall : String := "ok = open_creates(flags)"
-def exclCall : String := "ok = open_excl(flags)"
+def exclCall : String := "ok = open_excl(flags, r)"
 def notDirCall : String := "ok = open_not_dir(flags, v)"
 def truncCall : String := "ok = open_truncates(flags, v)"
 def truncDirCall : String := "ok = open_truncates_dir(flags, v)"
 def vputCall : String := "vnode_put(v)"
 def openCall : String :=
-  "r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY), &f)"
+  "r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY | O_TRUNC), &f)"
 def installCall : String := "r = fd_install(t, f, (flags & O_CLOEXEC) != 0, 0)"
 def fputCall : String := "file_put(f)"
 
@@ -318,11 +350,11 @@ theorem open_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
 
 /-- The calls the text makes, in text order. -/
 theorem calls_eq :
-    callTexts openS = ["t = fd_table()", "v = vn_resolve(dirfd, open_atflags(flags), &r)",
-      "ok = open_excl(flags)", "vnode_put(v)",
+    callTexts openS = ["t = fd_table()", "v = open_resolve(dirfd, flags, mode, &r)",
+      "ok = open_excl(flags, r)", "vnode_put(v)",
       "ok = open_not_dir(flags, v)", "vnode_put(v)", "ok = open_truncates(flags, v)",
       "vnode_put(v)", "ok = open_truncates_dir(flags, v)", "vnode_put(v)",
-      "r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY), &f)",
+      "r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY | O_TRUNC), &f)",
       "vnode_put(v)", "r = fd_install(t, f, (flags & O_CLOEXEC) != 0, 0)", "file_put(f)",
       "ok = open_creates(flags)"] := by
   decide

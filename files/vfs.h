@@ -85,7 +85,67 @@ struct kdirent {
  * at the end, 1 for an entry; `readlink` of a symbolic link copies
  * at most n bytes of its target, no NUL, and returns the count; a
  * NULL operation is the core's default (EROFS for a change, EINVAL
- * otherwise). */
+ * otherwise).
+ *
+ * The operations that change a filesystem (doc/tmpfs-survey.md,
+ * section 3: designed once, for the tmpfs and for FUSE, whose
+ * CREATE, MKDIR, UNLINK, RMDIR, RENAME, LINK, SYMLINK, WRITE,
+ * SETATTR, OPEN, FSYNC and STATFS are these on a FUSE mount). A
+ * name is `len` bytes at `name`, 1 to NAME_MAX of them, no slash,
+ * neither "." nor "..", kernel memory the caller keeps; a directory
+ * argument is a directory the caller holds a reference to; nothing
+ * the filesystem is handed is consumed. A filesystem that fills none
+ * of them is read-only: the initramfs answers EROFS through the
+ * core's default and has no code of its own for it.
+ *
+ * `create(dir, name, len, mode, excl, &out)`: the regular file
+ *   `name` in dir, made with permission bits `mode` where no name
+ *   is there, found where one is and excl is false: 0 and *out the
+ *   node, of whatever type, with a reference the caller owns.
+ *   ERR(EEXIST) where the name is there and excl is true. The search
+ *   and the making are one step against every other operation on
+ *   the directory: two creates of one name make one file.
+ * `mkdir(dir, name, len, mode, &out)`: a new directory; ERR(EEXIST).
+ * `unlink(dir, name, len)`: the name, of a node that is not a
+ *   directory, out of dir: 0; ERR(ENOENT) when it is not there. The
+ *   node lives while a reference to it does (an open file's): its
+ *   bytes are given back by `release`.
+ * `rmdir(dir, name, len)`: an empty directory's name out of dir.
+ * `rename(sdir, sname, slen, ddir, dname, dlen, flags)`: the name
+ *   moved, the target replaced in one step; flags renameat2's.
+ * `link(v, dir, name, len)`: one more name for v; ERR(EEXIST).
+ * `symlink(dir, name, len, text, tlen, &out)`: a new symbolic link
+ *   whose target is the tlen bytes at text.
+ * `write(v, off, buf, n, append, &newoff)`: n bytes of the kernel
+ *   buffer into the regular file v at off, or at its end when
+ *   append is true: the count taken, at most n, and *newoff the
+ *   offset after the last byte taken; an error when none was
+ *   (ERR(EFBIG), ERR(ENOSPC), ERR(ENOMEM)). Bytes between the old
+ *   end and off read as zeros afterwards. The core calls it with
+ *   `lock` held.
+ * `setattr(v, valid, attr)`: the attributes `valid` names (FUSE's
+ *   SETATTR's mask: size, mode, uid and gid, the two times) set from
+ *   attr.
+ * `open(v, flags)`: asked at every open of a regular file, flags
+ *   the open's (the access mode, O_APPEND, O_TRUNC), after the open
+ *   file is made and before a descriptor names it: O_TRUNC empties
+ *   the file; an error refuses the open. A filesystem with no
+ *   `write` is not asked for a writing open (EROFS).
+ * `fsync(v)`: v's bytes and attributes on what backs them.
+ * `lock(v)` and `unlock(v)`: a regular file's data lock, which the
+ *   core takes after the open file's position lock and holds across
+ *   one whole read, write or lseek (files/calls.c, pos_lock), so a
+ *   write is one step against every other and an O_APPEND write
+ *   lands at the end whole; `read` and `write` are called with it
+ *   held where the filesystem has it, and `size` is written under
+ *   it. NULL: the filesystem's reads need none.
+ *
+ * Filled by: the initramfs, the six above and nothing else; the
+ * tmpfs (files/tmpfs.c), those and create, unlink, write, open, lock
+ * and unlock; mkdir, rmdir, rename, link, symlink, setattr and fsync
+ * by no filesystem yet (PLAN.md, w2c to w2f, u1f, u1g), and no core
+ * path calls them. */
+struct kattr;
 struct vnode_ops {
     uint64_t (*lookup)(struct vnode *dir, const char *name, uint64_t len, struct vnode **out);
     uint64_t (*getattr)(struct vnode *v, struct kstat *st);
@@ -103,6 +163,39 @@ struct vnode_ops {
     const struct file_ops *reg_fops;
     const struct file_ops *dir_fops;
     bool nodev;
+    uint64_t (*create)(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, bool excl,
+                       struct vnode **out);
+    uint64_t (*mkdir)(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, struct vnode **out);
+    uint64_t (*unlink)(struct vnode *dir, const char *name, uint64_t len);
+    uint64_t (*rmdir)(struct vnode *dir, const char *name, uint64_t len);
+    uint64_t (*rename)(struct vnode *sdir, const char *sname, uint64_t slen, struct vnode *ddir,
+                       const char *dname, uint64_t dlen, uint64_t flags);
+    uint64_t (*link)(struct vnode *v, struct vnode *dir, const char *name, uint64_t len);
+    uint64_t (*symlink)(struct vnode *dir, const char *name, uint64_t len, const char *text, uint64_t tlen,
+                        struct vnode **out);
+    uint64_t (*write)(struct vnode *v, uint64_t off, const void *buf, uint64_t n, bool append, uint64_t *newoff);
+    uint64_t (*setattr)(struct vnode *v, uint64_t valid, const struct kattr *attr);
+    uint64_t (*open)(struct vnode *v, uint64_t flags);
+    uint64_t (*fsync)(struct vnode *v);
+    void (*lock)(struct vnode *v);
+    void (*unlock)(struct vnode *v);
+};
+
+/* What setattr sets, as FUSE's SETATTR lays it out (fuse_setattr_in:
+ * the mask's bits are its FATTR_*). No filesystem reads it yet. */
+#define KATTR_MODE  (1u << 0)
+#define KATTR_UID   (1u << 1)
+#define KATTR_GID   (1u << 2)
+#define KATTR_SIZE  (1u << 3)
+#define KATTR_ATIME (1u << 4)
+#define KATTR_MTIME (1u << 5)
+struct kattr {
+    uint64_t size;
+    uint64_t atime[2];              /* seconds, nanoseconds */
+    uint64_t mtime[2];
+    uint32_t mode;
+    uint32_t uid;
+    uint32_t gid;
 };
 
 struct vnode {
@@ -298,10 +391,13 @@ uint64_t vfs_copy_in_stage(struct frame *fr, uint64_t p, uint64_t n);
  * `unmount` runs after a mount is unpublished and its references put,
  * with no lock held: nothing references a vnode of the mount but the
  * filesystem, which frees what `mount` made. NULL: nothing to free. */
+struct kstatfs;
 struct fs_ops {
     uint64_t (*mount)(struct mount *m, const void *source, uint64_t source_len, struct vnode **root);
     uint64_t (*busy)(struct mount *m);
     void (*unmount)(struct mount *m);
+    uint64_t (*statfs)(struct mount *m, struct kstatfs *st);   /* statfs's answer (PLAN.md, w2c); filled
+                                                                  by no filesystem and called by nothing yet */
 };
 
 struct fs_type {

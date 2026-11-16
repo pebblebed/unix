@@ -49,6 +49,8 @@ file bin/t_dontneed 755 user/bin/t_dontneed.elf
 file bin/t_initsig 755 user/bin/t_initsig.elf
 file bin/t_touch 755 user/bin/t_touch.elf
 file bin/t_fixed 755 user/bin/t_fixed.elf
+file bin/t_tmpfs 755 user/bin/t_tmpfs.elf
+file bin/t_tmpstress 755 user/bin/t_tmpstress.elf
 # busybox (tools/busybox-build.sh) and its applets as hard links: one
 # copy of the bytes, the shell and the commands a session runs by
 # path (item 14)
@@ -120,6 +122,10 @@ chr  dev/netsock 600 10 230
 dir  mnt 755
 dir  mnt/a 755
 dir  mnt/b 755
+# where this kernel mounts its tmpfs at boot (PLAN.md, w2b); on the
+# reference kernel a directory of its writable root, or the mount
+# point of user/t_tmpfs.c's own
+dir  tmp 1777
 dir  etc 755
 # Linux's kernel makes /root in its rootfs; the listing of / must agree.
 dir  root 700

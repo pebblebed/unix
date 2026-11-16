@@ -13,6 +13,9 @@ import files.calls_vn_sim
 import files.vnode_inv
 import files.vnode_path
 import files.parent_inv
+import files.tmpfs_dir_thm
+import files.tmpfs_pages_thm
+import files.tmpfs_path
 import files.epoll_wake
 import vm.space_prot
 import vm.space_sim
@@ -281,7 +284,11 @@ def memorySafety : Row where
     ``Files.CallsFdgC.freed_unheld_tso, ``Files.CallsFdgC.call_live_tso,
     ``Files.Vn.freed_unnamed, ``Files.CallsVn.freed_unnamed, ``Files.CallsVn.use_live,
     ``Files.CallsVn.freed_unnamed_tso, ``Files.CallsVn.use_live_tso,
-    ``Files.CallsVn.path_live, ``Files.CallsVn.path_live_tso]
+    ``Files.CallsVn.path_live, ``Files.CallsVn.path_live_tso,
+    ``Files.TmpfsDir.freed_unnamed, ``Files.TmpfsDir.named_live, ``Files.TmpfsDir.get_live,
+    ``Files.TmpfsDir.record_once, ``Files.TmpfsDir.freed_unnamed_tso, ``Files.TmpfsDir.get_live_tso,
+    ``Files.TmpfsPages.frame_once, ``Files.TmpfsPages.free_clean, ``Files.TmpfsPages.frame_once_tso,
+    ``Files.TmpfsPages.free_clean_tso]
   «instance» := [
     "frame: progC (frame.lean's test, the adaptive lock's real bodies), any n CPUs, SC; each CPU's thread gets frame cpu+1 at birth, then allocates or frees at random (NFRAMES := 4 is defined, the theorems do not name it)",
     "share: share.lean's prog, any n CPUs, SC, frames 1..NF with NF := 3 in the test",
@@ -291,15 +298,19 @@ def memorySafety : Row where
     "open files and reserved descriptors: fdg.lean's progC (the table that grows once from FDSMALL := 64 slots to FDMAX := 1024, its slots the words of a storage the table names; the text fd.c is emitted from), any n CPUs, NT := 3 tables, NS := 4 storages, NF := 3 files; a slot and a mark are said of the storage's words or of the logical state the program stands beside (fdg_vinv.lean's sim, fdg_cinv.lean's refines); a CPU holds at most two slots reserved at once, both in its own table",
     "a file inside a descriptor call: calls_fdg_inv_tab.lean's progR, calls_fdg.lean's test over the adaptive lock's real bodies (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl, sys_close, sys_dup, sys_dup2, sys_dup3, sys_openat, sys_fcntl and sys_pipe2 with its two second halves as emitted, the table's calls and file_put given fdg.lean's bodies, pipe_create the making of two files, file_open_vnode the making of one, the other primitives any answer; with a round of fdg.lean's test), any n CPUs, SC (refined to the test over the lock's specification and composed with calls_fdg_sim.lean's simulation), and x86-TSO by fdg_foot.lean's footprint through calls_fdg_tso.lean's check (the counts in memory; the rest of the view)",
     "vnodes: vnode.lean's prog, any n CPUs, NV := 3, NF := 3, NM := 2, no lock; its test's lookup is vfs.c's vfs_lookup and vfs_lookup_root by their references and its path operation vfs.c's vfs_path_of by its (read against the C, not emitted); the frames of the symbolic links a walk follows are one local of the CPU, a stack by vfs.c's contract (vnode_prims.h)",
-    "a vnode inside a call: calls_vn.lean's prog (sys_stat, sys_faccessat, sys_readlinkat, sys_chdir, sys_openat and sys_getcwd as emitted, resolve and start_dir inside them, made with the test's hands empty; vnode.c's functions, vfs_lookup and vfs_path_of given vnode.lean's test's own operations, fd_file, fd_install, fscontext_set_cwd and fscontext_cwd bodies in that test's vocabulary (descriptors and contexts are the counts fext and ext there), the tests and the uses any answer; with a round of vnode.lean's test), any n CPUs, SC, and x86-TSO as stated (the only plain stores are sys_getcwd's two to the caller's word len, which no instruction reads: model/Erase.lean's ReachT_dead)"]
+    "a vnode inside a call: calls_vn.lean's prog (sys_stat, sys_faccessat, sys_readlinkat, sys_chdir, sys_openat and sys_getcwd as emitted, resolve and start_dir inside them, made with the test's hands empty; vnode.c's functions, vfs_lookup and vfs_path_of given vnode.lean's test's own operations, fd_file, fd_install, fscontext_set_cwd and fscontext_cwd bodies in that test's vocabulary (descriptors and contexts are the counts fext and ext there), the tests and the uses any answer; with a round of vnode.lean's test), any n CPUs, SC, and x86-TSO as stated (the only plain stores are sys_getcwd's two to the caller's word len, which no instruction reads: model/Erase.lean's ReachT_dead)",
+    "a tmpfs's names: tmpfs_dir.lean's prog (lookup, insert, remove and the next record below a cookie as emitted, over the adaptive lock's specification, and a test that calls them with any name and any node), any n CPUs, SC and x86-TSO, NV := 3 nodes, NE := 3 records, NN := 2 names, one directory; a name is a reference to its node, so a node is released only when no record names it and nothing else holds it",
+    "a tmpfs file's frames: tmpfs_pages.lean's prog (find, make, detach and the freeing of a detached index as emitted, each node's lock by its specification, and a test over any node and any page), any n CPUs, SC and x86-TSO, NF := 4 frames, NN := 2 nodes, TMPFS_SLOTS symbolic; a frame is in at most one slot, root word or hand, and a freed index leaves none of its frames in a slot"]
   trusted := [
     "memory_management/page_alloc/frame_prims.h (frame_bad_free panics on a second free)",
+    "files: tmpfs.c (the records' and nodes' kmalloc and kfree, the frames' zeroing and freeing, the vnode operations over the two emitted files) and the core's paths to a writable filesystem in vfs.c, calls.c and exec.c: arch/x86_64/INVARIANTS.md, \"files/tmpfs.c\"; that release, which frees a node's frames and record, is called at the vnode count's zero and nowhere else is vnode.c's text and tmpfs.c's, read: the tmpfs's count, the vnode module's and the index's are three equations, not one",
     "arch/x86_64/INVARIANTS.md, boot_map.c and boot_alloc_prims.h entries (boot_frame_release is frame_free)",
     "files: fd_alloc.c and the callers (clone, exec, open, close in calls.c and proc.c), trusted per fdg.lean's header",
     "files: vfs.c's vfs_lookup, vfs_lookup_root and vfs_path_of (hand-written; vnode.lean's lkHead and pathOf are their text by its references, read), vfs.c's walk_init, walk_push, walk_pop and walk_drop (the walk's frames: a stack of at most SYMLINK_MAX links, each with the reference its push was given), its walk_link, walk_last and walk_wants_dir (touch no count), and calls.c's tests and uses of a vnode (touch no count: vncall_prims.h, resolve_prims.h, cwdcall_prims.h, opencall_prims.h)",
     "share.lean, Assumptions: frame_alloc and frame_free are modelled as a CAS and an exchange on a ghost `live` word"]
   notCovered := [
     "The first sentence (every kernel access is to memory the module owns or shares under a named protocol) has no theorem: no module's theorem is about the accesses of the whole kernel, and the trusted C, assembly and the callers are outside every program cited.",
+    "A create or an unlink by path on a tmpfs: files/tmpfs_path.lean's create_names and unlink_names join the walk to the parent's answer (files/parent_inv.lean's parent_arrives, PLAN.md's g6, proved) to the directory's insert_sees and remove_sees, each of its own program's run; that files/calls.c hands the one's answer to the other, and decides the empty name, the dots and a slash after the name as the reference kernel does, is trusted C, judged by user/t_tmpfs.c. Cited by no row.",
     "\"Freed exactly once, by its owner\" is stated for frames as a free list without repeats whose members have owner 0; that a second frame_free is refused is the trusted panic in frame_prims.h, and that the freer is the owner is not a conclusion of freed_once.",
     "The slab's theorems hold only of runs its callers' discipline allows (DReachC/Allowed), a hypothesis on the callers that no theorem discharges, and the slab's frames are not joined to frame.lean's program by any proved simulation (memory_management/INVARIANTS.md).",
     "Each allocator is proved of its own test program with `choose` standing for its callers; that the kernel's callers keep each allocator's preconditions (a holder shares, a caller frees only what it holds) is not proved.",

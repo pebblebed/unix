@@ -18,7 +18,10 @@
  * vn_stat(v): calls.c's stat_of of v, the kstat into the thread's
  *   scratch area; its result, vfs_getattr's.
  * vn_access(v, mode): as the one user, root: ERR(EROFS) for W_OK on
- *   all but a character device, else ERR(EACCES) for X_OK on a vnode
+ *   a vnode of a read-only filesystem that is no character device (a
+ *   regular file whose filesystem has no write, a directory whose
+ *   filesystem has no create: files/vfs.h, vnode_ops; a tmpfs's are
+ *   writable), else ERR(EACCES) for X_OK on a vnode
  *   that is not a directory and has no execute bit (root searches any
  *   directory, as on Linux), else 0.
  * vn_readlink(v): for a symbolic link, its filesystem's readlink

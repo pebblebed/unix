@@ -951,10 +951,13 @@ roots = [
   "files.tmpfs_dir_inv",
   "files.tmpfs_dir_step",
   "files.tmpfs_dir_thm",
+  "files.tmpfs_dir_gen",
+  "files.tmpfs_path",
   "files.tmpfs_pages",
   "files.tmpfs_pages_inv",
   "files.tmpfs_pages_step",
   "files.tmpfs_pages_thm",
+  "files.tmpfs_pages_gen",
   "files.naming",
   "files.pack",
   "files.pack_gen",
@@ -1136,6 +1139,16 @@ root = "files.mtab_gen"
 name = "mtabd_gen"
 srcDir = "."
 root = "files.mtabd_gen"
+
+[[lean_exe]]
+name = "tmpfs_dir_gen"
+srcDir = "."
+root = "files.tmpfs_dir_gen"
+
+[[lean_exe]]
+name = "tmpfs_pages_gen"
+srcDir = "."
+root = "files.tmpfs_pages_gen"
 
 [[lean_exe]]
 name = "ifs_gen"

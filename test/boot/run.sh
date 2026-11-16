@@ -249,6 +249,31 @@ expect serial "no panic, exception or halt" no_fault
 rm -rf "$out"
 [ -n "${TOUCH_ONLY:-}" ] && exit $status
 
+# The tmpfs under several CPUs (PLAN.md, w2b): user/t_tmpstress.c as
+# init. Four threads create, write, append, read, stat, look up and
+# unlink files under the same eight names of /tmp, every operation
+# racing the others on one directory and on the files' pages; an
+# answer no race allows, or a page read back that is no one writer's,
+# is a FAIL line. At the end every name is unlinked: the directory
+# has no name left, no frame is a tmpfs's (the census of owners 14
+# and 15: exactly none), and the free frames are back within the
+# program's tolerance of where they started. TMPSTRESS_ONLY=1 stops
+# the run after this case.
+echo "case: init=/bin/t_tmpstress, a tmpfs's names and pages under four threads"
+fail=0
+settle_max=60; deadline=70
+boot "init=/bin/t_tmpstress" "^t: stress done\|panic:" || fail=1
+settle_max=12; deadline=20
+expect serial "no answer a race does not allow" sh -c "! grep -q '^t: stress FAIL' '$serial'"
+expect serial "no name left" grep -q "^t: stress names 0\$" "$serial"
+expect serial "no frame a tmpfs's" grep -q "^t: stress tmpfs frames 0\$" "$serial"
+expect serial "the free frames back" grep -q "^t: stress frames back\$" "$serial"
+expect serial "done" grep -q "^t: stress done\$" "$serial"
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+[ -n "${TMPSTRESS_ONLY:-}" ] && exit $status
+
 echo "case: plain boot, 4 cpus"
 fail=0
 boot "" "^init: done" || fail=1

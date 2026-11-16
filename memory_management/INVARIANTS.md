@@ -39,7 +39,12 @@ FRAME_OWNER_PIPE (a pipe's ring, files/pipe_alloc.c),
 FRAME_OWNER_FDT (a page of a descriptor table, files/fd_alloc.c),
 FRAME_OWNER_VIRTIO (an area or a buffer of a virtqueue, which the
 device reads and writes by its physical address, devices/virtio/
-virtq_glue.c) and
+virtq_glue.c),
+FRAME_OWNER_TMPFS (a page of a tmpfs file's bytes) and
+FRAME_OWNER_TMPFS_INDEX (a frame of a tmpfs file's index of its
+pages; both files/tmpfs_pages.c through files/tmpfs.c's
+tmpfs_frame_new, given back at a truncation or when the file's last
+name and last reference are gone) and
 FRAME_OWNER_STAGE (a pipe write's stage, taken by files/rw.c's
 vfs_write_user before its first copy and given back on its one way
 out, so held by a thread only inside one write); in the

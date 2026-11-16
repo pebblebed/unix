@@ -1049,6 +1049,16 @@ static void kthread_vmtest(void *arg)
     uint64_t r = vfs_mount("initramfs", (const void *)phys_to_virt(mod_start), mod_end - mod_start, NULL);
     if (IS_ERR(r))
         panic("initramfs: mount failed: %lu", (uint64_t)-r);
+    /* A tmpfs on /tmp, the image's empty directory (files/tmpfs.c;
+     * PLAN.md, w2b): no source, no options. */
+    struct vnode *tmp = NULL;
+    r = vfs_lookup_root("/tmp", true, &tmp);
+    if (IS_ERR(r))
+        panic("tmpfs: the initramfs has no /tmp: %lu", (uint64_t)-r);
+    r = vfs_mount("tmpfs", NULL, 0, tmp);
+    if (IS_ERR(r))
+        panic("tmpfs: mount on /tmp failed: %lu", (uint64_t)-r);
+    vnode_put(tmp);
     vfs_bare_init();
     /* The console's input: the I/O APIC routes COM1's line to this
      * CPU and the serial interrupt thread feeds the terminal. */

@@ -117,11 +117,27 @@ static uint64_t regfile_read(struct file *f, void *buf, uint64_t n)
     return got;
 }
 
+/* A write through the filesystem's operation, at the position or,
+ * for an O_APPEND file, at the end: the position follows the bytes
+ * taken. The caller holds the position lock and, under it, the
+ * vnode's data lock (files/calls.c, pos_lock), so the chunks of one
+ * write call land one after the other with no other write between,
+ * and an O_APPEND write's first chunk finds the end and its later
+ * ones the end it made. */
 static uint64_t regfile_write(struct file *f, const void *buf, uint64_t n)
 {
-    (void)f; (void)buf; (void)n;
-    return ERR(EBADF);                               /* every filesystem is read-only; the open refused
-                                                        writing, so this is unreachable: the default */
+    struct vnode *v = f->v;
+    if (v->ops->write == NULL)
+        return ERR(EBADF);                           /* a read-only filesystem: the open refused writing,
+                                                        so this is unreachable: the default */
+    uint64_t np = f->pos;
+    uint64_t got = v->ops->write(v, f->pos, buf, n, (f->flags & O_APPEND) != 0, &np);
+    if (IS_ERR(got))
+        return got;
+    if (got > n)
+        panic("vfs: %s wrote %lu of %lu bytes", v->mnt->fs->name, got, n);   /* the vnode_ops contract */
+    f->pos = np;
+    return got;
 }
 
 static uint64_t regfile_lseek(struct file *f, uint64_t off, uint64_t whence)
@@ -217,12 +233,18 @@ static const struct file_ops path_ops = { 0 };
  * directory's and a regular file's forwarding to the vnode's, a
  * device's from the cdev table. No reference to v is taken here:
  * file_open_vnode (files/vnode.c) takes it, stores it and runs the
- * file's open. */
+ * file's open. A regular file's filesystem is asked (vnode_ops.open)
+ * once the file is made, with the open's flags, O_TRUNC among them
+ * where the caller passed it (files/opencall.lean does, having
+ * refused it for a filesystem with no open): the truncation is
+ * after every refusal but a full descriptor table's, which Linux
+ * finds before it truncates and this kernel after (syscall/ABI.md). */
 struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
 {
     const struct file_ops *ops;
     flags |= FILE_MODES(flags);
     bool writes = (flags & FILE_WRITE) != 0;
+    bool asks = false;                               /* a regular file whose filesystem has an open */
     if (flags & O_PATH) {
         flags &= ~(FILE_READ | FILE_WRITE);
         ops = &path_ops;
@@ -233,11 +255,13 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
         }
         ops = v->ops->dir_fops != NULL ? v->ops->dir_fops : &dir_ops;
     } else if (S_ISREG(v->mode)) {
-        if (writes) {
-            *err = ERR(EROFS);                       /* every filesystem is read-only (syscall/ABI.md) */
+        if (writes && v->ops->write == NULL) {
+            *err = ERR(EROFS);                       /* a filesystem with no write is read-only
+                                                        (syscall/ABI.md): the initramfs */
             return NULL;
         }
         ops = v->ops->reg_fops != NULL ? v->ops->reg_fops : &regfile_ops;
+        asks = v->ops->open != NULL;
     } else if (S_ISCHR(v->mode)) {
         uint64_t major = vnode_major(v);
         if (v->ops->nodev) {
@@ -257,8 +281,16 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
         *err = ERR(ENXIO);                           /* a fifo: not openable here */
         return NULL;
     }
-    struct file *f = file_new(ops, flags, NULL);
+    struct file *f = file_new(ops, flags & ~(uint64_t)O_TRUNC, NULL);
     *err = f != NULL ? 0 : ERR(ENOMEM);
+    if (f != NULL && asks) {                         /* vnode_ops.open: O_TRUNC is the filesystem's to do */
+        *err = v->ops->open(v, flags);
+        if (IS_ERR(*err)) {
+            file_free(f);
+            return NULL;
+        }
+        *err = 0;
+    }
     return f;
 }
 
@@ -677,10 +709,12 @@ void vfs_init(void)
     extern void consdev_init(void);
     extern void netdev_init(void);
     extern void fusefs_register(void);
+    extern void tmpfs_register(void);
     for (uint64_t i = 0; i < MOUNT_MAX; i++)         /* the table's list, for good: one CPU, nothing reads it yet */
         mount_link(&mount_pool[i]);
     initramfs_register();
     fusefs_register();                               /* "fuse": files/fuse_mount.c */
+    tmpfs_register();                                /* "tmpfs": files/tmpfs.c */
     memdev_init();
     consdev_init();
     netdev_init();

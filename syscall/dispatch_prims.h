@@ -75,6 +75,11 @@ uint64_t mount_data_in(uint64_t p);
 uint64_t sys_mount(bool have_src, bool have_type, uint64_t flags, bool have_data);
 uint64_t sys_umount2_flags(uint64_t flags);
 uint64_t sys_umount2(uint64_t flags);
+/* files/calls.c: unlink and unlinkat of the path in the path buffer
+ * (a name that is not a directory's; AT_REMOVEDIR is ENOSYS until
+ * rmdir is: PLAN.md, w2d). */
+uint64_t sys_unlink(void);
+uint64_t sys_unlinkat(uint64_t dirfd, uint64_t flags);
 /* Descriptors alone. */
 uint64_t sys_close(uint64_t fd);
 uint64_t sys_lseek(uint64_t fd, uint64_t off, uint64_t whence);

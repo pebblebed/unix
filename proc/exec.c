@@ -146,7 +146,12 @@ static uint64_t image_open(const char *path, struct vnode **out)
 /* Read exactly n bytes at off of the image, or fail. */
 static bool image_read(struct vnode *v, uint64_t off, void *buf, uint64_t n)
 {
+    if (v->ops->lock != NULL)                        /* a file that can change: its data lock around
+                                                        the read (files/vfs.h, vnode_ops.lock) */
+        v->ops->lock(v);
     uint64_t got = v->ops->read(v, off, buf, n);
+    if (v->ops->unlock != NULL)
+        v->ops->unlock(v);
     return !IS_ERR(got) && got == n;
 }
 

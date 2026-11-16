@@ -369,6 +369,14 @@ What builds what
                                 table after boot; the step module is
                                 written by mtabd_mkstep.py from
                                 mtabd_custom.py),
+                                and tmpfs_dir.lean and
+                                tmpfs_pages.lean (tmpfs_dir_gen,
+                                tmpfs_pages_gen, each with its
+                                _inv, _step and _thm, the step
+                                module written by its _mkstep.py
+                                from its _custom.py; the proof-only
+                                tmpfs_path named in the first's
+                                lake build line),
                                 and ifs.lean (ifs_gen), and
                                 fdcall.lean (fdcall_gen, with the
                                 proof-only calls_fd, calls_fd_tab
@@ -407,7 +415,8 @@ What builds what
                                 fuse_mkstep.py writes),
                                 emits+checks rw.c, mem.c, fd.c,
                                 fscontext.c, vnode.c, path.c, pack.c,
-                                mtab.c, mtabd.c, ifs.c, fdcall.c,
+                                mtab.c, mtabd.c, tmpfs_dir.c,
+                                tmpfs_pages.c, ifs.c, fdcall.c,
                                 vncall.c,
                                 fdtab.c, cwdcall.c, fcntl.c,
                                 opencall.c, pipe2call.c, eventfd.c,
@@ -415,8 +424,8 @@ What builds what
                                 vfs.c, fd_alloc.c, eventfd_alloc.c,
                                 epoll_alloc.c, fuse_glue.c,
                                 fscontext_alloc.c,
-                                initramfs.c, memdev.c, consdev.c and
-                                calls.c are trusted
+                                initramfs.c, tmpfs.c, memdev.c,
+                                consdev.c and calls.c are trusted
       devices/tty/Makefile      proves ldisc.lean (with ldisc_ring,
                                 ldisc_input, ldisc_take and
                                 ldisc_latch, and the
@@ -838,6 +847,13 @@ their lines here say: "Slow step theorems", below):
                                        of step, 26 cases by hand; the
                                        invariant, its lemmas and the
                                        theorems <5)
+    files/tmpfs_dir_step       ~4 on a cloud container (218 pcs in
+                                       eleven windows of 20, a macro
+                                       a kind of step, the list's
+                                       cases by hand; the invariant
+                                       ~2, the theorems <1)
+    files/tmpfs_pages_step     ~1    (157 pcs in eight windows, the
+                                       same form; the invariant ~1)
     files/fdcall               <2    (one triple on each of the two
                                        shapes, for every instance)
     files/vncall               <2    (the same, the vnode's shape)

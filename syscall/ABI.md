@@ -93,7 +93,16 @@ bodies):
                        one is, EINTR on a signal, EAGAIN
                        non-blocking
     write          1   any open descriptor with the write mode, the
-                       same way; EBADF otherwise
+                       same way; EBADF otherwise. To a file of a
+                       tmpfs: at the position, or at the end under
+                       O_APPEND, whole against every other read
+                       and write of the file; bytes between the
+                       old end and the position read as zeros;
+                       EFBIG at 1 GB (TMPFS_FILE_MAX; Linux's
+                       tmpfs allows more), ENOSPC at the mount's
+                       limit (half of memory), ENOMEM when no frame
+                       is to be had, a short count when some bytes
+                       were taken first
     open           2   see openat
     close          3
     stat           4   struct stat as Linux fills it (files/vfs.h,
@@ -159,18 +168,27 @@ bodies):
                        2026-11-15, PLAN.md f4a)
     openat       257   O_RDONLY, O_WRONLY, O_RDWR and the fourth
                        access mode (neither), O_PATH, O_CLOEXEC,
-                       O_DIRECTORY, O_NONBLOCK and O_APPEND kept;
-                       O_CREAT on a missing file (also where Linux
-                       answers ENOENT, a missing parent or an empty
-                       path, or EISDIR, a trailing slash), O_TRUNC
-                       on a regular file whatever the access mode
-                       (O_PATH drops it), and the write mode on a
-                       regular file are EROFS, O_TRUNC on a
-                       directory EISDIR as on a read-only Linux
-                       filesystem, where Linux's initramfs is
-                       writable (the one deliberate divergence of
-                       the file calls: every filesystem here is
-                       read-only); O_EXCL on an existing file
+                       O_DIRECTORY, O_NONBLOCK and O_APPEND kept.
+                       On a tmpfs (/tmp) as Linux: O_CREAT makes a
+                       missing regular file (the mode's permission
+                       bits kept, no umask yet: w2c), with O_EXCL
+                       EEXIST where the name is there; O_TRUNC
+                       empties a regular file whatever the access
+                       mode (O_PATH drops both); O_CREAT with
+                       O_DIRECTORY EINVAL before the path is
+                       looked at; O_CREAT of a path ending in a
+                       slash EISDIR; a missing parent ENOENT; a
+                       directory under O_CREAT or O_TRUNC, or
+                       opened to write, EISDIR. One difference: a
+                       full descriptor table (EMFILE) is found
+                       after O_TRUNC has emptied the file, where
+                       Linux finds it before. On the initramfs,
+                       read-only here where Linux's is writable
+                       (the one deliberate divergence of the file
+                       calls): O_CREAT of a missing name in a
+                       directory that is there, O_TRUNC of a
+                       regular file and the write mode on one are
+                       EROFS; O_EXCL on an existing file
                        EEXIST; a path through a file ENOTDIR, a
                        missing one ENOENT, a component over
                        NAME_MAX or a path over EXEC_STR_MAX
@@ -198,7 +216,8 @@ bodies):
                        target of an O_PATH|O_NOFOLLOW descriptor of a
                        link, else ENOENT
     faccessat    269   F_OK, R_OK (every file), W_OK (EROFS but on a
-                       device), X_OK (a directory, as root on Linux,
+                       device or a tmpfs), X_OK (a directory, as
+                       root on Linux,
                        or some execute bit); the flags are not read
                        (faccessat2 is ENOSYS)
     dup3         292   O_CLOEXEC; the same descriptor EINVAL; EBUSY
@@ -481,7 +500,13 @@ bodies):
                        else EINVAL), ENOMEM when the frames a
                        message over RECORD_SCRATCH (2048) is
                        staged in cannot be had, and a fault
-                       anywhere EFAULT with nothing written
+                       anywhere EFAULT with nothing written; on
+                       any other file each iovec is a write of its
+                       own, so to a tmpfs file each is whole and
+                       an O_APPEND writev's iovecs each land at the
+                       end, but another writer's bytes may come
+                       between two of them, where Linux's writev
+                       is one write
     sched_yield   24
     madvise       28   MADV_NORMAL, DONTNEED and FREE accepted;
                        DONTNEED gives a mapped page's contents and
@@ -852,10 +877,28 @@ bodies):
                        is); MNT_DETACH unmounts what nothing holds,
                        and is EBUSY where Linux would detach a held
                        mount lazily (u1h)
+    unlink        87   see unlinkat, with AT_FDCWD and no flag
+    unlinkat     263   a name that is not a directory's, out of its
+                       directory; the file lives while a descriptor
+                       names it and its memory goes back at the
+                       last close. As Linux, measured on its tmpfs
+                       (user/t_tmpfs.c): a missing name ENOENT; a
+                       directory, a path of slashes, and a last
+                       name "." or ".." EISDIR; a file's name
+                       before a slash ENOTDIR; a flag but
+                       AT_REMOVEDIR EINVAL. AT_REMOVEDIR is ENOSYS
+                       until rmdir is (w2d). On the initramfs
+                       EROFS, after the answers above, where
+                       Linux's read-only answer comes before the
+                       name is looked up
 
 Everything else is ENOSYS. Files: the root is the initramfs the
 boot loader placed in memory, the same archive the reference kernel
-boots (user/initramfs.manifest), read-only here; init starts with
+boots (user/initramfs.manifest), read-only here; on its /tmp a
+tmpfs is mounted at boot (files/tmpfs.c: files in one directory,
+created, written, truncated and unlinked; no directory inside it,
+no rename, no link and no attribute call yet; mmap of its files
+EBADF, as of every file); init starts with
 argv {its path} and the environment the reference kernel gives its
 init, HOME=/ and TERM=linux; init's descriptors
 0, 1 and 2 are /dev/console, the console's terminal

@@ -1,13 +1,14 @@
 /* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/opencall.lean by `lake build opencall_gen`. Do
  * not edit. The Lean file holds sys_openat (resolve the path to a
- * vnode, refuse a create, an exclusive create, a directory that is not
- * one and a truncate of a file or a directory, open a file over the
- * vnode, put the vnode,
- * install the file or put it), the proof of its result, of the
- * vnode's one put and of the file's one end, the slot or the put, and
- * the printer that produced this text. The primitives are
- * files/fdtab_prims.h's fd_table, files/vncall_prims.h's vn_resolve
+ * vnode, or have its directory's filesystem make the file; refuse a
+ * create on a filesystem that makes nothing, an exclusive create of
+ * a name that was there, a directory that is not one and a truncate
+ * of a read-only file or of a directory; open a file over the vnode,
+ * put the vnode, install the file or put it), the proof of its
+ * result, of the vnode's one put and of the file's one end, the slot
+ * or the put, and the printer that produced this text. The
+ * primitives are files/fdtab_prims.h's fd_table
  * and files/opencall_prims.h's (files/calls.c), files/vfs.h's (emitted,
  * files/vnode.c) and files/fd.h's fd_install (emitted, files/fd.c);
  * the dispatcher calls sys_openat by name (syscall/dispatch_prims.h).
@@ -36,9 +37,9 @@ uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode)
     if (t == NULL) {
         r = ERR(EPERM);
     } else {
-        v = vn_resolve(dirfd, open_atflags(flags), &r);
+        v = open_resolve(dirfd, flags, mode, &r);
         if (v != NULL) {
-            ok = open_excl(flags);
+            ok = open_excl(flags, r);
             if (ok != 0) {
                 vnode_put(v);
                 r = ERR(EEXIST);
@@ -59,7 +60,7 @@ uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode)
                             r = ERR(EISDIR);
                         } else {
                             f = NULL;
-                            r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY), &f);
+                            r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY | O_TRUNC), &f);
                             vnode_put(v);
                             if (r < ERR_FIRST) {
                                 r = fd_install(t, f, (flags & O_CLOEXEC) != 0, 0);

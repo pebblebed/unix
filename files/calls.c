@@ -84,16 +84,34 @@ static struct file *get(uint64_t fd)
 static bool readable(struct file *f) { return (f->flags & FILE_READ) != 0; }
 static bool writable(struct file *f) { return (f->flags & FILE_WRITE) != 0; }
 
+/* A positioned file's position lock and, under it, a regular file's
+ * data lock where its filesystem has one (vnode_ops.lock: the
+ * tmpfs's), both held across one whole read, write or lseek. A
+ * directory's is not taken: its readdir takes its filesystem's own. */
+static struct vnode *data_locked(struct file *f)
+{
+    struct vnode *v = f->v;
+    return v != NULL && S_ISREG(v->mode) && v->ops->lock != NULL ? v : NULL;
+}
+
 static void pos_lock(struct file *f)
 {
-    if (!(f->flags & FILE_STREAM))
+    if (!(f->flags & FILE_STREAM)) {
         adaptive_acquire(&f->pos_lock);
+        struct vnode *v = data_locked(f);
+        if (v != NULL)
+            v->ops->lock(v);
+    }
 }
 
 static void pos_unlock(struct file *f)
 {
-    if (!(f->flags & FILE_STREAM))
+    if (!(f->flags & FILE_STREAM)) {
+        struct vnode *v = data_locked(f);
+        if (v != NULL)
+            v->ops->unlock(v);
         adaptive_release(&f->pos_lock);
+    }
 }
 
 /* --- read, write, getdents64 ---------------------------------------- */
@@ -137,11 +155,158 @@ bool resolve_follows(uint64_t atflags) { return (atflags & AT_SYMLINK_NOFOLLOW) 
  * primitives it calls, with their contracts in files/opencall_prims.h. */
 
 uint64_t open_atflags(uint64_t flags) { return (flags & O_NOFOLLOW) ? AT_SYMLINK_NOFOLLOW : 0; }
-bool open_creates(uint64_t flags) { return (flags & O_CREAT) != 0; }
-bool open_excl(uint64_t flags) { return (flags & O_CREAT) && (flags & O_EXCL); }
+
+/* O_CREAT as Linux's build_open_flags leaves it: O_PATH drops it. */
+static bool creating(uint64_t flags) { return (flags & O_CREAT) && !(flags & O_PATH); }
+
+/* The parent directory of the path in the thread's buffer and the
+ * path's last name (vfs_lookup_parent, from dirfd as resolve's
+ * relative lookup is): 0 with *dir a directory and a reference, the
+ * caller's, and the name in the buffer; an error and no reference. */
+static uint64_t parent_of(uint64_t dirfd, struct vnode **dir, const char **name, uint64_t *namelen)
+{
+    struct vnode *start = NULL;
+    if (path()[0] == 0)
+        return ERR(ENOENT);
+    if (path()[0] != '/') {
+        uint64_t r = start_dir(dirfd, &start);
+        if (r != 0)
+            return r;
+    }
+    uint64_t r = vfs_lookup_parent(start, path(), dir, name, namelen);
+    if (start != NULL)
+        vnode_put(start);
+    if (r == 0 && *namelen != 0 && !S_ISDIR((*dir)->mode)) {
+        vnode_put(*dir);
+        r = ERR(ENOTDIR);
+    }
+    return r;
+}
+
+static bool dots(const char *name, uint64_t len)
+{
+    return (len == 1 && name[0] == '.') || (len == 2 && name[0] == '.' && name[1] == '.');
+}
+
+/* What open_resolve leaves for open_creates, in the thread's scratch
+ * area, which nothing else of an open uses: whether a create found
+ * the directory and no operation to make the name with. */
+static void refused_set(uint64_t x) { memcpy(scratch(), &x, sizeof x); }
+static uint64_t refused_get(void) { uint64_t x; memcpy(&x, scratch(), sizeof x); return x; }
+
+/* An open's vnode (files/opencall_prims.h): what the path names, as
+ * vn_resolve answers it; or, for O_CREAT where the path names
+ * nothing, the file made by the directory's filesystem under the
+ * path's last name (vnode_ops.create, which finds the name too where
+ * another made it first). The parent is found by a second walk, to
+ * the last name's directory (vfs_lookup_parent), and the name's
+ * search and making are the filesystem's one step, so nothing
+ * between the two walks is relied on. Linux's answers, in its order
+ * (open_last_lookups, do_open): O_CREAT with O_DIRECTORY is EINVAL
+ * before the path is read; a path that ends in a slash is EISDIR
+ * under O_CREAT, whatever is or is not there, once its parent is
+ * found (a directory there is EISDIR by open_truncates_dir); a
+ * missing or unsearchable parent is the walk's error. */
+struct vnode *open_resolve(uint64_t dirfd, uint64_t flags, uint64_t mode, uint64_t *r)
+{
+    refused_set(0);
+    if (creating(flags) && (flags & O_DIRECTORY)) {
+        *r = ERR(EINVAL);
+        return NULL;
+    }
+    struct vnode *v = vn_resolve(dirfd, open_atflags(flags), r);
+    if (v != NULL) {
+        *r = 0;
+        return v;
+    }
+    if (!creating(flags) || (*r != ERR(ENOENT) && *r != ERR(ENOTDIR)))
+        return NULL;
+    uint64_t was = *r;
+    struct vnode *dir = NULL;
+    const char *name = NULL;
+    uint64_t namelen = 0;
+    *r = parent_of(dirfd, &dir, &name, &namelen);
+    if (*r != 0)
+        return NULL;
+    if (namelen == 0 || dots(name, namelen)) {       /* a path of slashes or dots names a directory:
+                                                        it changed between the walks */
+        *r = was;
+    } else if (name[namelen] == '/') {
+        *r = ERR(EISDIR);
+    } else if (was != ERR(ENOENT)) {
+        *r = was;
+    } else if (dir->ops->create == NULL) {
+        refused_set(1);                              /* ENOENT, and EROFS by open_creates */
+        *r = ERR(ENOENT);
+    } else {
+        *r = dir->ops->create(dir, name, namelen, (uint32_t)(mode & 07777), (flags & O_EXCL) != 0, &v);
+        if (*r == 0) {
+            if (v == NULL)
+                panic("vfs: a create succeeded with no vnode");   /* the vnode_ops contract */
+            *r = OPEN_MADE;
+        } else {
+            v = NULL;
+        }
+    }
+    vnode_put(dir);
+    return v;
+}
+
+bool open_creates(uint64_t flags) { return creating(flags) && refused_get() != 0; }
+bool open_excl(uint64_t flags, uint64_t r) { return creating(flags) && (flags & O_EXCL) && r != OPEN_MADE; }
 bool open_not_dir(uint64_t flags, struct vnode *v) { return (flags & O_DIRECTORY) && !S_ISDIR(v->mode); }
-bool open_truncates(uint64_t flags, struct vnode *v) { return (flags & O_TRUNC) && S_ISREG(v->mode) && !(flags & O_PATH); }
-bool open_truncates_dir(uint64_t flags, struct vnode *v) { return (flags & O_TRUNC) && S_ISDIR(v->mode) && !(flags & O_PATH); }
+bool open_truncates(uint64_t flags, struct vnode *v)
+{
+    return (flags & O_TRUNC) && S_ISREG(v->mode) && !(flags & O_PATH) && v->ops->open == NULL;
+}
+bool open_truncates_dir(uint64_t flags, struct vnode *v)
+{
+    return ((flags & O_TRUNC) || (flags & O_CREAT)) && S_ISDIR(v->mode) && !(flags & O_PATH);
+}
+
+/* --- unlink --------------------------------------------------------- */
+
+/* unlink(path) and unlinkat(dirfd, path, flags) of the path in the
+ * thread's buffer: a name that is not a directory's, out of its
+ * directory (vnode_ops.unlink). Linux's answers as measured
+ * (doc/tmpfs-survey.md, 1.2; user/t_tmpfs.c): a path of slashes, or
+ * whose last name is "." or "..", is EISDIR; a name that is not
+ * there ENOENT; a directory's EISDIR (rmdir's and AT_REMOVEDIR's
+ * work: PLAN.md, w2d; AT_REMOVEDIR is ENOSYS until then, as rmdir
+ * is); a file's name before a slash ENOTDIR; then EROFS where the
+ * directory's filesystem removes nothing, which Linux answers before
+ * it looks the name up and the reference kernel's root, writable,
+ * never answers (syscall/ABI.md). The name is looked up here only
+ * for those answers: the removal is the filesystem's own search and
+ * one step, and answers ENOENT itself where the name went between. */
+uint64_t sys_unlinkat(uint64_t dirfd, uint64_t flags)
+{
+    if (flags & ~(uint64_t)AT_REMOVEDIR)
+        return ERR(EINVAL);
+    if (flags & AT_REMOVEDIR)
+        return ERR(ENOSYS);
+    struct vnode *dir = NULL, *v = NULL;
+    const char *name = NULL;
+    uint64_t namelen = 0;
+    uint64_t r = parent_of(dirfd, &dir, &name, &namelen);
+    if (r != 0)
+        return r;
+    if (namelen == 0 || dots(name, namelen)) {
+        vnode_put(dir);
+        return ERR(EISDIR);
+    }
+    r = dir->ops->lookup != NULL ? dir->ops->lookup(dir, name, namelen, &v) : ERR(ENOTDIR);
+    if (r == 0) {
+        r = S_ISDIR(v->mode) ? ERR(EISDIR) : name[namelen] == '/' ? ERR(ENOTDIR) : 0;
+        vnode_put(v);
+    }
+    if (r == 0)
+        r = dir->ops->unlink != NULL ? dir->ops->unlink(dir, name, namelen) : ERR(EROFS);
+    vnode_put(dir);
+    return r;
+}
+
+uint64_t sys_unlink(void) { return sys_unlinkat(AT_FDCWD, 0); }
 
 /* sys_close is emitted (files/fdtab.c, from files/fdtab.lean). */
 
@@ -219,9 +384,21 @@ void file_set_status_flags(struct file *f, uint64_t arg)
  * CAP_DAC_OVERRIDE) or has some execute bit. */
 bool vn_access_mode_ok(uint64_t mode) { return (mode & ~(uint64_t)(R_OK | W_OK | X_OK)) == 0; }
 
+/* Whether nothing of v can be written: a regular file whose
+ * filesystem has no write, a directory whose filesystem makes no
+ * name, anything else that is no device (the initramfs's). */
+static bool read_only(struct vnode *v)
+{
+    if (S_ISCHR(v->mode))
+        return false;
+    if (S_ISDIR(v->mode))
+        return v->ops->create == NULL;
+    return v->ops->write == NULL;
+}
+
 uint64_t vn_access(struct vnode *v, uint64_t mode)
 {
-    if ((mode & W_OK) && !S_ISCHR(v->mode))
+    if ((mode & W_OK) && read_only(v))
         return ERR(EROFS);
     if ((mode & X_OK) && !S_ISDIR(v->mode) && (v->mode & 0111) == 0)
         return ERR(EACCES);

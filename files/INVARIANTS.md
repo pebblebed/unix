@@ -9,9 +9,11 @@ fd_alloc.c making and freeing them) and filesystem contexts
 making and freeing them), the
 copies between user memory and a file (rw.lean, emitted as rw.c),
 the first filesystem (initramfs.c, over the archive the boot loader
-places in memory) and the first devices (mem.lean emitted as mem.c
-with memdev.c for /dev/null and /dev/zero; consdev.c for the console
-until it is a terminal). The calls' primitives the proved dispatcher
+places in memory), the tmpfs (tmpfs_dir.lean and tmpfs_pages.lean
+emitted as tmpfs_dir.c and tmpfs_pages.c, with tmpfs.c the glue: the
+first filesystem that can be written) and the first devices
+(mem.lean emitted as mem.c with memdev.c for /dev/null and
+/dev/zero; consdev.c for the console until it is a terminal). The calls' primitives the proved dispatcher
 invokes are calls.c. PLAN.md, item 13 and decision 16.
 
 The layer is three tables of operations, each an interface with a
@@ -621,27 +623,36 @@ The link to fd.lean's invariant is proved ("The calls joined to the
 table", above).
 
 sys_openat (files/opencall.lean -> opencall.c; it was calls.c's,
-trusted) resolves the path to a vnode with a reference
-(vn_resolve, calls.c's resolve, its last link followed unless
-O_NOFOLLOW: open_atflags, grain F4f), refuses in this order a create
-of what is not there (EROFS), an exclusive create (EEXIST), a
-directory that is not one (ENOTDIR, a link resolved itself among
-them) and a truncate (EROFS), opens a file over the vnode (vfs.c's
+trusted) gets the open's vnode with a reference (open_resolve,
+calls.c, trusted: the path resolved by resolve, its last link
+followed unless O_NOFOLLOW; or, for O_CREAT where the path names
+nothing, the file its directory's filesystem makes, vnode_ops.create,
+the directory found by vfs_lookup_parent: "The tmpfs", above),
+refuses in this order a create where the filesystem makes nothing
+(EROFS: the initramfs; a missing parent stays ENOENT), an exclusive
+create of a name that was there (EEXIST), a directory that is not
+one (ENOTDIR, a link resolved itself among them), a truncate of a
+file of a read-only filesystem (EROFS) and a truncate or a create of
+a directory (EISDIR), opens a file over the vnode (vfs.c's
 file_for_vnode, trusted: ELOOP for a link resolved itself without
-O_PATH, as Linux's may_open; with O_PATH the link itself), puts the
-vnode, and installs the file. Guarantees, run
+O_PATH, as Linux's may_open; with O_PATH the link itself; a regular
+file's filesystem is asked, vnode_ops.open, which empties the file
+for O_TRUNC), puts the vnode, and installs the file. A full
+descriptor table is found after the truncation, where Linux finds it
+before (syscall/ABI.md). Guarantees, run
 alone from any answers of its primitives (open_tr, model/Seq.lean):
-the result is EPERM with no table, the resolve's error (EROFS for
-ENOENT with O_CREAT), the refusal's errno, the open's error, else the
+the result is EPERM with no table, the get's error (EROFS for
+ENOENT where open_creates says yes), the refusal's errno, the open's
+error, else the
 install's answer; a run that got the vnode puts that vnode exactly
 once on every path, the four refusals and the open's failure among
 them; a file is got only when the open succeeded, and is then either
 the slot's (the install succeeded) or put, exactly one of the two; the
 calls the text makes are calls_eq's. Relies on fdtab_prims.h's
-(fd_table), vncall_prims.h's (vn_resolve: NULL exactly when resolve
-failed, the error in r) and opencall_prims.h's contracts (calls.c:
-the four yes-or-no reads of the flags and v->mode and open_atflags,
-each an exact C expression there), on
+(fd_table) and opencall_prims.h's contracts (calls.c: open_resolve,
+NULL exactly when no vnode is handed out, the error in r, one
+reference with a vnode; the five yes-or-no reads of the flags, the
+vnode's mode and operations, and what open_resolve left), on
 file_open_vnode's (the file takes a vnode reference of its own) and on
 fd_install's (the table takes the reference over on success only).
 The link to fd.lean's count equation is proved ("The calls joined
@@ -1245,6 +1256,172 @@ Simulators: files/mtab_sim.py (the design, with walks, mounters and
 unmounters; seven changes to it each fail) and files/mtabd_sim.py
 (the emitted program's listing with the invariant's clauses).
 
+The tmpfs (files/tmpfs_dir.lean -> tmpfs_dir.c, files/tmpfs_pages.lean
+-> tmpfs_pages.c, each with _inv, _step and _thm; files/tmpfs.c the
+glue, trusted; PLAN.md, w2b; doc/tmpfs-survey.md). A filesystem whose
+names and bytes are kernel memory, mounted on /tmp at boot
+(arch/x86_64/boot/start.c), with files and one directory, its root:
+create, write, read, O_TRUNC, O_APPEND, holes, unlink. Directories
+inside it, rename, links, the attribute calls and mount(2)'s options
+are w2c to w2g's.
+The design. One name lock per mount (struct tmpfs::lock, class
+tmpfs): every search of a directory's list and every change of it is
+one section of it, in one of four emitted functions and nowhere else.
+A directory is a list of records, newest first, each a name, the
+node it names and a cookie from the directory's counter, never
+reused. A name is the filesystem's reference to its node: the insert
+takes it and the remove drops it, the count moved by vnode_get and
+vnode_put (files/vnode.c) as every reference's is, the get inside
+the section and the put after its release. So files/vnode.lean's
+program is as it was and the tmpfs's names are in its `ext`, the
+references kept elsewhere; this module's own equation has them as
+the records' node words. A lookup's get is inside the section in
+which it found the record, so it is of a node a name still holds:
+the warning under vnode_ops below ("one whose lookup can hand out a
+vnode whose count has reached zero") is met by the lock, not by a
+retry. A node whose last name is removed lives while a reference
+does (an open file's): its bytes are read and written through the
+descriptor as before, and its frames and record go back at the
+count's zero, by release, which vnode_put calls and nothing else
+does.
+A regular file's bytes are in frames (owner FRAME_OWNER_TMPFS, the
+census's 14) found through a two-level index: a root frame of
+TMPFS_SLOTS slots, each NULL or a frame of TMPFS_SLOTS slots, each
+NULL or a page's frame (the index's own frames: owner
+FRAME_OWNER_TMPFS_INDEX, 15). A NULL slot is a hole and reads as
+zeros; a write gives a frame to each page it touches that has none,
+and to no other, so a write past the end leaves the pages between
+as holes. A file is at most TMPFS_FILE_MAX bytes (TMPFS_SLOTS *
+TMPFS_SLOTS pages): EFBIG past it. The mount's `used` counts the
+frames of bytes in its files' indexes and never passes `limit`
+(half of memory's frames, Linux's default): ENOSPC there; a frame
+that cannot be had, or the free frames at m5's reserve
+(USER_FRAME_RESERVE, vm/space.h, the same racy read as a program's
+write's), is ENOMEM; a write that has taken bytes answers them.
+The index and the size are read and written under the node's lock
+(struct tmpfs_node::lock, class tmpfs too), which the core takes under
+the open file's position lock and holds across one whole read,
+write or lseek (vnode_ops.lock; files/calls.c, pos_lock). So a
+write is one step against every other read and write of the file,
+however many chunks the copy from user memory cuts it into
+(files/rw.c), and an O_APPEND write finds the end under the lock
+and lands there whole: two appenders through two open files never
+interleave. (A writev is a write for each iovec, the dispatcher's
+loop: each whole, with room for another writer between two, where
+Linux's writev is one write; syscall/ABI.md.) O_TRUNC takes the
+index out of the node and zeroes the
+size in one section of that lock and frees the frames after its
+release; a release does the same. Nothing is masked and no section
+grows with a file's size but the one a single write or read call
+holds, which is the caller's count of bytes: the frames of a
+truncation are freed with no lock held, a page at a time
+(INTR_OFF_MAX is as it was). The name lock and a node's lock are
+never held together.
+What a racing lookup is promised, in the form of "The mount table
+after boot" above. Each of the four operations answers for the
+directory as it is at one instant, its release: a lookup's answer is
+the node of the listed record of that name, or none with no listed
+record of that name (lookup_sees); after a create the name is
+listed, naming the new file or the one that was there (insert_sees),
+so two creates of one name make one file; after an unlink no listed
+record has the name (remove_sees). A walk asks one such question for
+each component it looks up in a tmpfs, each at its own instant, as
+it asks the mount table at each crossing: where a name changes
+between two of them the walk arrives where the path names in the
+world its own questions saw, which need not be a directory that
+ever held; a walk during which no name of its path changes arrives
+where the path names. With one directory a walk asks a tmpfs one
+question, so today the answer is the directory at one instant; the
+walk's theorem over a tree whose names change between questions is
+u1b2's form and is owed with w2d's directories.
+Guarantees, of files/tmpfs_dir.lean's program (the four functions
+under the lock's specification, and a test that looks up, creates,
+removes and lists with any name and any node), on any number of
+CPUs, in any interleaving, from any state the invariant holds of,
+and of x86-TSO runs (the program has no plain store,
+tmpfs_dir_tso): name_mutex, two CPUs inside the lock's sections are
+one; dir_list, at every instant, inside the sections too, the
+directory is a list from its head to NULL, no record twice, every
+listed record naming a node and not free, no two of one name;
+vnode_count, a vnode's count is the references kept elsewhere, the
+records naming it and what the CPUs hold, so named_live, a vnode a
+record names is not released; get_live, the three vnode_gets of the
+emitted functions are of a vnode whose count is not zero;
+lookup_sees, insert_sees, remove_sees, above; next_listed, the
+record a listing reports is listed; link_count and link_names, a
+node's nlink is the records naming it (and, inside a section, the
+two windows between a record's word and the count's store);
+record_once, a record in a CPU's hand is in no other's, not listed
+and not free; freed_unnamed, at count zero nothing is kept
+elsewhere, no record names the vnode and no CPU holds it.
+Guarantees, of files/tmpfs_pages.lean's program (find, make, detach
+and the freeing of a detached index, under each node's lock by its
+specification; a test over any node, any page and any order),
+likewise, and of x86-TSO runs: node_mutex; frame_once and its
+cases, a frame is in at most one place, one slot of one index or
+one node's root word or one CPU's hand; index_kinds, a root's slots
+hold index frames and an index frame's hold frames of bytes;
+charge_is and charge_pages, the mount's `used` is the frames of
+bytes in slots and in hands, and charge_le, never past the limit;
+find_in_index, the frame a find answers is the one in the page's
+slot at that instant; detach_empty, after a detach the node has no
+index; free_clean, the freeing of a detached index leaves no frame
+of it in a slot. With freed_unnamed this is tmpfs_freed of the
+survey for one level: a node's frames and record go back exactly
+when no directory names it and nothing references it, and until
+then every frame of it is owned and in its index. The two halves
+are joined in words: release is called at the count's zero
+(vnode.c) and frees what the index holds (tmpfs.c, read).
+The walk to the parent (PLAN.md's g6: files/parent_inv.lean's
+parent_arrives, proved of files/walk.lean's program while this grain
+was stated against it as a hypothesis) is what makes a create or an
+unlink by path act in the directory the path's parent names, on the
+path's last component. files/tmpfs_path.lean joins the two,
+create_names and unlink_names: the walk's answer is the reference
+kernel's parent and last component, and at the operation's release
+the directory lists that component (create) or does not (unlink).
+Each is of two runs, the walk's and the directory's: that calls.c
+hands the one's answer to the other is read. Nothing else here
+rests on the walk: the directory's and the index's theorems are of
+the operations whatever directory and name they are handed.
+Trusted: the corner cases files/calls.c decides from what the walk
+hands out (an empty last name, "." and "..", a slash after the
+name); g6's measurements (test/parent) and user/t_tmpfs.c's lines
+are their judges.
+Relies on (files/tmpfs.c, files/vfs.c, files/calls.c, trusted):
+tmpfs_prims.h's contracts (a name compared and copied whole; a new
+frame zeros, its owner the tag asked; a frame freed is the
+caller's alone); a record is kmalloc'd before the section and freed
+after it by the one caller that holds it; no other code writes a
+directory's words, a record's, a node's root or a mount's `used`;
+the arithmetic from a byte range to pages and from a count to runs
+of one page (tmpfs_read, tmpfs_write), and that a file's size is
+written under its node's lock; that the core holds that lock around
+every read and write (pos_lock, and exec's image_read); that
+release runs once, at the count's zero; the position protocol of
+readdir (0 is ".", 1 is "..", then the names below a bound set when
+".." is passed: a name made later is not listed, one removed is not
+answered, the rest once, newest first); the model's node is the
+C's struct vnode at the head of its tmpfs_node.
+Not proved: the two modules' and files/vnode.lean's counts as one
+equation (each is of its own words, joined by the count they share,
+as the mount table's is); the order of cookies and that a listing
+answers the greatest below its bound (files/tmpfs_dir_sim.py checks
+both on executions); that a hole reads as zeros and a read returns
+the bytes written (tmpfs.c's copies; user/t_tmpfs.c judges them);
+a bound on the name lock's section (a directory's length, not
+bounded until nr_inodes: w2g) or the node lock's (the call's
+count); the frames of bytes as a bound on memory beyond `limit`
+(index frames are not charged: at most one for each TMPFS_SLOTS
+pages and one root a file).
+Simulators: files/tmpfs_dir_sim.py and files/tmpfs_pages_sim.py
+(each the emitted program's listing with the invariant's clauses;
+four changes to each fail). Judges: user/t_tmpfs.c in test/diff, a
+hundred and twenty lines against the reference kernel's tmpfs; the
+shell session's "t: tmp hi 0"; user/t_tmpstress.c in test/boot,
+four threads on eight names, ending with no name, no frame a
+tmpfs's and the free frames back.
+
 The initramfs's lookup (files/ifs.lean -> ifs.c; it was
 initramfs.c's, trusted). ifs_find(dir, name, len) is what ifs_lookup
 answers before it takes the reference. Guarantees: ifs_run, run
@@ -1644,6 +1821,27 @@ the entry at position pos ("." and ".." first) and advances pos:
 link copies at most n bytes of its target into the kernel buffer,
 no NUL, and returns the count (calls.c's vn_readlink panics on more
 than its n).
+The operations that change a filesystem are designed once, for the
+tmpfs and for FUSE (doc/tmpfs-survey.md, section 3; files/vfs.h has
+each one's contract): create, mkdir, unlink, rmdir, rename, link,
+symlink, write, setattr, open, fsync, and fs_ops's statfs. A name
+handed to one is 1 to NAME_MAX bytes with no slash, neither "." nor
+"..", in kernel memory the caller keeps; a directory handed to one
+is a directory. `create(dir, name, len, mode, excl, &out)` makes the
+regular file where no name is there and finds the node where one is
+(ERR(EEXIST) under excl), the search and the making one step against
+every other operation on the directory. `unlink(dir, name, len)`
+takes a non-directory's name out; the node lives while a reference
+does. `write(v, off, buf, n, append, &newoff)` takes at most n bytes
+at off, or at the end under append, and answers the count and the
+offset after it. `open(v, flags)` is asked at every open of a
+regular file once the open file is made, and empties the file for
+O_TRUNC. `lock(v)` and `unlock(v)` are a regular file's data lock,
+which the core holds across one whole read, write or lseek of an
+open file, under its position lock; read and write are called with
+it held. A filesystem that fills none of them is read-only, and the
+core answers for it: EROFS for a create, an unlink, a writing open
+and a truncating one.
 `release(v)` runs when the last reference is dropped: called by the
 vnode_put that took the count from one to zero, when nothing names
 the vnode and no CPU holds it (freed_unnamed). What a filesystem
@@ -1679,7 +1877,8 @@ Implementations:
     one mount hands over. lookup's two returns each hand out one
     reference (the parent's or the root's own for "..", the child's)
     and its error none; mount's failures return before the root is
-    handed over. Read, not proved.
+    handed over. Read, not proved. None of the operations that
+    change a filesystem: read-only, EROFS by the core's default.
   fuse (fuse_vnops.c, trusted; PLAN.md, u1e; doc/fuse-survey.md):
     every operation is a request to the daemon over the connection
     (fuse.h's fuse_request, with no lock held: the caller sleeps
@@ -1707,6 +1906,17 @@ Implementations:
     a file of the mount is refused (exec reads through vnode_ops'
     read: EACCES). release frees the vnode and puts its parent; the
     root's is never called.
+  tmpfs (files/tmpfs.c over tmpfs_dir.c and tmpfs_pages.c; "The
+    tmpfs", above): lookup (the name lock's section; "." and ".."
+    the directory itself, the mount having one), getattr (the size
+    under the node's lock), read and write (a file's index, with
+    the node's lock held by the core), readdir (by cookie), create
+    and unlink (each one section), open (O_TRUNC), lock and unlock
+    (the node's lock), release (the index's frames and the record
+    freed). No mkdir, rmdir, rename, link, symlink, setattr or
+    fsync yet (PLAN.md, w2c to w2f). A node is made with one
+    reference, its maker's; a name is one more; the root's is the
+    mount's, for good (no busy: a tmpfs is not unmounted).
 
 
 file_ops
@@ -1733,10 +1943,13 @@ readdir, ESPIPE for lseek, ENOTTY for ioctl.
 Implementations:
 
   regular file (vfs.c, regfile_ops): read through the vnode's read
-    at the position, advancing it; write EBADF (every filesystem is
-    read-only, and the open refused the mode); lseek with SEEK_SET,
-    SEEK_CUR and SEEK_END against the size, EINVAL on a negative
-    result.
+    at the position, advancing it; write through the vnode's write
+    at the position, or at the end for an O_APPEND file, the
+    position following the bytes taken (EBADF where the filesystem
+    has none: the open refused the mode, EROFS); lseek with
+    SEEK_SET, SEEK_CUR and SEEK_END against the size, EINVAL on a
+    negative result. Under the position lock the core holds the
+    vnode's data lock where its filesystem has one (the tmpfs's).
   directory (vfs.c, dir_ops): read EISDIR; readdir packing the
     vnode's entries; lseek SEEK_SET and SEEK_CUR on the entry index.
   O_PATH (vfs.c, path_ops): nothing; a handle on the vnode for
@@ -2287,9 +2500,10 @@ descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:
 symbolic links (readlink's copy-out, F4c, the walk's following
 them, F4d, and each call's follow flag, F4f), a writable
-filesystem (the initramfs is writable on Linux: creation, writing,
-truncation and the EROFS answers here are the one deliberate
-divergence of the file calls, syscall/ABI.md), mounting after boot
+root (the initramfs is writable on Linux: creation, writing,
+truncation and the EROFS answers there are the one deliberate
+divergence of the file calls, syscall/ABI.md; /tmp is writable, a
+tmpfs, since w2b), mounting after boot
 with its lock, mmap of a file (a memory object, PLAN.md item 9), a
 timed raw read (VTIME), process groups for the terminal's signals.
 

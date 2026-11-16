@@ -1925,6 +1925,52 @@ establishes is taken as an axiom by everything that runs after it.
     mount lock (an unmount's busy) and never the reverse;
     ADAPTIVE_NCLASS is 15, within NSLEEPQ (adaptive_prims.h's
     static assert), and the band of a class's chains is still one.
+  concurrency/adaptive.h and lockorder.c, the class tmpfs (files 7,
+    concurrency/LOCKORDER): after fuse in the enumeration and in the
+    checker's key; one class for a tmpfs's name lock and its nodes'
+    locks, which no thread holds two of (the checker panics on a
+    second lock of a class held). ADAPTIVE_NCLASS is 16, NSLEEPQ
+    exactly: the next class does not fit the static assert.
+  files/tmpfs.c, the tmpfs's glue, and the core's paths to a
+    filesystem that can be written, in files/vfs.c, files/calls.c
+    and proc/exec.c (PLAN.md, w2b; files/INVARIANTS.md, "The tmpfs";
+    syscall/ABI.md). tmpfs.c: the primitives of tmpfs_dir.c and
+    tmpfs_pages.c are as files/tmpfs_prims.h says (a name compared
+    and copied whole, at most NAME_MAX bytes; a new frame zeros and
+    its owner the tag asked, none at USER_FRAME_RESERVE free; a
+    frame freed is one the caller alone has). A node and a name's
+    record are kmalloc'd by the one caller that then holds them,
+    outside every section, and freed by the one that holds them: a
+    record by the create that found the name taken or the unlink
+    that took it out, a node by release, which frees its index's
+    frames first and which only vnode_put's zero calls. The name
+    lock is taken inside the four emitted functions only; a node's
+    lock by lock and unlock for the core and around the three
+    sections of tmpfs.c itself (an open's truncation, a release's
+    detach, getattr's read of the size); the two never together. A
+    file's size is written under its node's lock only. read and
+    write turn a byte range into pages, one run a page, each inside
+    the caller's buffer and inside one frame; a write past
+    TMPFS_FILE_MAX is EFBIG. The mount's root is made with the
+    mount's reference and inode 1, its limit half of frame_count.
+    vfs.c: a regular file's write goes to the vnode's write with
+    the position, or the end for O_APPEND, and moves the position
+    by the count taken, at most n (a panic otherwise);
+    file_for_vnode refuses a writing open of a file whose
+    filesystem has no write (EROFS), asks the filesystem's open once
+    the file is made, and frees the file where that refuses.
+    calls.c: pos_lock takes a regular file's data lock under its
+    position lock and pos_unlock releases it first; open_resolve
+    and sys_unlinkat walk to the parent (vfs_lookup_parent), put
+    the directory's reference on every path, hand the filesystem
+    the name the walk stored and its length, with no "." or "..",
+    no empty name and no name before a slash but as their comments
+    say, and answer Linux's errors in the order user/t_tmpfs.c
+    measured; open_resolve hands back one reference or none.
+    exec.c: image_read takes the vnode's data lock around its read
+    where the filesystem has one. start.c mounts a tmpfs on the
+    initramfs's /tmp before the first user thread and panics where
+    it cannot.
   files/memdev.c's null_ioctl, MEM_GETFRAMES (files/mem.h; PLAN.md,
     m2): /dev/null's own request, ENOTTY for any other. It writes
     MEM_FRAMES_WORDS words to the scratch area the dispatcher sized
