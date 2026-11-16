@@ -2994,6 +2994,8 @@ to 595). No mutant showed the program or the simulator wrong.
 COMMITS: 30614ae, ec77b15, 1635d76, 0934902, deb8b7a, 4da618c,
 ff193a3, dc33944, e7c0852 (the report's).
 (X16, smaller model; cut 2026-11-16 as what X15 left; taken, 2026-11-16)
+(X17, larger model; cut 2026-11-16 on X15's gaps 7, 11, 12; taken,
+2026-11-16)
 (X14, smaller model; taken, 2026-11-15; the owner's order of
 2026-11-14, "the
 dispatcher and calls_fd_tab by the build method": c21 did the
