@@ -9373,7 +9373,7 @@ initramfs.manifest (the four links; t_file's and the shell's lines
 unchanged on both kernels), files/mtab_boot.lean (walk_arrives_boot
 restated; boot_one takes the links' texts, which Boot does not
 read), README.md's entries for naming.lean and walk.lean,
-files/walk_judge.py (new).
+files/walk_judge.py (new). Commit: 5123476.
 F4f (smaller model; resolve.lean, vncall.lean, opencall.lean,
 cwdcall.lean, emitted and proved; vfs.c's file_for_vnode, calls.c,
 proc/exec.c trusted; waits on F4d; taken, 2026-11-16): (d) above.
