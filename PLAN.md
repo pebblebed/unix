@@ -8913,6 +8913,7 @@ Six questions for the owner there, each with a recommendation: root
 only with no helper; INIT 7.31 with no flag; no kernel caching; no
 FUSE_INTERRUPT and a fatal signal ends a wait; a tmpfs after u1e and
 before u1f; the pos_lock released across a daemon's answer.
+(u1c, larger model; from u1a's cut; taken, 2026-11-16)
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,
