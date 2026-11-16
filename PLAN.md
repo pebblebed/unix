@@ -15052,6 +15052,294 @@ bound's paragraph under "Turnstile"), concurrency/Makefile and
 lakefile.toml (three roots).
 (G8n, larger model; G8's list (b), the owner's word of 2026-11-16;
 taken, 2026-11-16)
+G8n, (1) DONE, 2026-11-16 (3073350): adaptive.lean's abstract wake
+answers with the wider `more`, and the abstract lock is of eight
+threads. One commit: the module, the lock's
+five proof modules, the six literal listings of the families, the
+simulator, concurrency/INVARIANTS.md's sentences.
+WHAT CHANGED IN adaptive.lean. tsWake is, in order: a choice of
+`more` in {0, 1}; the load of the count; if the count is 0, nothing;
+else the pick, the count's store, the membership word's, the wake's
+compare-and-swap, and `more := more + (cnt - 1)`. So the answer is
+0 only when nobody is left enrolled, as before, and with nobody
+left it is 0 or 1 by the choice: 1 is the lending wake's answer
+while the lock's record lends (lendlock.lean, (2)), and the FIFO
+wake never takes it. The flag is then cleared by a later release,
+or by none.
+NOT as G8 sketched it ("tsWake's last assignment made a choice, pcs
+76 to 81 one or two up"), and why. The choice is made FIRST, where
+the load of the count was: pc 62 the choice, 63 the load, 64 the
+test (it was 63), 65 the jump, and the assignment of 0 at 64 is
+gone. The wake is fourteen instructions as it was, the release
+thirty-two, the program 82, and no pc from 66 on moved. What that
+buys: adaptive_spec.lean's releaseMap, the families' phiTables
+(2457 entries in files/fd_inv.lean, 3134 in fdg_cinv.lean) and
+every pc in every client are as they were; the families' edit is
+the wake's text in their literal listings, three lines and the last
+assignment at each of 190 releases (fd_inv 31, fdg_cinv 39,
+calls_fd_inv_tab 50, calls_fdg_inv_tab 62, vcount_c 4,
+fscontext_inv 4), by one script, no proof touched. The price: the
+listing reads its record last (336) and the abstract wake chooses
+first, so the simulation must say at the abstract choice what the
+record will read; it can, the record of a lock being written only
+under the lock's chain (lendlock_abs.lean, `m261`, `m280`).
+The invariant: `cntOK` from 64 (it was 63), `cntNone` at 65 (64);
+`moreOK` as stated ("`more` = 0 means the count is zero"), now with
+the sum at 75. No clause was added: a flag set with nobody enrolled
+is a state `Inv` admitted already (24 then 25), which is G8's
+argument made a theorem by the proofs going through.
+THE THEOREMS, each as stated before but for a pc or a constant:
+adaptive_step.lean's mutual_exclusion, chain_exclusive,
+wake_finds_blocked, waiters_flagged, blocked_enrolled, away_owns
+and their _tso forms: unchanged statements (two cases moved).
+adaptive_live.lean's wake_coming: unchanged; `rel` (a releaser
+between its clear and its wake) runs to 64; empty_owes_none is of
+pc 65. adaptive_bound.lean: the pop's path is one instruction
+longer (the choice), so the release's section is 14 (`SEC`, rkSec
+at 62, 63, 64: 14, 13, 12), CHAIN = 20 (it was 19), the rank one up
+from the release's wait on, and WAKE_MAX n S D = S + D + 39 + n *
+CHAIN (it was 38); cnt_zero_owes is of pc 64. adaptive_progress.
+lean: ACQ_MAX n S D = S + D + 38 + n * CHAIN (it was 37), the
+holder's ranks one up, and the schedule of sleeper_woken one step
+longer (the choice at 62 answers 0). adaptive_tso.lean: rebuilt,
+no edit. So adaptive_bound's and adaptive_progress's statements
+SURVIVE AS STATED with CHAIN and the two constants one up; they are
+of adaptive.lean's program still, and of the runs in which the
+choice at 62 is free: the bound does not turn on it, since a flag
+left set costs a later release its fast path and no wake.
+concurrency/adaptive_sim.py, its ranking moved the same way: 40
+runs, 4780 threads asleep on a held lock, 5139 woken, 5144 bounded
+wakes, every check held.
+No emitted byte changed: adaptive.c prints the call's text and
+never its body. `git diff` over the emitted .c files is empty.
+THE REBUILD IT FORCES (told to the coordinating session with the
+commit): every module that imports concurrency/adaptive.lean, which
+is the lock's own (adaptive_step, _live, _bound, _progress, _tso,
+_spec, _gen), concurrency/lendlock*.lean (all, through lendlock.
+lean's acquire_text), and through adaptive_spec.lean every client
+of the lock: memory_management (page_alloc/frame, share; slab_alloc;
+boot_alloc's users), vm (kva, kva_region, cow, space, space_sim,
+tlb's clients), proc (proc_table, proc_tree, sigtake, sigfatal,
+exec), files (fd, fdg, calls_fd, calls_fdg, calls_vn, vcount,
+vnode, fscontext, pipe, epoll, eventfd, mtab, mtabd, fuse, rw,
+pollscan), devices (tty, ldisc, virtio where it takes a lock),
+threads/life2's clients, time/callout's. On a four-core cloud
+container: about 100 minutes for a `make` from the edit.
+NTHREADS, folded in on the coordinating session's word (17:08): 8,
+the kernel's MAX_CPUS (it was 4), and the abstract pick's bound 9
+(`choose t`; the families' listings carry it). No proof changed
+for it: every theorem of adaptive_step, _live, _bound, _progress
+and _tso is now of n ≤ 8 CPUs, the lending theorems' bound since
+G8k (lendlock_abs.lean, `nthreads_max : Adaptive.NTHREADS =
+MAX_CPUS`, by rfl; the two definitions stay two, each with its
+comment naming scheduler/ccb.h, since lendlock_view.lean's is read
+by `decide` in G8k's modules). adaptive_sim.py runs to 8 CPUs.
+No pinned figure moves: arch/x86_64/hal/intr_off_max.lean imports
+nothing of the adaptive lock (stub_max, masked_ends, fpu_masked,
+entry, xcall2_masked, loop_irq3, callout_wait), so INTR_OFF_MAX and
+its chain theorem are as they were; CHAIN, WAKE_MAX and ACQ_MAX are
+named in concurrency/INVARIANTS.md only, and say 20, 39 and 38.
+The gate: `make` exit 0 with no warning and 77 "matches" lines,
+`git diff` over the emitted C empty; test/boot PASS; test/diff PASS
+(every program) on the tree one rebase earlier, the rebases after
+it bringing files/walk*, naming, parent (rebuilt, booted) and
+proc/sigtake* (built with (2)'s gate).
+G8n, (2) DONE, 2026-11-16 (this entry's commit): the simulation. Two new
+modules, concurrency/lendlock_abs.lean (the abstract program, the
+map, the relation, the lemmas of one instruction) and
+lendlock_abs_step.lean (the cases and the theorem); proofs only, no
+emitted byte, no sorry, no axiom, no warning; about 25 s to build.
+THE STATEMENT (namespace Concurrency.LendLock.Abs):
+  theorem lendlock_abs (hn : n ≤ MAX_CPUS)
+      (h : Reach prog (init n) c) :
+      ∃ a, Reach aprog (init n) a ∧ Rel c a
+`prog` is lendlock.lean's listing. `aprog` is the listing's own
+test, word for word (`test_real`), over the lock with adaptive.
+lean's two abstract bodies in its calls: `acquireWith Adaptive.
+tsBlock`, `releaseWith Adaptive.tsWake` (96 instructions,
+`aprog_eq`). NOT adaptive.lean's `prog`: that test holds one lock at
+a time and hashes the chain, the listing's nests locks (the walk
+needs it) and its chain is the lock's index. So what is simulated
+is the two bodies in the listing's test, which is the sense in
+which adaptive.lean's `call`s are what turnstile_block and
+turnstile_wakeone do.
+WHAT `Rel c a` SAYS, and so what is simulated:
+- the words owner, waiters, state, current and below are the same,
+a CPU's abstract pc is `phi` of its pc, and the locals l, top, nb,
+op, me, self, old, st, st2, w are the same (`eq`, model/Refine.
+lean's equation). So THE ACQUIRE (both compare-and-swaps, the spin's
+read of the holder's state, the flag's set), THE RELEASE (the
+owner's clear, the read of the flag, the fast path), THE FLAG'S
+CLEARING (341 is the abstract 86, taken exactly when the abstract
+`more` is 0: `m340`) and every write of a thread's state (BLOCKED,
+the wake's compare-and-swap on the same thread, RUNNING) are the
+abstract program's, instruction for instruction;
+- the abstract membership word is the listing's (`on`: onts[t] =
+on[t]) and the abstract count of a lock is the number of threads
+whose word names it (`nw`): the block's enrolment (38) and the
+pop's clear (279) are the abstract ones;
+- THE WAKE'S ANSWER: the abstract `more`, chosen first, is 0
+exactly when the listing's is at its test (340); between, the
+clauses m261 to m340 say what the choice was against the record
+(`inh` of the lock, which only a holder of the lock's chain writes:
+`inh_other`) and the count the abstract wake read against the
+queue's (`at260`, `at279`, `at282`, through the view from
+turnstile2_inv.lean's ListsOK: no turnstile means nobody enrolled;
+the thread unlinked is enrolled on the wake's lock; the count read
+was 1 exactly when nobody else is);
+- an abstract chain lock is held exactly while a CPU is in its own
+lock's section of that chain (`tkH`, `tkF`), and no abstract CPU
+waits: it draws its ticket at the listing's step that sees its own
+served.
+The steps: 316 of 351 instructions by one table (`tblX`: no
+abstract step, or one of the same kind), 35 by name; several
+abstract steps for one at 26 and 244 (three), 38 (two), 260
+(three), 279 (eight), 335 (two).
+WHAT THE SIMULATION DOES NOT CARRY.
+- Bounds and liveness. A step of the listing may be no abstract
+step (the whole walk is none), so adaptive_bound's WAKE_MAX and
+CHAIN and adaptive_progress's ACQ_MAX are NOT theorems of the
+listing by it, and are not to be restated with G8m's symbols as if
+they were one bound: they survive as stated, of adaptive.lean's
+program (the lock over an abstract turnstile; CHAIN counts fourteen
+instructions of pop), and the listing's own are G8m's
+lendlock_rank.lean and lendlock_bound.lean, whose section holds the
+walk. How the two fit: the abstract theorems say what the protocol
+of the lock's words costs with a turnstile of bounded pop; G8m's
+say what this turnstile costs; the kernel's figure after the switch
+is G8m's, and concurrency/INVARIANTS.md should cite adaptive_bound
+for the shape (who is waited on: the holder, the releaser, the
+chain's queue) and G8m for the number.
+- adaptive_step's and adaptive_live's theorems as theorems of the
+listing. They are of adaptive.lean's `prog`; `aprog` is another
+test over the same bodies, and `Inv` is not proved of it. The
+listing has its own (lendlock_step's mutual_exclusion, lendlock_
+flag's waiters_flagged, lendlock_lists' wake_finds_blocked), so
+nothing is missing for the switch but wake_coming's form, which is
+G8m's. Owed if wanted: adaptive.lean's invariant over `aprog` (the
+nesting test), after which every invariant of the abstract lock
+transfers by `Rel`.
+- The four families (files/calls_fd and fd, vcount, tty, the pipe).
+Their theorems are of their own programs with adaptive.lean's
+bodies, read through adaptive_spec.lean's stutter map onto the
+owner word. (1) keeps those programs the programs their theorems
+are of; that each program with the listing's bodies in the calls
+refines the same specification is one `decide` a family
+(Reach_refines; the bodies write only private words), NOT done
+here: the listing's locals (t, p, q, n, c, x, i, ...) collide with
+some clients' kept locals in the model's one namespace a CPU, and
+each family needs its map's private list widened. Owed, a small
+grain a family, not on the switch's path (the C's locals are the
+callee's).
+- Under x86-TSO: the statement is SC's. The listing's plain stores
+are the queue's and `blk`; lendlock_tso.lean's drained view is a
+state SC reaches, so one line by `sc_to_tso` gives the relation of
+the drained view. Not stated.
+- The chain locks' words in the listing, the queue's order, the
+record, the levels: the abstract turnstile has none of them.
+The gate, on the tree rebased over (1) and the day's landings to
+5daf8ff and the sigtake commits after it: `make` exit 0, no
+warning, 77 "matches" lines, `git diff` over the emitted C empty;
+test/boot PASS; test/diff PASS.
+THE SWITCH (G8n's checklist, for the session that flips it; nothing
+is flipped here).
+0. On main first. G8k: in (8f05078; the lending theorems are of n ≤
+MAX_CPUS). G8n's (1): in (3073350; adaptive.lean's theorems are of
+n ≤ 8 too). G8n's (2): in (lendlock_abs_step.lean). G8m: in
+(304b769, lendlock_all.lean; d482411, lendlock_rank.lean and
+lendlock_bound.lean: read its PLAN entry for what its bound is of
+and what it leaves). G8o: its runqueue3 and the flip of the
+scheduler's callers, on the owner's word of 15:20, before the
+switch or in the same landing; without it the cover's theorems are
+true and the scheduler may run a lent thread at the staler level
+(G8g's (c), G8o's finding).
+1. The generator. concurrency/turnstile_gen.lean as dbc22b7 left it
+(`git show dbc22b7:concurrency/turnstile_gen.lean`): namespace
+Concurrency.LendLock, perLevel, the ctx with base, on, ep, tprev,
+tpri, owner, inh, and bestFn, changePriFn, walkFn before blockFn
+and wakeoneFn; G8r's comment deleted; the header's text saying what
+is proved now. ITS IMPORT is what makes the emission wait for the
+proofs: `import concurrency.lendlock_all` (every layer) and
+`import concurrency.lendlock_abs_step`, never concurrency.lendlock
+alone, which is what dbc22b7 did and why G8r took it back.
+concurrency/Makefile: $(TGEN)'s prerequisites gain lendlock.lean,
+lend.lean and the modules imported; the check's line reads
+"turnstile.c matches lendlock.lean"; turnstile.o and lend.o gain
+their headers (dbc22b7's hunk). lakefile.toml: no new root.
+2. What comes back with it, by hunk and not by file (thread.h,
+adaptive.h and sched.c have commits over dbc22b7's, start.c and
+test/boot/run.sh many): turnstile.c (emitted), turnstile.h,
+turnstile_prims.h; lend_gen.lean (`struct adaptive *`), lend.c
+(emitted), lend.h, lend_prims.h (lend_changed requeues, or calls
+G8o's entry); adaptive.h (inheritor, epri, ADAPTIVE_INIT's two
+fields, ADAPTIVE_NONE); threads/thread.h (tsprev, tspri, ts_on,
+ts_enrols in line 1's padding: check that no offset entry.S or a
+proof reads moves) and thread_alloc_unit.c zeroing them;
+scheduler/sched.c's sched_enqueue_home by lend_epri and
+scheduler/Guarantees.lean's line, or G8o's callers in their place.
+adaptive.c does not change (lendlock.lean, acquire_text and
+release_text), and after (1) neither does adaptive.lean.
+3. The boot exercise G8r took out. arch/x86_64/boot/start.c's judge
+(dbc22b7's hunk: a holder of base level 3 sleeps, then is RUNNABLE
+behind six busy threads at level 2 on four CPUs; a waiter at level
+1 blocks on its lock; the holder runs at level 1, releases, is at
+its base, the lock lends to nobody) and test/boot/run.sh's expected
+line, `lend: a holder of base level 3 ran at its waiter's level 1
+and is at its base again after the release`, in every boot. Its
+lock is of the outermost class (the run-time order refuses a sleep
+under the demo class).
+4. The INVARIANTS.md sentences that change; each says today that
+lendlock.lean is a model that emits nothing.
+- concurrency/INVARIANTS.md: "Turnstile" (the queue by level is the
+emitted one; the FIFO's theorems become a model's); "lending is a
+model on main since 2026-11-15"; "Mutual exclusion" (the real
+bodies' is lendlock_step's, now of the emitted text); "Release
+wakes one" (the best level, the oldest within it: wake_order_level;
+"not yet of adaptive.lean's program" becomes lendlock_abs's
+statement); "Priority is lent" ("a model, emitting nothing"); the
+bound sentences (CHAIN, WAKE_MAX, ACQ_MAX are of adaptive.lean's
+program; of the listing, G8m's by name or "owed").
+- threads/INVARIANTS.md: the thread's four words and their writers.
+- arch/x86_64/INVARIANTS.md: the lending record's glue and the
+turnstile's glue (dbc22b7's two paragraphs, "proved of no emitted
+program" replaced by the theorems' names); lend_changed and
+sched_enqueue_home as trusted lines, or G8o's as emitted; the axiom
+that adaptive_chain ascends with the class and, within a class, by
+address (read, not proved: the walk's order rests on it).
+- scheduler/INVARIANTS.md and scheduler/whole2.lean's header:
+sched_requeue has a caller.
+- README.md and HACKING.md ("What builds what", the lendlock rows):
+what turnstile.c is printed from. Guarantees.lean at the root: the
+adaptive lock's rows cite lendlock_* for the emitted text.
+5. The constants owed in arch/x86_64/INVARIANTS.md. LEND_SCAN (3 +
+6 * NPRIO model steps: lend.lean's scan as the enqueue reads it):
+into INTR_OFF_MAX's expression if the enqueue still reads the level
+inside its masked stretch; with G8o's runqueue3 it is that family's
+to state. LEND_SECTION_MAX (a chain lock's section with the walk:
+at most NLOCKS hops by hop_bound, each a wait for the next chain,
+two scans of NPRIO heads, lend_inherit, one waive, the move): G8m's
+lendlock_bound.lean's symbol when it lands, else named as owed and
+read.
+6. INTR_OFF_MAX, read again. Since X12a no masked stretch takes a
+sleep-queue lock, so SLEEPQ_SECTION_MAX is out of its expression,
+and the walk stays out of it ON THE CONDITION that lend_changed's
+requeue (the run queue's lock under the chain lock) runs with
+preemption off and interrupts on, and that no masked stretch waits
+for a chain lock. To check in the text as switched: adaptive.c
+takes the chain by corelock_acquire (preempt_disable, no mask);
+sched_block masks only around schedule(SCHED_BLOCK), after the
+walk; G8o's requeue takes the queue's lock unmasked, or its masked
+tenure is in runqueue3's bound; the enqueue's scan (5). If one
+fails, LEND_SECTION_MAX enters INTR_OFF_MAX and intr_off_max.lean's
+chain theorem is restated.
+7. The gate of the switch: make (turnstile.c matches lendlock.lean;
+`git diff` shows turnstile.c, lend.c and nothing else emitted),
+test/boot three times with the judge's line, test/diff,
+lendlock_sim.py `20 n=4 inv`.
+WHAT IS LEFT of the grain: nothing of (1), (2) or (3). Said above
+and owed elsewhere: adaptive.lean's invariant over `aprog`; the
+four families' maps over the listing's bodies; the relation under
+x86-TSO in one line.
 (G8o, larger model; G8's list (c), the owner's word of 2026-11-16;
 taken, 2026-11-16)
 G8o's SURVEY, 2026-11-16, of the tree at a697efb (X12b's drain in).

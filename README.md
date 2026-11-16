@@ -391,6 +391,12 @@ Map of the source tree:
                          model, emitting nothing since G8r;
                          lendlock_sim.py checks the families'
                          statements on its executions
+      lendlock_abs.lean, lendlock_abs_step.lean
+                         the listing simulated by its own test over
+                         adaptive.lean's abstract block and wake
+                         (lendlock_abs: the owner, flag and state
+                         words the same, the wake's answer the
+                         same; no bound carried; PLAN.md, G8n)
       turnstile.c        generated; turnstile.h, turnstile_prims.h
       lend_walk2.lean    the walk under the release that wakes one
                          (CONFIRMED by the owner, 2026-11-12), with

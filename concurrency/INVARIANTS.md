@@ -792,7 +792,15 @@ is the turnstile's theorem (turnstile_fifo.lean: the wakes of a lock
 take its sleepers in the order they enrolled); it is a theorem of
 turnstile_wakeone and turnstile_block as adaptive.c calls them, and
 not yet of adaptive.lean's program, whose abstract turnstile has no
-order (PLAN.md, proof backlog). Ownership is not
+order (PLAN.md, proof backlog). Of the lending turnstile's bodies
+(lendlock.lean, a model) the abstraction is a theorem
+(concurrency/lendlock_abs_step.lean, lendlock_abs, on at most
+MAX_CPUS CPUs, under SC): every state the listing reaches is
+related to a state its own test reaches over adaptive.lean's
+abstract block and wake, the owner, flag and state words the same,
+the membership word the listing's `on`, and the wake's answer 0 on
+one side exactly when it is on the other. A simulation: it carries
+no bound. Ownership is not
 handed off directly. The release reads the flag after clearing the
 owner, the blocker re-tests the owner after setting the flag, and
 both writes are read-modify-writes, which is what keeps the pair
