@@ -117,7 +117,9 @@
 # 62, `oPos` from 87, `mine` from 115, `goodR` at 334, `relLent` from
 # 317, `relDone` from 300, `hop1` at 177 whatever was read, the
 # windows of `unWin` each narrowed by a pc (the release's to 316, the
-# walk's to 146, the block's from 40), `clearing` without 237. Not
+# walk's to 146, the block's from 40), `clearing` without 237, `ez`
+# at 310, `e4` at 311, `ed` at 303, `eb` of the level just read,
+# `enrolledQueued` from 273, `dropped` at 93. Not
 # made to fail there: `clearing` with the fast path in it (an excuse
 # widened, which no check can refuse) and `clrx` to 91 (the releaser
 # would have to be served between the walker's drop of the chain and
