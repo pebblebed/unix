@@ -29,7 +29,7 @@ $(GEN): thread.lean thread_tso.lean thread_gen.lean $(ROOT)/model/Lang.lean $(RO
 	cd $(ROOT) && $(LAKE) build thread_gen threads.thread_tso
 
 # life2.lean is proof-only (a thread's making and its end in
-# scheduler/whole2.lean's program, over thread_life.lean's and
+# scheduler/whole3.lean's program, over thread_life.lean's and
 # thread_alloc.lean's statements and arch/x86_64/hal/fpu_loop.lean)
 # and is built here by name, as is life2_queue.lean (the run queues'
 # clause of the lifetime theorem), which imports life2_thm.lean (the
@@ -53,8 +53,8 @@ $(LGEN): thread_life.lean thread_life_inv.lean thread_life_step.lean thread_life
          life2_step_w2.lean life2_step.lean life2_thm.lean life2_queue.lean \
          life2_tso_prog.lean life2_tso_thm.lean life2_tso_stab.lean life2_tso.lean \
          $(ROOT)/model/Switch.lean \
-         thread_alloc.lean $(ROOT)/scheduler/whole2.lean \
-         $(ROOT)/scheduler/loop_tso2.lean $(ROOT)/arch/x86_64/hal/fpu_loop.lean \
+         thread_alloc.lean $(ROOT)/scheduler/whole3.lean \
+         $(ROOT)/scheduler/loop_tso3.lean $(ROOT)/arch/x86_64/hal/fpu_loop.lean \
          $(ROOT)/arch/x86_64/hal/fpu_life.lean \
          $(ROOT)/arch/x86_64/hal/fpu_life_tso.lean \
          thread_life_gen.lean thread_wakers.lean thread_wakers_step.lean thread_wakers_thm.lean \

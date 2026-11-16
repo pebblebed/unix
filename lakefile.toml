@@ -25,7 +25,7 @@ defaultTargets = [
   "thread_gen",
   "thread_life_gen",
   "thread_alloc_gen",
-  "wakelist_gen",
+  "wakebatch_gen",
   "runqueue_gen",
   "sleepq_gen",
   "loop_gen",
@@ -408,12 +408,8 @@ roots = [
   "scheduler.loop",
   "scheduler.loop_bound",
   "scheduler.loop_gen",
-  "scheduler.loop_ipi2",
-  "scheduler.loop_irq2",
   "scheduler.loop_step",
   "scheduler.loop_tac",
-  "scheduler.loop_tso2",
-  "scheduler.whole2_live_tso",
   "scheduler.loop_w1",
   "scheduler.loop_w10",
   "scheduler.loop_w11",
@@ -426,8 +422,6 @@ roots = [
   "scheduler.loop_w7",
   "scheduler.loop_w8",
   "scheduler.loop_w9",
-  "scheduler.root_fair2",
-  "scheduler.root_live2",
   "scheduler.runqueue2",
   "scheduler.runqueue2_bound",
   "scheduler.runqueue2_fr",
@@ -492,31 +486,6 @@ roots = [
   "scheduler.root_live3",
   "scheduler.root_fair3",
   "scheduler.wakelist",
-  "scheduler.wakelist_cap",
-  "scheduler.wakelist_gen",
-  "scheduler.wakelist_irq",
-  "scheduler.wakelist_tso",
-  "scheduler.wakelist_tso_irq",
-  "scheduler.whole2",
-  "scheduler.whole2_cap",
-  "scheduler.whole2_d",
-  "scheduler.whole2_df",
-  "scheduler.whole2_dw",
-  "scheduler.whole2_j",
-  "scheduler.whole2_jf",
-  "scheduler.whole2_live",
-  "scheduler.whole2_q",
-  "scheduler.whole2_qa",
-  "scheduler.whole2_qf",
-  "scheduler.whole2_ql",
-  "scheduler.whole2_qp",
-  "scheduler.whole2_qs",
-  "scheduler.whole2_qt",
-  "scheduler.whole2_qv",
-  "scheduler.whole2_r",
-  "scheduler.whole2_rf",
-  "scheduler.whole2_thm",
-  "scheduler.whole2_w",
   "scheduler.whole_defs",
 ]
 
@@ -780,11 +749,6 @@ root = "threads.thread_life_gen"
 name = "thread_alloc_gen"
 srcDir = "."
 root = "threads.thread_alloc_gen"
-
-[[lean_exe]]
-name = "wakelist_gen"
-srcDir = "."
-root = "scheduler.wakelist_gen"
 
 [[lean_exe]]
 name = "wakebatch_gen"

@@ -5,33 +5,31 @@
 # is built by the root Makefile. The run queue's proofs are modules
 # beside its program (runqueue2.lean: the invariant, a theorem a pc,
 # the theorems, the section bound, the x86-TSO form) and are named in
-# the run queue's lake build line through runqueue_gen's imports;
-# wakelist_tso.lean likewise (the wake list
-# under x86-TSO, model/Wait.lean), wakelist_irq.lean (the wake list
-# under interrupts) and wakelist_tso_irq.lean (both at once, a stub on
-# its CPU's store buffer, model/TSOIrq.lean; it imports the other two),
-# in the wake list's.
+# the run queue's lake build line through runqueue_gen's imports.
+# The wake list is wakebatch.lean's, the drain in batches (PLAN.md,
+# X12b; wakebatch_gen prints wakelist.c), and its proof modules are
+# on the wake list's lake build line: wakebatch_tso.lean (under
+# x86-TSO, model/Wait.lean), wakebatch_irq.lean (under interrupts),
+# wakebatch_tso_irq.lean (both at once, a stub on its CPU's store
+# buffer, model/TSOIrq.lean; it imports the other two) and
+# wakebatch_cap.lean. wakelist.lean, the whole-list drain's program,
+# stays for whole_defs.lean, which builds the loop's calls from its
+# push.
 # The 7b and 7e modules are proof only too (the loop proved of the
-# real run queue and wake list: loop_bound, fifo, whole_defs, whole2,
-# whole2_j, whole2_w, whole2_r, whole2_thm; its bounds: whole2_live;
-# that program under x86-TSO: loop_tso2, on model/Switch.lean; what
-# brings a CPU to schedule: loop_irq2, over model/Pace.lean; the root
-# liveness guarantee: root_live2; starvation freedom among peers:
-# root_fair2; the reschedule interrupt: loop_ipi2; the requeue beside
-# the loop, row B1b: whole2_jf, whole2_rf, whole2_df, whole2_qa,
-# whole2_qp, whole2_qs, whole2_q; the liveness guarantees of that
-# joined system, over model/Actors.lean: whole2_ql, whole2_qt,
-# whole2_qv, whole2_qf) and are named in
-# the loop's lake build line.
-# The third family (PLAN.md, X12b) is the kernel's since 2026-11-16:
-# the batched wake list (wakebatch.lean with its cap, interrupt and
-# x86-TSO modules; wakebatch_gen prints wakelist.c) on the wake list's
-# lake build line, and the loop over it (whole3.lean and the modules
-# of the second family's names over it, loop_irq3, loop_ipi3,
-# loop_tso3, root_live3, root_fair3, whole3_pass) on the loop's. The
-# second family (whole2*.lean and the modules named above, the
-# whole-list drain's) is still built and is of no program the kernel
-# runs; its deletion is left (PLAN.md, X12b, "What is left").
+# real run queue and wake list: loop_bound, fifo, whole_defs, whole3,
+# whole3_j, whole3_w, whole3_r, whole3_thm; its bounds: whole3_live;
+# the passes a listed thread waits: whole3_pass; that program under
+# x86-TSO: loop_tso3 and whole3_live_tso, on model/Switch.lean; what
+# brings a CPU to schedule: loop_irq3, over model/Pace.lean; the root
+# liveness guarantee: root_live3; starvation freedom among peers:
+# root_fair3; the reschedule interrupt: loop_ipi3; the requeue beside
+# the loop, row B1b: whole3_jf, whole3_rf, whole3_df, whole3_qa,
+# whole3_qp, whole3_qs, whole3_q; the liveness guarantees of that
+# joined system, over model/Actors.lean: whole3_ql, whole3_qt,
+# whole3_qv, whole3_qf; the cap: whole3_cap) and are named in the
+# loop's lake build line. The second family, whole2*.lean and its
+# loop_irq2 to root_fair2, the whole-list drain's, was deleted in
+# X12g.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -52,14 +50,12 @@ MODEL    := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.l
 
 all: wakelist.o runqueue.o loop.o sleepq.o
 
-$(WAKE_GEN): wakelist.lean wakelist_tso.lean wakelist_irq.lean wakelist_tso_irq.lean wakelist_gen.lean \
-             wakelist_cap.lean $(ROOT)/threads/threads_max.lean \
+$(WAKE_GEN): $(ROOT)/threads/threads_max.lean \
              wakebatch.lean wakebatch_cap.lean wakebatch_irq.lean wakebatch_gen.lean \
              wakebatch_tso.lean wakebatch_tso_irq.lean \
              $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
              $(ROOT)/model/Wait.lean $(ROOT)/model/TSOIrq.lean $(ROOT)/model/Tactics.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build wakelist_gen scheduler.wakelist_tso_irq scheduler.wakelist_cap \
-	  wakebatch_gen scheduler.wakebatch_cap scheduler.wakebatch_tso_irq
+	cd $(ROOT) && $(LAKE) build wakebatch_gen scheduler.wakebatch_cap scheduler.wakebatch_tso_irq
 
 $(RQ_GEN): runqueue_gen.lean runqueue2.lean runqueue2_inv.lean runqueue2_lem.lean runqueue2_loc.lean \
            runqueue2_lock.lean runqueue2_fr.lean runqueue2_w.lean runqueue2_st.lean runqueue2_q.lean \
@@ -73,29 +69,21 @@ LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop
              loop_w6.lean loop_w7.lean loop_w8.lean loop_w9.lean loop_w10.lean loop_w11.lean loop_w12.lean \
              loop_step.lean
 SIM_LEAN := loop_bound.lean fifo.lean whole_defs.lean \
-            whole2.lean whole2_w.lean whole2_j.lean whole2_r.lean whole2_thm.lean \
-            whole2_cap.lean $(ROOT)/threads/threads_max.lean \
-            whole2_live.lean loop_irq2.lean root_live2.lean root_fair2.lean loop_ipi2.lean loop_tso2.lean whole2_live_tso.lean \
-            whole2_dw.lean whole2_d.lean dlist.lean whole2_jf.lean whole2_rf.lean \
-            whole2_df.lean whole2_qa.lean whole2_qp.lean whole2_qs.lean whole2_q.lean \
-            whole2_ql.lean whole2_qt.lean whole2_qv.lean whole2_qf.lean \
+            $(ROOT)/threads/threads_max.lean dlist.lean \
             whole3.lean whole3_w.lean whole3_j.lean whole3_r.lean whole3_thm.lean whole3_cap.lean \
             whole3_live.lean whole3_live_tso.lean whole3_dw.lean whole3_d.lean whole3_df.lean \
             whole3_jf.lean whole3_rf.lean whole3_qa.lean whole3_qp.lean whole3_qs.lean whole3_q.lean \
             whole3_ql.lean whole3_qt.lean whole3_qv.lean whole3_qf.lean whole3_pass.lean \
             loop_irq3.lean loop_ipi3.lean loop_tso3.lean root_live3.lean root_fair3.lean
 
-$(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean \
+$(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean wakebatch.lean \
              $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
              $(ROOT)/model/Sim.lean $(ROOT)/model/Lag.lean $(ROOT)/model/Progress.lean \
              $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean \
              $(ROOT)/model/Switch.lean $(ROOT)/model/SwitchRun.lean $(ROOT)/model/Pace.lean \
              $(ROOT)/model/Actors.lean $(MODEL) \
              $(wildcard $(ROOT)/arch/x86_64/hal/fpu_defer*.lean) $(ROOT)/arch/x86_64/hal/fpu_lazy.lean
-	cd $(ROOT) && $(LAKE) build loop_gen scheduler.whole2_thm scheduler.whole2_live \
-	  scheduler.root_fair2 scheduler.loop_ipi2 scheduler.loop_tso2 scheduler.whole2_live_tso scheduler.whole2_d \
-	  scheduler.whole2_jf scheduler.whole2_rf scheduler.whole2_q scheduler.whole2_qf \
-	  scheduler.whole2_cap \
+	cd $(ROOT) && $(LAKE) build loop_gen \
 	  scheduler.whole3_live_tso scheduler.loop_tso3 scheduler.root_fair3 scheduler.whole3_q \
 	  scheduler.whole3_d scheduler.whole3_pass scheduler.whole3_cap scheduler.whole3_qf
 
