@@ -15,12 +15,13 @@
 #pragma once
 #include <stdint.h>
 #include "proc/proc.h"
+#include "proc/proc_tree_prims.h"
 #include "threads/thread.h"
 #include "syscall/syscall.h"
 
 /* What sig_take made of the signal it took. */
 #define SIG_TAKE_NONE    0      /* none deliverable */
-#define SIG_TAKE_DROP    1      /* ignored: nothing more to do */
+#define SIG_TAKE_DROP    1      /* ignored, or by default to pid 1: nothing more to do */
 #define SIG_TAKE_DEFAULT 2      /* SIG_DFL, not ignored by default: stop or die */
 #define SIG_TAKE_HANDLER 3      /* out->a's handler is to be entered */
 
@@ -65,6 +66,10 @@ static inline void sig_take_action(struct proc *p, uint64_t sg, struct sig_taken
 static inline uint64_t sig_handler(struct proc *p, uint64_t sg) { return p->sig[sg - 1].handler; }
 static inline uint64_t sig_resethand(struct proc *p, uint64_t sg) { return (p->sig[sg - 1].flags & SA_RESETHAND) != 0; }
 static inline void sig_handler_reset(struct proc *p, uint64_t sg) { p->sig[sg - 1].handler = SIG_DFL; }
+/* Whether the group is the first process, pid 1, which takes no
+ * signal by its default action (sigtake_step.lean, init_spared). A
+ * group's pid never changes. */
+static inline uint64_t sig_is_init(struct proc *p) { return p->pid == INIT_PID; }
 
 /* The sends' halves (sig_post_group, sig_post_thread): the sender
  * noted in the signal's slot, which the emitted send does only while

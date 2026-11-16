@@ -694,6 +694,29 @@ uint64_t sys_getrusage(uint64_t who)
     return 0;
 }
 
+/* Whether sig sent now to thread t of target is dropped because
+ * target is the first process: on the reference kernel pid 1 takes
+ * no signal whose action is the default (syscall/ABI.md, "Signals").
+ * Such a signal is dropped as it is sent unless t blocks it, and
+ * SIGKILL and SIGSTOP, which no thread blocks, always; one kept
+ * because t blocked it is dropped as it is taken, if its action is
+ * still SIG_DFL then (proc/sigtake.c, sigtake_step.lean's
+ * init_spared). t is the thread named by tkill or tgkill, or for a
+ * send to the group its first thread, whose id is the pid (none once
+ * it has exited: then nothing blocks). proc_lock held. */
+static bool init_drops(struct proc *target, struct thread *t, uint64_t sig)
+{
+    if (target->pid != INIT_PID || target->sig[sig - 1].handler != SIG_DFL)
+        return false;
+    if (t == THREAD_NONE)
+        for (struct thread *u = target->threads; u != THREAD_NONE; u = u->group_next)
+            if (u->utid == target->pid) {
+                t = u;
+                break;
+            }
+    return t == THREAD_NONE || (t->sigmask & SIGBIT(sig)) == 0;
+}
+
 /* Post sig from sender `from` to target; proc_lock held. True when
  * something was posted and the target's channel is to be woken after
  * the release; a stop or continue the parent is told of sets
@@ -714,8 +737,8 @@ static bool post_signal(struct proc *target, uint64_t sig, struct sigsender from
     } else if (is_stop_signal(sig)) {
         clear_pending(target, SIGBIT(SIGCONT));
     }
-    if (proc_signal_ignored(target, sig))            /* dropped as it is sent */
-        return wake;
+    if (proc_signal_ignored(target, sig) || init_drops(target, THREAD_NONE, sig))
+        return wake;                                 /* dropped as it is sent */
     if (sig == SIGKILL) {
         if (target->pending == 0)
             target->pending = sig;                   /* fatal now: it cannot be caught or blocked */
@@ -850,9 +873,9 @@ static uint64_t kill_thread(uint64_t tgid, uint64_t tid, uint64_t sig)
         adaptive_release(&proc_lock);
         return ERR(ESRCH);
     }
-    if (sig == 0) {
+    if (sig == 0 || init_drops(g, t, sig)) {
         adaptive_release(&proc_lock);
-        return 0;
+        return 0;                                    /* a probe, or dropped as it is sent */
     }
     if (sig == SIGKILL) {
         if (g->pending == 0)

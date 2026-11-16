@@ -559,7 +559,8 @@ bodies):
                        the process group -pid (ESRCH when none); the
                        signal is pending for each unless ignored as
                        it is sent (SIG_IGN, or SIG_DFL for SIGCHLD,
-                       SIGURG, SIGWINCH, SIGCONT); SIGKILL is fatal at
+                       SIGURG, SIGWINCH, SIGCONT; for pid 1, SIG_DFL
+                       for any, see "Signals"); SIGKILL is fatal at
                        once; SIGCONT continues a stopped group as it
                        is sent and cancels pending stop signals, and
                        a stop signal cancels a pending SIGCONT; 0 is a
@@ -951,14 +952,24 @@ stopped, its background read of the terminal, its write with TOSTOP
 and its change of the terminal fail with EIO instead (TIOCSPGRP
 with ENOTTY, as Linux turns it); and an exit that leaves a group
 orphaned with a stopped member sends every member SIGHUP, then
-SIGCONT. Not yet: job control on a
-descriptor opened as /dev/console (Linux exempts it: its reads and
-writes are never stopped or refused; here they are /dev/tty's),
-init's immunity (Linux's pid 1 takes no signal whose action is the
-default: its own kill(getpid(), SIGINT) and then SIGKILL both
-return to it; here SIGINT kills init like any process, a ^C typed
-at its group too: PLAN.md, j1),
-SIGCHLD's siginfo (Linux's CLD_EXITED,
+SIGCONT. The first process (pid 1) takes no signal whose action is
+the default, as on Linux: one sent to it with SIG_DFL, by itself, a
+child, another of its threads or the terminal, SIGKILL and SIGSTOP
+included, is dropped as it is sent (kill, tkill and tgkill return 0,
+nothing is pending after) unless the thread it is sent to blocks it
+(for a send to the process, its first thread); one kept because it
+was blocked is dropped when it is taken with its action still
+SIG_DFL, and delivered if a handler was installed meanwhile; one
+dropped is not delivered to a handler installed after. A signal it
+handles or ignores is as for any process, and so is a fault it
+handles. A fault it does not handle ends it, as any process (the
+console says "proc: pid 1 exited with status N and no parent" and
+the kernel goes on); Linux ends it too and then panics, "Attempted
+to kill init!". That difference is a decision (PLAN.md, s3): what
+follows init's exit is the exit path's, not this rule's. Not yet:
+job control on a descriptor opened as /dev/console (Linux exempts
+it: its reads and writes are never stopped or refused; here they are
+/dev/tty's), SIGCHLD's siginfo (Linux's CLD_EXITED,
 CLD_KILLED, CLD_STOPPED and CLD_CONTINUED codes with the child's pid
 and status; here SI_KERNEL and 0), queued real-time signals (Linux
 queues one siginfo per instance; here a real-time signal is merged

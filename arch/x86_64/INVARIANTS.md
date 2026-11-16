@@ -2477,6 +2477,8 @@ establishes is taken as an axiom by everything that runs after it.
     that bit and no other; sig_handler reads the action's handler
     word, sig_resethand its SA_RESETHAND flag as 0 or 1, and
     sig_handler_reset stores SIG_DFL in the handler word;
+    sig_is_init answers 1 when the group's pid is INIT_PID and 0
+    otherwise, and writes nothing;
     sig_take_sender and sig_take_action copy the signal and its
     action to the caller's record and write nothing else;
     sig_action_old and sig_action_put copy an action out of and into

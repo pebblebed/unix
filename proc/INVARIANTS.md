@@ -465,7 +465,11 @@ signal is
 dropped only for SIG_IGN, or SIG_DFL when its default is to be
 ignored, and never SIGKILL or SIGSTOP (outcome_drop); a handler is
 entered only for a handler's address and never for SIGKILL or
-SIGSTOP (outcome_handler); rt_sigaction stores an action only for a
+SIGSTOP (outcome_handler); the first process (pid 1, by
+sig_is_init's answer) is given a signal's default action only for
+SIGKILL or SIGSTOP (init_spared), and a signal it would take by
+default is dropped, only one whose action is SIG_DFL (init_drop);
+rt_sigaction stores an action only for a
 signal that is neither, and both have SIG_DFL always (action_put,
 unblockable); a fault's signal is handled only for a handler's
 address and a signal the faulting thread does not block, never
@@ -475,6 +479,11 @@ finds its bit clear is matched by one take or one cancel, and the
 sender a take hands out is the one that send wrote. Read, not
 proved: that a word read and written whole under proc_lock is
 sixty-four cells (proc/sigtake_prims.h's one-bit reads and writes);
+that sig_is_init answers whether the group's pid is 1; that
+proc/proc.c drops as it is sent a signal to pid 1 whose action is
+SIG_DFL unless the thread it is sent to blocks it (init_drops, in
+post_signal and kill_thread), so no send of SIGKILL or SIGSTOP
+reaches pid 1;
 that take_one, proc_fault_signal and sys_rt_sigaction hold proc_lock around the calls
 and that proc/proc.c's callers of the sends, its cancels and exec's
 reset of the actions hold it too and store no handler for SIGKILL or SIGSTOP; the

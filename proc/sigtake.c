@@ -9,7 +9,8 @@
  * nor an action stored for them, that a send writes the sender's
  * slot only while the signal is not pending, that a fault's signal is
  * handled only for a handler's address and an unblocked signal, never
- * SIGKILL or SIGSTOP, and that every cell
+ * SIGKILL or SIGSTOP, that the first process is given no signal's
+ * default action but SIGKILL's and SIGSTOP's, and that every cell
  * touched is a signal's (sigtake_step.lean), and the printer that
  * produced this text. Every function is called with proc_lock held:
  * the proofs take the lock around each, and that the callers in
@@ -31,6 +32,7 @@ uint64_t sig_take(struct thread *t, struct proc *p, struct sig_taken *out)
     uint64_t bl;
     uint64_t h;
     uint64_t rh;
+    uint64_t ini;
     uint64_t sg;
     uint64_t own;
     uint64_t act;
@@ -82,6 +84,10 @@ uint64_t sig_take(struct thread *t, struct proc *p, struct sig_taken *out)
                 }
                 act = SIG_TAKE_HANDLER;
             }
+        }
+        ini = sig_is_init(p);
+        if (ini != 0 && act == SIG_TAKE_DEFAULT && sg != SIGKILL && sg != SIGSTOP) {
+            act = SIG_TAKE_DROP;
         }
     }
     return act;

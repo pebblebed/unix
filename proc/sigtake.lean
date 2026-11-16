@@ -37,7 +37,10 @@ read of them.
                            cell stored 0); and what the
                            group's action makes of it: dropped,
                            default, or a handler (SA_RESETHAND then
-                           resets the handler). 0 when there is none.
+                           resets the handler); for the first
+                           process (sig_is_init) a default is
+                           dropped, SIGKILL's and SIGSTOP's excepted.
+                           0 when there is none.
     sig_action_swap(p, sig, has_act, act, old)
                            rt_sigaction's change: refused for a
                            number that is no signal, and for a new
@@ -77,6 +80,8 @@ sequentially consistent (the mask's cell is the thread's own word,
 written outside the lock, which model/DRF.lean's discipline does not
 cover: the x86-TSO form is owed). The primitives that carry the
 signal and the action to the caller touch no modelled word; that
+sig_is_init answers whether the group is the first process (pid 1)
+is read, not proved: the model's answer is any of the two; that
 sig_thread_take's and sig_group_take's copy to out->from is the
 model's `fr`, and that sig_group_from's and sig_thread_from's store
 of the sender is the model's store of a word to the slot, is read,
@@ -181,7 +186,16 @@ def takeS : Stmt := seqs
                 .ite (.ne (.var "rh") (.lit 0))
                   (.call "sig_handler_reset(p, sg)" (.store (hdOf (.var "sg")) sigDfl))
                   .skip,
-                .assign "act" actHandler ])) ])
+                .assign "act" actHandler ])),
+        -- the first process takes no signal by its default action:
+        -- dropped, SIGKILL and SIGSTOP excepted, which proc/proc.c
+        -- drops for it as they are sent
+        .call "ini = sig_is_init(p)" (.choose "ini" (.lit 2)),
+        .ite (.and (.ne (.var "ini") (.lit 0))
+                (.and (.eq (.var "act") actDefault)
+                  (.and (.ne (.var "sg") sigKill) (.ne (.var "sg") sigStop))))
+          (.assign "act" actDrop)
+          .skip ])
       .skip ]
 
 /-- `sig_action_swap(p, sig, has_act, act, old)`: rt_sigaction's
@@ -293,7 +307,7 @@ theorem prog_eq : prog =
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 118,   -- 2
+      .br .tt 122,   -- 2
       .choose "op" (.lit 7),   -- 3
       .choose "sig" (.lit 66),   -- 4
       .choose "to" (.lit 65536),   -- 5
@@ -303,7 +317,7 @@ theorem prog_eq : prog =
       .choose "bv" (.lit 2),   -- 9
       .store (Ref.at "mk" (.add (.mul .cpu (.lit 65)) (.var "sig"))) (.var "bv"),   -- 10
       .jmp 12,   -- 11
-      .jmp 117,   -- 12
+      .jmp 121,   -- 12
       .assign "l" (.sym "&proc_lock" 1),   -- 13
       .assign "me" .cpu,   -- 14
       .load "self" (Ref.at "current" (.var "me")),   -- 15
@@ -313,7 +327,7 @@ theorem prog_eq : prog =
       .jmp 22,   -- 19
       .jmp 21,   -- 20
       .jmp 16,   -- 21
-      .br (.eq (.var "op") (.lit 1)) 70,   -- 22
+      .br (.eq (.var "op") (.lit 1)) 74,   -- 22
       .assign "sg" (.lit 0),   -- 23
       .assign "own" (.lit 0),   -- 24
       .assign "act" (.sym "SIG_TAKE_NONE" 0),   -- 25
@@ -338,7 +352,7 @@ theorem prog_eq : prog =
       .assign "s" (.add (.var "s") (.lit 1)),   -- 44
       .jmp 38,   -- 45
       .jmp 47,   -- 46
-      .br (.ne (.var "sg") (.lit 0)) 69,   -- 47
+      .br (.ne (.var "sg") (.lit 0)) 73,   -- 47
       .prim "sig_take_sender(sg, out)",   -- 48
       .br (.ne (.var "own") (.lit 0)) 53,   -- 49
       .load "fr" (Ref.at "tf" (.add (.mul .cpu (.lit 65)) (.var "sg"))),   -- 50
@@ -359,56 +373,60 @@ theorem prog_eq : prog =
       .store (Ref.at "hd" (.var "sg")) (.sym "SIG_DFL" 0),   -- 65
       .jmp 67,   -- 66
       .assign "act" (.sym "SIG_TAKE_HANDLER" 3),   -- 67
-      .jmp 69,   -- 68
-      .jmp 116,   -- 69
-      .br (.eq (.var "op") (.lit 2)) 83,   -- 70
-      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 71
-      .br (.and (.lt (.lit 0) (.var "sig")) (.lt (.var "sig") (.sym "NSIG + 1" 65))) 82,   -- 72
-      .br (.and (.ne (.var "has_act") (.lit 0)) (.or (.eq (.var "sig") (.sym "SIGKILL" 9)) (.eq (.var "sig") (.sym "SIGSTOP" 19)))) 75,   -- 73
-      .jmp 81,   -- 74
-      .prim "sig_action_old(p, sig, old)",   -- 75
-      .br (.ne (.var "has_act") (.lit 0)) 80,   -- 76
-      .choose "hv" (.lit 18446744073709551616),   -- 77
-      .store (Ref.at "hd" (.var "sig")) (.var "hv"),   -- 78
-      .jmp 80,   -- 79
-      .assign "r" (.lit 0),   -- 80
-      .jmp 82,   -- 81
-      .jmp 116,   -- 82
-      .br (.and (.lt (.lit 0) (.var "sig")) (.lt (.var "sig") (.sym "NSIG + 1" 65))) 116,   -- 83
-      .br (.eq (.var "op") (.lit 3)) 92,   -- 84
-      .load "pd" (Ref.at "gp" (.var "sig")),   -- 85
-      .br (.eq (.var "pd") (.lit 0)) 90,   -- 86
-      .choose "fv" (.lit 18446744073709551616),   -- 87
-      .store (Ref.at "gf" (.var "sig")) (.var "fv"),   -- 88
-      .jmp 90,   -- 89
-      .store (Ref.at "gp" (.var "sig")) (.lit 1),   -- 90
-      .jmp 115,   -- 91
-      .br (.eq (.var "op") (.lit 4)) 100,   -- 92
-      .load "pd" (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))),   -- 93
-      .br (.eq (.var "pd") (.lit 0)) 98,   -- 94
-      .choose "fv" (.lit 18446744073709551616),   -- 95
-      .store (Ref.at "tf" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.var "fv"),   -- 96
-      .jmp 98,   -- 97
-      .store (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.lit 1),   -- 98
-      .jmp 115,   -- 99
-      .br (.eq (.var "op") (.lit 5)) 104,   -- 100
-      .store (Ref.at "gp" (.var "sig")) (.lit 0),   -- 101
-      .store (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.lit 0),   -- 102
-      .jmp 115,   -- 103
-      .assign "hdl" (.lit 0),   -- 104
-      .prim "sig_action_old(p, sig, out)",   -- 105
-      .load "h" (Ref.at "hd" (.var "sig")),   -- 106
-      .load "bl" (Ref.at "mk" (.add (.mul .cpu (.lit 65)) (.var "sig"))),   -- 107
-      .br (.and (.and (.ne (.var "h") (.sym "SIG_DFL" 0)) (.ne (.var "h") (.sym "SIG_IGN" 1))) (.eq (.var "bl") (.lit 0))) 115,   -- 108
-      .choose "rh" (.lit 2),   -- 109
-      .br (.ne (.var "rh") (.lit 0)) 113,   -- 110
-      .store (Ref.at "hd" (.var "sig")) (.sym "SIG_DFL" 0),   -- 111
-      .jmp 113,   -- 112
-      .assign "hdl" (.lit 1),   -- 113
-      .jmp 115,   -- 114
-      .jmp 116,   -- 115
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 116
-      .jmp 2   -- 117
+      .choose "ini" (.lit 2),   -- 68
+      .br (.and (.ne (.var "ini") (.lit 0)) (.and (.eq (.var "act") (.sym "SIG_TAKE_DEFAULT" 2)) (.and (.ne (.var "sg") (.sym "SIGKILL" 9)) (.ne (.var "sg") (.sym "SIGSTOP" 19))))) 72,   -- 69
+      .assign "act" (.sym "SIG_TAKE_DROP" 1),   -- 70
+      .jmp 72,   -- 71
+      .jmp 73,   -- 72
+      .jmp 120,   -- 73
+      .br (.eq (.var "op") (.lit 2)) 87,   -- 74
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 75
+      .br (.and (.lt (.lit 0) (.var "sig")) (.lt (.var "sig") (.sym "NSIG + 1" 65))) 86,   -- 76
+      .br (.and (.ne (.var "has_act") (.lit 0)) (.or (.eq (.var "sig") (.sym "SIGKILL" 9)) (.eq (.var "sig") (.sym "SIGSTOP" 19)))) 79,   -- 77
+      .jmp 85,   -- 78
+      .prim "sig_action_old(p, sig, old)",   -- 79
+      .br (.ne (.var "has_act") (.lit 0)) 84,   -- 80
+      .choose "hv" (.lit 18446744073709551616),   -- 81
+      .store (Ref.at "hd" (.var "sig")) (.var "hv"),   -- 82
+      .jmp 84,   -- 83
+      .assign "r" (.lit 0),   -- 84
+      .jmp 86,   -- 85
+      .jmp 120,   -- 86
+      .br (.and (.lt (.lit 0) (.var "sig")) (.lt (.var "sig") (.sym "NSIG + 1" 65))) 120,   -- 87
+      .br (.eq (.var "op") (.lit 3)) 96,   -- 88
+      .load "pd" (Ref.at "gp" (.var "sig")),   -- 89
+      .br (.eq (.var "pd") (.lit 0)) 94,   -- 90
+      .choose "fv" (.lit 18446744073709551616),   -- 91
+      .store (Ref.at "gf" (.var "sig")) (.var "fv"),   -- 92
+      .jmp 94,   -- 93
+      .store (Ref.at "gp" (.var "sig")) (.lit 1),   -- 94
+      .jmp 119,   -- 95
+      .br (.eq (.var "op") (.lit 4)) 104,   -- 96
+      .load "pd" (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))),   -- 97
+      .br (.eq (.var "pd") (.lit 0)) 102,   -- 98
+      .choose "fv" (.lit 18446744073709551616),   -- 99
+      .store (Ref.at "tf" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.var "fv"),   -- 100
+      .jmp 102,   -- 101
+      .store (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.lit 1),   -- 102
+      .jmp 119,   -- 103
+      .br (.eq (.var "op") (.lit 5)) 108,   -- 104
+      .store (Ref.at "gp" (.var "sig")) (.lit 0),   -- 105
+      .store (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.lit 0),   -- 106
+      .jmp 119,   -- 107
+      .assign "hdl" (.lit 0),   -- 108
+      .prim "sig_action_old(p, sig, out)",   -- 109
+      .load "h" (Ref.at "hd" (.var "sig")),   -- 110
+      .load "bl" (Ref.at "mk" (.add (.mul .cpu (.lit 65)) (.var "sig"))),   -- 111
+      .br (.and (.and (.ne (.var "h") (.sym "SIG_DFL" 0)) (.ne (.var "h") (.sym "SIG_IGN" 1))) (.eq (.var "bl") (.lit 0))) 119,   -- 112
+      .choose "rh" (.lit 2),   -- 113
+      .br (.ne (.var "rh") (.lit 0)) 117,   -- 114
+      .store (Ref.at "hd" (.var "sig")) (.sym "SIG_DFL" 0),   -- 115
+      .jmp 117,   -- 116
+      .assign "hdl" (.lit 1),   -- 117
+      .jmp 119,   -- 118
+      .jmp 120,   -- 119
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 120
+      .jmp 2   -- 121
     ] := by
   decide
 

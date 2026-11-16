@@ -23,7 +23,7 @@ none. -/
 def takeFn : Fn :=
   { name := "sig_take", params := "struct thread *t, struct proc *p, struct sig_taken *out",
     paramNames := ["t", "p", "out"], body := takeS, retType := "uint64_t",
-    retVal := some (.var "act"), extraLocals := ["pd", "bl", "h", "rh"] }
+    retVal := some (.var "act"), extraLocals := ["pd", "bl", "h", "rh", "ini"] }
 
 def actionFn : Fn :=
   { name := "sig_action_swap",
@@ -63,7 +63,8 @@ def header : String :=
  * nor an action stored for them, that a send writes the sender's
  * slot only while the signal is not pending, that a fault's signal is
  * handled only for a handler's address and an unblocked signal, never
- * SIGKILL or SIGSTOP, and that every cell
+ * SIGKILL or SIGSTOP, that the first process is given no signal's
+ * default action but SIGKILL's and SIGSTOP's, and that every cell
  * touched is a signal's (sigtake_step.lean), and the printer that
  * produced this text. Every function is called with proc_lock held:
  * the proofs take the lock around each, and that the callers in

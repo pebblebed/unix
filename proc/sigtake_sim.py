@@ -27,18 +27,21 @@
 #       is the slot's content: `fr` is tf's or gf's word for the
 #       signal, and is the word the send that raised the cell wrote
 #       (the slots start at random words, written by the sends);
-#   a sender's slot written (pc 88 the group's, 96 a thread's): the
+#   a sender's slot written (pc 92 the group's, 100 a thread's): the
 #       signal's cell is clear, so a second send while it is pending
 #       keeps the first's sender;
 #   sig_take finds none (pc 47 with sg 0): none is deliverable;
-#   the outcome (pc 69 by the taken path): dropped only when the
-#       handler is SIG_IGN, or SIG_DFL for a signal ignored by
-#       default, and never SIGKILL or SIGSTOP; a handler entered never
-#       for SIGKILL or SIGSTOP, and its word is neither SIG_DFL nor
-#       SIG_IGN;
-#   an action stored (pc 78) is not SIGKILL's or SIGSTOP's and its
+#   the outcome (pcs 58, 61 and 67): dropped only when the handler
+#       is SIG_IGN, or SIG_DFL for a signal ignored by default, and
+#       never SIGKILL or SIGSTOP; a handler entered never for SIGKILL
+#       or SIGSTOP, and its word is neither SIG_DFL nor SIG_IGN;
+#   the first process (pc 70, its drop; pc 72, the outcome made): a
+#       group sig_is_init answers yes for is given the default only
+#       for SIGKILL or SIGSTOP, and its drop is of a signal whose
+#       handler is SIG_DFL, never SIGKILL or SIGSTOP;
+#   an action stored (pc 82) is not SIGKILL's or SIGSTOP's and its
 #       index is a signal's;
-#   a fault's signal handled (pc 113; its SA_RESETHAND reset, pc 111):
+#   a fault's signal handled (pc 117; its SA_RESETHAND reset, pc 115):
 #       a signal's, never SIGKILL or SIGSTOP, its handler neither
 #       SIG_DFL nor SIG_IGN, and the thread's mask's cell clear.
 # Counted, per cell: raises (a send that finds the cell clear), takes
@@ -48,15 +51,16 @@
 # The events the theorems are about are counted and a run fails if
 # one never happened. With `late` the group loop starts at signal 2,
 # and with `blind` the mask is not read by the group's scan, with
-# `fblind` not by the fault's action: a run must then fail.
+# `fblind` not by the fault's action, with `nospare` the first
+# process's drop is skipped: a run must then fail.
 #
 # Keep it in step with the Lean when a clause changes. From the root:
-#   python3 proc/sigtake_sim.py [runs] [steps] [late|blind|fblind]
+#   python3 proc/sigtake_sim.py [runs] [steps] [late|blind|fblind|nospare]
 import os, re, random, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sigtake.lean')
 NSIG = 64
-MODE = next((m for m in ('late', 'blind', 'fblind') if m in sys.argv), 'plain')
+MODE = next((m for m in ('late', 'blind', 'fblind', 'nospare') if m in sys.argv), 'plain')
 
 def tokenize(s):
     return re.findall(r'"[^"]*"|\(|\)|[A-Za-z_.][A-Za-z_.0-9]*|\d+', s)
@@ -91,16 +95,19 @@ def load_prog():
     return prog
 
 PROG = load_prog()
-assert len(PROG) == 118
+assert len(PROG) == 122
 if MODE == 'late':
     assert PROG[37] == ('.assign', 's', ('.lit', 1))
     PROG[37] = ('.assign', 's', ('.lit', 2))
 if MODE == 'blind':
     assert PROG[40][0] == '.load' and PROG[40][1] == 'bl'
     PROG[40] = ('.assign', 'bl', ('.lit', 0))
+if MODE == 'nospare':
+    assert PROG[69][0] == '.br' and PROG[69][2] == 72
+    PROG[69] = ('.jmp', 72)
 if MODE == 'fblind':
-    assert PROG[107][0] == '.load' and PROG[107][1] == 'bl'
-    PROG[107] = ('.assign', 'bl', ('.lit', 0))
+    assert PROG[111][0] == '.load' and PROG[111][1] == 'bl'
+    PROG[111] = ('.assign', 'bl', ('.lit', 0))
 
 def ev(c, e):
     h = e[0]
@@ -147,7 +154,7 @@ def step(g, c, v):
     else: raise ValueError(ins)
     c['pc'] = nxt
 
-CAS, RELEASE = 17, 116
+CAS, RELEASE = 17, 120
 def holds(c):
     pc = c['pc']
     return (pc == CAS + 1 and c['l'].get('old', 0) == 0) or pc == CAS + 2 or CAS + 5 <= pc <= RELEASE
@@ -178,13 +185,13 @@ def before(g, cpus, c, cnt, ev_count):
                 cnt[kind][r] = cnt[kind].get(r, 0) + 1
     if ins[0] == '.load' and ins[2][1] in ('tf', 'gf'):
         need(holds(c), 'a read of a sender\'s slot without proc_lock', c)
-    if pc in (88, 96):
+    if pc in (92, 100):
         sig = l.get('sig', 0)
-        cellp = ('gp', sig) if pc == 88 else ('tp', l.get('to', 0) * 65 + sig)
+        cellp = ('gp', sig) if pc == 92 else ('tp', l.get('to', 0) * 65 + sig)
         need(1 <= sig <= NSIG, 'a sender\'s slot that is no signal\'s', c)
         need(g.get(cellp, 0) == 0, 'a sender\'s slot written while the signal is pending', c)
-        ev_count['slot_g' if pc == 88 else 'slot_t'] += 1
-    if ins[0] == '.store' and ins[1][1] in ('gp', 'tp') and pc not in (51, 54, 101, 102):
+        ev_count['slot_g' if pc == 92 else 'slot_t'] += 1
+    if ins[0] == '.store' and ins[1][1] in ('gp', 'tp') and pc not in (51, 54, 105, 106):
         r = ref(c, ins[1])
         if g.get(r, 0) == 0:
             slot = ('gf' if r[0] == 'gp' else 'tf', r[1])
@@ -221,18 +228,27 @@ def before(g, cpus, c, cnt, ev_count):
             need(sg not in (9, 19), 'a handler for SIGKILL or SIGSTOP', c)
             need(h not in (0, 1), 'a handler that is none', c)
             ev_count['handler'] += 1
-    if pc == 78:
+    if pc == 70:
+        sg = l.get('sg', 0)
+        need(l.get('ini', 0) != 0, 'a drop for the first process in another group', c)
+        need(l.get('h', 0) == 0, 'the first process dropped a signal it handles or ignores', c)
+        need(sg not in (9, 19), 'the first process dropped SIGKILL or SIGSTOP at the take', c)
+        ev_count['init_drop'] += 1
+    if pc == 72 and l.get('ini', 0) != 0:
+        need(l.get('act', 0) != 2 or l.get('sg', 0) in (9, 19), 'the first process given a default', c)
+        ev_count['init_spared'] += 1
+    if pc == 82:
         sig = l.get('sig', 0)
         need(1 <= sig <= NSIG and sig not in (9, 19), 'an action stored for a signal that takes none', c)
         ev_count['action'] += 1
     if pc == 65: ev_count['reset'] += 1
-    if pc in (111, 113):
+    if pc in (115, 117):
         sig, h = l.get('sig', 0), l.get('h', 0)
         need(1 <= sig <= NSIG and sig not in (9, 19), 'a fault handled for a signal that takes none', c)
         need(h not in (0, 1), 'a fault handled with no handler', c)
         need(g.get(('mk', c['id'] * 65 + sig), 0) == 0, 'a fault handled while the signal is blocked', c)
-        ev_count['fault_reset' if pc == 111 else 'fault'] += 1
-    if pc == 115 and l.get('op', 0) == 6 and l.get('hdl', 0) == 0:
+        ev_count['fault_reset' if pc == 115 else 'fault'] += 1
+    if pc == 119 and l.get('op', 0) == 6 and l.get('hdl', 0) == 0:
         ev_count['fault_unhandled'] += 1
 
 def after(g, cpus, k, cnt):
@@ -256,7 +272,8 @@ def run(seed, n, steps):
     cpus = [{'id': i, 'pc': 0, 'l': {}} for i in range(n)]
     cnt = {'raise': {}, 'take': {}, 'cancel': {}, 'from': {}}
     evs = dict(own=0, group=0, none=0, drop=0, default=0, handler=0, action=0, reset=0,
-               slot_g=0, slot_t=0, fault=0, fault_reset=0, fault_unhandled=0)
+               slot_g=0, slot_t=0, fault=0, fault_reset=0, fault_unhandled=0,
+               init_drop=0, init_spared=0)
     stalled, until = -1, 0
     for i in range(steps):
         if i >= until:
