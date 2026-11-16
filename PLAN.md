@@ -15818,6 +15818,8 @@ grain's written limits are the opposite (invisible with lending
 off; nothing masked longer), and a relayed word is not this
 session's to widen them on; answered so, with the figure above.
 G8p has since taken that flip as its own grain (its heading, below).
+Commits: 7547dc3 (the heading), 070756e (the survey), 61836e7 (the
+family, the simulator, this entry).
 (G8p, larger model; the owner's word of 2026-11-16 15:20 UTC on
 running on the lending run queue; taken, 2026-11-16)
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
