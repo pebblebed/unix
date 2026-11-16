@@ -141,9 +141,14 @@ What builds what
                                 turnstile_wakers.lean, named likewise,
                                 with the turnstile2* family and
                                 lendlock.lean, the lock with lending
-                                as one program: its listing, no
-                                invariant, emitting nothing since
-                                G8r),
+                                as one program, emitting nothing
+                                since G8r: its listing, its first
+                                invariant (lendlock_inv, _data,
+                                _step) and its queue seen as a run
+                                of turnstile2.lean's program
+                                (lendlock_view, _view_step, _lists,
+                                the last named in the lake build
+                                line),
                                 lend.lean (and the proof-only
                                 lend_scan.lean, named likewise, with
                                 the walk's lend_walk2_exact.lean, which
@@ -568,6 +573,13 @@ their lines here say: "Slow step theorems", below):
                                        decide, a text check, two
                                        statements equal up to their
                                        calls' bodies; no invariant)
+    concurrency/lendlock_view_step ~30 (the listing's queue as a run of
+                                       turnstile2.lean's program: 298
+                                       of 351 instructions by three
+                                       kernel tables, 53 cases over
+                                       two step_simps each; cloud
+                                       seconds; lendlock_view <5,
+                                       lendlock_lists <1)
     concurrency/lend_walk2_step  ~3   (259 instructions in eight
                                        windows, the first family's
                                        cases carried by a pc map)
@@ -1752,6 +1764,50 @@ hypothesis is taken apart first): give it `eq_false h`. A branch on
 `of_decide_eq_true`. `step_simp` over 351 instructions needs
 `maxRecDepth 100000` (the walk to the pc); at fifty cases that is
 the whole module's time and not worth a window.
+
+A program's part seen as a run of a proved program (concurrency/
+lendlock_view.lean, lendlock_view_step.lean; PLAN.md, G8b). Where a
+large listing contains a proved program's bodies renamed, and what
+kept its invariant from being a map of pcs is one CPU playing two
+of that program's roles at once, do not state the invariant again:
+relate each state to a reachable state of the proved program with
+more agents (there two to a CPU), and every theorem of that family
+is had by reading it across the relation. The relation is data: a
+pc map an agent, and which locals an agent has of its CPU at which
+pcs (`trA`, `trM`), under a renaming. Three Bools of an instruction
+and its pc, a lemma each, a `decide +kernel` each over the listing:
+no step of the proved program (`sOK`); the agent's instruction at
+the mapped pc is this one renamed, targets mapped (`aTab`: the
+check computes the renaming and compares it with the other
+listing's instruction, so nothing is written twice); the same of
+the second agent. 298 of 351 there. The rest are cases, and each
+kind is small because the agents' side is a lemma of the proved
+program alone (`t2_enter`, `t2_bail`: `stepsK` run by one `simp`),
+and the relation after a case is `CpuRel.stepA` with a Bool for
+what is carried and a goal only for a local newly related. Run it
+first on executions (concurrency/lendlock_view_sim.py: both
+programs side by side, the plan by hand; an afternoon's proof was
+preceded by ten minutes there that found three joins where an
+agent's steps had to be taken a step earlier). What it costs: the
+proved program's test must be able to make the moves (its sizes
+were widened: locks, chains, threads; no proof read them but two
+choices' bounds), a memory that differs is a named relation of its
+own (`mask`: a thread state only one test writes), and a place
+where the two programs read and decide in different orders needs a
+fact kept beside the relation (`OnK`). Traps. A conclusion that is
+a conjunction ending in equations of a record's fields loses its
+last conjuncts to `simp` (`a.id = a.id` becomes `True` and is
+dropped), and the anonymous constructor then has too many parts:
+make the conclusion a structure (`ExecRel`). `rw` under an `if`
+whose condition mentions the rewritten term fails on the motive
+(the `Decidable` instance): `simp only`. `(by decide)` as an
+argument whose type holds a metavariable the same application
+fixes later ("must not contain free variables"): give the implicit
+argument, or use a tactic on the hypothesis (`by simp [..] at hh`).
+`split` did not find the ifs of a seventeen-deep chain under a
+disjunction: a `decide +kernel` below the listing's length and a
+`rw` chain above it. A patch script that searches for a line by a
+substring finds the first: anchor on the newline.
 
 A check the kernel runs, without the walk (model/Trie.lean).
 

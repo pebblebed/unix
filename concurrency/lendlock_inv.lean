@@ -44,6 +44,14 @@ its `top` the highest lock it owns. What is this program's:
   CPU that waits for the chain it holds is never served
   (`Chains.tkNot`).
 
+* the levels and the `on` word (PLAN.md, "G8b"): a thread's base
+  is below NPRIO, and so the level its block's scan answers and the
+  level it queues and lends at (`baseB` to `qP`); an `on` word is a
+  lock or none (`onB`), so what a walker read there (`l2B`,
+  `l2Pos`), and the lock the walk stands at is a lock (`xB`). They
+  read no queue; concurrency/lendlock_view_step.lean needs them to
+  give turnstile2.lean's program the choices this listing makes.
+
 Every clause of `CpuOK` is `range of the pc → fact` or a fact alone,
 the pc in the range only, so that concurrency/lendlock_regen.py can read the
 clauses as data (model/Clause.lean) and the kernel can check which
@@ -160,6 +168,24 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   which it holds, and only a release under that chain clears it. -/
   flagOuter : ((31 ≤ c.pc ∧ c.pc ≤ 33) ∨ (37 ≤ c.pc ∧ c.pc ≤ 218)) →
     g "waiters" (c.l "l") = 1
+  /-- The levels: a thread's base is below NPRIO, and so the level
+  the block's scan answers, the level queued at and the level lent. -/
+  pChosen : c.pc = 4 → c.l "p" < NPRIO
+  baseB : 5 ≤ c.pc → g "base" (c.id + 1) < NPRIO
+  bB : (51 ≤ c.pc ∧ c.pc ≤ 61) → c.l "b" < NPRIO
+  qB : (53 ≤ c.pc ∧ c.pc ≤ 58) → c.l "q" < c.l "b"
+  rB : (c.pc = 57 ∨ c.pc = 62) → c.l "r" < NPRIO
+  pB : (63 ≤ c.pc ∧ c.pc ≤ 215) → c.l "p" < NPRIO
+  qP : (101 ≤ c.pc ∧ c.pc ≤ 103) → c.l "q" < c.l "p"
+  /-- Where a thread sleeps is a lock or none, and so is what a
+  walker read there; past the walk's test of it, a lock. -/
+  onB : ∀ τ, g "on" τ ≤ NLOCKS
+  l2B : (160 ≤ c.pc ∧ c.pc ≤ 214) → c.l "l2" ≤ NLOCKS
+  l2Pos : (167 ≤ c.pc ∧ c.pc ≤ 214) → c.l "l2" ≠ 0
+  /-- The lock the walk stands at is a lock. -/
+  xB : (82 ≤ c.pc ∧ c.pc ≤ 214) → 1 ≤ c.l "x" ∧ c.l "x" ≤ NLOCKS
+  /-- The thread named again where the test takes it off its CPU. -/
+  selfOff : (c.pc = 348 ∨ c.pc = 349) → c.l "self" = c.id + 1
 
 /-- The chain locks: the two words, one holder, and the waiters'
 tickets (lend_walk2_inv.lean's `Chains`, the ticket's chain `wch`). -/

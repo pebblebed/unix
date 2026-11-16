@@ -27,7 +27,7 @@ the listing (`writes_ht`); the two that store a `tnext` off the lists
 on no list (`blk_not_listed`) and the move's thread on none
 (`movNot`).
 
-What is proved, for any number of CPUs up to the model's four threads
+What is proved, for any number of CPUs up to the model's eight threads
 under every interleaving of turnstile2.lean's test:
 
 * `pop_first`: the wake's head store takes the first of the lock's

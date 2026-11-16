@@ -8828,6 +8828,58 @@ left owed (its paragraph named), none inventing a design:
 (G8b, larger model) lendlock.lean's lists and the rest of its `Inv`:
 G8b taken, 2026-11-16
 G8a's (i) and (ii).
+G8b, FIRST LANDING (2026-11-16). The queue's lists are had of the
+listing, by the way round G8a left untried; what reads them is next.
+Which way, and why. Weighed first: `ListsOK` restated at this
+program's pcs against a view onto turnstile2.lean's program. The
+store lemmas of that family (turnstile2_w3 to _w6l) are of states,
+not of its program, but they take its `Inv`, whose roles are its
+pcs, so they are had only through a state of that shape; and a
+restating meets what G8a named, a CPU that is linked and moving at
+once, in every lemma that splits a CPU's roles. The view's cost was
+on the other side and small: (1) G8a's missing lemma is not needed
+in model/, since the relation is kept directly (one state related to
+one reachable state, sizes n and n + n: no `Sim` across sizes, only
+`Reach.next` and `Reach.stepsK`); (2) turnstile2.lean's test had to
+be able to make this listing's moves, and was two locks, two chains,
+four threads: widened to three, four and eight (a lock's chain its
+own, four CPUs' eight agents), which no proof of the family read but
+two choices' bounds (turnstile2_step.lean, two numerals); the family
+rebuilt as it was. THE VIEW WAS TAKEN, and tried on executions
+before a line of it was proved (concurrency/lendlock_view_sim.py:
+both programs side by side; it found three joins, 225, 345 and the
+phantom's, in ten minutes). Outside the grain's file list, said
+here: turnstile2.lean (three constants, three lines of the listing,
+a paragraph), turnstile2_step.lean (two numerals), turnstile2_sim.py
+(its constants), turnstile2_fifo.lean (a word of its header),
+lendlock_regen.py (the added clauses' Python), and one new script,
+lendlock_view_sim.py. No emitted byte changed.
+What is proved of lendlock.lean's 351 instructions (every reachable
+state, n + n ≤ 8 CPUs' agents, so at most four CPUs, the family's
+own bound doubled; SC; no sorry, no axiom, no warning):
+`vinv_reach` (concurrency/lendlock_view_step.lean): the state is
+related (`Rel`, concurrency/lendlock_view.lean) to a state
+turnstile2.lean's program reaches with two agents to a CPU: the
+queue's nine words equal, `ts`, `state` and `current` equal at the
+real threads (`state` up to RUNNABLE), a chain lock's words at that
+program's chain, each agent's pc a function of the CPU's and its
+tracked locals the CPU's, renamed. 298 of the 351 instructions by
+three kernel tables (`tblS`, `tblA`, `tblM`), 53 by name
+(`hand_step`). From it (concurrency/lendlock_lists.lean):
+`view_inv` (turnstile2_inv.lean's `Inv`, so `ListsOK` and its
+`CpuOK`, of the state seen: the per-level heads and tails, the
+links, the count, the marks), `wake_finds_blocked` (335 finds its
+thread BLOCKED) and `queue_lists`. The first invariant gained
+thirteen clauses and fourteen cases (lendlock_inv.lean, `pChosen`
+to `selfOff`: levels below NPRIO, `on` a lock or none, the walk's
+lock a lock), each run on `lendlock_sim.py inv` first.
+NOT as the grain's statement had it, and the difference: the lists
+are not clauses of lendlock_data.lean's form extended by the table;
+they are turnstile2_inv.lean's clauses of the state seen, and a
+clause is read back by the relation where it is needed (the pattern
+is lendlock_lists.lean's `wake_finds_blocked`: the agent's pc from
+`apc`, its local from `la`, the word from `MemRel`). The bound on
+CPUs is new to this listing's theorems: G8a's are of any number.
 (g5 is NOT started: its own paragraph says "decide with the owner
 whether it is wanted before memory objects", and it adds to
 model/Lang, which every proof imports.)

@@ -189,12 +189,86 @@ def C_flagOuter : Cl :=
    fun g g' c c' hg hl hid h => by
      simpa only [hg "waiters" (by simp), hl "l" (by simp), hid] using h⟩
 
+def C_pChosen : Cl :=
+  ⟨.pc (fun p => p = 4) (fun _ => inferInstance), ["p"], [],
+   fun g c => c.l "p" < NPRIO,
+   fun g g' c c' hg hl hid h => by
+     simpa only [hl "p" (by simp), hid] using h⟩
+
+def C_baseB : Cl :=
+  ⟨.pc (fun p => 5 ≤ p) (fun _ => inferInstance), [], ["base"],
+   fun g c => g "base" (c.id + 1) < NPRIO,
+   fun g g' c c' hg hl hid h => by
+     simpa only [hg "base" (by simp), hid] using h⟩
+
+def C_bB : Cl :=
+  ⟨.pc (fun p => (51 ≤ p ∧ p ≤ 61)) (fun _ => inferInstance), ["b"], [],
+   fun g c => c.l "b" < NPRIO,
+   fun g g' c c' hg hl hid h => by
+     simpa only [hl "b" (by simp), hid] using h⟩
+
+def C_qB : Cl :=
+  ⟨.pc (fun p => (53 ≤ p ∧ p ≤ 58)) (fun _ => inferInstance), ["b", "q"], [],
+   fun g c => c.l "q" < c.l "b",
+   fun g g' c c' hg hl hid h => by
+     simpa only [hl "b" (by simp), hl "q" (by simp), hid] using h⟩
+
+def C_rB : Cl :=
+  ⟨.pc (fun p => (p = 57 ∨ p = 62)) (fun _ => inferInstance), ["r"], [],
+   fun g c => c.l "r" < NPRIO,
+   fun g g' c c' hg hl hid h => by
+     simpa only [hl "r" (by simp), hid] using h⟩
+
+def C_pB : Cl :=
+  ⟨.pc (fun p => (63 ≤ p ∧ p ≤ 215)) (fun _ => inferInstance), ["p"], [],
+   fun g c => c.l "p" < NPRIO,
+   fun g g' c c' hg hl hid h => by
+     simpa only [hl "p" (by simp), hid] using h⟩
+
+def C_qP : Cl :=
+  ⟨.pc (fun p => (101 ≤ p ∧ p ≤ 103)) (fun _ => inferInstance), ["p", "q"], [],
+   fun g c => c.l "q" < c.l "p",
+   fun g g' c c' hg hl hid h => by
+     simpa only [hl "p" (by simp), hl "q" (by simp), hid] using h⟩
+
+def C_onB : Cl :=
+  ⟨.pc (fun _ => True) (fun _ => inferInstance), [], ["on"],
+   fun g c => ∀ τ, g "on" τ ≤ NLOCKS,
+   fun g g' c c' hg hl hid h => by
+     simpa only [hg "on" (by simp), hid] using h⟩
+
+def C_l2B : Cl :=
+  ⟨.pc (fun p => (160 ≤ p ∧ p ≤ 214)) (fun _ => inferInstance), ["l2"], [],
+   fun g c => c.l "l2" ≤ NLOCKS,
+   fun g g' c c' hg hl hid h => by
+     simpa only [hl "l2" (by simp), hid] using h⟩
+
+def C_l2Pos : Cl :=
+  ⟨.pc (fun p => (167 ≤ p ∧ p ≤ 214)) (fun _ => inferInstance), ["l2"], [],
+   fun g c => c.l "l2" ≠ 0,
+   fun g g' c c' hg hl hid h => by
+     simpa only [hl "l2" (by simp), hid] using h⟩
+
+def C_xB : Cl :=
+  ⟨.pc (fun p => (82 ≤ p ∧ p ≤ 214)) (fun _ => inferInstance), ["x"], [],
+   fun g c => 1 ≤ c.l "x" ∧ c.l "x" ≤ NLOCKS,
+   fun g g' c c' hg hl hid h => by
+     simpa only [hl "x" (by simp), hid] using h⟩
+
+def C_selfOff : Cl :=
+  ⟨.pc (fun p => (p = 348 ∨ p = 349)) (fun _ => inferInstance), ["self"], [],
+   fun g c => c.l "self" = c.id + 1,
+   fun g g' c c' hg hl hid h => by
+     simpa only [hl "self" (by simp), hid] using h⟩
+
 def cpuCl : List Cl :=
   [C_dead, C_cur, C_meId, C_selfId, C_lChosen, C_lRange,
    C_lAbove, C_topB, C_topOwned, C_topPos, C_wonA, C_wonB,
    C_pushed, C_gave, C_relL, C_ownsA, C_ownsB, C_ownsC,
    C_stackOK, C_nbOK, C_chB, C_chHop, C_hopNe, C_xNe,
-   C_chDrop, C_chOwn, C_flagOuter]
+   C_chDrop, C_chOwn, C_flagOuter, C_pChosen, C_baseB, C_bB,
+   C_qB, C_rB, C_pB, C_qP, C_onB, C_l2B,
+   C_l2Pos, C_xB, C_selfOff]
 
 theorem ob_dead (g : Store) (c : Cpu) :
     OblAt g c cpuCl 0 = (((c.pc = 94 ∨ c.pc = 182)) → False) := rfl
@@ -277,6 +351,42 @@ theorem ob_chOwn (g : Store) (c : Cpu) :
 theorem ob_flagOuter (g : Store) (c : Cpu) :
     OblAt g c cpuCl 26 = ((((31 ≤ c.pc ∧ c.pc ≤ 33) ∨ (37 ≤ c.pc ∧ c.pc ≤ 218))) → g "waiters" (c.l "l") = 1) := rfl
 
+theorem ob_pChosen (g : Store) (c : Cpu) :
+    OblAt g c cpuCl 27 = ((c.pc = 4) → c.l "p" < NPRIO) := rfl
+
+theorem ob_baseB (g : Store) (c : Cpu) :
+    OblAt g c cpuCl 28 = ((5 ≤ c.pc) → g "base" (c.id + 1) < NPRIO) := rfl
+
+theorem ob_bB (g : Store) (c : Cpu) :
+    OblAt g c cpuCl 29 = (((51 ≤ c.pc ∧ c.pc ≤ 61)) → c.l "b" < NPRIO) := rfl
+
+theorem ob_qB (g : Store) (c : Cpu) :
+    OblAt g c cpuCl 30 = (((53 ≤ c.pc ∧ c.pc ≤ 58)) → c.l "q" < c.l "b") := rfl
+
+theorem ob_rB (g : Store) (c : Cpu) :
+    OblAt g c cpuCl 31 = (((c.pc = 57 ∨ c.pc = 62)) → c.l "r" < NPRIO) := rfl
+
+theorem ob_pB (g : Store) (c : Cpu) :
+    OblAt g c cpuCl 32 = (((63 ≤ c.pc ∧ c.pc ≤ 215)) → c.l "p" < NPRIO) := rfl
+
+theorem ob_qP (g : Store) (c : Cpu) :
+    OblAt g c cpuCl 33 = (((101 ≤ c.pc ∧ c.pc ≤ 103)) → c.l "q" < c.l "p") := rfl
+
+theorem ob_onB (g : Store) (c : Cpu) :
+    OblAt g c cpuCl 34 = ((True) → ∀ τ, g "on" τ ≤ NLOCKS) := rfl
+
+theorem ob_l2B (g : Store) (c : Cpu) :
+    OblAt g c cpuCl 35 = (((160 ≤ c.pc ∧ c.pc ≤ 214)) → c.l "l2" ≤ NLOCKS) := rfl
+
+theorem ob_l2Pos (g : Store) (c : Cpu) :
+    OblAt g c cpuCl 36 = (((167 ≤ c.pc ∧ c.pc ≤ 214)) → c.l "l2" ≠ 0) := rfl
+
+theorem ob_xB (g : Store) (c : Cpu) :
+    OblAt g c cpuCl 37 = (((82 ≤ c.pc ∧ c.pc ≤ 214)) → 1 ≤ c.l "x" ∧ c.l "x" ≤ NLOCKS) := rfl
+
+theorem ob_selfOff (g : Store) (c : Cpu) :
+    OblAt g c cpuCl 38 = (((c.pc = 348 ∨ c.pc = 349)) → c.l "self" = c.id + 1) := rfl
+
 theorem CpuOK.all {g : Store} {c : Cpu} (h : CpuOK g c) : AllCl g c cpuCl :=
   ⟨h.dead,
    h.cur,
@@ -305,6 +415,18 @@ theorem CpuOK.all {g : Store} {c : Cpu} (h : CpuOK g c) : AllCl g c cpuCl :=
    h.chDrop,
    h.chOwn,
    h.flagOuter,
+   h.pChosen,
+   h.baseB,
+   h.bB,
+   h.qB,
+   h.rB,
+   h.pB,
+   h.qP,
+   fun _ => h.onB,
+   h.l2B,
+   h.l2Pos,
+   h.xB,
+   h.selfOff,
    trivial⟩
 
 theorem CpuOK.of_all {g : Store} {c : Cpu} (h : AllCl g c cpuCl) : CpuOK g c := by
@@ -334,7 +456,19 @@ theorem CpuOK.of_all {g : Store} {c : Cpu} (h : AllCl g c cpuCl) : CpuOK g c := 
     a23,
     a24,
     a25,
-    a26, _⟩ := h
+    a26,
+    a27,
+    a28,
+    a29,
+    a30,
+    a31,
+    a32,
+    a33,
+    a34,
+    a35,
+    a36,
+    a37,
+    a38, _⟩ := h
   exact ⟨a0,
     a1,
     a2,
@@ -361,7 +495,19 @@ theorem CpuOK.of_all {g : Store} {c : Cpu} (h : AllCl g c cpuCl) : CpuOK g c := 
     a23,
     a24,
     a25,
-    a26⟩
+    a26,
+    a27,
+    a28,
+    a29,
+    a30,
+    a31,
+    a32,
+    a33,
+    a34 trivial,
+    a35,
+    a36,
+    a37,
+    a38⟩
 
 /-- The clauses a step cannot change are carried; the ones excepted
 are what is left to prove. -/
@@ -407,6 +553,18 @@ theorem ck_0_1 : carryOK 0 1 (some "_") (some "current") [1] 0 cpuCl = true := b
   decide +kernel
 
 theorem rk_0_1 : rolesOK 0 1 (some "_") = true := by decide +kernel
+
+/-- 3 to 4; excepted: pChosen. -/
+theorem ck_3_4 : carryOK 3 4 (some "p") none [27] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_3_4 : rolesOK 3 4 (some "p") = true := by decide +kernel
+
+/-- 4 to 5; excepted: baseB. -/
+theorem ck_4_5 : carryOK 4 5 (some "_") (some "base") [28] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_4_5 : rolesOK 4 5 (some "_") = true := by decide +kernel
 
 /-- 8 to 9; excepted: lChosen. -/
 theorem ck_8_9 : carryOK 8 9 (some "l") none [4] 0 cpuCl = true := by
@@ -538,8 +696,50 @@ theorem ck_37_38 : carryOK 37 38 (some "self") none [3] 0 cpuCl = true := by
 
 theorem rk_37_38 : rolesOK 37 38 (some "self") = true := by decide +kernel
 
-/-- 81 to 82; excepted: none. -/
-theorem ck_81_82 : carryOK 81 82 (some "x") none [] 0 cpuCl = true := by
+/-- 38 to 39; excepted: onB. -/
+theorem ck_38_39 : carryOK 38 39 (some "_") (some "on") [34] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_38_39 : rolesOK 38 39 (some "_") = true := by decide +kernel
+
+/-- 50 to 51; excepted: bB. -/
+theorem ck_50_51 : carryOK 50 51 (some "b") none [29] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_50_51 : rolesOK 50 51 (some "b") = true := by decide +kernel
+
+/-- 52 to 53; excepted: qB. -/
+theorem ck_52_53 : carryOK 52 53 none none [30] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_52_53 : rolesOK 52 53 none = true := by decide +kernel
+
+/-- 52 to 61; excepted: none. -/
+theorem ck_52_61 : carryOK 52 61 none none [] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_52_61 : rolesOK 52 61 none = true := by decide +kernel
+
+/-- 56 to 57; excepted: rB. -/
+theorem ck_56_57 : carryOK 56 57 (some "r") none [31] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_56_57 : rolesOK 56 57 (some "r") = true := by decide +kernel
+
+/-- 61 to 62; excepted: rB. -/
+theorem ck_61_62 : carryOK 61 62 (some "r") none [31] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_61_62 : rolesOK 61 62 (some "r") = true := by decide +kernel
+
+/-- 62 to 63; excepted: pB. -/
+theorem ck_62_63 : carryOK 62 63 (some "p") none [32] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_62_63 : rolesOK 62 63 (some "p") = true := by decide +kernel
+
+/-- 81 to 82; excepted: xB. -/
+theorem ck_81_82 : carryOK 81 82 (some "x") none [37] 0 cpuCl = true := by
   decide +kernel
 
 /-- 88 to 89; excepted: xNe. -/
@@ -570,6 +770,30 @@ theorem rk_90_91 : rolesOK 90 91 (some "_") = true := by decide +kernel
 theorem ck_94_95 : carryOK 94 95 none none [] 0 cpuCl = true := by
   decide +kernel
 
+/-- 100 to 101; excepted: qP. -/
+theorem ck_100_101 : carryOK 100 101 none none [33] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_100_101 : rolesOK 100 101 none = true := by decide +kernel
+
+/-- 100 to 108; excepted: none. -/
+theorem ck_100_108 : carryOK 100 108 none none [] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_100_108 : rolesOK 100 108 none = true := by decide +kernel
+
+/-- 103 to 104; excepted: pB. -/
+theorem ck_103_104 : carryOK 103 104 (some "p") none [32] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_103_104 : rolesOK 103 104 (some "p") = true := by decide +kernel
+
+/-- 159 to 160; excepted: l2B. -/
+theorem ck_159_160 : carryOK 159 160 (some "l2") none [35] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_159_160 : rolesOK 159 160 (some "l2") = true := by decide +kernel
+
 /-- 160 to 161; excepted: xNe. -/
 theorem ck_160_161 : carryOK 160 161 none none [23] 0 cpuCl = true := by
   decide +kernel
@@ -593,6 +817,18 @@ theorem ck_162_163 : carryOK 162 163 (some "_") (some "lk_owner") [] 0 cpuCl = t
   decide +kernel
 
 theorem rk_162_163 : rolesOK 162 163 (some "_") = true := by decide +kernel
+
+/-- 165 to 166; excepted: none. -/
+theorem ck_165_166 : carryOK 165 166 none none [] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_165_166 : rolesOK 165 166 none = true := by decide +kernel
+
+/-- 165 to 168; excepted: l2Pos. -/
+theorem ck_165_168 : carryOK 165 168 none none [36] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_165_168 : rolesOK 165 168 none = true := by decide +kernel
 
 /-- 168 to 169; excepted: chHop. -/
 theorem ck_168_169 : carryOK 168 169 (some "ch") none [21] 0 cpuCl = true := by
@@ -638,8 +874,8 @@ theorem ck_186_187 : carryOK 186 187 (some "_") (some "lk_owner") [] 0 cpuCl = t
 
 theorem rk_186_187 : rolesOK 186 187 (some "_") = true := by decide +kernel
 
-/-- 213 to 214; excepted: none. -/
-theorem ck_213_214 : carryOK 213 214 (some "x") none [] 0 cpuCl = true := by
+/-- 213 to 214; excepted: xB. -/
+theorem ck_213_214 : carryOK 213 214 (some "x") none [37] 0 cpuCl = true := by
   decide +kernel
 
 /-- 215 to 216; excepted: chOwn. -/
@@ -724,6 +960,12 @@ theorem ck_244_248 : carryOK 244 248 none none [] 0 cpuCl = true := by
 theorem ck_246_247 : carryOK 246 247 (some "sv") none [] 0 cpuCl = true := by
   decide +kernel
 
+/-- 279 to 280; excepted: onB. -/
+theorem ck_279_280 : carryOK 279 280 (some "_") (some "on") [34] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_279_280 : rolesOK 279 280 (some "_") = true := by decide +kernel
+
 /-- 341 to 342; excepted: none. -/
 theorem ck_341_342 : carryOK 341 342 (some "_") (some "waiters") [] 0 cpuCl = true := by
   decide +kernel
@@ -742,12 +984,19 @@ theorem ck_345_346 : carryOK 345 346 (some "top") none [7, 8, 15, 18] 0 cpuCl = 
 
 theorem rk_345_346 : rolesOK 345 346 (some "top") = true := by decide +kernel
 
+/-- 347 to 348; excepted: selfOff. -/
+theorem ck_347_348 : carryOK 347 348 (some "self") none [38] 0 cpuCl = true := by
+  decide +kernel
+
+theorem rk_347_348 : rolesOK 347 348 (some "self") = true := by decide +kernel
+
 /-- The pcs the table does not take: a case each in
 concurrency/lendlock_step.lean. -/
 def namedPcs : List Nat :=
-  [0, 8, 9, 10, 11, 12, 13, 14, 15, 22, 24, 25, 26, 28,
-   30, 31, 32, 33, 37, 81, 88, 89, 90, 94, 160, 161, 162, 168,
-   170, 171, 172, 174, 179, 182, 186, 213, 215, 218, 226, 227, 231, 233,
-   234, 235, 240, 242, 243, 244, 246, 341, 343, 345]
+  [0, 3, 4, 8, 9, 10, 11, 12, 13, 14, 15, 22, 24, 25,
+   26, 28, 30, 31, 32, 33, 37, 38, 50, 52, 56, 61, 62, 81,
+   88, 89, 90, 94, 100, 103, 159, 160, 161, 162, 165, 168, 170, 171,
+   172, 174, 179, 182, 186, 213, 215, 218, 226, 227, 231, 233, 234, 235,
+   240, 242, 243, 244, 246, 279, 341, 343, 345, 347]
 
 end Concurrency.LendLock

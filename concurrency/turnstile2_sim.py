@@ -33,7 +33,7 @@
 import os, re, random, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'turnstile2.lean')
-NPRIO, NLOCKS, NCHAIN = 4, 2, 2
+NPRIO, NLOCKS, NCHAIN = 4, 3, 4
 BLOCKED, RUNNING, WAKING = 0, 1, 3
 
 def tokenize(s):

@@ -74,6 +74,15 @@ What differs from turnstile.lean's program:
 
 All three run under the lock's chain lock, held by the caller.
 
+The test's sizes: three locks, four chains, eight threads. They were
+two, two and four until 2026-11-16 (PLAN.md, "G8b"), and no proof
+read them but the two choices' bounds. They are what
+concurrency/lendlock_view.lean needs to read concurrency/
+lendlock.lean's queue as a run of this program: that listing has
+three locks, each its own chain (four chains here make a lock's
+chain `l + 1`, its own), and each of its CPUs is two agents of this
+program, so its four CPUs are eight threads here.
+
 ## The table of pcs, before and after the return (PLAN.md, T.2b)
 
 The return is pc 18, one instruction; every pc from 18 up before it
@@ -99,10 +108,10 @@ open Model
 def BLOCKED  : Nat := 0
 def RUNNING  : Nat := 1
 def WAKING   : Nat := 3
-def NTHREADS : Nat := 4
+def NTHREADS : Nat := 8
 def NT1 : Nat := NTHREADS + 1
-def NLOCKS : Nat := 2
-def NCHAIN : Nat := 2
+def NLOCKS : Nat := 3
+def NCHAIN : Nat := 4
 def NPRIO : Nat := 4
 
 def cNONE : Expr := .sym "THREAD_NONE" 0
@@ -264,9 +273,9 @@ theorem prog_eq : prog =
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
       .xchg "_" (Ref.at "ts" (.add .cpu (.lit 1))) (.add .cpu (.lit 1)),   -- 2
       .br .tt 126,   -- 3
-      .choose "l" (.lit 2),   -- 4
+      .choose "l" (.lit 3),   -- 4
       .assign "l" (.add (.var "l") (.lit 1)),   -- 5
-      .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 6
+      .assign "b" (.add (.mod (.var "l") (.lit 4)) (.lit 1)),   -- 6
       .prim "preempt_disable",   -- 7
       .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 8
       .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 9
@@ -355,7 +364,7 @@ theorem prog_eq : prog =
       .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 92
       .jmp 123,   -- 93
       .choose "p" (.lit 4),   -- 94
-      .choose "t" (.lit 5),   -- 95
+      .choose "t" (.lit 9),   -- 95
       .load "m" (Ref.at "on" (.var "t")),   -- 96
       .br (.eq (.var "m") (.var "l")) 123,   -- 97
       .load "ts" (Ref.at "lts" (.var "l")),   -- 98

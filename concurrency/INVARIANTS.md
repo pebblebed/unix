@@ -106,11 +106,20 @@ most, one of them its own lock's), no_self_wait (a CPU that waits
 for a chain it holds is not served) and flag_under_chain (the
 lock's flag is set from the blocker's second compare-and-swap to
 the end of turnstile_block's chain section: the half of
-waiters_flagged that reads no queue). Checked on that program's
-executions only (concurrency/lendlock_sim.py): the queue's lists,
-that the two chains ascend, a wake finds its thread BLOCKED,
-waiters_flagged of a sleeper whose chain is dropped, and the walk's
-statements. The lock's chain, chosen by its class and within the
+waiters_flagged that reads no queue). And of its queue (PLAN.md,
+"G8b"; concurrency/lendlock_view.lean, lendlock_view_step.lean,
+lendlock_lists.lean; on at most four CPUs, under SC): every state
+the listing reaches is seen as a state turnstile2.lean's program
+reaches, two agents of that program to a CPU, the thread and one
+that makes the walk's moves, the queue's nine words the same in
+both (view_reach), so that family's invariant holds of what is seen
+(view_inv); from it wake_finds_blocked (the wake's compare-and-swap
+finds its thread BLOCKED) and queue_lists (each level of each
+turnstile a list by its links, without repeats, no thread on two).
+Checked on that program's executions only (concurrency/
+lendlock_sim.py): the queue's structure at a quiet lock in the
+listing's own words, that the two chains ascend, waiters_flagged of
+a sleeper whose chain is dropped, and the walk's statements. The lock's chain, chosen by its class and within the
 class by its address, names the sleepq lock that guards its
 turnstile (PLAN.md, "Wait queues"); chain indexes ascend with the
 classes in LOCKORDER's order (adaptive.h, enum adaptive_class), so

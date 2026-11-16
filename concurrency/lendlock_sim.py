@@ -65,9 +65,15 @@
 # read by concurrency/lendlock_regen.py), under its name there
 # (`I:`). The clauses were run here before lendlock_step.lean proved
 # them: `60 n=4 inv` and `60 n=4 deep inv` pass (2026-11-15).
+# With `view`, at every step: the queue's words and each CPU's
+# tracked locals are those of a state of concurrency/turnstile2.lean's
+# program run beside the listing, two agents to a CPU (`V:`;
+# concurrency/lendlock_view_sim.py has the plan and the relation,
+# concurrency/lendlock_view_step.lean the proof). `40 n=4 view` and
+# `40 n=4 deep view` pass (2026-11-16).
 # From the repository root:
 #   python3 concurrency/lendlock_sim.py [runs] [n=4] [steps=N]
-#       [seed=N] [stall=P] [deep] [inv] [countmore | noreturn |
+#       [seed=N] [stall=P] [deep] [inv] [view] [countmore | noreturn |
 #       nocount | nowaive | fifo]
 # The variants edit the program after it is read; each line is with
 # `60 n=4` (2026-11-15):
@@ -158,6 +164,12 @@ if 'inv' in OPTS:
     lendlock_regen.roles_text()
     INVCL = lendlock_regen.load_clauses()
     assert [d['name'] for d in INVCL] == list(lendlock_regen.PY)
+
+VIEW = None
+if 'view' in OPTS:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.dont_write_bytecode = True
+    import lendlock_view_sim as VIEW
 
 V = lambda x: ('.var', x)
 def find(pred, what):
@@ -378,6 +390,7 @@ def run(seed, stats):
     s = {'g': {}, 'transit': {}, 'waived': set(),
          'cpu': [{'id': k, 'pc': 0, 'l': {}, 'held': [], 'own': [], 'clearing': 0, 'walk': 0, 'hops': 0,
                   'refused': 0, 'hopw': None, 'asleep': 0, 'stall': 0} for k in range(n)]}
+    s2 = VIEW.new_view(n) if VIEW else None
     for step in range(STEPS):
         live = [k for k in range(n) if s['cpu'][k]['stall'] == 0]
         for c in s['cpu']:
@@ -399,9 +412,13 @@ def run(seed, stats):
             if ins[1] == 'op':
                 x = random.random()
                 v = 0 if x < 0.45 else (1 if x < 0.8 else 2)
+        p0 = c['pc']
         try:
             exec1(s, k, v, stats)
             check(s, n, stats)
+            if VIEW:
+                try: VIEW.step_view(s, s2, n, k, p0, stats)
+                except VIEW.Bad as e: raise Bad(str(e))
         except Bad as e:
             print(f'seed {seed} n={n} step {step} cpu {k} pc {c["pc"]}: {e}')
             return False
@@ -410,7 +427,7 @@ def run(seed, stats):
 
 def main():
     stats = {k: 0 for k in ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops', 'refused', 'waives',
-                            'quiet', 'covered', 'hopping', 'quiet_all', 'e1', 'e1_waived')}
+                            'quiet', 'covered', 'hopping', 'quiet_all', 'e1', 'e1_waived', 'agent', 'moves')}
     ok = True
     for r in range(RUNS):
         if not run(SEED0 + r, stats): ok = False; break

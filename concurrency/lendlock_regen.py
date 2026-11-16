@@ -31,6 +31,7 @@ INV = os.path.join(HERE, 'lendlock_inv.lean')
 SRC = os.path.join(HERE, 'lendlock.lean')
 OUT = os.path.join(HERE, 'lendlock_data.lean')
 NLOCKS = 3
+NPRIO = 4
 
 # ---- the listing ----------------------------------------------------
 
@@ -153,6 +154,18 @@ PY = {
     'chDrop':   lambda g, c, me: c('ch') == c('x'),
     'chOwn':    lambda g, c, me: c('ch') == c('l'),
     'flagOuter': lambda g, c, me: g('waiters', c('l')) == 1,
+    'pChosen':  lambda g, c, me: c('p') < NPRIO,
+    'baseB':    lambda g, c, me: g('base', me) < NPRIO,
+    'bB':       lambda g, c, me: c('b') < NPRIO,
+    'qB':       lambda g, c, me: c('q') < c('b'),
+    'rB':       lambda g, c, me: c('r') < NPRIO,
+    'pB':       lambda g, c, me: c('p') < NPRIO,
+    'qP':       lambda g, c, me: c('q') < c('p'),
+    'onB':      lambda g, c, me: all(g('on', t) <= NLOCKS for t in range(0, 10)),
+    'l2B':      lambda g, c, me: c('l2') <= NLOCKS,
+    'l2Pos':    lambda g, c, me: c('l2') != 0,
+    'xB':       lambda g, c, me: 1 <= c('x') <= NLOCKS,
+    'selfOff':  lambda g, c, me: c('self') == me,
 }
 
 # ---- the roles (lendlock_inv.lean's, by hand; `roles_text` checks) ---
@@ -218,7 +231,7 @@ def check_inv(s, n, CL, stats=None):
 
 # ---- which clauses a step carries -----------------------------------
 
-SIX = ('owner', 'below', 'current', 'waiters', 'lk_owner', 'lk_next')
+SIX = ('owner', 'below', 'current', 'waiters', 'lk_owner', 'lk_next', 'base', 'on')
 
 def excepted(CL, p, q, x, w):
     """Indices of the clauses `Cl.ok p q x w` refuses."""
