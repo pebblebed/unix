@@ -2976,24 +2976,23 @@ path up through a mount comes 0 to 5 times a seed), so it spans
 seeds 2 to 13 together, a seed run only while a kind is missing;
 the 155 it had killed were run again. Merged from `--only` passes
 in a worktree at 94b9d44^; the full command (about six hours) was
-not run end to end, a sample of 60 run again to agree (q4 below).
-Readings: 397 by rule (249 of them not reached, killed by the
-deeper run), 205 by hand (tools/sim_mutate.py, READINGS). Gaps (report and SUMMARY):
-the release, now 37 survivors (the old count's tests at pcs 42,
-150, 201, 270, 290, 303, 318, 344, 365, 385, 403, 419, 433, 462,
-509, 529, 546, 571, 582, 591), and a file or refused mount never
-freed (365 to 368, 484 to 487; pcs 153, 154, 204, 205), item 6;
-new item 7, vfs_path_of steps past the caller's root (1019, 1020,
-1280; pcs 451, 575); progress, item 11, a walk up through the
-mounts that never leaves its loop (767, 806, 809, 1071, 1110,
-1113; pcs 331, 350, 351, 475, 494, 495); smaller, item 12, a
-mount made with no root (454, 455; pcs 190, 191) and vfs_path_of's
-answer, which no clause states (1018, 1200, 1208, 1227, 1278, 1312
-to 1314, 1316; pcs 450, 536, 539,
-549, 575, 593 to 595). No mutant
-showed the program or the simulator wrong. COMMITS: 30614ae,
-ec77b15, 1635d76, 0934902, deb8b7a, 4da618c, ff193a3, dc33944, and
-the report's.
+not run end to end, a fixed sample of 60 run again gave each its
+outcome. Readings: 397 by rule (249 of them not reached, killed by
+the deeper run), 205 by hand (tools/sim_mutate.py, READINGS). Gaps
+(report and SUMMARY): the release, now 37 survivors (the old
+count's tests at pcs 42, 150, 201, 270, 290, 303, 318, 344, 365,
+385, 403, 419, 433, 462, 509, 529, 546, 571, 582, 591), and a file
+or refused mount never freed (365 to 368, 484 to 487; pcs 153,
+154, 204, 205), item 6; new item 7, vfs_path_of steps past the
+caller's root (1019, 1020, 1280; pcs 451, 575); progress, item 11,
+a walk up through the mounts that never leaves its loop (767, 806,
+809, 1071, 1110, 1113; pcs 331, 350, 351, 475, 494, 495); smaller,
+item 12, a mount made with no root (454, 455; pcs 190, 191) and
+vfs_path_of's answer, which no clause states (1018, 1200, 1208,
+1227, 1278, 1312 to 1314, 1316; pcs 450, 536, 539, 549, 575, 593
+to 595). No mutant showed the program or the simulator wrong.
+COMMITS: 30614ae, ec77b15, 1635d76, 0934902, deb8b7a, 4da618c,
+ff193a3, dc33944, e7c0852 (the report's).
 (X14, smaller model; taken, 2026-11-15; the owner's order of
 2026-11-14, "the
 dispatcher and calls_fd_tab by the build method": c21 did the
