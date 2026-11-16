@@ -10518,6 +10518,187 @@ Outside the grain's file list: nothing. Commit: c85493d.
 (G8f, larger model; after G8d, beside G8e) lendlock_cover.lean:
 G8f taken, 2026-11-16
 cover_whole and the counts (lend_walk2_cover, _count).
+G8f DONE, 2026-11-16 (ee112ed, 1ef54ff): the cover and the counts,
+proofs only, the listing unchanged and no emitted byte. Five new
+modules, concurrency/lendlock_cover.lean, lendlock_count.lean,
+lendlock_none.lean, lendlock_busy.lean and lendlock_whole.lean, each
+theorem of `Reach prog (init n) s` with `hn : n + n ≤ 8` (the view's
+bound), on `vinv_reach`, `finv_reach`, `cinv_reach`, `popped`,
+`waiters_flagged`, `asleep_above` and, in lendlock_none.lean, G8j's
+`seen`, `footprint` and `sinv_reach`, and for `cover_whole` G8e's
+`level_quiet` (no other hypothesis); SC and, the five headline
+statements, x86-TSO by G8j's `lendlock_view_tso`; no sorry, no
+axiom, no warning; 22, 37, 7, 21 and under 1 s to build. Every
+clause was run first on lendlock_sim.py's `inv` (its new `R:` and
+`B:` checks, the second landing aside): `20 n=4 inv`, `20 n=4 deep
+inv` and `8 deep inv stall=0.02` pass, 7.2 million steps, 4344
+blocks, 97 hops, 47 waives, the counts' equation and `lends` at
+every step. Twenty-six mutants of the checks, each one pc or one
+test changed, on `6 n=4 deep inv`: twenty-three fail as they should;
+`clearing` with the fast path in it and `clrx` to 91 do not (an
+excuse widened; a window of one instruction of another CPU), and
+`busy` at 32 without its test did not and is so stated. The
+script's header lists them.
+The layers and the theorems, by name (namespace
+Concurrency.LendLock; a CPU `k`'s thread is `k.val + 1`):
+- `cov_reach : Cov s` (lendlock_cover.lean): `Cov.cpu c : CovOK
+  (s.g "inh") (s.g "tepri") (s.cpu c)`, the family's form (the two
+  words as functions). Inside lend_return (42 to 48, 251 to 257),
+  lend_inherit (110 to 127, 139 to 156, 316 to 333) and lend_waive
+  (129 to 137) the clauses read the record at its index `ts`: `iRd`
+  (i = inh[ts]: 43, 45..47, 111, 114..115, 130, 132..134, 140, 144,
+  252, 254..256, 317, 320..321), `iOk` (114..115, 144, 320..321: i =
+  0 ∨ i = t), `iMine` (45..47, 254..256: i = t), `iPos` (132..135),
+  `none` (116..118, 131, 135..140, 144..147, 322..324: inh[ts] = 0),
+  `never` (not at 141..143 nor 149..154), `tepEq` (118, 124, 147,
+  324, 330: tepri[ts] = p), `mine` (120..124, 326..330: inh[ts] =
+  t), `eRd` (47, 121..123, 134, 256, 327..329: e = tepri[ts]). What
+  a caller has: `oPos` (95..214: o ≠ 0), `oNone` (88..93), `pLe`
+  (63..218: p ≤ r), `moved` (214: x ≠ l), `good` (119, 125..127,
+  148, 155..159: inh[x] = o ∧ tepri[x] ≤ p), `goodHop` (160..162,
+  x ≠ l: the same), `ok` (113, 128, ok ≠ 0: the same), `goodR` (325,
+  331..333: inh[ts] = t ∧ tepri[ts] ≤ p), `ownA` (160..214), `ownB`
+  (82..159, x ≠ l), `ownC` (215..218, x ≠ l ∨ o ≠ 0): inh[l] ≠ 0 ∧
+  tepri[l] ≤ r. 291 of 351 instructions by one table (`cvOK`,
+  `tblV`), 60 by name.
+- `hop_lends`: (155 ≤ pc ≤ 159) ∨ (160 ≤ pc ≤ 162 ∧ x ≠ l) → inh[x]
+  = o ∧ o ≠ 0 ∧ tepri[x] ≤ p. `second_inherit_accepts`: `never`.
+  `own_lent`: the three `own` clauses as the family's one.
+  `release_lends`: pc = 325 ∨ 331 ≤ pc ≤ 333 → inh[l] = t ∧ tepri[l]
+  ≤ p.
+- `cnt_reach : Cnt s` (lendlock_count.lean): `cnt` (t ≠ 0 → p < 4 →
+  lent[t*4+p] = back[t*4+p] + lockSum s.g t p NLOCKS + cpuSum s.cpu
+  (J t p); `lockSum` and `lk` are lend_walk2_count.lean's own,
+  opened from Concurrency.LendWalk2.Base, `J` this listing's: 1 at
+  117, 118, 123, 146, 147, 152, 323, 324, 329 for (t, p), at 48,
+  124, 153, 257, 330 for (t, e), at 135 for (i, e)), `tepB` (tepri
+  u < 4), `inhR` (inh b ≠ 0 → 1 ≤ b ≤ NLOCKS), per CPU `pBR`
+  (316..333: p < 4) and `eB` (47..48, 121..124, 134..135, 256..257,
+  327..330: e < 4). 315 instructions by a table (`cnOK`, `tblN`).
+- `lend_counts` (the equation), `lends_counted` (inh b ≠ 0 →
+  back[inh b * 4 + tepri b] < lent[..]: the simulator's `C:`),
+  `epri_covers` (inh u ≠ 0 → Lend.best s.g (inh u) b ≤ tepri u),
+  `hop_covers` (at hop_lends' pcs: Lend.best s.g o b ≤ p),
+  `counted_attained`, `j_holds` (0 < J t p (s.cpu c) → c holds l's
+  chain or x's) and `counts_exact` (no chain held by any CPU →
+  lent = back + lockSum: the simulator's `C=`).
+- lendlock_none.lean: `enrolled_queued` (on τ = l of k, pc k = 261 ∨
+  262 ∨ 280 ≤ pc k ≤ 343 → lts[l] ≠ 0 ∧ ∃ p < 4, head[lts[l]*4+p] ≠
+  0), `none_at` (so lts[l] = 0 → no τ has on τ = l), `lts_gone`
+  (284..286 → lts[l] = 0), `einv_reach : EInv s` (the release's
+  second scan: `e4`, `eq`, `eb` the levels below q empty, `eh`, `ez`,
+  `ed`), `scan_finds` (pc = 315 → p < 4 ∨ no τ has on τ = l).
+- `un_reach : Un s` (lendlock_busy.lean): `lends` (b ≠ 0 → on t = b
+  → inh b ≠ 0 ∨ Clr s b ∨ ∃ c, unWin (s.cpu c) b) and per CPU `UcOK
+  s.g (Clr s) (s.cpu c)`: `busy` (pc = 32 ∨ 37..218: owner[l] ≠ 0 ∨
+  Clr l), `o85`, `clrxA` to `clrxE` (84..85 with o = 0 and x = l;
+  86..87 with o = 0; 88..90; 93 with x = l; 215..218 with x = l and
+  o = 0: Clr x), `dropped` (91..92: x ≠ l), `hop1A`, `hop1B`
+  (177..178 with ml = l2; 183..186, 189..213: (inh[l2] ≠ 0 ∨ Clr
+  l2) ∧ waiters[l2] = 1), `hop2` (214, 82..85, x ≠ l: inh[x] ≠ 0 ∨
+  Clr x), `relLent` (318..319, 325..334: inh[l] ≠ 0), `relDone`
+  (335..343: inh[l] ≠ 0 ∨ no τ has on τ = l). `clearing c`: pc = 236
+  ∨ (pc = 237 ∧ w ≠ 0) ∨ 240 ≤ pc ≤ 247. `Clr s b`: some CPU
+  clearing with l = b. `unWin c b`: (37..81 ∧ l = b) ∨ (82..147 ∧ x
+  = b ∧ (x = l ∨ pc ≤ 90 ∨ 95 ≤ pc)) ∨ ((248..317 ∨ 320..324) ∧ l =
+  b). 309 instructions by two tables (`uOKc`, `uOKw`), 42 by name.
+- `lends_or_busy` (`lends`), `quiet_lends` (no holder of b's chain,
+  no CPU clearing with l = b, on t = b → inh b ≠ 0), `hop_arrives`
+  (`hop1B`'s first half).
+- lendlock_whole.lean: `cover_lent` (quiet_lends' hypotheses → inh b
+  ≠ 0 ∧ Lend.best s.g (inh b) base ≤ tepri b), `cover_of_level` (and
+  `hlv : tepri b ≤ tpri τ` → ... ≤ tpri τ) and `cover_whole`, the
+  family's theorem: no holder of b's chain, no CPU clearing with l =
+  b, on (k+1) = b → inh b ≠ 0 ∧ Lend.best s.g (inh b) base ≤ tpri
+  (k+1), for every base. `lends_counted_tso`, `lends_or_busy_tso`,
+  `quiet_lends_tso`, `cover_lent_tso`, `cover_whole_tso`.
+NOT as the family has them, and why. No statement of the family was
+found false of the listing; five things differ.
+(1) `clearing`. The family's release always takes the chain; its
+releaser is clearing from the clear of the owner word to its serve.
+Here a release that reads the flag as 0 returns with no wake (237,
+238): it is clearing at 236, at 237 only with the flag read as set,
+and at 240 to 247. So `quiet_lends` excuses fewer states than the
+family's would at these pcs. That a releaser some clause rests on
+reads the flag as set is the flag's: `flagOuter` (the blocker's),
+`hopFlag` (a walk past a hop), `hop1` (which carries the flag of the
+next lock from the walk's read at 176, by `waiters_flagged`), and
+`waiters_flagged` for `lends` itself. `Un.frame`'s `kK` has "the
+flag is not set" as a third way out of clearing.
+(2) Nobody enrolled. The family's release pops by a scan of the
+threads, and reads from it that nobody is enrolled where it lends
+to nobody. Here it reads the queue: 260 (no turnstile), 282 (the
+last sleeper), 315 (the second scan found no level). The first two
+are the view's `onMem`, the releaser's own agents outside its
+excuses at these pcs (`phi_quiet`, G8j's `role_back`); the third
+needs the scan's loop invariant, which is G8e's to prove for its own
+theorems and was not in: `EInv` proves the wake's (302 to 314) here,
+its frame G8j's `footprint` (`apartAcc`: another CPU's store to a
+level head is not to a head this CPU claims). When G8e's is in, one
+of the two can go.
+(3) `cover_whole`'s sleeper is any CPU whose thread's `on` word
+names the lock; the family names it by its pc (58 to 174 there).
+G8e's `level_quiet` asks for a sleeper past its store of its level
+(78), which with no holder of the lock's chain every enrolled thread
+is (`asleep_above`: it is in 39 to 223 on that lock, and to 218 it
+would hold the chain). First landed with the level cover as a
+hypothesis (`cover_of_level`, kept); G8e's landed in the same hour
+and the second landing closes it.
+(4) `CovOK` reads the record through `ts` inside the three
+functions, once, where the family has a copy of each clause for the
+walk (`x`) and for the release (`l`); `good` and `own` are split so
+that a range is a pc alone (`goodHop`; `ownA`, `ownB`, `ownC`), and
+the theorems state them as the family does.
+(5) `hop1` is from the walk's second read of where its thread
+sleeps (177, with `ml = l2`), the family's from the move's end: the
+listing learns there that the thread is enrolled on the next lock
+(the main clause of that lock, whose chain the walker holds).
+FOR G8g (lendlock_lends.lean, lent_queued; the family's is
+lend_walk2_hop.lean's and _epoch's, on `hN.cnt`, `hN.inhR`,
+`hN.tepB` and the cover): `cnt_reach` (`cnt`, `inhR`, `tepB`),
+`lends_counted`, `epri_covers`; `hop_lends`, `hop_covers` and the
+clauses under them (`good`, `goodHop`, `ok`, `oPos`, `pLe`, `moved`,
+`never`); `hop_arrives`; `own_lent`. Where the walker's thread
+sleeps: G8b's `OnK` (177, 178, 183..185) and the view's `onT`. For a
+step proof with a state in hand: `cov_step`, `cnt_step` (the layers
+under them hypotheses of the state, no view), `CovOK.frame` (another
+CPU's clauses across a write of a record it holds no chain of),
+`Cov.mk'`, `Cov.loc`, `Cnt.keep`, `Cnt.count`, `Cnt.words`,
+`Cnt.lentAdd`, `Cnt.backAdd`; the closers `vk`, `vloc`, `varm`,
+`vwr`, `jk`. A new layer's names want a prefix of their own
+(HACKING.md, "A layer on such a structure").
+FOR G8h (lendlock_warr.lean, e1_unwaived; the family's reads
+`cnt.cnt`, `cnt.cpu`'s `bB`, `qB`, `eB`, and `never`): `Cnt.cnt` with
+`J` (and `J_out`: 0 outside its fifteen pcs; `j_holds`),
+`counts_exact`, `counted_attained`; `eB`, `pBR` (the block's `bB`,
+`qB`, `rB` are lendlock_inv.lean's, 51..61, 53..58, 57 and 62);
+`never`; the waive's pcs with what it holds: `iRd`, `iPos` (132 to
+135), `eRd` at 134, `none` from 135; `lends_or_busy`, `quiet_lends`,
+`enrolled_queued`, `scan_finds`. The same step lemmas and closers.
+The two do not touch each other's clauses: G8g's are of the hop's
+window, G8h's of the warrants.
+LEFT: nothing of the grain as cut. Said here: the wake's scan
+invariant is proved twice (above, (2): `EInv` here, G8e's `scanR`
+with its `none_enrolled`), and G8e's `holder_no_lag` and
+`agent_holds_of` do what `phi_quiet` and G8j's `role_back` do here:
+one of each can go, in a grain that owns both files. x86-TSO forms
+are stated of five theorems, the rest one line each. quiet_lends,
+which G8e's paragraph leaves to G8g, is here (it is two thirds of
+cover_whole): G8g has lent_queued alone.
+Outside the grain's file list: nothing. HACKING.md gained a
+paragraph ("A layer on such a structure").
+The gate, on the trees as landed: `make` with no warning and 73
+"matches" lines (the five modules' .olean files deleted first),
+test/boot PASS, test/diff PASS (27 lines agree), run whole three
+times: on the tree of the first landing before its rebase (boot 160
+checks), and, G8e's and m4's commits under it, on the tree of the
+second (boot 171 checks). After the first landing's rebase (both
+sides' lines kept in the Makefile, lakefile.toml, INVARIANTS.md and
+the simulator): lendlock_whole and G8e's lendlock_level built by
+name, no warning; the two import together; `4 n=4 inv` passes on
+the merged simulator; no C of this grain's.
+Commits: 647eca8 (taken), ee112ed (the five modules), 1ef54ff
+(cover_whole whole), and this entry's.
 (G8g, larger model; after G8f) lendlock_lends.lean: lent_queued
 (lend_walk2_lends).
 (G8h, larger model; after G8f, beside G8g) lendlock_warr.lean:
