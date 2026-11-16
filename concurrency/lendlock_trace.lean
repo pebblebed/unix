@@ -12,13 +12,13 @@ concurrency/lendlock_view_step.lean proves that a state seen as a
 reachable state of that program steps to one that is (`view_step`),
 and each of its cases names the agents' steps that get there
 (`Reach.next`, `Reach.stepsK`) inside its proof; the statement, an
-existence, forgets them. Here they are the statement. `Seen s2 k s'
+existence, forgets them. Here they are the statement. `Steps s2 k s'
 ps`: from `s2`, a list of steps of CPU `k`'s two agents reaches a
 state `s'` is related to, and the pops among them (the wake's head
 store, turnstile2.lean's 63: lock, level, thread) are `ps`.
 
 * `view_trace`: a step of the listing, from a state related to a
-  reachable `s2`, is `Seen` from `s2`; the agents' steps make one
+  reachable `s2`, is `Steps` from `s2`; the agents' steps make one
   pop, of the same lock, level and thread, exactly when the
   listing's step is the wake's head store (272), and none otherwise.
 * `view_run`: so a trace of the listing from its initial state has
@@ -34,8 +34,8 @@ turnstile2.lean's test takes several instructions for one of the
 listing's (its choice of a lock, of the block, the wake or the move,
 of a level, and its way back to the loop's top). The fifty-three
 cases by name are that module's proofs again, word for word but for
-the witness, which is here an explicit list (`Seen.none`,
-`Seen.one`, `Seen.steps`; written out of that module's text by a
+the witness, which is here an explicit list (`Steps.none`,
+`Steps.one`, `Steps.steps`; written out of that module's text by a
 script, the case `v_p` becoming `w_p`): it could not be read out of
 statements that are existences, and that module is not this
 grain's to edit. That no step of a several-step case is a pop is a
@@ -135,27 +135,27 @@ theorem pops2_runK {N : Nat} (j : Fin N) : ∀ (vs : List Nat) (t : Sys N) (p : 
 
 /-- From `s2`, steps of CPU `k`'s two agents reach a state `s'` is
 related to, and the pops among them are `ps`. -/
-def Seen (s2 : Sys (n + n)) (k : Fin n) (s' : Sys n) (ps : List (Nat × Nat × Nat)) : Prop :=
+def Steps (s2 : Sys (n + n)) (k : Fin n) (s' : Sys n) (ps : List (Nat × Nat × Nat)) : Prop :=
   ∃ τ : Trace (n + n), (∀ x ∈ τ, x.1 = aI k ∨ x.1 = mI k) ∧
     Rel s' (runTrace Concurrency.Turnstile2.prog s2 τ) ∧ pops2 s2 τ = ps
 
 /-- No step of either agent. -/
-theorem Seen.none {s2 : Sys (n + n)} {k : Fin n} {s' : Sys n} (h : Rel s' s2) :
-    Seen s2 k s' [] :=
+theorem Steps.none {s2 : Sys (n + n)} {k : Fin n} {s' : Sys n} (h : Rel s' s2) :
+    Steps s2 k s' [] :=
   ⟨[], ⟨fun x hx => by simp at hx, h, rfl⟩⟩
 
 /-- One step of an agent, not at the pop. -/
-theorem Seen.one {s2 : Sys (n + n)} {k : Fin n} {s' : Sys n} (j : Fin (n + n))
+theorem Steps.one {s2 : Sys (n + n)} {k : Fin n} {s' : Sys n} (j : Fin (n + n))
     (hj : j = aI k ∨ j = mI k) (v2 : Nat) {p : Nat} (hp2 : (s2.cpu j).pc = p) (hne : p ≠ 63)
-    (h : Rel s' (step Concurrency.Turnstile2.prog s2 j v2)) : Seen s2 k s' [] :=
+    (h : Rel s' (step Concurrency.Turnstile2.prog s2 j v2)) : Steps s2 k s' [] :=
   ⟨[(j, v2)], ⟨fun x hx => by simp only [List.mem_singleton] at hx; rw [hx]; exact hj, h,
     by simp [pops2, hp2, hne]⟩⟩
 
 /-- Several steps of one agent, none of them the pop. -/
-theorem Seen.steps {s2 : Sys (n + n)} {k : Fin n} {s' : Sys n} (j : Fin (n + n))
+theorem Steps.steps {s2 : Sys (n + n)} {k : Fin n} {s' : Sys n} (j : Fin (n + n))
     (hj : j = aI k ∨ j = mI k) (vs : List Nat) (m : Nat) {p : Nat} (hp2 : (s2.cpu j).pc = p)
     (hm : vs.length = m) (hq : noPop t2L.1 p m = true)
-    (h : Rel s' (stepsK Concurrency.Turnstile2.prog j s2 vs)) : Seen s2 k s' [] :=
+    (h : Rel s' (stepsK Concurrency.Turnstile2.prog j s2 vs)) : Steps s2 k s' [] :=
   ⟨runK j vs, ⟨fun x hx => by
       simp only [runK, List.mem_map] at hx
       obtain ⟨_, _, rfl⟩ := hx
@@ -174,13 +174,13 @@ set_option hygiene false in
 /-- One step of the thread's agent, at turnstile2.lean's pc `hp2`
 names: the goal becomes the relation of the two post-states. -/
 macro "a_one' " hp:ident hp2:ident : tactic => `(tactic| (
-  refine Seen.one (aI k) (Or.inl rfl) 0 $hp2 (by decide) ?_
+  refine Steps.one (aI k) (Or.inl rfl) 0 $hp2 (by decide) ?_
   step_simp $hp prog_eq
   step_simp $hp2 Concurrency.Turnstile2.prog_eq))
 
 set_option hygiene false in
 macro "m_one' " hp:ident hp2:ident : tactic => `(tactic| (
-  refine Seen.one (mI k) (Or.inr rfl) 0 $hp2 (by decide) ?_
+  refine Steps.one (mI k) (Or.inr rfl) 0 $hp2 (by decide) ?_
   step_simp $hp prog_eq
   step_simp $hp2 Concurrency.Turnstile2.prog_eq))
 
@@ -193,7 +193,7 @@ concurrency/lendlock_view_step.lean's, the witness an explicit list. -/
 theorem w_0 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 0) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 0 := by rw [hC.apc, hp]; rfl
   a_one' hp hp2
@@ -206,7 +206,7 @@ theorem w_0 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_1 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 1) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 1 := by rw [hC.apc, hp]; rfl
   a_one' hp hp2
@@ -219,7 +219,7 @@ theorem w_1 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_2 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 2) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 2 := by rw [hC.apc, hp]; rfl
   a_one' hp hp2
@@ -232,11 +232,11 @@ theorem w_2 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_3 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 3) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   have hC := hR.cpu k
   have hp2 : (s2.cpu (mI k)).pc = 0 := by rw [hC.mpc]; pm hp
   obtain ⟨e1, e2, e3, e4, e5, e6⟩ := t2_prologue hp2
-  refine Seen.steps (mI k) (Or.inr rfl) [0, 0, 0] 3 hp2 rfl
+  refine Steps.steps (mI k) (Or.inr rfl) [0, 0, 0] 3 hp2 rfl
         (by decide +kernel) (?_)
   step_simp hp prog_eq
   refine hR.stepsM k _ ?_ ?_
@@ -255,12 +255,12 @@ theorem w_3 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_23 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 23) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 3 := by rw [hC.apc, hp]; rfl
   obtain ⟨e1, e2, e3, e4, e5, e6⟩ := t2_enter hp2 ((s.cpu k).l "l") f_lRange.1 f_lRange.2
-  refine Seen.steps (aI k) (Or.inl rfl) [0, ((s.cpu k).l "l") - 1, 0, 0, 0] 5 hp2 rfl
+  refine Steps.steps (aI k) (Or.inl rfl) [0, ((s.cpu k).l "l") - 1, 0, 0, 0] 5 hp2 rfl
         (by decide +kernel) (?_)
   step_simp hp prog_eq
   refine hR.stepsA k [0, ((s.cpu k).l "l") - 1, 0, 0, 0] (by rw [e1]; exact hR.mem) ?_
@@ -272,13 +272,13 @@ theorem w_23 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_241 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 241) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 3 := by rw [hC.apc, hp]; rfl
   obtain ⟨e1, e2, e3, e4, e5, e6⟩ := t2_enter hp2 ((s.cpu k).l "l") (by have := f_relL; omega)
       (by have := f_relL; have := f_topB; omega)
-  refine Seen.steps (aI k) (Or.inl rfl) [0, ((s.cpu k).l "l") - 1, 0, 0, 0] 5 hp2 rfl
+  refine Steps.steps (aI k) (Or.inl rfl) [0, ((s.cpu k).l "l") - 1, 0, 0, 0] 5 hp2 rfl
         (by decide +kernel) (?_)
   step_simp hp prog_eq
   refine hR.stepsA k [0, ((s.cpu k).l "l") - 1, 0, 0, 0] (by rw [e1]; exact hR.mem) ?_
@@ -290,12 +290,12 @@ theorem w_241 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_169 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 169) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (mI k)).pc = 3 := by rw [hC.mpc]; pm hp
   obtain ⟨e1, e2, e3, e4, e5, e6⟩ := t2_enter hp2 ((s.cpu k).l "l2") (by omega) f_l2B
-  refine Seen.steps (mI k) (Or.inr rfl) [0, ((s.cpu k).l "l2") - 1, 0, 0, 0] 5 hp2 rfl
+  refine Steps.steps (mI k) (Or.inr rfl) [0, ((s.cpu k).l "l2") - 1, 0, 0, 0] 5 hp2 rfl
         (by decide +kernel) (?_)
   step_simp hp prog_eq
   refine hR.stepsM k [0, ((s.cpu k).l "l2") - 1, 0, 0, 0] (by rw [e1]; exact hR.mem) ?_
@@ -310,7 +310,7 @@ theorem w_169 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_24 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 24) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 8 := by rw [hC.apc, hp]; rfl
@@ -328,7 +328,7 @@ theorem w_24 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_242 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 242) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 8 := by rw [hC.apc, hp]; rfl
@@ -346,7 +346,7 @@ theorem w_242 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_25 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 25) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 9 := by rw [hC.apc, hp]; rfl
@@ -364,7 +364,7 @@ theorem w_25 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_28 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 28) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 12 := by rw [hC.apc, hp]; rfl
@@ -382,7 +382,7 @@ theorem w_28 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_243 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 243) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 9 := by rw [hC.apc, hp]; rfl
@@ -400,7 +400,7 @@ theorem w_243 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_246 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 246) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 12 := by rw [hC.apc, hp]; rfl
@@ -418,7 +418,7 @@ theorem w_246 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_33 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 33) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 123 := by rw [hC.apc, hp]; rfl
@@ -435,7 +435,7 @@ theorem w_33 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_343 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 343) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 123 := by rw [hC.apc, hp]; rfl
@@ -452,7 +452,7 @@ theorem w_343 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_218 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 218) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 40 := by rw [hC.apc, hp]; rfl
@@ -469,7 +469,7 @@ theorem w_218 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_170 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 170) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (mI k)).pc = 8 := by rw [hC.mpc]; pm hp
@@ -488,7 +488,7 @@ theorem w_170 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_171 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 171) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (mI k)).pc = 9 := by rw [hC.mpc]; pm hp
@@ -507,7 +507,7 @@ theorem w_171 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_174 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 174) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (mI k)).pc = 12 := by rw [hC.mpc]; pm hp
@@ -526,7 +526,7 @@ theorem w_174 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_179 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 179) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (mI k)).pc = 123 := by rw [hC.mpc]; pm hp
@@ -544,7 +544,7 @@ theorem w_179 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_186 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 186) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (mI k)).pc = 123 := by rw [hC.mpc]; pm hp
@@ -562,7 +562,7 @@ theorem w_186 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_90 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 90) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (mI k)).pc = 123 := by rw [hC.mpc]; simp [phiM, hp, hopOldP, f_xNe]
@@ -580,7 +580,7 @@ theorem w_90 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_162 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 162) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (mI k)).pc = 123 := by rw [hC.mpc]; simp [phiM, hp, hopOldP, f_xNe]
@@ -598,7 +598,7 @@ theorem w_162 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_89 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 89) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (mI k)).pc = 122 := by rw [hC.mpc]; simp [phiM, hp, hopOldP, f_xNe]
@@ -613,7 +613,7 @@ theorem w_89 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_161 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 161) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (mI k)).pc = 122 := by rw [hC.mpc]; simp [phiM, hp, hopOldP, f_xNe]
@@ -630,7 +630,7 @@ theorem w_161 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_32 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 32) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 14 := by rw [hC.apc, hp]; rfl
@@ -640,14 +640,14 @@ theorem w_32 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
   step_simp hp prog_eq
   split
   · obtain ⟨e1, e2, e3, e4⟩ := t2_bail hp2 hL.dead.2.2 (by rw [hal]; omega)
-    refine Seen.steps (aI k) (Or.inl rfl) [2, 0, 0, 0, 0, 0, 0] 7 hp2 rfl
+    refine Steps.steps (aI k) (Or.inl rfl) [2, 0, 0, 0, 0, 0, 0] 7 hp2 rfl
         (by decide +kernel) (hR.stepsA k [2, 0, 0, 0, 0, 0, 0]
         (by rw [e1]; exact hR.mem) ?_)
     exact hC.stepA (p := 32) (q := 33) (d := none) (zs := ["op", "p", "t", "m"]) (nw := []) hp rfl
       (fun _ _ => rfl) e4 rfl e3 e2 (by decide) (fun _ hx => nomatch hx) (Or.inl (by decide))
           (Or.inl (by decide))
   · obtain ⟨e1, e2, e3, e4⟩ := t2_toBlock hp2
-    refine Seen.steps (aI k) (Or.inl rfl) [0, 0] 2 hp2 rfl
+    refine Steps.steps (aI k) (Or.inl rfl) [0, 0] 2 hp2 rfl
         (by decide +kernel) (hR.stepsA k [0, 0] (by rw [e1]; exact hR.mem) ?_)
     exact hC.stepA (p := 32) (q := 37) (d := none) (zs := ["op"]) (nw := []) hp rfl
       (fun _ _ => rfl) e4 rfl e3 e2 (by decide) (fun _ hx => nomatch hx) (Or.inl (by decide))
@@ -656,7 +656,7 @@ theorem w_32 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_37 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 37) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 16 := by rw [hC.apc, hp]; rfl
   a_one' hp hp2
@@ -673,13 +673,13 @@ theorem w_37 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_62 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 62) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 18 := by rw [hC.apc, hp]; rfl
   obtain ⟨e1, e2, e3, e4, e5⟩ := t2_level hp2 ((s.cpu k).l "r")
     (by simpa [NPRIO, Concurrency.Lend.NPRIO] using f_rB)
-  refine Seen.steps (aI k) (Or.inl rfl) [0, ((s.cpu k).l "r")] 2 hp2 rfl
+  refine Steps.steps (aI k) (Or.inl rfl) [0, ((s.cpu k).l "r")] 2 hp2 rfl
         (by decide +kernel) (?_)
   step_simp hp prog_eq
   refine hR.stepsA k [0, ((s.cpu k).l "r")] (by rw [e1]; exact hR.mem) ?_
@@ -691,7 +691,7 @@ theorem w_62 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_65 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 65) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 22 := by rw [hC.apc, hp]; rfl
@@ -709,7 +709,7 @@ theorem w_65 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_216 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 216) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 38 := by rw [hC.apc, hp]; rfl
   a_one' hp hp2
@@ -721,7 +721,7 @@ theorem w_216 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_217 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 217) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 39 := by rw [hC.apc, hp]; rfl
@@ -738,7 +738,7 @@ theorem w_217 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_219 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 219) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 41 := by rw [hC.apc, hp]; rfl
@@ -756,7 +756,7 @@ theorem w_219 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_222 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 222) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 44 := by rw [hC.apc, hp]; rfl
@@ -774,7 +774,7 @@ theorem w_222 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_220 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 220) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 42 := by rw [hC.apc, hp]; rfl
   have hst := hC.st2 (by omega)
@@ -796,7 +796,7 @@ theorem w_220 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_224 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 224) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 46 := by rw [hC.apc, hp]; rfl
@@ -804,7 +804,7 @@ theorem w_224 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     simpa [ρa] using hC.la "self" (by rw [hp]; decide)
   have hle : (s.cpu k).l "self" ≤ n := by rw [f_selfId, h.ids k]; exact k.isLt
   obtain ⟨e1, e2, e3, e4⟩ := t2_awake hp2
-  refine Seen.steps (aI k) (Or.inl rfl) [0, 0, 0] 3 hp2 rfl
+  refine Steps.steps (aI k) (Or.inl rfl) [0, 0, 0] 3 hp2 rfl
         (by decide +kernel) (?_)
   step_simp hp prog_eq
   refine hR.stepsA k [0, 0, 0] (by rw [e1, hs]; exact hR.mem.setSt _ _ _ (by decide)) ?_
@@ -817,11 +817,11 @@ theorem w_224 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_248 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 248) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 14 := by rw [hC.apc, hp]; rfl
   obtain ⟨e1, e2, e3, e4⟩ := t2_toWake hp2
-  refine Seen.steps (aI k) (Or.inl rfl) [1, 0, 0] 3 hp2 rfl
+  refine Steps.steps (aI k) (Or.inl rfl) [1, 0, 0] 3 hp2 rfl
         (by decide +kernel) (?_)
   step_simp hp prog_eq
   refine hR.stepsA k [1, 0, 0] (by rw [e1]; exact hR.mem) ?_
@@ -832,7 +832,7 @@ theorem w_248 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_279 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 279) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 70 := by rw [hC.apc, hp]; rfl
   have ht : (s2.cpu (aI k)).l "t" = (s.cpu k).l "t" := by
@@ -847,7 +847,7 @@ theorem w_279 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_287 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 287) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 78 := by rw [hC.apc, hp]; rfl
   obtain ⟨W, hL, hC2⟩ := hT.lists
@@ -867,7 +867,7 @@ theorem w_287 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_295 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 295) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 86 := by rw [hC.apc, hp]; rfl
   obtain ⟨W, hL, hC2⟩ := hT.lists
@@ -891,7 +891,7 @@ theorem w_295 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_335 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 335) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 92 := by rw [hC.apc, hp]; rfl
   obtain ⟨W, hL, hC2⟩ := hT.lists
@@ -918,7 +918,7 @@ theorem w_335 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_336 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 336) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 93 := by rw [hC.apc, hp]; rfl
   a_one' hp hp2
@@ -930,11 +930,11 @@ theorem w_336 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_344 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 344) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   have hC := hR.cpu k
   have hp2 : (s2.cpu (aI k)).pc = 124 := by rw [hC.apc, hp]; rfl
   obtain ⟨e1, e2, e3, e4⟩ := t2_out hp2
-  refine Seen.steps (aI k) (Or.inl rfl) [0, 0] 2 hp2 rfl
+  refine Steps.steps (aI k) (Or.inl rfl) [0, 0] 2 hp2 rfl
         (by decide +kernel) (?_)
   step_simp hp prog_eq
   refine hR.stepsA k [0, 0] (by rw [e1]; exact hR.mem) ?_
@@ -947,13 +947,13 @@ theorem w_344 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_348 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 348) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   obtain ⟨W, hL, hC2⟩ := hT.lists
   have hrun := (hC2 (aI k)).running (Or.inl (by rw [hC.apc, hp]; decide))
   rw [hC.aid] at hrun
-  refine Seen.none ?_
+  refine Steps.none ?_
   step_simp hp prog_eq
   refine hR.mk' k (cpu2' := s2.cpu) (ctx2 := s2.ctx) (hR.mem.setStL _ _ (fun _ => ?_)) ?_
     (fun j _ => ⟨rfl, rfl⟩)
@@ -965,13 +965,13 @@ theorem w_348 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_349 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 349) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   obtain ⟨W, hL, hC2⟩ := hT.lists
   have hrun := (hC2 (aI k)).running (Or.inl (by rw [hC.apc, hp]; decide))
   rw [hC.aid] at hrun
-  refine Seen.none ?_
+  refine Steps.none ?_
   step_simp hp prog_eq
   refine hR.mk' k (cpu2' := s2.cpu) (ctx2 := s2.ctx) (hR.mem.setStL _ _ (fun _ => ?_)) ?_
     (fun j _ => ⟨rfl, rfl⟩)
@@ -985,8 +985,8 @@ theorem w_349 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_81 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 81) :
-    Seen s2 k (step prog s k v) [] := by
-  refine Seen.none ?_
+    Steps s2 k (step prog s k v) [] := by
+  refine Steps.none ?_
   step_simp hp prog_eq
   refine hR.mk' k (cpu2' := s2.cpu) (ctx2 := s2.ctx) hR.mem ?_ (fun j _ => ⟨rfl, rfl⟩)
   refine (hR.cpu k).restut (p := 81) (q := 82) (d := some "x") hp rfl (upd_frame _ _ _) rfl
@@ -997,8 +997,8 @@ theorem w_81 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_82 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 82) :
-    Seen s2 k (step prog s k v) [] := by
-  refine Seen.none ?_
+    Steps s2 k (step prog s k v) [] := by
+  refine Steps.none ?_
   step_simp hp prog_eq
   simp only [↓reduceIte]
   refine hR.mk' k (cpu2' := s2.cpu) (ctx2 := s2.ctx) hR.mem ?_ (fun j _ => ⟨rfl, rfl⟩)
@@ -1010,8 +1010,8 @@ theorem w_82 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_88 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 88) :
-    Seen s2 k (step prog s k v) [] := by
-  refine Seen.none ?_
+    Steps s2 k (step prog s k v) [] := by
+  refine Steps.none ?_
   step_simp hp prog_eq
   split <;> rename_i hc
   · have hx : (s.cpu k).l "x" ≠ (s.cpu k).l "l" := by simpa using hc
@@ -1030,8 +1030,8 @@ theorem w_88 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_160 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 160) :
-    Seen s2 k (step prog s k v) [] := by
-  refine Seen.none ?_
+    Steps s2 k (step prog s k v) [] := by
+  refine Steps.none ?_
   step_simp hp prog_eq
   split <;> rename_i hc
   · have hx : (s.cpu k).l "x" ≠ (s.cpu k).l "l" := by simpa using hc
@@ -1050,9 +1050,9 @@ theorem w_160 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_213 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 213) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
-  refine Seen.none ?_
+  refine Steps.none ?_
   step_simp hp prog_eq
   refine hR.mk' k (cpu2' := s2.cpu) (ctx2 := s2.ctx) hR.mem ?_ (fun j _ => ⟨rfl, rfl⟩)
   refine (hR.cpu k).restut (p := 213) (q := 214) (d := some "x") hp rfl (upd_frame _ _ _) rfl
@@ -1063,19 +1063,19 @@ theorem w_213 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_94 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 94) :
-    Seen s2 k (step prog s k v) [] :=
+    Steps s2 k (step prog s k v) [] :=
   ((h.cpu k).dead (Or.inl hp)).elim
 
 theorem w_182 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 182) :
-    Seen s2 k (step prog s k v) [] :=
+    Steps s2 k (step prog s k v) [] :=
   ((h.cpu k).dead (Or.inr hp)).elim
 
 theorem w_178 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 178) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (mI k)).pc = 14 := by rw [hC.mpc]; pm hp
@@ -1086,7 +1086,7 @@ theorem w_178 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
   split
   ·
     obtain ⟨e1, e2, e3, e4⟩ := t2_bail hp2 hL.dead.2.2 (by rw [hml]; exact f_l2Pos)
-    refine Seen.steps (mI k) (Or.inr rfl) [2, 0, 0, 0, 0, 0, 0] 7 hp2 rfl
+    refine Steps.steps (mI k) (Or.inr rfl) [2, 0, 0, 0, 0, 0, 0] 7 hp2 rfl
         (by decide +kernel) (hR.stepsM k [2, 0, 0, 0, 0, 0, 0]
         (by rw [e1]; exact hR.mem) ?_)
     exact hC.stepM (p := 178) (q := 179) (d := none) (zs := ["op", "p", "t", "m"]) (nw := []) hp rfl
@@ -1095,7 +1095,7 @@ theorem w_178 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
       (fun _ hx => nomatch hx)
       (fun _ => by rw [e4 "b" (by decide)]; exact hC.mb (by rw [hp]; decide))
       (fun hh => by simp [hopOldP] at hh)
-  · refine Seen.none (hR.mk' k (cpu2' := s2.cpu) (ctx2 := s2.ctx) hR.mem ?_ (fun j _ => ⟨rfl, rfl⟩))
+  · refine Steps.none (hR.mk' k (cpu2' := s2.cpu) (ctx2 := s2.ctx) hR.mem ?_ (fun j _ => ⟨rfl, rfl⟩))
     refine hC.restut (p := 178) (q := 183) (d := none) hp rfl (fun _ _ => rfl) rfl (by decide) ?_
       (fun hh => by simp [hopOldP] at hh)
     simp [phiM, phiM0, hopOldP, hp]
@@ -1103,7 +1103,7 @@ theorem w_178 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem w_184 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 184) :
-    Seen s2 k (step prog s k v) [] := by
+    Steps s2 k (step prog s k v) [] := by
   kf hp
   have hC := hR.cpu k
   have hp2 : (s2.cpu (mI k)).pc = 14 := by rw [hC.mpc]; pm hp
@@ -1125,7 +1125,7 @@ theorem w_184 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
   split
   · obtain ⟨e1, e2, e3, e4, e5, e6⟩ := t2_toMove hp2 ((s.cpu k).l "p") ((s.cpu k).l "o")
       (by simpa [NPRIO, Concurrency.Lend.NPRIO] using f_pB) ho hon
-    refine Seen.steps (mI k) (Or.inr rfl) [2, 0, 0, ((s.cpu k).l "p"), ((s.cpu k).l "o"), 0, 0] 7 hp2 rfl
+    refine Steps.steps (mI k) (Or.inr rfl) [2, 0, 0, ((s.cpu k).l "p"), ((s.cpu k).l "o"), 0, 0] 7 hp2 rfl
         (by decide +kernel) (hR.stepsM k [2, 0, 0, ((s.cpu k).l "p"), ((s.cpu k).l "o"), 0, 0]
         (by rw [e1]; exact hR.mem) ?_)
     refine hC.stepM (p := 184) (q := 185) (d := none) (zs := ["op", "p", "t", "m"])
@@ -1140,7 +1140,7 @@ theorem w_184 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     · simpa [ρm] using e5
   ·
     obtain ⟨e1, e2, e3, e4⟩ := t2_bail hp2 hL.dead.2.2 (by rw [hml]; exact f_l2Pos)
-    refine Seen.steps (mI k) (Or.inr rfl) [2, 0, 0, 0, 0, 0, 0] 7 hp2 rfl
+    refine Steps.steps (mI k) (Or.inr rfl) [2, 0, 0, 0, 0, 0, 0] 7 hp2 rfl
         (by decide +kernel) (hR.stepsM k [2, 0, 0, 0, 0, 0, 0]
         (by rw [e1]; exact hR.mem) ?_)
     exact hC.stepM (p := 184) (q := 186) (d := none) (zs := ["op", "p", "t", "m"]) (nw := []) hp rfl
@@ -1154,7 +1154,7 @@ theorem w_184 (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
 theorem hand_trace (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat)
-    (hx : hPcs.contains (s.cpu k).pc = true) : Seen s2 k (step prog s k v) [] := by
+    (hx : hPcs.contains (s.cpu k).pc = true) : Steps s2 k (step prog s k v) [] := by
   simp only [hPcs, List.contains_cons, List.contains_nil, Bool.or_false, Bool.or_eq_true,
     beq_iff_eq] at hx
   rcases hx with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp |
@@ -1224,13 +1224,13 @@ wake's head store, and none otherwise. -/
 theorem view_trace (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
     (hr : Reach Concurrency.Turnstile2.prog (init (n + n)) s2) (hR : Rel s s2)
     (hK : ∀ c, OnK s.g (s.cpu c)) (k : Fin n) (v : Nat) :
-    Seen s2 k (step prog s k v)
+    Steps s2 k (step prog s k v)
       (if (s.cpu k).pc = 272 then
         [((s.cpu k).l "l", (s.cpu k).l "q", (s.cpu k).l "t")] else []) := by
   by_cases hN' : 351 ≤ (s.cpu k).pc
   · rw [step_none (by rw [List.getElem?_eq_none_iff, prog_length]; omega),
       ite_eq_right (by omega)]
-    exact Seen.none hR
+    exact Steps.none hR
   have hN : (s.cpu k).pc < 351 := by omega
   have hC := hR.cpu k
   cases hh : hPcs.contains (s.cpu k).pc with
@@ -1261,7 +1261,7 @@ theorem view_trace (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
             simp only [List.mem_singleton] at hx; rw [hx]; exact Or.inl rfl,
           hR', by simp [pops2, hp2, el, eq, et]⟩⟩
       · rw [ite_eq_right h272]
-        exact Seen.one (aI k) (Or.inl rfl) v rfl
+        exact Steps.one (aI k) (Or.inl rfl) v rfl
           (fun e => h272 (f63.1 (by rw [← hC.apc]; exact e))) hR'
     | false =>
       have hne : (s.cpu k).pc ≠ 272 := fun e => by rw [e] at ha; exact absurd ha (by decide)
@@ -1276,12 +1276,12 @@ theorem view_trace (h : Inv s) (hT : Concurrency.Turnstile2.Inv s2)
         have hmpc : (s2.cpu (mI k)).pc = phiM0 (s.cpu k).pc := by
           rw [hC.mpc,
             phiM_eq (fun e => by rw [hopOldB_true.2 e] at hno; exact absurd hno (by simp))]
-        exact Seen.one (mI k) (Or.inr rfl) v rfl (by rw [hmpc]; exact f63)
+        exact Steps.one (mI k) (Or.inr rfl) v rfl (by rw [hmpc]; exact f63)
           (hR.matchM hi hpl ho)
       | false =>
         obtain ⟨ins, hi, ho⟩ := allPcs_get tblS hN (by rw [ha, hm, hh]; rfl)
         rw [← progL.2] at hi
-        exact Seen.none (hR.stut hi ho)
+        exact Steps.none (hR.stut hi ho)
 
 /-- A trace of the listing from a state seen as a reachable `s2` has
 a trace of turnstile2.lean's program from `s2` beside it. -/

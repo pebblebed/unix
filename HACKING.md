@@ -1856,16 +1856,19 @@ it, pull, start again. (7) An excuse in a checked statement (a
 window, "a releaser is clearing") survives every mutant that
 widens it; mutate it by narrowing, and say which widenings are not
 evidence. (8) Two layers of one listing may not import together:
-lendlock_move.lean (through turnstile2_fifo.lean) and
-lendlock_whole.lean (through turnstile2_tso.lean) each bring a
+until 2026-11-16 lendlock_move.lean (through turnstile2_fifo.lean)
+and lendlock_whole.lean (through turnstile2_tso.lean) each brought a
 `Concurrency.Turnstile2.lts_keep`, and the compile of a module that
 imports both stops at its import line ("environment already
-contains"). Try the imports in a three-line file before planning a
-proof on both; lendlock_lends.lean proves again the two clauses it
-wanted of the other side. (9) A macro's name is a keyword from its
-declaration on: a hypothesis of that name later in the file no
-longer parses, and a script that renames a macro renames the binder
-with it. Give macros a prefix no binder has (`hq_`).
+contains"), at the first such name only: there were four
+(`lts_keep`, `step_g_frame`, `Seen`, `tblW`; PLAN.md, G8m, renamed
+the fifo side's). concurrency/lendlock_all.lean imports every layer
+and is in the build, so the next clash stops there. Try the imports
+in a three-line file before planning a proof on two sides. (9) A
+macro's name is a keyword from its declaration on: a hypothesis of
+that name later in the file no longer parses, and a script that
+renames a macro renames the binder with it. Give macros a prefix no
+binder has (`hq_`).
 
 A family's layer carried to such a listing by its text (concurrency/
 lendlock_warr.lean and the four modules beside it; PLAN.md, G8h).
@@ -1883,13 +1886,14 @@ first; what the listing has and the family has not shows there (a
 return inside the move, 192, that the walk's own test excludes; two
 jumps no run reaches inside a class's range, 167 and 58, which go
 into the class so that the table passes them). Four traps. (1) Two
-modules of the tree cannot be imported together: turnstile2_fifo.lean
-and turnstile2_tso.lean each declare `Concurrency.Turnstile2.lts_keep`
-("environment already contains"), so nothing imports lendlock_move,
-_fifo, _place, _wake or _trace beside lendlock_tso, _level, _none,
-_busy or _whole; a layer wanted from the other side is proved again
-(lendlock_epoch.lean's `WMoveUp`) until a grain that owns one of the
-two files renames its lemma. (2) A macro is a name of the whole
+modules of the tree could not be imported together: turnstile2_fifo.
+lean and turnstile2_tso.lean each declared `Concurrency.Turnstile2.
+lts_keep` ("environment already contains"), so nothing imported
+lendlock_move, _fifo, _place, _wake or _trace beside lendlock_tso,
+_level, _none, _busy or _whole, and a layer wanted from the other
+side was proved again (lendlock_epoch.lean's `WMoveUp`). Mended
+2026-11-16 (G8m: the fifo side's names renamed; lendlock_all.lean
+keeps it so). (2) A macro is a name of the whole
 build, not of a namespace: a module that imports a family's step
 module has its tactics (`x_on`, `lent_c`), and a two-letter macro
 (`ek`) was another module's with an argument; the symptom is a parse

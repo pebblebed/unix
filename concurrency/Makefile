@@ -82,7 +82,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
          lendlock_cover.lean lendlock_count.lean lendlock_none.lean lendlock_busy.lean \
          lendlock_whole.lean lendlock_lends.lean lend_walk2_count.lean \
          lendlock_epoch.lean lendlock_hopn.lean lendlock_warr.lean lendlock_warr_step.lean \
-         lendlock_exact.lean \
+         lendlock_exact.lean lendlock_all.lean \
          $(ROOT)/model/Clause.lean \
          lend.lean turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers.lean turnstile_gen.lean \
          turnstile2.lean turnstile2_inv.lean turnstile2_lem.lean turnstile2_fr.lean \
@@ -103,7 +103,8 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
 	  concurrency.lendlock_wake concurrency.lendlock_move concurrency.lendlock_trace \
 	  concurrency.lendlock_order concurrency.lendlock_tso \
 	  concurrency.lendlock_level concurrency.lendlock_whole \
-	  concurrency.lendlock_lends concurrency.lendlock_exact
+	  concurrency.lendlock_lends concurrency.lendlock_exact \
+	  concurrency.lendlock_all
 
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@

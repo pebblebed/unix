@@ -60,10 +60,10 @@ where `Direct` holds of every level. `tpri[o]` is only lowered while
 `o` sleeps (212): `qRd` and `upL`, the walk's read of the level and
 that the level it asks is better. Those two are lendlock_move.lean's
 `qRead` and `up` proved again here, on `OnK`'s neighbour `move_on`
-(lendlock_level.lean): that module cannot be imported beside
-lendlock_whole.lean, since turnstile2_fifo.lean and
-turnstile2_tso.lean each declare a `Concurrency.Turnstile2.
-lts_keep` (PLAN.md, G8g, says what that costs the switch).
+(lendlock_level.lean): that module could not be imported beside
+lendlock_whole.lean when this was written, since turnstile2_fifo.lean
+and turnstile2_tso.lean each declared a `Concurrency.Turnstile2.
+lts_keep` (PLAN.md, G8g; apart since G8m, lendlock_all.lean).
 
 NOT as the family has it (lend_walk2_hop.lean, lend_walk2_epoch.
 lean), and why. The statement was not found false of the listing;
@@ -145,9 +145,9 @@ def Hop (s : Sys n) : Prop :=
 the walk's reads under the hop's chain (where its thread sleeps, its
 count, its level) are the words themselves while its thread is
 enrolled on the hop's lock, and the level it asks is better than the
-level read (lendlock_move.lean's `qRead` and `up`, which cannot be
-imported beside lendlock_tso.lean: both families' roots declare a
-`lts_keep`). -/
+level read (lendlock_move.lean's `qRead` and `up`, which could not
+be imported beside lendlock_tso.lean when this was written: both
+families' roots declared a `lts_keep`). -/
 structure HcOK (g : Store) (c : Cpu) : Prop where
   tScan : (50 ≤ c.pc ∧ c.pc ≤ 61) → c.l "t" = c.id + 1
   mlRd : (c.pc = 177 ∨ c.pc = 178) → g "on" (c.l "o") = c.l "l2" → c.l "ml" = c.l "l2"

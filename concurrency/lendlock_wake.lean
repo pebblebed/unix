@@ -114,7 +114,7 @@ def wOK (p : Nat) (ins : Instr) : Bool :=
   (ins.nextPcs p).all fun q => rg 240 259 q || rg 263 272 q
 
 set_option maxRecDepth 100000 in
-theorem tblW : allPcs progL.1 351 (fun p => !(rg 240 258 p || rg 263 270 p)) wOK = true := by
+theorem tblFl : allPcs progL.1 351 (fun p => !(rg 240 258 p || rg 263 270 p)) wOK = true := by
   decide +kernel
 
 /-- A lock with a thread on a level names a turnstile. -/
@@ -145,7 +145,7 @@ theorem flight_keep (hn : n + n ≤ Concurrency.Turnstile2.NTHREADS) (hr : Reach
   by_cases htab : (240 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 258) ∨
       (263 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 270)
   · -- by the table
-    obtain ⟨ins, hi, ho⟩ := allPcs_get tblW (p := (s.cpu k).pc) (by omega)
+    obtain ⟨ins, hi, ho⟩ := allPcs_get tblFl (p := (s.cpu k).pc) (by omega)
       (by simp [rg] <;> omega)
     rw [← progL.2] at hi
     simp only [wOK, Bool.and_eq_true, bne_iff_ne, ne_eq, List.all_eq_true] at ho

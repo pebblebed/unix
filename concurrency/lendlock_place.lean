@@ -153,7 +153,7 @@ theorem better_step (h : Inv s) {W W' : Nat → List Nat} (hL : ListsOK s W)
       ((s.cpu k).l "q" = q ∧ better s l q = 0 ∧ better (step prog s k v) l q = 0)) ∧
     (linksOf l q s k → better (step prog s k v) l q = better s l q + 1) ∧
     (¬ linksOf l q s k → better (step prog s k v) l q ≤ better s l q) := by
-  have hI : (step prog s k v).g "lts" l = s.g "lts" l := lts_keep hL hC k v hq hm
+  have hI : (step prog s k v).g "lts" l = s.g "lts" l := lts_keep_level hL hC k v hq hm
   have eB : better s l q =
       ((List.range q).map fun j => (W (s.g "lts" l * NPRIO + j)).length).sum := better_eq hL l q
   have eB' : better (step prog s k v) l q =

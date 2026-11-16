@@ -20,7 +20,7 @@ before (`fifoAfter`, `fifo_step`): the block's link (pcs 30 and 32)
 and the move's (117 and 119) append a thread at the tail of level `p`,
 the wake's head store (63) and the move's unlink (106, 108) take
 thread `t` out of level `q`, and no other instruction changes a list.
-That no other one does is a frame (`step_g_frame`) over the
+That no other one does is a frame (`step_word_keep`) over the
 instructions that store no `head` and no `tnext` word, a decision on
 the listing (`writes_ht`); the two that store a `tnext` off the lists
 (26, the blocker's own; 113, the mover's thread's) are the blocker
@@ -87,7 +87,7 @@ def writes : Instr → Option String
   | _ => none
 
 /-- A step whose instruction writes no word named `w` leaves `w`. -/
-theorem step_g_frame (s : Sys n) (k : Fin n) (v : Nat) {w : String}
+theorem step_word_keep (s : Sys n) (k : Fin n) (v : Nat) {w : String}
     (hw : prog[(s.cpu k).pc]?.bind writes ≠ some w) : (step prog s k v).g w = s.g w := by
   cases hpc : prog[(s.cpu k).pc]? with
   | none => simp [step, hpc]
@@ -405,8 +405,8 @@ theorem fifo_chain (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     · exact chain_linkM hL hC k v (Or.inr hp) i
   · obtain ⟨hh, ht⟩ := writes_ht hw
     rw [fifoAfter_same (by simp only [htPcs, List.mem_cons, List.not_mem_nil, or_false] at hw; omega)]
-    exact chain_keep hL i (by rw [step_g_frame s k v hh])
-      (fun a _ => by rw [step_g_frame s k v ht])
+    exact chain_keep hL i (by rw [step_word_keep s k v hh])
+      (fun a _ => by rw [step_word_keep s k v ht])
 
 /-- **What a step does to a level.** The lists of the state after a
 step are `fifoAfter` of those before: an append at the tail by a
@@ -423,7 +423,7 @@ theorem fifo_step (h : Inv s) {W W' : Nat → List Nat} (hL : ListsOK s W)
 /-- The lock's turnstile word is written only by the donation (23),
 when the lock named none, and by the hand-back (74), when its levels
 are empty: a step leaves it while one of its levels holds a thread. -/
-theorem lts_keep {W : Nat → List Nat} (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s.cpu c))
+theorem lts_keep_level {W : Nat → List Nat} (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s.cpu c))
     (k : Fin n) (v : Nat) {l p τ : Nat} (hp : p < NPRIO)
     (hm : τ ∈ W (s.g "lts" l * NPRIO + p)) : (step prog s k v).g "lts" l = s.g "lts" l := by
   by_cases h23 : (s.cpu k).pc = 23
@@ -443,7 +443,7 @@ theorem lts_keep {W : Nat → List Nat} (hL : ListsOK s W) (hC : ∀ c, CpuOK s.
       simp at hm
     · have : ¬ l = (s.cpu k).l "l" := fun e => hl e.symm
       simp [Store.set_def, this]
-  · rw [step_g_frame s k v (writes_lts h23 h74)]
+  · rw [step_word_keep s k v (writes_lts h23 h74)]
 
 /-- A thread on a level of lock `l` makes the lock name a turnstile. -/
 theorem lts_ne_zero {W : Nat → List Nat} (hL : ListsOK s W) {l p τ : Nat} (hp : p < NPRIO)
@@ -521,7 +521,7 @@ theorem queued_step (h : Inv s) (k : Fin n) (v : Nat) {l p τ m : Nat}
   have hnd : (pre ++ τ :: post).Nodup := by rw [← e]; exact hL.nodup _
   obtain ⟨W', hL', -⟩ := (inv_step s k v h).lists
   have hI : (step prog s k v).g "lts" l * NPRIO + p = s.g "lts" l * NPRIO + p := by
-    rw [lts_keep hL hC k v hp hm]
+    rw [lts_keep_level hL hC k v hp hm]
   have hf := fifo_step h hL hC k v hL' (s.g "lts" l * NPRIO + p)
   have qd : ∀ L, W' (s.g "lts" l * NPRIO + p) = L → ∀ pre' post', L = pre' ++ τ :: post' →
       Queued (step prog s k v) l p τ pre'.length := fun L hL'' pre' post' eL =>
@@ -598,7 +598,7 @@ theorem enrol_last (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   obtain ⟨hts, -⟩ := (hC k).tsActive (by omega)
   have hself : (s.cpu k).l "self" = k.val + 1 := by rw [(hC k).self (by omega), h.ids k]
   have hlts : (step prog s k v).g "lts" ((s.cpu k).l "l") = s.g "lts" ((s.cpu k).l "l") :=
-    congrFun (step_g_frame s k v (writes_lts (by omega) (by omega))) _
+    congrFun (step_word_keep s k v (writes_lts (by omega) (by omega))) _
   have hf := fifo_step h hL hC k v hL' (iP (s.cpu k))
   simp only [fifoAfter, hp, and_self, true_and, ↓reduceIte, hself] at hf
   refine ⟨(hC k).pRange (by omega), W', hL', W (iP (s.cpu k)), [], ?_, rfl⟩
@@ -613,7 +613,7 @@ theorem move_last (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   obtain ⟨W', hL', -⟩ := (inv_step s k v h).lists
   obtain ⟨hts, -⟩ := (hC k).tsActive (by omega)
   have hlts : (step prog s k v).g "lts" ((s.cpu k).l "l") = s.g "lts" ((s.cpu k).l "l") :=
-    congrFun (step_g_frame s k v (writes_lts (by omega) (by omega))) _
+    congrFun (step_word_keep s k v (writes_lts (by omega) (by omega))) _
   have hf := fifo_step h hL hC k v hL' (iP (s.cpu k))
   have h1 : ¬ ((s.cpu k).pc = 30 ∨ (s.cpu k).pc = 32) := by omega
   simp only [fifoAfter, hp, h1, and_self, and_false, true_and, ↓reduceIte] at hf

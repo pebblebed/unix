@@ -20,11 +20,12 @@ second agent's `onT`).
 (184: `q` is the thread's `tpri`), and that the move is to a better
 level (185, 189 to 212: `p` is below the thread's level; 191 to 203:
 below the level read). This is lendlock_move.lean's `MoveUp`, clause
-for clause, PROVED AGAIN here because that module cannot be imported
-beside lendlock_whole.lean: concurrency/turnstile2_fifo.lean and
-turnstile2_tso.lean each declare `Concurrency.Turnstile2.lts_keep`,
-so no module imports both families of the listing's layers (found
-2026-11-16, importing them; neither file is this grain's to edit).
+for clause, PROVED AGAIN here because that module could not be
+imported beside lendlock_whole.lean when this was written:
+concurrency/turnstile2_fifo.lean and turnstile2_tso.lean each
+declared `Concurrency.Turnstile2.lts_keep` (found 2026-11-16; the
+names are apart since PLAN.md's G8m, and lendlock_all.lean imports
+both sides).
 The block's store of its level (77) is argued from `asleep_above`
 here, where that module reads the view.
 
