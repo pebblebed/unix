@@ -2672,8 +2672,11 @@ establishes is taken as an axiom by everything that runs after it.
     said a retry is allowed, and fewer than UACCESS_COW_TRIES
     retries were made (fault_in_asked). Trusted, each a few lines of
     hal/user.c (hal/uaccess_wrap_prims.h): uaccess_enter
-    (preempt_disable, then space_switch if ccb.space is not the
-    thread's; a thread with no space keeps the CPU's), because a
+    (preempt_disable; a thread with a group and no space, one that
+    has left its group (proc/INVARIANTS.md), panics "thread N copies
+    user memory after leaving its group"; then space_switch if
+    ccb.space is not the thread's; a kernel thread with no space
+    keeps the CPU's), because a
     thread that blocked or was preempted inside a syscall resumes on
     whatever root its CPU last loaded and the user half a copy
     reaches must be its own, and a fault at the site under

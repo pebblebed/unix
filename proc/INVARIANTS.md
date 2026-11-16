@@ -220,6 +220,14 @@ CLONE_VM, dropped by the last thread out and by exec; the group
 object itself is freed by the wait4 that collects it, or at once when
 its parent is gone.)
 
+A thread off its group names no space. proc_thread_exit (proc.c)
+clears t->space under proc_lock, right after proc_tree_thread_leave,
+for every leaver, last or not: the group's reference is the only
+one the thread had, and the last out may drop it on another CPU at
+once. From then a user copy by the thread (t->proc still set, no
+space) is the named panic of uaccess_enter (arch/x86_64/hal/user.c),
+never a use of a freed space.
+
 Clone is all-or-nothing. If clone fails, no new thread exists and no
 resource's reference count has changed. At the cap on threads
 (thread_cap, threads/INVARIANTS.md, "Threads are capped"), or with

@@ -428,7 +428,11 @@ with interrupts masked, before the frame is restored) and around
 every copy to or from user memory (uaccess_copy_in and
 uaccess_copy_out, preemption off), so a thread is in ring 3, and
 reaches user memory from the kernel, only with its own space loaded,
-on whichever CPU it is on. No other code changes a thread's space. A
+on whichever CPU it is on. One other store: a thread leaving its
+group has its space cleared (proc/proc.c, proc_thread_exit, under
+proc_lock after proc_tree_thread_leave), and a copy by a thread of
+a group with no space panics by name (uaccess_enter). No other code
+changes a thread's space. A
 CPU may keep a user root loaded while it runs kernel threads (every
 root carries the kernel half); vm/space.c's space_evict takes such a
 root back before a destroy.

@@ -11,7 +11,8 @@
  * before its first instruction in ring 3. Idle never returns to ring
  * 3, so the two are stale only while no thread can enter.
  *
- * The space. A thread's space is set once at creation and loaded
+ * The space. A thread's space is set at creation, by exec, and
+ * cleared when it leaves its group (proc.c), and is loaded
  * lazily: user_return_prepare switches if this CPU has another root
  * loaded. A CPU keeps the last user root it loaded while it runs
  * kernel threads (every root carries the kernel half); space_evict
@@ -183,13 +184,18 @@ void user_fault(struct trap_frame *f)
 
 /* The thread's own user half, on this CPU, for the duration: the
  * same lazy install as the return to ring 3, held by preemption off
- * so the CPU does not change under the copy. A thread with no space
+ * so the CPU does not change under the copy. A thread of a group
+ * with no space has left the group (proc.c clears it at the leave):
+ * a copy then is a bug, named. A thread with no space and no group
  * (the boot exercise's kernel thread probing a space it loaded
  * itself) keeps what the CPU has. */
 void uaccess_enter(void)
 {
     preempt_disable();
     struct thread *t = this_ccb()->current;
+    if (t->space == 0 && t->proc != NULL)
+        panic("thread %lu copies user memory after leaving its group",
+              thread_tid(t));
     if (t->space != 0 && this_ccb()->space != t->space)
         space_switch(t->space);
 }

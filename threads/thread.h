@@ -99,7 +99,8 @@ struct thread {
                                             (vm/kstack.h); NULL for idle */
     struct thread *reap_next;            /* the zombie list, then the cache (thread_alloc.c) */
     struct space *space;                 /* the attached address space, set at creation and by exec;
-                                            NULL for a kernel thread. Loaded by the HAL on every return
+                                            NULL for a kernel thread and once the thread has left its
+                                            group (proc_thread_exit). Loaded by the HAL on every return
                                             to ring 3 (threads/INVARIANTS.md, "Attachment is explicit") */
     struct proc *proc;                   /* the thread group (proc/proc.h); NULL for a kernel thread and
                                             for the boot exercise's bare user threads */

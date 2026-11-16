@@ -325,6 +325,7 @@ void proc_thread_exit(uint64_t code)
     adaptive_acquire(&proc_lock);
     bool last = proc_tree_thread_out(p) == 0;
     proc_tree_thread_leave(p, t);
+    t->space = NULL;                                 /* off the group: no reference to its space (v7f) */
     struct proc *parent = NULL;
     struct space *S = NULL;
     struct fdtable *files = NULL;
