@@ -8450,6 +8450,7 @@ and two or three larger is lifted where the work is ready and its
 files are nobody else's. Cut on it, each from something a done grain
 left owed (its paragraph named), none inventing a design:
 (G8b, larger model) lendlock.lean's lists and the rest of its `Inv`:
+G8b taken, 2026-11-16
 G8a's (i) and (ii).
 (g5, larger model) cut before: "(g5, LARGER model; any time, not
 blocking)", a frame's bytes in the copy-on-write model.
