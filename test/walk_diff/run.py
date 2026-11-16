@@ -368,9 +368,9 @@ def main():
     nrand = 400
     verbose = "-v" in argv
     if "--model" in argv:
-        model = argv[argv.index("--model") + 1]
+        model = os.path.abspath(argv[argv.index("--model") + 1])
     if "--src" in argv:
-        src = argv[argv.index("--src") + 1]
+        src = os.path.abspath(argv[argv.index("--src") + 1])
     if "--random" in argv:
         nrand = int(argv[argv.index("--random") + 1])
     exe = build_c(src)
