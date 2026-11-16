@@ -224,9 +224,9 @@ walk standing there that has not lent, a releaser that has not lent
 to the thread it popped) and quiet_lends (so with no chain lock held
 on it and no releaser of it clearing, sleepers mean the record
 lends); and cover_lent (then the thread lent to has an effective
-priority at least as good as the level lent) and cover_whole (so at
-least as good as a sleeper's level, where the level lent covers that
-sleeper's: level_quiet, above, a hypothesis of that theorem). A
+priority at least as good as the level lent) and cover_whole (so,
+with level_quiet above, at least as good as every sleeper's level:
+the cover with no chain lock held, whole). A
 releaser on the release's fast path (the flag read as clear) is not
 clearing: nothing rests on it, since a lock a blocker or a walker
 holds the chain of, or a thread is enrolled on, is flagged. Checked

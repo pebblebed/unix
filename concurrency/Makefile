@@ -13,8 +13,9 @@
 # x86-TSO, which imports lendlock_tso_scan.lean; and G8e's
 # lendlock_level.lean, the levels, which imports it; and G8f's
 # lendlock_whole.lean, the cover with no chain lock held, which imports
-# lendlock_busy.lean and lendlock_count.lean and, through them,
-# lendlock_none.lean and lendlock_cover.lean), the lending record
+# lendlock_level.lean, lendlock_busy.lean and lendlock_count.lean and,
+# through them, lendlock_none.lean and lendlock_cover.lean), the
+# lending record
 # (lend.lean -> lend.c; its lake build
 # line also names the walk's last proof-only modules,
 # lend_walk2_exact.lean, which imports the rest of that family, and
