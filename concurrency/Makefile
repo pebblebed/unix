@@ -23,8 +23,10 @@
 # every layer of the listing in one module; and G8n's
 # lendlock_abs_step.lean, the listing simulated by its test over
 # adaptive.lean's abstract turnstile, which imports lendlock_abs.lean;
-# and G8t's lendlock2.lean, the listing's twin among locks that die
-# and records recycled, a model that emits nothing),
+# and G8t's lendlock2_step.lean, the first invariant of lendlock2.lean,
+# the listing's twin among locks that die and records recycled, a
+# model that emits nothing; it imports lendlock2_data.lean, which
+# lendlock2_regen.py writes from lendlock2_inv.lean),
 # the
 # lending record
 # (lend.lean -> lend.c; its lake build
@@ -91,7 +93,8 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
          lendlock_epoch.lean lendlock_hopn.lean lendlock_warr.lean lendlock_warr_step.lean \
          lendlock_exact.lean lendlock_rank.lean lendlock_bound.lean lendlock_all.lean \
          lendlock_abs.lean lendlock_abs_step.lean $(ROOT)/model/Sim.lean \
-         lendlock2.lean \
+         lendlock2.lean lendlock2_inv.lean lendlock2_data.lean lendlock2_step.lean \
+         lendlock2_regen.py \
          $(ROOT)/model/Clause.lean \
          lend.lean turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers.lean turnstile_gen.lean \
          turnstile2.lean turnstile2_inv.lean turnstile2_lem.lean turnstile2_fr.lean \
@@ -115,7 +118,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
 	  concurrency.lendlock_lends concurrency.lendlock_exact \
 	  concurrency.lendlock_bound concurrency.lendlock_all \
 	  concurrency.lendlock_abs_step \
-	  concurrency.lendlock2
+	  concurrency.lendlock2_step
 
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@
@@ -169,6 +172,7 @@ check: $(GEN) $(AGEN) $(TGEN) $(LGEN) $(XGEN)
 	$(TGEN) | diff -u turnstile.c -
 	@echo "turnstile.c matches turnstile.lean"
 	cd $(ROOT) && python3 concurrency/lendlock_regen.py check
+	cd $(ROOT) && python3 concurrency/lendlock2_regen.py check
 	$(LGEN) | diff -u lend.c -
 	@echo "lend.c matches lend.lean"
 	$(XGEN) | diff -u xcall.c -

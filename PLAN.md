@@ -16688,6 +16688,200 @@ evidence). FREE is not in the simulator: a lock there has no chain
 apart from itself; G8t's model is where it goes.
 (G8t, larger model; cut 2026-11-16 on G8s's findings: the lending
 model with locks that die and records recycled; taken, 2026-11-16)
+G8t, checkpoint 1, 2026-11-16: the model, the simulator, the pc map
+and THE FIRST LAYER PROVED; nothing emitted, lendlock.lean and its
+family untouched, turnstile.c byte for byte as it was. The switch
+stays held: the joining line is not yet a theorem (LEFT, below).
+(1) THE MODEL, concurrency/lendlock2.lean, a twin beside
+lendlock.lean (412 instructions for 351). A lock's chain is its
+class's (`cls[l] + 1`, a word of the lock; the locks of a class
+share a chain). P1, P2 and P3 are program steps in (II)'s order.
+The test takes a reference on a lock's object before it reads the
+class and gives it back after the release (`gets`, `puts`: two
+words the C has not, the kernel's "a thread inside adaptive_acquire
+holds its object"), and nests upward in CLASS, strictly. Two steps
+of the test are the world the listing lacked: `recycle` (a thread
+that holds nothing ends; its record's `tchain` and counts of loans
+go to zero, its base is chosen again, `ep` is KEPT) and `retire`
+(a lock with no reference out is marked dead by one compare-and-
+swap; its class word is then written with any value below HAVOC,
+classes and words that are no chain; then the index is a lock of
+any class, its record and flag cleared, and published). All locks
+begin alive in class 0.
+THREE THINGS ARE NOT AS (II) HAD THEM, each because of the proofs'
+layers and none because (II) fails: the commit before the amended
+listing ("lendlock2: ... as G8s specified it") has the walk exactly
+as (II), and it passes every check below at n = 4 and n = 8. (a) W5
+and the exit at W1 release SQ_LOCK(ch), the local P3 answered, and
+do not compute
+it again by P1 on the lock stood at: with (II), "a CPU releases the
+chain it holds" needs the joining line, and the joining line needs
+the lists, which need chain exclusion. (b) Whether the walk has a
+hop's chain to let go is `ch != 0` (zero at the walk's start), not
+`x != l`: with `x != l`, that the test is exact is again the
+joining line. (c) P3 answers 0 where (II) clamps to NSLEEPQ, and
+the walk returns at once with no lock: a pass under NSLEEPQ's lock
+is a pass under the wrong lock unless the thread read sleeps above
+the walker by class, which is lendlock_cand + lendlock_order; with
+0 the joining line needs no order, and there is no lock above
+every chain to trust. P2 also keeps its answer in a local of the
+model's own, `oc` (the block path's `b = base[self]` writes over
+`b`). FOR G8s: lend_walk's text changes at those three places and
+adaptive_chain_asleep answers 0 for "no chain"; the call texts are
+`b = adaptive_chain(l)`, `ch = adaptive_chain_of(l)` (the block's
+own lock only) and `ch = adaptive_chain_asleep(o, l)`.
+(2) THE SIMULATOR, concurrency/lendlock2_sim.py. Every check of
+lendlock_sim.py that knows no pc, by chain (M, O, H, W, G, F, C, N,
+S, L, T, Q, J, E, U, C=), and four new: D (no CPU reads or writes
+a word of a dead lock, the retirer's own initialisation apart), A
+(THE JOINING LINE at every pass: the lock alive, the chain held its
+class's, the thread enrolled on it, in the enrolment the walker
+read: a serial kept beside the run, new at each exchange of `on`
+and at each recycle), R (a recycle finds its thread at rest and
+nobody counts a loan of it meanwhile), X (a retire finds its lock
+unused). With `inv`, every clause of the first invariant at every
+step, run before it was proved. Runs, each PASS: as (II), `60 n=4`,
+`60 n=4 deep`, `20 n=8`, `20 n=8 deep`, `20 n=4 deep stall=0.02`
+(27 million steps); the amended listing `40 n=4`, `40
+n=4 deep`, `16 n=8`, `16 n=8 deep`, `16 n=4 deep stall=0.02` (19
+million steps, 7178 blocks, 67 hops, 185 passes, 2617 retires,
+2450 recycles), and with `inv` (the first invariant and the joining
+line's, below) `20 n=4`, `20 n=4 deep`, `8 n=8 deep`, `8 deep
+stall=0.02`.
+Hops are rare in random runs and no random run fails any mutant
+but `clsread`, as G8s found. FIVE DIRECTED SCHEDULES, each in the
+simulator's file above its code, each passing every check on the
+listing and failing the check named with its mutant (`selftest`
+runs the ten): `zero` (FAULT 1: a recycle zeroes the count; A, "a
+pass on another enrolment"), `clsread` (FAULT 2: the hop's chain
+read from cls[l2]; D, "cls[2] of a dead lock"), `nobump` (G8s's
+third sketch: P2 without its count, and the lock retired and made
+a lock of another class between two enrolments on one index; A, "a
+pass under chain 2; lock 2 has chain 3"), `noclamp` (the second
+sketch: a contended release names the walker's own chain in the
+record; O, "chain 2 wanted under [2]"), `hopstore` (the first
+sketch: the walk's hop stores its chain in the walker's own record;
+A, "a pass under chain 3; lock 2 has chain 2").
+NOT REFUTED, and I think not refutable: `bumplate` (P2's count
+after its store). A walker that passes has read one enrolment
+across its whole window, the thread asleep throughout and storing
+nothing; any other store to the record is followed by its own
+count before its exchange of `on`, so the readings differ. The
+order of P2.1 and P2.2 matters to G8s's argument as written ("no
+write of ts_chain without a B before it") and not to the claim.
+Kept as (II) has it.
+(3) THE PC MAP, concurrency/lendlock2_renum.py: `check` (the map
+against the two listings; the jumps whose targets are the test's
+new flow are listed as notes), `port SRC DST` (a twin of a module:
+every integer in 10..351 mapped, a range's lower bound to the
+first instruction that replaced an old one and anything else to
+the last, and the family renamed). What moved is in its header.
+(4) THE FIRST LAYER, PROVED under SC, of every reachable state and
+any number of CPUs: concurrency/lendlock2_inv.lean (62 clauses,
+the chain locks, and `Life`, the references counted),
+lendlock2_data.lean (written by lendlock2_regen.py; `make check`
+runs its `check`), lendlock2_step.lean (302 of the 412
+instructions by the table, 110 by name). The chain a CPU holds is
+read off two locals (`oc`, `ch`) and no lock, so lendlock_step's
+four chain lemmas stand unchanged. Theorems: mutual_exclusion,
+release_by_owner, owner_on_stack (the stack descends in class),
+chain_exclusive, two_chains (the second chain ABOVE the CPU's
+own), no_self_wait, flag_under_chain; and new: lock_order (a
+ticket is drawn and waited on only for a chain above every chain
+held, whatever a thread's record said), chain_asked (and it is a
+chain), used_alive (a lock a CPU holds a reference on, or that has
+an owner, is alive), retired_unused (a retirer's lock has no owner
+and no reference out), class_read_alive (the class word is read
+only of a live lock where it is read by the lock's own name: P1,
+P2, P3's read of the walker's lock, the test's two). The retirer's
+garbage is therefore read by nobody but through P3's read of a
+thread's record, which is not of the lock. And the three parts of
+the joining line that read no queue: count_kept (no step of any
+CPU lowers any thread's `ep`, from any state: a recycle writes no
+`ep` word, so a walker's two equal readings have no enrolment of
+the record between them, by the thread first read or a later one;
+the simulator's `zero` is the recycle this theorem forbids),
+count_not_back (the count a walker read has not gone back) and
+own_chain_named (from P2's store to the end of its sleep a
+thread's `tchain` is its lock's class's chain).
+BUILD TIMES (lean -j 2, beside a running make): lendlock_inv 0.4 s,
+lendlock_data 2.2 s, lendlock_step 16.0 s; lendlock2 2.5 s,
+lendlock2_inv 0.5 s, lendlock2_data 7 s, lendlock2_step 45 s.
+TRUSTED OUTSIDE THE MODEL, as it stands: a thread's record is
+never returned to the allocator (the walker reads `ep`, `on`,
+`tchain` of a record that may be another thread's); the C's
+classes are ordered as the model's and a lock's class word is not
+written while the lock is alive; the test's references stand for
+the kernel's (no object is freed while a thread is inside acquire
+or release of a lock in it: the test's `gets`/`puts` discipline,
+which every caller of an adaptive lock in an allocated object must
+keep). NOT trusted any more: NSLEEPQ above every chain (gone).
+LEFT, in the order I would take it. Everything in lendlock's family
+after lendlock_step is still of lendlock.lean only.
+(a) THE KNOT: the joining line with the lists. In this world the
+view's step at turnstile_change_pri needs "the walker holds the
+chain of l2 and l2 is alive" (the joining line), and the joining
+line needs "a thread is popped only under its lock's chain" (the
+lists, lendlock_lists, from the view) and the sleeper's side
+(lendlock_sleep: woke, asleep_above). So lendlock_view_step,
+lendlock_lists, lendlock_flag and lendlock_sleep cannot be ported
+one at a time on Reach: restate each step theorem over the others'
+facts at the state before the step, add the claim's invariant, and
+tie them in one induction. The claim's invariant, as I have it on
+paper (the simulator's A is its conclusion): per thread, `on[t]`
+not none gives t's CPU in its block path with its lock `on[t]`, a
+reference on it, and tchain[t] = cls[on[t]] + 1 (P2's store, the
+class fixed while the reference is out); per walker past W3,
+ep[o] >= e0, and past W4, ep[o] = e0 gives on[o] = l2, or on[o] =
+none with o's CPU not between P2.1 and its exchange (those pcs are
+entered only through P2.1, which counts); past W7 with ep[o] = e0
+and on[o] = l2, sc = cls[l2] + 1; and RECYCLE keeps `ep`, so the
+count never returns to e0. No order of classes is used. Of that
+invariant, `tchK`, `e0le` and `chSc` are in the first layer and
+proved ((4)); the rest (`asleep`, `same`, `scK`, `pass`, `stand`,
+`pop`) is in the simulator by pc (`inv`, `K:`, check_claim) and
+holds on every run above and on the five schedules. With `inv`
+each mutant fails at the clause that names its cause: `zero` at
+`e0le`, `nobump` at `same`, `hopstore` at `tchK`, `noclamp` at
+`scAbove`.
+A FINDING for whoever takes the knot: the view cannot stay as it
+is. lendlock_view relates this listing's chain words at a lock to
+turnstile2.lean's at ITS chain of the lock, `l % NCHAIN + 1`, a
+fixed function of the lock that its test was widened to make
+one-to-one (three locks, four chains). Here two locks share a
+chain and an index changes class. What I would try: the view's
+lock is the pair, turnstile2's lock number `(l - 1) * NCLASS +
+cls[l] + 1` less one, with turnstile2's test widened to NLOCKS *
+NCLASS locks and NCHAIN = NCLASS, so that its chain of the pair is
+`cls[l] + 1` and the chain words are the same words; an index
+retired and made a lock of another class is then another lock of
+that program, quiet since its last sleeper left. That widens
+turnstile2's test again (as G8b and G8k did) and makes `lts` and
+`sobj` cases by hand in the view's step (another index, as the
+chain words are now). Not started; the cost of the widening on
+turnstile2's family is not measured.
+(b) Then, each a port by lendlock2_renum.py and a restatement where
+a chain was a lock: lendlock_quiet, _place, _fifo, _move, _wake,
+_trace; lendlock_cand and _order (the order by class: l2Above
+becomes "cls[l2] > cls[x]", and with it hop_travels: a valid hop
+is not refused by the clamp); lendlock_tso_scan and _tso (`tchain`
+is a new plain word: stored by a thread holding no chain, after a
+locked add and before its ticket's locked add); _level, _cover,
+_count (RECYCLE writes the counts: at rest they are equal and no
+CPU is between a count and its word), _none, _busy, _whole, _lends,
+_epoch, _hopn, _warr, _warr_step, _exact, _rank and _bound (the
+tenure is of a chain, now a class's: every lock of the class waits
+behind it, still at most n tickets a chain; NLOCKS in the bound
+becomes NCLASS), _all, _abs and _abs_step.
+(c) What recycle and retire add to prove: R and X of the simulator
+as theorems (a thread at the recycle's pcs is lent to by no record
+and no CPU counts a loan of it; a retirer's compare-and-swap wins
+only on a lock with no thread enrolled, no record lending and no
+turnstile), and D for the words read through `x`, `ts` and `l2`.
+FOR THE SWITCH (G8s): nothing to import yet. The generator's line
+should name lendlock2's twins of lendlock_all and lendlock_abs_step
+when they exist, and the listing printed is lendlock2.lean's lock,
+block, wake and walk (the test is not printed).
 (g5 is NOT started: its own paragraph says "decide with the owner
 whether it is wanted before memory objects", and it adds to
 model/Lang, which every proof imports.)

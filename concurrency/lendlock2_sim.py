@@ -10,7 +10,17 @@
 # CPU's role is kept beside the run from the instructions it executes.
 # The checks by pc (`inv`, `view`, `order`, `rank` there) are of the
 # family's invariants at lendlock.lean's pcs; each comes here with the
-# module that proves it of this listing, and none is here yet.
+# module that proves it of this listing. Here so far: `inv`, the
+# first invariant (`I:`; concurrency/lendlock2_inv.lean's `CpuOK`,
+# `Chains` and `Life`, read by concurrency/lendlock2_regen.py), every
+# clause under its name there, at every step; and, with `inv` too,
+# the invariant the joining line is to be proved by (`K:`,
+# check_claim below), which is NOT proved yet and is here to be run
+# first. With `inv`, each directed schedule's mutant fails sooner and
+# at the clause that names its cause: `zero` at `e0le` (the count
+# went back), `nobump` at `same` (the thread between P2's count and
+# its exchange with the count as read), `hopstore` at `tchK`,
+# `noclamp` at `scAbove`, `clsread` at `D:`.
 #
 # At every step, as lendlock_sim.py states them:
 #   M   mutual exclusion.
@@ -51,7 +61,7 @@
 #
 # From the repository root:
 #   python3 concurrency/lendlock2_sim.py [runs] [n=4] [steps=N]
-#       [seed=N] [stall=P] [deep] [VARIANT] [sched=NAME]
+#       [seed=N] [stall=P] [deep] [inv] [VARIANT] [sched=NAME]
 # The variants edit the program or a step after the listing is read.
 # Each must fail; `sched=NAME` runs the directed schedule that shows
 # it (and, with no variant, must pass every check):
@@ -118,6 +128,14 @@ for o in OPTS:
     if o.startswith('n='): NFIX = int(o[2:])
     if o.startswith('sched='): SCHED = o[6:]
 DEEP = 'deep' in OPTS
+INVCL = None
+if 'inv' in OPTS:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.dont_write_bytecode = True
+    import lendlock2_regen
+    lendlock2_regen.roles_text()
+    INVCL = lendlock2_regen.load_clauses()
+    assert [d['name'] for d in INVCL] == list(lendlock2_regen.PY)
 
 V = lambda x: ('.var', x)
 R = lambda name, idx: ('Ref.at', name, idx)
@@ -213,7 +231,7 @@ def exec1(s, k, v, stats):
             if ins[2] == V('l'): c['walk'] = 1; c['hops'] = 0; c['hopw'] = None; stats['walks'] += 1
             else: stats['hops'] += 1; c['hopw'] = None
         if ins == ('.assign', 'top', V('l')) and c['clearing']: raise Bad('a take inside a release')
-        if ins == ('.assign', 'ch', ('.lit', 0)): stats['clamped'] += 1
+        if pc == PC_P3 + 6: stats['clamped'] += 1
         if 'hopstore' in OPTS and ins == ('.assign', 'ch', V('sc')):
             g[('ep', me)] = g.get(('ep', me), 0) + 1; g[('tchain', me)] = l.get('sc', 0)
         l[ins[1]] = ev(c, ins[2])
@@ -332,8 +350,51 @@ def epri(g, t):
         if back(g, t, q) != lent(g, t, q): return q
     return b
 
+def check_claim(s, n):
+    """The joining line's invariant, by pc (PLAN.md, "G8t", LEFT (a)):
+    NOT YET PROVED, stated here so that it is run first. Of a thread:
+    while its `on` word names a lock it is in its block path on that
+    lock, past its exchange (`asleep`). Of a walker and the thread
+    `o` it read: while the count is as read, the thread is enrolled
+    on `l2` or on nothing, and then not between P2's count and its
+    exchange (`same`); the chain read, while the thread is so
+    enrolled, is `l2`'s (`scK`); past a pass, the thread is enrolled on
+    `l2` and the chain held is `l2`'s (`pass`), and so of the lock the
+    walk then stands at, with a thread asleep on it (`stand`). Of a
+    release: the thread it pops is enrolled on its lock (`pop`). Three
+    more of its clauses read no queue and are the first invariant's,
+    proved: `tchK`, `e0le`, `chSc` (`I:`)."""
+    g = s['g']; cpus = s['cpu']
+    G = lambda w, i: g.get((w, i), 0)
+    for k, c in enumerate(cpus):
+        pc, L, me = c['pc'], c['l'], k + 1
+        lv = lambda x: L.get(x, 0)
+        on = G('on', me)
+        if on and not (48 <= pc <= 241 and on == lv('l')): return f'asleep: cpu {k} pc {pc}'
+        o = lv('o'); ep, ono = G('ep', o), G('on', o)
+        if 169 <= pc <= 195 and ep == lv('e0'):
+            opc = cpus[o - 1]['pc'] if 1 <= o <= n else 0
+            if not (ono == lv('l2') or (ono == 0 and not 28 <= opc <= 47)):
+                return f'same: cpu {k} pc {pc}, thread {o} on {ono} at {opc}'
+        if 177 <= pc <= 195 and ep == lv('e0') and ono == lv('l2') and lv('sc') != G('cls', lv('l2')) + 1:
+            return f'scK: cpu {k} pc {pc}'
+        if 200 <= pc <= 203 or 206 <= pc <= 230:
+            if ono != lv('l2') or lv('ch') != G('cls', lv('l2')) + 1 or not alive(g, lv('l2')):
+                return f'pass: cpu {k} pc {pc}'
+        if (pc == 231 or 92 <= pc <= 99 or 104 <= pc <= 170) and lv('ch') != 0:
+            x = lv('x')
+            if lv('ch') != G('cls', x) + 1 or not alive(g, x) or not any(G('on', t) == x for t in range(1, n + 1)):
+                return f'stand: cpu {k} pc {pc}'
+        if pc == 305 and G('on', lv('t')) != lv('l'): return f'pop: cpu {k} pops {lv("t")}'
+    return None
+
 def check(s, n, stats):
     g = s['g']; cpus = s['cpu']
+    if INVCL is not None:
+        bad = lendlock2_regen.check_inv(s, n, INVCL)
+        if bad: raise Bad('I: ' + bad)
+        bad = check_claim(s, n)
+        if bad: raise Bad('K: ' + bad)
     held = set()
     for c in cpus: held.update(c['held'])
     busy = set(b for b in range(1, NLOCKS + 1) if chain(g, b) in held)
