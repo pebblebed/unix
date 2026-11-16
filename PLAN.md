@@ -6717,7 +6717,7 @@ by NETDEV_GETMAC; a frame is lost only by the driver's NET_RXQ_MAX
 if the daemon needs it; poll's POLLOUT from the driver's counts, not
 a query of the queue.
 (n1j2, smaller model; cut 2026-11-16 as what n1j owes; taken, 2026-11-16)
-n1j2 done, 2026-11-16 (the commit: below; its gate on the tree it
+n1j2 done, 2026-11-16 (the commit d5fe14a; its gate on the tree it
 was done on: make with no warning and every "matches" line,
 dispatch.c's among them; the boot test PASS three times of three,
 each on its first run; the differential test PASS, 27 lines agree).
@@ -6775,7 +6775,10 @@ answered); "t: net writev of 1514 bytes in two iovecs: 1514, frames
 +1; of 1515: -1 Message too large, frames +0"; "t: net writev with a
 bad pointer after a good iovec: -1 Bad address; a kernel one: -1 Bad
 address; frames +0, replies 0" (the frames counted by the device's
-count). No test differed on a first run.
+count). No test differed on a first run. After the rebase onto
+n1k's and c26's landings: lake build of the dispatcher's three
+modules and dispatch_gen, make NOCHECK=1, the boot and differential
+tests PASS.
 gVisor (user/go/netstack, net0.go with MaxSyscallHeaderBytes removed,
 fdbased's defaults): "t: net0 ping: reply from 10.0.2.2, type 0, 16
 bytes", "t: net0 tcp: connected to 10.0.2.2 port 7777", "t: net0
