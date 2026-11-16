@@ -11555,6 +11555,7 @@ meanwhile (e4's epoll, X12b's storm case), the boot and the
 differential tests not run again on those.
 The commits: dcb1760 (the heading), 97bb2a8 (step 1), 2797774 (step
 2), 1e0a9cb (the switch, steps 3 and 4).
+(c26c, smaller model; cut 2026-11-16 as what c26b left; taken, 2026-11-16)
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
