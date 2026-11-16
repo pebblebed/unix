@@ -36,7 +36,9 @@ on: a site's call whose callee has no row; a call of a callee with a
 row at a pc that is no site (a copy `sites` does not cover); a site
 no run reached.
 
-Usage: python3 -I test/copy_len/run.py [--model EXE] [--calls N] [--seed S] [-v]
+Usage: python3 -I test/copy_len/run.py [--model EXE] [--calls N] [--cap M] [--seed S] [-v]
+       (at least N system calls, then on until every site is reached
+       or M calls were made)
        [--mutate OLD NEW]   (OLD replaced by NEW in every call text:
                              to see the check fail on a drift)
 Exit 0 and one line when every arrival agrees.
@@ -86,6 +88,10 @@ CALLEES = {
     "sys_poll": (0, "POLLFD_LEN * $1", "files/calls.c, trusted: the scan's pollfds, nfds of "
                  "them (files/pollscan.lean, copy_in_within)"),
     "sys_ppoll": (0, "POLLFD_LEN * $1", "files/calls.c, trusted: as sys_poll"),
+    "sock_ctl_in": (0, "$1", "files/sockcall.c, trusted: vfs_copy_in_chunk(p, k), then the "
+                    "chunk into the call's control buffer"),
+    "sock_ctl_out": (0, "$1", "files/sockcall.c, trusted: the control buffer into the chunk, "
+                     "then vfs_copy_out_chunk(p, k)"),
     "sys_futex": (0, "4", "proc/sys.c, trusted: the word, to scheduler/sleepq.c's wait"),
     "sys_set_tid_address": (0, "($0 != 0) * 4", "proc/sys.c, trusted: kept, and its word "
                             "written at exit by copy_out_word when not NULL"),
@@ -200,12 +206,15 @@ def main():
     argv = sys.argv[1:]
     model = None
     ncalls = 100000
+    cap = 3000000
     seed = 1
     verbose = "-v" in argv
     if "--model" in argv:
         model = os.path.abspath(argv[argv.index("--model") + 1])
     if "--calls" in argv:
         ncalls = int(argv[argv.index("--calls") + 1])
+    if "--cap" in argv:
+        cap = int(argv[argv.index("--cap") + 1])
     if "--seed" in argv:
         seed = int(argv[argv.index("--seed") + 1])
     mutate = None
@@ -217,7 +226,7 @@ def main():
     env["LEAN_PATH"] = os.path.join(ROOT, ".lake", "build", "lib", "lean")
     env["PATH"] = os.path.expanduser("~/.elan/bin") + ":" + env.get("PATH", "")
     cmd = [model] if model else ["lean", "--run", os.path.join(HERE, "Model.lean")]
-    mo = subprocess.run(cmd, input=f"seed {seed}\ncalls {ncalls}\n", capture_output=True,
+    mo = subprocess.run(cmd, input=f"seed {seed}\ncalls {ncalls}\ncap {cap}\n", capture_output=True,
                         text=True, env=env, cwd=ROOT)
     if mo.returncode != 0:
         sys.exit("copy_len: the model's run failed:\n" + (mo.stderr + mo.stdout)[-2000:])

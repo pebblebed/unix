@@ -1,6 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import syscall.dispatch_copy
 import Std.Data.HashMap
+import Std.Data.HashSet
 
 /-!
 # test/copy_len/Model.lean
@@ -22,7 +23,9 @@ sites, their ranges and the call texts are the proof's own terms.
 The texts at each pc are computed from `Syscall.Dispatch.test` as
 model/Lang.lean's `compileAt` places them (the walk of `callAt`).
 
-Input (stdin): `seed N`, `calls N`. Output: `site PC DIR` for each
+Input (stdin): `seed N`, `calls N`, `cap N`: at least N system
+calls, and then on until every site has been reached or `cap` calls
+were made. Output: `site PC DIR` for each
 site, `call PC TEXT` for every call of the program, then a `hit PC
 BASE LEN x=v ...` line at each arrival at a site, `steps N` and
 `syscalls N`.
@@ -90,7 +93,7 @@ def next (s : UInt64) : UInt64 :=
 
 def userTop : Nat := 0x0000800000000000
 
-def run (seed : UInt64) (ncalls : Nat) : IO Unit := do
+def run (seed : UInt64) (ncalls cap : Nat) : IO Unit := do
   let prog := Syscall.Dispatch.prog
   let arr := prog.toArray
   let cs := calls Syscall.Dispatch.test 0
@@ -123,11 +126,13 @@ def run (seed : UInt64) (ncalls : Nat) : IO Unit := do
   let mut pc := 0
   let mut n := 0
   let mut k := 0
-  while k < ncalls do
+  let mut unseen : Std.HashSet Nat := sites.foldl (fun a σ => a.insert σ.pc) {}
+  while k < ncalls || (!unseen.isEmpty && k < cap) do
     let some ins := arr[pc]? | throw (IO.userError s!"pc {pc} off the program")
     let l0 := loc
     let c : Cpu := { pc := pc, id := 0, l := fun x => l0.getD x 0 }
     if pc == 1 then k := k + 1
+    if unseen.contains pc then unseen := unseen.erase pc
     for σ in byPc.getD pc [] do
       let vs := (namesAt.getD pc []).map fun x => s!"{x}={c.l x}"
       out := out ++ s!"hit {pc} {σ.base c} {σ.len c} {" ".intercalate vs}\n"
@@ -171,11 +176,13 @@ def main : IO Unit := do
   let stdin ← IO.getStdin
   let mut seed : UInt64 := 0
   let mut ncalls := 1000
+  let mut cap := 0
   repeat
     let l ← stdin.getLine
     if l.isEmpty then break
     match l.trimAscii.toString.splitOn " " with
     | ["seed", s] => seed := s.toNat!.toUInt64
     | ["calls", s] => ncalls := s.toNat!
+    | ["cap", s] => cap := s.toNat!
     | _ => pure ()
-  CopyLen.run seed ncalls
+  CopyLen.run seed ncalls cap
