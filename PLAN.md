@@ -5858,7 +5858,7 @@ in n1a's order as slots free: n1b, n1c and n1e first (a Go program
 starts), n1f (the Go runtime in the gate), n1d (epoll and eventfd,
 larger model), n1g, n1h, n1i (larger model), n1j, n1k.
 (n1k, smaller model; taken, 2026-11-16)
-n1k done, 2026-11-16 (COMMIT; no kernel change: no Lean, no kernel
+n1k done, 2026-11-16 (38ecfcf and the PLAN line after it; no kernel change: no Lean, no kernel
 C, no emitted byte; its gate on the tree it was done on: make with no
 warning and every "matches" line, the boot test and the differential
 test PASS). user/go/netd is this system's network: one Go program
@@ -5904,9 +5904,11 @@ net0, /etc/netd; not the gate's manifest, which is unchanged). The
 guest dials out: its datagrams to 10.0.2.2:4242 leave QEMU's slirp
 from the host's loopback to 127.0.0.1:4242, and the answers come
 back through slirp's mapping; the host reaches the guest only
-through the tunnel. Each check, on this kernel (main at b68a901,
-NOCHECK in a worktree; five runs, each PASS on its first try after
-the checks were final): the guest's clock (its "netd: time" line
+through the tunnel. Each check, on this kernel (b68a901 built
+NOCHECK in a worktree, then the gate's build/kernel.bin: every run
+PASS, two of them on the gate's kernel with the checks as committed;
+the first run of the reference kernel stopped at its missing
+af_packet module, below): the guest's clock (its "netd: time" line
 within a minute of the host's) ok; the gateway answers the outer
 stack's echo ok; the handshake completes (the guest logs "Handshake
 message received" with certName=host, the host with certName=guest)
