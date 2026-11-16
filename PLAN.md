@@ -3055,7 +3055,8 @@ survivors (626, 628, 1044, 1046) only change which choice of `wk`
 leads where. No mutant showed the program or the simulator wrong.
 HACKING.md: merging `--only` passes (the union of `differs`; the
 Gaps block copied by hand; the deeper run skipped where it cannot
-reach). COMMITS: c14b00c (taken), then the one this line names.
+reach). COMMITS: c14b00c (taken), 1c50e30 (the section, readings,
+SUMMARY, HACKING.md, this entry), and this line's.
 (X17, larger model; cut 2026-11-16 on X15's gaps 7, 11, 12; taken,
 2026-11-16)
 X17 DONE, 2026-11-16 (commits below). Proof only: no emitted byte
