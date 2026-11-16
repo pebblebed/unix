@@ -40,6 +40,7 @@ file bin/t_range 755 user/bin/t_range.elf
 file bin/t_hold 755 user/bin/t_hold.elf
 file bin/t_anon 755 user/bin/t_anon.elf
 file bin/t_anonmem 755 user/bin/t_anonmem.elf
+file bin/t_dontneed 755 user/bin/t_dontneed.elf
 # busybox (tools/busybox-build.sh) and its applets as hard links: one
 # copy of the bytes, the shell and the commands a session runs by
 # path (item 14)

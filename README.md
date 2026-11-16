@@ -1039,6 +1039,8 @@ Map of the source tree:
                          and t_anon (m5: anonymous memory takes a
                          frame at its first write; t_anonmem is its
                          measurement on this kernel, not in the gate);
+                         and t_dontneed (m5c: MADV_DONTNEED while
+                         another thread uses the pages);
                          t_grow (c26's, its select lines differing until
                          the switch) and t_evict (v7b's eviction) in the
                          image and not in its list; t_link test/link's;
