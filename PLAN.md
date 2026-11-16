@@ -8465,6 +8465,7 @@ joined to the contract device's invariant; VIRTQ_SECTION_MAX a
 theorem.
 (t1, smaller model) X12c's owed: the callout pass ends, and a due
 callout runs within two passes; X12a's (4), a cancel's wait ends.
+t1 taken, 2026-11-16
 (r1, smaller model) n1g's cost: the generator's block computed
 outside its lock, RANDOM_SECTION_MAX back under the other sections.
 (b1, smaller model) n1h's finding: smp_start waits for each CPU's
