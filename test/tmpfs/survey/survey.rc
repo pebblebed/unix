@@ -1,0 +1,66 @@
+# Copyright 2026 Pebblebed Management Company, LLC.
+# The tmpfs survey's script on the reference kernel (PLAN.md, w2a;
+# doc/tmpfs-survey.md), run by tinit with a tmpfs on /tmp. Each case
+# runs under strace -f into /trace/CASE.st (the initramfs, not the
+# tmpfs surveyed); the traces are printed at the end between
+# "=== FILE" and "=== END" (user/fuse/split.py's form).
+mkdir /trace
+T() {
+    name=$1
+    shift
+    echo "=== RUN $name: $*"
+    strace -f -s 48 -o "/trace/$name.st" "$@"
+    echo "=== EXIT $name $?"
+}
+
+T sh-redir sh -c 'echo hi > /tmp/a; cat /tmp/a; rm /tmp/a'
+T sh-append sh -c 'echo 1 > /tmp/b; echo 2 >> /tmp/b; cat < /tmp/b; echo 3 1<> /tmp/b'
+T sh-noclobber sh -c 'set -C; echo x > /tmp/b'
+T cat-redir sh -c 'cat /etc/motd > /tmp/c'
+T cp cp /etc/motd /tmp/cp1
+T cp-over cp /etc/motd /tmp/cp1
+T cp-p cp -p /etc/motd /tmp/cp2
+T cp-r cp -r /etc /tmp/etc2
+T cp-a cp -a /etc /tmp/etc3
+T mv mv /tmp/cp1 /tmp/mv1
+T mv-over mv /tmp/cp2 /tmp/mv1
+T mv-dir mv /tmp/etc2 /tmp/etc4
+T mv-xdev mv /tmp/mv1 /xdev1
+T rm rm /tmp/c
+T rm-f rm -f /tmp/nothing
+T rm-rf rm -rf /tmp/etc3
+T mkdir mkdir /tmp/m
+T mkdir-p mkdir -p /tmp/p/q/r
+T mkdir-m mkdir -m 700 /tmp/m7
+T rmdir rmdir /tmp/m
+T rmdir-p rmdir -p /tmp/p/q/r
+T touch-new touch /tmp/t
+T touch-old touch /tmp/t
+T touch-c touch -c /tmp/none
+T ln ln /tmp/t /tmp/t2
+T ln-s ln -s t /tmp/ts
+T ln-sf ln -sf t2 /tmp/ts
+T chmod chmod 600 /tmp/t
+T chmod-R chmod -R go-w /tmp/etc4
+T mktemp mktemp
+T mktemp-d mktemp -d
+T mktemp-p mktemp -p /tmp x.XXXXXX
+T tee sh -c 'echo x | tee /tmp/tee1 /tmp/tee2'
+T tee-a sh -c 'echo y | tee -a /tmp/tee1'
+T dd dd if=/dev/zero of=/tmp/dd bs=1k count=4
+T dd-seek dd if=/etc/motd of=/tmp/dd bs=1 seek=8192 conv=notrunc
+T dd-trunc dd if=/etc/motd of=/tmp/dd bs=512 seek=1
+T sed-i sed -i s/x/z/ /tmp/tee1
+T tar-c tar -cf /tmp/e.tar -C / etc
+T tar-x sh -c 'mkdir /tmp/x && tar -xf /tmp/e.tar -C /tmp/x'
+T vi sh -c '(printf "ihello\033"; sleep 1; printf ":wq\n") | vi /tmp/v'
+T vi-old sh -c '(printf "Aworld\033"; sleep 1; printf ":wq\n") | vi /tmp/v'
+T tmpgo tmpgo
+T t_tmp t_tmp
+T ls-l ls -lain /tmp
+
+for f in /trace/*.st; do
+    echo "=== FILE $f"
+    cat "$f"
+    echo "=== END"
+done

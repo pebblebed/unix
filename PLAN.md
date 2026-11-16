@@ -11379,6 +11379,33 @@ the program now waits before printing it. After the rebase onto
 Commits: 06b4f9f (taken), 68dc47d (the landing), and this line's.
 (u1e, larger model; from u1a's cut; taken, 2026-11-16)
 (w2a, smaller model; the owner's word of 2026-11-16 on a tmpfs before FUSE's writes; taken, 2026-11-16)
+w2a DONE, 2026-11-16: doc/tmpfs-survey.md, measured on the reference
+kernel's tmpfs at /tmp under strace (test/tmpfs/survey: busybox's
+file applets, a Go os program, musl's tmpfile and mkstemp, t_tmp's
+facts); no kernel change. Measured: every program uses open with
+O_CREAT (and O_TRUNC, O_EXCL or O_APPEND), write, unlink, mkdir,
+rmdir, rename, link, symlink, chmod, chown and utimensat; vi and dd
+ftruncate; Go's RemoveAll the *at calls on a directory descriptor;
+none maps a file, uses O_TMPFILE, fallocate, renameat2's flags or
+statfs. Found: file mmap is EBADF today, not a copy; exec reads by
+the read op, so a binary in /tmp runs without mmap. Recommended: one
+name lock per tmpfs (rename with no lock order, its cycle check a
+walk up the parent words), a per-node data lock held across a whole
+write (O_APPEND atomic), a name as the filesystem's reference (ext =
+nlink > 0) taken and dropped inside the lock's section, so a node is
+freed exactly when its last name and last reference are gone
+(tmpfs_freed); pages in a two-level sparse index, frames tagged 14,
+ENOSPC at size= and ENOMEM at m5's reserve; getdents by a cookie,
+newest first, as Linux. Grains cut (section 4): w2b (larger) a tmpfs
+at /tmp at boot with files, create, write, unlink and the op
+signatures FUSE reuses, judge user/t_tmpfs.c and the shell line
+"t: tmp hi 0" (busybox gains rm); w2c (smaller) attributes, truncate,
+times, statfs; w2d (larger) directories, after g6 proved; w2e
+(larger) rename; w2f (smaller) links (F4's ENOSYS calls); w2g
+(smaller) mount(2) "tmpfs" with size= and mode=. u1f follows w2c,
+u1g follows w2e. Questions (section 5): file mmap later; size= half
+of memory by default; only /tmp a tmpfs, / stays the initramfs; one
+lock per tmpfs; hard links yes; xattrs and the rarer flags refused.
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,
