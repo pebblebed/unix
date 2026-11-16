@@ -308,13 +308,14 @@ What builds what
                                 too), the proof-only tlb_untouched.lean
                                 and the proof-only kva_tso.lean and
                                 space_tso.lean (named in its lake build
-                                lines), and the proof-only
-                                space_evict.lean and
-                                space_switch_thm.lean (which imports
-                                space_switch.lean, _inv, _mem and
-                                _step: the switch and the eviction as
-                                programs, models that emit nothing;
-                                named likewise), and kva_region.lean (with
+                                lines), the proof-only
+                                space_evict.lean (named likewise),
+                                space_switch.lean (with
+                                space_switch_inv, _mem, _step, _thm
+                                and _masked, which space_switch_gen
+                                imports: the switch, the eviction,
+                                the put and the handler), and
+                                kva_region.lean (with
                                 kva_region_list, kva_region_inv,
                                 kva_region_step and the proof-only
                                 kva_region_tso, kva_region_count and
@@ -323,11 +324,12 @@ What builds what
                                 and slot_arena_tso, which
                                 slot_arena_gen imports),
                                 emits+checks kva.c,
-                                space_vm.c, kva_region.c and
-                                slot_arena.c; kva_table.c,
-                                kva_region_table.c,
-                                slot_arena_table.c, kstack.c
-                                and space.c are trusted
+                                space_vm.c, space_switch.c,
+                                kva_region.c and slot_arena.c;
+                                kva_table.c, kva_region_table.c,
+                                slot_arena_table.c, kstack.c,
+                                space.c and space_switch_prims.h
+                                are trusted
       syscall/Makefile          proves dispatch.lean and the proof-only
                                 dispatch_copy.lean (named in its lake
                                 build line; it imports the user-access
