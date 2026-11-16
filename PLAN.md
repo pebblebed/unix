@@ -28,8 +28,12 @@ walk of a list, and INTR_OFF_MAX's chain theorem with one hypothesis
 left, exit_losses. The lending lock is a model again (G8r). The
 wake list's drain is in batches of DRAIN_BATCH in the kernel, and no
 term of INTR_OFF_MAX grows with the number of threads (X12b, done
-2026-11-16). The whole-list drain's proof family is deleted
-(X12g, done 2026-11-16).
+2026-11-16). The cap on threads is a word fixed at boot from memory,
+at most the compile-time THREADS_MAX, and thread_alloc's theorems
+are of every cap (t2, done 2026-11-16). The whole-list drain's proof family is deleted
+(X12g, done 2026-11-16). The cap on threads is a word fixed at boot
+from memory, at most the compile-time THREADS_MAX, and
+thread_alloc's theorems are of every cap (t2, done 2026-11-16).
 Proofs 1, 2, 3a, 3b, 3c and 4 done; the scheduler loop is emitted
 (scheduler/loop.c: schedule and sched_finish, 2026-10-29) with the
 run queue, the wake list and the sleep-queue serve as call-refined
@@ -8958,7 +8962,229 @@ Touched: boot/start.c's storm and test/boot/run.sh's case. The
 gate: make with no warning and every "matches" line, the boot test
 three times and the differential test PASS on a first run.
 (t2, larger model; the owner's ruling of 2026-11-15 on the thread
-cap, after X12b; taken, 2026-11-16)
+cap, after X12b; taken, 2026-11-16; DONE 2026-11-16: the cap is a
+word the boot fixes from memory, its report below)
+The precondition, checked first (step 1): it holds. After X12a, X12b
+and X12c no bound on a masked section names THREADS_MAX or grows
+with the number of threads, and INTR_OFF_MAX does not. By the
+definitions: `INTR_OFF_MAX n` (arch/x86_64/hal/intr_off_max.lean) is
+a max and sums of ENTRY_ASM_MAX, DISPATCH_MAX, USER_RETURN_MAX,
+SYSCALL_EDGE_MAX, the fault's and the lock-order check's counts,
+STUB_MAX, the cross-call's three, the callout segment's
+(CALLOUT_SECTION_MAX, a section of CALLOUT_BATCH callouts),
+masked_ends.lean's, fpu's, and PASS_MAX n = SCHED_MAX n +
+FPU_SYNC_MAX with SCHED_MAX n = DRAIN_BATCH * (41 + 53 n) + 11 +
+B118 n (whole3_live.lean; B118 is the finish, five rounds of the
+pick over NPRIO levels and the lock waits). By the imports: of the
+90 modules intr_off_max.lean reaches, threads/threads_max.lean is
+imported by one chain only, whole3_cap <- whole3_live <- loop_irq3,
+and whole3_live.lean uses the name in one theorem (the listed
+threads' count, for whole3_pass's PASSES_MAX), in no definition;
+callout_wait, callout_bound, xcall2_masked, masked_ends and stub_max
+do not reach it at all. By reading the trusted C's masked sections
+(every intr_disable outside the emitted files: thread_self,
+thread_may_block, the three blocks' and yields' calls of schedule,
+make_runnable_here, space_switch, the signal pass's re-mask,
+lockorder.c, xcall.c, callout glue): none loops over threads. Where
+the cap still is, none of it masked: PASSES_MAX (a count of passes a
+woken thread waits, unmasked between them); the sleep queues'
+sections (a requeue's scan of a list of at most THREADS_MAX waiters,
+under a core lock with interrupts on since X12a, so a term CORE_MAX
+would have and not INTR_OFF_MAX; scheduler/INVARIANTS.md says the
+trips are not stated); CALLOUTS_MAX (a list no masked section walks
+since X12c); `exit_losses`, the chain theorem's one hypothesis,
+which is not in the cap either way. Two stale sentences said
+otherwise and are mended: the root INVARIANTS.md's "Interrupt
+latency" ("the named constants, the number of CPUs and THREADS_MAX")
+and Guarantees.lean's line for the definition.
+
+The survey (step 2): every place the cap appeared, what it was, what
+it is now.
+  The compare. threads/thread_alloc.lean, `take` and `allocCap`:
+    `nl < .sym "THREADS_MAX" THREADS_MAX`, twice (pcs 35 and 40),
+    printed `nl < THREADS_MAX`, a macro. Now `nl < thread_cap`, a
+    word; in the model the program's parameter (below).
+  The proofs of the compare. thread_alloc_cap.lean stated `≤
+    THREADS_MAX` and read the number nowhere (an atom to omega); but
+    the program was a closed term with the numeral in it, so the
+    theorems were of the cap 1024 and "the same text" for another.
+    thread_alloc_inv, _step and _tso are of the same closed program
+    (two `decide`s walked it: prog_eq and the TSO footprint's check).
+    Now of `prog cap` for every cap.
+  threads/life2.lean (the lifetime family, with thread exit in it):
+    built from `allocCap`, its listing holds `.sym "THREADS_MAX"
+    1024` at pcs 88 and 93 (life2_at.lean), and its twelve records
+    never reach the cap. Left as it is, by the limit on this grain:
+    `take` and `allocCap` keep their names and their text (the
+    statements at the compile-time maximum), so life2's program,
+    its pcs and the text of thread exit are unchanged, and no file
+    of that family is edited (X12d is in it).
+  The record pool. There is none sized by the cap: records and
+    turnstiles are the slab's, units are made on demand and kept
+    (THREAD_CACHE_BOOT = 32 at boot). What bounds the units is the
+    count, so they follow the cap with no change. The region
+    allocator's record pool (KVA_EXTENTS) has not moved with the cap
+    since v6b.
+  The arenas (v6a, v6b). vm/kstack.h KSTACK_SLOTS = THREADS_MAX +
+    KSTACK_BOOT and files/fd.h FDT_SLOTS = THREADS_MAX + 1: macros,
+    sizing each arena's stretch, its count and its two static
+    arrays. vm/slot_arena.lean was already of every instance, the
+    count included (`Arena`), so no theorem moves. Now the count and
+    the stretch are sized at boot (kstack_slots, fdtable_slots, from
+    thread_cap); the arrays stay static, sized by the maximum.
+  Per-thread arrays. None in the C (sq_tail is per queue, the CCBs
+    per CPU).
+  The proofs' stand-ins, each compared with THREADS_MAX by one
+    `decide`: whole3_cap `twelve_capped` (12), wakebatch_cap
+    `nthreads_capped` (NTHREADS = 64), sleepq_cap `nth_capped` (NTH
+    = 4), callout_cap's NCO; and the old family's (whole2_cap,
+    wakelist_cap), which X12g is deleting and are not touched. Each
+    reads the numeral only to say the instance fits under it; each
+    fails, naming the instance, for a maximum below the instance
+    and holds for any above. Their theorems (`wake_list_capped`,
+    `drain_chain_capped`, `queue_capped`, `armed_capped`) are in the
+    symbol and unchanged: THREADS_MAX is now the compile-time
+    maximum, and they are true of the kernel because the boot's cap
+    is at most it.
+  Bounds in the symbol: whole3_pass.lean's PASSES_MAX and
+    LIST_PASSES, threads_max.lean's CALLOUTS_MAX. Unchanged, in the
+    maximum; a boot with a smaller cap is within them.
+  Numerals fixing 1,024: threads_max.lean's definition, thread.h's
+    `#define`, life2's two instructions, ABI.md and the INVARIANTS'
+    prose. No `decide +kernel` figure depends on it since X12b
+    (`intr_off_max_4` and its parts do not reach it).
+  The simulators. thread_alloc_sim.py already chose the cap for a
+    run (1, 2, 3 or 1024) by the symbol's name: now by the name
+    `thread_cap`. life2_sim.py, whole2_sim.py, whole3_sim.py: as
+    they were (life2's text is unchanged; the others hold the
+    numeral as the list's bound).
+  The tests. user/t_thread.c meets the limit and asks only for
+    EAGAIN, at whatever number (the differential test, as before).
+    The boot test read no cap; -DTHREADS_MAX, which thread.h offered
+    a test build, is gone, a boot argument in its place.
+
+What changed (step 3).
+  The model. `prog cap`, the cap a parameter printed as the word
+    `thread_cap`: a word the boot stores once before the first
+    thread_alloc and nothing writes after is to the program what a
+    slot arena's count is (vm/slot_arena.lean's `Arena`), and that
+    it is so is trusted, by reading (an axiom line of
+    arch/x86_64/INVARIANTS.md). No instruction was added: the two
+    compares change their operand, every pc stands, and the emitted
+    C differs in those two lines and a comment. Reading the word by
+    a load instruction would have renumbered thread_alloc's 119 pcs
+    and, to keep the family one text, life2's; it buys a theorem
+    about a store the kernel makes once on one CPU before the model
+    starts.
+  The proofs. thread_alloc_inv, _step, _tso and _cap are of every
+    `cap` (a variable; the statements gained it and nothing else).
+    prog_eq is by unfolding, as slot_arena.lean's, since `decide`
+    does not take a free variable. The sequential runs (`exec1`,
+    `touched`) and the TSO footprint's check are of `prog 0` and
+    carried to every cap by `prog_set` (the program is one text but
+    for the two compares) and `prog_crit`; the two compares' own
+    check is by `rfl`. thread_alloc_cap.lean: `live_capped`,
+    `threads_capped`, `capped_none`, `drop_real` and the two TSO
+    forms in `cap`; new, `threads_capped_max` and its TSO form, at
+    most THREADS_MAX for a cap that is. No sorry, no axiom.
+  The rule (threads/thread.h; thread_alloc_unit.c, thread_cap_init,
+    trusted). With F the frames boot_mem_release freed:
+      thread_cap = min(THREADS_MAX, THREADS_KERNEL +
+                       F / (THREADS_MEM_SHARE * THREAD_UNIT_FRAMES))
+    and "threads=N" on the command line lowers it to N, to no less
+    than THREADS_KERNEL. THREAD_UNIT_FRAMES = KSTACK_PAGES + 2 (a
+    static assertion), THREADS_MEM_SHARE = 5 (a full cap's units pin
+    at most a fifth of F: what 1024 was of 128 MB), THREADS_KERNEL =
+    128 (the margin, and the least cap). start.c calls it once after
+    boot_mem_release, before fdtable_init, kstack_init,
+    thread_cache_init and smp_start, and prints the line; a second
+    call panics.
+  The arenas. kstack_init and fdtable_init size the count and the
+    stretch from thread_cap (kstack_slots = thread_cap + KSTACK_BOOT,
+    fdtable_slots = thread_cap + 1) and panic on a cap of 0 or past
+    THREADS_MAX; next[] and in[] stay static at KSTACK_SLOTS_MAX + 1
+    and FDT_SLOTS_MAX + 1 words.
+
+What is proved for every cap, and what for caps up to a maximum.
+  Every cap, no maximum: the count is the live threads and at most
+    the cap; a thread_alloc at the cap answers THREAD_NONE and does
+    nothing else; a drop is from a count of at least one; the
+    cache's theorems (a record in one hand, the count is the list,
+    a refill only by a caller that may block, a section within
+    TCACHE_MAX); all under SC and, the drained state, x86-TSO.
+  Caps up to THREADS_MAX = 1024, and the boot refuses a larger one
+    (thread_cap_init clamps; the arenas' inits panic): every bound
+    that names THREADS_MAX (a wake list's, a drainer's chain's and a
+    sleep queue's length, PASSES_MAX, CALLOUTS_MAX and the timer
+    thread's pass), and the arenas' arrays. Said in
+    threads/INVARIANTS.md ("Threads are capped"), vm/INVARIANTS.md
+    ("The runs out at once") and arch/x86_64/INVARIANTS.md
+    ("Constants", THREADS_MAX). Raising the maximum is one numeral
+    in threads_max.lean and thread.h: it moves PASSES_MAX's and
+    CALLOUTS_MAX's values and 32 bytes a place of static arrays, and
+    no masked bound.
+  At the numeral only: life2's composition, whose records never
+    reach the cap.
+
+The judges (step 4).
+  The boot test's plain boot: `threads: cap 1024, from 29518 frames
+    free (30 a place and 128 for the kernel's own, at most 1024)`:
+    on 128 MB the rule gives 1111 and the maximum holds it, so the
+    test machine's cap is what it was. The differential test's
+    t_thread meets it and the reference kernel's own limit, EAGAIN
+    on both (25 lines agree).
+  A new case, init=/bin/t_cap threads=160 (user/t_cap.c; CAP_ONLY=1
+    runs it alone): three rounds of threads made by clone until one
+    is refused, the limit held a second, the threads let go. Each
+    refusal EAGAIN with 160 threads alive, the kernel's 20 among
+    them; after each round 20 alive again (every thread reaped);
+    and every round leaves the same count, 28280 frames free with
+    640 stack frames, 160 start frames and 160 floating-point
+    frames held: the units of a full cap, kept, and nothing else.
+  By hand, not in the gate: -m 64M gives cap 576 by the rule
+    proper, reached and given back the same way; threads=7 gives
+    128 (the floor), the storm's boot within it (92 units at most);
+    threads=5000 leaves 1024.
+
+What is left.
+  (1) The margin is in the number, not places held back, by the
+    coordinating session's word of 2026-11-16 on one fact: the
+    kernel creates the threads it needs before the first user
+    thread. Three creations come after init starts, all exercise or
+    test code: the spawner's and the FUSE test's senders, by
+    thread_create_try, which take a refusal; and the storm's pinner
+    and waker, by thread_create, on a "storm" boot only.
+    threads/INVARIANTS.md, "Threads are capped", has the sentence
+    for whoever adds a fourth (the socket layer, FUSE's operations
+    and a tmpfs are being built): ask by thread_create_try and take
+    a refusal, or hold the margin back from clone, a second operand
+    of the take's compare, one more instruction in
+    thread_alloc.lean, its 119 pcs renumbered and life2's with them.
+  (2) The three constants' values (THREADS_MEM_SHARE,
+    THREADS_KERNEL, and THREADS_MAX as the maximum) are proposed.
+    On the test machine the maximum binds; a machine with more
+    memory gets no more than 1024 until the maximum is raised.
+  (3) The arenas' arrays are static at the maximum. Sizing them at
+    boot wants an allocation of more than a frame before the arenas
+    exist (the boot allocator, before boot_mem_release, from an
+    estimate of F).
+  (4) That thread_cap is written once is by reading, not a theorem.
+  (5) life2.lean's listing still says THREADS_MAX where the C says
+    thread_cap; it changes when that family is next renumbered.
+The gate. Step A whole on a first run (make with no warning and 75
+"matches" lines, the boot test, the differential test), then make
+and the boot test again on each of three trees rebased onto a main
+that moved (conflicts in user/Makefile, README.md's map and
+Guarantees.lean's index, each another session's line kept and this
+grain's word added). Steps B and C, re-made by hand on c26b's
+descriptor-table arena, which landed between: make, the boot test
+with the new case and the differential test PASS on the tree that
+held both, a first run, and make again on the rebased tree pushed.
+The allocator's simulator, by hand: 40 runs of 20000 steps, the cap
+1, 2, 3 or 1024 a run, every event seen.
+The commits: e785f93 (step A: the word, the compare, the rule, the
+proofs for every cap), 4f41685 (step B: the arenas sized from it),
+1445486 (step C: the judge).
 (X12g, smaller model; cut 2026-11-16 as what X12b left; taken,
 2026-11-16)
 The tidy-up of the whole-list drain's family. The list first,
