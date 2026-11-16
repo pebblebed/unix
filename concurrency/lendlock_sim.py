@@ -140,6 +140,32 @@
 # wait for the hop's chain, 168 to 175), `dq78` (`queued` from 77),
 # `e1Rd` (at 177), `upL` (from 184). `hopStale` (a witness whatever its count) is the
 # excuse widened and passes: not evidence.
+# Also with `inv`, by pc, E1 of unwaived threads and its invariant
+# (`X:`; concurrency/lendlock_epoch.lean, lendlock_hopn.lean,
+# lendlock_warr.lean, lendlock_exact.lean): the marks `W` of a run
+# (`mark_waived`: a waive, 134, marks the thread its record lends to;
+# a thread's own enrolment, 38, clears its mark unless a walker stands
+# at 135 with the thread in `i`); the count a walker read (`e0le`,
+# `e1rd`, `passed`, `tS`); the hop's invariant with the narrow witness
+# (`hopn`: a record lending to an enrolled thread has that thread not
+# past the record's level in its scan, or a walker that lent on its
+# way to raise it, the thread's count as that walker read it); and,
+# of the threads not in `W`: `owed`, `stands`, `bs`, `bk`, `warr`
+# (each level in hand warranted) and `E1` itself with its two windows,
+# at every step. A thread in `W` is checked for none of these six.
+# Run before they were proved: `6 n=4 inv`, `12 n=4 deep inv` and
+# `8 deep inv stall=0.02` pass (2026-11-16; 3.9 million steps, 2212
+# blocks, 60 hops, 18 waives). Made to fail with `mut=NAME`, each on
+# `6 n=4 deep inv`: `dq` (the queued level from 77), `pe` (from 121),
+# `wit120` (a fresh lender no witness at 119), `hop125` (E1's hopping
+# window from 125). NOT made to fail there, and why: `hopw119` (a
+# window widened); `passed` (at 178 too: the thread would have to
+# enrol again between the walker's two reads of its count); `owed`,
+# `counted` and `nomark` (a waive that marks nobody): in these runs no
+# enrolled thread is ever marked (`marked` 0, `e1_waived` 0), as in
+# the family's (lend_walk2_sim.py reaches a marked sleeper only by its
+# hand schedule, `waive`), so of a waived thread the runs here check
+# nothing and the clauses that speak of marks are proved, not run.
 # With `view`, at every step: the queue's words and each CPU's
 # tracked locals are those of a state of concurrency/turnstile2.lean's
 # program run beside the listing, two agents to a CPU (`V:`;
@@ -782,6 +808,112 @@ def check_hop(s, n, stats):
         stats['hopwit'] += 1
     return None
 
+def check_warr(s, n):
+    """E1 of unwaived threads and its invariant (concurrency/
+    lendlock_epoch.lean, lendlock_hopn.lean, lendlock_warr.lean,
+    lendlock_exact.lean), by pc: the count's facts (`EpCpu`), the
+    hop's invariant with the narrow witness (`WHop`), the loans that
+    stand, the waive's owed count, each level a thread has in hand
+    warranted (`Xa`), and E1 itself, of the threads not in `W`."""
+    g = s['g']; cpus = s['cpu']; W = s['W']
+    G = lambda nm, i: g.get((nm, i), 0)
+    mut = lambda m: m in LVMUT
+    def read_e0(pc): return 159 <= pc <= 178 or 183 <= pc <= 185 or 189 <= pc <= 212
+    def fresh(c, o): return not read_e0(c['pc']) or c['l'].get('e0', 0) == G('ep', o)
+    def late(c, o):
+        pc, L = c['pc'], c['l']
+        if L.get('o', 0) != o: return False
+        if L.get('l2', 0) != G('on', o): return False
+        if (160 <= pc <= 165 or 167 <= pc <= 176 or 183 <= pc <= 185 or 189 <= pc <= 191 or
+                193 <= pc <= (213 if mut('late213') else 212)): return True
+        return pc in (177, 178) and L.get('ml', 0) == L.get('l2', 0)
+    def wit(c, b, o, lo):
+        pc, L = c['pc'], c['l']
+        if L.get('x', 0) != b or L.get('o', 0) != o or not L.get('p', 0) <= G('tepri', b): return False
+        if (pc == lo or 124 <= pc) and pc <= 159: return True
+        return late(c, o)
+    def direct(c, o, e):
+        pc, L = c['pc'], c['l']; q = L.get('q', 0)
+        if pc in (52, 53, 56, 60) and not q <= e: return False
+        if pc == 54 and not (q <= e and (e != q or L.get('bk', 0) < G('lent', o * NPRIO + q))): return False
+        if pc == 55 and not (q <= e and (e != q or L.get('bk', 0) != L.get('ln', 0))): return False
+        if pc in (57, 62) and not L.get('r', 0) <= e: return False
+        if pc == 59 and not q < e: return False
+        if pc == 61 and not L.get('b', 0) <= e: return False
+        if 63 <= pc <= 77 and not L.get('p', 0) <= e: return False
+        if (77 if mut('dq') else 78) <= pc <= 223 and not G('tpri', o) <= e: return False
+        return True
+    def hopw(t, q):
+        lo = 119 if mut('hopw119') else 124
+        return any(G('inh', b) == t and G('tepri', b) < q and
+                   any(wit(c, b, t, 0) and fresh(c, t) and lo <= c['pc'] for c in cpus)
+                   for b in range(1, NLOCKS + 1))
+    def warranted(t, q):
+        return q == G('base', t) or any(G('inh', b) == t and G('tepri', b) == q for b in range(1, NLOCKS + 1))
+    JA = (117, 118, 123, 146, 147, 152, 323, 324, 329)
+    def cntg(t, q): return any(c['pc'] in JA and c['l'].get('t', 0) == t and c['l'].get('p', 0) == q for c in cpus)
+    def warr(t, q): return warranted(t, q) or cntg(t, q) or hopw(t, q)
+    for k, c in enumerate(cpus):
+        pc, l = c['pc'], c['l']
+        L = lambda x: l.get(x, 0)
+        o = L('o')
+        if read_e0(pc) and not L('e0') <= G('ep', o): return f'e0le: cpu {k} pc {pc}'
+        if (183 <= pc <= 185 or 189 <= pc <= 212 or (mut('passed') and pc == 178)) and L('e0') != G('ep', o):
+            return f'passed: cpu {k} pc {pc}'
+        if pc == 178 and L('ml') == L('l2') and L('e1') != G('ep', o): return f'e1rd: cpu {k}'
+        if 50 <= pc <= (63 if mut('ts63') else 62) and L('t') != k + 1: return f'tS: cpu {k} pc {pc}'
+        if (121 if mut('pe') else 122) <= pc <= 124 and not L('p') < L('e'): return f'pe: cpu {k} pc {pc}'
+        if pc == 135 and 1 <= L('i') <= n and G('on', L('i')) and L('i') not in W and not mut('owed'):
+            return f'owed: cpu {k} owes thread {L("i")}'
+    for b in range(0, NLOCKS + 2):
+        t = G('inh', b)
+        if not (1 <= t <= n) or not G('on', t): continue
+        if direct(cpus[t - 1], t, G('tepri', b)): continue
+        if not any(wit(c, b, t, 120 if mut('wit120') else 119) and fresh(c, t) for c in cpus):
+            return f'hopn: lock {b} lends {G("tepri", b)} to {t}, at pc {cpus[t - 1]["pc"]}, and no walker is on its way'
+    for j in range(1, n + 1):
+        if not G('on', j) or j in W: continue
+        d = cpus[j - 1]
+        for k, c in enumerate(cpus):
+            if not late(c, j): continue
+            if c['l'].get('e0', 0) != G('ep', j): continue
+            if d['pc'] == 39 and not mut('counted'): continue
+            x = c['l'].get('x', 0)
+            if G('inh', x) != j or not G('tepri', x) <= c['l'].get('p', 0):
+                return f'stands: cpu {k} pc {c["pc"]}: its loan to {j} at {x} does not stand'
+            if any(c2['pc'] == 119 and c2['l'].get('x', 0) == x for c2 in cpus):
+                return f'stands: cpu {k} pc {c["pc"]}: a fresh lend at {x}'
+        pc, l = d['pc'], d['l']
+        L = lambda x: l.get(x, 0)
+        if 51 <= pc <= 61 and L('b') != G('base', j): return f'bs: thread {j} pc {pc}'
+        if pc == 54 and not (L('bk') == G('back', j * NPRIO + L('q')) or hopw(j, L('q'))): return f'bk: thread {j}'
+        want = []
+        if pc == 55 and L('bk') != L('ln'): want.append(L('q'))
+        if pc == 56: want.append(L('q'))
+        if pc in (57, 62): want.append(L('r'))
+        if 63 <= pc <= 77: want.append(L('p'))
+        if 78 <= pc <= 223: want.append(G('tpri', j))
+        for q in want:
+            if not warr(j, q): return f'warr: thread {j} pc {pc} level {q}'
+        if 78 <= pc <= 223:
+            tp = G('tpri', j)
+            better = tp < G('base', j) and all(tp < G('tepri', b) for b in range(1, NLOCKS + 1) if G('inh', b) == j)
+            cnt = any(c['pc'] in JA and c['l'].get('t', 0) == j for c in cpus)
+            hop = any((125 if mut('hop125') else 124) <= c['pc'] <= 212 and c['l'].get('o', 0) == j for c in cpus)
+            if not (warranted(j, tp) or cnt or (hop and not better)):
+                return f'E1: thread {j} pc {pc} queued at {tp}'
+    return None
+
+def mark_waived(s, n, k):
+    """lendlock_warr.lean's `waived`: the marks after a step of `k`."""
+    c = s['cpu'][k]; pc = c['pc']; W = s['W']; me = k + 1
+    if pc == 134 and 'nomark' not in LVMUT:
+        t = s['g'].get(('inh', c['l'].get('x', 0)), 0)
+        if t: W.add(t)
+    if pc == 38:
+        if any(d['pc'] == 135 and d['l'].get('i', 0) == me for d in s['cpu']): W.add(me)
+        else: W.discard(me)
+
 def check(s, n, stats):
     g = s['g']; cpus = s['cpu']
     if INVCL is not None:
@@ -799,6 +931,9 @@ def check(s, n, stats):
         if bad: raise Bad('B: ' + bad)
         bad = check_hop(s, n, stats)
         if bad: raise Bad('P: ' + bad)
+        bad = check_warr(s, n)
+        if bad: raise Bad('X: ' + bad)
+        stats['marked'] += sum(1 for t in s['W'] if g.get(('on', t), 0))
     busy = set()
     for c in cpus: busy.update(c['held'])
     rel = set(c['clearing'] for c in cpus if c['clearing'])
@@ -876,7 +1011,7 @@ def check(s, n, stats):
 def run(seed, stats):
     random.seed(seed)
     n = NFIX or random.choice([2, 3, 4, 4])
-    s = {'g': {}, 'transit': {}, 'waived': set(),
+    s = {'g': {}, 'transit': {}, 'waived': set(), 'W': set(),
          'cpu': [{'id': k, 'pc': 0, 'l': {}, 'held': [], 'own': [], 'clearing': 0, 'walk': 0, 'hops': 0,
                   'refused': 0, 'hopw': None, 'asleep': 0, 'stall': 0} for k in range(n)]}
     s2 = VIEW.new_view(n) if VIEW else None
@@ -904,6 +1039,7 @@ def run(seed, stats):
         p0 = c['pc']
         try:
             opre = order_pre(s, n) if ORDER else None
+            if INVCL is not None: mark_waived(s, n, k)
             exec1(s, k, v, stats)
             if ORDER: order_post(opre, s, n, k, stats)
             check(s, n, stats)
@@ -919,7 +1055,7 @@ def run(seed, stats):
 def main():
     stats = {k: 0 for k in ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops', 'refused', 'waives',
                             'quiet', 'covered', 'hopping', 'quiet_all', 'e1', 'e1_waived', 'agent', 'moves',
-                            'opops', 'overtaken', 'omoves', 'hopwit')}
+                            'opops', 'overtaken', 'omoves', 'hopwit', 'marked')}
     ok = True
     for r in range(RUNS):
         if not run(SEED0 + r, stats): ok = False; break
