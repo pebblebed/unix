@@ -6122,8 +6122,8 @@ past smp_start's fixed four-tick wait. Boots to the smp line: 7 of
 its BAR probes taken out. After smp_start nothing waits on it.
 (n1i, larger model; taken, 2026-11-15)
 (n1d, larger model; taken, 2026-11-15)
-n1d done, 2026-11-16, in two landings (step 1: de48ada; step 2's
-commit in the line after this entry).
+n1d done, 2026-11-16, in two landings (step 1, the eventfd:
+de48ada; step 2, epoll: d7ee50f).
 The judges first, each run three times on the reference kernel with
 no line differing: user/t_eventfd.c (49 lines) and user/t_epoll.c
 (151 lines), both stopping here at "syscall: 290 is not implemented"
