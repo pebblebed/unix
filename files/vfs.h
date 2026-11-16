@@ -51,6 +51,7 @@ _Static_assert(sizeof(struct kstat) == 144, "struct stat is 144 bytes on x86_64"
 #define S_IFREG  0100000
 #define S_IFIFO  0010000
 #define S_IFLNK  0120000
+#define S_IFSOCK 0140000
 #define S_ISDIR(m) (((m) & S_IFMT) == S_IFDIR)
 #define S_ISCHR(m) (((m) & S_IFMT) == S_IFCHR)
 #define S_ISREG(m) (((m) & S_IFMT) == S_IFREG)
@@ -147,6 +148,7 @@ void vnode_put(struct vnode *v);            /* one fewer; release at zero */
  * readdir, ESPIPE for lseek, ENOTTY for ioctl. The chunk helpers in vfs.c check
  * each count against n and panic on a violation. */
 struct record_msg;
+struct sock_ops;
 struct file_ops {
     uint64_t (*open)(struct file *f);                 /* after the object is made; may refuse */
     uint64_t (*read)(struct file *f, void *buf, uint64_t n);
@@ -163,6 +165,8 @@ struct file_ops {
     uint64_t (*write_msg)(struct file *f, const struct record_msg *m);
                                                       /* a gathered message staged in frames, when
                                                          msg_max > RECORD_SCRATCH; as write's answer */
+    const struct sock_ops *sock;                      /* a socket's family operations (files/sock.h);
+                                                         NULL: the file is not a socket */
 };
 
 /* A gathered writev's message when it is longer than the thread's
