@@ -11735,6 +11735,193 @@ than before it, and the documents must say so.
 (G8h, larger model; after G8f, beside G8g) lendlock_warr.lean:
 G8h taken, 2026-11-16
 e1_unwaived (lend_walk2_warr, _warr_step, _exact).
+G8h DONE, 2026-11-16 (4ad9136): E1 of unwaived threads, proofs only,
+the listing unchanged and no emitted byte. Five new modules,
+concurrency/lendlock_epoch.lean, lendlock_hopn.lean, lendlock_warr.
+lean, lendlock_warr_step.lean and lendlock_exact.lean, each theorem
+of `Reach prog (init n) s`, or of a run from the initial state, with
+`hn : n + n ≤ 8` (the view's bound), on `vinv_reach`, `finv_reach`,
+`cinv_reach`, `cov_reach`, `cnt_reach`, `ord_reach`, `popped` and
+`asleep_above` (no other hypothesis; G8e's levels, G8f's `Un` and
+`counts_exact` are not read: the counts' equation, `Cnt.cnt` with
+`J`, is, once); SC and, the two headline statements, x86-TSO by
+G8j's `sc_to_tso`; no sorry, no axiom, no warning; 9, 13, 10, 11 and 5
+seconds to build (the gate's `make`). Every clause was run first on
+lendlock_sim.py's `inv` (its new `X:` checks, by pc, with the marks
+kept beside the run):
+`6 n=4 inv`, `12 n=4 deep inv` and `8 deep inv stall=0.02` pass (3.9
+million steps, 2212 blocks, 60 hops, 18 waives), and, after the last
+clauses, `8 n=4 deep inv` and `4 n=4 inv`. Made to fail, as they
+should, by `mut=`: `dq`, `pe`, `wit120`, `hop125`. Not made to fail,
+and why (the simulator's header): `hopw119`, `passed`, `owed`,
+`counted`, `nomark`, `late213`, `ts63`, `nomarks`.
+THE FAMILY'S STATEMENT IS TRUE OF THE LISTING AS IT IS OF THE
+FAMILY'S PROGRAM, and false where it is false there. E1 of every
+enrolled thread is false of both, at the walk's waive (w13's
+finding; the walk's text is the same). E1 of every thread no waive
+has taken a loan from since it enrolled is proved, of every run. The
+listing's spin and its release's fast path do not enter: they write
+no word the invariant reads and stand in no range of it, and the 312
+instructions the table takes include all of both. G8's consequence
+(its (2), `flag_while_lends`) is not needed here: a loan left
+standing by a fast release is one more warrant, and E1 says a level
+is no better than its warrants.
+The theorems, by name (namespace Concurrency.LendLock; a CPU `k`'s
+thread is `k.val + 1`):
+- lendlock_exact.lean. `Queued s w`: on[w+1] ≠ 0 ∧ 78 ≤ pc w ≤ 223.
+  `Warranted g t q`: q = base[t] ∨ ∃ b in 1..NLOCKS, inh[b] = t ∧
+  tepri[b] = q. `counting c t`: pc c in {117, 118, 123, 146, 147,
+  152, 323, 324, 329} ∧ t of c = t (a lender between its count of a
+  loan and its record's words). `hopping c t`: 124 ≤ pc c ≤ 212 ∧
+  o of c = t (a walker that lent to t and has not raised it).
+  `Better g t`: tpri[t] < base[t] and below the level of every
+  record that lends to t. `E1At s w`: Warranted s.g (w+1)
+  tpri[w+1] ∨ some CPU counting for w+1 ∨ (some CPU hopping for w+1
+  ∧ ¬ Better). `Run s W`: a run of the listing to `s` with `W` its
+  marks, `waived s k W` after a step of CPU k: pc k = 134 marks
+  inh[x of k]; pc k = 38 clears k+1, unless some CPU stands at 135
+  with i = k+1, and then marks it; every other mark stays.
+  `e1_run (hn) (h : Run s W) : E1W s W`: every w with Queued s w and
+  w+1 not in W has E1At s w.
+  `e1_unwaived (hn) (h : Run s W) (hW : ∀ t, ¬ W t) : E1 s`: with no
+  thread marked at the run's end, E1At of every queued thread.
+  `ex_run : Ex s W` (the invariant, below), `run_of_reach` (a state
+  reached is the end of a run), `e1_reach`.
+  `e1_run_tso (hn) (h : ReachT prog (initT n) T) : ∃ W, Run T.view W
+  ∧ E1W T.view W` and `e1_unwaived_tso` (∃ W, Run T.view W ∧ ((∀ t,
+  ¬ W t) → E1 T.view)): the drained view of a state reached under
+  x86-TSO is the end of an SC run, whose marks give E1.
+- lendlock_warr.lean, lendlock_warr_step.lean. `Xa F T Lv s`, the
+  family's seventh invariant at this listing's pcs: `pe` (122..124:
+  p < e), `owed` (a CPU at 135 with i = j+1 and j+1 enrolled: j+1 is
+  marked), `stands` (a walker past its read of its thread's lock,
+  160 to 212, live for a thread enrolled and not marked: the record
+  it lent at still lends to that thread, at the walker's level or
+  better, and no other walker stands at 119 at that record) and,
+  of each enrolled thread not marked, `ExOK`: `bs` (51..61: b is its
+  base), `bk` (54: bk is its `back` at q, or a record lends it
+  better than q with a walker from 124 on), `warr` (each level in
+  hand is warranted: `wants`, the level its scan found at 55 with
+  the counts differing and at 56, its result at 57 and 62, the level
+  to queue at, 63..77, the level queued at, 78..223; `Warr`:
+  Warranted, or a lender counting that level for it, or a record
+  that lends it better with a walker from 124 on that is fresh).
+  `Xa.table` (312 of 351 instructions, `xOK`, `tblX`), 39 cases
+  (`x_at_N`), `xa_step`, `xa_init`. The frame lemmas are the
+  family's text with the pcs mapped (a script; HACKING.md).
+- lendlock_hopn.lean. `whop_reach : WHop s`, the family's `HopN`:
+  inh[b] = j+1 → on[j+1] ≠ 0 → `WDir` (thread j+1 has not read past
+  tepri[b] in its scan, 52..62, and at that level reads the count
+  standing; or its result, 63..77, and then tpri[j+1], 78..223, is
+  ≤ tepri[b]) ∨ a walker `WWit` (x = b, o = j+1, p ≤ tepri[b], at
+  119 or 124..159, or past its read of the thread's lock with l2 =
+  on[j+1]: 160..165, 167..176, 183..185, 189..191, 193..212, or at
+  177, 178 with ml = l2) that is `FreshC` (from 159 on, e0 =
+  ep[j+1]). 310 instructions by a table (`hpOK`, `tblH`), 41 by
+  name.
+- lendlock_epoch.lean. `walker_on : WalkerOn s` (177, 178 with ml =
+  l2, and 183..212: on[o] = l2), `wmoveup_reach : WMoveUp s` (184:
+  q = tpri[o]; 185, 189..212: p < tpri[o]; 191..203: p < q),
+  `ep_reach : EpInv s` (per CPU: `e0le`, 159..178, 183..185,
+  189..212: e0 ≤ ep[o]; `e1rd`, 178 with ml = l2: e1 = ep[o];
+  `passed`, 183..185, 189..212: e0 = ep[o]; `tS`, 50..62: t is the
+  CPU's own thread), `walker_ne`.
+WHAT A WAIVED THREAD IS AND IS NOT PROMISED, in a sentence to check
+against the simulator: a thread is waived when it is in the set
+lendlock_sim.py keeps as `s['W']` (`mark_waived`: put in when a
+walker's exchange at 134 clears a record that lent to it; taken out
+at its own exchange at 38, unless a CPU stands at 135 with the
+thread in `i`); while it is in that set E1 promises it nothing, so
+it may sleep at a level better than its base and than every level a
+record lends it, with no lender counting for it and no walker
+hopping for it, until it is popped or raised (the `X:` checks
+`owed`, `stands`, `bs`, `bk`, `warr`, `E1` skip it, and the run
+counts the instants at which a marked sleeper has no warrant as
+`excess`); and it is promised all that is not E1, cover_whole and
+the queue's order among it.
+How far the simulator checks that sentence: the marks' rule is run
+at every step and no thread out of the set fails E1; but no random
+run here puts a sleeper in the set (`marked` and `excess` are 0 in
+every run, also with a walker stalled 300 to 3000 steps after its
+reading of the count: tried on 600000 steps, 9 waives, none of a
+thread asleep, and the option not kept). What a marked sleeper may
+do is shown by the family's hand schedule (`lend_walk2_sim.py
+waive`), not by a run of this listing (LEFT).
+THE COUNT'S WRAP, stated once where the theorem needs it
+(lendlock_exact.lean's header, and concurrency/INVARIANTS.md,
+"Turnstile", beside e1_run): `ep` is a natural number in the listing
+and a 64-bit word in the C, and that it does not wrap is assumed.
+The one step that rests on it is the count's own (39): a walker's
+reading taken before it is not the count after it, from `e0le` (the
+reading is not ahead of the count), which a count that wraps to the
+reading refutes. Nothing else under these modules reads the count
+but as an equality that this keeps meaning "no enrolment since".
+lendlock.lean's header and G8's (f) said INVARIANTS.md stated the
+assumption; it did not until now.
+NOT as the family has them, and why. (1) The pcs (the map is in
+lendlock_hopn.lean's header and HACKING.md): a level is in hand for
+fifteen instructions before it is stored (63 to 77, the queue's
+append); the raise is turnstile_change_pri's twenty-four
+instructions (189 to 212), so `hopping` and the witness run to the
+store at 212, and the witness's range leaves out 192, the move's
+return for a thread at the level already, which the walk's own test
+(184) excludes (`upq`); the sleeper's `on` word is cleared by the
+release that pops it (279), so `Queued` ends at 223 and a release's
+lend to the thread it popped (324, 329) is to a thread enrolled
+nowhere (`popped_on`). (2) The count is the listing's own: its step
+(39), the walker's read (158) and the comparison, one branch on two
+tests (178), are cases here, where the family carries `prog0`'s
+proofs to `prog` through a map and three parameters. The parameters
+are kept (`F`, `T`, `Lv`: the frame lemmas are the family's text),
+and what the caller keeps of them (`XH`, `xh_of`) asks only what
+holds across those instructions too: the hop's condition of threads
+other than the one stepping through its count, liveness only of a
+walker past its read of its thread's lock, and that a walker which
+leaves at the comparison was not fresh. (3) x86-TSO. The family's
+program has no plain store, so its x86-TSO run is its SC run and the
+marks are that run's own. The listing stores the queue's words
+plainly: `sc_to_tso` gives that the drained view is SC-reachable,
+so the theorem is of the marks of an SC run that ends at the view,
+not of marks read off the x86-TSO run. (4) `XCounted` is one pc
+(39). (5) lendlock_move.lean's `MoveUp` is proved again
+(`WMoveUp`), below.
+FOUND ON THE WAY. (a) concurrency/turnstile2_fifo.lean and
+turnstile2_tso.lean each declare `Concurrency.Turnstile2.lts_keep`,
+so no module can import G8i's layers (lendlock_place, _fifo, _move,
+_wake, _trace) beside G8j's and what stands on it (lendlock_tso,
+_level, _none, _busy, _whole): "environment already contains". The
+three clauses wanted of lendlock_move.lean are proved again in
+lendlock_epoch.lean, 200 lines, the block's store of its level from
+`asleep_above` instead of the view. One of the two lemmas wants
+renaming by a grain that owns its file. (b) The simulator's random
+runs mark no sleeper (`marked` 0), so the clauses that speak of
+marks (`owed`, and each "not marked") are proved and not run.
+(c) THE HOP IS PROVED TWICE. G8g landed its own (`Hop`, lendlock_
+lends.lean) while this was proved. `whop_reach` is the same
+invariant with the narrower witness (at 119 or from 124, where
+G8g's stands from 119 to 159: the family's `HopN` and `Hop`), which
+E1 needs and of which G8g's is a weakening (`HopN.wide` in the
+family). The two modules share no name (this grain's are prefixed)
+and neither imports the other; a later grain could have G8g's from
+this one and drop one table.
+LEFT: nothing of the grain as cut. Said here: the bound on CPUs is
+the view's; a hand schedule of the waive's excess on this listing
+(the family has one, `lend_walk2_sim.py waive`) is not written;
+the import clash, (a).
+Outside the grain's file list: nothing. HACKING.md gained a
+paragraph ("A family's layer carried to such a listing by its
+text").
+Gate, on the five modules before G8g's landing came in under them
+(their .olean files deleted first): `make` with no warning and 73
+"matches" lines, test/boot/run.sh PASS, test/diff/run.sh PASS. After
+the rebase over G8g's (both sides' lines kept in the Makefile,
+lakefile.toml, INVARIANTS.md and the simulator): `lake build
+concurrency.lendlock_exact concurrency.lendlock_lends` clean,
+tools/lean-roots.py check clean, and the merged simulator's `2 n=4
+deep inv` passes with G8g's `P:` checks and this grain's `X:`.
+Commits: b648736 (taken), 4ad9136 (the five modules, the simulator's
+checks), 78f98c2 (INVARIANTS.md, HACKING.md, the simulator's counts),
+and this entry's.
 (G8i, larger model; after G8c, beside the walk's) lendlock_fifo.
 G8i taken, 2026-11-16
 lean: G8a's (iv), in the form it gives. turnstile2_fifo.lean's
