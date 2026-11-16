@@ -11626,6 +11626,7 @@ times, statfs; w2d (larger) directories, after g6 proved; w2e
 u1g follows w2e. Questions (section 5): file mmap later; size= half
 of memory by default; only /tmp a tmpfs, / stays the initramfs; one
 lock per tmpfs; hard links yes; xattrs and the rarer flags refused.
+(w2b, larger model; w2a's first grain, the owner's word of 2026-11-16; taken, 2026-11-16)
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,
