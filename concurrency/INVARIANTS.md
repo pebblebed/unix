@@ -132,9 +132,29 @@ release's clear), and quiet_queue (of a lock whose chain no CPU
 holds: the best level is the least a sleeper says and its head's;
 the threads that name the lock are exactly those queued on its
 turnstile, at the levels they say, BLOCKED; the count, tails,
-back links and the turnstile's mark agree). Checked on that
-program's executions only (concurrency/lendlock_sim.py): that the
-two chains ascend, and the walk's statements. The lock's chain, chosen by its class and within the
+back links and the turnstile's mark agree). And the queue's order
+(PLAN.md, "G8i"; concurrency/lendlock_place.lean, lendlock_fifo.lean,
+lendlock_move.lean, lendlock_wake.lean, lendlock_trace.lean; the same
+bound): pop_first (the wake's head store takes the first of the
+lock's waiters, best level first, in order within a level),
+place_step (a step puts a thread before a sleeper only by linking it
+into a better level of the lock; a pop takes a thread of a better
+level if there is one, else the head of the sleeper's), enrol_last
+and move_last (a link is at the back of its level), leaves_by (a
+sleeper leaves its level only taken first by a pop or moved by the
+walk) and move_better (a move is to a better level); so wake_order
+(a sleeper at place p of level q, r threads on better levels, is
+popped within p + r + 1 pops of its lock and one more for each
+arrival at a better level meanwhile), wake_order_level (within
+p + 1 pops of its own level, whatever arrives) and woken_within
+(while it waits, at most p + r + 1 + a + n releases of the lock are
+begun, a the arrivals at better levels, n the CPUs: a release begun
+while it waits reaches its pop, flight_keep). Nothing bounds a: a
+priority queue lets a worse sleeper be overtaken for ever, and
+lending does not change that. And view_run: a run of the listing is
+a run of turnstile2.lean's program with the pops in the same order.
+Checked on that program's executions only
+(concurrency/lendlock_sim.py): that the two chains ascend, and the walk's statements. The lock's chain, chosen by its class and within the
 class by its address, names the sleepq lock that guards its
 turnstile (PLAN.md, "Wait queues"); chain indexes ascend with the
 classes in LOCKORDER's order (adaptive.h, enum adaptive_class), so

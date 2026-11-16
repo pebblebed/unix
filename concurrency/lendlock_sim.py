@@ -76,10 +76,28 @@
 # concurrency/lendlock_view_sim.py has the plan and the relation,
 # concurrency/lendlock_view_step.lean the proof). `40 n=4 view` and
 # `40 n=4 deep view` pass (2026-11-16).
+# With `order`, across every step (`X:`; concurrency/lendlock_fifo.lean
+# and lendlock_wake.lean): the queue's order. A lock's waiters are its
+# levels' lists, best level first. Of a thread at place p of level q of
+# a lock with r threads on better levels: a pop of the lock (272)
+# takes it when p + r = 0, and else takes one from a better level (r
+# less one, the popper's level better than q) or, r being 0, the head
+# of its own (p less one); a link into a better level of the lock (the
+# block's, 73 and 75, or a move's, 208 and 210) makes r one more;
+# nothing else raises r, nothing raises p, and it leaves level q
+# otherwise only by its own move's unlink (197, 199). The pop takes
+# the first waiter. A move is to a strictly better level (of every
+# CPU: at 184 `q` is the thread's `tpri`; at 185 and from 189 to 212
+# `p` is below it; from 191 to 203 `p` is below `q`). And the releases: while a lock has a
+# waiter, a CPU that has cleared the lock's owner word is in flight
+# (236; 237 with the flag read as set; 240 to 259; 260 with a
+# turnstile read; 263 to 272) until its pop, and 274 is not reached.
+# Run before they were proved: `40 n=4 order`, `40 n=4 deep order`
+# and `20 n=4 deep order stall=0.02` pass (2026-11-16).
 # From the repository root:
 #   python3 concurrency/lendlock_sim.py [runs] [n=4] [steps=N]
-#       [seed=N] [stall=P] [deep] [inv] [view] [countmore | noreturn |
-#       nocount | nowaive | fifo]
+#       [seed=N] [stall=P] [deep] [inv] [view] [order] [countmore |
+#       noreturn | nocount | nowaive | fifo]
 # The variants edit the program after it is read; each line is with
 # `60 n=4` (2026-11-15):
 #   countmore  the wake's last instruction (more = 1 while the record
@@ -175,6 +193,8 @@ if 'view' in OPTS:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     sys.dont_write_bytecode = True
     import lendlock_view_sim as VIEW
+
+ORDER = 'order' in OPTS
 
 V = lambda x: ('.var', x)
 def find(pred, what):
@@ -331,6 +351,80 @@ def check_sleep(s, n):
             if pc >= 280 and g.get(('on', t), 0): return f'popped: cpu {k} pc {pc}, on'
     return None
 
+def levels(g, l):
+    """The levels of lock `l`'s turnstile, each a list by tnext from
+    its head (turnstile2_fifo.lean's `level`)."""
+    tq = g.get(('lts', l), 0); out = []
+    for p in range(NPRIO):
+        L = []; t = g.get(('head', tq * NPRIO + p), 0)
+        while t:
+            if t in L: raise Bad(f'X: lock {l} level {p} is not a list')
+            L.append(t); t = g.get(('tnext', t), 0)
+        out.append(L)
+    return out
+
+def places(g):
+    """(lock, thread) -> (level q, place p in it, r on better levels)."""
+    out = {}
+    for l in range(1, NLOCKS + 1):
+        lv = levels(g, l); r = 0
+        for q in range(NPRIO):
+            for p, t in enumerate(lv[q]): out[(l, t)] = (q, p, r)
+            r += len(lv[q])
+    return out
+
+def inflight(c, l):
+    pc, L = c['pc'], c['l']
+    return L.get('l', 0) == l and (pc == 236 or (pc == 237 and L.get('w', 0) != 0) or 240 <= pc <= 259
+                                   or (pc == 260 and L.get('tq', 0) != 0) or 263 <= pc <= 272)
+
+def order_pre(s, n):
+    return (places(s['g']), [(c['pc'], dict(c['l'])) for c in s['cpu']])
+
+def order_post(pre, s, n, k, stats):
+    """The queue's order across the step CPU `k` just took."""
+    pl, cpus0 = pre; pc, L = cpus0[k]; g = s['g']; c = s['cpu'][k]
+    pl2 = places(g)
+    lv = lambda x: L.get(x, 0)
+    if c['pc'] == 274: raise Bad('X: 274 reached')
+    if pc == 272:
+        first = [t for (l, t), (q, p, r) in pl.items() if l == lv('l') and p + r == 0]
+        if first != [lv('t')]: raise Bad(f'X: the pop takes {lv("t")}, the first waiter is {first}')
+        stats['opops'] += 1
+    for j, d in enumerate(s['cpu']):
+        dl = lambda x: d['l'].get(x, 0)
+        tp = g.get(('tpri', dl('o')), 0)
+        if d['pc'] == 184 and dl('q') != tp: return_bad = f'X: cpu {j} at 184: q {dl("q")}, tpri {tp}'; raise Bad(return_bad)
+        if (d['pc'] == 185 or 189 <= d['pc'] <= 212) and not dl('p') < tp:
+            raise Bad(f'X: cpu {j} at {d["pc"]}: a move to level {dl("p")} from {tp}')
+        if 191 <= d['pc'] <= 203 and not dl('p') < dl('q'):
+            raise Bad(f'X: cpu {j} at {d["pc"]}: a move to level {dl("p")} from {dl("q")}')
+    for (l, t), (q, p, r) in pl.items():
+        pop = pc == 272 and lv('l') == l
+        arr = ((pc in (73, 75) and lv('l') == l) or (pc in (208, 210) and lv('l2') == l)) and lv('p') < q
+        mov = pc in (197, 199) and lv('l2') == l and lv('q') == q and lv('o') == t
+        now = pl2.get((l, t))
+        if now is None or now[0] != q:
+            if pop and p + r == 0 and lv('t') == t: continue
+            if mov: stats['omoves'] += 1; continue
+            raise Bad(f'X: thread {t} left level {q} of lock {l} at pc {pc}')
+        q2, p2, r2 = now
+        if pop:
+            if p + r == 0: raise Bad(f'X: the pop of lock {l} left its first waiter {t}')
+            if r > 0 and not (lv('q') < q and r2 + 1 == r and p2 == p): raise Bad(f'X: pop, better level: {t} {(q, p, r)} -> {now}')
+            if r == 0 and not (lv('q') == q and p2 + 1 == p and r2 == 0): raise Bad(f'X: pop, own level: {t} {(q, p, r)} -> {now}')
+        elif arr:
+            if not (r2 == r + 1 and p2 == p): raise Bad(f'X: arrival: {t} {(q, p, r)} -> {now}')
+            stats['overtaken'] += 1
+        else:
+            if not (p2 <= p and r2 <= r): raise Bad(f'X: thread {t} of lock {l} at pc {pc}: {(q, p, r)} -> {now}')
+    for l in range(1, NLOCKS + 1):
+        if not any(x == l for (x, _) in pl): continue
+        c0 = {'pc': pc, 'l': L}
+        if pc == 235 and lv('l') == l and not inflight(c, l): raise Bad(f'X: a release of {l} not in flight')
+        if inflight(c0, l) and not (pc == 272 or inflight(c, l)):
+            raise Bad(f'X: a release of {l} in flight at {pc} leaves without a pop, to {c["pc"]}')
+
 def check(s, n, stats):
     g = s['g']; cpus = s['cpu']
     if INVCL is not None:
@@ -442,7 +536,9 @@ def run(seed, stats):
                 v = 0 if x < 0.45 else (1 if x < 0.8 else 2)
         p0 = c['pc']
         try:
+            opre = order_pre(s, n) if ORDER else None
             exec1(s, k, v, stats)
+            if ORDER: order_post(opre, s, n, k, stats)
             check(s, n, stats)
             if VIEW:
                 try: VIEW.step_view(s, s2, n, k, p0, stats)
@@ -455,7 +551,8 @@ def run(seed, stats):
 
 def main():
     stats = {k: 0 for k in ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops', 'refused', 'waives',
-                            'quiet', 'covered', 'hopping', 'quiet_all', 'e1', 'e1_waived', 'agent', 'moves')}
+                            'quiet', 'covered', 'hopping', 'quiet_all', 'e1', 'e1_waived', 'agent', 'moves',
+                            'opops', 'overtaken', 'omoves')}
     ok = True
     for r in range(RUNS):
         if not run(SEED0 + r, stats): ok = False; break

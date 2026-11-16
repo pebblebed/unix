@@ -1905,7 +1905,10 @@ before relying on it: `~/.elan/bin/lean --version`,
 above. Nothing is built in a fresh container: start one full `make`
 in the background early (about an hour: it proves everything)
 and meanwhile iterate with `lake build <module>`, which builds only
-what the module imports.
+what the module imports. A background command is stopped at its time
+limit, thirty minutes unless it is given more (2026-11-16: a first
+`make` stopped two thirds of the way): give it two hours. What it
+built is kept, so a second `make` goes on from there.
 
 Landing.
 - Develop on `main` and push to `origin/main`: the owner's standing
