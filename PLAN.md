@@ -9134,6 +9134,7 @@ cover_whole and the counts (lend_walk2_cover, _count).
 (G8h, larger model; after G8f, beside G8g) lendlock_warr.lean:
 e1_unwaived (lend_walk2_warr, _warr_step, _exact).
 (G8i, larger model; after G8c, beside the walk's) lendlock_fifo.
+G8i taken, 2026-11-16
 lean: G8a's (iv), in the form it gives. turnstile2_fifo.lean's
 theorems are of traces; the view relates states. What it needs: the
 agents' steps of `view_step` as a list (each case names them:
