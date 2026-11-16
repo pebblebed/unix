@@ -35,9 +35,23 @@
 # The run fails if no exchange or take ever met a link still pending:
 # the window must have been open when something looked.
 #
+#   - no zombie is lost: a thread that has exited and is not yet
+#     recycled is before its exchange (47), on a list, or in the
+#     reaper's hand at thread_free (25).
+# The run fails if no exchange or take ever met a link still pending:
+# the window must have been open when something looked.
+#
+# Three wrong programs, each of which must fail (X12d):
+#   noblocked  the reaper unlinks a zombie without testing the state
+#              it read: it follows a link not yet stored
+#   nolink     the exchange alone, the link never stored
+#   linkfirst  the old order with the exchange for the compare-and-
+#              swap: the head read, the link stored, then the
+#              exchange, so a push or a take between loses threads
+#
 # An exit's push is then two instructions with no loop:
 # EXIT_LOSSES_MAX = 0 by the program's text. From the root:
-#   python3 threads/thread_exit_xchg_sim.py [runs]
+#   python3 threads/thread_exit_xchg_sim.py [runs] [mut]
 import os, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -54,8 +68,20 @@ T.PROG[48] = ('.store', ('Ref.at', 'reap_next', ('.var', 'xt')), ('.var', 'xold'
 for p in range(49, 55):
     T.PROG[p] = GHOST
 
+MUT = sys.argv[2] if len(sys.argv) > 2 else ''
+if MUT == 'noblocked':
+    assert T.PROG[22][0] == '.br' and T.PROG[22][1][1] == ('.var', 'rseen')
+    T.PROG[22] = ('.label', 'mut')
+elif MUT == 'nolink':
+    T.PROG[48] = ('.label', 'mut')
+elif MUT == 'linkfirst':
+    T.PROG[47], T.PROG[48] = OLD[0], OLD[1]
+    T.PROG[49] = ('.xchg', 'xseen', ('Ref.scalar', 'zombies'), ('.var', 'xt'))
+elif MUT:
+    raise SystemExit('unknown mutation ' + MUT)
+
 def linking(c):                     # published, its link not yet stored
-    return c.pc == 48
+    return c.pc == 48 and MUT != 'linkfirst'
 
 def link(s, h):
     for c in s.cpu:
@@ -71,7 +97,8 @@ def chain(s, h):
         out.append(h); h = link(s, h)
     return out
 
-T.prepush = lambda c: c.pc == 47    # before the exchange that publishes the thread
+# before the exchange that publishes the thread
+T.prepush = lambda c: c.pc == 47 or (MUT == 'linkfirst' and c.pc in (48, 49))
 T.chain = chain
 base_check = T.check
 
@@ -89,11 +116,15 @@ def check(s, k):
             T.need(t in allm, 'a thread past its exchange is not listed', s, k)
             T.need(s.w('state', t) != T.BLOCKED, 'a thread storing its link is published BLOCKED', s, k)
             T.need(sum(1 for d in cpus if linking(d) and d.get('xt') == t) == 1, 'two pushers of one thread', s, k)
-        if 49 <= c.pc <= 54:
+        if 49 <= c.pc <= 54 and MUT != 'linkfirst':
             T.need(s.w('reap_next', c.get('xt')) == c.get('xold'), 'the link is not the head exchanged out', s, k)
         if c.pc in (23, 24):
             T.need(not any(linking(d) and d.get('xt') == c.get('rz') for d in cpus),
                    'the reaper reads the link of a thread still storing it', s, k)
+    for t in range(T.NCPU + 1, T.NCPU + T.NWORK + 1):
+        if s.w('dead', t) == 1 and t not in allm:
+            T.need(any((T.prepush(c) and c.get('xt') == t) or (c.pc == 25 and c.get('rz') == t) for c in cpus),
+                   'zombie %d is lost: on no list, in no hand' % t, s, k)
 T.check = check
 
 base_step = T.step
@@ -115,8 +146,12 @@ def main():
         try:
             st, bad = T.one_run(seed, 200000, False)
         except T.Bad as e:
+            if MUT:
+                print('mutation %s refused, seed %d: %s' % (MUT, seed, e)); sys.exit(0)
             print('FAIL seed %d: %s' % (seed, e)); sys.exit(1)
         for x in tot: tot[x] += st[x]
+    if MUT:
+        print('FAIL: mutation %s passed %d runs' % (MUT, runs)); sys.exit(1)
     print('exchange push: %d runs, %s' % (runs, tot))
     print('with a link still pending: %d other pushes, %d takes by the reaper' % (MET['pushes'], MET['takes']))
     if min(tot['exits'], tot['frees'], tot['waits'], MET['pushes'], MET['takes']) == 0:

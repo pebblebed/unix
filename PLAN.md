@@ -9514,6 +9514,77 @@ test differed between a first run and a second. The commits: ccb74ca
 on the owner's word of that day) Step (iii) whole: thread_exit's
 exchange push in thread_life.lean and life2.lean and their families,
 about twenty-five modules; with it chain_bounded's last hypothesis.
+X12d, the survey and the simulators, 2026-11-16 (checkpoint 1: no
+Lean and no C changed yet).
+The push. thread_exit (threads/thread_life.lean pcs 47 to 54, the
+kernel's thread_life.c; threads/life2.lean's copy at 193 to 200):
+read `zombies`, store the link, compare-and-swap the head, and again
+while the head read has changed. The list's one consumer is
+thread_reap (the same two programs, 9 to 35 and 22 to 78): under the
+flag `reap_busy` it takes the whole list by exchange when its own,
+`reaping`, is empty, and unlinks the head of `reaping` while that
+head's state reads BLOCKED, handing it to thread_free, which pushes
+the record on the cache through the same word (thread_alloc.c,
+trusted; life2.lean 43 to 69). Nothing else walks it: wait4 collects
+a process (proc_tree), not a thread, and the trusted reaper
+(thread_alloc_unit.c) only calls thread_reap.
+Who states facts about the list's shape. thread_life_inv.lean's
+`Lists` and nothing else: `cz`, `cp`, `tk` (the two lists and the
+list in hand at the take are chains through `reap_next`), `nd`,
+`md`, `pre` (a pusher's thread is on none), `det`. Both families
+use that one structure: life2_inv.lean gives a CPU of life2.lean's
+program a key (`key2`: its pcs 193 to 200 are 47 to 54) and reads
+`LL` through it, so the invariant is restated once. The exported
+statements that name a chain: `recycle_unlisted` (thread_life_thm,
+thread_wakers_thm, life2_thm, life2_tso_thm, life2_tso). The cache's
+chain through the same word is life2_tok.lean's, under the cache's
+lock, and is of records off the zombie lists.
+The recycling argument of the loop, as it stands: none is needed for
+safety. A stale head only makes the compare-and-swap fail or
+succeed with the head that is there, and the link was stored before
+(`xLink`): an A-B-A on the head is harmless because the link stored
+is the value compared. What recycling breaks is the count: a lost
+try is another exit or a take, and records exit again (INVARIANTS.md
+here, "The exit's push").
+The exchange push. `xold = xchg(zombies, xt); xt->reap_next = xold`
+and nothing else; the consumer is unchanged. It cannot lose. What
+it costs the proof: between the two instructions the thread is on
+the list and its link is not the word, so the chain's relation
+becomes `nxK`: the head a pusher at its link's store holds, else the
+word. The reader waits for no link (the wake list's drain does): it
+reads a link only of a thread it read BLOCKED, and a thread at its
+link's store is RUNNING. Under x86-TSO the link's store is no longer
+drained by a compare-and-swap behind it: it waits in the exiting
+CPU's buffer, and is in memory before the reaper can read it because
+the store that publishes the thread BLOCKED is a later store of the
+same CPU. And thread_exit's first read of `zombies`, which the TSO
+family had to take as a read of any value, is gone: the comparison
+program differs at the two stores of `reaping` alone.
+The six pcs the push no longer needs are six ghost assignments, so
+no instruction behind it moves (X12a's finding): the families name
+pcs. They are no C. Left for a later grain: renumber and drop them.
+On executions. threads/thread_exit_xchg_sim.py (X12a's, of
+thread_life.lean's program) now also checks that no zombie is lost
+and refuses three wrong programs: `noblocked` (the reaper does not
+test the state), `nolink` (no store of the link), `linkfirst` (the
+old order with an exchange for the compare-and-swap: a push or a
+take between loses threads). 6 runs of 200 000 steps: 999 exits, 995
+recycles, a link pending met by 2 pushes and 11 takes; each mutant
+refused in its first run. threads/life2_exit_xchg_sim.py (new): the
+same of life2.lean's program on life2_sim.py's machines with all its
+checks, a pusher held now and then around its two instructions.
+Sequential consistency, 100 runs: 178 exits, 155 recycles, 2 pushes
+and 20 takes with a link pending, the three mutants refused. x86-TSO,
+100 runs: 139 exits, a zombie's link loaded 111 times and never with
+its store pending in another buffer (`link_drained`), 3 exchanges or
+takes made while a link's store waited in a buffer past its window;
+no windowed load unstable, the comparison program's none; the three
+mutants refused, and the wrong machines `nofifo` and `early`.
+The order of the Lean (one heavy job at a time): thread_life.lean,
+_inv, _step, _thm, thread_wakers*, the generator and thread_life.c;
+life2.lean, _at, _inv, _sched, _frame, _cache, _tok*, _step*, _thm,
+_queue; life2_tso_prog, _tso_thm, _tso_stab, _tso; fpu_life,
+fpu_life_tso; masked_ends, intr_off_max; Guarantees.
 (X12f, smaller model; X12a's "what is left" (3); the owner's ruling
 on the kick, "a theorem"; taken, 2026-11-15) scheduler/sleepq_kick.lean, a new module,
 proofs only: a kick goes round at most twice between two clearings
