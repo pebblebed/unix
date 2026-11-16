@@ -36,6 +36,7 @@ file bin/t_gohello 755 user/bin/t_gohello.elf
 file bin/t_gotimers 755 user/bin/t_gotimers.elf
 file bin/t_wait 755 user/bin/t_wait.elf
 file bin/t_range 755 user/bin/t_range.elf
+file bin/t_hold 755 user/bin/t_hold.elf
 # busybox (tools/busybox-build.sh) and its applets as hard links: one
 # copy of the bytes, the shell and the commands a session runs by
 # path (item 14)

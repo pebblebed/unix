@@ -3202,6 +3202,14 @@ Build and boot
   managed frame. Rounds run back to back also hold the zombies the
   reaper has not freed (REAP_TICKS): wait that long before a count
   that is compared.
+- A program that holds every frame must not need one after: a page
+  it shares copy-on-write (a forked child's stack, the parent's after
+  the fork) or a .bss page still on the zero frame takes a frame at
+  its first write, and with none to be had the write kills it, which
+  gives the memory back. user/t_hold.c's holders are vfork and exec,
+  each a process of its own, and touch nothing they map. The boot
+  exercise's lines are quiet under "init="; "reports" beside it keeps
+  them for a case judged by them (2026-11-16, m4).
 - An `if` the model states on an abstract type is decided classically
   (`Classical.propDecidable`); the same `if` written in a client module
   on `Fin n` or `Nat` picks the decidable-equality instance and is not

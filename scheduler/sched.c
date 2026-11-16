@@ -180,16 +180,30 @@ struct thread *thread_create_user_frame(const char *name, struct proc *P, struct
     struct thread *t = thread_alloc();
     if (t == THREAD_NONE)
         panic("thread_create_user: no thread for %s (THREADS_MAX alive, or no unit)", name);
-    return thread_create_user_frame_in(t, name, P, S, f, fpu, u, prio);
+    void *start = thread_user_start_new();
+    if (start == NULL)
+        panic("thread_create_user: no start block for %s", name);
+    return thread_create_user_frame_in(t, start, name, P, S, f, fpu, u, prio);
 }
 
-struct thread *thread_create_user_frame_in(struct thread *t, const char *name, struct proc *P,
-                                           struct space *S, const struct trap_frame *f,
-                                           const void *fpu, const struct user_init *u, uint64_t prio)
+void *thread_user_start_new(void)
 {
-    struct user_start *p = kmalloc(sizeof *p);
-    if (p == NULL)
-        panic("thread_create_user: out of memory");
+    return kmalloc(sizeof(struct user_start));
+}
+
+void thread_user_start_free(void *start)
+{
+    kfree(start);
+}
+
+/* Nothing here allocates: the record and the start block are the
+ * caller's, so a thread is made whenever they were had. */
+struct thread *thread_create_user_frame_in(struct thread *t, void *start, const char *name,
+                                           struct proc *P, struct space *S,
+                                           const struct trap_frame *f, const void *fpu,
+                                           const struct user_init *u, uint64_t prio)
+{
+    struct user_start *p = start;
     p->f = *f;
     if (u != NULL)
         p->u = *u;

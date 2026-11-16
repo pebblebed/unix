@@ -401,11 +401,18 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
 
     /* The new thread's record first: at the cap on threads, or with
      * no unit to be had, EAGAIN and nothing made (threads/thread.h,
-     * THREADS_MAX; Linux answers EAGAIN at its own limit). A record
-     * not used after all goes back, never a thread. */
+     * THREADS_MAX; Linux answers EAGAIN at its own limit). Then its
+     * start block: with no room in the slab, ENOMEM and nothing made
+     * (PLAN.md, m4). A record not used after all goes back, never a
+     * thread, and the block with it. */
     struct thread *c = thread_alloc();
     if (c == THREAD_NONE)
         return ERR(EAGAIN);
+    void *start = thread_user_start_new();
+    if (start == NULL) {
+        thread_free(c);
+        return ERR(ENOMEM);
+    }
 
     struct space *S;
     struct proc *child_proc;
@@ -420,6 +427,7 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
             S = space_fork(p->space);                /* copy-on-write (vm/space.h) */
             adaptive_release(&p->mm_lock);
             if (S == NULL) {
+                thread_user_start_free(start);
                 thread_free(c);
                 return ERR(ENOMEM);
             }
@@ -434,6 +442,7 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
             if (fs != NULL)
                 fscontext_put(fs);
             space_put(S);
+            thread_user_start_free(start);
             thread_free(c);
             return ERR(ENOMEM);
         }
@@ -442,6 +451,7 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
             fdtable_put(files);
             fscontext_put(fs);
             space_put(S);
+            thread_user_start_free(start);
             thread_free(c);
             return ERR(ENOMEM);
         }
@@ -464,11 +474,11 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
     };
     /* Made and listed in one section: the thread is runnable from its
      * creation, on any CPU, and must not reach its exit, which takes
-     * proc_lock, before it is on its group's list (the thread cache,
-     * the slab and the stack's mapping rank below proc:
-     * concurrency/LOCKORDER). */
+     * proc_lock, before it is on its group's list. The making takes
+     * nothing from an allocator: the record and the block were had
+     * above, before any lock. */
     adaptive_acquire(&proc_lock);
-    c = thread_create_user_frame_in(c, thread ? "thread" : "proc", child_proc, S, &f,
+    c = thread_create_user_frame_in(c, start, thread ? "thread" : "proc", child_proc, S, &f,
                                     t->fpu,                  /* the parent's area: fpu_area_copy saves its live registers first */
                                     &u, USER_THREAD_PRIO);
     proc_tree_thread_join(child_proc, c);            /* listed before it can leave, and before clone returns its id */

@@ -79,13 +79,22 @@ struct thread *thread_create_user_frame(const char *name, struct proc *P, struct
                                         const struct trap_frame *f, const void *fpu,
                                         const struct user_init *u, uint64_t prio);
 
-/* The same in a record the caller had from thread_alloc: clone asks
- * for its record first, so that the cap on threads (threads/thread.h,
- * THREADS_MAX) is an error it can still return, EAGAIN, with nothing
- * made; a record not used after all goes back by thread_free. */
-struct thread *thread_create_user_frame_in(struct thread *t, const char *name, struct proc *P,
-                                           struct space *S, const struct trap_frame *f,
-                                           const void *fpu, const struct user_init *u, uint64_t prio);
+/* The same in a record the caller had from thread_alloc and a start
+ * block from thread_user_start_new: clone asks for both first, so that
+ * the cap on threads (threads/thread.h, THREADS_MAX) and a slab with no
+ * room are errors it can still return, EAGAIN and ENOMEM, with nothing
+ * made; a record not used after all goes back by thread_free, a block
+ * by thread_user_start_free. The block becomes the thread's, which
+ * frees it at its first act. */
+struct thread *thread_create_user_frame_in(struct thread *t, void *start, const char *name,
+                                           struct proc *P, struct space *S,
+                                           const struct trap_frame *f, const void *fpu,
+                                           const struct user_init *u, uint64_t prio);
+
+/* A user thread's start block, from the slab: NULL when it has no
+ * room. Thread context. */
+void *thread_user_start_new(void);
+void thread_user_start_free(void *start);
 
 /* A kernel thread of group P (its space S): init's first thread,
  * which execs and enters ring 3 by itself. Any context that may

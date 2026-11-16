@@ -76,20 +76,38 @@ static void demo_lock_round(void)
     adaptive_release(&demo_lock);
 }
 
-/* The frame allocator under contention: every busy thread takes a
- * frame and an object each round, writes them, and gives them back. */
-static volatile uint64_t frame_rounds;
+/* With "init=NAME" the console is the named program's: the exercise
+ * threads still run and preempt it, and do not report, so no
+ * line of theirs lands inside one of its (test/diff/run.sh compares
+ * its lines with Linux's). "reports" beside it keeps the reports on,
+ * for a program judged by the boot test with the exercise's lines
+ * (user/t_hold.c). */
+static bool quiet_reports;
 
-static void frame_round(void)
+/* The frame allocator under contention: every busy thread takes a
+ * frame and an object each round, writes them, and gives them back.
+ * It runs while user programs do, and they can hold every frame
+ * (PLAN.md, m4): a round that finds no frame, or no object, gives back
+ * what it took and is skipped, and the next round tries again; the
+ * first such round is reported, once. frame_rounds counts the whole
+ * rounds. */
+static volatile uint64_t frame_rounds;
+static bool frame_short_said;
+
+static void frame_round(const char *name, uint64_t round)
 {
     struct frame *f = frame_alloc(FRAME_OWNER_TEST);
-    if (f == FRAME_NONE)
-        panic("frame_alloc: out of frames");
+    void *o = f != FRAME_NONE ? kmalloc(200) : NULL;
+    if (o == NULL) {
+        if (f != FRAME_NONE)
+            frame_free(f);
+        if (!__atomic_exchange_n(&frame_short_said, true, __ATOMIC_RELAXED) && !quiet_reports)
+            printk("kthread %s: round %lu found no %s; a short round is skipped, reported this once\n",
+                   name, round, f == FRAME_NONE ? "frame" : "object");
+        return;
+    }
     uint64_t *w = frame_virt(f);
     w[0] = frame_phys(f);
-    void *o = kmalloc(200);
-    if (!o)
-        panic("kmalloc: out of memory");
     memset(o, 0x5a, 200);
     if (w[0] != frame_phys(f) || ((uint8_t *)o)[199] != 0x5a)
         panic("memory: frame or object did not hold its value");
@@ -168,12 +186,6 @@ static void xcall_round(void)
     __atomic_fetch_add(&xcall_rounds, 1, __ATOMIC_RELAXED);
 }
 
-/* With "init=NAME" the console is the named program's: the exercise
- * threads still run and preempt it, and do not report, so no
- * line of theirs lands inside one of its (test/diff/run.sh compares
- * its lines with Linux's). */
-static bool quiet_reports;
-
 /* A kernel thread that never yields: it runs until the tick preempts
  * it, so two of them at one priority alternate by timeslice. */
 static void kthread_busy(void *arg)
@@ -181,7 +193,7 @@ static void kthread_busy(void *arg)
     const char *name = arg;
     for (uint64_t round = 1;; round++) {
         demo_lock_round();
-        frame_round();
+        frame_round(name, round);
         xcall_round();
         for (volatile uint64_t spin = 0; spin < 7000000; spin++)
             ;
@@ -911,7 +923,8 @@ static void init_option(const char *cmdline)
     if (p == NULL || (p != cmdline && p[-1] != ' '))
         return;
     p += sizeof "init=" - 1;
-    quiet_reports = true;
+    const char *r = strstr(cmdline, " reports");
+    quiet_reports = r == NULL || (r[sizeof " reports" - 1] != 0 && r[sizeof " reports" - 1] != ' ');
     unsigned i = 0;
     while (p[i] != 0 && p[i] != ' ' && i < sizeof init_image - 1) {
         init_image[i] = p[i];

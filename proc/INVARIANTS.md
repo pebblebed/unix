@@ -215,9 +215,15 @@ no thread unit to be had, clone answers EAGAIN, as the reference
 kernel does at its own limit: the record is asked for first
 (proc.c, do_clone; trusted), before any resource is shared or
 copied, and a record taken and then not used (a later ENOMEM) goes
-back by thread_free. fork and vfork are clone. The judge is a line
-of the differential test (user/t_thread.c, "clone at the limit"),
-which reaches the real cap.
+back by thread_free. The thread's start block (its first frame and
+floating-point image, scheduler/sched.c) is asked for next, ENOMEM
+with the record given back when the slab has no room, so the making
+under proc_lock allocates nothing and cannot fail (PLAN.md, m4:
+it panicked there until 2026-11-16). fork and vfork are clone. The
+judge is a line of the differential test (user/t_thread.c, "clone
+at the limit"), which reaches the real cap; the start block's, the
+boot test's case "init=/bin/t_hold reports", which asks for new
+processes with every frame held.
 
 A thread group has a leader until it is empty. The leader's identity
 is the group's identity, visible as the PID, for the group's whole

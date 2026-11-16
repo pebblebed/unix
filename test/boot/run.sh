@@ -389,6 +389,31 @@ expect serial "no panic, exception or halt" no_fault
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 
+# Every frame held by user programs while the boot exercise runs
+# (PLAN.md, m4): user/t_hold.c as init, the exercise's reports kept on
+# ("reports"). Its holders take every frame and keep taking what comes
+# back for two seconds; the busy threads' rounds must find nothing at
+# least once and be skipped, new processes asked for meanwhile are
+# made or refused, and after the holders exit the exercise's lines
+# keep coming and a later program runs. Not in test/diff: Linux meets
+# it with its OOM killer.
+echo "case: init=/bin/t_hold reports, every frame held"
+fail=0
+settle_max=40; deadline=50
+boot "init=/bin/t_hold reports" "^t: hold done\|panic:" || fail=1
+settle_max=12; deadline=20
+expect serial "every frame taken" grep -q "^t: hold exhausted: [1-9][0-9]* holders, [0-9]* pages mapped, [0-9]* epolls, out 1, after [0-9]* ms$" "$serial"
+expect serial "an exercise round found nothing and was skipped" grep -q "^kthread [A-F]: round [0-9]* found no \(frame\|object\); a short round is skipped, reported this once$" "$serial"
+expect serial "new processes made or refused at the top" grep -q "^t: hold at the top: [0-9]* new processes made, [0-9]* refused (EAGAIN [0-9]*, ENOMEM [0-9]*, other 0)$" "$serial"
+expect serial "every holder exited" sh -c "grep '^t: hold released: ' '$serial' | awk '{ok = \$4 == \$6 && \$4 > 0} END {exit !ok}'"
+expect serial "the exercise's rounds after" sh -c "sed -n '/^t: hold released: /,\$p' '$serial' | grep -c '^kthread [A-F]: round [0-9]*, tick' | awk '{exit !(\$1 >= 3)}'"
+expect serial "the spawner's rounds after" sh -c "sed -n '/^t: hold released: /,\$p' '$serial' | grep -q '^spawner: round [0-9]*, spawned'"
+expect serial "a later program runs" grep -q "^t: hold later program: ran, exit 7$" "$serial"
+expect serial "done"              grep -q "^t: hold done after [0-9]* ms$" "$serial"
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+
 echo "case: selftest=div0"
 fail=0
 boot "selftest=div0" || fail=1

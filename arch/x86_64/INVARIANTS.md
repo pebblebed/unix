@@ -1932,7 +1932,9 @@ establishes is taken as an axiom by everything that runs after it.
     path since 2026-11-15: at the cap on threads, or with no unit to
     be had, thread_alloc answers THREAD_NONE, in the model and in
     the C; scheduler/sched.c's thread_new and
-    thread_create_user_frame, trusted, panic on that answer, and are
+    thread_create_user_frame, trusted, panic on that answer (and the
+    second on a start block thread_user_start_new did not give), and
+    are
     the creators that run before any user program can: bring-up's
     (the reaper, the timer, serial and keyboard threads), the boot
     exercise's (vmtest, A to F, sleeper, spawner, remote, the two
@@ -1943,8 +1945,12 @@ establishes is taken as an axiom by everything that runs after it.
     which the boot exercise's spawner is the one (PLAN.md, X13);
     proc/proc.c's clone asks thread_alloc
     itself before it makes anything, answers EAGAIN on THREAD_NONE,
-    and hands a record it does not use after all to thread_free,
-    never a thread: the caller holds it, as the cache's proof asks);
+    then asks thread_user_start_new for the start block and answers
+    ENOMEM on NULL, and hands a record (and a block) it does not use
+    after all to thread_free (thread_user_start_free), never a
+    thread: the caller holds it, as the cache's proof asks;
+    thread_create_user_frame_in allocates nothing, so a clone that
+    had both makes its thread: PLAN.md, m4);
     thread_unit_name stores a tid from the counter; thread_cache_init
     pushes THREAD_CACHE_BOOT units, each made once; the cache's lock,
     head and count and the live count are zero at boot; that every
@@ -2701,6 +2707,17 @@ establishes is taken as an axiom by everything that runs after it.
     tries again the next; the first refusal is reported once
     (unless "init=" quiets the reports); its count of spawned
     threads is of those made. By reading; no model has it.
+  boot/start.c's busy threads (kthread_busy) run while user programs
+    do, which can hold every frame (PLAN.md, m4), so frame_round
+    takes a frame and then an object and, when either is not had,
+    gives back what it took and skips the round; the first such
+    round is reported once (unless "init=" quiets the reports and
+    "reports" is not beside it). It panics only on a frame or an
+    object that did not hold its value. By reading; no model has it.
+    No other exercise thread that runs once init exists allocates:
+    the sleeper's and the burst's callouts are static, the remote
+    and the region watch take nothing, and the spawner's threads are
+    thread_create_try's (above).
   boot/user_test.S. A ring-3 program for the boot exercise, position
     independent, naming no kernel symbol, assembled into .rodata and
     copied into a user page by boot/start.c's ring3_selftest; it uses
