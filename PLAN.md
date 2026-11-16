@@ -7781,6 +7781,51 @@ replace nor unmap_shared_run is an emitted program: owed with the
 copy-on-write steps (PLAN.md, item 9). The first write's
 cross-call (m5b) is unchanged.
 (j2, larger model; cut 2026-11-16 on t_dontneed's misses in three sessions' gates; taken, 2026-11-16)
+j2, the finding, 2026-11-16: t_dontneed's misses are a slow judge,
+not a stuck kernel. No deadlock and no lost wake; nothing mended in
+the kernel, and the judge's mend is m5b's (rounds bounded by the
+clock), not repeated here.
+Rates, main at 2cc9937, the judge of 2000 rounds, four CPUs, QEMU's
+start to "t: done". Idle, 40 boots each allowed ten settles: 40
+finish, faults 0, in 7.5 to 13.4 s (median 9.8) where the harness
+allows 12: one over, three within a second. Three boots at once
+beside four busy loops, 39 boots each allowed 130 s: none finish,
+each cut at two lines; a build that prints the round shows them
+advancing, 100 rounds in 15 to 41 s. m5c's own tree (3decb24), idle,
+12 boots: 8.4 to 12.0 s, so nothing that landed after it (e4, c26b,
+t2; X12b before it) made it slower, and nothing was bisected.
+The cost. A scratch kernel counted each xcall2 by the size of its
+set and its time. One idle run is 136 371 cross-calls, the first
+writes 89% of the loop's time and the madvise's four a round the
+rest. 86% of the calls go to all four CPUs though the program has
+two threads: a CPU leaves a space's set only when it loads another
+user space or is evicted (space_switch runs on the way to user
+mode), so with one process every CPU a thread once ran on is a
+target for good, idle or in a kernel thread. A call to itself alone
+costs a few hundredths of one to four CPUs; a set of two a third of
+a set of four. Loaded, a call with one other target waits for the
+host to run that vCPU (three orders of magnitude over idle), and a
+set of four three times that. The wait is as proved: xcall_issue
+polls with pause, interrupts on between polls; adaptive_acquire's
+spinner pauses unmasked while the owner runs, so a thread waiting
+in space_fault answers its IPI. No waiter is masked. Under an
+emulator a pause keeps the host thread, so the initiator and the
+spinner each hold a core the target's vCPU is queued for; that term
+is the emulator's.
+A time-bounded judge, tried (a span of 3 s, at most 2000 rounds):
+idle 4.0 to 5.1 s and 600 to 1090 rounds; on the kernel before
+3decb24, 121 to 424 faults a run in six; loaded as above, 42 of 42
+finish with faults 0, median 9.5 s, 5 over the settle, the rounds
+done 6 to 256. So a loaded boot may judge little: the count goes to
+the console on a line the harness does not compare.
+Left, for whoever holds space_switch (the LIMIT's, v7c2's ground):
+the flush's handler on a CPU whose thread is not of the space could
+leave the set, as XCALL_SPACE_LEAVE's does, in place of the
+invalidation, so a lazy CPU is a target once and not for good. It
+needs the space in the flush's request, tlb.lean's cpuset argument
+for a leave inside a flush, and v7b's masked window read again.
+xcall's program is not to change: a yield in its wait would serve
+an emulator only.
 (m5b, larger model; cut by m5, the owner's word of 2026-11-16; taken, 2026-11-16)
 (p2, smaller model; cut 2026-11-16 on m5b's finding: a faulting read consumes the pipe's bytes; taken, 2026-11-16)
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
