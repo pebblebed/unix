@@ -108,15 +108,16 @@ Classes, one per line:
                                             prints without it
                                             (devices/console/printk.c)
   devices    2     core  RANDOM_SECTION_MAX random  the random
-                                            generator's key and count
+                                            generator's key, count and
+                                            request number
                                             (random/random.c, emitted
                                             from random/drbg.lean; a
                                             section is at most
-                                            RANDOM_SECTION_MAX = 1069
+                                            RANDOM_SECTION_MAX = 16
                                             steps of random/wlang.lean,
-                                            take_section there: eight
-                                            copies, one ChaCha20 block,
-                                            eight copies, two stores);
+                                            request_sections there,
+                                            one-word stores and no
+                                            block: 1069 until r1);
                                             a leaf: nothing taken
                                             under it; taken by
                                             getrandom's chunk with no

@@ -8903,8 +8903,9 @@ t1 taken, 2026-11-16
 (r1, smaller model) n1g's cost: the generator's block computed
 outside its lock, RANDOM_SECTION_MAX back under the other sections.
 r1 taken, 2026-11-16
-r1 DONE, 2026-11-16 (COMMIT_R1; its gate: make with no warning and
-every "matches" line, the boot and differential tests PASS). No
+r1 DONE, 2026-11-16 (1d2330b; its gate: make with no warning and
+every "matches" line, the boot and differential tests PASS, and
+after the rebase onto b1 make NOCHECK=1 and both tests again). No
 ChaCha20 block is computed under random_lock. The construction: a
 request is random_request (emitted; random_take and random_blocks
 are gone), two sections and two blocks' worth of work outside them.
@@ -8925,27 +8926,28 @@ and concurrency/INVARIANTS.md counts a per-CPU discipline's
 preemption-off stretch against CORE_MAX as it counts a section, so a
 woken thread on that CPU waits as long (it does save the n - 1
 tenures a spinner on random_lock waits behind, with preemption off
-too). Here no stretch with preemption off holds a block. The cost:
-between a request's take and put another request can take the same
-key in force, so the rekey block needs the nonce to differ, which
-the request number gives; and the key a request took stays stored
-until its put (n1g's request held the lock across that stretch).
-Reseeding is unchanged (the key xored with eight words, the count 0,
-under the lock); a put after a reseed finds the key changed and
-leaves it, so no request undoes a reseed. RANDOM_SECTION_MAX: 1069
-before, 16 after (the put's eight compares and eight selects; the
-take 14, the reseed 9). CORE_MAX's largest term is now KVAREGION_MAX
-= 107, then SECTION_MAX = 66 (arch/x86_64/INVARIANTS.md, Constants).
-Proved (random/drbg.lean; axioms propext, Classical.choice,
-Quot.sound): request_spec, for any change of the generator's words
-between the two sections (Env: other CPUs' sections): each byte p's
-word is a word of block p / 64 + 1 (1 to 4, never 0) of the
-per-request key, words 8 to 15 of block 0 of the key in force at the
-take with the request number as nonce; the caller has the number;
-the put leaves block 0's words 0 to 7 when it found the key taken,
-else what it found, which differs from it; the copies k, b and p are
-zero at the end, the one path (the language has no early exit; the
-copy to the user, which can fault, is after the request returns,
+too). concurrency/LOCKORDER's line for the class says 16. Here no
+stretch with preemption off holds a block. The cost: between a
+request's take and put another request can take the same key in
+force, so the rekey block needs the nonce to differ, which the
+request number gives; and the key a request took stays stored until
+its put (n1g's request held the lock across that stretch). Reseeding
+is unchanged (the key xored with eight words, the count 0, under the
+lock); a put after a reseed finds the key changed and leaves it, so
+no request undoes a reseed. RANDOM_SECTION_MAX: 1069 before, 16
+after (the put's eight compares and eight selects; the take 14, the
+reseed 9). CORE_MAX's largest term is now KVAREGION_MAX = 107, then
+SECTION_MAX = 66 (arch/x86_64/INVARIANTS.md, Constants). Proved
+(random/drbg.lean; axioms propext, Classical.choice, Quot.sound):
+request_spec, for any change of the generator's words between the
+two sections (Env: other CPUs' sections): each byte p's word is a
+word of block p / 64 + 1 (1 to 4, never 0) of the per-request key,
+words 8 to 15 of block 0 of the key in force at the take with the
+request number as nonce; the caller has the number; the put leaves
+block 0's words 0 to 7 when it found the key taken, else what it
+found, which differs from it; the copies k, b and p are zero at the
+end, the one path (the language has no early exit; the copy to the
+user, which can fault, is after the request returns,
 syscall/ucopy.c). take_number, numbers_kept, numbers_distinct: in
 any order the lock serves takes, puts and reseeds in, the numbers
 given are consecutive and pairwise distinct while fewer than 2^64
