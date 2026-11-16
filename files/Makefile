@@ -28,7 +28,10 @@
 # vnode_inv.lean -> vnode.c). The two modules' shares of a vnode's
 # count joined (vcount.lean with vcount_model.lean, vnode_gauge.lean,
 # fscontext_gauge.lean, vcount_step.lean, vcount_inv.lean and
-# vcount_c.lean) are proof only, named in vnode's lake build line.
+# vcount_c.lean) are proof only, named in vnode's lake build line,
+# and so is vnode_path.lean (where vfs_path_of stops and what it
+# answers, a mount's root, the walk up's end: more of the same
+# program's locals by pc, beside vnode_inv.lean's invariant).
 # What the walk reads of a path's text (path.lean -> path.c) is
 # emitted and checked likewise.
 # The pipe's operations (pipe.lean with its proof modules -> pipe.c)
@@ -131,8 +134,8 @@ FSLEAN := fscontext.lean fscontext_data.lean fscontext_step.lean fscontext_w1.le
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
 VNLEAN := vnode.lean vnode_data.lean vnode_step.lean vnode_w1.lean vnode_w2.lean vnode_w3.lean vnode_w4.lean \
-          vnode_w5.lean vnode_w6.lean vnode_w7.lean vnode_w8.lean vnode_inv.lean vnode_gen.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean \
-          $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean
+          vnode_w5.lean vnode_w6.lean vnode_w7.lean vnode_w8.lean vnode_inv.lean vnode_path.lean vnode_gen.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean \
+          $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean $(ROOT)/model/Progress.lean
 
 VCLEAN := vcount_model.lean vnode_gauge.lean fscontext_gauge.lean vcount.lean vcount_step.lean \
           vcount_inv.lean vcount_c.lean $(ROOT)/model/Sim.lean
@@ -180,7 +183,7 @@ fscontext.c: $(FSGEN)
 	$(FSGEN) > $@.tmp && mv $@.tmp $@
 
 $(VNGEN): $(VNLEAN) $(VCLEAN) $(FSLEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build vnode_gen files.vcount_c
+	cd $(ROOT) && $(LAKE) build vnode_gen files.vcount_c files.vnode_path
 
 vnode.c: $(VNGEN)
 	$(VNGEN) > $@.tmp && mv $@.tmp $@

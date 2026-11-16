@@ -1464,7 +1464,17 @@ Map of the source tree:
                          walk_result, frames_held, frames_unwound,
                          file_count, teardown_alone,
                          fv_by_stake, mroot_for_good)
-                         under SC and x86-TSO; vnode_gen.lean prints
+                         under SC and x86-TSO; vnode_path.lean, of
+                         the same program, a second record of a
+                         CPU's locals by pc (path_stops and
+                         path_answer: vfs_path_of takes no step
+                         from the caller's root and answers zero
+                         exactly where its loop ended on it;
+                         mount_rooted: a live mount has a root or
+                         is being filled; up_bounded: after a
+                         reader's NULL the walk up through the
+                         mounts is left within UP_TAIL of the
+                         CPU's own steps); vnode_gen.lean prints
                          vnode.c; vnode_sim.py checks the invariant
                          on random interleavings, reading the clauses
                          from the Lean text

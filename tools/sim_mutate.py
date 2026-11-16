@@ -226,7 +226,7 @@ def drive_vnode(m, prog, deep=False):
             mm = re.match(r'(?:step \d+: CPU \d+ from pc \d+ \(.*\)|initial state): (.*)$', line)
             if mm:
                 err = mm.group(1)
-                name = re.match(r'((?:LocOK|GlobOK)\.\w+)', err)
+                name = re.match(r'((?:LocOK|GlobOK|PathOK)\.\w+)', err)
                 raise Kill(name.group(1) if name else err.split(':')[0], err)
             if line.startswith('no event of kind'):
                 kinds = set(line.split(': ', 1)[1].split(', '))

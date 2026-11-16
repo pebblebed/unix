@@ -19,7 +19,13 @@
 # refused where a slash asked for a directory) are counted and a run
 # with none of some kind fails. The model does not see a path's text:
 # a loop of links and a chain past the limit are one event here, the
-# forty-first link. With no seed named, seeds 1 to 4 are run until
+# forty-first link. Checked beside the invariant, read the same way
+# from files/vnode_path.lean (X17): the clauses of `PathOK` (where
+# vfs_path_of's loop stops and what it answers, mount_make's root,
+# the crossings' record), `mount_rooted` (a live record has a root
+# or a CPU filling it) and `up_step` (after a reader's NULL each own
+# step lowers `upRank`, and from one the CPU is out of the walk up).
+# With no seed named, seeds 1 to 4 are run until
 # every kind has happened. From the root:
 #   python3 files/vnode_sim.py [steps] [cpus] [seed]
 import random
@@ -27,6 +33,8 @@ import re
 import sys
 
 SRC = open('files/vnode.lean', encoding='utf-8').read()
+# files/vnode_path.lean's clauses of the same program (PathOK, upRank)
+SRC2 = open('files/vnode_path.lean', encoding='utf-8').read()
 
 TOK = re.compile(r'\s*(?:(\d+)|"([^"]*)"|(\+\+|[()\[\],→∨∧¬=≠≤<+*])|([A-Za-z_.][A-Za-z_0-9.\']*))')
 
@@ -311,8 +319,8 @@ def read_defs():
         CONST[name] = int(val)
     CONST['FB'] = CONST['NF'] + 1
     CONST['MB'] = CONST['NM'] + 1
-    text = strip_comments(SRC)
-    pat = re.compile(r'^def (\w+) \(c : Cpu\)((?: \(\w+ : Nat\))*) : (?:Prop|List Nat) :=(.*?)(?=^\S)',
+    text = strip_comments(SRC) + strip_comments(SRC2)
+    pat = re.compile(r'^def (\w+) \(c : Cpu\)((?: \(\w+ : Nat\))*) : (?:Prop|List Nat|Nat) :=(.*?)(?=^\S)',
                      flags=re.M | re.S)
     for name, params, body in pat.findall(text):
         ps = re.findall(r'\((\w+) : Nat\)', params)
@@ -320,8 +328,8 @@ def read_defs():
         ENV[name] = eval(code, ENV)
 
 
-def read_struct(name):
-    text = strip_comments(SRC)
+def read_struct(name, src=None):
+    text = strip_comments(src or SRC)
     body = text[text.index(f'structure {name} '):]
     body = body[body.index('where\n') + 6:]
     body = body[:re.search(r'^\S', body, flags=re.M).start()]
@@ -338,11 +346,14 @@ def count_below(g, w, x, m):
     return sum(1 for j in range(m) if g(w, j) == x)
 
 
-def check(g, cpus, loc, glob):
+def check(g, cpus, loc, glob, path=()):
     for c in cpus:
         for name, f in loc:
             if not f(g, c):
                 return f'LocOK.{name} of CPU {c.id} at pc {c.pc}'
+        for name, f in path:
+            if not f(g, c):
+                return f'PathOK.{name} of CPU {c.id} at pc {c.pc}'
         for name, f in glob:
             if not f(g, c):
                 return f'GlobOK.{name} of CPU {c.id} at pc {c.pc}'
@@ -371,6 +382,28 @@ def check(g, cpus, loc, glob):
     for m in range(1, NM + 1):
         if g('mlive', m) == 0 and (g('mroot', m) != 0 or g('mcov', m) != 0):
             return f'mdead: mount {m}'
+        # vnode_path.lean, mount_rooted: a live record has a root or
+        # a CPU is filling it
+        if (path and g('mlive', m) != 0 and g('mroot', m) == 0 and
+                not any(mfill(c) and c.l.get('nm', 0) == m for c in cpus)):
+            return f'mount_rooted: mount {m} is live with no root and no CPU filling it'
+    return None
+
+
+# vnode_path.lean, up_step: where the walk up has a reader's NULL the
+# CPU's own step lowers `upRank` by one, and from one it is out of the
+# loop (the walk's copy and vfs_path_of's).
+UP_EXIT = (387, 596)
+
+
+def check_up(c, before):
+    if before == 0:
+        return None
+    after = ENV['upRank'](c)
+    if after != before - 1:
+        return f'up_step: upRank {before} to {after} of CPU {c.id} at pc {c.pc}'
+    if before == 1 and c.pc not in UP_EXIT:
+        return f'up_step: not out of the walk up, CPU {c.id} at pc {c.pc}'
     return None
 
 
@@ -414,6 +447,7 @@ def run(steps, ncpu, seed, prog=None):
     prog = prog or read_prog()
     read_defs()
     loc, glob = read_struct('LocOK'), read_struct('GlobOK')
+    path = read_struct('PathOK', SRC2)
     MISSING[:] = []
     seen = {pc: 0 for pc in EVENTS}
     seen2 = [0] * len(EVENTS2)
@@ -426,7 +460,7 @@ def run(steps, ncpu, seed, prog=None):
         # texts read out on the way (2)
         deep = {7: 1, 15: 2}.get((first // EPISODE) % 16, 0)
         stalled, until = None, 0
-        err = check(g, cpus, loc, glob)
+        err = check(g, cpus, loc, glob, path)
         if err:
             print(f'initial state: {err}')
             return 1
@@ -466,8 +500,9 @@ def run(steps, ncpu, seed, prog=None):
             for i, (epc, when, _) in enumerate(EVENTS2):
                 if pc == epc and when(c):
                     seen2[i] += 1
+            rank = ENV['upRank'](c)
             step(prog, g, c, v)
-            err = check(g, cpus, loc, glob)
+            err = check(g, cpus, loc, glob, path) or check_up(c, rank)
             if err:
                 print(f'step {n}: CPU {k} from pc {pc} ({prog[pc]}): {err}')
                 print('  locals:', dict(sorted(c.l.items())))

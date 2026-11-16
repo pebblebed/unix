@@ -761,7 +761,12 @@ names the file then and no other CPU holds it, so the word is stable
 for everyone who holds the file. A mount's hold: mount_make takes
 the reference to the covered vnode, asks the filesystem to mount,
 and stores the two words only when it has succeeded (a refusal puts
-the reference and frees the record); mroot_for_good and
+the reference and frees the record); mount_rooted
+(files/vnode_path.lean), a record that is live has a root or is
+some CPU's to fill, from mount_alloc's claim to the store of its
+root or to its free on a refusal, so a mount is never made with no
+root, and mount_root_stored, the one store of a root word is of a
+vnode; mroot_for_good and
 mcov_for_good, a word of a mount made by mount_make, once set, never
 changes, which is why mount_root_get takes no lock: mount_make is
 the boot's, for the root mount (files/vfs.c calls it for nothing
@@ -777,7 +782,27 @@ directory; step_result and walk_result, where a step or the walk
 returns with answer zero the CPU holds exactly its result, one
 reference to a vnode that is not released, and with an error nothing
 of the walk's: the reference it started with is consumed either way
-and the root's was borrowed. The walk follows symbolic links (grain
+and the root's was borrowed. The step's crossings (files/
+vnode_path.lean, grain X17): mount_up_record and mount_down_record,
+mount_up and mount_down are asked of a record, never of NULL. The
+walk up through the mounts (vfs_step's loop at "..", in the walk's
+copy of the step and in vfs_path_of's) leaves its loop: up_step
+and up_bounded, once mount_up or mount_rooted_at has answered NULL
+the CPU is at the instruction after the loop within UP_TAIL of its
+own steps (6 model steps), on every schedule, whatever the other
+CPUs do and whatever the table does (the tail reads no shared
+word). Not proved, under any hypothesis this module can state: how
+many passes come before that. A pass is one crossing mount_up
+answered with a vnode, and has a put whose compare-and-swap is
+tried again when another CPU moved that count; this program takes
+any answer of the table's readers, so it bounds neither. For a
+table that does not change during the step there is at most one
+crossing, by files/mtabd_thm.lean's no_mount_on_root (the vnode a
+record covers is no record's root, so mount_rooted_at of it
+answers NULL): read, not joined to this program. For a table that
+changes between the step's readings nothing bounds them here ("The
+mount table after boot", below: the walk beside a changing table
+is not proved). The walk follows symbolic links (grain
 F4d): vfs_walk makes the frames of the links being followed on its
 stack and unwinds them, and vfs_walk_run, its loop, keeps its
 reference to the directory it stands in across a step (the step is
@@ -842,7 +867,34 @@ and the vnode it stands on are vnodes it holds a reference to, and
 at the step's first instruction so is the directory handed in;
 path_result, where it returns the CPU holds the vnode in its hand
 and nothing else, whichever way the loop was left; get_live and
-put_live cover the step's copy and the puts. Read,
+put_live cover the step's copy and the puts. Where its loop stops
+and what it answers (files/vnode_path.lean, proof only, grain X17:
+a second record of a CPU's locals by pc, `PathOK`, kept by every
+step of the same program beside the invariant, path_reach; SC and
+x86-TSO, any number of CPUs): path_starts, it begins standing on
+the vnode it was asked about; path_stops, at every instruction of
+the loop's body, the step it calls among them, the vnode it stands
+on is not the caller's root, so it asks for no parent of the root
+and takes no step past it (path_step_from: the directory handed to
+the step is that vnode); path_next and path_w_kept, after a pass it
+stands on the vnode the step answered; path_answer, where it
+returns, with no context the answer is an error, and with one the
+answer is zero exactly where the loop ended by its test, standing
+on the root, and an error exactly where a pass was left standing
+on another vnode. That is the vnodes visited (the one asked about,
+then each step's answer), their order and the stopping point. It
+is not: that the step asked for is ".." (the call's argument,
+vfs.c's text: the model's step takes any kind of name); that the
+step's answer is the parent (the filesystem's lookup; the model
+has no tree, so "not past the root" is that no step is taken from
+the root, not that the vnode asked about is below it: of one that
+is not, the loop ends by the step's or the name's error, name_in's
+to give); which error is answered (the model sees not zero); and
+any byte: name_in's entry, path_prepend, path_root, path_out and
+the length or ERANGE vfs_path_of returns after the loop are
+trusted, read. None of these statements reads the mount table:
+they hold whatever a mount or an unmount does beside the call.
+Read,
 not proved, of the lookups and of vfs_path_of: that the test's
 operation is vfs.c's
 text (hand-written and trusted, read against the C: six lines each),

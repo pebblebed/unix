@@ -10,6 +10,7 @@ import files.fd_inv
 import files.calls_fd_tso
 import files.calls_vn_sim
 import files.vnode_inv
+import files.vnode_path
 import files.epoll_wake
 import vm.space_prot
 import vm.space_sim
@@ -472,11 +473,24 @@ theorem wrap_raw_calls_bounded (n : Nat) {s : Sys n} (h : Reach prog (init n) s)
     ((s.cpu c).pc = siteDone → (s.cpu c).l "calls" ≤ 5) :=
   Arch.UaccessWrap.raw_calls_bounded n h c
 
+open Model Files.Vn in
+/-- vnode_path.lean, `up_bounded`: once a reader of the mount table
+has answered NULL in the walk up through the mounts (`upRank` not
+zero), the CPU takes at most UP_TAIL (6) more steps of its own
+before it is out of the loop. -/
+theorem vnode_up_bounded {n : Nat} {s0 s : Sys n} (k : Fin n) (hr : Reach Files.Vn.prog s0 s)
+    {σ : Trace n} {c : Nat}
+    (ha : Awaited Files.Vn.prog (fun s => 0 < upRank (s.cpu k)) (fun _ j => j = k) s σ c) :
+    c ≤ UP_TAIL :=
+  Files.Vn.up_bounded k hr ha
+
 def kernelEntriesTerminate : Row where
   guarantee := "Kernel entries terminate"
   status := .backedInPart
-  theorems := [``Arch.Uaccess.copy_bounded, ``Arch.UaccessWrap.raw_calls_bounded]
+  theorems := [``Arch.Uaccess.copy_bounded, ``Arch.UaccessWrap.raw_calls_bounded,
+    ``Files.Vn.up_bounded]
   «instance» := [
+    "up_bounded: vnode.lean's prog, any n CPUs, any schedule, from any state; vfs_step's loop at \"..\" in the walk's copy and in vfs_path_of's; it counts the CPU's own steps after mount_up or mount_rooted_at answered NULL, not the passes before that",
     "copy_bounded: the copy machine of uaccess.lean, one CPU, any routine of a complete image, any checked range; k counts the machine's steps (one an instruction or one REP MOVSB iteration)",
     "raw_calls_bounded: uaccess_wrap.lean's prog (the copy-out wrapper in a loop, the raw copy's answer chosen), any n CPUs; it counts calls, not steps"]
   trusted := [
@@ -485,6 +499,7 @@ def kernelEntriesTerminate : Row where
     "No theorem states that a system call, an exception or an interrupt entry ends: dispatch.lean proves its sites checked, not a bound, and the system-call bodies are mostly trusted C.",
     "\"A constant plus the sizes of the arguments\" is stated only for one copy (n + COPY_STEPS); sections and passes elsewhere are bounded by module constants (runqueue2's SECTION_MAX, proc_table's BODY_MAX, the scheduler's SCHED_MAX n) which are not joined into a bound on an entry.",
     "\"Excluding time spent in a named wait state\" has no formal counterpart: no theorem identifies the named wait states or divides an entry's steps at them.",
+    "The walk up through the mounts is bounded only from a reader's NULL (up_bounded): the passes before it, one for each crossing the mount table answers, and the retries of a put's compare-and-swap are bounded by no theorem of vnode.lean's program, which takes any answer of the table's readers.",
     "\"No path by which the kernel spins or loops indefinitely\" has no theorem of the whole; the bounded waits proved (core-lock tenure, the cross-call) are in awaited steps of the CPUs waited on, under disciplines on schedules.",
     "The bounds are in model steps, not instructions; the copy machine's step is an instruction or one iteration of REP MOVSB."]
 
