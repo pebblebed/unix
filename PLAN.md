@@ -5993,6 +5993,7 @@ path is bound by latency somewhere else, not by the one copy the
 option made. A megabyte over overlay TCP each way would need netd
 to serve bulk, not done. Left: README.md's n1j and nebsvc lines
 still say writev is a frame an iovec (not this grain's to edit).
+(n1m, smaller model; cut 2026-11-16 from n1k's 'Left'; taken, 2026-11-16)
 (n1k2, smaller model; cut 2026-11-16 by n1k; taken, 2026-11-16)
 n1k2 done, 2026-11-16 (b77c693 and a7041ca, and the commit after
 them for this paragraph; its gate on the tree it was done on: make
