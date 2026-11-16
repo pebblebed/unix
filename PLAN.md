@@ -8898,6 +8898,42 @@ and is left a zombie, and os/exec reports "wait: invalid argument".
 t_gohello's exit-code line is now taken by syscall.ForkExec and
 wait4 with a NULL rusage, and the comment there names this.
 Owed (a kernel grain): rusage zeroed or filled, as ABI.md says.
+n1f done, 2026-11-16 (3c82268; its gate on the tree it was done
+on, rebased onto F4f: make from a clean user build with no warning
+and 72 "matches" lines, test/boot PASS, test/diff PASS, every
+program). The Go runtime is in the gate: user/go/t_gohello and
+user/go/t_gotimers, the standard library only, built static with
+cgo off by user/Makefile under GOTOOLCHAIN=go1.27.4 (no module but
+the toolchain; the caches the user's). Without go, or with the
+toolchain unfetchable, make stops with one line saying which. In
+test/diff's list, three runs of three on the final kernel (and three
+before on a NOCHECK kernel), every line the reference kernel's:
+t_gohello 12 lines (it started; NumCPU 4 and GOMAXPROCS 4; seven
+allocations, 1 byte to 8 MB, summed; a map of 10000 keys with half
+deleted, len and sum; a slice of 100000 appended and sorted; init's
+argv and HOME, TERM; a child forked and exec'd with its own argv and
+environment, which prints them and exits 7, and the code read back;
+done). t_gotimers 18 lines (a fan-out to eight workers and a fan-in
+with a checksum; Sleep at least its time; a 10 ms timer firing while
+an hour's is stopped pending, Stop of a fired one false, Reset; a
+ticker's five ticks and none after its stop; AfterFunc; a goroutine
+in the poller on a pipe woken by a write, one on a channel; a mutex
+under sixteen goroutines and a WaitGroup, the count whole; two
+32-byte crypto/rand draws that differ; the year at least 2026; the
+heap past 24 MB, collected below 8 MB, 16 MB released by
+FreeOSMemory, madvise, and memory allocated again reading zero; a
+spinning loop on one P preempted by the runtime's signal so main
+runs again; a SIGUSR1 sent to itself delivered; done). Nothing
+printed is a duration, an address, a random byte or an order the
+scheduler picks. Cost: a first build about 16 s for the two (the
+toolchain's fetch, about 60 MB, and the standard library; 330 MB in
+the module cache), 0.6 s after an edit, 0.03 s up to date; the full
+make from nothing on this container was 4104 s, the Go part of it
+those 16. The initramfs grows from 2.3 MB to 7.7 MB (2278172 to
+7690984 bytes, with F4f's links); under -m 128M this kernel has 116
+MB of frames free after the module, and both programs and the boot
+test pass there, so nothing was changed for memory. Finding: wait4
+with a rusage, above (w1). No kernel change, no binary committed.
 (w1, smaller model; cut 2026-11-16 on n1f's finding; taken,
 2026-11-16) wait4 with a rusage, as the reference kernel answers it.
 (e1, smaller model) n1d's owed theorem: no lost wakeup for an epoll
