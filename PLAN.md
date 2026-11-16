@@ -10700,6 +10700,7 @@ the merged simulator; no C of this grain's.
 Commits: 647eca8 (taken), ee112ed (the five modules), 1ef54ff
 (cover_whole whole), and this entry's.
 (G8g, larger model; after G8f) lendlock_lends.lean: lent_queued
+G8g taken, 2026-11-16
 (lend_walk2_lends).
 (G8h, larger model; after G8f, beside G8g) lendlock_warr.lean:
 e1_unwaived (lend_walk2_warr, _warr_step, _exact).
