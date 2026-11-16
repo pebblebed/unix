@@ -11735,7 +11735,7 @@ than before it, and the documents must say so.
 (G8h, larger model; after G8f, beside G8g) lendlock_warr.lean:
 G8h taken, 2026-11-16
 e1_unwaived (lend_walk2_warr, _warr_step, _exact).
-G8h DONE, 2026-11-16 (4ad9136): E1 of unwaived threads, proofs only,
+G8h DONE, 2026-11-16 (0ca7e8a): E1 of unwaived threads, proofs only,
 the listing unchanged and no emitted byte. Five new modules,
 concurrency/lendlock_epoch.lean, lendlock_hopn.lean, lendlock_warr.
 lean, lendlock_warr_step.lean and lendlock_exact.lean, each theorem
@@ -11919,8 +11919,8 @@ lakefile.toml, INVARIANTS.md and the simulator): `lake build
 concurrency.lendlock_exact concurrency.lendlock_lends` clean,
 tools/lean-roots.py check clean, and the merged simulator's `2 n=4
 deep inv` passes with G8g's `P:` checks and this grain's `X:`.
-Commits: b648736 (taken), 4ad9136 (the five modules, the simulator's
-checks), 78f98c2 (INVARIANTS.md, HACKING.md, the simulator's counts),
+Commits: b648736 (taken), 0ca7e8a (the five modules, the simulator's
+checks), d9b82de (INVARIANTS.md, HACKING.md, the simulator's counts),
 and this entry's.
 (G8i, larger model; after G8c, beside the walk's) lendlock_fifo.
 G8i taken, 2026-11-16
