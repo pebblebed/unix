@@ -10264,6 +10264,8 @@ line with one branch (pcs 28 to 36), to be proved as model/
 Window.lean's stretches are and added as a head; it is far below
 the maximum, so 6924 at four CPUs should stand, to be checked.
 The axiom lines to change are named in v7b's paragraph, "TRUSTED".
+(v7c2, larger model; v7c's steps 3 and 4, on the owner's word of
+2026-11-16; taken, 2026-11-16)
 (v6b, smaller model; the owner's ruling (2), after v6a; taken,
 2026-11-15) The wiring,
 as v6a's "What the next grain needs" has it: the two instances made
