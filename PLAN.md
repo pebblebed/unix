@@ -6483,11 +6483,13 @@ epoll_wait_user's copies and `copy_in_range` are two theorems, not
 joined as poll's scan is in ucopy_sites.lean (`scanRows`). (6)
 n1f's Go programs in the gate can now take the timers probe.
 (n1j, smaller model; taken, 2026-11-16)
-n1j done, 2026-11-16 (the checkpoint 07dff0f, the Lean; the landing
-commit, the rest; its gate on the tree it was done on: make with no
+n1j done, 2026-11-16 (the checkpoint 07dff0f, the Lean; 3f9ff92, the
+rest; its gate on the tree it was done on: make with no
 warning and every "matches" line, netdev.c's among them, the boot
 test PASS three times of three and the differential test PASS, each
-on its first run). A character device /dev/net0 (10:0) whose
+on its first run; after the rebase onto c26's first landing, lake
+build of netdev_gen, make NOCHECK=1, the boot and differential
+tests PASS). A character device /dev/net0 (10:0) whose
 descriptor carries whole Ethernet frames over n1i's virtio-net.
 Where: files/, since what is new is a file (the file_ops, the open
 count, the copies through the file layer) and the driver is used
