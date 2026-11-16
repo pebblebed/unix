@@ -96,58 +96,63 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
                         }
                     }
                 } else {
-                    j = 0;
-                    tot = 0;
-                    ok = 1;
-                    ret = 0;
-                    while (j < c && ok == 1) {
-                        left = copy_in_word(v + 16 * j, &w);
-                        if (left != 0) {
-                            ok = 0;
-                            ret = ERR(EFAULT);
-                        } else {
-                            p = w;
-                            left = copy_in_word(v + 16 * j + 8, &w);
+                    if (RECORD_MSG_MAX < rec) {
+                        ret = rec;
+                    } else {
+                        j = 0;
+                        tot = 0;
+                        ok = 1;
+                        ret = 0;
+                        while (j < c && ok == 1) {
+                            left = copy_in_word(v + 16 * j, &w);
                             if (left != 0) {
                                 ok = 0;
                                 ret = ERR(EFAULT);
                             } else {
-                                n = w;
-                                if (n < USER_TOP + 1 && p < USER_TOP - n + 1) {
-                                    if (n < RECORD_MAX + 1 && tot < RECORD_MAX - n + 1) {
-                                        i = 0;
-                                        left = 0;
-                                        while (i < n && left == 0) {
-                                            k = n - i;
-                                            if (SYS_WRITE_MAX < k) {
-                                                k = SYS_WRITE_MAX;
+                                p = w;
+                                left = copy_in_word(v + 16 * j + 8, &w);
+                                if (left != 0) {
+                                    ok = 0;
+                                    ret = ERR(EFAULT);
+                                } else {
+                                    n = w;
+                                    if (n < USER_TOP + 1 && p < USER_TOP - n + 1) {
+                                        if (n < rec + 1 && tot < rec - n + 1) {
+                                            i = 0;
+                                            left = 0;
+                                            while (i < n && left == 0) {
+                                                k = n - i;
+                                                if (SYS_WRITE_MAX < k) {
+                                                    k = SYS_WRITE_MAX;
+                                                }
+                                                left = vfs_copy_in_chunk(p + i, k);
+                                                if (left == 0) {
+                                                    record_put(tot + i, k);
+                                                    i = i + k;
+                                                }
                                             }
-                                            left = vfs_copy_in_chunk(p + i, k);
                                             if (left == 0) {
-                                                record_put(tot + i, k);
-                                                i = i + k;
+                                                tot = tot + n;
+                                                j = j + 1;
+                                            } else {
+                                                ok = 0;
+                                                ret = ERR(EFAULT);
                                             }
-                                        }
-                                        if (left == 0) {
-                                            tot = tot + n;
-                                            j = j + 1;
                                         } else {
                                             ok = 0;
-                                            ret = ERR(EFAULT);
+                                            ret = record_too_long();
                                         }
                                     } else {
                                         ok = 0;
-                                        ret = ERR(EMSGSIZE);
+                                        ret = ERR(EFAULT);
                                     }
-                                } else {
-                                    ok = 0;
-                                    ret = ERR(EFAULT);
                                 }
                             }
                         }
-                    }
-                    if (ok == 1 && tot != 0) {
-                        ret = sys_write_record(a0, tot);
+                        if (ok == 1 && tot != 0) {
+                            ret = sys_write_record(a0, tot);
+                        }
+                        record_done();
                     }
                 }
             } else {

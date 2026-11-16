@@ -422,10 +422,15 @@ bodies):
                        iovecs, else EINVAL; a vector outside the
                        user half is EFAULT;
                        the count written so far on a fault; on a
-                       record file (/dev/net0) the iovecs gathered
-                       into one write of their total: at most
-                       RECORD_MAX (1514) bytes, else EMSGSIZE, and
-                       a fault anywhere EFAULT with nothing written
+                       record file (/dev/net0, /dev/fuse) the
+                       iovecs gathered into one write of their
+                       total: at most the device's message size
+                       (/dev/net0 NET_FRAME_MAX, 1514, else
+                       EMSGSIZE; /dev/fuse FUSE_REPLY_MAX, 4112,
+                       else EINVAL), ENOMEM when the frames a
+                       message over RECORD_SCRATCH (2048) is
+                       staged in cannot be had, and a fault
+                       anywhere EFAULT with nothing written
     sched_yield   24
     madvise       28   MADV_NORMAL, DONTNEED and FREE accepted;
                        DONTNEED gives a mapped page's contents up,
@@ -679,7 +684,14 @@ the call's, an error not in (-512, 0], unique 0, a body with an
 error or longer than the request allows; ENOENT when unique names no
 request waiting (never read, answered already, taken back by a dying
 sender, expecting no reply, or after the abort). A reply is at most
-4096 bytes by write and 1514 by writev (the gather's RECORD_MAX).
+FUSE_REPLY_MAX, 4112 bytes (a header and FUSE_IO_MAX, one page: the
+most a READ or READDIR asks for), by writev, gathered whole; a longer
+writev is EINVAL with nothing answered (Linux's error for a reply
+longer than its request's; Linux then ends the request with EIO,
+this kernel leaves it awaiting a reply, the header not yet read). By
+write a reply is at most 4096 bytes (PIPE_BUF, the file layer's
+piece); a longer write is EINVAL. A request is at most
+FUSE_REQUEST_MAX, 2088 bytes.
 poll: POLLOUT, and POLLIN with a request queued; POLLERR alone
 before the mount and after the abort. lseek ESPIPE; every ioctl
 ENOTTY (FUSE_DEV_IOC_CLONE among them). The last close aborts the

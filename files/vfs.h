@@ -144,6 +144,7 @@ void vnode_put(struct vnode *v);            /* one fewer; release at zero */
  * `release` runs when the last reference is dropped; a NULL operation is EBADF for read and write, ENOTDIR for
  * readdir, ESPIPE for lseek, ENOTTY for ioctl. The chunk helpers in vfs.c check
  * each count against n and panic on a violation. */
+struct record_msg;
 struct file_ops {
     uint64_t (*open)(struct file *f);                 /* after the object is made; may refuse */
     uint64_t (*read)(struct file *f, void *buf, uint64_t n);
@@ -154,7 +155,40 @@ struct file_ops {
     uint64_t (*poll)(struct file *f);                 /* the POLL* events ready now; NULL: always IN and OUT */
     void (*release)(struct file *f);
     uint64_t (*gen)(struct file *f);                  /* the event generation (below); NULL: none */
+    /* A record file's messages (FILE_RECORD, below). */
+    uint64_t msg_max;                                 /* the most bytes of one message: 1..RECORD_MSG_MAX */
+    uint64_t msg_toolong;                             /* the answer to a writev that gathers more */
+    uint64_t (*write_msg)(struct file *f, const struct record_msg *m);
+                                                      /* a gathered message staged in frames, when
+                                                         msg_max > RECORD_SCRATCH; as write's answer */
 };
+
+/* A gathered writev's message when it is longer than the thread's
+ * scratch stage (RECORD_SCRATCH bytes, the exec buffer's pack): its
+ * n bytes in frames, byte i at part[i / RECORD_PART][i % RECORD_PART],
+ * each part but the last full (files/netdev_glue.c, record_*). */
+#define RECORD_SCRATCH 2048
+#define RECORD_PART    4096                           /* FRAME_SIZE */
+#define RECORD_PARTS   ((RECORD_MSG_MAX + RECORD_PART - 1) / RECORD_PART)
+struct record_msg {
+    uint64_t n;
+    const uint8_t *part[RECORD_PARTS];
+};
+/* len bytes of m from byte off to dst, off + len <= m->n. */
+static inline void record_msg_copy(void *dst, const struct record_msg *m, uint64_t off, uint64_t len)
+{
+    uint8_t *d = dst;
+    while (len != 0) {
+        uint64_t k = RECORD_PART - off % RECORD_PART;
+        if (k > len)
+            k = len;
+        for (uint64_t i = 0; i < k; i++)
+            d[i] = m->part[off / RECORD_PART][off % RECORD_PART + i];
+        d += k;
+        off += k;
+        len -= k;
+    }
+}
 
 /* `gen(f)` is for epoll's edge-triggered registrations
  * (files/epoll.lean): a count that goes up, before the poll queue is
@@ -179,9 +213,9 @@ struct file_ops {
 #define FILE_STREAM  (UINT64_C(1) << 42)  /* no position: a device or a pipe; the position lock is not taken */
 #define FILE_RECORD  (UINT64_C(1) << 43)  /* a call's bytes are one record: a write of up to PIPE_BUF is handed
                                              to the file's write in one piece, as a pipe's, and a writev's
-                                             iovecs are gathered into one write of at most RECORD_MAX
-                                             (syscall/dispatch.lean, `gather`; the frame descriptor,
-                                             files/netdev_glue.c) */
+                                             iovecs are gathered into one message of at most its ops'
+                                             msg_max, handed to write (or write_msg) once
+                                             (syscall/dispatch.lean, `gather`; files/netdev_glue.c) */
 #define FILE_MODES(flags) ((((flags) + 1) & O_ACCMODE) << 40)   /* FILE_READ | FILE_WRITE as the access mode says */
 
 struct file {

@@ -1335,7 +1335,12 @@ teardown drops that reference) and may refuse, or replace
 f->ops by the minor's (a device). `read(f, buf, n)` fills at most n
 bytes of the kernel buffer and returns the count, 0 at the end;
 `write(f, buf, n)` takes at most n bytes and returns the count
-accepted; `readdir(f, buf, n)` packs whole linux_dirent64 records
+accepted; a record file (FILE_RECORD) also names its message size
+`msg_max` (at most RECORD_MSG_MAX), the error `msg_toolong` of a
+writev that gathers more, and, if msg_max is over RECORD_SCRATCH,
+`write_msg(f, m)`, the hand-over of a message staged in frames
+(files/vfs.h, struct record_msg), answered as write;
+`readdir(f, buf, n)` packs whole linux_dirent64 records
 from the file's position and returns the bytes packed, 0 at the end,
 EINVAL if the first does not fit; `lseek(f, off, whence)` moves the
 position and returns it; `ioctl` acts on the file; `release(f)` runs
@@ -1553,9 +1558,11 @@ Implementations:
     with the call. A write sends what it is handed, one piece, as
     one frame: below NET_FRAME_MIN EINVAL, above NET_FRAME_MAX
     EMSGSIZE. The file is a record file (FILE_RECORD, set by its
-    open): the dispatcher gathers a writev's iovecs into the
-    thread's stage and hands them to this write as one piece
-    (syscall/dispatch.lean, `gather`), so a writev is one frame, and
+    open, its message size NET_FRAME_MAX and its refusal of a
+    longer one EMSGSIZE in its file_ops): the dispatcher gathers a
+    writev's iovecs into the thread's scratch stage and hands them
+    to this write as one piece (syscall/dispatch.lean, `gather`),
+    so a writev is one frame, and
     a readv's iovecs take one frame as a read's chunks do. With
     nothing to take (every transmit buffer out) a
     caller loads the driver's sequence word, tries again, and only
@@ -1615,7 +1622,7 @@ Implementations:
     the frame descriptor's read takes a frame: before the mount
     EPERM; into room for less than FUSE_MIN_READ_BUFFER (8192)
     bytes EINVAL, the room being the call's (read's count, readv's
-    iovecs' sum), so a request, at most 40 + FUSE_ARG_MAX bytes,
+    iovecs' sum), so a request, at most FUSE_REQUEST_MAX bytes,
     always fits; with none queued EAGAIN on a non-blocking file,
     else a sleep on the readers' wait word, loaded before the scan
     that found none, ERESTARTSYS for a signal; ENODEV once the
@@ -1623,7 +1630,11 @@ Implementations:
     goes to the one whose compare-and-swap took it. The order is
     the slots', not the order of queueing (Linux's is first in,
     first out). A write is one whole reply (the file is a record
-    file, so a writev's iovecs are gathered into one): EPERM before
+    file whose message size is FUSE_REPLY_MAX, a header and
+    FUSE_IO_MAX, so a writev's iovecs are gathered into one of up
+    to that, a longer one EINVAL in the dispatcher, and one over
+    RECORD_SCRATCH handed over in frames by write_msg; write(2)
+    hands at most PIPE_BUF): EPERM before
     the mount; shorter than its 16-byte header, a length that is
     not the write's, an error not in (-512, 0], or unique 0 (a
     notification: none is taken) EINVAL; then the request its

@@ -22,10 +22,20 @@
 #define FUSE_MINOR 229                  /* Linux's /dev/fuse */
 
 #define FUSE_ARG_MAX    2048            /* the most bytes of a request's argument, after its header */
-#define FUSE_REPLY_MAX  4096            /* the most bytes of a reply, its 16-byte header counted: what
-                                           one write(2) hands a record file whole (PIPE_BUF). A
-                                           writev's reply is gathered and so at most RECORD_MAX,
-                                           1514 (syscall/dispatch.lean, `gather`) */
+#define FUSE_REQUEST_MAX (40 + FUSE_ARG_MAX)
+                                        /* the read side's limit: the most bytes of a request, its
+                                           40-byte header counted (2088), what one read or readv of the
+                                           descriptor delivers; staged in the exec buffer's pack */
+#define FUSE_IO_MAX     4096            /* the most payload the kernel asks a daemon for: a READ's
+                                           size and a READDIR's (one page each), the max_readahead
+                                           INIT offers and the max_write it takes (the daemon's cut
+                                           to this: BIG_WRITES refused, Linux's own cut then) */
+#define FUSE_REPLY_MAX  (16 + FUSE_IO_MAX)
+                                        /* the most bytes of a reply, its 16-byte header counted
+                                           (4112): /dev/fuse's message size (file_ops.msg_max), which
+                                           a writev's reply is gathered into; a longer one is EINVAL.
+                                           write(2) hands the file at most PIPE_BUF, 4096 (files/
+                                           vfs.c), so a reply by write is at most that */
 #define FUSE_NOREPLY_MAX 56             /* the most argument bytes of a request that expects no reply:
                                            they are kept in the connection, the sender not waiting */
 #define FUSE_MIN_READ_BUFFER 8192       /* a read of /dev/fuse into less is EINVAL, as Linux's */
@@ -41,7 +51,7 @@ struct fuse_req {
     const void *arg;                    /* the argument's bytes, arglen <= FUSE_ARG_MAX */
     uint64_t arglen;
     void *reply;                        /* where the reply's bytes go, at most cap of them */
-    uint64_t cap;                       /* <= FUSE_REPLY_MAX - 16 */
+    uint64_t cap;                       /* <= FUSE_REPLY_MAX - 16, FUSE_IO_MAX */
     uint64_t rlen;                      /* out: the bytes of the reply, <= cap, when the answer is 0 */
     uint32_t noreply;                   /* the call's own: set by fuse_request and _noreply */
 };
@@ -92,5 +102,6 @@ void fuse_selftest(void);
  * FUSE_DEV_IOC_SELFTEST (test/boot/run.sh, user/t_fusedev.c). */
 extern uint64_t fuse_test_enabled;
 #define FUSE_DEV_IOC_SELFTEST 0xe570    /* _IO(229, 0x70): arg 1 marks the connection mounted; arg 2
-                                           has a kernel thread send one request and print its answer.
+                                           has a kernel thread send one request and print its answer;
+                                           arg 3 the same with room for FUSE_IO_MAX bytes of reply.
                                            ENOTTY unless the kernel was booted with "fusetest" */

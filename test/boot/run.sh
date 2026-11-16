@@ -377,6 +377,8 @@ expect serial "readv and writev"  grep -q "^t: fuse readv: 50 bytes, len 50, a n
 expect serial "readv's room is its iovecs' sum" grep -q "^t: fuse readv into 8191 bytes: -1, Invalid argument$" "$serial"
 expect serial "an error; an error with a body" grep -q "^t: fuse reply of an error: 16; of an error with a body: -1, Invalid argument$" "$serial"
 expect serial "a reply too long"  grep -q "^t: fuse reply longer than the sender's buffer: -1, Invalid argument$" "$serial"
+expect serial "the largest reply by writev; one byte more; a bad iovec" grep -q "^t: fuse writev of 4113 bytes: -1, Invalid argument; with a bad second iovec: -1, Bad address; of 4112 in three: 4112$" "$serial"
+expect serial "the largest reply delivered exact" grep -q "^fuse selftest: user answered: error 0, 4096 bytes, the page exact$" "$serial"
 expect serial "the close"         grep -q "^t: fuse a request read and left: 50 bytes; close: 0$" "$serial"
 expect serial "two echoes"        sh -c "[ \$(grep -c '^fuse selftest: user answered: error 0, 10 bytes, echo ok\$' '$serial') -eq 2 ]"
 expect serial "the daemon's error" grep -q "^fuse selftest: user answered: error 2$" "$serial"

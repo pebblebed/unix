@@ -184,6 +184,34 @@ int main(void)
     r = writev(fd, lv, 2);
     printf("t: fuse reply longer than the sender's buffer: %ld, %s\n", r, err(r));
 
+    /* The largest reply, FUSE_REPLY_MAX: a 16-byte header and a page
+     * (FUSE_IO_MAX), to a sender with room for the page (the test's
+     * arg 3), by writev in three iovecs. First one byte more, refused
+     * (EINVAL, as Linux refuses a reply longer than its request's);
+     * then a bad second iovec (EFAULT); then the reply whole, which
+     * the request still awaits: neither of the first two delivered
+     * anything. The kernel's line says the page arrived exact. */
+    static char page[4097];
+    for (int i = 0; i < 4097; i++)
+        page[i] = (char)(7 * i + 3);
+    r = ioctl(fd, FUSE_DEV_IOC_SELFTEST, 3);
+    wait_in(fd);
+    r = read(fd, big, sizeof big);
+    memcpy(&ih, big, sizeof ih);
+    oh.len = sizeof oh + 4097; oh.error = 0; oh.unique = ih.unique;
+    struct iovec mv[3] = { { &oh, sizeof oh }, { page, 2048 }, { page + 2048, 2049 } };
+    r2 = writev(fd, mv, 3);
+    e2 = errno;
+    oh.len = sizeof oh + 4096;
+    mv[2].iov_len = 2048;
+    struct iovec bv[3] = { { &oh, sizeof oh }, { (void *)8, 2048 }, { page + 2048, 2048 } };
+    r3 = writev(fd, bv, 3);
+    e3 = errno;
+    r4 = writev(fd, mv, 3);
+    usleep(300000);                     /* the kernel thread's line first: one serial port */
+    printf("t: fuse writev of 4113 bytes: %ld, %s; with a bad second iovec: %ld, %s; of 4112 in three: %ld\n",
+           r2, strerror(e2), r3, strerror(e3), r4);
+
     /* A request left unanswered at the close: its sender gets
      * ENOTCONN (the kernel's line). */
     r = ioctl(fd, FUSE_DEV_IOC_SELFTEST, 2);

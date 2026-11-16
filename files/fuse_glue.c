@@ -19,7 +19,7 @@
  * once it is out, answer 0. A request always fits its reader: the
  * first chunk refuses a call with room for less than
  * FUSE_MIN_READ_BUFFER bytes (EINVAL, Linux's rule and number), and a
- * request is at most 40 + FUSE_ARG_MAX. The room is the call's, which
+ * request is at most FUSE_REQUEST_MAX. The room is the call's, which
  * a file operation is not told: it is read from the thread's saved
  * user frame, read(2)'s third argument or the sum of readv(2)'s
  * iovecs, those read again from user memory by the file layer's chunk
@@ -27,16 +27,22 @@
  * dispatcher's own read of them can only cut its own request short.
  *
  * A write hands this file its piece whole: write(2) up to PIPE_BUF
- * (FILE_RECORD, files/vfs.c), writev(2) gathered up to RECORD_MAX
- * (syscall/dispatch.lean). A reply's header says its length, so a
- * longer write, cut by the file layer, is refused on its first piece
- * (EINVAL), nothing answered. */
+ * (FILE_RECORD, files/vfs.c), writev(2) gathered up to the message
+ * size, FUSE_REPLY_MAX (syscall/dispatch.lean, `gather`; a longer one
+ * refused there, EINVAL, nothing answered), into the thread's scratch
+ * stage or, past RECORD_SCRATCH, into frames (write_msg). A reply's
+ * header says its length, so a longer write(2), cut by the file
+ * layer, is refused on its first piece (EINVAL), nothing answered.
+ * Either way the reply reaches the connection as a struct record_msg
+ * (files/vfs.h), which the emitted fuse_reply passes through to
+ * fuse_slot_in as its `buf`. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "files/vfs.h"
 #include "files/fuse.h"
 #include "files/fuse_prims.h"
+#include "files/pipe_prims.h"
 #include "arch/x86_64/boot/layout.h"
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/user.h"
@@ -66,13 +72,16 @@ static struct thread *fuse_test_dying;
 struct fuse_stage {
     uint64_t len;
     uint64_t off;
-    uint8_t bytes[sizeof(struct fuse_in_header) + FUSE_ARG_MAX];
+    uint8_t bytes[FUSE_REQUEST_MAX];
 };
 _Static_assert(sizeof(struct fuse_stage) <= sizeof ((struct exec_buf *)0)->pack,
                "a request's stage fits the exec buffer's pack");
-_Static_assert(sizeof(struct fuse_in_header) + FUSE_ARG_MAX <= FUSE_MIN_READ_BUFFER,
+_Static_assert(sizeof(struct fuse_in_header) + FUSE_ARG_MAX == FUSE_REQUEST_MAX,
+               "a request is its header and its argument");
+_Static_assert(FUSE_REQUEST_MAX <= FUSE_MIN_READ_BUFFER,
                "a request fits the smallest buffer a read may bring");
-_Static_assert(FUSE_REPLY_MAX <= 4096, "a reply is one piece of a write (PIPE_BUF, files/pipe_prims.h)");
+_Static_assert(FUSE_REPLY_MAX == RECORD_MSG_MAX, "a reply is the largest message a writev gathers");
+_Static_assert(FUSE_REPLY_MAX > RECORD_SCRATCH, "a long reply is staged in frames (write_msg)");
 
 static struct fuse_stage *stage(void)
 {
@@ -139,8 +148,11 @@ void fuse_slot_out(struct fuse_conn *c, uint64_t i)
 uint64_t fuse_slot_in(struct fuse_conn *c, uint64_t i, const void *buf, uint64_t len)
 {
     struct fuse_slot *s = fuse_slot_at(c, i);
+    const struct record_msg *m = buf;
     struct fuse_out_header h;
-    memcpy(&h, buf, sizeof h);
+    if (len != m->n)
+        panic("fuse_slot_in: %lu bytes of a reply of %lu", len, m->n);
+    record_msg_copy(&h, m, 0, sizeof h);
     uint64_t body = len - sizeof h;
     if ((h.error != 0 && body != 0) || body > s->cap) {
         s->rlen = 0;
@@ -148,7 +160,7 @@ uint64_t fuse_slot_in(struct fuse_conn *c, uint64_t i, const void *buf, uint64_t
         return ERR(EINVAL);
     }
     if (body != 0)
-        memcpy(s->reply, (const uint8_t *)buf + sizeof h, body);
+        record_msg_copy(s->reply, m, sizeof h, body);
     s->rlen = body;
     s->err = (uint64_t)(-(int64_t)h.error);
     return len;
@@ -221,21 +233,24 @@ uint64_t fuse_request_noreply(struct fuse_conn *c, struct fuse_req *q)
     return fuse_send(c, q, 1);
 }
 
-/* One whole reply, buf[0..n), in kernel memory: Linux's checks in
+/* One whole reply, m's n bytes, in kernel memory: Linux's checks in
  * Linux's order (fs/fuse/dev.c, fuse_dev_do_write), then the claim of
  * the request it names. A notification (unique 0) is refused: none
  * is taken. */
-static uint64_t dev_write(struct fuse_conn *c, const void *buf, uint64_t n)
+static uint64_t dev_write(struct fuse_conn *c, const struct record_msg *m)
 {
     struct fuse_out_header h;
+    uint64_t n = m->n;
     if (__atomic_load_n(&c->mounted, __ATOMIC_ACQUIRE) == 0)
         return ERR(EPERM);
     if (n < sizeof h)
         return ERR(EINVAL);
-    memcpy(&h, buf, sizeof h);
+    if (n > FUSE_REPLY_MAX)
+        panic("fuse dev_write: %lu bytes", n);
+    record_msg_copy(&h, m, 0, sizeof h);
     if (h.len != n || h.unique == 0 || h.error <= -512 || h.error > 0)
         return ERR(EINVAL);
-    return fuse_reply(c, h.unique, buf, n);
+    return fuse_reply(c, h.unique, m, n);
 }
 
 /* --- The descriptor ---------------------------------------------------- */
@@ -295,9 +310,19 @@ static uint64_t read_op(struct file *f, void *buf, uint64_t n)
     return m;                                       /* 0 once the request is out: the call ends */
 }
 
+/* A piece of write(2) (at most PIPE_BUF), or a writev gathered into
+ * the scratch stage (at most RECORD_SCRATCH): one part. */
 static uint64_t write_op(struct file *f, const void *buf, uint64_t n)
 {
-    return dev_write(f->priv, buf, n);
+    _Static_assert(PIPE_BUF <= RECORD_PART && RECORD_SCRATCH <= RECORD_PART, "one part");
+    struct record_msg m = { .n = n, .part = { buf } };
+    return dev_write(f->priv, &m);
+}
+
+/* A writev gathered into frames: up to FUSE_REPLY_MAX. */
+static uint64_t write_msg_op(struct file *f, const struct record_msg *m)
+{
+    return dev_write(f->priv, m);
 }
 
 static uint64_t poll_op(struct file *f)
@@ -320,6 +345,7 @@ static uint64_t lseek_op(struct file *f, uint64_t off, uint64_t whence)
 }
 
 static void test_sender(void *arg);
+static void test_sender_io(void *arg);
 
 /* FUSE_DEV_IOC_CLONE and every other request: ENOTTY. The boot test's
  * own request is taken only under "fusetest". */
@@ -331,9 +357,9 @@ static uint64_t ioctl_op(struct file *f, uint64_t req, uint64_t arg, void *buf)
         return ERR(ENOTTY);
     if (arg == 1)
         return fuse_mount(c);
-    if (arg == 2) {
+    if (arg == 2 || arg == 3) {
         fuse_conn_get(c);
-        if (thread_create_try("fusereq", test_sender, c, 1) == THREAD_NONE) {
+        if (thread_create_try("fusereq", arg == 2 ? test_sender : test_sender_io, c, 1) == THREAD_NONE) {
             fuse_conn_put(c);
             return ERR(ENOMEM);
         }
@@ -354,6 +380,8 @@ static void release_op(struct file *f)
 static const struct file_ops fuse_ops = {
     .read = read_op, .write = write_op, .lseek = lseek_op, .ioctl = ioctl_op, .poll = poll_op,
     .release = release_op, .gen = gen_op,
+    .msg_max = FUSE_REPLY_MAX, .msg_toolong = ERR(EINVAL),     /* Linux's answer to a reply too long */
+    .write_msg = write_msg_op,
 };
 
 /* Each open makes a connection, not yet mounted. A refused open keeps
@@ -400,6 +428,31 @@ static void test_sender(void *arg)
     fuse_conn_put(c);
 }
 
+/* The same with room for FUSE_IO_MAX bytes: the daemon answers with
+ * the whole page, byte i being (7 * i + 3) mod 256 (the judge of the
+ * gathered reply, user/t_fusedev.c). One at a time. */
+static uint8_t test_page[FUSE_IO_MAX];
+
+static void test_sender_io(void *arg)
+{
+    struct fuse_conn *c = arg;
+    static const char msg[] = "hello fuse";
+    memset(test_page, 0, sizeof test_page);
+    struct fuse_req q = { .opcode = ST_ECHO, .nodeid = 7, .arg = msg, .arglen = 10,
+                          .reply = test_page, .cap = sizeof test_page };
+    uint64_t r = fuse_request(c, &q);
+    if (r == 0) {
+        bool same = true;
+        for (uint64_t i = 0; i < q.rlen; i++)
+            same = same && test_page[i] == (uint8_t)(7 * i + 3);
+        printk("fuse selftest: user answered: error 0, %lu bytes, the page %s\n", q.rlen,
+               same ? "exact" : "differs");
+    } else {
+        printk("fuse selftest: user answered: error %lu\n", (uint64_t)-r);
+    }
+    fuse_conn_put(c);
+}
+
 static struct {
     struct fuse_conn *c;
     uint64_t pause;                     /* the daemon takes nothing while set */
@@ -439,7 +492,8 @@ static uint64_t st_reply(uint64_t uq, int32_t err, const void *body, uint64_t n)
         panic("fuse selftest: a reply of %lu bytes", n);
     memcpy(buf, &h, sizeof h);
     memcpy(buf + sizeof h, body, n);
-    return dev_write(st_.c, buf, sizeof h + n);
+    struct record_msg m = { .n = sizeof h + n, .part = { buf } };
+    return dev_write(st_.c, &m);
 }
 
 static void st_daemon(void *arg)

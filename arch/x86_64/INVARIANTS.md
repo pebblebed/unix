@@ -1457,18 +1457,33 @@ establishes is taken as an axiom by everything that runs after it.
     driver's tx_frames) write the scratch area the dispatcher
     sized by sys_ioctl_len (files/calls.c), which asks
     netdev_ioctl_len after the terminal's. A record file's writev
-    (syscall/dispatch.lean, `gather`): sys_fd_record answers 1 only
-    for a descriptor naming a FILE_RECORD file open for writing, and
-    puts the reference fd_file took before answering; record_put
-    copies k bytes of the thread's chunk buffer, which the emitted
-    vfs_copy_in_chunk has just filled, to the record stage (the same
-    pack's frame, a gathered writev being a call of its own) at the
-    offset the dispatcher proves inside RECORD_MAX, panicking
-    otherwise; sys_write_record looks the descriptor up again, hands
-    the stage's first tot bytes to the file's write once, under
+    (syscall/dispatch.lean, `gather`): sys_fd_record answers 0
+    unless the descriptor names a FILE_RECORD file open for
+    writing; else the room of the stage it takes, at most the
+    file's msg_max (<= RECORD_MSG_MAX, a panic otherwise): the
+    pack's RECORD_SCRATCH bytes when msg_max or the calling
+    writev's iovecs' sum (read from the saved user frame through
+    the emitted vfs_copy_in_chunk, a hint only) is no more than
+    RECORD_SCRATCH or the sum is over msg_max, else msg_max bytes
+    in ceil(msg_max / FRAME_SIZE) frames from frame_alloc, or
+    ERR(ENOMEM) with every frame it took freed; it puts the
+    reference fd_file took before answering. record_put copies k
+    bytes of the thread's chunk buffer, which vfs_copy_in_chunk
+    has just filled, to the stage at the offset the dispatcher
+    proves inside the room (`record_put_inside`), panicking
+    otherwise, across a frame boundary in two pieces.
+    record_too_long answers the file's msg_toolong. sys_write_record
+    looks the descriptor up again, hands the stage's first tot bytes
+    to the file's write (scratch) or write_msg (frames) once, under
     nothing but the file's own locks, after every user copy, puts
     the file, and answers EBADF with nothing written if the
-    descriptor no longer names a record file open for writing.
+    descriptor no longer names a record file open for writing, or
+    that file's msg_toolong if its messages are shorter than tot.
+    record_done frees the frames the call took; the dispatcher
+    calls it once on every path after a room is answered
+    (`record_done_once`). No lock is held across a user copy: the
+    frame allocator's lock is taken and released inside
+    sys_fd_record and record_done, outside every copy.
   files/fuse_glue.c and files/fuse_prims.h, the trusted half of a
     FUSE connection whose program is the emitted files/fuse.c
     (files/fuse.lean: send, take, reply, abort, poll, mount). The
@@ -1493,8 +1508,11 @@ establishes is taken as an axiom by everything that runs after it.
     read and write slot i's fields and the caller's own memory only
     (the request and its buffers; the calling thread's stage), and
     are called by the emitted code only in a phase that gives the
-    caller the slot (`own_excl`); fuse_slot_out copies at most 40 +
-    FUSE_ARG_MAX bytes, fuse_slot_in at most the sender's cap, each
+    caller the slot (`own_excl`); fuse_slot_out copies at most
+    FUSE_REQUEST_MAX bytes, fuse_slot_in at most the sender's cap
+    (<= FUSE_IO_MAX) from the reply's struct record_msg (its `buf`,
+    passed through the emitted fuse_reply; the write's one part or
+    a gathered writev's frames, at most FUSE_REPLY_MAX bytes), each
     checked where the request is made (fuse_request) or in
     fuse_slot_in. A sender's buffers are its own until fuse_send
     returns, and fuse_send returns only with the slot's word freed

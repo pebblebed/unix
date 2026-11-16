@@ -39,6 +39,11 @@
 #include "threads/thread_prims.h"
 #include "syscall/syscall.h"
 #include "files/fdcall_prims.h"
+#include "arch/x86_64/boot/layout.h"
+#include "arch/x86_64/hal/trap.h"
+#include "arch/x86_64/hal/user.h"
+#include "memory_management/page_alloc/frame.h"
+#include "syscall/dispatch_prims.h"
 #include "lib/string.h"
 #include "lib/panic.h"
 
@@ -161,6 +166,7 @@ static void release_op(struct file *f)
 static const struct file_ops net_ops = {
     .read = read_op, .write = write_op, .lseek = lseek_op, .ioctl = ioctl_op, .poll = poll_op,
     .release = release_op, .gen = gen_op,
+    .msg_max = NET_FRAME_MAX, .msg_toolong = ERR(EMSGSIZE),     /* a frame, Linux's TAP answer */
 };
 
 /* The major's open: a device that is up, the one open (EBUSY while
@@ -195,25 +201,108 @@ uint64_t netdev_ioctl_len(uint64_t req)
 
 /* --- writev on a record file (syscall/dispatch.lean, `gather`) ---------
  *
- * The record stage is the thread's frame stage above (the exec
- * buffer's pack, NET_FRAME_MAX bytes): a gathered writev is a call of
- * its own, so no read's frame is in it then (that is valid only while
- * stage_serial is the current call, and a read in a later call takes
- * a new one), and select and execve use the pack in calls of their
- * own. The dispatcher appends each chunk it copied in at the offset
- * its proof bounds (tot + i + k <= RECORD_MAX, k <= SYS_WRITE_MAX);
- * record_put checks it again and panics on a violation. No lock is
- * taken here but the file's own in its write, after every user copy. */
-_Static_assert(RECORD_MAX == NET_FRAME_MAX, "the record stage is a frame's");
+ * The record stage: RECORD_SCRATCH bytes in the thread's exec buffer's
+ * pack, or, for a message longer than that, frames taken for the call.
+ * A gathered writev is a call of its own, so no read's frame is in the
+ * pack then (that is valid only while stage_serial is the current
+ * call, and a read in a later call takes a new one), and select and
+ * execve use the pack in calls of their own. sys_fd_record takes the
+ * stage and answers its room; the dispatcher appends each chunk it
+ * copied in at the offset its proof bounds (tot + i + k <= rec <=
+ * RECORD_MSG_MAX, k <= SYS_WRITE_MAX: record_put_inside), which
+ * record_put checks again against the room and panics on a violation;
+ * sys_write_record hands it over; record_done gives the frames back,
+ * on every path out of the gather once the stage was taken (the
+ * dispatcher's record_done_once). No lock is taken here but the
+ * frame allocator's, before and after every user copy, and the file's
+ * own in its write, after every copy. */
+struct record_stage {
+    uint64_t room;                      /* the call's limit: the bytes the stage holds */
+    uint64_t toolong;                   /* the device's answer to a message over it */
+    uint64_t nfr;                       /* frames taken for the call; 0: the bytes are in `scratch` */
+    struct frame *fr[RECORD_PARTS];
+    uint8_t scratch[RECORD_SCRATCH];
+};
+_Static_assert(sizeof(struct record_stage) <= sizeof ((struct exec_buf *)0)->pack,
+               "the record stage fits the exec buffer's pack");
+_Static_assert(RECORD_PART == FRAME_SIZE, "a message's part is a frame");
+_Static_assert(NET_FRAME_MAX <= RECORD_SCRATCH, "a frame is gathered in the scratch stage, no frame taken");
+_Static_assert(16 * WRITEV_IOV_MAX <= SYS_WRITE_MAX, "writev's iovecs fit one chunk");
 
-/* Whether fd names a record file (FILE_RECORD) open for writing: 1 or
- * 0. The reference fd_file takes is put before the answer. */
+static struct record_stage *rstage(void)
+{
+    return (struct record_stage *)thread_self()->exec->pack;
+}
+
+/* The sum of the calling writev's iovec lengths (the saved frame's
+ * rsi and rdx, which the dispatcher checked: at most WRITEV_IOV_MAX
+ * iovecs inside the user half), saturated; UINT64_MAX when they
+ * cannot be read. Only a hint for the stage's size: the dispatcher
+ * reads them again and checks what it reads against the room. */
+static uint64_t iov_sum(void)
+{
+    struct thread *t = thread_self();
+    struct trap_frame *fr = user_frame(t);
+    uint64_t p = fr->rsi, cnt = fr->rdx, sum = 0;
+    if (cnt > WRITEV_IOV_MAX || p >= USER_TOP || 16 * cnt > USER_TOP - p)
+        return UINT64_MAX;
+    if (cnt == 0)
+        return 0;
+    if (vfs_copy_in_chunk(p, 16 * cnt) != 0)
+        return UINT64_MAX;
+    for (uint64_t j = 0; j < cnt; j++) {
+        uint64_t len;
+        memcpy(&len, t->exec->chunk + 16 * j + 8, sizeof len);
+        sum = len > UINT64_MAX / 2 - sum ? UINT64_MAX / 2 : sum + len;
+    }
+    return sum;
+}
+
+static void stage_free(struct record_stage *st)
+{
+    for (uint64_t i = 0; i < st->nfr; i++)
+        frame_free(st->fr[i]);
+    st->nfr = 0;
+}
+
+/* Whether fd names a record file (FILE_RECORD) open for writing: 0
+ * if not; else the stage taken and its room, 1..RECORD_MSG_MAX (the
+ * device's msg_max, or RECORD_SCRATCH or less when the call's iovecs
+ * sum to no more or to more than msg_max, a message to be refused
+ * either way); ERR(ENOMEM) when its frames cannot be had, none then
+ * held. The reference fd_file takes is put before the answer. */
 uint64_t sys_fd_record(uint64_t fd)
 {
+    struct record_stage *st = rstage();
+    st->nfr = 0;
     struct file *f = fd_file(fd);
     if (f == NULL)
         return 0;
-    uint64_t r = (f->flags & FILE_RECORD) != 0 && !file_is_path(f) && file_writable(f);
+    uint64_t r = 0;
+    if ((f->flags & FILE_RECORD) != 0 && !file_is_path(f) && file_writable(f)) {
+        uint64_t max = f->ops->msg_max;
+        if (max == 0 || max > RECORD_MSG_MAX || (max > RECORD_SCRATCH && f->ops->write_msg == NULL))
+            panic("sys_fd_record: a record file's message size %lu", max);
+        st->toolong = f->ops->msg_toolong;
+        uint64_t want = max > RECORD_SCRATCH ? iov_sum() : 0;
+        if (want <= RECORD_SCRATCH || want > max) {
+            r = max < RECORD_SCRATCH ? max : RECORD_SCRATCH;
+        } else {
+            uint64_t n = (max + RECORD_PART - 1) / RECORD_PART;
+            for (; st->nfr < n; st->nfr++) {
+                st->fr[st->nfr] = frame_alloc(FRAME_OWNER_STAGE);
+                if (st->fr[st->nfr] == FRAME_NONE)
+                    break;
+            }
+            if (st->nfr < n) {
+                stage_free(st);
+                r = ERR(ENOMEM);
+            } else {
+                r = max;
+            }
+        }
+    }
+    st->room = IS_ERR(r) ? 0 : r;
     file_put(f);
     return r;
 }
@@ -222,29 +311,67 @@ uint64_t sys_fd_record(uint64_t fd)
  * memory by vfs_copy_in_chunk, to the stage at off. */
 void record_put(uint64_t off, uint64_t k)
 {
-    if (k > SYS_WRITE_MAX || off > RECORD_MAX || k > RECORD_MAX - off)
-        panic("record_put: %lu bytes at %lu", k, off);
-    memcpy(stage()->frame + off, thread_self()->exec->chunk, k);
+    struct record_stage *st = rstage();
+    if (k > SYS_WRITE_MAX || off > st->room || k > st->room - off)
+        panic("record_put: %lu bytes at %lu, room %lu", k, off, st->room);
+    const uint8_t *src = thread_self()->exec->chunk;
+    if (st->nfr == 0) {
+        memcpy(st->scratch + off, src, k);
+        return;
+    }
+    while (k != 0) {
+        uint64_t m = RECORD_PART - off % RECORD_PART;
+        if (m > k)
+            m = k;
+        memcpy((uint8_t *)frame_virt(st->fr[off / RECORD_PART]) + off % RECORD_PART, src, m);
+        src += m;
+        off += m;
+        k -= m;
+    }
 }
 
-/* The stage's first tot bytes (1..RECORD_MAX) to fd's write, once: its
+/* The answer to a message longer than the room: the device's
+ * (EMSGSIZE for a frame, EINVAL for a FUSE reply). */
+uint64_t record_too_long(void)
+{
+    return rstage()->toolong;
+}
+
+/* The stage's frames given back, if the call took any. */
+void record_done(void)
+{
+    stage_free(rstage());
+}
+
+/* The stage's first tot bytes (1..room) to fd's write, once: its
  * answer. The descriptor is looked up again; if another thread closed
  * it or put another file in its place since sys_fd_record, and it no
  * longer names a record file open for writing, nothing is written and
- * the answer is EBADF, as if the close had come first. */
+ * the answer is EBADF, as if the close had come first; if it names
+ * one whose messages are shorter than tot, that file's refusal. */
 uint64_t sys_write_record(uint64_t fd, uint64_t tot)
 {
-    if (tot == 0 || tot > RECORD_MAX)
-        panic("sys_write_record: %lu bytes", tot);
+    struct record_stage *st = rstage();
+    if (tot == 0 || tot > st->room)
+        panic("sys_write_record: %lu bytes, room %lu", tot, st->room);
     struct file *f = fd_file(fd);
     if (f == NULL)
         return ERR(EBADF);
     uint64_t r;
     if ((f->flags & FILE_RECORD) == 0 || file_is_path(f) || !file_writable(f) || f->ops->write == NULL) {
         r = ERR(EBADF);
+    } else if (tot > f->ops->msg_max) {
+        r = f->ops->msg_toolong;
     } else {
         file_pos_lock(f);
-        r = f->ops->write(f, stage()->frame, tot);
+        if (st->nfr == 0) {
+            r = f->ops->write(f, st->scratch, tot);
+        } else {
+            struct record_msg m = { .n = tot };
+            for (uint64_t i = 0; i < RECORD_PARTS; i++)
+                m.part[i] = i < st->nfr ? frame_virt(st->fr[i]) : NULL;
+            r = f->ops->write_msg(f, &m);
+        }
         file_pos_unlock(f);
         if (!IS_ERR(r) && r > tot)
             panic("sys_write_record: the file accepted %lu of %lu bytes", r, tot);

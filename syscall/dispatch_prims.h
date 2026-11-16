@@ -26,19 +26,27 @@ uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n);
 uint64_t sys_write(uint64_t fd, uint64_t p, uint64_t n);
 uint64_t sys_getdents64(uint64_t fd, uint64_t p, uint64_t n);
 /* writev on a record file (files/netdev_glue.c; dispatch.lean's
- * `gather`). sys_fd_record: 1 when fd names a FILE_RECORD file open
- * for writing, else 0; holds nothing after. vfs_copy_in_chunk: the
- * file layer's chunk copy (emitted, syscall/ucopy.c; precondition
- * n <= SYS_WRITE_MAX and p + n <= USER_TOP), the bytes not copied.
- * record_put(off, k): the k bytes it copied, from the thread's chunk
- * buffer to its record stage at off (off + k <= RECORD_MAX, which the
- * dispatcher proves; a panic otherwise). sys_write_record(fd, tot):
- * the stage's first tot bytes handed to fd's write once, its answer
- * (EBADF when fd no longer names a record file open for writing). */
+ * `gather`). sys_fd_record: 0 when fd names no FILE_RECORD file open
+ * for writing; else the room of the stage it took for the call,
+ * 1..RECORD_MSG_MAX (the device's message size, or less), or an error
+ * above RECORD_MSG_MAX with nothing taken (ENOMEM); holds no
+ * reference after. vfs_copy_in_chunk: the file layer's chunk copy
+ * (emitted, syscall/ucopy.c; precondition n <= SYS_WRITE_MAX and
+ * p + n <= USER_TOP), the bytes not copied. record_put(off, k): the k
+ * bytes it copied, from the thread's chunk buffer to its record stage
+ * at off (off + k <= the room, which the dispatcher proves; a panic
+ * otherwise). record_too_long(): the device's answer to a message
+ * longer than the room. sys_write_record(fd, tot): the stage's first
+ * tot bytes handed to fd's write once, its answer (EBADF when fd no
+ * longer names a record file open for writing). record_done(): the
+ * stage's frames given back, once on every path after a room was
+ * answered (record_done_once). */
 uint64_t sys_fd_record(uint64_t fd);
 uint64_t vfs_copy_in_chunk(uint64_t p, uint64_t n);
 void record_put(uint64_t off, uint64_t k);
+uint64_t record_too_long(void);
 uint64_t sys_write_record(uint64_t fd, uint64_t tot);
+void record_done(void);
 /* A path into the thread's path buffer (exec's copy; precondition
  * p + EXEC_STR_MAX <= USER_TOP): 0, EFAULT, or ENAMETOOLONG. */
 uint64_t vfs_path_in(uint64_t p);
