@@ -14462,6 +14462,7 @@ LEFT, each recorded where it lives:
   the reference kernel fixes it there or at the open is not
   measured (t_tmpfs's line creates after "..").
 (w2d, larger model; w2a's cut, the owner's word of 2026-11-16; taken, 2026-11-16)
+(w2c, smaller model; w2a's cut, the owner's word of 2026-11-16; taken, 2026-11-16)
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,
