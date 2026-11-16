@@ -239,9 +239,44 @@ lent to it at the first lock is on its way to raise it: past its
 lend, or past its read of where the thread sleeps with the thread
 still enrolled there and its enrolment count as the walker read it)
 and hop_travels (so, with level_quiet, the level of a thread
-enrolled on the first lock has gone one lock up the chain). Checked
-on that program's executions only (concurrency/lendlock_sim.py):
-E1 of unwaived threads. The lock's chain,
+enrolled on the first lock has gone one lock up the chain). And
+the other direction, in the form that is true (PLAN.md, "G8h";
+concurrency/lendlock_exact.lean, on lendlock_warr_step.lean,
+lendlock_warr.lean, lendlock_hopn.lean and lendlock_epoch.lean; the
+same bound): e1_run (a thread enrolled on a lock and past the store
+of its level is queued at its base level or at a level some record
+lends it now, unless a lender is between its count of a loan to it
+and its record's words, or a walker that lent to it has not yet
+raised it and it is queued no better than every such level: of
+every thread no waive has taken a loan from since it enrolled) and
+e1_unwaived (so of every thread, at the end of a run that has left
+none so marked). The marks are a run's history: a walker's
+lend_waive marks the thread whose loan it takes; a thread's own
+enrolment clears its mark, unless a walker stands between a waive of
+a loan to it and that waive's count. Of a marked thread this
+promises nothing: it may sleep at a level better than its base and
+than every level a record lends it, with no lender counting for it
+and no walker on its way to it, until it is popped or raised; what
+is above (the cover, the order, mutual exclusion) is promised of it
+as of any thread. The walk's waive on a stale read of the owner is
+the cause, as in the walk's own model ("Priority is lent", below),
+and is left as it is by the owner's ruling of 2026-11-15. Under it:
+whop_reach (a record lending to an enrolled thread has that thread
+not yet past the record's level in the scan of its own counts, or
+queued at least as well, or a walker that lent to it on its way to
+raise it, the thread's enrolment count as that walker read it),
+ep_reach (a walker's reading of that count is not ahead of it, and
+is the count from the walk's comparison to the end of its move) and
+wmoveup_reach (the walk moves a sleeper only to a better level).
+Assumed, and needed for this alone: the enrolment count, a natural
+number in the listing and a 64-bit word in the C, does not wrap, so
+that a reading equal to the count means no enrolment since
+(lendlock_exact.lean's header says which clause rests on it). Under
+x86-TSO (e1_run_tso): the drained view is the end of an SC run
+whose marks give E1 of its unmarked threads. Of a marked thread
+that program's executions (concurrency/lendlock_sim.py) show
+nothing either: no random run there marks a sleeper. The lock's
+chain,
 chosen by its class and within the
 class by its address, names the sleepq lock that guards its
 turnstile (PLAN.md, "Wait queues"); chain indexes ascend with the

@@ -166,6 +166,12 @@
 # the family's (lend_walk2_sim.py reaches a marked sleeper only by its
 # hand schedule, `waive`), so of a waived thread the runs here check
 # nothing and the clauses that speak of marks are proved, not run.
+# Nor `late213` (the witness's range one pc longer), `ts63` (`tS` one
+# pc longer) and `nomarks` (the six checked of marked threads too):
+# three more that only a marked sleeper or an unreached pc would
+# show. The run prints `marked`, the instants at which a marked
+# thread sleeps enrolled, and `excess`, those at which it has no
+# warrant: both 0 in every run above.
 # With `view`, at every step: the queue's words and each CPU's
 # tracked locals are those of a state of concurrency/turnstile2.lean's
 # program run beside the listing, two agents to a CPU (`V:`;
@@ -871,8 +877,16 @@ def check_warr(s, n):
         if direct(cpus[t - 1], t, G('tepri', b)): continue
         if not any(wit(c, b, t, 120 if mut('wit120') else 119) and fresh(c, t) for c in cpus):
             return f'hopn: lock {b} lends {G("tepri", b)} to {t}, at pc {cpus[t - 1]["pc"]}, and no walker is on its way'
+    for j in W:
+        # a marked thread is promised nothing of E1: count where it has none
+        if 1 <= j <= n and G('on', j) and 78 <= cpus[j - 1]['pc'] <= 223:
+            tp = G('tpri', j); XSTAT['marked'] += 1
+            cnt = any(c['pc'] in JA and c['l'].get('t', 0) == j for c in cpus)
+            hop = any(124 <= c['pc'] <= 212 and c['l'].get('o', 0) == j for c in cpus)
+            better = tp < G('base', j) and all(tp < G('tepri', b) for b in range(1, NLOCKS + 1) if G('inh', b) == j)
+            if not (warranted(j, tp) or cnt or (hop and not better)): XSTAT['excess'] += 1
     for j in range(1, n + 1):
-        if not G('on', j) or j in W: continue
+        if not G('on', j) or (j in W and not mut('nomarks')): continue
         d = cpus[j - 1]
         for k, c in enumerate(cpus):
             if not late(c, j): continue
@@ -904,6 +918,8 @@ def check_warr(s, n):
                 return f'E1: thread {j} pc {pc} queued at {tp}'
     return None
 
+XSTAT = {'marked': 0, 'excess': 0}
+
 def mark_waived(s, n, k):
     """lendlock_warr.lean's `waived`: the marks after a step of `k`."""
     c = s['cpu'][k]; pc = c['pc']; W = s['W']; me = k + 1
@@ -933,7 +949,7 @@ def check(s, n, stats):
         if bad: raise Bad('P: ' + bad)
         bad = check_warr(s, n)
         if bad: raise Bad('X: ' + bad)
-        stats['marked'] += sum(1 for t in s['W'] if g.get(('on', t), 0))
+        stats['marked'], stats['excess'] = XSTAT['marked'], XSTAT['excess']
     busy = set()
     for c in cpus: busy.update(c['held'])
     rel = set(c['clearing'] for c in cpus if c['clearing'])
@@ -1055,7 +1071,7 @@ def run(seed, stats):
 def main():
     stats = {k: 0 for k in ('steps', 'takes', 'fast', 'blocks', 'pops', 'wakes', 'walks', 'hops', 'refused', 'waives',
                             'quiet', 'covered', 'hopping', 'quiet_all', 'e1', 'e1_waived', 'agent', 'moves',
-                            'opops', 'overtaken', 'omoves', 'hopwit', 'marked')}
+                            'opops', 'overtaken', 'omoves', 'hopwit', 'marked', 'excess')}
     ok = True
     for r in range(RUNS):
         if not run(SEED0 + r, stats): ok = False; break

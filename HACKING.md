@@ -1867,6 +1867,47 @@ declaration on: a hypothesis of that name later in the file no
 longer parses, and a script that renames a macro renames the binder
 with it. Give macros a prefix no binder has (`hq_`).
 
+A family's layer carried to such a listing by its text (concurrency/
+lendlock_warr.lean and the four modules beside it; PLAN.md, G8h).
+Where the family's invariant is of states and its frame lemmas take
+a state, a CPU record and a store (lend_walk2_warr.lean: four hundred
+lines that name pcs in their definitions only), do not restate them:
+copy the lemmas by a script that maps each pc as a whole number
+(`\b94\b` to `119`), rewrite the definitions by hand, and say the
+pc map once in the header. They compiled as copied. The cases are
+then the family's cases with its clauses' names exchanged for the
+listing's layers', and a generator of a hundred lines (the frame
+call, the closers and the per-CPU facts one token each) keeps thirty
+of them alike. Run the clauses on the simulator at the new pcs
+first; what the listing has and the family has not shows there (a
+return inside the move, 192, that the walk's own test excludes; two
+jumps no run reaches inside a class's range, 167 and 58, which go
+into the class so that the table passes them). Four traps. (1) Two
+modules of the tree cannot be imported together: turnstile2_fifo.lean
+and turnstile2_tso.lean each declare `Concurrency.Turnstile2.lts_keep`
+("environment already contains"), so nothing imports lendlock_move,
+_fifo, _place, _wake or _trace beside lendlock_tso, _level, _none,
+_busy or _whole; a layer wanted from the other side is proved again
+(lendlock_epoch.lean's `WMoveUp`) until a grain that owns one of the
+two files renames its lemma. (2) A macro is a name of the whole
+build, not of a namespace: a module that imports a family's step
+module has its tactics (`x_on`, `lent_c`), and a two-letter macro
+(`ek`) was another module's with an argument; the symptom is a parse
+error at the next line ("unexpected token '_'; expected command")
+and the other macro's error at the call. Prefix a layer's macros,
+and copy a small lemma sooner than import a module for it. (3) In a
+`first` alternative, `have h := f (by simp [hp])` whose `simp` leaves
+`False` does not fail: goals left at the end of a nested `by` are
+logged and admitted, not thrown, the alternative counts as taken and
+the build fails far from the cause. End such a block with `done`, or
+close it with `omega`; both throw. (4) A parameter of the family
+that its program fixed by a map (the enrolment count, `Fresh`,
+`Live`) is a clause of the state where the listing has the
+instruction itself: ask of the parameters only what holds across
+that instruction too (the hop's condition of threads other than the
+one stepping through its count; liveness only of a walker past its
+read), and the count's step is a case like any other.
+
 A program's part seen as a run of a proved program (concurrency/
 lendlock_view.lean, lendlock_view_step.lean; PLAN.md, G8b). Where a
 large listing contains a proved program's bodies renamed, and what
