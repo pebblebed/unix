@@ -2594,6 +2594,25 @@ Lean
   split times out: prove a pc fact in a lemma with a small context
   (sleepq_list.lean's `mid_vac`). A record literal's `.pc` is opaque
   to omega until `simp` reduces the projection.
+- A program with a parameter (devices/virtio/virtq.lean's `prog N`,
+  the queue's size a `.sym "VIRTQ_N" N`) has no `prog_eq` by
+  `decide`, the statement not being closed; `:= rfl` proves it for
+  every `N`, under `set_option maxRecDepth 100000` and `maxHeartbeats
+  4000000` at eighty instructions, in about fifteen seconds: keep it
+  in the program's module, away from the proofs that are edited. A
+  theorem a pc (`pc17 ... : CI N (gdrv N s val)`, generated) instead
+  of one theorem of eighty-three cases keeps each inside the default
+  heartbeats and makes an error name its instruction.
+- A clause `pc = 55 ∨ pc = 57 → False` simplified at its own pc
+  becomes `False` and closes the goal, and the closer's next tactic
+  then fails with "no goals": give such a pc its own one-line case.
+- To compile one module outside lake while a `make` holds the
+  workspace: `lean -o DIR/a/b/M.olean a/b/M.lean` with LEAN_PATH a
+  directory of your own. Lean resolves a module in the first path
+  entry that has the module's top-level directory, so that
+  directory must hold links to every top-level directory of
+  .lake/build/lib/lean and, for the one you add to (devices/), a
+  real directory of links to its subdirectories beside your own.
 - `by_contra` and `tauto` are Mathlib's; this tree has core only:
   `Classical.byContradiction fun h => ...`, and the disjunction split
   by hand.

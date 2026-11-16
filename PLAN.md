@@ -6121,10 +6121,11 @@ past smp_start's fixed four-tick wait. Boots to the smp line: 7 of
 10 with four CPUs with the probes, 10 of 10 with the scan's call or
 its BAR probes taken out. After smp_start nothing waits on it.
 (n1i, larger model; taken, 2026-11-15)
-n1i done but for one joined theorem, 2026-11-16 (COMMITS; its gate:
+n1i done but for one joined theorem, 2026-11-16 (e239ce0; its gate:
 make with no warning and every "matches" line, virtq.c's among them,
 the boot test PASS three times and the differential test PASS, each
-on its first run). The kernel sends and receives Ethernet frames
+on its first run; after the rebase that brought n1d's epoll, make
+NOCHECK=1, the boot test and the differential test PASS again). The kernel sends and receives Ethernet frames
 through a virtio-net device; the queue's protocol is proved, the
 device's side trusted and written down. All in one landing: the four
 steps were built and gated together (the first full make of the
@@ -6168,7 +6169,9 @@ the line was there on the harness's machine (irq 11) and a level
 entry acknowledged at the device needs no message table, so less is
 trusted. The stub reads the ISR status (lowering the line), posts,
 EOIs; the thread, pinned, reaps an entry of each ring a turn,
-unmasked. (4) The judge, in the boot test, QEMU's user network
+unmasked; it is created and the line routed with preemption off,
+so both are the same CPU's (the handoff's condition, which the
+serial port's and the keyboard's set-up leave to chance). (4) The judge, in the boot test, QEMU's user network
 behind the device (test/boot/run.sh: -netdev user,ipv6=off, so the
 network sends nothing unasked): the MAC 52:54:00:12:34:56 printed;
 an ARP request for 10.0.2.2 answered, the reply's first 42 bytes
