@@ -28,9 +28,7 @@ walk of a list, and INTR_OFF_MAX's chain theorem with one hypothesis
 left, exit_losses. The lending lock is a model again (G8r). The
 wake list's drain is in batches of DRAIN_BATCH in the kernel, and no
 term of INTR_OFF_MAX grows with the number of threads (X12b, done
-2026-11-16). The cap on threads is a word fixed at boot from memory,
-at most the compile-time THREADS_MAX, and thread_alloc's theorems
-are of every cap (t2, done 2026-11-16). The whole-list drain's proof family is deleted
+2026-11-16). The whole-list drain's proof family is deleted
 (X12g, done 2026-11-16). The cap on threads is a word fixed at boot
 from memory, at most the compile-time THREADS_MAX, and
 thread_alloc's theorems are of every cap (t2, done 2026-11-16).
