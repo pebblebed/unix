@@ -12707,6 +12707,39 @@ not got; the readers of the table are held by their frame instead
 and their answers by a history of the run.
 Commit: this section's.
 (u1b3, larger model; cut 2026-11-16 as what u1b2 left (a), (b), (c); taken, 2026-11-16)
+u1b3, THE CROSSING AS THE C HAS IT AND AS walk.lean HAS IT
+(2026-11-16, read before any change; step 1 of the grain). The C:
+files/vnode.c's vfs_step calls c = mount_up(m, dir) in its loop at
+".." and c = mount_down(m, w) after the lookup; both are
+files/mtabd.c's, emitted from files/mtabd.lean (upS, downS).
+mount_up: adaptive_acquire(&mount_lock); x = NULL; r0 = m->root;
+if (r0 == dir) { x = m->covered; if (x != NULL) vnode_get(x); }
+adaptive_release(&mount_lock); return x. mount_down the same with
+the words exchanged: c0 = m->covered; if (c0 == w) { x = m->root;
+... }. vfs_step takes a NULL as no mount (the loop's m = NULL; w
+kept). files/walk.lean's readerOf gives the two calls the bodies
+Vn.mcovGetS and Vn.mrootGetS: x = m->covered (x = m->root); if (x
+!= NULL) vnode_get(x). The model differs from the C in four things:
+(1) no lock: neither the acquire nor the release, so no instruction
+of the walk touches the owner word and nothing orders a crossing
+against a mount; (2) no second look: the model loads the other word
+whatever the record's first word holds now, so it crosses through a
+record that is no longer the reader's (unmounted, or unmounted and
+used again) where the C answers NULL and stays; (3) x is not set to
+NULL first (in the model it is always loaded); (4) the locals r0,
+c0 and the lock's l, me, self, old are not the model's. What is the
+same: the callee's parameters m, dir and w are the caller's locals
+of those names (walk_calls's reading holds), the answer is x and
+the call's text assigns it to c, vnode_get(x) is the same
+increment, and the loop around the call is the C's. No further
+drift found in the calls of walk_calls's list: mount_rooted_at,
+mount_covering (v assigned w), and the two crossings' texts are as
+vnode.c prints them. Five pcs of 464 become nineteen at each
+crossing (the lock's specification, nine instructions; x = NULL;
+the look; the load; the get; the release): 492 instructions, every
+pc from 228 on moved by 14 and from 318 on by 28. No emitted C
+changes: vnode.c prints the call's text, and the body relink gives
+it is not printed.
 (u1c, larger model; from u1a's cut; taken, 2026-11-16)
 u1c DONE, 2026-11-16 (commits below). /dev/fuse and the kernel's
 side of a FUSE request, with no filesystem attached: the queue
