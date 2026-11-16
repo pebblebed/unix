@@ -18,12 +18,17 @@
  * and the child each write a page written before the fork and one
  * never written, and neither reads the other's bytes; untouched
  * pages made read-only read zero, refuse a store with SIGSEGV, and
- * take one when writable again. Last, a child maps more than the
+ * take one when writable again; the kernel's own reads and writes
+ * of pages never touched (write(2), read(2), a futex word, a path)
+ * are answered as the program's would be (PLAN.md, m5b). Last, a
+ * child maps more than the
  * machine has, 32 MB at a time, and writes every page: when no frame
  * can be had for a write the process is killed with SIGKILL (the
  * reference kernel's OOM killer; this kernel's fault path), init
  * lives, and the memory is there again. It ends by sleeping. */
 #include <errno.h>
+#include <fcntl.h>
+#include <time.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
@@ -180,6 +185,62 @@ int main(void)
     r = mprotect(m, 8 * PG, PROT_READ | PROT_WRITE);
     m[2 * PG] = 6;
     printf("t: writable again %d, a store holds %d\n", r, m[2 * PG] == 6 && zero(m + 3 * PG, PG) && zero(m, PG));
+
+    /* The kernel's own first touch (PLAN.md, m5b): a system call
+     * that reads or writes pages no instruction of the program has
+     * touched is answered as if it had. A write(2) from two
+     * untouched pages gives zeros; a read(2) into two more fills
+     * them; a futex wait on an untouched word finds zero there (so
+     * another value is EAGAIN and zero waits out its time); a path
+     * read from an untouched page is the empty string; a page read
+     * first and written after holds the write; an untouched page
+     * made read-only can be read by the kernel and not written
+     * (EFAULT), and one with no access neither. (The pipe is not
+     * read again after the read that faults: whether that read
+     * took the bytes differs between the two kernels, and is the
+     * pipe's to say, not this test's.) */
+    char *k = anon(32 * PG, PROT_READ | PROT_WRITE, 0);
+    int pf[2];
+    if (k == NULL || pipe(pf) != 0)
+        return 1;
+    long wr = write(pf[1], k + PG / 2, PG);
+    long rd = read(pf[0], k + 4 * PG + PG / 2, PG);
+    printf("t: write from untouched pages %ld, read into untouched pages %ld, zero %d\n", wr, rd,
+           zero(k + 4 * PG, 2 * PG));
+    memset(k + 20 * PG, 'q', 2 * PG);
+    wr = write(pf[1], k + 20 * PG + 100, PG);
+    rd = read(pf[0], k + 8 * PG + PG / 2, PG);
+    printf("t: read of written bytes into untouched pages %ld %ld, there %d, around zero %d\n", wr, rd,
+           k[8 * PG + PG / 2] == 'q' && k[9 * PG + PG / 2 - 1] == 'q',
+           zero(k + 8 * PG, PG / 2) && zero(k + 9 * PG + PG / 2, PG / 2));
+    errno = 0;
+    long fr = syscall(SYS_futex, k + 12 * PG, 0 /* FUTEX_WAIT */, 1, NULL, NULL, 0);
+    printf("t: futex wait on an untouched word, another value: %ld errno %d\n", fr, errno);
+    struct timespec fts = { 0, 30000000L };
+    errno = 0;
+    fr = syscall(SYS_futex, k + 13 * PG + 8, 0, 0, &fts, NULL, 0);
+    printf("t: futex wait on an untouched word, its value: %ld errno %d\n", fr, errno);
+    errno = 0;
+    int ofd = open(k + 14 * PG, O_RDONLY);
+    printf("t: a path in an untouched page: %d errno %d\n", ofd, errno);
+    volatile char seen = k[16 * PG + 5];
+    k[16 * PG + 5] = 7;
+    printf("t: read first %d, then a write holds %d\n", seen, k[16 * PG + 5] == 7 && zero(k + 16 * PG, 5));
+    r = mprotect(k + 18 * PG, PG, PROT_READ);
+    wr = write(pf[1], k + 18 * PG, 16);
+    errno = 0;
+    rd = read(pf[0], k + 18 * PG, 16);
+    e = errno;
+    printf("t: untouched and read-only %d: the kernel reads it %ld, does not write it %ld errno %d\n", r, wr, rd, e);
+    r = mprotect(k + 19 * PG, PG, PROT_NONE);
+    errno = 0;
+    wr = write(pf[1], k + 19 * PG, 16);
+    printf("t: untouched with no access %d: the kernel does not read it %ld errno %d\n", r, wr, errno);
+    r = mprotect(k + 19 * PG, PG, PROT_READ | PROT_WRITE);
+    k[19 * PG] = 9;
+    printf("t: with access again %d it reads zero and holds a write %d\n", r, k[19 * PG] == 9 && k[19 * PG + 1] == 0);
+    close(pf[0]);
+    close(pf[1]);
 
     /* No frame for a write: 256 MB mapped, 32 MB at a time, every
      * page written. The child touches its stack first, so the store

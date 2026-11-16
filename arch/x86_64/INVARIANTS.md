@@ -645,6 +645,34 @@ named. (Intel SDM references are to volume 2 for instructions, volume
   An aligned 8-byte store is seen whole by a
     page walk on any CPU: an entry reads as the
     old word or the new one.                      vm/tlb.lean: map, unmap
+  A not-present entry is never cached. NEW
+    2026-11-16 (PLAN.md, m5b); not yet put to the
+    owner. A walk that reads a paging-structure
+    entry with P clear stops there with a page
+    fault and caches nothing for it: no TLB entry
+    for the page and no paging-structure-cache
+    entry made from that entry (the processor
+    caches a translation, or a structure entry,
+    only when P is 1 in every entry the walk
+    used: Intel SDM vol. 3, 4.10.2.3 and
+    4.10.3.1). So a software change of an entry
+    from not present to present needs no
+    invalidation (4.10.4.3), and with P clear
+    every other bit of the word is software's
+    (4.5: ignored by the walk). Section numbers
+    from memory, as the lines below; to be
+    verified against the text. The model's
+    `fill` caches only what a walk finds in the
+    tables, so an entry it holds as empty (an
+    untouched page's word, PTE_LAZY) or as
+    unreadable (PTE_KEPT) yields no pair. What
+    this line does not speak of: a processor's
+    speculative use of a not-present entry's
+    address bits (L1TF); an untouched word's
+    are bits 12 to 14 at most, a low frame
+    number, and the tree states nothing of
+    speculation.                                  vm/tlb.lean: fill;
+                                                  vm/tlb_untouched.lean
   Page walks and the store buffer. Three lines,
     NEW 2026-11-11. All three were answered by
     the owner on 2026-11-12, from knowledge of
@@ -1144,8 +1172,10 @@ establishes is taken as an axiom by everything that runs after it.
     write no entry, take no frame, and answer "no entry" (NULL; a
     table counted missing) at the first absent table; mmu_upte_seek
     returns only a leaf entry it read as naming a frame
-    (PTE_MAPPED), moves its cursor past an absent entry's whole
-    span, never past a mapped page of the range, and reads at most
+    (PTE_MAPPED) or as an untouched page's (PTE_LAZY, below;
+    together PTE_HELD), moves its cursor past an absent entry's
+    whole span, never past a mapped or untouched page of the range,
+    and reads at most
     4 * PT_ENTRIES entries a call; mmu_user_tables_missing is the
     number of tables mmu_upte_make would make for the range's
     pages. The walk that makes, mmu_upte_make(S, va, spare): the
@@ -1181,8 +1211,14 @@ establishes is taken as an axiom by everything that runs after it.
     called with the space's set empty and under the space's lock, so
     nothing walks or edits the tables meanwhile, and it is
     vm/tlb.lean's `destroy` for the subtree below the root.
-    mmu_user_walk calls a function for every present leaf of a
-    root's user half, in address order, reading each entry once,
+    An untouched page's leaf (hal/mmu.h, PTE_LAZY: bit 11 with P
+    and KEPT clear, the page's permission code from bit 12; new
+    2026-11-16, m5b) names no frame: mmu_user_free drops nothing
+    for it and its word goes with its table's zeroing, the table
+    being zeroed whole before it is freed.
+    mmu_user_walk calls a function for every leaf of a root's user
+    half that is present, kept or untouched (PTE_HELD), in address
+    order, reading each entry once,
     under no lock; its caller (vm/space.c's fork) reads each entry
     again under the space's lock before acting on it, and the tables
     themselves are freed only by the destroy.
@@ -1263,21 +1299,57 @@ establishes is taken as an axiom by everything that runs after it.
     kernel's reference to it (the allocation's one) is never
     dropped, so no mapping of it is sole and every write to a page
     that maps it goes by the copy-on-write fault's copy.
-    space_map_zero(S, va, n, prot) is, for each of n unmapped
-    pages whose tables its caller reserved, frame_share of the
-    zero frame and the emitted space_map with prot, SPACE_PROT_COW
-    for SPACE_PROT_W: no entry is written by hand. Its callers:
+    Untouched pages (new 2026-11-16, m5b; vm/INVARIANTS.md, "The
+    zero frame and anonymous memory"). space_map_zero(S, va, n,
+    prot) makes the zero frame if it is not made and then writes,
+    for each of n unmapped pages whose tables its caller reserved,
+    the word PTE_LAZY | prot << PTE_LAZY_SHIFT by hand (pte_write
+    under the space's lock, a section a page table; it panics on
+    an entry that is not zero or has no table): a word with P
+    clear, which the walker does not cache ("A not-present entry
+    is never cached", above) and which tlb.lean holds as an empty
+    entry, so the store is no step of the machine. (Until m5b it
+    was frame_share of the zero frame and the emitted space_map,
+    and no entry was written by hand.) Its callers:
     proc/exec.c's exec_zero_page (a page, in a space no CPU has
     loaded) and proc/sys.c's map_zero_pages and mmap_fixed, under
     the group's mm lock (and sys_madvise's until m5c: now
-    space_zero_run, below). The zero frame's share
+    space_zero_run, below). Trusted of the by-hand
+    stores of or over an untouched word, each in a section of the
+    space's lock in which the entry is read first: the first
+    touch in space_fault (a write: write_frame, a memset of the
+    frame and a second section, both outside the first, then
+    pte_write of space_word(frame, SPACE_PROT_W) if the entry
+    still reads the word the first section read, else the frame
+    freed and the fault answered again from the entry; a read:
+    frame_share of the zero frame and pte_write of its word,
+    copy-on-write for a writable page), each tlb.lean's `map` and
+    owed no flush (vm/tlb_untouched.lean: untouched_uncached,
+    map_noflush); space_protect_user's rewrite of the permission
+    in the word and space_fork's copy of the word into the
+    child's empty entry (no step of the machine: the entry is
+    empty before and after); unmap_shared_run's clear, with no
+    frame_drop for such an entry and with the fence and the
+    cross-call left out when no entry the run cleared had P set
+    (untouched_uncached, and unreadable_uncached for a kept one).
+    Assumed: that these are every store over an untouched word
+    (the emitted space_map, space_unmap_run and space_protect
+    are called only on pages their callers found empty, or mapped
+    on a frame, under the group's mm lock or in a space no thread
+    has: vm/INVARIANTS.md lists them), and that a present entry
+    is replaced by an untouched word only inside a section that
+    flushes before it ends, so the lock's holder may take an
+    untouched word as cached nowhere. space_first_writes and
+    space_first_reads count the first touches, atomic words
+    nothing but a test reads. The zero frame's share
     count is two 64-bit words that only grow (share.lean,
     "Assumptions": no wrap), one by each frame_share, the other by
     each frame_drop; the frame is never freed, so they are never
     made equal again and what bounds them is the calls ever made,
-    below 2^64 for any machine's life (a share is a system call's
-    or an exec's work for a page; at a billion a second, five
-    hundred years), not the mappings standing, which the frames
+    below 2^64 for any machine's life (a share is a fork's work
+    for a page or, since m5b, a first read's fault; at a billion
+    a second, five hundred years), not the mappings standing,
+    which the frames
     for page tables bound far lower. Read, not proved; were a word
     to wrap, frame_sole and frame_drop compare the two words for
     equality only, which stays right while the references
@@ -1304,7 +1376,8 @@ establishes is taken as an axiom by everything that runs after it.
     gave no frame or USER_FRAME_RESERVE, above, kept it: then
     nothing was taken and no entry written, the section having
     only read); space_unmap_pages' step for a run of at most
-    SPACE_RUN_MAX pages whose frames are shared (unmap_shared_run,
+    SPACE_RUN_MAX pages whose frames are shared or that are
+    untouched (unmap_shared_run,
     m5; a batch of one until then: each mapped entry of the run
     cleared, one fence, one xcall2 over the run, and, after the
     section, a frame_drop for each entry cleared, the frames kept
@@ -1316,24 +1389,38 @@ establishes is taken as an axiom by everything that runs after it.
     space_unmap_run, whose chain through frame->vnext a second
     mapper of the frame would race, and which one frame at two
     pages of a run, as the zero frame is, cannot be linked into
-    twice); and space_protect_user, which reads the
+    twice); and space_protect_user, which, for a page that is
+    not untouched, reads the
     entry and the frame's count and calls the emitted space_protect
     with SPACE_PROT_COW in place of SPACE_PROT_W for a shared frame;
     and space_zero_run (m5c), MADV_DONTNEED's replace of a run of at
-    most SPACE_RUN_MAX pages by zero pages, in one section: each
+    most SPACE_RUN_MAX pages by untouched pages (since m5b; by
+    mappings of the zero frame until then), in one section: each
     mapped entry of the run that is not the zero frame's cleared,
-    one fence, one xcall2 over the run, then for each cleared entry
-    frame_share of the zero frame and one pte_write of space_word(z,
-    p), p the entry's own permission with SPACE_PROT_COW for
-    SPACE_PROT_W, into the entry the clear emptied, and, after the
-    section, a frame_drop of each old frame; the entries, frames and
-    permissions kept in local arrays of SPACE_RUN_MAX. That is
-    unmap_shared_run's batch and then space_map's store, the order
-    space_fault's copying path has for one entry, so no CPU holds
-    the old frame's translation when the zero frame's is written,
-    and a thread that faults on a cleared entry waits for the lock
-    in space_fault and finds the zero page; read, not modelled, as
-    unmap_shared_run's run is.
+    one fence, one xcall2 over the run (both left out if no entry
+    cleared had P set), then for each cleared entry one pte_write
+    of the untouched word with p, the page's own permission
+    (SPACE_PROT_W for an entry that was copy-on-write), into the
+    entry the clear emptied, and, after the section, a frame_drop
+    of each old frame; the entries, frames and permissions kept in
+    local arrays of SPACE_RUN_MAX. That is unmap_shared_run's batch
+    and then a store tlb.lean does not see (the entry is empty
+    before and after it), so no CPU holds the old frame's
+    translation when the section ends, which is what lets the
+    untouched word be taken as cached nowhere, and a thread that
+    faults on a cleared entry waits for the lock in space_fault
+    and finds the untouched page; read, not modelled, as
+    unmap_shared_run's run is; and space_remap_zero (new
+    2026-11-16, m5b), MAP_FIXED's replace, the same protocol with
+    the caller's permission and over every entry of the range: a
+    section ends at a page table's end or at SPACE_RUN_MAX
+    mappings cleared; in it an entry that names a frame is cleared
+    and kept in the locals, one that is zero or untouched is
+    written the untouched word at once, then the fence and one
+    xcall2 over the section's pages if a cleared entry had P set,
+    the word into each cleared entry, and after the section a
+    frame_drop of each old frame. It panics on a page with no
+    table (its caller, proc/sys.c's mmap_fixed, reserves first).
     Assumed of them, beyond the protocols: that the frame's bytes do
     not change during the copy, the frame being writable in no space
     (every writable-to-copy-on-write narrowing flushed before a
@@ -1850,7 +1937,11 @@ establishes is taken as an axiom by everything that runs after it.
     changes during the pass is read before or after the change, so
     the census is the table at one instant only while no CPU
     allocates or frees; its reader (user/t_frames.c) takes two reads
-    that agree after the reaper's period.
+    that agree after the reaper's period. MEM_GETTOUCH (new
+    2026-11-16, m5b), beside it: MEM_TOUCH_WORDS words, relaxed
+    loads of space_first_writes, space_first_reads (vm/space.c)
+    and xcall_user_flushes (concurrency/xcall_handlers.c); no lock,
+    no kernel word written; its reader is user/t_touch.c.
   arch/x86_64/hal/user.c's syscall_glue counts thread.sys_serial up
     before each dispatch, the thread's own word: a call in progress
     is named by it, and a restarted call is a new one.
@@ -2086,7 +2177,10 @@ establishes is taken as an axiom by everything that runs after it.
     target that never takes it is a call that never returns, the
     bound IPI_MAX + INTR_OFF_MAX of concurrency/INVARIANTS.md, which
     no proof covers. xcall_handlers.c: xcall_run(op, arg, arg2) is
-    the enumeration above and counts in ccb.xcalls; the model gives
+    the enumeration above and counts in ccb.xcalls (and, for a
+    flush whose base is below USER_TOP, in xcall_user_flushes, one
+    atomic add, read only by MEM_GETTOUCH; new 2026-11-16, m5b);
+    the model gives
     the call one effect, that the handler has run, and one step (the
     owe store of xcall2.lean's pcs 44 and 65, under the call's text),
     so each request's H counts a handler's run once and its body is
@@ -2481,8 +2575,9 @@ establishes is taken as an axiom by everything that runs after it.
     image has fewer than EXEC_MAX_PAGES frames, or NULL, and changes
     the permission of one already there with space_protect, in a
     space no CPU has loaded; it never returns the zero frame.
-    exec_zero_page maps the zero frame at the page (frame_share, the
-    mapping's reference; SPACE_PROT_COW for a writable segment), or
+    exec_zero_page makes the page an untouched page with the
+    segment's permission (space_map_zero; until m5b a mapping of
+    the zero frame), or
     gives one already there the permission (space_protect_user), or
     zeroes and keeps a frame of the image's own already there, and
     fails when the image has EXEC_ZERO_MAX_PAGES zero pages. The zero
@@ -2758,7 +2853,12 @@ establishes is taken as an axiom by everything that runs after it.
     one (syscall/ucopy_sites.lean, raw_calls_between), and asks
     for the fault-in only after a raw copy left a residue, the leave
     said a retry is allowed, and fewer than UACCESS_COW_TRIES
-    retries were made (fault_in_asked). Trusted, each a few lines of
+    retries were made (fault_in_asked). Since 2026-11-16 (PLAN.md,
+    m5b) a copy in is the same loop with its own fault-in, since a
+    page not yet touched has no present entry and the kernel's
+    read of it faults at the site: raw_in_calls_bounded,
+    fault_in_read_asked, and syscall/ucopy_sites.lean's
+    raw_in_calls_between and wrap_copy_in. Trusted, each a few lines of
     hal/user.c (hal/uaccess_wrap_prims.h): uaccess_enter
     (preempt_disable; a thread with a group and no space, one that
     has left its group (proc/INVARIANTS.md), panics "thread N copies
@@ -2768,13 +2868,16 @@ establishes is taken as an axiom by everything that runs after it.
     thread that blocked or was preempted inside a syscall resumes on
     whatever root its CPU last loaded and the user half a copy
     reaches must be its own, and a fault at the site under
-    preemption off takes no lock (the fix-up path); uaccess_leave
-    (preempt_enable); uaccess_leave_retry (the same, answering
+    preemption off takes no lock (the fix-up path);
+    uaccess_leave_retry (preempt_enable, answering
     whether the thread has a space and the caller did not already
-    have preemption off, read before the enable); and
+    have preemption off, read before the enable);
     uaccess_fault_in (space_fault_in on the destination range for
     the calling thread's space: a write fault's answer for each
-    page, copy-on-write pages become the thread's own). With CR0.WP
+    page, copy-on-write pages become the thread's own and
+    untouched ones take a frame); and uaccess_fault_in_read (the
+    same on the source range with a read fault's answer: an
+    untouched page takes the zero frame, read-only). With CR0.WP
     the kernel's write to a copy-on-write page faults at the site as
     any refused write does, and the loop is where it is answered,
     in thread context and holding only what the caller holds, of

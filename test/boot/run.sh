@@ -225,6 +225,30 @@ expect serial "no panic, exception or halt" no_fault
 rm -rf "$out"
 [ -n "${CAP_ONLY:-}" ] && exit $status
 
+# The first touch of private anonymous memory makes no cross-call
+# (PLAN.md, m5b): user/t_touch.c, whose process has a thread on every
+# CPU. Its control, N pages read and then written, must have run the
+# flush handler on all four CPUs for each page (so the space was
+# loaded on every CPU); N first writes, N first reads, a protect and
+# an unmap of untouched pages and N first touches by the kernel's
+# own write must have run it not once (the kernel's count, /dev/null's
+# MEM_GETTOUCH), and four threads racing for one range's first
+# writes lose no byte. TOUCH_ONLY=1 runs this case alone.
+echo "case: init=/bin/t_touch, first touches and cross-calls"
+fail=0
+settle_max=100; deadline=110
+boot "init=/bin/t_touch" "^t: done\|panic:" || fail=1
+settle_max=12; deadline=20
+expect serial "the space was on every cpu" grep -q "^t: touch the space was on every cpu 1, " "$serial"
+expect serial "1024 first writes took 1024 frames and no cross-call" grep -q "^t: touch N first writes: writes 1024 reads 0 flushes 0 ok 1$" "$serial"
+expect serial "1024 first reads made no cross-call" grep -q "^t: touch N first reads: writes 0 reads 1024 flushes 0 ok 1$" "$serial"
+expect serial "no first touch made a cross-call" grep -q "no first touch made a cross-call 1, the race whole 1$" "$serial"
+expect serial "done" grep -q "^t: done$" "$serial"
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+[ -n "${TOUCH_ONLY:-}" ] && exit $status
+
 echo "case: plain boot, 4 cpus"
 fail=0
 boot "" "^init: done" || fail=1

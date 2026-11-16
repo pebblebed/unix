@@ -192,7 +192,7 @@ pte_t *mmu_upte_seek(struct space *S, uintptr_t *va, uintptr_t end)
         uintptr_t span = (uintptr_t)1 << PAGE_LEVEL_SHIFT(l);
         uint64_t i = pt_index(*va, l);
         pte_t v;
-        while (((v = pte_read(&t[i])) & (l == 0 ? PTE_MAPPED : PTE_P)) == 0) {
+        while (((v = pte_read(&t[i])) & (l == 0 ? PTE_HELD : PTE_P)) == 0) {
             *va = (*va & ~(span - 1)) + span;        /* the entry is empty: past its whole span */
             if (*va >= end || ++i == PT_ENTRIES)
                 return NULL;                         /* the range's end, or this table's */
@@ -301,7 +301,9 @@ static void free_below(pte_t *table, unsigned level)
 {
     for (unsigned i = 0; i < PT_ENTRIES; i++) {
         pte_t v = table[i];
-        if (!(v & (level == 0 ? PTE_MAPPED : PTE_P)))   /* a kept leaf has a frame to free */
+        if (!(v & (level == 0 ? PTE_MAPPED : PTE_P)))   /* a kept leaf has a frame to free; an untouched
+                                                           one (PTE_LAZY) has none and is zeroed with
+                                                           its table, below */
             continue;
         struct frame *f = frame_at((v & PTE_ADDR) >> FRAME_SHIFT);
         if (level > 0 && !(v & PTE_PS)) {
@@ -336,7 +338,8 @@ static void walk_below(pte_t *table, unsigned level, uintptr_t base,
 {
     for (unsigned i = 0; i < PT_ENTRIES; i++) {
         pte_t v = pte_read(&table[i]);
-        if (!(v & (level == 0 ? PTE_MAPPED : PTE_P)))   /* a kept leaf is a mapping */
+        if (!(v & (level == 0 ? PTE_HELD : PTE_P)))     /* a kept leaf is a mapping; an untouched one is the
+                                                           program's page too (PTE_LAZY) */
             continue;
         uintptr_t va = base + ((uintptr_t)i << PAGE_LEVEL_SHIFT(level));
         if (level > 0 && !(v & PTE_PS))

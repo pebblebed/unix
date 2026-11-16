@@ -21,7 +21,7 @@ calls' texts; `calls` is the proof's and has no C. -/
 def inFn : Fn :=
   { name := "uaccess_copy_in", params := "void *dst, const void *src, uint64_t n",
     paramNames := ["dst", "src", "n"], body := copyInBody, retType := "uint64_t",
-    retVal := some (.var "left"), extraLocals := ["left"] }
+    retVal := some (.var "left"), extraLocals := ["left", "again", "ok"] }
 def outFn : Fn :=
   { name := "uaccess_copy_out", params := "void *dst, const void *src, uint64_t n",
     paramNames := ["dst", "src", "n"], body := copyOutBody, retType := "uint64_t",
@@ -31,12 +31,14 @@ def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from arch/x86_64/hal/uaccess_wrap.lean by `lake build
  * uaccess_wrap_gen`. Do not edit. The Lean file holds the two copy
- * wrappers, the proof that a copy out makes at most
- * UACCESS_COW_TRIES + 1 raw copies, each of the range it was given,
- * asking vm to break the range's shares only after a residue
- * (raw_calls_bounded, fault_in_asked, args_kept), and the printer
- * that produced this text. The enter, the leaves and the fault-in
- * are hal/uaccess_wrap_prims.h (hal/user.c).
+ * wrappers, the proof that each makes at most UACCESS_COW_TRIES + 1
+ * raw copies, each of the range it was given, asking vm to make the
+ * range's pages readable (a copy in) or the thread's own (a copy
+ * out) only after a residue (raw_calls_bounded,
+ * raw_in_calls_bounded, fault_in_asked, fault_in_read_asked,
+ * args_kept), and the printer that produced this text. The enter,
+ * the leave and the fault-ins are hal/uaccess_wrap_prims.h
+ * (hal/user.c).
  */
 #include <stdint.h>
 #include \"arch/x86_64/hal/uaccess_wrap_prims.h\"

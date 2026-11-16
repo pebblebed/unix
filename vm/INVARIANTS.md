@@ -739,7 +739,8 @@ the first's write permission is done: no CPU writes through a stale
 writable pair to a frame two spaces map.
 
 space_fault(S, va, kind) answers a page fault at va, in one section of
-S's lock. A write to a copy-on-write page whose frame has one
+S's lock (two for the first write of an untouched page, "Untouched
+pages", below). A write to a copy-on-write page whose frame has one
 reference (frame_sole) makes the entry writable: a widening, no
 flush; the sole holder stays sole because only a fork of S, which is
 under the same lock for this page, could share it. A write to one
@@ -763,7 +764,8 @@ section has read the entry and written nothing, taken no frame and
 dropped no reference. What the caller does with it is "A write with
 no frame", below.
 
-The kernel's own write to a copy-on-write page faults as a user's
+The kernel's own write to a copy-on-write page, and its read or
+write of an untouched one, faults as a user's
 does (CR0.WP, arch/x86_64/INVARIANTS.md) at a user-access site, whose
 landing reports it; the copy primitive, back in thread context, calls
 space_fault_in on the range and copies again (hal/uaccess_wrap.c,
@@ -779,7 +781,9 @@ frame's reference is dropped after its batch's shootdown; pages whose
 frames are shared go in runs of at most SPACE_RUN_MAX by hand
 (unmap_shared_run, PLAN.md, m5; a page at a time until then: each
 mapped entry of the run cleared, one fence, one cross-call over the
-run to S's set, then each cleared mapping's reference dropped), and
+run to S's set, then each cleared mapping's reference dropped; the
+fence and the cross-call only if an entry cleared was present,
+PLAN.md, m5b), and
 not through the emitted batch, because the
 batch's chain is linked through frame->vnext, a word of the frame:
 space_unmap_run's proof takes a frame to be mapped at one page of one
@@ -792,39 +796,120 @@ undo of many pages was this function too, PLAN.md, m1: proc/sys.c's
 eager mapping that ran out of frames part way. Since m5 a mapping
 call takes no frame but its page tables', all or none, and has
 nothing to undo.)
-The zero frame and anonymous memory (space.c, trusted; PLAN.md, n1c
-and m5). One frame of zeros (space_zero_frame: made at its first use,
-never written after its publication, never freed) is held by a
-reference of the kernel's that is never dropped. So its count is
-never one: no mapping of it is sole, a write fault on a copy-on-write
-mapping of it always takes the copying path, a request to make a
-mapping of it writable makes it copy-on-write (space_protect_user),
-and an unmap or a destroy drops a reference that is not the last.
-space_map_zero(S, va, n, prot) makes n unmapped pages mappings of it
-(frame_share, then the emitted space_map with prot, copy-on-write
-for writable): a zero page, which reads zero and holds no frame of
-its own. Two users: an image's zero-filled part (proc/exec.c), and,
-since m5, private anonymous memory (proc/sys.c): a page brk, mmap,
-mprotect of a reservation or MAP_FIXED gives is a zero page, and
-MADV_DONTNEED makes a written page a zero page again, in one step
-to every other thread of the group (space_zero_run, PLAN.md, m5c:
-until then an unmap and then a map, between which another thread's
-touch of the page took SIGSEGV). Private anonymous memory therefore
-takes a frame when it is
-first written, not when it is mapped: the first write to a writable
-zero page is the copy-on-write fault above (a zeroed frame, being a
-copy of the zero frame, mapped writable in its place), and nothing
-else gives such a page a frame. Until m5 a mapping's frames existed
-from the call that made it and a write to a mapped writable page
-that no fork shared could not fault; neither holds now, and what is
-true instead is: a mapped page has an entry and its page tables from
-the call (space_reserve, all of a range's or none), reads without a
-fault, and its first write may fault and may find no frame.
-What that costs (measured, PLAN.md, m5): a first write is a fault,
-and where the space is loaded on other CPUs a cross-call to them,
-the copying path's flush, since the zero page is readable and so may
-be cached; a zero page that no CPU could have cached would need no
-flush, which this encoding cannot say (PLAN.md, m5, "left").
+The zero frame and anonymous memory (space.c, trusted; PLAN.md, n1c,
+m5 and m5b). One frame of zeros (space_zero_frame: made at its first
+use, never written after its publication, never freed) is held by a
+reference of the kernel's that is never dropped. So while it is
+mapped anywhere its count is not one: no mapping of it is sole, a
+write fault on a copy-on-write mapping of it always takes the copying
+path, a request to make a mapping of it writable makes it
+copy-on-write (space_protect_user), and an unmap or a destroy drops
+a reference that is not the last. (With no mapping of it at all the
+count is one, the kernel's; nothing asks then: frame_sole is asked
+of a mapped entry's frame alone.)
+Untouched pages (PLAN.md, m5b). space_map_zero(S, va, n, prot) makes
+n unmapped pages untouched pages with prot: each entry is a word
+that names no frame, PTE_LAZY and the permission the page is to
+have (hal/mmu.h), with P clear, written by hand under S's lock, a
+section a page table. The walker finds such an entry not present
+and caches nothing for it (arch/x86_64/INVARIANTS.md, "A
+not-present entry is never cached"), and to tlb.lean it is an empty
+entry: writing it, changing the permission in it and clearing it
+are no step of the machine. Two users: an image's zero-filled part
+(proc/exec.c), and private anonymous memory (proc/sys.c): a page
+brk, mmap, mprotect of a reservation or MAP_FIXED gives is an
+untouched page, and MADV_DONTNEED makes a written page one again,
+in one step to every other thread of the group (space_zero_run,
+PLAN.md, m5c: until then an unmap and then a map, between which
+another thread's touch of the page took SIGSEGV). MAP_FIXED over
+pages already mapped is one step likewise (space_remap_zero,
+PLAN.md, m5b; two steps until then, with the same window): a
+section of S's lock at a time, each mapping of the section cleared,
+flushed if any was present and replaced by the untouched word with
+the caller's permission, each empty or untouched entry given the
+word at once; a thread that touches a page meanwhile waits in
+space_fault for the lock and finds the untouched page.
+The page reads zero, and holds no frame and no reference to one.
+The first touch is a fault (space_fault), answered in one store
+under S's lock with no fence, no flush and no cross-call, tlb.lean's
+`map`:
+  a write, where the page is writable: a frame of the page's own,
+    zeroed, mapped writable. The frame is taken and zeroed with the
+    lock released and the entry read again under it; if it is no
+    longer the word that was read (another thread's touch, a
+    protect, an unmap) the frame goes back and the fault is
+    answered from the entry as it now is;
+  a read, or a fetch where the page is executable: the zero frame,
+    mapped read-only (copy-on-write where the page is writable,
+    executable where it is that), the mapping holding a reference
+    (frame_share). A write after that is the copy-on-write fault
+    above, the copying path with its flush: the page was readable
+    and may be cached. The reference kernel does the same; the
+    alternative, a frame at the first read, was measured and not
+    taken (PLAN.md, m5b);
+  a touch the page's permission does not allow: the program's fault.
+Why no flush is owed (tlb_untouched.lean, proof-only, over
+tlb.lean's machine with no step added): `untouched_uncached`, an
+empty entry of a space's user half, with no operation in flight on
+that half, is at no path of the cache of any CPU that has the space
+loaded, itself or below; `map_noflush`, the store is `map`, which
+changes no cache and opens no operation. The first holds of every
+state reached from one where no CPU has cached anything
+(`untouched_reach`): it needs, past `Inv`, that a pair is stale only
+under the operation of its path's owner in the CPU's loaded space
+(`Own`, kept by every step: `own_step`), which `Inv.tlbOK` does not
+say (a CPU joining another space is in that space's set before it
+has dropped the pairs of the one it has loaded). The premise "no
+operation in flight" is the lock's: every store of or over an
+untouched word, and every batch that clears a present entry with
+its flush, is one section of S's lock, so whoever holds the lock
+and reads an untouched word knows no CPU has the page cached. That
+the kernel's by-hand stores are those steps is read, as for the
+rest of space.c.
+What each operation does with an untouched page:
+  space_lookup answers the zero frame and the page's permission (to
+    the callers above vm it is a zero page, as before m5b);
+    space_next_mapped stops at it; mmu_user_walk visits it;
+  the unmap (space_unmap_pages, by hand: unmap_shared_run) clears
+    the word and drops nothing; a run in which no entry cleared was
+    present (untouched, or kept with no access: `unreadable_uncached`,
+    from `Inv` alone) is cleared with no fence and no cross-call;
+  space_protect_user rewrites the permission in the word, one store,
+    no flush, whichever way the rights go, PROT_NONE included (the
+    page stays untouched, and mapped: it is not a reservation);
+  space_fork copies the word to the child's entry: the parent's
+    entry is not written, nothing of the page becomes readable in
+    either space, no frame is shared and nothing is flushed;
+  the destroy frees no frame for it (mmu_user_free: the word goes
+    with its table's zeroing);
+  the emitted space_map, space_unmap_run and space_protect are never
+    called on one: each takes a nonzero word to name a frame.
+    space_map's callers map pages they know empty (exec's own
+    frames, after an unmap; the fork's mapped pages into a child
+    nothing else writes), space_unmap_run's the pages
+    space_unmap_pages found mapped on a sole frame, space_protect's
+    pages space_protect_user or exec found mapped, each under the
+    group's mm lock or on a space no thread has yet, so no page
+    becomes untouched between the look and the call.
+MAP_NORESERVE changes nothing of this: it is proc/sys.c's refusal at
+the call and is not remembered.
+Private anonymous memory therefore takes a frame when it is first
+written, not when it is mapped, and nothing else gives such a page a
+frame. Until m5 a mapping's frames existed from the call that made
+it and a write to a mapped writable page that no fork shared could
+not fault; neither holds now, and what is true instead is: a mapped
+page has an entry and its page tables from the call (space_reserve,
+all of a range's or none), its first read and its first write each
+fault, and the write may find no frame.
+The kernel's own first touch. A copy to or from user memory that
+meets an untouched page faults at its site as a user's access
+would, and the copy primitive faults the range in and copies again
+(hal/uaccess_wrap.c, emitted: a copy out asks space_fault_in for a
+write of each page, a copy in for a read, at most UACCESS_COW_TRIES
+times). The one read made where a fault cannot be answered, the
+futex word's under the sleep queue's lock, comes back as a fault to
+proc/sys.c, which faults the word's page in for a read and waits
+again (PLAN.md, m5b, has the list).
 A write with no frame. space_fault answers SPACE_FAULT_NOMEM
 (above). From ring 3, hal/user.c's user_fault ends the thread's
 group with SIGKILL, taken by no handler: the process is killed, as
@@ -833,8 +918,11 @@ that the victim is always the writer. From the kernel's own write
 at a user-access site, space_fault_in answers false as for a fault
 that is the program's and the copy fails (EFAULT to the call; a
 signal frame that cannot be written is SIGSEGV, proc/signal.c),
-where the reference kernel would kill. Nothing is leaked on either:
-the fault took nothing, and the exit unmaps as any exit does.
+where the reference kernel would kill: kept as m5 left it (PLAN.md,
+m5b). A kernel read wants no frame (the zero frame is made before
+any untouched page is) and cannot fail for one. Nothing is leaked
+on either: the fault took nothing, and the exit unmaps as any exit
+does.
 The zero frame's count. Two words of 64 bits, `shared` and `dropped`,
 each grown by one a share or a drop (share.lean), never reset for a
 frame that is never freed; share.lean assumes no wrap. What bounds
@@ -847,9 +935,10 @@ with a new caller: the count (share.lean: count_refs, held_live,
 freed_alone, sole_sound, free_equal, of frame_share, frame_drop and
 frame_sole whoever calls them, the caller of frame_share a holder,
 which the kernel is of the zero frame); the entry store of each zero
-page (space.lean's space_map, emitted, whose test maps with
-SPACE_PROT_COW, and space_prot.lean's encoding: copy-on-write is
-read-only to the walker); and, of the model the fault, the fork's
+page (until m5b by space.lean's emitted space_map; since, an untouched
+word by hand and at a first read the zero frame's word by hand,
+space_prot.lean's encoding still: copy-on-write is read-only to the
+walker); and, of the model the fault, the fork's
 share and the unmap will be printed from (cow_thm.lean and
 cow_tlb.lean, below; nothing is emitted from it, so of space.c these
 are read), the statements that speak of any entry whose frame has
@@ -862,32 +951,43 @@ zero page's translation when the fresh frame is stored or the
 reference dropped). In that model the kernel's reference is a
 mapping no step removes (the test maps a frame, shares it to a box
 and maps the box elsewhere, any number of times); that the kernel's
-is a variable and not an entry, and that space_map_zero's share by
+is a variable and not an entry, and that a first read's share by
 a holder outside any entry keeps the count's equation, is read.
 Trusted (arch/x86_64/INVARIANTS.md, "vm/space.c", "proc/exec.c",
 "hal/user.c"; proc/INVARIANTS.md for sys.c): space_zero_frame and
-its never-written, never-dropped frame; unmap_shared_run, whose run
+its never-written, never-dropped frame; the untouched word and
+every by-hand store of or over one (space_map_zero, the first
+touch, the protect, the fork's copy, the unmap, space_zero_run's
+and space_remap_zero's replace), of which tlb_untouched.lean
+proves the machine's side
+and no program is emitted; unmap_shared_run, whose run
 of more than one entry no model has, and space_zero_run, that run
-with space_map's store after it in the same section (m5c); the
-fault's third answer and
+with a store of the untouched word after it in the same section
+(m5c, m5b); the fault's third answer and
 the reserve; user_fault's SIGKILL; and proc/sys.c's choice of ranges
 and its order (tables, then the zero frame, then the unmap, then the
 map, under the group's mm lock, so nothing fails between the last
 two; for MADV_DONTNEED the zero frame, then space_zero_run).
 proc/exec_load.lean is untouched: exec_zero_page is the
 primitive it was, its C now one call of space_map_zero.
-Bounds. A fault is one section of the space's lock (adaptive:
-preemption and interrupts on), as it was for a fork's page: a look
-of at most four entries, a frame_alloc, a page copied, and for the
-copy the clear, the fence, one cross-call to the space's set and a
-store; no mm lock, nothing masked. A mapping call holds the group's
-mm lock for a count of its pages (a frame_share and a section of
-one store each; before m5 a frame_alloc and a page zeroed each), a
-call that unmaps for a run of at most SPACE_RUN_MAX pages a section
-and a cross-call, sole or shared; MADV_DONTNEED passes a zero page
-with a lookup and replaces the rest in such runs, a section, a
-cross-call and a store a page each (space_zero_run). Nothing masked
-grows
+Bounds. A first touch is two sections of the space's lock (adaptive:
+preemption and interrupts on) for a write, a look of at most four
+entries each, with a frame_alloc and a page zeroed between them
+under no lock, and one section for a read; one store; no fence, no
+cross-call, no mm lock, nothing masked. A copy-on-write fault is one
+section, as it was for a fork's page: the look, a frame_alloc, a
+page copied, the clear, the fence, one cross-call to the space's set
+and a store. A mapping call holds the group's mm lock for a count
+of its pages, a section of the space's lock a page table, at most
+PT_ENTRIES stores each (before m5b a frame_share and a section a
+page; before m5 a frame_alloc and a page zeroed each); a call that
+unmaps, a run of at most SPACE_RUN_MAX pages a section, with a
+cross-call if an entry of the run was present; MADV_DONTNEED passes
+an untouched page with a lookup and replaces the rest in such runs,
+a section, a cross-call and a store a page each (space_zero_run);
+MAP_FIXED's replace is a section a page table or SPACE_RUN_MAX
+mappings, whichever ends first (space_remap_zero).
+Nothing masked grows
 with a range: INTR_OFF_MAX is as it was.
 
 What is not mended (PLAN.md, m1). A lookup (space_lookup) reaches its
@@ -899,7 +999,8 @@ table_below: "no frame for a page table"), in a lookup or in
 space_map alike. A munmap of 64 GB never mapped does that from user
 space.
 
-space_protect_user(S, va, prot) is mprotect's: a page asked writable
+space_protect_user(S, va, prot) is mprotect's: an untouched page
+takes prot in its word (above); a mapped page asked writable
 whose frame is shared is made copy-on-write instead. space_lookup
 reports a copy-on-write page as writable, which is what it is to its
 program. Under the group's mm lock, which a fork of the group's space

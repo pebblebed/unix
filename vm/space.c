@@ -74,9 +74,50 @@ static pte_t entry_word(struct space *S, uintptr_t va)
     return x;
 }
 
+/* --- Untouched pages (PLAN.md, m5b) -----------------------------------
+ *
+ * A page of private anonymous memory that has not been touched has
+ * an entry that names no frame: PTE_LAZY and the permission the page
+ * is to have (hal/mmu.h), P clear. The walker finds nothing present
+ * and caches nothing, so no CPU holds a translation for the page
+ * (arch/x86_64/INVARIANTS.md, "A not-present entry is never
+ * cached"), and to vm/tlb.lean the entry is empty: the first touch
+ * writes the entry by one store, tlb.lean's `map`, with no flush and
+ * no cross-call (vm/tlb_untouched.lean, untouched_uncached: no pair
+ * at an empty entry's path while the owner has no operation in
+ * flight, which under the space's lock it has not). Every store of
+ * or over such a word is under the space's lock, and a store that
+ * replaces a present entry by one (space_zero_again) flushes before
+ * the lock is released, so whoever holds the lock and reads the
+ * word knows no CPU has the page cached.
+ *
+ * To the callers above vm the page is what it was before m5b, a
+ * zero page: space_lookup answers the zero frame and the page's own
+ * permission, space_next_mapped stops at it, the unmap, the fork and
+ * the protect take it. Only the entry differs: there is no reference
+ * to the zero frame behind it and nothing to flush. */
+static pte_t lazy_word(uint64_t prot)
+{
+    return PTE_LAZY | (prot << PTE_LAZY_SHIFT);
+}
+
+static bool is_lazy(pte_t x)
+{
+    return (x & PTE_HELD) == PTE_LAZY;
+}
+
+static uint64_t lazy_prot(pte_t x)
+{
+    return (x >> PTE_LAZY_SHIFT) & (SPACE_PROT_W | SPACE_PROT_X | SPACE_PROT_NONE);
+}
+
 struct frame *space_lookup(struct space *S, uintptr_t va, uint64_t *prot)
 {
     pte_t x = entry_word(S, va);
+    if (is_lazy(x)) {
+        *prot = lazy_prot(x);
+        return space_zero_frame_made();              /* made before the first such word was written */
+    }
     if ((x & PTE_MAPPED) == 0)
         return FRAME_NONE;
     *prot = space_prot(x);
@@ -156,7 +197,9 @@ bool space_reserve(struct space *S, uintptr_t va, uint64_t n)
  * drop a reference (frame_drop) that is never the last. An image's
  * zero-filled part (proc/exec.c) and private anonymous memory
  * (proc/sys.c: mmap, brk, mprotect of a reservation, MADV_DONTNEED)
- * map it, each mapping holding a reference: a page of either takes a
+ * are untouched pages first (above), which hold no reference to it;
+ * a page of either that is read before it is written maps it then
+ * (space_fault), that mapping holding a reference, and takes a
  * frame of its own at its first write and none before. */
 static struct frame *zero_frame;
 
@@ -182,14 +225,23 @@ struct frame *space_zero_frame(void)
 
 bool space_map_zero(struct space *S, uintptr_t va, uint64_t n, uint64_t prot)
 {
-    struct frame *z = space_zero_frame();
-    if (z == FRAME_NONE)
-        return false;
-    if (prot == SPACE_PROT_W)
-        prot = SPACE_PROT_COW;                       /* writable on a shared frame: at its first write */
-    for (uint64_t i = 0; i < n; i++) {
-        frame_share(z);                              /* this mapping's reference */
-        space_map(S, va + i * PAGE_SIZE, z, prot);
+    if (space_zero_frame() == FRAME_NONE)
+        return false;                                /* a read of the page will want it (space_fault) */
+    pte_t w = lazy_word(prot);
+    for (uint64_t i = 0; i < n; ) {
+        adaptive_acquire(&S->lock);
+        do {                                         /* a section a page table: at most PT_ENTRIES stores */
+            pte_t *e = mmu_upte_look(S, va + i * PAGE_SIZE);
+            if (e == NULL)
+                panic("space_map_zero: no page table for %lx, which its caller did not reserve",
+                      va + i * PAGE_SIZE);
+            if (pte_read(e) != 0)
+                panic("space_map_zero: page %lx is mapped already", va + i * PAGE_SIZE);
+            pte_write(e, w);                         /* an entry the walker finds not present: to
+                                                        tlb.lean no step, the entry stays empty */
+            i++;
+        } while (i < n && pt_index(va + i * PAGE_SIZE, 0) != 0);
+        adaptive_release(&S->lock);
     }
     return true;
 }
@@ -223,13 +275,76 @@ static bool fault_allowed(uint64_t prot, uint64_t kind)
     return prot != SPACE_PROT_NONE;
 }
 
-uint64_t space_fault(struct space *S, uintptr_t va, uint64_t kind)
+/* A frame for a program's write, or FRAME_NONE. The last
+ * USER_FRAME_RESERVE frames are not a program's write's to take: the
+ * kernel's own allocations go on while a program that has written
+ * all it can is killed. The count is read under no lock, so a few
+ * CPUs' faults may pass the test together and go that many frames
+ * below it. */
+static struct frame *write_frame(void)
 {
-    if (va >= USER_TOP)
-        return SPACE_FAULT_NO;                       /* the kernel half is nobody's to fault in */
+    return __atomic_load_n(&frame_nfree, __ATOMIC_RELAXED) > USER_FRAME_RESERVE
+               ? frame_alloc(FRAME_OWNER_USER) : FRAME_NONE;
+}
+
+uint64_t space_first_writes, space_first_reads;
+
+/* The first touch of an untouched page: e is its entry and x the
+ * word read from it, under S's lock, which this releases. A touch
+ * the page's permission does not allow is the program's fault. A
+ * write gives the page a zeroed frame of its own, writable; the
+ * frame is taken and zeroed with the lock released, so the threads
+ * of a group zero their pages side by side, and the entry is read
+ * again under the lock: if another thread's touch, a protect or an
+ * unmap got there first the frame goes back and the fault is
+ * answered from the entry as it now is (space_fault's loop). A read
+ * or a fetch maps the zero frame, read-only (copy-on-write where
+ * the page is writable: its first write is then the copying path,
+ * with its flush), that mapping's reference taken here. Either is
+ * one store over a word no CPU has cached: tlb.lean's `map`, no
+ * fence, no flush, no cross-call. SPACE_FAULT_AGAIN is for the loop
+ * alone. */
+#define SPACE_FAULT_AGAIN 3
+static uint64_t fault_untouched(struct space *S, uintptr_t va, pte_t *e, pte_t x, uint64_t kind)
+{
+    uint64_t want = lazy_prot(x);
+    if (!fault_allowed(want, kind)) {
+        adaptive_release(&S->lock);
+        return SPACE_FAULT_NO;
+    }
+    if (want == SPACE_PROT_W && (kind & SPACE_FAULT_WRITE)) {
+        adaptive_release(&S->lock);
+        struct frame *n = write_frame();
+        if (n == FRAME_NONE)
+            return SPACE_FAULT_NOMEM;                /* nothing taken, the entry as it was */
+        memset(frame_virt(n), 0, FRAME_SIZE);
+        adaptive_acquire(&S->lock);
+        e = mmu_upte_look(S, va);                    /* tables stay until the destroy: the same entry */
+        if (e == NULL || pte_read(e) != x) {
+            adaptive_release(&S->lock);
+            frame_free(n);                           /* never mapped: nobody else's */
+            return SPACE_FAULT_AGAIN;
+        }
+        pte_write(e, space_word(n, SPACE_PROT_W));   /* map: the entry was empty to every walker */
+        adaptive_release(&S->lock);
+        __atomic_fetch_add(&space_first_writes, 1, __ATOMIC_RELAXED);
+        return SPACE_FAULT_OK;
+    }
+    struct frame *z = space_zero_frame_made();       /* made before the word was (space_map_zero) */
+    frame_share(z);                                  /* this mapping's reference */
+    pte_write(e, space_word(z, want == SPACE_PROT_W ? SPACE_PROT_COW : want));
+    adaptive_release(&S->lock);
+    __atomic_fetch_add(&space_first_reads, 1, __ATOMIC_RELAXED);
+    return SPACE_FAULT_OK;
+}
+
+static uint64_t fault_once(struct space *S, uintptr_t va, uint64_t kind)
+{
     adaptive_acquire(&S->lock);
     pte_t *e = mmu_upte_look(S, va);                 /* a fault makes no table: it asks */
     pte_t x = e != NULL ? pte_read(e) : 0;
+    if (is_lazy(x))
+        return fault_untouched(S, va, e, x, kind);
     if ((x & PTE_MAPPED) == 0) {
         adaptive_release(&S->lock);
         return SPACE_FAULT_NO;
@@ -248,13 +363,7 @@ uint64_t space_fault(struct space *S, uintptr_t va, uint64_t kind)
         adaptive_release(&S->lock);
         return SPACE_FAULT_OK;
     }
-    /* The last USER_FRAME_RESERVE frames are not a program's write's
-     * to take: the kernel's own allocations go on while a program
-     * that has written all it can is killed. The count is read under
-     * no lock, so a few CPUs' faults may pass the test together and
-     * go that many frames below it. */
-    struct frame *n = __atomic_load_n(&frame_nfree, __ATOMIC_RELAXED) > USER_FRAME_RESERVE
-                          ? frame_alloc(FRAME_OWNER_USER) : FRAME_NONE;
+    struct frame *n = write_frame();
     if (n == FRAME_NONE) {
         adaptive_release(&S->lock);
         return SPACE_FAULT_NOMEM;                    /* nothing taken, the entry as it was */
@@ -269,24 +378,46 @@ uint64_t space_fault(struct space *S, uintptr_t va, uint64_t kind)
     return SPACE_FAULT_OK;
 }
 
-bool space_fault_in(struct space *S, uintptr_t va, uint64_t n)
+uint64_t space_fault(struct space *S, uintptr_t va, uint64_t kind)
+{
+    if (va >= USER_TOP)
+        return SPACE_FAULT_NO;                       /* the kernel half is nobody's to fault in */
+    /* Again only when a first write's frame was zeroed and the entry
+     * had changed meanwhile: each round another operation of the
+     * thread's own group on this page got in between, a touch (the
+     * page is then mapped, and the next round answers from it), a
+     * protect or a DONTNEED. */
+    for (;;) {
+        uint64_t r = fault_once(S, va, kind);
+        if (r != SPACE_FAULT_AGAIN)
+            return r;
+    }
+}
+
+bool space_fault_in(struct space *S, uintptr_t va, uint64_t n, uint64_t kind)
 {
     bool all = true;
     uintptr_t end = va + n;
     if (end < va || end > USER_TOP)
         return false;
     for (uintptr_t p = va & ~(uintptr_t)(PAGE_SIZE - 1); p < end; p += PAGE_SIZE)
-        if (space_fault(S, p, SPACE_FAULT_WRITE) != SPACE_FAULT_OK)
+        if (space_fault(S, p, kind) != SPACE_FAULT_OK)
             all = false;
     return all;
 }
 
 /* A run of at most SPACE_RUN_MAX pages whose frames other mappings
- * hold too (a fork's share; the zero frame, which every zero page of
- * every space maps): the unmap's protocol on the run's entries, by
- * hand, as space_unmap_run's batch is: each mapped entry cleared, the
- * fence, one cross-call over the run to S's set; then, the lock
- * released, each cleared mapping's reference dropped. Not
+ * hold too (a fork's share; the zero frame, which a zero page read
+ * before it was written maps) or that are untouched and have none:
+ * the unmap's protocol on the run's entries, by hand, as
+ * space_unmap_run's batch is: each entry cleared, the fence, one
+ * cross-call over the run to S's set; then, the lock released, each
+ * cleared mapping's reference dropped. The fence and the cross-call
+ * are for the entries that were present: where every entry cleared
+ * was one the walker finds not present (untouched, or kept with no
+ * access after its narrowing's flush) no CPU has a pair to flush
+ * (vm/tlb_untouched.lean) and none is called, so the unmap of a
+ * range never touched costs its stores. Not
  * space_unmap_run: its chain is linked through frame->vnext, a word
  * of the frame, which two spaces unmapping one frame under their two
  * locks would both write, and which one frame mapped at two pages of
@@ -298,24 +429,47 @@ static void unmap_shared_run(struct space *S, uintptr_t va, uint64_t n)
 {
     struct frame *gone[SPACE_RUN_MAX];
     uint64_t k = 0;
+    bool flush = false;
     if (n > SPACE_RUN_MAX)
         panic("unmap_shared_run: batch longer than SPACE_RUN_MAX");
     adaptive_acquire(&S->lock);
     for (uint64_t i = 0; i < n; i++) {
         pte_t *e = mmu_upte_look(S, va + i * PAGE_SIZE);
         pte_t x = e != NULL ? pte_read(e) : 0;
-        if ((x & PTE_MAPPED) == 0)
+        if ((x & PTE_HELD) == 0)
             continue;
-        gone[k++] = space_frame(x);
+        if (x & PTE_P)
+            flush = true;
+        if (x & PTE_MAPPED)
+            gone[k++] = space_frame(x);              /* an untouched page has no frame */
         pte_write(e, 0);
     }
-    if (k != 0) {
+    if (flush) {
         tlb_unmap_fence();
         xcall2(XCALL_TLB_FLUSH, va, n, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE));
     }
     adaptive_release(&S->lock);
     for (uint64_t i = 0; i < k; i++)
         frame_drop(gone[i]);                         /* after the shootdown: each mapping's reference */
+}
+
+/* How page va of S is to be unmapped: not at all (no entry), through
+ * the emitted batch (a frame that is S's alone), or by hand (a frame
+ * other mappings hold too, or an untouched page, which has none: the
+ * emitted batch takes a nonzero word to name a frame). The caller's
+ * mm lock keeps a sole frame sole and a page of the range from
+ * being made untouched again; a touch meanwhile makes an untouched
+ * page a mapped one, which unmap_shared_run, reading the entry
+ * again under the lock, unmaps as what it finds. */
+enum { UNMAP_NOTHING, UNMAP_BATCH, UNMAP_BY_HAND };
+static int unmap_kind(struct space *S, uintptr_t va)
+{
+    pte_t x = entry_word(S, va);
+    if (is_lazy(x))
+        return UNMAP_BY_HAND;
+    if ((x & PTE_MAPPED) == 0)
+        return UNMAP_NOTHING;
+    return frame_sole(space_frame(x)) ? UNMAP_BATCH : UNMAP_BY_HAND;
 }
 
 void space_unmap_pages(struct space *S, uintptr_t va, uint64_t n)
@@ -327,23 +481,18 @@ void space_unmap_pages(struct space *S, uintptr_t va, uint64_t n)
      * The mapped pages go in runs of at most SPACE_RUN_MAX, a
      * cross-call a run: a run of pages whose frames are S's alone
      * through the emitted batch, a run of pages whose frames are
-     * shared (untouched zero pages are: PLAN.md, m5) by hand. */
+     * shared, or that are untouched and have none (PLAN.md, m5,
+     * m5b), by hand. */
     while ((p = space_next_mapped(S, p, end)) < end) {
-        uint64_t prot;
-        struct frame *f = space_lookup(S, p, &prot);
-        if (f == FRAME_NONE) {
+        int kind = unmap_kind(S, p);
+        if (kind == UNMAP_NOTHING) {
             p += PAGE_SIZE;
             continue;
         }
-        bool sole = frame_sole(f);
         uint64_t run = 1;                            /* a run of pages of that kind */
-        while (p + run * PAGE_SIZE < end && run < SPACE_RUN_MAX) {
-            struct frame *g = space_lookup(S, p + run * PAGE_SIZE, &prot);
-            if (g == FRAME_NONE || frame_sole(g) != sole)
-                break;
+        while (p + run * PAGE_SIZE < end && run < SPACE_RUN_MAX && unmap_kind(S, p + run * PAGE_SIZE) == kind)
             run++;
-        }
-        if (!sole) {
+        if (kind == UNMAP_BY_HAND) {
             unmap_shared_run(S, p, run);
             p += run * PAGE_SIZE;
             continue;
@@ -358,21 +507,27 @@ void space_unmap_pages(struct space *S, uintptr_t va, uint64_t n)
     }
 }
 
-/* The unmap of unmap_shared_run and the store of space_map in one
- * section (vm/space.h, space_zero_run; PLAN.md, m5c): the protocol of
- * space_fault's copying path, the clear, the fence, the cross-call
- * and the store into the empty entry, over a run. The frames, the
- * entries and their permissions are kept in locals of the run's
- * bound, as unmap_shared_run keeps its frames, for the batch's chain
- * through frame->vnext is a sole mapper's. An entry is read under
- * the lock, so one a fault has just made private goes with the frame
- * it has now; one that is not mapped, or is a zero page already, is
- * left as it is. */
+/* The unmap of unmap_shared_run and the store of an untouched word
+ * in one section (vm/space.h, space_zero_run; PLAN.md, m5c, m5b):
+ * the clear, the fence, the cross-call, as space_fault's copying
+ * path has them, over a run, and then into each empty entry the
+ * word of an untouched page with the permission the page had (to
+ * tlb.lean no step: the entry stays empty). The flush is done
+ * before the section ends, so the untouched word is, as everywhere,
+ * one no CPU has cached; it is left out when nothing cleared was
+ * present. The frames, the entries and their permissions are kept
+ * in locals of the run's bound, as unmap_shared_run keeps its
+ * frames, for the batch's chain through frame->vnext is a sole
+ * mapper's. An entry is read under the lock, so one a fault has
+ * just made private goes with the frame it has now; one that is not
+ * mapped, is untouched, or maps the zero frame already (it was read
+ * and not written), is left as it is. */
 bool space_zero_run(struct space *S, uintptr_t va, uint64_t n)
 {
     struct frame *z = space_zero_frame_made(), *gone[SPACE_RUN_MAX];
     pte_t *at[SPACE_RUN_MAX];
     uint64_t prot[SPACE_RUN_MAX], k = 0;
+    bool flush = false;
     if (n > SPACE_RUN_MAX)
         panic("space_zero_run: batch longer than SPACE_RUN_MAX");
     if (z == FRAME_NONE)
@@ -386,25 +541,90 @@ bool space_zero_run(struct space *S, uintptr_t va, uint64_t n)
         uint64_t p = space_prot(x);
         at[k] = e;
         gone[k] = space_frame(x);
-        prot[k++] = p == SPACE_PROT_W ? SPACE_PROT_COW : p;  /* writable on a shared frame */
+        prot[k++] = p == SPACE_PROT_COW ? SPACE_PROT_W : p;  /* the page's own permission */
+        if (x & PTE_P)
+            flush = true;
         pte_write(e, 0);
     }
-    if (k != 0) {
+    if (flush) {
         tlb_unmap_fence();
         xcall2(XCALL_TLB_FLUSH, va, n, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE));
     }
-    for (uint64_t j = 0; j < k; j++) {
-        frame_share(z);                              /* this mapping's reference */
-        pte_write(at[j], space_word(z, prot[j]));    /* map: the entry was empty, no flush */
-    }
+    for (uint64_t j = 0; j < k; j++)
+        pte_write(at[j], lazy_word(prot[j]));        /* untouched again: flushed above, cached nowhere */
     adaptive_release(&S->lock);
     for (uint64_t j = 0; j < k; j++)
         frame_drop(gone[j]);                         /* after the shootdown: the old mapping's reference */
     return true;
 }
 
+/* MAP_FIXED's replace (vm/space.h, space_remap_zero; PLAN.md, m5b):
+ * every page of the range an untouched page with prot, whatever it
+ * was, a section of the lock at a time. In a section each entry
+ * that names a frame is cleared and kept (at most SPACE_RUN_MAX of
+ * them: the locals' bound, as in space_zero_run), each that is
+ * empty or untouched already is given the word at once, being
+ * cached nowhere; then the fence and one cross-call over the
+ * section's pages if an entry cleared was present, the word into
+ * each cleared entry, and, the lock released, each old frame's
+ * reference dropped. A section ends at a page table's end, so it is
+ * at most PT_ENTRIES entries. Another thread that touches a page
+ * meanwhile faults on a cleared entry, waits in space_fault for the
+ * lock and finds the untouched page: no page of the range is ever
+ * seen unmapped. */
+void space_remap_zero(struct space *S, uintptr_t va, uint64_t n, uint64_t prot)
+{
+    pte_t w = lazy_word(prot);
+    uint64_t i = 0;
+    while (i < n) {
+        struct frame *gone[SPACE_RUN_MAX];
+        pte_t *at[SPACE_RUN_MAX];
+        uint64_t k = 0, from = i;
+        bool flush = false;
+        adaptive_acquire(&S->lock);
+        do {
+            pte_t *e = mmu_upte_look(S, va + i * PAGE_SIZE);
+            if (e == NULL)
+                panic("space_remap_zero: no page table for %lx, which its caller did not reserve",
+                      va + i * PAGE_SIZE);
+            pte_t x = pte_read(e);
+            if (x & PTE_MAPPED) {
+                if (x & PTE_P)
+                    flush = true;
+                gone[k] = space_frame(x);
+                at[k++] = e;
+                pte_write(e, 0);
+            } else {
+                pte_write(e, w);                     /* empty or untouched: no CPU has it cached */
+            }
+            i++;
+        } while (i < n && k < SPACE_RUN_MAX && pt_index(va + i * PAGE_SIZE, 0) != 0);
+        if (flush) {
+            tlb_unmap_fence();
+            xcall2(XCALL_TLB_FLUSH, va + from * PAGE_SIZE, i - from, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE));
+        }
+        for (uint64_t j = 0; j < k; j++)
+            pte_write(at[j], w);                     /* flushed above: cached nowhere */
+        adaptive_release(&S->lock);
+        for (uint64_t j = 0; j < k; j++)
+            frame_drop(gone[j]);                     /* after the shootdown: the old mapping's reference */
+    }
+}
+
 void space_protect_user(struct space *S, uintptr_t va, uint64_t prot)
 {
+    /* An untouched page takes the permission in its word: one store
+     * over an entry no CPU has cached, whichever way the rights go;
+     * to tlb.lean nothing, the entry is empty before and after. */
+    adaptive_acquire(&S->lock);
+    pte_t *e = mmu_upte_look(S, va);
+    if (e != NULL && is_lazy(pte_read(e))) {
+        pte_write(e, lazy_word(prot));
+        adaptive_release(&S->lock);
+        return;
+    }
+    adaptive_release(&S->lock);                      /* mapped, and stays so: the caller's mm lock keeps
+                                                        every unmap and DONTNEED of the group out */
     if (prot == SPACE_PROT_W) {
         pte_t x = entry_word(S, va);
         if ((x & PTE_MAPPED) != 0 && !frame_sole(space_frame(x)))
@@ -443,6 +663,21 @@ static void fork_page(uintptr_t va, pte_t seen, void *arg)
     adaptive_acquire(&S->lock);
     pte_t *e = mmu_upte_look(S, va);
     pte_t x = e != NULL ? pte_read(e) : 0;
+    if (is_lazy(x)) {
+        /* Untouched in the parent: untouched in the child, the same
+         * word. The parent's entry is not written and nothing of the
+         * page becomes readable in either, so there is nothing to
+         * narrow, to share or to flush. A touch by the parent after
+         * this read is after the fork. */
+        adaptive_release(&S->lock);
+        adaptive_acquire(&w->to->lock);
+        pte_t *c = mmu_upte_look(w->to, va);
+        if (c == NULL || pte_read(c) != 0)
+            panic("space_fork: the child's page %lx has no table or is mapped", va);
+        pte_write(c, x);
+        adaptive_release(&w->to->lock);
+        return;
+    }
     if ((x & PTE_MAPPED) == 0) {
         adaptive_release(&S->lock);
         return;

@@ -11,7 +11,8 @@
  * (syscall/ucopy.c: copy_in_scratch and copy_out_scratch, the chunk
  * copies, getrandom's); nothing in this file calls the HAL's copies.
  * sys_set_tid_address receives NULL or a checked word, and sys_futex
- * hands its checked word to the sleep queue unchanged.
+ * hands its checked word to the sleep queue unchanged, and to the
+ * HAL's read fault-in when the queue could not read it.
  *
  * The user half beyond the image. exec leaves [brk_start, brk) empty
  * at the page above the image's highest byte and mmap_next at
@@ -56,6 +57,7 @@
 #include "scheduler/sleepq.h"
 #include "concurrency/adaptive.h"
 #include "arch/x86_64/hal/user.h"
+#include "arch/x86_64/hal/uaccess_wrap_prims.h"
 #include "arch/x86_64/hal/intr.h"
 #include "arch/x86_64/hal/apic.h"
 #include "arch/x86_64/hal/smp.h"
@@ -303,12 +305,29 @@ uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t
         uint64_t ticks = 0;
         if (timeout && !timespec_ticks(&ticks))
             return ERR(EINVAL);
-        switch (sleepq_wait_user(c, w, (uint32_t)val, ticks)) {
-        case SLEEPQ_AGAIN:   return ERR(EAGAIN);
-        case SLEEPQ_FAULT:   return ERR(EFAULT);
-        case SLEEPQ_TIMEOUT: return ERR(ETIMEDOUT);
-        case SLEEPQ_INTR:    return ERR(EINTR);
-        default:             return 0;
+        /* The word is read under the sleep queue's lock, where a
+         * fault cannot be answered: one in a page not yet touched
+         * (vm/space.h, space_map_zero; the word then reads zero)
+         * comes back SLEEPQ_FAULT with the thread not queued and
+         * the lock dropped. Here, in thread context, the page is
+         * given what a read fault gives it and the wait is made
+         * again, whole; a word that is not the program's to read
+         * is refused and is EFAULT as it was. The page can go again
+         * only by the group's own unmap or MADV_DONTNEED between
+         * the two, so the tries are few; UACCESS_COW_TRIES bounds
+         * them. */
+        for (unsigned tries = 0; ; tries++) {
+            uint64_t r = sleepq_wait_user(c, w, (uint32_t)val, ticks);
+            if (r == SLEEPQ_FAULT && tries < UACCESS_COW_TRIES &&
+                uaccess_fault_in_read((const void *)w, sizeof(uint32_t)) != 0)
+                continue;
+            switch (r) {
+            case SLEEPQ_AGAIN:   return ERR(EAGAIN);
+            case SLEEPQ_FAULT:   return ERR(EFAULT);
+            case SLEEPQ_TIMEOUT: return ERR(ETIMEDOUT);
+            case SLEEPQ_INTR:    return ERR(EINTR);
+            default:             return 0;
+            }
         }
     }
     case FUTEX_WAKE: {
@@ -635,11 +654,14 @@ static bool mmap_own(struct proc *p, uint64_t a, uint64_t b)
  * caller's own (mmap_own), or EINVAL with nothing changed, where Linux
  * maps over anything. What is there goes, as Linux's replace does:
  * the pages are unmapped (each mapping's reference to its frame given
- * up) and the range is a reservation again (PROT_NONE) or n zero
- * pages, their page tables and the zero frame had before anything
- * was unmapped, so a page reads zero at its first touch and a
- * failure (ENOMEM: no frame for a page table, no slot for the
- * reservation, or overcommitted) leaves the range as it was. No
+ * up) and the range is a reservation again (PROT_NONE), or each page
+ * is replaced by an untouched page in one step to the group's other
+ * threads (vm's space_remap_zero, PLAN.md, m5b: a thread touching a
+ * page meanwhile finds it as it was or zero, never unmapped), the
+ * page tables and the zero frame had before anything is changed, so
+ * a page reads zero at its first touch and a failure (ENOMEM: no
+ * frame for a page table, no slot for the reservation, or
+ * overcommitted) leaves the range as it was. No
  * address is handed out: mmap_next does not move. */
 static uint64_t mmap_fixed(uint64_t a, uint64_t n, uint64_t prot, uint64_t flags)
 {
@@ -666,8 +688,8 @@ static uint64_t mmap_fixed(uint64_t a, uint64_t n, uint64_t prot, uint64_t flags
                                                         space_map_zero then cannot fail */
         if (!reserve_cut(p, a, b))
             goto out;
-        unmap_pages(p->space, a, n);
-        space_map_zero(p->space, a, n, space_prot_of(prot));
+        space_remap_zero(p->space, a, n, space_prot_of(prot));   /* one step to the group's other
+                                                                    threads: no page is seen unmapped */
     }
     ret = a;
 out:

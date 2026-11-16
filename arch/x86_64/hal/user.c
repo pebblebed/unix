@@ -200,13 +200,8 @@ void uaccess_enter(void)
         space_switch(t->space);
 }
 
-void uaccess_leave(void)
-{
-    preempt_enable();
-}
-
-/* The leave after a copy out, and whether a fault it met may be a
- * copy-on-write page's to mend and try again: the thread has a space,
+/* The leave after a copy, and whether a fault it met may be an
+ * untouched or a copy-on-write page's to mend and try again: the thread has a space,
  * and the caller did not have preemption off already (then the
  * fault-in, which takes the space's lock, is not ours to call).
  * Read before the leave: preemption is off, the block is this
@@ -220,7 +215,8 @@ uint64_t uaccess_leave_retry(void)
     return again;
 }
 
-/* A copy out that faulted may have met a copy-on-write page: the
+/* A copy out that faulted may have met a copy-on-write page or an
+ * untouched one: the
  * kernel's write faults there as a user's does (CR0.WP), the site's
  * landing reports it, and here, in thread context with preemption on
  * again, the pages are made the thread's own (space_fault_in) for
@@ -232,7 +228,20 @@ uint64_t uaccess_leave_retry(void)
 uint64_t uaccess_fault_in(void *dst, uint64_t n)
 {
     struct thread *t = thread_self();
-    return space_fault_in(t->space, (uintptr_t)dst, n);
+    return space_fault_in(t->space, (uintptr_t)dst, n, SPACE_FAULT_WRITE);
+}
+
+/* A copy in that faulted may have met an untouched page (vm/space.h,
+ * space_map_zero): the entry is not present until the page's first
+ * touch, and the kernel's read is a touch like a user's. The same
+ * as above for a read: each page of the range is given what a read
+ * fault gives it, and the emitted wrapper copies once more. A page
+ * that is not the program's to read is refused and the copy fails
+ * as it did. */
+uint64_t uaccess_fault_in_read(const void *src, uint64_t n)
+{
+    struct thread *t = thread_self();
+    return space_fault_in(t->space, (uintptr_t)src, n, 0);
 }
 
 /* The file calls' primitives are files/calls.c's; the copies they

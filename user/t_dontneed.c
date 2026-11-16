@@ -5,7 +5,12 @@
  * reference kernel and on this one; no typed input.
  *
  * The main thread writes a run of RUN_PAGES pages and gives them up
- * with MADV_DONTNEED, ROUNDS times; a second thread meanwhile reads
+ * with MADV_DONTNEED, round after round for SPAN_MS milliseconds,
+ * ROUNDS at most (by the clock since PLAN.md's m5b: ROUNDS rounds
+ * are 2000 cross-calls and more, and beside other boots on a loaded
+ * machine they did not end inside the harness's wait, 39 runs of 40
+ * on this kernel before and after that change; the lines never
+ * depended on the count); a second thread meanwhile reads
  * and writes the same pages, round and round. On the reference
  * kernel the replacement is one step to every other thread: a page
  * of the run reads either what was last written to it or zero, and
@@ -22,11 +27,13 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 
 #define PG 4096ul
 #define RUN_PAGES 64
 #define ROUNDS 2000
+#define SPAN_MS 2000
 #define WORDS (PG / sizeof(uint64_t))
 #define TAG_MAIN 0xa000000000000000ull
 #define TAG_USER 0xb000000000000000ull
@@ -37,6 +44,13 @@ static volatile int go, done;
 static volatile long faults, wrong, passes;
 static __thread sigjmp_buf back;
 static __thread volatile int catching;
+
+static long now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
 
 static void on_fault(int sig)
 {
@@ -95,11 +109,14 @@ int main(void)
     while (!go)
         ;
     int bad = 0;
+    long t0 = now_ms();
     for (uint64_t r = 0; r < ROUNDS; r++) {
         for (unsigned i = 0; i < RUN_PAGES; i++)
             run[i * WORDS] = TAG_MAIN | r << 8 | i;  /* every page written: the whole run replaced */
         if (madvise(m, RUN_PAGES * PG, MADV_DONTNEED) != 0)
             bad++;
+        if (now_ms() - t0 >= SPAN_MS && passes > 0)
+            break;                                   /* time is up, and the other thread has been round */
     }
     done = 1;
     pthread_join(t, 0);

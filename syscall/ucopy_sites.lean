@@ -55,7 +55,8 @@ the dispatcher and of the bodies, computed from the statements.
   (`raw_calls_between`, from `WrapInv`, the wrapper's invariant with
   the loop's exit added); the result is the last try's residue
   (`result_is_last`). What the tries leave in memory together is
-  PLAN.md's next grain.
+  PLAN.md's next grain. `wrap_copy_in`: the same of a copy in, a
+  loop too since PLAN.md's m5b (`raw_in_calls_between`).
 * `chunk_copy_out`, `chunk_copy_in`: the same through the file
   layer: the dispatcher at read's, readv's or getdents64's site (or
   write's, writev's), files/rw.lean's loop at its copy on the
@@ -496,25 +497,31 @@ def UACCESS_COW_TRIES : Nat := 4
 
 theorem tries_eq : Arch.UaccessWrap.tries = .sym "UACCESS_COW_TRIES" UACCESS_COW_TRIES := rfl
 
-/-- What the wrapper's loop keeps past hal/uaccess_wrap.lean's
-`InvCpu`: `more` is 1 inside the loop until a branch clears it, and
-the loop is left only with `more` cleared, after a raw call. So at
-the copy out's return at least one raw call was made. -/
+/-- What each of the wrapper's loops keeps past
+hal/uaccess_wrap.lean's `InvCpu`: `more` is 1 inside the loop until
+a branch clears it, and the loop is left only with `more` cleared,
+after a raw call. So at a copy's return at least one raw call was
+made. The copy in's loop first, then the copy out's, seventeen pcs
+on. -/
 def WrapExit (c : Cpu) : Prop :=
-  (c.pc = 6 → c.l "more" = 1) ∧
-  (8 ≤ c.pc ∧ c.pc ≤ 19 ∧ c.pc ≠ 14 ∧ c.pc ≠ 18 → c.l "more" = 1) ∧
-  (c.pc = 7 ∨ c.pc = 20 → c.l "more" ≠ 1 → 1 ≤ c.l "calls") ∧
-  (c.pc = 21 → 1 ≤ c.l "calls")
+  (c.pc = 3 → c.l "more" = 1) ∧
+  (5 ≤ c.pc ∧ c.pc ≤ 16 ∧ c.pc ≠ 11 ∧ c.pc ≠ 15 → c.l "more" = 1) ∧
+  (c.pc = 4 ∨ c.pc = 17 → c.l "more" ≠ 1 → 1 ≤ c.l "calls") ∧
+  (c.pc = 18 → 1 ≤ c.l "calls") ∧
+  (c.pc = 20 → c.l "more" = 1) ∧
+  (22 ≤ c.pc ∧ c.pc ≤ 33 ∧ c.pc ≠ 28 ∧ c.pc ≠ 32 → c.l "more" = 1) ∧
+  (c.pc = 21 ∨ c.pc = 34 → c.l "more" ≠ 1 → 1 ≤ c.l "calls") ∧
+  (c.pc = 35 → 1 ≤ c.l "calls")
 
 def WrapInv (c : Cpu) : Prop := Arch.UaccessWrap.InvCpu c ∧ WrapExit c
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 16000000 in
 set_option maxRecDepth 100000 in
 theorem wrapInv_step_cpu (s : Sys n) (c : Fin n) (v : Nat) (h : ∀ c, WrapInv (s.cpu c)) :
     WrapInv ((step Arch.UaccessWrap.prog s c v).cpu c) := by
   have hi := h c
-  by_cases hlt : (s.cpu c).pc < 22
-  · pc_cases (s.cpu c).pc : 22 with hp
+  by_cases hlt : (s.cpu c).pc < 36
+  · pc_cases (s.cpu c).pc : 36 with hp
     all_goals first
       | (exfalso; omega)
       | (simp only [WrapInv, Arch.UaccessWrap.InvCpu, WrapExit, hp, Nat.reduceLeDiff, Nat.reduceEqDiff,
@@ -555,6 +562,17 @@ theorem raw_calls_between (n : Nat) {s : Sys n} (h : Reach Arch.UaccessWrap.prog
   simp only [UACCESS_COW_TRIES]
   omega
 
+/-- The same at the copy in's return. -/
+theorem raw_in_calls_between (n : Nat) {s : Sys n} (h : Reach Arch.UaccessWrap.prog (init n) s) (c : Fin n)
+    (hp : (s.cpu c).pc = Arch.UaccessWrap.siteInDone) :
+    1 ≤ (s.cpu c).l "calls" ∧ (s.cpu c).l "calls" ≤ UACCESS_COW_TRIES + 1 := by
+  have hw := wrapInv_reach n h c
+  simp only [WrapInv, Arch.UaccessWrap.InvCpu, WrapExit, Arch.UaccessWrap.siteInDone] at hw hp
+  simp only [hp, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and, and_false,
+             true_implies, false_implies, implies_true, and_self, or_false, false_or] at hw
+  simp only [UACCESS_COW_TRIES]
+  omega
+
 /-- A copy out through the wrapper: the dispatcher at a site that
 copies to user memory, its body at its copy call with the site's
 arguments, and the wrapper in any reachable state. The copy asked
@@ -589,13 +607,53 @@ theorem wrap_copy_out (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (in
     ((w.cpu cw).pc = Arch.UaccessWrap.siteDone →
       1 ≤ (w.cpu cw).l "calls" ∧ (w.cpu cw).l "calls" ≤ UACCESS_COW_TRIES + 1) ∧
     (Arch.UaccessWrap.prog.zipIdx.filter fun x => (Arch.UaccessWrap.written x.1).contains "left").map (·.2) =
-      [2, Arch.UaccessWrap.siteRawOut] := by
+      [Arch.UaccessWrap.siteRawIn, Arch.UaccessWrap.siteRawOut] := by
   obtain ⟨hin, hsafe⟩ := prim_copy_out n h c hσ hpc hdir n' hr c' hτ hpc' hb
   have hcalls := Arch.UaccessWrap.calls_eq.2
   refine ⟨hin, Arch.UaccessWrap.args_kept, by rw [hcalls]; rfl, rfl, fun hp => ?_,
     raw_calls_between nw hw cw, Arch.UaccessWrap.result_is_last⟩
   refine ⟨?_, hsafe⟩
   have := (Arch.UaccessWrap.raw_calls_bounded nw hw cw).1 hp
+  simp only [UACCESS_COW_TRIES]
+  omega
+
+/-- A copy in through the wrapper, since PLAN.md's m5b a loop too
+(a page not yet touched has no present entry, and the kernel's read
+of it is answered as a user's is): the same statement with the copy
+in's raw call and `SafeIn`. Every try is a raw copy of the three
+arguments as they came, at most UACCESS_COW_TRIES + 1 of them and at
+least one, each reading user memory only inside the site's range and
+writing the kernel only inside the buffer; the body is answered the
+last try's residue. -/
+theorem wrap_copy_in (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (init n) s) (c : Fin n)
+    {σ : DispatchCopy.Site} (hσ : σ ∈ DispatchCopy.sites) (hpc : (s.cpu c).pc = σ.pc)
+    (hdir : σ.dir = .fromUser)
+    (n' : Nat) {r : Sys n'} (hr : Reach Syscall.Ucopy.prog (init n') r) (c' : Fin n')
+    {τ : Ucopy.Site} (hτ : τ ∈ Ucopy.sites) (hpc' : (r.cpu c').pc = τ.pc)
+    (hb : Bound σ τ (s.cpu c) (r.cpu c'))
+    (nw : Nat) {w : Sys nw} (hw : Reach Arch.UaccessWrap.prog (init nw) w) (cw : Fin nw) :
+    (σ.base (s.cpu c) ≤ (r.cpu c').l "u" ∧
+     (r.cpu c').l "u" + (r.cpu c').l "len" ≤ σ.base (s.cpu c) + σ.len (s.cpu c) ∧
+     (r.cpu c').l "u" + (r.cpu c').l "len" ≤ USER_TOP ∧ (r.cpu c').l "len" ≤ τ.cap) ∧
+    (∀ ins ∈ Arch.UaccessWrap.prog,
+      "dst" ∉ Arch.UaccessWrap.written ins ∧ "src" ∉ Arch.UaccessWrap.written ins ∧
+      "n" ∉ Arch.UaccessWrap.written ins) ∧
+    (Arch.UaccessWrap.callTexts Arch.UaccessWrap.copyInBody).head? = some Arch.UaccessWrap.rawInCall ∧
+    Arch.UaccessWrap.rawInCall = "left = uaccess_copy_in_raw(dst, src, n)" ∧
+    ((w.cpu cw).pc = Arch.UaccessWrap.siteRawIn →
+      (w.cpu cw).l "calls" + 1 ≤ UACCESS_COW_TRIES + 1 ∧
+      SafeIn (σ.base (s.cpu c)) (σ.base (s.cpu c) + σ.len (s.cpu c))
+        ((r.cpu c').l "u") ((r.cpu c').l "len")) ∧
+    ((w.cpu cw).pc = Arch.UaccessWrap.siteInDone →
+      1 ≤ (w.cpu cw).l "calls" ∧ (w.cpu cw).l "calls" ≤ UACCESS_COW_TRIES + 1) ∧
+    (Arch.UaccessWrap.prog.zipIdx.filter fun x => (Arch.UaccessWrap.written x.1).contains "left").map (·.2) =
+      [Arch.UaccessWrap.siteRawIn, Arch.UaccessWrap.siteRawOut] := by
+  obtain ⟨hin, hsafe⟩ := prim_copy_in n h c hσ hpc hdir n' hr c' hτ hpc' hb
+  have hcalls := Arch.UaccessWrap.calls_eq.1
+  refine ⟨hin, Arch.UaccessWrap.args_kept, by rw [hcalls]; rfl, rfl, fun hp => ?_,
+    raw_in_calls_between nw hw cw, Arch.UaccessWrap.result_is_last⟩
+  refine ⟨?_, hsafe⟩
+  have := (Arch.UaccessWrap.raw_in_calls_bounded nw hw cw).1 hp
   simp only [UACCESS_COW_TRIES]
   omega
 

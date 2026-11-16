@@ -5,10 +5,12 @@
 #include "concurrency/xcall.h"
 #include "concurrency/xcall_prims.h"
 #include "arch/x86_64/hal/mmu.h"
+#include "arch/x86_64/boot/layout.h"
 #include "vm/space.h"
 
 uint64_t xcall_test_slot[MAX_CPUS];
 uint64_t xcall_count_slot[MAX_CPUS];
+uint64_t xcall_user_flushes;
 
 void xcall_run(enum xcall_op op, uint64_t arg, uint64_t arg2)
 {
@@ -16,6 +18,8 @@ void xcall_run(enum xcall_op op, uint64_t arg, uint64_t arg2)
     switch (op) {
     case XCALL_TLB_FLUSH:
         tlb_flush_local_run(arg, arg2);
+        if (arg < USER_TOP)                  /* a count, for a test to read (files/mem.h) */
+            __atomic_fetch_add(&xcall_user_flushes, 1, __ATOMIC_RELAXED);
         break;
     case XCALL_TEST_COUNT:
         /* The stub may interrupt a waiting initiator's own drain on

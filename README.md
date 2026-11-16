@@ -1064,9 +1064,12 @@ Map of the source tree:
                          every one reaped, the frames back);
                          and t_anon (m5: anonymous memory takes a
                          frame at its first write; t_anonmem is its
-                         measurement on this kernel, not in the gate);
+                         measurement on this kernel, not in the gate;
+                         t_touch, m5b's count in the boot test: no
+                         first touch makes a cross-call);
                          and t_dontneed (m5c: MADV_DONTNEED while
-                         another thread uses the pages);
+                         another thread uses the pages) and t_fixed
+                         (m5b: MAP_FIXED likewise);
                          t_grow (c26's, its select lines differing until
                          the switch) and t_evict (v7b's eviction) in the
                          image and not in its list; t_link test/link's;
@@ -1238,6 +1241,13 @@ Map of the source tree:
                          page of a destroyed space, with no flush;
                          the specification kva.lean's and space.lean's
                          steps are matched against
+      tlb_untouched.lean an entry never found present is in no CPU's
+                         cache: an empty entry of a user half with no
+                         operation in flight is at no path of any CPU
+                         that has the space loaded, so the store that
+                         gives an untouched page its frame is the
+                         machine's map and owes no shootdown (m5b);
+                         proof-only, no step added to the machine
       kva.lean           map and the batched unmap on the kernel
                          virtual area under the adaptive lock's
                          specification; every program step a step of

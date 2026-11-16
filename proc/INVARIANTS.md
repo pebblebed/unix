@@ -102,12 +102,15 @@ down to the heap's ceiling, as a mapping with a permission now is
 inside the group's own reservations and mappings, so no address is
 handed out twice. Private anonymous memory takes a frame when it is
 first written, not when it is mapped (PLAN.md, m5): a page brk, mmap,
-mprotect of a reservation or MAP_FIXED gives is a mapping of vm's
-zero frame (vm/INVARIANTS.md, "The zero frame and anonymous
-memory"), and madvise's DONTNEED makes a written page one again,
+mprotect of a reservation or MAP_FIXED gives is an untouched page
+of vm's (vm/INVARIANTS.md, "The zero frame and anonymous memory":
+an entry no CPU caches, which reads zero and whose first touch
+makes no cross-call; PLAN.md, m5b; until then a mapping of the
+zero frame), and madvise's DONTNEED makes a written page one again,
 its frame given up, in one step to the group's other threads (vm's
-space_zero_run, PLAN.md, m5c); so these calls take the frames of a
-range's page
+space_zero_run, PLAN.md, m5c), as MAP_FIXED's replace of mapped
+pages is (vm's space_remap_zero, PLAN.md, m5b); so these calls take
+the frames of a range's page
 tables, all or none (ENOMEM, the break unmoved for brk: PLAN.md, m3),
 and no other, and no call of them fails part way for want of a frame
 (m1's undo is gone with the eager frames). One request for more
@@ -115,7 +118,11 @@ writable pages than the machine has frames is ENOMEM without
 MAP_NORESERVE (the reference kernel's heuristic). A write that finds
 no frame ends the group with SIGKILL (arch/x86_64/hal/user.c, on
 vm's SPACE_FAULT_NOMEM); the kernel's own write for a call fails the
-copy, EFAULT.) of a group's
+copy, EFAULT. sys_futex's wait, whose word the sleep queue reads
+where a fault cannot be answered, faults the word's page in for a
+read when the queue reports a fault and waits again, at most
+UACCESS_COW_TRIES times: a word in a page not yet touched reads
+zero, as on the reference kernel.) of a group's
 user half, under
 the group's mm_lock (class mm, concurrency/LOCKORDER: the counters,
 the table and each call's lookups and vm calls as one section, so
@@ -370,8 +377,9 @@ read, else EACCES; grain F4f, PLAN.md).
 An image is placed as Linux places it, and fails as it fails there.
 Each PT_LOAD segment's file pages are whole pages of the file, then
 zero pages to its memory size; the zero pages (the .bss) take no
-frame at exec but map the one zero frame, copy-on-write when
-writable, so a page has a frame of its own from its first write
+frame at exec: each is an untouched page (vm/INVARIANTS.md; until
+PLAN.md's m5b a mapping of the one zero frame), so a page has a
+frame of its own from its first write
 (PLAN.md, n1c); a page takes the permission and the
 contents of the segment placed on it last, so segments that overlap
 or share a page (board row P4) end as a later mapping leaves them.

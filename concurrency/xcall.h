@@ -82,4 +82,9 @@ void xcall_poll(void);
 
 /* Per-CPU words for the two test handlers. */
 extern uint64_t xcall_test_slot[MAX_CPUS];   /* the shootdown exercise's reads: one writer at a time */
+/* The flush handler's runs for a run of a user half (its base below
+ * USER_TOP), on every CPU together, since boot: one for each member
+ * of a space's set a shootdown reached, the initiator included.
+ * Atomic; for a test to read (files/mem.h, MEM_GETTOUCH). */
+extern uint64_t xcall_user_flushes;
 extern uint64_t xcall_count_slot[MAX_CPUS];  /* the count op's, incremented by every round of every thread */

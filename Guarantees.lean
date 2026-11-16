@@ -16,6 +16,7 @@ import files.parent_inv
 import files.epoll_wake
 import vm.space_prot
 import vm.space_sim
+import vm.tlb_untouched
 import arch.x86_64.hal.uaccess_table
 import arch.x86_64.hal.uaccess_wrap
 import arch.x86_64.hal.uaccess_fixup
@@ -332,13 +333,27 @@ theorem space_unmap_clean {n : Nat} {s : Sys n} {st : VM.St KPage Nat (Fin n)} (
     chainOf s.g ((s.cpu k).l "head") ((s.cpu k).l "n") = runDown (s.cpu k).id ((s.cpu k).l "n") :=
   VM.Space.unmap_clean_c h k hp
 
+/-- tlb_untouched.lean, `untouched_reach`: an empty entry of a space's
+user half, with no operation in flight on that half, is at no path
+of the cache of a CPU that has the space loaded, in every state
+reached from one with the invariant and `Own`. It is why the first
+touch of an untouched page (vm/space.c; PLAN.md, m5b) flushes
+nothing. -/
+theorem tlb_untouched_uncached {Page Space Cpu : Type} {st0 st : VM.St Page Space Cpu}
+    (h : VM.Reach st0 st) (I0 : VM.Inv st0) (O0 : VM.Own st0) (S : Space) (q : VM.Path) (j : Nat)
+    (P : Page) (hP : st.parent S q j = some P) (he : st.mem P j = none)
+    (hu : ¬ st.split ≤ VM.hd q j) (ho : st.ops (.user S) = none)
+    (c : Cpu) (hc : st.cr3 c = S) (r : VM.Path) (x : Page) : ¬ st.tlb c (q ++ [j] ++ r) x :=
+  VM.untouched_reach h I0 O0 S q j P hP he hu ho c hc r x
+
 def isolation : Row where
   guarantee := "Isolation"
   status := .backedInPart
-  theorems := [``VM.Prot.permOfWord_wordOf, ``VM.Space.unmap_clean_c]
+  theorems := [``VM.Prot.permOfWord_wordOf, ``VM.Space.unmap_clean_c, ``VM.untouched_reach]
   «instance» := [
     "space_prot: any address a with Addr a and any protection code (Code: 0, 1, 2, 4 or 8)",
-    "space_sim: space.lean's progC (real lock bodies) joined to vm/tlb.lean's generalized TLB (CReachC), any n CPUs, SC"]
+    "space_sim: space.lean's progC (real lock bodies) joined to vm/tlb.lean's generalized TLB (CReachC), any n CPUs, SC",
+    "tlb_untouched: vm/tlb.lean's machine alone, any state reached from one with Inv and Own (own_of_empty: no CPU has cached anything); no program is joined to it, the kernel's stores of and over an untouched word being vm/space.c's, by hand"]
   trusted := [
     "arch/x86_64/INVARIANTS.md, hal/mmu.c and hal/page.h entries, and the page-walk lines (vm/tlb.lean's fill, join, load, map, unmap)",
     "vm/space_prot.lean's header: the bit encoding is hal/mmu.h's and the walker reads it as the architecture does"]
@@ -494,15 +509,25 @@ theorem vnode_up_bounded {n : Nat} {s0 s : Sys n} (k : Fin n) (hr : Reach Files.
     c ≤ UP_TAIL :=
   Files.Vn.up_bounded k hr ha
 
+open Model Arch.UaccessWrap in
+/-- uaccess_wrap.lean, `raw_in_calls_bounded`: a copy in, a loop too
+since PLAN.md's m5b (a page not yet touched is faulted in and the
+copy made again), retries the raw copy at most UACCESS_COW_TRIES
+times. -/
+theorem wrap_raw_in_calls_bounded (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
+    ((s.cpu c).pc = siteRawIn → (s.cpu c).l "calls" ≤ 4) ∧
+    ((s.cpu c).pc = siteInDone → (s.cpu c).l "calls" ≤ 5) :=
+  Arch.UaccessWrap.raw_in_calls_bounded n h c
+
 def kernelEntriesTerminate : Row where
   guarantee := "Kernel entries terminate"
   status := .backedInPart
   theorems := [``Arch.Uaccess.copy_bounded, ``Arch.UaccessWrap.raw_calls_bounded,
-    ``Files.Vn.up_bounded]
+    ``Files.Vn.up_bounded, ``Arch.UaccessWrap.raw_in_calls_bounded]
   «instance» := [
     "up_bounded: vnode.lean's prog, any n CPUs, any schedule, from any state; vfs_step's loop at \"..\" in the walk's copy and in vfs_path_of's; it counts the CPU's own steps after mount_up or mount_rooted_at answered NULL, not the passes before that",
     "copy_bounded: the copy machine of uaccess.lean, one CPU, any routine of a complete image, any checked range; k counts the machine's steps (one an instruction or one REP MOVSB iteration)",
-    "raw_calls_bounded: uaccess_wrap.lean's prog (the copy-out wrapper in a loop, the raw copy's answer chosen), any n CPUs; it counts calls, not steps"]
+    "raw_calls_bounded, raw_in_calls_bounded: uaccess_wrap.lean's prog (the two copy wrappers, each a loop, the raw copy's answer chosen), any n CPUs; they count calls, not steps"]
   trusted := [
     "arch/x86_64/INVARIANTS.md, hal/user.c and hal/uaccess_site.S entries; the fault-in between retries (vm) is a call whose own termination is not proved here"]
   notCovered := [

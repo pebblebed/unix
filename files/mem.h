@@ -27,4 +27,14 @@ uint64_t mem_write(const uint8_t *buf, uint64_t n);
  * PLAN.md, m2. */
 #define MEM_GETFRAMES    0x89f8
 #define MEM_FRAMES_WORDS 19
+/* A second, beside it: first touches and cross-calls, MEM_TOUCH_WORDS
+ * words at arg. Word 0 is the untouched pages a first write has
+ * given a frame since boot and word 1 those a first read has given
+ * the zero frame (vm/space.h); word 2 the runs of the cross-call's
+ * flush handler for a user half since boot, every CPU's together
+ * (concurrency/xcall.h, xcall_user_flushes: a shootdown of a space
+ * loaded on n CPUs adds n). A test reads them before and after a
+ * stretch of its own. Read-only. PLAN.md, m5b. */
+#define MEM_GETTOUCH     0x89f9
+#define MEM_TOUCH_WORDS  3
 uint64_t mem_ioctl_len(uint64_t req);

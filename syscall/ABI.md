@@ -322,7 +322,9 @@ bodies):
                        permission is given untouched, as Linux
                        gives it: every page reads zero and takes a
                        frame at its first write, none at the call
-                       (PLAN.md, m5; user/t_anon.c), so its size
+                       (PLAN.md, m5; user/t_anon.c), a first read
+                       mapping one shared frame of zeros as Linux's
+                       does (m5b), so its size
                        is bounded by the addresses too. One
                        request for more writable pages than the
                        machine has frames is ENOMEM unless it says
@@ -350,7 +352,10 @@ bodies):
                        reservation's end into one, anywhere else),
                        where Linux maps over anything (PLAN.md,
                        n1a's Q5); what is there is replaced, by a
-                       reservation or by untouched zero pages
+                       reservation or by untouched zero pages, the
+                       pages in one step to the group's other
+                       threads, as Linux's replace is (m5b;
+                       user/t_fixed.c)
                        (ENOMEM leaves the range as it was). ENOMEM
                        also
                        when the frames for the range's page tables
@@ -366,7 +371,8 @@ bodies):
                        first write) and leaves its reservation,
                        the rest staying reserved; a mapped page's
                        permission changes with a flush when a
-                       right goes; W+X is EPERM where Linux allows
+                       right goes (none for a page not yet
+                       touched); W+X is EPERM where Linux allows
                        it (W^X is kept at the ABI, the one
                        deliberate divergence of this call);
                        PROT_NONE on a mapped page keeps the frame
@@ -457,7 +463,12 @@ bodies):
                        ENOTTY: MEM_GETFRAMES 0x89f8, the frame
                        allocator's free count and a census of the
                        frame table by owner, MEM_FRAMES_WORDS words
-                       of 8 bytes at arg (files/mem.h; PLAN.md, m2)
+                       of 8 bytes at arg (files/mem.h; PLAN.md, m2);
+                       and MEM_GETTOUCH 0x89f9, three words: the
+                       pages given a frame by a first write, those
+                       given the zero frame by a first read, and
+                       the flush cross-calls run for user memory
+                       (PLAN.md, m5b)
     writev        20   descriptors as write; at most WRITEV_IOV_MAX
                        iovecs, else EINVAL; a vector outside the
                        user half is EFAULT;
@@ -617,7 +628,10 @@ bodies):
                        without FUTEX_PRIVATE_FLAG, which names the
                        same key (no mapping is shared); the word is
                        read under the sleep queue's lock, so no wake
-                       after a store is lost (PLAN.md, decision 12);
+                       after a store is lost (PLAN.md, decision 12),
+                       and a word in a page not yet touched reads
+                       zero: the page is faulted in and the wait
+                       made again (m5b);
                        wakes and moves are in batches of
                        FUTEX_BATCH; a FUTEX_REQUEUE does not move a
                        waiter whose wait is ending (its timeout has

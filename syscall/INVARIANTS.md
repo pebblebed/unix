@@ -211,7 +211,10 @@ dispatcher's write in ucopy_sites.lean (PLAN.md, the pipe's row);
 the stage's frame being the caller's own and FRAME_SIZE bytes
 (files/vfs.h); sys_futex's
 word through proc/sys.c to the sleep queue's emitted wait
-(scheduler/sleepq.c reads four bytes at the address it is given);
+(scheduler/sleepq.c reads four bytes at the address it is given)
+and, when the queue could not read it, to the HAL's read fault-in
+for the same four bytes (uaccess_fault_in_read: no copy, a page
+fault's answer; PLAN.md, m5b);
 the kept pointers, stored in the thread (clear_child_tid) and
 written at its exit by copy_out_word with the stored value; that a
 kernel buffer is the calling thread's own, mapped and as large as

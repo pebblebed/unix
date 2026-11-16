@@ -304,7 +304,8 @@ What builds what
                                 frame_table.c and slab_table.c are
                                 trusted
       vm/Makefile               proves kva.lean and space.lean (both import
-                                tlb.lean, so the TLB machine is checked too)
+                                tlb.lean, so the TLB machine is checked
+                                too), the proof-only tlb_untouched.lean
                                 and the proof-only kva_tso.lean and
                                 space_tso.lean (named in its lake build
                                 lines), and the proof-only
@@ -3686,16 +3687,20 @@ Build and boot
   read buffer), the count is in the thread's saved user frame
   (user_frame, thread.sys_nr), and a readv's is its iovecs' sum
   (files/fuse_glue.c, call_room).
-- Timing a boot while Lean builds on the same machine misleads, and
-  by more since m5: a first write to an untouched anonymous page is a
-  fault with a cross-call to every CPU that has the space loaded, a
+- Timing a boot while Lean builds on the same machine misleads: a
   cross-call's initiator polls until each target has answered, and
-  under QEMU a target vCPU answers when the host runs it. With two
-  lean processes beside four vCPUs on four cores t_gotimers took 11 s
-  and 27 s on the kernel that took 3 s alone; the eager kernel, 4 to
-  5 s either way. Time the differential test on a quiet machine, as
-  the gate runs it (after `make`, chained), before reading a slow
-  boot as a kernel's fault.
+  under QEMU a target vCPU answers when the host runs it, so
+  whatever cross-calls often is slow beside a build and not alone.
+  Between m5 and m5b (both 2026-11-16) a first write to an untouched
+  anonymous page was such a call, and with two lean processes beside
+  four vCPUs on four cores t_gotimers took from 3 to 37 s on the
+  kernel that took 3 s alone; since m5b a first touch makes none and
+  it takes 2 to 4 s there (PLAN.md, m5b, has the runs). What still
+  cross-calls for user memory: the unmap or MADV_DONTNEED of written
+  pages, a fork's write-protect, and the write of a page that was
+  read first. Time the differential test on a quiet machine, as the
+  gate runs it (after `make`, chained), before reading a slow boot
+  as a kernel's fault.
 - A judge that fills memory (m3). The boot exercise's kernel threads
   run on beside init, and its frame_round panics "frame_alloc: out
   of frames" (arch/x86_64/boot/start.c) the moment a program holds

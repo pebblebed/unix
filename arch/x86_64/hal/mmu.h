@@ -31,6 +31,18 @@ typedef uint64_t pte_t;
                                           may be shared with another space; a write fault is
                                           answered with a private copy (vm/space.h, SPACE_PROT_COW) */
 #define PTE_MAPPED (PTE_P | PTE_KEPT)
+/* Software, a user leaf with P and KEPT clear: an untouched page of
+ * private anonymous memory (vm/space.c, "Untouched pages"; PLAN.md,
+ * m5b). It names no frame: the word is PTE_LAZY and, from bit
+ * PTE_LAZY_SHIFT, the permission the page takes at its first touch
+ * (a SPACE_PROT_ code other than COW). To the walker it is not
+ * present, whatever its other bits, and nothing is cached for it
+ * (arch/x86_64/INVARIANTS.md, "A not-present entry is never
+ * cached"); to vm/tlb.lean it is an empty entry. A leaf that is
+ * mapped or untouched is the program's page: PTE_HELD. */
+#define PTE_LAZY (UINT64_C(1) << 11)
+#define PTE_LAZY_SHIFT 12
+#define PTE_HELD (PTE_MAPPED | PTE_LAZY)
 #define PTE_NX   (UINT64_C(1) << 63)    /* no execute (EFER.NXE is on) */
 #define PTE_ADDR UINT64_C(0x000ffffffffff000)
 
@@ -81,8 +93,8 @@ struct frame;
 
 /* The walk that asks. From *va, a page of the user half below end
  * (end at most USER_TOP): the leaf entry of the first page at or
- * after *va whose entry names a frame (PTE_MAPPED), *va moved to that
- * page; or NULL, *va moved past everything the walk found empty: an
+ * after *va whose entry names a frame or is an untouched page's
+ * (PTE_HELD), *va moved to that page; or NULL, *va moved past everything the walk found empty: an
  * absent entry's whole span at whatever level it is absent, in one
  * step. NULL with *va below end means a table was scanned to its end
  * and the caller asks again from *va; NULL with *va at or past end
@@ -124,13 +136,15 @@ pte_t *mmu_upte(struct space *S, uintptr_t va);
 /* Free a user half as it stands: every table page below the root's
  * user entries (zeroed, then to the frame allocator) and every frame
  * they map (to the allocator as is), the root's user entries zero
- * after. The caller knows no CPU has the root loaded and nothing else
+ * after. An untouched page's entry (PTE_LAZY) names no frame and
+ * goes with its table's zeroing. The caller knows no CPU has the root loaded and nothing else
  * walks it (vm/space_vm.c's destroy, under the space's lock, the set
  * empty). Thread context. */
 void mmu_user_free(pte_t *root);
 
-/* Call fn(va, entry, arg) for every present leaf of the user half
- * below root, in address order. The caller keeps the half still
+/* Call fn(va, entry, arg) for every leaf of the user half below
+ * root that is mapped (present or kept) or untouched (PTE_HELD), in
+ * address order. The caller keeps the half still
  * meanwhile (vm/space.c's fork). Thread context. */
 void mmu_user_walk(pte_t *root, void (*fn)(uintptr_t va, pte_t entry, void *arg), void *arg);
 

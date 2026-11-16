@@ -550,6 +550,7 @@ roots = [
   "vm.space_switch_step",
   "vm.space_switch_thm",
   "vm.tlb",
+  "vm.tlb_untouched",
 ]
 
 [[lean_lib]]

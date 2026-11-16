@@ -102,12 +102,14 @@ void space_put(struct space *S);
 
 /* The frame mapped at user page va of S and its permission
  * (SPACE_PROT_*), or FRAME_NONE. A copy-on-write page reads as
- * writable: the permission is the program's, not the entry's. It
- * asks: nothing is written and no table made (PLAN.md, m3). Under
- * S's lock. Thread context. */
+ * writable: the permission is the program's, not the entry's. An
+ * untouched page (space_map_zero) answers the zero frame and the
+ * permission it will have: to the caller it is a zero page, though
+ * its entry names no frame yet. It asks: nothing is written and no
+ * table made (PLAN.md, m3). Under S's lock. Thread context. */
 struct frame *space_lookup(struct space *S, uintptr_t va, uint64_t *prot);
 
-/* The first page of [va, end) that is mapped, or end: what is
+/* The first page of [va, end) that is mapped or untouched, or end: what is
  * unmapped between is passed a missing table's whole span at a step,
  * each step a section of S's lock that reads at most 4 * PT_ENTRIES
  * entries and writes nothing. The steps are at most the tables of S
@@ -132,7 +134,10 @@ _Bool space_reserve(struct space *S, uintptr_t va, uint64_t n);
  * the same frame with the same permission, the frame's share count
  * one higher (frame_share); a writable page goes to SPACE_PROT_COW in
  * both, in S by a narrowing whose flush is done before the frame has
- * its second mapping. NULL when memory is short, with nothing kept.
+ * its second mapping. An untouched page of S is untouched in the new
+ * space with the same permission: S's entry is not written, no frame
+ * is shared and nothing is flushed. NULL when memory is short, with
+ * nothing kept.
  * The caller holds S's group's mm lock, so no mapper of S runs
  * meanwhile; S's threads may fault. Thread context. */
 struct space *space_fork(struct space *S);
@@ -147,20 +152,28 @@ struct frame *space_zero_frame(void);
 struct frame *space_zero_frame_made(void);
 
 /* Pages [va, va + n pages) of S, unmapped and with their page tables
- * there (space_reserve), each a mapping of the zero frame with prot,
- * copy-on-write where prot is SPACE_PROT_W: the page reads zero and
- * takes a frame of its own at its first write (space_fault), none
- * before. Each mapping holds a reference to the zero frame
- * (frame_share), dropped by its unmap or the destroy. False, with
- * nothing mapped, only if the zero frame cannot be made. The caller
- * holds S's group's mm lock, or S is no thread's yet. Thread
- * context. */
+ * there (space_reserve), each made an untouched page with prot
+ * (SPACE_PROT_R, W or X): an entry that names no frame and that the
+ * hardware finds not present, so no CPU ever caches it (PLAN.md,
+ * m5b). The page reads zero. Its first touch is a fault that
+ * space_fault answers with one store and no cross-call: a write
+ * gives it a zeroed frame of its own; a read maps the zero frame
+ * read-only (that mapping holding a reference, dropped by its unmap
+ * or the destroy), and a write after that is copy-on-write's. Until
+ * the touch the page holds no frame and no reference. False, with
+ * nothing changed, only if the zero frame cannot be made. The
+ * caller holds S's group's mm lock, or S is no thread's yet. A
+ * section of S's lock a page table, at most PT_ENTRIES stores.
+ * Thread context. */
 _Bool space_map_zero(struct space *S, uintptr_t va, uint64_t n, uint64_t prot);
 
 /* A page fault at user page va of S: what the access was
  * (SPACE_FAULT_WRITE, SPACE_FAULT_EXEC). SPACE_FAULT_OK if the access
  * is possible now and the
- * faulting instruction is to be run again: a write to a
+ * faulting instruction is to be run again: an untouched page was
+ * given what its first touch wants (a write a zeroed frame of its
+ * own, a read the zero frame read-only; one store, no flush, no
+ * cross-call), a write to a
  * copy-on-write page was made private (the sole holder's entry made
  * writable; a sharer's page replaced by a copy in a fresh frame, the
  * old translation flushed from S's set first), or the entry already
@@ -168,8 +181,9 @@ _Bool space_map_zero(struct space *S, uintptr_t va, uint64_t n, uint64_t prot);
  * thread's fault resolved first: vm/INVARIANTS.md, "Copy-on-write").
  * SPACE_FAULT_NO if the page is not mapped or does not allow it: the
  * fault is the program's. SPACE_FAULT_NOMEM if the write is allowed
- * (a copy-on-write page whose frame is shared) and no frame could be
- * had for the copy: nothing was taken and the entry is as it was;
+ * (an untouched writable page, or a copy-on-write page whose frame
+ * is shared) and no frame could be had for it: nothing was taken
+ * and the entry is as it was;
  * the caller ends the process (arch/x86_64/hal/user.c: SIGKILL) or
  * fails its copy (space_fault_in). Takes S's
  * lock and, under it, frame; may cross-call. Thread context, holding
@@ -185,40 +199,68 @@ _Bool space_map_zero(struct space *S, uintptr_t va, uint64_t n, uint64_t prot);
 #define SPACE_FAULT_NOMEM 2     /* a write that is allowed, and no frame for its page */
 uint64_t space_fault(struct space *S, uintptr_t va, uint64_t kind);
 
-/* space_fault for a write to each page of [va, va + n): true if every
- * page is writable after. For the kernel's own copy to user memory,
- * whose write to a copy-on-write page faults at a user-access site
- * and is tried again after this (arch/x86_64/hal/user.c). */
-_Bool space_fault_in(struct space *S, uintptr_t va, uint64_t n);
+/* space_fault of kind (SPACE_FAULT_WRITE, or 0 for a read) for each
+ * page of [va, va + n): true if every page allows the access after.
+ * For the kernel's own copy to or from user memory, whose access to
+ * an untouched page, or write to a copy-on-write one, faults at a
+ * user-access site and is tried again after this
+ * (arch/x86_64/hal/user.c). */
+_Bool space_fault_in(struct space *S, uintptr_t va, uint64_t n, uint64_t kind);
+
+/* Untouched pages given a frame of their own by a first write, and
+ * given the zero frame by a first read, since boot: counts, for a
+ * test to read (files/mem.h, MEM_GETTOUCH). Atomic. */
+extern uint64_t space_first_writes, space_first_reads;
 
 /* Unmap whatever is mapped in the n pages from va and give up each
  * mapping's reference to its frame (frame_drop: a frame no other
  * space maps is freed), every translation flushed from S's set
  * first. Pages whose frames are S's alone go in batches through
- * space_unmap_run; a page whose frame is shared is unmapped by
- * itself, since the batch's chain runs through a word of the frame
- * (frame->vnext) that only a sole mapper may write. The caller holds
+ * space_unmap_run; pages whose frames are shared, and untouched
+ * pages, which have none, in runs by hand, since the batch's chain
+ * runs through a word of the frame (frame->vnext) that only a sole
+ * mapper may write; a run in which nothing was present is cleared
+ * with no cross-call. The caller holds
  * the group's mm lock: no other mapper of S and no fork of S
  * meanwhile, so a frame found S's alone stays so. Thread context. */
 void space_unmap_pages(struct space *S, uintptr_t va, uint64_t n);
 
 /* MADV_DONTNEED's replace (PLAN.md, m5c): each page of the n from
  * va, n at most SPACE_RUN_MAX, that is mapped and not a zero page
- * becomes a zero page with the permission it had (writable as
- * copy-on-write), in one section of S's lock: every such entry
- * cleared, the fence, one cross-call over the run to S's set, then
- * the zero frame stored in each (a reference taken for each), and,
- * the lock released, each old frame's reference dropped. Another
- * thread of the group that touches a page of the run meanwhile
- * faults on the cleared entry, waits in space_fault for the lock and
- * finds the zero page: the replace is one step to it. False, with
+ * becomes an untouched page again with the permission it had
+ * (space_map_zero's kind of entry, since m5b; until then a mapping
+ * of the zero frame), in one section of S's lock: every such entry
+ * cleared, the fence, one cross-call over the run to S's set (none
+ * if no entry cleared was present), then the untouched word stored
+ * in each, and, the lock released, each old frame's reference
+ * dropped. Another thread of the group that touches a page of the
+ * run meanwhile faults on the cleared entry, waits in space_fault
+ * for the lock and finds the untouched page, which its fault then
+ * gives a frame or the zero frame: the replace is one step to it. False, with
  * nothing changed, only if the zero frame was never made. The caller
  * holds the group's mm lock. Thread context. */
 _Bool space_zero_run(struct space *S, uintptr_t va, uint64_t n);
 
+/* MAP_FIXED's replace (PLAN.md, m5b): each of the n pages from va,
+ * whose page tables are there (space_reserve) and whatever it holds
+ * (nothing, an untouched page, a mapping), becomes an untouched page
+ * with prot (SPACE_PROT_R, W or X), as space_map_zero makes one. A
+ * section of S's lock at a time, each at most a page table's
+ * entries and at most SPACE_RUN_MAX mappings: the mappings cleared,
+ * the fence and one cross-call over the section's pages to S's set
+ * if any was present, the untouched word stored, and, the lock
+ * released, each old frame's reference dropped. Another thread of
+ * the group that touches a page meanwhile finds it as it was or
+ * untouched, never unmapped: the replace is one step to it, as
+ * space_zero_run's is. The zero frame is made (the caller's
+ * space_zero_frame). The caller holds the group's mm lock. Thread
+ * context. */
+void space_remap_zero(struct space *S, uintptr_t va, uint64_t n, uint64_t prot);
+
 /* space_protect for a program's own request (mprotect): a page asked
  * writable whose frame is shared becomes copy-on-write instead, and
- * writable on its first write. The caller holds the group's mm lock
+ * writable on its first write; an untouched page takes prot in its
+ * word, one store with no flush, and stays untouched. The caller holds the group's mm lock
  * (no fork of S meanwhile). */
 void space_protect_user(struct space *S, uintptr_t va, uint64_t prot);
 
