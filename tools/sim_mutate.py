@@ -1454,6 +1454,10 @@ read('thread_life', [151, 152, 153, 155, 156], 'behaviour-preserving: `blk` is r
 # Mutants at pcs below 232 (operations 0 to 12) kept their numbers
 # when the lookups and vfs_path_of came in (403 instructions to 598);
 # the rest were read again on the program of 598 (X15, 2026-11-15).
+# The report is of that program (94b9d44^). F4d's walk over links
+# (94b9d44, 698 instructions) keeps pcs 0 to 231 and moves the rest,
+# so the readings of mutants at pcs from 232 name 598's mutants and
+# are to be read again on 698.
 V_REL = ("a gap: {}, so `vnode_release` runs on a put that does not take the count "
          "from one to zero, or does not run on one that does; the release is a "
          "primitive the model does not execute, and no clause says that it runs on "
