@@ -9292,6 +9292,53 @@ Gate on the tree it was done on: make with no warning and every
 joined to the contract device's invariant; VIRTQ_SECTION_MAX a
 theorem.
 q1 taken, 2026-11-16
+What landed (2026-11-16, commit cc5e3c0): proof only, two new
+modules (lakefile roots; devices/virtio/Makefile's lake line).
+(1) devices/virtio/virtq_join.lean, the join. Shared words and their
+writers: d_addr/d_len/d_flags (driver pcs 23-25; the device's take
+reads them), a_ring (pc 27), a_idx (pc 30), u_id/u_len (the device's
+fill; the driver reads at 45, 46), u_idx (publish; read at 40),
+u_flags (flags; read at 32), mem (the caller at 79; the device's
+write). The rest is the driver's own. One fence, pc 31; no RMW.
+`join_reach (hN : N < 65536) : Start N b t0.m -> t0.buf = [] ->
+ReachTC N t0 t -> exists s, GReach N (ghost0 b t0.m) s /\ J N t s`:
+every state of the TSO driver (tdrv, tflush) beside the contract
+device on memory has a ghost SC state whose machine is `view t`
+and which keeps virtq_thm's `Inv`. `tsoc_reach`: `Reach N t0.m
+(view t)`. `covered_flushed`: memory's a_idx is the SC index less
+the one buffered offer, and for every k from dl below it no ring
+slot k%N nor that head's descriptor is in the buffer, the head is
+below N, the SC state has it offered (st 2) and memory's d_addr is
+its buffer. `reap_reads_filled`: at pc 45 or 46 the slot read is
+tl's, tl < du <= dw, the reads are memory's, and the id is an entry
+the device holds (own 3, at tl). Hypotheses: N divides 65536,
+N < 65536, `Start`, an empty buffer, and the device's contract as
+devices/virtio/INVARIANTS.md states it (virtq.lean, `Dev`): "It
+takes an available entry (the ring's slot and that descriptor's
+three fields) only when its count of entries taken differs from the
+available index; it writes a buffer only of an entry it has taken
+and not returned, and only if the descriptor said device-writable;
+it writes a used entry, once, for an entry it has taken, with a
+length at most the descriptor's; it raises the used index only over
+entries it has written; it may set the used ring's flags to
+anything." The difference from
+the brief: N < 65536. At N = 65536, all out and none taken, memory's
+index (one offer behind) admits a take the view's does not; that is
+the proof's relation, not a schedule against the claim (the kernel's
+N is 64, virtio's limit 32768), so no simulator schedule.
+(2) devices/virtio/virtq_bound.lean: a rank over the listing (the
+recipe of stub_line.lean; the table checked at N = 0 by erasing the
+listing to its control, `ctl_eq`). `section_bounded`: a run inside
+one function's body takes fewer steps than the rank where it
+entered; `alloc_bounded` 7, `offer_bounded` 20, `reap_bounded` 15,
+`free_bounded` 10, and `section_bounded_tso` the same under TSO.
+`VIRTQ_SECTION_MAX := max (ALLOC_MAX + OFFER_MAX) (VIRTQ_REAP_BATCH *
+(REAP_MAX + FREE_MAX))`, the batch 1, `section_max_eq` = 27; neither
+the ring's size nor the backlog enters. Marked T in
+arch/x86_64/INVARIANTS.md's Constants line.
+Left: the N = 65536 corner; take and fill each atomic in the model;
+which calls virtio_net.c's sections make, and the RDQ sections, by
+reading; the callers' discipline still by reading.
 (t1, smaller model) X12c's owed: the callout pass ends, and a due
 callout runs within two passes; X12a's (4), a cancel's wait ends.
 t1 taken, 2026-11-16
