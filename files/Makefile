@@ -188,9 +188,12 @@ eventfd.c: $(EFGEN)
 # The epoll: its operations, its invariant and step theorem
 # (epoll_inv.lean, which epoll_gen imports) -> epoll.c; epoll_alloc.c,
 # epoll_prims.h and the epoll part of calls.c are trusted.
+# netdev_gen and files.netdev* ride on this rule's lake line until n1j
+# lands netdev.c with a rule of its own (07dff0f added the roots first).
 $(EPGEN): epoll.lean epoll_inv.lean epoll_gen.lean $(MODEL) $(ROOT)/model/Cut.lean $(ROOT)/model/TSO.lean \
           $(ROOT)/concurrency/adaptive_spec.lean
-	cd $(ROOT) && $(LAKE) build epoll_gen
+	cd $(ROOT) && $(LAKE) build epoll_gen netdev_gen files.netdev \
+	    files.netdev_inv files.netdev_step files.netdev_gen
 
 epoll.c: $(EPGEN)
 	$(EPGEN) > $@.tmp && mv $@.tmp $@
