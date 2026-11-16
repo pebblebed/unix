@@ -9305,7 +9305,7 @@ in smp_start; the boot CPU reads it only after the close.
 (v7d, smaller model) a regression test for v7b's panic: a test
 build with the switch's window widened, in the boot test.
 v7d taken, 2026-11-16
-DONE (v7d), 2026-11-16, c1484a8. The fault is v7b's (above). THE
+DONE (v7d), 2026-11-16, d520236. The fault is v7b's (above). THE
 VARIANT: build/widen/kernel.bin, which `make` builds beside
 build/kernel.bin from the same objects but hal/mmu.c, compiled again
 with -DSPACE_SWITCH_WIDEN: v7b's delay (20000 pauses after the root
