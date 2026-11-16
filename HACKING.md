@@ -2365,6 +2365,16 @@ Lean
   standard input, which the executable echoes as the instructions it
   made and the harness checks; `python3 tools/sim_mutate.py tty_rw
   --deep` takes about fifteen minutes on four cores.
+  files/fdg_sim.py is the growing descriptor table's (PLAN.md, c26),
+  about a minute for 150000 steps, last line "... steps on N CPUs,
+  seed S: the invariant held, and the tables are the storages seen
+  through them": two programs from one text on one schedule, the
+  relation between their memories checked after every step, with
+  the table's sizes made small by substitution in the text read
+  (a pc that happens to be the constant is left alone: mark the
+  pc tests before replacing, with markers that hold no digit, and
+  `2 ^ 64` too); `--mutants` makes fifteen changes to the growth,
+  each of which must fail.
   files/vnode_sim.py transliterates nothing: it parses the program
   literal, the role definitions and the fields of LocOK and GlobOK
   out of the Lean file and translates them (the clauses are written
@@ -2374,6 +2384,26 @@ Lean
   one. A simulator finds a wrong clause and never a missing one (a
   fact the next step needs and no clause states): those the windows
   find.
+- model/clause_gen.py reads a structure's fields up to the first
+  blank line: clauses added after a blank line inside `LocOK` or
+  `GlobOK` are in the Lean and in a simulator that reads to the next
+  unindented line, and are not in the generated data, where every
+  instruction that establishes one of them then counts as neutral
+  (files/fdg.lean, 2026-11-16: 526 neutral pcs fell to 353 when the
+  blank line went). And its fragment has no predicate in a clause's
+  fact, only in its guard: write a fact's disjunction out.
+- Renumbering a proved program whose text gains instructions in many
+  places: align the two listings (difflib on the instructions with
+  their jump targets erased), map each pc, and let a range's lower
+  bound that was the first pc after an acquire's loop start at the
+  first inserted instruction; then list the clauses whose ranges
+  begin or end at an insertion point and decide those by hand (a
+  dozen of 140 in files/fdg.lean), and let the simulator find the
+  ranges that now hold a path on which the fact is false (a failure
+  path after a release inside a range that used to be all section).
+  A new fact that holds from an instruction to another is a flow
+  analysis of the listing, which also says where it would be
+  entered from outside (a join that needs a guard on a local).
 - A check that never fails is no evidence; whether a simulator's
   checks bite is measured. tools/sim_mutate.py makes mutants of a
   simulator's program, one change each (an instruction deleted, two

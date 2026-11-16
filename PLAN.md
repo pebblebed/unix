@@ -7670,6 +7670,185 @@ two counters) and vm/kva_region_table.c (kva_region_pool_high).
 What is left. The arenas' counts are read, not proved (as the
 region's were); a descriptor table that grows is c26's.
 (c26, larger model; the owner's ruling (5) of 2026-11-15; taken, 2026-11-16)
+A descriptor table that starts small and grows when a descriptor
+beyond it is needed, to the 1024 RLIMIT_NOFILE reports, so that a
+process with a handful of files does not hold three mapped frames.
+IN PART, 2026-11-16, first landing: the judge, the design,
+and the proved program's text with its invariant, checked on
+executions. The kernel's table is as it was: files/fd.c is still
+files/fd.lean's text and its theorems are of that text; nothing
+emitted or trusted changed. Owed, in this order: the invariant's
+step theorem, the simulation between the two programs, the lock's
+real bodies and x86-TSO, the call layer's joined programs, and only
+then the emitted text, the allocator, select's cut and the memory
+("What is left", below, says each exactly).
+The judge first. user/t_grow.c, for test/diff, 42 lines: a
+descriptor at 63, 64, 65, 200 and 1023 by dup2 and by F_DUPFD and
+F_DUPFD_CLOEXEC, each in a child forked while the parent's table has
+never held a descriptor above a handful (read through it, its flag,
+closed, closed again EBADF, the lowest free still low; at 1023 the
+next is EMFILE); what was open across a growth (a file's
+close-on-exec flag and position, a pipe's two ends at 63 and 200)
+and a fork after it (the child's 200, 63, the shared position, its
+own dup2 to 1000 unseen by the parent); a growth while one thread of
+the process is blocked in a read and one in a poll on low
+descriptors, which then complete on what they waited for; four
+threads growing and using one table at once (800 rounds of dup2 to
+a high descriptor, open, read, F_GETFD, close: no wrong answer); and
+select on a set bit whose descriptor is not open, below and above
+the table's size. On the reference kernel all 42 are as written. On
+this kernel before the change 38 agree and 4 differ, all select's:
+a bit at 64, at 100 and at 1000 in a process that has had no
+descriptor above a handful, and at 100 in the parent, are ignored
+and left set there and are EBADF here. That is the one difference
+growth was expected to close, and no other line saw the table's
+size. The program is in the archive and not in test/diff/run.sh's
+list until those four agree.
+What the reference kernel does, measured by a probe not kept
+(select's EBADF against the bit's place): its table is 64 slots as
+made and 128, 256, 512 or 1024 once a descriptor from 64, 128, 256
+or 512 up has been open; it never shrinks in place; a forked child's
+is cut back to what the child holds (64 again after a descriptor at
+1023 was closed). A growth that finds no memory is ENOMEM there
+(expand_files), and EMFILE is only the limit's.
+The design, within the ruling's two sizes, one growth, no shrink.
+struct fdtable keeps its lock and its count and gains a size and
+the address of its storage; a storage is an array of slots, each a
+file, a close-on-exec byte and a reserved byte (16 bytes; one
+address serves both sizes, where three arrays behind one address
+would put the bytes at an offset that depends on the size). FD_SMALL
+is 64: the reference kernel's first size, and 64 slots are 1024
+bytes, one object of the slab's class (the table's header another
+small one); the full storage is FD_MAX slots, 16 KiB, four pages of
+the tables' arena where the whole table was three. The growth
+(fd_grow, emitted) is made inside a section of the table's own
+lock by the three operations that can need a slot at or beyond the
+size: fd_install and fd_reserve when their scan reaches the size
+below FD_MAX, fd_dup2 when its new descriptor is at or beyond it.
+It takes a full storage from the allocator, copies every slot, flag
+and mark below the old size, stores the new storage's address, then
+the new size, and frees the old storage at once. That is safe
+because no reader can hold the old address: every operation loads
+the storage and the size after it has the lock and keeps neither
+past its release (all fifteen calls of the call layer, poll's scan,
+epoll's registration and select reach a table only through
+files/fd.c's functions: files/calls.c, fdtab.c, fcntl.c, opencall.c,
+pipe2call.c, epoll_alloc.c, eventfd_alloc.c and proc/ name no field
+of struct fdtable), and the last put's teardown, which takes no
+lock, runs when no other share is left. The storage is allocated
+inside the section too, not before it with a second look: the
+section then has no way to find the table grown by another, and
+nothing is allocated to be thrown away; what it costs is that the
+allocator's locks (slab, slot arena, frame, kva: layers below files,
+an order concurrency/LOCKORDER already has) are taken under the
+table's, where the class's text says nothing blocks under it: that
+text and the lock's tenure bound change at the switch, with the
+copy's FD_SMALL turns. A growth that finds no storage changes
+nothing and answers ERR(ENOMEM), as the reference kernel does;
+EMFILE stays the limit's. fdtable_copy makes the new table inside
+the source's section at the size the source has there (the brief's
+"at its current size"; the reference kernel cuts a child's back,
+which this does not, and is said above). The select difference
+closes at the two sizes this table has and not between: a bit from
+64 up is ignored while the table is small, as there; once grown,
+every bit below 1024 is EBADF here, there only once a descriptor
+from 512 up has been open.
+The proof's shape, chosen so that files/fd.lean's invariant and its
+family's machinery carry over. One text gives two programs
+(files/fdg.lean, every function taking `p`): with `p` true a slot is
+its storage's word, which is the C; with `p` false it is the table's
+own word as in fd.lean, and that program is the one the count
+invariant is over. They have the same instructions at the same
+places but for those words (1235 each; 806 before), so the second
+is the first seen through each table's storage and size, step for
+step: a simulation with no stutter and no pc map. What the logical
+program keeps of the storages is their bookkeeping, instruction for
+instruction: which table has which, who holds one, the allocator's
+zeroing, the growth's copy.
+What landed. files/fdg.lean: the program (`grow`, `growOr`,
+`storeNew`, `newBody` with a size, `enter`; install, reserve, dup2,
+lookup, close, the flag's read and set, commit, unreserve, exec's
+close, the copy and the teardown through the storage), both listings
+(`progA_eq`, `progP_eq`), the invariant and `inv_init`. The
+invariant is fd.lean's (the two counts, the stakes, the reserved
+slots), its pcs carried over by the listings' alignment and a
+flow analysis of the new text, and new: what a section has loaded is
+the table's storage and size (`slF`, `capF`); an index used is below
+the size (`iLtN`, `fdLtN`, `newLtN`); slots and marks from the size
+up are empty (`capZ`); a table with a share has a size and a storage
+and one not allocated has none (`tinit`, `deadS`); a storage in a
+CPU's hand, from the allocator, replaced by a growth or taken out of
+a table being freed (`sown`), is in no other hand and is no table's
+(`sexcl`, `spriv`), no two tables have one storage (`sinj`), a
+table's storage is out (`storL`); the allocator's zeroing and the
+growth's copy by their scans (`zAll` to `zDone`, `cAll`, `cHi`: at
+the store that publishes it the new storage holds every slot, flag
+and mark of the table below the old size and nothing above).
+files/fdg_sim.py, the table's simulator, which the family did not
+have: it reads both listings, the roles and every clause of LocOK
+and GlobOK from the Lean text, checks the clauses of `Inv` over the
+whole system beside their names, and runs the two programs side by
+side on one schedule, checking after every step the relation the
+simulation is to prove (the tables' words are the storages' seen
+through `stor` and `cap`; every other word the same; a storage's
+words agree where the allocator's zeroing has passed).
+On executions (FD_MAX 16 and FD_SMALL 4 by substitution in the text
+read, so a growth is a few dozen steps and races the other CPUs):
+eight runs of 200000 steps on 2 to 4 CPUs, seeds 1 to 8, one CPU now
+and then stalled for hundreds of steps (more often one that holds a
+slot reserved): every clause and the relation held after every step,
+through 356 growths (1438 slots copied), 1004 growths refused for
+want of a storage, 83 copies of a grown table, 54 dup2s onto a slot
+another CPU had reserved, 310 tables freed by their last put; a run
+with no event of some kind fails, and none did.
+Fifteen changes to the growth, each made to both programs and each
+required to fail (`--mutants`): all fifteen caught, by the clause
+that states what the change breaks (the copy's `c1` to `c3`, `gNs`,
+`grCap`, `slF`, `alStor`, `cpCap`, `gJ3`, `tdStor0`), by the
+storages' checks (a storage out in no hand and no table, a table
+naming a storage not out) or by the relation (the allocator's
+zeroing, which only the C's words show). The
+family is not registered with tools/sim_mutate.py; its own list is
+what was measured.
+What the invariant's text refuted on the way, each found by the
+simulator in seconds: the renumbered `heldT` and `heldF` ranges at
+the allocator's new tail and at a jump the size test added; close's
+file counted as held on the path that skips the slot; the
+teardown's `i = 1024` at its end (now `n ≤ i`, with `capZ` for the
+slots from the size up). No statement of fd.lean's theorems has
+been refuted; none is proved of the new program yet.
+What is left, exactly. (1) The step theorem: `Inv` kept by every
+instruction of `progA`. Drafted and not yet compiled, so not
+landed: the lemmas (fd.lean's with the size's and the storages'
+clauses, and five new ones: a storage claimed, a word of a storage
+in hand, a table's size, a table's storage, a storage freed), the
+closers, and the generator of the forty-two windows. (2) The
+simulation of `progP` onto `progA` through the view, which carries
+every theorem of the family to the C's words, and the new ones: a
+growth leaves every slot, flag and mark of the table where it was
+(the logical program's growth writes none of them); the old storage
+is freed by the CPU that replaced it, once (`sexcl`, `spriv`); no
+instruction reads or writes a storage that is not out (`slF`,
+`storL`, `sown`). (3) The lock's real bodies (`progC`, 3134
+instructions) by model/Refine.lean as fd_inv.lean has them, and
+x86-TSO as fd_tso.lean: the footprint is now a storage's words under
+its table's lock or in one hand. (4) files/calls_fd*.lean over the
+new text. (5) The switch: fd.c emitted from fdg.lean; files/fd.h's
+struct; files/fd_alloc.c (the header and the small storage from the
+slab, the full storage a slot of the tables' arena, its frames
+mapped at the growth) with its axiom line; select cut to the
+table's size (an emitted read of the size under the lock); the
+lock class's text and the section's bound in FD_SMALL in
+arch/x86_64/INVARIANTS.md's Constants; syscall/ABI.md; t_grow in
+test/diff/run.sh's list; the frames held by a hundred idle
+processes before and after. Until (5) a table is three frames
+whatever it holds.
+Gate of the first landing, whole on its tree: make from no .olean
+of files/fdg (no warning, 71 "matches" lines, fd.c matches fd.lean
+among them and unchanged), test/boot/run.sh PASS, test/diff/run.sh
+PASS at its first run (19 programs; t_file 211 lines agree, t_poll
+47). t_grow by name on that kernel: 38 of 42 lines agree, the
+four of select differ, as said.
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15; done the same day) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),

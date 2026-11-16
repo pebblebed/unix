@@ -793,6 +793,7 @@ srcDir = "."
 roots = [
   "files.alone",
   "files.fd",
+  "files.fdg",
   "files.fdcall",
   "files.calls_fd",
   "files.calls_fd_tab",

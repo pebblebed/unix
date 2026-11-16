@@ -5,7 +5,10 @@
 # the descriptor tables (fd.lean with fd_data.lean, fd_step.lean,
 # fd_w1..9.lean and fd_inv.lean -> fd.c) are proved, emitted and
 # checked; fd_tso.lean,
-# their x86-TSO form, is proof only, named in the lake build line.
+# their x86-TSO form, is proof only, named in the lake build line;
+# and fdg.lean, the table that grows on demand (PLAN.md, c26: its
+# program and invariant, the step theorem owed), proof only and named
+# there too, with files/fdg_sim.py its simulator, run by hand.
 # The filesystem contexts likewise (fscontext.lean with
 # fscontext_data.lean, fscontext_step.lean, fscontext_w1..2.lean,
 # fscontext_inv.lean and fscontext_tso.lean -> fscontext.c), and the
@@ -82,7 +85,7 @@ MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lea
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
 FDLEAN := fd.lean fd_data.lean fd_step.lean fd_w1.lean fd_w2.lean fd_w3.lean fd_w4.lean fd_w5.lean \
-          fd_w6.lean fd_w7.lean fd_w8.lean fd_w9.lean fd_inv.lean fd_tso.lean \
+          fd_w6.lean fd_w7.lean fd_w8.lean fd_w9.lean fd_inv.lean fd_tso.lean fdg.lean \
           fd_gen.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
           $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean $(ROOT)/model/Trie.lean \
           $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Chain.lean \
@@ -126,7 +129,7 @@ $(MEMGEN): mem.lean mem_tso.lean mem_gen.lean $(MODEL) $(ROOT)/model/Lag.lean
 	cd $(ROOT) && $(LAKE) build mem_gen files.mem_tso
 
 $(FDGEN): $(FDLEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build fd_gen files.fd_tso
+	cd $(ROOT) && $(LAKE) build fd_gen files.fd_tso files.fdg
 
 rw.c: $(RWGEN)
 	$(RWGEN) > $@.tmp && mv $@.tmp $@

@@ -1437,3 +1437,12 @@ truncation and the EROFS answers here are the one deliberate
 divergence of the file calls, syscall/ABI.md), mounting after boot
 with its lock, mmap of a file (a memory object, PLAN.md item 9), a
 timed raw read (VTIME), process groups for the terminal's signals.
+
+A descriptor table that grows on demand (PLAN.md, c26):
+files/fdg.lean has the program, the table's slots in a storage the
+table names and one growth from FD_SMALL to FD_MAX slots inside a
+section of the table's lock, and its invariant with the table's size
+and storage as state; files/fdg_sim.py runs both on executions.
+Owed: the invariant's step theorem and all that follows it. Until
+the family is whole fd.c is fd.lean's text, the guarantees above are
+of that text, and a table is the three frames fd_alloc.c maps.
