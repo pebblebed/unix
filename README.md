@@ -23,10 +23,12 @@ Design commitments, each spelled out in the INVARIANTS.md named:
   - clone is the one creation primitive. Threads, address spaces and
     processes are separate entities; fork, vfork and pthread_create
     are clone with flags. (proc/, threads/)
-  - Two kinds of lock. Adaptive locks, with priority lending, above
-    the scheduler core; bounded core spin locks inside it; stubs take
-    none. Lock order is a global ranking over the layers of the
-    system, registered in concurrency/LOCKORDER. (concurrency/)
+  - Two kinds of lock. Adaptive locks, with priority lending (as of
+    2026-11-16 a model, concurrency/lendlock.lean, the kernel's lock
+    the proved FIFO), above the scheduler core; bounded core spin
+    locks inside it; stubs take none. Lock order is a global ranking
+    over the layers of the system, registered in concurrency/LOCKORDER.
+    (concurrency/)
   - Bounds are stated in symbolic constants bound per architecture,
     so proofs are parametric in the hardware. (arch/)
 
@@ -130,6 +132,10 @@ Map of the source tree:
                          evaluator: the big step computed, and the
                          theorem that the compiled form does the same
                          wherever it is inlined),
+                         Window.lean (a window of plain instructions
+                         that only goes forward: a CPU in it leaves
+                         within its length of its own steps; how a
+                         straight-line masked stretch is bounded),
                          Tactics.lean (the step-theorem machinery)
    arch/
       INVARIANTS.md      the HAL contract every architecture meets
@@ -283,13 +289,43 @@ Map of the source tree:
                          asm_offsets.h
           apic.c         x2APIC: timer, EOI, the IPI vectors
           mmu.c          the kernel page tables and the HAL's TLB
-                         primitives (tlb.lean's join, load, ack and
-                         the fence); mmu.h, mmu_prims.h
+                         primitives (tlb.lean's join, load, ack and the
+                         fence); space_switch, masked from its read of
+                         ccb.space to the leave of the old mask since
+                         2026-11-15 (v7b: an eviction's handler never
+                         lands inside a switch; vm/space_evict.lean);
+                         trusted; mmu.h, mmu_prims.h
           page.h         the page sizes as three numbers: the base
                          shift, the index bits per level, the leaf
                          levels; FRAME_SIZE is PAGE_SIZE
           ctx.S          context switch; ctxinit.c lays out a new stack
           smp.c          secondary CPU bring-up; INIT/SIPI, per-CPU init
+          rtc.c          the CMOS clock read once at boot, on the boot
+                         CPU masked before smp_start: the
+                         update-in-progress wait bounded by RTC_UIP_MAX
+                         and two readings that agree; trusted; rtc.h
+                         (time/epoch.lean decodes the bytes)
+          rdseed.c       the CPUID tests and RDSEED, else RDRAND, with
+                         bounded tries (RDSEED_TRIES, RDRAND_TRIES):
+                         getrandom's seed (random/); trusted, with the
+                         axiom line that a valid word is unpredictable,
+                         a belief about the part and not a fact of the
+                         manual; rdseed.h
+          *_stub.lean    proof-only, one a stub (timer_stub,
+                         resched_stub, serial_stub, keyboard_stub,
+                         spurious_stub): the stub as a program with its
+                         callees' bodies in it, and that it ends within
+                         its own constant (STUB_TICK_MAX, ...) of its
+                         own steps, waiting on nobody; stub_post.lean
+                         the post and wake three share, stub_line.lean
+                         the method (a program with no way back ends
+                         within its longest path), stub_max.lean
+                         STUB_MAX, the largest, and stubs_bounded. The
+                         trusted bodies they stand for are counted by
+                         reading
+          fpu_masked.lean proof-only: fpu_sync and thread_self in the
+                         deferred save's program, each masked stretch
+                         bounded alone (model/Window.lean)
           Makefile       proves, emits, compiles, in that order
       aarch64/
       riscv/
@@ -480,6 +516,12 @@ Map of the source tree:
                          xcall2_bound, _lists, _bound_t, _owe and
                          _call the bound: call_bounded, a call
                          returns within CALL(n) awaited steps
+                         xcall2_masked.lean the push window, alone,
+                         within XCALL_PUSH_MAX of its own steps
+                         (model/Window.lean); with the poll's and the
+                         stub's bounds, XCALL_POLL_MAX and
+                         XCALL_STUB_MAX, the cross-call's masked
+                         stretches (proof-only)
    threads/              the schedulable entity
       thread.lean        state machine; proofs that no two CPUs run
                          one thread; printer for thread.c
@@ -555,17 +597,25 @@ Map of the source tree:
                          elsewhere is scheduler/whole2_cap.lean and
                          wakelist_cap.lean (a wake list, a drainer's
                          chain), scheduler/sleepq_cap.lean (a sleep
-                         queue; sleepq_kick_sim.py: a kick's rounds,
-                         two at most on executions since a requeue
-                         leaves a marked thread) and time/callout_cap.lean
-                         (a CPU's callout list)
+                         queue; a kick's rounds, KICK_ROUNDS_MAX, are
+                         scheduler/sleepq_kick.lean's theorem) and
+                         time/callout_cap.lean (a CPU's callout list)
       what the masked stretches are bounded by, INTR_OFF_MAX:
                          arch/x86_64/hal/intr_off_max.lean, the
                          definition and the chain's theorem, over
-                         hal/masked_ends.lean (the ends around a
-                         pass), time/callout_bound.lean (the
-                         callout's sections) and the stretches'
-                         modules it imports
+                         hal/masked_ends.lean (the ends around a pass),
+                         time/callout_bound.lean and callout_wait.lean
+                         (the callout's sections and its lock's wait)
+                         and the stretches' modules it imports. As of
+                         2026-11-16 chain_bounded has one hypothesis
+                         left, exit_losses (thread_exit's push loses its
+                         compare-and-swap at most EXIT_LOSSES_MAX times;
+                         X12d, not started), and the bound's largest
+                         term is the pass's drain, which grows with
+                         THREADS_MAX; hal/intr_off_max_batch.lean is the
+                         bound with the batched drain of
+                         scheduler/wakebatch.lean, of a program the
+                         kernel does not run yet
       threads_max.lean   THREADS_MAX, the kernel-wide cap on live
                          threads, and CALLOUTS_MAX; the counting
                          lemma the theorems that cite them share
@@ -746,6 +796,24 @@ Map of the source tree:
                          drain within the rest of a pass, the
                          interrupt's delivery and one arrival
                          (listed_enter_bounded)
+      whole3*.lean       the third family, proof-only: a proved twin not
+                         yet in the kernel (X12b, checkpoint 1). The
+                         pass's drain takes at most DRAIN_BATCH threads,
+                         leaves the rest as the CPU's remainder and asks
+                         for another pass by the reschedule interrupt;
+                         wakebatch.lean is the wake list's program with
+                         that drain (wakebatch_cap, _irq;
+                         wakebatch_gen.lean the printer for the switch),
+                         whole3.lean the loop with it, whole3_r.lean its
+                         refinement of loop.lean's program,
+                         whole3_live.lean SCHED_MAX and DRAIN_MAX
+                         without THREADS_MAX, and the second family's
+                         twins ported (loop_tso3, loop_irq3, loop_ipi3,
+                         root_live3, root_fair3, whole3_d, _q and the
+                         rest); whole3_sim.py and the others check it on
+                         executions. Owed before wakelist.c is printed
+                         from it: the remaining twins, the wake list's
+                         x86-TSO form, the liveness in passes
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h
@@ -776,6 +844,15 @@ Map of the source tree:
       sleepq.c           generated; sleepq.h (the hash and the wait
                          wrappers, trusted), sleepq_prims.h (the
                          storage, the block, the callout's kick)
+      sleepq_kick.lean   proof-only: kick_rounds, a kick goes round at
+                         most KICK_ROUNDS_MAX times from its
+                         compare-and-swap to the first clearing of its
+                         thread's mark, under SC, by the ranking in
+                         INVARIANTS.md; the timeout's corollary under a
+                         named hypothesis (CancelSync, which
+                         time/callout_thm.lean's cancel_sync gives by
+                         reading; the two programs are not joined);
+                         sleepq_kick_sim.py checks the ranking
       wakelist.lean, runqueue2.lean  proved; emit wakelist.c, runqueue.c
       wakelist.lean      per-CPU wake list: exchange push, drain-all;
                          proofs that a thread is on at most one list
@@ -955,11 +1032,28 @@ Map of the source tree:
                          programs (test/diff); t_tty and t_job read
                          what the harness feeds the serial port
                          (NAME.stdin);
+                         since 2026-11-15 also t_mmap, t_bss, t_bssexec,
+                         t_eventfd, t_epoll and t_random in test/diff;
+                         t_grow (c26's, its select lines differing until
+                         the switch) and t_evict (v7b's eviction) in the
+                         image and not in its list; t_link test/link's;
+                         t_net the boot test's judge of /dev/net0, run
+                         as init;
                          bin/busybox is the shell and its applets
                          (tools/busybox-build.sh), sh.stdin the
                          scripted session the harness types at it,
                          sh.session and jobs.session the scripts it
                          runs and sh.ready the prompt it waits for
+      go/                the Go probes (hello, timers, netstack, nebsvc,
+                         cpuid) and survey.sh, which builds and traces
+                         them (go1.27.4, static); not in the gate (n1f,
+                         in progress as of 2026-11-16). On this kernel
+                         hello and timers run to their ends; netstack's
+                         gVisor stack on /dev/net0 answers a ping and
+                         carries a TCP line each way (one iovec a
+                         writev); nebsvc's image is past EXEC_MAX_PAGES
+                         and its exec fails. The Nebula daemon (n1k) is
+                         in progress as of 2026-11-16
    time/                 tick, callouts, clocks; arch-independent half
                          of the timer interrupt
       tick.c             the tick stub: count, scheduler tick, post
@@ -972,7 +1066,14 @@ Map of the source tree:
       callout.lean       the callouts as a program, the core lock
                          inlined; emits callout.c (callout_gen.lean):
                          callout_set, callout_cancel and the timer
-                         thread's pass; callout_inv.lean its invariant,
+                         thread's pass. Since X12c a CPU's list is
+                         doubly linked and in no order, set and cancel
+                         touch no other callout, and only the pass
+                         walks, at most CALLOUT_BATCH callouts a masked
+                         section from a cursor a cancel moves on; the
+                         stub reads a hint word, never high for a listed
+                         callout (hint_low); callout_inv.lean its
+                         invariant,
                          callout_loc, _st, _ls, _rmw.lean the step
                          at each of its 172 instructions (callout_step
                          and callout_mem.lean the tools,
@@ -986,6 +1087,43 @@ Map of the source tree:
                          callout_tso.lean the same under x86-TSO
                          (model/Lag.lean); callout_sim.py checks the
                          invariant on executions
+                         callout_bound.lean the sections' bounds (set
+                         and cancel constant, CALLOUT_SECTION_MAX in
+                         CALLOUT_BATCH, not CALLOUTS_MAX),
+                         callout_wait.lean the lock's wait
+                         (lock_wait_bounded, CALLOUT_WAIT_MAX). That a
+                         pass ends, and a due callout runs within two
+                         passes, are the simulator's: their theorems are
+                         in progress as of 2026-11-16 (t1)
+      epoch.lean         the wall clock's epoch: the CMOS clock's seven
+                         bytes (hal/rtc.c reads them, trusted) to
+                         seconds since 1970, proved by model/Seq.lean's
+                         triples to end, write no memory and be POSIX's
+                         seconds of every in-range date of 2000 to 2099
+                         (epoch_calendar); epoch_gen.lean prints epoch.c
+                         (epoch_seconds); CLOCK_REALTIME is the epoch
+                         plus the boot CPU's ticks
+   random/               getrandom's generator. INVARIANTS.md
+      wlang.lean         a language of 32-bit words with +, ^ and
+                         rotations, which model/Lang.lean lacks;
+                         random_gen.lean prints random.c from it
+      chacha.lean        RFC 8439's block function as the RFC writes it,
+                         its vectors checked by evaluation, and the
+                         program: the block is the specification's for
+                         every memory (blockBody_spec)
+      drbg.lean          ChaCha20 under fast key erasure: a take under
+                         random_lock hands out the key in force and
+                         replaces it with block 0's words, the blocks
+                         outside the lock, a reseed xors eight seed
+                         words in; no output block is a key's block, the
+                         section within RANDOM_SECTION_MAX. Not proved:
+                         unpredictability (the RDSEED axiom line), the
+                         composition under the lock as one theorem
+      random.c           generated; random_glue.c (the seed at boot from
+                         hal/rdseed.c, else the time stamp counter with
+                         a warning; the request, the copy out, the
+                         reseed; the RFC check at boot) and random.h
+                         trusted
    memory_management/    INVARIANTS.md: one owner per frame, freed once,
                          no slab object handed out twice
       boot_alloc.lean    the boot allocator: the usable regions of the
@@ -1114,9 +1252,34 @@ Map of the source tree:
                          (the record, the bad paths) and
                          kva_region_table.c (the storage, the start),
                          trusted
-      kstack.c           kernel stacks mapped in the area from arbitrary
-                         frames with a guard page below each, cached;
+      slot_arena.lean    the slot arena: a fixed stretch of the area cut
+                         into equal slots, the free ones on a list
+                         through an index array under the core lock; a
+                         slot out at most once, every free of a slot
+                         that is out, the section within SLOTARENA_MAX
+                         whatever the count, two holders' stretches
+                         apart, under SC and x86-TSO (_inv, _step,
+                         _tso); slot_arena_gen.lean prints slot_arena.c;
+                         slot_arena_sim.py; slot_arena_table.c (the
+                         instances, the fill) and slot_arena_prims.h
+                         trusted. The stacks and the descriptor tables
+                         take its slots, so the region allocator holds a
+                         few runs (KVA_EXTENTS 11)
+      kstack.c           kernel stacks, cached; a new one a slot of the
+                         stacks' arena, its pages mapped from arbitrary
+                         frames with an unmapped guard page below;
                          trusted; kstack.h
+      space_evict.lean   proof-only, of a model of the protocol and not
+                         of the C (v7b): the switch's four instructions,
+                         the eviction's read of the mask, a member's
+                         handler; with the switch masked, once
+                         space_evict(S) returns no CPU is in S's mask or
+                         has S loaded (evicted), and unmasked the
+                         panic's schedule and a write after the free
+                         (unmasked_refuted, unmasked_owes).
+                         space_switch, space_put, space_evict and the
+                         handler are trusted C; the proof over them is
+                         v7c, not taken
       space.c            address spaces as objects: a root with the
                          kernel half copied in, made (the machine's
                          create), and the two frees the emitted
@@ -1197,7 +1360,9 @@ Map of the source tree:
                          path.c; naming.lean (proof-only) what a path
                          names by the reference kernel's rules, and
                          that the walk's function of the text arrives
-                         there under the boot mount table (walk_names)
+                         there under the boot mount table (walk_names):
+                         of the walk before links, its restatement with
+                         links in progress as of 2026-11-16 (F4e)
       walk.lean          the walk as it was before it followed
                          symbolic links (vnode.lean's walkS, which
                          vnode.c's vfs_walk is no longer printed
@@ -1215,8 +1380,11 @@ Map of the source tree:
                          step at each pc outside the readers
                          (walk_own is written by walk_regen.py from
                          its table and walk_custom.py); alone.lean a
-                         function proved as run alone, carried to a
-                         CPU that runs it among others
+                         function proved as run alone, carried to a CPU
+                         that runs it among others. On a path with no
+                         link in it the two walks answer alike, read and
+                         not proved; walk_arrives restated for links is
+                         F4e's, in progress as of 2026-11-16
       path.c             generated
       pack.lean          where the core writes kernel memory at an
                          offset it computes: dirent_pack (a directory
@@ -1332,6 +1500,16 @@ Map of the source tree:
                          bodies and vnode.c's own vnode_put;
                          vcount_sim.py checks the joined invariant on
                          executions
+      calls_vn.lean      proof-only: the vnode half of the file calls
+                         joined to vnode.lean's test (sys_stat,
+                         sys_faccessat, sys_readlinkat, sys_chdir,
+                         sys_openat's open, sys_getcwd), with the walk
+                         in each: the counts, freed_unnamed, use_live
+                         and path_live of every state the joined program
+                         reaches, SC and x86-TSO (getcwd's store by
+                         model/Erase.lean); calls_vn_tab, _sim.lean,
+                         calls_vn_phi.py the map; the descriptor half is
+                         calls_fd.lean's, a second program
       rw.lean            the copies between user memory and a file:
                          one chunk loop for read, getdents64 and
                          write, proved inside the dispatcher's range
@@ -1373,6 +1551,34 @@ Map of the source tree:
                          emitted as epoll.c; epoll_alloc.c and
                          calls.c (trusted) the rest; epoll_sim.py
                          checks no lost wakeup, which is not proved
+                         calls.c (trusted) the rest; epoll_sim.py checks
+                         no lost wakeup, which is not proved: in
+                         progress as of 2026-11-16 (e1)
+      pollscan.lean      poll's and ppoll's scan of the caller's pollfds
+                         in place, a pollfd at a time, to POLL_MAX_FDS =
+                         FD_MAX: every copy inside the dispatcher's
+                         checked range, at most nfds passes, under SC
+                         and x86-TSO; pollscan_gen.lean prints
+                         pollscan.c; poll_one (calls.c) trusted
+      netdev.lean        /dev/net0 (10:0), a descriptor carrying whole
+                         Ethernet frames over the virtio-net driver:
+                         open, release, read of one frame a call, write,
+                         poll; netdev_inv.lean and netdev_step.lean: one
+                         holder (open_exclusive), no lost wakeup of a
+                         reader or a writer, a frame sent is 14 to 1514
+                         bytes, under SC and x86-TSO; netdev_gen.lean
+                         prints netdev.c; netdev_glue.c, netdev_prims.h
+                         and netdev.h (the driver's calls, the stage,
+                         the copies) trusted. writev sends one frame an
+                         iovec, a documented difference
+      fdg.lean           a descriptor table that grows, from a small
+                         storage to FD_MAX: the program's text (two
+                         programs, the C's words and the table's own)
+                         and its invariant, checked on executions by
+                         fdg_sim.py; no step theorem yet and nothing
+                         emitted (c26, first landing): fd.c is printed
+                         from fd.lean, a table three frames whatever it
+                         holds
       pipe_lock.lean     the first layer of its invariant, proved:
                          two CPUs in sections of one pipe's lock are
                          one CPU (335 of the 366 instructions by one
@@ -1400,7 +1606,10 @@ Map of the source tree:
                          no lost wakeup of a reader or a writer; end
                          of file and EPIPE exactly when no end is
                          open; what the polls report
-   network/
+   doc/                  net-survey.md: what a user-space Go network
+                         stack (Nebula over gVisor's netstack) needs of
+                         this kernel, measured on the reference kernel
+                         and here; the grains it cut (n1b to n1k)
    devices/              INVARIANTS.md: the console and the terminal
       console/           printk and the console multiplexer
       tty/               the terminal: the line discipline over the
@@ -1446,6 +1655,40 @@ Map of the source tree:
          tty.c           trusted: the wake and the wait as
                          primitives, VTIME's clock, the output, the
                          ioctls' copies
+      pci/               PCI configuration by ports 0xCF8/0xCFC and a
+                         scan of bus 0 at boot, after smp_start; nothing
+                         is driven here
+         pci.lean        the address word, the data port and a BAR's
+                         base and size as Lean functions; pci_gen.lean
+                         prints pci_cfg.c; pci.c (the port traffic, the
+                         lock, the probe's order, the capability walk,
+                         the table), pci_prims.h and pci.h trusted, with
+                         their axiom line
+      virtio/            the virtio-net driver: frames sent and received
+                         through a virtio-net device under QEMU
+         virtq.lean      the split virtqueue: alloc, free, offer, reap,
+                         one descriptor a buffer; virtq_inv.lean against
+                         any device that leaves the driver's own words
+                         alone (the free stack, every index in bounds),
+                         virtq_thm.lean against a device within its
+                         contract (a descriptor in one place at a time,
+                         the device writing only what it was offered,
+                         the 16-bit indexes' wrap), virtq_tso.lean the
+                         driver with a store buffer (idx_last), its own
+                         machine and not model/Sem.lean's; the joined
+                         x86-TSO theorem is in progress as of 2026-11-16
+                         (q1); virtq_gen.lean prints virtq.c;
+                         virtq_sim.py; net_stub.lean the stub's bound
+                         (STUB_NET_MAX)
+         virtio_net.c    trusted: the receive and transmit queues, the
+                         level-triggered INTx stub and the pinned
+                         interrupt thread; virtio_pci.c and virtio.h the
+                         transport (the structures through PCI's
+                         capabilities, the BAR mapped, the feature
+                         handshake), virtq_glue.c the queue's memory and
+                         the loopback selftest, all trusted. The device
+                         is not contained: bus mastering is on and the
+                         machine has no IOMMU
    lib/                  arch-independent C with no home above:
                          string.c, panic.c
    test/                 QEMU boot tests; differential tests against
@@ -1456,6 +1699,10 @@ Map of the source tree:
                          reference Linux kernel and on this one, both
                          over build/initramfs.cpio, and compares the
                          lines it prints (syscall/ABI.md)
+      link/run.sh        the differential test of symbolic links
+                         (t_link) over test/link/mkimage.py's image,
+                         kept out of the gate until the calls follow a
+                         last link (F4f)
    tools/                toolchain, QEMU runners; mkinitrd.py writes
                          the initramfs; musl-build.sh and
                          fetch-linux.sh for the differential tests,
@@ -1486,8 +1733,65 @@ and elan for Lean (the version in lean-toolchain). Then:
     make run-gui    # the same with the text-mode display shown
     make run APPEND=selftest=div0   # kernel command line, e.g. a self-test
 
-x86_64 only for now, under QEMU's TCG with four CPUs; nothing has run
-on hardware. SMP=1 make run boots one.
+x86_64 only for now, under QEMU's TCG with four CPUs; nothing has run on
+hardware. SMP=1 make run boots one. The boot test's machine has a
+virtio-net device behind QEMU's user network; the differential test's
+has none.
+
+
+Status, as of 2026-11-16
+------------------------
+
+What runs. busybox's ash over the boot image, with job control; static
+musl programs, compared line for line with Linux 6.12 by test/diff (the
+calls are syscall/ABI.md's); the Go runtime's hello and timers probes to
+their ends (user/go, not yet in the gate); a gVisor network stack in a
+Go program over /dev/net0, answering a ping and carrying a TCP line each
+way; and, in the boot test, ARP exchanges with QEMU's gateway through
+the virtio-net driver. Added on 2026-11-15 and 2026-11-16:
+sched_getaffinity; getrandom from a ChaCha20 generator seeded by RDSEED;
+eventfd2 and epoll; readlink and readlinkat; mmap's reservations by
+addresses and MAP_FIXED inside the caller's own; exec's .bss as zero
+pages; poll and ppoll to RLIMIT_NOFILE; CLOCK_REALTIME from the CMOS
+clock's epoch; the walk following symbolic links of the image, but a
+last link, which every call still answers itself (F4f).
+
+Proved against trusted. The C inside the proved boundary is emitted, and
+each emitted file has its "matches" line in `make`. New among it:
+random/random.c, devices/pci/pci_cfg.c, devices/virtio/virtq.c,
+files/netdev.c, eventfd.c, epoll.c and pollscan.c, vm/slot_arena.c,
+time/epoch.c, and vnode.c's walk with links (its frames are vfs.c's,
+trusted). New hand-written trusted C, each with its axiom line in
+arch/x86_64/INVARIANTS.md or its directory's: the virtio
+transport and driver (virtio_pci.c, virtio_net.c, virtq_glue.c), the PCI
+port traffic (pci.c), the address-space switch and eviction (hal/mmu.c's
+space_switch, vm/space.c's space_put and space_evict, the cross-call's
+handler), the RTC read (hal/rtc.c), RDSEED and RDRAND (hal/rdseed.c),
+and the glue of the generator, /dev/net0, the eventfd, the epoll and the
+slot arenas. A virtio device is not contained: bus mastering is on and
+the machine has no IOMMU.
+
+Models that emit nothing. concurrency/lendlock.lean, the adaptive lock
+with priority lending: turnstile.c was printed from it on 2026-11-15 and
+printed again from turnstile.lean's proved FIFO the same day, by the
+owner's ruling (G8r), so the kernel's lock does not lend.
+scheduler/whole3.lean and wakebatch.lean, the batched drain: a proved
+twin, the kernel's drain unchanged. vm/space_evict.lean, the eviction's
+protocol as a model, not the C.
+
+Interrupt latency. INTR_OFF_MAX's chain theorem
+(arch/x86_64/hal/intr_off_max.lean) has one hypothesis left,
+exit_losses; the figure at four CPUs is 260 915 model steps
+(`intr_off_max_4`), its largest term the pass's drain, in THREADS_MAX.
+
+Known gaps, in progress as of 2026-11-16 in other sessions: the walk's
+arrival theorem restated for links (F4e: walk_arrives and walk_names are
+of the walk before links); the lending lock's proofs (G8b: the first
+layer is proved of lendlock.lean, its queue's lists are a simulator's);
+epoll's no lost wakeup (e1); the virtqueue's x86-TSO theorem joined to
+the device's contract (q1); the callout pass's termination (t1). Not
+started: exit_losses as a theorem (X12d); the eviction inside the proved
+boundary (v7c). PLAN.md has each.
 
 
 Models and proofs
@@ -1521,6 +1825,10 @@ module with contexts and switches (model/Sem.lean's `Sys.ctx`), whose
 emitted C calls the other proved modules.
 time/handoff.lean is a second own-machine module like intr.lean: one
 CPU, a mask, and a stub that steps only when the mask is off.
+devices/virtio/virtq.lean is a third: one driver, and the device as
+its environment between any two instructions. random/wlang.lean is a
+language of its own, 32-bit words with +, ^ and rotations, which
+model/Lang.lean lacks.
 Toolchain:
 elan, with the version pinned in lean-toolchain; the Makefiles look
 for it in ~/.elan/bin.

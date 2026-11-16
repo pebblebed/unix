@@ -13,6 +13,18 @@ each to the scheduler's idle loop with its own calibrated APIC timer
 kernel threads across them through the proved thread, wake-list and
 run-queue code; a thread sleeps on a callout and wakes on time; a
 thread created onto another CPU arrives by the reschedule IPI.
+Landed 2026-11-15 and 2026-11-16 (as of 2026-11-16; README.md's status
+has the trust): a frame device and what a user-space Go network stack
+needs of the kernel (item 18, in part: PCI by ports, virtio-net,
+/dev/net0, eventfd and epoll, getrandom from RDSEED, sched_getaffinity,
+mmap's reservations and MAP_FIXED, exec's zero pages; the Nebula daemon,
+n1k, in progress); the wall clock's epoch; the image's symbolic links,
+followed by the walk except as the last component; poll to
+RLIMIT_NOFILE; the stacks and descriptor tables on slot arenas;
+space_switch masked against an eviction; the callouts with no masked
+walk of a list, and INTR_OFF_MAX's chain theorem with one hypothesis
+left, exit_losses. The lending lock is a model again (G8r), and the
+batched drain a proved twin not yet in the kernel (X12b).
 Proofs 1, 2, 3a, 3b, 3c and 4 done; the scheduler loop is emitted
 (scheduler/loop.c: schedule and sched_finish, 2026-10-29) with the
 run queue, the wake list and the sleep-queue serve as call-refined
@@ -702,7 +714,8 @@ time and last line) is edited beside the build table, the simulator
 having changed.
 G8 (the owner has confirmed the wake-one release, 2026-11-12,
 b93a2f2; taken, 2026-11-15; the calls emitted and checked on
-executions and at boot, dbc22b7; the join's theorems OWED, below).
+executions and at boot, dbc22b7; taken back out the same day by the
+owner's ruling, G8r, 8eefbe5; the join's theorems OWED, below).
 The lending calls in
 concurrency/adaptive.lean: lend_return(ts, self) at release and in
 the block path after enrolment (row B1's finding,
@@ -711,8 +724,9 @@ where the walk changes a RUNNABLE thread's level; and the
 simulation from adaptive.lean's abstract turnstile to turnstile2's
 bodies. concurrency/lend_release_sim.py and lend_walk2_sim.py are
 the checks. Larger model.
-What landed (2026-11-15; dbc22b7). The emitted lock lends, on the
-simulator's word and a boot test's; the join's theorems are owed. In
+What landed (2026-11-15; dbc22b7). The emitted lock lent, on the
+simulator's word and a boot test's (until G8r, 8eefbe5, the same
+day: lendlock.lean is a model now); the join's theorems are owed. In
 one sentence each.
 How the calls enter, and the count that chose it. adaptive.lean's
 real bodies are inlined in four families' programs (files/calls_fd,
@@ -867,14 +881,15 @@ they are written under; owed with (a). (f) The enrolment count's
 no-wrap is an assumption (concurrency/INVARIANTS.md, "Priority is
 lent"), not a bound. (g) Stale by this, outside the grain's files:
 PLAN.md's and README.md's sentences that say nothing emitted carries
-the walk, and scheduler/whole2.lean's header on sched_requeue's
-callers.
+the walk (true again since G8r, 2026-11-15), and
+scheduler/whole2.lean's header on sched_requeue's callers.
 (G8a, larger model; taken, 2026-11-15; first landing e385171 and
 19a5647, below: the lock words, the stacks and the chain locks
 proved of the listing, the queue's lists and all that reads them
 LEFT; cut 2026-11-15 as the first of what G8 left, its (a)) The invariants of
-concurrency/lendlock.lean's listing, the program turnstile.c is now
-printed from: lend_walk2_inv.lean's `Inv`
+concurrency/lendlock.lean's listing, the program turnstile.c was
+printed from from dbc22b7 to G8r (a model since): lend_walk2_inv.lean's
+`Inv`
 again over the 351 pcs with the lock's flag and its spin, by a table
 of the text and the cases by name (model/Frame.lean, Clause.lean,
 Trie.lean), with the two clauses that family has no need of (the
@@ -8488,6 +8503,35 @@ v7e taken, 2026-11-16.
 (d1, smaller model) README.md's tree and status brought up to what
 landed on 2026-11-15 and 2026-11-16.
 d1 taken, 2026-11-16
+d1 DONE, 2026-11-16 (documentation only; no file a build reads changed;
+lean-roots.py check passes). README.md: the tree's listing gained
+model/Window.lean; hal's rtc.c, rdseed.c, the *_stub.lean bounds,
+fpu_masked.lean; mmu.c's masked space_switch; xcall2_masked.lean; the
+third family (whole3*, wakebatch*) as a proved twin not in the kernel;
+sleepq_kick.lean (the kick's rounds a theorem, where the listing said
+"on executions"); the callout's new structure, callout_bound and
+callout_wait; time/epoch.lean; random/; vm/slot_arena, kstack.c on it,
+vm/space_evict.lean (a model, not the C); devices/pci/, devices/virtio/;
+files/pollscan, netdev, fdg (no step theorem, nothing emitted),
+calls_vn; user/'s new judges and user/go; doc/ (in place of an empty
+network/ line); test/link. Corrected: the masked stretches' line (one
+hypothesis left, exit_losses; the batched bound of a program the kernel
+does not run); the design commitment that adaptive locks lend (a model
+as of 2026-11-16); naming.lean's and walk.lean's theorems as of the walk
+before links. New: "Status, as of 2026-11-16" (what runs, what is
+emitted and what is trusted hand-written C, the models that emit
+nothing, INTR_OFF_MAX's figure, the gaps in progress: F4e, G8b, e1, q1,
+t1; not started: X12d, v7c), and own-machine virtq.lean and
+random/wlang.lean in "Models and proofs". PLAN.md: a sentence in the
+Status line for the two days; road item 18 (frames for a user-space
+network stack, in part); G8's and G8a's sentences that said the emitted
+lock lends, and w12's "(4) Nothing emitted carries the walk", dated
+against G8r. Stale INVARIANTS.md lines found, not edited (their
+owners'): concurrency/INVARIANTS.md, Definitions, "Adaptive lock: ...
+Blocking lends the waiter's effective priority to the holder", while the
+kernel's lock lends nothing since G8r ("Priority is lent" says so). Also
+outside INVARIANTS.md, not mine: time/ccb.h's comment "by deadline"
+(X12c's (5)).
 X12 (not started; the owner's "batching as a responsiveness
 improvement", for real-time applications). Each masked loop does a
 fixed amount and leaves the rest: the pass's drain takes at most a
@@ -9594,7 +9638,9 @@ proof, a seventh invariant over `prog0` by lend_walk2_hop.lean's
 method with `leave`'s lemma; it reads Cnt (a count read at 48 that
 differs from `back` is a loan standing or one lowered since) and
 Hop's witness.
-(4) Nothing emitted carries the walk: adaptive.lean's block and
+(4) Nothing emitted carries the walk (so again since G8r: G8
+printed turnstile.c with it on 2026-11-15, and G8r took it back
+out the same day): adaptive.lean's block and
 release make no lending call, no generated C has the walk's text,
 and no Guarantees.lean row cites the family. Nothing emitted
 changed. What G8 must now carry, beside the walk: a word in the
@@ -13438,6 +13484,16 @@ needs them.
       the arrows, the navigation cluster and the numeric keypad
       (NumLock off) send the Linux console's escape sequences, checked
       by a second selftest=kbd line. Owed: a US layout only.
+  18  Frames for a user-space network stack. IN PART (2026-11-16;
+      doc/net-survey.md and the n1 grains): PCI configuration by ports,
+      a virtio-net driver whose split virtqueue is emitted and proved
+      (the transport and the device trusted), /dev/net0 carrying whole
+      frames, and the calls the Go runtime makes (eventfd2, epoll,
+      sched_getaffinity, getrandom, mmap's reservations, exec's zero
+      pages). A gVisor stack over /dev/net0 answers a ping and carries a
+      TCP line each way. Owed: the Nebula daemon (n1k), the Go probes in
+      the gate (n1f), epoll's no lost wakeup (e1), the virtqueue's
+      joined TSO theorem (q1), writev gathering.
 
 Proof backlog alongside: DRF-for-TSO applied to the locked modules
 (the theorem is model/DRF.lean's, 2026-11-05, lifted to a lock per
