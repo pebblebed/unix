@@ -38,19 +38,36 @@ a pinned toolchain from it: `GOTOOLCHAIN=go1.27.4 go version`.
 user/go/survey.sh OUTDIR builds the probes there static (cgo off),
 traces each under strace on the host and writes OUTDIR/go.cpio, an
 initramfs of them; boot it with `-initrd OUTDIR/go.cpio -append
-init=/bin/NAME` (see the script's head). None of it is in the gate.
-To boot a kernel while the gate's `make` proves, build one in a
-separate worktree with `make NOCHECK=1` (no Lean runs, so the two
-do not compete). A Go binary that imports crypto/rand carries a 32 MB
-.bss (the FIPS DRBG's buffer) and this kernel's exec takes 16 MB.
-That limit counts file-backed pages too (EXEC_MAX_PAGES, 4096): netd
-(user/go/netd, Nebula and two netstacks) is 4382 of them as Go builds
-it and fits only with inlining off (its build.sh; doc/netd.md).
+init=/bin/NAME` (see the script's head). The probes are not in the
+gate; two programs are (PLAN.md, n1f): user/go/t_gohello and
+t_gotimers, in test/diff's list, built by user/Makefile with
+GOTOOLCHAIN=go1.27.4, cgo off, the standard library only, so no
+module is downloaded but the toolchain. A fresh machine needs any go
+of 1.21 or later on PATH or in /usr/local/go/bin (Debian/Ubuntu: apt
+install golang-go; macOS: brew install go) and the module proxy
+reachable once; the toolchain (about 60 MB to fetch, 330 MB in the
+module cache) and the build cache are the user's (`go env GOMODCACHE
+GOCACHE`), nothing in the tree. Without go, or with the toolchain
+unfetchable, `make` stops with one line saying which. Their cost,
+2026-11-16 on a cloud container: about 16 s on a first build (the
+fetch and the standard library), 0.6 s after an edit, nothing when
+up to date; the initramfs grows from 2.3 to 7.6 MB, and a boot under
+-m 128M still has 116 MB of frames free. To boot a kernel while the
+gate's `make` proves, build one in a separate worktree with `make
+NOCHECK=1` (no Lean runs, so the two do not compete). A Go binary
+that imports crypto/rand carries a 32 MB .bss (the FIPS DRBG's
+buffer), zero pages here since n1c; exec's file pages are bounded at
+16 MB, EXEC_MAX_PAGES (4096): netd (user/go/netd, Nebula and two
+netstacks) is 4382 of them as Go builds it and fits only with
+inlining off (its build.sh; doc/netd.md).
 test/netd/run.sh is netd's judge, outside the gate; it needs root,
 /dev/net/tun and the module proxy. Its -linux run loads the reference
 kernel's virtio_net and af_packet, modules in Alpine's linux-virt,
 from Alpine's netboot initramfs (test/netd/refmods.py; there is no
 cpio binary here, so the archive is read in Python).
+Go's os/exec waits with wait4 and a rusage, which this kernel
+refuses (EINVAL; PLAN.md, n1f's finding): a Go test reaps a child by
+syscall.ForkExec and syscall.Wait4 with a nil rusage.
 
 FUSE probes (PLAN.md, u1a; doc/fuse-survey.md). user/fuse/survey.sh
 OUTDIR [SCENARIO...] builds minfuse, t_fuse and finit against musl

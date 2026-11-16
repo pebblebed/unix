@@ -12,3 +12,15 @@ that harness (INITRD= names an image of its own to the harness).
 It fails until the feature lands; then the program joins the list
 and its script goes: user/t_link.c, symbolic links, was one
 (test/link/, PLAN.md f4a) until F4f.
+
+Two differential programs are Go: user/go/t_gohello (the runtime's
+start, allocation, a map and a slice, init's argv and environment, a
+child's fork, exec and exit code) and user/go/t_gotimers
+(goroutines and channels, timers and a ticker, the poller woken by a
+pipe, a contended mutex, crypto/rand, a forced collection that
+returns memory and reuses it, the runtime's preemption signal and a
+self-sent one). Each line is a count, a checksum or a truth value
+the program fixes, never a duration, an address or an order the
+scheduler picks, so both kernels print the same lines. `make` builds
+them static with cgo off by the pinned toolchain (user/Makefile;
+HACKING.md, "Go programs").

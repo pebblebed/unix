@@ -12,7 +12,8 @@ UCFLAGS := --target=x86_64-unknown-linux-elf -std=c11 -ffreestanding -fno-builti
            -fno-asynchronous-unwind-tables -O2 -g -Wall -Wextra -Werror -I.
 UASFLAGS := --target=x86_64-unknown-linux-elf -c -g
 
-PROGS := bin/init.elf bin/hello.elf bin/t_abi.elf bin/t_musl.elf bin/t_thread.elf bin/t_file.elf bin/t_tty.elf bin/t_job.elf bin/t_poll.elf bin/t_fault.elf bin/t_cow.elf bin/t_exec.elf bin/t_sigret.elf bin/t_region.elf bin/t_link.elf bin/t_mmap.elf bin/t_bss.elf bin/t_bssexec.elf bin/t_evict.elf bin/t_eventfd.elf bin/t_epoll.elf bin/t_random.elf bin/t_grow.elf bin/t_net.elf
+GO_PROGS := bin/t_gohello.elf bin/t_gotimers.elf
+PROGS := bin/init.elf bin/hello.elf bin/t_abi.elf bin/t_musl.elf bin/t_thread.elf bin/t_file.elf bin/t_tty.elf bin/t_job.elf bin/t_poll.elf bin/t_fault.elf bin/t_cow.elf bin/t_exec.elf bin/t_sigret.elf bin/t_region.elf bin/t_link.elf bin/t_mmap.elf bin/t_bss.elf bin/t_bssexec.elf bin/t_evict.elf bin/t_eventfd.elf bin/t_epoll.elf bin/t_random.elf bin/t_grow.elf bin/t_net.elf $(GO_PROGS)
 
 all: $(PROGS) bin/x/ok
 
@@ -51,6 +52,25 @@ bin/%.elf: %.o crt0.o
 
 crt0.o: crt0.S
 	$(CC) $(UASFLAGS) $< -o $@
+
+# t_gohello and t_gotimers are Go, the standard library only
+# (go/t_gohello, go/t_gotimers): static, cgo off, by the toolchain
+# GO_VERSION, which any installed go of 1.21 or later fetches from the
+# module proxy and keeps in the user's module cache (HACKING.md, "Go
+# programs"). The build cache is the user's too; nothing is written
+# in the tree but the binaries, which are not checked in. A missing
+# go, or a toolchain that cannot be fetched, stops the build with one
+# line saying so.
+GO ?= $(or $(shell PATH="$(TOOLPATH):/usr/local/go/bin" command -v go),go)
+GO_VERSION := go1.27.4
+GO_ENV := GOTOOLCHAIN=$(GO_VERSION) CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOFLAGS= GOWORK=off
+
+.SECONDEXPANSION:
+$(GO_PROGS): bin/%.elf: $$(wildcard go/$$*/*.go) go/$$*/go.mod Makefile
+	@command -v $(GO) > /dev/null 2>&1 || { echo "user/Makefile: no go found for $@: install go 1.21 or later (apt install golang-go, brew install go); it fetches $(GO_VERSION) itself (HACKING.md)"; exit 1; }
+	@[ "$$($(GO_ENV) $(GO) env GOVERSION 2>/dev/null)" = $(GO_VERSION) ] || { echo "user/Makefile: $(GO) could not run $(GO_VERSION) for $@: it needs go 1.21 or later and the module proxy ($$($(GO) env GOPROXY)) reachable (HACKING.md)"; exit 1; }
+	@mkdir -p bin
+	cd go/$* && $(GO_ENV) $(GO) build -trimpath -buildvcs=false -o ../../$@ .
 
 clean:
 	rm -f *.o $(PROGS)

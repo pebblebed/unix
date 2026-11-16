@@ -8888,6 +8888,16 @@ gate; go is in the environment's image already and fetches the
 pinned toolchain from the module proxy (HACKING.md), so no change
 to the environment is needed.
 n1f taken, 2026-11-16
+n1f's finding, 2026-11-16: wait4 (61) with a non-NULL rusage.
+Go's os/exec (Process.Wait) calls wait4(pid, &status, 0, &rusage)
+after waitid (247) and pidfd_open (434) answer ENOSYS here. Linux:
+the child's pid, its status (exit code 7) and the rusage filled.
+This kernel: -EINVAL (proc/proc.c, sys_wait4: "no accounting
+yet"), where syscall/ABI.md says "rusage ignored"; the child runs
+and is left a zombie, and os/exec reports "wait: invalid argument".
+t_gohello's exit-code line is now taken by syscall.ForkExec and
+wait4 with a NULL rusage, and the comment there names this.
+Owed (a kernel grain): rusage zeroed or filled, as ABI.md says.
 (w1, smaller model; cut 2026-11-16 on n1f's finding; taken,
 2026-11-16) wait4 with a rusage, as the reference kernel answers it.
 (e1, smaller model) n1d's owed theorem: no lost wakeup for an epoll
