@@ -15504,22 +15504,26 @@ so while w holds SQ_LOCK(ch).
 The argument. Let B be the times o's record passes P2.1 and E the
 times it passes turnstile_block's own add; ts_enrols changes at
 exactly these, upward. A pass has e1 = e0, so no time of B or E is
-in (W3, W9]. ml = l2 at W9 with no E between: the exchange that set
-ts_on = l2 as read at W9 is followed at once by an E (same thread,
-under its lock's chain), so either that E is before W3, and then
-the exchange is the one W4 saw, o not having been popped between
-(a pop clears ts_on; a later enrolment needs a new B), or the
-exchange is after W3 with its E not yet made, at W9. The second is
-the window "ts_on set, count not yet": o holds its lock's chain
-through it, and before it o passed P2 for that lock, a time of B,
-which is then in (W3, W9]: excluded. So the enrolment is one, begun
-before W3, standing at W9. Its P2.2 stored chain(l2) before its
-chain's ticket, before its exchange; ts_chain[o] is written again
-only at a later B. So at W7, between W4 and W9, ts_chain[o] =
-chain(l2); it is above chain(l) by the classes' order (below), so
-P3 returns it: ch = chain(l2). w holds it from W8; o is asleep on
-l2 and can be popped only under it; o is inside adaptive_acquire(l2)
-and so holds its object: l2 is alive.
+in (W3, W9]. Take the exchange that set ts_on = l2 as W9 read it;
+the same thread makes an E right after it, under its lock's chain,
+and passed P2 for that lock, a B, before it. No pop of o is in (W4,
+W9]: a pop clears ts_on, and ts_on = l2 again at W9 would need a new
+exchange, whose B is after the pop and so in (W3, W9]. So the
+exchange is the one W4 read, or earlier, and o is enrolled, in one
+enrolment, from W4 to W9. That enrolment's P2.2 stored chain(l2)
+before its chain's ticket, before its exchange, so before W4;
+ts_chain[o] is written again only at a later B, of which there is
+none up to W9. So at W7, between W4 and W9, ts_chain[o] = chain(l2);
+it is above chain(l) by the classes' order (below), so P3 returns
+it: ch = chain(l2). w holds it from W8; o holds the same chain from
+before its exchange to its sleep, so w's W9 is after o's E or before
+o's exchange, and with e1 = e0 the E is before W3: o is asleep on l2
+at W9, can be popped only under the chain w holds, and is inside
+adaptive_acquire(l2) and so holds its object: l2 is alive.
+(A correction, 19:50: this paragraph first said the B of an
+enrolment whose E is not yet made must lie in (W3, W9]; it need
+not, B < W3 < exchange < W4 is a run, and the conclusion stands by
+the chain's exclusion as written here.)
 With the record recycled between W3 and W9: the new thread's first
 P2.1 is a B (the count is kept across lives, FAULT 1's mend), so no
 pass.
