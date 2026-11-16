@@ -8478,6 +8478,7 @@ own word, not for a fixed time.
 b1 taken, 2026-11-16
 (v7d, smaller model) a regression test for v7b's panic: a test
 build with the switch's window widened, in the boot test.
+v7d taken, 2026-11-16
 (v7e, smaller model; HELD: prepared and written up, not pushed
 until the owner says) v7b's LEFT (ii): an exiting thread's
 t->space cleared at its put.
