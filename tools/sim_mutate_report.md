@@ -51,10 +51,13 @@ a half.
   check that exits, recycles and waits happened. Unmutated: SURVIVED,
   3.69 s.
 - vnode: 1 run of 120000 steps (30 episodes of 4000), seed 2, 3 CPUs
-  (seed 1 misses two events since the lookups and vfs_path_of); its
-  check that every event happened, over seeds 2 to 13 together, the next
-  run only while a kind is missing (deeper: 480000 steps, seeds 6 to 9).
-  Unmutated: SURVIVED, 18.37 s.
+  (seed 1 misses two events since the lookups and vfs_path_of); on the
+  walk over links (698 instructions) the same: its events (a link
+  mid-path and at the end, absolute and relative, forty frames, the
+  forty-first refused, a dangling target) all come by seed 6; its check
+  that every event happened, over seeds 2 to 13 together, the next run
+  only while a kind is missing (deeper: 480000 steps, seeds 6 to 9).
+  Unmutated: SURVIVED, 77.74 s.
 - tty_rw: the simulator's two runs of 200000 steps, 3 CPUs from seed 1
   and 4 from seed 7, each ended at its first violation; its check that
   sleeps, both kinds of wake, a check of a read that could be answered,
@@ -74,7 +77,7 @@ a half.
 | adaptive | 82 | 182 | 74 | 81 | 27 |
 | kva_region | 152 | 344 | 255 | 87 | 2 |
 | thread_life | 271 | 712 | 246 | 466 | 0 |
-| vnode | 598 | 1321 | 719 | 602 | 0 |
+| vnode | 698 | 1515 | 854 | 661 | 0 |
 | tty_rw | 529 | 1405 | 936 | 469 | 0 |
 
 ## Gaps, most serious first
@@ -113,18 +116,22 @@ survivors that break it; the owner decides which become clauses.
    returning INTR, an uninterruptible wait interrupted (mutants 30 to
    33, 49, 114 to 118, 123, 124, 135, 136, 679).
 6. vnode: the release. `vnode_release` runs on exactly the put that
-   takes a count from one to zero; thirty-seven survivors move it
-   (the tests of the old count at pcs 42, 150, 201, 270, 290, 303,
-   318, 344, 365, 385, 403, 419, 433, 462, 509, 529, 546, 571, 582
-   and 591, gone or negated), since the release is a primitive the
-   model does not run. And a file whose count reached zero, or a
-   refused mount, is freed (365 to 368, 484 to 487; pcs 153, 154,
-   204, 205).
+   takes a count from one to zero; fifty-four survivors of the
+   program of 698 move it (the tests of the old count at pcs 42, 83,
+   150, 201, 272, 297, 313, 324, 337, 353, 400, 420, 433, 448, 457,
+   474, 487, 509, 519, 533, 562, 609, 629, 646, 659, 682 and 691,
+   gone or negated: the walk over links puts at eleven more places),
+   since the release is a primitive the model does not run. And a
+   file whose count reached zero, or a refused mount, is freed (206
+   to 208, 365 to 368, 484 to 487; pcs 87, 153, 154, 204, 205).
 7. vnode: vfs_path_of stops at the caller's root. With the loop's
-   test at pc 451 gone or negated (1019, 1020), or the jump back at
-   pc 575 landing past it (1280), the walk up steps past `root`;
-   every reference is still put, and no clause says that `cur` is
-   never above the root (the model has no tree).
+   test at pc 551 gone or negated (1213, 1214), or the jump back at
+   pc 675 landing past it (1474), the walk up steps past `root`;
+   every reference is still put, and no clause of vnode.lean's `Inv`
+   says that `cur` is never above the root (the model has no tree).
+   Stated since X17 (889deab, files/vnode_path.lean's path_stops);
+   vnode_sim.py's PathOK check kills these on main, not at c14b00c,
+   the tree this report's vnode section is of.
 8. xcall: an initiator never posts to its own mailbox (42), so a
    request runs once on each CPU.
 9. sleepq: a wake takes at most `n` threads, a move at most `nwake`
@@ -139,13 +146,22 @@ survivors that break it; the owner decides which become clauses.
     a lock never released, a spin that never rereads, a request never
     completed, a wake list never drained, a pick that finds nothing in
     full queues, a walk up through the mounts that never leaves its
-    loop (vnode 767, 806, 809, 1071, 1110, 1113; pcs 331, 350, 351,
-    475, 494, 495).
+    loop (vnode 836, 875, 878, 1265, 1304, 1307; pcs 366, 385, 386,
+    575, 594, 595; X17's up_step check kills these on main, where
+    u1b made the crossing a choice), a put whose retry compares a
+    stale `ov` for good (91, 634, 898, 968, 1052, 1122, 1141; pcs 39,
+    269, 397, 430, 471, 506, 516), the walk's choice of a frame's link
+    retried for good (667, 670, 1103, 1106; pcs 285, 286, 497, 498).
 12. Smaller: thread_life's recycle leaving `dead` = 1 (76); vnode's
     mount made with no root (454, 455; pcs 190, 191) and vfs_path_of's
-    answer, which no clause states (1018, 1200, 1208, 1227, 1278,
-    1312 to 1314, 1316; pcs 450, 536, 539, 549, 575, 593 to 595);
-    sleepq's move returning a wrong count (518, 658, 659).
+    answer, which no clause of `Inv` states (1212, 1394, 1402, 1421,
+    1450, 1472, 1506 to 1508, 1510; pcs 550, 636, 639, 649, 663, 675,
+    693 to 695; both stated since X17, whose checks kill on main the
+    ones X15 listed; 1450 is new and was not run there), and the
+    walk's count of links: ELOOP after fewer than SYMLINK_MAX links
+    of the one walk (622, 988; pcs 263, 439, 440), since no clause
+    reads `nl`; sleepq's move returning a wrong count (518, 658,
+    659).
 13. tty_rw: the read's path outside its take, VMIN and VTIME as the
     first turn loads them and the timer's choices (pcs 253 to 282).
     The calls' results are checked since G9 (tty_rw_res.lean: the
@@ -6260,12 +6276,12 @@ to catch where they are not.
 
 ## vnode
 
-1321 mutants of 598 instructions; 602 survived, 0 crashed.
+1515 mutants of 698 instructions; 661 survived, 0 crashed.
 
 ### Survivors
 
-- 0. pc 0, `.br .tt 598`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 5603 executions in the runs it
+- 0. pc 0, `.br .tt 698`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 24211 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 10. pc 4, `.choose "mv" (.lit 3)`: deleted. Same end states: no.
   behaviour-preserving for what the invariant states: `mv` keeps an
@@ -6283,13 +6299,13 @@ to catch where they are not.
   vnode made is one of 1 and 2, or NULL, whose count no clause reads and
   whose hand stays empty.
 - 21. pc 9, `.jmp 10`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 218 executions in the runs it
+  behaviour-preserving (by rule): in all 844 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 23. pc 9, `.jmp 10`: target 10 becomes 11. Same end states: no.
   behaviour-preserving (by rule): it skips pc 10, which only goes on to
   pc 11.
 - 24. pc 10, `.jmp 11`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 391 executions in the runs it
+  behaviour-preserving (by rule): in all 1694 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 26. pc 10, `.jmp 11`: target 11 becomes 12. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
@@ -6297,14 +6313,14 @@ to catch where they are not.
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
-- 27. pc 11, `.jmp 597`: deleted. Same end states: no.
+- 27. pc 11, `.jmp 697`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
 - 40. pc 17, `.jmp 18`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 35 executions in the runs it
+  behaviour-preserving (by rule): in all 146 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 41. pc 17, `.jmp 18`: target 18 becomes 17. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 17, which only goes on
@@ -6315,7 +6331,7 @@ to catch where they are not.
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
-- 43. pc 18, `.jmp 597`: deleted. Same end states: no.
+- 43. pc 18, `.jmp 697`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
@@ -6346,11 +6362,11 @@ to catch where they are not.
   stale value against the word, and fails, or the retry takes the value
   it returns, unless it is the current one.
 - 61. pc 26, `.br (.eq (.var "ok") (.var "e")) 29`: deleted. Same end
-  states: yes. behaviour-preserving (by rule): in all 25 executions in
+  states: yes. behaviour-preserving (by rule): in all 94 executions in
   the runs it fell through, so deleting it changes nothing the runs
   reach.
 - 66. pc 28, `.jmp 29`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 25 executions in the runs it
+  behaviour-preserving (by rule): in all 94 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 67. pc 28, `.jmp 29`: target 29 becomes 28. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 28, which only goes on
@@ -6359,7 +6375,7 @@ to catch where they are not.
   behaviour-preserving (by rule): it skips pc 29, which only goes on to
   pc 30.
 - 69. pc 29, `.jmp 30`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 25 executions in the runs it
+  behaviour-preserving (by rule): in all 94 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 70. pc 29, `.jmp 30`: target 30 becomes 29. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 29, which only goes on
@@ -6368,7 +6384,7 @@ to catch where they are not.
   behaviour-preserving (by rule): it skips pc 30, which only goes on to
   pc 31.
 - 72. pc 30, `.jmp 31`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 291 executions in the runs it
+  behaviour-preserving (by rule): in all 1383 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 73. pc 30, `.jmp 31`: target 31 becomes 30. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 30, which only goes on
@@ -6379,7 +6395,7 @@ to catch where they are not.
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
-- 75. pc 31, `.jmp 597`: deleted. Same end states: no.
+- 75. pc 31, `.jmp 697`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
@@ -6389,14 +6405,15 @@ to catch where they are not.
   states: no. behaviour-preserving: the compare-and-swap checks the
   stale value against the word, and fails, or the retry takes the value
   it returns, unless it is the current one.
-- 91. pc 39, `.assign "ov" (.var "sn")`: deleted. Same end states: no.
-  not reached (by rule): pc 39 executes only 7 times in the budget's
-  runs, and four times the budget does not kill it either; whether more
-  of it would is not settled.
-- 95. pc 41, `.jmp 38`: deleted. Same end states: no. not reached (by
-  rule): pc 41 executes only 7 times in the budget's runs, and four
-  times the budget does not kill it either; whether more of it would is
-  not settled.
+- 91. pc 39, `.assign "ov" (.var "sn")`: deleted. Same end states: no. a
+  gap, of progress: with `ov` := `sn` gone the retry compares the same
+  stale `ov` again, so a put whose first compare-and-swap failed spins
+  for good unless the count comes back to `ov`; every clause holds of a
+  CPU that spins, and no check says that an operation ends.
+- 95. pc 41, `.jmp 38`: deleted. Same end states: no. not reached: with
+  the jump back gone a retried compare-and-swap is not tested, so where
+  it fails too the put is lost and `vcount` fails; every retry in the
+  runs succeeded at once.
 - 98. pc 42, `.br (.eq (.var "ov") (.lit 1)) 45`: deleted. Same end
   states: no. a gap: the test of the old count is gone or negated, so
   `vnode_release` runs on a put that does not take the count from one to
@@ -6410,7 +6427,7 @@ to catch where they are not.
   primitive the model does not execute, and no clause says that it runs
   on exactly the put that takes the count to zero.
 - 100. pc 44, `.jmp 45`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 103 executions in the runs it
+  behaviour-preserving (by rule): in all 326 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 101. pc 44, `.jmp 45`: target 45 becomes 44. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 44, which only goes on
@@ -6419,15 +6436,18 @@ to catch where they are not.
   behaviour-preserving (by rule): it skips pc 45, which only goes on to
   pc 46.
 - 103. pc 45, `.jmp 46`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 160 executions in the runs it
+  behaviour-preserving (by rule): in all 517 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
+- 104. pc 45, `.jmp 46`: target 46 becomes 45. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 45, which only goes on
+  to pc 46.
 - 105. pc 45, `.jmp 46`: target 46 becomes 47. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
-- 106. pc 46, `.jmp 597`: deleted. Same end states: no.
+- 106. pc 46, `.jmp 697`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
@@ -6441,7 +6461,7 @@ to catch where they are not.
   behaviour-preserving (by rule): it skips pc 57, which only goes on to
   pc 58.
 - 134. pc 57, `.jmp 58`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 20 executions in the runs it
+  behaviour-preserving (by rule): in all 82 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 142. pc 59, `.jmp 90`: target 90 becomes 91. Same end states: no.
   behaviour-preserving: with `nf` = 0 the jump skips a test that would
@@ -6461,9 +6481,9 @@ to catch where they are not.
   earlier value takes the way a choice of 1 takes; no safety clause can
   fail of it.
 - 157. pc 65, `.load "ov" (Ref.at "frefs" (.var "nf"))`: deleted. Same
-  end states: no. not reached (by rule): pc 65 executes only 7 times in
-  the budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
+  end states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
 - 162. pc 68, `.assign "ov" (.var "sn")`: deleted. Same end states: yes.
   not reached (by rule): pc 68 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
@@ -6515,60 +6535,64 @@ to catch where they are not.
   mutant runs as the original does; a run that reaches it would test it.
 - 180. pc 75, `.xchg "x" (Ref.at "fv" (.var "nf")) (.sym "NULL" 0)`:
   value becomes (.lit 0). Same end states: yes. behaviour-preserving (by
-  rule): in all 7 executions in the runs the new value equals the old.
+  rule): in all 36 executions in the runs the new value equals the old.
 - 183. pc 76, `.br (.ne (.var "x") (.sym "NULL" 0)) 87`: deleted. Same
-  end states: yes. behaviour-preserving (by rule): in all 7 executions
+  end states: yes. behaviour-preserving (by rule): in all 36 executions
   in the runs it fell through, so deleting it changes nothing the runs
   reach.
 - 184. pc 76/77, `.br (.ne (.var "x") (.sym "NULL" 0)) 87` / `.load "ov"
-  (Ref.at "vcnt" (.var "x"))`: swapped with pc 77. Same end states: yes.
-  not reached (by rule): pc 76/77 executes only 7/7 times in the
-  budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
+  (Ref.at "vcnt" (.var "x"))`: swapped with pc 77. Same end states: no.
+  behaviour-preserving: the load moves above a branch that does not read
+  it, and the other way does not use it before it is loaded again.
 - 186. pc 77, `.load "ov" (Ref.at "vcnt" (.var "x"))`: deleted. Same end
-  states: no. not reached (by rule): pc 77 executes only 7 times in the
-  budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
+  states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
 - 188. pc 78, `.cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub
-  (.var "ov") (.lit 1))`: deleted. Same end states: no. not reached (by
-  rule): pc 78 executes only 7 times in the budget's runs, and four
-  times the budget does not kill it either; whether more of it would is
-  not settled.
+  (.var "ov") (.lit 1))`: deleted. Same end states: no. not reached:
+  with the compare-and-swap gone `sn` keeps the file's old count, 1, so
+  where the vnode's count is not 1 the retry (pcs 80 to 82) does the
+  put, and where it is 1 the put is skipped and `vcount` fails; no run
+  puts a file's vnode while the file holds its only reference.
 - 191. pc 80, `.assign "ov" (.var "sn")`: deleted. Same end states: yes.
   not reached (by rule): pc 80 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
   it.
 - 192. pc 80/81, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at "vcnt"
   (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped with pc
-  81. Same end states: yes. not reached (by rule): pc 80/81 never
-  executes in the budget's runs, so the mutant runs as the original
-  does; a run that reaches it would test it.
+  81. Same end states: yes. not reached (by rule): four times the
+  budget, on other seeds, kills it (vcount; run 0, step 165539): the
+  budget's runs are too few.
 - 193. pc 81, `.cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub
   (.var "ov") (.lit 1))`: deleted. Same end states: yes. not reached (by
-  rule): pc 81 never executes in the budget's runs, so the mutant runs
-  as the original does; a run that reaches it would test it.
+  rule): four times the budget, on other seeds, kills it (vcount; run 0,
+  step 165539): the budget's runs are too few.
 - 194. pc 81/82, `.cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub
   (.var "ov") (.lit 1))` / `.jmp 79`: swapped with pc 82. Same end
-  states: yes. not reached (by rule): pc 81/82 never executes in the
-  budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
+  states: yes. not reached (by rule): four times the budget, on other
+  seeds, kills it (vcount; run 0, step 165539): the budget's runs are
+  too few.
 - 195. pc 82, `.jmp 79`: deleted. Same end states: yes. not reached (by
   rule): pc 82 never executes in the budget's runs, so the mutant runs
   as the original does; a run that reaches it would test it.
 - 196. pc 82, `.jmp 79`: target 79 becomes 78. Same end states: yes. not
-  reached (by rule): pc 82 never executes in the budget's runs, so the
-  mutant runs as the original does; a run that reaches it would test it.
+  reached (by rule): four times the budget, on other seeds, kills it
+  (vcount; run 0, step 165540): the budget's runs are too few.
 - 197. pc 82, `.jmp 79`: target 79 becomes 80. Same end states: yes. not
-  reached (by rule): pc 82 never executes in the budget's runs, so the
-  mutant runs as the original does; a run that reaches it would test it.
+  reached (by rule): four times the budget, on other seeds, kills it
+  (vcount; run 0, step 165540): the budget's runs are too few.
 - 198. pc 83, `.br (.eq (.var "ov") (.lit 1)) 86`: deleted. Same end
-  states: no. not reached (by rule): pc 83 executes only 7 times in the
-  budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
+  states: no. a gap: the test of the old count is gone or negated, so
+  `vnode_release` runs on a put that does not take the count from one to
+  zero, or does not run on one that does; the release is a primitive the
+  model does not execute, and no clause says that it runs on exactly the
+  put that takes the count to zero.
 - 199. pc 83, `.br (.eq (.var "ov") (.lit 1)) 86`: condition negated.
-  Same end states: no. not reached (by rule): pc 83 executes only 7
-  times in the budget's runs, and four times the budget does not kill it
-  either; whether more of it would is not settled.
+  Same end states: no. a gap: the test of the old count is gone or
+  negated, so `vnode_release` runs on a put that does not take the count
+  from one to zero, or does not run on one that does; the release is a
+  primitive the model does not execute, and no clause says that it runs
+  on exactly the put that takes the count to zero.
 - 200. pc 85, `.jmp 86`: deleted. Same end states: yes. not reached (by
   rule): pc 85 never executes in the budget's runs, so the mutant runs
   as the original does; a run that reaches it would test it.
@@ -6579,8 +6603,25 @@ to catch where they are not.
   reached (by rule): pc 85 never executes in the budget's runs, so the
   mutant runs as the original does; a run that reaches it would test it.
 - 203. pc 86, `.jmp 87`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 7 executions in the runs it
+  behaviour-preserving (by rule): in all 35 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
+- 206. pc 87, `.xchg "_" (Ref.at "flive" (.var "nf")) (.lit 0)`:
+  deleted. Same end states: no. a gap: the file is never freed, so the
+  record stays live with no reference; `fdead` and `mdead` say what a
+  dead record holds, and no clause says that a file whose count reached
+  zero, or a refused mount, is freed.
+- 207. pc 87, `.xchg "_" (Ref.at "flive" (.var "nf")) (.lit 0)`: value
+  becomes (.var "sn"). Same end states: no. a gap: the file is left live
+  (its word takes a count's old value), so the record stays live with no
+  reference; `fdead` and `mdead` say what a dead record holds, and no
+  clause says that a file whose count reached zero, or a refused mount,
+  is freed.
+- 208. pc 87, `.xchg "_" (Ref.at "flive" (.var "nf")) (.lit 0)`: value
+  becomes (.var "ov"). Same end states: no. a gap: the file is left live
+  (its word takes a count's old value), so the record stays live with no
+  reference; `fdead` and `mdead` say what a dead record holds, and no
+  clause says that a file whose count reached zero, or a refused mount,
+  is freed.
 - 212. pc 89, `.jmp 90`: deleted. Same end states: yes. not reached (by
   rule): pc 89 never executes in the budget's runs, so the mutant runs
   as the original does; a run that reaches it would test it.
@@ -6591,13 +6632,13 @@ to catch where they are not.
   reached (by rule): pc 89 never executes in the budget's runs, so the
   mutant runs as the original does; a run that reaches it would test it.
 - 219. pc 92, `.jmp 93`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 11 executions in the runs it
+  behaviour-preserving (by rule): in all 35 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 221. pc 92, `.jmp 93`: target 93 becomes 94. Same end states: no.
   behaviour-preserving (by rule): it skips pc 93, which only goes on to
   pc 94.
 - 222. pc 93, `.jmp 94`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 33 executions in the runs it
+  behaviour-preserving (by rule): in all 121 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 224. pc 93, `.jmp 94`: target 94 becomes 95. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
@@ -6605,7 +6646,7 @@ to catch where they are not.
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
-- 225. pc 94, `.jmp 597`: deleted. Same end states: no.
+- 225. pc 94, `.jmp 697`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
@@ -6615,14 +6656,14 @@ to catch where they are not.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the local keeps a value in the range its choose draws
   from; no safety clause can fail of it.
+- 249. pc 102, `.jmp 104`: target 104 becomes 105. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 104, which only goes on to
+  pc 105.
 - 251. pc 104, `.jmp 105`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 100 executions in the runs it
+  behaviour-preserving (by rule): in all 419 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 252. pc 104, `.jmp 105`: target 105 becomes 104. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 104, which only goes on
-  to pc 105.
 - 255. pc 106, `.jmp 107`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 143 executions in the runs it
+  behaviour-preserving (by rule): in all 609 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 257. pc 106, `.jmp 107`: target 107 becomes 108. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
@@ -6630,14 +6671,14 @@ to catch where they are not.
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
-- 258. pc 107, `.jmp 597`: deleted. Same end states: no.
+- 258. pc 107, `.jmp 697`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
 - 271. pc 113, `.jmp 114`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 32 executions in the runs it
+  behaviour-preserving (by rule): in all 74 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 272. pc 113, `.jmp 114`: target 114 becomes 113. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 113, which only goes on
@@ -6648,7 +6689,7 @@ to catch where they are not.
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
-- 274. pc 114, `.jmp 597`: deleted. Same end states: no.
+- 274. pc 114, `.jmp 697`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
@@ -6668,11 +6709,11 @@ to catch where they are not.
   stale value against the word, and fails, or the retry takes the value
   it returns, unless it is the current one.
 - 292. pc 122, `.br (.eq (.var "ok") (.var "e")) 125`: deleted. Same end
-  states: yes. behaviour-preserving (by rule): in all 21 executions in
+  states: yes. behaviour-preserving (by rule): in all 49 executions in
   the runs it fell through, so deleting it changes nothing the runs
   reach.
 - 297. pc 124, `.jmp 125`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 21 executions in the runs it
+  behaviour-preserving (by rule): in all 49 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 298. pc 124, `.jmp 125`: target 125 becomes 124. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 124, which only goes on
@@ -6681,7 +6722,7 @@ to catch where they are not.
   behaviour-preserving (by rule): it skips pc 125, which only goes on to
   pc 126.
 - 300. pc 125, `.jmp 126`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 21 executions in the runs it
+  behaviour-preserving (by rule): in all 48 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 301. pc 125, `.jmp 126`: target 126 becomes 125. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 125, which only goes on
@@ -6690,15 +6731,18 @@ to catch where they are not.
   behaviour-preserving (by rule): it skips pc 126, which only goes on to
   pc 127.
 - 303. pc 126, `.jmp 127`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 333 executions in the runs it
+  behaviour-preserving (by rule): in all 1559 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
+- 304. pc 126, `.jmp 127`: target 127 becomes 126. Same end states: no.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (no event of kind; run 3, step 480000): the budget's runs are too few.
 - 305. pc 126, `.jmp 127`: target 127 becomes 128. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
-- 306. pc 127, `.jmp 597`: deleted. Same end states: no.
+- 306. pc 127, `.jmp 697`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
@@ -6714,27 +6758,29 @@ to catch where they are not.
   would test it.
 - 323. pc 135/136, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
   "frefs" (.var "f")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
-  with pc 136. Same end states: yes. not reached (by rule): four times
-  the budget, on other seeds, kills it (fcount; run 0, step 245739): the
-  budget's runs are too few.
+  with pc 136. Same end states: yes. not reached (by rule): pc 135/136
+  never executes in the budget's runs, so the mutant runs as the
+  original does; a run that reaches it would test it.
 - 324. pc 136, `.cas "sn" (Ref.at "frefs" (.var "f")) (.var "ov") (.sub
   (.var "ov") (.lit 1))`: deleted. Same end states: yes. not reached (by
-  rule): four times the budget, on other seeds, kills it (fcount; run 0,
-  step 245739): the budget's runs are too few.
+  rule): pc 136 never executes in the budget's runs, so the mutant runs
+  as the original does; a run that reaches it would test it.
 - 325. pc 136/137, `.cas "sn" (Ref.at "frefs" (.var "f")) (.var "ov")
   (.sub (.var "ov") (.lit 1))` / `.jmp 134`: swapped with pc 137. Same
-  end states: yes. not reached (by rule): four times the budget, on
-  other seeds, kills it (fcount; run 0, step 245739): the budget's runs
-  are too few.
+  end states: yes. not reached (by rule): pc 136/137 never executes in
+  the budget's runs, so the mutant runs as the original does; a run that
+  reaches it would test it.
 - 326. pc 137, `.jmp 134`: deleted. Same end states: yes. not reached
   (by rule): pc 137 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
 - 327. pc 137, `.jmp 134`: target 134 becomes 133. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (fcount; run 0, step 245740): the budget's runs are too few.
+  not reached (by rule): pc 137 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
 - 328. pc 137, `.jmp 134`: target 134 becomes 135. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (fcount; run 0, step 245740): the budget's runs are too few.
+  not reached (by rule): pc 137 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
 - 334. pc 139, `.jmp 155`: target 155 becomes 156. Same end states: no.
   behaviour-preserving (by rule): it skips pc 155, which only goes on to
   pc 156.
@@ -6751,40 +6797,38 @@ to catch where they are not.
   it.
 - 340. pc 142, `.xchg "x" (Ref.at "fv" (.var "f")) (.sym "NULL" 0)`:
   value becomes (.lit 0). Same end states: yes. behaviour-preserving (by
-  rule): in all 71 executions in the runs the new value equals the old.
+  rule): in all 329 executions in the runs the new value equals the old.
 - 346. pc 144, `.load "ov" (Ref.at "vcnt" (.var "x"))`: deleted. Same
-  end states: no. not reached (by rule): pc 144 executes only 8 times in
-  the budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
+  end states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
 - 351. pc 147, `.assign "ov" (.var "sn")`: deleted. Same end states:
   yes. not reached (by rule): pc 147 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
 - 352. pc 147/148, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
   "vcnt" (.var "x")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
-  with pc 148. Same end states: yes. not reached (by rule): pc 147/148
-  never executes in the budget's runs, so the mutant runs as the
-  original does; a run that reaches it would test it.
+  with pc 148. Same end states: yes. not reached (by rule): four times
+  the budget, on other seeds, kills it (vcount; run 0, step 207727): the
+  budget's runs are too few.
 - 353. pc 148, `.cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov") (.sub
   (.var "ov") (.lit 1))`: deleted. Same end states: yes. not reached (by
-  rule): pc 148 never executes in the budget's runs, so the mutant runs
-  as the original does; a run that reaches it would test it.
+  rule): four times the budget, on other seeds, kills it (vcount; run 0,
+  step 207727): the budget's runs are too few.
 - 354. pc 148/149, `.cas "sn" (Ref.at "vcnt" (.var "x")) (.var "ov")
   (.sub (.var "ov") (.lit 1))` / `.jmp 146`: swapped with pc 149. Same
-  end states: yes. not reached (by rule): pc 148/149 never executes in
-  the budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
+  end states: yes. not reached (by rule): four times the budget, on
+  other seeds, kills it (vcount; run 0, step 207727): the budget's runs
+  are too few.
 - 355. pc 149, `.jmp 146`: deleted. Same end states: yes. not reached
   (by rule): pc 149 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
 - 356. pc 149, `.jmp 146`: target 146 becomes 145. Same end states: yes.
-  not reached (by rule): pc 149 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (vcount; run 0, step 207728): the budget's runs are too few.
 - 357. pc 149, `.jmp 146`: target 146 becomes 147. Same end states: yes.
-  not reached (by rule): pc 149 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (vcount; run 0, step 207728): the budget's runs are too few.
 - 358. pc 150, `.br (.eq (.var "ov") (.lit 1)) 153`: deleted. Same end
   states: no. a gap: the test of the old count is gone or negated, so
   `vnode_release` runs on a put that does not take the count from one to
@@ -6798,7 +6842,7 @@ to catch where they are not.
   primitive the model does not execute, and no clause says that it runs
   on exactly the put that takes the count to zero.
 - 360. pc 152, `.jmp 153`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 2 executions in the runs it
+  behaviour-preserving (by rule): in all 7 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 361. pc 152, `.jmp 153`: target 153 becomes 152. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 152, which only goes on
@@ -6807,7 +6851,7 @@ to catch where they are not.
   behaviour-preserving (by rule): it skips pc 153, which only goes on to
   pc 154.
 - 363. pc 153, `.jmp 154`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 8 executions in the runs it
+  behaviour-preserving (by rule): in all 25 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 364. pc 153, `.jmp 154`: target 154 becomes 153. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 153, which only goes on
@@ -6833,28 +6877,25 @@ to catch where they are not.
   say what a dead record holds, and no clause says that a file whose
   count reached zero, or a refused mount, is freed.
 - 369. pc 155, `.jmp 156`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 97 executions in the runs it
+  behaviour-preserving (by rule): in all 390 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 371. pc 155, `.jmp 156`: target 156 becomes 157. Same end states: no.
-  behaviour-preserving: every run of the mutant is a run of the
-  original, since the CPU goes on down the operation chain, whose tests
-  all fail for its `op`, into the last operation (14, vfs_path_of of the
-  hand's vnode), as the next pass with `op` = 14 would; no safety clause
-  can fail of it.
-- 372. pc 156, `.jmp 597`: deleted. Same end states: no.
+- 370. pc 155, `.jmp 156`: target 156 becomes 155. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 155, which only goes on
+  to pc 156.
+- 372. pc 156, `.jmp 697`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
 - 388. pc 163, `.jmp 164`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 2 executions in the runs it
+  behaviour-preserving (by rule): in all 1 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 389. pc 163, `.jmp 164`: target 164 becomes 163. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 163, which only goes on
   to pc 164.
 - 392. pc 165, `.jmp 166`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 19 executions in the runs it
+  behaviour-preserving (by rule): in all 61 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 393. pc 165, `.jmp 166`: target 166 becomes 165. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 165, which only goes on
@@ -6865,14 +6906,14 @@ to catch where they are not.
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
-- 395. pc 166, `.jmp 597`: deleted. Same end states: no.
+- 395. pc 166, `.jmp 697`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
 - 413. pc 174, `.jmp 175`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 24 executions in the runs it
+  behaviour-preserving (by rule): in all 108 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 414. pc 174, `.jmp 175`: target 175 becomes 174. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 174, which only goes on
@@ -6881,7 +6922,7 @@ to catch where they are not.
   behaviour-preserving (by rule): it skips pc 175, which only goes on to
   pc 176.
 - 416. pc 175, `.jmp 176`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 103 executions in the runs it
+  behaviour-preserving (by rule): in all 428 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 424. pc 177, `.jmp 211`: target 211 becomes 212. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
@@ -6901,7 +6942,7 @@ to catch where they are not.
   the mutant runs as the original does; a run that reaches it would test
   it.
 - 432. pc 181, `.jmp 182`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 21 executions in the runs it
+  behaviour-preserving (by rule): in all 68 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 434. pc 181, `.jmp 182`: target 182 becomes 183. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
@@ -6916,7 +6957,7 @@ to catch where they are not.
   is on the count of NULL, which no clause reads, and the mount is
   refused as before.
 - 446. pc 187, `.jmp 188`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 27 executions in the runs it
+  behaviour-preserving (by rule): in all 108 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 447. pc 187, `.jmp 188`: target 188 becomes 187. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 187, which only goes on
@@ -6925,7 +6966,7 @@ to catch where they are not.
   behaviour-preserving (by rule): it skips pc 188, which only goes on to
   pc 189.
 - 449. pc 188, `.jmp 189`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 48 executions in the runs it
+  behaviour-preserving (by rule): in all 237 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 454. pc 190, `.assign "r" (.lit 1)`: deleted. Same end states: no. a
   gap: `r` keeps an old 0, so a mount the filesystem refused is made
@@ -6995,7 +7036,7 @@ to catch where they are not.
   the mutant runs as the original does; a run that reaches it would test
   it.
 - 482. pc 204, `.jmp 205`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 18 executions in the runs it
+  behaviour-preserving (by rule): in all 48 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 483. pc 204, `.jmp 205`: target 205 becomes 204. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 204, which only goes on
@@ -7023,7 +7064,7 @@ to catch where they are not.
   dead record holds, and no clause says that a file whose count reached
   zero, or a refused mount, is freed.
 - 488. pc 206, `.assign "nm" (.sym "NULL" 0)`: deleted. Same end states:
-  yes. behaviour-preserving: `nm` is not read after the return.
+  no. behaviour-preserving: `nm` is not read after the return.
 - 489. pc 206/207, `.assign "nm" (.sym "NULL" 0)` / `.jmp 211`: swapped
   with pc 207. Same end states: no. behaviour-preserving: `nm` is not
   read after the return.
@@ -7044,7 +7085,7 @@ to catch where they are not.
   not reached (by rule): pc 208 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
   it.
-- 505. pc 211, `.jmp 597`: deleted. Same end states: no.
+- 505. pc 211, `.jmp 697`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
@@ -7055,24 +7096,21 @@ to catch where they are not.
   original, since the local keeps a value in the range its choose draws
   from; no safety clause can fail of it.
 - 521. pc 218, `.jmp 219`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 14 executions in the runs it
+  behaviour-preserving (by rule): in all 84 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 522. pc 218, `.jmp 219`: target 219 becomes 218. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 218, which only goes on
   to pc 219.
 - 525. pc 220, `.jmp 221`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 119 executions in the runs it
+  behaviour-preserving (by rule): in all 511 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 526. pc 220, `.jmp 221`: target 221 becomes 220. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 220, which only goes on
-  to pc 221.
 - 527. pc 220, `.jmp 221`: target 221 becomes 222. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
-- 528. pc 221, `.jmp 597`: deleted. Same end states: no.
+- 528. pc 221, `.jmp 697`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
@@ -7083,13 +7121,13 @@ to catch where they are not.
   original, since the local keeps a value in the range its choose draws
   from; no safety clause can fail of it.
 - 544. pc 228, `.jmp 229`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 2 executions in the runs it
+  behaviour-preserving (by rule): in all 17 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 545. pc 228, `.jmp 229`: target 229 becomes 228. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 228, which only goes on
   to pc 229.
 - 548. pc 230, `.jmp 231`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 96 executions in the runs it
+  behaviour-preserving (by rule): in all 597 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 549. pc 230, `.jmp 231`: target 231 becomes 230. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 230, which only goes on
@@ -7100,17 +7138,12 @@ to catch where they are not.
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
-- 551. pc 231, `.jmp 597`: deleted. Same end states: no.
+- 551. pc 231, `.jmp 697`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
-- 554. pc 232, `.br (.eq (.var "op") (.lit 13)) 441`: condition negated.
-  Same end states: no. behaviour-preserving: every run of the mutant is
-  a run of the original, since the branch is on the free choice `op` (13
-  or 14 here), and the mutant only changes which value leads where; no
-  safety clause can fail of it.
 - 558. pc 234/235, `.choose "lk" (.lit 2)` / `.br (.or (.eq (.var "lk")
   (.lit 0)) (.ne (.var "ls") (.sym "NULL" 0))) 250`: swapped with pc
   235. Same end states: no. behaviour-preserving: every run of the
@@ -7124,23 +7157,12 @@ to catch where they are not.
   before the branch; on the vfs_lookup way that is the choose the
   original makes next, and on the vfs_lookup_root way `root` is written
   (pc 255) before it is read.
-- 562. pc 236, `.choose "root" (.lit 4)`: deleted. Same end states: no.
-  behaviour-preserving: every run of the mutant is a run of the
-  original, since the local keeps a value in the range its choose draws
-  from; no safety clause can fail of it.
-- 563. pc 236/237, `.choose "root" (.lit 4)` / `.br (.ne (.var "root")
-  (.lit 0)) 240`: swapped with pc 237. Same end states: no.
-  behaviour-preserving: every run of the mutant is a run of the
-  original, since the branch reads the previous choice of its local, a
-  value the choose could make, and takes one of its ways; on the way
-  that skips the choose the local keeps that value; no safety clause can
-  fail of it.
 - 564. pc 237, `.br (.ne (.var "root") (.lit 0)) 240`: deleted. Same end
   states: no. behaviour-preserving: with `root` = 0 the increment is of
   the count of NULL, which no clause reads, and the operation answers
   EPERM as before.
 - 569. pc 239, `.jmp 240`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 433 executions in the runs it
+  behaviour-preserving (by rule): in all 1767 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 571. pc 239, `.jmp 240`: target 240 becomes 241. Same end states: no.
   behaviour-preserving: the jump skips a test whose answer there is
@@ -7155,17 +7177,17 @@ to catch where they are not.
   value was NV it is vnode NV + 1, which `Inv.vcount` states (every
   vnode from 1) and vnode_sim.py checks no count of (1 to NV only).
 - 588. pc 248, `.jmp 249`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 431 executions in the runs it
+  behaviour-preserving (by rule): in all 1760 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 594. pc 250, `.choose "m" (.lit 3)`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the local keeps a value in the range its choose draws
   from; no safety clause can fail of it.
 - 602. pc 254, `.jmp 255`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 35 executions in the runs it
+  behaviour-preserving (by rule): in all 266 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 613. pc 259, `.jmp 260`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 35 executions in the runs it
+  behaviour-preserving (by rule): in all 266 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 614. pc 259, `.jmp 260`: target 260 becomes 259. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 259, which only goes on
@@ -7173,1546 +7195,1841 @@ to catch where they are not.
 - 615. pc 259, `.jmp 260`: target 260 becomes 261. Same end states: no.
   behaviour-preserving: the jump skips a test whose answer there is
   fixed, and goes where it would go.
-- 620. pc 262, `.choose "wk" (.lit 2)`: deleted. Same end states: no.
+- 618. pc 261, `.assign "stk" (.lit 0)`: deleted. Same end states: yes.
+  behaviour-preserving: every walk leaves its loop with `stk` = 0 (pcs
+  492 to 501 take frames off until the one taken is NULL, which is
+  chosen only at `stk` = 0), and a CPU starts with 0, so the store only
+  writes the value already there.
+- 619. pc 261/262, `.assign "stk" (.lit 0)` / `.assign "cur" (.var
+  "start")`: swapped with pc 262. Same end states: yes.
+  behaviour-preserving (by rule): the two commute: no control, at most
+  one touches shared memory, neither writes a local the other reads;
+  only the pc at which a local changes moves.
+- 622. pc 263, `.assign "nl" (.lit 0)`: deleted. Same end states: no. a
+  gap: with the store of 0 gone `nl` counts the links of every walk the
+  CPU has made, so a walk answers ELOOP after fewer than SYMLINK_MAX
+  links of its own; no clause says that ELOOP is answered only where the
+  one walk followed more than SYMLINK_MAX links (no clause reads `nl`).
+- 623. pc 263/264, `.assign "nl" (.lit 0)` / `.choose "wk" (.lit 2)`:
+  swapped with pc 264. Same end states: no. behaviour-preserving (by
+  rule): the two commute: no control, at most one touches shared memory,
+  neither writes a local the other reads; only the pc at which a local
+  changes moves.
+- 624. pc 264, `.choose "wk" (.lit 2)`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
-  original, since the branch tests the local only against 0, so an
-  earlier value takes the way a choice of 1 takes; no safety clause can
-  fail of it.
-- 621. pc 262/263, `.choose "wk" (.lit 2)` / `.br (.ne (.var "wk") (.lit
-  0)) 276`: swapped with pc 263. Same end states: no.
+  original, since `wk` keeps an earlier value, and the branch tests it
+  only against 0, so it takes the way a choice of 0 or of 1 takes; `wk`
+  is chosen again (pc 279) before it is read; no safety clause can fail
+  of it.
+- 625. pc 264/265, `.choose "wk" (.lit 2)` / `.br (.ne (.var "wk") (.lit
+  0)) 278`: swapped with pc 265. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
-  original, since the branch reads the previous choice of its local, a
-  value the choose could make, and takes one of its ways; on the way
-  that skips the choose the local keeps that value; no safety clause can
-  fail of it.
-- 622. pc 263, `.br (.ne (.var "wk") (.lit 0)) 276`: deleted. Same end
+  original, since the branch reads an earlier `wk` and tests it only
+  against 0, so it takes the way a choice of 0 or of 1 takes; where it
+  skips the choose `wk` is chosen again (pc 279) before it is read; no
+  safety clause can fail of it.
+- 626. pc 265, `.br (.ne (.var "wk") (.lit 0)) 278`: deleted. Same end
   states: no. behaviour-preserving: every run of the mutant is a run of
   the original, since with the branch gone the walk always starts again
   from the root, the way a choice of 1 takes; no safety clause can fail
   of it.
-- 623. pc 263/264, `.br (.ne (.var "wk") (.lit 0)) 276` / `.load "ov"
-  (Ref.at "vcnt" (.var "cur"))`: swapped with pc 264. Same end states:
+- 627. pc 265/266, `.br (.ne (.var "wk") (.lit 0)) 278` / `.load "ov"
+  (Ref.at "vcnt" (.var "cur"))`: swapped with pc 266. Same end states:
   no. behaviour-preserving: the load moves above a branch that does not
   read it, and the other way does not use it before it is loaded again.
-- 624. pc 263, `.br (.ne (.var "wk") (.lit 0)) 276`: condition negated.
+- 628. pc 265, `.br (.ne (.var "wk") (.lit 0)) 278`: condition negated.
   Same end states: no. behaviour-preserving: every run of the mutant is
   a run of the original, since the branch is on the free choice `wk` (0
   or 1), and the mutant only changes which value leads where; no safety
   clause can fail of it.
-- 625. pc 264, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
+- 629. pc 266, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
   end states: no. behaviour-preserving: the compare-and-swap checks the
   stale value against the word, and fails, or the retry takes the value
   it returns, unless it is the current one.
-- 630. pc 267, `.assign "ov" (.var "sn")`: deleted. Same end states: no.
-  not reached (by rule): pc 267 executes only 3 times in the budget's
-  runs, and four times the budget does not kill it either; whether more
-  of it would is not settled.
-- 634. pc 269, `.jmp 266`: deleted. Same end states: no. not reached (by
-  rule): pc 269 executes only 3 times in the budget's runs, and four
-  times the budget does not kill it either; whether more of it would is
-  not settled.
-- 637. pc 270, `.br (.eq (.var "ov") (.lit 1)) 273`: deleted. Same end
-  states: no. a gap: the test of the old count is gone or negated, so
-  `vnode_release` runs on a put that does not take the count from one to
-  zero, or does not run on one that does; the release is a primitive the
-  model does not execute, and no clause says that it runs on exactly the
-  put that takes the count to zero.
-- 638. pc 270, `.br (.eq (.var "ov") (.lit 1)) 273`: condition negated.
-  Same end states: no. a gap: the test of the old count is gone or
-  negated, so `vnode_release` runs on a put that does not take the count
-  from one to zero, or does not run on one that does; the release is a
-  primitive the model does not execute, and no clause says that it runs
-  on exactly the put that takes the count to zero.
-- 639. pc 272, `.jmp 273`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 30 executions in the runs it
-  fell through, so deleting it changes nothing the runs reach.
-- 640. pc 272, `.jmp 273`: target 273 becomes 272. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 272, which only goes on
-  to pc 273.
-- 645. pc 275, `.jmp 276`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 193 executions in the runs it
-  fell through, so deleting it changes nothing the runs reach.
-- 647. pc 275, `.jmp 276`: target 276 becomes 277. Same end states: no.
-  behaviour-preserving (by rule): it skips pc 276, which only goes on to
-  pc 277.
-- 648. pc 276, `.br .tt 413`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 504 executions in the runs it
-  fell through, so deleting it changes nothing the runs reach.
-- 653. pc 278/279, `.br (.eq (.var "wk") (.sym "PATH_END" 0)) 283` /
-  `.assign "w" (.var "cur")`: swapped with pc 279. Same end states: no.
-  behaviour-preserving: `w` is written before the test of the end; on
-  the other ways the step writes `w` before it is read, or the walk
-  returns an error and its caller does not read `w`.
-- 660. pc 281/282, `.jmp 413` / `.jmp 283`: swapped with pc 282. Same
-  end states: no. not reached (by rule): pc 281/282 executes only 136/0
-  times in the budget's runs, and four times the budget does not kill it
-  either; whether more of it would is not settled.
-- 661. pc 281, `.jmp 413`: target 413 becomes 412. Same end states: no.
-  behaviour-preserving: every run of the mutant is a run of the
-  original, since the walk goes on from the vnode it reached, as for a
-  path with more components; `w` and `r` are written again before they
-  are read; no safety clause can fail of it.
-- 662. pc 281, `.jmp 413`: target 413 becomes 414. Same end states: no.
-  behaviour-preserving: the compare-and-swap checks the stale value
-  against the word, and fails, or the retry takes the value it returns,
-  unless it is the current one.
-- 663. pc 282, `.jmp 283`: deleted. Same end states: yes. not reached
-  (by rule): pc 282 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 664. pc 282, `.jmp 283`: target 283 becomes 282. Same end states: yes.
-  not reached (by rule): pc 282 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 665. pc 282, `.jmp 283`: target 283 becomes 284. Same end states: yes.
-  not reached (by rule): pc 282 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 668. pc 284, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
-  end states: no. behaviour-preserving: the compare-and-swap checks the
-  stale value against the word, and fails, or the retry takes the value
-  it returns, unless it is the current one.
-- 673. pc 287, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  yes. not reached (by rule): pc 287 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 674. pc 287/288, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
-  "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
-  with pc 288. Same end states: yes. not reached (by rule): four times
-  the budget, on other seeds, kills it (vcount; run 0, step 108308): the
-  budget's runs are too few.
-- 675. pc 288, `.cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub
-  (.var "ov") (.lit 1))`: deleted. Same end states: yes. not reached (by
+- 634. pc 269, `.assign "ov" (.var "sn")`: deleted. Same end states: no.
+  a gap, of progress: with `ov` := `sn` gone the retry compares the same
+  stale `ov` again, so a put whose first compare-and-swap failed spins
+  for good unless the count comes back to `ov`; every clause holds of a
+  CPU that spins, and no check says that an operation ends.
+- 638. pc 271, `.jmp 268`: deleted. Same end states: no. not reached (by
   rule): four times the budget, on other seeds, kills it (vcount; run 0,
-  step 108308): the budget's runs are too few.
-- 676. pc 288/289, `.cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov")
-  (.sub (.var "ov") (.lit 1))` / `.jmp 286`: swapped with pc 289. Same
-  end states: yes. not reached (by rule): four times the budget, on
-  other seeds, kills it (vcount; run 0, step 108308): the budget's runs
-  are too few.
-- 677. pc 289, `.jmp 286`: deleted. Same end states: yes. not reached
-  (by rule): pc 289 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 678. pc 289, `.jmp 286`: target 286 becomes 285. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (vcount; run 0, step 108309): the budget's runs are too few.
-- 679. pc 289, `.jmp 286`: target 286 becomes 287. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (vcount; run 0, step 108309): the budget's runs are too few.
-- 680. pc 290, `.br (.eq (.var "ov") (.lit 1)) 293`: deleted. Same end
+  step 61483): the budget's runs are too few.
+- 641. pc 272, `.br (.eq (.var "ov") (.lit 1)) 275`: deleted. Same end
   states: no. a gap: the test of the old count is gone or negated, so
   `vnode_release` runs on a put that does not take the count from one to
   zero, or does not run on one that does; the release is a primitive the
   model does not execute, and no clause says that it runs on exactly the
   put that takes the count to zero.
-- 681. pc 290, `.br (.eq (.var "ov") (.lit 1)) 293`: condition negated.
+- 642. pc 272, `.br (.eq (.var "ov") (.lit 1)) 275`: condition negated.
   Same end states: no. a gap: the test of the old count is gone or
   negated, so `vnode_release` runs on a put that does not take the count
   from one to zero, or does not run on one that does; the release is a
   primitive the model does not execute, and no clause says that it runs
   on exactly the put that takes the count to zero.
-- 682. pc 292, `.jmp 293`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 13 executions in the runs it
+- 643. pc 274, `.jmp 275`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 191 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 683. pc 292, `.jmp 293`: target 293 becomes 292. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 292, which only goes on
-  to pc 293.
-- 689. pc 294, `.jmp 413`: target 413 becomes 414. Same end states: no.
-  behaviour-preserving: the compare-and-swap checks the stale value
-  against the word, and fails, or the retry takes the value it returns,
-  unless it is the current one.
-- 690. pc 295, `.jmp 296`: deleted. Same end states: yes. not reached
-  (by rule): pc 295 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 691. pc 295, `.jmp 296`: target 296 becomes 295. Same end states: yes.
-  not reached (by rule): pc 295 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 692. pc 295, `.jmp 296`: target 296 becomes 297. Same end states: yes.
-  not reached (by rule): pc 295 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 695. pc 297, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
-  end states: no. behaviour-preserving: the compare-and-swap checks the
-  stale value against the word, and fails, or the retry takes the value
-  it returns, unless it is the current one.
-- 700. pc 300, `.assign "ov" (.var "sn")`: deleted. Same end states: no.
-  not reached (by rule): pc 300 executes only 2 times in the budget's
-  runs, and four times the budget does not kill it either; whether more
-  of it would is not settled.
-- 704. pc 302, `.jmp 299`: deleted. Same end states: no. not reached (by
-  rule): pc 302 executes only 2 times in the budget's runs, and four
-  times the budget does not kill it either; whether more of it would is
-  not settled.
-- 707. pc 303, `.br (.eq (.var "ov") (.lit 1)) 306`: deleted. Same end
-  states: no. a gap: the test of the old count is gone or negated, so
-  `vnode_release` runs on a put that does not take the count from one to
-  zero, or does not run on one that does; the release is a primitive the
-  model does not execute, and no clause says that it runs on exactly the
-  put that takes the count to zero.
-- 708. pc 303, `.br (.eq (.var "ov") (.lit 1)) 306`: condition negated.
-  Same end states: no. a gap: the test of the old count is gone or
-  negated, so `vnode_release` runs on a put that does not take the count
-  from one to zero, or does not run on one that does; the release is a
-  primitive the model does not execute, and no clause says that it runs
-  on exactly the put that takes the count to zero.
-- 709. pc 305, `.jmp 306`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 10 executions in the runs it
+- 644. pc 274, `.jmp 275`: target 275 becomes 274. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 274, which only goes on
+  to pc 275.
+- 649. pc 277, `.jmp 278`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 960 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 710. pc 305, `.jmp 306`: target 306 becomes 305. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 305, which only goes on
-  to pc 306.
-- 716. pc 307, `.jmp 413`: target 413 becomes 414. Same end states: no.
-  behaviour-preserving: the compare-and-swap checks the stale value
-  against the word, and fails, or the retry takes the value it returns,
-  unless it is the current one.
-- 717. pc 308, `.jmp 309`: deleted. Same end states: yes. not reached
-  (by rule): pc 308 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 718. pc 308, `.jmp 309`: target 309 becomes 308. Same end states: yes.
-  not reached (by rule): pc 308 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 719. pc 308, `.jmp 309`: target 309 becomes 310. Same end states: yes.
-  not reached (by rule): pc 308 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 721. pc 310, `.choose "sk" (.lit 4)`: deleted. Same end states: no.
+- 651. pc 277, `.jmp 278`: target 278 becomes 279. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 278, which only goes on to
+  pc 279.
+- 652. pc 278, `.br .tt 492`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 3899 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 657. pc 280/281, `.br (.eq (.var "wk") (.sym "PATH_END" 0)) 317` /
+  `.choose "lnk" (.lit 4)`: swapped with pc 281. Same end states: no.
+  behaviour-preserving: every run of the mutant is a run of the
+  original, since the choose of `lnk` moves above a branch that does not
+  read it, and the way the branch jumps (pc 317) chooses `lnk` again
+  before reading it; no safety clause can fail of it.
+- 659. pc 281, `.choose "lnk" (.lit 4)`: deleted. Same end states: no.
   behaviour-preserving (by rule): only chooses of the same bound write
-  `sk`, so it keeps 0 or an earlier choice, a value this choose could
+  `lnk`, so it keeps 0 or an earlier choice, a value this choose could
   make: the mutant's runs are runs of the original.
-- 722. pc 310/311, `.choose "sk" (.lit 4)` / `.br (.eq (.var "sk") (.sym
-  "STEP_NOTDIR" 0)) 324`: swapped with pc 311. Same end states: no.
+- 660. pc 281/282, `.choose "lnk" (.lit 4)` / `.choose "sq" (.add (.var
+  "stk") (.lit 1))`: swapped with pc 282. Same end states: no.
+  behaviour-preserving (by rule): the two commute: no control, at most
+  one touches shared memory, neither writes a local the other reads;
+  only the pc at which a local changes moves.
+- 661. pc 282, `.choose "sq" (.add (.var "stk") (.lit 1))`: deleted.
+  Same end states: no. behaviour-preserving (by rule): only chooses of
+  the same bound write `sq`, so it keeps 0 or an earlier choice, a value
+  this choose could make: the mutant's runs are runs of the original.
+- 664. pc 284, `.choose "lnk" (.lit 4)`: deleted. Same end states: no.
+  behaviour-preserving (by rule): only chooses of the same bound write
+  `lnk`, so it keeps 0 or an earlier choice, a value this choose could
+  make: the mutant's runs are runs of the original.
+- 665. pc 284/285, `.choose "lnk" (.lit 4)` / `.choose "sq" (.add (.var
+  "stk") (.lit 1))`: swapped with pc 285. Same end states: no.
+  behaviour-preserving (by rule): the two commute: no control, at most
+  one touches shared memory, neither writes a local the other reads;
+  only the pc at which a local changes moves.
+- 666. pc 285, `.choose "sq" (.add (.var "stk") (.lit 1))`: deleted.
+  Same end states: no. behaviour-preserving (by rule): only chooses of
+  the same bound write `sq`, so it keeps 0 or an earlier choice, a value
+  this choose could make: the mutant's runs are runs of the original.
+- 667. pc 285/286, `.choose "sq" (.add (.var "stk") (.lit 1))` / `.jmp
+  283`: swapped with pc 286. Same end states: no. a gap, of progress:
+  the jump back now comes before the choose of `sq`, so where the first
+  `sq` fits no link the retry chooses `lnk` again for good, and the CPU
+  never leaves the operation; every clause holds of a CPU that loops,
+  and no check says that a lookup or vfs_path_of ends.
+- 669. pc 286, `.jmp 283`: target 283 becomes 282. Same end states: no.
+  behaviour-preserving: every run of the mutant is a run of the
+  original, since the jump back lands on the choose of `sq` at pc 282,
+  so `sq` is chosen twice and the test reads the second, a value the
+  choose at pc 285 could make; no safety clause can fail of it.
+- 670. pc 286, `.jmp 283`: target 283 becomes 284. Same end states: no.
+  a gap, of progress: the jump back lands past the test at pc 283, so
+  once a choice of link is refused the CPU chooses `lnk` and `sq` again
+  for good, and the CPU never leaves the operation; every clause holds
+  of a CPU that loops, and no check says that a lookup or vfs_path_of
+  ends.
+- 675. pc 289, `.choose "nd" (.lit 2)`: deleted. Same end states: no.
+  behaviour-preserving (by rule): only chooses of the same bound write
+  `nd`, so it keeps 0 or an earlier choice, a value this choose could
+  make: the mutant's runs are runs of the original.
+- 676. pc 289/290, `.choose "nd" (.lit 2)` / `.br (.ne (.var "nd") (.lit
+  0)) 303`: swapped with pc 290. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the branch reads the previous choice of its local, a
   value the choose could make, and takes one of its ways; on the way
   that skips the choose the local keeps that value; no safety clause can
   fail of it.
-- 724. pc 311/312, `.br (.eq (.var "sk") (.sym "STEP_NOTDIR" 0)) 324` /
-  `.load "ov" (Ref.at "vcnt" (.var "dir"))`: swapped with pc 312. Same
-  end states: no. behaviour-preserving: the load moves above a branch
-  that does not read it, and the other way does not use it before it is
-  loaded again.
-- 726. pc 312, `.load "ov" (Ref.at "vcnt" (.var "dir"))`: deleted. Same
+- 678. pc 290/291, `.br (.ne (.var "nd") (.lit 0)) 303` / `.load "ov"
+  (Ref.at "vcnt" (.var "cur"))`: swapped with pc 291. Same end states:
+  no. behaviour-preserving: the load moves above a branch that does not
+  read it, and the other way does not use it before it is loaded again.
+  The deeper run kills it only by the event check (a path up through a
+  mount missed in its run 3), which a step moved can do; no clause
+  fails.
+- 679. pc 290, `.br (.ne (.var "nd") (.lit 0)) 303`: condition negated.
+  Same end states: no. behaviour-preserving: every run of the mutant is
+  a run of the original, since the branch is on the free choice `nd`,
+  and the mutant only changes which value leads where; no safety clause
+  can fail of it.
+- 680. pc 291, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
   end states: no. behaviour-preserving: the compare-and-swap checks the
   stale value against the word, and fails, or the retry takes the value
   it returns, unless it is the current one.
-- 731. pc 315, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  yes. not reached (by rule): pc 315 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 732. pc 315/316, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
-  "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
-  with pc 316. Same end states: yes. not reached (by rule): four times
-  the budget, on other seeds, kills it (vcount; run 0, step 119820): the
-  budget's runs are too few.
-- 733. pc 316, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub
-  (.var "ov") (.lit 1))`: deleted. Same end states: yes. not reached (by
-  rule): four times the budget, on other seeds, kills it (vcount; run 0,
-  step 119820): the budget's runs are too few.
-- 734. pc 316/317, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov")
-  (.sub (.var "ov") (.lit 1))` / `.jmp 314`: swapped with pc 317. Same
-  end states: yes. not reached (by rule): four times the budget, on
-  other seeds, kills it (vcount; run 0, step 119820): the budget's runs
-  are too few.
-- 735. pc 317, `.jmp 314`: deleted. Same end states: yes. not reached
-  (by rule): pc 317 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 736. pc 317, `.jmp 314`: target 314 becomes 313. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (vcount; run 0, step 119821): the budget's runs are too few.
-- 737. pc 317, `.jmp 314`: target 314 becomes 315. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (vcount; run 0, step 119821): the budget's runs are too few.
-- 738. pc 318, `.br (.eq (.var "ov") (.lit 1)) 321`: deleted. Same end
+- 685. pc 294, `.assign "ov" (.var "sn")`: deleted. Same end states: no.
+  not reached (by rule): pc 294 executes only 5 times in the budget's
+  runs, and four times the budget does not kill it either; whether more
+  of it would is not settled.
+- 692. pc 297, `.br (.eq (.var "ov") (.lit 1)) 300`: deleted. Same end
   states: no. a gap: the test of the old count is gone or negated, so
   `vnode_release` runs on a put that does not take the count from one to
   zero, or does not run on one that does; the release is a primitive the
   model does not execute, and no clause says that it runs on exactly the
   put that takes the count to zero.
-- 739. pc 318, `.br (.eq (.var "ov") (.lit 1)) 321`: condition negated.
+- 693. pc 297, `.br (.eq (.var "ov") (.lit 1)) 300`: condition negated.
   Same end states: no. a gap: the test of the old count is gone or
   negated, so `vnode_release` runs on a put that does not take the count
   from one to zero, or does not run on one that does; the release is a
   primitive the model does not execute, and no clause says that it runs
   on exactly the put that takes the count to zero.
-- 740. pc 320, `.jmp 321`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 9 executions in the runs it
+- 694. pc 299, `.jmp 300`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 35 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 741. pc 320, `.jmp 321`: target 321 becomes 320. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 320, which only goes on
-  to pc 321.
-- 747. pc 322, `.jmp 391`: target 391 becomes 392. Same end states: no.
-  behaviour-preserving: the jump skips a test whose answer there is
-  fixed, and goes where it would go.
-- 748. pc 323, `.jmp 324`: deleted. Same end states: yes. not reached
-  (by rule): pc 323 never executes in the budget's runs, so the mutant
+- 695. pc 299, `.jmp 300`: target 300 becomes 299. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 299, which only goes on
+  to pc 300.
+- 701. pc 301, `.jmp 492`: target 492 becomes 493. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 492, which only goes on to
+  pc 493.
+- 702. pc 302, `.jmp 306`: deleted. Same end states: yes. not reached
+  (by rule): pc 302 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 749. pc 323, `.jmp 324`: target 324 becomes 323. Same end states: yes.
-  not reached (by rule): pc 323 never executes in the budget's runs, so
+- 703. pc 302, `.jmp 306`: target 306 becomes 305. Same end states: yes.
+  not reached (by rule): pc 302 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
   it.
-- 750. pc 323, `.jmp 324`: target 324 becomes 325. Same end states: yes.
-  not reached (by rule): pc 323 never executes in the budget's runs, so
+- 704. pc 302, `.jmp 306`: target 306 becomes 307. Same end states: yes.
+  not reached (by rule): pc 302 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
   it.
-- 758. pc 327/328, `.jmp 391` / `.jmp 329`: swapped with pc 328. Same
-  end states: no. not reached (by rule): pc 327/328 executes only 34/0
+- 711. pc 306, `.jmp 316`: deleted. Same end states: yes. not reached
+  (by rule): pc 306 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 712. pc 306, `.jmp 316`: target 316 becomes 315. Same end states: yes.
+  not reached (by rule): pc 306 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
+- 713. pc 306, `.jmp 316`: target 316 becomes 317. Same end states: yes.
+  not reached (by rule): pc 306 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
+- 714. pc 307, `.load "ov" (Ref.at "vcnt" (.var "lnk"))`: deleted. Same
+  end states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
+- 718. pc 310, `.assign "ov" (.var "sn")`: deleted. Same end states: no.
+  not reached (by rule): pc 310 executes only 6 times in the budget's
+  runs, and four times the budget does not kill it either; whether more
+  of it would is not settled.
+- 722. pc 312, `.jmp 309`: deleted. Same end states: no. not reached (by
+  rule): four times the budget, on other seeds, kills it (vcount; run 0,
+  step 61581): the budget's runs are too few.
+- 725. pc 313, `.br (.eq (.var "ov") (.lit 1)) 316`: deleted. Same end
+  states: no. a gap: the test of the old count is gone or negated, so
+  `vnode_release` runs on a put that does not take the count from one to
+  zero, or does not run on one that does; the release is a primitive the
+  model does not execute, and no clause says that it runs on exactly the
+  put that takes the count to zero.
+- 726. pc 313, `.br (.eq (.var "ov") (.lit 1)) 316`: condition negated.
+  Same end states: no. a gap: the test of the old count is gone or
+  negated, so `vnode_release` runs on a put that does not take the count
+  from one to zero, or does not run on one that does; the release is a
+  primitive the model does not execute, and no clause says that it runs
+  on exactly the put that takes the count to zero.
+- 727. pc 315, `.jmp 316`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 14 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 728. pc 315, `.jmp 316`: target 316 becomes 315. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 315, which only goes on
+  to pc 316.
+- 729. pc 315, `.jmp 316`: target 316 becomes 317. Same end states: no.
+  behaviour-preserving: every run of the mutant is a run of the
+  original, since the walk goes on from the link it took off into the
+  tests of `wk` at pcs 317 and 330, which fail for PATH_END, and into a
+  name (pc 343), as the next pass with `wk` a name would; `wk` is chosen
+  again before it is read; no safety clause can fail of it.
+- 730. pc 316, `.jmp 491`: deleted. Same end states: no.
+  behaviour-preserving: every run of the mutant is a run of the
+  original, since the walk goes on from the link it took off into the
+  tests of `wk` at pcs 317 and 330, which fail for PATH_END, and into a
+  name (pc 343), as the next pass with `wk` a name would; `wk` is chosen
+  again before it is read; no safety clause can fail of it.
+- 735. pc 318, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
+  end states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
+- 740. pc 321, `.assign "ov" (.var "sn")`: deleted. Same end states: no.
+  not reached (by rule): pc 321 executes only 8 times in the budget's
+  runs, and four times the budget does not kill it either; whether more
+  of it would is not settled.
+- 747. pc 324, `.br (.eq (.var "ov") (.lit 1)) 327`: deleted. Same end
+  states: no. a gap: the test of the old count is gone or negated, so
+  `vnode_release` runs on a put that does not take the count from one to
+  zero, or does not run on one that does; the release is a primitive the
+  model does not execute, and no clause says that it runs on exactly the
+  put that takes the count to zero.
+- 748. pc 324, `.br (.eq (.var "ov") (.lit 1)) 327`: condition negated.
+  Same end states: no. a gap: the test of the old count is gone or
+  negated, so `vnode_release` runs on a put that does not take the count
+  from one to zero, or does not run on one that does; the release is a
+  primitive the model does not execute, and no clause says that it runs
+  on exactly the put that takes the count to zero.
+- 749. pc 326, `.jmp 327`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 43 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 750. pc 326, `.jmp 327`: target 327 becomes 326. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 326, which only goes on
+  to pc 327.
+- 756. pc 328, `.jmp 492`: target 492 becomes 493. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 492, which only goes on to
+  pc 493.
+- 757. pc 329, `.jmp 330`: deleted. Same end states: yes. not reached
+  (by rule): pc 329 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 758. pc 329, `.jmp 330`: target 330 becomes 329. Same end states: yes.
+  not reached (by rule): pc 329 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
+- 759. pc 329, `.jmp 330`: target 330 becomes 331. Same end states: yes.
+  not reached (by rule): pc 329 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
+- 762. pc 331, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
+  end states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
+- 767. pc 334, `.assign "ov" (.var "sn")`: deleted. Same end states: no.
+  not reached (by rule): pc 334 executes only 5 times in the budget's
+  runs, and four times the budget does not kill it either; whether more
+  of it would is not settled.
+- 771. pc 336, `.jmp 333`: deleted. Same end states: no. not reached (by
+  rule): pc 336 executes only 5 times in the budget's runs, and four
+  times the budget does not kill it either; whether more of it would is
+  not settled.
+- 774. pc 337, `.br (.eq (.var "ov") (.lit 1)) 340`: deleted. Same end
+  states: no. a gap: the test of the old count is gone or negated, so
+  `vnode_release` runs on a put that does not take the count from one to
+  zero, or does not run on one that does; the release is a primitive the
+  model does not execute, and no clause says that it runs on exactly the
+  put that takes the count to zero.
+- 775. pc 337, `.br (.eq (.var "ov") (.lit 1)) 340`: condition negated.
+  Same end states: no. a gap: the test of the old count is gone or
+  negated, so `vnode_release` runs on a put that does not take the count
+  from one to zero, or does not run on one that does; the release is a
+  primitive the model does not execute, and no clause says that it runs
+  on exactly the put that takes the count to zero.
+- 776. pc 339, `.jmp 340`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 53 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 777. pc 339, `.jmp 340`: target 340 becomes 339. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 339, which only goes on
+  to pc 340.
+- 783. pc 341, `.jmp 492`: target 492 becomes 493. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 492, which only goes on to
+  pc 493.
+- 784. pc 342, `.jmp 343`: deleted. Same end states: yes. not reached
+  (by rule): pc 342 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 785. pc 342, `.jmp 343`: target 343 becomes 342. Same end states: yes.
+  not reached (by rule): pc 342 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
+- 786. pc 342, `.jmp 343`: target 343 becomes 344. Same end states: yes.
+  not reached (by rule): pc 342 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
+- 791. pc 345/346, `.choose "sk" (.lit 4)` / `.br (.eq (.var "sk") (.sym
+  "STEP_NOTDIR" 0)) 359`: swapped with pc 346. Same end states: no.
+  behaviour-preserving: every run of the mutant is a run of the
+  original, since the branch reads the previous choice of its local, a
+  value the choose could make, and takes one of its ways; on the way
+  that skips the choose the local keeps that value; no safety clause can
+  fail of it.
+- 793. pc 346/347, `.br (.eq (.var "sk") (.sym "STEP_NOTDIR" 0)) 359` /
+  `.load "ov" (Ref.at "vcnt" (.var "dir"))`: swapped with pc 347. Same
+  end states: no. behaviour-preserving: the load moves above a branch
+  that does not read it, and the other way does not use it before it is
+  loaded again. The deeper run kills it only by the event check (a path
+  up through a mount missed in its run 3), which a step moved can do; no
+  clause fails.
+- 795. pc 347, `.load "ov" (Ref.at "vcnt" (.var "dir"))`: deleted. Same
+  end states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
+- 800. pc 350, `.assign "ov" (.var "sn")`: deleted. Same end states: no.
+  not reached (by rule): pc 350 executes only 7 times in the budget's
+  runs, and four times the budget does not kill it either; whether more
+  of it would is not settled.
+- 804. pc 352, `.jmp 349`: deleted. Same end states: no. not reached (by
+  rule): pc 352 executes only 7 times in the budget's runs, and four
+  times the budget does not kill it either; whether more of it would is
+  not settled.
+- 807. pc 353, `.br (.eq (.var "ov") (.lit 1)) 356`: deleted. Same end
+  states: no. a gap: the test of the old count is gone or negated, so
+  `vnode_release` runs on a put that does not take the count from one to
+  zero, or does not run on one that does; the release is a primitive the
+  model does not execute, and no clause says that it runs on exactly the
+  put that takes the count to zero.
+- 808. pc 353, `.br (.eq (.var "ov") (.lit 1)) 356`: condition negated.
+  Same end states: no. a gap: the test of the old count is gone or
+  negated, so `vnode_release` runs on a put that does not take the count
+  from one to zero, or does not run on one that does; the release is a
+  primitive the model does not execute, and no clause says that it runs
+  on exactly the put that takes the count to zero.
+- 809. pc 355, `.jmp 356`: deleted. Same end states: yes. not reached
+  (by rule): pc 355 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 810. pc 355, `.jmp 356`: target 356 becomes 355. Same end states: yes.
+  not reached (by rule): pc 355 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
+- 811. pc 355, `.jmp 356`: target 356 becomes 357. Same end states: yes.
+  not reached (by rule): pc 355 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
+- 817. pc 358, `.jmp 359`: deleted. Same end states: yes. not reached
+  (by rule): pc 358 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 818. pc 358, `.jmp 359`: target 359 becomes 358. Same end states: yes.
+  not reached (by rule): pc 358 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
+- 819. pc 358, `.jmp 359`: target 359 becomes 360. Same end states: yes.
+  not reached (by rule): pc 358 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
+- 827. pc 362/363, `.jmp 426` / `.jmp 364`: swapped with pc 363. Same
+  end states: no. not reached (by rule): pc 362/363 executes only 222/0
   times in the budget's runs, and four times the budget does not kill it
   either; whether more of it would is not settled.
-- 759. pc 327, `.jmp 391`: target 391 becomes 390. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 390, which only goes on
-  to pc 391.
-- 761. pc 328, `.jmp 329`: deleted. Same end states: yes. not reached
-  (by rule): pc 328 never executes in the budget's runs, so the mutant
+- 828. pc 362, `.jmp 426`: target 426 becomes 425. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 425, which only goes on
+  to pc 426.
+- 830. pc 363, `.jmp 364`: deleted. Same end states: yes. not reached
+  (by rule): pc 363 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 762. pc 328, `.jmp 329`: target 329 becomes 328. Same end states: yes.
-  not reached (by rule): pc 328 never executes in the budget's runs, so
+- 831. pc 363, `.jmp 364`: target 364 becomes 363. Same end states: yes.
+  not reached (by rule): pc 363 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
   it.
-- 763. pc 328, `.jmp 329`: target 329 becomes 330. Same end states: yes.
-  not reached (by rule): pc 328 never executes in the budget's runs, so
+- 832. pc 363, `.jmp 364`: target 364 becomes 365. Same end states: yes.
+  not reached (by rule): pc 363 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
   it.
-- 764. pc 329, `.br (.eq (.var "sk") (.sym "STEP_UP" 2)) 353`: deleted.
+- 833. pc 364, `.br (.eq (.var "sk") (.sym "STEP_UP" 2)) 388`: deleted.
   Same end states: no. behaviour-preserving: every run of the mutant is
   a run of the original, since the branch is on the free choice `sk`
   (STEP_UP or a name), and the mutant only changes which value leads
   where; no safety clause can fail of it.
-- 765. pc 329, `.br (.eq (.var "sk") (.sym "STEP_UP" 2)) 353`: condition
+- 834. pc 364, `.br (.eq (.var "sk") (.sym "STEP_UP" 2)) 388`: condition
   negated. Same end states: no. behaviour-preserving: every run of the
   mutant is a run of the original, since the branch is on the free
   choice `sk` (STEP_UP or a name), and the mutant only changes which
   value leads where; no safety clause can fail of it.
-- 766. pc 330, `.choose "m" (.lit 3)`: deleted. Same end states: no.
+- 835. pc 365, `.choose "m" (.lit 3)`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the local keeps a value in the range its choose draws
   from; no safety clause can fail of it.
-- 767. pc 331, `.br (.ne (.var "m") (.sym "NULL" 0)) 352`: deleted. Same
+- 836. pc 366, `.br (.ne (.var "m") (.sym "NULL" 0)) 387`: deleted. Same
   end states: no. a gap, of progress: with the test of `m` gone the walk
   up through the mounts loops for good at `m` = NULL (mount 0's covered
   word is never written), and the CPU never leaves the operation; every
   clause holds of a CPU that loops, and no check says that a lookup or
   vfs_path_of ends.
-- 776. pc 335, `.jmp 336`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 1 executions in the runs it
+- 845. pc 370, `.jmp 371`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 6 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 777. pc 335, `.jmp 336`: target 336 becomes 335. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 335, which only goes on
-  to pc 336.
-- 783. pc 338, `.load "ov" (Ref.at "vcnt" (.var "dir"))`: deleted. Same
-  end states: no. not reached (by rule): pc 338 executes only 1 times in
+- 846. pc 370, `.jmp 371`: target 371 becomes 370. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 370, which only goes on
+  to pc 371.
+- 852. pc 373, `.load "ov" (Ref.at "vcnt" (.var "dir"))`: deleted. Same
+  end states: no. not reached (by rule): pc 373 executes only 6 times in
   the budget's runs, and four times the budget does not kill it either;
   whether more of it would is not settled.
-- 785. pc 339, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub
+- 854. pc 374, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub
   (.var "ov") (.lit 1))`: deleted. Same end states: no. not reached (by
   rule): four times the budget, on other seeds, kills it (vcount; run 0,
-  step 405653): the budget's runs are too few.
-- 788. pc 341, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  yes. not reached (by rule): pc 341 never executes in the budget's
+  step 263578): the budget's runs are too few.
+- 857. pc 376, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  yes. not reached (by rule): pc 376 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 789. pc 341/342, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
+- 858. pc 376/377, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
   "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
-  with pc 342. Same end states: yes. not reached (by rule): pc 341/342
+  with pc 377. Same end states: yes. not reached (by rule): pc 376/377
   never executes in the budget's runs, so the mutant runs as the
   original does; a run that reaches it would test it.
-- 790. pc 342, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub
+- 859. pc 377, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub
   (.var "ov") (.lit 1))`: deleted. Same end states: yes. not reached (by
-  rule): pc 342 never executes in the budget's runs, so the mutant runs
+  rule): pc 377 never executes in the budget's runs, so the mutant runs
   as the original does; a run that reaches it would test it.
-- 791. pc 342/343, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov")
-  (.sub (.var "ov") (.lit 1))` / `.jmp 340`: swapped with pc 343. Same
-  end states: yes. not reached (by rule): pc 342/343 never executes in
+- 860. pc 377/378, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov")
+  (.sub (.var "ov") (.lit 1))` / `.jmp 375`: swapped with pc 378. Same
+  end states: yes. not reached (by rule): pc 377/378 never executes in
   the budget's runs, so the mutant runs as the original does; a run that
   reaches it would test it.
-- 792. pc 343, `.jmp 340`: deleted. Same end states: yes. not reached
-  (by rule): pc 343 never executes in the budget's runs, so the mutant
+- 861. pc 378, `.jmp 375`: deleted. Same end states: yes. not reached
+  (by rule): pc 378 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 793. pc 343, `.jmp 340`: target 340 becomes 339. Same end states: yes.
-  not reached (by rule): pc 343 never executes in the budget's runs, so
+- 862. pc 378, `.jmp 375`: target 375 becomes 374. Same end states: yes.
+  not reached (by rule): pc 378 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
   it.
-- 794. pc 343, `.jmp 340`: target 340 becomes 341. Same end states: yes.
-  not reached (by rule): pc 343 never executes in the budget's runs, so
+- 863. pc 378, `.jmp 375`: target 375 becomes 376. Same end states: yes.
+  not reached (by rule): pc 378 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
   it.
-- 795. pc 344, `.br (.eq (.var "ov") (.lit 1)) 347`: deleted. Same end
-  states: no. a gap: the test of the old count is gone or negated, so
-  `vnode_release` runs on a put that does not take the count from one to
-  zero, or does not run on one that does; the release is a primitive the
-  model does not execute, and no clause says that it runs on exactly the
-  put that takes the count to zero.
-- 796. pc 344, `.br (.eq (.var "ov") (.lit 1)) 347`: condition negated.
-  Same end states: no. a gap: the test of the old count is gone or
-  negated, so `vnode_release` runs on a put that does not take the count
-  from one to zero, or does not run on one that does; the release is a
-  primitive the model does not execute, and no clause says that it runs
-  on exactly the put that takes the count to zero.
-- 797. pc 346, `.jmp 347`: deleted. Same end states: yes. not reached
-  (by rule): pc 346 never executes in the budget's runs, so the mutant
+- 864. pc 379, `.br (.eq (.var "ov") (.lit 1)) 382`: deleted. Same end
+  states: no. not reached (by rule): pc 379 executes only 6 times in the
+  budget's runs, and four times the budget does not kill it either;
+  whether more of it would is not settled.
+- 865. pc 379, `.br (.eq (.var "ov") (.lit 1)) 382`: condition negated.
+  Same end states: no. not reached (by rule): pc 379 executes only 6
+  times in the budget's runs, and four times the budget does not kill it
+  either; whether more of it would is not settled.
+- 866. pc 381, `.jmp 382`: deleted. Same end states: yes. not reached
+  (by rule): pc 381 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 798. pc 346, `.jmp 347`: target 347 becomes 346. Same end states: yes.
-  not reached (by rule): pc 346 never executes in the budget's runs, so
+- 867. pc 381, `.jmp 382`: target 382 becomes 381. Same end states: yes.
+  not reached (by rule): pc 381 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
   it.
-- 799. pc 346, `.jmp 347`: target 347 becomes 348. Same end states: yes.
-  not reached (by rule): pc 346 never executes in the budget's runs, so
+- 868. pc 381, `.jmp 382`: target 382 becomes 383. Same end states: yes.
+  not reached (by rule): pc 381 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
   it.
-- 801. pc 348, `.choose "m" (.lit 3)`: deleted. Same end states: no. not
-  reached (by rule): pc 348 executes only 1 times in the budget's runs,
+- 870. pc 383, `.choose "m" (.lit 3)`: deleted. Same end states: no. not
+  reached (by rule): pc 383 executes only 6 times in the budget's runs,
   and four times the budget does not kill it either; whether more of it
   would is not settled.
-- 802. pc 348/349, `.choose "m" (.lit 3)` / `.jmp 351`: swapped with pc
-  349. Same end states: no. not reached (by rule): pc 348/349 executes
-  only 1/1 times in the budget's runs, and four times the budget does
+- 871. pc 383/384, `.choose "m" (.lit 3)` / `.jmp 386`: swapped with pc
+  384. Same end states: no. not reached (by rule): pc 383/384 executes
+  only 6/6 times in the budget's runs, and four times the budget does
   not kill it either; whether more of it would is not settled.
-- 803. pc 349, `.jmp 351`: deleted. Same end states: no. not reached (by
-  rule): pc 349 executes only 1 times in the budget's runs, and four
+- 872. pc 384, `.jmp 386`: deleted. Same end states: no. not reached (by
+  rule): pc 384 executes only 6 times in the budget's runs, and four
   times the budget does not kill it either; whether more of it would is
   not settled.
-- 804. pc 349, `.jmp 351`: target 351 becomes 350. Same end states: no.
-  not reached (by rule): pc 349 executes only 1 times in the budget's
+- 873. pc 384, `.jmp 386`: target 386 becomes 385. Same end states: no.
+  not reached (by rule): pc 384 executes only 6 times in the budget's
   runs, and four times the budget does not kill it either; whether more
   of it would is not settled.
-- 805. pc 349, `.jmp 351`: target 351 becomes 352. Same end states: no.
-  not reached (by rule): pc 349 executes only 1 times in the budget's
+- 874. pc 384, `.jmp 386`: target 386 becomes 387. Same end states: no.
+  not reached (by rule): pc 384 executes only 6 times in the budget's
   runs, and four times the budget does not kill it either; whether more
   of it would is not settled.
-- 806. pc 350, `.assign "m" (.sym "NULL" 0)`: deleted. Same end states:
+- 875. pc 385, `.assign "m" (.sym "NULL" 0)`: deleted. Same end states:
   no. a gap, of progress: with the store of NULL gone `m` keeps a mount
   whose covered word is 0, and the loop loads it again while it stays 0,
   and the CPU never leaves the operation; every clause holds of a CPU
   that loops, and no check says that a lookup or vfs_path_of ends.
-- 807. pc 351, `.jmp 331`: deleted. Same end states: no.
+- 876. pc 386, `.jmp 366`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since with the jump back gone the walk up leaves its loop,
   as it does where the choose of `m` before the jump gives NULL; no
   safety clause can fail of it.
-- 808. pc 351, `.jmp 331`: target 331 becomes 330. Same end states: no.
+- 877. pc 386, `.jmp 366`: target 366 becomes 365. Same end states: no.
   behaviour-preserving: it lands on the choose of `m` at the loop's
   head, which only chooses again; the loop then goes on from a value the
   first choose could have made, and the load between reads a word
   written once.
-- 809. pc 351, `.jmp 331`: target 331 becomes 332. Same end states: no.
+- 878. pc 386, `.jmp 366`: target 366 becomes 367. Same end states: no.
   a gap, of progress: the jump back lands past the test of `m`, so the
   walk up through the mounts loops for good at `m` = NULL (mount 0's
   covered word is never written), and the CPU never leaves the
   operation; every clause holds of a CPU that loops, and no check says
   that a lookup or vfs_path_of ends.
-- 810. pc 352, `.jmp 353`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 51 executions in the runs it
+- 879. pc 387, `.jmp 388`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 188 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 811. pc 352, `.jmp 353`: target 353 becomes 352. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 352, which only goes on
-  to pc 353.
-- 812. pc 352, `.jmp 353`: target 353 becomes 354. Same end states: no.
+- 880. pc 387, `.jmp 388`: target 388 becomes 387. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 387, which only goes on
+  to pc 388.
+- 881. pc 387, `.jmp 388`: target 388 becomes 389. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the local keeps a value in the range its choose draws
   from; no safety clause can fail of it.
-- 813. pc 353, `.choose "w" (.lit 4)`: deleted. Same end states: no.
+- 882. pc 388, `.choose "w" (.lit 4)`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the local keeps a value in the range its choose draws
   from; no safety clause can fail of it.
-- 823. pc 357, `.jmp 359`: target 359 becomes 360. Same end states: no.
+- 892. pc 392, `.jmp 394`: target 394 becomes 395. Same end states: no.
   behaviour-preserving: the compare-and-swap checks the stale value
   against the word, and fails, or the retry takes the value it returns,
   unless it is the current one.
-- 825. pc 359, `.load "ov" (Ref.at "vcnt" (.var "dir"))`: deleted. Same
+- 894. pc 394, `.load "ov" (Ref.at "vcnt" (.var "dir"))`: deleted. Same
   end states: no. behaviour-preserving: the compare-and-swap checks the
   stale value against the word, and fails, or the retry takes the value
   it returns, unless it is the current one.
-- 829. pc 362, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  yes. not reached (by rule): pc 362 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 830. pc 362/363, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
-  "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
-  with pc 363. Same end states: yes. not reached (by rule): four times
-  the budget, on other seeds, kills it (vcount; run 0, step 308960): the
-  budget's runs are too few.
-- 831. pc 363, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub
-  (.var "ov") (.lit 1))`: deleted. Same end states: yes. not reached (by
-  rule): four times the budget, on other seeds, kills it (vcount; run 0,
-  step 308960): the budget's runs are too few.
-- 832. pc 363/364, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov")
-  (.sub (.var "ov") (.lit 1))` / `.jmp 361`: swapped with pc 364. Same
-  end states: yes. not reached (by rule): four times the budget, on
-  other seeds, kills it (vcount; run 0, step 308960): the budget's runs
-  are too few.
-- 833. pc 364, `.jmp 361`: deleted. Same end states: yes. not reached
-  (by rule): four times the budget, on other seeds, kills it (vcount;
-  run 0, step 308961): the budget's runs are too few.
-- 834. pc 364, `.jmp 361`: target 361 becomes 360. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (vcount; run 0, step 308978): the budget's runs are too few.
-- 835. pc 364, `.jmp 361`: target 361 becomes 362. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (vcount; run 0, step 308968): the budget's runs are too few.
-- 836. pc 365, `.br (.eq (.var "ov") (.lit 1)) 368`: deleted. Same end
+- 898. pc 397, `.assign "ov" (.var "sn")`: deleted. Same end states: no.
+  a gap, of progress: with `ov` := `sn` gone the retry compares the same
+  stale `ov` again, so a put whose first compare-and-swap failed spins
+  for good unless the count comes back to `ov`; every clause holds of a
+  CPU that spins, and no check says that an operation ends.
+- 905. pc 400, `.br (.eq (.var "ov") (.lit 1)) 403`: deleted. Same end
   states: no. a gap: the test of the old count is gone or negated, so
   `vnode_release` runs on a put that does not take the count from one to
   zero, or does not run on one that does; the release is a primitive the
   model does not execute, and no clause says that it runs on exactly the
   put that takes the count to zero.
-- 837. pc 365, `.br (.eq (.var "ov") (.lit 1)) 368`: condition negated.
+- 906. pc 400, `.br (.eq (.var "ov") (.lit 1)) 403`: condition negated.
   Same end states: no. a gap: the test of the old count is gone or
   negated, so `vnode_release` runs on a put that does not take the count
   from one to zero, or does not run on one that does; the release is a
   primitive the model does not execute, and no clause says that it runs
   on exactly the put that takes the count to zero.
-- 838. pc 367, `.jmp 368`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 13 executions in the runs it
-  fell through, so deleting it changes nothing the runs reach.
-- 839. pc 367, `.jmp 368`: target 368 becomes 367. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 367, which only goes on
-  to pc 368.
-- 846. pc 369, `.jmp 391`: target 391 becomes 392. Same end states: no.
+- 907. pc 402, `.jmp 403`: deleted. Same end states: yes. not reached
+  (by rule): pc 402 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 908. pc 402, `.jmp 403`: target 403 becomes 402. Same end states: yes.
+  not reached (by rule): pc 402 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
+- 909. pc 402, `.jmp 403`: target 403 becomes 404. Same end states: yes.
+  not reached (by rule): pc 402 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
+- 915. pc 404, `.jmp 426`: target 426 becomes 427. Same end states: no.
   behaviour-preserving: the jump skips a test whose answer there is
   fixed, and goes where it would go.
-- 847. pc 370, `.jmp 371`: deleted. Same end states: yes. not reached
-  (by rule): pc 370 never executes in the budget's runs, so the mutant
+- 916. pc 405, `.jmp 406`: deleted. Same end states: yes. not reached
+  (by rule): pc 405 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 848. pc 370, `.jmp 371`: target 371 becomes 370. Same end states: yes.
-  not reached (by rule): pc 370 never executes in the budget's runs, so
+- 917. pc 405, `.jmp 406`: target 406 becomes 405. Same end states: yes.
+  not reached (by rule): pc 405 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
   it.
-- 849. pc 370, `.jmp 371`: target 371 becomes 372. Same end states: yes.
-  not reached (by rule): pc 370 never executes in the budget's runs, so
+- 918. pc 405, `.jmp 406`: target 406 becomes 407. Same end states: yes.
+  not reached (by rule): pc 405 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
   it.
-- 850. pc 371, `.choose "m" (.lit 3)`: deleted. Same end states: no.
+- 919. pc 406, `.choose "m" (.lit 3)`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the local keeps a value in the range its choose draws
   from; no safety clause can fail of it.
-- 851. pc 372, `.br (.ne (.var "m") (.sym "NULL" 0)) 391`: deleted. Same
+- 920. pc 407, `.br (.ne (.var "m") (.sym "NULL" 0)) 426`: deleted. Same
   end states: no. behaviour-preserving: with `m` = NULL the body loads
   the root of mount 0, which is 0, and changes nothing.
-- 852. pc 372/373, `.br (.ne (.var "m") (.sym "NULL" 0)) 391` / `.load
-  "x" (Ref.at "mroot" (.var "m"))`: swapped with pc 373. Same end
+- 921. pc 407/408, `.br (.ne (.var "m") (.sym "NULL" 0)) 426` / `.load
+  "x" (Ref.at "mroot" (.var "m"))`: swapped with pc 408. Same end
   states: no. behaviour-preserving: the load moves above a branch that
   does not read it, and the other way does not use it before it is
   loaded again.
-- 861. pc 376, `.jmp 377`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 5 executions in the runs it
+- 930. pc 411, `.jmp 412`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 50 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 868. pc 379, `.load "ov" (Ref.at "vcnt" (.var "w"))`: deleted. Same
-  end states: no. not reached (by rule): pc 379 executes only 5 times in
-  the budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
-- 873. pc 382, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  yes. not reached (by rule): pc 382 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 874. pc 382/383, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
-  "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
-  with pc 383. Same end states: yes. not reached (by rule): four times
-  the budget, on other seeds, kills it (vcount; run 0, step 347743): the
-  budget's runs are too few.
-- 875. pc 383, `.cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub
-  (.var "ov") (.lit 1))`: deleted. Same end states: yes. not reached (by
-  rule): four times the budget, on other seeds, kills it (vcount; run 0,
-  step 347743): the budget's runs are too few.
-- 876. pc 383/384, `.cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov")
-  (.sub (.var "ov") (.lit 1))` / `.jmp 381`: swapped with pc 384. Same
-  end states: yes. not reached (by rule): four times the budget, on
-  other seeds, kills it (vcount; run 0, step 347743): the budget's runs
-  are too few.
-- 877. pc 384, `.jmp 381`: deleted. Same end states: yes. not reached
-  (by rule): four times the budget, on other seeds, kills it (vcount;
-  run 0, step 347744): the budget's runs are too few.
-- 878. pc 384, `.jmp 381`: target 381 becomes 380. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (vcount; run 0, step 347753): the budget's runs are too few.
-- 879. pc 384, `.jmp 381`: target 381 becomes 382. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (vcount; run 0, step 347748): the budget's runs are too few.
-- 880. pc 385, `.br (.eq (.var "ov") (.lit 1)) 388`: deleted. Same end
-  states: no. not reached (by rule): pc 385 executes only 5 times in the
-  budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
-- 881. pc 385, `.br (.eq (.var "ov") (.lit 1)) 388`: condition negated.
-  Same end states: no. a gap: the test of the old count is gone or
-  negated, so `vnode_release` runs on a put that does not take the count
-  from one to zero, or does not run on one that does; the release is a
-  primitive the model does not execute, and no clause says that it runs
-  on exactly the put that takes the count to zero.
-- 882. pc 387, `.jmp 388`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 2 executions in the runs it
-  fell through, so deleting it changes nothing the runs reach.
-- 883. pc 387, `.jmp 388`: target 388 becomes 387. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 387, which only goes on
-  to pc 388.
-- 886. pc 389, `.jmp 390`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 5 executions in the runs it
-  fell through, so deleting it changes nothing the runs reach.
-- 887. pc 389, `.jmp 390`: target 390 becomes 389. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 389, which only goes on
-  to pc 390.
-- 888. pc 389, `.jmp 390`: target 390 becomes 391. Same end states: no.
-  behaviour-preserving (by rule): it skips pc 390, which only goes on to
-  pc 391.
-- 889. pc 390, `.jmp 391`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 34 executions in the runs it
-  fell through, so deleting it changes nothing the runs reach.
-- 890. pc 390, `.jmp 391`: target 391 becomes 390. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 390, which only goes on
-  to pc 391.
-- 897. pc 392, `.jmp 413`: target 413 becomes 414. Same end states: no.
-  behaviour-preserving: the compare-and-swap checks the stale value
-  against the word, and fails, or the retry takes the value it returns,
-  unless it is the current one.
-- 898. pc 393, `.jmp 394`: deleted. Same end states: yes. not reached
-  (by rule): pc 393 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 899. pc 393, `.jmp 394`: target 394 becomes 393. Same end states: yes.
-  not reached (by rule): pc 393 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 900. pc 393, `.jmp 394`: target 394 becomes 395. Same end states: yes.
-  not reached (by rule): pc 393 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 901. pc 394, `.br (.eq (.var "wk") (.sym "PATH_LAST" 3)) 411`:
-  deleted. Same end states: no. behaviour-preserving: every run of the
-  mutant is a run of the original, since with the branch gone a name is
-  taken as the last, the way a choice of PATH_LAST takes; no test before
-  it tells the two apart; no safety clause can fail of it.
-- 902. pc 394, `.br (.eq (.var "wk") (.sym "PATH_LAST" 3)) 411`:
-  condition negated. Same end states: no. behaviour-preserving: every
-  run of the mutant is a run of the original, since the branch is on the
-  free choice `wk` (PATH_LAST or a name here), and the mutant only
-  changes which value leads where; no safety clause can fail of it.
-- 903. pc 395, `.choose "nd" (.lit 2)`: deleted. Same end states: no.
-  behaviour-preserving (by rule): only chooses of the same bound write
-  `nd`, so it keeps 0 or an earlier choice, a value this choose could
-  make: the mutant's runs are runs of the original.
-- 904. pc 395/396, `.choose "nd" (.lit 2)` / `.br (.ne (.var "nd") (.lit
-  0)) 409`: swapped with pc 396. Same end states: no.
-  behaviour-preserving: every run of the mutant is a run of the
-  original, since the branch reads the previous choice of its local, a
-  value the choose could make, and takes one of its ways; on the way
-  that skips the choose the local keeps that value; no safety clause can
-  fail of it.
-- 906. pc 396/397, `.br (.ne (.var "nd") (.lit 0)) 409` / `.load "ov"
-  (Ref.at "vcnt" (.var "w"))`: swapped with pc 397. Same end states: no.
-  behaviour-preserving: the load moves above a branch that does not read
-  it, and the other way does not use it before it is loaded again.
-- 907. pc 396, `.br (.ne (.var "nd") (.lit 0)) 409`: condition negated.
-  Same end states: no. behaviour-preserving: every run of the mutant is
-  a run of the original, since the branch is on the free choice `nd`,
-  and the mutant only changes which value leads where; no safety clause
-  can fail of it.
-- 908. pc 397, `.load "ov" (Ref.at "vcnt" (.var "w"))`: deleted. Same
+- 937. pc 414, `.load "ov" (Ref.at "vcnt" (.var "w"))`: deleted. Same
   end states: no. behaviour-preserving: the compare-and-swap checks the
   stale value against the word, and fails, or the retry takes the value
   it returns, unless it is the current one.
-- 913. pc 400, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  yes. not reached (by rule): pc 400 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 914. pc 400/401, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
-  "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
-  with pc 401. Same end states: yes. not reached (by rule): four times
-  the budget, on other seeds, kills it (vcount; run 0, step 212925): the
-  budget's runs are too few.
-- 915. pc 401, `.cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub
-  (.var "ov") (.lit 1))`: deleted. Same end states: yes. not reached (by
-  rule): four times the budget, on other seeds, kills it (vcount; run 0,
-  step 212925): the budget's runs are too few.
-- 916. pc 401/402, `.cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov")
-  (.sub (.var "ov") (.lit 1))` / `.jmp 399`: swapped with pc 402. Same
-  end states: yes. not reached (by rule): four times the budget, on
-  other seeds, kills it (vcount; run 0, step 212925): the budget's runs
-  are too few.
-- 917. pc 402, `.jmp 399`: deleted. Same end states: yes. not reached
-  (by rule): four times the budget, on other seeds, kills it (vcount;
-  run 0, step 353693): the budget's runs are too few.
-- 918. pc 402, `.jmp 399`: target 399 becomes 398. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (vcount; run 0, step 212928): the budget's runs are too few.
-- 919. pc 402, `.jmp 399`: target 399 becomes 400. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (vcount; run 0, step 212928): the budget's runs are too few.
-- 920. pc 403, `.br (.eq (.var "ov") (.lit 1)) 406`: deleted. Same end
-  states: no. a gap: the test of the old count is gone or negated, so
-  `vnode_release` runs on a put that does not take the count from one to
-  zero, or does not run on one that does; the release is a primitive the
-  model does not execute, and no clause says that it runs on exactly the
-  put that takes the count to zero.
-- 921. pc 403, `.br (.eq (.var "ov") (.lit 1)) 406`: condition negated.
-  Same end states: no. a gap: the test of the old count is gone or
-  negated, so `vnode_release` runs on a put that does not take the count
-  from one to zero, or does not run on one that does; the release is a
-  primitive the model does not execute, and no clause says that it runs
-  on exactly the put that takes the count to zero.
-- 922. pc 405, `.jmp 406`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 5 executions in the runs it
-  fell through, so deleting it changes nothing the runs reach.
-- 923. pc 405, `.jmp 406`: target 406 becomes 405. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 405, which only goes on
-  to pc 406.
-- 929. pc 407, `.jmp 413`: target 413 becomes 414. Same end states: no.
-  behaviour-preserving: the compare-and-swap checks the stale value
-  against the word, and fails, or the retry takes the value it returns,
-  unless it is the current one.
-- 930. pc 408, `.jmp 410`: deleted. Same end states: yes. not reached
-  (by rule): pc 408 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 931. pc 408, `.jmp 410`: target 410 becomes 409. Same end states: yes.
-  not reached (by rule): pc 408 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 932. pc 408, `.jmp 410`: target 410 becomes 411. Same end states: yes.
-  not reached (by rule): pc 408 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 935. pc 409, `.jmp 413`: target 413 becomes 414. Same end states: no.
-  behaviour-preserving: the compare-and-swap checks the stale value
-  against the word, and fails, or the retry takes the value it returns,
-  unless it is the current one.
-- 936. pc 410, `.jmp 411`: deleted. Same end states: yes. not reached
-  (by rule): pc 410 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 937. pc 410, `.jmp 411`: target 411 becomes 410. Same end states: yes.
-  not reached (by rule): pc 410 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 938. pc 410, `.jmp 411`: target 411 becomes 412. Same end states: yes.
-  not reached (by rule): pc 410 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 940. pc 412, `.jmp 276`: deleted. Same end states: no.
-  behaviour-preserving: every run of the mutant is a run of the
-  original, since the walk ends at the component it reached, holding it,
-  as the next pass with `wk` = PATH_END would; no safety clause can fail
-  of it.
-- 941. pc 412, `.jmp 276`: target 276 becomes 275. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 275, which only goes on
-  to pc 276.
-- 942. pc 412, `.jmp 276`: target 276 becomes 277. Same end states: no.
-  behaviour-preserving (by rule): it skips pc 276, which only goes on to
-  pc 277.
-- 943. pc 413, `.load "ov" (Ref.at "vcnt" (.var "root"))`: deleted. Same
-  end states: no. behaviour-preserving: the compare-and-swap checks the
-  stale value against the word, and fails, or the retry takes the value
-  it returns, unless it is the current one.
-- 947. pc 416, `.assign "ov" (.var "sn")`: deleted. Same end states: no.
-  not reached (by rule): pc 416 executes only 6 times in the budget's
+- 942. pc 417, `.assign "ov" (.var "sn")`: deleted. Same end states: no.
+  not reached (by rule): pc 417 executes only 1 times in the budget's
   runs, and four times the budget does not kill it either; whether more
   of it would is not settled.
-- 954. pc 419, `.br (.eq (.var "ov") (.lit 1)) 422`: deleted. Same end
+- 946. pc 419, `.jmp 416`: deleted. Same end states: no. not reached (by
+  rule): pc 419 executes only 1 times in the budget's runs, and four
+  times the budget does not kill it either; whether more of it would is
+  not settled.
+- 949. pc 420, `.br (.eq (.var "ov") (.lit 1)) 423`: deleted. Same end
   states: no. a gap: the test of the old count is gone or negated, so
   `vnode_release` runs on a put that does not take the count from one to
   zero, or does not run on one that does; the release is a primitive the
   model does not execute, and no clause says that it runs on exactly the
   put that takes the count to zero.
-- 955. pc 419, `.br (.eq (.var "ov") (.lit 1)) 422`: condition negated.
+- 950. pc 420, `.br (.eq (.var "ov") (.lit 1)) 423`: condition negated.
   Same end states: no. a gap: the test of the old count is gone or
   negated, so `vnode_release` runs on a put that does not take the count
   from one to zero, or does not run on one that does; the release is a
   primitive the model does not execute, and no clause says that it runs
   on exactly the put that takes the count to zero.
-- 956. pc 421, `.jmp 422`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 167 executions in the runs it
+- 951. pc 422, `.jmp 423`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 9 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 957. pc 421, `.jmp 422`: target 422 becomes 421. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 421, which only goes on
-  to pc 422.
-- 969. pc 427, `.load "ov" (Ref.at "vcnt" (.var "v"))`: deleted. Same
+- 952. pc 422, `.jmp 423`: target 423 becomes 422. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 422, which only goes on
+  to pc 423.
+- 955. pc 424, `.jmp 425`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 49 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 956. pc 424, `.jmp 425`: target 425 becomes 424. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 424, which only goes on
+  to pc 425.
+- 957. pc 424, `.jmp 425`: target 425 becomes 426. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 425, which only goes on to
+  pc 426.
+- 958. pc 425, `.jmp 426`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 148 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 959. pc 425, `.jmp 426`: target 426 becomes 425. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 425, which only goes on
+  to pc 426.
+- 963. pc 427, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
   end states: no. behaviour-preserving: the compare-and-swap checks the
   stale value against the word, and fails, or the retry takes the value
   it returns, unless it is the current one.
-- 974. pc 430, `.assign "ov" (.var "sn")`: deleted. Same end states: no.
-  not reached (by rule): pc 430 executes only 2 times in the budget's
-  runs, and four times the budget does not kill it either; whether more
-  of it would is not settled.
-- 978. pc 432, `.jmp 429`: deleted. Same end states: no. not reached (by
-  rule): four times the budget, on other seeds, kills it (vcount; run 0,
-  step 217558): the budget's runs are too few.
-- 981. pc 433, `.br (.eq (.var "ov") (.lit 1)) 436`: deleted. Same end
+- 968. pc 430, `.assign "ov" (.var "sn")`: deleted. Same end states: no.
+  a gap, of progress: with `ov` := `sn` gone the retry compares the same
+  stale `ov` again, so a put whose first compare-and-swap failed spins
+  for good unless the count comes back to `ov`; every clause holds of a
+  CPU that spins, and no check says that an operation ends.
+- 975. pc 433, `.br (.eq (.var "ov") (.lit 1)) 436`: deleted. Same end
   states: no. a gap: the test of the old count is gone or negated, so
   `vnode_release` runs on a put that does not take the count from one to
   zero, or does not run on one that does; the release is a primitive the
   model does not execute, and no clause says that it runs on exactly the
   put that takes the count to zero.
-- 982. pc 433, `.br (.eq (.var "ov") (.lit 1)) 436`: condition negated.
+- 976. pc 433, `.br (.eq (.var "ov") (.lit 1)) 436`: condition negated.
   Same end states: no. a gap: the test of the old count is gone or
   negated, so `vnode_release` runs on a put that does not take the count
   from one to zero, or does not run on one that does; the release is a
   primitive the model does not execute, and no clause says that it runs
   on exactly the put that takes the count to zero.
-- 983. pc 435, `.jmp 436`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 119 executions in the runs it
+- 977. pc 435, `.jmp 436`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 43 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 984. pc 435, `.jmp 436`: target 436 becomes 435. Same end states: no.
+- 978. pc 435, `.jmp 436`: target 436 becomes 435. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 435, which only goes on
   to pc 436.
-- 985. pc 435, `.jmp 436`: target 436 becomes 437. Same end states: no.
-  behaviour-preserving (by rule): it skips pc 436, which only goes on to
-  pc 437.
-- 986. pc 436, `.jmp 437`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 228 executions in the runs it
+- 982. pc 436, `.jmp 492`: target 492 becomes 493. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 492, which only goes on to
+  pc 493.
+- 983. pc 437, `.jmp 438`: deleted. Same end states: yes. not reached
+  (by rule): pc 437 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 984. pc 437, `.jmp 438`: target 438 becomes 437. Same end states: yes.
+  not reached (by rule): pc 437 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
+- 985. pc 437, `.jmp 438`: target 438 becomes 439. Same end states: yes.
+  not reached (by rule): pc 437 never executes in the budget's runs, so
+  the mutant runs as the original does; a run that reaches it would test
+  it.
+- 987. pc 439, `.br (.ne (.var "fol") (.lit 0)) 481`: deleted. Same end
+  states: no. behaviour-preserving: every run of the mutant is a run of
+  the original, since with the branch gone the walk follows what it
+  found as a link, the way a choice of 1 takes; no safety clause can
+  fail of it.
+- 988. pc 439/440, `.br (.ne (.var "fol") (.lit 0)) 481` / `.assign "nl"
+  (.add (.var "nl") (.lit 1))`: swapped with pc 440. Same end states:
+  no. a gap: with the increment above the branch `nl` counts every
+  component found, not only the links followed, so a walk answers ELOOP
+  after fewer than SYMLINK_MAX links of its own; no clause says that
+  ELOOP is answered only where the one walk followed more than
+  SYMLINK_MAX links (no clause reads `nl`).
+- 993. pc 441/442, `.br (.lt (.sym "SYMLINK_MAX" 40) (.var "nl")) 463` /
+  `.load "ov" (Ref.at "vcnt" (.var "w"))`: swapped with pc 442. Same end
+  states: no. behaviour-preserving: the load moves above a branch that
+  does not read it, and the other way does not use it before it is
+  loaded again.
+- 995. pc 442, `.load "ov" (Ref.at "vcnt" (.var "w"))`: deleted. Same
+  end states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
+- 997. pc 443, `.cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub
+  (.var "ov") (.lit 1))`: deleted. Same end states: no. not reached (by
+  rule): four times the budget, on other seeds, kills it (vcount; run 0,
+  step 319936): the budget's runs are too few.
+- 1000. pc 445, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  yes. not reached (by rule): pc 445 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1001. pc 445/446, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
+  "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
+  with pc 446. Same end states: yes. not reached (by rule): pc 445/446
+  never executes in the budget's runs, so the mutant runs as the
+  original does; a run that reaches it would test it.
+- 1002. pc 446, `.cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub
+  (.var "ov") (.lit 1))`: deleted. Same end states: yes. not reached (by
+  rule): pc 446 never executes in the budget's runs, so the mutant runs
+  as the original does; a run that reaches it would test it.
+- 1003. pc 446/447, `.cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov")
+  (.sub (.var "ov") (.lit 1))` / `.jmp 444`: swapped with pc 447. Same
+  end states: yes. not reached (by rule): pc 446/447 never executes in
+  the budget's runs, so the mutant runs as the original does; a run that
+  reaches it would test it.
+- 1004. pc 447, `.jmp 444`: deleted. Same end states: yes. not reached
+  (by rule): pc 447 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 1005. pc 447, `.jmp 444`: target 444 becomes 443. Same end states:
+  yes. not reached (by rule): pc 447 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1006. pc 447, `.jmp 444`: target 444 becomes 445. Same end states:
+  yes. not reached (by rule): pc 447 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1007. pc 448, `.br (.eq (.var "ov") (.lit 1)) 451`: deleted. Same end
+  states: no. a gap: the test of the old count is gone or negated, so
+  `vnode_release` runs on a put that does not take the count from one to
+  zero, or does not run on one that does; the release is a primitive the
+  model does not execute, and no clause says that it runs on exactly the
+  put that takes the count to zero.
+- 1008. pc 448, `.br (.eq (.var "ov") (.lit 1)) 451`: condition negated.
+  Same end states: no. a gap: the test of the old count is gone or
+  negated, so `vnode_release` runs on a put that does not take the count
+  from one to zero, or does not run on one that does; the release is a
+  primitive the model does not execute, and no clause says that it runs
+  on exactly the put that takes the count to zero.
+- 1009. pc 450, `.jmp 451`: deleted. Same end states: yes. not reached
+  (by rule): pc 450 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 1010. pc 450, `.jmp 451`: target 451 becomes 450. Same end states:
+  yes. not reached (by rule): pc 450 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1011. pc 450, `.jmp 451`: target 451 becomes 452. Same end states:
+  yes. not reached (by rule): pc 450 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1012. pc 451, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
+  end states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
+- 1013. pc 452, `.cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov")
+  (.sub (.var "ov") (.lit 1))`: deleted. Same end states: no. not
+  reached (by rule): four times the budget, on other seeds, kills it
+  (vcount; run 0, step 94191): the budget's runs are too few.
+- 1016. pc 454, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  no. not reached (by rule): pc 454 executes only 1 times in the
+  budget's runs, and four times the budget does not kill it either;
+  whether more of it would is not settled.
+- 1020. pc 456, `.jmp 453`: deleted. Same end states: no. not reached
+  (by rule): pc 456 executes only 1 times in the budget's runs, and four
+  times the budget does not kill it either; whether more of it would is
+  not settled.
+- 1023. pc 457, `.br (.eq (.var "ov") (.lit 1)) 460`: deleted. Same end
+  states: no. a gap: the test of the old count is gone or negated, so
+  `vnode_release` runs on a put that does not take the count from one to
+  zero, or does not run on one that does; the release is a primitive the
+  model does not execute, and no clause says that it runs on exactly the
+  put that takes the count to zero.
+- 1024. pc 457, `.br (.eq (.var "ov") (.lit 1)) 460`: condition negated.
+  Same end states: no. a gap: the test of the old count is gone or
+  negated, so `vnode_release` runs on a put that does not take the count
+  from one to zero, or does not run on one that does; the release is a
+  primitive the model does not execute, and no clause says that it runs
+  on exactly the put that takes the count to zero.
+- 1025. pc 459, `.jmp 460`: deleted. Same end states: yes. not reached
+  (by rule): pc 459 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 1026. pc 459, `.jmp 460`: target 460 becomes 459. Same end states:
+  yes. not reached (by rule): pc 459 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1027. pc 459, `.jmp 460`: target 460 becomes 461. Same end states:
+  yes. not reached (by rule): pc 459 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1032. pc 461, `.jmp 492`: target 492 becomes 493. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 492, which only goes on to
+  pc 493.
+- 1033. pc 462, `.jmp 463`: deleted. Same end states: yes. not reached
+  (by rule): pc 462 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 1034. pc 462, `.jmp 463`: target 463 becomes 462. Same end states:
+  yes. not reached (by rule): pc 462 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1035. pc 462, `.jmp 463`: target 463 becomes 464. Same end states:
+  yes. not reached (by rule): pc 462 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1038. pc 464, `.jmp 463`: deleted. Same end states: yes. not reached
+  (by rule): pc 464 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 1039. pc 464, `.jmp 463`: target 463 becomes 462. Same end states:
+  yes. not reached (by rule): pc 464 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1040. pc 464, `.jmp 463`: target 463 becomes 464. Same end states:
+  yes. not reached (by rule): pc 464 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1043. pc 466/467, `.choose "wk" (.lit 2)` / `.br (.ne (.var "wk")
+  (.lit 0)) 480`: swapped with pc 467. Same end states: no.
+  behaviour-preserving: every run of the mutant is a run of the
+  original, since the branch reads an earlier `wk` and tests it only
+  against 0, so it takes the way a choice of 0 or of 1 takes; where it
+  skips the choose `wk` is chosen again (pc 279) before it is read; no
+  safety clause can fail of it.
+- 1044. pc 467, `.br (.ne (.var "wk") (.lit 0)) 480`: deleted. Same end
+  states: no. behaviour-preserving: every run of the mutant is a run of
+  the original, since with the branch gone a link's text is always read
+  from the root, the way a choice of 1 takes; no safety clause can fail
+  of it.
+- 1045. pc 467/468, `.br (.ne (.var "wk") (.lit 0)) 480` / `.load "ov"
+  (Ref.at "vcnt" (.var "cur"))`: swapped with pc 468. Same end states:
+  no. behaviour-preserving: the load moves above a branch that does not
+  read it, and the other way does not use it before it is loaded again.
+- 1046. pc 467, `.br (.ne (.var "wk") (.lit 0)) 480`: condition negated.
+  Same end states: no. behaviour-preserving: every run of the mutant is
+  a run of the original, since the branch is on the free choice `wk` (0
+  or 1), and the mutant only changes which value leads where; no safety
+  clause can fail of it.
+- 1047. pc 468, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
+  end states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
+- 1052. pc 471, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  no. a gap, of progress: with `ov` := `sn` gone the retry compares the
+  same stale `ov` again, so a put whose first compare-and-swap failed
+  spins for good unless the count comes back to `ov`; every clause holds
+  of a CPU that spins, and no check says that an operation ends.
+- 1056. pc 473, `.jmp 470`: deleted. Same end states: no. not reached
+  (by rule): four times the budget, on other seeds, kills it (vcount;
+  run 0, step 28569): the budget's runs are too few.
+- 1059. pc 474, `.br (.eq (.var "ov") (.lit 1)) 477`: deleted. Same end
+  states: no. a gap: the test of the old count is gone or negated, so
+  `vnode_release` runs on a put that does not take the count from one to
+  zero, or does not run on one that does; the release is a primitive the
+  model does not execute, and no clause says that it runs on exactly the
+  put that takes the count to zero.
+- 1060. pc 474, `.br (.eq (.var "ov") (.lit 1)) 477`: condition negated.
+  Same end states: no. a gap: the test of the old count is gone or
+  negated, so `vnode_release` runs on a put that does not take the count
+  from one to zero, or does not run on one that does; the release is a
+  primitive the model does not execute, and no clause says that it runs
+  on exactly the put that takes the count to zero.
+- 1061. pc 476, `.jmp 477`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 5 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 987. pc 436, `.jmp 437`: target 437 becomes 436. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 436, which only goes on
-  to pc 437.
-- 993. pc 439, `.jmp 440`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 162 executions in the runs it
+- 1062. pc 476, `.jmp 477`: target 477 becomes 476. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 476, which only goes on
+  to pc 477.
+- 1067. pc 479, `.jmp 480`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 512 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 994. pc 439, `.jmp 440`: target 440 becomes 439. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 439, which only goes on
-  to pc 440.
-- 995. pc 439, `.jmp 440`: target 440 becomes 441. Same end states: no.
+- 1073. pc 481, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
+  end states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
+- 1077. pc 484, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  no. not reached (by rule): pc 484 executes only 6 times in the
+  budget's runs, and four times the budget does not kill it either;
+  whether more of it would is not settled.
+- 1084. pc 487, `.br (.eq (.var "ov") (.lit 1)) 490`: deleted. Same end
+  states: no. a gap: the test of the old count is gone or negated, so
+  `vnode_release` runs on a put that does not take the count from one to
+  zero, or does not run on one that does; the release is a primitive the
+  model does not execute, and no clause says that it runs on exactly the
+  put that takes the count to zero.
+- 1085. pc 487, `.br (.eq (.var "ov") (.lit 1)) 490`: condition negated.
+  Same end states: no. a gap: the test of the old count is gone or
+  negated, so `vnode_release` runs on a put that does not take the count
+  from one to zero, or does not run on one that does; the release is a
+  primitive the model does not execute, and no clause says that it runs
+  on exactly the put that takes the count to zero.
+- 1086. pc 489, `.jmp 490`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 9 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 1087. pc 489, `.jmp 490`: target 490 becomes 489. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 489, which only goes on
+  to pc 490.
+- 1091. pc 491, `.jmp 278`: target 278 becomes 277. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 277, which only goes on
+  to pc 278.
+- 1092. pc 491, `.jmp 278`: target 278 becomes 279. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 278, which only goes on to
+  pc 279.
+- 1093. pc 492, `.br .tt 513`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 2659 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 1095. pc 493, `.choose "lnk" (.lit 4)`: deleted. Same end states: no.
+  behaviour-preserving (by rule): only chooses of the same bound write
+  `lnk`, so it keeps 0 or an earlier choice, a value this choose could
+  make: the mutant's runs are runs of the original.
+- 1096. pc 493/494, `.choose "lnk" (.lit 4)` / `.choose "sq" (.add (.var
+  "stk") (.lit 1))`: swapped with pc 494. Same end states: no.
+  behaviour-preserving (by rule): the two commute: no control, at most
+  one touches shared memory, neither writes a local the other reads;
+  only the pc at which a local changes moves.
+- 1097. pc 494, `.choose "sq" (.add (.var "stk") (.lit 1))`: deleted.
+  Same end states: no. behaviour-preserving (by rule): only chooses of
+  the same bound write `sq`, so it keeps 0 or an earlier choice, a value
+  this choose could make: the mutant's runs are runs of the original.
+- 1100. pc 496, `.choose "lnk" (.lit 4)`: deleted. Same end states: no.
+  behaviour-preserving (by rule): only chooses of the same bound write
+  `lnk`, so it keeps 0 or an earlier choice, a value this choose could
+  make: the mutant's runs are runs of the original.
+- 1101. pc 496/497, `.choose "lnk" (.lit 4)` / `.choose "sq" (.add (.var
+  "stk") (.lit 1))`: swapped with pc 497. Same end states: no.
+  behaviour-preserving (by rule): the two commute: no control, at most
+  one touches shared memory, neither writes a local the other reads;
+  only the pc at which a local changes moves.
+- 1102. pc 497, `.choose "sq" (.add (.var "stk") (.lit 1))`: deleted.
+  Same end states: no. behaviour-preserving (by rule): only chooses of
+  the same bound write `sq`, so it keeps 0 or an earlier choice, a value
+  this choose could make: the mutant's runs are runs of the original.
+- 1103. pc 497/498, `.choose "sq" (.add (.var "stk") (.lit 1))` / `.jmp
+  495`: swapped with pc 498. Same end states: no. a gap, of progress:
+  the jump back now comes before the choose of `sq`, so where the first
+  `sq` fits no link the retry chooses `lnk` again for good, and the CPU
+  never leaves the operation; every clause holds of a CPU that loops,
+  and no check says that a lookup or vfs_path_of ends.
+- 1105. pc 498, `.jmp 495`: target 495 becomes 494. Same end states: no.
+  behaviour-preserving: every run of the mutant is a run of the
+  original, since the jump back lands on the choose of `sq` at pc 494,
+  so `sq` is chosen twice and the test reads the second, a value the
+  choose at pc 497 could make; no safety clause can fail of it.
+- 1106. pc 498, `.jmp 495`: target 495 becomes 496. Same end states: no.
+  a gap, of progress: the jump back lands past the test at pc 495, so
+  once a choice of link is refused the CPU chooses `lnk` and `sq` again
+  for good, and the CPU never leaves the operation; every clause holds
+  of a CPU that loops, and no check says that a lookup or vfs_path_of
+  ends.
+- 1114. pc 501, `.jmp 513`: target 513 becomes 514. Same end states: no.
+  behaviour-preserving: the compare-and-swap checks the stale value
+  against the word, and fails, or the retry takes the value it returns,
+  unless it is the current one.
+- 1115. pc 502, `.jmp 503`: deleted. Same end states: yes. not reached
+  (by rule): pc 502 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 1116. pc 502, `.jmp 503`: target 503 becomes 502. Same end states:
+  yes. not reached (by rule): pc 502 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1117. pc 502, `.jmp 503`: target 503 becomes 504. Same end states:
+  yes. not reached (by rule): pc 502 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1118. pc 503, `.load "ov" (Ref.at "vcnt" (.var "lnk"))`: deleted. Same
+  end states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
+- 1122. pc 506, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  no. a gap, of progress: with `ov` := `sn` gone the retry compares the
+  same stale `ov` again, so a put whose first compare-and-swap failed
+  spins for good unless the count comes back to `ov`; every clause holds
+  of a CPU that spins, and no check says that an operation ends.
+- 1129. pc 509, `.br (.eq (.var "ov") (.lit 1)) 512`: deleted. Same end
+  states: no. a gap: the test of the old count is gone or negated, so
+  `vnode_release` runs on a put that does not take the count from one to
+  zero, or does not run on one that does; the release is a primitive the
+  model does not execute, and no clause says that it runs on exactly the
+  put that takes the count to zero.
+- 1130. pc 509, `.br (.eq (.var "ov") (.lit 1)) 512`: condition negated.
+  Same end states: no. a gap: the test of the old count is gone or
+  negated, so `vnode_release` runs on a put that does not take the count
+  from one to zero, or does not run on one that does; the release is a
+  primitive the model does not execute, and no clause says that it runs
+  on exactly the put that takes the count to zero.
+- 1131. pc 511, `.jmp 512`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 36 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 1132. pc 511, `.jmp 512`: target 512 becomes 511. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 511, which only goes on
+  to pc 512.
+- 1136. pc 512, `.jmp 492`: target 492 becomes 493. Same end states: no.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (no event of kind; run 3, step 480000): the budget's runs are too few.
+- 1137. pc 513, `.load "ov" (Ref.at "vcnt" (.var "root"))`: deleted.
+  Same end states: no. behaviour-preserving: the compare-and-swap checks
+  the stale value against the word, and fails, or the retry takes the
+  value it returns, unless it is the current one.
+- 1141. pc 516, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  no. a gap, of progress: with `ov` := `sn` gone the retry compares the
+  same stale `ov` again, so a put whose first compare-and-swap failed
+  spins for good unless the count comes back to `ov`; every clause holds
+  of a CPU that spins, and no check says that an operation ends.
+- 1148. pc 519, `.br (.eq (.var "ov") (.lit 1)) 522`: deleted. Same end
+  states: no. a gap: the test of the old count is gone or negated, so
+  `vnode_release` runs on a put that does not take the count from one to
+  zero, or does not run on one that does; the release is a primitive the
+  model does not execute, and no clause says that it runs on exactly the
+  put that takes the count to zero.
+- 1149. pc 519, `.br (.eq (.var "ov") (.lit 1)) 522`: condition negated.
+  Same end states: no. a gap: the test of the old count is gone or
+  negated, so `vnode_release` runs on a put that does not take the count
+  from one to zero, or does not run on one that does; the release is a
+  primitive the model does not execute, and no clause says that it runs
+  on exactly the put that takes the count to zero.
+- 1150. pc 521, `.jmp 522`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 719 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 1163. pc 527, `.load "ov" (Ref.at "vcnt" (.var "v"))`: deleted. Same
+  end states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
+- 1168. pc 530, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  no. not reached (by rule): pc 530 executes only 9 times in the
+  budget's runs, and four times the budget does not kill it either;
+  whether more of it would is not settled.
+- 1172. pc 532, `.jmp 529`: deleted. Same end states: no. not reached
+  (by rule): pc 532 executes only 9 times in the budget's runs, and four
+  times the budget does not kill it either; whether more of it would is
+  not settled.
+- 1175. pc 533, `.br (.eq (.var "ov") (.lit 1)) 536`: deleted. Same end
+  states: no. a gap: the test of the old count is gone or negated, so
+  `vnode_release` runs on a put that does not take the count from one to
+  zero, or does not run on one that does; the release is a primitive the
+  model does not execute, and no clause says that it runs on exactly the
+  put that takes the count to zero.
+- 1176. pc 533, `.br (.eq (.var "ov") (.lit 1)) 536`: condition negated.
+  Same end states: no. a gap: the test of the old count is gone or
+  negated, so `vnode_release` runs on a put that does not take the count
+  from one to zero, or does not run on one that does; the release is a
+  primitive the model does not execute, and no clause says that it runs
+  on exactly the put that takes the count to zero.
+- 1177. pc 535, `.jmp 536`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 421 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 1178. pc 535, `.jmp 536`: target 536 becomes 535. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 535, which only goes on
+  to pc 536.
+- 1179. pc 535, `.jmp 536`: target 536 becomes 537. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 536, which only goes on to
+  pc 537.
+- 1180. pc 536, `.jmp 537`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 719 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 1187. pc 539, `.jmp 540`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 305 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 1189. pc 539, `.jmp 540`: target 540 becomes 541. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
-- 996. pc 440, `.jmp 597`: deleted. Same end states: no.
+- 1190. pc 540, `.jmp 697`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the CPU goes on down the operation chain, whose tests
   all fail for its `op`, into the last operation (14, vfs_path_of of the
   hand's vnode), as the next pass with `op` = 14 would; no safety clause
   can fail of it.
-- 1002. pc 443, `.choose "root" (.lit 4)`: deleted. Same end states: no.
+- 1196. pc 543, `.choose "root" (.lit 4)`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the local keeps a value in the range its choose draws
   from; no safety clause can fail of it.
-- 1003. pc 443/444, `.choose "root" (.lit 4)` / `.br (.ne (.var "root")
-  (.lit 0)) 447`: swapped with pc 444. Same end states: no.
+- 1197. pc 543/544, `.choose "root" (.lit 4)` / `.br (.ne (.var "root")
+  (.lit 0)) 547`: swapped with pc 544. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the branch reads the previous choice of its local, a
   value the choose could make, and takes one of its ways; on the way
   that skips the choose the local keeps that value; no safety clause can
   fail of it.
-- 1004. pc 444, `.br (.ne (.var "root") (.lit 0)) 447`: deleted. Same
+- 1198. pc 544, `.br (.ne (.var "root") (.lit 0)) 547`: deleted. Same
   end states: no. behaviour-preserving: with `root` = 0 the increment is
   of the count of NULL, which no clause reads, and the operation answers
   EPERM as before.
-- 1009. pc 446, `.jmp 447`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 127 executions in the runs it
+- 1203. pc 546, `.jmp 547`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 418 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 1011. pc 446, `.jmp 447`: target 447 becomes 448. Same end states: no.
+- 1205. pc 546, `.jmp 547`: target 547 becomes 548. Same end states: no.
   behaviour-preserving: the jump skips a test whose answer there is
   fixed, and goes where it would go.
-- 1018. pc 450, `.assign "r" (.lit 0)`: deleted. Same end states: yes. a
+- 1212. pc 550, `.assign "r" (.lit 0)`: deleted. Same end states: yes. a
   gap, small: `r` is vfs_path_of's answer, and with its first store gone
   it keeps an earlier value where the vnode asked about is the root; no
   clause states what vfs_path_of answers (EPERM with no context, zero
   where its loop reached the root, the step's or the name's error
   otherwise): vnode_inv.lean's `path_result` is of what the CPU holds,
   and the test reads no answer.
-- 1019. pc 451, `.br (.ne (.var "cur") (.var "root")) 576`: deleted.
+- 1213. pc 551, `.br (.ne (.var "cur") (.var "root")) 676`: deleted.
   Same end states: no. a gap: with the loop's test gone vfs_path_of
   steps up from the root too, past the caller's root, and leaves the
   loop only by a refused name or step; every reference is still put, and
   no clause says that the loop stops at `root` (that `cur` is never
   above the root, which the model does not have: its tree is not
   modelled).
-- 1020. pc 451, `.br (.ne (.var "cur") (.var "root")) 576`: condition
+- 1214. pc 551, `.br (.ne (.var "cur") (.var "root")) 676`: condition
   negated. Same end states: no. a gap: with the loop's test negated
   vfs_path_of answers 0 at once where the vnode is not the root, and
   steps up from it where it is; every reference is still put, and no
   clause says what the path answers or that the loop stops at `root`.
-- 1025. pc 454, `.choose "sk" (.lit 4)`: deleted. Same end states: no.
+- 1219. pc 554, `.choose "sk" (.lit 4)`: deleted. Same end states: no.
   behaviour-preserving (by rule): only chooses of the same bound write
   `sk`, so it keeps 0 or an earlier choice, a value this choose could
   make: the mutant's runs are runs of the original.
-- 1026. pc 454/455, `.choose "sk" (.lit 4)` / `.br (.eq (.var "sk")
-  (.sym "STEP_NOTDIR" 0)) 468`: swapped with pc 455. Same end states:
+- 1220. pc 554/555, `.choose "sk" (.lit 4)` / `.br (.eq (.var "sk")
+  (.sym "STEP_NOTDIR" 0)) 568`: swapped with pc 555. Same end states:
   no. behaviour-preserving: every run of the mutant is a run of the
   original, since the branch reads the previous choice of its local, a
   value the choose could make, and takes one of its ways; on the way
   that skips the choose the local keeps that value; no safety clause can
   fail of it.
-- 1028. pc 455/456, `.br (.eq (.var "sk") (.sym "STEP_NOTDIR" 0)) 468` /
-  `.load "ov" (Ref.at "vcnt" (.var "dir"))`: swapped with pc 456. Same
+- 1222. pc 555/556, `.br (.eq (.var "sk") (.sym "STEP_NOTDIR" 0)) 568` /
+  `.load "ov" (Ref.at "vcnt" (.var "dir"))`: swapped with pc 556. Same
   end states: no. behaviour-preserving: the load moves above a branch
   that does not read it, and the other way does not use it before it is
   loaded again.
-- 1030. pc 456, `.load "ov" (Ref.at "vcnt" (.var "dir"))`: deleted. Same
+- 1224. pc 556, `.load "ov" (Ref.at "vcnt" (.var "dir"))`: deleted. Same
   end states: no. behaviour-preserving: the compare-and-swap checks the
   stale value against the word, and fails, or the retry takes the value
   it returns, unless it is the current one.
-- 1035. pc 459, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  no. not reached (by rule): pc 459 executes only 1 times in the
-  budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
-- 1039. pc 461, `.jmp 458`: deleted. Same end states: no. not reached
-  (by rule): four times the budget, on other seeds, kills it (vcount;
-  run 0, step 148462): the budget's runs are too few.
-- 1042. pc 462, `.br (.eq (.var "ov") (.lit 1)) 465`: deleted. Same end
+- 1229. pc 559, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  yes. not reached (by rule): pc 559 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1230. pc 559/560, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
+  "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
+  with pc 560. Same end states: yes. not reached (by rule): four times
+  the budget, on other seeds, kills it (vcount; run 0, step 203811): the
+  budget's runs are too few.
+- 1231. pc 560, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov")
+  (.sub (.var "ov") (.lit 1))`: deleted. Same end states: yes. not
+  reached (by rule): four times the budget, on other seeds, kills it
+  (vcount; run 0, step 203811): the budget's runs are too few.
+- 1232. pc 560/561, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov")
+  (.sub (.var "ov") (.lit 1))` / `.jmp 558`: swapped with pc 561. Same
+  end states: yes. not reached (by rule): four times the budget, on
+  other seeds, kills it (vcount; run 0, step 203811): the budget's runs
+  are too few.
+- 1233. pc 561, `.jmp 558`: deleted. Same end states: yes. not reached
+  (by rule): pc 561 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 1234. pc 561, `.jmp 558`: target 558 becomes 557. Same end states:
+  yes. not reached (by rule): four times the budget, on other seeds,
+  kills it (vcount; run 0, step 203814): the budget's runs are too few.
+- 1235. pc 561, `.jmp 558`: target 558 becomes 559. Same end states:
+  yes. not reached (by rule): four times the budget, on other seeds,
+  kills it (vcount; run 0, step 203814): the budget's runs are too few.
+- 1236. pc 562, `.br (.eq (.var "ov") (.lit 1)) 565`: deleted. Same end
   states: no. a gap: the test of the old count is gone or negated, so
   `vnode_release` runs on a put that does not take the count from one to
   zero, or does not run on one that does; the release is a primitive the
   model does not execute, and no clause says that it runs on exactly the
   put that takes the count to zero.
-- 1043. pc 462, `.br (.eq (.var "ov") (.lit 1)) 465`: condition negated.
+- 1237. pc 562, `.br (.eq (.var "ov") (.lit 1)) 565`: condition negated.
   Same end states: no. a gap: the test of the old count is gone or
   negated, so `vnode_release` runs on a put that does not take the count
   from one to zero, or does not run on one that does; the release is a
   primitive the model does not execute, and no clause says that it runs
   on exactly the put that takes the count to zero.
-- 1044. pc 464, `.jmp 465`: deleted. Same end states: yes. not reached
-  (by rule): pc 464 never executes in the budget's runs, so the mutant
+- 1238. pc 564, `.jmp 565`: deleted. Same end states: yes. not reached
+  (by rule): pc 564 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 1045. pc 464, `.jmp 465`: target 465 becomes 464. Same end states:
-  yes. not reached (by rule): pc 464 never executes in the budget's
+- 1239. pc 564, `.jmp 565`: target 565 becomes 564. Same end states:
+  yes. not reached (by rule): pc 564 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1046. pc 464, `.jmp 465`: target 465 becomes 466. Same end states:
-  yes. not reached (by rule): pc 464 never executes in the budget's
+- 1240. pc 564, `.jmp 565`: target 565 becomes 566. Same end states:
+  yes. not reached (by rule): pc 564 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1051. pc 466, `.jmp 535`: target 535 becomes 536. Same end states: no.
+- 1245. pc 566, `.jmp 635`: target 635 becomes 636. Same end states: no.
   behaviour-preserving: the jump skips a test whose answer there is
   fixed, and goes where it would go.
-- 1052. pc 467, `.jmp 468`: deleted. Same end states: yes. not reached
-  (by rule): pc 467 never executes in the budget's runs, so the mutant
+- 1246. pc 567, `.jmp 568`: deleted. Same end states: yes. not reached
+  (by rule): pc 567 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 1053. pc 467, `.jmp 468`: target 468 becomes 467. Same end states:
-  yes. not reached (by rule): pc 467 never executes in the budget's
+- 1247. pc 567, `.jmp 568`: target 568 becomes 567. Same end states:
+  yes. not reached (by rule): pc 567 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1054. pc 467, `.jmp 468`: target 468 becomes 469. Same end states:
-  yes. not reached (by rule): pc 467 never executes in the budget's
+- 1248. pc 567, `.jmp 568`: target 568 becomes 569. Same end states:
+  yes. not reached (by rule): pc 567 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1059. pc 470, `.assign "r" (.lit 0)`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 14 executions in the runs the
+- 1253. pc 570, `.assign "r" (.lit 0)`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 76 executions in the runs the
   instruction changed no word and no local, so deleting it changes
   nothing the runs reach.
-- 1060. pc 470/471, `.assign "r" (.lit 0)` / `.jmp 535`: swapped with pc
-  471. Same end states: no. behaviour-preserving: `r` is 0 already at
-  the loop's head (pc 450 stores it, and the only way back is a choice
-  of 0 at pc 538).
-- 1062. pc 471/472, `.jmp 535` / `.jmp 473`: swapped with pc 472. Same
-  end states: no. not reached (by rule): pc 471/472 executes only 14/0
+- 1254. pc 570/571, `.assign "r" (.lit 0)` / `.jmp 635`: swapped with pc
+  571. Same end states: no. behaviour-preserving: `r` is 0 already at
+  the loop's head (pc 550 stores it, and the only way back is a choice
+  of 0 at pc 638).
+- 1256. pc 571/572, `.jmp 635` / `.jmp 573`: swapped with pc 572. Same
+  end states: no. not reached (by rule): pc 571/572 executes only 75/0
   times in the budget's runs, and four times the budget does not kill it
   either; whether more of it would is not settled.
-- 1063. pc 471, `.jmp 535`: target 535 becomes 534. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 534, which only goes on
-  to pc 535.
-- 1065. pc 472, `.jmp 473`: deleted. Same end states: yes. not reached
-  (by rule): pc 472 never executes in the budget's runs, so the mutant
+- 1257. pc 571, `.jmp 635`: target 635 becomes 634. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 634, which only goes on
+  to pc 635.
+- 1259. pc 572, `.jmp 573`: deleted. Same end states: yes. not reached
+  (by rule): pc 572 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 1066. pc 472, `.jmp 473`: target 473 becomes 472. Same end states:
-  yes. not reached (by rule): pc 472 never executes in the budget's
+- 1260. pc 572, `.jmp 573`: target 573 becomes 572. Same end states:
+  yes. not reached (by rule): pc 572 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1067. pc 472, `.jmp 473`: target 473 becomes 474. Same end states:
-  yes. not reached (by rule): pc 472 never executes in the budget's
+- 1261. pc 572, `.jmp 573`: target 573 becomes 574. Same end states:
+  yes. not reached (by rule): pc 572 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1068. pc 473, `.br (.eq (.var "sk") (.sym "STEP_UP" 2)) 497`: deleted.
+- 1262. pc 573, `.br (.eq (.var "sk") (.sym "STEP_UP" 2)) 597`: deleted.
   Same end states: no. behaviour-preserving: every run of the mutant is
   a run of the original, since the branch is on the free choice `sk`
   (STEP_UP or a name), and the mutant only changes which value leads
   where; no safety clause can fail of it.
-- 1069. pc 473, `.br (.eq (.var "sk") (.sym "STEP_UP" 2)) 497`:
+- 1263. pc 573, `.br (.eq (.var "sk") (.sym "STEP_UP" 2)) 597`:
   condition negated. Same end states: no. behaviour-preserving: every
   run of the mutant is a run of the original, since the branch is on the
   free choice `sk` (STEP_UP or a name), and the mutant only changes
   which value leads where; no safety clause can fail of it.
-- 1070. pc 474, `.choose "m" (.lit 3)`: deleted. Same end states: no.
+- 1264. pc 574, `.choose "m" (.lit 3)`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the local keeps a value in the range its choose draws
   from; no safety clause can fail of it.
-- 1071. pc 475, `.br (.ne (.var "m") (.sym "NULL" 0)) 496`: deleted.
+- 1265. pc 575, `.br (.ne (.var "m") (.sym "NULL" 0)) 596`: deleted.
   Same end states: no. a gap, of progress: with the test of `m` gone the
   walk up through the mounts loops for good at `m` = NULL (mount 0's
   covered word is never written), and the CPU never leaves the
   operation; every clause holds of a CPU that loops, and no check says
   that a lookup or vfs_path_of ends.
-- 1080. pc 479, `.jmp 480`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 3 executions in the runs it
+- 1274. pc 579, `.jmp 580`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 4 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 1081. pc 479, `.jmp 480`: target 480 becomes 479. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 479, which only goes on
-  to pc 480.
-- 1087. pc 482, `.load "ov" (Ref.at "vcnt" (.var "dir"))`: deleted. Same
-  end states: no. not reached (by rule): pc 482 executes only 3 times in
+- 1275. pc 579, `.jmp 580`: target 580 becomes 579. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 579, which only goes on
+  to pc 580.
+- 1281. pc 582, `.load "ov" (Ref.at "vcnt" (.var "dir"))`: deleted. Same
+  end states: no. not reached (by rule): pc 582 executes only 4 times in
   the budget's runs, and four times the budget does not kill it either;
   whether more of it would is not settled.
-- 1092. pc 485, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  yes. not reached (by rule): pc 485 never executes in the budget's
+- 1283. pc 583, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov")
+  (.sub (.var "ov") (.lit 1))`: deleted. Same end states: no. not
+  reached (by rule): pc 583 executes only 4 times in the budget's runs,
+  and four times the budget does not kill it either; whether more of it
+  would is not settled.
+- 1286. pc 585, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  yes. not reached (by rule): pc 585 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1093. pc 485/486, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
+- 1287. pc 585/586, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
   "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
-  with pc 486. Same end states: yes. not reached (by rule): pc 485/486
+  with pc 586. Same end states: yes. not reached (by rule): pc 585/586
   never executes in the budget's runs, so the mutant runs as the
   original does; a run that reaches it would test it.
-- 1094. pc 486, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov")
+- 1288. pc 586, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov")
   (.sub (.var "ov") (.lit 1))`: deleted. Same end states: yes. not
-  reached (by rule): pc 486 never executes in the budget's runs, so the
+  reached (by rule): pc 586 never executes in the budget's runs, so the
   mutant runs as the original does; a run that reaches it would test it.
-- 1095. pc 486/487, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov")
-  (.sub (.var "ov") (.lit 1))` / `.jmp 484`: swapped with pc 487. Same
-  end states: yes. not reached (by rule): pc 486/487 never executes in
+- 1289. pc 586/587, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov")
+  (.sub (.var "ov") (.lit 1))` / `.jmp 584`: swapped with pc 587. Same
+  end states: yes. not reached (by rule): pc 586/587 never executes in
   the budget's runs, so the mutant runs as the original does; a run that
   reaches it would test it.
-- 1096. pc 487, `.jmp 484`: deleted. Same end states: yes. not reached
-  (by rule): pc 487 never executes in the budget's runs, so the mutant
+- 1290. pc 587, `.jmp 584`: deleted. Same end states: yes. not reached
+  (by rule): pc 587 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 1097. pc 487, `.jmp 484`: target 484 becomes 483. Same end states:
-  yes. not reached (by rule): pc 487 never executes in the budget's
+- 1291. pc 587, `.jmp 584`: target 584 becomes 583. Same end states:
+  yes. not reached (by rule): pc 587 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1098. pc 487, `.jmp 484`: target 484 becomes 485. Same end states:
-  yes. not reached (by rule): pc 487 never executes in the budget's
+- 1292. pc 587, `.jmp 584`: target 584 becomes 585. Same end states:
+  yes. not reached (by rule): pc 587 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1099. pc 488, `.br (.eq (.var "ov") (.lit 1)) 491`: deleted. Same end
-  states: no. not reached (by rule): pc 488 executes only 3 times in the
+- 1293. pc 588, `.br (.eq (.var "ov") (.lit 1)) 591`: deleted. Same end
+  states: no. not reached (by rule): pc 588 executes only 4 times in the
   budget's runs, and four times the budget does not kill it either;
   whether more of it would is not settled.
-- 1100. pc 488, `.br (.eq (.var "ov") (.lit 1)) 491`: condition negated.
-  Same end states: no. not reached (by rule): pc 488 executes only 3
+- 1294. pc 588, `.br (.eq (.var "ov") (.lit 1)) 591`: condition negated.
+  Same end states: no. not reached (by rule): pc 588 executes only 4
   times in the budget's runs, and four times the budget does not kill it
   either; whether more of it would is not settled.
-- 1101. pc 490, `.jmp 491`: deleted. Same end states: yes. not reached
-  (by rule): pc 490 never executes in the budget's runs, so the mutant
+- 1295. pc 590, `.jmp 591`: deleted. Same end states: yes. not reached
+  (by rule): pc 590 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 1102. pc 490, `.jmp 491`: target 491 becomes 490. Same end states:
-  yes. not reached (by rule): pc 490 never executes in the budget's
+- 1296. pc 590, `.jmp 591`: target 591 becomes 590. Same end states:
+  yes. not reached (by rule): pc 590 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1103. pc 490, `.jmp 491`: target 491 becomes 492. Same end states:
-  yes. not reached (by rule): pc 490 never executes in the budget's
+- 1297. pc 590, `.jmp 591`: target 591 becomes 592. Same end states:
+  yes. not reached (by rule): pc 590 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1105. pc 492, `.choose "m" (.lit 3)`: deleted. Same end states: no.
-  not reached (by rule): pc 492 executes only 3 times in the budget's
+- 1299. pc 592, `.choose "m" (.lit 3)`: deleted. Same end states: no.
+  not reached (by rule): pc 592 executes only 4 times in the budget's
   runs, and four times the budget does not kill it either; whether more
   of it would is not settled.
-- 1106. pc 492/493, `.choose "m" (.lit 3)` / `.jmp 495`: swapped with pc
-  493. Same end states: no. not reached (by rule): pc 492/493 executes
-  only 3/3 times in the budget's runs, and four times the budget does
+- 1300. pc 592/593, `.choose "m" (.lit 3)` / `.jmp 595`: swapped with pc
+  593. Same end states: no. not reached (by rule): pc 592/593 executes
+  only 4/4 times in the budget's runs, and four times the budget does
   not kill it either; whether more of it would is not settled.
-- 1107. pc 493, `.jmp 495`: deleted. Same end states: no. not reached
-  (by rule): pc 493 executes only 3 times in the budget's runs, and four
+- 1301. pc 593, `.jmp 595`: deleted. Same end states: no. not reached
+  (by rule): pc 593 executes only 4 times in the budget's runs, and four
   times the budget does not kill it either; whether more of it would is
   not settled.
-- 1108. pc 493, `.jmp 495`: target 495 becomes 494. Same end states: no.
-  not reached (by rule): pc 493 executes only 3 times in the budget's
+- 1302. pc 593, `.jmp 595`: target 595 becomes 594. Same end states: no.
+  not reached (by rule): pc 593 executes only 4 times in the budget's
   runs, and four times the budget does not kill it either; whether more
   of it would is not settled.
-- 1109. pc 493, `.jmp 495`: target 495 becomes 496. Same end states: no.
-  not reached (by rule): pc 493 executes only 3 times in the budget's
+- 1303. pc 593, `.jmp 595`: target 595 becomes 596. Same end states: no.
+  not reached (by rule): pc 593 executes only 4 times in the budget's
   runs, and four times the budget does not kill it either; whether more
   of it would is not settled.
-- 1110. pc 494, `.assign "m" (.sym "NULL" 0)`: deleted. Same end states:
+- 1304. pc 594, `.assign "m" (.sym "NULL" 0)`: deleted. Same end states:
   no. a gap, of progress: with the store of NULL gone `m` keeps a mount
   whose covered word is 0, and the loop loads it again while it stays 0,
   and the CPU never leaves the operation; every clause holds of a CPU
   that loops, and no check says that a lookup or vfs_path_of ends.
-- 1111. pc 495, `.jmp 475`: deleted. Same end states: no.
+- 1305. pc 595, `.jmp 575`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since with the jump back gone the walk up leaves its loop,
   as it does where the choose of `m` before the jump gives NULL; no
   safety clause can fail of it.
-- 1112. pc 495, `.jmp 475`: target 475 becomes 474. Same end states: no.
+- 1306. pc 595, `.jmp 575`: target 575 becomes 574. Same end states: no.
   behaviour-preserving: it lands on the choose of `m` at the loop's
   head, which only chooses again; the loop then goes on from a value the
   first choose could have made, and the load between reads a word
   written once.
-- 1113. pc 495, `.jmp 475`: target 475 becomes 476. Same end states: no.
+- 1307. pc 595, `.jmp 575`: target 575 becomes 576. Same end states: no.
   a gap, of progress: the jump back lands past the test of `m`, so the
   walk up through the mounts loops for good at `m` = NULL (mount 0's
   covered word is never written), and the CPU never leaves the
   operation; every clause holds of a CPU that loops, and no check says
   that a lookup or vfs_path_of ends.
-- 1114. pc 496, `.jmp 497`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 17 executions in the runs it
+- 1308. pc 596, `.jmp 597`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 74 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 1115. pc 496, `.jmp 497`: target 497 becomes 496. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 496, which only goes on
-  to pc 497.
-- 1116. pc 496, `.jmp 497`: target 497 becomes 498. Same end states: no.
+- 1309. pc 596, `.jmp 597`: target 597 becomes 596. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 596, which only goes on
+  to pc 597.
+- 1310. pc 596, `.jmp 597`: target 597 becomes 598. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the local keeps a value in the range its choose draws
   from; no safety clause can fail of it.
-- 1117. pc 497, `.choose "w" (.lit 4)`: deleted. Same end states: no.
+- 1311. pc 597, `.choose "w" (.lit 4)`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the local keeps a value in the range its choose draws
   from; no safety clause can fail of it.
-- 1123. pc 500, `.assign "r" (.lit 0)`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 24 executions in the runs the
+- 1317. pc 600, `.assign "r" (.lit 0)`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 99 executions in the runs the
   instruction changed no word and no local, so deleting it changes
   nothing the runs reach.
-- 1124. pc 500/501, `.assign "r" (.lit 0)` / `.jmp 503`: swapped with pc
-  501. Same end states: no. behaviour-preserving: `r` is 0 already there
-  (pc 450 stores it, and no way from the loop's head to pc 500 writes
+- 1318. pc 600/601, `.assign "r" (.lit 0)` / `.jmp 603`: swapped with pc
+  601. Same end states: no. behaviour-preserving: `r` is 0 already there
+  (pc 550 stores it, and no way from the loop's head to pc 600 writes
   it).
-- 1127. pc 501, `.jmp 503`: target 503 becomes 504. Same end states: no.
+- 1321. pc 601, `.jmp 603`: target 603 becomes 604. Same end states: no.
   behaviour-preserving: the compare-and-swap checks the stale value
   against the word, and fails, or the retry takes the value it returns,
   unless it is the current one.
-- 1129. pc 503, `.load "ov" (Ref.at "vcnt" (.var "dir"))`: deleted. Same
+- 1323. pc 603, `.load "ov" (Ref.at "vcnt" (.var "dir"))`: deleted. Same
   end states: no. behaviour-preserving: the compare-and-swap checks the
   stale value against the word, and fails, or the retry takes the value
   it returns, unless it is the current one.
-- 1133. pc 506, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  yes. not reached (by rule): pc 506 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1134. pc 506/507, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
-  "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
-  with pc 507. Same end states: yes. not reached (by rule): four times
-  the budget, on other seeds, kills it (vcount; run 0, step 125096): the
-  budget's runs are too few.
-- 1135. pc 507, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov")
-  (.sub (.var "ov") (.lit 1))`: deleted. Same end states: yes. not
-  reached (by rule): four times the budget, on other seeds, kills it
-  (vcount; run 0, step 125096): the budget's runs are too few.
-- 1136. pc 507/508, `.cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov")
-  (.sub (.var "ov") (.lit 1))` / `.jmp 505`: swapped with pc 508. Same
-  end states: yes. not reached (by rule): four times the budget, on
-  other seeds, kills it (vcount; run 0, step 125096): the budget's runs
-  are too few.
-- 1137. pc 508, `.jmp 505`: deleted. Same end states: yes. not reached
-  (by rule): pc 508 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 1138. pc 508, `.jmp 505`: target 505 becomes 504. Same end states:
-  yes. not reached (by rule): four times the budget, on other seeds,
-  kills it (vcount; run 0, step 125097): the budget's runs are too few.
-- 1139. pc 508, `.jmp 505`: target 505 becomes 506. Same end states:
-  yes. not reached (by rule): four times the budget, on other seeds,
-  kills it (vcount; run 0, step 125097): the budget's runs are too few.
-- 1140. pc 509, `.br (.eq (.var "ov") (.lit 1)) 512`: deleted. Same end
+- 1327. pc 606, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  no. not reached (by rule): pc 606 executes only 2 times in the
+  budget's runs, and four times the budget does not kill it either;
+  whether more of it would is not settled.
+- 1331. pc 608, `.jmp 605`: deleted. Same end states: no. not reached
+  (by rule): pc 608 executes only 2 times in the budget's runs, and four
+  times the budget does not kill it either; whether more of it would is
+  not settled.
+- 1334. pc 609, `.br (.eq (.var "ov") (.lit 1)) 612`: deleted. Same end
   states: no. a gap: the test of the old count is gone or negated, so
   `vnode_release` runs on a put that does not take the count from one to
   zero, or does not run on one that does; the release is a primitive the
   model does not execute, and no clause says that it runs on exactly the
   put that takes the count to zero.
-- 1141. pc 509, `.br (.eq (.var "ov") (.lit 1)) 512`: condition negated.
+- 1335. pc 609, `.br (.eq (.var "ov") (.lit 1)) 612`: condition negated.
   Same end states: no. a gap: the test of the old count is gone or
   negated, so `vnode_release` runs on a put that does not take the count
   from one to zero, or does not run on one that does; the release is a
   primitive the model does not execute, and no clause says that it runs
   on exactly the put that takes the count to zero.
-- 1142. pc 511, `.jmp 512`: deleted. Same end states: yes. not reached
-  (by rule): pc 511 never executes in the budget's runs, so the mutant
+- 1336. pc 611, `.jmp 612`: deleted. Same end states: yes. not reached
+  (by rule): pc 611 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 1143. pc 511, `.jmp 512`: target 512 becomes 511. Same end states:
-  yes. not reached (by rule): pc 511 never executes in the budget's
+- 1337. pc 611, `.jmp 612`: target 612 becomes 611. Same end states:
+  yes. not reached (by rule): pc 611 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1144. pc 511, `.jmp 512`: target 512 becomes 513. Same end states:
-  yes. not reached (by rule): pc 511 never executes in the budget's
+- 1338. pc 611, `.jmp 612`: target 612 becomes 613. Same end states:
+  yes. not reached (by rule): pc 611 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1150. pc 513, `.jmp 535`: target 535 becomes 536. Same end states: no.
+- 1344. pc 613, `.jmp 635`: target 635 becomes 636. Same end states: no.
   behaviour-preserving: the jump skips a test of `r` whose answer there
   is fixed, and goes where it would go.
-- 1151. pc 514, `.jmp 515`: deleted. Same end states: yes. not reached
-  (by rule): pc 514 never executes in the budget's runs, so the mutant
+- 1345. pc 614, `.jmp 615`: deleted. Same end states: yes. not reached
+  (by rule): pc 614 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 1152. pc 514, `.jmp 515`: target 515 becomes 514. Same end states:
-  yes. not reached (by rule): pc 514 never executes in the budget's
+- 1346. pc 614, `.jmp 615`: target 615 becomes 614. Same end states:
+  yes. not reached (by rule): pc 614 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1153. pc 514, `.jmp 515`: target 515 becomes 516. Same end states:
-  yes. not reached (by rule): pc 514 never executes in the budget's
+- 1347. pc 614, `.jmp 615`: target 615 becomes 616. Same end states:
+  yes. not reached (by rule): pc 614 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1154. pc 515, `.choose "m" (.lit 3)`: deleted. Same end states: no.
+- 1348. pc 615, `.choose "m" (.lit 3)`: deleted. Same end states: no.
   behaviour-preserving: every run of the mutant is a run of the
   original, since the local keeps a value in the range its choose draws
   from; no safety clause can fail of it.
-- 1155. pc 516, `.br (.ne (.var "m") (.sym "NULL" 0)) 535`: deleted.
+- 1349. pc 616, `.br (.ne (.var "m") (.sym "NULL" 0)) 635`: deleted.
   Same end states: no. behaviour-preserving: with `m` = NULL the body
   loads the root of mount 0, which is 0, and changes nothing.
-- 1156. pc 516/517, `.br (.ne (.var "m") (.sym "NULL" 0)) 535` / `.load
-  "x" (Ref.at "mroot" (.var "m"))`: swapped with pc 517. Same end
+- 1350. pc 616/617, `.br (.ne (.var "m") (.sym "NULL" 0)) 635` / `.load
+  "x" (Ref.at "mroot" (.var "m"))`: swapped with pc 617. Same end
   states: no. behaviour-preserving: the load moves above a branch that
   does not read it, and the other way does not use it before it is
   loaded again.
-- 1157. pc 516, `.br (.ne (.var "m") (.sym "NULL" 0)) 535`: condition
+- 1351. pc 616, `.br (.ne (.var "m") (.sym "NULL" 0)) 635`: condition
   negated. Same end states: no. behaviour-preserving: with the test
   negated a mount chosen is passed over, as where the choose gives NULL,
   and with `m` = NULL the body loads the root of mount 0, which is 0,
   and changes nothing.
-- 1165. pc 520, `.jmp 521`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 2 executions in the runs it
+- 1359. pc 620, `.jmp 621`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 16 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 1166. pc 520, `.jmp 521`: target 521 becomes 520. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 520, which only goes on
-  to pc 521.
-- 1172. pc 523, `.load "ov" (Ref.at "vcnt" (.var "w"))`: deleted. Same
-  end states: no. not reached (by rule): pc 523 executes only 2 times in
-  the budget's runs, and four times the budget does not kill it either;
+- 1360. pc 620, `.jmp 621`: target 621 becomes 620. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 620, which only goes on
+  to pc 621.
+- 1366. pc 623, `.load "ov" (Ref.at "vcnt" (.var "w"))`: deleted. Same
+  end states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
+- 1371. pc 626, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  no. not reached (by rule): pc 626 executes only 1 times in the
+  budget's runs, and four times the budget does not kill it either;
   whether more of it would is not settled.
-- 1177. pc 526, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  yes. not reached (by rule): pc 526 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1178. pc 526/527, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
-  "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
-  with pc 527. Same end states: yes. not reached (by rule): pc 526/527
-  never executes in the budget's runs, so the mutant runs as the
-  original does; a run that reaches it would test it.
-- 1179. pc 527, `.cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub
-  (.var "ov") (.lit 1))`: deleted. Same end states: yes. not reached (by
-  rule): pc 527 never executes in the budget's runs, so the mutant runs
-  as the original does; a run that reaches it would test it.
-- 1180. pc 527/528, `.cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov")
-  (.sub (.var "ov") (.lit 1))` / `.jmp 525`: swapped with pc 528. Same
-  end states: yes. not reached (by rule): pc 527/528 never executes in
-  the budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
-- 1181. pc 528, `.jmp 525`: deleted. Same end states: yes. not reached
-  (by rule): pc 528 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 1182. pc 528, `.jmp 525`: target 525 becomes 524. Same end states:
-  yes. not reached (by rule): pc 528 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1183. pc 528, `.jmp 525`: target 525 becomes 526. Same end states:
-  yes. not reached (by rule): pc 528 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1184. pc 529, `.br (.eq (.var "ov") (.lit 1)) 532`: deleted. Same end
+- 1375. pc 628, `.jmp 625`: deleted. Same end states: no. not reached
+  (by rule): pc 628 executes only 1 times in the budget's runs, and four
+  times the budget does not kill it either; whether more of it would is
+  not settled.
+- 1378. pc 629, `.br (.eq (.var "ov") (.lit 1)) 632`: deleted. Same end
   states: no. a gap: the test of the old count is gone or negated, so
   `vnode_release` runs on a put that does not take the count from one to
   zero, or does not run on one that does; the release is a primitive the
   model does not execute, and no clause says that it runs on exactly the
   put that takes the count to zero.
-- 1185. pc 529, `.br (.eq (.var "ov") (.lit 1)) 532`: condition negated.
-  Same end states: no. not reached (by rule): pc 529 executes only 2
-  times in the budget's runs, and four times the budget does not kill it
-  either; whether more of it would is not settled.
-- 1186. pc 531, `.jmp 532`: deleted. Same end states: yes.
+- 1379. pc 629, `.br (.eq (.var "ov") (.lit 1)) 632`: condition negated.
+  Same end states: no. a gap: the test of the old count is gone or
+  negated, so `vnode_release` runs on a put that does not take the count
+  from one to zero, or does not run on one that does; the release is a
+  primitive the model does not execute, and no clause says that it runs
+  on exactly the put that takes the count to zero.
+- 1380. pc 631, `.jmp 632`: deleted. Same end states: yes.
   behaviour-preserving (by rule): in all 1 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 1187. pc 531, `.jmp 532`: target 532 becomes 531. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 531, which only goes on
-  to pc 532.
-- 1190. pc 533, `.jmp 534`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 2 executions in the runs it
-  fell through, so deleting it changes nothing the runs reach.
-- 1191. pc 533, `.jmp 534`: target 534 becomes 533. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 533, which only goes on
-  to pc 534.
-- 1192. pc 533, `.jmp 534`: target 534 becomes 535. Same end states: no.
-  behaviour-preserving (by rule): it skips pc 534, which only goes on to
-  pc 535.
-- 1193. pc 534, `.jmp 535`: deleted. Same end states: yes.
+- 1381. pc 631, `.jmp 632`: target 632 becomes 631. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 631, which only goes on
+  to pc 632.
+- 1384. pc 633, `.jmp 634`: deleted. Same end states: yes.
   behaviour-preserving (by rule): in all 15 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 1194. pc 534, `.jmp 535`: target 535 becomes 534. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 534, which only goes on
-  to pc 535.
-- 1200. pc 536, `.jmp 576`: target 576 becomes 575. Same end states: no.
+- 1385. pc 633, `.jmp 634`: target 634 becomes 633. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 633, which only goes on
+  to pc 634.
+- 1386. pc 633, `.jmp 634`: target 634 becomes 635. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 634, which only goes on to
+  pc 635.
+- 1387. pc 634, `.jmp 635`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 65 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 1388. pc 634, `.jmp 635`: target 635 becomes 634. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 634, which only goes on
+  to pc 635.
+- 1394. pc 636, `.jmp 676`: target 676 becomes 675. Same end states: no.
   a gap, small: `r` is vfs_path_of's answer, and the jump goes back to
   the loop's test, so a refused step or name is tried again and its
   error is not the answer; no clause states what vfs_path_of answers
   (EPERM with no context, zero where its loop reached the root, the
   step's or the name's error otherwise): vnode_inv.lean's `path_result`
   is of what the CPU holds, and the test reads no answer.
-- 1201. pc 536, `.jmp 576`: target 576 becomes 577. Same end states: no.
+- 1395. pc 636, `.jmp 676`: target 676 becomes 677. Same end states: no.
   behaviour-preserving: the compare-and-swap checks the stale value
   against the word, and fails, or the retry takes the value it returns,
   unless it is the current one.
-- 1202. pc 537, `.jmp 538`: deleted. Same end states: yes. not reached
-  (by rule): pc 537 never executes in the budget's runs, so the mutant
+- 1396. pc 637, `.jmp 638`: deleted. Same end states: yes. not reached
+  (by rule): pc 637 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 1203. pc 537, `.jmp 538`: target 538 becomes 537. Same end states:
-  yes. not reached (by rule): pc 537 never executes in the budget's
+- 1397. pc 637, `.jmp 638`: target 638 becomes 637. Same end states:
+  yes. not reached (by rule): pc 637 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1204. pc 537, `.jmp 538`: target 538 becomes 539. Same end states:
-  yes. not reached (by rule): pc 537 never executes in the budget's
+- 1398. pc 637, `.jmp 638`: target 638 becomes 639. Same end states:
+  yes. not reached (by rule): pc 637 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1207. pc 539/540, `.br (.ne (.var "r") (.lit 0)) 551` / `.load "ov"
-  (Ref.at "vcnt" (.var "w"))`: swapped with pc 540. Same end states: no.
+- 1401. pc 639/640, `.br (.ne (.var "r") (.lit 0)) 651` / `.load "ov"
+  (Ref.at "vcnt" (.var "w"))`: swapped with pc 640. Same end states: no.
   behaviour-preserving: the load moves above a branch that does not read
   it, and the other way does not use it before it is loaded again.
-- 1208. pc 539, `.br (.ne (.var "r") (.lit 0)) 551`: condition negated.
+- 1402. pc 639, `.br (.ne (.var "r") (.lit 0)) 651`: condition negated.
   Same end states: no. a gap, small: `r` is vfs_path_of's answer, and
   with the test negated a refused name answers 0, and a name found goes
   on with 1 kept; no clause states what vfs_path_of answers (EPERM with
   no context, zero where its loop reached the root, the step's or the
   name's error otherwise): vnode_inv.lean's `path_result` is of what the
   CPU holds, and the test reads no answer.
-- 1209. pc 540, `.load "ov" (Ref.at "vcnt" (.var "w"))`: deleted. Same
+- 1403. pc 640, `.load "ov" (Ref.at "vcnt" (.var "w"))`: deleted. Same
   end states: no. behaviour-preserving: the compare-and-swap checks the
   stale value against the word, and fails, or the retry takes the value
   it returns, unless it is the current one.
-- 1214. pc 543, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  no. not reached (by rule): pc 543 executes only 1 times in the
+- 1408. pc 643, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  no. not reached (by rule): pc 643 executes only 2 times in the
   budget's runs, and four times the budget does not kill it either;
   whether more of it would is not settled.
-- 1218. pc 545, `.jmp 542`: deleted. Same end states: no. not reached
-  (by rule): pc 545 executes only 1 times in the budget's runs, and four
+- 1412. pc 645, `.jmp 642`: deleted. Same end states: no. not reached
+  (by rule): pc 645 executes only 2 times in the budget's runs, and four
   times the budget does not kill it either; whether more of it would is
   not settled.
-- 1221. pc 546, `.br (.eq (.var "ov") (.lit 1)) 549`: deleted. Same end
+- 1415. pc 646, `.br (.eq (.var "ov") (.lit 1)) 649`: deleted. Same end
   states: no. a gap: the test of the old count is gone or negated, so
   `vnode_release` runs on a put that does not take the count from one to
   zero, or does not run on one that does; the release is a primitive the
   model does not execute, and no clause says that it runs on exactly the
   put that takes the count to zero.
-- 1222. pc 546, `.br (.eq (.var "ov") (.lit 1)) 549`: condition negated.
+- 1416. pc 646, `.br (.eq (.var "ov") (.lit 1)) 649`: condition negated.
   Same end states: no. a gap: the test of the old count is gone or
   negated, so `vnode_release` runs on a put that does not take the count
   from one to zero, or does not run on one that does; the release is a
   primitive the model does not execute, and no clause says that it runs
   on exactly the put that takes the count to zero.
-- 1223. pc 548, `.jmp 549`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 3 executions in the runs it
+- 1417. pc 648, `.jmp 649`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 7 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 1224. pc 548, `.jmp 549`: target 549 becomes 548. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 548, which only goes on
-  to pc 549.
-- 1227. pc 549, `.jmp 576`: target 576 becomes 575. Same end states: no.
+- 1418. pc 648, `.jmp 649`: target 649 becomes 648. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 648, which only goes on
+  to pc 649.
+- 1421. pc 649, `.jmp 676`: target 676 becomes 675. Same end states: no.
   a gap, small: `r` is vfs_path_of's answer, and the jump goes back to
   the loop's test, so a refused step or name is tried again and its
   error is not the answer; no clause states what vfs_path_of answers
   (EPERM with no context, zero where its loop reached the root, the
   step's or the name's error otherwise): vnode_inv.lean's `path_result`
   is of what the CPU holds, and the test reads no answer.
-- 1228. pc 549, `.jmp 576`: target 576 becomes 577. Same end states: no.
+- 1422. pc 649, `.jmp 676`: target 676 becomes 677. Same end states: no.
   behaviour-preserving: the compare-and-swap checks the stale value
   against the word, and fails, or the retry takes the value it returns,
   unless it is the current one.
-- 1229. pc 550, `.jmp 551`: deleted. Same end states: yes. not reached
-  (by rule): pc 550 never executes in the budget's runs, so the mutant
+- 1423. pc 650, `.jmp 651`: deleted. Same end states: yes. not reached
+  (by rule): pc 650 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 1230. pc 550, `.jmp 551`: target 551 becomes 550. Same end states:
-  yes. not reached (by rule): pc 550 never executes in the budget's
+- 1424. pc 650, `.jmp 651`: target 651 becomes 650. Same end states:
+  yes. not reached (by rule): pc 650 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1231. pc 550, `.jmp 551`: target 551 becomes 552. Same end states:
-  yes. not reached (by rule): pc 550 never executes in the budget's
+- 1425. pc 650, `.jmp 651`: target 651 becomes 652. Same end states:
+  yes. not reached (by rule): pc 650 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1232. pc 551, `.choose "nd" (.lit 2)`: deleted. Same end states: no.
+- 1426. pc 651, `.choose "nd" (.lit 2)`: deleted. Same end states: no.
   behaviour-preserving (by rule): only chooses of the same bound write
   `nd`, so it keeps 0 or an earlier choice, a value this choose could
   make: the mutant's runs are runs of the original.
-- 1234. pc 552/553, `.br (.ne (.var "nd") (.lit 0)) 565` / `.load "ov"
-  (Ref.at "vcnt" (.var "w"))`: swapped with pc 553. Same end states: no.
-  not reached (by rule): pc 552/553 executes only 19/9 times in the
-  budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
-- 1235. pc 552, `.br (.ne (.var "nd") (.lit 0)) 565`: condition negated.
+- 1428. pc 652/653, `.br (.ne (.var "nd") (.lit 0)) 665` / `.load "ov"
+  (Ref.at "vcnt" (.var "w"))`: swapped with pc 653. Same end states: no.
+  behaviour-preserving: the load moves above a branch that does not read
+  it, and the other way does not use it before it is loaded again.
+- 1429. pc 652, `.br (.ne (.var "nd") (.lit 0)) 665`: condition negated.
   Same end states: no. behaviour-preserving: every run of the mutant is
   a run of the original, since the branch is on the free choice `nd`,
   and the mutant only changes which value leads where; no safety clause
   can fail of it.
-- 1236. pc 553, `.load "ov" (Ref.at "vcnt" (.var "w"))`: deleted. Same
-  end states: no. not reached (by rule): pc 553 executes only 9 times in
-  the budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
-- 1241. pc 556, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  no. not reached (by rule): pc 556 executes only 1 times in the
-  budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
-- 1245. pc 558, `.jmp 555`: deleted. Same end states: no. not reached
-  (by rule): pc 558 executes only 1 times in the budget's runs, and four
-  times the budget does not kill it either; whether more of it would is
-  not settled.
-- 1248. pc 559, `.br (.eq (.var "ov") (.lit 1)) 562`: deleted. Same end
-  states: no. not reached (by rule): pc 559 executes only 9 times in the
-  budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
-- 1249. pc 559, `.br (.eq (.var "ov") (.lit 1)) 562`: condition negated.
-  Same end states: no. not reached (by rule): pc 559 executes only 9
-  times in the budget's runs, and four times the budget does not kill it
-  either; whether more of it would is not settled.
-- 1250. pc 561, `.jmp 562`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 1 executions in the runs it
-  fell through, so deleting it changes nothing the runs reach.
-- 1251. pc 561, `.jmp 562`: target 562 becomes 561. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 561, which only goes on
-  to pc 562.
-- 1252. pc 561, `.jmp 562`: target 562 becomes 563. Same end states: no.
-  not reached (by rule): pc 561 executes only 1 times in the budget's
-  runs, and four times the budget does not kill it either; whether more
-  of it would is not settled.
-- 1253. pc 562, `.assign "r" (.sym "ERR(ERANGE)" 1)`: deleted. Same end
-  states: yes. not reached (by rule): pc 562 executes only 9 times in
-  the budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
-- 1256. pc 563, `.jmp 576`: target 576 becomes 575. Same end states: no.
-  not reached (by rule): pc 563 executes only 9 times in the budget's
-  runs, and four times the budget does not kill it either; whether more
-  of it would is not settled.
-- 1257. pc 563, `.jmp 576`: target 576 becomes 577. Same end states: no.
-  not reached (by rule): pc 563 executes only 9 times in the budget's
-  runs, and four times the budget does not kill it either; whether more
-  of it would is not settled.
-- 1258. pc 564, `.jmp 565`: deleted. Same end states: yes. not reached
-  (by rule): pc 564 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 1259. pc 564, `.jmp 565`: target 565 becomes 564. Same end states:
-  yes. not reached (by rule): pc 564 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1260. pc 564, `.jmp 565`: target 565 becomes 566. Same end states:
-  yes. not reached (by rule): pc 564 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1261. pc 565, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
+- 1430. pc 653, `.load "ov" (Ref.at "vcnt" (.var "w"))`: deleted. Same
   end states: no. behaviour-preserving: the compare-and-swap checks the
   stale value against the word, and fails, or the retry takes the value
   it returns, unless it is the current one.
-- 1265. pc 568, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  yes. not reached (by rule): pc 568 never executes in the budget's
+- 1435. pc 656, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  yes. not reached (by rule): pc 656 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1266. pc 568/569, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
-  "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
-  with pc 569. Same end states: yes. not reached (by rule): four times
-  the budget, on other seeds, kills it (vcount; run 0, step 284711): the
-  budget's runs are too few.
-- 1267. pc 569, `.cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov")
-  (.sub (.var "ov") (.lit 1))`: deleted. Same end states: yes. not
-  reached (by rule): four times the budget, on other seeds, kills it
-  (vcount; run 0, step 284711): the budget's runs are too few.
-- 1268. pc 569/570, `.cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov")
-  (.sub (.var "ov") (.lit 1))` / `.jmp 567`: swapped with pc 570. Same
-  end states: yes. not reached (by rule): four times the budget, on
-  other seeds, kills it (vcount; run 0, step 284711): the budget's runs
-  are too few.
-- 1269. pc 570, `.jmp 567`: deleted. Same end states: yes. not reached
-  (by rule): pc 570 never executes in the budget's runs, so the mutant
+- 1436. pc 656/657, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
+  "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
+  with pc 657. Same end states: yes. not reached (by rule): pc 656/657
+  never executes in the budget's runs, so the mutant runs as the
+  original does; a run that reaches it would test it.
+- 1437. pc 657, `.cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub
+  (.var "ov") (.lit 1))`: deleted. Same end states: yes. not reached (by
+  rule): pc 657 never executes in the budget's runs, so the mutant runs
+  as the original does; a run that reaches it would test it.
+- 1438. pc 657/658, `.cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov")
+  (.sub (.var "ov") (.lit 1))` / `.jmp 655`: swapped with pc 658. Same
+  end states: yes. not reached (by rule): pc 657/658 never executes in
+  the budget's runs, so the mutant runs as the original does; a run that
+  reaches it would test it.
+- 1439. pc 658, `.jmp 655`: deleted. Same end states: yes. not reached
+  (by rule): pc 658 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 1270. pc 570, `.jmp 567`: target 567 becomes 566. Same end states:
-  yes. not reached (by rule): four times the budget, on other seeds,
-  kills it (vcount; run 0, step 284713): the budget's runs are too few.
-- 1271. pc 570, `.jmp 567`: target 567 becomes 568. Same end states:
-  yes. not reached (by rule): four times the budget, on other seeds,
-  kills it (vcount; run 0, step 284713): the budget's runs are too few.
-- 1272. pc 571, `.br (.eq (.var "ov") (.lit 1)) 574`: deleted. Same end
+- 1440. pc 658, `.jmp 655`: target 655 becomes 654. Same end states:
+  yes. not reached (by rule): pc 658 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1441. pc 658, `.jmp 655`: target 655 becomes 656. Same end states:
+  yes. not reached (by rule): pc 658 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1442. pc 659, `.br (.eq (.var "ov") (.lit 1)) 662`: deleted. Same end
   states: no. a gap: the test of the old count is gone or negated, so
   `vnode_release` runs on a put that does not take the count from one to
   zero, or does not run on one that does; the release is a primitive the
   model does not execute, and no clause says that it runs on exactly the
   put that takes the count to zero.
-- 1273. pc 571, `.br (.eq (.var "ov") (.lit 1)) 574`: condition negated.
+- 1443. pc 659, `.br (.eq (.var "ov") (.lit 1)) 662`: condition negated.
   Same end states: no. a gap: the test of the old count is gone or
   negated, so `vnode_release` runs on a put that does not take the count
   from one to zero, or does not run on one that does; the release is a
   primitive the model does not execute, and no clause says that it runs
   on exactly the put that takes the count to zero.
-- 1274. pc 573, `.jmp 574`: deleted. Same end states: yes. not reached
-  (by rule): pc 573 never executes in the budget's runs, so the mutant
+- 1444. pc 661, `.jmp 662`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 1 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 1445. pc 661, `.jmp 662`: target 662 becomes 661. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 661, which only goes on
+  to pc 662.
+- 1446. pc 661, `.jmp 662`: target 662 becomes 663. Same end states: no.
+  not reached (by rule): pc 661 executes only 1 times in the budget's
+  runs, and four times the budget does not kill it either; whether more
+  of it would is not settled.
+- 1447. pc 662, `.assign "r" (.sym "ERR(ERANGE)" 1)`: deleted. Same end
+  states: yes. behaviour-preserving: `r` holds 1 there (the choice at pc
+  638 that leads to pc 651), which is the model's value of ERR(ERANGE).
+- 1450. pc 663, `.jmp 676`: target 676 becomes 675. Same end states: no.
+  a gap, small: `r` is vfs_path_of's answer, and the jump lands on the
+  jump back to the loop's head (pc 675), so a name too long for the
+  buffer is passed over, the loop goes on up and its error is not the
+  answer; no clause states what vfs_path_of answers (EPERM with no
+  context, zero where its loop reached the root, the step's or the
+  name's error otherwise): vnode_inv.lean's `path_result` is of what the
+  CPU holds, and the test reads no answer.
+- 1451. pc 663, `.jmp 676`: target 676 becomes 677. Same end states: no.
+  behaviour-preserving: the compare-and-swap checks the stale value
+  against the word, and fails, or the retry takes the value it returns,
+  unless it is the current one.
+- 1452. pc 664, `.jmp 665`: deleted. Same end states: yes. not reached
+  (by rule): pc 664 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
-- 1275. pc 573, `.jmp 574`: target 574 becomes 573. Same end states:
-  yes. not reached (by rule): pc 573 never executes in the budget's
+- 1453. pc 664, `.jmp 665`: target 665 becomes 664. Same end states:
+  yes. not reached (by rule): pc 664 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1276. pc 573, `.jmp 574`: target 574 becomes 575. Same end states:
+- 1454. pc 664, `.jmp 665`: target 665 becomes 666. Same end states:
+  yes. not reached (by rule): pc 664 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1455. pc 665, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
+  end states: no. behaviour-preserving: the compare-and-swap checks the
+  stale value against the word, and fails, or the retry takes the value
+  it returns, unless it is the current one.
+- 1459. pc 668, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  yes. not reached (by rule): pc 668 never executes in the budget's
+  runs, so the mutant runs as the original does; a run that reaches it
+  would test it.
+- 1460. pc 668/669, `.assign "ov" (.var "sn")` / `.cas "sn" (Ref.at
+  "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1))`: swapped
+  with pc 669. Same end states: yes. not reached (by rule): four times
+  the budget, on other seeds, kills it (vcount; run 0, step 227196): the
+  budget's runs are too few.
+- 1461. pc 669, `.cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov")
+  (.sub (.var "ov") (.lit 1))`: deleted. Same end states: yes. not
+  reached (by rule): four times the budget, on other seeds, kills it
+  (vcount; run 0, step 227196): the budget's runs are too few.
+- 1462. pc 669/670, `.cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov")
+  (.sub (.var "ov") (.lit 1))` / `.jmp 667`: swapped with pc 670. Same
+  end states: yes. not reached (by rule): four times the budget, on
+  other seeds, kills it (vcount; run 0, step 227196): the budget's runs
+  are too few.
+- 1463. pc 670, `.jmp 667`: deleted. Same end states: yes. not reached
+  (by rule): pc 670 never executes in the budget's runs, so the mutant
+  runs as the original does; a run that reaches it would test it.
+- 1464. pc 670, `.jmp 667`: target 667 becomes 666. Same end states:
   yes. not reached (by rule): four times the budget, on other seeds,
-  kills it (vcount; run 0, step 179787): the budget's runs are too few.
-- 1278. pc 575, `.jmp 451`: deleted. Same end states: no. a gap, small:
+  kills it (vcount; run 0, step 227198): the budget's runs are too few.
+- 1465. pc 670, `.jmp 667`: target 667 becomes 668. Same end states:
+  yes. not reached (by rule): four times the budget, on other seeds,
+  kills it (vcount; run 0, step 227198): the budget's runs are too few.
+- 1468. pc 673, `.jmp 674`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 1 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 1469. pc 673, `.jmp 674`: target 674 becomes 673. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 673, which only goes on
+  to pc 674.
+- 1472. pc 675, `.jmp 551`: deleted. Same end states: no. a gap, small:
   `r` is vfs_path_of's answer, and with the jump back gone the loop ends
   after one step up, and answers 0 where it has not reached the root; no
   clause states what vfs_path_of answers (EPERM with no context, zero
   where its loop reached the root, the step's or the name's error
   otherwise): vnode_inv.lean's `path_result` is of what the CPU holds,
   and the test reads no answer.
-- 1279. pc 575, `.jmp 451`: target 451 becomes 450. Same end states: no.
-  behaviour-preserving: `r` is 0 already at the loop's head (pc 450
-  stores it, and the only way back is a choice of 0 at pc 538).
-- 1280. pc 575, `.jmp 451`: target 451 becomes 452. Same end states: no.
+- 1473. pc 675, `.jmp 551`: target 551 becomes 550. Same end states: no.
+  behaviour-preserving: `r` is 0 already at the loop's head (pc 550
+  stores it, and the only way back is a choice of 0 at pc 638).
+- 1474. pc 675, `.jmp 551`: target 551 becomes 552. Same end states: no.
   a gap: the jump back lands past the loop's test, so vfs_path_of steps
   up from the root too, past the caller's root; every reference is still
   put, and no clause says that the loop stops at `root`.
-- 1281. pc 576, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
+- 1475. pc 676, `.load "ov" (Ref.at "vcnt" (.var "cur"))`: deleted. Same
   end states: no. behaviour-preserving: the compare-and-swap checks the
   stale value against the word, and fails, or the retry takes the value
   it returns, unless it is the current one.
-- 1285. pc 579, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  no. not reached (by rule): pc 579 executes only 4 times in the
+- 1479. pc 679, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  no. not reached (by rule): pc 679 executes only 6 times in the
   budget's runs, and four times the budget does not kill it either;
   whether more of it would is not settled.
-- 1293. pc 582, `.br (.eq (.var "ov") (.lit 1)) 585`: condition negated.
-  Same end states: no. a gap: the test of the old count is gone or
-  negated, so `vnode_release` runs on a put that does not take the count
-  from one to zero, or does not run on one that does; the release is a
-  primitive the model does not execute, and no clause says that it runs
-  on exactly the put that takes the count to zero.
-- 1294. pc 584, `.jmp 585`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 2 executions in the runs it
-  fell through, so deleting it changes nothing the runs reach.
-- 1295. pc 584, `.jmp 585`: target 585 becomes 584. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 584, which only goes on
-  to pc 585.
-- 1296. pc 584, `.jmp 585`: target 585 becomes 586. Same end states: no.
-  not reached (by rule): pc 584 executes only 2 times in the budget's
-  runs, and four times the budget does not kill it either; whether more
-  of it would is not settled.
-- 1297. pc 585, `.load "ov" (Ref.at "vcnt" (.var "root"))`: deleted.
-  Same end states: no. behaviour-preserving: the compare-and-swap checks
-  the stale value against the word, and fails, or the retry takes the
-  value it returns, unless it is the current one.
-- 1301. pc 588, `.assign "ov" (.var "sn")`: deleted. Same end states:
-  no. not reached (by rule): pc 588 executes only 1 times in the
-  budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
-- 1305. pc 590, `.jmp 587`: deleted. Same end states: no. not reached
-  (by rule): pc 590 executes only 1 times in the budget's runs, and four
-  times the budget does not kill it either; whether more of it would is
-  not settled.
-- 1308. pc 591, `.br (.eq (.var "ov") (.lit 1)) 594`: deleted. Same end
+- 1486. pc 682, `.br (.eq (.var "ov") (.lit 1)) 685`: deleted. Same end
   states: no. a gap: the test of the old count is gone or negated, so
   `vnode_release` runs on a put that does not take the count from one to
   zero, or does not run on one that does; the release is a primitive the
   model does not execute, and no clause says that it runs on exactly the
   put that takes the count to zero.
-- 1309. pc 591, `.br (.eq (.var "ov") (.lit 1)) 594`: condition negated.
+- 1487. pc 682, `.br (.eq (.var "ov") (.lit 1)) 685`: condition negated.
   Same end states: no. a gap: the test of the old count is gone or
   negated, so `vnode_release` runs on a put that does not take the count
   from one to zero, or does not run on one that does; the release is a
   primitive the model does not execute, and no clause says that it runs
   on exactly the put that takes the count to zero.
-- 1310. pc 593, `.jmp 594`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 45 executions in the runs it
+- 1488. pc 684, `.jmp 685`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 5 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 1311. pc 593, `.jmp 594`: target 594 becomes 593. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 593, which only goes on
-  to pc 594.
-- 1312. pc 593, `.jmp 594`: target 594 becomes 595. Same end states:
+- 1489. pc 684, `.jmp 685`: target 685 becomes 684. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 684, which only goes on
+  to pc 685.
+- 1490. pc 684, `.jmp 685`: target 685 becomes 686. Same end states: no.
+  not reached (by rule): pc 684 executes only 5 times in the budget's
+  runs, and four times the budget does not kill it either; whether more
+  of it would is not settled.
+- 1491. pc 685, `.load "ov" (Ref.at "vcnt" (.var "root"))`: deleted.
+  Same end states: no. behaviour-preserving: the compare-and-swap checks
+  the stale value against the word, and fails, or the retry takes the
+  value it returns, unless it is the current one.
+- 1495. pc 688, `.assign "ov" (.var "sn")`: deleted. Same end states:
+  no. not reached (by rule): pc 688 executes only 9 times in the
+  budget's runs, and four times the budget does not kill it either;
+  whether more of it would is not settled.
+- 1499. pc 690, `.jmp 687`: deleted. Same end states: no. not reached
+  (by rule): pc 690 executes only 9 times in the budget's runs, and four
+  times the budget does not kill it either; whether more of it would is
+  not settled.
+- 1502. pc 691, `.br (.eq (.var "ov") (.lit 1)) 694`: deleted. Same end
+  states: no. a gap: the test of the old count is gone or negated, so
+  `vnode_release` runs on a put that does not take the count from one to
+  zero, or does not run on one that does; the release is a primitive the
+  model does not execute, and no clause says that it runs on exactly the
+  put that takes the count to zero.
+- 1503. pc 691, `.br (.eq (.var "ov") (.lit 1)) 694`: condition negated.
+  Same end states: no. a gap: the test of the old count is gone or
+  negated, so `vnode_release` runs on a put that does not take the count
+  from one to zero, or does not run on one that does; the release is a
+  primitive the model does not execute, and no clause says that it runs
+  on exactly the put that takes the count to zero.
+- 1504. pc 693, `.jmp 694`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 130 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 1506. pc 693, `.jmp 694`: target 694 becomes 695. Same end states:
   yes. a gap, small: `r` is vfs_path_of's answer, and the jump lands on
   the store of EPERM, so a path that reached the root answers EPERM; no
   clause states what vfs_path_of answers (EPERM with no context, zero
   where its loop reached the root, the step's or the name's error
   otherwise): vnode_inv.lean's `path_result` is of what the CPU holds,
   and the test reads no answer.
-- 1313. pc 594, `.jmp 596`: deleted. Same end states: no. a gap, small:
+- 1507. pc 694, `.jmp 696`: deleted. Same end states: no. a gap, small:
   `r` is vfs_path_of's answer, and the store of EPERM is not jumped
   over, so a path that reached the root answers EPERM; no clause states
   what vfs_path_of answers (EPERM with no context, zero where its loop
   reached the root, the step's or the name's error otherwise):
   vnode_inv.lean's `path_result` is of what the CPU holds, and the test
   reads no answer.
-- 1314. pc 594, `.jmp 596`: target 596 becomes 595. Same end states: no.
+- 1508. pc 694, `.jmp 696`: target 696 becomes 695. Same end states: no.
   a gap, small: `r` is vfs_path_of's answer, and the store of EPERM is
   not jumped over, so a path that reached the root answers EPERM; no
   clause states what vfs_path_of answers (EPERM with no context, zero
   where its loop reached the root, the step's or the name's error
   otherwise): vnode_inv.lean's `path_result` is of what the CPU holds,
   and the test reads no answer.
-- 1315. pc 594, `.jmp 596`: target 596 becomes 597. Same end states: no.
-  behaviour-preserving (by rule): it skips pc 596, which only goes on to
-  pc 597.
-- 1316. pc 595, `.assign "r" (.sym "ERR(EPERM)" 1)`: deleted. Same end
+- 1509. pc 694, `.jmp 696`: target 696 becomes 697. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 696, which only goes on to
+  pc 697.
+- 1510. pc 695, `.assign "r" (.sym "ERR(EPERM)" 1)`: deleted. Same end
   states: yes. a gap, small: `r` is vfs_path_of's answer, and with the
   store of EPERM gone it keeps an earlier value where there is no
   context; no clause states what vfs_path_of answers (EPERM with no
   context, zero where its loop reached the root, the step's or the
   name's error otherwise): vnode_inv.lean's `path_result` is of what the
   CPU holds, and the test reads no answer.
-- 1317. pc 596, `.jmp 597`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 173 executions in the runs it
+- 1511. pc 696, `.jmp 697`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 567 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 1320. pc 597, `.jmp 0`: target 0 becomes 1. Same end states: no.
+- 1512. pc 696, `.jmp 697`: target 697 becomes 696. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 696, which only goes on
+  to pc 697.
+- 1514. pc 697, `.jmp 0`: target 0 becomes 1. Same end states: no.
   behaviour-preserving (by rule): it skips pc 0, which only goes on to
   pc 1.
 
@@ -8728,12 +9045,17 @@ to catch where they are not.
 - LocOK.fNZ
 - LocOK.startNZ2
 - LocOK.startLs
-- LocOK.startRt
 - LocOK.curV
 - LocOK.dirCur
+- LocOK.stkZ
+- LocOK.popZ
+- LocOK.lnkB
+- LocOK.popNZ
+- LocOK.pushB
 - GlobOK.fr0
 - GlobOK.mC0
 - fexcl
+- mexcl
 - fdead
 - mdead
 

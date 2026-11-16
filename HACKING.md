@@ -2689,6 +2689,15 @@ Lean
   of `--only` runs by mutant, and write the section there with
   `--report-from` (X15: F4d moved vnode from 598 instructions to 698
   between two passes).
+- Merging `--only` passes by hand: each pass's `base.cover` holds
+  `differs` only for the value mutants in that pass, so take the
+  union of every pass's, or the rule "the new value equals the old"
+  reads as unsettled; and `--report-from NAME` rewrites that
+  simulator's budget line, row and section but not "Gaps, most
+  serious first", which is SUMMARY in tools/sim_mutate.py and is
+  copied in by hand. The deeper run need not be run on a survivor
+  whose pcs the unmutated program's deeper run never executes: its
+  runs are the original's (X16).
 - A definition that is one long `++` of twenty conditional lists
   (what a CPU holds, by pc) outgrows the generation of its unfolding
   lemma: `simp only [heldV]` timed out in `whnf` at the default

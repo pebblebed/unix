@@ -2999,6 +2999,63 @@ to 595). No mutant showed the program or the simulator wrong.
 COMMITS: 30614ae, ec77b15, 1635d76, 0934902, deb8b7a, 4da618c,
 ff193a3, dc33944, e7c0852 (the report's).
 (X16, smaller model; cut 2026-11-16 as what X15 left; taken, 2026-11-16)
+X16 DONE, 2026-11-16, of the program of 698 instructions at
+c14b00c (files/vnode.lean as F4d left it, 94b9d44; files/vnode_sim.py
+and tools/ as there): the report's row is what the passes of
+`python3 tools/sim_mutate.py vnode` gave at c14b00c. Not of main:
+u1b (da87ad1) made the loads at pcs 367, 408, 576, 617 choices
+(`--list` numbers the 1515 mutants the same, but a choice draws from
+the runs' random stream, so every run differs), and X17 (889deab) added the PathOK and up_step checks.
+LEFT: the rerun on main, and with it gaps 7, 11, 12 as X17 states
+them. The section is of vnode.lean's program only: no mutant of
+files/walk.lean's is in it, so g6's change of the branches at
+walk.lean's pcs 39 and 65 touches no reading here (their mutants
+are read when walk.lean's program has a section).
+Counts (mutants, killed, survived, crashed): before 1321, 719, 602,
+0 (598 instructions); after 1515, 854, 661, 0. The workload: the
+walk's events (a link mid-path and at the end, absolute and
+relative, a frame over another, forty frames open, the forty-first
+link refused, a dangling target, a frame left by an error) all come
+at the budget, the check across seeds closing by seed 6, so
+drive_vnode is as it was (its comment and the budget line say so).
+Merged from `--only` passes of 100 at c14b00c; the full command was
+not run end to end. Carrying X15's readings: a mutant of 598 and
+one of 698 match where the instruction, its neighbours and the
+clauses at its pc are the same but for the renumbering (pcs 0 to
+260 the same, 413 to 597 now 513 to 697; the walk, 261 to 412, now
+261 to 512, is new): 980 of 1321 match, and of those 541 killed and
+396 survived both times, 23 survivors now killed (mostly by the
+event check, a path up through a mount) and 20 kills now surviving
+(read again). Of X15's 205 hand readings 145 matched and 139 carried
+(6 are now killed); 60 did not (31 clauses differ, 21 moved, 8 the
+instruction). Read: 139 carried, 116 new by hand, 406 by rule (174
+behaviour-preserving, 204 not reached, 28 killed by the deeper run,
+which was run on the 359 survivors with no carried reading whose
+pcs the unmutated deeper run executes; 157 it never reaches were not
+run). Gaps (report and SUMMARY): item 6, the release, now 54
+survivors (the old count's tests at pcs 42, 83, 150, 201, 272, 297,
+313, 324, 337, 353, 400, 420, 433, 448, 457, 474, 487, 509, 519, 533,
+562, 609, 629, 646, 659, 682, 691), and a file or refused mount
+never freed (206 to 208, 365 to 368, 484 to 487; pcs 87, 153, 154,
+204, 205); item 7 at its new pcs (1213, 1214, 1474; pcs 551, 675);
+item 11, progress: the walk up through the mounts (836, 875, 878,
+1265, 1304, 1307; pcs 366, 385, 386, 575, 594, 595), and new, a put
+whose retry compares a stale `ov` for good (91, 634, 898, 968, 1052,
+1122, 1141; pcs 39, 269, 397, 430, 471, 506, 516) and the walk's
+choice of a frame's link retried for good (667, 670, 1103, 1106;
+pcs 285, 286, 497, 498); item 12, the mount with no root (454, 455)
+and vfs_path_of's answer (1212, 1394, 1402, 1421, 1450, 1472, 1506
+to 1508, 1510; pcs 550, 636, 639, 649, 663, 675, 693 to 695), and
+new, the count of links: ELOOP after fewer than SYMLINK_MAX links of
+the one walk (622, 988; pcs 263, 439, 440), no clause reading `nl`.
+The frames and the restart at the root show no gap: no survivor
+opens more than SYMLINK_MAX frames or leaves one open (618, the
+store of `stk` = 0, writes the 0 already there), and the restart's
+survivors (626, 628, 1044, 1046) only change which choice of `wk`
+leads where. No mutant showed the program or the simulator wrong.
+HACKING.md: merging `--only` passes (the union of `differs`; the
+Gaps block copied by hand; the deeper run skipped where it cannot
+reach). COMMITS: c14b00c (taken), then the one this line names.
 (X17, larger model; cut 2026-11-16 on X15's gaps 7, 11, 12; taken,
 2026-11-16)
 X17 DONE, 2026-11-16 (commits below). Proof only: no emitted byte
