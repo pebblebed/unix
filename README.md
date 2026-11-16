@@ -1062,7 +1062,9 @@ Map of the source tree:
                          the switch) and t_evict (v7b's eviction) in the
                          image and not in its list; t_link test/link's;
                          t_net the boot test's judge of /dev/net0, run
-                         as init;
+                         as init; t_cap the boot test's judge of the
+                         cap on threads, run as init with a small
+                         cap (threads=N: PLAN.md, t2);
                          bin/busybox is the shell and its applets
                          (tools/busybox-build.sh), sh.stdin the
                          scripted session the harness types at it,

@@ -200,6 +200,31 @@ expect serial "no panic, exception or halt" no_fault
 rm -rf "$out"
 [ -n "${FRAMES_ONLY:-}" ] && exit $status
 
+# The cap on threads reached and given back (PLAN.md, t2): a boot
+# with a small cap, threads=$cap_small on the command line, and
+# user/t_cap.c as init. Three rounds: threads made until one is
+# refused, the limit held a second, the threads let go. The kernel's
+# line says the cap it fixed; the program says how many threads were
+# alive at the limit, which is that cap, in every round; that each
+# refusal was EAGAIN; that after each round the live threads were as
+# many as at the start (every thread reaped); and that a round after
+# the first moved no frame (MEM_GETFRAMES). CAP_ONLY=1 runs this
+# case alone.
+cap_small=160
+echo "case: init=/bin/t_cap threads=$cap_small, the cap reached and given back"
+fail=0
+settle_max=100; deadline=110
+boot "init=/bin/t_cap threads=$cap_small" "^t: done\|panic:" || fail=1
+settle_max=12; deadline=20
+expect serial "the cap is the one asked" grep -q "^threads: cap $cap_small, from [1-9][0-9]* frames free .*; threads=$cap_small asked\$" "$serial"
+expect serial "refused with EAGAIN at the cap, three rounds" sh -c "[ \$(grep -c '^t: cap round [1-3]: refused with EAGAIN, $cap_small alive at the limit, made many 1\$' '$serial') -eq 3 ]"
+expect serial "every thread reaped, frames back" grep -q "^t: cap held: $cap_small alive at the limit in each of 3 rounds, every thread reaped, frames back\$" "$serial"
+expect serial "done" grep -q "^t: done\$" "$serial"
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+[ -n "${CAP_ONLY:-}" ] && exit $status
+
 echo "case: plain boot, 4 cpus"
 fail=0
 boot "" "^init: done" || fail=1

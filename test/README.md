@@ -25,6 +25,13 @@ scheduler picks, so both kernels print the same lines. `make` builds
 them static with cgo off by the pinned toolchain (user/Makefile;
 HACKING.md, "Go programs").
 
+The boot test's case init=/bin/t_cap threads=160 boots with a small
+cap on threads (the boot argument lowers the number the kernel fixes
+from memory: threads/thread.h) and fills it three times: each clone
+past the cap answers EAGAIN, every thread is reaped, and the frames
+are where they were (PLAN.md, t2). The plain boot's line `threads:
+cap ...` is the cap the test machine got.
+
 A regression test is shown to bite by a manual check kept out of
 the gate. The boot test's first case boots build/widen/kernel.bin,
 the switch's window widened (PLAN.md, v7d), with t_evict as init;
