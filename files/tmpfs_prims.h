@@ -43,6 +43,10 @@ uint64_t tmpfs_name_eq(const struct tmpfs_ent *e, const char *name, uint64_t len
 void tmpfs_ent_name(struct tmpfs_ent *e, const char *name, uint64_t len);
 void tmpfs_ent_out(const struct tmpfs_ent *e, struct kdirent *out);
 struct frame *tmpfs_frame_new(uint64_t tag);
+/* After remove releases the name lock, set the removed node's ctime
+ * (attributes outside the directory model), then vnode_put its
+ * name's reference. That reference keeps this exact node alive. */
+void tmpfs_unlinked(struct vnode *v);
 void tmpfs_frame_free(struct frame *f);
 void tmpfs_frame_zero(struct frame *f, uint64_t z);
 static inline struct frame **tmpfs_slots(struct frame *f) { return (struct frame **)frame_virt(f); }

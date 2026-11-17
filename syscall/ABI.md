@@ -933,6 +933,29 @@ bodies):
                        and is EBUSY where Linux would detach a held
                        mount lazily (u1h)
     unlink        87   see unlinkat, with AT_FDCWD and no flag
+    mkdir         83   see mkdirat, with AT_FDCWD
+    mkdirat      258   a new directory on tmpfs, mode masked by umask;
+                       caller's setuid/setgid bits dropped, sticky
+                       kept; a setgid parent supplies its group and
+                       the child's setgid bit (regular files made
+                       under it inherit the group too).
+                       EEXIST for an existing name (including ".",
+                       ".." and "/"), ENOENT for an empty path or a
+                       missing parent, ENOTDIR for a file as parent;
+                       trailing slashes accepted. Relative paths
+                       use dirfd (EBADF for a bad descriptor),
+                       absolute paths ignore it. EROFS for a new
+                       name on the initramfs
+    rmdir         84   an empty tmpfs directory's name removed;
+                       ENOTEMPTY while it has entries, ENOTDIR for
+                       a file, ENOENT for a missing name or empty
+                       path; "." EINVAL, ".." ENOTEMPTY, "/" and a
+                       mount point EBUSY. A removed directory held
+                       by cwd or a dirfd has nlink 0, an empty
+                       listing, and takes no new names (ENOENT);
+                       ".." still names its parent, even after that
+                       parent is removed, until the last reference
+                       releases it. The initramfs is read-only
     unlinkat     263   a name that is not a directory's, out of its
                        directory; the file lives while a descriptor
                        names it and its memory goes back at the
@@ -941,8 +964,8 @@ bodies):
                        directory, a path of slashes, and a last
                        name "." or ".." EISDIR; a file's name
                        before a slash ENOTDIR; a flag but
-                       AT_REMOVEDIR EINVAL. AT_REMOVEDIR is ENOSYS
-                       until rmdir is (w2d). On the initramfs
+                       AT_REMOVEDIR EINVAL. AT_REMOVEDIR is rmdir,
+                       relative to dirfd as mkdirat is. On the initramfs
                        EROFS, after the answers above, where
                        Linux's read-only answer comes before the
                        name is looked up

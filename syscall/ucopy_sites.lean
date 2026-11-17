@@ -230,7 +230,10 @@ def rows : List (Nat × Nat) := [
   (Dispatch.sitePathFchownat, Ucopy.sitePath),
   (Dispatch.siteUtimensIn, Ucopy.siteScratchIn),
   (Dispatch.sitePathUtimensat, Ucopy.sitePath),
-  (Dispatch.sitePathTruncate, Ucopy.sitePath)
+  (Dispatch.sitePathTruncate, Ucopy.sitePath),
+  (Dispatch.sitePathMkdir, Ucopy.sitePath),
+  (Dispatch.sitePathRmdir, Ucopy.sitePath),
+  (Dispatch.sitePathMkdirat, Ucopy.sitePath)
 ]
 
 /-- The sites whose range goes to the file layer, with the chunk
@@ -274,7 +277,7 @@ theorem rows_cover :
     all.length = pcs.length := by
   decide
 
-theorem rows_count : rows.length = 111 ∧ chunkRows.length = 11 ∧ scanRows.length = 2 ∧
+theorem rows_count : rows.length = 114 ∧ chunkRows.length = 11 ∧ scanRows.length = 2 ∧
     outside.length = 3 := by decide
 
 def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
@@ -449,7 +452,10 @@ theorem site_calls :
   (1763, "left = vfs_path_in(p)"),
   (1779, "left = vfs_path_in(p)"),
   (1794, "ret = sys_pread64(a0, p, n, a3)"),
-  (1802, "ret = sys_pwrite64(a0, p, n, a3)")
+  (1802, "ret = sys_pwrite64(a0, p, n, a3)"),
+  (1812, "left = vfs_path_in(p)"),
+  (1823, "left = vfs_path_in(p)"),
+  (1834, "left = vfs_path_in(p)")
 ] := by
   decide +kernel
 

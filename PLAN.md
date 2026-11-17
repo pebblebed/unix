@@ -29,42 +29,15 @@ fault on main mended, the judge kernel build/pipeclose/); m3b
 (06075e2: empty page tables go back, vm/space.lean's `trim`); w2c
 (a073639: tmpfs attributes, umask, pread64 and pwrite64, statfs,
 truncation; the dispatcher's step theorem split into
-syscall/dispatch.lean and dispatch_step.lean); and w2d's proved
-part, below.
+syscall/dispatch.lean and dispatch_step.lean); and w2d's directories,
+the proved family and the calls, below.
 IN FLIGHT, in order of how near each is.
-(1) w2d, tmpfs directories: THE PROVED FAMILY IS ON MAIN AND THE
-CALLS ARE NOT. files/tmpfs_dir.lean is the seven-function program
-(lookup, insert with `kd`, remove with `wd`, next, root, parent,
-orphan; 377 instructions), files/tmpfs_dir_inv.lean its invariant,
-tmpfs_dir_w1 to _w4 and tmpfs_dir_step the step theorem,
-tmpfs_dir_thm the theorems, under SC and x86-TSO, and
-files/tmpfs_dir.c is emitted from it. files/tmpfs.c calls it for
-what it did before (lookup, create, unlink, readdir, the mount's
-root) with ".." now the parent word's node. LEFT, all trusted C and
-the dispatcher, none of it proof: (a) files/tmpfs.c: vnode_ops.mkdir
-(a node made S_IFDIR, then tmpfs_dir_insert with kd 1) and .rmdir
-(tmpfs_dir_remove with wd 1, the record freed), and tmpfs_release
-calling tmpfs_dir_orphan and putting the node it answers, so a
-removed directory's parent reference goes back; (b) files/calls.c:
-sys_mkdir, sys_mkdirat, sys_rmdir, and unlinkat's AT_REMOVEDIR
-(ENOSYS today), by sys_unlinkat's pattern; (c) three dispatcher
-arms (mkdir 83, rmdir 84, mkdirat 258), each a path copied in:
-append to syscall/dispatch.lean's `cases`, run
-syscall/regen_proof.py (it writes dispatch.lean's and
-dispatch_step.lean's windows), and add the new sites by hand to the
-lists PLAN's w2b and w2c entries name; (d) judge lines in
-user/t_tmpfs.c against the reference kernel (mkdir, rmdir of an
-empty and a full directory, ".." of a removed cwd, getdents), and
-syscall/ABI.md. One inexactness to mend with it: tmpfs_unlink sets
-the ctime of the node it looked up, since the remove now clears the
-record's node word (the comment there). files/tmpfs_dir_sim.py is
-the statement on executions (24 runs, nine mutants each failing).
-(2) G8p, part 2: port scheduler/whole3's family onto runqueue3's
+(1) G8p, part 2: port scheduler/whole3's family onto runqueue3's
 enqueue, so that the scheduler's liveness and INTR_OFF_MAX are
 theorems of the running text again (expected 7 400 at four CPUs,
 by arithmetic); until then every document that states them says
 they are of the enqueue before the flip.
-(3) THE LENDING SWITCH IS HELD (the coordinating session's hold,
+(2) THE LENDING SWITCH IS HELD (the coordinating session's hold,
 which the owner may lift): priority lending is proved of a model
 whose locks and thread records are never freed or reused
 (concurrency/lendlock.lean); G8s found by reading that the kernel
@@ -153,7 +126,9 @@ and unlinked, its names and its files' frames by emitted, proved
 programs (w2b, done 2026-11-16); its files' attributes, umask,
 pread64 and pwrite64, statfs, and a truncation to any size, whose
 cut of the index is emitted and proved (w2c, done 2026-11-17;
-directories, rename and links are w2d to w2g).
+directories are in too (w2d, 2026-11-17: mkdir, mkdirat, rmdir
+and unlinkat AT_REMOVEDIR, a removed cwd's parent kept to its final
+release); rename, links and mount options are w2e to w2g).
 Proofs 1, 2, 3a, 3b, 3c and 4 done; the scheduler loop is emitted
 (scheduler/loop.c: schedule and sched_finish, 2026-10-29) with the
 run queue, the wake list and the sleep-queue serve as call-refined
@@ -15789,12 +15764,12 @@ LEFT, each recorded where it lives:
   measured (t_tmpfs's line creates after "..").
 (w2d, larger model; w2a's cut, the owner's word of 2026-11-16;
 taken, 2026-11-16; paused with the rest; its proved part landed
-from the coordinating thread, 2026-11-17; THE CALLS ARE LEFT)
-w2d, IN PART, 2026-11-17: the directories' program, its invariant,
+from the coordinating thread, 2026-11-17; done in the final checkpoint below)
+w2d, FIRST CHECKPOINT, 2026-11-17: the directories' program, its invariant,
 its step theorem and its theorems are on main and the kernel runs
 the emitted text; mkdir and rmdir are not reachable yet. What is in
-and exactly what is left is the HANDOFF section's item (1), at the
-head of this file; the statements are files/INVARIANTS.md's ("The
+and exactly what was left is implemented in the final checkpoint
+below; the statements are files/INVARIANTS.md's ("The
 tmpfs", the paragraph of tmpfs_dir.lean's guarantees). The session
 that wrote the family had it on a side branch at the pause, noted
 as unfinished; built on main it needed a recursion limit in
@@ -15810,6 +15785,64 @@ whose theorems read only zero or not, and the two `*err = er`);
 test/boot PASS, 241 checks; test/diff, 39 of 39 programs agree
 (t_tmpfs and the shell session as before: nothing a program can
 call changed).
+w2d DONE, FINAL CHECKPOINT, 2026-11-17: the directory calls and
+parent release are in the kernel. In:
+- files/tmpfs.c: mkdir through insert with kd 1, rmdir through
+  remove with wd 1, and orphan at release, the returned parent
+  reference put with neither tmpfs lock held. A removed directory
+  lists nothing; a live one's ".." reports its parent's inode.
+  mkdir applies umask, drops the caller's setuid/setgid bits,
+  keeps sticky, and inherits a setgid parent's group and bit;
+  regular files inherit that parent's group too.
+- files/calls.c: mkdir, mkdirat, rmdir and unlinkat AT_REMOVEDIR,
+  using parent_of and the filesystem's atomic name operation; the
+  dirfd's low 32 bits sign extended, including a zero-extended
+  AT_FDCWD. The dots, slashes, mount points, empty paths, types
+  and errors are user/t_tmpfs.c's reference-Linux measurements.
+- syscall/dispatch.lean: three arms appended, syscall numbers 83,
+  84 and 258; 1845 instructions, 58 proof windows and 130 copy
+  sites. regen_proof.py wrote the windows; the sites' clauses,
+  macros, call table, dispatch_copy and ucopy_sites' tables were
+  extended by hand. dispatch.c is emitted; the SC and TSO range
+  theorems and the copies through the HAL are rebuilt.
+- The ctime race is mended: the emitted remove calls the trusted
+  tmpfs_unlinked(nd) after the name lock's release, while the
+  name's reference still holds the exact node removed, then puts
+  that reference. The wrapper's modeled body is vnodePut, so the
+  directory program is still the same 377 instructions and the
+  existing SC/TSO family is rebuilt unchanged. Its ctime writes
+  are outside that model. test/tmpfs_unlink/run.py copies the real
+  C bodies, forces a replacement between lookup and remove, and
+  checks both nodes' times and the removed node's time at its put:
+  the old glue fails, the new passes. files/Makefile runs it.
+- Judges: t_tmpfs's 198 lines, the shell's 31 (mkdir -p and rm -rf
+  included); dirfds, a removed cwd, both child and parent removed
+  while the child is held, and 256 orphaned ancestors released at
+  the deepest directory's last close. The compiled release tail-
+  calls vnode_put. t_tmpstress now also races mkdir, insertion
+  through a dirfd, rmdir and parent lookup among four workers;
+  no names, no tmpfs-owned frames, and the free frames back.
+GATE: make with no warning, 84 matches; census 78 listings, 6108
+instructions, passing; test/boot PASS, 241 checks. All 39
+differential programs agree: 36 in the full run; the three FUSE
+judges initially could not fetch the reference module through the
+sandbox, then passed after refmod.py fetched it with network
+access. The kernel image was unchanged (SHA256
+81ea53a7691930791ee0eff3549ae262ab99f0a0a1475625d4df1172ba12f9f7).
+The focused tmpfs and shell runs pass too. On this macOS host the
+GNU --wrap C fixtures use
+HOSTCC through a Linux Docker compiler/runner; Lean stays native.
+The census has one additional read of the existing space_evict
+cross-call's S-to-arg binding. Two stale unknown rows are removed,
+their trusted readings kept as comments: g6e's prototype finder
+takes fn(f) and printk_nolock's calls for their own prototypes.
+This does not close g6e or change their C.
+LEFT: the walk's composition through concurrently changing tmpfs
+directories (u1b2's form), as files/INVARIANTS.md says. The optional
+nested getcwd pathname check failed across the tmpfs mount boundary
+(chdir itself works); keep that with the existing getcwd/vnode_path
+queue, not as a passed property of this grain. fchdir is ENOSYS
+already, so the removed-cwd judge enters with chdir before rmdir.
 (w2c, smaller model; w2a's cut, the owner's word of 2026-11-16; taken, 2026-11-16)
 w2c DONE (2026-11-17): the attribute calls on the tmpfs, a partial
 truncation emitted and proved, umask, pread64 and pwrite64, statfs's

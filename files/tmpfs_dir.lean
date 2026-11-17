@@ -310,7 +310,9 @@ def removeS (acq rel : Stmt) : Stmt := seqs [
           .skip])
       (seqs [.assign "prev" (v "cur"), .load "cur" (enextOf (v "cur"))])]),
   unlockT rel,
-  .ite (.ne (v "nd") NONE) (vnodePut "nd") (.assign "cur" NONE),
+  -- The trusted wrapper touches only attributes outside this model,
+  -- then drops the name's reference by this same vnodePut body.
+  .ite (.ne (v "nd") NONE) (.call "tmpfs_unlinked(nd)" (vnodePut "nd")) (.assign "cur" NONE),
   .call "*err = er" .skip]
 
 /-- `bc = tmpfs_dir_next(tf, d, pos, out)`. -/

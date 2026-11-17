@@ -166,6 +166,7 @@ static bool creating(uint64_t flags) { return (flags & O_CREAT) && !(flags & O_P
  * caller's, and the name in the buffer; an error and no reference. */
 static uint64_t parent_of(uint64_t dirfd, struct vnode **dir, const char **name, uint64_t *namelen)
 {
+    dirfd = (uint64_t)(int64_t)(int32_t)dirfd;        /* Linux's int, including zero-extended AT_FDCWD */
     struct vnode *start = NULL;
     if (path()[0] == 0)
         return ERR(ENOENT);
@@ -284,20 +285,15 @@ bool open_truncates_dir(uint64_t flags, struct vnode *v)
  * directory (vnode_ops.unlink). Linux's answers as measured
  * (doc/tmpfs-survey.md, 1.2; user/t_tmpfs.c): a path of slashes, or
  * whose last name is "." or "..", is EISDIR; a name that is not
- * there ENOENT; a directory's EISDIR (rmdir's and AT_REMOVEDIR's
- * work: PLAN.md, w2d; AT_REMOVEDIR is ENOSYS until then, as rmdir
- * is); a file's name before a slash ENOTDIR; then EROFS where the
+ * there ENOENT; a directory's EISDIR; a file's name before a slash
+ * ENOTDIR; then EROFS where the
  * directory's filesystem removes nothing, which Linux answers before
  * it looks the name up and the reference kernel's root, writable,
  * never answers (syscall/ABI.md). The name is looked up here only
  * for those answers: the removal is the filesystem's own search and
  * one step, and answers ENOENT itself where the name went between. */
-uint64_t sys_unlinkat(uint64_t dirfd, uint64_t flags)
+static uint64_t remove_at(uint64_t dirfd, bool directory)
 {
-    if (flags & ~(uint64_t)AT_REMOVEDIR)
-        return ERR(EINVAL);
-    if (flags & AT_REMOVEDIR)
-        return ERR(ENOSYS);
     struct vnode *dir = NULL, *v = NULL;
     const char *name = NULL;
     uint64_t namelen = 0;
@@ -306,20 +302,68 @@ uint64_t sys_unlinkat(uint64_t dirfd, uint64_t flags)
         return r;
     if (namelen == 0 || dots(name, namelen)) {
         vnode_put(dir);
-        return ERR(EISDIR);
+        return !directory ? ERR(EISDIR) : namelen == 0 ? ERR(EBUSY) :
+               namelen == 1 ? ERR(EINVAL) : ERR(ENOTEMPTY);
     }
     r = dir->ops->lookup != NULL ? dir->ops->lookup(dir, name, namelen, &v) : ERR(ENOTDIR);
     if (r == 0) {
-        r = S_ISDIR(v->mode) ? ERR(EISDIR) : name[namelen] == '/' ? ERR(ENOTDIR) : 0;
+        if (directory)
+            r = !S_ISDIR(v->mode) ? ERR(ENOTDIR) :
+                __atomic_load_n(&v->mounted, __ATOMIC_ACQUIRE) != 0 ? ERR(EBUSY) : 0;
+        else
+            r = S_ISDIR(v->mode) ? ERR(EISDIR) : name[namelen] == '/' ? ERR(ENOTDIR) : 0;
         vnode_put(v);
     }
-    if (r == 0)
-        r = dir->ops->unlink != NULL ? dir->ops->unlink(dir, name, namelen) : ERR(EROFS);
+    if (r == 0) {
+        if (directory)
+            r = dir->ops->rmdir != NULL ? dir->ops->rmdir(dir, name, namelen) : ERR(EROFS);
+        else
+            r = dir->ops->unlink != NULL ? dir->ops->unlink(dir, name, namelen) : ERR(EROFS);
+    }
     vnode_put(dir);
     return r;
 }
 
+uint64_t sys_unlinkat(uint64_t dirfd, uint64_t flags)
+{
+    if (flags & ~(uint64_t)AT_REMOVEDIR)
+        return ERR(EINVAL);
+    return remove_at(dirfd, (flags & AT_REMOVEDIR) != 0);
+}
+
 uint64_t sys_unlink(void) { return sys_unlinkat(AT_FDCWD, 0); }
+uint64_t sys_rmdir(void) { return remove_at(AT_FDCWD, true); }
+
+/* mkdir and mkdirat of the path already copied by the dispatcher.
+ * The filesystem's mkdir performs its own atomic test and insert;
+ * this lookup is only for EEXIST before the read-only default. */
+uint64_t sys_mkdirat(uint64_t dirfd, uint64_t mode)
+{
+    struct vnode *dir = NULL, *v = NULL;
+    const char *name = NULL;
+    uint64_t namelen = 0;
+    uint64_t r = parent_of(dirfd, &dir, &name, &namelen);
+    if (r != 0)
+        return r;
+    if (namelen == 0 || dots(name, namelen)) {
+        r = ERR(EEXIST);
+    } else {
+        r = dir->ops->lookup != NULL ? dir->ops->lookup(dir, name, namelen, &v) : ERR(ENOTDIR);
+        if (r == 0) {
+            vnode_put(v);
+            r = ERR(EEXIST);
+        } else if (r == ERR(ENOENT)) {
+            r = dir->ops->mkdir != NULL ?
+                dir->ops->mkdir(dir, name, namelen, (uint32_t)(mode & ~umask_now() & 07777), &v) : ERR(EROFS);
+            if (r == 0)
+                vnode_put(v);                       /* the mkdir caller's reference, not the name's */
+        }
+    }
+    vnode_put(dir);
+    return r;
+}
+
+uint64_t sys_mkdir(uint64_t mode) { return sys_mkdirat(AT_FDCWD, mode); }
 
 /* --- Attributes: chmod, chown, utimensat, truncate (PLAN.md, w2c) --- */
 

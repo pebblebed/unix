@@ -176,7 +176,7 @@ struct kdirent {
  *
  * Filled by: the initramfs, the six above and nothing else; the
  * tmpfs (files/tmpfs.c), those and create, unlink, write, open, lock,
- * unlock, setattr and fsync; mkdir, rmdir, rename, link and symlink
+ * unlock, setattr, fsync, mkdir and rmdir; rename, link and symlink
  * by no filesystem yet (PLAN.md, w2d to w2f, u1f, u1g), and no core
  * path calls them. `fsync` NULL is 0 for a regular file or a
  * directory: nothing backs the bytes but memory (files/calls.c). */

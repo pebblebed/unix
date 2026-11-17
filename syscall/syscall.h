@@ -96,6 +96,9 @@
 #define SYS_mount           165
 #define SYS_umount2         166
 #define SYS_unlink          87
+#define SYS_mkdir           83
+#define SYS_rmdir           84
+#define SYS_mkdirat         258
 #define SYS_unlinkat        263
 #define SYS_sendto          44       /* the socket calls (files/sock.h, files/sockcall.c) */
 #define SYS_recvfrom        45

@@ -207,42 +207,15 @@ fault on main mended, the judge kernel build/pipeclose/); m3b
 (06075e2: empty page tables go back, vm/space.lean&#x27;s `trim`); w2c
 (a073639: tmpfs attributes, umask, pread64 and pwrite64, statfs,
 truncation; the dispatcher&#x27;s step theorem split into
-syscall/dispatch.lean and dispatch_step.lean); and w2d&#x27;s proved
-part, below.
+syscall/dispatch.lean and dispatch_step.lean); and w2d&#x27;s directories,
+the proved family and the calls, below.
 IN FLIGHT, in order of how near each is.
-(1) w2d, tmpfs directories: THE PROVED FAMILY IS ON MAIN AND THE
-CALLS ARE NOT. files/tmpfs_dir.lean is the seven-function program
-(lookup, insert with `kd`, remove with `wd`, next, root, parent,
-orphan; 377 instructions), files/tmpfs_dir_inv.lean its invariant,
-tmpfs_dir_w1 to _w4 and tmpfs_dir_step the step theorem,
-tmpfs_dir_thm the theorems, under SC and x86-TSO, and
-files/tmpfs_dir.c is emitted from it. files/tmpfs.c calls it for
-what it did before (lookup, create, unlink, readdir, the mount&#x27;s
-root) with &quot;..&quot; now the parent word&#x27;s node. LEFT, all trusted C and
-the dispatcher, none of it proof: (a) files/tmpfs.c: vnode_ops.mkdir
-(a node made S_IFDIR, then tmpfs_dir_insert with kd 1) and .rmdir
-(tmpfs_dir_remove with wd 1, the record freed), and tmpfs_release
-calling tmpfs_dir_orphan and putting the node it answers, so a
-removed directory&#x27;s parent reference goes back; (b) files/calls.c:
-sys_mkdir, sys_mkdirat, sys_rmdir, and unlinkat&#x27;s AT_REMOVEDIR
-(ENOSYS today), by sys_unlinkat&#x27;s pattern; (c) three dispatcher
-arms (mkdir 83, rmdir 84, mkdirat 258), each a path copied in:
-append to syscall/dispatch.lean&#x27;s `cases`, run
-syscall/regen_proof.py (it writes dispatch.lean&#x27;s and
-dispatch_step.lean&#x27;s windows), and add the new sites by hand to the
-lists PLAN&#x27;s w2b and w2c entries name; (d) judge lines in
-user/t_tmpfs.c against the reference kernel (mkdir, rmdir of an
-empty and a full directory, &quot;..&quot; of a removed cwd, getdents), and
-syscall/ABI.md. One inexactness to mend with it: tmpfs_unlink sets
-the ctime of the node it looked up, since the remove now clears the
-record&#x27;s node word (the comment there). files/tmpfs_dir_sim.py is
-the statement on executions (24 runs, nine mutants each failing).
-(2) G8p, part 2: port scheduler/whole3&#x27;s family onto runqueue3&#x27;s
+(1) G8p, part 2: port scheduler/whole3&#x27;s family onto runqueue3&#x27;s
 enqueue, so that the scheduler&#x27;s liveness and INTR_OFF_MAX are
 theorems of the running text again (expected 7 400 at four CPUs,
 by arithmetic); until then every document that states them says
 they are of the enqueue before the flip.
-(3) THE LENDING SWITCH IS HELD (the coordinating session&#x27;s hold,
+(2) THE LENDING SWITCH IS HELD (the coordinating session&#x27;s hold,
 which the owner may lift): priority lending is proved of a model
 whose locks and thread records are never freed or reused
 (concurrency/lendlock.lean); G8s found by reading that the kernel
@@ -528,14 +501,14 @@ did the grains are stopped and hold nothing that is not on origin.</pre>
 <tr><th scope="row"><code>time</code></th><td class="n">410</td><td class="n">291</td><td class="n">58%</td><td class="n">10,548</td><td>callout.c, epoch.c, handoff.c, tick.c</td><td>callout_glue.c and headers; callout.c and tick.c are emitted</td><td>P3 (the callouts)</td></tr>
 <tr><th scope="row"><code>memory_management</code></th><td class="n">474</td><td class="n">460</td><td class="n">51%</td><td class="n">13,325</td><td>boot_alloc.c, frame.c, share.c, slab.c</td><td>boot_map.c, the tables, headers; the slab and the boot allocator are emitted</td><td>V5 (the slab)</td></tr>
 <tr><th scope="row"><code>vm</code></th><td class="n">544</td><td class="n">1,976</td><td class="n">22%</td><td class="n">28,014</td><td>kva.c, kva_region.c, slot_arena.c, space_switch.c, space_vm.c</td><td>space.c, kstack.c; the region allocator is emitted</td><td>V1 to V3</td></tr>
-<tr><th scope="row"><code>syscall</code></th><td class="n">2,401</td><td class="n">874</td><td class="n">73%</td><td class="n">7,751</td><td>dispatch.c, ucopy.c</td><td>syscall.h, dispatch_prims.h</td><td>S1</td></tr>
-<tr><th scope="row"><code>files</code></th><td class="n">5,267</td><td class="n">11,256</td><td class="n">32%</td><td class="n">164,412</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_pages.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, initramfs.c, consdev.c; pipe.c is emitted</td><td>F1 and F2</td></tr>
+<tr><th scope="row"><code>syscall</code></th><td class="n">2,443</td><td class="n">880</td><td class="n">74%</td><td class="n">7,842</td><td>dispatch.c, ucopy.c</td><td>syscall.h, dispatch_prims.h</td><td>S1</td></tr>
+<tr><th scope="row"><code>files</code></th><td class="n">5,269</td><td class="n">11,335</td><td class="n">32%</td><td class="n">164,416</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_pages.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, initramfs.c, consdev.c; pipe.c is emitted</td><td>F1 and F2</td></tr>
 <tr><th scope="row"><code>proc</code></th><td class="n">852</td><td class="n">3,847</td><td class="n">18%</td><td class="n">13,859</td><td>exec_load.c, exec_stack.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c</td><td>P1 and P2</td></tr>
 <tr><th scope="row"><code>devices</code></th><td class="n">869</td><td class="n">2,352</td><td class="n">27%</td><td class="n">14,921</td><td>console_io.c, ldisc.c, pci_cfg.c, tty_io.c, virtq.c</td><td>tty.c, printk.c; tty_write and console_write are emitted</td><td>F3 (the line discipline)</td></tr>
 <tr><th scope="row"><code>lib</code></th><td class="n">122</td><td class="n">61</td><td class="n">67%</td><td class="n">893</td><td>string.c</td><td>strstr.c, panic.c; string.c&#x27;s five functions are emitted</td><td>No row.</td></tr>
     </tbody>
-    <tfoot><tr><th scope="row">All</th><td class="n">14,361</td><td class="n">29,694</td>
-      <td class="n">33%</td><td class="n">445,487</td>
+    <tfoot><tr><th scope="row">All</th><td class="n">14,405</td><td class="n">29,779</td>
+      <td class="n">33%</td><td class="n">445,582</td>
       <td colspan="3">Lines count less than what they guard: the emitted share is the locks, the scheduler, the queues, the shootdown, the cross-call, the allocators of frames and regions, the reference counts of files and vnodes, and every user pointer the dispatcher takes.</td></tr></tfoot>
   </table>
   </div>

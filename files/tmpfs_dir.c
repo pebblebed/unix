@@ -1,12 +1,14 @@
 /* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/tmpfs_dir.lean by `lake build tmpfs_dir_gen`.
- * Do not edit. The Lean files hold a tmpfs directory's four
+ * Do not edit. The Lean files hold a tmpfs directory's seven
  * operations, each one section of the tmpfs's name lock: a name
  * looked up, with the reference taken inside the section; a record
  * put at the list's head under a name no record has, with the name's
  * reference to its node; a name's record taken out of the list and
- * its reference put after the release; the record of the greatest
- * cookie below a position; the proofs (tmpfs_dir_inv, tmpfs_dir_step,
+ * its reference put through tmpfs_unlinked after the release (the
+ * wrapper sets the exact removed node's ctime, outside the model);
+ * the record of the greatest cookie below a position; the root,
+ * parent and orphan; the proofs (tmpfs_dir_inv, tmpfs_dir_step,
  * tmpfs_dir_thm: name_mutex, dir_list, vnode_count, named_live,
  * get_live, lookup_sees, insert_sees, remove_sees, link_count,
  * record_once, freed_unnamed, and tmpfs_dir_tso, the same under
@@ -172,7 +174,7 @@ struct tmpfs_ent * tmpfs_dir_remove(struct tmpfs *tf, struct vnode *d, uint64_t 
     }
     adaptive_release(&tf->lock);
     if (nd != NULL) {
-        vnode_put(nd);
+        tmpfs_unlinked(nd);
     } else {
         cur = NULL;
     }

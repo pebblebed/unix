@@ -1,5 +1,11 @@
 Tests.
 
+test/tmpfs_unlink/run.py copies the emitted directory remove and
+trusted unlink bodies into a host judge. It forces a name replacement
+between a lookup and removal: only the exact removed node's ctime
+may change, while the name's reference still holds it. The old glue
+fails; files/Makefile's check runs it with the emitted-source checks.
+
 Two kinds. Boot tests run the kernel under QEMU and check output.
 Differential tests run the same static Linux binary on a real Linux
 kernel and on this one, and diff the observable behaviour: exit status,

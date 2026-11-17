@@ -2231,12 +2231,18 @@ establishes is taken as an axiom by everything that runs after it.
     a node has a `state` and a `parent` word that tmpfs_dir.c alone
     writes under the tmpfs's lock, the mount's root is made a
     directory by tmpfs_dir_root, ".." is tmpfs_dir_parent's answer,
-    and create and unlink pass kd 0 and wd 0 and return the
-    emitted function's error; unlink sets the ctime of the node it
-    looked up, the removed record's node word being cleared by the
-    remove (a node already removed by another call, in the race
-    where the name was replaced between the two). No mkdir, rmdir
-    or orphan is called yet. As before: (a name compared
+    create and unlink pass kd 0 and wd 0, mkdir and rmdir pass 1,
+    and return the emitted function's error. release calls orphan
+    at the count's zero, frees the node and its frames, then puts
+    the parent reference with neither tmpfs lock held. The remove's
+    tmpfs_unlinked wrapper sets the exact removed node's ctime
+    after the name lock's release and before putting the name's
+    reference (its body as modeled is vnode_put; the attributes are
+    outside the directory model). There is no earlier lookup's
+    node taken for the removed one: test/tmpfs_unlink/run.py forces
+    that replacement race on these C bodies. readdir answers no
+    entry for a removed directory, and the parent's inode for a
+    live directory's "..". As before: (a name compared
     and copied whole, at most NAME_MAX bytes; a new frame zeros and
     its owner the tag asked, none at USER_FRAME_RESERVE free; a
     frame freed is one the caller alone has). A node and a name's
@@ -2245,7 +2251,7 @@ establishes is taken as an axiom by everything that runs after it.
     record by the create that found the name taken or the unlink
     that took it out, a node by release, which frees its index's
     frames first and which only vnode_put's zero calls. The name
-    lock is taken inside the four emitted functions only; a node's
+    lock is taken inside the seven emitted functions only; a node's
     lock by lock and unlock for the core and around the three
     sections of tmpfs.c itself (an open's truncation, a release's
     detach, getattr's read of the size); the two never together. A
@@ -2264,12 +2270,18 @@ establishes is taken as an axiom by everything that runs after it.
     the file is made, and frees the file where that refuses.
     calls.c: pos_lock takes a regular file's data lock under its
     position lock and pos_unlock releases it first; open_resolve
-    and sys_unlinkat walk to the parent (vfs_lookup_parent), put
+    sys_unlinkat, sys_mkdirat and sys_rmdir walk to the parent
+    (vfs_lookup_parent), put
     the directory's reference on every path, hand the filesystem
     the name the walk stored and its length, with no "." or "..",
     no empty name and no name before a slash but as their comments
     say, and answer Linux's errors in the order user/t_tmpfs.c
-    measured; open_resolve hands back one reference or none.
+    measured; the dirfd is Linux's int (its low 32 bits, sign
+    extended), mkdir's mode is masked by umask, and open_resolve
+    hands back one reference or none. mkdir drops the caller's
+    setuid/setgid bits and keeps sticky; a setgid parent's group,
+    read under its node lock, is inherited by a new file and a
+    directory, and its setgid bit by a directory.
     exec.c: image_read takes the vnode's data lock around its read
     where the filesystem has one. start.c mounts a tmpfs on the
     initramfs's /tmp before the first user thread and panics where
@@ -2285,8 +2297,9 @@ establishes is taken as an axiom by everything that runs after it.
     node's lock; every time a node holds, and its owner, group,
     permission bits and page count, is written under its node's lock
     only (a directory's at a create or an unlink, after the name
-    lock's section; an unlinked node's ctime through a reference a
-    lookup took before the removal); a time is clock_ns's
+    lock's section; an unlinked node's ctime while the name's own
+    reference still holds it, after the name lock is released);
+    a time is clock_ns's
     CLOCK_REALTIME or one utimensat gave. vfs.c: a regular file's
     read and write go through pos_word, the calling thread's
     pread64 or pwrite64 offset while exec_buf::pio_on, else the

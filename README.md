@@ -1839,7 +1839,7 @@ Map of the source tree:
       tmpfs.c            the filesystem type "tmpfs", mounted on /tmp
                          at boot: nodes and records, the primitives,
                          and the vnode operations (lookup, readdir,
-                         create, unlink, read, write, open's O_TRUNC,
+                         create, unlink, mkdir, rmdir, read, write, open's O_TRUNC,
                          the data lock, release) over the two; trusted
       fuse_opts.lean     mount(2)'s data string for the type "fuse",
                          read a byte at a time as the reference kernel
@@ -2060,9 +2060,12 @@ addresses and MAP_FIXED inside the caller's own; exec's .bss as zero
 pages; poll and ppoll to RLIMIT_NOFILE; CLOCK_REALTIME from the CMOS
 clock's epoch; the walk following symbolic links of the image, but a
 last link, which every call still answers itself (F4f); a tmpfs on
-/tmp, the first filesystem that can be written: files in its one
-directory created (O_CREAT, O_EXCL), written (holes, O_APPEND,
-O_TRUNC) and unlinked, with unlink and unlinkat (w2b).
+/tmp, the first filesystem that can be written: files created
+(O_CREAT, O_EXCL), written (holes, O_APPEND, O_TRUNC) and unlinked
+(w2b), their attributes and truncation (w2c), and nested directories
+with mkdir, mkdirat, rmdir and unlinkat's AT_REMOVEDIR (w2d,
+2026-11-17). A removed cwd or directory descriptor keeps its parent
+alive until its final release.
 
 Proved against trusted. The C inside the proved boundary is emitted, and
 each emitted file has its "matches" line in `make`. New among it:

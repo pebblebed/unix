@@ -1,0 +1,112 @@
+# Copyright 2026 Pebblebed Management Company, LLC.
+"""Force the lookup/remove race from PLAN's w2d on the real C bodies.
+
+An earlier lookup can return an old node while remove takes a replacement
+with the same name. Copy the checked-in emitted remove and trusted glue
+unchanged; the stub lookup supplies that old reference. Only the node
+actually removed may get a new ctime, before its name's reference is put.
+An optional source root runs the same judge against an older checkout.
+"""
+from pathlib import Path
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+def body(text, name):
+    m = re.search(r"(?m)^[^\n]*\b" + re.escape(name) + r"\([^;]*?\)\n\{", text)
+    if m is None:
+        return ""
+    depth = 1
+    end = m.end()
+    while depth:
+        depth += (text[end] == "{") - (text[end] == "}")
+        end += 1
+    return text[m.start():end] + "\n"
+
+
+root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
+glue = (root / "files/tmpfs.c").read_text()
+emitted = (root / "files/tmpfs_dir.c").read_text()
+prefix = r'''
+#include <assert.h>
+#include <errno.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#define ERR(e) (-(uint64_t)(e))
+#define S_ISDIR(m) ((m) == 0040000)
+#define TMPFS_LIVE 1
+#define TMPFS_DEAD 2
+struct adaptive { int held; };
+struct vnode { uint64_t refs, nlink, mode; };
+struct tmpfs_ent { struct tmpfs_ent *next; struct vnode *node; };
+struct tmpfs { struct adaptive lock; };
+struct tmpfs_node {
+    struct vnode v;
+    struct tmpfs *tf;
+    struct adaptive lock;
+    struct { struct tmpfs_ent *head; } dir;
+    uint64_t state;
+    struct vnode *parent;
+    uint64_t ctime[2];
+};
+static struct tmpfs_node old, removed;
+static int locked;
+static uint64_t ctime_at_put;
+static struct tmpfs_node *node_of(struct vnode *v) { return (void *)v; }
+static struct tmpfs_node *tmpfs_nd(struct vnode *v) { return node_of(v); }
+static void adaptive_acquire(struct adaptive *l) { assert(!locked && !l->held); locked = l->held = 1; }
+static void adaptive_release(struct adaptive *l) { assert(locked && l->held); locked = l->held = 0; }
+static void now(uint64_t t[2]) { t[0] = 100; t[1] = 0; }
+static void tset(uint64_t a[2], const uint64_t b[2]) { a[0] = b[0]; a[1] = b[1]; }
+static void vnode_put(struct vnode *v) {
+    assert(!locked && v->refs > 0);
+    if (v == &removed.v) ctime_at_put = removed.ctime[0];
+    --v->refs;
+}
+static void dir_changed(struct tmpfs_node *d) { assert(!locked); (void)d; }
+static void kfree(void *p) { assert(!locked); free(p); }
+static uint64_t tmpfs_name_eq(const struct tmpfs_ent *e, const char *name, uint64_t len)
+{ (void)e; (void)name; (void)len; return 1; }
+static struct vnode *tmpfs_dir_lookup(struct tmpfs *tf, struct vnode *d, const char *name, uint64_t len)
+{ (void)tf; (void)d; (void)name; (void)len; ++old.v.refs; return &old.v; }
+void tmpfs_unlinked(struct vnode *v);
+'''
+main = r'''
+int main(void)
+{
+    struct tmpfs tf = {0};
+    struct tmpfs_node parent = {.v = {.refs = 1, .mode = 0040000}, .tf = &tf, .state = TMPFS_LIVE};
+    old.v.refs = 1;
+    old.ctime[0] = removed.ctime[0] = 10;
+    removed.v.refs = 2;
+    removed.v.nlink = 1;
+    removed.tf = &tf;
+    struct tmpfs_ent *e = calloc(1, sizeof *e);
+    e->node = &removed.v;
+    parent.dir.head = e;
+    uint64_t r = tmpfs_unlink(&parent.v, "same-name", 9);
+    if (r || old.ctime[0] != 10 || removed.ctime[0] != 100 ||
+        ctime_at_put != 100 || old.v.refs != 1 || removed.v.refs != 1 || removed.v.nlink || parent.dir.head || locked) {
+        fprintf(stderr, "tmpfs unlink race: old ctime %llu, removed ctime %llu, result %llu\n",
+                (unsigned long long)old.ctime[0], (unsigned long long)removed.ctime[0], (unsigned long long)r);
+        return 1;
+    }
+    puts("tmpfs unlink: a replacement's ctime, on the exact removed node, before its put");
+}
+'''
+copied = body(emitted, "tmpfs_dir_remove")
+assert copied, "no emitted remove definition"
+for name in ("tmpfs_unlinked", "tmpfs_remove", "tmpfs_unlink"):
+    copied += body(glue, name)
+with tempfile.TemporaryDirectory(prefix="punix-unlink-") as tmp:
+    src, exe = Path(tmp) / "judge.c", Path(tmp) / "judge"
+    src.write_text(prefix + copied + main)
+    cc = os.environ.get("HOSTCC") or shutil.which("clang") or "cc"
+    subprocess.run([cc, "-std=c11", "-O2", str(src), "-o", str(exe)], check=True)
+    sys.exit(subprocess.run([str(exe)]).returncode)

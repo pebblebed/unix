@@ -81,7 +81,8 @@ stage given back once on every path out of the gather
 of the stage reached only when every iovec was copied whole
 (`record_write_whole`), so a fault part-way hands nothing on;
 the paths of open, openat, stat, lstat, newfstatat, access,
-faccessat, chdir, readlinkat, mount (its target and its source) and
+faccessat, chdir, readlinkat, mkdir, mkdirat, rmdir,
+mount (its target and its source) and
 umount2 (EXEC_STR_MAX bytes each, into the thread's path buffer);
 mount's type (EXEC_STR_MAX bytes, into the thread's chunk buffer)
 and its data string (SCRATCH_LEN bytes, into its scratch area), each
@@ -197,7 +198,7 @@ proofs (`prim_copy_in`, `prim_copy_out`, `chunk_copy_in`,
 `chunk_copy_out`, `scan_copy_in`, `scan_copy_out`): a site of the
 dispatcher, its body at its copy call with the site's arguments, and
 the copy run on the machine of arch/x86_64/hal/uaccess.lean;
-a hundred and eleven of the hundred and fourteen sites
+a hundred and twenty-seven of the hundred and thirty sites
 (`rows_cover`), the other three being the futex word and the two
 kept pointers. A copy out goes on through the HAL's wrapper
 (`wrap_copy_out`): between one and UACCESS_COW_TRIES + 1 raw copies,
@@ -208,7 +209,7 @@ uaccess_copy_out but the boot exercise's probes
 line or two of trusted C that hands a checked pointer on unchanged
 (inspection, as it was, of much less): the dispatcher's call text
 to the body's arguments, directly for fifty-three sites and through
-vfs_path_in (files/calls.c, to exec_path: thirteen sites),
+vfs_path_in (files/calls.c, to exec_path: the path sites),
 sock_ctl_in and sock_ctl_out (files/sockcall.c, to
 vfs_copy_in_chunk and vfs_copy_out_chunk with the chunk the
 dispatcher cut: two sites),

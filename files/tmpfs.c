@@ -31,7 +31,7 @@
  * unmounted (fs_ops.busy is NULL, EBUSY).
  *
  * Locks. The name lock (class tmpfs) is taken and released inside
- * tmpfs_dir.c's four operations and nowhere else; a node's lock
+ * tmpfs_dir.c's seven operations and nowhere else; a node's lock
  * (the same class: no two locks of a tmpfs are held together) by
  * `lock` and `unlock` for the core, and here around an open's
  * truncation, a release's, getattr's read of the size and the
@@ -203,11 +203,28 @@ static struct tmpfs_node *node_new(struct tmpfs *tf, uint32_t mode)
 static void tmpfs_release(struct vnode *v)
 {
     struct tmpfs_node *n = node_of(v);
+    struct vnode *parent = tmpfs_dir_orphan(n->tf, v);
     adaptive_acquire(&n->lock);                      /* no one contends: tmpfs_index_detach's caller holds it */
     struct frame *rt = tmpfs_index_detach(n);
     adaptive_release(&n->lock);
     tmpfs_tree_free(n->tf, rt);
     kfree(n);
+    if (parent != NULL)
+        vnode_put(parent);                          /* the orphan's reference, with neither lock held */
+}
+
+/* The name's reference still holds the exact node removed, including
+ * when another CPU replaced the name after a caller's earlier lookup.
+ * The directory program calls this only after releasing the name lock. */
+void tmpfs_unlinked(struct vnode *v)
+{
+    struct tmpfs_node *n = node_of(v);
+    adaptive_acquire(&n->lock);
+    uint64_t t[2];
+    now(t);
+    tset(n->ctime, t);
+    adaptive_release(&n->lock);
+    vnode_put(v);
 }
 
 /* --- The vnode operations ------------------------------------------- */
@@ -247,9 +264,14 @@ static uint64_t tmpfs_readdir(struct vnode *dir, uint64_t *pos, struct kdirent *
     if (!S_ISDIR(dir->mode))
         return ERR(ENOTDIR);
     struct tmpfs_node *d = node_of(dir);
+    if (__atomic_load_n(&d->state, __ATOMIC_ACQUIRE) != TMPFS_LIVE)
+        return 0;                                   /* an open removed directory lists no dots either */
     if (*pos < 2) {
         uint64_t top = *pos == 0 ? 0 : tmpfs_dir_next(d->tf, dir, UINT64_MAX, out);
-        out->ino = dir->ino;
+        struct vnode *p = *pos == 0 ? vnode_get(dir) : tmpfs_dir_parent(d->tf, dir);
+        out->ino = p != NULL ? p->ino : dir->ino;
+        if (p != NULL)
+            vnode_put(p);
         out->type = DT_DIR;
         out->namelen = (uint8_t)(*pos + 1);
         memcpy(out->name, "..", 3);
@@ -264,7 +286,8 @@ static uint64_t tmpfs_readdir(struct vnode *dir, uint64_t *pos, struct kdirent *
     return 1;
 }
 
-static uint64_t tmpfs_create(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, bool excl,
+static uint64_t tmpfs_make(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, bool excl,
+                             bool directory,
                              struct vnode **out)
 {
     if (!S_ISDIR(dir->mode))
@@ -277,7 +300,16 @@ static uint64_t tmpfs_create(struct vnode *dir, const char *name, uint64_t len, 
                                                         frames, as it keeps a write's pages */
         return ERR(ENOMEM);
     struct tmpfs_node *d = node_of(dir);
-    struct tmpfs_node *n = node_new(d->tf, S_IFREG | (mode & 07777));
+    uint32_t bits = mode & (directory ? 01777 : 07777), gid = 0;
+    adaptive_acquire(&d->lock);
+    if (dir->mode & 02000) {                         /* a setgid parent supplies the group; a subdirectory
+                                                        inherits its setgid bit, never the caller's */
+        gid = d->gid;
+        if (directory)
+            bits |= 02000;
+    }
+    adaptive_release(&d->lock);
+    struct tmpfs_node *n = node_new(d->tf, (directory ? S_IFDIR : S_IFREG) | bits);
     struct tmpfs_ent *e = kmalloc(sizeof *e);
     if (n == NULL || e == NULL) {
         if (n != NULL)
@@ -287,8 +319,9 @@ static uint64_t tmpfs_create(struct vnode *dir, const char *name, uint64_t len, 
         return ERR(ENOMEM);
     }
     memset(e, 0, sizeof *e);
+    n->gid = gid;                                   /* private until the insert publishes the name */
     uint64_t err = 0;
-    struct vnode *was = tmpfs_dir_insert(d->tf, dir, e, &n->v, 0, name, len, &err);
+    struct vnode *was = tmpfs_dir_insert(d->tf, dir, e, &n->v, directory, name, len, &err);
     if (was == NULL && err == 0) {                   /* made: the record is the list's, the node named */
         dir_changed(d);
         *out = &n->v;
@@ -307,44 +340,42 @@ static uint64_t tmpfs_create(struct vnode *dir, const char *name, uint64_t len, 
     return 0;
 }
 
-/* The name out of the directory. The node's ctime is set too, as
- * Linux sets it (a name fewer): through a reference taken by a
- * lookup before the removal, since the removal puts the name's and
- * the node may go with it. Where another call replaced the name
- * between the two (the removed record names another node), no
- * node's ctime is set: the one removed is no one's to reach. */
-static uint64_t tmpfs_unlink(struct vnode *dir, const char *name, uint64_t len)
+static uint64_t tmpfs_create(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, bool excl,
+                            struct vnode **out)
+{
+    return tmpfs_make(dir, name, len, mode, excl, false, out);
+}
+
+static uint64_t tmpfs_mkdir(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, struct vnode **out)
+{
+    return tmpfs_make(dir, name, len, mode, true, true, out);
+}
+
+/* The emitted remove checks the kind and emptiness atomically under
+ * the name lock; tmpfs_unlinked sets the exact node's ctime before
+ * putting the name's reference. Only the detached record is ours. */
+static uint64_t tmpfs_remove(struct vnode *dir, const char *name, uint64_t len, bool directory)
 {
     if (!S_ISDIR(dir->mode))
         return ERR(ENOTDIR);
     struct tmpfs_node *d = node_of(dir);
-    struct vnode *x = tmpfs_dir_lookup(d->tf, dir, name, len);
     uint64_t err = 0;
-    struct tmpfs_ent *e = tmpfs_dir_remove(d->tf, dir, 0, name, len, &err);
-    if (e == NULL) {
-        if (x != NULL)
-            vnode_put(x);
+    struct tmpfs_ent *e = tmpfs_dir_remove(d->tf, dir, directory, name, len, &err);
+    if (e == NULL)
         return err != 0 ? err : ERR(ENOENT);
-    }
-    bool same = true;                                /* the record's node word is cleared by the remove
-                                                        (w2d), so the node removed is not known here: the
-                                                        one looked up is taken for it. Where another call
-                                                        replaced the name between the two, the ctime set
-                                                        is that of a node already removed (PLAN.md, w2d) */
     kfree(e);                                        /* out of the list, its reference put: the caller's */
     dir_changed(d);
-    if (x != NULL) {
-        if (same) {
-            struct tmpfs_node *xn = node_of(x);
-            uint64_t t[2];
-            now(t);
-            adaptive_acquire(&xn->lock);
-            tset(xn->ctime, t);
-            adaptive_release(&xn->lock);
-        }
-        vnode_put(x);
-    }
     return 0;
+}
+
+static uint64_t tmpfs_unlink(struct vnode *dir, const char *name, uint64_t len)
+{
+    return tmpfs_remove(dir, name, len, false);
+}
+
+static uint64_t tmpfs_rmdir(struct vnode *dir, const char *name, uint64_t len)
+{
+    return tmpfs_remove(dir, name, len, true);
 }
 
 /* The node lock, for the core (vnode_ops.lock). */
@@ -575,7 +606,7 @@ static const struct vnode_ops tmpfs_vops = {
     .lookup = tmpfs_lookup, .getattr = tmpfs_getattr, .read = tmpfs_read, .readdir = tmpfs_readdir,
     .release = tmpfs_release, .create = tmpfs_create, .unlink = tmpfs_unlink, .write = tmpfs_write,
     .open = tmpfs_open, .lock = tmpfs_lock, .unlock = tmpfs_unlock, .setattr = tmpfs_setattr,
-    .fsync = tmpfs_fsync,
+    .fsync = tmpfs_fsync, .mkdir = tmpfs_mkdir, .rmdir = tmpfs_rmdir,
 };
 
 /* --- The filesystem type -------------------------------------------- */

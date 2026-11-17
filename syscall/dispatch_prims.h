@@ -84,6 +84,9 @@ uint64_t sys_umount2(uint64_t flags);
  * rmdir is: PLAN.md, w2d). */
 uint64_t sys_unlink(void);
 uint64_t sys_unlinkat(uint64_t dirfd, uint64_t flags);
+uint64_t sys_mkdir(uint64_t mode);
+uint64_t sys_mkdirat(uint64_t dirfd, uint64_t mode);
+uint64_t sys_rmdir(void);
 
 
 /* The socket calls (files/sockcall.c, trusted, over files/sock.h's

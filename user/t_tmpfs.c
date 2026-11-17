@@ -22,12 +22,16 @@
  * lstat, getdents64, unlink and unlinkat with flags 0, and for the
  * longest names openat, newfstatat and unlinkat relative to a
  * descriptor of /tmp. No
- * directory is made, nothing is renamed or linked and no file is
- * mapped: those are later grains' lines. The attribute calls (PLAN.md,
+ * directory is made in that part, nothing is renamed or linked and
+ * no file is mapped. The attribute calls (PLAN.md,
  * w2c) come after, in a part of their own: chmod, fchmod, fchmodat,
  * chown, fchown, lchown, fchownat, utimensat, umask, truncate,
  * ftruncate, pread64, pwrite64, fsync and fdatasync, and the times
- * each call sets. A time is never printed, only whether it moved
+ * each call sets. The directory calls follow (w2d): nested mkdir and
+ * mkdirat, rmdir and AT_REMOVEDIR, link counts, dirfds and a removed
+ * cwd, parent references kept through both nodes' removal, and 256
+ * orphaned ancestors released at the deepest directory's last close.
+ * A time is never printed, only whether it moved
  * ("up": later than before the call; the calls are a nap of a few
  * ticks apart, so a time set by a call is later than one set before
  * it), or a value utimensat gave.
@@ -359,6 +363,126 @@ static const char *ids_of(const char *path)
         return en(errno);
     snprintf(out, sizeof out, "%u:%u", (unsigned)x.st_uid, (unsigned)x.st_gid);
     return out;
+}
+
+/* Directories (PLAN.md, w2d): each line is also a reference-Linux
+ * measurement, including the lifetime of an unlinked cwd and dirfd. */
+static void directories(void)
+{
+    struct stat a = {0}, b = {0};
+    int root = open("/tmp", O_RDONLY | O_DIRECTORY);
+    mode_t mask = umask(0027);
+    printf("t: mkdir: %s", res(mkdir("/tmp/tree", 0777)));
+    stat("/tmp/tree", &a);
+    printf("; mode %04o, nlink %ld; again %s\n", (unsigned)(a.st_mode & 07777),
+           (long)a.st_nlink, res(mkdir("/tmp/tree", 0700)));
+    umask(mask);
+    int d = open("/tmp/tree", O_RDONLY | O_DIRECTORY);
+    printf("t: mkdirat: %s", res(mkdirat(d, "child/", 0755)));
+    fstat(d, &a);
+    stat("/tmp/tree/child", &b);
+    printf("; parent nlink %ld, child nlink %ld; dotdot same %d\n", (long)a.st_nlink,
+           (long)b.st_nlink, stat("/tmp/tree/child/..", &b) == 0 && a.st_ino == b.st_ino);
+    int c = openat(d, "child", O_RDONLY | O_DIRECTORY);
+    printf("t: chdir nested: %s\n", res(chdir("/tmp/tree/child")));
+    printf("t: directory listing:%s\n", rest(d, 4096));
+    char buf[256];
+    long n = syscall(SYS_getdents64, c, buf, sizeof buf);
+    int parent_ino = 0;
+    for (long off = 0; off < n;) {
+        struct ent *e = (struct ent *)(buf + off);
+        if (strcmp(e->d_name, "..") == 0)
+            parent_ino = e->d_ino == a.st_ino;
+        off += e->d_reclen;
+    }
+    printf("t: getdents dotdot inode is parent's %d\n", parent_ino);
+    printf("t: rmdir nonempty: %s; unlink directory: %s\n", res(rmdir("/tmp/tree")), res(unlink("/tmp/tree/child")));
+    int f = openat(c, "file", O_RDWR | O_CREAT | O_EXCL, 0600);
+    printf("t: file under directory: %s; rmdir full: %s; rmdir file: %s\n", res(f),
+           res(unlinkat(d, "child", AT_REMOVEDIR)), res(rmdir("/tmp/tree/child/file")));
+    close(f);
+    printf("t: unlinkat child file: %s; rmdir empty child: %s\n", res(unlinkat(c, "file", 0)),
+           res(unlinkat(d, "child/", AT_REMOVEDIR)));
+    fstat(d, &a);
+    fstat(c, &b);
+    printf("t: after rmdir: parent nlink %ld, held child nlink %ld; lookup %s; create %s\n",
+           (long)a.st_nlink, (long)b.st_nlink, opat(c, "file", O_RDONLY), opat(c, "new", O_CREAT | O_RDWR));
+    lseek(c, 0, SEEK_SET);
+    printf("t: removed directory listing:%s\n", rest(c, 4096));
+    printf("t: removed cwd: dotdot %s", res(stat("..", &b)));
+    printf("; parent same %d; create %s", a.st_ino == b.st_ino, op("new", O_CREAT | O_WRONLY));
+    printf("; chdir dotdot %s\n", res(chdir("..")));
+    chdir("/tmp");
+    printf("t: zero-extended AT_FDCWD: mkdirat %s; unlinkat %s\n",
+           res(syscall(SYS_mkdirat, (unsigned)AT_FDCWD, "signed-dirfd", 0700)),
+           res(syscall(SYS_unlinkat, (unsigned)AT_FDCWD, "signed-dirfd", AT_REMOVEDIR)));
+    printf("t: remove held parent: %s", res(rmdir("/tmp/tree")));
+    printf("; held parent's dotdot %s\n", opat(d, "..", O_DIRECTORY));
+    close(d);
+    printf("t: removed child keeps removed parent: %s", res(fstatat(c, "..", &b, 0)));
+    printf("; parent nlink %ld; grandparent %s\n", (long)b.st_nlink, opat(c, "../..", O_DIRECTORY));
+    close(c);                                      /* finally releases both orphaned parent references */
+
+    put("/tmp/file", "x");
+    printf("t: mkdir errors: file %s; file parent %s; missing parent %s; empty %s\n",
+           res(mkdir("/tmp/file", 0700)), res(mkdir("/tmp/file/x", 0700)),
+           res(mkdir("/tmp/missing/x", 0700)), res(mkdir("", 0700)));
+    printf("t: mkdir dots: root %s; dot %s; dotdot %s\n", res(mkdir("/", 0700)),
+           res(mkdir("/tmp/.", 0700)), res(mkdir("/tmp/..", 0700)));
+    printf("t: rmdir errors: missing %s; file slash %s; empty %s; dot %s; dotdot %s\n",
+           res(rmdir("/tmp/missing/")), res(rmdir("/tmp/file/")), res(rmdir("")),
+           res(rmdir("/tmp/.")), res(rmdir("/tmp/..")));
+    printf("t: rmdir mounts: root %s; tmp %s; tmp slash %s\n", res(rmdir("/")),
+           res(rmdir("/tmp")), res(unlinkat(root, ".", AT_REMOVEDIR)));
+    printf("t: directory at errors: bad dirfd %s; absolute ignores dirfd %s; flags %s\n",
+           res(mkdirat(99, "x", 0700)), res(mkdirat(99, "/tmp/absolute", 0700)),
+           res(unlinkat(root, "file", AT_REMOVEDIR | 1)));
+    rmdir("/tmp/absolute");
+    printf("t: directory path faults: mkdir %s; mkdirat %s; rmdir %s\n",
+           res(syscall(SYS_mkdir, (void *)-1, 0700)),
+           res(syscall(SYS_mkdirat, root, (void *)-1, 0700)), res(syscall(SYS_rmdir, (void *)-1)));
+    char longname[257];
+    memset(longname, 'q', sizeof longname - 1);
+    longname[sizeof longname - 1] = 0;
+    printf("t: directory long name: mkdirat %s; rmdir %s\n", res(mkdirat(root, longname, 0700)),
+           res(unlinkat(root, longname, AT_REMOVEDIR)));
+    unlink("/tmp/file");
+    mask = umask(0);
+    mkdir("/tmp/modes", 07777);
+    printf("t: mkdir special bits: %04o", mode_of("/tmp/modes"));
+    chown("/tmp/modes", 0, 123);
+    chmod("/tmp/modes", 02775);
+    mkdir("/tmp/modes/sub", 0755);
+    stat("/tmp/modes/sub", &a);
+    printf("; setgid child mode %04o, gid %u", (unsigned)(a.st_mode & 07777), (unsigned)a.st_gid);
+    f = open("/tmp/modes/file", O_CREAT | O_RDWR, 0600);
+    fstat(f, &a);
+    printf("; file gid %u\n", (unsigned)a.st_gid);
+    close(f);
+    unlink("/tmp/modes/file");
+    rmdir("/tmp/modes/sub");
+    rmdir("/tmp/modes");
+    umask(mask);
+    /* Keep only the deepest directory open, remove every name back
+     * to /tmp, then release the whole orphaned parent chain. Paths
+     * are relative to dirfds, so their depth is not PATH_MAX's. */
+    enum { DEPTH = 256 };
+    int chain[DEPTH + 1], made = 0, removed = 0;
+    chain[0] = dup(root);
+    for (; made < DEPTH; made++) {
+        if (mkdirat(chain[made], "deep", 0700) != 0)
+            break;
+        chain[made + 1] = openat(chain[made], "deep", O_RDONLY | O_DIRECTORY);
+        if (chain[made + 1] < 0)
+            break;
+    }
+    for (int i = made - 1; i >= 0; i--) {
+        removed += unlinkat(chain[i], "deep", AT_REMOVEDIR) == 0;
+        close(chain[i]);
+    }
+    int released = close(chain[made]) == 0;
+    printf("t: deep directories: made %d, removed %d, last close %d\n", made, removed, released);
+    close(root);
 }
 
 int main(void)
@@ -878,7 +1002,7 @@ int main(void)
         fd = open("/tmp/m", O_WRONLY | O_CREAT | O_EXCL, 0666);
         printf("t: umask was %03o; a create of 0666 under 077: %s, mode %04o\n", old, res(fd), mode_of("/tmp/m"));
         close(fd);
-        old = (unsigned)umask(0123456);
+        old = (unsigned)syscall(SYS_umask, 0123456);  /* deliberately test the bits libc diagnoses */
         printf("t: umask(0123456) answers %03o, then umask(022) %03o\n", old, (unsigned)umask(022));
         unlink("/tmp/m");
 
@@ -1122,6 +1246,7 @@ int main(void)
         }
     }
 
+    directories();
     printf("t: names left in /tmp at the end: %d\n", names_in_tmp());
     printf("t: done\n");
     fflush(stdout);

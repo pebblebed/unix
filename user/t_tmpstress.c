@@ -213,6 +213,45 @@ static void *idle(void *arg)
     return NULL;
 }
 
+/* Race a directory's removal against insertion through an open dirfd.
+ * A held old directory must reject new names after its removal, even
+ * while another worker creates a new directory at the same path. */
+static void *dirworker(void *arg)
+{
+    int w = (int)(long)arg;
+    char child[16];
+    snprintf(child, sizeof child, "worker%d", w);
+    pthread_barrier_wait(&gate);
+    for (int i = 0; i < 200; i++) {
+        if (mkdir("/tmp/race", 0700) != 0 && errno != EEXIST)
+            fail(w, "mkdir", "/tmp/race", errno);
+        int d = open("/tmp/race", O_RDONLY | O_DIRECTORY);
+        if (d < 0) {
+            if (errno != ENOENT)
+                fail(w, "open directory", "/tmp/race", errno);
+            continue;
+        }
+        int fd = openat(d, child, O_CREAT | O_RDWR | O_EXCL, 0600);
+        if (fd < 0) {
+            if (errno != ENOENT)
+                fail(w, "create in directory", child, errno);
+        } else {
+            write_pages(w, fd, child, 1);
+            if (unlinkat(d, child, 0) != 0)
+                fail(w, "unlink in directory", child, errno);
+            read_all(w, fd, child);
+            close(fd);
+        }
+        if (rmdir("/tmp/race") != 0 && errno != ENOENT && errno != ENOTEMPTY)
+            fail(w, "rmdir", "/tmp/race", errno);
+        struct stat s;
+        if (fstatat(d, "..", &s, 0) != 0 || !S_ISDIR(s.st_mode))
+            fail(w, "held directory parent", "..", errno);
+        close(d);
+    }
+    return NULL;
+}
+
 #define MEM_GETFRAMES 0x89f8            /* files/mem.h: this kernel's count of its frames */
 #define MEM_FRAMES_WORDS 19
 /* This kernel's free frames at a quiet moment, or -1 on the
@@ -317,6 +356,10 @@ int main(void)
     for (int i = 0; i < NAMES; i++)
         if (unlink(name[i]) != 0 && errno != ENOENT)
             fail(-1, "last unlink", name[i], errno);
+    if (four(dirworker) != 0)
+        printf("t: stress FAIL no directory threads\n");
+    if (rmdir("/tmp/race") != 0 && errno != ENOENT)
+        fail(-1, "last rmdir", "/tmp/race", errno);
     if (torn != 0)
         printf("m: stress pages of two writers %d\n", torn);
     if (fails != 0)

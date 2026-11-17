@@ -1332,15 +1332,14 @@ unmounters; seven changes to it each fail) and files/mtabd_sim.py
 
 The tmpfs (files/tmpfs_dir.lean -> tmpfs_dir.c, files/tmpfs_pages.lean
 -> tmpfs_pages.c, each with _inv, _step and _thm; files/tmpfs.c the
-glue, trusted; PLAN.md, w2b; doc/tmpfs-survey.md). A filesystem whose
-names and bytes are kernel memory, mounted on /tmp at boot
-(arch/x86_64/boot/start.c), with files and one directory, its root:
-create, write, read, O_TRUNC, O_APPEND, holes, unlink. Directories
-inside it, rename, links, the attribute calls and mount(2)'s options
-are w2c to w2g's.
+glue, trusted; PLAN.md, w2b to w2d; doc/tmpfs-survey.md). A filesystem
+whose names and bytes are kernel memory, mounted on /tmp at boot
+(arch/x86_64/boot/start.c): files and nested directories, create,
+write, read, O_TRUNC, O_APPEND, holes, unlink, mkdir, rmdir and the
+attribute calls. Rename, links and mount(2)'s options are w2e to w2g's.
 The design. One name lock per mount (struct tmpfs::lock, class
 tmpfs): every search of a directory's list and every change of it is
-one section of it, in one of four emitted functions and nowhere else.
+one section of it, in the seven emitted functions and nowhere else.
 A directory is a list of records, newest first, each a name, the
 node it names and a cookie from the directory's counter, never
 reused. A name is the filesystem's reference to its node: the insert
@@ -1443,10 +1442,10 @@ it asks the mount table at each crossing: where a name changes
 between two of them the walk arrives where the path names in the
 world its own questions saw, which need not be a directory that
 ever held; a walk during which no name of its path changes arrives
-where the path names. With one directory a walk asks a tmpfs one
-question, so today the answer is the directory at one instant; the
-walk's theorem over a tree whose names change between questions is
-u1b2's form and is owed with w2d's directories.
+where the path names. Each tmpfs lookup is of its directory at one
+instant. The join for a walk through several tmpfs directories whose
+names change between questions remains owed, in u1b2's form; wiring
+the directory syscalls does not prove that composition.
 Guarantees, of files/tmpfs_dir.lean's program (seven functions since
 w2d, 2026-11-17: lookup, insert, remove and next, and the
 directories' own, root, parent and orphan; an insert that can make
@@ -1461,12 +1460,19 @@ directory an rmdir took listed nothing in the section that made it
 dead), parent_live (a parent word names a node that is not
 released, the word being a reference), parent_tree (the parent
 words have no cycle but a root's own), file_alone (a node that is
-no directory has no parent word and is no node's parent). THE
-KERNEL DOES NOT YET CALL THE DIRECTORIES' PATHS: files/tmpfs.c has
-no mkdir, no rmdir and no orphan at a node's release, and the
-system calls are not there (PLAN.md, HANDOFF and w2d); what it
-calls is what it called before, by the new signatures, and ".."
-through tmpfs_dir_parent. The statements, on any number of
+no directory has no parent word and is no node's parent). The
+kernel calls these paths (w2d): mkdir inserts with kd 1, rmdir
+removes with wd 1, and release asks orphan for the parent word's
+reference, puts it with neither tmpfs lock held, and frees the
+node. A removed directory's readdir reports no entries; a live
+directory's ".." reports its parent's inode. The emitted remove
+calls tmpfs_unlinked after releasing the name lock: that trusted
+wrapper sets the exact removed node's ctime while the name's
+reference still holds it, then performs vnode_put's modeled body.
+Only the ctime words are outside the directory model. The statement
+on the actual C bodies, with the lookup/remove replacement race
+forced, is test/tmpfs_unlink/run.py (the pre-w2d glue fails it).
+The statements, on any number of
 CPUs, in any interleaving, from any state the invariant holds of,
 and of x86-TSO runs (the program has no plain store,
 tmpfs_dir_tso): name_mutex, two CPUs inside the lock's sections are
