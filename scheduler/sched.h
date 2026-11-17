@@ -116,7 +116,9 @@ void sched_wake(struct thread *t);
 
 /* Insert t, RUNNING on this CPU or WAKING and held by it, on its home
  * queue: this CPU's pinned queue if t is pinned, else this CPU's
- * stealable queue. Called by the generated wake-list drain. */
+ * stealable queue, at the level its base and its lending counts say,
+ * read under the queue's lock (sched_enqueue_lent, runqueue3.c).
+ * Called by the generated wake-list drain and the switch's finish. */
 void sched_enqueue_home(struct thread *t);
 
 /* The reschedule IPI's stub: set need-resched here. */

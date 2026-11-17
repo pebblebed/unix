@@ -50,9 +50,13 @@ static uint64_t home_queue(const struct thread *t)
     return t->pinned ? PINNED_QUEUE(cpu_id()) : cpu_id();
 }
 
+/* The level is read by the enqueue, under the queue's lock, from the
+ * thread's base and its lending counts (runqueue3.c, emitted from
+ * runqueue3.lean; PLAN.md, G8o and G8p). With no lender in the tree
+ * the counts are all 0 and the level read is the base. */
 void sched_enqueue_home(struct thread *t)
 {
-    sched_enqueue(home_queue(t), t, t->epri);
+    sched_enqueue_lent(home_queue(t), t);
 }
 
 /* Per CPU, once, before this CPU takes interrupts. The boot context

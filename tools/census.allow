@@ -133,11 +133,6 @@ unknown space_switch_gen space_switch: `bit = UINT64_C(1) << ccb_index(me)`
   bodies are an exchange of the cell cpus[S * MAX_CPUS + me], and of
   the prim join_kernel; this CPU's bit of a mask is the model's
   column me (space_switch_gen.lean, bitCall).
-unknown space_switch_gen space_put: `n = __atomic_fetch_sub(&S->refs, 1, __ATOMIC_ACQ_REL)`
-  A compiler builtin, no prototype. The body is a `choose` of n: no
-  proof reads the count; what the eviction needs of its caller is
-  the callers' proviso (vm/space_switch.lean, "The count";
-  arch/x86_64/INVARIANTS.md, "vm/space_switch.c", (d) and (e)).
 
 # ---- files: resolve.c, vnode.c, and vnode.c's walk as walk.lean has it
 

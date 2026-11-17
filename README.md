@@ -663,7 +663,9 @@ Map of the source tree:
                          loop's namespace, replacing the bodies of
                          a statement's calls
       whole3.lean        PLAN's 7b, the real program: the loop with
-                         runqueue2.lean's pick and enqueue (lists
+                         runqueue2.lean's pick and enqueue (NOT the
+                         kernel's enqueue since G8p's flip, which is
+                         runqueue3.lean's; the port is owed) (lists
                          doubly linked, qof and qlv) and
                          wakebatch.lean's push and drain in its
                          calls; the drain in batches (X12b): a pass
@@ -2075,7 +2077,15 @@ Interrupt latency. INTR_OFF_MAX's chain theorem
 thread_exit's push is an exchange, exit_losses struck); the figure at
 four CPUs is 6 924 model steps (`intr_off_max_4`), its largest term
 the pass (5 754, `pass_max_4`), whose drain is a batch of
-DRAIN_BATCH = 16: no term has THREADS_MAX.
+DRAIN_BATCH = 16: no term has THREADS_MAX. NOT OF THE RUNNING KERNEL
+since 2026-11-16 (PLAN.md, G8p): the pass's theorem is of the run
+queue's enqueue before the kernel was moved, on the owner's word,
+to the one that reads a thread's level under the queue's lock
+(scheduler/runqueue3.lean's, 28 model steps longer). Expected of the
+running text, by arithmetic and not yet a theorem: 6 924 + 17 * 28 =
+7 400 at four CPUs. The same holds of the scheduler's liveness
+family (scheduler/whole3*.lean); the port onto the new enqueue is
+in progress and ends this note.
 
 Known gaps, in progress as of 2026-11-16 in other sessions: the walk's
 arrival theorem restated for links (F4e: walk_arrives and walk_names are

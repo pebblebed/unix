@@ -13,6 +13,38 @@ chosen it is recorded here, with how it was obtained.
                    INTR_OFF_MAX n = max (ALONE_MAX n)
                      (HEAD_MAX n + PASS_MAX n + TAIL_MAX)
                  No hypothesis: chain_bounded assumes nothing.
+                 NOT OF THE RUNNING TEXT, from 2026-11-16 until the
+                 port lands (PLAN.md, G8p). The pass's term, and
+                 WORK n in make_runnable_here's head, are theorems
+                 of scheduler/whole3.lean's loop, which has
+                 runqueue2.lean's enqueue at its three sites. The
+                 kernel's enqueue is sched_enqueue_lent since then
+                 (scheduler/runqueue3.c: it reads the thread's
+                 level under the queue's lock), 4 + 6 * NPRIO = 28
+                 model steps longer in its section. So the
+                 expression below and its figures are proved of
+                 the enqueue before the flip and are not a bound
+                 on what the kernel runs. Expected of the running
+                 text, by arithmetic over the same definitions
+                 and NOT YET A THEOREM: an enqueue at each trip of
+                 the drain and one in the finish,
+                   INTR_OFF_MAX n + (DRAIN_BATCH + 1)
+                     * (4 + 6 * NPRIO),
+                 that is 6 924 + 17 * 28 = 7 400 at n = 4 and
+                 12 600 + 476 = 13 076 at n = 8 (the longest head
+                 at both is the sleep's, which has no enqueue).
+                 CORE stays 53: the new enqueue's tenure is 6 +
+                 43 = 49, under the pick's. That is with lending
+                 off, as the tree is: no lock lends, so nothing
+                 calls sched_requeue_lent but a test (below,
+                 "boot/start.c's requeue exercise"). With a
+                 lender in the tree a masked CPU can also wait
+                 behind a requeue's tenure of 6 + 33 + 6 * NPRIO =
+                 63; were CORE 63, the n * CORE terms add 220 * n,
+                 about 8 280 at n = 4. The port (whole3's family
+                 onto runqueue3.lean's enqueue) makes the bound a
+                 theorem of the running text again and takes this
+                 paragraph out.
                  A masked stretch is a chain: alone (no pass of the
                  scheduler inside it), or a head to the scheduler's
                  entry, a pass, and the tail of the thread switched
@@ -137,7 +169,9 @@ chosen it is recorded here, with how it was obtained.
                  kick_rounds; a timeout's kick to its return given
                  callout_cancel's synchrony, timeout_kick_rounds;
                  scheduler/INVARIANTS.md, "The kick's rounds").
-                 At n = 4 the expression is 6 924 model steps: the
+                 At n = 4 the expression is 6 924 model steps (of
+                 the enqueue before G8p's flip; 7 400 expected of
+                 the running text, above, not a theorem): the
                  head 1 039 (sleep_ticks
                  and a callout segment of 1 016: four tenures of
                  the callout lock, each at most 253, and the four
@@ -236,7 +270,9 @@ chosen it is recorded here, with how it was obtained.
                  (vm/kva_region_pool.lean). In the scheduler
                  loop's own program a tenure of the rq
                  lock, the spin's exit included, is at most CORE = 53
-                 (scheduler/whole3_live.lean)
+                 (scheduler/whole3_live.lean; of runqueue2.lean's
+                 enqueue, not the kernel's since G8p's flip:
+                 INTR_OFF_MAX above has the expected figures)
   NPRIO          4 (scheduler/runqueue.h); the proofs are parametric
   KVA_EXTENTS    11 = KVA_RUNS_MAX + 1 (vm/kva_region.h): the
                  region allocator's record pool, a record a free
@@ -391,7 +427,10 @@ chosen it is recorded here, with how it was obtained.
                  waited on (scheduler/whole3_live.lean,
                  schedule_bounded; THREADS_MAX * (40 + 53 n) + 419
                  + 318 n until X12b; 899 + 954 n until 2026-11-15,
-                 with the model's twelve threads for the cap)
+                 with the model's twelve threads for the cap;
+                 a theorem of runqueue2.lean's enqueue, which the
+                 kernel no longer calls: 476 more is expected of
+                 the running text, INTR_OFF_MAX above, G8p)
   IPI_MAX        unbound
   T              10 ms (TICK_HZ = 100, hal/apic.h): the APIC timer's
                  initial count is measured against PIT channel 2 for
@@ -2656,6 +2695,33 @@ establishes is taken as an axiom by everything that runs after it.
     of passes, PASSES_MAX (whole3_pass.lean), is proved of the
     program's batch of 2 only, and with the kernel's 16 it is read,
     not proved.
+  scheduler/sched.c's sched_enqueue_home (PLAN.md, G8p): the home
+    queue's choice (pinned or stealable, of this CPU) and one call,
+    sched_enqueue_lent(home_queue(t), t) (runqueue3.c, emitted),
+    where it was sched_enqueue(home_queue(t), t, t->epri). The level
+    is no longer the caller's to read: the emitted enqueue reads
+    t->prio and the lending counts under the queue's lock. Its
+    callers are the three it had, each masked: the drain's trip
+    (wakelist.c), the finish (loop.c) and make_runnable_here. By
+    reading: that every thread's prio is below NPRIO (thread_fill's
+    callers), that a record's counts are 0 when it is handed out
+    (thread_unit_reset zeroes it) and that nothing but the test
+    below writes them while lending is off. t->epri is written at
+    creation and read by nothing now.
+  boot/start.c's requeue exercise (kthread_rqx, kthread_rqx_mover,
+    kthread_rqx_yielder, kthread_rqx_pin; PLAN.md, G8p), started
+    only by "requeue" on the command line (the boot test's case of
+    that name): test code that plays the lender the tree does not
+    have. A mover pinned on each CPU adds 1 to lent[1] of a thread
+    of the exercise's own, calls sched_requeue_lent (runqueue3.c),
+    adds 1 to back[1] and calls it again; the threads yield for
+    ever. The only writer of a lending count and the only caller of
+    sched_requeue_lent in the tree; its threads never exit, and it
+    writes the counts of no other thread. Its end-of-round look at a
+    thread's qlv is under that queue's lock (corelock_acquire on
+    RQ_LOCK, class rq, nothing else held). It pays for its units as
+    the storm does (storm_pay). By reading; no model has it, and
+    runqueue3.lean's test moves the counts as it does (any add).
   boot/start.c's storm (kthread_storm, kthread_stormer,
     kthread_stormed, kthread_stormpin, storm_pay; PLAN.md,
     X12b), started only by "storm" on the command line (the boot

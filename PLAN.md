@@ -32,7 +32,14 @@ lose, exit_losses struck). The lending lock is a model again (G8r). The
 wake list's drain is in batches of DRAIN_BATCH in the kernel, and no
 term of INTR_OFF_MAX grows with the number of threads (X12b, done
 2026-11-16). The whole-list drain's proof family is deleted
-(X12g, done 2026-11-16). The cap on threads is a word fixed at boot
+(X12g, done 2026-11-16). The kernel enqueues by the run
+queue's third family, sched_enqueue_lent, which reads a thread's
+level under the queue's lock (G8p's flip, 2026-11-16, on the
+owner's word; lending itself is still off): UNTIL G8p's PORT LANDS
+the scheduler's liveness (whole3's family) and INTR_OFF_MAX are
+theorems of the enqueue before it and not of the running text; the
+bound expected of the running text is 7 400 model steps at four
+CPUs (6 924 + 17 * 28), by arithmetic, not yet a theorem. The cap on threads is a word fixed at boot
 from memory, at most the compile-time THREADS_MAX, and
 thread_alloc's theorems are of every cap (t2, done 2026-11-16).
 A tmpfs is mounted on /tmp at boot, the first filesystem that can
@@ -1965,6 +1972,50 @@ under it (tmpfs_dir's generator): after the rebase the roots check,
 walk_diff built by name and its run again. Commits: ffba3c2, e0f6e91,
 35854af (the tools, in progress), d305f30 (this section, the census),
 0ac5ef2, 8dae45c (the check in files/'s check, HACKING.md's rule).
+(g6e, smaller model; cut 2026-11-17 by the coordinating thread from
+what the census did while v7c2's step 4 and G8p's flip were landed;
+not taken)
+THE CENSUS'S PROTOTYPES ARE NOT ALL PROTOTYPES (found 2026-11-17;
+nothing is mended here). tools/census.py's c_params builds its
+table of the hand-written functions' parameter names by one pattern
+over every .c and .h of the tree but user/, first match kept. The
+pattern asks for no type before the name, so a call statement that
+starts a line (`f(a, b);`) is taken as a prototype of f whose
+parameters are the call's arguments, and so are words before a
+parenthesis in a comment. How it showed: v7c2's
+`n = __atomic_fetch_sub(&S->refs, 1, __ATOMIC_ACQ_REL)` was
+`unknown` on main (no line of the tree began with that builtin),
+and with G8p's commit, whose boot exercise has such a statement in
+start.c, the same instruction sorts as a matched call (two
+arguments "by name", one "unused") and its allow entry is stale. An
+instruction's class moved on a line of trusted C that has nothing
+to do with it. Measured on main with G8p's commit, a pattern that
+asks for a type and refuses return, else, case, goto and do before
+the name: of 1643 names in the table 138 are no function's
+prototype (11 compiler builtins, the rest words of comments and
+calls of libc in test programs), and 234 others have their first
+match at a call or a definition elsewhere than the prototype a
+reader would take: record_put's parameters are read as `tot + i, k`
+from the emitted dispatch.c's own call, where
+syscall/dispatch_prims.h says `uint64_t off, uint64_t k`.
+WHAT THAT MEANS FOR g6d's AND g6b's FINDING. "No place where a
+model and its C differ was found" was found with this table. For a
+callee whose row is a call's arguments, "the text passes the
+parameter by its name" compares the text with another call's
+arguments, and a RISK (the body reads a parameter under another
+name than the text passes) can be missed or raised wrongly. Not
+known to hide a difference: nobody has looked since. The finding
+stands as "none found by a census whose prototype table is wrong
+in 372 rows", until the census is run again on a right one.
+OWED, one grain: the pattern mended (a prototype has a type; the
+headers before the .c files; test/ and comments out; the compiler's
+builtins either a table of their own, pointer, value and order by
+position, or `unknown` with an entry each); the census run again
+and every instruction whose class moves read, with its line in
+tools/census.allow or its listing mended as HACKING's rule says;
+the counts beside g6d's. Until then an entry for a builtin can go
+stale, or be wanted, when an unrelated line is added: delete or add
+it as the census prints, and say so in the commit.
 (g6d, smaller model; cut 2026-11-16 on g6b's recommendations (iv),
 (ii), (iii); taken, 2026-11-16; done, 2026-11-16)
 g6d's findings. No place where a model and its C differ was found.
@@ -17382,6 +17433,135 @@ Commits: 7547dc3 (the heading), 070756e (the survey), 61836e7 (the
 family, the simulator, this entry).
 (G8p, larger model; the owner's word of 2026-11-16 15:20 UTC on
 running on the lending run queue; taken, 2026-11-16)
+G8p, Part 1, 2026-11-16: THE FLIP IS IN. The kernel enqueues by
+sched_enqueue_lent. Said first: from this commit until Part 2 (the
+port) lands, the scheduler's liveness (whole3's family) and the
+pinned INTR_OFF_MAX are theorems of the enqueue the kernel ran
+before and NOT of the running text; every place that states them
+says so where a reader meets it (the list below).
+What flipped. One line of trusted glue: scheduler/sched.c's
+sched_enqueue_home is sched_enqueue_lent(home_queue(t), t), where
+it was sched_enqueue(home_queue(t), t, t->epri). Its callers are the
+three it had and none was edited: the batched drain's trip
+(wakelist.c, emitted), the finish's home enqueue (loop.c, emitted)
+and make_runnable_here (sched.c). A search of the sources finds no
+other caller of the old insert, removal, enqueue or requeue:
+runqueue_insert, runqueue_remove, sched_enqueue and sched_requeue
+(runqueue.c) are linked and called by nobody now; sched_pick and
+runqueue_take are the same text in both families and stay.
+t->epri is read by nothing. No emitted byte changed (79 "matches"
+lines before and after). NOT done, by the brief's limit: the
+turnstile does not lend, lend_changed is empty, and nothing in the
+kernel proper calls sched_requeue_lent or sched_relevel. So the
+kernel runs the new enqueue with every level a base level: the
+scan reads counts that are all 0.
+Testing, each with its count (the tree at b42098f, G8o's last, for
+the evidence; then rebased, below).
+(1) The whole gate three times on the flipped tree: make with no
+warning and 79 "matches" lines, three of three; test/boot PASS,
+227 checks, three of three; test/diff: 33 of 34 programs agree
+with the reference kernel in each of the three runs, and the one
+that differs is t_bigroexec, "linux printed nothing", in all three:
+the harness's fault on main since 4d252fc (the coordinating
+session's note; mended by 1b964bf), the same line on the unflipped
+kernel, whose run agrees with the flipped runs program for program
+and line count for line count (34 programs). t_gohello,
+t_gotimers, t_thread and t_region agree with the reference kernel
+in every run of both kernels.
+(2) The boot's timing cases, 40 boots of each kernel, the two built
+from one tree that differs in that line of sched.c only, booted in
+turn (flipped, unflipped, flipped, ...) on one host, so under the
+same load; the default boot and the storm boot of each:
+                               flipped        unflipped
+  init's exercise ended        40 of 40       40 of 40
+  panics, exceptions           0              0
+  sleeper rounds               285            260
+    slept 50 to 53 of 50       241 (85%)      224 (86%)
+    exactly 50                 234            216
+    the longest                86             90
+  boots passing its lines      40             40
+  burst rounds                 360            322
+    all 64 ran, <= 1 late      349 (97%)      318 (99%)
+  boots passing its line       40             40
+  storm boots passing          40             40
+  storms formed                200            200
+    ran whole and re-armed     200            200
+    the last ran, median us    246            212
+    reschedule ipis, median    4              4
+Nothing judged differs; the rates are within what one host's load
+moves between boots (the storm's median is of a time the case no
+longer judges since 954dcc1).
+(3) scheduler/runqueue3_sim.py: its four schedules pass on the
+mend under SC and x86-TSO and the first three fail on the text
+before, as they should; 16 random runs SC and 16 under x86-TSO,
+every clause held (176 and 117 requeues moved a thread, 1881 and
+1892 found it placed, 980 and 960 on no list, 447 and 456 lost it
+between the read and the lock; 587 and 638 releasers marked); the
+mutants `plain` (x86-TSO), `late` and `clear` fail.
+(4) A boot exercise that drives requeue and enqueue from several
+CPUs at once, new: arch/x86_64/boot/start.c, "requeue" on the
+command line, and test/boot's case of that name. Eight threads of
+level 2 yield for ever (each yield the finish's enqueue); a mover
+pinned on each CPU counts a loan of level 1 to one of them (lent[],
+as lend_inherit would), calls sched_requeue_lent, counts it back
+and calls again; at the end of a round, the movers stopped and
+every loan back, each thread found on a queue under that queue's
+lock must stand at its base (lent_queued, on the kernel). In the
+gate's three boots and in 33 more rounds of three boots: movers on
+4 CPUs, 25 000 to 29 500 requeues a round answering 1 and 20 800
+to 24 500 answering 0 (the 33 rounds), and of the threads looked at on a queue (4 to 7 of 8 a
+round) none off its level; no panic. Test code plays the lender:
+it is the only writer of a lending count and the only caller of
+the requeue in the tree (arch/x86_64/INVARIANTS.md has its line).
+A judgment withdrawn while writing it: "every thread ran in every
+round" is false of priority (a thread at its base waits behind
+those lent level 1; 7 of 8 in two rounds of about forty on the
+unflipped kernel, none of 33 on the flipped); the line now says the
+most rounds any thread has gone without running, and the case
+allows two.
+The bound, said where it is stated. Proved, of the text before:
+INTR_OFF_MAX 4 = 6924. Expected of the running text, by arithmetic
+over the pinned definitions and not a theorem: the new enqueue's
+section is 4 + 6 * NPRIO = 28 steps longer (checked against
+runqueue3_bound.lean: 19 + 6 * NPRIO for 15), there is one enqueue
+a trip of the drain and one in the finish, so SCHED_MAX and
+INTR_OFF_MAX grow by (DRAIN_BATCH + 1) * 28 = 476: 7400 at four
+CPUs, 13076 at eight (the longest head at both is the sleep's:
+1039 and 2051, no enqueue in it; make_runnable_here's head has
+WORK n, 28 more, and is far below it). CORE stays 53 with lending
+off: the new enqueue's tenure is 6 + 43 = 49, under the pick's 53.
+With lending on a masked CPU can also wait behind a lender's
+requeue, tenure 6 + 33 + 6 * NPRIO = 63; CORE 63 adds 220 * n to
+SCHED_MAX, about 8280 at four CPUs.
+Where the sentence is: arch/x86_64/INVARIANTS.md (INTR_OFF_MAX,
+its figure at n = 4, CORE = 53, S; and two trusted lines:
+sched_enqueue_home's call, the requeue exercise); scheduler/
+INVARIANTS.md ("What the kernel runs", at the head of its
+Guarantees, naming each guarantee that cites the loop's family; the
+"not yet" of "Queued at the level lent"; Wake lists are drained;
+Conservation); the root INVARIANTS.md (Interrupt latency);
+Guarantees.lean (the pass's instance, whole3's and runqueue2's) and
+scheduler/Guarantees.lean (the instance `whole3`, which every row
+of the loop cites, and runqueue2's two); README.md (its figure, and
+whole3.lean's line in the map); PLAN's Status. Comments: sched.c,
+sched.h, runqueue.h, loop_prims.h, thread.h (epri). Not edited:
+scheduler/runqueue3.lean's header still says the second family is
+what the kernel calls (G8o's file; an edit rebuilds its family; it
+goes with the port), and so does runqueue3.c's generated comment.
+LANDED 2026-11-17 from the coordinating thread (work is single-
+threaded from this day, on the owner's word; the flip had waited on
+a side branch through a pause), on main after v7c2's step 4
+(09e3025). The whole gate on the tree pushed: make, no warning, 84
+"matches" lines, the census passing; test/boot PASS, 233 checks,
+the requeue case among them ("every such round requeued both ways,
+no thread left waiting, none off its level"); test/diff, 38 of 38
+programs agree. One line of tools/census.allow went with it, stale
+by the census's own fault and not by the flip (g6e, above).
+What is left: Part 2, at once. whole3's family onto runqueue3's
+enqueue (expand, port, contract, as X12b), the tight scan if it
+can be proved (a base is at most NPRIO - 1: 22 for 28), INTR_OFF_MAX
+a theorem of the running text again with the lending-off and
+lending-on CORE both said, and the sentences above taken out.
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
 THE PIPE'S FREE UNDER ITS OWN LOCK (G8s, 2026-11-16, 21:20 UTC; a

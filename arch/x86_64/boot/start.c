@@ -27,6 +27,7 @@
 #include "time/tick.h"
 #include "scheduler/sched.h"
 #include "scheduler/ccb.h"
+#include "scheduler/runqueue.h"
 #include "arch/x86_64/hal/smp.h"
 #include "threads/thread_prims.h"
 #include "threads/thread_alloc_prims.h"
@@ -1314,6 +1315,150 @@ static void kthread_storm(void *arg)
     }
 }
 
+/* The run queue's requeue and enqueue from several CPUs at once
+ * (PLAN.md, G8p). RQX_THREADS threads of base level RQX_BASE do
+ * nothing but yield, so each is for ever entering a run queue by the
+ * switch's enqueue (sched_enqueue_lent since G8p) and leaving it by
+ * a pick. Beside them a mover pinned on each CPU plays the lender
+ * that the tree does not have yet: it counts a loan of level
+ * RQX_LENT to a thread it draws (the lending record's lent[], as
+ * lend_inherit would), calls sched_requeue_lent, counts the loan
+ * back (back[], as lend_return would) and calls it again. So the
+ * requeue's move, its two answers and the enqueue's read of the
+ * level under the lock all run against each other and against the
+ * picks, on every CPU. A round ends with the movers stopped and
+ * every loan counted back; then each thread found on a queue, under
+ * that queue's lock, must stand at its base (runqueue3_lent_step.
+ * lean, lent_queued: a thread whose qof names a queue stands at the
+ * level its counts say when no CPU is inside a requeue or an enqueue
+ * of it). The line says how many CPUs had a mover, the requeues
+ * that answered 1 and 0, how many of the threads ran in the round
+ * and the most rounds any has now gone without running (a thread at
+ * its base may wait a round behind those lent a better level: that
+ * is priority; one dropped from every queue never runs again), and
+ * how many were looked at on a queue and how many of those stood
+ * elsewhere.
+ * The counts are written here, by test code, and by nothing else:
+ * no lock lends while lending is off (PLAN.md, G8r).
+ *
+ * Only on a boot with "requeue" on the command line (the boot
+ * test's case of that name): the threads are load, as the storm's
+ * are. The units are paid for first, as the storm pays. */
+#define RQX_THREADS 8
+#define RQX_BASE 2
+#define RQX_LENT 1
+#define RQX_TICKS 100
+#define RQX_BURST 64
+static bool rqx_wanted;
+static struct thread *rqx_thread[RQX_THREADS];
+static uint64_t rqx_runs[RQX_THREADS];
+static uint64_t rqx_go, rqx_inside, rqx_cpus, rqx_one, rqx_zero;
+
+static void kthread_rqx_yielder(void *arg)
+{
+    uint64_t i = (uint64_t)arg;
+    for (;;) {
+        __atomic_fetch_add(&rqx_runs[i], 1, __ATOMIC_ACQ_REL);
+        sched_yield();
+    }
+}
+
+static void rqx_requeue(struct thread *t)
+{
+    if (sched_requeue_lent(t))
+        __atomic_fetch_add(&rqx_one, 1, __ATOMIC_ACQ_REL);
+    else
+        __atomic_fetch_add(&rqx_zero, 1, __ATOMIC_ACQ_REL);
+}
+
+/* Pinned by its maker to the CPU that one ran on; one a CPU, a
+ * second there exits. */
+static void kthread_rqx_mover(void *arg)
+{
+    uint64_t cpu = cpu_id(), x = (cpu + 1) * 0x9e3779b97f4a7c15ull;
+    (void)arg;
+    if (__atomic_fetch_or(&rqx_cpus, 1ull << cpu, __ATOMIC_ACQ_REL) & (1ull << cpu))
+        return;                               /* this CPU has its mover */
+    for (;;) {
+        __atomic_fetch_add(&rqx_inside, 1, __ATOMIC_ACQ_REL);
+        if (__atomic_load_n(&rqx_go, __ATOMIC_ACQUIRE)) {
+            for (unsigned k = 0; k < RQX_BURST; k++) {
+                x = x * 6364136223846793005ull + 1442695040888963407ull;
+                struct thread *t = rqx_thread[(x >> 33) % RQX_THREADS];
+                __atomic_fetch_add(&t->lent[RQX_LENT], 1, __ATOMIC_ACQ_REL);
+                rqx_requeue(t);
+                for (unsigned w = (x >> 20) & 31; w != 0; w--)
+                    __asm__ volatile("pause");
+                __atomic_fetch_add(&t->back[RQX_LENT], 1, __ATOMIC_ACQ_REL);
+                rqx_requeue(t);
+            }
+        }
+        __atomic_fetch_sub(&rqx_inside, 1, __ATOMIC_ACQ_REL);
+        sleep_ticks(1);
+    }
+}
+
+/* Runs wherever it was woken, pins a mover there, and exits. */
+static void kthread_rqx_pin(void *arg)
+{
+    (void)thread_create_pinned("rqx-mover", kthread_rqx_mover, arg, 1);
+}
+
+static void kthread_rqx(void *arg)
+{
+    (void)arg;
+    uint64_t several = 0, seen[RQX_THREADS] = {0}, idle[RQX_THREADS] = {0};
+    if (!storm_pay(RQX_THREADS))
+        return;
+    for (uint64_t i = 0; i < RQX_THREADS; i++)
+        rqx_thread[i] = thread_create("rqx-yielder", kthread_rqx_yielder, (void *)i, RQX_BASE);
+    for (uint64_t round = 1;; round++) {
+        uint64_t have = __atomic_load_n(&rqx_cpus, __ATOMIC_ACQUIRE);
+        for (uint64_t c = 0; c < smp_online(); c++)
+            if (!(have & (1ull << c)) && storm_pay(2))       /* the pinner and the mover */
+                thread_create_on("rqx-pin", kthread_rqx_pin, NULL, 1, ccb_at(c));
+        __atomic_store_n(&rqx_go, 1, __ATOMIC_RELEASE);
+        sleep_ticks(RQX_TICKS);
+        __atomic_store_n(&rqx_go, 0, __ATOMIC_RELEASE);
+        /* A mover reads rqx_go inside its count, so once the count
+         * is seen 0 after this store no burst is running or begins. */
+        while (__atomic_load_n(&rqx_inside, __ATOMIC_ACQUIRE) != 0)
+            sleep_ticks(1);
+        uint64_t looked = 0, stale = 0, ran = 0, movers = 0, waited = 0;
+        for (unsigned i = 0; i < RQX_THREADS; i++) {
+            struct thread *t = rqx_thread[i];
+            uint64_t on = __atomic_load_n(&t->qof, __ATOMIC_ACQUIRE);
+            if (on != 0) {
+                corelock_acquire(RQ_LOCK(on - 1));
+                if (__atomic_load_n(&t->qof, __ATOMIC_ACQUIRE) == on) {
+                    looked++;
+                    if (__atomic_load_n(&t->qlv, __ATOMIC_ACQUIRE) != RQX_BASE)
+                        stale++;
+                }
+                corelock_release(RQ_LOCK(on - 1));
+            }
+            uint64_t r = __atomic_load_n(&rqx_runs[i], __ATOMIC_ACQUIRE);
+            if (r != seen[i]) {
+                ran++;
+                idle[i] = 0;
+            } else if (++idle[i] > waited) {
+                waited = idle[i];
+            }
+            seen[i] = r;
+        }
+        for (uint64_t m = __atomic_load_n(&rqx_cpus, __ATOMIC_ACQUIRE); m != 0; m &= m - 1)
+            movers++;
+        if (movers >= 2)
+            several++;
+        printk("requeue: round %lu, movers on %lu cpus, %lu requeues answered 1 and %lu answered 0, "
+               "%lu of %u threads ran and none has waited more than %lu rounds, %lu looked at on a queue, "
+               "%lu not at their level, %lu rounds from several cpus\n",
+               round, movers, __atomic_exchange_n(&rqx_one, 0, __ATOMIC_ACQ_REL),
+               __atomic_exchange_n(&rqx_zero, 0, __ATOMIC_ACQ_REL), ran, RQX_THREADS, waited, looked,
+               stale, several);
+    }
+}
+
 /* Threads that exit: the spawner creates a batch each round, each
  * runs once and returns, and the reaper recycles them. The counts show
  * the cache turning over rather than growing. It runs while user
@@ -1548,6 +1693,8 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     selftest(cmdline);
     if (strstr(cmdline, "storm") != NULL)
         storm_wanted = mt_skip = true;       /* the boot test's storm case */
+    if (strstr(cmdline, "requeue") != NULL)
+        rqx_wanted = mt_skip = true;         /* the boot test's requeue case */
     if (strstr(cmdline, "fusetest") != NULL)
         fuse_test_enabled = 1;               /* /dev/fuse takes the boot test's ioctl (files/fuse.h) */
     boot_mem_init(magic, info_phys);
@@ -1619,6 +1766,8 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     thread_create("burst", kthread_burst, NULL, 1);
     if (storm_wanted)
         thread_create_pinned("storm", kthread_storm, NULL, 1);
+    if (rqx_wanted)
+        thread_create("rqx", kthread_rqx, NULL, 1);
     thread_create("spawner", kthread_spawner, NULL, 1);
     uint64_t target = smp_online() > 1 ? 2 % smp_online() : 0;
     thread_create_on("remote", kthread_remote, (void *)target, 1, ccb_at(target));

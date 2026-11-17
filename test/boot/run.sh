@@ -567,6 +567,33 @@ expect serial "no panic, exception or halt" no_fault
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 
+echo "case: requeue (requeues and enqueues from several CPUs at once)"
+# PLAN.md, G8p: with "requeue" on the command line eight threads of
+# one level yield for ever, each yield an enqueue that reads the
+# thread's level under the queue's lock (sched_enqueue_lent), and a
+# mover pinned on each CPU counts a loan to a thread it draws, calls
+# sched_requeue_lent, counts the loan back and calls it again. At the
+# end of a round, the movers stopped and every loan counted back,
+# each thread found on a queue under that queue's lock must stand at
+# its base. Judged, of every round with movers on two CPUs or more:
+# some requeue answered 1 (it moved a queued thread or found it
+# placed) and some answered 0 (the thread was running or on its way
+# to a queue), no thread has gone more than two rounds without
+# running (a thread dropped from the queues never runs again; one at
+# its base behind threads lent a better level may wait a round), and
+# none was found off its level. The case waits for three such rounds.
+fail=0
+settle_max=40; deadline=50
+boot "requeue" "^requeue: round .* [3-9] rounds from several cpus\|panic:" || fail=1
+settle_max=12; deadline=20
+expect serial "banner"           grep -q "$banner" "$serial"
+expect serial "three rounds with movers on several cpus" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') -ge 3 ]"
+expect serial "every such round requeued both ways, no thread left waiting, none off its level" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus, [1-9][0-9]* requeues answered 1 and [1-9][0-9]* answered 0, [0-9] of 8 threads ran and none has waited more than [0-2] rounds, [0-9]* looked at on a queue, 0 not at their level' '$serial') -eq \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') ]"
+expect serial "some thread was looked at on a queue" grep -q "^requeue: round [0-9]*, movers on [2-9] cpus, .* [1-9][0-9]* looked at on a queue" "$serial"
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+
 echo "case: selftest=div0"
 fail=0
 boot "selftest=div0" || fail=1

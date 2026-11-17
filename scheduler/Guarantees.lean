@@ -55,7 +55,7 @@ structure Row where
 
 /-- The instance most theorems here are of: `whole3.lean`'s program. -/
 def whole3 : String :=
-  "whole3.lean's `prog`: the loop of loop.lean with runqueue2.lean's pick and enqueue and wakebatch.lean's push and drain in its calls, on n CPUs with n ≤ NCPU, twelve threads, NPRIO = 4, from `init n`; a test program whose threads' work is arrivals picked by `choose`, not the linked kernel"
+  "whole3.lean's `prog`: the loop of loop.lean with runqueue2.lean's pick and enqueue and wakebatch.lean's push and drain in its calls, on n CPUs with n ≤ NCPU, twelve threads, NPRIO = 4, from `init n`; a test program whose threads' work is arrivals picked by `choose`, not the linked kernel; NOT the running kernel's text since G8p's flip of 2026-11-16: the kernel's enqueue is runqueue3.lean's sched_enqueue_lent (the level read under the queue's lock, 28 model steps longer in its section), and until this family is ported onto it (PLAN.md, G8p) every theorem of this instance is of the enqueue the kernel ran before"
 
 /-! ## 1. Liveness
 
@@ -319,7 +319,7 @@ def stealingIsAtomic : Row where
   guarantee := "Stealing is atomic"
   status := .backedInPart
   theorems := [``Scheduler.RunQueue2.queues_separate, ``Scheduler.RunQueue2.claim_wins]
-  «instance» := ["runqueue2.lean's `prog`: sched_enqueue, sched_pick (any queue) and sched_requeue on any number of CPUs from `init n`, a test program with `choose` for the callers"]
+  «instance» := ["runqueue2.lean's `prog`: sched_enqueue, sched_pick (any queue) and sched_requeue on any number of CPUs from `init n`, a test program with `choose` for the callers; the kernel's enqueue since G8p's flip is runqueue3.lean's, of which runqueue3_thm.lean and runqueue3_bound.lean prove the same theorems under the same names (not cited here: no row for the third family until the port)"]
   trusted := ["scheduler/runqueue_prims.h: the core lock and the state word's compare-and-swap"]
   notCovered := [
     "BALANCE_MAX: no theorem bounds how long a runnable thread waits while another CPU is idle; the constant has no proof.",
@@ -586,7 +586,7 @@ def conservation : Row where
     ``Scheduler.RunQueue2.active_owned, ``Scheduler.RunQueue2.owned_off_fifo,
     ``Scheduler.RunQueue2.take_is_best, ``Scheduler.RunQueue2.claim_wins,
     ``Scheduler.RunQueue2.section_bounded]
-  «instance» := ["runqueue2.lean's `prog` on any number of CPUs from `init n`, a test program with `choose` for the callers; queues_separate and claim_wins are restated under Stealing is atomic"]
+  «instance» := ["runqueue2.lean's `prog` on any number of CPUs from `init n`, a test program with `choose` for the callers; queues_separate and claim_wins are restated under Stealing is atomic; the kernel's enqueue since G8p's flip is runqueue3.lean's, of which runqueue3_thm.lean and runqueue3_bound.lean prove the same theorems under the same names (not cited here: no row for the third family until the port)"]
   trusted := ["scheduler/runqueue_prims.h: the core lock and the state word's compare-and-swap"]
   notCovered := [
     "\"Running on at most one CPU\" is active_owned's ownership of the run queues' program, which has no switch; the loop's owner_unique (Switches publish late) is another program.",

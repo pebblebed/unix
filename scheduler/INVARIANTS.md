@@ -129,6 +129,41 @@ scheduler/Guarantees.lean indexes these, in the root Guarantees.lean's
 form: each backing theorem restated, its instance and trust, what no
 theorem covers, and the status of each.
 
+WHAT THE KERNEL RUNS, AND WHAT THE LOOP'S THEOREMS ARE OF, from
+2026-11-16 until the port lands (PLAN.md, G8p). On the owner's word
+("start running on the priority-lending versions of the runq
+assuming testing supports it") the kernel's home enqueue is
+sched_enqueue_lent (runqueue3.c, emitted from runqueue3.lean; "Queued
+at the level lent" below), at its three callers: the drain's trip,
+the finish and make_runnable_here. Of that enqueue's own program the
+third family's theorems hold (runqueue3_thm.lean and the modules
+beside it: the lists, the pop, the lock, the sections, the level).
+The theorems of the LOOP do not: scheduler/whole3.lean has
+runqueue2.lean's enqueue at its three sites (pcs 40, 89, 215) and
+whole3_qa.lean its requeue, so every guarantee below that cites
+whole3*.lean, loop_irq3, loop_ipi3, loop_tso3, root_live3 or
+root_fair3 (Liveness, Starvation freedom among peers, Switches
+publish late, Wake lists are drained, The scheduler is bounded, The
+drain in batches, The bounds under x86-TSO, The tick brings a CPU to
+the scheduler) is, until the port, a theorem of the enqueue the
+kernel ran before the flip and NOT of the running text. So are
+INTR_OFF_MAX's pass and WORK n. What is expected of the running
+text, by arithmetic over the pinned definitions and not yet a
+theorem: the new enqueue's section is 4 + 6 * NPRIO = 28 steps
+longer (the exchange of qof, the base, a scan of six steps a level;
+less the store of qof), so TB n = 69 + 53 n for 41 + 53 n, WORK n =
+75 + 53 n for 47 + 53 n, DRAIN_MAX n and SCHED_MAX n more by
+DRAIN_BATCH * 28 and (DRAIN_BATCH + 1) * 28 = 476, and INTR_OFF_MAX
+7 400 at four CPUs for 6 924; CORE = 53 stands (the new enqueue's
+tenure is 49, under the pick's 53). With lending off, as the tree
+is: no lock lends and nothing calls sched_requeue_lent but the boot
+test's exercise; with a lender a CPU can wait behind a requeue's
+tenure of 63, and CORE would be 63 (220 * n more in SCHED_MAX).
+Nothing about the lists is expected to differ: the link is the
+insert less its store of qof. The port (whole3's family onto the
+third family's enqueue) is G8p's second part; it takes this
+paragraph out.
+
 Liveness. If a thread is runnable on one of a CPU's run queues, then
 within TS + INTR_OFF_MAX + CORE_MAX + 2 * S that CPU has claimed a
 thread that was runnable, to switch to it in the same pass, or the
@@ -396,7 +431,9 @@ alone; until 2026-11-16 a pass took the whole list and the thread
 was runnable within one entry. The drain's
 RUNNABLE store is the home enqueue (sched_enqueue_home: pinned or
 stealable queue of this CPU, under its lock), which is where
-wakebatch.lean's proof hands over to runqueue2.lean's. And the entry
+wakebatch.lean's proof hands over to runqueue2.lean's (in the loop's
+program; the kernel's enqueue is runqueue3.lean's since G8p, "What
+the kernel runs" above). And the entry
 comes: a CPU with a thread on its wake list or left as its remainder
 is at its pass's entry within SCHED_MAX n + IPI_MAX + WORK n + 1
 steps of the CPUs it waits on, IPI_MAX + WORK n + 1 from its
@@ -422,9 +459,9 @@ another (sched_stub_wake), the Inter-processor interrupt Rely, and
 the return from interrupt honouring need-resched.
 
 Queued at the level lent (PLAN.md, G8o; the run queue's third
-family, scheduler/runqueue3.lean, emitted as runqueue3.c: NOT what
-the kernel calls yet, which is the second family's sched_enqueue
-with the level as an argument; see "not yet" below). A thread's
+family, scheduler/runqueue3.lean, emitted as runqueue3.c: the
+kernel's enqueue since G8p's flip of 2026-11-16, its requeue called
+by no lock while lending is off; see "not yet" below). A thread's
 level is its base or a better level lent to it, as its lending
 counts say (concurrency/INVARIANTS.md, "Priority is lent"); the
 counts move under chain locks, no run queue lock held, and the mover
@@ -475,14 +512,20 @@ walker) runs on until its tick; and a requeue that raises a queued
 thread above what its queue's CPU is running does not send that
 CPU a reschedule interrupt: "Preemption is bounded" below is not
 yet kept across a loan.
-Not yet: the kernel's callers (sched_enqueue_home, lend_changed) are
-not switched, and scheduler/whole3.lean has the second family's
-enqueue at its three sites and whole3_qa.lean its requeue, so
-Liveness, "The scheduler is bounded" and INTR_OFF_MAX are theorems
-of the second family's text. The port of whole3's family onto this
-one is owed before those are of a kernel that calls it (PLAN.md,
-G8o, "what the switch must know": the enqueue is 4 + 6 * NPRIO
-steps longer at each site).
+Not yet: sched_enqueue_home calls sched_enqueue_lent (G8p), and
+lend_changed is still empty, there being no lender; but
+scheduler/whole3.lean has the second family's enqueue at its three
+sites and whole3_qa.lean its requeue, so Liveness, "The scheduler
+is bounded" and INTR_OFF_MAX are theorems of the second family's
+text, which the kernel no longer runs ("What the kernel runs" at
+the head of these Guarantees has the expected figures). The port of
+whole3's family onto this one is owed and under way (PLAN.md, G8p,
+Part 2: the enqueue is 4 + 6 * NPRIO steps longer at each site).
+On a boot (test/boot's case "requeue"; arch/x86_64/INVARIANTS.md,
+"boot/start.c's requeue exercise"): movers on every CPU count a
+loan to a yielding thread, requeue it, count the loan back and
+requeue it again, and with the movers stopped every thread found on
+a queue under that queue's lock stands at its base.
 
 Preemption is bounded. When a thread of higher priority than the
 running thread becomes runnable on a CPU, the running thread is
@@ -497,7 +540,10 @@ sched_enqueue and
 sched_pick for any number of CPUs, with threads/thread.lean's state
 word as the spine; the pop is of the oldest thread at the highest
 non-empty level (take_is_best) and its claim never fails
-(claim_wins). The lock sections of the rq class are bounded by
+(claim_wins). The kernel's enqueue since G8p is sched_enqueue_lent,
+of which runqueue3_thm.lean proves the same seven under the same
+names, with the same pick (runqueue3_gen.lean, pick_same,
+take_same); runqueue2's are of the enqueue before it. The lock sections of the rq class are bounded by
 SECTION_MAX model steps (section_bounded), the first CORE_MAX
 instance.
 

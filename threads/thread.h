@@ -66,9 +66,10 @@ struct thread {
     /* Effective priority: the base, or a higher one lent by a thread
      * blocked on an adaptive lock this thread holds
      * (concurrency/INVARIANTS.md, "Priority is lent"). A lower number
-     * is a higher priority. What the run queue is entered by
-     * (sched_enqueue_home); nothing else compares priorities. Equal to
-     * prio until lending writes it. Guard: written at creation by the
+     * is a higher priority. Read by nothing since G8p (PLAN.md): the
+     * run queue's enqueue reads prio and the lending counts below
+     * under the queue's lock (scheduler/runqueue3.c). Equal to
+     * prio; nothing writes it after creation. Guard: written at creation by the
      * creator; who writes it after, from the lending counts below, is
      * settled with the requeue (PLAN.md, "Lending", (d)). */
     uint64_t epri;
