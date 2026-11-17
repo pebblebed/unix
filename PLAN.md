@@ -12294,6 +12294,17 @@ in 10 of 10 runs, the destroy's check in each; test/diff: 33 of 34
 programs agree and no log has a panic; the other is t_bigroexec,
 the reference kernel's own failure as in step 3's gate (j2's
 ff188308 has it too).
+LANDED 2026-11-17 from the coordinating thread (work is single-
+threaded from this day, on the owner's word; the step had waited on
+a side branch through a pause): rebased onto 1ef738a, g6d's census
+in the build. The census failed on four instructions of the new
+listing it had not seen (me = this_ccb() twice, a result bound by
+reading; bit's shift and space_put's fetch_sub, no prototype); each
+is meant and is in the record above, and tools/census.allow has
+their lines and reasons. The whole gate on the tree pushed: make,
+no warning, 84 "matches" lines, the census passing (10 read, 32
+text, 8 sym, 6 unknown); test/boot PASS, 228 checks; test/diff, 38
+of 38 programs agree. `make widen-bites` was not run again.
 LEFT after v7c2, each its own piece: (i) the join of xcall2's
 program with this text, and with it (f) as a theorem; (ii) several
 threads a space and the count; (iii) "for ever after the destroy"
