@@ -32,6 +32,9 @@ struct space {
     struct adaptive lock;       /* serialises the user half's mappers (class space, concurrency/LOCKORDER);
                                    mmu_upte makes tables under it */
     struct space_op op;         /* the in-flight record of the user half's one batch */
+    struct frame *tgone;        /* the page tables a trim in flight has detached, a chain through
+                                   frame->vnext, FRAME_NONE outside one: the same record for
+                                   tables (space_trim, below); under lock */
 };
 
 /* What a mapping permits: space_map's and space_protect's prot. A
@@ -83,6 +86,19 @@ void space_protect(struct space *S, uintptr_t va, uint64_t prot);
  * (space_unmap_pages, above, is the general unmap). */
 struct frame *space_unmap_run(struct space *S, uintptr_t va, uint64_t n);
 void space_destroy(struct space *S);
+/* space_trim frees the page tables of [va, end) that hold no entry
+ * (PLAN.md, m3b), in one section of S's lock: each is detached, the
+ * entry above it cleared, and a table above so emptied likewise
+ * (space_tables_detach, vm/space_prims.h); then the fence and one
+ * cross-call under which every CPU of S's set drops every pair it
+ * holds; then the frames go back (space_tables_free). When it
+ * returns no CPU holds a paging-structure entry for a table it freed
+ * and no table names one (space.lean, trim_clean_c). Nothing is
+ * detached unless S is one group's (space_tables_detach says why).
+ * The caller holds that group's mm lock and bounds the range to
+ * SPACE_RUN_MAX page tables (space_trim_range, below). Thread
+ * context. */
+void space_trim(struct space *S, uintptr_t va, uintptr_t end);
 
 /* Empty S's set: every CPU that has S's root loaded loads the kernel
  * space instead, through the cross-call XCALL_SPACE_LEAVE (tlb.lean's
@@ -129,8 +145,14 @@ uintptr_t space_next_mapped(struct space *S, uintptr_t va, uintptr_t end);
  * and then space_map of any of them makes none and cannot want a
  * frame for one. False when the frames were not to be had: then no
  * table was made and no frame is kept (the frames are all taken
- * before the first is linked). Tables once made stay until the
- * destroy, so a reservation holds for as long as the space does.
+ * before the first is linked). A table once made stays while it
+ * holds an entry; an empty one stays until the destroy or until a
+ * trim finds it (space_trim_range, below), and a trim runs only
+ * under the mm lock of the space's one group. So a reservation
+ * holds while its caller holds that lock, or while the space has no
+ * thread yet (exec's and fork's new space), which is from the
+ * reserve to the map in every caller (PLAN.md, m3b; until then
+ * "until the destroy").
  * Every caller that maps on a program's behalf reserves first and
  * answers ENOMEM on false (PLAN.md, m3). Takes S's lock and, under
  * it, frame; holds neither across the allocation. Thread context. */
@@ -231,6 +253,21 @@ extern uint64_t space_first_writes, space_first_reads;
  * the group's mm lock: no other mapper of S and no fork of S
  * meanwhile, so a frame found S's alone stays so. Thread context. */
 void space_unmap_pages(struct space *S, uintptr_t va, uint64_t n);
+
+/* Give back the page tables under [va, va + n pages) of S that hold
+ * no entry, after an unmap (PLAN.md, m3b): from page table to page
+ * table by a walk that passes an absent table's span in one step,
+ * so the cost is the tables present under the range and not its
+ * length; space_trim on each stretch of at most SPACE_RUN_MAX page
+ * tables that has one, a section of S's lock and, if a table went,
+ * a cross-call each. A table with any entry stays, an untouched
+ * page's among them; the root stays. The caller holds S's group's
+ * mm lock, as for space_unmap_pages: no mapper of S between its
+ * space_reserve and its map, and no fork of S, meanwhile. A space
+ * that two groups share (clone with CLONE_VM and without
+ * CLONE_THREAD) keeps its tables until its destroy, as every space
+ * did before. Thread context. */
+void space_trim_range(struct space *S, uintptr_t va, uint64_t n);
 
 /* MADV_DONTNEED's replace (PLAN.md, m5c): each page of the n from
  * va, n at most SPACE_RUN_MAX, that is mapped and not a zero page

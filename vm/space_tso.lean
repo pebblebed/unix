@@ -115,11 +115,12 @@ variable {n : Nat}
 
 /-- The sections of `progC`: the pcs whose abstract image is between
 the acquire's success and the release's exchange, in the map path
-(abstract 22 to 30), the batch (52 to 71), the destroy (113 to 115) and
-the protection (169 to 188). -/
+(abstract 22 to 30), the batch (52 to 71), the destroy (113 to 115),
+the protection (169 to 188) and the trim (205 to 221). -/
 def Hc (pc : Nat) : Bool :=
   decide ((22 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 30) ∨ (52 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 71) ∨
-          (113 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 115) ∨ (169 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 188))
+          (113 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 115) ∨ (169 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 188) ∨
+          (205 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 221))
 
 /-- The words stored plainly under a space's lock. -/
 def lockW (x : String) : Bool :=
@@ -132,13 +133,13 @@ def protW (x : String) : Bool := lockW x
 /-- The accesses of protected words, by abstract pc: the reference the
 instruction names. The entry loads and stores name the entry `e`, the
 record slot is `S * SPACE_RUN_MAX + i`, the count is `S`'s, the link
-is `f`'s. -/
+is `f`'s; the trim's scan reads the entry of page `va + j`. -/
 def accTable : List (Nat × Ref) :=
   [(23, pteOf (.var "e")), (28, prmOf (.var "e")), (29, pteOf (.var "e")),
    (56, pteOf (.var "e")), (61, opAt (.var "S") (.var "i")), (62, opnOf (.var "S")),
    (63, pteOf (.var "e")), (64, nextOf (.var "f")), (70, opnOf (.var "S")),
    (170, pteOf (.var "e")), (175, prmOf (.var "e")), (178, prmOf (.var "e")),
-   (186, prmOf (.var "e"))]
+   (186, prmOf (.var "e")), (208, pteOf (.add (.var "va") (.var "j")))]
 
 /-- The per-instruction discipline: an access to a protected word is
 the table's at its abstract pc; a plain store is to a protected word
@@ -274,9 +275,11 @@ theorem acc_own {s : Sys n} (hr : Model.Reach progC (init n) s) (i : Fin n) {ins
   have hS : (s.cpu i).l "S" = (s'.cpu i).l "S" := refines_local rmap he i (by decide)
   have hi : (s.cpu i).l "i" = (s'.cpu i).l "i" := refines_local rmap he i (by decide)
   have hf : (s.cpu i).l "f" = (s'.cpu i).l "f" := refines_local rmap he i (by decide)
+  have hva : (s.cpu i).l "va" = (s'.cpu i).l "va" := refines_local rmap he i (by decide)
+  have hj : (s.cpu i).l "j" = (s'.cpu i).l "j" := refines_local rmap he i (by decide)
   subst hpr
   simp only [accTable, List.mem_cons, List.mem_nil_iff, or_false] at hmem
-  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp only [pteOf, opAt, opnOf, nextOf, prmOf, runMax, Ref.at_name, Ref.eval_at,
       Expr.eval] at hpc1 ⊢
   · -- 23: the map's load
@@ -344,6 +347,11 @@ theorem acc_own {s : Sys n} (hr : Model.Reach progC (init n) s) (i : Fin n) {ins
     left
     refine ⟨by simp, 0, by omega, ?_⟩
     rw [he', hid]; exact hk.pE (by omega)
+  · -- 208: the trim's scan
+    have hp' : (s'.cpu i).pc = 208 := by rw [← hpc, ← hpc1]
+    left
+    refine ⟨by simp, (s'.cpu i).l "j", hk.tJ (by omega), ?_⟩
+    rw [hva, hj, hid, hk.tVa (by omega)]; rfl
 
 /-- A step keeps its CPU's id. -/
 theorem step_id (prog : List Instr) (s : Sys n) (k : Fin n) (v : Nat) :
@@ -509,6 +517,15 @@ theorem narrow_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu
   obtain ⟨st, hst⟩ := reach_creachC (space_tso h).1
   exact ⟨st, hst, narrow_clean_c hst k hp⟩
 
+/-- `trim_clean_c` under TSO: a CPU whose trim's cross-call has
+returned (concrete pc 493, before the table's frame goes back) finds
+the table in no TLB, at no path, and in no table. -/
+theorem trim_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 493) :
+    ∃ st : St KPage Nat (Fin n), CReachC T.view st ∧
+      (∀ c p, ¬ st.tlb c p (.utab ((T.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((T.cpu k).id + 1))) := by
+  obtain ⟨st, hst⟩ := reach_creachC (space_tso h).1
+  exact ⟨st, hst, trim_clean_c hst k hp⟩
+
 end tso
 
 /-- info: 'VM.Space.space_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -522,5 +539,8 @@ end tso
 
 /-- info: 'VM.Space.narrow_clean_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms narrow_clean_tso
+
+/-- info: 'VM.Space.trim_clean_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms trim_clean_tso
 
 end VM.Space

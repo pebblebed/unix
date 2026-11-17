@@ -25,7 +25,8 @@ def ctx : Ctx where
     | _, _ => none
   prim    := fun p => if p = "space_flush" then "xcall2(XCALL_TLB_FLUSH, va, n, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE))"
                       else if p = "space_flush_one" then "xcall2(XCALL_TLB_FLUSH, va, 1, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE))"
-                      else if p = "space_destroy_check" ∨ p = "space_root_free" then s!"{p}(S)"
+                      else if p = "space_flush_all" then "xcall2(XCALL_TLB_FLUSH, 0, TLB_FLUSH_RUN_MAX + 1, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE))"
+                      else if p = "space_destroy_check" ∨ p = "space_root_free" ∨ p = "space_tables_free" then s!"{p}(S)"
                       else s!"{p}()"
   cpu     := "cpu_id()"
   localType := fun x =>
@@ -62,17 +63,23 @@ def unmapRunFn : Fn :=
 def destroyFn : Fn :=
   { name := "space_destroy", params := "struct space *S", paramNames := ["S"],
     body := destroy acquire release, extraLocals := ["l"] }
+def trimFn : Fn :=
+  { name := "space_trim", params := "struct space *S, uintptr_t va, uintptr_t end", paramNames := ["S", "va", "end"],
+    body := trim acquire release, extraLocals := ["l", "k"] }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from vm/space.lean by `lake build space_gen`. Do not edit.
  * The Lean file holds the map, the batched unmap protocol, the
- * permission change and the destroy of a space's user half, the proof
+ * permission change, the destroy of a space's user half and the trim
+ * of its empty page tables, the proof
  * that each program step is a step of the TLB machine of vm/tlb.lean
  * with the space's CPU set as the shootdown's members (so every frame
  * of the chain space_unmap_run returns is in no TLB and no table, a
  * page space_protect has narrowed is in no TLB with the permission it
- * lost, and a destroyed space's tables and frames likewise, with no
+ * lost, a table space_trim detached is in no TLB at any path and no
+ * table before its frame goes back, and a destroyed space's tables and
+ * frames likewise, with no
  * flush: its set is empty), and the printer that produced this text. The lock is the
  * space's adaptive lock through its specification
  * (concurrency/adaptive_spec.lean); the record is the space's; the
@@ -89,4 +96,4 @@ def header : String :=
 end VM.Space
 
 def main : IO Unit :=
-  IO.print (Model.emit VM.Space.ctx VM.Space.header [VM.Space.mapFn, VM.Space.unmapRunFn, VM.Space.protectFn, VM.Space.destroyFn])
+  IO.print (Model.emit VM.Space.ctx VM.Space.header [VM.Space.mapFn, VM.Space.unmapRunFn, VM.Space.protectFn, VM.Space.destroyFn, VM.Space.trimFn])

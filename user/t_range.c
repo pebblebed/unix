@@ -23,8 +23,9 @@
  * the count moved by more than SLACK pages. Then a store to each of
  * a thousand never-mapped addresses, a GB apart, each fault taken and
  * stepped over; and a thousand pages mapped and unmapped at scattered
- * addresses, a page table each on this kernel, which keeps an empty
- * table until the exit (PLAN.md, m3, "left"): the line is that a
+ * addresses, a page table each on this kernel, which kept an empty
+ * table until the exit before PLAN.md's m3b (user/t_trim.c judges
+ * that they go back): the line is that a
  * large mapping is still to be had after. Every line is a fact both
  * kernels agree on; a value is the call's result, or minus its
  * errno. It ends by sleeping. */

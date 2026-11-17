@@ -357,6 +357,17 @@ theorem space_unmap_clean {n : Nat} {s : Sys n} {st : VM.St KPage Nat (Fin n)} (
     chainOf s.g ((s.cpu k).l "head") ((s.cpu k).l "n") = runDown (s.cpu k).id ((s.cpu k).l "n") :=
   VM.Space.unmap_clean_c h k hp
 
+open Model VM.Space in
+/-- space_sim.lean, `trim_clean_c`: when space_trim's cross-call has
+returned (pc 493), before the frame of the page table it detached
+goes back to the allocator, the table is in no CPU's TLB at any path
+(a paging-structure entry is the pair at the table's own path) and
+no table names it (PLAN.md, m3b). -/
+theorem space_trim_clean {n : Nat} {s : Sys n} {st : VM.St KPage Nat (Fin n)} (h : CReachC s st)
+    (k : Fin n) (hp : (s.cpu k).pc = 493) :
+    (∀ c p, ¬ st.tlb c p (.utab ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((s.cpu k).id + 1))) :=
+  VM.Space.trim_clean_c h k hp
+
 /-- tlb_untouched.lean, `untouched_reach`: an empty entry of a space's
 user half, with no operation in flight on that half, is at no path
 of the cache of a CPU that has the space loaded, in every state
@@ -373,7 +384,7 @@ theorem tlb_untouched_uncached {Page Space Cpu : Type} {st0 st : VM.St Page Spac
 def isolation : Row where
   guarantee := "Isolation"
   status := .backedInPart
-  theorems := [``VM.Prot.permOfWord_wordOf, ``VM.Space.unmap_clean_c, ``VM.untouched_reach]
+  theorems := [``VM.Prot.permOfWord_wordOf, ``VM.Space.unmap_clean_c, ``VM.Space.trim_clean_c, ``VM.untouched_reach]
   «instance» := [
     "space_prot: any address a with Addr a and any protection code (Code: 0, 1, 2, 4 or 8)",
     "space_sim: space.lean's progC (real lock bodies) joined to vm/tlb.lean's generalized TLB (CReachC), any n CPUs, SC",
@@ -385,6 +396,7 @@ def isolation : Row where
     "No theorem states that a user thread's accesses are confined to its own address space: that is the MMU's, through the hardware lines of arch/x86_64/INVARIANTS.md, and the user half's contents are written by trusted vm/space.c steps (copy-on-write, fault-in) besides the emitted runs.",
     "permOfWord does not read the user/supervisor bit (bit 2): no cited theorem says a user mapping has it set or a kernel mapping has it clear, so the split between the halves is not stated.",
     "unmap_clean_c is about a run being unmapped; that a space's tables name only its own frames, and that another space's frames are never mapped in it, are not stated by a cited theorem.",
+    "trim_clean_c is of the model's one table below a space's root; that the HAL's detach of a page table and of the tables above it (hal/mmu.c, mmu_utables_detach, trusted) is that step at each level, and that it refuses a space of two groups, are read, not proved.",
     "\"Affect kernel state only through kernel entries\" has no theorem: it rests on the privilege levels, the IDT and the system-call MSRs, all trusted (arch/x86_64/INVARIANTS.md, hal/idt.c, hal/gdt.c, hal/user.c)."]
 
 /-! ## 3. Privilege

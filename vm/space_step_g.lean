@@ -19,6 +19,7 @@ open VM.Prot (permOfProt)
 
 variable {n : Nat} {s : Sys n}
 
+set_option maxRecDepth 8000 in
 set_option maxHeartbeats 8000000 in
 /-- The protection, to the read of the entry's permission: pcs 155 to
 175. -/
@@ -43,9 +44,9 @@ theorem inv_step_g (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 155 ≤ 
   · sp_local hp   -- pc 159
   · sp_local hp   -- pc 160
   · sp_local hp   -- pc 161
-  · exact Inv.loadSelf k v h (Or.inr (Or.inr (Or.inr hp)))   -- pc 162
+  · exact Inv.loadSelf k v h (Or.inr (Or.inr (Or.inr (Or.inl hp))))   -- pc 162
   · sp_local hp   -- pc 163
-  · exact Inv.cas k v h (Or.inr (Or.inr (Or.inr hp)))   -- pc 164
+  · exact Inv.cas k v h (Or.inr (Or.inr (Or.inr (Or.inl hp))))   -- pc 164
   · by_cases hc : (s.cpu k).l "old" = 0   -- pc 165
     · sp_branch hp hc
     · sp_branch hp hc

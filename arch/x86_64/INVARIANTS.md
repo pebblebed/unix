@@ -1261,7 +1261,37 @@ establishes is taken as an axiom by everything that runs after it.
     order, reading each entry once,
     under no lock; its caller (vm/space.c's fork) reads each entry
     again under the space's lock before acting on it, and the tables
-    themselves are freed only by the destroy.
+    themselves are freed by the destroy, or when empty by a trim,
+    which the walk's caller excludes: it holds the mm lock of its
+    group, a trim runs under the mm lock of the space's one group,
+    and vm/space.c's fork waits out a trim that began before its
+    group had its reference (below, "vm/space.c").
+    The empty tables (new 2026-11-16, PLAN.md, m3b; trusted, the
+    emitted vm/space_vm.c's space_trim the one caller through
+    vm/space_prims.h). mmu_utable_seek moves its cursor to the
+    first page table at or after it below end, passing an absent
+    entry's whole span in a step, and writes nothing; at most
+    3 * PT_ENTRIES entries read a call. mmu_utables_detach(S, va,
+    end, gone): for each page table whose span meets [va, end), it
+    reads every word of the table and, only if all PT_ENTRIES are
+    zero, writes zero to the entry above it (pte_write: one aligned
+    store) and puts the table's frame on the chain *gone through
+    frame->vnext; if the table above then reads all zero, the same
+    for it, and for the one above that, and never the root. A word
+    is zero only for an entry that is nothing: a mapped page's has
+    P, a page's kept with no access PTE_KEPT, an untouched page's
+    PTE_LAZY, a table's P, and every store of an entry in
+    vm/space.c and vm/space_vm.c is of one of those or of zero. So
+    a table with an entry of any kind is not detached. It frees
+    nothing and flushes nothing: a CPU with the space loaded may
+    hold a paging-structure entry for a detached table until the
+    caller's cross-call, and the frames go back only after
+    (vm/space_prims.h). Each is vm/tlb.lean's `unmap` of the
+    table's entry, an empty subtree detached; vm/space.lean has it
+    for one table below the root, and that the HAL's three levels
+    and many tables are that step repeated is read. The caller
+    holds the space's lock and bounds the range to SPACE_RUN_MAX
+    page tables.
   vm/space_switch_prims.h, SPACE_SWITCH_WIDEN and
     SPACE_SWITCH_UNMASKED: both off in the shipped kernel
     (build/kernel.bin is compiled without them; the root Makefile
@@ -1453,6 +1483,24 @@ establishes is taken as an axiom by everything that runs after it.
     space's lock, holds until the entry is rewritten, the frame's
     only mapping being this space's and a fork of this space taking
     the same lock for the page.
+    The empty tables (new 2026-11-16, PLAN.md, m3b).
+    space_trim_range(S, va, n), proc/sys.c's unmap_pages its one
+    caller, after space_unmap_pages and under the same mm lock:
+    from page table to page table by mmu_utable_seek, a section a
+    call, and the emitted space_trim on each stretch of at most
+    SPACE_RUN_MAX page tables that has one; it returns at once for
+    a space of more than one group. So munmap, brk's shrink and
+    mmap of PROT_NONE over mapped pages give back the tables they
+    empty, and nothing else does: exec's own unmap, madvise and
+    the fault path free no table, and a table reserved for a
+    mapping that then failed stays, empty, until a trim of its
+    range or the destroy. space_fork takes and releases S's lock
+    once before its walk: a trim that read one group before this
+    group's reference existed is over when the walk begins, and
+    none begins while this group lives. The first write of an
+    untouched page (fault_untouched) looks its entry up again after
+    it retakes the lock and takes "no table" as "changed": until
+    m3b its comment said the table could not have gone.
   vm/space_switch.c, emitted from vm/space_switch.lean (2026-11-16;
     PLAN.md, v7c2), and vm/space_switch_prims.h, trusted:
     space_switch, space_leave (XCALL_SPACE_LEAVE's handler),
@@ -1610,6 +1658,34 @@ establishes is taken as an axiom by everything that runs after it.
     is not empty, a path the model proves dead for a space destroyed
     by its last user (its set is the HAL's mask, above). The space's
     lock is lock S of the model.
+    The trim's two (new 2026-11-16, PLAN.md, m3b), under the space's
+    lock in the emitted space_trim. space_tables_detach(S, va, end)
+    is mmu_utables_detach onto S's record S->tgone and answers the
+    tables detached, or answers zero and detaches nothing unless
+    S->refs is 1, read with acquire: the model's `trimScan`, whose
+    answer is nonzero only if every entry of the table read zero
+    and may be zero at will. Why the refusal: the mm lock that the
+    trim's caller holds is its group's, and keeps that group's
+    mappers and its fork out; a second group on the space (clone
+    with CLONE_VM and without CLONE_THREAD: proc/proc.c) has an mm
+    lock of its own, under which its fork walks the space's tables
+    with no lock of the space's and its mapper relies on a table
+    from its space_reserve to its map. A group takes its reference
+    (space_get in do_clone) before its first thread runs, and
+    refs is read under the space's lock, so a trim that read 1 is
+    over, or is waited out by space_fork (vm/space.c), before the
+    second group does either. Read, not proved; vm/space_trim_sim.py
+    has the schedule without the refusal. The emitted cross-call
+    after it is xcall2(XCALL_TLB_FLUSH, 0, TLB_FLUSH_RUN_MAX + 1,
+    S->cpus): on each member tlb_flush_local_run past the bound,
+    which is tlb_flush_local_all, the CR4.PGE toggle, so every TLB
+    entry and every paging-structure entry of the CPU goes (the
+    hardware line above); that is more than vm/tlb.lean's `ack` at
+    the table's path asks. space_tables_free(S) gives each frame
+    of S->tgone to the allocator and empties the record, after the
+    cross-call in the emitted text, each zeroed first as every
+    table page is (vm/INVARIANTS.md, Relies; it read all zeros
+    when detached and has been unreachable since).
   vm/kva_prims.h and vm/kva_table.c, the trusted parts of the kernel
     virtual area whose protocol is the emitted vm/kva.c. kva_word(f)
     is frame_phys(f) | P | RW | G | NX and kva_frame(x) is the frame

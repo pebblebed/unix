@@ -22,7 +22,10 @@
  *   N first writes to untouched pages: N frames, no flush run;
  *   N first reads of untouched pages: N zero-frame mappings, none;
  *   an mprotect of N untouched pages to read-only and back: none;
- *   a munmap of N untouched pages: none;
+ *   a munmap of N untouched pages: none for the pages; for the page
+ *     tables the unmap emptied and gave back, one cross-call at most
+ *     (PLAN.md, m3b: N pages are within SPACE_RUN_MAX tables), a
+ *     run on each CPU;
  *   N first touches by the kernel (read(2) into untouched pages, a
  *     page a call): N frames, none.
  * Last, four threads write their own byte of every page of one fresh
@@ -168,8 +171,8 @@ int main(void)
 
     r = munmap(un, N * PG);
     c = now();
-    quiet = quiet && c.w[2] == was.w[2] && r == 0;
-    step("N untouched pages unmapped", c.w[2] == was.w[2] && r == 0);
+    quiet = quiet && c.w[2] - was.w[2] <= CPUS && r == 0;   /* its emptied tables: one cross-call at most */
+    step("N untouched pages unmapped", c.w[2] - was.w[2] <= CPUS && r == 0);
 
     long got = 0;
     for (unsigned long i = 0; i < N; i++)

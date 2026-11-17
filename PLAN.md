@@ -7835,8 +7835,10 @@ For m2: a process's tables cost its root and 6 frames for a small
 static program (22 pages mapped), one more a 2 MB span it maps in,
 and are all freed at its exit; before m3 a process also kept every
 table its lookups had made.
-(m3b, larger model; cut by m3, after v7c2's edit of vm/space.lean; taken, 2026-11-16)
-m3b, IN PROGRESS, 2026-11-16. Standing for the edit of vm/space.lean:
+(m3b, larger model; cut by m3, after v7c2's edit of vm/space.lean;
+taken, 2026-11-16; paused with the rest and kept on a side branch;
+finished in the coordinating thread, done, 2026-11-17)
+m3b, begun 2026-11-16. Standing for the edit of vm/space.lean:
 the owner's word of 2026-11-16, about 14:30 UTC ("Bring address-space
 switch and eviction within the proof boundary"), given to v7c2; the
 coordinating session told the owner then that it read that leave as
@@ -7884,8 +7886,78 @@ coordinating session before any C.
     space_bad_unmap) if the other group unmaps the page between the
     caller's lookup and its call; the mm lock that is said to keep
     the page is the caller's group's alone.
-NEXT: vm/space.lean (the trim appended to the test, the table of a
-space detached, freed and made again in `Abs`), then the C.
+m3b DONE, 2026-11-17: AN EMPTY PAGE TABLE GOES BACK. munmap, brk's
+shrink and mmap of PROT_NONE over mapped pages give back the page
+tables they empty, and the tables above those; until now a table
+stayed until its process exited (1 GB mapped and unmapped left 514).
+WHAT IS IN, as the design above.
+  vm/space.lean   `trim` appended to the program (229 instructions,
+    192 before; pcs 0 to 190 keep their numbers): a section of the
+    space's lock in which the trusted scan detaches the empty
+    tables, then, if any was, the fence, one cross-call under which
+    every member of the space's set flushes everything, and the
+    frames back. The ghost `gone` is the table's state to the model
+    (there, detached by a trim in flight, free).
+  vm/space_vm.c   emitted: space_trim beside the four it had.
+  hal/mmu.c, vm/space.c, vm/space_prims.h, proc/sys.c   trusted,
+    each with its line: mmu_utable_seek and mmu_utables_detach (the
+    scan: every word of a table read, the entry above cleared only
+    if all are zero, at each of the HAL's three levels and never the
+    root), space_trim_range (the ranges, a section a stretch of at
+    most SPACE_RUN_MAX page tables), space_tables_detach's refusal
+    for a space of two groups, space_tables_free, space_fork's wait
+    for a trim in flight, and the first write's second lookup.
+PROVED (vm/space_sim.lean, space_tso.lean, space_walk_tso.lean; any
+number of CPUs; no sorry, no axiom): when the trim's cross-call has
+returned, before the frame goes back, the table is in no CPU's TLB
+at any path, its own among them (the paging-structure entry), and
+no table names it: `trim_clean`, `trim_clean_c` of the program with
+the lock's real bodies (concrete pc 493), `trim_clean_tso` under
+x86-TSO, `trim_clean_walk` with the walker reading memory. And
+while a table is gone and no trim is in flight, no CPU that has the
+space loaded holds any pair of its user half (`trim_gone_uncached`),
+so a table made again owes no flush; that stands on tlb_untouched's
+`Own`, now joined to these traces (`creach_own`: m5b had left it
+unjoined). The invariant's step theorem has a ninth window
+(space_step_i); the eight before it are as they were but for a
+recursion limit.
+THE MODEL IS ONE TABLE below a space's root; that the HAL's three
+levels and many tables are that step repeated is read, not proved
+(arch/x86_64/INVARIANTS.md, "hal/mmu.c"; Guarantees.lean says so
+beside the citation).
+ON EXECUTIONS. vm/space_trim_sim.py (three levels, a frame
+allocator that hands a freed frame out again at once, CPUs with a
+translation cache and a paging-structure cache): 20 000 runs PASS
+at step 1, 3 000 again on the tree pushed; its six mutants each
+fail. user/t_trim.c, a program of test/diff: 1 GB mapped and
+unmapped and its tables back; a thousand pages mapped and unmapped
+4 MB apart and the tables flat; then stretches turned into memory
+and back while other threads read and write them, every word read
+zero or the last store. Its 14 lines agree with the reference
+kernel's; on the gate's run 3108 rounds of the race, 81818 faults.
+WHAT IT COSTS, said in vm/INVARIANTS.md: one cross-call more for
+each SPACE_RUN_MAX page tables an unmap empties, a full flush on
+every CPU of the space's set; nothing masked is added and
+INTR_OFF_MAX is as it was. A space of two groups keeps its tables
+until its destroy, as every space did.
+GATE on the tree pushed: make, no warning, 84 "matches" lines, the
+census passing with one line added (space_trim's `l = &S->lock`,
+as its four neighbours'); test/boot PASS, 241 checks; test/diff,
+39 of 39 programs agree, t_trim among them.
+LEFT, each its own piece: the HAL's levels as theorems; the count
+of tables of a space of two groups (never trimmed); and the fault
+found beside this grain and written down above (two groups on one
+space: space_protect and space_unmap_run can panic on the other
+group's unmap), cut as m6, below.
+(m6, larger model; cut 2026-11-17 from m3b's finding; not taken)
+Two groups on one space (clone with CLONE_VM and without
+CLONE_THREAD) each have their own mm lock, and the emitted
+space_protect and space_unmap_run panic (space_bad_protect,
+space_bad_unmap) if the other group unmaps the page between the
+caller's lookup and its call. By reading (m3b); no boot or test has
+shown it. Owed: a judge (two such groups, one unmapping what the
+other protects), then the mend: one mm lock a space, or the
+emitted two answering "gone" where they panic.
 (m4, smaller model; cut 2026-11-16 on m3's finding; taken, 2026-11-16)
 m4 done, 2026-11-16 (55ec64d, and the commits after it for this
 paragraph; its gate on the tree it was done on: make with no warning

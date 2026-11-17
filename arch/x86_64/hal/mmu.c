@@ -295,6 +295,67 @@ pte_t *mmu_upte(struct space *S, uintptr_t va)
     return entry_at((pte_t *)phys_to_virt(S->root), va, 0);
 }
 
+/* --- A user half's empty tables (PLAN.md, m3b) ------------------------ */
+
+bool mmu_utable_seek(struct space *S, uintptr_t *va, uintptr_t end)
+{
+    user_page("mmu_utable_seek", *va);
+    if (end <= *va || end > USER_TOP)
+        panic("mmu_utable_seek: [%lx, %lx) is not a range of the user half", *va, end);
+    pte_t *t = (pte_t *)phys_to_virt(S->root);
+    for (unsigned l = 3; ; l--) {
+        uintptr_t span = (uintptr_t)1 << PAGE_LEVEL_SHIFT(l);
+        uint64_t i = pt_index(*va, l);
+        pte_t v;
+        while (((v = pte_read(&t[i])) & PTE_P) == 0) {
+            *va = (*va & ~(span - 1)) + span;        /* no table here: past the entry's whole span */
+            if (*va >= end || ++i == PT_ENTRIES)
+                return false;                        /* the range's end, or this table's */
+        }
+        if (l == 1)
+            return true;                             /* a page table: *va is a page of its span */
+        t = (pte_t *)phys_to_virt(v & PTE_ADDR);
+    }
+}
+
+/* Every word of a table zero: no entry of any kind, mapped, kept
+ * with no access or untouched. PT_ENTRIES reads at most. */
+static bool table_empty(const pte_t *t)
+{
+    for (unsigned i = 0; i < PT_ENTRIES; i++)
+        if (pte_read(&t[i]) != 0)
+            return false;
+    return true;
+}
+
+uint64_t mmu_utables_detach(struct space *S, uintptr_t va, uintptr_t end, struct frame **gone)
+{
+    user_page("mmu_utables_detach", va);
+    if (end <= va || end > USER_TOP)
+        panic("mmu_utables_detach: [%lx, %lx) is not a range of the user half", va, end);
+    pte_t *root = (pte_t *)phys_to_virt(S->root);
+    uint64_t n = 0;
+    for (uintptr_t p = va & ~(uintptr_t)(LARGE_SIZE - 1); p < end; p += LARGE_SIZE) {
+        /* The page table of p, if it is there and empty; then the
+         * table above it if that clear emptied it, and the one above
+         * that: never the root. */
+        for (unsigned l = 1; l <= 3; l++) {
+            pte_t *e = entry_at(root, p, l);
+            if (e == NULL)
+                break;
+            pte_t v = pte_read(e);
+            if (!(v & PTE_P) || !table_empty((pte_t *)phys_to_virt(v & PTE_ADDR)))
+                break;
+            struct frame *f = frame_at((v & PTE_ADDR) >> FRAME_SHIFT);
+            pte_write(e, 0);                         /* detached: no walk from the root reaches it now */
+            f->vnext = *gone;
+            *gone = f;
+            n++;
+        }
+    }
+    return n;
+}
+
 /* Free everything below a non-leaf entry's table at the given level
  * (0: a page table, its entries leaves). */
 static void free_below(pte_t *table, unsigned level)

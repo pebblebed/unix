@@ -7,6 +7,7 @@
 #include "arch/x86_64/hal/mmu.h"
 #include "memory_management/page_alloc/frame.h"
 #include "lib/panic.h"
+#include "lib/string.h"
 
 /* A user page with prot's permissions (space.h): readable, writable
  * with SPACE_PROT_W, executable with SPACE_PROT_X, never both; or,
@@ -70,6 +71,41 @@ static inline void space_bad_unmap(void)
 static inline void space_bad_run(void)
 {
     panic("space_unmap_run: batch longer than SPACE_RUN_MAX");
+}
+
+/* The empty page tables of [va, end) detached, onto S's record
+ * S->tgone, and their number (hal/mmu.h, mmu_utables_detach:
+ * tlb.lean's unmap of each table's entry, the operation the trim's
+ * cross-call flushes). Zero, and nothing detached, unless S is one
+ * group's (refs == 1, read here under S's lock): the caller holds
+ * its own group's mm lock, which keeps that group's mappers and its
+ * fork out, and another group on the same space has an mm lock of
+ * its own, under which its fork walks S's tables with no lock of
+ * S's and its mapper relies on a table it reserved (PLAN.md, m3b;
+ * vm/space_trim_sim.py, the `shared` mutant). A group that joins
+ * later takes its reference before its first thread runs, and
+ * space_fork waits out a trim in flight. */
+static inline uint64_t space_tables_detach(struct space *S, uintptr_t va, uintptr_t end)
+{
+    if (__atomic_load_n(&S->refs, __ATOMIC_ACQUIRE) != 1)
+        return 0;
+    return mmu_utables_detach(S, va, end, &S->tgone);
+}
+
+/* The tables on S's record back to the allocator, after the
+ * cross-call: tlb.lean's done has freed them, no CPU holds a pair
+ * for one and no table names one (space.lean, trim_clean_c). Each
+ * read all zeros when it was detached and nothing reaches it to
+ * write since; it is zeroed all the same, as every table page is
+ * before it goes back (vm/INVARIANTS.md, Relies). */
+static inline void space_tables_free(struct space *S)
+{
+    while (S->tgone != FRAME_NONE) {
+        struct frame *f = S->tgone;
+        S->tgone = f->vnext;
+        memset(frame_virt(f), 0, PAGE_SIZE);
+        frame_free(f);
+    }
 }
 
 /* The destroy's precondition, checked: not the kernel space, and the

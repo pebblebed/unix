@@ -85,7 +85,8 @@ void mmu_root_init(pte_t *root);
  * the callers that map, with a walk that makes the tables above a
  * leaf entry or fails with nothing made. Tables are user-accessible
  * non-leaf entries, frames of owner FRAME_OWNER_PT zeroed before they
- * are linked, and are freed only by mmu_user_free. Every walk is
+ * are linked, and are freed by mmu_user_free, all of them, or one
+ * by one when empty (mmu_utables_detach, below). Every walk is
  * called under the space's lock (vm/space.c and the emitted
  * vm/space_vm.c are the callers), thread context. */
 struct space;
@@ -132,6 +133,31 @@ bool mmu_upte_make(struct space *S, uintptr_t va, struct frame **spare);
  * which no path from user space is (PLAN.md, m3). va is below
  * USER_TOP and page aligned. */
 pte_t *mmu_upte(struct space *S, uintptr_t va);
+
+/* The first page table at or after *va below end (end at most
+ * USER_TOP), by reading: true with *va a page of its span; false
+ * with *va moved past everything the walk found absent, an absent
+ * entry's whole span in one step, as mmu_upte_seek moves it (false
+ * with *va below end: a table was read to its end, ask again). It
+ * writes nothing and reads at most 3 * PT_ENTRIES entries a call. */
+bool mmu_utable_seek(struct space *S, uintptr_t *va, uintptr_t end);
+
+/* Detach the empty page tables of [va, end) (PLAN.md, m3b). For
+ * each page table whose span meets the range and whose every word
+ * is zero (no entry of any kind: mapped, kept with no access,
+ * untouched): the entry above it is cleared and its frame put on
+ * the chain *gone (through frame->vnext); if that leaves the table
+ * above with every word zero, the same for it, and for the one
+ * above that; never the root. Returns the tables detached. Nothing
+ * is freed and nothing flushed: a CPU with the space loaded may
+ * still hold a paging-structure entry for a table on the chain, so
+ * the caller flushes the space's set before a frame of the chain
+ * goes back (vm/space_prims.h, space_tables_detach and
+ * space_tables_free; vm/tlb.lean's unmap of a table's entry and its
+ * done). Under the space's lock. It reads PT_ENTRIES words a table
+ * it looks at, at most three tables a page table of the range: the
+ * caller bounds the range (vm/space.c, space_trim_range). */
+uint64_t mmu_utables_detach(struct space *S, uintptr_t va, uintptr_t end, struct frame **gone);
 
 /* Free a user half as it stands: every table page below the root's
  * user entries (zeroed, then to the frame allocator) and every frame

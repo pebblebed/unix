@@ -19,6 +19,7 @@ open VM.Prot (permOfProt)
 
 variable {n : Nat} {s : Sys n}
 
+set_option maxRecDepth 8000 in
 set_option maxHeartbeats 8000000 in
 theorem inv_step_b (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 21 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 43) :
     Inv (step progA s k v) := by

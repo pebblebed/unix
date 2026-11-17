@@ -734,9 +734,9 @@ their lines here say: "Slow step theorems", below):
                                        in four pc windows, the simulation)
     vm/space                     75   (the same shape over a space's user
                                        half, with the switch steps and
-                                       the create and destroy; the eight
+                                       the create and destroy; the nine
                                        windows are vm/space_step_a to
-                                       _h, modules lake builds side by
+                                       _i, modules lake builds side by
                                        side, joined in vm/space_step)
     vm/tlb                       <1   (abstract machine, no decide)
     vm/kva_region_list, _inv,

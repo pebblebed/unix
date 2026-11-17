@@ -39,6 +39,7 @@ struct space *space_create(void)
     S->root_frame = f;
     S->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_SPACE);
     S->op.n = 0;
+    S->tgone = FRAME_NONE;
     for (unsigned i = 0; i < SPACE_RUN_MAX; i++)
         S->op.frame[i] = FRAME_NONE;
     return S;
@@ -141,7 +142,8 @@ bool space_reserve(struct space *S, uintptr_t va, uint64_t n)
         adaptive_release(&S->lock);
     }
     if (need == 0)
-        return true;                                 /* and they stay: only the destroy frees a table */
+        return true;                                 /* and they stay while the caller's mm lock is held
+                                                        (vm/space.h): a trim is under the same lock */
     if (need > frame_count || need > __atomic_load_n(&frame_nfree, __ATOMIC_RELAXED))
         return false;                                /* more tables than the machine has frames, or
                                                         than are free now (read under no lock: a
@@ -160,9 +162,10 @@ bool space_reserve(struct space *S, uintptr_t va, uint64_t n)
         }
     }
     /* Link, a section a page table's span. The count was of tables
-     * missing then, and none goes missing after (only the destroy
-     * frees one), so the spares suffice; another mapper of S making
-     * some of them meanwhile only leaves spares over. */
+     * missing then, and none goes missing after (the destroy frees
+     * one, and a trim, which the caller's mm lock keeps out), so the
+     * spares suffice; another mapper of S making some of them
+     * meanwhile only leaves spares over. */
     for (uintptr_t p = va; ok && p < end; p = (p | (LARGE_SIZE - 1)) + 1) {
         adaptive_acquire(&S->lock);
         ok = mmu_upte_make(S, p, &spare);
@@ -309,7 +312,8 @@ static uint64_t fault_untouched(struct space *S, uintptr_t va, pte_t *e, pte_t x
             return SPACE_FAULT_NOMEM;                /* nothing taken, the entry as it was */
         memset(frame_virt(n), 0, FRAME_SIZE);
         adaptive_acquire(&S->lock);
-        e = mmu_upte_look(S, va);                    /* tables stay until the destroy: the same entry */
+        e = mmu_upte_look(S, va);                    /* again: a trim may have freed the table meanwhile,
+                                                        after an unmap of the page (PLAN.md, m3b) */
         if (e == NULL || pte_read(e) != x) {
             adaptive_release(&S->lock);
             frame_free(n);                           /* never mapped: nobody else's */
@@ -494,6 +498,30 @@ void space_unmap_pages(struct space *S, uintptr_t va, uint64_t n)
             chain = next;
         }
         p += run * PAGE_SIZE;
+    }
+}
+
+void space_trim_range(struct space *S, uintptr_t va, uint64_t n)
+{
+    uintptr_t end = va + n * PAGE_SIZE, p = va;
+    if (__atomic_load_n(&S->refs, __ATOMIC_ACQUIRE) != 1)
+        return;                                      /* two groups' space: nothing would be detached
+                                                        (space_tables_detach asks again, under the lock) */
+    while (p < end) {
+        adaptive_acquire(&S->lock);
+        bool found = mmu_utable_seek(S, &p, end);    /* one section: at most 3 * PT_ENTRIES entries read */
+        adaptive_release(&S->lock);
+        if (!found)
+            continue;                                /* p is past what the walk found absent */
+        /* A stretch of at most SPACE_RUN_MAX page tables from p's:
+         * a section, PT_ENTRIES words read a table it looks at. A
+         * table that goes between the seek and the trim was another
+         * trim's, and this one finds it absent. */
+        uintptr_t q = (p & ~(uintptr_t)(LARGE_SIZE - 1)) + SPACE_RUN_MAX * LARGE_SIZE;
+        if (q > end)
+            q = end;
+        space_trim(S, p, q);
+        p = q;
     }
 }
 
@@ -691,6 +719,15 @@ struct space *space_fork(struct space *S)
     if (to == NULL)
         return NULL;
     struct fork_walk w = { .from = S, .to = to, .short_of = false };
+    /* The walk below reads S's tables under no lock of S's. A trim
+     * frees a table only where S is one group's and under that
+     * group's mm lock (space_tables_detach), which the caller holds
+     * if it is that group. If it is a group that joined S since (a
+     * clone with CLONE_VM), a trim that saw one group before may
+     * still be in its section: wait it out. None starts after, S
+     * being two groups' while this one lives. */
+    adaptive_acquire(&S->lock);
+    adaptive_release(&S->lock);
     mmu_user_walk((pte_t *)phys_to_virt(S->root), fork_page, &w);
     if (w.short_of) {
         /* What the child shares goes back with it: no CPU ever loaded

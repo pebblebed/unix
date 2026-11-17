@@ -334,6 +334,45 @@ def protect (acq rel : Stmt) : Stmt :=
 /-- Pages per CPU in the test program. -/
 def K : Nat := 4
 
+/-- The trusted scan of `space_tables_detach(S, va, end)`
+(vm/space_prims.h; arch/x86_64/hal/mmu.c, mmu_utables_detach), as the
+model has it: `k` is nonzero only if every entry of the space's table
+is zero. The model's table is the run's `K` entries, read one by one;
+the primitive may also answer zero for an empty table (a space of two
+groups: vm/INVARIANTS.md, "Empty tables"), which is the `choose`. -/
+def trimScan : Stmt :=
+  .seq (.choose "k" (.lit 2))
+  (.seq (.assign "j" (.lit 0))
+        (.«while» (.lt (.var "j") (.lit K))
+          (.seq (.load "x" (pteOf (.add (.var "va") (.var "j"))))
+          (.seq (.ite (.ne (.var "x") (.lit 0)) (.assign "k" (.lit 0)) .skip)
+                (.assign "j" (.add (.var "j") (.lit 1)))))))
+
+/-- `space_trim(S, va, end)`: under the space's lock, the empty page
+tables of the range are detached (the trusted primitive: the entry
+above each cleared, the frames on the space's record `S->tgone`); if
+any was, the fence, one cross-call under which every member of the
+space's set drops every pair it holds, and the frames go back. To
+the model the space's user half is one table: the ghost `gone` is 0
+while it is there, 2 from its detach (tlb.lean's `unmap` of the
+root's entry, which opens the operation) to the cross-call's return,
+and 1 once it is free (`done`), until a mapper's reserve makes one
+again (`map`, the test's reserve round). `space_tables_free` hands
+to the allocator what `done` has freed: nothing to the model, and
+after the cross-call in the text. -/
+def trim (acq rel : Stmt) : Stmt :=
+  .seq lockCall
+  (.seq (acquireCall acq)
+  (.seq (.call "k = space_tables_detach(S, va, end)" trimScan)
+  (.seq (.ite (.ne (.var "k") (.lit 0))
+          (.seq (.ghost (.assign "gone" (.lit 2)))
+          (.seq (.call "tlb_unmap_fence()" .fence)
+          (.seq (.prim "space_flush_all")
+          (.seq (.ghost (.assign "gone" (.lit 1)))
+                (.prim "space_tables_free")))))
+          .skip)
+        (releaseCall rel))))
+
 /-- `space_evict(S)` as its caller sees it (vm/space_switch.lean has
 the text; PLAN.md, v7c): a request pushed to every CPU that has `S`
 loaded, then the wait until none owes. The mask's read is the read of
@@ -370,7 +409,7 @@ earlier stages, and the rounds of a space's thread and its eviction
 def dispatch (acq rel : Stmt) : Stmt :=
   .seq (.choose "op" (.lit 9))
     (.ite (.eq (.var "op") (.lit 0))
-      (.ite (.ne (.var "held") (.lit 0))
+      (.ite (.and (.ne (.var "held") (.lit 0)) (.eq (.var "gone") (.lit 0)))
         (.seq (.assign "i" (.lit 0))
         (.seq (.«while» (.lt (.var "i") (.lit K))
                 (.seq (.assign "va" (.add (.var "run") (.var "i")))
@@ -431,6 +470,26 @@ def protectHarness (acq rel : Stmt) : Stmt :=
       .skip))
     .skip
 
+/-- After the protection, while the space exists, at random: trim
+the run's table, whatever stands in it (a table with an entry is
+kept: the scan), or, the table gone, reserve one again
+(`space_reserve`, vm/space.c: the machine's `map` of a free page at
+the root's entry; the map round asks for it, `gone` zero). The
+owner's rounds come one after another, which is what the mm lock of
+the space's one group gives the kernel's mappers. -/
+def trimHarness (acq rel : Stmt) : Stmt :=
+  .ite (.eq (.var "dead") (.lit 0))
+    (.seq (.choose "tr" (.lit 3))
+    (.ite (.eq (.var "tr") (.lit 1))
+      (.ite (.eq (.var "gone") (.lit 0))
+        (.seq (.assign "va" (.var "run"))
+              (.call "space_trim(S, va, end)" (trim acq rel)))
+        .skip)
+      (.ite (.and (.eq (.var "tr") (.lit 2)) (.eq (.var "gone") (.lit 1)))
+        (.ghost (.assign "gone" (.lit 0)))
+        .skip)))
+    .skip
+
 /-- What every CPU in the proof runs: it makes its space, `cpu + 1`
 (`space_create`, the machine's `create` and the `map` of the space's
 table); its run starts at page `cpu * K + 1` and its frames are its
@@ -444,7 +503,7 @@ def test (acq rel : Stmt) : Stmt :=
   (.seq (.assign "run" (.add (.mul .cpu (.lit K)) (.lit 1)))
   (.seq (.call "S = space_create()" (.assign "S" (.add .cpu (.lit 1))))
   (.«while» (.eq (.var "dead") (.lit 0))
-    (.seq (dispatch acq rel) (protectHarness acq rel))))))
+    (.seq (dispatch acq rel) (.seq (protectHarness acq rel) (trimHarness acq rel)))))))
 
 /-- The program as the C has it, the real lock inlined. -/
 def progC : List Instr := compile (test acquire release) 0
@@ -459,10 +518,10 @@ theorem progA_eq : progA =
       .assign "held" (.lit 1),   -- 2
       .assign "run" (.add (.mul .cpu (.lit 4)) (.lit 1)),   -- 3
       .assign "S" (.add .cpu (.lit 1)),   -- 4
-      .br (.eq (.var "dead") (.lit 0)) 192,   -- 5
+      .br (.eq (.var "dead") (.lit 0)) 229,   -- 5
       .choose "op" (.lit 9),   -- 6
       .br (.eq (.var "op") (.lit 0)) 36,   -- 7
-      .br (.ne (.var "held") (.lit 0)) 35,   -- 8
+      .br (.and (.ne (.var "held") (.lit 0)) (.eq (.var "gone") (.lit 0))) 35,   -- 8
       .assign "i" (.lit 0),   -- 9
       .br (.lt (.var "i") (.lit 4)) 33,   -- 10
       .assign "va" (.add (.var "run") (.var "i")),   -- 11
@@ -645,7 +704,44 @@ theorem progA_eq : progA =
       .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 188
       .jmp 190,   -- 189
       .jmp 191,   -- 190
-      .jmp 5   -- 191
+      .br (.eq (.var "dead") (.lit 0)) 228,   -- 191
+      .choose "tr" (.lit 3),   -- 192
+      .br (.eq (.var "tr") (.lit 1)) 224,   -- 193
+      .br (.eq (.var "gone") (.lit 0)) 223,   -- 194
+      .assign "va" (.var "run"),   -- 195
+      .assign "l" (.var "S"),   -- 196
+      .assign "me" .cpu,   -- 197
+      .load "self" (Ref.at "current" (.var "me")),   -- 198
+      .br .tt 205,   -- 199
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 200
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 204,   -- 201
+      .jmp 205,   -- 202
+      .jmp 204,   -- 203
+      .jmp 199,   -- 204
+      .choose "k" (.lit 2),   -- 205
+      .assign "j" (.lit 0),   -- 206
+      .br (.lt (.var "j") (.lit 4)) 214,   -- 207
+      .load "x" (Ref.at "pte" (.add (.var "va") (.var "j"))),   -- 208
+      .br (.ne (.var "x") (.lit 0)) 212,   -- 209
+      .assign "k" (.lit 0),   -- 210
+      .jmp 212,   -- 211
+      .assign "j" (.add (.var "j") (.lit 1)),   -- 212
+      .jmp 207,   -- 213
+      .br (.ne (.var "k") (.lit 0)) 221,   -- 214
+      .assign "gone" (.lit 2),   -- 215
+      .fence,   -- 216
+      .prim "space_flush_all",   -- 217
+      .assign "gone" (.lit 1),   -- 218
+      .prim "space_tables_free",   -- 219
+      .jmp 221,   -- 220
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 221
+      .jmp 223,   -- 222
+      .jmp 227,   -- 223
+      .br (.and (.eq (.var "tr") (.lit 2)) (.eq (.var "gone") (.lit 1))) 227,   -- 224
+      .assign "gone" (.lit 0),   -- 225
+      .jmp 227,   -- 226
+      .jmp 228,   -- 227
+      .jmp 5   -- 228
     ] := by
   decide
 
@@ -657,7 +753,8 @@ def holdsL (c : Cpu) : Prop :=
   (c.pc = 18 ∧ c.l "old" = 0) ∨ c.pc = 19 ∨ (22 ≤ c.pc ∧ c.pc ≤ 30) ∨
   (c.pc = 48 ∧ c.l "old" = 0) ∨ c.pc = 49 ∨ (52 ≤ c.pc ∧ c.pc ≤ 71) ∨
   (c.pc = 109 ∧ c.l "old" = 0) ∨ c.pc = 110 ∨ (113 ≤ c.pc ∧ c.pc ≤ 115) ∨
-  (c.pc = 165 ∧ c.l "old" = 0) ∨ c.pc = 166 ∨ (169 ≤ c.pc ∧ c.pc ≤ 188)
+  (c.pc = 165 ∧ c.l "old" = 0) ∨ c.pc = 166 ∨ (169 ≤ c.pc ∧ c.pc ≤ 188) ∨
+  (c.pc = 201 ∧ c.l "old" = 0) ∨ c.pc = 202 ∨ (205 ≤ c.pc ∧ c.pc ≤ 221)
 
 /-- A batch may be in flight on this CPU: the record may be nonempty.
 From the loop's head to the record's clear. -/
@@ -776,15 +873,15 @@ theorem owedNone_congr {p p' : Nat → Nat} {id : Nat} (h : ∀ d, d < 4096 → 
 /-! ## The invariant -/
 
 structure CpuOK (g : Store) (c : Cpu) : Prop where
-  pcMax : c.pc ≤ 192
+  pcMax : c.pc ≤ 229
   dead : c.pc ≠ 20 ∧ c.pc ≠ 25 ∧ c.pc ≠ 26 ∧ c.pc ≠ 41 ∧ c.pc ≠ 42 ∧ c.pc ≠ 50 ∧ c.pc ≠ 58 ∧ c.pc ≠ 59 ∧ c.pc ≠ 111
   cur : 1 ≤ c.pc → g "current" c.id = c.id + 1
   me : ((15 ≤ c.pc ∧ c.pc ≤ 32) ∨ (45 ≤ c.pc ∧ c.pc ≤ 73) ∨ (106 ≤ c.pc ∧ c.pc ≤ 117) ∨
-        (162 ≤ c.pc ∧ c.pc ≤ 189)) → c.l "me" = c.id
+        (162 ≤ c.pc ∧ c.pc ≤ 189) ∨ (198 ≤ c.pc ∧ c.pc ≤ 222)) → c.l "me" = c.id
   self : ((16 ≤ c.pc ∧ c.pc ≤ 32) ∨ (46 ≤ c.pc ∧ c.pc ≤ 73) ∨ (107 ≤ c.pc ∧ c.pc ≤ 117) ∨
-          (163 ≤ c.pc ∧ c.pc ≤ 189)) → c.l "self" = c.id + 1
+          (163 ≤ c.pc ∧ c.pc ≤ 189) ∨ (199 ≤ c.pc ∧ c.pc ≤ 222)) → c.l "self" = c.id + 1
   lS : ((14 ≤ c.pc ∧ c.pc ≤ 32) ∨ (44 ≤ c.pc ∧ c.pc ≤ 73) ∨ (105 ≤ c.pc ∧ c.pc ≤ 117) ∨
-        (161 ≤ c.pc ∧ c.pc ≤ 189)) → c.l "l" = c.id + 1
+        (161 ≤ c.pc ∧ c.pc ≤ 189) ∨ (197 ≤ c.pc ∧ c.pc ≤ 222)) → c.l "l" = c.id + 1
   holds : holdsL c → g "owner" (c.id + 1) = c.id + 1
   run : 4 ≤ c.pc → c.l "run" = c.id * 4 + 1
   sp : 5 ≤ c.pc → c.l "S" = c.id + 1
@@ -814,7 +911,7 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   -- the space's life: `dead` is set by the destroy (pc 114), after
   -- which the CPU halts; the destroy runs with the kernel space loaded
   dead0 : (c.pc ≤ 4 ∨ (6 ≤ c.pc ∧ c.pc ≤ 114) ∨ (120 ≤ c.pc ∧ c.pc ≤ 154)) → c.l "dead" = 0
-  dead1 : ((115 ≤ c.pc ∧ c.pc ≤ 117) ∨ c.pc = 192) → c.l "dead" = 1
+  dead1 : ((115 ≤ c.pc ∧ c.pc ≤ 117) ∨ c.pc = 229) → c.l "dead" = 1
   deadVal : c.l "dead" = 0 ∨ c.l "dead" = 1
   deadCr3 : c.l "dead" = 1 → g "cr3" c.id = 0
   desCr3 : (86 ≤ c.pc ∧ c.pc ≤ 117) → g "cr3" c.id = 0
@@ -910,6 +1007,29 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   argN : (145 ≤ c.pc ∧ c.pc ≤ 153) → c.l "arg" ≠ 0
   curL : c.pc = 146 → c.l "cur" = g "cr3" c.id
   postL : (150 ≤ c.pc ∧ c.pc ≤ 152) → g "cr3" c.id ≠ c.l "arg"
+  -- the trim (PLAN.md, m3b): the table of the space is there (`gone`
+  -- 0), detached by the trim in flight (2) or free (1); it is gone
+  -- only while the run is unmapped; the scan answers nonzero only
+  -- for an empty table
+  dead3 : c.pc ≠ 203
+  tLive : (192 ≤ c.pc ∧ c.pc ≤ 227) → c.l "dead" = 0
+  goneVal : c.l "gone" ≤ 2
+  goneInit : c.pc ≤ 4 → c.l "gone" = 0
+  goneHeld : c.l "gone" = 0 ∨ c.l "held" = 1
+  gone2R : c.l "gone" ≠ 2 ∨ (216 ≤ c.pc ∧ c.pc ≤ 218)
+  mapGone : (9 ≤ c.pc ∧ c.pc ≤ 33) → c.l "gone" = 0
+  tGone0 : (195 ≤ c.pc ∧ c.pc ≤ 215) → c.l "gone" = 0
+  tGone2 : (216 ≤ c.pc ∧ c.pc ≤ 218) → c.l "gone" = 2
+  tGone1 : (219 ≤ c.pc ∧ c.pc ≤ 220) → c.l "gone" = 1
+  tVa : (196 ≤ c.pc ∧ c.pc ≤ 221) → c.l "va" = c.id * 4 + 1
+  tJ : (208 ≤ c.pc ∧ c.pc ≤ 212) → c.l "j" < 4
+  tKj : (207 ≤ c.pc ∧ c.pc ≤ 208) → c.l "held" = 1 ∨ c.l "k" = 0 ∨ c.l "j" = 0
+  tX : c.pc = 209 → c.l "held" = 1 ∨ c.l "x" ≠ 0 ∨ c.l "k" = 0
+  tK1 : (211 ≤ c.pc ∧ c.pc ≤ 213) → c.l "held" = 1 ∨ c.l "k" = 0
+  tJ1 : c.pc = 213 → c.l "j" ≠ 0
+  tK4 : c.pc = 214 → c.l "held" = 1 ∨ c.l "k" = 0
+  tHeld : (215 ≤ c.pc ∧ c.pc ≤ 220) → c.l "held" = 1
+  rGone : c.pc = 225 → c.l "gone" = 1
 
 /-- The pcs of the eviction and the destroy up to the half's free: the
 space's thread taken, the set being emptied or empty. -/
@@ -1107,6 +1227,25 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
   qLt := h.qLt
   argV := h.argV
   argN := h.argN
+  dead3 := h.dead3
+  tLive := h.tLive
+  goneVal := h.goneVal
+  goneInit := h.goneInit
+  goneHeld := h.goneHeld
+  gone2R := h.gone2R
+  mapGone := h.mapGone
+  tGone0 := h.tGone0
+  tGone2 := h.tGone2
+  tGone1 := h.tGone1
+  tVa := h.tVa
+  tJ := h.tJ
+  tKj := h.tKj
+  tX := h.tX
+  tK1 := h.tK1
+  tJ1 := h.tJ1
+  tK4 := h.tK4
+  tHeld := h.tHeld
+  rGone := h.rGone
   curL := fun hp => by rw [hcr3]; exact h.curL hp
   postL := fun hp => by rw [hcr3]; exact h.postL hp
 
@@ -1230,7 +1369,9 @@ macro "sp_ok " hp:ident : tactic =>
                    kunOpn, kunOpn', kunChain, kunChain', kunHead0, kunHead, kunHead', kunE, kunX, kunF,
                    kdead2, kpLive, kpVa, kpE, kpX, kpPr5, kpPr, kprotC, kpPrm0, kpOld0, kpOld1, kpOld2, kpOld3, kpOld4, kpOld5, kpOld6, kpWord1, kpWord2,
                    kholdO, kholdL, kattN, kattZ, kown0, kownD, kaLt, kaO, kaX, khH, ktlt, kwtA, kwtB, kwtC, kwd,
-                   klLt, kqLt, kargV, kargN, kcurL, kpostL⟩ := hk
+                   klLt, kqLt, kargV, kargN, kcurL, kpostL,
+                   kdead3, ktLive, kgoneVal, kgoneInit, kgoneHeld, kgone2R, kmapGone, ktGone0, ktGone2, ktGone1,
+                   ktVa, ktJ, ktKj, ktX, ktK1, ktJ1, ktK4, ktHeld, krGone⟩ := hk
              simp only [$hp:ident, holdsL, inOp, upd_apply, Store.set_other, Store.set_def, String.reduceEq, ↓reduceIte,
                           ite_true, ite_false, true_and, and_true, false_and, and_false, false_or, or_false, true_or, or_true,
                           Nat.add_eq, Nat.reduceAdd, Nat.reduceLeDiff, Nat.reduceEqDiff, ne_eq,
@@ -1343,16 +1484,17 @@ theorem Inv.cur0 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 0) : Inv
   · sp_ok hp
 
 set_option maxHeartbeats 1000000 in
-/-- The CAS on the space's lock word, at pcs 17, 47, 108 and 164: if the
+/-- The CAS on the space's lock word, at pcs 17, 47, 108, 164 and 200: if the
 lock was free this CPU is the holder. -/
 theorem Inv.cas (k : Fin n) (v : Nat)
-    (h : Inv s) (hp : (s.cpu k).pc = 17 ∨ (s.cpu k).pc = 47 ∨ (s.cpu k).pc = 108 ∨ (s.cpu k).pc = 164) :
+    (h : Inv s) (hp : (s.cpu k).pc = 17 ∨ (s.cpu k).pc = 47 ∨ (s.cpu k).pc = 108 ∨ (s.cpu k).pc = 164 ∨
+                      (s.cpu k).pc = 200) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hl := hk.lS (by omega)
   have hself := hk.self (by omega)
-  rcases hp with hp | hp | hp | hp
+  rcases hp with hp | hp | hp | hp | hp
   all_goals
     step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf, ownOf, oweOf, maxCpus]
     simp only [hl]
@@ -1365,20 +1507,24 @@ theorem Inv.cas (k : Fin n) (v : Nat)
       sp_ok hp
 
 set_option maxHeartbeats 4000000 in
-/-- The release, at pcs 30, 71, 115 and 188. After the batch's release
-the whole run is empty. -/
+/-- The release, at pcs 30, 71, 115, 188 and 221. After the batch's
+release the whole run is empty. -/
 theorem Inv.release (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 30 ∨ (s.cpu k).pc = 71 ∨ (s.cpu k).pc = 115 ∨ (s.cpu k).pc = 188) :
+    (hp : (s.cpu k).pc = 30 ∨ (s.cpu k).pc = 71 ∨ (s.cpu k).pc = 115 ∨ (s.cpu k).pc = 188 ∨ (s.cpu k).pc = 221) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hl := hk.lS (by omega)
-  rcases hp with hp | hp | hp | hp
+  rcases hp with hp | hp | hp | hp | hp
   · step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf, ownOf, oweOf, maxCpus]
     simp only [hl]
     refine Inv.local k _ _ h rfl (fun w i _ _ ho => by simp only [Store.set_def, ho, ite_false]) (by sp_ev hp) ?_
     sp_ok hp
   rotate_left
+  · step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf, ownOf, oweOf, maxCpus]
+    simp only [hl]
+    refine Inv.local k _ _ h rfl (fun w i _ _ ho => by simp only [Store.set_def, ho, ite_false]) (by sp_ev hp) ?_
+    sp_ok hp
   · step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf, ownOf, oweOf, maxCpus]
     simp only [hl]
     refine Inv.local k _ _ h rfl (fun w i _ _ ho => by simp only [Store.set_def, ho, ite_false]) (by sp_ev hp) ?_
@@ -1404,14 +1550,14 @@ theorem Inv.mapDone (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 33) :
   sp_close hp
 
 set_option maxHeartbeats 4000000 in
-/-- pcs 15, 45, 106 and 162: `self` is this CPU's thread, read through `me`. -/
+/-- pcs 15, 45, 106, 162 and 198: `self` is this CPU's thread, read through `me`. -/
 theorem Inv.loadSelf (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 15 ∨ (s.cpu k).pc = 45 ∨ (s.cpu k).pc = 106 ∨ (s.cpu k).pc = 162) :
+    (hp : (s.cpu k).pc = 15 ∨ (s.cpu k).pc = 45 ∨ (s.cpu k).pc = 106 ∨ (s.cpu k).pc = 162 ∨ (s.cpu k).pc = 198) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hme := hk.me (by omega)
-  rcases hp with hp | hp | hp | hp
+  rcases hp with hp | hp | hp | hp | hp
   all_goals
     step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf, ownOf, oweOf, maxCpus]
     simp only [hme]
@@ -1710,6 +1856,24 @@ theorem Inv.loadXProt (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 170
     (hk.ownM (by omega) (by omega) (by omega) hlive.1).h 0 (Nat.le_refl _) (by omega)
   step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf, ownOf, oweOf, maxCpus]
   simp only [he, hx]
+  sp_close hp
+
+/-- pc 208, the trim's scan: entry `j` of the run is read. With the
+run mapped it names its page, so the scan's answer goes to zero at
+the branch after. -/
+theorem Inv.loadXTrim (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 208) : Inv (step progA s k v) := by
+  have hk := h.cpu k
+  have hidk := h.ids k
+  have hva := hk.tVa (by omega)
+  have hj := hk.tJ (by omega)
+  have hx : (s.cpu k).l "held" = 1 ∨ s.g "pte" ((s.cpu k).id * 4 + 1 + (s.cpu k).l "j") ≠ 0 := by
+    rcases hk.heldVal with h0 | h1
+    · right
+      have := (hk.ownM (by omega) (by omega) (by omega) h0).h _ (Nat.zero_le _) hj
+      unfold pg at this; rw [this]; omega
+    · exact Or.inl h1
+  step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf, ownOf, oweOf, maxCpus]
+  simp only [hva]
   sp_close hp
 
 /-- pc 175: the entry's permission word is read through `e`. -/

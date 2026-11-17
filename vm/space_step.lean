@@ -7,12 +7,13 @@ import vm.space_step_e
 import vm.space_step_f
 import vm.space_step_g
 import vm.space_step_h
+import vm.space_step_i
 
 /-!
 # vm/space_step.lean
 
-The step theorem of vm/space.lean's invariant, joined from its eight
-windows (space_step_a.lean to space_step_h.lean), `inv_reach`, and
+The step theorem of vm/space.lean's invariant, joined from its nine
+windows (space_step_a.lean to space_step_i.lean), `inv_reach`, and
 the consequences of the invariant the simulation uses.
 -/
 
@@ -41,7 +42,9 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step progA
   · exact inv_step_f s k v h (by omega) h6
   by_cases h7 : (s.cpu k).pc < 176
   · exact inv_step_g s k v h (by omega) h7
-  exact inv_step_h s k v h (by omega)
+  by_cases h8 : (s.cpu k).pc < 191
+  · exact inv_step_h s k v h (by omega) h8
+  exact inv_step_i s k v h (by omega)
 
 theorem inv_reach {s : Sys n} (h : Model.Reach progA (init n) s) : Inv s :=
   Model.Reach.inv inv_init (fun s k v hs => inv_step s k v hs) h

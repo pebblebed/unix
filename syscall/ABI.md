@@ -450,8 +450,16 @@ bodies):
                        has under the range, not its length, and
                        the call makes no page table (PLAN.md, m3;
                        user/t_range.c). A page table whose last
-                       page went stays the caller's until its
-                       exit
+                       page went goes back to the kernel with
+                       the call, and the tables above it that
+                       this empties (PLAN.md, m3b;
+                       user/t_trim.c; until then it stayed the
+                       caller's until its exit); brk's shrink
+                       and an mmap of PROT_NONE over mapped
+                       pages likewise. A space that two
+                       processes share (clone with CLONE_VM and
+                       without CLONE_THREAD) keeps its emptied
+                       tables until its last exit
     brk           12   a heap of at most USER_BRK_MAX bytes above the
                        image, grown by untouched zero pages (no
                        frame until a page's first write, as

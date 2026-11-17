@@ -1074,7 +1074,10 @@ Map of the source tree:
                          first touch makes a cross-call);
                          and t_dontneed (m5c: MADV_DONTNEED while
                          another thread uses the pages) and t_fixed
-                         (m5b: MAP_FIXED likewise); t_tmpfs
+                         (m5b: MAP_FIXED likewise) and t_trim (m3b:
+                         an emptied page table goes back; 1 GB
+                         unmapped, a sparse walk, an unmapper
+                         against touchers); t_tmpfs
                          (w2b: the tmpfs at /tmp, create, write,
                          holes, O_TRUNC, O_APPEND, unlink, listing,
                          against the reference kernel's tmpfs);
@@ -1406,10 +1409,11 @@ Map of the source tree:
                          invariant and the step's lemmas;
                          space_thr.lean those of a space's thread,
                          the eviction and the leave round;
-                         space_step_a.lean to space_step_h.lean a
+                         space_step_a.lean to space_step_i.lean a
                          window of the step theorem each, and
                          space_step.lean their join, inv_reach
-      space.lean         map, the batched unmap and the destroy of a
+      space.lean         map, the batched unmap, the trim of an empty
+                         page table and the destroy of a
                          space's user half under the space's lock, the
                          shootdown over the space's set, which the test
                          program changes by switching spaces (a
@@ -1419,9 +1423,17 @@ Map of the source tree:
                          step a
                          step of the TLB machine, so every frame of
                          the chain space_unmap_run returns is in no TLB
-                         and no table, and a destroyed space's root,
+                         and no table, a table the trim detached is in
+                         no TLB at any path before its frame goes back
+                         (the table made again by a reserve), and a
+                         destroyed space's root,
                          table and frames likewise with no flush;
                          space_gen.lean prints space_vm.c
+      space_trim_sim.py  freeing an empty page table on executions:
+                         three levels of tables, a frame allocator
+                         that reuses at once, CPUs with a translation
+                         cache and a paging-structure cache; every
+                         walker listed with what it holds; six mutants
       space_token_sim.py the rounds of a space's thread, the eviction
                          and the leave of space.lean's test on
                          executions, the invariant's new clauses

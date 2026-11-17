@@ -114,6 +114,8 @@ text space_gen space_map: `l = &S->lock`
   As space_destroy's.
 text space_gen space_protect: `l = &S->lock`
   As space_destroy's.
+text space_gen space_trim: `l = &S->lock`
+  As space_destroy's.
 text space_gen space_unmap_run: `l = &S->lock`
   As space_destroy's.
 

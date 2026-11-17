@@ -49,8 +49,11 @@ time.
   target; with the switch's words exchanged the two sets are the
   same.)
 * `unmap_clean_walk` (pc 194), `destroy_clean_walk` (267),
-  `narrow_clean_walk` (395): vm/space_sim.lean's three theorems with
-  the walker reading what the hardware reads.
+  `narrow_clean_walk` (395), `trim_clean_walk` (493):
+  vm/space_sim.lean's four theorems with the walker reading what the
+  hardware reads. (The trim stores no word plainly, its detach being
+  the trusted primitive's and its record the primitive's: it adds no
+  window.)
 
 ## What is assumed of the hardware
 
@@ -159,7 +162,7 @@ theorem stable : Switch.Stable (n := n) progC (fun pc => Ww pc = true) Stab (fun
         rw [hl, refines_id he k]
         apply hk.me
         simp only [meB, decide_eq_true_eq] at hme
-        rw [← hpc]; exact hme)
+        rw [← hpc]; omega)
     (by
       intro s _ k v ins _ _ _ w x hst
       unfold Stab at hst ⊢
@@ -323,7 +326,7 @@ theorem sync {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} (h : TReach T 
     rw [hk] at this; cases this
 
 /-- The three headline pcs are outside. -/
-theorem sync_pcs : Wd 194 = false ∧ Wd 267 = false ∧ Wd 395 = false := by decide
+theorem sync_pcs : Wd 194 = false ∧ Wd 267 = false ∧ Wd 395 = false ∧ Wd 493 = false := by decide
 
 /-- The machine's tables are memory's, the buffers undrained: they are
 `memOf` of the lagging state, whose memory is `T.g`. -/
@@ -383,6 +386,20 @@ theorem narrow_clean_walk {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} (
   obtain ⟨hc, -⟩ := sync h k (by rw [hp]; decide)
   rw [← hc] at hp ⊢
   exact narrow_clean_c hC k hp
+
+/-- `trim_clean_c` with the walker reading memory: when the trim's
+cross-call has returned (pc 493), the table is in no CPU's TLB at any
+path and in no table. -/
+theorem trim_clean_walk {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} (h : TReach T s st)
+    (k : Fin n) (hp : (T.cpu k).pc = 493) :
+    (∀ c p, ¬ st.tlb c p (.utab ((T.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((T.cpu k).id + 1))) := by
+  obtain ⟨-, hC⟩ := treach_inv h
+  obtain ⟨hc, -⟩ := sync h k (by rw [hp]; decide)
+  rw [← hc] at hp ⊢
+  exact trim_clean_c hC k hp
+
+/-- info: 'VM.Space.trim_clean_walk' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms trim_clean_walk
 
 /-- info: 'VM.Space.treach_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms treach_step

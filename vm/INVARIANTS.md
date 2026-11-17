@@ -150,7 +150,8 @@ is stated on the generalized TLB, never on instructions:
     above it made from zeroed frames if absent, under S's lock. To
     the model, S's user half is one table below its root (as the
     area is one table below the kernel root, kva.lean): the entry of
-    page va of S. The tables it makes are freed only by stage C.
+    page va of S. The tables it makes are freed by stage C, and
+    one by one when empty by the trim ("Empty tables", below).
     It is the emitted code's alone (space_vm.c), and by the time it
     is called the tables are there: the page is mapped, or its
     mapper reserved them (space_reserve). So it makes none on any
@@ -161,16 +162,23 @@ is stated on the generalized TLB, never on instructions:
     mmu_upte_make: every frame taken before any entry is written,
     so a failure makes nothing and keeps nothing), before the
     pages are mapped; by mmu_upte itself only for the boot
-    exercise's own maps. Freed by the destroy alone
-    (space_half_free), all at once: a table whose last page was
-    unmapped stays, empty, until then. Asking makes none:
+    exercise's own maps. Freed by the destroy
+    (space_half_free), all at once, and by the trim, a table that
+    holds no entry at a time (space_trim, emitted; "Empty tables",
+    below; until PLAN.md's m3b by the destroy alone, and a table
+    whose last page was unmapped stayed, empty, until then). The
+    detach itself is trusted: mmu_utables_detach reads every word
+    of a table and clears the entry above it only if all are zero,
+    so an entry of any kind keeps its table, an untouched page's
+    and a page's kept with no access among them. Asking makes none:
     space_lookup, space_next_mapped, space_fault, the fork's read
     and the range calls above them (munmap, mprotect, madvise)
     read by mmu_upte_look and mmu_upte_seek, which write nothing
     and answer "not mapped" at the first absent table. Trusted C
-    (arch/x86_64/INVARIANTS.md, "hal/mmu.c", "vm/space.c"); the
-    proofs say nothing of a table but that the half is one
-    ("Not yet here", below).
+    (arch/x86_64/INVARIANTS.md, "hal/mmu.c", "vm/space.c",
+    "vm/space_prims.h"); to the proofs the half is one table, which
+    the trim detaches and frees and a reserve makes again ("Not yet
+    here", below, for what that leaves).
   space_switch keeps struct space::cpus as the model's sets: CPU c's
     bit is set in S's mask when c has loaded S or is joining it, and
     in no other mask, which is what the ghost words `cr3` and
@@ -672,6 +680,110 @@ drained is the TLB-side TSO form, owed; the one order the protocol
 needs, the clears and the narrowing store before the set's load, is
 the fence in the program.
 
+Empty tables (space.lean and space_sim.lean; the C is space_vm.c's
+space_trim; PLAN.md, m3b; vm/space_trim_sim.py is the protocol on
+executions, with three levels of tables, a frame allocator that
+hands a freed frame out again at once, and six mutants).
+space_trim(S, va, end) gives back the page tables of [va, end) that
+hold no entry, in one section of S's lock: space_tables_detach
+(trusted, space_prims.h and the HAL's mmu_utables_detach) clears
+the entry above each page table of the range whose every word is
+zero, and the entry above a table so emptied, never the root's
+frame, each detached frame onto S's record (S->tgone, a chain); if
+any was detached, the fence, one cross-call under which every
+member of S's set drops every pair it holds (the HAL's flush of a
+run past TLB_FLUSH_RUN_MAX: tlb_flush_local_all), and then
+space_tables_free hands the frames to the allocator. A frame goes
+back after the flush that covers every member of the set, never
+before; a table with an entry of any kind is never detached; and a
+thread that wants the table meanwhile waits for the lock and finds
+the slot empty: a fault answers from that (no entry: the program's
+fault, the page having been unmapped), a mapper makes a new table
+(space_reserve).
+Who walks a space's tables, and what each holds. The hardware, on a
+CPU of S's set, from the root or from a paging-structure entry it
+has cached: nothing held, and flushed by the cross-call before the
+frame goes back (a handler runs between walks, never inside one).
+The kernel under S's lock: every lookup, the fault, the reserve's
+count and its link, the mapping stores, the unmap, the trim; no
+pointer to an entry is kept across a release of the lock (the first
+write of an untouched page takes its frame with the lock released
+and looks the entry up again). The kernel under no lock of S's: the
+fork's walk of the parent's tables (the HAL's mmu_user_walk), under
+the forking group's mm lock. The destroy, when nothing else can.
+So a table may be freed only where the fork's walk and every
+stretch from a space_reserve to its map are excluded, which the mm
+lock does for one group. The mm lock is a group's, and a space may
+be two groups' (clone with CLONE_VM and without CLONE_THREAD), each
+with its own. Therefore: space_tables_detach detaches nothing
+unless S is one group's (refs == 1, read under S's lock), and
+space_trim's caller (proc/sys.c's unmap_pages, through
+space_trim_range) holds that group's mm lock; a group that joins S
+later has its reference before its first thread runs, and
+space_fork waits out a trim in flight by taking S's lock once
+before its walk. A space of two groups keeps its tables until its
+destroy, as every space did. (m3 had written "while the mm lock is
+held"; that is one group's lock, and the simulator's `shared`
+mutant has the schedule on which the other group's mapper finds
+the table it reserved freed.)
+Proved as the rest of the file is, the half being one table to the
+model, which the trim detaches and frees and a reserve makes again.
+The test's owner, after each round while its space exists, at
+random trims (whatever stands in the table) or, the table gone,
+reserves; its map round asks for the table. The scan is the model
+of the trusted primitive: `k` nonzero only if every entry of the
+table reads zero (and zero at will, the refusal for a space of two
+groups). The ghost `gone` is 0 while the table is below the root, 2
+from the detach to the cross-call's return, 1 after. The detach is
+tlb.lean's `unmap` of the root's entry, which opens the operation
+with the table's path; the cross-call `snapshot` then the members'
+`ack`s, each dropping every pair at the path, at a prefix of it
+(the paging-structure entries) and below it; the ghost's 1 `done`,
+after which the table is free; the reserve `map` of the free page
+at the root's empty entry, with no flush. The program's invariant
+gives each its precondition: the table is there and empty at the
+detach (the scan answered nonzero, so the run is unmapped: with the
+run mapped the scan's answer goes to zero at the first entry, so a
+mapped table is never detached); no batch of the space's is in
+flight; the table is there wherever the run is mapped or being
+mapped (`goneHeld`, `mapGone`), so the map, the batch and the
+protection find it. The headlines: when the cross-call has
+returned, before the frame goes back, the table is in no CPU's TLB
+at any path, its own among them, and no table names it
+(`trim_clean`; `trim_clean_c` of the concrete program, concrete pc
+493; `trim_clean_tso` under x86-TSO, `trim_clean_walk` with the
+walker reading memory); and while the table is gone and no trim is
+in flight, no CPU that has the space loaded holds any pair of its
+user half (`trim_gone_uncached`), so the reserve's map, and any map
+below a table made again, owes no flush. The last needs `Own`
+(tlb_untouched.lean), which every step of the machine keeps and so
+every trace here has (`creach_own`): PLAN.md's m5b had left `Own`
+unjoined to these traces. The destroy's theorems hold whether the
+table is there or gone at the destroy (`inSub_uroot`).
+Trusted, and read (arch/x86_64/INVARIANTS.md, "hal/mmu.c",
+"vm/space_prims.h", "vm/space.c"): that mmu_utables_detach is the
+scan the model has (every word of a table read, the entry above
+cleared only if all are zero) at each of the HAL's three levels,
+where the model has one; that the full flush drops paging-structure
+entries (the hardware line "Clearing CR4.PGE and setting it
+again"); the refusal for a space of two groups and the callers'
+mm lock; space_trim_range's choice of ranges; space_fork's wait;
+and that the by-hand stores of space.c keep "an entry is a nonzero
+word", which is what the scan reads.
+Bounds. space_trim_range goes from page table to page table by a
+walk that passes an absent table's span in a step (mmu_utable_seek,
+a section, at most 3 * PT_ENTRIES entries read), so its cost is the
+tables under the range, not its length. A trim is one section of
+S's lock (adaptive: preemption and interrupts on) over at most
+SPACE_RUN_MAX page tables: PT_ENTRIES words read a table it looks
+at, at most three tables a page table of the range, one fence and
+one cross-call if any was detached. Nothing masked is added:
+INTR_OFF_MAX is as it was. What it costs: one cross-call more for
+each SPACE_RUN_MAX page tables an unmap empties, to every CPU of
+the space's set, a full flush on each; an unmap of pages never
+touched, which made no cross-call for the pages (m5b), makes that
+one for their tables.
+
 Permissions (space.lean and space_sim.lean; vm/space_prot.lean).
 space_protect(S, va, prot) changes the permission of the mapped user
 page va of S, under S's lock, keeping its frame; prot is one of
@@ -886,7 +998,9 @@ What each operation does with an untouched page:
   the unmap (space_unmap_pages, by hand: unmap_shared_run) clears
     the word and drops nothing; a run in which no entry cleared was
     present (untouched, or kept with no access: `unreadable_uncached`,
-    from `Inv` alone) is cleared with no fence and no cross-call;
+    from `Inv` alone) is cleared with no fence and no cross-call
+    (the page tables such an unmap empties go back with one, the
+    trim's: "Empty tables", above);
   space_protect_user rewrites the permission in the word, one store,
     no flush, whichever way the rights go, PROT_NONE included (the
     page stays untouched, and mapped: it is not a reservation);
@@ -1092,10 +1206,13 @@ for it); the area's
 paging-structure pages as pages of the model (mmu_kpte makes them and
 nothing frees them, so the model sees one table), a space's tables as
 more than one page of the model (the destroy frees them as one
-subtree, which is what the model says, but their creation, by
-space_reserve since PLAN.md's m3, is not a `map` of each, and an
-empty one is kept, not freed under the unmap's protocol as
-tlb.lean's detached subtree could be), the walker's reads of `pte`
+subtree, which is what the model says, and since PLAN.md's m3b the
+trim detaches and frees the model's one table under the unmap's
+protocol and a reserve maps it again; but the HAL has three levels
+below the root and many tables at each, and that the trusted
+mmu_utables_detach and space_reserve are those steps at every
+level, a table at a time, is read, not proved), the walker's reads
+of `pte`
 and `prm` as part of the TSO machine (the two orderings relied on
 above, the join's and the initiator's fence, in their TSO forms;
 `drf_tso` and `drf_tso_foot` cover the program's words, not the

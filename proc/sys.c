@@ -482,6 +482,7 @@ static bool overcommitted(uint64_t n, uint64_t prot, uint64_t flags)
 static void unmap_pages(struct space *S, uintptr_t va, uint64_t n)
 {
     space_unmap_pages(S, va, n);
+    space_trim_range(S, va, n);                      /* and the page tables that emptied (PLAN.md, m3b) */
 }
 
 static uint64_t page_up(uint64_t x) { return (x + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1); }
