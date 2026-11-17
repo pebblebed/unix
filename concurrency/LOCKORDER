@@ -324,11 +324,26 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             write or lseek of an open
                                             file, taken under file
                                             (files/calls.c,
-                                            pos_lock), and around an
-                                            open's truncation, a
-                                            release's detach and
-                                            getattr's read of the
-                                            size with no other lock;
+                                            pos_lock); taken alone,
+                                            with no other lock, by
+                                            pread64 and pwrite64
+                                            across one whole call
+                                            (files/calls.c, pio), and
+                                            around an open's
+                                            truncation, a release's
+                                            detach, getattr's read
+                                            of the size and the
+                                            attributes, setattr (a
+                                            truncation's section: a
+                                            page zeroed and at most
+                                            3 * TMPFS_SLOTS frames
+                                            freed or slots moved,
+                                            the cut of files/
+                                            tmpfs_pages.c; its frees
+                                            after the release), and
+                                            the times a create or an
+                                            unlink sets on its
+                                            directory and its node;
                                             takes frame under it (a
                                             page's frame), and space
                                             where the copy between

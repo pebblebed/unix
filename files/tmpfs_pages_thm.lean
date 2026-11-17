@@ -1,5 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import files.tmpfs_pages_step
+import files.tmpfs_pages_step3
 
 /-!
 # files/tmpfs_pages_thm.lean
@@ -28,6 +28,15 @@ interleaving; and of x86-TSO runs, the program having no plain store.
   the node's own page, or NULL.
 * `detach_empty`: after tmpfs_index_detach, still under the lock,
   the node has no index: a truncation to nothing leaves no frame.
+* `zero_past` (w2c): every byte of a file at or past its size reads
+  zero, at every instant, by the ghost bound of each frame's set
+  bytes; `cut_clean`: after a truncation's zeroing and cut, under
+  the lock, no page wholly past the new size has a frame and the
+  new size bounds every byte that may be set, so from the size's
+  store on every byte at or past it reads zero until a write; and
+  `freed_back`: once the cut's tree is freed the CPU holds no frame,
+  so by `frame_once` every frame wholly past the size is back with
+  the allocator.
 * `free_clean`: at each free of a frame (tmpfs_tree_free's three)
   the frame is in the freeing CPU's hand and in no other, no root
   word and no slot names it, and no slot of it is set: each frame of
@@ -131,14 +140,53 @@ theorem find_in_index (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (hp : (s.
 
 /-- After `tmpfs_index_detach`, under the lock, the node has no
 index. -/
-theorem detach_empty (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (hp : (s.cpu k).pc = 127) :
+theorem detach_empty (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (hp : (s.cpu k).pc = 147) :
     s.g "proot" ((s.cpu k).l "n") = 0 :=
-  ((Inv_reach' h0 hr).cpu k).dz hp
+  ((Inv_reach' h0 hr).cpu k).dz (Or.inl hp)
+
+/-- Every byte of a file at or past its size reads zero, at every
+instant: each frame of a node's index has no byte set, or its bytes
+from its ghost bound on are zero and its page's offset plus that
+bound is at most the node's size (a hole reads zeros by tmpfs.c's
+read). Until a write raises it, a truncation's size bounds it. -/
+theorem zero_past (h0 : Inv s0) (hr : Reach prog s0 s) (m : Nat) : ZPat s.g m (s.g "psize" m) :=
+  (Inv_reach' h0 hr).zp m
+
+/-- After the cut, still under the lock and before the size is
+stored: no page at or past `pg` (the first page wholly past the new
+size `ns`) has a frame in the node's index, and the size about to be
+stored bounds every byte that may be set. -/
+theorem cut_clean (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (hp : (s.cpu k).pc = 241) :
+    (∀ a b, a < 512 → b < 512 → (s.cpu k).l "pg" ≤ a * 512 + b → pathF s.g ((s.cpu k).l "n") a b = 0) ∧
+    ZPat s.g ((s.cpu k).l "n") ((s.cpu k).l "ns") := by
+  have h := Inv_reach' h0 hr
+  have hk := h.cpu k
+  have hlo := hk.tlo (by omega)
+  have hpg := hk.tpg (by omega)
+  refine ⟨fun a b ha hb past => Classical.byContradiction (fun hne => ?_), ?_⟩
+  · have hhi : (s.cpu k).l "hi" < 512 := by omega
+    by_cases eq : a = (s.cpu k).l "hi"
+    · subst eq
+      by_cases hl : (s.cpu k).l "lo" = 0
+      · have := hk.P2b (by omega) hhi _ (by simp [cutFrom, hl]) hhi
+        unfold pathF at hne; rw [this] at hne; exact hne (h.slot0 _ (by unfold sl; omega))
+      · exact hne (hk.P1 (by omega) hl hhi b (by omega) hb)
+    · have := hk.P2b (by omega) hhi a (by unfold cutFrom; split <;> omega) ha
+      unfold pathF at hne; rw [this] at hne; exact hne (h.slot0 _ (by unfold sl; omega))
+  · exact zpat_cut h hlo hpg (hk.tns (by omega)) (fun hl hh => hk.P1 (by omega) hl hh)
+      (fun hh => hk.P2b (by omega) hh) (hk.zz (by omega))
+
+/-- Once the truncation's tree is freed the CPU holds no frame: with
+`frame_once`, a frame cut out of the index is back with the frame
+allocator unless another index or hand has it since. -/
+theorem freed_back (_h0 : Inv s0) (_hr : Reach prog s0 s) (k : Fin n) (hp : (s.cpu k).pc = 276) :
+    heldF (s.cpu k) = [] := by
+  simp [heldF, hp]
 
 /-- At each free the frame is in this CPU's hand alone, nothing
 names it, and no slot of it is set. -/
 theorem free_clean (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (x : String)
-    (hp : ((s.cpu k).pc = 138 ∧ x = "f") ∨ ((s.cpu k).pc = 149 ∧ x = "lf") ∨ ((s.cpu k).pc = 154 ∧ x = "rt")) :
+    (hp : ((s.cpu k).pc = 256 ∧ x = "f") ∨ ((s.cpu k).pc = 268 ∧ x = "lf") ∨ ((s.cpu k).pc = 274 ∧ x = "rt")) :
     (s.cpu k).l x ≠ 0 ∧ s.g "fown" ((s.cpu k).l x) = 1 ∧
     (∀ m, m < 3 → s.g "proot" m ≠ (s.cpu k).l x) ∧ (∀ j, s.g "slot" j ≠ (s.cpu k).l x) ∧
     (∀ c, c ≠ k → (s.cpu k).l x ∉ heldF (s.cpu c)) ∧
@@ -146,21 +194,22 @@ theorem free_clean (h0 : Inv s0) (hr : Reach prog s0 s) (k : Fin n) (x : String)
   have h := Inv_reach' h0 hr
   have hk := h.cpu k
   rcases hp with ⟨hp, rfl⟩ | ⟨hp, rfl⟩ | ⟨hp, rfl⟩
-  · have hx := hk.t11 (Or.inr hp)
+  · have hx := hk.t11 (by omega)
     have hm : (s.cpu k).l "f" ∈ heldF (s.cpu k) := mem_f (by omega)
     have ho := h.held_only hx hm
-    exact ⟨hx, h.held_fown hx hm, ho.1, ho.2.1, ho.2.2, h.blank_slots (Or.inl (hk.t12k hp))⟩
+    exact ⟨hx, h.held_fown hx hm, ho.1, ho.2.1, ho.2.2, h.blank_slots (Or.inl (hk.t12k (Or.inr hp)))⟩
   · have hx := hk.t6 (by omega)
     have hm : (s.cpu k).l "lf" ∈ heldF (s.cpu k) := mem_lf (by omega)
     have ho := h.held_only hx hm
-    exact ⟨hx, h.held_fown hx hm, ho.1, ho.2.1, ho.2.2, hk.t10 (Or.inr hp)⟩
+    exact ⟨hx, h.held_fown hx hm, ho.1, ho.2.1, ho.2.2, hk.t10 (by omega)⟩
   · have hx := hk.t1 (by omega)
     have hm : (s.cpu k).l "rt" ∈ heldF (s.cpu k) := mem_rt (by omega)
     have ho := h.held_only hx hm
-    exact ⟨hx, h.held_fown hx hm, ho.1, ho.2.1, ho.2.2, hk.t5 (Or.inr hp)⟩
+    exact ⟨hx, h.held_fown hx hm, ho.1, ho.2.1, ho.2.2, hk.t5 (by omega)⟩
 
 /-! ## x86-TSO -/
 
+set_option maxRecDepth 16000 in
 /-- The program has no plain store. -/
 theorem prog_storeFree : storeFree prog = true := by
   rw [prog_eq]; decide
@@ -183,7 +232,7 @@ theorem charge_le_tso {T : SysT n} (h : ReachT prog (initT n) T) : T.g "used" 0 
   charge_le Inv_init (tmpfs_pages_tso h).1
 
 theorem free_clean_tso {T : SysT n} (h : ReachT prog (initT n) T) (k : Fin n) (x : String)
-    (hp : ((T.cpu k).pc = 138 ∧ x = "f") ∨ ((T.cpu k).pc = 149 ∧ x = "lf") ∨ ((T.cpu k).pc = 154 ∧ x = "rt")) :
+    (hp : ((T.cpu k).pc = 256 ∧ x = "f") ∨ ((T.cpu k).pc = 268 ∧ x = "lf") ∨ ((T.cpu k).pc = 274 ∧ x = "rt")) :
     (T.cpu k).l x ≠ 0 ∧ T.g "fown" ((T.cpu k).l x) = 1 ∧
     (∀ m, m < 3 → T.g "proot" m ≠ (T.cpu k).l x) ∧ (∀ j, T.g "slot" j ≠ (T.cpu k).l x) ∧
     (∀ c, c ≠ k → (T.cpu k).l x ∉ heldF (T.cpu c)) ∧

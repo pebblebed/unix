@@ -96,8 +96,9 @@ theorem step_40 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 40 ≤ (s.c
       have hz0 : s.g "fkind" ((s.cpu k).l "rt") = 0 := Classical.byContradiction (fun e => by
         have := h.kz _ e; omega)
       have hbX := (h.cpu k).rb (Or.inr hp)
-      refine Inv.fownw h k _ _ 1 rfl (by omega) (fun e => absurd e (by decide)) ?_ ?_ ?_
-      · ecl hp
+      refine Inv.fownw h k _ _ 1 rfl (by omega) (fun e => absurd e (by decide)) (fun e => absurd e (by decide))
+        ?_ ?_ ?_
+      · (ecl hp) <;> (first | exact h.fd0 _ hc | skip)
       · intro f hf
         pulls hp
         hcore hp
@@ -108,7 +109,7 @@ theorem step_40 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 40 ≤ (s.c
   · mloc hp      -- 49
   · mloc hp      -- 50
   · mloc hp      -- 51
-  · mbr hp      -- 52
+  · mbrw hp (intro hi; exact h.blank_slots (Or.inl (c_z1 hc)) _ hi)      -- 52
   · mloc hp      -- 53
   · mloc hp      -- 54
   · step_simp hp prog_eq
@@ -122,7 +123,7 @@ theorem step_40 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 40 ≤ (s.c
   · step_simp hp prog_eq
     have e0 := (h.cpu k).m2 (by omega)
     have hk1 := (h.cpu k).m3k hp
-    refine Inv.rootw h k _ _ rfl (by simp [heldP, hp]) (fun _ => hk1) ?_ ?_ ?_
+    refine Inv.rootw h k _ _ rfl (by simp [heldP, hp]) (fun _ => hk1) ((h.cpu k).m3s (Or.inr hp)) ?_ ?_ ?_
     · ecl hp
     · intro f hf
       rw [e0]
@@ -149,8 +150,9 @@ theorem step_60 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 60 ≤ (s.c
       have hz0 : s.g "fkind" ((s.cpu k).l "lf") = 0 := Classical.byContradiction (fun e => by
         have := h.kz _ e; omega)
       have hbX := (h.cpu k).lb (Or.inr hp)
-      refine Inv.fownw h k _ _ 1 rfl (by omega) (fun e => absurd e (by decide)) ?_ ?_ ?_
-      · ecl hp
+      refine Inv.fownw h k _ _ 1 rfl (by omega) (fun e => absurd e (by decide)) (fun e => absurd e (by decide))
+        ?_ ?_ ?_
+      · (ecl hp) <;> (first | exact h.fd0 _ hc | skip)
       · intro f hf
         pulls hp
         hcore hp
@@ -161,7 +163,7 @@ theorem step_60 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 60 ≤ (s.c
   · mloc hp      -- 65
   · mloc hp      -- 66
   · mloc hp      -- 67
-  · mbr hp      -- 68
+  · mbrw hp (intro hi; exact h.blank_slots (Or.inl (c_z2 hc)) _ hi)      -- 68
   · mloc hp      -- 69
   · mloc hp      -- 70
   · step_simp hp prog_eq
@@ -182,7 +184,9 @@ theorem step_60 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 60 ≤ (s.c
     have hb := (h.kb _ (by rw [hk1]; decide)).2
     have hk2 := (h.cpu k).m8k hp
     refine Inv.slotw h k _ ((s.cpu k).l "rt") ((s.cpu k).l "hi") _ rfl a.2 hh.1 hb
-      (Or.inr (Or.inl ⟨by simp [heldP, hp], a.1⟩)) (fun _ => Or.inl ⟨hk1, hk2⟩) ?_ ?_ ?_
+      (Or.inr (Or.inl ⟨by simp [heldP, hp], a.1⟩)) (fun _ => Or.inl ⟨hk1, hk2⟩)
+      (zp_slot_leaf h _ _ _ a.2 hh.1 ⟨_, by have := (h.cpu k).nb (by omega); omega, a.1⟩
+        (fun e => by rw [e, hk1] at hk2; omega) ((h.cpu k).m8s (Or.inr hp))) ?_ ?_ ?_
     · ecl hp
     · intro f hf
       rw [e0]
@@ -235,8 +239,9 @@ theorem step_80 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 80 ≤ (s.c
       have hz0 : s.g "fkind" ((s.cpu k).l "f") = 0 := Classical.byContradiction (fun e => by
         have := h.kz _ e; omega)
       have hbX := (h.cpu k).pb (Or.inr hp)
-      refine Inv.fownw h k _ _ 1 rfl (by omega) (fun e => absurd e (by decide)) ?_ ?_ ?_
-      · ecl hp
+      refine Inv.fownw h k _ _ 1 rfl (by omega) (fun e => absurd e (by decide)) (fun e => absurd e (by decide))
+        ?_ ?_ ?_
+      · (ecl hp) <;> (first | exact h.fd0 _ hc | skip)
       · intro f hf
         pulls hp
         hcore hp
@@ -250,300 +255,5 @@ theorem step_80 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 80 ≤ (s.c
   · mbr hp      -- 98
   · mloc hp      -- 99
   · omega
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 4000000 in
-theorem step_100 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 100 ≤ (s.cpu k).pc)
-    (hhi : (s.cpu k).pc < 120) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 100 .. 120 with hp
-  · omega
-  · step_simp hp prog_eq
-    have htf := (h.cpu k).tf0 (by omega)
-    simp only [htf]
-    have hpos := h.used_pos k (by simp [chg, chgP, decP, hp])
-    have hlm := h.lm
-    by_cases hc : s.g "used" 0 = (s.cpu k).l "u"
-    · simp only [hc, ite_true]
-      rw [hc] at hpos hlm
-      refine Inv.usedw h k _ _ rfl ?_ ?_ ?_ (by omega)
-      · ecl hp
-      · hF0 hp
-      · simp [chg, chgP, decP, hp, upd_apply]; omega
-    · simp only [hc, ite_false]
-      mq hp      -- 100
-  · mbr hp      -- 101
-  · mloc hp      -- 102
-  · step_simp hp prog_eq
-    have htf := (h.cpu k).tf0 (by omega)
-    simp only [htf]
-    have hpos := h.used_pos k (by simp [chg, chgP, decP, hp])
-    have hlm := h.lm
-    by_cases hc : s.g "used" 0 = (s.cpu k).l "u"
-    · simp only [hc, ite_true]
-      rw [hc] at hpos hlm
-      refine Inv.usedw h k _ _ rfl ?_ ?_ ?_ (by omega)
-      · ecl hp
-      · hF0 hp
-      · simp [chg, chgP, decP, hp, upd_apply]; omega
-    · simp only [hc, ite_false]
-      mq hp      -- 103
-  · mloc hp      -- 104
-  · mloc hp      -- 105
-  · mloc hp      -- 106
-  · step_simp hp prog_eq
-    have hx := (h.cpu k).m13 (by omega)
-    have hm : (s.cpu k).l "f" ∈ heldF (s.cpu k) := mem_f (by omega)
-    have hk0 := (h.cpu k).z3 (by omega) hx
-    refine Inv.kindw h k _ _ 3 rfl hx hm (h.blank_slots (Or.inl hk0)) ?_ ?_ ?_
-    · ecl hp
-    · hF0 hp
-    · rw [hk0]; simp [chg, chgP, decP, hp]      -- 107
-  · step_simp hp prog_eq
-    have a := (h.cpu k).m5 (by omega)
-    have hh := (h.cpu k).hl (by omega)
-    have b := (h.cpu k).m10 (by omega)
-    have e0 := (h.cpu k).m12 (by omega)
-    have hk1 : s.g "fkind" ((s.cpu k).l "rt") = 1 := by
-      have := h.k1 ((s.cpu k).l "n") (by rw [a.1]; exact a.2)
-      rwa [a.1] at this
-    have hk2 : s.g "fkind" ((s.cpu k).l "lf") = 2 := by
-      have := h.k2 (sl ((s.cpu k).l "rt") ((s.cpu k).l "hi")) (by rw [b.1]; exact b.2)
-      have e2 : sl ((s.cpu k).l "rt") ((s.cpu k).l "hi") / 512 = (s.cpu k).l "rt" := by unfold sl; omega
-      rw [e2, b.1, hk1] at this
-      rcases this with ⟨_, x⟩ | ⟨x, _⟩
-      · exact x
-      · omega
-    have hb := (h.kb _ (by rw [hk2]; decide)).2
-    have hk3 := (h.cpu k).m13k hp
-    have nb := (h.cpu k).nb (by omega)
-    have hne : (s.cpu k).l "rt" ≠ (s.cpu k).l "lf" := fun e =>
-      (h.root_only a.2 (by omega) a.1).2.1 _ (b.1.trans e.symm)
-    have hj : (s.cpu k).l "rt" * 512 + (s.cpu k).l "hi" ≠ (s.cpu k).l "lf" * 512 + (s.cpu k).l "lo" := by omega
-    refine Inv.slotw h k _ ((s.cpu k).l "lf") ((s.cpu k).l "lo") _ rfl b.2 hh.2 hb
-      (Or.inr (Or.inr ⟨by simp [heldP, hp], by rw [a.1]; exact a.2, (s.cpu k).l "hi", hh.1, by rw [a.1]; exact b.1⟩))
-      (fun _ => Or.inr ⟨hk2, hk3⟩) ?_ ?_ ?_
-    · ecl hp
-    · intro f hf
-      rw [e0]
-      pulls hp
-      hcore hp
-    · hC0 hp      -- 108
-  · mloc hp      -- 109
-  · mloc hp      -- 110
-  · mloc hp      -- 111
-  · mloc hp      -- 112
-  · mloc hp      -- 113
-  · mloc hp      -- 114
-  · mrel hp      -- 115
-  · mloc hp      -- 116
-  · mloc hp      -- 117
-  · mloc hp      -- 118
-  · mloc hp      -- 119
-  · omega
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 4000000 in
-theorem step_120 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 120 ≤ (s.cpu k).pc)
-    (hhi : (s.cpu k).pc < 140) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 120 .. 140 with hp
-  · omega
-  · mbr hp      -- 120
-  · macq hp      -- 121
-  · mbr hp      -- 122
-  · mloc hp      -- 123
-  · mloc hp      -- 124
-  · mloc hp      -- 125
-  · step_simp hp prog_eq
-    have hk1 := h.k1 ((s.cpu k).l "n")
-    have hkb := h.kb (s.g "proot" ((s.cpu k).l "n"))
-    refine Inv.rootw h k _ 0 rfl (by simp [heldP, hp]) (fun e => absurd rfl e) ?_ ?_ ?_
-    · ecl hp
-    · intro f hf
-      pulls hp
-      hcore hp
-    · hC0 hp      -- 126
-  · mrel hp      -- 127
-  · mbr hp      -- 128
-  · mloc hp      -- 129
-  · mbrw hp (intro hj; exact c_t2.2 _ (by omega))      -- 130
-  · step_simp hp prog_eq
-    have hx := (h.cpu k).t1 (by omega)
-    have hm : (s.cpu k).l "rt" ∈ heldF (s.cpu k) := mem_rt (by omega)
-    have hh := (h.cpu k).t3 hp
-    have hb := (h.cpu k).hb _ hm
-    have hk1 := (h.cpu k).t1k (by omega)
-    have hk2 := h.k2 (sl ((s.cpu k).l "rt") ((s.cpu k).l "hi"))
-    have e2 : sl ((s.cpu k).l "rt") ((s.cpu k).l "hi") / 512 = (s.cpu k).l "rt" := by unfold sl; omega
-    rw [e2, hk1] at hk2
-    have hkb := h.kb (s.g "slot" (sl ((s.cpu k).l "rt") ((s.cpu k).l "hi")))
-    refine Inv.slotw h k _ ((s.cpu k).l "rt") ((s.cpu k).l "hi") 0 rfl hx hh hb (Or.inl hm)
-      (fun e => absurd rfl e) ?_ ?_ ?_
-    · ecl hp
-    · intro f hf
-      pulls hp
-      hcore hp
-    · hC0 hp      -- 131
-  · mbr hp      -- 132
-  · mloc hp      -- 133
-  · mbrw hp (intro hj; exact c_t7.2 _ (by omega))      -- 134
-  · step_simp hp prog_eq
-    have hx := (h.cpu k).t6 (by omega)
-    have hm : (s.cpu k).l "lf" ∈ heldF (s.cpu k) := mem_lf (by omega)
-    have hh := (h.cpu k).t8 hp
-    have hb := (h.cpu k).hb _ hm
-    have hk1 := (h.cpu k).t6k (by omega)
-    have hk2 := h.k2 (sl ((s.cpu k).l "lf") ((s.cpu k).l "lo"))
-    have e2 : sl ((s.cpu k).l "lf") ((s.cpu k).l "lo") / 512 = (s.cpu k).l "lf" := by unfold sl; omega
-    rw [e2, hk1] at hk2
-    have hkb := h.kb (s.g "slot" (sl ((s.cpu k).l "lf") ((s.cpu k).l "lo")))
-    refine Inv.slotw h k _ ((s.cpu k).l "lf") ((s.cpu k).l "lo") 0 rfl hx hh hb (Or.inl hm)
-      (fun e => absurd rfl e) ?_ ?_ ?_
-    · ecl hp
-    · intro f hf
-      pulls hp
-      hcore hp
-    · hC0 hp      -- 135
-  · mbr hp      -- 136
-  · step_simp hp prog_eq
-    have hx := (h.cpu k).t11 (by omega)
-    have hm : (s.cpu k).l "f" ∈ heldF (s.cpu k) := mem_f (by omega)
-    have hkd := (h.cpu k).t11k (by omega)
-    have hne1 : (s.cpu k).l "rt" ≠ (s.cpu k).l "f" := fun e => by
-      have := (h.cpu k).t1k (by omega); rw [e, hkd] at this; omega
-    have hne2 : (s.cpu k).l "lf" ≠ (s.cpu k).l "f" := fun e => by
-      have := (h.cpu k).t6k (by omega); rw [e, hkd] at this; omega
-    refine Inv.kindw h k _ _ 0 rfl hx hm (h.blank_slots (Or.inr hkd)) ?_ ?_ ?_
-    · ecl hp
-    · hF0 hp
-    · rw [hkd]; simp [chg, chgP, decP, hp]      -- 137
-  · step_simp hp prog_eq
-    have hx := (h.cpu k).t11 (by omega)
-    have hm : (s.cpu k).l "f" ∈ heldF (s.cpu k) := mem_f (by omega)
-    have hfo := h.held_fown hx hm
-    have hkd := (h.cpu k).t12k hp
-    refine Inv.fownw h k _ _ 0 rfl (by omega) (fun _ => hkd) ?_ ?_ ?_
-    · ecl hp
-    · intro f hf
-      pulls hp
-      hcore hp
-    · hC0 hp      -- 138
-  · mloc hp      -- 139
-  · omega
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 4000000 in
-theorem step_140 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 140 ≤ (s.cpu k).pc)
-    (hhi : (s.cpu k).pc < 157) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 140 .. 157 with hp
-  · omega
-  · step_simp hp prog_eq
-    have htf := (h.cpu k).tf0 (by omega)
-    simp only [htf]
-    have hpos := h.used_pos k (by simp [chg, chgP, decP, hp])
-    have hlm := h.lm
-    by_cases hc : s.g "used" 0 = (s.cpu k).l "u"
-    · simp only [hc, ite_true]
-      rw [hc] at hpos hlm
-      refine Inv.usedw h k _ _ rfl ?_ ?_ ?_ (by omega)
-      · ecl hp
-      · hF0 hp
-      · simp [chg, chgP, decP, hp, upd_apply]; omega
-    · simp only [hc, ite_false]
-      mq hp      -- 140
-  · mbr hp      -- 141
-  · mloc hp      -- 142
-  · step_simp hp prog_eq
-    have htf := (h.cpu k).tf0 (by omega)
-    simp only [htf]
-    have hpos := h.used_pos k (by simp [chg, chgP, decP, hp])
-    have hlm := h.lm
-    by_cases hc : s.g "used" 0 = (s.cpu k).l "u"
-    · simp only [hc, ite_true]
-      rw [hc] at hpos hlm
-      refine Inv.usedw h k _ _ rfl ?_ ?_ ?_ (by omega)
-      · ecl hp
-      · hF0 hp
-      · simp [chg, chgP, decP, hp, upd_apply]; omega
-    · simp only [hc, ite_false]
-      mq hp      -- 143
-  · mloc hp      -- 144
-  · mloc hp      -- 145
-  · mlocw hp (exact ⟨by omega, fun j hj => by
-      by_cases e : j = (s.cpu k).l "lo"
-      · rw [e]; exact c_t9.2
-      · exact c_t7.2 j (by omega)⟩)      -- 146
-  · mloc hp      -- 147
-  · step_simp hp prog_eq
-    have hx := (h.cpu k).t6 (by omega)
-    have hm : (s.cpu k).l "lf" ∈ heldF (s.cpu k) := mem_lf (by omega)
-    have hkd := (h.cpu k).t6k (by omega)
-    have hne1 : (s.cpu k).l "rt" ≠ (s.cpu k).l "lf" := fun e => by
-      have := (h.cpu k).t1k (by omega); rw [e, hkd] at this; omega
-    refine Inv.kindw h k _ _ 0 rfl hx hm ((h.cpu k).t10 (by omega)) ?_ ?_ ?_
-    · ecl hp
-    · hF0 hp
-    · rw [hkd]; simp [chg, chgP, decP, hp]      -- 148
-  · step_simp hp prog_eq
-    have hx := (h.cpu k).t6 (by omega)
-    have hm : (s.cpu k).l "lf" ∈ heldF (s.cpu k) := mem_lf (by omega)
-    have hfo := h.held_fown hx hm
-    have hkd := (h.cpu k).t13k hp
-    refine Inv.fownw h k _ _ 0 rfl (by omega) (fun _ => hkd) ?_ ?_ ?_
-    · ecl hp
-    · intro f hf
-      pulls hp
-      hcore hp
-    · hC0 hp      -- 149
-  · mloc hp      -- 150
-  · mlocw hp (exact ⟨by omega, fun j hj => by
-      by_cases e : j = (s.cpu k).l "hi"
-      · rw [e]; exact c_t4.2
-      · exact c_t2.2 j (by omega)⟩)      -- 151
-  · mloc hp      -- 152
-  · step_simp hp prog_eq
-    have hx := (h.cpu k).t1 (by omega)
-    have hm : (s.cpu k).l "rt" ∈ heldF (s.cpu k) := mem_rt (by omega)
-    have hkd := (h.cpu k).t1k (by omega)
-    refine Inv.kindw h k _ _ 0 rfl hx hm ((h.cpu k).t5 (by omega)) ?_ ?_ ?_
-    · ecl hp
-    · hF0 hp
-    · rw [hkd]; simp [chg, chgP, decP, hp]      -- 153
-  · step_simp hp prog_eq
-    have hx := (h.cpu k).t1 (by omega)
-    have hm : (s.cpu k).l "rt" ∈ heldF (s.cpu k) := mem_rt (by omega)
-    have hfo := h.held_fown hx hm
-    have hkd := (h.cpu k).t14k hp
-    refine Inv.fownw h k _ _ 0 rfl (by omega) (fun _ => hkd) ?_ ?_ ?_
-    · ecl hp
-    · intro f hf
-      pulls hp
-      hcore hp
-    · hC0 hp      -- 154
-  · mloc hp      -- 155
-  · mloc hp      -- 156
-  · omega
-
-set_option maxRecDepth 100000 in
-/-- Every instruction keeps the invariant. -/
-theorem Inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog s k v) := by
-  by_cases hend : 157 ≤ (s.cpu k).pc
-  · step_halted prog prog_eq h (s.cpu k).pc
-  by_cases h20 : (s.cpu k).pc < 20
-  · exact step_0 s k v h (by omega) h20
-  by_cases h40 : (s.cpu k).pc < 40
-  · exact step_20 s k v h (by omega) h40
-  by_cases h60 : (s.cpu k).pc < 60
-  · exact step_40 s k v h (by omega) h60
-  by_cases h80 : (s.cpu k).pc < 80
-  · exact step_60 s k v h (by omega) h80
-  by_cases h100 : (s.cpu k).pc < 100
-  · exact step_80 s k v h (by omega) h100
-  by_cases h120 : (s.cpu k).pc < 120
-  · exact step_100 s k v h (by omega) h120
-  by_cases h140 : (s.cpu k).pc < 140
-  · exact step_120 s k v h (by omega) h140
-  by_cases h157 : (s.cpu k).pc < 157
-  · exact step_140 s k v h (by omega) h157
-  omega
 
 end Files.TmpfsPages

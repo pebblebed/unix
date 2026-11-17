@@ -120,6 +120,8 @@ struct thread *thread_unit_new(void)
     t->ts = ts;
     t->stack = stack;
     t->exec = frame_virt(ef);
+    t->exec->pio_on = 0;                             /* a frame is not zeroed: no pread64 or pwrite64 runs */
+    t->exec->pio_off = 0;
     t->fpu = frame_virt(ff);
     return t;
 }

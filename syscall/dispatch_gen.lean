@@ -1,6 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Print
-import syscall.dispatch
+import syscall.dispatch_step
 
 /-! The printer's entry point for syscall/dispatch.c, kept apart from
 the proof module so that an edit to model/Print.lean rebuilds the

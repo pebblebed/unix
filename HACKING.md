@@ -330,7 +330,10 @@ What builds what
                                 slot_arena_table.c, kstack.c,
                                 space.c and space_switch_prims.h
                                 are trusted
-      syscall/Makefile          proves dispatch.lean and the proof-only
+      syscall/Makefile          proves dispatch.lean (the second
+                                half of its step theorem and the
+                                theorems of its runs in
+                                dispatch_step.lean) and the proof-only
                                 dispatch_copy.lean (named in its lake
                                 build line; it imports the user-access
                                 site's machine, arch/x86_64/hal/uaccess

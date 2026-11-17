@@ -45,8 +45,10 @@ thread_alloc's theorems are of every cap (t2, done 2026-11-16).
 A tmpfs is mounted on /tmp at boot, the first filesystem that can
 be written: files in one directory, created, written, truncated
 and unlinked, its names and its files' frames by emitted, proved
-programs (w2b, done 2026-11-16; directories, rename, links and the
-attribute calls are w2c to w2g).
+programs (w2b, done 2026-11-16); its files' attributes, umask,
+pread64 and pwrite64, statfs, and a truncation to any size, whose
+cut of the index is emitted and proved (w2c, done 2026-11-17;
+directories, rename and links are w2d to w2g).
 Proofs 1, 2, 3a, 3b, 3c and 4 done; the scheduler loop is emitted
 (scheduler/loop.c: schedule and sched_finish, 2026-10-29) with the
 run queue, the wake list and the sleep-queue serve as call-refined
@@ -15682,6 +15684,108 @@ LEFT, each recorded where it lives:
   measured (t_tmpfs's line creates after "..").
 (w2d, larger model; w2a's cut, the owner's word of 2026-11-16; taken, 2026-11-16)
 (w2c, smaller model; w2a's cut, the owner's word of 2026-11-16; taken, 2026-11-16)
+w2c DONE (2026-11-17): the attribute calls on the tmpfs, a partial
+truncation emitted and proved, umask, pread64 and pwrite64, statfs's
+tmpfs answer. In:
+- files/tmpfs_pages.lean: two more functions emitted into
+  files/tmpfs_pages.c, tmpfs_page_zero (a page's tail zeroed through
+  the trusted primitive tmpfs_frame_zero) and tmpfs_index_cut (every
+  page at or past one out of the index in one section of the node's
+  lock: the frames of the leaf holding it freed in the section, the
+  leaves wholly past taken out of the root, the first emptied and
+  made the root of a tree of their own, the rest moved into it at
+  their own slots; that tree freed after the release by
+  tmpfs_tree_free). The section is at most a page zeroed and 3 *
+  TMPFS_SLOTS frees or moves, whatever the file's size; nothing is
+  masked (INTR_OFF_MAX unchanged). The model gained the node's size
+  (`psize`) and a ghost bound per frame of the bytes that may be set
+  (`fdirty`), and its test a write's copy (the size first, then the
+  bound) and a truncation to any size. 277 instructions (157).
+- The simulator first (files/tmpfs_pages_sim.py): every clause, and
+  the bytes themselves (zeroed at a frame's take, set by the write,
+  zeroed by the primitive), on 20 runs of 60000 steps; eight
+  mutants each fail, the stale tail (the zeroing left out) among
+  them, and by its bytes alone (`stale`) a later extension reads
+  the old bytes.
+- PROVED (files/tmpfs_pages_inv.lean, _step, _step2, _step3, _thm;
+  any number of CPUs, SC and x86-TSO, no sorry, no axiom): what w2b
+  proved, renumbered, and zero_past (every byte of a file at or past
+  its size reads zero at every instant), cut_clean (after the
+  zeroing and the cut, under the lock, no page wholly past the new
+  size has a frame and the new size bounds every byte that may be
+  set), freed_back (once the cut's tree is freed the CPU holds no
+  frame, so by frame_once every frame wholly past the size is back
+  with the allocator). The step theorem is three modules (one of 277
+  pcs passed lean's memory cap).
+- files/fscontext_umask.lean: fscontext_umask, one exchange of the
+  context's umask word (Linux's xchg), emitted into fscontext.c;
+  proved: Inv_umask, no clause of files/fscontext.lean's invariant
+  reads a umask, so the exchange keeps it at any instant. The word,
+  its 022 and its copy at fork were there; exec keeps the context.
+  Not restated: the family's program (and vcount's, which inlines
+  it) with the exchange in its test; the composition with the real
+  lock bodies and under TSO is argued in the module, not stated.
+- files/tmpfs.c (trusted, its axiom entry extended): times from
+  clock_ns (proc/sys.c, exported), uid and gid, st_blocks from a
+  page count, setattr (KATTR_* with FUSE's NOW bits added, no
+  signature changed), fsync 0, the truncation's order (zero, cut,
+  size, release, free), relatime, statfs (TMPFS_MAGIC, f_bsize 4096,
+  the limit and what is not charged, NAME_MAX).
+- files/calls.c (trusted): chmod, fchmod, fchmodat, chown, fchown,
+  lchown, fchownat, utimensat, umask, truncate, ftruncate, pread64,
+  pwrite64, fsync, fdatasync; create's mode masked by the umask
+  (open_resolve). pread64 and pwrite64 take the vnode's data lock
+  alone, never the position lock, and move bytes at their own offset
+  through the emitted rw.c loop (vfs.c's pos_word reads the thread's
+  exec_buf pio words: two words carved from its pack), so they are
+  legal beside another thread's read on one descriptor and the
+  order position lock then data lock is never inverted.
+- syscall/dispatch.lean: fifteen arms at the end of `cases`, after
+  n2f's and u1e2's (ten new sites, 127 in all, 1812 instructions).
+  The step theorem is now two modules: dispatch.lean keeps the
+  program, the invariant, the closers and the first 29 windows;
+  syscall/dispatch_step.lean (new) the other 28, inv_step and the
+  theorems of the runs (one module of 57 windows peaked at 6.4 GB,
+  about 95 MB a window, past the 6 GB cap). regen_proof.py writes
+  both; dispatch_gen, dispatch_copy and Guarantees import the second.
+  dispatch_copy's range_checked has its own heartbeats (a case a
+  site); test/copy_len knows sys_pread64 and sys_pwrite64.
+- Judges: user/t_tmpfs.c's attribute lines (times "up", compared by
+  order at tick resolution, never by value: a 20 ms sleep between;
+  sizes after truncation, the tail of a page cut to the middle read
+  as zeros after an extension; chmod, chown, umask, utimensat's NOW
+  and OMIT, pread and pwrite and the position unchanged, fsync,
+  statfs's type, bsize and namelen), agreeing with the reference
+  kernel's tmpfs; the shell session's two lines (busybox chmod,
+  stat, touch, dd).
+WHAT u1f AND w2g CAN CALL: setattr with struct kattr and its KATTR_*
+mask (FUSE's FATTR_* bit numbers, ATIME_NOW and MTIME_NOW added),
+write's signature unchanged, the calls' arms (they ask the
+filesystem's setattr, fsync and statfs); tmpfs_page_zero and
+tmpfs_index_cut under a node's lock; statfs's limit and charge.
+THE GATE, as it was run (2026-11-17): the whole gate on the work
+over 1ef738a: make with no warning, 83 "matches" lines, the census
+passing; test/boot PASS; test/diff 38 of 38 programs agreeing,
+t_tmpfs's 175 lines and sh's 30 among them. It found two faults,
+both mended before the run that passed: the exec buffer's pio words
+were not zeroed at a thread unit's birth (a frame is not), so a
+recycled frame could steer every read and write of a thread to
+pio_off (threads/thread_alloc_unit.c zeroes them; its axiom line
+says so); and utimensat's dirfd is Linux's int, its low half alone
+(AT_FDCWD passed through syscall() arrives zero-extended). After
+the rebase onto 06075e2: the roots check, the common importers
+rebuilt, make NOCHECK=1 with no warning, test/boot PASS (241
+checks), test/diff 39 of 39 programs agreeing (t_tmpfs's 175, sh's 30).
+LEFT:
+- sys_openat's `(void)mode`: the umask is applied in open_resolve;
+  tidying the emitted statement needs opencall.lean and the joins of
+  calls_fd, calls_fdg and calls_vn re-proved.
+- the umask's exchange is not in fscontext.lean's test (see above).
+- pread64 and pwrite64 on a FUSE file and on devices other than the
+  memory ones: ESPIPE (u1f's), recorded in syscall/ABI.md.
+- st_blocks after a truncation to a size that is not 0 is an upper
+  bound (the cut does not report its frames).
+- f_files and f_ffree are the limit (no node count until w2g).
 THE OWNER, 2026-11-16, 03:35 UTC: "Just put a huge amount of usage
 credits into this account. If you have confidence we can make
 progress, do not hesitate to ride the subagents hard, spin up more,

@@ -133,8 +133,12 @@ bodies):
                        struct kstat): the mount's st_dev, the
                        filesystem's inode, nlink (2 plus the
                        subdirectories for a directory), mode, uid
-                       and gid 0, rdev for a device, size,
-                       blksize 4096, blocks by 512, zero times
+                       and gid (0 on the initramfs), rdev for a
+                       device, size, blksize 4096, blocks by 512
+                       (the tmpfs's: 8 for each page a file holds,
+                       as Linux's), times (zero on the initramfs;
+                       the tmpfs's from the wall clock, at tick
+                       resolution T)
     fstat          5
     lstat          6   as stat, but a symbolic link that is the
                        path's last component is answered itself
@@ -1055,7 +1059,14 @@ bodies):
                        initramfs is a tmpfs (TMPFS_MAGIC and its
                        counts of blocks and inodes, fsid a
                        number of its own), which this kernel's
-                       read-only archive is not
+                       read-only archive is not. A tmpfs (w2c):
+                       TMPFS_MAGIC, f_bsize 4096, f_blocks the
+                       mount's limit and f_bfree and f_bavail what
+                       is not charged, f_namelen 255, fsid the
+                       mount's st_dev; f_files and f_ffree the
+                       limit, where Linux's are nr_inodes and what
+                       is not made (nodes are not counted until
+                       w2g)
     fstatfs      138   statfs of a descriptor's file, an O_PATH one
                        too (EBADF for none); a pipe's pipefs's
                        (PIPEFS_MAGIC) and an eventfd's or an
@@ -1064,13 +1075,82 @@ bodies):
                        as on the reference kernel, but fsid 0 (st_dev
                        is 0 for them here; Linux numbers its pseudo
                        filesystems)
+    chmod         90   see fchmodat, with AT_FDCWD
+    fchmod        91   the descriptor's file's permission bits
+                       (07777 of mode; the type kept); EBADF for no
+                       descriptor and an O_PATH one; EINVAL for a
+                       pipe or a socket
+    fchmodat     268   the path's last link followed (Linux's call
+                       has no flags argument; musl's NOFOLLOW is its
+                       own), the bits set and the ctime now; EROFS
+                       on the initramfs, where the reference
+                       kernel's root, a tmpfs, is writable (every
+                       attribute call below likewise)
+    chown         92   see fchownat, with AT_FDCWD and no flag
+    fchown        93   as fchmod, the ids
+    lchown        94   see fchownat, AT_SYMLINK_NOFOLLOW
+    fchownat     260   uid and gid set, each (uint32_t)-1 kept; a
+                       flag but AT_SYMLINK_NOFOLLOW and AT_EMPTY_PATH
+                       EINVAL, after the path is copied in (Linux:
+                       before); a non-directory loses S_ISUID, and
+                       S_ISGID where the group may execute, whatever
+                       the ids, as measured; every caller is root,
+                       so no id is refused
+    utimensat    280   the two timespecs, NULL or 32 bytes copied
+                       first (EFAULT); both UTIME_OMIT 0 with
+                       nothing done; NULL times or UTIME_NOW the
+                       clock's now (CLOCK_REALTIME at tick
+                       resolution T); a nanosecond word otherwise
+                       10^9 or more EINVAL, after the path is
+                       resolved, as Linux's; a NULL path the dirfd's
+                       own file (any flag EINVAL; AT_FDCWD EFAULT);
+                       a flag but AT_SYMLINK_NOFOLLOW and
+                       AT_EMPTY_PATH EINVAL; the ctime now
+    umask         95   the process's mask (its filesystem context's
+                       word, 022 at boot, inherited by fork and kept
+                       by exec) set to mask & 0777, the old one
+                       answered; a create's mode is masked by it
+    truncate      76   the path's last link followed; a negative
+                       length EINVAL, a directory EISDIR, another
+                       file that is not regular EINVAL; then as
+                       ftruncate's
+    ftruncate     77   a negative length EINVAL; EBADF for no
+                       descriptor and an O_PATH one; EINVAL for a
+                       file that is not regular or not open for
+                       writing; the size set, the frames past it
+                       given back and the bytes past it reading
+                       zeros after any extension; mtime and ctime
+                       now even where the size does not change, as
+                       measured; the position kept. A size past
+                       TMPFS_FILE_MAX (1 GB) EFBIG, where Linux's
+                       tmpfs takes any size to 2^63 - 1
+    pread64       17   n bytes at off, the range checked whole as
+                       read's, the position neither read nor moved,
+                       and no wait for another thread's read of the
+                       same descriptor (its position lock is not
+                       taken: files/calls.c); a negative off EINVAL,
+                       no descriptor EBADF, a pipe or a socket
+                       ESPIPE, not open for reading EBADF, a
+                       directory EISDIR; /dev/null and /dev/zero
+                       their own read. Another device, and a FUSE
+                       file, ESPIPE (Linux reads a FUSE file at off:
+                       u1f)
+    pwrite64      18   as pread64, writing; an O_APPEND file at its
+                       end, as Linux's
+    fsync         74   0 for a regular file or a directory (memory
+                       backs them); EINVAL for a pipe, a socket and
+                       a device, as Linux's; EBADF for no descriptor
+                       and an O_PATH one
+    fdatasync     75   as fsync
 
 Everything else is ENOSYS. Files: the root is the initramfs the
 boot loader placed in memory, the same archive the reference kernel
 boots (user/initramfs.manifest), read-only here; on its /tmp a
 tmpfs is mounted at boot (files/tmpfs.c: files in one directory,
-created, written, truncated and unlinked; no directory inside it,
-no rename, no link and no attribute call yet; mmap of its files
+created, written, truncated and unlinked, their attributes set
+(times from the wall clock, a read's atime by relatime's rule as
+Linux's default mount, owner, group, mode, st_blocks the pages held);
+no directory inside it, no rename and no link yet; mmap of its files
 EBADF, as of every file); init starts with
 argv {its path} and the environment the reference kernel gives its
 init, HOME=/ and TERM=linux; init's descriptors

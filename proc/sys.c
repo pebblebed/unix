@@ -157,8 +157,9 @@ static uint64_t now_ns(void)
  * zero (time/epoch.h, written before the other CPUs started and never
  * again) plus the same ticks, so it never goes backwards either.
  * gettimeofday and time are this clock in musl, which asks
- * clock_gettime for them (syscall/ABI.md). */
-static uint64_t clock_ns(uint64_t clk)
+ * clock_gettime for them (syscall/ABI.md). Exported (proc/proc.h):
+ * the tmpfs's times. */
+uint64_t clock_ns(uint64_t clk)
 {
     uint64_t ns = now_ns();
     if (clk == CLOCK_REALTIME)

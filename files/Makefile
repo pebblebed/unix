@@ -144,7 +144,7 @@ FDLEAN := fd.lean fd_data.lean fd_step.lean fd_w1.lean fd_w2.lean fd_w3.lean fd_
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
 FSLEAN := fscontext.lean fscontext_data.lean fscontext_step.lean fscontext_w1.lean fscontext_w2.lean \
-          fscontext_inv.lean fscontext_tso.lean fscontext_gen.lean \
+          fscontext_inv.lean fscontext_tso.lean fscontext_umask.lean fscontext_gen.lean \
           $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean $(ROOT)/model/DRF.lean \
           $(ROOT)/model/Lag.lean $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean \
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
@@ -273,7 +273,8 @@ $(TDGEN): tmpfs_dir.lean tmpfs_dir_inv.lean tmpfs_dir_step.lean tmpfs_dir_thm.le
 tmpfs_dir.c: $(TDGEN)
 	$(TDGEN) > $@.tmp && mv $@.tmp $@
 
-$(TPGEN): tmpfs_pages.lean tmpfs_pages_inv.lean tmpfs_pages_step.lean tmpfs_pages_thm.lean tmpfs_pages_gen.lean \
+$(TPGEN): tmpfs_pages.lean tmpfs_pages_inv.lean tmpfs_pages_step.lean tmpfs_pages_step2.lean \
+          tmpfs_pages_step3.lean tmpfs_pages_thm.lean tmpfs_pages_gen.lean \
           $(TMPDEPS)
 	cd $(ROOT) && $(LAKE) build tmpfs_pages_gen
 

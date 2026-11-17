@@ -189,6 +189,16 @@ static bool dots(const char *name, uint64_t len)
     return (len == 1 && name[0] == '.') || (len == 2 && name[0] == '.' && name[1] == '.');
 }
 
+/* The calling process's umask (its filesystem context's word, read
+ * with no lock: one load of a word only an exchange writes,
+ * fscontext_umask); 022 for a bare thread, which has none. A create
+ * masks its mode with it. */
+static uint64_t umask_now(void)
+{
+    struct proc *p = me()->proc;
+    return p != NULL && p->fs != NULL ? __atomic_load_n(&p->fs->umask, __ATOMIC_ACQUIRE) : 022;
+}
+
 /* What open_resolve leaves for open_creates, in the thread's scratch
  * area, which nothing else of an open uses: whether a create found
  * the directory and no operation to make the name with. */
@@ -199,10 +209,11 @@ static uint64_t refused_get(void) { uint64_t x; memcpy(&x, scratch(), sizeof x);
  * vn_resolve answers it; or, for O_CREAT where the path names
  * nothing, the file made by the directory's filesystem under the
  * path's last name (vnode_ops.create, which finds the name too where
- * another made it first). The parent is found by a second walk, to
- * the last name's directory (vfs_lookup_parent), and the name's
- * search and making are the filesystem's one step, so nothing
- * between the two walks is relied on. Linux's answers, in its order
+ * another made it first), its mode masked by the process's umask.
+ * The parent is found by a second walk, to the last name's directory
+ * (vfs_lookup_parent), and the name's search and making are the
+ * filesystem's one step, so nothing between the two walks is relied
+ * on. Linux's answers, in its order
  * (open_last_lookups, do_open): O_CREAT with O_DIRECTORY is EINVAL
  * before the path is read; a path that ends in a slash is EISDIR
  * under O_CREAT, whatever is or is not there, once its parent is
@@ -240,7 +251,8 @@ struct vnode *open_resolve(uint64_t dirfd, uint64_t flags, uint64_t mode, uint64
         refused_set(1);                              /* ENOENT, and EROFS by open_creates */
         *r = ERR(ENOENT);
     } else {
-        *r = dir->ops->create(dir, name, namelen, (uint32_t)(mode & 07777), (flags & O_EXCL) != 0, &v);
+        *r = dir->ops->create(dir, name, namelen, (uint32_t)(mode & ~umask_now() & 07777),
+                              (flags & O_EXCL) != 0, &v);
         if (*r == 0) {
             if (v == NULL)
                 panic("vfs: a create succeeded with no vnode");   /* the vnode_ops contract */
@@ -308,6 +320,304 @@ uint64_t sys_unlinkat(uint64_t dirfd, uint64_t flags)
 }
 
 uint64_t sys_unlink(void) { return sys_unlinkat(AT_FDCWD, 0); }
+
+/* --- Attributes: chmod, chown, utimensat, truncate (PLAN.md, w2c) --- */
+
+/* The calls that change a node's attributes ask its filesystem's
+ * setattr (files/vfs.h, struct kattr and the KATTR_* mask, FUSE's
+ * SETATTR's layout), holding a reference to the vnode and no lock;
+ * a filesystem with none is read-only: EROFS (the initramfs, whose
+ * root the reference kernel's rootfs has writable: syscall/ABI.md).
+ * Every caller is root (uid 0), as on this kernel every process is,
+ * so no permission is checked. Linux's answers, as measured on the
+ * reference kernel (user/t_tmpfs.c). */
+static uint64_t setattr(struct vnode *v, uint64_t valid, const struct kattr *a)
+{
+    return v->ops->setattr != NULL ? v->ops->setattr(v, valid, a) : ERR(EROFS);
+}
+
+/* The vnode of descriptor fd with a reference, for the f-calls:
+ * EBADF for none and for an O_PATH file (Linux's fdget). */
+static uint64_t fd_vnode(uint64_t fd, struct vnode **out)
+{
+    struct file *f = get(fd);
+    if (f == NULL)
+        return ERR(EBADF);
+    struct vnode *v = (f->flags & O_PATH) ? NULL : file_vnode_get(f);
+    bool path_only = (f->flags & O_PATH) != 0;
+    file_put(f);
+    if (path_only)
+        return ERR(EBADF);
+    if (v == NULL)
+        return ERR(EINVAL);                          /* a pipe or a socket: no attributes to set */
+    *out = v;
+    return 0;
+}
+
+/* The path in the thread's buffer, from dirfd, the last link
+ * followed unless AT_SYMLINK_NOFOLLOW (files/resolve.c). */
+static uint64_t path_vnode(uint64_t dirfd, uint64_t atflags, struct vnode **out)
+{
+    uint64_t r = resolve(dirfd, atflags, out);
+    return IS_ERR(r) ? r : 0;
+}
+
+static uint64_t chmod_of(struct vnode *v, uint64_t mode)
+{
+    struct kattr a = { .mode = (uint32_t)(mode & 07777) };
+    uint64_t r = setattr(v, KATTR_MODE, &a);
+    vnode_put(v);
+    return r;
+}
+
+/* fchmodat(dirfd, path, mode) and chmod(path, mode): Linux's system
+ * call has no flags (musl's AT_SYMLINK_NOFOLLOW is its own), so the
+ * last link is followed; the type bits stay, 07777 of mode are set. */
+uint64_t sys_fchmodat(uint64_t dirfd, uint64_t mode)
+{
+    struct vnode *v = NULL;
+    uint64_t r = path_vnode(dirfd, 0, &v);
+    return r != 0 ? r : chmod_of(v, mode);
+}
+
+uint64_t sys_fchmod(uint64_t fd, uint64_t mode)
+{
+    struct vnode *v = NULL;
+    uint64_t r = fd_vnode(fd, &v);
+    return r != 0 ? r : chmod_of(v, mode);
+}
+
+/* chown's ids as Linux's: (uid_t)-1 and (gid_t)-1 leave each as it
+ * is; a non-directory loses S_ISUID, and S_ISGID where the group may
+ * execute, whatever the ids (Linux's ATTR_KILL_SUID and
+ * ATTR_KILL_SGID, as measured with -1 and -1); the ctime is set
+ * either way. */
+static uint64_t chown_of(struct vnode *v, uint64_t uid, uint64_t gid)
+{
+    struct kattr a = { .uid = (uint32_t)uid, .gid = (uint32_t)gid };
+    uint64_t valid = (uint32_t)uid != UINT32_MAX ? KATTR_UID : 0;
+    if ((uint32_t)gid != UINT32_MAX)
+        valid |= KATTR_GID;
+    if (!S_ISDIR(v->mode))
+        valid |= KATTR_KILL_SUIDGID;
+    uint64_t r = setattr(v, valid, &a);
+    vnode_put(v);
+    return r;
+}
+
+/* fchownat(dirfd, path, uid, gid, flags), chown (flags 0) and lchown
+ * (AT_SYMLINK_NOFOLLOW): a flag beyond AT_SYMLINK_NOFOLLOW and
+ * AT_EMPTY_PATH is EINVAL, after the path is copied in (the
+ * dispatcher's order; Linux checks it first). */
+uint64_t sys_fchownat(uint64_t dirfd, uint64_t uid, uint64_t gid, uint64_t flags)
+{
+    if (flags & ~(uint64_t)(AT_SYMLINK_NOFOLLOW | AT_EMPTY_PATH))
+        return ERR(EINVAL);
+    struct vnode *v = NULL;
+    uint64_t r = path_vnode(dirfd, flags, &v);
+    return r != 0 ? r : chown_of(v, uid, gid);
+}
+
+uint64_t sys_fchown(uint64_t fd, uint64_t uid, uint64_t gid)
+{
+    struct vnode *v = NULL;
+    uint64_t r = fd_vnode(fd, &v);
+    return r != 0 ? r : chown_of(v, uid, gid);
+}
+
+/* utimensat(dirfd, path, times, flags), Linux's do_utimes: with
+ * `times` (the dispatcher copied its two timespecs, atime then
+ * mtime, into the scratch area), both UTIME_OMIT is 0 and nothing
+ * done; a nanosecond word that is neither below 10^9 nor UTIME_NOW
+ * nor UTIME_OMIT is EINVAL (after the path is resolved, as Linux's);
+ * UTIME_NOW is the clock's now and UTIME_OMIT leaves that time;
+ * NULL `times` is both now. With no path (has_path 0) the times are
+ * dirfd's own file's, any flag EINVAL, and AT_FDCWD with no path
+ * EFAULT (Linux reads the NULL name then). The ctime is set either
+ * way (the filesystem's setattr). */
+#define UTIME_NOW  ((1ul << 30) - 1)
+#define UTIME_OMIT ((1ul << 30) - 2)
+static bool nsec_ok(uint64_t ns) { return ns < 1000000000ul || ns == UTIME_NOW || ns == UTIME_OMIT; }
+
+uint64_t sys_utimensat(uint64_t dirfd, bool has_path, bool has_times, uint64_t flags)
+{
+    uint64_t t[4] = { 0, UTIME_NOW, 0, UTIME_NOW };
+    dirfd = (uint64_t)(int64_t)(int32_t)dirfd;  /* Linux's int dfd: the low half alone */
+    if (has_times) {
+        memcpy(t, scratch(), sizeof t);
+        if (t[1] == UTIME_OMIT && t[3] == UTIME_OMIT)
+            return 0;
+    }
+    struct vnode *v = NULL;
+    uint64_t r;
+    if (!has_path && dirfd != AT_FDCWD) {
+        if (flags != 0)
+            return ERR(EINVAL);
+        r = fd_vnode(dirfd, &v);
+    } else if (!has_path) {
+        return ERR(EFAULT);
+    } else {
+        if (flags & ~(uint64_t)(AT_SYMLINK_NOFOLLOW | AT_EMPTY_PATH))
+            return ERR(EINVAL);
+        r = path_vnode(dirfd, flags, &v);
+    }
+    if (r != 0)
+        return r;
+    if (!nsec_ok(t[1]) || !nsec_ok(t[3])) {
+        vnode_put(v);
+        return ERR(EINVAL);
+    }
+    struct kattr a = { .atime = { t[0], t[1] }, .mtime = { t[2], t[3] } };
+    uint64_t valid = t[1] == UTIME_NOW ? KATTR_ATIME_NOW : t[1] == UTIME_OMIT ? 0 : KATTR_ATIME;
+    valid |= t[3] == UTIME_NOW ? KATTR_MTIME_NOW : t[3] == UTIME_OMIT ? 0 : KATTR_MTIME;
+    r = setattr(v, valid, &a);
+    vnode_put(v);
+    return r;
+}
+
+/* A size for truncate and ftruncate: Linux's loff_t, EINVAL below 0. */
+static uint64_t truncate_of(struct vnode *v, uint64_t len)
+{
+    struct kattr a = { .size = len };
+    return setattr(v, KATTR_SIZE, &a);
+}
+
+/* truncate(path, length): the last link followed; a directory
+ * EISDIR, anything else not a regular file EINVAL (Linux's
+ * vfs_truncate). */
+uint64_t sys_truncate(uint64_t len)
+{
+    if ((int64_t)len < 0)
+        return ERR(EINVAL);
+    struct vnode *v = NULL;
+    uint64_t r = path_vnode(AT_FDCWD, 0, &v);
+    if (r != 0)
+        return r;
+    r = S_ISDIR(v->mode) ? ERR(EISDIR) : !S_ISREG(v->mode) ? ERR(EINVAL) : truncate_of(v, len);
+    vnode_put(v);
+    return r;
+}
+
+/* ftruncate(fd, length): EINVAL for a negative length, EBADF for no
+ * descriptor or an O_PATH one, EINVAL for a file that is not a
+ * regular file or not open for writing (Linux's do_ftruncate). The
+ * size is set under the node's lock by the filesystem, beside any
+ * read or write of the file through any descriptor; this
+ * descriptor's position is not touched. */
+uint64_t sys_ftruncate(uint64_t fd, uint64_t len)
+{
+    if ((int64_t)len < 0)
+        return ERR(EINVAL);
+    struct file *f = get(fd);
+    if (f == NULL)
+        return ERR(EBADF);
+    uint64_t r;
+    if (f->flags & O_PATH)
+        r = ERR(EBADF);
+    else if (f->v == NULL || !S_ISREG(f->v->mode) || !writable(f))
+        r = ERR(EINVAL);
+    else
+        r = truncate_of(f->v, len);
+    file_put(f);
+    return r;
+}
+
+/* fsync(fd) and fdatasync(fd): the filesystem's fsync for a regular
+ * file or a directory (0 where it has none: memory backs it, as
+ * Linux's noop_fsync), EINVAL for any other file (a pipe, a socket, a
+ * device: Linux's, which has no fsync for them), EBADF for no
+ * descriptor or an O_PATH one. */
+uint64_t sys_fsync(uint64_t fd)
+{
+    struct file *f = get(fd);
+    if (f == NULL)
+        return ERR(EBADF);
+    struct vnode *v = f->v;
+    uint64_t r;
+    if (f->flags & O_PATH)
+        r = ERR(EBADF);
+    else if (v == NULL || (!S_ISREG(v->mode) && !S_ISDIR(v->mode)))
+        r = ERR(EINVAL);
+    else
+        r = v->ops->fsync != NULL ? v->ops->fsync(v) : 0;
+    file_put(f);
+    return r;
+}
+
+/* umask(mask): the mask of the calling process's filesystem context
+ * set to mask & 0777, the old one answered (one exchange, the
+ * emitted fscontext_umask). A create reads it (open_resolve). A
+ * bare thread has no context: 022, nothing kept. */
+uint64_t sys_umask(uint64_t mask)
+{
+    struct fscontext *fc = cwd_fs();
+    return fc != NULL ? fscontext_umask(fc, mask & 0777) : 022;
+}
+
+/* --- pread64, pwrite64 ---------------------------------------------- */
+
+/* pread64(fd, buf, n, off) and pwrite64: n bytes at off of a regular
+ * file, through the same emitted loop as read and write (files/rw.c,
+ * vfs_read_user and vfs_write_user, over the range the dispatcher
+ * checked), with the file's position neither read nor moved: the
+ * thread's own offset stands in for it while the call runs
+ * (threads/thread.h, exec_buf::pio_on; files/vfs.c, pos_word).
+ * The position lock is not taken, since the position is not used,
+ * so another thread's read or lseek that holds it does not hold this
+ * call up. The vnode's data lock (vnode_ops.lock, the tmpfs's node
+ * lock) is taken alone across the whole call, so it is one step
+ * against every read, write and truncation of the file through any
+ * descriptor; the order everywhere else is the position lock, then
+ * the data lock, and this call holds no other lock of files, so
+ * there is no cycle. pwrite64 of an O_APPEND file writes at the end,
+ * as Linux's does. Linux's answers in its order: a negative off
+ * EINVAL; no descriptor EBADF; a pipe or a socket, which have no
+ * position, ESPIPE; not open for the transfer's direction EBADF; a
+ * directory EISDIR (pread) or EBADF (pwrite: never open for writing).
+ * /dev/null and /dev/zero (major 1) have no position to keep: their
+ * own read and write. Another device, and a file whose filesystem's
+ * open files are its own (FUSE's), ESPIPE: a recorded difference
+ * (syscall/ABI.md; a FUSE file's is u1f's). */
+static uint64_t pio(uint64_t fd, uint64_t p, uint64_t n, uint64_t off, bool wr)
+{
+    if ((int64_t)off < 0)
+        return ERR(EINVAL);
+    struct file *f = get(fd);
+    if (f == NULL)
+        return ERR(EBADF);
+    struct vnode *v = f->v;
+    uint64_t r;
+    bool memdev = v != NULL && S_ISCHR(v->mode) && vnode_major(v) == 1;
+    if (f->flags & O_PATH)
+        r = ERR(EBADF);
+    else if (v == NULL || ((f->flags & FILE_STREAM) && !memdev))
+        r = ERR(ESPIPE);
+    else if (wr ? !writable(f) : !readable(f))
+        r = ERR(EBADF);
+    else if (S_ISDIR(v->mode))
+        r = ERR(EISDIR);
+    else if (memdev)
+        r = wr ? vfs_write_user(f, p, n) : vfs_read_user(f, p, n);
+    else if (!file_is_regfile(f))
+        r = ERR(ESPIPE);
+    else {
+        struct exec_buf *e = me()->exec;
+        struct vnode *dl = v->ops->lock != NULL ? v : NULL;
+        if (dl != NULL)
+            dl->ops->lock(dl);
+        e->pio_off = off;
+        e->pio_on = 1;
+        r = wr ? vfs_write_user(f, p, n) : vfs_read_user(f, p, n);
+        e->pio_on = 0;
+        if (dl != NULL)
+            dl->ops->unlock(dl);
+    }
+    file_put(f);
+    return r;
+}
+
+uint64_t sys_pread64(uint64_t fd, uint64_t p, uint64_t n, uint64_t off) { return pio(fd, p, n, off, false); }
+uint64_t sys_pwrite64(uint64_t fd, uint64_t p, uint64_t n, uint64_t off) { return pio(fd, p, n, off, true); }
 
 /* sys_close is emitted (files/fdtab.c, from files/fdtab.lean). */
 

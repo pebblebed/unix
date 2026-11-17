@@ -6,22 +6,31 @@
  * this one; no typed input.
  *
  * This kernel mounts a tmpfs on /tmp at boot. On the reference
- * kernel the program mounts one itself when statfs("/tmp") answers
- * and its type is not a tmpfs's (a line not printed; here statfs is
- * ENOSYS, which means "do not mount"). Then one "t: " line a fact,
+ * kernel the program mounts one itself when /tmp is not a mount of
+ * its own (its st_dev is the root's: the root there is rootfs, a
+ * tmpfs too, but mounted by the kernel with strict atimes, where a
+ * tmpfs mounted by mount(2) has relatime's, as this kernel's has); a
+ * line not printed. Then one "t: " line a fact,
  * nothing in it that differs by design: equalities, counts and
  * errno names, never an inode number, a device number, a time or an
  * address.
  *
- * The calls made on /tmp are only this grain's: open and openat
+ * The calls made on /tmp in the first part are only w2b's: open and openat
  * with O_CREAT, O_EXCL, O_TRUNC, O_APPEND and the three access
  * modes (O_DIRECTORY to open /tmp itself and for its refusal with
  * O_CREAT), read, write, writev, lseek, close, dup, fstat, stat,
  * lstat, getdents64, unlink and unlinkat with flags 0, and for the
  * longest names openat, newfstatat and unlinkat relative to a
  * descriptor of /tmp. No
- * directory is made, nothing is renamed or linked, no attribute is
- * changed and no file is mapped: those are later grains' lines.
+ * directory is made, nothing is renamed or linked and no file is
+ * mapped: those are later grains' lines. The attribute calls (PLAN.md,
+ * w2c) come after, in a part of their own: chmod, fchmod, fchmodat,
+ * chown, fchown, lchown, fchownat, utimensat, umask, truncate,
+ * ftruncate, pread64, pwrite64, fsync and fdatasync, and the times
+ * each call sets. A time is never printed, only whether it moved
+ * ("up": later than before the call; the calls are a nap of a few
+ * ticks apart, so a time set by a call is later than one set before
+ * it), or a value utimensat gave.
  *
  * The frames: this kernel's own count (/dev/null's MEM_GETFRAMES,
  * files/mem.h; the reference kernel answers ENOTTY) shows that a
@@ -46,6 +55,7 @@
 #include <sys/statfs.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
+#include <time.h>
 #include <unistd.h>
 
 #define PG 4096l
@@ -73,6 +83,8 @@ static const char *en(int e)
     case ENOMEM: return "ENOMEM";
     case EFBIG: return "EFBIG";
     case ENOTEMPTY: return "ENOTEMPTY";
+    case ESPIPE: return "ESPIPE";
+    case EFAULT: return "EFAULT";
     }
     snprintf(other, sizeof other, "errno %d", e);
     return other;
@@ -287,11 +299,73 @@ static unsigned char pat(long i)
 static unsigned char odd_w[ODD], odd_r[ODD];
 static char page[4096];
 
+/* A nap of a few of this kernel's ticks (T = 10 ms), so that a time
+ * a call sets is later than every one set before it. */
+static void nap(void)
+{
+    struct timespec t = { 0, 30000000 };
+    nanosleep(&t, NULL);
+}
+
+/* The three times of a path or a descriptor, and whether each moved
+ * since the last look. */
+static struct timespec ta, tm, tc;
+static int later(struct timespec a, struct timespec b)
+{
+    return b.tv_sec > a.tv_sec || (b.tv_sec == a.tv_sec && b.tv_nsec > a.tv_nsec);
+}
+static void look(const struct stat *x)
+{
+    ta = x->st_atim;
+    tm = x->st_mtim;
+    tc = x->st_ctim;
+}
+static const char *moved(const struct stat *x)
+{
+    static char out[48];
+    snprintf(out, sizeof out, "atime %s, mtime %s, ctime %s", later(ta, x->st_atim) ? "up" : "kept",
+             later(tm, x->st_mtim) ? "up" : "kept", later(tc, x->st_ctim) ? "up" : "kept");
+    look(x);
+    return out;
+}
+static const char *moved_p(const char *path)
+{
+    struct stat x;
+    if (stat(path, &x) != 0)
+        return en(errno);
+    return moved(&x);
+}
+static void look_p(const char *path)
+{
+    struct stat x;
+    if (stat(path, &x) == 0)
+        look(&x);
+}
+static long blocks_of(const char *path)
+{
+    struct stat x;
+    return stat(path, &x) == 0 ? (long)x.st_blocks : -1;
+}
+static unsigned mode_of(const char *path)
+{
+    struct stat x;
+    return stat(path, &x) == 0 ? (unsigned)(x.st_mode & 07777) : 0;
+}
+static const char *ids_of(const char *path)
+{
+    static char out[32];
+    struct stat x;
+    if (stat(path, &x) != 0)
+        return en(errno);
+    snprintf(out, sizeof out, "%u:%u", (unsigned)x.st_uid, (unsigned)x.st_gid);
+    return out;
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IOLBF, 0);
-    struct statfs sf;
-    if (statfs("/tmp", &sf) == 0 && (long)sf.f_type != TMPFS_MAGIC)
+    struct stat r0, t0;
+    if (stat("/", &r0) == 0 && stat("/tmp", &t0) == 0 && r0.st_dev == t0.st_dev)
         mount("tmpfs", "/tmp", "tmpfs", 0, 0);
 
     struct stat s, s2;
@@ -790,6 +864,262 @@ int main(void)
         close(fd);
         close(fd2);
         printf("t: unlink of it: %s\n", res(unlink("/tmp/frames")));
+    }
+
+    /* The attribute calls (PLAN.md, w2c). */
+    {
+        struct timespec tt[2];
+        int p[2];
+        unsigned old;
+
+        /* umask: 022 at the start, a create's mode masked by it, the
+         * old one answered and the new one cut to 0777. */
+        old = (unsigned)umask(077);
+        fd = open("/tmp/m", O_WRONLY | O_CREAT | O_EXCL, 0666);
+        printf("t: umask was %03o; a create of 0666 under 077: %s, mode %04o\n", old, res(fd), mode_of("/tmp/m"));
+        close(fd);
+        old = (unsigned)umask(0123456);
+        printf("t: umask(0123456) answers %03o, then umask(022) %03o\n", old, (unsigned)umask(022));
+        unlink("/tmp/m");
+
+        /* A new file's attributes and times. */
+        fd = open("/tmp/t", O_RDWR | O_CREAT | O_EXCL, 0644);
+        memset(&s, 0, sizeof s);
+        fstat(fd, &s);
+        printf("t: a new file: mode %04o, owner %u:%u, blocks %ld, its three times one %d\n", (unsigned)(s.st_mode & 07777),
+               (unsigned)s.st_uid, (unsigned)s.st_gid, (long)s.st_blocks,
+               !later(s.st_atim, s.st_mtim) && !later(s.st_mtim, s.st_atim) && !later(s.st_mtim, s.st_ctim) &&
+                   !later(s.st_ctim, s.st_mtim));
+        look(&s);
+        nap();
+        r = write(fd, "abcde", 5);
+        printf("t: write of 5: %ld; %s; blocks %ld\n", r, moved_p("/tmp/t"), blocks_of("/tmp/t"));
+        nap();
+        r = write(fd, "", 0);
+        printf("t: write of 0: %ld; %s\n", r, moved_p("/tmp/t"));
+        nap();
+        r = pread(fd, b, sizeof b, 0);
+        printf("t: a read after the write: %ld; %s\n", r, moved_p("/tmp/t"));
+        nap();
+        r = pread(fd, b, sizeof b, 0);
+        printf("t: a second read: %ld; %s\n", r, moved_p("/tmp/t"));
+
+        /* chmod and its kin: the bits read back, the type kept, the
+         * ctime moved, the mtime not. */
+        nap();
+        printf("t: chmod 0600: %s; mode %04o; %s\n", res(chmod("/tmp/t", 0600)), mode_of("/tmp/t"), moved_p("/tmp/t"));
+        nap();
+        printf("t: chmod 0600 again: %s; %s\n", res(chmod("/tmp/t", 0600)), moved_p("/tmp/t"));
+        printf("t: fchmod 07777: %s; mode %04o, a regular file %d\n", res(fchmod(fd, 07777)), mode_of("/tmp/t"),
+               stat("/tmp/t", &s2) == 0 && S_ISREG(s2.st_mode));
+        printf("t: chmod 0107644 (type bits in the argument): %s; mode %04o, a regular file %d\n",
+               res(chmod("/tmp/t", 0107644)), mode_of("/tmp/t"), stat("/tmp/t", &s2) == 0 && S_ISREG(s2.st_mode));
+        printf("t: fchmodat 0640: %s; mode %04o\n", res(syscall(SYS_fchmodat, AT_FDCWD, "/tmp/t", 0640)), mode_of("/tmp/t"));
+        printf("t: chmod of a missing name: %s; of the empty path: %s; fchmod of a closed descriptor: %s\n",
+               res(chmod("/tmp/none", 0600)), res(chmod("", 0600)), res(fchmod(99, 0600)));
+
+        /* chown and its kin: the ids read back, -1 keeping one, the
+         * set-id bits of a regular file cleared as the reference
+         * kernel clears them, the ctime moved. */
+        look_p("/tmp/t");
+        nap();
+        printf("t: chown 0:0: %s; %s; %s\n", res(chown("/tmp/t", 0, 0)), ids_of("/tmp/t"), moved_p("/tmp/t"));
+        nap();
+        printf("t: chown -1:-1: %s; %s; %s\n", res(chown("/tmp/t", -1, -1)), ids_of("/tmp/t"), moved_p("/tmp/t"));
+        chmod("/tmp/t", 06755);
+        printf("t: chown 5:6 of 06755: %s; %s, mode %04o\n", res(chown("/tmp/t", 5, 6)), ids_of("/tmp/t"), mode_of("/tmp/t"));
+        chmod("/tmp/t", 02745);
+        printf("t: chown -1:-1 of 02745: %s; mode %04o\n", res(chown("/tmp/t", -1, -1)), mode_of("/tmp/t"));
+        chmod("/tmp/t", 02755);
+        printf("t: chown -1:-1 of 02755: %s; mode %04o\n", res(chown("/tmp/t", -1, -1)), mode_of("/tmp/t"));
+        printf("t: fchown 7:-1: %s; %s\n", res(fchown(fd, 7, -1)), ids_of("/tmp/t"));
+        printf("t: lchown -1:8: %s; %s\n", res(lchown("/tmp/t", -1, 8)), ids_of("/tmp/t"));
+        printf("t: fchownat AT_EMPTY_PATH 1:1: %s; %s\n", res(fchownat(fd, "", 1, 1, AT_EMPTY_PATH)), ids_of("/tmp/t"));
+        printf("t: fchownat with an unknown flag: %s; chown of a missing name: %s; fchown of a closed descriptor: %s\n",
+               res(fchownat(AT_FDCWD, "/tmp/t", 0, 0, 0x1234)), res(chown("/tmp/none", 0, 0)), res(fchown(99, 0, 0)));
+        chown("/tmp/t", 0, 0);
+        chmod("/tmp/t", 0644);
+
+        /* utimensat: times given read back, UTIME_OMIT keeps one,
+         * UTIME_NOW and NULL are now, both omitted changes nothing. */
+        look_p("/tmp/t");
+        nap();
+        tt[0].tv_sec = 1000;
+        tt[0].tv_nsec = 5;
+        tt[1].tv_sec = 2000;
+        tt[1].tv_nsec = 7;
+        r = utimensat(AT_FDCWD, "/tmp/t", tt, 0);
+        stat("/tmp/t", &s);
+        printf("t: utimensat 1000.5 2000.7: %s; atime %ld.%ld, mtime %ld.%ld, ctime up %d\n", res(r), (long)s.st_atim.tv_sec,
+               s.st_atim.tv_nsec, (long)s.st_mtim.tv_sec, s.st_mtim.tv_nsec, later(tc, s.st_ctim));
+        look(&s);
+        nap();
+        tt[0].tv_nsec = UTIME_OMIT;
+        tt[1].tv_nsec = UTIME_OMIT;
+        printf("t: utimensat both UTIME_OMIT: %s; %s\n", res(utimensat(AT_FDCWD, "/tmp/t", tt, 0)), moved_p("/tmp/t"));
+        nap();
+        tt[1].tv_nsec = UTIME_NOW;
+        r = utimensat(AT_FDCWD, "/tmp/t", tt, 0);
+        stat("/tmp/t", &s);
+        printf("t: utimensat UTIME_OMIT, UTIME_NOW: %s; atime still 1000.5 %d; %s\n", res(r),
+               s.st_atim.tv_sec == 1000 && s.st_atim.tv_nsec == 5, moved(&s));
+        nap();
+        printf("t: utimensat NULL: %s; %s\n", res(utimensat(AT_FDCWD, "/tmp/t", NULL, 0)), moved_p("/tmp/t"));
+        nap();
+        printf("t: utimensat of the descriptor, no path: %s; %s\n", res(syscall(SYS_utimensat, fd, 0, 0, 0)),
+               moved_p("/tmp/t"));
+        tt[0].tv_sec = 0;
+        tt[0].tv_nsec = 1000000000;
+        tt[1].tv_sec = 0;
+        tt[1].tv_nsec = 0;
+        printf("t: utimensat refusals: a nanosecond of 10^9 %s; ", res(utimensat(AT_FDCWD, "/tmp/t", tt, 0)));
+        printf("no path and AT_FDCWD %s; ", res(syscall(SYS_utimensat, AT_FDCWD, 0, 0, 0)));
+        printf("no path and a flag %s; ", res(syscall(SYS_utimensat, fd, 0, 0, AT_SYMLINK_NOFOLLOW)));
+        printf("an unknown flag %s; ", res(utimensat(AT_FDCWD, "/tmp/t", NULL, 0x1234)));
+        printf("a missing name %s; ", res(utimensat(AT_FDCWD, "/tmp/none", NULL, 0)));
+        printf("AT_SYMLINK_NOFOLLOW %s\n", res(utimensat(AT_FDCWD, "/tmp/t", NULL, AT_SYMLINK_NOFOLLOW)));
+
+        /* truncate and ftruncate: sizes, the times (even to the size
+         * it was), the position kept, and bytes past a cut that is
+         * inside a page reading zeros after the file grows again. */
+        look_p("/tmp/t");
+        nap();
+        printf("t: ftruncate to the size it has (5): %s; %s\n", res(ftruncate(fd, 5)), moved_p("/tmp/t"));
+        nap();
+        printf("t: ftruncate to 10: %s; size %ld; %s\n", res(ftruncate(fd, 10)), size_of("/tmp/t"), moved_p("/tmp/t"));
+        nap();
+        printf("t: truncate to 3: %s; size %ld; it reads %s; %s\n", res(truncate("/tmp/t", 3)), size_of("/tmp/t"), text("/tmp/t"),
+               moved_p("/tmp/t"));
+        lseek(fd, 2, SEEK_SET);
+        printf("t: ftruncate to 0 and to 4: %s %s; it reads %s; the position %ld\n", res(ftruncate(fd, 0)), res(ftruncate(fd, 4)),
+               text("/tmp/t"), (long)lseek(fd, 0, SEEK_CUR));
+        memset(page, 'x', sizeof page);
+        ftruncate(fd, 0);
+        r = pwrite(fd, page, PG, 0) == PG && pwrite(fd, page, PG, 2 * PG) == PG;
+        printf("t: pages 0 and 2 written %ld: size %ld, blocks %ld\n", r, size_of("/tmp/t"), blocks_of("/tmp/t"));
+        printf("t: ftruncate to 100: %s; size %ld, blocks %ld\n", res(ftruncate(fd, 100)), size_of("/tmp/t"), blocks_of("/tmp/t"));
+        printf("t: ftruncate to 12288: %s; size %ld, blocks %ld; bytes 100 to 12287 zero %d\n", res(ftruncate(fd, 3 * PG)),
+               size_of("/tmp/t"), blocks_of("/tmp/t"), zeros(fd, 100, 3 * PG - 100));
+        ftruncate(fd, 0);
+        r = pwrite(fd, page, PG, 0);
+        ftruncate(fd, 1000);
+        r = pwrite(fd, "y", 1, 2 * PG + 5);
+        printf("t: a page of x cut to 1000, then a byte at 8197: %ld; size %ld; bytes 1000 to 8196 zero %d, the first 1000 x %d\n", r,
+               size_of("/tmp/t"), zeros(fd, 1000, 2 * PG + 5 - 1000),
+               pread(fd, page, 1000, 0) == 1000 && memchr(page, 0, 1000) == NULL && page[0] == 'x' && page[999] == 'x');
+        {
+            int h = open("/tmp/h", O_RDWR | O_CREAT | O_EXCL, 0644);
+            r = pwrite(h, "abcde", 5, 0);
+            long b1 = blocks_of("/tmp/h");
+            r = pwrite(h, "abc", 3, MB);
+            long b2 = blocks_of("/tmp/h");
+            ftruncate(h, 0);
+            printf("t: blocks: 5 bytes %ld; with 3 more past a hole at 1 MB %ld; truncated to 0 %ld\n", b1, b2, blocks_of("/tmp/h"));
+            close(h);
+            unlink("/tmp/h");
+        }
+        fd2 = open("/tmp/t", O_RDONLY);
+        printf("t: ftruncate refusals: read-only %s; -1 %s; a closed descriptor %s", res(ftruncate(fd2, 0)), res(ftruncate(fd, -1)),
+               res(ftruncate(99, 0)));
+        close(fd2);
+        fd2 = open("/tmp", O_RDONLY | O_DIRECTORY);
+        printf("; a directory %s", res(ftruncate(fd2, 0)));
+        pipe(p);
+        printf("; a pipe %s\n", res(ftruncate(p[1], 0)));
+        printf("t: truncate refusals: /tmp %s; -1 %s; a missing name %s\n", res(truncate("/tmp", 0)), res(truncate("/tmp/t", -1)),
+               res(truncate("/tmp/none", 0)));
+
+        /* pread64 and pwrite64: at their offset, the position kept,
+         * an O_APPEND file written at its end. */
+        ftruncate(fd, 0);
+        pwrite(fd, "0123456789", 10, 0);
+        lseek(fd, 7, SEEK_SET);
+        memset(b, 0, sizeof b);
+        r = pread(fd, b, 3, 2);
+        printf("t: pread of 3 at 2: %ld, %s; the position %ld\n", r, b, (long)lseek(fd, 0, SEEK_CUR));
+        r = pwrite(fd, "XY", 2, 20);
+        printf("t: pwrite of 2 at 20: %ld; size %ld; the position %ld; it reads %s\n", r, size_of("/tmp/t"),
+               (long)lseek(fd, 0, SEEK_CUR), text("/tmp/t"));
+        printf("t: pread at the end: %ld; past it: %ld; of 0 at 2^62: %ld\n", (long)pread(fd, b, 3, 22), (long)pread(fd, b, 3, 100),
+               (long)pread(fd, b, 0, 1l << 62));
+        printf("t: pread refusals: a negative offset %s; ", res(pread(fd, b, 3, -1)));
+        printf("pwrite at a negative offset %s; ", res(pwrite(fd, b, 3, -1)));
+        printf("a directory %s; ", res(pread(fd2, b, 3, 0)));
+        printf("pwrite to it %s; ", res(pwrite(fd2, b, 3, 0)));
+        printf("a pipe %s; ", res(pread(p[0], b, 1, 0)));
+        printf("pwrite to it %s; ", res(pwrite(p[1], "x", 1, 0)));
+        printf("a closed descriptor %s\n", res(pread(99, b, 1, 0)));
+        fd2 = (close(fd2), open("/tmp/t", O_WRONLY | O_APPEND));
+        r = pwrite(fd2, "zz", 2, 0);
+        printf("t: pwrite of 2 at 0 to an O_APPEND file: %ld; it reads %s; its position %ld; pread of it %s\n", r, text("/tmp/t"),
+               (long)lseek(fd2, 0, SEEK_CUR), res(pread(fd2, b, 1, 0)));
+        close(fd2);
+        fd2 = open("/dev/null", O_RDWR);
+        printf("t: /dev/null: pread %ld, pwrite %ld\n", (long)pread(fd2, b, 1, 0), (long)pwrite(fd2, "x", 1, 0));
+        close(fd2);
+        fd2 = open("/bin/t_tmpfs", O_RDONLY);
+        memset(b, 0, sizeof b);
+        r = pread(fd2, b, 3, 1);
+        printf("t: pread of 3 at 1 of a file of the root: %ld, %s\n", r, b);
+        close(fd2);
+
+        /* fsync and fdatasync: 0 for a file and a directory, EINVAL
+         * for a pipe or a device. */
+        fd2 = open("/tmp", O_RDONLY | O_DIRECTORY);
+        printf("t: fsync: a file %s, fdatasync %s, a directory %s, a pipe %s, a closed descriptor %s", res(fsync(fd)),
+               res(fdatasync(fd)), res(fsync(fd2)), res(fsync(p[1])), res(fsync(99)));
+        close(fd2);
+        fd2 = open("/dev/null", O_RDWR);
+        printf(", /dev/null %s\n", res(fsync(fd2)));
+        close(fd2);
+        close(p[0]);
+        close(p[1]);
+
+        /* A directory's times at a create and an unlink, a file's
+         * ctime at its unlink, and O_TRUNC's. */
+        look_p("/tmp");
+        nap();
+        fd2 = open("/tmp/c", O_WRONLY | O_CREAT | O_EXCL, 0644);
+        printf("t: /tmp at a create: %s\n", moved_p("/tmp"));
+        r = write(fd2, "abc", 3);
+        memset(&s, 0, sizeof s);
+        fstat(fd2, &s);
+        look(&s);
+        nap();
+        close(open("/tmp/c", O_WRONLY | O_TRUNC));
+        printf("t: O_TRUNC of a file of 3: %s\n", moved_p("/tmp/c"));
+        nap();
+        close(open("/tmp/c", O_WRONLY | O_TRUNC));
+        printf("t: O_TRUNC of a file of 0: %s\n", moved_p("/tmp/c"));
+        look_p("/tmp");
+        nap();
+        printf("t: unlink of the open file: %s; /tmp: %s", res(unlink("/tmp/c")), moved_p("/tmp"));
+        memset(&s2, 0, sizeof s2);
+        fstat(fd2, &s2);
+        printf("; the file's ctime up %d\n", later(s.st_ctim, s2.st_ctim));
+        close(fd2);
+        stat("/tmp", &s);
+        printf("t: /tmp: mode %04o, owner %u:%u\n", (unsigned)(s.st_mode & 07777), (unsigned)s.st_uid, (unsigned)s.st_gid);
+        close(fd);
+        printf("t: unlink of t: %s\n", res(unlink("/tmp/t")));
+        {
+            struct statfs f1, f2;
+            int r1 = statfs("/tmp", &f1), d = open("/tmp", O_RDONLY | O_DIRECTORY);
+            int r2 = fstatfs(d, &f2);
+            close(d);
+            printf("t: statfs of /tmp: %s, type %#lx, bsize %ld, namelen %ld, bfree <= blocks %d; "
+                   "fstatfs: %s, the same %d\n", res(r1), (long)f1.f_type, (long)f1.f_bsize, (long)f1.f_namelen,
+                   f1.f_bfree <= f1.f_blocks, res(r2),
+                   f2.f_type == f1.f_type && f2.f_bsize == f1.f_bsize && f2.f_blocks == f1.f_blocks);
+            int w = open("/tmp/sf", O_WRONLY | O_CREAT | O_TRUNC, 0600);
+            statfs("/tmp", &f1);
+            wr_all(w, page, PG);
+            fsync(w);
+            statfs("/tmp", &f2);
+            printf("t: a page written: bfree one fewer %d\n", f2.f_bfree + 1 == f1.f_bfree);
+            close(w);
+            unlink("/tmp/sf");
+        }
     }
 
     printf("t: names left in /tmp at the end: %d\n", names_in_tmp());

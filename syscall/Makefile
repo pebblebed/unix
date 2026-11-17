@@ -1,5 +1,8 @@
 # Lockstep build for the syscall directory: the dispatcher
-# (dispatch.lean -> dispatch.c) is proved, emitted and checked.
+# (dispatch.lean -> dispatch.c) is proved, emitted and checked; the
+# second half of its step theorem and the theorems of its runs are
+# dispatch_step.lean's (one module passed lean's memory cap), which
+# the generator imports.
 # dispatch_copy.lean is proof-only and the generator does not import
 # it, so it is checked here by name; it sits on the user-access
 # site's machine (arch/x86_64/hal/uaccess.lean, uaccess_table.lean)
@@ -28,10 +31,10 @@ all: dispatch.o ucopy.o
 COPY  := dispatch_copy.lean $(ROOT)/arch/x86_64/hal/uaccess.lean \
          $(ROOT)/arch/x86_64/hal/uaccess_table.lean $(ROOT)/files/rw.lean
 
-$(DGEN): dispatch.lean dispatch_gen.lean $(COPY) $(MODEL)
+$(DGEN): dispatch.lean dispatch_step.lean dispatch_gen.lean $(COPY) $(MODEL)
 	cd $(ROOT) && $(LAKE) build dispatch_gen syscall.dispatch_copy
 
-$(UGEN): ucopy.lean ucopy_gen.lean ucopy_sites.lean dispatch.lean \
+$(UGEN): ucopy.lean ucopy_gen.lean ucopy_sites.lean dispatch.lean dispatch_step.lean \
          $(ROOT)/arch/x86_64/hal/sigframe.lean \
          $(ROOT)/arch/x86_64/hal/uaccess_wrap.lean $(COPY) $(MODEL)
 	cd $(ROOT) && $(LAKE) build ucopy_gen syscall.ucopy_sites
@@ -39,7 +42,7 @@ $(UGEN): ucopy.lean ucopy_gen.lean ucopy_sites.lean dispatch.lean \
 # The copies' lengths, the C's text against the checked range
 # (test/copy_len/run.py, PLAN.md g6d): dispatch.lean's program by its
 # own semantics, at every site of dispatch_copy.lean's table.
-$(CLEN): dispatch.lean dispatch_copy.lean $(ROOT)/test/copy_len/Model.lean $(COPY) $(MODEL)
+$(CLEN): dispatch.lean dispatch_step.lean dispatch_copy.lean $(ROOT)/test/copy_len/Model.lean $(COPY) $(MODEL)
 	cd $(ROOT) && $(LAKE) build copy_len
 
 dispatch.c: $(DGEN)

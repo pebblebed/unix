@@ -2243,7 +2243,9 @@ establishes is taken as an axiom by everything that runs after it.
     write turn a byte range into pages, one run a page, each inside
     the caller's buffer and inside one frame; a write past
     TMPFS_FILE_MAX is EFBIG. The mount's root is made with the
-    mount's reference and inode 1, its limit half of frame_count.
+    mount's reference and inode 1, its limit half of frame_count;
+    statfs reads the limit and, with no lock, one instant's charge
+    (w2c).
     vfs.c: a regular file's write goes to the vnode's write with
     the position, or the end for O_APPEND, and moves the position
     by the count taken, at most n (a panic otherwise);
@@ -2262,6 +2264,30 @@ establishes is taken as an axiom by everything that runs after it.
     where the filesystem has one. start.c mounts a tmpfs on the
     initramfs's /tmp before the first user thread and panics where
     it cannot.
+    The attribute calls (PLAN.md, w2c). tmpfs.c: tmpfs_frame_zero
+    zeroes [z, FRAME_SIZE) of the frame and nothing else, z at most
+    FRAME_SIZE; a truncation (tmpfs_truncate, under the node's lock)
+    asks the emitted cut for page pg = the first wholly at or past
+    the new size and zeroes page pg - 1 from size % FRAME_SIZE, then
+    stores the size last, and frees what the cut detached after the
+    release; setattr sets the KATTR_* fields it is asked, the type
+    bits of the mode never, the ctime always, in one section of the
+    node's lock; every time a node holds, and its owner, group,
+    permission bits and page count, is written under its node's lock
+    only (a directory's at a create or an unlink, after the name
+    lock's section; an unlinked node's ctime through a reference a
+    lookup took before the removal); a time is clock_ns's
+    CLOCK_REALTIME or one utimensat gave. vfs.c: a regular file's
+    read and write go through pos_word, the calling thread's
+    pread64 or pwrite64 offset while exec_buf::pio_on, else the
+    file's position. calls.c: the attribute calls hand the
+    filesystem's setattr a vnode they hold a reference to and put it
+    on every path; ftruncate only of a regular file open for
+    writing; pread64 and pwrite64 set pio_on and pio_off around one
+    emitted copy (rw.c), holding the vnode's data lock alone, and
+    clear pio_on before the put, on every path; open_resolve masks a
+    create's mode by the context's umask word, read with one load.
+    proc/sys.c's clock_ns is exported (proc/proc.h).
   files/memdev.c's null_ioctl, MEM_GETFRAMES (files/mem.h; PLAN.md,
     m2): /dev/null's own request, ENOTTY for any other. It writes
     MEM_FRAMES_WORDS words to the scratch area the dispatcher sized
@@ -2700,7 +2726,9 @@ establishes is taken as an axiom by everything that runs after it.
     thread_may_block()). Trusted: thread_unit_new returns a unit in
     no one else's hands (a record and a turnstile from the slab,
     slab_thm.lean's objects_disjoint; a stack; two frames), zeroed
-    but for those four pointers, or THREAD_NONE; thread_unit_reset
+    but for those four pointers, its exec buffer's pread64 words
+    (pio_on, pio_off: threads/thread.h) zero, the frame's other
+    bytes as frame_alloc left them, or THREAD_NONE; thread_unit_reset
     zeroes a record keeping them and panics on a turnstile in use,
     and neither writes a word of the cache; so thread_alloc returns a
     zeroed record (every

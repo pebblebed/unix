@@ -130,6 +130,23 @@ uint64_t sys_getsockopt(uint64_t fd, uint64_t level, uint64_t opt);
 uint64_t sys_getsockopt_len(void);
 void sys_getsockopt_put(void);
 uint64_t sys_setsockopt(uint64_t fd, uint64_t level, uint64_t opt, uint64_t has_val);
+/* files/calls.c: the attribute calls (PLAN.md, w2c), each through
+ * the node's filesystem's setattr. The path ones read the path in the
+ * path buffer; sys_utimensat reads its two timespecs from the
+ * scratch area where has_times, and a path where has_path. */
+uint64_t sys_fchmodat(uint64_t dirfd, uint64_t mode);
+uint64_t sys_fchmod(uint64_t fd, uint64_t mode);
+uint64_t sys_fchownat(uint64_t dirfd, uint64_t uid, uint64_t gid, uint64_t flags);
+uint64_t sys_fchown(uint64_t fd, uint64_t uid, uint64_t gid);
+uint64_t sys_utimensat(uint64_t dirfd, bool has_path, bool has_times, uint64_t flags);
+uint64_t sys_truncate(uint64_t len);
+uint64_t sys_ftruncate(uint64_t fd, uint64_t len);
+uint64_t sys_fsync(uint64_t fd);
+uint64_t sys_umask(uint64_t mask);
+/* files/calls.c: pread64 and pwrite64, the range [p, p + n) checked
+ * whole as read's and write's, at off, the position untouched. */
+uint64_t sys_pread64(uint64_t fd, uint64_t p, uint64_t n, uint64_t off);
+uint64_t sys_pwrite64(uint64_t fd, uint64_t p, uint64_t n, uint64_t off);
 /* Descriptors alone. */
 uint64_t sys_close(uint64_t fd);
 uint64_t sys_lseek(uint64_t fd, uint64_t off, uint64_t whence);

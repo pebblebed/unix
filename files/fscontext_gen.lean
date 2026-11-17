@@ -1,6 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Print
 import files.fscontext_inv
+import files.fscontext_umask
 
 /-! The printer's entry point for files/fscontext.c, kept apart from
 the proof modules so that an edit to model/Print.lean rebuilds the
@@ -56,13 +57,18 @@ def setCwdFn : Fn :=
   { name := "fscontext_set_cwd", params := "struct fscontext *fc, struct vnode *nv",
     paramNames := ["fc", "nv"], body := setCwd acquire release }
 
+def umaskFn : Fn :=
+  { name := "fscontext_umask", params := "struct fscontext *fc, uint64_t m", paramNames := ["fc", "m"],
+    body := umaskS, retType := "uint64_t", retVal := some (.var "e") }
+
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/fscontext.lean by `lake build fscontext_gen`.
  * Do not edit. The Lean files hold the filesystem contexts'
  * operations, the proofs (files/fscontext_inv.lean: vnode_count,
  * freed_unnamed, named_live, get_live, never_null, context_count,
- * teardown_alone; files/fscontext_tso.lean: the same under x86-TSO)
+ * teardown_alone; files/fscontext_tso.lean: the same under x86-TSO;
+ * files/fscontext_umask.lean: the umask's exchange keeps the invariant)
  * and the printer that produced this text. The lock is the adaptive
  * lock through its specification (concurrency/adaptive_spec.lean); a
  * vnode's count moves by vfs.c's vnode_get and vnode_put; a context
@@ -81,4 +87,4 @@ end Files.Fsc
 def main : IO Unit :=
   IO.print (Model.emit Files.Fsc.ctx Files.Fsc.header
     [Files.Fsc.newFn, Files.Fsc.copyFn, Files.Fsc.getFn, Files.Fsc.putFn, Files.Fsc.cwdFn,
-     Files.Fsc.rootFn, Files.Fsc.setCwdFn])
+     Files.Fsc.rootFn, Files.Fsc.setCwdFn, Files.Fsc.umaskFn])

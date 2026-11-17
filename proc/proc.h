@@ -145,6 +145,13 @@ struct sigact {
  * as on Linux; on a hole SEGV_MAPERR. Takes mm_lock; thread context. */
 bool proc_mm_noaccess(struct proc *p, uint64_t addr);
 
+/* A clock's time in nanoseconds (proc/sys.c): CLOCK_REALTIME, the
+ * epoch's seconds plus the boot CPU's ticks; CLOCK_MONOTONIC and
+ * CLOCK_BOOTTIME, the ticks alone; each at tick resolution T and
+ * never backwards. The tmpfs's times are CLOCK_REALTIME's
+ * (files/tmpfs.c). Any context; no lock. */
+uint64_t clock_ns(uint64_t clk);
+
 /* The first process: a group with pid 1 whose one thread execs the
  * image `name` from the embedded table (proc/exec.c) with argv
  * {name}. Thread context or idle (the thread is made with

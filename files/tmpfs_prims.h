@@ -26,6 +26,12 @@
  * tmpfs_frame_free(f): a frame the caller alone has, of this list's
  *   making, back to the frame allocator. The model: its owner word
  *   freed.
+ * tmpfs_frame_zero(f, z): bytes [z, FRAME_SIZE) of the frame of
+ *   bytes f zeroed, z at most FRAME_SIZE; called under the node's
+ *   lock, of a frame in the node's index, by a truncation that ends
+ *   inside f's page. Writes those bytes and nothing else. The model:
+ *   the ghost of which of the frame's bytes may be other than zero,
+ *   cut to z.
  * tmpfs_slots(f): the TMPFS_SLOTS slots of an index frame, its
  *   bytes as pointers. */
 #pragma once
@@ -38,4 +44,5 @@ void tmpfs_ent_name(struct tmpfs_ent *e, const char *name, uint64_t len);
 void tmpfs_ent_out(const struct tmpfs_ent *e, struct kdirent *out);
 struct frame *tmpfs_frame_new(uint64_t tag);
 void tmpfs_frame_free(struct frame *f);
+void tmpfs_frame_zero(struct frame *f, uint64_t z);
 static inline struct frame **tmpfs_slots(struct frame *f) { return (struct frame **)frame_virt(f); }

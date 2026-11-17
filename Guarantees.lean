@@ -27,7 +27,7 @@ import arch.x86_64.hal.uaccess_fixup
 import arch.x86_64.hal.entry
 import arch.x86_64.hal.trap
 import arch.x86_64.hal.sigreturn
-import syscall.dispatch
+import syscall.dispatch_step
 import syscall.dispatch_copy
 import syscall.ucopy_sites
 import scheduler.wakebatch_irq

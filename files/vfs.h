@@ -75,6 +75,7 @@ _Static_assert(sizeof(struct kstatfs) == 120, "struct statfs is 120 bytes");
 #define PIPEFS_MAGIC        0x50495045
 #define ANON_INODE_FS_MAGIC 0x09041934
 #define FUSE_SUPER_MAGIC    0x65735546
+#define TMPFS_MAGIC         0x01021994
 _Static_assert(sizeof(struct kstat) == 144, "struct stat is 144 bytes on x86_64");
 
 /* The mode's type bits and the types the VFS knows. */
@@ -174,10 +175,11 @@ struct kdirent {
  *   it. NULL: the filesystem's reads need none.
  *
  * Filled by: the initramfs, the six above and nothing else; the
- * tmpfs (files/tmpfs.c), those and create, unlink, write, open, lock
- * and unlock; mkdir, rmdir, rename, link, symlink, setattr and fsync
- * by no filesystem yet (PLAN.md, w2c to w2f, u1f, u1g), and no core
- * path calls them. */
+ * tmpfs (files/tmpfs.c), those and create, unlink, write, open, lock,
+ * unlock, setattr and fsync; mkdir, rmdir, rename, link and symlink
+ * by no filesystem yet (PLAN.md, w2d to w2f, u1f, u1g), and no core
+ * path calls them. `fsync` NULL is 0 for a regular file or a
+ * directory: nothing backs the bytes but memory (files/calls.c). */
 struct kattr;
 struct vnode_ops {
     uint64_t (*lookup)(struct vnode *dir, const char *name, uint64_t len, struct vnode **out);
@@ -215,13 +217,30 @@ struct vnode_ops {
 };
 
 /* What setattr sets, as FUSE's SETATTR lays it out (fuse_setattr_in:
- * the mask's bits are its FATTR_*). No filesystem reads it yet. */
-#define KATTR_MODE  (1u << 0)
-#define KATTR_UID   (1u << 1)
-#define KATTR_GID   (1u << 2)
-#define KATTR_SIZE  (1u << 3)
-#define KATTR_ATIME (1u << 4)
-#define KATTR_MTIME (1u << 5)
+ * the mask's bits are its FATTR_*, the same numbers): the permission
+ * bits of `mode` (07777; the type is never changed), the owner, the
+ * group, the size (a truncation or an extension: bytes past the old
+ * size read as zeros), and the two times as given, or as the clock
+ * has them now (ATIME_NOW, MTIME_NOW: utimensat's UTIME_NOW and a
+ * NULL `times`); KILL_SUIDGID, with UID or GID or alone (chown of a
+ * non-directory, whatever ids it names: Linux's ATTR_KILL_SUID and
+ * ATTR_KILL_SGID), clears S_ISUID, and S_ISGID where the group may
+ * execute. Every setattr is a change of the node's attributes: its
+ * ctime is the clock's now (Linux sets ATTR_CTIME with each), and a
+ * size's change sets the mtime to it too, even to the size it was
+ * (as measured: doc/tmpfs-survey.md, 1.2; user/t_tmpfs.c). The core
+ * calls it from files/calls.c (chmod, chown, utimensat, truncate and
+ * their kin) with no lock held; the filesystem takes its own. NULL:
+ * EROFS. Filled by the tmpfs. */
+#define KATTR_MODE         (1u << 0)
+#define KATTR_UID          (1u << 1)
+#define KATTR_GID          (1u << 2)
+#define KATTR_SIZE         (1u << 3)
+#define KATTR_ATIME        (1u << 4)
+#define KATTR_MTIME        (1u << 5)
+#define KATTR_ATIME_NOW    (1u << 7)
+#define KATTR_MTIME_NOW    (1u << 8)
+#define KATTR_KILL_SUIDGID (1u << 11)
 struct kattr {
     uint64_t size;
     uint64_t atime[2];              /* seconds, nanoseconds */
@@ -407,6 +426,11 @@ struct file *file_new(const struct file_ops *ops, uint64_t flags, void *priv);
  * frame's first k, k <= PIPE_BUF; the bytes not copied. */
 struct frame;
 uint64_t file_is_pipe(struct file *f);
+/* Whether f's operations are the core's for a regular file (vfs.c's
+ * regfile_ops, which read and write at the position, or at the
+ * calling thread's pread64 or pwrite64 offset while it has one:
+ * files/calls.c); false for a filesystem's own (FUSE's reg_fops). */
+bool file_is_regfile(struct file *f);
 uint64_t file_write_stage(struct file *f, struct frame *fr, uint64_t k, uint64_t *err);
 uint64_t vfs_copy_in_stage(struct frame *fr, uint64_t p, uint64_t n);
 

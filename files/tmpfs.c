@@ -15,7 +15,13 @@
  * file's size is written under its node's lock, which the core holds
  * (vnode_ops.lock), and its index changed under it; and that a
  * node's record and frames are freed by `release`, which the vnode
- * count's zero calls (files/vnode.c), and nowhere else.
+ * count's zero calls (files/vnode.c), and nowhere else; the
+ * attributes (times, owner, group, permission bits, st_blocks) and
+ * the rules by which each call sets the times (doc/tmpfs-survey.md,
+ * section 3, and the reference kernel's tmpfs as user/t_tmpfs.c
+ * measures it); that a truncation to a size that is not 0 asks the
+ * emitted cut for the right pages (the arithmetic from the size to
+ * (hi, lo) and z, tmpfs_truncate).
  *
  * References. A node is made with one reference, its maker's. A name
  * is one more, taken and put by tmpfs_dir.c inside the name lock's
@@ -28,7 +34,9 @@
  * tmpfs_dir.c's four operations and nowhere else; a node's lock
  * (the same class: no two locks of a tmpfs are held together) by
  * `lock` and `unlock` for the core, and here around an open's
- * truncation, a release's and getattr's read of the size. Frames
+ * truncation, a release's, getattr's read of the size and the
+ * attributes, setattr, and the times a create or an unlink sets on
+ * its directory and its node. Frames
  * are taken under a node's lock; the name lock is never held
  * across kmalloc or kfree: a record is made before the section and
  * freed after it. */
@@ -39,6 +47,7 @@
 #include "memory_management/slab_alloc/slab.h"
 #include "memory_management/page_alloc/frame.h"
 #include "vm/space.h"
+#include "proc/proc.h"
 #include "lib/string.h"
 #include "lib/panic.h"
 
@@ -98,6 +107,70 @@ void tmpfs_frame_free(struct frame *f)
     frame_free(f);
 }
 
+void tmpfs_frame_zero(struct frame *f, uint64_t z)
+{
+    if (z > FRAME_SIZE)
+        panic("tmpfs: a page zeroed from %lu", z);    /* tmpfs_truncate's arithmetic */
+    memset((uint8_t *)frame_virt(f) + z, 0, FRAME_SIZE - z);
+}
+
+/* --- Times ---------------------------------------------------------- */
+
+/* The clock's now, CLOCK_REALTIME at tick resolution (proc/proc.h):
+ * every time a tmpfs node holds is one of these or one utimensat
+ * gave. A time is (seconds, nanoseconds), the two words of a
+ * timespec. */
+static void now(uint64_t t[2])
+{
+    uint64_t ns = clock_ns(CLOCK_REALTIME);
+    t[0] = ns / 1000000000ull;
+    t[1] = ns % 1000000000ull;
+}
+
+static void tset(uint64_t dst[2], const uint64_t src[2])
+{
+    dst[0] = src[0];
+    dst[1] = src[1];
+}
+
+/* a <= b, the seconds compared as Linux's time64_t, signed. */
+static bool tle(const uint64_t a[2], const uint64_t b[2])
+{
+    return (int64_t)a[0] < (int64_t)b[0] || (a[0] == b[0] && a[1] <= b[1]);
+}
+
+/* mtime and ctime to now: a change of the node's bytes or of a
+ * directory's names. The caller holds the node's lock. */
+static void touch_mc(struct tmpfs_node *n)
+{
+    uint64_t t[2];
+    now(t);
+    tset(n->mtime, t);
+    tset(n->ctime, t);
+}
+
+/* A directory's names changed (a create, an unlink): its mtime and
+ * ctime, under its node's lock, after the name lock's section. */
+static void dir_changed(struct tmpfs_node *d)
+{
+    adaptive_acquire(&d->lock);
+    touch_mc(d);
+    adaptive_release(&d->lock);
+}
+
+/* A read's atime, by relatime's rule (Linux's default for a mount,
+ * and the reference kernel's for a tmpfs mounted on /tmp): updated
+ * when it is not after the mtime or the ctime, or is a day old. The
+ * caller holds the node's lock. */
+static void accessed(struct tmpfs_node *n)
+{
+    uint64_t t[2];
+    now(t);
+    uint64_t day[2] = { n->atime[0] + 24 * 3600, n->atime[1] };
+    if (tle(n->atime, n->mtime) || tle(n->atime, n->ctime) || tle(day, t))
+        tset(n->atime, t);
+}
+
 /* --- Nodes and name records ----------------------------------------- */
 
 /* A node no one else names: one reference, the caller's, no name
@@ -116,6 +189,10 @@ static struct tmpfs_node *node_new(struct tmpfs *tf, uint32_t mode)
     n->tf = tf;
     n->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_TMPFS);
     n->dir.nextc = 2;                                /* after "." and "..": a cookie is never 0 */
+    now(n->atime);                                   /* made: the three times now, owner and group
+                                                        root's (every caller is uid 0) */
+    tset(n->mtime, n->atime);
+    tset(n->ctime, n->atime);
     (void)__atomic_exchange_n(&n->v.refs, 1, __ATOMIC_SEQ_CST);
     return n;
 }
@@ -210,6 +287,7 @@ static uint64_t tmpfs_create(struct vnode *dir, const char *name, uint64_t len, 
     memset(e, 0, sizeof *e);
     struct vnode *was = tmpfs_dir_insert(d->tf, &d->dir, e, &n->v, name, len);
     if (was == NULL) {                               /* made: the record is the list's, the node named */
+        dir_changed(d);
         *out = &n->v;
         return 0;
     }
@@ -223,15 +301,38 @@ static uint64_t tmpfs_create(struct vnode *dir, const char *name, uint64_t len, 
     return 0;
 }
 
+/* The name out of the directory. The node's ctime is set too, as
+ * Linux sets it (a name fewer): through a reference taken by a
+ * lookup before the removal, since the removal puts the name's and
+ * the node may go with it. Where another call replaced the name
+ * between the two (the removed record names another node), no
+ * node's ctime is set: the one removed is no one's to reach. */
 static uint64_t tmpfs_unlink(struct vnode *dir, const char *name, uint64_t len)
 {
     if (!S_ISDIR(dir->mode))
         return ERR(ENOTDIR);
     struct tmpfs_node *d = node_of(dir);
+    struct vnode *x = tmpfs_dir_lookup(d->tf, &d->dir, name, len);
     struct tmpfs_ent *e = tmpfs_dir_remove(d->tf, &d->dir, name, len);
-    if (e == NULL)
+    if (e == NULL) {
+        if (x != NULL)
+            vnode_put(x);
         return ERR(ENOENT);
+    }
+    bool same = e->node == x;                        /* the word compared, not followed */
     kfree(e);                                        /* out of the list, its reference put: the caller's */
+    dir_changed(d);
+    if (x != NULL) {
+        if (same) {
+            struct tmpfs_node *xn = node_of(x);
+            uint64_t t[2];
+            now(t);
+            adaptive_acquire(&xn->lock);
+            tset(xn->ctime, t);
+            adaptive_release(&xn->lock);
+        }
+        vnode_put(x);
+    }
     return 0;
 }
 
@@ -242,14 +343,17 @@ static void tmpfs_unlock(struct vnode *v) { adaptive_release(&node_of(v)->lock);
 static uint64_t size_of(struct vnode *v) { return __atomic_load_n(&v->size, __ATOMIC_ACQUIRE); }
 
 /* Bytes [off, off + n) of the file, cut into runs of one page: a
- * page with a frame is copied, a hole is zeros. The caller holds the
- * node's lock. */
+ * page with a frame is copied, a hole is zeros; the atime by
+ * relatime's rule. The caller holds the node's lock (the core's
+ * read and pread64, files/calls.c; exec's image_read). */
 static uint64_t tmpfs_read(struct vnode *v, uint64_t off, void *buf, uint64_t n)
 {
     if (!S_ISREG(v->mode))
         return ERR(EINVAL);
     struct tmpfs_node *nd = node_of(v);
     uint64_t size = size_of(v);
+    accessed(nd);                                    /* as Linux's file_accessed: at the end of the
+                                                        file too */
     if (off >= size)
         return 0;
     if (n > size - off)
@@ -277,7 +381,8 @@ static uint64_t tmpfs_read(struct vnode *v, uint64_t off, void *buf, uint64_t n)
  * pages between the old end and off are left as they are, holes. A
  * page that cannot be had ends the write with the bytes taken so
  * far, or with its error when none was (Linux's rule). The size
- * grows to the last byte taken. The caller holds the node's lock. */
+ * grows to the last byte taken; mtime and ctime are now's when a
+ * byte was. The caller holds the node's lock. */
 static uint64_t tmpfs_write(struct vnode *v, uint64_t off, const void *buf, uint64_t n, bool append,
                             uint64_t *newoff)
 {
@@ -302,9 +407,12 @@ static uint64_t tmpfs_write(struct vnode *v, uint64_t off, const void *buf, uint
         uint64_t k = FRAME_SIZE - in;
         if (k > n - done)
             k = n - done;
+        bool hole = tmpfs_page_find(nd, page / TMPFS_SLOTS, page % TMPFS_SLOTS) == NULL;
         err = tmpfs_page_make(nd->tf, nd, page / TMPFS_SLOTS, page % TMPFS_SLOTS);
         if (err != 0)
             break;
+        if (hole)
+            nd->pages++;                             /* st_blocks: a frame more */
         struct frame *f = tmpfs_page_find(nd, page / TMPFS_SLOTS, page % TMPFS_SLOTS);
         if (f == NULL)
             panic("tmpfs: a page made and not found");
@@ -315,11 +423,48 @@ static uint64_t tmpfs_write(struct vnode *v, uint64_t off, const void *buf, uint
         return err;
     if (off + done > size)
         (void)__atomic_exchange_n(&v->size, off + done, __ATOMIC_ACQ_REL);
+    touch_mc(nd);                                    /* bytes taken: mtime and ctime */
     *newoff = off + done;
     return done;
 }
 
-/* An open of a regular file: O_TRUNC empties it. The index is taken
+/* A truncation to ns, ns at most TMPFS_FILE_MAX, under the node's
+ * lock, which the caller holds: the frames wholly at or past ns out
+ * of the index, the tail of the page that holds ns zeroed from ns
+ * (so an extension reads zeros there), and the size stored last.
+ * Answers the detached tree, the caller's to free after the release
+ * (tmpfs_tree_free: no section grows with the file's size). To 0,
+ * the whole index (tmpfs_index_detach, as O_TRUNC's); to a size that
+ * is not 0, the emitted cut (files/tmpfs_pages.lean): page pg - 1
+ * zeroed from ns % FRAME_SIZE where that is not 0, pg the first page
+ * wholly at or past ns, then every page from pg out of the index:
+ * in the section, a page zeroed and at most 3 * TMPFS_SLOTS frames
+ * freed or slots moved. A larger size takes no frame: every frame's
+ * bytes at or past the size are zeros already. mtime and ctime are
+ * now's (Linux's, even to the size it was). */
+static struct frame *tmpfs_truncate(struct tmpfs_node *n, uint64_t ns)
+{
+    struct frame *rt = NULL;
+    uint64_t size = size_of(&n->v);
+    if (ns == 0) {
+        rt = tmpfs_index_detach(n);
+        n->pages = 0;
+    } else if (ns < size) {
+        uint64_t pg = (ns + FRAME_SIZE - 1) / FRAME_SIZE;
+        if (ns % FRAME_SIZE != 0)
+            tmpfs_page_zero(n, (pg - 1) / TMPFS_SLOTS, (pg - 1) % TMPFS_SLOTS, ns % FRAME_SIZE);
+        if (pg < (uint64_t)TMPFS_SLOTS * TMPFS_SLOTS)
+            rt = tmpfs_index_cut(n->tf, n, pg / TMPFS_SLOTS, pg % TMPFS_SLOTS);
+        if (n->pages > pg)
+            n->pages = pg;                           /* an upper bound: tmpfs.h */
+    }
+    (void)__atomic_exchange_n(&n->v.size, ns, __ATOMIC_ACQ_REL);
+    touch_mc(n);
+    return rt;
+}
+
+/* An open of a regular file: O_TRUNC empties it, and sets its mtime
+ * and ctime though it was empty (as measured). The index is taken
  * out and the size zeroed under the node's lock, one step against
  * every read and write; its frames are freed after the release, by
  * no one else's leave (they are this thread's alone). */
@@ -329,37 +474,97 @@ static uint64_t tmpfs_open(struct vnode *v, uint64_t flags)
         return 0;
     struct tmpfs_node *n = node_of(v);
     adaptive_acquire(&n->lock);
-    struct frame *rt = tmpfs_index_detach(n);
-    (void)__atomic_exchange_n(&v->size, 0, __ATOMIC_ACQ_REL);
+    struct frame *rt = tmpfs_truncate(n, 0);
     adaptive_release(&n->lock);
     tmpfs_tree_free(n->tf, rt);
     return 0;
 }
 
-/* A regular file's size is read under its node's lock, so between
- * two whole writes and never inside one (a write call's chunks each
- * move it: files/vfs.c, regfile_write); the link count at one read.
- * The blocks are the core's count from the size (a hole is counted:
- * Linux counts the pages a file has, and no judge compares them). No
- * caller holds the node's lock: fstat and stat take no position
- * lock (files/calls.c). */
+/* The attributes `valid` names (files/vfs.h, KATTR_*), in one
+ * section of the node's lock, and the ctime now's: Linux's
+ * notify_change for chmod, chown, utimensat and truncate. The size
+ * of a regular file only (the core refuses the rest first); EFBIG
+ * past TMPFS_FILE_MAX, nothing changed. The frames a truncation
+ * detached are freed after the release. */
+static uint64_t tmpfs_setattr(struct vnode *v, uint64_t valid, const struct kattr *a)
+{
+    struct tmpfs_node *n = node_of(v);
+    if ((valid & KATTR_SIZE) && (!S_ISREG(v->mode) || a->size > TMPFS_FILE_MAX))
+        return S_ISREG(v->mode) ? ERR(EFBIG) : ERR(EINVAL);
+    struct frame *rt = NULL;
+    uint64_t t[2];
+    adaptive_acquire(&n->lock);
+    now(t);
+    if (valid & KATTR_SIZE)
+        rt = tmpfs_truncate(n, a->size);
+    uint32_t mode = __atomic_load_n(&v->mode, __ATOMIC_RELAXED);
+    if (valid & KATTR_MODE)
+        mode = (mode & S_IFMT) | (a->mode & 07777);
+    if (valid & KATTR_UID)
+        n->uid = a->uid;
+    if (valid & KATTR_GID)
+        n->gid = a->gid;
+    if ((valid & KATTR_KILL_SUIDGID) && !S_ISDIR(mode)) {
+        mode &= ~(uint32_t)04000;                    /* S_ISUID */
+        if (mode & 00010)                            /* S_IXGRP: a group that may execute */
+            mode &= ~(uint32_t)02000;                /* S_ISGID */
+    }
+    __atomic_store_n(&v->mode, mode, __ATOMIC_RELEASE);   /* the type bits as they were */
+    if (valid & KATTR_ATIME_NOW)
+        tset(n->atime, t);
+    else if (valid & KATTR_ATIME)
+        tset(n->atime, a->atime);
+    if (valid & KATTR_MTIME_NOW)
+        tset(n->mtime, t);
+    else if (valid & KATTR_MTIME)
+        tset(n->mtime, a->mtime);
+    tset(n->ctime, t);
+    adaptive_release(&n->lock);
+    tmpfs_tree_free(n->tf, rt);
+    return 0;
+}
+
+/* Nothing backs a tmpfs's bytes but its frames. */
+static uint64_t tmpfs_fsync(struct vnode *v)
+{
+    (void)v;
+    return 0;
+}
+
+/* A node's attributes are read under its node's lock, so a regular
+ * file's size between two whole writes and never inside one (a
+ * write call's chunks each move it: files/vfs.c, regfile_write), and
+ * the times, owner, group and mode as one setattr left them; the
+ * link count at one read. The blocks are Linux's: the frames the
+ * file holds, eight 512-byte blocks each (`pages`, tmpfs.h), 0 for a
+ * directory. No caller holds the node's lock: fstat and stat take no
+ * position lock (files/calls.c). */
 static uint64_t tmpfs_getattr(struct vnode *v, struct kstat *st)
 {
-    if (S_ISREG(v->mode)) {
-        struct tmpfs_node *n = node_of(v);
-        adaptive_acquire(&n->lock);
+    struct tmpfs_node *n = node_of(v);
+    adaptive_acquire(&n->lock);
+    if (S_ISREG(v->mode))
         st->size = size_of(v);
-        adaptive_release(&n->lock);
-    }
+    st->mode = __atomic_load_n(&v->mode, __ATOMIC_RELAXED);
+    st->uid = n->uid;
+    st->gid = n->gid;
+    st->blocks = n->pages * (FRAME_SIZE / 512);
+    st->atime[0] = n->atime[0];
+    st->atime[1] = n->atime[1];
+    st->mtime[0] = n->mtime[0];
+    st->mtime[1] = n->mtime[1];
+    st->ctime[0] = n->ctime[0];
+    st->ctime[1] = n->ctime[1];
+    adaptive_release(&n->lock);
     st->nlink = __atomic_load_n(&v->nlink, __ATOMIC_ACQUIRE);
-    st->blocks = (st->size + 511) / 512;
     return 0;
 }
 
 static const struct vnode_ops tmpfs_vops = {
     .lookup = tmpfs_lookup, .getattr = tmpfs_getattr, .read = tmpfs_read, .readdir = tmpfs_readdir,
     .release = tmpfs_release, .create = tmpfs_create, .unlink = tmpfs_unlink, .write = tmpfs_write,
-    .open = tmpfs_open, .lock = tmpfs_lock, .unlock = tmpfs_unlock,
+    .open = tmpfs_open, .lock = tmpfs_lock, .unlock = tmpfs_unlock, .setattr = tmpfs_setattr,
+    .fsync = tmpfs_fsync,
 };
 
 /* --- The filesystem type -------------------------------------------- */
@@ -389,7 +594,30 @@ static uint64_t tmpfs_mount(struct mount *m, const void *source, uint64_t source
     return 0;
 }
 
-static const struct fs_ops tmpfs_fsops = { .mount = tmpfs_mount };
+/* statfs(2) of a vnode of the mount: the reference kernel's
+ * shmem_statfs as measured (doc/tmpfs-survey.md, 1.2): TMPFS_MAGIC, a
+ * page as the block, the limit as the blocks and what is not charged
+ * as the free ones, NAME_MAX. The files are the limit too and all
+ * free: nodes are not counted until nr_inodes (PLAN.md, w2g), where
+ * Linux's are half of memory's pages and the free ones what is not
+ * made (syscall/ABI.md, statfs). `used` is read with no lock, one
+ * instant's charge. */
+static uint64_t tmpfs_statfs(struct vnode *v, struct kstatfs *st)
+{
+    struct tmpfs *tf = node_of(v)->tf;
+    uint64_t used = __atomic_load_n(&tf->used, __ATOMIC_ACQUIRE);
+    st->type = TMPFS_MAGIC;
+    st->bsize = FRAME_SIZE;
+    st->blocks = tf->limit;
+    st->bfree = st->bavail = tf->limit - used;
+    st->files = st->ffree = tf->limit;
+    st->namelen = NAME_MAX;
+    st->fsid[0] = (uint32_t)v->mnt->dev;
+    st->fsid[1] = (uint32_t)(v->mnt->dev >> 32);
+    return 0;
+}
+
+static const struct fs_ops tmpfs_fsops = { .mount = tmpfs_mount, .statfs = tmpfs_statfs };
 static struct fs_type tmpfs_type = { .name = "tmpfs", .ops = &tmpfs_fsops };
 
 void tmpfs_register(void)

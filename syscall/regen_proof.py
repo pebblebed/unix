@@ -4,8 +4,10 @@
 # prog_eq from the printed program, `quiet` (the clauses' ranges as a
 # Bool, read from InvCpu's own text; InvCpu_quiet proves it is those
 # ranges), each window's text, the pc-window theorems for the
-# program's length, and inv_step. The sites, the invariant's clauses
-# and calls_eq are written by hand; append new cases at the end of
+# program's length, and inv_step (the first half of the windows in
+# dispatch.lean, the rest and inv_step in syscall/dispatch_step.lean,
+# whose calls_eq names the call texts). The sites, the invariant's
+# clauses and calls_eq are written by hand; append new cases at the end of
 # `cases` so the pcs the clauses name do not move. From the
 # repository root:
 #   1. print the program: copy dispatch.lean up to `def prog`, append
@@ -61,7 +63,7 @@ b = s.index('/-- At a quiet pc')
 s = s[:a] + quiet + '\nset_option maxRecDepth 100000 in\n' + s[b:]
 
 a = s.index('set_option maxRecDepth 100000 in\ndef text0 ')
-b = s.index('/-! ## The theorems -/')
+b = s.index('/-! The windows from here on')
 windows = []; conds = []; cases = []
 lo = 0; w = 0
 while lo < N:
@@ -111,6 +113,16 @@ inv_step = f'''theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : 
   · rw [step_other s k c v hck]; exact h c
 
 '''
-s = s[:a] + ''.join(windows) + inv_step + s[b:]
+# The first half of the windows stays in dispatch.lean, the rest and
+# inv_step go to dispatch_step.lean, before its theorems (one module
+# of them all passed lean's memory cap).
+q = p.replace('dispatch.lean', 'dispatch_step.lean')
+t = open(q).read()
+ta = t.index('set_option maxRecDepth 100000 in\ndef text')
+tb = t.index('/-! ## The theorems -/')
+K = (w + 1) // 2
+s = s[:a] + ''.join(windows[:K]) + s[b:]
+t = t[:ta] + ''.join(windows[K:]) + inv_step + t[tb:]
 open(p, 'w').write(s)
-print("windows:", w, "sites:", len(sites))
+open(q, 'w').write(t)
+print("windows:", w, "cut at:", K, "sites:", len(sites))

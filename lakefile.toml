@@ -831,6 +831,7 @@ name = "syscall"
 srcDir = "."
 roots = [
   "syscall.dispatch",
+  "syscall.dispatch_step",
   "syscall.dispatch_copy",
   "syscall.dispatch_gen",
   "syscall.ucopy",
@@ -945,6 +946,7 @@ roots = [
   "files.fscontext_inv",
   "files.fscontext_step",
   "files.fscontext_tso",
+  "files.fscontext_umask",
   "files.fscontext_w1",
   "files.fscontext_w2",
   "files.ifs",
@@ -972,6 +974,8 @@ roots = [
   "files.tmpfs_pages",
   "files.tmpfs_pages_inv",
   "files.tmpfs_pages_step",
+  "files.tmpfs_pages_step2",
+  "files.tmpfs_pages_step3",
   "files.tmpfs_pages_thm",
   "files.tmpfs_pages_gen",
   "files.naming",

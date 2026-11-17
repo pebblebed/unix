@@ -190,7 +190,14 @@ struct exec_buf {
     _Alignas(16) uint8_t scratch[EXEC_BUF_SCRATCH];
     _Alignas(16) uint8_t chunk[EXEC_BUF_CHUNK];   /* the chunk between user memory and a file */
     uint64_t used;
-    char pack[4096 - EXEC_BUF_STR_MAX - 2 * EXEC_BUF_SLOTS - EXEC_BUF_SCRATCH - EXEC_BUF_CHUNK - 8];
+    /* pread64's and pwrite64's offset (files/calls.c): while pio_on,
+     * the core's regular-file read and write (files/vfs.c) move bytes
+     * at pio_off and advance it, and the open file's position is
+     * neither read nor written. Set and cleared by the thread itself
+     * around one call. */
+    uint64_t pio_on;
+    uint64_t pio_off;
+    char pack[4096 - EXEC_BUF_STR_MAX - 2 * EXEC_BUF_SLOTS - EXEC_BUF_SCRATCH - EXEC_BUF_CHUNK - 24];
 };
 _Static_assert(sizeof(struct exec_buf) == 4096, "an exec buffer is one frame");
 

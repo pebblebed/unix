@@ -84,6 +84,10 @@ CALLEES = {
                   "(files/rw.lean, copy_in_within)"),
     "sys_read": (1, "$2", "files/calls.c, trusted: the file layer's chunks of [p, p + n) "
                  "(files/rw.lean, copy_out_within)"),
+    "sys_pwrite64": (1, "$2", "files/calls.c, trusted: as sys_write, at offset a3, the "
+                     "position untouched (files/rw.lean, copy_in_within)"),
+    "sys_pread64": (1, "$2", "files/calls.c, trusted: as sys_read, at offset a3, the "
+                    "position untouched (files/rw.lean, copy_out_within)"),
     "sys_getdents64": (1, "$2", "files/calls.c, trusted: the chunks of [p, p + n)"),
     "sys_poll": (0, "POLLFD_LEN * $1", "files/calls.c, trusted: the scan's pollfds, nfds of "
                  "them (files/pollscan.lean, copy_in_within)"),

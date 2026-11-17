@@ -1391,6 +1391,45 @@ holds, which is the caller's count of bytes: the frames of a
 truncation are freed with no lock held, a page at a time
 (INTR_OFF_MAX is as it was). The name lock and a node's lock are
 never held together.
+The attributes (PLAN.md, w2c; files/tmpfs.c, trusted). A node has
+three times (CLOCK_REALTIME at tick resolution T, proc/proc.h's
+clock_ns), an owner, a group and a count of the frames of bytes it
+holds (st_blocks, eight a frame, as Linux's; after a truncation to a
+size that is not 0 an upper bound, exact but where the pages cut
+held holes). Each, and the permission bits of the mode, is written
+and read under the node's lock; the type bits are written once,
+before the node is reachable. The times move as the reference
+kernel's tmpfs moves them (user/t_tmpfs.c's lines): a create sets
+the new node's three and its directory's mtime and ctime; an unlink
+the directory's mtime and ctime and the node's ctime; a write that
+takes a byte, an O_TRUNC open (of an empty file too), a truncation
+(to the size it was too) the mtime and the ctime; chmod and chown
+the ctime; utimensat what it is given, UTIME_NOW the clock's, and
+the ctime; a read, an exec's among them, the atime by relatime's
+rule (when it is not after the mtime or the ctime, or is a day
+old: Linux's default for a mount). setattr (vnode_ops.setattr,
+files/vfs.h's KATTR_* mask, FUSE's SETATTR's bits) is one section
+of the node's lock, its frames freed after. chown of a
+non-directory clears S_ISUID, and S_ISGID where the group may
+execute, as measured.
+A truncation to n (setattr's size; an O_TRUNC open is the one to
+0) is one section of the node's lock: to 0 the index taken out
+whole (tmpfs_index_detach); to less than the size, page pg - 1
+zeroed from n % FRAME_SIZE where that is not 0 (tmpfs_page_zero),
+pg the first page wholly at or past n, then every page from pg out
+of the index (tmpfs_index_cut: the frames of the leaf that holds pg
+freed in the section, the leaves wholly past it moved into a tree
+of their own), then the size stored; the detached tree is freed
+after the release, a frame at a time (tmpfs_tree_free). So the
+section is a page zeroed and at most 3 * TMPFS_SLOTS frames freed or
+slots moved, whatever the file's size, and nothing is masked; a
+larger n takes no frame (every frame's bytes at or past the size
+are zeros). The two functions are emitted from files/
+tmpfs_pages.lean with the index's other four; what is proved of
+them is that program's (below). pread64 and pwrite64 take the
+node's lock alone, not the position lock, across one call, and
+move bytes at their own offset (files/calls.c, pio; files/vfs.c,
+pos_word), so the position is neither read nor written.
 What a racing lookup is promised, in the form of "The mount table
 after boot" above. Each of the four operations answers for the
 directory as it is at one instant, its release: a lookup's answer is
@@ -1428,10 +1467,13 @@ two windows between a record's word and the count's store);
 record_once, a record in a CPU's hand is in no other's, not listed
 and not free; freed_unnamed, at count zero nothing is kept
 elsewhere, no record names the vnode and no CPU holds it.
-Guarantees, of files/tmpfs_pages.lean's program (find, make, detach
-and the freeing of a detached index, under each node's lock by its
-specification; a test over any node, any page and any order),
-likewise, and of x86-TSO runs: node_mutex; frame_once and its
+Guarantees, of files/tmpfs_pages.lean's program (find, make, detach,
+the freeing of a detached index, and w2c's zeroing of a page's tail
+and cut of the pages at and past one, under each node's lock by its
+specification; a test over any node, any page and any order, with
+the bytes a write copies and the size it stores as files/tmpfs.c
+has them, and a truncation to any size), likewise, and of x86-TSO
+runs: node_mutex; frame_once and its
 cases, a frame is in at most one place, one slot of one index or
 one node's root word or one CPU's hand; index_kinds, a root's slots
 hold index frames and an index frame's hold frames of bytes;
@@ -1440,7 +1482,19 @@ bytes in slots and in hands, and charge_le, never past the limit;
 find_in_index, the frame a find answers is the one in the page's
 slot at that instant; detach_empty, after a detach the node has no
 index; free_clean, the freeing of a detached index leaves no frame
-of it in a slot. With freed_unnamed this is tmpfs_freed of the
+of it in a slot; zero_past, at every instant every byte of a file
+at or past its size reads zero (a ghost bound per frame of the bytes
+that may be set: 0 for a frame tmpfs_frame_new hands out, raised by
+a write after the size, cut by tmpfs_frame_zero, forgotten at the
+free), so an extension, by a write past the end or a truncation up,
+reads zeros; cut_clean, after a truncation's zeroing and cut, still
+under the lock, no page wholly past the new size has a frame and
+the new size bounds every byte that may be set, and the size's
+store keeps zero_past; freed_back, once the cut's tree is freed the
+CPU holds no frame, so by frame_once every frame wholly past the
+size is back with the allocator unless an index or a hand has it
+again. The simulator (files/tmpfs_pages_sim.py) has the bytes
+themselves and eight mutants, the zeroing left out among them. With freed_unnamed this is tmpfs_freed of the
 survey for one level: a node's frames and record go back exactly
 when no directory names it and nothing references it, and until
 then every frame of it is owned and in its index. The two halves

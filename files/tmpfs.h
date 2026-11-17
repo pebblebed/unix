@@ -60,12 +60,29 @@ struct tmpfs_ent {
     char name[NAME_MAX + 1];
 };
 
+/* A node's attributes beyond the vnode's: its three times (seconds,
+ * nanoseconds; CLOCK_REALTIME, proc/proc.h's clock_ns, at tick
+ * resolution), its owner and group, and `pages`, the frames of bytes
+ * its index holds as far as tmpfs.c counts them (st_blocks: one more
+ * at each page a write gives a frame, none after a truncation to
+ * nothing, and cut to the pages below the end by a truncation to
+ * less: an upper bound, exact but where the pages cut held holes).
+ * Each is read and written under the node's `lock`, as are the
+ * permission bits of v.mode (whose type bits are never written
+ * after the node is made, and are read with no lock). */
 struct tmpfs_node {
     struct vnode v;                 /* first: a tmpfs vnode is its node */
     struct tmpfs *tf;
-    struct adaptive lock;           /* class tmpfs: a regular file's index and size */
+    struct adaptive lock;           /* class tmpfs: a regular file's index and size; every node's
+                                       attributes below */
     struct frame *root;             /* a regular file's index; NULL: every page a hole */
     struct tmpfs_dir dir;           /* a directory's names */
+    uint64_t atime[2];
+    uint64_t mtime[2];
+    uint64_t ctime[2];
+    uint32_t uid;
+    uint32_t gid;
+    uint64_t pages;
 };
 
 /* files/tmpfs_dir.c, generated from files/tmpfs_dir.lean. Each is
@@ -104,8 +121,20 @@ uint64_t tmpfs_dir_next(struct tmpfs *tf, struct tmpfs_dir *d, uint64_t pos, str
  * tmpfs_index_detach: n's index out of n, the caller's: every page of
  *   n is a hole after it.
  * tmpfs_tree_free: every frame of a detached index freed, and tf's
- *   charge for each frame of bytes given back. No lock. */
+ *   charge for each frame of bytes given back. No lock.
+ * The caller of tmpfs_page_zero and tmpfs_index_cut holds n->lock
+ * too (a truncation to a size that is not 0: files/tmpfs.c,
+ * tmpfs_setattr). */
 struct frame *tmpfs_page_find(struct tmpfs_node *n, uint64_t hi, uint64_t lo);
 uint64_t tmpfs_page_make(struct tmpfs *tf, struct tmpfs_node *n, uint64_t hi, uint64_t lo);
 struct frame *tmpfs_index_detach(struct tmpfs_node *n);
 void tmpfs_tree_free(struct tmpfs *tf, struct frame *rt);
+/* tmpfs_page_zero: the bytes of page (hi, lo) of n from byte z to
+ *   the page's end zeroed, where the page has a frame. */
+void tmpfs_page_zero(struct tmpfs_node *n, uint64_t hi, uint64_t lo, uint64_t z);
+/* tmpfs_index_cut: every page of n at or past (hi, lo) out of its
+ *   index, (hi, lo) not (0, 0): the frames of the leaf that holds
+ *   (hi, lo) freed in the section and the leaves wholly past it
+ *   moved into a tree of their own, returned for tmpfs_tree_free
+ *   after the release (NULL when there is none). */
+struct frame *tmpfs_index_cut(struct tmpfs *tf, struct tmpfs_node *n, uint64_t hi, uint64_t lo);

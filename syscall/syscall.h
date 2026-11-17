@@ -105,6 +105,21 @@
 #define SYS_socketpair      53
 #define SYS_setsockopt      54
 #define SYS_getsockopt      55
+#define SYS_pread64         17
+#define SYS_pwrite64        18
+#define SYS_fsync           74
+#define SYS_fdatasync       75
+#define SYS_truncate        76
+#define SYS_ftruncate       77
+#define SYS_chmod           90
+#define SYS_fchmod          91
+#define SYS_chown           92
+#define SYS_fchown          93
+#define SYS_lchown          94
+#define SYS_umask           95
+#define SYS_fchownat        260
+#define SYS_fchmodat        268
+#define SYS_utimensat       280
 
 /* mount(2)'s flags (files/mountcall.c): MS_MGC_VAL, the old magic in
  * the top 16 bits, is taken off; these are the ones that ask for
@@ -229,6 +244,7 @@
 #define UTS_FIELD     65
 #define UTS_LEN       (6 * UTS_FIELD)
 #define TIMESPEC_LEN  16
+#define UTIMENS_LEN   32                  /* utimensat's two timespecs, atime then mtime */
 #define SIGSET_LEN    8
 #define SIGACTION_LEN 32
 #define RLIMIT_LEN    16

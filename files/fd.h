@@ -160,3 +160,6 @@ void fscontext_put(struct fscontext *c);
 struct vnode *fscontext_cwd(struct fscontext *c);
 struct vnode *fscontext_root(struct fscontext *c);
 void fscontext_set_cwd(struct fscontext *c, struct vnode *v);
+/* The umask set to m, the old one returned: one exchange (umask(2);
+ * files/calls.c). A create reads the word with one load. */
+uint64_t fscontext_umask(struct fscontext *c, uint64_t m);

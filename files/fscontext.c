@@ -3,7 +3,8 @@
  * Do not edit. The Lean files hold the filesystem contexts'
  * operations, the proofs (files/fscontext_inv.lean: vnode_count,
  * freed_unnamed, named_live, get_live, never_null, context_count,
- * teardown_alone; files/fscontext_tso.lean: the same under x86-TSO)
+ * teardown_alone; files/fscontext_tso.lean: the same under x86-TSO;
+ * files/fscontext_umask.lean: the umask's exchange keeps the invariant)
  * and the printer that produced this text. The lock is the adaptive
  * lock through its specification (concurrency/adaptive_spec.lean); a
  * vnode's count moves by vfs.c's vnode_get and vnode_put; a context
@@ -23,6 +24,7 @@ void fscontext_put(struct fscontext *fc);
 struct vnode * fscontext_cwd(struct fscontext *fc);
 struct vnode * fscontext_root(struct fscontext *fc);
 void fscontext_set_cwd(struct fscontext *fc, struct vnode *nv);
+uint64_t fscontext_umask(struct fscontext *fc, uint64_t m);
 
 struct fscontext * fscontext_new(struct vnode *root)
 {
@@ -120,4 +122,11 @@ void fscontext_set_cwd(struct fscontext *fc, struct vnode *nv)
     __atomic_store_n(&fc->cwd, nv, __ATOMIC_RELEASE);
     adaptive_release(&fc->lock);
     vnode_put(f);
+}
+
+uint64_t fscontext_umask(struct fscontext *fc, uint64_t m)
+{
+    uint64_t e;
+    e = __atomic_exchange_n(&fc->umask, m, __ATOMIC_ACQ_REL);
+    return e;
 }
