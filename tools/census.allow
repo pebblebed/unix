@@ -96,7 +96,7 @@ text ucopy_gen copy_in_str: `c = (uint8_t)dst[i]`
 text ucopy_gen exec_path: `c = (uint8_t)ucopy_path()[i]`
   As copy_in_str's, of the path buffer.
 
-# ---- vm: space_vm.c, kva.c
+# ---- vm: space_vm.c, kva.c, space_switch.c
 
 read kva_gen kva_unmap_run: va `e = mmu_kpte(va + (i << PAGE_SHIFT))`
   vm/kva.lean:33: the model's va counts pages; the body's e = va + i
@@ -116,6 +116,28 @@ text space_gen space_protect: `l = &S->lock`
   As space_destroy's.
 text space_gen space_unmap_run: `l = &S->lock`
   As space_destroy's.
+
+read space_switch_gen space_switch: me `me = this_ccb()`
+  vm/space_switch_gen.lean (meCall, body_switch): the model's me is
+  the CPU the test runs the statement on (`me := cpu` at the round's
+  head), an index; the C's is that CPU's control block, read before
+  the mask. Every caller has preemption off or interrupts masked
+  (hal/mmu.h), so the block read is the running CPU's until the
+  return; arch/x86_64/INVARIANTS.md, "vm/space_switch.c", (a).
+read space_switch_gen space_leave: me `me = this_ccb()`
+  As space_switch's: the handler runs in the cross-call's stub or
+  in xcall_run_self, preemption off in both.
+unknown space_switch_gen space_switch: `bit = UINT64_C(1) << ccb_index(me)`
+  A macro's shift, no prototype. The call's body is nothing: bit is
+  read only inside the texts of the masks' locked OR and AND, whose
+  bodies are an exchange of the cell cpus[S * MAX_CPUS + me], and of
+  the prim join_kernel; this CPU's bit of a mask is the model's
+  column me (space_switch_gen.lean, bitCall).
+unknown space_switch_gen space_put: `n = __atomic_fetch_sub(&S->refs, 1, __ATOMIC_ACQ_REL)`
+  A compiler builtin, no prototype. The body is a `choose` of n: no
+  proof reads the count; what the eviction needs of its caller is
+  the callers' proviso (vm/space_switch.lean, "The count";
+  arch/x86_64/INVARIANTS.md, "vm/space_switch.c", (d) and (e)).
 
 # ---- files: resolve.c, vnode.c, and vnode.c's walk as walk.lean has it
 
