@@ -22,19 +22,22 @@
 #include "files/tmpfs.h"
 #include "files/tmpfs_prims.h"
 
-struct vnode * tmpfs_dir_lookup(struct tmpfs *tf, struct tmpfs_dir *d, const char *name, uint64_t len);
-struct vnode * tmpfs_dir_insert(struct tmpfs *tf, struct tmpfs_dir *d, struct tmpfs_ent *e, struct vnode *x, const char *name, uint64_t len);
-struct tmpfs_ent * tmpfs_dir_remove(struct tmpfs *tf, struct tmpfs_dir *d, const char *name, uint64_t len);
-uint64_t tmpfs_dir_next(struct tmpfs *tf, struct tmpfs_dir *d, uint64_t pos, struct kdirent *out);
+struct vnode * tmpfs_dir_lookup(struct tmpfs *tf, struct vnode *d, const char *name, uint64_t len);
+struct vnode * tmpfs_dir_insert(struct tmpfs *tf, struct vnode *d, struct tmpfs_ent *e, struct vnode *x, uint64_t kd, const char *name, uint64_t len, uint64_t *err);
+struct tmpfs_ent * tmpfs_dir_remove(struct tmpfs *tf, struct vnode *d, uint64_t wd, const char *name, uint64_t len, uint64_t *err);
+uint64_t tmpfs_dir_next(struct tmpfs *tf, struct vnode *d, uint64_t pos, struct kdirent *out);
+void tmpfs_dir_root(struct tmpfs *tf, struct vnode *x);
+struct vnode * tmpfs_dir_parent(struct tmpfs *tf, struct vnode *x);
+struct vnode * tmpfs_dir_orphan(struct tmpfs *tf, struct vnode *x);
 
-struct vnode * tmpfs_dir_lookup(struct tmpfs *tf, struct tmpfs_dir *d, const char *name, uint64_t len)
+struct vnode * tmpfs_dir_lookup(struct tmpfs *tf, struct vnode *d, const char *name, uint64_t len)
 {
     uint64_t ok;
     struct vnode *x;
     struct tmpfs_ent *cur;
     adaptive_acquire(&tf->lock);
     x = NULL;
-    cur = __atomic_load_n(&d->head, __ATOMIC_ACQUIRE);
+    cur = __atomic_load_n(&tmpfs_nd(d)->dir.head, __ATOMIC_ACQUIRE);
     while (cur != NULL && x == NULL) {
         ok = tmpfs_name_eq(cur, name, len);
         if (ok != 0) {
@@ -48,16 +51,19 @@ struct vnode * tmpfs_dir_lookup(struct tmpfs *tf, struct tmpfs_dir *d, const cha
     return x;
 }
 
-struct vnode * tmpfs_dir_insert(struct tmpfs *tf, struct tmpfs_dir *d, struct tmpfs_ent *e, struct vnode *x, const char *name, uint64_t len)
+struct vnode * tmpfs_dir_insert(struct tmpfs *tf, struct vnode *d, struct tmpfs_ent *e, struct vnode *x, uint64_t kd, const char *name, uint64_t len, uint64_t *err)
 {
     uint64_t ok;
+    uint64_t er;
     struct vnode *x2;
     struct tmpfs_ent *cur;
+    uint64_t ds;
     uint64_t c;
     struct tmpfs_ent *nx;
+    er = 0;
     adaptive_acquire(&tf->lock);
     x2 = NULL;
-    cur = __atomic_load_n(&d->head, __ATOMIC_ACQUIRE);
+    cur = __atomic_load_n(&tmpfs_nd(d)->dir.head, __ATOMIC_ACQUIRE);
     while (cur != NULL && x2 == NULL) {
         ok = tmpfs_name_eq(cur, name, len);
         if (ok != 0) {
@@ -68,46 +74,97 @@ struct vnode * tmpfs_dir_insert(struct tmpfs *tf, struct tmpfs_dir *d, struct tm
         }
     }
     if (x2 == NULL) {
-        tmpfs_ent_name(e, name, len);
-        c = __atomic_load_n(&d->nextc, __ATOMIC_ACQUIRE);
-        (void)__atomic_exchange_n(&d->nextc, c + 1, __ATOMIC_ACQ_REL);
-        (void)__atomic_exchange_n(&e->cookie, c, __ATOMIC_ACQ_REL);
-        vnode_get(x);
-        c = __atomic_load_n(&x->nlink, __ATOMIC_ACQUIRE);
-        (void)__atomic_exchange_n(&x->nlink, c + 1, __ATOMIC_ACQ_REL);
-        (void)__atomic_exchange_n(&e->node, x, __ATOMIC_ACQ_REL);
-        nx = __atomic_load_n(&d->head, __ATOMIC_ACQUIRE);
-        (void)__atomic_exchange_n(&e->next, nx, __ATOMIC_ACQ_REL);
-        (void)__atomic_exchange_n(&d->head, e, __ATOMIC_ACQ_REL);
+        ds = __atomic_load_n(&tmpfs_nd(d)->state, __ATOMIC_ACQUIRE);
+        if (ds == TMPFS_LIVE) {
+            tmpfs_ent_name(e, name, len);
+            c = __atomic_load_n(&tmpfs_nd(d)->dir.nextc, __ATOMIC_ACQUIRE);
+            (void)__atomic_exchange_n(&tmpfs_nd(d)->dir.nextc, c + 1, __ATOMIC_ACQ_REL);
+            (void)__atomic_exchange_n(&e->cookie, c, __ATOMIC_ACQ_REL);
+            vnode_get(x);
+            c = __atomic_load_n(&x->nlink, __ATOMIC_ACQUIRE);
+            (void)__atomic_exchange_n(&x->nlink, c + 1, __ATOMIC_ACQ_REL);
+            (void)__atomic_exchange_n(&e->node, x, __ATOMIC_ACQ_REL);
+            nx = __atomic_load_n(&tmpfs_nd(d)->dir.head, __ATOMIC_ACQUIRE);
+            (void)__atomic_exchange_n(&e->next, nx, __ATOMIC_ACQ_REL);
+            (void)__atomic_exchange_n(&tmpfs_nd(d)->dir.head, e, __ATOMIC_ACQ_REL);
+            if (kd != 0) {
+                ds = __atomic_load_n(&tmpfs_nd(x)->state, __ATOMIC_ACQUIRE);
+                if (ds == 0) {
+                    c = __atomic_load_n(&x->nlink, __ATOMIC_ACQUIRE);
+                    (void)__atomic_exchange_n(&x->nlink, c + 1, __ATOMIC_ACQ_REL);
+                    (void)__atomic_exchange_n(&tmpfs_nd(x)->state, TMPFS_LIVE, __ATOMIC_ACQ_REL);
+                    vnode_get(d);
+                    c = __atomic_load_n(&d->nlink, __ATOMIC_ACQUIRE);
+                    (void)__atomic_exchange_n(&d->nlink, c + 1, __ATOMIC_ACQ_REL);
+                    (void)__atomic_exchange_n(&tmpfs_nd(x)->parent, d, __ATOMIC_ACQ_REL);
+                }
+            }
+        } else {
+            er = ERR(ENOENT);
+        }
     }
     adaptive_release(&tf->lock);
+    *err = er;
     return x2;
 }
 
-struct tmpfs_ent * tmpfs_dir_remove(struct tmpfs *tf, struct tmpfs_dir *d, const char *name, uint64_t len)
+struct tmpfs_ent * tmpfs_dir_remove(struct tmpfs *tf, struct vnode *d, uint64_t wd, const char *name, uint64_t len, uint64_t *err)
 {
     uint64_t ok;
+    uint64_t er;
     struct vnode *nd;
     struct tmpfs_ent *prev;
     struct tmpfs_ent *cur;
+    struct vnode *vx;
+    uint64_t ds;
     struct tmpfs_ent *nx;
     uint64_t c;
+    struct vnode *p;
+    er = 0;
     adaptive_acquire(&tf->lock);
     nd = NULL;
     prev = NULL;
-    cur = __atomic_load_n(&d->head, __ATOMIC_ACQUIRE);
-    while (cur != NULL && nd == NULL) {
+    cur = __atomic_load_n(&tmpfs_nd(d)->dir.head, __ATOMIC_ACQUIRE);
+    while (cur != NULL && nd == NULL && er == 0) {
         ok = tmpfs_name_eq(cur, name, len);
         if (ok != 0) {
-            nx = __atomic_load_n(&cur->next, __ATOMIC_ACQUIRE);
-            if (prev == NULL) {
-                (void)__atomic_exchange_n(&d->head, nx, __ATOMIC_ACQ_REL);
+            vx = __atomic_load_n(&cur->node, __ATOMIC_ACQUIRE);
+            ds = __atomic_load_n(&tmpfs_nd(vx)->state, __ATOMIC_ACQUIRE);
+            if (wd == 0) {
+                if (ds != 0) {
+                    er = ERR(EISDIR);
+                }
             } else {
-                (void)__atomic_exchange_n(&prev->next, nx, __ATOMIC_ACQ_REL);
+                if (ds != TMPFS_LIVE) {
+                    er = ERR(ENOTDIR);
+                } else {
+                    nx = __atomic_load_n(&tmpfs_nd(vx)->dir.head, __ATOMIC_ACQUIRE);
+                    if (nx != NULL) {
+                        er = ERR(ENOTEMPTY);
+                    }
+                }
             }
-            nd = __atomic_exchange_n(&cur->node, NULL, __ATOMIC_ACQ_REL);
-            c = __atomic_load_n(&nd->nlink, __ATOMIC_ACQUIRE);
-            (void)__atomic_exchange_n(&nd->nlink, c - 1, __ATOMIC_ACQ_REL);
+            if (er == 0) {
+                nx = __atomic_load_n(&cur->next, __ATOMIC_ACQUIRE);
+                if (prev == NULL) {
+                    (void)__atomic_exchange_n(&tmpfs_nd(d)->dir.head, nx, __ATOMIC_ACQ_REL);
+                } else {
+                    (void)__atomic_exchange_n(&prev->next, nx, __ATOMIC_ACQ_REL);
+                }
+                nd = __atomic_exchange_n(&cur->node, NULL, __ATOMIC_ACQ_REL);
+                c = __atomic_load_n(&nd->nlink, __ATOMIC_ACQUIRE);
+                (void)__atomic_exchange_n(&nd->nlink, c - 1, __ATOMIC_ACQ_REL);
+                if (wd != 0) {
+                    p = __atomic_load_n(&tmpfs_nd(nd)->parent, __ATOMIC_ACQUIRE);
+                    (void)__atomic_exchange_n(&tmpfs_nd(nd)->state, TMPFS_DEAD, __ATOMIC_ACQ_REL);
+                    c = __atomic_load_n(&nd->nlink, __ATOMIC_ACQUIRE);
+                    (void)__atomic_exchange_n(&nd->nlink, c - 1, __ATOMIC_ACQ_REL);
+                    if (p != NULL) {
+                        c = __atomic_load_n(&p->nlink, __ATOMIC_ACQUIRE);
+                        (void)__atomic_exchange_n(&p->nlink, c - 1, __ATOMIC_ACQ_REL);
+                    }
+                }
+            }
         } else {
             prev = cur;
             cur = __atomic_load_n(&cur->next, __ATOMIC_ACQUIRE);
@@ -116,11 +173,14 @@ struct tmpfs_ent * tmpfs_dir_remove(struct tmpfs *tf, struct tmpfs_dir *d, const
     adaptive_release(&tf->lock);
     if (nd != NULL) {
         vnode_put(nd);
+    } else {
+        cur = NULL;
     }
+    *err = er;
     return cur;
 }
 
-uint64_t tmpfs_dir_next(struct tmpfs *tf, struct tmpfs_dir *d, uint64_t pos, struct kdirent *out)
+uint64_t tmpfs_dir_next(struct tmpfs *tf, struct vnode *d, uint64_t pos, struct kdirent *out)
 {
     struct tmpfs_ent *best;
     uint64_t bc;
@@ -129,7 +189,7 @@ uint64_t tmpfs_dir_next(struct tmpfs *tf, struct tmpfs_dir *d, uint64_t pos, str
     adaptive_acquire(&tf->lock);
     best = NULL;
     bc = 0;
-    cur = __atomic_load_n(&d->head, __ATOMIC_ACQUIRE);
+    cur = __atomic_load_n(&tmpfs_nd(d)->dir.head, __ATOMIC_ACQUIRE);
     while (cur != NULL) {
         c = __atomic_load_n(&cur->cookie, __ATOMIC_ACQUIRE);
         if (c < pos && bc < c) {
@@ -143,4 +203,51 @@ uint64_t tmpfs_dir_next(struct tmpfs *tf, struct tmpfs_dir *d, uint64_t pos, str
     }
     adaptive_release(&tf->lock);
     return bc;
+}
+
+void tmpfs_dir_root(struct tmpfs *tf, struct vnode *x)
+{
+    uint64_t ds;
+    uint64_t c;
+    adaptive_acquire(&tf->lock);
+    ds = __atomic_load_n(&tmpfs_nd(x)->state, __ATOMIC_ACQUIRE);
+    if (ds == 0) {
+        c = __atomic_load_n(&x->nlink, __ATOMIC_ACQUIRE);
+        (void)__atomic_exchange_n(&x->nlink, c + 1, __ATOMIC_ACQ_REL);
+        (void)__atomic_exchange_n(&tmpfs_nd(x)->state, TMPFS_LIVE, __ATOMIC_ACQ_REL);
+        vnode_get(x);
+        c = __atomic_load_n(&x->nlink, __ATOMIC_ACQUIRE);
+        (void)__atomic_exchange_n(&x->nlink, c + 1, __ATOMIC_ACQ_REL);
+        (void)__atomic_exchange_n(&tmpfs_nd(x)->parent, x, __ATOMIC_ACQ_REL);
+    }
+    adaptive_release(&tf->lock);
+}
+
+struct vnode * tmpfs_dir_parent(struct tmpfs *tf, struct vnode *x)
+{
+    struct vnode *p;
+    adaptive_acquire(&tf->lock);
+    p = __atomic_load_n(&tmpfs_nd(x)->parent, __ATOMIC_ACQUIRE);
+    if (p != NULL) {
+        vnode_get(p);
+    }
+    adaptive_release(&tf->lock);
+    return p;
+}
+
+struct vnode * tmpfs_dir_orphan(struct tmpfs *tf, struct vnode *x)
+{
+    struct vnode *p;
+    uint64_t ds;
+    uint64_t k;
+    adaptive_acquire(&tf->lock);
+    p = NULL;
+    ds = __atomic_load_n(&tmpfs_nd(x)->state, __ATOMIC_ACQUIRE);
+    k = __atomic_load_n(&x->refs, __ATOMIC_ACQUIRE);
+    if (ds == TMPFS_DEAD && k == 0) {
+        p = __atomic_exchange_n(&tmpfs_nd(x)->parent, NULL, __ATOMIC_ACQ_REL);
+        (void)__atomic_exchange_n(&tmpfs_nd(x)->state, 0, __ATOMIC_ACQ_REL);
+    }
+    adaptive_release(&tf->lock);
+    return p;
 }

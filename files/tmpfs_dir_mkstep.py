@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 # Copyright 2026 Pebblebed Management Company, LLC.
-"""Writes files/tmpfs_dir_step.lean: the step theorem of files/tmpfs_dir.lean's
-program in windows, a case an instruction, each by the macro of the
-instruction's kind (files/tmpfs_dir_inv.lean) unless CUSTOM has the pc.
+"""Writes files/tmpfs_dir_w1.lean to _w4.lean and files/tmpfs_dir_step.lean:
+the step theorem of files/tmpfs_dir.lean's program in windows of twenty
+instructions, five windows a module (one module of them all passes the
+memory limit: HACKING.md, "Memory"), a case an instruction, each by the
+macro of the instruction's kind (files/tmpfs_dir_inv.lean) unless CUSTOM
+has the pc; and their join.
 
-    python3 files/tmpfs_dir_mkstep.py            # rewrites files/tmpfs_dir_step.lean
+    python3 files/tmpfs_dir_mkstep.py            # rewrites the five files
     python3 files/tmpfs_dir_mkstep.py --one N... # prints those pcs' cases only
 """
 import os
@@ -13,23 +16,47 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WIN = 20
+PER = 5
 
 HEAD = '''-- Copyright 2026 Pebblebed Management Company, LLC.
 import files.tmpfs_dir_inv
+
+/-!
+# files/tmpfs_dir_w@W.lean
+
+The step theorem of files/tmpfs_dir.lean's program, instructions @LO
+to @HI: `Inv` (files/tmpfs_dir_inv.lean) is kept by each of them, of
+any CPU. Written by files/tmpfs_dir_mkstep.py: a case an instruction,
+by the macro of the instruction's kind, and by hand (the script's
+CUSTOM, files/tmpfs_dir_custom.py) where a word of a directory, of a
+record, of a link count, of a state or of a parent word is written or
+a fact of a list is first had. files/tmpfs_dir_step.lean joins the
+windows.
+-/
+
+set_option warningAsError true
+set_option linter.unusedSimpArgs false
+
+namespace Files.TmpfsDir
+open Model
+
+variable {n : Nat}
+'''
+
+JOIN = '''-- Copyright 2026 Pebblebed Management Company, LLC.
+@IMPORTS
 
 /-!
 # files/tmpfs_dir_step.lean
 
 The step theorem of files/tmpfs_dir.lean's program: `Inv` (files/
 tmpfs_dir_inv.lean) is kept by every instruction of every CPU, and so
-holds of every state reached. Written by files/tmpfs_dir_mkstep.py: a
-case an instruction, by the macro of the instruction's kind, and by
-hand (the script's CUSTOM) where a word of the directory, of a record
-or of a link count is written or a fact of the list is first had.
+holds of every state reached. The windows are files/tmpfs_dir_w1.lean
+to _w@N.lean, modules Lean builds side by side; this is their join.
+Written by files/tmpfs_dir_mkstep.py.
 -/
 
 set_option warningAsError true
-set_option linter.unusedSimpArgs false
 
 namespace Files.TmpfsDir
 open Model
@@ -93,25 +120,45 @@ def case(p, ins):
 def main():
     prog = read_prog()
     n = len(prog)
+    if "--test" in sys.argv:
+        pcs = list(map(int, sys.argv[sys.argv.index("--test") + 1:]))
+        out = [HEAD.replace("@W", "0").replace("@LO", "?").replace("@HI", "?")]
+        for p in pcs:
+            out.append(f"""
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 4000000 in
+theorem step_t{p} (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : {p} ≤ (s.cpu k).pc)
+    (hhi : (s.cpu k).pc < {p + 1}) : Inv (step prog s k v) := by
+  pc_cases (s.cpu k).pc : {p} .. {p + 1} with hp
+  · omega""")
+            out.append(case(p, prog[p]))
+            out.append("  · omega")
+        out.append("\nend Files.TmpfsDir\n")
+        open(os.path.join(HERE, "step_test.lean"), "w").write("\n".join(out))
+        return
     if "--one" in sys.argv:
         for p in map(int, sys.argv[sys.argv.index("--one") + 1:]):
             print(case(p, prog[p]))
         return
-    out = [HEAD]
-    wins = []
-    for lo in range(0, n, WIN):
-        hi = min(lo + WIN, n)
-        wins.append((lo, hi))
-        out.append(f'''
+    wins = [(lo, min(lo + WIN, n)) for lo in range(0, n, WIN)]
+    mods = [wins[i:i + PER] for i in range(0, len(wins), PER)]
+    for w, ws in enumerate(mods, 1):
+        out = [HEAD.replace("@W", str(w)).replace("@LO", str(ws[0][0])).replace("@HI", str(ws[-1][1] - 1))]
+        for lo, hi in ws:
+            out.append(f'''
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 4000000 in
 theorem step_{lo} (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : {lo} ≤ (s.cpu k).pc)
     (hhi : (s.cpu k).pc < {hi}) : Inv (step prog s k v) := by
   pc_cases (s.cpu k).pc : {lo} .. {hi} with hp
   · omega''')
-        for p in range(lo, hi):
-            out.append(case(p, prog[p]))
-        out.append("  · omega")
+            for p in range(lo, hi):
+                out.append(case(p, prog[p]))
+            out.append("  · omega")
+        out.append("\nend Files.TmpfsDir\n")
+        open(os.path.join(HERE, f"tmpfs_dir_w{w}.lean"), "w").write("\n".join(out))
+    out = [JOIN.replace("@IMPORTS", "\n".join(f"import files.tmpfs_dir_w{w}" for w in range(1, len(mods) + 1)))
+           .replace("@N", str(len(mods)))]
     out.append(f'''
 set_option maxRecDepth 100000 in
 /-- Every instruction keeps the invariant. -/

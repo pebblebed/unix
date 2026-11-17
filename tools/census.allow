@@ -159,6 +159,23 @@ text vnode_gen vfs_step: `*out = w`
   files/vnode.lean:376: the out word, the local w.
 text vnode_gen vfs_walk_run: `*out = cur`
   files/vnode.lean:494: the body assigns w := cur.
+sym tmpfs_dir_gen ERR(EISDIR) 1
+  files/tmpfs_dir.lean (remove): the model's errors are values not
+  zero (tmpfs_dir_thm.lean's theorems read only `er` zero or not);
+  C's ERR(e) is (uint64_t)-(e).
+sym tmpfs_dir_gen ERR(ENOENT) 1
+  As ERR(EISDIR): the insert's error for a directory that was
+  removed.
+sym tmpfs_dir_gen ERR(ENOTDIR) 2
+  As ERR(EISDIR).
+sym tmpfs_dir_gen ERR(ENOTEMPTY) 3
+  As ERR(EISDIR).
+text tmpfs_dir_gen tmpfs_dir_insert: `*err = er`
+  files/tmpfs_dir.lean (insertS): the error handed to the caller's
+  word after the release; the model's is the local `er`, which the
+  test reads after the call.
+text tmpfs_dir_gen tmpfs_dir_remove: `*err = er`
+  As tmpfs_dir_insert's.
 sym vnode_gen ERR(ELOOP) 1
   files/vnode.lean: the model's errors are any value not zero (its
   theorems read only "not zero"); C's ERR(e) is (uint64_t)-(e).

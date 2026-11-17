@@ -1804,12 +1804,15 @@ Map of the source tree:
                          of fuse.c's, socket and connect) trusted;
                          netsock.h, the wire; sock_sim.py, the
                          program on executions with four mutants
-      tmpfs_dir.lean     a tmpfs directory (PLAN.md, w2b): a list of
-                         records under the name lock, lookup, insert,
-                         remove and the next record below a cookie;
+      tmpfs_dir.lean     a tmpfs directory (PLAN.md, w2b and w2d): a
+                         list of records under the name lock, lookup,
+                         insert, remove and the next record below a
+                         cookie; a directory made and removed, its
+                         parent word, a root, an orphan;
                          tmpfs_dir_inv.lean its invariant,
-                         tmpfs_dir_step.lean the step theorem
-                         (written by tmpfs_dir_mkstep.py from
+                         tmpfs_dir_w1 to _w4 and tmpfs_dir_step.lean
+                         the step theorem (written by
+                         tmpfs_dir_mkstep.py from
                          tmpfs_dir_custom.py), tmpfs_dir_thm.lean
                          what they say of a run (a name is a
                          reference; each call answers for the

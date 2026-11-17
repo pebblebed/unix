@@ -14,24 +14,34 @@ uses and the closers of files/tmpfs_dir_step.lean's cases.
 `Inv` is, of every state:
 
 * `cpu`: each CPU's facts by pc that read no list (`CpuOK`): the
-  lock's (who owns it), what a holder has read of a record (which
-  stays so until its release: only a holder writes a directory's
-  words, a record's or a link count), and what a CPU knows of the
-  record it has to itself (`has`: claimed and not yet in the list, or
-  taken out of it and not yet freed).
-* `dead`: a record the allocator has names no node.
+  lock's (who owns it), what a holder has read of a record, of a
+  directory's state or of a parent word (which stays so until its
+  release: only a holder writes a directory's words, a record's, a
+  link count, a state or a parent word), and what a CPU knows of the
+  record it has to itself (`has`: claimed and not yet in a list, or
+  taken out of one and not yet freed).
+* `dead`: a record the allocator has names no node; `rng`: a
+  record's node is a node of the test.
 * `eq`: the count's equation: a vnode's count is the references kept
-  elsewhere, the records' `node` words naming it, and what the CPUs
-  hold (`heldV`).
-* `nl`: a node's link count is the records naming it, but in the two
-  windows inside a section between the count and the word (`heldN`).
+  elsewhere, the records' `node` words naming it, the parent words
+  naming it, and what the CPUs hold (`heldV`).
+* `nl`: a node's link count is the records naming it, one more while
+  it is a live directory, and one for each live directory whose
+  parent word names it (`subs`), but in the windows inside a section
+  between a count and the word it counts (`heldN`).
 * `ox`: a record in a CPU's hand is in no other's.
-* `lst`: there is a list `L` that the directory's head leads through
-  `next` to NULL (`LOK`: no record twice, each listed record names a
-  node and is not free, no two have one name), and each CPU's place
-  in it by pc (`CurOK`): a scan's cursor with every record before it
-  of another name, what a scan found, and that a name is not in the
-  directory once the scan has passed every record.
+* `k0`: a node that is no directory has no parent word and is no
+  node's parent; `dz`: NULL is no directory.
+* `rk`: the parent words are a forest: there is a rank that every
+  parent word but a root's own descends.
+* `lst`: there are lists `L d`, one a directory, that each
+  directory's head leads through `next` to NULL (`LOK`: no record
+  twice, each listed record names a node and is not free, no two
+  have one name), no record in two of them, the list of a node that
+  is not a live directory empty (`TOK`), and each CPU's place in its
+  directory's list by pc (`CurOK`): a scan's cursor with every record
+  before it of another name, what a scan found, and that a name is
+  not in the directory once the scan has passed every record.
 
 The clauses are run on executions by files/tmpfs_dir_sim.py, which
 reads the program from files/tmpfs_dir.lean and has the clauses by
@@ -49,29 +59,37 @@ variable {n : Nat}
 /-! ## Roles by pc -/
 
 /-- The test of an acquire's exchange. -/
-abbrev testP (p : Nat) : Prop := p = 58 ∨ p = 94 ∨ p = 149 ∨ p = 198
+abbrev testP (p : Nat) : Prop :=
+  p = 58 ∨ p = 96 ∨ p = 172 ∨ p = 249 ∨ p = 298 ∨ p = 323 ∨ p = 352
 /-- Inside a section of the name lock, past the exchange's test. -/
 abbrev heldP (p : Nat) : Prop :=
-  p = 59 ∨ (62 ≤ p ∧ p ≤ 76) ∨ p = 95 ∨ (98 ≤ p ∧ p ≤ 125) ∨ p = 150 ∨ (153 ≤ p ∧ p ≤ 175) ∨
-    p = 199 ∨ (202 ≤ p ∧ p ≤ 216)
+  p = 59 ∨ (62 ≤ p ∧ p ≤ 76) ∨ p = 97 ∨ (100 ≤ p ∧ p ≤ 143) ∨ p = 173 ∨ (176 ≤ p ∧ p ≤ 224) ∨
+    p = 250 ∨ (253 ≤ p ∧ p ≤ 267) ∨ p = 299 ∨ (302 ≤ p ∧ p ≤ 312) ∨ p = 324 ∨ (327 ≤ p ∧ p ≤ 331) ∨
+    p = 353 ∨ (356 ≤ p ∧ p ≤ 363)
 abbrev meP (p : Nat) : Prop :=
-  (55 ≤ p ∧ p ≤ 61) ∨ (91 ≤ p ∧ p ≤ 97) ∨ (146 ≤ p ∧ p ≤ 152) ∨ (195 ≤ p ∧ p ≤ 201)
+  (55 ≤ p ∧ p ≤ 61) ∨ (93 ≤ p ∧ p ≤ 99) ∨ (169 ≤ p ∧ p ≤ 175) ∨ (246 ≤ p ∧ p ≤ 252) ∨
+    (295 ≤ p ∧ p ≤ 301) ∨ (320 ≤ p ∧ p ≤ 326) ∨ (349 ≤ p ∧ p ≤ 355)
 abbrev selfP (p : Nat) : Prop :=
-  (56 ≤ p ∧ p ≤ 61) ∨ (92 ≤ p ∧ p ≤ 97) ∨ (147 ≤ p ∧ p ≤ 152) ∨ (196 ≤ p ∧ p ≤ 201)
+  (56 ≤ p ∧ p ≤ 61) ∨ (94 ≤ p ∧ p ≤ 99) ∨ (170 ≤ p ∧ p ≤ 175) ∨ (247 ≤ p ∧ p ≤ 252) ∨
+    (296 ≤ p ∧ p ≤ 301) ∨ (321 ≤ p ∧ p ≤ 326) ∨ (350 ≤ p ∧ p ≤ 355)
 abbrev lpP (p : Nat) : Prop :=
-  (54 ≤ p ∧ p ≤ 61) ∨ (90 ≤ p ∧ p ≤ 97) ∨ (145 ≤ p ∧ p ≤ 152) ∨ (194 ≤ p ∧ p ≤ 201)
+  (54 ≤ p ∧ p ≤ 61) ∨ (92 ≤ p ∧ p ≤ 99) ∨ (168 ≤ p ∧ p ≤ 175) ∨ (245 ≤ p ∧ p ≤ 252) ∨
+    (294 ≤ p ∧ p ≤ 301) ∨ (319 ≤ p ∧ p ≤ 326) ∨ (348 ≤ p ∧ p ≤ 355)
 
 /-- This CPU's thread owns the name lock. -/
 def holding (c : Cpu) : Prop := heldP c.pc ∨ (testP c.pc ∧ c.l "old" = 0)
 
-/-- The record `e` is this CPU's: claimed, not yet in the list. -/
+/-- The record `e` is this CPU's: claimed, not yet in a list; or
+refused by the insert. -/
 def hasE (c : Cpu) : Prop :=
-  (c.pc = 85 ∧ c.l "ok" = 0) ∨ (86 ≤ c.pc ∧ c.pc ≤ 123) ∨ ((c.pc = 125 ∨ c.pc = 126) ∧ c.l "x2" ≠ 0) ∨
-    c.pc = 127
-/-- The record `cur` is this CPU's: out of the list, not yet freed. -/
+  (c.pc = 85 ∧ c.l "ok" = 0) ∨ (86 ≤ c.pc ∧ c.pc ≤ 127) ∨ c.pc = 141 ∨
+    ((c.pc = 142 ∨ c.pc = 143 ∨ c.pc = 144) ∧ (c.l "x2" ≠ 0 ∨ c.l "er" ≠ 0)) ∨ c.pc = 145 ∨
+    (c.pc = 156 ∧ c.l "er" ≠ 0) ∨ c.pc = 157
+/-- The record `cur` is this CPU's: out of its list, not yet freed. -/
 def hasC (c : Cpu) : Prop :=
-  c.pc = 166 ∨ (168 ≤ c.pc ∧ c.pc ≤ 171) ∨
-    ((c.pc = 174 ∨ c.pc = 156 ∨ (175 ≤ c.pc ∧ c.pc ≤ 187)) ∧ c.l "nd" ≠ 0) ∨ c.pc = 188
+  c.pc = 204 ∨ (206 ≤ c.pc ∧ c.pc ≤ 219) ∨
+    ((c.pc = 220 ∨ c.pc = 223 ∨ c.pc = 179 ∨ (224 ≤ c.pc ∧ c.pc ≤ 235) ∨ c.pc = 237) ∧ c.l "nd" ≠ 0) ∨
+    c.pc = 238
 
 instance (c : Cpu) : Decidable (hasE c) := by unfold hasE; infer_instance
 instance (c : Cpu) : Decidable (hasC c) := by unfold hasC; infer_instance
@@ -83,7 +101,7 @@ def has (c : Cpu) : Nat := if hasE c then c.l "e" else if hasC c then c.l "cur" 
 an insert's store of the word and its link, and between a remove's
 unlink and its clearing of the word. -/
 def blank (c : Cpu) : Prop :=
-  has c ≠ 0 ∧ ¬ (121 ≤ c.pc ∧ c.pc ≤ 123) ∧ c.pc ≠ 166 ∧ c.pc ≠ 168
+  has c ≠ 0 ∧ ¬ (125 ≤ c.pc ∧ c.pc ≤ 127) ∧ c.pc ≠ 204 ∧ c.pc ≠ 206
 
 /-- A vnode_put's hold, from its load at `a` to the exchange that
 takes the count down. -/
@@ -91,27 +109,98 @@ abbrev putP (c : Cpu) (a : Nat) : Prop :=
   c.pc = a ∨ c.pc = a + 1 ∨ c.pc = a + 3 ∨ c.pc = a + 4 ∨
     ((c.pc = a + 2 ∨ c.pc = a + 5) ∧ c.l "sn" ≠ c.l "ov")
 
-/-- The vnode references a CPU holds, by pc: its hand; one on its way
-into the hand or out of it; a lookup's; the reference an insert
+/-- The vnode references a CPU holds, by pc: its two hands (one
+reference while the one hand's is on its way into the other); one on
+its way into a hand or out of it; a lookup's; the reference an insert
 answers with and the one it takes for the name until the record's
-word has it; a remove's from the record until it is put. A value 0
-names no vnode. -/
+word has it; the one a parent word is to hold, from its get to the
+word's store; a remove's from the record until it is put; a parent's
+from its get, or from an orphan's exchange of the word, until it is
+put. A value 0 names no vnode. -/
 def heldV (c : Cpu) : List Nat :=
   [c.l "hv"] ++
+  (if c.pc = 272 then [] else [c.l "hd"]) ++
   (if (c.pc = 9 ∧ c.l "ok" = 0) ∨ c.pc = 10 then [c.l "x"] else []) ++
   (if c.pc = 19 then [c.l "x"] else []) ++
   (if (c.pc = 28 ∧ c.l "ok" = c.l "k") ∨ c.pc = 29 then [c.l "x"] else []) ++
-  (if putP c 38 then [c.l "x"] else []) ++
+  (if putP c 38 ∨ putP c 279 then [c.l "x"] else []) ++
   (if c.pc = 64 ∨ c.pc = 73 ∨ c.pc = 75 ∨ c.pc = 76 ∨ c.pc = 77 then [c.l "x"] else []) ++
-  (if (99 ≤ c.pc ∧ c.pc ≤ 127 ∧ c.pc ≠ 108) ∨ putP c 128 then [c.l "x2"] else []) ++
-  (if 118 ≤ c.pc ∧ c.pc ≤ 120 then [c.l "x"] else []) ++
-  (if (154 ≤ c.pc ∧ c.pc ≤ 176) ∨ putP c 177 then [c.l "nd"] else [])
+  (if (101 ≤ c.pc ∧ c.pc ≤ 145 ∧ c.pc ≠ 110) ∨ putP c 146 then [c.l "x2"] else []) ++
+  (if (122 ≤ c.pc ∧ c.pc ≤ 124) ∨ (308 ≤ c.pc ∧ c.pc ≤ 310) then [c.l "x"] else []) ++
+  (if 135 ≤ c.pc ∧ c.pc ≤ 137 then [c.l "d"] else []) ++
+  (if (177 ≤ c.pc ∧ c.pc ≤ 225) ∨ putP c 226 then [c.l "nd"] else []) ++
+  (if (330 ≤ c.pc ∧ c.pc ≤ 332) ∨ putP c 333 ∨ (361 ≤ c.pc ∧ c.pc ≤ 364) ∨ putP c 365 then [c.l "p"] else [])
 
-/-- A link counted whose record's word is not yet stored, or a word
-cleared whose link is not yet counted down. -/
+/-- A link counted whose word is not yet stored (a record's node, a
+directory's state, a parent word), or a word cleared whose link is
+not yet counted down. -/
 def heldN (c : Cpu) : List Nat :=
-  (if c.pc = 120 then [c.l "x"] else []) ++
-  (if c.pc = 169 ∨ c.pc = 170 then [c.l "nd"] else [])
+  (if c.pc = 124 ∨ c.pc = 133 ∨ c.pc = 306 ∨ c.pc = 310 then [c.l "x"] else []) ++
+  (if c.pc = 137 then [c.l "d"] else []) ++
+  (if c.pc = 207 ∨ c.pc = 208 ∨ c.pc = 212 ∨ c.pc = 213 then [c.l "nd"] else []) ++
+  (if 212 ≤ c.pc ∧ c.pc ≤ 216 then [c.l "p"] else [])
+
+/-- One while the node is a live directory: its own "." -/
+def live (g : Store) (x : Nat) : Nat := if g "dstate" x = 1 then 1 else 0
+
+/-- The live directories below `m` whose parent word is `x`. -/
+def subs (g : Store) (x : Nat) : Nat → Nat
+  | 0 => 0
+  | m + 1 => subs g x m + (if g "parent" m = x ∧ g "dstate" m = 1 then 1 else 0)
+
+theorem subs_congr {g g' : Store} {x : Nat} :
+    ∀ m, (∀ j, j < m → g' "parent" j = g "parent" j ∧ g' "dstate" j = g "dstate" j) →
+      subs g' x m = subs g x m
+  | 0, _ => rfl
+  | m + 1, h => by
+    simp only [subs, subs_congr m (fun j hj => h j (by omega)), (h m (by omega)).1, (h m (by omega)).2]
+
+theorem subs_set_other (g : Store) (w : String) (h1 : w ≠ "parent") (h2 : w ≠ "dstate") (x i u m : Nat) :
+    subs (g.set w i u) x m = subs g x m :=
+  subs_congr m (fun j _ => ⟨by simp [Store.set_def, Ne.symm h1], by simp [Store.set_def, Ne.symm h2]⟩)
+
+/-- A store of a directory's state moves the count of its parent. -/
+theorem subs_set_dstate (g : Store) (x j u : Nat) :
+    ∀ m, j < m → subs (g.set "dstate" j u) x m + (if g "parent" j = x ∧ g "dstate" j = 1 then 1 else 0) =
+                 subs g x m + (if g "parent" j = x ∧ u = 1 then 1 else 0)
+  | 0, h => absurd h (Nat.not_lt_zero _)
+  | m + 1, h => by
+    simp only [subs]
+    by_cases hjm : j = m
+    · subst hjm
+      have e : subs (g.set "dstate" j u) x j = subs g x j :=
+        subs_congr j (fun i hi => ⟨by simp [Store.set_def], by simp [Store.set_def]; omega⟩)
+      have e1 : (g.set "dstate" j u) "parent" j = g "parent" j := by simp [Store.set_def]
+      have e2 : (g.set "dstate" j u) "dstate" j = u := by simp [Store.set_def]
+      rw [e, e1, e2]; omega
+    · have ih := subs_set_dstate g x j u m (by omega)
+      have e1 : (g.set "dstate" j u) "parent" m = g "parent" m := by simp [Store.set_def]
+      have e2 : (g.set "dstate" j u) "dstate" m = g "dstate" m := by simp [Store.set_def, Ne.symm hjm]
+      rw [e1, e2]; omega
+
+/-- A store of a parent word moves the counts of the old parent and
+of the new. -/
+theorem subs_set_parent (g : Store) (x j u : Nat) :
+    ∀ m, j < m → subs (g.set "parent" j u) x m + (if g "parent" j = x ∧ g "dstate" j = 1 then 1 else 0) =
+                 subs g x m + (if u = x ∧ g "dstate" j = 1 then 1 else 0)
+  | 0, h => absurd h (Nat.not_lt_zero _)
+  | m + 1, h => by
+    simp only [subs]
+    by_cases hjm : j = m
+    · subst hjm
+      have e : subs (g.set "parent" j u) x j = subs g x j :=
+        subs_congr j (fun i hi => ⟨by simp [Store.set_def]; omega, by simp [Store.set_def]⟩)
+      have e1 : (g.set "parent" j u) "parent" j = u := by simp [Store.set_def]
+      have e2 : (g.set "parent" j u) "dstate" j = g "dstate" j := by simp [Store.set_def]
+      rw [e, e1, e2]; omega
+    · have ih := subs_set_parent g x j u m (by omega)
+      have e1 : (g.set "parent" j u) "parent" m = g "parent" m := by simp [Store.set_def, Ne.symm hjm]
+      have e2 : (g.set "parent" j u) "dstate" m = g "dstate" m := by simp [Store.set_def]
+      rw [e1, e2]; omega
+
+theorem live_set_other (g : Store) (w : String) (h : w ≠ "dstate") (x i u : Nat) :
+    live (g.set w i u) x = live g x := by
+  simp [live, Store.set_def, Ne.symm h]
 
 /-! ## The invariant -/
 
@@ -122,68 +211,125 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   lp     : lpP c.pc ∨ heldP c.pc → c.l "l" = 0
   holdsH : heldP c.pc → g "owner" (c.l "l") = c.id + 1
   holdsT : testP c.pc → c.l "old" = 0 → g "owner" (c.l "l") = c.id + 1
-  d0     : (53 ≤ c.pc ∧ c.pc ≤ 76) ∨ (88 ≤ c.pc ∧ c.pc ≤ 125) ∨ (144 ≤ c.pc ∧ c.pc ≤ 175) ∨
-             (193 ≤ c.pc ∧ c.pc ≤ 216) → c.l "d" = 0
+  dh     : 88 ≤ c.pc ∧ c.pc ≤ 143 → c.l "d" = c.l "hd"
   h0     : (6 ≤ c.pc ∧ c.pc ≤ 10) ∨ (24 ≤ c.pc ∧ c.pc ≤ 29) ∨ (51 ≤ c.pc ∧ c.pc ≤ 77) → c.l "hv" = 0
-  hvnz   : c.pc = 36 ∨ (82 ≤ c.pc ∧ c.pc ≤ 127) → c.l "hv" ≠ 0
+  hvnz   : c.pc = 36 ∨ (82 ≤ c.pc ∧ c.pc ≤ 143) ∨ c.pc = 292 ∨ c.pc = 317 → c.l "hv" ≠ 0
+  hvb    : (82 ≤ c.pc ∧ c.pc ≤ 88) ∨ c.pc = 292 ∨ c.pc = 317 → c.l "hv" < 4
   k2     : c.pc = 27 → c.l "k" ≠ 0
   x3     : c.pc = 37 → c.l "x" = c.l "hv"
-  xnz    : 37 ≤ c.pc ∧ c.pc ≤ 43 → c.l "x" ≠ 0
-  xv     : 89 ≤ c.pc ∧ c.pc ≤ 125 → c.l "x" = c.l "hv"
+  x9     : c.pc = 278 → c.l "x" = c.l "hd"
+  xnz    : (37 ≤ c.pc ∧ c.pc ≤ 43) ∨ (278 ≤ c.pc ∧ c.pc ≤ 284) → c.l "x" ≠ 0
+  hd8    : c.pc = 271 → c.l "hd" = 0
+  hd7    : c.pc = 277 → c.l "hd" ≠ 0
+  hd9    : c.pc = 272 → c.l "hd" = c.l "hv"
+  xv     : (89 ≤ c.pc ∧ c.pc ≤ 143) ∨ (293 ≤ c.pc ∧ c.pc ≤ 312) ∨ (318 ≤ c.pc ∧ c.pc ≤ 332) →
+             c.l "x" = c.l "hv"
+  xb     : (89 ≤ c.pc ∧ c.pc ≤ 143) ∨ (293 ≤ c.pc ∧ c.pc ≤ 312) ∨ (318 ≤ c.pc ∧ c.pc ≤ 332) ∨
+             (347 ≤ c.pc ∧ c.pc ≤ 363) → 1 ≤ c.l "x" ∧ c.l "x" ≤ 3
+  xc     : c.pc = 346 → c.l "x" < 4
   e83    : c.pc = 83 → c.l "e" < 3
-  eb     : 84 ≤ c.pc ∧ c.pc ≤ 127 → 1 ≤ c.l "e" ∧ c.l "e" ≤ 3
+  eb     : 84 ≤ c.pc ∧ c.pc ≤ 157 → 1 ≤ c.l "e" ∧ c.l "e" ≤ 3
   hasS   : has c ≠ 0 → g "estate" (has c) ≠ 0 ∧ has c ≤ 3
   blankW : blank c → g "enode" (has c) = 0
+  er0    : 91 ≤ c.pc ∧ c.pc ≤ 141 → c.l "er" = 0
   lk0    : c.pc = 63 → c.l "x" = 0
   lkK    : c.pc = 66 → c.l "k" = g "ename" (c.l "cur")
   lkY    : c.pc = 67 ∨ c.pc = 68 ∨ c.pc = 71 → g "ename" (c.l "cur") = c.l "nm"
   lkN    : c.pc = 69 ∨ c.pc = 74 → g "ename" (c.l "cur") ≠ c.l "nm"
   lkO    : c.pc = 68 ∨ c.pc = 70 → (c.l "ok" ≠ 0 ∧ g "ename" (c.l "cur") = c.l "nm") ∨
              (c.l "ok" = 0 ∧ g "ename" (c.l "cur") ≠ c.l "nm")
-  in0    : c.pc = 99 → c.l "x2" = 0
-  inK    : c.pc = 102 → c.l "k" = g "ename" (c.l "cur")
-  inY    : c.pc = 103 ∨ c.pc = 104 ∨ c.pc = 107 → g "ename" (c.l "cur") = c.l "nm"
-  inN    : c.pc = 105 ∨ c.pc = 110 → g "ename" (c.l "cur") ≠ c.l "nm"
-  inO    : c.pc = 104 ∨ c.pc = 106 → (c.l "ok" ≠ 0 ∧ g "ename" (c.l "cur") = c.l "nm") ∨
+  in0    : c.pc = 101 → c.l "x2" = 0
+  inK    : c.pc = 104 → c.l "k" = g "ename" (c.l "cur")
+  inY    : c.pc = 105 ∨ c.pc = 106 ∨ c.pc = 109 → g "ename" (c.l "cur") = c.l "nm"
+  inN    : c.pc = 107 ∨ c.pc = 112 → g "ename" (c.l "cur") ≠ c.l "nm"
+  inO    : c.pc = 106 ∨ c.pc = 108 → (c.l "ok" ≠ 0 ∧ g "ename" (c.l "cur") = c.l "nm") ∨
              (c.l "ok" = 0 ∧ g "ename" (c.l "cur") ≠ c.l "nm")
-  inM    : 114 ≤ c.pc ∧ c.pc ≤ 123 → g "ename" (c.l "e") = c.l "nm"
-  inC    : c.pc = 119 → c.l "c" = g "nlink" (c.l "x")
-  inE    : 121 ≤ c.pc ∧ c.pc ≤ 123 → g "enode" (c.l "e") = c.l "x"
-  inH    : c.pc = 122 → c.l "nx" = g "dhead" 0
-  inL    : c.pc = 123 → g "enext" (c.l "e") = g "dhead" 0
-  rm0    : c.pc = 154 ∨ c.pc = 155 ∨ (157 ≤ c.pc ∧ c.pc ≤ 168) ∨ c.pc = 172 ∨ c.pc = 173 → c.l "nd" = 0
-  rmP    : c.pc = 155 → c.l "prev" = 0
-  rmK    : c.pc = 158 → c.l "k" = g "ename" (c.l "cur")
-  rmY    : c.pc = 159 ∨ c.pc = 160 ∨ (163 ≤ c.pc ∧ c.pc ≤ 165) ∨ c.pc = 167 → g "ename" (c.l "cur") = c.l "nm"
-  rmN    : c.pc = 161 ∨ c.pc = 172 ∨ c.pc = 173 → g "ename" (c.l "cur") ≠ c.l "nm"
-  rmO    : c.pc = 160 ∨ c.pc = 162 → (c.l "ok" ≠ 0 ∧ g "ename" (c.l "cur") = c.l "nm") ∨
+  inDs   : c.pc = 116 → c.l "ds" = g "dstate" (c.l "d")
+  inLv   : 117 ≤ c.pc ∧ c.pc ≤ 137 → g "dstate" (c.l "d") = 1
+  inDd   : c.pc = 141 → g "dstate" (c.l "d") ≠ 1
+  inRf   : c.pc = 142 ∨ c.pc = 143 → c.l "x2" = 0 → c.l "er" ≠ 0 → g "dstate" (c.l "d") ≠ 1
+  inM    : 118 ≤ c.pc ∧ c.pc ≤ 127 → g "ename" (c.l "e") = c.l "nm"
+  cx     : c.pc = 123 ∨ c.pc = 132 ∨ c.pc = 305 ∨ c.pc = 309 → c.l "c" = g "nlink" (c.l "x")
+  inE    : 125 ≤ c.pc ∧ c.pc ≤ 127 → g "enode" (c.l "e") = c.l "x"
+  inH    : c.pc = 126 → c.l "nx" = g "dhead" (c.l "d")
+  inL    : c.pc = 127 → g "enext" (c.l "e") = g "dhead" (c.l "d")
+  dsx    : c.pc = 130 ∨ c.pc = 303 ∨ c.pc = 358 ∨ c.pc = 359 → c.l "ds" = g "dstate" (c.l "x")
+  fr     : (131 ≤ c.pc ∧ c.pc ≤ 137) ∨ (304 ≤ c.pc ∧ c.pc ≤ 310) →
+             g "parent" (c.l "x") = 0 ∧ ∀ y, y < 4 → g "parent" y ≠ c.l "x"
+  s0     : (131 ≤ c.pc ∧ c.pc ≤ 133) ∨ (304 ≤ c.pc ∧ c.pc ≤ 306) → g "dstate" (c.l "x") = 0
+  s1     : (134 ≤ c.pc ∧ c.pc ≤ 137) ∨ (307 ≤ c.pc ∧ c.pc ≤ 310) → g "dstate" (c.l "x") = 1
+  inC3   : c.pc = 136 → c.l "c" = g "nlink" (c.l "d")
+  rm0    : c.pc = 177 ∨ c.pc = 178 ∨ (180 ≤ c.pc ∧ c.pc ≤ 206) ∨ c.pc = 221 ∨ c.pc = 222 ∨ c.pc = 236 →
+             c.l "nd" = 0
+  rmP    : c.pc = 178 → c.l "prev" = 0
+  rmK    : c.pc = 181 → c.l "k" = g "ename" (c.l "cur")
+  rmY    : c.pc = 182 ∨ c.pc = 183 ∨ (186 ≤ c.pc ∧ c.pc ≤ 203) ∨ c.pc = 205 → g "ename" (c.l "cur") = c.l "nm"
+  rmN    : c.pc = 184 ∨ c.pc = 221 ∨ c.pc = 222 → g "ename" (c.l "cur") ≠ c.l "nm"
+  rmO    : c.pc = 183 ∨ c.pc = 185 → (c.l "ok" ≠ 0 ∧ g "ename" (c.l "cur") = c.l "nm") ∨
              (c.l "ok" = 0 ∧ g "ename" (c.l "cur") ≠ c.l "nm")
-  rmX    : c.pc = 164 ∨ c.pc = 165 ∨ c.pc = 167 → c.l "nx" = g "enext" (c.l "cur")
-  rmV    : c.pc = 165 → c.l "prev" = 0
-  rmW    : c.pc = 167 → c.l "prev" ≠ 0
-  rmU    : c.pc = 166 ∨ c.pc = 168 → g "enode" (c.l "cur") ≠ 0
-  rmL    : c.pc = 170 → c.l "c" = g "nlink" (c.l "nd")
-  ndnz   : 169 ≤ c.pc ∧ c.pc ≤ 171 → c.l "nd" ≠ 0
-  rmZ    : 175 ≤ c.pc ∧ c.pc ≤ 187 → c.l "nd" = 0 → c.l "cur" = 0
-  nxN    : 206 ≤ c.pc ∧ c.pc ≤ 211 → c.l "cur" ≠ 0
+  rmVx   : 187 ≤ c.pc ∧ c.pc ≤ 206 → c.l "vx" = g "enode" (c.l "cur")
+  rmDs   : 188 ≤ c.pc ∧ c.pc ≤ 193 → c.l "ds" = g "dstate" (c.l "vx")
+  rmA    : 189 ≤ c.pc ∧ c.pc ≤ 192 → c.l "wd" = 0
+  rmB    : (193 ≤ c.pc ∧ c.pc ≤ 199) ∨ (210 ≤ c.pc ∧ c.pc ≤ 218) → c.l "wd" ≠ 0
+  rmF    : c.pc = 191 → c.l "er" ≠ 0
+  rmLv   : 196 ≤ c.pc ∧ c.pc ≤ 198 → g "dstate" (c.l "vx") = 1
+  rmNx   : c.pc = 197 → c.l "nx" = g "dhead" (c.l "vx")
+  rmChk  : c.pc = 192 ∨ c.pc = 195 ∨ c.pc = 199 ∨ c.pc = 200 → c.l "er" = 0 →
+             (c.l "wd" = 0 → g "dstate" (c.l "vx") = 0) ∧
+             (c.l "wd" ≠ 0 → g "dstate" (c.l "vx") = 1 ∧ g "dhead" (c.l "vx") = 0)
+  rmOk   : 201 ≤ c.pc ∧ c.pc ≤ 206 →
+             (c.l "wd" = 0 → g "dstate" (c.l "vx") = 0) ∧
+             (c.l "wd" ≠ 0 → g "dstate" (c.l "vx") = 1 ∧ g "dhead" (c.l "vx") = 0)
+  rmX    : c.pc = 202 ∨ c.pc = 203 ∨ c.pc = 205 → c.l "nx" = g "enext" (c.l "cur")
+  rmV    : c.pc = 203 → c.l "prev" = 0
+  rmW    : c.pc = 205 → c.l "prev" ≠ 0
+  rmU    : c.pc = 204 ∨ c.pc = 206 → g "enode" (c.l "cur") ≠ 0
+  rmL    : c.pc = 208 ∨ c.pc = 213 → c.l "c" = g "nlink" (c.l "nd")
+  rmL3   : c.pc = 216 → c.l "c" = g "nlink" (c.l "p")
+  ndnz   : 207 ≤ c.pc ∧ c.pc ≤ 219 → c.l "nd" ≠ 0
+  ndb    : 207 ≤ c.pc ∧ c.pc ≤ 216 → c.l "nd" ≤ 3
+  rmNd   : 207 ≤ c.pc ∧ c.pc ≤ 211 → c.l "wd" ≠ 0 → g "dstate" (c.l "nd") = 1 ∧ g "dhead" (c.l "nd") = 0
+  rmQ    : (207 ≤ c.pc ∧ c.pc ≤ 209) ∨ c.pc = 219 ∨ c.pc = 220 ∨ c.pc = 223 ∨ c.pc = 179 ∨ c.pc = 224 →
+             c.l "nd" ≠ 0 → c.l "wd" = 0 → g "dstate" (c.l "nd") = 0
+  rmR    : (212 ≤ c.pc ∧ c.pc ≤ 220) ∨ c.pc = 223 ∨ c.pc = 179 ∨ c.pc = 224 →
+             c.l "nd" ≠ 0 → c.l "wd" ≠ 0 → g "dstate" (c.l "nd") = 2
+  rmPp   : c.pc = 211 → c.l "p" = g "parent" (c.l "nd")
+  pnz    : c.pc = 215 ∨ c.pc = 216 → c.l "p" ≠ 0
+  rmEn   : c.pc = 220 → c.l "nd" = 0 → c.l "er" ≠ 0
+  rmZ    : c.pc = 237 → c.l "nd" = 0 → c.l "cur" = 0
+  nxN    : 257 ≤ c.pc ∧ c.pc ≤ 262 → c.l "cur" ≠ 0
   lkZ    : (65 ≤ c.pc ∧ c.pc ≤ 71) ∨ c.pc = 74 → c.l "x" = 0
-  inZ    : (101 ≤ c.pc ∧ c.pc ≤ 107) ∨ c.pc = 110 ∨ (113 ≤ c.pc ∧ c.pc ≤ 124) → c.l "x2" = 0
-  nx0    : c.pc = 203 → c.l "best" = 0
-  cnz    : (157 ≤ c.pc ∧ c.pc ≤ 173) ∨ c.pc = 188 → c.l "cur" ≠ 0
-  x2nz   : 127 ≤ c.pc ∧ c.pc ≤ 133 → c.l "x2" ≠ 0
-  ndp    : 177 ≤ c.pc ∧ c.pc ≤ 182 → c.l "nd" ≠ 0
+  inZ    : (103 ≤ c.pc ∧ c.pc ≤ 109) ∨ c.pc = 112 ∨ (115 ≤ c.pc ∧ c.pc ≤ 142) ∨ c.pc = 156 ∨ c.pc = 157 →
+             c.l "x2" = 0
+  nx0    : c.pc = 254 → c.l "best" = 0
+  cnz    : (180 ≤ c.pc ∧ c.pc ≤ 222) ∨ c.pc = 238 → c.l "cur" ≠ 0
+  x2nz   : 145 ≤ c.pc ∧ c.pc ≤ 151 → c.l "x2" ≠ 0
+  ndp    : 226 ≤ c.pc ∧ c.pc ≤ 235 → c.l "nd" ≠ 0
+  paP    : c.pc = 328 ∨ c.pc = 329 → c.l "p" = g "parent" (c.l "x")
+  ppz    : c.pc = 329 ∨ (333 ≤ c.pc ∧ c.pc ≤ 338) ∨ (365 ≤ c.pc ∧ c.pc ≤ 370) → c.l "p" ≠ 0
+  orZ    : 357 ≤ c.pc ∧ c.pc ≤ 360 → c.l "p" = 0
+  orK    : c.pc = 359 → c.l "k" = 0 → ∀ y, y < 4 → g "parent" y ≠ c.l "x"
+  orA    : c.pc = 360 ∨ c.pc = 361 → g "dstate" (c.l "x") = 2 ∧ ∀ y, y < 4 → g "parent" y ≠ c.l "x"
+  orB    : c.pc = 361 → g "parent" (c.l "x") = 0
 
-/-- The successor relation of the directory's list. -/
+/-- The successor relation of a directory's list. -/
 abbrev Nx (g : Store) (a b : Nat) : Prop := g "enext" a = b
 
-/-- The list's structure. -/
-structure LOK (g : Store) (L : List Nat) : Prop where
-  ch   : Chain (Nx g) (g "dhead" 0) L
+/-- A directory's list: its structure. -/
+structure LOK (g : Store) (d : Nat) (L : List Nat) : Prop where
+  ch   : Chain (Nx g) (g "dhead" d) L
   nd   : L.Nodup
   rng  : ∀ a, a ∈ L → a ≤ 3
   live : ∀ a, a ∈ L → g "enode" a ≠ 0
   st   : ∀ a, a ∈ L → g "estate" a ≠ 0
   uq   : ∀ a, a ∈ L → ∀ b, b ∈ L → g "ename" a = g "ename" b → a = b
+
+/-- The directories' lists: each a list, no record in two, and the
+list of a node that is not a live directory empty. -/
+structure TOK (g : Store) (L : Nat → List Nat) : Prop where
+  lok : ∀ d, LOK g d (L d)
+  dj  : ∀ d d' a, a ∈ L d → a ∈ L d' → d = d'
+  dd  : ∀ d, g "dstate" d ≠ 1 → L d = []
 
 /-- A scan's place: the list is what it has passed and what is left
 from its cursor, and nothing passed has the name. -/
@@ -202,47 +348,68 @@ def Found (g : Store) (L : List Nat) (cur nm x : Nat) : Prop :=
 /-- No listed record has the name. -/
 def Free (g : Store) (L : List Nat) (nm : Nat) : Prop := ∀ a, a ∈ L → g "ename" a ≠ nm
 
-/-- A CPU's place in the list, by pc. -/
-structure CurOK (g : Store) (L : List Nat) (c : Cpu) : Prop where
-  hasL : has c ≠ 0 → has c ∉ L
+/-- A CPU's place in its directory's list, by pc. -/
+structure CurOK (g : Store) (L : Nat → List Nat) (c : Cpu) : Prop where
+  hasL : has c ≠ 0 → ∀ d, has c ∉ L d
   lkS  : c.pc = 64 ∨ c.pc = 75 →
-           (c.l "x" = 0 ∧ Scan g L (c.l "cur") (c.l "nm")) ∨ Found g L (c.l "cur") (c.l "nm") (c.l "x")
+           (c.l "x" = 0 ∧ Scan g (L (c.l "d")) (c.l "cur") (c.l "nm")) ∨
+             Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x")
   lkC  : (65 ≤ c.pc ∧ c.pc ≤ 70) ∨ c.pc = 74 →
-           c.l "x" = 0 ∧ Scan g L (c.l "cur") (c.l "nm") ∧ c.l "cur" ≠ 0
-  lkX  : c.pc = 71 → c.l "x" = 0 ∧ c.l "cur" ∈ L
-  lkF  : c.pc = 72 ∨ c.pc = 73 → Found g L (c.l "cur") (c.l "nm") (c.l "x")
-  lkR  : c.pc = 76 → Found g L (c.l "cur") (c.l "nm") (c.l "x") ∨ (c.l "x" = 0 ∧ Free g L (c.l "nm"))
-  inS  : c.pc = 100 ∨ c.pc = 111 →
-           (c.l "x2" = 0 ∧ Scan g L (c.l "cur") (c.l "nm")) ∨ Found g L (c.l "cur") (c.l "nm") (c.l "x2")
-  inC  : (101 ≤ c.pc ∧ c.pc ≤ 106) ∨ c.pc = 110 →
-           c.l "x2" = 0 ∧ Scan g L (c.l "cur") (c.l "nm") ∧ c.l "cur" ≠ 0
-  inX  : c.pc = 107 → c.l "x2" = 0 ∧ c.l "cur" ∈ L
-  inF  : c.pc = 108 ∨ c.pc = 109 → Found g L (c.l "cur") (c.l "nm") (c.l "x2")
-  inR  : c.pc = 112 → Found g L (c.l "cur") (c.l "nm") (c.l "x2") ∨ (c.l "x2" = 0 ∧ Free g L (c.l "nm"))
-  inA  : 113 ≤ c.pc ∧ c.pc ≤ 123 → c.l "x2" = 0 ∧ Free g L (c.l "nm")
-  inD  : c.pc = 124 ∨ c.pc = 125 → c.l "x2" = 0 →
-           c.l "e" ∈ L ∧ g "ename" (c.l "e") = c.l "nm" ∧ g "enode" (c.l "e") = c.l "x"
-  inB  : c.pc = 125 → c.l "x2" ≠ 0 → Found g L (c.l "cur") (c.l "nm") (c.l "x2")
-  rmS  : c.pc = 156 ∨ c.pc = 174 → c.l "nd" = 0 → ScanP g L (c.l "cur") (c.l "nm") (c.l "prev")
-  rmC  : (157 ≤ c.pc ∧ c.pc ≤ 165) ∨ c.pc = 167 ∨ c.pc = 172 →
-           ScanP g L (c.l "cur") (c.l "nm") (c.l "prev") ∧ c.l "cur" ≠ 0
-  rmT  : c.pc = 173 → Scan g L (c.l "cur") (c.l "nm") ∧ c.l "cur" ≠ 0 ∧ c.l "prev" = c.l "cur"
-  rmG  : c.pc = 166 ∨ (168 ≤ c.pc ∧ c.pc ≤ 171) ∨ c.pc = 175 ∨ ((c.pc = 174 ∨ c.pc = 156) ∧ c.l "nd" ≠ 0) →
-           Free g L (c.l "nm")
-  nxC  : 205 ≤ c.pc ∧ c.pc ≤ 212 → c.l "cur" = 0 ∨ c.l "cur" ∈ L
-  nxB  : 204 ≤ c.pc ∧ c.pc ≤ 216 → c.l "best" = 0 ∨ c.l "best" ∈ L
-  nxU  : c.pc = 214 → c.l "best" ∈ L
+           c.l "x" = 0 ∧ Scan g (L (c.l "d")) (c.l "cur") (c.l "nm") ∧ c.l "cur" ≠ 0
+  lkX  : c.pc = 71 → c.l "x" = 0 ∧ c.l "cur" ∈ L (c.l "d")
+  lkF  : c.pc = 72 ∨ c.pc = 73 → Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x")
+  lkR  : c.pc = 76 → Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x") ∨
+           (c.l "x" = 0 ∧ Free g (L (c.l "d")) (c.l "nm"))
+  inS  : c.pc = 102 ∨ c.pc = 113 →
+           (c.l "x2" = 0 ∧ Scan g (L (c.l "d")) (c.l "cur") (c.l "nm")) ∨
+             Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x2")
+  inC  : (103 ≤ c.pc ∧ c.pc ≤ 108) ∨ c.pc = 112 →
+           c.l "x2" = 0 ∧ Scan g (L (c.l "d")) (c.l "cur") (c.l "nm") ∧ c.l "cur" ≠ 0
+  inX  : c.pc = 109 → c.l "x2" = 0 ∧ c.l "cur" ∈ L (c.l "d")
+  inF  : c.pc = 110 ∨ c.pc = 111 → Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x2")
+  inR  : c.pc = 114 → Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x2") ∨
+           (c.l "x2" = 0 ∧ Free g (L (c.l "d")) (c.l "nm"))
+  inA  : (115 ≤ c.pc ∧ c.pc ≤ 127) ∨ c.pc = 141 → c.l "x2" = 0 ∧ Free g (L (c.l "d")) (c.l "nm")
+  inD  : (128 ≤ c.pc ∧ c.pc ≤ 140) ∨ c.pc = 142 ∨ c.pc = 143 → c.l "x2" = 0 → c.l "er" = 0 →
+           c.l "e" ∈ L (c.l "d") ∧ g "ename" (c.l "e") = c.l "nm" ∧ g "enode" (c.l "e") = c.l "x"
+  inB  : c.pc = 143 → c.l "x2" ≠ 0 → Found g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "x2")
+  inG  : c.pc = 142 ∨ c.pc = 143 → c.l "x2" = 0 → c.l "er" ≠ 0 → Free g (L (c.l "d")) (c.l "nm")
+  rmS  : c.pc = 179 ∨ c.pc = 223 → c.l "nd" = 0 ∧ c.l "er" = 0 →
+           ScanP g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "prev")
+  rmC  : (180 ≤ c.pc ∧ c.pc ≤ 203) ∨ c.pc = 205 ∨ c.pc = 221 →
+           ScanP g (L (c.l "d")) (c.l "cur") (c.l "nm") (c.l "prev") ∧ c.l "cur" ≠ 0
+  rmT  : c.pc = 222 → Scan g (L (c.l "d")) (c.l "cur") (c.l "nm") ∧ c.l "cur" ≠ 0 ∧ c.l "prev" = c.l "cur"
+  rmG  : c.pc = 204 ∨ (206 ≤ c.pc ∧ c.pc ≤ 219) ∨
+           ((c.pc = 220 ∨ c.pc = 223 ∨ c.pc = 179 ∨ c.pc = 224) ∧ c.l "nd" ≠ 0) ∨
+           (c.pc = 224 ∧ c.l "er" = 0) → Free g (L (c.l "d")) (c.l "nm")
+  nxC  : 256 ≤ c.pc ∧ c.pc ≤ 263 → c.l "cur" = 0 ∨ c.l "cur" ∈ L (c.l "d")
+  nxB  : 255 ≤ c.pc ∧ c.pc ≤ 267 → c.l "best" = 0 ∨ c.l "best" ∈ L (c.l "d")
+  nxU  : c.pc = 265 → c.l "best" ∈ L (c.l "d")
+
+/-- A node that is no directory has no parent word and is no node's
+parent. -/
+def K0 (g : Store) : Prop :=
+  ∀ x, 1 ≤ x → g "dstate" x = 0 → g "parent" x = 0 ∧ ∀ y, y < 4 → g "parent" y ≠ x
+
+/-- The parent words are a forest: a rank that each descends, but a
+root's own. -/
+def Rank (g : Store) : Prop :=
+  ∃ r : Nat → Nat, ∀ c, c < 4 → g "parent" c ≠ 0 → g "parent" c ≠ c → r (g "parent" c) < r c
 
 structure Inv (s : Sys n) : Prop where
   ids  : ∀ c, (s.cpu c).id = c.val
   cpu  : ∀ c, CpuOK s.g (s.cpu c)
   dead : ∀ e, s.g "estate" e = 0 → s.g "enode" e = 0
+  rng  : ∀ e, s.g "enode" e ≤ 3
   eq   : ∀ x, 1 ≤ x → s.g "vcnt" x = s.g "ext" x + countBelow s.g "enode" x 4 +
-           cpuSum s.cpu (fun c => (heldV c).count x)
-  nl   : ∀ x, 1 ≤ x → s.g "nlink" x = countBelow s.g "enode" x 4 +
+           countBelow s.g "parent" x 4 + cpuSum s.cpu (fun c => (heldV c).count x)
+  nl   : ∀ x, 1 ≤ x → s.g "nlink" x = countBelow s.g "enode" x 4 + live s.g x + subs s.g x 4 +
            cpuSum s.cpu (fun c => (heldN c).count x)
   ox   : ∀ c c', c ≠ c' → has (s.cpu c) ≠ 0 → has (s.cpu c) ≠ has (s.cpu c')
-  lst  : ∃ L, LOK s.g L ∧ ∀ c, CurOK s.g L (s.cpu c)
+  k0   : K0 s.g
+  dz   : s.g "dstate" 0 = 0
+  rk   : Rank s.g
+  lst  : ∃ L, TOK s.g L ∧ ∀ c, CurOK s.g L (s.cpu c)
 
 
 /-! ## Lemmas -/
@@ -280,7 +447,8 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
     (hhas : has c ≠ 0 → g' "estate" (has c) = g "estate" (has c) ∧ g' "enode" (has c) = g "enode" (has c))
     (htab : heldP c.pc → (∀ i, g' "ename" i = g "ename" i) ∧ (∀ i, g' "enode" i = g "enode" i) ∧
       (∀ i, g' "enext" i = g "enext" i) ∧ (∀ i, g' "dhead" i = g "dhead" i) ∧
-      (∀ i, g' "nlink" i = g "nlink" i)) :
+      (∀ i, g' "nlink" i = g "nlink" i) ∧ (∀ i, g' "parent" i = g "parent" i) ∧
+      (∀ i, g' "dstate" i = g "dstate" i)) :
     CpuOK g' c where
   cur := fun hp => by rw [hcur]; exact h.cur hp
   holdsH := fun hp => by rw [hown (Or.inl hp)]; exact h.holdsH hp
@@ -290,22 +458,156 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
   me := h.me
   self := h.self
   lp := h.lp
-  d0 := h.d0
+  dh := h.dh
   h0 := h.h0
   hvnz := h.hvnz
+  hvb := h.hvb
   k2 := h.k2
   x3 := h.x3
+  x9 := h.x9
   xnz := h.xnz
+  hd8 := h.hd8
+  hd7 := h.hd7
+  hd9 := h.hd9
   xv := h.xv
+  xb := h.xb
+  xc := h.xc
   e83 := h.e83
   eb := h.eb
+  er0 := h.er0
   lk0 := h.lk0
+  lkK := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.lkK hp
+  lkY := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.lkY hp
+  lkN := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.lkN hp
+  lkO := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.lkO hp
   in0 := h.in0
+  inK := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inK hp
+  inY := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inY hp
+  inN := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inN hp
+  inO := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inO hp
+  inDs := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inDs hp
+  inLv := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inLv hp
+  inDd := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inDd hp
+  inRf := fun hp a1 a2 => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inRf hp a1 a2
+  inM := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inM hp
+  cx := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.cx hp
+  inE := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inE hp
+  inH := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inH hp
+  inL := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inL hp
+  dsx := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.dsx hp
+  fr := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.fr hp
+  s0 := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.s0 hp
+  s1 := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.s1 hp
+  inC3 := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.inC3 hp
   rm0 := h.rm0
   rmP := h.rmP
+  rmK := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmK hp
+  rmY := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmY hp
+  rmN := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmN hp
+  rmO := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmO hp
+  rmVx := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmVx hp
+  rmDs := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmDs hp
+  rmA := h.rmA
+  rmB := h.rmB
+  rmF := h.rmF
+  rmLv := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmLv hp
+  rmNx := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmNx hp
+  rmChk := fun hp a1 => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmChk hp a1
+  rmOk := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmOk hp
+  rmX := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmX hp
   rmV := h.rmV
   rmW := h.rmW
+  rmU := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmU hp
+  rmL := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmL hp
+  rmL3 := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmL3 hp
   ndnz := h.ndnz
+  ndb := h.ndb
+  rmNd := fun hp a1 => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmNd hp a1
+  rmQ := fun hp a1 a2 => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmQ hp a1 a2
+  rmR := fun hp a1 a2 => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmR hp a1 a2
+  rmPp := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.rmPp hp
+  pnz := h.pnz
+  rmEn := h.rmEn
   rmZ := h.rmZ
   nxN := h.nxN
   lkZ := h.lkZ
@@ -314,71 +616,25 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
   cnz := h.cnz
   x2nz := h.x2nz
   ndp := h.ndp
-  lkK := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.lkK hp
-  lkY := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.lkY hp
-  lkN := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.lkN hp
-  lkO := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.lkO hp
-  inK := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.inK hp
-  inY := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.inY hp
-  inN := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.inN hp
-  inO := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.inO hp
-  inM := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.inM hp
-  inC := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.inC hp
-  inE := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.inE hp
-  inH := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.inH hp
-  inL := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.inL hp
-  rmK := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.rmK hp
-  rmY := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.rmY hp
-  rmN := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.rmN hp
-  rmO := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.rmO hp
-  rmX := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.rmX hp
-  rmU := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.rmU hp
-  rmL := fun hp => by
-    obtain ⟨e1, e2, e3, e4, e5⟩ := htab (by unfold heldP; omega)
-    simp only [e1, e2, e3, e4, e5]; exact h.rmL hp
+  paP := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.paP hp
+  ppz := h.ppz
+  orZ := h.orZ
+  orK := fun hp a1 => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.orK hp a1
+  orA := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.orA hp
+  orB := fun hp => by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := htab (by unfold heldP; omega)
+    simp only [e1, e2, e3, e4, e5, e6, e7]; exact h.orB hp
 
-/-- The list's structure reads the head and its own records' words. -/
-theorem LOK.congr {g g' : Store} {L : List Nat} (h : LOK g L) (hd : g' "dhead" 0 = g "dhead" 0)
+/-- A directory's list reads its head and its own records' words. -/
+theorem LOK.congr {g g' : Store} {d : Nat} {L : List Nat} (h : LOK g d L) (hd : g' "dhead" d = g "dhead" d)
     (hx : ∀ a, a ∈ L → g' "enext" a = g "enext" a) (hn : ∀ a, a ∈ L → g' "enode" a = g "enode" a)
-    (hm : ∀ a, a ∈ L → g' "ename" a = g "ename" a) (hs : ∀ a, a ∈ L → g' "estate" a ≠ 0) : LOK g' L where
+    (hm : ∀ a, a ∈ L → g' "ename" a = g "ename" a) (hs : ∀ a, a ∈ L → g' "estate" a ≠ 0) : LOK g' d L where
   ch := by
     rw [hd]
     exact h.ch.congr_on (fun a ha b => by show g "enext" a = b ↔ g' "enext" a = b; rw [hx a ha])
@@ -388,8 +644,12 @@ theorem LOK.congr {g g' : Store} {L : List Nat} (h : LOK g L) (hd : g' "dhead" 0
   st := hs
   uq := fun a ha b hb => by rw [hm a ha, hm b hb]; exact h.uq a ha b hb
 
-theorem LOK.ne_zero {g : Store} {L : List Nat} (h : LOK g L) {a : Nat} (ha : a ∈ L) : a ≠ 0 :=
+theorem LOK.ne_zero {g : Store} {d : Nat} {L : List Nat} (h : LOK g d L) {a : Nat} (ha : a ∈ L) : a ≠ 0 :=
   h.ch.mem_ne_zero ha
+
+/-- A directory whose head is NULL has no record. -/
+theorem LOK.empty {g : Store} {d : Nat} {L : List Nat} (h : LOK g d L) (hz : g "dhead" d = 0) : L = [] := by
+  have := h.ch; rw [hz] at this; exact this.zero
 
 theorem Scan.iff {g g' : Store} {L : List Nat} (cur nm : Nat)
     (hx : ∀ a, a ∈ L → g' "enext" a = g "enext" a) (hm : ∀ a, a ∈ L → g' "ename" a = g "ename" a) :
@@ -434,29 +694,29 @@ theorem Free.iff {g g' : Store} {L : List Nat} (nm : Nat)
   · intro h a ha; rw [← hm a ha]; exact h a ha
   · intro h a ha; rw [hm a ha]; exact h a ha
 
-/-- A CPU's place in the list stands when the listed records' words
+/-- A CPU's place in its list stands when the listed records' words
 do. -/
-theorem CurOK.frame {g g' : Store} {L : List Nat} {c : Cpu} (h : CurOK g L c)
-    (hx : ∀ a, a ∈ L → g' "enext" a = g "enext" a) (hn : ∀ a, a ∈ L → g' "enode" a = g "enode" a)
-    (hm : ∀ a, a ∈ L → g' "ename" a = g "ename" a) : CurOK g' L c := by
-  have e1 : ∀ cur nm, Scan g' L cur nm = Scan g L cur nm := fun cur nm => propext (Scan.iff cur nm hx hm)
-  have e2 : ∀ cur nm prev, ScanP g' L cur nm prev = ScanP g L cur nm prev :=
-    fun cur nm prev => propext (ScanP.iff cur nm prev hx hm)
-  have e3 : ∀ cur nm x, Found g' L cur nm x = Found g L cur nm x :=
-    fun cur nm x => propext (Found.iff cur nm x hn hm)
-  have e4 : ∀ nm, Free g' L nm = Free g L nm := fun nm => propext (Free.iff nm hm)
-  obtain ⟨q_hasL, q_lkS, q_lkC, q_lkX, q_lkF, q_lkR, q_inS, q_inC, q_inX, q_inF, q_inR, q_inA, q_inD, q_inB, q_rmS, q_rmC, q_rmT, q_rmG, q_nxC, q_nxB, q_nxU⟩ := h
+theorem CurOK.frame {g g' : Store} {L : Nat → List Nat} {c : Cpu} (h : CurOK g L c)
+    (hx : ∀ d a, a ∈ L d → g' "enext" a = g "enext" a) (hn : ∀ d a, a ∈ L d → g' "enode" a = g "enode" a)
+    (hm : ∀ d a, a ∈ L d → g' "ename" a = g "ename" a) : CurOK g' L c := by
+  have e1 : ∀ d cur nm, Scan g' (L d) cur nm = Scan g (L d) cur nm :=
+    fun d cur nm => propext (Scan.iff cur nm (hx d) (hm d))
+  have e2 : ∀ d cur nm prev, ScanP g' (L d) cur nm prev = ScanP g (L d) cur nm prev :=
+    fun d cur nm prev => propext (ScanP.iff cur nm prev (hx d) (hm d))
+  have e3 : ∀ d cur nm x, Found g' (L d) cur nm x = Found g (L d) cur nm x :=
+    fun d cur nm x => propext (Found.iff cur nm x (hn d) (hm d))
+  have e4 : ∀ d nm, Free g' (L d) nm = Free g (L d) nm := fun d nm => propext (Free.iff nm (hm d))
+  obtain ⟨q_hasL, q_lkS, q_lkC, q_lkX, q_lkF, q_lkR, q_inS, q_inC, q_inX, q_inF, q_inR, q_inA, q_inD, q_inB, q_inG, q_rmS, q_rmC, q_rmT, q_rmG, q_nxC, q_nxB, q_nxU⟩ := h
   constructor <;> (try simp only [e1, e2, e3, e4]) <;> (first | assumption | skip)
-  intro hp hz
-  obtain ⟨m, a, b⟩ := q_inD hp hz
-  exact ⟨m, by rw [hm _ m]; exact a, by rw [hn _ m]; exact b⟩
+  intro hp hz he
+  obtain ⟨m, a, b⟩ := q_inD hp hz he
+  exact ⟨m, by rw [hm _ _ m]; exact a, by rw [hn _ _ m]; exact b⟩
 
-/-- A CPU outside every section has no place in the list but that
-its record is not in it. -/
-theorem CurOK.out {g : Store} {L : List Nat} {c : Cpu} (hp : ¬ heldP c.pc) (hh : has c ≠ 0 → has c ∉ L) :
-    CurOK g L c := by
-  constructor <;> (first | exact hh | (intro h; exfalso; apply hp; unfold heldP; omega) |
-    (intro h _; exfalso; apply hp; unfold heldP; omega))
+/-- A CPU outside every section has no place in a list but that its
+record is in none. -/
+theorem CurOK.out {g : Store} {L : Nat → List Nat} {c : Cpu} (hp : ¬ heldP c.pc)
+    (hh : has c ≠ 0 → ∀ d, has c ∉ L d) : CurOK g L c := by
+  constructor <;> (first | exact hh | (intro h; exfalso; apply hp; unfold heldP; omega))
 
 theorem ids_upd' {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s.cpu k).id) :
     ∀ c, (upd s.cpu k c' c).id = c.val := by
@@ -468,6 +728,20 @@ theorem id_ne {s : Sys n} (h : Inv s) {c k : Fin n} (hck : c ≠ k) :
     (s.cpu c).id ≠ (s.cpu k).id := by
   rw [h.ids, h.ids]; exact fun e => hck (Fin.ext e)
 
+theorem K0.congr {g g' : Store} (h : K0 g) (hp : ∀ i, g' "parent" i = g "parent" i)
+    (hd : ∀ i, g' "dstate" i = g "dstate" i) : K0 g' := by
+  intro x hx hz
+  rw [hd] at hz
+  obtain ⟨a, b⟩ := h x hx hz
+  exact ⟨by rw [hp]; exact a, fun y hy => by rw [hp]; exact b y hy⟩
+
+theorem Rank.congr {g g' : Store} (h : Rank g) (hp : ∀ i, g' "parent" i = g "parent" i) : Rank g' := by
+  obtain ⟨r, hr⟩ := h
+  exact ⟨r, fun c hc => by rw [hp]; exact hr c hc⟩
+
+theorem live_congr {g g' : Store} (hd : ∀ i, g' "dstate" i = g "dstate" i) (x : Nat) : live g' x = live g x := by
+  simp [live, hd]
+
 /-- A step of CPU `k` to the record `c'` and the store `g'` keeps the
 invariant when each part holds after it. -/
 theorem Inv.gen {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
@@ -475,14 +749,18 @@ theorem Inv.gen {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
     (hk : CpuOK g' c')
     (hfr : ∀ c, c ≠ k → CpuOK g' (s.cpu c))
     (hdead : ∀ e, g' "estate" e = 0 → g' "enode" e = 0)
+    (hrng : ∀ e, g' "enode" e ≤ 3)
     (heq : ∀ x, 1 ≤ x →
-      g' "vcnt" x + (heldV (s.cpu k)).count x + s.g "ext" x + countBelow s.g "enode" x 4 =
-      s.g "vcnt" x + (heldV c').count x + g' "ext" x + countBelow g' "enode" x 4)
+      g' "vcnt" x + (heldV (s.cpu k)).count x + s.g "ext" x + countBelow s.g "enode" x 4 +
+        countBelow s.g "parent" x 4 =
+      s.g "vcnt" x + (heldV c').count x + g' "ext" x + countBelow g' "enode" x 4 +
+        countBelow g' "parent" x 4)
     (hnl : ∀ x, 1 ≤ x →
-      g' "nlink" x + (heldN (s.cpu k)).count x + countBelow s.g "enode" x 4 =
-      s.g "nlink" x + (heldN c').count x + countBelow g' "enode" x 4)
+      g' "nlink" x + (heldN (s.cpu k)).count x + countBelow s.g "enode" x 4 + live s.g x + subs s.g x 4 =
+      s.g "nlink" x + (heldN c').count x + countBelow g' "enode" x 4 + live g' x + subs g' x 4)
     (hox : ∀ c, c ≠ k → has c' ≠ 0 → has (s.cpu c) ≠ 0 → has c' ≠ has (s.cpu c))
-    (hlst : ∃ L, LOK g' L ∧ CurOK g' L c' ∧ ∀ c, c ≠ k → CurOK g' L (s.cpu c)) :
+    (hk0 : K0 g') (hdz : g' "dstate" 0 = 0) (hrk : Rank g')
+    (hlst : ∃ L, TOK g' L ∧ CurOK g' L c' ∧ ∀ c, c ≠ k → CurOK g' L (s.cpu c)) :
     Inv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } where
   ids := ids_upd' h k c' hid
   cpu := fun c => by
@@ -490,6 +768,7 @@ theorem Inv.gen {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
     · subst hck; simpa [upd_same] using hk
     · simpa [upd_ne _ _ _ _ hck] using hfr c hck
   dead := hdead
+  rng := hrng
   eq := fun x hx => by
     have e1 := h.eq x hx
     have e2 := heq x hx
@@ -515,6 +794,9 @@ theorem Inv.gen {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
         · exact fun e => hox c hcc h2 h1 e.symm
       · simp only [upd_ne _ _ _ _ hc, upd_ne _ _ _ _ hc2] at h1 ⊢
         exact h.ox c c₂ hcc h1
+  k0 := hk0
+  dz := hdz
+  rk := hrk
   lst := by
     obtain ⟨L, hL, hkc, hoc⟩ := hlst
     refine ⟨L, hL, fun c => ?_⟩
@@ -531,8 +813,19 @@ theorem Inv.ox_mono {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu)
   · rw [e] at h1 ⊢; exact h.ox k c (Ne.symm hck) h1
   · exact absurd e h1
 
-/-- A step that writes no word of the directory, of a record or of a
-link count, and no word of another CPU's lock clauses. -/
+/-- The lists stand when the words they read do. -/
+theorem TOK.same {g g' : Store} {L : Nat → List Nat} (hT : TOK g L)
+    (w1 : ∀ i, g' "ename" i = g "ename" i) (w2 : ∀ i, g' "enode" i = g "enode" i)
+    (w3 : ∀ i, g' "enext" i = g "enext" i) (w4 : ∀ i, g' "dhead" i = g "dhead" i)
+    (w6 : ∀ i, g' "estate" i = g "estate" i) (w7 : ∀ i, g' "dstate" i = g "dstate" i) : TOK g' L where
+  lok := fun d => (hT.lok d).congr (w4 d) (fun a _ => w3 a) (fun a _ => w2 a) (fun a _ => w1 a)
+    (fun a ha => by rw [w6]; exact (hT.lok d).st a ha)
+  dj := hT.dj
+  dd := fun d hd => hT.dd d (by rw [← w7]; exact hd)
+
+/-- A step that writes no word of a directory, of a record, of a link
+count, of a state or of a parent word, and no word of another CPU's
+lock clauses. -/
 theorem Inv.side {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
     (hid : c'.id = (s.cpu k).id)
     (hg : ∀ w i, w ≠ "vcnt" → w ≠ "ext" → w ≠ "state" → w ≠ "owner" → w ≠ "current" → g' w i = s.g w i)
@@ -543,7 +836,7 @@ theorem Inv.side {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
       s.g "vcnt" x + (heldV c').count x + g' "ext" x)
     (hN : ∀ x, 1 ≤ x → (heldN c').count x = (heldN (s.cpu k)).count x)
     (hhas : has c' = has (s.cpu k) ∨ has c' = 0)
-    (hcur : ∀ L, LOK s.g L → CurOK s.g L (s.cpu k) → CurOK s.g L c') :
+    (hcur : ∀ L, TOK s.g L → CurOK s.g L (s.cpu k) → CurOK s.g L c') :
     Inv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
   have w : ∀ w, w ≠ "vcnt" → w ≠ "ext" → w ≠ "state" → w ≠ "owner" → w ≠ "current" → ∀ i, g' w i = s.g w i :=
     fun w a b c d e i => hg w i a b c d e
@@ -553,20 +846,25 @@ theorem Inv.side {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
   have w4 := w "dhead" (by decide) (by decide) (by decide) (by decide) (by decide)
   have w5 := w "nlink" (by decide) (by decide) (by decide) (by decide) (by decide)
   have w6 := w "estate" (by decide) (by decide) (by decide) (by decide) (by decide)
+  have w7 := w "dstate" (by decide) (by decide) (by decide) (by decide) (by decide)
+  have w8 := w "parent" (by decide) (by decide) (by decide) (by decide) (by decide)
   have cb : ∀ x, countBelow g' "enode" x 4 = countBelow s.g "enode" x 4 :=
     fun x => countBelow_congr 4 (fun i _ => w2 i)
-  obtain ⟨L, hL, hC⟩ := h.lst
-  refine h.gen k c' g' hid hk (fun c hck => ?_) (fun e he => ?_) (fun x hx => ?_) (fun x hx => ?_)
-    (h.ox_mono k c' hhas) ⟨L, ?_, ?_, fun c _ => ?_⟩
+  have cp : ∀ x, countBelow g' "parent" x 4 = countBelow s.g "parent" x 4 :=
+    fun x => countBelow_congr 4 (fun i _ => w8 i)
+  have sb : ∀ x, subs g' x 4 = subs s.g x 4 := fun x => subs_congr 4 (fun i _ => ⟨w8 i, w7 i⟩)
+  obtain ⟨L, hT, hC⟩ := h.lst
+  refine h.gen k c' g' hid hk (fun c hck => ?_) (fun e he => ?_) (fun e => ?_) (fun x hx => ?_) (fun x hx => ?_)
+    (h.ox_mono k c' hhas) (h.k0.congr w8 w7) (by rw [w7]; exact h.dz) (h.rk.congr w8)
+    ⟨L, hT.same w1 w2 w3 w4 w6 w7, ?_, fun c _ => ?_⟩
   · exact (h.cpu c).frame (hoth c hck).1 (hoth c hck).2 (fun _ => ⟨w6 _, w2 _⟩)
-      (fun _ => ⟨w1, w2, w3, w4, w5⟩)
+      (fun _ => ⟨w1, w2, w3, w4, w5, w8, w7⟩)
   · rw [w2]; exact h.dead e (by rw [← w6]; exact he)
-  · have e := heq x hx; rw [cb]; omega
-  · rw [cb, w5, hN x hx]
-  · exact hL.congr (w4 0) (fun a _ => w3 a) (fun a _ => w2 a) (fun a _ => w1 a)
-      (fun a ha => by rw [w6]; exact hL.st a ha)
-  · exact (hcur L hL (hC k)).frame (fun a _ => w3 a) (fun a _ => w2 a) (fun a _ => w1 a)
-  · exact (hC c).frame (fun a _ => w3 a) (fun a _ => w2 a) (fun a _ => w1 a)
+  · rw [w2]; exact h.rng e
+  · have e := heq x hx; rw [cb, cp]; omega
+  · rw [cb, sb, live_congr w7, w5, hN x hx]
+  · exact (hcur L hT (hC k)).frame (fun _ a _ => w3 a) (fun _ a _ => w2 a) (fun _ a _ => w1 a)
+  · exact (hC c).frame (fun _ a _ => w3 a) (fun _ a _ => w2 a) (fun _ a _ => w1 a)
 
 /-- A step that writes none of the words the clauses read: a local
 step, a count's, or one to a word of no clause. -/
@@ -578,7 +876,7 @@ theorem Inv.quiet {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
       s.g "vcnt" x + (heldV c').count x + g' "ext" x)
     (hN : ∀ x, 1 ≤ x → (heldN c').count x = (heldN (s.cpu k)).count x)
     (hhas : has c' = has (s.cpu k) ∨ has c' = 0)
-    (hcur : ∀ L, LOK s.g L → CurOK s.g L (s.cpu k) → CurOK s.g L c') :
+    (hcur : ∀ L, TOK s.g L → CurOK s.g L (s.cpu k) → CurOK s.g L c') :
     Inv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
   have w : ∀ w, w ≠ "vcnt" → w ≠ "ext" → w ≠ "state" → ∀ i, g' w i = s.g w i := fun w a b c i => hg w i a b c
   refine h.side k c' g' hid (fun w i a b c _ _ => hg w i a b c)
@@ -587,6 +885,7 @@ theorem Inv.quiet {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
   exact hk.frame (w _ (by decide) (by decide) (by decide) _) (fun _ => w _ (by decide) (by decide) (by decide) _)
     (fun _ => ⟨w _ (by decide) (by decide) (by decide) _, w _ (by decide) (by decide) (by decide) _⟩)
     (fun _ => ⟨w _ (by decide) (by decide) (by decide), w _ (by decide) (by decide) (by decide),
+      w _ (by decide) (by decide) (by decide), w _ (by decide) (by decide) (by decide),
       w _ (by decide) (by decide) (by decide), w _ (by decide) (by decide) (by decide),
       w _ (by decide) (by decide) (by decide)⟩)
 
@@ -604,6 +903,20 @@ theorem Inv.named_pos {s : Sys n} (h : Inv s) {x a : Nat} (hx : 1 ≤ x) (ha : a
   have e2 := countBelow_pos s.g "enode" x 4 a ha hn
   omega
 
+/-- A vnode a parent word names is counted. -/
+theorem Inv.parent_pos {s : Sys n} (h : Inv s) {x a : Nat} (hx : 1 ≤ x) (ha : a < 4)
+    (hn : s.g "parent" a = x) : 1 ≤ s.g "vcnt" x := by
+  have e1 := h.eq x hx
+  have e2 := countBelow_pos s.g "parent" x 4 a ha hn
+  omega
+
+/-- A vnode whose count is zero is no node's parent. -/
+theorem Inv.zero_childless {s : Sys n} (h : Inv s) {x : Nat} (hx : 1 ≤ x) (hz : s.g "vcnt" x = 0) :
+    ∀ y, y < 4 → s.g "parent" y ≠ x := by
+  intro y hy e
+  have := h.parent_pos hx hy e
+  omega
+
 /-- An acquire's exchange that finds the lock free. -/
 theorem Inv.acq {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s.cpu k).id)
     (hl : (s.cpu k).l "l" = 0)
@@ -612,7 +925,7 @@ theorem Inv.acq {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s
     (hV : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x)
     (hN : ∀ x, 1 ≤ x → (heldN c').count x = (heldN (s.cpu k)).count x)
     (hhas : has c' = has (s.cpu k) ∨ has c' = 0)
-    (hcur : ∀ L, LOK s.g L → CurOK s.g L (s.cpu k) → CurOK s.g L c') :
+    (hcur : ∀ L, TOK s.g L → CurOK s.g L (s.cpu k) → CurOK s.g L c') :
     Inv { g := s.g.set "owner" ((s.cpu k).l "l") ((s.cpu k).l "self"), cpu := upd s.cpu k c',
           ctx := s.ctx } := by
   have hs : ∀ w, w ≠ "owner" → ∀ i, (s.g.set "owner" ((s.cpu k).l "l") ((s.cpu k).l "self")) w i = s.g w i :=
@@ -638,7 +951,7 @@ theorem Inv.rel {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s
     (hV : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x)
     (hN : ∀ x, 1 ≤ x → (heldN c').count x = (heldN (s.cpu k)).count x)
     (hhas : has c' = has (s.cpu k) ∨ has c' = 0)
-    (hcur : ∀ L, LOK s.g L → CurOK s.g L (s.cpu k) → CurOK s.g L c') :
+    (hcur : ∀ L, TOK s.g L → CurOK s.g L (s.cpu k) → CurOK s.g L c') :
     Inv { g := s.g.set "owner" ((s.cpu k).l "l") 0, cpu := upd s.cpu k c', ctx := s.ctx } := by
   have hs : ∀ w, w ≠ "owner" → ∀ i, (s.g.set "owner" ((s.cpu k).l "l") 0) w i = s.g w i :=
     fun w hw i => by simp [Store.set_def, hw]
@@ -653,7 +966,7 @@ theorem Inv.boot {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (u : Nat) (hid :
     (hV : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x)
     (hN : ∀ x, 1 ≤ x → (heldN c').count x = (heldN (s.cpu k)).count x)
     (hhas : has c' = has (s.cpu k) ∨ has c' = 0)
-    (hcur : ∀ L, LOK s.g L → CurOK s.g L (s.cpu k) → CurOK s.g L c') :
+    (hcur : ∀ L, TOK s.g L → CurOK s.g L (s.cpu k) → CurOK s.g L c') :
     Inv { g := s.g.set "current" (s.cpu k).id u, cpu := upd s.cpu k c', ctx := s.ctx } := by
   have hs : ∀ w, w ≠ "current" → ∀ i, (s.g.set "current" (s.cpu k).id u) w i = s.g w i :=
     fun w hw i => by simp [Store.set_def, hw]
@@ -663,30 +976,37 @@ theorem Inv.boot {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (u : Nat) (hid :
   rw [hV x hx, hs _ (by decide), hs _ (by decide)]
 
 theorem Inv_init : Inv (init n) := by
-  refine ⟨fun _ => rfl, fun c => ?_, fun e _ => rfl, fun x hx => ?_, fun x hx => ?_, fun c c' _ ho => ?_,
-    ⟨[], ?_, fun c => ?_⟩⟩
+  refine ⟨fun _ => rfl, fun c => ?_, fun e _ => rfl, fun e => by simp [init], fun x hx => ?_, fun x hx => ?_,
+    fun c c' _ ho => ?_, ?_, rfl, ⟨fun _ => 0, fun c _ hc => absurd rfl hc⟩, ⟨fun _ => [], ?_, fun c => ?_⟩⟩
   · constructor <;> simp [init, heldP, testP, meP, selfP, lpP, has, hasE, hasC, blank]
   · have hx0 : ¬ (0 = x) := by omega
     have e : cpuSum (init n).cpu (fun c => (heldV c).count x) = 0 :=
       cpuSum_eq_zero (fun c => by simp [init, heldV, putP, hx0])
     have z1 : countBelow (init n).g "enode" x 4 = 0 := by simp [countBelow, init, hx0]
-    rw [e, z1]; simp [init]
+    have z2 : countBelow (init n).g "parent" x 4 = 0 := by simp [countBelow, init, hx0]
+    rw [e, z1, z2]; simp [init]
   · have hx0 : ¬ (0 = x) := by omega
     have e : cpuSum (init n).cpu (fun c => (heldN c).count x) = 0 :=
       cpuSum_eq_zero (fun c => by simp [init, heldN])
     have z1 : countBelow (init n).g "enode" x 4 = 0 := by simp [countBelow, init, hx0]
-    rw [e, z1]; simp [init]
+    have z2 : subs (init n).g x 4 = 0 := by simp [subs, init]
+    rw [e, z1, z2]; simp [init, live]
   · simp [init, has, hasE, hasC] at ho
-  · exact ⟨by simpa [init] using Chain.nil, List.nodup_nil, by simp, by simp, by simp, by simp⟩
+  · intro x hx _
+    exact ⟨rfl, fun y _ e => by simp [init] at e; omega⟩
+  · exact ⟨fun d => ⟨by simpa [init] using Chain.nil, List.nodup_nil, by simp, by simp, by simp, by simp⟩,
+      fun _ _ a ha => absurd ha List.not_mem_nil, fun _ _ => rfl⟩
   · constructor <;> simp [init, has, hasE, hasC]
 
 
 /-! ## The list's lemmas -/
 
-theorem Scan.start {g : Store} {L : List Nat} (h : LOK g L) (nm : Nat) : Scan g L (g "dhead" 0) nm :=
+theorem Scan.start {g : Store} {d : Nat} {L : List Nat} (h : LOK g d L) (nm : Nat) :
+    Scan g L (g "dhead" d) nm :=
   ⟨[], L, rfl, h.ch, fun _ ha => absurd ha List.not_mem_nil⟩
 
-theorem ScanP.start {g : Store} {L : List Nat} (h : LOK g L) (nm : Nat) : ScanP g L (g "dhead" 0) nm 0 :=
+theorem ScanP.start {g : Store} {d : Nat} {L : List Nat} (h : LOK g d L) (nm : Nat) :
+    ScanP g L (g "dhead" d) nm 0 :=
   ⟨[], L, rfl, h.ch, fun _ ha => absurd ha List.not_mem_nil, Or.inl ⟨rfl, rfl⟩⟩
 
 theorem Scan.mem {g : Store} {L : List Nat} {cur nm : Nat} (h : Scan g L cur nm) (hc : cur ≠ 0) : cur ∈ L := by
@@ -727,12 +1047,12 @@ theorem Scan.nextP {g : Store} {L : List Nat} {cur nm : Nat} (h : Scan g L cur n
     · rw [List.mem_singleton.1 ha]; exact hn
 
 /-- What a scan stands on, of the name, is found. -/
-theorem Found.of {g : Store} {L : List Nat} {cur nm : Nat} (hL : LOK g L) (hm : cur ∈ L)
+theorem Found.of {g : Store} {d : Nat} {L : List Nat} {cur nm : Nat} (hL : LOK g d L) (hm : cur ∈ L)
     (hn : g "ename" cur = nm) : Found g L cur nm (g "enode" cur) :=
   ⟨hm, hn, rfl, hL.live cur hm⟩
 
 /-- A listed record's successor is a listed record or NULL. -/
-theorem LOK.next_cases {g : Store} {L : List Nat} (h : LOK g L) {a : Nat} (ha : a ∈ L) :
+theorem LOK.next_cases {g : Store} {d : Nat} {L : List Nat} (h : LOK g d L) {a : Nat} (ha : a ∈ L) :
     g "enext" a = 0 ∨ g "enext" a ∈ L := by
   have key : ∀ (hd : Nat) (M : List Nat), Chain (Nx g) hd M → a ∈ M → g "enext" a = 0 ∨ g "enext" a ∈ M := by
     intro hd M hc
@@ -768,24 +1088,28 @@ set_option hygiene false in
 macro "kfacts" : tactic =>
   `(tactic| (have hk := h.cpu k
              have hidk := h.ids k
-             obtain ⟨c_cur, c_me, c_self, c_lp, c_holdsH, c_holdsT, c_d0, c_h0, c_hvnz, c_k2, c_x3, c_xnz, c_xv, c_e83, c_eb, c_hasS, c_blankW, c_lk0, c_lkK, c_lkY, c_lkN, c_lkO, c_in0, c_inK, c_inY, c_inN, c_inO, c_inM, c_inC, c_inE, c_inH, c_inL, c_rm0, c_rmP, c_rmK, c_rmY, c_rmN, c_rmO, c_rmX, c_rmV, c_rmW, c_rmU, c_rmL, c_ndnz, c_rmZ, c_nxN, c_lkZ, c_inZ, c_nx0, c_cnz, c_x2nz, c_ndp⟩ := hk))
+             obtain ⟨c_cur, c_me, c_self, c_lp, c_holdsH, c_holdsT, c_dh, c_h0, c_hvnz, c_hvb, c_k2, c_x3, c_x9, c_xnz, c_hd8, c_hd7, c_hd9, c_xv, c_xb, c_xc, c_e83, c_eb, c_hasS, c_blankW, c_er0, c_lk0, c_lkK, c_lkY, c_lkN, c_lkO, c_in0, c_inK, c_inY, c_inN, c_inO, c_inDs, c_inLv, c_inDd, c_inRf, c_inM, c_cx, c_inE, c_inH, c_inL, c_dsx, c_fr, c_s0, c_s1, c_inC3, c_rm0, c_rmP, c_rmK, c_rmY, c_rmN, c_rmO, c_rmVx, c_rmDs, c_rmA, c_rmB, c_rmF, c_rmLv, c_rmNx, c_rmChk, c_rmOk, c_rmX, c_rmV, c_rmW, c_rmU, c_rmL, c_rmL3, c_ndnz, c_ndb, c_rmNd, c_rmQ, c_rmR, c_rmPp, c_pnz, c_rmEn, c_rmZ, c_nxN, c_lkZ, c_inZ, c_nx0, c_cnz, c_x2nz, c_ndp, c_paP, c_ppz, c_orZ, c_orK, c_orA, c_orB⟩ := hk))
 
 set_option hygiene false in
 /-- The stepping CPU's clauses at the new pc, from those at the old. -/
 macro "ecl " hp:ident : tactic =>
   `(tactic| (kfacts
-             cut_clauses [$hp:ident, upd_apply, Store.set_def, heldP, testP, meP, selfP, lpP, has, hasE, hasC,
+             cut_clauses2 [$hp:ident, upd_apply, Store.set_def, heldP, testP, meP, selfP, lpP, has, hasE, hasC,
                blank, Nat.reduceAdd, Nat.reduceMul, String.reduceEq] <;>
                (first | assumption | omega | (by_cases hv : v < 3 <;> simp [hv] <;> omega) |
+                 (by_cases hv : v < 4 <;> simp [hv] <;> omega) |
+                 (have hc2 := of_decide_eq_true hc.2; omega) | (simp at hc; omega) |
                  (simp_all; done) | (simp_all <;> omega) | skip)))
 
 set_option hygiene false in
-/-- The stepping CPU's place in the list at the new pc, from that at
-the old; what is left is the case's own. -/
+/-- The stepping CPU's place in its list at the new pc, from that at
+the old; what is left is the case's own. `hL` is its directory's
+list. -/
 macro "ecur0 " hp:ident : tactic =>
-  `(tactic| (intro L hL hC
+  `(tactic| (intro L hT hC
+             have hL := hT.lok ((s.cpu k).l "d")
              kfacts
-             obtain ⟨q_hasL, q_lkS, q_lkC, q_lkX, q_lkF, q_lkR, q_inS, q_inC, q_inX, q_inF, q_inR, q_inA, q_inD, q_inB, q_rmS, q_rmC, q_rmT, q_rmG, q_nxC, q_nxB, q_nxU⟩ := hC
+             obtain ⟨q_hasL, q_lkS, q_lkC, q_lkX, q_lkF, q_lkR, q_inS, q_inC, q_inX, q_inF, q_inR, q_inA, q_inD, q_inB, q_inG, q_rmS, q_rmC, q_rmT, q_rmG, q_nxC, q_nxB, q_nxU⟩ := hC
              cut_clauses2 [$hp:ident, upd_apply, has, hasE, hasC, Nat.reduceAdd, Nat.reduceMul,
                String.reduceEq] <;>
                (first | assumption | omega | (intro hm; first | exact q_rmG _ hm | exact q_rmG (by assumption) _ hm) |
@@ -802,17 +1126,21 @@ macro "hcore " hp:ident : tactic =>
     (try simp only [upd_apply, String.reduceEq, ite_true, ite_false, List.count_cons, List.count_nil,
       List.count_append, List.nil_append, List.append_nil, List.cons_append, List.singleton_append, beq_iff_eq,
       count_ite, Nat.add_zero, Nat.zero_add]) <;>
-      (repeat' split) <;> (first | omega | (subst_vars; omega) | (simp_all; done) | (simp_all <;> omega))))
+      (repeat' split) <;> (first | omega | (subst_vars; omega) | grind | (simp_all; done) | (simp_all <;> omega))))
 
 set_option hygiene false in
-/-- The counts balance. -/
-macro "heq0 " hp:ident : tactic =>
-  `(tactic| (intro x hx
+/-- The stepping CPU's facts that a count's balance reads, cut at the
+pc. -/
+macro "hfacts " hp:ident : tactic =>
+  `(tactic| (
              have c_h0 := (h.cpu k).h0
              have c_hvnz := (h.cpu k).hvnz
              have c_k2 := (h.cpu k).k2
              have c_x3 := (h.cpu k).x3
+             have c_x9 := (h.cpu k).x9
              have c_xnz := (h.cpu k).xnz
+             have c_hd8 := (h.cpu k).hd8
+             have c_hd9 := (h.cpu k).hd9
              have c_xv := (h.cpu k).xv
              have c_lk0 := (h.cpu k).lk0
              have c_in0 := (h.cpu k).in0
@@ -820,9 +1148,16 @@ macro "heq0 " hp:ident : tactic =>
              have c_ndnz := (h.cpu k).ndnz
              have c_lkZ := (h.cpu k).lkZ
              have c_inZ := (h.cpu k).inZ
+             have c_orZ := (h.cpu k).orZ
              simp only [$hp:ident, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and, and_false,
                true_implies, false_implies, implies_true, and_self, or_false, false_or, or_true,
-               true_or] at c_h0 c_hvnz c_k2 c_x3 c_xnz c_xv c_lk0 c_in0 c_rm0 c_ndnz c_lkZ c_inZ
+               true_or] at c_h0 c_hvnz c_k2 c_x3 c_x9 c_xnz c_hd8 c_hd9 c_xv c_lk0 c_in0 c_rm0 c_ndnz c_lkZ c_inZ c_orZ))
+
+set_option hygiene false in
+/-- The counts balance. -/
+macro "heq0 " hp:ident : tactic =>
+  `(tactic| (intro x hx
+             hfacts $hp
              hcore $hp))
 
 set_option hygiene false in
@@ -840,9 +1175,10 @@ macro "ehas " hp:ident : tactic =>
              have c_x2nz := (h.cpu k).x2nz
              have c_inZ := (h.cpu k).inZ
              have c_rmZ := (h.cpu k).rmZ
+             have c_er0 := (h.cpu k).er0
              simp only [$hp:ident, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and, and_false,
                true_implies, false_implies, implies_true, and_self, or_false, false_or, or_true,
-               true_or] at c_rm0 c_ndnz c_ndp c_x2nz c_inZ c_rmZ
+               true_or] at c_rm0 c_ndnz c_ndp c_x2nz c_inZ c_rmZ c_er0
              simp only [has, hasE, hasC, $hp:ident, upd_apply, String.reduceEq, Nat.reduceLeDiff,
                Nat.reduceEqDiff, true_and, and_true, false_and, and_false, true_implies, false_implies,
                implies_true, and_self, or_false, false_or, or_true, true_or, ite_true, ite_false, ne_eq,
@@ -877,6 +1213,19 @@ macro "mqw " hp:ident t:tactic : tactic =>
              · (ecur0 $hp) <;> ($t:tactic)))
 
 set_option hygiene false in
+/-- A quiet step whose clauses of the CPU are the case's own too:
+the first tactic closes what `ecl` leaves, the second what `ecur0`
+leaves. -/
+macro "mqc " hp:ident t:tactic "; " u:tactic : tactic =>
+  `(tactic| (refine Inv.quiet h k _ _ rfl ?_ ?_ ?_ ?_ ?_ ?_
+             · efr
+             · (ecl $hp) <;> ($t:tactic)
+             · heq0 $hp
+             · hn0 $hp
+             · ehas $hp
+             · (ecur0 $hp) <;> ($u:tactic)))
+
+set_option hygiene false in
 /-- An instruction that writes no word a clause reads and does not
 branch. -/
 macro "mloc " hp:ident : tactic =>
@@ -887,6 +1236,11 @@ set_option hygiene false in
 macro "mlocw " hp:ident t:tactic : tactic =>
   `(tactic| (step_simp $hp prog_eq
              mqw $hp $t))
+
+set_option hygiene false in
+macro "mlocc " hp:ident t:tactic "; " u:tactic : tactic =>
+  `(tactic| (step_simp $hp prog_eq
+             mqc $hp $t; $u))
 
 set_option hygiene false in
 /-- A branch. -/
@@ -910,6 +1264,17 @@ macro "mbrw " hp:ident t:tactic : tactic =>
                          | (replace hc := show ¬ _ from fun hx => hc (decide_eq_true hx))
                          | (simp at hc) | skip)) <;>
              mqw $hp $t))
+
+set_option hygiene false in
+/-- A branch whose clauses of the CPU are the case's own too. -/
+macro "mbrc " hp:ident t:tactic "; " u:tactic : tactic =>
+  `(tactic| (step_simp $hp prog_eq
+             (try split) <;>
+             (try (rename_i hc
+                   first | (replace hc := of_decide_eq_true hc)
+                         | (replace hc := show ¬ _ from fun hx => hc (decide_eq_true hx))
+                         | (simp at hc) | skip)) <;>
+             mqc $hp $t; $u))
 
 set_option hygiene false in
 /-- An acquire's exchange. -/
@@ -966,57 +1331,76 @@ macro "mboot " hp:ident : tactic =>
 
 /-! ## The stores of a section -/
 
-/-- A CPU's place after the insert's last store. -/
-theorem CurOK.at124 {g : Store} {L : List Nat} {c : Cpu} (hp : c.pc = 124)
-    (h : c.l "x2" = 0 → c.l "e" ∈ L ∧ g "ename" (c.l "e") = c.l "nm" ∧ g "enode" (c.l "e") = c.l "x") :
+/-- A CPU's place after the insert's push. -/
+theorem CurOK.at128 {g : Store} {L : Nat → List Nat} {c : Cpu} (hp : c.pc = 128)
+    (h : c.l "e" ∈ L (c.l "d") ∧ g "ename" (c.l "e") = c.l "nm" ∧ g "enode" (c.l "e") = c.l "x") :
     CurOK g L c := by
   constructor
   case hasL => intro hh; exfalso; apply hh; simp [has, hasE, hasC, hp]
-  case inD => intro _; exact h
-  all_goals (first | (intro hh; exfalso; omega) | (intro hh _; exfalso; omega))
+  case inD => intro _ _ _; exact h
+  all_goals (intro hh; exfalso; omega)
 
 /-- A CPU's place after the remove's unlink. -/
-theorem CurOK.atU {g : Store} {L : List Nat} {c : Cpu} (hp : c.pc = 166 ∨ c.pc = 168)
-    (h1 : c.l "cur" ∉ L) (h2 : Free g L (c.l "nm")) : CurOK g L c := by
+theorem CurOK.atU {g : Store} {L : Nat → List Nat} {c : Cpu} (hp : c.pc = 204 ∨ c.pc = 206)
+    (h1 : ∀ d, c.l "cur" ∉ L d) (h2 : Free g (L (c.l "d")) (c.l "nm")) : CurOK g L c := by
   have hh : has c = c.l "cur" := by rcases hp with hp | hp <;> simp [has, hasE, hasC, hp]
   constructor
   case hasL => intro _; rw [hh]; exact h1
   case rmG => intro _; exact h2
-  all_goals (first | (intro hh; exfalso; omega) | (intro hh _; exfalso; omega))
+  all_goals (intro hh; exfalso; omega)
 
-
-/-- A store off the list: to a word no clause of the list reads, or
-to a record that is not listed. -/
-theorem LOK.off {g : Store} {L : List Nat} (hL : LOK g L) (w : String) (i u : Nat)
-    (hoff : w = "enext" ∨ w = "enode" ∨ w = "ename" ∨ w = "estate" → i ∉ L) (hw : w ≠ "dhead") :
-    LOK (g.set w i u) L ∧ ∀ c, CurOK g L c → CurOK (g.set w i u) L c := by
-  have pt : ∀ w' a, w' = "enext" ∨ w' = "enode" ∨ w' = "ename" ∨ w' = "estate" → a ∈ L →
+/-- A store off every list: to a word no clause of a list reads, or
+to a record that is in none. -/
+theorem TOK.off {g : Store} {L : Nat → List Nat} (hT : TOK g L) (w : String) (i u : Nat)
+    (hoff : w = "enext" ∨ w = "enode" ∨ w = "ename" ∨ w = "estate" → ∀ d, i ∉ L d) (hw : w ≠ "dhead")
+    (hw2 : w ≠ "dstate") :
+    TOK (g.set w i u) L ∧ ∀ c, CurOK g L c → CurOK (g.set w i u) L c := by
+  have pt : ∀ w' d a, w' = "enext" ∨ w' = "enode" ∨ w' = "ename" ∨ w' = "estate" → a ∈ L d →
       (g.set w i u) w' a = g w' a := by
-    intro w' a hw' ha
+    intro w' d a hw' ha
     simp only [Store.set_def]
     split
     · rename_i hh
-      exact absurd (hh.2 ▸ ha) (hoff (hh.1 ▸ hw'))
+      exact absurd (hh.2 ▸ ha) (hoff (hh.1 ▸ hw') d)
     · rfl
-  refine ⟨hL.congr ?_ (fun a ha => pt _ a (Or.inl rfl) ha) (fun a ha => pt _ a (Or.inr (Or.inl rfl)) ha)
-    (fun a ha => pt _ a (Or.inr (Or.inr (Or.inl rfl))) ha)
-    (fun a ha => by rw [pt _ a (Or.inr (Or.inr (Or.inr rfl))) ha]; exact hL.st a ha),
-    fun c hc => hc.frame (fun a ha => pt _ a (Or.inl rfl) ha) (fun a ha => pt _ a (Or.inr (Or.inl rfl)) ha)
-      (fun a ha => pt _ a (Or.inr (Or.inr (Or.inl rfl))) ha)⟩
-  simp [Store.set_def, Ne.symm hw]
+  refine ⟨⟨fun d => (hT.lok d).congr ?_ (fun a ha => pt _ d a (Or.inl rfl) ha)
+    (fun a ha => pt _ d a (Or.inr (Or.inl rfl)) ha)
+    (fun a ha => pt _ d a (Or.inr (Or.inr (Or.inl rfl))) ha)
+    (fun a ha => by rw [pt _ d a (Or.inr (Or.inr (Or.inr rfl))) ha]; exact (hT.lok d).st a ha), hT.dj,
+    fun d hd => hT.dd d ?_⟩,
+    fun c hc => hc.frame (fun d a ha => pt _ d a (Or.inl rfl) ha) (fun d a ha => pt _ d a (Or.inr (Or.inl rfl)) ha)
+      (fun d a ha => pt _ d a (Or.inr (Or.inr (Or.inl rfl))) ha)⟩
+  · simp [Store.set_def, Ne.symm hw]
+  · simpa [Store.set_def, Ne.symm hw2] using hd
 
-/-- The insert's last store: the record at the head. -/
-theorem LOK.push {g : Store} {L : List Nat} (hL : LOK g L) {e nm : Nat} (he : e ≠ 0) (hb : e ≤ 3)
-    (hoff : e ∉ L) (hx : g "enext" e = g "dhead" 0) (hn : g "enode" e ≠ 0) (hs : g "estate" e ≠ 0)
-    (hm : g "ename" e = nm) (hf : Free g L nm) : LOK (g.set "dhead" 0 e) (e :: L) := by
-  have pt : ∀ w' a, w' ≠ "dhead" → (g.set "dhead" 0 e) w' a = g w' a := fun w' a hw' => by
+/-- A store of a directory's state: the lists stand when the node
+has none unless it is made a live directory. -/
+theorem TOK.dst {g : Store} {L : Nat → List Nat} (hT : TOK g L) (i u : Nat) (he : u ≠ 1 → L i = []) :
+    TOK (g.set "dstate" i u) L ∧ ∀ c, CurOK g L c → CurOK (g.set "dstate" i u) L c := by
+  have pt : ∀ w' a, w' ≠ "dstate" → (g.set "dstate" i u) w' a = g w' a := fun w' a hw' => by
+    simp [Store.set_def, hw']
+  refine ⟨⟨fun d => (hT.lok d).congr (pt _ _ (by decide)) (fun a _ => pt _ a (by decide))
+    (fun a _ => pt _ a (by decide)) (fun a _ => pt _ a (by decide))
+    (fun a ha => by rw [pt _ a (by decide)]; exact (hT.lok d).st a ha), hT.dj, fun d hd => ?_⟩,
+    fun c hc => hc.frame (fun _ a _ => pt _ a (by decide)) (fun _ a _ => pt _ a (by decide))
+      (fun _ a _ => pt _ a (by decide))⟩
+  by_cases hdi : d = i
+  · subst hdi
+    exact he (by simpa [Store.set_def] using hd)
+  · exact hT.dd d (by simpa [Store.set_def, hdi] using hd)
+
+/-- The insert's last store: the record at the head of a list. -/
+theorem LOK.push {g : Store} {d : Nat} {L : List Nat} (hL : LOK g d L) {e nm : Nat} (he : e ≠ 0) (hb : e ≤ 3)
+    (hoff : e ∉ L) (hx : g "enext" e = g "dhead" d) (hn : g "enode" e ≠ 0) (hs : g "estate" e ≠ 0)
+    (hm : g "ename" e = nm) (hf : Free g L nm) : LOK (g.set "dhead" d e) d (e :: L) := by
+  have pt : ∀ w' a, w' ≠ "dhead" → (g.set "dhead" d e) w' a = g w' a := fun w' a hw' => by
     simp [Store.set_def, hw']
   refine ⟨?_, List.nodup_cons.2 ⟨hoff, hL.nd⟩, ?_, ?_, ?_, ?_⟩
-  · have e1 : (g.set "dhead" 0 e) "dhead" 0 = e := by simp [Store.set_def]
+  · have e1 : (g.set "dhead" d e) "dhead" d = e := by simp [Store.set_def]
     rw [e1]
-    refine .cons he (show (g.set "dhead" 0 e) "enext" e = g "dhead" 0 by rw [pt _ _ (by decide)]; exact hx) ?_
+    refine .cons he (show (g.set "dhead" d e) "enext" e = g "dhead" d by rw [pt _ _ (by decide)]; exact hx) ?_
     exact hL.ch.congr_on (fun a _ b => by
-      show g "enext" a = b ↔ (g.set "dhead" 0 e) "enext" a = b
+      show g "enext" a = b ↔ (g.set "dhead" d e) "enext" a = b
       rw [pt _ _ (by decide)])
   · intro a ha
     rcases List.mem_cons.1 ha with e1 | ha
@@ -1039,6 +1423,40 @@ theorem LOK.push {g : Store} {L : List Nat} (hL : LOK g L) {e nm : Nat} (he : e 
     · intro e3; rw [e1, hm] at e3; exact absurd e3.symm (hf b hb')
     · intro e3; rw [e2, hm] at e3; exact absurd e3 (hf a ha)
     · exact hL.uq a ha b hb'
+
+/-- The push, of the directories' lists: the record is in none, and
+the directory is a live one. -/
+theorem TOK.push {g : Store} {L : Nat → List Nat} (hT : TOK g L) {d e nm : Nat} (he : e ≠ 0) (hb : e ≤ 3)
+    (hoff : ∀ d', e ∉ L d') (hx : g "enext" e = g "dhead" d) (hn : g "enode" e ≠ 0) (hs : g "estate" e ≠ 0)
+    (hm : g "ename" e = nm) (hf : Free g (L d) nm) (hlv : g "dstate" d = 1) :
+    TOK (g.set "dhead" d e) (upd L d (e :: L d)) := by
+  have pt : ∀ w' a, w' ≠ "dhead" → (g.set "dhead" d e) w' a = g w' a := fun w' a hw' => by
+    simp [Store.set_def, hw']
+  refine ⟨fun d' => ?_, fun d1 d2 a h1 h2 => ?_, fun d' hd => ?_⟩
+  · by_cases hdd : d' = d
+    · subst hdd; rw [upd_same]
+      exact (hT.lok d').push he hb (hoff d') hx hn hs hm hf
+    · rw [upd_ne _ _ _ _ hdd]
+      exact (hT.lok d').congr (by simp [Store.set_def, hdd]) (fun a _ => pt _ a (by decide))
+        (fun a _ => pt _ a (by decide)) (fun a _ => pt _ a (by decide))
+        (fun a ha => by rw [pt _ a (by decide)]; exact (hT.lok d').st a ha)
+  · simp only [upd_apply] at h1 h2
+    by_cases e1 : d1 = d <;> by_cases e2 : d2 = d
+    · rw [e1, e2]
+    · simp only [e1, e2, ite_true, ite_false] at h1 h2
+      rcases List.mem_cons.1 h1 with ea | h1
+      · exact absurd (ea ▸ h2) (hoff d2)
+      · rw [e1]; exact hT.dj d d2 a h1 h2
+    · simp only [e1, e2, ite_true, ite_false] at h1 h2
+      rcases List.mem_cons.1 h2 with ea | h2
+      · exact absurd (ea ▸ h1) (hoff d1)
+      · rw [e2]; exact hT.dj d1 d a h1 h2
+    · simp only [e1, e2, ite_false] at h1 h2
+      exact hT.dj d1 d2 a h1 h2
+  · rw [pt _ _ (by decide)] at hd
+    by_cases hdd : d' = d
+    · subst hdd; exact absurd hlv hd
+    · rw [upd_ne _ _ _ _ hdd]; exact hT.dd d' hd
 
 /-- A chain with the node after `prev` taken out: `R'` is `R` but at
 `prev`, whose successor is now the node's. -/
@@ -1068,13 +1486,13 @@ theorem chain_remove {R R' : Nat → Nat → Prop} (hf : ∀ a b b', R a b → R
         rw [e]; exact List.mem_append_left _ (mem_of_getLast? hl))
       exact .cons h0 ((hR p hpp _).1 hr1) (chain_remove hf hr (q :: rest) _ hc1 hnd'.2 hl hR hp)
 
-/-- The remove's unlink: the store of the record's successor into the
-head, or into the record before it. -/
-theorem LOK.unlink {g : Store} {L : List Nat} {cur nm prev : Nat} (hL : LOK g L)
+/-- The remove's unlink, of one list: the store of the record's
+successor into the head, or into the record before it. -/
+theorem LOK.unlink {g : Store} {d : Nat} {L : List Nat} {cur nm prev : Nat} (hL : LOK g d L)
     (hs : ScanP g L cur nm prev) (hc : cur ≠ 0) (hn : g "ename" cur = nm) (w : String) (i : Nat)
-    (hwi : (prev = 0 ∧ w = "dhead" ∧ i = 0) ∨ (prev ≠ 0 ∧ w = "enext" ∧ i = prev)) :
-    ∃ L', LOK (g.set w i (g "enext" cur)) L' ∧ cur ∉ L' ∧ Free (g.set w i (g "enext" cur)) L' nm ∧
-      ∀ a, a ∈ L' → a ∈ L := by
+    (hwi : (prev = 0 ∧ w = "dhead" ∧ i = d) ∨ (prev ≠ 0 ∧ w = "enext" ∧ i = prev)) :
+    ∃ L', LOK (g.set w i (g "enext" cur)) d L' ∧ cur ∉ L' ∧ Free (g.set w i (g "enext" cur)) L' nm ∧
+      (∀ a, a ∈ L' → a ∈ L) ∧ cur ∈ L ∧ (prev ≠ 0 → prev ∈ L) := by
   obtain ⟨pre, post, e, hch, hp, hl⟩ := hs
   obtain ⟨h', post', e', hr, hch'⟩ := hch.uncons hc
   have hx : g "enext" cur = h' := hr
@@ -1092,6 +1510,11 @@ theorem LOK.unlink {g : Store} {L : List Nat} {cur nm prev : Nat} (hL : LOK g L)
     · exact this.2.2 cur ha cur List.mem_cons_self rfl
     · exact (List.nodup_cons.1 this.2.1).1 ha
   have hcm : cur ∈ L := by rw [e]; exact List.mem_append_right _ List.mem_cons_self
+  have hpm : prev ≠ 0 → prev ∈ L := by
+    intro hp0
+    rcases hl with ⟨hl, _⟩ | hl
+    · exact absurd hl hp0
+    · rw [e]; exact List.mem_append_left _ (mem_of_getLast? hl)
   have pt : ∀ w' a, w' ≠ "dhead" → w' ≠ "enext" → (g.set w i (g "enext" cur)) w' a = g w' a := by
     intro w' a h1 h2
     rcases hwi with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> simp [Store.set_def, h1, h2]
@@ -1101,7 +1524,7 @@ theorem LOK.unlink {g : Store} {L : List Nat} {cur nm prev : Nat} (hL : LOK g L)
     intro e3
     exact hcur (hL.uq a (hsub a ha) cur hcm (e3.trans hn.symm) ▸ ha)
   refine ⟨pre ++ post', ⟨?_, ?_, fun a ha => hL.rng a (hsub a ha), fun a ha => ?_, fun a ha => ?_,
-    fun a ha b hb => ?_⟩, hcur, hfree, hsub⟩
+    fun a ha b hb => ?_⟩, hcur, hfree, hsub, hcm, hpm⟩
   · rcases hwi with ⟨hp0, rfl, rfl⟩ | ⟨hp0, rfl, hi⟩
     · have hpre : pre = [] := by
         rcases hl with ⟨_, hl⟩ | hl
@@ -1110,17 +1533,17 @@ theorem LOK.unlink {g : Store} {L : List Nat} {cur nm prev : Nat} (hL : LOK g L)
           have : prev ∈ L := by rw [e]; exact List.mem_append_left _ (mem_of_getLast? hl)
           exact hL.ne_zero this hp0
       subst hpre
-      have e1 : (g.set "dhead" 0 (g "enext" cur)) "dhead" 0 = h' := by simp [Store.set_def, hx]
+      have e1 : (g.set "dhead" i (g "enext" cur)) "dhead" i = h' := by simp [Store.set_def, hx]
       rw [e1, List.nil_append]
       exact hch'.congr_on (fun a _ b => by
-        show g "enext" a = b ↔ (g.set "dhead" 0 (g "enext" cur)) "enext" a = b
+        show g "enext" a = b ↔ (g.set "dhead" i (g "enext" cur)) "enext" a = b
         simp [Store.set_def])
     · rw [hi]
       have hl' : pre.getLast? = some prev := by
         rcases hl with ⟨hl, _⟩ | hl
         · exact absurd hl hp0
         · exact hl
-      have e1 : (g.set "enext" prev (g "enext" cur)) "dhead" 0 = g "dhead" 0 := by simp [Store.set_def]
+      have e1 : (g.set "enext" prev (g "enext" cur)) "dhead" d = g "dhead" d := by simp [Store.set_def]
       rw [e1]
       refine chain_remove (R := Nx g) (fun a b b' h1 h2 => h1.symm.trans h2) (nx := h') hr pre _
         (e ▸ hL.ch) hnd hl' (fun a ha b => ?_) ?_
@@ -1136,14 +1559,59 @@ theorem LOK.unlink {g : Store} {L : List Nat} {cur nm prev : Nat} (hL : LOK g L)
   · rw [pt _ _ (by decide) (by decide), pt _ _ (by decide) (by decide)]
     exact hL.uq a (hsub a ha) b (hsub b hb)
 
-/-- A holder's exchange of a word of the directory, of a record or
-of a link count: no other CPU is in a section, and a record's node
+/-- The unlink, of the directories' lists: the others are as they
+were. -/
+theorem TOK.unlink {g : Store} {L : Nat → List Nat} {d cur nm prev : Nat} (hT : TOK g L)
+    (hs : ScanP g (L d) cur nm prev) (hc : cur ≠ 0) (hn : g "ename" cur = nm) (w : String) (i : Nat)
+    (hwi : (prev = 0 ∧ w = "dhead" ∧ i = d) ∨ (prev ≠ 0 ∧ w = "enext" ∧ i = prev)) :
+    ∃ L', TOK (g.set w i (g "enext" cur)) L' ∧ (∀ d', cur ∉ L' d') ∧
+      Free (g.set w i (g "enext" cur)) (L' d) nm ∧ (∀ d' a, a ∈ L' d' → a ∈ L d') ∧ cur ∈ L d ∧
+      (∀ d', d' ≠ d → L' d' = L d') := by
+  obtain ⟨M, hM, hcM, hfree, hsub, hcm, hpm⟩ := (hT.lok d).unlink hs hc hn w i hwi
+  have hsub' : ∀ d' a, a ∈ upd L d M d' → a ∈ L d' := by
+    intro d' a ha
+    by_cases hdd : d' = d
+    · subst hdd; rw [upd_same] at ha; exact hsub a ha
+    · rw [upd_ne _ _ _ _ hdd] at ha; exact ha
+  refine ⟨upd L d M, ⟨fun d' => ?_, fun d1 d2 a h1 h2 => hT.dj d1 d2 a (hsub' _ _ h1) (hsub' _ _ h2),
+    fun d' hd => ?_⟩, fun d' hm => ?_, by rw [upd_same]; exact hfree, hsub', hcm,
+    fun d' hdd => upd_ne _ _ _ _ hdd⟩
+  · by_cases hdd : d' = d
+    · subst hdd; rw [upd_same]; exact hM
+    · rw [upd_ne _ _ _ _ hdd]
+      have pt : ∀ w' a, w' = "enext" ∨ w' = "enode" ∨ w' = "ename" ∨ w' = "estate" → a ∈ L d' →
+          (g.set w i (g "enext" cur)) w' a = g w' a := by
+        intro w' a hw' ha
+        rcases hwi with ⟨_, rfl, _⟩ | ⟨hp0, rfl, rfl⟩
+        · rcases hw' with rfl | rfl | rfl | rfl <;> simp [Store.set_def]
+        · simp only [Store.set_def]
+          split
+          · rename_i hh
+            exact absurd (hT.dj d' d a ha (hh.2 ▸ hpm hp0)) hdd
+          · rfl
+      refine (hT.lok d').congr ?_ (fun a ha => pt _ a (Or.inl rfl) ha)
+        (fun a ha => pt _ a (Or.inr (Or.inl rfl)) ha) (fun a ha => pt _ a (Or.inr (Or.inr (Or.inl rfl))) ha)
+        (fun a ha => by rw [pt _ a (Or.inr (Or.inr (Or.inr rfl))) ha]; exact (hT.lok d').st a ha)
+      rcases hwi with ⟨_, rfl, rfl⟩ | ⟨_, rfl, _⟩ <;> simp [Store.set_def, hdd]
+  · have hd' : g "dstate" d' ≠ 1 := by
+      rcases hwi with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> simpa [Store.set_def] using hd
+    have hz := hT.dd d' hd'
+    by_cases hdd : d' = d
+    · subst hdd; rw [upd_same]
+      exact List.eq_nil_iff_forall_not_mem.2 (fun a ha => by have := hsub a ha; rw [hz] at this; simp at this)
+    · rw [upd_ne _ _ _ _ hdd]; exact hz
+  · by_cases hdd : d' = d
+    · subst hdd; rw [upd_same] at hm; exact hcM hm
+    · rw [upd_ne _ _ _ _ hdd] at hm; exact hdd (hT.dj d' d cur hm hcm)
+
+/-- A holder's exchange of a word of a directory's list, of a record
+or of a link count: no other CPU is in a section, and a record's node
 word written is that of the record in the holder's hand. -/
 theorem Inv.dirw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (w : String) (i u : Nat)
     (hw : w = "ename" ∨ w = "enode" ∨ w = "enext" ∨ w = "dhead" ∨ w = "dnextc" ∨ w = "ecookie" ∨ w = "nlink")
     (hid : c'.id = (s.cpu k).id)
     (hh : heldP (s.cpu k).pc)
-    (hi : w = "enode" → i = has (s.cpu k) ∧ has (s.cpu k) ≠ 0)
+    (hi : w = "enode" → i = has (s.cpu k) ∧ has (s.cpu k) ≠ 0 ∧ u ≤ 3)
     (hk : CpuOK (s.g.set w i u) c')
     (heq : ∀ x, 1 ≤ x → (heldV (s.cpu k)).count x + countBelow s.g "enode" x 4 =
       (heldV c').count x + countBelow (s.g.set w i u) "enode" x 4)
@@ -1151,8 +1619,8 @@ theorem Inv.dirw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (w : String) (i 
       (s.g.set w i u) "nlink" x + (heldN (s.cpu k)).count x + countBelow s.g "enode" x 4 =
       s.g "nlink" x + (heldN c').count x + countBelow (s.g.set w i u) "enode" x 4)
     (hox : ∀ c, c ≠ k → has c' ≠ 0 → has (s.cpu c) ≠ 0 → has c' ≠ has (s.cpu c))
-    (hlst : ∃ L, LOK (s.g.set w i u) L ∧ CurOK (s.g.set w i u) L c' ∧
-      ∀ c, c ≠ k → has (s.cpu c) ≠ 0 → has (s.cpu c) ∉ L) :
+    (hlst : ∃ L, TOK (s.g.set w i u) L ∧ CurOK (s.g.set w i u) L c' ∧
+      ∀ c, c ≠ k → has (s.cpu c) ≠ 0 → ∀ d, has (s.cpu c) ∉ L d) :
     Inv { g := s.g.set w i u, cpu := upd s.cpu k c', ctx := s.ctx } := by
   have hs : ∀ w', w' ≠ w → ∀ j, (s.g.set w i u) w' j = s.g w' j :=
     fun w' hw' j => by simp [Store.set_def, hw']
@@ -1161,8 +1629,15 @@ theorem Inv.dirw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (w : String) (i 
   have n3 : "estate" ≠ w := by rcases hw with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   have n5 : "vcnt" ≠ w := by rcases hw with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   have n6 : "ext" ≠ w := by rcases hw with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  have n7 : "parent" ≠ w := by rcases hw with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  have n8 : "dstate" ≠ w := by rcases hw with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  have cp : ∀ x, countBelow (s.g.set w i u) "parent" x 4 = countBelow s.g "parent" x 4 :=
+    fun x => countBelow_congr 4 (fun j _ => hs _ n7 j)
+  have sb : ∀ x, subs (s.g.set w i u) x 4 = subs s.g x 4 :=
+    fun x => subs_congr 4 (fun j _ => ⟨hs _ n7 j, hs _ n8 j⟩)
   obtain ⟨L, hL, hkc, hoc⟩ := hlst
-  refine h.gen k c' _ hid hk (fun c hck => ?_) (fun e he => ?_) (fun x hx => ?_) hnl hox
+  refine h.gen k c' _ hid hk (fun c hck => ?_) (fun e he => ?_) (fun e => ?_) (fun x hx => ?_) (fun x hx => ?_)
+    hox (h.k0.congr (hs _ n7) (hs _ n8)) (by rw [hs _ n8]; exact h.dz) (h.rk.congr (hs _ n7))
     ⟨L, hL, hkc, fun c hck => CurOK.out (h.not_held (Or.inl hh) hck) (hoc c hck)⟩
   · refine (h.cpu c).frame (hs _ n1 _) (fun _ => hs _ n2 _) (fun ho => ⟨hs _ n3 _, ?_⟩)
       (fun hc => absurd hc (h.not_held (Or.inl hh) hck))
@@ -1178,11 +1653,120 @@ theorem Inv.dirw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (w : String) (i 
       by_cases e2 : e = i
       · exfalso
         rw [e2, (hi rfl).1] at he
-        exact ((h.cpu k).hasS (hi rfl).2).1 he
+        exact ((h.cpu k).hasS (hi rfl).2.1).1 he
       · simp only [Store.set_def, e2, and_false, ite_false]; exact h.dead _ he
     · rw [hs _ (fun e' => e e'.symm)]; exact h.dead _ he
-  · rw [hs _ n5, hs _ n6]
+  · by_cases e2 : w = "enode"
+    · subst e2
+      simp only [Store.set_def]
+      split
+      · exact (hi rfl).2.2
+      · exact h.rng e
+    · rw [hs _ (fun e' => e2 e'.symm)]; exact h.rng e
+  · rw [hs _ n5, hs _ n6, cp]
     have e := heq x hx
+    omega
+  · rw [sb, live_congr (hs _ n8)]
+    have e := hnl x hx
+    omega
+
+theorem live_set (g : Store) (i u x : Nat) :
+    live (g.set "dstate" i u) x = if x = i then (if u = 1 then 1 else 0) else live g x := by
+  by_cases hxi : x = i <;> simp [live, Store.set_def, hxi]
+
+/-- A state stored: the clause stands when the node is made no directory
+only with no parent word and no child. -/
+theorem K0.set_dstate {g : Store} (h : K0 g) (i u : Nat)
+    (hu : u = 0 → g "parent" i = 0 ∧ ∀ y, y < 4 → g "parent" y ≠ i) : K0 (g.set "dstate" i u) := by
+  intro x hx hz
+  have pp : ∀ j, (g.set "dstate" i u) "parent" j = g "parent" j := fun j => by simp [Store.set_def]
+  simp only [pp]
+  by_cases hxi : x = i
+  · subst hxi
+    exact hu (by simpa [Store.set_def] using hz)
+  · exact h x hx (by simpa [Store.set_def, hxi] using hz)
+
+/-- A parent word stored, of a directory, naming none or a
+directory. -/
+theorem K0.set_parent {g : Store} (h : K0 g) (i u : Nat) (hi : g "dstate" i ≠ 0)
+    (hu : u = 0 ∨ g "dstate" u ≠ 0) : K0 (g.set "parent" i u) := by
+  intro x hx hz
+  have hz' : g "dstate" x = 0 := by simpa [Store.set_def] using hz
+  obtain ⟨a, b⟩ := h x hx hz'
+  have hxi : x ≠ i := fun e => hi (e ▸ hz')
+  refine ⟨by simpa [Store.set_def, hxi] using a, fun y hy => ?_⟩
+  by_cases hyi : y = i
+  · subst hyi
+    simp only [Store.set_def, and_self, ite_true]
+    rcases hu with e | e
+    · omega
+    · exact fun e2 => e (e2 ▸ hz')
+  · simpa [Store.set_def, hyi] using b y hy
+
+/-- A parent word stored, of a node that is no node's parent: the
+rank of that node moved below its new parent's. -/
+theorem Rank.set_parent {g : Store} (h : Rank g) (i u : Nat) (hk : ∀ y, y < 4 → g "parent" y ≠ i) :
+    Rank (g.set "parent" i u) := by
+  obtain ⟨r, hr⟩ := h
+  refine ⟨fun c => if c = i then r u + 1 else r c, fun c hc h0 hne => ?_⟩
+  by_cases hci : c = i
+  · subst hci
+    have e : (g.set "parent" c u) "parent" c = u := by simp [Store.set_def]
+    rw [e] at hne ⊢
+    simp [hne]
+  · have e : (g.set "parent" i u) "parent" c = g "parent" c := by simp [Store.set_def, hci]
+    rw [e] at h0 hne ⊢
+    have := hr c hc h0 hne
+    simp only [hk c hc, hci, ite_false]
+    exact this
+
+/-- A holder's exchange of a directory's state or of a parent word. -/
+theorem Inv.dstw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (w : String) (i u : Nat)
+    (hw : w = "parent" ∨ w = "dstate")
+    (hid : c'.id = (s.cpu k).id)
+    (hh : heldP (s.cpu k).pc)
+    (hk : CpuOK (s.g.set w i u) c')
+    (heq : ∀ x, 1 ≤ x → (heldV (s.cpu k)).count x + countBelow s.g "parent" x 4 =
+      (heldV c').count x + countBelow (s.g.set w i u) "parent" x 4)
+    (hnl : ∀ x, 1 ≤ x → (heldN (s.cpu k)).count x + live s.g x + subs s.g x 4 =
+      (heldN c').count x + live (s.g.set w i u) x + subs (s.g.set w i u) x 4)
+    (hhas : has c' = has (s.cpu k) ∨ has c' = 0)
+    (hk0 : K0 (s.g.set w i u)) (hrk : Rank (s.g.set w i u)) (hi0 : i ≠ 0)
+    (hdd : w = "dstate" → u ≠ 1 → ∀ L, TOK s.g L → L i = [])
+    (hcur : ∀ L, TOK s.g L → CurOK s.g L (s.cpu k) → CurOK s.g L c') :
+    Inv { g := s.g.set w i u, cpu := upd s.cpu k c', ctx := s.ctx } := by
+  have hs : ∀ w', w' ≠ w → ∀ j, (s.g.set w i u) w' j = s.g w' j :=
+    fun w' hw' j => by simp [Store.set_def, hw']
+  have n1 : "current" ≠ w := by rcases hw with rfl | rfl <;> decide
+  have n2 : "owner" ≠ w := by rcases hw with rfl | rfl <;> decide
+  have n3 : "estate" ≠ w := by rcases hw with rfl | rfl <;> decide
+  have n4 : "enode" ≠ w := by rcases hw with rfl | rfl <;> decide
+  have n5 : "vcnt" ≠ w := by rcases hw with rfl | rfl <;> decide
+  have n6 : "ext" ≠ w := by rcases hw with rfl | rfl <;> decide
+  have n7 : "nlink" ≠ w := by rcases hw with rfl | rfl <;> decide
+  have n8 : "ename" ≠ w := by rcases hw with rfl | rfl <;> decide
+  have n9 : "enext" ≠ w := by rcases hw with rfl | rfl <;> decide
+  have cb : ∀ x, countBelow (s.g.set w i u) "enode" x 4 = countBelow s.g "enode" x 4 :=
+    fun x => countBelow_congr 4 (fun j _ => hs _ n4 j)
+  obtain ⟨L, hT, hC⟩ := h.lst
+  have hTC : TOK (s.g.set w i u) L ∧ ∀ c, CurOK s.g L c → CurOK (s.g.set w i u) L c := by
+    rcases hw with rfl | rfl
+    · exact hT.off "parent" i u (fun e => by rcases e with e | e | e | e <;> exact absurd e (by decide))
+        (by decide) (by decide)
+    · exact hT.dst i u (fun hu => hdd rfl hu L hT)
+  refine h.gen k c' _ hid hk (fun c hck => ?_) (fun e he => ?_) (fun e => ?_) (fun x hx => ?_) (fun x hx => ?_)
+    (h.ox_mono k c' hhas) hk0 (by simpa [Store.set_def, Ne.symm hi0] using h.dz) hrk
+    ⟨L, hTC.1, hTC.2 _ (hcur L hT (hC k)),
+      fun c hck => CurOK.out (h.not_held (Or.inl hh) hck) (hC c).hasL⟩
+  · exact (h.cpu c).frame (hs _ n1 _) (fun _ => hs _ n2 _) (fun _ => ⟨hs _ n3 _, hs _ n4 _⟩)
+      (fun hc => absurd hc (h.not_held (Or.inl hh) hck))
+  · rw [hs _ n4]; rw [hs _ n3] at he; exact h.dead _ he
+  · rw [hs _ n4]; exact h.rng e
+  · rw [hs _ n5, hs _ n6, cb]
+    have e := heq x hx
+    omega
+  · rw [hs _ n7, cb]
+    have e := hnl x hx
     omega
 
 /-- A write of a record's `estate`: the claim of a free record, or
@@ -1195,22 +1779,30 @@ theorem Inv.esw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (i u : Nat)
     (hV : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x)
     (hN : ∀ x, 1 ≤ x → (heldN c').count x = (heldN (s.cpu k)).count x)
     (hox : ∀ c, c ≠ k → has c' ≠ 0 → has (s.cpu c) ≠ 0 → has c' ≠ has (s.cpu c))
-    (hcur : ∀ L, LOK s.g L → CurOK s.g L (s.cpu k) → CurOK s.g L c') :
+    (hcur : ∀ L, TOK s.g L → CurOK s.g L (s.cpu k) → CurOK s.g L c') :
     Inv { g := s.g.set "estate" i u, cpu := upd s.cpu k c', ctx := s.ctx } := by
   have hs : ∀ w', w' ≠ "estate" → ∀ j, (s.g.set "estate" i u) w' j = s.g w' j :=
     fun w' hw' j => by simp [Store.set_def, hw']
   have cb : ∀ x, countBelow (s.g.set "estate" i u) "enode" x 4 = countBelow s.g "enode" x 4 :=
     fun x => countBelow_congr 4 (fun j _ => hs _ (by decide) j)
-  obtain ⟨L, hL, hC⟩ := h.lst
-  have hiL : i ∉ L := by
+  have cp : ∀ x, countBelow (s.g.set "estate" i u) "parent" x 4 = countBelow s.g "parent" x 4 :=
+    fun x => countBelow_congr 4 (fun j _ => hs _ (by decide) j)
+  have sb : ∀ x, subs (s.g.set "estate" i u) x 4 = subs s.g x 4 :=
+    fun x => subs_congr 4 (fun j _ => ⟨hs _ (by decide) j, hs _ (by decide) j⟩)
+  obtain ⟨L, hT, hC⟩ := h.lst
+  have hiL : ∀ d, i ∉ L d := by
+    intro d
     rcases hi with h0 | ⟨e, hne⟩
-    · exact fun hm => hL.st i hm h0
-    · rw [e]; exact (hC k).hasL hne
-  obtain ⟨hL', hfr⟩ := hL.off "estate" i u (fun _ => hiL) (by decide)
-  refine h.gen k c' _ hid hk (fun c hck => ?_) (fun e he => ?_) (fun x hx => ?_) (fun x hx => ?_) hox
-    ⟨L, hL', hfr _ (hcur L hL (hC k)), fun c _ => hfr _ (hC c)⟩
+    · exact fun hm => (hT.lok d).st i hm h0
+    · rw [e]; exact (hC k).hasL hne d
+  obtain ⟨hT', hfr⟩ := hT.off "estate" i u (fun _ => hiL) (by decide) (by decide)
+  refine h.gen k c' _ hid hk (fun c hck => ?_) (fun e he => ?_) (fun e => ?_) (fun x hx => ?_) (fun x hx => ?_)
+    hox (h.k0.congr (hs _ (by decide)) (hs _ (by decide))) (by rw [hs _ (by decide)]; exact h.dz)
+    (h.rk.congr (hs _ (by decide)))
+    ⟨L, hT', hfr _ (hcur L hT (hC k)), fun c _ => hfr _ (hC c)⟩
   · refine (h.cpu c).frame (hs _ (by decide) _) (fun _ => hs _ (by decide) _) (fun ho => ⟨?_, hs _ (by decide) _⟩)
-      (fun _ => ⟨hs _ (by decide), hs _ (by decide), hs _ (by decide), hs _ (by decide), hs _ (by decide)⟩)
+      (fun _ => ⟨hs _ (by decide), hs _ (by decide), hs _ (by decide), hs _ (by decide), hs _ (by decide),
+        hs _ (by decide), hs _ (by decide)⟩)
     have hne : has (s.cpu c) ≠ i := by
       rcases hi with h0 | ⟨e2, hne⟩
       · intro e3; rw [← e3] at h0; exact ((h.cpu c).hasS ho).1 h0
@@ -1223,15 +1815,16 @@ theorem Inv.esw {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (i u : Nat)
       · exact hd hu
       · simp [Store.set_def, hu] at he
     · exact h.dead e (by simpa [Store.set_def, e2] using he)
-  · rw [hV x hx, hs _ (by decide), hs _ (by decide), cb]
-  · rw [hN x hx, hs _ (by decide), cb]
+  · rw [hs _ (by decide)]; exact h.rng e
+  · rw [hV x hx, hs _ (by decide), hs _ (by decide), cb, cp]
+  · rw [hN x hx, hs _ (by decide), cb, sb, live_congr (hs _ (by decide))]
 
 set_option hygiene false in
-/-- The stepping CPU's place in the list over any store, from `hCk`,
+/-- The stepping CPU's place in its list over any store, from `hCk`,
 its place before. -/
 macro "ecurg " hp:ident : tactic =>
   `(tactic| (kfacts
-             obtain ⟨q_hasL, q_lkS, q_lkC, q_lkX, q_lkF, q_lkR, q_inS, q_inC, q_inX, q_inF, q_inR, q_inA, q_inD, q_inB, q_rmS, q_rmC, q_rmT, q_rmG, q_nxC, q_nxB, q_nxU⟩ := hCk
+             obtain ⟨q_hasL, q_lkS, q_lkC, q_lkX, q_lkF, q_lkR, q_inS, q_inC, q_inX, q_inF, q_inR, q_inA, q_inD, q_inB, q_inG, q_rmS, q_rmC, q_rmT, q_rmG, q_nxC, q_nxB, q_nxU⟩ := hCk
              cut_clauses2 [$hp:ident, upd_apply, Store.set_def, has, hasE, hasC, Nat.reduceAdd, Nat.reduceMul,
                String.reduceEq] <;>
                (first | assumption | omega | (intro hm; first | exact q_rmG _ hm | exact q_rmG (by assumption) _ hm) |
@@ -1241,22 +1834,7 @@ set_option hygiene false in
 /-- A count's equation across a section's store, `x` introduced:
 the stepping CPU's facts brought in, then `hcore`. -/
 macro "hvq " hp:ident : tactic =>
-  `(tactic| (
-             have c_h0 := (h.cpu k).h0
-             have c_hvnz := (h.cpu k).hvnz
-             have c_k2 := (h.cpu k).k2
-             have c_x3 := (h.cpu k).x3
-             have c_xnz := (h.cpu k).xnz
-             have c_xv := (h.cpu k).xv
-             have c_lk0 := (h.cpu k).lk0
-             have c_in0 := (h.cpu k).in0
-             have c_rm0 := (h.cpu k).rm0
-             have c_ndnz := (h.cpu k).ndnz
-             have c_lkZ := (h.cpu k).lkZ
-             have c_inZ := (h.cpu k).inZ
-             simp only [$hp:ident, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and, and_false,
-               true_implies, false_implies, implies_true, and_self, or_false, false_or, or_true,
-               true_or] at c_h0 c_hvnz c_k2 c_x3 c_xnz c_xv c_lk0 c_in0 c_rm0 c_ndnz c_lkZ c_inZ
+  `(tactic| (hfacts $hp
              hcore $hp))
 
 end Files.TmpfsDir

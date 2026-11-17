@@ -1447,9 +1447,26 @@ where the path names. With one directory a walk asks a tmpfs one
 question, so today the answer is the directory at one instant; the
 walk's theorem over a tree whose names change between questions is
 u1b2's form and is owed with w2d's directories.
-Guarantees, of files/tmpfs_dir.lean's program (the four functions
-under the lock's specification, and a test that looks up, creates,
-removes and lists with any name and any node), on any number of
+Guarantees, of files/tmpfs_dir.lean's program (seven functions since
+w2d, 2026-11-17: lookup, insert, remove and next, and the
+directories' own, root, parent and orphan; an insert that can make
+its node a live directory whose parent word is the directory it
+was made in, a remove that can take an empty directory's name and
+make it a dead one in the same section; under the lock's
+specification, and a test that does each with any name and any
+node). Beside the statements below, of directories:
+dead_empty, lookup_dead and create_dead (a removed directory lists
+nothing, answers no lookup and takes no name), rmdir_empty (the
+directory an rmdir took listed nothing in the section that made it
+dead), parent_live (a parent word names a node that is not
+released, the word being a reference), parent_tree (the parent
+words have no cycle but a root's own), file_alone (a node that is
+no directory has no parent word and is no node's parent). THE
+KERNEL DOES NOT YET CALL THE DIRECTORIES' PATHS: files/tmpfs.c has
+no mkdir, no rmdir and no orphan at a node's release, and the
+system calls are not there (PLAN.md, HANDOFF and w2d); what it
+calls is what it called before, by the new signatures, and ".."
+through tmpfs_dir_parent. The statements, on any number of
 CPUs, in any interleaving, from any state the invariant holds of,
 and of x86-TSO runs (the program has no plain store,
 tmpfs_dir_tso): name_mutex, two CPUs inside the lock's sections are

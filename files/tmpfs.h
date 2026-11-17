@@ -21,7 +21,16 @@
  * FRAME_OWNER_TMPFS_INDEX). The index and the vnode's size are read
  * and written under the node's `lock` (class tmpfs too), which the
  * core holds across one whole read, write or lseek of an open file
- * (vnode_ops.lock). A directory's names are `dir`. */
+ * (vnode_ops.lock). A directory's names are `dir`; `state` says
+ * whether the node is a directory that takes names (TMPFS_LIVE, from
+ * its making to its rmdir), one removed (TMPFS_DEAD: it lists
+ * nothing and takes no name, while a cwd or an open file may still
+ * hold it) or neither (0: a file, or a directory not yet made one),
+ * and `parent` is the directory it was made in, a root's its own:
+ * what ".." answers, with a reference the word holds from the
+ * directory's making until tmpfs_dir_orphan takes it, after the last
+ * reference to the node is gone. Both are written under the tmpfs's
+ * lock, by files/tmpfs_dir.c and nothing else. */
 #pragma once
 #include <stdint.h>
 #include "concurrency/adaptive.h"
@@ -30,6 +39,8 @@
 
 #define TMPFS_SLOTS    512                           /* FRAME_SIZE / 8: the slots of one frame of an index */
 #define TMPFS_FILE_MAX ((uint64_t)TMPFS_SLOTS * TMPFS_SLOTS * FRAME_SIZE)   /* a file's bytes: EFBIG past it */
+#define TMPFS_LIVE     1                             /* tmpfs_node::state: a directory that takes names */
+#define TMPFS_DEAD     2                             /* one removed */
 
 struct tmpfs_ent;
 
@@ -83,30 +94,60 @@ struct tmpfs_node {
     uint32_t uid;
     uint32_t gid;
     uint64_t pages;
+    uint64_t state;                 /* 0, TMPFS_LIVE or TMPFS_DEAD; under the tmpfs's lock */
+    struct vnode *parent;           /* a directory's parent, a root's itself; one reference; under the lock */
 };
 
+/* A tmpfs vnode is its node (files/tmpfs.c asserts the offset). */
+static inline struct tmpfs_node *tmpfs_nd(struct vnode *v) { return (struct tmpfs_node *)v; }
+
 /* files/tmpfs_dir.c, generated from files/tmpfs_dir.lean. Each is
- * one section of tf->lock.
+ * one section of tf->lock. A directory `d` is its node's vnode.
  * tmpfs_dir_lookup: the node `name` names in d with a reference for
  *   the caller, taken inside the section; NULL when no record has
- *   the name.
- * tmpfs_dir_insert: where no record of d has the name, the caller's
- *   record e, with the name, the next cookie and x as its node, at
- *   the list's head, x's nlink one more and one more reference to x,
- *   the name's: NULL. Where one has: its node with a reference for
- *   the caller, and nothing changed (e is still the caller's).
+ *   the name (so always in a directory that was removed).
+ * tmpfs_dir_insert: where no record of d has the name and d is a
+ *   live directory, the caller's record e, with the name, the next
+ *   cookie and x as its node, at the list's head, x's nlink one more
+ *   and one more reference to x, the name's: NULL and *err 0; with
+ *   kd not 0 and x no directory yet, x is made a live directory in
+ *   the same section, its parent word d with a reference to d, its
+ *   nlink and d's one more each. Where a record has the name: its
+ *   node with a reference for the caller, *err 0, and nothing
+ *   changed. Where none has and d is not a live directory (it was
+ *   removed): NULL and *err ERR(ENOENT), nothing changed. e is still
+ *   the caller's in both.
  * tmpfs_dir_remove: the record of d with the name, out of the list,
  *   its node's nlink one fewer and, after the release, the name's
- *   reference put: the record, the caller's to free. NULL when no
- *   record has the name.
+ *   reference put: the record, the caller's to free, and *err 0.
+ *   With wd 0 the node must be no directory (*err ERR(EISDIR)); with
+ *   wd not 0 it must be a live directory (ERR(ENOTDIR)) that lists
+ *   nothing (ERR(ENOTEMPTY)), and it is made a dead one in the same
+ *   section, its nlink and its parent's one fewer each. NULL and the
+ *   error with nothing changed; NULL and *err 0 when no record has
+ *   the name.
  * tmpfs_dir_next: the record of d with the greatest cookie below
  *   pos, reported into *out inside the section: its cookie. 0 when
- *   there is none. */
-struct vnode *tmpfs_dir_lookup(struct tmpfs *tf, struct tmpfs_dir *d, const char *name, uint64_t len);
-struct vnode *tmpfs_dir_insert(struct tmpfs *tf, struct tmpfs_dir *d, struct tmpfs_ent *e, struct vnode *x,
-                               const char *name, uint64_t len);
-struct tmpfs_ent *tmpfs_dir_remove(struct tmpfs *tf, struct tmpfs_dir *d, const char *name, uint64_t len);
-uint64_t tmpfs_dir_next(struct tmpfs *tf, struct tmpfs_dir *d, uint64_t pos, struct kdirent *out);
+ *   there is none.
+ * tmpfs_dir_root: x, no directory yet, made a live directory that is
+ *   its own parent (a mount's root), with a reference to itself for
+ *   the word; its nlink two more.
+ * tmpfs_dir_parent: x's parent word's node with a reference for the
+ *   caller, taken inside the section; NULL where x has none (a file,
+ *   or a node whose word tmpfs_dir_orphan took).
+ * tmpfs_dir_orphan: where x is a dead directory whose count is zero
+ *   (release calls it: nothing references x), its parent word taken
+ *   out, x no directory any more: the word's node, whose reference
+ *   is now the caller's to put. NULL otherwise, nothing changed. */
+struct vnode *tmpfs_dir_lookup(struct tmpfs *tf, struct vnode *d, const char *name, uint64_t len);
+struct vnode *tmpfs_dir_insert(struct tmpfs *tf, struct vnode *d, struct tmpfs_ent *e, struct vnode *x, uint64_t kd,
+                               const char *name, uint64_t len, uint64_t *err);
+struct tmpfs_ent *tmpfs_dir_remove(struct tmpfs *tf, struct vnode *d, uint64_t wd, const char *name, uint64_t len,
+                                   uint64_t *err);
+uint64_t tmpfs_dir_next(struct tmpfs *tf, struct vnode *d, uint64_t pos, struct kdirent *out);
+void tmpfs_dir_root(struct tmpfs *tf, struct vnode *x);
+struct vnode *tmpfs_dir_parent(struct tmpfs *tf, struct vnode *x);
+struct vnode *tmpfs_dir_orphan(struct tmpfs *tf, struct vnode *x);
 
 /* files/tmpfs_pages.c, generated from files/tmpfs_pages.lean. A page
  * is (hi, lo): byte offset (hi * TMPFS_SLOTS + lo) * FRAME_SIZE. The

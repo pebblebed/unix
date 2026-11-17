@@ -2226,7 +2226,17 @@ establishes is taken as an axiom by everything that runs after it.
     filesystem that can be written, in files/vfs.c, files/calls.c
     and proc/exec.c (PLAN.md, w2b; files/INVARIANTS.md, "The tmpfs";
     syscall/ABI.md). tmpfs.c: the primitives of tmpfs_dir.c and
-    tmpfs_pages.c are as files/tmpfs_prims.h says (a name compared
+    tmpfs_pages.c are as files/tmpfs_prims.h says. Since w2d
+    (2026-11-17) a directory is handed to tmpfs_dir.c as its vnode,
+    a node has a `state` and a `parent` word that tmpfs_dir.c alone
+    writes under the tmpfs's lock, the mount's root is made a
+    directory by tmpfs_dir_root, ".." is tmpfs_dir_parent's answer,
+    and create and unlink pass kd 0 and wd 0 and return the
+    emitted function's error; unlink sets the ctime of the node it
+    looked up, the removed record's node word being cleared by the
+    remove (a node already removed by another call, in the race
+    where the name was replaced between the two). No mkdir, rmdir
+    or orphan is called yet. As before: (a name compared
     and copied whole, at most NAME_MAX bytes; a new frame zeros and
     its owner the tag asked, none at USER_FRAME_RESERVE free; a
     frame freed is one the caller alone has). A node and a name's

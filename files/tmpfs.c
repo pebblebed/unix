@@ -56,7 +56,7 @@ _Static_assert(offsetof(struct tmpfs_node, v) == 0, "a tmpfs vnode is its node")
 
 static const struct vnode_ops tmpfs_vops;
 
-static struct tmpfs_node *node_of(struct vnode *v) { return (struct tmpfs_node *)v; }
+static struct tmpfs_node *node_of(struct vnode *v) { return tmpfs_nd(v); }
 
 /* --- The primitives of tmpfs_dir.c and tmpfs_pages.c ---------------- */
 
@@ -219,13 +219,15 @@ static uint64_t tmpfs_lookup(struct vnode *dir, const char *name, uint64_t len, 
 {
     if (!S_ISDIR(dir->mode))
         return ERR(ENOTDIR);
-    if (is_dot(name, len) || is_dotdot(name, len)) { /* one level: the root is its own ".." (the walk
-                                                        crosses to the covered vnode's before asking) */
-        *out = vnode_get(dir);
-        return 0;
-    }
     struct tmpfs_node *d = node_of(dir);
-    struct vnode *x = tmpfs_dir_lookup(d->tf, &d->dir, name, len);
+    struct vnode *x;
+    if (is_dot(name, len))
+        x = vnode_get(dir);
+    else if (is_dotdot(name, len))                   /* the parent word's node, a root's itself (the walk
+                                                        crosses to the covered vnode's before asking) */
+        x = tmpfs_dir_parent(d->tf, dir);
+    else
+        x = tmpfs_dir_lookup(d->tf, dir, name, len);
     if (x == NULL)
         return ERR(ENOENT);
     *out = x;
@@ -246,7 +248,7 @@ static uint64_t tmpfs_readdir(struct vnode *dir, uint64_t *pos, struct kdirent *
         return ERR(ENOTDIR);
     struct tmpfs_node *d = node_of(dir);
     if (*pos < 2) {
-        uint64_t top = *pos == 0 ? 0 : tmpfs_dir_next(d->tf, &d->dir, UINT64_MAX, out);
+        uint64_t top = *pos == 0 ? 0 : tmpfs_dir_next(d->tf, dir, UINT64_MAX, out);
         out->ino = dir->ino;
         out->type = DT_DIR;
         out->namelen = (uint8_t)(*pos + 1);
@@ -255,7 +257,7 @@ static uint64_t tmpfs_readdir(struct vnode *dir, uint64_t *pos, struct kdirent *
         *pos += 1 + top;
         return 1;
     }
-    uint64_t c = tmpfs_dir_next(d->tf, &d->dir, *pos - 1, out);
+    uint64_t c = tmpfs_dir_next(d->tf, dir, *pos - 1, out);
     if (c == 0)
         return 0;
     *pos = c + 1;
@@ -285,14 +287,18 @@ static uint64_t tmpfs_create(struct vnode *dir, const char *name, uint64_t len, 
         return ERR(ENOMEM);
     }
     memset(e, 0, sizeof *e);
-    struct vnode *was = tmpfs_dir_insert(d->tf, &d->dir, e, &n->v, name, len);
-    if (was == NULL) {                               /* made: the record is the list's, the node named */
+    uint64_t err = 0;
+    struct vnode *was = tmpfs_dir_insert(d->tf, dir, e, &n->v, 0, name, len, &err);
+    if (was == NULL && err == 0) {                   /* made: the record is the list's, the node named */
         dir_changed(d);
         *out = &n->v;
         return 0;
     }
-    kfree(e);                                        /* the name was there: nothing was made */
+    kfree(e);                                        /* the name was there, or the directory was
+                                                        removed: nothing was made */
     vnode_put(&n->v);
+    if (was == NULL)
+        return err;
     if (excl) {
         vnode_put(was);
         return ERR(EEXIST);
@@ -312,14 +318,19 @@ static uint64_t tmpfs_unlink(struct vnode *dir, const char *name, uint64_t len)
     if (!S_ISDIR(dir->mode))
         return ERR(ENOTDIR);
     struct tmpfs_node *d = node_of(dir);
-    struct vnode *x = tmpfs_dir_lookup(d->tf, &d->dir, name, len);
-    struct tmpfs_ent *e = tmpfs_dir_remove(d->tf, &d->dir, name, len);
+    struct vnode *x = tmpfs_dir_lookup(d->tf, dir, name, len);
+    uint64_t err = 0;
+    struct tmpfs_ent *e = tmpfs_dir_remove(d->tf, dir, 0, name, len, &err);
     if (e == NULL) {
         if (x != NULL)
             vnode_put(x);
-        return ERR(ENOENT);
+        return err != 0 ? err : ERR(ENOENT);
     }
-    bool same = e->node == x;                        /* the word compared, not followed */
+    bool same = true;                                /* the record's node word is cleared by the remove
+                                                        (w2d), so the node removed is not known here: the
+                                                        one looked up is taken for it. Where another call
+                                                        replaced the name between the two, the ctime set
+                                                        is that of a node already removed (PLAN.md, w2d) */
     kfree(e);                                        /* out of the list, its reference put: the caller's */
     dir_changed(d);
     if (x != NULL) {
@@ -588,7 +599,7 @@ static uint64_t tmpfs_mount(struct mount *m, const void *source, uint64_t source
         kfree(tf);
         return ERR(ENOMEM);
     }
-    r->v.nlink = 2;
+    tmpfs_dir_root(tf, &r->v);                       /* a live directory, its own parent, nlink 2 */
     m->priv = tf;
     *root = &r->v;
     return 0;

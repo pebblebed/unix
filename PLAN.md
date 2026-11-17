@@ -6,6 +6,111 @@ per-CPU kernel thread is woken from the tick stub through the handoff
 protocol in concurrency/INVARIANTS.md, exercising the interrupt model
 end to end.
 
+HANDOFF, 2026-11-17 (written by the session that coordinated the
+work to this day, for whoever takes it up next, with any tool). Read
+CLAUDE.md, README.md, INVARIANTS.md and HACKING.md first, as CLAUDE.md
+says; this section is where things stand. A page with the same
+content and the older board is doc/plan-board.html (written by
+tools/planboard.py).
+MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
+warning; one "X matches Y" line an emitted file, 84 of them, and the
+census at the end), then `test/boot/run.sh build/kernel.bin` (241
+checks), then `test/diff/run.sh
+build/kernel.bin` (39 programs agreeing with the reference kernel).
+A whole `make` from an empty .lake is over two hours on four cores
+and 16 GB; with the cache, minutes to half an hour by what changed.
+One heavy Lean job at a time (HACKING.md, "Memory").
+LANDED 2026-11-17, each gated, newest last: v7c2's step 4 (09e3025:
+the address-space switch, eviction, last put and handler emitted
+from vm/space_switch.lean); G8p's flip (47465d1: the kernel enqueues
+by scheduler/runqueue3's sched_enqueue_lent, lending off); p4
+(00b1e82: the pipe freed outside its lock, `lock_outlives` proved, a
+fault on main mended, the judge kernel build/pipeclose/); m3b
+(06075e2: empty page tables go back, vm/space.lean's `trim`); w2c
+(a073639: tmpfs attributes, umask, pread64 and pwrite64, statfs,
+truncation; the dispatcher's step theorem split into
+syscall/dispatch.lean and dispatch_step.lean); and w2d's proved
+part, below.
+IN FLIGHT, in order of how near each is.
+(1) w2d, tmpfs directories: THE PROVED FAMILY IS ON MAIN AND THE
+CALLS ARE NOT. files/tmpfs_dir.lean is the seven-function program
+(lookup, insert with `kd`, remove with `wd`, next, root, parent,
+orphan; 377 instructions), files/tmpfs_dir_inv.lean its invariant,
+tmpfs_dir_w1 to _w4 and tmpfs_dir_step the step theorem,
+tmpfs_dir_thm the theorems, under SC and x86-TSO, and
+files/tmpfs_dir.c is emitted from it. files/tmpfs.c calls it for
+what it did before (lookup, create, unlink, readdir, the mount's
+root) with ".." now the parent word's node. LEFT, all trusted C and
+the dispatcher, none of it proof: (a) files/tmpfs.c: vnode_ops.mkdir
+(a node made S_IFDIR, then tmpfs_dir_insert with kd 1) and .rmdir
+(tmpfs_dir_remove with wd 1, the record freed), and tmpfs_release
+calling tmpfs_dir_orphan and putting the node it answers, so a
+removed directory's parent reference goes back; (b) files/calls.c:
+sys_mkdir, sys_mkdirat, sys_rmdir, and unlinkat's AT_REMOVEDIR
+(ENOSYS today), by sys_unlinkat's pattern; (c) three dispatcher
+arms (mkdir 83, rmdir 84, mkdirat 258), each a path copied in:
+append to syscall/dispatch.lean's `cases`, run
+syscall/regen_proof.py (it writes dispatch.lean's and
+dispatch_step.lean's windows), and add the new sites by hand to the
+lists PLAN's w2b and w2c entries name; (d) judge lines in
+user/t_tmpfs.c against the reference kernel (mkdir, rmdir of an
+empty and a full directory, ".." of a removed cwd, getdents), and
+syscall/ABI.md. One inexactness to mend with it: tmpfs_unlink sets
+the ctime of the node it looked up, since the remove now clears the
+record's node word (the comment there). files/tmpfs_dir_sim.py is
+the statement on executions (24 runs, nine mutants each failing).
+(2) G8p, part 2: port scheduler/whole3's family onto runqueue3's
+enqueue, so that the scheduler's liveness and INTR_OFF_MAX are
+theorems of the running text again (expected 7 400 at four CPUs,
+by arithmetic); until then every document that states them says
+they are of the enqueue before the flip.
+(3) THE LENDING SWITCH IS HELD (the coordinating session's hold,
+which the owner may lift): priority lending is proved of a model
+whose locks and thread records are never freed or reused
+(concurrency/lendlock.lean); G8s found by reading that the kernel
+does both, wrote the protocol that closes it, and prepared the
+switch on the side branch origin/wip/G8s (not for main as it is);
+G8t built the twin model with those steps
+(concurrency/lendlock2.lean, 412 instructions) and proved its first
+layer (about a tenth of the family); G8u, the rest, was not begun.
+The switch lands when lendlock2's family is proved, or on the
+owner's word to take it on the simulator's evidence alone.
+SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
+wip/w2c and wip/w2d are on main in substance (squashed) and can be
+deleted. wip/G8s is the only one holding work that is not on main.
+QUEUE, each cut from something a done grain left owed (its entry
+below has the detail): g6e (the census's prototype finder is wrong
+in 372 rows; its "no difference found" wants a rerun); pw1 (a wake
+of a process's channel after proc_lock is released: a possible
+write to a freed record, by reading only; wants a judge like p4's);
+m6 (two groups on one address space can panic space_protect and
+space_unmap_run, by reading only); p3 (the pipe's read by
+peek-then-commit, so a faulting read loses no bytes); n2c (UDP and
+names through netd), n2f's cut 2 (AF_UNIX bind, listen, accept);
+sp2 (thread placement at creation, doc/sched-survey.md); w2e
+(rename), w2f (links), w2g (mount(2) "tmpfs"); u1f and u1g (FUSE's
+writes, after w2d and w2e); c25 (the three-module join, after the
+lending switch); the space-set shrink as a proved step (j2's
+finding); getcwd on vnode_path; the deletion of the old fd.lean
+family.
+OPEN WITH THE OWNER, none blocking: the lending hold above and the
+exponential-in-nesting wake bound; doc/sched-survey.md's five
+questions on placement; the hardware line "a not-present entry is
+never cached" (cited from memory in m5b, to be checked against the
+manual); w2a's questions (file mmap of tmpfs later; size half of
+memory; no writable /; hard links yes); t2's three constants for
+the thread cap; s3's choice that a fault in init exits rather than
+panics; n2f's ETOOMANYREFS for an AF_UNIX socket passed over
+AF_UNIX; whether the three findings by reading (pw1, m6, g6e) go
+ahead of new features.
+HOW THE WORK WAS RUN, for what it is worth to the next hand. One
+grain a commit on main, gated; a statement tried on executions (a
+simulator with mutants) before it is proved; a judge (a test that
+fails on the fault) before a mend; trusted C named in
+arch/x86_64/INVARIANTS.md; and nothing emitted into the kernel
+ahead of its invariant and step theorem. The cloud sessions that
+did the grains are stopped and hold nothing that is not on origin.
+
 Status: milestones 1 to 6 done (1 to 3 on 2026-10-27, 4 and 5 on
 2026-10-28, 6 on 2026-10-29): the MVP boots four CPUs under QEMU,
 each to the scheduler's idle loop with its own calibrated APIC timer
@@ -15682,7 +15787,29 @@ LEFT, each recorded where it lives:
 - the tmpfs's readdir fixes its bound when ".." is passed; whether
   the reference kernel fixes it there or at the open is not
   measured (t_tmpfs's line creates after "..").
-(w2d, larger model; w2a's cut, the owner's word of 2026-11-16; taken, 2026-11-16)
+(w2d, larger model; w2a's cut, the owner's word of 2026-11-16;
+taken, 2026-11-16; paused with the rest; its proved part landed
+from the coordinating thread, 2026-11-17; THE CALLS ARE LEFT)
+w2d, IN PART, 2026-11-17: the directories' program, its invariant,
+its step theorem and its theorems are on main and the kernel runs
+the emitted text; mkdir and rmdir are not reachable yet. What is in
+and exactly what is left is the HANDOFF section's item (1), at the
+head of this file; the statements are files/INVARIANTS.md's ("The
+tmpfs", the paragraph of tmpfs_dir.lean's guarantees). The session
+that wrote the family had it on a side branch at the pause, noted
+as unfinished; built on main it needed a recursion limit in
+tmpfs_dir_thm.lean, the walk's end pc in tmpfs_path.lean (492), and
+ENOTEMPTY in syscall/syscall.h. The simulator had never reached the
+orphan and one mutant could not fail as written: it runs two mixes
+of operations by turns now, and that mutant takes the lookup's
+reference after the release in fact.
+GATE on the tree pushed (main at a073639 with this commit): make,
+no warning, 84 "matches" lines, tmpfs_dir.c among them, the census
+passing with six lines added (the four error symbols, stand-ins
+whose theorems read only zero or not, and the two `*err = er`);
+test/boot PASS, 241 checks; test/diff, 39 of 39 programs agree
+(t_tmpfs and the shell session as before: nothing a program can
+call changed).
 (w2c, smaller model; w2a's cut, the owner's word of 2026-11-16; taken, 2026-11-16)
 w2c DONE (2026-11-17): the attribute calls on the tmpfs, a partial
 truncation emitted and proved, umask, pread64 and pwrite64, statfs's

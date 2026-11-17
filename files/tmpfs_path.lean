@@ -5,11 +5,12 @@ import files.tmpfs_dir_thm
 /-!
 # files/tmpfs_path.lean
 
-A create and an unlink by path on the tmpfs (PLAN.md, w2b), joined
-to the walk to the parent.
+A create and an unlink by path on the tmpfs (PLAN.md, w2b), and a
+mkdir and an rmdir (w2d), joined to the walk to the parent.
 
 A call that acts on a name (files/calls.c: open_resolve for O_CREAT,
-sys_unlinkat) makes two steps. It walks to the path's parent
+sys_mkdirat, sys_unlinkat with and without AT_REMOVEDIR) makes two
+steps. It walks to the path's parent
 (vfs_lookup_parent), which hands out the directory and the path's
 last component; then it asks the directory's filesystem to act on
 that name (the tmpfs: files/tmpfs_dir.lean's insert and remove, each
@@ -28,10 +29,15 @@ tmpfs is promised rests on a hypothesis about the walk:
   name for the path (`ParentOf`) with the path's last component
   (`ParentArrived`), and at that release the directory lists that
   component: in the caller's record naming the caller's node (the
-  file was made), or in a record that was there (the name was
-  taken: the node answered is its node).
-* `unlink_names`: likewise for a remove: at its release no listed
-  record has the path's last component.
+  file or the directory was made), or in a record that was there
+  (the name was taken: the node answered is its node); or the
+  directory the walk arrived at was removed meanwhile, lists nothing
+  and nothing was made (the insert's error). A mkdir is the insert
+  that makes its node a directory in the same section.
+* `unlink_names`: likewise for a remove that took a record or found
+  none: at its release no listed record has the path's last
+  component; and where it was an rmdir's, the node whose name it
+  took is a dead directory that lists nothing.
 
 Their hypotheses are `parent_arrives`'s, of the walk's run, and the
 directory theorems', of the directory's.
@@ -81,24 +87,29 @@ theorem create_names (enc : List Nat → Nat)
       (envW g0 kids lt ra cv).Agrees (S t').g tab r)
     (hend : ((S T).cpu k).pc = 492)
     {m : Nat} {s0 s : Sys m} (h0 : TmpfsDir.Inv s0) (hr : Reach TmpfsDir.prog s0 s) (j : Fin m)
-    (hpc : (s.cpu j).pc = 125) (hnm : (s.cpu j).l "nm" = enc (lastName text)) :
+    (hpc : (s.cpu j).pc = 143) (hnm : (s.cpu j).l "nm" = enc (lastName text)) :
     (∃ A, ParentOf (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start") text A ∧
       ParentArrived A text (S T).g ((S T).cpu k).l) ∧
-    ∃ L, TmpfsDir.LOK s.g L ∧
-      ((s.cpu j).l "x2" = 0 → (s.cpu j).l "e" ∈ L ∧
+    ∃ L, TmpfsDir.TOK s.g L ∧
+      ((s.cpu j).l "x2" = 0 → (s.cpu j).l "er" = 0 → (s.cpu j).l "e" ∈ L ((s.cpu j).l "d") ∧
         s.g "ename" ((s.cpu j).l "e") = enc (lastName text) ∧
         s.g "enode" ((s.cpu j).l "e") = (s.cpu j).l "x") ∧
       ((s.cpu j).l "x2" ≠ 0 →
-        TmpfsDir.Found s.g L ((s.cpu j).l "cur") (enc (lastName text)) ((s.cpu j).l "x2")) := by
+        TmpfsDir.Found s.g (L ((s.cpu j).l "d")) ((s.cpu j).l "cur") (enc (lastName text))
+          ((s.cpu j).l "x2")) ∧
+      ((s.cpu j).l "x2" = 0 → (s.cpu j).l "er" ≠ 0 →
+        s.g "dstate" ((s.cpu j).l "d") ≠ 1 ∧ L ((s.cpu j).l "d") = [] ∧ ∀ d, (s.cpu j).l "e" ∉ L d) := by
   refine ⟨parent_arrives kids tab lt ra cv g0 S k text T hrun hist hch hg0 hpc0 hwl hnm0 hstr hl0 hlt hws hout hsib
     hboot hag hend, ?_⟩
   have h := TmpfsDir.insert_sees h0 hr j hpc
   rw [hnm] at h
   exact h
 
-/-- An unlink by path: the walk's answer is the path's parent and last
-component, and at the remove's release no listed record has that
-component. -/
+/-- An unlink or an rmdir by path: the walk's answer is the path's
+parent and last component, and at the release of a remove that took
+a record or found none no listed record has that component; the node
+whose name an rmdir took is then a dead directory that lists
+nothing. -/
 theorem unlink_names (enc : List Nat → Nat)
     {n : Nat} (kids : Nat → List Nat) (tab : List Nat) (lt : Nat → List Nat) (ra cv : Nat → Nat)
     (g0 : Store) (S : Nat → Sys n) (k : Fin n) (text : List Nat) (T : Nat)
@@ -121,15 +132,18 @@ theorem unlink_names (enc : List Nat → Nat)
       (envW g0 kids lt ra cv).Agrees (S t').g tab r)
     (hend : ((S T).cpu k).pc = 492)
     {m : Nat} {s0 s : Sys m} (h0 : TmpfsDir.Inv s0) (hr : Reach TmpfsDir.prog s0 s) (j : Fin m)
-    (hpc : (s.cpu j).pc = 175) (hnm : (s.cpu j).l "nm" = enc (lastName text)) :
+    (hpc : (s.cpu j).pc = 224) (hnm : (s.cpu j).l "nm" = enc (lastName text))
+    (hok : (s.cpu j).l "nd" ≠ 0 ∨ (s.cpu j).l "er" = 0) :
     (∃ A, ParentOf (envW g0 kids lt ra cv).W (((S 0).cpu k).l "root") (((S 0).cpu k).l "start") text A ∧
       ParentArrived A text (S T).g ((S T).cpu k).l) ∧
-    ∃ L, TmpfsDir.LOK s.g L ∧ TmpfsDir.Free s.g L (enc (lastName text)) := by
+    (∃ L, TmpfsDir.TOK s.g L ∧ TmpfsDir.Free s.g (L ((s.cpu j).l "d")) (enc (lastName text))) ∧
+    ((s.cpu j).l "nd" ≠ 0 → (s.cpu j).l "wd" ≠ 0 →
+      s.g "dstate" ((s.cpu j).l "nd") = 2 ∧ ∃ L, TmpfsDir.TOK s.g L ∧ L ((s.cpu j).l "nd") = []) := by
   refine ⟨parent_arrives kids tab lt ra cv g0 S k text T hrun hist hch hg0 hpc0 hwl hnm0 hstr hl0 hlt hws hout hsib
     hboot hag hend, ?_⟩
-  have h := TmpfsDir.remove_sees h0 hr j hpc
+  have h := TmpfsDir.remove_sees h0 hr j hpc hok
   rw [hnm] at h
-  exact h
+  exact ⟨h, fun hn hw => TmpfsDir.rmdir_empty h0 hr j hpc hn hw⟩
 
 /-- info: 'Files.TmpfsPath.create_names' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms create_names

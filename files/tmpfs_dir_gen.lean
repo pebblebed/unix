@@ -22,52 +22,70 @@ open Model
 def ctx : Ctx where
   global  := fun g => g
   indexed := fun g i =>
-    if g = "dhead" then s!"{i}->head"
-    else if g = "dnextc" then s!"{i}->nextc"
+    if g = "dhead" then s!"tmpfs_nd({i})->dir.head"
+    else if g = "dnextc" then s!"tmpfs_nd({i})->dir.nextc"
+    else if g = "dstate" then s!"tmpfs_nd({i})->state"
+    else if g = "parent" then s!"tmpfs_nd({i})->parent"
     else if g = "enext" then s!"{i}->next"
     else if g = "enode" then s!"{i}->node"
     else if g = "ecookie" then s!"{i}->cookie"
     else if g = "nlink" then s!"{i}->nlink"
+    else if g = "vcnt" then s!"{i}->refs"
     else s!"{g}[{i}]"
   prim    := fun p => p
   localType := fun x =>
-    if x = "d" then "struct tmpfs_dir *"
-    else if x = "e" ∨ x = "cur" ∨ x = "prev" ∨ x = "nx" ∨ x = "best" then "struct tmpfs_ent *"
-    else if x = "x" ∨ x = "x2" ∨ x = "nd" then "struct vnode *"
+    if x = "e" ∨ x = "cur" ∨ x = "prev" ∨ x = "nx" ∨ x = "best" then "struct tmpfs_ent *"
+    else if x = "d" ∨ x = "x" ∨ x = "x2" ∨ x = "nd" ∨ x = "vx" ∨ x = "p" then "struct vnode *"
     else "uint64_t"
   wordType := fun w =>
     if w = "dhead" ∨ w = "enext" then "struct tmpfs_ent *"
-    else if w = "enode" then "struct vnode *"
+    else if w = "enode" ∨ w = "parent" then "struct vnode *"
     else "uint64_t"
   indexType := fun w =>
-    if w = "dhead" ∨ w = "dnextc" then "struct tmpfs_dir *"
-    else if w = "nlink" then "struct vnode *"
+    if w = "dhead" ∨ w = "dnextc" ∨ w = "dstate" ∨ w = "parent" ∨ w = "nlink" ∨ w = "vcnt" then "struct vnode *"
     else "struct tmpfs_ent *"
 
 def lookupFn : Fn :=
   { name := "tmpfs_dir_lookup",
-    params := "struct tmpfs *tf, struct tmpfs_dir *d, const char *name, uint64_t len",
+    params := "struct tmpfs *tf, struct vnode *d, const char *name, uint64_t len",
     paramNames := ["tf", "d", "name", "len"],
     body := lookupS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
     retType := "struct vnode *", retVal := some (.var "x"), extraLocals := ["ok"] }
 def insertFn : Fn :=
   { name := "tmpfs_dir_insert",
-    params := "struct tmpfs *tf, struct tmpfs_dir *d, struct tmpfs_ent *e, struct vnode *x, const char *name, uint64_t len",
-    paramNames := ["tf", "d", "e", "x", "name", "len"],
+    params := "struct tmpfs *tf, struct vnode *d, struct tmpfs_ent *e, struct vnode *x, uint64_t kd, const char *name, uint64_t len, uint64_t *err",
+    paramNames := ["tf", "d", "e", "x", "kd", "name", "len", "err"],
     body := insertS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
     retType := "struct vnode *", retVal := some (.var "x2"), extraLocals := ["ok"] }
 def removeFn : Fn :=
   { name := "tmpfs_dir_remove",
-    params := "struct tmpfs *tf, struct tmpfs_dir *d, const char *name, uint64_t len",
-    paramNames := ["tf", "d", "name", "len"],
+    params := "struct tmpfs *tf, struct vnode *d, uint64_t wd, const char *name, uint64_t len, uint64_t *err",
+    paramNames := ["tf", "d", "wd", "name", "len", "err"],
     body := removeS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
     retType := "struct tmpfs_ent *", retVal := some (.var "cur"), extraLocals := ["ok"] }
 def nextFn : Fn :=
   { name := "tmpfs_dir_next",
-    params := "struct tmpfs *tf, struct tmpfs_dir *d, uint64_t pos, struct kdirent *out",
+    params := "struct tmpfs *tf, struct vnode *d, uint64_t pos, struct kdirent *out",
     paramNames := ["tf", "d", "pos", "out"],
     body := nextS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
     retType := "uint64_t", retVal := some (.var "bc") }
+def rootFn : Fn :=
+  { name := "tmpfs_dir_root",
+    params := "struct tmpfs *tf, struct vnode *x",
+    paramNames := ["tf", "x"],
+    body := rootS Concurrency.Adaptive.acquire Concurrency.Adaptive.release }
+def parentFn : Fn :=
+  { name := "tmpfs_dir_parent",
+    params := "struct tmpfs *tf, struct vnode *x",
+    paramNames := ["tf", "x"],
+    body := parentS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    retType := "struct vnode *", retVal := some (.var "p") }
+def orphanFn : Fn :=
+  { name := "tmpfs_dir_orphan",
+    params := "struct tmpfs *tf, struct vnode *x",
+    paramNames := ["tf", "x"],
+    body := orphanS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    retType := "struct vnode *", retVal := some (.var "p") }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
@@ -99,4 +117,5 @@ end Files.TmpfsDir
 
 def main : IO Unit :=
   IO.print (Model.emit Files.TmpfsDir.ctx Files.TmpfsDir.header
-    [Files.TmpfsDir.lookupFn, Files.TmpfsDir.insertFn, Files.TmpfsDir.removeFn, Files.TmpfsDir.nextFn])
+    [Files.TmpfsDir.lookupFn, Files.TmpfsDir.insertFn, Files.TmpfsDir.removeFn, Files.TmpfsDir.nextFn,
+     Files.TmpfsDir.rootFn, Files.TmpfsDir.parentFn, Files.TmpfsDir.orphanFn])
