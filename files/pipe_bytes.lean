@@ -114,10 +114,10 @@ theorem RI_step (hI : Inv s) (hJ : J s) (h : RI s) (k : Fin n) (v : Nat) :
     · exact RI.s198 hI hJ h k v e
     · exact RI.s207 hI hJ h k v e
     · exact RI.s208 hI hJ h k v e
-    · exact RI.s264 hI hJ h k v e
-    · exact RI.s265 hI hJ h k v e
-    · exact RI.s321 hI hJ h k v e
-    · exact RI.s344 hI hJ h k v e
+    · exact RI.s238 hI hJ h k v e
+    · exact RI.s239 hI hJ h k v e
+    · exact RI.s269 hI hJ h k v e
+    · exact RI.s292 hI hJ h k v e
   · exact h.quiet k v hins hq
 
 theorem all_reach {s : Sys n} (h : Reach prog (init n) s) : Inv s ∧ J s ∧ RI s :=

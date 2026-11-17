@@ -1,7 +1,8 @@
 /* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/pipe.lean by `lake build pipe_gen`. Do not edit.
  * The Lean files hold the pipe's operations, the proofs (pipe_lock:
- * pipe_mutex; pipe_safe: touch_live, counts_exact, free_alone;
+ * pipe_mutex; pipe_safe: touch_live, counts_exact, free_alone,
+ * lock_outlives;
  * pipe_bytes: read_bytes, write_bytes, write_atomic; pipe_wakeup:
  * no_lost_wakeup_reader and _writer, eof_exact, epipe_exact,
  * poll_read, poll_write; pipe_tso: the same under x86-TSO) and the
@@ -158,10 +159,7 @@ uint64_t pipe_write(struct pipe *p, const void *buf, uint64_t n, uint64_t nb)
 void pipe_end_release(struct pipe *p, uint64_t rdr)
 {
     uint64_t e;
-    uint64_t rd;
-    uint64_t wr;
-    uint64_t pn;
-    uint64_t last;
+    uint64_t o;
     adaptive_acquire(&p->lock);
     if (rdr != 0) {
         e = p->readers;
@@ -170,33 +168,14 @@ void pipe_end_release(struct pipe *p, uint64_t rdr)
         e = p->writers;
         p->writers = e - 1;
     }
-    rd = p->readers;
-    wr = p->writers;
-    pn = p->pins;
-    last = 0;
-    if (rd == 0 && wr == 0 && pn == 0) {
-        last = 1;
-    } else {
-        p->pins = pn + 1;
-    }
     adaptive_release(&p->lock);
-    if (last == 0) {
-        if (rdr != 0) {
-            pipe_wake(pipe_wchan(p), &p->wseq);
-        } else {
-            pipe_wake(pipe_rchan(p), &p->rseq);
-        }
-        adaptive_acquire(&p->lock);
-        pn = p->pins;
-        p->pins = pn - 1;
-        rd = p->readers;
-        wr = p->writers;
-        if (rd == 0 && wr == 0 && pn == 1) {
-            last = 1;
-        }
-        adaptive_release(&p->lock);
+    if (rdr != 0) {
+        pipe_wake(pipe_wchan(p), &p->wseq);
+    } else {
+        pipe_wake(pipe_rchan(p), &p->rseq);
     }
-    if (last != 0) {
+    o = __atomic_fetch_add(&p->closed, 1, __ATOMIC_ACQ_REL);
+    if (o == 1) {
         pipe_free(p);
     }
 }

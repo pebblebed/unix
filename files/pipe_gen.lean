@@ -22,10 +22,11 @@ ring's cell `p * PIPE_SIZE + i` is `p->ring[i]` and a caller's buffer
 cell `cpu * CHUNK + i` is `buf[i]` (the strides exceed every index:
 the ring's index is taken mod PIPE_SIZE, and the counts the program
 copies are at most `n`, which the caller's buffer holds). Every word
-but the two sequence words is the pipe lock's or the caller's, and is
-accessed plainly; `rseq` and `wseq` are loaded unlocked by the wait
-and counted up by the wake, so they are atomic (files/INVARIANTS.md,
-the pipe's x86-TSO form). -/
+but the two sequence words and `closed` is the pipe lock's or the
+caller's, and is accessed plainly; `rseq` and `wseq` are loaded
+unlocked by the wait and counted up by the wake, and `closed` is
+counted up by each closer outside the lock, so they are atomic
+(files/INVARIANTS.md, the pipe's x86-TSO form). -/
 
 namespace Files.Pipe
 open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
@@ -34,7 +35,7 @@ open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
 
 /-- The words of a pipe the C reaches through the pipe's pointer. -/
 def pipeField (g : String) : Bool :=
-  g = "head" ∨ g = "len" ∨ g = "readers" ∨ g = "writers" ∨ g = "pins" ∨
+  g = "head" ∨ g = "len" ∨ g = "readers" ∨ g = "writers" ∨ g = "closed" ∨
     g = "rseq" ∨ g = "wseq"
 
 /-- The spelling of everything but the strided cells, used for the
@@ -47,7 +48,7 @@ def baseC : Ctx where
     if x = "p" then "struct pipe *" else if x = "c" then "uint8_t" else "uint64_t"
   wordType := fun g => if g = "ring" ∨ g = "rbuf" ∨ g = "wbuf" then "uint8_t" else "uint64_t"
   indexType := fun g => if pipeField g then "struct pipe *" else "uint64_t"
-  plain := fun g => g ≠ "rseq" ∧ g ≠ "wseq"
+  plain := fun g => g ≠ "rseq" ∧ g ≠ "wseq" ∧ g ≠ "closed"
 
 /-- The ring's cell `p * PIPE_SIZE + i` is `p->ring[i]`; a caller's
 buffer cell `cpu * CHUNK + i` is `buf[i]`. -/
@@ -84,7 +85,8 @@ def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/pipe.lean by `lake build pipe_gen`. Do not edit.
  * The Lean files hold the pipe's operations, the proofs (pipe_lock:
- * pipe_mutex; pipe_safe: touch_live, counts_exact, free_alone;
+ * pipe_mutex; pipe_safe: touch_live, counts_exact, free_alone,
+ * lock_outlives;
  * pipe_bytes: read_bytes, write_bytes, write_atomic; pipe_wakeup:
  * no_lost_wakeup_reader and _writer, eof_exact, epipe_exact,
  * poll_read, poll_write; pipe_tso: the same under x86-TSO) and the

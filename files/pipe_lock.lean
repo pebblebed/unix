@@ -14,9 +14,9 @@ specification, concurrency/adaptive_spec.lean):
 
 * `pipe_mutex`: two CPUs inside sections of one pipe's lock are one
   CPU. A CPU is inside (`holding`) from its acquire's successful
-  exchange to its release; the pcs are the eight sections of the
-  program (read, write, the close's two in each of its two copies,
-  the two polls).
+  exchange to its release; the pcs are the six sections of the
+  program (read, write, the close's in each of its two copies, the
+  two polls).
 * `holds_owner`: the holder's lock is its pipe's (`l` is `p`) and the
   owner word names it.
 
@@ -26,7 +26,7 @@ word under the lock stands on.
 
 ## How it is proved
 
-Of the 366 instructions, 335 neither exchange an owner word nor test
+Of the 314 instructions, 289 neither exchange an owner word nor test
 an exchange's result, and for them the invariant is kept for a reason
 that can be read off the program's text: each role a CPU has after
 the step (its `me` is its id, its `self` its thread, its `l` its
@@ -34,8 +34,14 @@ pipe, it holds) it had before, or the instruction is the assignment
 that gives it. `edgeOK` is that check of one instruction and its
 successors, `quiet_table` runs it over the program by `decide`, and
 `CpuOK.quiet` is the one lemma that turns a checked instruction into
-a step. The other 31 (pc 0, the eight exchanges, their eight tests,
-the fourteen releases) are a case each.
+a step. The other 25 (pc 0, the six exchanges, their six tests, the
+twelve releases) are a case each.
+
+`tailPc` is the pc after each release: where, in the program that
+inlines the real lock, adaptive_release's instructions after its
+exchange stand (concurrency/adaptive_spec.lean, `releaseMap`). The
+invariant keeps `l` the pipe there (`tl`), which is what
+files/pipe_safe.lean's `lock_outlives` reads the lock's pipe from.
 
 Pcs after an early return are dead (`deadPc`): nothing jumps to them,
 and the invariant says no CPU is there.
@@ -59,32 +65,35 @@ def inR (rs : List (Nat × Nat)) (pc : Nat) : Bool :=
 def heldPc (pc : Nat) : Bool :=
   inR [(62, 62), (65, 82), (87, 89), (93, 94), (98, 99),
        (135, 135), (138, 140), (149, 157), (164, 165), (183, 199),
-       (216, 216), (219, 233), (245, 245), (248, 255),
-       (273, 273), (276, 290), (302, 302), (305, 312),
-       (328, 328), (331, 333), (351, 351), (354, 356)] pc
+       (216, 216), (219, 225), (247, 247), (250, 256), (276, 276), (279, 281), (299, 299), (302, 304)] pc
 
 /-- The acquire's exchange, the test of its result, and the releases. -/
 def casPc (pc : Nat) : Bool :=
-  inR [(60, 60), (133, 133), (214, 214), (243, 243), (271, 271), (300, 300), (326, 326), (349, 349)] pc
+  inR [(60, 60), (133, 133), (214, 214), (245, 245), (274, 274), (297, 297)] pc
 def testPc (pc : Nat) : Bool :=
-  inR [(61, 61), (134, 134), (215, 215), (244, 244), (272, 272), (301, 301), (327, 327), (350, 350)] pc
+  inR [(61, 61), (134, 134), (215, 215), (246, 246), (275, 275), (298, 298)] pc
 def relPc (pc : Nat) : Bool :=
   inR [(82, 82), (89, 89), (94, 94), (99, 99), (140, 140), (157, 157), (165, 165), (199, 199),
-       (233, 233), (255, 255), (290, 290), (312, 312), (333, 333), (356, 356)] pc
+       (225, 225), (256, 256), (281, 281), (304, 304)] pc
 
 /-- Inside an acquire: `l` is set, `me` is set, `self` is set. -/
 def lpPc (pc : Nat) : Bool :=
-  inR [(57, 64), (130, 137), (211, 218), (240, 247), (268, 275), (297, 304), (323, 330), (346, 353)] pc
+  inR [(57, 64), (130, 137), (211, 218), (242, 249), (271, 278), (294, 301)] pc
 def mePc (pc : Nat) : Bool :=
-  inR [(58, 64), (131, 137), (212, 218), (241, 247), (269, 275), (298, 304), (324, 330), (347, 353)] pc
+  inR [(58, 64), (131, 137), (212, 218), (243, 249), (272, 278), (295, 301)] pc
 def selfPc (pc : Nat) : Bool :=
-  inR [(59, 64), (132, 137), (213, 218), (242, 247), (270, 275), (299, 304), (325, 330), (348, 353)] pc
+  inR [(59, 64), (132, 137), (213, 218), (244, 249), (273, 278), (296, 301)] pc
+
+/-- The pc after a release: the real release is still running. -/
+def tailPc (pc : Nat) : Bool :=
+  inR [(83, 83), (90, 90), (95, 95), (100, 100), (141, 141), (158, 158), (166, 166), (200, 200),
+       (226, 226), (257, 257), (282, 282), (305, 305)] pc
 
 /-- Pcs after an early return: nothing jumps to them. -/
 def deadPc (pc : Nat) : Bool :=
   inR [(63, 63), (86, 86), (92, 92), (97, 97), (112, 112), (136, 136), (144, 144), (148, 148),
-       (163, 163), (181, 181), (217, 217), (246, 246), (274, 274), (303, 303), (329, 329),
-       (352, 352)] pc
+       (163, 163), (181, 181), (217, 217), (248, 248), (277, 277),
+       (300, 300)] pc
 
 /-- This CPU's thread owns its lock: from the successful exchange to
 the release. -/
@@ -99,6 +108,7 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   lp    : lpPc c.pc = true ∨ heldPc c.pc = true → c.l "l" = c.l "p"
   holds : holding c → g "owner" (c.l "l") = c.id + 1
   alive : deadPc c.pc = false
+  tl    : tailPc c.pc = true → c.l "l" = c.l "p"
 
 structure Inv (s : Sys n) : Prop where
   ids : ∀ c, (s.cpu c).id = c.val
@@ -107,7 +117,7 @@ structure Inv (s : Sys n) : Prop where
 theorem inv_init : Inv (init n) where
   ids := fun _ => rfl
   cpu := fun c => by
-    constructor <;> simp [init, holding, heldPc, testPc, mePc, selfPc, lpPc, deadPc, inR]
+    constructor <;> simp [init, holding, heldPc, testPc, mePc, selfPc, lpPc, deadPc, tailPc, inR]
 
 /-- Another CPU's step keeps this CPU's clauses if it leaves this CPU's
 `current` word alone and, while this CPU holds, its lock's owner word. -/
@@ -120,6 +130,7 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
   lp := h.lp
   holds := fun hh => by rw [hown hh]; exact h.holds hh
   alive := h.alive
+  tl := h.tl
 
 theorem ids_upd' (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s.cpu k).id) :
     ∀ c, (upd s.cpu k c' c).id = c.val := by
@@ -177,7 +188,7 @@ def edgeOK (pc : Nat) (ins : Instr) : Bool :=
       ((lpPc pc || heldPc pc) && ins.def? != some "l" && ins.def? != some "p") ||
       decide (ins = .assign "l" (.var "p"))) &&
     (!heldPc q || (heldPc pc && ins.def? != some "l")) &&
-    !testPc q && !deadPc q
+    !testPc q && !deadPc q && !tailPc q
 
 /-- The instructions with a case of their own. -/
 def specialPc (pc : Nat) : Bool := pc == 0 || casPc pc || testPc pc || relPc pc
@@ -195,7 +206,7 @@ theorem CpuOK.quiet {g : Store} {c : Cpu} (h : CpuOK g c) (v : Nat) {ins : Instr
   have hq := List.all_eq_true.1 hall _ (exec_pc_succs g c v ins)
   simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq,
     bne_iff_ne, ne_eq] at hq
-  obtain ⟨⟨⟨⟨⟨hme, hself⟩, hlp⟩, hheld⟩, htest⟩, hdead⟩ := hq
+  obtain ⟨⟨⟨⟨⟨⟨hme, hself⟩, hlp⟩, hheld⟩, htest⟩, hdead⟩, htail⟩ := hq
   have hid := Wait.exec_id g c v ins
   have hcurw : ∀ i, (execInstr g c v ins).1 "current" i = g "current" i := fun i =>
     exec_g_frame ins g c v (fun r hr e => by
@@ -207,7 +218,8 @@ theorem CpuOK.quiet {g : Store} {c : Cpu} (h : CpuOK g c) (v : Nat) {ins : Instr
       rw [hr] at hw
       simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hw
       exact hw.2 e.1.symm)
-  refine ⟨fun _ => ?_, fun hm => ?_, fun hs => ?_, fun hl => ?_, fun hh => ?_, hdead⟩
+  refine ⟨fun _ => ?_, fun hm => ?_, fun hs => ?_, fun hl => ?_, fun hh => ?_, hdead,
+    fun ht => by rw [htail] at ht; cases ht⟩
   · rw [hcurw, hid]; exact h.cur hpc
   · rcases hme with (hm' | ⟨hm', hd⟩) | rfl
     · rw [hm'] at hm; cases hm
@@ -253,7 +265,7 @@ theorem Inv.quiet (h : Inv s) (k : Fin n) (v : Nat) {ins : Instr}
       (exec_g_frame ins _ _ v (fun r hr e => (hw r hr).1 e.1.symm))
       (fun _ => exec_g_frame ins _ _ v (fun r hr e => (hw r hr).2 e.1.symm))
 
-/-! ## The thirty-one others -/
+/-! ## The twenty-five others -/
 
 def casIns : Instr := .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self")
 def relIns : Instr := .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0)
@@ -263,10 +275,11 @@ def testIns (pc : Nat) : Instr := .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 
 them. -/
 def specialOK (pc : Nat) (ins : Instr) : Bool :=
   (!casPc pc || (decide (ins = casIns) && mePc pc && selfPc pc && lpPc pc && mePc (pc + 1) &&
-    !heldPc (pc + 1) && testPc (pc + 1) && !deadPc (pc + 1))) &&
+    !heldPc (pc + 1) && testPc (pc + 1) && !deadPc (pc + 1) && !tailPc (pc + 1))) &&
   (!testPc pc || (decide (ins = testIns pc) &&
     mePc pc && selfPc pc && lpPc pc && heldPc (pc + 1) && !testPc (pc + 1) && !deadPc (pc + 1) &&
-    !heldPc (pc + 3) && !testPc (pc + 3) && !deadPc (pc + 3))) &&
+    !heldPc (pc + 3) && !testPc (pc + 3) && !deadPc (pc + 3) && !tailPc (pc + 1) &&
+    !tailPc (pc + 3))) &&
   (!relPc pc || (decide (ins = relIns) && heldPc pc && !heldPc (pc + 1) && !testPc (pc + 1) &&
     !mePc (pc + 1) && !selfPc (pc + 1) && !lpPc (pc + 1) && !deadPc (pc + 1)))
 
@@ -286,8 +299,8 @@ theorem Inv.boot (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 0) :
   by_cases hck : c = k
   · rw [hck]; simp only [upd_same]
     constructor <;>
-      simp [execInstr, hp, holding, heldPc, testPc, mePc, selfPc, lpPc, deadPc, inR, Store.set_def,
-        Expr.eval, upd_apply]
+      simp [execInstr, hp, holding, heldPc, testPc, mePc, selfPc, lpPc, deadPc, tailPc, inR,
+        Store.set_def, Expr.eval, upd_apply]
   · simp only [upd_ne _ _ _ _ hck]
     refine (h.cpu c).frame ?_ (fun _ => ?_)
     · simp [execInstr, Store.set_def, Expr.eval, id_ne h hck]
@@ -323,7 +336,8 @@ theorem pc_pos_of_me {pc : Nat} (h : mePc pc = true) : 1 ≤ pc := by
 theorem Inv.cas (h : Inv s) (k : Fin n) (v : Nat) (hins : prog[(s.cpu k).pc]? = some casIns)
     (hme : mePc (s.cpu k).pc = true) (hself : selfPc (s.cpu k).pc = true)
     (hlp : lpPc (s.cpu k).pc = true)
-    (hh1 : heldPc ((s.cpu k).pc + 1) = false) (hd1 : deadPc ((s.cpu k).pc + 1) = false) :
+    (hh1 : heldPc ((s.cpu k).pc + 1) = false) (hd1 : deadPc ((s.cpu k).pc + 1) = false)
+    (ht1 : tailPc ((s.cpu k).pc + 1) = false) :
     Inv (step prog s k v) := by
   have hk := h.cpu k
   rw [Model.step_exec prog s k v hins (fun _ _ e => by cases e) (fun _ _ e => by cases e)]
@@ -331,7 +345,8 @@ theorem Inv.cas (h : Inv s) (k : Fin n) (v : Nat) (hins : prog[(s.cpu k).pc]? = 
   refine ⟨ids_upd' h k _ (by rw [cas_cpu]), fun c => ?_⟩
   by_cases hck : c = k
   · rw [hck]; simp only [upd_same]
-    refine ⟨fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_, fun hh => ?_, ?_⟩
+    refine ⟨fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_, fun hh => ?_, ?_,
+      fun ht => by rw [cas_cpu] at ht; simp [ht1] at ht⟩
     · rw [cas_frame _ _ _ (fun e => absurd e.1 (by decide)), cas_cpu]
       exact hk.cur (pc_pos_of_me hme)
     · rw [cas_cpu]; simpa [upd_apply] using hk.me hme
@@ -359,7 +374,8 @@ theorem Inv.test (h : Inv s) (k : Fin n) (v : Nat)
     (hlp : lpPc (s.cpu k).pc = true)
     (hd1 : deadPc ((s.cpu k).pc + 1) = false)
     (hht : heldPc ((s.cpu k).pc + 3) = false) (htt : testPc ((s.cpu k).pc + 3) = false)
-    (hdt : deadPc ((s.cpu k).pc + 3) = false) :
+    (hdt : deadPc ((s.cpu k).pc + 3) = false)
+    (hl1 : tailPc ((s.cpu k).pc + 1) = false) (hl3 : tailPc ((s.cpu k).pc + 3) = false) :
     Inv (step prog s k v) := by
   have hk := h.cpu k
   rw [Model.step_exec prog s k v hins (fun _ _ e => by cases e) (fun _ _ e => by cases e)]
@@ -370,10 +386,11 @@ theorem Inv.test (h : Inv s) (k : Fin n) (v : Nat)
     by_cases e : (s.cpu k).l "old" = 0
     · simp only [e, ite_true]
       exact ⟨fun _ => hk.cur (pc_pos_of_me hme), fun _ => hk.me hme, fun _ => hk.self hself,
-        fun _ => hk.lp (Or.inl hlp), fun _ => hk.holds (Or.inr ⟨ht, e⟩), hd1⟩
+        fun _ => hk.lp (Or.inl hlp), fun _ => hk.holds (Or.inr ⟨ht, e⟩), hd1,
+        fun hh => by simp [hl1] at hh⟩
     · simp only [e, ite_false]
       refine ⟨fun _ => hk.cur (pc_pos_of_me hme), fun _ => hk.me hme, fun _ => hk.self hself,
-        fun _ => hk.lp (Or.inl hlp), fun hh => ?_, hdt⟩
+        fun _ => hk.lp (Or.inl hlp), fun hh => ?_, hdt, fun hh => by simp [hl3] at hh⟩
       rcases hh with hh | ⟨hh, -⟩
       · simp [hht] at hh
       · simp [htt] at hh
@@ -391,7 +408,8 @@ theorem Inv.rel (h : Inv s) (k : Fin n) (v : Nat) (hins : prog[(s.cpu k).pc]? = 
   refine ⟨ids_upd' h k _ rfl, fun c => ?_⟩
   by_cases hck : c = k
   · rw [hck]; simp only [upd_same]
-    refine ⟨fun _ => ?_, fun hm => ?_, fun hm => ?_, fun hm => ?_, fun hm => ?_, ?_⟩
+    refine ⟨fun _ => ?_, fun hm => ?_, fun hm => ?_, fun hm => ?_, fun hm => ?_, ?_,
+      fun _ => by simpa [relIns, execInstr] using hk.lp (Or.inr hh)⟩
     · have := hk.cur (by
         refine Nat.pos_of_ne_zero fun e => ?_
         rw [e] at hh; simp [heldPc, inR] at hh)
@@ -431,12 +449,12 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   simp only [specialPc, Bool.or_eq_true, beq_iff_eq] at hq
   rcases hq with ((h0 | hc) | ht) | hr
   · exact h.boot k v h0
-  · rcases hcas with hn | ⟨⟨⟨⟨⟨⟨⟨rfl, hme⟩, hself⟩, hlp⟩, -⟩, hh1⟩, -⟩, hd1⟩
+  · rcases hcas with hn | ⟨⟨⟨⟨⟨⟨⟨⟨rfl, hme⟩, hself⟩, hlp⟩, -⟩, hh1⟩, -⟩, hd1⟩, hl1⟩
     · rw [hn] at hc; cases hc
-    · exact h.cas k v hins hme hself hlp hh1 hd1
-  · rcases htest with hn | ⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, hme⟩, hself⟩, hlp⟩, -⟩, -⟩, hd1⟩, hht⟩, htt⟩, hdt⟩
+    · exact h.cas k v hins hme hself hlp hh1 hd1 hl1
+  · rcases htest with hn | ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, hme⟩, hself⟩, hlp⟩, -⟩, -⟩, hd1⟩, hht⟩, htt⟩, hdt⟩, hl1⟩, hl3⟩
     · rw [hn] at ht; cases ht
-    · exact h.test k v hins ht hme hself hlp hd1 hht htt hdt
+    · exact h.test k v hins ht hme hself hlp hd1 hht htt hdt hl1 hl3
   · rcases hrel with hn | ⟨⟨⟨⟨⟨⟨⟨rfl, hh⟩, hh1⟩, ht1⟩, hme1⟩, hs1⟩, hl1⟩, hd1⟩
     · rw [hn] at hr; cases hr
     · exact h.rel k v hins hh hh1 ht1 hme1 hs1 hl1 hd1

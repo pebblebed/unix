@@ -3,10 +3,14 @@
  * and its free, and the two file_ops tables that call the emitted
  * operations of files/pipe.c (files/pipe.lean). pipe_create is the
  * model's `allocBody`: a record and the ring's frame, the ring empty,
- * one end of each kind, no pin; the two open files are the ends.
- * pipe_free is the model's exchange of `plive` to 0: the last closer
- * (pipe_end_release, emitted) calls it when no end is open and no pin
- * is held, so no other CPU reaches the pipe again. */
+ * one end of each kind, neither gone; the two open files are the
+ * ends, each released once, which is what makes "the second closer"
+ * the last (files/pipe.lean, release). pipe_free is the model's
+ * exchange of `plive` to 0: the closer whose count of `closed` makes
+ * two calls it, outside the pipe's lock and after its own release
+ * of it and its wake have returned, so no thread is inside a call of
+ * the lock or reaches the pipe again (files/pipe_safe.lean,
+ * lock_outlives, free_alone). */
 #include <stdbool.h>
 #include <stddef.h>
 #include "files/vfs.h"
@@ -17,11 +21,70 @@
 #include "memory_management/page_alloc/frame.h"
 #include "lib/string.h"
 
+#ifdef PIPE_CLOSE_WIDEN
+/* The test-only kernel, build/pipeclose/ (the root Makefile; PLAN.md,
+ * p4): the judge of "a pipe's lock outlives every release of it".
+ * pipe_free poisons the record before it gives it back, and
+ * adaptive_release, compiled with concurrency/release_widen.h, calls
+ * release_widen between its exchange of the owner word and its load
+ * of the waiters word. For a pipe's lock with an end already closed:
+ * wait PIPE_CLOSE_WIDEN_SPIN pauses for another thread to take the
+ * lock; if one did, wait four times as long, which is longer than
+ * that thread's own wait, so a close of the last end that the thread
+ * goes on to make ends inside this window. A lock found poisoned is
+ * a release still running on a pipe already freed: a panic. A window
+ * that ended with no end open and the pipe alive is counted and
+ * printed: the schedule was met and the pipe outlived the release.
+ * Off in the shipped kernel (arch/x86_64/INVARIANTS.md,
+ * files/pipe_alloc.c). */
+#include "devices/console/console.h"
+#include "lib/panic.h"
+#define PIPE_CLOSE_WIDEN_SPIN 20000
+#define PIPE_POISON UINT64_C(0x5a5a5a5a5a5a5a5a)
+static uint64_t widen_met;
+
+static void widen_check(struct adaptive *l)
+{
+    if (__atomic_load_n(&l->cls, __ATOMIC_ACQUIRE) == PIPE_POISON)
+        panic("pipe_close_widen: pipe %lx was freed inside adaptive_release of its lock", (uint64_t)l);
+}
+
+void release_widen(uint64_t *waiters)
+{
+    struct adaptive *l = (struct adaptive *)((char *)waiters - offsetof(struct adaptive, waiters));
+    struct pipe *p = (struct pipe *)l;                  /* the lock is the pipe's first member */
+    bool entered = false;
+    widen_check(l);
+    if (__atomic_load_n(&l->cls, __ATOMIC_ACQUIRE) != ADAPTIVE_PIPE)
+        return;
+    if (__atomic_load_n(&p->readers, __ATOMIC_ACQUIRE) + __atomic_load_n(&p->writers, __ATOMIC_ACQUIRE) >= 2)
+        return;
+    for (volatile uint64_t i = 0; i < PIPE_CLOSE_WIDEN_SPIN && !entered; i++) {
+        __builtin_ia32_pause();
+        widen_check(l);
+        entered = __atomic_load_n(&l->owner, __ATOMIC_ACQUIRE) != THREAD_NONE;
+    }
+    if (!entered)
+        return;
+    for (volatile uint64_t i = 0; i < 4 * PIPE_CLOSE_WIDEN_SPIN; i++) {
+        __builtin_ia32_pause();
+        widen_check(l);
+    }
+    if (__atomic_load_n(&p->readers, __ATOMIC_ACQUIRE) + __atomic_load_n(&p->writers, __ATOMIC_ACQUIRE) == 0)
+        printk("widen: close %lu of a pipe's last end met a release's window\n",
+               __atomic_add_fetch(&widen_met, 1, __ATOMIC_RELAXED));
+}
+#endif
+
 void pipe_free(struct pipe *p)
 {
     if (p->drain != NULL)
         p->drain(p);                    /* a record pipe's unread messages (files/unix_glue.c) */
     frame_free(p->ring_frame);
+#ifdef PIPE_CLOSE_WIDEN
+    for (uint64_t i = 0; i < sizeof *p / sizeof(uint64_t); i++)
+        __atomic_store_n((uint64_t *)p + i, PIPE_POISON, __ATOMIC_RELEASE);
+#endif
     kfree(p);
 }
 
@@ -103,6 +166,10 @@ uint64_t pipe_create(uint64_t flags, struct file **rd, struct file **wr)
     }
     p->readers = 1;
     p->writers = 1;
+    /* The model's exchange (allocBody's last instruction): `closed` is
+     * no plainly stored word, since two closers count it at once, so
+     * its 0 is set by an instruction that drains this CPU's stores. */
+    __atomic_store_n(&p->closed, 0, __ATOMIC_SEQ_CST);
     *rd = r;
     *wr = w;
     return 0;

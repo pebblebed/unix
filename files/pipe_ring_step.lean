@@ -153,13 +153,13 @@ theorem i207 : prog[207]? = some (.assign "p" (.var "re")) := by rw [prog_eq]; r
 set_option maxRecDepth 100000 in
 theorem i208 : prog[208]? = some (.assign "re" (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem i264 : prog[264]? = some (.assign "p" (.var "we")) := by rw [prog_eq]; rfl
+theorem i238 : prog[238]? = some (.assign "p" (.var "we")) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem i265 : prog[265]? = some (.assign "we" (.lit 0)) := by rw [prog_eq]; rfl
+theorem i239 : prog[239]? = some (.assign "we" (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem i321 : prog[321]? = some (.assign "p" (.var "re")) := by rw [prog_eq]; rfl
+theorem i269 : prog[269]? = some (.assign "p" (.var "re")) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem i344 : prog[344]? = some (.assign "p" (.var "we")) := by rw [prog_eq]; rfl
+theorem i292 : prog[292]? = some (.assign "p" (.var "we")) := by rw [prog_eq]; rfl
 
 /-! ## The macros -/
 
@@ -873,24 +873,24 @@ theorem RI.s208 (hI : Inv s) (hJ : J s) (h : RI s) (k : Fin n) (v : Nat) (hp : (
   rpure hp i208
   rclose hp
 
-theorem RI.s264 (hI : Inv s) (hJ : J s) (h : RI s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 264) :
+theorem RI.s238 (hI : Inv s) (hJ : J s) (h : RI s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 238) :
     RI (step prog s k v) := by
-  rpure hp i264
+  rpure hp i238
   rclose hp
 
-theorem RI.s265 (hI : Inv s) (hJ : J s) (h : RI s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 265) :
+theorem RI.s239 (hI : Inv s) (hJ : J s) (h : RI s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 239) :
     RI (step prog s k v) := by
-  rpure hp i265
+  rpure hp i239
   rclose hp
 
-theorem RI.s321 (hI : Inv s) (hJ : J s) (h : RI s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 321) :
+theorem RI.s269 (hI : Inv s) (hJ : J s) (h : RI s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 269) :
     RI (step prog s k v) := by
-  rpure hp i321
+  rpure hp i269
   rclose hp
 
-theorem RI.s344 (hI : Inv s) (hJ : J s) (h : RI s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 344) :
+theorem RI.s292 (hI : Inv s) (hJ : J s) (h : RI s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 292) :
     RI (step prog s k v) := by
-  rpure hp i344
+  rpure hp i292
   rclose hp
 
 end Files.Pipe

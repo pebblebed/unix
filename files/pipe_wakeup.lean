@@ -18,7 +18,9 @@ reachable from `init`. Whence:
   its count of the sequence word (`oweR`, `oweW`);
 * `oweR_paid`, `oweW_paid`: the debt is paid: a CPU that owes a wake
   still owes it after its own next step, or that step counted the
-  sequence word up, or made it the one to free the pipe;
+  sequence word up. A closer is such a CPU from its count's store,
+  through its release of the pipe's lock, to its wake, and it has
+  its reference to the pipe all that way (files/pipe_safe.lean);
 * `eof_exact`: a read returns 0 under a lock hold in which the pipe is
   empty and no write end is open, in any CPU's hands or in the box;
   `read_waits_right`: it waits, or says EAGAIN, in a hold in which the
@@ -56,7 +58,7 @@ theorem WI_step (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : 
     or_false] at hq
   rcases hq with hq | hq
   · simp only [special4, List.contains_iff_mem, List.mem_cons, List.not_mem_nil, or_false] at hq
-    rcases hq with e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e
+    rcases hq with e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e
     · exact WI.s11 hI hJ hR h k v e
     · exact WI.s14 hI hJ hR h k v e
     · exact WI.s15 hI hJ hR h k v e
@@ -73,35 +75,29 @@ theorem WI_step (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : 
     · exact WI.s196 hI hJ hR h k v e
     · exact WI.s200 hI hJ hR h k v e
     · exact WI.s221 hI hJ hR h k v e
-    · exact WI.s229 hI hJ hR h k v e
-    · exact WI.s232 hI hJ hR h k v e
-    · exact WI.s234 hI hJ hR h k v e
-    · exact WI.s235 hI hJ hR h k v e
-    · exact WI.s236 hI hJ hR h k v e
-    · exact WI.s281 hI hJ hR h k v e
+    · exact WI.s226 hI hJ hR h k v e
+    · exact WI.s227 hI hJ hR h k v e
+    · exact WI.s255 hI hJ hR h k v e
+    · exact WI.s257 hI hJ hR h k v e
+    · exact WI.s260 hI hJ hR h k v e
+    · exact WI.s279 hI hJ hR h k v e
+    · exact WI.s280 hI hJ hR h k v e
+    · exact WI.s282 hI hJ hR h k v e
+    · exact WI.s283 hI hJ hR h k v e
+    · exact WI.s284 hI hJ hR h k v e
+    · exact WI.s285 hI hJ hR h k v e
     · exact WI.s286 hI hJ hR h k v e
-    · exact WI.s289 hI hJ hR h k v e
-    · exact WI.s291 hI hJ hR h k v e
-    · exact WI.s292 hI hJ hR h k v e
-    · exact WI.s295 hI hJ hR h k v e
-    · exact WI.s331 hI hJ hR h k v e
-    · exact WI.s332 hI hJ hR h k v e
-    · exact WI.s334 hI hJ hR h k v e
-    · exact WI.s335 hI hJ hR h k v e
-    · exact WI.s336 hI hJ hR h k v e
-    · exact WI.s337 hI hJ hR h k v e
-    · exact WI.s338 hI hJ hR h k v e
-    · exact WI.s339 hI hJ hR h k v e
-    · exact WI.s340 hI hJ hR h k v e
-    · exact WI.s354 hI hJ hR h k v e
-    · exact WI.s355 hI hJ hR h k v e
-    · exact WI.s357 hI hJ hR h k v e
-    · exact WI.s358 hI hJ hR h k v e
-    · exact WI.s359 hI hJ hR h k v e
-    · exact WI.s360 hI hJ hR h k v e
-    · exact WI.s361 hI hJ hR h k v e
-    · exact WI.s362 hI hJ hR h k v e
-    · exact WI.s363 hI hJ hR h k v e
+    · exact WI.s287 hI hJ hR h k v e
+    · exact WI.s288 hI hJ hR h k v e
+    · exact WI.s302 hI hJ hR h k v e
+    · exact WI.s303 hI hJ hR h k v e
+    · exact WI.s305 hI hJ hR h k v e
+    · exact WI.s306 hI hJ hR h k v e
+    · exact WI.s307 hI hJ hR h k v e
+    · exact WI.s308 hI hJ hR h k v e
+    · exact WI.s309 hI hJ hR h k v e
+    · exact WI.s310 hI hJ hR h k v e
+    · exact WI.s311 hI hJ hR h k v e
   · exact h.quiet k v hins hq
 
 theorem all4_reach {s : Sys n} (h : Reach prog (init n) s) : Inv s ∧ J s ∧ RI s ∧ WI s :=
@@ -234,28 +230,28 @@ theorem write_goes_on {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
 
 /-! ## The polls -/
 
-/-- **What a read end's poll reports.** At its release (pc 333, the
+/-- **What a read end's poll reports.** At its release (pc 281, the
 lock held) its `ln` and `wr` are the pipe's len and count of write
-ends; and at its end (pc 341) it reports POLLIN if `ln` is not zero
+ends; and at its end (pc 289) it reports POLLIN if `ln` is not zero
 and POLLHUP if `wr` is zero: what a read in that hold would have
 found. -/
 theorem poll_read {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
-    ((s.cpu c).pc = 333 → (s.cpu c).l "ln" = s.g "len" ((s.cpu c).l "p") ∧
+    ((s.cpu c).pc = 281 → (s.cpu c).l "ln" = s.g "len" ((s.cpu c).l "p") ∧
       (s.cpu c).l "wr" = s.g "writers" ((s.cpu c).l "p")) ∧
-    ((s.cpu c).pc = 341 → (s.cpu c).l "ev" =
+    ((s.cpu c).pc = 289 → (s.cpu c).l "ev" =
       (if (s.cpu c).l "ln" = 0 then 0 else 1) + (if (s.cpu c).l "wr" = 0 then 16 else 0)) := by
   have hk := (WI_reach h).cpu c
   exact ⟨fun e => ⟨hk.p1 (by rw [e]; decide), hk.p2 (by rw [e]; decide)⟩,
     fun e => hk.p9 (by rw [e]; decide)⟩
 
-/-- **What a write end's poll reports.** At its release (pc 356) its
+/-- **What a write end's poll reports.** At its release (pc 304) its
 `ln` and `rd` are the pipe's len and count of read ends; at its end
-(pc 364) it reports POLLOUT if the ring is not full and POLLERR if
+(pc 312) it reports POLLOUT if the ring is not full and POLLERR if
 `rd` is zero. -/
 theorem poll_write {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
-    ((s.cpu c).pc = 356 → (s.cpu c).l "ln" = s.g "len" ((s.cpu c).l "p") ∧
+    ((s.cpu c).pc = 304 → (s.cpu c).l "ln" = s.g "len" ((s.cpu c).l "p") ∧
       (s.cpu c).l "rd" = s.g "readers" ((s.cpu c).l "p")) ∧
-    ((s.cpu c).pc = 364 → (s.cpu c).l "ev" =
+    ((s.cpu c).pc = 312 → (s.cpu c).l "ev" =
       (if (s.cpu c).l "ln" < 4096 then 4 else 0) + (if (s.cpu c).l "rd" = 0 then 8 else 0)) := by
   have hk := (WI_reach h).cpu c
   exact ⟨fun e => ⟨hk.q1 (by rw [e]; decide), hk.q2 (by rw [e]; decide)⟩,
@@ -265,11 +261,13 @@ theorem poll_write {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
 
 A CPU that owes a pipe's readers a wake (`oweR`) still owes it after
 its own next step, or that step is the wake (the pipe's `rseq` one
-more), or the step made it the one to free the pipe, whom nobody else
-has a stake in (`WI.s286`). The same of `oweW` and `wseq`. With
-`no_lost_wakeup_reader` and `_writer`: a sleeper whose condition is
-true is owed a wake by a CPU on a path, a step at a time, to the count
-that wakes it, unless the pipe is freed. -/
+more). The same of `oweW` and `wseq`. With `no_lost_wakeup_reader`
+and `_writer`: a sleeper whose condition is true is owed a wake by a
+CPU on a path, a step at a time, to the count that wakes it. A
+closer's path runs through its release of the pipe's lock, and the
+pipe is not freed under it: the closer has its reference until its
+own count of `closed`, after the wake (files/pipe_safe.lean,
+`lock_outlives`, `free_alone`). -/
 
 set_option maxRecDepth 100000 in
 theorem ii81 : prog[81]? = some (.store (Ref.at "rtot" (.var "p")) (.add (.var "gt") (.var "got"))) := by rw [prog_eq]; rfl
@@ -284,25 +282,9 @@ theorem ii199 : prog[199]? = some (.xchg "_" (Ref.at "owner" (.var "l")) (.sym "
 set_option maxRecDepth 100000 in
 theorem ii222 : prog[222]? = some (.jmp 225) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii225 : prog[225]? = some (.load "rd" (Ref.at "readers" (.var "p"))) := by rw [prog_eq]; rfl
+theorem ii225 : prog[225]? = some (.xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii226 : prog[226]? = some (.load "wr" (Ref.at "writers" (.var "p"))) := by rw [prog_eq]; rfl
-set_option maxRecDepth 100000 in
-theorem ii227 : prog[227]? = some (.load "pn" (Ref.at "pins" (.var "p"))) := by rw [prog_eq]; rfl
-set_option maxRecDepth 100000 in
-theorem ii228 : prog[228]? = some (.assign "last" (.lit 0)) := by rw [prog_eq]; rfl
-set_option maxRecDepth 100000 in
-theorem ii233 : prog[233]? = some (.xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0)) := by rw [prog_eq]; rfl
-set_option maxRecDepth 100000 in
-theorem ii282 : prog[282]? = some (.load "rd" (Ref.at "readers" (.var "p"))) := by rw [prog_eq]; rfl
-set_option maxRecDepth 100000 in
-theorem ii283 : prog[283]? = some (.load "wr" (Ref.at "writers" (.var "p"))) := by rw [prog_eq]; rfl
-set_option maxRecDepth 100000 in
-theorem ii284 : prog[284]? = some (.load "pn" (Ref.at "pins" (.var "p"))) := by rw [prog_eq]; rfl
-set_option maxRecDepth 100000 in
-theorem ii285 : prog[285]? = some (.assign "last" (.lit 0)) := by rw [prog_eq]; rfl
-set_option maxRecDepth 100000 in
-theorem ii290 : prog[290]? = some (.xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0)) := by rw [prog_eq]; rfl
+theorem ii256 : prog[256]? = some (.xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0)) := by rw [prog_eq]; rfl
 
 set_option hygiene false in
 /-- The step of a CPU in debt at a pc whose instruction is `pn`. -/
@@ -315,93 +297,55 @@ macro "paid " hp:ident pn:ident : tactic =>
 set_option hygiene false in
 macro "paid_close " hp:ident : tactic =>
   `(tactic| simp [execInstr, upd_same, upd_apply, oweR, oweW, inR, $hp:ident, Expr.eval,
-      Store.set_def, view, fRd, Src.eval, *])
+      Store.set_def, *])
 
 /-- **A reader's wake owed is paid.** A CPU `k` that owes the readers
 of `P` a wake: after its next step it still does, or `rseq P` is one
-more, or it is the one to free `P`. -/
+more. -/
 theorem oweR_paid {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (P v : Nat)
     (ho : oweR (s.cpu k) P) :
-    oweR ((step prog s k v).cpu k) P ∨ (step prog s k v).g "rseq" P = s.g "rseq" P + 1 ∨
-      (view ((step prog s k v).cpu k)).fr = P := by
+    oweR ((step prog s k v).cpu k) P ∨ (step prog s k v).g "rseq" P = s.g "rseq" P + 1 := by
   obtain ⟨-, hJ, -, -⟩ := all4_reach h
   have hl := hJ.loc k
-  obtain ⟨rfl, hr | ⟨hr, hl0⟩⟩ := ho
-  · have hb : (s.cpu k).pc = 197 ∨ (s.cpu k).pc = 198 ∨ (s.cpu k).pc = 199 ∨
-        (s.cpu k).pc = 200 ∨ (s.cpu k).pc = 282 ∨ (s.cpu k).pc = 283 ∨ (s.cpu k).pc = 284 ∨
-        (s.cpu k).pc = 285 ∨ (s.cpu k).pc = 286 ∨ (s.cpu k).pc = 289 ∨ (s.cpu k).pc = 292 ∨
-        (s.cpu k).pc = 295 := by
-      simp only [inR, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
-        Bool.and_eq_true, decide_eq_true_eq] at hr
-      omega
-    rcases hb with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
-    · paid hp ii197; paid_close hp
-    · paid hp ii198; paid_close hp
-    · paid hp ii199; paid_close hp
-    · paid hp ii200; paid_close hp
-    · paid hp ii282; paid_close hp
-    · paid hp ii283; paid_close hp
-    · paid hp ii284; paid_close hp
-    · paid hp ii285; paid_close hp
-    · paid hp ii286
-      by_cases hcnd : (s.cpu k).l "rd" = 0 ∧ (s.cpu k).l "wr" = 0 ∧ (s.cpu k).l "pn" = 0
-      · wbr hcnd hp; paid_close hp
-      · wbr hcnd hp; paid_close hp
-    · have hl1 := hl.last0 (by rw [hp]; decide)
-      paid hp ii289; paid_close hp
-    · have hcnd : (s.cpu k).l "rdr" = 0 := hl.rdr0 (by rw [hp]; decide)
-      paid hp ii292; wbr hcnd hp; paid_close hp
-    · paid hp ii295; paid_close hp
-  · have hb : (s.cpu k).pc = 290 ∨ (s.cpu k).pc = 291 := by
-      simp only [inR, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
-        Bool.and_eq_true, decide_eq_true_eq] at hr
-      omega
-    rcases hb with hp | hp
-    · paid hp ii290; paid_close hp
-    · paid hp ii291; wbr hl0 hp; paid_close hp
+  obtain ⟨rfl, hr⟩ := ho
+  have hb : (s.cpu k).pc = 197 ∨ (s.cpu k).pc = 198 ∨ (s.cpu k).pc = 199 ∨
+      (s.cpu k).pc = 200 ∨ (s.cpu k).pc = 256 ∨ (s.cpu k).pc = 257 ∨ (s.cpu k).pc = 260 := by
+    simp only [inR, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+      Bool.and_eq_true, decide_eq_true_eq] at hr
+    omega
+  rcases hb with hp | hp | hp | hp | hp | hp | hp
+  · paid hp ii197; paid_close hp
+  · paid hp ii198; paid_close hp
+  · paid hp ii199; paid_close hp
+  · paid hp ii200; paid_close hp
+  · paid hp ii256; paid_close hp
+  · have hcnd : (s.cpu k).l "rdr" = 0 := hl.rdr0 (by rw [hp]; decide)
+    paid hp ii257; wbr hcnd hp; paid_close hp
+  · paid hp ii260; paid_close hp
 
 /-- **A writer's wake owed is paid.** A CPU `k` that owes the writers
 of `P` a wake: after its next step it still does, or `wseq P` is one
-more, or it is the one to free `P`. -/
+more. -/
 theorem oweW_paid {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (P v : Nat)
     (ho : oweW (s.cpu k) P) :
-    oweW ((step prog s k v).cpu k) P ∨ (step prog s k v).g "wseq" P = s.g "wseq" P + 1 ∨
-      (view ((step prog s k v).cpu k)).fr = P := by
+    oweW ((step prog s k v).cpu k) P ∨ (step prog s k v).g "wseq" P = s.g "wseq" P + 1 := by
   obtain ⟨-, hJ, -, -⟩ := all4_reach h
   have hl := hJ.loc k
-  obtain ⟨rfl, hr | ⟨hr, hl0⟩⟩ := ho
-  · have hb : (s.cpu k).pc = 81 ∨ (s.cpu k).pc = 82 ∨ (s.cpu k).pc = 83 ∨
-        (s.cpu k).pc = 222 ∨ (s.cpu k).pc = 225 ∨ (s.cpu k).pc = 226 ∨ (s.cpu k).pc = 227 ∨
-        (s.cpu k).pc = 228 ∨ (s.cpu k).pc = 229 ∨ (s.cpu k).pc = 232 ∨ (s.cpu k).pc = 235 ∨
-        (s.cpu k).pc = 236 := by
-      simp only [inR, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
-        Bool.and_eq_true, decide_eq_true_eq] at hr
-      omega
-    rcases hb with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
-    · paid hp ii81; paid_close hp
-    · paid hp ii82; paid_close hp
-    · paid hp ii83; paid_close hp
-    · paid hp ii222; paid_close hp
-    · paid hp ii225; paid_close hp
-    · paid hp ii226; paid_close hp
-    · paid hp ii227; paid_close hp
-    · paid hp ii228; paid_close hp
-    · paid hp ii229
-      by_cases hcnd : (s.cpu k).l "rd" = 0 ∧ (s.cpu k).l "wr" = 0 ∧ (s.cpu k).l "pn" = 0
-      · wbr hcnd hp; paid_close hp
-      · wbr hcnd hp; paid_close hp
-    · have hl1 := hl.last0 (by rw [hp]; decide)
-      paid hp ii232; paid_close hp
-    · have hcnd : (s.cpu k).l "rdr" = 1 := hl.rdr1 (by rw [hp]; decide)
-      paid hp ii235; wbr hcnd hp; paid_close hp
-    · paid hp ii236; paid_close hp
-  · have hb : (s.cpu k).pc = 233 ∨ (s.cpu k).pc = 234 := by
-      simp only [inR, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
-        Bool.and_eq_true, decide_eq_true_eq] at hr
-      omega
-    rcases hb with hp | hp
-    · paid hp ii233; paid_close hp
-    · paid hp ii234; wbr hl0 hp; paid_close hp
+  obtain ⟨rfl, hr⟩ := ho
+  have hb : (s.cpu k).pc = 81 ∨ (s.cpu k).pc = 82 ∨ (s.cpu k).pc = 83 ∨
+      (s.cpu k).pc = 222 ∨ (s.cpu k).pc = 225 ∨ (s.cpu k).pc = 226 ∨ (s.cpu k).pc = 227 := by
+    simp only [inR, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+      Bool.and_eq_true, decide_eq_true_eq] at hr
+    omega
+  rcases hb with hp | hp | hp | hp | hp | hp | hp
+  · paid hp ii81; paid_close hp
+  · paid hp ii82; paid_close hp
+  · paid hp ii83; paid_close hp
+  · paid hp ii222; paid_close hp
+  · paid hp ii225; paid_close hp
+  · have hcnd : (s.cpu k).l "rdr" = 1 := hl.rdr1 (by rw [hp]; decide)
+    paid hp ii226; wbr hcnd hp; paid_close hp
+  · paid hp ii227; paid_close hp
 
 /-- info: 'Files.Pipe.no_lost_wakeup_reader' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms no_lost_wakeup_reader

@@ -179,6 +179,43 @@ expect serial "no panic, exception or halt" no_fault
 rm -rf "$out"
 [ -n "${EVICT_ONLY:-}" ] && exit $status
 
+# A pipe's lock outlives every release of it (PLAN.md, p4;
+# concurrency/INVARIANTS.md, "A lock outlives its calls"): the
+# test-only kernel beside this one (build/pipeclose/: the emitted
+# adaptive_release with a wait between its exchange and its next
+# touch of the lock, files/pipe_alloc.c's PIPE_CLOSE_WIDEN, a freed
+# pipe poisoned) with user/t_pipeclose.c as init: both ends of a pipe
+# closed at once from two CPUs, a sleeper on either side, many pipes
+# at once, and the frames counted before and after. A release that
+# ran on a freed pipe is a panic; each close of a pipe's last end
+# that fell inside another closer's widened release prints its
+# count, and fewer than close_floor means the run did not reach the
+# window, and fails (64 to 75 in five boots, about 35 seconds each:
+# PLAN.md, p4; the close before p4 panicked in four boots of four).
+# PIPECLOSE_KERNEL= boots another; PIPECLOSE_ONLY=1 stops after this
+# case.
+pipeclose=${PIPECLOSE_KERNEL:-$(dirname "$kernel")/pipeclose/kernel.bin}
+close_floor=1
+echo "case: init=/bin/t_pipeclose on the widened release"
+fail=0
+kernel_shipped=$kernel; kernel=$(cd "$(dirname "$pipeclose")" && pwd)/$(basename "$pipeclose")
+settle_max=110; deadline=120
+boot "init=/bin/t_pipeclose" "^t: done\|panic:" || fail=1
+settle_max=12; deadline=20; kernel=$kernel_shipped
+met=$(grep -o "widen: close [0-9]* of a pipe's last end met" "$serial" | awk '{print $3}' | sort -n | tail -1)
+echo "  serial: ${met:-0} closes of a last end met a release's window (at least $close_floor wanted)"
+expect serial "both ends closed at once, every round" grep -q "^t: pipeclose both ends at once 200 of 200$" "$serial"
+expect serial "a reader asleep was woken to the end of the file, every round" grep -q "^t: pipeclose a reader asleep 100 of 100$" "$serial"
+expect serial "a writer asleep was woken to EPIPE, every round" grep -q "^t: pipeclose a writer asleep 100 of 100$" "$serial"
+expect serial "many pipes closed at once, every round" grep -q "^t: pipeclose 32 pipes at once 20 of 20$" "$serial"
+expect serial "the frames came back" grep -q "^t: pipeclose frames back where they started$" "$serial"
+expect serial "done" grep -q "^t: done$" "$serial"
+expect serial "the window was reached" [ "${met:-0}" -ge $close_floor ]
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+[ -n "${PIPECLOSE_ONLY:-}" ] && exit $status
+
 # Frames come back across process lifetimes (PLAN.md, m2): user/
 # t_frames.c's check, eight rounds of fifty processes that exec, map,
 # open a pipe and files and make a thread, all reaped, the count read

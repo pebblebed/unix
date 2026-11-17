@@ -2083,17 +2083,29 @@ Implementations:
     EAGAIN non-blocking, else sleeps interruptibly; write takes all
     n bytes, sleeping for room, a write of at most PIPE_BUF waiting
     for room for all of it and going in whole, EPIPE and SIGPIPE to the caller's
-    group with no read end open; the last end's release frees the
-    pipe, an earlier one wakes the other side. No lock of the layer
-    is held across the sleep or the wake, so a closer that is not the
-    last pins the pipe across its wake, and the pipe is freed by
-    whoever finds no end open and no pin (2026-11-12: before, two
-    closers on two CPUs could free it under the first's wake). The
+    group with no read end open; every end's release wakes the other
+    side, and the second end's frees the pipe. No lock of the layer
+    is held across the sleep or the wake. An end is a reference to
+    the pipe: a closer counts its end down under the pipe's lock,
+    releases the lock, wakes the other side, and only then counts
+    `closed`, the ends gone, up by an atomic add outside the lock;
+    the closer that finds it 1 frees. So no thread is inside a call
+    of the pipe's lock, or on its way to a word of the pipe, when
+    the memory goes (pipe_safe.lean, `lock_outlives`, `free_alone`;
+    concurrency/INVARIANTS.md, "A lock outlives its calls"). Two
+    earlier shapes did not have this: before 2026-11-12 two closers
+    on two CPUs could free the pipe under the first's wake, and
+    until 2026-11-17 (PLAN.md, p4) the free was decided under the
+    pipe's own lock, so the last closer could free it while the
+    other was still inside its release of that lock. A pipe has two
+    ends, one of each kind, each released once (pipe_alloc.c makes
+    them as two open files), which "the second" relies on. The
     pipe is the sleep queue's third client (decision 12) and shares
     its no-lost-wakeup obligation. Its proof is in part: pipe.lean is
     the program, and of it, over the lock's specification, are
     proved the lock's mutual exclusion (pipe_lock.lean) and that no
-    word of a pipe is touched after its free, with the counts exact
+    word of a pipe is touched after its free, with the counts exact,
+    and that the pipe's lock outlives every call of it
     (pipe_safe.lean), and that the bytes read are the bytes written,
     in order, each once, a write of at most PIPE_BUF going in whole
     (pipe_bytes.lean), and that no sleeper's wakeup is lost, with
@@ -2112,20 +2124,24 @@ Implementations:
     INVARIANTS.md).
     The x86-TSO form is model/DRF.lean's footprint form as
     files/fd_tso.lean applies it, unchanged (PLAN.md, the pipe's row,
-    g3; read 2026-11-12, at pipe.lean's 366 instructions). By the
+    g3; read 2026-11-12, and again at p4's 314 instructions). By the
     program's text:
     - written only by read-modify-writes, which drain the buffer:
-      `rseq` and `wseq` (fetchAdd 83, 200, 236, 238, 293, 295),
-      `plive` (cas 8, xchg 258, 315), `boxr` and `boxw` (cas 26, 39;
-      xchg 34, 47), the lock's `owner` (cas at each acquire, xchg at
-      each release) and the CPU's `current` and `state` (xchg 0, 1);
+      `rseq` and `wseq` (fetchAdd 83, 200, 227, 229, 258, 260),
+      `closed` (the allocator's xchg 16; fetchAdd 230, 261: two
+      closers count it at once, outside the lock, so it cannot be a
+      plainly stored word, and pipe_alloc.c sets its 0 by an atomic
+      store), `plive` (cas 8, xchg 232, 263), `boxr` and `boxw`
+      (cas 26, 39; xchg 34, 47), the lock's `owner` (cas at each
+      acquire, xchg at each release) and the CPU's `current` and
+      `state` (xchg 0, 1);
     - of these, loaded with no lock held: `rseq` at 101 and 107 and
       `wseq` at 167 and 173, the waits' loads (the loads of `sq`, at
       98 and 164, are under the lock), and `current` at each acquire,
       a CPU's own;
     - stored plainly: `ring`, `head`, `len`, `readers`, `writers`,
-      `pins`, a caller's `rbuf` and `wbuf`, and the proof's `hist`,
-      `rtot`, `wtot`. These are `prot`.
+      a caller's `rbuf` and `wbuf`, and the proof's `hist`, `rtot`,
+      `wtot`. These are `prot`.
     `Footprint` admits a word written only by a draining instruction
     and loaded anywhere: such a word is left out of `prot`, and the
     clauses ask only of `prot` words (`plain`, `apartAcc`) and of
@@ -2138,9 +2154,10 @@ Implementations:
     pipe's protected cells; a CPU's own `rbuf` and `wbuf`, always
     (the index carries `cpu`, and `wbuf` is stored outside any lock,
     at 124); and the maker's stores (head, len, rtot, readers,
-    writers, pins at 10 to 16), which stay pending past the stores
-    until the maker's next read-modify-write (a box's cas or xchg,
-    or an acquire), so their footprint is a fact of the state, as
+    writers at 10 to 15), which are pending until the maker's
+    exchange of `closed` at 16 drains them; the footprint is kept
+    past it, to the maker's next read-modify-write (a box's cas or
+    xchg, or an acquire), so it is a fact of the state, as
     fd_tso's `Sole`, not a pc window: every stake in the pipe is
     this CPU's and no box holds it (pipe_life.lean's `alone`, kept by
     stakes moving only through the boxes). pipe_ring.lean's `foot`
@@ -2150,7 +2167,9 @@ Implementations:
     million steps) bore this out: only `prot` words were buffered, no
     two buffers held one word, no access was to a word another CPU
     had buffered, and the maker's stores were seen pending as far as
-    the acquire's cas at 60.
+    the acquire's cas at 60 (that run was of the listing before p4,
+    whose maker had no draining instruction; it has not been made
+    again).
   eventfd (eventfd.c, emitted from eventfd.lean; eventfd_alloc.c,
     trusted, makes it with its open file, frees it at the file's
     release, holds the table that calls the emitted operations, and

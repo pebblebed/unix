@@ -19,7 +19,7 @@ the word up. The invariant `WI`:
   and a write end open (it is right to sleep), or some CPU owes its
   channel a wake (`oweR`): a writer between its store of len and its
   wake, or the closer of a write end between its store of the count
-  and its wake, unless it is the one to free the pipe (`slr`); the
+  and its wake, which every closer makes (`slr`); the
   same of a writer in the loop, with room for less than it needs and
   a read end open, and `oweW` (`slw`);
 * each CPU's facts at its pc (`WkOK`): under the lock, a reader with
@@ -28,8 +28,8 @@ the word up. The invariant `WI`:
   are the words and its `ev` what they say.
 
 What is here: `WI_init`; `WkOK.frame`; `WI.gen`, the lemma a step goes
-through; `WI.quiet`, the 321 instructions `quiet4_table` covers (the
-other 45 are `special4`). files/pipe_sim.py's `check_wake_pc` checks
+through; `WI.quiet`, the 275 instructions `quiet4_table` covers (the
+other 39 are `special4`). files/pipe_sim.py's `check_wake_pc` checks
 the same clauses on executions.
 -/
 
@@ -43,18 +43,14 @@ variable {n : Nat} {s : Sys n}
 
 /-- Owes the readers of pipe `p` a wake: a writer from its store of
 len to its wake; the closer of a write end from its store of the
-count to its wake, unless it is to free the pipe. -/
+count, through its release of the lock, to its wake. -/
 def oweR (c : Cpu) (p : Nat) : Prop :=
-  c.l "p" = p ∧
-  (inR [(197, 200), (282, 286), (289, 289), (292, 292), (295, 295)] c.pc = true ∨
-   (inR [(290, 291)] c.pc = true ∧ c.l "last" = 0))
+  c.l "p" = p ∧ inR [(197, 200), (256, 257), (260, 260)] c.pc = true
 
 /-- Owes the writers of pipe `p` a wake: a reader from its store of
 len; the closer of a read end from its store of the count. -/
 def oweW (c : Cpu) (p : Nat) : Prop :=
-  c.l "p" = p ∧
-  (inR [(81, 83), (222, 222), (225, 229), (232, 232), (235, 236)] c.pc = true ∨
-   (inR [(233, 234)] c.pc = true ∧ c.l "last" = 0))
+  c.l "p" = p ∧ inR [(81, 83), (222, 222), (225, 227)] c.pc = true
 
 /-- What a CPU knows at its pc, under its pipe's lock or of its own
 locals. -/
@@ -69,24 +65,24 @@ structure WkOK (g : Store) (c : Cpu) : Prop where
   f3 : inR [(149, 157), (164, 165), (183, 199)] c.pc = true → c.l "rd" ≠ 0
   f4 : inR [(156, 157), (164, 165)] c.pc = true → c.l "ln" = g "len" (c.l "p") ∧ c.l "room" = 4096 - c.l "ln" ∧ c.l "room" < c.l "need"
   sw : inR [(165, 174)] c.pc = true → c.l "sq" ≤ g "wseq" (c.l "p")
-  p1 : inR [(332, 333)] c.pc = true → c.l "ln" = g "len" (c.l "p")
-  p2 : inR [(333, 333)] c.pc = true → c.l "wr" = g "writers" (c.l "p")
-  p3 : inR [(335, 335)] c.pc = true → c.l "ev" = 0
-  p4 : inR [(336, 336)] c.pc = true → c.l "ev" = 0 ∧ c.l "ln" ≠ 0
-  p5 : inR [(337, 337)] c.pc = true → c.l "ev" = 1 ∧ c.l "ln" ≠ 0
-  p6 : inR [(338, 338)] c.pc = true → c.l "ev" = if c.l "ln" = 0 then 0 else 1
-  p7 : inR [(339, 339)] c.pc = true → c.l "ev" = (if c.l "ln" = 0 then 0 else 1) ∧ c.l "wr" = 0
-  p8 : inR [(340, 340)] c.pc = true → c.l "ev" = (if c.l "ln" = 0 then 0 else 1) + 16 ∧ c.l "wr" = 0
-  p9 : inR [(341, 341)] c.pc = true → c.l "ev" = (if c.l "ln" = 0 then 0 else 1) + (if c.l "wr" = 0 then 16 else 0)
-  q1 : inR [(355, 356)] c.pc = true → c.l "ln" = g "len" (c.l "p")
-  q2 : inR [(356, 356)] c.pc = true → c.l "rd" = g "readers" (c.l "p")
-  q3 : inR [(358, 358)] c.pc = true → c.l "ev" = 0
-  q4 : inR [(359, 359)] c.pc = true → c.l "ev" = 0 ∧ c.l "ln" < 4096
-  q5 : inR [(360, 360)] c.pc = true → c.l "ev" = 4 ∧ c.l "ln" < 4096
-  q6 : inR [(361, 361)] c.pc = true → c.l "ev" = if c.l "ln" < 4096 then 4 else 0
-  q7 : inR [(362, 362)] c.pc = true → c.l "ev" = (if c.l "ln" < 4096 then 4 else 0) ∧ c.l "rd" = 0
-  q8 : inR [(363, 363)] c.pc = true → c.l "ev" = (if c.l "ln" < 4096 then 4 else 0) + 8 ∧ c.l "rd" = 0
-  q9 : inR [(364, 364)] c.pc = true → c.l "ev" = (if c.l "ln" < 4096 then 4 else 0) + (if c.l "rd" = 0 then 8 else 0)
+  p1 : inR [(280, 281)] c.pc = true → c.l "ln" = g "len" (c.l "p")
+  p2 : inR [(281, 281)] c.pc = true → c.l "wr" = g "writers" (c.l "p")
+  p3 : inR [(283, 283)] c.pc = true → c.l "ev" = 0
+  p4 : inR [(284, 284)] c.pc = true → c.l "ev" = 0 ∧ c.l "ln" ≠ 0
+  p5 : inR [(285, 285)] c.pc = true → c.l "ev" = 1 ∧ c.l "ln" ≠ 0
+  p6 : inR [(286, 286)] c.pc = true → c.l "ev" = if c.l "ln" = 0 then 0 else 1
+  p7 : inR [(287, 287)] c.pc = true → c.l "ev" = (if c.l "ln" = 0 then 0 else 1) ∧ c.l "wr" = 0
+  p8 : inR [(288, 288)] c.pc = true → c.l "ev" = (if c.l "ln" = 0 then 0 else 1) + 16 ∧ c.l "wr" = 0
+  p9 : inR [(289, 289)] c.pc = true → c.l "ev" = (if c.l "ln" = 0 then 0 else 1) + (if c.l "wr" = 0 then 16 else 0)
+  q1 : inR [(303, 304)] c.pc = true → c.l "ln" = g "len" (c.l "p")
+  q2 : inR [(304, 304)] c.pc = true → c.l "rd" = g "readers" (c.l "p")
+  q3 : inR [(306, 306)] c.pc = true → c.l "ev" = 0
+  q4 : inR [(307, 307)] c.pc = true → c.l "ev" = 0 ∧ c.l "ln" < 4096
+  q5 : inR [(308, 308)] c.pc = true → c.l "ev" = 4 ∧ c.l "ln" < 4096
+  q6 : inR [(309, 309)] c.pc = true → c.l "ev" = if c.l "ln" < 4096 then 4 else 0
+  q7 : inR [(310, 310)] c.pc = true → c.l "ev" = (if c.l "ln" < 4096 then 4 else 0) ∧ c.l "rd" = 0
+  q8 : inR [(311, 311)] c.pc = true → c.l "ev" = (if c.l "ln" < 4096 then 4 else 0) + 8 ∧ c.l "rd" = 0
+  q9 : inR [(312, 312)] c.pc = true → c.l "ev" = (if c.l "ln" < 4096 then 4 else 0) + (if c.l "rd" = 0 then 8 else 0)
 
 /-- The wake's invariant. -/
 structure WI (s : Sys n) : Prop where
@@ -221,24 +217,24 @@ def checks4 : List (List (Nat × Nat) × List String) :=
    ([(149, 157), (164, 165), (183, 199)], ["rd"]),
    ([(156, 157), (164, 165)], ["ln", "p", "room", "need"]),
    ([(165, 174)], ["sq", "p"]),
-   ([(332, 333)], ["ln", "p"]),
-   ([(333, 333)], ["wr", "p"]),
-   ([(335, 335)], ["ev"]),
-   ([(336, 336)], ["ev", "ln"]),
-   ([(337, 337)], ["ev", "ln"]),
-   ([(338, 338)], ["ev", "ln"]),
-   ([(339, 339)], ["ev", "ln", "wr"]),
-   ([(340, 340)], ["ev", "ln", "wr"]),
-   ([(341, 341)], ["ev", "ln", "wr"]),
-   ([(355, 356)], ["ln", "p"]),
-   ([(356, 356)], ["rd", "p"]),
-   ([(358, 358)], ["ev"]),
-   ([(359, 359)], ["ev", "ln"]),
-   ([(360, 360)], ["ev", "ln"]),
-   ([(361, 361)], ["ev", "ln"]),
-   ([(362, 362)], ["ev", "ln", "rd"]),
-   ([(363, 363)], ["ev", "ln", "rd"]),
-   ([(364, 364)], ["ev", "ln", "rd"])]
+   ([(280, 281)], ["ln", "p"]),
+   ([(281, 281)], ["wr", "p"]),
+   ([(283, 283)], ["ev"]),
+   ([(284, 284)], ["ev", "ln"]),
+   ([(285, 285)], ["ev", "ln"]),
+   ([(286, 286)], ["ev", "ln"]),
+   ([(287, 287)], ["ev", "ln", "wr"]),
+   ([(288, 288)], ["ev", "ln", "wr"]),
+   ([(289, 289)], ["ev", "ln", "wr"]),
+   ([(303, 304)], ["ln", "p"]),
+   ([(304, 304)], ["rd", "p"]),
+   ([(306, 306)], ["ev"]),
+   ([(307, 307)], ["ev", "ln"]),
+   ([(308, 308)], ["ev", "ln"]),
+   ([(309, 309)], ["ev", "ln"]),
+   ([(310, 310)], ["ev", "ln", "rd"]),
+   ([(311, 311)], ["ev", "ln", "rd"]),
+   ([(312, 312)], ["ev", "ln", "rd"])]
 
 /-- An instruction the wake's invariant does not see. -/
 def edge4 (pc : Nat) (ins : Instr) : Bool :=
@@ -253,16 +249,14 @@ def edge4 (pc : Nat) (ins : Instr) : Bool :=
     (checks4.all fun t => keepL ins (inR t.1) t.2 pc q) &&
     keepL ins (inR [(99, 108)]) ["sq", "p"] pc q &&
     keepL ins (inR [(165, 174)]) ["sq", "p", "need"] pc q &&
-    stayL ins (inR [(197, 200), (282, 286), (289, 289), (292, 292), (295, 295)]) ["p"] pc q &&
-    stayL ins (inR [(290, 291)]) ["p", "last"] pc q &&
-    stayL ins (inR [(81, 83), (222, 222), (225, 229), (232, 232), (235, 236)]) ["p"] pc q &&
-    stayL ins (inR [(233, 234)]) ["p", "last"] pc q
+    stayL ins (inR [(197, 200), (256, 257), (260, 260)]) ["p"] pc q &&
+    stayL ins (inR [(81, 83), (222, 222), (225, 227)]) ["p"] pc q
 
 /-- The instructions with a case of their own. -/
 def special4 (pc : Nat) : Bool :=
-  [11, 14, 15, 66, 80, 83, 87, 88, 98, 138, 139, 155, 164, 196, 200, 221, 229, 232, 234, 235, 236,
-   281, 286, 289, 291, 292, 295, 331, 332, 334, 335, 336, 337, 338, 339, 340, 354, 355, 357, 358,
-   359, 360, 361, 362, 363].contains pc
+  [11, 14, 15, 66, 80, 83, 87, 88, 98, 138, 139, 155, 164, 196, 200, 221, 226, 227,
+   255, 257, 260, 279, 280, 282, 283, 284, 285, 286, 287, 288, 302, 303, 305, 306,
+   307, 308, 309, 310, 311].contains pc
 
 set_option maxRecDepth 100000 in
 theorem quiet4_table :
@@ -281,7 +275,7 @@ theorem WI.quiet (h : WI s) (k : Fin n) (v : Nat) {ins : Instr}
   obtain ⟨⟨-, hwr⟩, hall⟩ := he
   have hall' := List.all_eq_true.1 hall _ (exec_pc_succs s.g (s.cpu k) v ins)
   simp only [Bool.and_eq_true] at hall'
-  obtain ⟨⟨⟨⟨⟨⟨hall', hk1⟩, hk2⟩, hs1⟩, hs2⟩, hs3⟩, hs4⟩ := hall'
+  obtain ⟨⟨⟨⟨hall', hk1⟩, hk2⟩, hs1⟩, hs3⟩ := hall'
   have hch : ∀ t ∈ checks4, keepL ins (inR t.1) t.2 (s.cpu k).pc
       (execInstr s.g (s.cpu k) v ins).2.pc = true := fun t ht => List.all_eq_true.1 hall' t ht
   have hw : ∀ w i, wkWord w = true → (execInstr s.g (s.cpu k) v ins).1 w i = s.g w i := by
@@ -297,17 +291,13 @@ theorem WI.quiet (h : WI s) (k : Fin n) (v : Nat) {ins : Instr}
   have hws := fun i => hw "wseq" i (by decide)
   have hk := h.cpu k
   have hstR : ∀ P, oweR (s.cpu k) P → oweR (execInstr s.g (s.cpu k) v ins).2 P := by
-    rintro P ⟨e, hr | ⟨hr, hl⟩⟩
-    · obtain ⟨hq, hx⟩ := stayL_use hs1 hr s.g (s.cpu k) v
-      exact ⟨by rw [hx "p" (by simp)]; exact e, Or.inl hq⟩
-    · obtain ⟨hq, hx⟩ := stayL_use hs2 hr s.g (s.cpu k) v
-      exact ⟨by rw [hx "p" (by simp)]; exact e, Or.inr ⟨hq, by rw [hx "last" (by simp)]; exact hl⟩⟩
+    rintro P ⟨e, hr⟩
+    obtain ⟨hq, hx⟩ := stayL_use hs1 hr s.g (s.cpu k) v
+    exact ⟨by rw [hx "p" (by simp)]; exact e, hq⟩
   have hstW : ∀ P, oweW (s.cpu k) P → oweW (execInstr s.g (s.cpu k) v ins).2 P := by
-    rintro P ⟨e, hr | ⟨hr, hl⟩⟩
-    · obtain ⟨hq, hx⟩ := stayL_use hs3 hr s.g (s.cpu k) v
-      exact ⟨by rw [hx "p" (by simp)]; exact e, Or.inl hq⟩
-    · obtain ⟨hq, hx⟩ := stayL_use hs4 hr s.g (s.cpu k) v
-      exact ⟨by rw [hx "p" (by simp)]; exact e, Or.inr ⟨hq, by rw [hx "last" (by simp)]; exact hl⟩⟩
+    rintro P ⟨e, hr⟩
+    obtain ⟨hq, hx⟩ := stayL_use hs3 hr s.g (s.cpu k) v
+    exact ⟨by rw [hx "p" (by simp)]; exact e, hq⟩
   refine h.gen k _ _ (fun c _ _ => ⟨hlen _, hrd _, hwr' _⟩)
     (fun P => ⟨Nat.le_of_eq (hrs P).symm, Nat.le_of_eq (hws P).symm⟩) ?_ ?_ ?_ ?_ ?_
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -352,75 +342,75 @@ theorem WI.quiet (h : WI s) (k : Fin n) (v : Nat) {ins : Instr}
       have := hk.sw hp
       simpa only [hx "sq" (by simp), hx "p" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(332, 333)], ["ln", "p"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(280, 281)], ["ln", "p"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.p1 hp
       simpa only [hx "ln" (by simp), hx "p" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(333, 333)], ["wr", "p"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(281, 281)], ["wr", "p"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.p2 hp
       simpa only [hx "wr" (by simp), hx "p" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(335, 335)], ["ev"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(283, 283)], ["ev"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.p3 hp
       simpa only [hx "ev" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(336, 336)], ["ev", "ln"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(284, 284)], ["ev", "ln"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.p4 hp
       simpa only [hx "ev" (by simp), hx "ln" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(337, 337)], ["ev", "ln"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(285, 285)], ["ev", "ln"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.p5 hp
       simpa only [hx "ev" (by simp), hx "ln" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(338, 338)], ["ev", "ln"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(286, 286)], ["ev", "ln"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.p6 hp
       simpa only [hx "ev" (by simp), hx "ln" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(339, 339)], ["ev", "ln", "wr"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(287, 287)], ["ev", "ln", "wr"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.p7 hp
       simpa only [hx "ev" (by simp), hx "ln" (by simp), hx "wr" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(340, 340)], ["ev", "ln", "wr"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(288, 288)], ["ev", "ln", "wr"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.p8 hp
       simpa only [hx "ev" (by simp), hx "ln" (by simp), hx "wr" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(341, 341)], ["ev", "ln", "wr"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(289, 289)], ["ev", "ln", "wr"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.p9 hp
       simpa only [hx "ev" (by simp), hx "ln" (by simp), hx "wr" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(355, 356)], ["ln", "p"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(303, 304)], ["ln", "p"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.q1 hp
       simpa only [hx "ln" (by simp), hx "p" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(356, 356)], ["rd", "p"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(304, 304)], ["rd", "p"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.q2 hp
       simpa only [hx "rd" (by simp), hx "p" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(358, 358)], ["ev"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(306, 306)], ["ev"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.q3 hp
       simpa only [hx "ev" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(359, 359)], ["ev", "ln"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(307, 307)], ["ev", "ln"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.q4 hp
       simpa only [hx "ev" (by simp), hx "ln" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(360, 360)], ["ev", "ln"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(308, 308)], ["ev", "ln"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.q5 hp
       simpa only [hx "ev" (by simp), hx "ln" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(361, 361)], ["ev", "ln"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(309, 309)], ["ev", "ln"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.q6 hp
       simpa only [hx "ev" (by simp), hx "ln" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(362, 362)], ["ev", "ln", "rd"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(310, 310)], ["ev", "ln", "rd"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.q7 hp
       simpa only [hx "ev" (by simp), hx "ln" (by simp), hx "rd" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(363, 363)], ["ev", "ln", "rd"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(311, 311)], ["ev", "ln", "rd"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.q8 hp
       simpa only [hx "ev" (by simp), hx "ln" (by simp), hx "rd" (by simp), hlen, hrd, hwr', hrs, hws] using this
     · intro hr
-      obtain ⟨hp, hx⟩ := keepL_use (hch ([(364, 364)], ["ev", "ln", "rd"]) (by decide)) hr s.g (s.cpu k) v
+      obtain ⟨hp, hx⟩ := keepL_use (hch ([(312, 312)], ["ev", "ln", "rd"]) (by decide)) hr s.g (s.cpu k) v
       have := hk.q9 hp
       simpa only [hx "ev" (by simp), hx "ln" (by simp), hx "rd" (by simp), hlen, hrd, hwr', hrs, hws] using this
   · intro hr hprem

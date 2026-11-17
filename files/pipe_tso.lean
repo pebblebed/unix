@@ -16,10 +16,13 @@ program reaches under TSO, up to the store buffers. It is of `prog`,
 not of the program with the lock's real bodies, which is g4's.
 
 Stored plainly (`protW`): a pipe's `head`, `len`, `rtot`, `wtot`,
-`readers`, `writers` and `pins`, its `ring` and `hist`, and a caller's
+`readers` and `writers`, its `ring` and `hist`, and a caller's
 `rbuf` and `wbuf`. Everything else is written by read-modify-writes,
-which drain: the sequence words `rseq` and `wseq`, the allocator's
-`plive`, the boxes, the lock's `owner`, `current` and `state`. Those
+which drain: the sequence words `rseq` and `wseq`, the count of ends
+gone `closed` (two closers count it at once, outside the lock; the
+allocator sets it to 0 by an exchange, pc 16, which is what
+files/pipe_alloc.c's atomic store is), the allocator's `plive`, the
+boxes, the lock's `owner`, `current` and `state`. Those
 words are outside the footprint, so the waits' unlocked loads of the
 sequence words need nothing (files/INVARIANTS.md, the pipe, g3's
 reading), and `unprot_tso` says memory has them as the view does.
@@ -36,10 +39,11 @@ The footprint of a CPU (`Pend`) has three parts:
 * the cells of a pipe the CPU is alone with (`Sole`): out of every
   section, the pipe allocated and in no box, no other CPU with a stake
   in it, and the pipe either with an end open or being made by this
-  CPU (pcs 10 to 16). This is the allocator's six stores, which stay
-  pending past the stores, through the hand-over of the two ends to
-  `re` and `we`, until the CPU's next read-modify-write (an offer to a
-  box or an acquire): a fact of the state, as fd_tso.lean's `Sole`,
+  CPU (pcs 10 to 16). This is the allocator's stores, which are
+  pending until its exchange of `closed` (pc 16) drains them; the
+  footprint is kept past it, through the hand-over of the two ends
+  to `re` and `we`, until the CPU's next read-modify-write (an offer
+  to a box or an acquire): a fact of the state, as fd_tso.lean's `Sole`,
   not a pc window. Two CPUs are not alone with one pipe (`two_sole`:
   nobody would have a stake, and pipe_life.lean's counts would give it
   no end), and nobody else can come to have a stake in it, which is
@@ -50,7 +54,7 @@ The footprint of a CPU (`Pend`) has three parts:
 in a box, or one that was not allocated. It is a check of the text
 (`fwdOK`: each role at the next pc holds 0 or a value some role held,
 the instruction keeping or copying the local it is read from) with a
-case each for the sixteen pcs where the role comes from a box, a
+case each for the fourteen pcs where the role comes from a box, a
 claim, a branch's condition or `LocOK` (`flowExc`).
 
 Every access to a stored word is to the cells of the pipe its `p`
@@ -60,7 +64,7 @@ and load (pcs 10 to 16), or to the CPU's own buffer at its three sites
 pipe_ring.lean's `SecOK`), so an accessor has a stake in the pipe
 (`acc_stake`), which keeps footprints, and a footprint and another
 CPU's access, apart. The program's text is checked once, by
-`tso_table` (366 instructions, one kernel evaluation).
+`tso_table` (314 instructions, one kernel evaluation).
 
 What is proved, for every TSO-reachable state `T` of any number of
 CPUs:
@@ -100,7 +104,7 @@ variable {n : Nat} {s : Sys n}
 /-- A pipe's cells that are stored plainly: its indices, counts and
 the proof's two totals, by the pipe's name. -/
 def cellW (w : String) : Bool :=
-  ["head", "len", "rtot", "wtot", "readers", "writers", "pins"].contains w
+  ["head", "len", "rtot", "wtot", "readers", "writers"].contains w
 
 /-- Every word the program stores plainly: a pipe's cells, its ring
 and history, and a caller's two buffers. -/
@@ -115,8 +119,8 @@ def cell (P : Nat) (w : String) (x : Nat) : Prop :=
 
 /-! ## What a CPU has of a pipe, as a list -/
 
-/-- The six roles of `view`, by pc. -/
-def roles (pc : Nat) : List Src := [rEd pc, wEd pc, pNd pc, cLd pc, fRd pc, mKd pc]
+/-- The five roles of `view`, by pc. -/
+def roles (pc : Nat) : List Src := [rEd pc, wEd pc, cLd pc, fRd pc, mKd pc]
 
 /-- The local a role's value is read from (it is that local's value
 or 0). -/
@@ -147,7 +151,7 @@ their offers, the hand-overs from an end to a closer, a test of
 `np`, and steps where a role's local is zero or equal to another by
 `LocOK`. Each has a case below. -/
 def flowExc (pc : Nat) : Bool :=
-  [7, 8, 9, 27, 34, 40, 47, 208, 219, 221, 249, 254, 265, 281, 306, 311].contains pc
+  [7, 8, 9, 27, 34, 40, 47, 208, 219, 221, 231, 239, 255, 262].contains pc
 
 /-! ## The table -/
 
@@ -199,7 +203,7 @@ def chkLife (pc : Nat) (ins : Instr) : Bool :=
   match ins.wref? with
   | none => true
   | some r => !(r.name == "plive" || r.name == "boxr" || r.name == "boxw") ||
-      [8, 26, 34, 39, 47, 258, 315].contains pc
+      [8, 26, 34, 39, 47, 232, 263].contains pc
 
 /-- A step makes no role but from a role, outside `flowExc`. -/
 def chkFlow (pc : Nat) (ins : Instr) : Bool :=
@@ -307,7 +311,7 @@ macro "flow_hand " hp:ident pn:ident : tactic =>
     rw [Model.step_exec prog s k v hinsN (by intro a b e; cases e) (by intro a b e; cases e)] at hx
     open_k $hp
     simp only [upd_same] at hx
-    simp [View.stake, view, rEd, wEd, pNd, cLd, fRd, mKd, inR, Src.eval, execInstr, $hp:ident,
+    simp [View.stake, view, rEd, wEd, cLd, fRd, mKd, inR, Src.eval, execInstr, $hp:ident,
       upd_apply, Expr.eval, Cond.eval, *] at hx ⊢
     first | omega | (split at hx <;> omega) | skip))
 
@@ -322,7 +326,7 @@ macro "flow_handb " hp:ident pn:ident cnd:term : tactic =>
     simp only [upd_same] at hx
     by_cases hcnd : $cnd
     all_goals
-      simp [View.stake, view, rEd, wEd, pNd, cLd, fRd, mKd, inR, Src.eval, execInstr, $hp:ident,
+      simp [View.stake, view, rEd, wEd, cLd, fRd, mKd, inR, Src.eval, execInstr, $hp:ident,
         upd_apply, Expr.eval, Cond.eval, *] at hx ⊢
     all_goals first | omega | (split at hx <;> omega) | skip))
 
@@ -339,10 +343,10 @@ theorem flow (h : J s) (hI : Inv s) (k : Fin n) (v : Nat) {x : Nat}
   by_cases he : flowExc (s.cpu k).pc = true
   · have : (s.cpu k).pc = 7 ∨ (s.cpu k).pc = 8 ∨ (s.cpu k).pc = 9 ∨ (s.cpu k).pc = 27 ∨
         (s.cpu k).pc = 34 ∨ (s.cpu k).pc = 40 ∨ (s.cpu k).pc = 47 ∨ (s.cpu k).pc = 208 ∨
-        (s.cpu k).pc = 219 ∨ (s.cpu k).pc = 221 ∨ (s.cpu k).pc = 249 ∨ (s.cpu k).pc = 254 ∨
-        (s.cpu k).pc = 265 ∨ (s.cpu k).pc = 281 ∨ (s.cpu k).pc = 306 ∨ (s.cpu k).pc = 311 := by
+        (s.cpu k).pc = 219 ∨ (s.cpu k).pc = 221 ∨ (s.cpu k).pc = 231 ∨ (s.cpu k).pc = 239 ∨
+        (s.cpu k).pc = 255 ∨ (s.cpu k).pc = 262 := by
       simpa [flowExc] using he
-    rcases this with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
+    rcases this with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
     · flow_handb hp p7 ((s.cpu k).l "np" ≠ 0)
     · flow_hand hp p8
       obtain ⟨h0, h1 | h1⟩ := hx
@@ -358,12 +362,10 @@ theorem flow (h : J s) (hI : Inv s) (k : Fin n) (v : Nat) {x : Nat}
     · flow_hand hp p208
     · flow_handb hp p219 ((s.cpu k).l "rdr" ≠ 0)
     · flow_hand hp p221
-    · flow_hand hp p249
-    · flow_hand hp p254
-    · flow_hand hp p265
-    · flow_hand hp p281
-    · flow_hand hp p306
-    · flow_hand hp p311
+    · flow_handb hp p231 ((s.cpu k).l "o" = 1)
+    · flow_hand hp p239
+    · flow_hand hp p255
+    · flow_handb hp p262 ((s.cpu k).l "o" = 1)
   · rw [Model.step_exec prog s k v hins hs hc] at hx
     simp only [upd_same] at hx
     left
@@ -576,7 +578,7 @@ theorem mk_stake (hJ : J s) {c : Fin n} (h : inR [(10, 16)] (s.cpu c).pc = true)
     (view (s.cpu c)).stake ((s.cpu c).l "np") := by
   have : 10 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 16 := by simpa [inR] using h
   refine ⟨(hJ.loc c).npnz (by simp [npnzPc, inR]; omega), ?_⟩
-  exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (mk_mkr h)))))
+  exact Or.inr (Or.inr (Or.inr (Or.inr (mk_mkr h))))
 
 theorem mk_free {c : Cpu} (h : inR [(10, 16)] c.pc = true) : ¬ holding c := by
   have : 10 ≤ c.pc ∧ c.pc ≤ 16 := by simpa [inR] using h
@@ -601,7 +603,7 @@ theorem two_sole (hJ : J s) {i j : Fin n} (hij : i ≠ j) {P : Nat} (hi : Sole s
     · exact hi.alone c hc
   rcases hi.made with hm | ⟨hm, e⟩
   · have hmk : ∀ c, (view (s.cpu c)).mkr ≠ P := fun c e =>
-      hno c ⟨hi.nz, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr e))))⟩
+      hno c ⟨hi.nz, Or.inr (Or.inr (Or.inr (Or.inr e)))⟩
     have h1 := hJ.cntR P hi.nz hi.live hmk
     have h2 := hJ.cntW P hi.nz hi.live hmk
     have z1 : cpuSum s.cpu (fun c => if (view c).r = P then 1 else 0) = 0 :=
@@ -657,9 +659,9 @@ theorem life_other (hr : Reach prog (init n) s) {j k : Fin n} (hjk : j ≠ k) (v
   rcases hins : prog[(s.cpu k).pc]? with _ | ins
   · rw [step_none hins]; exact ⟨h.live, h.br, h.bw⟩
   have hlife := (tso_at hins).2.2.2.1
-  by_cases hpc : [8, 26, 34, 39, 47, 258, 315].contains (s.cpu k).pc = true
+  by_cases hpc : [8, 26, 34, 39, 47, 232, 263].contains (s.cpu k).pc = true
   · have : (s.cpu k).pc = 8 ∨ (s.cpu k).pc = 26 ∨ (s.cpu k).pc = 34 ∨ (s.cpu k).pc = 39 ∨
-        (s.cpu k).pc = 47 ∨ (s.cpu k).pc = 258 ∨ (s.cpu k).pc = 315 := by simpa using hpc
+        (s.cpu k).pc = 47 ∨ (s.cpu k).pc = 232 ∨ (s.cpu k).pc = 263 := by simpa using hpc
     rcases this with hp | hp | hp | hp | hp | hp | hp
     · have hinsN := p8; rw [← hp] at hinsN
       rw [Model.step_exec prog s k v hinsN (by intro a b e; cases e) (by intro a b e; cases e)]
@@ -687,16 +689,14 @@ theorem life_other (hr : Reach prog (init n) s) {j k : Fin n} (hjk : j ≠ k) (v
     · have hinsN := p47; rw [← hp] at hinsN
       rw [Model.step_exec prog s k v hinsN (by intro a b e; cases e) (by intro a b e; cases e)]
       simp [execInstr, Expr.eval, Store.set_def, h.live, h.br, Ne.symm h.nz]
-    · have hinsN := p258; rw [← hp] at hinsN
-      have hl1 := hl.last1 (by simp [last1Pc, inR, hp])
-      have hpp : (s.cpu k).l "p" ≠ P := fun e => hnk ⟨h.nz, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
-        (by simp [view, fRd, inR, hp, Src.eval, hl1, e])))))⟩
+    · have hinsN := p232; rw [← hp] at hinsN
+      have hpp : (s.cpu k).l "p" ≠ P := fun e => hnk ⟨h.nz, Or.inr (Or.inr (Or.inr (Or.inl
+        (by simp [view, fRd, inR, hp, Src.eval, e]))))⟩
       rw [Model.step_exec prog s k v hinsN (by intro a b e; cases e) (by intro a b e; cases e)]
       simp [execInstr, Expr.eval, Store.set_def, Ne.symm hpp, h.live, h.br, h.bw]
-    · have hinsN := p315; rw [← hp] at hinsN
-      have hl1 := hl.last1 (by simp [last1Pc, inR, hp])
-      have hpp : (s.cpu k).l "p" ≠ P := fun e => hnk ⟨h.nz, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
-        (by simp [view, fRd, inR, hp, Src.eval, hl1, e])))))⟩
+    · have hinsN := p263; rw [← hp] at hinsN
+      have hpp : (s.cpu k).l "p" ≠ P := fun e => hnk ⟨h.nz, Or.inr (Or.inr (Or.inr (Or.inl
+        (by simp [view, fRd, inR, hp, Src.eval, e]))))⟩
       rw [Model.step_exec prog s k v hinsN (by intro a b e; cases e) (by intro a b e; cases e)]
       simp [execInstr, Expr.eval, Store.set_def, Ne.symm hpp, h.live, h.br, h.bw]
   · have hfr : ∀ w x, (w = "plive" ∨ w = "boxr" ∨ w = "boxw") → (step prog s k v).g w x = s.g w x := by
@@ -727,14 +727,11 @@ theorem sole_own (hr : Reach prog (init n) s) (k : Fin n) (v : Nat) {ins : Instr
     · obtain ⟨hm1, hm2⟩ := hm
       have hb : 10 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 16 := by simpa [inR] using hm1
       by_cases h16 : (s.cpu k).pc = 16
-      · left
-        have hrd := (hJ.mkc k).rd (by simp [mkRPc, inR, h16])
+      · exfalso
         have hins16 := p16; rw [← h16, hins] at hins16
         simp only [Option.some.injEq] at hins16
         subst hins16
-        rw [step_store s k v hins]
-        rw [hm2] at hrd
-        simp [Store.set_def, hrd]
+        simp [Instr.drains] at hd
       · right
         have h15 : inR [(10, 15)] (s.cpu k).pc = true := by simp [inR]; omega
         simp only [chkMk, h15, Bool.not_true, Bool.false_or, Bool.and_eq_true, bne_iff_ne, ne_eq,
@@ -799,13 +796,9 @@ theorem stored (hr : Reach prog (init n) s) (k : Fin n) (v : Nat) {r : Ref} {e :
     · rw [plain_frame k v hins rfl (nprot (Or.inr (Or.inr rfl)))]; exact hbw
     · intro c hc; rw [step_cpu_ne s k c v hc]; exact hno c hc
     · by_cases h16 : (s.cpu k).pc = 16
-      · left
-        have hrd := (hJ.mkc k).rd (by simp [mkRPc, inR, h16])
+      · exfalso
         have hins16 := p16; rw [← h16, hins] at hins16
-        simp only [Option.some.injEq, Instr.store.injEq] at hins16
-        obtain ⟨rfl, rfl⟩ := hins16
-        rw [step_store s k v hins]
-        simp [Store.set_def, hrd]
+        cases hins16
       · right
         rw [step_store s k v hins]; simp only [upd_same]
         simp [inR]; omega
@@ -923,18 +916,20 @@ theorem touch_live_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n) {i
   exact ⟨e, h1, h2, by rw [← unprot_tso h (nprot (Or.inl rfl))]; exact h3⟩
 
 /-- **The one who frees a pipe is alone with it**, under TSO: at the
-free, the pipe is allocated and in no box in memory, its counts are
-zero with pending stores applied, and no other CPU has a stake in it. -/
+free, the pipe is allocated and in no box in memory, both its ends
+are gone by the count in memory, its counts of open ends are zero
+with pending stores applied, and no other CPU has a stake in it. -/
 theorem free_alone_tso {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n)
-    (hpc : (T.cpu c).pc = 258 ∨ (T.cpu c).pc = 315) :
+    (hpc : (T.cpu c).pc = 232 ∨ (T.cpu c).pc = 263) :
     (T.cpu c).l "p" ≠ 0 ∧ T.g "plive" ((T.cpu c).l "p") = 1 ∧
+    T.g "closed" ((T.cpu c).l "p") = 2 ∧
     T.view.g "readers" ((T.cpu c).l "p") = 0 ∧ T.view.g "writers" ((T.cpu c).l "p") = 0 ∧
-    T.view.g "pins" ((T.cpu c).l "p") = 0 ∧
     (∀ c', c' ≠ c → ¬ (view (T.cpu c')).stake ((T.cpu c).l "p")) ∧
     T.g "boxr" 0 ≠ (T.cpu c).l "p" ∧ T.g "boxw" 0 ≠ (T.cpu c).l "p" := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ := free_alone (pipe_tso h) c hpc
-  refine ⟨a1, ?_, a3, a4, a5, a6, ?_, ?_⟩
+  refine ⟨a1, ?_, ?_, a4, a5, a6, ?_, ?_⟩
   · rw [← unprot_tso h (nprot (Or.inl rfl))]; exact a2
+  · rw [← unprot_tso h (by simp [protW, protB, cellW] : ¬ protW "closed")]; exact a3
   · rw [← unprot_tso h (nprot (Or.inr (Or.inl rfl)))]; exact a7
   · rw [← unprot_tso h (nprot (Or.inr (Or.inr rfl)))]; exact a8
 

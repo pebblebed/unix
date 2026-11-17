@@ -657,6 +657,65 @@ is not left idle. Code that needs a turn, bounded waiting for a
 particular thread, does not get it from an adaptive lock; and lending
 ("Priority is lent") changes who runs, not who wins.
 
+A lock outlives its calls. The memory an adaptive lock is in is live
+from before a thread's first step of adaptive_acquire of it until
+after its last step of adaptive_release, for every thread that calls
+them. This is asked of every client, and is what lets the lock's
+specification (concurrency/adaptive_spec.lean: a release is one
+exchange of the owner word) stand for the real bodies: a release
+reads the lock's flag after its exchange, and may take the lock's
+chain and write the flag, when another thread can already hold the
+lock; no theorem of a client over the specification sees those
+instructions. Stated by name, of a client's abstract program:
+concurrency/adaptive_outlive.lean, `LockOutlives` (a CPU at an
+instruction of an acquire, at a release's exchange, or at the pc
+after it, where the real release's other instructions stand, is at a
+lock whose object is allocated and not freed). The form a census of
+the kernel's kinds can check: the object is never freed; or it is
+freed when an atomic count held outside the lock reaches its end,
+and every thread inside a call of the lock holds one of the count
+across the whole call; or only the threads of one group reach it
+and it is freed after the last has left. An object must not decide
+its own free under its own adaptive lock. By kind:
+  pipe (files/pipe_prims.h, class pipe): PROVED of the program over
+    the specification, files/pipe_safe.lean, `lock_outlives`. An end
+    is a reference; a closer gives its reference up, by an atomic
+    count outside the lock, after its release of the lock and its
+    wake have returned; the count that makes two frees. Before p4
+    (2026-11-17) the pipe decided its free under its own lock and
+    this did not hold of it (PLAN.md, p4, and "THE PIPE'S FREE UNDER
+    ITS OWN LOCK"); the test-only kernel build/pipeclose/ is the
+    judge on the C.
+  proc_lock, mount_lock, kva_lock, slab_lock, frame_lock, the demo
+    lock, the terminal's (static): never freed.
+  The others BY READING, not proved, and the reading delegated and
+  not re-read line by line (PLAN.md, G8s, 2026-11-16):
+  a process's mm_lock (proc/proc.c): taken only by the process's own
+    threads; the record is freed as a zombie or by its last thread,
+    after every other has left the group.
+  the descriptor table's and the filesystem context's (files/
+    fd_alloc.c, fscontext_alloc.c): reached only through the
+    caller's own process; freed at an atomic count's zero
+    (fdtable_put, fscontext_put), put by the group's last thread.
+  an open file's position lock and epoll's (files/vfs.c,
+    epoll_alloc.c): every user holds fd_lookup's counted reference
+    to the file across the lock; freed from file_put at zero.
+  the fuse node table's (files/fuse_mount.c): freed at unmount,
+    after the mount is unpublished and its busy test has passed.
+    Inferred, not traced: that every walk holds a counted vnode
+    reference.
+  tmpfs's (files/tmpfs.c): the mount's is never freed once
+    published; a node's is freed at the vnode's count of zero, and
+    its users hold the vnode.
+  an address space's (vm/space.c): the group's reference; exec puts
+    the old space only as sole thread; space_destroy frees after
+    its own release.
+  Owed: each of these as the pipe has it, a theorem of the client's
+  program, where the client has one. Lending's walk reads a lock's
+  class and chain from another thread's record; what keeps that
+  lock's memory is the walk's protocol (PLAN.md, G8s and G8t), not
+  this line, which is of a thread's own calls.
+
 Priority is lent. A thread's effective priority is its base priority
 or the highest effective priority among the threads asleep on the
 turnstiles it inherits from, whichever is higher. A turnstile's

@@ -27,7 +27,7 @@ the history's from `rtot`. The invariant `RI`:
   will leave; a write of at most PIPE_BUF bytes is the whole of its
   call (`w2`, `w8`, `w13`).
 
-What is here: `RI_init`; `RI.quiet`, 301 of the 366 instructions by
+What is here: `RI_init`; `RI.quiet`, 249 of the 314 instructions by
 `quiet3_table` (an instruction that writes none of the words, assigns
 no name of a pipe, and keeps every fact's locals); `act_excl`, two
 CPUs are not both at one pipe's cells (a maker is alone, two sections
@@ -379,8 +379,8 @@ def edge3 (pc : Nat) (ins : Instr) : Bool :=
 def special3 (pc : Nat) : Bool :=
   [6, 10, 11, 12, 13, 18, 20, 21, 26, 28, 34, 39, 41, 47, 52, 53, 65, 67, 68, 69, 70, 71, 72, 73,
    74, 75, 76, 77, 79, 80, 81, 118, 119, 122, 124, 127, 128, 149, 150, 151, 152, 153, 154, 155, 183,
-   184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 196, 197, 198, 207, 208, 264, 265, 321,
-   344].contains pc
+   184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 196, 197, 198, 207, 208, 238, 239, 269,
+   292].contains pc
 
 set_option maxRecDepth 100000 in
 theorem quiet3_table :
@@ -697,7 +697,7 @@ theorem act_stake {c : Cpu} {P : Nat} (hl : LocOK c) (h : act c P) :
   rcases h with ⟨hr, e⟩ | ⟨hs, e⟩
   · obtain ⟨hm, hz⟩ := mk_view hr
     rw [← e]
-    exact ⟨⟨hl.npnz hz, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hm))))⟩, Or.inl hm⟩
+    exact ⟨⟨hl.npnz hz, Or.inr (Or.inr (Or.inr (Or.inr hm)))⟩, Or.inl hm⟩
   · obtain ⟨hh, hst⟩ := sec_held hs
     rw [← e]
     exact ⟨stkP_stake hl hst, Or.inr ⟨hh, rfl⟩⟩

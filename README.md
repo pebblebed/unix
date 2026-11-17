@@ -361,6 +361,10 @@ Map of the source tree:
       adaptive_spec.lean the lock to its clients: abstract acquire and
                          release bodies, the real bodies' pc maps, and
                          a first client proved by refinement
+      adaptive_outlive.lean  the specification's lifetime hypothesis
+                         by name: a lock's memory is live across
+                         every call of it; a client proves it of
+                         its own program (the pipe: pipe_safe.lean)
       adaptive.c         generated; adaptive.h, adaptive_prims.h
       turnstile.lean     turnstiles: per-thread, donated to a
                          contended lock, swapped at the pop, guarded by
@@ -1865,17 +1869,19 @@ Map of the source tree:
                          (c26c); fdg_thm.lean what is cited
       pipe_lock.lean     the first layer of its invariant, proved:
                          two CPUs in sections of one pipe's lock are
-                         one CPU (335 of the 366 instructions by one
+                         one CPU (289 of the 314 instructions by one
                          table over the program's text)
       pipe_life.lean     the second layer, stated: who has a stake
                          in a pipe, and the counts of its ends
-      pipe_life_step.lean  its 84 instructions that need a lemma each
+      pipe_life_step.lean  its 52 instructions that need a lemma each
       pipe_safe.lean     the second layer of every reachable state:
                          no word of a pipe is touched after its free,
                          the counts are the ends, the one who frees
-                         is alone
+                         is alone, and the pipe's lock outlives
+                         every call of it (an end is a reference,
+                         given up after the release has returned)
       pipe_ring.lean     the third layer, stated: the ring and the
-                         history of its bytes (301 of the 366
+                         history of its bytes (249 of the 314
                          instructions by a table)
       pipe_ring_step.lean  its 65 instructions that need a lemma each
       pipe_bytes.lean    the third layer of every reachable state:
@@ -1885,7 +1891,7 @@ Map of the source tree:
       pipe_wake.lean     the fourth layer, stated: the wake owed to
                          a sleeper, and what a read, a write and a
                          poll decide on
-      pipe_wake_step.lean  its 45 instructions that need a lemma each
+      pipe_wake_step.lean  its 39 instructions that need a lemma each
       pipe_wakeup.lean   the fourth layer of every reachable state:
                          no lost wakeup of a reader or a writer; end
                          of file and EPIPE exactly when no end is

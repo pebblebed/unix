@@ -214,6 +214,7 @@ roots = [
   "concurrency.adaptive_bound",
   "concurrency.adaptive_gen",
   "concurrency.adaptive_live",
+  "concurrency.adaptive_outlive",
   "concurrency.adaptive_progress",
   "concurrency.adaptive_spec",
   "concurrency.adaptive_step",

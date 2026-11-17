@@ -20,8 +20,8 @@ A pipe is a ring of PIPE_SIZE bytes under one adaptive lock, counts of
 open read ends and write ends, and two wait channels on the sleep
 queue with a sequence word each. The model's words, per pipe `p`
 (pipes are 1..NP in the test): `ring` at `p * PIPE_SIZE + i`, `head`,
-`len`, `readers`, `writers`, `pins`, `rseq`, `wseq`, and `plive` (the
-allocator's view: 1 while allocated). A caller's buffer is its own:
+`len`, `readers`, `writers`, `closed`, `rseq`, `wseq`, and `plive`
+(the allocator's view: 1 while allocated). A caller's buffer is its own:
 `rbuf` and `wbuf` at `cpu * CHUNK + i`.
 
 Three words are the proof's and have no C (`ghost`): `wtot`, the
@@ -32,10 +32,24 @@ stated with.
 
 ## What differs from the trusted C, and why
 
-* A closer pins the pipe across its wake (`pins`). The C before
-  2026-11-12 freed the pipe under a closer that had released the
-  lock and not yet woken the other side (files/pipe.c, end_release,
-  has the account); that C is mended, and this is its shape.
+* An end is a reference to the pipe, and the pipe is freed outside
+  its lock by the second end to let go (`closed`, an atomic count of
+  the ends gone: PLAN.md, p4). A closer counts its end down under
+  the lock, releases the lock, wakes the other side, and only then
+  counts `closed` up; the one that finds it 1 frees. So no thread is
+  inside a call of the pipe's lock, or about to touch a word of the
+  pipe, when the memory goes (`lock_outlives` in files/pipe_safe.lean,
+  concurrency/adaptive_outlive.lean's hypothesis discharged). Two
+  earlier shapes did not have this. The C before 2026-11-12 freed the
+  pipe under a closer that had released the lock and not yet woken
+  the other side. Its mend, to 2026-11-16, decided the free under the
+  pipe's own lock, with a count of closers pinned across their wake:
+  the last closer could free while the other was still inside
+  adaptive_release, whose instructions after the exchange of the
+  owner word read the lock's other words (files/pipe_sim.py, `pinned`,
+  has the schedule). A pipe has two ends, one of each kind, each
+  closed once (files/pipe_alloc.c makes them), which is what "the
+  second" relies on.
 * A write of at most PIPE_BUF bytes goes in whole or not at all: it
   waits for room for all of it, as Linux's does. The C puts in what
   fits and sleeps for the rest, so two writers' bytes interleave.
@@ -112,7 +126,9 @@ def headOf (p : Expr) : Ref := Ref.at "head" p
 def lenOf (p : Expr) : Ref := Ref.at "len" p
 def readersOf (p : Expr) : Ref := Ref.at "readers" p
 def writersOf (p : Expr) : Ref := Ref.at "writers" p
-def pinsOf (p : Expr) : Ref := Ref.at "pins" p
+/-- The ends gone: counted up, atomically and outside the lock, by a
+closer when it is done with the pipe. -/
+def closedOf (p : Expr) : Ref := Ref.at "closed" p
 def rseqOf (p : Expr) : Ref := Ref.at "rseq" p
 def wseqOf (p : Expr) : Ref := Ref.at "wseq" p
 /-- The allocator's view of a pipe: 1 while it is allocated. -/
@@ -251,36 +267,19 @@ def write (acq rel : Stmt) : Stmt := .block (seqs [
         wakeR])]),
   .assign "r" (v "done")])
 
-/-- `pipe_end_release(p, rdr)`: an end closes. Its count goes down; a
-closer that is not the last pins the pipe, wakes the other side and
-unpins; the pipe is freed by whoever finds no end open and no pin. -/
+/-- `pipe_end_release(p, rdr)`: an end closes. Its count goes down
+under the lock; the lock released, the other side is woken; then the
+end's reference goes, and the pipe is freed by the second of its two
+ends to get here. -/
 def release (acq rel : Stmt) : Stmt := seqs [
   lockP acq,
   .ite (.ne (v "rdr") (.lit 0))
     (seqs [.load "e" (readersOf (v "p")), .store (readersOf (v "p")) (.sub (v "e") (.lit 1))])
     (seqs [.load "e" (writersOf (v "p")), .store (writersOf (v "p")) (.sub (v "e") (.lit 1))]),
-  .load "rd" (readersOf (v "p")),
-  .load "wr" (writersOf (v "p")),
-  .load "pn" (pinsOf (v "p")),
-  .assign "last" (.lit 0),
-  .ite (.and (.eq (v "rd") (.lit 0)) (.and (.eq (v "wr") (.lit 0)) (.eq (v "pn") (.lit 0))))
-    (.assign "last" (.lit 1))
-    (.store (pinsOf (v "p")) (.add (v "pn") (.lit 1))),
   unlockP rel,
-  .ite (.eq (v "last") (.lit 0))
-    (seqs [
-      .ite (.ne (v "rdr") (.lit 0)) wakeW wakeR,
-      lockP acq,
-      .load "pn" (pinsOf (v "p")),
-      .store (pinsOf (v "p")) (.sub (v "pn") (.lit 1)),
-      .load "rd" (readersOf (v "p")),
-      .load "wr" (writersOf (v "p")),
-      .ite (.and (.eq (v "rd") (.lit 0)) (.and (.eq (v "wr") (.lit 0)) (.eq (v "pn") (.lit 1))))
-        (.assign "last" (.lit 1))
-        .skip,
-      unlockP rel])
-    .skip,
-  .ite (.ne (v "last") (.lit 0)) (.call "pipe_free(p)" (.xchg "_" (pliveOf (v "p")) (.lit 0))) .skip]
+  .ite (.ne (v "rdr") (.lit 0)) wakeW wakeR,
+  .fetchAdd "o" (closedOf (v "p")) (.lit 1),
+  .ite (.eq (v "o") (.lit 1)) (.call "pipe_free(p)" (.xchg "_" (pliveOf (v "p")) (.lit 0))) .skip]
 
 /-- `ev = pipe_read_poll(p)`: readable with bytes, hung up with no
 writer. -/
@@ -305,7 +304,7 @@ def writePoll (acq rel : Stmt) : Stmt := seqs [
   .ite (.eq (v "rd") (.lit 0)) (.assign "ev" (.add (v "ev") pollERR)) .skip]
 
 /-- `np = pipe_alloc()`, the trusted allocator: a pipe not allocated,
-made live, empty, with one end of each kind and no pin; or none. The
+made live, empty, with one end of each kind and neither gone; or none. The
 proof's count of bytes read starts where the count written stands. -/
 def allocBody : Stmt := seqs [
   .choose "np" (.lit (NP + 1)),
@@ -319,7 +318,7 @@ def allocBody : Stmt := seqs [
           .ghost (seqs [.load "gt" (wtotOf (v "np")), .store (rtotOf (v "np")) (v "gt")]),
           .store (readersOf (v "np")) (.lit 1),
           .store (writersOf (v "np")) (.lit 1),
-          .store (pinsOf (v "np")) (.lit 0)])
+          .xchg "_" (closedOf (v "np")) (.lit 0)])
         (.assign "np" (.lit 0))])
     .skip]
 
@@ -403,7 +402,7 @@ theorem prog_eq : prog =
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 366,   -- 2
+      .br .tt 314,   -- 2
       .choose "op" (.lit 11),   -- 3
       .br (.eq (.var "op") (.lit 0)) 24,   -- 4
       .br (.and (.eq (.var "re") (.lit 0)) (.eq (.var "we") (.lit 0))) 23,   -- 5
@@ -417,14 +416,14 @@ theorem prog_eq : prog =
       .store (Ref.at "rtot" (.var "np")) (.var "gt"),   -- 13
       .store (Ref.at "readers" (.var "np")) (.lit 1),   -- 14
       .store (Ref.at "writers" (.var "np")) (.lit 1),   -- 15
-      .store (Ref.at "pins" (.var "np")) (.lit 0),   -- 16
+      .xchg "_" (Ref.at "closed" (.var "np")) (.lit 0),   -- 16
       .jmp 19,   -- 17
       .assign "np" (.lit 0),   -- 18
       .jmp 20,   -- 19
       .assign "re" (.var "np"),   -- 20
       .assign "we" (.var "np"),   -- 21
       .jmp 23,   -- 22
-      .jmp 365,   -- 23
+      .jmp 313,   -- 23
       .br (.eq (.var "op") (.lit 1)) 32,   -- 24
       .br (.ne (.var "re") (.lit 0)) 31,   -- 25
       .cas "bx" (Ref.scalar "boxr") (.lit 0) (.var "re"),   -- 26
@@ -432,12 +431,12 @@ theorem prog_eq : prog =
       .assign "re" (.lit 0),   -- 28
       .jmp 30,   -- 29
       .jmp 31,   -- 30
-      .jmp 365,   -- 31
+      .jmp 313,   -- 31
       .br (.eq (.var "op") (.lit 2)) 37,   -- 32
       .br (.eq (.var "re") (.lit 0)) 36,   -- 33
       .xchg "re" (Ref.scalar "boxr") (.lit 0),   -- 34
       .jmp 36,   -- 35
-      .jmp 365,   -- 36
+      .jmp 313,   -- 36
       .br (.eq (.var "op") (.lit 3)) 45,   -- 37
       .br (.ne (.var "we") (.lit 0)) 44,   -- 38
       .cas "bx" (Ref.scalar "boxw") (.lit 0) (.var "we"),   -- 39
@@ -445,12 +444,12 @@ theorem prog_eq : prog =
       .assign "we" (.lit 0),   -- 41
       .jmp 43,   -- 42
       .jmp 44,   -- 43
-      .jmp 365,   -- 44
+      .jmp 313,   -- 44
       .br (.eq (.var "op") (.lit 4)) 50,   -- 45
       .br (.eq (.var "we") (.lit 0)) 49,   -- 46
       .xchg "we" (Ref.scalar "boxw") (.lit 0),   -- 47
       .jmp 49,   -- 48
-      .jmp 365,   -- 49
+      .jmp 313,   -- 49
       .br (.eq (.var "op") (.lit 5)) 116,   -- 50
       .br (.ne (.var "re") (.lit 0)) 115,   -- 51
       .assign "p" (.var "re"),   -- 52
@@ -516,7 +515,7 @@ theorem prog_eq : prog =
       .jmp 113,   -- 112
       .jmp 55,   -- 113
       .jmp 115,   -- 114
-      .jmp 365,   -- 115
+      .jmp 313,   -- 115
       .br (.eq (.var "op") (.lit 6)) 205,   -- 116
       .br (.ne (.var "we") (.lit 0)) 204,   -- 117
       .assign "p" (.var "we"),   -- 118
@@ -605,9 +604,9 @@ theorem prog_eq : prog =
       .jmp 128,   -- 201
       .assign "r" (.var "done"),   -- 202
       .jmp 204,   -- 203
-      .jmp 365,   -- 204
-      .br (.eq (.var "op") (.lit 7)) 262,   -- 205
-      .br (.ne (.var "re") (.lit 0)) 261,   -- 206
+      .jmp 313,   -- 204
+      .br (.eq (.var "op") (.lit 7)) 236,   -- 205
+      .br (.ne (.var "re") (.lit 0)) 235,   -- 206
       .assign "p" (.var "re"),   -- 207
       .assign "re" (.lit 0),   -- 208
       .assign "rdr" (.lit 1),   -- 209
@@ -626,147 +625,95 @@ theorem prog_eq : prog =
       .jmp 225,   -- 222
       .load "e" (Ref.at "writers" (.var "p")),   -- 223
       .store (Ref.at "writers" (.var "p")) (.sub (.var "e") (.lit 1)),   -- 224
-      .load "rd" (Ref.at "readers" (.var "p")),   -- 225
-      .load "wr" (Ref.at "writers" (.var "p")),   -- 226
-      .load "pn" (Ref.at "pins" (.var "p")),   -- 227
-      .assign "last" (.lit 0),   -- 228
-      .br (.and (.eq (.var "rd") (.lit 0)) (.and (.eq (.var "wr") (.lit 0)) (.eq (.var "pn") (.lit 0)))) 232,   -- 229
-      .assign "last" (.lit 1),   -- 230
-      .jmp 233,   -- 231
-      .store (Ref.at "pins" (.var "p")) (.add (.var "pn") (.lit 1)),   -- 232
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 233
-      .br (.eq (.var "last") (.lit 0)) 257,   -- 234
-      .br (.ne (.var "rdr") (.lit 0)) 238,   -- 235
-      .fetchAdd "_" (Ref.at "wseq" (.var "p")) (.lit 1),   -- 236
-      .jmp 239,   -- 237
-      .fetchAdd "_" (Ref.at "rseq" (.var "p")) (.lit 1),   -- 238
-      .assign "l" (.var "p"),   -- 239
-      .assign "me" .cpu,   -- 240
-      .load "self" (Ref.at "current" (.var "me")),   -- 241
-      .br .tt 248,   -- 242
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 243
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 247,   -- 244
-      .jmp 248,   -- 245
-      .jmp 247,   -- 246
-      .jmp 242,   -- 247
-      .load "pn" (Ref.at "pins" (.var "p")),   -- 248
-      .store (Ref.at "pins" (.var "p")) (.sub (.var "pn") (.lit 1)),   -- 249
-      .load "rd" (Ref.at "readers" (.var "p")),   -- 250
-      .load "wr" (Ref.at "writers" (.var "p")),   -- 251
-      .br (.and (.eq (.var "rd") (.lit 0)) (.and (.eq (.var "wr") (.lit 0)) (.eq (.var "pn") (.lit 1)))) 255,   -- 252
-      .assign "last" (.lit 1),   -- 253
-      .jmp 255,   -- 254
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 255
-      .jmp 257,   -- 256
-      .br (.ne (.var "last") (.lit 0)) 260,   -- 257
-      .xchg "_" (Ref.at "plive" (.var "p")) (.lit 0),   -- 258
-      .jmp 260,   -- 259
-      .jmp 261,   -- 260
-      .jmp 365,   -- 261
-      .br (.eq (.var "op") (.lit 8)) 319,   -- 262
-      .br (.ne (.var "we") (.lit 0)) 318,   -- 263
-      .assign "p" (.var "we"),   -- 264
-      .assign "we" (.lit 0),   -- 265
-      .assign "rdr" (.lit 0),   -- 266
-      .assign "l" (.var "p"),   -- 267
-      .assign "me" .cpu,   -- 268
-      .load "self" (Ref.at "current" (.var "me")),   -- 269
-      .br .tt 276,   -- 270
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 271
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 275,   -- 272
-      .jmp 276,   -- 273
-      .jmp 275,   -- 274
-      .jmp 270,   -- 275
-      .br (.ne (.var "rdr") (.lit 0)) 280,   -- 276
-      .load "e" (Ref.at "readers" (.var "p")),   -- 277
-      .store (Ref.at "readers" (.var "p")) (.sub (.var "e") (.lit 1)),   -- 278
-      .jmp 282,   -- 279
-      .load "e" (Ref.at "writers" (.var "p")),   -- 280
-      .store (Ref.at "writers" (.var "p")) (.sub (.var "e") (.lit 1)),   -- 281
-      .load "rd" (Ref.at "readers" (.var "p")),   -- 282
-      .load "wr" (Ref.at "writers" (.var "p")),   -- 283
-      .load "pn" (Ref.at "pins" (.var "p")),   -- 284
-      .assign "last" (.lit 0),   -- 285
-      .br (.and (.eq (.var "rd") (.lit 0)) (.and (.eq (.var "wr") (.lit 0)) (.eq (.var "pn") (.lit 0)))) 289,   -- 286
-      .assign "last" (.lit 1),   -- 287
-      .jmp 290,   -- 288
-      .store (Ref.at "pins" (.var "p")) (.add (.var "pn") (.lit 1)),   -- 289
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 290
-      .br (.eq (.var "last") (.lit 0)) 314,   -- 291
-      .br (.ne (.var "rdr") (.lit 0)) 295,   -- 292
-      .fetchAdd "_" (Ref.at "wseq" (.var "p")) (.lit 1),   -- 293
-      .jmp 296,   -- 294
-      .fetchAdd "_" (Ref.at "rseq" (.var "p")) (.lit 1),   -- 295
-      .assign "l" (.var "p"),   -- 296
-      .assign "me" .cpu,   -- 297
-      .load "self" (Ref.at "current" (.var "me")),   -- 298
-      .br .tt 305,   -- 299
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 300
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 304,   -- 301
-      .jmp 305,   -- 302
-      .jmp 304,   -- 303
-      .jmp 299,   -- 304
-      .load "pn" (Ref.at "pins" (.var "p")),   -- 305
-      .store (Ref.at "pins" (.var "p")) (.sub (.var "pn") (.lit 1)),   -- 306
-      .load "rd" (Ref.at "readers" (.var "p")),   -- 307
-      .load "wr" (Ref.at "writers" (.var "p")),   -- 308
-      .br (.and (.eq (.var "rd") (.lit 0)) (.and (.eq (.var "wr") (.lit 0)) (.eq (.var "pn") (.lit 1)))) 312,   -- 309
-      .assign "last" (.lit 1),   -- 310
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 225
+      .br (.ne (.var "rdr") (.lit 0)) 229,   -- 226
+      .fetchAdd "_" (Ref.at "wseq" (.var "p")) (.lit 1),   -- 227
+      .jmp 230,   -- 228
+      .fetchAdd "_" (Ref.at "rseq" (.var "p")) (.lit 1),   -- 229
+      .fetchAdd "o" (Ref.at "closed" (.var "p")) (.lit 1),   -- 230
+      .br (.eq (.var "o") (.lit 1)) 234,   -- 231
+      .xchg "_" (Ref.at "plive" (.var "p")) (.lit 0),   -- 232
+      .jmp 234,   -- 233
+      .jmp 235,   -- 234
+      .jmp 313,   -- 235
+      .br (.eq (.var "op") (.lit 8)) 267,   -- 236
+      .br (.ne (.var "we") (.lit 0)) 266,   -- 237
+      .assign "p" (.var "we"),   -- 238
+      .assign "we" (.lit 0),   -- 239
+      .assign "rdr" (.lit 0),   -- 240
+      .assign "l" (.var "p"),   -- 241
+      .assign "me" .cpu,   -- 242
+      .load "self" (Ref.at "current" (.var "me")),   -- 243
+      .br .tt 250,   -- 244
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 245
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 249,   -- 246
+      .jmp 250,   -- 247
+      .jmp 249,   -- 248
+      .jmp 244,   -- 249
+      .br (.ne (.var "rdr") (.lit 0)) 254,   -- 250
+      .load "e" (Ref.at "readers" (.var "p")),   -- 251
+      .store (Ref.at "readers" (.var "p")) (.sub (.var "e") (.lit 1)),   -- 252
+      .jmp 256,   -- 253
+      .load "e" (Ref.at "writers" (.var "p")),   -- 254
+      .store (Ref.at "writers" (.var "p")) (.sub (.var "e") (.lit 1)),   -- 255
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 256
+      .br (.ne (.var "rdr") (.lit 0)) 260,   -- 257
+      .fetchAdd "_" (Ref.at "wseq" (.var "p")) (.lit 1),   -- 258
+      .jmp 261,   -- 259
+      .fetchAdd "_" (Ref.at "rseq" (.var "p")) (.lit 1),   -- 260
+      .fetchAdd "o" (Ref.at "closed" (.var "p")) (.lit 1),   -- 261
+      .br (.eq (.var "o") (.lit 1)) 265,   -- 262
+      .xchg "_" (Ref.at "plive" (.var "p")) (.lit 0),   -- 263
+      .jmp 265,   -- 264
+      .jmp 266,   -- 265
+      .jmp 313,   -- 266
+      .br (.eq (.var "op") (.lit 9)) 291,   -- 267
+      .br (.ne (.var "re") (.lit 0)) 290,   -- 268
+      .assign "p" (.var "re"),   -- 269
+      .assign "l" (.var "p"),   -- 270
+      .assign "me" .cpu,   -- 271
+      .load "self" (Ref.at "current" (.var "me")),   -- 272
+      .br .tt 279,   -- 273
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 274
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 278,   -- 275
+      .jmp 279,   -- 276
+      .jmp 278,   -- 277
+      .jmp 273,   -- 278
+      .load "ln" (Ref.at "len" (.var "p")),   -- 279
+      .load "wr" (Ref.at "writers" (.var "p")),   -- 280
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 281
+      .assign "ev" (.lit 0),   -- 282
+      .br (.ne (.var "ln") (.lit 0)) 286,   -- 283
+      .assign "ev" (.add (.var "ev") (.sym "POLLIN" 1)),   -- 284
+      .jmp 286,   -- 285
+      .br (.eq (.var "wr") (.lit 0)) 289,   -- 286
+      .assign "ev" (.add (.var "ev") (.sym "POLLHUP" 16)),   -- 287
+      .jmp 289,   -- 288
+      .jmp 290,   -- 289
+      .jmp 313,   -- 290
+      .br (.ne (.var "we") (.lit 0)) 313,   -- 291
+      .assign "p" (.var "we"),   -- 292
+      .assign "l" (.var "p"),   -- 293
+      .assign "me" .cpu,   -- 294
+      .load "self" (Ref.at "current" (.var "me")),   -- 295
+      .br .tt 302,   -- 296
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 297
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 301,   -- 298
+      .jmp 302,   -- 299
+      .jmp 301,   -- 300
+      .jmp 296,   -- 301
+      .load "ln" (Ref.at "len" (.var "p")),   -- 302
+      .load "rd" (Ref.at "readers" (.var "p")),   -- 303
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 304
+      .assign "ev" (.lit 0),   -- 305
+      .br (.lt (.var "ln") (.sym "PIPE_SIZE" 4096)) 309,   -- 306
+      .assign "ev" (.add (.var "ev") (.sym "POLLOUT" 4)),   -- 307
+      .jmp 309,   -- 308
+      .br (.eq (.var "rd") (.lit 0)) 312,   -- 309
+      .assign "ev" (.add (.var "ev") (.sym "POLLERR" 8)),   -- 310
       .jmp 312,   -- 311
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 312
-      .jmp 314,   -- 313
-      .br (.ne (.var "last") (.lit 0)) 317,   -- 314
-      .xchg "_" (Ref.at "plive" (.var "p")) (.lit 0),   -- 315
-      .jmp 317,   -- 316
-      .jmp 318,   -- 317
-      .jmp 365,   -- 318
-      .br (.eq (.var "op") (.lit 9)) 343,   -- 319
-      .br (.ne (.var "re") (.lit 0)) 342,   -- 320
-      .assign "p" (.var "re"),   -- 321
-      .assign "l" (.var "p"),   -- 322
-      .assign "me" .cpu,   -- 323
-      .load "self" (Ref.at "current" (.var "me")),   -- 324
-      .br .tt 331,   -- 325
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 326
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 330,   -- 327
-      .jmp 331,   -- 328
-      .jmp 330,   -- 329
-      .jmp 325,   -- 330
-      .load "ln" (Ref.at "len" (.var "p")),   -- 331
-      .load "wr" (Ref.at "writers" (.var "p")),   -- 332
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 333
-      .assign "ev" (.lit 0),   -- 334
-      .br (.ne (.var "ln") (.lit 0)) 338,   -- 335
-      .assign "ev" (.add (.var "ev") (.sym "POLLIN" 1)),   -- 336
-      .jmp 338,   -- 337
-      .br (.eq (.var "wr") (.lit 0)) 341,   -- 338
-      .assign "ev" (.add (.var "ev") (.sym "POLLHUP" 16)),   -- 339
-      .jmp 341,   -- 340
-      .jmp 342,   -- 341
-      .jmp 365,   -- 342
-      .br (.ne (.var "we") (.lit 0)) 365,   -- 343
-      .assign "p" (.var "we"),   -- 344
-      .assign "l" (.var "p"),   -- 345
-      .assign "me" .cpu,   -- 346
-      .load "self" (Ref.at "current" (.var "me")),   -- 347
-      .br .tt 354,   -- 348
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 349
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 353,   -- 350
-      .jmp 354,   -- 351
-      .jmp 353,   -- 352
-      .jmp 348,   -- 353
-      .load "ln" (Ref.at "len" (.var "p")),   -- 354
-      .load "rd" (Ref.at "readers" (.var "p")),   -- 355
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 356
-      .assign "ev" (.lit 0),   -- 357
-      .br (.lt (.var "ln") (.sym "PIPE_SIZE" 4096)) 361,   -- 358
-      .assign "ev" (.add (.var "ev") (.sym "POLLOUT" 4)),   -- 359
-      .jmp 361,   -- 360
-      .br (.eq (.var "rd") (.lit 0)) 364,   -- 361
-      .assign "ev" (.add (.var "ev") (.sym "POLLERR" 8)),   -- 362
-      .jmp 364,   -- 363
-      .jmp 365,   -- 364
-      .jmp 2   -- 365
+      .jmp 313,   -- 312
+      .jmp 2   -- 313
     ] := by
   decide
 

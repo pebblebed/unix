@@ -2,7 +2,8 @@
 # The pipe's program on executions (HACKING.md, traps: check on
 # executions before proving). The program is files/pipe.lean's prog_eq
 # literal, run by model/Sem.lean's semantics on random interleavings in
-# which a CPU now and then stalls for hundreds of steps. PIPE_SIZE and
+# which a CPU now and then stalls for hundreds of steps, at any pc and,
+# more often, at the pc after a release of the lock. PIPE_SIZE and
 # PIPE_BUF are 8 here, so that the ring fills and wraps in a few steps;
 # the program's text is otherwise as the Lean has it.
 #
@@ -18,7 +19,21 @@
 #   live       no instruction touches a pipe's words after the pipe is
 #              freed (by a count of frees per pipe id, so a reuse of the
 #              id does not hide it), and a pipe is freed with no end
-#              open, no pin, nobody holding an end.
+#              open, nobody holding an end.
+#   lock       no CPU is inside a call of a freed pipe's lock: the
+#              lock's own words included, which the listing does not
+#              have. To a client a release is one exchange of the owner
+#              word (concurrency/adaptive_spec.lean); the real release
+#              goes on to load the lock's waiters word and, if it is
+#              set, its class and its turnstile, and the real acquire
+#              reads the same words between its attempts. Those
+#              instructions stand, in the listing, at the abstract
+#              acquire's eight pcs and at the pc after the exchange
+#              (adaptive_spec's acquireMap and releaseMap), so the
+#              check is of every CPU at one of those: the pipe its `l`
+#              names is allocated and is the one it took
+#              (concurrency/adaptive_outlive.lean's `LockOutlives`;
+#              files/pipe_safe.lean's `lock_outlives`).
 #   wakeup     a reader asleep (in sleepq_wait with the sequence word
 #              still what it read) while the ring has bytes or no write
 #              end is open has a wake on its way: some CPU has made that
@@ -27,11 +42,13 @@
 #              or with no read end open.
 #   by pc      the invariant as the proof is to state it, stage one: who
 #              holds a pipe's lock; who has a stake in a pipe (an end, a
-#              pin, a closer under the lock, the one who frees it, the
-#              one who makes it), every stake in a live pipe and every
-#              instruction on a pipe's word at a pc with one; the counts
-#              of ends and pins as sums over the CPUs and the boxes; a
-#              freer or a maker alone with its pipe.
+#              closer's reference from its count's store to its count
+#              of `closed`, the one who frees it, the one who makes
+#              it), every stake in a live pipe and every instruction on
+#              a pipe's word at a pc with one; the counts of ends as
+#              sums over the CPUs and the boxes, and `closed` as two
+#              less the references; a freer or a maker alone with its
+#              pipe.
 #   ring by pc stage two, files/pipe_ring.lean's `RI`: a pipe's ring is
 #              its history from rtot unless a CPU is in one of three
 #              windows on it; what a reader, a writer and the maker
@@ -46,9 +63,19 @@
 #   counted    the runs did the things: bytes moved, readers and writers
 #              slept and were woken, pipes were freed, ends hung up.
 #
-# `nopin` is the close as files/pipe.c had it before 2026-11-12, with no
-# pin across the closer's wake: `live` fails, the closer counting up a
-# word of a pipe the other closer has freed.
+# Two mutants, both of files/pipe_pinned.txt, the listing before p4
+# (PLAN.md, p4), whose close decided the free under the pipe's own
+# lock. `pinned` is that listing as it was: every check of the words
+# the listing names holds, and `lock` fails. The schedule, both ends
+# closed together by W and R: W counts its end down, pins, releases,
+# wakes, takes the lock again, unpins, finds R's end still open and
+# makes its last release's exchange; R takes the lock, counts its end
+# down, finds no end and no pin, releases and frees; W is still at
+# the pc after its exchange, where the real release loads the lock's
+# waiters word, in memory now free. `nopin` is `pinned` with the pin
+# taken out, the close as files/pipe.c had it before 2026-11-12:
+# `live` fails, the closer counting up a word of a pipe the other
+# closer has freed.
 #
 # From the root:  python3 files/pipe_sim.py [runs]
 import os, random, sys
@@ -59,7 +86,7 @@ import tso_irq_sim as T
 
 S = 8                       # PIPE_SIZE and PIPE_BUF in the runs
 NP = 2
-PIPEWORDS = ('head', 'len', 'readers', 'writers', 'pins', 'rseq', 'wseq', 'owner')
+PIPEWORDS = ('head', 'len', 'readers', 'writers', 'pins', 'closed', 'rseq', 'wseq', 'owner')
 
 
 def resize(t):
@@ -80,6 +107,7 @@ def nopin(t):
 
 
 PROG0 = [resize(i) for i in T.load_prog(os.path.join(HERE, 'pipe.lean'))]
+PINNED = [resize(i) for i in T.load_prog(os.path.join(HERE, 'pipe_pinned.txt'))]
 
 
 def L(c, x): return c['l'].get(x, 0)
@@ -108,6 +136,16 @@ class Model:
             self.waits.append((pc, prog[pc + 2][2], chan))
         assert len(self.waits) == 2, self.waits
         self.top = find(prog, lambda i: i[0] == '.choose' and i[1] == 'op')[0]
+        # inside a call of the lock: the abstract acquire's eight
+        # instructions, the release's exchange and the pc after it
+        self.incall = set(); self.tail = set()
+        for pc in find(prog, lambda i: i == ('.assign', 'me', ('.cpu',))):
+            self.incall |= set(range(pc, pc + 8))
+        for pc in find(prog, lambda i: i[0] == '.xchg' and i[2][1] == 'owner'):
+            self.incall |= {pc, pc + 1}
+            self.tail.add(pc + 1)
+        assert len(self.incall) == 8 * len(find(prog, lambda i: i == ('.assign', 'me', ('.cpu',)))) + \
+            2 * len(find(prog, lambda i: i[0] == '.xchg' and i[2][1] == 'owner'))
         # the allocator's stores: from its claim of the id to the last of them
         self.alloc = (find(prog, lambda i: i[0] == '.cas' and i[2][1] == 'plive')[0],
                       find(prog, lambda i: i[0] == '.store' and i[1][1] == 'rtot'
@@ -172,8 +210,14 @@ class Model:
             p = T.ev(c, ins[2][2])
             assert self.gw('readers', p) == 0 and self.gw('writers', p) == 0 and \
                 self.gw('pins', p) == 0, ('live: freed with an end open or pinned', pc)
-            for j, d in enumerate(self.cpus):
-                assert L(d, 're') != p and L(d, 'we') != p, 'live: freed under a holder of an end'
+            assert self.prog is not PROG0 or self.gw('closed', p) == 2, ('live: freed early', pc)
+            for d in self.cpus:
+                # an end given to the box is the box's: the giver's local is stale
+                # from its exchange (27 with `bx` zero, 28; 40, 41) to its clearing
+                gr = d['pc'] == 28 or (d['pc'] == 27 and L(d, 'bx') == 0)
+                gw = d['pc'] == 41 or (d['pc'] == 40 and L(d, 'bx') == 0)
+                assert (L(d, 're') != p or gr) and (L(d, 'we') != p or gw), \
+                    'live: freed under a holder of an end'
             assert g.get(('boxr', 0), 0) != p and g.get(('boxw', 0), 0) != p
             self.gen[p] += 1; cnt['freed'] += 1
         if h == '.assign' and ins[1] == 'r' and ins[2][0] == '.sym':
@@ -196,6 +240,13 @@ class Model:
             if lo <= c['pc'] < hi and L(c, 'ws') != 3 and self.gw(chan, L(c, 'p')) == L(c, 'sq'):
                 return chan, L(c, 'p')
         return None
+
+    def check_lock(self):
+        for k, c in enumerate(self.cpus):
+            if c['pc'] in self.incall:
+                l = L(c, 'l')
+                assert l == L(c, 'p') and self.gw('plive', l) == 1 and self.pgen[k] == self.gen[l], \
+                    ('lock: inside a call of a freed pipe\'s lock', c['pc'], l)
 
     def check(self):
         g = self.g
@@ -235,14 +286,13 @@ def rng_(lo, hi): return set(range(lo, hi + 1))
 
 HELD_PLAIN = (rng_(65, 82) | rng_(87, 89) | {93, 94, 98, 99} | {62} |
               rng_(138, 140) | rng_(149, 157) | {164, 165} | rng_(183, 199) | {135} |
-              rng_(219, 233) | rng_(248, 255) | {216, 245} |
-              rng_(276, 290) | rng_(305, 312) | {273, 302} |
-              rng_(331, 333) | {328} | rng_(354, 356) | {351})
-HELD_CAS = {61, 134, 215, 244, 272, 301, 327, 350}     # holding if the exchange found it free
+              rng_(219, 225) | {216} | rng_(250, 256) | {247} |
+              rng_(279, 281) | {276} | rng_(302, 304) | {299})
+HELD_CAS = {61, 134, 215, 246, 275, 298}               # holding if the exchange found it free
 MAKING = rng_(9, 16)                                     # the allocator's stores, `ok` zero
 MAKER_R = {17, 19, 20}                           # made, the read end not yet in `re`
 MAKER_W = {17, 19, 20, 21}
-REL1, REL2 = rng_(210, 260), rng_(267, 317)
+REL1, REL2 = rng_(210, 234), rng_(241, 265)
 
 
 def holds(c):
@@ -259,37 +309,28 @@ def r_end(c, p):
 def w_end(c, p):
     pc = c['pc']
     given = pc == 41 or (pc == 40 and L(c, 'bx') == 0)
-    return (L(c, 'we') == p and not given) or (266 <= pc <= 281 and L(c, 'p') == p) or \
+    return (L(c, 'we') == p and not given) or (240 <= pc <= 255 and L(c, 'p') == p) or \
         (pc in MAKER_W and L(c, 'np') == p)
 
 
-def pinned(c, p):
-    pc = c['pc']
-    return (233 <= pc <= 249 or 290 <= pc <= 306) and L(c, 'last') == 0 and L(c, 'p') == p
-
-
 def closing(c, p):
-    """A closer under the lock, between its count's store and its pin
-    or its verdict, and again after its unpin."""
+    """A closer's reference: from its count's store, through its
+    release and its wake, to its count of `closed`."""
     pc = c['pc']
-    return (222 <= pc <= 232 or 250 <= pc <= 255 or 279 <= pc <= 289 or 307 <= pc <= 312) \
-        and L(c, 'p') == p
+    return (222 <= pc <= 230 or 256 <= pc <= 261) and L(c, 'p') == p
 
 
 def freer(c, p):
     pc = c['pc']
-    return L(c, 'p') == p and (pc in (230, 231, 287, 288) or
-                               (pc in (233, 234, 256, 257, 258, 290, 291, 313, 314, 315)
-                                and L(c, 'last') == 1))
+    return L(c, 'p') == p and (pc in (232, 263) or (pc in (231, 262) and L(c, 'o') == 1))
 
 
 def making(c, p):
-    return c['pc'] in MAKING and (c['pc'] != 9 or L(c, 'ok') == 0) and L(c, 'np') == p \
-        and (c['pc'] != 9 or True)
+    return c['pc'] in MAKING and (c['pc'] != 9 or L(c, 'ok') == 0) and L(c, 'np') == p
 
 
 def stake(c, p):
-    return r_end(c, p) or w_end(c, p) or pinned(c, p) or closing(c, p) or freer(c, p) or making(c, p)
+    return r_end(c, p) or w_end(c, p) or closing(c, p) or freer(c, p) or making(c, p)
 
 
 def check_pc(m):
@@ -314,19 +355,24 @@ def check_pc(m):
             assert len(st) == 1 and not boxed, ('a freer or a maker with company', p,
                                                  [c['pc'] for c in st])
         if fr:
-            assert m.gw('readers', p) == 0 and m.gw('writers', p) == 0 and m.gw('pins', p) == 0
+            assert m.gw('readers', p) == 0 and m.gw('writers', p) == 0 and m.gw('closed', p) == 2
         if m.gw('plive', p) == 1 and not mk:
             assert m.gw('readers', p) == sum(r_end(c, p) for c in m.cpus) + \
                 (g.get(('boxr', 0), 0) == p), ('readers', p)
             assert m.gw('writers', p) == sum(w_end(c, p) for c in m.cpus) + \
                 (g.get(('boxw', 0), 0) == p), ('writers', p)
-            assert m.gw('pins', p) == sum(pinned(c, p) for c in m.cpus), ('pins', p)
+            assert m.gw('closed', p) + sum(r_end(c, p) + w_end(c, p) + closing(c, p) for c in m.cpus) \
+                + boxed == 2, ('closed', p)
     # every instruction that names a pipe's word is at a pc with a stake in it
     for c in m.cpus:
         ins = m.prog[c['pc']]
         p = m.pipe_of(ins, c)
-        if p is not None and not (ins[0] == '.xchg' and ins[2][1] == 'plive' and False):
+        if p is not None:
             assert 1 <= p <= NP and stake(c, p), ('access without a stake', c['pc'], ins)
+    # and every CPU inside a call of the lock has a stake in the lock's pipe
+    for c in m.cpus:
+        if c['pc'] in m.incall:
+            assert stake(c, L(c, 'l')), ('in a call of the lock without a stake', c['pc'])
 
 
 # ---- stage two: the ring by pc. A pipe's ring is as `check` says (in
@@ -434,16 +480,14 @@ def check_ring_pc(m):
 # writer and a poll decide on is the pipe's word, read under the lock.
 def owe_r(c, p):
     """Owes rseq of p a wake: a writer from its store of len, the closer
-    of a write end from its store of the count (unless it is to free)."""
+    of a write end from its store of the count."""
     pc = c['pc']
-    return L(c, 'p') == p and (197 <= pc <= 200 or 282 <= pc <= 286 or pc == 289 or
-                               (pc in (290, 291) and L(c, 'last') == 0) or pc in (292, 295))
+    return L(c, 'p') == p and (197 <= pc <= 200 or pc in (256, 257, 260))
 
 
 def owe_w(c, p):
     pc = c['pc']
-    return L(c, 'p') == p and (81 <= pc <= 83 or pc == 222 or 225 <= pc <= 229 or pc == 232 or
-                               (pc in (233, 234) and L(c, 'last') == 0) or pc in (235, 236))
+    return L(c, 'p') == p and (81 <= pc <= 83 or pc in (222, 225, 226, 227))
 
 
 def check_wake_pc(m):
@@ -474,12 +518,12 @@ def check_wake_pc(m):
                 assert (S - ln < l('need') and rd != 0) or any(owe_w(o, p) for o in m.cpus), \
                     ('writer asleep, condition true, no wake owed', pc, p)
         # the polls
-        if 332 <= pc <= 333: assert l('ln') == ln
-        if pc == 333: assert l('wr') == wr
-        if pc == 341: assert l('ev') == (1 if l('ln') != 0 else 0) + (16 if l('wr') == 0 else 0)
-        if 355 <= pc <= 356: assert l('ln') == ln
-        if pc == 356: assert l('rd') == rd
-        if pc == 364: assert l('ev') == (4 if l('ln') < S else 0) + (8 if l('rd') == 0 else 0)
+        if 280 <= pc <= 281: assert l('ln') == ln
+        if pc == 281: assert l('wr') == wr
+        if pc == 289: assert l('ev') == (1 if l('ln') != 0 else 0) + (16 if l('wr') == 0 else 0)
+        if 303 <= pc <= 304: assert l('ln') == ln
+        if pc == 304: assert l('rd') == rd
+        if pc == 312: assert l('ev') == (4 if l('ln') < S else 0) + (8 if l('rd') == 0 else 0)
 
 
 def T_step(prog, g, c, val):
@@ -503,7 +547,11 @@ def run(prog, rng, n, steps, weights):
             stall[k] -= 1; continue
         if rng.random() < 0.002: stall[k] = rng.randrange(300)
         m.step(k)
+        # the real release's instructions after its exchange stand here: a
+        # CPU is as likely to lose its timeslice among them as anywhere
+        if m.cpus[k]['pc'] in m.tail and rng.random() < 0.05: stall[k] = rng.randrange(300)
         m.check()
+        m.check_lock()
         if prog is PROG0:
             check_pc(m); check_ring_pc(m); check_wake_pc(m)
     return m
@@ -520,18 +568,28 @@ def main():
         assert tot[k] > 0, ('the runs never did', k, tot)
     print(f'pipe: {runs} runs, every check held after every step')
     print('  ' + ', '.join(f'{k} {v}' for k, v in tot.items()))
-    bad = [nopin(i) for i in PROG0]
-    assert bad != PROG0
     hit = 0
+    for _ in range(runs * 2):
+        try:
+            run(PINNED, rng, rng.randrange(2, 5), 40000, EVEN)
+        except AssertionError as e:
+            assert 'lock:' in str(e), e
+            hit += 1
+    assert hit, 'pinned: expected a call of the lock on a freed pipe'
+    print(f'pipe, the free decided under the pipe\'s own lock (files/pipe.c to 2026-11-16): '
+          f'{hit} of {runs * 2} runs were inside a call of a freed pipe\'s lock, and no other check failed')
+    bad = [nopin(i) for i in PINNED]
+    assert bad != PINNED
+    hit = both = 0
     for _ in range(runs * 2):
         try:
             run(bad, rng, rng.randrange(2, 5), 40000, EVEN)
         except AssertionError as e:
-            assert 'live' in str(e), e
-            hit += 1
+            assert 'live' in str(e) or 'lock:' in str(e), e
+            hit += 'live' in str(e); both += 1
     assert hit, 'nopin: expected a freed pipe touched'
     print(f'pipe, no pin across the closer\'s wake (files/pipe.c before 2026-11-12): '
-          f'{hit} of {runs * 2} runs touched a freed pipe')
+          f'{hit} of {runs * 2} runs touched a freed pipe, {both - hit} more were in its lock')
 
 
 if __name__ == '__main__':

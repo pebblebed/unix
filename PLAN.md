@@ -9053,7 +9053,122 @@ family's guarantees: no lost wakeup, bytes in order, none
 duplicated, none lost). n2f's AF_UNIX pairs read through the same
 operations, so they inherit it; n2f needs the read end's operations
 to keep their names and contracts, the peek and commit beside them.
-(p4, larger model; cut 2026-11-16 on G8s's finding: the pipe freed under its own lock; taken, 2026-11-16)
+(p4, larger model; cut 2026-11-16 on G8s's finding: the pipe freed
+under its own lock; taken, 2026-11-16; paused with the rest and
+kept on a side branch; finished in the coordinating thread, done,
+2026-11-17)
+p4 DONE, 2026-11-17: THE PIPE IS FREED OUTSIDE ITS LOCK, BY THE
+SECOND END TO LET GO, and "a lock outlives its calls" is a named
+hypothesis of the lock's specification that the pipe proves. The
+fault G8s read (below, "THE PIPE'S FREE UNDER ITS OWN LOCK") is
+mended on main with this commit.
+THE JUDGE FIRST. build/pipeclose/kernel.bin, test-only: the emitted
+adaptive.c compiled again with concurrency/release_widen.h (a wait
+between a release's exchange and its next touch of the lock) and
+files/pipe_alloc.c under PIPE_CLOSE_WIDEN (a freed pipe poisoned; a
+release found on a poisoned lock panics; a close of a pipe's last
+end that fell inside the window is counted and printed), with
+user/t_pipeclose.c as init: both ends closed at once from two CPUs,
+a sleeper on either side, 32 pipes at once, the frames counted
+before and after. On main's close before this commit it panicked
+in 4 boots of 4 (the session that began p4). On this commit: 5
+boots, the window met 72, 75, 64, 64 and 67 times, no panic, every
+line "N of N", the frames back; the shipped kernel passes the same
+program. It is a case of test/boot now ("on the widened release").
+THE MEND (files/pipe.lean, `release`; 314 instructions, 366 before).
+An end is a reference to the pipe. A closer counts its end down
+under the pipe's lock, releases the lock, wakes the other side, and
+only then counts `closed`, the ends gone, up by one atomic add
+outside the lock; the one that finds it 1 frees. `pins`, the
+second section and the verdict under the lock are gone; every
+closer wakes. What "the second" stands on: a pipe has two ends, one
+of each kind, each released once, which files/pipe_alloc.c's two
+open files are (its trusted entry says so; a local socket holds
+end files of pipe_create's making, files/unix_glue.c, (a)).
+`closed` is no plainly stored word (two closers count it at once),
+so the allocator's 0 is an exchange in the model (pc 16) and an
+atomic store in pipe_alloc.c.
+THE HYPOTHESIS BY NAME. concurrency/adaptive_outlive.lean:
+`LockOutlives`, of a client's abstract program: a CPU at an
+instruction of an acquire, at a release's exchange, or at the pc
+after it (where adaptive_spec.lean's pc map puts every instruction
+of the real release after its exchange: `releaseMap_tail`) is at a
+lock whose object is live. It is G8t's `release_reads_alive`
+(concurrency/lendlock2_step.lean) said of a client: there "the
+lock's `gets` is even while a CPU is inside release", a discipline
+the twin's test keeps; here what a client proves of its own free.
+The two are not yet one statement in Lean (the twin has no client
+with a free of its own); they are the same line of
+concurrency/INVARIANTS.md, "A lock outlives its calls", which has
+the census of kinds: the pipe proved, the static locks trivially,
+the other eight by G8s's reading, not re-read.
+PROVED (any number of CPUs, SC and x86-TSO, no sorry, no axiom;
+every module of the family built again on the new listing):
+  pipe_safe.lean   `lock_outlives` (new: `pipeSites` is the
+    program's every call of the lock, checked against the text;
+    at each such pc the CPU has a stake in the pipe its `l` names
+    and the pipe is not freed); `free_alone` at the new free (both
+    ends gone, `closed` 2, no end open, nobody else with anything
+    of it: no closer between its section and its own count, so
+    none in a release or at a wake); `counts_exact` with `closed`
+    plus the references making two; `touch_live`, `stake_live`.
+  pipe_life.lean, pipe_life_step.lean   the invariant with `cntC`
+    (the count of ends gone and the references make two) in place
+    of the pin's count; 52 instructions with a lemma each (84).
+  pipe_wake*.lean, pipe_wakeup.lean   a closer owes its wake from
+    its count's store, through its release, to the wake, with no
+    exception for "the one to free"; `oweR_paid` and `oweW_paid`
+    are two-way now (still owes, or the sequence word is one
+    more). 39 special instructions (45).
+  pipe_ring*.lean, pipe_bytes.lean, pipe_bound.lean   renumbered;
+    the close's section is 7 steps (PIPE_MAX unchanged, the
+    write's).
+  pipe_tso.lean   `closed` outside the footprint (written only by
+    draining instructions); the maker's footprint as before but
+    drained at pc 16; `free_alone_tso` reads `closed` from memory.
+ON EXECUTIONS. files/pipe_sim.py: the new listing, 30 runs, every
+check after every step, with a check `lock` (no CPU inside a call
+of a freed pipe's lock, the real release's tail at the pc after
+the exchange); the listing before p4 (files/pipe_pinned.txt) fails
+only `lock`, 5 runs of 60; the listing before 2026-11-12 fails as
+it did.
+TRUSTED, each with its line (arch/x86_64/INVARIANTS.md,
+files/pipe_alloc.c): that there are two ends, each released once;
+the atomic store of `closed`; the test-only code (release_widen.h's
+macro over the emitted load, pipe_alloc.c's PIPE_CLOSE_WIDEN).
+NOT DONE, said plainly. (1) The refinement of the pipe's program to
+the lock's real bodies is still owed (g4): `lock_outlives` is of
+the abstract program, at the pcs the pc map sends the real
+release's instructions to; that a run of the real bodies stays on
+live memory is that theorem composed with the refinement, not
+stated. (2) The other kinds of object that embed an adaptive lock
+are by reading (the census above). (3) G8s's aside on proc.c is
+read and cut as pw1, below; not mended here.
+GATE on the tree pushed (main at 47465d1 with this commit): make,
+no warning, 84 "matches" lines, pipe.c among them, the census
+passing with no new line; test/boot PASS, 241 checks, the new case
+with 69 closes in the window; test/diff, 38 of 38 programs agree.
+(pw1, larger model; cut 2026-11-17 by the coordinating thread from
+G8s's aside, read while finishing p4; not taken)
+A WAKE OF A PROCESS'S CHANNEL AFTER proc_lock IS RELEASED (by
+reading, 2026-11-17; no boot or test has shown it; nothing is
+mended). proc/proc.c wakes a process's wait channel (chan_wake,
+which counts a word of the process record up) at about ten places
+after it has released proc_lock, holding no reference to the
+record. Read in proc_thread_exit: the last thread of a group wakes
+its parent's channel after the release, and a thread that is not
+the last wakes its own group's for an exec that waits. Between the
+release and the wake nothing read here keeps the record: the
+parent can exit and be reaped, or the rest of the group can. If
+that reading is right it is the pipe's shape on another word, a
+write to a freed record. NOT established: whether something else
+keeps the record (a reap that waits for threads still in the
+kernel, the zombie's place); the other sites; a schedule. Owed, one
+grain: read every chan_wake after a release against what keeps its
+record, a judge in the manner of p4's (a widened window, a
+poisoned record), and, if it bites, the mend with the smallest
+reach: the wake inside the section (sleepq's lock is a leaf under
+proc_lock), or a counted reference across it.
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
 n1k2's 608 pages were thread units and the slab's records, made once

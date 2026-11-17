@@ -43,7 +43,9 @@ struct pipe {
     uint64_t head;                  /* the oldest byte's index */
     uint64_t len;                   /* bytes held */
     uint64_t readers, writers;      /* open ends */
-    uint64_t pins;                  /* closers between their count's decrement and their wake */
+    uint64_t closed;                /* ends gone: counted up atomically by a closer, outside the
+                                       lock, when it is done with the pipe; the one that finds it
+                                       1 frees (files/pipe.lean, release; PLAN.md, p4) */
     uint64_t rseq, wseq;            /* the channels' sequence words */
     void (*drain)(struct pipe *);   /* NULL, or what pipe_free calls first: a local socket's record
                                        pipe frees the messages its ring still names (files/unix_glue.c).

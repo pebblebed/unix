@@ -4,7 +4,7 @@ import files.pipe_wake
 /-!
 # files/pipe_wake_step.lean
 
-The 45 instructions of files/pipe_wake.lean's `special4`, a lemma each
+The 39 instructions of files/pipe_wake.lean's `special4`, a lemma each
 (`WI.s11` ...): files/pipe_wakeup.lean puts them together.
 
 * The loads and tests on which a read, a write and a poll decide, with
@@ -12,14 +12,14 @@ The 45 instructions of files/pipe_wake.lean's `special4`, a lemma each
   enter a sleep (`WI.s98`, `WI.s164`: the condition is false under the
   lock the sequence word is read under).
 * A CPU in debt of a wake stays in debt until it pays: the closer's
-  path from its count's store to its wake (232 to 236, 289 to 295),
-  and its verdict (`WI.s229`, `WI.s286`): if it is the one to free the
-  pipe, nobody else has a stake in it, so nobody sleeps on it.
+  path from its count's store, through its release of the lock, to
+  its wake (222 to 227, 256 to 260). Every closer wakes: there is no
+  verdict under the lock any more (PLAN.md, p4).
 * The stores that can make a sleeper's condition true put their CPU in
-  debt (80, 196, 221, 281); the maker's stores change no sleeper's
+  debt (80, 196, 221, 255); the maker's stores change no sleeper's
   pipe (11, 14, 15); the four wakes count a sequence word up, after
   which its sleepers' words are no longer what they read (83, 200,
-  236, 295).
+  227, 260).
 -/
 
 set_option warningAsError true
@@ -64,63 +64,57 @@ theorem ii200 : prog[200]? = some (.fetchAdd "_" (Ref.at "rseq" (.var "p")) (.li
 set_option maxRecDepth 100000 in
 theorem ii221 : prog[221]? = some (.store (Ref.at "readers" (.var "p")) (.sub (.var "e") (.lit 1))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii229 : prog[229]? = some (.br (.and (.eq (.var "rd") (.lit 0)) (.and (.eq (.var "wr") (.lit 0)) (.eq (.var "pn") (.lit 0)))) 232) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii232 : prog[232]? = some (.store (Ref.at "pins" (.var "p")) (.add (.var "pn") (.lit 1))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii234 : prog[234]? = some (.br (.eq (.var "last") (.lit 0)) 257) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii235 : prog[235]? = some (.br (.ne (.var "rdr") (.lit 0)) 238) := by rw [prog_eq]; rfl
+theorem ii226 : prog[226]? = some (.br (.ne (.var "rdr") (.lit 0)) 229) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii236 : prog[236]? = some (.fetchAdd "_" (Ref.at "wseq" (.var "p")) (.lit 1)) := by rw [prog_eq]; rfl
+theorem ii227 : prog[227]? = some (.fetchAdd "_" (Ref.at "wseq" (.var "p")) (.lit 1)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii281 : prog[281]? = some (.store (Ref.at "writers" (.var "p")) (.sub (.var "e") (.lit 1))) := by rw [prog_eq]; rfl
+theorem ii255 : prog[255]? = some (.store (Ref.at "writers" (.var "p")) (.sub (.var "e") (.lit 1))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii286 : prog[286]? = some (.br (.and (.eq (.var "rd") (.lit 0)) (.and (.eq (.var "wr") (.lit 0)) (.eq (.var "pn") (.lit 0)))) 289) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii289 : prog[289]? = some (.store (Ref.at "pins" (.var "p")) (.add (.var "pn") (.lit 1))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii291 : prog[291]? = some (.br (.eq (.var "last") (.lit 0)) 314) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii292 : prog[292]? = some (.br (.ne (.var "rdr") (.lit 0)) 295) := by rw [prog_eq]; rfl
+theorem ii257 : prog[257]? = some (.br (.ne (.var "rdr") (.lit 0)) 260) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii295 : prog[295]? = some (.fetchAdd "_" (Ref.at "rseq" (.var "p")) (.lit 1)) := by rw [prog_eq]; rfl
+theorem ii260 : prog[260]? = some (.fetchAdd "_" (Ref.at "rseq" (.var "p")) (.lit 1)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii331 : prog[331]? = some (.load "ln" (Ref.at "len" (.var "p"))) := by rw [prog_eq]; rfl
+theorem ii279 : prog[279]? = some (.load "ln" (Ref.at "len" (.var "p"))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii332 : prog[332]? = some (.load "wr" (Ref.at "writers" (.var "p"))) := by rw [prog_eq]; rfl
+theorem ii280 : prog[280]? = some (.load "wr" (Ref.at "writers" (.var "p"))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii334 : prog[334]? = some (.assign "ev" (.lit 0)) := by rw [prog_eq]; rfl
+theorem ii282 : prog[282]? = some (.assign "ev" (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii335 : prog[335]? = some (.br (.ne (.var "ln") (.lit 0)) 338) := by rw [prog_eq]; rfl
+theorem ii283 : prog[283]? = some (.br (.ne (.var "ln") (.lit 0)) 286) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii336 : prog[336]? = some (.assign "ev" (.add (.var "ev") (.sym "POLLIN" 1))) := by rw [prog_eq]; rfl
+theorem ii284 : prog[284]? = some (.assign "ev" (.add (.var "ev") (.sym "POLLIN" 1))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii337 : prog[337]? = some (.jmp 338) := by rw [prog_eq]; rfl
+theorem ii285 : prog[285]? = some (.jmp 286) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii338 : prog[338]? = some (.br (.eq (.var "wr") (.lit 0)) 341) := by rw [prog_eq]; rfl
+theorem ii286 : prog[286]? = some (.br (.eq (.var "wr") (.lit 0)) 289) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii339 : prog[339]? = some (.assign "ev" (.add (.var "ev") (.sym "POLLHUP" 16))) := by rw [prog_eq]; rfl
+theorem ii287 : prog[287]? = some (.assign "ev" (.add (.var "ev") (.sym "POLLHUP" 16))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii340 : prog[340]? = some (.jmp 341) := by rw [prog_eq]; rfl
+theorem ii288 : prog[288]? = some (.jmp 289) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii354 : prog[354]? = some (.load "ln" (Ref.at "len" (.var "p"))) := by rw [prog_eq]; rfl
+theorem ii302 : prog[302]? = some (.load "ln" (Ref.at "len" (.var "p"))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii355 : prog[355]? = some (.load "rd" (Ref.at "readers" (.var "p"))) := by rw [prog_eq]; rfl
+theorem ii303 : prog[303]? = some (.load "rd" (Ref.at "readers" (.var "p"))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii357 : prog[357]? = some (.assign "ev" (.lit 0)) := by rw [prog_eq]; rfl
+theorem ii305 : prog[305]? = some (.assign "ev" (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii358 : prog[358]? = some (.br (.lt (.var "ln") (.sym "PIPE_SIZE" 4096)) 361) := by rw [prog_eq]; rfl
+theorem ii306 : prog[306]? = some (.br (.lt (.var "ln") (.sym "PIPE_SIZE" 4096)) 309) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii359 : prog[359]? = some (.assign "ev" (.add (.var "ev") (.sym "POLLOUT" 4))) := by rw [prog_eq]; rfl
+theorem ii307 : prog[307]? = some (.assign "ev" (.add (.var "ev") (.sym "POLLOUT" 4))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii360 : prog[360]? = some (.jmp 361) := by rw [prog_eq]; rfl
+theorem ii308 : prog[308]? = some (.jmp 309) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii361 : prog[361]? = some (.br (.eq (.var "rd") (.lit 0)) 364) := by rw [prog_eq]; rfl
+theorem ii309 : prog[309]? = some (.br (.eq (.var "rd") (.lit 0)) 312) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii362 : prog[362]? = some (.assign "ev" (.add (.var "ev") (.sym "POLLERR" 8))) := by rw [prog_eq]; rfl
+theorem ii310 : prog[310]? = some (.assign "ev" (.add (.var "ev") (.sym "POLLERR" 8))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem ii363 : prog[363]? = some (.jmp 364) := by rw [prog_eq]; rfl
+theorem ii311 : prog[311]? = some (.jmp 312) := by rw [prog_eq]; rfl
 
 /-! ## A step that writes none of the words -/
 
@@ -150,17 +144,17 @@ theorem WI.pure (h : WI s) (k : Fin n) (c' : Cpu) (g' : Store)
 /-! ## Who has a stake -/
 
 set_option maxRecDepth 100000 in
-theorem stk_tab : ∀ pc, pc < 366 →
+theorem stk_tab : ∀ pc, pc < 314 →
     (heldPc pc || inR [(99, 108)] pc || inR [(165, 174)] pc) = true → stkP pc = true := by
   decide +kernel
 
 theorem held_stk {pc : Nat} (h : heldPc pc = true) : stkP pc = true := by
-  have hlt : pc < 366 := by sub_held
+  have hlt : pc < 314 := by sub_held
   exact stk_tab pc hlt (by simp [h])
 
 theorem sleep_stk {pc : Nat} (h : inR [(99, 108)] pc = true ∨ inR [(165, 174)] pc = true) :
     stkP pc = true := by
-  have hlt : pc < 366 := by
+  have hlt : pc < 314 := by
     rcases h with h | h <;>
       (simp only [inR, List.any_cons, List.any_nil, Bool.or_false, Bool.and_eq_true,
         decide_eq_true_eq] at h; omega)
@@ -354,7 +348,7 @@ theorem WI.s80 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : N
   · intro c hck hr hq
     refine ⟨fun hc => ?_, fun ho => by simp [oweW, inR, hp] at ho⟩
     by_cases e : (s.cpu c).l "p" = (s.cpu k).l "p"
-    · exact Or.inr ⟨by simpa [execInstr] using e.symm, Or.inl (by simp [execInstr, hp, inR])⟩
+    · exact Or.inr ⟨by simpa [execInstr] using e.symm, by simp [execInstr, hp, inR]⟩
     · obtain ⟨h1, h2⟩ := hc
       refine Or.inl ⟨?_, ?_⟩ <;> simp [execInstr, Store.set_def, Expr.eval, e] <;> omega
 
@@ -452,7 +446,7 @@ theorem WI.s196 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : 
   · intro c hck hr hq
     refine ⟨fun hc => ?_, fun ho => by simp [oweR, inR, hp] at ho⟩
     by_cases e : (s.cpu c).l "p" = (s.cpu k).l "p"
-    · exact Or.inr ⟨by simpa [execInstr] using e.symm, Or.inl (by simp [execInstr, hp, inR])⟩
+    · exact Or.inr ⟨by simpa [execInstr] using e.symm, by simp [execInstr, hp, inR]⟩
     · obtain ⟨h1, h2⟩ := hc
       refine Or.inl ⟨?_, ?_⟩ <;> simp [execInstr, Store.set_def, Expr.eval, e] <;> omega
   · intro c hck hr hq
@@ -505,85 +499,24 @@ theorem WI.s221 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : 
   · intro c hck hr hq
     refine ⟨fun hc => ?_, fun ho => by simp [oweW, inR, hp] at ho⟩
     by_cases e : (s.cpu c).l "p" = (s.cpu k).l "p"
-    · exact Or.inr ⟨by simpa [execInstr] using e.symm, Or.inl (by simp [execInstr, hp, inR])⟩
+    · exact Or.inr ⟨by simpa [execInstr] using e.symm, by simp [execInstr, hp, inR]⟩
     · obtain ⟨h1, h2⟩ := hc
       refine Or.inl ⟨?_, ?_⟩ <;> simp [execInstr, Store.set_def, Expr.eval, e] <;> omega
 
-theorem WI.s229 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 229) : WI (step prog s k v) := by
-  have hinsN := ii229
-  rw [← hp] at hinsN
-  have hJ' := J_step hI hJ k v
-  rw [Model.step_exec prog s k v hinsN (by intro a b e; cases e) (by intro a b e; cases e)]
-    at hJ' ⊢
-  wopen hp
-  have hpz := (hJ.loc k).pnz (by rw [hp]; decide)
-  by_cases hcnd : (s.cpu k).l "rd" = 0 ∧ (s.cpu k).l "wr" = 0 ∧ (s.cpu k).l "pn" = 0
-  · have hal := hJ'.alone k ((s.cpu k).l "p") hpz (Or.inl (by
-      simp [upd_same, view, fRd, inR, execInstr, Cond.eval, Expr.eval, hp, hcnd, Src.eval]))
-    wbr hcnd hp
-    refine h.pure k _ _ (by intro w i _; simp) ?_ (by intro hr; simp [inR] at hr)
-      (by intro hr; simp [inR] at hr) (by intro c _ _ ho; simp [oweR, inR, hp] at ho) ?_
-    · wclose hp
-    ·
-      rintro c hck hr ⟨e, -⟩
-      exfalso
-      refine hal.1 c hck ?_
-      rw [e]
-      simpa [upd_ne _ _ _ _ hck] using stkP_stake (hJ.loc c) (sleep_stk (Or.inr hr))
-  · wbr hcnd hp
-    refine h.pure k _ _ (by intro w i _; simp) ?_ (by intro hr; simp [inR] at hr)
-      (by intro hr; simp [inR] at hr) (by intro c _ _ ho; simp [oweR, inR, hp] at ho) ?_
-    · wclose hp
-    ·
-      rintro c _ _ ⟨e, -⟩
-      exact ⟨e, Or.inl (by simp [inR])⟩
-
-theorem WI.s232 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 232) : WI (step prog s k v) := by
-  wstep hp ii232
-  have hl0 := (hJ.loc k).last0 (by rw [hp]; decide)
-  refine h.pure k _ _
-    (fun w i hw => exec_g_frame _ _ _ v (fun r hr e => by
-      cases hr; rw [e.1] at hw; exact absurd hw (by decide)))
-    ?_ (by intro hr; simp [execInstr, hp, inR] at hr) (by intro hr; simp [execInstr, hp, inR] at hr)
-    (by intro c _ _ ho; simp [oweR, inR, hp] at ho) ?_
-  · wclose hp
-  · rintro c _ _ ⟨e, -⟩
-    exact ⟨by simpa [execInstr] using e, Or.inr ⟨by simp [execInstr, hp, inR], by
-      simpa [execInstr] using hl0⟩⟩
-
-theorem WI.s234 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 234) : WI (step prog s k v) := by
-  wstep hp ii234
-  by_cases hcnd : (s.cpu k).l "last" = 0
-  · wbr hcnd hp
-    refine h.pure k _ _ (by intro w i _; simp) ?_ (by intro hr; simp [inR] at hr)
-      (by intro hr; simp [inR] at hr) (by intro c _ _ ho; simp [oweR, inR, hp] at ho) ?_
-    · wclose hp
-    · rintro c _ _ ⟨e, -⟩
-      exact ⟨e, Or.inl (by simp [inR])⟩
-  · wbr hcnd hp
-    refine h.pure k _ _ (by intro w i _; simp) ?_ (by intro hr; simp [inR] at hr)
-      (by intro hr; simp [inR] at hr) (by intro c _ _ ho; simp [oweR, inR, hp] at ho) ?_
-    · wclose hp
-    · rintro c _ _ ⟨e, ho⟩
-      simp [inR, hp, hcnd] at ho
-
-theorem WI.s235 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 235) : WI (step prog s k v) := by
-  wstep hp ii235
+theorem WI.s226 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 226) : WI (step prog s k v) := by
+  wstep hp ii226
   have hcnd : (s.cpu k).l "rdr" = 1 := (hJ.loc k).rdr1 (by rw [hp]; decide)
   wbr hcnd hp
   refine h.pure k _ _ (by intro w i _; simp) ?_ (by intro hr; simp [inR] at hr)
     (by intro hr; simp [inR] at hr) (by intro c _ _ ho; simp [oweR, inR, hp] at ho) ?_
   · wclose hp
   · rintro c _ _ ⟨e, -⟩
-    exact ⟨e, Or.inl (by simp [inR])⟩
+    exact ⟨e, by simp [inR]⟩
 
-theorem WI.s236 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 236) : WI (step prog s k v) := by
-  wstep hp ii236
+theorem WI.s227 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 227) : WI (step prog s k v) := by
+  wstep hp ii227
   refine h.gen k _ _ ?_ ?_ ?_ (by intro hr; simp [execInstr, hp, inR] at hr)
     (by intro hr; simp [execInstr, hp, inR] at hr) ?_ ?_
   · intro c hck hh
@@ -604,9 +537,9 @@ theorem WI.s236 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : 
     obtain ⟨h1, h2⟩ := hc
     refine ⟨?_, ?_⟩ <;> simp [execInstr, Store.set_def, Expr.eval] <;> omega
 
-theorem WI.s281 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 281) : WI (step prog s k v) := by
-  wstep hp ii281
+theorem WI.s255 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 255) : WI (step prog s k v) := by
+  wstep hp ii255
   refine h.gen k _ _ ?_ ?_ ?_ (by intro hr; simp [execInstr, hp, inR] at hr)
     (by intro hr; simp [execInstr, hp, inR] at hr) ?_ ?_
   · intro c hck hh
@@ -619,7 +552,7 @@ theorem WI.s281 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : 
   · intro c hck hr hq
     refine ⟨fun hc => ?_, fun ho => by simp [oweR, inR, hp] at ho⟩
     by_cases e : (s.cpu c).l "p" = (s.cpu k).l "p"
-    · exact Or.inr ⟨by simpa [execInstr] using e.symm, Or.inl (by simp [execInstr, hp, inR])⟩
+    · exact Or.inr ⟨by simpa [execInstr] using e.symm, by simp [execInstr, hp, inR]⟩
     · obtain ⟨h1, h2⟩ := hc
       refine Or.inl ⟨?_, ?_⟩ <;> simp [execInstr, Store.set_def, Expr.eval, e] <;> omega
   · intro c hck hr hq
@@ -627,81 +560,20 @@ theorem WI.s281 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : 
     obtain ⟨h1, h2⟩ := hc
     refine ⟨?_, ?_⟩ <;> simp [execInstr, Store.set_def, Expr.eval] <;> (try split) <;> omega
 
-theorem WI.s286 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 286) : WI (step prog s k v) := by
-  have hinsN := ii286
-  rw [← hp] at hinsN
-  have hJ' := J_step hI hJ k v
-  rw [Model.step_exec prog s k v hinsN (by intro a b e; cases e) (by intro a b e; cases e)]
-    at hJ' ⊢
-  wopen hp
-  have hpz := (hJ.loc k).pnz (by rw [hp]; decide)
-  by_cases hcnd : (s.cpu k).l "rd" = 0 ∧ (s.cpu k).l "wr" = 0 ∧ (s.cpu k).l "pn" = 0
-  · have hal := hJ'.alone k ((s.cpu k).l "p") hpz (Or.inl (by
-      simp [upd_same, view, fRd, inR, execInstr, Cond.eval, Expr.eval, hp, hcnd, Src.eval]))
-    wbr hcnd hp
-    refine h.pure k _ _ (by intro w i _; simp) ?_ (by intro hr; simp [inR] at hr)
-      (by intro hr; simp [inR] at hr) ?_ (by intro c _ _ ho; simp [oweW, inR, hp] at ho)
-    · wclose hp
-    ·
-      rintro c hck hr ⟨e, -⟩
-      exfalso
-      refine hal.1 c hck ?_
-      rw [e]
-      simpa [upd_ne _ _ _ _ hck] using stkP_stake (hJ.loc c) (sleep_stk (Or.inl hr))
-  · wbr hcnd hp
-    refine h.pure k _ _ (by intro w i _; simp) ?_ (by intro hr; simp [inR] at hr)
-      (by intro hr; simp [inR] at hr) ?_ (by intro c _ _ ho; simp [oweW, inR, hp] at ho)
-    · wclose hp
-    ·
-      rintro c _ _ ⟨e, -⟩
-      exact ⟨e, Or.inl (by simp [inR])⟩
-
-theorem WI.s289 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 289) : WI (step prog s k v) := by
-  wstep hp ii289
-  have hl0 := (hJ.loc k).last0 (by rw [hp]; decide)
-  refine h.pure k _ _
-    (fun w i hw => exec_g_frame _ _ _ v (fun r hr e => by
-      cases hr; rw [e.1] at hw; exact absurd hw (by decide)))
-    ?_ (by intro hr; simp [execInstr, hp, inR] at hr) (by intro hr; simp [execInstr, hp, inR] at hr)
-    ?_ (by intro c _ _ ho; simp [oweW, inR, hp] at ho)
-  · wclose hp
-  · rintro c _ _ ⟨e, -⟩
-    exact ⟨by simpa [execInstr] using e, Or.inr ⟨by simp [execInstr, hp, inR], by
-      simpa [execInstr] using hl0⟩⟩
-
-theorem WI.s291 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 291) : WI (step prog s k v) := by
-  wstep hp ii291
-  by_cases hcnd : (s.cpu k).l "last" = 0
-  · wbr hcnd hp
-    refine h.pure k _ _ (by intro w i _; simp) ?_ (by intro hr; simp [inR] at hr)
-      (by intro hr; simp [inR] at hr) ?_ (by intro c _ _ ho; simp [oweW, inR, hp] at ho)
-    · wclose hp
-    · rintro c _ _ ⟨e, -⟩
-      exact ⟨e, Or.inl (by simp [inR])⟩
-  · wbr hcnd hp
-    refine h.pure k _ _ (by intro w i _; simp) ?_ (by intro hr; simp [inR] at hr)
-      (by intro hr; simp [inR] at hr) ?_ (by intro c _ _ ho; simp [oweW, inR, hp] at ho)
-    · wclose hp
-    · rintro c _ _ ⟨e, ho⟩
-      simp [inR, hp, hcnd] at ho
-
-theorem WI.s292 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 292) : WI (step prog s k v) := by
-  wstep hp ii292
+theorem WI.s257 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 257) : WI (step prog s k v) := by
+  wstep hp ii257
   have hcnd : (s.cpu k).l "rdr" = 0 := (hJ.loc k).rdr0 (by rw [hp]; decide)
   wbr hcnd hp
   refine h.pure k _ _ (by intro w i _; simp) ?_ (by intro hr; simp [inR] at hr)
     (by intro hr; simp [inR] at hr) ?_ (by intro c _ _ ho; simp [oweW, inR, hp] at ho)
   · wclose hp
   · rintro c _ _ ⟨e, -⟩
-    exact ⟨e, Or.inl (by simp [inR])⟩
+    exact ⟨e, by simp [inR]⟩
 
-theorem WI.s295 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 295) : WI (step prog s k v) := by
-  wstep hp ii295
+theorem WI.s260 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 260) : WI (step prog s k v) := by
+  wstep hp ii260
   refine h.gen k _ _ ?_ ?_ ?_ (by intro hr; simp [execInstr, hp, inR] at hr)
     (by intro hr; simp [execInstr, hp, inR] at hr) ?_ ?_
   · intro c hck hh
@@ -722,55 +594,55 @@ theorem WI.s295 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : 
     obtain ⟨h1, h2⟩ := hc
     refine ⟨?_, ?_⟩ <;> simp [execInstr, Store.set_def, Expr.eval] <;> (try split) <;> omega
 
-theorem WI.s331 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 331) : WI (step prog s k v) := by
-  wstep hp ii331
+theorem WI.s279 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 279) : WI (step prog s k v) := by
+  wstep hp ii279
   wstd hp
   wclose hp
 
-theorem WI.s332 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 332) : WI (step prog s k v) := by
-  wstep hp ii332
+theorem WI.s280 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 280) : WI (step prog s k v) := by
+  wstep hp ii280
   wstd hp
   wclose hp
 
-theorem WI.s334 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 334) : WI (step prog s k v) := by
-  wstep hp ii334
+theorem WI.s282 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 282) : WI (step prog s k v) := by
+  wstep hp ii282
   wstd hp
   wclose hp
 
-theorem WI.s335 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 335) : WI (step prog s k v) := by
-  wstep hp ii335
+theorem WI.s283 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 283) : WI (step prog s k v) := by
+  wstep hp ii283
   by_cases hcnd : (s.cpu k).l "ln" = 0 <;> (wbr hcnd hp; wstd hp; wclose hp)
 
-theorem WI.s336 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 336) : WI (step prog s k v) := by
-  wstep hp ii336
+theorem WI.s284 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 284) : WI (step prog s k v) := by
+  wstep hp ii284
   wstd hp
   wclose hp
 
-theorem WI.s337 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 337) : WI (step prog s k v) := by
-  wstep hp ii337
+theorem WI.s285 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 285) : WI (step prog s k v) := by
+  wstep hp ii285
   wstd hp
   wclose hp
 
-theorem WI.s338 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 338) : WI (step prog s k v) := by
-  wstep hp ii338
+theorem WI.s286 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 286) : WI (step prog s k v) := by
+  wstep hp ii286
   by_cases hcnd : (s.cpu k).l "wr" = 0 <;> (wbr hcnd hp; wstd hp; wclose hp)
 
-theorem WI.s339 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 339) : WI (step prog s k v) := by
-  wstep hp ii339
+theorem WI.s287 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 287) : WI (step prog s k v) := by
+  wstep hp ii287
   wstd hp
   wclose hp
 
-theorem WI.s340 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 340) : WI (step prog s k v) := by
-  wstep hp ii340
+theorem WI.s288 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 288) : WI (step prog s k v) := by
+  wstep hp ii288
   wstd hp
   constructor
   case p9 =>
@@ -780,55 +652,55 @@ theorem WI.s340 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : 
     by_cases hl : (s.cpu k).l "ln" = 0 <;> simp [execInstr, h1, h2, hl]
   all_goals wauto hp
 
-theorem WI.s354 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 354) : WI (step prog s k v) := by
-  wstep hp ii354
+theorem WI.s302 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 302) : WI (step prog s k v) := by
+  wstep hp ii302
   wstd hp
   wclose hp
 
-theorem WI.s355 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 355) : WI (step prog s k v) := by
-  wstep hp ii355
+theorem WI.s303 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 303) : WI (step prog s k v) := by
+  wstep hp ii303
   wstd hp
   wclose hp
 
-theorem WI.s357 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 357) : WI (step prog s k v) := by
-  wstep hp ii357
+theorem WI.s305 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 305) : WI (step prog s k v) := by
+  wstep hp ii305
   wstd hp
   wclose hp
 
-theorem WI.s358 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 358) : WI (step prog s k v) := by
-  wstep hp ii358
+theorem WI.s306 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 306) : WI (step prog s k v) := by
+  wstep hp ii306
   by_cases hcnd : (s.cpu k).l "ln" < 4096 <;> (wbr hcnd hp; wstd hp; wclose hp)
 
-theorem WI.s359 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 359) : WI (step prog s k v) := by
-  wstep hp ii359
+theorem WI.s307 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 307) : WI (step prog s k v) := by
+  wstep hp ii307
   wstd hp
   wclose hp
 
-theorem WI.s360 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 360) : WI (step prog s k v) := by
-  wstep hp ii360
+theorem WI.s308 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 308) : WI (step prog s k v) := by
+  wstep hp ii308
   wstd hp
   wclose hp
 
-theorem WI.s361 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 361) : WI (step prog s k v) := by
-  wstep hp ii361
+theorem WI.s309 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 309) : WI (step prog s k v) := by
+  wstep hp ii309
   by_cases hcnd : (s.cpu k).l "rd" = 0 <;> (wbr hcnd hp; wstd hp; wclose hp)
 
-theorem WI.s362 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 362) : WI (step prog s k v) := by
-  wstep hp ii362
+theorem WI.s310 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 310) : WI (step prog s k v) := by
+  wstep hp ii310
   wstd hp
   wclose hp
 
-theorem WI.s363 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 363) : WI (step prog s k v) := by
-  wstep hp ii363
+theorem WI.s311 (hI : Inv s) (hJ : J s) (hR : RI s) (h : WI s) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 311) : WI (step prog s k v) := by
+  wstep hp ii311
   wstd hp
   constructor
   case q9 =>

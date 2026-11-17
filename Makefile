@@ -185,7 +185,7 @@ LOCKORDER_GLOBAL := vm/kstack.o
 endif
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin build/widen/kernel.bin build/initramfs.cpio guarantees census
+all: lean build/kernel.bin build/widen/kernel.bin build/pipeclose/kernel.bin build/initramfs.cpio guarantees census
 
 $(LOCKORDER_STAMP):
 	@mkdir -p build
@@ -298,6 +298,31 @@ widen-bites: build/kernel.bin build/widen-unmasked/kernel.bin build/initramfs.cp
 	echo "widen-bites: the case failed in $$f of $(WIDEN_RUNS) runs; the destroy's" \
 	  "check panicked in $$d, the leave of a left space in $$l (logs: $$log)"; \
 	[ $$((10 * f)) -ge $$((9 * $(WIDEN_RUNS))) ]
+
+# A pipe's close widened (PLAN.md, p4; files/pipe_alloc.c,
+# PIPE_CLOSE_WIDEN): a test-only kernel, the shipped one's objects
+# but two compiled again: concurrency/adaptive.c, the emitted text,
+# with concurrency/release_widen.h included first (a wait between
+# the release's exchange and its next touch of the lock), and
+# files/pipe_alloc.c with the flag (the freed record poisoned, the
+# wait and its check). Booted by the boot test's t_pipeclose case.
+# Not shipped.
+PIPECLOSE_OBJS := concurrency/adaptive.o files/pipe_alloc.o
+
+build/pipeclose/adaptive.o: concurrency/adaptive.c concurrency/release_widen.h $(LOCKORDER_STAMP)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -include concurrency/release_widen.h -MMD -MP -c $< -o $@
+
+build/pipeclose/pipe_alloc.o: files/pipe_alloc.c $(LOCKORDER_STAMP)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -DPIPE_CLOSE_WIDEN -MMD -MP -c $< -o $@
+
+build/pipeclose/kernel.elf: $(filter-out $(PIPECLOSE_OBJS),$(LINK_OBJS)) build/pipeclose/adaptive.o build/pipeclose/pipe_alloc.o $(LDSCRIPT)
+	$(LD) -T $(LDSCRIPT) -z max-page-size=0x1000 --build-id=none $(LOCKORDER_LDFLAGS) -o $@ \
+	  $(patsubst concurrency/adaptive.o,build/pipeclose/adaptive.o,$(patsubst files/pipe_alloc.o,build/pipeclose/pipe_alloc.o,$(LINK_OBJS)))
+
+build/pipeclose/kernel.bin: build/pipeclose/kernel.elf
+	$(OBJCOPY) -O binary $< $@
 
 # Generated C (and the user-access sites' assembly): prove, emit, and
 # check before compiling.
@@ -424,7 +449,7 @@ census: guarantees
 USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
               user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/t_region.elf user/bin/t_evict.elf user/bin/t_cap.elf user/bin/t_random.elf user/bin/x/ok user/bin/t_eventfd.elf user/bin/t_epoll.elf user/bin/t_net.elf user/bin/t_frames.elf \
               user/bin/t_gohello.elf user/bin/t_gotimers.elf user/bin/t_wait.elf user/bin/t_fusedev.elf user/bin/t_netsock.elf user/bin/t_fusehello.elf user/bin/t_fusebad.elf user/bin/gohello.elf user/bin/t_oom.elf user/bin/t_range.elf user/bin/t_unix.elf user/bin/t_storm.elf user/bin/t_hold.elf user/bin/t_anon.elf user/bin/t_anonmem.elf user/bin/t_dontneed.elf user/bin/t_touch.elf user/bin/t_fixed.elf user/bin/t_initsig.elf \
-              user/bin/t_tmpfs.elf user/bin/t_tmpstress.elf user/bin/t_rdfault.elf
+              user/bin/t_tmpfs.elf user/bin/t_tmpstress.elf user/bin/t_rdfault.elf user/bin/t_pipeclose.elf
 # One sub-make for all of them (a target a program would start one
 # each under -j, side by side in one directory).
 user-progs: FORCE
@@ -437,7 +462,7 @@ build/initramfs.cpio: user/initramfs.manifest user/sh.session tools/mkinitrd.py 
 
 # Header dependencies, so a changed header rebuilds its users.
 -include $(OBJS:.o=.d) $(foreach n,$(LOCKORDER_SELFTESTS),concurrency/lockorder_selftest$(n).d) \
-  $(foreach k,$(WIDEN_KERNELS),build/$(k)/space_switch.d)
+  $(foreach k,$(WIDEN_KERNELS),build/$(k)/space_switch.d) build/pipeclose/adaptive.d build/pipeclose/pipe_alloc.d
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@

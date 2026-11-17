@@ -1702,14 +1702,34 @@ establishes is taken as an axiom by everything that runs after it.
     `allocBody`: a `struct pipe` from the slab, zeroed, its lock
     ADAPTIVE_INIT, a frame for the ring (`p->ring` its direct-map
     address, PIPE_SIZE bytes), head and len 0, one read end and one
-    write end, no pin, both sequence words 0; or nothing allocated
-    and ENOMEM. pipe_free(p) frees the frame and the record and is
-    the model's exchange of `plive` to 0; it is called only by the
-    emitted release, with no end open and no pin; a pipe whose
+    write end, `closed` 0 by an atomic store that drains this CPU's
+    stores (the model's exchange, its last instruction: `closed` is
+    counted by two closers at once and is no plainly stored word),
+    both sequence words 0; or nothing allocated and ENOMEM. The two
+    ends are two open files, each released once: the emitted
+    release frees at the second count of `closed`, and that there
+    are exactly two is this file's. pipe_free(p) frees the frame and
+    the record and is the model's exchange of `plive` to 0; it is
+    called only by the emitted release, by the closer whose count of
+    `closed` made two, outside the pipe's lock and after its own
+    release and wake have returned (and by pipe_create's own failure
+    path, on a pipe nobody else has); a pipe whose
     maker set `drain` (a local socket's record pipe,
     files/unix_glue.c) has it called first, on the pipe as that last
     closer left it, with no lock: no other CPU reaches the pipe
-    then (files/pipe_safe.lean). The file_ops
+    then, and none is inside a call of its lock (files/
+    pipe_safe.lean, free_alone, lock_outlives). Test-only, compiled
+    under PIPE_CLOSE_WIDEN into build/pipeclose/kernel.bin and
+    nowhere in the shipped kernel: pipe_free poisons the record
+    before it gives it back, and release_widen, which
+    concurrency/release_widen.h has the emitted adaptive_release
+    call between its exchange of the owner word and its load of the
+    flag (a macro over the emitted text's own load, the file
+    compiled again as emitted), waits there for a close of the
+    pipe's last end and panics if the lock's memory was freed
+    meanwhile. It judges the C against "A lock outlives its calls"
+    (concurrency/INVARIANTS.md): the boot test's pipeclose case.
+    The file_ops
     tables call the emitted functions with `f->priv`, the pipe of
     the open file the caller holds a reference to, a buffer of at
     least n bytes (files/rw.c's chunk, or its stage frame) and nb
@@ -1734,8 +1754,8 @@ establishes is taken as an axiom by everything that runs after it.
     is a number in the model and its address in the C; the ring's
     cell `p * PIPE_SIZE + i` is `p->ring[i]` and a caller's buffer's
     cell `cpu * CHUNK + i` is `buf[i]`, each a byte. The emitted
-    accesses are plain but for the two sequence words, atomic: every
-    other word is the pipe lock's or the caller's.
+    accesses are plain but for the two sequence words and `closed`,
+    atomic: every other word is the pipe lock's or the caller's.
   files/fd_alloc.c, the trusted making and freeing of a descriptor
     table and of a table's storage, whose operations are the emitted
     files/fd.c (files/fdg.lean; PLAN.md, c26b). fdslots_new(n)
