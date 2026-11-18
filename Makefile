@@ -440,6 +440,7 @@ guarantees: build/kernel.bin | $(GEN_DIRS)
 # on the built .olean files, after every lake line; NOCHECK=1 skips it
 # with the proofs.
 census: guarantees
+	$(if $(NOCHECK),@true,python3 -I tools/census/test_prototypes.py)
 	$(if $(NOCHECK),@true,python3 -I tools/census.py --check)
 
 # The user programs (user/Makefile), rebuilt on every make like the

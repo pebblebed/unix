@@ -65,6 +65,8 @@ callee the tool cannot match (`unknown`); or when an entry no longer
 matches anything (stale), or a generator cannot be read.
 """
 
+from functools import lru_cache
+from pathlib import Path
 import json
 import os
 import re
@@ -101,7 +103,7 @@ def load_allow(path=ALLOW):
     out, errs, cur = {}, [], None
     if not os.path.exists(path):
         return out, [f"{path}: missing"]
-    for i, l in enumerate(open(path).read().splitlines(), 1):
+    for i, l in enumerate(Path(path).read_text().splitlines(), 1):
         if not l.strip() or l.startswith("#"):
             continue
         if l.startswith("  "):
@@ -413,34 +415,88 @@ def split_args(a):
     return out
 
 
-PROTO = None
+C_NONCODE = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""", re.S)
+C_ATTRIBUTE = re.compile(r"\b__attribute__\s*\(\s*\((?:[^()]|\([^()]*\))*\)\s*\)")
+# The tree's ordinary typed function declarators, including pointer returns.
+C_FUNCTION = re.compile(r"(?!typedef\b)(?:[A-Za-z_]\w*(?:\s+|\s*\*+\s*))+"
+                        r"([A-Za-z_]\w*)\s*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)")
+
+
+def c_param_names(params):
+    """An unnamed parameter supplies no name to compare to a call."""
+    if params.strip() == "void":
+        return []
+    if not params.strip():
+        return None  # f() supplies no prototype
+    names = []
+    for decl in split_args(params):
+        decl = re.sub(r"\b(const|volatile|restrict|register)\b", " ", decl).strip()
+        decl = re.sub(r"\[[^\]]*\]", "", decl).strip()
+        # Only a named outer function pointer supplies the callback's name.
+        if "(" in decl and not re.match(r"^[^(]*\(\s*\*\s*\w+\s*\)\s*\(", decl):
+            return None
+        name = pname(decl)
+        if name != "...":
+            if not name.isidentifier() or name == decl:
+                return None
+            if name in ("int", "long", "short", "char", "signed", "unsigned",
+                        "float", "double", "void", "_Bool"):
+                return None
+            if re.fullmatch(r"(struct|union|enum)\s+" + name, decl):
+                return None
+        names.append(name)
+    return names
+
+
+def c_declarations(src):
+    """Read typed declarations at file scope. Skip bodies, initializers and
+    aggregates; their identifiers cannot declare the callee of a .call."""
+    src = C_NONCODE.sub(" ", src.replace("\\\n", ""))
+    src = re.sub(r"^[ \t]*#[^\n]*", "", src, flags=re.M)
+    src = C_ATTRIBUTE.sub(" ", src)
+    start = depth = 0
+    for delim in re.finditer(r"[{};]", src):
+        ch = delim[0]
+        if depth == 0 and ch in "{;":
+            match = C_FUNCTION.fullmatch(src[start:delim.start()].strip())
+            if match:
+                fn, params = match.groups()
+                yield fn, c_param_names(params)
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        if depth == 0:
+            start = delim.end()
+
+
+@lru_cache(maxsize=1)
+def c_prototypes(root):
+    """Headers supply the contract, then source-only functions. Conflicting
+    parameter names at the same priority cannot justify a binding by name."""
+    root = os.fspath(root)
+    files = []
+    for directory, dirs, names in os.walk(root):
+        if directory == root:
+            dirs[:] = [d for d in dirs if d not in (".lake", "build", "user", "test", ".git")]
+        files.extend(Path(directory, n) for n in names if n.endswith((".h", ".c")))
+
+    table = {}
+    for suffix in (".h", ".c"):
+        tier = {}
+        for path in sorted(p for p in files if p.suffix == suffix):
+            for fn, params in c_declarations(path.read_text()):
+                if tier.setdefault(fn, params) != params:
+                    tier[fn] = None
+        for fn, params in tier.items():
+            table.setdefault(fn, params)
+    return table
 
 
 def c_params(name):
     """A hand-written function's parameter names, from a prototype in
     the tree's headers and C."""
-    global PROTO
-    if PROTO is None:
-        PROTO = {}
-        rx = re.compile(r"^[\w \t*]*?\b(\w+)\s*\(([^;{)]*(?:\([^)]*\)[^;{)]*)*)\)\s*"
-                        r"(?:__attribute__\s*\(\(.*?\)\)\s*)*[;{]", re.M)
-        for dirpath, _, files in os.walk(ROOT):
-            rel = os.path.relpath(dirpath, ROOT)
-            if rel.split(os.sep)[0] in (".lake", "build", "user", ".git"):
-                continue
-            for f in files:
-                if f.endswith((".h", ".c")):
-                    try:
-                        src = open(os.path.join(dirpath, f), errors="replace").read()
-                    except OSError:
-                        continue
-                    for m in rx.finditer(src):
-                        fn, ps = m.group(1), m.group(2)
-                        if fn in ("if", "while", "for", "switch", "return", "sizeof"):
-                            continue
-                        names = [pname(p) for p in split_args(ps) if p.strip() not in ("", "void")]
-                        PROTO.setdefault(fn, names)
-    return PROTO.get(name)
+    return c_prototypes(ROOT).get(name)
 
 
 def pname(p):

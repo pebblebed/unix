@@ -208,7 +208,8 @@ fault on main mended, the judge kernel build/pipeclose/); m3b
 (a073639: tmpfs attributes, umask, pread64 and pwrite64, statfs,
 truncation; the dispatcher&#x27;s step theorem split into
 syscall/dispatch.lean and dispatch_step.lean); and w2d&#x27;s directories,
-the proved family and the calls, below.
+the proved family and the calls, below. g6e corrected the census&#x27;s C
+prototype table and reviewed all 28 calls whose classification changed.
 IN FLIGHT, in order of how near each is.
 (1) G8p, part 2: port scheduler/whole3&#x27;s family onto runqueue3&#x27;s
 enqueue, so that the scheduler&#x27;s liveness and INTR_OFF_MAX are
@@ -230,8 +231,7 @@ SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.
 QUEUE, each cut from something a done grain left owed (its entry
-below has the detail): g6e (the census&#x27;s prototype finder is wrong
-in 372 rows; its &quot;no difference found&quot; wants a rerun); pw1 (a wake
+below has the detail): pw1 (a wake
 of a process&#x27;s channel after proc_lock is released: a possible
 write to a freed record, by reading only; wants a judge like p4&#x27;s);
 m6 (two groups on one address space can panic space_protect and
@@ -252,7 +252,7 @@ manual); w2a&#x27;s questions (file mmap of tmpfs later; size half of
 memory; no writable /; hard links yes); t2&#x27;s three constants for
 the thread cap; s3&#x27;s choice that a fault in init exits rather than
 panics; n2f&#x27;s ETOOMANYREFS for an AF_UNIX socket passed over
-AF_UNIX; whether the three findings by reading (pw1, m6, g6e) go
+AF_UNIX; whether the two findings by reading (pw1, m6) go
 ahead of new features.
 HOW THE WORK WAS RUN, for what it is worth to the next hand. One
 grain a commit on main, gated; a statement tried on executions (a

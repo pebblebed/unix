@@ -30,7 +30,8 @@ fault on main mended, the judge kernel build/pipeclose/); m3b
 (a073639: tmpfs attributes, umask, pread64 and pwrite64, statfs,
 truncation; the dispatcher's step theorem split into
 syscall/dispatch.lean and dispatch_step.lean); and w2d's directories,
-the proved family and the calls, below.
+the proved family and the calls, below. g6e corrected the census's C
+prototype table and reviewed all 28 calls whose classification changed.
 IN FLIGHT, in order of how near each is.
 (1) G8p, part 2: port scheduler/whole3's family onto runqueue3's
 enqueue, so that the scheduler's liveness and INTR_OFF_MAX are
@@ -52,8 +53,7 @@ SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.
 QUEUE, each cut from something a done grain left owed (its entry
-below has the detail): g6e (the census's prototype finder is wrong
-in 372 rows; its "no difference found" wants a rerun); pw1 (a wake
+below has the detail): pw1 (a wake
 of a process's channel after proc_lock is released: a possible
 write to a freed record, by reading only; wants a judge like p4's);
 m6 (two groups on one address space can panic space_protect and
@@ -74,7 +74,7 @@ manual); w2a's questions (file mmap of tmpfs later; size half of
 memory; no writable /; hard links yes); t2's three constants for
 the thread cap; s3's choice that a fault in init exits rather than
 panics; n2f's ETOOMANYREFS for an AF_UNIX socket passed over
-AF_UNIX; whether the three findings by reading (pw1, m6, g6e) go
+AF_UNIX; whether the two findings by reading (pw1, m6) go
 ahead of new features.
 HOW THE WORK WAS RUN, for what it is worth to the next hand. One
 grain a commit on main, gated; a statement tried on executions (a
@@ -2056,7 +2056,7 @@ walk_diff built by name and its run again. Commits: ffba3c2, e0f6e91,
 0ac5ef2, 8dae45c (the check in files/'s check, HACKING.md's rule).
 (g6e, smaller model; cut 2026-11-17 by the coordinating thread from
 what the census did while v7c2's step 4 and G8p's flip were landed;
-not taken)
+done, 2026-11-17)
 THE CENSUS'S PROTOTYPES ARE NOT ALL PROTOTYPES (found 2026-11-17;
 nothing is mended here). tools/census.py's c_params builds its
 table of the hand-written functions' parameter names by one pattern
@@ -2098,6 +2098,52 @@ tools/census.allow or its listing mended as HACKING's rule says;
 the counts beside g6d's. Until then an entry for a builtin can go
 stale, or be wanted, when an unrelated line is added: delete or add
 it as the census prints, and say so in the commit.
+
+g6e result, compared on b9fbf01 with the same 78 listings and
+6108 instructions before and after. The finder reads file-scope
+declarations, headers first, then source files. It skips test and
+user sources, comments, macros and function bodies. Unnamed or
+conflicting parameters cannot justify a match. The regression in
+tools/census/test_prototypes.py reproduces record_put taking its
+offset name from a call and an atomic builtin matching itself.
+
+33 of the 1042 calls got different parameter names or lost/gained a
+prototype. Comparing arguments in order, 28 changed classification.
+Reading their texts and bodies found no unintended difference:
+- exec_env uses j for the environment index; the body chooses the
+  copy result. exec_page_frame and exec_zero_page pass page by its
+  declared name; their bodies choose the result flag.
+- The five eventfd, pipe and socket sleepq waits pass their channel,
+  sequence word, observed value and two zeros. Each wait body uses
+  that object's sequence. The two pipe_wake calls whose class moved
+  increment the write channel's sequence.
+- The five FPU calls save or restore the named thread's area, restore
+  the interrupt state, or clear self's CPU marker. proc_tree_free(c)
+  clears the child's used cell. The two xcall_run sites dispatch the
+  operation and arguments loaded from the request; their bodies record
+  completion of the handler's work by clearing its owed cell.
+- tmpfs_unlinked puts the removed node nd after its trusted ctime
+  update; tmpfs_ent_out copies the selected entry best to out.
+- intr_dispatch calls the registered handler with f. The three
+  diagnostic calls now match their variadic headers; only fmt is a
+  named parameter. The outputs use the vector and its name where
+  applicable, and the unhandled exception path terminates in panic.
+- Four atomic builtins in space_switch, space_evict and space_put
+  have no kernel prototype. tools/census.allow records the mask
+  cells, snapshot and old reference count each operation models.
+The other five calls kept their classes: sys_poll, the tail-page
+exec_page_frame, two read-channel pipe_wake sites, and mount_free.
+On this checkout the old table held 1706 keys; removing 201, adding
+one and correcting 100 retained entries gives 1506. The earlier 372
+suspect rows were measured on a different tree. Argument counts
+(before -> after): name 780 -> 750, unused 737 -> 755, unread calls
+3 -> 6; lock 100, ghost-bound 20, bound 6, read 11 and RISK 0 in
+both. The allow-list covers 11 read, 35 text, 12 sym and 6 unknown
+occurrences. See g6d below for the earlier survey and its scope.
+Validation on the macOS host: 84 generated sources matched, all
+241 boot checks passed, and all 39 differential programs agreed
+with Linux in one run.
+
 (g6d, smaller model; cut 2026-11-16 on g6b's recommendations (iv),
 (ii), (iii); taken, 2026-11-16; done, 2026-11-16)
 g6d's findings. No place where a model and its C differ was found.
