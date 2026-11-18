@@ -493,6 +493,8 @@ roots = [
   "scheduler.wakebatch_tso",
   "scheduler.wakebatch_tso_irq",
   "scheduler.whole3",
+  "scheduler.whole4",
+  "scheduler.whole4_bound",
   "scheduler.whole3_w",
   "scheduler.whole3_j",
   "scheduler.whole3_r",

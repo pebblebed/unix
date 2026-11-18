@@ -35,8 +35,10 @@ prototype table and reviewed all 28 calls whose classification changed.
 IN FLIGHT, in order of how near each is.
 (1) G8p, part 2: port scheduler/whole3's family onto runqueue3's
 enqueue, so that the scheduler's liveness and INTR_OFF_MAX are
-theorems of the running text again (expected 7 400 at four CPUs,
-by arithmetic); until then every document that states them says
+theorems of the running text again. Whole4 now bounds the new
+enqueue section and the served poll. The earlier estimate of 7 400
+at four CPUs omits the default build's lock-order wrappers. Until
+the port is complete every document that states the bounds says
 they are of the enqueue before the flip.
 (2) THE LENDING SWITCH IS HELD (the coordinating session's hold,
 which the owner may lift): priority lending is proved of a model
@@ -18059,6 +18061,29 @@ enqueue (expand, port, contract, as X12b), the tight scan if it
 can be proved (a base is at most NPRIO - 1: 22 for 28), INTR_OFF_MAX
 a theorem of the running text again with the lending-off and
 lending-on CORE both said, and the sentences above taken out.
+
+Part 2, first proofs. scheduler/whole4.lean expands the production
+enqueue at arrival, batched drain and finish. At each site,
+whole4_bound.lean proves at most 34 owner steps from the queue
+membership exchange through ticket release, both included. The
+reachable base is below NPRIO even across a context switch. During
+the poll, once the ticket is being served, noticing it takes at
+most six steps of that CPU. Both bounds allow other CPUs to run.
+whole4_sim.py runs the two listings side by side with lending off
+and reaches 34 at all three sites. Bounding a wait behind another
+ticket, the complete pass and its interrupt-masked chain is open.
+
+The lock code these models inline is concurrency/corelock.lean's.
+The default build (LOCKORDER_CHECK=1) links sched_enqueue_lent to
+__wrap_corelock_acquire and __wrap_corelock_release. After the
+real acquire the wrapper records the held lock; before the real
+release core_drop removes it. Both run during the holder's tenure.
+The existing interrupt-chain table charges LOCKORDER_MAX to a
+standalone mask. PASS_MAX adds only FPU_SYNC_MAX to SCHED_MAX.
+The owner selected the default checked build for Part 2. The new
+bound must include these wrappers inside an already masked pass
+and in the work of holders it awaits. The earlier estimate of
+7 400 omits this work.
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
 THE PIPE'S FREE UNDER ITS OWN LOCK (G8s, 2026-11-16, 21:20 UTC; a

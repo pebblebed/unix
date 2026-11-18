@@ -55,8 +55,9 @@ def parse_term(toks, i):
         return int(t), i + 1
     return (t,), i + 1
 
-def load_prog():
-    text = open(SRC).read()
+def load_prog(source=None):
+    with open(source or SRC) as listing:
+        text = listing.read()
     a = text.index('def progL : List Instr :=')
     b = text.index('theorem prog_eq')
     prog = []
@@ -453,6 +454,12 @@ def exec_generic(prog, s, k, v):
     if h == '.assign': l[ins[1]] = ev(c, ins[2])
     elif h == '.load': l[ins[1]] = gget(g, ref(c, ins[2]))
     elif h == '.store': g[ref(c, ins[1])] = ev(c, ins[2])
+    elif h in ('.fetchAdd', '.xchg'):
+        r = ref(c, ins[2])
+        old = gget(g, r)
+        value = ev(c, ins[3])
+        g[r] = old + value if h == '.fetchAdd' else value
+        l[ins[1]] = old
     elif h == '.cas':
         r = ref(c, ins[2]); old = gget(g, r)
         if old == ev(c, ins[3]): g[r] = ev(c, ins[4])
