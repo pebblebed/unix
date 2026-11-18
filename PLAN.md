@@ -36,8 +36,9 @@ IN FLIGHT, in order of how near each is.
 (1) G8p, part 2: port scheduler/whole3's family onto runqueue3's
 enqueue, so that the scheduler's liveness and INTR_OFF_MAX are
 theorems of the running text again. Whole4 now bounds the new
-enqueue section and the served poll. The earlier estimate of 7 400
-at four CPUs omits the default build's lock-order wrappers. Until
+enqueue section, the pick and the wait behind earlier queue tickets.
+The earlier estimate of 7 400 at four CPUs omits the default
+build's lock-order wrappers. Until
 the port is complete every document that states the bounds says
 they are of the enqueue before the flip.
 (2) THE LENDING SWITCH IS HELD (the coordinating session's hold,
@@ -18071,8 +18072,8 @@ reachable base is below NPRIO even across a context switch. During
 the poll, once the ticket is being served, noticing it takes at
 most six steps of that CPU. Both bounds allow other CPUs to run.
 whole4_sim.py runs the two listings side by side with lending off
-and reaches 34 at all three sites. Bounding a wait behind another
-ticket, the complete pass and its interrupt-masked chain is open.
+and reaches 34 at all three sites. The later ticket proof is below.
+The complete pass and its interrupt-masked chain are open.
 
 The lock code these models inline is concurrency/corelock.lean's.
 The default build (LOCKORDER_CHECK=1) links sched_enqueue_lent to
@@ -18106,6 +18107,21 @@ release take at most 40 owner steps together, even with arbitrary
 interleavings. whole4_sim.py attains 40 from init with four CPUs:
 the finish enqueue has a stale owner observation and a base of
 three. The 40 counts the loop model before charging the wrappers.
+
+Waiting behind tickets. whole4_tickets.lean proves that every queue
+ticket from owner up to next has a unique holder. On n CPUs there
+are at most n outstanding tickets, counting the caller's. In
+whole4_wait.lean, ticket_release_bounded counts at most 53 * n
+steps of the CPUs being served through the caller's release. This
+includes a pick already partway through its scan and an enqueue
+already partway through its own. whole4_sim.py reaches four tickets
+on queue zero from init: three remote picks take 32 steps each
+and a local enqueue takes 36. The model bound there is 212.
+For the default checker's successful core_drop paths, checked_ticket_work
+also bounds the private-array comparisons by 16 * n and entry moves
+by 15 * n, including a final partial drop. These count operations
+in the C loops. Fixed wrapper costs, admission before the ticket,
+the drain and switch, and the whole checked interrupt chain remain open.
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
 THE PIPE'S FREE UNDER ITS OWN LOCK (G8s, 2026-11-16, 21:20 UTC; a

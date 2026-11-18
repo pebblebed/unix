@@ -348,4 +348,176 @@ theorem served_enqueue_bounded (site : EnqueueSite) (k : Fin n) {s : Sys n}
         exact ⟨Nat.le_refl _, fun e => absurd e me⟩
   exact Nat.le_trans (ranked.bound hr ⟨served, rfl⟩ h) (enqueueRank_poll_le site _ poll)
 
+
+/-- The CPU holds this issued queue ticket, including while it polls. -/
+def HoldsTicket (c : Cpu) (q t : Nat) : Prop :=
+  Whole3.holding (view c) ∧ Whole3.lq (view c) = q ∧ Whole3.ltk (view c) = t
+
+private theorem phase_values (p : Nat) :
+    phase p = 0 ∨ phase p = 41 ∨ phase p = 42 ∨ phase p = 46 := by
+  unfold phase; repeat' (split <;> simp_all)
+  all_goals omega
+
+private theorem holds_iff {c : Cpu} {q t : Nat} :
+    HoldsTicket c q t ↔ phase c.pc ≠ 0 ∧ c.l (loc c.pc "eq" "q") = q ∧
+      c.l (loc c.pc "ek" "pk") = t := by
+  rcases phase_values c.pc with h | h | h | h <;>
+    simp [HoldsTicket, Whole3.holding, Whole3.lq, Whole3.ltk, view, h]
+
+private def takesOrReleases (p : Nat) : Bool :=
+  [41, 73, 101, 133, 154, 182, 238, 270].contains p
+
+/-- Between allocation and release the holder keeps its queue and ticket.
+Context switches may occur outside these intervals. -/
+private def keepsIssued (p : Nat) (i : Instr) : Bool :=
+  i.keepsW "lk_owner" && i.keepsW "lk_next" &&
+    (phase p == 0 || (i.plain &&
+      (i.succs p).all (fun p' => phase p' != 0 && pick p' == pick p) &&
+      i.def? != some (loc p "eq" "q") && i.def? != some (loc p "ek" "pk")))
+
+private theorem issued_table : allPcs prog 284 takesOrReleases keepsIssued = true := by
+  decide +kernel
+
+/-- Carry a particular outstanding ticket through one step. The sole
+exception is its release, when the owner word advances past that ticket. -/
+theorem keep_issued {s : Sys n} (j k : Fin n) (v q t : Nat)
+    (safe : TicketsSafe s) (held : HoldsTicket (s.cpu k) q t)
+    (unserved : (step prog s j v).g "lk_owner" q ≤ t) :
+    HoldsTicket ((step prog s j v).cpu k) q t := by
+  by_cases diff : k ≠ j
+  · rwa [step_cpu_other prog s j k v diff]
+  · have eq : k = j := Classical.byContradiction diff
+    subst j
+    by_cases small : (s.cpu k).pc < 284
+    · by_cases specialPC : takesOrReleases (s.cpu k).pc = true
+      · simp only [takesOrReleases, List.contains_iff_mem, List.mem_cons,
+          List.not_mem_nil, or_false] at specialPC
+        have inLock := holds_iff.mp held
+        have atOwner := (safe.2.1 k).2.2
+        change Whole3.inCrit (view (s.cpu k)) →
+          Whole3.ltk (view (s.cpu k)) = s.g "lk_owner" (Whole3.lq (view (s.cpu k))) at atOwner
+        rcases specialPC with hp | hp | hp | hp | hp | hp | hp | hp
+        all_goals
+          simp [hp, phase, loc, pick] at inLock
+        all_goals
+          obtain ⟨rfl, rfl⟩ := inLock
+          revert unserved
+          step_simp hp prog_eq with [progL]
+          simp [view, hp, phase, loc, pick, Whole3.inCrit, Whole3.ltk, Whole3.lq] at atOwner
+          simp [Store.set_def, atOwner] <;> omega
+      · obtain ⟨i, hi, checked⟩ := allPcs_get issued_table small (Bool.eq_false_iff.mpr specialPC)
+        obtain ⟨nonzero, hq, ht⟩ := holds_iff.mp held
+        simp only [keepsIssued, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq,
+          bne_iff_ne, List.all_eq_true] at checked
+        obtain ⟨⟨⟨pl, succ⟩, qkeep⟩, tkeep⟩ := checked.2.resolve_left nonzero
+        obtain ⟨nz, side⟩ := succ _ (step_pc_succs (v := v) hi pl)
+        apply holds_iff.mpr
+        refine ⟨nz, ?_, ?_⟩
+        all_goals
+          simp only [loc, side]
+          rw [step_cpu hi pl]
+          first | exact (Wait.exec_keeps _ _ _ qkeep).trans hq | exact (Wait.exec_keeps _ _ _ tkeep).trans ht
+    · have off : prog[(s.cpu k).pc]? = none := List.getElem?_eq_none (by rw [size_is]; omega)
+      rwa [step_none off]
+
+/-- Every outstanding ticket on every queue belongs to a CPU. -/
+def TicketsCovered (s : Sys n) : Prop :=
+  ∀ q t, s.g "lk_owner" q ≤ t → t < s.g "lk_next" q → ∃ k, HoldsTicket (s.cpu k) q t
+
+theorem ticket_words_step {s : Sys n} (k : Fin n) (v q : Nat) :
+    s.g "lk_owner" q ≤ (step prog s k v).g "lk_owner" q ∧
+      ((step prog s k v).g "lk_next" q = s.g "lk_next" q ∨
+       ((step prog s k v).g "lk_next" q = s.g "lk_next" q + 1 ∧
+        HoldsTicket ((step prog s k v).cpu k) q (s.g "lk_next" q))) := by
+  by_cases small : (s.cpu k).pc < 284
+  · by_cases specialPC : takesOrReleases (s.cpu k).pc = true
+    · simp only [takesOrReleases, List.contains_iff_mem, List.mem_cons, List.not_mem_nil, or_false] at specialPC
+      rcases specialPC with hp | hp | hp | hp | hp | hp | hp | hp
+      all_goals
+        step_simp hp prog_eq with [progL]
+        simp [Store.set_def, holds_iff, phase, pick, loc, upd_apply]
+        split <;> simp_all
+    · obtain ⟨i, hi, checked⟩ := allPcs_get issued_table small (Bool.eq_false_iff.mpr specialPC)
+      simp only [keepsIssued, Bool.and_eq_true] at checked
+      have keep (w : String) (hw : i.keepsW w = true) : (step prog s k v).g w q = s.g w q :=
+        step_keepsW (fun i' hi' => by cases hi.symm.trans hi'; exact hw) q
+      exact ⟨Nat.le_of_eq (keep _ checked.1.1).symm, Or.inl (keep _ checked.1.2)⟩
+  · have off : prog[(s.cpu k).pc]? = none := List.getElem?_eq_none (by rw [size_is]; omega)
+    rw [step_none off]; exact ⟨Nat.le_refl _, Or.inl rfl⟩
+
+theorem tickets_covered {s : Sys n} (hr : Reach prog (init n) s) : TicketsCovered s := by
+  induction hr with
+  | refl => intro q t _ before; exact False.elim (Nat.not_lt_zero t before)
+  | @next s j v hr ih =>
+    intro q t unserved before
+    obtain ⟨mono, next⟩ := ticket_words_step j v q
+    by_cases old : t < s.g "lk_next" q
+    · obtain ⟨k, held⟩ := ih q t (Nat.le_trans mono unserved) old
+      exact ⟨k, keep_issued j k v q t (tickets_safe hr) held unserved⟩
+    · rcases next with same | ⟨incr, fresh⟩
+      · omega
+      · have eq : t = s.g "lk_next" q := by omega
+        exact ⟨j, eq ▸ fresh⟩
+
+
+/-- The four ticket-holding intervals and the actual operands at each. -/
+theorem ticket_site {c : Cpu} {q t : Nat} (held : HoldsTicket c q t) :
+    (∃ site, enqueueTenure site c ∧ c.l "eq" = q ∧ c.l "ek" = t) ∨
+      (155 ≤ c.pc ∧ c.pc ≤ 182 ∧ c.l "q" = q ∧ c.l "pk" = t) := by
+  obtain ⟨ph, hq, ht⟩ := holds_iff.mp held
+  have inside : (42 ≤ c.pc ∧ c.pc ≤ 73) ∨ (102 ≤ c.pc ∧ c.pc ≤ 133) ∨
+      (155 ≤ c.pc ∧ c.pc ≤ 182) ∨ (239 ≤ c.pc ∧ c.pc ≤ 270) := by
+    unfold phase at ph
+    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+      List.contains_iff_mem, List.mem_cons, List.not_mem_nil, or_false] at ph
+    (repeat' split at ph) <;> omega
+  rcases inside with a | d | p | f
+  · have side : pick c.pc = false := by simp [pick]; omega
+    exact Or.inl ⟨.arrival, by simp [enqueueTenure, EnqueueSite.poll]; omega,
+      by simpa [loc, side] using hq, by simpa [loc, side] using ht⟩
+  · have side : pick c.pc = false := by simp [pick]; omega
+    exact Or.inl ⟨.drain, by simp [enqueueTenure, EnqueueSite.poll]; omega,
+      by simpa [loc, side] using hq, by simpa [loc, side] using ht⟩
+  · have side : pick c.pc = true := by simp [pick]; omega
+    exact Or.inr ⟨p.1, p.2, by simpa [loc, side] using hq, by simpa [loc, side] using ht⟩
+  · have side : pick c.pc = false := by simp [pick]; omega
+    exact Or.inl ⟨.finish, by simp [enqueueTenure, EnqueueSite.poll]; omega,
+      by simpa [loc, side] using hq, by simpa [loc, side] using ht⟩
+
+/-- The ticket numbers in the outstanding interval are distinct,
+and each occurs among the n CPUs' ticket locals. -/
+theorem outstanding_le_cpus {s : Sys n} (hr : Reach prog (init n) s) (q : Nat) :
+    s.g "lk_next" q - s.g "lk_owner" q ≤ n := by
+  let pending := List.range' (s.g "lk_owner" q) (s.g "lk_next" q - s.g "lk_owner" q)
+  let tickets := (List.finRange n).map (fun k => Whole3.ltk (view (s.cpu k)))
+  have subset : pending ⊆ tickets := by
+    intro t member
+    obtain ⟨i, lt, eq⟩ := List.mem_range'.1 member
+    simp only [Nat.one_mul] at eq
+    obtain ⟨k, _, _, ht⟩ := tickets_covered hr q t (by omega) (by omega)
+    exact List.mem_map.mpr ⟨k, List.mem_finRange k, ht⟩
+  have nd : pending.Nodup := List.nodup_range' 1
+  simpa [pending, tickets] using nd.length_le_of_subset subset
+
+/-- Once a CPU has fetched its ticket, fewer than n earlier tickets
+remain. If it is waiting, exactly one CPU holds the ticket it awaits. -/
+theorem ticket_ahead {s : Sys n} (hr : Reach prog (init n) s) {q t : Nat} {k : Fin n}
+    (held : HoldsTicket (s.cpu k) q t) :
+    t - s.g "lk_owner" q < n ∧ ∃ h, HoldsTicket (s.cpu h) q (s.g "lk_owner" q) ∧
+      ∀ j, HoldsTicket (s.cpu j) q (s.g "lk_owner" q) → j = h := by
+  obtain ⟨hh, hq, ht⟩ := held
+  have safe := tickets_safe hr
+  have bounds := (safe.2.1 k).1 hh
+  change s.g "lk_owner" (Whole3.lq (view (s.cpu k))) ≤ Whole3.ltk (view (s.cpu k)) ∧
+    Whole3.ltk (view (s.cpu k)) < s.g "lk_next" (Whole3.lq (view (s.cpu k))) at bounds
+  rw [hq, ht] at bounds
+  have cap := outstanding_le_cpus hr q
+  obtain ⟨h, serves⟩ := tickets_covered hr q _ (Nat.le_refl _) (by omega)
+  refine ⟨by omega, h, serves, ?_⟩
+  intro j other
+  apply Classical.byContradiction
+  intro diff
+  exact safe.2.2 j h diff other.1 serves.1 (other.2.1.trans serves.2.1.symm)
+    (other.2.2.trans serves.2.2.symm)
+
 end Scheduler.Whole4

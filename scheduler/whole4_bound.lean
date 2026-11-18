@@ -20,15 +20,19 @@ variable {n : Nat}
 
 /-- Thread creation supplies a valid base. A context switch saves and
 restores the creator's choice along with its other locals. -/
+private def ValidPriorities (l : String → Nat) : Prop :=
+  l "bp" < RunQueue3.NPRIO ∧ l "ebs" < RunQueue3.NPRIO
+
 structure PriorityInv (s : Sys n) : Prop where
   bases : ∀ t, s.g "prio" t < RunQueue3.NPRIO
-  cpus : ∀ k, (s.cpu k).l "bp" < RunQueue3.NPRIO
-  saved : ∀ t, (s.ctx t).l "bp" < RunQueue3.NPRIO
+  cpus : ∀ k, ValidPriorities (s.cpu k).l
+  saved : ∀ t, ValidPriorities (s.ctx t).l
 
 private def priorityOK (i : Instr) : Bool :=
   i == .choose "bp" (.lit RunQueue3.NPRIO) ||
   i == .store (Ref.at "prio" (.var "t")) (.var "bp") ||
-  (i.keepsW "prio" && i.def? != some "bp")
+  i == .load "ebs" (Ref.at "prio" (.var "et")) ||
+  (i.keepsW "prio" && i.def? != some "bp" && i.def? != some "ebs")
 
 private theorem priorities_checked : prog.all priorityOK = true := by decide
 
@@ -44,21 +48,25 @@ private theorem priority_step (s : Sys n) (k : Fin n) (v : Nat) (h : PriorityInv
       refine ⟨?_, ?_, h.saved⟩
       · intro t
         change (execInstr s.g (s.cpu k) v i).1 "prio" t < _
-        rcases ok with ((rfl | rfl) | ⟨hw, _⟩)
+        rcases ok with (((rfl | rfl) | rfl) | ⟨⟨hw, _⟩, _⟩)
         · exact h.bases t
         · simp [execInstr, Store.set, Ref.at, Ref.eval, Expr.eval]
-          split <;> first | exact h.cpus k | exact h.bases t
+          split <;> first | exact (h.cpus k).1 | exact h.bases t
+        · exact h.bases t
         · rw [exec_keepsW hw]; exact h.bases t
       · intro j
-        change (upd s.cpu k (execInstr s.g (s.cpu k) v i).2 j).l "bp" < _
+        change ValidPriorities (upd s.cpu k (execInstr s.g (s.cpu k) v i).2 j).l
         by_cases hj : j = k
         · subst j; rw [upd_same]
-          rcases ok with ((rfl | rfl) | ⟨_, hl⟩)
-          · simp only [execInstr, Expr.eval, upd_same]
+          rcases ok with (((rfl | rfl) | rfl) | ⟨⟨_, bp⟩, bs⟩)
+          · refine ⟨?_, (h.cpus k).2⟩
+            simp only [execInstr, Expr.eval, upd_same]
             change (if v < RunQueue3.NPRIO then v else 0) < RunQueue3.NPRIO
             split <;> first | assumption | decide
           · exact h.cpus k
-          · rw [Wait.exec_keeps _ _ _ hl]; exact h.cpus k
+          · exact ⟨(h.cpus k).1, by simpa [execInstr, Ref.at, Ref.eval, Expr.eval] using h.bases ((s.cpu k).l "et")⟩
+          · unfold ValidPriorities
+            rw [Wait.exec_keeps _ _ _ bp, Wait.exec_keeps _ _ _ bs]; exact h.cpus k
         · rw [upd_ne _ _ _ _ hj]; exact h.cpus j
     · cases i with
       | switch a b =>
@@ -81,11 +89,12 @@ private theorem priority_step (s : Sys n) (k : Fin n) (v : Nat) (h : PriorityInv
 
 theorem priority_reach {s : Sys n} (hr : Reach prog (init n) s) : PriorityInv s := by
   have base : 0 < RunQueue3.NPRIO := by decide
-  exact Reach.inv (P := PriorityInv) ⟨fun _ => base, fun _ => base, fun _ => base⟩
+  exact Reach.inv (P := PriorityInv) ⟨fun _ => base, fun _ => ⟨base, base⟩, fun _ => ⟨base, base⟩⟩
     priority_step hr
 
 inductive EnqueueSite where
   | arrival | drain | finish
+  deriving DecidableEq
 
 def EnqueueSite.first : EnqueueSite → Nat
   | .arrival => 47 | .drain => 107 | .finish => 244
@@ -328,6 +337,17 @@ theorem enqueueRank_poll_le (site : EnqueueSite) (c : Cpu) (poll : c.pc < site.f
     enqueueRank site c ≤ ENQUEUE_MAX + 6 := by
   simp only [enqueueRank, poll, ite_true, Nat.add_le_add_iff_left]
   unfold pollRank; split <;> (repeat' split) <;> decide
+
+/-- A contender can start waiting partway through the holder's scan.
+The earlier load left a valid base in its private local. -/
+theorem enqueueRank_le {s : Sys n} (hr : Reach prog (init n) s) (site : EnqueueSite) (k : Fin n) :
+    enqueueRank site (s.cpu k) ≤ ENQUEUE_MAX + 6 := by
+  by_cases pol : (s.cpu k).pc < site.first
+  · exact enqueueRank_poll_le site _ pol
+  · have base := ((priority_reach hr).cpus k).2
+    simp only [RunQueue3.NPRIO] at base
+    simp only [enqueueRank, pol, ite_false, sectionRank, sectionRest, ENQUEUE_MAX, RunQueue3.NPRIO]
+    split <;> (repeat' split) <;> omega
 
 theorem enqueueRank_own {s : Sys n} (site : EnqueueSite) (k : Fin n) (v : Nat)
     (win : enqueueTenure site (s.cpu k)) (served : (s.cpu k).l "ek" = s.g "lk_owner" ((s.cpu k).l "eq"))

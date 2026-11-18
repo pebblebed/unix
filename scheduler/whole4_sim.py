@@ -130,7 +130,39 @@ def stale_ticket():
     raise AssertionError("no stale observation at a served ticket")
 
 
+def all_tickets():
+    """Three remote pickers draw queue zero's tickets before its local enqueue."""
+    state = initial(4)
+
+    def until(cpu, pc, queue_local):
+        c = state["cpu"][cpu]
+        choices = {21: int(cpu == 0), 30: 3, 142: 4}
+        for steps in range(1, 1025):
+            sim.exec_generic(PROG, state, cpu, choices.get(c["pc"], 0))
+            if c["pc"] == pc and c["l"][queue_local] == 0:
+                return steps
+        raise AssertionError((cpu, pc, c))
+
+    for cpu in (1, 2, 3):
+        until(cpu, 155, "q")
+        assert state["cpu"][cpu]["l"]["pk"] == cpu - 1
+    until(0, 42, "eq")
+    assert state["cpu"][0]["l"]["ek"] == 3
+    assert sim.gget(state["g"], ("lk_owner", 0)) == 0
+    assert sim.gget(state["g"], ("lk_next", 0)) == 4
+
+    work = []
+    for ticket, cpu in enumerate((1, 2, 3, 0)):
+        assert sim.gget(state["g"], ("lk_owner", 0)) == ticket
+        work.append(until(cpu, 183 if cpu else 74, "q" if cpu else "eq"))
+        assert sim.gget(state["g"], ("lk_owner", 0)) == ticket + 1
+    assert all(steps <= 53 for steps in work) and work[-1] <= 40
+    return work
+
+
 if __name__ == "__main__":
+    work = all_tickets()
+    print(f"queue 0: three remote picks and local enqueue, {work} owner steps")
     counts = Counter()
     for n in range(1, 5):
         compare(n, 200000, counts)
