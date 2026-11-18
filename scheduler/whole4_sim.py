@@ -93,6 +93,43 @@ def compare(n, steps, counts):
                     assert s["g"]["qof", t] == a["g"]["qof", t] == c["l"]["eq"] + 1
 
 
+def step_cpu(s, k, rng):
+    c = s["cpu"][k]
+    ins = PROG[c["pc"]]
+    v = rng.randrange(sim.ev(c, ins[2])) if ins[0] == ".choose" else 0
+    sim.exec_generic(PROG, s, k, v)
+
+
+def stale_ticket():
+    """Serve a queued ticket just after its CPU loaded an earlier owner."""
+    rng = random.Random(4801)
+    s = initial(4)
+    for _ in range(100000):
+        k = rng.randrange(4)
+        c = s["cpu"][k]
+        for first in SECTIONS:
+            if c["pc"] != first - 1:
+                continue
+            local = c["l"]
+            if local["es"] == local["ek"] or sim.gget(s["g"], ("prio", local["et"])) != 3:
+                continue
+            # Leave the waiter at its backwards jump. Its full base
+            # scan and a stale poll can occur in the very same enqueue.
+            for _ in range(1024):
+                if sim.gget(s["g"], ("lk_owner", local["eq"])) == local["ek"]:
+                    for count in range(1, 41):
+                        releasing = c["pc"] == first + 26
+                        step_cpu(s, k, rng)
+                        if releasing:
+                            assert count == 40
+                            return first, count
+                    raise AssertionError("served enqueue exceeded 40 steps")
+                other = rng.randrange(3)
+                step_cpu(s, other + (other >= k), rng)
+        step_cpu(s, k, rng)
+    raise AssertionError("no stale observation at a served ticket")
+
+
 if __name__ == "__main__":
     counts = Counter()
     for n in range(1, 5):
@@ -101,3 +138,5 @@ if __name__ == "__main__":
         trips = sum(count for (p, _), count in counts.items() if p == first)
         assert counts[first, 34] > 0
         print(f"pc {first}: {trips} enqueues, maximum 34 owner steps")
+    first, count = stale_ticket()
+    print(f"pc {first}: stale poll through release, {count} owner steps")

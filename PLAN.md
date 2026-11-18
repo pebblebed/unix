@@ -18097,6 +18097,15 @@ body at all 136 depth/slot combinations with interrupts initially
 enabled and disabled, checking the counts, the remaining locks and
 classes, and the restored interrupt state. The ticket remains held
 through both loops. The whole checked pass bound is open.
+
+Served ticket. whole4_tickets.lean projects the four queue-lock sites
+onto Whole3's ticket invariant. A competing CPU can never advance
+the owner of this queue while this ticket is served. From any
+polling instruction once served, the poll and enqueue through
+release take at most 40 owner steps together, even with arbitrary
+interleavings. whole4_sim.py attains 40 from init with four CPUs:
+the finish enqueue has a stale owner observation and a base of
+three. The 40 counts the loop model before charging the wrappers.
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
 THE PIPE'S FREE UNDER ITS OWN LOCK (G8s, 2026-11-16, 21:20 UTC; a

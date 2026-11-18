@@ -295,4 +295,65 @@ theorem served_poll_bounded (site : EnqueueSite) (k : Fin n) {s : Sys n}
 /-- The sum of the served poll and enqueue section fits the old core bound. -/
 theorem enqueue_tenure_le_core : 6 + ENQUEUE_MAX ≤ Scheduler.Whole3.CORE := by decide
 
+
+/-- From the first owner load after taking a ticket, up to and
+including its release. -/
+def enqueueTenure (site : EnqueueSite) (c : Cpu) : Prop :=
+  site.poll ≤ c.pc ∧ c.pc < site.poll + 32
+
+theorem first_after_poll (site : EnqueueSite) : site.first = site.poll + 5 := by
+  cases site <;> rfl
+
+/-- The control flow crosses from polling into the section at its
+first instruction. A step in the section never goes back to the poll. -/
+private theorem phase_edges (site : EnqueueSite) : ∀ d : Fin 32,
+    let p := site.poll + d.val
+    (prog[p]?).any (fun i => i.plain && (i.succs p).all (fun q =>
+      if p < site.first then decide (q ≤ site.first) else decide (site.first ≤ q))) = true := by
+  cases site <;> decide +kernel
+
+def enqueueRank (site : EnqueueSite) (c : Cpu) : Nat :=
+  if c.pc < site.first then ENQUEUE_MAX + pollRank site c else sectionRank site c
+
+theorem enqueueRank_pos (site : EnqueueSite) (k : Fin n) {s : Sys n}
+    (hr : Reach prog (init n) s) (win : enqueueTenure site (s.cpu k)) :
+    0 < enqueueRank site (s.cpu k) := by
+  unfold enqueueRank; split
+  · simp [ENQUEUE_MAX, RunQueue3.NPRIO]; omega
+  · apply (section_ranked site k).pos hr _ rfl
+    obtain ⟨lo, hi⟩ := win
+    unfold inSection; have := first_after_poll site; omega
+
+theorem enqueueRank_poll_le (site : EnqueueSite) (c : Cpu) (poll : c.pc < site.first) :
+    enqueueRank site c ≤ ENQUEUE_MAX + 6 := by
+  simp only [enqueueRank, poll, ite_true, Nat.add_le_add_iff_left]
+  unfold pollRank; split <;> (repeat' split) <;> decide
+
+theorem enqueueRank_own {s : Sys n} (site : EnqueueSite) (k : Fin n) (v : Nat)
+    (win : enqueueTenure site (s.cpu k)) (served : (s.cpu k).l "ek" = s.g "lk_owner" ((s.cpu k).l "eq"))
+    (hb : ∀ t, s.g "prio" t < RunQueue3.NPRIO) :
+    enqueueRank site ((step prog s k v).cpu k) < enqueueRank site (s.cpu k) := by
+  obtain ⟨lo, hi⟩ := win
+  have d : (s.cpu k).pc - site.poll < 32 := by omega
+  have check := phase_edges site ⟨_, d⟩
+  simp only [Nat.add_sub_of_le lo] at check
+  cases ins : prog[(s.cpu k).pc]? with
+  | none => simp [ins] at check
+  | some i =>
+    simp only [ins, Option.any_some, Bool.and_eq_true, List.all_eq_true] at check
+    have edge := check.2 _ (step_pc_succs (v := v) ins check.1)
+    have offset := first_after_poll site
+    by_cases pol : (s.cpu k).pc < site.first
+    · have pending : pollingServed site k s := ⟨lo, by omega, served⟩
+      have dec := poll_own site k v pending
+      simp only [pol, ite_true, decide_eq_true_eq] at edge
+      by_cases more : ((step prog s k v).cpu k).pc < site.first
+      · simpa [enqueueRank, pol, more] using dec
+      · have entry : ((step prog s k v).cpu k).pc = site.first := by omega
+        have pos : 0 < pollRank site (s.cpu k) := by omega
+        simpa [enqueueRank, pol, more, sectionRank, entry, sectionRest] using pos
+    · simp only [pol, ite_false, decide_eq_true_eq] at edge
+      have crit : inSection site (s.cpu k) := ⟨by omega, by omega⟩
+      simpa only [enqueueRank, pol, ite_false, Nat.not_lt.mpr edge] using section_own site k v crit hb
+
 end Scheduler.Whole4

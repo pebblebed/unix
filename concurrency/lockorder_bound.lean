@@ -143,6 +143,12 @@ theorem reachable_drop_bounded {held lock n r moves} (depth : DepthReach n)
     r.probes ≤ CORE_DEPTH ∧ moves < CORE_DEPTH :=
   (drop_bounded (depth_bounded depth) found copy).2
 
+/-- The checked acquire appended this lock, and no younger entry is
+present when core_drop runs. The search succeeds at once. -/
+theorem drop_newest (held : Nat → Nat) (n : Nat) :
+    findHeld held (held n) (n + 1) = some ⟨n + 1, 1⟩ ∧ Forward (n + 1) (n + 1) 0 :=
+  ⟨by simp [findHeld], .done (Nat.le_refl _)⟩
+
 private theorem forward_exists (n i : Nat) : Forward n i (n - i) := by
   if h : i < n then
     have tail := forward_exists n (i + 1)

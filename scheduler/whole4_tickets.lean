@@ -1,0 +1,351 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
+import scheduler.whole4_bound
+
+/-! # Ticket ownership with the under-lock enqueue
+
+Project the lock words and each CPU's queue, ticket and owner observation
+onto Whole3's lock invariant. Its three arrival phases represent a ticket
+held, an observed owner, and a critical section. No queue links or program
+counters outside the lock protocol need to agree between the two loops.
+
+A CPU whose ticket is already served can count the poll and enqueue as
+one continuous tenure. A competitor can release other queues while this
+CPU is paused.
+-/
+set_option warningAsError true
+set_option linter.unusedSimpArgs false
+set_option maxRecDepth 16000
+namespace Scheduler.Whole4
+open Model
+variable {n : Nat}
+private def phase (p : Nat) : Nat :=
+  if (47 ≤ p && p ≤ 73) || (107 ≤ p && p ≤ 133) ||
+      (160 ≤ p && p ≤ 182) || (244 ≤ p && p ≤ 270) then 46
+  else if [43, 46, 103, 106, 156, 159, 240, 243].contains p then 42
+  else if (42 ≤ p && p ≤ 46) || (102 ≤ p && p ≤ 106) ||
+      (155 ≤ p && p ≤ 159) || (239 ≤ p && p ≤ 243) then 41
+  else 0
+
+private def pick (p : Nat) : Bool := 154 ≤ p && p ≤ 182
+private def loc (p : Nat) (eq pk : String) := if pick p then pk else eq
+private def view (c : Cpu) : Cpu :=
+  { pc := phase c.pc, id := 0, l := fun x =>
+      if x = "eq" then c.l (loc c.pc "eq" "q")
+      else if x = "ek" then c.l (loc c.pc "ek" "pk")
+      else c.l (loc c.pc "es" "ps") }
+abbrev TicketsSafe (s : Sys n) : Prop := Whole3.LockInv (mapCpu view s)
+private def savedOutside (s : Sys n) : Prop := ∀ t, phase (s.ctx t).pc = 0
+
+private def frame (p : Nat) (i : Instr) : Bool :=
+  i.plain && i.keepsW "lk_owner" && i.keepsW "lk_next" &&
+    ((i.succs p).all (fun p' => phase p' == 0) ||
+     ((i.succs p).all (fun p' => phase p' == phase p && pick p' == pick p) &&
+      i.def? != some (loc p "eq" "q") && i.def? != some (loc p "ek" "pk") &&
+      i.def? != some (loc p "es" "ps")))
+
+private def special : List Nat :=
+  [28, 216, 41, 42, 43, 45, 46, 73, 101, 102, 103, 105, 106, 133,
+   154, 155, 156, 158, 159, 182, 238, 239, 240, 242, 243, 270]
+
+private theorem frameChecked : allPcs prog 284 special.contains frame = true := by decide +kernel
+
+private theorem viewStep (s : Sys n) (k : Fin n) (v : Nat) :
+    mapCpu view (step prog s k v) =
+    { g := (step prog s k v).g, ctx := (step prog s k v).ctx,
+      cpu := upd (mapCpu view s).cpu k (view ((step prog s k v).cpu k)) } := by
+  refine Sys.ext' rfl ?_ rfl
+  funext j
+  by_cases h : j = k
+  · subst j; simp [mapCpu]
+  · simp [mapCpu, upd_ne _ _ _ _ h, step_cpu_other prog s k j v h]
+
+private theorem localInv {s : Sys n} (k : Fin n) (v : Nat) (safe : TicketsSafe s)
+    (own : ∀ q, (step prog s k v).g "lk_owner" q = s.g "lk_owner" q)
+    (nxt : ∀ q, (step prog s k v).g "lk_next" q = s.g "lk_next" q)
+    (hl : let c := view ((step prog s k v).cpu k)
+          Whole3.LockCpu (s.g "lk_owner" (Whole3.lq c)) (s.g "lk_next" (Whole3.lq c)) c)
+    (keep : let c := view ((step prog s k v).cpu k)
+            let b := view (s.cpu k)
+            Whole3.holding c → Whole3.holding b ∧ Whole3.ltk c = Whole3.ltk b ∧ Whole3.lq c = Whole3.lq b) :
+    TicketsSafe (step prog s k v) := by
+  unfold TicketsSafe
+  rw [viewStep]
+  exact safe.local k _ _ _ own nxt hl keep
+
+private theorem frameStep {s : Sys n} (k : Fin n) (v : Nat) (safe : TicketsSafe s) {i : Instr}
+    (hi : prog[(s.cpu k).pc]? = some i) (hf : frame (s.cpu k).pc i = true) :
+    TicketsSafe (step prog s k v) := by
+  simp only [frame, Bool.and_eq_true, Bool.or_eq_true, List.all_eq_true, beq_iff_eq, bne_iff_ne] at hf
+  obtain ⟨⟨⟨pl, ho⟩, hn⟩, splitPC⟩ := hf
+  have hw (name : String) (h : i.keepsW name = true) : ∀ q, (step prog s k v).g name q = s.g name q :=
+    fun q => step_keepsW (fun j hj => by have same := hi.symm.trans hj; cases same; exact h) q
+  apply localInv k v safe (hw _ ho) (hw _ hn)
+  all_goals
+    have pc := step_pc_succs (v := v) hi pl
+    rcases splitPC with outside | ⟨⟨⟨same, hq⟩, ht⟩, hs⟩
+    · have out := outside _ pc
+      simp [view, out, Whole3.LockCpu, Whole3.holding, Whole3.freshSv, Whole3.inCrit]
+    · obtain ⟨ph, side⟩ := same _ pc
+      have keepLocal (x : String) (h : i.def? ≠ some x) :
+          ((step prog s k v).cpu k).l x = (s.cpu k).l x := by
+        rw [step_cpu hi pl]; exact Wait.exec_keeps _ _ _ h
+      have eqv : view ((step prog s k v).cpu k) = view (s.cpu k) := by
+        unfold view; congr 1
+        funext x
+        simp only [loc, side]
+        simp only [loc] at hq ht hs
+        split <;> first | exact keepLocal _ hq | (split <;> first | exact keepLocal _ ht | exact keepLocal _ hs)
+      rw [eqv]
+      first | exact safe.2.1 k | exact fun hh => ⟨hh, rfl, rfl⟩
+
+
+private def saves (p : Nat) : Instr → Bool
+  | .switch _ _ => phase (p + 1) == 0
+  | .ctxinit _ pc => phase pc == 0
+  | _ => true
+
+private theorem savesChecked : allPcs prog 284 (fun _ => false) saves = true := by decide +kernel
+private theorem size_is : prog.length = 284 := by decide
+
+private theorem saved_step {s : Sys n} (h : savedOutside s) (k : Fin n) (v : Nat) :
+    savedOutside (step prog s k v) := by
+  by_cases bound : (s.cpu k).pc < 284
+  · obtain ⟨i, hi, check⟩ := allPcs_get savesChecked bound rfl
+    by_cases pl : i.plain = true
+    · intro t; rw [step_ctx_plain hi pl]; exact h t
+    · cases i with
+      | switch a b =>
+        simp only [saves, beq_iff_eq] at check
+        intro t; simp only [step, hi, upd_apply]
+        split <;> first | exact check | exact h t
+      | ctxinit a pc =>
+        simp only [saves, beq_iff_eq] at check
+        intro t; simp only [step, hi, upd_apply]
+        split <;> first | exact check | exact h t
+      | _ => exact absurd rfl pl
+  · have endPC : prog[(s.cpu k).pc]? = none := List.getElem?_eq_none (by rw [size_is]; omega)
+    rwa [step_none endPC]
+
+private theorem saved_reach {s : Sys n} (hr : Reach prog (init n) s) : savedOutside s :=
+  Reach.inv (P := savedOutside) (fun _ => rfl) (fun _ k v h => saved_step h k v) hr
+
+
+private theorem take_step {s : Sys n} (k : Fin n) (v : Nat) (safe : TicketsSafe s)
+    (takes : (s.cpu k).pc = 41 ∨ (s.cpu k).pc = 101 ∨
+      (s.cpu k).pc = 154 ∨ (s.cpu k).pc = 238) : TicketsSafe (step prog s k v) := by
+  unfold TicketsSafe; rw [viewStep]
+  rcases takes with hp | hp | hp | hp
+  all_goals
+    step_simp hp prog_eq with [progL]
+    apply safe.take
+    all_goals simp [mapCpu, view, Whole3.lq, Whole3.ltk, Whole3.freshSv, Whole3.inCrit,
+      loc, phase, pick, hp, upd_apply]
+
+private theorem release_step {s : Sys n} (k : Fin n) (v : Nat) (safe : TicketsSafe s)
+    (serves : (s.cpu k).pc = 73 ∨ (s.cpu k).pc = 133 ∨
+      (s.cpu k).pc = 182 ∨ (s.cpu k).pc = 270) : TicketsSafe (step prog s k v) := by
+  unfold TicketsSafe; rw [viewStep]
+  rcases serves with hp | hp | hp | hp
+  all_goals
+    step_simp hp prog_eq with [progL]
+    apply safe.serve
+    all_goals simp [mapCpu, view, Whole3.lq, Whole3.inCrit, Whole3.holding,
+      loc, phase, pick, hp, upd_apply]
+
+
+private theorem polling_step {s : Sys n} (k : Fin n) (v : Nat) (safe : TicketsSafe s)
+    (polls : (s.cpu k).pc ∈ [42,43,45,46,102,103,105,106,155,156,158,159,239,240,242,243]) :
+    TicketsSafe (step prog s k v) := by
+  have prev := safe.2.1 k
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at polls
+  rcases polls with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
+  all_goals
+    apply localInv k v safe
+    · intro q; step_simp hp prog_eq with [progL]
+    · intro q; step_simp hp prog_eq with [progL]
+    all_goals
+      step_simp hp prog_eq with [progL]
+      first
+      | (guard_hyp hp : (s.cpu k).pc = 156; by_cases hit : (s.cpu k).l "ps" = (s.cpu k).l "pk")
+      | (first | guard_hyp hp : (s.cpu k).pc = 43 | guard_hyp hp : (s.cpu k).pc = 103 |
+           guard_hyp hp : (s.cpu k).pc = 240
+         by_cases hit : (s.cpu k).l "es" = (s.cpu k).l "ek")
+      | skip
+      all_goals
+        simp [mapCpu, view, Whole3.LockCpu, Whole3.holding, Whole3.freshSv, Whole3.inCrit,
+          Whole3.lq, Whole3.ltk, Whole3.lsv, loc, phase, pick, hp, upd_apply, *] at prev ⊢
+        all_goals omega
+
+private theorem context_step {s : Sys n} (k : Fin n) (v : Nat) (safe : TicketsSafe s)
+    (saved : savedOutside s) (pc : (s.cpu k).pc = 28 ∨ (s.cpu k).pc = 216) :
+    TicketsSafe (step prog s k v) := by
+  have outside : phase ((step prog s k v).cpu k).pc = 0 := by
+    rcases pc with hp | hp
+    · step_simp hp prog_eq with [progL]
+      simp [phase, upd_same]
+    · step_simp hp prog_eq with [progL]
+      simp only [upd_same, upd_apply]
+      split <;> first | rfl | exact saved _
+  apply localInv k v safe
+  · rcases pc with hp | hp <;> intro q <;> step_simp hp prog_eq with [progL]
+  · rcases pc with hp | hp <;> intro q <;> step_simp hp prog_eq with [progL]
+  all_goals simp [view, outside, Whole3.LockCpu, Whole3.holding, Whole3.freshSv, Whole3.inCrit]
+
+
+private theorem special_cases : ∀ p ∈ special,
+    (p = 28 ∨ p = 216) ∨ (p = 41 ∨ p = 101 ∨ p = 154 ∨ p = 238) ∨
+    (p = 73 ∨ p = 133 ∨ p = 182 ∨ p = 270) ∨
+    p ∈ [42,43,45,46,102,103,105,106,155,156,158,159,239,240,242,243] := by decide
+
+theorem tickets_safe {s : Sys n} (hr : Reach prog (init n) s) : TicketsSafe s := by
+  induction hr with
+  | refl =>
+    refine ⟨fun _ => Nat.le_refl _, fun _ => ?_, fun _ _ _ hh => ?_⟩
+    · simp [mapCpu, view, init, phase, Whole3.LockCpu, Whole3.holding, Whole3.inCrit, Whole3.freshSv]
+    · simp [mapCpu, view, init, phase, Whole3.holding] at hh
+  | @next s k v hr ih =>
+    by_cases hb : (s.cpu k).pc < 284
+    · by_cases hs : (s.cpu k).pc ∈ special
+      · rcases special_cases _ hs with c | t | r | p
+        · exact context_step k v ih (saved_reach hr) c
+        · exact take_step k v ih t
+        · exact release_step k v ih r
+        · exact polling_step k v ih p
+      · obtain ⟨ins, hi, hf⟩ := allPcs_get frameChecked hb (by simpa using hs)
+        exact frameStep k v ih hi hf
+    · have endPC : prog[(s.cpu k).pc]? = none := List.getElem?_eq_none (by rw [size_is]; omega)
+      rwa [step_none endPC]
+
+private def releases (p : Nat) := [73, 133, 182, 270].contains p
+
+private theorem no_release_checked :
+    allPcs prog 284 releases (fun _ i => i.keepsW "lk_owner") = true := by decide +kernel
+
+private theorem peer_release {s : Sys n} {k j : Fin n} (v : Nat) (hj : j ≠ k)
+    (safe : TicketsSafe s) (held : Whole3.holding (view (s.cpu k)))
+    (served : Whole3.ltk (view (s.cpu k)) = s.g "lk_owner" (Whole3.lq (view (s.cpu k)))) :
+    (step prog s j v).g "lk_owner" (Whole3.lq (view (s.cpu k))) =
+      s.g "lk_owner" (Whole3.lq (view (s.cpu k))) := by
+  by_cases rel : releases (s.cpu j).pc = true
+  · have hp : (s.cpu j).pc = 73 ∨ (s.cpu j).pc = 133 ∨ (s.cpu j).pc = 182 ∨ (s.cpu j).pc = 270 := by
+      simpa [releases] using rel
+    have crit : Whole3.inCrit (view (s.cpu j)) := by
+      rcases hp with hp | hp | hp | hp <;> simp [Whole3.inCrit, view, phase, hp]
+    have ht := (safe.2.1 j).2.2 crit
+    change Whole3.ltk (view (s.cpu j)) = s.g "lk_owner" (Whole3.lq (view (s.cpu j))) at ht
+    have diff : Whole3.lq (view (s.cpu k)) ≠ Whole3.lq (view (s.cpu j)) := by
+      intro eq
+      exact safe.2.2 k j hj.symm held (Whole3.holding_of_inCrit crit) eq
+        (served.trans ((congrArg (s.g "lk_owner") eq).trans ht.symm))
+    rcases hp with hp | hp | hp | hp
+    all_goals
+      step_simp hp prog_eq with [progL]
+      first
+      | (guard_hyp hp : (s.cpu j).pc = 182
+         have eqj : Whole3.lq (view (s.cpu j)) = (s.cpu j).l "q" := by
+           simp [Whole3.lq, view, hp, phase, pick, loc]
+         rw [eqj] at diff
+         simp [Store.set_def, diff])
+      | (have eqj : Whole3.lq (view (s.cpu j)) = (s.cpu j).l "eq" := by
+           simp [Whole3.lq, view, hp, phase, pick, loc]
+         rw [eqj] at diff
+         simp [Store.set_def, diff])
+  · apply step_keepsW
+    intro ins hi
+    have hb : (s.cpu j).pc < 284 := by
+      by_cases h : (s.cpu j).pc < 284
+      · exact h
+      · have endPC : prog[(s.cpu j).pc]? = none := List.getElem?_eq_none (by rw [size_is]; omega)
+        rw [endPC] at hi; contradiction
+    obtain ⟨_, h, hf⟩ := allPcs_get no_release_checked hb (Bool.eq_false_iff.mpr rel)
+    cases hi.symm.trans h
+    exact hf
+
+
+private theorem enqueue_view_table (site : EnqueueSite) : ∀ d : Fin 32,
+    let p := site.poll + d.val
+    ([41,42,46].contains (phase p) && !pick p) = true := by
+  cases site <;> decide +kernel
+
+private theorem view_enqueue (site : EnqueueSite) {c : Cpu} (h : enqueueTenure site c) :
+    Whole3.holding (view c) ∧ Whole3.ltk (view c) = c.l "ek" ∧ Whole3.lq (view c) = c.l "eq" := by
+  obtain ⟨lo, hi⟩ := h
+  have d : c.pc - site.poll < 32 := by omega
+  have valid := enqueue_view_table site ⟨_, d⟩
+  simp only [Nat.add_sub_of_le lo, Bool.and_eq_true, Bool.not_eq_true', List.contains_iff_mem,
+    List.mem_cons, List.not_mem_nil, or_false] at valid
+  obtain ⟨ph, side⟩ := valid
+  rcases ph with ph | ph | ph <;>
+    simp [view, loc, ph, side, Whole3.holding, Whole3.ltk, Whole3.lq]
+
+private def keepsTicket (ins : Instr) : Bool :=
+  ins.plain && ins.keepsW "lk_owner" && ins.def? != some "ek" && ins.def? != some "eq"
+
+private theorem tenure_table (site : EnqueueSite) : ∀ d : Fin 31,
+    (prog[site.poll + d.val]?).any keepsTicket = true := by cases site <;> decide +kernel
+
+/-- From the first poll to release, a ticket that is being served
+stays served as long as the CPU remains in the tenure. Includes steps
+by a competitor releasing a different queue and context switches. -/
+theorem enqueue_stays_served {s : Sys n} (site : EnqueueSite) (k j : Fin n) (v : Nat)
+    (hr : Reach prog (init n) s) (win : enqueueTenure site (s.cpu k))
+    (served : (s.cpu k).l "ek" = s.g "lk_owner" ((s.cpu k).l "eq"))
+    (after : enqueueTenure site ((step prog s j v).cpu k)) :
+    ((step prog s j v).cpu k).l "ek" = (step prog s j v).g "lk_owner" (((step prog s j v).cpu k).l "eq") := by
+  by_cases different : k ≠ j
+  · rw [step_cpu_other prog s j k v different]
+    obtain ⟨held, ticket, queue⟩ := view_enqueue site win
+    have stable := peer_release v different.symm (tickets_safe hr) held (by rwa [ticket, queue])
+    rw [queue] at stable; exact served.trans stable.symm
+  · have equal : k = j := Classical.byContradiction different
+    subst j
+    obtain ⟨lo, hi⟩ := win
+    by_cases atRelease : (s.cpu k).pc = site.poll + 31
+    · cases site <;> simp only [EnqueueSite.poll] at atRelease after
+      all_goals
+        revert after
+        step_simp atRelease prog_eq with [progL]
+        simp [enqueueTenure, EnqueueSite.poll]
+    · have d : (s.cpu k).pc - site.poll < 31 := by omega
+      have checked := tenure_table site ⟨_, d⟩
+      simp only [Nat.add_sub_of_le lo] at checked
+      cases hi : prog[(s.cpu k).pc]? with
+      | none => simp [hi] at checked
+      | some ins =>
+        simp only [hi, Option.any_some, keepsTicket, Bool.and_eq_true, bne_iff_ne] at checked
+        obtain ⟨⟨⟨plain, ow⟩, tk⟩, q⟩ := checked
+        have store := step_keepsW (v := v) (fun j hj => by
+          have same := hi.symm.trans hj; cases same; exact ow) ((s.cpu k).l "eq")
+        rw [step_cpu hi plain, Wait.exec_keeps _ _ _ tk, Wait.exec_keeps _ _ _ q, store]
+        exact served
+
+
+/-- Once this enqueue's ticket is served, its poll and section together
+take at most 40 owner steps in Whole4, including release, on arbitrary
+interleavings. Start at any polling instruction with a possibly stale
+local observation. -/
+theorem served_enqueue_bounded (site : EnqueueSite) (k : Fin n) {s : Sys n}
+    (hr : Reach prog (init n) s) (poll : (s.cpu k).pc < site.first)
+    (served : (s.cpu k).l "ek" = s.g "lk_owner" ((s.cpu k).l "eq"))
+    {σ : Trace n} {count : Nat}
+    (h : Awaited prog (fun s => enqueueTenure site (s.cpu k)) (fun _ j => j = k) s σ count) :
+    count ≤ ENQUEUE_MAX + 6 := by
+  let M := fun (s : Sys n) (r : Nat) =>
+    (s.cpu k).l "ek" = s.g "lk_owner" ((s.cpu k).l "eq") ∧ r = enqueueRank site (s.cpu k)
+  have ranked : Ranked prog (init n) (fun s => enqueueTenure site (s.cpu k))
+      (fun _ j => j = k) M := by
+    constructor
+    · intro s r reached win hm
+      rw [hm.2]; exact enqueueRank_pos site k reached win
+    · intro s r j v reached win hm after
+      obtain ⟨owns, rfl⟩ := hm
+      refine ⟨_, ⟨enqueue_stays_served site k j v reached win owns after, rfl⟩, ?_⟩
+      by_cases me : j = k
+      · subst j
+        have dec := enqueueRank_own site k v win owns (priority_reach reached).bases
+        exact ⟨Nat.le_of_lt dec, fun _ => dec⟩
+      · rw [step_cpu_other prog s j k v (Ne.symm me)]
+        exact ⟨Nat.le_refl _, fun e => absurd e me⟩
+  exact Nat.le_trans (ranked.bound hr ⟨served, rfl⟩ h) (enqueueRank_poll_le site _ poll)
+
+end Scheduler.Whole4
