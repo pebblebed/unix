@@ -4,6 +4,7 @@ import arch.x86_64.hal.masked_ends
 import arch.x86_64.hal.fpu_masked
 import arch.x86_64.hal.entry
 import concurrency.xcall2_masked
+import concurrency.lockorder_bound
 import scheduler.loop_irq3
 import time.callout_wait
 import vm.space_switch_masked
@@ -193,7 +194,7 @@ instructions (hal/uaccess_fixup.lean has the program; read). -/
 def UACCESS_FIX_MAX : Nat := 12
 
 /-- The most core locks a CPU holds (concurrency/lockorder.c). -/
-def CORE_DEPTH : Nat := 16
+abbrev CORE_DEPTH : Nat := Concurrency.LockOrder.CORE_DEPTH
 
 /-- A masked part of the lock-order check: a trip a held lock
 (concurrency/lockorder.c; read: at most twelve operations a trip). -/

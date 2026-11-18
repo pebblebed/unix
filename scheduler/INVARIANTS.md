@@ -147,15 +147,16 @@ publish late, Wake lists are drained, The scheduler is bounded, The
 drain in batches, The bounds under x86-TSO, The tick brings a CPU to
 the scheduler) is, until the port, a theorem of the enqueue the
 kernel ran before the flip and NOT of the running text. So are
-INTR_OFF_MAX's pass and WORK n. What is expected of the running
-text, by arithmetic over the pinned definitions and not yet a
-theorem: the new enqueue's section is 4 + 6 * NPRIO = 28 steps
+INTR_OFF_MAX's pass and WORK n. The following earlier estimate
+covers the enqueue change alone and omits the default build's
+lock-order wrappers. Its arithmetic charges the new section 4 + 6 * NPRIO = 28 steps
 longer (the exchange of qof, the base, a scan of six steps a level;
 less the store of qof), so TB n = 69 + 53 n for 41 + 53 n, WORK n =
 75 + 53 n for 47 + 53 n, DRAIN_MAX n and SCHED_MAX n more by
 DRAIN_BATCH * 28 and (DRAIN_BATCH + 1) * 28 = 476, and INTR_OFF_MAX
-7 400 at four CPUs for 6 924; CORE = 53 stands (the new enqueue's
-tenure is 49, under the pick's 53). With lending off, as the tree
+7 400 at four CPUs for 6 924. Whole4 now proves a 34-step
+enqueue section and a six-step served poll. The checked holder's
+tenure must also include work after acquire and before release. With lending off, as the tree
 is: no lock lends and nothing calls sched_requeue_lent but the boot
 test's exercise; with a lender a CPU can wait behind a requeue's
 tenure of 63, and CORE would be 63 (220 * n more in SCHED_MAX).

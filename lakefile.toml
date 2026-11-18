@@ -220,6 +220,7 @@ roots = [
   "concurrency.adaptive_step",
   "concurrency.adaptive_tso",
   "concurrency.corelock",
+  "concurrency.lockorder_bound",
   "concurrency.corelock_gen",
   "concurrency.lend",
   "concurrency.lend_gen",

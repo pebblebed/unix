@@ -117,9 +117,10 @@ queue's third family, sched_enqueue_lent, which reads a thread's
 level under the queue's lock (G8p's flip, 2026-11-16, on the
 owner's word; lending itself is still off): UNTIL G8p's PORT LANDS
 the scheduler's liveness (whole3's family) and INTR_OFF_MAX are
-theorems of the enqueue before it and not of the running text; the
-bound expected of the running text is 7 400 model steps at four
-CPUs (6 924 + 17 * 28), by arithmetic, not yet a theorem. The cap on threads is a word fixed at boot
+theorems of the enqueue before it. The 7 400-step estimate at four
+CPUs omits lock-order bookkeeping during the pass and during the
+tenures it awaits. The default checked bound is open. The cap on
+threads is a word fixed at boot
 from memory, at most the compile-time THREADS_MAX, and
 thread_alloc's theorems are of every cap (t2, done 2026-11-16).
 A tmpfs is mounted on /tmp at boot, the first filesystem that can
@@ -18084,6 +18085,18 @@ The owner selected the default checked build for Part 2. The new
 bound must include these wrappers inside an already masked pass
 and in the work of holders it awaits. The earlier estimate of
 7 400 omits this work.
+
+Checked queue locks. concurrency/lockorder_bound.lean bounds the
+queue-address comparisons before the ticket by 2 * MAX_CPUS and
+the class checks by CORE_DEPTH. MAX_CPUS counts configured slots
+(eight), including slots offline. Removing a held lock with k newer
+entries takes k + 1 comparisons and k entry moves. The maxima are
+16 and 15 at CORE_DEPTH = 16. Both occur when the oldest entry
+of a full array is released. test/lockorder/run.py exercises the C
+body at all 136 depth/slot combinations with interrupts initially
+enabled and disabled, checking the counts, the remaining locks and
+classes, and the restored interrupt state. The ticket remains held
+through both loops. The whole checked pass bound is open.
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
 THE PIPE'S FREE UNDER ITS OWN LOCK (G8s, 2026-11-16, 21:20 UTC; a

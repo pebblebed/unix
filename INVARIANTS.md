@@ -142,11 +142,11 @@ section and a waiting cross-call initiator's masked poll.
 Since 2026-11-16 (PLAN.md, G8p) the x86_64 expression's term for
 the scheduler's pass is a theorem of the enqueue the kernel ran
 before it was moved to the one that reads a thread's level under
-the queue's lock, and not of the running text: the bound expected
-of that, 7 400 model steps at four CPUs where 6 924 is proved, is
-arithmetic and not yet a theorem (arch/x86_64/INVARIANTS.md,
-INTR_OFF_MAX, has the sentence and the sum; it goes when the proof
-is ported).
+the queue's lock. The 6 924-step theorem at four CPUs applies to
+that earlier model. The 7 400-step estimate omits the default
+build's lock-order bookkeeping during the pass and while it waits
+on other CPUs. The checked build's bound is open
+(arch/x86_64/INVARIANTS.md, INTR_OFF_MAX).
 
 Preemptible and reentrant by default. Any kernel code may be preempted
 by a higher-priority thread, and any kernel entry may be entered by

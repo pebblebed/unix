@@ -68,8 +68,8 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
 
 all: corelock.o adaptive.o turnstile.o lend.o xcall.o xcall_handlers.o
 
-$(GEN): corelock.lean corelock_gen.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build corelock_gen
+$(GEN): corelock.lean corelock_gen.lean lockorder_bound.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build corelock_gen concurrency.lockorder_bound
 
 $(AGEN): adaptive.lean adaptive_step.lean adaptive_spec.lean adaptive_live.lean adaptive_bound.lean adaptive_progress.lean adaptive_tso.lean adaptive_gen.lean corelock.lean $(MODEL) \
          $(ROOT)/model/Progress.lean $(ROOT)/model/Count.lean $(ROOT)/model/Sim.lean
@@ -167,6 +167,7 @@ adaptive.o: adaptive.c adaptive.h adaptive_prims.h turnstile.h $(ROOT)/scheduler
 check: $(GEN) $(AGEN) $(TGEN) $(LGEN) $(XGEN)
 	$(GEN) | diff -u corelock.c -
 	@echo "corelock.c matches corelock.lean"
+	cd $(ROOT) && python3 -I test/lockorder/run.py
 	$(AGEN) | diff -u adaptive.c -
 	@echo "adaptive.c matches adaptive.lean"
 	$(TGEN) | diff -u turnstile.c -

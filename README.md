@@ -2105,9 +2105,9 @@ DRAIN_BATCH = 16: no term has THREADS_MAX. NOT OF THE RUNNING KERNEL
 since 2026-11-16 (PLAN.md, G8p): the pass's theorem is of the run
 queue's enqueue before the kernel was moved, on the owner's word,
 to the one that reads a thread's level under the queue's lock
-(scheduler/runqueue3.lean's, 28 model steps longer). Expected of the
-running text, by arithmetic and not yet a theorem: 6 924 + 17 * 28 =
-7 400 at four CPUs. The same holds of the scheduler's liveness
+(scheduler/runqueue3.lean). The earlier estimate of 7 400 steps at
+four CPUs omits the default build's lock-order bookkeeping. A bound
+covering those wrappers is open. The same port is needed for the scheduler's liveness
 family (scheduler/whole3*.lean); the port onto the new enqueue is
 in progress and ends this note.
 

@@ -24,17 +24,20 @@ chosen it is recorded here, with how it was obtained.
                  model steps longer in its section. So the
                  expression below and its figures are proved of
                  the enqueue before the flip and are not a bound
-                 on what the kernel runs. Expected of the running
-                 text, by arithmetic over the same definitions
-                 and NOT YET A THEOREM: an enqueue at each trip of
+                 on what the kernel runs. The earlier estimate below
+                 counts the enqueue change alone. The default build
+                 adds checked lock acquisition and release inside the
+                 pass and its awaited tenures. The checked bound is
+                 open. The estimate counts an enqueue at each trip of
                  the drain and one in the finish,
                    INTR_OFF_MAX n + (DRAIN_BATCH + 1)
                      * (4 + 6 * NPRIO),
                  that is 6 924 + 17 * 28 = 7 400 at n = 4 and
                  12 600 + 476 = 13 076 at n = 8 (the longest head
                  at both is the sleep's, which has no enqueue).
-                 CORE stays 53: the new enqueue's tenure is 6 +
-                 43 = 49, under the pick's. That is with lending
+                 Whole4 bounds the enqueue section at 34 and its
+                 served poll at six before wrapper costs. The pick's
+                 53 also excludes the wrappers. That is with lending
                  off, as the tree is: no lock lends, so nothing
                  calls sched_requeue_lent but a test (below,
                  "boot/start.c's requeue exercise"). With a
@@ -170,8 +173,8 @@ chosen it is recorded here, with how it was obtained.
                  callout_cancel's synchrony, timeout_kick_rounds;
                  scheduler/INVARIANTS.md, "The kick's rounds").
                  At n = 4 the expression is 6 924 model steps (of
-                 the enqueue before G8p's flip; 7 400 expected of
-                 the running text, above, not a theorem): the
+                 the enqueue before G8p's flip, with the checked
+                 build's bound open as described above): the
                  head 1 039 (sleep_ticks
                  and a callout segment of 1 016: four tenures of
                  the callout lock, each at most 253, and the four
@@ -528,7 +531,11 @@ it. A stretch not listed has a model and a theorem (above).
     (hal/uaccess_table.lean, image_sites).        UACCESS_FIX_MAX
   the lock-order check's four masked parts (concurrency/
     lockorder.c): a trip a held core lock, at most CORE_DEPTH =
-    16, at most twelve operations a trip.         LOCKORDER_MAX
+    16, at most twelve operations a trip. The backwards search and
+    copy in core_drop take at most 16 comparisons and 15 entry
+    moves (concurrency/lockorder_bound.lean, drop_bounded). The
+    pass must charge this work before the ticket is released.
+                                                 LOCKORDER_MAX
   preempt_disable, thread_may_block, the sleeper's reads: their
     lines in concurrency/, threads/ and below (boot/start.c):
     the flag's helpers around at most three loads
