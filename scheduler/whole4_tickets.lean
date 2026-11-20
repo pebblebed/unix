@@ -353,6 +353,17 @@ theorem served_enqueue_bounded (site : EnqueueSite) (k : Fin n) {s : Sys n}
 def HoldsTicket (c : Cpu) (q t : Nat) : Prop :=
   Whole3.holding (view c) ∧ Whole3.lq (view c) = q ∧ Whole3.ltk (view c) = t
 
+instance (c : Cpu) (q t : Nat) : Decidable (HoldsTicket c q t) := by
+  unfold HoldsTicket
+  infer_instance
+
+/-- A competing CPU cannot advance this queue past its served holder. -/
+theorem served_owner_stable {s : Sys n} {j k : Fin n} {q : Nat} (v : Nat) (other : j ≠ k)
+    (hr : Reach prog (init n) s) (held : HoldsTicket (s.cpu k) q (s.g "lk_owner" q)) :
+    (step prog s j v).g "lk_owner" q = s.g "lk_owner" q := by
+  obtain ⟨holds, rfl, ticket⟩ := held
+  exact peer_release v other (tickets_safe hr) holds ticket
+
 private theorem phase_values (p : Nat) :
     phase p = 0 ∨ phase p = 41 ∨ phase p = 42 ∨ phase p = 46 := by
   unfold phase; repeat' (split <;> simp_all)
@@ -444,6 +455,20 @@ theorem ticket_words_step {s : Sys n} (k : Fin n) (v q : Nat) :
       exact ⟨Nat.le_of_eq (keep _ checked.1.1).symm, Or.inl (keep _ checked.1.2)⟩
   · have off : prog[(s.cpu k).pc]? = none := List.getElem?_eq_none (by rw [size_is]; omega)
     rw [step_none off]; exact ⟨Nat.le_refl _, Or.inl rfl⟩
+
+/-- A queue owner changes only at one of the four release fetch-adds. -/
+theorem owner_same_or_next {s : Sys n} (j : Fin n) (v q : Nat) :
+    (step prog s j v).g "lk_owner" q = s.g "lk_owner" q ∨
+    (step prog s j v).g "lk_owner" q = s.g "lk_owner" q + 1 := by
+  by_cases small : (s.cpu j).pc < 284
+  · by_cases rel : releases (s.cpu j).pc = true
+    · simp [releases] at rel
+      rcases rel with hp | hp | hp | hp
+      all_goals step_simp hp prog_eq with [progL]; simp only [Store.set_def]; split <;> simp_all
+    · obtain ⟨i, hi, ok⟩ := allPcs_get no_release_checked small (Bool.eq_false_iff.mpr rel)
+      exact Or.inl (step_keepsW (fun i' hi' => by cases hi.symm.trans hi'; exact ok) q)
+  · have off : prog[(s.cpu j).pc]? = none := List.getElem?_eq_none (by rw [size_is]; omega)
+    rw [step_none off]; exact Or.inl rfl
 
 theorem tickets_covered {s : Sys n} (hr : Reach prog (init n) s) : TicketsCovered s := by
   induction hr with

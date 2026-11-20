@@ -86,7 +86,7 @@ LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop
              loop_step.lean
 SIM_LEAN := loop_bound.lean fifo.lean whole_defs.lean \
             $(ROOT)/threads/threads_max.lean dlist.lean \
-            whole4.lean whole4_bound.lean whole4_tickets.lean whole4_wait.lean \
+            whole4.lean whole4_bound.lean whole4_tickets.lean whole4_wait.lean whole4_checked.lean \
             whole3.lean whole3_w.lean whole3_j.lean whole3_r.lean whole3_thm.lean whole3_cap.lean \
             whole3_live.lean whole3_live_tso.lean whole3_dw.lean whole3_d.lean whole3_df.lean \
             whole3_jf.lean whole3_rf.lean whole3_qa.lean whole3_qp.lean whole3_qs.lean whole3_q.lean \
@@ -99,11 +99,12 @@ $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean
              $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean \
              $(ROOT)/model/Switch.lean $(ROOT)/model/SwitchRun.lean $(ROOT)/model/Pace.lean \
              $(ROOT)/model/Actors.lean $(MODEL) \
+             $(ROOT)/concurrency/lockorder_bound.lean $(ROOT)/concurrency/lockorder_cost.lean \
              $(wildcard $(ROOT)/arch/x86_64/hal/fpu_defer*.lean) $(ROOT)/arch/x86_64/hal/fpu_lazy.lean
 	cd $(ROOT) && $(LAKE) build loop_gen \
 	  scheduler.whole3_live_tso scheduler.loop_tso3 scheduler.root_fair3 scheduler.whole3_q \
 	  scheduler.whole3_d scheduler.whole3_pass scheduler.whole3_cap scheduler.whole3_qf \
-	  scheduler.whole4_wait
+	  scheduler.whole4_checked
 
 $(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Count.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
@@ -151,6 +152,7 @@ check: $(WAKE_GEN) $(RQ_GEN) $(RQ3_GEN) $(LOOP_GEN) $(SQ_GEN)
 	@echo "runqueue3.c matches runqueue3.lean"
 	$(LOOP_GEN) | diff -u loop.c -
 	@echo "loop.c matches loop.lean"
+	cd $(ROOT) && $(LAKE) env lean --run test/lockorder/queue_trace.lean
 	$(SQ_GEN) | diff -u sleepq.c -
 	@echo "sleepq.c matches sleepq.lean"
 

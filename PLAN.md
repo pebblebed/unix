@@ -37,10 +37,11 @@ IN FLIGHT, in order of how near each is.
 enqueue, so that the scheduler's liveness and INTR_OFF_MAX are
 theorems of the running text again. Whole4 now bounds the new
 enqueue section, the pick and the wait behind earlier queue tickets.
-The earlier estimate of 7 400 at four CPUs omits the default
-build's lock-order wrappers. Until
-the port is complete every document that states the bounds says
-they are of the enqueue before the flip.
+For one default checked queue operation, wrapper entry through ticket
+release, Whole4 now proves 267 + 288 * n source-model steps (1 419 at
+four CPUs). The earlier whole-chain estimate of 7 400 omits the
+wrappers. Until the port is complete the whole-pass and interrupt
+bounds remain qualified wherever stated.
 (2) THE LENDING SWITCH IS HELD (the coordinating session's hold,
 which the owner may lift): priority lending is proved of a model
 whose locks and thread records are never freed or reused
@@ -120,7 +121,10 @@ owner's word; lending itself is still off): UNTIL G8p's PORT LANDS
 the scheduler's liveness (whole3's family) and INTR_OFF_MAX are
 theorems of the enqueue before it. The 7 400-step estimate at four
 CPUs omits lock-order bookkeeping during the pass and during the
-tenures it awaits. The default checked bound is open. The cap on
+tenures it awaits. One default checked queue operation, wrapper
+entry through ticket release, is proved at 267 + 288 * n steps
+(1 419 at four CPUs, Whole4.checked_queue_bounded); the checked
+pass and its interrupt chain are open. The cap on
 threads is a word fixed at boot
 from memory, at most the compile-time THREADS_MAX, and
 thread_alloc's theorems are of every cap (t2, done 2026-11-16).
@@ -18120,8 +18124,26 @@ and a local enqueue takes 36. The model bound there is 212.
 For the default checker's successful core_drop paths, checked_ticket_work
 also bounds the private-array comparisons by 16 * n and entry moves
 by 15 * n, including a final partial drop. These count operations
-in the C loops. Fixed wrapper costs, admission before the ticket,
-the drain and switch, and the whole checked interrupt chain remain open.
+in the C loops. The next proof below includes the fixed wrapper
+costs and admission before the ticket.
+
+Checked queue operation. scheduler/whole4_checked.lean starts at each
+of the four acquire entries, allows peer steps during admission, and
+draws the ticket with the actual fetch-add. lockorder_cost.lean reads
+the returning queue paths of lockorder.c in the masked ends' source
+units. Admission costs at most 267 (eight configured CPU slots, 16
+held entries). Through release each ticket costs at most 53 ordinary
+holder steps, 22 to record the lock and 213 to drop it. The successful
+poll enters the recorded region once. A waiter arriving later can
+charge only the remaining work. The ticket fetch is in admission and
+the release increment in the ordinary holder steps. The real release's
+subsequent preempt_enable belongs to the caller's continuation.
+CHECKED_QUEUE_MAX n = 267 + 288 * n; checked_queue_max_four gives
+1 419. test/lockorder/queue_trace.lean replays the four-ticket case
+from init at 331 steps; joining after the first picker's poll and
+record costs 307. The host C judge covers 512 acquire/release paths.
+Open: compose the checked queue operations with the rest of the
+batched drain, pick rounds, switch and finish, then the interrupt chain.
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
 THE PIPE'S FREE UNDER ITS OWN LOCK (G8s, 2026-11-16, 21:20 UTC; a

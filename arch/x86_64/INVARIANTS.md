@@ -35,6 +35,14 @@ chosen it is recorded here, with how it was obtained.
                  that is 6 924 + 17 * 28 = 7 400 at n = 4 and
                  12 600 + 476 = 13 076 at n = 8 (the longest head
                  at both is the sleep's, which has no enqueue).
+                 For one successful queue operation with LOCKORDER_CHECK=1,
+                 Whole4.checked_queue_bounded counts from wrapper entry
+                 through ticket release: 267 + 288 * n source-model steps,
+                 1 419 at four CPUs. Trusted correspondence: the returning
+                 C paths in concurrency/lockorder.c and corelock_prims.h
+                 have the operations in concurrency/lockorder_cost.lean.
+                 The flag helpers use intr.lean's three and two steps.
+                 The post-release preempt_enable is in the continuation.
                  Whole4 bounds the enqueue section at 34 and its
                  served poll at six before wrapper costs. The pick's
                  53 also excludes the wrappers. That is with lending

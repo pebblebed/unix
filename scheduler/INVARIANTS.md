@@ -155,8 +155,11 @@ less the store of qof), so TB n = 69 + 53 n for 41 + 53 n, WORK n =
 75 + 53 n for 47 + 53 n, DRAIN_MAX n and SCHED_MAX n more by
 DRAIN_BATCH * 28 and (DRAIN_BATCH + 1) * 28 = 476, and INTR_OFF_MAX
 7 400 at four CPUs for 6 924. Whole4 now proves a 34-step
-enqueue section and a six-step served poll. The checked holder's
-tenure must also include work after acquire and before release. With lending off, as the tree
+enqueue section and a six-step served poll. For a default checked queue operation,
+whole4_checked.lean proves 267 + 288 * n source-model steps from
+acquire entry through ticket release, 1 419 at four CPUs. That
+includes admission and the remaining work of earlier holders.
+The whole checked pass is open. With lending off, as the tree
 is: no lock lends and nothing calls sched_requeue_lent but the boot
 test's exercise; with a lender a CPU can wait behind a requeue's
 tenure of 63, and CORE would be 63 (220 * n more in SCHED_MAX).
