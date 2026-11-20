@@ -111,6 +111,11 @@ higher-priority thread sleeps on runs at least at that priority, or
 a thread of at least that priority is on its way to lend it.
 (concurrency/INVARIANTS.md)
 
+Checked core locks. In the default build (LOCKORDER_CHECK=1), on the
+paths that return, a CPU holding a run-queue lock takes no other core
+lock, so the lock is the newest entry of its record when released.
+(concurrency/INVARIANTS.md, the end of "Rank order")
+
 Wakeups are not lost. Every wakeup results in the thread being inserted
 on some run queue. (concurrency/INVARIANTS.md)
 
@@ -156,9 +161,11 @@ less the store of qof), so TB n = 69 + 53 n for 41 + 53 n, WORK n =
 DRAIN_BATCH * 28 and (DRAIN_BATCH + 1) * 28 = 476, and INTR_OFF_MAX
 7 400 at four CPUs for 6 924. Whole4 now proves a 34-step
 enqueue section and a six-step served poll. For a default checked queue operation,
-whole4_checked.lean proves 267 + 288 * n source-model steps from
-acquire entry through ticket release, 1 419 at four CPUs. That
-includes admission and the remaining work of earlier holders.
+whole4_checked.lean proves 267 + 93 * n source-model steps from
+acquire entry through ticket release, 639 at four CPUs. That
+includes admission and the remaining work of earlier holders,
+each of whose drops finds its queue lock newest (below, "Checked
+core locks").
 The whole checked pass is open. With lending off, as the tree
 is: no lock lends and nothing calls sched_requeue_lent but the boot
 test's exercise; with a lender a CPU can wait behind a requeue's

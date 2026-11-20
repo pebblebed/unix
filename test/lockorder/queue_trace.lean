@@ -3,7 +3,7 @@ import scheduler.whole4_checked
 
 /-! Replay whole4_sim.py's four-ticket case against the Lean program.
 The second caller joins after the first picker has recorded its lock.
-The holder has no younger checked lock at any of these releases. -/
+Each release finds its queue lock newest (lockorder_held.lean, rq_drop). -/
 set_option warningAsError true
 namespace CheckedQueueTest
 open Model Scheduler.Whole4 Concurrency.LockOrder

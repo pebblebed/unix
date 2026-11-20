@@ -607,7 +607,16 @@ mixed order, in the thread's own context (not in a stub, not before
 the scheduler): a core lock whose (layer, rank) is at or before that
 of an adaptive class the thread holds panics naming both, except the
 scheduler layer's core classes, which are exempt; no other class is.
-Nothing proved relies on the check.
+One proved bound relies on the check, of its returning paths alone
+(a panic ends the run): scheduler/whole4_checked.lean counts the
+core wrappers' work (lockorder_cost.lean), and on those paths a
+run-queue lock is the newest entry of its CPU's record, because the
+check refuses every core class under one (lockorder_held.lean,
+rq_newest; test/lockorder/held.py walks the C against it, and three
+mutants of the check fail it). So the lock's release compares once
+and moves no entry. What lies under it the check bounds only by
+class and capacity: classes before rq, each once but sleepq, whose
+chain ascends, at most CORE_DEPTH - 1 entries.
 
 Core sections are bounded. No core lock is held for more than CORE_MAX
 instructions, proved per critical section by step counting. The first

@@ -38,9 +38,10 @@ enqueue, so that the scheduler's liveness and INTR_OFF_MAX are
 theorems of the running text again. Whole4 now bounds the new
 enqueue section, the pick and the wait behind earlier queue tickets.
 For one default checked queue operation, wrapper entry through ticket
-release, Whole4 now proves 267 + 288 * n source-model steps (1 419 at
-four CPUs). The earlier whole-chain estimate of 7 400 omits the
-wrappers. Until the port is complete the whole-pass and interrupt
+release, Whole4 now proves 267 + 93 * n source-model steps (639 at
+four CPUs): a run-queue lock is the newest a CPU holds, so its
+release compares once. The earlier whole-chain estimate of 7 400
+omits the wrappers. Until the port is complete the whole-pass and interrupt
 bounds remain qualified wherever stated.
 (2) THE LENDING SWITCH IS HELD (the coordinating session's hold,
 which the owner may lift): priority lending is proved of a model
@@ -122,8 +123,8 @@ the scheduler's liveness (whole3's family) and INTR_OFF_MAX are
 theorems of the enqueue before it. The 7 400-step estimate at four
 CPUs omits lock-order bookkeeping during the pass and during the
 tenures it awaits. One default checked queue operation, wrapper
-entry through ticket release, is proved at 267 + 288 * n steps
-(1 419 at four CPUs, Whole4.checked_queue_bounded); the checked
+entry through ticket release, is proved at 267 + 93 * n steps
+(639 at four CPUs, Whole4.checked_queue_bounded); the checked
 pass and its interrupt chain are open. The cap on
 threads is a word fixed at boot
 from memory, at most the compile-time THREADS_MAX, and
@@ -18144,6 +18145,34 @@ from init at 331 steps; joining after the first picker's poll and
 record costs 307. The host C judge covers 512 acquire/release paths.
 Open: compose the checked queue operations with the rest of the
 batched drain, pick rounds, switch and finish, then the interrupt chain.
+
+Run-queue lock newest (the owner's choice of 2026-11-20: the depth
+first, then the pass). concurrency/lockorder_held.lean models one
+CPU's core_held over returning acquires and drops, with core_check's
+refusal as the C writes it. Every older entry admits every newer
+one (held_ordered), and under a run-queue lock the check refuses
+every class (rq_refuses_all), so nothing is newer than one
+(rq_newest) and its drop compares once and moves nothing (rq_drop).
+Each awaited holder's drop is then 18 steps, not 213, and
+CHECKED_QUEUE_MAX n = 267 + 93 * n, 639 at four CPUs
+(checked_queue_max_four). The admission term is unchanged: under a
+run-queue lock the check allows classes before rq, each once but
+sleepq, whose 17 locks may chain in ascending order, so the record
+can hold CORE_DEPTH - 1 = 15 entries there. A tighter admission
+needs the pass's own context. test/lockorder/held.py compiles the
+checker's C (core_class, core_check, the wrappers, core_drop) and
+walks it at random: 2 000 walks of one to four CPUs, interrupts
+on and off, stubs that take and release locks during an acquire's
+spin; about 110 000 acquires return and 350 000 are refused; every
+record stays ordered, every one of about 19 000 run-queue drops
+finds its lock newest, and the record reaches 16, 15 under a
+run-queue lock. Its three mutants of the check (no leaf rule, a
+second rq allowed, sleepq taken under rq) each fail it. Trusted,
+in arch/x86_64/INVARIANTS.md: core_class is a function of the
+address, and between core_check and the append only stubs run,
+which hold nothing when they return. concurrency/INVARIANTS.md's
+"Nothing proved relies on the check", stale since the cost proofs,
+now says what does.
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
 THE PIPE'S FREE UNDER ITS OWN LOCK (G8s, 2026-11-16, 21:20 UTC; a

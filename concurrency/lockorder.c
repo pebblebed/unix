@@ -3,7 +3,8 @@
  * callers of the adaptive lock, of the core lock, of the cross-call,
  * of thread_exit and of user_return_prepare to
  * (concurrency/lockorder.h says how, and what panics). Trusted C, a
- * check; nothing proved relies on it. */
+ * check. The scheduler's checked queue bound relies on its returning
+ * paths (concurrency/INVARIANTS.md, the end of "Rank order"). */
 #include <stdbool.h>
 #include <stdint.h>
 #include "concurrency/lockorder.h"

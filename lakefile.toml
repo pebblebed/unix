@@ -221,6 +221,7 @@ roots = [
   "concurrency.adaptive_tso",
   "concurrency.corelock",
   "concurrency.lockorder_bound",
+  "concurrency.lockorder_held",
   "concurrency.lockorder_cost",
   "concurrency.corelock_gen",
   "concurrency.lend",

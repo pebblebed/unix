@@ -1,5 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import concurrency.lockorder_bound
+import concurrency.lockorder_held
 
 /-! # Successful checked run-queue paths in source-model steps
 
@@ -96,12 +96,25 @@ def dropCost (probes moves : Nat) : Nat :=
   dropStart.length + probes * probe.length + (probes - 1) * missed.length + 1 +
     moves * moveEntry.length + dropEnd.length  -- the one is the lost-lock test
 
-def DROP_MAX : Nat := dropCost CORE_DEPTH (CORE_DEPTH - 1)
+/-- Work up to a point in a returning core_drop of a run-queue lock,
+witnessed by the CPU's reachable record and the full search and copy.
+A trace may stop inside the drop, so the counts may be a prefix. -/
+structure QueueDropPrefix (probes moves : Nat) : Prop where
+  counted : ∃ (cls : Nat → CoreClass) (h : List Nat) (l : Nat) (r : Found) (total : Nat),
+    HeldReach cls h ∧ cls l = .rq ∧ findHeld (fun i => h.getD i 0) l h.length = some r ∧
+    Forward h.length r.pos total ∧ probes ≤ r.probes ∧ moves ≤ total
 
-theorem dropCost_le {probes moves : Nat} (hp : probes ≤ CORE_DEPTH) (hm : moves < CORE_DEPTH) :
-    dropCost probes moves ≤ DROP_MAX := by
-  unfold dropCost DROP_MAX
-  simp [dropCost, probe, missed, moveEntry, moveGuard, CORE_DEPTH] at *
+/-- The queue lock is the newest entry (lockorder_held.lean, rq_drop). -/
+def QUEUE_DROP_MAX : Nat := dropCost 1 0
+
+theorem queue_drop_le {probes moves : Nat} (d : QueueDropPrefix probes moves) :
+    dropCost probes moves ≤ QUEUE_DROP_MAX := by
+  obtain ⟨cls, h, l, r, total, reach, queue, found, copy, hp, hm⟩ := d.counted
+  obtain ⟨one, none⟩ := rq_drop reach queue found copy
+  have : moves = 0 := by omega
+  subst this
+  unfold QUEUE_DROP_MAX dropCost
+  simp [probe, missed]
   omega
 
 end Concurrency.LockOrder

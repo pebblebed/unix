@@ -74,14 +74,15 @@ private abbrev serving (q : Nat) (s : Sys n) (k : Fin n) :=
 
 /-- Extra source steps at an awaited instruction. The successful poll
 has the only edge into the recorded region. On release, charge the
-private-array work that precedes the increment of this queue's owner.
+private-array work that precedes the increment of this queue's owner:
+a returning drop of a run-queue lock, which finds it newest.
 At every other instruction the extra charge is zero. -/
 inductive Extra (q : Nat) (s : Sys n) (k : Fin n) (v : Nat) : Nat → Prop where
   | same (owner : (step prog s k v).g "lk_owner" q = s.g "lk_owner" q) :
       Extra q s k v (if !recorded (s.cpu k).pc && recorded ((step prog s k v).cpu k).pc
                      then recordPath.length else 0)
   | release (advance : (step prog s k v).g "lk_owner" q = s.g "lk_owner" q + 1)
-      (drop : DropPrefix p m) : Extra q s k v (dropCost p m)
+      (drop : QueueDropPrefix p m) : Extra q s k v (dropCost p m)
 
 /-- A checked trace after ticket issue. A hit counts the underlying
 Whole4 instruction once. Its extra work may be a slice of the attached
@@ -116,7 +117,7 @@ theorem checked_trace_full {q t base : Nat} {s : Sys n} {σ : Trace n}
     (ordinary : Awaited prog (pending q t) (serving q) s σ base)
     (drop : Sys n → Fin n → Nat → Nat × Nat)
     (observed : ∀ r k v, (step prog r k v).g "lk_owner" q = r.g "lk_owner" q + 1 →
-      DropPrefix (drop r k v).1 (drop r k v).2) :
+      QueueDropPrefix (drop r k v).1 (drop r k v).2) :
     CheckedTrace q t s σ base (fullExtras q drop s σ) := by
   induction ordinary with
   | nil => exact .nil _
@@ -158,8 +159,8 @@ private theorem record_once {s : Sys n} {q t : Nat} {k : Fin n} (v : Nat)
 private theorem CheckedTrace.remaining {q t base extra : Nat} {s : Sys n} {σ}
     (trace : CheckedTrace q t s σ base extra) (hr : Reach prog (init n) s)
     {j : Fin n} (holder : serving q s j) :
-    extra ≤ (t - s.g "lk_owner" q) * (recordPath.length + DROP_MAX) +
-      recordLeft (s.cpu j) + DROP_MAX := by
+    extra ≤ (t - s.g "lk_owner" q) * (recordPath.length + QUEUE_DROP_MAX) +
+      recordLeft (s.cpu j) + QUEUE_DROP_MAX := by
   induction trace generalizing j with
   | nil => omega
   | @hit full charged σ base extra s i v active serves event slice tail ih =>
@@ -174,9 +175,7 @@ private theorem CheckedTrace.remaining {q t base extra : Nat} {s : Sys n} {σ}
       have once := record_once v holder
       omega
     | release advance drop =>
-      obtain ⟨locks, key, depth, r, total, reached, found, copy, hp, hm⟩ := drop.counted
-      obtain ⟨h1, h2⟩ := reachable_drop_bounded reached found copy
-      have cap := dropCost_le (Nat.le_trans hp h1) (Nat.lt_of_le_of_lt hm h2)
+      have cap := queue_drop_le drop
       by_cases last : t = s.g "lk_owner" q
       · have done := tail.finished (by omega)
         omega
@@ -202,7 +201,7 @@ private theorem CheckedTrace.remaining {q t base extra : Nat} {s : Sys n} {σ}
     simpa only [eq, step_cpu_other prog s i j v (Ne.symm neq)] using next
 
 def CHECKED_QUEUE_MAX (n : Nat) : Nat :=
-  ADMISSION_MAX Loop.MAXCPUS + n * (Whole3.CORE + recordPath.length + DROP_MAX)
+  ADMISSION_MAX Loop.MAXCPUS + n * (Whole3.CORE + recordPath.length + QUEUE_DROP_MAX)
 
 /- Join a successful admission count with the post-fetch bounds. -/
 private theorem issued_bound {s : Sys n} (hr : Reach prog (init n) s)
@@ -222,11 +221,11 @@ private theorem issued_bound {s : Sys n} (hr : Reach prog (init n) s)
     unfold recordLeft; split <;> omega
   unfold CHECKED_QUEUE_MAX
   have slots : (s.g "lk_next" q - (step prog s k v).g "lk_owner" q + 1) *
-      (recordPath.length + DROP_MAX) ≤ n * (recordPath.length + DROP_MAX) :=
+      (recordPath.length + QUEUE_DROP_MAX) ≤ n * (recordPath.length + QUEUE_DROP_MAX) :=
     Nat.mul_le_mul_right _ ahead
   rw [Nat.succ_mul] at slots
-  rw [show Whole3.CORE + recordPath.length + DROP_MAX =
-      Whole3.CORE + (recordPath.length + DROP_MAX) by omega, Nat.mul_add]
+  rw [show Whole3.CORE + recordPath.length + QUEUE_DROP_MAX =
+      Whole3.CORE + (recordPath.length + QUEUE_DROP_MAX) by omega, Nat.mul_add]
   omega
 
 /-- Entry to the actual acquire at arrival, drain, pick or finish. -/
@@ -289,13 +288,13 @@ theorem full_queue_bounded {s r : Sys n} {q : Fin (2 * Loop.MAXCPUS)} {k : Fin n
     (work : Awaited prog (pending q (r.g "lk_next" q)) (serving q) (step prog r k v) σ base)
     (drop : Sys n → Fin n → Nat → Nat × Nat)
     (observed : ∀ a j x, (step prog a j x).g "lk_owner" q = a.g "lk_owner" q + 1 →
-      DropPrefix (drop a j x).1 (drop a j x).2) :
+      QueueDropPrefix (drop a j x).1 (drop a j x).2) :
     admissionCost admit.tests admit.leaves + base + fullExtras q drop (step prog r k v) σ ≤
       CHECKED_QUEUE_MAX n :=
   checked_queue_bounded hr entry admit toFetch v (checked_trace_full work drop observed)
 
-theorem checked_queue_max_eq (n : Nat) : CHECKED_QUEUE_MAX n = 267 + n * 288 := by rfl
+theorem checked_queue_max_eq (n : Nat) : CHECKED_QUEUE_MAX n = 267 + n * 93 := by rfl
 
-theorem checked_queue_max_four : CHECKED_QUEUE_MAX 4 = 1419 := by decide
+theorem checked_queue_max_four : CHECKED_QUEUE_MAX 4 = 639 := by decide
 
 end Scheduler.Whole4

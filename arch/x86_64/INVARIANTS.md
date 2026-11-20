@@ -37,12 +37,20 @@ chosen it is recorded here, with how it was obtained.
                  at both is the sleep's, which has no enqueue).
                  For one successful queue operation with LOCKORDER_CHECK=1,
                  Whole4.checked_queue_bounded counts from wrapper entry
-                 through ticket release: 267 + 288 * n source-model steps,
-                 1 419 at four CPUs. Trusted correspondence: the returning
+                 through ticket release: 267 + 93 * n source-model steps,
+                 639 at four CPUs. Trusted correspondence: the returning
                  C paths in concurrency/lockorder.c and corelock_prims.h
                  have the operations in concurrency/lockorder_cost.lean.
                  The flag helpers use intr.lean's three and two steps.
                  The post-release preempt_enable is in the continuation.
+                 Each awaited holder's drop finds its queue lock newest
+                 (concurrency/lockorder_held.lean, rq_drop). Trusted
+                 there: core_class is a function of the address, and
+                 between core_check and the append in
+                 __wrap_corelock_acquire only stubs run on the CPU,
+                 which hold nothing when they return
+                 (concurrency/INVARIANTS.md, "Who holds what"), so
+                 the check and the append act as one step.
                  Whole4 bounds the enqueue section at 34 and its
                  served poll at six before wrapper costs. The pick's
                  53 also excludes the wrappers. That is with lending
@@ -541,8 +549,10 @@ it. A stretch not listed has a model and a theorem (above).
     lockorder.c): a trip a held core lock, at most CORE_DEPTH =
     16, at most twelve operations a trip. The backwards search and
     copy in core_drop take at most 16 comparisons and 15 entry
-    moves (concurrency/lockorder_bound.lean, drop_bounded). The
-    pass must charge this work before the ticket is released.
+    moves (concurrency/lockorder_bound.lean, drop_bounded); a
+    run-queue lock's, one comparison and no move (lockorder_held.lean,
+    rq_drop). The pass must charge this work before the ticket is
+    released.
                                                  LOCKORDER_MAX
   preempt_disable, thread_may_block, the sleeper's reads: their
     lines in concurrency/, threads/ and below (boot/start.c):

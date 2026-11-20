@@ -99,7 +99,8 @@ $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean
              $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean \
              $(ROOT)/model/Switch.lean $(ROOT)/model/SwitchRun.lean $(ROOT)/model/Pace.lean \
              $(ROOT)/model/Actors.lean $(MODEL) \
-             $(ROOT)/concurrency/lockorder_bound.lean $(ROOT)/concurrency/lockorder_cost.lean \
+             $(ROOT)/concurrency/lockorder_bound.lean $(ROOT)/concurrency/lockorder_held.lean \
+             $(ROOT)/concurrency/lockorder_cost.lean \
              $(wildcard $(ROOT)/arch/x86_64/hal/fpu_defer*.lean) $(ROOT)/arch/x86_64/hal/fpu_lazy.lean
 	cd $(ROOT) && $(LAKE) build loop_gen \
 	  scheduler.whole3_live_tso scheduler.loop_tso3 scheduler.root_fair3 scheduler.whole3_q \
