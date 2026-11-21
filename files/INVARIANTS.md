@@ -183,7 +183,22 @@ program named. The three loops are the one text (readLoop for read
 and getdents64, writeLoop for write; calls_eq lists their calls), and
 the chunk primitives behind them (vfs.c) check each implementation's
 count against the chunk and panic on a violation, which is what lets
-the model draw the count below k + 1. The two copies' bodies are
+the model draw the count below k + 1. A read peeks a piece chunk by
+chunk and commits it when it ends (PLAN.md, p3): its count is at most
+n where it is answered (count_within) and changes only at a commit,
+to the bytes copied out, and at a fault's keep (done_writes); it
+waits only for its first byte (vfs.c's file_read_peek: past it, a
+file with a poll operation is read only when poll answers it would
+not wait, but a record file, whose read resumes the record it
+began). A pipe's read end has its own peek and commit (a piece is the
+rest of its oldest record or of the bytes the call still wants, taken
+only at its commit); every other file's piece is one chunk. A read and
+a write of a pipe's file hold its call mutex across the call
+(file_read_begin and file_read_end, the write's, in vfs.c: calls with
+no result in rw.lean's text), and a write whose copy in faults returns
+the file's file_write_fault (a pipe's: pipe2.lean's `writeFault`; any
+other file's, EFAULT), the count before it when there is one. The two
+copies' bodies are
 emitted as well (syscall/ucopy.lean, vfs_copy_out_chunk and
 vfs_copy_in_chunk: the chunk they are given is the range they ask
 the HAL for, at most the chunk buffer), and
@@ -722,7 +737,7 @@ end only after a sys_pipe2 that answered 0 with nothing but its copy
 between (its text). The link to fd.lean's invariant is proved for
 the three ("The calls joined to the table", above: the two files
 held and not freed, each slot held reserved at its commit or its
-giving back). Not proved: the link to pipe.lean's invariant (the
+giving back). Not proved: the link to pipe2.lean's invariant (the
 ends' counts).
 
 The path calls' get, start_dir and resolve (files/resolve.lean ->
@@ -2113,7 +2128,15 @@ EINVAL if the first does not fit; `lseek(f, off, whence)` moves the
 position and returns it; `ioctl` acts on the file; `release(f)` runs
 when the last reference is dropped. The core panics when a count
 exceeds n. A NULL operation is EBADF for read and write, ENOTDIR for
-readdir, ESPIPE for lseek, ENOTTY for ioctl.
+readdir, ESPIPE for lseek, ENOTTY for ioctl. A file read by pieces of
+its own (a pipe's read end) has `peek(f, buf, off, k, want, first,
+&end)`, at most k bytes of the current piece, off into it, with want
+still wanted, taking nothing and waiting only when `first`, and
+`commit(f, m)`, which takes the m bytes just copied out; NULL, every
+piece is one read. `call_begin(f)` and `call_end(f)` bracket a whole
+read or write call (a pipe's call mutex); `write_fault(f, n)` answers
+a write whose copy in faulted with n bytes of the call left; NULL,
+nothing and EFAULT.
 
 Implementations:
 
@@ -2147,106 +2170,131 @@ Implementations:
     the pipe's shape); write to the console multiplexer; ioctl on
     the termios, the window size and the foreground group over the
     scratch area, tty_ioctl_len bytes.
-  pipe (pipe.c, emitted from pipe.lean; pipe_alloc.c, trusted, makes
+  pipe (pipe.c, emitted from pipe2.lean; pipe_alloc.c, trusted, makes
     and frees it and holds two tables, the read end's and the write
-    end's, that call the emitted operations): a
-    ring of PIPE_SIZE bytes in a frame under the pipe's lock (class
-    pipe), counts of open ends, and two wait channels on the sleep
-    queue with a sequence word each, in the shape of proc's wait
-    channel (counted up under the sleep queue's lock by the waker,
-    read under the pipe lock by the waiter, compared under the sleep
-    queue's lock), so no wake between a test and a sleep is lost;
-    read returns what the ring holds, 0 with no write end open,
-    EAGAIN non-blocking, else sleeps interruptibly; write takes all
-    n bytes, sleeping for room, a write of at most PIPE_BUF waiting
-    for room for all of it and going in whole, EPIPE and SIGPIPE to the caller's
-    group with no read end open; every end's release wakes the other
-    side, and the second end's frees the pipe. No lock of the layer
-    is held across the sleep or the wake. An end is a reference to
-    the pipe: a closer counts its end down under the pipe's lock,
-    releases the lock, wakes the other side, and only then counts
-    `closed`, the ends gone, up by an atomic add outside the lock;
-    the closer that finds it 1 frees. So no thread is inside a call
-    of the pipe's lock, or on its way to a word of the pipe, when
-    the memory goes (pipe_safe.lean, `lock_outlives`, `free_alone`;
-    concurrency/INVARIANTS.md, "A lock outlives its calls"). Two
-    earlier shapes did not have this: before 2026-11-12 two closers
-    on two CPUs could free the pipe under the first's wake, and
-    until 2026-11-17 (PLAN.md, p4) the free was decided under the
-    pipe's own lock, so the last closer could free it while the
-    other was still inside its release of that lock. A pipe has two
-    ends, one of each kind, each released once (pipe_alloc.c makes
-    them as two open files), which "the second" relies on. The
-    pipe is the sleep queue's third client (decision 12) and shares
-    its no-lost-wakeup obligation. Its proof is in part: pipe.lean is
-    the program, and of it, over the lock's specification, are
-    proved the lock's mutual exclusion (pipe_lock.lean) and that no
-    word of a pipe is touched after its free, with the counts exact,
-    and that the pipe's lock outlives every call of it
-    (pipe_safe.lean), and that the bytes read are the bytes written,
-    in order, each once, a write of at most PIPE_BUF going in whole
-    (pipe_bytes.lean), and that no sleeper's wakeup is lost, with
-    end of file and EPIPE exactly when no end of the other kind is
-    open (pipe_wakeup.lean), and that a holder gives the lock up
-    within PIPE_MAX = 22 + 6 * PIPE_SIZE model steps of its own
-    instructions (pipe_bound.lean, `section_bounded`; the lock's
-    waiting is before the section and not counted). These are of
-    the program over the lock's specification, sequentially
-    consistent, and under x86-TSO
-    (pipe_tso.lean, below); the refinement to the lock's code is
-    owed (PLAN.md, the pipe's row, g4). pipe.c is emitted from the
-    program's five operations (pipe_gen.lean); what they call beside
-    the lock, the wait, the wake, the signal and the free, is
-    pipe_prims.h's and pipe_alloc.c's, trusted (arch/x86_64/
-    INVARIANTS.md).
+    end's, that call the emitted operations): a ring of PIPE_SIZE
+    bytes in a frame and at most PIPE_RECS (16) records of them, the
+    reference kernel's page buffers (a record's length, the bytes it
+    holds, and its fill, all ever written to its page; the oldest
+    record's slot and the count), under the pipe's lock (class pipe);
+    a second adaptive lock, the call mutex (class file), that a call
+    of either end's file holds from its start to its end (files/
+    vfs.c's bracket) and gives up while it waits, as the reference
+    kernel's pipe mutex; counts of open ends; and two wait channels
+    on the sleep queue with a sequence word each, in the shape of
+    proc's wait channel (counted up under the sleep queue's lock by
+    the waker, read under the pipe lock by the waiter, compared under
+    the sleep queue's lock), so no wake between a test and a sleep is
+    lost. The read end's file is read by peek and commit (rw.lean's
+    loop): pipe_peek copies at most k bytes of the current piece, the
+    rest of the oldest record or of the bytes the call still wants,
+    into the caller's chunk and takes nothing; with no record it
+    answers 0 with no write end open or past the call's first byte,
+    EAGAIN non-blocking, else sleeps interruptibly; pipe_commit takes
+    the piece just copied out, the ring's bytes and the record's, and
+    the record once empty, and wakes the writers. pipe_read, for the
+    AF_UNIX streams (unix_glue.c, a kernel buffer, no call mutex),
+    takes whole pieces until n bytes or no record. pipe_write takes
+    all n bytes, sleeping for room and a slot: a write of fewer than
+    PIPE_BUF merges into the newest record when its page has room,
+    else takes a record; a write of at most PIPE_BUF waits for room
+    for all of it and goes in whole; EPIPE and SIGPIPE to the
+    caller's group with no read end open (inside the call mutex the
+    signal is owed to the call's end, pipe_prims.h). pipe_write_fault
+    answers a write whose copy in faulted as the reference kernel's:
+    EPIPE with no read end, EFAULT where the bytes would have merged,
+    else, once a slot is free (EAGAIN, or a wait), an empty record
+    and EFAULT. A read end polls readable with a record held, an
+    empty one too; a write end writable with room and a free slot.
+    Every end's release wakes the other side, and the second end's
+    frees the pipe. No lock of the layer is held across the sleep or
+    the wake. An end is a reference to the pipe: a closer counts its
+    end down under the pipe's lock, releases the lock, wakes the
+    other side, and only then counts `closed`, the ends gone, up by
+    an atomic add outside the lock; the closer that finds it 1
+    frees. So no thread is inside a call of either lock, or on its
+    way to a word of the pipe, when the memory goes (pipe2_safe.lean,
+    `lock_outlives`, `free_alone`; concurrency/INVARIANTS.md, "A lock
+    outlives its calls"). Two earlier shapes did not have this:
+    before 2026-11-12 two closers on two CPUs could free the pipe
+    under the first's wake, and until 2026-11-17 (PLAN.md, p4) the
+    free was decided under the pipe's own lock, so the last closer
+    could free it while the other was still inside its release of
+    that lock. A pipe has two ends, one of each kind, each released
+    once (pipe_alloc.c makes them as two open files), which "the
+    second" relies on. The pipe is the sleep queue's third client
+    (decision 12) and shares its no-lost-wakeup obligation.
+    Its proof: pipe2.lean is the program (its first program,
+    pipe.lean, and that one's proofs were deleted when it replaced
+    them, PLAN.md, p3, step 2c), and of it, over the locks'
+    specification, are proved: each lock's mutual exclusion
+    (pipe2_lock.lean, `pipe_mutex`, `call_mutex`); that no word of a
+    pipe is touched after its free, with the counts exact, the freer
+    alone, and both locks outliving every call of them
+    (pipe2_safe.lean, `touch_live`, `counts_exact`, `free_alone`,
+    `lock_outlives`); that the records' lengths sum to len, each at
+    most its fill and each fill at most a page (pipe2_ring.lean's
+    `RI`), the bytes a write puts in are the history's from wtot
+    (`write_bytes`), a peek's are the piece's and it takes none
+    (`peek_bytes`, `peek_takes_nothing`), a commit takes from rtot
+    the bytes the caller copied out since its last, in order
+    (`commit_bytes`), a read whose copy faulted leaves the bytes it
+    copied out since its last commit the pipe's next
+    (`efault_keeps`), a socket's read takes the next bytes
+    (`read_bytes`), and a write of at most PIPE_BUF goes in whole
+    (`write_atomic`) (pipe2_bytes.lean); and that no sleeper's
+    wakeup is lost (a reader's, a writer's, a faulted write's), each
+    wake owed is paid, end of file and EPIPE come exactly when no end
+    of the other kind is open, and the polls answer by records
+    (pipe2_wakeup.lean, `no_lost_wakeup_reader`, `_writer`,
+    `_fault`, `oweR_paid`, `oweW_paid`, `eof_exact`, `epipe_exact`,
+    `read_waits_right`, `poll_read`, `poll_write`); and that a
+    holder gives the pipe's lock up within PIPE_MAX = max (39 + 6 *
+    PIPE_SIZE) (12 + 5 * PIPE_SIZE + 23 * PIPE_RECS) model steps of
+    its own instructions, the write's copy loop and the socket read's
+    loop over its records the two longest (pipe2_bound.lean,
+    `section_bounded`; the lock's waiting is before the section and
+    not counted; the call mutex is held across a call's copies and
+    its waits release it, so it has no such bound, as an open file's
+    position lock has none). These are of the program over the locks' specification,
+    sequentially consistent, and under x86-TSO (pipe2_tso.lean,
+    below); the refinement to the lock's code is owed (PLAN.md, the
+    pipe's row, g4). pipe.c is emitted from the program's eight
+    operations (pipe2_gen.lean); what they call beside the locks,
+    the wait, the wake, the signal and the free, is pipe_prims.h's
+    and pipe_alloc.c's, trusted (arch/x86_64/INVARIANTS.md).
     The x86-TSO form is model/DRF.lean's footprint form as
-    files/fd_tso.lean applies it, unchanged (PLAN.md, the pipe's row,
-    g3; read 2026-11-12, and again at p4's 314 instructions). By the
-    program's text:
+    files/fd_tso.lean applies it (PLAN.md, the pipe's row, g3), by
+    pipe2_tso.lean: `pipe_tso`, every TSO-reachable state's view is
+    SC-reachable, so the theorems above hold of it. By the program's
+    text (`tso_table`, its 652 instructions in one evaluation):
     - written only by read-modify-writes, which drain the buffer:
-      `rseq` and `wseq` (fetchAdd 83, 200, 227, 229, 258, 260),
-      `closed` (the allocator's xchg 16; fetchAdd 230, 261: two
-      closers count it at once, outside the lock, so it cannot be a
-      plainly stored word, and pipe_alloc.c sets its 0 by an atomic
-      store), `plive` (cas 8, xchg 232, 263), `boxr` and `boxw`
-      (cas 26, 39; xchg 34, 47), the lock's `owner` (cas at each
-      acquire, xchg at each release) and the CPU's `current` and
-      `state` (xchg 0, 1);
-    - of these, loaded with no lock held: `rseq` at 101 and 107 and
-      `wseq` at 167 and 173, the waits' loads (the loads of `sq`, at
-      98 and 164, are under the lock), and `current` at each acquire,
-      a CPU's own;
-    - stored plainly: `ring`, `head`, `len`, `readers`, `writers`,
-      a caller's `rbuf` and `wbuf`, and the proof's `hist`, `rtot`,
-      `wtot`. These are `prot`.
-    `Footprint` admits a word written only by a draining instruction
-    and loaded anywhere: such a word is left out of `prot`, and the
-    clauses ask only of `prot` words (`plain`, `apartAcc`) and of
-    pending stores (the rest, with `pendProt` keeping those to `prot`
-    words), so nothing is asked of it; no buffer ever holds it, and
-    fd_tso's `unprot_tso` (its box, its files' counts, its
-    allocator's words) is the theorem that memory has it as the view
-    does. So the waits' unlocked loads need nothing. What `Pend` must
-    hold, as fd_tso's three windows: a section of pipe `l`, that
-    pipe's protected cells; a CPU's own `rbuf` and `wbuf`, always
-    (the index carries `cpu`, and `wbuf` is stored outside any lock,
-    at 124); and the maker's stores (head, len, rtot, readers,
-    writers at 10 to 15), which are pending until the maker's
-    exchange of `closed` at 16 drains them; the footprint is kept
-    past it, to the maker's next read-modify-write (a box's cas or
-    xchg, or an acquire), so it is a fact of the state, as
-    fd_tso's `Sole`, not a pc window: every stake in the pipe is
-    this CPU's and no box holds it (pipe_life.lean's `alone`, kept by
-    stakes moving only through the boxes). pipe_ring.lean's `foot`
-    covers the maker at 10 to 13 and the ring layer's cells only; it
-    is the SC half of the first window, not the whole `Pend`. A run of
-    the program under TSO (a buffer per CPU, flushed at random; 1.5
-    million steps) bore this out: only `prot` words were buffered, no
-    two buffers held one word, no access was to a word another CPU
-    had buffered, and the maker's stores were seen pending as far as
-    the acquire's cas at 60 (that run was of the listing before p4,
-    whose maker had no draining instruction; it has not been made
-    again).
+      `rseq` and `wseq`, `closed` (the maker sets its 0 by an
+      exchange, pc 18; two closers count it up at once, outside the
+      lock, so it cannot be a plainly stored word), the allocator's
+      `plive`, the boxes, the `owner` words of both locks (`p`, and
+      the call mutex `p + NP`), and the CPU's `current` and `state`.
+      These are outside the footprint, so the waits' unlocked loads
+      of the sequence words need nothing, and `unprot_tso` says
+      memory has them as the view does;
+    - stored plainly: `head`, `len`, `rhead`, `rcnt`, `readers`,
+      `writers`, the ring, the records' `rlen` and `rfill`, a
+      caller's `rbuf`, `ubuf` and `wbuf`, and the proof's `hist`,
+      `rtot` and `wtot`.
+    What `Pend` must hold, as fd_tso's three windows: in a section of
+    a pipe's lock, that pipe's cells; always, the CPU's own three
+    buffers (the file reader between its peek and its commit touches
+    only its own `rbuf` and `ubuf`, and the write stores `wbuf`
+    outside any lock: none needs the call mutex); and the cells of a
+    pipe the CPU is alone with (`Sole`: out of every section, the
+    pipe allocated and in no box, no other CPU with a stake in it),
+    the maker's stores at 10 to 17, pending until its exchange of
+    `closed` at 18 drains them, the footprint kept past it to the
+    CPU's next read-modify-write, as a fact of the state. A record's
+    slot is below PIPE_RECS at each of its fourteen accesses
+    (`slot_lt`), and the buffers' indices below CHUNK, so every
+    access is to a footprint of its own CPU and apart from every
+    other's (`acc_site`, `acc_stake`).
   eventfd (eventfd.c, emitted from eventfd.lean; eventfd_alloc.c,
     trusted, makes it with its open file, frees it at the file's
     release, holds the table that calls the emitted operations, and
@@ -2340,9 +2388,9 @@ Implementations:
     so the ring holds whole records). So the ring's bound, the
     order of bytes and of messages and each being read once, a
     reader's and a writer's sleep and wakeup, and end of file at
-    the last write end's release are pipe.lean's theorems of that
-    text (pipe_bytes, pipe_wakeup, pipe_safe, pipe_bound,
-    pipe_tso), relied on here with the pipe's own contract: the
+    the last write end's release are pipe2.lean's theorems of that
+    text (pipe2_bytes, pipe2_wakeup, pipe2_safe, pipe2_bound,
+    pipe2_tso), relied on here with the pipe's own contract: the
     caller holds an end. That contract is kept by holding end
     *files* (arch/x86_64/INVARIANTS.md, "files/unix_glue.c", (a)):
     shutdown takes a write end's word away under the socket file's
@@ -2797,7 +2845,7 @@ fcntl.lean, stat, faccessat and readlinkat's, vncall.lean,
 getcwd's and chdir's, cwdcall.lean, openat's, opencall.lean,
 pipe2's, pipe2call.lean, and start_dir and resolve's, resolve.lean;
 the other links to fd.lean's, and those to vnode.lean's,
-fscontext.lean's and pipe.lean's invariants are owed);
+fscontext.lean's and pipe2.lean's invariants are owed);
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:

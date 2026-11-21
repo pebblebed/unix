@@ -51,7 +51,7 @@ defaultTargets = [
   "rw_gen",
   "mem_gen",
   "fd_gen",
-  "pipe_gen",
+  "pipe2_gen",
   "eventfd_gen",
   "sock_gen",
   "flight_gen",
@@ -1033,20 +1033,21 @@ roots = [
   "files.fuse_node_step",
   "files.fuse_node_thm",
   "files.fuse_node_gen",
-  "files.pipe",
-  "files.pipe_gen",
-  "files.pipe_bound",
-  "files.pipe_bytes",
-  "files.pipe_life",
-  "files.pipe_life_step",
-  "files.pipe_lock",
-  "files.pipe_ring",
-  "files.pipe_ring_step",
-  "files.pipe_safe",
-  "files.pipe_tso",
-  "files.pipe_wake",
-  "files.pipe_wake_step",
-  "files.pipe_wakeup",
+  "files.pipe2",
+  "files.pipe2_lock",
+  "files.pipe2_life",
+  "files.pipe2_life_step",
+  "files.pipe2_safe",
+  "files.pipe2_recs",
+  "files.pipe2_ring",
+  "files.pipe2_ring_step",
+  "files.pipe2_bytes",
+  "files.pipe2_wake",
+  "files.pipe2_wake_step",
+  "files.pipe2_wakeup",
+  "files.pipe2_tso",
+  "files.pipe2_bound",
+  "files.pipe2_gen",
   "files.rw",
   "files.rw_gen",
   "files.rw_ledger",
@@ -1102,9 +1103,9 @@ srcDir = "."
 root = "files.fd_gen"
 
 [[lean_exe]]
-name = "pipe_gen"
+name = "pipe2_gen"
 srcDir = "."
-root = "files.pipe_gen"
+root = "files.pipe2_gen"
 
 [[lean_exe]]
 name = "sock_gen"

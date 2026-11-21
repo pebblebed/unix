@@ -17,15 +17,19 @@
  * the two kernels are known to answer differently, and that PLAN.md
  * (p2) records as left, is printed "n: ", which the harness does not
  * compare: it stays in the serial log (DIFF_KEEP) for the record.
- * So are the pipe's reads that find bytes: this kernel takes a
- * chunk before its copy out and loses it when the copy faults, where
- * the reference kernel leaves the bytes in the pipe; the mend is
- * PLAN.md's p3 (a peek, then a commit of what was copied), and its
- * lines become "t: " with it. The pipe's empty, end-of-file and
- * untouched-buffer reads, and its writes, are compared. It ends
+ * The counts of the pipe's reads that find bytes are compared: both
+ * kernels count whole pieces of the pipe's buffers and leave whole a
+ * piece whose copy faults (PLAN.md, p3; files/pipe2.lean), but for a
+ * long read that the capacities answer differently (4096 bytes here,
+ * 16 pages there) and readv, one call a vector here (syscall/ABI.md).
+ * pipe_keeps judges what any count must keep (every byte counted or
+ * still in the pipe, in order) and pipe_buffers the reference
+ * kernel's rules, each line compared. The pipe's empty, end-of-file
+ * and untouched-buffer reads, and its writes, are compared. It ends
  * by sleeping, so neither kernel has an init exit to react to. */
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -33,7 +37,9 @@
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
+#include <sys/wait.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 
 #define PG 4096
@@ -160,11 +166,11 @@ static void pipe_reads(void)
     fresh_pipe();
     wr(pw, s, 16);
     r = rd(pr, edge, 16);
-    printf("n: pipe read unmapped %s, then %s\n", ans(r), next(pr, 64));
+    printf("t: pipe read unmapped %s, then %s\n", ans(r), next(pr, 64));
     fresh_pipe();
     wr(pw, s, 16);
     r = rd(pr, ro, 16);
-    printf("n: pipe read read-only %s, then %s\n", ans(r), next(pr, 64));
+    printf("t: pipe read read-only %s, then %s\n", ans(r), next(pr, 64));
     fresh_pipe();
     wr(pw, s, 16);
     r = rd(pr, fresh, 16);
@@ -177,7 +183,7 @@ static void pipe_reads(void)
     fresh_pipe();
     wr(pw, s, 16);
     r = rd(pr, edge - 8, 16);
-    printf("n: pipe read across the edge by 8 %s, then %s\n", ans(r), next(pr, 64));
+    printf("t: pipe read across the edge by 8 %s, then %s\n", ans(r), next(pr, 64));
     /* 8192 bytes, one write; the buffer's first page good */
     fresh_pipe();
     fill(good, 8192, 0);
@@ -194,20 +200,20 @@ static void pipe_reads(void)
     wr(pw, good, PG);
     r = rd(pr, edge - 1024, PG);
     left = rd(pr, good, sizeof good);
-    printf("n: pipe read 4096 1024 below the edge %s, then %s\n", ans(r), ans(left));
+    printf("t: pipe read 4096 1024 below the edge %s, then %s\n", ans(r), ans(left));
     /* the same with 300 below: a whole chunk and a part */
     fresh_pipe();
     fill(good, PG, 0);
     wr(pw, good, PG);
     r = rd(pr, edge - 300, PG);
     left = rd(pr, good, sizeof good);
-    printf("n: pipe read 4096 300 below the edge %s, then %s\n", ans(r), ans(left));
+    printf("t: pipe read 4096 300 below the edge %s, then %s\n", ans(r), ans(left));
     /* the same with 16 bytes in four writes of 4 */
     fresh_pipe();
     for (int i = 0; i < 4; i++)
         wr(pw, s + 4 * i, 4);
     r = rd(pr, edge - 8, 16);
-    printf("n: pipe read four writes across the edge by 8 %s, then %s\n", ans(r), next(pr, 64));
+    printf("t: pipe read four writes across the edge by 8 %s, then %s\n", ans(r), next(pr, 64));
     /* readv: a good first vector, a bad second */
     fresh_pipe();
     wr(pw, s, 16);
@@ -218,7 +224,156 @@ static void pipe_reads(void)
     wr(pw, s, 16);
     struct iovec v2[2] = { { edge, 8 }, { base, 8 } };
     r = sc(syscall(SYS_readv, pr, v2, 2));
-    printf("n: pipe readv unmapped then good %s, then %s\n", ans(r), next(pr, 64));
+    printf("t: pipe readv unmapped then good %s, then %s\n", ans(r), next(pr, 64));
+}
+
+/* ---- a faulting pipe read loses no bytes (p3's judge) -------------- */
+
+/* After a read whose copy faulted: the bytes it counted, found at the
+ * start of its buffer, then all the pipe still holds, against the n
+ * bytes the write took. The line says so only when every byte is
+ * there once, in order, as the reference kernel's always is; the
+ * kernel before p3 takes its chunk before the copy out, and the line
+ * says how many of the n are left. It holds whatever the count, so
+ * it stands even where the counts above may differ. */
+static char sent[8192], held[8192 + 64];
+
+static void keeps(const char *what, long r, const char *at, long n)
+{
+    long have = r > 0 ? r : 0;
+    memcpy(held, at, (size_t)have);
+    for (;;) {
+        long m = rd(pr, held + have, sizeof held - (size_t)have);
+        if (m <= 0)
+            break;
+        have += m;
+    }
+    if (have == n && memcmp(held, sent, (size_t)n) == 0)
+        printf("t: pipe keeps after %s: every byte, in order\n", what);
+    else
+        printf("t: pipe keeps after %s: %ld of %ld, %s\n", what, have, n,
+               memcmp(held, sent, (size_t)(have < n ? have : n)) == 0 ? "a prefix" : "out of order");
+}
+
+static void pipe_keeps(void)
+{
+    long r, n;
+
+    memcpy(sent, "0123456789abcdef", 16);
+    fresh_pipe();
+    n = wr(pw, sent, 16);
+    r = rd(pr, edge, 16);
+    keeps("a read unmapped", r, edge, n);
+    fresh_pipe();
+    n = wr(pw, sent, 16);
+    r = rd(pr, ro, 16);
+    keeps("a read read-only", r, ro, n);
+    fresh_pipe();
+    n = wr(pw, sent, 16);
+    r = rd(pr, edge - 8, 16);
+    keeps("a read across the edge by 8", r, edge - 8, n);
+    fresh_pipe();
+    n = 0;
+    for (int i = 0; i < 4; i++)
+        n += wr(pw, sent + 4 * i, 4);
+    r = rd(pr, edge - 8, 16);
+    keeps("four writes, a read across the edge by 8", r, edge - 8, n);
+    fresh_pipe();
+    n = wr(pw, sent, 16);
+    struct iovec v[2] = { { base, 8 }, { edge, 8 } };
+    r = sc(syscall(SYS_readv, pr, v, 2));
+    keeps("readv good then unmapped", r, base, n);
+    fresh_pipe();
+    n = wr(pw, sent, 16);
+    struct iovec v2[2] = { { edge, 8 }, { base, 8 } };
+    r = sc(syscall(SYS_readv, pr, v2, 2));
+    keeps("readv unmapped then good", r, base, n);
+    /* long writes: the pattern, as far as each kernel's pipe takes it */
+    fill(sent, sizeof sent, 0);
+    fresh_pipe();
+    n = wr(pw, sent, sizeof sent);
+    r = rd(pr, base + PG, sizeof sent);
+    keeps("a read of 8192 a page below the edge", r, base + PG, n);
+    fresh_pipe();
+    n = wr(pw, sent, PG);
+    r = rd(pr, edge - 1024, PG);
+    keeps("a read of 4096 1024 below the edge", r, edge - 1024, n);
+    fresh_pipe();
+    n = wr(pw, sent, PG);
+    r = rd(pr, edge - 300, PG);
+    keeps("a read of 4096 300 below the edge", r, edge - 300, n);
+}
+
+/* ---- the reference kernel's pipe buffers (p3's count) -------------- */
+
+/* A pipe read counts whole pieces, a piece being the rest of the oldest
+ * buffer or of the request, and leaves whole a piece whose copy faults.
+ * A small write merges into the newest buffer while its page has room
+ * past all that was ever written to it; a write that faults on a new
+ * page leaves that page in the pipe, empty, for the next small write to
+ * merge into, and poll finds it readable. A read waits only for its
+ * first byte. files/pipe_linux_sim.py models each rule, and these lines
+ * are the reference kernel's on each. */
+static void pipe_buffers(void)
+{
+    long a, b, c, d, e, f;
+
+    fill(sent, sizeof sent, 0);
+    /* two buffers: 1500 written after 3000 of which 2000 were read */
+    fresh_pipe();
+    a = wr(pw, sent, 3000);
+    b = rd(pr, good, 2000);
+    c = wr(pw, sent, 1500);
+    d = rd(pr, edge - 1800, 2500);
+    e = rd(pr, good, sizeof good);
+    printf("t: pipe buffers, a read across two: %s %s %s, %s, then %s\n", ans(a), ans(b), ans(c),
+           ans(d), ans(e));
+    /* one buffer: two writes of 1000 merged */
+    fresh_pipe();
+    a = wr(pw, sent, 1000);
+    b = wr(pw, sent, 1000);
+    c = rd(pr, edge - 1500, 2000);
+    d = rd(pr, good, sizeof good);
+    printf("t: pipe buffers, two writes merged: %s %s, %s, then %s\n", ans(a), ans(b), ans(c),
+           ans(d));
+    /* the empty buffer a faulted write leaves, and the write merged into it */
+    fresh_pipe();
+    a = wr(pw, sent, 3000);
+    b = rd(pr, good, 2500);
+    c = wr(pw, edge - 100, 1200);
+    d = wr(pw, sent, 1000);
+    e = rd(pr, edge - 700, 1500);
+    f = rd(pr, good, sizeof good);
+    printf("t: pipe buffers, a faulted write's empty page: %s %s %s %s, %s, then %s\n", ans(a),
+           ans(b), ans(c), ans(d), ans(e), ans(f));
+    /* poll after a faulted write to an empty pipe, and after a read */
+    fresh_pipe();
+    a = wr(pw, edge, 16);
+    struct pollfd q = { pr, POLLIN, 0 };
+    b = sc(poll(&q, 1, 0));
+    int first = q.revents;
+    c = rd(pr, good, 64);
+    q.revents = 0;
+    d = sc(poll(&q, 1, 0));
+    printf("t: pipe buffers, poll after a faulted write: %s, poll %s %#x, read %s, poll %s %#x\n",
+           ans(a), ans(b), first, ans(c), ans(d), q.revents);
+    /* a blocking read answers with what it found: 256, the next 256 a
+     * second later */
+    fresh_pipe();
+    fcntl(pr, F_SETFL, 0);
+    pid_t child = fork();
+    if (child == 0) {
+        wr(pw, sent, 256);
+        struct timespec t = { 1, 0 };
+        nanosleep(&t, NULL);
+        wr(pw, sent + 256, 256);
+        _exit(0);
+    }
+    a = rd(pr, good, 512);
+    waitpid(child, NULL, 0);
+    fcntl(pr, F_SETFL, O_NONBLOCK);
+    b = rd(pr, good, 512);
+    printf("t: pipe buffers, a blocking read of 512 while 256 wait: %s, then %s\n", ans(a), ans(b));
 }
 
 static void pipe_writes(void)
@@ -423,6 +578,8 @@ int main(void)
     tty_reads(&quiet);
 
     pipe_reads();
+    pipe_keeps();
+    pipe_buffers();
     pipe_writes();
     pipe_eof();
     eventfd_cases();

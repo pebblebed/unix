@@ -687,7 +687,8 @@ across the whole call; or only the threads of one group reach it
 and it is freed after the last has left. An object must not decide
 its own free under its own adaptive lock. By kind:
   pipe (files/pipe_prims.h, class pipe): PROVED of the program over
-    the specification, files/pipe_safe.lean, `lock_outlives`. An end
+    the specification, files/pipe2_safe.lean, `lock_outlives`, of
+    the pipe's lock and of its call mutex (class file). An end
     is a reference; a closer gives its reference up, by an atomic
     count outside the lock, after its release of the lock and its
     wake have returned; the count that makes two frees. Before p4

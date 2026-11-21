@@ -462,7 +462,7 @@ of waiting on its own server.
 (d) AF_UNIX, AF_NETLINK and raw sockets.
 
 AF_UNIX needs no daemon and no protocol: a stream socketpair is two
-of the proved pipe's rings (files/pipe.lean) in one object, a
+of the proved pipe's rings (files/pipe2.lean) in one object, a
 datagram socketpair a record ring (FILE_RECORD's shape), and
 SCM_RIGHTS moves file references from one process's table to a
 message and into another's (the descriptor table's install,

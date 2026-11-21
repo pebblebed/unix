@@ -1,16 +1,17 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The trusted half of a pipe (arch/x86_64/INVARIANTS.md): its making
  * and its free, and the two file_ops tables that call the emitted
- * operations of files/pipe.c (files/pipe.lean). pipe_create is the
+ * operations of files/pipe.c (files/pipe2.lean). pipe_create is the
  * model's `allocBody`: a record and the ring's frame, the ring empty,
- * one end of each kind, neither gone; the two open files are the
+ * no record (rhead and rcnt 0, by the memset), one end of each kind,
+ * neither gone; the two open files are the
  * ends, each released once, which is what makes "the second closer"
- * the last (files/pipe.lean, release). pipe_free is the model's
+ * the last (files/pipe2.lean, release). pipe_free is the model's
  * exchange of `plive` to 0: the closer whose count of `closed` makes
  * two calls it, outside the pipe's lock and after its own release
  * of it and its wake have returned, so no thread is inside a call of
- * the lock or reaches the pipe again (files/pipe_safe.lean,
- * lock_outlives, free_alone). */
+ * the lock or reaches the pipe again (files/pipe2_safe.lean,
+ * lock_outlives, free_alone, of both its locks). */
 #include <stdbool.h>
 #include <stddef.h>
 #include "files/vfs.h"
@@ -93,9 +94,49 @@ static uint64_t read_op(struct file *f, void *buf, uint64_t n)
     return pipe_read(f->priv, buf, n, f->flags & O_NONBLOCK);
 }
 
+/* The read end's file is read by pieces (files/vfs.c, file_read_peek and
+ * file_read_commit; files/pipe2.lean, `peek` and `commit`), under the
+ * call mutex its call holds (call_begin). */
+static uint64_t peek_op(struct file *f, void *buf, uint64_t off, uint64_t k, uint64_t want,
+                        uint64_t first, uint64_t *end)
+{
+    return pipe_peek(f->priv, buf, off, k, want, first, f->flags & O_NONBLOCK, end);
+}
+
+static void commit_op(struct file *f, uint64_t n) { pipe_commit(f->priv, n); }
+
+/* The write end's file is written under the call mutex its call holds,
+ * which pipe_write releases while it waits (`cm`); a write whose copy in
+ * faulted is answered by pipe_write_fault, the same. */
 static uint64_t write_op(struct file *f, const void *buf, uint64_t n)
 {
-    return pipe_write(f->priv, buf, n, f->flags & O_NONBLOCK);
+    return pipe_write(f->priv, buf, n, f->flags & O_NONBLOCK, 1);
+}
+
+static uint64_t write_fault_op(struct file *f, uint64_t n)
+{
+    return pipe_write_fault(f->priv, n, f->flags & O_NONBLOCK, 1);
+}
+
+/* Both ends' calls hold the pipe's call mutex from start to end (files/
+ * vfs.c, file_read_begin and file_write_begin). */
+static void call_begin(struct file *f)
+{
+    adaptive_acquire(&((struct pipe *)f->priv)->call);
+    thread_self()->pipe_call = 1;
+}
+
+/* The call's end: the mutex given back, then a SIGPIPE pipe_sigpipe owed
+ * inside the call sent (files/pipe_prims.h). */
+static void call_end(struct file *f)
+{
+    struct thread *t = thread_self();
+    t->pipe_call = 0;
+    adaptive_release(&((struct pipe *)f->priv)->call);
+    if (t->sigpipe_due != 0) {
+        t->sigpipe_due = 0;
+        proc_send(me_proc(), SIGPIPE);
+    }
 }
 
 static void read_release(struct file *f) { pipe_end_release(f->priv, 1); }
@@ -133,11 +174,13 @@ static uint64_t pipe_no_write(struct file *f, const void *buf, uint64_t n)
 
 static const struct file_ops pipe_read_ops = {
     .read = read_op, .write = pipe_no_write, .poll = read_poll, .release = read_release,
-    .gen = read_gen,
+    .gen = read_gen, .peek = peek_op, .commit = commit_op, .call_begin = call_begin,
+    .call_end = call_end,
 };
 static const struct file_ops pipe_write_ops = {
     .read = pipe_no_read, .write = write_op, .poll = write_poll, .release = write_release,
-    .gen = write_gen,
+    .gen = write_gen, .call_begin = call_begin, .call_end = call_end,
+    .write_fault = write_fault_op,
 };
 
 uint64_t pipe_create(uint64_t flags, struct file **rd, struct file **wr)
@@ -147,6 +190,7 @@ uint64_t pipe_create(uint64_t flags, struct file **rd, struct file **wr)
         return ERR(ENOMEM);
     memset(p, 0, sizeof *p);
     p->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_PIPE);
+    p->call = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_FILE);
     p->ring_frame = frame_alloc(FRAME_OWNER_PIPE);
     if (p->ring_frame == FRAME_NONE) {
         kfree(p);

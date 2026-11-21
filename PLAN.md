@@ -32,6 +32,12 @@ truncation; the dispatcher's step theorem split into
 syscall/dispatch.lean and dispatch_step.lean); and w2d's directories,
 the proved family and the calls, below. g6e corrected the census's C
 prototype table and reviewed all 28 calls whose classification changed.
+LANDED 2026-11-20, gated: p3 (a pipe read whose copy out faults
+counts and keeps as the reference kernel's, by its page buffers: the
+generic layer's peek and commit, files/pipe.c emitted from
+files/pipe2.lean and its proofs, the first pipe family deleted,
+t_rdfault's pipe read lines judged; its entries below, "p3, step 1"
+to "p3, step 3").
 IN FLIGHT, in order of how near each is.
 (1) G8p, part 2: port scheduler/whole3's family onto runqueue3's
 enqueue, so that the scheduler's liveness and INTR_OFF_MAX are
@@ -62,8 +68,7 @@ below has the detail): pw1 (a wake
 of a process's channel after proc_lock is released: a possible
 write to a freed record, by reading only; wants a judge like p4's);
 m6 (two groups on one address space can panic space_protect and
-space_unmap_run, by reading only); p3 (the pipe's read by
-peek-then-commit, so a faulting read loses no bytes); n2c (UDP and
+space_unmap_run, by reading only); n2c (UDP and
 names through netd), n2f's cut 2 (AF_UNIX bind, listen, accept);
 sp2 (thread placement at creation, doc/sched-survey.md); w2e
 (rename), w2f (links), w2g (mount(2) "tmpfs"); u1f and u1g (FUSE's
@@ -9262,6 +9267,407 @@ family's guarantees: no lost wakeup, bytes in order, none
 duplicated, none lost). n2f's AF_UNIX pairs read through the same
 operations, so they inherit it; n2f needs the read end's operations
 to keep their names and contracts, the peek and commit beside them.
+p3 REVISED, 2026-11-20 (the owner's questions: does a WIP really
+mend a read into a page not yet resident, and must every file
+system's read mend it again). The WIP found in the tree did not.
+It edited files/pipe.c by hand, which is emitted (pipe.c no longer
+matched pipe.lean, so make failed), and the edit was a no-op:
+pipe_read's buf is the thread's chunk (vfs.c, file_read_chunk), a
+kernel buffer, so its loop cannot fault and its "commit" was always
+taken. Its judge (build/pipepeek/t_pipepeek.c) returned 0 and read
+nothing. Its line here claimed `efault_keeps`, which does not exist.
+The edit and the line are undone; the judge and a pipe.c.bak are
+left for the owner to delete. A page not yet resident was never the
+fault: uaccess_copy_out faults it in and retries (fault_in_asked),
+and t_rdfault's "pipe read untouched" agrees with the reference
+kernel. The loss is a copy out that ends in EFAULT (a buffer
+unmapped or read-only, or unmapped by another thread mid-read)
+after pipe_read has moved head and len.
+The owner's word (2026-11-20): the reference kernel's count. Its
+pipe (fs/pipe.c, 6.12) is a list of at most 16 page buffers, each an
+offset and a length, under a mutex held across a read or a write
+call but while the call waits, which a read does only before its
+first byte. A read takes pieces, each the rest of the oldest buffer
+or of the request, and leaves whole a piece whose copy faults: it
+counts the whole pieces before it, or answers EFAULT. A write of n
+merges its first n mod 4096 bytes into the newest buffer when there
+is one and its offset, length and those bytes fit the page, then
+takes pages; a page whose copy faults stays in the pipe, empty: the
+next small write merges into it, and poll finds the pipe readable.
+The design. The pipe keeps its byte ring and beside it the records
+of those buffers (length; fill, the offset plus the length), at most
+16, and a call mutex, a new adaptive class before the pipe's lock in
+LOCKORDER, released while a call waits. vfs_read_user, for every
+file, holds the file's call lock across its loop (a positioned
+file's position lock, as sys_read holds it now; a pipe's call mutex;
+none otherwise) and becomes: peek the next chunk of the current
+piece, copy it out, commit the piece when its last chunk is out; a
+fault commits nothing of the piece; only the first peek may wait.
+vfs_write_user asks the pipe for the reference kernel's split (the
+merge piece, then pages), stages each, and on a faulted page has the
+pipe record an empty buffer. Poll is ready when a record is held.
+Where the mend belongs: the generic layer, once. rw.lean proves the
+loop of any file whose peek and commit keep a contract: a peek
+consumes nothing, and a commit consumes the piece just copied. A
+positioned file (tmpfs, the image, FUSE and any file system of
+regular files to come) has it already, every byte a piece: p2's
+file_read_keep, moving the position back over the bytes not copied,
+is its commit. A stream reads through the pipe's ring (FIFOs, n2f's
+AF_UNIX streams). Eventfd, the terminal and a datagram keep the
+reference kernel's taking on a fault (p2's agreements), as
+FILE_WHOLE and FILE_RECORD do now. So no file system's read is
+mended again: a new one of regular files needs nothing, and a new
+kind of stream reads through the ring or brings a peek and commit
+and proves the contract alone.
+What stays different: the capacity (4096 bytes here, 16 pages
+there), so the two agree on every execution in which neither pipe
+fills; and readv of a good vector then a bad one, one call a vector
+here (syscall/ABI.md: 8, then 8, where the reference kernel answers
+EFAULT and leaves 16) until readv is one call over its vectors.
+The simulator: files/pipe_linux_sim.py models the reference
+kernel's pipe_read and pipe_write and runs the design against it on
+random calls (writes and reads faulting from a random byte, polls,
+the writer's close) while neither pipe fills: 20 000 runs, 104 161
+writes, 285 731 reads (112 431 faulted), every answer, every byte
+written to the program's memory and poll after every call the
+reference kernel's. Its mutants each differ: a commit per chunk (the
+byte count first proposed), no merge, the merge tested on the
+length, no empty page after a faulted write, poll by bytes held.
+The judge, user/t_rdfault.c: pipe_keeps (nine cases, every byte
+counted or still in the pipe, in order) and pipe_buffers (each rule
+above, and a blocking read). Run (test/diff, t_rdfault alone): the
+reference kernel's lines are the model's predictions on every rule
+(across two buffers 1000, then 1500; two writes merged EFAULT, then
+2000; after the empty page 500, then 1000; poll readable after a
+faulted write, then not; a blocking read 256, then 256), so the
+model is checked against the kernel itself. This kernel differs on
+all fourteen lines. One more fault found so: a blocking read of more
+than SYS_WRITE_MAX asks for the next chunk with the wait on, so it
+waits again after a full chunk (512 a second later where the
+reference kernel answers 256 at once); the rule that only the first
+peek waits ends it. The lines fail test/diff until the mend, so they
+land with it; with the mend, pipe_reads' "n: " counts become "t: ",
+all but the two differences above.
+The mend, in order. (1) rw.lean's read loop with file_read_peek,
+file_read_commit and the call bracket, waiting only before its first
+byte; its proofs ported (copy_within, the ledger, calls_eq) and the
+loop's theorem stated of the contract; a positioned file's peek and
+commit p2's chunk and keep. (2) The pipe's program with the records,
+the call mutex, peek, commit, the write split and the empty page
+(pipe2*.lean, expand, port, contract): `efault_keeps` its instance
+of the contract, and the simulator's statements its theorems;
+pipe_read_poll by records. (3) The judge lands with them. Then readv
+as one call over its vectors.
+p3, step 1, 2026-11-20 (the owner's word: "go ahead with step 1").
+files/rw.lean's read loop is the protocol: `i` the copy's place (the
+copy out is still `vfs_copy_out_chunk(p + i, got)`, so
+syscall/dispatch_copy.lean and ucopy_sites.lean stand as they were),
+`done` the bytes committed, `[done, i)` the open piece;
+`file_read_peek(f, i - done, k, n - done, i == 0, &end, &fin, &err)`
+answers the next chunk of the piece, whether it ends the piece and
+whether the call stops; `file_read_commit(f, i - done)`, a call with
+no result and so no instruction, takes the piece; a fault's
+`file_read_keep(f, i - done, got, left)` answers what of the open
+piece counts; the answer is `done`. getdents64 is the same loop with
+its chunk answering end and fin and no commit (getdents_eq holds). The
+stop test is `fin != 0 || got + end == 0`, end being 0 or 1, one
+comparison where `&&` under `||` would want parentheses. Proved:
+copy_within with the new pcs (the read loop 0 to 40, seven longer;
+the write loop's pcs moved by seven), `count_within` (the answer at
+most n), `done_writes` (the count assigned only at its reset, a
+keep and a commit, where it becomes `i`), calls_eq; rw_ledger.lean
+moved by seven. In vfs.c (trusted, arch/x86_64/INVARIANTS.md): every
+file's piece is one chunk (end 1, a short chunk fin, the keep as p2's
+with the open piece checked empty), and past a call's first byte a
+file with a poll operation is read only when poll says it would not
+wait, but a record file (FILE_RECORD), whose read resumes the record
+it began chunk by chunk: the gate's first run, with no such
+exception, cut every datagram and seqpacket record and every netd
+request at 256 bytes (t_unix, the boot's netd case), since their poll
+speaks of the next record. So a pipe's or a stream socket's blocking
+read of more than
+SYS_WRITE_MAX now answers what it found, as the reference kernel's
+(t_rdfault's blocking read line agrees); the terminal, with no poll
+operation, still may wait, and a reader racing another between the
+poll and the read may too, until the pipe's call mutex. No pipe byte
+is kept yet on a fault: that is step 2. files/rw_sim.py (the write
+loop, read from the new listing) passes and its four mutants fail;
+the census counts 6115 instructions, seven more, nothing at risk new.
+The call bracket waits for step 2 and its call mutex: a call with no
+result compiles to no instruction, so adding it then moves no pc.
+p3, step 2, the plan (2026-11-20, the owner's word: "go ahead with
+step 2"). A second program of the pipe, files/pipe2.lean, beside the
+first (expand, port, contract, as X12b's drain), in three cuts.
+(2a) The program and its flat form, nothing proved or emitted, with
+files/pipe2_sim.py running it on random interleavings against the
+first family's statements and, one call at a time, against
+pipe_linux_sim.py's model of the reference kernel. Its words beside
+the first's: the records (rlen and rfill at p * 16 + s, rhead, rcnt),
+and the call mutex, a second adaptive lock of the pipe (a class
+before pipe in LOCKORDER) that vfs_read_user and vfs_write_user hold
+across a call through file_read_begin and file_read_end (and the
+write's), calls with no result, so rw.lean's pcs stand, and that a
+call releases while it waits. Its operations: pipe_peek and
+pipe_commit, for the read end's file; pipe_write, by the reference
+kernel's merge rule into a record; pipe_write_fault, the empty record
+of a faulted page (rw.lean's write loop calls file_write_fault at a
+copy in's fault, a call with no result); pipe_read, kept for the
+AF_UNIX streams of files/unix_glue.c, which read the ring into a
+kernel buffer that cannot fault, taking whole pieces and the records
+with them; the polls by records. (2b) The proofs ported, a file at a
+time, each with its statement for the new words: pipe_lock (both
+locks), pipe_safe, pipe_bytes (the bytes committed are the next
+taken, in order, each once; a peek takes none), pipe_wakeup (a peek
+wakes none; a commit wakes the writers), pipe_life, pipe_ring (the
+records' lengths sum to len, each fill at most PIPE_BUF, at most 16),
+pipe_bound (the peek's and the commit's sections), pipe_tso, and
+`efault_keeps` (a read whose copy faulted committed nothing of the
+open piece). (2c) pipe.c emitted from pipe2, the first family
+deleted, files/pipe_alloc.c's read op through vfs.c's peek and commit
+for a pipe, and the judge's lines land.
+p3, step 2a, 2026-11-20 (the owner's word: "go ahead with 2a"). The
+checkpoint is in: files/pipe2.lean, the program and its flat form
+(652 instructions, prog_eq by decide), built with the pipe's family
+(files/Makefile names it) and emitting nothing, and files/pipe2_sim.py.
+The program as planned, with one change the simulator forced: a write
+whose copy faulted is not a call with no answer. The reference
+kernel's pipe_write takes a slot before it copies, so a faulting
+write to a pipe whose 16 slots are full waits for one, or answers
+EAGAIN non-blocking, where a model that faulted first answered
+EFAULT (the comparison found it: "write 8 faulting at 0: the
+reference kernel answers EAGAIN, this one EFAULT"). So
+`r = pipe_write_fault(p, n, nb, cm)` answers as that pipe_write does:
+EPIPE and SIGPIPE with no reader, EFAULT where the bytes would have
+merged (its merge copies before it takes a slot), else, once a slot
+is free (EAGAIN, or a wait that releases the call mutex), an empty
+record and EFAULT. rw.lean's write loop will take its answer at a
+fault (step 2c), in place of its EFAULT: a call with a result, as its
+stop's assignment is, so the loop's pcs stand.
+files/pipe2_sim.py, PIPE_SIZE 8 and 3 slots. On interleavings of 2
+to 4 CPUs with stalls (60 runs, 1 782 516 steps): the ring as the
+history from rtot; the records' lengths summing to len, each at most
+its fill and each fill at most a page; every byte a peek copies the
+piece's; at a commit, the bytes the caller copied out since its last
+the history's from rtot; a read call's count the sum of its commits,
+so a faulted call committed nothing of its open piece; a socket's
+pipe_read the next bytes; a write of at most PIPE_BUF one run; no CPU
+inside a call of a freed pipe's lock or call mutex, none asleep
+holding a call mutex; and every sleeper whose condition holds with a
+wake coming, held after every step, every kind of event seen
+(bytes peeked 1 396, committed 1 201, faulted reads 60, faulted
+writes 711, empty records 216, slots full 12, writers woken 77).
+Against files/pipe_linux_sim.py's model of the reference kernel
+(itself checked against that kernel, above), one call at a time on a
+pipe's file (writes, some faulting; reads through the generic loop
+in chunks of 1 to 4 bytes into a buffer faulting from a random
+byte, blocking where the reference kernel would not block; the
+writer's close): 46 960 calls, 11 988 reads faulting, every answer,
+every byte written to the program's buffer and the program's own
+poll after every call the reference kernel's. Six mutants of the
+program each fail: a peek that moves head (the ring's content), a
+commit that takes the whole record (the records' sum), the merge
+tested on the length (poll, after a read), a faulted write with no
+empty record and a read end readable by bytes (poll), and a peek
+that waits past the call's first byte (a blocking read that does
+not come back). Next: 2b, the proofs.
+p3, step 2b, first layer, 2026-11-20 (the owner's word: "go ahead
+with 2b"). files/pipe2_lock.lean proves, of every state pipe2's
+program reaches, `pipe_mutex` (two CPUs inside sections of one pipe's
+lock are one CPU) and `call_mutex` (two holding one pipe's call mutex
+are one CPU), with `holds_owner` and `holdsC_owner` (the owner word of
+`p`, of `p + NP`, names the holder). As pipe_lock.lean: roles by pc
+in range tables and every instruction but the special ones checked
+against them by decide (`quiet_table`, over 652 instructions);
+`special_table` and a case each for the boot's instruction and each
+lock's exchange, test and release. New beside the first program: two
+locks, `l` naming `p` or `p + NP` by pc (`lp`, `lc`); the call mutex
+held under a condition in a write's call (`holdingC`: held, or held
+when `cm` is not 0, entered by a branch on `cm` or from held, left
+into held by that branch's fall through); the ghost `l := p` before a
+pipe-lock release; and the frames by owner word alone (`owner_one`:
+an exchange takes no word a holder has, a release clears its own).
+The tables are computed by files/pipe2_roles.py, a dataflow over the
+flat form whose fixpoint it checks (no lock held on one path into a
+pc and not another, each release of a lock held, each acquire of one
+not), with the paths a branch on `cm` rules out pruned. Next layers,
+in the first family's order: pipe_life and pipe_life_step (stakes
+and counts), pipe_safe (`lock_outlives` for both locks), pipe_ring
+and pipe_ring_step (with the records), pipe_bytes (the peek takes
+none; a commit the bytes copied), pipe_wake, pipe_wake_step and
+pipe_wakeup, pipe_bound, pipe_tso, and `efault_keeps`.
+p3, step 2b, second layer, 2026-11-20. files/pipe2_life.lean and
+pipe2_life_step.lean (stakes and counts) and pipe2_safe.lean prove of
+pipe2 what pipe_life, pipe_life_step and pipe_safe prove of the first
+program: a stake is in a live pipe, the counts are the ends, the one
+who frees a pipe is alone with it (`free_alone`, pcs 476 and 508), no
+word of a freed pipe is touched (`touch_live`, the records' words
+with the ring's), and `lock_outlives` for both of a pipe's locks, by
+`lockPipe` (`l` or `l - NP` of an id at most NP, `Ids`: the allocator
+chooses below NP + 1 and the boxes and locals copy). The roles are
+pipe_life.lean's carried to pipe2's pcs by an alignment of the two
+flat forms (files/pipe2_life_tables.py, a range by its ends, so the
+ghost `l := p` that pipe2 inserts before a release falls inside one),
+a CPU's own facts computed by a dataflow over pipe2's text, and
+`edge2` checked of every instruction not special (54 are). An
+acquire's dead jump is inside a call of its lock and reached by
+nothing, so `callOK` exempts the dead pcs and `lock_outlives` reads
+`alive` from the lock layer.
+p3, step 2b, third layer, 2026-11-20: the ring, the records and the
+bytes. files/pipe2_recs.lean has a pipe's words as a record (`ps`,
+`PSOK`: pipe_ring's ring and counts, with at most 16 records from a
+slot in range whose lengths sum to len, each at most its fill, each
+fill at most a page) and what the stores do to it, of no program step:
+`take_ok` (a take of at most the oldest record's length, the record
+gone when it empties), `wr_start` (a merge into the newest record
+whose fill leaves room, or a new record in a free slot), `empty_rec`,
+`slot_out_*`, `ring_beyond`, `hist_beyond`, `mk_ok`.
+files/pipe2_ring.lean is the invariant `RI`: a pipe clean outside the
+windows (the maker's, a taker's from its store of head, a writer's
+from its store of len), and 166 clauses of each CPU's facts by pc,
+written once in files/pipe2_ring_tables.py's small language, which
+checks them on pipe2_sim's interleavings (24 runs, every clause at
+every step) and prints them as Lean. A window's fact is the pipe clean
+once the CPU's stores still to come have landed (`tkP1` ..., `wrP1`
+...), so the semantic work is in pipe2_recs and a window's stores are
+each the next pending function by definition. New beside the first
+program: a fact that reads a pipe outside the pipe's lock, the file
+reader's between its peek and its commit, which the call mutex keeps
+(`act_excl`: a section of pipe 1 holds the call mutex too, a peek's
+and a commit's inside the reader's call, a write's by `cm`, which a
+write to pipe 1 sets). `quiet3_table` covers 499 instructions;
+files/pipe2_ring_step.lean has a case for each of the other 153. Two
+clauses the proofs found missing were added and checked again: `rh <
+16` at a taker's store of the record's length (the window's pending
+form does not bound it), and the peek's piece through its return.
+files/pipe2_bytes.lean: `RI_reach`, and `ring_clean`, `write_bytes`,
+`peek_bytes` and `peek_takes_nothing` (no instruction of the peek
+writes a pipe's word), `commit_bytes` (a commit takes from rtot the
+bytes the caller copied out since its last, in order), `efault_keeps`
+(a read whose copy out faulted leaves the bytes it copied out since
+its last commit the pipe's next, held), `read_bytes` (a socket's
+read), `hist_stable`, `write_atomic`.
+p3, step 2b, fourth layer, 2026-11-20: the wake. files/pipe2_wake.lean
+is the invariant `WI`: a CPU in one of the four waits whose sequence
+word is still what it read is right to sleep, or some CPU owes the
+channel a wake. Right, with the records: a reader (the peek's wait,
+the socket read's) with no record and a write end open (`RB`); a
+writer with a read end open and less room than it needs, or no free
+slot and no merge into the newest record (`WB`, `MG`); a faulted write
+with a read end open, no slot and no merge (`FB`). Owed: to the
+readers, a writer from its store of the count of records (or the
+merge path's last store) to its wake, the closer of a write end; to
+the writers, a commit from its store of len, a socket's read once it
+has taken bytes or an empty record (`got ≠ 0 ∨ rc < rc0`), the closer
+of a read end. A writer's stores leave a sleeping writer no less
+blocked, so a write owes only the readers. The 69 clauses of each
+CPU's facts (`WkOK`) are files/pipe2_wake_tables.py's, which checks
+them, every sleeper and every debt on pipe2_sim's interleavings (40
+runs) and checks of the text that every clause reading the words lies
+where the lock is held; the words a wait reads go through a record
+(`wv`), so a frame is one rewrite. `quiet4_table` covers the rest of
+the 652; files/pipe2_wake_step.lean has a case for each of 99. Five
+clauses the proofs found missing were added and checked again (the
+socket read's `got = 0` before its loop and `rc0 ≠ 0` with its pop,
+the commit's count at its store, the faulted write's merge flag one
+pc earlier, the ring's `w21` through the fill's store).
+files/pipe2_wakeup.lean: `WI_reach`; `no_lost_wakeup_reader`,
+`_writer`, `_fault`; `oweR_paid`, `oweW_paid` (by a table of the text,
+with the branches on `rdr` and `rc0` and the socket read's count of
+`got`); `eof_exact` (a peek answering 0 at its call's first byte, a
+socket's read answering 0: no record and no write end open, in any
+CPU's hands or the box); `read_waits_right`; `epipe_exact` (the write
+and the faulted write); `poll_read` (POLLIN with a record held),
+`poll_write` (POLLOUT with room and a free slot). Done with three
+helpers working in parallel on disjoint pcs of the 51 ring cases and
+the 44 wake cases, each finding clauses for this to add.
+p3, step 2b, fifth layer, 2026-11-20: x86-TSO. files/pipe2_tso.lean
+applies model/DRF.lean's footprint form to pipe2's program as
+pipe_tso.lean did to the first: `pipe_tso` (every TSO-reachable
+state's view is SC-reachable, so every theorem above holds of it),
+`pending_tso`, `unprot_tso`, and the TSO forms of `touch_live`,
+`free_alone` and the three no-lost-wakeups. New beside the first: the
+records, a slot below PIPE_RECS at each of its fourteen accesses
+(`slot_lt`, from the ring's and the wake's facts); the call mutex's
+owner word, drained as the pipe lock's; and the file reader's
+buffers between its peek and its commit, its own, which need no
+lock. The text is checked by one table over the 652 instructions
+(`tso_table`).
+p3, step 2b, sixth layer, 2026-11-20: the bound. files/pipe2_bound.lean
+proves `section_bounded` of pipe2 as pipe_bound.lean did of the
+first: a run of one CPU alone through which it holds a pipe's lock
+is at most PIPE_MAX = max (39 + 6 * PIPE_SIZE) (12 + 5 * PIPE_SIZE +
+23 * PIPE_RECS) of its own steps (was 22 + 6 * PIPE_SIZE). The
+write's term is the larger while 23 * PIPE_RECS <= 27 + PIPE_SIZE.
+The socket read's loop over the records is the new section: at most
+PIPE_RECS turns of 23 (a turn that keeps its record ends the call),
+its copy loops together at most the bytes held; the rank reads the
+pipe's `len` beside the CPU's locals, since the run is the CPU's
+alone. Two facts of that loop are not among pipe2_ring.lean's
+clauses: `t = rl or t = n - got` from 590 to 609 (`s13` has only
+the two bounds) and `rc <= 16` in the take's window (the window's
+facts bound only `rcnt - 1`). The module proves them of every
+reachable state by an induction of its own (`SockInv`,
+`sock_reach`), from RI, rather than by the ring tables, which the
+whole family rebuilds on; if the tables are printed again, they are
+two clauses beside s13 and s5. Done by a helper, its first version
+taking the two as a hypothesis, sent back to prove them.
+p3, step 2c, 2026-11-20: the switch. files/pipe.c is emitted from
+pipe2.lean by files/pipe2_gen.lean (eight functions: pipe_peek,
+pipe_commit, pipe_read, pipe_write with `cm`, pipe_write_fault,
+pipe_end_release and the two polls), which imports pipe2_tso.lean,
+so nothing is emitted ahead of a proof. model/Print.lean gained
+`retPre`, text printed before every return (the peek hands `end`
+back through `endp`), and parenthesizes an `and` inside an `or`. The
+glue: files/vfs.h's file_ops has peek, commit, call_begin, call_end
+and write_fault; files/vfs.c's file_read_peek, file_read_commit and
+file_read_keep call a file's own peek and commit where it has them,
+and file_read_begin and file_read_end, the write's two, and
+file_write_fault are rw.lean's new calls. The bracket is four calls
+with no result, so no pc moved; the fault is rw.lean's `stopFault`,
+`ret = file_write_fault(f, n - i)` where its assignment of EFAULT
+was, a choose of the answer at pcs 68 and 88, which files/rw_sim.py
+draws as EFAULT. files/pipe_alloc.c's tables call the emitted
+functions (the write end's with cm 1), its call_begin and call_end
+take and give back the call mutex, and pipe_create makes it;
+files/unix_glue.c's writes pass cm 0. The call mutex is class file,
+not the new class the plan had: a class more broke adaptive_prims.h's
+NSLEEPQ >= ADAPTIVE_NCLASS (a sleep-queue chain a class), and file is
+the class of the lock it stands for: a pipe's file is a stream with
+no position lock, so no thread holds both kinds; LOCKORDER's file row
+says so, with pipe taken under it. The first boot panicked "lock
+order: proc taken holding file": pipe_sigpipe sent SIGPIPE under the
+call mutex, and proc's lock is never taken under file. So inside a
+call (struct thread's pipe_call, set by call_begin) the signal is
+owed (sigpipe_due) and call_end sends it after its release; the call
+answers EPIPE first, as before.
+The first family is deleted: files/pipe.lean, pipe_lock,
+pipe_life, pipe_life_step, pipe_safe, pipe_ring, pipe_ring_step,
+pipe_bytes, pipe_wake, pipe_wake_step, pipe_wakeup, pipe_tso,
+pipe_bound and pipe_gen.lean, pipe_sim.py and pipe_pinned.txt (the
+listing before p4, data for two of pipe_sim's mutants).
+files/pipe2_life_tables.py, which carried the first program's roles
+to pipe2's pcs by aligning the flat forms, keeps them frozen at
+pipe2's pcs. The "2" names stay, as the run queue's second family's
+did; a module of the family that names the first program's
+pipe_X.lean means the deleted one. Still naming the first family as
+if it stood: a comment in files/pipe2call.lean (the link to "files/
+pipe.lean's" invariant), left because an edit rebuilds calls_fd and
+calls_fdg for a word; it goes with that module's next edit. This
+file's history keeps the old names.
+p3, step 3, 2026-11-20: the judge lands. user/t_rdfault.c's seven
+pipe read lines that the reference kernel's count decides are "t:"
+(read unmapped, read-only, across the edge by 8, 4096 1024 and 300
+below the edge, four writes across the edge by 8, and readv unmapped
+then good), beside its pipe_keeps and pipe_buffers lines; two stay
+"n:", the read of 8192 a page below the edge (the capacities, 4096
+here and 16 pages there, answer it differently) and readv good then
+unmapped (one call a vector here, syscall/ABI.md). GATE: make, no
+warning, 84 "X matches Y" lines (pipe.c matches pipe2.lean), the
+census 78 listings and 6288 instructions; test/walk_diff not run on
+this Mac (Apple's ld has no --wrap), vnode_diff and the rest run as
+before by `make -o gen-files`; the boot test's 241 checks; the 39
+programs of test/diff agreeing (t_rdfault 53 lines, t_unix 98,
+t_file 211).
 (p4, larger model; cut 2026-11-16 on G8s's finding: the pipe freed
 under its own lock; taken, 2026-11-16; paused with the rest and
 kept on a side branch; finished in the coordinating thread, done,

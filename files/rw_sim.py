@@ -168,7 +168,7 @@ def landmarks(prog):
     lm["chunkcopy"] = find(lambda x: x == ("choose", "left", ("lit", 2)), lm["chunkcut"])
     lm["chunkstart"] = lm["chunkcut"] - 1
     # the stage's fault exit and error exit: the jumps out of the stage
-    # step after `ret = ERR(EFAULT)` and after `ret = err`
+    # step after `ret = file_write_fault(f, n - i)` and after `ret = err`
     lm["stagefaultjmp"] = lm["stagecopy"] + 4
     lm["stageerrjmp"] = lm["stagecopy"] + 10
     assert prog[lm["stagefaultjmp"]][0] == "jmp" and prog[lm["stageerrjmp"]][0] == "jmp", lm
@@ -224,6 +224,10 @@ def draw(rng, x, bound, l, pipe):
         return 1 if rng.random() < 0.06 else 0
     if x == "err":
         return 1 if rng.random() < 0.06 else 0
+    if x == "ret":
+        # a copy in's fault answered by the file (file_write_fault): EFAULT,
+        # as every file but a pipe answers and a pipe with room does
+        return EFAULT
     if x == "got":
         k = bound - 1
         r = rng.random()

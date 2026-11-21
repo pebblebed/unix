@@ -635,10 +635,12 @@ uint64_t vfs_statfs(struct vnode *v, struct kstatfs *st)
 
 static uint8_t *chunk(void) { return me()->exec->chunk; }
 
-uint64_t file_read_chunk(struct file *f, uint64_t k, uint64_t *err)
+/* The file's read into the chunk buffer: at most k bytes, or an error
+ * in *err. */
+static uint64_t read_chunk(struct file *f, uint64_t k, uint64_t *err)
 {
     if (k > SYS_WRITE_MAX)
-        panic("file_read_chunk: %lu bytes", k);
+        panic("file_read_peek: %lu bytes", k);
     if (f->ops->read == NULL) {
         *err = ERR(EBADF);
         return 0;
@@ -649,27 +651,103 @@ uint64_t file_read_chunk(struct file *f, uint64_t k, uint64_t *err)
         return 0;
     }
     if (got > k)
-        panic("file_read_chunk: an implementation delivered %lu of %lu bytes", got, k);
+        panic("file_read_peek: an implementation delivered %lu of %lu bytes", got, k);
     *err = 0;
     return got;
 }
 
+/* Whether a read of f would find something now, or end: a file with
+ * no poll operation always would (it never waits); one with it, when
+ * poll answers readable, hung up or in error. */
+static bool read_ready(struct file *f)
+{
+    if (f->ops->poll == NULL)
+        return true;
+    return (f->ops->poll(f) & (POLLIN | POLLHUP | POLLERR)) != 0;
+}
+
+/* rw.lean's peek (PLAN.md, p3): the next chunk of the current piece
+ * into the chunk buffer, `off` bytes into the piece, at most k bytes,
+ * with `want` bytes still wanted by the call; *end when the bytes end
+ * the piece, *fin when the call should stop after them. A file with a
+ * peek of its own (a pipe's read end: its pieces are its buffers', the
+ * rest of the oldest record or of `want`, files/pipe2.lean) answers
+ * itself, and waits only for the call's first byte (`first`), as the
+ * reference kernel's pipe_read; an error (EAGAIN, a signal) is the
+ * call's. Any other file: its pieces are one chunk, consumed by its
+ * read as delivered (so `off` is 0 and *end is 1), and a short chunk
+ * stops the call; past the call's first byte a file that could wait is
+ * read only when its poll says it would not, and otherwise the call
+ * stops with what it has. A record file (FILE_RECORD: a datagram or
+ * seqpacket socket, the netd and FUSE devices) is read on: its read
+ * resumes the record it began chunk by chunk, the rest of which is
+ * there, and a short chunk ends it, where its poll speaks of the next
+ * record. */
+uint64_t file_read_peek(struct file *f, uint64_t off, uint64_t k, uint64_t want, uint64_t first,
+                        uint64_t *end, uint64_t *fin, uint64_t *err)
+{
+    if (k > SYS_WRITE_MAX || k > want)
+        panic("file_read_peek: %lu into a piece, %lu of %lu bytes", off, k, want);
+    if (f->ops->peek != NULL) {
+        uint64_t got = f->ops->peek(f, chunk(), off, k, want, first, end);
+        *fin = 0;
+        if (IS_ERR(got)) {
+            *err = got;
+            return 0;
+        }
+        if (got > k || *end > 1)
+            panic("file_read_peek: a peek delivered %lu of %lu bytes, end %lu", got, k, *end);
+        *err = 0;
+        return got;
+    }
+    if (off != 0)
+        panic("file_read_peek: %lu into a piece of one chunk", off);
+    *end = 1;
+    if (!first && (f->flags & FILE_RECORD) == 0 && !read_ready(f)) {
+        *fin = 1;
+        *err = 0;
+        return 0;
+    }
+    uint64_t got = read_chunk(f, k, err);
+    *fin = got < k;
+    return got;
+}
+
+/* The piece just copied out is the program's: `n` bytes, taken from a
+ * file with a peek of its own (a pipe's commit: the ring's bytes, the
+ * record's, the record once empty; the writers woken). Every other
+ * file's read consumed its piece as it delivered it. */
+void file_read_commit(struct file *f, uint64_t n)
+{
+    if (n > SYS_WRITE_MAX && f->ops->peek == NULL)
+        panic("file_read_commit: a piece of %lu bytes", n);
+    if (f->ops->commit != NULL)
+        f->ops->commit(f, n);
+}
+
 /* After a copy out of the chunk that left `left` of its `got` bytes
- * uncopied (files/rw.lean, `faulted`): what of the chunk the read
- * counts. The bytes copied, the reference kernel's count for a
- * regular file, a terminal and /dev/zero; a positioned file is given
- * the rest back, its position moved back over the bytes not copied,
- * under the position lock sys_read holds across vfs_read_user, so the
- * next read starts at the first byte the program did not get. None
- * for a file whose read is whole or not at all (FILE_RECORD,
- * FILE_WHOLE: a record, an eventfd's count), whose partial copy is
- * EFAULT there. A stream's bytes not copied are gone, as the
- * reference kernel's terminal and eventfd lose them; a pipe's too,
- * for now (PLAN.md, p2). */
-uint64_t file_read_keep(struct file *f, uint64_t got, uint64_t left)
+ * uncopied (files/rw.lean, `faulted`): what of the open piece (`pend`
+ * bytes copied before this chunk, and this chunk) the read counts. A
+ * file with a peek of its own: none, the piece stays in it whole (a
+ * pipe's buffer, as the reference kernel leaves it). Every other
+ * file's piece is one chunk (`pend` is 0): the bytes copied, the
+ * reference kernel's count for a regular file, a terminal and
+ * /dev/zero; a positioned file is given the rest back, its position
+ * moved back over the bytes not copied, under the position lock
+ * sys_read holds across vfs_read_user, so the next read starts at the
+ * first byte the program did not get. None for a file whose read is
+ * whole or not at all (FILE_RECORD, FILE_WHOLE: a record, an
+ * eventfd's count), whose partial copy is EFAULT there. A stream's
+ * bytes not copied are gone, as the reference kernel's terminal and
+ * eventfd lose them. */
+uint64_t file_read_keep(struct file *f, uint64_t pend, uint64_t got, uint64_t left)
 {
     if (left == 0 || left > got)
-        panic("file_read_keep: %lu of %lu bytes left", left, got);
+        panic("file_read_keep: %lu of %lu bytes left, %lu before", left, got, pend);
+    if (f->ops->peek != NULL)
+        return 0;
+    if (pend != 0)
+        panic("file_read_keep: %lu bytes before a piece of one chunk", pend);
     if ((f->flags & (FILE_RECORD | FILE_WHOLE)) != 0)
         return 0;
     if ((f->flags & FILE_STREAM) == 0)
@@ -677,22 +755,70 @@ uint64_t file_read_keep(struct file *f, uint64_t got, uint64_t left)
     return got - left;
 }
 
+/* A call's bracket (files/rw.lean): a file's call_begin and call_end
+ * around the whole read or write (a pipe's call mutex, both ends',
+ * as the reference kernel's pipe mutex), nothing for a file without. */
+void file_read_begin(struct file *f)
+{
+    if (f->ops->call_begin != NULL)
+        f->ops->call_begin(f);
+}
+
+void file_read_end(struct file *f)
+{
+    if (f->ops->call_end != NULL)
+        f->ops->call_end(f);
+}
+
+void file_write_begin(struct file *f)
+{
+    if (f->ops->call_begin != NULL)
+        f->ops->call_begin(f);
+}
+
+void file_write_end(struct file *f)
+{
+    if (f->ops->call_end != NULL)
+        f->ops->call_end(f);
+}
+
+/* A write's copy in faulted, `n` bytes of the call not yet written: the
+ * file's answer (a pipe's pipe_write_fault: EPIPE with no reader,
+ * EFAULT where the bytes would have merged, else, once a slot is free,
+ * an empty record and EFAULT), else EFAULT. An error: the call's when
+ * nothing was written before. */
+uint64_t file_write_fault(struct file *f, uint64_t n)
+{
+    if (f->ops->write_fault != NULL) {
+        uint64_t r = f->ops->write_fault(f, n);
+        if (!IS_ERR(r))
+            panic("file_write_fault: an implementation answered %lu", r);
+        return r;
+    }
+    return ERR(EFAULT);
+}
+
 /* getdents64's: none. A directory's position counts records, not
  * bytes, and the chunk's records were packed from it: the call ends
  * at the fault as before (EFAULT, or the count copied before the
  * chunk). */
-uint64_t file_getdents_keep(struct file *f, uint64_t got, uint64_t left)
+uint64_t file_getdents_keep(struct file *f, uint64_t pend, uint64_t got, uint64_t left)
 {
     (void)f;
-    if (left == 0 || left > got)
-        panic("file_getdents_keep: %lu of %lu bytes left", left, got);
+    if (pend != 0 || left == 0 || left > got)
+        panic("file_getdents_keep: %lu of %lu bytes left, %lu before", left, got, pend);
     return 0;
 }
 
-uint64_t file_getdents_chunk(struct file *f, uint64_t k, uint64_t *err)
+/* getdents64's chunk: whole records, at most k bytes. Each chunk is a
+ * piece of its own (*end) and a short one stops the call (*fin). */
+uint64_t file_getdents_chunk(struct file *f, uint64_t k, uint64_t *end, uint64_t *fin,
+                             uint64_t *err)
 {
     if (k > SYS_WRITE_MAX)
         panic("file_getdents_chunk: %lu bytes", k);
+    *end = 1;
+    *fin = 1;
     if (f->ops->readdir == NULL) {
         *err = ERR(ENOTDIR);
         return 0;
@@ -705,6 +831,7 @@ uint64_t file_getdents_chunk(struct file *f, uint64_t k, uint64_t *err)
     if (got > k)
         panic("file_getdents_chunk: an implementation packed %lu of %lu bytes", got, k);
     *err = 0;
+    *fin = got < k;
     return got;
 }
 

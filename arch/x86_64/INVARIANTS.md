@@ -1798,13 +1798,15 @@ establishes is taken as an axiom by everything that runs after it.
     (files/consdev.c's kernel copy; tty.c's tty_out its own); printk,
     printk_nolock and the format's walk stay trusted C.
   files/pipe_alloc.c, the trusted making and freeing of a pipe whose
-    operations are the emitted files/pipe.c (files/pipe.lean: read,
-    write, release, readPoll, writePoll). pipe_create is the model's
-    `allocBody`: a `struct pipe` from the slab, zeroed, its lock
-    ADAPTIVE_INIT, a frame for the ring (`p->ring` its direct-map
-    address, PIPE_SIZE bytes), head and len 0, one read end and one
-    write end, `closed` 0 by an atomic store that drains this CPU's
-    stores (the model's exchange, its last instruction: `closed` is
+    operations are the emitted files/pipe.c (files/pipe2.lean: peek,
+    commit, read, write, writeFault, release, readPoll, writePoll).
+    pipe_create is the model's `allocBody`: a `struct pipe` from
+    the slab, zeroed, its lock ADAPTIVE_INIT (class pipe) and its
+    call mutex (class file; LOCKORDER: no thread holds it with an
+    open file's position lock), a frame for the ring (`p->ring` its
+    direct-map address, PIPE_SIZE bytes), head and len 0, no record
+    (rhead and rcnt 0), one read end and one write end, `closed` 0
+    by an atomic store that drains this CPU's stores (the model's exchange, its last instruction: `closed` is
     counted by two closers at once and is no plainly stored word),
     both sequence words 0; or nothing allocated and ENOMEM. The two
     ends are two open files, each released once: the emitted
@@ -1818,8 +1820,8 @@ establishes is taken as an axiom by everything that runs after it.
     maker set `drain` (a local socket's record pipe,
     files/unix_glue.c) has it called first, on the pipe as that last
     closer left it, with no lock: no other CPU reaches the pipe
-    then, and none is inside a call of its lock (files/
-    pipe_safe.lean, free_alone, lock_outlives). Test-only, compiled
+    then, and none is inside a call of either lock (files/
+    pipe2_safe.lean, free_alone, lock_outlives). Test-only, compiled
     under PIPE_CLOSE_WIDEN into build/pipeclose/kernel.bin and
     nowhere in the shipped kernel: pipe_free poisons the record
     before it gives it back, and release_widen, which
@@ -1833,10 +1835,23 @@ establishes is taken as an axiom by everything that runs after it.
     The file_ops
     tables call the emitted functions with `f->priv`, the pipe of
     the open file the caller holds a reference to, a buffer of at
-    least n bytes (files/rw.c's chunk, or its stage frame) and nb
-    nonzero exactly when
+    least n bytes (files/rw.c's chunk, or its stage frame; a peek's
+    k bytes) and nb nonzero exactly when
     O_NONBLOCK is in `f->flags`; the read end's table releases with
-    rdr 1, the write end's with 0.
+    rdr 1, the write end's with 0. Both ends' call_begin and call_end
+    take and give back the pipe's call mutex (adaptive_acquire and
+    adaptive_release on `p->call`), which is the model's lockC and
+    unlockC around a file read and a file write (pipe2.lean's `test`,
+    ops 5 and 6); the read end's peek and commit call pipe_peek and
+    pipe_commit inside that hold, and the write end's write and
+    write_fault call pipe_write and pipe_write_fault with cm 1, the
+    model's pipe 1. Relied on, as the model has it: every read of a
+    read end's file and every write of a write end's goes through
+    files/rw.c's bracket (files/vfs.c, file_read_begin and
+    file_write_begin), so the mutex is held where cm says; the local
+    sockets' ends (files/unix_glue.c) are read by pipe_read and written
+    by pipe_write with cm 0, the model's pipe 2, and never through
+    rw.c.
   files/pipe_prims.h, what the emitted files/pipe.c calls beside the
     lock (adaptive_acquire, adaptive_release, through
     concurrency/adaptive_spec.lean). pipe_wake(c, seq) takes the
@@ -1849,12 +1864,20 @@ establishes is taken as an axiom by everything that runs after it.
     once the word, compared under the sleep queue's lock, may differ
     from sq; that it returns only so, and that a wake wakes whoever
     sleeps on the channel, is owed (PLAN.md, the pipe's row, g5).
-    pipe_sigpipe() sends SIGPIPE to the caller's group (proc/proc.c)
-    and touches no word of a pipe. The values the proofs read
-    (PIPE_SIZE and PIPE_BUF, 4096 each) are asserted there. A pipe
-    is a number in the model and its address in the C; the ring's
-    cell `p * PIPE_SIZE + i` is `p->ring[i]` and a caller's buffer's
-    cell `cpu * CHUNK + i` is `buf[i]`, each a byte. The emitted
+    pipe_sigpipe() sends SIGPIPE to the caller's group (proc/proc.c),
+    or, inside a call of an end's file (the thread's pipe_call set by
+    pipe_alloc.c's call_begin), marks it owed (sigpipe_due), and
+    call_end sends it once the call mutex is given back, since the
+    proc lock is not taken under class file (concurrency/LOCKORDER);
+    it touches no word of a pipe. The values the proofs read
+    (PIPE_SIZE and PIPE_BUF, 4096 each; PIPE_RECS, 16) are asserted
+    there. A pipe is a number in the model and its address in the C;
+    the ring's cell `p * PIPE_SIZE + i` is `p->ring[i]`, a record's
+    `p * PIPE_RECS + s` is `p->rlen[s]` and `p->rfill[s]`, a
+    caller's buffer's cell `cpu * CHUNK + i` is `buf[i]`, each ring
+    and buffer cell a byte; the model's lock `p + NP` is `&p->call`.
+    The peek's `end`, a local the model's caller names, is passed back
+    through the pointer `endp` before each return. The emitted
     accesses are plain but for the two sequence words and `closed`,
     atomic: every other word is the pipe lock's or the caller's.
   files/fd_alloc.c, the trusted making and freeing of a descriptor
@@ -1926,7 +1949,7 @@ establishes is taken as an axiom by everything that runs after it.
     write has answered eight, never touches again; every read of
     one asks for eight bytes; pipe_free's walk (unix_drain) reads
     whole records between head and head + len. So a message's
-    address is read at most once (files/pipe_bytes.lean), by the
+    address is read at most once (files/pipe2_bytes.lean), by the
     one that frees it: a receive, the receiver's release, or the
     walk at the pipe's free.
     (c) Cells. A file passed by SCM_RIGHTS is looked up with a
@@ -2410,18 +2433,53 @@ establishes is taken as an axiom by everything that runs after it.
     (memory_management/page_alloc/frame.lean), with no lock held and
     before any lock of the files layer (concurrency/LOCKORDER: frame
     is a leaf), and frame_alloc answers FRAME_NONE rather than wait.
+  files/vfs.c's file_read_peek and file_read_commit, the trusted
+    halves of a read's piece (files/rw.lean's loop; PLAN.md, p3).
+    For a file with a peek of its own (a pipe's read end, files/
+    pipe_alloc.c) file_read_peek(f, off, k, want, first, &end, &fin,
+    &err) is that peek into the chunk buffer, its count checked against
+    k and end against 1 (a panic otherwise), fin 0, an error the
+    call's; file_read_commit(f, n) is its commit. For any other file
+    file_read_peek is the
+    file's read into the chunk buffer with its count checked against
+    k (a panic above it, which lets rw.lean draw `got` below k + 1),
+    answering end 1 (every file's piece is one chunk, consumed by its
+    read; off must be 0, a panic otherwise) and fin when the count is
+    short of k; past the call's first byte (first 0) a file with a
+    poll operation, but a record file (FILE_RECORD, whose read resumes
+    the record it began), is read only when poll answers readable, hung
+    up or in error, and otherwise the peek answers 0 with fin, so a
+    read waits only for its first byte. The poll and the read are not one
+    step: another reader of the same file between them can still make
+    the read wait, as before (a pipe's call mutex closes it for a
+    pipe, whose peek answers itself). file_read_commit(f, n) takes
+    nothing for such a file (n above SYS_WRITE_MAX is a panic). To the
+    model, end and fin are each a choice of zero or not and the commit
+    changes no local.
+  files/vfs.c's file_read_begin, file_read_end, file_write_begin,
+    file_write_end and file_write_fault, the trusted bracket of a read
+    and a write (files/rw.lean) and the answer to a write's copy in
+    that faulted. The bracket calls the file's call_begin and
+    call_end, if it has them (a pipe's call mutex), and nothing else;
+    to the model they are calls with no result, no instruction.
+    file_write_fault(f, n) is the file's write_fault (a pipe's
+    pipe_write_fault with cm 1) or EFAULT, and panics on an answer that
+    is not an error; to the model, a choice of `ret`.
   files/vfs.c's file_read_keep and file_getdents_keep, the trusted
     answers to a read's copy out that faulted (files/rw.lean's
-    `faulted`; PLAN.md, p2). file_read_keep(f, got, left), with
-    0 < left <= got checked (a panic outside it), answers got - left
-    and moves a positioned file's position back by left, or answers 0
-    for FILE_RECORD and FILE_WHOLE (an eventfd's: files/vfs.h);
-    file_getdents_keep answers 0. To the model each is a choice below
-    got + 1. The position is written under the position lock sys_read
-    holds across vfs_read_user (files/fdcall.lean); a stream's is not
-    touched. Relied on: uaccess_copy_out's residue is exact, the bytes
-    before it copied (hal/uaccess_site.S's landing reports the bytes
-    not moved), so the count is the bytes the program got.
+    `faulted`; PLAN.md, p2). file_read_keep(f, pend, got, left), with
+    0 < left <= got checked (a panic outside it), answers 0 for a file
+    with a peek of its own (a pipe: the piece stays in it, whole, as
+    files/pipe2_bytes.lean's `efault_keeps` has it); for any other
+    file, with pend 0 checked, got - left, moving a positioned file's
+    position back by left, or 0 for FILE_RECORD and FILE_WHOLE (an
+    eventfd's: files/vfs.h); file_getdents_keep answers 0. To the model each is a
+    choice below pend + got + 1. The position is written under the
+    position lock sys_read holds across vfs_read_user
+    (files/fdcall.lean); a stream's is not touched. Relied on:
+    uaccess_copy_out's residue is exact, the bytes before it copied
+    (hal/uaccess_site.S's landing reports the bytes not moved), so the
+    count is the bytes the program got.
   memory_management/slab_alloc/slab_prims.h, slab_table.c and the two
     casts of slab.h, the trusted parts of the slab whose protocol is
     the emitted slab_alloc/slab.c. In the model an object is its

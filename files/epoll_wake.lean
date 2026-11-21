@@ -57,7 +57,7 @@ handed out before. The
 real files' halves of this contract are their own theorems, not
 joined to this program: files/eventfd_inv.lean's
 `no_lost_wakeup_reader`, `no_lost_wakeup_writer` and `owe_paid`,
-files/pipe_wakeup.lean's, devices/tty/ldisc_wait.lean's
+files/pipe2_wakeup.lean's, devices/tty/ldisc_wait.lean's
 `no_lost_wakeup`; that every one of them counts its generation
 before its poll_notify is files/INVARIANTS.md's "Relied on" line
 for epoll.

@@ -142,7 +142,12 @@ def Cond.toC (cx : Ctx) : Cond → String
       let pa := match a with | .or .. => s!"({sa})" | _ => sa
       let pb := match b with | .or .. => s!"({sb})" | _ => sb
       s!"{pa} && {pb}"
-  | .or a b => s!"{a.toC cx} || {b.toC cx}"
+  | .or a b =>
+      let sa := a.toC cx
+      let sb := b.toC cx
+      let pa := match a with | .and .. => s!"({sa})" | _ => sa
+      let pb := match b with | .and .. => s!"({sb})" | _ => sb
+      s!"{pa} || {pb}"
 
 /-- `ret` is the text of the function's return statement. -/
 def Stmt.toC (cx : Ctx) (ind : String) (ret : String) : Stmt → List String
@@ -223,6 +228,10 @@ structure Fn where
   /-- Locals that exist for the proof's sake and are never read by the
   C; declared with the unused attribute so `-Werror` accepts them. -/
   ghost : List String := []
+  /-- Text printed before each return: a result passed back through a
+  pointer parameter (`*endp = end; `), which the model has as a local
+  the caller's call text names. -/
+  retPre : String := ""
 
 def Fn.signature (f : Fn) : String := s!"{f.retType} {f.name}({f.params})"
 
@@ -241,9 +250,9 @@ def Fn.toC (cx : Ctx) (f : Fn) : String :=
     let decl := if ty.endsWith "*" then s!"{ty}{x}" else s!"{ty} {x}"
     if f.ghost.contains x then s!"    {decl} __attribute__((unused));" else s!"    {decl};"
   let retStmt := match f.returns, f.retVal with
-    | some c, _ => s!"return {c.toC cx};"
-    | none, some e => s!"return {e.toCAs cx f.retType};"
-    | none, none => "return;"
+    | some c, _ => s!"{f.retPre}return {c.toC cx};"
+    | none, some e => s!"{f.retPre}return {e.toCAs cx f.retType};"
+    | none, none => s!"{f.retPre}return;"
   let tail := if f.body.endsWithRet || (f.returns.isNone && f.retVal.isNone) then []
               else [s!"    {retStmt}"]
   "\n".intercalate ([f.signature, "{"] ++ decls ++ f.body.toC cx "    " retStmt ++ tail ++ ["}"])

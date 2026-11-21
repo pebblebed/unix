@@ -1,55 +1,39 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import files.pipe_lock
+import files.pipe2_lock
 import model.Count
 
 /-!
-# files/pipe_life.lean
+# files/pipe2_life.lean
 
-The pipe's program (files/pipe.lean): who may touch a pipe, and the
-counts of its ends. The second layer of the invariant, over
-files/pipe_lock.lean's: its statement, and the instructions a table
-covers. files/pipe_life_step.lean has the others and
-files/pipe_safe.lean the theorem of the reachable states.
-
-What is here: the invariant `J`; that it holds initially (`J_init`);
-and that 262 of the 314 instructions keep it (`J.quiet`, by
-`quiet2_table`, a `decide` over the program's text, in
-pipe_lock.lean's manner). The other 52 are `special2`: the stores of
-the two counts of ends and the count of `closed`, the allocator's
-claim and the free, the boxes, and the assignments and tests that
-move a role from one local to another.
+The pipe's second program (files/pipe2.lean; PLAN.md, p3, step 2b): who
+may touch a pipe, and the counts of its ends. The second layer of its
+invariant, over files/pipe2_lock.lean's, as files/pipe_life.lean is the
+first program's: the same invariant `J`, word for word, and the same
+proofs, of pipe2's text. The lifetime's code (the allocator, the boxes,
+the closes and the free) is pipe.lean's at other pcs, and so are the
+roles and the closer's loads; a CPU's own facts are of pipe2's text,
+the new calls' included (the read of a pipe's file, op 5, and of a
+socket's ring, op 11; the write, op 6), where `p` is the end the call
+was made on. files/pipe2_life_tables.py computes every table and checks
+this file's `edge2` of every instruction that is not special; the 54
+special ones (pipe_life.lean's 52, and op 11's test and its `p := re`)
+are files/pipe2_life_step.lean's.
 
 `J` says, in a CPU's `view` (what it has of a pipe at its pc: a read
 end, a write end, a closer's reference, the place of the one who
-frees it, of the one who makes it):
-
-* a stake is in a live pipe, and so is an end in a box (`live`);
-* a live pipe's count of read ends is the CPUs that have one plus the
-  box, likewise its write ends (`cntR`, `cntW`);
-* its count of ends gone and the references to it make two (`cntC`):
-  a reference is an end, in a CPU's hands or a box, or a closer's
-  place between its count's store under the lock and its count of
-  `closed` after its release and its wake;
-* the one who frees a pipe, or makes it, is alone with it, and the
-  one who frees it has found both ends gone (`alone`, `frz`);
-* what a closer read under the lock is still the word (`GlobOK`).
-
-The third is what the free stands on: whoever counts `closed` to two
-held the last reference, so nobody has an end, no box has, and no
-closer is anywhere between its section and its own count: not in its
-release of the lock, and not at its wake (PLAN.md, p4).
-
-A role is read at each pc from a `Src` (a local, or a local under a
-condition on another), so that "this instruction changes no role" is
-a comparison of two sources and a look at what the instruction
-assigns. files/pipe_sim.py's `check_pc` checks the same clauses on
-executions.
+frees it, of the one who makes it): a stake is in a live pipe, and so
+is an end in a box (`live`); a live pipe's counts of read ends and
+write ends are the CPUs that have one plus the box (`cntR`, `cntW`);
+its count of ends gone and the references to it make two (`cntC`);
+the one who frees it, or makes it, is alone with it, and the one who
+frees it has found both ends gone (`alone`, `frz`); what a closer read
+under the lock is still the word (`GlobOK`).
 -/
 
 set_option warningAsError true
 set_option linter.unusedSimpArgs false
 
-namespace Files.Pipe
+namespace Files.Pipe2
 open Model Model.Wait Concurrency.Adaptive Concurrency.Adaptive.Spec
 
 variable {n : Nat} {s : Sys n}
@@ -82,35 +66,38 @@ def Src.reads : Src → List String
 allocator; being closed, until the count's store; not once it is in
 the box. -/
 def rEd (pc : Nat) : Src :=
-  if inR [(17, 17), (19, 20)] pc then .v "np"
-  else if inR [(209, 221)] pc then .v "p"
-  else if pc = 28 then .zero
-  else if pc = 27 then .vUnless "bx" 0 "re"
+  if inR [(19, 19), (21, 22)] pc then .v "np"
+  else if inR [(452, 464)] pc then .v "p"
+  else if inR [(30, 30)] pc then .zero
+  else if inR [(29, 29)] pc then .vUnless "bx" 0 "re"
   else .v "re"
 
 def wEd (pc : Nat) : Src :=
-  if inR [(17, 17), (19, 21)] pc then .v "np"
-  else if inR [(240, 255)] pc then .v "p"
-  else if pc = 41 then .zero
-  else if pc = 40 then .vUnless "bx" 0 "we"
+  if inR [(19, 19), (21, 23)] pc then .v "np"
+  else if inR [(484, 499)] pc then .v "p"
+  else if inR [(43, 43)] pc then .zero
+  else if inR [(42, 42)] pc then .vUnless "bx" 0 "we"
   else .v "we"
 
 /-- A closer's reference: from its count's store under the lock,
 through its release and its wake, to its count of `closed`. -/
 def cLd (pc : Nat) : Src :=
-  if inR [(222, 230), (256, 261)] pc then .v "p" else .zero
+  if inR [(465, 474), (500, 506)] pc then .v "p"
+  else .zero
 
 /-- The one who frees the pipe: from its count of `closed`, if it
 read 1, to the free. -/
 def fRd (pc : Nat) : Src :=
-  if pc = 231 ∨ pc = 262 then .vIf "o" 1 "p"
-  else if pc = 232 ∨ pc = 263 then .v "p"
+  if inR [(475, 475), (507, 507)] pc then .vIf "o" 1 "p"
+  else if inR [(476, 476), (508, 508)] pc then .v "p"
   else .zero
 
 /-- The one who makes it: from the allocator's claim to its last
 store of a count. -/
 def mKd (pc : Nat) : Src :=
-  if pc = 9 then .vIf "ok" 0 "np" else if inR [(10, 16)] pc then .v "np" else .zero
+  if inR [(9, 9)] pc then .vIf "ok" 0 "np"
+  else if inR [(10, 18)] pc then .v "np"
+  else .zero
 
 structure View where
   r : Nat
@@ -134,18 +121,18 @@ def View.refs (V : View) (p : Nat) : Nat :=
 
 /-! ## A CPU's own facts -/
 
-def re0Pc (pc : Nat) : Bool := inR [(6, 20), (34, 34), (209, 221)] pc
-def we0Pc (pc : Nat) : Bool := inR [(6, 21), (47, 47), (240, 255)] pc
-def rdPc (pc : Nat) : Bool := inR [(53, 114), (208, 208), (270, 289)] pc
-def wrPc (pc : Nat) : Bool := inR [(119, 203), (239, 239), (293, 312)] pc
-def pnzPc (pc : Nat) : Bool := inR [(209, 232), (240, 263)] pc
-def rdr1Pc (pc : Nat) : Bool := inR [(210, 234)] pc
-def rdr0Pc (pc : Nat) : Bool := inR [(241, 265)] pc
-def renzPc (pc : Nat) : Bool := inR [(26, 26), (52, 52), (207, 207), (269, 269)] pc
-def wenzPc (pc : Nat) : Bool := inR [(39, 39), (118, 118), (238, 238), (292, 292)] pc
-def npnzPc (pc : Nat) : Bool := inR [(8, 17)] pc
+def re0Pc (pc : Nat) : Bool := inR [(6, 22), (31, 31), (36, 36), (452, 459), (461, 479)] pc
+def we0Pc (pc : Nat) : Bool := inR [(6, 23), (44, 44), (49, 49), (484, 491), (493, 511)] pc
+def rdPc (pc : Nat) : Bool := inR [(55, 67), (69, 91), (93, 119), (121, 127), (129, 133), (135, 155), (157, 160), (162, 182), (184, 212), (451, 451), (515, 521), (523, 535), (565, 569), (571, 578), (580, 617), (619, 625), (627, 631), (633, 647), (649, 650)] pc
+def wrPc (pc : Nat) : Bool := inR [(217, 237), (239, 249), (251, 258), (260, 274), (276, 286), (288, 292), (294, 317), (319, 323), (325, 335), (337, 344), (346, 348), (350, 374), (376, 399), (401, 408), (410, 446), (483, 483), (540, 546), (548, 561)] pc
+def pnzPc (pc : Nat) : Bool := inR [(55, 67), (69, 91), (93, 119), (121, 127), (129, 133), (135, 155), (157, 160), (162, 182), (184, 212), (217, 237), (239, 249), (251, 258), (260, 274), (276, 286), (288, 292), (294, 317), (319, 323), (325, 335), (337, 344), (346, 348), (350, 374), (376, 399), (401, 408), (410, 446), (451, 459), (461, 478), (483, 491), (493, 510), (515, 521), (523, 535), (540, 546), (548, 561), (565, 569), (571, 578), (580, 617), (619, 625), (627, 631), (633, 647), (649, 650)] pc
+def rdr1Pc (pc : Nat) : Bool := inR [(453, 459), (461, 478)] pc
+def rdr0Pc (pc : Nat) : Bool := inR [(466, 467), (473, 473), (485, 491), (493, 510)] pc
+def renzPc (pc : Nat) : Bool := inR [(28, 30), (54, 67), (69, 91), (93, 119), (121, 127), (129, 133), (135, 155), (157, 160), (162, 182), (184, 212), (450, 451), (514, 521), (523, 535), (564, 569), (571, 578), (580, 617), (619, 625), (627, 631), (633, 647), (649, 650)] pc
+def wenzPc (pc : Nat) : Bool := inR [(41, 43), (216, 237), (239, 249), (251, 258), (260, 274), (276, 286), (288, 292), (294, 317), (319, 323), (325, 335), (337, 344), (346, 348), (350, 374), (376, 399), (401, 408), (410, 446), (482, 483), (539, 546), (548, 561)] pc
+def npnzPc (pc : Nat) : Bool := inR [(8, 20)] pc
 /-- Pcs the closer's copy cannot reach: the other end's branch. -/
-def dead2Pc (pc : Nat) : Bool := inR [(223, 224), (229, 229), (251, 253), (258, 259)] pc
+def dead2Pc (pc : Nat) : Bool := inR [(466, 467), (473, 473), (495, 497), (503, 504)] pc
 
 structure LocOK (c : Cpu) : Prop where
   re0 : re0Pc c.pc = true → c.l "re" = 0
@@ -169,14 +156,14 @@ structure GFact where
   add : Nat
 
 def gfacts : List GFact :=
-  [ ⟨[(221, 221)], "e", "readers", 0⟩, ⟨[(255, 255)], "e", "writers", 0⟩ ]
+  [ ⟨[(464, 464)], "e", "readers", 0⟩, ⟨[(499, 499)], "e", "writers", 0⟩ ]
 
 def GlobOK (g : Store) (c : Cpu) : Prop :=
   ∀ t ∈ gfacts, inR t.rng c.pc = true → c.l t.x = g t.w (c.l "p") + t.add
 
 /-- What the allocator has stored: one end of each kind. -/
-def mkRPc (pc : Nat) : Bool := inR [(15, 16)] pc
-def mkWPc (pc : Nat) : Bool := inR [(16, 16)] pc
+def mkRPc (pc : Nat) : Bool := inR [(17, 18)] pc
+def mkWPc (pc : Nat) : Bool := inR [(18, 18)] pc
 structure MkOK (g : Store) (c : Cpu) : Prop where
   rd : mkRPc c.pc = true → g "readers" (c.l "np") = 1
   wr : mkWPc c.pc = true → g "writers" (c.l "np") = 1
@@ -214,9 +201,7 @@ def edge2 (pc : Nat) (ins : Instr) : Bool :=
 
 /-- The pcs with a case of their own. -/
 def special2 (pc : Nat) : Bool :=
-  inR [(5, 5), (7, 9), (14, 16), (18, 18), (20, 21), (25, 28), (33, 34), (38, 41), (46, 47),
-       (51, 52), (117, 118), (206, 209), (219, 221), (226, 226), (230, 232), (237, 240),
-       (250, 250), (254, 255), (257, 257), (261, 263), (268, 269), (291, 292)] pc
+  inR [(5, 5), (7, 9), (16, 18), (20, 20), (22, 23), (27, 30), (35, 36), (40, 43), (48, 49), (53, 54), (215, 216), (449, 452), (462, 464), (470, 470), (474, 476), (481, 484), (494, 494), (498, 499), (502, 502), (506, 508), (513, 514), (538, 539), (563, 564)] pc
 
 set_option maxRecDepth 100000 in
 theorem quiet2_table :
@@ -424,4 +409,4 @@ theorem J.quiet (h : J s) (k : Fin n) (v : Nat) {ins : Instr}
     · obtain ⟨hp, hx⟩ := keepL_use m3 hr s.g (s.cpu k) v
       rw [hx "np" (by simp), hw _ _ rfl]; exact (h.mkc k).wr hp
 
-end Files.Pipe
+end Files.Pipe2

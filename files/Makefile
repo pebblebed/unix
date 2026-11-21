@@ -35,7 +35,7 @@
 # program's locals by pc, beside vnode_inv.lean's invariant).
 # What the walk reads of a path's text (path.lean -> path.c) is
 # emitted and checked likewise.
-# The pipe's operations (pipe.lean with its proof modules -> pipe.c)
+# The pipe's operations (pipe2.lean with its proof modules -> pipe.c)
 # likewise, and the descriptor calls' get, use, put (fdcall.lean ->
 # fdcall.c: sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat,
 # sys_ioctl; the proof-only calls_fd.lean, calls_fd_tab.lean and
@@ -108,7 +108,7 @@ MDGEN  := $(ROOT)/.lake/build/bin/mtabd_gen
 TDGEN  := $(ROOT)/.lake/build/bin/tmpfs_dir_gen
 TPGEN  := $(ROOT)/.lake/build/bin/tmpfs_pages_gen
 IGEN   := $(ROOT)/.lake/build/bin/ifs_gen
-PIGEN  := $(ROOT)/.lake/build/bin/pipe_gen
+PIGEN  := $(ROOT)/.lake/build/bin/pipe2_gen
 EFGEN  := $(ROOT)/.lake/build/bin/eventfd_gen
 SKGEN  := $(ROOT)/.lake/build/bin/sock_gen
 FLGEN  := $(ROOT)/.lake/build/bin/flight_gen
@@ -159,10 +159,11 @@ VCLEAN := vcount_model.lean vnode_gauge.lean fscontext_gauge.lean vcount.lean vc
 PLEAN  := path.lean path_gen.lean path_run.lean naming.lean alone.lean walk_last.lean walk.lean walk_text.lean \
           walk_j.lean walk_jp.lean walk_facts.lean walk_own.lean walk_inv.lean walk_same.lean
 
-PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.lean pipe_ring.lean \
-          pipe_ring_step.lean pipe_bytes.lean pipe_wake.lean pipe_wake_step.lean pipe_wakeup.lean \
-          pipe_tso.lean pipe_bound.lean pipe_gen.lean $(ROOT)/model/Count.lean $(ROOT)/model/DRF.lean \
-          $(ROOT)/model/Refine.lean $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
+PILEAN := pipe2.lean pipe2_lock.lean pipe2_life.lean pipe2_life_step.lean pipe2_safe.lean \
+          pipe2_recs.lean pipe2_ring.lean pipe2_ring_step.lean pipe2_bytes.lean pipe2_wake.lean \
+          pipe2_wake_step.lean pipe2_wakeup.lean pipe2_tso.lean pipe2_bound.lean pipe2_gen.lean \
+          $(ROOT)/model/Count.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Refine.lean \
+          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
           $(ROOT)/concurrency/adaptive_outlive.lean
 
 all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o tmpfs_dir.o tmpfs_pages.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
@@ -172,14 +173,20 @@ all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o tmpfs_dir.
 $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build rw_gen files.rw_ledger
 
-# The pipe (pipe.lean with its invariant's layers, pipe_lock to
-# pipe_wakeup, and the proof-only pipe_tso.lean, which pipe_gen
-# imports, and pipe_bound.lean, the section's bound, named here;
-# concurrency/adaptive_outlive.lean, the lock's lifetime hypothesis,
-# is proved of it in pipe_safe.lean and built through it)
-# -> pipe.c; pipe_alloc.c and pipe_prims.h are trusted.
+# The pipe (pipe2.lean with its invariant's layers: pipe2_lock.lean,
+# whose tables files/pipe2_roles.py computes; pipe2_life.lean and
+# pipe2_life_step.lean, whose tables files/pipe2_life_tables.py computes
+# and checks; pipe2_safe.lean, where concurrency/adaptive_outlive.lean,
+# the lock's lifetime hypothesis, is proved of it; pipe2_recs.lean,
+# pipe2_ring.lean, pipe2_ring_step.lean and pipe2_bytes.lean, whose
+# clauses files/pipe2_ring_tables.py checks on executions and prints;
+# pipe2_wake.lean, pipe2_wake_step.lean and pipe2_wakeup.lean, whose
+# clauses files/pipe2_wake_tables.py checks and prints; and
+# pipe2_tso.lean, the same under x86-TSO, which pipe2_gen imports;
+# and pipe2_bound.lean, the section's bound, named here) -> pipe.c; pipe_alloc.c and pipe_prims.h are trusted. The "2" is the
+# second program's, which replaced the first (PLAN.md, p3, step 2c).
 $(PIGEN): $(PILEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build pipe_gen files.pipe_bound
+	cd $(ROOT) && $(LAKE) build pipe2_gen files.pipe2_bound
 
 $(MEMGEN): mem.lean mem_tso.lean mem_gen.lean $(MODEL) $(ROOT)/model/Lag.lean
 	cd $(ROOT) && $(LAKE) build mem_gen files.mem_tso
@@ -551,7 +558,7 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	$(IGEN) | diff -u ifs.c -
 	@echo "ifs.c matches ifs.lean"
 	$(PIGEN) | diff -u pipe.c -
-	@echo "pipe.c matches pipe.lean"
+	@echo "pipe.c matches pipe2.lean"
 	$(EFGEN) | diff -u eventfd.c -
 	@echo "eventfd.c matches eventfd.lean"
 	$(SKGEN) | diff -u sock.c -

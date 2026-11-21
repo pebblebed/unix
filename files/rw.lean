@@ -17,25 +17,38 @@ calling thread's chunk buffer, written in the shared language of
 The dispatcher (syscall/dispatch.lean) checks that `[p, p + n)` lies
 inside the user half and hands the whole range to one of these
 three. Each moves the range in chunks of at most SYS_WRITE_MAX bytes
-through the thread's chunk buffer: a read asks the file for a chunk
-(`file_read_chunk`, which fills the buffer from the file's `read`
-operation and reports the count delivered, at most the chunk asked
-for, or an error) and copies it out at `p + i`; a write copies a
-chunk in at `p + i` and hands it to the file (`file_write_chunk`, the
-count accepted or an error); getdents64 is a read whose chunk is
-whole directory records (`file_getdents_chunk`). The loop ends at the
-range's end, at a short chunk (end of file, a line of a terminal, a
-pipe with no more to give), at a fault, or at the file's error; the
-result is the count moved, or, when nothing was, the error.
+through the thread's chunk buffer. A read peeks (PLAN.md, p3): it
+asks the file for the next chunk of the piece it is reading
+(`file_read_peek`, files/vfs.c: at most `k` bytes, `i - done` bytes
+into the piece, with `n - done` still wanted, and allowed to wait
+only for the call's first byte, `i == 0`), copies it out at `p + i`,
+and when the file says the bytes end the piece (`end`) commits it
+(`file_read_commit`) and counts it (`done = i`). A piece is the
+reference kernel's unit of a read (fs/pipe.c: the rest of a pipe
+buffer, or of the request); a file whose read consumes what it
+delivers has pieces of one chunk and a commit that does nothing, as
+every file has but a pipe's read end, whose pieces are its records'
+(files/pipe2.lean's peek and commit; PLAN.md, p3). The file says when the call stops (`fin`): at a short chunk (end of file,
+a line of a terminal), as before. A write copies a chunk in at `p + i`
+and hands it to the file (`file_write_chunk`, the count accepted or an
+error); getdents64 is the read's loop over a chunk of whole directory
+records (`file_getdents_chunk`), with no commit. The loop ends at the
+range's end, at the file's stop, at a chunk of nothing that ends no
+piece, at a fault, or at the file's error; a read's result is the
+count committed, a write's the count moved, or, when there is none,
+the error.
 
 A read's copy out that faults (PLAN.md, p2) asks the file what of
-the chunk it keeps (`file_read_keep`, files/vfs.c): the copied
-prefix, the reference kernel's count for a regular file, a terminal
-and /dev/zero, with a positioned file's position moved back over the
-rest; or none for a file whose read is whole or not at all. The read
-counts what is kept and ends with EFAULT, which the result turns
-into the count when it is not zero. getdents64's keep is none
-(`file_getdents_keep`), its loop as before.
+the open piece it keeps (`file_read_keep`, files/vfs.c): for a piece
+of one chunk, the copied prefix, the reference kernel's count for a
+regular file, a terminal and /dev/zero, with a positioned file's
+position moved back over the rest; none for a file whose read is
+whole or not at all; and none of a pipe's piece, which stays in the
+pipe whole, as the reference kernel leaves it (files/pipe2_bytes.lean,
+`efault_keeps`). The read counts what
+is kept and ends with EFAULT, which the result turns into the count
+when it is not zero. getdents64's keep is none
+(`file_getdents_keep`).
 
 The staged write (PLAN.md, the pipe's row, g7a, as the owner decided
 it on 2026-11-12). A write of more than SYS_WRITE_MAX bytes to a pipe
@@ -44,7 +57,7 @@ it on 2026-11-12). A write of more than SYS_WRITE_MAX bytes to a pipe
 range in pieces of up to PIPE_BUF through it: each piece copied in
 whole (`vfs_copy_in_stage`, syscall/ucopy.lean) and handed to the pipe
 as one write (`file_write_stage`), which the pipe keeps whole
-(files/pipe.lean's `write_atomic`), so a write of up to PIPE_BUF is
+(files/pipe2_bytes.lean's `write_atomic`), so a write of up to PIPE_BUF is
 atomic against other writers as on Linux. No frame: ENOMEM, nothing
 having been written (Linux's pipe_write, fs/pipe.c, `ret ? : -ENOMEM`
 at its alloc_page). The frame is given back at the one way out of the
@@ -67,26 +80,38 @@ SYS_WRITE_MAX (`copy_stage_within`). With the dispatcher's
 is inside the user half and inside the range the program named,
 which is what makes the file layer's implementations (a
 filesystem's `read`, a device's, a pipe's) free of user memory
-altogether: they see the chunk buffer and nothing else.
+altogether: they see the chunk buffer and nothing else. And of the
+read's count (`count_within`, `done_writes`): it changes only at its
+reset, at a commit, where it becomes `i`, the bytes copied out, and
+at a fault's keep, by at most the open piece's bytes copied; and it
+is at most `n` when it is answered.
 
 What is assumed beyond the model, stated once here:
 
-* `file_read_chunk`, `file_write_chunk` and `file_getdents_chunk`
+* `file_read_peek`, `file_write_chunk` and `file_getdents_chunk`
   deliver at most the `k` bytes asked for: the model draws `got`
   below `k + 1`, and the C checks the implementation's answer
   against the contract and panics on a violation
   (files/vfs.c; files/INVARIANTS.md, "file_ops"). Their error is a
   second result, `err`, zero or an error value; the model sees it
-  as zero or not.
+  as zero or not. The read's peek and getdents64's chunk also answer
+  `end` and `fin`, each zero or not; `file_read_commit` answers
+  nothing and changes no local.
 * The copy primitives (`vfs_copy_out_chunk`, `vfs_copy_in_chunk`)
   move through the HAL's user-access sites with the chunk buffer as
   the kernel side and return the count they could not copy, zero on
   success; the model sees zero or not (`left`). `vfs_copy_in_stage`
   is the same with the stage frame's bytes as the kernel side.
-* `file_read_keep` and `file_getdents_keep` answer at most the
-  chunk's `got`: the model draws `kept` below `got + 1`; the C
-  answers `got - left` or 0, with `0 < left ≤ got` checked (a panic
-  outside it).
+* `file_read_keep` and `file_getdents_keep` answer at most the open
+  piece's bytes, `i - done + got`: the model draws `kept` below that
+  plus one; the C answers `got - left` or 0, with `0 < left ≤ got`
+  and an open piece of this chunk alone checked (a panic outside
+  them).
+* `file_read_begin`, `file_read_end`, `file_write_begin` and
+  `file_write_end`, the call's bracket (a pipe's call mutex), answer
+  nothing and change no local; `file_write_fault` answers any value,
+  which the model draws (`ret`) and the result turns into the count
+  when one was written before.
 * `file_is_pipe` answers zero or not; `frame_alloc` answers
   FRAME_NONE (0) or a frame, which the model sees as 1;
   `file_write_stage` is `file_write_chunk` over the frame's bytes
@@ -115,11 +140,14 @@ copy moves. -/
 def chunkMax : Expr := .sym "SYS_WRITE_MAX" 256
 def efault : Expr := .sym "ERR(EFAULT)" (2 ^ 64 - 14)
 
-/-- The texts of the calls. The chunk calls leave `got` (at most
-`k`) and `err` (zero, or the error); the copies leave `left`. -/
-def readChunkCall : String := "got = file_read_chunk(f, k, &err)"
+/-- The texts of the calls. The write's chunk call leaves `got` (at
+most `k`) and `err` (zero, or the error); the read's peek and
+getdents64's chunk call leave `end` and `fin` besides; the commit
+leaves nothing; the copies leave `left`. -/
+def readPeekCall : String := "got = file_read_peek(f, i - done, k, n - done, i == 0, &end, &fin, &err)"
+def readCommitCall : String := "file_read_commit(f, i - done)"
 def writeChunkCall : String := "got = file_write_chunk(f, k, &err)"
-def getdentsChunkCall : String := "got = file_getdents_chunk(f, k, &err)"
+def getdentsChunkCall : String := "got = file_getdents_chunk(f, k, &end, &fin, &err)"
 def copyOutCall : String := "left = vfs_copy_out_chunk(p + i, got)"
 def copyInCall : String := "left = vfs_copy_in_chunk(p + i, k)"
 
@@ -128,6 +156,12 @@ def chunkResult : Stmt :=
   .seq (.choose "got" (.add (.var "k") (.lit 1))) (.choose "err" (.lit 2))
 /-- A copy's result: the count left, zero or not. -/
 def flag (x : String) : Stmt := .choose x (.lit 2)
+
+/-- A peek's results: a count up to `k`, whether the bytes end the
+current piece, whether the call stops after them, and an error flag. -/
+def peekResult : Stmt :=
+  .seq (.choose "got" (.add (.var "k") (.lit 1)))
+  (.seq (flag "end") (.seq (flag "fin") (.choose "err" (.lit 2))))
 
 /-- Cut the next chunk: `k = min(n - i, SYS_WRITE_MAX)`. -/
 def cut : Stmt :=
@@ -147,49 +181,86 @@ def advance : Stmt :=
 def result : Stmt :=
   .ite (.or (.eq (.var "ret") (.lit 0)) (.ne (.var "i") (.lit 0))) (.assign "ret" (.var "i")) .skip
 
+/-- A read's result: the count committed, or the error when nothing was. -/
+def readResult : Stmt :=
+  .ite (.or (.eq (.var "ret") (.lit 0)) (.ne (.var "done") (.lit 0))) (.assign "ret" (.var "done")) .skip
+
 /-- The texts of the keep calls (files/vfs.c): after a copy out that
-left `left` of the chunk's `got` bytes uncopied, what of the chunk
-the read counts (`kept`, at most `got`). For a read, the copied
-prefix, `got - left`, the uncopied rest given back to a positioned
-file (its position moved back by `left`, under the position lock the
-call holds), or none for a file whose read is whole or not at all (a
-record file's, an eventfd's); for getdents64, none (a directory's
-position is its records', not its bytes'). The text of a call is not
-an instruction, so the two loops still compile alike. -/
-def readKeepCall : String := "kept = file_read_keep(f, got, left)"
-def getdentsKeepCall : String := "kept = file_getdents_keep(f, got, left)"
+left `left` of the chunk's `got` bytes uncopied, what of the open
+piece (`i - done` bytes copied before this chunk, and this chunk) the
+read counts (`kept`). For a piece of one chunk, the copied prefix,
+`got - left`, the uncopied rest given back to a positioned file (its
+position moved back by `left`, under the position lock the call
+holds), or none for a file whose read is whole or not at all (a
+record file's, an eventfd's); for a pipe's piece, none; for
+getdents64, none (a directory's position is its records', not its
+bytes'). The text of a call is not an instruction, so the two loops
+still compile alike. -/
+def readKeepCall : String := "kept = file_read_keep(f, i - done, got, left)"
+def getdentsKeepCall : String := "kept = file_getdents_keep(f, i - done, got, left)"
 
-/-- A keep call's result: a count up to `got`. -/
-def keepResult : Stmt := .choose "kept" (.add (.var "got") (.lit 1))
+/-- A keep call's result: a count up to the open piece's bytes. -/
+def keepResult : Stmt :=
+  .choose "kept" (.add (.sub (.var "i") (.var "done")) (.add (.var "got") (.lit 1)))
 
-/-- After a copy out that faulted: count what the file keeps, and
-stop with EFAULT (the result is the count when it is not zero). -/
+/-- After a copy out that faulted: count what the file keeps of the
+open piece, and stop with EFAULT (the result is the count when it is
+not zero). -/
 def faulted (keep : String) : Stmt :=
   .seq (.call keep keepResult)
-  (.seq (.assign "i" (.add (.var "i") (.var "kept"))) (stop efault))
+  (.seq (.assign "done" (.add (.var "done") (.var "kept"))) (stop efault))
 
-/-- The read loop over a chunk call: ask the file for a chunk, copy
-it out, until `n` bytes, a short chunk, a fault or an error. -/
-def readLoop (chunk keep : String) : Stmt :=
+/-- After a chunk: a piece that ended is committed and counted; the
+call stops when the file says so, or when it gave nothing and ended no
+piece (`got + end == 0`, `end` being 0 or 1: one comparison, where
+`got == 0 && end == 0` under the `||` would want parentheses). -/
+def afterPiece (commit : Stmt) : Stmt :=
+  .seq (.ite (.ne (.var "end") (.lit 0)) (.seq commit (.assign "done" (.var "i"))) .skip)
+       (.ite (.or (.ne (.var "fin") (.lit 0)) (.eq (.add (.var "got") (.var "end")) (.lit 0)))
+          (.assign "more" (.lit 0)) .skip)
+
+/-- The read loop over a peek: ask the file for the next chunk of the
+current piece, copy it out, commit the piece when it ends, until `n`
+bytes, the file's stop, a fault or an error. `i` is where the next
+chunk goes, `done` the bytes committed, `[done, i)` the open piece. -/
+def readLoop (peek keep : String) (commit : Stmt) : Stmt :=
   .block (
   .seq (.assign "i" (.lit 0))
+  (.seq (.assign "done" (.lit 0))
   (.seq (.assign "more" (.lit 1))
   (.seq (.assign "ret" (.lit 0))
   (.seq (.«while» (.and (.lt (.var "i") (.var "n")) (.eq (.var "more") (.lit 1)))
      (.seq cut
-     (.seq (.call chunk chunkResult)
+     (.seq (.call peek peekResult)
      (.ite (.ne (.var "err") (.lit 0))
         (stop (.var "err"))
-        (.ite (.eq (.var "got") (.lit 0))
-           (.assign "more" (.lit 0))
-           (.seq (.call copyOutCall (flag "left"))
-              (.ite (.ne (.var "left") (.lit 0)) (faulted keep) advance)))))))
-  result))))
+        (.seq (.ite (.ne (.var "got") (.lit 0))
+                 (.seq (.call copyOutCall (flag "left"))
+                    (.ite (.ne (.var "left") (.lit 0)) (faulted keep)
+                       (.assign "i" (.add (.var "i") (.var "got")))))
+                 .skip)
+              (.ite (.eq (.var "more") (.lit 1)) (afterPiece commit) .skip))))))
+  readResult)))))
 
 /-- The texts of the staged write's calls (files/vfs.c, files/vfs.h,
 syscall/ucopy.lean): whether the file is a pipe, the frame taken and
 given back, the copy into it and the hand-over of one piece. -/
 def isPipeCall : String := "st = file_is_pipe(f)"
+/-- The texts of the call's bracket (files/vfs.c): a pipe's call mutex
+taken for the whole call, as the reference kernel's pipe mutex, and
+given back; nothing for any other file. Calls with no result, so no
+instruction. -/
+def readBeginCall : String := "file_read_begin(f)"
+def readEndCall : String := "file_read_end(f)"
+def writeBeginCall : String := "file_write_begin(f)"
+def writeEndCall : String := "file_write_end(f)"
+/-- A copy in that faulted is the file's to answer (files/vfs.c): a
+pipe answers as the reference kernel's pipe_write does a write whose
+copy faults (files/pipe2.lean, `writeFault`: EFAULT, with an empty
+record when the bytes would have taken a new one; EPIPE with no
+reader; EAGAIN or a wait for a slot); any other file EFAULT. The
+result is the call's error when nothing was written before. -/
+def writeFaultCall : String := "ret = file_write_fault(f, n - i)"
 def takeCall : String := "fr = frame_alloc(FRAME_OWNER_STAGE)"
 def freeCall : String := "frame_free(fr)"
 def stageCopyCall : String := "left = vfs_copy_in_stage(fr, p + i, k)"
@@ -214,12 +285,16 @@ def cutStage : Stmt :=
   .seq (.assign "k" (.sub (.var "n") (.var "i")))
        (.ite (.lt stageMax (.var "k")) (.assign "k" stageMax) .skip)
 
+/-- A copy in's fault: the file's answer is the call's error. -/
+def stopFault : Stmt :=
+  .seq (.assign "more" (.lit 0)) (.call writeFaultCall (.choose "ret" (.lit (2 ^ 64))))
+
 /-- One chunk through the thread's chunk buffer, as before the stage. -/
 def chunkStep : Stmt :=
   .seq cut
   (.seq (.call copyInCall (flag "left"))
   (.ite (.ne (.var "left") (.lit 0))
-     (stop efault)
+     stopFault
      (.seq (.call writeChunkCall chunkResult)
         (.ite (.ne (.var "err") (.lit 0)) (stop (.var "err")) advance))))
 
@@ -228,7 +303,7 @@ def stageStep : Stmt :=
   .seq cutStage
   (.seq (.call stageCopyCall (flag "left"))
   (.ite (.ne (.var "left") (.lit 0))
-     (stop efault)
+     stopFault
      (.seq (.call stageWriteCall chunkResult)
         (.ite (.ne (.var "err") (.lit 0)) (stop (.var "err")) advance))))
 
@@ -256,13 +331,17 @@ def writeLoop : Stmt :=
   result)))))))))
 
 /-- The three functions' bodies. -/
-def readUser : Stmt := readLoop readChunkCall readKeepCall
-def getdentsUser : Stmt := readLoop getdentsChunkCall getdentsKeepCall
-def writeUser : Stmt := writeLoop
+def readUser : Stmt :=
+  .seq (.call readBeginCall .skip)
+  (.seq (readLoop readPeekCall readKeepCall (.call readCommitCall .skip)) (.call readEndCall .skip))
+def getdentsUser : Stmt := readLoop getdentsChunkCall getdentsKeepCall .skip
+def writeUser : Stmt :=
+  .seq (.call writeBeginCall .skip) (.seq writeLoop (.call writeEndCall .skip))
 
 /-- What every CPU in the proof runs, forever: any `n`, then a read
 and a write. The text of a chunk call is not an instruction, so
-getdents compiles to the read's instructions (`getdents_eq`). -/
+getdents compiles to the read's instructions (`getdents_eq`), the
+commit, a call with no result, to none. -/
 def test : Stmt :=
   .«while» .tt
     (.seq (.choose "n" (.lit (2 ^ 64)))
@@ -275,107 +354,114 @@ theorem getdents_eq : compile getdentsUser 0 = compile readUser 0 := by decide
 set_option maxRecDepth 8000 in
 theorem prog_eq : prog =
     [
-      .br .tt 101,   -- 0
+      .br .tt 108,   -- 0
       .choose "n" (.lit 18446744073709551616),   -- 1
       .assign "i" (.lit 0),   -- 2
-      .assign "more" (.lit 1),   -- 3
-      .assign "ret" (.lit 0),   -- 4
-      .br (.and (.lt (.var "i") (.var "n")) (.eq (.var "more") (.lit 1))) 31,   -- 5
-      .assign "k" (.sub (.var "n") (.var "i")),   -- 6
-      .br (.lt (.sym "SYS_WRITE_MAX" 256) (.var "k")) 10,   -- 7
-      .assign "k" (.sym "SYS_WRITE_MAX" 256),   -- 8
-      .jmp 10,   -- 9
-      .choose "got" (.add (.var "k") (.lit 1)),   -- 10
-      .choose "err" (.lit 2),   -- 11
-      .br (.ne (.var "err") (.lit 0)) 16,   -- 12
-      .assign "more" (.lit 0),   -- 13
-      .assign "ret" (.var "err"),   -- 14
-      .jmp 30,   -- 15
-      .br (.eq (.var "got") (.lit 0)) 19,   -- 16
-      .assign "more" (.lit 0),   -- 17
-      .jmp 30,   -- 18
-      .choose "left" (.lit 2),   -- 19
-      .br (.ne (.var "left") (.lit 0)) 26,   -- 20
-      .choose "kept" (.add (.var "got") (.lit 1)),   -- 21
-      .assign "i" (.add (.var "i") (.var "kept")),   -- 22
-      .assign "more" (.lit 0),   -- 23
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 24
-      .jmp 30,   -- 25
-      .assign "i" (.add (.var "i") (.var "got")),   -- 26
-      .br (.lt (.var "got") (.var "k")) 30,   -- 27
-      .assign "more" (.lit 0),   -- 28
-      .jmp 30,   -- 29
-      .jmp 5,   -- 30
-      .br (.or (.eq (.var "ret") (.lit 0)) (.ne (.var "i") (.lit 0))) 34,   -- 31
-      .assign "ret" (.var "i"),   -- 32
-      .jmp 34,   -- 33
-      .assign "i" (.lit 0),   -- 34
-      .assign "more" (.lit 1),   -- 35
-      .assign "ret" (.lit 0),   -- 36
-      .assign "fr" (.sym "FRAME_NONE" 0),   -- 37
-      .assign "st" (.lit 0),   -- 38
-      .br (.lt (.sym "SYS_WRITE_MAX" 256) (.var "n")) 42,   -- 39
-      .choose "st" (.lit 2),   -- 40
-      .jmp 42,   -- 41
-      .br (.ne (.var "st") (.lit 0)) 52,   -- 42
-      .choose "fr" (.lit 2),   -- 43
-      .br (.ne (.var "fr") (.sym "FRAME_NONE" 0)) 47,   -- 44
-      .assign "held" (.add (.var "held") (.lit 1)),   -- 45
-      .jmp 47,   -- 46
-      .br (.eq (.var "fr") (.sym "FRAME_NONE" 0)) 51,   -- 47
-      .assign "more" (.lit 0),   -- 48
-      .assign "ret" (.sym "ERR(ENOMEM)" 18446744073709551604),   -- 49
-      .jmp 51,   -- 50
-      .jmp 52,   -- 51
-      .br (.and (.lt (.var "i") (.var "n")) (.eq (.var "more") (.lit 1))) 94,   -- 52
-      .br (.ne (.var "st") (.lit 0)) 74,   -- 53
-      .assign "k" (.sub (.var "n") (.var "i")),   -- 54
-      .br (.lt (.sym "PIPE_BUF" 4096) (.var "k")) 58,   -- 55
-      .assign "k" (.sym "PIPE_BUF" 4096),   -- 56
+      .assign "done" (.lit 0),   -- 3
+      .assign "more" (.lit 1),   -- 4
+      .assign "ret" (.lit 0),   -- 5
+      .br (.and (.lt (.var "i") (.var "n")) (.eq (.var "more") (.lit 1))) 38,   -- 6
+      .assign "k" (.sub (.var "n") (.var "i")),   -- 7
+      .br (.lt (.sym "SYS_WRITE_MAX" 256) (.var "k")) 11,   -- 8
+      .assign "k" (.sym "SYS_WRITE_MAX" 256),   -- 9
+      .jmp 11,   -- 10
+      .choose "got" (.add (.var "k") (.lit 1)),   -- 11
+      .choose "end" (.lit 2),   -- 12
+      .choose "fin" (.lit 2),   -- 13
+      .choose "err" (.lit 2),   -- 14
+      .br (.ne (.var "err") (.lit 0)) 19,   -- 15
+      .assign "more" (.lit 0),   -- 16
+      .assign "ret" (.var "err"),   -- 17
+      .jmp 37,   -- 18
+      .br (.ne (.var "got") (.lit 0)) 29,   -- 19
+      .choose "left" (.lit 2),   -- 20
+      .br (.ne (.var "left") (.lit 0)) 27,   -- 21
+      .choose "kept" (.add (.sub (.var "i") (.var "done")) (.add (.var "got") (.lit 1))),   -- 22
+      .assign "done" (.add (.var "done") (.var "kept")),   -- 23
+      .assign "more" (.lit 0),   -- 24
+      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 25
+      .jmp 28,   -- 26
+      .assign "i" (.add (.var "i") (.var "got")),   -- 27
+      .jmp 29,   -- 28
+      .br (.eq (.var "more") (.lit 1)) 37,   -- 29
+      .br (.ne (.var "end") (.lit 0)) 33,   -- 30
+      .assign "done" (.var "i"),   -- 31
+      .jmp 33,   -- 32
+      .br (.or (.ne (.var "fin") (.lit 0)) (.eq (.add (.var "got") (.var "end")) (.lit 0))) 36,   -- 33
+      .assign "more" (.lit 0),   -- 34
+      .jmp 36,   -- 35
+      .jmp 37,   -- 36
+      .jmp 6,   -- 37
+      .br (.or (.eq (.var "ret") (.lit 0)) (.ne (.var "done") (.lit 0))) 41,   -- 38
+      .assign "ret" (.var "done"),   -- 39
+      .jmp 41,   -- 40
+      .assign "i" (.lit 0),   -- 41
+      .assign "more" (.lit 1),   -- 42
+      .assign "ret" (.lit 0),   -- 43
+      .assign "fr" (.sym "FRAME_NONE" 0),   -- 44
+      .assign "st" (.lit 0),   -- 45
+      .br (.lt (.sym "SYS_WRITE_MAX" 256) (.var "n")) 49,   -- 46
+      .choose "st" (.lit 2),   -- 47
+      .jmp 49,   -- 48
+      .br (.ne (.var "st") (.lit 0)) 59,   -- 49
+      .choose "fr" (.lit 2),   -- 50
+      .br (.ne (.var "fr") (.sym "FRAME_NONE" 0)) 54,   -- 51
+      .assign "held" (.add (.var "held") (.lit 1)),   -- 52
+      .jmp 54,   -- 53
+      .br (.eq (.var "fr") (.sym "FRAME_NONE" 0)) 58,   -- 54
+      .assign "more" (.lit 0),   -- 55
+      .assign "ret" (.sym "ERR(ENOMEM)" 18446744073709551604),   -- 56
       .jmp 58,   -- 57
-      .choose "left" (.lit 2),   -- 58
-      .br (.ne (.var "left") (.lit 0)) 63,   -- 59
-      .assign "more" (.lit 0),   -- 60
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 61
-      .jmp 73,   -- 62
-      .choose "got" (.add (.var "k") (.lit 1)),   -- 63
-      .choose "err" (.lit 2),   -- 64
-      .br (.ne (.var "err") (.lit 0)) 69,   -- 65
-      .assign "more" (.lit 0),   -- 66
-      .assign "ret" (.var "err"),   -- 67
-      .jmp 73,   -- 68
-      .assign "i" (.add (.var "i") (.var "got")),   -- 69
-      .br (.lt (.var "got") (.var "k")) 73,   -- 70
-      .assign "more" (.lit 0),   -- 71
-      .jmp 73,   -- 72
-      .jmp 93,   -- 73
-      .assign "k" (.sub (.var "n") (.var "i")),   -- 74
-      .br (.lt (.sym "SYS_WRITE_MAX" 256) (.var "k")) 78,   -- 75
-      .assign "k" (.sym "SYS_WRITE_MAX" 256),   -- 76
-      .jmp 78,   -- 77
-      .choose "left" (.lit 2),   -- 78
-      .br (.ne (.var "left") (.lit 0)) 83,   -- 79
-      .assign "more" (.lit 0),   -- 80
-      .assign "ret" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 81
-      .jmp 93,   -- 82
-      .choose "got" (.add (.var "k") (.lit 1)),   -- 83
-      .choose "err" (.lit 2),   -- 84
-      .br (.ne (.var "err") (.lit 0)) 89,   -- 85
-      .assign "more" (.lit 0),   -- 86
-      .assign "ret" (.var "err"),   -- 87
-      .jmp 93,   -- 88
-      .assign "i" (.add (.var "i") (.var "got")),   -- 89
-      .br (.lt (.var "got") (.var "k")) 93,   -- 90
-      .assign "more" (.lit 0),   -- 91
-      .jmp 93,   -- 92
-      .jmp 52,   -- 93
-      .br (.ne (.var "fr") (.sym "FRAME_NONE" 0)) 97,   -- 94
-      .assign "held" (.sub (.var "held") (.lit 1)),   -- 95
-      .jmp 97,   -- 96
-      .br (.or (.eq (.var "ret") (.lit 0)) (.ne (.var "i") (.lit 0))) 100,   -- 97
-      .assign "ret" (.var "i"),   -- 98
+      .jmp 59,   -- 58
+      .br (.and (.lt (.var "i") (.var "n")) (.eq (.var "more") (.lit 1))) 101,   -- 59
+      .br (.ne (.var "st") (.lit 0)) 81,   -- 60
+      .assign "k" (.sub (.var "n") (.var "i")),   -- 61
+      .br (.lt (.sym "PIPE_BUF" 4096) (.var "k")) 65,   -- 62
+      .assign "k" (.sym "PIPE_BUF" 4096),   -- 63
+      .jmp 65,   -- 64
+      .choose "left" (.lit 2),   -- 65
+      .br (.ne (.var "left") (.lit 0)) 70,   -- 66
+      .assign "more" (.lit 0),   -- 67
+      .choose "ret" (.lit 18446744073709551616),   -- 68
+      .jmp 80,   -- 69
+      .choose "got" (.add (.var "k") (.lit 1)),   -- 70
+      .choose "err" (.lit 2),   -- 71
+      .br (.ne (.var "err") (.lit 0)) 76,   -- 72
+      .assign "more" (.lit 0),   -- 73
+      .assign "ret" (.var "err"),   -- 74
+      .jmp 80,   -- 75
+      .assign "i" (.add (.var "i") (.var "got")),   -- 76
+      .br (.lt (.var "got") (.var "k")) 80,   -- 77
+      .assign "more" (.lit 0),   -- 78
+      .jmp 80,   -- 79
+      .jmp 100,   -- 80
+      .assign "k" (.sub (.var "n") (.var "i")),   -- 81
+      .br (.lt (.sym "SYS_WRITE_MAX" 256) (.var "k")) 85,   -- 82
+      .assign "k" (.sym "SYS_WRITE_MAX" 256),   -- 83
+      .jmp 85,   -- 84
+      .choose "left" (.lit 2),   -- 85
+      .br (.ne (.var "left") (.lit 0)) 90,   -- 86
+      .assign "more" (.lit 0),   -- 87
+      .choose "ret" (.lit 18446744073709551616),   -- 88
+      .jmp 100,   -- 89
+      .choose "got" (.add (.var "k") (.lit 1)),   -- 90
+      .choose "err" (.lit 2),   -- 91
+      .br (.ne (.var "err") (.lit 0)) 96,   -- 92
+      .assign "more" (.lit 0),   -- 93
+      .assign "ret" (.var "err"),   -- 94
+      .jmp 100,   -- 95
+      .assign "i" (.add (.var "i") (.var "got")),   -- 96
+      .br (.lt (.var "got") (.var "k")) 100,   -- 97
+      .assign "more" (.lit 0),   -- 98
       .jmp 100,   -- 99
-      .jmp 0   -- 100
+      .jmp 59,   -- 100
+      .br (.ne (.var "fr") (.sym "FRAME_NONE" 0)) 104,   -- 101
+      .assign "held" (.sub (.var "held") (.lit 1)),   -- 102
+      .jmp 104,   -- 103
+      .br (.or (.eq (.var "ret") (.lit 0)) (.ne (.var "i") (.lit 0))) 107,   -- 104
+      .assign "ret" (.var "i"),   -- 105
+      .jmp 107,   -- 106
+      .jmp 0   -- 107
     ] := by
   decide
 
@@ -384,9 +470,10 @@ theorem prog_eq : prog =
 The pcs of the two copies, each the `choose` its call body compiles
 to. -/
 
-def siteCopyOut : Nat := 19      -- left = vfs_copy_out_chunk(p + i, got), the read loop's
-def siteCopyIn : Nat := 78       -- left = vfs_copy_in_chunk(p + i, k), the write loop's
-def siteStageIn : Nat := 58      -- left = vfs_copy_in_stage(fr, p + i, k), the staged write's
+def siteCopyOut : Nat := 20      -- left = vfs_copy_out_chunk(p + i, got), the read loop's
+def siteCopyIn : Nat := 85       -- left = vfs_copy_in_chunk(p + i, k), the write loop's
+def siteStageIn : Nat := 65      -- left = vfs_copy_in_stage(fr, p + i, k), the staged write's
+def siteCount : Nat := 39        -- ret = done, the read's count answered
 
 theorem sites_are_calls :
     prog[siteCopyOut]? = some (.choose "left" (.lit 2)) ∧
@@ -396,44 +483,55 @@ theorem sites_are_calls :
 
 /-! ## The invariant -/
 
-/-- The chunk loops' bookkeeping, by pc (prog_eq): inside a loop
-`i ≤ n`; once the chunk is cut `i + k ≤ n`, and `k ≤ SYS_WRITE_MAX`
-once it is capped; after the chunk call `got ≤ k`. The read loop is
-pcs 5 to 30, its cut 6 to 9, its chunk call 10, its copy 19, its
-fault's keep 21 (`kept ≤ got` after it) and count 22, and its advance
-26. The write loop's test of the file is 39 to 41 (asked only
-of a write of more than SYS_WRITE_MAX, so `st` is zero or `n` above
-it from 42 on), the frame's take 42 to 51, the loop 52 to 93: its
-staged piece (`st` not zero) 54 to 73, cut 54 to 57, copy 58, hand-over
-63, advance 69; its chunk 74 to 93, cut 74 to 77, copy 78, chunk call
-83, advance 89; the free 94 to 96. -/
+/-- The chunk loops' bookkeeping, by pc (prog_eq). The read loop is
+pcs 6 to 37: its cut 7 to 10, its peek 11 to 14, its copy 20, its
+fault's keep 22 (`kept` at most the open piece's bytes after it) and
+count 23, its advance 27, its commit 31; inside it `i ≤ n` and
+`done ≤ n`, and `done ≤ i` while `more` is 1, save between the keep's
+count and the stop (23, 24), where `done` may pass `i` by the chunk's
+bytes; `more` is 1 from the loop's test to the peek's error branch
+and on the copy's way; after the peek `got ≤ k`, and `i + k ≤ n` with
+`k ≤ SYS_WRITE_MAX` once the chunk is cut and capped; at the answer
+(38 to 40) `done ≤ n`. The write loop's test of the file is 46 to 48
+(asked only of a write of more than SYS_WRITE_MAX, so `st` is zero or
+`n` above it from 49 on), the frame's take 49 to 58, the loop 59 to
+100: its staged piece (`st` not zero) 61 to 80, cut 61 to 64, copy
+65, hand-over 70, advance 76; its chunk 81 to 100, cut 81 to 84, copy
+85, chunk call 90, advance 96; the free 101 to 103. -/
 def InvCpu (c : Cpu) : Prop :=
-  (3 ≤ c.pc ∧ c.pc ≤ 4 → c.l "i" ≤ c.l "n") ∧
-  (5 ≤ c.pc ∧ c.pc ≤ 30 → c.l "i" ≤ c.l "n") ∧
-  (c.pc = 6 → c.l "i" < c.l "n") ∧
-  (c.pc = 7 → c.l "i" + c.l "k" ≤ c.l "n") ∧
-  (c.pc = 8 → 256 < c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
-  (9 ≤ c.pc ∧ c.pc ≤ 10 → c.l "k" ≤ 256 ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
-  (11 ≤ c.pc ∧ c.pc ≤ 22 → c.l "got" ≤ c.l "k" ∧ c.l "k" ≤ 256 ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
-  (c.pc = 22 → c.l "kept" ≤ c.l "got") ∧
-  (c.pc = 26 → c.l "got" ≤ c.l "k" ∧ c.l "k" ≤ 256 ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
-  (35 ≤ c.pc ∧ c.pc ≤ 51 → c.l "i" ≤ c.l "n") ∧
-  (c.pc = 39 → c.l "st" = 0) ∧
-  (40 ≤ c.pc ∧ c.pc ≤ 41 → 256 < c.l "n") ∧
-  (42 ≤ c.pc ∧ c.pc ≤ 93 → c.l "st" = 0 ∨ 256 < c.l "n") ∧
-  (52 ≤ c.pc ∧ c.pc ≤ 93 → c.l "i" ≤ c.l "n") ∧
-  (c.pc = 53 → c.l "i" < c.l "n") ∧
-  (54 ≤ c.pc ∧ c.pc ≤ 72 → c.l "st" ≠ 0) ∧
-  (c.pc = 54 → c.l "i" < c.l "n") ∧
-  (c.pc = 55 → c.l "i" + c.l "k" ≤ c.l "n") ∧
-  (c.pc = 56 → 4096 < c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
-  (57 ≤ c.pc ∧ c.pc ≤ 63 → c.l "k" ≤ 4096 ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
-  (64 ≤ c.pc ∧ c.pc ≤ 69 → c.l "got" ≤ c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
-  (c.pc = 74 → c.l "i" < c.l "n") ∧
-  (c.pc = 75 → c.l "i" + c.l "k" ≤ c.l "n") ∧
-  (c.pc = 76 → 256 < c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
-  (77 ≤ c.pc ∧ c.pc ≤ 83 → c.l "k" ≤ 256 ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
-  (84 ≤ c.pc ∧ c.pc ≤ 89 → c.l "got" ≤ c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n")
+  (3 ≤ c.pc ∧ c.pc ≤ 5 → c.l "i" ≤ c.l "n") ∧
+  (4 ≤ c.pc ∧ c.pc ≤ 5 → c.l "done" ≤ c.l "i") ∧
+  (6 ≤ c.pc ∧ c.pc ≤ 37 ∧ c.pc ≠ 23 ∧ c.pc ≠ 24 →
+    c.l "i" ≤ c.l "n" ∧ c.l "done" ≤ c.l "n" ∧ (c.l "more" = 1 → c.l "done" ≤ c.l "i")) ∧
+  (7 ≤ c.pc ∧ c.pc ≤ 16 → c.l "more" = 1) ∧
+  (19 ≤ c.pc ∧ c.pc ≤ 22 → c.l "more" = 1) ∧
+  (c.pc = 7 → c.l "i" < c.l "n") ∧
+  (c.pc = 8 → c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (c.pc = 9 → 256 < c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (10 ≤ c.pc ∧ c.pc ≤ 11 → c.l "k" ≤ 256 ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (12 ≤ c.pc ∧ c.pc ≤ 22 → c.l "got" ≤ c.l "k" ∧ c.l "k" ≤ 256 ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (c.pc = 23 → c.l "kept" ≤ c.l "i" - c.l "done" + c.l "got" ∧ c.l "done" ≤ c.l "i" ∧
+    c.l "got" ≤ c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (c.pc = 24 → c.l "i" ≤ c.l "n" ∧ c.l "done" ≤ c.l "n") ∧
+  (c.pc = 27 → c.l "got" ≤ c.l "k" ∧ c.l "k" ≤ 256 ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (38 ≤ c.pc ∧ c.pc ≤ 40 → c.l "done" ≤ c.l "n") ∧
+  (42 ≤ c.pc ∧ c.pc ≤ 58 → c.l "i" ≤ c.l "n") ∧
+  (c.pc = 46 → c.l "st" = 0) ∧
+  (47 ≤ c.pc ∧ c.pc ≤ 48 → 256 < c.l "n") ∧
+  (49 ≤ c.pc ∧ c.pc ≤ 100 → c.l "st" = 0 ∨ 256 < c.l "n") ∧
+  (59 ≤ c.pc ∧ c.pc ≤ 100 → c.l "i" ≤ c.l "n") ∧
+  (c.pc = 60 → c.l "i" < c.l "n") ∧
+  (61 ≤ c.pc ∧ c.pc ≤ 79 → c.l "st" ≠ 0) ∧
+  (c.pc = 61 → c.l "i" < c.l "n") ∧
+  (c.pc = 62 → c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (c.pc = 63 → 4096 < c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (64 ≤ c.pc ∧ c.pc ≤ 70 → c.l "k" ≤ 4096 ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (71 ≤ c.pc ∧ c.pc ≤ 76 → c.l "got" ≤ c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (c.pc = 81 → c.l "i" < c.l "n") ∧
+  (c.pc = 82 → c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (c.pc = 83 → 256 < c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (84 ≤ c.pc ∧ c.pc ≤ 90 → c.l "k" ≤ 256 ∧ c.l "i" + c.l "k" ≤ c.l "n") ∧
+  (91 ≤ c.pc ∧ c.pc ≤ 96 → c.l "got" ≤ c.l "k" ∧ c.l "i" + c.l "k" ≤ c.l "n")
 
 def Inv (s : Sys n) : Prop := ∀ c, InvCpu (s.cpu c)
 
@@ -475,8 +573,8 @@ macro "rw_closer " hp:ident hi:ident : tactic =>
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w0 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hw : (s.cpu c).pc < 34) : InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 34 with hp
+    (hw : (s.cpu c).pc < 41) : InvCpu ((step prog s c v).cpu c) := by
+  pc_cases (s.cpu c).pc : 41 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -486,8 +584,8 @@ theorem inv_step_w0 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w1 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 34 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 68) : InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 34 .. 68 with hp
+    (hlo : 41 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 75) : InvCpu ((step prog s c v).cpu c) := by
+  pc_cases (s.cpu c).pc : 41 .. 75 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -497,8 +595,8 @@ theorem inv_step_w1 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w2 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 68 ≤ (s.cpu c).pc) : InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 68 .. 101 with hp
+    (hlo : 75 ≤ (s.cpu c).pc) : InvCpu ((step prog s c v).cpu c) := by
+  pc_cases (s.cpu c).pc : 75 .. 108 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -511,8 +609,8 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   intro c
   by_cases hck : c = k
   · subst hck
-    rcases (by omega : (s.cpu c).pc < 34 ∨ (34 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 68) ∨
-                       68 ≤ (s.cpu c).pc) with hw | hw | hw
+    rcases (by omega : (s.cpu c).pc < 41 ∨ (41 ≤ (s.cpu c).pc ∧ (s.cpu c).pc < 75) ∨
+                       75 ≤ (s.cpu c).pc) with hw | hw | hw
     · exact inv_step_w0 s c v h hw
     · exact inv_step_w1 s c v h hw.1 hw.2
     · exact inv_step_w2 s c v h hw
@@ -563,8 +661,39 @@ theorem copy_stage_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c :
              and_false, true_implies, false_implies, implies_true, and_self] at hc
   omega
 
+/-- A read's count, where it is answered, is at most the bytes asked
+for. -/
+theorem count_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = siteCount) : (s.cpu c).l "done" ≤ (s.cpu c).l "n" := by
+  have hc := copy_within n h c
+  simp only [InvCpu, siteCount] at hc hs
+  simp only [hs, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and,
+             and_false, true_implies, false_implies, implies_true, and_self] at hc
+  omega
+
+/-- Whether an instruction assigns the local `x`. -/
+def assignsLocal (x : String) : Instr → Bool
+  | .assign y _ | .load y _ | .fetchAdd y _ _ | .cas y _ _ _ | .xchg y _ _ | .choose y _ => y == x
+  | _ => false
+
+/-- The read's count changes at three instructions only: its reset,
+a fault's keep (by `kept`, at most the open piece's bytes copied),
+and a commit, where it becomes `i`, the bytes copied out, after the
+commit's call (`readCommitCall`, which compiles to no instruction).
+The answer is the count (`siteCount`). -/
+theorem done_writes :
+    ((List.range prog.length).filter fun i => (prog[i]?.map (assignsLocal "done")).getD false) =
+      [3, 23, 31] ∧
+    prog[3]? = some (.assign "done" (.lit 0)) ∧
+    prog[23]? = some (.assign "done" (.add (.var "done") (.var "kept"))) ∧
+    prog[31]? = some (.assign "done" (.var "i")) ∧
+    prog[siteCount]? = some (.assign "ret" (.var "done")) := by
+  simp only [prog_eq, siteCount]; decide
+
 /-- info: 'Files.RW.copy_within' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms copy_within
+/-- info: 'Files.RW.count_within' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms count_within
 
 /-! ## Memory ordering -/
 
@@ -595,10 +724,12 @@ def callTexts : Stmt → List String
   | _ => []
 
 theorem calls_eq :
-    callTexts readUser = [readChunkCall, copyOutCall, readKeepCall] ∧
+    callTexts readUser = [readBeginCall, readPeekCall, copyOutCall, readKeepCall, readCommitCall,
+                          readEndCall] ∧
     callTexts getdentsUser = [getdentsChunkCall, copyOutCall, getdentsKeepCall] ∧
-    callTexts writeUser = [isPipeCall, takeCall, stageCopyCall, stageWriteCall, copyInCall,
-                           writeChunkCall, freeCall] := by
+    callTexts writeUser = [writeBeginCall, isPipeCall, takeCall, stageCopyCall, writeFaultCall,
+                           stageWriteCall, copyInCall, writeFaultCall, writeChunkCall, freeCall,
+                           writeEndCall] := by
   decide
 
 end Files.RW

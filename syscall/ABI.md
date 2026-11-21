@@ -23,10 +23,11 @@ bodies):
 
     poll           7   at most POLL_MAX_FDS pollfds, FD_MAX = 1024,
                        RLIMIT_NOFILE (64 until c24); POLLIN when a
-                       read would not wait (a pipe with bytes, a line
-                       or the bytes of the terminal, a regular file
-                       always), POLLOUT when a write would not (a pipe
-                       with room, the terminal, a file), POLLHUP on a
+                       read would not wait (a pipe with a record, an
+                       empty one too, a line or the bytes of the
+                       terminal, a regular file always), POLLOUT when
+                       a write would not (a pipe with room and a free
+                       record, the terminal, a file), POLLHUP on a
                        pipe's read end with no writer, POLLERR on its
                        write end with no reader, POLLNVAL for a
                        descriptor not open; with nothing ready the
@@ -92,7 +93,13 @@ bodies):
                        console, a line of the discipline (canonical)
                        or the bytes there (raw), blocking until
                        one is, EINTR on a signal, EAGAIN
-                       non-blocking. A copy out that faults
+                       non-blocking. A read waits only for its
+                       first byte (PLAN.md, p3): past it, a pipe or
+                       a stream socket with no more answers what it
+                       has, as Linux's (a read of more than
+                       SYS_WRITE_MAX waited again after a full chunk
+                       before); the terminal, which has no poll
+                       operation here, still may. A copy out that faults
                        (PLAN.md, p2; user/t_rdfault.c, measured
                        on both kernels): the bytes copied are the
                        count, EFAULT if none. A regular file's
@@ -103,12 +110,18 @@ bodies):
                        (its n_tty takes them into a kernel buffer
                        first). An eventfd's read is whole or EFAULT,
                        and its count is taken either way, as on
-                       Linux. Known difference, until p3: a pipe's
-                       chunk (SYS_WRITE_MAX) is taken before its
-                       copy, so a fault loses it (the bytes before
-                       it counted), where Linux leaves the bytes
-                       in the pipe, EFAULT with none copied, and
-                       counts only its whole page buffers copied
+                       Linux. A pipe's read counts and takes whole
+                       pieces, as Linux's page buffers (PLAN.md,
+                       p3; files/pipe2.lean): a piece, the rest of
+                       the oldest record (a write's buffer) or of
+                       the bytes the call still wants, is copied
+                       out before it is taken, so a copy that
+                       faults leaves it in the pipe, the pieces
+                       before it counted, EFAULT with none
+                       (pipe2_bytes.lean, `efault_keeps`); the call
+                       holds the pipe's call mutex throughout, as
+                       Linux's pipe mutex, and gives it up while
+                       it waits
     write          1   any open descriptor with the write mode, the
                        same way; EBADF otherwise. To a file of a
                        tmpfs: at the position, or at the end under
@@ -271,7 +284,18 @@ bodies):
                        most PIPE_BUF waits for room for all of it
                        and goes in whole (EAGAIN non-blocking if it
                        does not fit), where until 2026-11-12 it put
-                       in what fitted; a write of more than
+                       in what fitted; the ring's bytes are records
+                       of the writes, at most PIPE_RECS (16), as
+                       Linux's page buffers: a write of less than
+                       PIPE_BUF merges into the newest record whose
+                       page has room, else takes a record, waiting
+                       for one as for room (EAGAIN non-blocking); a
+                       write whose copy in faults takes an empty
+                       record where Linux's takes its empty buffer,
+                       or answers EFAULT where it would have
+                       merged (user/t_rdfault.c's pipe buffers); a
+                       read end polls readable with a record held,
+                       an empty one too; a write of more than
                        SYS_WRITE_MAX to a pipe takes one frame for
                        the write's length (the stage, files/rw.lean)
                        and hands the pipe pieces of PIPE_BUF through

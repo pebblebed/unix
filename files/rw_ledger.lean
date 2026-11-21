@@ -14,7 +14,7 @@ frame its thread holds), the record changes only at the client's own
 call of `frame_alloc` and `frame_free`, and the theorems are read off
 that record by pc. Here the record is rw.lean's ghost `held`, the
 count of stage frames the CPU holds: up by one where the take
-returned a frame (pc 45), down by one at the free (pc 95), and
+returned a frame (pc 52), down by one at the free (pc 102), and
 nowhere else (`held_writes`). The ledger (`LedgerCpu`), in every
 reachable state of any number of CPUs, under SC and x86-TSO:
 
@@ -34,7 +34,7 @@ matched by the one decrement on its way out, and no second free can
 happen with `held` at 0. What the model does not see, as rw.lean
 says: `frame_alloc` and `frame_free` are calls whose text the C has;
 that the frame given back is the one taken is that `fr` is assigned
-only at the take (pcs 37 and 43) and read at the free, which the
+only at the take (pcs 44 and 50) and read at the free, which the
 listing shows (`fr_writes`).
 -/
 set_option warningAsError true
@@ -58,30 +58,30 @@ def writersOf (x : String) : List Nat :=
 and the free's decrement; the only ones that assign `fr` are the
 reset and the take. -/
 theorem held_writes :
-    writersOf "held" = [45, 95] ∧
-    prog[45]? = some (.assign "held" (.add (.var "held") (.lit 1))) ∧
-    prog[95]? = some (.assign "held" (.sub (.var "held") (.lit 1))) := by
+    writersOf "held" = [52, 102] ∧
+    prog[52]? = some (.assign "held" (.add (.var "held") (.lit 1))) ∧
+    prog[102]? = some (.assign "held" (.sub (.var "held") (.lit 1))) := by
   simp only [writersOf, prog_eq]; decide
 
 theorem fr_writes :
-    writersOf "fr" = [37, 43] ∧
-    prog[37]? = some (.assign "fr" (.sym "FRAME_NONE" 0)) ∧
-    prog[43]? = some (.choose "fr" (.lit 2)) := by
+    writersOf "fr" = [44, 50] ∧
+    prog[44]? = some (.assign "fr" (.sym "FRAME_NONE" 0)) ∧
+    prog[50]? = some (.choose "fr" (.lit 2)) := by
   simp only [writersOf, prog_eq]; decide
 
 /-! ## The ledger -/
 
 /-- The stage frame's ledger, by pc (rw.lean's prog_eq): the take is
-pcs 43 to 46, the loop 52 to 93, the free's test 94 and the free 95. -/
+pcs 50 to 53, the loop 59 to 100, the free's test 101 and the free 102. -/
 def LedgerCpu (c : Cpu) : Prop :=
-  (c.pc ≤ 44 → c.l "held" = 0) ∧
-  (38 ≤ c.pc ∧ c.pc ≤ 43 → c.l "fr" = 0) ∧
-  (44 ≤ c.pc ∧ c.pc ≤ 94 → c.l "fr" ≤ 1) ∧
-  (c.pc = 45 → c.l "fr" ≠ 0 ∧ c.l "held" = 0) ∧
-  (46 ≤ c.pc ∧ c.pc ≤ 94 → c.l "fr" = 0 → c.l "held" = 0) ∧
-  (46 ≤ c.pc ∧ c.pc ≤ 94 → c.l "fr" ≠ 0 → c.l "held" = 1) ∧
-  (c.pc = 95 → c.l "held" = 1 ∧ c.l "fr" ≠ 0) ∧
-  (96 ≤ c.pc → c.l "held" = 0)
+  (c.pc ≤ 51 → c.l "held" = 0) ∧
+  (45 ≤ c.pc ∧ c.pc ≤ 50 → c.l "fr" = 0) ∧
+  (51 ≤ c.pc ∧ c.pc ≤ 101 → c.l "fr" ≤ 1) ∧
+  (c.pc = 52 → c.l "fr" ≠ 0 ∧ c.l "held" = 0) ∧
+  (53 ≤ c.pc ∧ c.pc ≤ 101 → c.l "fr" = 0 → c.l "held" = 0) ∧
+  (53 ≤ c.pc ∧ c.pc ≤ 101 → c.l "fr" ≠ 0 → c.l "held" = 1) ∧
+  (c.pc = 102 → c.l "held" = 1 ∧ c.l "fr" ≠ 0) ∧
+  (103 ≤ c.pc → c.l "held" = 0)
 
 def Ledger (s : Sys n) : Prop := ∀ c, LedgerCpu (s.cpu c)
 
@@ -110,8 +110,8 @@ macro "ledger_closer " hp:ident hi:ident : tactic =>
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 theorem ledger_step_w0 (s : Sys n) (c : Fin n) (v : Nat) (h : Ledger s)
-    (hw : (s.cpu c).pc < 52) : LedgerCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 52 with hp
+    (hw : (s.cpu c).pc < 59) : LedgerCpu ((step prog s c v).cpu c) := by
+  pc_cases (s.cpu c).pc : 59 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -121,8 +121,8 @@ theorem ledger_step_w0 (s : Sys n) (c : Fin n) (v : Nat) (h : Ledger s)
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 theorem ledger_step_w1 (s : Sys n) (c : Fin n) (v : Nat) (h : Ledger s)
-    (hlo : 52 ≤ (s.cpu c).pc) : LedgerCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 52 .. 101 with hp
+    (hlo : 59 ≤ (s.cpu c).pc) : LedgerCpu ((step prog s c v).cpu c) := by
+  pc_cases (s.cpu c).pc : 59 .. 108 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -136,7 +136,7 @@ theorem ledger_step (s : Sys n) (k : Fin n) (v : Nat) (h : Ledger s) :
   intro c
   by_cases hck : c = k
   · subst hck
-    rcases (by omega : (s.cpu c).pc < 52 ∨ 52 ≤ (s.cpu c).pc) with hw | hw
+    rcases (by omega : (s.cpu c).pc < 59 ∨ 59 ≤ (s.cpu c).pc) with hw | hw
     · exact ledger_step_w0 s c v h hw
     · exact ledger_step_w1 s c v h hw
   · rw [step_other s k c v hck]; exact h c
@@ -157,7 +157,7 @@ theorem ledger_tso (n : Nat) {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin
 
 /-- No take while a stage is held: at the take, `held` is 0. -/
 theorem take_fresh (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hs : (s.cpu c).pc = 43) : (s.cpu c).l "held" = 0 := by
+    (hs : (s.cpu c).pc = 50) : (s.cpu c).l "held" = 0 := by
   have hc := ledger n h c
   simp only [LedgerCpu] at hc
   omega
@@ -165,15 +165,15 @@ theorem take_fresh (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
 /-- What the free gives back was taken by this run and not yet given
 back: at the free, `held` is 1 and the take returned a frame. -/
 theorem free_holds (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hs : (s.cpu c).pc = 95) : (s.cpu c).l "held" = 1 ∧ (s.cpu c).l "fr" ≠ 0 := by
+    (hs : (s.cpu c).pc = 102) : (s.cpu c).l "held" = 1 ∧ (s.cpu c).l "fr" ≠ 0 := by
   have hc := ledger n h c
   simp only [LedgerCpu] at hc
   omega
 
-/-- Every run gives back what it took: at the result (pc 97, every way
-out of the write passes it), the CPU holds no stage. -/
+/-- Every run gives back what it took: at the result (pc 104, every
+way out of the write passes it), the CPU holds no stage. -/
 theorem returned (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hs : (s.cpu c).pc = 97) : (s.cpu c).l "held" = 0 := by
+    (hs : (s.cpu c).pc = 104) : (s.cpu c).l "held" = 0 := by
   have hc := ledger n h c
   simp only [LedgerCpu] at hc
   omega

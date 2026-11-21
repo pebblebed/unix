@@ -225,8 +225,21 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             file (files/calls.c); the
                                             filesystem's operation runs
                                             under it and may take frame
-                                            below; never nested with fd
-                                            or fs
+                                            below; and a pipe's call
+                                            mutex (files/pipe_prims.h,
+                                            struct pipe::call), held
+                                            across a whole read of its
+                                            read end's file or write of
+                                            its write end's (files/vfs.c,
+                                            file_read_begin), as the
+                                            reference kernel's pipe
+                                            mutex: pipe is taken under
+                                            it, and the user copies'
+                                            faults and the stage's frame;
+                                            a wait releases it first. A
+                                            pipe's file is a stream, so
+                                            no thread holds both kinds;
+                                            never nested with fd or fs
   files      3     adaptive PIPE_MAX  pipe  one pipe's ring and its
                                             counts of open ends
                                             (files/pipe.c); nothing

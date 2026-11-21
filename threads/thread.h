@@ -158,6 +158,12 @@ struct thread {
     uint64_t stage_serial;               /* the call whose read holds a frame in the thread's stage
                                             (files/netdev_glue.c); the frame is that call's alone.
                                             The thread's own */
+    uint64_t pipe_call;                  /* inside a read or write of a pipe's end file, its call
+                                            mutex held (files/pipe_alloc.c, call_begin). The thread's
+                                            own */
+    uint64_t sigpipe_due;                /* a SIGPIPE pipe_sigpipe owed inside such a call, sent at
+                                            its end with the mutex given back (the lock order: proc
+                                            is not taken under file). The thread's own */
     uint64_t sock_serial;                /* the call whose socket state lies in the thread's exec
                                             buffer's pack (files/sockcall.c, sock_call): written
                                             only there, after the state is zeroed; apart from

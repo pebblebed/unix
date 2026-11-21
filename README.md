@@ -364,7 +364,7 @@ Map of the source tree:
       adaptive_outlive.lean  the specification's lifetime hypothesis
                          by name: a lock's memory is live across
                          every call of it; a client proves it of
-                         its own program (the pipe: pipe_safe.lean)
+                         its own program (the pipe: pipe2_safe.lean)
       adaptive.c         generated; adaptive.h, adaptive_prims.h
       turnstile.lean     turnstiles: per-thread, donated to a
                          contended lock, swapped at the pop, guarded by
@@ -1713,14 +1713,18 @@ Map of the source tree:
                          is a terminal
       calls.c            the file calls' primitives the dispatcher
                          calls
-      pipe.c             pipes: a ring in a frame, two wait channels
-                         on the sleep queue; the first blocking file
-      pipe.lean          the pipe as a program, a checkpoint: its
-                         operations and their flat form, nothing
-                         proved or emitted yet (pipe.c is trusted);
-                         pipe_sim.py runs it and checks what is to be
-                         proved: the bytes in order, no lost wakeup,
-                         no pipe touched after its free
+      pipe.c             pipes: a ring in a frame and its records,
+                         two wait channels on the sleep queue, a call
+                         mutex; the first blocking file; generated
+                         by pipe2_gen.lean; pipe_alloc.c and
+                         pipe_prims.h trusted
+      pipe2.lean         the pipe as a program: the reference
+                         kernel's buffers as records, read by peek
+                         and commit; pipe2_sim.py runs it on
+                         interleavings and, a call at a time, against
+                         pipe_linux_sim.py's model of the reference
+                         kernel (the "2" is the second program's,
+                         which replaced the first)
       eventfd.lean       the eventfd: a count changed by
                          compare-and-exchange and a wait word, no
                          lock; eventfd_inv.lean its invariant, no
@@ -1882,35 +1886,47 @@ Map of the source tree:
                          step theorem, the view, the real lock and
                          x86-TSO in fdg_*.lean; fd_size, select's cut
                          (c26c); fdg_thm.lean what is cited
-      pipe_lock.lean     the first layer of its invariant, proved:
-                         two CPUs in sections of one pipe's lock are
-                         one CPU (289 of the 314 instructions by one
-                         table over the program's text)
-      pipe_life.lean     the second layer, stated: who has a stake
-                         in a pipe, and the counts of its ends
-      pipe_life_step.lean  its 52 instructions that need a lemma each
-      pipe_safe.lean     the second layer of every reachable state:
+      pipe2_lock.lean    the first layer of its invariant, proved:
+                         two CPUs in sections of one pipe's lock, or
+                         holding its call mutex, are one CPU (a table
+                         over the program's 652 instructions, its
+                         roles computed by pipe2_roles.py)
+      pipe2_life.lean    the second layer, stated: who has a stake
+                         in a pipe, and the counts of its ends (its
+                         tables pipe2_life_tables.py's)
+      pipe2_life_step.lean  its 54 instructions that need a lemma each
+      pipe2_safe.lean    the second layer of every reachable state:
                          no word of a pipe is touched after its free,
                          the counts are the ends, the one who frees
-                         is alone, and the pipe's lock outlives
-                         every call of it (an end is a reference,
-                         given up after the release has returned)
-      pipe_ring.lean     the third layer, stated: the ring and the
-                         history of its bytes (249 of the 314
+                         is alone, and both its locks outlive every
+                         call of them (an end is a reference, given
+                         up after the release has returned)
+      pipe2_recs.lean    a pipe's words as a record: its records'
+                         rules, and what a take and a write do to them
+      pipe2_ring.lean    the third layer, stated: the ring, its
+                         records and the history of its bytes (166
+                         clauses by pc, pipe2_ring_tables.py's, which
+                         checks them on executions; 499 of the 652
                          instructions by a table)
-      pipe_ring_step.lean  its 65 instructions that need a lemma each
-      pipe_bytes.lean    the third layer of every reachable state:
+      pipe2_ring_step.lean  its 153 instructions that need a lemma each
+      pipe2_bytes.lean   the third layer of every reachable state:
                          the bytes read are the bytes written, in
-                         order, each once; a write of at most
-                         PIPE_BUF goes in whole
-      pipe_wake.lean     the fourth layer, stated: the wake owed to
-                         a sleeper, and what a read, a write and a
-                         poll decide on
-      pipe_wake_step.lean  its 39 instructions that need a lemma each
-      pipe_wakeup.lean   the fourth layer of every reachable state:
-                         no lost wakeup of a reader or a writer; end
-                         of file and EPIPE exactly when no end is
-                         open; what the polls report
+                         order, each once; a peek takes none and a
+                         commit what was copied out; a read whose
+                         copy faulted keeps the rest; a write of at
+                         most PIPE_BUF goes in whole
+      pipe2_wake.lean    the fourth layer, stated: the wake owed to
+                         a sleeper, and what a read, a write, a
+                         faulted write and a poll decide on (69
+                         clauses, pipe2_wake_tables.py's)
+      pipe2_wake_step.lean  its 99 instructions that need a lemma each
+      pipe2_wakeup.lean  the fourth layer of every reachable state:
+                         no lost wakeup of a reader, a writer or a
+                         faulted write; end of file and EPIPE exactly
+                         when no end is open; what the polls report
+      pipe2_tso.lean     the same under x86-TSO
+      pipe2_bound.lean   a holder gives the pipe's lock up within
+                         PIPE_MAX of its own steps
    doc/                  net-survey.md: what a user-space Go network
                          stack (Nebula over gVisor's netstack) needs of
                          this kernel, measured on the reference kernel

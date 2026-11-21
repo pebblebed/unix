@@ -1,5 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import files.pipe_life
+import files.pipe2_life
 
 /-!
 # files/pipe_life_step.lean
@@ -37,7 +37,7 @@ that pipe afterwards.
 set_option warningAsError true
 set_option linter.unusedSimpArgs false
 
-namespace Files.Pipe
+namespace Files.Pipe2
 open Model Model.Wait Concurrency.Adaptive Concurrency.Adaptive.Spec
 
 variable {n : Nat} {s : Sys n}
@@ -45,109 +45,113 @@ variable {n : Nat} {s : Sys n}
 /-! ## The instructions with a case of their own -/
 
 set_option maxRecDepth 100000 in
-theorem p5 : prog[5]? = some (.br (.and (.eq (.var "re") (.lit 0)) (.eq (.var "we") (.lit 0))) 23) := by rw [prog_eq]; rfl
+theorem p5 : prog[5]? = some (.br (.and (.eq (.var "re") (.lit 0)) (.eq (.var "we") (.lit 0))) 25) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p7 : prog[7]? = some (.br (.ne (.var "np") (.lit 0)) 20) := by rw [prog_eq]; rfl
+theorem p7 : prog[7]? = some (.br (.ne (.var "np") (.lit 0)) 22) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
 theorem p8 : prog[8]? = some (.cas "ok" (Ref.at "plive" (.var "np")) (.lit 0) (.lit 1)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p9 : prog[9]? = some (.br (.eq (.var "ok") (.lit 0)) 18) := by rw [prog_eq]; rfl
+theorem p9 : prog[9]? = some (.br (.eq (.var "ok") (.lit 0)) 20) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p14 : prog[14]? = some (.store (Ref.at "readers" (.var "np")) (.lit 1)) := by rw [prog_eq]; rfl
+theorem p16 : prog[16]? = some (.store (Ref.at "readers" (.var "np")) (.lit 1)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p15 : prog[15]? = some (.store (Ref.at "writers" (.var "np")) (.lit 1)) := by rw [prog_eq]; rfl
+theorem p17 : prog[17]? = some (.store (Ref.at "writers" (.var "np")) (.lit 1)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p16 : prog[16]? = some (.xchg "_" (Ref.at "closed" (.var "np")) (.lit 0)) := by rw [prog_eq]; rfl
+theorem p18 : prog[18]? = some (.xchg "_" (Ref.at "closed" (.var "np")) (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p18 : prog[18]? = some (.assign "np" (.lit 0)) := by rw [prog_eq]; rfl
+theorem p20 : prog[20]? = some (.assign "np" (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p20 : prog[20]? = some (.assign "re" (.var "np")) := by rw [prog_eq]; rfl
+theorem p22 : prog[22]? = some (.assign "re" (.var "np")) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p21 : prog[21]? = some (.assign "we" (.var "np")) := by rw [prog_eq]; rfl
+theorem p23 : prog[23]? = some (.assign "we" (.var "np")) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p25 : prog[25]? = some (.br (.ne (.var "re") (.lit 0)) 31) := by rw [prog_eq]; rfl
+theorem p27 : prog[27]? = some (.br (.ne (.var "re") (.lit 0)) 33) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p26 : prog[26]? = some (.cas "bx" (Ref.scalar "boxr") (.lit 0) (.var "re")) := by rw [prog_eq]; rfl
+theorem p28 : prog[28]? = some (.cas "bx" (Ref.scalar "boxr") (.lit 0) (.var "re")) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p27 : prog[27]? = some (.br (.eq (.var "bx") (.lit 0)) 30) := by rw [prog_eq]; rfl
+theorem p29 : prog[29]? = some (.br (.eq (.var "bx") (.lit 0)) 32) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p28 : prog[28]? = some (.assign "re" (.lit 0)) := by rw [prog_eq]; rfl
+theorem p30 : prog[30]? = some (.assign "re" (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p33 : prog[33]? = some (.br (.eq (.var "re") (.lit 0)) 36) := by rw [prog_eq]; rfl
+theorem p35 : prog[35]? = some (.br (.eq (.var "re") (.lit 0)) 38) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p34 : prog[34]? = some (.xchg "re" (Ref.scalar "boxr") (.lit 0)) := by rw [prog_eq]; rfl
+theorem p36 : prog[36]? = some (.xchg "re" (Ref.scalar "boxr") (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p38 : prog[38]? = some (.br (.ne (.var "we") (.lit 0)) 44) := by rw [prog_eq]; rfl
+theorem p40 : prog[40]? = some (.br (.ne (.var "we") (.lit 0)) 46) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p39 : prog[39]? = some (.cas "bx" (Ref.scalar "boxw") (.lit 0) (.var "we")) := by rw [prog_eq]; rfl
+theorem p41 : prog[41]? = some (.cas "bx" (Ref.scalar "boxw") (.lit 0) (.var "we")) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p40 : prog[40]? = some (.br (.eq (.var "bx") (.lit 0)) 43) := by rw [prog_eq]; rfl
+theorem p42 : prog[42]? = some (.br (.eq (.var "bx") (.lit 0)) 45) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p41 : prog[41]? = some (.assign "we" (.lit 0)) := by rw [prog_eq]; rfl
+theorem p43 : prog[43]? = some (.assign "we" (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p46 : prog[46]? = some (.br (.eq (.var "we") (.lit 0)) 49) := by rw [prog_eq]; rfl
+theorem p48 : prog[48]? = some (.br (.eq (.var "we") (.lit 0)) 51) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p47 : prog[47]? = some (.xchg "we" (Ref.scalar "boxw") (.lit 0)) := by rw [prog_eq]; rfl
+theorem p49 : prog[49]? = some (.xchg "we" (Ref.scalar "boxw") (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p51 : prog[51]? = some (.br (.ne (.var "re") (.lit 0)) 115) := by rw [prog_eq]; rfl
+theorem p53 : prog[53]? = some (.br (.eq (.var "re") (.lit 1)) 213) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p52 : prog[52]? = some (.assign "p" (.var "re")) := by rw [prog_eq]; rfl
+theorem p54 : prog[54]? = some (.assign "p" (.var "re")) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p117 : prog[117]? = some (.br (.ne (.var "we") (.lit 0)) 204) := by rw [prog_eq]; rfl
+theorem p215 : prog[215]? = some (.br (.ne (.var "we") (.lit 0)) 447) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p118 : prog[118]? = some (.assign "p" (.var "we")) := by rw [prog_eq]; rfl
+theorem p216 : prog[216]? = some (.assign "p" (.var "we")) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p206 : prog[206]? = some (.br (.ne (.var "re") (.lit 0)) 235) := by rw [prog_eq]; rfl
+theorem p449 : prog[449]? = some (.br (.ne (.var "re") (.lit 0)) 479) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p207 : prog[207]? = some (.assign "p" (.var "re")) := by rw [prog_eq]; rfl
+theorem p450 : prog[450]? = some (.assign "p" (.var "re")) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p208 : prog[208]? = some (.assign "re" (.lit 0)) := by rw [prog_eq]; rfl
+theorem p451 : prog[451]? = some (.assign "re" (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p209 : prog[209]? = some (.assign "rdr" (.lit 1)) := by rw [prog_eq]; rfl
+theorem p452 : prog[452]? = some (.assign "rdr" (.lit 1)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p219 : prog[219]? = some (.br (.ne (.var "rdr") (.lit 0)) 223) := by rw [prog_eq]; rfl
+theorem p462 : prog[462]? = some (.br (.ne (.var "rdr") (.lit 0)) 466) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p220 : prog[220]? = some (.load "e" (Ref.at "readers" (.var "p"))) := by rw [prog_eq]; rfl
+theorem p463 : prog[463]? = some (.load "e" (Ref.at "readers" (.var "p"))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p221 : prog[221]? = some (.store (Ref.at "readers" (.var "p")) (.sub (.var "e") (.lit 1))) := by rw [prog_eq]; rfl
+theorem p464 : prog[464]? = some (.store (Ref.at "readers" (.var "p")) (.sub (.var "e") (.lit 1))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p226 : prog[226]? = some (.br (.ne (.var "rdr") (.lit 0)) 229) := by rw [prog_eq]; rfl
+theorem p470 : prog[470]? = some (.br (.ne (.var "rdr") (.lit 0)) 473) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p230 : prog[230]? = some (.fetchAdd "o" (Ref.at "closed" (.var "p")) (.lit 1)) := by rw [prog_eq]; rfl
+theorem p474 : prog[474]? = some (.fetchAdd "o" (Ref.at "closed" (.var "p")) (.lit 1)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p231 : prog[231]? = some (.br (.eq (.var "o") (.lit 1)) 234) := by rw [prog_eq]; rfl
+theorem p475 : prog[475]? = some (.br (.eq (.var "o") (.lit 1)) 478) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p232 : prog[232]? = some (.xchg "_" (Ref.at "plive" (.var "p")) (.lit 0)) := by rw [prog_eq]; rfl
+theorem p476 : prog[476]? = some (.xchg "_" (Ref.at "plive" (.var "p")) (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p237 : prog[237]? = some (.br (.ne (.var "we") (.lit 0)) 266) := by rw [prog_eq]; rfl
+theorem p481 : prog[481]? = some (.br (.ne (.var "we") (.lit 0)) 511) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p238 : prog[238]? = some (.assign "p" (.var "we")) := by rw [prog_eq]; rfl
+theorem p482 : prog[482]? = some (.assign "p" (.var "we")) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p239 : prog[239]? = some (.assign "we" (.lit 0)) := by rw [prog_eq]; rfl
+theorem p483 : prog[483]? = some (.assign "we" (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p240 : prog[240]? = some (.assign "rdr" (.lit 0)) := by rw [prog_eq]; rfl
+theorem p484 : prog[484]? = some (.assign "rdr" (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p250 : prog[250]? = some (.br (.ne (.var "rdr") (.lit 0)) 254) := by rw [prog_eq]; rfl
+theorem p494 : prog[494]? = some (.br (.ne (.var "rdr") (.lit 0)) 498) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p254 : prog[254]? = some (.load "e" (Ref.at "writers" (.var "p"))) := by rw [prog_eq]; rfl
+theorem p498 : prog[498]? = some (.load "e" (Ref.at "writers" (.var "p"))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p255 : prog[255]? = some (.store (Ref.at "writers" (.var "p")) (.sub (.var "e") (.lit 1))) := by rw [prog_eq]; rfl
+theorem p499 : prog[499]? = some (.store (Ref.at "writers" (.var "p")) (.sub (.var "e") (.lit 1))) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p257 : prog[257]? = some (.br (.ne (.var "rdr") (.lit 0)) 260) := by rw [prog_eq]; rfl
+theorem p502 : prog[502]? = some (.br (.ne (.var "rdr") (.lit 0)) 505) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p261 : prog[261]? = some (.fetchAdd "o" (Ref.at "closed" (.var "p")) (.lit 1)) := by rw [prog_eq]; rfl
+theorem p506 : prog[506]? = some (.fetchAdd "o" (Ref.at "closed" (.var "p")) (.lit 1)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p262 : prog[262]? = some (.br (.eq (.var "o") (.lit 1)) 265) := by rw [prog_eq]; rfl
+theorem p507 : prog[507]? = some (.br (.eq (.var "o") (.lit 1)) 510) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p263 : prog[263]? = some (.xchg "_" (Ref.at "plive" (.var "p")) (.lit 0)) := by rw [prog_eq]; rfl
+theorem p508 : prog[508]? = some (.xchg "_" (Ref.at "plive" (.var "p")) (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p268 : prog[268]? = some (.br (.ne (.var "re") (.lit 0)) 290) := by rw [prog_eq]; rfl
+theorem p513 : prog[513]? = some (.br (.ne (.var "re") (.lit 0)) 536) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p269 : prog[269]? = some (.assign "p" (.var "re")) := by rw [prog_eq]; rfl
+theorem p514 : prog[514]? = some (.assign "p" (.var "re")) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p291 : prog[291]? = some (.br (.ne (.var "we") (.lit 0)) 313) := by rw [prog_eq]; rfl
+theorem p538 : prog[538]? = some (.br (.ne (.var "we") (.lit 0)) 562) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p292 : prog[292]? = some (.assign "p" (.var "we")) := by rw [prog_eq]; rfl
+theorem p539 : prog[539]? = some (.assign "p" (.var "we")) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem p563 : prog[563]? = some (.br (.eq (.var "re") (.lit 2)) 651) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem p564 : prog[564]? = some (.assign "p" (.var "re")) := by rw [prog_eq]; rfl
 
 /-! ## A step that changes no role -/
 
@@ -170,8 +174,8 @@ theorem J.k1 (h : J s) (k : Fin n) (v : Nat) {ins : Instr}
   rw [← e.1, hlw'] at hlw; cases hlw
 
 theorem globOK_def (g : Store) (c : Cpu) : GlobOK g c ↔
-    ((inR [(221, 221)] c.pc = true → c.l "e" = g "readers" (c.l "p")) ∧
-     (inR [(255, 255)] c.pc = true → c.l "e" = g "writers" (c.l "p"))) := by
+    ((inR [(464, 464)] c.pc = true → c.l "e" = g "readers" (c.l "p")) ∧
+     (inR [(499, 499)] c.pc = true → c.l "e" = g "writers" (c.l "p"))) := by
   simp [GlobOK, gfacts]
 
 set_option hygiene false in
@@ -240,76 +244,80 @@ theorem J.s7 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 7) : J (step p
   k1b hp p7 ((s.cpu k).l "np" ≠ 0)
 theorem J.s9 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 9) : J (step prog s k v) := by
   k1b hp p9 ((s.cpu k).l "ok" = 0)
-theorem J.s18 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 18) : J (step prog s k v) := by
-  k1 hp p18
 theorem J.s20 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 20) : J (step prog s k v) := by
   k1 hp p20
-theorem J.s21 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 21) : J (step prog s k v) := by
-  k1 hp p21
-theorem J.s25 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 25) : J (step prog s k v) := by
-  k1b hp p25 ((s.cpu k).l "re" ≠ 0)
+theorem J.s22 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 22) : J (step prog s k v) := by
+  k1 hp p22
+theorem J.s23 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 23) : J (step prog s k v) := by
+  k1 hp p23
 theorem J.s27 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 27) : J (step prog s k v) := by
-  k1b hp p27 ((s.cpu k).l "bx" = 0)
-theorem J.s28 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 28) : J (step prog s k v) := by
-  k1 hp p28
-theorem J.s33 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 33) : J (step prog s k v) := by
-  k1b hp p33 ((s.cpu k).l "re" = 0)
-theorem J.s38 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 38) : J (step prog s k v) := by
-  k1b hp p38 ((s.cpu k).l "we" ≠ 0)
+  k1b hp p27 ((s.cpu k).l "re" ≠ 0)
+theorem J.s29 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 29) : J (step prog s k v) := by
+  k1b hp p29 ((s.cpu k).l "bx" = 0)
+theorem J.s30 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 30) : J (step prog s k v) := by
+  k1 hp p30
+theorem J.s35 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 35) : J (step prog s k v) := by
+  k1b hp p35 ((s.cpu k).l "re" = 0)
 theorem J.s40 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 40) : J (step prog s k v) := by
-  k1b hp p40 ((s.cpu k).l "bx" = 0)
-theorem J.s41 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 41) : J (step prog s k v) := by
-  k1 hp p41
-theorem J.s46 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 46) : J (step prog s k v) := by
-  k1b hp p46 ((s.cpu k).l "we" = 0)
-theorem J.s51 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 51) : J (step prog s k v) := by
-  k1b hp p51 ((s.cpu k).l "re" ≠ 0)
-theorem J.s52 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 52) : J (step prog s k v) := by
-  k1 hp p52
-theorem J.s117 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 117) : J (step prog s k v) := by
-  k1b hp p117 ((s.cpu k).l "we" ≠ 0)
-theorem J.s118 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 118) : J (step prog s k v) := by
-  k1 hp p118
-theorem J.s206 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 206) : J (step prog s k v) := by
-  k1b hp p206 ((s.cpu k).l "re" ≠ 0)
-theorem J.s207 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 207) : J (step prog s k v) := by
-  k1 hp p207
-theorem J.s208 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 208) : J (step prog s k v) := by
-  k1 hp p208
-theorem J.s209 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 209) : J (step prog s k v) := by
-  k1 hp p209
-theorem J.s219 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 219) : J (step prog s k v) := by
-  k1b hp p219 ((s.cpu k).l "rdr" ≠ 0)
-theorem J.s220 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 220) : J (step prog s k v) := by
-  k1 hp p220
-theorem J.s226 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 226) : J (step prog s k v) := by
-  k1b hp p226 ((s.cpu k).l "rdr" ≠ 0)
-theorem J.s231 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 231) : J (step prog s k v) := by
-  k1b hp p231 ((s.cpu k).l "o" = 1)
-theorem J.s237 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 237) : J (step prog s k v) := by
-  k1b hp p237 ((s.cpu k).l "we" ≠ 0)
-theorem J.s238 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 238) : J (step prog s k v) := by
-  k1 hp p238
-theorem J.s239 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 239) : J (step prog s k v) := by
-  k1 hp p239
-theorem J.s240 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 240) : J (step prog s k v) := by
-  k1 hp p240
-theorem J.s250 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 250) : J (step prog s k v) := by
-  k1b hp p250 ((s.cpu k).l "rdr" ≠ 0)
-theorem J.s254 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 254) : J (step prog s k v) := by
-  k1 hp p254
-theorem J.s257 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 257) : J (step prog s k v) := by
-  k1b hp p257 ((s.cpu k).l "rdr" ≠ 0)
-theorem J.s262 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 262) : J (step prog s k v) := by
-  k1b hp p262 ((s.cpu k).l "o" = 1)
-theorem J.s268 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 268) : J (step prog s k v) := by
-  k1b hp p268 ((s.cpu k).l "re" ≠ 0)
-theorem J.s269 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 269) : J (step prog s k v) := by
-  k1 hp p269
-theorem J.s291 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 291) : J (step prog s k v) := by
-  k1b hp p291 ((s.cpu k).l "we" ≠ 0)
-theorem J.s292 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 292) : J (step prog s k v) := by
-  k1 hp p292
+  k1b hp p40 ((s.cpu k).l "we" ≠ 0)
+theorem J.s42 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 42) : J (step prog s k v) := by
+  k1b hp p42 ((s.cpu k).l "bx" = 0)
+theorem J.s43 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 43) : J (step prog s k v) := by
+  k1 hp p43
+theorem J.s48 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 48) : J (step prog s k v) := by
+  k1b hp p48 ((s.cpu k).l "we" = 0)
+theorem J.s53 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 53) : J (step prog s k v) := by
+  k1b hp p53 ((s.cpu k).l "re" = 1)
+theorem J.s54 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 54) : J (step prog s k v) := by
+  k1 hp p54
+theorem J.s215 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 215) : J (step prog s k v) := by
+  k1b hp p215 ((s.cpu k).l "we" ≠ 0)
+theorem J.s216 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 216) : J (step prog s k v) := by
+  k1 hp p216
+theorem J.s449 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 449) : J (step prog s k v) := by
+  k1b hp p449 ((s.cpu k).l "re" ≠ 0)
+theorem J.s450 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 450) : J (step prog s k v) := by
+  k1 hp p450
+theorem J.s451 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 451) : J (step prog s k v) := by
+  k1 hp p451
+theorem J.s452 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 452) : J (step prog s k v) := by
+  k1 hp p452
+theorem J.s462 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 462) : J (step prog s k v) := by
+  k1b hp p462 ((s.cpu k).l "rdr" ≠ 0)
+theorem J.s463 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 463) : J (step prog s k v) := by
+  k1 hp p463
+theorem J.s470 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 470) : J (step prog s k v) := by
+  k1b hp p470 ((s.cpu k).l "rdr" ≠ 0)
+theorem J.s475 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 475) : J (step prog s k v) := by
+  k1b hp p475 ((s.cpu k).l "o" = 1)
+theorem J.s481 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 481) : J (step prog s k v) := by
+  k1b hp p481 ((s.cpu k).l "we" ≠ 0)
+theorem J.s482 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 482) : J (step prog s k v) := by
+  k1 hp p482
+theorem J.s483 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 483) : J (step prog s k v) := by
+  k1 hp p483
+theorem J.s484 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 484) : J (step prog s k v) := by
+  k1 hp p484
+theorem J.s494 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 494) : J (step prog s k v) := by
+  k1b hp p494 ((s.cpu k).l "rdr" ≠ 0)
+theorem J.s498 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 498) : J (step prog s k v) := by
+  k1 hp p498
+theorem J.s502 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 502) : J (step prog s k v) := by
+  k1b hp p502 ((s.cpu k).l "rdr" ≠ 0)
+theorem J.s507 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 507) : J (step prog s k v) := by
+  k1b hp p507 ((s.cpu k).l "o" = 1)
+theorem J.s513 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 513) : J (step prog s k v) := by
+  k1b hp p513 ((s.cpu k).l "re" ≠ 0)
+theorem J.s514 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 514) : J (step prog s k v) := by
+  k1 hp p514
+theorem J.s538 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 538) : J (step prog s k v) := by
+  k1b hp p538 ((s.cpu k).l "we" ≠ 0)
+theorem J.s539 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 539) : J (step prog s k v) := by
+  k1 hp p539
+theorem J.s563 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 563) : J (step prog s k v) := by
+  k1b hp p563 ((s.cpu k).l "re" = 2)
+theorem J.s564 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 564) : J (step prog s k v) := by
+  k1 hp p564
 
 /-! ## A step that changes one pipe's roles or counts -/
 
@@ -328,7 +336,7 @@ theorem refs_ind (V : View) (p : Nat) : V.refs p = ind V.r p + ind V.w p + ind V
 theorem gfacts_words : ∀ t ∈ gfacts, t.w = "readers" ∨ t.w = "writers" := by decide
 
 theorem mk_of_mkR {c : Cpu} (h : mkRPc c.pc = true) : (view c).mkr = c.l "np" := by
-  have : c.pc = 15 ∨ c.pc = 16 := by
+  have : c.pc = 17 ∨ c.pc = 18 := by
     simp only [mkRPc, inR, List.any_cons, List.any_nil, Bool.or_false, Bool.and_eq_true,
       decide_eq_true_eq] at h
     omega
@@ -542,7 +550,7 @@ theorem ctl_of_lock (hI : Inv s) (k : Fin n) (hk : heldPc (s.cpu k).pc = true) :
   intro c hck t ht hr e
   have hc := gfact_held t ht _ hr
   refine hck (mutex_l hI c k (Or.inl hc) (Or.inl hk) ?_)
-  rw [(hI.cpu c).lp (Or.inr hc), (hI.cpu k).lp (Or.inr hk), e]
+  rw [(hI.cpu c).lp (held_lp hc), (hI.cpu k).lp (held_lp hk), e]
 
 /-- A CPU with a stake in `P` shares it with no one who frees or makes
 `P`. -/
@@ -698,12 +706,12 @@ macro "recount " hp:ident pn:ident : tactic =>
         upd_apply, Expr.eval, Store.set_def, *] <;> omega
     · own_close $hp))
 
-theorem J.s221 (hI : Inv s) (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 221) :
+theorem J.s464 (hI : Inv s) (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 464) :
     J (step prog s k v) := by
-  recount hp p221
-theorem J.s255 (hI : Inv s) (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 255) :
+  recount hp p464
+theorem J.s499 (hI : Inv s) (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 499) :
     J (step prog s k v) := by
-  recount hp p255
+  recount hp p499
 
 /-! ## A pipe nobody else has a stake in -/
 
@@ -711,7 +719,7 @@ theorem J.s255 (hI : Inv s) (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc =
 theorem gfact_stake {c : Cpu} (hl : LocOK c) :
     ∀ t ∈ gfacts, inR t.rng c.pc = true → (view c).stake (c.l "p") := by
   intro t ht hr
-  have hpc : c.pc = 221 ∨ c.pc = 255 := by
+  have hpc : c.pc = 464 ∨ c.pc = 499 := by
     simp only [gfacts, List.mem_cons, List.not_mem_nil, or_false] at ht
     rcases ht with rfl | rfl <;>
       (simp only [inR, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
@@ -845,13 +853,13 @@ macro "vw " hp:ident : tactic =>
   `(tactic| (simp [view, rEd, wEd, cLd, fRd, mKd, inR, Src.eval, execInstr, $hp:ident,
       upd_apply, Expr.eval, *]))
 
-theorem J.s230 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 230) : J (step prog s k v) := by
-  stepk hp p230
+theorem J.s474 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 474) : J (step prog s k v) := by
+  stepk hp p474
   refine h.unref k _ _ (P := (s.cpu k).l "p") (by assumption) (by vw hp) (by vw hp) (by vw hp)
     (by vw hp) (by vw hp) (by vw hp) (by vw hp) (by vw hp) (by simp [execInstr, Expr.eval]) ?_
   own_close hp
-theorem J.s261 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 261) : J (step prog s k v) := by
-  stepk hp p261
+theorem J.s506 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 506) : J (step prog s k v) := by
+  stepk hp p506
   refine h.unref k _ _ (P := (s.cpu k).l "p") (by assumption) (by vw hp) (by vw hp) (by vw hp)
     (by vw hp) (by vw hp) (by vw hp) (by vw hp) (by vw hp) (by simp [execInstr, Expr.eval]) ?_
   own_close hp
@@ -932,10 +940,10 @@ macro "free " hp:ident pn:ident : tactic =>
         Expr.eval, *]
     · own_close $hp))
 
-theorem J.s232 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 232) : J (step prog s k v) := by
-  free hp p232
-theorem J.s263 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 263) : J (step prog s k v) := by
-  free hp p263
+theorem J.s476 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 476) : J (step prog s k v) := by
+  free hp p476
+theorem J.s508 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 508) : J (step prog s k v) := by
+  free hp p508
 
 /-! ## The allocator -/
 
@@ -1385,31 +1393,31 @@ theorem J.s8 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 8) : J (step p
     · vw hp
     · own_close hp
 
-theorem J.s14 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 14) : J (step prog s k v) := by
-  stepk hp p14
-  refine h.mkstore k _ _ (P := (s.cpu k).l "np") (by assumption) (by vw hp) (by vw hp) (by vw hp)
-    (by intro w i _ hi; simp [execInstr, Store.set_def, Expr.eval, hi])
-    (by simp [execInstr, Store.set_def, Expr.eval]) (by simp [execInstr, Store.set_def, Expr.eval])
-    (by simp [execInstr, Store.set_def, Expr.eval]) ?_
-  own_close hp
-
-theorem J.s15 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 15) : J (step prog s k v) := by
-  stepk hp p15
-  refine h.mkstore k _ _ (P := (s.cpu k).l "np") (by assumption) (by vw hp) (by vw hp) (by vw hp)
-    (by intro w i _ hi; simp [execInstr, Store.set_def, Expr.eval, hi])
-    (by simp [execInstr, Store.set_def, Expr.eval]) (by simp [execInstr, Store.set_def, Expr.eval])
-    (by simp [execInstr, Store.set_def, Expr.eval]) ?_
-  own_close hp
-
 theorem J.s16 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 16) : J (step prog s k v) := by
   stepk hp p16
+  refine h.mkstore k _ _ (P := (s.cpu k).l "np") (by assumption) (by vw hp) (by vw hp) (by vw hp)
+    (by intro w i _ hi; simp [execInstr, Store.set_def, Expr.eval, hi])
+    (by simp [execInstr, Store.set_def, Expr.eval]) (by simp [execInstr, Store.set_def, Expr.eval])
+    (by simp [execInstr, Store.set_def, Expr.eval]) ?_
+  own_close hp
+
+theorem J.s17 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 17) : J (step prog s k v) := by
+  stepk hp p17
+  refine h.mkstore k _ _ (P := (s.cpu k).l "np") (by assumption) (by vw hp) (by vw hp) (by vw hp)
+    (by intro w i _ hi; simp [execInstr, Store.set_def, Expr.eval, hi])
+    (by simp [execInstr, Store.set_def, Expr.eval]) (by simp [execInstr, Store.set_def, Expr.eval])
+    (by simp [execInstr, Store.set_def, Expr.eval]) ?_
+  own_close hp
+
+theorem J.s18 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 18) : J (step prog s k v) := by
+  stepk hp p18
   refine h.mkdone k _ _ (P := (s.cpu k).l "np") (by assumption) (by vw hp) (by vw hp) (by vw hp)
     (by vw hp) (by vw hp) ?_ (by simp [execInstr, Expr.eval]) (by assumption) (by assumption) ?_
   · vw hp
   · own_close hp
 
-theorem J.s26 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 26) : J (step prog s k v) := by
-  stepk hp p26
+theorem J.s28 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 28) : J (step prog s k v) := by
+  stepk hp p28
   by_cases hb : s.g "boxr" 0 = 0
   · refine h.giveR k _ _ (P := (s.cpu k).l "re") (by assumption) (by vw hp) (by vw hp) (by vw hp) hb
       ?_ (by simp [execInstr, Expr.eval, hb]) ?_
@@ -1419,8 +1427,8 @@ theorem J.s26 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 26) : J (step
     · vw hp
     · own_close hp
 
-theorem J.s39 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 39) : J (step prog s k v) := by
-  stepk hp p39
+theorem J.s41 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 41) : J (step prog s k v) := by
+  stepk hp p41
   by_cases hb : s.g "boxw" 0 = 0
   · refine h.giveW k _ _ (P := (s.cpu k).l "we") (by assumption) (by vw hp) (by vw hp) (by vw hp) hb
       ?_ (by simp [execInstr, Expr.eval, hb]) ?_
@@ -1430,8 +1438,8 @@ theorem J.s39 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 39) : J (step
     · vw hp
     · own_close hp
 
-theorem J.s34 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 34) : J (step prog s k v) := by
-  stepk hp p34
+theorem J.s36 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 36) : J (step prog s k v) := by
+  stepk hp p36
   by_cases hb : s.g "boxr" 0 = 0
   · refine h.same3 k _ _ ?_ ?_ ?_
     · vw hp
@@ -1444,8 +1452,8 @@ theorem J.s34 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 34) : J (step
     · vw hp
     · own_close hp
 
-theorem J.s47 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 47) : J (step prog s k v) := by
-  stepk hp p47
+theorem J.s49 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 49) : J (step prog s k v) := by
+  stepk hp p49
   by_cases hb : s.g "boxw" 0 = 0
   · refine h.same3 k _ _ ?_ ?_ ?_
     · vw hp
@@ -1458,4 +1466,4 @@ theorem J.s47 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 47) : J (step
     · vw hp
     · own_close hp
 
-end Files.Pipe
+end Files.Pipe2

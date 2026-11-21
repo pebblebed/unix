@@ -587,7 +587,7 @@ int main(int argc, char **argv)
     printf("t: none left by pipe either %d\n", after == dupped);
     close(after);
 
-    /* the pipe as files/pipe.lean has it (PLAN.md, the pipe's row,
+    /* the pipe as files/pipe2.lean has it (PLAN.md, the pipe's row,
      * g2). A 5000-byte write, more than this kernel's ring holds, from
      * a child, read back in three parts, in order, after 3000 bytes
      * have moved the ring's start so the write wraps it; then the end

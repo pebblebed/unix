@@ -10,7 +10,7 @@ the program. An eventfd is a counter of at most EFD_MAX (2^64 - 2)
 and a sequence word its one wait channel compares. The model's words,
 per eventfd `e` (1..NE in the test): `count` and `seq`.
 
-There is no lock. The pipe (files/pipe.lean) keeps a ring under an
+There is no lock. The pipe (files/pipe2.lean) keeps a ring under an
 adaptive lock; a counter is one word, and every change of it here is
 one compare-and-exchange: a read takes the whole count (the exchange
 of the count it loaded, not zero, for zero), a write adds (the

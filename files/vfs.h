@@ -322,6 +322,19 @@ struct file_ops {
                                                          msg_max > RECORD_SCRATCH; as write's answer */
     const struct sock_ops *sock;                      /* a socket's family operations (files/sock.h);
                                                          NULL: the file is not a socket */
+    /* A file read by pieces of its own (files/rw.lean's peek and commit;
+       a pipe's read end: its buffers' pieces, files/pipe2.lean): the next
+       at most k bytes of the current piece, `off` into it, with `want`
+       still wanted by the call, into buf; *end when they end the piece;
+       may wait only when `first`. NULL: every piece one read. */
+    uint64_t (*peek)(struct file *f, void *buf, uint64_t off, uint64_t k, uint64_t want,
+                     uint64_t first, uint64_t *end);
+    void (*commit)(struct file *f, uint64_t n);       /* the piece just copied out, n bytes */
+    /* A call's bracket (a pipe's call mutex, both ends'), and a write's
+       copy in that faulted, n bytes of the call left. NULL: none, EFAULT. */
+    void (*call_begin)(struct file *f);
+    void (*call_end)(struct file *f);
+    uint64_t (*write_fault)(struct file *f, uint64_t n);
 };
 
 /* A gathered writev's message when it is longer than the thread's

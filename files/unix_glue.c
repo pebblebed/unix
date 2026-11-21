@@ -10,7 +10,7 @@
  * pair is a pipe of records. A record is eight bytes, the address of
  * a message (struct unix_msg) its sender made: a write of eight is
  * whole (PIPE_BUF) and every read asks for eight, so the ring holds
- * whole records, each read once and in order (files/pipe_bytes.lean),
+ * whole records, each read once and in order (files/pipe2_bytes.lean),
  * and the message is its reader's to free. A message's passed files
  * (SCM_RIGHTS) are in cells of files/flight.c, emitted, whose theorem
  * counts them among a file's holders.
@@ -39,7 +39,7 @@
  *              end of file.
  * A stream or seqpacket socket's reader is woken at the peer's close
  * or shutdown by the pipe itself (its last write end released: end of
- * file, files/pipe_wakeup.lean).
+ * file, files/pipe2_wakeup.lean).
  *
  * A call's state (struct sock_call, files/sock.h) and a record read's
  * stage are in the calling thread's exec buffer's pack: the state is
@@ -428,7 +428,7 @@ static uint64_t stream_write(struct file *f, const void *buf, uint64_t n)
         m->pos = ld(&s->sent);
         m->len = n;
         (void)__atomic_fetch_add(&m->refs, 1, __ATOMIC_ACQ_REL);
-        uint64_t w = pipe_write(pipe_of(ctx), &m, sizeof m, nonblock(f, c));
+        uint64_t w = pipe_write(pipe_of(ctx), &m, sizeof m, nonblock(f, c), 0);
         file_put(ctx);
         if (IS_ERR(w)) {                             /* not queued: the message is still the call's alone */
             (void)__atomic_sub_fetch(&m->refs, 1, __ATOMIC_ACQ_REL);
@@ -437,7 +437,7 @@ static uint64_t stream_write(struct file *f, const void *buf, uint64_t n)
         }
         c->out = NULL;
     }
-    uint64_t r = pipe_write(pipe_of(tx), buf, n, nonblock(f, c));
+    uint64_t r = pipe_write(pipe_of(tx), buf, n, nonblock(f, c), 0);
     file_put(tx);
     if (!IS_ERR(r))
         (void)__atomic_fetch_add(&s->sent, r, __ATOMIC_ACQ_REL);
@@ -522,7 +522,7 @@ static uint64_t rec_send(struct file *f, const void *buf, uint64_t n)
     }
     m->len = n;
     struct file *tx = tx_get(s, &s->tx);
-    uint64_t w = tx != NULL ? pipe_write(pipe_of(tx), &m, sizeof m, nonblock(f, c)) : epipe(s, c);
+    uint64_t w = tx != NULL ? pipe_write(pipe_of(tx), &m, sizeof m, nonblock(f, c), 0) : epipe(s, c);
     if (tx != NULL)
         file_put(tx);
     if (IS_ERR(w)) {                                 /* not queued: the message is still the call's */

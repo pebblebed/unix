@@ -1654,7 +1654,7 @@ scheduler/whole3_dw.lean is the worked example (two facts of each of 249
 instructions; of its twin before it, whole2_dw over 239, deleted in
 X12g: 229 s as a `simp` an instruction, 4 s so, in a hundred lines,
 and its .olean 79 MB where it was then 1.3); threads/life2_inv.lean
-(`neutral2`), threads/life2_tok.lean and files/pipe_lock.lean are the
+(`neutral2`), threads/life2_tok.lean and files/pipe2_lock.lean are the
 earlier ones, over a whole invariant.
 
 1. The classes. Each range the fact reads becomes an `abbrev` of the pc
@@ -3176,9 +3176,10 @@ Lean
   checked instruction keeps the invariant (from `exec_keeps`,
   `exec_g_frame` and `exec_pc_mem`, model/Wait.lean), and let
   `decide +kernel` run the check over the program; give only the
-  instructions that fail it a case each. files/pipe_lock.lean keeps a
-  lock's invariant over 366 instructions so, 335 by the table, in ten
-  seconds and no pc window. A `while (true)`'s test has one
+  instructions that fail it a case each. files/pipe2_lock.lean keeps
+  two locks' invariant over 652 instructions so, all but the boot's
+  and each lock's exchange, test and release by the table, with no pc
+  window. A `while (true)`'s test has one
   successor, not `nextPcs`' two (`succs`); a pc after an early return
   is dead and the invariant must say no CPU is there (`deadPc`), or
   its step into live code is unprovable.

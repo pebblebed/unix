@@ -1344,7 +1344,7 @@ def noLostWakeups : Row where
     "\"System-wide\" is not stated: each mechanism is proved of its own program (the handoff, the sleep queue, one device's wait), and no theorem composes them or ranges over every wait in the kernel.",
     "\"The thread becomes runnable\" is the conclusion for the handoff alone; the sleep queue's theorem says a woken thread is in its wait and taken by one waker, the tty's says the reader's word changed or a waker is in its window, and that either ends in RUNNABLE is the scheduler's and other modules', not cited.",
     "\"Later made true\" is not a temporal statement in any cited theorem: each is an invariant of reachable states.",
-    "Waits whose clients are trusted C (pipes beside pipe_wakeup.lean, futexes, poll) are not cited; the adaptive lock's progress (adaptive_live.lean) and the wake list's drain (whole3_pass.lean's unlisted_runnable and passes_bounded) bear on this and are not cited."]
+    "Waits whose clients are trusted C (pipes beside pipe2_wakeup.lean, futexes, poll) are not cited; the adaptive lock's progress (adaptive_live.lean) and the wake list's drain (whole3_pass.lean's unlisted_runnable and passes_bounded) bear on this and are not cited."]
 
 /-! ## 13. Names
 

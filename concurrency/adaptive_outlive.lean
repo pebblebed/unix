@@ -50,8 +50,8 @@ can be checked by a census of the kernel's kinds
 (concurrency/INVARIANTS.md, "A lock outlives its calls") is: the
 object is freed when an atomic count held outside the lock reaches
 its end, and every thread at such a pc holds one of the count. The
-pipe is the first to prove it (files/pipe_safe.lean,
-`lock_outlives`); before p4 it did not hold of the pipe, whose close
+pipe is the first to prove it (files/pipe2_safe.lean,
+`lock_outlives`, of both its locks); before p4 it did not hold of the pipe, whose close
 decided the free under the pipe's own lock, and the pc after its
 last exchange had nothing of the pipe.
 

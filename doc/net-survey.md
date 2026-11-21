@@ -465,7 +465,7 @@ writev sends one frame (EINVAL above the MTU plus header); poll POLLIN
 while a frame waits, POLLOUT while the transmit ring has room; fstat
 S_IFCHR, which is what gVisor's fdbased reads to choose readv and
 writev. A queue of NETDEV_RXQ frames; one dropped, counted, when full.
-The proofs as the pipe's (files/pipe.lean): a frame in or out whole,
+The proofs as the pipe's (files/pipe2.lean): a frame in or out whole,
 the queue within its bound, no lost wake. eventfd2 is wanted too
 (gVisor's stop descriptor, the runtime's poller): a counter file, a
 smaller model. Smaller model for the descriptor, larger with the

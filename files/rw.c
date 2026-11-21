@@ -2,8 +2,10 @@
  * Generated from files/rw.lean by `lake build rw_gen`. Do not edit.
  * The Lean file holds the chunk loops, the proof that every copy
  * lies inside the range the dispatcher checked (copy_within), and
- * the printer that produced this text. A read whose copy out
- * faults asks the file what of the chunk it keeps
+ * the printer that produced this text. A read peeks the next chunk
+ * of a piece, copies it out and commits the piece when it ends
+ * (file_read_peek, file_read_commit; PLAN.md, p3); a read whose copy
+ * out faults asks the file what of the open piece it keeps
  * (file_read_keep) and ends there. The primitives are
  * files/rw_prims.h (files/vfs.c) and, for a pipe write's stage,
  * files/vfs.h and the frame allocator; the dispatcher calls these
@@ -23,14 +25,19 @@ uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n);
 uint64_t vfs_read_user(struct file *f, uint64_t p, uint64_t n)
 {
     uint64_t got;
+    uint64_t end;
+    uint64_t fin;
     uint64_t err;
     uint64_t left;
     uint64_t kept;
     uint64_t i;
+    uint64_t done;
     uint64_t more;
     uint64_t ret;
     uint64_t k;
+    file_read_begin(f);
     i = 0;
+    done = 0;
     more = 1;
     ret = 0;
     while (i < n && more == 1) {
@@ -38,46 +45,55 @@ uint64_t vfs_read_user(struct file *f, uint64_t p, uint64_t n)
         if (SYS_WRITE_MAX < k) {
             k = SYS_WRITE_MAX;
         }
-        got = file_read_chunk(f, k, &err);
+        got = file_read_peek(f, i - done, k, n - done, i == 0, &end, &fin, &err);
         if (err != 0) {
             more = 0;
             ret = err;
         } else {
-            if (got == 0) {
-                more = 0;
-            } else {
+            if (got != 0) {
                 left = vfs_copy_out_chunk(p + i, got);
                 if (left != 0) {
-                    kept = file_read_keep(f, got, left);
-                    i = i + kept;
+                    kept = file_read_keep(f, i - done, got, left);
+                    done = done + kept;
                     more = 0;
                     ret = ERR(EFAULT);
                 } else {
                     i = i + got;
-                    if (got < k) {
-                        more = 0;
-                    }
+                }
+            }
+            if (more == 1) {
+                if (end != 0) {
+                    file_read_commit(f, i - done);
+                    done = i;
+                }
+                if (fin != 0 || got + end == 0) {
+                    more = 0;
                 }
             }
         }
     }
-    if (ret == 0 || i != 0) {
-        ret = i;
+    if (ret == 0 || done != 0) {
+        ret = done;
     }
+    file_read_end(f);
     return ret;
 }
 
 uint64_t vfs_getdents_user(struct file *f, uint64_t p, uint64_t n)
 {
     uint64_t got;
+    uint64_t end;
+    uint64_t fin;
     uint64_t err;
     uint64_t left;
     uint64_t kept;
     uint64_t i;
+    uint64_t done;
     uint64_t more;
     uint64_t ret;
     uint64_t k;
     i = 0;
+    done = 0;
     more = 1;
     ret = 0;
     while (i < n && more == 1) {
@@ -85,31 +101,34 @@ uint64_t vfs_getdents_user(struct file *f, uint64_t p, uint64_t n)
         if (SYS_WRITE_MAX < k) {
             k = SYS_WRITE_MAX;
         }
-        got = file_getdents_chunk(f, k, &err);
+        got = file_getdents_chunk(f, k, &end, &fin, &err);
         if (err != 0) {
             more = 0;
             ret = err;
         } else {
-            if (got == 0) {
-                more = 0;
-            } else {
+            if (got != 0) {
                 left = vfs_copy_out_chunk(p + i, got);
                 if (left != 0) {
-                    kept = file_getdents_keep(f, got, left);
-                    i = i + kept;
+                    kept = file_getdents_keep(f, i - done, got, left);
+                    done = done + kept;
                     more = 0;
                     ret = ERR(EFAULT);
                 } else {
                     i = i + got;
-                    if (got < k) {
-                        more = 0;
-                    }
+                }
+            }
+            if (more == 1) {
+                if (end != 0) {
+                    done = i;
+                }
+                if (fin != 0 || got + end == 0) {
+                    more = 0;
                 }
             }
         }
     }
-    if (ret == 0 || i != 0) {
-        ret = i;
+    if (ret == 0 || done != 0) {
+        ret = done;
     }
     return ret;
 }
@@ -125,6 +144,7 @@ uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n)
     struct frame *fr;
     uint64_t st;
     uint64_t k;
+    file_write_begin(f);
     i = 0;
     more = 1;
     ret = 0;
@@ -149,7 +169,7 @@ uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n)
             left = vfs_copy_in_stage(fr, p + i, k);
             if (left != 0) {
                 more = 0;
-                ret = ERR(EFAULT);
+                ret = file_write_fault(f, n - i);
             } else {
                 got = file_write_stage(f, fr, k, &err);
                 if (err != 0) {
@@ -170,7 +190,7 @@ uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n)
             left = vfs_copy_in_chunk(p + i, k);
             if (left != 0) {
                 more = 0;
-                ret = ERR(EFAULT);
+                ret = file_write_fault(f, n - i);
             } else {
                 got = file_write_chunk(f, k, &err);
                 if (err != 0) {
@@ -191,5 +211,6 @@ uint64_t vfs_write_user(struct file *f, uint64_t p, uint64_t n)
     if (ret == 0 || i != 0) {
         ret = i;
     }
+    file_write_end(f);
     return ret;
 }
