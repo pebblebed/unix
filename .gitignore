@@ -5,6 +5,7 @@ build/
 user/bin/
 *.d
 *.swp
+*.bak
 .loop.proved
 cscope.files
 cscope.out
