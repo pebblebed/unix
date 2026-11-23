@@ -4,22 +4,40 @@
  * the guarantees are proc/INVARIANTS.md's and are argued there.
  *
  * Locking. proc_lock guards every group's fields but the wait
- * channel's; it is never held across a block and nothing is taken
- * under it. A group's wait channel is a sleep-queue lock hashed from
- * the group (scheduler/sleepq.h): a waiter takes it, consumes the
- * permit if one is there, else enrols itself and blocks holding it
- * (the thread switched to publishes BLOCKED and serves it: PLAN.md,
- * "Blocking across CPUs"); a waker takes it, wakes every enrolled
- * thread or leaves the permit. The condition itself is re-tested
- * under proc_lock after every wake. So a wake between a waiter's
- * test and its block is never lost.
+ * channel's; it is never held across a block, and nothing is taken
+ * under it but a sleep-queue lock (a leaf) and the slab's. A group's
+ * wait channel is a sleep-queue lock hashed from the group
+ * (scheduler/sleepq.h): a waiter takes it, consumes the permit if one
+ * is there, else enrols itself and blocks holding it (the thread
+ * switched to publishes BLOCKED and serves it: PLAN.md, "Blocking
+ * across CPUs"); a waker takes it, counts the group's wake_seq up and
+ * wakes every enrolled thread or leaves the permit. The condition
+ * itself is re-tested under proc_lock after every wake. So a wake
+ * between a waiter's test and its block is never lost.
+ *
+ * A wake writes the group's record, so the record outlives it
+ * (proc/INVARIANTS.md, "A group's record outlives every wake of
+ * it"; PLAN.md, pw1): a wake is made under proc_lock, where the
+ * group is on the table or is the caller's to free; or by a member
+ * of the group, which is live while the member is in it; or, the
+ * one wake that follows a release by a thread with no other stake
+ * (the exit's of the parent, after the drops), across a reference
+ * the waker took in its section (proc_hold, proc_put). A record is
+ * freed at its last reference: the table's, dropped by the wait4
+ * that reaps it, by the exit of a group with no parent and by the
+ * tree's free of an orphaned zombie, or a waker's.
  *
  * Exit. A thread leaves its group under proc_lock; the last one out
  * fixes the status, makes the group a zombie, moves its children to
  * init (or frees them when init is gone: they are reaped by nobody),
- * then, the lock released, drops the group's space reference and
- * wakes the parent's channel, and calls thread_exit. The zombie is
- * freed by the wait4 that collects it. Group exit (exit_group, a
+ * takes a reference to its parent, then, the lock released, drops the
+ * group's space reference, descriptors and filesystem context, wakes
+ * the parent's channel and drops the reference, and calls
+ * thread_exit. The zombie is reaped by the wait4 that collects it,
+ * which drops the table's reference: the record goes then, or at the
+ * drop of an exiting child's wake still to come. A leaver
+ * that is not the last wakes its group's channel for an exec that
+ * waits, in its section. Group exit (exit_group, a
  * fatal signal, an exec by another thread) is a flag each thread of
  * the group sees at its next return to ring 3 (proc_return_to_user)
  * or when its wait returns, and leaves by the same path.
@@ -152,8 +170,10 @@ static void clear_pending(struct proc *p, uint64_t mask)
  * (an exit, or a stop or a continue: cldstop): SIGCHLD to a parent
  * that handles it, unless the change is a stop or a continue and the
  * parent's action has SA_NOCLDSTOP, and its threads kicked; the
- * parent's channel is woken by the caller after the release, signal
- * or not, as on Linux (a wait4 with WUNTRACED or WCONTINUED). */
+ * parent's channel is woken by the caller, signal or not, as on Linux
+ * (a wait4 with WUNTRACED or WCONTINUED): in the section for a stop
+ * or a continue, after the release and across a reference for an
+ * exit. */
 static void notify_parent(struct proc *p, bool cldstop)
 {
     struct proc *parent = p->parent;
@@ -189,6 +209,22 @@ static void proc_free(struct proc *p)
     kfree(p);
 }
 
+/* Under proc_lock: one more reference to p, which is on the table or
+ * the caller's to free: a waker's, across its release (the head of
+ * this file). */
+static void proc_hold(struct proc *p)
+{
+    __atomic_add_fetch(&p->refs, 1, __ATOMIC_RELAXED);
+}
+
+/* A reference to p dropped, with or without proc_lock: the last frees
+ * the record. */
+static void proc_put(struct proc *p)
+{
+    if (__atomic_sub_fetch(&p->refs, 1, __ATOMIC_ACQ_REL) == 0)
+        proc_free(p);
+}
+
 /* A new group over space S with the descriptor table and filesystem
  * context given (their references become the group's). */
 static struct proc *proc_new(struct proc *parent, struct space *S, struct fdtable *files,
@@ -198,6 +234,7 @@ static struct proc *proc_new(struct proc *parent, struct space *S, struct fdtabl
     if (p == NULL)
         return NULL;
     memset(p, 0, sizeof *p);
+    p->refs = 1;                                     /* the table's, from its entry below */
     p->space = S;
     p->files = files;
     p->fs = fs;
@@ -305,7 +342,7 @@ void proc_tree_orphaned(struct proc *c, struct proc *p)
 
 void proc_tree_free(struct proc *p)
 {
-    proc_free(p);                                    /* slab: thread context, lock order proc > slab */
+    proc_put(p);                                     /* the table's; slab: thread context, lock order proc > slab */
 }
 
 void proc_thread_exit(uint64_t code)
@@ -330,7 +367,6 @@ void proc_thread_exit(uint64_t code)
     struct space *S = NULL;
     struct fdtable *files = NULL;
     struct fscontext *fs = NULL;
-    bool wake_exec = p->exec_pending != 0 && !last;
     if (last) {
         if (p->pending != 0)
             p->exit_status = W_SIGNALED(p->pending);
@@ -341,7 +377,7 @@ void proc_thread_exit(uint64_t code)
         /* A zombie; the children go to init, each group the exit
          * orphans told, or, init gone, lose their parent, the zombies
          * among them freed; init_proc cleared if p is init; p off the
-         * table if nobody waits (freed below). */
+         * table if nobody waits (its reference dropped below). */
         parent = proc_tree_exit(p);
         S = p->space;
         p->space = NULL;
@@ -354,6 +390,10 @@ void proc_thread_exit(uint64_t code)
         if (p->sid == p->pid && p->ctty != NULL && p->ctty->session == p->pid)
             hangup_locked(p->ctty);                  /* the session's leader is gone */
         p->vfork_done = 1;
+        if (parent != NULL)
+            proc_hold(parent);                       /* its wake comes after the drops: the record kept to it */
+    } else if (p->exec_pending != 0) {
+        chan_wake(p);                                /* the exec'ing thread waits on the group's channel */
     }
     adaptive_release(&proc_lock);
     if (last) {
@@ -362,12 +402,11 @@ void proc_thread_exit(uint64_t code)
         fscontext_put(fs);
         if (parent != NULL) {
             chan_wake(parent);
+            proc_put(parent);
         } else {
             printk("proc: pid %lu exited with status %lx and no parent\n", p->pid, p->exit_status);
-            proc_free(p);
+            proc_put(p);                             /* the table's */
         }
-    } else if (wake_exec) {
-        chan_wake(p);                                /* the exec'ing thread waits on the group's channel */
     }
     t->proc = NULL;
     thread_exit();
@@ -537,10 +576,9 @@ void proc_vfork_release(struct proc *p)
 {
     adaptive_acquire(&proc_lock);
     p->vfork_done = 1;
-    struct proc *parent = p->parent;
+    if (p->parent != NULL)
+        chan_wake(p->parent);                        /* in the section: the parent is on the table */
     adaptive_release(&proc_lock);
-    if (parent != NULL)
-        chan_wake(parent);
 }
 
 void proc_exec_sole_thread(struct proc *p)
@@ -654,7 +692,7 @@ uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st
             proc_tree_reap(p, z);
             uint64_t zpid = z->pid, status = z->exit_status;
             adaptive_release(&proc_lock);
-            proc_free(z);
+            proc_put(z);                             /* the table's */
             if (rusage != 0)
                 rusage_fill();
             *st = status;
@@ -751,7 +789,8 @@ static bool post_signal(struct proc *target, uint64_t sig, struct sigsender from
     return true;
 }
 
-/* After the release: the wakes post_signal asked for. */
+/* Under proc_lock, where the target and its parent are on the table:
+ * the wakes post_signal asked for. */
 static void finish_post(struct proc *target, bool wake, struct proc *wake_parent)
 {
     if (wake)
@@ -766,16 +805,16 @@ void proc_send(struct proc *p, uint64_t sig)
     struct sigsender from = { SI_USER, me_p != NULL ? (uint32_t)me_p->pid : 0 };   /* as Linux's send_sig */
     adaptive_acquire(&proc_lock);
     bool wake = p->state == PROC_LIVE && post_signal(p, sig, from, &wp);
-    adaptive_release(&proc_lock);
     finish_post(p, wake, wp);
+    adaptive_release(&proc_lock);
 }
 
 struct proc *me_proc(void) { return me()->proc; }
 
 /* Under proc_lock: sig to every live group of process group pgid;
- * the channels are woken here, under the lock (a sleep-queue lock
- * ranks below proc: concurrency/LOCKORDER), since the set is
- * unbounded. The count of groups found. */
+ * the channels are woken here, under the lock, as every signal's are
+ * (finish_post; a sleep-queue lock ranks below proc:
+ * concurrency/LOCKORDER). The count of groups found. */
 static uint64_t send_pgrp_locked(uint64_t pgid, uint64_t sig, struct sigsender from)
 {
     uint64_t n = 0;
@@ -823,8 +862,8 @@ uint64_t sys_kill(uint64_t pid, uint64_t sig)
         }
         struct proc *wp = NULL;
         bool wake = sig != 0 && post_signal(target, sig, from, &wp);
-        adaptive_release(&proc_lock);
         finish_post(target, wake, wp);               /* a thread of it blocked in wait4 or vfork leaves */
+        adaptive_release(&proc_lock);
         return 0;
     }
     uint64_t n = 0;
@@ -887,8 +926,8 @@ static uint64_t kill_thread(uint64_t tgid, uint64_t tid, uint64_t sig)
         if ((t->sigmask & (UINT64_C(1) << (sig - 1))) == 0)
             sleepq_kick(t, SLEEPQ_INTR);
     }
-    adaptive_release(&proc_lock);
     chan_wake(g);
+    adaptive_release(&proc_lock);
     return 0;
 }
 
@@ -1017,18 +1056,16 @@ uint64_t sys_setsid(void)
  * told. No lock held. */
 void proc_stop_group(struct proc *p, uint64_t sig)
 {
-    struct proc *wp = NULL;
     adaptive_acquire(&proc_lock);
     if (p->stopped == 0 && !group_leaving(p)) {
         p->stopped = sig;
         p->stop_report = W_STOPPED(sig);
         kick_threads(p, 0);
         notify_parent(p, true);
-        wp = p->parent;
+        if (p->parent != NULL)
+            chan_wake(p->parent);
     }
     adaptive_release(&proc_lock);
-    if (wp != NULL)
-        chan_wake(wp);
 }
 
 /* Block while the group is stopped: on its channel, which SIGCONT's

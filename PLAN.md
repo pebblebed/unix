@@ -38,6 +38,11 @@ generic layer's peek and commit, files/pipe.c emitted from
 files/pipe2.lean and its proofs, the first pipe family deleted,
 t_rdfault's pipe read lines judged; its entries below, "p3, step 1"
 to "p3, step 3").
+LANDED 2026-11-22, gated: pw1 (a group's record outlives every wake
+of it: the wakes after a release made in the section, or, the
+exit's of the parent, across a counted reference; the judge, a
+commit kept by the tag judge/pw1 and not in the tree, bit at all six
+wakes it drives before, none after; its entry below, "pw1 done").
 IN FLIGHT, in order of how near each is.
 (1) G8p, part 2: port scheduler/whole3's family onto runqueue3's
 enqueue, so that the scheduler's liveness and INTR_OFF_MAX are
@@ -64,10 +69,10 @@ SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.
 QUEUE, each cut from something a done grain left owed (its entry
-below has the detail): pw1 (a wake
-of a process's channel after proc_lock is released: a possible
-write to a freed record, by reading only; wants a judge like p4's);
-m6 (two groups on one address space can panic space_protect and
+below has the detail): j1 (the judges still built in the tree moved
+to tags on the commits they judged: "One kernel", Decisions); pw2
+(vfork's wait reads the child's record, which another thread's reap can have
+freed, by reading only; wants a judge like pw1's); m6 (two groups on one address space can panic space_protect and
 space_unmap_run, by reading only); n2c (UDP and
 names through netd), n2f's cut 2 (AF_UNIX bind, listen, accept);
 sp2 (thread placement at creation, doc/sched-survey.md); w2e
@@ -84,8 +89,8 @@ manual); w2a's questions (file mmap of tmpfs later; size half of
 memory; no writable /; hard links yes); t2's three constants for
 the thread cap; s3's choice that a fault in init exits rather than
 panics; n2f's ETOOMANYREFS for an AF_UNIX socket passed over
-AF_UNIX; whether the two findings by reading (pw1, m6) go
-ahead of new features.
+AF_UNIX; whether the findings by reading (m6, pw2) go ahead of new
+features (pw1 did, on the owner's word, 2026-11-22).
 HOW THE WORK WAS RUN, for what it is worth to the next hand. One
 grain a commit on main, gated; a statement tried on executions (a
 simulator with mutants) before it is proved; a judge (a test that
@@ -9764,7 +9769,9 @@ no warning, 84 "matches" lines, pipe.c among them, the census
 passing with no new line; test/boot PASS, 241 checks, the new case
 with 69 closes in the window; test/diff, 38 of 38 programs agree.
 (pw1, larger model; cut 2026-11-17 by the coordinating thread from
-G8s's aside, read while finishing p4; not taken)
+G8s's aside, read while finishing p4; taken 2026-11-22, on the
+owner's word, ahead of G8p's part 2: "take pw1 first, judge before
+the mend")
 A WAKE OF A PROCESS'S CHANNEL AFTER proc_lock IS RELEASED (by
 reading, 2026-11-17; no boot or test has shown it; nothing is
 mended). proc/proc.c wakes a process's wait channel (chan_wake,
@@ -9784,6 +9791,101 @@ record, a judge in the manner of p4's (a widened window, a
 poisoned record), and, if it bites, the mend with the smallest
 reach: the wake inside the section (sleepq's lock is a leaf under
 proc_lock), or a counted reference across it.
+pw1 done, 2026-11-22: the reading was right, at seven wakes; the
+judge woke a freed record at each of the six it drives before the
+mend, in every boot, and at none after.
+THE READING. Every chan_wake in proc/proc.c (the group's wake_seq
+counted up: a write to its record) against what keeps the record
+between the release and the wake. Kept: a wake by a thread of the
+group it wakes, while it is one (exit_group, a fault's exit, the
+exec's own wake, signal.c's make_fatal through proc_wake), and the
+wakes made under proc_lock (a process group's signal, kill -1's).
+Not kept, the waker holding nothing of the group: an exit's of its
+parent (proc_thread_exit, after the space, descriptor and context
+drops); an exec leaver's of its group (after it has left); a vfork
+child's of its parent at its exec (proc_vfork_release); kill's and
+tkill's of their target (finish_post, kill_thread); a continue's of
+the target's parent (finish_post); a stop's of its parent
+(proc_stop_group). Nothing else keeps a record: wait4 reaps and
+frees at once, waiting for no thread still in the kernel.
+THE JUDGE. A commit of its own on d6060fb, kept by the tag
+judge/pw1 (8445546) and not on main ("One kernel", Decisions):
+`git checkout judge/pw1`, `make NOCHECK=1 build/kernel.bin`,
+`PROCWAKE_ONLY=1 test/boot/run.sh build/kernel.bin`. Its kernel is
+the judge, proc/proc.c as before the mend with three things added.
+proc_free poisons a record and keeps it, never
+given back; chan_wake, before a wake that nothing of the group holds
+(a waker without proc_lock and not of the group), holds a window of
+8 ticks of ticks_read (20 ms at four CPUs), 32 every other time,
+yielding its CPU through it; a record found poisoned prints
+"procwake: BITE" with the waker's line and the write is skipped, so
+one boot shows every site. user/t_procwake.c, init in that boot
+test's first case: thirty rounds each of exit (a parent with a SIGCHLD
+handler that exits, its child exiting), stop (the child stopping),
+kill and tkill (SIGKILL to a pausing child from its sibling), vfork
+(the child execs; the parent's other thread sees the exec by
+setpgid's EACCES and exits the group) and exec (a group of three
+execs; the other two leave), init reaping by polling with WNOHANG so
+that no reap waits on a held wake. Two corrections on the way, each
+a window that let the schedule pass unseen: the record was first
+given back after its poison, and the next fork's record, made in it,
+took the poison away before a late wake looked (the exit part bit 0
+of 30); and the window first spun, holding the CPU the woken parent
+was queued on, so the parent died after the window (the exit part
+met its schedule 2, 8 and 0 times of 30 in three boots; yielding,
+29, 29 and 26).
+Before the mend (the judge alone, on main at d6060fb; three boots,
+bites of 30 rounds): kill 30, 30, 30; tkill 30, 30, 30; stop 30,
+30, 30; exit 21, 23, 18 (and the exit's wake 23, 29 and 23 more in
+the vfork part, whose exec'd child exits as its parent dies); exec
+20, 16, 13; vfork 6, 1, 6. Every round's answers were right all the
+same: a write to a freed record shows nothing at the time. The tag
+as committed, one boot: every part 30 of 30, 148 wakes of a freed
+record at all six sites, the case failing as it must there.
+THE MEND (proc/proc.c, proc/proc.h). In the section, where the order
+allows it: kill's and tkill's wakes, a signal's (finish_post, every
+caller under the lock now, as a process group's were), the stop's,
+the vfork child's and the exec leaver's. The exit's wake of the
+parent stays after the drops (a reap does not find the child's
+descriptors still open: Linux's order, exit_files before
+exit_notify) and is made across a reference: struct proc::refs, the
+table's 1 from proc_new; one taken by the exiting child in its
+section (proc_hold, under proc_lock) and dropped after the wake
+(proc_put, an atomic count down); the table's dropped where the
+record leaves the table (wait4's reap, the exit of a group with no
+parent, proc_tree_free of an orphaned zombie). The record is freed
+at the last. A wake under proc_lock takes a sleep-queue lock under
+it, as a process group's signal did already (LOCKORDER: below proc).
+After the mend, three boots of the same judge with one thing more,
+a count that reads the reference and so needs the mend (kept by the
+tag judge/pw1-mended, on the mend's commit): no bite, every part 30
+of 30, and the exit's wake found its parent already reaped, its own
+reference the last ("procwake: wake N of a group reaped first"), 46,
+46 and 44 times, so the run reached the window.
+DOCS. proc/INVARIANTS.md: "A group's record outlives every wake of
+it" (new), the record's references, a Relies line (a sleep-queue
+lock under proc_lock). arch/x86_64/INVARIANTS.md, the tree's entry:
+proc_tree_free drops the table's reference, so the C's free comes
+no sooner than the model's. README: proc. The judge was first
+built in the tree, a flag (PROC_WAKE_WIDEN) and a second kernel
+(build/procwake/) beside the shipped one; on the owner's word it
+left the tree for its tag ("One kernel", Decisions).
+NOT DONE, said plainly. (1) By reading and testing; the proofs over
+proc.c are owed (proof backlog). (2) Found on the way and not
+mended, queued as pw2: do_clone's vfork wait reads
+child_proc->vfork_done under proc_lock each time round, holding
+nothing of the child, so another thread of the parent that reaps
+the child (a wait4 of -1) frees the record first and the wait reads
+it freed (a read: a wait that does not end, at worst, if the memory
+is reused with the word 0). Its mend is a hold across the wait,
+after a judge.
+GATE on the tree with this entry (main at d6060fb and the change;
+on the owner's Mac, so files/'s walk_diff not run: Apple's ld has no
+--wrap, as since 35854af): make, no warning, 84 "matches" lines
+(make to the walk_diff, test/vnode_diff by hand, then make -o
+gen-files), the census passing with no new line, build/kernel.bin byte for
+byte the kernel gated with the judge still in the tree; test/boot
+PASS, 241 checks; test/diff, 39 of 39 programs agree.
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
 n1k2's 608 pages were thread units and the slab's records, made once
@@ -23704,6 +23806,20 @@ scheduler/INVARIANTS.md: sched_pick(q) takes queue q's lock alone and
 runs the popped thread on the calling CPU, so a steal is a pick from
 another CPU's queue and the proof covers it. Moving a thread between
 queues, which would need two locks, is not an operation.
+
+One kernel. DECIDED (2026-11-22, by the owner): the tree builds one
+kernel, the shipped one, and no flag makes another. A judge that
+changes the kernel (a widened window, a poisoned free, a count) is a
+commit of its own on the commit it judges, kept by a tag
+judge/<grain> and never on main; the grain's entry names the tag,
+the commands that boot it and what it showed, and the mend lands
+without it. Carried onto later code it is a cherry-pick, and a
+conflict there is the code having moved under it. pw1's is the
+first (judge/pw1). The judges built in the tree before this (v7's
+build/widen/ and build/widen-unmasked/, SPACE_SWITCH_WIDEN and
+SPACE_SWITCH_UNMASKED; p4's build/pipeclose/, PIPE_CLOSE_WIDEN and
+concurrency/release_widen.h; the lock-order checker's six self-test
+kernels, LOCKORDER_SELFTEST) are still there: queued, j1.
 
 
 Milestones

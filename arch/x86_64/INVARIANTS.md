@@ -2629,8 +2629,13 @@ establishes is taken as an axiom by everything that runs after it.
     the model, defined in proc.c: proc_tree_orphaned (proc.c's
     kill_orphaned_locked for a child just given to init) writes none
     of the tree's words, in the model a primitive that writes nothing;
-    proc_tree_free frees a record the exit took off the table, in the
-    model the allocator's exchange of `used`.
+    proc_tree_free drops the table's reference to a record the exit
+    took off the table (proc.c, proc_put), in the model the
+    allocator's exchange of `used`; the record itself goes at its last
+    reference, which may be a waker's, and after the table's drop
+    nothing reaches it but the wake that reference was taken for
+    (proc/INVARIANTS.md, "A group's record outlives every wake of
+    it"), so the C's free comes no sooner than the model's.
     The two bad paths (proc_tree_bad_child, proc_tree_bad_thread) do
     not return; in the model they are primitives that write nothing.
     The thread count is 64-bit in the C and a natural number in the

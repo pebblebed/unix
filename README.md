@@ -926,10 +926,13 @@ Map of the source tree:
                          that runs the same bodies)
    proc/                 clone, thread groups, exec and binfmts.
                          INVARIANTS.md: references counted, the
-                         parentage tree, exec atomic
+                         parentage tree, a record outlives its
+                         wakes, exec atomic
       proc.c             groups, clone (threads, fork copy-on-write,
                          vfork), exit and exit_group, wait4, kill, the
-                         wait channel on a sleep-queue lock, init
+                         wait channel on a sleep-queue lock, a
+                         group's record freed at its last reference,
+                         init
       proc_table.lean    the table of groups: every live and zombie
                          group on one list, the pids and thread ids
                          from one counter, the lookup, each called

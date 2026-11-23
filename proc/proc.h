@@ -90,6 +90,15 @@ struct proc {
      * with the value it read under proc_lock when it tested, so a
      * wake between the test and the block is not lost. */
     uint64_t wake_seq;
+    /* The record's references (proc.c, proc_hold and proc_put; proc/
+     * INVARIANTS.md, "A group's record outlives every wake of it"):
+     * the table's, from the group's making until the wait4 that reaps
+     * it, the exit of a group with no parent or the tree's free of an
+     * orphaned zombie drops it, and one for each exiting child between
+     * its section and its wake of this group. Taken under proc_lock,
+     * dropped with or without it, atomically; the record is freed at
+     * the last. */
+    uint64_t refs;
     /* The user half's bookkeeping beyond the image (proc/sys.c), under
      * mm_lock (class mm, concurrency/LOCKORDER; the space's lock is
      * taken under it): the heap [brk_start, brk) and the mmap area
@@ -221,7 +230,8 @@ void proc_send_pgrp(uint64_t pgid, uint64_t sig);
 uint64_t proc_tty_check(struct tty *tty, uint64_t sig);
 uint64_t proc_tty_ioctl(struct tty *tty, uint64_t req, uint64_t arg, void *buf);
 
-/* Wake the threads blocked on p's wait channel. */
+/* Wake the threads blocked on p's wait channel. The caller is a
+ * thread of p, which keeps p's record (proc.c, the head). */
 void proc_wake(struct proc *p);
 
 /* Stopping (proc/signal.c's side): the current thread took stop

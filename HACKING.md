@@ -3353,7 +3353,11 @@ Build and boot
   act in per-CPU words, printed in the panic's own path (the check
   that panics, before its call), return addresses resolved by
   `llvm-addr2line -f -e kernel.elf`. The same patch, whole, is then
-  the comparison between commits and the mend's test. v7's spin
+  the comparison between commits and the mend's test. Kept, it is a
+  commit of its own on the commit it judges, tagged judge/<grain>,
+  never a flag or a second kernel in the tree (PLAN.md, Decisions,
+  "One kernel"; judge/pw1 is the pattern: its run.sh case first,
+  with an _ONLY variable that stops after it). v7's spin
   alone gave 0 in 130; with the words' stores it gave about one in
   thirty: the timing is the patch's, so change neither half between
   the runs compared. A record a later act overwrites (the CPU's

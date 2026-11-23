@@ -215,6 +215,11 @@ File descriptor tables and filesystem contexts can be shared by
 reference count or copied, and are freed at the last share's drop,
 as stated in files/INVARIANTS.md ("References").
 
+A sleep-queue lock may be taken under proc_lock (it ranks below
+proc, concurrency/LOCKORDER), and a wake of a channel under it
+touches no record but the woken threads' and the word it counts
+(concurrency/INVARIANTS.md, "Sleep queue").
+
 
 Guarantees
 ----------
@@ -224,8 +229,10 @@ reference is counted; a resource is destroyed exactly when its count
 reaches zero, and by the thread that dropped the last reference.
 (The space: struct space::refs, one per group, taken by clone with
 CLONE_VM, dropped by the last thread out and by exec; the group
-object itself is freed by the wait4 that collects it, or at once when
-its parent is gone.)
+object itself is freed at its last reference, struct proc::refs: the
+table's, dropped by the wait4 that collects it or at once when its
+parent is gone, and a waker's, "A group's record outlives every wake
+of it" below.)
 
 A thread off its group names no space. proc_thread_exit (proc.c)
 clears t->space under proc_lock, right after proc_tree_thread_leave,
@@ -290,7 +297,9 @@ children's list is exactly the records that name the parent, each
 once), `hand_exclusive` (a record between its removal and its free is
 allocated, off the table and in one CPU's hand: a zombie is reaped
 once and a record freed once), and `tree_ok`, which has the rest
-(init's clauses among them) as `TreeOK`'s fields.
+(init's clauses among them) as `TreeOK`'s fields. The model's free
+is the drop of the table's reference; the record goes at its last,
+which may be a waker's (below).
 
 Pids are unique. A pid and a thread's id come from one counter that
 only counts up, so no two groups on the table have the same pid and
@@ -314,6 +323,36 @@ after changing the condition under proc_lock, and wakes every thread
 enrolled or leaves the permit. So a change between the test and the
 block is seen (PLAN.md, "Blocking across CPUs"; concurrency/
 INVARIANTS.md, "Sleep queue").
+
+A group's record outlives every wake of it. A wake of a group's
+channel counts the group's wake_seq up, a write to the record, so the
+record is not freed before the wake is done. Each wake is made in one
+of three ways (proc.c, the head): under proc_lock, where the group
+woken is on the table (its state or a parent word read in the same
+section) or is the caller's own to free; by a thread of the group,
+which is live, so on the table, while the thread is in it; or, for
+the one wake that follows a release by a thread with no other stake
+(an exiting group's of its parent, made after the group's space,
+descriptors and filesystem context are dropped, the order Linux
+keeps), across a counted reference the waker took in its section
+(struct proc::refs; proc_hold, proc_put). A record is freed at its
+last reference: the table's, dropped where the record leaves the
+table (the reap, the exit of a group with no parent, the tree's free
+of an orphaned zombie), or a waker's.
+Before 2026-11-22 (PLAN.md, pw1) these wakes followed their release
+with no stake: an exit's of the parent, an exec leaver's of its
+group, a vfork child's of its parent at its exec, kill's and tkill's
+of their target, a continue's of the target's parent, a stop's of
+the parent; each of the six the judge drives (all but the
+continue's) was seen to wake a freed record. The judge is a commit
+kept by the tag judge/pw1, not in the tree (PLAN.md, pw1): the
+kernel before pw1 with a freed record poisoned and kept and a window
+before every wake that nothing of the group holds, booted with
+user/t_procwake.c as init. It woke a freed record in every part of
+three boots of three; the same judge on the kernel after pw1 woke
+none, and its exit's wake met a parent already reaped about 45
+times a boot, the record kept. By reading and testing; the proofs
+over proc.c are owed (PLAN.md, proof backlog).
 
 exec is atomic from user space. Either the calling thread returns to
 user mode in the new image with the old image entirely gone, or it
