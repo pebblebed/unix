@@ -151,6 +151,32 @@ dump() {
 
 status=0
 
+# pw1's judge (PLAN.md, pw1; proc/INVARIANTS.md, "A group's record
+# outlives every wake of it"): this commit's kernel, the code before
+# the mend with a freed record poisoned and kept and a window before
+# each wake that nothing of the group holds (proc/proc.c, chan_wake),
+# with user/t_procwake.c as init: a group reaped while a waker is
+# between its section and its wake, by an exit, a stop, a kill, a
+# tkill, a vfork child's exec and an exec's leavers, thirty rounds
+# each. A wake that found its record freed prints "procwake: BITE",
+# and the case fails: on this commit it does (every part, three boots
+# of three: PLAN.md, pw1). PROCWAKE_ONLY=1 runs this case alone.
+echo "case: init=/bin/t_procwake on the widened wakes"
+fail=0
+settle_max=60; deadline=75
+boot "init=/bin/t_procwake" "^t: done\|panic:" || fail=1
+settle_max=12; deadline=20
+echo "  serial: $(grep -c 'procwake: BITE' "$serial") wakes of a freed group"
+for part in exit stop kill tkill vfork exec; do
+    expect serial "$part: every round" grep -q "^t: procwake $part 30 of 30$" "$serial"
+done
+expect serial "no wake of a freed group" sh -c "! grep -q 'procwake: BITE' '$serial'"
+expect serial "done" grep -q "^t: done$" "$serial"
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+[ -n "${PROCWAKE_ONLY:-}" ] && exit $status
+
 # v7b's panic kept out (PLAN.md, v7d): the test-only kernel beside
 # this one (build/widen/: hal/mmu.c's SPACE_SWITCH_WIDEN, the
 # switch's window widened) with user/t_evict.c as init. Each switch

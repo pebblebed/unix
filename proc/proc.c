@@ -98,16 +98,73 @@ static void chan_block(struct proc *p, uint64_t seq, uint64_t flags)
     sleepq_wait(proc_chan(p), &p->wake_seq, seq, 0, flags);
 }
 
+/* pw1's judge (PLAN.md, pw1; proc/INVARIANTS.md, "A group's record
+ * outlives every wake of it"). This commit is kept by its tag and is
+ * not on main: its kernel is the judge, the code before the mend with
+ * three things added, and test/boot/run.sh's first case boots it with
+ * user/t_procwake.c as init (PROCWAKE_ONLY=1 runs that case alone).
+ * proc_free poisons the record and keeps it, never given back, so no
+ * later group's record is made in it and a wake however late finds
+ * the poison (a few hundred records a run). chan_wake, before it
+ * touches the record, holds a window open when nothing the waker
+ * holds keeps the record: it does not hold proc_lock (a reap takes
+ * it) and is not a member of the group (a group with a member is
+ * live, so on the table). The window is WAKE_WIDEN_TICKS of
+ * ticks_read, four times that every other time, so of two wakes
+ * begun together one outlasts the other by more than what the first
+ * lets happen; the waker yields its CPU through it, so the threads
+ * whose acts it waits for (a parent woken on the CPU the exiting
+ * child took) run. A record found poisoned is a wake of a freed
+ * group, printed ("procwake: BITE", the waker's line in this file)
+ * and not made: the write is skipped, the threads keyed by the
+ * address are woken (a waiter re-tests), so one boot shows every
+ * site. Init's record is not waited on: the test's init never
+ * exits. */
+#include "time/tick.h"
+#define PROC_POISON UINT64_C(0x5a5a5a5a5a5a5a5a)
+#define WAKE_WIDEN_TICKS 8                           /* ticks_read counts every CPU's: 20 ms at four */
+static uint64_t widen_n, widen_bites;
+
+static bool poisoned(struct proc *p)
+{
+    return __atomic_load_n(&p->state, __ATOMIC_ACQUIRE) == PROC_POISON;
+}
+
+/* True when p's record was freed: the wake is not made. */
+static bool wake_widen(struct proc *p, unsigned line)
+{
+    struct thread *t = me();
+    if (__atomic_load_n(&proc_lock.owner, __ATOMIC_ACQUIRE) == t || (p == t->proc && t->space != NULL))
+        return false;
+    if (!poisoned(p) && p->pid == INIT_PID)
+        return false;
+    uint64_t n = __atomic_add_fetch(&widen_n, 1, __ATOMIC_RELAXED);
+    uint64_t end = ticks_read() + ((n & 1) ? 4 * WAKE_WIDEN_TICKS : WAKE_WIDEN_TICKS);
+    while (!poisoned(p) && ticks_read() < end)
+        sched_yield();
+    if (!poisoned(p))
+        return false;
+    printk("procwake: BITE %lu: the wake at proc.c:%u of group %lx after its record was freed\n",
+           __atomic_add_fetch(&widen_bites, 1, __ATOMIC_RELAXED), line, (uint64_t)p);
+    return true;
+}
+
 /* Wake every thread blocked on p's channel and count the wake, so a
- * thread between its test and its block sees it. */
-static void chan_wake(struct proc *p)
+ * thread between its test and its block sees it; the judge's window
+ * first, the caller's line named by the macro below. */
+static void chan_wake_at(struct proc *p, unsigned line)
 {
     struct wchan c = proc_chan(p);
+    if (wake_widen(p, line)) {
+        sleepq_wake(c, UINT64_MAX);
+        return;
+    }
     sleepq_acquire(c);
     p->wake_seq++;
     sleepq_wake_locked(c, UINT64_MAX);
     sleepq_release(c);
 }
+#define chan_wake(p) chan_wake_at((p), __LINE__)
 
 /* --- The group's threads --------------------------------------------- */
 
@@ -186,7 +243,8 @@ static void proc_free(struct proc *p)
 {
     kfree(p->reserve);
     kfree(p->sig);
-    kfree(p);
+    for (uint64_t i = 0; i < sizeof *p / sizeof(uint64_t); i++)   /* the judge: kept poisoned */
+        __atomic_store_n((uint64_t *)p + i, PROC_POISON, __ATOMIC_RELEASE);
 }
 
 /* A new group over space S with the descriptor table and filesystem
