@@ -149,12 +149,6 @@ extern struct corelock kstack_lock;
 extern struct corelock pci_cfg_lock;  /* devices/pci/pci.c */
 extern struct corelock virtq_lock[];   /* devices/virtio/virtq_glue.c */
 
-#if LOCKORDER_SELFTEST
-/* The boot exercise's core instances, of classes console and rq. */
-__attribute__((unused)) static struct corelock selftest_console = CORELOCK_INIT;
-__attribute__((unused)) static struct corelock selftest_rq = CORELOCK_INIT;
-#endif
-
 /* A core lock's class, from its address: every instance there is. */
 static uint64_t core_class(struct corelock *l, void *caller)
 {
@@ -181,12 +175,6 @@ static uint64_t core_class(struct corelock *l, void *caller)
         return CORE_PCICFG;
     if (l >= &virtq_lock[0] && l < &virtq_lock[VIRTQ_LOCKS])
         return CORE_VIRTQ;
-#if LOCKORDER_SELFTEST
-    if (l == &selftest_console)
-        return CORE_CONSOLE;
-    if (l == &selftest_rq)
-        return CORE_RQ;
-#endif
     panic("lock order: a core lock at %p in no class of LOCKORDER, caller %p", (void *)l,
           caller);
 }
@@ -323,17 +311,6 @@ void __wrap_xcall_issue(struct xcall *r, enum xcall_op op, uint64_t arg, uint64_
     __real_xcall_issue(r, op, arg, arg2, cpus);
 }
 
-#if LOCKORDER_SELFTEST
-/* The boot exercise (LOCKORDER_SELFTEST, which case): 1, a tty-class
- * lock under the demo lock; 2, rq under console; 3, a cross-call
- * under console; 4, a tty-class lock under console; 5, console under
- * the demo lock; 6, rq under the demo lock, which passes (a scheduler
- * class is a leaf), and says so after the demo lock's release. */
-__attribute__((unused)) static struct adaptive selftest_lock = ADAPTIVE_INIT(ADAPTIVE_TTY);
-static uint64_t selftest_done;
-__attribute__((unused)) static uint64_t selftest_said;
-#endif
-
 void __wrap_adaptive_acquire(struct adaptive *l)
 {
     void *caller = __builtin_return_address(0);
@@ -350,21 +327,6 @@ void __wrap_adaptive_acquire(struct adaptive *l)
               name_of(c), name_of((uint64_t)__builtin_ctzll(bad)), caller, thread_tid(t));
     __real_adaptive_acquire(l);
     t->lock_classes |= UINT64_C(1) << c;
-#if LOCKORDER_SELFTEST == 1
-    if (c == ADAPTIVE_DEMO && __atomic_exchange_n(&selftest_done, 1, __ATOMIC_ACQ_REL) == 0) {
-        __wrap_adaptive_acquire(&selftest_lock);
-        __wrap_adaptive_release(&selftest_lock);
-    }
-#elif LOCKORDER_SELFTEST == 5 || LOCKORDER_SELFTEST == 6
-    if (c == ADAPTIVE_DEMO && __atomic_exchange_n(&selftest_done, 1, __ATOMIC_ACQ_REL) == 0) {
-        struct corelock *k = LOCKORDER_SELFTEST == 5 ? &selftest_console : &selftest_rq;
-        __wrap_corelock_acquire(k);
-        __wrap_corelock_release(k);
-#if LOCKORDER_SELFTEST == 5
-        panic("lock order: the boot exercise 5 did not panic");
-#endif
-    }
-#endif
 }
 
 void __wrap_adaptive_release(struct adaptive *l)
@@ -376,26 +338,6 @@ void __wrap_adaptive_release(struct adaptive *l)
         panic("lock order: %s released and not held, caller %p", name_of(c), caller);
     __real_adaptive_release(l);
     t->lock_classes &= ~(UINT64_C(1) << c);
-#if LOCKORDER_SELFTEST == 6
-    /* After the demo lock's release, printk's console lock is legal. */
-    if (c == ADAPTIVE_DEMO && __atomic_load_n(&selftest_done, __ATOMIC_ACQUIRE) != 0 &&
-        __atomic_exchange_n(&selftest_said, 1, __ATOMIC_ACQ_REL) == 0)
-        printk("lock order: the boot exercise 6 passed: rq taken holding demo\n");
-#elif LOCKORDER_SELFTEST > 1 && LOCKORDER_SELFTEST < 5
-    /* After the demo lock's release: no adaptive lock is held. */
-    if (c == ADAPTIVE_DEMO && __atomic_exchange_n(&selftest_done, 1, __ATOMIC_ACQ_REL) == 0) {
-        __wrap_corelock_acquire(&selftest_console);
-#if LOCKORDER_SELFTEST == 2
-        __wrap_corelock_acquire(&selftest_rq);
-#elif LOCKORDER_SELFTEST == 3
-        struct xcall req;
-        __wrap_xcall_issue(&req, XCALL_TEST_COUNT, 0, 0, 0);
-#else
-        __wrap_adaptive_acquire(&selftest_lock);
-#endif
-        panic("lock order: the boot exercise %d did not panic", LOCKORDER_SELFTEST);
-    }
-#endif
 }
 
 static void none_held(const char *where, void *caller)

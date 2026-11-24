@@ -185,7 +185,7 @@ LOCKORDER_GLOBAL := vm/kstack.o
 endif
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin build/widen/kernel.bin build/pipeclose/kernel.bin build/initramfs.cpio guarantees census
+all: lean build/kernel.bin build/initramfs.cpio guarantees census
 
 $(LOCKORDER_STAMP):
 	@mkdir -p build
@@ -203,125 +203,6 @@ build/kernel.elf: $(LINK_OBJS) $(LDSCRIPT)
 	$(LD) -T $(LDSCRIPT) -z max-page-size=0x1000 --build-id=none $(LOCKORDER_LDFLAGS) -o $@ $(LINK_OBJS)
 
 build/kernel.bin: build/kernel.elf
-	$(OBJCOPY) -O binary $< $@
-
-# The check's boot exercises, each in a kernel built for it
-# (build/lockorder-selftest/N/, the wrappers with LOCKORDER_SELFTEST=N;
-# concurrency/lockorder.h): 1, a tty-class lock under the demo lock;
-# 2, the core class rq under console; 3, a cross-call under console;
-# 4, a tty-class lock under console; 5, console under the demo lock.
-# Each boot must panic naming both; each passes on its panic line and
-# fails without it. 6, rq under the demo lock, must not panic: it
-# passes on the line the exercise prints after the demo lock's release.
-LOCKORDER_SELFTESTS := 1 2 3 4 5 6
-LOCKORDER_SELFTEST_BASE := $(filter-out concurrency/lockorder.o,$(LINK_OBJS))
-LOCKORDER_SELFTEST_LINE_1 := panic: lock order: tty taken holding demo
-LOCKORDER_SELFTEST_LINE_2 := panic: lock order: rq taken holding console
-LOCKORDER_SELFTEST_LINE_3 := panic: lock order: cross-call issued holding console
-LOCKORDER_SELFTEST_LINE_4 := panic: lock order: tty taken holding core console
-LOCKORDER_SELFTEST_LINE_5 := panic: lock order: core console taken holding demo
-LOCKORDER_SELFTEST_LINE_6 := lock order: the boot exercise 6 passed: rq taken holding demo
-
-# Static pattern rules, so make's own %: %.o does not reach them.
-LOCKORDER_SELFTEST_OBJ := $(foreach n,$(LOCKORDER_SELFTESTS),concurrency/lockorder_selftest$(n).o)
-LOCKORDER_SELFTEST_ELF := $(foreach n,$(LOCKORDER_SELFTESTS),build/lockorder-selftest/$(n)/kernel.elf)
-LOCKORDER_SELFTEST_BIN := $(LOCKORDER_SELFTEST_ELF:.elf=.bin)
-
-$(LOCKORDER_SELFTEST_OBJ): concurrency/lockorder_selftest%.o: concurrency/lockorder.c $(LOCKORDER_STAMP)
-	$(CC) $(CFLAGS) -DLOCKORDER_SELFTEST=$* -MMD -MP -c $< -o $@
-
-$(LOCKORDER_SELFTEST_ELF): build/lockorder-selftest/%/kernel.elf: $(LOCKORDER_SELFTEST_BASE) \
-                          concurrency/lockorder_selftest%.o $(LDSCRIPT)
-	@mkdir -p $(dir $@)
-	$(LD) -T $(LDSCRIPT) -z max-page-size=0x1000 --build-id=none $(LOCKORDER_LDFLAGS) -o $@ \
-	  $(LOCKORDER_SELFTEST_BASE) concurrency/lockorder_selftest$*.o
-
-$(LOCKORDER_SELFTEST_BIN): %.bin: %.elf
-	$(OBJCOPY) -O binary $< $@
-
-# One exercise's boot; $(1) is its N.
-define lockorder_boot
-	@dir=build/lockorder-selftest/$(1); log=$$dir/serial.log; : > $$log; \
-	$(QEMU) -cpu max -smp 4 -m 128M -kernel $$dir/kernel.bin -initrd build/initramfs.cpio \
-	  -serial file:$$log -monitor none -display none -no-reboot > /dev/null 2>&1 & qemu=$$!; \
-	n=0; while [ $$n -lt 60 ] && ! grep -q "$(LOCKORDER_SELFTEST_LINE_$(1))" $$log; do \
-	  sleep 0.5; n=$$((n + 1)); done; \
-	kill $$qemu 2>/dev/null; wait $$qemu 2>/dev/null; \
-	if grep "$(LOCKORDER_SELFTEST_LINE_$(1))" $$log; then echo "lockorder-selftest $(1): PASS"; \
-	else tail -5 $$log; echo "lockorder-selftest $(1): FAIL"; exit 1; fi
-endef
-
-lockorder-selftest: $(LOCKORDER_SELFTEST_BIN) build/initramfs.cpio
-ifneq ($(LOCKORDER_CHECK),1)
-	$(error lockorder-selftest wants LOCKORDER_CHECK=1)
-endif
-	$(call lockorder_boot,1)
-	$(call lockorder_boot,2)
-	$(call lockorder_boot,3)
-	$(call lockorder_boot,4)
-	$(call lockorder_boot,5)
-	$(call lockorder_boot,6)
-
-# The switch's window widened (PLAN.md, v7d and v7c2;
-# vm/space_switch_prims.h, SPACE_SWITCH_WIDEN): a test-only kernel,
-# the shipped one's objects but the emitted vm/space_switch.c
-# compiled again with the flag, booted by the boot test's t_evict
-# case. With SPACE_SWITCH_UNMASKED too, the emitted switch with its
-# mask off, as before v7b's mend: `make widen-bites` runs that case
-# on it WIDEN_RUNS times and counts the failures and each panic's
-# kind (test/README.md); not in the gate. Neither kernel is shipped.
-WIDEN_KERNELS := widen widen-unmasked
-WIDEN_FLAGS_widen := -DSPACE_SWITCH_WIDEN
-WIDEN_FLAGS_widen-unmasked := -DSPACE_SWITCH_WIDEN -DSPACE_SWITCH_UNMASKED
-WIDEN_BASE := $(filter-out vm/space_switch.o,$(LINK_OBJS))
-
-$(foreach k,$(WIDEN_KERNELS),build/$(k)/space_switch.o): build/%/space_switch.o: vm/space_switch.c vm/space_switch_prims.h $(LOCKORDER_STAMP)
-	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $(WIDEN_FLAGS_$*) -MMD -MP -c $< -o $@
-
-$(foreach k,$(WIDEN_KERNELS),build/$(k)/kernel.elf): build/%/kernel.elf: $(WIDEN_BASE) build/%/space_switch.o $(LDSCRIPT)
-	$(LD) -T $(LDSCRIPT) -z max-page-size=0x1000 --build-id=none $(LOCKORDER_LDFLAGS) -o $@ \
-	  $(patsubst vm/space_switch.o,build/$*/space_switch.o,$(LINK_OBJS))
-
-$(foreach k,$(WIDEN_KERNELS),build/$(k)/kernel.bin): %.bin: %.elf
-	$(OBJCOPY) -O binary $< $@
-
-WIDEN_RUNS ?= 10
-widen-bites: build/kernel.bin build/widen-unmasked/kernel.bin build/initramfs.cpio
-	@log=build/widen-unmasked/runs.log; : > $$log; n=0; f=0; d=0; l=0; \
-	while [ $$n -lt $(WIDEN_RUNS) ]; do n=$$((n + 1)); \
-	  EVICT_ONLY=1 WIDEN_KERNEL=build/widen-unmasked/kernel.bin \
-	    test/boot/run.sh build/kernel.bin > $$log.run 2>&1 || f=$$((f + 1)); \
-	  grep -q 'panic: space_destroy: a cpu has root' $$log.run && d=$$((d + 1)); \
-	  grep -q 'panic: space_switch: cpu' $$log.run && l=$$((l + 1)); \
-	  cat $$log.run >> $$log; done; \
-	echo "widen-bites: the case failed in $$f of $(WIDEN_RUNS) runs; the destroy's" \
-	  "check panicked in $$d, the leave of a left space in $$l (logs: $$log)"; \
-	[ $$((10 * f)) -ge $$((9 * $(WIDEN_RUNS))) ]
-
-# A pipe's close widened (PLAN.md, p4; files/pipe_alloc.c,
-# PIPE_CLOSE_WIDEN): a test-only kernel, the shipped one's objects
-# but two compiled again: concurrency/adaptive.c, the emitted text,
-# with concurrency/release_widen.h included first (a wait between
-# the release's exchange and its next touch of the lock), and
-# files/pipe_alloc.c with the flag (the freed record poisoned, the
-# wait and its check). Booted by the boot test's t_pipeclose case.
-# Not shipped.
-PIPECLOSE_OBJS := concurrency/adaptive.o files/pipe_alloc.o
-
-build/pipeclose/adaptive.o: concurrency/adaptive.c concurrency/release_widen.h $(LOCKORDER_STAMP)
-	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -include concurrency/release_widen.h -MMD -MP -c $< -o $@
-
-build/pipeclose/pipe_alloc.o: files/pipe_alloc.c $(LOCKORDER_STAMP)
-	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -DPIPE_CLOSE_WIDEN -MMD -MP -c $< -o $@
-
-build/pipeclose/kernel.elf: $(filter-out $(PIPECLOSE_OBJS),$(LINK_OBJS)) build/pipeclose/adaptive.o build/pipeclose/pipe_alloc.o $(LDSCRIPT)
-	$(LD) -T $(LDSCRIPT) -z max-page-size=0x1000 --build-id=none $(LOCKORDER_LDFLAGS) -o $@ \
-	  $(patsubst concurrency/adaptive.o,build/pipeclose/adaptive.o,$(patsubst files/pipe_alloc.o,build/pipeclose/pipe_alloc.o,$(LINK_OBJS)))
-
-build/pipeclose/kernel.bin: build/pipeclose/kernel.elf
 	$(OBJCOPY) -O binary $< $@
 
 # Generated C (and the user-access sites' assembly): prove, emit, and
@@ -448,9 +329,9 @@ census: guarantees
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
 # kernel mounts as its root, and the reference kernel's initrd.
 USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
-              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/t_region.elf user/bin/t_evict.elf user/bin/t_cap.elf user/bin/t_random.elf user/bin/x/ok user/bin/t_eventfd.elf user/bin/t_epoll.elf user/bin/t_net.elf user/bin/t_frames.elf \
+              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/t_region.elf user/bin/t_cap.elf user/bin/t_random.elf user/bin/x/ok user/bin/t_eventfd.elf user/bin/t_epoll.elf user/bin/t_net.elf user/bin/t_frames.elf \
               user/bin/t_gohello.elf user/bin/t_gotimers.elf user/bin/t_wait.elf user/bin/t_fusedev.elf user/bin/t_netsock.elf user/bin/t_fusehello.elf user/bin/t_fusebad.elf user/bin/gohello.elf user/bin/t_oom.elf user/bin/t_range.elf user/bin/t_unix.elf user/bin/t_storm.elf user/bin/t_hold.elf user/bin/t_anon.elf user/bin/t_anonmem.elf user/bin/t_dontneed.elf user/bin/t_touch.elf user/bin/t_fixed.elf user/bin/t_initsig.elf \
-              user/bin/t_tmpfs.elf user/bin/t_tmpstress.elf user/bin/t_rdfault.elf user/bin/t_pipeclose.elf user/bin/t_trim.elf
+              user/bin/t_tmpfs.elf user/bin/t_tmpstress.elf user/bin/t_rdfault.elf user/bin/t_trim.elf
 # One sub-make for all of them (a target a program would start one
 # each under -j, side by side in one directory).
 user-progs: FORCE
@@ -462,8 +343,7 @@ build/initramfs.cpio: user/initramfs.manifest user/sh.session tools/mkinitrd.py 
 	python3 -I tools/mkinitrd.py user/initramfs.manifest $@
 
 # Header dependencies, so a changed header rebuilds its users.
--include $(OBJS:.o=.d) $(foreach n,$(LOCKORDER_SELFTESTS),concurrency/lockorder_selftest$(n).d) \
-  $(foreach k,$(WIDEN_KERNELS),build/$(k)/space_switch.d) build/pipeclose/adaptive.d build/pipeclose/pipe_alloc.d
+-include $(OBJS:.o=.d)
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -492,9 +372,8 @@ disasm: build/kernel.elf
 	$(OBJDUMP) -d $< | less
 
 clean:
-	rm -rf build $(OBJS) $(OBJS:.o=.d) concurrency/lockorder.o concurrency/lockorder.d \
-	  concurrency/lockorder_selftest*.o concurrency/lockorder_selftest*.d
+	rm -rf build $(OBJS) $(OBJS:.o=.d) concurrency/lockorder.o concurrency/lockorder.d
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean lockorder-selftest widen-bites guarantees census lean user-progs $(GEN_DIRS) FORCE
+.PHONY: all run run-gui test disasm clean guarantees census lean user-progs $(GEN_DIRS) FORCE

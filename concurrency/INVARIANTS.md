@@ -694,8 +694,7 @@ its own free under its own adaptive lock. By kind:
     wake have returned; the count that makes two frees. Before p4
     (2026-11-17) the pipe decided its free under its own lock and
     this did not hold of it (PLAN.md, p4, and "THE PIPE'S FREE UNDER
-    ITS OWN LOCK"); the test-only kernel build/pipeclose/ is the
-    judge on the C.
+    ITS OWN LOCK"); the judge on the C is kept by the tag judge/p4.
   proc_lock, mount_lock, kva_lock, slab_lock, frame_lock, the demo
     lock, the terminal's (static): never freed.
   The others BY READING, not proved, and the reading delegated and

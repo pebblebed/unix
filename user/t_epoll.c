@@ -27,12 +27,9 @@
  * data, each as data:events in hex, so the order a kernel returns
  * them in is not compared. Where more are ready than maxevents the
  * choice is the kernel's too: there the line says only that what
- * came back was distinct and registered. Built with -DORDER the
- * program also prints the order as returned ("t: ep ORDER" lines),
- * for a look at the reference kernel's rotation; the harness's build
- * does not. One "t: " line per fact; each line computes its facts
- * before printing them. It ends by sleeping, so neither kernel has
- * an init exit to react to. */
+ * came back was distinct and registered. One "t: " line per fact;
+ * each line computes its facts before printing them. It ends by
+ * sleeping, so neither kernel has an init exit to react to. */
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -289,19 +286,6 @@ static void drain(int rfd)
     while (read(rfd, page, sizeof page) > 0)
         ;
 }
-
-#ifdef ORDER
-static void order(const char *what, int ep, int max)
-{
-    struct epoll_event ev[8];
-    memset(ev, 0, sizeof ev);
-    int n = epoll_wait(ep, ev, max, 0);
-    printf("t: ep ORDER %s: %d", what, n);
-    for (int i = 0; i < n; i++)
-        printf(" %llx", (unsigned long long)ev[i].data.u64);
-    printf("\n");
-}
-#endif
 
 int main(void)
 {
@@ -639,18 +623,6 @@ int main(void)
     ctl(ep, EPOLL_CTL_MOD, e2, EPOLLIN, DB);
     ctl(ep, EPOLL_CTL_MOD, e3, EPOLLIN, DC);
     printf("t: ep data: after MOD of each: %s\n", wt(ep, 8, 0));
-#ifdef ORDER
-    order("max 8", ep, 8);
-    order("max 8", ep, 8);
-    order("max 2", ep, 2);
-    order("max 2", ep, 2);
-    order("max 2", ep, 2);
-    order("max 1", ep, 1);
-    order("max 1", ep, 1);
-    order("max 1", ep, 1);
-    order("max 1", ep, 1);
-    order("max 8", ep, 8);
-#endif
     int seen = 0, okset = 1, counts[2];
     for (int round = 0; round < 2; round++) {
         memset(evs, 0, sizeof evs);

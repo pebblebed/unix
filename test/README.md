@@ -43,10 +43,13 @@ doc/sched-survey.md), outside the gate: spinning threads, processes
 and goroutines and a pipe pair, booted on both kernels with QEMU's
 monitor sampled for what each vCPU ran; numbers, not a judge.
 
-A regression test is shown to bite by a manual check kept out of
-the gate. The boot test's first case boots build/widen/kernel.bin,
-the emitted switch's window widened (PLAN.md, v7d and v7c2: the
-flags are vm/space_switch_prims.h's), with t_evict as init;
-`make widen-bites` (WIDEN_RUNS=10 by default) runs that case alone
-on build/widen-unmasked/kernel.bin, the same with v7b's mask off,
-and passes only if the case failed in nine runs of ten or more.
+A judge that changes the kernel (a widened window, a poisoned free)
+is kept out of the tree, which builds one kernel (PLAN.md,
+Decisions, "One kernel"): a commit of its own on the code it judges,
+under a tag judge/<grain>, whose kernel is the judge and whose boot
+test runs its case first. judge/pw1 and judge/pw1-mended are pw1's,
+on the code before its mend and after. judge/v7 (the switch's window
+widened; `make widen-bites` with v7b's mask off), judge/p4 (a pipe's
+release widened) and judge/lockorder (`make lockorder-selftest`, the
+checker's six boot exercises) mark 43ad62f, the last commit that
+built them in the tree as flags.

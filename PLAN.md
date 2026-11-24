@@ -43,6 +43,12 @@ of it: the wakes after a release made in the section, or, the
 exit's of the parent, across a counted reference; the judge, a
 commit kept by the tag judge/pw1 and not in the tree, bit at all six
 wakes it drives before, none after; its entry below, "pw1 done").
+LANDED 2026-11-24, gated: j1 (one kernel: the judges built in the
+tree as flags and second kernels left it, kept by tags on 43ad62f,
+the last commit that built them; its entry below, "j1 done"). Two
+commits: 17a1079 holds only j1's three deletions, its other paths
+left unstaged by a failed `git add`, and does not build (its
+Makefile still names the files); the commit after it is the rest.
 IN FLIGHT, in order of how near each is.
 (1) G8p, part 2: port scheduler/whole3's family onto runqueue3's
 enqueue, so that the scheduler's liveness and INTR_OFF_MAX are
@@ -69,9 +75,7 @@ SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.
 QUEUE, each cut from something a done grain left owed (its entry
-below has the detail): j1 (the judges still built in the tree moved
-to tags on the commits they judged: "One kernel", Decisions); pw2
-(vfork's wait reads the child's record, which another thread's reap can have
+below has the detail): pw2 (vfork's wait reads the child's record, which another thread's reap can have
 freed, by reading only; wants a judge like pw1's); m6 (two groups on one address space can panic space_protect and
 space_unmap_run, by reading only); n2c (UDP and
 names through netd), n2f's cut 2 (AF_UNIX bind, listen, accept);
@@ -90,7 +94,9 @@ memory; no writable /; hard links yes); t2's three constants for
 the thread cap; s3's choice that a fault in init exits rather than
 panics; n2f's ETOOMANYREFS for an AF_UNIX socket passed over
 AF_UNIX; whether the findings by reading (m6, pw2) go ahead of new
-features (pw1 did, on the owner's word, 2026-11-22).
+features (pw1 did, on the owner's word, 2026-11-22); LOCKORDER_CHECK=0
+under "One kernel" (Decisions): the checker always on and the switch
+gone, or the switch kept as the one exception.
 HOW THE WORK WAS RUN, for what it is worth to the next hand. One
 grain a commit on main, gated; a statement tried on executions (a
 simulator with mutants) before it is proved; a judge (a test that
@@ -9861,7 +9867,9 @@ a count that reads the reference and so needs the mend (kept by the
 tag judge/pw1-mended, on the mend's commit): no bite, every part 30
 of 30, and the exit's wake found its parent already reaped, its own
 reference the last ("procwake: wake N of a group reaped first"), 46,
-46 and 44 times, so the run reached the window.
+46 and 44 times, so the run reached the window. The tag as
+committed (258ea43, on 43ad62f), one boot, 2026-11-23: no bite,
+every part 30 of 30, 34.
 DOCS. proc/INVARIANTS.md: "A group's record outlives every wake of
 it" (new), the record's references, a Relies line (a sleep-queue
 lock under proc_lock). arch/x86_64/INVARIANTS.md, the tree's entry:
@@ -9886,6 +9894,46 @@ on the owner's Mac, so files/'s walk_diff not run: Apple's ld has no
 gen-files), the census passing with no new line, build/kernel.bin byte for
 byte the kernel gated with the judge still in the tree; test/boot
 PASS, 241 checks; test/diff, 39 of 39 programs agree.
+(j1, smaller model; cut 2026-11-22 from pw1's "One kernel"; taken
+2026-11-23, on the owner's word: "commit and push pw1, then do j1")
+j1 done, 2026-11-23: the tree builds one kernel. Every judge that
+was built in it as a flag and a second kernel left it, kept by a tag
+on 43ad62f, the last commit that built them, where each runs by the
+commands it had:
+  judge/v7: build/widen/ and build/widen-unmasked/ (vm/
+  space_switch_prims.h's SPACE_SWITCH_WIDEN and SPACE_SWITCH_UNMASKED;
+  PLAN.md, v7d and v7c2), user/t_evict.c, the boot test's first case
+  (EVICT_ONLY=1) and `make widen-bites`.
+  judge/p4: build/pipeclose/ (files/pipe_alloc.c's PIPE_CLOSE_WIDEN,
+  concurrency/release_widen.h; PLAN.md, p4), user/t_pipeclose.c, its
+  boot case (PIPECLOSE_ONLY=1).
+  judge/lockorder: the checker's six boot exercises (concurrency/
+  lockorder.c's LOCKORDER_SELFTEST; L1, L2, X2, X9), `make
+  lockorder-selftest`.
+They were not made judge commits of the pw1 kind (the kernel itself
+the judge, on the commit it judged): two kernels for v7 and six for
+the checker would have been as many commits rebuilt for no run that
+is wanted now; the tags keep them runnable as they were. Two
+programs lost a build toggle too, history keeping it: t_epoll's
+ORDER (its waits printed in the order returned) and t_initsig's WILD
+(a wild store at the end, s3's measurement). The emitted text is
+untouched: every flag lived in a trusted header or a trusted file
+compiled again. Docs: arch/x86_64/INVARIANTS.md (the two test-only
+entries out, the mask-off case's evidence named by its tag),
+concurrency/INVARIANTS.md, HACKING.md (the checker's exercises, a
+trap's case), test/README.md (how a judge is kept), README.md.
+The boot test is smaller by the two cases that booted those
+kernels, 13 checks (241 to 228, 18 cases to 16); every case that
+boots the shipped kernel is as it was.
+NOT DONE. LOCKORDER_CHECK=0 still builds a kernel without the
+checker: the owner's call (OPEN WITH THE OWNER).
+GATE on the tree with this entry (main at 43ad62f and the change;
+on the owner's Mac, so files/'s walk_diff not run, as for pw1): make,
+no warning, 84 "matches" lines (make to the walk_diff, test/
+vnode_diff by hand, then make -o gen-files), test/lockorder's three
+host checks passing, the census passing with no new line,
+build/kernel.bin byte for byte pw1's; test/boot PASS, 228 checks in
+16 cases; test/diff, 39 of 39 programs agree.
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
 n1k2's 608 pages were thread units and the slab's records, made once
@@ -23815,11 +23863,12 @@ judge/<grain> and never on main; the grain's entry names the tag,
 the commands that boot it and what it showed, and the mend lands
 without it. Carried onto later code it is a cherry-pick, and a
 conflict there is the code having moved under it. pw1's is the
-first (judge/pw1). The judges built in the tree before this (v7's
-build/widen/ and build/widen-unmasked/, SPACE_SWITCH_WIDEN and
-SPACE_SWITCH_UNMASKED; p4's build/pipeclose/, PIPE_CLOSE_WIDEN and
-concurrency/release_widen.h; the lock-order checker's six self-test
-kernels, LOCKORDER_SELFTEST) are still there: queued, j1.
+first (judge/pw1). The judges built in the tree before this left
+it in j1 (2026-11-23), kept as they were by tags on 43ad62f, the
+last commit that built them, where they run by their old commands:
+judge/v7, judge/p4, judge/lockorder. LOCKORDER_CHECK, a debug option
+on in every test, is the one flag left that makes another kernel:
+OPEN WITH THE OWNER.
 
 
 Milestones

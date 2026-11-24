@@ -526,20 +526,13 @@ panics), but for the scheduler layer's core classes, sleepq and rq
 today: they are leaves (LOCKORDER, the owner's ruling of 2026-11-15),
 exempt from that check, and any other core lock taken under one of
 them panics. No other class is exempt.
-`make lockorder-selftest` builds build/lockorder-selftest/N/kernel.bin
-for N = 1 to 6 and boots each: 1 takes a tty-class lock under the
-demo lock and passes on "panic: lock order: tty taken holding demo";
-2, 3 and 4 take a console-class core lock after the demo lock's
-release and then an rq-class one, a cross-call and a tty-class lock,
-passing on "rq taken holding console", "cross-call issued holding
-console" and "tty taken holding core console"; 5 takes a
-console-class core lock under the demo lock and passes on "core
-console taken holding demo"; 6 takes an rq-class one there and
-passes on "the boot exercise 6 passed: rq taken holding demo",
-printed after the release, with no panic. A panic
-"lock order: ..." in any other boot names the class taken, the class
-held, the caller's address (llvm-addr2line -e build/kernel.elf) and
-the thread or CPU.
+The checker's six boot exercises, kernels that each take a lock out
+of order and pass on the panic naming both (and one, a scheduler
+class under the demo lock, that must not panic), are kept by the tag
+judge/lockorder, where `make lockorder-selftest` builds and boots
+them (PLAN.md, Decisions, "One kernel"). A panic "lock order: ..."
+names the class taken, the class held, the caller's address
+(llvm-addr2line -e build/kernel.elf) and the thread or CPU.
 
 A theorem that fails stops the build before any generated C is
 compiled. A hand edit to a generated .c fails its `check` target.
@@ -3126,7 +3119,7 @@ Lean
 - A boot test that makes many threads takes the boot's cache of
   units (THREAD_CACHE_BOOT) to nothing, and a creator that is not
   a thread then panics ("no thread for net"): one boot in six, and
-  the gate's widened-switch case, where everything is slower. Pay
+  v7's widened-switch judge (judge/v7), where everything is slower. Pay
   first: push a fresh unit (thread_unit_new, thread_cache_push)
   for each thread about to be made, so the cache is never lower
   than without the test. Making threads that only exit afterwards

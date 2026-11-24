@@ -71,8 +71,8 @@
 #   bfs       every state of two CPUs and two user spaces within a
 #             budget of harness steps, masked: no check fails
 #   random    random schedules on 2, 3 and 4 CPUs, masked: none fails
-#   mutant    the same search with the switch's mask off
-#             (SPACE_SWITCH_UNMASKED, vm/space_switch_prims.h):
+#   mutant    the same search with the switch's mask off (v7b's
+#             text before the mend; the tag judge/v7 has it as C):
 #             `panic` and `freed` are both
 #             reached, and each failing switch's caller is counted
 #   late      the mask on, t->space not cleared at the exit (v7e's

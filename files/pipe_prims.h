@@ -44,8 +44,7 @@ _Static_assert(PIPE_BUF == 4096, "pipe2.lean's PBUF");
 _Static_assert(PIPE_RECS == 16, "pipe2.lean's PRECS");
 
 struct pipe {
-    struct adaptive lock;           /* class pipe: the ring, the records, the counts; the first
-                                       member (files/pipe_alloc.c, PIPE_CLOSE_WIDEN) */
+    struct adaptive lock;           /* class pipe: the ring, the records, the counts */
     struct adaptive call;           /* class file: a read end's or a write end's file's whole
                                        call (files/vfs.c, file_read_begin), as the reference kernel's
                                        pipe mutex; a call releases it while it waits */

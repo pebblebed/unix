@@ -16,9 +16,7 @@
  * handler installed after: rt_sigpending is ENOSYS here); a line
  * after a case is init still alive. Each line computes its facts before
  * printing them. It ends by sleeping, so neither kernel has an init
- * exit to react to. Built with -DWILD it ends instead with a store
- * through a wild pointer (a measurement, PLAN.md s3; not in the
- * differential test's list, since the reference kernel panics). */
+ * exit to react to. */
 #include <errno.h>
 #include <pthread.h>
 #include <setjmp.h>
@@ -260,11 +258,6 @@ int main(void)
     from_thread();
     handled_fault();
     typed_interrupt();
-#ifdef WILD
-    say("t: wild store\n");
-    *(volatile int *)16 = 1;
-    say("t: after wild store\n");
-#endif
     say("t: done\n");
     for (;;)
         pause();

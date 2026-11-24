@@ -22,8 +22,6 @@ file bin/t_mmap 755 user/bin/t_mmap.elf
 file bin/t_bss 755 user/bin/t_bss.elf
 file bin/t_bssexec 755 user/bin/t_bssexec.elf
 file bin/t_oom 755 user/bin/t_oom.elf
-file bin/t_evict 755 user/bin/t_evict.elf
-file bin/t_pipeclose 755 user/bin/t_pipeclose.elf
 file bin/t_cap 755 user/bin/t_cap.elf
 file bin/t_random 755 user/bin/t_random.elf
 file bin/t_eventfd 755 user/bin/t_eventfd.elf

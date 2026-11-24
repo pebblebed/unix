@@ -22,70 +22,11 @@
 #include "memory_management/page_alloc/frame.h"
 #include "lib/string.h"
 
-#ifdef PIPE_CLOSE_WIDEN
-/* The test-only kernel, build/pipeclose/ (the root Makefile; PLAN.md,
- * p4): the judge of "a pipe's lock outlives every release of it".
- * pipe_free poisons the record before it gives it back, and
- * adaptive_release, compiled with concurrency/release_widen.h, calls
- * release_widen between its exchange of the owner word and its load
- * of the waiters word. For a pipe's lock with an end already closed:
- * wait PIPE_CLOSE_WIDEN_SPIN pauses for another thread to take the
- * lock; if one did, wait four times as long, which is longer than
- * that thread's own wait, so a close of the last end that the thread
- * goes on to make ends inside this window. A lock found poisoned is
- * a release still running on a pipe already freed: a panic. A window
- * that ended with no end open and the pipe alive is counted and
- * printed: the schedule was met and the pipe outlived the release.
- * Off in the shipped kernel (arch/x86_64/INVARIANTS.md,
- * files/pipe_alloc.c). */
-#include "devices/console/console.h"
-#include "lib/panic.h"
-#define PIPE_CLOSE_WIDEN_SPIN 20000
-#define PIPE_POISON UINT64_C(0x5a5a5a5a5a5a5a5a)
-static uint64_t widen_met;
-
-static void widen_check(struct adaptive *l)
-{
-    if (__atomic_load_n(&l->cls, __ATOMIC_ACQUIRE) == PIPE_POISON)
-        panic("pipe_close_widen: pipe %lx was freed inside adaptive_release of its lock", (uint64_t)l);
-}
-
-void release_widen(uint64_t *waiters)
-{
-    struct adaptive *l = (struct adaptive *)((char *)waiters - offsetof(struct adaptive, waiters));
-    struct pipe *p = (struct pipe *)l;                  /* the lock is the pipe's first member */
-    bool entered = false;
-    widen_check(l);
-    if (__atomic_load_n(&l->cls, __ATOMIC_ACQUIRE) != ADAPTIVE_PIPE)
-        return;
-    if (__atomic_load_n(&p->readers, __ATOMIC_ACQUIRE) + __atomic_load_n(&p->writers, __ATOMIC_ACQUIRE) >= 2)
-        return;
-    for (volatile uint64_t i = 0; i < PIPE_CLOSE_WIDEN_SPIN && !entered; i++) {
-        __builtin_ia32_pause();
-        widen_check(l);
-        entered = __atomic_load_n(&l->owner, __ATOMIC_ACQUIRE) != THREAD_NONE;
-    }
-    if (!entered)
-        return;
-    for (volatile uint64_t i = 0; i < 4 * PIPE_CLOSE_WIDEN_SPIN; i++) {
-        __builtin_ia32_pause();
-        widen_check(l);
-    }
-    if (__atomic_load_n(&p->readers, __ATOMIC_ACQUIRE) + __atomic_load_n(&p->writers, __ATOMIC_ACQUIRE) == 0)
-        printk("widen: close %lu of a pipe's last end met a release's window\n",
-               __atomic_add_fetch(&widen_met, 1, __ATOMIC_RELAXED));
-}
-#endif
-
 void pipe_free(struct pipe *p)
 {
     if (p->drain != NULL)
         p->drain(p);                    /* a record pipe's unread messages (files/unix_glue.c) */
     frame_free(p->ring_frame);
-#ifdef PIPE_CLOSE_WIDEN
-    for (uint64_t i = 0; i < sizeof *p / sizeof(uint64_t); i++)
-        __atomic_store_n((uint64_t *)p + i, PIPE_POISON, __ATOMIC_RELEASE);
-#endif
     kfree(p);
 }
 

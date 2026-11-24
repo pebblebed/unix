@@ -1317,22 +1317,6 @@ establishes is taken as an axiom by everything that runs after it.
     and many tables are that step repeated is read. The caller
     holds the space's lock and bounds the range to SPACE_RUN_MAX
     page tables.
-  vm/space_switch_prims.h, SPACE_SWITCH_WIDEN and
-    SPACE_SWITCH_UNMASKED: both off in the shipped kernel
-    (build/kernel.bin is compiled without them; the root Makefile
-    passes them only to build/widen/ and build/widen-unmasked/,
-    test-only kernels never shipped). Under them the emitted
-    vm/space_switch.c is compiled again with three of its
-    primitives replaced by macros that read the switch's locals.
-    With WIDEN, the root load is followed by a spin, a switch that
-    met an eviction there is counted and, after the unmask,
-    printed, and the switch panics where its leave would write a
-    space it was already made to leave; with UNMASKED too, the
-    mask's two ends are a read of the flag and nothing: the emitted
-    switch with its mask off, as before v7b's mend. For the boot
-    test's t_evict case, which must pass on the first and fail on
-    the second (PLAN.md, v7d). Nothing proved relies on them, and
-    the text compiled under them is not the proved one.
   vm/space.c: a space's root is a frame (owner FRAME_OWNER_PT) made a
     root by mmu_root_init, so its kernel half is the kernel's and its
     user half empty: tlb.lean's `create` and the `map` of the half's
@@ -1610,8 +1594,9 @@ establishes is taken as an axiom by everything that runs after it.
         a theorem of the protocol's first model
         (vm/space_evict.lean, `unmasked_refuted`,
         `unmasked_owes`), the simulator's search
-        (vm/space_evict_sim.py) and the boot test's case on
-        build/widen-unmasked/, not a theorem of this text.
+        (vm/space_evict_sim.py) and v7's judge with the mask off
+        (the tag judge/v7: PLAN.md, v7d), not a theorem of this
+        text.
   vm/space_prims.h, the trusted parts of a space's user half whose
     protocol is the emitted vm/space_vm.c. space_word(f, prot) is
     frame_phys(f) | P | US with RW for SPACE_PROT_W and NX unless
@@ -1821,17 +1806,9 @@ establishes is taken as an axiom by everything that runs after it.
     files/unix_glue.c) has it called first, on the pipe as that last
     closer left it, with no lock: no other CPU reaches the pipe
     then, and none is inside a call of either lock (files/
-    pipe2_safe.lean, free_alone, lock_outlives). Test-only, compiled
-    under PIPE_CLOSE_WIDEN into build/pipeclose/kernel.bin and
-    nowhere in the shipped kernel: pipe_free poisons the record
-    before it gives it back, and release_widen, which
-    concurrency/release_widen.h has the emitted adaptive_release
-    call between its exchange of the owner word and its load of the
-    flag (a macro over the emitted text's own load, the file
-    compiled again as emitted), waits there for a close of the
-    pipe's last end and panics if the lock's memory was freed
-    meanwhile. It judges the C against "A lock outlives its calls"
-    (concurrency/INVARIANTS.md): the boot test's pipeclose case.
+    pipe2_safe.lean, free_alone, lock_outlives). The judge of the C
+    against "A lock outlives its calls" (concurrency/INVARIANTS.md)
+    is kept by the tag judge/p4 (PLAN.md, p4).
     The file_ops
     tables call the emitted functions with `f->priv`, the pipe of
     the open file the caller holds a reference to, a buffer of at

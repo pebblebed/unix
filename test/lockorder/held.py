@@ -53,7 +53,6 @@ setup = r"""
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#define LOCKORDER_SELFTEST 0
 #define SCHED_YIELD 1
 static jmp_buf *catcher;
 #define panic(...) longjmp(*catcher, 1)

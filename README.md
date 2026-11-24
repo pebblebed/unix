@@ -1087,8 +1087,8 @@ Map of the source tree:
                          t_tmpstress the boot test's judge of the
                          tmpfs under four threads, run as init;
                          t_grow (c26's, its select lines differing until
-                         the switch) and t_evict (v7b's eviction) in the
-                         image and not in its list; t_link test/link's;
+                         the switch) in the image and not in its list;
+                         t_link test/link's;
                          t_net the boot test's judge of /dev/net0, run
                          as init; t_cap the boot test's judge of the
                          cap on threads, run as init with a small
@@ -1346,8 +1346,7 @@ Map of the source tree:
                          and a stub (PLAN.md, v7c and v7c2), emitted
                          as space_switch.c (space_switch_gen.lean
                          prints it; space_switch_prims.h, trusted,
-                         has the primitives and the test-only
-                         flags of the widened kernels).
+                         has the primitives).
                          space_switch_inv.lean has the
                          interrupt discipline and the invariant,
                          space_switch_mem.lean the frames and the

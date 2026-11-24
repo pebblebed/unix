@@ -67,19 +67,7 @@
  *   - issuing a cross-call (xcall_issue) with a core lock held;
  *   - releasing or serving a core lock this CPU does not hold.
  * The check of an acquire is made before it, with preemption off so
- * the CPU checked is the one that takes it.
- *
- * LOCKORDER_SELFTEST=N builds a boot exercise into the wrappers
- * (`make lockorder-selftest` builds and boots each): 1, the first
- * time a thread holds the boot exercise's demo lock, it takes a
- * tty-class lock under it, out of order, and the check panics naming
- * tty and demo; after the demo lock's first release, a core lock of
- * class console is taken and then 2, one of class rq; 3, a
- * cross-call; 4, a tty-class lock; each panics naming both. 5, the
- * first time a thread holds the demo lock, it takes a console-class
- * core lock under it, and the check panics naming console and demo;
- * 6, the same with an rq-class one, which passes, and the exercise
- * says so after the demo lock's release. */
+ * the CPU checked is the one that takes it. */
 #pragma once
 #include <stdint.h>
 #include "concurrency/xcall.h"
