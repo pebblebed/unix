@@ -22,10 +22,15 @@
  * of the group, which is live while the member is in it; or, the
  * one wake that follows a release by a thread with no other stake
  * (the exit's of the parent, after the drops), across a reference
- * the waker took in its section (proc_hold, proc_put). A record is
- * freed at its last reference: the table's, dropped by the wait4
- * that reaps it, by the exit of a group with no parent and by the
- * tree's free of an orphaned zombie, or a waker's.
+ * the waker took in its section (proc_hold, proc_put). The one read
+ * of a record by a thread holding nothing of the group, a vfork
+ * parent's of its child's vfork_done, is made across a reference the
+ * parent took in the section that made the child (PLAN.md, pw2): the
+ * child can be reaped by another thread of the parent before the
+ * wait reads it again. A record is freed at its last reference: the
+ * table's, dropped by the wait4 that reaps it, by the exit of a
+ * group with no parent and by the tree's free of an orphaned
+ * zombie, a waker's or a vfork parent's.
  *
  * Exit. A thread leaves its group under proc_lock; the last one out
  * fixes the status, makes the group a zombie, moves its children to
@@ -522,6 +527,8 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
                                     t->fpu,                  /* the parent's area: fpu_area_copy saves its live registers first */
                                     &u, USER_THREAD_PRIO);
     proc_tree_thread_join(child_proc, c);            /* listed before it can leave, and before clone returns its id */
+    if (flags & CLONE_VFORK)
+        proc_hold(child_proc);                       /* the wait below reads it: kept to the wait's end, reaped or not */
     adaptive_release(&proc_lock);
     uint64_t result = id;
     if (flags & CLONE_VFORK) {
@@ -534,6 +541,7 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
                 break;
             chan_block(p, seq, SLEEPQ_UNINTERRUPTIBLE);   /* the child wakes its parent's channel */
         }
+        proc_put(child_proc);
     }
     return result;
 }

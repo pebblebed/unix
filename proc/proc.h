@@ -94,10 +94,11 @@ struct proc {
      * INVARIANTS.md, "A group's record outlives every wake of it"):
      * the table's, from the group's making until the wait4 that reaps
      * it, the exit of a group with no parent or the tree's free of an
-     * orphaned zombie drops it, and one for each exiting child between
-     * its section and its wake of this group. Taken under proc_lock,
-     * dropped with or without it, atomically; the record is freed at
-     * the last. */
+     * orphaned zombie drops it, one for each exiting child between its
+     * section and its wake of this group, and a vfork parent's across
+     * its wait, which reads this group's vfork_done. Taken under
+     * proc_lock, dropped with or without it, atomically; the record
+     * is freed at the last. */
     uint64_t refs;
     /* The user half's bookkeeping beyond the image (proc/sys.c), under
      * mm_lock (class mm, concurrency/LOCKORDER; the space's lock is

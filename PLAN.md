@@ -49,6 +49,11 @@ the last commit that built them; its entry below, "j1 done"). Two
 commits: 17a1079 holds only j1's three deletions, its other paths
 left unstaged by a failed `git add`, and does not build (its
 Makefile still names the files); the commit after it is the rest.
+LANDED 2026-11-24, gated: pw2 (a vfork parent's wait reads its
+child's record across a reference it takes where the child is made,
+so another thread's reap cannot free it first; the judge, kept by
+the tag judge/pw2, read a freed record in every round before, none
+after; its entry below, "pw2 done").
 IN FLIGHT, in order of how near each is.
 (1) G8p, part 2: port scheduler/whole3's family onto runqueue3's
 enqueue, so that the scheduler's liveness and INTR_OFF_MAX are
@@ -75,8 +80,7 @@ SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.
 QUEUE, each cut from something a done grain left owed (its entry
-below has the detail): pw2 (vfork's wait reads the child's record, which another thread's reap can have
-freed, by reading only; wants a judge like pw1's); m6 (two groups on one address space can panic space_protect and
+below has the detail): m6 (two groups on one address space can panic space_protect and
 space_unmap_run, by reading only); n2c (UDP and
 names through netd), n2f's cut 2 (AF_UNIX bind, listen, accept);
 sp2 (thread placement at creation, doc/sched-survey.md); w2e
@@ -93,8 +97,8 @@ manual); w2a's questions (file mmap of tmpfs later; size half of
 memory; no writable /; hard links yes); t2's three constants for
 the thread cap; s3's choice that a fault in init exits rather than
 panics; n2f's ETOOMANYREFS for an AF_UNIX socket passed over
-AF_UNIX; whether the findings by reading (m6, pw2) go ahead of new
-features (pw1 did, on the owner's word, 2026-11-22); LOCKORDER_CHECK=0
+AF_UNIX; whether the findings by reading (m6) go ahead of new
+features (pw1 and pw2 did, on the owner's word, 2026-11-22 and 24); LOCKORDER_CHECK=0
 under "One kernel" (Decisions): the checker always on and the switch
 gone, or the switch kept as the one exception.
 HOW THE WORK WAS RUN, for what it is worth to the next hand. One
@@ -9934,6 +9938,65 @@ vnode_diff by hand, then make -o gen-files), test/lockorder's three
 host checks passing, the census passing with no new line,
 build/kernel.bin byte for byte pw1's; test/boot PASS, 228 checks in
 16 cases; test/diff, 39 of 39 programs agree.
+(pw2, smaller model; cut 2026-11-22 from pw1's NOT DONE (2); taken
+2026-11-24, on the owner's word: "commit and push j1, then take pw2")
+pw2 done, 2026-11-24: the reading was right; the judge read a freed
+record in every round before the mend and in none after.
+THE READING. do_clone's vfork wait takes proc_lock each time round
+and reads child_proc->vfork_done, holding nothing of the child
+between the section that made it and the read. The child's exec
+(proc_vfork_release) or exit (proc_thread_exit) sets the word and
+wakes the parent; another thread of the parent's group can reap the
+child first (a wait4 of -1 or of its pid), and the reap drops the
+table's reference, the last, and frees the record. The wait then
+reads freed memory: at worst the word 0 in a record made again
+there, and a vfork that does not return. The other uses of a
+group's record were read for the same: every lookup by pid (kill,
+setpgid, wait4, the process groups') is made and used under
+proc_lock, and outside proc.c a group is only its own threads'
+(t->proc). Linux holds the child across the wait (kernel_clone's
+get_task_struct before wait_for_vfork_done, put_task_struct after).
+THE JUDGE. A commit on bd3b908, kept by the tag judge/pw2 (0f3e990)
+and not on main: `git checkout judge/pw2`, `make NOCHECK=1
+build/kernel.bin build/initramfs.cpio`, `VFORKREAP_ONLY=1
+test/boot/run.sh build/kernel.bin`. Its kernel: proc_free poisons a
+record and keeps it; the vfork wait, before each read, holds a
+window of 8 ticks of ticks_read, 32 every other time, yielding its
+CPU; a record found poisoned prints "procvfork: BITE" and ends the
+wait unread. user/t_vforkreap.c as init: its main thread vforks,
+thirty rounds of a child that exits at once and thirty of one that
+execs the image again, which exits at once; its second thread reaps
+every child the moment it is a zombie (waitpid of -1, polled).
+Before the mend, three boots: every round bit, 60 of 60 in each,
+and every round's answers were right all the same.
+THE MEND (proc/proc.c, proc/proc.h). The parent takes a reference
+to the child (proc_hold) in the section that makes the child's
+thread, where the child is on the table, and drops it (proc_put)
+after the wait; the record is freed at the last of that and the
+table's. Two lines.
+After the mend, three boots of the same judge with one thing more,
+a count of the reads where the parent's reference was the last (the
+child reaped first, its record kept), which reads the reference and
+so needs the mend (kept by the tag judge/pw2-mended, on the mend's
+commit): no bite, both parts 30 of 30, and the child reaped before
+the read in all 60 rounds of each boot.
+DOCS. proc/INVARIANTS.md, "A group's record outlives every wake of
+it": the vfork wait's read under the same rule. proc.c's head,
+proc.h's refs, arch/x86_64/INVARIANTS.md's tree entry (a vfork
+parent's reference).
+NOT DONE. By reading and testing; the proofs over proc.c are owed
+(proof backlog), as for pw1.
+GATE on the tree with this entry (main at bd3b908 and the change;
+on the owner's Mac, so files/'s walk_diff not run, as for pw1): make,
+no warning, 84 "matches" lines (make to the walk_diff, test/
+vnode_diff by hand, then make -o gen-files), the census passing with
+no new line; test/boot PASS, 228 checks in 16 cases. test/diff, the
+first full run, 38 of 39 programs agree: t_epoll's lines ended at
+its 2000 rounds of a re-added descriptor, cut off by the harness's
+12 s settle with the host loaded (a video call and the desktop app,
+a load average of 7 on 14 cores); t_epoll does not vfork, and alone
+it agreed, 160 lines, three runs of three. A second full run was
+under way at the commit.
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
 n1k2's 608 pages were thread units and the slab's records, made once

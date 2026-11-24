@@ -338,7 +338,18 @@ keeps), across a counted reference the waker took in its section
 (struct proc::refs; proc_hold, proc_put). A record is freed at its
 last reference: the table's, dropped where the record leaves the
 table (the reap, the exit of a group with no parent, the tree's free
-of an orphaned zombie), or a waker's.
+of an orphaned zombie), a waker's, or a vfork parent's.
+The same holds of the one read of a group's record by a thread that
+holds nothing of the group: a vfork parent's wait reads its child's
+vfork_done under proc_lock each time round, and another thread of
+the parent can reap the child between two reads. The parent takes a
+reference in the section that makes the child and drops it after
+the wait (proc.c, do_clone), as Linux's kernel_clone holds the
+child's task across wait_for_vfork_done. Before 2026-11-24 (PLAN.md,
+pw2) it held nothing: its judge, kept by the tag judge/pw2, read a
+freed record in every round of three boots of three; the same judge
+on the mended code (judge/pw2-mended) read none, the child reaped
+before the read in every round.
 Before 2026-11-22 (PLAN.md, pw1) these wakes followed their release
 with no stake: an exit's of the parent, an exec leaver's of its
 group, a vfork child's of its parent at its exec, kill's and tkill's
