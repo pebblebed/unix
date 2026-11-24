@@ -14,8 +14,8 @@ content and the older board is doc/plan-board.html (written by
 tools/planboard.py).
 MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
 warning; one "X matches Y" line an emitted file, 84 of them, and the
-census at the end), then `test/boot/run.sh build/kernel.bin` (241
-checks), then `test/diff/run.sh
+census at the end), then `test/boot/run.sh build/kernel.bin` (228
+checks since j3), then `test/diff/run.sh
 build/kernel.bin` (39 programs agreeing with the reference kernel).
 A whole `make` from an empty .lake is over two hours on four cores
 and 16 GB; with the cache, minutes to half an hour by what changed.
@@ -43,10 +43,10 @@ of it: the wakes after a release made in the section, or, the
 exit's of the parent, across a counted reference; the judge, a
 commit kept by the tag judge/pw1 and not in the tree, bit at all six
 wakes it drives before, none after; its entry below, "pw1 done").
-LANDED 2026-11-24, gated: j1 (one kernel: the judges built in the
+LANDED 2026-11-24, gated: j3 (one kernel: the judges built in the
 tree as flags and second kernels left it, kept by tags on 43ad62f,
-the last commit that built them; its entry below, "j1 done"). Two
-commits: 17a1079 holds only j1's three deletions, its other paths
+the last commit that built them; its entry below, "j3 done"). Two
+commits: 17a1079 holds only j3's three deletions, its other paths
 left unstaged by a failed `git add`, and does not build (its
 Makefile still names the files); the commit after it is the rest.
 LANDED 2026-11-24, gated: pw2 (a vfork parent's wait reads its
@@ -54,6 +54,16 @@ child's record across a reference it takes where the child is made,
 so another thread's reap cannot free it first; the judge, kept by
 the tag judge/pw2, read a freed record in every round before, none
 after; its entry below, "pw2 done").
+COORDINATION. The Linear project "Punix: the proved kernel
+(pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
+punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
+plan as of 8d21723 (2026-11-24): area epics over the board's rows and
+series, every grain an issue titled with its id ("[pw2] ..."), the
+dependencies stated here as blocks relations, HANDOFF's queue as
+Todo (ready-for-agent where nothing blocks it), the questions below
+as ready-for-human. The workspace's free plan caps active issues, so
+finished subtrees are archived (search with archived shown). This
+file stays the record: write the grain's entry here, then the issue.
 IN FLIGHT, in order of how near each is.
 (1) G8p, part 2: port scheduler/whole3's family onto runqueue3's
 enqueue, so that the scheduler's liveness and INTR_OFF_MAX are
@@ -9898,9 +9908,11 @@ on the owner's Mac, so files/'s walk_diff not run: Apple's ld has no
 gen-files), the census passing with no new line, build/kernel.bin byte for
 byte the kernel gated with the judge still in the tree; test/boot
 PASS, 241 checks; test/diff, 39 of 39 programs agree.
-(j1, smaller model; cut 2026-11-22 from pw1's "One kernel"; taken
-2026-11-23, on the owner's word: "commit and push pw1, then do j1")
-j1 done, 2026-11-23: the tree builds one kernel. Every judge that
+(j3, smaller model; cut 2026-11-22 from pw1's "One kernel"; taken
+2026-11-23, on the owner's word: "commit and push pw1, then do j1",
+the name it was cut under, which j1 of 2026-11-16 already had: j3
+since, but its two commits, 17a1079 and bd3b908, say j1)
+j3 done, 2026-11-23: the tree builds one kernel. Every judge that
 was built in it as a flag and a second kernel left it, kept by a tag
 on 43ad62f, the last commit that built them, where each runs by the
 commands it had:
@@ -9995,8 +10007,8 @@ first full run, 38 of 39 programs agree: t_epoll's lines ended at
 its 2000 rounds of a re-added descriptor, cut off by the harness's
 12 s settle with the host loaded (a video call and the desktop app,
 a load average of 7 on 14 cores); t_epoll does not vfork, and alone
-it agreed, 160 lines, three runs of three. A second full run was
-under way at the commit.
+it agreed, 160 lines, three runs of three. A second full run, ended
+after the commit (8d21723): 39 of 39 programs agree.
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
 n1k2's 608 pages were thread units and the slab's records, made once
@@ -23927,7 +23939,7 @@ the commands that boot it and what it showed, and the mend lands
 without it. Carried onto later code it is a cherry-pick, and a
 conflict there is the code having moved under it. pw1's is the
 first (judge/pw1). The judges built in the tree before this left
-it in j1 (2026-11-23), kept as they were by tags on 43ad62f, the
+it in j3 (2026-11-23), kept as they were by tags on 43ad62f, the
 last commit that built them, where they run by their old commands:
 judge/v7, judge/p4, judge/lockorder. LOCKORDER_CHECK, a debug option
 on in every test, is the one flag left that makes another kernel:
