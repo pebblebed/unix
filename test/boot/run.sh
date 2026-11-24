@@ -151,6 +151,39 @@ dump() {
 
 status=0
 
+# pw2's judge (PLAN.md, pw2), carried onto the mend: this commit's
+# kernel, the code after the mend with a freed record poisoned and
+# kept and a window before
+# each read of the child's record in the vfork wait (proc/proc.c,
+# do_clone), with user/t_vforkreap.c as init: a vfork child that
+# exits, or execs and exits, reaped by the parent's other thread
+# while the vfork wait is in its window, thirty rounds each. A read
+# that found its record freed prints "procvfork: BITE", and the case
+# fails (before the mend, every round: judge/pw2). Each read of a
+# child reaped inside the window, the record kept by the parent's
+# reference, prints its count, and fewer than met_floor means the
+# run did not reach the window, and fails. VFORKREAP_ONLY=1 runs this
+# case alone.
+met_floor=10
+echo "case: init=/bin/t_vforkreap on the widened vfork wait"
+fail=0
+settle_max=60; deadline=75
+boot "init=/bin/t_vforkreap" "^t: done\|panic:" || fail=1
+settle_max=12; deadline=20
+echo "  serial: $(grep -c 'procvfork: BITE' "$serial") reads of a freed child"
+met=$(grep -c "^procvfork: read [0-9]* of a child reaped first" "$serial")
+echo "  serial: ${met:-0} reads of a child reaped first (at least $met_floor wanted)"
+for part in exit exec; do
+    expect serial "$part: every round" grep -q "^t: vforkreap $part 30 of 30$" "$serial"
+done
+expect serial "no read of a freed child" sh -c "! grep -q 'procvfork: BITE' '$serial'"
+expect serial "done" grep -q "^t: done$" "$serial"
+expect serial "the window was reached" [ "${met:-0}" -ge $met_floor ]
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+[ -n "${VFORKREAP_ONLY:-}" ] && exit $status
+
 # Frames come back across process lifetimes (PLAN.md, m2): user/
 # t_frames.c's check, eight rounds of fifty processes that exec, map,
 # open a pipe and files and make a thread, all reaped, the count read
