@@ -2105,7 +2105,10 @@ Landing.
 - Develop on `main` and push to `origin/main`: the owner's standing
   instruction for this repository, over any default about feature
   branches. Push each whole proof as it lands, not half-proved work.
-  No pull requests.
+  No pull requests. Work that has passed the gate is committed and
+  pushed without waiting for a further word (the owner, 2026-11-24:
+  "Pushing gated work to main is ok"; the Linear project's rules
+  had said to push only on his word, and say this now).
 - Before every push, `git pull --rebase origin main`, and the gate
   again if the rebase brought changes under your modules.
 - A session's checkout can be a shallow clone some commits behind:

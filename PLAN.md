@@ -64,6 +64,10 @@ Todo (ready-for-agent where nothing blocks it), the questions below
 as ready-for-human. The workspace's free plan caps active issues, so
 finished subtrees are archived (search with archived shown). This
 file stays the record: write the grain's entry here, then the issue.
+A grain that has passed the gate is committed and pushed to main
+without waiting for a further word (the owner, 2026-11-24; the
+project's rules said "only on kma's word" until then; HACKING.md,
+"Landing").
 IN FLIGHT, in order of how near each is.
 (1) G8p, part 2: port scheduler/whole3's family onto runqueue3's
 enqueue, so that the scheduler's liveness and INTR_OFF_MAX are
