@@ -151,6 +151,31 @@ dump() {
 
 status=0
 
+# pw2's judge (PLAN.md, pw2): this commit's kernel, the code before
+# the mend with a freed record poisoned and kept and a window before
+# each read of the child's record in the vfork wait (proc/proc.c,
+# do_clone), with user/t_vforkreap.c as init: a vfork child that
+# exits, or execs and exits, reaped by the parent's other thread
+# while the vfork wait is in its window, thirty rounds each. A read
+# that found its record freed prints "procvfork: BITE", and the case
+# fails: on this commit it does. VFORKREAP_ONLY=1 runs this case
+# alone.
+echo "case: init=/bin/t_vforkreap on the widened vfork wait"
+fail=0
+settle_max=60; deadline=75
+boot "init=/bin/t_vforkreap" "^t: done\|panic:" || fail=1
+settle_max=12; deadline=20
+echo "  serial: $(grep -c 'procvfork: BITE' "$serial") reads of a freed child"
+for part in exit exec; do
+    expect serial "$part: every round" grep -q "^t: vforkreap $part 30 of 30$" "$serial"
+done
+expect serial "no read of a freed child" sh -c "! grep -q 'procvfork: BITE' '$serial'"
+expect serial "done" grep -q "^t: done$" "$serial"
+expect serial "no panic, exception or halt" no_fault
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+[ -n "${VFORKREAP_ONLY:-}" ] && exit $status
+
 # Frames come back across process lifetimes (PLAN.md, m2): user/
 # t_frames.c's check, eight rounds of fifty processes that exec, map,
 # open a pipe and files and make a thread, all reaped, the count read

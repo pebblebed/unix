@@ -127,6 +127,44 @@ static void chan_wake(struct proc *p)
     sleepq_release(c);
 }
 
+/* pw2's judge (PLAN.md, pw2). This commit is kept by the tag
+ * judge/pw2 and is not on main: its kernel is the judge, the code
+ * before the mend with three things added, and test/boot/run.sh's
+ * first case boots it with user/t_vforkreap.c as init
+ * (VFORKREAP_ONLY=1 runs that case alone). proc_free poisons the
+ * record and keeps it, never given back, so a read however late
+ * finds the poison. The vfork wait (do_clone), before each read of
+ * the child's record under proc_lock, holds a window open of
+ * VFORK_WIDEN_TICKS of ticks_read, four times that every other time,
+ * yielding its CPU, so the child's exec or exit and another thread's
+ * reap of it can come first. A record found poisoned is a read of a
+ * freed group: printed ("procvfork: BITE") and not made, and the
+ * wait ends as if the child were done, so one boot shows every
+ * round. */
+#include "time/tick.h"
+#define PROC_POISON UINT64_C(0x5a5a5a5a5a5a5a5a)
+#define VFORK_WIDEN_TICKS 8                          /* ticks_read counts every CPU's: 20 ms at four */
+static uint64_t vfork_n, vfork_bites;
+
+static bool poisoned(struct proc *p)
+{
+    return __atomic_load_n(&p->state, __ATOMIC_ACQUIRE) == PROC_POISON;
+}
+
+/* True when c's record was freed: the read is not made. */
+static bool vfork_widen(struct proc *c)
+{
+    uint64_t n = __atomic_add_fetch(&vfork_n, 1, __ATOMIC_RELAXED);
+    uint64_t end = ticks_read() + ((n & 1) ? 4 * VFORK_WIDEN_TICKS : VFORK_WIDEN_TICKS);
+    while (!poisoned(c) && ticks_read() < end)
+        sched_yield();
+    if (!poisoned(c))
+        return false;
+    printk("procvfork: BITE %lu: the vfork wait's read of group %lx after its record was freed\n",
+           __atomic_add_fetch(&vfork_bites, 1, __ATOMIC_RELAXED), (uint64_t)c);
+    return true;
+}
+
 /* --- The group's threads --------------------------------------------- */
 
 /* Under proc_lock: t joins p's list; t leaves it. A thread is on its
@@ -206,7 +244,8 @@ static void proc_free(struct proc *p)
 {
     kfree(p->reserve);
     kfree(p->sig);
-    kfree(p);
+    for (uint64_t i = 0; i < sizeof *p / sizeof(uint64_t); i++)   /* the judge: kept poisoned */
+        __atomic_store_n((uint64_t *)p + i, PROC_POISON, __ATOMIC_RELEASE);
 }
 
 /* Under proc_lock: one more reference to p, which is on the table or
@@ -526,6 +565,8 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
     uint64_t result = id;
     if (flags & CLONE_VFORK) {
         for (;;) {
+            if (vfork_widen(child_proc))
+                break;                               /* the judge: the record was freed */
             adaptive_acquire(&proc_lock);
             bool done = child_proc->vfork_done != 0 || group_leaving(p);
             uint64_t seq = p->wake_seq;
