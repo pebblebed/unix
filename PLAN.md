@@ -168,6 +168,23 @@ G8t built the twin model with those steps
 layer (about a tenth of the family); G8u, the rest, was not begun.
 The switch lands when lendlock2's family is proved, or on the
 owner's word to take it on the simulator's evidence alone.
+DECIDED (the owner, 2026-11-25): the basic lock, the adaptive lock on
+which the rest of the system rests, is to be a priority-lending
+lock ("yes, we need to have that be a priority-lending lock"). So
+the switch is wanted, and it lands on lendlock2's proof, not on the
+simulator. With it, his second word: "lock acquisition seems like
+one of the strongest possible examples of something where we need
+"calls" of the primitive to reuse proven results, instead of
+inlining": the lock is the first callee to be proved against by
+its contract and not by its inlined body (x-calls-by-contract,
+Linear PEB-1115), so that the lending bodies replace the present
+ones behind one contract and no client is proved again. ("Core
+lock" in this tree's words is the scheduler's ticket spin lock,
+concurrency/INVARIANTS.md; the lock meant here is the adaptive
+lock.) His direction of the same day: the core (synchronisation,
+scheduling, interrupt delivery; address spaces, threads,
+processes, signals, the file abstraction apart from any real
+filesystem) is nailed before work above it is opened.
 SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.
