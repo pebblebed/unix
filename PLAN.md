@@ -131,7 +131,9 @@ SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.
 QUEUE, each cut from something a done grain left owed (its entry
-below has the detail): n2c (UDP and
+below has the detail): x-space-entry-kinds (the emitted
+space_protect and space_unmap_run take an untouched entry to name a
+frame; closed for callers by m6, by reading; PEB-1112); n2c (UDP and
 names through netd), n2f's cut 2 (AF_UNIX bind, listen, accept);
 sp2 (thread placement at creation, doc/sched-survey.md); w2e
 (rename); u1f and u1g (FUSE's
@@ -8375,11 +8377,10 @@ it cannot be made, the second thread waiting for the lock.
 proc/mm_calls.lean does not have this distinction: its entry is
 zero or not.
 LEFT. p7 (PEB-1090), the mm's count emitted and proved (above).
-The emitted space_protect and space_unmap_run refusing a word that
-names no frame (a panic where they now map or free frame 1): an
-edit of vm/space.lean, not made here; the callers no longer reach
-it. mm_calls.lean with three kinds of entry (empty, untouched,
-mapped) for the argument just given. The callers emitted from a
+x-space-entry-kinds (PEB-1112), cut below: the emitted
+space_protect and space_unmap_run refusing a word that names no
+frame, and mm_calls.lean with three kinds of entry, so that the
+argument just given is proved. The callers emitted from a
 model rather than read into one
 (proc/sys.c is 945 lines of trusted C). The bookkeeping as a model
 (one address handed out once a space). The TSO form of
@@ -8389,6 +8390,94 @@ vm/space_switch.lean, so it is neither easier nor harder.
 The mended kernel showed no panic in 14 boots of the judge (one by
 the harness and 12 in a row before the gate, 2.0 to 4.5 s each to
 its last line, and the gate's).
+(x-space-entry-kinds, larger model; Linear PEB-1112; cut
+2026-11-25 from m6's third fault; not taken)
+An entry of a space's user half is of three kinds: none (the word
+is zero), untouched (PTE_LAZY: a word that is not zero and names no
+frame; m5b) and mapped (on a frame, present or kept). The emitted
+space_protect and space_unmap_run know two: zero, where they panic,
+and "a frame", which is what they take any other word to name. Run
+on an untouched word space_protect maps the frame of physical
+0x1000 for the user and space_unmap_run would hand it to its caller
+to drop. On main before m6 the first happened (m6, "THE THIRD
+FAULT"). Since m6 no caller reaches either on an untouched entry,
+and THAT IS READ AND RUN, NOT PROVED: the argument is in m6's entry
+(an entry is made untouched only by space_map_zero, space_zero_run
+and space_remap_zero, each under the space's one mm lock or in a
+space with no thread), and vm/space_trim_sim.py checks the state.
+Owed, three parts.
+(a) The emitted two refuse an entry that names no frame. An edit
+  of vm/space.lean: the model's entry gains the kind (today `pte[e]`
+  is 0 or the frame, the word identified with the frame, and
+  `f = space_frame(x)` is total), and each of the two tests it
+  where it tests zero. What they answer: the same as for zero, the
+  panic (space_bad_protect, space_bad_unmap, with their own text
+  for the kind), not a "gone" for the caller to act on: m6 chose
+  one mm a space so that the callers' lookups stand, and a caller
+  that reaches the emitted call on such an entry has a broken lock,
+  which is a panic's business. So the trusted callers do nothing
+  new with the answer; space_protect_user and unmap_kind go on
+  sorting the untouched entries out before the call
+  (unmap_shared_run, the store of the untouched word's permission).
+  The invariant and the step theorem carried, the bad paths still
+  proved dead of the test (its owner never calls either on an
+  untouched entry: the test's map round would have to make one,
+  which is the edit's size), space_sim, space_tso and
+  space_walk_tso carried, m3b's five theorems kept as stated
+  (trim_clean_c's concrete pc, 493, moves if an instruction is
+  added before it).
+  Its cost in rebuilt windows. space_unmap_run's test is at pc 58
+  (space_step_c, 43 to 63) and space_protect's at pc 172
+  (space_step_g). If the kind is tested by a new instruction, every
+  pc from 58 on moves: seven of the nine windows (c to i) are
+  re-cut and re-proved, with space_sim's per-pc tables, the TSO
+  forms and the concrete program's maps; that is m3b's reason for
+  appending its trim rather than inserting, and it lands on
+  PEB-730's ground (the space-set shrink), so the two are not to be
+  in flight together. If instead the kind is folded into the
+  existing test, no pc moves: the branch at each site stays one
+  instruction and its condition reads a local the load's
+  instruction already writes (the model's entry made 0 for none,
+  and a reserved value for untouched that the test's `x` compares
+  against, the C's condition printed as a trusted predicate of
+  space_prims.h over the word); then two windows change (c and g)
+  and the rest are re-checked unchanged but for the invariant's new
+  clause. Try the second first; say which was possible.
+(b) proc/mm_calls.lean with three kinds of entry. Today its entry
+  is zero or not, and the protect of the model runs on any word
+  that is not zero. With none, untouched and mapped: the map
+  stores untouched; the fault makes untouched mapped and leaves
+  mapped mapped; a memory call that looks up untouched changes the
+  word in its own section (space_protect_user's store) and one
+  that looks up mapped goes to the vm call, which panics on none
+  as now and on untouched (a fourth bad pc); a DONTNEED-like call
+  makes mapped untouched, under the mm lock. To prove: with one mm
+  lock no CPU reaches any of the four, so "no call reaches
+  space_protect on an untouched entry" is a theorem; and
+  `two_locks_bad`'s kind for the new pc, the schedule being
+  vm/space_trim_sim.py's `directed`. The invariant's clause grows
+  from "x is zero exactly if the entry is" to "x mapped implies the
+  entry mapped" (a fault may make an untouched entry mapped under a
+  caller that looked up untouched, which is why that caller reads
+  again in its section, as the kernel does). Its cost: the module
+  alone, four windows of about 25 instructions, two minutes whole
+  on two threads; nothing imports it but the lake build line, and
+  its refinement to the lock's real bodies is a new pc table and
+  two `decide`s.
+(c) The judge. vm/space_trim_sim.py's `directed` stays as it is:
+  the schedule by hand, caught under `twomm` and `twolock`, not
+  makeable under one mm. For (a), add to it that the emitted call's
+  refusal is what the two mutants now end in (a panic, where today
+  the simulator's own check stands for the mapping of a frame that
+  is nobody's). No kernel judge: since m6 no user program reaches
+  the state, and a kernel made to reach it is a second kernel
+  ("One kernel"): if one is wanted, a tag on the commit it judges.
+Which first: (b). It touches no slow module and no emitted byte,
+it turns the closing argument's centre into a theorem, and it fixes
+the statement (a) then only has to defend in depth: after (b), (a)
+guards a path proved dead of the callers' model and read dead of
+the callers. (a) is the dearer and is to wait for PEB-730 or go
+before it, never beside it.
 (m4, smaller model; cut 2026-11-16 on m3's finding; taken, 2026-11-16)
 m4 done, 2026-11-16 (55ec64d, and the commits after it for this
 paragraph; its gate on the tree it was done on: make with no warning
