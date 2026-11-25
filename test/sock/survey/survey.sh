@@ -59,8 +59,10 @@ if [ ! -x "$out/busybox" ]; then
 fi
 
 for p in sinit t_resolv t_unixfd; do
+    src=$here/$p.c
+    [ $p = t_resolv ] && src=$here/../../../user/t_resolv.c   # a judge since n2c (PLAN.md)
     clang --target=x86_64-linux-musl -std=c11 -D_GNU_SOURCE -nostdinc -isystem "$MUSL/include" \
-        -O2 -Wall -Wextra -Werror -fno-pie -c "$here/$p.c" -o "$out/$p.o"
+        -O2 -Wall -Wextra -Werror -fno-pie -c "$src" -o "$out/$p.o"
     ld.lld -static -o "$out/$p.elf" "$MUSL/lib/crt1.o" "$MUSL/lib/crti.o" \
         "$out/$p.o" "$MUSL/lib/libc.a" "$MUSL/lib/crtn.o"
 done

@@ -3,7 +3,8 @@
  * n2b; doc/sock-survey.md): what a family gives its open files so
  * that files/sockcall.c (trusted; the bodies of the dispatcher's
  * arms for socketpair's second half, shutdown, sendto, recvfrom,
- * sendmsg, recvmsg, getsockopt and setsockopt) can serve them. The
+ * sendmsg, recvmsg, getsockopt, setsockopt and, from n2c, bind,
+ * getsockname and getpeername) can serve them. The
  * creation side is not here: socket(2), connect and which family and
  * type make which object are the creation dispatch's (n2b).
  *
@@ -80,8 +81,11 @@ struct sock_call {
     uint8_t *cbuf;                      /* sockcall.c's: the control bytes, kmalloc */
     uint64_t clen;
     uint64_t namelen;                   /* the address's bytes in `name`: a send's destination as
-                                           copied in; a receive's source as the family left it,
-                                           copied out. No arm copies an address yet: 0 */
+                                           copied in (0: none given), before the write; a receive's
+                                           source as the family's read left it (0: none), copied
+                                           out after it to the program's room (n2c) */
+    uint64_t nameout;                   /* sockcall.c's: the bytes of `name` laid in the scratch
+                                           area for the copy out, at most SOCK_NAME_MAX */
     uint64_t msg[7];                    /* sockcall.c's: the msghdr as copied in */
     uint8_t name[SOCK_NAME_MAX];
 };
@@ -155,6 +159,20 @@ struct sock_ops {
      * free what `out` and `in` still hold. The fields are zeroed by
      * the caller after. Does not block. NULL: nothing. */
     void (*call_end)(struct sock_call *c);
+
+    /* bind(2) (n2c): addr is the program's first len bytes
+     * (0..SOCK_NAME_MAX), copied in. May sleep in the family's own
+     * named wait for a daemon's answer. 0; EINVAL for a short
+     * address or a socket bound already, EAFNOSUPPORT, EADDRINUSE,
+     * EADDRNOTAVAIL. NULL: EOPNOTSUPP. */
+    uint64_t (*bind)(struct file *f, const uint8_t *addr, uint64_t len);
+
+    /* getsockname(2) (peer 0) and getpeername(2) (peer 1) (n2c): the
+     * address into name (SOCK_NAME_MAX bytes, zeroed), *len its
+     * length; the caller copies out as much as the program has room
+     * for and reports the whole length. Waits as bind. 0, or
+     * ENOTCONN for a peer there is none of. NULL: EOPNOTSUPP. */
+    uint64_t (*getname)(struct file *f, uint64_t peer, uint8_t *name, uint64_t *len);
 };
 
 /* The family's operations for f, or NULL when f is not a socket. */

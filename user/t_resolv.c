@@ -1,10 +1,11 @@
 /* Copyright 2026 Pebblebed Management Company, LLC.
  *
  * t_resolv: the socket survey's musl probe (PLAN.md, n2a;
- * doc/sock-survey.md). getaddrinfo of a name (musl's resolver: /etc/
- * hosts, then /etc/resolv.conf's servers), connect to each answer in
- * turn, an HTTP/1.0 GET written, the reply read to its end; prints
- * one line a step.
+ * doc/sock-survey.md), a judge of names since n2c (test/netd/run.sh
+ * runs it on both kernels, its lines compared). getaddrinfo of a name
+ * (musl's resolver: /etc/hosts, then /etc/resolv.conf's servers),
+ * connect to each answer in turn, an HTTP/1.0 GET written, the reply
+ * read to its end; prints one line a step.
  *   t_resolv NAME PORT PATH
  */
 #include <netdb.h>

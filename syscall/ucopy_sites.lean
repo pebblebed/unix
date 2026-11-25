@@ -205,6 +205,7 @@ def rows : List (Nat × Nat) := [
   (Dispatch.sitePathUnlinkat, Ucopy.sitePath),
   (Dispatch.siteSockpairOut, Ucopy.siteScratchOut),
   (Dispatch.siteSendmsgIn, Ucopy.siteScratchIn),
+  (Dispatch.siteSendmsgName, Ucopy.siteScratchIn),
   (Dispatch.siteSendmsgCtl, Ucopy.siteChunkIn),    -- sock_ctl_in: vfs_copy_in_chunk
   (Dispatch.siteSIovBase, Ucopy.siteWordIn),
   (Dispatch.siteSIovLen, Ucopy.siteWordIn),
@@ -212,6 +213,7 @@ def rows : List (Nat × Nat) := [
   (Dispatch.siteSGIovLen, Ucopy.siteWordIn),
   (Dispatch.siteSGatherIn, Ucopy.siteChunkIn),
   (Dispatch.siteRecvmsgIn, Ucopy.siteScratchIn),
+  (Dispatch.siteRecvmsgName, Ucopy.siteScratchOut),
   (Dispatch.siteMIovBase, Ucopy.siteWordIn),
   (Dispatch.siteMIovLen, Ucopy.siteWordIn),
   (Dispatch.siteRecvmsgCtl, Ucopy.siteChunkOut),   -- sock_ctl_out: vfs_copy_out_chunk
@@ -241,7 +243,19 @@ def rows : List (Nat × Nat) := [
   (Dispatch.sitePath2Linkat, Ucopy.siteStr),  -- vfs_path2_in: copy_in_str, the chunk buffer
   (Dispatch.sitePathLinkat, Ucopy.sitePath),
   (Dispatch.sitePath2Symlinkat, Ucopy.siteStr),  -- vfs_path2_in: copy_in_str, the chunk buffer
-  (Dispatch.sitePathSymlinkat, Ucopy.sitePath)
+  (Dispatch.sitePathSymlinkat, Ucopy.sitePath),
+  (Dispatch.siteBindIn, Ucopy.siteScratchIn),
+  (Dispatch.siteSnameLenIn, Ucopy.siteScratchIn),
+  (Dispatch.siteSnameOut, Ucopy.siteScratchOut),
+  (Dispatch.siteSnameLenOut, Ucopy.siteScratchOut),
+  (Dispatch.sitePnameLenIn, Ucopy.siteScratchIn),
+  (Dispatch.sitePnameOut, Ucopy.siteScratchOut),
+  (Dispatch.sitePnameLenOut, Ucopy.siteScratchOut),
+  (Dispatch.siteSendtoName, Ucopy.siteScratchIn),
+  (Dispatch.siteRfromLenIn, Ucopy.siteScratchIn),
+  (Dispatch.siteRfromName, Ucopy.siteScratchOut),
+  (Dispatch.siteRfromLenOut, Ucopy.siteScratchOut),
+  (Dispatch.siteDevnameIn, Ucopy.siteScratchIn)
 ]
 
 /-- The sites whose range goes to the file layer, with the chunk
@@ -257,7 +271,9 @@ def chunkRows : List (Nat × Nat) := [
   (Dispatch.siteRecvfromBuf, Ucopy.siteChunkOut),
   (Dispatch.siteRecvmsgBuf, Ucopy.siteChunkOut),
   (Dispatch.sitePread, Ucopy.siteChunkOut),
-  (Dispatch.sitePwrite, Ucopy.siteChunkIn)
+  (Dispatch.sitePwrite, Ucopy.siteChunkIn),
+  (Dispatch.siteSendtoNBuf, Ucopy.siteChunkIn),
+  (Dispatch.siteRecvfromNBuf, Ucopy.siteChunkOut)
 ]
 
 /-- The sites whose range goes to poll's scan, with the scratch copy
@@ -285,7 +301,8 @@ theorem rows_cover :
     all.length = pcs.length := by
   decide
 
-theorem rows_count : rows.length = 122 ∧ chunkRows.length = 11 ∧ scanRows.length = 2 ∧
+set_option maxRecDepth 100000 in
+theorem rows_count : rows.length = 136 ∧ chunkRows.length = 13 ∧ scanRows.length = 2 ∧
     outside.length = 3 := by decide
 
 def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
@@ -293,6 +310,7 @@ def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
   | .fromUser => .fromUser
   | .toUser => .toUser
 
+set_option maxHeartbeats 1000000 in
 set_option maxRecDepth 100000 in
 /-- A site and the body it is paired with copy the same way, and the
 body's copy call is one of ucopy.lean's sites. -/
@@ -431,48 +449,63 @@ theorem site_calls :
   (1344, "ret = sys_write(a0, p, n)"),
   (1356, "ret = sys_read(a0, p, n)"),
   (1365, "left = copy_in_scratch(p, MSGHDR_LEN)"),
-  (1382, "left = sock_ctl_in(p + i, k)"),
-  (1412, "left = copy_in_word(v + 16 * j, &w)"),
-  (1419, "left = copy_in_word(v + 16 * j + 8, &w)"),
-  (1427, "ret = sys_write(a0, p, n)"),
-  (1455, "left = copy_in_word(v + 16 * j, &w)"),
-  (1462, "left = copy_in_word(v + 16 * j + 8, &w)"),
-  (1478, "left = vfs_copy_in_chunk(p + i, k)"),
-  (1512, "left = copy_in_scratch(p, MSGHDR_LEN)"),
-  (1526, "left = copy_in_word(v + 16 * j, &w)"),
-  (1533, "left = copy_in_word(v + 16 * j + 8, &w)"),
-  (1541, "ret = sys_read(a0, p, n)"),
-  (1575, "left = sock_ctl_out(p + i, k)"),
-  (1595, "left = copy_out_scratch(q, MSGHDR_LEN)"),
-  (1612, "left = copy_in_scratch(p, 4)"),
-  (1623, "left = copy_out_scratch(p, n)"),
-  (1629, "left = copy_out_scratch(q, 4)"),
-  (1645, "left = copy_in_scratch(p, 4)"),
-  (1656, "left = vfs_path_in(p)"),
-  (1664, "left = copy_out_scratch(q, STATFS_LEN)"),
-  (1679, "left = copy_out_scratch(q, STATFS_LEN)"),
-  (1690, "left = vfs_path_in(p)"),
-  (1704, "left = vfs_path_in(p)"),
+  (1375, "left = copy_in_scratch(p, n)"),
+  (1395, "left = sock_ctl_in(p + i, k)"),
+  (1426, "left = copy_in_word(v + 16 * j, &w)"),
+  (1433, "left = copy_in_word(v + 16 * j + 8, &w)"),
+  (1441, "ret = sys_write(a0, p, n)"),
+  (1469, "left = copy_in_word(v + 16 * j, &w)"),
+  (1476, "left = copy_in_word(v + 16 * j + 8, &w)"),
+  (1492, "left = vfs_copy_in_chunk(p + i, k)"),
+  (1526, "left = copy_in_scratch(p, MSGHDR_LEN)"),
+  (1540, "left = copy_in_word(v + 16 * j, &w)"),
+  (1547, "left = copy_in_word(v + 16 * j + 8, &w)"),
+  (1555, "ret = sys_read(a0, p, n)"),
+  (1582, "left = copy_out_scratch(p, n)"),
+  (1600, "left = sock_ctl_out(p + i, k)"),
+  (1620, "left = copy_out_scratch(q, MSGHDR_LEN)"),
+  (1637, "left = copy_in_scratch(p, 4)"),
+  (1648, "left = copy_out_scratch(p, n)"),
+  (1654, "left = copy_out_scratch(q, 4)"),
+  (1670, "left = copy_in_scratch(p, 4)"),
+  (1681, "left = vfs_path_in(p)"),
+  (1689, "left = copy_out_scratch(q, STATFS_LEN)"),
+  (1704, "left = copy_out_scratch(q, STATFS_LEN)"),
   (1715, "left = vfs_path_in(p)"),
   (1729, "left = vfs_path_in(p)"),
   (1740, "left = vfs_path_in(p)"),
-  (1753, "left = copy_in_scratch(q, UTIMENS_LEN)"),
-  (1763, "left = vfs_path_in(p)"),
-  (1779, "left = vfs_path_in(p)"),
-  (1794, "ret = sys_pread64(a0, p, n, a3)"),
-  (1802, "ret = sys_pwrite64(a0, p, n, a3)"),
-  (1812, "left = vfs_path_in(p)"),
-  (1823, "left = vfs_path_in(p)"),
-  (1834, "left = vfs_path_in(p)"),
-  (1845, "left = vfs_path2_in(p)"),
-  (1851, "left = vfs_path_in(p)"),
-  (1864, "left = vfs_path2_in(p)"),
-  (1870, "left = vfs_path_in(p)"),
-  (1885, "left = vfs_path2_in(p)"),
-  (1891, "left = vfs_path_in(p)"),
-  (1905, "left = vfs_path2_in(p)"),
-  (1911, "left = vfs_path_in(p)")
-] := by
+  (1754, "left = vfs_path_in(p)"),
+  (1765, "left = vfs_path_in(p)"),
+  (1778, "left = copy_in_scratch(q, UTIMENS_LEN)"),
+  (1788, "left = vfs_path_in(p)"),
+  (1804, "left = vfs_path_in(p)"),
+  (1819, "ret = sys_pread64(a0, p, n, a3)"),
+  (1827, "ret = sys_pwrite64(a0, p, n, a3)"),
+  (1837, "left = vfs_path_in(p)"),
+  (1848, "left = vfs_path_in(p)"),
+  (1859, "left = vfs_path_in(p)"),
+  (1870, "left = vfs_path2_in(p)"),
+  (1876, "left = vfs_path_in(p)"),
+  (1889, "left = vfs_path2_in(p)"),
+  (1895, "left = vfs_path_in(p)"),
+  (1910, "left = vfs_path2_in(p)"),
+  (1916, "left = vfs_path_in(p)"),
+  (1930, "left = vfs_path2_in(p)"),
+  (1936, "left = vfs_path_in(p)"),
+  (1956, "left = copy_in_scratch(p, n)"),
+  (1973, "left = copy_in_scratch(p, 4)"),
+  (1984, "left = copy_out_scratch(p, n)"),
+  (1990, "left = copy_out_scratch(q, 4)"),
+  (2008, "left = copy_in_scratch(p, 4)"),
+  (2019, "left = copy_out_scratch(p, n)"),
+  (2025, "left = copy_out_scratch(q, 4)"),
+  (2047, "left = copy_in_scratch(p, n)"),
+  (2060, "ret = sys_write(a0, p, n)"),
+  (2073, "ret = sys_read(a0, p, n)"),
+  (2081, "left = copy_in_scratch(p, 4)"),
+  (2092, "left = copy_out_scratch(p, n)"),
+  (2098, "left = copy_out_scratch(q, 4)"),
+  (2121, "left = copy_in_scratch(p, n)")] := by
   decide +kernel
 
 /-- The bodies' call at each of their sites: a copy routine, given
@@ -772,7 +805,8 @@ most the chunk buffer, and safe on the machine. -/
 theorem chunk_copy_out (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (init n) s) (c : Fin n)
     (hpc : (s.cpu c).pc = Dispatch.siteRead ∨ (s.cpu c).pc = Dispatch.siteReadvBuf ∨
            (s.cpu c).pc = Dispatch.siteGetdents ∨ (s.cpu c).pc = Dispatch.siteRecvfromBuf ∨
-           (s.cpu c).pc = Dispatch.siteRecvmsgBuf ∨ (s.cpu c).pc = Dispatch.sitePread)
+           (s.cpu c).pc = Dispatch.siteRecvmsgBuf ∨ (s.cpu c).pc = Dispatch.sitePread ∨
+           (s.cpu c).pc = Dispatch.siteRecvfromNBuf)
     (n₁ : Nat) {q : Sys n₁} (hq : Reach Files.RW.prog (init n₁) q) (c₁ : Fin n₁)
     (hs : (q.cpu c₁).pc = Files.RW.siteCopyOut)
     (hn : (q.cpu c₁).l "n" = (s.cpu c).l "n")
@@ -786,7 +820,7 @@ theorem chunk_copy_out (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (i
     SafeOut ((s.cpu c).l "p") ((s.cpu c).l "p" + (s.cpu c).l "n")
       ((r.cpu c').l "u") ((r.cpu c').l "len") := by
   obtain ⟨g1, g2, g3⟩ := DispatchCopy.read_chunks_stay n h c hpc n₁ hq c₁ hs hn
-  have hr0 := DispatchCopy.file_range (sites_checked n h c) (by rcases hpc with h | h | h | h | h | h <;> simp [h])
+  have hr0 := DispatchCopy.file_range (sites_checked n h c) (by rcases hpc with h | h | h | h | h | h | h <;> simp [h])
   obtain ⟨w1, w2, w3⟩ := Ucopy.copies_within n' hr c' chunk_out_site hpc'
   simp only at w1 w2 w3
   have hin : (s.cpu c).l "p" ≤ (r.cpu c').l "u" ∧
@@ -800,7 +834,7 @@ theorem chunk_copy_out (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (i
 theorem chunk_copy_in (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (init n) s) (c : Fin n)
     (hpc : (s.cpu c).pc = Dispatch.siteWrite ∨ (s.cpu c).pc = Dispatch.siteWritevBuf ∨
            (s.cpu c).pc = Dispatch.siteSendtoBuf ∨ (s.cpu c).pc = Dispatch.siteSendmsgBuf ∨
-           (s.cpu c).pc = Dispatch.sitePwrite)
+           (s.cpu c).pc = Dispatch.sitePwrite ∨ (s.cpu c).pc = Dispatch.siteSendtoNBuf)
     (n₁ : Nat) {q : Sys n₁} (hq : Reach Files.RW.prog (init n₁) q) (c₁ : Fin n₁)
     (hs : (q.cpu c₁).pc = Files.RW.siteCopyIn)
     (hn : (q.cpu c₁).l "n" = (s.cpu c).l "n")
@@ -814,7 +848,7 @@ theorem chunk_copy_in (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (in
     SafeIn ((s.cpu c).l "p") ((s.cpu c).l "p" + (s.cpu c).l "n")
       ((r.cpu c').l "u") ((r.cpu c').l "len") := by
   obtain ⟨g1, g2, g3⟩ := DispatchCopy.write_chunks_stay n h c hpc n₁ hq c₁ hs hn
-  have hr0 := DispatchCopy.file_range (sites_checked n h c) (by rcases hpc with h | h | h | h | h <;> simp [h])
+  have hr0 := DispatchCopy.file_range (sites_checked n h c) (by rcases hpc with h | h | h | h | h | h <;> simp [h])
   obtain ⟨w1, w2, w3⟩ := Ucopy.copies_within n' hr c' chunk_in_site hpc'
   simp only at w1 w2 w3
   have hin : (s.cpu c).l "p" ≤ (r.cpu c').l "u" ∧

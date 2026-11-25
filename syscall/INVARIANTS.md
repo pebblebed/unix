@@ -149,10 +149,19 @@ for recvmsg, with the chunk loop's bookkeeping as getrandom's;
 recvmsg's msghdr back out, its address checked again; getsockopt's
 length in and out (four bytes) and its value out, `n <=
 SOCK_OPT_MAX` from the primitive's answer, the range checked
-straight before the copy; setsockopt's value in (four bytes). The
-invariant carries a checked pointer across
-the block that uses it by pc range, since the pointers are not
-written there, and inside a chunk loop carries `i <= n` and, once
+straight before the copy; setsockopt's value in (four bytes); and
+from n2c the addresses: bind's, sendto's and sendmsg's in, at most
+SOCK_NAME_MAX (128) bytes by the primitive's answer, which is
+checked against that bound here before the range is; recvfrom's,
+recvmsg's, getsockname's and getpeername's out, `n <= SOCK_NAME_MAX`
+from the primitive's answer, the range checked straight before the
+copy, with the program's length word in and the whole length out
+(four bytes each, the word's address checked once and carried
+across the block); SO_BINDTODEVICE's name in, at most
+SOCK_DEVNAME_MAX (15) bytes. The invariant carries a checked
+pointer across the block that uses it by pc range, since the
+pointers are not written there, and inside a chunk loop carries
+`i <= n` and, once
 the chunk is cut, `i + k <= n` and `k <= SYS_WRITE_MAX`. `calls_eq`
 lists every call of the dispatcher and `prims_eq` every primitive,
 so a reader sees that the sites are the only calls given a pointer

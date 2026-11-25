@@ -92,6 +92,12 @@ LANDED 2026-11-25, gated: x-requeue-boot-check (the requeue case's
 the yielders, priority the starvation bound excludes; the case boots
 init=/bin/hello, 1 in 1000 over two, and test/boot/requeue_rate.sh
 counts it; its entry below, "x-requeue-boot-check done").
+LANDED 2026-11-25, gated: n2c (UDP and names through netd: the
+wire's 1.1, datagram sockets, bind, sendto and recvfrom with
+addresses, msg_name, getsockname, getpeername, the two options;
+the dispatcher's address copies proved, 2134 instructions and 154
+sites; netd's DNS on 127.0.0.1:53; the judge user/t_udp.c's 46
+lines, and test/netd's names; its entry below, "n2c done").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -138,8 +144,7 @@ deleted. wip/G8s is the only one holding work that is not on main.
 QUEUE, each cut from something a done grain left owed (its entry
 below has the detail): x-space-entry-kinds (the emitted
 space_protect and space_unmap_run take an untouched entry to name a
-frame; closed for callers by m6, by reading; PEB-1112); n2c (UDP and
-names through netd), n2f's cut 2 (AF_UNIX bind, listen, accept);
+frame; closed for callers by m6, by reading; PEB-1112); n2f's cut 2 (AF_UNIX bind, listen, accept);
 sp2 (thread placement at creation, doc/sched-survey.md); w2e
 (rename); u1f and u1g (FUSE's
 writes, after w2d and w2e); c25 (the three-module join, after the
@@ -7591,6 +7596,150 @@ calls shutdown(SHUT_WR) at its stdin's end, ENOSYS here until n2f's
 family-neutral arms land; nc ignores it and the run agrees, but a
 peer that waits for the half-close would not. Left (doc/netd.md):
 n2c UDP and names, n2d Go's clients and the options, n2e servers.
+(n2c, smaller model; doc/sock-survey.md's cut; taken, 2026-11-25)
+n2c done, 2026-11-25: UDP and names through netd. What is in:
+SOCK_DGRAM (protocol 0 or IPPROTO_UDP), bind, sendto and recvfrom
+with addresses, sendmsg and recvmsg with msg_name, connect on a
+datagram socket (AF_UNSPEC forgets the peer), getsockname,
+getpeername, MSG_NOSIGNAL and MSG_DONTWAIT (both kernels' sockets),
+SO_REUSEADDR and SO_BROADCAST (set and read), SO_BINDTODEVICE (set),
+SO_TYPE; netd's DNS on 127.0.0.1:53, a forwarder to its servers.
+The wire is 1.1 (told to the coordinating session first): opcodes
+9 SETSOCKOPT, 10 BIND, 13 SENDTO, 14 RECVFROM, 15 GETSOCKNAME, 16
+GETPEERNAME, GETSOCKOPT of the two options, a datagram socket's
+readiness live from SOCKET; nothing of 1.0 changed, and a kernel
+sends 1.1's requests only to a daemon whose NOTIFY_INIT says minor
+1 (doc/netsock.md, 9; files/netsock.h).
+PROVED (no sorry; propext, Classical.choice, Quot.sound, as before).
+syscall/dispatch.lean: 2134 instructions from 1924 (w2f's tree), 154
+sites from 138, the invariant's clauses for each new site and the facts
+that lead to it, prog_eq, quiet and the 67 windows by regen_proof.py;
+dispatch_step.lean's calls_eq and prims_eq, dispatch_copy.lean's table
+(154 rows; file_range and the chunk theorems with the two new byte
+sites), ucopy_sites.lean's rows (136 and 13 chunk rows) and site_calls.
+Of every state, any number of CPUs, SC and x86-TSO: every copy of an
+address in or out (bind's, sendto's and sendmsg's in, recvfrom's,
+recvmsg's, getsockname's and getpeername's out, the length words both
+ways, SO_BINDTODEVICE's name) is of a range checked inside the user
+half, at most SOCK_NAME_MAX (128) bytes (15 for the name), and reaches
+the scratch area through the proved copy bodies. Arms at the end of
+`cases` (bind, getsockname, getpeername; sendto and recvfrom with an
+address and setsockopt of SO_BINDTODEVICE, the earlier cases narrowed to
+the other shapes, HACKING's w1 trick), and in place in sendmsg and
+recvmsg, whose name is inside the msghdr: every pc after sendmsg moved,
+the clauses and sites mapped by aligning the two listings (a script; no
+clause spanned an insertion). Found on the way: past some 220 clauses
+`InvCpu` itself, `inv_init`, `at_site` (dispatch_step.lean),
+range_checked, file_range, poll_range and rows_count need maxRecDepth
+raised (written there); and test/copy_len's random runs stopped reaching
+sendmsg's gather path when the name step took two random answers, so the
+step's length primitive is a bounded answer (0..128) and its store
+returns nothing, a negative length refused by sys_sendmsg_begin (where
+Linux refuses it): all 154 sites reached in 263605 calls (under w2f's
+cap of 6M). Rebased onto w2f's landing (24bb619), its four arms first:
+the arms here follow its, w2f's clauses and sites mapped by the same
+alignment, mine by a second; found then that dispatch_step.lean's
+`at_site` named only 132 sites (w2f's six and these sixteen missing),
+which three of its theorems timed out on, and that ucopy_sites.lean's
+rows_dir needs range_checked's heartbeat budget with 151 rows.
+TRUSTED (arch/x86_64/INVARIANTS.md has the lines): files/
+sockcall.c's name primitives (sock_fd_check, sock_name_len,
+sys_bind, sys_getname, sock_name_out, sock_name_n, sock_name_put,
+sys_send_name, sock_msg_namelen, sock_msg_name, sock_msg_nameout,
+sock_devname_len, sys_setsockopt_buf), the bounds each answers and
+each reads; files/sock.h's two new operations (bind, getname) and
+the call state's address; files/sock_glue.c's datagram socket (a
+record file: one RECVFROM a read, staged as the stream's, one
+SENDTO a write of at most 2024 bytes), its checks of every 1.1
+reply, the family's setsockopt, bind, getname, send_check,
+recv_check and send_empty, the daemon's minor kept in the table.
+Nothing of sock.lean's program changed. netd's Go (netsock.go's
+UDP endpoints and the six requests, route.go's binds, dns.go's
+forwarder, main.go's -dev none and -nebula none) is user space,
+judged.
+THE JUDGES. user/t_udp.c in test/diff, 46 lines, the reference
+kernel's and this one's agreeing: on this kernel it starts netd
+with no frame device and no Nebula (the outer stack's loopback
+alone), on the reference kernel it brings lo up; its image is the
+gate's and netd (user/t_udp.manifest; test/diff/run.sh builds
+build/netd/netd as it fetches fuse.ko). The lines: socket's types
+and protocols, a fresh socket's names, poll and options; bind's
+refusals (short, family 10, bad pointer, NULL, not local), bound
+twice, EADDRINUSE, a longer address, too long, SO_REUSEADDR
+sharing a port, SO_BROADCAST set and cleared, SO_BINDTODEVICE of
+no device, an option's bad pointer and short value; an echo with
+the addresses each side reports, datagram bounds, a short read
+cutting one, an empty datagram, recvfrom's address length 4, NULL,
+negative, bad, and a bad address (each after the datagram is
+gone), MSG_DONTWAIT; sendto's refusals (short, family 10, AF_UNSPEC
+sending, bad pointer, too long, none), send and write unconnected
+EDESTADDRREQ, EMSGSIZE at 65508 and 65536; connect's refusals, a
+connected socket's names, send and write to the peer, a stranger's
+datagram filtered, sendto elsewhere while connected, MSG_NOSIGNAL,
+connect again and AF_UNSPEC; sendmsg and recvmsg with msg_name, a
+cut datagram's MSG_TRUNC, no name, a name of 2 bytes, sendmsg's
+refusals; a TCP socket's names before and after bind and a connect
+refused; ENOTSOCK and EBADF of the three calls; getsockname's
+length 4, negative, bad, NULL, a bad address; getpeername's
+ENOTCONN before EFAULT. Measured on the reference kernel first;
+they fail on the kernel before this change (its socket(SOCK_DGRAM)
+is ESOCKTNOSUPPORT, and its netd has no -dev none). One line was
+timing: netd's loopback delivers after the send returns, Linux's
+before, so the judge waits for the datagram as its other lines do.
+Names, test/netd/run.sh (outside the gate): the image's /etc/resolv.conf
+names 127.0.0.1, answered by netd on this kernel and by ninit's
+forwarder on the reference kernel's own stack, both to the judge's
+dns.py (www.netd.test, 10.0.2.2): user/t_resolv (moved from
+test/sock/survey/; musl's getaddrinfo, a connect, the host's page),
+busybox nslookup (its own resolver; bbnet.sh gains it) and busybox wget
+by name, each checked and compared with the reference kernel's probes
+(build/netd-probes.linux). Run on both kernels, 2026-11-25: this kernel
+19 checks ok, PASS, the five probes' output the reference kernel's
+(run.sh -linux: every probe ok; its two failures were this grain's own
+check patterns, mended, not the kernel's). netd's go test (run.sh's, and
+alone): TestDatagrams and TestStreamNames beside n2b's, all passing (not
+run under -race this time). Mended outside the grain, each a judge image
+older than the kernel: the netd judge's image had no /tmp, where this
+kernel mounts its tmpfs at boot and stops without it (w2b), and
+test/netd/bbnet.sh did not make its output directory.
+THE GATE, on the tree rebased onto w2f (24bb619): `make`, no warning, 85
+"matches" lines ("dispatch.c matches dispatch.lean" among them),
+test/copy_len 154 sites, the census clean (79 listings);
+test/boot/run.sh PASS, 229 checks, on its second run: the first failed
+two, t_netsock's INIT line (it expected version 1.0; the kernel says 1.1
+now, and the stand-in daemon answering minor 0 is served as 1.0, its
+other checks unchanged: the line mended) and the requeue case
+(PEB-1100's timing, alone with it); test/diff/run.sh PASS, all 42
+programs agreeing, t_udp's 46 lines among them (on the judge's earlier
+ports). Then rebased twice, onto x-getcwd-vnode-path and x-tmpfs-rdonly,
+then onto m6, none of them touching the dispatcher (HACKING's rule after
+a rebase, both sides having changed C): the four syscall modules built,
+`make NOCHECK=1`, test/boot PASS (229; after m6 on its second run, the
+first failing the requeue case alone), and test/diff: after the first
+rebase 42 of 43 agreed, the 43rd, t_unix, with the kernel's own "vm:
+region pool high-water" message inside one of its lines on the console,
+every fact the same, and run again alone 98 lines agreeing; after m6, 42
+of 44 agreed: m6's t_vmshare, whose reference run printed two lines in
+the default settle (PASS with DIFF_SETTLE=40, HACKING's advice for a
+slow reference boot), and t_udp, whose line printed the reference
+kernel's ephemeral port 40015 as a port of the judge's own (it printed
+40001..40099 as numbers): the judge's ports are now 901..909, below
+every ephemeral range (both kernels run it as root), and t_udp PASS
+three times running, 46 lines.
+Differs from the reference kernel, in syscall/ABI.md: a datagram of
+more than 2024 bytes is EMSGSIZE (Linux's limit is 65507) and a
+read takes at most 2048; a bind to INADDR_ANY with a port is the
+overlay's (EADDRNOTAVAIL with no overlay) and one with port 0
+draws no port until the first send (getsockname 0.0.0.0:0), the
+owner's rule (route.go); MSG_PEEK, MSG_OOB and recv's MSG_TRUNC are
+not served.
+LEFT. A datagram socket's ICMP errors are as gVisor reports them,
+not measured; SO_BINDTODEVICE chooses the network and binds no NIC;
+SO_TYPE and the two options are the only ones read (n2d has the
+rest); AF_UNIX bind and getname are EOPNOTSUPP (n2f's cut 2); the
+DNS forwarder caches nothing and answers SERVFAIL with no server;
+connect's 16-byte copy (n2b's) stays, so a two-byte AF_UNSPEC at
+the very end of user memory is EFAULT where Linux disconnects.
 (n2f, larger model; n2a's cut, the owner's word of 2026-11-16; taken, 2026-11-16)
 n2f, the design before the building, 2026-11-16 (no kernel change in
 this commit). The owner's word: "AF_UNIX in-kernel." Cut 1 is the

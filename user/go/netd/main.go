@@ -14,7 +14,10 @@
 // serves a line on a TCP port, and with -fetch reads a line from a
 // peer's port and prints it.
 // It serves the kernel's sockets over /dev/netsock (netsock.go),
-// each on the network route.go's rule chooses. Configuration is the flags below, or
+// each on the network route.go's rule chooses, and answers DNS for
+// them on 127.0.0.1:53 (dns.go: a forwarder to the -dns servers or
+// the lease's). With -dev none and -nebula none it is the loopback
+// alone, which is how test/diff's user/t_udp.c runs it. Configuration is the flags below, or
 // the same names one a line in -config's file ("name value"), the
 // command line winning; Nebula's own is a YAML file (-nebula).
 package main
@@ -39,12 +42,13 @@ import (
 
 var (
 	configPath = flag.String("config", "/etc/netd/netd.conf", "file of `name value` lines setting the flags below")
-	dev        = flag.String("dev", "/dev/net0", "the frame device, or packet:IFNAME (an AF_PACKET socket)")
+	dev        = flag.String("dev", "/dev/net0", "the frame device, or packet:IFNAME (an AF_PACKET socket), or none (the loopback alone)")
 	addrFlag   = flag.String("addr", "", "the outer stack's IPv4 address and prefix (none: DHCP)")
 	gwFlag     = flag.String("gw", "", "the outer stack's gateway, with -addr")
 	dnsFlag    = flag.String("dns", "", "DNS servers, addr[:port] by commas (none: the lease's)")
 	maxLease   = flag.Duration("dhcp-lease", 0, "the longest lease kept before renewing as if it were that long (0: the server's)")
-	nebulaPath = flag.String("nebula", "/etc/netd/nebula.yml", "Nebula's configuration")
+	nebulaPath = flag.String("nebula", "/etc/netd/nebula.yml", "Nebula's configuration (none: no Nebula, no overlay)")
+	dnsServe   = flag.String("dns-serve", "127.0.0.1:53", "where on the outer stack the kernel's sockets are answered DNS (\"\": nowhere)")
 	servePort  = flag.Int("serve", 7000, "overlay TCP port on which to serve -line (0: none)")
 	line       = flag.String("line", "hello from netd", "the line served")
 	fetch      = flag.String("fetch", "", "overlay host:port to read a line from, then print")
@@ -110,14 +114,25 @@ func main() {
 	}
 	res := &outerResolver{o: outer, fix: fixDNS}
 	res.install()
-	gw := startAddress(outer, res)
-	if len(fixDNS) > 0 {
-		logf("dns: servers %v (given)", fixDNS)
-	} else {
-		logf("dns: servers %v (the lease's)", res.servers())
+	if *dev != "none" {
+		gw := startAddress(outer, res)
+		if len(fixDNS) > 0 {
+			logf("dns: servers %v (given)", fixDNS)
+		} else {
+			logf("dns: servers %v (the lease's)", res.servers())
+		}
+		if gw.IsValid() {
+			pingGateway(outer.Stack, gw)
+		}
 	}
-	if gw.IsValid() {
-		pingGateway(outer.Stack, gw)
+	if *dnsServe != "" {
+		if err := serveDNS(outer, res, *dnsServe); err != nil {
+			fatal("dns: %v", err)
+		}
+	}
+	if *nebulaPath == "none" {
+		startNetsock(outer, nil, nil)
+		select {}
 	}
 
 	var cfg config.C
@@ -151,17 +166,21 @@ func main() {
 
 // startNetsock serves the kernel's sockets (netsock.go) once both
 // networks are up, so the overlay's network is known to the rule
-// (route.go) before the first connect. Without the device (the
-// reference kernel, or a kernel before n2b) netd runs on without it.
+// (route.go) before the first connect; with no Nebula (svc nil) the
+// underlay alone. Without the device (the reference kernel, or a
+// kernel before n2b) netd runs on without it.
 func startNetsock(o *outerNet, control *nebula.Control, svc *service.Service) {
 	if *netsockDev == "" {
 		return
 	}
-	nets := &networks{under: o.Stack, over: svc.Stack(), underLoop: loopNIC}
-	for _, p := range control.Device().Networks() {
-		if p.Addr().Is4() {
-			nets.overNet = p
-			break
+	nets := &networks{under: o.Stack, underLoop: loopNIC}
+	if svc != nil {
+		nets.over = svc.Stack()
+		for _, p := range control.Device().Networks() {
+			if p.Addr().Is4() {
+				nets.overNet = p
+				break
+			}
 		}
 	}
 	dev, err := openNetsock(*netsockDev)

@@ -28,6 +28,7 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 )
 
 const (
@@ -92,14 +93,14 @@ func newRigWith(t *testing.T, o rigOpts) *rig {
 	t.Helper()
 	under := stack.New(stack.Options{
 		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol},
-		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol},
+		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol},
 	})
 	if err := setupLoopTCP(under); err != nil {
 		t.Fatal(err)
 	}
 	over := stack.New(stack.Options{
 		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol},
-		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol},
+		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol},
 	})
 	if e := over.CreateNIC(1, loopback.New()); e != nil {
 		t.Fatal(e)
@@ -414,11 +415,17 @@ func TestInitAndUnknown(t *testing.T) {
 	if e, _ := k.call(opSocket, 0x78, u32s(10, sockStream, 0, 0)); e != -int32(syscall.EAFNOSUPPORT) {
 		t.Errorf("AF_INET6: %d", e)
 	}
-	if e, _ := k.call(opSocket, 0x78, u32s(afInet, 2, 0, 0)); e != -int32(syscall.ESOCKTNOSUPPORT) {
-		t.Errorf("SOCK_DGRAM: %d", e)
+	if e, _ := k.call(opSocket, 0x78, u32s(afInet, 3, 0, 0)); e != -int32(syscall.ESOCKTNOSUPPORT) {
+		t.Errorf("SOCK_RAW: %d", e)
 	}
 	if e, _ := k.call(opSocket, 0x78, u32s(afInet, sockStream, 17, 0)); e != -int32(syscall.EPROTONOSUPPORT) {
 		t.Errorf("IPPROTO_UDP: %d", e)
+	}
+	if e, _ := k.call(opSocket, 0x78, u32s(afInet, sockDgram, ipprotoTCP, 0)); e != -int32(syscall.EPROTONOSUPPORT) {
+		t.Errorf("SOCK_DGRAM, IPPROTO_TCP: %d", e)
+	}
+	if e, _ := k.call(opSocket, 0x79, u32s(afInet, sockDgram, ipprotoUDP, 0)); e != 0 {
+		t.Errorf("SOCK_DGRAM: %d", e)
 	}
 	if e, _ := k.call(opSocket, 0x78, u32s(afInet, sockStream, ipprotoTCP, 0)); e != 0 {
 		t.Errorf("IPPROTO_TCP: %d", e)
@@ -764,4 +771,218 @@ func TestLostClose(t *testing.T) {
 	if !strings.Contains(logged, fmt.Sprintf("netsock: socket %#x is gone from the kernel: released", id)) {
 		t.Errorf("no release logged: %q", logged)
 	}
+}
+
+// The datagram half of the wire (doc/netsock.md, 9).
+
+func (k *kernel) dgram() uint64 {
+	k.t.Helper()
+	k.nextID += 0x101
+	if e, _ := k.call(opSocket, k.nextID, u32s(afInet, sockDgram, 0, 0)); e != 0 {
+		k.t.Fatalf("SOCKET: %d", e)
+	}
+	return k.nextID
+}
+
+func sendtoArg(ip [4]byte, port uint16, payload []byte, to bool) []byte {
+	b := make([]byte, 24, 24+len(payload))
+	if to {
+		binary.LittleEndian.PutUint32(b[4:], 16)
+		binary.LittleEndian.PutUint16(b[8:], afInet)
+		binary.BigEndian.PutUint16(b[10:], port)
+		copy(b[12:], ip[:])
+	}
+	return append(b, payload...)
+}
+
+// name is a reply's struct sockaddr_in.
+func name(t *testing.T, b []byte, off int) netip.AddrPort {
+	t.Helper()
+	if binary.LittleEndian.Uint16(b[off:]) != afInet {
+		t.Fatalf("family %d", binary.LittleEndian.Uint16(b[off:]))
+	}
+	return netip.AddrPortFrom(netip.AddrFrom4([4]byte(b[off+4:off+8])), binary.BigEndian.Uint16(b[off+2:]))
+}
+
+func (k *kernel) sockname(id uint64, op uint32) (int32, netip.AddrPort) {
+	k.t.Helper()
+	e, b := k.call(op, id, nil)
+	if e != 0 {
+		return e, netip.AddrPort{}
+	}
+	if len(b) != 24 || binary.LittleEndian.Uint32(b) != 16 {
+		k.t.Fatalf("a name of %d bytes: %x", len(b), b)
+	}
+	return 0, name(k.t, b, 8)
+}
+
+func optArg(opt uint32, val []byte) []byte {
+	b := make([]byte, 32)
+	binary.LittleEndian.PutUint32(b[0:], solSocket)
+	binary.LittleEndian.PutUint32(b[4:], opt)
+	binary.LittleEndian.PutUint32(b[8:], uint32(len(val)))
+	copy(b[16:], val)
+	return b
+}
+
+func TestDatagrams(t *testing.T) {
+	k := newRig(t).k
+	a, b := k.dgram(), k.dgram()
+	// Live from SOCKET: OUT, before the reply.
+	if m := k.word[a].mask; m != evOut {
+		t.Errorf("a fresh datagram socket's mask %#x, want OUT", m)
+	}
+	if e, n := k.sockname(a, opSockname); e != 0 || n.String() != "0.0.0.0:0" {
+		t.Errorf("GETSOCKNAME fresh: %d %v", e, n)
+	}
+	if e, _ := k.sockname(a, opPeername); e != -int32(syscall.ENOTCONN) {
+		t.Errorf("GETPEERNAME fresh: %d", e)
+	}
+	if e, _ := k.call(opRecvfrom, a, u32s(100, 0)); e != -int32(syscall.EAGAIN) {
+		t.Errorf("RECVFROM unbound: %d", e)
+	}
+	if e, _ := k.call(opSendto, a, sendtoArg(lo, 0, []byte("x"), false)); e != -int32(syscall.EDESTADDRREQ) {
+		t.Errorf("SENDTO, no address, no peer: %d", e)
+	}
+	if e, _ := k.call(opBind, a, connectArg(lo, 40001)); e != 0 {
+		t.Fatalf("BIND: %d", e)
+	}
+	if e, _ := k.call(opBind, a, connectArg(lo, 40002)); e != -int32(syscall.EINVAL) {
+		t.Errorf("BIND again: %d", e)
+	}
+	if e, _ := k.call(opBind, b, connectArg(lo, 40001)); e != -int32(syscall.EADDRINUSE) {
+		t.Errorf("BIND in use: %d", e)
+	}
+	if e, _ := k.call(opBind, b, connectArg([4]byte{10, 9, 9, 9}, 40001)); e != -int32(syscall.EADDRNOTAVAIL) {
+		t.Errorf("BIND not local: %d", e)
+	}
+	if e, n := k.sockname(a, opSockname); e != 0 || n.String() != "127.0.0.1:40001" {
+		t.Errorf("GETSOCKNAME bound: %d %v", e, n)
+	}
+	// An ephemeral bind to INADDR_ANY waits for a destination.
+	if e, _ := k.call(opBind, b, connectArg([4]byte{}, 0)); e != 0 {
+		t.Fatalf("BIND any:0: %d", e)
+	}
+	if e, n := k.sockname(b, opSockname); e != 0 || n.String() != "0.0.0.0:0" {
+		t.Errorf("GETSOCKNAME after any:0: %d %v", e, n)
+	}
+	if e, r := k.call(opSendto, b, sendtoArg(lo, 40001, []byte("ping"), true)); e != 0 || binary.LittleEndian.Uint32(r) != 4 {
+		t.Fatalf("SENDTO: %d %x", e, r)
+	}
+	_, bn := k.sockname(b, opSockname)
+	if bn.Port() == 0 {
+		t.Errorf("no port after the send: %v", bn)
+	}
+	k.waitFor(a, has(evIn))
+	e, r := k.call(opRecvfrom, a, u32s(2, 0))
+	if e != 0 || len(r) != 24+2 || binary.LittleEndian.Uint32(r) != 4 || string(r[24:]) != "pi" ||
+		name(t, r, 8).Port() != bn.Port() {
+		t.Fatalf("RECVFROM cut to 2: %d %x", e, r)
+	}
+	if e, _ := k.call(opRecvfrom, a, u32s(100, 0)); e != -int32(syscall.EAGAIN) {
+		t.Errorf("RECVFROM after: %d (the rest is gone)", e)
+	}
+	k.waitFor(a, func(m uint32) bool { return m&evIn == 0 })
+	// An empty datagram, then a connect and the peer's filter.
+	k.call(opSendto, b, sendtoArg(lo, 40001, nil, true))
+	k.waitFor(a, has(evIn))
+	if e, r := k.call(opRecvfrom, a, u32s(100, 0)); e != 0 || len(r) != 24 || binary.LittleEndian.Uint32(r) != 0 {
+		t.Errorf("an empty datagram: %d %x", e, r)
+	}
+	if e, _ := k.call(opConnect, a, connectArg(lo, bn.Port())); e != 0 {
+		t.Fatalf("CONNECT: %d", e)
+	}
+	if e, n := k.sockname(a, opPeername); e != 0 || n != netip.AddrPortFrom(netip.AddrFrom4(lo), bn.Port()) {
+		t.Errorf("GETPEERNAME: %d %v", e, n)
+	}
+	if e, _ := k.call(opSendto, a, sendtoArg(lo, 0, []byte("to the peer"), false)); e != 0 {
+		t.Errorf("SENDTO the peer: %d", e)
+	}
+	k.waitFor(b, has(evIn))
+	if e, r := k.call(opRecvfrom, b, u32s(100, 0)); e != 0 || string(r[24:]) != "to the peer" {
+		t.Errorf("the peer's datagram: %d %q", e, r)
+	}
+	// AF_UNSPEC forgets the peer.
+	if e, _ := k.call(opConnect, a, make([]byte, 24)); e != 0 {
+		t.Errorf("CONNECT AF_UNSPEC: %d", e)
+	}
+	if e, _ := k.sockname(a, opPeername); e != -int32(syscall.ENOTCONN) {
+		t.Errorf("GETPEERNAME after AF_UNSPEC: %d", e)
+	}
+	// The options.
+	one := u32s(1)
+	for _, o := range []uint32{soReuseaddr, soBroadcast} {
+		if e, _ := k.call(opSetsockopt, a, optArg(o, one)); e != 0 {
+			t.Errorf("SETSOCKOPT %d: %d", o, e)
+		}
+		if e, v := k.call(opGetsockopt, a, u32s(solSocket, o, 4, 0)); e != 0 || !bytes.Equal(v, one) {
+			t.Errorf("GETSOCKOPT %d: %d %x", o, e, v)
+		}
+		if e, _ := k.call(opSetsockopt, a, optArg(o, []byte{1})); e != -int32(syscall.EINVAL) {
+			t.Errorf("SETSOCKOPT %d of 1 byte: %d", o, e)
+		}
+	}
+	if e, _ := k.call(opSetsockopt, a, optArg(soBindToDev, []byte("nosuch0"))); e != -int32(syscall.ENODEV) {
+		t.Errorf("SO_BINDTODEVICE nosuch0: %d", e)
+	}
+	for _, d := range []string{"eth0", "nebula1", ""} {
+		if e, _ := k.call(opSetsockopt, a, optArg(soBindToDev, []byte(d))); e != 0 {
+			t.Errorf("SO_BINDTODEVICE %q: %d", d, e)
+		}
+	}
+	if e, _ := k.call(opSetsockopt, a, optArg(99, one)); e != -int32(syscall.ENOPROTOOPT) {
+		t.Errorf("an unknown option: %d", e)
+	}
+	// SO_REUSEADDR on both lets two sockets share a port.
+	c, d := k.dgram(), k.dgram()
+	k.call(opSetsockopt, c, optArg(soReuseaddr, one))
+	k.call(opSetsockopt, d, optArg(soReuseaddr, one))
+	if e, _ := k.call(opBind, c, connectArg(lo, 40005)); e != 0 {
+		t.Errorf("BIND c: %d", e)
+	}
+	if e, _ := k.call(opBind, d, connectArg(lo, 40005)); e != 0 {
+		t.Errorf("BIND d on c's port with SO_REUSEADDR: %d", e)
+	}
+	// Overlay by destination, and its own address names the overlay.
+	o := k.dgram()
+	if e, _ := k.call(opBind, o, connectArg([4]byte{192, 168, 100, 2}, 40006)); e != 0 {
+		t.Errorf("BIND on the overlay's address: %d", e)
+	}
+	if e, n := k.sockname(o, opSockname); e != 0 || n.String() != "192.168.100.2:40006" {
+		t.Errorf("GETSOCKNAME on the overlay: %d %v", e, n)
+	}
+	for _, id := range []uint64{a, b, c, d, o} {
+		k.send(opClose, id, nil)
+	}
+}
+
+func TestStreamNames(t *testing.T) {
+	r := newRig(t)
+	k := r.k
+	listen(t, r.under, loopNIC, lo, 7101, func(c net.Conn) { io.Copy(c, c) })
+	id := k.socket()
+	if e, n := k.sockname(id, opSockname); e != 0 || n.String() != "0.0.0.0:0" {
+		t.Errorf("GETSOCKNAME fresh: %d %v", e, n)
+	}
+	if e, _ := k.call(opBind, id, connectArg(lo, 0)); e != 0 {
+		t.Fatalf("BIND 127.0.0.1:0: %d", e)
+	}
+	_, n := k.sockname(id, opSockname)
+	if n.Addr() != netip.AddrFrom4(lo) || n.Port() == 0 {
+		t.Errorf("GETSOCKNAME bound: %v", n)
+	}
+	if e, _ := k.sockname(id, opPeername); e != -int32(syscall.ENOTCONN) {
+		t.Errorf("GETPEERNAME bound: %d", e)
+	}
+	if e, _ := k.call(opConnect, id, connectArg(lo, 7101)); e != -int32(syscall.EINPROGRESS) && e != 0 {
+		t.Fatalf("CONNECT: %d", e)
+	}
+	k.waitFor(id, has(evOut))
+	if e, p := k.sockname(id, opPeername); e != 0 || p.String() != "127.0.0.1:7101" {
+		t.Errorf("GETPEERNAME connected: %d %v", e, p)
+	}
+	if _, m := k.sockname(id, opSockname); m != n {
+		t.Errorf("GETSOCKNAME connected: %v, bound %v", m, n)
+	}
+	k.send(opClose, id, nil)
 }

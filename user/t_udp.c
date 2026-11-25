@@ -1,0 +1,602 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* A differential test (test/diff/run.sh, syscall/ABI.md) of datagram
+ * sockets and socket names (PLAN.md, n2c; doc/sock-survey.md): UDP on
+ * the loopback, bind, sendto, recvfrom, connect, send and recv on a
+ * datagram socket, sendmsg and recvmsg with msg_name, getsockname and
+ * getpeername before and after bind and connect, the options
+ * SO_REUSEADDR and SO_BROADCAST, MSG_NOSIGNAL and MSG_DONTWAIT, and
+ * every refusal the calls can be brought to: a short or long address,
+ * a bad pointer for one, a family not served, an address in use or
+ * not local, no destination, a datagram too long. Hosted C against
+ * musl 1.2.5, run as init on the reference kernel and on this one; no
+ * typed input. One "t: " line per fact, computed before it is
+ * printed; nothing a kernel chooses (an ephemeral port's number) is
+ * printed, only whether it is the one another call reported.
+ *
+ * The network. The reference kernel's loopback is brought up here
+ * (SIOCSIFFLAGS on "lo", as `ip link set lo up`), which it needs as
+ * init; nothing else is configured. This kernel's sockets are the
+ * network daemon's (doc/netsock.md): where uname says Punix the
+ * program starts /bin/netd first, with no frame device and no Nebula
+ * (-dev none -nebula none: the outer stack's loopback alone; doc/
+ * netd.md), its output to /dev/null, and waits until socket(2) is
+ * served. Neither step prints a line. It ends by sleeping, so neither
+ * kernel has an init exit to react to. */
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <sys/uio.h>
+#include <sys/utsname.h>
+#include <time.h>
+#include <unistd.h>
+
+static int ours;                                     /* uname says Punix */
+static volatile int sigpipes;
+
+static void on_pipe(int s) { (void)s; sigpipes++; }
+
+static const char *en(int e)
+{
+    static char other[8][24];
+    static int k;
+    switch (e) {
+    case 0: return "0";
+    case EAGAIN: return "EAGAIN";
+    case EINVAL: return "EINVAL";
+    case EBADF: return "EBADF";
+    case EFAULT: return "EFAULT";
+    case ENOSYS: return "ENOSYS";
+    case EPIPE: return "EPIPE";
+    case ENODEV: return "ENODEV";
+    case ENOTSOCK: return "ENOTSOCK";
+    case ENOTCONN: return "ENOTCONN";
+    case EISCONN: return "EISCONN";
+    case ECONNREFUSED: return "ECONNREFUSED";
+    case EMSGSIZE: return "EMSGSIZE";
+    case EDESTADDRREQ: return "EDESTADDRREQ";
+    case EADDRINUSE: return "EADDRINUSE";
+    case EADDRNOTAVAIL: return "EADDRNOTAVAIL";
+    case EOPNOTSUPP: return "EOPNOTSUPP";
+    case EPROTONOSUPPORT: return "EPROTONOSUPPORT";
+    case ESOCKTNOSUPPORT: return "ESOCKTNOSUPPORT";
+    case EAFNOSUPPORT: return "EAFNOSUPPORT";
+    case ENOPROTOOPT: return "ENOPROTOOPT";
+    case ENETUNREACH: return "ENETUNREACH";
+    }
+    k = (k + 1) % 8;
+    snprintf(other[k], sizeof other[k], "errno %d", e);
+    return other[k];
+}
+
+/* A call's answer as text: the count, or the error's name. */
+static const char *ans(long r)
+{
+    static char buf[8][24];
+    static int k;
+    if (r < 0)
+        return en((int)-r);
+    k = (k + 1) % 8;
+    snprintf(buf[k], sizeof buf[k], "%ld", r);
+    return buf[k];
+}
+
+static long E(long r) { return r < 0 ? -(long)errno : r; }
+
+/* The calls as the system's, never musl's wrappers' own checks. */
+#define SC(...) E(syscall(__VA_ARGS__))
+static long sk(int type, int proto) { return SC(SYS_socket, AF_INET, type, proto); }
+static long bind_(int s, const void *a, long len) { return SC(SYS_bind, s, a, len); }
+static long connect_(int s, const void *a, long len) { return SC(SYS_connect, s, a, len); }
+static long sendto_(int s, const void *b, long n, int fl, const void *a, long len)
+{
+    return SC(SYS_sendto, s, b, n, fl, a, len);
+}
+static long recvfrom_(int s, void *b, long n, int fl, void *a, void *len)
+{
+    return SC(SYS_recvfrom, s, b, n, fl, a, len);
+}
+static long gsn(int s, void *a, void *len) { return SC(SYS_getsockname, s, a, len); }
+static long gpn(int s, void *a, void *len) { return SC(SYS_getpeername, s, a, len); }
+static long sso(int s, int lvl, int opt, int v) { return SC(SYS_setsockopt, s, lvl, opt, &v, sizeof v); }
+static long gso(int s, int lvl, int opt)
+{
+    int v = -1;
+    socklen_t l = sizeof v;
+    long r = SC(SYS_getsockopt, s, lvl, opt, &v, &l);
+    return r < 0 ? r : l != sizeof v ? -1000 : v;
+}
+
+static void pause_ms(long ms)
+{
+    struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
+    nanosleep(&ts, 0);
+}
+
+static struct sockaddr_in in4(const char *a, int port)
+{
+    struct sockaddr_in s;
+    memset(&s, 0, sizeof s);
+    s.sin_family = AF_INET;
+    s.sin_port = htons((uint16_t)port);
+    inet_pton(AF_INET, a, &s.sin_addr);
+    return s;
+}
+
+/* An address as a line has it: the family, the address, the port
+ * given as "0", "P" (any other: an ephemeral one) or its number
+ * where the program chose it (901 to 909, below every ephemeral
+ * range: both kernels run it as root), and the length. */
+static const char *nm(const struct sockaddr_in *a, long len)
+{
+    static char out[4][64];
+    static int k;
+    char ip[INET_ADDRSTRLEN];
+    char port[16];
+    k = (k + 1) % 4;
+    int p = ntohs(a->sin_port);
+    if (p == 0)
+        snprintf(port, sizeof port, "0");
+    else if (p > 900 && p < 910)
+        snprintf(port, sizeof port, "%d", p);
+    else
+        snprintf(port, sizeof port, "P");
+    inet_ntop(AF_INET, &a->sin_addr, ip, sizeof ip);
+    snprintf(out[k], sizeof out[k], "family %d %s:%s len %ld", a->sin_family, ip, port, len);
+    return out[k];
+}
+
+/* getsockname or getpeername of s, as a line has it. */
+static const char *name_of(int s, int peer)
+{
+    static char out[4][96];
+    static int k;
+    struct sockaddr_in a;
+    socklen_t l = sizeof a;
+    memset(&a, 0xa5, sizeof a);
+    long r = peer ? gpn(s, &a, &l) : gsn(s, &a, &l);
+    k = (k + 1) % 4;
+    if (r < 0)
+        snprintf(out[k], sizeof out[k], "%s", ans(r));
+    else
+        snprintf(out[k], sizeof out[k], "%s", nm(&a, l));
+    return out[k];
+}
+
+static int port_of(int s)
+{
+    struct sockaddr_in a;
+    socklen_t l = sizeof a;
+    memset(&a, 0, sizeof a);
+    if (gsn(s, &a, &l) < 0)
+        return -1;
+    return ntohs(a.sin_port);
+}
+
+/* What poll says of one descriptor, asked for in and out. */
+static int pl(int fd, int ms)
+{
+    struct pollfd p = { fd, POLLIN | POLLOUT, 0 };
+    if (poll(&p, 1, ms) < 0)
+        return -1;
+    return p.revents;
+}
+
+/* Wait until fd has a datagram to read (2 s at most). */
+static void await(int fd)
+{
+    struct pollfd p = { fd, POLLIN, 0 };
+    (void)poll(&p, 1, 2000);
+}
+
+static const char *txt(const char *b, long n)
+{
+    static char out[4][64];
+    static int k;
+    k = (k + 1) % 4;
+    if (n < 0)
+        return "-";
+    if (n > 60)
+        n = 60;
+    memcpy(out[k], b, (size_t)n);
+    out[k][n] = 0;
+    return out[k];
+}
+
+/* --- the network -------------------------------------------------- */
+
+static void lo_up(void)
+{
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    struct ifreq r;
+    memset(&r, 0, sizeof r);
+    strcpy(r.ifr_name, "lo");
+    if (s >= 0 && ioctl(s, SIOCGIFFLAGS, &r) == 0) {
+        r.ifr_flags |= IFF_UP | IFF_RUNNING;
+        (void)ioctl(s, SIOCSIFFLAGS, &r);
+    }
+    if (s >= 0)
+        close(s);
+}
+
+/* This kernel: netd on the loopback alone, until socket(2) is served
+ * (60 s at most; netd's start is a Go program's). */
+static void start_netd(void)
+{
+    pid_t p = fork();
+    if (p == 0) {
+        int fd = open("/dev/null", O_RDWR);
+        dup2(fd, 0);
+        dup2(fd, 1);
+        dup2(fd, 2);
+        char *argv[] = { "netd", "-config", "/dev/null", "-dev", "none", "-nebula", "none", "-serve", "0", 0 };
+        char *envp[] = { "GOMAXPROCS=2", 0 };
+        execve("/bin/netd", argv, envp);
+        _exit(127);
+    }
+    for (int i = 0; i < 600; i++) {
+        long s = sk(SOCK_DGRAM, 0);
+        if (s >= 0) {
+            close((int)s);
+            return;
+        }
+        pause_ms(100);
+    }
+    printf("t: netd did not serve sockets\n");
+}
+
+/* --- the lines ---------------------------------------------------- */
+
+#define P0 901                                      /* the ports the program binds */
+#define P1 902
+#define P2 903
+#define P9 909                                      /* bound by nobody */
+
+static void creation(void)
+{
+    long a = sk(SOCK_DGRAM, 0), b = sk(SOCK_DGRAM, IPPROTO_UDP);
+    long c = sk(SOCK_DGRAM, IPPROTO_TCP), d = sk(SOCK_STREAM, IPPROTO_UDP);
+    long e = sk(SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    printf("t: socket dgram 0 %s, udp %s, dgram tcp %s, stream udp %s, nonblock cloexec %s\n",
+           a >= 0 ? "ok" : ans(a), b >= 0 ? "ok" : ans(b), ans(c), ans(d), e >= 0 ? "ok" : ans(e));
+    if (e >= 0)
+        printf("t: its flags: nonblock %d cloexec %d\n", (fcntl((int)e, F_GETFL) & O_NONBLOCK) != 0,
+               (fcntl((int)e, F_GETFD) & FD_CLOEXEC) != 0);
+    printf("t: fresh: name %s, peer %s, poll %#x\n", name_of((int)a, 0), name_of((int)a, 1), pl((int)a, 0));
+    printf("t: fresh: so_type %ld, so_error %ld, so_reuseaddr %ld, so_broadcast %ld\n",
+           gso((int)a, SOL_SOCKET, SO_TYPE), gso((int)a, SOL_SOCKET, SO_ERROR),
+           gso((int)a, SOL_SOCKET, SO_REUSEADDR), gso((int)a, SOL_SOCKET, SO_BROADCAST));
+    close((int)a);
+    close((int)b);
+    close((int)e);
+}
+
+static void binds(void)
+{
+    int s = (int)sk(SOCK_DGRAM, 0), t = (int)sk(SOCK_DGRAM, 0), u = (int)sk(SOCK_DGRAM, 0);
+    struct sockaddr_in a = in4("127.0.0.1", 0), b = in4("127.0.0.1", P0);
+    struct sockaddr_in six = a;
+    six.sin_family = AF_INET6;
+    struct sockaddr_in far = in4("10.9.9.9", P0);
+    printf("t: bind short %s, family 10 %s, bad pointer %s, null %s, not local %s\n",
+           ans(bind_(s, &a, 8)), ans(bind_(s, &six, sizeof six)), ans(bind_(s, (void *)16, sizeof a)),
+           ans(bind_(s, NULL, sizeof a)), ans(bind_(s, &far, sizeof far)));
+    printf("t: still unbound: %s\n", name_of(s, 0));
+    long r1 = bind_(s, &a, sizeof a);
+    printf("t: bind 127.0.0.1:0 %s, name %s, again %s\n", ans(r1), name_of(s, 0), ans(bind_(s, &b, sizeof b)));
+    long r2 = bind_(t, &b, sizeof b), r3 = bind_(u, &b, sizeof b);
+    printf("t: bind 127.0.0.1:%d %s, a second socket there %s\n", P0, ans(r2), ans(r3));
+    printf("t: bound: name %s, peer %s\n", name_of(t, 0), name_of(t, 1));
+    struct { struct sockaddr_in a; char more[16]; } longer = { b, { 0 } };
+    long r4 = bind_(u, &longer, sizeof longer);
+    printf("t: a longer address on the bound port %s, too long %s\n", ans(r4), ans(bind_(u, &longer, 4096)));
+    close(s);
+    close(t);
+    close(u);
+    /* SO_REUSEADDR on both sockets lets them share a port. */
+    s = (int)sk(SOCK_DGRAM, 0);
+    t = (int)sk(SOCK_DGRAM, 0);
+    long o1 = sso(s, SOL_SOCKET, SO_REUSEADDR, 1), o2 = sso(t, SOL_SOCKET, SO_REUSEADDR, 1);
+    struct sockaddr_in c = in4("127.0.0.1", P1);
+    long r5 = bind_(s, &c, sizeof c), r6 = bind_(t, &c, sizeof c);
+    printf("t: so_reuseaddr %s %s, read back %ld, both bind %s %s\n", ans(o1), ans(o2),
+           gso(s, SOL_SOCKET, SO_REUSEADDR), ans(r5), ans(r6));
+    close(s);
+    close(t);
+    s = (int)sk(SOCK_DGRAM, 0);
+    long o3 = sso(s, SOL_SOCKET, SO_BROADCAST, 1);
+    long b1 = gso(s, SOL_SOCKET, SO_BROADCAST);
+    long o4 = sso(s, SOL_SOCKET, SO_BROADCAST, 0);
+    printf("t: so_broadcast %s, read back %ld, off %s, read back %ld\n", ans(o3), b1, ans(o4),
+           gso(s, SOL_SOCKET, SO_BROADCAST));
+    long o5 = SC(SYS_setsockopt, s, SOL_SOCKET, SO_BINDTODEVICE, "nosuchdev0", 11);
+    long o6 = SC(SYS_setsockopt, s, SOL_SOCKET, SO_REUSEADDR, (void *)16, 4);
+    int one = 1;
+    long o7 = SC(SYS_setsockopt, s, SOL_SOCKET, SO_REUSEADDR, &one, 2);
+    printf("t: so_bindtodevice nosuchdev0 %s, so_reuseaddr bad pointer %s, short %s\n", ans(o5), ans(o6), ans(o7));
+    close(s);
+}
+
+static void echo(void)
+{
+    int srv = (int)sk(SOCK_DGRAM, 0), cli = (int)sk(SOCK_DGRAM, 0);
+    struct sockaddr_in sa = in4("127.0.0.1", P2), ca = in4("127.0.0.1", 0);
+    bind_(srv, &sa, sizeof sa);
+    bind_(cli, &ca, sizeof ca);
+    int cport = port_of(cli);
+    printf("t: echo: server %s, client %s\n", name_of(srv, 0), name_of(cli, 0));
+    long w = sendto_(cli, "ping one", 8, 0, &sa, sizeof sa);
+    await(srv);
+    int pv = pl(srv, 0);
+    char buf[256];
+    struct sockaddr_in from;
+    socklen_t fl = sizeof from;
+    memset(&from, 0, sizeof from);
+    long r = recvfrom_(srv, buf, sizeof buf, 0, &from, &fl);
+    printf("t: sendto %s, poll %#x, recvfrom %s \"%s\" from %s, the client's port %d\n", ans(w), pv, ans(r),
+           txt(buf, r), nm(&from, fl), ntohs(from.sin_port) == cport);
+    long w2 = sendto_(srv, "pong one", 8, 0, &from, fl);
+    await(cli);
+    fl = sizeof from;
+    memset(&from, 0, sizeof from);
+    long r2 = recvfrom_(cli, buf, sizeof buf, 0, &from, &fl);
+    printf("t: back: sendto %s, recvfrom %s \"%s\" from %s\n", ans(w2), ans(r2), txt(buf, r2), nm(&from, fl));
+    /* Datagrams keep their bounds: two sent, two read, a short buffer
+     * cuts one and loses its rest. */
+    sendto_(cli, "first", 5, 0, &sa, sizeof sa);
+    sendto_(cli, "second datagram", 15, 0, &sa, sizeof sa);
+    pause_ms(100);
+    long r3 = recvfrom_(srv, buf, 3, 0, NULL, NULL);
+    long r4 = recvfrom_(srv, buf + 8, sizeof buf - 8, 0, NULL, NULL);
+    printf("t: bounds: a short read %s \"%s\", the next %s \"%s\"\n", ans(r3), txt(buf, r3), ans(r4), txt(buf + 8, r4));
+    /* An empty datagram. */
+    long w5 = sendto_(cli, "", 0, 0, &sa, sizeof sa);
+    await(srv);
+    fl = sizeof from;
+    long r5 = recvfrom_(srv, buf, sizeof buf, 0, &from, &fl);
+    printf("t: empty: sendto %s, recvfrom %s from %s\n", ans(w5), ans(r5), nm(&from, fl));
+    /* The source address's length and pointer, after the datagram. */
+    sendto_(cli, "len four", 8, 0, &sa, sizeof sa);
+    sendto_(cli, "len null", 8, 0, &sa, sizeof sa);
+    sendto_(cli, "len neg", 7, 0, &sa, sizeof sa);
+    sendto_(cli, "len bad", 7, 0, &sa, sizeof sa);
+    sendto_(cli, "addr bad", 8, 0, &sa, sizeof sa);
+    pause_ms(100);
+    struct sockaddr_in four;
+    memset(&four, 0, sizeof four);
+    fl = 4;
+    long r6 = recvfrom_(srv, buf, sizeof buf, 0, &four, &fl);
+    printf("t: addrlen 4: %s \"%s\", len %d, family %d, port %d, address untouched %d\n", ans(r6), txt(buf, r6),
+           (int)fl, four.sin_family, ntohs(four.sin_port) == cport, four.sin_addr.s_addr == 0);
+    long r7 = recvfrom_(srv, buf, sizeof buf, 0, &from, NULL);
+    int neg = -1;
+    long r8 = recvfrom_(srv, buf, sizeof buf, 0, &from, &neg);
+    long r9 = recvfrom_(srv, buf, sizeof buf, 0, &from, (void *)16);
+    fl = sizeof from;
+    long r10 = recvfrom_(srv, buf, sizeof buf, 0, (void *)16, &fl);
+    long r11 = recvfrom_(srv, buf, sizeof buf, MSG_DONTWAIT, &from, &fl);
+    printf("t: addrlen null %s, negative %s, bad %s; address bad %s; then empty %s\n", ans(r7), ans(r8), ans(r9),
+           ans(r10), ans(r11));
+    /* The destination's refusals. */
+    struct sockaddr_in six = sa, un = sa;
+    six.sin_family = AF_INET6;
+    un.sin_family = AF_UNSPEC;
+    printf("t: sendto short %s, family 10 %s, unspec %s, bad pointer %s, too long %s, no address %s\n",
+           ans(sendto_(cli, "x", 1, 0, &sa, 8)), ans(sendto_(cli, "x", 1, 0, &six, sizeof six)),
+           ans(sendto_(cli, "x", 1, 0, &un, sizeof un)), ans(sendto_(cli, "x", 1, 0, (void *)16, sizeof sa)),
+           ans(sendto_(cli, "x", 1, 0, &sa, 4096)), ans(sendto_(cli, "x", 1, 0, NULL, 0)));
+    printf("t: send unconnected %s, write unconnected %s\n", ans(SC(SYS_sendto, cli, "x", 1, 0, 0, 0)),
+           ans(E(write(cli, "x", 1))));
+    static char big[65536];
+    printf("t: emsgsize: 65508 %s, 65536 %s\n", ans(sendto_(cli, big, 65508, 0, &sa, sizeof sa)),
+           ans(sendto_(cli, big, 65536, 0, &sa, sizeof sa)));
+    await(srv);                                      /* the AF_UNSPEC one went: the one to come */
+    long dw = recvfrom_(srv, buf, sizeof buf, MSG_DONTWAIT, NULL, NULL);
+    long dw2 = recvfrom_(srv, buf, sizeof buf, MSG_DONTWAIT, NULL, NULL);
+    printf("t: of them came %s, then %s\n", ans(dw), ans(dw2));
+    close(srv);
+    close(cli);
+}
+
+static void connected(void)
+{
+    int srv = (int)sk(SOCK_DGRAM, 0), cli = (int)sk(SOCK_DGRAM, 0), other = (int)sk(SOCK_DGRAM, 0);
+    struct sockaddr_in sa = in4("127.0.0.1", P2);
+    bind_(srv, &sa, sizeof sa);
+    struct sockaddr_in six = sa;
+    six.sin_family = AF_INET6;
+    printf("t: connect short %s, family 10 %s, bad pointer %s, null %s\n", ans(connect_(cli, &sa, 8)),
+           ans(connect_(cli, &six, sizeof six)), ans(connect_(cli, (void *)16, sizeof sa)),
+           ans(connect_(cli, NULL, sizeof sa)));
+    long c = connect_(cli, &sa, sizeof sa);
+    int cport = port_of(cli);
+    printf("t: connect %s, name %s, peer %s\n", ans(c), name_of(cli, 0), name_of(cli, 1));
+    long w = SC(SYS_sendto, cli, "via send", 8, 0, 0, 0);
+    long w2 = E(write(cli, "via write", 9));
+    await(srv);
+    char buf[256];
+    struct sockaddr_in from;
+    socklen_t fl = sizeof from;
+    long r = recvfrom_(srv, buf, sizeof buf, 0, &from, &fl);
+    long r2 = recvfrom_(srv, buf + 100, sizeof buf - 100, 0, NULL, NULL);
+    printf("t: send %s, write %s; the server read %s \"%s\" from the client %d, %s \"%s\"\n", ans(w), ans(w2),
+           ans(r), txt(buf, r), ntohs(from.sin_port) == cport, ans(r2), txt(buf + 100, r2));
+    /* A connected socket takes datagrams from its peer alone. */
+    struct sockaddr_in ca = in4("127.0.0.1", cport);
+    long w3 = sendto_(other, "stranger", 8, 0, &ca, sizeof ca);
+    pause_ms(100);
+    long w4 = sendto_(srv, "from peer", 9, 0, &ca, sizeof ca);
+    await(cli);
+    long r3 = SC(SYS_recvfrom, cli, buf, sizeof buf, 0, 0, 0);
+    long r4 = SC(SYS_recvfrom, cli, buf + 100, sizeof buf - 100, MSG_DONTWAIT, 0, 0);
+    printf("t: a stranger's %s, the peer's %s; recv %s \"%s\", then %s\n", ans(w3), ans(w4), ans(r3), txt(buf, r3),
+           ans(r4));
+    /* sendto with an address on a connected socket goes there. */
+    struct sockaddr_in oa = in4("127.0.0.1", 0);
+    bind_(other, &oa, sizeof oa);
+    oa.sin_port = htons((uint16_t)port_of(other));
+    long w6 = sendto_(cli, "elsewhere", 9, 0, &oa, sizeof oa);
+    await(other);
+    long r6 = recvfrom_(other, buf, sizeof buf, MSG_DONTWAIT, &from, &fl);
+    printf("t: sendto elsewhere while connected %s, there %s \"%s\"\n", ans(w6), ans(r6), txt(buf, r6));
+    /* MSG_NOSIGNAL, and SIGPIPE's count, on a datagram send. */
+    signal(SIGPIPE, on_pipe);
+    long w7 = SC(SYS_sendto, cli, "nosig", 5, MSG_NOSIGNAL, 0, 0);
+    long w8 = SC(SYS_sendto, cli, "dontwait", 8, MSG_DONTWAIT, 0, 0);
+    await(srv);
+    long r7 = recvfrom_(srv, buf, sizeof buf, 0, NULL, NULL);
+    long r8 = recvfrom_(srv, buf + 100, sizeof buf - 100, 0, NULL, NULL);
+    printf("t: msg_nosignal %s, msg_dontwait %s, read %s %s, sigpipes %d\n", ans(w7), ans(w8), ans(r7), ans(r8),
+           sigpipes);
+    /* connect again elsewhere, then AF_UNSPEC: the peer forgotten. */
+    struct sockaddr_in nb = in4("127.0.0.1", P9);
+    long c2 = connect_(cli, &nb, sizeof nb);
+    printf("t: connect again %s, peer %s, name %s\n", ans(c2), name_of(cli, 1), name_of(cli, 0));
+    struct sockaddr_in un;
+    memset(&un, 0, sizeof un);
+    un.sin_family = AF_UNSPEC;
+    long c3 = connect_(cli, &un, sizeof un);
+    printf("t: connect unspec %s, peer %s, send %s\n", ans(c3), name_of(cli, 1),
+           ans(SC(SYS_sendto, cli, "x", 1, 0, 0, 0)));
+    close(srv);
+    close(cli);
+    close(other);
+}
+
+/* sendmsg and recvmsg with msg_name, one iovec, as the system calls. */
+static long smsg(int s, const char *b, size_t n, const void *name, socklen_t nl, int fl)
+{
+    struct iovec iov = { (void *)b, n };
+    struct msghdr m;
+    memset(&m, 0, sizeof m);
+    m.msg_name = (void *)name;
+    m.msg_namelen = nl;
+    m.msg_iov = &iov;
+    m.msg_iovlen = 1;
+    return SC(SYS_sendmsg, s, &m, fl);
+}
+
+static long rmsg(int s, char *b, size_t n, void *name, socklen_t *nl, int *mflags)
+{
+    struct iovec iov = { b, n };
+    struct msghdr m;
+    memset(&m, 0, sizeof m);
+    m.msg_name = name;
+    m.msg_namelen = *nl;
+    m.msg_iov = &iov;
+    m.msg_iovlen = 1;
+    long r = SC(SYS_recvmsg, s, &m, 0);
+    *nl = m.msg_namelen;
+    *mflags = m.msg_flags;
+    return r;
+}
+
+static void messages(void)
+{
+    int srv = (int)sk(SOCK_DGRAM, 0), cli = (int)sk(SOCK_DGRAM, 0);
+    struct sockaddr_in sa = in4("127.0.0.1", P2), ca = in4("127.0.0.1", 0);
+    bind_(srv, &sa, sizeof sa);
+    bind_(cli, &ca, sizeof ca);
+    int cport = port_of(cli);
+    long w = smsg(cli, "by sendmsg", 10, &sa, sizeof sa, 0);
+    await(srv);
+    char buf[256];
+    struct sockaddr_in from;
+    memset(&from, 0, sizeof from);
+    socklen_t nl = sizeof from;
+    int mf = -1;
+    long r = rmsg(srv, buf, sizeof buf, &from, &nl, &mf);
+    printf("t: sendmsg %s, recvmsg %s \"%s\" from %s, the client's port %d, flags %#x\n", ans(w), ans(r),
+           txt(buf, r), nm(&from, nl), ntohs(from.sin_port) == cport, mf);
+    smsg(cli, "a datagram cut short", 20, &sa, sizeof sa, 0);
+    smsg(cli, "no name", 7, &sa, sizeof sa, 0);
+    smsg(cli, "short name", 10, &sa, sizeof sa, 0);
+    pause_ms(100);
+    nl = sizeof from;
+    long r2 = rmsg(srv, buf, 5, &from, &nl, &mf);
+    printf("t: recvmsg into 5: %s \"%s\", flags %#x\n", ans(r2), txt(buf, r2), mf);
+    nl = 99;
+    long r3 = rmsg(srv, buf, sizeof buf, NULL, &nl, &mf);
+    printf("t: recvmsg no name: %s \"%s\", namelen %d\n", ans(r3), txt(buf, r3), (int)nl);
+    memset(&from, 0, sizeof from);
+    nl = 2;
+    long r4 = rmsg(srv, buf, sizeof buf, &from, &nl, &mf);
+    printf("t: recvmsg namelen 2: %s \"%s\", namelen %d, family %d, port untouched %d\n", ans(r4), txt(buf, r4),
+           (int)nl, from.sin_family, from.sin_port == 0);
+    struct sockaddr_in six = sa;
+    six.sin_family = AF_INET6;
+    printf("t: sendmsg short name %s, family 10 %s, bad name %s, no name %s\n", ans(smsg(cli, "x", 1, &sa, 8, 0)),
+           ans(smsg(cli, "x", 1, &six, sizeof six, 0)), ans(smsg(cli, "x", 1, (void *)16, sizeof sa, 0)),
+           ans(smsg(cli, "x", 1, NULL, 0, 0)));
+    close(srv);
+    close(cli);
+}
+
+static void streams(void)
+{
+    int s = (int)sk(SOCK_STREAM, 0);
+    printf("t: tcp fresh: name %s, peer %s\n", name_of(s, 0), name_of(s, 1));
+    struct sockaddr_in a = in4("127.0.0.1", 0);
+    long b = bind_(s, &a, sizeof a);
+    printf("t: tcp bind %s, name %s, peer %s\n", ans(b), name_of(s, 0), name_of(s, 1));
+    struct sockaddr_in nb = in4("127.0.0.1", P9);
+    long c = connect_(s, &nb, sizeof nb);
+    printf("t: tcp connect to nobody %s\n", ans(c));
+    close(s);
+}
+
+static void others(void)
+{
+    int fd = open("/dev/null", O_RDWR);
+    struct sockaddr_in a = in4("127.0.0.1", 0);
+    socklen_t l = sizeof a;
+    printf("t: not a socket: bind %s, getsockname %s, getpeername %s\n", ans(bind_(fd, &a, sizeof a)),
+           ans(gsn(fd, &a, &l)), ans(gpn(fd, &a, &l)));
+    printf("t: no descriptor: bind %s, getsockname %s, getpeername %s\n", ans(bind_(99, &a, sizeof a)),
+           ans(gsn(99, &a, &l)), ans(gpn(99, &a, &l)));
+    close(fd);
+    int s = (int)sk(SOCK_DGRAM, 0);
+    bind_(s, &a, sizeof a);
+    int neg = -1, four = 4;
+    struct sockaddr_in got;
+    memset(&got, 0, sizeof got);
+    long r1 = gsn(s, &got, &four);
+    printf("t: getsockname len 4: %s, len %d, family %d, port untouched %d\n", ans(r1), four, got.sin_family,
+           got.sin_port == 0);
+    l = sizeof a;
+    printf("t: getsockname len negative %s, len bad %s, null %s, address bad %s\n", ans(gsn(s, &got, &neg)),
+           ans(gsn(s, &got, (void *)16)), ans(gsn(s, &got, NULL)), ans(gsn(s, (void *)16, &l)));
+    l = sizeof a;
+    printf("t: getpeername unconnected, address bad %s\n", ans(gpn(s, (void *)16, &l)));
+    close(s);
+}
+
+int main(void)
+{
+    struct utsname u;
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    ours = uname(&u) == 0 && strcmp(u.sysname, "Punix") == 0;
+    if (ours)
+        start_netd();
+    else
+        lo_up();
+    creation();
+    binds();
+    echo();
+    connected();
+    messages();
+    streams();
+    others();
+    printf("t: done\n");
+    for (;;)
+        pause();
+}

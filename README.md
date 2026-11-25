@@ -1121,6 +1121,14 @@ Map of the source tree:
                          CLONE_THREAD: one protecting what the
                          other unmaps, both unmapping, one break,
                          one mmap area);
+                         t_udp (n2c: UDP on the
+                         loopback, bind, sendto, recvfrom, connect,
+                         sendmsg and recvmsg with msg_name, the
+                         names, the options and every refusal, the
+                         reference kernel's against netd's, which it
+                         starts on this kernel with no frame device);
+                         t_resolv the netd judge's (test/netd: musl's
+                         getaddrinfo and a page by name);
                          t_grow (c26's, its select lines differing until
                          the switch) in the image and not in its list;
                          t_link test/link's;
@@ -1844,9 +1852,11 @@ Map of the source tree:
                          under SC and x86-TSO; sock_gen.lean prints
                          sock.c; sock_glue.c, sock_prims.h, sock_glue.h
                          (the descriptor, the requests on a connection
-                         of fuse.c's, socket and connect) trusted;
-                         netsock.h, the wire; sock_sim.py, the
-                         program on executions with four mutants
+                         of fuse.c's, socket and connect; from n2c
+                         datagram sockets, bind, the names and the
+                         options) trusted; netsock.h, the wire (1.1);
+                         sock_sim.py, the program on executions with
+                         four mutants
       tmpfs_dir.lean     a tmpfs directory (PLAN.md, w2b and w2d): a
                          list of records under the name lock, lookup,
                          insert, remove and the next record below a

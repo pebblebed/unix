@@ -109,6 +109,9 @@
 #define SYS_sendmsg         46
 #define SYS_recvmsg         47
 #define SYS_shutdown        48
+#define SYS_bind            49       /* the names (n2c) */
+#define SYS_getsockname     51
+#define SYS_getpeername     52
 #define SYS_socketpair      53
 #define SYS_setsockopt      54
 #define SYS_getsockopt      55
@@ -225,6 +228,12 @@
 #define EPOLL_CTL_MOD 3
 #define EPOLL_CLOEXEC O_CLOEXEC
 #define SOCKADDR_IN_LEN 16                /* struct sockaddr_in: connect's address (files/sock_glue.c) */
+#define SOCK_NAME_MAX 128                 /* the most bytes of an address bind, sendto and sendmsg copy in and
+                                             recvfrom, recvmsg, getsockname and getpeername copy out: a
+                                             struct sockaddr_storage (files/sock.h, files/sockcall.c) */
+#define SOCK_DEVNAME_MAX 15               /* the most bytes of SO_BINDTODEVICE's name copied in: IFNAMSIZ - 1 */
+#define SOL_SOCKET    1                   /* setsockopt's level and SO_BINDTODEVICE, the option whose value */
+#define SO_BINDTODEVICE 25                /* is a name (syscall/dispatch.lean, setsockoptDev) */
 #define EPOLL_EVENT_LEN 12                /* struct epoll_event, packed: uint32 events, uint64 data */
 #define EPOLL_WATCH_MAX 64                /* an epoll's registrations: one frame of slots (files/epoll_prims.h) */
 #define EPOLL_MAXEVENTS (0x7fffffff / 16) /* Linux's EP_MAX_EVENTS: INT_MAX over its unpacked event */

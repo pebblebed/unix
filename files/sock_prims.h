@@ -55,6 +55,7 @@ struct netsock {
     uint64_t owner;                     /* the pid that opened /dev/netsock */
     struct fuse_conn *conn;             /* the connection, one reference */
     struct sock_slot *blk[NETSOCK_SOCK_MAX / SOCK_SLOT_BLK];
+    uint64_t minor;                     /* the daemon's minor version, from NOTIFY_INIT (sock_glue.c) */
 };
 _Static_assert(NETSOCK_SOCK_MAX % SOCK_SLOT_BLK == 0, "whole blocks");
 

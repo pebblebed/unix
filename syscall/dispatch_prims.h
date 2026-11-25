@@ -147,6 +147,38 @@ uint64_t sys_getsockopt(uint64_t fd, uint64_t level, uint64_t opt);
 uint64_t sys_getsockopt_len(void);
 void sys_getsockopt_put(void);
 uint64_t sys_setsockopt(uint64_t fd, uint64_t level, uint64_t opt, uint64_t has_val);
+/* Names (n2c; files/sockcall.c). sock_fd_check: 0, or EBADF or
+ * ENOTSOCK, before an address is copied. sock_name_len: the bytes of
+ * an address to copy in, at most SOCK_NAME_MAX, or EINVAL; the
+ * dispatcher checks the bound and the range and copies them into the
+ * scratch area, then sys_bind or sys_send_name takes them from there.
+ * sys_getname: the socket's name (peer 0) or its peer's (peer 1)
+ * kept in the call's state. sock_name_out, after the program's
+ * length was copied into the scratch area: EINVAL for a negative
+ * one, else 0 with the name cut to it laid in the scratch area,
+ * sock_name_n bytes (at most SOCK_NAME_MAX), and sock_name_put the
+ * whole length as the int to copy back. sock_msg_namelen and
+ * sock_msg_name: a sendmsg's msg_name as the msghdr gave it, its
+ * bytes at most SOCK_NAME_MAX (sys_sendmsg_begin refused a negative
+ * length), and where it is;
+ * sock_msg_nameout: a recvmsg's source cut to the msghdr's room, in
+ * the scratch area, the bytes to copy (at most SOCK_NAME_MAX).
+ * sock_devname_len: the bytes of SO_BINDTODEVICE's name to copy in,
+ * at most IFNAMSIZ - 1, or EINVAL; sys_setsockopt_buf: setsockopt
+ * with that many bytes in the scratch area. */
+uint64_t sock_fd_check(uint64_t fd);
+uint64_t sock_name_len(uint64_t len);
+uint64_t sys_bind(uint64_t fd, uint64_t n);
+uint64_t sys_getname(uint64_t fd, uint64_t peer);
+uint64_t sock_name_out(void);
+uint64_t sock_name_n(void);
+void sock_name_put(void);
+void sys_send_name(uint64_t n);
+uint64_t sock_msg_namelen(void);
+uint64_t sock_msg_name(void);
+uint64_t sock_msg_nameout(void);
+uint64_t sock_devname_len(uint64_t len);
+uint64_t sys_setsockopt_buf(uint64_t fd, uint64_t level, uint64_t opt, uint64_t n);
 /* files/calls.c: the attribute calls (PLAN.md, w2c), each through
  * the node's filesystem's setattr. The path ones read the path in the
  * path buffer; sys_utimensat reads its two timespecs from the

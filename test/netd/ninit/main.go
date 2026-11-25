@@ -16,7 +16,15 @@
 // and left with no address, so the reference kernel's stack does not
 // answer for netd's.
 //
-// A probe is a line "NAME APPLET ARG...", APPLET one of /bin/busybox's.
+// The names (PLAN.md, n2c): the image's /etc/resolv.conf names
+// 127.0.0.1 on both kernels. On this kernel netd answers there (its
+// forwarder to netd.conf's dns servers); on the reference kernel ninit
+// does, forwarding each query whole to the same servers over the
+// reference kernel's own stack, so both run the same resolver of the
+// judge's (test/netd/dns.py) behind the same address.
+//
+// A probe is a line "NAME APPLET ARG...", APPLET one of /bin/busybox's
+// or a path, a program of its own (/bin/t_resolv).
 // Its output is printed a line at a time as "ninit: NAME out| LINE"
 // (and err| for its stderr), then "ninit: NAME exit N", so that
 // netd's own lines on the console never split one.
@@ -59,6 +67,7 @@ func main() {
 		} {
 			run("setup", c)
 		}
+		forwardDNS()
 	}
 	if _, err := syscall.ForkExec("/bin/netd", netdArgs, &syscall.ProcAttr{Env: env, Files: []uintptr{0, 1, 2}}); err != nil {
 		say("start netd: %v", err)
@@ -144,6 +153,51 @@ func waitSockets() {
 	say("no sockets after %d s: %v", int(socketWait.Seconds()), last)
 }
 
+// forwardDNS answers DNS on the reference kernel's 127.0.0.1:53 by
+// forwarding each query to netd.conf's first dns server, as netd does
+// on this kernel (user/go/netd/dns.go, serveDNS).
+func forwardDNS() {
+	server := ""
+	if b, err := os.ReadFile("/etc/netd/netd.conf"); err == nil {
+		for _, l := range strings.Split(string(b), "\n") {
+			if w := strings.Fields(l); len(w) == 2 && w[0] == "dns" {
+				server = strings.Split(w[1], ",")[0]
+			}
+		}
+	}
+	c, err := net.ListenPacket("udp4", "127.0.0.1:53")
+	if err != nil || server == "" {
+		say("dns forwarder: %v, server %q", err, server)
+		return
+	}
+	say("dns forwarder: 127.0.0.1:53 to %s", server)
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			n, peer, err := c.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			q := append([]byte(nil), buf[:n]...)
+			go func() {
+				u, err := net.Dial("udp4", server)
+				if err != nil {
+					return
+				}
+				defer u.Close()
+				u.SetDeadline(time.Now().Add(3 * time.Second))
+				if _, err := u.Write(q); err != nil {
+					return
+				}
+				a := make([]byte, 4096)
+				if k, err := u.Read(a); err == nil {
+					c.WriteTo(a[:k], peer)
+				}
+			}()
+		}
+	}()
+}
+
 func probes() [][]string {
 	f, err := os.Open("/etc/netd/probes")
 	if err != nil {
@@ -161,8 +215,8 @@ func probes() [][]string {
 	return out
 }
 
-// run runs a busybox applet (argv[0] names it) and prints its output
-// and status. Go's os/exec waits with a rusage, which this kernel
+// run runs a busybox applet (argv[0] names it), or the program a path
+// names, and prints its output and status. Go's os/exec waits with a rusage, which this kernel
 // refuses (HACKING.md): fork, exec and wait4 are by hand.
 func run(name string, argv []string) {
 	var po, pe [2]int // the probe's stdout and stderr: [0] read here, [1] its
@@ -175,7 +229,11 @@ func run(name string, argv []string) {
 		return
 	}
 	null, _ := syscall.Open("/dev/null", syscall.O_RDONLY|syscall.O_CLOEXEC, 0)
-	pid, err := syscall.ForkExec("/bin/busybox", argv, &syscall.ProcAttr{
+	bin := "/bin/busybox"
+	if strings.HasPrefix(argv[0], "/") {
+		bin = argv[0]
+	}
+	pid, err := syscall.ForkExec(bin, argv, &syscall.ProcAttr{
 		Env:   env,
 		Files: []uintptr{uintptr(null), uintptr(po[1]), uintptr(pe[1])},
 	})

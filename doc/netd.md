@@ -1,5 +1,5 @@
 netd, this system's network (PLAN.md, n1k; DHCP and DNS, n1m; the
-kernel's sockets, n2b).
+kernel's sockets, n2b; datagrams, names and DNS for programs, n2c).
 
 One Go program, user/go/netd, that owns the frame device and is a
 Nebula node. The kernel gives it Ethernet frames (/dev/net0, n1j);
@@ -91,14 +91,19 @@ The configuration is flags, or the same names one a line in the
 |---------|----------------------|-----------------------------------|
 | config  | /etc/netd/netd.conf  | the file of flags                 |
 | dev     | /dev/net0            | the frame device, or packet:IFNAME|
-|         |                      | (an AF_PACKET socket, Linux only) |
+|         |                      | (an AF_PACKET socket, Linux only),|
+|         |                      | or none: the loopback alone       |
 | addr    | (none: DHCP)         | the outer stack's address, static |
 | gw      | (none)               | its gateway, with addr only       |
 | dns     | (none: the lease's)  | DNS servers, addr[:port], commas; |
 |         |                      | used over the lease's when given  |
 | dhcp-lease | 0 (the server's)  | the longest lease kept: a longer  |
 |         |                      | one is renewed as if this long    |
-| nebula  | /etc/netd/nebula.yml | Nebula's own configuration        |
+| nebula  | /etc/netd/nebula.yml | Nebula's own configuration; none: |
+|         |                      | no Nebula, sockets at once        |
+| dns-serve | 127.0.0.1:53       | where the kernel's sockets are    |
+|         |                      | answered DNS (the outer stack);   |
+|         |                      | "" nowhere                        |
 | serve   | 7000                 | overlay TCP port of the line, 0 no|
 | line    | hello from netd      | the line served                   |
 | fetch   | (none)               | overlay host:port to read a line  |
@@ -160,6 +165,16 @@ static_host_map names once itself before Nebula starts, and prints
 them. No /etc/resolv.conf or /etc/hosts is read in the image (there
 is none). UDP only: an answer too long for a datagram fails.
 
+DNS for programs (n2c). netd answers on the outer stack's
+127.0.0.1:53 (-dns-serve), which is where a program's resolver sends
+its queries through the kernel's sockets when /etc/resolv.conf says
+"nameserver 127.0.0.1": musl's getaddrinfo, busybox's nslookup,
+Go's resolver. Each query is forwarded whole to the same servers
+the daemon's own resolver uses (-dns, or the lease's), in turn, three
+seconds each, and the answer whole back; netd parses only the id,
+for the SERVFAIL it answers when no server does (with -dev none
+there is none). It caches nothing and serves no name itself.
+
 
 What it trusts
 --------------
@@ -216,16 +231,22 @@ wire; doc/sock-survey.md, the design), and netd holds every protocol
 and every policy decision. The C client library of n1a's Q1, which
 this section used to describe, is not needed.
 
-netsock.go, the server (version 1.0 of the wire: AF_INET stream
-sockets as a client). One goroutine reads the device a request at a
-time and answers each at once: INIT with NOTIFY_INIT; SOCKET,
-CONNECT, GETSOCKOPT SO_ERROR, SEND, RECV and SHUTDOWN on gVisor's
-tcpip.Endpoint, whose calls never block (a connect answers
--EINPROGRESS, a recv or send that cannot proceed -EAGAIN); CLOSE
-(no reply; an id not held is dropped); opcodes 9 to 16, reserved
-for the grains after, and any other, -ENOSYS; an id not held,
--EBADF. A socket's endpoint is made at its first connect, on the
-stack the rule below picks. One reader keeps a SOCKET's id in the
+netsock.go, the server (version 1.1 of the wire: AF_INET stream sockets
+as a client, and from n2c datagram sockets, bind, the names and the
+options SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE). One goroutine
+reads the device a request at a time and answers each at once: INIT with
+NOTIFY_INIT; SOCKET, CONNECT, GETSOCKOPT SO_ERROR, SEND, RECV and
+SHUTDOWN on gVisor's tcpip.Endpoint, whose calls never block (a connect
+answers -EINPROGRESS, a recv or send that cannot proceed -EAGAIN); from
+1.1 SETSOCKOPT, BIND, SENDTO, RECVFROM, GETSOCKNAME and GETPEERNAME, a
+datagram socket being a UDP endpoint; CLOSE (no reply; an id not held is
+dropped); opcodes 11 and 12 (LISTEN and ACCEPT, n2e's) and any above 16,
+-ENOSYS; an id not held, -EBADF. A socket's endpoint is made at its
+first bind, connect or (a datagram socket's) sendto, on the stack the
+rule below picks, with the options set so far (SO_REUSEADDR and
+SO_BROADCAST, kept until then and applied at once after). A datagram
+socket's readiness is live from SOCKET: OUT before it has an endpoint,
+the endpoint's readiness after. One reader keeps a SOCKET's id in the
 table before the next request is read, so a CLOSE always finds the
 SOCKET it follows.
 
@@ -245,8 +266,14 @@ an explicitly bound local address picks the network holding it
 (loopback is the outer stack's); a listener on INADDR_ANY or none is
 the overlay's only; a connect goes by destination, the overlay's
 network (the node certificate's, from Nebula's device) to Nebula's
-inside and everything else to the outer stack. In 1.0 only connect
-reaches it; binds and SO_BINDTODEVICE wait for n2e and n2c.
+inside and everything else to the outer stack. From n2c binds and
+SO_BINDTODEVICE reach it too: a bind to an address picks by the
+address, a bind to INADDR_ANY with a port is a listener's (the
+overlay's), and a bind to INADDR_ANY port 0, a client's ephemeral
+bind (musl's resolver makes one), chooses nothing: the socket's
+endpoint is made at its first connect or sendto, by destination, so
+getsockname says 0.0.0.0:0 until then. SO_BINDTODEVICE chooses the
+network and binds no NIC of the stack.
 
 Policy (netsock.go, allow): every request but INIT and CLOSE passes
 one function with its caller's uid, gid and pid (the header's), the
@@ -322,12 +349,21 @@ reference kernel's. A peer that waits for the client's half-close
 (an echo to the end of input) would differ until then. wget calls
 shutdown only for HTTPS, which the probe does not use.
 
-Left for the grains after n2b (doc/sock-survey.md, 3):
-- n2c, UDP and names: SOCK_DGRAM endpoints, BIND, SENDTO and
-  RECVFROM with addresses, GETSOCKNAME and GETPEERNAME, the options
-  (SO_REUSEADDR, SO_BROADCAST, SO_BINDTODEVICE into route.go's
-  device), and DNS answered on 127.0.0.1:53 by netd itself,
-  forwarded to the lease's servers (dns.go has the client).
+The datagram half (n2c). netsock_test.go's TestDatagrams and
+TestStreamNames: a fresh datagram socket's OUT before the SOCKET's
+reply, its names, RECVFROM and SENDTO unbound (-EAGAIN,
+-EDESTADDRREQ), BIND and its refusals (bound already, in use, not
+local), the ephemeral bind waiting for a destination, a datagram cut
+to the room asked with its whole length and source, an empty
+datagram, CONNECT and the peer's datagrams, AF_UNSPEC forgetting
+the peer, the options and their refusals, SO_REUSEADDR sharing a
+port, a bind on the overlay's address; a stream socket's names
+bound, then connected. user/t_udp.c in test/diff runs netd with
+-dev none -nebula none on this kernel, the loopback alone, and its
+lines are the reference kernel's; test/netd/run.sh's name probes
+(t_resolv, nslookup, wget by name) run with the forwarder.
+
+Left for the grains after n2c (doc/sock-survey.md, 3):
 - n2d, Go's clients: SETSOCKOPT (TCP_NODELAY, SO_KEEPALIVE, the
   buffers), getsockopt beyond SO_ERROR, and what Go's net/http
   needs of them.

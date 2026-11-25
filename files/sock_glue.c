@@ -8,7 +8,9 @@
  * and unchanged. This file is /dev/netsock's descriptor, a table's
  * making and its free, the socket file's operations, each request's
  * encoding and each reply's checks, the notifications' decoding, and
- * socket(2) and connect(2). Trusted C (arch/x86_64/INVARIANTS.md).
+ * socket(2) and connect(2); from n2c (the wire's 1.1) datagram
+ * sockets, bind and the names, and the family's options.
+ * Trusted C (arch/x86_64/INVARIANTS.md).
  *
  * No protocol is here: a call becomes a request, and a wait is on the
  * socket's word. The daemon is not trusted. A reply is used only
@@ -46,6 +48,7 @@ uint64_t netsock_ctr;
 #define NS_MAX_SEND (FUSE_ARG_MAX - sizeof(struct netsock_send_in))    /* INIT's max_send: 2040 */
 #define NS_STAGE    2048                                                /* a read's stage */
 #define NS_MAX_RECV 4080                                                /* INIT's max_recv */
+#define NS_MAX_DGRAM (FUSE_ARG_MAX - sizeof(struct netsock_sendto_in))  /* a datagram's bytes: 2024 */
 
 _Static_assert(sizeof(struct netsock_in_header) == sizeof(struct fuse_in_header) &&
                sizeof(struct netsock_out_header) == sizeof(struct fuse_out_header) &&
@@ -59,6 +62,8 @@ _Static_assert(NETSOCK_EV_IN == POLLIN && NETSOCK_EV_OUT == POLLOUT && NETSOCK_E
 _Static_assert(NS_MAX_SEND <= NETSOCK_IO_MAX && NS_MAX_RECV <= NETSOCK_IO_MAX && NS_STAGE <= NS_MAX_RECV &&
                NS_MAX_RECV <= FUSE_REPLY_MAX - sizeof(struct fuse_out_header), "INIT's bounds");
 _Static_assert(sizeof(struct netsock_init_in) <= FUSE_NOREPLY_MAX, "INIT is kept in the connection");
+_Static_assert(NS_MAX_DGRAM <= NS_MAX_SEND && NS_MAX_DGRAM <= NS_STAGE && NS_MAX_DGRAM <= RECORD_SCRATCH,
+               "a datagram is one SENDTO, one stage and one gathered message");
 _Static_assert(SOCK_SLOT_BLK * sizeof(struct sock_slot) <= KMALLOC_MAX && sizeof(struct netsock) <= KMALLOC_MAX,
                "a table is slab objects");
 
@@ -144,6 +149,7 @@ static uint64_t ns_notify(struct netsock *n, const struct record_msg *m, const s
         if (a.flags != 0 || a.zero != 0)
             return ERR(EINVAL);
         uint64_t was = 0;
+        __atomic_store_n(&n->minor, a.minor, __ATOMIC_RELAXED);    /* published by `ready` below */
         if (!__atomic_compare_exchange_n(&n->ready, &was, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
             return ERR(EINVAL);         /* taken once */
         return m->n;
@@ -267,13 +273,22 @@ uint64_t netsock_open(struct file *f)
 
 /* --- A socket ----------------------------------------------------------- */
 
-#define SK_CONNECT 1                    /* state: a CONNECT was sent */
+#define SOCK_STREAM_ 1                  /* SOCK_STREAM and SOCK_DGRAM, as socket(2) has them */
+#define SOCK_DGRAM_  2
+#define SK_CONNECT 1                    /* state: a CONNECT was sent (a stream's) */
 
 struct sock {
     struct netsock *n;                  /* one reference */
     uint64_t id;
     uint64_t state;                     /* SK_*, only ever set, by a locked or */
+    uint64_t type;                      /* SOCK_STREAM or SOCK_DGRAM, for good */
 };
+
+/* The daemon serves 1.1's requests (datagrams, bind, names). */
+static bool ns_v11(const struct netsock *n)
+{
+    return __atomic_load_n(&n->minor, __ATOMIC_RELAXED) >= 1;
+}
 
 /* The thread's stage for a read in progress (the exec buffer's pack,
  * as the frame descriptor's and /dev/fuse's): the bytes one RECV
@@ -298,6 +313,29 @@ static uint64_t sk_word(const struct sock *sk)
 static uint64_t sk_connected(const struct sock *sk)
 {
     return __atomic_load_n(&sk->state, __ATOMIC_ACQUIRE) & SK_CONNECT;
+}
+
+/* Whether a call waits on the word before its request: always on a
+ * datagram socket, whose mask is live from SOCKET (doc/netsock.md,
+ * 9); on a stream once a CONNECT went (5). */
+static bool sk_gated(const struct sock *sk)
+{
+    return sk->type != SOCK_STREAM_ || sk_connected(sk);
+}
+
+/* This call does not block: the file's O_NONBLOCK or the call's
+ * MSG_DONTWAIT. */
+#define MSG_OOB_      0x1               /* the MSG_* flags this family reads (Linux's numbers) */
+#define MSG_PEEK_     0x2
+#define MSG_TRUNC_    0x20
+#define MSG_DONTWAIT_ 0x40
+#define MSG_NOSIGNAL_ 0x4000
+#define AF_UNSPEC_    0
+#define AF_INET_      2
+#define INADDR_ANY_   0
+static uint64_t sk_nb(const struct file *f)
+{
+    return (f->flags & O_NONBLOCK) != 0 || (sock_call()->flags & MSG_DONTWAIT_) != 0;
 }
 
 /* What every call on a dead socket answers (doc/netsock.md, 7). */
@@ -340,7 +378,7 @@ static uint64_t sk_recv(struct sock *sk, void *buf, uint64_t max, uint64_t nb)
         max = NS_MAX_RECV;
     for (;;) {
         uint64_t w = sk_word(sk);
-        if (sk_connected(sk) && (w % SOCK_SEQ_STEP & (POLLIN | POLLERR | POLLHUP | EPOLLRDHUP)) == 0) {
+        if (sk_gated(sk) && (w % SOCK_SEQ_STEP & (POLLIN | POLLERR | POLLHUP | EPOLLRDHUP)) == 0) {
             if (nb)
                 return ERR(EAGAIN);
             uint64_t r = sk_wait(sk, w);
@@ -378,7 +416,7 @@ static uint64_t sk_send(struct sock *sk, const uint8_t *buf, uint64_t n, uint64_
     memset(&a->h, 0, sizeof a->h);
     while (done < n) {
         uint64_t w = sk_word(sk);
-        if (sk_connected(sk) && (w % SOCK_SEQ_STEP & (POLLOUT | POLLERR | POLLHUP)) == 0) {
+        if (sk_gated(sk) && (w % SOCK_SEQ_STEP & (POLLOUT | POLLERR | POLLHUP)) == 0) {
             if (nb) {
                 err = ERR(EAGAIN);
                 break;
@@ -410,7 +448,7 @@ static uint64_t sk_send(struct sock *sk, const uint8_t *buf, uint64_t n, uint64_
     kfree(a);
     if (done != 0)
         return done;
-    if (err == ERR(EPIPE))
+    if (err == ERR(EPIPE) && (sock_call()->flags & MSG_NOSIGNAL_) == 0)
         pipe_sigpipe();
     return err;
 }
@@ -428,7 +466,7 @@ static uint64_t sk_read_op(struct file *f, void *buf, uint64_t n)
             room = NS_STAGE;
         if (room == 0)
             return 0;
-        uint64_t got = sk_recv(sk, st->bytes, room, f->flags & O_NONBLOCK);
+        uint64_t got = sk_recv(sk, st->bytes, room, sk_nb(f));
         if (IS_ERR(got) || got == 0)
             return got;
         st->len = got;
@@ -449,16 +487,172 @@ static uint64_t sk_write_op(struct file *f, const void *buf, uint64_t n)
 {
     if (n == 0)
         return 0;
-    return sk_send(f->priv, buf, n, f->flags & O_NONBLOCK);
+    return sk_send(f->priv, buf, n, sk_nb(f));
 }
 
+/* --- A datagram socket (n2c) -------------------------------------- */
+
+/* A datagram read's stage, as a stream's (the exec buffer's pack,
+ * before the socket call's state): one RECVFROM's reply, its header
+ * and the bytes, handed out a chunk at a time. Valid from the call's
+ * first chunk (sock_call()->began) to its end. */
+struct dg_stage {
+    uint64_t len;
+    uint64_t off;
+    struct netsock_recvfrom_out o;
+    uint8_t bytes[NS_STAGE];
+};
+_Static_assert(sizeof(struct dg_stage) <= SOCK_CALL_OFF, "a datagram's stage is before a socket call's state");
+
+/* One datagram of at most max bytes into st: 0, or EAGAIN with none
+ * on a non-blocking call, or an error. Waits on IN, ERR or HUP. */
+static uint64_t dg_recv(struct sock *sk, struct dg_stage *st, uint64_t max, uint64_t nb)
+{
+    for (;;) {
+        uint64_t w = sk_word(sk);
+        if ((w % SOCK_SEQ_STEP & (POLLIN | POLLERR | POLLHUP)) == 0) {
+            if (nb)
+                return ERR(EAGAIN);
+            uint64_t r = sk_wait(sk, w);
+            if (r != 0)
+                return r;
+            continue;
+        }
+        struct netsock_recvfrom_in a = { .max = (uint32_t)max, .flags = 0 };
+        uint64_t got = 0;
+        uint64_t r = sk_request(sk, NETSOCK_RECVFROM, &a, sizeof a, &st->o, sizeof st->o + max, &got);
+        if (r == 0) {
+            if (got < sizeof st->o || got - sizeof st->o > max || st->o.len < got - sizeof st->o ||
+                (st->o.addrlen != 0 && st->o.addrlen != SOCKADDR_IN_LEN))
+                return ERR(EIO);
+            st->len = got - sizeof st->o;
+            st->off = 0;
+            return 0;
+        }
+        if (r != ERR(EAGAIN) || nb)
+            return r;
+        r = sk_wait(sk, w);             /* the bit was stale */
+        if (r != 0)
+            return r;
+    }
+}
+
+/* A datagram socket's read: the call's first chunk takes one whole
+ * datagram (as much of it as the call has room for, the rest gone)
+ * and its source into the call's state; the chunks after hand it
+ * out; 0 ends the call. */
+static uint64_t dg_read_op(struct file *f, void *buf, uint64_t n)
+{
+    struct sock *sk = f->priv;
+    struct sock_call *c = sock_call();
+    struct dg_stage *st = (struct dg_stage *)thread_self()->exec->pack;
+    if (c->began == 0) {
+        uint64_t room = fuse_call_room();
+        if (IS_ERR(room))
+            room = n;
+        if (room > NS_STAGE)
+            room = NS_STAGE;
+        uint64_t r = dg_recv(sk, st, room, sk_nb(f));
+        if (r != 0)
+            return r;
+        c->began = 1;
+        c->record = 1;
+        c->namelen = st->o.addrlen;
+        memcpy(c->name, st->o.addr, st->o.addrlen);
+        if (st->o.len > st->len)
+            c->mflags |= MSG_TRUNC_;
+    }
+    uint64_t m = st->len - st->off;
+    if (m > n)
+        m = n;
+    memcpy(buf, st->bytes + st->off, m);
+    st->off += m;
+    return m;
+}
+
+/* One datagram to the call's destination (sock_call()->name, as the
+ * dispatcher copied it), or to the peer with none: its count, or an
+ * error; EMSGSIZE beyond NS_MAX_DGRAM, never sent. Waits on OUT, ERR
+ * or HUP. */
+static uint64_t dg_send(struct file *f, const void *buf, uint64_t n)
+{
+    struct sock *sk = f->priv;
+    struct sock_call *c = sock_call();
+    uint64_t nb = sk_nb(f);
+    if (n > NS_MAX_DGRAM)
+        return ERR(EMSGSIZE);
+    struct {
+        struct netsock_sendto_in h;
+        uint8_t data[NS_MAX_DGRAM];
+    } *a = kmalloc(sizeof *a);
+    _Static_assert(sizeof *a == FUSE_ARG_MAX, "a SENDTO is the connection's largest argument");
+    if (a == NULL)
+        return ERR(ENOMEM);
+    memset(&a->h, 0, sizeof a->h);
+    uint64_t err = 0;
+    if (c->namelen != 0) {
+        uint16_t family;
+        memcpy(&family, c->name, sizeof family);
+        if (c->namelen < SOCKADDR_IN_LEN)
+            err = ERR(EINVAL);
+        else if (family != AF_INET_ && family != AF_UNSPEC_)
+            err = ERR(EAFNOSUPPORT);
+        a->h.addrlen = SOCKADDR_IN_LEN;
+        memcpy(a->h.addr, c->name, SOCKADDR_IN_LEN);
+        family = AF_INET_;              /* AF_UNSPEC is AF_INET to UDP, as the reference kernel's */
+        memcpy(a->h.addr, &family, sizeof family);
+    }
+    if (n != 0)
+        memcpy(a->data, buf, n);
+    while (err == 0) {
+        uint64_t w = sk_word(sk);
+        if ((w % SOCK_SEQ_STEP & (POLLOUT | POLLERR | POLLHUP)) == 0) {
+            if (nb) {
+                err = ERR(EAGAIN);
+                break;
+            }
+            err = sk_wait(sk, w);
+            continue;
+        }
+        struct netsock_send_out o = { 0, 0 };
+        uint64_t got = 0;
+        err = sk_request(sk, NETSOCK_SENDTO, a, sizeof a->h + n, &o, sizeof o, &got);
+        if (err == 0) {
+            if (got != sizeof o || o.count != n)
+                err = ERR(EIO);
+            break;
+        }
+        if (err != ERR(EAGAIN) || nb)
+            break;
+        err = sk_wait(sk, w);
+    }
+    kfree(a);
+    if (err != 0) {
+        if (err == ERR(EPIPE) && (c->flags & MSG_NOSIGNAL_) == 0)
+            pipe_sigpipe();
+        return err;
+    }
+    c->wrote = 1;
+    return n;
+}
+
+/* A record file's write: one call's bytes (up to PIPE_BUF in one
+ * piece, a writev's gathered message) are one datagram. */
+static uint64_t dg_write_op(struct file *f, const void *buf, uint64_t n)
+{
+    return dg_send(f, buf, n);
+}
+
+/* --- Readiness ------------------------------------------------------- */
+
 /* The word's mask, and nothing asked of the daemon. A stream socket
- * with no connect yet: writable and hung up, as Linux's. */
+ * with no connect yet: writable and hung up, as Linux's; a datagram
+ * socket's word is live from SOCKET. */
 static uint64_t sk_poll_op(struct file *f)
 {
     struct sock *sk = f->priv;
     uint64_t w = sk_word(sk);
-    if (w != SOCK_DEAD && !sk_connected(sk))
+    if (w != SOCK_DEAD && !sk_gated(sk))
         return POLLOUT | POLLHUP;
     return w % SOCK_SEQ_STEP & NETSOCK_EV_ALL;
 }
@@ -503,7 +697,11 @@ static void sk_release_op(struct file *f)
  * clears in answering; neither waits on the network (one request,
  * answered at once or ended by the abort or the thread's dying). */
 #define SOL_SOCKET    1
+#define SO_REUSEADDR  2
+#define SO_TYPE       3
 #define SO_ERROR      4
+#define SO_BROADCAST  6
+#define SO_BINDTODEVICE 25
 
 static uint64_t sk_shutdown_op(struct file *f, uint64_t how)
 {
@@ -525,21 +723,133 @@ static uint64_t sk_so_error(struct sock *sk, int32_t *e)
     return 0;
 }
 
+/* getsockopt: SO_TYPE the kernel's; SO_ERROR, and from 1.1
+ * SO_REUSEADDR and SO_BROADCAST, the daemon's; any other ENOPROTOOPT
+ * (n2d's). */
 static uint64_t sk_getsockopt_op(struct file *f, uint64_t level, uint64_t opt, uint8_t *val, uint64_t *len)
 {
+    struct sock *sk = f->priv;
     int32_t e = 0;
-    if (level != SOL_SOCKET || opt != SO_ERROR)
+    uint64_t r;
+    if (level != SOL_SOCKET)
         return ERR(ENOPROTOOPT);
-    uint64_t r = sk_so_error(f->priv, &e);
-    if (r != 0)
-        return r;
+    if (opt == SO_TYPE) {
+        e = (int32_t)sk->type;
+    } else if (opt == SO_ERROR) {
+        r = sk_so_error(sk, &e);
+        if (r != 0)
+            return r;
+    } else if ((opt == SO_REUSEADDR || opt == SO_BROADCAST) && ns_v11(sk->n)) {
+        struct netsock_getsockopt_in g = { .level = SOL_SOCKET, .name = (uint32_t)opt, .len = 4 };
+        uint64_t got = 0;
+        r = sk_request(sk, NETSOCK_GETSOCKOPT, &g, sizeof g, &e, sizeof e, &got);
+        if (r != 0)
+            return r;
+        if (got != sizeof e || (e != 0 && e != 1))
+            return ERR(EIO);
+    } else {
+        return ERR(ENOPROTOOPT);
+    }
     memcpy(val, &e, sizeof e);
     *len = sizeof e;
     return 0;
 }
 
+/* setsockopt (1.1): SO_REUSEADDR and SO_BROADCAST (an int, len 4 or
+ * more; EINVAL for less) and SO_BINDTODEVICE (a name of len bytes),
+ * the daemon's; any other ENOPROTOOPT. */
+static uint64_t sk_setsockopt_op(struct file *f, uint64_t level, uint64_t opt, const uint8_t *val, uint64_t len)
+{
+    struct sock *sk = f->priv;
+    struct netsock_setsockopt_in a = { .level = SOL_SOCKET, .name = (uint32_t)opt };
+    if (level != SOL_SOCKET || !ns_v11(sk->n))
+        return ERR(ENOPROTOOPT);
+    if (opt == SO_REUSEADDR || opt == SO_BROADCAST) {
+        if (len < 4)
+            return ERR(EINVAL);
+        a.len = 4;
+    } else if (opt == SO_BINDTODEVICE) {
+        a.len = (uint32_t)(len < NETSOCK_OPT_MAX ? len : NETSOCK_OPT_MAX);
+    } else {
+        return ERR(ENOPROTOOPT);
+    }
+    memcpy(a.val, val, a.len);
+    return sk_request(sk, NETSOCK_SETSOCKOPT, &a, sizeof a, NULL, 0, NULL);
+}
+
+/* Before a send's bytes: MSG_OOB is not served; a stream ignores an
+ * address, as the reference kernel's TCP does. */
+static uint64_t sk_send_check_op(struct file *f, uint64_t flags, bool has_name)
+{
+    (void)f;
+    (void)has_name;
+    return (flags & MSG_OOB_) != 0 ? ERR(EOPNOTSUPP) : 0;
+}
+
+/* MSG_PEEK and MSG_OOB are not served (syscall/ABI.md). */
+static uint64_t sk_recv_check_op(struct file *f, uint64_t flags)
+{
+    (void)f;
+    return (flags & (MSG_PEEK_ | MSG_OOB_)) != 0 ? ERR(EOPNOTSUPP) : 0;
+}
+
+/* A send of no bytes: a datagram socket's empty datagram. */
+static uint64_t sk_send_empty_op(struct file *f)
+{
+    struct sock *sk = f->priv;
+    if (sk->type != SOCK_DGRAM_)
+        return 0;
+    uint64_t r = dg_send(f, NULL, 0);
+    return IS_ERR(r) ? r : 0;
+}
+
+/* bind (1.1): a struct sockaddr_in of AF_INET (AF_UNSPEC with
+ * INADDR_ANY taken as AF_INET, as the reference kernel's), the rest
+ * the daemon's answer. */
+static uint64_t sk_bind_op(struct file *f, const uint8_t *addr, uint64_t len)
+{
+    struct sock *sk = f->priv;
+    struct netsock_bind_in a = { .addrlen = SOCKADDR_IN_LEN, .flags = 0 };
+    uint16_t family;
+    uint32_t in;
+    if (!ns_v11(sk->n))
+        return ERR(EOPNOTSUPP);
+    if (len < SOCKADDR_IN_LEN)
+        return ERR(EINVAL);
+    memcpy(a.addr, addr, SOCKADDR_IN_LEN);
+    memcpy(&family, a.addr, sizeof family);
+    memcpy(&in, a.addr + 4, sizeof in);
+    if (family != AF_INET_ && (family != AF_UNSPEC_ || in != INADDR_ANY_))
+        return ERR(EAFNOSUPPORT);
+    family = AF_INET_;
+    memcpy(a.addr, &family, sizeof family);
+    return sk_request(sk, NETSOCK_BIND, &a, sizeof a, NULL, 0, NULL);
+}
+
+/* getsockname and getpeername (1.1): the daemon's answer, checked. */
+static uint64_t sk_getname_op(struct file *f, uint64_t peer, uint8_t *name, uint64_t *len)
+{
+    struct sock *sk = f->priv;
+    struct netsock_name_out o;
+    uint64_t got = 0;
+    uint16_t family;
+    if (!ns_v11(sk->n))
+        return ERR(EOPNOTSUPP);
+    uint64_t r = sk_request(sk, peer ? NETSOCK_GETPEERNAME : NETSOCK_GETSOCKNAME, &o, 0, &o, sizeof o, &got);
+    if (r != 0)
+        return r;
+    memcpy(&family, o.addr, sizeof family);
+    if (got != sizeof o || o.addrlen != SOCKADDR_IN_LEN || family != AF_INET_ || o.zero != 0)
+        return ERR(EIO);
+    memcpy(name, o.addr, SOCKADDR_IN_LEN);
+    *len = SOCKADDR_IN_LEN;
+    return 0;
+}
+
 static const struct sock_ops inet_sock_ops = {
-    .shutdown = sk_shutdown_op, .getsockopt = sk_getsockopt_op,
+    .shutdown = sk_shutdown_op, .getsockopt = sk_getsockopt_op, .setsockopt = sk_setsockopt_op,
+    .send_check = sk_send_check_op, .recv_check = sk_recv_check_op, .send_empty = sk_send_empty_op,
+    .bind = sk_bind_op, .getname = sk_getname_op,
 };
 
 static const struct file_ops sock_ops = {
@@ -547,31 +857,41 @@ static const struct file_ops sock_ops = {
     .release = sk_release_op, .gen = sk_gen_op, .sock = &inet_sock_ops,
 };
 
+/* A datagram socket: a record file, each call's bytes one datagram. */
+static const struct file_ops dgram_ops = {
+    .read = dg_read_op, .write = dg_write_op, .lseek = sk_lseek_op, .poll = sk_poll_op,
+    .release = sk_release_op, .gen = sk_gen_op, .sock = &inet_sock_ops,
+    .msg_max = NS_MAX_DGRAM, .msg_toolong = ERR(EMSGSIZE),
+};
+
 bool sock_file_is(struct file *f)
 {
-    return f->ops == &sock_ops;
+    return f->ops == &sock_ops || f->ops == &dgram_ops;
 }
 
 /* --- socket(2) ----------------------------------------------------------- */
 
 #define AF_INET       2
 #define SOCK_STREAM   1
+#define SOCK_DGRAM    2
 #define SOCK_TYPE_MASK 0xf
 #define IPPROTO_TCP   6
+#define IPPROTO_UDP   17
 _Static_assert(O_NONBLOCK == 04000 && O_CLOEXEC == 02000000, "SOCK_NONBLOCK and SOCK_CLOEXEC are open's");
 
 /* A family's maker: a new open file (one reference, the caller's) for
  * (type, protocol), `nonblock` its O_NONBLOCK; or the error. */
 typedef uint64_t sock_maker(uint64_t type, uint64_t protocol, uint64_t nonblock, struct file **out);
 
-/* AF_INET: the daemon's. Stream sockets of protocol 0 or TCP in this
- * cut; with no daemon, or one that has not answered INIT, or from the
- * daemon itself, the family is not there. */
+/* AF_INET: the daemon's. Stream sockets of protocol 0 or TCP, and
+ * from 1.1 datagram sockets of protocol 0 or UDP; with no daemon, or
+ * one that has not answered INIT, or from the daemon itself, the
+ * family is not there. */
 static uint64_t inet_make(uint64_t type, uint64_t protocol, uint64_t nonblock, struct file **out)
 {
-    if (type != SOCK_STREAM)
+    if (type != SOCK_STREAM && type != SOCK_DGRAM)
         return ERR(ESOCKTNOSUPPORT);
-    if (protocol != 0 && protocol != IPPROTO_TCP)
+    if (protocol != 0 && protocol != (type == SOCK_STREAM ? IPPROTO_TCP : IPPROTO_UDP))
         return ERR(EPROTONOSUPPORT);
     struct netsock *n = ns_get();
     if (n == NULL)
@@ -580,6 +900,10 @@ static uint64_t inet_make(uint64_t type, uint64_t protocol, uint64_t nonblock, s
         ns_put(n);
         return ERR(EAFNOSUPPORT);
     }
+    if (type == SOCK_DGRAM && !ns_v11(n)) {
+        ns_put(n);
+        return ERR(ESOCKTNOSUPPORT);    /* a 1.0 daemon's streams only */
+    }
     struct sock *sk = kmalloc(sizeof *sk);
     if (sk == NULL) {
         ns_put(n);
@@ -587,17 +911,21 @@ static uint64_t inet_make(uint64_t type, uint64_t protocol, uint64_t nonblock, s
     }
     sk->n = n;
     sk->state = 0;
+    sk->type = type;
     sk->id = sock_alloc(n);
     if (sk->id == 0) {
         kfree(sk);
         ns_put(n);
         return ERR(ENFILE);
     }
-    struct netsock_socket_in a = { .family = AF_INET, .type = SOCK_STREAM, .protocol = (uint32_t)protocol };
+    struct netsock_socket_in a = { .family = AF_INET, .type = (uint32_t)type, .protocol = (uint32_t)protocol };
     uint64_t r = sk_request(sk, NETSOCK_SOCKET, &a, sizeof a, NULL, 0, NULL);
     struct file *f = NULL;
     if (r == 0) {
-        f = file_new(&sock_ops, O_RDWR | nonblock | FILE_READ | FILE_WRITE | FILE_STREAM, sk);
+        if (type == SOCK_STREAM)
+            f = file_new(&sock_ops, O_RDWR | nonblock | FILE_READ | FILE_WRITE | FILE_STREAM, sk);
+        else
+            f = file_new(&dgram_ops, O_RDWR | nonblock | FILE_READ | FILE_WRITE | FILE_STREAM | FILE_RECORD, sk);
         if (f == NULL)
             r = ERR(ENOMEM);
     }
@@ -644,6 +972,24 @@ uint64_t sys_socket(uint64_t domain, uint64_t type, uint64_t protocol)
 
 /* --- connect(2) ---------------------------------------------------------- */
 
+/* connect on a datagram socket (1.1): the peer set, or forgotten by
+ * AF_UNSPEC (any length that holds the family, as the reference
+ * kernel's inet_dgram_connect); answered at once. */
+static uint64_t dg_connect(struct sock *sk, struct netsock_connect_in *a, uint64_t addrlen)
+{
+    uint16_t family;
+    memcpy(&family, a->addr, sizeof family);
+    if ((int32_t)addrlen < (int32_t)sizeof family)
+        return ERR(EINVAL);
+    if (family == AF_UNSPEC_)
+        memset(a->addr, 0, sizeof a->addr);
+    else if ((int32_t)addrlen < (int32_t)SOCKADDR_IN_LEN)
+        return ERR(EINVAL);
+    else if (family != AF_INET)
+        return ERR(EAFNOSUPPORT);
+    return sk_request(sk, NETSOCK_CONNECT, a, sizeof *a, NULL, 0, NULL);
+}
+
 static uint64_t inet_connect(struct file *f, bool has, uint64_t addrlen)
 {
     struct sock *sk = f->priv;
@@ -651,9 +997,11 @@ static uint64_t inet_connect(struct file *f, bool has, uint64_t addrlen)
     uint16_t family;
     if (!has)
         return ERR(EFAULT);
+    memcpy(a.addr, thread_self()->exec->scratch, SOCKADDR_IN_LEN);
+    if (sk->type == SOCK_DGRAM)
+        return dg_connect(sk, &a, addrlen);
     if ((int32_t)addrlen < (int32_t)SOCKADDR_IN_LEN)
         return ERR(EINVAL);
-    memcpy(a.addr, thread_self()->exec->scratch, SOCKADDR_IN_LEN);
     memcpy(&family, a.addr, sizeof family);
     if (family != AF_INET)
         return ERR(EAFNOSUPPORT);

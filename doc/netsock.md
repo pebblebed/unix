@@ -2,7 +2,8 @@ The wire between the kernel's socket layer and the network daemon
 (PLAN.md, n2b; doc/sock-survey.md is the design this follows).
 
 Version 1.0, for the first cut: AF_INET stream sockets as a client
-(socket, connect, send, recv, SO_ERROR, shutdown, close). The numbers
+(socket, connect, send, recv, SO_ERROR, shutdown, close). Version
+1.1 (n2c) adds datagram sockets and names: section 9. The numbers
 and structures are files/netsock.h, which includes <stdint.h> alone;
 this file says what each message means, what the daemon must do and
 what the kernel does with what it is given. The kernel holds no
@@ -98,7 +99,8 @@ NETSOCK_SOCKET carries a new id with the family, type (no
 SOCK_NONBLOCK or SOCK_CLOEXEC bit: those are the kernel's) and
 protocol. Error 0 makes the socket; an error makes none and the id
 is dead. A 1.0 kernel sends only AF_INET, SOCK_STREAM, protocol 0
-or IPPROTO_TCP, and answers every other combination itself
+or IPPROTO_TCP (a 1.1 kernel also SOCK_DGRAM, protocol 0 or
+IPPROTO_UDP: section 9), and answers every other combination itself
 (AF_INET6 and AF_NETLINK EAFNOSUPPORT, another type
 ESOCKTNOSUPPORT, another protocol EPROTONOSUPPORT).
 
@@ -297,6 +299,102 @@ starts with no sockets; ids of the old one are never seen again.
       fork, fstat
 
 Everything else of the socket family is answered by the kernel
-(ENOSYS, or the errors of section 3) until its grain: bind, listen
-and accept (n2e), datagrams and addresses on send and recv (n2c),
-the other options (n2c, n2d).
+(ENOSYS, or the errors of section 3) until its grain: listen and
+accept (n2e), the other options (n2d). Datagrams, bind and names
+are 1.1's (section 9).
+
+
+9. Version 1.1: datagrams and names
+-----------------------------------
+
+A kernel of minor 1 says so in INIT; it sends 1.1's requests only
+when NOTIFY_INIT's minor is at least 1 too (with a 1.0 daemon,
+socket(SOCK_DGRAM) answers ESOCKTNOSUPPORT and bind, getsockname,
+getpeername and setsockopt are answered as in 1.0, by the kernel).
+Nothing of 1.0 changes for a stream socket but what is said here.
+
+    opcode       argument               reply's body on error 0
+    SETSOCKOPT   netsock_setsockopt_in  none
+    BIND         netsock_bind_in        none
+    SENDTO       netsock_sendto_in,     netsock_send_out
+                 then the payload
+    RECVFROM     netsock_recvfrom_in    netsock_recvfrom_out, then
+                                        0..max payload bytes
+    GETSOCKNAME  none                   netsock_name_out
+    GETPEERNAME  none                   netsock_name_out
+
+SOCKET of SOCK_DGRAM (protocol 0 or IPPROTO_UDP) makes a UDP socket.
+Its endpoint and network are the daemon's to make at its first
+BIND, CONNECT or SENDTO (route.go's rule); a BIND to INADDR_ANY port
+0 names no network and no port, and the endpoint is made at the
+next CONNECT or SENDTO by destination.
+
+Datagram sockets' readiness. The mask is live from SOCKET: Linux's
+poll mask of the socket at every moment (OUT when a SENDTO would
+not answer -EAGAIN, which on a fresh socket is at once; IN when a
+datagram is queued or an error is pending; ERR while one is), so
+the daemon draws one with OUT before it answers the SOCKET. The
+kernel waits on the word for a datagram socket's every receive
+(IN, ERR or HUP) and send (OUT, ERR or HUP), as section 5 says,
+with no exception for a socket without CONNECT.
+
+BIND. The kernel has checked the length (16 or more, else EINVAL)
+and the family (AF_INET; AF_UNSPEC with INADDR_ANY is sent as
+AF_INET, as Linux takes it; another family is EAFNOSUPPORT). The
+daemon answers as Linux's bind: -EINVAL for a socket already bound,
+-EADDRINUSE, -EADDRNOTAVAIL for an address of no network it has.
+On a stream socket BIND is sent too (the endpoint is then made by
+it: route.go's rule 2 or 3); LISTEN and ACCEPT are n2e's.
+
+CONNECT on a datagram socket sets or replaces the peer and is
+answered 0 or the refusal at once (never -EINPROGRESS); with
+AF_UNSPEC the peer is forgotten. The kernel checks the length and
+the family as for a stream (AF_UNSPEC allowed here).
+
+SENDTO is one whole datagram: the payload is 0..max_send bytes (an
+empty datagram is one), taken whole or not at all; the reply's
+count is its length. With addrlen 0 it goes to the connected peer
+(-EDESTADDRREQ with none); with 16, to addr, whose family is
+AF_INET (the kernel sends AF_UNSPEC as AF_INET, as Linux's UDP
+takes it, and refuses a short address, EINVAL, and another family,
+EAFNOSUPPORT, itself). -EAGAIN when it cannot be queued now; the
+kernel waits on OUT, as for SEND. A datagram longer than max_send
+is the kernel's EMSGSIZE, never sent.
+
+RECVFROM removes the oldest datagram and answers it: the source,
+the whole length, and at most max bytes of it; the rest of a longer
+one is gone (the kernel sets MSG_TRUNC). -EAGAIN with none queued;
+a pending error once (-ECONNREFUSED after an ICMP refusal on a
+connected socket, as Linux). On a datagram socket every read(2),
+recv(2) and recvmsg(2) is one RECVFROM.
+
+GETSOCKNAME and GETPEERNAME answer the socket's local address and
+its peer's, as Linux's: 0.0.0.0:0 for an unbound socket's own;
+-ENOTCONN for the peer of a socket with none. Both kinds of socket.
+
+SETSOCKOPT and GETSOCKOPT, level SOL_SOCKET: SO_REUSEADDR and
+SO_BROADCAST, an int each (the kernel refuses a value shorter than
+4 bytes, EINVAL, and sends 4); SO_BINDTODEVICE (set only), a name
+of 0..16 bytes to its first NUL, "" to unbind: "eth0" the underlay
+and "nebula1" the overlay (route.go's rule 1), any other -ENODEV.
+Any other option is the kernel's ENOPROTOOPT, not sent.
+
+What a 1.1 kernel sends besides section 8's:
+
+    socket(AF_INET, SOCK_DGRAM, 0|17)   SOCKET
+    bind                                BIND
+    connect on a datagram socket        CONNECT
+    sendto, sendmsg, write, writev on   SENDTO, one per datagram
+      a datagram socket                   (one per call), after
+                                          the word
+    recvfrom, recvmsg, read, readv on   RECVFROM, one per call,
+      a datagram socket                   after the word
+    getsockname, getpeername            GETSOCKNAME, GETPEERNAME
+    setsockopt(SOL_SOCKET, SO_REUSEADDR SETSOCKOPT
+      | SO_BROADCAST | SO_BINDTODEVICE)
+    getsockopt(SOL_SOCKET, SO_REUSEADDR GETSOCKOPT
+      | SO_BROADCAST)
+
+getsockopt(SO_TYPE) is the kernel's. MSG_DONTWAIT makes one call
+non-blocking and MSG_NOSIGNAL keeps SIGPIPE from an EPIPE; both
+are the kernel's and are not sent.

@@ -2503,7 +2503,12 @@ Implementations:
     of the readiness word (`word_owed`, `owe_paid`, sock_wake): the
     hypothesis epoll_wake.lean makes of a file, with the daemon as
     the source of the change. What is not said anywhere: that the
-    daemon notifies.
+    daemon notifies. Datagram sockets (n2c, the wire's 1.1) are
+    slots of the same table and the same word, the word live from
+    SOCKET; nothing of the emitted program changed for them. A
+    datagram socket is a record file (sock_glue.c's dgram_ops): a
+    call's bytes are one datagram, and the source and destination
+    pass through the call's state (sockcall.c).
   local socket, AF_UNIX (unix_glue.c, trusted, over pipe.c and
     flight.c, both emitted; sockcall.c, trusted, the calls' bodies
     over sock.h's family operations; PLAN.md, n2f; doc/
@@ -2943,7 +2948,19 @@ Implementations:
 
   local sockets (unix_glue.c, unix_sock_ops): shutdown, the options
     as measured, SCM_RIGHTS in send_ctl and recv_ctl, the empty
-    datagram, and call_end freeing a message the call still holds.
+    datagram, and call_end freeing a message the call still holds;
+    no bind or getname until n2f's cut 2 (EOPNOTSUPP).
+  the daemon's sockets (sock_glue.c, inet_sock_ops; n2c): shutdown,
+    getsockopt and setsockopt (SO_TYPE the kernel's; SO_ERROR,
+    SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE the daemon's),
+    send_check and recv_check (MSG_OOB and MSG_PEEK refused), the
+    empty datagram, bind and getname, each one request.
+
+From n2c the call's state carries an address both ways (`name`,
+`namelen`): bind's and a send's destination as the dispatcher copied
+it, at most SOCK_NAME_MAX bytes, read by the family before its
+request; a receive's source as the family's read leaves it, which
+sockcall.c cuts to the program's room and the dispatcher copies out.
 
 
 Devices

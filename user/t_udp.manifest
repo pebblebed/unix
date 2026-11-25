@@ -1,0 +1,6 @@
+# t_udp's image (PLAN.md, n2c): the gate's manifest and netd
+# (user/go/netd; test/diff/run.sh builds it into build/netd/netd by
+# user/go/netd/build.sh before the boots). On this kernel t_udp starts
+# it with no frame device and no Nebula (the outer stack's loopback
+# alone); the reference kernel never runs it.
+file bin/netd 755 build/netd/netd

@@ -23,7 +23,7 @@ initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 linux=${LINUX_KERNEL:-$HOME/src/linux-images/alpine-3.21/vmlinuz-virt}
-progs=${*:-t_abi t_musl t_thread t_file t_tty t_job t_poll t_fault t_cow t_exec t_sigret t_region t_mmap t_bss t_bssexec t_bigroexec t_oom t_random t_eventfd t_epoll t_grow t_link t_gohello t_gotimers t_wait t_range t_storm t_anon t_fixed t_fusemount t_fusehello t_fusebad t_dontneed t_trim t_initsig t_tmpfs t_tmpmount t_tmplink t_getcwd t_rdfault t_unix t_vmshare sh}
+progs=${*:-t_abi t_musl t_thread t_file t_tty t_job t_poll t_fault t_cow t_exec t_sigret t_region t_mmap t_bss t_bssexec t_bigroexec t_oom t_random t_eventfd t_epoll t_grow t_link t_gohello t_gotimers t_wait t_range t_storm t_anon t_fixed t_fusemount t_fusehello t_fusebad t_dontneed t_trim t_initsig t_tmpfs t_tmpmount t_tmplink t_getcwd t_rdfault t_unix t_vmshare t_udp sh}
 settle=${DIFF_SETTLE:-12}     # seconds before each boot is abandoned
 # What fails a program whatever its lines say: this kernel's panic
 # (lib/panic.c, "panic: ..."; an exception in the kernel is "panic:
@@ -114,6 +114,11 @@ for p in $progs; do
         if [ ! -f "$root/build/fuse.ko" ]; then
             python3 -I "$root/user/fuse/refmod.py" "$linux" "$root/build/fuse.ko" || status=1
         fi ;;
+    # t_udp's image carries netd (PLAN.md, n2c), built here as the
+    # netd judge builds it (Go's build cache makes a second build
+    # seconds; Nebula's module comes from the module proxy once).
+    t_udp)
+        "$root/user/go/netd/build.sh" "$root/build/netd/netd" > /dev/null || status=1 ;;
     esac
     if [ -f "$root/user/$p.manifest" ]; then
         img=$out/initramfs.cpio

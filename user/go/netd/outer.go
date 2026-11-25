@@ -104,8 +104,20 @@ type outerNet struct {
 	cur tcpip.AddressWithPrefix // what was added; zero before the first
 }
 
-// newOuter makes the stack on the device with no address yet.
+// newOuter makes the stack on the device with no address yet; for
+// dev "none", the stack with its loopback NIC alone.
 func newOuter(dev string) (*outerNet, error) {
+	if dev == "none" {
+		s := stack.New(stack.Options{
+			NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol},
+			TransportProtocols: []stack.TransportProtocolFactory{udp.NewProtocol, icmp.NewProtocol4, tcp.NewProtocol},
+		})
+		if err := setupLoopTCP(s); err != nil {
+			return nil, err
+		}
+		logf("outer stack: the loopback alone")
+		return &outerNet{Stack: s, dev: dev}, nil
+	}
 	fd, mac, err := openDev(dev)
 	if err != nil {
 		return nil, err

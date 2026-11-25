@@ -1976,7 +1976,19 @@ establishes is taken as an axiom by everything that runs after it.
     the allocation as well; they reach user memory only through
     vfs_copy_in_chunk and vfs_copy_out_chunk (emitted,
     syscall/ucopy.lean). The msghdr and an option's value pass
-    through the scratch area by the dispatcher's copies.
+    through the scratch area by the dispatcher's copies. From n2c
+    an address passes the same way: sock_name_len,
+    sock_msg_namelen, sock_devname_len, sock_name_n and
+    sock_msg_nameout answer at most SOCK_NAME_MAX (128, or 15 for a
+    device's name) and the dispatcher checks that bound and the
+    range before its copy (dispatch.lean's clauses at the name
+    sites); sys_bind, sys_send_name and sys_setsockopt_buf read
+    that many bytes of the scratch area into a buffer of the bound
+    (and panic past it); sock_name_out and sock_msg_nameout lay at
+    most the call's namelen, which sys_getname or the family's read
+    set and sys_getname checks against SOCK_NAME_MAX, in the scratch
+    area for the copy out; a family's bind and getname get a buffer
+    of SOCK_NAME_MAX bytes.
   files/epoll_alloc.c and the epoll part of files/calls.c, the
     trusted half of an epoll whose operations are the emitted
     files/epoll.c (files/epoll.lean: ctl, waitUser). An epoll is a
@@ -2099,7 +2111,25 @@ establishes is taken as an axiom by everything that runs after it.
     bytes of the scratch area, which the dispatcher's site filled
     from a checked range (`siteConnectIn`). The family's sock_ops
     (files/sock.h) are shutdown and getsockopt, each one request
-    with its reply checked as above. files/fuse_glue.c gives
+    with its reply checked as above, and from n2c (the wire's 1.1,
+    sent only to a daemon whose NOTIFY_INIT said minor 1 or more,
+    kept in the table's `minor`, written before `ready` publishes
+    it) setsockopt, bind, getname, send_check, recv_check and
+    send_empty, each one request or none. A datagram socket is a
+    record file over the same table: its read stages one RECVFROM's
+    reply (the 24-byte header and at most NS_STAGE bytes; checked:
+    at least the header, the bytes at most the room asked, the
+    datagram's length at least the bytes, an address length of 0
+    or 16) in the pack as the stream's stage, valid from the call's
+    first chunk (sock_call()->began) to its end, and copies the
+    source, at most 16 bytes, into the call's state; its write is
+    one SENDTO of at most NS_MAX_DGRAM (2024) bytes, built in one
+    slab object of FUSE_ARG_MAX, freed before the call returns,
+    its reply's count checked to be the datagram's length; the
+    destination it sends is the call's state as sys_send_name
+    filled it, its first 16 bytes. GETSOCKNAME's and GETPEERNAME's
+    replies are taken only at their exact length, 16 address bytes
+    of AF_INET. files/fuse_glue.c gives
     this file four of its own functions by name and no new code:
     fuse_conn_new (conn_new), fuse_dev_read (the descriptor's read,
     its file's O_NONBLOCK passed in), fuse_dev_write (dev_write) and

@@ -828,7 +828,8 @@ bodies):
                        other source. Not under the gate's QEMU
                        (-cpu max: RDSEED on both kernels)
     socket       41    AF_INET, SOCK_STREAM, protocol 0 or
-                       IPPROTO_TCP, with SOCK_NONBLOCK and
+                       IPPROTO_TCP, or SOCK_DGRAM, protocol 0 or
+                       IPPROTO_UDP (n2c), with SOCK_NONBLOCK and
                        SOCK_CLOEXEC: a descriptor whose calls are
                        requests to the network daemon behind
                        /dev/netsock (files/sock_glue.c; doc/
@@ -836,7 +837,8 @@ bodies):
                        protocol. A type bit unknown EINVAL; any
                        other family EAFNOSUPPORT (AF_INET6,
                        AF_NETLINK, AF_UNIX until n2f), another type
-                       ESOCKTNOSUPPORT (datagrams until n2c; raw),
+                       ESOCKTNOSUPPORT (raw; datagrams with a 1.0
+                       daemon),
                        another protocol EPROTONOSUPPORT (MPTCP):
                        the reference kernel's answers when it lacks
                        the thing. With no daemon, one that has not
@@ -857,16 +859,26 @@ bodies):
                        the daemon's exit: ECONNRESET (ENOTCONN on a
                        socket never connected), POLLIN|POLLOUT|
                        POLLERR|POLLHUP, close 0. A reply the daemon
-                       gets wrong is EIO. Every other call of the
-                       family (43 to 55, 288) is ENOSYS until its
-                       grain
+                       gets wrong is EIO. A datagram socket's
+                       calls are SENDTO and RECVFROM, one datagram
+                       a call: a read takes one whole (cut to the
+                       call's room and to 2048 bytes, the rest
+                       gone), a write or a writev is one of at most
+                       2024 bytes (EMSGSIZE beyond, where Linux's
+                       limit is 65507), poll and every wait read
+                       the readiness from the start. listen, accept
+                       and accept4 are ENOSYS until n2e
     connect      42    a struct sockaddr_in. EBADF, ENOTSOCK, EFAULT
                        (16 bytes are checked whatever addrlen says:
                        a shorter address at the end of user memory
                        is EFAULT where Linux answers EINVAL),
                        EINVAL for addrlen under 16, EAFNOSUPPORT for
                        another family (AF_UNSPEC too: no
-                       disconnect), then the daemon's answer.
+                       disconnect), then the daemon's answer. On a
+                       datagram socket the peer is set at once (0
+                       or the refusal) and AF_UNSPEC with any
+                       length of two bytes or more forgets it, as
+                       Linux
                        Non-blocking: EINPROGRESS, then POLLOUT and
                        SO_ERROR. Blocking: a sleep until the
                        readiness shows the outcome, then 0 or the
@@ -1160,16 +1172,28 @@ bodies):
                        ENOTSOCK for a file that is no socket. After
                        SHUT_RD bytes already queued are still read,
                        then 0, as Linux
-    sendto       44    with no address: write with flags.
-    recvfrom     45    MSG_DONTWAIT and MSG_NOSIGNAL are honoured;
-                       MSG_PEEK and MSG_OOB are EOPNOTSUPP (Linux
-                       peeks; t_unix's line says which kernel it is
-                       on); other flags are ignored. An address:
-                       EISCONN for a stream socket, ignored by a
-                       seqpacket one, EOPNOTSUPP for a datagram one
-                       until sockets have names; recvfrom writes no
-                       address and leaves the length word alone
-                       (Linux stores 0 for an unnamed peer)
+    sendto       44    write and read with flags: MSG_DONTWAIT and
+    recvfrom     45    MSG_NOSIGNAL are honoured; MSG_PEEK and
+                       MSG_OOB are EOPNOTSUPP (Linux peeks; t_unix's
+                       line says which kernel it is on); other
+                       flags are ignored. The address (n2c, user/
+                       t_udp.c compares the AF_INET lines): sendto's
+                       is copied in after the socket is looked up,
+                       its length an int (negative or over 128
+                       EINVAL, a fault EFAULT); a datagram socket
+                       sends to it (EINVAL under 16 bytes,
+                       EAFNOSUPPORT for a family not AF_INET,
+                       AF_UNSPEC taken as AF_INET, as Linux's UDP),
+                       a TCP socket ignores it, a local stream one
+                       answers EISCONN, a seqpacket one ignores it
+                       and a local datagram one EOPNOTSUPP (n2f's
+                       cut 2). recvfrom's, after the bytes: the
+                       length word read (EFAULT; negative EINVAL),
+                       the source cut to it copied out and its
+                       whole length written back, an error there
+                       the call's in place of the count with the
+                       datagram gone, as Linux; a source with none
+                       (a TCP or local socket) writes length 0
     sendmsg      46    one message of the iovecs (at most
     recvmsg      47    WRITEV_IOV_MAX, 16; Linux 1024) and control
                        of at most SOCK_CTL_MAX (2048) bytes (ENOBUFS
@@ -1198,7 +1222,12 @@ bodies):
                        stored and has no effect; a sendmsg that
                        wrote its bytes and whose wait to queue the
                        files a signal ended returns the count with
-                       the files dropped; msg_name is not written
+                       the files dropped. msg_name (n2c): sendmsg's
+                       as sendto's address (a length over 128 is
+                       cut to 128, as Linux's copy_msghdr; negative
+                       EINVAL); recvmsg's as recvfrom's, the
+                       msghdr's msg_namelen the source's whole
+                       length (unchanged with no msg_name)
     getsockopt   55    SOL_SOCKET (another level EOPNOTSUPP): SO_TYPE,
     setsockopt   54    SO_ERROR (read and cleared), SO_DOMAIN,
                        SO_PROTOCOL, SO_ACCEPTCONN (0), SO_PEERCRED
@@ -1209,7 +1238,39 @@ bodies):
                        value is cut to the caller's length and that
                        length written back. setsockopt takes
                        SO_PASSCRED, SO_SNDBUF and SO_RCVBUF (a value
-                       shorter than an int EINVAL)
+                       shorter than an int EINVAL). An AF_INET
+                       socket (n2c): SOL_SOCKET only (another level
+                       ENOPROTOOPT); SO_TYPE, SO_ERROR, and
+                       SO_REUSEADDR and SO_BROADCAST (set and read,
+                       the daemon's), SO_BINDTODEVICE (set: "eth0"
+                       the underlay, "nebula1" the overlay, ""
+                       none, any other ENODEV; its name, at most
+                       15 bytes, copied in by an arm of its own);
+                       another option ENOPROTOOPT (n2d's)
+    bind         49    the socket looked up (EBADF, ENOTSOCK), the
+                       address copied in (its length an int:
+                       negative or over 128 EINVAL; a fault EFAULT),
+                       then the family: AF_INET (n2c) under 16
+                       bytes EINVAL, a family not AF_INET
+                       EAFNOSUPPORT (AF_UNSPEC with INADDR_ANY
+                       taken as AF_INET, as Linux), then the
+                       daemon's answer (EINVAL bound already,
+                       EADDRINUSE, EADDRNOTAVAIL). Which network
+                       the address names is netd's rule (doc/
+                       netd.md): a bind to INADDR_ANY with a port is
+                       the overlay's, so with no overlay it is
+                       EADDRNOTAVAIL where Linux binds; one to
+                       INADDR_ANY port 0 binds nothing until the
+                       first connect or send, so getsockname says
+                       0.0.0.0:0 where Linux has drawn a port.
+                       AF_UNIX: EOPNOTSUPP until n2f's cut 2
+    getsockname  51    the socket looked up, the family's name
+    getpeername  52    (ENOTCONN for no peer), then the length word
+                       read (EFAULT; negative EINVAL), the name cut
+                       to it copied out and its whole length written
+                       back, as Linux. AF_INET: 16 bytes, 0.0.0.0:0
+                       for an unbound socket. AF_UNIX: EOPNOTSUPP
+                       until n2f's cut 2
     statfs       137   the path walked as stat's (EFAULT, ENOENT,
                        ENOTDIR, ...), its last link followed; then
                        the filesystem's struct statfs (120 bytes;

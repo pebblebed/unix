@@ -21,8 +21,12 @@
 //     the local segment, loopback) to the underlay.
 //
 // chooseNetwork is the whole decision; the server applies it at the
-// first connect (or, from n2e, bind) of a socket, which is when the
-// socket's endpoint is made on the chosen stack.
+// first bind, connect or (a datagram's) sendto of a socket, which is
+// when the socket's endpoint is made on the chosen stack (n2c). A
+// bind to INADDR_ANY with port 0 is a client's ephemeral bind, not a
+// listener's: it chooses nothing, and the socket's first connect or
+// sendto goes by destination (4). SO_BINDTODEVICE is kept until
+// then and only chooses the network; it binds no NIC of the stack.
 package main
 
 import (

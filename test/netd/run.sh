@@ -42,7 +42,15 @@
 #   reference kernel's run (its own stack, on a second NIC) when
 #   build/netd-probes.linux holds one (run.sh -linux writes it);
 #   this kernel only: nc of the host's overlay line (192.168.100.1:
-#   7001), a socket that route.go sends to Nebula's inside.
+#   7001), a socket that route.go sends to Nebula's inside;
+# and n2c's, names: the image's /etc/resolv.conf names 127.0.0.1,
+# where netd answers on this kernel (its forwarder to netd.conf's dns
+# server, dns.py) and ninit on the reference kernel (the same
+# forwarding, on its own stack): user/t_resolv (musl's getaddrinfo of
+# www.netd.test, a connect and an HTTP GET of the host's page),
+# busybox nslookup of the name (its own resolver: connect, send and
+# recv on a datagram socket), and busybox wget of the page by name,
+# each compared with the reference kernel's run as wget's and nc's.
 # NETD_STATIC=1 gives netd the address instead (-addr, -gw): the
 # lease's and the renewal's checks become the static address's.
 # The guest reaches the host through QEMU's user network: netd sends
@@ -73,6 +81,7 @@ HOST_PORT=${HOST_PORT:-4242}
 DNS_PORT=${DNS_PORT:-10053}
 static=${NETD_STATIC:-0}
 lh_name=lighthouse.netd.test
+www_name=www.netd.test          # the host's page by name (n2c), dns.py's
 host_ip=192.168.100.1
 guest_ip=192.168.100.2
 guest_port=7000                 # netd serves its line here
@@ -96,6 +105,7 @@ export GOTOOLCHAIN=${GOTOOLCHAIN:-go1.27.4} CGO_ENABLED=0
 
 (cd "$here/ninit" && go build -trimpath -o "$b/bin/ninit" .)
 "$here/bbnet.sh" "$root/build/bbnet/busybox"
+make -s -C "$root/user" bin/t_resolv.elf
 
 # The DHCP client's tests and netsock.go's (dhcp_test.go,
 # netsock_test.go, route_test.go), on the host: they need the
@@ -149,6 +159,9 @@ EOF
     echo "wget wget -q -O - http://10.0.2.2:$http_port/index.txt"
     echo "nc nc 10.0.2.2 $under_line_port"
     [ $ref = 1 ] || echo "nc-overlay nc $host_ip $host_line_port"
+    echo "resolv /bin/t_resolv $www_name $http_port /index.txt"
+    echo "nslookup nslookup $www_name"
+    echo "wget-name wget -q -O - http://$www_name:$http_port/index.txt"
 } > "$b/etc/probes"
 echo "the netd judge" > "$b/etc/motd"
 mkdir -p "$b/www"
@@ -162,15 +175,20 @@ init=/bin/ninit
     echo "file bin/ninit 755 $b/bin/ninit"
     echo "file bin/netd 755 $b/bin/netd"
     echo "file bin/busybox 755 $root/build/bbnet/busybox"
+    echo "file bin/t_resolv 755 $root/user/bin/t_resolv.elf"
     echo "dir  dev 755"
     echo "chr  dev/console 600 5 1"
     echo "chr  dev/null 666 1 3"
     echo "chr  dev/net0 600 10 0"
     echo "chr  dev/netsock 600 10 230"
     echo "dir  etc 755"
+    # This kernel mounts its tmpfs on /tmp at boot and stops without it
+    # (PLAN.md, w2b).
+    echo "dir  tmp 1777"
     # This kernel's boot selftest reads /etc/motd and panics without it
     # (PLAN.md, n2a's finding outside its grain).
     echo "file etc/motd 644 $b/etc/motd"
+    echo "text etc/resolv.conf 644 nameserver 127.0.0.1"
     echo "dir  etc/netd 755"
     for f in netd.conf nebula.yml ca.crt guest.crt guest.key probes; do
         echo "file etc/netd/$f 600 $b/etc/$f"
@@ -196,7 +214,7 @@ trap cleanup EXIT INT TERM
 pids="$pids $!"
 python3 -I "$here/serve.py" "$host_ip" "$host_line_port" "$host_line" > "$b/serve.log" 2>&1 &
 pids="$pids $!"
-python3 -I "$here/dns.py" "$DNS_PORT" "$lh_name" 10.0.2.2 > "$b/dns.log" 2>&1 &
+python3 -I "$here/dns.py" "$DNS_PORT" "$lh_name" 10.0.2.2 "$www_name" 10.0.2.2 > "$b/dns.log" 2>&1 &
 pids="$pids $!"
 python3 -I "$here/serve.py" 127.0.0.1 "$under_line_port" "$under_line" > "$b/serve-under.log" 2>&1 &
 pids="$pids $!"
@@ -320,10 +338,10 @@ fi
 probe() { tr -d '\r' < "$serial" | grep "^ninit: $1 \(out|\|err|\|exit \|killed \)" || true; }
 if wait_for "$serial" "^ninit: probes done" 240; then
     grep "^ninit: \(sockets\|socket:\|no sockets\)" "$serial" | head -n 3 | sed 's/^/netd: /'
-    for name in wget nc nc-overlay; do
+    for name in wget nc nc-overlay wget-name; do
         grep -q "^$name " "$b/etc/probes" || continue
         case $name in
-        wget) want="ninit: wget out| \"$page\\n\"" ;;
+        wget|wget-name) want="ninit: $name out| \"$page\\n\"" ;;
         nc) want="ninit: nc out| \"$under_line\\n\"" ;;
         nc-overlay) want="ninit: nc-overlay out| \"$host_line\\n\"" ;;
         esac
@@ -334,16 +352,33 @@ if wait_for "$serial" "^ninit: probes done" 240; then
             fail "probe $name" "$(printf "%s\n" "$got" | tr '\n' ' ' | head -c 300)"
         fi
     done
-    { probe wget; probe nc; } > "$b/probes.out"
+    # n2c: the names. t_resolv's answer and its page's bytes, and
+    # nslookup's address for the name, each with exit 0.
+    got=$(probe resolv)
+    if printf '%s\n' "$got" | grep -q "^ninit: resolv out| \"t: answer family 2 10.0.2.2\\\\n\"" &&
+        printf '%s\n' "$got" | grep -q "^ninit: resolv out| \"t: read [0-9]* bytes, last 0\\\\n\"" &&
+        printf '%s\n' "$got" | grep -q "^ninit: resolv exit 0"; then
+        ok "probe resolv: $www_name is 10.0.2.2 by getaddrinfo, the page read"
+    else
+        fail "probe resolv" "$(printf "%s\n" "$got" | tr '\n' ' ' | head -c 300)"
+    fi
+    got=$(probe nslookup)
+    if printf '%s\n' "$got" | grep -q "^ninit: nslookup out| \"Address: 10.0.2.2\\\\n\"" &&
+        printf '%s\n' "$got" | grep -q "^ninit: nslookup exit 0"; then
+        ok "probe nslookup: $www_name is 10.0.2.2"
+    else
+        fail "probe nslookup" "$(printf "%s\n" "$got" | tr '\n' ' ' | head -c 300)"
+    fi
+    { probe wget; probe nc; probe resolv; probe nslookup; probe wget-name; } > "$b/probes.out"
     keep=$root/build/netd-probes.linux
     if [ $ref = 1 ]; then
         cp "$b/probes.out" "$keep"
         echo "netd: the reference kernel's probes kept in build/netd-probes.linux"
     elif [ -f "$keep" ]; then
         if cmp -s "$keep" "$b/probes.out"; then
-            ok "wget and nc as on the reference kernel (build/netd-probes.linux)"
+            ok "wget, nc, t_resolv, nslookup and wget by name as on the reference kernel (build/netd-probes.linux)"
         else
-            fail "wget and nc as on the reference kernel" "$(diff "$keep" "$b/probes.out" | tr '\n' ' ' | head -c 300)"
+            fail "the probes as on the reference kernel" "$(diff "$keep" "$b/probes.out" | tr '\n' ' ' | head -c 300)"
         fi
     else
         echo "netd: no reference run kept (run.sh -linux writes build/netd-probes.linux)"
