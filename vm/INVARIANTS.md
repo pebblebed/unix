@@ -1029,8 +1029,12 @@ What each operation does with an untouched page:
     one a group (proc/mm.h; PLAN.md, m6): with two groups on a
     space and a lock each, the emitted two panicked on a page the
     other group had unmapped since the look, and space_map_zero on
-    one it had mapped. proc/mm_calls.lean is the callers as a
-    program: with one lock no call reaches a panic
+    one it had mapped; and where the other group had unmapped the
+    page and made it untouched again, space_protect took the
+    untouched word to name a frame and mapped physical page 0x1000
+    for the user (seen on main, PLAN.md, m6, "THE THIRD FAULT";
+    vm/space_trim_sim.py's `directed`). proc/mm_calls.lean is the
+    callers as a program: with one lock no call reaches a panic
     (`one_lock_never_bad`, and `one_lock_never_bad_c` with the
     lock's real bodies); with a lock a group the panic is reached
     (`two_locks_bad`).

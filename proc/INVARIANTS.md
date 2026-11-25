@@ -264,7 +264,9 @@ kernel. Until m6 the lock and the bookkeeping were a group's:
 two groups on one space (CLONE_VM without CLONE_THREAD) ran their
 calls side by side, and the emitted space_protect and
 space_unmap_run and the trusted space_map_zero panicked on a page
-the other group had unmapped or mapped since the lookup.
+the other group had unmapped or mapped since the lookup, and
+space_protect, run on a page the other group had unmapped and made
+untouched again, mapped a frame that was nobody's.
 Trusted C (mm.c, sys.c, proc.c's and exec.c's use of them), read.
 Proved of a model of the callers, read from sys.c and not emitted
 (proc/mm_calls.lean; any number of CPUs, the adaptive lock by its

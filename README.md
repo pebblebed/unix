@@ -1471,8 +1471,9 @@ Map of the source tree:
                          that reuses at once, CPUs with a translation
                          cache and a paging-structure cache; every
                          walker listed with what it holds; two
-                         groups on the space's one mm (m6); seven
-                         mutants, `twomm` the kernel before m6
+                         groups on the space's one mm (m6); eight
+                         mutants, `twomm` the kernel before m6, and
+                         one schedule by hand
       space_token_sim.py the rounds of a space's thread, the eviction
                          and the leave of space.lean's test on
                          executions, the invariant's new clauses

@@ -8202,8 +8202,9 @@ beside it, load about 5 on four cores):
   the whole program          10 boots of 10 fail: 8 "panic:
                              space_protect: page is not mapped", 1
                              "panic: frame_free: frame is not
-                             owned" (not foreseen by reading: the
-                             race freeing a frame twice), 1 boot
+                             owned" (not foreseen by reading;
+                             traced since, "THE THIRD FAULT"
+                             below: no frame is freed twice), 1 boot
                              that stops with no panic and no line;
                              256 to 6608 of the parent's rounds
                              (median about 1500), 1.5 to 3.9 s
@@ -8333,16 +8334,61 @@ lines; it changes no C and no Lean, so the gate above stands.
 memory_management/INVARIANTS.md Relies on nothing of proc/'s
 locking (read: it names no mm lock and no group), so vm/ is the
 one other side, edited in the first commit.
-LEFT. The callers emitted from a model rather than read into one
+THE THIRD FAULT, TRACED (after the push, on the coordinating
+session's word). "frame_free: frame is not owned" is not two frees
+of one frame. Main's kernel in a worktree, with two lines of trace
+that are in no commit (the word and the frame at the emitted
+space_protect when the word is untouched; the frame at the bad
+free): 16 boots, 3 with the trace, each the same. The child unmaps
+the page AND makes it an untouched page again (mmap of PROT_NONE
+over it, then mprotect: space_map_zero's word, 0x1800, PTE_LAZY and
+the permission from bit 12) between the parent's lookup, which saw
+a mapping, and the parent's call. The emitted space_protect takes
+any word that is not zero to name a frame: space_frame(0x1800) is
+the frame of physical 0x1000, which is nobody's, and the "widening"
+stores an entry that maps it, present, for the user, writable when
+mprotect asked so. The child's next unmap drops that frame and the
+allocator finds it not owned (2 of the 3; in the third
+space_protect's own panic came first). So on main a program could
+have a page of physical memory that was never given to it mapped
+writable in ring 3 until the panic: Isolation, not only a panic.
+vm/INVARIANTS.md had the precondition in words ("no page becomes
+untouched between the look and the call"); nothing kept it with two
+groups.
+Closed by construction by one mm a space, by this argument (read,
+and run; not a theorem): space_protect is reached from
+space_protect_user, which reads the entry under the space's lock
+and returns for an untouched one, and from exec on a space with no
+thread. A mapped entry becomes untouched, or an empty one
+untouched, only in space_map_zero, space_zero_run and
+space_remap_zero, and each is called by proc/sys.c under the mm
+lock (or by exec, no thread yet); a fault only ever makes an
+untouched page a mapped one. Under the one lock none of the three
+runs between another call's lookup and its space_protect. The
+simulator checks the state (a protect's call finds an untouched
+word): never in 20 000 runs with one mm; the random runs of the two
+two-lock mutants did not find it in 60 000 each (the window needs
+the other group's whole unmap and map inside it), so `directed`
+makes the schedule by hand: caught under `twomm` and under
+`twolock` (one bookkeeping, a lock a group: new), and under one mm
+it cannot be made, the second thread waiting for the lock.
+proc/mm_calls.lean does not have this distinction: its entry is
+zero or not.
+LEFT. p7 (PEB-1090), the mm's count emitted and proved (above).
+The emitted space_protect and space_unmap_run refusing a word that
+names no frame (a panic where they now map or free frame 1): an
+edit of vm/space.lean, not made here; the callers no longer reach
+it. mm_calls.lean with three kinds of entry (empty, untouched,
+mapped) for the argument just given. The callers emitted from a
+model rather than read into one
 (proc/sys.c is 945 lines of trusted C). The bookkeeping as a model
 (one address handed out once a space). The TSO form of
 mm_calls.lean as a theorem. For the space-set shrink (PEB-730):
 this grain moved no pc of vm/space.lean and no line of
 vm/space_switch.lean, so it is neither easier nor harder.
-"frame_free: frame is not owned" on main, one boot in ten: which
-two frees met was not traced; the mended kernel showed none in
-14 boots of the judge (one by the harness and 12 in a row before
-the gate, 2.0 to 4.5 s each to its last line, and the gate's).
+The mended kernel showed no panic in 14 boots of the judge (one by
+the harness and 12 in a row before the gate, 2.0 to 4.5 s each to
+its last line, and the gate's).
 (m4, smaller model; cut 2026-11-16 on m3's finding; taken, 2026-11-16)
 m4 done, 2026-11-16 (55ec64d, and the commits after it for this
 paragraph; its gate on the tree it was done on: make with no warning

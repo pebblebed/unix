@@ -2815,7 +2815,12 @@ establishes is taken as an axiom by everything that runs after it.
     it. Until m6 the lock and the bookkeeping were fields of
     struct proc, a group's: two groups on one space each had their
     own, and the judge user/t_vmshare.c panicked the kernel in
-    nine boots of ten (PLAN.md, m6). The count itself (who takes,
+    nine boots of ten, and in one of them through the emitted
+    space_protect run on an untouched word, which mapped a frame
+    that was nobody's (PLAN.md, m6, "THE THIRD FAULT": assumed
+    here, by reading, that only space_map_zero, space_zero_run
+    and space_remap_zero make an entry untouched, each under the
+    mm lock or in a space with no thread). The count itself (who takes,
     who puts, what frees, and its invariant) is stated in
     proc/INVARIANTS.md, "One mm a space", and run on executions
     by proc/mm_ref_sim.py with six mutants; it is read, not
