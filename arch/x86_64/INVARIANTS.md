@@ -2407,12 +2407,14 @@ establishes is taken as an axiom by everything that runs after it.
     and proc/exec.c (PLAN.md, w2b; files/INVARIANTS.md, "The tmpfs";
     syscall/ABI.md). tmpfs.c: the primitives of tmpfs_dir.c and
     tmpfs_pages.c are as files/tmpfs_prims.h says. Since w2d
-    (2026-11-17) a directory is handed to tmpfs_dir.c as its vnode,
+    (2026-11-17) a directory is handed to tmpfs_dir.c as its vnode
+    (its own vnode since x-tmpfs-busy: "The count of holds", below),
     a node has a `state` and a `parent` word that tmpfs_dir.c alone
     writes under the tmpfs's lock, the mount's root is made a
     directory by tmpfs_dir_root, ".." is tmpfs_dir_parent's answer,
     create and unlink pass kd 0 and wd 0, mkdir and rmdir pass 1,
-    and return the emitted function's error. release calls orphan
+    and return the emitted function's error. release (the own
+    vnode's since x-tmpfs-busy) calls orphan
     at the count's zero, frees the node and its frames, then puts
     the parent reference with neither tmpfs lock held. The remove's
     tmpfs_unlinked wrapper sets the exact removed node's ctime
@@ -2466,23 +2468,53 @@ establishes is taken as an axiom by everything that runs after it.
     the root is
     charged at the mount. A create or mkdir refused at the limit
     answers a name that is there (EEXIST with O_EXCL or mkdir, else
-    its node, by tmpfs_dir_lookup) before ENOSPC. busy
-    (held_beyond, under the name lock, taken under the mount lock:
-    LOCKORDER's tmpfs after mount) walks every directory's list by
-    each node's `scan` word, down to each directory and up by its
-    parent word, and answers held unless every node reached has
-    exactly the filesystem's references (one for its name, one for
-    each directory record in its list, the root its own word's and
-    the mount's and the unmounter's) and the nodes reached are
-    `nodes` (since w2f: a node of several names counted once, a
-    file's references against its nlink, below): a get outside the
-    name lock's sections is of a vnode already held, so a count read
-    is never below what holds it.
-    unmount, after busy said 0 and the record is unpublished, walks
-    the tree the same way and frees each record, each node's frames
-    (the index detached under its node's lock, then
-    tmpfs_tree_free) and each node, a directory after its names, and
-    panics where `nodes` or `used` is not then 0; nothing else can
+    its node, by tmpfs_dir_lookup) before ENOSPC.
+    The count of holds (PLAN.md, x-tmpfs-busy; files/INVARIANTS.md,
+    "A tmpfs's busy answer is a count", has the invariant and
+    files/tmpfs_held_sim.py runs it; none of it is proved). A node
+    has two struct vnodes: `v`, at its head, the public one, and
+    `own`, the filesystem's, which is what tmpfs_dir.c is handed
+    and what tmpfs_nd finds the node from (a record's node word and
+    a parent word name one; its nlink is the records). Trusted,
+    line by line. (1) node_of and node_own tell the two apart by
+    their tables of operations and panic on the wrong one, so no
+    count is moved on the wrong word. (2) Every vnode an operation
+    of tmpfs_vops answers through *out, and the root tmpfs_mount
+    answers, is a public one from hand_out, and nothing else here
+    stores a public count but tmpfs_mount (1, the mount's
+    reference, `held` 1, before the mount can be reached). (3)
+    hand_out(n) is called holding one reference on n's own vnode
+    and no lock: while the public count reads not zero it adds one
+    by compare-and-swap of the value read, never of zero, and puts
+    the own reference (not the last: an open hold has its unit);
+    reading zero, it takes the name lock, reads again and retries
+    the same compare-and-swap while not zero, else adds one to
+    `held` and then stores the count 1 by an exchange, and
+    releases; the own reference is then the hold's unit. (4)
+    tmpfs_pub_release, the public vnode's release, reads the
+    mount from the node first, puts the unit by vnode_put of the
+    own vnode (which may free the node: tmpfs_release, the own
+    vnode's release, as the one release was, panicking where the
+    public count is not zero), and then subtracts one from `held`,
+    touching nothing after. (5) busy (held_beyond, under the name
+    lock, taken under the mount lock: LOCKORDER's tmpfs after
+    mount) loads `held` and then the root's public count and
+    answers held unless they are 1 and 2. (6) That the emitted
+    vnode_put calls a public vnode's release once for each zero of
+    its count, with no lock, and that the core takes a public
+    count from zero nowhere (vnode_get is of a vnode held:
+    files/vnode_inv.lean, get_live; mount_root_get of a mount's
+    root, which the mount holds).
+    unmount, after busy said 0, the record unpublished and its two
+    references to the root put (`held` 0, or a panic), walks the
+    tree by each node's `scan` word, down to each directory and up
+    by its parent word, takes each record's and each parent word's
+    reference off its node's own count, and frees each record,
+    each node's frames (the index detached under its node's lock,
+    then tmpfs_tree_free) and each node, a directory after its
+    names, panicking at a node whose own or public count is not
+    then zero and where `nodes`, `charged` or `used` is not 0 at
+    the end; nothing else can
     reach the mount by then. tmpfs_expire: EBUSY where held_beyond
     says held, else the mount's mark exchanged (EAGAIN the first
     time). start.c's mount of /tmp goes through tmpfs_args_of with
@@ -2553,9 +2585,8 @@ establishes is taken as an axiom by everything that runs after it.
     tmpfs_unlinked gives one of the removed node's xnames back, if it
     has one, before putting the name's reference; release gives back
     what is left of them. So every link's charge is taken out of
-    `charged` once. busy marks each node it counts with the walk's
-    number (`seen`, under the name lock), so a node of several names
-    is reached once, and compares a file's count with its nlink;
+    `charged` once. busy counts references from outside and no
+    names (above), so a node of several names is one node to it;
     unmount frees a file at its last record (its nlink counted down,
     nothing else reaching the mount) and panics where `charged` is
     not 0 too. statfs's free nodes are `nlimit` less `charged`.

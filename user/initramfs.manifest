@@ -32,6 +32,7 @@ file bin/t_fusedev 755 user/bin/t_fusedev.elf
 file bin/t_fusemount 755 user/bin/t_fusemount.elf
 file bin/t_fusehello 755 user/bin/t_fusehello.elf
 file bin/t_fusebad 755 user/bin/t_fusebad.elf
+file bin/t_fusehold 755 user/bin/t_fusehold.elf
 file bin/t_netsock 755 user/bin/t_netsock.elf
 file bin/t_link 755 user/bin/t_link.elf
 file bin/t_frames 755 user/bin/t_frames.elf

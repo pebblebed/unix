@@ -1068,7 +1068,16 @@ bodies):
                        and UMOUNT_NOFOLLOW EINVAL first; the target
                        walked; EINVAL for no mount's root and for the
                        root; EBUSY while a file, a context's cwd or
-                       root, or a walk holds a vnode of the mount;
+                       root, or a walk holds a vnode of the mount
+                       (a tmpfs's: by a count of the nodes held from
+                       outside, PLAN.md, x-tmpfs-busy; judged with
+                       every kind of hold, a descriptor in flight
+                       on an AF_UNIX socket and a walk parked in a
+                       FUSE daemon among them). Not held, where
+                       the reference kernel answers EBUSY: a file a
+                       program is running from, since exec copies
+                       the image and keeps no reference
+                       (user/t_tmpmount.c's "d:" line);
                        then DESTROY, when INIT was answered, waited
                        for until the daemon answers (anything: an
                        error or a body is ignored), closes its

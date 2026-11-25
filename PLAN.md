@@ -18,8 +18,9 @@ p7's mm.c and n2f.2's unixname.c, the census at the end and, since
 x-tmpfs-busy, the stub check's line after it), then
 `test/boot/run.sh build/kernel.bin` (229
 checks since w2f), then `test/diff/run.sh
-build/kernel.bin` (45 programs agreeing with the reference kernel
-since n2f.2's t_unixname; 44 before it, and
+build/kernel.bin` (46 programs agreeing with the reference kernel
+since x-tmpfs-busy's t_fusehold; 45 since n2f.2's t_unixname; 44
+before it, and
 43 was written here before n2c's t_udp was counted). The whole gate
 was run once more on 6524ff6, with every grain of 2026-11-25 under
 it, by the coordinating session: 85, 229 and 44, no warning, each at
@@ -136,6 +137,15 @@ build's check of every stub's call graph, tools/stubcheck.py, and
 the assertion at every adaptive acquire, which fired on main at
 boot until its one exemption was made exact; its entry below,
 "x-tmpfs-busy, PART 1 DONE").
+LANDED 2026-11-25, gated: x-tmpfs-busy, part 2 (a tmpfs's busy
+answer is a count, two loads and no walk: a node's public vnode
+counts the references from outside the filesystem, the mount
+counts the nodes so held; trusted C beside the emitted programs,
+no emitted byte changed; its invariant run on executions,
+files/tmpfs_held_sim.py, eight mutants; 22 new hold lines in
+t_tmpmount and the judge t_fusehold, a walk parked in a FUSE
+daemon, every line the reference kernel's; its entry below,
+"x-tmpfs-busy, PART 2 DONE").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -202,8 +212,15 @@ space_protect and space_unmap_run take an untouched entry to name a
 frame; no caller reaches them so since m6, proved of the callers'
 model in piece (b), done; PEB-1112); n2f.3 (local sockets at
 paths, and a datagram socket's names: its needs in n2f.2's entry,
-"LEFT"; no proved program changes; it waits on x-tmpfs-busy's
-landing in files/tmpfs.c);
+"LEFT"; no proved program changes; it waited on x-tmpfs-busy's
+landing in files/tmpfs.c, which has landed: a tmpfs node now has
+two vnodes, and a vnode leaves the filesystem only by hand_out);
+x-tmpfs-held-emit (tmpfs.c's hand-out, public release and busy
+emitted from a model with x-tmpfs-busy's four clauses as its
+invariant; the simulator is its first step, done); a reference to
+the file a program runs from (exec's: the reference kernel's
+umount is EBUSY while it runs, this kernel's 0; x-tmpfs-busy,
+part 2, "FOUND, NOT MENDED");
 sp2 (thread placement at creation, doc/sched-survey.md); w2e
 (rename); u1f and u1g (FUSE's
 writes, after w2d and w2e); c25 (the three-module join, after the
@@ -11906,6 +11923,159 @@ by line with part 2: the hand-out's protocol, the public release's
 order, busy's two loads; run on executions first
 (files/tmpfs_held_sim.py, with mutants). The grain that emits it
 is cut with part 2 (x-tmpfs-held-emit).
+x-tmpfs-busy, PART 2 DONE, 2026-11-25: A TMPFS'S BUSY ANSWER IS A
+COUNT, TWO LOADS AND NO WALK. The owner's words: "Then, make it
+constant time by counting references from outside the filesystem."
+Of the three ways on the issue he chose the third: no walk.
+THE CHOICE is part 1's last paragraph, written before this work:
+beside the emitted programs, in trusted C, no emitted byte changed.
+WHAT IS IN. files/tmpfs.h: a node has two vnodes. `v`, at its head,
+is the public one, the only one the core is ever handed; its count
+is the emitted vnode_get's and vnode_put's, and every reference on
+it is from outside the filesystem (an open file, a context's root
+or cwd, a walk, a mount's record). `own` is the filesystem's: a
+name's reference, a parent word's, and a unit for each hold;
+tmpfs_dir.c's seven programs are handed own vnodes only (tmpfs_nd
+finds the node from one), so their text, their model and their
+theorems are as they were. struct tmpfs: `held`, the holds open,
+where `pass` was; tmpfs_node::seen is gone. files/tmpfs.c:
+hand_out, the one way a vnode leaves the filesystem (a
+compare-and-swap that adds to a public count that is not zero,
+with no lock; from zero under the name lock: `held` one more, the
+count stored 1, the own reference kept as the hold's unit);
+tmpfs_pub_release, the public vnode's release (the unit put, then
+`held` one fewer, its last touch of the mount); tmpfs_release is
+the own vnode's, as the one release was; node_of and node_own tell
+the two vnodes apart by their tables and panic on the wrong one;
+held_beyond is two loads under the name lock (`held` is 1, then
+the root's public count is 2); tmpfs_unmount takes every record's
+and parent word's reference off its node's own count and panics at
+a node freed with either count not zero. kids(), the walk and its
+mark are deleted.
+THE INVARIANT (files/INVARIANTS.md, "A tmpfs's busy answer is a
+count"): count (`held` is the nodes whose public count is not zero,
+the public releases not ended and the hand-outs between their add
+and their store), unit (a node's own count is its records, its
+parent words, its holds' units and the references in a hand),
+alive (nothing touches a freed node or mount), quiet (from a
+not-busy answer to the teardown's end nobody but the unmounter
+holds a public reference or is inside the mount). Who changes
+`held`, holding what: up, hand_out, inside the name lock; down,
+the public release, holding nothing, after its unit's put. Why a
+zero read cannot be followed by a new outside reference: `held`
+rises only under the lock busy holds; with only the root held a
+reference is made only from one on the root or by a crossing,
+which needs the mount lock the unmounter holds; and the root's
+count, read second, is the mount's and the unmounter's. A node of
+several names is counted once a reference: names are on the own
+vnode and in no term of `held`.
+ON EXECUTIONS FIRST (files/tmpfs_held_sim.py, written and run
+before tmpfs.c was touched). Four threads, an instruction a step:
+crossing in, duplicating, putting, looking up, asking the parent,
+creating files and directories, linking, removing, unmounting. 20
+000 runs of 400 steps hold the four clauses; 68 447 unmounts
+tried, 1 533 answered "not busy" beside other threads, 18 467 at
+rest, where every reference is put and every name removed and the
+unmount must succeed. The simulator found nothing wrong with the
+protocol as designed; it found three wrong clauses of its own
+first draft (a release's unit counted twice; a node's free
+forbidden while another thread's release still owed only its one
+from `held`, which is right: that release has put its unit and
+touches only the mount's word; an orphan's parent reference in no
+hand for one step). MUTANTS, each caught:
+  nocount   a hand-out from zero does not count        run 0, count
+  twice     a public release takes two                 run 0, count
+  nolock    a hand-out from zero outside the lock      run 7, count
+  early     a release counts before its unit's put     run 2987, quiet
+  noroot    busy without the root's count              run 0, quiet
+  plain     an add to a zero count, no hold            run 0, count
+  nounit    a hand-out keeps its own reference         run 0, at rest
+  nobusy    busy always says no                        run 0, quiet
+and `directed`, a schedule by hand (a hand-out from zero run
+between busy's two loads, the holder then putting the root): as
+written it cannot be made, the hand-out waiting for the lock;
+under nolock the unmount tears the mount down beside a holder
+(quiet).
+THE TEARDOWN, what bounds it. Nothing does by a constant: it frees
+every node, as long as the mount's names (at most nr_inodes where
+it has one). Nothing can wait on it: it runs after the record is
+unpublished under the mount lock and both references to the root
+are put, with `held` 0, so no thread can reach the mount; it holds
+no lock of the mount's across the walk, takes each node's own lock
+around its index's detach and the frame lock for each frame, a
+section each, and is preemptible throughout. Written in
+concurrency/LOCKORDER's tmpfs entry, whose sentence about
+held_beyond's two passes is gone: the name lock's sections are
+again one search of one directory's list or less.
+THE JUDGES, first. user/t_tmpmount.c: 22 new "t:" lines (469 in
+all), each a hold on a fresh mount with the answer while it is
+kept and after: a cwd at the mount's root; a file of two names
+open by the second, the first unlinked, then both; a link's
+target open with both inside; the link itself held (O_PATH with
+O_NOFOLLOW); a link inside to a file outside, open, which holds
+nothing of the mount (0); a link outside to a file inside; an
+O_PATH descriptor; a duplicate with the first closed; a
+descriptor a child inherited; another process's cwd inside; a
+descriptor in flight on an AF_UNIX socket (SCM_RIGHTS), the
+sender's closed; a mount two down. user/t_fusehold.c, new, in
+test/diff's list (46 programs) with its manifest (the reference
+kernel's fuse.ko): a tmpfs link to a name of a FUSE mount whose
+daemon, the judge's own child, keeps the LOOKUP unanswered; a
+second child's stat is parked there holding the link: umount
+EBUSY, and 0 once the daemon has answered; 10 lines. Every line is
+the reference kernel's. On main before the change (the walk),
+with the new judges: 469 and 10 agree too, so the walk was exact
+for every hold judged and this part changes the answer's cost,
+not the answer. After: the same.
+FOUND, NOT MENDED: a program running from a file of the mount.
+The reference kernel answers EBUSY while it runs; this kernel 0,
+main the same, since exec copies the image and keeps no reference
+to its file. On a "d:" line of t_tmpmount (shown, not compared)
+and in syscall/ABI.md, umount2. The mend is exec's (a reference
+to the image's vnode for the life of the mm), not a tmpfs's.
+FUSE. Not changed. Its busy (fuse_vnops.c, fusefs_held) is
+FUSE_NODES_MAX squared loads under its node table's lock: a
+constant, so nothing forces it; the same split (a public vnode
+whose count is the outside references, the table's own beside it)
+would make it two loads, and u1h's unmount can take the count as
+it stands.
+TRUSTED (arch/x86_64/INVARIANTS.md, tmpfs.c, "The count of
+holds", six numbered lines): the two vnodes told apart; that
+hand_out is the only way out and only it and the mount store a
+public count; its zero test and its lock; the release's order;
+busy's two loads and their order; that the emitted vnode_put
+calls a release once a zero and the core takes no public count
+from zero. NOT PROVED: any of it; that is the cut below.
+ASSERTED: the teardown's two panics (held not 0; a node freed
+with a count not zero) are clause `unit` with no hold left, at
+every node of every unmount the tests make; the two vnodes'
+tables; tmpfs_release's "released with references from outside".
+COST. A node is one struct vnode larger, less the walk's mark:
+336 bytes where it was 256. A lookup that finds its node held is a
+compare-and-swap and a put more than it was; one that finds it
+unheld takes the name lock a second time for three instructions.
+LEFT, each cut. (1) x-tmpfs-held-emit: hand_out, the public
+release and busy emitted from a model (a program of model/Lang.lean
+beside tmpfs_dir.lean's, the name lock through its specification)
+with the four clauses as its invariant and a step theorem; the
+simulator is its first step, done. (2) The running program's
+EBUSY, exec's. (3) FUSE's busy by the same count, with u1h. (4) A
+LOCKORDER_CHECK=0 build has no assertion of part 1's sentence at
+the acquire (the owner's open question on that switch).
+THE GATE, as run (2026-11-25, on d22bbf7, part 1 as pushed, and
+the change; the cloud container, four cores). Before it, in a side
+worktree on part 1's code and NOCHECK=1: test/boot PASS 229 and
+test/diff 45 of 45 (44 and t_fusehold). The gate: make, no warning
+(no Lean changed: minutes), 87 "matches" lines, no emitted file new
+or changed, test/tmpfs_unlink's line (the judge of the remove on
+the real bodies, now of the own vnode), "census: 81 listings, 7315
+instructions", the stub check's line as in part 1; test/boot PASS,
+229 checks, t_tmpstress's phases and the boot's own mount and
+unmount selftests among them; test/diff PASS, 46 of 46, t_tmpmount's
+469 lines, t_fusehold's 10, t_tmpfs's 198, t_tmplink's 73,
+t_getcwd's 79 and n2f.2's t_unixname's 59 among them; each at its
+first run. The simulator as committed: PASS 20 000 runs of 400
+steps, eight mutants and the directed schedule as tabled above.
 (x-getcwd-vnode-path, PEB-731; HANDOFF's queue, "getcwd on
 vnode_path", and w2d's LEFT, the nested getcwd across the tmpfs
 mount; taken 2026-11-25)

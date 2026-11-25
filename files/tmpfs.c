@@ -23,13 +23,21 @@
  * emitted cut for the right pages (the arithmetic from the size to
  * (hi, lo) and z, tmpfs_truncate).
  *
- * References. A node is made with one reference, its maker's. A name
- * is one more, taken and put by tmpfs_dir.c inside the name lock's
- * section, so a lookup, whose get is inside a section too, never
- * finds a node whose count can reach zero (files/tmpfs_dir_thm.lean,
- * get_live). The root has the mount's and its parent word's, its
- * own. An unmount asks busy, which counts every reference against
- * these (held_beyond), and frees the tree (tmpfs_unmount).
+ * References. A node has two vnodes (files/tmpfs.h). The own one is
+ * the filesystem's: a node is made with one reference on it, its
+ * maker's; a name is one more, taken and put by tmpfs_dir.c inside
+ * the name lock's section, so a lookup, whose get is inside a section
+ * too, never finds a node whose count can reach zero
+ * (files/tmpfs_dir_thm.lean, get_live); a directory's parent word is
+ * one on its parent's. The public one is the core's: every vnode an
+ * operation here answers is a public one, made from an own reference
+ * by hand_out and by nothing else, so its count is the references
+ * from outside the filesystem, exactly, and it holds one own
+ * reference, a unit, from the hand-out that takes its count from zero
+ * to the end of the release its next zero calls (tmpfs_pub_release).
+ * `held` counts those holds. An unmount asks busy, which reads it and
+ * the root's public count (held_beyond), and frees the tree
+ * (tmpfs_unmount). files/tmpfs_held_sim.py runs this paragraph.
  *
  * Counts. `used` is the pages charged, moved by the emitted
  * tmpfs_page_make and tmpfs_tree_free under `limit`; `nodes` the
@@ -48,8 +56,10 @@
  * record naming a node, by the insert that names a new file.
  *
  * Locks. The name lock (class tmpfs) is taken and released inside
- * tmpfs_dir.c's seven operations and here by held_beyond (an
- * unmount's busy, under the mount lock, and MNT_EXPIRE's test); a
+ * tmpfs_dir.c's seven operations and here by hand_out, where a
+ * public count leaves zero, and by held_beyond (an unmount's busy,
+ * under the mount lock, and MNT_EXPIRE's test): three and two loads
+ * and exchanges, no walk; a
  * node's lock (the same class: no two locks of a tmpfs are held
  * together) by `lock` and `unlock` for the core, and here around an
  * open's truncation, a release's, getattr's read of the size and the
@@ -71,11 +81,30 @@
 #include "lib/panic.h"
 
 _Static_assert(TMPFS_SLOTS * sizeof(struct frame *) == FRAME_SIZE, "an index frame is TMPFS_SLOTS slots");
-_Static_assert(offsetof(struct tmpfs_node, v) == 0, "a tmpfs vnode is its node");
+_Static_assert(offsetof(struct tmpfs_node, v) == 0, "a tmpfs node is its public vnode");
 
-static const struct vnode_ops tmpfs_vops;
+static const struct vnode_ops tmpfs_vops;       /* the public vnode's: every operation */
+static const struct vnode_ops tmpfs_own_ops;    /* the own vnode's: its release */
 
-static struct tmpfs_node *node_of(struct vnode *v) { return tmpfs_nd(v); }
+/* The node of a public vnode, which is what the core hands every
+ * operation; and a node's own vnode, which is what tmpfs_dir.c is
+ * handed. The two are told apart by their tables, and a mix-up is a
+ * panic, not a count on the wrong word. */
+static struct tmpfs_node *node_of(struct vnode *v)
+{
+    if (v->ops != &tmpfs_vops)
+        panic("tmpfs: a vnode that is no node's public one");
+    return (struct tmpfs_node *)v;
+}
+
+static struct vnode *own_of(struct tmpfs_node *n) { return &n->own; }
+
+static struct tmpfs_node *node_own(struct vnode *x)
+{
+    if (x->ops != &tmpfs_own_ops)
+        panic("tmpfs: a vnode that is no node's own one");
+    return tmpfs_nd(x);
+}
 
 /* --- The primitives of tmpfs_dir.c and tmpfs_pages.c ---------------- */
 
@@ -95,7 +124,9 @@ void tmpfs_ent_name(struct tmpfs_ent *e, const char *name, uint64_t len)
 
 void tmpfs_ent_out(const struct tmpfs_ent *e, struct kdirent *out)
 {
-    const struct vnode *x = e->node;                 /* a record in a list: a node (tmpfs_dir_thm, dir_list) */
+    const struct vnode *x = &tmpfs_nd(e->node)->v;   /* a record in a list: a node (tmpfs_dir_thm,
+                                                        dir_list); its number and kind are its public
+                                                        vnode's */
     out->ino = x->ino;
     out->type = S_ISDIR(x->mode) ? DT_DIR : S_ISLNK(x->mode) ? DT_LNK : DT_REG;
     out->namelen = e->namelen;
@@ -254,10 +285,11 @@ static void xname_giveback(struct tmpfs_node *n)
     }
 }
 
-/* A node no one else names: one reference, the caller's, no name
- * (nlink 0), no byte, charged to the mount's count of nodes. NULL
- * with *err ENOSPC at the node limit or ENOMEM. The count's store is
- * an exchange and the last, as file_new's. */
+/* A node no one else names: one reference on its own vnode, the
+ * caller's, none on its public one, no name (nlink 0), no byte,
+ * charged to the mount's count of nodes. NULL with *err ENOSPC at the
+ * node limit or ENOMEM. The count's store is an exchange and the
+ * last, as file_new's. */
 static struct tmpfs_node *node_new(struct tmpfs *tf, uint32_t mode, uint64_t *err)
 {
     if (!node_charge(tf)) {
@@ -275,6 +307,8 @@ static struct tmpfs_node *node_new(struct tmpfs *tf, uint32_t mode, uint64_t *er
     n->v.mnt = tf->mnt;
     n->v.mode = mode;
     n->v.ino = __atomic_fetch_add(&tf->next_ino, 1, __ATOMIC_ACQ_REL);
+    n->own.ops = &tmpfs_own_ops;
+    n->own.mnt = tf->mnt;
     n->tf = tf;
     n->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_TMPFS);
     n->dir.nextc = 2;                                /* after "." and "..": a cookie is never 0 */
@@ -282,19 +316,60 @@ static struct tmpfs_node *node_new(struct tmpfs *tf, uint32_t mode, uint64_t *er
                                                         root's (every caller is uid 0) */
     tset(n->mtime, n->atime);
     tset(n->ctime, n->atime);
-    (void)__atomic_exchange_n(&n->v.refs, 1, __ATOMIC_SEQ_CST);
+    (void)__atomic_exchange_n(&n->own.refs, 1, __ATOMIC_SEQ_CST);
     return n;
 }
 
-/* The count's zero (files/vnode.c's vnode_put): nothing names the
- * node, no directory (a name is a reference) and no one else. Its
+/* An own reference the caller holds on n becomes a public one, which
+ * is how every vnode leaves the filesystem. Where the public count is
+ * not zero a hold is open: one is added by compare-and-swap, never to
+ * a zero, with no lock, and the own reference is put (the hold has
+ * its unit). Where it is zero the hold is opened under the name lock:
+ * the count read again there (only this path takes it from zero, so
+ * under the lock a zero stays one), `held` one more, then the count
+ * stored 1; the caller's own reference stays as the hold's unit. So
+ * `held` moves up only inside the name lock, where busy reads it, and
+ * a public count that is zero has no one who could add to it but a
+ * holder of the lock (files/tmpfs_held_sim.py: nolock, plain,
+ * nocount, nounit). */
+static struct vnode *hand_out(struct tmpfs_node *n)
+{
+    struct tmpfs *tf = n->tf;
+    uint64_t c = __atomic_load_n(&n->v.refs, __ATOMIC_ACQUIRE);
+    while (c != 0) {
+        if (__atomic_compare_exchange_n(&n->v.refs, &c, c + 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            vnode_put(own_of(n));                    /* never the last: the hold's unit is another */
+            return &n->v;
+        }
+    }
+    adaptive_acquire(&tf->lock);
+    c = __atomic_load_n(&n->v.refs, __ATOMIC_ACQUIRE);
+    while (c != 0) {
+        if (__atomic_compare_exchange_n(&n->v.refs, &c, c + 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            adaptive_release(&tf->lock);
+            vnode_put(own_of(n));
+            return &n->v;
+        }
+    }
+    (void)__atomic_fetch_add(&tf->held, 1, __ATOMIC_ACQ_REL);
+    (void)__atomic_exchange_n(&n->v.refs, 1, __ATOMIC_SEQ_CST);
+    adaptive_release(&tf->lock);
+    return &n->v;
+}
+
+/* The own count's zero (files/vnode.c's vnode_put of the own vnode):
+ * nothing names the node, no directory (a name is a reference), no
+ * hold (a hold has a unit) and no one inside the filesystem. Its
  * frames go back, a link's text, the names a link charged that no
  * unlink gave back, then its record. */
-static void tmpfs_release(struct vnode *v)
+static void tmpfs_release(struct vnode *x)
 {
-    struct tmpfs_node *n = node_of(v);
+    struct tmpfs_node *n = node_own(x);
+    struct vnode *v = &n->v;
     struct tmpfs *tf = n->tf;
-    struct vnode *parent = tmpfs_dir_orphan(tf, v);
+    if (__atomic_load_n(&v->refs, __ATOMIC_ACQUIRE) != 0)
+        panic("tmpfs: a node released with %lu references from outside", v->refs);
+    struct vnode *parent = tmpfs_dir_orphan(tf, x);
     adaptive_acquire(&n->lock);                      /* no one contends: tmpfs_index_detach's caller holds it */
     struct frame *rt = tmpfs_index_detach(n);
     adaptive_release(&n->lock);
@@ -312,21 +387,39 @@ static void tmpfs_release(struct vnode *v)
                                                         one (256 deep in t_tmpfs) uses no stack */
 }
 
-/* The name's reference still holds the exact node removed, including
- * when another CPU replaced the name after a caller's earlier lookup.
- * The directory program calls this only after releasing the name lock.
- * A name a link charged is given back while the name's reference still
- * holds the node (a directory has none: a link of one is EPERM). */
-void tmpfs_unlinked(struct vnode *v)
+/* The public count's zero (vnode_put of the public vnode): the hold
+ * ends. Its unit is put, which may free the node (and, by
+ * tmpfs_release's chain, its removed ancestors), and then `held` is
+ * one fewer: after the put, so that a release in flight is a hold an
+ * unmount's busy still sees, and the last of this thread's touches
+ * of the mount (tf is read before the put: the node may be gone
+ * after it). A hand-out may open the node's next hold before this
+ * runs: each hold has a unit and a count of its own, so the two do
+ * not meet (files/tmpfs_held_sim.py: early, twice). */
+static void tmpfs_pub_release(struct vnode *v)
 {
     struct tmpfs_node *n = node_of(v);
+    struct tmpfs *tf = n->tf;
+    vnode_put(own_of(n));
+    (void)__atomic_fetch_sub(&tf->held, 1, __ATOMIC_ACQ_REL);
+}
+
+/* The name's reference still holds the exact node removed, including
+ * when another CPU replaced the name after a caller's earlier lookup.
+ * The directory program calls this only after releasing the name lock,
+ * with the node's own vnode, the one a record names.
+ * A name a link charged is given back while the name's reference still
+ * holds the node (a directory has none: a link of one is EPERM). */
+void tmpfs_unlinked(struct vnode *x)
+{
+    struct tmpfs_node *n = node_own(x);
     adaptive_acquire(&n->lock);
     uint64_t t[2];
     now(t);
     tset(n->ctime, t);
     adaptive_release(&n->lock);
     xname_giveback(n);
-    vnode_put(v);
+    vnode_put(x);
 }
 
 /* --- The vnode operations ------------------------------------------- */
@@ -340,16 +433,18 @@ static uint64_t tmpfs_lookup(struct vnode *dir, const char *name, uint64_t len, 
         return ERR(ENOTDIR);
     struct tmpfs_node *d = node_of(dir);
     struct vnode *x;
-    if (is_dot(name, len))
-        x = vnode_get(dir);
-    else if (is_dotdot(name, len))                   /* the parent word's node, a root's itself (the walk
+    if (is_dot(name, len)) {
+        *out = vnode_get(dir);                       /* one more of a public reference the caller holds */
+        return 0;
+    }
+    if (is_dotdot(name, len))                        /* the parent word's node, a root's itself (the walk
                                                         crosses to the covered vnode's before asking) */
-        x = tmpfs_dir_parent(d->tf, dir);
+        x = tmpfs_dir_parent(d->tf, own_of(d));
     else
-        x = tmpfs_dir_lookup(d->tf, dir, name, len);
+        x = tmpfs_dir_lookup(d->tf, own_of(d), name, len);
     if (x == NULL)
         return ERR(ENOENT);
-    *out = x;
+    *out = hand_out(node_own(x));
     return 0;
 }
 
@@ -369,11 +464,11 @@ static uint64_t tmpfs_readdir(struct vnode *dir, uint64_t *pos, struct kdirent *
     if (__atomic_load_n(&d->state, __ATOMIC_ACQUIRE) != TMPFS_LIVE)
         return 0;                                   /* an open removed directory lists no dots either */
     if (*pos < 2) {
-        uint64_t top = *pos == 0 ? 0 : tmpfs_dir_next(d->tf, dir, UINT64_MAX, out);
-        struct vnode *p = *pos == 0 ? vnode_get(dir) : tmpfs_dir_parent(d->tf, dir);
-        out->ino = p != NULL ? p->ino : dir->ino;
+        uint64_t top = *pos == 0 ? 0 : tmpfs_dir_next(d->tf, own_of(d), UINT64_MAX, out);
+        struct vnode *p = *pos == 0 ? NULL : tmpfs_dir_parent(d->tf, own_of(d));
+        out->ino = p != NULL ? node_own(p)->v.ino : dir->ino;
         if (p != NULL)
-            vnode_put(p);
+            vnode_put(p);                            /* an own reference, never handed out */
         out->type = DT_DIR;
         out->namelen = (uint8_t)(*pos + 1);
         memcpy(out->name, "..", 3);
@@ -381,7 +476,7 @@ static uint64_t tmpfs_readdir(struct vnode *dir, uint64_t *pos, struct kdirent *
         *pos += 1 + top;
         return 1;
     }
-    uint64_t c = tmpfs_dir_next(d->tf, dir, *pos - 1, out);
+    uint64_t c = tmpfs_dir_next(d->tf, own_of(d), *pos - 1, out);
     if (c == 0)
         return 0;
     *pos = c + 1;
@@ -426,21 +521,21 @@ static uint64_t tmpfs_make(struct vnode *dir, const char *name, uint64_t len, ui
     if (n == NULL && err == ERR(ENOSPC)) {           /* at the node limit: a name that is there is still
                                                         answered, as the reference kernel's lookup comes
                                                         before its charge (EEXIST, or the node) */
-        struct vnode *x = tmpfs_dir_lookup(d->tf, dir, name, len);
+        struct vnode *x = tmpfs_dir_lookup(d->tf, own_of(d), name, len);
         if (x == NULL)
             return err;
         if (excl) {
             vnode_put(x);
             return ERR(EEXIST);
         }
-        *out = x;
+        *out = hand_out(node_own(x));
         return 0;
     }
     struct tmpfs_ent *e = kmalloc(sizeof *e);
     char *t = kind == S_IFLNK && n != NULL ? kmalloc(tlen + 1) : NULL;
     if (n == NULL || e == NULL || (kind == S_IFLNK && t == NULL)) {
         if (n != NULL)
-            vnode_put(&n->v);                        /* the one reference: released */
+            vnode_put(own_of(n));                    /* the one reference: released */
         if (e != NULL)
             kfree(e);
         if (t != NULL)
@@ -455,22 +550,22 @@ static uint64_t tmpfs_make(struct vnode *dir, const char *name, uint64_t len, ui
         n->v.link = t;                               /* the release frees it */
         n->v.size = tlen;
     }
-    struct vnode *was = tmpfs_dir_insert(d->tf, dir, e, &n->v, directory, name, len, &err);
+    struct vnode *was = tmpfs_dir_insert(d->tf, own_of(d), e, own_of(n), directory, name, len, &err);
     if (was == NULL && err == 0) {                   /* made: the record is the list's, the node named */
         dir_changed(d);
-        *out = &n->v;
+        *out = hand_out(n);                          /* the maker's reference is the caller's public one */
         return 0;
     }
     kfree(e);                                        /* the name was there, or the directory was
                                                         removed: nothing was made */
-    vnode_put(&n->v);
+    vnode_put(own_of(n));
     if (was == NULL)
         return err;
     if (excl) {
         vnode_put(was);
         return ERR(EEXIST);
     }
-    *out = was;
+    *out = hand_out(node_own(was));
     return 0;
 }
 
@@ -510,18 +605,20 @@ static uint64_t tmpfs_link(struct vnode *v, struct vnode *dir, const char *name,
         return ERR(ENOTDIR);
     if (len > NAME_MAX)
         return ERR(ENAMETOOLONG);
+    if (v->ops != &tmpfs_vops)
+        return ERR(EXDEV);
     struct tmpfs_node *d = node_of(dir), *n = node_of(v);
-    if (v->ops != &tmpfs_vops || n->tf != d->tf)
+    if (n->tf != d->tf)
         return ERR(EXDEV);
     if (S_ISDIR(v->mode))
         return ERR(EPERM);
-    if (__atomic_load_n(&v->nlink, __ATOMIC_ACQUIRE) == 0)
+    if (__atomic_load_n(&n->own.nlink, __ATOMIC_ACQUIRE) == 0)
         return ERR(ENOENT);
     if (at_reserve())
         return ERR(ENOMEM);
     if (!name_charge(d->tf)) {                       /* at the node limit: a name that is there is EEXIST,
                                                         as the reference kernel's lookup is first */
-        struct vnode *x = tmpfs_dir_lookup(d->tf, dir, name, len);
+        struct vnode *x = tmpfs_dir_lookup(d->tf, own_of(d), name, len);
         if (x == NULL)
             return ERR(ENOSPC);
         vnode_put(x);
@@ -535,7 +632,7 @@ static uint64_t tmpfs_link(struct vnode *v, struct vnode *dir, const char *name,
     }
     memset(e, 0, sizeof *e);
     uint64_t err = 0;
-    struct vnode *was = tmpfs_dir_insert(d->tf, dir, e, v, 0, name, len, &err);
+    struct vnode *was = tmpfs_dir_insert(d->tf, own_of(d), e, own_of(n), 0, name, len, &err);
     if (was == NULL && err == 0) {                   /* named: the node's ctime, the directory's times */
         adaptive_acquire(&n->lock);
         uint64_t t[2];
@@ -578,7 +675,7 @@ static uint64_t tmpfs_remove(struct vnode *dir, const char *name, uint64_t len, 
         return ERR(ENOTDIR);
     struct tmpfs_node *d = node_of(dir);
     uint64_t err = 0;
-    struct tmpfs_ent *e = tmpfs_dir_remove(d->tf, dir, directory, name, len, &err);
+    struct tmpfs_ent *e = tmpfs_dir_remove(d->tf, own_of(d), directory, name, len, &err);
     if (e == NULL)
         return err != 0 ? err : ERR(ENOENT);
     kfree(e);                                        /* out of the list, its reference put: the caller's */
@@ -818,17 +915,21 @@ static uint64_t tmpfs_getattr(struct vnode *v, struct kstat *st)
     st->ctime[0] = n->ctime[0];
     st->ctime[1] = n->ctime[1];
     adaptive_release(&n->lock);
-    st->nlink = __atomic_load_n(&v->nlink, __ATOMIC_ACQUIRE);
+    st->nlink = __atomic_load_n(&n->own.nlink, __ATOMIC_ACQUIRE);
     return 0;
 }
 
 static const struct vnode_ops tmpfs_vops = {
     .lookup = tmpfs_lookup, .getattr = tmpfs_getattr, .read = tmpfs_read, .readdir = tmpfs_readdir,
-    .release = tmpfs_release, .create = tmpfs_create, .unlink = tmpfs_unlink, .write = tmpfs_write,
+    .release = tmpfs_pub_release, .create = tmpfs_create, .unlink = tmpfs_unlink, .write = tmpfs_write,
     .open = tmpfs_open, .lock = tmpfs_lock, .unlock = tmpfs_unlock, .setattr = tmpfs_setattr,
     .fsync = tmpfs_fsync, .mkdir = tmpfs_mkdir, .rmdir = tmpfs_rmdir, .link = tmpfs_link,
     .symlink = tmpfs_symlink, .readlink = tmpfs_readlink,
 };
+
+/* The own vnode's table: the core never sees one, so it has the
+ * release and nothing else. */
+static const struct vnode_ops tmpfs_own_ops = { .release = tmpfs_release };
 
 /* --- The filesystem type -------------------------------------------- */
 
@@ -882,10 +983,13 @@ uint64_t tmpfs_args_of(const char *s, uint64_t len, uint64_t src0, uint64_t stfl
 /* A mount: its arguments are a struct tmpfs_args (tmpfs_args_of's).
  * The size limit in pages, none being all of memory's frames (the
  * reserve's test stops a write first), the node limit, the root a
- * directory of the mode, owner and group asked, inode 1, with the
- * mount's reference and its parent word's, its own, charged as the
- * first node (the reference kernel's root counts against
- * nr_inodes); read-only (mount.rdonly) where its f_flags say so. */
+ * directory of the mode, owner and group asked, inode 1, its own
+ * parent, charged as the first node (the reference kernel's root
+ * counts against nr_inodes), handed to the mount as the mount's one
+ * public reference, the root's hold opened here with no lock since
+ * nothing can reach the mount yet: `held` is 1 from here to the
+ * unmount's last put; read-only (mount.rdonly) where its f_flags say
+ * so. */
 static uint64_t tmpfs_mount(struct mount *m, const void *source, uint64_t source_len, struct vnode **root)
 {
     if (source == NULL || source_len != sizeof(struct tmpfs_args))
@@ -911,7 +1015,9 @@ static uint64_t tmpfs_mount(struct mount *m, const void *source, uint64_t source
     r->uid = a->uid;
     r->gid = a->gid;
     tf->rootn = r;
-    tmpfs_dir_root(tf, &r->v);                       /* a live directory, its own parent, nlink 2 */
+    tmpfs_dir_root(tf, own_of(r));                   /* a live directory, its own parent, nlink 2 */
+    tf->held = 1;                                    /* the root's hold, the maker's reference its unit */
+    (void)__atomic_exchange_n(&r->v.refs, 1, __ATOMIC_SEQ_CST);
     m->priv = tf;
     m->rdonly = (a->stflags & ST_RDONLY) != 0;      /* before the record is published (vfs.h) */
     *root = &r->v;
@@ -949,67 +1055,27 @@ static uint64_t tmpfs_statfs(struct vnode *v, struct kstatfs *st)
     return 0;
 }
 
-/* Whether a vnode of the mount is held beyond the filesystem's own
- * references and `extra` to the root (an unmount's: the mount's and
- * the unmounter's), read under the name lock, so exact against the
- * lookups (tmpfs_dir.c's and ".."'s gets are inside its sections,
- * and a get outside one is of a vnode already held). The filesystem's
- * own: a name's one to its node (so a file of several names, a hard
- * link's, has its nlink: the records naming it, files/tmpfs_dir_thm's
- * link_names, exact under the lock), a directory's parent word's one
- * to its parent (so each directory under a node, one each), the
- * root's word to itself. A node no name reaches (an unlinked file
- * open, a removed directory held, a release not yet done) is seen as
- * `nodes` more than the nodes reached; a node of several names is
- * counted once, at the first of its records the walk meets (`seen`,
- * this walk's mark). The walk goes down the lists by each
- * directory's `scan` and up by the parent words; its section is two
- * passes of every list, at most the mount's charged names (LOCKORDER,
- * tmpfs). */
-static uint64_t kids(struct tmpfs_node *d)
+/* Whether a node of the mount is held from outside, beyond the two
+ * references an unmount accounts for: the mount's to the root and the
+ * unmounter's own. Two loads under the name lock, no walk
+ * (files/INVARIANTS.md, "A tmpfs's busy answer is a count"): `held`
+ * is 1, so the root's is the only hold open and no public release is
+ * in flight; the root's public count is 2. Exact, and a "no" stays
+ * true until the caller's own puts, by this argument, which
+ * files/tmpfs_held_sim.py runs (quiet; its mutants noroot, nolock and
+ * nobusy): `held` rises only under this lock, so from the first load
+ * to the release no node but the root gains a hold; with only the
+ * root held, a public reference is made only from one on the root (a
+ * duplicate, or a lookup's hand-out, which needs this lock to leave
+ * zero) or by a walk's crossing into the mount, which needs the mount
+ * lock the unmounter holds; and at the second load the root has the
+ * mount's and the unmounter's and no third to make one from. The
+ * order matters: the count first, the root second. */
+static bool held_beyond(struct tmpfs *tf)
 {
-    uint64_t k = 0;
-    for (struct tmpfs_ent *e = d->dir.head; e != NULL; e = e->next)
-        if (S_ISDIR(e->node->mode))
-            k++;
-    return k;
-}
-
-static bool held_beyond(struct tmpfs *tf, struct tmpfs_node *rt, uint64_t extra)
-{
-    bool held = false;
-    uint64_t reached = 1;
     adaptive_acquire(&tf->lock);
-    uint64_t pass = ++tf->pass;
-    struct tmpfs_node *x = rt;
-    if (__atomic_load_n(&rt->v.refs, __ATOMIC_ACQUIRE) != 1 + extra + kids(rt))
-        held = true;
-    x->scan = x->dir.head;
-    while (!held) {
-        struct tmpfs_ent *e = x->scan;
-        if (e == NULL) {
-            if (x == rt)
-                break;
-            x = node_of(x->parent);
-            continue;
-        }
-        x->scan = e->next;
-        struct tmpfs_node *c = node_of(e->node);
-        bool dir = S_ISDIR(c->v.mode);
-        if (c->seen != pass) {
-            c->seen = pass;
-            reached++;
-        }
-        if (__atomic_load_n(&c->v.refs, __ATOMIC_ACQUIRE) !=
-            (dir ? 1 + kids(c) : __atomic_load_n(&c->v.nlink, __ATOMIC_ACQUIRE)))
-            held = true;
-        else if (dir) {
-            c->scan = c->dir.head;
-            x = c;
-        }
-    }
-    if (!held && reached != __atomic_load_n(&tf->nodes, __ATOMIC_ACQUIRE))
-        held = true;
+    bool held = __atomic_load_n(&tf->held, __ATOMIC_ACQUIRE) != 1 ||
+                __atomic_load_n(&tf->rootn->v.refs, __ATOMIC_ACQUIRE) != 2;
     adaptive_release(&tf->lock);
     return held;
 }
@@ -1017,18 +1083,33 @@ static bool held_beyond(struct tmpfs *tf, struct tmpfs_node *rt, uint64_t extra)
 static uint64_t tmpfs_busy(struct mount *m)
 {
     struct tmpfs *tf = m->priv;
-    return held_beyond(tf, tf->rootn, 2) ? 1 : 0;
+    return held_beyond(tf) ? 1 : 0;
 }
 
-/* After an unmount's busy said no vnode is held and the mount is
- * unpublished: every record, node and frame freed, the tree walked
- * as busy walks it, each directory freed after its names, a file of
- * several names at its last record (its nlink, counted down here).
- * Nothing but this thread can reach the mount, so no lock is
- * contended; the node locks are taken around the index's detach as
- * the release takes them. */
+/* After an unmount's busy said no node is held, the mount is
+ * unpublished and its two references to the root are put (the
+ * second ended the root's hold: `held` is 0): every record, node and
+ * frame freed, the tree walked down the lists by each directory's
+ * `scan` and up by the parent words, each directory freed after its
+ * names, a file of several names at its last record. Nothing but
+ * this thread can reach the mount (files/vfs.c's vfs_umount), so no
+ * lock is contended and nothing waits on this walk, which is as long
+ * as the mount's names: it holds no lock across it but each node's
+ * own, around its index's detach as the release takes it, and each
+ * frame's free takes the frame lock for its own section
+ * (concurrency/LOCKORDER, tmpfs).
+ *
+ * The counts are checked on the way, for nothing: each record's
+ * reference and each parent word's is taken off its node's own count
+ * here, and a node is freed with both its counts at zero or the
+ * kernel panics. That is the invariant "a node's own count is its
+ * records, its parent words and its holds' units", with no hold left,
+ * at every node of every unmount. */
 static void node_free(struct tmpfs *tf, struct tmpfs_node *n)
 {
+    if (n->own.refs != 0 || n->v.refs != 0)
+        panic("tmpfs: an unmount found node %lu with %lu references of its own and %lu from outside",
+              n->v.ino, n->own.refs, n->v.refs);
     adaptive_acquire(&n->lock);
     struct frame *rt = tmpfs_index_detach(n);
     adaptive_release(&n->lock);
@@ -1044,11 +1125,16 @@ static void tmpfs_unmount(struct mount *m)
 {
     struct tmpfs *tf = m->priv;
     struct tmpfs_node *x = tf->rootn;
+    if (tf->held != 0)
+        panic("tmpfs: an unmount with %lu nodes held", tf->held);
+    x->own.refs--;                                   /* the root's parent word, its own */
     x->scan = x->dir.head;
     for (;;) {
         struct tmpfs_ent *e = x->scan;
         if (e == NULL) {
-            struct tmpfs_node *p = x == tf->rootn ? NULL : node_of(x->parent);
+            struct tmpfs_node *p = x == tf->rootn ? NULL : tmpfs_nd(x->parent);
+            if (p != NULL)
+                p->own.refs--;                       /* x's parent word */
             node_free(tf, x);
             if (p == NULL)
                 break;
@@ -1056,12 +1142,13 @@ static void tmpfs_unmount(struct mount *m)
             continue;
         }
         x->scan = e->next;
-        struct tmpfs_node *c = node_of(e->node);
+        struct tmpfs_node *c = tmpfs_nd(e->node);
         kfree(e);
+        c->own.refs--;                               /* the record's */
         if (S_ISDIR(c->v.mode)) {
             c->scan = c->dir.head;
             x = c;
-        } else if (--c->v.nlink == 0)
+        } else if (--c->own.nlink == 0)
             node_free(tf, c);
     }
     if (tf->nodes != 0 || tf->charged != 0 || tf->used != 0)
@@ -1083,7 +1170,7 @@ bool tmpfs_owns(struct mount *m)
 uint64_t tmpfs_expire(struct mount *m)
 {
     struct tmpfs *tf = m->priv;
-    if (held_beyond(tf, tf->rootn, 2))
+    if (held_beyond(tf))
         return ERR(EBUSY);
     return __atomic_exchange_n(&tf->expire, 1, __ATOMIC_ACQ_REL) != 0 ? 0 : ERR(EAGAIN);
 }

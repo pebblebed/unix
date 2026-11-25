@@ -1,0 +1,7 @@
+# t_fusehold's image (PLAN.md, x-tmpfs-busy): the gate's manifest and the
+# reference kernel's fuse.ko (test/diff/run.sh takes it out of
+# Alpine's netboot initramfs by user/fuse/refmod.py into
+# build/fuse.ko, once; this kernel's finit_module is ENOSYS and the
+# file goes unread).
+dir  lib 755
+file lib/fuse.ko 644 build/fuse.ko

@@ -354,15 +354,38 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             are outside it; taken by a
                                             walk holding no lock, by a
                                             directory's readdir under
-                                            file, and under mount by an
-                                            unmount's busy answer
-                                            (files/tmpfs.c,
-                                            held_beyond), whose section
-                                            is two passes of every
-                                            directory's list of the
-                                            mount (its nodes: at most
-                                            nr_inodes, where it has
-                                            one), with no vnode_get. A
+                                            file, by a hand-out where a
+                                            node's public count leaves
+                                            zero (files/tmpfs.c,
+                                            hand_out: at most two
+                                            loads, a compare-and-swap,
+                                            an add and an exchange),
+                                            holding no lock, and under
+                                            mount by an unmount's busy
+                                            answer (files/tmpfs.c,
+                                            held_beyond: two loads, no
+                                            walk since x-tmpfs-busy).
+                                            So every section of it is
+                                            a directory's one search
+                                            or less. The teardown
+                                            after a not-busy answer
+                                            (tmpfs_unmount) frees
+                                            every node of the mount,
+                                            as long as its names (at
+                                            most nr_inodes, where it
+                                            has one), under no lock
+                                            of the mount's: by then
+                                            the record is unpublished,
+                                            both references to the
+                                            root are put and `held` is
+                                            0, so no thread can reach
+                                            the mount or wait on the
+                                            walk; it takes each node's
+                                            own lock around its
+                                            index's detach and frame
+                                            for each frame freed, a
+                                            section each, and is
+                                            preemptible throughout. A
                                             file's node lock (files/
                                             tmpfs_pages.c, struct
                                             tmpfs_node::lock; its

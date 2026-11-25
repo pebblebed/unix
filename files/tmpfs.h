@@ -13,7 +13,22 @@
  * pages of its files' bytes, never more than `limit`, moved by
  * compare-and-swap.
  *
- * A node is a struct vnode with its tmpfs part after it. A regular
+ * A node has two vnodes (PLAN.md, x-tmpfs-busy; files/INVARIANTS.md,
+ * "A tmpfs's busy answer is a count"). `v`, first, is the public
+ * one: the only one the core is ever handed, so every reference its
+ * count holds is from outside the filesystem (an open file, a
+ * filesystem context's root or cwd, a walk, a mount's record), taken
+ * and put by the emitted vnode_get and vnode_put. `own` is the
+ * filesystem's: a name's reference, a directory's parent word's and
+ * one unit for each hold, where a hold is the stretch from a public
+ * count's leaving zero (tmpfs.c's hand-out, under the name lock) to
+ * the end of the release its next zero calls. The mount's `held`
+ * counts the holds open, so an unmount's busy answer is two loads
+ * (held is 1, the root's; the root's public count is 2, the mount's
+ * and the unmounter's) and no walk. tmpfs_dir.c's programs are
+ * handed own vnodes only, and tmpfs_nd finds the node from one.
+ *
+ * A node is its public vnode with its tmpfs part after it. A regular
  * file's bytes are in frames (owner FRAME_OWNER_TMPFS) found through
  * a two-level index: `root`, a frame of TMPFS_SLOTS slots, each NULL
  * or a frame of TMPFS_SLOTS slots, each NULL (a hole, read as zeros)
@@ -60,8 +75,10 @@ struct tmpfs {
                                        node past its first (a hard link: Linux's shmem_reserve_inode at
                                        each link); CAS */
     uint64_t nlimit;                /* charged never passes it: ENOSPC; 0 none (nr_inodes=0); at mount */
-    uint64_t pass;                  /* busy's walks, the last one's mark (tmpfs_node::seen); under the
-                                       name lock */
+    uint64_t held;                  /* the holds open: the nodes whose public count is not zero and
+                                       the public releases not yet ended; one more under the name lock
+                                       where a public count leaves zero, one fewer at a public
+                                       release's end; RMW. Busy reads it under the name lock */
     uint64_t bnone;                 /* 1: no size limit was asked (size=0), `limit` all of memory */
     uint64_t stflags;               /* statfs's f_flags of the mount (ST_*), at mount */
     uint64_t expire;                /* MNT_EXPIRE's mark: exchange */
@@ -110,7 +127,8 @@ struct tmpfs_dir {
  * tmpfs_ent_name under that lock, before the record is in the list. */
 struct tmpfs_ent {
     struct tmpfs_ent *next;
-    struct vnode *node;             /* the node named; the record holds one reference while it is in a list */
+    struct vnode *node;             /* the node named, by its own vnode; the record holds one reference
+                                       on it while it is in a list */
     uint64_t cookie;
     uint8_t namelen;
     char name[NAME_MAX + 1];
@@ -127,7 +145,12 @@ struct tmpfs_ent {
  * permission bits of v.mode (whose type bits are never written
  * after the node is made, and are read with no lock). */
 struct tmpfs_node {
-    struct vnode v;                 /* first: a tmpfs vnode is its node */
+    struct vnode v;                 /* first: the public vnode, the core's; its count is the
+                                       references from outside the filesystem */
+    struct vnode own;               /* the filesystem's own: its count is the names, the parent words
+                                       and the holds' units; its nlink the records naming the node.
+                                       What tmpfs_dir.c is handed, and what a record and a parent word
+                                       name */
     struct tmpfs *tf;
     struct adaptive lock;           /* class tmpfs: a regular file's index and size; every node's
                                        attributes below */
@@ -140,20 +163,26 @@ struct tmpfs_node {
     uint32_t gid;
     uint64_t pages;
     uint64_t state;                 /* 0, TMPFS_LIVE or TMPFS_DEAD; under the tmpfs's lock */
-    struct vnode *parent;           /* a directory's parent, a root's itself; one reference; under the lock */
+    struct vnode *parent;           /* a directory's parent's own vnode, a root's its own; one
+                                       reference; under the lock */
     struct tmpfs_ent *scan;         /* an unmount's place in the directory's list (files/tmpfs.c's
-                                       busy and teardown); under the tmpfs's lock, or the teardown's */
+                                       teardown, which nothing else can reach) */
     uint64_t xnames;                /* the names past the first charged to the mount (`charged`), each
                                        given back by an unlink or at the release; RMW */
-    uint64_t seen;                  /* the busy walk that last counted this node (tmpfs::pass): a node
-                                       of several names is one node; under the tmpfs's lock */
 };
 
-/* A tmpfs vnode is its node (files/tmpfs.c asserts the offset). */
-static inline struct tmpfs_node *tmpfs_nd(struct vnode *v) { return (struct tmpfs_node *)v; }
+/* The node of an own vnode: what tmpfs_dir.c's programs call on the
+ * vnodes they are handed. (The node of a public vnode is the vnode's
+ * own address: files/tmpfs.c's node_of, which asserts the offset.) */
+static inline struct tmpfs_node *tmpfs_nd(struct vnode *x)
+{
+    return (struct tmpfs_node *)((char *)x - __builtin_offsetof(struct tmpfs_node, own));
+}
 
 /* files/tmpfs_dir.c, generated from files/tmpfs_dir.lean. Each is
- * one section of tf->lock. A directory `d` is its node's vnode.
+ * one section of tf->lock. Every vnode here is a node's own vnode
+ * (tmpfs_node::own), and every reference a reference on it; a
+ * directory `d` is its node's.
  * tmpfs_dir_lookup: the node `name` names in d with a reference for
  *   the caller, taken inside the section; NULL when no record has
  *   the name (so always in a directory that was removed).

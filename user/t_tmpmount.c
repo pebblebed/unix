@@ -33,8 +33,11 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/mount.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
+#include <sys/uio.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #define D "/mnt/a"
@@ -341,6 +344,172 @@ static void unmounts(void)
         umount2(D, 0);
 }
 
+/* The holds unmounts() does not make (PLAN.md, x-tmpfs-busy): every
+ * way a reference from outside the filesystem is kept, each on a
+ * fresh mount, with the answer while it is kept and after. */
+static int held_fd(void)
+{
+    mount("tmpfs", D, "tmpfs", 0, 0);
+    mkdir(D "/a", 0755);
+    int fd = open(D "/a/f", O_WRONLY | O_CREAT, 0644);
+    write(fd, "hello", 5);
+    close(fd);
+    return 0;
+}
+
+static void holds(void)
+{
+    held_fd();
+    chdir(D);
+    printf("t: a cwd at its root: umount %s\n", res(umount2(D, 0)));
+    chdir("/");
+    printf("t: left: umount %s\n", res(umount2(D, 0)));
+
+    /* A file of two names, open by the second. */
+    held_fd();
+    link(D "/a/f", D "/g");
+    int fd = open(D "/g", O_RDONLY);
+    unlink(D "/a/f");
+    printf("t: open by a second name, the first unlinked: umount %s\n", res(umount2(D, 0)));
+    unlink(D "/g");
+    printf("t: both names unlinked, still open: umount %s\n", res(umount2(D, 0)));
+    close(fd);
+    printf("t: closed: umount %s\n", res(umount2(D, 0)));
+
+    /* Symbolic links: inside to inside, the link itself, inside to
+     * outside (the file held is not the mount's), outside to inside. */
+    held_fd();
+    symlink("a/f", D "/l");
+    fd = open(D "/l", O_RDONLY);
+    printf("t: a link's target open, both inside: umount %s\n", res(umount2(D, 0)));
+    close(fd);
+    fd = open(D "/l", O_PATH | O_NOFOLLOW);
+    printf("t: the link itself held (O_PATH|O_NOFOLLOW): umount %s\n", res(umount2(D, 0)));
+    close(fd);
+    symlink("/etc/motd", D "/out");
+    fd = open(D "/out", O_RDONLY);
+    printf("t: a link inside to a file outside, open (%d): umount %s\n", fd >= 0, res(umount2(D, 0)));
+    close(fd);
+    held_fd();
+    symlink(D "/a/f", "/tmp/into");
+    fd = open("/tmp/into", O_RDONLY);
+    printf("t: a link outside to a file inside, open (%d): umount %s\n", fd >= 0, res(umount2(D, 0)));
+    close(fd);
+    unlink("/tmp/into");
+    printf("t: closed: umount %s\n", res(umount2(D, 0)));
+
+    /* Descriptors: O_PATH, a duplicate, one a child inherited, one in
+     * flight over an AF_UNIX socket. */
+    held_fd();
+    fd = open(D "/a/f", O_PATH);
+    printf("t: an O_PATH descriptor: umount %s\n", res(umount2(D, 0)));
+    close(fd);
+    fd = open(D "/a/f", O_RDONLY);
+    int d2 = dup(fd);
+    close(fd);
+    printf("t: a duplicate, the first closed: umount %s\n", res(umount2(D, 0)));
+    close(d2);
+    printf("t: closed: umount %s\n", res(umount2(D, 0)));
+
+    held_fd();
+    int go[2], back[2];
+    char c = 0;
+    pipe(go);
+    pipe(back);
+    fd = open(D "/a/f", O_RDONLY);
+    pid_t pid = fork();
+    if (pid == 0) {
+        write(back[1], &c, 1);
+        read(go[0], &c, 1);
+        _exit(0);
+    }
+    read(back[0], &c, 1);
+    close(fd);
+    printf("t: a descriptor a child inherited: umount %s\n", res(umount2(D, 0)));
+    write(go[1], &c, 1);
+    waitpid(pid, NULL, 0);
+    printf("t: the child gone: umount %s\n", res(umount2(D, 0)));
+
+    held_fd();
+    pid = fork();
+    if (pid == 0) {
+        chdir(D "/a");
+        write(back[1], &c, 1);
+        read(go[0], &c, 1);
+        _exit(0);
+    }
+    read(back[0], &c, 1);
+    printf("t: another process's cwd inside: umount %s\n", res(umount2(D, 0)));
+    write(go[1], &c, 1);
+    waitpid(pid, NULL, 0);
+    printf("t: the process gone: umount %s\n", res(umount2(D, 0)));
+
+    held_fd();
+    int sv[2];
+    socketpair(AF_UNIX, SOCK_STREAM, 0, sv);
+    fd = open(D "/a/f", O_RDONLY);
+    union {
+        struct cmsghdr h;
+        char buf[CMSG_SPACE(sizeof(int))];
+    } u;
+    memset(&u, 0, sizeof u);
+    struct iovec iov = { &c, 1 };
+    struct msghdr mh = { .msg_iov = &iov, .msg_iovlen = 1, .msg_control = u.buf, .msg_controllen = sizeof u.buf };
+    u.h.cmsg_level = SOL_SOCKET;
+    u.h.cmsg_type = SCM_RIGHTS;
+    u.h.cmsg_len = CMSG_LEN(sizeof(int));
+    memcpy(CMSG_DATA(&u.h), &fd, sizeof(int));
+    long sent = sendmsg(sv[0], &mh, 0);
+    close(fd);
+    printf("t: a descriptor in flight on a socket (sent %ld): umount %s\n", sent, res(umount2(D, 0)));
+    close(sv[0]);
+    close(sv[1]);
+    printf("t: the socket closed: umount %s\n", res(umount2(D, 0)));
+
+    /* A mount on a directory two down, and the directory between
+     * removed from above: the covered directory is held. */
+    held_fd();
+    mkdir(D "/a/m", 0755);
+    long in = mount("tmpfs", D "/a/m", "tmpfs", 0, "size=4k");
+    printf("t: a mount two down (%s): umount %s\n", res(in), res(umount2(D, 0)));
+    printf("t: its umount %s, then the outer's %s\n", res(umount2(D "/a/m", 0)), res(umount2(D, 0)));
+
+    /* A program run from a file of the mount. The reference kernel
+     * holds the file while the program runs; this kernel copies the
+     * image at exec and holds nothing (syscall/ABI.md, umount2), so
+     * the line is shown and not compared. */
+    held_fd();
+    int in_fd = open("/bin/busybox", O_RDONLY), out_fd = open(D "/cat", O_WRONLY | O_CREAT, 0755);
+    static char block[65536];
+    long k;
+    while ((k = read(in_fd, block, sizeof block)) > 0)
+        write(out_fd, block, k);
+    close(in_fd);
+    close(out_fd);
+    int hold[2];
+    pipe(hold);
+    pid = vfork();
+    if (pid == 0) {
+        dup2(hold[0], 0);
+        close(hold[1]);
+        execl(D "/cat", "cat", (char *)NULL);
+        _exit(127);
+    }
+    close(hold[0]);
+    long ex = umount2(D, 0);
+    printf("d: a program running from a file of the mount: umount %s\n", res(ex));
+    close(hold[1]);
+    int ws = 0;
+    waitpid(pid, &ws, 0);
+    printf("t: the program ran and ended: %d\n", WIFEXITED(ws) ? WEXITSTATUS(ws) : -1);
+    if (ex != 0)
+        umount2(D, 0);
+    close(go[0]);
+    close(go[1]);
+    close(back[0]);
+    close(back[1]);
+}
+
 static void targets(void)
 {
     printf("t: on a file: %s; with an option refused %s; on no such name %s\n",
@@ -515,6 +684,7 @@ int main(void)
     pages();
     nodes();
     unmounts();
+    holds();
     targets();
     rdonly();
     printf("t: done\n");

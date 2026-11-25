@@ -272,6 +272,8 @@ mtabd.c: $(MDGEN)
 # tmpfs.c's, trusted. The proof-only tmpfs_path.lean, a create and an
 # unlink by path joined to the walk to the parent (parent_inv.lean's
 # parent_arrives), is named in the directory's lake build line.
+# tmpfs_held_sim.py, tmpfs.c's count of the nodes held from outside
+# (PLAN.md, x-tmpfs-busy), which has no model yet, is run by hand.
 TMPDEPS := $(MODEL) $(ROOT)/model/Cut.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean \
            $(ROOT)/model/Chain.lean $(ROOT)/concurrency/adaptive_spec.lean
 $(TDGEN): tmpfs_dir.lean tmpfs_dir_inv.lean tmpfs_dir_w1.lean tmpfs_dir_w2.lean tmpfs_dir_w3.lean tmpfs_dir_w4.lean \

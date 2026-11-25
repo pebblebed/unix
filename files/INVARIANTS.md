@@ -1663,7 +1663,9 @@ release runs once, at the count's zero; the position protocol of
 readdir (0 is ".", 1 is "..", then the names below a bound set when
 ".." is passed: a name made later is not listed, one removed is not
 answered, the rest once, newest first); the model's node is the
-C's struct vnode at the head of its tmpfs_node.
+C's own vnode of a tmpfs_node (tmpfs_node::own, which tmpfs_nd
+finds the node from: every vnode tmpfs.c hands these programs is
+one, "A tmpfs's busy answer is a count" below).
 Not proved: the two modules' and files/vnode.lean's counts as one
 equation (each is of its own words, joined by the count they share,
 as the mount table's is); the order of cookies and that a listing
@@ -1671,11 +1673,10 @@ answers the greatest below its bound (files/tmpfs_dir_sim.py checks
 both on executions); that a hole reads as zeros and a read returns
 the bytes written (tmpfs.c's copies; user/t_tmpfs.c judges them);
 a bound on the name lock's section (a directory's length, at most
-the mount's node limit where it has one; an unmount's busy answer,
-two passes of every list) or the node lock's (the call's count);
-that busy is exact (files/tmpfs.c, held_beyond: the filesystem's
-own references counted against each node's count, the nodes
-reached against `nodes`; judged by user/t_tmpmount.c's lines);
+the mount's node limit where it has one: one search a section,
+an unmount's busy answer among them since x-tmpfs-busy) or the
+node lock's (the call's count); that busy is exact (below: a
+count, its invariant run on executions and judged, not proved);
 the frames of bytes as a bound on memory beyond `limit` (index
 frames are not charged: at most one for each TMPFS_SLOTS pages and
 one root a file).
@@ -1702,11 +1703,10 @@ reference kernel's shmem_link, a name more for each name of a node
 past its first (struct tmpfs::charged, the node's xnames: charged
 before the name is published, given back by an unlink of a name or
 at the release, each once, so the count is exact whatever the order
-of a link and an unlink; `nodes` stays the nodes made, which busy
-counts). Busy and the teardown count a node of several names once
-(tmpfs_node::seen, the walk's mark; at the unmount a file freed at
-its last record), and a file's references beyond its names are
-counted against its nlink. O_CREAT through a dangling link makes the
+of a link and an unlink; `nodes` stays the nodes made). Busy counts
+references from outside, never names, so a node of several names
+is one node to it whatever its names (below); the teardown frees a
+file at its last record. O_CREAT through a dangling link makes the
 link's target (files/calls.c, create_through: the text walked to its
 parent from the link's directory, at most SYMLINK_MAX links). Not
 proved: what calls.c decides before it asks (the order of the
@@ -1716,6 +1716,121 @@ free nodes back exactly), that busy is exact with links (t_tmplink's
 unmount). The simulator (files/tmpfs_dir_sim.py) counts a file's
 second name and the removal of one of two, and the change of the
 insert's count to a first name's fails it.
+A tmpfs's busy answer is a count (files/tmpfs.c, trusted; PLAN.md,
+x-tmpfs-busy; the owner, 2026-11-25: "make it constant time by
+counting references from outside the filesystem"). Until then an
+unmount's busy walked every directory of the mount in one section
+of the name lock. Now it is two loads.
+The objects. A node has two vnodes (files/tmpfs.h). The public one
+(tmpfs_node::v) is the only one the core is ever handed: every
+vnode a tmpfs operation answers is one, so every reference on it is
+from outside the filesystem (an open file, a filesystem context's
+root or cwd, a walk, a mount's record of its root or of the vnode
+it covers), taken and put by the emitted vnode_get and vnode_put,
+whose theorems are of it as of any vnode (files/vnode_inv.lean,
+vnode_count: "the filesystem's lookup hands one out" is its
+model's own line). The own one (tmpfs_node::own) is what
+tmpfs_dir.c's programs are handed and what a record and a parent
+word name: its count is the names, the parent words and one unit
+for each hold. A hold of a node is the stretch from its public
+count's leaving zero to the end of the release that count's next
+zero calls. The mount's `held` is the holds open.
+Who changes it, holding what. hand_out (the one way a vnode
+leaves the filesystem: a lookup's, a parent's, a maker's own
+reference becomes a public one) adds one to a public count that is
+not zero by compare-and-swap with no lock and puts the own
+reference; where the count is zero it takes the name lock, reads
+the count again, adds one to `held`, stores the count 1 and keeps
+the own reference as the hold's unit. tmpfs_pub_release (the
+public vnode's release, called by the vnode_put that took its
+count to zero, no lock held) puts the unit, which may free the
+node, and then takes one from `held`, its last touch of the mount.
+The mount makes the root's hold (held 1, the mount's reference)
+before anything can reach it.
+The invariant (files/tmpfs_held_sim.py's four clauses, checked
+after every instruction of every thread):
+  count   `held` is the nodes whose public count is not zero, plus
+          the public releases begun and not ended, plus the
+          hand-outs between their add and their store;
+  unit    a node's own count is its records, its parent words and
+          its holds' units, plus the own references in a thread's
+          hand; so a node with a public reference or a release
+          pending is not freed;
+  alive   nothing touches a freed node or a freed mount, and a
+          node is freed once;
+  quiet   from a not-busy answer to the end of the teardown no
+          thread but the unmounter holds a public reference of the
+          mount or is inside one of its operations.
+Busy (held_beyond, under the mount lock and the name lock): `held`
+is 1 and, read after it, the root's public count is 2 (the mount's
+and the unmounter's) is "not busy"; anything else EBUSY. Why a
+"no" cannot be followed by a new reference from outside before the
+teardown: `held` rises only inside the name lock, so from its load
+to the release no node but the root gains a hold and no release is
+in flight; with only the root held a public reference is made only
+from one on the root (vnode_get of it, or a lookup's hand-out,
+which needs the lock to leave zero) or by a walk's crossing into
+the mount, which takes the mount lock the unmounter holds until
+the record is unpublished; and at the second load the root has
+only the mount's and the unmounter's, neither of which makes
+another. The order of the two loads is part of it (the count,
+then the root).
+One a reference, not one a name: names are references on the own
+vnode and are in no term of `held`, so a file of five names open
+once is one hold, and open through two of them still one.
+The teardown (tmpfs_unmount), after "not busy", the record
+unpublished and the two references to the root put (the second
+ends the root's hold: `held` 0, or it panics): every record's and
+parent word's reference taken off its node's own count and each
+node freed with both counts at zero, or the kernel panics naming
+the node: clause `unit`, with no hold left, asserted at every node
+of every unmount. Its length is the mount's names; nothing bounds
+it by a constant and nothing waits on it (LOCKORDER, tmpfs).
+Trusted, each read (arch/x86_64/INVARIANTS.md, tmpfs.c, "The
+count of holds"): that hand_out is the only way a tmpfs vnode
+reaches the core and that only it and the mount store a public
+count; its compare-and-swap's test for zero; that the hand-out
+from zero is inside the name lock; the release's order (unit,
+then `held`); busy's two loads and their order; that the core
+calls a public vnode's release once for each zero of its count
+(the emitted vnode_put) and that nothing but the unmounter can
+reach an unpublished mount (files/vfs.c, vfs_umount).
+On executions: files/tmpfs_held_sim.py, four threads crossing in,
+duplicating, putting, looking up, creating, linking, removing and
+unmounting, an instruction a step: 20 000 runs of 400 steps hold
+the four clauses, with 68 447 unmounts tried and 1 533 answered
+"not busy" beside other threads; at the end of each run
+every reference is put, every name removed and the unmount must
+succeed. Eight mutants fail: a hand-out from zero that does not
+count (nocount), a release that takes two (twice), a hand-out
+from zero outside the lock (nolock, also by a schedule made by
+hand, `directed`: the hand-out run between busy's two loads), a
+release that counts before its unit (early), busy without the
+root's count (noroot), an add to a zero count with no hold
+(plain), a hand-out that keeps its own reference (nounit), busy
+that always says no (nobusy).
+Judged: user/t_tmpmount.c's lines, 469 since this grain (22 new,
+each a hold: a cwd at the root, a file open by a second name with the
+first unlinked and with both, a link's target open with both
+inside, the link itself held, a link inside to a file outside,
+which holds nothing of the mount, a link outside to a file
+inside, an O_PATH descriptor, a duplicate, a descriptor a child
+inherited, another process's cwd, a descriptor in flight on an
+AF_UNIX socket, a mount two down), and user/t_fusehold.c's ten: a
+walk that followed a tmpfs link into a FUSE mount and is parked
+in its daemon's LOOKUP holds the link, EBUSY, and 0 when the
+daemon has answered. Every line the reference kernel's. One
+difference, on a "d:" line: a program running from a file of the
+mount is EBUSY there and 0 here (syscall/ABI.md, umount2).
+Not proved: all of it. The grain that emits hand_out, the public
+release and busy from a model with this invariant and a step
+theorem is cut in PLAN.md (x-tmpfs-held-emit). FUSE: its unmount's
+busy (fuse_vnops.c, fusefs_held) counts who holds what over the
+node table, FUSE_NODES_MAX squared loads, a constant; the same
+split of a node's vnode in two would make it two loads as well,
+and u1h's unmount can take it or leave it: nothing here changes
+FUSE.
+
 Simulators: files/tmpfs_dir_sim.py and files/tmpfs_pages_sim.py
 (each the emitted program's listing with the invariant's clauses;
 four changes to each fail). Judges: user/t_tmpfs.c in test/diff, a
@@ -2096,13 +2211,12 @@ Implementations:
     (tmpfs_opts.c, emitted and proved: "The tmpfs's mount options"
     above): the limit in pages and the node limit (0 none each), the
     root's mode, owner and group, statfs's flags. The root is node
-    1, its own parent, charged as a node. busy is exact against the
-    filesystem's lookups, under the name lock (held_beyond): every
-    node reached by the lists has exactly its name's reference and
-    its child directories' parent words' (the root its own word's,
-    the mount's and the unmounter's), and the nodes reached are all
-    the nodes made and not released; a walk inside holds one and
-    takes another only inside a section of that lock. unmount frees
+    1, its own parent, charged as a node. busy is two loads under
+    the name lock (held_beyond; "A tmpfs's busy answer is a count"
+    above): the mount's count of the nodes held from outside is 1,
+    the root's, and the root's public count is 2, the mount's and
+    the unmounter's; a walk inside holds a node and is counted, and
+    a node's count leaves zero only inside that lock. unmount frees
     every record, frame and node by the same walk, and panics where
     a node or a page is left counted. statfs: TMPFS_MAGIC, the
     limits and what is not charged (0s for none), NAME_MAX, the
