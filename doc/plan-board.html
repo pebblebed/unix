@@ -265,6 +265,17 @@ callers&#x27; discipline as a model, safe with one lock and refuted
 with two; vm/space.lean untouched; the mm&#x27;s count trusted, its
 invariant stated and run by proc/mm_ref_sim.py, its proof p7&#x27;s;
 its entry below, &quot;m6 DONE&quot;).
+LANDED 2026-11-25, gated: x-requeue-boot-check (the requeue case&#x27;s
+7% of boots over two rounds was init&#x27;s level-1 processes outranking
+the yielders, priority the starvation bound excludes; the case boots
+init=/bin/hello, 1 in 1000 over two, and test/boot/requeue_rate.sh
+counts it; its entry below, &quot;x-requeue-boot-check done&quot;).
+LANDED 2026-11-25, gated: n2c (UDP and names through netd: the
+wire&#x27;s 1.1, datagram sockets, bind, sendto and recvfrom with
+addresses, msg_name, getsockname, getpeername, the two options;
+the dispatcher&#x27;s address copies proved, 2134 instructions and 154
+sites; netd&#x27;s DNS on 127.0.0.1:53; the judge user/t_udp.c&#x27;s 46
+lines, and test/netd&#x27;s names; its entry below, &quot;n2c done&quot;).
 COORDINATION. The Linear project &quot;Punix: the proved kernel
 (pebblebed/unix)&quot; in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -309,10 +320,11 @@ SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.
 QUEUE, each cut from something a done grain left owed (its entry
-below has the detail): x-space-entry-kinds (the emitted
+below has the detail): x-space-entry-kinds, piece (a) (the emitted
 space_protect and space_unmap_run take an untouched entry to name a
-frame; closed for callers by m6, by reading; PEB-1112); n2c (UDP and
-names through netd), n2f&#x27;s cut 2 (AF_UNIX bind, listen, accept);
+frame; no caller reaches them so since m6, proved of the callers&#x27;
+model in piece (b), done; PEB-1112); n2f&#x27;s cut 2 (AF_UNIX bind,
+listen, accept);
 sp2 (thread placement at creation, doc/sched-survey.md); w2e
 (rename); u1f and u1g (FUSE&#x27;s
 writes, after w2d and w2e); c25 (the three-module join, after the
@@ -580,14 +592,14 @@ did the grains are stopped and hold nothing that is not on origin.</pre>
 <tr><th scope="row"><code>time</code></th><td class="n">410</td><td class="n">291</td><td class="n">58%</td><td class="n">10,548</td><td>callout.c, epoch.c, handoff.c, tick.c</td><td>callout_glue.c and headers; callout.c and tick.c are emitted</td><td>P3 (the callouts)</td></tr>
 <tr><th scope="row"><code>memory_management</code></th><td class="n">474</td><td class="n">460</td><td class="n">51%</td><td class="n">13,325</td><td>boot_alloc.c, frame.c, share.c, slab.c</td><td>boot_map.c, the tables, headers; the slab and the boot allocator are emitted</td><td>V5 (the slab)</td></tr>
 <tr><th scope="row"><code>vm</code></th><td class="n">544</td><td class="n">1,913</td><td class="n">22%</td><td class="n">28,014</td><td>kva.c, kva_region.c, slot_arena.c, space_switch.c, space_vm.c</td><td>space.c, kstack.c; the region allocator is emitted</td><td>V1 to V3</td></tr>
-<tr><th scope="row"><code>syscall</code></th><td class="n">2,542</td><td class="n">901</td><td class="n">74%</td><td class="n">8,071</td><td>dispatch.c, ucopy.c</td><td>syscall.h, dispatch_prims.h</td><td>S1</td></tr>
-<tr><th scope="row"><code>files</code></th><td class="n">6,566</td><td class="n">12,322</td><td class="n">35%</td><td class="n">144,486</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_opts.c, tmpfs_pages.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, initramfs.c, consdev.c; pipe.c is emitted</td><td>F1 and F2</td></tr>
-<tr><th scope="row"><code>proc</code></th><td class="n">852</td><td class="n">4,049</td><td class="n">17%</td><td class="n">14,578</td><td>exec_load.c, exec_stack.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c</td><td>P1 and P2</td></tr>
+<tr><th scope="row"><code>syscall</code></th><td class="n">2,790</td><td class="n">942</td><td class="n">75%</td><td class="n">8,727</td><td>dispatch.c, ucopy.c</td><td>syscall.h, dispatch_prims.h</td><td>S1</td></tr>
+<tr><th scope="row"><code>files</code></th><td class="n">6,566</td><td class="n">12,932</td><td class="n">34%</td><td class="n">144,486</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_opts.c, tmpfs_pages.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, initramfs.c, consdev.c; pipe.c is emitted</td><td>F1 and F2</td></tr>
+<tr><th scope="row"><code>proc</code></th><td class="n">852</td><td class="n">4,049</td><td class="n">17%</td><td class="n">14,756</td><td>exec_load.c, exec_stack.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c</td><td>P1 and P2</td></tr>
 <tr><th scope="row"><code>devices</code></th><td class="n">869</td><td class="n">2,352</td><td class="n">27%</td><td class="n">14,921</td><td>console_io.c, ldisc.c, pci_cfg.c, tty_io.c, virtq.c</td><td>tty.c, printk.c; tty_write and console_write are emitted</td><td>F3 (the line discipline)</td></tr>
 <tr><th scope="row"><code>lib</code></th><td class="n">122</td><td class="n">61</td><td class="n">67%</td><td class="n">893</td><td>string.c</td><td>strstr.c, panic.c; string.c&#x27;s five functions are emitted</td><td>No row.</td></tr>
     </tbody>
-    <tfoot><tr><th scope="row">All</th><td class="n">15,801</td><td class="n">30,850</td>
-      <td class="n">34%</td><td class="n">428,839</td>
+    <tfoot><tr><th scope="row">All</th><td class="n">16,049</td><td class="n">31,501</td>
+      <td class="n">34%</td><td class="n">429,673</td>
       <td colspan="3">Lines count less than what they guard: the emitted share is the locks, the scheduler, the queues, the shootdown, the cross-call, the allocators of frames and regions, the reference counts of files and vnodes, and every user pointer the dispatcher takes.</td></tr></tfoot>
   </table>
   </div>

@@ -943,12 +943,15 @@ Map of the source tree:
                          hand, freed once, never under a call; six
                          mutants
       mm_calls.lean      the memory calls' discipline as a program,
-                         proof only: with one mm lock a space no
-                         call reaches space_protect's, the unmap's
-                         or space_map_zero's panic, for any number
-                         of CPUs, the lock by its specification and
-                         with its real bodies; with a lock a group
-                         the panic is reached (the kernel before m6)
+                         proof only, an entry none, untouched or
+                         mapped: with one mm lock a space no call
+                         reaches space_protect's, the unmap's or
+                         space_map_zero's panic, and none runs the
+                         emitted two on an untouched entry, for any
+                         number of CPUs; mm_calls_c.lean the same
+                         with the lock's real bodies;
+                         mm_calls_two.lean a lock a group, both
+                         reached (the kernel before m6)
       proc_table.lean    the table of groups: every live and zombie
                          group on one list, the pids and thread ids
                          from one counter, the lookup, each called

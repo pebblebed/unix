@@ -2839,19 +2839,27 @@ establishes is taken as an axiom by everything that runs after it.
     space_unmap_run and space_protect, which panic on a page not
     mapped, and space_map_zero, which panics on one that is; and
     the fork's walk and a trim never meet. proc/mm_calls.lean is
-    (2) as a program and proves that consequence of it (no call
-    reaches a panic; with a lock a group one does); the program is
-    read from sys.c, not emitted, and the bookkeeping is not in
-    it. Until m6 the lock and the bookkeeping were fields of
-    struct proc, a group's: two groups on one space each had their
+    (2) as a program, an entry none, untouched or mapped, and
+    proves that consequence of it under sequential consistency: no
+    call reaches a panic, and none runs the emitted space_protect
+    or space_unmap_run on an untouched entry (with a lock a group
+    both happen, proc/mm_calls_two.lean). Still read: that the
+    program is sys.c's calls (it is not emitted; a page where the
+    kernel has runs), that sys.c's calls and the fault are the
+    only code that changes an entry's kind in a space with a
+    thread, and x86-TSO. The bookkeeping is not in it. Until m6
+    the lock and the bookkeeping were fields of struct proc, a
+    group's: two groups on one space each had their
     own, and the judge user/t_vmshare.c panicked the kernel in
     nine boots of ten, and in one of them through the emitted
     space_protect run on an untouched word, which mapped a frame
     that was nobody's (PLAN.md, m6, "THE THIRD FAULT": assumed
     here, by reading, that only space_map_zero, space_zero_run
     and space_remap_zero make an entry untouched, each under the
-    mm lock or in a space with no thread). The count itself (who takes,
-    who puts, what frees, and its invariant) is stated in
+    mm lock or in a space with no thread; given that, and that
+    the model is the callers, `one_lock_never_untouched` is the
+    theorem that no caller gets there). The count itself (who
+    takes, who puts, what frees, and its invariant) is stated in
     proc/INVARIANTS.md, "One mm a space", and run on executions
     by proc/mm_ref_sim.py with six mutants; it is read, not
     proved, until it is emitted (PLAN.md, p7).

@@ -599,6 +599,8 @@ name = "proc"
 srcDir = "."
 roots = [
   "proc.mm_calls",
+  "proc.mm_calls_c",
+  "proc.mm_calls_two",
   "proc.exec_load",
   "proc.exec_load_gen",
   "proc.exec_stack",

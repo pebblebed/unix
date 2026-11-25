@@ -268,14 +268,24 @@ the other group had unmapped or mapped since the lookup, and
 space_protect, run on a page the other group had unmapped and made
 untouched again, mapped a frame that was nobody's.
 Trusted C (mm.c, sys.c, proc.c's and exec.c's use of them), read.
-Proved of a model of the callers, read from sys.c and not emitted
-(proc/mm_calls.lean; any number of CPUs, the adaptive lock by its
-specification and, carried by model/Refine.lean, with its real
-bodies): with one mm lock no call reaches a panic
-(`one_lock_never_bad`, `one_lock_never_bad_c`) and from a call's
-lookup to its vm call the entry is zero exactly if the lookup read
-zero (`lookup_stands`); with a lock a group a panic is reachable
-(`two_locks_bad`). The bookkeeping is not in the model. On
+Proved of a model of the callers (proc/mm_calls.lean; any number of
+CPUs; an entry none, untouched or mapped; the calls a map, an
+unmap, a protect and a MADV_DONTNEED of one page, and the fault
+beside them under the space's lock alone): with one mm lock no
+call reaches a panic (`one_lock_never_bad`), none runs the emitted
+space_unmap_run or space_protect on an untouched entry
+(`one_lock_never_untouched`), and from a call's lookup to its vm
+call the entry is none exactly if the lookup read none and mapped
+if it read mapped (`lookup_stands`); the first two also of the
+program with the adaptive lock's real bodies (proc/mm_calls_c.lean,
+by model/Refine.lean); with a lock a group a panic is reachable,
+and so is space_protect on an untouched entry (proc/
+mm_calls_two.lean, `two_locks_bad`, `two_locks_untouched`). Still
+read, not proved: that the model is proc/sys.c's calls (it is read
+from them, not emitted; its calls are a page where the kernel's
+are runs), that no other code changes an entry's kind in a space
+with a thread, and the x86-TSO form (the theorems are under
+sequential consistency). The bookkeeping is not in the model. On
 executions: vm/space_trim_sim.py, two groups on one mm with the
 trim and the fork's walk, and its mutant `twomm`, the arrangement
 before m6, which reaches each panic. The judge is a program of the

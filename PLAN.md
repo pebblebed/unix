@@ -142,9 +142,11 @@ SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.
 QUEUE, each cut from something a done grain left owed (its entry
-below has the detail): x-space-entry-kinds (the emitted
+below has the detail): x-space-entry-kinds, piece (a) (the emitted
 space_protect and space_unmap_run take an untouched entry to name a
-frame; closed for callers by m6, by reading; PEB-1112); n2f's cut 2 (AF_UNIX bind, listen, accept);
+frame; no caller reaches them so since m6, proved of the callers'
+model in piece (b), done; PEB-1112); n2f's cut 2 (AF_UNIX bind,
+listen, accept);
 sp2 (thread placement at creation, doc/sched-survey.md); w2e
 (rename); u1f and u1g (FUSE's
 writes, after w2d and w2e); c25 (the three-module join, after the
@@ -8545,7 +8547,9 @@ The mended kernel showed no panic in 14 boots of the judge (one by
 the harness and 12 in a row before the gate, 2.0 to 4.5 s each to
 its last line, and the gate's).
 (x-space-entry-kinds, larger model; Linear PEB-1112; cut
-2026-11-25 from m6's third fault; not taken)
+2026-11-25 from m6's third fault; piece (b) taken and done,
+2026-11-25, by m6's session on the coordinating session's word;
+piece (a) not taken)
 An entry of a space's user half is of three kinds: none (the word
 is zero), untouched (PTE_LAZY: a word that is not zero and names no
 frame; m5b) and mapped (on a frame, present or kept). The emitted
@@ -8632,6 +8636,87 @@ the statement (a) then only has to defend in depth: after (b), (a)
 guards a path proved dead of the callers' model and read dead of
 the callers. (a) is the dearer and is to wait for PEB-730 or go
 before it, never beside it.
+x-space-entry-kinds, PIECE (b) DONE, 2026-11-25: THREE KINDS OF
+ENTRY IN THE CALLERS' MODEL. "No call under one mm lock runs
+space_protect or space_unmap_run on an untouched entry" is a
+theorem of the model now, where m6 left it read and run.
+ON EXECUTIONS FIRST. The simulator (vm/space_trim_sim.py) checks
+the state, not this invariant, so the invariant's clauses were run
+on the model's own flat program before the proof (a script of the
+session's, not in the tree: the program an instruction a step, 2
+to 4 CPUs, 1500 runs of 3000 steps, every clause after every
+step): none fails with one lock; with a lock a group `xok` fails
+within a run.
+WHAT IS IN. proc/mm_calls.lean, rewritten (159 instructions, 99
+before): an entry is none (0), untouched (1) or mapped; the calls
+are a map (stores untouched; space_bad_map on an entry not none),
+an unmap (by hand for an entry looked up untouched, reading again;
+the batch for one looked up mapped, with space_bad_unmap and the
+new space_bad_unmap_untouched), a protect (space_protect_user's
+first section, which gives an untouched entry its permission in
+place, then the emitted call's, with space_bad_protect and the new
+space_bad_protect_untouched), a MADV_DONTNEED (mapped to
+untouched, reading again), and the fault under the space's lock
+alone (untouched to mapped). So five bad pcs, two of them new,
+where the cut said "a fourth": the unmap's batch has the same
+hole as the protect and is proved shut with it. The invariant as
+the cut states it: from a lookup to the vm call's first load, `x`
+none exactly if the entry is, and the entry mapped if `x` is
+(not "untouched if `x` is": a fault may have touched it); in a
+protect, between its two sections, the entry mapped unless the
+first read untouched. What each branch leaves known of a local is
+a table by pc, and the lock specification's dead jumps are proved
+unreached with the bad pcs.
+PROVED (no sorry; axioms propext, Classical.choice, Quot.sound,
+and propext alone for the two witnesses), for any number of CPUs:
+  one_lock_never_bad          kept: no CPU at the kernel's three
+                              panics
+  one_lock_never_untouched    NEW: no CPU where space_unmap_run or
+                              space_protect is run on an untouched
+                              entry
+  lookup_stands               now both halves: none exactly if
+                              read none; mapped if read mapped
+  one_lock_never_bad_c,       the two of the program with the
+  one_lock_never_untouched_c  adaptive lock's real bodies (708
+                              instructions), proc/mm_calls_c.lean
+  two_locks_bad               kept (its run now 146 steps)
+  two_locks_untouched         NEW, cheap: with a lock a group CPU 0
+                              is at space_bad_protect_untouched, a
+                              run of 186 steps on two CPUs, the
+                              simulator's `directed` and main's
+                              third fault; proc/mm_calls_two.lean
+STILL READ, NOT PROVED. That the model is proc/sys.c's calls: it is
+read from them, not emitted; its calls are one page where the
+kernel's are runs; MAP_FIXED's replace is its map and its DONTNEED
+and no call of its own. That those calls and the fault are the
+only code that changes an entry's kind in a space with a thread.
+x86-TSO: the theorems are under sequential consistency. And the
+emitted two themselves: piece (a) is not done, they still take an
+untouched word to name a frame.
+WHAT IT COST, against the cut's "two minutes": the module is 60
+instructions longer with 29 clauses where it had 15, and the step
+theorem is quadratic in the two (HACKING.md, "Slow step
+theorems"): proc/mm_calls.lean builds in 689 s alone on two
+threads, mm_calls_c.lean in 36 s, mm_calls_two.lean in under
+2 s. The refinement and the witnesses were split off because one
+process holding all three passed the 6 GB cap in the kernel's
+evaluation of sim_ok. A closer by table (model/Frame.lean) would
+bring the first down and is not done.
+GATE, by HACKING.md's rule for a rebase without conflict, the
+commit changing Lean, lakefile.toml, proc/Makefile's lake build
+line and documents, and no C, assembly, header or emitted byte:
+the three modules built by name (lake build proc.mm_calls_c
+proc.mm_calls_two: no error, no warning); then, after the rebase
+onto 6524ff6 (n2c, which changed C), `make` whole on the rebased
+tree, which the rule does not ask for and which checks the roots,
+Guarantees.lean and the census with the modules: no warning, 85
+"matches" lines, the census passing with no line added. The boot
+and differential tests were not run: this commit changes no byte
+of the kernel, whose C is what n2c's own gate tested.
+LEFT of x-space-entry-kinds: piece (a), as cut above (the emitted
+two refusing an untouched entry; vm/space.lean; never beside
+PEB-730), now defence in depth for a path proved dead of the
+callers' model.
 (m4, smaller model; cut 2026-11-16 on m3's finding; taken, 2026-11-16)
 m4 done, 2026-11-16 (55ec64d, and the commits after it for this
 paragraph; its gate on the tree it was done on: make with no warning

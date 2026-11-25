@@ -1034,10 +1034,16 @@ What each operation does with an untouched page:
     untouched word to name a frame and mapped physical page 0x1000
     for the user (seen on main, PLAN.md, m6, "THE THIRD FAULT";
     vm/space_trim_sim.py's `directed`). proc/mm_calls.lean is the
-    callers as a program: with one lock no call reaches a panic
-    (`one_lock_never_bad`, and `one_lock_never_bad_c` with the
-    lock's real bodies); with a lock a group the panic is reached
-    (`two_locks_bad`).
+    callers as a program, an entry none, untouched or mapped: with
+    one lock no call reaches a panic (`one_lock_never_bad`) and
+    none runs space_unmap_run or space_protect on an untouched
+    entry (`one_lock_never_untouched`; both with the lock's real
+    bodies in proc/mm_calls_c.lean); with a lock a group both are
+    reached (proc/mm_calls_two.lean). That is a theorem of a model
+    read from proc/sys.c, under sequential consistency; that the
+    model is the kernel's callers is read. The emitted two
+    themselves still take an untouched word to name a frame
+    (PLAN.md, x-space-entry-kinds, piece (a)).
 MAP_NORESERVE changes nothing of this: it is proc/sys.c's refusal at
 the call and is not remembered.
 Private anonymous memory therefore takes a frame when it is first
