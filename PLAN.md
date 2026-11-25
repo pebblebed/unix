@@ -76,6 +76,10 @@ A grain that has passed the gate is committed and pushed to main
 without waiting for a further word (the owner, 2026-11-24; the
 project's rules said "only on kma's word" until then; HACKING.md,
 "Landing").
+Agents write to Linear without asking first (the owner, 2026-11-25:
+"You have full command of our Linear instance"): issues are opened,
+moved, relabelled and commented on as the work needs. What w2g and
+x-delete-fd-lean left is filed there (PEB-1100 to PEB-1104).
 IN FLIGHT, in order of how near each is.
 (1) G8p, part 2: port scheduler/whole3's family onto runqueue3's
 enqueue, so that the scheduler's liveness and INTR_OFF_MAX are
