@@ -1,0 +1,14 @@
+40
+Copyright 2026 Pebblebed Management Company, LLC.
+t_vmshare's settle of its own (test/diff/run.sh; PLAN.md,
+x-gate-chance-failures). Its two races are its work: 20000 rounds
+of the parent's mprotect against the child's, 4000 of munmap against
+the break, on both kernels under QEMU's TCG. On a four-core container
+the program printed "t: done" 5.0 to 7.3 s into a reference boot
+beside a Lean build, the protect race 2 to 3.5 s of it, and 7.3 to
+11.2 s (this kernel's 3.8 to 12.5 s) with four busy loops beside it
+too: the default settle of 12 cut it short in a gate, two lines
+printed. Fewer rounds would weaken the judge: on the kernel before
+m6 the protect race panicked in 12 boots of 15 at 20000 rounds and 2
+of 15 at 5000. So the rounds stay and the boot waits for "t: done",
+40 s at most, over three times the slowest measured.

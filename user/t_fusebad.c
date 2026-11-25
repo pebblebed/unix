@@ -363,7 +363,18 @@ static const char *res(long r)
     static char b[4][64];
     static int k;
     char *s = b[k++ & 3];
-    if (r < 0 && (errno == ENOTCONN || errno == ECONNABORTED))
+    /* An INIT the daemon read and never answered (INIT_SILENT): the
+     * reference kernel's close of the daemon's device ends the INIT
+     * it read, failed, before it marks the connection gone
+     * (fuse_dev_release's end_requests, then fuse_abort_conn), and a
+     * call woken between the two finds a connection up whose INIT
+     * failed, ECONNREFUSED, where one after finds it gone, ENOTCONN.
+     * Which of the two is a race of the reference kernel's CPUs, not
+     * a fact of the call (PLAN.md, x-gate-chance-failures): both are
+     * a daemon gone without an INIT, and so this line's "no daemon"
+     * takes either. Every other line keeps ECONNREFUSED its own. */
+    if (r < 0 && (errno == ENOTCONN || errno == ECONNABORTED ||
+                  (bad == INIT_SILENT && errno == ECONNREFUSED)))
         snprintf(s, 64, "-1 no daemon");    /* ENOTCONN here; there ECONNABORTED for a request the
                                                daemon had read, ENOTCONN for one made after */
     else if (r < 0)

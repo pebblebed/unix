@@ -102,6 +102,13 @@ addresses, msg_name, getsockname, getpeername, the two options;
 the dispatcher's address copies proved, 2134 instructions and 154
 sites; netd's DNS on 127.0.0.1:53; the judge user/t_udp.c's 46
 lines, and test/netd's names; its entry below, "n2c done").
+LANDED 2026-11-25, gated: x-gate-chance-failures (four ways the
+gate failed by chance, each closed by its cause, no check loosened:
+this kernel's whole messages taken out of a judge's line, which a
+writev an iovec at a time let them into; t_fusebad's one line that
+was a race of the reference kernel's; the line a quit cut left out
+of every boot test check; t_vmshare's settle of its own, its rounds
+kept; its entry below, "x-gate-chance-failures done").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -10680,6 +10687,152 @@ both ways, no thread left waiting" (round 4: a thread waited 3
 rounds, the check allows 2; this change moves no kernel
 instruction), the second run PASS, 228 checks in 16 cases;
 test/diff PASS, 39 of 39 programs agree.
+(x-gate-chance-failures, PEB-1108; six grains' gates of 2026-11-25
+failed by chance four ways; harness and judges, no kernel change;
+taken 2026-11-25)
+x-gate-chance-failures done, 2026-11-25: four ways a gate failed
+by chance, each cause found and closed, none by loosening a check.
+WHERE MEASURED. The cloud container, four cores, 16 GB, QEMU 9.2.4
+TCG at -smp 4 -m 128M as the harnesses run it; the kernel is the
+gate's of e5f4cc5 (a NOCHECK build in a worktree, byte for byte the
+whole make's). "Idle" is nothing else running; "beside Lean" is the
+gate's whole `make` at two threads; "heavy" is a `lake build` at two
+threads and four shell busy loops. Two scripts, new, not in the
+gate: test/diff/judge_time.sh (one program's boots on either side,
+as run.sh boots them, timed to a line) and test/boot/cut_rate.sh
+(the storm case alone, its log's end and its check read both ways).
+(1) THIS KERNEL'S MESSAGE INSIDE A JUDGE'S LINE. Seen three times:
+t_job (X12b's checkpoint 3, 2026-11-16: "t: nocldstop stop 1 0vm:
+region pool high-water 2 of 11 records; ..." and the line's newline
+alone after it), t_fusebad (x-tmpfs-rdonly's gate) and t_unix
+(n2c's). The cause: musl writes a line of a line-buffered stdout as
+writev(the buffered text, the rest from the newline); this kernel's
+writev writes a file other than a record device an iovec at a time
+(syscall/dispatch.lean, vecBody), each a console_write, emitted
+from devices/console/printk.lean, under the console lock; printk
+holds the same lock for a whole message, so another CPU's message
+lands whole, only between two writes, here between a line and its
+newline. The reference kernel's tty writes a writev whole, and
+loglevel=1 keeps its messages off the port. The message: boot/
+start.c's region_watch, every REGION_WATCH_TICKS ticks while init=
+runs, printed when a figure grew: the region allocator's record
+pool's high-water mark (kva_region_pool_high, 2 of KVA_EXTENTS = 11
+records, as at boot) and the most slots ever out of the two arenas,
+kernel stacks (40 of 1064: a program's threads) and descriptor
+tables (3 of 1025). A report, as v6b made it: no error, and nothing
+reads it but a person. The same can happen to any message a
+program's own threads cause while another of them prints (proc/
+sys.c's ENOSYS, proc/proc.c's "no parent", hal/user.c's kills).
+  The rate. On the judges as they are it is too rare to count: of
+  this kernel's messages printed while a program printed, none
+  landed inside a line in a whole suite beside Lean (47 messages
+  in 44 programs), in 100 boots of t_unix and t_fusebad beside Lean
+  (151 messages) or in 60 idle (90). The mechanism shown: a scratch
+  program (not kept), one process printing 3000 lines by printf
+  while another forks 400 children that fault, puts 9 to 187 of the
+  400 "user: thread N killed" messages inside a line every boot
+  (25 boots: 5 idle, 20 beside Lean), each just before the line's
+  newline.
+  The fix, test/diff/run.sh's `own_lines`: before a line is read,
+  this kernel's messages are taken out by their whole formats,
+  first byte to newline, wherever they stand; what is left is the
+  program's bytes in their order. The kernel is not changed: the
+  harness can close it, and a writev written whole would be the
+  emitted dispatcher's change. After: the scratch program's 3002
+  lines exact in 25 boots of 25 (before, 10 to 188 differed).
+  Heavy, through run.sh against the reference kernel: its 3002
+  lines agreed in 2 runs of 3; in the third this kernel's boot ran
+  past the settle and was cut at its 2318th line, every line before
+  it exact (the scratch program's length, not a message).
+(2) T_FUSEBAD'S "INIT NEVER ANSWERED". The daemon reads the INIT and
+closes the device. No timeout is in it; it is a race of the
+reference kernel's CPUs: fuse_dev_release ends the requests the
+daemon had read (end_requests: the INIT fails, process_init_reply
+sets conn_error and wakes the waiters) before fuse_abort_conn marks
+the connection gone, and fuse_get_req tests connected and then
+conn_error, so a stat woken between the two answers ECONNREFUSED
+and one after ENOTCONN. The rate: "Connection refused" in 1 of 40
+reference boots idle, 0 of 40 beside Lean, 0 of 58 heavy (2 more
+heavy boots oopsed at boot, an int3 in sched_clock_cpu, TCG's
+patching of the kernel's own text: no line, so run.sh's `lines_of`
+ran each again with twice the time, as it was made to). The
+fix, user/t_fusebad.c's res(): for this case alone ECONNREFUSED is
+"no daemon" beside ENOTCONN and ECONNABORTED, the reason beside
+it; every other line keeps ECONNREFUSED its own. The fact both
+kernels agree on is kept: the stat fails as a daemon gone without
+an INIT, and the daemon exits 0. After: t_fusebad's 76
+lines agree in 5 runs of 5 heavy, and in the gate below; the line
+now reads the same on either answer, so by its cause it cannot
+differ there again.
+(3) A SERIAL LINE CUT AT THE QUIT. The storm case's check counts
+lines that begin "storm: round N, 48 of 48 wakes pushed" and lines
+of that whole form and wants the two equal; it failed once on a log
+whose last line was a storm line cut (x-requeue-boot-check's LEFT
+(4)). QEMU writes each byte to the file as the guest sends it, and
+the UART is polled (hal/serial.c), so nothing is lost by the quit:
+the cut line is the one the kernel was printing at the quit, which
+the harness sends a second after the snapshot whatever is being
+printed. The rate, before: a log ends mid-line in 3 of 50 boots
+idle, 8 of 70 beside Lean, 1 of 30 heavy; the check failed on it
+in 0 of 50, 1 of 70 (boot 38: "storm: round 9, 48 of 48 wakes
+pushed on", cut) and 0 of 30. The fix, test/boot/run.sh's
+`whole_lines` in boot and boot_keys, every case: the checks read
+the log's whole lines; what follows the last newline goes to a file
+of its own, which no_fault reads too, so a panic being printed at
+the quit fails as before. test/diff/run.sh too: `own_lines` leaves
+the cut line out (a boot's kill at its settle), and a program with
+typed input has its log read only after the copy from QEMU's pipe
+has ended (`wait $copier`: it was read as QEMU exited, the copy
+perhaps still running). After: the check as it now is passed on
+every one of the 12 cut logs above (the old check
+failing one), and the gate's boot test below.
+(4) A SLOW JUDGE, m6's t_vmshare. Times to its "t: done", seconds
+from QEMU's start, on e5f4cc5 (11 lines each):
+  reference  idle 6.2 to 8.6 (10 boots), beside Lean 5.0 to 7.3
+             (10; init reached at 3.1 to 3.3, the protect race 2 to
+             3.5 of it, the rest under half a second), heavy 7.3 to
+             11.2 (8; init at 6.0 to 7.1)
+  this one   idle 1.1 to 4.6 (10), beside Lean 2.5 to 6.3 (10),
+             heavy 3.8 to 12.5 (8)
+Under the default settle of 12 s both sides come within reach of it
+when the machine is busy, and the gate that cut it had more beside
+it. Doing less would weaken it: on 406d50b with the judge (its
+wiring, its image), beside Lean, 15 boots at each count of
+protect rounds, the protect race panicked in 12 of 15 at 20000, 2 of
+15 at 5000, 3 of 15 at 2000; every boot still failed the program
+(the facts' four lines differ without a panic), but the race is
+there for its panic. So the rounds stay, and the judge has a settle
+of its own: user/t_vmshare.settle (40 and the reason), read by
+test/diff/run.sh, whose boot then runs at least the default settle,
+so a panic after the last line is caught as before, and past it
+ends at the program's "t: done" or at 40 s: no cost when it is
+quick, a wait when it is not. After, heavy, through run.sh: 11
+lines agree in 5 runs of 5; the whole gate below.
+WHAT CHANGED. test/diff/run.sh (own_lines; the copier waited for;
+a settle of a program's own), test/boot/run.sh (whole_lines,
+no_fault reading the cut part), user/t_fusebad.c (one errno for one
+line), user/t_vmshare.settle (new), test/diff/judge_time.sh and
+test/boot/cut_rate.sh (new), HACKING.md (Build and boot: two
+bullets). No C of the kernel, no Lean.
+LEFT. (1) The boot test's checks read lines of user programs and of
+the kernel's threads alike, and a kernel thread's printk can land
+between a program's two writes there too (t_hold's lines under
+"reports"); none was seen and its lines are not stripped, since the
+kernel's lines are what most of its checks read. (2) A writev to
+the console written whole, as the reference kernel's tty does,
+would close (1) at the root; it is the emitted dispatcher's, a
+grain of its own if wanted. (3) The reference kernel's boot oops
+under heavy load (2 of 60) is absorbed by lines_of's retry, which
+doubles the settle for that boot. (4) Other judges beside a busy
+machine: t_fusehello's reference boot (HACKING.md's DIFF_SETTLE=30
+advice) could take a settle file of its own in the same way.
+GATE, as run (2026-11-25, on e5f4cc5 and the change, the cloud
+container, four cores, nothing else running for the two tests):
+make from an empty cache, no warning, 85 "matches" lines, the
+census passing with no new line (79 listings, 7116 instructions);
+test/boot PASS, 229 checks; test/diff PASS, 44 of 44 programs
+agree, t_fusebad's 76 lines and t_vmshare's 11 among them, in 17
+minutes (18 for the run before the change, beside the make).
 (x-requeue-boot-check, PEB-1100; x-delete-fd-lean's GATE, the
 requeue case's one FAIL; measuring and reading, no kernel change;
 taken 2026-11-25)

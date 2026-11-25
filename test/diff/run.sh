@@ -33,6 +33,45 @@ settle=${DIFF_SETTLE:-12}     # seconds before each boot is abandoned
 # reference kernel's log is not read for it.
 kfault='panic:|unhandled|halt'
 
+# own_lines < log: the log's whole lines, this kernel's own messages
+# taken out wherever they stand (PLAN.md, x-gate-chance-failures).
+# A program's line can reach the console in more than one write:
+# musl writes a line of a line-buffered stdout as writev(buffered
+# text, the rest from the newline), and this kernel's writev writes
+# its iovecs one at a time (syscall/dispatch.lean, vecBody), each a
+# console_write under the console lock; a printk of another CPU, as
+# whole a message as the lock makes it, can come between the two
+# (2026-11-16, t_job: "t: nocldstop stop 1 0vm: region pool
+# high-water 2 of 11 records; ..." and the newline after). The
+# reference kernel's tty writes a writev whole, and loglevel=1 keeps
+# its messages off. A message is taken out only by its whole format,
+# from its first byte to its newline, so what is left is the
+# program's bytes in their order. The formats are those this kernel
+# prints while a program runs: the region pool's report (boot/
+# start.c, region_watch, at any time) and the messages a program's
+# own threads cause (proc/sys.c, proc/proc.c, hal/user.c), which
+# another of its threads can be printing beside. A new message
+# printed under init= that can land so goes here. A line with no
+# newline, the one a stop of the machine cut, is not a line and is
+# left out: no program line is compared cut. The log itself is
+# kept as it was, for `kfault` and the tail shown.
+own_lines() {
+    tr -d '\r' | python3 -I -c '
+import re, sys
+own = re.compile(
+    r"vm: region pool high-water \d+ of \d+ records; most slots out: "
+    r"stacks \d+ of \d+, tables \d+ of \d+\n"
+    r"|syscall: \d+ is not implemented \(ENOSYS\), from pid \d+\n"
+    r"|proc: pid \d+ exited with status [0-9a-f]+ and no parent\n"
+    r"|user: thread \d+ (killed by a page fault at [0-9a-f]+"
+    r"|killed: no frame for its write at [0-9a-f]+"
+    r"|killed by exception \d+ \([^)\n]*\)), rip [0-9a-f]+\n")
+text = sys.stdin.buffer.read().decode("latin-1")
+text = own.sub("", text)
+sys.stdout.buffer.write(text[:text.rfind("\n") + 1].encode("latin-1"))
+'
+}
+
 if [ ! -f "$linux" ]; then
     echo "no reference kernel at $linux: run tools/fetch-linux.sh"
     exit 2
@@ -43,7 +82,8 @@ if [ ! -f "$initrd" ]; then
 fi
 
 # boot_lines <serial file> <stdin file or ""> <qemu args...>: run QEMU
-# for $settle seconds at most, then print the program's lines. With a
+# for $settle seconds (or as user/NAME.settle says, below), then print
+# the program's lines. With a
 # stdin file, the serial port is a pipe chardev (two FIFOs beside the
 # log): its output is copied to the log, and the file is written into
 # the port once the program has printed "t: ready" (or the pattern in
@@ -54,6 +94,7 @@ boot_lines() {
     if [ -n "$input" ]; then
         mkfifo "$serial.in" "$serial.out"
         cat "$serial.out" > "$serial" &
+        copier=$!
         qemu-system-x86_64 -cpu max -smp 4 -m 128M -display none -no-reboot \
             -chardev pipe,id=c0,path="$serial" -serial chardev:c0 -monitor none "$@" > /dev/null 2>&1 &
     else
@@ -69,7 +110,11 @@ boot_lines() {
             fed=1
             waited=0                         # the clock starts again for the reads
         fi
-        if [ $waited -ge $settle ]; then
+        # At $settle the boot ends, unless the program has a settle of
+        # its own (user/NAME.settle, $own) and has not yet printed
+        # "t: done": then at that line or at $own, whichever is first.
+        if [ $waited -ge $settle ] && { [ $waited -ge $own ] ||
+                tr -d '\r' < "$serial" | grep -q '^t: done$'; }; then
             kill $qemu 2>/dev/null
             break
         fi
@@ -77,7 +122,10 @@ boot_lines() {
         waited=$((waited + 1))
     done
     wait $qemu 2>/dev/null
-    tr -d '\r' < "$serial" | grep '^t: '
+    # The copy from the pipe ends at QEMU's close of it; read the log
+    # before then and its last bytes are not in it yet.
+    [ -n "$input" ] && wait $copier 2>/dev/null
+    own_lines < "$serial" | grep '^t: '
 }
 
 # lines_of <txt> <serial file> <stdin file or ""> <qemu args...>: the
@@ -101,6 +149,15 @@ for p in $progs; do
     input=$root/user/$p.stdin
     [ -f "$input" ] || input=
     ready=$(cat "$root/user/$p.ready" 2>/dev/null || echo '^t: ready')
+    # A program whose work can outlast $settle on a loaded machine
+    # names the most seconds its boot may take in user/NAME.settle
+    # (its first word; the reason is in the file). Its boot runs at
+    # least $settle seconds, as every program's does, so a panic after
+    # its last line is caught as before, and past $settle ends at its
+    # "t: done" line: it costs the gate nothing when the program is
+    # quick and waits for it when it is not.
+    own=$(awk 'NR == 1 {print $1}' "$root/user/$p.settle" 2>/dev/null)
+    own=${own:-0}
     # A program with a manifest of its own (user/NAME.manifest) boots
     # an image of the gate's manifest, less the other test programs
     # (below), and those lines, so what only
@@ -175,7 +232,7 @@ for p in $progs; do
     fi
     # What a program says of its own run, not compared (a line that
     # begins "note: "; t_dontneed's rounds, PLAN.md j2): shown.
-    tr -d '\r' < "$out/ours.log" | grep '^note: ' | sed 's/^/  ours, /'
+    own_lines < "$out/ours.log" | grep '^note: ' | sed 's/^/  ours, /'
     if [ -n "${DIFF_KEEP:-}" ]; then           # keep the serial logs for a look (DIFF_KEEP=dir)
         mkdir -p "$DIFF_KEEP/$p"
         cp "$out"/*.log "$out"/*.txt "$DIFF_KEEP/$p/" 2>/dev/null

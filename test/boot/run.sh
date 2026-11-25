@@ -21,6 +21,27 @@ min_rounds=6      # kthread lines expected in the settle time
 # network device and is as it was.
 net_dev="-netdev user,id=n0,ipv6=off -device virtio-net-pci,addr=4,netdev=n0"
 
+# whole_lines -> $serial becomes the log's whole lines, CR LF made LF,
+# and $cut the file of what followed the last newline (PLAN.md,
+# x-gate-chance-failures). QEMU writes each byte to the file as the
+# kernel sends it (the UART is polled, hal/serial.c), so a log holds
+# all the kernel sent by the quit; what the kernel was still sending
+# then is a line cut short, which a check counting a line's start and
+# its whole apart reads as one of the first and not the second (the
+# storm case, 2026-11-25). Every check reads whole lines; no_fault
+# reads the cut part too, so a panic being printed at the quit fails
+# all the same.
+whole_lines() {
+    tr -d '\r' < "$serial" > "$serial.txt"
+    cut=$serial.cut
+    : > "$cut"
+    if [ -n "$(tail -c 1 "$serial.txt")" ]; then
+        tail -n 1 "$serial.txt" > "$cut"
+        sed '$d' "$serial.txt" > "$serial.whole" && mv "$serial.whole" "$serial.txt"
+    fi
+    serial=$serial.txt
+}
+
 # boot <cmdline> [<pattern>] -> fills $serial and $vga. With a
 # pattern, the snapshot waits for a serial line that matches it, up to
 # settle_max seconds, in place of the fixed settle: init's exercise
@@ -29,6 +50,7 @@ net_dev="-netdev user,id=n0,ipv6=off -device virtio-net-pci,addr=4,netdev=n0"
 # in one boot of twelve.
 boot() {
     out=$(mktemp -d)
+    cut=
     serial=$out/serial.log
     vga=$out/vga.bin
     # QEMU runs with cwd=$out so the monitor gets a bare filename: its
@@ -67,7 +89,7 @@ boot() {
         waited=$((waited + 1))
     done
     # The UART driver sends CR LF; normalise so $ anchors work.
-    tr -d '\r' < "$serial" > "$serial.txt" && serial=$serial.txt
+    whole_lines
     return 0
 }
 
@@ -75,6 +97,7 @@ boot() {
 # keys through the monitor (the PS/2 keyboard, IRQ 1), snapshots VGA.
 boot_keys() {
     out=$(mktemp -d)
+    cut=
     serial=$out/serial.log
     vga=$out/vga.bin
     cmdline=$1; shift
@@ -104,7 +127,7 @@ boot_keys() {
         sleep 1
         waited=$((waited + 1))
     done
-    tr -d '\r' < "$serial" > "$serial.txt" && serial=$serial.txt
+    whole_lines
     return 0
 }
 
@@ -137,8 +160,8 @@ expect() {
 # selftest=stop and selftest=overrun, which check theirs by name.
 kfault='panic:|unhandled|halt'
 no_fault() {
-    if grep -Eq "$kfault" "$serial"; then
-        grep -E "$kfault" "$serial" | head -5 | sed 's/^/    /'
+    if cat "$serial" "${cut:-/dev/null}" | grep -Eq "$kfault"; then
+        cat "$serial" "${cut:-/dev/null}" | grep -E "$kfault" | head -5 | sed 's/^/    /'
         return 1
     fi
     return 0

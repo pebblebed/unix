@@ -3343,6 +3343,24 @@ Build and boot
   before it counts (test/diff/run.sh, `lines_of`). When the harness
   fails, look at which side is short before looking at the kernel
   (DIFF_KEEP=dir keeps both serial logs).
+- This kernel's own messages land inside a program's line too, and
+  not only in its output's gaps: musl writes a line-buffered line as
+  writev(the buffered text, the rest from the newline), our writev
+  is a write an iovec, and a printk of another CPU, whole under the
+  console lock, can come between (PLAN.md, x-gate-chance-failures:
+  t_job, t_fusebad, t_unix, each once in a gate). test/diff/run.sh
+  takes this kernel's messages out by their whole formats wherever
+  they stand (`own_lines`) before it reads a line; a new printk that
+  can run under init= gets its format there. Both harnesses read
+  only whole lines: the line a quit or a kill cut is left out (the
+  boot test's no_fault still reads it, `whole_lines`).
+- A judge whose work can outlast test/diff's settle on a loaded
+  machine gets user/NAME.settle (its most seconds, then the reason;
+  user/t_vmshare.settle): the boot ends at its "t: done" line past
+  the default, so it costs nothing when quick. Do not cut its rounds
+  without measuring the fault it was made for on the kernel before
+  its mend. test/diff/judge_time.sh times a program's boots on each
+  side; test/boot/cut_rate.sh counts the storm case's cut logs.
 - Agreeing lines are not enough. test/diff/run.sh compared only the
   "t: " lines, and a kernel panic after the last of them passed
   (2026-11-15: t_thread held every thread place and the boot
