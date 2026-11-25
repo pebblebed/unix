@@ -43,6 +43,7 @@ import arch.x86_64.hal.fpu_masked
 import arch.x86_64.hal.intr_off_max
 import time.handoff
 import devices.tty.ldisc_wait
+import files.unmasked
 
 /-!
 # Guarantees.lean
@@ -932,19 +933,39 @@ theorem handoff_post_wakes_waiter {m : M} (h : Reach m) (hb : m.st = .blocked) (
     (post m).st = .runnable :=
   Time.Handoff.post_wakes_waiter h hb hh
 
+open Model Files.Unmasked in
+/-- files/unmasked.lean, the `*_clean` theorems: of each stub's
+program, its callees' bodies inlined, and of the cross-call's drain
+and its emitted handler, no call's text and no primitive's name
+mentions an adaptive lock's, a core lock's or a block's operation
+(`lockWords`) or a stem of the file layer's names (`fileWords`). -/
+theorem stubs_take_no_lock :
+    clean Arch.Stub.Timer.handler = true ∧ clean Arch.Stub.Resched.handler = true ∧
+    clean Arch.Stub.Serial.handler = true ∧ clean Arch.Stub.Keyboard.handler = true ∧
+    clean Arch.Stub.Spurious.handler = true ∧ clean Devices.Virtio.Stub.handler = true ∧
+    clean Concurrency.XCall.drain = true ∧ clean VM.Switch.leaveOn = true :=
+  ⟨timer_stub_clean, resched_stub_clean, serial_stub_clean, keyboard_stub_clean,
+   spurious_stub_clean, net_stub_clean, xcall_drain_clean, space_leave_clean⟩
+
 def interruptsAreThreads : Row where
   guarantee := "Interrupts are threads"
   status := .backedInPart
-  theorems := [``Scheduler.WakeBatch.stub_never_drains, ``Time.Handoff.post_wakes_waiter]
+  theorems := [``Scheduler.WakeBatch.stub_never_drains, ``Time.Handoff.post_wakes_waiter,
+    ``Files.Unmasked.timer_stub_clean, ``Files.Unmasked.resched_stub_clean,
+    ``Files.Unmasked.serial_stub_clean, ``Files.Unmasked.keyboard_stub_clean,
+    ``Files.Unmasked.spurious_stub_clean, ``Files.Unmasked.net_stub_clean,
+    ``Files.Unmasked.xcall_drain_clean, ``Files.Unmasked.space_leave_clean]
   «instance» := [
     "wake list: wakebatch.lean's prog over n + n agents under Allowed M, any n, any M",
-    "handoff: handoff.lean's own machine, one interrupt thread pinned to one CPU with its stub, the stub's post an atomic step"]
+    "handoff: handoff.lean's own machine, one interrupt thread pinned to one CPU with its stub, the stub's post an atomic step",
+    "no lock and no file (files/unmasked.lean): the six stubs' handler statements (arch/x86_64/hal/*_stub.lean, devices/virtio/net_stub.lean), xcall.lean's drain and space_switch.lean's leaveOn, each by its call texts and primitive names (stub_line.lean's callTexts and prims), against two lists of words"]
   trusted := [
     "wakebatch_irq.lean, \"What is read, not proved\": that a stub does only the four things the root INVARIANTS.md lists",
     "time/handoff.lean, Assumptions beyond the model: the thread is pinned and the stub is its CPU's; the stub wake's effect is thread_wake's",
-    "arch/x86_64/INVARIANTS.md, hal/trap.c (a registered handler for a vector runs on the interrupted stack) and hal/entry.S"]
+    "arch/x86_64/INVARIANTS.md, hal/trap.c (a registered handler for a vector runs on the interrupted stack) and hal/entry.S",
+    "files/unmasked.lean, \"What is not proved here\": that the stubs' C is the programs read (tools/stubcheck.py walks the linked kernel's call graph from every function handed to intr_register at each build and finds no adaptive lock's operation, no block and no function of an object under files/); that fileWords are the file layer's names"]
   notCovered := [
-    "\"A stub does nothing beyond the four actions\" has no theorem: trap.lean proves intr_dispatch's routing (dispatch_post) with the registered handler fn(f) opaque, and the stubs registered (the tick, the cross-call, the devices') are trusted C.",
+    "\"A stub does nothing beyond the four actions\" has no theorem: trap.lean proves intr_dispatch's routing (dispatch_post) with the registered handler fn(f) opaque, and the stubs registered (the tick, the cross-call, the devices') are trusted C. What is proved of their text is narrower: stubs_take_no_lock, that none of its calls or primitives is a lock's operation or the file layer's.",
     "\"Everything a device needs done is done by its interrupt thread\" is not stated: each device's split between stub and thread is trusted C or a device module's own program; no theorem ranges over the devices.",
     "\"Scheduled like any other thread\" and \"all ordering among interrupt handlers is scheduler ordering\" are consequences in prose; no theorem states them.",
     "stub_never_drains is of the wake list's model, where the stub's only move is a wake by the discipline's construction; post_wakes_waiter is of one thread and one CPU."]
@@ -1007,10 +1028,43 @@ theorem stubs_bounded_max {n : Nat} {k : Fin n} {s : Sys n} {c : Nat}
     (∀ {s'}, Run Spurious.prog k s s' c → (s'.cpu k).pc = Spurious.prog.length) :=
   Arch.Stub.stubs_bounded h0 hc
 
+open Model Files.Unmasked in
+/-- files/unmasked.lean, `never_masks`: a program none of whose
+instructions writes the interrupt flag ends every path of its
+instructions with the flag as it began (`FlagRun`: an instruction
+that does write it may leave it either way). -/
+theorem flag_never_masks {prog : List Instr} (h : flagFree prog = true) {m m' : Bool}
+    {pcs : List Nat} (r : FlagRun prog m pcs m') : m' = m :=
+  Files.Unmasked.never_masks h r
+
+open Model Files.Unmasked in
+/-- files/unmasked.lean, the `*_unmasked` theorems: entered unmasked,
+the adaptive lock's two bodies and each emitted program of the file
+layer are unmasked after any path of their own instructions: at each
+acquire, through each section, at each release. -/
+theorem locks_never_masked :
+    Unmasked (compile Concurrency.Adaptive.acquire 0) ∧
+    Unmasked (compile Concurrency.Adaptive.release 0) ∧
+    Unmasked Files.TmpfsDir.prog ∧ Unmasked Files.TmpfsPages.prog ∧ Unmasked Files.Mtabd.prog ∧
+    Unmasked Files.FuseNode.prog ∧ Unmasked Files.Epoll.prog ∧ Unmasked Files.Pipe2.prog ∧
+    (Unmasked Files.Fsc.progA ∧ Unmasked Files.Fsc.progC) ∧
+    (Unmasked Files.Fdg.progA ∧ Unmasked Files.Fdg.progC) ∧ Unmasked Files.Unixname.prog ∧
+    Unmasked Files.Vn.prog :=
+  ⟨adaptive_acquire_unmasked, adaptive_release_unmasked, tmpfs_dir_unmasked, tmpfs_pages_unmasked,
+   mtabd_unmasked, fuse_node_unmasked, epoll_unmasked, pipe2_unmasked, fscontext_unmasked,
+   fdg_unmasked, unixname_unmasked, vnode_unmasked⟩
+
 def stubsAreBounded : Row where
   guarantee := "Stubs are bounded"
   status := .backedInPart
-  theorems := [``Scheduler.WakeBatch.stub_ranked, ``Concurrency.XCall2.call_bounded,
+  theorems := [``Files.Unmasked.never_masks, ``Files.Unmasked.adaptive_acquire_unmasked,
+    ``Files.Unmasked.adaptive_release_unmasked, ``Files.Unmasked.tmpfs_dir_unmasked,
+    ``Files.Unmasked.tmpfs_pages_unmasked, ``Files.Unmasked.mtabd_unmasked,
+    ``Files.Unmasked.fuse_node_unmasked, ``Files.Unmasked.epoll_unmasked,
+    ``Files.Unmasked.pipe2_unmasked, ``Files.Unmasked.fscontext_unmasked,
+    ``Files.Unmasked.fdg_unmasked, ``Files.Unmasked.unixname_unmasked,
+    ``Files.Unmasked.vnode_unmasked,
+    ``Scheduler.WakeBatch.stub_ranked, ``Concurrency.XCall2.call_bounded,
     ``Concurrency.XCall2.stub_bounded, ``Concurrency.XCall2.push_bounded,
     ``Concurrency.XCall2.poll_bounded, ``Concurrency.XCall2.masked_max_eq,
     ``Arch.Stub.stubs_bounded, ``Arch.Stub.Timer.timer_stub_bounded,
@@ -1020,7 +1074,8 @@ def stubsAreBounded : Row where
     "wake stub: wakebatch.lean's prog over n + n agents under Allowed M; STUB_WAKE_MAX := 14 of the stub's own model steps",
     "the timer's, reschedule, serial, keyboard and spurious stubs (arch/x86_64/hal/*_stub.lean): each its handler's program, compiled at 0, on any n CPUs, under any run that leaves the stub's CPU's pc and locals between its own steps (Run); STUB_TICK_MAX := 43, STUB_RESCHED_MAX := 5, STUB_SERIAL_MAX := 20, STUB_KBD_MAX := 20, STUB_SPURIOUS_MAX := 0 of the CPU's own model steps; STUB_MAX := their largest with STUB_WAKE_MAX, the timer's",
     "cross-call: xcall2.lean's prog over n + n agents (n + n ≤ 4096) under the pace arrive IPI; CALL IPI n := ISSUE n + (n - 1) * WAIT IPI n + FIN n, H := 16, counted in steps of the agents awaited (AwC i), several CPUs' levels",
-    "cross-call stub, push window and poll, each alone (xcall2_masked.lean): XCALL_STUB_MAX n := 7 + 16 (n - 1) and XCALL_POLL_MAX n := POLL n - 4 in steps of the agents awaited (AwS t, AwP i) under arrive IPI; XCALL_PUSH_MAX := 4 of the pusher's own steps on any schedule; XCALL_MASKED_MAX n the largest of the three"]
+    "cross-call stub, push window and poll, each alone (xcall2_masked.lean): XCALL_STUB_MAX n := 7 + 16 (n - 1) and XCALL_POLL_MAX n := POLL n - 4 in steps of the agents awaited (AwS t, AwP i) under arrive IPI; XCALL_PUSH_MAX := 4 of the pusher's own steps on any schedule; XCALL_MASKED_MAX n the largest of the three",
+    "never masked (files/unmasked.lean): each module's own listing compiled at 0 (the test program its invariants are proved of, every operation it emits, the lock through its specification; fscontext's and fdg's also with the lock's real bodies), and adaptive.lean's acquire and release; a path is any list of pcs inside the listing, the flag a Bool"]
   trusted := [
     "concurrency/xcall2_irq.lean and xcall2_bound.lean, \"What is read, not proved\": that an x86 interrupt is the discipline, and that the cross-call IPI is delivered within IPI_MAX of the push to an unmasked CPU (arch/x86_64/INVARIANTS.md)",
     "arch/x86_64/INVARIANTS.md, Cross-call handlers: the handlers (TLB flush, stop) and hal/mmu.c, trusted",
@@ -1031,7 +1086,7 @@ def stubsAreBounded : Row where
     "The cross-call handlers' own bodies (TLB flush, stop) have no bound by a theorem: stub_bounded and call_bounded count a handler's run as one step (arch/x86_64/INVARIANTS.md, xcall_handlers.c). The stop stub never returns, by design.",
     "The gate and the exit around each stub (hal/entry.lean's 64 instructions, trap.lean's dispatch) are not in the stubs' programs; intr_off_max.lean adds their constants to the stub's in the interrupt's head (ENTRY_ASM_MAX, DISPATCH_MAX), as arithmetic, not as one program.",
     "The stubs' programs are of their text, not of the C compiled: the trusted bodies are counted by reading, and the fetch-or of handoff_post is one instruction of any result in the model (no fetch-or in model/Lang.lean).",
-    "\"The only ways interrupts are ever masked\" has no theorem: each program's masked pcs are a hand-written `masked` set, and no theorem enumerates the intr_off sites of the kernel.",
+    "\"The only ways interrupts are ever masked\" has no theorem of the whole kernel: each program's masked pcs are a hand-written `masked` set, and no theorem enumerates the intr_off sites of the kernel. What is proved is one part: the adaptive lock's bodies and the file layer's emitted programs have no instruction that writes the flag (locks_never_masked, by flag_never_masks), so no section of an adaptive lock in them is a masked stretch; the trusted C around them is read, and asserted at every acquire and release (concurrency/lockorder.c; concurrency/INVARIANTS.md, \"No lock above the core is touched masked\").",
     "The poll's and the stub's bounds alone are in awaited steps of several agents under a pace standing for IPI delivery; only the push window's is of its CPU's own steps on every schedule.",
     "\"A handler stays code that never waits\" is not stated."]
 
@@ -1635,6 +1690,12 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms wakelist_stub_never_drains
 /-- info: 'Guarantees.handoff_post_wakes_waiter' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms handoff_post_wakes_waiter
+/-- info: 'Guarantees.stubs_take_no_lock' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms stubs_take_no_lock
+/-- info: 'Guarantees.flag_never_masks' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms flag_never_masks
+/-- info: 'Guarantees.locks_never_masked' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms locks_never_masked
 /-- info: 'Guarantees.wakelist_stub_ranked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms wakelist_stub_ranked
 /-- info: 'Guarantees.xcall_call_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/

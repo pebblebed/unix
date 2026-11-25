@@ -1,0 +1,9 @@
+# tools/stubcheck.py's allow-list: `indirect FUNCTION reason` lets a
+# function reached from a stub or from the scheduler's pass make an
+# indirect call or jump that is no switch of its own; `cut FUNCTION
+# reason` stops the walk at it. An entry no walk needs fails the check.
+#
+# The stubs need none: from the eight registered handlers no entry
+# below is reached.
+
+cut panic never returns (lib/panic.c: it stops the other CPUs and halts, printing through the consoles' writers with no lock); reached from the scheduler's pass only by a broken invariant's report (fpu_sync's, the lock order's)

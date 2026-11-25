@@ -405,8 +405,9 @@ CPU, and blocks otherwise. Blocking does not lend the waiter's
 priority to the holder in the kernel as emitted: lending is a model
 on main since 2026-11-15 (lendlock.lean, emitting nothing; "Priority
 is lent"; PLAN.md, G8r), switched on when its theorems are in. Never
-taken in
-interrupt context, while masked, or while holding a core lock. Taken
+taken in interrupt context, while masked, or while holding a core
+lock: the Guarantee "No lock above the core is touched masked",
+below, says what proves, what checks and what asserts it. Taken
 only by a thread: the owner word is the holder's thread id and
 THREAD_NONE is "free" (threads/thread.h: a thread is never null), so
 a caller before the scheduler is up, whose ccb.current is still
@@ -1124,8 +1125,89 @@ start.c: every CPU runs the counting handler once per call, and the
 busy threads cross-call every CPU each round, so CPUs call each other
 at once and every wait returns).
 
+No lock above the core is touched masked. An adaptive lock is
+acquired and released by a thread, with interrupts unmasked and no
+core lock held: never by a stub, never by a cross-call's handler,
+never inside a masked stretch. The holder is preemptible and may be
+interrupted, and the stub that then runs on its stack takes no lock.
+So a section of an adaptive lock, however long, delays that lock's
+waiters and no interrupt: INTR_OFF_MAX has no term for any adaptive
+lock's section. (A holder may itself mask inside its section for a
+bounded window of the core's: a core lock's section, or the
+cross-call's push window and poll, as vm's shootdown does under kva
+and a space's lock. Those windows are INTR_OFF_MAX's own terms,
+whoever's lock is held around them. No emitted program of the file
+layer has even that: proved, below.) One exemption, exact: the boot
+CPU's bring-up on its idle thread before its first unmask
+(arch/x86_64/boot/start.c fills the frame allocator, the slab and
+the first arenas under their locks: seven sites of frame, slab and
+kva). Until that unmask no
+interrupt exists, one CPU runs one thread and every lock is free
+where it is taken; the root INVARIANTS.md's "Interrupt latency"
+counts from it. What holds the sentence, each part by its kind
+(PLAN.md, x-tmpfs-busy; the owner, 2026-11-25: "it should be the
+case that the lock isn't held with interrupts disabled. ...
+(Please prove and assert this.)"):
+  Proved, of emitted programs (files/unmasked.lean, restated in
+    Guarantees.lean under "Interrupts are threads" and "Stubs are
+    bounded"; no sorry). `never_masks`: a program none of whose
+    instructions writes the interrupt flag ends every path of its
+    instructions with the flag as it began. Its instances, each
+    `Unmasked prog`, a CPU that enters unmasked is unmasked at
+    every instruction, so at each acquire, through each section
+    and at each release: the lock's own two bodies
+    (adaptive_acquire_unmasked, adaptive_release_unmasked: the slow
+    path and the block's call included) and every emitted client of
+    the files layer (files/INVARIANTS.md, "No file is resolved in
+    interrupt context", lists them). And `*_clean`: none of the
+    calls and primitives of a stub's program, its callees' bodies
+    inlined, names an adaptive lock's, a core lock's or a block's
+    operation: the timer's, the reschedule's, the serial port's,
+    the keyboard's, the spurious and the network device's stubs
+    (the programs STUB_MAX is proved of), the cross-call's drain
+    and XCALL_SPACE_LEAVE's emitted handler.
+  Checked by every build, NOCHECK=1 too (tools/stubcheck.py, the
+    build's last line): in the linked kernel's object code, from
+    every function a C file hands to intr_register (the eight
+    stubs; the cross-call's handlers through xcall_run's switch)
+    and from the scheduler's pass (schedule, sched_irq_exit), the
+    call graph reaches no adaptive_acquire or adaptive_release, no
+    block (turnstile_block, sleepq_block, sched_block) and no
+    function of an object under files/. Indirect calls are
+    failures unless a switch's table read from the image or a
+    reasoned line of tools/stubcheck.allow: the stubs need none;
+    the pass has one cut, panic.
+  Asserted at run time, at every acquire and every release of
+    every adaptive lock (concurrency/lockorder.c's checked_self and
+    __wrap_adaptive_release, under LOCKORDER_CHECK, the default
+    and what every test runs): masked, inside an interrupt entry
+    or after the boot CPU's first unmask, panics, naming the class,
+    the caller and the thread. Until this grain the check was
+    masked AND inside an entry, which let any masked acquire
+    outside a stub through at any time. It is in the checker and
+    not in the emitted lock: the checker knows the class and the
+    caller, a LOCKORDER_CHECK=0 build has no checker and so no
+    such assertion (the open question of that switch under "One
+    kernel", PLAN.md, is the owner's), and the lock's body is
+    inlined by text into every client's proof, so one instruction
+    more in adaptive.lean moves every pc of all of them.
+  Read, not proved, checked or asserted: that a CPU enters an
+    emitted program unmasked (the callers are trusted C; the
+    assertion is what watches them); that a trusted primitive an
+    emitted program calls returns with the flag as it found it (a
+    core lock's section and a block restore it:
+    arch/x86_64/hal/masked_ends.lean has their ends); that the
+    file layer's trusted C (files/tmpfs.c, calls.c, vfs.c and the
+    rest) writes no flag (it calls no intr_ function: read); that
+    masked stretches other than the stubs and the scheduler's pass
+    (a core lock's section, the cross-call's window and poll)
+    take no adaptive lock, which the acquire's own check of core
+    locks held and the assertion above watch at run time.
+
 Blocking is honest about its context. Nothing blocks in interrupt
-context, while masked, or while holding a core lock.
+context, while masked, or while holding a core lock. For the
+adaptive lock's block this is the Guarantee above; of the stubs and
+the scheduler's pass, tools/stubcheck.py finds no block reachable.
 
 Preemption is disabled only by core locks and per-CPU disciplines,
 both bounded by CORE_MAX, and re-enabling enters the scheduler if

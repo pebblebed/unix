@@ -674,6 +674,33 @@ hal/mmu.c, below, and the cross-call's protocol is proved
 (concurrency/xcall2.lean and the modules beside it), its handlers
 trusted.
 
+What runs in interrupt context, enumerated, and what holds of it
+(PLAN.md, x-tmpfs-busy). The stubs are the functions handed to
+intr_register (hal/trap_glue.c, the interrupt table's one writer),
+eight: timer_handler, resched_handler, spurious_handler,
+xcall_handler and stop_handler (hal/apic.c), serial_stub
+(hal/serial.c), kbd_stub (hal/keyboard.c) and net_stub
+(devices/virtio/virtio_net.c); the cross-call's handlers are the
+enumeration above, reached through xcall_run's switch. In the
+linked kernel they reach 25 functions in all, their own among them
+(apic_eoi, apic_ipi_send, callout_tick_stub, handoff_post,
+intr_disable, intr_set, sched_resched_stub, sched_stub_wake,
+sched_tick, smp_send_resched, space_leave, thread_wake, tick_stub,
+tlb_flush_local_run, wakelist_push, xcall_drain, xcall_run), with
+no indirect call but that switch: tools/stubcheck.py finds it so at
+every build, from the object code and the linker's map, and fails
+if any of them is an adaptive lock's acquire or release, a block,
+or a function of an object under files/; it does the same from the
+scheduler's pass (schedule, sched_irq_exit), where panic is the
+one cut (tools/stubcheck.allow). The stubs' and the emitted
+handler's programs are proved to name no lock and nothing of the
+file layer (files/unmasked.lean, `*_clean`). Read, not checked:
+that the hardware enters only through the interrupt table (hal/
+idt.c, entry.S) and that intr_dispatch calls the table's entry for
+the vector (emitted, hal/trap.lean); a fault's handler
+(user_fault, uaccess_fixup) is not a stub and is not among the
+roots (the root INVARIANTS.md, "Kernel-mode faults").
+
 Architecture-specific facts relied on by code in this directory. Each
 is an axiom of some model under arch/x86_64/; the model that uses it is
 named. (Intel SDM references are to volume 2 for instructions, volume
@@ -2654,6 +2681,14 @@ establishes is taken as an axiom by everything that runs after it.
     files/pack.c's, read. Its judge is user/t_getcwd.c: before
     listed_ino, every cwd at or under a mount's root answered
     ENOENT.
+  files/vfs.c's resolves_unmasked, the assertion at the entry of
+    path resolution (PLAN.md, x-tmpfs-busy; files/INVARIANTS.md,
+    "No file is resolved in interrupt context"): vfs_lookup,
+    vfs_lookup_root, vfs_lookup_parent and vfs_path_of each call it
+    first, and it panics when the interrupt flag is clear, in every
+    build. Trusted C, a check: one read of the flag (intr_enabled)
+    before the function's own text, which is as it was. Nothing
+    proved relies on it.
   files/vfs.c's file_is_pipe and file_write_stage, the trusted parts
     of a pipe write's stage (files/rw.lean's staged write, emitted as
     files/rw.c; PLAN.md, the pipe's row, g7a). file_is_pipe(f) is
@@ -3369,7 +3404,13 @@ establishes is taken as an axiom by everything that runs after it.
     exempt from it as LOCKORDER's leaves). Relied on only for
     this, by the tests that run with it: each wrapper calls the
     function it wraps once, with the same argument, and does nothing
-    else but read ccb.current and the interrupt flag, read and write
+    else but read ccb.current and the interrupt flag, read
+    boot_cpu_unmasked (boot/start.c's word, false until the
+    instruction before the boot CPU's first unmask and true for
+    good after it: the one exemption of the masked test of an
+    adaptive acquire and release, concurrency/INVARIANTS.md, "No
+    lock above the core is touched masked"; trusted, that start.c
+    stores it there and nowhere else), read and write
     the current thread's lock_classes and lock_entries
     (threads/thread.h, the record's last two words, written only by
     that thread or by a stub on its CPU while it is current), read

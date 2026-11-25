@@ -189,7 +189,7 @@ LOCKORDER_GLOBAL := vm/kstack.o
 endif
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin build/initramfs.cpio guarantees census
+all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck
 
 $(LOCKORDER_STAMP):
 	@mkdir -p build
@@ -204,7 +204,7 @@ build/lockorder/vm/kstack.o: vm/kstack.o
 
 build/kernel.elf: $(LINK_OBJS) $(LDSCRIPT)
 	@mkdir -p build
-	$(LD) -T $(LDSCRIPT) -z max-page-size=0x1000 --build-id=none $(LOCKORDER_LDFLAGS) -o $@ $(LINK_OBJS)
+	$(LD) -T $(LDSCRIPT) -z max-page-size=0x1000 --build-id=none $(LOCKORDER_LDFLAGS) -Map=build/kernel.map -o $@ $(LINK_OBJS)
 
 build/kernel.bin: build/kernel.elf
 	$(OBJCOPY) -O binary $< $@
@@ -328,6 +328,16 @@ census: guarantees
 	$(if $(NOCHECK),@true,python3 -I tools/census/test_prototypes.py)
 	$(if $(NOCHECK),@true,python3 -I tools/census.py --check)
 
+# What runs masked takes no lock above the core and resolves no file
+# (tools/stubcheck.py; PLAN.md, x-tmpfs-busy): from every function
+# handed to intr_register, and from the scheduler's pass, the linked
+# kernel's call graph reaches no adaptive_acquire, no function of an
+# object under files/ and no block. It reads the object code and the
+# linker's map (build/kernel.map), so it runs under NOCHECK=1 too;
+# after the census, so that its line is the build's last.
+stubcheck: build/kernel.elf | census
+	python3 -I tools/stubcheck.py --objdump $(OBJDUMP)
+
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
@@ -380,4 +390,4 @@ clean:
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean guarantees census lean user-progs $(GEN_DIRS) FORCE
+.PHONY: all run run-gui test disasm clean guarantees census stubcheck lean user-progs $(GEN_DIRS) FORCE

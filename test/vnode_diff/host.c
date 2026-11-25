@@ -20,6 +20,11 @@
  *                                  is a release
  *   mount_root_get                 the record's root, one reference
  *   slab_alloc                     the queue's file (0: none)
+ *   resolves_unmasked              nothing: vfs.c's assertion that a
+ *                                  path is resolved unmasked reads
+ *                                  the interrupt flag and no count
+ *                                  (PLAN.md, x-tmpfs-busy); the model
+ *                                  has no statement for it
  *
  * Vnodes, files and mounts are 1..N here as in the model; a pointer
  * prints as its index. Input and output are Model.lean's.
@@ -175,6 +180,7 @@ uint64_t path_prepend(char *tmp, uint64_t end, const char *name, uint64_t namele
 }
 
 uint64_t path_root(char *tmp, uint64_t end) { (void)tmp; return end; }
+static void resolves_unmasked(const char *what) { (void)what; }
 uint64_t path_out(void *buf, uint64_t n, char *tmp, uint64_t end) { (void)buf; (void)n; (void)tmp; (void)end; return 5; }
 
 uint64_t slab_alloc(uint64_t size)

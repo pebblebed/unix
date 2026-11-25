@@ -1081,6 +1081,7 @@ roots = [
   "files.vnode_w7",
   "files.vnode_w8",
   "files.vnode_path",
+  "files.unmasked",
   "files.walk",
   "files.walk_env",
   "files.walk_inst",

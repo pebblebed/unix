@@ -222,6 +222,45 @@ syscall/ucopy_sites.lean joins it to the HAL's machine
 count is at most nfds (ready_bounded), and its answer is EFAULT or
 the count (result_is).
 
+No file is resolved in interrupt context. A path is resolved, a
+lock of this layer taken and a filesystem's operation called by a
+thread, unmasked: never by a stub, a cross-call's handler or the
+scheduler's pass (the tree's words for a handler's "top half":
+INVARIANTS.md, "Stub", "Interrupts are threads"). The owner,
+2026-11-25: "Nobody should be resolving files from the "top half"
+of the interrupt handlers. (Please prove and assert this.)" By
+kind (concurrency/INVARIANTS.md, "No lock above the core is touched
+masked", has the lock's half and all that is read):
+  Proved (files/unmasked.lean; Guarantees.lean, "Interrupts are
+    threads" and "Stubs are bounded"): no instruction of this
+    layer's emitted programs writes the interrupt flag, so a CPU
+    that enters one unmasked is unmasked at every acquire of its
+    lock, through the section and at the release (`never_masks`):
+    tmpfs_dir_unmasked (a tmpfs's name lock), tmpfs_pages_unmasked
+    (a tmpfs file's index, under its node's lock), mtabd_unmasked
+    (the mount lock), fuse_node_unmasked, epoll_unmasked,
+    pipe2_unmasked, fscontext_unmasked and fdg_unmasked (each of
+    the listing with the lock's real bodies too), unixname_unmasked
+    (the local sockets' names, n2f.2's) and vnode_unmasked
+    (the references and the walk: vfs_step, vfs_walk and its
+    loop). And the stubs' programs name nothing of this layer
+    (`*_clean`: no call and no primitive of a stub mentions a stem
+    of fileWords, a reading of the names files/ exports).
+  Checked by every build (tools/stubcheck.py): from every stub
+    and from the scheduler's pass, the linked kernel's call graph
+    reaches no function whose code the linker's map places in an
+    object under files/. Exact, of the object code, where
+    fileWords is a list of names.
+  Asserted at run time: at every acquire and release of every
+    lock of this layer (concurrency/lockorder.c), and, in every
+    build, at each entry of path resolution: files/vfs.c's
+    vfs_lookup, vfs_lookup_root, vfs_lookup_parent and vfs_path_of
+    panic when entered masked (resolves_unmasked), since a walk on
+    the initramfs alone takes no lock for the first to see.
+  Read: the trusted C of this layer between those points
+    (calls.c, vfs.c, tmpfs.c, the FUSE and socket glue), which
+    calls no function that writes the flag.
+
 References. A vnode's count is the number of open files over it,
 filesystem contexts naming it as root or cwd, mounts naming it as
 root or covered, and path walks holding it, each taken by vnode_get

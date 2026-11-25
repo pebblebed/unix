@@ -33,6 +33,7 @@
 #include "threads/thread_alloc_prims.h"
 #include "time/callout.h"
 #include "concurrency/adaptive.h"
+#include "concurrency/lockorder.h"
 #include "concurrency/turnstile.h"
 #include "memory_management/boot_alloc.h"
 #include "memory_management/page_alloc/frame.h"
@@ -87,6 +88,11 @@ static void demo_lock_round(void)
  * its lines with Linux's). "reports" beside it keeps the reports on,
  * for a program judged by the boot test with the exercise's lines
  * (user/t_hold.c). */
+/* False until this CPU, the boot CPU, is about to unmask for the
+ * first time (kmain, below); the lock order's check exempts a masked
+ * adaptive acquire only while it is false (concurrency/lockorder.h). */
+bool boot_cpu_unmasked;
+
 static bool quiet_reports;
 
 /* The frame allocator under contention: every busy thread takes a
@@ -1751,6 +1757,9 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     printk("timer: x2APIC id %u, periodic, vector %u, count %u\n",
            apic_id(), VECTOR_TIMER, count);
 
+    boot_cpu_unmasked = true;                /* the last masked instruction of the bring-up: from
+                                                here an adaptive lock touched masked panics
+                                                (concurrency/lockorder.h) */
     intr_set(true);
     /* What is on PCI bus 0, read once here on the boot CPU, before
      * the other CPUs start and before any thread is made that could

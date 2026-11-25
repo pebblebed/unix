@@ -85,6 +85,15 @@ static const uint64_t class_key[ADAPTIVE_NCLASS] = {
     [ADAPTIVE_TMPFS] = KEY(L_FILES, 7),
 };
 
+/* Whether the CPU is masked where an adaptive lock may not be touched:
+ * masked at all, but for the boot CPU's bring-up before its first
+ * unmask (boot_cpu_unmasked, lockorder.h), which is never inside an
+ * entry. A stub is masked inside an entry, so it is among these. */
+static bool masked_wrongly(const struct thread *t)
+{
+    return !intr_enabled() && (t->lock_entries != 0 || boot_cpu_unmasked);
+}
+
 static struct thread *checked_self(uint64_t c, void *caller)
 {
     if (c >= ADAPTIVE_NCLASS)
@@ -92,9 +101,13 @@ static struct thread *checked_self(uint64_t c, void *caller)
     struct thread *t = thread_self();
     if (t == THREAD_NONE)
         panic("lock order: %s taken with no current thread, caller %p", name_of(c), caller);
-    if (t->lock_entries != 0 && !intr_enabled())
-        panic("lock order: %s taken in an interrupt stub, caller %p, thread %lu", name_of(c),
+    if (masked_wrongly(t)) {
+        if (t->lock_entries != 0)
+            panic("lock order: %s taken in an interrupt stub, caller %p, thread %lu", name_of(c),
+                  caller, thread_tid(t));
+        panic("lock order: %s taken with interrupts masked, caller %p, thread %lu", name_of(c),
               caller, thread_tid(t));
+    }
     return t;
 }
 
@@ -336,6 +349,9 @@ void __wrap_adaptive_release(struct adaptive *l)
     struct thread *t = thread_self();
     if (c >= ADAPTIVE_NCLASS || t == THREAD_NONE || (t->lock_classes & (UINT64_C(1) << c)) == 0)
         panic("lock order: %s released and not held, caller %p", name_of(c), caller);
+    if (masked_wrongly(t))
+        panic("lock order: %s released with interrupts masked, caller %p, thread %lu", name_of(c),
+              caller, thread_tid(t));
     __real_adaptive_release(l);
     t->lock_classes &= ~(UINT64_C(1) << c);
 }

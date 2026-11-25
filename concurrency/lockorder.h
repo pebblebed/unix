@@ -29,12 +29,18 @@
  * What panics, naming the classes, the caller and the thread:
  *   - taking a lock of class c holding a class at or after c, or the
  *     other of kva and space, which share a rank and never nest;
- *   - taking an adaptive lock in a stub: masked inside an entry
- *     (a handler that unmasks, a fault from ring 3, is the thread's
- *     own context and may), or with no current thread. Masked
- *     outside an entry is a CPU's bring-up on its idle thread before
- *     it first unmasks (arch/x86_64/boot/start.c takes the frame
- *     lock so), and is let through;
+ *   - taking or releasing an adaptive lock with interrupts masked,
+ *     a stub among those (masked inside an entry; a handler that
+ *     unmasks, a fault from ring 3, is the thread's own context and
+ *     may), or taking one with no current thread. One exemption,
+ *     exact: the boot CPU's bring-up on its idle thread before its
+ *     first unmask (arch/x86_64/boot/start.c populates the frame
+ *     allocator, the slab and the first arenas so, under their
+ *     locks: seven sites of frame, slab and kva, PLAN.md,
+ *     x-tmpfs-busy), told by boot_cpu_unmasked below. Until then no
+ *     interrupt exists, one CPU runs one thread and every lock is
+ *     free where it is taken; the other CPUs start after it and are
+ *     never exempt;
  *   - releasing a class the thread does not hold;
  *   - returning to ring 3, or exiting, with the set not empty.
  * The lock has no try operation, so there is no failed try to leave
@@ -69,12 +75,19 @@
  * The check of an acquire is made before it, with preemption off so
  * the CPU checked is the one that takes it. */
 #pragma once
+#include <stdbool.h>
 #include <stdint.h>
 #include "concurrency/xcall.h"
 
 struct adaptive;
 struct corelock;
 struct trap_frame;
+
+/* False until the boot CPU is about to unmask for the first time,
+ * true from then on: arch/x86_64/boot/start.c defines it and stores
+ * it once, in the instruction before that unmask (whatever
+ * LOCKORDER_CHECK is). Read by the adaptive wrappers' masked test. */
+extern bool boot_cpu_unmasked;
 
 /* The wrappers, which the link binds callers to. */
 void __wrap_adaptive_acquire(struct adaptive *l);

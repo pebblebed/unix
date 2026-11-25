@@ -1024,6 +1024,20 @@ Rules that follow:
     allow-list. A stale entry is deleted, or, where the instruction
     changed, read again and written as it now is. A RISK line is
     allowed only as a `read` entry with its reading.
+  - After the census `make` runs `python3 -I tools/stubcheck.py`
+    (a second; NOCHECK=1 too: it reads build/kernel.elf and the
+    linker's build/kernel.map, no Lean). From every function a C
+    file hands to intr_register, and from the scheduler's pass, the
+    linked kernel's call graph must reach no adaptive lock's
+    acquire or release, no block, and no function of an object
+    under files/ (concurrency/INVARIANTS.md, "No lock above the
+    core is touched masked"). When it fails it prints the chain of
+    callers: a stub that reaches a lock or the file layer is a
+    finding, to be written in PLAN and mended in the stub, never in
+    tools/stubcheck.allow, whose lines are for an indirect call
+    whose targets were read (say which, in the line) and for a
+    function that never returns. A new stub needs nothing: its
+    registration is found in the C's text.
 - While iterating on one module, build it directly from the root:
 
       ~/.elan/bin/lake build scheduler.loop_step

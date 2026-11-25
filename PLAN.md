@@ -14,7 +14,8 @@ content and the older board is doc/plan-board.html (written by
 tools/planboard.py).
 MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
 warning; one "X matches Y" line an emitted file, 87 of them since
-p7's mm.c and n2f.2's unixname.c, and the census at the end), then
+p7's mm.c and n2f.2's unixname.c, the census at the end and, since
+x-tmpfs-busy, the stub check's line after it), then
 `test/boot/run.sh build/kernel.bin` (229
 checks since w2f), then `test/diff/run.sh
 build/kernel.bin` (45 programs agreeing with the reference kernel
@@ -128,6 +129,13 @@ its invariant, step theorem and theorems, 245 instructions; the
 dispatcher's three new arms and second connect arm, 2240
 instructions and 161 sites; the judge user/t_unixname.c's 59 lines;
 its entry below, "n2f.2 done").
+LANDED 2026-11-25, gated: x-tmpfs-busy, part 1 (no lock above the
+core is touched masked and nothing in interrupt context resolves a
+file: files/unmasked.lean's theorems of the emitted programs, the
+build's check of every stub's call graph, tools/stubcheck.py, and
+the assertion at every adaptive acquire, which fired on main at
+boot until its one exemption was made exact; its entry below,
+"x-tmpfs-busy, PART 1 DONE").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -11673,6 +11681,231 @@ container, four cores): make from an empty cache, no warning, 85
 with no new line; test/boot PASS, 228 checks; test/diff, 40 of 40
 programs agree, t_tmpmount's 326 lines and t_tmpfs's 198 among them
 (after the mend above; the run before it, 39 of 40).
+(x-tmpfs-busy, larger model; Linear PEB-1102; w2g's LEFT (4), "busy's
+walk is one section of the name lock as long as the mount's nodes",
+and the owner's answer to it; taken 2026-11-25)
+x-tmpfs-busy, PART 1 DONE, 2026-11-25: NO LOCK ABOVE THE CORE IS
+TOUCHED MASKED, AND NOTHING IN INTERRUPT CONTEXT RESOLVES A FILE:
+proved of the emitted programs, checked of the linked kernel at every
+build, asserted at every acquire. The owner's words, the
+specification (2026-11-25): "it should be the case that the lock
+isn't held with interrupts disabled. Nobody should be resolving
+files from the "top half" of the interrupt handlers. (Please prove
+and assert this.) Then, make it constant time by counting references
+from outside the filesystem." The tree's words for his "top half"
+are the stub and interrupt context (INVARIANTS.md, Definitions).
+THE QUESTION HE ANSWERED. A tmpfs's unmount asks busy by a walk of
+every node in one section of the name lock, under the mount lock:
+no symbolic constant bounds it. His order: first that such a section
+can delay no interrupt (this part), then that it not be long (part
+2, below).
+THE ASSERTION FIRST, AND WHAT IT FOUND. concurrency/lockorder.c's
+checked_self panicked for a lock "taken in an interrupt stub" only
+when the thread was inside an entry AND masked, so a masked acquire
+outside an entry passed at any time. Made to panic on any masked
+acquire, in a side worktree (NOCHECK=1, on e5f4cc5), MAIN PANICS AT
+EVERY BOOT: "lock order: frame taken with interrupts masked, caller
+frame_free, thread 1", on the boot CPU after "sched: cpu 0 idle is
+thread 1". Reported to the coordinating session before any mend.
+Then a probe that logs where it would panic (worktree only, in no
+commit), over the whole boot test (15 boots, PASS, 229 checks) and
+the differential test (44 programs, PASS): exactly SEVEN LOCK SITES
+(105 and 308 lines, seven a boot), all on
+the boot CPU's idle thread before its first unmask
+(arch/x86_64/boot/start.c, from boot_mem_release to kstack_init):
+frame (frame_free, frame_alloc), slab (slab_alloc, slab_free), kva
+(fdtable_init's arena, kstack_init's arena, kva_map); and after that
+unmask, with every masked acquire logged and not one a site: NONE,
+on any CPU, in any case or program. No AP takes one masked; no stub
+takes one. So the finding is the one lockorder.h already worded
+("Masked outside an entry is a CPU's bring-up ... and is let
+through"), implemented too widely.
+THE MEND, and why this one. The exemption is made exact: masked, AND
+(inside an entry OR the boot CPU has unmasked once), panics. The
+second is one word, boot_cpu_unmasked, that start.c stores in the
+instruction before its first intr_set(true); the other CPUs start
+after it and are never exempt. The root INVARIANTS.md's own bound
+is "From a CPU's first unmask after boot": before it no interrupt
+exists, one CPU runs one thread, and every lock is free where it is
+taken. Not chosen: populating the allocators after the unmask or by
+lock-free variants, which edits three emitted families (frame.lean,
+slab, kva) for a property nothing relies on.
+WHERE THE ASSERTION IS, AND WHY THERE. In the checker's wrappers
+(checked_self for the acquire, __wrap_adaptive_release for the
+release: both ends of every section), not in the emitted lock: the
+wrapper knows the class and the caller; the lock's two bodies are
+inlined by text into every client's proof, so an instruction more
+in adaptive.lean moves every pc of all of them; and no emitted
+byte changes this way. Its cost: a LOCKORDER_CHECK=0 build has no
+checker and so no such assertion (that switch under "One kernel" is
+the owner's open question, HANDOFF). And at the entry of path
+resolution, since a walk on the initramfs alone takes no lock for
+the checker to see: files/vfs.c's vfs_lookup, vfs_lookup_root,
+vfs_lookup_parent and vfs_path_of panic when entered masked
+(resolves_unmasked), in every build.
+PROVED (files/unmasked.lean, proof only; restated in Guarantees.lean
+under "Interrupts are threads" and "Stubs are bounded"; no sorry;
+the `*_unmasked` on propext and Quot.sound alone, the `*_clean`
+with Classical.choice too; the module checks in 16 seconds).
+  never_masks       a program none of whose instructions writes the
+                    interrupt flag (flagPrims: the seven names under
+                    which the tree's modules write it) ends every
+                    path of its instructions with the flag as it
+                    began; an instruction that does write it may
+                    leave it either way, so the theorem is of no
+                    chosen semantics of masking
+  *_unmasked        its instances, `Unmasked prog`: entered
+                    unmasked, unmasked at every instruction, so at
+                    each acquire, through each section, at each
+                    release. Of adaptive_acquire's and
+                    adaptive_release's own bodies (slow path and the
+                    block's call included) and of each emitted
+                    client of the file layer's locks, by the listing
+                    its invariants are proved of: tmpfs_dir (the
+                    name lock), tmpfs_pages (under a node's lock),
+                    mtabd (the mount lock), fuse_node, epoll, pipe2,
+                    fscontext and fdg (these two also with the
+                    lock's real bodies inlined), unixname (n2f.2's,
+                    which landed while this was in the gate: its
+                    line added at the rebase) and vnode (the
+                    references and the walk)
+  *_clean           of each stub's program, its callees' bodies
+                    inlined (the six STUB_MAX is proved of, with the
+                    network device's), of the cross-call's drain and
+                    of the emitted handler XCALL_SPACE_LEAVE: no
+                    call's text and no primitive's name mentions an
+                    adaptive lock's, a core lock's or a block's
+                    operation, or a stem of the file layer's names
+What already held and is only cited: every stub module's calls_eq
+and prims_eq (arch/x86_64/hal/stub_line.lean), the stub's whole list
+of calls and primitives by `decide`; `clean` is a predicate on those
+lists.
+CHECKED BY THE BUILD (tools/stubcheck.py, new, with
+tools/stubcheck.allow; the build's last line, NOCHECK=1 too). It
+reads the linked kernel's object code (llvm-objdump) and the
+linker's map (build/kernel.map, new: -Map on the link line; the
+image is byte for byte what it was), so emitted C, trusted C and
+assembly alike, inlining and tail calls as they are. Roots: every
+function a C file hands to intr_register (it fails if anything
+else names intr_handlers), eight; and the scheduler's pass
+(schedule, sched_irq_exit). It fails if the call graph from a root
+reaches adaptive_acquire or adaptive_release (or their wrappers),
+turnstile_block, sleepq_block or sched_block, or any function
+whose code the map places in an object under files/; an indirect
+call or jump is a failure unless a switch's table, read from the
+image, with every entry inside the function, or a reasoned line of
+the allow list. As run: "8 stubs reach 25 functions and the
+scheduler's pass 25: no adaptive lock, no function of the file
+layer, no block (1 allowed by tools/stubcheck.allow)". The stubs
+need no allowance (their one indirect transfer is xcall_run's
+switch); the pass has one cut, panic, which never returns. The
+walk is tried at each run from vfs_lookup, where it must find a
+lock and the file layer, or the check fails: a walk that sees
+nothing passes nothing. tools/census.py is untouched.
+ASSERTED AT RUN TIME. As above: every adaptive acquire and release
+(under the checker, the default and what every test runs), and the
+four entries of path resolution (always).
+NOT IN THE LIST, and why. The owner's sentence is of the file
+locks, and `*_unmasked` is of the file layer's emitted programs and
+the lock's own bodies. It is not a theorem of every adaptive lock's
+clients and could not be as worded: vm's shootdown holds kva or a
+space's lock across the cross-call, whose push window and poll mask
+(bounded, INTR_OFF_MAX's own terms: concurrency/INVARIANTS.md says
+so beside the Guarantee). What is true of every adaptive lock is
+the acquire and the release, which is what the assertion checks.
+proc/mm.lean's program (p7, landed while this was in the gate) and
+the allocators' are emitted clients outside the list: the same
+`decide` a line each, left.
+READ, still. That a CPU enters an emitted program unmasked (its
+callers are trusted C: the assertion watches them, on the runs the
+tests make); that a trusted primitive returns with the flag as it
+found it (a core lock's section and a block restore it:
+arch/x86_64/hal/masked_ends.lean has their ends); that the file
+layer's trusted C writes no flag (it calls no intr_ function); that
+the stubs' C is the programs the *_clean theorems read (the build
+check is of the object code, the theorems of the text: the two meet
+in a reader); that fileWords are the file layer's names (the build
+check is exact where they are a list); that the hardware enters
+only through the interrupt table; masked stretches other than the
+stubs and the scheduler's pass (a core lock's section, the
+cross-call's window and poll), where the acquire's own check of
+core locks held and the assertion are what watch.
+DOCUMENTS. concurrency/INVARIANTS.md: the Guarantee "No lock above
+the core is touched masked" with each part by its kind, where the
+adaptive lock's definition had a sentence; "Blocking is honest
+about its context" cites it. files/INVARIANTS.md: the Guarantee "No
+file is resolved in interrupt context". arch/x86_64/INVARIANTS.md:
+what runs in interrupt context, enumerated (the eight stubs, the 25
+functions), lockorder.c's line (boot_cpu_unmasked) and vfs.c's
+(resolves_unmasked). concurrency/lockorder.h. HACKING.md: the
+check's bullet after the census's. Guarantees.lean: three restated
+theorems, the two rows' lists, and "the only ways interrupts are
+ever masked" said to be proved in this one part.
+FOUND ON THE WAY, each mended in this commit. (1) A root added to
+lakefile.toml must be named by a Makefile (tools/lean-roots.py,
+make's first line): files.unmasked is on files/Makefile's vncall
+lake line. (2) test/vnode_diff copies vfs.c's lookups by text and
+runs them on the host, so the assertion's call needed a stand-in
+there (host.c's resolves_unmasked, nothing to the model); the
+gate's first make stopped at its link, "undefined reference".
+THE GATE, as run (2026-11-25, on e5f4cc5 and the change, the cloud
+container, four cores). make: from an empty cache, stopped once by
+the session's two-hour limit on a background command at 581
+modules and resumed from the cache; then stopped at (2) above;
+then whole: no warning, 85 "matches" lines (no emitted file new or
+changed), "census: 79 listings, 7116 instructions", and the stub
+check's line as quoted above, the build's last. test/boot: PASS,
+229 checks, the first run. test/diff: the first run 43 of 44,
+t_epoll alone, its last eight lines missing on this kernel with no
+panic in its log, the judge out of its settle time (PEB-1108's
+slow judge: t_epoll alone then agreed, 160 lines, three runs of
+three); the step run again whole: PASS, 44 of 44, t_epoll's 160
+among them. Rebased onto dc7ab0f (x-gate-chance-failures and p7
+under it: an emitted proc/mm.c that takes the mm lock, and the
+test harness's own mends), the gate whole again: make, no warning,
+86 "matches" lines, "census: 80 listings, 7144 instructions", the
+stub check's line unchanged (8 stubs, 25 functions, 25 from the
+pass); test/boot PASS, 229 checks; test/diff PASS, 44 of 44, each
+at its first run. Rebased again onto 4a894ee (n2f.2 under it: an
+emitted files/unixname.c with a lock of its own, whose instance
+unixname_unmasked was added here), the gate whole a third time:
+make, no warning, 87 "matches" lines, "census: 81 listings, 7315
+instructions", the stub check's line unchanged; test/boot PASS,
+229 checks; test/diff PASS, 45 of 45 (n2f.2's t_unixname the
+45th), each at its first run. fef3dc7, a commit of PLAN.md alone,
+was then rebased under it with no step run again.
+PART 2'S CHOICE, written before its work (told to the coordinating
+session, 2026-11-25): THE COUNT STAYS BESIDE THE EMITTED PROGRAMS,
+IN TRUSTED C, NO EMITTED BYTE CHANGED. A tmpfs node gets two
+vnodes: a public one, the only one the core is handed, whose count
+(the emitted, proved vnode_get's and vnode_put's own) is then
+exactly the references from outside the filesystem; and the
+filesystem's own, on which tmpfs_dir.c's names and parent words
+count as they do today. The mount's `held` counts the nodes whose
+public count is not zero and the releases of one not yet ended,
+moved only where a public count leaves zero (under the name lock)
+and where its release ends; busy is two loads under the locks
+unmount holds, and the walk goes. WHY NOT IN vnode.lean. The count
+would be two instructions more in vnode_get and three in vnode_put.
+Their bodies are written out, by text, in five modules' programs
+(vnode.lean, tmpfs_dir.lean, fscontext.lean, mtabd.lean and
+fuse_node.lean each have their own vnodeGet and vnodePut), and the
+two names are in 32 Lean files: under those five, vnode's
+698-instruction test with its eight windows, vnode_path, vcount
+and walk; calls_vn's 6161 instructions and its map; tmpfs_dir's
+four windows; fscontext's two with its gauge and TSO form; mtabd's
+and fuse_node's families. Every pc after the first get moves in
+each. (The message to the coordinating session said "33 files of
+seven families"; this count is the checked one.)
+x-getcwd-vnode-path sized one get and put added to vnode.lean
+alone at "c23 step 3's size, days"; this is that five times over,
+and m6's count was stated and run before it was proved for the
+same reason. Nothing was measured further because the
+other way needs none of it. WHAT IS THEN TRUSTED, to be said line
+by line with part 2: the hand-out's protocol, the public release's
+order, busy's two loads; run on executions first
+(files/tmpfs_held_sim.py, with mutants). The grain that emits it
+is cut with part 2 (x-tmpfs-held-emit).
 (x-getcwd-vnode-path, PEB-731; HANDOFF's queue, "getcwd on
 vnode_path", and w2d's LEFT, the nested getcwd across the tmpfs
 mount; taken 2026-11-25)

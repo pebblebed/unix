@@ -57,6 +57,7 @@
 #include "files/fd.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "arch/x86_64/hal/user.h"
+#include "arch/x86_64/hal/intr.h"
 #include "lib/string.h"
 #include "lib/panic.h"
 #include "memory_management/page_alloc/frame.h"
@@ -507,8 +508,21 @@ uint64_t walk_wants_dir(const struct walk_frames *wf, struct vnode *cur)
  * vfs_lookup_parent passes false: its caller acts on the name. A link
  * anywhere else in a path, and a last one before a slash, is
  * followed whatever is passed. */
+/* A path is resolved by a thread, unmasked: never by a stub and never
+ * in a masked stretch (concurrency/INVARIANTS.md, "No lock above the
+ * core is touched masked"; files/INVARIANTS.md, "No file is resolved
+ * in interrupt context"). Asserted at each entry, in every build: a
+ * walk on the initramfs alone takes no lock, so the lock order's
+ * check of an acquire (concurrency/lockorder.c) would not see it. */
+static void resolves_unmasked(const char *what)
+{
+    if (!intr_enabled())
+        panic("vfs: %s with interrupts masked", what);
+}
+
 uint64_t vfs_lookup(struct vnode *start, const char *path, bool follow, struct vnode **out)
 {
+    resolves_unmasked("vfs_lookup");
     struct proc *pr = me()->proc;
     if (pr == NULL || pr->fs == NULL)
         return ERR(EPERM);
@@ -523,6 +537,7 @@ uint64_t vfs_lookup(struct vnode *start, const char *path, bool follow, struct v
  * with no group (boot). */
 uint64_t vfs_lookup_root(const char *path, bool follow, struct vnode **out)
 {
+    resolves_unmasked("vfs_lookup_root");
     struct vnode *root = vfs_root();
     uint64_t r = vfs_walk(vnode_get(root), root, path, true, follow, out, NULL, NULL);
     vnode_put(root);
@@ -532,6 +547,7 @@ uint64_t vfs_lookup_root(const char *path, bool follow, struct vnode **out)
 uint64_t vfs_lookup_parent(struct vnode *start, const char *path, struct vnode **dir,
                            const char **name, uint64_t *namelen)
 {
+    resolves_unmasked("vfs_lookup_parent");
     struct proc *pr = me()->proc;
     if (pr == NULL || pr->fs == NULL)
         return ERR(EPERM);
@@ -591,6 +607,7 @@ static uint64_t name_in(struct vnode *dir, struct vnode *child, struct kdirent *
 
 uint64_t vfs_path_of(struct vnode *v, char *buf, uint64_t n)
 {
+    resolves_unmasked("vfs_path_of");
     struct proc *pr = me()->proc;
     if (pr == NULL || pr->fs == NULL)
         return ERR(EPERM);

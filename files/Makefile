@@ -48,7 +48,10 @@
 # and calls_vn_sim.lean, the calls that take a vnode joined to
 # vnode.lean's invariant, and calls_vn_path.lean, vnode_path.lean's
 # PathOK of the same program, named in its lake build line with
-# model/Erase.lean, their bridge to x86-TSO; the
+# model/Erase.lean, their bridge to x86-TSO, and with the proof-only
+# unmasked.lean (PLAN.md, x-tmpfs-busy: no emitted program of this
+# layer writes the interrupt flag, and no stub's names a lock or a
+# file), which reads this directory's listings and the stubs'; the
 # literals of calls_vn_tab.lean are written by calls_vn_phi.py),
 # and the calls on
 # the descriptor table (fdtab.lean -> fdtab.c: sys_close, sys_dup,
@@ -427,10 +430,10 @@ fdcall.c: $(FCGEN)
 	$(FCGEN) > $@.tmp && mv $@.tmp $@
 
 $(VCGEN): vncall.lean vncall_gen.lean calls_vn.lean calls_vn_tab.lean calls_vn_sim.lean calls_vn_path.lean \
-          resolve.lean cwdcall.lean opencall.lean fdcall.lean pack.lean $(VNLEAN) \
+          unmasked.lean resolve.lean cwdcall.lean opencall.lean fdcall.lean pack.lean $(VNLEAN) \
           $(MODEL) $(ROOT)/model/Seq.lean $(ROOT)/model/Sim.lean $(ROOT)/model/Trie.lean \
           $(ROOT)/model/TSO.lean $(ROOT)/model/Erase.lean
-	cd $(ROOT) && $(LAKE) build vncall_gen files.calls_vn_sim files.calls_vn_path model.Erase
+	cd $(ROOT) && $(LAKE) build vncall_gen files.calls_vn_sim files.calls_vn_path files.unmasked model.Erase
 
 vncall.c: $(VCGEN)
 	$(VCGEN) > $@.tmp && mv $@.tmp $@
