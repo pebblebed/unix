@@ -65,7 +65,8 @@ struct proc {
                                        (proc/signal.c). Under proc_lock; read atomically */
     uint64_t group_exit;            /* exit_group was called: the group's status is group_exit_code */
     uint64_t group_exit_code;
-    uint64_t exec_pending;          /* an exec is waiting for the other threads to leave */
+    uint64_t exec_pending;          /* an exec's mark: one thread is past its point of no return and
+                                       waits for the others to leave (proc_exec_sole_thread) */
     uint64_t vfork_done;            /* this group has exec'd or exited since its vfork */
     /* Job control (proc/INVARIANTS.md, "Groups and sessions"), under
      * proc_lock: the process group and the session the group is in
@@ -249,5 +250,7 @@ void proc_fault_exit(uint64_t sig) __attribute__((noreturn));
 
 /* The exec path's handles on the group (proc/exec.c). */
 struct proc *proc_current(void);
-void proc_exec_sole_thread(struct proc *p);     /* make the caller the group's only thread */
+bool proc_exec_sole_thread(struct proc *p);     /* an exec's mark: the caller the group's only thread,
+                                                   or false, the group already leaving (proc.c) */
+bool proc_leaving(struct proc *p);              /* a fatal signal, an exit_group or an exec's mark */
 void proc_vfork_release(struct proc *p);        /* the vfork parent may run again */

@@ -44,7 +44,8 @@ The model's words: `refs`, `mspace` (`mm->space`) and `mlive` (the
 allocator's view: 1 while allocated) per mm; `slive` per space (1
 while it has its reference); and the callers': `gmm` (`p->mm`) and
 `gnt` (`p->nthreads`) per group, and `tbox`, the one thread record
-of the test. Mms are 1..NM, spaces 1..NS, groups 1..NG.
+of the test. Mms are 1..NM, spaces 1..NS, groups 1..NG. And `gex` per group, the
+mark of an exec past its point of no return (`p->exec_pending`).
 
 ## The test: the callers
 
@@ -72,10 +73,13 @@ proc/INVARIANTS.md lists it as what they must keep.
   with one thread to come. Last the thread is made runnable (`tbox`
   named with its group), or the record given back.
 * A thread execs (proc/exec.c): a space and its mm made first, with
-  nothing changed if either is not to be had; then it waits until
-  the group's count of threads is one (proc_exec_sole_thread: the
-  others leave by their own exits), stores the new mm as the
-  group's with no lock and puts the old one.
+  nothing changed if either is not to be had; then its point of no
+  return (proc_exec_sole_thread): it takes the group's mark, or,
+  the mark another thread's, puts the mm it made and changes
+  nothing; with the mark it waits until the group's count of
+  threads is one (the others leave by their own exits), clears the
+  mark, stores the new mm as the group's with no lock and puts the
+  old one.
 * A thread exits (proc_thread_exit): the group's count of threads
   goes down by one, and the thread that takes it to zero takes the
   mm off the group. Its put is after.
@@ -86,7 +90,10 @@ the callers put after their sections.
 proc_lock is not in the model. Each of its sections in the callers
 that the model has is one atomic instruction here, in the callers'
 order (the count of threads up, down; the last thread's exchange of
-`p->mm` for NULL; a new group's first words), so every run of the
+`p->mm` for NULL; a new group's first words; an exec's test and set
+of its group's mark, a compare-and-swap, and its clearing of it, an
+exchange: the C tests the count of threads and clears the mark in
+one section, the model in two instructions), so every run of the
 callers under the lock is a run of the model, and the model asks
 less of them than they give: that these updates are atomic.
 
@@ -94,8 +101,11 @@ What the model does not have: the bookkeeping and the page tables
 (proc/mm_calls.lean has the calls under the lock;
 vm/space_trim_sim.py the tables); the reason a thread leaves when
 another execs (the kick; a thread here exits when it chooses to,
-and the exec waits, for ever if two threads of one group exec at
-once, which is the callers' as they stand); a group record's life
+the exec'er that did not get the mark among them, so the theorems
+are of safety: that one thread of a group at most waits,
+`one_exec`, not that its wait ends); the other two ways a group
+leaves, exit_group and a fatal signal, which the C tests with the
+mark; a group record's life
 after its last thread (the zombie, the reap: the slot is free again
 once its mm word is NULL).
 
@@ -139,6 +149,9 @@ def sliveOf (s : Expr) : Ref := Ref.at "slive" s
 /-- A group's mm (`p->mm`) and its count of threads. -/
 def gmmOf (g : Expr) : Ref := Ref.at "gmm" g
 def gntOf (g : Expr) : Ref := Ref.at "gnt" g
+/-- A group's mark (`p->exec_pending`): 1 while a thread of it is past
+its exec's point of no return and has not yet switched. -/
+def gexOf (g : Expr) : Ref := Ref.at "gex" g
 /-- The test's thread record: 0 free, RSV had and not yet a thread,
 else the group of a thread made runnable and not yet on a CPU. -/
 def boxR : Ref := Ref.scalar "tbox"
@@ -282,15 +295,24 @@ def clone (acq rel : Stmt) : Stmt := seqs [
       .xchg "_" boxR (v "cg")])
     .skip]
 
-/-- exec: the image's mm first; then, the group's one thread, the
+/-- exec: the image's mm first; then the point of no return
+(proc_exec_sole_thread): the group's mark taken, or, the mark another
+thread's, the new mm to put and nothing changed (the thread leaves by
+its own exit, as every thread but the mark's does); with the mark,
+the wait until the group has one thread, the mark cleared, the
 switch, the old mm to put. -/
 def exec : Stmt := seqs [
   newImage,
   .ite (.ne (v "n") NONE)
     (seqs [
-      .load "nt" (gntOf (v "g")),
-      .«while» (.ne (v "nt") (.lit 1)) (.load "nt" (gntOf (v "g"))),
-      .xchg "pt" (gmmOf (v "g")) (v "n")])
+      .cas "ok" (gexOf (v "g")) (.lit 0) (.lit 1),
+      .ite (.eq (v "ok") (.lit 0))
+        (seqs [
+          .load "nt" (gntOf (v "g")),
+          .«while» (.ne (v "nt") (.lit 1)) (.load "nt" (gntOf (v "g"))),
+          .xchg "_" (gexOf (v "g")) (.lit 0),
+          .xchg "pt" (gmmOf (v "g")) (v "n")])
+        (.assign "pt" (v "n"))])
     .skip]
 
 /-- exit: one thread fewer; the last takes the mm off the group. -/
@@ -343,7 +365,7 @@ theorem prog_eq : prog =
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 196,   -- 2
+      .br .tt 201,   -- 2
       .choose "op" (.lit 6),   -- 3
       .br (.eq (.var "g") (.lit 0)) 53,   -- 4
       .br (.and (.eq .cpu (.lit 0)) (.eq (.var "bt") (.lit 0))) 45,   -- 5
@@ -393,7 +415,7 @@ theorem prog_eq : prog =
       .assign "g" (.var "a"),   -- 49
       .jmp 51,   -- 50
       .jmp 52,   -- 51
-      .jmp 178,   -- 52
+      .jmp 183,   -- 52
       .br (.eq (.var "op") (.lit 0)) 67,   -- 53
       .load "mm" (Ref.at "gmm" (.var "g")),   -- 54
       .assign "l" (.var "mm"),   -- 55
@@ -407,8 +429,8 @@ theorem prog_eq : prog =
       .jmp 58,   -- 63
       .label "mm_call",   -- 64
       .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 65
-      .jmp 178,   -- 66
-      .br (.eq (.var "op") (.lit 4)) 100,   -- 67
+      .jmp 183,   -- 66
+      .br (.eq (.var "op") (.lit 4)) 105,   -- 67
       .choose "S" (.lit 4),   -- 68
       .br (.ne (.var "S") (.lit 0)) 75,   -- 69
       .cas "ok" (Ref.at "slive" (.var "S")) (.lit 0) (.lit 1),   -- 70
@@ -433,110 +455,115 @@ theorem prog_eq : prog =
       .jmp 90,   -- 89
       .jmp 92,   -- 90
       .assign "n" (.sym "NULL" 0),   -- 91
-      .br (.ne (.var "n") (.sym "NULL" 0)) 99,   -- 92
-      .load "nt" (Ref.at "gnt" (.var "g")),   -- 93
-      .br (.ne (.var "nt") (.lit 1)) 97,   -- 94
+      .br (.ne (.var "n") (.sym "NULL" 0)) 104,   -- 92
+      .cas "ok" (Ref.at "gex" (.var "g")) (.lit 0) (.lit 1),   -- 93
+      .br (.eq (.var "ok") (.lit 0)) 102,   -- 94
       .load "nt" (Ref.at "gnt" (.var "g")),   -- 95
-      .jmp 94,   -- 96
-      .xchg "pt" (Ref.at "gmm" (.var "g")) (.var "n"),   -- 97
-      .jmp 99,   -- 98
-      .jmp 178,   -- 99
-      .br (.eq (.var "op") (.lit 5)) 112,   -- 100
-      .load "ov" (Ref.at "gnt" (.var "g")),   -- 101
-      .cas "sn" (Ref.at "gnt" (.var "g")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 102
-      .br (.ne (.var "sn") (.var "ov")) 107,   -- 103
-      .assign "ov" (.var "sn"),   -- 104
-      .cas "sn" (Ref.at "gnt" (.var "g")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 105
-      .jmp 103,   -- 106
-      .br (.eq (.var "ov") (.lit 1)) 110,   -- 107
-      .xchg "pt" (Ref.at "gmm" (.var "g")) (.sym "NULL" 0),   -- 108
-      .jmp 110,   -- 109
-      .assign "g" (.lit 0),   -- 110
-      .jmp 178,   -- 111
-      .cas "bx" (Ref.scalar "tbox") (.lit 0) (.lit 4),   -- 112
-      .br (.eq (.var "bx") (.lit 0)) 178,   -- 113
-      .br (.eq (.var "op") (.lit 1)) 118,   -- 114
-      .assign "cg" (.var "g"),   -- 115
-      .fetchAdd "_" (Ref.at "gnt" (.var "cg")) (.lit 1),   -- 116
-      .jmp 176,   -- 117
-      .load "mm" (Ref.at "gmm" (.var "g")),   -- 118
-      .br (.eq (.var "op") (.lit 2)) 123,   -- 119
-      .fetchAdd "_" (Ref.at "refs" (.var "mm")) (.lit 1),   -- 120
-      .assign "n" (.var "mm"),   -- 121
-      .jmp 161,   -- 122
-      .choose "n" (.lit 4),   -- 123
-      .br (.ne (.var "n") (.lit 0)) 131,   -- 124
-      .cas "ok" (Ref.at "mlive" (.var "n")) (.lit 0) (.lit 1),   -- 125
-      .br (.eq (.var "ok") (.lit 0)) 129,   -- 126
-      .xchg "_" (Ref.at "refs" (.var "n")) (.lit 1),   -- 127
-      .jmp 130,   -- 128
-      .assign "n" (.lit 0),   -- 129
-      .jmp 131,   -- 130
-      .br (.eq (.var "n") (.sym "NULL" 0)) 134,   -- 131
-      .jmp 161,   -- 132
-      .jmp 134,   -- 133
-      .assign "l" (.var "mm"),   -- 134
-      .assign "me" .cpu,   -- 135
-      .load "self" (Ref.at "current" (.var "me")),   -- 136
-      .br .tt 143,   -- 137
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 138
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 142,   -- 139
-      .jmp 143,   -- 140
-      .jmp 142,   -- 141
-      .jmp 137,   -- 142
-      .load "sp" (Ref.at "mspace" (.var "mm")),   -- 143
-      .choose "ns" (.lit 4),   -- 144
-      .br (.ne (.var "ns") (.lit 0)) 151,   -- 145
-      .cas "ok" (Ref.at "slive" (.var "ns")) (.lit 0) (.lit 1),   -- 146
-      .br (.ne (.var "ok") (.lit 0)) 150,   -- 147
-      .assign "ns" (.lit 0),   -- 148
-      .jmp 150,   -- 149
-      .jmp 151,   -- 150
-      .br (.ne (.var "ns") (.sym "NULL" 0)) 155,   -- 151
-      .xchg "_" (Ref.at "mspace" (.var "n")) (.var "ns"),   -- 152
-      .label "account_copy",   -- 153
+      .br (.ne (.var "nt") (.lit 1)) 99,   -- 96
+      .load "nt" (Ref.at "gnt" (.var "g")),   -- 97
+      .jmp 96,   -- 98
+      .xchg "_" (Ref.at "gex" (.var "g")) (.lit 0),   -- 99
+      .xchg "pt" (Ref.at "gmm" (.var "g")) (.var "n"),   -- 100
+      .jmp 103,   -- 101
+      .assign "pt" (.var "n"),   -- 102
+      .jmp 104,   -- 103
+      .jmp 183,   -- 104
+      .br (.eq (.var "op") (.lit 5)) 117,   -- 105
+      .load "ov" (Ref.at "gnt" (.var "g")),   -- 106
+      .cas "sn" (Ref.at "gnt" (.var "g")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 107
+      .br (.ne (.var "sn") (.var "ov")) 112,   -- 108
+      .assign "ov" (.var "sn"),   -- 109
+      .cas "sn" (Ref.at "gnt" (.var "g")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 110
+      .jmp 108,   -- 111
+      .br (.eq (.var "ov") (.lit 1)) 115,   -- 112
+      .xchg "pt" (Ref.at "gmm" (.var "g")) (.sym "NULL" 0),   -- 113
+      .jmp 115,   -- 114
+      .assign "g" (.lit 0),   -- 115
+      .jmp 183,   -- 116
+      .cas "bx" (Ref.scalar "tbox") (.lit 0) (.lit 4),   -- 117
+      .br (.eq (.var "bx") (.lit 0)) 183,   -- 118
+      .br (.eq (.var "op") (.lit 1)) 123,   -- 119
+      .assign "cg" (.var "g"),   -- 120
+      .fetchAdd "_" (Ref.at "gnt" (.var "cg")) (.lit 1),   -- 121
+      .jmp 181,   -- 122
+      .load "mm" (Ref.at "gmm" (.var "g")),   -- 123
+      .br (.eq (.var "op") (.lit 2)) 128,   -- 124
+      .fetchAdd "_" (Ref.at "refs" (.var "mm")) (.lit 1),   -- 125
+      .assign "n" (.var "mm"),   -- 126
+      .jmp 166,   -- 127
+      .choose "n" (.lit 4),   -- 128
+      .br (.ne (.var "n") (.lit 0)) 136,   -- 129
+      .cas "ok" (Ref.at "mlive" (.var "n")) (.lit 0) (.lit 1),   -- 130
+      .br (.eq (.var "ok") (.lit 0)) 134,   -- 131
+      .xchg "_" (Ref.at "refs" (.var "n")) (.lit 1),   -- 132
+      .jmp 135,   -- 133
+      .assign "n" (.lit 0),   -- 134
+      .jmp 136,   -- 135
+      .br (.eq (.var "n") (.sym "NULL" 0)) 139,   -- 136
+      .jmp 166,   -- 137
+      .jmp 139,   -- 138
+      .assign "l" (.var "mm"),   -- 139
+      .assign "me" .cpu,   -- 140
+      .load "self" (Ref.at "current" (.var "me")),   -- 141
+      .br .tt 148,   -- 142
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 143
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 147,   -- 144
+      .jmp 148,   -- 145
+      .jmp 147,   -- 146
+      .jmp 142,   -- 147
+      .load "sp" (Ref.at "mspace" (.var "mm")),   -- 148
+      .choose "ns" (.lit 4),   -- 149
+      .br (.ne (.var "ns") (.lit 0)) 156,   -- 150
+      .cas "ok" (Ref.at "slive" (.var "ns")) (.lit 0) (.lit 1),   -- 151
+      .br (.ne (.var "ok") (.lit 0)) 155,   -- 152
+      .assign "ns" (.lit 0),   -- 153
       .jmp 155,   -- 154
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 155
-      .br (.eq (.var "ns") (.sym "NULL" 0)) 161,   -- 156
-      .xchg "_" (Ref.at "refs" (.var "n")) (.lit 0),   -- 157
-      .xchg "_" (Ref.at "mlive" (.var "n")) (.lit 0),   -- 158
-      .assign "n" (.sym "NULL" 0),   -- 159
-      .jmp 161,   -- 160
-      .assign "cg" (.lit 0),   -- 161
-      .br (.ne (.var "n") (.sym "NULL" 0)) 176,   -- 162
-      .choose "fl" (.lit 2),   -- 163
-      .br (.ne (.var "fl") (.lit 0)) 167,   -- 164
-      .assign "pt" (.var "n"),   -- 165
-      .jmp 175,   -- 166
-      .choose "cg" (.lit 3),   -- 167
-      .assign "cg" (.add (.var "cg") (.lit 1)),   -- 168
-      .cas "ok" (Ref.at "gmm" (.var "cg")) (.sym "NULL" 0) (.var "n"),   -- 169
-      .br (.eq (.var "ok") (.sym "NULL" 0)) 173,   -- 170
-      .fetchAdd "_" (Ref.at "gnt" (.var "cg")) (.lit 1),   -- 171
-      .jmp 175,   -- 172
-      .assign "pt" (.var "n"),   -- 173
-      .assign "cg" (.lit 0),   -- 174
-      .jmp 176,   -- 175
-      .xchg "_" (Ref.scalar "tbox") (.var "cg"),   -- 176
-      .jmp 178,   -- 177
-      .br (.ne (.var "pt") (.sym "NULL" 0)) 195,   -- 178
-      .assign "mm" (.var "pt"),   -- 179
-      .load "ov" (Ref.at "refs" (.var "mm")),   -- 180
-      .cas "sn" (Ref.at "refs" (.var "mm")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 181
-      .br (.ne (.var "sn") (.var "ov")) 186,   -- 182
-      .assign "ov" (.var "sn"),   -- 183
-      .cas "sn" (Ref.at "refs" (.var "mm")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 184
-      .jmp 182,   -- 185
-      .br (.ne (.var "ov") (.lit 1)) 189,   -- 186
-      .jmp 193,   -- 187
-      .jmp 189,   -- 188
-      .xchg "sp" (Ref.at "mspace" (.var "mm")) (.sym "NULL" 0),   -- 189
-      .xchg "_" (Ref.at "slive" (.var "sp")) (.lit 0),   -- 190
-      .xchg "_" (Ref.at "refs" (.var "mm")) (.lit 0),   -- 191
-      .xchg "_" (Ref.at "mlive" (.var "mm")) (.lit 0),   -- 192
-      .assign "pt" (.sym "NULL" 0),   -- 193
-      .jmp 195,   -- 194
-      .jmp 2   -- 195
+      .jmp 156,   -- 155
+      .br (.ne (.var "ns") (.sym "NULL" 0)) 160,   -- 156
+      .xchg "_" (Ref.at "mspace" (.var "n")) (.var "ns"),   -- 157
+      .label "account_copy",   -- 158
+      .jmp 160,   -- 159
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 160
+      .br (.eq (.var "ns") (.sym "NULL" 0)) 166,   -- 161
+      .xchg "_" (Ref.at "refs" (.var "n")) (.lit 0),   -- 162
+      .xchg "_" (Ref.at "mlive" (.var "n")) (.lit 0),   -- 163
+      .assign "n" (.sym "NULL" 0),   -- 164
+      .jmp 166,   -- 165
+      .assign "cg" (.lit 0),   -- 166
+      .br (.ne (.var "n") (.sym "NULL" 0)) 181,   -- 167
+      .choose "fl" (.lit 2),   -- 168
+      .br (.ne (.var "fl") (.lit 0)) 172,   -- 169
+      .assign "pt" (.var "n"),   -- 170
+      .jmp 180,   -- 171
+      .choose "cg" (.lit 3),   -- 172
+      .assign "cg" (.add (.var "cg") (.lit 1)),   -- 173
+      .cas "ok" (Ref.at "gmm" (.var "cg")) (.sym "NULL" 0) (.var "n"),   -- 174
+      .br (.eq (.var "ok") (.sym "NULL" 0)) 178,   -- 175
+      .fetchAdd "_" (Ref.at "gnt" (.var "cg")) (.lit 1),   -- 176
+      .jmp 180,   -- 177
+      .assign "pt" (.var "n"),   -- 178
+      .assign "cg" (.lit 0),   -- 179
+      .jmp 181,   -- 180
+      .xchg "_" (Ref.scalar "tbox") (.var "cg"),   -- 181
+      .jmp 183,   -- 182
+      .br (.ne (.var "pt") (.sym "NULL" 0)) 200,   -- 183
+      .assign "mm" (.var "pt"),   -- 184
+      .load "ov" (Ref.at "refs" (.var "mm")),   -- 185
+      .cas "sn" (Ref.at "refs" (.var "mm")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 186
+      .br (.ne (.var "sn") (.var "ov")) 191,   -- 187
+      .assign "ov" (.var "sn"),   -- 188
+      .cas "sn" (Ref.at "refs" (.var "mm")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 189
+      .jmp 187,   -- 190
+      .br (.ne (.var "ov") (.lit 1)) 194,   -- 191
+      .jmp 198,   -- 192
+      .jmp 194,   -- 193
+      .xchg "sp" (Ref.at "mspace" (.var "mm")) (.sym "NULL" 0),   -- 194
+      .xchg "_" (Ref.at "slive" (.var "sp")) (.lit 0),   -- 195
+      .xchg "_" (Ref.at "refs" (.var "mm")) (.lit 0),   -- 196
+      .xchg "_" (Ref.at "mlive" (.var "mm")) (.lit 0),   -- 197
+      .assign "pt" (.sym "NULL" 0),   -- 198
+      .jmp 200,   -- 199
+      .jmp 2   -- 200
     ] := by
   decide
 

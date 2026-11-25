@@ -2979,7 +2979,9 @@ establishes is taken as an axiom by everything that runs after it.
     init's space), the last thread out's mm_put; proc/exec.c's
     exec_into (mm_new over the image's space before the point of
     no return, ENOMEM with nothing changed when it fails; then the
-    group's old mm put); proc/sys.c's mm_lock. The model's test is
+    group's old mm put, or, the group's mark another thread's, the
+    new one: "proc/proc.c's proc_exec_sole_thread", below);
+    proc/sys.c's mm_lock. The model's test is
     read from them, and what it takes from them is
     proc/INVARIANTS.md's Relies-on list under "The mm's count",
     read against the C on 2026-11-25: a reference from mm_get or
@@ -2987,7 +2989,9 @@ establishes is taken as an axiom by everything that runs after it.
     p->nthreads moves only under proc_lock, and the thread that
     takes it to zero takes p->mm off the group in that section and
     puts it once after; exec stores p->mm only as the group's one
-    thread and puts the old value once; a thread reads p->mm only
+    thread and puts the old value once, and an exec that does not
+    get the group's mark puts the mm it made once and stores
+    nothing; a thread reads p->mm only
     of its own group and uses it only inside the call that read
     it. Assumed besides, by reading, of the memory calls (m6):
     (1) a space with a group has exactly one mm: every
@@ -3029,10 +3033,39 @@ establishes is taken as an axiom by everything that runs after it.
     and space_remap_zero make an entry untouched, each under the
     mm lock or in a space with no thread; given that, and that
     the model is the callers, `one_lock_never_untouched` is the
-    theorem that no caller gets there). Not mended, and the callers' as
-    they stand (PLAN.md, p7's finding): two threads of one group
-    in execve at once each wait in proc_exec_sole_thread for the
-    other to leave, for ever; no count is broken by it.
+    theorem that no caller gets there).
+  proc/proc.c's proc_exec_sole_thread and proc_leaving, and
+    proc/exec.c's two calls of the first (CHANGED 2026-11-25,
+    PLAN.md, x-exec-two-threads; proc/INVARIANTS.md, "One exec a
+    group"), trusted C with no hardware in it. An exec's point of
+    no return. Under proc_lock, a caller that finds the group
+    leaving (struct proc's pending, group_exit or exec_pending not
+    zero) is answered false with nothing written and does not
+    wait; a caller that finds none of them sets exec_pending, the
+    mark, kicks the group's threads (kick_threads) and blocks on
+    the group's channel, uninterruptibly, until a section of
+    proc_lock reads p->nthreads as 1, clears the mark there and
+    answers true. exec_pending is written at those two places and
+    no other; proc_lock decides between two callers, so one thread
+    of a group at most is between the set and the clear, which is
+    the model's compare-and-swap and exchange of the group's mark
+    (proc/mm.lean's `exec`; `one_exec`, proc/mm_thm.lean). The
+    caller answered false gives back what it made (exec_into: its
+    mm, by mm_put, and the space with it; the unplaceable image's
+    path has put its space already) and calls proc_thread_exit;
+    proc_leaving is the same test alone, exec_into's on entry,
+    before it makes anything. Assumed, by reading and by the judge
+    user/t_execrace.c, not proved: that every other thread of a
+    marked group leaves (proc/signal.c's leaving() at each return
+    to ring 3; a kicked sleeper's return; the vfork parent's and
+    the stopped group's waits on the channel test the same three
+    words), so the wait ends. exec_into also gives the image's
+    thread the group's pid as its id (t->utid, under proc_lock,
+    where the lookups by id read it): the group's first thread
+    has left by then if it was another. Until this the wait had no
+    mark, each exec'er set exec_pending on every pass and two of
+    them waited for each other for ever (PLAN.md, p7's finding):
+    the judge's first race, in 15 boots of 15.
   The cross-call's glue, around concurrency/xcall.c (generated from
     xcall2.lean, proved there and in xcall2_irq.lean, read back from
     xcall.lean and xcall_irq.lean). hal/apic.c's two

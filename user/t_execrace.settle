@@ -1,0 +1,17 @@
+120
+Copyright 2026 Pebblebed Management Company, LLC.
+t_execrace's settle of its own (test/diff/run.sh; PLAN.md,
+x-exec-two-threads). Its work is 210 rounds, thirty of each of
+seven races, each a fork, a thread or two, a spin and an execve.
+On a four-core container beside a Lean build the program printed
+"t: done" 6 to 7 s into a reference boot and 22 to 38 s into this
+kernel's (a round here is about 85 ms: a thread made, and one
+left, each wait for a tick), which the default settle of 12 would
+cut short. The boot waits for "t: done", 120 s at most, three
+times the slowest measured. The rounds are not what bounds a
+failing boot: the kernel before the mend hung in the first race,
+15 boots of 15, so on it the boot runs to the 120 s and the lines
+after the hang are missing. Fewer rounds would save a passing boot
+seconds and leave the races the first does not reach (three
+threads, the failing call, the unplaceable image) a handful of
+tries each.

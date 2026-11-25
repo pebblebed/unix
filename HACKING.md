@@ -1559,6 +1559,14 @@ and scheduler/runqueue2.lean. The recipe:
    read-modify-write the program is store-free and x86-TSO is one
    line (`ReachT_storeFree`), where a plain store into a fresh
    record costs a footprint proof (files/fscontext_tso.lean).
+   A word added to such a model later is cheap for the same
+   reason (the exec's mark, PLAN.md, x-exec-two-threads): a role,
+   an equation, one more pair of arguments to `Inv.of_step` with
+   its keep lemma, a case for each instruction that writes the
+   word, and a renumbering of the pcs by script once every literal
+   in the range is seen to be a pc; the old cases build as they
+   were. Widen by hand the ranges that the new instructions sit
+   in, and take the listing from `progEqSource` before anything.
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C

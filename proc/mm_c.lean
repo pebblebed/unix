@@ -6,7 +6,7 @@ import proc.mm_thm
 # proc/mm_c.lean
 
 proc/mm_thm.lean's lifetime theorem of the program with the adaptive
-lock's real bodies inlined (`progC`, 318 instructions; PLAN.md, p7),
+lock's real bodies inlined (`progC`, 323 instructions; PLAN.md, p7),
 carried from the program over the lock's specification by
 model/Refine.lean's `Reach_refines`.
 
@@ -40,25 +40,25 @@ variable {n : Nat} {s : Sys n}
 /-- The pc map: the program's own instructions shift by the bodies'
 sizes, the bodies go by their maps (adaptive_spec.lean). -/
 def phiTable : List Nat :=
-  let acqAt : List Nat := [56, 135]
-  let relAt : List Nat := [65, 155]
+  let acqAt : List Nat := [56, 140]
+  let relAt : List Nat := [65, 160]
   let rec go (fuel p : Nat) : List Nat :=
     match fuel with
     | 0 => []
     | fuel + 1 =>
-      if p ≥ 196 then [196]
+      if p ≥ 201 then [201]
       else if acqAt.contains p then acquireMap.map (· + p) ++ go fuel (p + 8)
       else if relAt.contains p then releaseMap.map (· + p) ++ go fuel (p + 1)
       else p :: go fuel (p + 1)
-  go (196 + 1) 0
+  go (201 + 1) 0
 
 def rmap : RMap :=
   { keepW := fun w => w == "current" || w == "owner" || w == "refs" || w == "mspace" || w == "mlive" ||
-      w == "slive" || w == "gmm" || w == "gnt" || w == "tbox"
+      w == "slive" || w == "gmm" || w == "gnt" || w == "gex" || w == "tbox"
     keepL := fun x => x == "l" || x == "me" || x == "self" || x == "old" || x == "op" || x == "g" ||
       x == "bt" || x == "a" || x == "bx" || x == "cg" || x == "fl" || x == "mm" || x == "n" || x == "S" ||
       x == "sp" || x == "ns" || x == "ok" || x == "ov" || x == "sn" || x == "nt" || x == "pt"
-    φ := fun p => phiTable.getD p 196 }
+    φ := fun p => phiTable.getD p 201 }
 
 set_option maxRecDepth 100000 in
 theorem respects_ok : respects rmap prog = true := by decide +kernel
@@ -66,17 +66,17 @@ set_option maxRecDepth 100000 in
 theorem sim_ok : simOK rmap progC prog = true := by decide +kernel
 
 /-- A pc of the program with the real lock that is an instruction of
-an inlined adaptive_acquire (56 to 93 in a memory call, 196 to 233
-in mm_fork) or adaptive_release (95 to 126, 246 to 277). -/
+an inlined adaptive_acquire (56 to 93 in a memory call, 201 to 238
+in mm_fork) or adaptive_release (95 to 126, 251 to 282). -/
 def inLockC (p : Nat) : Bool :=
   (decide (56 ≤ p) && decide (p ≤ 93)) || (decide (95 ≤ p) && decide (p ≤ 126)) ||
-  (decide (196 ≤ p) && decide (p ≤ 233)) || (decide (246 ≤ p) && decide (p ≤ 277))
+  (decide (201 ≤ p) && decide (p ≤ 238)) || (decide (251 ≤ p) && decide (p ≤ 282))
 
 set_option maxRecDepth 100000 in
 /-- The map sends each of them inside a call of the abstract
 program's sites. -/
 theorem phi_lock :
-    (List.range 318).all (fun p => !inLockC p || mmSites.inCall (rmap.φ p)) = true := by
+    (List.range 323).all (fun p => !inLockC p || mmSites.inCall (rmap.φ p)) = true := by
   decide +kernel
 
 /-- **The lock outlives its holders and waiters, at the real
@@ -88,7 +88,7 @@ theorem lock_outlives_c (h : Reach progC (init n) s) (c : Fin n) (hc : inLockC (
   have hpc := refines_pc rmap he c
   have hl := refines_local rmap he c (x := "l") (by decide)
   have hw := refines_word rmap he (w := "mlive") (by decide) ((s.cpu c).l "l")
-  have hlt : (s.cpu c).pc < 318 := by
+  have hlt : (s.cpu c).pc < 323 := by
     simp only [inLockC, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hc
     omega
   have hin := List.all_eq_true.1 phi_lock (s.cpu c).pc (List.mem_range.2 hlt)

@@ -9,12 +9,12 @@ invariant of proc/mm_inv.lean checked after every step.
 
 Nothing here is a second writing of the program. The instructions
 are read from the `prog_eq` literal of proc/mm.lean. The roles
-(heldM, fillM, alM, tdA, tdB, ffM, heldS, thrT, gW, rsvW, holdsL,
-usesP) and the per-CPU clauses (LocOK, GlobOK) are read from the
+(heldM, fillM, alM, tdA, tdB, ffM, heldS, thrT, gW, exT, rsvW,
+holdsL, usesP) and the per-CPU clauses (LocOK, GlobOK) are read from the
 text of proc/mm_inv.lean, a term or a clause a line, and turned
 into Python a token at a time. The clauses of `Inv` over the sums
 are below by hand, with its names: count, alive, mlive1, mliveB,
-nosp, sp, td, space, slive1, thr, grp, box, boxB.
+nosp, sp, td, space, slive1, thr, grp, box, boxB, ex, ex1.
 
 Beside the invariant, by the state alone and reading no role:
   lock    a CPU inside a call of an mm's lock (an instruction of an
@@ -30,11 +30,12 @@ Beside the invariant, by the state alone and reading no role:
           a memory call's section of that mm then
   end     every thread out and every put made: no record
           allocated, no space with a reference, no group with an mm.
-          A run may instead end with two threads of one group each
-          in exec's wait for the other to leave: that is the callers
-          as they stand (PLAN.md, p7's finding), counted in the last
-          line and not a failure of the count; any other state in
-          which nothing can move is
+          A state in which nothing can move is a failure, and one of
+          them has a name: two threads of one group each in exec's
+          wait for the other to leave, which the callers reached
+          until a group's exec had a mark (PLAN.md, p7's finding and
+          x-exec-two-threads; 32 of 300 runs then). The last line
+          counts it: zero.
 
     python3 -B proc/mm_ref_sim.py [runs] [steps] [seed]
     python3 -B proc/mm_ref_sim.py mutant
@@ -53,6 +54,10 @@ failure from each:
   forklock  mm_fork does not take the source's lock
   forkleak  mm_fork with no space had keeps the record
   nolast    the last thread's exit leaves the mm on its group
+  nomark    exec takes no mark: every exec'er waits. Run with the
+            clauses `ex` and `ex1` not checked, so that what fails
+            is the end: two execs of one group wait for ever
+  keepmark  exec's switch leaves the mark set
 m6's `threadget` (a thread of the group takes a reference nobody
 puts) has no instruction to change here: the thread's path names no
 mm. `uncounted` is the fault next to it.
@@ -207,7 +212,7 @@ def read_inv():
                 i += 1
             continue
         i += 1
-    assert set(roles) == {"heldM", "fillM", "alM", "tdA", "tdB", "ffM", "heldS", "thrT", "gW", "rsvW"}, roles
+    assert set(roles) == {"heldM", "fillM", "alM", "tdA", "tdB", "ffM", "heldS", "thrT", "gW", "exT", "rsvW"}, roles
     assert set(preds) == {"holdsL", "usesP"}, preds
     assert len(clauses["LocOK"]) == 26 and len(clauses["GlobOK"]) == 4, clauses
     return roles, preds, clauses
@@ -222,6 +227,9 @@ def env(g, c, x=0):
     e["holdsL"] = eval(PREDS["holdsL"], e)
     e["usesP"] = eval(PREDS["usesP"], e)
     return e
+
+
+MARK = True             # the clauses of the mark are checked (not under the mutant `nomark`)
 
 
 def check(g, cpus):
@@ -273,6 +281,10 @@ def check(g, cpus):
                 raise Bad(f"thr: group {x}'s count is {G('gnt', x)} with {S('thrT', x)} threads")
             if (0 if G("gmm", x) == 0 else 1) != (0 if G("gnt", x) == 0 else 1) + S("gW", x):
                 raise Bad(f"grp: group {x}: gmm {G('gmm', x)}, gnt {G('gnt', x)}, windows {S('gW', x)}")
+        if MARK and G("gex", x) != S("exT", x):
+            raise Bad(f"ex: group {x}'s mark is {G('gex', x)} with {S('exT', x)} threads past it")
+        if MARK and G("gex", x) > 1:
+            raise Bad(f"ex1: group {x}'s mark")
     if (1 if G("tbox", 0) == NG + 1 else 0) != sum(eval(ROLES["rsvW"], e) for e in envs):
         raise Bad("box: the thread record's reservation")
     if G("tbox", 0) > NG + 1:
@@ -364,13 +376,14 @@ def step(prog, g, c, rng, evs, weights):
     c["pc"] = nxt
 
 
-ACQ = (56, 135)         # each acquire's first instruction (adaptive_outlive.lean's sites)
-REL = (65, 155)         # each release
-CALL, COPY = 64, 153    # a memory call's section; mm_fork's copy of the bookkeeping
-EVENTS = (("init", (41, 42)), ("memory call", (64, 65)), ("exec's switch", (97, 98)),
-          ("exec waited", (94, 95)), ("last exit", (108, 109)), ("exit, not last", (107, 110)),
-          ("thread counted", (116, 117)), ("fork", (153, 154)), ("fork, no space", (157, 158)),
-          ("clone failed", (165, 166)), ("group entered", (171, 172)))
+ACQ = (56, 140)         # each acquire's first instruction (adaptive_outlive.lean's sites)
+REL = (65, 160)         # each release
+CALL, COPY = 64, 158    # a memory call's section; mm_fork's copy of the bookkeeping
+EVENTS = (("init", (41, 42)), ("memory call", (64, 65)), ("exec's switch", (100, 101)),
+          ("exec took the mark", (94, 95)), ("exec found the mark", (94, 102)),
+          ("exec waited", (96, 97)), ("last exit", (113, 114)), ("exit, not last", (112, 115)),
+          ("thread counted", (121, 122)), ("fork", (158, 159)), ("fork, no space", (162, 163)),
+          ("clone failed", (170, 171)), ("group entered", (176, 177)))
 OPW = (5, 2, 1.5, 1.5, 1, 1.2)       # a memory call, clone thread, clone vm, fork, exec, exit
 OPW_END = (0, 0, 0, 0, 0, 1)
 
@@ -391,21 +404,20 @@ def run(prog, seed, ncpu, steps, evs):
         check(g, cpus)
     # the end: every thread out, every put made
     for t in range(4000 * ncpu):
-        out = [c["l"].get("g", 0) == 0 and c["pc"] in (2, 3, 4, 5, 45, 46, 52, 178, 195) and
+        out = [c["l"].get("g", 0) == 0 and c["pc"] in (2, 3, 4, 5, 45, 46, 52, 183, 200) and
                c["l"].get("pt", 0) == 0 and (c["id"] != 0 or c["l"].get("bt", 0) == 1) for c in cpus]
         if all(out) and g.get(("tbox", 0), 0) == 0:
             break
-        waits = [93 <= c["pc"] <= 96 and g.get(("gnt", c["l"].get("g", 0)), 0) != 1 for c in cpus]
+        waits = [95 <= c["pc"] <= 98 and g.get(("gnt", c["l"].get("g", 0)), 0) != 1 for c in cpus]
         if all(o or w for o, w in zip(out, waits)) and (g.get(("tbox", 0), 0) == 0 or not any(out)):
-            # Nothing can move but the waits. The callers as they stand: two
-            # threads of one group in exec at once each wait for the other to
-            # leave (PLAN.md, p7's finding). A third thread of the group may be
-            # in the thread record with no CPU left to take it up.
+            # Nothing can move but the waits. Before the mark: two threads of
+            # one group in exec at once, each waiting for the other to leave
+            # (a third thread of the group may be in the thread record with
+            # no CPU left to take it up).
             gs = [c["l"].get("g", 0) for c, w in zip(cpus, waits) if w]
             if len(gs) == len(set(gs)):
                 raise Bad("end: an exec waits for a thread that is not another exec's")
-            evs["two execs wait for ever"] = evs.get("two execs wait for ever", 0) + 1
-            return
+            raise Bad("end: two execs of one group wait for ever")
         step(prog, g, rng.choice(cpus), rng, evs, OPW_END)
         check(g, cpus)
     else:
@@ -424,36 +436,40 @@ def setins(prog, p, ins):
 
 NOP = [".label", "mutant"]
 MUTANTS = {
-    "noget": lambda p: setins(p, 120, NOP),
-    "noput": lambda p: setins(p, 97, [".xchg", "_", ["Ref.at", "gmm", [".var", "g"]], [".var", "n"]]),
-    "failput": lambda p: setins(p, 165, NOP),
-    "early": lambda p: setins(p, 107, NOP),
-    "nosole": lambda p: setins(p, 94, [".jmp", 97]),
-    "uncounted": lambda p: setins(p, 116, NOP),
-    "freeany": lambda p: setins(p, 186, [".jmp", 189]),
-    "keepspace": lambda p: setins(p, 190, NOP),
+    "noget": lambda p: setins(p, 125, NOP),
+    "noput": lambda p: setins(p, 100, [".xchg", "_", ["Ref.at", "gmm", [".var", "g"]], [".var", "n"]]),
+    "failput": lambda p: setins(p, 170, NOP),
+    "early": lambda p: setins(p, 112, NOP),
+    "nosole": lambda p: setins(p, 96, [".jmp", 99]),
+    "uncounted": lambda p: setins(p, 121, NOP),
+    "freeany": lambda p: setins(p, 191, [".jmp", 194]),
+    "keepspace": lambda p: setins(p, 195, NOP),
     "nospace": lambda p: setins(p, 23, NOP),
-    "forklock": lambda p: setins(setins(p, 138, [".assign", "old", [".lit", 0]]), 155, NOP),
-    "forkleak": lambda p: setins(p, 156, [".jmp", 161]),
-    "nolast": lambda p: setins(p, 108, NOP),
+    "forklock": lambda p: setins(setins(p, 143, [".assign", "old", [".lit", 0]]), 160, NOP),
+    "forkleak": lambda p: setins(p, 161, [".jmp", 166]),
+    "nolast": lambda p: setins(p, 113, NOP),
+    "nomark": lambda p: setins(p, 93, [".assign", "ok", [".lit", 0]]),
+    "keepmark": lambda p: setins(p, 99, NOP),
 }
 
 
 def main():
     prog = read_prog()
-    assert len(prog) == 196, len(prog)
+    assert len(prog) == 201, len(prog)
     if sys.argv[1:] == ["mutant"]:
+        global MARK
         for name, f in MUTANTS.items():
             q = f(prog)
             failed = None
+            MARK = name != "nomark"
             for seed in range(1, 41):
                 try:
                     run(q, seed, 2 + seed % 4, 6000, {})
                 except Bad as e:
                     failed = str(e)
                     break
-            if failed is None:
-                print(f"mm_ref_sim: the mutant '{name}' passed")
+            if failed is None or (name == "nomark" and "two execs" not in failed):
+                print(f"mm_ref_sim: the mutant '{name}' passed, or failed otherwise: {failed}")
                 sys.exit(1)
             print(f"mutant {name:9} fails: {failed[:110]}")
         print(f"mm_ref_sim: {len(MUTANTS)} mutants, each fails")
@@ -469,8 +485,8 @@ def main():
             print(f"mm_ref_sim: seed {seed}: {e}")
             sys.exit(1)
     need = ["init", "memory call", "thread counted", "thread taken up", "mm_get", "fork", "fork, no space",
-            "clone failed", "clone failed, no record", "group made", "group entered", "exec's switch",
-            "exec waited", "exit, not last", "last exit", "put, not last", "last put", "space put",
+            "clone failed", "clone failed, no record", "group made", "group entered", "exec took the mark",
+            "exec found the mark", "exec's switch", "exec waited", "exit, not last", "last exit", "put, not last", "last put", "space put",
             "mm freed", "ended clean"]
     missing = [k for k in need if not evs.get(k)]
     if missing:
@@ -478,7 +494,7 @@ def main():
         sys.exit(1)
     print(f"mm_ref_sim: PASS {runs} runs of {steps} steps on the {len(prog)} instructions, every clause held; " +
           ", ".join(f"{k} {evs[k]}" for k in need) +
-          f"; two execs of one group waiting for ever {evs.get('two execs wait for ever', 0)}")
+          "; two execs of one group waiting for ever 0")
 
 
 if __name__ == "__main__":

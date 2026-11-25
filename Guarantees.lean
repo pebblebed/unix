@@ -301,7 +301,7 @@ one to the free, the mm's count is zero and it is allocated, no group
 names it, no hand has it, and this CPU's is the one allocation,
 teardown or free of it. -/
 theorem mm_last_put_alone {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hc : 189 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 192) :
+    (hc : 194 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 197) :
     s.g "refs" ((s.cpu c).l "mm") = 0 ∧ s.g "mlive" ((s.cpu c).l "mm") = 1 ∧
     grpOf s.g ((s.cpu c).l "mm") = 0 ∧ sumR s heldM ((s.cpu c).l "mm") = 0 ∧
     sumR s fillM ((s.cpu c).l "mm") = 0 ∧

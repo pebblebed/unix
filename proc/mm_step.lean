@@ -41,7 +41,7 @@ theorem GlobOK.frame {g g' : Store} {c : Cpu} (h : GlobOK g c)
     (hcur : g' "current" c.id = g "current" c.id)
     (hown : holdsL c → g' "owner" (c.l "l") = g "owner" (c.l "l"))
     (huse : usesP c.pc → g' "gmm" (c.l "g") = g "gmm" (c.l "g"))
-    (hsole : (((c.pc = 94 ∨ c.pc = 96) ∧ c.l "nt" = 1) ∨ c.pc = 97) → g' "gnt" (c.l "g") = g "gnt" (c.l "g")) :
+    (hsole : (((c.pc = 96 ∨ c.pc = 98) ∧ c.l "nt" = 1) ∨ c.pc = 99 ∨ c.pc = 100) → g' "gnt" (c.l "g") = g "gnt" (c.l "g")) :
     GlobOK g' c where
   cur := fun hp => by rw [hcur]; exact h.cur hp
   holds := fun hh => by rw [hown hh]; exact h.holds hh
@@ -76,7 +76,9 @@ theorem Inv.of_step (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
       W + gW (s.cpu k) x = sumR s gW x + gW c' x → GrOK g' x T W)
     (hbox : ∀ R, R + rsvW (s.cpu k) = cpuSum s.cpu rsvW + rsvW c' →
       (g' "tbox" 0 = NG + 1 → R = 1) ∧ (g' "tbox" 0 ≠ NG + 1 → R = 0))
-    (hboxB : g' "tbox" 0 ≤ NG + 1) :
+    (hboxB : g' "tbox" 0 ≤ NG + 1)
+    (hex : ∀ x, 1 ≤ x → ∀ X, X + exT (s.cpu k) x = sumR s exT x + exT c' x → g' "gex" x = X)
+    (hex1 : ∀ x, g' "gex" x ≤ 1) :
     Inv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } where
   ids := fun c => by
     by_cases e : c = k
@@ -102,6 +104,8 @@ theorem Inv.of_step (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
     (cpuSum_upd s.cpu k c' (fun c => thrT c x)) (cpuSum_upd s.cpu k c' (fun c => gW c x))
   box := hbox _ (cpuSum_upd s.cpu k c' rsvW)
   boxB := hboxB
+  ex := fun x hx => hex x hx _ (cpuSum_upd s.cpu k c' (fun c => exT c x))
+  ex1 := hex1
 
 /-- A step that writes none of an mm's words and changes none of
 `k`'s roles of an mm keeps every mm's clauses. -/
@@ -177,6 +181,15 @@ theorem box_keep (h : Inv s) {k : Fin n} {c' : Cpu} {g' : Store}
   obtain rfl : R = cpuSum s.cpu rsvW := by omega
   rw [hb]; exact h.box
 
+/-- The same of a group's mark. -/
+theorem ex_keep (h : Inv s) {k : Fin n} {c' : Cpu} {g' : Store}
+    (hw : ∀ i, g' "gex" i = s.g "gex" i) (hr : ∀ x, 1 ≤ x → exT c' x = exT (s.cpu k) x) :
+    ∀ x, 1 ≤ x → ∀ X, X + exT (s.cpu k) x = sumR s exT x + exT c' x → g' "gex" x = X := by
+  intro x hx X e
+  have r1 := hr x hx
+  obtain rfl : X = sumR s exT x := by omega
+  rw [hw x]; exact h.ex x hx
+
 /-! ## Sums and counts -/
 
 /-- Two CPUs have two ids. -/
@@ -245,14 +258,14 @@ theorem thr_two (h : Inv s) {c k : Fin n} (hck : c ≠ k) {x : Nat} (hx : 1 ≤ 
 /-- A CPU inside a call on its group's mm, or at exec's test and
 switch, is a thread counted in its group, and the group is one. -/
 theorem thr_at (h : Inv s) (c : Fin n)
-    (hu : usesP (s.cpu c).pc ∨ (s.cpu c).pc = 94 ∨ (s.cpu c).pc = 96 ∨ (s.cpu c).pc = 97) :
+    (hu : usesP (s.cpu c).pc ∨ (93 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 100)) :
     1 ≤ (s.cpu c).l "g" ∧ (s.cpu c).l "g" ≤ NG ∧ 1 ≤ thrT (s.cpu c) ((s.cpu c).l "g") := by
   have h1 := (h.loc c).gNZ (by unfold usesP at hu; omega)
   have h2 := (h.loc c).gLe
   refine ⟨by omega, h2, ?_⟩
-  have hr : (s.cpu c).pc ≤ 102 ∨ ((s.cpu c).pc = 103 ∧ (s.cpu c).l "sn" ≠ (s.cpu c).l "ov") ∨
-      (s.cpu c).pc = 104 ∨ (s.cpu c).pc = 105 ∨
-      ((s.cpu c).pc = 106 ∧ (s.cpu c).l "sn" ≠ (s.cpu c).l "ov") ∨ 111 ≤ (s.cpu c).pc := by
+  have hr : (s.cpu c).pc ≤ 107 ∨ ((s.cpu c).pc = 108 ∧ (s.cpu c).l "sn" ≠ (s.cpu c).l "ov") ∨
+      (s.cpu c).pc = 109 ∨ (s.cpu c).pc = 110 ∨
+      ((s.cpu c).pc = 111 ∧ (s.cpu c).l "sn" ≠ (s.cpu c).l "ov") ∨ 116 ≤ (s.cpu c).pc := by
     unfold usesP at hu; omega
   unfold thrT
   simp only [eq_true hr, and_self, ↓reduceIte]
@@ -278,7 +291,7 @@ syntax "mm_rd " "[" simpLemma,* "]" (location)? : tactic
 
 macro_rules
   | `(tactic| mm_rd [$ls,*] $[$loc]?) =>
-    `(tactic| simp only [$ls,*, heldM, fillM, alM, tdA, tdB, ffM, heldS, thrT, gW, rsvW, holdsL, usesP, NG, NM,
+    `(tactic| simp only [$ls,*, heldM, fillM, alM, tdA, tdB, ffM, heldS, thrT, gW, exT, rsvW, holdsL, usesP, NG, NM,
       upd_apply, Store.set_def, String.reduceEq, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true,
       false_and, and_false, true_or, or_true, false_or, or_false, true_implies, false_implies,
       implies_true, not_true_eq_false, not_false_eq_true, ↓reduceIte, ite_true, ite_false,
@@ -329,12 +342,14 @@ macro "mm_loc1 " hp:ident : tactic => `(tactic| (
     (mm_keep h (fun _ => ⟨rfl, rfl, rfl, rfl⟩) ?_) h.mlive1 h.mliveB
     (sp_keep h (fun _ => ⟨rfl, rfl⟩) ?_) h.slive1
     (gr_keep h (fun _ => ⟨rfl, rfl⟩) rfl ?_) (box_keep h rfl ?_) h.boxB
+    (ex_keep h (fun _ => rfl) ?_) h.ex1
   · constructor <;> mm_cl $hp
   · constructor <;> mm_cl $hp
   · mm_roles $hp
   · mm_roles $hp
   · mm_roles $hp
-  · (try mm_rd [$hp:ident]) <;> (try simp_all)))
+  · (try mm_rd [$hp:ident]) <;> (try simp_all)
+  · mm_roles $hp))
 
 set_option hygiene false in
 /-- An instruction that writes no shared word and is no branch. -/
@@ -388,6 +403,11 @@ macro "boxK% " hp:ident : term =>
   `((box_keep h (by simp [Store.set_def]) (by mm_rd [$hp:ident])))
 set_option hygiene false in
 macro "boxBK%" : term => `((by simpa [Store.set_def] using h.boxB))
+set_option hygiene false in
+macro "exK% " hp:ident : term =>
+  `((ex_keep h (fun i => by simp [Store.set_def]) (by mm_roles $hp)))
+set_option hygiene false in
+macro "ex1K%" : term => `((fun x => by simpa [Store.set_def] using h.ex1 x))
 
 open Lean.Parser.Tactic in
 /-- The clauses of every mm, the one written being `I`. -/
@@ -449,5 +469,28 @@ macro_rules
     · have hxi' : ¬ x = $I := fun e => hxi e.symm
       (try mm_rd [$hp:ident, hx0, hx0', hxi, hxi', $fs,*] at e1 e2)
       constructor <;> (try mm_w [hxi, hxi', $fs,*]) <;> omega))
+
+open Lean.Parser.Tactic in
+/-- The clause of every group's mark, the group written being `I`:
+what this CPU had and has of it, and that what one has is at most the
+sum. -/
+syntax "mm_ex " ident term:max " [" simpLemma,* "]" : tactic
+
+set_option hygiene false in
+macro_rules
+  | `(tactic| mm_ex $hp:ident $I:term [$fs,*]) => `(tactic| (
+    intro x hx X e1
+    have hx0 : x ≠ 0 := by omega
+    have hx0' : (0 : Nat) ≠ x := by omega
+    have o := h.ex x hx
+    have o1 := h.ex1 x
+    have g1 := sum_ge s k exT x
+    by_cases hxi : $I = x
+    · subst hxi
+      (try mm_rd [$hp:ident, hx0, hx0', $fs,*] at e1 g1)
+      (try mm_w [hx0, $fs,*]) <;> omega
+    · have hxi' : ¬ x = $I := fun e => hxi e.symm
+      (try mm_rd [$hp:ident, hx0, hx0', hxi, hxi', $fs,*] at e1 g1)
+      (try mm_w [hxi, hxi', $fs,*]) <;> omega))
 
 end Proc.Mm

@@ -654,7 +654,22 @@ bodies):
                        file's pages copied, where Linux maps the
                        page cache's; resets
                        the dispositions (SIG_IGN kept), the FS base
-                       and the tid word, keeps the mask
+                       and the tid word, keeps the mask; the
+                       group's other threads are gone before the
+                       image runs, and its one thread's id is the
+                       pid, whichever thread called. Threads of
+                       one group that call it at once: one call
+                       gets past its point of no return (the last
+                       of what can fail) and its image runs; a
+                       call that reaches that point after it, or
+                       after an exit_group or a fatal signal, does
+                       not return: the thread exits there, as the
+                       reference kernel's does (de_thread), and a
+                       thread that had not got so far leaves as
+                       every other thread does. A call that fails
+                       (ENOENT and the rest) fails before that
+                       point and ends no thread (PLAN.md,
+                       x-exec-two-threads; user/t_execrace.c)
     exit          60
     wait4         61   pid > 0 a child, -1 any, 0 the caller's
                        process group, < -1 the group -pid; WNOHANG,
@@ -734,7 +749,8 @@ bodies):
                        ARCH_GET_FS; the GS codes are EINVAL
     gettid       186   the pid for a group's first thread; a thread
                        made by clone gets the next number from the
-                       pids' counter
+                       pids' counter; the pid again after an
+                       execve, whichever thread called it
     tkill         200  a signal to one thread, by its id, which
                        takes it before the group's and is woken out
                        of a wait; 0 probes; SIGKILL is the group's

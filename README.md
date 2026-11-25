@@ -946,23 +946,26 @@ Map of the source tree:
                          equation over sums of what each CPU has of
                          it (a reference held or filling, a window
                          of allocation, teardown or free, a space
-                         in hand, a thread counted)
+                         in hand, a thread counted, a thread past
+                         its exec's mark)
       mm_step.lean       the step lemma (a sum moves by what the
                          stepping CPU held and holds) and the
-                         tactics; mm_w1.lean to mm_w4.lean the 196
+                         tactics; mm_w1.lean to mm_w4.lean the 201
                          instructions, a theorem each
       mm_thm.lean        the theorems: the count is its holders;
                          freed once, at zero, the space put once;
                          a group's mm and its space live; no CPU
                          inside a call of the lock of a freed mm
-                         (lock_outlives); x86-TSO, the program
-                         having no plain store. mm_c.lean: the
+                         (lock_outlives); one thread of a group
+                         past its exec's mark (one_exec); x86-TSO,
+                         the program having no plain store.
+                         mm_c.lean: the
                          lifetime at the lock's real bodies
       mm_alloc.c,        the record's storage and the copy of the
       mm_prims.h         bookkeeping: trusted
       mm_ref_sim.py      the program's listing and the invariant's
                          clauses, read from the Lean text, on
-                         executions; twelve mutants
+                         executions; fourteen mutants
       mm_calls.lean      the memory calls' discipline as a program,
                          proof only, an entry none, untouched or
                          mapped: with one mm lock a space no call
@@ -1145,6 +1148,12 @@ Map of the source tree:
                          CLONE_THREAD: one protecting what the
                          other unmaps, both unmapping, one break,
                          one mmap area);
+                         t_execrace (x-exec-two-threads: threads
+                         of one group in execve at once, against
+                         each other, an exit_group, a thread
+                         making threads and a failing execve: one
+                         image, the pid kept and the thread's id
+                         the pid, the others gone unreturned);
                          t_udp (n2c: UDP on the
                          loopback, bind, sendto, recvfrom, connect,
                          sendmsg and recvmsg with msg_name, the

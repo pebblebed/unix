@@ -373,6 +373,9 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     struct exec_buf *b = buf();
     if (p == NULL)
         return ERR(EPERM);
+    if (proc_leaving(p))                             /* killed already, by another thread's exec past its
+                                                        mark, an exit_group or a fatal signal: nothing made */
+        proc_thread_exit(0);
     struct vnode *img = NULL;
     uint64_t r = image_open(b->path, &img);
     if (IS_ERR(r))
@@ -392,7 +395,8 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
          * takes the signal. Nothing of the old image is observed
          * after. */
         space_put(L.S);
-        proc_exec_sole_thread(p);
+        if (!proc_exec_sole_thread(p))
+            proc_thread_exit(0);                     /* the group is leaving already: not this thread's signal */
         proc_fault_exit(SIGSEGV);
     }
     uint64_t rsp = 0;
@@ -414,8 +418,16 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     m->mmap_next = USER_MMAP_TOP;
     /* The point of no return: the other threads leave, the old mm
      * goes (and its space with it, unless another group shares it:
-     * a vfork's parent, a CLONE_VM sibling), the frame is rewritten. */
-    proc_exec_sole_thread(p);
+     * a vfork's parent, a CLONE_VM sibling), the frame is rewritten.
+     * One thread of a group gets past here (proc_exec_sole_thread's
+     * mark, decided under proc_lock). A thread that finds the group
+     * leaving, for another thread's exec or for its end, puts the mm
+     * it made, and the space with it, and exits: it never returns to
+     * ring 3, as on the reference kernel. */
+    if (!proc_exec_sole_thread(p)) {
+        mm_put(m);
+        proc_thread_exit(0);
+    }
     struct mm *old = p->mm;
     p->mm = m;
     p->space = L.S;
@@ -424,6 +436,8 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
                                                         lazy root; we stay in the kernel */
     adaptive_acquire(&proc_lock);                    /* dispositions back to the default, SIG_IGN kept */
     p->did_exec = 1;                                 /* setpgid on this group is its own affair now */
+    t->utid = p->pid;                                /* the image's one thread is the group's first, whichever
+                                                        thread exec'd (the lookups by id hold proc_lock) */
     for (unsigned i = 0; i < NSIG; i++) {
         if (p->sig[i].handler != SIG_IGN)
             p->sig[i].handler = SIG_DFL;

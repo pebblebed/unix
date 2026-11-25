@@ -579,21 +579,50 @@ void proc_vfork_release(struct proc *p)
     adaptive_release(&proc_lock);
 }
 
-void proc_exec_sole_thread(struct proc *p)
+bool proc_leaving(struct proc *p)
 {
+    adaptive_acquire(&proc_lock);
+    bool leaving = group_leaving(p);
+    adaptive_release(&proc_lock);
+    return leaving;
+}
+
+/* An exec's point of no return (proc/exec.c; proc/INVARIANTS.md,
+ * "One exec a group"). The mark is p->exec_pending, written only
+ * here and only under proc_lock, which decides between two threads
+ * that arrive together: the first to hold the lock while the group
+ * is not leaving sets it and is the group's exec'er; it kicks the
+ * other threads, which leave at their next return to ring 3, waits
+ * on the group's channel until it is the only thread, clears the
+ * mark in the section that sees the count at one and returns true.
+ * A caller that finds the group leaving (the mark, an exit_group or
+ * a fatal signal) returns false with nothing changed, and never
+ * waits: it gives back what it holds and exits (the reference
+ * kernel's de_thread, which answers EAGAIN to a thread already
+ * killed). So at most one thread of a group is ever in the wait,
+ * and the wait ends: every other thread is leaving. The wait is
+ * uninterruptible; a fatal signal sent meanwhile is taken at the
+ * new image's first return to ring 3. */
+bool proc_exec_sole_thread(struct proc *p)
+{
+    adaptive_acquire(&proc_lock);
+    if (group_leaving(p)) {
+        adaptive_release(&proc_lock);
+        return false;
+    }
+    p->exec_pending = 1;                             /* the others leave at their next return to ring 3 */
     for (;;) {
-        adaptive_acquire(&proc_lock);
         if (p->nthreads == 1) {
             p->exec_pending = 0;
             adaptive_release(&proc_lock);
-            return;
+            return true;
         }
-        p->exec_pending = 1;                         /* the others leave at their next return to ring 3 */
         kick_threads(p, 0);
         uint64_t seq = p->wake_seq;
         adaptive_release(&proc_lock);
         chan_wake(p);                                /* any of them blocked in a wait sees it */
         chan_block(p, seq + 1, SLEEPQ_UNINTERRUPTIBLE);   /* each leaver wakes this channel */
+        adaptive_acquire(&proc_lock);
     }
 }
 

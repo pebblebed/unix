@@ -18,9 +18,9 @@ p7's mm.c and n2f.2's unixname.c, the census at the end and, since
 x-tmpfs-busy, the stub check's line after it), then
 `test/boot/run.sh build/kernel.bin` (229
 checks since w2f), then `test/diff/run.sh
-build/kernel.bin` (46 programs agreeing with the reference kernel
-since x-tmpfs-busy's t_fusehold; 45 since n2f.2's t_unixname; 44
-before it, and
+build/kernel.bin` (47 programs agreeing with the reference kernel
+since x-exec-two-threads' t_execrace; 46 since x-tmpfs-busy's
+t_fusehold; 45 since n2f.2's t_unixname; 44 before it, and
 43 was written here before n2c's t_udp was counted). The whole gate
 was run once more on 6524ff6, with every grain of 2026-11-25 under
 it, by the coordinating session: 85, 229 and 44, no warning, each at
@@ -146,6 +146,16 @@ files/tmpfs_held_sim.py, eight mutants; 22 new hold lines in
 t_tmpmount and the judge t_fusehold, a walk parked in a FUSE
 daemon, every line the reference kernel's; its entry below,
 "x-tmpfs-busy, PART 2 DONE").
+LANDED 2026-11-25, gated: x-exec-two-threads (PEB-1114: one exec a
+group. p7's finding mended: an exec's point of no return takes a
+mark under proc_lock, and a second thread of the group that
+reaches it exits there instead of waiting, as on the reference
+kernel; the image's thread has the pid as its id; the judge
+user/t_execrace.c, seven races, on which the kernel before hung in
+15 boots of 15; proc/mm.lean's test follows the protocol, 201
+instructions, and `one_exec` is the theorem that one thread of a
+group at most is past the mark; mm.c emitted again, unchanged; its
+entry below, "x-exec-two-threads DONE").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -9277,6 +9287,229 @@ table's, the context's and the open file's locks are still "BY
 READING" in the census; the context's has the same shape as the
 mm's (files/fscontext_inv.lean has the count; `lock_outlives` is a
 page there).
+x-exec-two-threads DONE, 2026-11-25 (PEB-1114): ONE EXEC A GROUP.
+Two threads of one group that call execve at nearly the same
+moment no longer wait for each other for ever (p7's finding (1),
+above). An exec has a mark, decided under proc_lock; the thread
+that does not get it exits, as on the reference kernel; and the
+model p7 proved follows the protocol, with the clause that one
+thread of a group at most is past the mark.
+ORDER, as the project's rule has it: the judge, measured on the
+reference kernel and on main before anything was mended; the mend;
+the model on executions; the proof; the documents.
+THE JUDGE (user/t_execrace.c, a program of the differential test;
+284 lines). Init forks a child a round. The child makes its
+threads, waits until each has said it is running (a flag and a
+spin: p7's scratch judge did not hang without it, three boots of
+three), lets them go and races; init judges what its wait saw. The
+image a good exec runs is the judge again, told so by its
+arguments: it checks what the process then is and says it in its
+exit status. Seven races, thirty rounds each:
+  two     two threads exec the image
+  three   three threads do
+  exit    one execs, the other calls exit_group(7), the roles
+          changing by the round
+  clone   one execs while another makes threads as fast as it can
+  bad     one execs the image, the other a path that names
+          nothing, the roles changing by the round
+  badbad  two exec the path that names nothing
+  segv    two exec an image that cannot be placed (/x/va_kernel:
+          exec.c's other call of the wait, past the point of no
+          return, where the caller dies of SIGSEGV)
+THE REFERENCE KERNEL'S ANSWERS (Alpine 3.21's 6.12, two boots at
+sixty rounds a race and the gate's at thirty; every round):
+- the losing thread never returns from execve: a pipe it would
+  write a byte down if it did is empty in the image;
+- the image has the group's pid; its thread's id is the pid,
+  whichever thread exec'd (another than the first did in 18 and 27
+  of 60); tgkill of every old thread id but the pid answers ESRCH;
+  the parent's wait answers that pid once, and then ECHILD;
+- exec against exit_group: the wait sees 7 (53 of 60) or the
+  image's status, and nothing else;
+- exec against a thread making threads: the image, alone;
+- a failing execve against a good one: the image always; the
+  failing call returned ENOENT in 58 of 60 and in 2 never
+  returned (killed by the other's exec, in the kernel or on its
+  way in); never another errno;
+- two failing: both ENOENT, and the group goes on;
+- two execs of an image that cannot be placed: SIGSEGV.
+So on the reference kernel the other threads are dead by the
+point of no return and not before: a call that fails ends nobody.
+MAIN'S RATE (dc7ab0f, the kernel built with NOCHECK in a scratch
+worktree, the judge and hello in a small image): 15 boots of 15
+print "t: ready" and nothing after it in 20 to 25 s, no panic:
+hung in the first race. (p7's scratch judge, one round a boot,
+hung in 7 of 17.) As a program of the differential test main's
+failure is a boot that does not reach "t: done": the lines after
+the hang are missing, and the boot is bounded by the judge's own
+settle (user/t_execrace.settle, 120 s; test/diff's per-judge
+settle since PEB-1108).
+A SECOND DIVERGENCE the judge found and holds: gettid() in the
+image of an exec by a thread that was not the group's first was
+that thread's old id here, the pid on the reference kernel.
+THE MEND, trusted C (arch/x86_64/INVARIANTS.md, "proc/proc.c's
+proc_exec_sole_thread and proc_leaving"), in the reference
+kernel's order. proc_exec_sole_thread (proc/proc.c) is an exec's
+point of no return and answers a bool. Under proc_lock: a caller
+that finds the group leaving (exec_pending, group_exit or a fatal
+signal pending) is answered false at once, nothing written, and
+does not wait; a caller that finds none sets exec_pending, THE
+MARK, kicks the others and waits as before, and clears the mark
+in the section that reads nthreads as 1. PROC_LOCK DECIDES THE
+WINNER; the mark is written at those two places and no other, so
+at most one thread of a group is between them, and the wait is not
+one two threads can be in. The loser (proc/exec.c, exec_into)
+puts the mm it made, the space with it, and calls
+proc_thread_exit: it never returns to ring 3. exec_into also asks
+proc_leaving(p) on entry and exits there, before it makes
+anything, when the group is leaving already. Nothing of an execve
+can fail after the mark (the reference kernel's failures past
+de_thread are fatal too, and this kernel has one, the unplaceable
+image, which now takes the mark the same way), so there is no path
+that clears the mark and lets the group go on: a failing call
+never sets it. And exec_into gives the image's thread the pid as
+its id (t->utid, in its proc_lock section).
+proc/INVARIANTS.md's new Guarantee, "One exec a group", says what
+a group's leaving is: one of three words under proc_lock, the
+first recorded standing; of the threads in execve at once exactly
+one's image runs; a failing execve kills nobody.
+THE WAIT ITSELF (the brief's step 3). It is uninterruptible, and
+stays so. With the mark one thread at most is parked in it, and
+every other thread of the group is leaving: kicked out of an
+interruptible sleep, or at its next return to ring 3, and this
+kernel's two uninterruptible waits on a group's channel (the vfork
+parent's, the stopped group's) test the same three words. So the
+wait ends, by reading and by the judge, not by a theorem. A fatal
+signal sent to the group while a thread is parked: the others
+were leaving anyway; the exec completes and the image's first
+return to ring 3 takes the signal. The reference kernel ends the
+wait with it (TASK_KILLABLE) and the exec'er dies there. A
+parent's wait4 reads the same status either way; no judge line
+for it. An exit_group from a third thread: before the mark, the
+exec'er finds group_exit and exits (the judge's race `exit`,
+status 7); after it, sys_exit_group still sets group_exit, and
+the image exits with that code at its first return to ring 3,
+where the reference kernel lets the image run (do_group_exit
+reads group_exec_task and only exits the caller). From outside
+the group the two orders cannot be told apart (the judge's race
+accepts either status on both kernels and cannot do more), so
+sys_exit_group is NOT changed: no judge can show the difference,
+and the rule is a judge before a mend. Nothing of signal.c was
+needed. Before the mend, by reading: two parked exec'ers were
+freed by nothing, the kick not ending an uninterruptible sleep.
+THE MODEL (proc/mm.lean, 201 instructions, five more). `gex`, a
+mark a group. exec, after the image's mm is made: a
+compare-and-swap of the mark from 0 to 1; the thread that fails
+it has its new mm to put at the round's end and changes nothing
+(it leaves by the exit every thread can choose, as the header
+says of every leaver); the thread that has it waits for the count
+of threads to be one, clears the mark by an exchange, then the
+switch. The C tests the count and clears the mark in one section
+of proc_lock; the model has them as two instructions, so it asks
+less. Every pc from 93 moved: by 2 to 3 across exec, by 5 after.
+THE INVARIANT (proc/mm_inv.lean) gains a role and a clause in the
+shape of the rest: `exT`, a thread from the compare-and-swap that
+took its group's mark to the exchange that clears it, and `ex`,
+gex x = the sum of exT over the CPUs, with `ex1`, at most 1. No
+other clause changed but in its ranges; `sole` is one pc longer
+(the clearing). No clause about two CPUs.
+ON EXECUTIONS FIRST (proc/mm_ref_sim.py). It reads the new listing
+and the new role; its end phase, which counted "two execs of one
+group waiting for ever" (32 of 300 runs on main), now fails on
+that state. 300 runs of 6000 steps on 2 to 6 CPUs PASS: every
+clause after every step, 300 end with every thread out and
+nothing left, the mark taken 309 times and found taken 38, two
+execs waiting for ever 0. Fourteen mutants each fail, two new:
+`nomark` (the compare-and-swap an assignment that always wins, run
+with the mark's two clauses unchecked so that what fails is the
+end: "two execs of one group wait for ever", back at once) and
+`keepmark` (the mark never cleared: `ex`).
+PROVED (proc/mm_thm.lean; any number of CPUs; sequential
+consistency and, the program still having no plain store, x86-TSO;
+no sorry, no axiom beyond propext, Classical.choice and
+Quot.sound, guarded), beside p7's theorems, each of which stands
+of the new program with its statement unchanged but for pcs:
+  exec_marked   a thread from its taking of its group's mark to
+                its clearing of it, the wait between: the mark is
+                1 and the sum of such threads of the group is 1
+  one_exec      two CPUs anywhere from the taking to the clearing
+                are not threads of one group: at most one thread
+                of a group is past the mark, so the wait is not
+                one two can be in
+  sole_thread   as p7 had it, at the new switch
+WHAT THE PROOF COST. Recipe 17's shape carried: the new clause is
+an equation between a word and a sum, so it is one more pair of
+arguments to `Inv.of_step` (the clause and its bound), one keep
+lemma (`ex_keep`), one macro for the group written (`mm_ex`), and
+two cases, the compare-and-swap and the exchange, twelve lines
+each; three plain instructions are a tactic each. The 196 old
+cases were renumbered by a script (every literal from 93 to 196 in
+the seven modules is a pc, checked first) and given the two
+arguments by another; four ranges were then widened by hand (the
+new mm in the hand at 102; `pt` zero there; `n` not zero from 93;
+`sole` at the clearing) and `thr_at` takes a range. Every window
+built at its first run: mm_w1 25 s, mm_w2 to mm_w4 63 s together,
+mm_thm, mm_c and the generator 26 s, on two threads. proc/mm_c.lean:
+the pc map's tables moved with the listing (progC is 323
+instructions) and `gex` is a word the refinement keeps.
+EMITTED. proc/mm.c is printed again and is byte for byte what it
+was: the mark is the callers', the test's, and none of the four
+functions changed. 86 "matches" lines, as before.
+TRUSTED, each with its line: proc_exec_sole_thread, proc_leaving
+and exec_into's two calls (arch/x86_64/INVARIANTS.md, "proc/
+proc.c's proc_exec_sole_thread and proc_leaving"); what the model
+takes from them is two more items of proc/INVARIANTS.md's
+Relies-on list under "The mm's count": the mark is written at the
+two places and no other, under proc_lock, and a caller answered
+false puts its mm once and stores nothing. That the other threads
+leave, so that the wait ends, is read and judged, not proved: the
+model's threads exit when they choose to.
+DOCUMENTS: syscall/ABI.md (execve: what a losing call does; gettid
+after an exec), proc/INVARIANTS.md ("One exec a group"; the
+count's lists), arch/x86_64/INVARIANTS.md, README.md's tree.
+tools/census.allow not touched.
+HOW THE BUILD WAS RUN, for the next hand: the brief's cold `make`
+was started first and stopped forty minutes in, its first lake
+line at 345 modules,
+its cache kept: the family here is four minutes of lake once the
+models it imports are built, so the modules were proved alone
+with lake on the stopped tree and the gate's `make` then ran once,
+on the mended tree, instead of a cold build of main followed by a
+second pass. Main's kernel, for its rate, is `make NOCHECK=1
+build/kernel.bin` in a `git worktree` of main: six seconds.
+GATE, run whole twice, each step at its first run. On the tree
+the work was done on (dc7ab0f): make, no warning, 86 "matches"
+lines, mm.c's among them, the census passing with no line added;
+test/boot PASS, 229 checks; test/diff PASS, 45 of 45 programs,
+t_execrace's 9 lines among them. (The first whole make stopped at
+its last step: Guarantees.lean restates `last_put_alone` with its
+pcs, which had moved; mended, and the make run again whole.) Then
+rebased onto 4d37df0 (n2f.2 and x-tmpfs-busy's two parts, which
+change C, the dispatcher and the harness's list; conflicts in
+user/Makefile, the root Makefile, test/diff/run.sh and this file,
+both sides kept) and run whole again on the rebased tree: make,
+no warning, 87 "matches" lines, the census (81 listings) and the
+stub check passing; test/boot PASS, 229 checks; test/diff PASS,
+47 of 47 programs, t_execrace's 9 lines among them.
+LEFT. (1) That the wait ends is read and judged, not proved: the
+model's threads leave when they choose to, and a theorem that
+every other thread of a marked group leaves needs the kick and
+the return to ring 3 in a model, which is the callers' (PEB-1111,
+with p7's LEFT (2) and (3)). (2) exit_group after the mark, and a
+fatal signal while a thread is parked, are as "THE WAIT ITSELF"
+says: outcomes the reference kernel also has, by another order of
+the same events; sys_exit_group and signal.c untouched. (3) A
+thread made by clone after the mark is made here and leaves at its
+first return to ring 3; the reference kernel refuses the clone,
+its caller already killed. Neither returns to the caller; the
+judge's race `clone` agrees. (4) A round of the judge costs this
+kernel about 85 ms against the reference kernel's 20: a thread
+made, and one left, each wait for a tick before the other side
+runs. It is the scheduler's (placement and the wake of an idle
+CPU, sp2's ground), measured here and not looked into. (5) The
+three words of a group's leaving are plain stores under proc_lock
+that proc/signal.c's leaving() reads with no lock: a thread that
+reads one late leaves a tick later. As before this grain.
 (m4, smaller model; cut 2026-11-16 on m3's finding; taken, 2026-11-16)
 m4 done, 2026-11-16 (55ec64d, and the commits after it for this
 paragraph; its gate on the tree it was done on: make with no warning

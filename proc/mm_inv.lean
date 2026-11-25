@@ -35,7 +35,9 @@ again of the CPUs that did not move. The roles:
   thread taken up and not yet named), and the two windows in which a
   group's mm word is set with no thread counted (`gW`: proc_new's,
   between the word and the count; the last thread's, between the
-  count and the word);
+  count and the word); and a thread past its exec's mark (`exT`:
+  from the compare-and-swap that took the mark to the exchange
+  that clears it, the wait for the other threads between);
 * of the thread record: reserved (`rsvW`).
 
 The clauses (`Inv`), for an mm, a space or a group `x` that is not
@@ -53,6 +55,8 @@ zero:
     grp    with gnt x zero, gmm x is not 0 exactly if gW is 1, and
            gW is at most 1; else gmm x is not 0 and gW is 0
     box    rsvW is 1 if tbox is reserved, else 0
+    ex     gex x = exT, at most 1: one thread of a group past the
+           mark (PLAN.md, x-exec-two-threads)
 
 and four facts of a CPU about words it alone keeps (`GlobOK`): its
 `current`; the lock it holds; `uses`: from its read of its group's
@@ -80,62 +84,67 @@ open Model
 /-- A complete reference to mm `x` in the hand. -/
 def heldM (c : Cpu) (x : Nat) : Nat :=
   (if c.l "n" = x ∧ ((24 ≤ c.pc ∧ c.pc ≤ 28) ∨ (30 ≤ c.pc ∧ c.pc ≤ 33) ∨ (c.pc = 34 ∧ c.l "ok" ≠ 0) ∨ c.pc = 37) then 1 else 0) +
-  (if c.l "n" = x ∧ ((86 ≤ c.pc ∧ c.pc ≤ 90) ∨ (92 ≤ c.pc ∧ c.pc ≤ 97)) then 1 else 0) +
-  (if c.l "n" = x ∧ (c.pc = 122 ∨ c.pc = 153 ∨ c.pc = 154 ∨ ((c.pc = 155 ∨ c.pc = 156) ∧ c.l "ns" ≠ 0)) then 1 else 0) +
-  (if c.l "n" = x ∧ ((161 ≤ c.pc ∧ c.pc ≤ 165) ∨ (167 ≤ c.pc ∧ c.pc ≤ 169) ∨ (c.pc = 170 ∧ c.l "ok" ≠ 0) ∨ c.pc = 173) then 1 else 0) +
-  (if c.l "mm" = x ∧ c.pc = 121 then 1 else 0) +
-  (if c.l "pt" = x ∧ (c.pc ≤ 181 ∨ (c.pc = 182 ∧ c.l "sn" ≠ c.l "ov") ∨ c.pc = 183 ∨ c.pc = 184 ∨ (c.pc = 185 ∧ c.l "sn" ≠ c.l "ov") ∨ 194 ≤ c.pc) then 1 else 0)
+  (if c.l "n" = x ∧ ((86 ≤ c.pc ∧ c.pc ≤ 90) ∨ (92 ≤ c.pc ∧ c.pc ≤ 100) ∨ c.pc = 102) then 1 else 0) +
+  (if c.l "n" = x ∧ (c.pc = 127 ∨ c.pc = 158 ∨ c.pc = 159 ∨ ((c.pc = 160 ∨ c.pc = 161) ∧ c.l "ns" ≠ 0)) then 1 else 0) +
+  (if c.l "n" = x ∧ ((166 ≤ c.pc ∧ c.pc ≤ 170) ∨ (172 ≤ c.pc ∧ c.pc ≤ 174) ∨ (c.pc = 175 ∧ c.l "ok" ≠ 0) ∨ c.pc = 178) then 1 else 0) +
+  (if c.l "mm" = x ∧ c.pc = 126 then 1 else 0) +
+  (if c.l "pt" = x ∧ (c.pc ≤ 186 ∨ (c.pc = 187 ∧ c.l "sn" ≠ c.l "ov") ∨ c.pc = 188 ∨ c.pc = 189 ∨ (c.pc = 190 ∧ c.l "sn" ≠ c.l "ov") ∨ 199 ≤ c.pc) then 1 else 0)
 
 /-- A reference to mm `x`, a record with no space yet, in the hand. -/
 def fillM (c : Cpu) (x : Nat) : Nat :=
   (if c.l "n" = x ∧ (c.pc = 19 ∨ (21 ≤ c.pc ∧ c.pc ≤ 23) ∨ c.pc = 81 ∨ (83 ≤ c.pc ∧ c.pc ≤ 85)) then 1 else 0) +
-  (if c.l "n" = x ∧ (c.pc = 128 ∨ c.pc = 130 ∨ c.pc = 131 ∨ (133 ≤ c.pc ∧ c.pc ≤ 152) ∨ ((155 ≤ c.pc ∧ c.pc ≤ 157) ∧ c.l "ns" = 0)) then 1 else 0)
+  (if c.l "n" = x ∧ (c.pc = 133 ∨ c.pc = 135 ∨ c.pc = 136 ∨ (138 ≤ c.pc ∧ c.pc ≤ 157) ∨ ((160 ≤ c.pc ∧ c.pc ≤ 162) ∧ c.l "ns" = 0)) then 1 else 0)
 
 /-- Allocating mm `x`: between the allocator's exchange and its count. -/
 def alM (c : Cpu) (x : Nat) : Nat :=
-  (if c.l "n" = x ∧ ((c.pc = 17 ∧ c.l "ok" = 0) ∨ c.pc = 18 ∨ (c.pc = 79 ∧ c.l "ok" = 0) ∨ c.pc = 80 ∨ (c.pc = 126 ∧ c.l "ok" = 0) ∨ c.pc = 127) then 1 else 0)
+  (if c.l "n" = x ∧ ((c.pc = 17 ∧ c.l "ok" = 0) ∨ c.pc = 18 ∨ (c.pc = 79 ∧ c.l "ok" = 0) ∨ c.pc = 80 ∨ (c.pc = 131 ∧ c.l "ok" = 0) ∨ c.pc = 132) then 1 else 0)
 
 /-- The last put of mm `x`, before its space is taken out. -/
 def tdA (c : Cpu) (x : Nat) : Nat :=
-  (if c.l "mm" = x ∧ (((c.pc = 182 ∨ c.pc = 185) ∧ c.l "sn" = c.l "ov" ∧ c.l "ov" = 1) ∨ (c.pc = 186 ∧ c.l "ov" = 1) ∨ c.pc = 189) then 1 else 0)
+  (if c.l "mm" = x ∧ (((c.pc = 187 ∨ c.pc = 190) ∧ c.l "sn" = c.l "ov" ∧ c.l "ov" = 1) ∨ (c.pc = 191 ∧ c.l "ov" = 1) ∨ c.pc = 194) then 1 else 0)
 
 /-- The last put of mm `x`, after. -/
 def tdB (c : Cpu) (x : Nat) : Nat :=
-  (if c.l "mm" = x ∧ (190 ≤ c.pc ∧ c.pc ≤ 192) then 1 else 0)
+  (if c.l "mm" = x ∧ (195 ≤ c.pc ∧ c.pc ≤ 197) then 1 else 0)
 
 /-- mm_fork's free of a copy `x` that got no space. -/
 def ffM (c : Cpu) (x : Nat) : Nat :=
-  (if c.l "n" = x ∧ c.pc = 158 then 1 else 0)
+  (if c.l "n" = x ∧ c.pc = 163 then 1 else 0)
 
 /-- Space `x`'s reference in the hand. -/
 def heldS (c : Cpu) (x : Nat) : Nat :=
   (if c.l "S" = x ∧ ((c.pc = 9 ∧ c.l "ok" = 0) ∨ (12 ≤ c.pc ∧ c.pc ≤ 23) ∨ (c.pc = 25 ∧ c.l "n" = 0) ∨ c.pc = 26) then 1 else 0) +
   (if c.l "S" = x ∧ ((c.pc = 71 ∧ c.l "ok" = 0) ∨ (74 ≤ c.pc ∧ c.pc ≤ 85) ∨ (c.pc = 87 ∧ c.l "n" = 0) ∨ c.pc = 88) then 1 else 0) +
-  (if c.l "ns" = x ∧ ((c.pc = 147 ∧ c.l "ok" = 0) ∨ (150 ≤ c.pc ∧ c.pc ≤ 152)) then 1 else 0) +
-  (if c.l "sp" = x ∧ c.pc = 190 then 1 else 0)
+  (if c.l "ns" = x ∧ ((c.pc = 152 ∧ c.l "ok" = 0) ∨ (155 ≤ c.pc ∧ c.pc ≤ 157)) then 1 else 0) +
+  (if c.l "sp" = x ∧ c.pc = 195 then 1 else 0)
 
 /-- A thread counted in group `x`. -/
 def thrT (c : Cpu) (x : Nat) : Nat :=
-  (if c.l "g" = x ∧ (c.pc ≤ 102 ∨ (c.pc = 103 ∧ c.l "sn" ≠ c.l "ov") ∨ c.pc = 104 ∨ c.pc = 105 ∨ (c.pc = 106 ∧ c.l "sn" ≠ c.l "ov") ∨ 111 ≤ c.pc) then 1 else 0) +
-  (if c.l "cg" = x ∧ (c.pc = 36 ∨ (39 ≤ c.pc ∧ c.pc ≤ 41) ∨ c.pc = 117 ∨ c.pc = 172 ∨ c.pc = 175 ∨ c.pc = 176) then 1 else 0) +
+  (if c.l "g" = x ∧ (c.pc ≤ 107 ∨ (c.pc = 108 ∧ c.l "sn" ≠ c.l "ov") ∨ c.pc = 109 ∨ c.pc = 110 ∨ (c.pc = 111 ∧ c.l "sn" ≠ c.l "ov") ∨ 116 ≤ c.pc) then 1 else 0) +
+  (if c.l "cg" = x ∧ (c.pc = 36 ∨ (39 ≤ c.pc ∧ c.pc ≤ 41) ∨ c.pc = 122 ∨ c.pc = 177 ∨ c.pc = 180 ∨ c.pc = 181) then 1 else 0) +
   (if c.l "a" = x ∧ ((c.pc = 48 ∧ c.l "bx" = c.l "a") ∨ c.pc = 49) then 1 else 0)
 
 /-- Group `x`'s mm word set with no thread counted. -/
 def gW (c : Cpu) (x : Nat) : Nat :=
-  (if c.l "cg" = x ∧ ((c.pc = 34 ∧ c.l "ok" = 0) ∨ c.pc = 35 ∨ (c.pc = 170 ∧ c.l "ok" = 0) ∨ c.pc = 171) then 1 else 0) +
-  (if c.l "g" = x ∧ (((c.pc = 103 ∨ c.pc = 106) ∧ c.l "sn" = c.l "ov" ∧ c.l "ov" = 1) ∨ (c.pc = 107 ∧ c.l "ov" = 1) ∨ c.pc = 108) then 1 else 0)
+  (if c.l "cg" = x ∧ ((c.pc = 34 ∧ c.l "ok" = 0) ∨ c.pc = 35 ∨ (c.pc = 175 ∧ c.l "ok" = 0) ∨ c.pc = 176) then 1 else 0) +
+  (if c.l "g" = x ∧ (((c.pc = 108 ∨ c.pc = 111) ∧ c.l "sn" = c.l "ov" ∧ c.l "ov" = 1) ∨ (c.pc = 112 ∧ c.l "ov" = 1) ∨ c.pc = 113) then 1 else 0)
+
+/-- The thread of group `x` that holds its exec's mark: from the
+compare-and-swap that took it to the exchange that clears it. -/
+def exT (c : Cpu) (x : Nat) : Nat :=
+  (if c.l "g" = x ∧ ((c.pc = 94 ∧ c.l "ok" = 0) ∨ (95 ≤ c.pc ∧ c.pc ≤ 99)) then 1 else 0)
 
 /-- The thread record reserved. -/
 def rsvW (c : Cpu) : Nat :=
-  (if (c.pc = 113 ∧ c.l "bx" = 0) ∨ (114 ≤ c.pc ∧ c.pc ≤ 176) then 1 else 0)
+  (if (c.pc = 118 ∧ c.l "bx" = 0) ∨ (119 ≤ c.pc ∧ c.pc ≤ 181) then 1 else 0)
 
 /-- This CPU's thread owns the lock `l`. -/
 def holdsL (c : Cpu) : Prop :=
-  (c.pc = 60 ∧ c.l "old" = 0) ∨ c.pc = 61 ∨ c.pc = 64 ∨ c.pc = 65 ∨ (c.pc = 139 ∧ c.l "old" = 0) ∨ c.pc = 140 ∨ (143 ≤ c.pc ∧ c.pc ≤ 155)
+  (c.pc = 60 ∧ c.l "old" = 0) ∨ c.pc = 61 ∨ c.pc = 64 ∨ c.pc = 65 ∨ (c.pc = 144 ∧ c.l "old" = 0) ∨ c.pc = 145 ∨ (148 ≤ c.pc ∧ c.pc ≤ 160)
 
 /-- From the read of the group's mm word to the end of the call on
 that mm: a memory call's, and clone's mm_get or mm_fork. -/
-abbrev usesP (p : Nat) : Prop := (55 ≤ p ∧ p ≤ 66) ∨ (119 ≤ p ∧ p ≤ 156)
+abbrev usesP (p : Nat) : Prop := (55 ≤ p ∧ p ≤ 66) ∨ (124 ≤ p ∧ p ≤ 161)
 
 /-! ## The invariant -/
 
@@ -143,37 +152,37 @@ abbrev usesP (p : Nat) : Prop := (55 ≤ p ∧ p ≤ 66) ∨ (119 ≤ p ∧ p �
 structure LocOK (c : Cpu) : Prop where
   gLe : c.l "g" ≤ NG
   gZ : ((5 ≤ c.pc ∧ c.pc ≤ 41) ∨ (45 ≤ c.pc ∧ c.pc ≤ 49)) → c.l "g" = 0
-  gNZ : ((53 ≤ c.pc ∧ c.pc ≤ 110) ∨ (112 ≤ c.pc ∧ c.pc ≤ 177)) → c.l "g" ≠ 0
-  ptZ : (c.pc ≤ 37 ∨ (45 ≤ c.pc ∧ c.pc ≤ 51) ∨ (53 ≤ c.pc ∧ c.pc ≤ 97) ∨ (100 ≤ c.pc ∧ c.pc ≤ 108) ∨ (112 ≤ c.pc ∧ c.pc ≤ 165) ∨ (167 ≤ c.pc ∧ c.pc ≤ 173) ∨ 194 ≤ c.pc) → c.l "pt" = 0
-  ptMm : (180 ≤ c.pc ∧ c.pc ≤ 192) → c.l "mm" = c.l "pt"
-  ptNZ : (179 ≤ c.pc ∧ c.pc ≤ 192) → c.l "pt" ≠ 0
-  lMm : ((56 ≤ c.pc ∧ c.pc ≤ 66) ∨ (135 ≤ c.pc ∧ c.pc ≤ 156)) → c.l "l" = c.l "mm"
-  me : (c.pc = 57 ∨ c.pc = 136) → c.l "me" = c.id
-  self : ((58 ≤ c.pc ∧ c.pc ≤ 63) ∨ (137 ≤ c.pc ∧ c.pc ≤ 142)) → c.l "self" = c.id + 1
+  gNZ : ((53 ≤ c.pc ∧ c.pc ≤ 115) ∨ (117 ≤ c.pc ∧ c.pc ≤ 182)) → c.l "g" ≠ 0
+  ptZ : (c.pc ≤ 37 ∨ (45 ≤ c.pc ∧ c.pc ≤ 51) ∨ (53 ≤ c.pc ∧ c.pc ≤ 100) ∨ c.pc = 102 ∨ (105 ≤ c.pc ∧ c.pc ≤ 113) ∨ (117 ≤ c.pc ∧ c.pc ≤ 170) ∨ (172 ≤ c.pc ∧ c.pc ≤ 178) ∨ 199 ≤ c.pc) → c.l "pt" = 0
+  ptMm : (185 ≤ c.pc ∧ c.pc ≤ 197) → c.l "mm" = c.l "pt"
+  ptNZ : (184 ≤ c.pc ∧ c.pc ≤ 197) → c.l "pt" ≠ 0
+  lMm : ((56 ≤ c.pc ∧ c.pc ≤ 66) ∨ (140 ≤ c.pc ∧ c.pc ≤ 161)) → c.l "l" = c.l "mm"
+  me : (c.pc = 57 ∨ c.pc = 141) → c.l "me" = c.id
+  self : ((58 ≤ c.pc ∧ c.pc ≤ 63) ∨ (142 ≤ c.pc ∧ c.pc ≤ 147)) → c.l "self" = c.id + 1
   aLe : c.pc = 46 → c.l "a" ≤ NG + 1
   aB : (47 ≤ c.pc ∧ c.pc ≤ 49) → 1 ≤ c.l "a" ∧ c.l "a" ≤ NG
-  cgC : (c.pc = 32 ∨ c.pc = 168) → c.l "cg" < NG
-  cgB : ((33 ≤ c.pc ∧ c.pc ≤ 35) ∨ (169 ≤ c.pc ∧ c.pc ≤ 171)) → 1 ≤ c.l "cg" ∧ c.l "cg" ≤ NG
-  cgLe : (c.pc = 36 ∨ (39 ≤ c.pc ∧ c.pc ≤ 41) ∨ c.pc = 117 ∨ (162 ≤ c.pc ∧ c.pc ≤ 176)) → c.l "cg" ≤ NG
+  cgC : (c.pc = 32 ∨ c.pc = 173) → c.l "cg" < NG
+  cgB : ((33 ≤ c.pc ∧ c.pc ≤ 35) ∨ (174 ≤ c.pc ∧ c.pc ≤ 176)) → 1 ≤ c.l "cg" ∧ c.l "cg" ≤ NG
+  cgLe : (c.pc = 36 ∨ (39 ≤ c.pc ∧ c.pc ≤ 41) ∨ c.pc = 122 ∨ (167 ≤ c.pc ∧ c.pc ≤ 181)) → c.l "cg" ≤ NG
   cgNZ : (c.pc = 40 ∨ c.pc = 41) → c.l "cg" ≠ 0
-  cgG : (c.pc = 116 ∨ c.pc = 117) → c.l "cg" = c.l "g"
-  nC : (c.pc = 15 ∨ c.pc = 16 ∨ c.pc = 77 ∨ c.pc = 78 ∨ c.pc = 124 ∨ c.pc = 125) → c.l "n" ≤ NM
-  nNZ : (c.pc = 16 ∨ c.pc = 23 ∨ c.pc = 24 ∨ (31 ≤ c.pc ∧ c.pc ≤ 33) ∨ c.pc = 78 ∨ c.pc = 85 ∨ c.pc = 86 ∨ (93 ≤ c.pc ∧ c.pc ≤ 97) ∨ c.pc = 125 ∨ (134 ≤ c.pc ∧ c.pc ≤ 158) ∨ (163 ≤ c.pc ∧ c.pc ≤ 169)) → c.l "n" ≠ 0
+  cgG : (c.pc = 121 ∨ c.pc = 122) → c.l "cg" = c.l "g"
+  nC : (c.pc = 15 ∨ c.pc = 16 ∨ c.pc = 77 ∨ c.pc = 78 ∨ c.pc = 129 ∨ c.pc = 130) → c.l "n" ≤ NM
+  nNZ : (c.pc = 16 ∨ c.pc = 23 ∨ c.pc = 24 ∨ (31 ≤ c.pc ∧ c.pc ≤ 33) ∨ c.pc = 78 ∨ c.pc = 85 ∨ c.pc = 86 ∨ (93 ≤ c.pc ∧ c.pc ≤ 100) ∨ c.pc = 102 ∨ c.pc = 130 ∨ (139 ≤ c.pc ∧ c.pc ≤ 163) ∨ (168 ≤ c.pc ∧ c.pc ≤ 174)) → c.l "n" ≠ 0
   sNZ : ((14 ≤ c.pc ∧ c.pc ≤ 23) ∨ (76 ≤ c.pc ∧ c.pc ≤ 85)) → c.l "S" ≠ 0
-  nsNZ : (152 ≤ c.pc ∧ c.pc ≤ 154) → c.l "ns" ≠ 0
+  nsNZ : (157 ≤ c.pc ∧ c.pc ≤ 159) → c.l "ns" ≠ 0
   sZ : (c.pc = 11 ∨ c.pc = 73) → c.l "S" = 0
-  nsZ : (c.pc = 149 ∨ c.pc = 157) → c.l "ns" = 0
-  nZ : (c.pc = 132 ∨ c.pc = 160) → c.l "n" = 0
-  cgZ : (162 ≤ c.pc ∧ c.pc ≤ 166) → c.l "cg" = 0
-  dead : (c.pc = 133 ∨ c.pc = 188) → False
-  spNZ : c.pc = 190 → c.l "sp" ≠ 0
+  nsZ : (c.pc = 154 ∨ c.pc = 162) → c.l "ns" = 0
+  nZ : (c.pc = 137 ∨ c.pc = 165) → c.l "n" = 0
+  cgZ : (167 ≤ c.pc ∧ c.pc ≤ 171) → c.l "cg" = 0
+  dead : (c.pc = 138 ∨ c.pc = 193) → False
+  spNZ : c.pc = 195 → c.l "sp" ≠ 0
 
 /-- The per-CPU facts about shared words the CPU alone keeps. -/
 structure GlobOK (g : Store) (c : Cpu) : Prop where
   cur : 1 ≤ c.pc → g "current" c.id = c.id + 1
   holds : holdsL c → g "owner" (c.l "l") = c.id + 1
   uses : usesP c.pc → g "gmm" (c.l "g") = c.l "mm"
-  sole : (((c.pc = 94 ∨ c.pc = 96) ∧ c.l "nt" = 1) ∨ c.pc = 97) → g "gnt" (c.l "g") = 1
+  sole : (((c.pc = 96 ∨ c.pc = 98) ∧ c.l "nt" = 1) ∨ c.pc = 99 ∨ c.pc = 100) → g "gnt" (c.l "g") = 1
 
 /-- The groups whose mm word is `x`. -/
 abbrev grpOf (g : Store) (x : Nat) : Nat := countBelow g "gmm" x (NG + 1)
@@ -242,6 +251,9 @@ structure Inv (s : Sys n) : Prop where
   /-- The thread record is reserved by one CPU. -/
   box : (s.g "tbox" 0 = NG + 1 → cpuSum s.cpu rsvW = 1) ∧ (s.g "tbox" 0 ≠ NG + 1 → cpuSum s.cpu rsvW = 0)
   boxB : s.g "tbox" 0 ≤ NG + 1
+  /-- A group's mark is its threads past the mark: one at most. -/
+  ex : ∀ x, 1 ≤ x → s.g "gex" x = sumR s exT x
+  ex1 : ∀ x, s.g "gex" x ≤ 1
 
 /-! ## The initial state -/
 
@@ -284,5 +296,10 @@ theorem inv_init : Inv (init n) where
     have e : cpuSum (init n).cpu rsvW = 0 := cpuSum_eq_zero (fun c => by simp [init, rsvW])
     rw [e]; simp [init, NG]
   boxB := by simp [init]
+  ex := fun x hx => by
+    have h0 : (0 : Nat) ≠ x := by omega
+    have e : sumR (init n) exT x = 0 := cpuSum_eq_zero (fun c => by simp [init, exT, h0])
+    rw [e]; simp [init]
+  ex1 := fun _ => by simp [init]
 
 end Proc.Mm

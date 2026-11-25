@@ -5,7 +5,7 @@ import proc.mm_step
 # proc/mm_w1.lean
 
 proc/mm_inv.lean's invariant across a step of each instruction of
-proc/mm.lean's program that writes no shared word, pcs 2 to 97
+proc/mm.lean's program that writes no shared word, pcs 2 to 102
 (proc/mm_step.lean has the lemma and the tactics; PLAN.md, p7): an
 assignment, a load, a jump or a label by `mm_loc`, a branch by
 `mm_br`, a `choose` by `mm_ch`, and the two jumps after a `ret`
@@ -326,10 +326,6 @@ theorem st92 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 
     Inv (step prog s k v) := by
   mm_br hp
 
-theorem st93 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 93) :
-    Inv (step prog s k v) := by
-  mm_loc hp
-
 theorem st94 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 94) :
     Inv (step prog s k v) := by
   mm_br hp
@@ -339,6 +335,22 @@ theorem st95 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 
   mm_loc hp
 
 theorem st96 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 96) :
+    Inv (step prog s k v) := by
+  mm_br hp
+
+theorem st97 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 97) :
+    Inv (step prog s k v) := by
+  mm_loc hp
+
+theorem st98 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 98) :
+    Inv (step prog s k v) := by
+  mm_loc hp
+
+theorem st101 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 101) :
+    Inv (step prog s k v) := by
+  mm_loc hp
+
+theorem st102 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 102) :
     Inv (step prog s k v) := by
   mm_loc hp
 

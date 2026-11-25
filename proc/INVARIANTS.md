@@ -295,8 +295,9 @@ The mm's count (struct mm::refs; PLAN.md, p7). mm_new, mm_fork,
 mm_get and mm_put are proc/mm.c, emitted from proc/mm.lean, whose
 program is those four with the callers' events around them (init,
 a thread taken up, a memory call, clone of each kind and a clone
-that fails after its reference, exec's switch while the other
-threads leave, the exit). Who takes one: mm_new (exec, and init's
+that fails after its reference, exec's mark, its wait while the
+other threads leave and its switch, the exit). Who takes one:
+mm_new (exec, and init's
 making) and mm_fork (clone without CLONE_VM) make an mm with one;
 mm_get (clone with CLONE_VM and without CLONE_THREAD) takes one
 more on the caller's group's mm; a thread of the caller's own group
@@ -330,7 +331,11 @@ and, the program having no plain store, under x86-TSO, `inv_tso`):
           a memory call's section are never of one mm at once);
   space   a group's mm has a space and the space has its reference
           (`group_mm_live`); at most one mm names a space, and then
-          no hand has it (`one_mm_a_space`).
+          no hand has it (`one_mm_a_space`);
+  exec    a group's mark is its threads between an exec's taking
+          of it and its clearing, one at most (`exec_marked`,
+          `one_exec`: "One exec a group", below); at exec's switch
+          the group's count of threads is one (`sole_thread`).
 Of the model. The lock is the adaptive lock's specification, and
 `lock_outlives` is of that program, at the pcs the real bodies'
 instructions stand at; proc/mm_c.lean carries it and the words'
@@ -340,7 +345,7 @@ from them, and what it takes from them is the list below. On
 executions: proc/mm_ref_sim.py runs the program's listing as
 proc/mm.lean has it and the roles and per-CPU clauses as
 proc/mm_inv.lean has them, every clause after every step, and
-twelve mutants of the listing each fail.
+fourteen mutants of the listing each fail.
 Relies on, of the trusted callers, each read against the C
 (2026-11-25) and not proved:
   proc/proc.c, do_clone. With CLONE_THREAD the new thread is
@@ -360,8 +365,16 @@ Relies on, of the trusted callers, each read against the C
   proc/exec.c, exec_into. mm_new over a space whose one reference
     is the caller's, which the caller puts itself if mm_new
     answers NULL; p->mm is stored only after proc_exec_sole_thread
-    has returned (p->nthreads read as 1 under proc_lock) and by
-    that thread; the old value is put once.
+    has returned true (p->nthreads read as 1 under proc_lock) and
+    by that thread; the old value is put once. A caller it answers
+    false puts the mm it made, once, changes nothing of the group
+    and leaves by proc_thread_exit, as any thread does.
+  proc/proc.c, proc_exec_sole_thread. p->exec_pending is written
+    here and nowhere else, under proc_lock: set by a caller that
+    finds it clear, cleared by that caller in the section that
+    reads p->nthreads as 1, and only a caller that set it waits.
+    The model's compare-and-swap and exchange of the mark are
+    those two sections.
   proc/proc.c, proc_start_init. mm_new over a fresh space; the mm
     given to the first group.
   proc/sys.c, mm_lock, mm_unlock and proc_mm_noaccess; signal.c's
@@ -385,10 +398,14 @@ Relies on, of the trusted callers, each read against the C
     gone, and the last destroys the space; space_fork gives a
     space with one reference or NULL. vm/space.lean is not edited
     and nothing of its page tables is in this model.
-Not in the model, and the callers' as they stand: two threads of
-one group in execve at once each wait in proc_exec_sole_thread for
-the other to leave, for ever (PLAN.md, p7's finding; no count is
-broken by it).
+Not in the model: why a thread leaves when another of its group
+execs (the kick, and the test at the return to ring 3); a thread
+of the model exits when it chooses to, and the theorems are of
+safety. Until x-exec-two-threads the callers had no mark, and two
+threads of one group in execve at once each waited in
+proc_exec_sole_thread for the other to leave, for ever (PLAN.md,
+p7's finding; 32 of the simulator's 300 runs ended so, none does
+now, and its mutant `nomark` brings the state back).
 
 A thread off its group names no space. proc_thread_exit (proc.c)
 clears t->space under proc_lock, right after proc_tree_thread_leave,
@@ -527,6 +544,55 @@ user mode in the new image with the old image entirely gone, or it
 returns an error in the old image with nothing changed. Nothing in
 between is observable from user space, including by other threads in
 the group, which are terminated before the switch.
+
+One exec a group (PLAN.md, x-exec-two-threads). A group leaves its
+image in one of three ways, each a word of struct proc written
+under proc_lock: a fatal signal (pending), exit_group (group_exit)
+or an exec past its point of no return (exec_pending, the exec's
+mark). The point of no return is proc_exec_sole_thread (proc.c),
+after everything of an execve that can fail. A thread that reaches
+it while the group is not leaving takes the mark, and proc_lock
+decides between two that arrive together; every other thread of
+the group leaves at its next return to ring 3 or out of its wait,
+and the marked thread waits on the group's channel until it is the
+only one, clears the mark in the section that sees so, and
+switches. A thread that reaches it and finds the group leaving,
+for another thread's exec or for the group's end, does not wait:
+it puts the mm and the space it made and exits, never returning
+to ring 3, as on the reference kernel (de_thread's EAGAIN to a
+thread already killed); exec_into tests the same on entry, before
+it makes anything. So of the threads of a group in execve at once
+exactly one's image runs, at most one thread is ever in the wait,
+and the wait ends, the others all leaving. The image's one thread
+is the group's first: its id is the pid, whichever thread exec'd.
+An execve that fails (a path that names nothing, a file that is no
+image, no memory) fails before the mark, marks nothing and kills
+nobody. The wait is uninterruptible. A fatal signal sent to the
+group while a thread waits is taken at the image's first return to
+ring 3 (the reference kernel ends the wait with it; a parent's
+wait4 reads the same status). An exit_group by another thread
+after the mark sets group_exit and the image exits with that code
+at its first return to ring 3, where the reference kernel lets the
+image run: from outside the group the two are an exit_group that
+came first and one that came second, and no program can tell which
+it was given.
+Proved, of the model (proc/mm.lean's test, the mark a word a group
+taken by a compare-and-swap; proc/mm_thm.lean): the mark is the
+count of the group's threads between the taking and the clearing,
+and at most 1 (`exec_marked`), so two CPUs in exec's wait are never
+threads of one group (`one_exec`); at the switch the group has one
+thread (`sole_thread`). Trusted C, read: proc_exec_sole_thread and
+its two callers in exec.c are that protocol (the list under "The
+mm's count"); that the other threads leave (kick_threads, proc/
+signal.c's leaving, and that this kernel's uninterruptible waits
+on a group's channel, the vfork parent's and the stopped group's,
+test the same words) is by reading and by the judge. On
+executions: user/t_execrace.c, a program of the differential test,
+seven races of two or three threads of a group, thirty rounds
+each: two execs; three; an exec against exit_group; against a
+thread making threads; against a failing execve; two failing; two
+of an image that cannot be placed. The kernel before the mark hung
+in the first race in 15 boots of 15.
 
 An image is hostile. Whatever an executable file holds, the loader's
 arithmetic on its header and program-header fields does not wrap;

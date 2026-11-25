@@ -55,6 +55,11 @@ imports this module).
                        once
     sole_thread        at exec's switch the group's count is one
                        and no other CPU is a thread counted in it
+    exec_marked, one_exec
+                       a thread from its taking of its group's mark
+                       to its clearing of it, exec's wait between
+                       them: the mark is set, and no other thread
+                       of the group is there
     prog_storeFree, inv_tso, lock_outlives_tso
                        the program has no plain store, so its
                        x86-TSO runs are its runs: the invariant and
@@ -138,8 +143,8 @@ theorem inv_step_a (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 0 ≤ (s
   · omega
 
 theorem inv_step_b (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 49 ≤ (s.cpu k).pc)
-    (hhi : (s.cpu k).pc < 98) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 49 .. 98 with hp
+    (hhi : (s.cpu k).pc < 103) : Inv (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 49 .. 103 with hp
   · omega
   · exact st49 s k v h hp
   · exact st50 s k v h hp
@@ -190,17 +195,17 @@ theorem inv_step_b (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 49 ≤ (
   · exact st95 s k v h hp
   · exact st96 s k v h hp
   · exact st97 s k v h hp
-  · omega
-
-theorem inv_step_c (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 98 ≤ (s.cpu k).pc)
-    (hhi : (s.cpu k).pc < 147) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 98 .. 147 with hp
-  · omega
   · exact st98 s k v h hp
   · exact st99 s k v h hp
   · exact st100 s k v h hp
   · exact st101 s k v h hp
   · exact st102 s k v h hp
+  · omega
+
+theorem inv_step_c (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 103 ≤ (s.cpu k).pc)
+    (hhi : (s.cpu k).pc < 152) : Inv (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 103 .. 152 with hp
+  · omega
   · exact st103 s k v h hp
   · exact st104 s k v h hp
   · exact st105 s k v h hp
@@ -245,17 +250,17 @@ theorem inv_step_c (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 98 ≤ (
   · exact st144 s k v h hp
   · exact st145 s k v h hp
   · exact st146 s k v h hp
-  · omega
-
-theorem inv_step_d (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 147 ≤ (s.cpu k).pc)
-    (hhi : (s.cpu k).pc < 196) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 147 .. 196 with hp
-  · omega
   · exact st147 s k v h hp
   · exact st148 s k v h hp
   · exact st149 s k v h hp
   · exact st150 s k v h hp
   · exact st151 s k v h hp
+  · omega
+
+theorem inv_step_d (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 152 ≤ (s.cpu k).pc)
+    (hhi : (s.cpu k).pc < 201) : Inv (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 152 .. 201 with hp
+  · omega
   · exact st152 s k v h hp
   · exact st153 s k v h hp
   · exact st154 s k v h hp
@@ -300,6 +305,11 @@ theorem inv_step_d (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 147 ≤ 
   · exact st193 s k v h hp
   · exact st194 s k v h hp
   · exact st195 s k v h hp
+  · exact st196 s k v h hp
+  · exact st197 s k v h hp
+  · exact st198 s k v h hp
+  · exact st199 s k v h hp
+  · exact st200 s k v h hp
   · omega
 
 set_option maxRecDepth 100000 in
@@ -307,11 +317,11 @@ set_option maxRecDepth 100000 in
 theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog s k v) := by
   by_cases h1 : (s.cpu k).pc < 49
   · exact inv_step_a s k v h (by omega) h1
-  by_cases h2 : (s.cpu k).pc < 98
+  by_cases h2 : (s.cpu k).pc < 103
   · exact inv_step_b s k v h (by omega) h2
-  by_cases h3 : (s.cpu k).pc < 147
+  by_cases h3 : (s.cpu k).pc < 152
   · exact inv_step_c s k v h (by omega) h3
-  by_cases h4 : (s.cpu k).pc < 196
+  by_cases h4 : (s.cpu k).pc < 201
   · exact inv_step_d s k v h (by omega) h4
   step_halted prog prog_eq h (s.cpu k).pc
 
@@ -341,7 +351,7 @@ theorem freed_clean (h : Reach prog (init n) s) {x : Nat} (hx : 1 ≤ x) (hf : s
   omega
 
 /-- mm_get counts up a count that is not zero. -/
-theorem get_counts_live (h : Reach prog (init n) s) (c : Fin n) (hc : (s.cpu c).pc = 120) :
+theorem get_counts_live (h : Reach prog (init n) s) (c : Fin n) (hc : (s.cpu c).pc = 125) :
     1 ≤ s.g "refs" ((s.cpu c).l "mm") := by
   have hi := inv_reach h
   have ht := thr_at hi c (Or.inl (by simp [usesP, hc]))
@@ -354,15 +364,15 @@ theorem get_counts_live (h : Reach prog (init n) s) (c : Fin n) (hc : (s.cpu c).
 /-- mm_put counts down a count that is not zero: at each of its two
 compare-and-swaps the reference it puts is still counted. -/
 theorem put_counts_live (h : Reach prog (init n) s) (c : Fin n)
-    (hc : (s.cpu c).pc = 181 ∨ (s.cpu c).pc = 184) : 1 ≤ s.g "refs" ((s.cpu c).l "mm") := by
+    (hc : (s.cpu c).pc = 186 ∨ (s.cpu c).pc = 189) : 1 ≤ s.g "refs" ((s.cpu c).l "mm") := by
   have hi := inv_reach h
   have e := (hi.loc c).ptMm (by omega)
   have hz := (hi.loc c).ptNZ (by omega)
   have g1 := sum_ge s c heldM ((s.cpu c).l "mm")
   have hh : 1 ≤ heldM (s.cpu c) ((s.cpu c).l "mm") := by
-    have hr : (s.cpu c).pc ≤ 181 ∨ ((s.cpu c).pc = 182 ∧ (s.cpu c).l "sn" ≠ (s.cpu c).l "ov") ∨
-        (s.cpu c).pc = 183 ∨ (s.cpu c).pc = 184 ∨
-        ((s.cpu c).pc = 185 ∧ (s.cpu c).l "sn" ≠ (s.cpu c).l "ov") ∨ 194 ≤ (s.cpu c).pc := by omega
+    have hr : (s.cpu c).pc ≤ 186 ∨ ((s.cpu c).pc = 187 ∧ (s.cpu c).l "sn" ≠ (s.cpu c).l "ov") ∨
+        (s.cpu c).pc = 188 ∨ (s.cpu c).pc = 189 ∨
+        ((s.cpu c).pc = 190 ∧ (s.cpu c).l "sn" ≠ (s.cpu c).l "ov") ∨ 199 ≤ (s.cpu c).pc := by omega
     unfold heldM
     simp only [eq_true hr, e, and_self, ↓reduceIte]
     omega
@@ -374,7 +384,7 @@ the free, the mm's count is zero and it is allocated; no group's mm
 word names it and no hand has a reference to it; and this CPU's is
 the one allocation, teardown or free of it. -/
 theorem last_put_alone (h : Reach prog (init n) s) (c : Fin n)
-    (hc : 189 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 192) :
+    (hc : 194 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 197) :
     s.g "refs" ((s.cpu c).l "mm") = 0 ∧ s.g "mlive" ((s.cpu c).l "mm") = 1 ∧
     grpOf s.g ((s.cpu c).l "mm") = 0 ∧ sumR s heldM ((s.cpu c).l "mm") = 0 ∧
     sumR s fillM ((s.cpu c).l "mm") = 0 ∧
@@ -389,15 +399,15 @@ theorem last_put_alone (h : Reach prog (init n) s) (c : Fin n)
   have g2 := sum_ge s c tdB ((s.cpu c).l "mm")
   have hh : 1 ≤ tdA (s.cpu c) ((s.cpu c).l "mm") + tdB (s.cpu c) ((s.cpu c).l "mm") := by
     unfold tdA tdB
-    by_cases h9 : (s.cpu c).pc = 189
+    by_cases h9 : (s.cpu c).pc = 194
     · simp [h9]
-    · have hr : 190 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 192 := by omega
+    · have hr : 195 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 197 := by omega
       simp only [eq_true hr, and_self, ↓reduceIte]
       omega
   omega
 
 /-- The same of mm_fork's free of a copy that got no space. -/
-theorem fork_free_alone (h : Reach prog (init n) s) (c : Fin n) (hc : (s.cpu c).pc = 158) :
+theorem fork_free_alone (h : Reach prog (init n) s) (c : Fin n) (hc : (s.cpu c).pc = 163) :
     s.g "refs" ((s.cpu c).l "n") = 0 ∧ s.g "mlive" ((s.cpu c).l "n") = 1 ∧
     grpOf s.g ((s.cpu c).l "n") = 0 ∧ sumR s heldM ((s.cpu c).l "n") = 0 ∧
     sumR s fillM ((s.cpu c).l "n") = 0 ∧ s.g "mspace" ((s.cpu c).l "n") = 0 := by
@@ -424,7 +434,7 @@ theorem space_in_hand (h : Reach prog (init n) s) (c : Fin n) {x : Nat} (hx : 1 
 /-- **The space is put once.** At the last put's space_put the space
 is one, it has its reference, no mm names it any more and no other
 hand has it. -/
-theorem space_put_once (h : Reach prog (init n) s) (c : Fin n) (hc : (s.cpu c).pc = 190) :
+theorem space_put_once (h : Reach prog (init n) s) (c : Fin n) (hc : (s.cpu c).pc = 195) :
     (s.cpu c).l "sp" ≠ 0 ∧ s.g "slive" ((s.cpu c).l "sp") = 1 ∧ mmOf s.g ((s.cpu c).l "sp") = 0 ∧
     sumR s heldS ((s.cpu c).l "sp") = 1 := by
   have hz := ((inv_reach h).loc c).spNZ hc
@@ -476,14 +486,14 @@ theorem call_holds_groups (h : Reach prog (init n) s) (c : Fin n) (hc : usesP (s
 
 /-- The program's calls of the mm's lock: the memory call's acquire
 and release, and mm_fork's. -/
-def mmSites : Sites := ⟨[56, 135], [65, 155]⟩
+def mmSites : Sites := ⟨[56, 140], [65, 160]⟩
 
 set_option maxRecDepth 100000 in
 /-- They are the program's calls of the lock, and all of them. -/
 theorem mmSites_ok : mmSites.ok prog = true := by decide +kernel
 
 theorem inCall_pcs {p : Nat} (hp : mmSites.inCall p = true) :
-    (56 ≤ p ∧ p ≤ 63) ∨ p = 65 ∨ p = 66 ∨ (135 ≤ p ∧ p ≤ 142) ∨ p = 155 ∨ p = 156 := by
+    (56 ≤ p ∧ p ≤ 63) ∨ p = 65 ∨ p = 66 ∨ (140 ≤ p ∧ p ≤ 147) ∨ p = 160 ∨ p = 161 := by
   simp only [Sites.inCall, mmSites, acqLen_eq, List.any_cons, List.any_nil, Bool.or_false,
     Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hp
   omega
@@ -509,9 +519,9 @@ theorem lock_mutex (h : Reach prog (init n) s) (c c' : Fin n) (hc : holdsL (s.cp
   rw [hl, h2, hi.ids, hi.ids] at h1
   exact Fin.ext (by omega)
 
-/-- mm_fork's copy of the bookkeeping (153) and a memory call's
+/-- mm_fork's copy of the bookkeeping (158) and a memory call's
 section (64) are never of one mm at once. -/
-theorem fork_excludes_call (h : Reach prog (init n) s) (c c' : Fin n) (hc : (s.cpu c).pc = 153)
+theorem fork_excludes_call (h : Reach prog (init n) s) (c c' : Fin n) (hc : (s.cpu c).pc = 158)
     (hc' : (s.cpu c').pc = 64) : (s.cpu c).l "mm" ≠ (s.cpu c').l "mm" := by
   intro e
   have hi := inv_reach h
@@ -522,15 +532,53 @@ theorem fork_excludes_call (h : Reach prog (init n) s) (c c' : Fin n) (hc : (s.c
 
 /-- At exec's switch the group's count of threads is one, and no
 other CPU is a thread counted in the group. -/
-theorem sole_thread (h : Reach prog (init n) s) (c c' : Fin n) (hc : (s.cpu c).pc = 97) (hne : c' ≠ c) :
+theorem sole_thread (h : Reach prog (init n) s) (c c' : Fin n) (hc : (s.cpu c).pc = 100) (hne : c' ≠ c) :
     s.g "gnt" ((s.cpu c).l "g") = 1 ∧ thrT (s.cpu c') ((s.cpu c).l "g") = 0 := by
   have hi := inv_reach h
-  have h1 := (hi.glob c).sole (Or.inr hc)
-  have ht := thr_at hi c (Or.inr (Or.inr (Or.inr hc)))
+  have h1 := (hi.glob c).sole (Or.inr (Or.inr hc))
+  have ht := thr_at hi c (Or.inr (by omega))
   refine ⟨h1, ?_⟩
   have o := hi.gr _ ht.1 ht.2.1
   have := sum_ge2 s hne thrT ((s.cpu c).l "g")
   have := o.thrB; have := o.thrN
+  omega
+
+/-- A thread past its exec's mark, from the compare-and-swap that
+took it to the exchange that clears it, the wait between them: its
+group's mark is set, and it is the one thread of the group there. -/
+theorem exec_marked (h : Reach prog (init n) s) (c : Fin n)
+    (hc : 95 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 99) :
+    s.g "gex" ((s.cpu c).l "g") = 1 ∧ sumR s exT ((s.cpu c).l "g") = 1 := by
+  have hi := inv_reach h
+  have hz := (hi.loc c).gNZ (by omega)
+  have e := hi.ex ((s.cpu c).l "g") (by omega)
+  have e1 := hi.ex1 ((s.cpu c).l "g")
+  have g1 := sum_ge s c exT ((s.cpu c).l "g")
+  have hh : 1 ≤ exT (s.cpu c) ((s.cpu c).l "g") := by
+    unfold exT
+    simp only [eq_true hc, or_true, and_self, ↓reduceIte]
+    omega
+  omega
+
+/-- **One exec a group.** Two CPUs in exec's wait, or anywhere from
+the mark's taking to its clearing, are not threads of one group: of
+the threads of a group that exec at once, one waits, and the wait
+is not one that two can be in. -/
+theorem one_exec (h : Reach prog (init n) s) (c c' : Fin n)
+    (hc : 95 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 99) (hc' : 95 ≤ (s.cpu c').pc ∧ (s.cpu c').pc ≤ 99)
+    (hg : (s.cpu c).l "g" = (s.cpu c').l "g") : c = c' := by
+  refine Classical.byContradiction (fun hne => ?_)
+  have hi := inv_reach h
+  have m := exec_marked h c hc
+  have g2 := sum_ge2 s hne exT ((s.cpu c).l "g")
+  have h1 : 1 ≤ exT (s.cpu c) ((s.cpu c).l "g") := by
+    unfold exT
+    simp only [eq_true hc, or_true, and_self, ↓reduceIte]
+    omega
+  have h2 : 1 ≤ exT (s.cpu c') ((s.cpu c).l "g") := by
+    unfold exT
+    simp only [eq_true hc', hg, or_true, and_self, ↓reduceIte]
+    omega
   omega
 
 /-! ## x86-TSO -/
@@ -563,6 +611,8 @@ theorem lock_outlives_tso {T : SysT n} (h : ReachT prog (initT n) T) :
 #guard_msgs in #print axioms fork_excludes_call
 /-- info: 'Proc.Mm.sole_thread' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms sole_thread
+/-- info: 'Proc.Mm.one_exec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms one_exec
 /-- info: 'Proc.Mm.lock_outlives_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms lock_outlives_tso
 

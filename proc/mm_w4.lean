@@ -9,17 +9,18 @@ proc/mm.lean's program that writes a word of a group, the thread
 record or a lock (PLAN.md, p7; proc/mm_step.lean has the lemma and
 the tactics):
 
-    33, 169         proc_new: the group's mm word from NULL
-    35, 171         proc_tree_enter: one thread to come
+    33, 174         proc_new: the group's mm word from NULL
+    35, 176         proc_tree_enter: one thread to come
     47              a thread taken up from the record
-    59, 138         the lock's compare-and-swap
-    65, 155         the lock's release
-    97              exec's switch
-    102, 105        the exit's count down
-    108             the last thread takes the mm off the group
-    112             the thread record reserved
-    116             proc_tree_thread_in
-    176             the thread made runnable, or the record back
+    59, 143         the lock's compare-and-swap
+    65, 160         the lock's release
+    93, 99          exec's mark, taken and cleared
+    100             exec's switch
+    107, 110        the exit's count down
+    113             the last thread takes the mm off the group
+    117             the thread record reserved
+    121             proc_tree_thread_in
+    181             the thread made runnable, or the record back
 
 A write of a group's mm word or of its count has to leave every
 other CPU's `uses` and `sole` standing, and that is where the
@@ -46,7 +47,7 @@ theorem st33 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 
   · simp only [hc, ite_true]
     have g1 := sum_ge s k heldM ((s.cpu k).l "n")
     mm_rd [hp] at g1
-    refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ ?_ ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK%
+    refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ ?_ ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK% (exK% hp) ex1K%
     · constructor <;> mm_cl hp
     · constructor <;> mm_cl hp
     · intro c hck
@@ -82,7 +83,7 @@ theorem st35 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 
   mm_rd [hp] at g1
   obtain ⟨qtb, qtn, qg0, qg1⟩ := h.gr ((s.cpu k).l "cg") (by omega) (by simp only [NG]; omega)
   have hz : s.g "gnt" ((s.cpu k).l "cg") = 0 := by omega
-  refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK%
+  refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK% (exK% hp) ex1K%
   · constructor <;> mm_cl hp
   · constructor <;> mm_cl hp
   · intro c hck
@@ -99,7 +100,7 @@ theorem st47 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 
   step_simp hp prog_eq
   by_cases hc : s.g "tbox" 0 = ((s.cpu k).l "a")
   · simp only [hc, ite_true]
-    refine Inv.of_step h k _ _ rfl ?_ ?_ frK% (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ ?_ (by simp [Store.set_def])
+    refine Inv.of_step h k _ _ rfl ?_ ?_ frK% (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ ?_ (by simp [Store.set_def]) (exK% hp) ex1K%
     · constructor <;> mm_cl hp
     · constructor <;> mm_cl hp
     · mm_gr hp ((s.cpu k).l "a") [hc]
@@ -117,7 +118,7 @@ theorem st59 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 
   step_simp hp prog_eq
   by_cases hc : s.g "owner" ((s.cpu k).l "l") = 0
   · simp only [hc, ite_true]
-    refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% (grK% hp) (boxK% hp) boxBK%
+    refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% (grK% hp) (boxK% hp) boxBK% (exK% hp) ex1K%
     · constructor <;> mm_cl hp
     · constructor <;> mm_cl hp
     · intro c hck
@@ -134,7 +135,7 @@ theorem st65 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
-  refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% (grK% hp) (boxK% hp) boxBK%
+  refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% (grK% hp) (boxK% hp) boxBK% (exK% hp) ex1K%
   · constructor <;> mm_cl hp
   · constructor <;> mm_cl hp
   · intro c hck
@@ -145,14 +146,44 @@ theorem st65 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 
     · exfalso; rw [e, f_holds] at this; exact id_ne h hck (by omega)
     · simp [Store.set_def, e]
 
-theorem st97 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 97) :
+theorem st93 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 93) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
-  have ht := thr_at h k (Or.inr (Or.inr (Or.inr hp)))
+  by_cases hc : s.g "gex" ((s.cpu k).l "g") = 0
+  · simp only [hc, ite_true]
+    refine Inv.of_step h k _ _ rfl ?_ ?_ frK% (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% (grK% hp) (boxK% hp) boxBK% ?_ ?_
+    · constructor <;> mm_cl hp
+    · constructor <;> mm_cl hp
+    · mm_ex hp ((s.cpu k).l "g") [hc]
+    · intro x
+      have := h.ex1 x
+      simp only [Store.set_def]
+      split <;> omega
+  · simp only [hc, ite_false]
+    mm_loc1 hp
+
+theorem st99 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 99) :
+    Inv (step prog s k v) := by
+  mm_facts hp
+  step_simp hp prog_eq
+  refine Inv.of_step h k _ _ rfl ?_ ?_ frK% (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% (grK% hp) (boxK% hp) boxBK% ?_ ?_
+  · constructor <;> mm_cl hp
+  · constructor <;> mm_cl hp
+  · mm_ex hp ((s.cpu k).l "g") [hp]
+  · intro x
+    have := h.ex1 x
+    simp only [Store.set_def]
+    split <;> omega
+
+theorem st100 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 100) :
+    Inv (step prog s k v) := by
+  mm_facts hp
+  step_simp hp prog_eq
+  have ht := thr_at h k (Or.inr (by omega))
   obtain ⟨qtb, qtn, qg0, qg1⟩ := h.gr ((s.cpu k).l "g") ht.1 ht.2.1
   have hold : s.g "gmm" ((s.cpu k).l "g") ≠ 0 := by omega
-  refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ ?_ ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK%
+  refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ ?_ ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK% (exK% hp) ex1K%
   · constructor <;> mm_cl hp
   · constructor <;> mm_cl hp
   · intro c hck
@@ -177,7 +208,7 @@ theorem st97 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 
       constructor <;> (try mm_w [hp]) <;> omega
   · mm_gr hp ((s.cpu k).l "g") [hp]
 
-theorem st102 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 102) :
+theorem st107 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 107) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
@@ -187,7 +218,7 @@ theorem st102 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
   have g1 := sum_ge s k thrT ((s.cpu k).l "g")
   by_cases hc : s.g "gnt" ((s.cpu k).l "g") = ((s.cpu k).l "ov")
   · simp only [hc, ite_true]
-    refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK%
+    refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK% (exK% hp) ex1K%
     · constructor <;> mm_cl hp
     · constructor <;> mm_cl hp
     · intro c hck
@@ -205,7 +236,7 @@ theorem st102 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
   · simp only [hc, ite_false]
     mm_loc1 hp
 
-theorem st105 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 105) :
+theorem st110 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 110) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
@@ -215,7 +246,7 @@ theorem st105 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
   have g1 := sum_ge s k thrT ((s.cpu k).l "g")
   by_cases hc : s.g "gnt" ((s.cpu k).l "g") = ((s.cpu k).l "ov")
   · simp only [hc, ite_true]
-    refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK%
+    refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK% (exK% hp) ex1K%
     · constructor <;> mm_cl hp
     · constructor <;> mm_cl hp
     · intro c hck
@@ -233,7 +264,7 @@ theorem st105 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
   · simp only [hc, ite_false]
     mm_loc1 hp
 
-theorem st108 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 108) :
+theorem st113 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 113) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
@@ -243,7 +274,7 @@ theorem st108 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
   mm_rd [hp] at gw
   obtain ⟨qtb, qtn, qg0, qg1⟩ := h.gr ((s.cpu k).l "g") hg1 hg2
   have hz : s.g "gnt" ((s.cpu k).l "g") = 0 := by omega
-  refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ ?_ ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK%
+  refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ ?_ ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK% (exK% hp) ex1K%
   · constructor <;> mm_cl hp
   · constructor <;> mm_cl hp
   · intro c hck
@@ -268,13 +299,13 @@ theorem st108 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
       constructor <;> (try mm_w [hp]) <;> omega
   · mm_gr hp ((s.cpu k).l "g") [hp]
 
-theorem st112 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 112) :
+theorem st117 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 117) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
   by_cases hc : s.g "tbox" 0 = 0
   · simp only [hc, ite_true]
-    refine Inv.of_step h k _ _ rfl ?_ ?_ frK% (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ ?_ (by simp [Store.set_def, NG])
+    refine Inv.of_step h k _ _ rfl ?_ ?_ frK% (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ ?_ (by simp [Store.set_def, NG]) (exK% hp) ex1K%
     · constructor <;> mm_cl hp
     · constructor <;> mm_cl hp
     · intro x hx hx2 T W e1 e2
@@ -292,7 +323,7 @@ theorem st112 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
   · simp only [hc, ite_false]
     mm_loc1 hp
 
-theorem st116 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 116) :
+theorem st121 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 121) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
@@ -301,7 +332,7 @@ theorem st116 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
   have hg2 : ((s.cpu k).l "g") ≤ NG := by simp only [NG]; omega
   have hk1 : 1 ≤ thrT (s.cpu k) ((s.cpu k).l "g") := by simp [thrT, hp]
   have g1 := sum_ge s k thrT ((s.cpu k).l "g")
-  refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK%
+  refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK% (exK% hp) ex1K%
   · constructor <;> mm_cl hp
   · constructor <;> mm_cl hp
   · intro c hck
@@ -315,13 +346,13 @@ theorem st116 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
     simp [Store.set_def, e]
   · mm_gr hp ((s.cpu k).l "g") [f_cgG]
 
-theorem st138 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 138) :
+theorem st143 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 143) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
   by_cases hc : s.g "owner" ((s.cpu k).l "l") = 0
   · simp only [hc, ite_true]
-    refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% (grK% hp) (boxK% hp) boxBK%
+    refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% (grK% hp) (boxK% hp) boxBK% (exK% hp) ex1K%
     · constructor <;> mm_cl hp
     · constructor <;> mm_cl hp
     · intro c hck
@@ -334,11 +365,11 @@ theorem st138 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
   · simp only [hc, ite_false]
     mm_loc1 hp
 
-theorem st155 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 155) :
+theorem st160 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 160) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
-  refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% (grK% hp) (boxK% hp) boxBK%
+  refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% (grK% hp) (boxK% hp) boxBK% (exK% hp) ex1K%
   · constructor <;> mm_cl hp
   · constructor <;> mm_cl hp
   · intro c hck
@@ -349,7 +380,7 @@ theorem st155 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
     · exfalso; rw [e, f_holds] at this; exact id_ne h hck (by omega)
     · simp [Store.set_def, e]
 
-theorem st169 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 169) :
+theorem st174 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 174) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
@@ -357,7 +388,7 @@ theorem st169 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
   · simp only [hc, ite_true]
     have g1 := sum_ge s k heldM ((s.cpu k).l "n")
     mm_rd [hp] at g1
-    refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ ?_ ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK%
+    refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ ?_ ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK% (exK% hp) ex1K%
     · constructor <;> mm_cl hp
     · constructor <;> mm_cl hp
     · intro c hck
@@ -385,7 +416,7 @@ theorem st169 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
   · simp only [hc, ite_false]
     mm_loc1 hp
 
-theorem st171 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 171) :
+theorem st176 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 176) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
@@ -393,7 +424,7 @@ theorem st171 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
   mm_rd [hp] at g1
   obtain ⟨qtb, qtn, qg0, qg1⟩ := h.gr ((s.cpu k).l "cg") (by omega) (by simp only [NG]; omega)
   have hz : s.g "gnt" ((s.cpu k).l "cg") = 0 := by omega
-  refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK%
+  refine Inv.of_step h k _ _ rfl ?_ ?_ ?_ (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ (boxK% hp) boxBK% (exK% hp) ex1K%
   · constructor <;> mm_cl hp
   · constructor <;> mm_cl hp
   · intro c hck
@@ -404,7 +435,7 @@ theorem st171 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
     simp [Store.set_def, e]
   · mm_gr hp ((s.cpu k).l "cg") [hp]
 
-theorem st176 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 176) :
+theorem st181 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 181) :
     Inv (step prog s k v) := by
   mm_facts hp
   step_simp hp prog_eq
@@ -413,7 +444,7 @@ theorem st176 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc =
   have hb : s.g "tbox" 0 = 4 := by
     have ob := h.box
     simp only [NG] at ob; omega
-  refine Inv.of_step h k _ _ rfl ?_ ?_ frK% (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ ?_ ?_
+  refine Inv.of_step h k _ _ rfl ?_ ?_ frK% (mmK% hp) ml1K% mlBK% (spK% hp) sl1K% ?_ ?_ ?_ (exK% hp) ex1K%
   · constructor <;> mm_cl hp
   · constructor <;> mm_cl hp
   · mm_gr hp ((s.cpu k).l "cg") [hb]
