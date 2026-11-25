@@ -566,7 +566,18 @@ sys_getcwd's use (vfs_path_of) the vnode used is the hand's, the one
 reference the CPU holds, and where it is a vnode its count is at
 least one (the model's fscontext_cwd may answer none, which the C's
 does not: fscontext.lean, never_null; so not NULL is not claimed
-here). How: each
+here); path_reach_joined (files/calls_vn_path.lean, proof only,
+grain x-getcwd-vnode-path), vnode_path.lean's PathOK of every CPU as
+the map sees it, its clauses reading the CPU's place through the map
+and six locals the map keeps, no shared word: so at sys_getcwd's
+copy of vfs_path_of (getcwd_copy: its pcs map into that function's)
+getcwd_stops, getcwd_step_from, getcwd_next, getcwd_loop_zero,
+getcwd_answer and getcwd_up_record say of a CPU inside the call what
+path_stops, path_step_from, path_next, path_loop_zero, path_answer
+and mount_up_record say of vnode.lean's (SC; the first and the fifth
+under x86-TSO too). Not up_step and its bound, which are of
+vnode.lean's own steps: a step here is answered by several of those.
+How: each
 instruction of the program is checked a stutter (it writes no word
 and no local vnode.lean's program has), a match (vnode.lean's own
 instruction at the mapped place), or one of three kinds of place
@@ -965,7 +976,16 @@ is not, the loop ends by the step's or the name's error, name_in's
 to give); which error is answered (the model sees not zero); and
 any byte: name_in's entry, path_prepend, path_root, path_out and
 the length or ERANGE vfs_path_of returns after the loop are
-trusted, read. None of these statements reads the mount table:
+trusted, read. So is which entry name_in looks for: the child's
+number, or at a mount's root the covered vnode's (vfs.c's
+listed_ino, under the mount lock; arch/x86_64/INVARIANTS.md), the
+step's ".." having crossed up to it (grain x-getcwd-vnode-path;
+before it every cwd at or under a mount's root answered ENOENT). A
+mount over a directory above the vnode stood on is not seen back
+through: the step's answer is that mount's root, whose entries do
+not name the vnode, and getcwd answers ENOENT where the reference
+kernel answers the path (user/t_getcwd.c, a "d: " line; PLAN.md).
+None of these statements reads the mount table:
 they hold whatever a mount or an unmount does beside the call.
 Read,
 not proved, of the lookups and of vfs_path_of: that the test's

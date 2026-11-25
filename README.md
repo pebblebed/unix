@@ -1095,6 +1095,11 @@ Map of the source tree:
                          their refusals, O_CREAT through a dangling
                          link, nr_inodes' charge of a hard link,
                          against the reference kernel's tmpfs);
+                         t_getcwd (x-getcwd-vnode-path: getcwd's
+                         path and length at /, in the image, on
+                         and under three tmpfs mounts and across
+                         them, ERANGE at each, a removed cwd,
+                         size 0 and a bad buffer);
                          t_grow (c26's, its select lines differing until
                          the switch) in the image and not in its list;
                          t_link test/link's;
@@ -1699,7 +1704,11 @@ Map of the source tree:
                          and path_live of every state the joined program
                          reaches, SC and x86-TSO (getcwd's store by
                          model/Erase.lean); calls_vn_tab, _sim.lean,
-                         calls_vn_phi.py the map; the descriptor half is
+                         calls_vn_phi.py the map; calls_vn_path.lean
+                         vnode_path.lean's PathOK of it, so where
+                         getcwd's vfs_path_of stops and what it
+                         answers (calls_vn_path_sim.py checks it on
+                         executions); the descriptor half is
                          calls_fdg.lean's, a second program
       rw.lean            the copies between user memory and a file:
                          one chunk loop for read, getdents64 and

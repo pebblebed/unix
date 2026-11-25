@@ -197,8 +197,14 @@ bodies):
                        whatever the request, and an O_PATH one for
                        any but the dups, F_GETFD, F_SETFD and F_GETFL
     getcwd        79   the length with the NUL, ERANGE when the
-                       buffer is too small; at most SCRATCH_LEN
-                       bytes of path
+                       buffer is too small (a size of 0 too);
+                       at most SCRATCH_LEN bytes of path; across
+                       mounts, ENOENT for a removed cwd and EFAULT
+                       for a buffer not mapped as Linux's (measured,
+                       user/t_getcwd.c); ENOENT, where Linux
+                       answers the path, for a cwd under a mount
+                       made over a directory above it
+                       (PLAN.md, x-getcwd-vnode-path)
     chdir         80   a directory, by path; ENOTDIR otherwise
     readlink      89   as readlinkat with AT_FDCWD
     getdents64   217   linux_dirent64 records, "." and ".." first,

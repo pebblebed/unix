@@ -2485,6 +2485,30 @@ establishes is taken as an axiom by everything that runs after it.
     nothing else: read) or a vnode's mounted flag. The boot's judge
     is start.c's mount_selftest, with a filesystem of one directory
     of its own (its busy is one word's test, exact).
+  files/vfs.c's vfs_path_of, name_in and listed_ino, getcwd's path
+    (files/cwdcall.lean's use; files/vnode.lean's `pathOf` by its
+    references, files/vnode_path.lean and files/calls_vn_path.lean
+    where its loop stops and what it answers; PLAN.md,
+    x-getcwd-vnode-path). vfs_path_of is `pathOf`, read: the root
+    from the caller's context, a reference of its own to the vnode,
+    each pass one more handed to vfs_step with "..", the parent put
+    where name_in or path_prepend refuses, else the vnode stood on
+    put and the parent stood on; both put after the loop. name_in
+    reads the parent's entries by its readdir and takes no
+    reference and no count: to the model a choice. The number it
+    looks for is listed_ino's: the child's own, or, where the child
+    is a mount's root, the covered vnode's (through every mount
+    stacked there, at most MOUNT_MAX), since vfs_step's ".." crossed
+    up to it before the lookup and the parent lists that vnode.
+    listed_ino reads the root, covered and mnt words under
+    mount_lock and nothing else, so a covered word that is not NULL
+    names a vnode the mount still holds (mount_remove clears it
+    under the lock and puts it after); a mount made or undone beside
+    the call changes which number is looked for, not what is held.
+    The bytes (path_prepend, path_root, path_out, ERANGE) are
+    files/pack.c's, read. Its judge is user/t_getcwd.c: before
+    listed_ino, every cwd at or under a mount's root answered
+    ENOENT.
   files/vfs.c's file_is_pipe and file_write_stage, the trusted parts
     of a pipe write's stage (files/rw.lean's staged write, emitted as
     files/rw.c; PLAN.md, the pipe's row, g7a). file_is_pipe(f) is

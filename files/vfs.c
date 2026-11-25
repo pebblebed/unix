@@ -540,10 +540,40 @@ uint64_t vfs_lookup_parent(struct vnode *start, const char *path, struct vnode *
     return r;
 }
 
+/* The inode number dir's listing has for child. Where child is a
+ * mount's root, vfs_step's ".." crossed up from it to the vnode the
+ * mount covers before it looked up the parent, so the parent lists
+ * the covered vnode, not the root: the number is the covered
+ * vnode's, through every mount stacked there. Read under the mount
+ * lock, where a covered word that is not NULL names a vnode the
+ * mount still holds a reference to (mount_remove clears the word
+ * under the lock and puts the vnode after it). No reference is
+ * taken; a mount made or undone beside the call changes only which
+ * number is answered, and a mount undone before the step answers
+ * child's own. Bounded by MOUNT_MAX crossings. */
+static uint64_t listed_ino(struct vnode *child)
+{
+    struct vnode *c = child;
+    adaptive_acquire(&mount_lock);
+    for (int k = 0; k < MOUNT_MAX; k++) {
+        struct mount *m = c->mnt;
+        if (m == NULL || __atomic_load_n(&m->root, __ATOMIC_ACQUIRE) != c)
+            break;
+        struct vnode *x = __atomic_load_n(&m->covered, __ATOMIC_ACQUIRE);
+        if (x == NULL)
+            break;
+        c = x;
+    }
+    uint64_t ino = c->ino;
+    adaptive_release(&mount_lock);
+    return ino;
+}
+
 /* The name of child in dir, by reading the directory: the only way
  * back from a vnode to its name without a name cache. */
 static uint64_t name_in(struct vnode *dir, struct vnode *child, struct kdirent *de)
 {
+    uint64_t ino = listed_ino(child);
     uint64_t pos = 0;
     for (;;) {
         uint64_t r = dir->ops->readdir(dir, &pos, de);
@@ -551,7 +581,7 @@ static uint64_t name_in(struct vnode *dir, struct vnode *child, struct kdirent *
             return r;
         if (r == 0)
             return ERR(ENOENT);
-        if (de->ino == child->ino && !(de->namelen == 1 && de->name[0] == '.') &&
+        if (de->ino == ino && !(de->namelen == 1 && de->name[0] == '.') &&
             !(de->namelen == 2 && de->name[0] == '.' && de->name[1] == '.'))
             return 0;
     }

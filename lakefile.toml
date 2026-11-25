@@ -912,6 +912,7 @@ roots = [
   "files.calls_vn",
   "files.calls_vn_tab",
   "files.calls_vn_sim",
+  "files.calls_vn_path",
   "files.vncall_gen",
   "files.resolve",
   "files.resolve_gen",

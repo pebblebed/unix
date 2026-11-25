@@ -16,7 +16,7 @@ MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
 warning; one "X matches Y" line an emitted file, 85 of them, and the
 census at the end), then `test/boot/run.sh build/kernel.bin` (229
 checks since w2f), then `test/diff/run.sh
-build/kernel.bin` (41 programs agreeing with the reference kernel).
+build/kernel.bin` (42 programs agreeing with the reference kernel).
 A whole `make` from an empty .lake is over two hours on four cores
 and 16 GB; with the cache, minutes to half an hour by what changed.
 One heavy Lean job at a time (HACKING.md, "Memory").
@@ -66,6 +66,12 @@ LANDED 2026-11-25, gated: w2f (links on the tmpfs: link, linkat,
 symlink and symlinkat, O_CREAT through a dangling link, a hard
 link's name charged to nr_inodes as Linux's; the judge
 user/t_tmplink.c's 73 lines; its entry below, "w2f done").
+LANDED 2026-11-25, gated: x-getcwd-vnode-path (getcwd at and under
+a mount's root answers the path, where it answered ENOENT: vfs.c's
+name_in looks for the covered vnode's number, trusted, its axiom
+line new; vnode_path's PathOK of sys_getcwd's own vfs_path_of,
+files/calls_vn_path.lean; the judge user/t_getcwd.c's 79 lines; its
+entry below, "x-getcwd-vnode-path done").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -117,7 +123,9 @@ sp2 (thread placement at creation, doc/sched-survey.md); w2e
 (rename); u1f and u1g (FUSE's
 writes, after w2d and w2e); c25 (the three-module join, after the
 lending switch); the space-set shrink as a proved step (j2's
-finding); getcwd on vnode_path.
+finding); getcwd under a mount made over a directory above the cwd
+(ENOENT; a change to vnode.lean's pathOf) and the walk up's bound of
+the joined calls program (x-getcwd-vnode-path's cuts 1 and 2).
 OPEN WITH THE OWNER, none blocking: the lending hold above and the
 exponential-in-nesting wake bound; doc/sched-survey.md's five
 questions on placement; the hardware line "a not-present entry is
@@ -10306,6 +10314,113 @@ container, four cores): make from an empty cache, no warning, 85
 with no new line; test/boot PASS, 228 checks; test/diff, 40 of 40
 programs agree, t_tmpmount's 326 lines and t_tmpfs's 198 among them
 (after the mend above; the run before it, 39 of 40).
+(x-getcwd-vnode-path, PEB-731; HANDOFF's queue, "getcwd on
+vnode_path", and w2d's LEFT, the nested getcwd across the tmpfs
+mount; taken 2026-11-25)
+x-getcwd-vnode-path done, 2026-11-25: getcwd answers the reference
+kernel's path at and under a mount's root, and vnode_path.lean's
+PathOK is a theorem of sys_getcwd's own vfs_path_of in the joined
+calls program.
+WHAT WAS OWED, read before the work. Of c22's "OWED after this
+grain, exactly", the first item is paid: c23 proved the erasable
+store (model/Erase.lean, ReachT_dead), put sys_getcwd into
+calls_vn.lean's family by it, and made vfs_path_of's loop the
+fifteenth operation of vnode.lean's test. What stood: X17's LEFT
+(e), PathOK of calls_vn's program, "a port, not done"; and w2d's
+LEFT, the nested getcwd check across the tmpfs mount.
+THE JUDGE FIRST. user/t_getcwd.c, new, in test/diff's list, the
+image, user/Makefile and the root Makefile's USER_PROGS (t_tmpmount
+was missing from that one; added beside it). getcwd by syscall(2),
+so the kernel's length and error are compared, at /, /etc, /mnt/b,
+after "..", by a relative path; /tmp's root, one and two deep; a
+second tmpfs on /mnt/a and a third on /tmp/g/h/m (a mount on a
+mount), each at its root and below, up across each by "..",
+"../../.." across both, relative paths down across them; at each
+place the size that fits and one byte less (ERANGE); the cwd
+removed by rmdir of its absolute name in each of the three
+(ENOENT, the reference kernel's answer, measured), ".." from it;
+size 0 and 1 (ERANGE), a buffer at 8 and in the kernel half
+(EFAULT); the covered directory after the unmounts. On main the
+reference kernel's 79 lines against this one's: 42 missing or
+different. THE FINDING: every cwd at or under any mount's root,
+/tmp included, answered ENOENT; the root, the image's directories
+and the removed cwd agreed (size 0 and the bad buffers, asked under
+/tmp, answered ENOENT before their own errors). Why: vfs_step's ".."
+at a mount's root crosses up (mount_rooted_at, mount_up) to the
+covered vnode and looks up its parent, so the parent is the
+directory above the mount point and lists the covered vnode; vfs.c's
+name_in then searched that listing for the mount root's own inode
+number, which it does not have. Not in mount_up (proved, and right)
+nor in the tmpfs's parent function (the mend touches neither, and
+every line agrees after it): in name_in, trusted C.
+THE MEND, in trusted C, no emitted byte changed: vfs.c's
+listed_ino(child), the number the parent lists for the child: its
+own, or at a mount's root the covered vnode's, through every mount
+stacked there (at most MOUNT_MAX), read under mount_lock, where a
+covered word that is not NULL names a vnode the mount still holds
+(mount_remove clears it under the lock and puts it after). It takes
+no reference and no count, so to vnode.lean's model name_in is the
+choice it was, pathOf is unchanged, and no invariant, step theorem,
+simulator or mutant moves. Its axiom line:
+arch/x86_64/INVARIANTS.md, "files/vfs.c's vfs_path_of, name_in and
+listed_ino" (vfs_path_of had none; its trust was files/INVARIANTS.md's
+only). After it all 79 lines agree.
+FOUND BY READING AND MEASURED, NOT MENDED: a mount made over a
+directory above the cwd (cwd /tmp/g/h, a tmpfs on /tmp/g): the
+reference kernel answers "/tmp/g/h"; this one ENOENT, since the
+step's ".." from h answers the new mount's root (mount_down of the
+covered /tmp/g), whose entries do not name h. Both kernels agree on
+what chdir("..") reaches (the new root, "/tmp/g"). The mend is to
+read the covered directory's entries there, which needs a reference
+to it across a filesystem's readdir (or the mount lock held across
+one, which a FUSE daemon could hold up): a get and put that
+vnode.lean's pathOf has not, so a change to the proved program, not
+to trusted C. The judge prints that place as a "d: " line, shown
+and not compared; syscall/ABI.md's getcwd row says it.
+THE PROOF DEBT, (e): done, one module, no new invariant.
+files/calls_vn_path.lean (proof only): pathOK_proj, PathOK reads a
+CPU's place and six locals (r, root, m, dir, cur, w), every one
+kept by calls_vn's map; path_reach_joined (and _tso, by calls_tso):
+by joined and vnode_path's path_reach, PathOK of every CPU of the
+joined program as the map sees it; getcwd_copy, sys_getcwd's copy of
+vfs_path_of is the joined program's pcs 5288 to 5435, mapped into
+vnode.lean's 549 to 696 (its loop's test 5290 to 551, its body's
+first instruction to 552, its return to 696; six pcs of it map one
+place ahead, the map's stutters, so it is not one offset); and in the
+CPU's own locals, getcwd_stops (in the loop's body, the step among
+it, the vnode stood on is not the caller's root), getcwd_step_from,
+getcwd_next, getcwd_loop_zero, getcwd_answer (zero exactly where the
+loop ended on the root; an error with no context) and
+getcwd_up_record; getcwd_stops_tso and getcwd_answer_tso. No sorry;
+propext, Classical.choice, Quot.sound. On executions first:
+files/calls_vn_path_sim.py runs calls_vn_tab.lean's listing with
+vnode_sim.py's interpreter and clause reader, and checks PathOK
+through phiT and keptL after every step: a million steps of three
+CPUs (seed 1) and of four (seed 2) held, with every kind of event in
+getcwd's copy (the body entered 344 times in the first, a step up
+through a mount 79, refused 150, a pass done 58, answered zero 166,
+an error 270, no context 213); its mutant, getcwd's loop test made
+`.tt`, is caught at the 2146th step by pNe.
+TRUSTED, as before and said where it was: that vfs.c's vfs_path_of
+is pathOf (read) and passes ".."; name_in's entry and the bytes
+(path_prepend, path_root, path_out, ERANGE); now also listed_ino's
+crossing, by its axiom line.
+LEFT AND CUT, each for a later grain. (1) The covered ancestor
+above: pathOf with the covered directory's reference taken and put
+where the step's answer is a mount's root that is not the vnode's
+parent filesystem's; it moves the test's fifteenth operation, so
+vnode.lean's Inv and windows, vnode_path's clauses at moved pcs,
+vnode_sim.py's events and the mutants' numbers, calls_vn_tab.lean's
+listing and map (calls_vn_phi.py) and its checks: c23 step 3's
+size, days. (2) up_step and up_bounded of the joined program: they
+are of vnode.lean's own steps, and a step here is answered by
+several; a region proof down calls_vn's 6161 instructions as
+path_tab's is down 698, about a day, waiting on nothing. (3) c22's
+second and third items (the three modules in one program;
+vfs_lookup_parent's and exec's callers), the owner's to order.
+THE GATE, as run after the rebase onto w2f: `make` clean, 85
+matches, the census at the end; test/boot 229 checks; test/diff
+42 of 42 programs (t_getcwd's 79 lines agree).
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
 n1k2's 608 pages were thread units and the slab's records, made once
