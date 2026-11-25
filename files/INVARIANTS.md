@@ -67,7 +67,10 @@ lock; a count of the groups sharing it.
 
 Mount (struct mount): a filesystem instance: its type, its root
 vnode (one reference), the vnode it covers (one reference; none for
-the root mount), its device number. The records are a pool of
+the root mount), its device number, and whether it is read-only
+(rdonly: 0 from mount_alloc, written by the filesystem's mount
+before the record is published and never while it is; a tmpfs's by
+MS_RDONLY or the data's ro). The records are a pool of
 MOUNT_MAX, linked into one list at boot for good; a record is free,
 claimed, or published (its root set). The root mount's two words are
 written once, at boot, and never again: it is never unmounted. A
@@ -679,11 +682,12 @@ followed unless O_NOFOLLOW; or, for O_CREAT where the path names
 nothing, the file its directory's filesystem makes, vnode_ops.create,
 the directory found by vfs_lookup_parent: "The tmpfs", above),
 refuses in this order a create where the filesystem makes nothing
-(EROFS: the initramfs; a missing parent stays ENOENT), an exclusive
+or the directory is on a read-only mount (EROFS: the initramfs, a
+read-only tmpfs; a missing parent stays ENOENT), an exclusive
 create of a name that was there (EEXIST), a directory that is not
 one (ENOTDIR, a link resolved itself among them), a truncate of a
-file of a read-only filesystem (EROFS) and a truncate or a create of
-a directory (EISDIR), opens a file over the vnode (vfs.c's
+file of a read-only filesystem or mount (EROFS) and a truncate or a
+create of a directory (EISDIR), opens a file over the vnode (vfs.c's
 file_for_vnode, trusted: ELOOP for a link resolved itself without
 O_PATH, as Linux's may_open; with O_PATH the link itself; a regular
 file's filesystem is asked, vnode_ops.open, which empties the file
@@ -1430,6 +1434,33 @@ holds, which is the caller's count of bytes: the frames of a
 truncation are freed with no lock held, a page at a time
 (INTR_OFF_MAX is as it was). The name lock and a node's lock are
 never held together.
+A read-only tmpfs (PLAN.md, x-tmpfs-rdonly; files/calls.c,
+files/vfs.c, files/tmpfs.c, trusted). A mount with MS_RDONLY, or
+with ro last of ro and rw in its data, has rdonly set and ST_RDONLY
+in its f_flags. Guarantees: no operation of its tmpfs that changes
+it is called (create, mkdir, unlink, rmdir, link, symlink, setattr,
+an open for writing or truncating, and so write), so no node, name,
+attribute or byte of it changes from the mount to the unmount; each
+call answers EROFS where the reference kernel's mnt_want_write or
+sb_rdonly would, in that kernel's order against EEXIST, EISDIR,
+ENOENT, EINVAL and EBUSY (user/t_tmpmount.c): an O_CREAT open, a
+mkdir, a link and a symlink after the name's lookup (EEXIST first; a
+link's EROFS before its EXDEV and EPERM), an unlink and an rmdir
+before it (after the path's dots), chmod, chown, utimensat and
+truncate after the path's walk and truncate's EISDIR, a writing
+open after the directory's EISDIR, access's W_OK. Reads, lookups,
+readdir, stat and statfs are as on any tmpfs. A fresh mount holds
+its root alone, and no remount here makes a filled one read-only
+(MS_REMOUNT is EINVAL). Relies on: every call into a tmpfs's
+changing operations is the core's, at the places above, each of
+which asks vnode_rdonly first (read: calls.c's open_resolve and
+create_through, remove_at, sys_mkdirat, new_name's can_link and
+can_symlink, setattr and read_only, opencall's
+open_truncates, vfs.c's file_for_vnode); the word is written by
+tmpfs_mount before mount_add publishes the root (files/mtabd.c's
+exchange: on x86-TSO every earlier store is seen before it), and a
+vnode of the mount is reached only through that root.
+
 The attributes (PLAN.md, w2c; files/tmpfs.c, trusted). A node has
 three times (CLOCK_REALTIME at tick resolution T, proc/proc.h's
 clock_ns), an owner, a group and a count of the frames of bytes it
@@ -1662,12 +1693,15 @@ src0, o) reads mount(2)'s data string for "tmpfs" a byte at a time
 as the reference kernel's shmem_parse_options and fs_parse read it:
 size=, nr_blocks=, nr_inodes= (memparse), mode= (octal), uid=, gid=
 (kstrtouint, base 0), huge=, inode32, inode64, noswap, source=, the
-superblock's flag words; the module's comment has every rule.
+superblock's flag words, of which ro and rw, sync and async, mand
+and nomand are kept, the last of each pair (sbro, sbsync, sbmand:
+1, 2, or 0 for neither; files/tmpfs.c's tmpfs_args_of turns them
+into f_flags over mount(2)'s); the module's comment has every rule.
 Guarantees, of one CPU running it alone from its first instruction
 (files/path_run.lean's run), in the form of fuse_opts_run's:
 opts_inside, every byte read is at s + i with i < len (no NUL
 needed, nothing past the string); opts_ends, the run is over within
-(len + 2) * optsW + optsC instructions (756 and 71). Not proved: that
+(len + 2) * optsW + optsC instructions (762 and 77). Not proved: that
 its answer is the reference kernel's (judged: user/t_tmpmount.c's
 option lines, and the host run of the emitted text on every one of
 them, PLAN.md); that the C's 64-bit words hold the model's numbers
@@ -2119,7 +2153,10 @@ open file, under its position lock; read and write are called with
 it held. A filesystem that fills none of them is read-only, and the
 core answers for it: EROFS for a create, an unlink, a writing open
 and a truncating one, a link and a symlink (after the new name's
-EEXIST and ENOENT, as Linux's filename_create orders them).
+EEXIST and ENOENT, as Linux's filename_create orders them). So does
+a read-only mount whatever its filesystem fills (vfs.h's
+vnode_rdonly, the mount's rdonly word), and then the operation is
+not called ("A read-only tmpfs", below).
 `link(v, dir, name, len)` names v in dir once more (the core has
 refused a directory and two mounts); `symlink(dir, name, len, text,
 tlen, &out)` makes a link whose text is written before its name.

@@ -15,8 +15,11 @@
  * size= and nr_blocks= given; `ino` the node limit when `ino_set`;
  * `mode` the root's permission bits (12), `uid` and `gid` its owner
  * and group, each when its `_set` is 1 (the last of a key given twice
- * is kept); `nsrc` 1 when a source is had (the caller's own counted).
- * A limit of 0 is none, as the reference kernel's. */
+ * is kept); `nsrc` 1 when a source is had (the caller's own counted);
+ * `sbro`, `sbsync` and `sbmand` the superblock flags ro and rw, sync
+ * and async, mand and nomand, each 1 for the first of its pair, 2 for
+ * the second, the last given, 0 for neither. A limit of 0 is none, as
+ * the reference kernel's. */
 struct tmpfs_opts {
     uint64_t bk, bv;
     uint64_t ino, ino_set;
@@ -24,6 +27,7 @@ struct tmpfs_opts {
     uint64_t uid, uid_set;
     uint64_t gid, gid_set;
     uint64_t nsrc;
+    uint64_t sbro, sbsync, sbmand;
 };
 
 /* Read the len bytes at s (no NUL needed; none past s + len is read),

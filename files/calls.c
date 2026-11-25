@@ -230,7 +230,7 @@ static struct vnode *create_through(struct vnode *dir, struct vnode *lnk, uint64
         else if (held) {
             if (namelen == 0 || dots(name, namelen) || name[namelen] == '/')
                 *r = ERR(EISDIR);                    /* a directory, or a name before a slash */
-            else if (d2->ops->create == NULL) {
+            else if (d2->ops->create == NULL || vnode_rdonly(d2)) {
                 refused_set(1);                      /* ENOENT, and EROFS by open_creates */
                 *r = ERR(ENOENT);
             } else
@@ -295,7 +295,7 @@ struct vnode *open_resolve(uint64_t dirfd, uint64_t flags, uint64_t mode, uint64
         *r = ERR(EISDIR);
     } else if (was != ERR(ENOENT)) {
         *r = was;
-    } else if (dir->ops->create == NULL) {
+    } else if (dir->ops->create == NULL || vnode_rdonly(dir)) {
         refused_set(1);                              /* ENOENT, and EROFS by open_creates */
         *r = ERR(ENOENT);
     } else {
@@ -320,7 +320,8 @@ bool open_excl(uint64_t flags, uint64_t r) { return creating(flags) && (flags & 
 bool open_not_dir(uint64_t flags, struct vnode *v) { return (flags & O_DIRECTORY) && !S_ISDIR(v->mode); }
 bool open_truncates(uint64_t flags, struct vnode *v)
 {
-    return (flags & O_TRUNC) && S_ISREG(v->mode) && !(flags & O_PATH) && v->ops->open == NULL;
+    return (flags & O_TRUNC) && S_ISREG(v->mode) && !(flags & O_PATH) &&
+           (v->ops->open == NULL || vnode_rdonly(v));
 }
 bool open_truncates_dir(uint64_t flags, struct vnode *v)
 {
@@ -338,7 +339,10 @@ bool open_truncates_dir(uint64_t flags, struct vnode *v)
  * ENOTDIR; then EROFS where the
  * directory's filesystem removes nothing, which Linux answers before
  * it looks the name up and the reference kernel's root, writable,
- * never answers (syscall/ABI.md). The name is looked up here only
+ * never answers (syscall/ABI.md). On a read-only mount (vfs.h,
+ * vnode_rdonly) EROFS comes before the lookup, after the path's dots,
+ * as the reference kernel's mnt_want_write in do_rmdir and do_unlinkat
+ * (user/t_tmpmount.c). The name is looked up here only
  * for those answers: the removal is the filesystem's own search and
  * one step, and answers ENOENT itself where the name went between. */
 static uint64_t remove_at(uint64_t dirfd, bool directory)
@@ -353,6 +357,10 @@ static uint64_t remove_at(uint64_t dirfd, bool directory)
         vnode_put(dir);
         return !directory ? ERR(EISDIR) : namelen == 0 ? ERR(EBUSY) :
                namelen == 1 ? ERR(EINVAL) : ERR(ENOTEMPTY);
+    }
+    if (vnode_rdonly(dir)) {
+        vnode_put(dir);
+        return ERR(EROFS);
     }
     r = dir->ops->lookup != NULL ? dir->ops->lookup(dir, name, namelen, &v) : ERR(ENOTDIR);
     if (r == 0) {
@@ -402,7 +410,7 @@ uint64_t sys_mkdirat(uint64_t dirfd, uint64_t mode)
             vnode_put(v);
             r = ERR(EEXIST);
         } else if (r == ERR(ENOENT)) {
-            r = dir->ops->mkdir != NULL ?
+            r = dir->ops->mkdir != NULL && !vnode_rdonly(dir) ?
                 dir->ops->mkdir(dir, name, namelen, (uint32_t)(mode & ~umask_now() & 07777), &v) : ERR(EROFS);
             if (r == 0)
                 vnode_put(v);                       /* the mkdir caller's reference, not the name's */
@@ -481,8 +489,9 @@ static uint64_t new_name(uint64_t dirfd, bool (*can)(struct vnode *), struct vno
     return r;
 }
 
-static bool can_link(struct vnode *d) { return d->ops->link != NULL; }
-static bool can_symlink(struct vnode *d) { return d->ops->symlink != NULL; }
+/* A read-only mount makes no name either (vfs.h, vnode_rdonly). */
+static bool can_link(struct vnode *d) { return d->ops->link != NULL && !vnode_rdonly(d); }
+static bool can_symlink(struct vnode *d) { return d->ops->symlink != NULL && !vnode_rdonly(d); }
 
 /* linkat's flags, before its paths are copied (Linux's order): a flag
  * but AT_SYMLINK_FOLLOW and AT_EMPTY_PATH is EINVAL. */
@@ -561,13 +570,14 @@ uint64_t sys_symlink(void) { return sys_symlinkat(AT_FDCWD); }
  * setattr (files/vfs.h, struct kattr and the KATTR_* mask, FUSE's
  * SETATTR's layout), holding a reference to the vnode and no lock;
  * a filesystem with none is read-only: EROFS (the initramfs, whose
- * root the reference kernel's rootfs has writable: syscall/ABI.md).
+ * root the reference kernel's rootfs has writable: syscall/ABI.md),
+ * and so is a read-only mount (vfs.h, vnode_rdonly).
  * Every caller is root (uid 0), as on this kernel every process is,
  * so no permission is checked. Linux's answers, as measured on the
  * reference kernel (user/t_tmpfs.c). */
 static uint64_t setattr(struct vnode *v, uint64_t valid, const struct kattr *a)
 {
-    return v->ops->setattr != NULL ? v->ops->setattr(v, valid, a) : ERR(EROFS);
+    return v->ops->setattr != NULL && !vnode_rdonly(v) ? v->ops->setattr(v, valid, a) : ERR(EROFS);
 }
 
 /* The vnode of descriptor fd with a reference, for the f-calls:
@@ -969,11 +979,14 @@ bool vn_access_mode_ok(uint64_t mode) { return (mode & ~(uint64_t)(R_OK | W_OK |
 
 /* Whether nothing of v can be written: a regular file whose
  * filesystem has no write, a directory whose filesystem makes no
- * name, anything else that is no device (the initramfs's). */
+ * name, anything else that is no device (the initramfs's); and
+ * anything but a device on a read-only mount (vfs.h, vnode_rdonly). */
 static bool read_only(struct vnode *v)
 {
     if (S_ISCHR(v->mode))
         return false;
+    if (vnode_rdonly(v))
+        return true;
     if (S_ISDIR(v->mode))
         return v->ops->create == NULL;
     return v->ops->write == NULL;

@@ -21,9 +21,10 @@
  *   before the path is read; a path ending in a slash under O_CREAT
  *   is EISDIR once its parent is found; a parent that is missing or
  *   not a directory is the walk's ENOENT or ENOTDIR. Where the
- *   parent's filesystem has no create, r is ENOENT and the fact is
- *   kept for open_creates in the thread's scratch area, which no
- *   other primitive of an open touches. Trusted: the one call that
+ *   parent's filesystem has no create, or the parent is on a
+ *   read-only mount (files/vfs.h, vnode_rdonly), r is ENOENT and
+ *   the fact is kept for open_creates in the thread's scratch area,
+ *   which no other primitive of an open touches. Trusted: the one call that
  *   takes a vnode count, and the parent walk's (until PLAN.md's g6;
  *   files/INVARIANTS.md, "The tmpfs").
  * open_atflags(flags): AT_SYMLINK_NOFOLLOW when (flags & O_NOFOLLOW)
@@ -34,19 +35,23 @@
  *   build_open_flags does):
  *   open_creates(flags):           creating, and this thread's last
  *                                  open_resolve found the parent with
- *                                  no create operation: EROFS
+ *                                  no create operation or on a
+ *                                  read-only mount: EROFS
  *   open_excl(flags, r):           creating && (flags & O_EXCL) &&
  *                                  r != OPEN_MADE: the name was there
  *   open_not_dir(flags, v):        (flags & O_DIRECTORY) && !S_ISDIR(v->mode)
  *   open_truncates(flags, v):      (flags & O_TRUNC) && S_ISREG(v->mode) &&
- *                                  !(flags & O_PATH) && v->ops->open == NULL
+ *                                  !(flags & O_PATH) && (v->ops->open == NULL
+ *                                  || vnode_rdonly(v))
  *   open_truncates_dir(flags, v):  ((flags & O_TRUNC) || (flags & O_CREAT)) &&
  *                                  S_ISDIR(v->mode) && !(flags & O_PATH)
- *   v->mode and v->ops are fixed when the vnode is made. O_TRUNC
+ *   v->mode and v->ops are fixed when the vnode is made, and
+ *   vnode_rdonly(v) while v is reachable (its mount's word). O_TRUNC
  *   asks to write whatever the access mode, as Linux's
  *   build_open_flags has it (MAY_WRITE), and O_PATH drops it: a
  *   regular file of a filesystem with no open operation, which is
- *   read-only, is EROFS, and a directory EISDIR, as it is under
+ *   read-only, or of a read-only mount, is EROFS, and a directory
+ *   EISDIR, as it is under
  *   O_CREAT (do_open, may_open). A regular file of a filesystem with
  *   an open is truncated by it: file_open_vnode is handed O_TRUNC
  *   and files/vfs.c's file_for_vnode asks the filesystem

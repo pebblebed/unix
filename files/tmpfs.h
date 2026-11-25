@@ -70,7 +70,8 @@ struct tmpfs {
 
 /* A mount's arguments (fs_ops.mount's source, files/tmpfs.c): the
  * limit in pages (0 none), the node limit (0 none), the root's
- * permission bits, owner and group, and statfs's f_flags. Made by
+ * permission bits, owner and group, and statfs's f_flags (ST_RDONLY
+ * among them: a mount that refuses every change, mount.rdonly). Made by
  * tmpfs_args_of from a data string, for mount(2) and for the boot's
  * mount of /tmp alike. */
 struct tmpfs_args {
@@ -83,7 +84,9 @@ struct tmpfs_args {
 /* The data string's len bytes at s read (files/tmpfs_opts.c, with
  * src0 1 when the call has a source) and turned into *a: the limits
  * not given half of memory's frames each (the reference kernel's
- * defaults), the root 1777 and root's. 0, or ERR(EINVAL) for a
+ * defaults), the root 1777 and root's; f_flags stflags (mount(2)'s
+ * flags as mount_stflags turns them) with the data's ro, sync and
+ * mand kept as the reference kernel keeps them. 0, or ERR(EINVAL) for a
  * string the reference kernel refuses (and the larger numbers
  * syscall/ABI.md names). */
 uint64_t tmpfs_args_of(const char *s, uint64_t len, uint64_t src0, uint64_t stflags, struct tmpfs_args *a);

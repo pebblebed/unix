@@ -24,6 +24,9 @@ uint64_t tmpfs_opts_parse(const char *s, uint64_t len, uint64_t src0, struct tmp
     uint64_t uid_set;
     uint64_t gid;
     uint64_t gid_set;
+    uint64_t sbro;
+    uint64_t sbsync;
+    uint64_t sbmand;
     uint64_t nsrc;
     uint64_t b;
     uint64_t d;
@@ -83,6 +86,9 @@ uint64_t tmpfs_opts_parse(const char *s, uint64_t len, uint64_t src0, struct tmp
     uid_set = 0;
     gid = 0;
     gid_set = 0;
+    sbro = 0;
+    sbsync = 0;
+    sbmand = 0;
     nsrc = src0;
     b = 0;
     d = 0;
@@ -368,18 +374,24 @@ uint64_t tmpfs_opts_parse(const char *s, uint64_t len, uint64_t src0, struct tmp
                                                                 if (kid == 12) {
                                                                 } else {
                                                                     if (kid == 13) {
+                                                                        sbmand = 1;
                                                                     } else {
                                                                         if (kid == 14) {
+                                                                            sbro = 1;
                                                                         } else {
                                                                             if (kid == 15) {
+                                                                                sbsync = 1;
                                                                             } else {
                                                                                 if (kid == 16) {
+                                                                                    sbsync = 2;
                                                                                 } else {
                                                                                     if (kid == 17) {
                                                                                     } else {
                                                                                         if (kid == 18) {
+                                                                                            sbmand = 2;
                                                                                         } else {
                                                                                             if (kid == 19) {
+                                                                                                sbro = 2;
                                                                                             } else {
                                                                                                 err = 1;
                                                                                             }
@@ -1030,5 +1042,8 @@ uint64_t tmpfs_opts_parse(const char *s, uint64_t len, uint64_t src0, struct tmp
     o->gid = gid;
     o->gid_set = gid_set;
     o->nsrc = nsrc;
+    o->sbro = sbro;
+    o->sbsync = sbsync;
+    o->sbmand = sbmand;
     return err;
 }

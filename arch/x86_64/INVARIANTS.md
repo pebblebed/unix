@@ -2432,6 +2432,32 @@ establishes is taken as an axiom by everything that runs after it.
     (ELOOP), and puts each link and directory once on every path,
     the link only after the create has copied the name that points
     into its text.
+    A read-only mount (PLAN.md, x-tmpfs-rdonly; files/INVARIANTS.md,
+    "A read-only tmpfs"). vfs.h: struct mount's rdonly word and
+    vnode_rdonly, which reads v->mnt (NULL: not read-only) and its
+    word with plain loads. vfs.c: mount_alloc stores 0 in the word
+    of every record it claims; file_for_vnode refuses a writing
+    open of a regular file on a read-only mount (EROFS) after a
+    directory's EISDIR. tmpfs.c: tmpfs_args_of sets ST_RDONLY for
+    the parser's sbro 1 (never clears it), and sets or clears
+    ST_SYNCHRONOUS and ST_MANDLOCK for sbsync and sbmand 1 or 2,
+    over the bits its caller gave; tmpfs_mount stores rdonly from
+    ST_RDONLY before it hands back the root, so before mount_add
+    publishes it; a read's atime is not moved on a read-only mount.
+    mountcall.c: sys_mount hands tmpfs_args_of
+    mount_stflags(flags), whose bits now hold ST_MANDLOCK for
+    MS_MANDLOCK, and stores nothing over its answer. calls.c, each
+    asking vnode_rdonly of the vnode the reference kernel's check
+    reads: open_resolve, and create_through for a create through a
+    dangling link, of the parent before a create (ENOENT kept for
+    open_creates' EROFS); can_link and can_symlink of new_name's
+    parent, after its EEXIST and ENOENT; open_truncates of the file;
+    remove_at of the parent after the path's dots and before the
+    lookup; sys_mkdirat of the parent after the lookup's EEXIST;
+    setattr of the vnode, before the filesystem's setattr, which it
+    then does not call; read_only (access's W_OK) of anything but a
+    character device. A tmpfs's changing operations have no other
+    caller.
   files/memdev.c's null_ioctl, MEM_GETFRAMES (files/mem.h; PLAN.md,
     m2): /dev/null's own request, ENOTTY for any other. It writes
     MEM_FRAMES_WORDS words to the scratch area the dispatcher sized

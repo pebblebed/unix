@@ -97,6 +97,8 @@ static uint64_t mount_stflags(uint64_t flags)
         st |= ST_NOEXEC;
     if (flags & MS_SYNCHRONOUS)
         st |= ST_SYNCHRONOUS;
+    if (flags & MS_MANDLOCK)
+        st |= ST_MANDLOCK;
     if (flags & MS_NOATIME)
         st |= ST_NOATIME;
     if (flags & MS_NODIRATIME)
@@ -124,9 +126,10 @@ uint64_t sys_mount(bool have_src, bool have_type, uint64_t flags, bool have_data
     struct tmpfs_args ta;
     memset(&ta, 0, sizeof ta);
     uint64_t trefused = 0;
-    if (kind == TYPE_TMPFS) {                /* no data string is the empty one: every default */
+    if (kind == TYPE_TMPFS) {                /* no data string is the empty one: every default;
+                                                f_flags mount(2)'s with the data's ro, sync, mand */
         const char *d = have_data ? (const char *)ucopy_scratch() : "";
-        trefused = tmpfs_args_of(d, strlen(d), have_src, 0, &ta) != 0;
+        trefused = tmpfs_args_of(d, strlen(d), have_src, mount_stflags(flags), &ta) != 0;
     }
 
     struct vnode *at = NULL;
@@ -150,10 +153,8 @@ uint64_t sys_mount(bool have_src, bool have_type, uint64_t flags, bool have_data
             r = ERR(EINVAL);
         else if (!S_ISDIR(at->mode))
             r = ERR(ENOTDIR);
-        else {
-            ta.stflags = mount_stflags(flags);
+        else
             r = vfs_mount("tmpfs", &ta, sizeof ta, at);
-        }
         vnode_put(at);
         return r;
     } else if (refused || !o.fd_set || !o.rmode_set || !o.uid_set || !o.gid_set)

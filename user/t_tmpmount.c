@@ -16,9 +16,18 @@
  * inode number or a time. Where this kernel answers otherwise by
  * design (syscall/ABI.md, mount), a "d: " line, not compared.
  *
+ * A read-only mount (PLAN.md, x-tmpfs-rdonly), by MS_RDONLY and by
+ * the data's ro: every writing call on its root and on a name that is
+ * not in it (a fresh mount holds nothing else, and only a remount,
+ * which this kernel refuses, fills one first), so that EROFS's place
+ * among EEXIST, ENOENT, EISDIR and EINVAL is on the lines; the reads
+ * that still work; statfs's f_flags, with the data's ro, sync and
+ * mand and their opposites against mount(2)'s flags.
+ *
  * A line's calls are made in the order its arguments are written:
  * the tree's compiler (clang) evaluates them left to right, and both
  * kernels run the one binary. */
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -46,6 +55,11 @@ static const char *en(int e)
     case ENODEV: return "ENODEV";
     case EROFS: return "EROFS";
     case ENOMEM: return "ENOMEM";
+    case EISDIR: return "EISDIR";
+    case EBADF: return "EBADF";
+    case EACCES: return "EACCES";
+    case EPERM: return "EPERM";
+    case ENOTEMPTY: return "ENOTEMPTY";
     default:
         snprintf(other, sizeof other, "errno %d", e);
         return other;
@@ -358,21 +372,109 @@ static void targets(void)
             umount2(D, 0);
         }
     }
-    r = mount("tmpfs", D, "tmpfs", MS_RDONLY, 0);
-    long w = open(D "/x", O_WRONLY | O_CREAT, 0644);
-    printf("d: MS_RDONLY: %s; a create in it %s\n", res(r), res(w));
-    if (w >= 0)
-        close((int)w);
-    if (r == 0)
+}
+
+/* An open's answer, its descriptor closed. */
+static const char *op(const char *path, int flags)
+{
+    int fd = open(path, flags, 0644);
+    if (fd < 0)
+        return en(errno);
+    close(fd);
+    return "0";
+}
+
+/* The writing calls on one path of a read-only mount over D. */
+static void ro_calls(const char *tag, const char *p)
+{
+    printf("t: %s %s: open WRONLY %s, RDWR %s, RDONLY|CREAT %s, WRONLY|CREAT %s, CREAT|EXCL %s, "
+           "RDONLY|TRUNC %s, WRONLY|APPEND %s, DIRECTORY|TRUNC %s, PATH|CREAT %s, RDONLY %s\n",
+           tag, p, op(p, O_WRONLY), op(p, O_RDWR), op(p, O_RDONLY | O_CREAT), op(p, O_WRONLY | O_CREAT),
+           op(p, O_RDONLY | O_CREAT | O_EXCL), op(p, O_RDONLY | O_TRUNC), op(p, O_WRONLY | O_APPEND),
+           op(p, O_RDONLY | O_DIRECTORY | O_TRUNC), op(p, O_PATH | O_CREAT), op(p, O_RDONLY));
+    printf("t: %s %s: mkdir %s, rmdir %s, unlink %s, rmdir by unlinkat %s, mkdirat %s, truncate %s\n",
+           tag, p, res(mkdir(p, 0755)), res(rmdir(p)), res(unlink(p)),
+           res(unlinkat(AT_FDCWD, p, AT_REMOVEDIR)), res(mkdirat(AT_FDCWD, p, 0700)), res(truncate(p, 0)));
+    struct timespec omit[2] = { { 0, UTIME_OMIT }, { 0, UTIME_OMIT } };
+    struct timespec some[2] = { { 1, 0 }, { 2, 0 } };
+    printf("t: %s %s: chmod %s, chown %s, lchown %s, utimensat now %s, times %s, omit %s, "
+           "access W %s, R %s\n",
+           tag, p, res(chmod(p, 0700)), res(chown(p, 0, 0)), res(lchown(p, 0, 0)),
+           res(utimensat(AT_FDCWD, p, NULL, 0)), res(utimensat(AT_FDCWD, p, some, 0)),
+           res(utimensat(AT_FDCWD, p, omit, 0)), res(access(p, W_OK)), res(access(p, R_OK)));
+    printf("t: %s %s: symlink %s, symlinkat %s, link to it %s, linkat to it %s, link of it %s, "
+           "linkat of it %s\n",
+           tag, p, res(symlink("t", p)), res(symlinkat("t", AT_FDCWD, p)), res(link("/bin/t_tmpmount", p)),
+           res(linkat(AT_FDCWD, "/bin/t_tmpmount", AT_FDCWD, p, 0)), res(link(p, D "/z")),
+           res(linkat(AT_FDCWD, p, AT_FDCWD, D "/z", AT_SYMLINK_FOLLOW)));
+}
+
+/* A read-only mount over D: the calls on its root, on a name not in
+ * it and under one, through a descriptor of the root, and what still
+ * reads. */
+static void ro_mount(const char *tag)
+{
+    ro_calls(tag, D);
+    ro_calls(tag, D "/.");
+    ro_calls(tag, D "/x");
+    ro_calls(tag, D "/x/y");
+    int d = open(D, O_RDONLY | O_DIRECTORY);
+    printf("t: %s fd: ftruncate %s, fchmod %s, fchown %s, futimens %s, write %s, fsync %s, "
+           "openat a create %s, mkdirat %s, fchmodat %s\n",
+           tag, res(ftruncate(d, 0)), res(fchmod(d, 0700)), res(fchown(d, 0, 0)), res(futimens(d, NULL)),
+           res(write(d, "x", 1)), res(fsync(d)), op(D "/y", O_WRONLY | O_CREAT),
+           res(mkdirat(d, "y", 0700)), res(fchmodat(d, ".", 0700, 0)));
+    close(d);
+    DIR *dir = opendir(D);
+    int ents = 0;
+    while (dir != NULL && readdir(dir) != NULL)
+        ents++;
+    if (dir != NULL)
+        closedir(dir);
+    struct stat s;
+    long st = stat(D "/.", &s);
+    printf("t: %s reads: entries %d, stat %s, mode %o\n", tag, ents, res(st), st == 0 ? (unsigned)s.st_mode : 0);
+    /* O_CREAT through a dangling link, outside the mount, into it. */
+    long sl = symlink(D "/new", "/tmp/rolink");
+    printf("t: %s a create through a link into it: link %s, open %s, after it %s\n", tag, res(sl),
+           op("/tmp/rolink", O_WRONLY | O_CREAT), res(access(D "/new", F_OK)));
+    unlink("/tmp/rolink");
+    describe();
+}
+
+static void rdonly(void)
+{
+    long r = mount("tmpfs", D, "tmpfs", MS_RDONLY, 0);
+    printf("t: MS_RDONLY: %s\n", res(r));
+    if (r == 0) {
+        ro_mount("ro");
+        printf("t:   umount %s\n", res(umount2(D, 0)));
+    }
+    r = mount("tmpfs", D, "tmpfs", 0, "ro,size=1m,mode=700");
+    printf("t: ro in the data: %s\n", res(r));
+    if (r == 0) {
+        ro_mount("dro");
         umount2(D, 0);
-    /* The superblock's flags in the data string: taken (their
-     * flags in statfs are not compared: syscall/ABI.md). */
-    static const char *sb[] = { "ro", "sync", "mand", "ro=x,1", "ro=1", NULL };
-    for (int i = 0; sb[i] != NULL; i++) {
-        r = mount("tmpfs", D, "tmpfs", 0, sb[i]);
-        printf("t: %s in the data: %s\n", sb[i], res(r));
-        if (r == 0)
+    }
+    /* The data's superblock flags against mount(2)'s: each mount's
+     * f_flags and whether it takes a directory. */
+    struct { unsigned long f; const char *d; } sb[] = {
+        { 0, "ro" }, { 0, "sync" }, { 0, "mand" }, { 0, "ro=x,1" }, { 0, "ro=1" }, { 0, "ro=" },
+        { 0, "rw=x" }, { 0, "ro,rw" }, { 0, "rw,ro" }, { 0, "ro,ro" }, { MS_RDONLY, "rw" }, { MS_RDONLY, "ro" },
+        { 0, "sync,async" }, { 0, "async,sync" }, { MS_SYNCHRONOUS, "async" }, { MS_SYNCHRONOUS, "sync" },
+        { 0, "sync=0" }, { 0, "mand,nomand" }, { 0, "nomand,mand" }, { MS_MANDLOCK, "nomand" },
+        { MS_MANDLOCK, "" }, { 0, "mand=0" }, { 0, "ro,sync,mand" }, { MS_RDONLY | MS_SYNCHRONOUS | MS_MANDLOCK, "" },
+        { 0, "dirsync,ro" }, { 0, "lazytime" }, { MS_RDONLY, "size=bad" }, { 0, "ro,size=bad" },
+        { MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC | MS_NOATIME, "mand" },
+    };
+    for (unsigned i = 0; i < sizeof sb / sizeof sb[0]; i++) {
+        r = mount("tmpfs", D, "tmpfs", sb[i].f, sb[i].d);
+        printf("t: flags %#lx, [%s]: %s\n", sb[i].f, sb[i].d, res(r));
+        if (r == 0) {
+            printf("t:   mkdir %s\n", res(mkdir(D "/x", 0700)));
+            describe();
             umount2(D, 0);
+        }
     }
 }
 
@@ -414,6 +516,7 @@ int main(void)
     nodes();
     unmounts();
     targets();
+    rdonly();
     printf("t: done\n");
     fflush(stdout);
     for (;;)

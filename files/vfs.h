@@ -130,7 +130,12 @@ struct kdirent {
  * argument is a directory the caller holds a reference to; nothing
  * the filesystem is handed is consumed. A filesystem that fills none
  * of them is read-only: the initramfs answers EROFS through the
- * core's default and has no code of its own for it.
+ * core's default and has no code of its own for it. A mount can be
+ * read-only whatever its filesystem fills (struct mount's rdonly: a
+ * tmpfs mounted with MS_RDONLY or ro, PLAN.md x-tmpfs-rdonly), and
+ * the core then answers EROFS where it answers it for a filesystem
+ * with none, and where the reference kernel answers it before the
+ * name is looked up (unlink, rmdir), before the lookup too.
  *
  * `create(dir, name, len, mode, excl, &out)`: the regular file
  *   `name` in dir, made with permission bits `mode` where no name
@@ -503,7 +508,21 @@ struct mount {
     struct mount *next;             /* the pool's list: written at boot only */
     void *priv;
     uint64_t state;                 /* 0 free, 1 claimed (mount_alloc's compare-and-swap) */
+    uint64_t rdonly;                /* not 0: the mount refuses every change, EROFS (MS_RDONLY,
+                                       the data's ro); 0 by mount_alloc, written by the
+                                       filesystem's mount before the record is published,
+                                       never after while it is (files/INVARIANTS.md) */
 };
+
+/* Whether v's mount refuses every change: the core asks it where it
+ * answers EROFS for a filesystem with no operation to change v (vfs.c,
+ * calls.c), each at the place the reference kernel's mnt_want_write
+ * or sb_rdonly answers. A vnode with no mount (a pipe's, a socket's)
+ * is not on one. */
+static inline bool vnode_rdonly(const struct vnode *v)
+{
+    return v->mnt != NULL && v->mnt->rdonly != 0;
+}
 
 void fs_register(struct fs_type *fs);
 /* Mount filesystem `fs` over `source` at the root of the namespace

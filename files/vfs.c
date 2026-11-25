@@ -268,9 +268,10 @@ struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
         }
         ops = v->ops->dir_fops != NULL ? v->ops->dir_fops : &dir_ops;
     } else if (S_ISREG(v->mode)) {
-        if (writes && v->ops->write == NULL) {
+        if (writes && (v->ops->write == NULL || vnode_rdonly(v))) {
             *err = ERR(EROFS);                       /* a filesystem with no write is read-only
-                                                        (syscall/ABI.md): the initramfs */
+                                                        (syscall/ABI.md): the initramfs; and a
+                                                        read-only mount (vfs.h, vnode_rdonly) */
             return NULL;
         }
         ops = v->ops->reg_fops != NULL ? v->ops->reg_fops : &regfile_ops;
@@ -338,6 +339,7 @@ struct mount *mount_alloc(const struct fs_type *fs, uint64_t *err)
         if (__atomic_compare_exchange_n(&m->state, &free, 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
             m->fs = fs;
             m->priv = NULL;
+            m->rdonly = 0;                           /* the filesystem's mount may set it */
             m->dev = __atomic_fetch_add(&next_dev, 1, __ATOMIC_ACQ_REL);
             return m;
         }

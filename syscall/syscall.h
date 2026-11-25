@@ -141,6 +141,7 @@
 #define MS_NODEV         4
 #define MS_NOEXEC        8
 #define MS_SYNCHRONOUS   16
+#define MS_MANDLOCK      64
 #define MS_NOSYMFOLLOW   256
 #define MS_NOATIME       1024
 #define MS_NODIRATIME    2048

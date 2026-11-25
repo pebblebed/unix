@@ -72,6 +72,12 @@ name_in looks for the covered vnode's number, trusted, its axiom
 line new; vnode_path's PathOK of sys_getcwd's own vfs_path_of,
 files/calls_vn_path.lean; the judge user/t_getcwd.c's 79 lines; its
 entry below, "x-getcwd-vnode-path done").
+LANDED 2026-11-25, gated: x-tmpfs-rdonly (a tmpfs mounted with
+MS_RDONLY or ro refuses every writing call with EROFS in the
+reference kernel's order, by a word on the mount the core's trusted
+EROFS sites ask; the data's ro, sync and mand kept by the emitted
+parser; t_tmpmount's 447 lines; its entry below, "x-tmpfs-rdonly
+done").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -199,7 +205,8 @@ mode=, uid= and gid= read by an emitted, proved parser, its nodes
 counted against nr_inodes, and a tmpfs unmounted (w2g, done
 2026-11-25); hard and symbolic links, link, linkat, symlink and
 symlinkat, and O_CREAT through a dangling link (w2f, done
-2026-11-25); rename is w2e).
+2026-11-25); a read-only tmpfs refuses every writing call
+(x-tmpfs-rdonly, done 2026-11-25); rename is w2e).
 Proofs 1, 2, 3a, 3b, 3c and 4 done; the scheduler loop is emitted
 (scheduler/loop.c: schedule and sched_finish, 2026-10-29) with the
 run queue, the wake list and the sleep-queue serve as call-refined
@@ -10421,6 +10428,104 @@ vfs_lookup_parent's and exec's callers), the owner's to order.
 THE GATE, as run after the rebase onto w2f: `make` clean, 85
 matches, the census at the end; test/boot 229 checks; test/diff
 42 of 42 programs (t_getcwd's 79 lines agree).
+(x-tmpfs-rdonly, w2g's LEFT (1); PEB-1101; taken 2026-11-25)
+x-tmpfs-rdonly done, 2026-11-25: a tmpfs mounted read-only refuses
+every writing call, as the reference kernel does and in its order;
+the data's ro, sync and mand are kept.
+MEASURED FIRST, on the reference kernel (two probes, then the
+judge). A tmpfs mounted with MS_RDONLY, or with ro in its data,
+holds only its root: nothing but MS_REMOUNT|MS_RDONLY makes a filled
+tmpfs read-only there (EBUSY while a file is open for writing; then
+a file's writing, truncating and appending opens EROFS, O_CREAT of
+it 0, unlink, rmdir, chmod, chown, utimensat and truncate EROFS).
+Remount stays out, as w2g left it (reported to the coordinator), so
+the judge is of a fresh mount: its root by three names, a missing
+name and a name under it. The order: EEXIST (mkdir, an exclusive
+create of the root), EISDIR (a writing or truncating open of a
+directory, truncate of one), a path's dots (rmdir "." EINVAL, the
+mount's root EBUSY) and a missing parent's ENOENT come before
+EROFS; a missing name's ENOENT after it for unlink and rmdir (Linux's
+mnt_want_write before the lookup) and before it for chmod, chown,
+utimensat, truncate and access (the walk first); an O_CREAT open of
+a missing name EROFS, O_PATH|O_CREAT not a create; utimensat with
+both UTIME_OMIT 0; ftruncate of the root's descriptor EINVAL. The
+data: ro=1, ro=x,1 and ro= are ro (the key alone is read); the last
+of ro and rw holds, but rw does not undo MS_RDONLY (the mount's flag
+beside the superblock's); sync and async, mand and nomand set and
+clear ST_SYNCHRONOUS and ST_MANDLOCK over MS_SYNCHRONOUS and
+MS_MANDLOCK, the last given; MS_MANDLOCK is ST_MANDLOCK.
+WHAT IS IN. The flag on the mount: struct mount's rdonly (files/
+vfs.h), 0 from mount_alloc, set by tmpfs_mount from its f_flags'
+ST_RDONLY before the root is published, and vnode_rdonly(v), which
+the core asks where it already answered EROFS for a filesystem with
+no operation, one place a call: calls.c's open_resolve (the
+parent, before a create: EROFS by open_creates), open_truncates,
+remove_at (before the lookup, after the dots), sys_mkdirat (after
+EEXIST), w2f's create_through (an O_CREAT through a dangling link)
+and new_name's can_link and can_symlink (link, linkat, symlink,
+symlinkat, after EEXIST and the slash's ENOENT), setattr (chmod,
+chown, utimensat, truncate and their f- forms), read_only (access W_OK), and vfs.c's file_for_vnode (a
+writing open of a regular file). A read's atime is not moved on a
+read-only mount. The data: files/tmpfs_opts.lean keeps the
+superblock words it took and ignored, sbro, sbsync and sbmand (1
+for ro, sync, mand; 2 for rw, async, nomand; 0 for neither), stored
+through struct tmpfs_opts; tmpfs_args_of folds them into the f_flags
+mount_stflags made of mount(2)'s flags (now with MS_MANDLOCK), which
+sys_mount hands it and no longer overwrites. Why not in an emitted
+program: every one of these answers was already a trusted
+primitive's (opencall_prims.h's open_creates and open_truncates are
+read by opencall.lean as any answer; the rest is calls.c's and
+vfs.c's own C), so the check sits where the EROFS was, and no
+emitted program's text or theorem changes but the parser's.
+PROVED (no sorry; propext, Classical.choice, Quot.sound): the
+parser's two theorems as before, of the new listing
+(files/tmpfs_opts_run.lean: 838 instructions, the loop at 62 to 823,
+the byte read at 64, optsW 762 and optsC 77): opts_inside and
+opts_ends. That its answer is the reference kernel's is judged.
+TRUSTED (arch/x86_64/INVARIANTS.md, "A read-only mount"; files/
+INVARIANTS.md, "A read-only tmpfs"): the word's write before the
+publication, each call site's place, and that a tmpfs's changing
+operations have no other caller.
+THE JUDGE. user/t_tmpmount.c, rdonly(): 126 new "t:" lines, the old
+"d:" line for MS_RDONLY and the five data-flag lines replaced; 447
+lines in all. For MS_RDONLY and for "ro,size=1m,mode=700": ten opens,
+mkdir, rmdir, unlink, unlinkat AT_REMOVEDIR, mkdirat, truncate,
+chmod, chown, lchown, three utimensat, access W_OK and R_OK,
+symlink, symlinkat, link and linkat to the name and of it, on
+/mnt/a, /mnt/a/., /mnt/a/x and /mnt/a/x/y; through the root's
+descriptor ftruncate, fchmod, fchown, futimens, write, fsync,
+openat's create, mkdirat, fchmodat; readdir and stat; an O_CREAT
+through a dangling link in /tmp into the mount; statfs. Then
+29 flag and data pairs, each with a mkdir and statfs. On main
+before the mend 54 of the 437 lines then written differed (the two
+mounts' EROFS lines, the data's ro, sync and mand, MS_MANDLOCK's
+f_flags); after it none (on a NOCHECK kernel first, then the gate's).
+After the rebase onto w2f its four calls' lines and the create
+through a link: without the three checks in calls.c 12 lines
+differed, with them none. There
+is no mknod here (ENOSYS), so none is judged. Found on the way: the
+root Makefile's USER_PROGS lacked t_tmpmount.elf since w2g, so a
+change to the judge did not rebuild the image; added.
+LEFT. (1) MS_REMOUNT (and so a filled read-only tmpfs, and the
+EBUSY of a remount with a writer). (2) A FUSE mount's MS_RDONLY is
+in its f_flags and not kept (its daemon is asked; not this grain's).
+(3) w2e's rename on a read-only mount: theirs, at the same word.
+THE GATE, as run (2026-11-25, the cloud container, four cores). On
+406d50b and the change: make from an empty cache, no warning, 85
+"matches" lines (tmpfs_opts.c's among them), the census passing with
+no new line; test/boot PASS, 228 checks; test/diff, 40 of 40
+programs agree, t_tmpmount's 437 lines among them. Rebased onto w2f
+(24bb619), its four calls added: make, no warning, 85, the census
+passing; test/boot PASS, 229 checks; test/diff twice 40 of 41, each
+time t_fusebad alone and on another line (the first a line of the
+reference kernel's, "INIT never answered", its errno; the second
+this kernel's line with a "vm: region pool high-water" message of
+its own inside it), t_fusebad alone twice 76 lines agree; this
+change touches no FUSE path. Rebased onto x-getcwd-vnode-path
+(ab22d02), by HACKING.md's rule: lake build of files.tmpfs_opts_run
+and tmpfs_opts_gen, make NOCHECK=1 with no warning, test/boot PASS,
+229 checks, test/diff PASS, 42 of 42 programs, t_tmpmount's 447
+lines and t_tmplink's 73 among them.
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
 n1k2's 608 pages were thread units and the slab's records, made once

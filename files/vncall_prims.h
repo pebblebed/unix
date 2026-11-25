@@ -24,7 +24,8 @@
  *   a vnode of a read-only filesystem that is no character device (a
  *   regular file whose filesystem has no write, a directory whose
  *   filesystem has no create: files/vfs.h, vnode_ops; a tmpfs's are
- *   writable), else ERR(EACCES) for X_OK on a vnode
+ *   writable; or any vnode of a read-only mount, vnode_rdonly), else
+ *   ERR(EACCES) for X_OK on a vnode
  *   that is not a directory and has no execute bit (root searches any
  *   directory, as on Linux), else 0.
  * vn_readlink(v): for a symbolic link, its filesystem's readlink

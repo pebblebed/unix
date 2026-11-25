@@ -179,10 +179,13 @@ static void dir_changed(struct tmpfs_node *d)
 
 /* A read's atime, by relatime's rule (Linux's default for a mount,
  * and the reference kernel's for a tmpfs mounted on /tmp): updated
- * when it is not after the mtime or the ctime, or is a day old. The
- * caller holds the node's lock. */
+ * when it is not after the mtime or the ctime, or is a day old; never
+ * on a read-only mount (Linux's atime_needs_update). The caller holds
+ * the node's lock. */
 static void accessed(struct tmpfs_node *n)
 {
+    if (vnode_rdonly(&n->v))
+        return;
     uint64_t t[2];
     now(t);
     uint64_t day[2] = { n->atime[0] + 24 * 3600, n->atime[1] };
@@ -862,6 +865,16 @@ uint64_t tmpfs_args_of(const char *s, uint64_t len, uint64_t src0, uint64_t stfl
     a->mode = o.mode_set ? (uint32_t)o.mode : 01777;
     a->uid = o.uid_set ? (uint32_t)o.uid : 0;        /* every caller is uid 0 */
     a->gid = o.gid_set ? (uint32_t)o.gid : 0;
+    /* The data's superblock flags, the last of each pair: ro makes
+     * the mount read-only, rw does not undo MS_RDONLY (the reference
+     * kernel's mount flag beside its superblock's); sync and async,
+     * mand and nomand set and clear the bit mount(2)'s flag set. */
+    if (o.sbro == 1)
+        stflags |= ST_RDONLY;
+    if (o.sbsync != 0)
+        stflags = o.sbsync == 1 ? stflags | ST_SYNCHRONOUS : stflags & ~(uint64_t)ST_SYNCHRONOUS;
+    if (o.sbmand != 0)
+        stflags = o.sbmand == 1 ? stflags | ST_MANDLOCK : stflags & ~(uint64_t)ST_MANDLOCK;
     a->stflags = stflags;
     return 0;
 }
@@ -872,7 +885,7 @@ uint64_t tmpfs_args_of(const char *s, uint64_t len, uint64_t src0, uint64_t stfl
  * directory of the mode, owner and group asked, inode 1, with the
  * mount's reference and its parent word's, its own, charged as the
  * first node (the reference kernel's root counts against
- * nr_inodes). */
+ * nr_inodes); read-only (mount.rdonly) where its f_flags say so. */
 static uint64_t tmpfs_mount(struct mount *m, const void *source, uint64_t source_len, struct vnode **root)
 {
     if (source == NULL || source_len != sizeof(struct tmpfs_args))
@@ -900,6 +913,7 @@ static uint64_t tmpfs_mount(struct mount *m, const void *source, uint64_t source
     tf->rootn = r;
     tmpfs_dir_root(tf, &r->v);                       /* a live directory, its own parent, nlink 2 */
     m->priv = tf;
+    m->rdonly = (a->stflags & ST_RDONLY) != 0;      /* before the record is published (vfs.h) */
     *root = &r->v;
     return 0;
 }

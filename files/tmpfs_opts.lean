@@ -47,9 +47,13 @@ What the reference kernel does, and so this program:
   refused a second time (the call's own source, the caller's `src0`,
   counts as the first).
 * The superblock's flags, taken by the generic layer before the
-  filesystem sees them, with or without a value: dirsync, lazytime,
-  mand, ro, sync, async, nolazytime, nomand, rw. Taken and ignored
-  (syscall/ABI.md).
+  filesystem sees them, with or without a value (its key alone is
+  read): dirsync, lazytime, mand, ro, sync, async, nolazytime,
+  nomand, rw. Three are kept (PLAN.md, x-tmpfs-rdonly), each the
+  last of its pair given: `sbro` 1 for ro and 2 for rw, `sbsync` 1
+  for sync and 2 for async, `sbmand` 1 for mand and 2 for nomand, 0
+  where neither is given (the caller then has mount(2)'s flag); the
+  other three are taken and ignored.
 * Any other key is refused (mpol and the quota options among them:
   the reference kernel's configuration has neither). The last of a
   key given twice is the one kept; `size` and `nr_blocks` set one
@@ -60,7 +64,7 @@ The answer is `err`, 0 or 1; the options are stored through `o`
 (struct tmpfs_opts, files/tmpfs_opts.h) at the end: `bk` the limit's
 kind (0 none given, 1 bytes, 2 a percentage, 3 pages) and `bv` its
 number; `ino` and `ino_set`; `mode`, `uid`, `gid` with their `_set`
-words; `nsrc`. The caller turns bytes and percentages into pages.
+words; `nsrc`; `sbro`, `sbsync`, `sbmand`. The caller turns bytes and percentages into pages.
 
 The model's words: `pbyte` at an address is the byte there (the
 string, in the calling thread's scratch area); `o_*` at `o` the
@@ -109,7 +113,9 @@ inductive Kind where
   | huge                        -- one of four words, ignored
   | flag                        -- no value; ignored
   | str                         -- a string, once
-  | sb                          -- a superblock flag: anything goes
+  | sb (keep : Option (String × Nat))  -- a superblock flag, anything
+                                      -- after it; `keep` its word and
+                                      -- value
   deriving Inhabited
 
 structure Key where
@@ -126,8 +132,10 @@ def keys : List Key := [
   ⟨"huge", .huge⟩,
   ⟨"inode32", .flag⟩, ⟨"inode64", .flag⟩, ⟨"noswap", .flag⟩,
   ⟨"source", .str⟩,
-  ⟨"dirsync", .sb⟩, ⟨"lazytime", .sb⟩, ⟨"mand", .sb⟩, ⟨"ro", .sb⟩, ⟨"sync", .sb⟩,
-  ⟨"async", .sb⟩, ⟨"nolazytime", .sb⟩, ⟨"nomand", .sb⟩, ⟨"rw", .sb⟩]
+  ⟨"dirsync", .sb none⟩, ⟨"lazytime", .sb none⟩, ⟨"mand", .sb (some ("sbmand", 1))⟩,
+  ⟨"ro", .sb (some ("sbro", 1))⟩, ⟨"sync", .sb (some ("sbsync", 1))⟩,
+  ⟨"async", .sb (some ("sbsync", 2))⟩, ⟨"nolazytime", .sb none⟩,
+  ⟨"nomand", .sb (some ("sbmand", 2))⟩, ⟨"rw", .sb (some ("sbro", 2))⟩]
 
 /-- The values `huge` takes. -/
 def hugeVals : List String := ["never", "always", "within_size", "advise"]
@@ -302,7 +310,8 @@ def action : Kind → Stmt
   | .huge => .ite (.and hasVal hugeOk) .skip err1
   | .flag => .ite (eqv "st" 0) .skip err1
   | .str => .ite (.and hasVal (.and (.lt (n 0) (v "vlen")) (eqv "nsrc" 0))) (set "nsrc" (n 1)) err1
-  | .sb => .skip
+  | .sb none => .skip
+  | .sb (some (w, k)) => set w (n k)
 
 /-- The state of one option, set before the first and after each. -/
 def reset : List Stmt :=
@@ -352,7 +361,8 @@ def body : Stmt := seqs [
 
 /-- The options read, and stored. -/
 def outs : List String :=
-  ["bk", "bv", "ino", "ino_set", "mode", "mode_set", "uid", "uid_set", "gid", "gid_set", "nsrc"]
+  ["bk", "bv", "ino", "ino_set", "mode", "mode_set", "uid", "uid_set", "gid", "gid_set", "nsrc",
+   "sbro", "sbsync", "sbmand"]
 
 def parseS : Stmt := seqs (
   [set "err" (n 0)] ++

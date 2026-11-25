@@ -1865,14 +1865,15 @@ Map of the source tree:
                          data lock, release) over the two; the
                          mount's options as pages, the node count
                          (nr_inodes, a hard link's name charged as
-                         Linux's), busy and the unmount; trusted
+                         Linux's), busy and the unmount, a read-only
+                         mount's EROFS; trusted
       tmpfs_opts.lean    mount(2)'s data string for the type "tmpfs"
                          (size=, nr_blocks=, nr_inodes=, mode=, uid=,
-                         gid=, ...), read a byte at a time as the
-                         reference kernel reads it;
+                         gid=, ro, sync, mand, ...), read a byte at a
+                         time as the reference kernel reads it;
                          tmpfs_opts_run.lean: no byte read at or past
-                         the length given, done within (len + 2) * 756
-                         + 71 instructions; tmpfs_opts_gen.lean prints
+                         the length given, done within (len + 2) * 762
+                         + 77 instructions; tmpfs_opts_gen.lean prints
                          tmpfs_opts.c; tmpfs_opts.h trusted
       fuse_opts.lean     mount(2)'s data string for the type "fuse",
                          read a byte at a time as the reference kernel

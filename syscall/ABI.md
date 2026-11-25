@@ -962,7 +962,12 @@ bodies):
                        4294967295 refused) for the root; huge= (never,
                        always, within_size, advise), inode32, inode64
                        and noswap taken and ignored; source= once; the
-                       superblock's flag words taken and ignored; a
+                       superblock's flag words taken with any value: ro
+                       (rw after it undoes it, not MS_RDONLY), sync
+                       and async, mand and nomand kept, the last of
+                       each pair, over MS_SYNCHRONOUS and MS_MANDLOCK
+                       (statfs's ST_RDONLY, ST_SYNCHRONOUS,
+                       ST_MANDLOCK), the others ignored; a
                        comma before a digit part of the option before
                        it; an empty option skipped, an empty key
                        refused; anything else EINVAL. Then ENOTDIR for a
@@ -973,16 +978,27 @@ bodies):
                        what it took), a create or mkdir past nr_inodes
                        ENOSPC (a name that is there is still answered:
                        EEXIST, or the file for O_CREAT); statfs and
-                       umount2 below. Differences, each a refusal or an
-                       omission: a size, nr_blocks or nr_inodes past
-                       2^52, or a percentage past 2^20, EINVAL (the
-                       reference kernel keeps it modulo 2^64); MS_RDONLY
-                       and the data string's ro, sync and mand not kept
-                       (the mount is written, and statfs's f_flags lack
-                       ST_RDONLY, ST_SYNCHRONOUS and ST_MANDLOCK for the
-                       words); and as for "fuse", a data string over
-                       SCRATCH_LEN - 1 bytes EINVAL and a target that is
-                       a mount's root or covered EBUSY
+                       umount2 below. A read-only mount (MS_RDONLY or
+                       ro; x-tmpfs-rdonly): every writing call EROFS
+                       where the reference kernel answers it, after
+                       EEXIST, EISDIR, a path's dots (EINVAL, EBUSY) and
+                       a missing parent's ENOENT, and before a missing
+                       name's ENOENT for unlink and rmdir (an O_CREAT
+                       open, through a dangling link too, mkdir, link
+                       and symlink of a missing name EROFS, a link's
+                       before EXDEV and EPERM; chmod,
+                       chown, utimensat, truncate, a writing or
+                       truncating open, access W_OK); reads, stat,
+                       readdir and statfs as before. A fresh mount holds
+                       only its root, and the remount that fills one
+                       first is refused (EINVAL, below). Differences,
+                       each a refusal or an omission: a size, nr_blocks
+                       or nr_inodes past 2^52, or a percentage past
+                       2^20, EINVAL (the reference kernel keeps it
+                       modulo 2^64); and as for "fuse", MS_REMOUNT
+                       EINVAL, a data string over SCRATCH_LEN - 1 bytes
+                       EINVAL and a target that is a mount's root or
+                       covered EBUSY
     umount2      166   a flag but MNT_FORCE, MNT_DETACH, MNT_EXPIRE
                        and UMOUNT_NOFOLLOW EINVAL first; the target
                        walked; EINVAL for no mount's root and for the
@@ -1198,7 +1214,8 @@ bodies):
                        mount: STATFS of the path's node, its reply
                        of 80 bytes taken as numbers, f_type
                        FUSE_SUPER_MAGIC, fsid 0, f_flags the
-                       mount(2) flags' (ST_NOSUID, ST_NODEV, ...,
+                       mount(2) flags' (ST_NOSUID, ST_NODEV,
+                       ST_MANDLOCK, ...,
                        ST_RELATIME unless MS_NOATIME or
                        MS_STRICTATIME); the daemon's error (ENOSYS
                        too) as it is; EIO for a reply of another
@@ -1219,8 +1236,9 @@ bodies):
                        f_ffree the nodes not made (the root is one
                        made), each 0 with no limit (size=0,
                        nr_inodes=0), f_namelen 255, fsid the mount's
-                       st_dev, f_flags mount(2)'s as for FUSE (the
-                       boot's /tmp ST_RELATIME) (w2g)
+                       st_dev, f_flags mount(2)'s as for FUSE with
+                       the data's ro, sync and mand (the boot's /tmp
+                       ST_RELATIME) (w2g, x-tmpfs-rdonly)
     fstatfs      138   statfs of a descriptor's file, an O_PATH one
                        too (EBADF for none); a pipe's pipefs's
                        (PIPEFS_MAGIC) and an eventfd's or an
