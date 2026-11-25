@@ -87,6 +87,11 @@ callers' discipline as a model, safe with one lock and refuted
 with two; vm/space.lean untouched; the mm's count trusted, its
 invariant stated and run by proc/mm_ref_sim.py, its proof p7's;
 its entry below, "m6 DONE").
+LANDED 2026-11-25, gated: x-requeue-boot-check (the requeue case's
+7% of boots over two rounds was init's level-1 processes outranking
+the yielders, priority the starvation bound excludes; the case boots
+init=/bin/hello, 1 in 1000 over two, and test/boot/requeue_rate.sh
+counts it; its entry below, "x-requeue-boot-check done").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -10437,6 +10442,124 @@ both ways, no thread left waiting" (round 4: a thread waited 3
 rounds, the check allows 2; this change moves no kernel
 instruction), the second run PASS, 228 checks in 16 cases;
 test/diff PASS, 39 of 39 programs agree.
+(x-requeue-boot-check, PEB-1100; x-delete-fd-lean's GATE, the
+requeue case's one FAIL; measuring and reading, no kernel change;
+taken 2026-11-25)
+x-requeue-boot-check done, 2026-11-25: the requeue case's check,
+"every such round requeued both ways, no thread left waiting",
+failed in 7% of boots on an unchanged kernel, and the cause is
+priority, not a lost thread: init's processes run at
+USER_THREAD_PRIO 1, better than the yielders' RQX_BASE 2, on the
+CPU that forked them. The case now boots with `init=/bin/hello`,
+which exits at once; with it, 1 boot in 1000 went over two.
+WHAT IS COUNTED. A round is one pass of kthread_rqx
+(arch/x86_64/boot/start.c): the movers let go for RQX_TICKS ticks
+(sleep_ticks), stopped, waited out of their bursts, then every
+yielder's run count read. A yielder's count moves each time it
+comes back from a yield. "Waited N" is the most, over the
+RQX_THREADS yielders, of the samples in a row at which that count
+had not moved since the sample before: N rounds, each at least
+RQX_TICKS ticks, in which the thread did not once run. A round is
+judged when its movers ran on two CPUs or more; the case waits for
+three judged rounds and fails on any judged round over two. A
+reading cannot make N larger: a count read late has had longer to
+move. A vCPU the host does not run for a round's length can: its
+queue's yielders and its current thread stand still with it.
+THE RATE. test/boot/requeue_rate.sh (new; not in the gate) boots
+the case alone, the run's machine, command line and wait, and
+prints a boot's worst judged wait. The kernel is the gate's (built
+by the whole make on 406d50b; a NOCHECK build of the same tree gave
+the same image byte for byte). "Beside Lean" is a `lake build` of
+the tree at two threads; "busy" is four shell busy loops, as j2's.
+A diagnostic kernel (start.c printing, at each wait of one or more,
+every waiting thread's state, queue and level and every CPU's
+current thread and queues; never committed) was used for the
+attribution and is counted apart.
+  init         load          kernel  boots   0    1    2    3  >2
+  default      idle          gate     300  168    8  103   21  7.0%
+  default      beside Lean   gate     150   87   16   30   17 11.3%
+  default      beside Lean   diag     100   55   28   14    3  3.0%
+  default      busy          gate     150   81   27   37    5  3.3%
+  /bin/hello   idle          gate     300  299    0    0    1  0.3%
+  /bin/hello   beside Lean   gate     150  150    0    0    0  0
+  /bin/hello   beside Lean   diag     400  396    4    0    0  0
+  /bin/hello   busy          gate     150  148    1    1    0  0
+No wait of 4 or more was seen: a boot ends at its third judged
+round (round 4, the first not judged), so 3 is the most it can
+show. With the default init, idle, the worst wait equals the
+number of rounds the exercise spanned: the 3s fall in boots where
+init's "fpu state kept across syscalls" printed after round 3, or
+not before the boot ended.
+THE CAUSE. Init's second floating-point exercise forks FPU_PROCS
+processes, each in a loop of FPU_CALLS syscalls, all at level 1.
+A thread is made on the forker's CPU (make_runnable_here, the home
+queue is cpu_id()), a yield's finish enqueues on the CPU it ran on,
+and only an idle CPU steals: with six busy kernel threads and eight
+yielders no CPU is idle, so the processes stay on the CPU that made
+them, and a yielder on that CPU's queue waits until they finish. In
+the diagnostic boots every wait of two or three with a whole record
+had a user thread at level 1 running or queued on the waiting
+thread's CPU; with /bin/hello there are none, and the four waits of
+one were on CPU 0, behind level-2 peers, in one of them CPU 3's
+tick count some 56 behind the others' (a vCPU the host was not
+running). The one 3 with /bin/hello, idle (boot 242), had only four
+of the eight yielders run in round 2, the rest on one CPU: by the
+counting above, a vCPU not run; it is not attributed further.
+The wait of two and the wait of one with /bin/hello, busy, were on
+the gate's kernel, which prints no record: not attributed (four
+busy loops on the four cores take turns from the vCPUs).
+THE BOUND. scheduler/INVARIANTS.md's "Starvation freedom among
+peers" bounds a thread's wait in the loop's steps, from its last
+enqueue or requeue, "for as long as nothing outranks its level on
+that CPU"; a level outranked for as long as user processes compute
+has no bound, by design, so with the default init no number of
+rounds is the honest bound and widening the check would only have
+moved the rate. With the processes gone, what outranks RQX_BASE on
+a CPU is the timer thread (level 0, pinned, its own bounded steps a
+tick), the pinned mover (level 1, a burst of RQX_BURST steps, then
+sleep_ticks(1)), the level-1 kernel threads of the boot exercise
+(each sleeps or exits) and a yielder while lent RQX_LENT, for one
+mover step; between them a CPU's level RQX_BASE is a FIFO of at
+most the RQX_THREADS yielders and the six busy kernel threads, each
+running at most SLICE_TICKS before the tick sends it to the tail,
+so every one runs within one pass, well under RQX_TICKS: the argued
+wait is 0 rounds, and the check's 2 is margin. The assumption is
+that the host runs every vCPU, within a round. It is an argument
+and not a theorem in rounds: the proved bound restarts at each
+requeue of the thread, it is of the loop's second-family enqueue
+(whole3) and not yet of the running text (G8p Part 2), there is no
+theorem from steps to ticks, and BALANCE_MAX needs an idle CPU.
+WHAT CHANGED. test/boot/run.sh, the case: `requeue init=/bin/hello`
+in place of `requeue`, the check's pattern ([0-2]) as it was, and
+the comment above it with the counting, the cause and the argued
+bound. test/boot/requeue_rate.sh, new. No C, no Lean.
+OTHER RUNS. Since x-delete-fd-lean's FAIL, w2f's, x-getcwd-vnode-
+path's, x-tmpfs-rdonly's and m6's gates ran the whole boot test six
+times, the default init, with no FAIL: at 7% a boot, six passes in
+a row come about two times in three.
+LEFT. (1) A thread dropped from the queues in round 1 has waited 2
+by round 3, the last judged round, so the check sees a drop only
+from round 2 on: the case's weakness before this change, as now. A
+fourth judged round would close it, at one round more. (2) The one
+3 with /bin/hello is not attributed past a vCPU not run. (3) A
+starvation of a lower level behind a computing process stays
+possible on a busy machine: by design, and no check's. (4) The
+storm case failed once in this grain's gate (below) on a serial log
+cut mid-line when the machine was quit: the cut line counts among
+"48 of 48 wakes pushed" and not among the whole ones, one short;
+every whole line passed. A harness race in another case, not this
+grain's; the case should judge only lines with an end.
+GATE, as run (2026-11-25, on 406d50b and the change, the cloud
+container, four cores, nothing else running): make, no warning, 85
+"matches" lines, the census passing with no new line (79 listings,
+6891 instructions); test/boot, the first run one FAIL, the storm
+case's "every storm that formed ran whole" on a cut line (LEFT
+(4)), the requeue case ok, the second run PASS, 228 checks in 16
+cases; test/diff PASS, 40 of 40 programs agree. Rebased onto m6
+(2c8e40b), PLAN.md's two places joined. The tree differs from main
+only in test/boot/run.sh, PLAN.md and the new script: no
+C and no Lean, so after a clean rebase no step of the gate is to be
+run again (HACKING.md, "Landing").
 (w2f, smaller model; w2a's cut, doc/tmpfs-survey.md section 4;
 taken 2026-11-25)
 w2f done, 2026-11-25: links on the tmpfs. link, linkat, symlink and

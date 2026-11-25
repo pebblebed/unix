@@ -555,12 +555,32 @@ echo "case: requeue (requeues and enqueues from several CPUs at once)"
 # some requeue answered 1 (it moved a queued thread or found it
 # placed) and some answered 0 (the thread was running or on its way
 # to a queue), no thread has gone more than two rounds without
-# running (a thread dropped from the queues never runs again; one at
-# its base behind threads lent a better level may wait a round), and
+# running (a thread dropped from the queues never runs again), and
 # none was found off its level. The case waits for three such rounds.
+# A round's "waited N" is N of the exercise's samples, RQX_TICKS
+# ticks apart at least, across which a thread did not once come back
+# from a yield: a reading cannot make it larger, a vCPU the host
+# does not run for that long can.
+# Init is /bin/hello, which exits at once (PLAN.md,
+# x-requeue-boot-check). The default init's processes run at
+# USER_THREAD_PRIO 1, better than the yielders' RQX_BASE 2, and its
+# FPU_PROCS processes in syscalls are all made on the CPU that forks
+# them; no CPU is idle, so none steals them, and a yielder on that
+# CPU's queue waited as long as they ran: three to five rounds idle,
+# more loaded, 7% of boots over two. That is priority, which the
+# scheduler's starvation bound excludes ("for as long as nothing
+# outranks its level"), and no number of rounds bounds it. Without
+# them what outranks RQX_BASE on a CPU blocks within its own
+# bounded steps every tick (the timer, the pinned mover after
+# RQX_BURST, the level-1 kernel threads, which sleep or exit) or for
+# one mover step (a yielder lent RQX_LENT); between them a CPU's
+# level RQX_BASE is a FIFO of the yielders and the six busy kernel
+# threads, a slice (SLICE_TICKS) each at most, so a pass of it is
+# well under RQX_TICKS. A requeue of the thread itself restarts the
+# proved bound, so it is no theorem in rounds; two is the margin.
 fail=0
 settle_max=40; deadline=50
-boot "requeue" "^requeue: round .* [3-9] rounds from several cpus\|panic:" || fail=1
+boot "requeue init=/bin/hello" "^requeue: round .* [3-9] rounds from several cpus\|panic:" || fail=1
 settle_max=12; deadline=20
 expect serial "banner"           grep -q "$banner" "$serial"
 expect serial "three rounds with movers on several cpus" sh -c "[ \$(grep -c '^requeue: round [0-9]*, movers on [2-9] cpus' '$serial') -ge 3 ]"
