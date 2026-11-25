@@ -47,9 +47,36 @@
  * is read only while the state says this call's read took a record.
  * Nothing of the pack is trusted before that.
  *
+ * Names (PLAN.md, n2f.2): a socket made by socket(2) is one half of a
+ * pair whose other half does not exist yet. Its states, bits of
+ * `state` that are only ever set: US_NAMED (it has a name, `addr`),
+ * US_BOUND (it owns the name record `rec` of files/unixname.c, the
+ * emitted pool of names and listeners' queues), US_LISTEN, US_CONN
+ * (its ends are made: every operation that touches an end looks at
+ * this bit first, and the bit is set after the ends are). bind
+ * claims a record and publishes it under the name; listen sets the
+ * record's backlog; connect makes the pair's pipes, as socketpair
+ * does, and hands the other half, the embryo, to the listener's
+ * queue (unix_name_connect: the name found and the embryo queued in
+ * one section of the name lock), after which the client is connected
+ * and may write; accept takes the oldest embryo and makes its file.
+ * A queue's cell owns the embryo it holds, which is a counted half of
+ * the pair (struct unix_pair's refs): it is handed to accept's file,
+ * or released by the listener's close (unix_name_unbind, then
+ * unix_name_drain until empty, then unix_name_free), which resets its
+ * client. US_BUSY is held by the one bind, listen or connect that is
+ * changing the socket's state; a second at the same moment is
+ * refused. The discipline files/unixname.lean's test stands for is
+ * kept here: a record is bound, listened on, unbound, drained and
+ * freed by the socket that claimed it (the token is the socket's
+ * address), and the close runs at the file's release, with no other
+ * call on the socket in flight.
+ *
  * Locks: the socket file's position lock around two words; the
- * pipes' own inside pipe.c. Nothing here sleeps but inside pipe_read
- * and pipe_write, with no lock of this file held. */
+ * pipes' own inside pipe.c; the name lock inside unixname.c and, for
+ * two lookups, here (name_listening). Nothing here sleeps but inside
+ * pipe_read and pipe_write and in the two waits on a record's wait
+ * word, with no lock of this file held. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -62,6 +89,9 @@
 #include "files/fdcall_prims.h"
 #include "files/fdtab_prims.h"
 #include "files/pipe2call_prims.h"
+#include "files/unixname_prims.h"
+#include "scheduler/sleepq.h"
+#include "scheduler/pollwait.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
 #include "proc/proc.h"
@@ -112,17 +142,28 @@ struct unix_sock {
     uint64_t closed;                    /* released; read by the peer */
     uint64_t refused;                   /* a datagram socket has answered ECONNREFUSED once; exchanged */
     uint64_t passcred;                  /* SO_PASSCRED as set */
+    uint64_t state;                     /* US_*; atomic or, and */
+    uint64_t rec;                       /* its name record, written before US_BOUND is set */
+    uint64_t peerpid;                   /* SO_PEERCRED's pid, written before US_CONN is set */
+    struct unix_addr addr;              /* its name, written before US_NAMED is set, never after */
 };
+
+#define US_NAMED  1u                    /* addr is the socket's name */
+#define US_BOUND  2u                    /* rec is the socket's record (files/unixname.c) */
+#define US_LISTEN 4u
+#define US_CONN   8u                    /* the ends are made: connected */
+#define US_BUSY   16u                   /* a bind, listen or connect is changing the state */
 
 struct unix_pair {
     uint64_t type;                      /* SOCK_STREAM, SOCK_DGRAM or SOCK_SEQPACKET */
     uint64_t refs;                      /* sockets not yet released; RMW */
-    uint64_t pid;                       /* the maker's, for SO_PEERCRED */
+    uint64_t pid;                       /* the maker's */
     struct unix_sock s[2];
 };
 
 /* The socket calls' numbers (Linux's). */
 #define AF_UNIX         1
+#define UNIX_AUTOBIND_TRIES 64          /* names tried by one autobind before ENOSPC */
 #define SOCK_STREAM     1
 #define SOCK_DGRAM      2
 #define SOCK_RAW        3
@@ -242,6 +283,9 @@ static bool is_dgram(const struct unix_sock *s) { return s->pair->type == SOCK_D
 
 static uint64_t ld(uint64_t *w) { return __atomic_load_n(w, __ATOMIC_ACQUIRE); }
 
+/* The socket's ends are made. */
+static bool connected(struct unix_sock *s) { return (ld(&s->state) & US_CONN) != 0; }
+
 /* A reference to the write end *word names, or NULL once it is taken
  * away; under the socket file's position lock. */
 static struct file *tx_get(struct unix_sock *s, struct file **word)
@@ -359,6 +403,8 @@ static uint64_t stream_read(struct file *f, void *buf, uint64_t k)
     struct unix_sock *s = f->priv;
     struct sock_call *c = sock_call();
     bool later = c->began != 0;
+    if (!connected(s))
+        return ERR(EINVAL);                          /* as the reference kernel's unconnected stream */
     if (later && c->stop != 0)
         return 0;
     /* A read stops at the end of the bytes sent with files, as the
@@ -406,6 +452,8 @@ static uint64_t stream_write(struct file *f, const void *buf, uint64_t n)
 {
     struct unix_sock *s = f->priv;
     struct sock_call *c = sock_call();
+    if (!connected(s))
+        return ERR(ENOTCONN);
     uint64_t e = write_refused(s, c);
     if (e != 0)
         return e;
@@ -460,6 +508,8 @@ static uint64_t rec_read(struct file *f, void *buf, uint64_t k)
     struct unix_sock *s = f->priv;
     struct sock_call *c = sock_call();
     struct unix_stage *st = stage();
+    if (!connected(s))
+        return ERR(ENOTCONN);
     if (c->began == 0) {
         struct unix_msg *m;
         struct pipe *p = pipe_of(s->rx);
@@ -503,6 +553,8 @@ static uint64_t rec_send(struct file *f, const void *buf, uint64_t n)
 {
     struct unix_sock *s = f->priv;
     struct sock_call *c = sock_call();
+    if (!connected(s))
+        return ERR(ENOTCONN);
     if (n > UNIX_MSG_MAX)
         return ERR(EMSGSIZE);
     uint64_t e = write_refused(s, c);
@@ -546,11 +598,38 @@ static uint64_t rec_write(struct file *f, const void *buf, uint64_t n)
 
 /* --- readiness --------------------------------------------------------- */
 
+/* A connection waits in a cell of record r. */
+static bool name_waiting(uint64_t r)
+{
+    for (uint64_t j = 0; j < UNIX_BACKLOG_MAX; j++) {
+        if (ld(&unix_q[r * UNIX_BACKLOG_MAX + j]) != 0)
+            return true;
+    }
+    return false;
+}
+
 static uint64_t sock_poll(struct file *f)
 {
     struct unix_sock *s = f->priv;
     uint64_t ev = 0;
     uint64_t shut = ld(&s->shut);
+    uint64_t st = ld(&s->state);
+    if ((st & US_CONN) == 0) {
+        /* A listener is readable with a connection waiting and never
+         * writable; a socket not yet connected is hung up and
+         * writable (the reference kernel's unix_poll). */
+        if ((st & US_LISTEN) != 0) {
+            if (name_waiting(s->rec))
+                ev |= POLLIN;
+        } else {
+            ev |= POLLOUT | POLLHUP;
+        }
+        if ((shut & SHUT_RCV) != 0)
+            ev |= POLLIN | EPOLLRDHUP;
+        if (shut == (SHUT_RCV | SHUT_SEND))
+            ev |= POLLHUP;
+        return ev;
+    }
     if ((pipe_read_poll(pipe_of(s->rx)) & POLLIN) != 0)
         ev |= POLLIN;
     if ((pipe_write_poll(pipe_of(s->keep_rd)) & POLLOUT) != 0)
@@ -568,13 +647,22 @@ static uint64_t sock_poll(struct file *f)
 
 /* The event generation (file_ops' gen): the two pipes' wait words
  * toward this socket's waits, which pipe_wake counts up before it
- * notifies poll at every write, read and release, and the socket's
- * own count of its shutdowns and closes. Each only counts up. */
+ * notifies poll at every write, read and release, the socket's own
+ * count of its shutdowns, closes and connects, and a bound socket's
+ * record's wait word, which unix_name_wake counts up before it
+ * notifies at every connection queued, taken or refused. Each only
+ * counts up, and a term joins the sum when its bit of `state` is
+ * set, which is for good. */
 static uint64_t sock_gen(struct file *f)
 {
     struct unix_sock *s = f->priv;
-    return __atomic_load_n(&pipe_of(s->rx)->rseq, __ATOMIC_ACQUIRE) +
-           __atomic_load_n(&pipe_of(s->keep_rd)->wseq, __ATOMIC_ACQUIRE) + ld(&s->gen);
+    uint64_t st = ld(&s->state), g = ld(&s->gen);
+    if ((st & US_BOUND) != 0)
+        g += ld(&unix_names[s->rec].seq);
+    if ((st & US_CONN) != 0)
+        g += __atomic_load_n(&pipe_of(s->rx)->rseq, __ATOMIC_ACQUIRE) +
+             __atomic_load_n(&pipe_of(s->keep_rd)->wseq, __ATOMIC_ACQUIRE);
+    return g;
 }
 
 /* --- the release -------------------------------------------------------- */
@@ -605,18 +693,24 @@ static void pair_put(struct unix_pair *pr)
         kfree(pr);
 }
 
-/* The last reference to the socket's file is gone. The peer is told
- * first (its bits, its error), then what was sent here and never
- * received is freed, its files put, then the ends go, which wakes the
- * peer. A record a sender queues after this drain stays in its pipe
- * until that pipe is freed, at the sender's own release at the latest
- * (unix_drain). */
-static void sock_release(struct file *f)
+/* A half of a pair is released: a socket whose file's last reference
+ * is gone, or an embryo its listener's close found still queued. A
+ * half never connected has no ends and no peer to tell. Else the
+ * peer is told first (its bits, its error: an embryo's client is
+ * reset whatever it sent, as the reference kernel's), then what was
+ * sent here and never received is freed, its files put, then the
+ * ends go, which wakes the peer. A record a sender queues after this
+ * drain stays in its pipe until that pipe is freed, at the sender's
+ * own release at the latest (unix_drain). */
+static void sock_drop(struct unix_sock *s, bool embryo)
 {
-    struct unix_sock *s = f->priv;
     struct unix_sock *p = s->peer;
     bool conn = !is_dgram(s);
-    bool unread = false;
+    bool unread = embryo;
+    if (!connected(s)) {
+        pair_put(s->pair);
+        return;
+    }
     (void)__atomic_exchange_n(&s->closed, 1, __ATOMIC_ACQ_REL);
     if (conn)
         (void)__atomic_fetch_or(&p->shut, SHUT_RCV | SHUT_SEND, __ATOMIC_ACQ_REL);
@@ -641,6 +735,24 @@ static void sock_release(struct file *f)
     sock_ends_put(s);
     poll_notify();
     pair_put(s->pair);
+}
+
+/* The last reference to the socket's file is gone. A bound socket
+ * gives its name back first: unpublished (a connect from here on
+ * finds no such name, and one asleep at the full queue is woken to
+ * find so), then every connection still waiting released, then the
+ * record freed. */
+static void sock_release(struct file *f)
+{
+    struct unix_sock *s = f->priv;
+    if ((ld(&s->state) & US_BOUND) != 0) {
+        uint64_t e;
+        unix_name_unbind(s->rec);
+        while ((e = unix_name_drain(s->rec)) != 0)
+            sock_drop((struct unix_sock *)e, true);
+        unix_name_free(s->rec);
+    }
+    sock_drop(s, false);
 }
 
 static const struct file_ops unix_stream_ops, unix_rec_ops;
@@ -673,23 +785,34 @@ static uint64_t direction(struct unix_sock *a, struct unix_sock *b, bool ctl, bo
     return 0;
 }
 
-/* A pair of type `type`: two files with one reference each, or an
- * error and nothing made. */
-static uint64_t pair_make(uint64_t type, uint64_t nb, struct file **f0, struct file **f1)
+static uint64_t my_pid(void)
+{
+    struct proc *me = me_proc();
+    return me != NULL ? me->pid : 0;
+}
+
+/* A pair's record with no ends and no file: one reference, its first
+ * half's. */
+static struct unix_pair *pair_new(uint64_t type)
 {
     struct unix_pair *pr = kmalloc(sizeof *pr);
     if (pr == NULL)
-        return ERR(ENOMEM);
+        return NULL;
     memset(pr, 0, sizeof *pr);
     pr->type = type;
-    pr->refs = 2;
-    struct proc *me = me_proc();
-    pr->pid = me != NULL ? me->pid : 0;
+    pr->refs = 1;
+    pr->pid = my_pid();
     for (int i = 0; i < 2; i++) {
         pr->s[i].pair = pr;
         pr->s[i].peer = &pr->s[1 - i];
     }
-    bool stream = type == SOCK_STREAM, dgram = type == SOCK_DGRAM;
+    return pr;
+}
+
+/* The pair's pipes, both ways; or an error and none left. */
+static uint64_t ends_make(struct unix_pair *pr)
+{
+    bool stream = pr->type == SOCK_STREAM, dgram = pr->type == SOCK_DGRAM;
     uint64_t r = direction(&pr->s[0], &pr->s[1], false, dgram);
     if (!IS_ERR(r))
         r = direction(&pr->s[1], &pr->s[0], false, dgram);
@@ -697,12 +820,34 @@ static uint64_t pair_make(uint64_t type, uint64_t nb, struct file **f0, struct f
         r = direction(&pr->s[0], &pr->s[1], true, false);
     if (!IS_ERR(r) && stream)
         r = direction(&pr->s[1], &pr->s[0], true, false);
+    if (IS_ERR(r)) {
+        sock_ends_put(&pr->s[0]);
+        sock_ends_put(&pr->s[1]);
+    }
+    return r;
+}
+
+/* A new open file for a half of a pair of type `type`. */
+static struct file *half_file(struct unix_sock *s, uint64_t type, uint64_t nb)
+{
+    bool stream = type == SOCK_STREAM;
+    return file_new(stream ? &unix_stream_ops : &unix_rec_ops,
+                    O_RDWR | nb | FILE_READ | FILE_WRITE | FILE_STREAM | (stream ? 0 : FILE_RECORD), s);
+}
+
+/* A pair of type `type`: two files with one reference each, or an
+ * error and nothing made. */
+static uint64_t pair_make(uint64_t type, uint64_t nb, struct file **f0, struct file **f1)
+{
+    struct unix_pair *pr = pair_new(type);
+    if (pr == NULL)
+        return ERR(ENOMEM);
+    pr->refs = 2;
+    uint64_t r = ends_make(pr);
     struct file *f[2] = { NULL, NULL };
     if (!IS_ERR(r)) {
-        const struct file_ops *ops = stream ? &unix_stream_ops : &unix_rec_ops;
-        uint64_t fl = O_RDWR | nb | FILE_READ | FILE_WRITE | FILE_STREAM | (stream ? 0 : FILE_RECORD);
-        f[0] = file_new(ops, fl, &pr->s[0]);
-        f[1] = file_new(ops, fl, &pr->s[1]);
+        f[0] = half_file(&pr->s[0], type, nb);
+        f[1] = half_file(&pr->s[1], type, nb);
         if (f[0] == NULL || f[1] == NULL)
             r = ERR(ENOMEM);
     }
@@ -715,8 +860,11 @@ static uint64_t pair_make(uint64_t type, uint64_t nb, struct file **f0, struct f
         kfree(pr);
         return r;
     }
-    pr->s[0].self = f[0];
-    pr->s[1].self = f[1];
+    for (int i = 0; i < 2; i++) {
+        pr->s[i].self = f[i];
+        pr->s[i].peerpid = pr->pid;
+        pr->s[i].state = US_CONN;
+    }
     *f0 = f[0];
     *f1 = f[1];
     return 0;
@@ -767,12 +915,361 @@ uint64_t sys_socketpair(uint64_t domain, uint64_t type, uint64_t protocol)
     return 0;
 }
 
+/* --- names: the trusted primitives of files/unixname.c ------------------ */
+
+struct unix_name_rec unix_names[UNIX_NAMES_MAX + 1];
+uint64_t unix_q[(UNIX_NAMES_MAX + 1) * UNIX_BACKLOG_MAX];
+uint64_t unix_qs[(UNIX_NAMES_MAX + 1) * UNIX_BACKLOG_MAX];
+struct adaptive unix_name_lock = ADAPTIVE_INIT(ADAPTIVE_PIPE);
+static uint64_t unix_auto;              /* autobind's next name; counted up */
+
+static struct wchan name_chan(uint64_t r) { return (struct wchan){ (uint64_t)&unix_names[r], 1 }; }
+
+uint64_t unix_name_same(uint64_t j, uint64_t key)
+{
+    const struct unix_addr *a = (const struct unix_addr *)key;
+    struct unix_name_rec *n = &unix_names[j];
+    if (ld(&n->bound) == 0 || n->addr.type != a->type || n->addr.len != a->len ||
+        memcmp(n->addr.name, a->name, a->len) != 0)
+        return 0;
+    return key;
+}
+
+void unix_name_publish(uint64_t r, uint64_t key)
+{
+    unix_names[r].addr = *(const struct unix_addr *)key;
+    (void)__atomic_exchange_n(&unix_names[r].bound, 1, __ATOMIC_ACQ_REL);
+}
+
+void unix_name_unpublish(uint64_t r)
+{
+    (void)__atomic_exchange_n(&unix_names[r].bound, 0, __ATOMIC_ACQ_REL);
+}
+
+void unix_name_wake(uint64_t r)
+{
+    struct wchan c = name_chan(r);
+    sleepq_acquire(c);
+    (void)__atomic_fetch_add(&unix_names[r].seq, 1, __ATOMIC_ACQ_REL);
+    (void)sleepq_wake_locked(c, ~UINT64_C(0));
+    sleepq_release(c);
+    poll_notify();                      /* a poll, select or epoll on the listener may now be ready */
+}
+
+/* Whether a record is published under the name and listens, and its
+ * listener's pid as of the listen: a look of this file's own, for
+ * the errors a connect answers before it makes anything and for the
+ * client's SO_PEERCRED. What it finds may be gone by the time the
+ * caller acts; unix_name_connect is what decides. */
+static bool name_listening(const struct unix_addr *a, uint64_t *pid)
+{
+    bool yes = false;
+    adaptive_acquire(&unix_name_lock);
+    for (uint64_t j = 1; j <= UNIX_NAMES_MAX; j++) {
+        if (unix_name_same(j, (uint64_t)a) != 0 && ld(&unix_names[j].backlog) != 0) {
+            yes = true;
+            *pid = ld(&unix_names[j].pid);
+        }
+    }
+    adaptive_release(&unix_name_lock);
+    return yes;
+}
+
+/* --- names: the family's bind, listen, connect, accept ------------------ */
+
+/* The one bind, listen or connect that may change the socket's
+ * state now. */
+static bool busy_enter(struct unix_sock *s)
+{
+    return (__atomic_fetch_or(&s->state, US_BUSY, __ATOMIC_ACQ_REL) & US_BUSY) == 0;
+}
+
+static void busy_leave(struct unix_sock *s)
+{
+    (void)__atomic_fetch_and(&s->state, ~(uint64_t)US_BUSY, __ATOMIC_ACQ_REL);
+}
+
+/* The program's address, len bytes of a struct sockaddr_un, as a name
+ * of the socket's type: the reference kernel's unix_validate_addr
+ * (EINVAL for no byte of a name, for more than sun_path holds, for
+ * another family). */
+static uint64_t addr_parse(struct unix_sock *s, const uint8_t *addr, uint64_t len, struct unix_addr *a)
+{
+    uint16_t family;
+    if (len <= 2 || len > 2 + UNIX_PATH_MAX)
+        return ERR(EINVAL);
+    memcpy(&family, addr, sizeof family);
+    if (family != AF_UNIX)
+        return ERR(EINVAL);
+    memset(a, 0, sizeof *a);
+    a->type = s->pair->type;
+    a->len = len - 2;
+    memcpy(a->name, addr + 2, len - 2);
+    return 0;
+}
+
+/* A socket's name as a struct sockaddr_un: the family, and the name's
+ * bytes if it has one; the length. */
+static uint64_t name_out(struct unix_sock *s, uint8_t *out)
+{
+    uint16_t family = AF_UNIX;
+    memcpy(out, &family, sizeof family);
+    if ((ld(&s->state) & US_NAMED) == 0)
+        return 2;
+    memcpy(out + 2, s->addr.name, s->addr.len);
+    return 2 + s->addr.len;
+}
+
+/* bind(2). An address of the family alone asks for a name of the
+ * kernel's choosing (autobind: a NUL and five hex digits, as the
+ * reference kernel's), and is no error on a socket that has a name.
+ * Abstract names only: a path (a first byte not NUL) and a datagram
+ * socket are EOPNOTSUPP (syscall/ABI.md). */
+static uint64_t unix_bind(struct file *f, const uint8_t *addr, uint64_t len)
+{
+    struct unix_sock *s = f->priv;
+    struct unix_addr a;
+    uint16_t family = 0;
+    if (len >= 2)
+        memcpy(&family, addr, sizeof family);
+    bool autob = len == 2 && family == AF_UNIX;
+    if (!autob) {
+        uint64_t e = addr_parse(s, addr, len, &a);
+        if (e != 0)
+            return e;
+        if (a.name[0] != 0)
+            return ERR(EOPNOTSUPP);
+    }
+    if (is_dgram(s))
+        return ERR(EOPNOTSUPP);
+    if (!busy_enter(s))
+        return ERR(EINVAL);
+    uint64_t x;
+    if ((ld(&s->state) & US_NAMED) != 0) {
+        x = autob ? 0 : ERR(EINVAL);
+    } else {
+        uint64_t r = unix_name_alloc((uint64_t)s);
+        if (r == 0) {
+            x = ERR(ENOMEM);
+        } else {
+            if (autob) {
+                x = ERR(EADDRINUSE);
+                for (int i = 0; i < UNIX_AUTOBIND_TRIES && x == ERR(EADDRINUSE); i++) {
+                    static const char hex[] = "0123456789abcdef";
+                    uint64_t k = __atomic_fetch_add(&unix_auto, 1, __ATOMIC_ACQ_REL);
+                    memset(&a, 0, sizeof a);
+                    a.type = s->pair->type;
+                    a.len = 6;
+                    for (int d = 0; d < 5; d++)
+                        a.name[1 + d] = (uint8_t)hex[(k >> (4 * (4 - d))) & 0xf];
+                    x = unix_name_bind(r, (uint64_t)&a);
+                }
+                if (x == ERR(EADDRINUSE))
+                    x = ERR(ENOSPC);
+            } else {
+                x = unix_name_bind(r, (uint64_t)&a);
+            }
+            if (x != 0) {
+                unix_name_free(r);                   /* claimed and never published */
+            } else {
+                s->addr = a;
+                s->rec = r;
+                (void)__atomic_fetch_or(&s->state, US_NAMED | US_BOUND, __ATOMIC_ACQ_REL);
+            }
+        }
+    }
+    busy_leave(s);
+    return x;
+}
+
+/* listen(2): the backlog and one may wait (unixname.c cuts it to its
+ * cells); a second listen changes it, and a connect asleep at the
+ * full queue looks again. */
+static uint64_t unix_listen(struct file *f, uint64_t backlog)
+{
+    struct unix_sock *s = f->priv;
+    if (is_dgram(s))
+        return ERR(EOPNOTSUPP);
+    if (!busy_enter(s))
+        return ERR(EINVAL);
+    uint64_t st = ld(&s->state), x = 0;
+    if ((st & US_BOUND) == 0 || (st & US_CONN) != 0) {
+        x = ERR(EINVAL);
+    } else {
+        (void)__atomic_exchange_n(&unix_names[s->rec].pid, my_pid(), __ATOMIC_ACQ_REL);
+        unix_name_listen(s->rec, (uint64_t)(uint32_t)backlog + 1);
+        (void)__atomic_fetch_or(&s->state, US_LISTEN, __ATOMIC_ACQ_REL);
+        unix_name_wake(s->rec);
+    }
+    busy_leave(s);
+    return x;
+}
+
+/* connect(2) to a name. The errors in the reference kernel's order:
+ * the address; no listener there (ECONNREFUSED: also a datagram
+ * socket and a path, which nothing here can be bound to); the
+ * socket's own state. Then the pair's pipes are made and the other
+ * half, the embryo, set up whole (connected, carrying the listener's
+ * name) before unix_name_connect may hand it to an accept. At a full
+ * queue a non-blocking socket answers EAGAIN and another sleeps on
+ * the record's wait word, read before the second look. */
+static uint64_t unix_connect(struct file *f, const uint8_t *addr, uint64_t len)
+{
+    struct unix_sock *s = f->priv, *e = s->peer;
+    struct unix_pair *pr = s->pair;
+    struct unix_addr a;
+    uint64_t pid = 0;
+    uint64_t x = addr_parse(s, addr, len, &a);
+    if (x != 0)
+        return x;
+    if (is_dgram(s) || a.name[0] != 0 || !name_listening(&a, &pid))
+        return ERR(ECONNREFUSED);
+    if (!busy_enter(s))
+        return ERR(EALREADY);
+    uint64_t st = ld(&s->state);
+    if ((st & US_LISTEN) != 0)
+        x = ERR(EINVAL);
+    else if ((st & US_CONN) != 0)
+        x = ERR(EISCONN);
+    else
+        x = ends_make(pr);
+    if (x != 0) {
+        busy_leave(s);
+        return x;
+    }
+    e->addr = a;
+    e->peerpid = my_pid();
+    e->state = US_NAMED | US_CONN;
+    s->peerpid = pid;
+    (void)__atomic_fetch_add(&pr->refs, 1, __ATOMIC_ACQ_REL);      /* the embryo's half */
+    for (;;) {
+        x = unix_name_connect((uint64_t)&a, (uint64_t)e);
+        if (x == 0 || IS_ERR(x))
+            break;
+        if ((f->flags & O_NONBLOCK) != 0) {
+            x = ERR(EAGAIN);
+            break;
+        }
+        uint64_t r = x, sq = ld(&unix_names[r].seq);
+        x = unix_name_connect((uint64_t)&a, (uint64_t)e);
+        if (x == 0 || IS_ERR(x))
+            break;
+        if (x == r && sleepq_wait(name_chan(r), &unix_names[r].seq, sq, 0, 0) == SLEEPQ_INTR) {
+            x = ERR(ERESTARTSYS);
+            break;
+        }
+    }
+    if (x != 0) {                                    /* not queued: the embryo was never seen; unmake it */
+        sock_ends_put(s);
+        sock_ends_put(e);
+        e->state = 0;
+        (void)__atomic_sub_fetch(&pr->refs, 1, __ATOMIC_ACQ_REL);
+    } else {
+        (void)__atomic_fetch_or(&s->state, US_CONN, __ATOMIC_ACQ_REL);
+        event(s);
+        poll_notify();
+    }
+    busy_leave(s);
+    return x;
+}
+
+/* accept(2): the connection that waited longest, its file made here;
+ * the client's name into `name`. With none waiting a non-blocking
+ * listener answers EAGAIN and another sleeps on the record's wait
+ * word, read before the second look. */
+static uint64_t unix_accept(struct file *f, uint64_t nonblock, struct file **out, uint8_t *name, uint64_t *len)
+{
+    struct unix_sock *s = f->priv;
+    if ((ld(&s->state) & US_LISTEN) == 0)
+        return ERR(EINVAL);
+    uint64_t r = s->rec, e;
+    for (;;) {
+        if ((ld(&s->shut) & SHUT_RCV) != 0)
+            return ERR(EINVAL);
+        e = unix_name_accept(r);
+        if (e != 0)
+            break;
+        if ((f->flags & O_NONBLOCK) != 0)
+            return ERR(EAGAIN);
+        uint64_t sq = ld(&unix_names[r].seq);
+        e = unix_name_accept(r);
+        if (e != 0)
+            break;
+        if (sleepq_wait(name_chan(r), &unix_names[r].seq, sq, 0, 0) == SLEEPQ_INTR)
+            return ERR(ERESTARTSYS);
+    }
+    struct unix_sock *n = (struct unix_sock *)e;
+    struct file *nf = half_file(n, n->pair->type, nonblock);
+    if (nf == NULL) {
+        sock_drop(n, true);                          /* taken and not kept: its client is reset */
+        return ERR(ENOMEM);
+    }
+    n->self = nf;
+    *len = name_out(n->peer, name);
+    *out = nf;
+    return 0;
+}
+
+/* getsockname(2) and getpeername(2): a socket's name is its own for
+ * good; an accepted socket carries its listener's. */
+static uint64_t unix_getname(struct file *f, uint64_t peer, uint8_t *name, uint64_t *len)
+{
+    struct unix_sock *s = f->priv;
+    if (peer != 0) {
+        if (!connected(s))
+            return ERR(ENOTCONN);
+        s = s->peer;
+    }
+    *len = name_out(s, name);
+    return 0;
+}
+
+/* socket(AF_UNIX, type, protocol): files/sock_glue.c's maker for the
+ * family. One half of a pair with no ends. */
+uint64_t unix_make(uint64_t type, uint64_t protocol, uint64_t nonblock, struct file **out)
+{
+    if (type >= SOCK_MAX)
+        return ERR(EINVAL);
+    if (protocol != 0 && protocol != AF_UNIX)
+        return ERR(EPROTONOSUPPORT);
+    if (type == SOCK_RAW)
+        type = SOCK_DGRAM;                           /* as the reference kernel's unix_create */
+    if (type != SOCK_STREAM && type != SOCK_DGRAM && type != SOCK_SEQPACKET)
+        return ERR(ESOCKTNOSUPPORT);
+    struct unix_pair *pr = pair_new(type);
+    if (pr == NULL)
+        return ERR(ENOMEM);
+    struct file *f = half_file(&pr->s[0], type, nonblock);
+    if (f == NULL) {
+        kfree(pr);
+        return ERR(ENOMEM);
+    }
+    pr->s[0].self = f;
+    *out = f;
+    return 0;
+}
+
 /* --- the family's operations (files/sock.h) ----------------------------- */
 
 static uint64_t unix_shutdown(struct file *f, uint64_t how)
 {
     struct unix_sock *s = f->priv, *p = s->peer;
     bool rd = how != 1, wr = how != 0, conn = !is_dgram(s);
+    if (!connected(s)) {
+        /* Not connected: the socket's own bits and nothing else, 0
+         * as the reference kernel answers; a listener shut for
+         * reading takes no more connections and accepts none. */
+        uint64_t st = ld(&s->state);
+        (void)__atomic_fetch_or(&s->shut, (rd ? SHUT_RCV : 0) | (wr ? SHUT_SEND : 0), __ATOMIC_ACQ_REL);
+        event(s);
+        if (rd && (st & US_BOUND) != 0) {
+            unix_name_listen(s->rec, 0);
+            unix_name_wake(s->rec);
+        } else {
+            poll_notify();
+        }
+        return 0;
+    }
     if (rd) {
         (void)__atomic_fetch_or(&s->shut, SHUT_RCV, __ATOMIC_ACQ_REL);
         if (conn)
@@ -798,7 +1295,7 @@ static uint64_t unix_send_check(struct file *f, uint64_t flags, bool has_name)
 {
     struct unix_sock *s = f->priv;
     if (has_name && is_stream(s))
-        return ERR(EISCONN);
+        return connected(s) ? ERR(EISCONN) : ERR(EOPNOTSUPP);
     if (has_name && is_dgram(s))
         return ERR(EOPNOTSUPP);
     if ((flags & MSG_OOB) != 0)
@@ -967,11 +1464,19 @@ static uint64_t unix_getsockopt(struct file *f, uint64_t level, uint64_t opt, ui
     case SO_TYPE: v[0] = (uint32_t)s->pair->type; break;
     case SO_ERROR: v[0] = (uint32_t)__atomic_exchange_n(&s->err, 0, __ATOMIC_ACQ_REL); break;
     case SO_SNDBUF: case SO_RCVBUF: v[0] = UNIX_BUF_REPORTED; break;
-    case SO_ACCEPTCONN: v[0] = 0; break;
+    case SO_ACCEPTCONN: v[0] = (ld(&s->state) & US_LISTEN) != 0; break;
     case SO_PROTOCOL: v[0] = 0; break;
     case SO_DOMAIN: v[0] = AF_UNIX; break;
     case SO_PASSCRED: v[0] = (uint32_t)ld(&s->passcred); break;
-    case SO_PEERCRED: v[0] = (uint32_t)s->pair->pid; *len = 12; break;      /* uid and gid 0 */
+    case SO_PEERCRED:                                /* uid and gid 0; with no peer, the reference kernel's 0, -1, -1 */
+        if (connected(s)) {
+            v[0] = (uint32_t)s->peerpid;
+        } else {
+            v[1] = ~0u;
+            v[2] = ~0u;
+        }
+        *len = 12;
+        break;
     default: return ERR(ENOPROTOOPT);
     }
     memcpy(val, v, *len);
@@ -1003,6 +1508,8 @@ static const struct sock_ops unix_sock_ops = {
     .shutdown = unix_shutdown, .getsockopt = unix_getsockopt, .setsockopt = unix_setsockopt,
     .send_check = unix_send_check, .recv_check = unix_recv_check, .send_ctl = unix_send_ctl,
     .send_empty = unix_send_empty, .recv_ctl = unix_recv_ctl, .call_end = unix_call_end,
+    .bind = unix_bind, .getname = unix_getname, .connect = unix_connect, .listen = unix_listen,
+    .accept = unix_accept,
 };
 
 static const struct file_ops unix_stream_ops = {

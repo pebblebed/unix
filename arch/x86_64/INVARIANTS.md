@@ -1958,6 +1958,67 @@ establishes is taken as an axiom by everything that runs after it.
     made, two slots reserved (fd_reserve; a failure gives a first
     slot back and puts both files), the record kept by pipe2_keep
     for the emitted sys_pipe2_commit and sys_pipe2_abort.
+    From n2f.2 (PLAN.md), names, each statement read and judged by
+    user/t_unixname.c:
+    (f) States. A socket made by socket(2) is one half of a pair
+    with no ends. Its `state` bits are only set (but US_BUSY):
+    US_NAMED after `addr` is written, US_BOUND after `rec`, US_CONN
+    after every end and `peerpid`; every operation that touches an
+    end, the peer's words or the record tests the bit first, so a
+    read, write, poll, shutdown, option or release of a socket not
+    connected reaches no pipe. US_BUSY is taken by fetch-or by the
+    one bind, listen or connect that changes the state and cleared
+    at its end; one that finds it set is refused.
+    (g) The discipline of files/unixname.lean's test. A record is
+    claimed (unix_name_alloc, the token the socket's address, which
+    is not 0 and is no other live socket's), bound, listened on,
+    unbound, drained and freed only by the socket that claimed it,
+    and bound once (US_NAMED, under US_BUSY); unix_name_free follows
+    either a bind that answered an error on a record never
+    published, or unix_name_unbind and unix_name_drain until it
+    answered 0, in sock_release, which runs at the file's last
+    reference with no other call on the socket in flight (files/
+    fdg.lean's count). unix_name_accept is called with the listener's
+    own record while the caller holds the listener's file.
+    (h) Embryos. connect makes the pair's pipes (ends_make, as
+    socketpair's), sets the other half up whole (its name the
+    listener's, US_NAMED and US_CONN, its peer's pid) and counts it
+    in the pair's refs before unix_name_connect may queue it; what
+    is queued is that half's address. A connect that is not queued
+    unmakes the ends and the count itself: nobody saw the half. A
+    cell's embryo is handed to exactly one of: unix_accept, which
+    makes its file (half_file; the file's release is then the
+    half's) or, with no memory for one, releases it; the
+    listener's drain, which releases it (sock_drop with the reset
+    the reference kernel gives a client never accepted). So a pair
+    is freed when both halves are released, as cut 1's, and
+    unixname_thm.lean's pair_count is of that count.
+    (i) The primitives of files/unixname_prims.h are what that
+    header says: unix_name_same, unix_name_publish and
+    unix_name_unpublish read and write a record's `bound`, type,
+    length and bytes, are called only by unixname.c inside the
+    name lock (and unix_name_same by name_listening, which takes
+    the lock itself), take no lock, do not sleep; two names are one
+    key exactly when their types, lengths and bytes are equal
+    (memcmp over `len` bytes of arrays UNIX_PATH_MAX long, `len`
+    checked by addr_parse); unix_name_wake counts `seq` up under the
+    channel's sleep-queue lock, wakes the channel and notifies poll.
+    (j) Waits. A connect at a full queue and an accept at an empty
+    one read the record's `seq`, ask unixname.c again, and sleep
+    (sleepq_wait on the record's channel, a static address) only on
+    the value read, with no lock held; every change that could let
+    them go on (a connection taken, queued, a backlog set, the name
+    taken back) is followed by unix_name_wake of that record, by
+    unixname.c's text or here (listen, shutdown). No lost wakeup is
+    argued so, as an eventfd's (files/eventfd_inv.lean has that
+    order proved for its own words), not proved here.
+    (k) The name lock (unix_name_lock, class pipe) is taken in
+    thread context with no lock held, by unixname.c and by
+    name_listening, and nothing is taken or slept on under it; no
+    stub reaches this file.
+    (l) Bounds: an address is at most 2 + UNIX_PATH_MAX bytes of a
+    buffer of SOCK_NAME_MAX (addr_parse refuses more; name_out
+    writes at most that); autobind tries UNIX_AUTOBIND_TRIES names.
   files/sockcall.c, the family-neutral socket calls' bodies
     (files/sock.h). It looks a descriptor up with a reference
     (fd_file) and puts it before it returns, at every step; it
@@ -1989,6 +2050,29 @@ establishes is taken as an axiom by everything that runs after it.
     set and sys_getname checks against SOCK_NAME_MAX, in the scratch
     area for the copy out; a family's bind and getname get a buffer
     of SOCK_NAME_MAX bytes.
+    From n2f.2: sys_listen; sys_accept reserves a descriptor
+    (fd_reserve) before the family's accept and gives it back
+    (fd_unreserve) when that answers an error; on 0 it holds the
+    one reference to the new file in the call's state with the
+    table and the slot, and exactly one of sys_accept_commit
+    (fd_commit: the reference is the slot's) and sys_accept_abort
+    (fd_unreserve and file_put) follows in the same call, as the
+    dispatcher's arm has it (dispatch.lean, `accept`: nothing
+    between but the address's three sites, which touch the scratch
+    area and the user's memory); each panics with no file kept. The
+    peer's address is at most SOCK_NAME_MAX bytes of the state's
+    `name` (checked), laid in the scratch area by sock_name_out as
+    getpeername's.
+  files/sock_glue.c's two connects (n2f.2): sys_connect (the
+    address of SOCKADDR_IN_LEN bytes) and sys_connect_name (n bytes,
+    at most SOCK_NAME_MAX, panicking past it) look the descriptor
+    up with a reference and put it; a file of the daemon's is
+    connected as before (inet_connect reads SOCKADDR_IN_LEN bytes
+    of the scratch area and refuses a shorter address by its length
+    before it trusts a byte past it); another family's by its
+    sock_ops' connect on a copy of the area's first n bytes, the
+    rest zero. sock_families gains AF_UNIX (files/unix_glue.c's
+    unix_make).
   files/epoll_alloc.c and the epoll part of files/calls.c, the
     trusted half of an epoll whose operations are the emitted
     files/epoll.c (files/epoll.lean: ctl, waitUser). An epoll is a

@@ -2,8 +2,8 @@
 /* The family-neutral socket calls (files/sock.h; PLAN.md, n2f and
  * n2c; arch/x86_64/INVARIANTS.md, "files/sockcall.c"): the bodies of
  * the dispatcher's arms for shutdown, sendto, recvfrom, sendmsg,
- * recvmsg, getsockopt, setsockopt, bind, getsockname and getpeername
- * (syscall/dispatch.lean), which find the
+ * recvmsg, getsockopt, setsockopt, bind, getsockname, getpeername,
+ * listen, accept and accept4 (syscall/dispatch.lean), which find the
  * file a descriptor names, ask sock_ops_of for its family and call
  * it. A call's bytes are not moved here: the dispatcher runs
  * write's, writev's, read's and readv's statements between a call's
@@ -27,6 +27,8 @@
 #include "files/vfs.h"
 #include "files/sock.h"
 #include "files/fdcall_prims.h"
+#include "files/fdtab_prims.h"
+#include "files/fd.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
 #include "syscall/syscall.h"
@@ -556,4 +558,94 @@ uint64_t sys_setsockopt_buf(uint64_t fd, uint64_t level, uint64_t opt, uint64_t 
     r = ops->setsockopt != NULL ? ops->setsockopt(f, (uint32_t)level, (uint32_t)opt, val, n) : ERR(EOPNOTSUPP);
     file_put(f);
     return r;
+}
+
+/* --- Listeners (n2f.2) -------------------------------------------- */
+
+uint64_t sys_listen(uint64_t fd, uint64_t backlog)
+{
+    const struct sock_ops *ops;
+    uint64_t r;
+    struct file *f = sock_file(fd, &ops, &r);
+    if (f == NULL)
+        return r;
+    r = ops->listen != NULL ? ops->listen(f, (uint32_t)backlog) : ERR(EOPNOTSUPP);
+    file_put(f);
+    return r;
+}
+
+/* accept and accept4, the first half, as sys_pipe2's: the errors in
+ * the reference kernel's order (no file; flags it does not know; not
+ * a socket), a descriptor reserved, then the family's accept, which
+ * may sleep. On 0 the new file, its reserved descriptor and its
+ * peer's address are kept in the call's state: the arm copies the
+ * address out if the program asked (sock_name_out, the sites of
+ * getpeername's shape), then sys_accept_commit, or on a fault
+ * sys_accept_abort. */
+uint64_t sys_accept(uint64_t fd, uint64_t flags)
+{
+    struct file *f = fd_file(fd);
+    if (f == NULL)
+        return ERR(EBADF);
+    flags = (uint32_t)flags;
+    const struct sock_ops *ops = sock_ops_of(f);
+    struct fdtable *t = fd_table();
+    uint64_t r;
+    if ((flags & ~(uint64_t)(O_NONBLOCK | O_CLOEXEC)) != 0) {
+        r = ERR(EINVAL);
+    } else if (ops == NULL) {
+        r = ERR(ENOTSOCK);
+    } else if (ops->accept == NULL) {
+        r = ERR(EOPNOTSUPP);
+    } else if (t == NULL) {
+        r = ERR(EPERM);
+    } else {
+        uint64_t a = fd_reserve(t, 0);
+        if (IS_ERR(a)) {
+            r = a;
+        } else {
+            struct sock_call *c = sock_call();
+            struct file *nf = NULL;
+            uint64_t len = 0;
+            memset(c->name, 0, sizeof c->name);
+            r = ops->accept(f, flags & O_NONBLOCK, &nf, c->name, &len);
+            if (r != 0) {
+                fd_unreserve(t, a);
+            } else {
+                if (len > SOCK_NAME_MAX || nf == NULL)
+                    panic("sys_accept: a name of %lu bytes", len);
+                c->namelen = len;
+                c->atab = t;
+                c->afd = a;
+                c->afile = nf;
+                c->acx = (flags & O_CLOEXEC) != 0;
+            }
+        }
+    }
+    file_put(f);
+    return r;
+}
+
+/* The accepted file into its reserved descriptor: the descriptor. */
+uint64_t sys_accept_commit(void)
+{
+    struct sock_call *c = sock_call();
+    if (c->afile == NULL)
+        panic("sys_accept_commit: no accepted file");
+    uint64_t fd = c->afd;
+    fd_commit(c->atab, fd, c->afile, c->acx != 0);
+    c->afile = NULL;
+    return fd;
+}
+
+/* The address could not be written: the descriptor given back and the
+ * connection closed, as the reference kernel loses it. */
+void sys_accept_abort(void)
+{
+    struct sock_call *c = sock_call();
+    if (c->afile == NULL)
+        panic("sys_accept_abort: no accepted file");
+    fd_unreserve(c->atab, c->afd);
+    file_put(c->afile);
+    c->afile = NULL;
 }

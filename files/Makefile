@@ -110,6 +110,7 @@ PIGEN  := $(ROOT)/.lake/build/bin/pipe2_gen
 EFGEN  := $(ROOT)/.lake/build/bin/eventfd_gen
 SKGEN  := $(ROOT)/.lake/build/bin/sock_gen
 FLGEN  := $(ROOT)/.lake/build/bin/flight_gen
+UNGEN  := $(ROOT)/.lake/build/bin/unixname_gen
 EPGEN  := $(ROOT)/.lake/build/bin/epoll_gen
 NDGEN  := $(ROOT)/.lake/build/bin/netdev_gen
 FUGEN  := $(ROOT)/.lake/build/bin/fuse_gen
@@ -165,7 +166,7 @@ PILEAN := pipe2.lean pipe2_lock.lean pipe2_life.lean pipe2_life_step.lean pipe2_
 
 all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o tmpfs_dir.o tmpfs_pages.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
      opencall.o pipe2call.o resolve.o pollscan.o eventfd.o sock.o epoll.o netdev.o fuse.o fuse_opts.o tmpfs_opts.o \
-     fuse_reply.o fuse_node.o flight.o
+     fuse_reply.o fuse_node.o flight.o unixname.o
 
 $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build rw_gen files.rw_ledger
@@ -304,6 +305,22 @@ $(FLGEN): flight.lean flight_inv.lean flight_gen.lean $(MODEL) $(ROOT)/model/Cut
 
 flight.c: $(FLGEN)
 	$(FLGEN) > $@.tmp && mv $@.tmp $@
+
+# The names of local sockets and their listeners' queues: the eight
+# operations on the pool of name records under the name lock, the
+# invariant, its step theorem (unixname_step.lean, written by
+# unixname_mkstep.py from unixname_custom.py) and what they say of a
+# run (unixname_thm.lean, which unixname_gen imports) -> unixname.c;
+# the lock is concurrency/adaptive.c's by its specification; the
+# pool's storage, the comparison of names and the wake are
+# unix_glue.c's (unixname_prims.h), trusted.
+$(UNGEN): unixname.lean unixname_inv.lean unixname_step.lean unixname_thm.lean unixname_gen.lean $(MODEL) \
+          $(ROOT)/model/Cut.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean \
+          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
+	cd $(ROOT) && $(LAKE) build unixname_gen
+
+unixname.c: $(UNGEN)
+	$(UNGEN) > $@.tmp && mv $@.tmp $@
 
 # The eventfd: its operations, its invariant and step theorem
 # (eventfd_inv.lean, which eventfd_gen imports) -> eventfd.c;
@@ -501,6 +518,7 @@ netdev.o: netdev.c netdev_prims.h $(ROOT)/devices/virtio/virtio_net.h $(ROOT)/sc
 fuse.o: fuse.c fuse_prims.h fuse.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
 sock.o: sock.c sock_prims.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
 flight.o: flight.c unix.h vfs.h
+unixname.o: unixname.c unix.h unixname_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/syscall/syscall.h
 fuse_reply.o: fuse_reply.c fuse_reply.h fuse_reply_prims.h vfs.h pack_prims.h
 fuse_node.o: fuse_node.c fuse_fs.h fuse.h fuse_reply.h vfs.h $(ROOT)/concurrency/adaptive.h $(ROOT)/syscall/syscall.h
 eventfd.o: eventfd.c eventfd_prims.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
@@ -569,6 +587,8 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "sock.c matches sock.lean"
 	$(FLGEN) | diff -u flight.c -
 	@echo "flight.c matches flight.lean"
+	$(UNGEN) | diff -u unixname.c -
+	@echo "unixname.c matches unixname.lean"
 	$(EPGEN) | diff -u epoll.c -
 	@echo "epoll.c matches epoll.lean"
 	$(NDGEN) | diff -u netdev.c -
@@ -615,6 +635,7 @@ clean:
 	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp mtabd.o mtabd.c.tmp tmpfs_dir.o tmpfs_dir.c.tmp tmpfs_pages.o tmpfs_pages.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
 	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp sock.o sock.c.tmp epoll.o epoll.c.tmp netdev.o netdev.c.tmp fuse.o fuse.c.tmp
 	rm -f flight.o flight.c.tmp
+	rm -f unixname.o unixname.c.tmp
 	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp epoll.o epoll.c.tmp netdev.o netdev.c.tmp fuse.o fuse.c.tmp
 	rm -f fuse_reply.o fuse_reply.c.tmp fuse_node.o fuse_node.c.tmp
 	rm -f resolve.o resolve.c.tmp

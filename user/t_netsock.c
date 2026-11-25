@@ -462,9 +462,9 @@ static void client_good(void)
         (unsigned)sb.st_mode & 0777, events(s));
     int f6 = socket(AF_INET6, SOCK_STREAM, 0), e6 = errno;
     int fn = socket(AF_NETLINK, SOCK_RAW, 0), en = errno;
-    int fu = socket(AF_UNIX, SOCK_STREAM, 0), eu = errno;
-    say("t: netsock families: AF_INET6 %d %s; AF_NETLINK %d %s; AF_UNIX %d %s\n", f6, strerror(e6), fn,
-        strerror(en), fu, strerror(eu));
+    /* AF_UNIX left this line with n2f.2: it is served in the kernel,
+     * and user/t_unixname.c is its judge. */
+    say("t: netsock families: AF_INET6 %d %s; AF_NETLINK %d %s\n", f6, strerror(e6), fn, strerror(en));
     int fd = socket(AF_INET, SOCK_DGRAM, 0), ed = errno;
     int fr = socket(AF_INET, SOCK_RAW, 1), err_ = errno;
     int fm = socket(AF_INET, SOCK_STREAM, 262), em = errno;

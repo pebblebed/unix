@@ -836,7 +836,7 @@ bodies):
                        netsock.md; PLAN.md, n2b); the kernel has no
                        protocol. A type bit unknown EINVAL; any
                        other family EAFNOSUPPORT (AF_INET6,
-                       AF_NETLINK, AF_UNIX until n2f), another type
+                       AF_NETLINK), another type
                        ESOCKTNOSUPPORT (raw; datagrams with a 1.0
                        daemon),
                        another protocol EPROTONOSUPPORT (MPTCP):
@@ -867,11 +867,58 @@ bodies):
                        2024 bytes (EMSGSIZE beyond, where Linux's
                        limit is 65507), poll and every wait read
                        the readiness from the start. listen, accept
-                       and accept4 are ENOSYS until n2e
-    connect      42    a struct sockaddr_in. EBADF, ENOTSOCK, EFAULT
-                       (16 bytes are checked whatever addrlen says:
-                       a shorter address at the end of user memory
-                       is EFAULT where Linux answers EINVAL),
+                       and accept4 on these sockets are EOPNOTSUPP
+                       until n2e.
+                       AF_UNIX (n2f.2; files/unix_glue.c over the
+                       emitted files/unixname.c; measured, user/
+                       t_unixname.c): SOCK_STREAM, SOCK_SEQPACKET
+                       and SOCK_DGRAM (SOCK_RAW is taken as
+                       SOCK_DGRAM), protocol 0 or 1; a type of 11
+                       or more EINVAL, another type
+                       ESOCKTNOSUPPORT, another protocol
+                       EPROTONOSUPPORT: a local socket not yet
+                       connected, in the kernel, no daemon. Until
+                       it is connected: a stream's read EINVAL, a
+                       seqpacket's ENOTCONN, a write ENOTCONN,
+                       getpeername ENOTCONN, shutdown 0, poll
+                       POLLOUT|POLLHUP; connected, it is cut 1's
+                       pair (socketpair, below). Names are
+                       abstract names only ("\0name", no inode):
+                       a path is n2f.3's. A datagram socket's
+                       names are not served: its bind is
+                       EOPNOTSUPP and its connect ECONNREFUSED,
+                       where Linux binds and connects (no surveyed
+                       program names a datagram socket abstractly;
+                       syslog's /dev/log is a path)
+    connect      42    the socket looked up (EBADF, ENOTSOCK), the
+                       address copied in: addrlen bytes, as bind's
+                       (negative or over 128 EINVAL; a fault
+                       EFAULT), but for an addrlen of exactly 16,
+                       a struct sockaddr_in's, which an arm of its
+                       own copies whole, NULL EFAULT (n2f.2: the
+                       two arms; before it 16 bytes were checked
+                       whatever addrlen said). Then the family.
+                       AF_UNIX (n2f.2), to an abstract name, the
+                       errors in Linux's order as measured: an
+                       address of two bytes or fewer, of more than
+                       110, or of another family EINVAL; no socket
+                       of the caller's type listening under the
+                       name ECONNREFUSED (none bound to it; one
+                       bound that never listened; a listener of
+                       another type; one shut for reading; a
+                       path); then a listening caller EINVAL and a
+                       connected one EISCONN. The connection is
+                       made at once and the caller may write
+                       before the listener accepts. At a listener
+                       whose backlog is full a non-blocking socket
+                       answers EAGAIN and another sleeps until an
+                       accept makes room (a signal ends the
+                       sleep; the listener's close ECONNREFUSED).
+                       Two threads binding, listening or
+                       connecting one socket at one moment: the
+                       second is refused (EINVAL; a connect
+                       EALREADY), where Linux has it wait.
+                       AF_INET: a struct sockaddr_in;
                        EINVAL for addrlen under 16, EAFNOSUPPORT for
                        another family (AF_UNSPEC too: no
                        disconnect), then the daemon's answer. On a
@@ -1263,14 +1310,72 @@ bodies):
                        INADDR_ANY port 0 binds nothing until the
                        first connect or send, so getsockname says
                        0.0.0.0:0 where Linux has drawn a port.
-                       AF_UNIX: EOPNOTSUPP until n2f's cut 2
+                       AF_UNIX (n2f.2), as measured: an address of
+                       two bytes or fewer, of more than 110 or of
+                       another family EINVAL; a socket that has a
+                       name EINVAL; a name a socket of the same
+                       type has EADDRINUSE (a name is its bytes
+                       and its length, and a stream's and a
+                       seqpacket's are different names); an
+                       address of the family alone is autobind, a
+                       NUL and five hex digits of the kernel's
+                       choosing (ENOSPC after 64 taken names in a
+                       row, where Linux tries them all), and 0 on
+                       a socket that has a name. A connected
+                       socket may be bound. The name is free again
+                       at the close of the socket that bound it.
+                       This kernel's own: at most UNIX_NAMES_MAX
+                       (64) sockets are bound at once, ENOMEM
+                       beyond; a path (a first byte not NUL) and a
+                       datagram socket EOPNOTSUPP
+    listen       50    the socket looked up (EBADF, ENOTSOCK), then
+                       the family. AF_UNIX (n2f.2): a socket with
+                       no name, or connected, EINVAL; a datagram
+                       socket EOPNOTSUPP; else 0, and again to
+                       change the backlog. backlog + 1
+                       connections may wait to be accepted (0 and
+                       a negative one as Linux: 1, and its
+                       maximum), at most UNIX_BACKLOG_MAX (32)
+                       where Linux's limit is somaxconn (4096).
+                       shutdown(SHUT_RD) of a listener stops it:
+                       connect ECONNREFUSED, accept EINVAL.
+                       AF_INET: EOPNOTSUPP until n2e
+    accept       43    the descriptor (EBADF), accept4's flags
+    accept4      288   (SOCK_NONBLOCK and SOCK_CLOEXEC, which are
+                       the new descriptor's; any other EINVAL), a
+                       socket (ENOTSOCK), a descriptor reserved
+                       (EMFILE), then the family. AF_UNIX (n2f.2):
+                       a socket that does not listen EINVAL; the
+                       connection that waited longest, or, with
+                       none, EAGAIN on a non-blocking listener and
+                       a sleep until a connect on another (a
+                       signal ends it). Then, addr not NULL, the
+                       peer's address as getpeername writes it
+                       (an unnamed client: two bytes, the family)
+                       through the length word; a fault there, or
+                       a negative length, is the call's error and
+                       the connection is closed, as Linux loses
+                       it. The accepted socket's own name is its
+                       listener's. A client that closed before the
+                       accept is still accepted, with what it
+                       wrote, then end of file; the listener's
+                       close resets the clients still waiting
+                       (ECONNRESET once, then end of file; EPIPE)
+                       and leaves the accepted ones. AF_INET:
+                       EOPNOTSUPP until n2e
     getsockname  51    the socket looked up, the family's name
     getpeername  52    (ENOTCONN for no peer), then the length word
                        read (EFAULT; negative EINVAL), the name cut
                        to it copied out and its whole length written
                        back, as Linux. AF_INET: 16 bytes, 0.0.0.0:0
-                       for an unbound socket. AF_UNIX: EOPNOTSUPP
-                       until n2f's cut 2
+                       for an unbound socket. AF_UNIX (n2f.2): a
+                       struct sockaddr_un's first bytes, the
+                       family and the name with its NUL; two bytes
+                       for a socket with no name (a pair's, a
+                       client's); getsockopt's SO_ACCEPTCONN says
+                       whether the socket listens and SO_PEERCRED
+                       the pid of the connect's caller, or of the
+                       listener's as of its listen (uid and gid 0)
     statfs       137   the path walked as stat's (EFAULT, ENOENT,
                        ENOTDIR, ...), its last link followed; then
                        the filesystem's struct statfs (120 bytes;

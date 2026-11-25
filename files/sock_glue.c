@@ -34,6 +34,7 @@
 #include "files/sock.h"
 #include "files/sock_glue.h"
 #include "files/sock_prims.h"
+#include "files/unix.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "proc/proc.h"
 #include "syscall/syscall.h"
@@ -944,7 +945,9 @@ static uint64_t inet_make(uint64_t type, uint64_t protocol, uint64_t nonblock, s
 
 /* The families, by number: one line a family. */
 #define AF_MAX_KERNEL 46
+#define AF_UNIX 1
 static sock_maker *const sock_families[AF_MAX_KERNEL] = {
+    [AF_UNIX] = unix_make,              /* local sockets: files/unix_glue.c (n2f.2) */
     [AF_INET] = inet_make,
 };
 
@@ -1027,13 +1030,62 @@ static uint64_t inet_connect(struct file *f, bool has, uint64_t addrlen)
     return e == 0 ? 0 : ERR((uint64_t)e);
 }
 
+/* connect with an address of SOCKADDR_IN_LEN bytes, in the scratch
+ * area when `has` (the dispatcher's first connect arm): the daemon's
+ * sockets here; another family's by its own operation (n2f.2). */
 uint64_t sys_connect(uint64_t fd, bool has, uint64_t addrlen)
 {
     struct fdtable *t = fd_table();
     struct file *f = t != NULL ? fd_lookup(t, (uint32_t)fd) : NULL;
     if (f == NULL)
         return ERR(EBADF);
-    uint64_t r = sock_file_is(f) ? inet_connect(f, has, addrlen) : ERR(ENOTSOCK);
+    const struct sock_ops *ops = sock_ops_of(f);
+    uint64_t r;
+    if (sock_file_is(f)) {
+        r = inet_connect(f, has, addrlen);
+    } else if (ops == NULL) {
+        r = ERR(ENOTSOCK);
+    } else if (!has) {
+        r = ERR(EFAULT);
+    } else if (ops->connect == NULL) {
+        r = ERR(EOPNOTSUPP);
+    } else {
+        uint8_t a[SOCKADDR_IN_LEN];
+        memcpy(a, thread_self()->exec->scratch, sizeof a);
+        r = ops->connect(f, a, sizeof a);
+    }
+    file_put(f);
+    return r;
+}
+
+/* connect with an address of any other length, its n bytes
+ * (0..SOCK_NAME_MAX) in the scratch area (the dispatcher's second
+ * connect arm, n2f.2, which looked the descriptor up first). The
+ * daemon's sockets read SOCKADDR_IN_LEN bytes of the area whatever n
+ * is, and refuse a shorter address by its length before they trust
+ * any byte past it. */
+uint64_t sys_connect_name(uint64_t fd, uint64_t n)
+{
+    if (n > SOCK_NAME_MAX)
+        panic("sys_connect_name: an address of %lu bytes", n);
+    struct fdtable *t = fd_table();
+    struct file *f = t != NULL ? fd_lookup(t, (uint32_t)fd) : NULL;
+    if (f == NULL)
+        return ERR(EBADF);
+    const struct sock_ops *ops = sock_ops_of(f);
+    uint64_t r;
+    if (sock_file_is(f)) {
+        r = inet_connect(f, true, n);
+    } else if (ops == NULL) {
+        r = ERR(ENOTSOCK);
+    } else if (ops->connect == NULL) {
+        r = ERR(EOPNOTSUPP);
+    } else {
+        uint8_t a[SOCK_NAME_MAX];
+        memset(a, 0, sizeof a);
+        memcpy(a, thread_self()->exec->scratch, n);
+        r = ops->connect(f, a, n);
+    }
     file_put(f);
     return r;
 }

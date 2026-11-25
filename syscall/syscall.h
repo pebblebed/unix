@@ -109,6 +109,9 @@
 #define SYS_sendmsg         46
 #define SYS_recvmsg         47
 #define SYS_shutdown        48
+#define SYS_accept          43       /* the listeners (n2f.2) */
+#define SYS_listen          50
+#define SYS_accept4         288
 #define SYS_bind            49       /* the names (n2c) */
 #define SYS_getsockname     51
 #define SYS_getpeername     52
@@ -450,6 +453,8 @@
 #define ESOCKTNOSUPPORT 94
 #define EOPNOTSUPP 95
 #define EAFNOSUPPORT 97
+#define EADDRINUSE 98                     /* a local socket's name is another's (files/unixname.c) */
+#define EALREADY 114
 #define ECONNRESET 104
 #define ENOBUFS 105
 #define EISCONN 106

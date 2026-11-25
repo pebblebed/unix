@@ -2599,6 +2599,50 @@ Implementations:
     the end files (a file is released when its last reference
     goes); pipe2call.lean's two second halves for socketpair's
     descriptors.
+  local socket, names (unixname.c, emitted from unixname.lean;
+    unix_glue.c, trusted, its callers; PLAN.md, n2f.2): socket(2),
+    bind, listen, connect, accept and accept4 on abstract names for
+    stream and seqpacket sockets.
+    The pool. UNIX_NAMES_MAX name records and UNIX_BACKLOG_MAX
+    cells a record, static, never freed, so a record's address is
+    a record's for ever. A record is claimed for one socket by a
+    compare-and-swap of its state word and is that socket's until
+    its free; it is published under a name, looked up, and its
+    queue added to and taken from, under one adaptive lock, the
+    name lock (concurrency/LOCKORDER, files 3). No plain store.
+    Guarantees, each a theorem of unixname_thm.lean of every state
+    the program reaches, any number of CPUs, under SC and x86-TSO:
+    two CPUs inside sections of the name lock are one
+    (name_mutex); no two published records have one name
+    (name_unique); a connection waiting in a cell is a counted
+    holder of its pair, so the pair is not freed while it waits,
+    whatever its client does, and it is taken once, by one accept
+    or by its listener's close (pair_count, queued_live,
+    enqueue_fills, accept_empties, drain_empties); a connect's
+    enqueue lands in a cell of a record that is claimed and
+    published under the name it asked for (connect_lands): the
+    lookup and the enqueue are one section, so a connect holds no
+    reference to a listener and is wholly before the listener's
+    unpublication, whose drain finds what it queued, or after it,
+    and refused; a free record has no name, no backlog and no
+    connection (free_empty).
+    Trusted, by arch/x86_64/INVARIANTS.md's lines for unix_glue.c
+    ((f) to (l)): that a name's bytes are the model's key; the
+    sockets' states; that the callers keep the discipline the
+    model's test stands for; the embryo's making and its hand to
+    accept's file; the two waits. Not proved: that accept takes the
+    connection that waited longest (the least stamp, by the scan's
+    text; unixname_sim.py checks it); no lost wakeup of the two
+    waits (argued as an eventfd's); any bound in steps.
+    A listener's poll is POLLIN with a cell not empty; its gen is
+    its record's wait word, counted up by unix_name_wake before the
+    notify at every connection queued, taken or refused: what
+    epoll_wake.lean asks of a file's gen.
+    Bounds: UNIX_NAMES_MAX sockets bound at once (bind beyond:
+    ENOMEM); UNIX_BACKLOG_MAX connections waiting at a listener; a
+    bind, a connect and an accept each scan the pool or a record's
+    cells once a section, UNIX_NAMES_MAX or UNIX_BACKLOG_MAX
+    passes.
   epoll (epoll.c, emitted from epoll.lean; epoll_alloc.c, trusted,
     makes it with its open file, frees it at the file's release and
     is sys_epoll_create1; calls.c, trusted, has sys_epoll_ctl's and
@@ -2949,7 +2993,8 @@ Implementations:
   local sockets (unix_glue.c, unix_sock_ops): shutdown, the options
     as measured, SCM_RIGHTS in send_ctl and recv_ctl, the empty
     datagram, and call_end freeing a message the call still holds;
-    no bind or getname until n2f's cut 2 (EOPNOTSUPP).
+    from n2f.2 bind, getname, connect, listen and accept on abstract
+    names ("local socket, names", below).
   the daemon's sockets (sock_glue.c, inet_sock_ops; n2c): shutdown,
     getsockopt and setsockopt (SO_TYPE the kernel's; SO_ERROR,
     SO_REUSEADDR, SO_BROADCAST and SO_BINDTODEVICE the daemon's),

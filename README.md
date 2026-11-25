@@ -1816,7 +1816,26 @@ Map of the source tree:
       unix_glue.c        local sockets, AF_UNIX (trusted): a
                          socketpair over two pipes of pipe.c each
                          way, messages as records, SCM_RIGHTS in
-                         flight.c's cells; unix.h its bounds
+                         flight.c's cells; unix.h its bounds; and
+                         socket(2), bind, listen, connect and
+                         accept on abstract names over unixname.c
+      unixname.lean      the local sockets' names and listeners'
+                         queues: a static pool of name records
+                         under one adaptive lock, a connection
+                         queued at the record its name is
+                         published under in one section;
+                         unixname_inv.lean the invariant,
+                         unixname_step.lean its step theorem
+                         (written by unixname_mkstep.py from
+                         unixname_custom.py), unixname_thm.lean
+                         what they say of a run (names unique, a
+                         queued connection a counted holder taken
+                         once, an enqueue lands under the name
+                         asked for, a free record empty; x86-TSO
+                         too); emitted as unixname.c;
+                         unixname_prims.h the pool and the trusted
+                         comparison of names; unixname_sim.py the
+                         program on executions, with four mutants
       epoll.lean         the epoll: an interest list of slots under
                          a lock, a scan that asks the descriptor
                          table again, edges by a file's generation;

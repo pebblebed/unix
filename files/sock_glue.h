@@ -23,6 +23,7 @@ uint64_t sys_socket(uint64_t domain, uint64_t type, uint64_t protocol);
 /* connect(2): the address, SOCKADDR_IN_LEN bytes of it, is in the
  * thread's scratch area when `has` (the dispatcher's copy). */
 uint64_t sys_connect(uint64_t fd, bool has, uint64_t addrlen);
+uint64_t sys_connect_name(uint64_t fd, uint64_t n);
 
 /* Whether f is a socket of this layer (fstat's S_IFSOCK). */
 bool sock_file_is(struct file *f);

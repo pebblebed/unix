@@ -158,7 +158,11 @@ from the primitive's answer, the range checked straight before the
 copy, with the program's length word in and the whole length out
 (four bytes each, the word's address checked once and carried
 across the block); SO_BINDTODEVICE's name in, at most
-SOCK_DEVNAME_MAX (15) bytes. The invariant carries a checked
+SOCK_DEVNAME_MAX (15) bytes; and from n2f.2 accept's and accept4's
+peer address out, by the same three sites as getpeername's, between
+the call's first half and its commit or abort, and connect's
+address in for every length but SOCKADDR_IN_LEN, as bind's. The
+invariant carries a checked
 pointer across the block that uses it by pc range, since the
 pointers are not written there, and inside a chunk loop carries
 `i <= n` and, once

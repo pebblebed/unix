@@ -4,9 +4,11 @@
  * that files/sockcall.c (trusted; the bodies of the dispatcher's
  * arms for socketpair's second half, shutdown, sendto, recvfrom,
  * sendmsg, recvmsg, getsockopt, setsockopt and, from n2c, bind,
- * getsockname and getpeername) can serve them. The
- * creation side is not here: socket(2), connect and which family and
- * type make which object are the creation dispatch's (n2b).
+ * getsockname and getpeername; from n2f.2, listen, accept and accept4,
+ * and connect for a family that gives the operation) can serve them.
+ * The creation side is not here: socket(2), the daemon's connect and
+ * which family and type make which object are the creation
+ * dispatch's (n2b).
  *
  * How a family registers: a socket is an open file (files/vfs.h)
  * whose file_ops table names the family's sock_ops in its `sock`
@@ -87,6 +89,13 @@ struct sock_call {
     uint64_t nameout;                   /* sockcall.c's: the bytes of `name` laid in the scratch
                                            area for the copy out, at most SOCK_NAME_MAX */
     uint64_t msg[7];                    /* sockcall.c's: the msghdr as copied in */
+    struct fdtable *atab;               /* sockcall.c's, accept: the table, the descriptor reserved in
+                                           it, the accepted file (one reference, this call's until the
+                                           commit hands it to the slot or the abort puts it) and its
+                                           close-on-exec; afile NULL with none (n2f.2) */
+    uint64_t afd;
+    struct file *afile;
+    uint64_t acx;
     uint8_t name[SOCK_NAME_MAX];
 };
 #define SOCK_CALL_OFF  2096             /* in the pack; netdev_glue.c and sockcall.c assert the room */
@@ -173,6 +182,28 @@ struct sock_ops {
      * for and reports the whole length. Waits as bind. 0, or
      * ENOTCONN for a peer there is none of. NULL: EOPNOTSUPP. */
     uint64_t (*getname)(struct file *f, uint64_t peer, uint8_t *name, uint64_t *len);
+
+    /* connect(2) (n2f.2): addr is the program's first len bytes
+     * (0..SOCK_NAME_MAX), copied in. May sleep in the family's own
+     * named wait (a full queue; a signal ends it: ERESTARTSYS). 0;
+     * EINVAL for an address the family does not take, ECONNREFUSED,
+     * EISCONN, EAGAIN on a non-blocking file. NULL: the family's
+     * sockets are connected by files/sock_glue.c (the daemon's). */
+    uint64_t (*connect)(struct file *f, const uint8_t *addr, uint64_t len);
+
+    /* listen(2) (n2f.2): backlog as the program gave it (an int).
+     * Does not block. 0; EINVAL for a socket with no name or
+     * connected. NULL: EOPNOTSUPP. */
+    uint64_t (*listen)(struct file *f, uint64_t backlog);
+
+    /* accept(2) and accept4(2) (n2f.2): a connection waiting at f, as
+     * a new open file in *out (one reference, the caller's; nonblock
+     * its O_NONBLOCK, 0 or O_NONBLOCK), its peer's address in name
+     * (SOCK_NAME_MAX bytes, zeroed) and *len. May sleep in the
+     * family's own named wait for a connection (ERESTARTSYS at a
+     * signal). 0; EINVAL for a socket that does not listen, EAGAIN on
+     * a non-blocking file with none waiting. NULL: EOPNOTSUPP. */
+    uint64_t (*accept)(struct file *f, uint64_t nonblock, struct file **out, uint8_t *name, uint64_t *len);
 };
 
 /* The family's operations for f, or NULL when f is not a socket. */

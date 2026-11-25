@@ -424,6 +424,11 @@ What builds what
                                 flight.lean (flight_gen, with
                                 flight_inv, its invariant, step
                                 theorem and x86-TSO form),
+                                unixname.lean (unixname_gen, with
+                                unixname_inv, its invariant,
+                                unixname_step, the step theorem,
+                                whose windows unixname_mkstep.py
+                                writes, and unixname_thm),
                                 fuse.lean (fuse_gen, with fuse_inv,
                                 its invariant, and fuse_step, the
                                 step theorem, whose windows
@@ -435,7 +440,8 @@ What builds what
                                 vncall.c,
                                 fdtab.c, cwdcall.c, fcntl.c,
                                 opencall.c, pipe2call.c, eventfd.c,
-                                flight.c, epoll.c and fuse.c;
+                                flight.c, unixname.c, epoll.c and
+                                fuse.c;
                                 vfs.c, fd_alloc.c, eventfd_alloc.c,
                                 epoll_alloc.c, fuse_glue.c,
                                 unix_glue.c, sockcall.c,
@@ -881,6 +887,11 @@ their lines here say: "Slow step theorems", below):
                                        instructions; one lemma for
                                        every step, the balance of a
                                        count, and a macro a kind)
+    files/unixname_step        ~100 on a cloud container (245
+                                       instructions in windows of
+                                       20, a macro a kind of step,
+                                       cut_clauses; unixname_inv
+                                       ~5, unixname_thm ~1)
     files/epoll_inv            ~190 on a cloud container (233
                                        instructions since e4, 35
                                        clauses, one theorem: a window

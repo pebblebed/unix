@@ -179,6 +179,22 @@ uint64_t sock_msg_name(void);
 uint64_t sock_msg_nameout(void);
 uint64_t sock_devname_len(uint64_t len);
 uint64_t sys_setsockopt_buf(uint64_t fd, uint64_t level, uint64_t opt, uint64_t n);
+/* files/sockcall.c and files/sock_glue.c: listeners (PLAN.md, n2f.2).
+ * sys_listen. sys_accept: accept's and accept4's first half, as
+ * sys_pipe2's: a descriptor reserved, a waiting connection taken (it
+ * may sleep for one), its file and its peer's address kept in the
+ * call's state; 0, or the error with nothing kept. Then, the address
+ * copied out if the program asked (sock_name_out and the sites after
+ * it, as getpeername's), sys_accept_commit, the file into its
+ * descriptor, which it answers; or, on a fault, sys_accept_abort, the
+ * descriptor given back and the file put. sys_connect_name: connect
+ * with an address of n bytes (0..SOCK_NAME_MAX) in the scratch area,
+ * for every length but SOCKADDR_IN_LEN, which is sys_connect's. */
+uint64_t sys_listen(uint64_t fd, uint64_t backlog);
+uint64_t sys_accept(uint64_t fd, uint64_t flags);
+uint64_t sys_accept_commit(void);
+void sys_accept_abort(void);
+uint64_t sys_connect_name(uint64_t fd, uint64_t n);
 /* files/calls.c: the attribute calls (PLAN.md, w2c), each through
  * the node's filesystem's setattr. The path ones read the path in the
  * path buffer; sys_utimensat reads its two timespecs from the

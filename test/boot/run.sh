@@ -440,7 +440,7 @@ boot "init=/bin/t_netsock" "^t: netsock done" || fail=1
 expect serial "/dev/netsock is 10:230; a short read EINVAL; no socket for the daemon itself" grep -q "^d: netsock open: ok, chr 1, rdev 10:230; a small read: -1 Invalid argument; the daemon's own socket: -1 Address family not supported by protocol$" "$serial"
 expect serial "INIT is the first request" grep -q "^d: netsock INIT: len 72, version 1.1, max_send 2040, max_recv 4080, sock 0, unique set$" "$serial"
 expect serial "a socket is S_IFSOCK, writable and hung up before a connect" grep -q "^t: netsock socket: ok, S_IFSOCK 1, mode 777, events 0x14$" "$serial"
-expect serial "the families not served" grep -q "^t: netsock families: AF_INET6 -1 Address family not supported by protocol; AF_NETLINK -1 Address family not supported by protocol; AF_UNIX -1 Address family not supported by protocol$" "$serial"
+expect serial "the families not served" grep -q "^t: netsock families: AF_INET6 -1 Address family not supported by protocol; AF_NETLINK -1 Address family not supported by protocol$" "$serial"
 expect serial "the types and protocols not served" grep -q "^t: netsock types: SOCK_DGRAM -1 Socket type not supported; SOCK_RAW -1 Socket type not supported; IPPROTO_MPTCP -1 Protocol not supported; a flag unknown -1 Invalid argument$" "$serial"
 expect serial "SOCK_CLOEXEC and SOCK_NONBLOCK" grep -q "^t: netsock SOCK_CLOEXEC|SOCK_NONBLOCK: ok, FD_CLOEXEC 1, O_NONBLOCK 1$" "$serial"
 expect serial "a read before connect is the daemon's ENOTCONN" grep -q "^t: netsock read before connect: -1 Socket not connected; a write of nothing: 0$" "$serial"

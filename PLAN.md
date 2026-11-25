@@ -13,11 +13,12 @@ says; this section is where things stand. A page with the same
 content and the older board is doc/plan-board.html (written by
 tools/planboard.py).
 MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
-warning; one "X matches Y" line an emitted file, 86 of them since
-p7's mm.c, and the census at the end), then
+warning; one "X matches Y" line an emitted file, 87 of them since
+p7's mm.c and n2f.2's unixname.c, and the census at the end), then
 `test/boot/run.sh build/kernel.bin` (229
 checks since w2f), then `test/diff/run.sh
-build/kernel.bin` (44 programs agreeing with the reference kernel;
+build/kernel.bin` (45 programs agreeing with the reference kernel
+since n2f.2's t_unixname; 44 before it, and
 43 was written here before n2c's t_udp was counted). The whole gate
 was run once more on 6524ff6, with every grain of 2026-11-25 under
 it, by the coordinating session: 85, 229 and 44, no warning, each at
@@ -119,6 +120,14 @@ too; x86-TSO, the program having no plain store; the simulator
 reads the emitted listing, twelve mutants; found by the model and
 not mended, shown on a boot: two threads of one group in execve
 at once wait for ever; its entry below, "p7 DONE").
+LANDED 2026-11-25, gated: n2f.2 (local sockets with abstract names
+in the kernel: socket(AF_UNIX), bind, autobind, listen, connect,
+accept and accept4, the names of every local socket; the pool of
+names and listeners' queues emitted from files/unixname.lean with
+its invariant, step theorem and theorems, 245 instructions; the
+dispatcher's three new arms and second connect arm, 2240
+instructions and 161 sites; the judge user/t_unixname.c's 59 lines;
+its entry below, "n2f.2 done").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -166,8 +175,10 @@ QUEUE, each cut from something a done grain left owed (its entry
 below has the detail): x-space-entry-kinds, piece (a) (the emitted
 space_protect and space_unmap_run take an untouched entry to name a
 frame; no caller reaches them so since m6, proved of the callers'
-model in piece (b), done; PEB-1112); n2f's cut 2 (AF_UNIX bind,
-listen, accept);
+model in piece (b), done; PEB-1112); n2f.3 (local sockets at
+paths, and a datagram socket's names: its needs in n2f.2's entry,
+"LEFT"; no proved program changes; it waits on x-tmpfs-busy's
+landing in files/tmpfs.c);
 sp2 (thread placement at creation, doc/sched-survey.md); w2e
 (rename); u1f and u1g (FUSE's
 writes, after w2d and w2e); c25 (the three-module join, after the
@@ -7944,6 +7955,224 @@ socket arm; AF_UNIX is one line of its sock_families); the calls'
 link to flight.lean and to fdg.lean as one program; a proof of the
 glue's ends (a small table of two words under a lock: fd.lean's
 get_live in small); paths, with tmpfs.
+(n2f.2, larger model; n2f's cut 2, PEB-1077; taken, 2026-11-25)
+n2f.2 done, 2026-11-25: local sockets with abstract names, in the
+kernel. What is in: socket(AF_UNIX) of SOCK_STREAM and SOCK_SEQPACKET
+(and SOCK_DGRAM, without names), bind to "\0name", autobind, listen
+with its backlog, connect to a name, accept and accept4
+(SOCK_NONBLOCK, SOCK_CLOEXEC), getsockname and getpeername on every
+kind of local socket (a pair's too: two bytes, where cut 1 answered
+EOPNOTSUPP), the listener's readiness for poll and epoll,
+SO_ACCEPTCONN, SO_PEERCRED across a connect, shutdown of a socket
+not connected and of a listener, the closes in every order.
+THE JUDGE FIRST. user/t_unixname.c in test/diff, 59 lines, measured
+on the reference kernel before anything was built: socket's types,
+protocols and flags; a fresh socket's names, reads, writes, poll
+and options; bind's refusals (lengths 0, 1, 111, 200, negative;
+family 2 and 0; a bad pointer and NULL; a pipe; no descriptor),
+bound twice, EADDRINUSE, names that differ by one NUL, a name of
+110 bytes, the name free at its holder's close; getsockname's room
+4, 0, negative, bad pointers; autobind (a NUL and five hex digits,
+two sockets' different, 0 on a socket that has a name, a client
+reaching it); listen (again, backlog -1 and 0), the listener's
+poll, reads, writes, connect, bind and shutdown; accept's refusals
+and accept4's flags; connect's refusals (nobody there; bound, not
+listening; the lengths; family; pointers; a seqpacket socket to a
+stream's name; again EISCONN, elsewhere ECONNREFUSED; listen, bind
+and accept on a connected socket); an echo for each type, the
+client writing before the accept, the names on each end, SO_PEERCRED
+both ways, two writes' bounds, half a close then the whole; a bound
+client's name through accept, through a room of 5; a bad address, a
+bad length pointer, a NULL length and a negative length at accept,
+each losing the connection; three clients accepted in order; the
+backlog at 0, 1 and 3, a blocking connect waiting at a full listener
+and let in by an accept, one refused by the listener's close; poll
+asleep on a listener woken by a connect, epoll's event, a blocking
+accept woken; a client closed before its accept (what it wrote,
+then end of file), a listener closed with a client waiting
+(ECONNRESET, end of file, EPIPE, poll 0x1d) and with a pair
+accepted (which lives on, its names kept), the name bound again; a
+duplicated listener; the frames back. Found there, none foreseen:
+abstract names are a namespace a socket type (a seqpacket connect to
+a stream listener's name is ECONNREFUSED, not EPROTOTYPE, and both
+may bind one name); shutdown of a fresh or a listening socket is 0;
+a connected socket may still be bound; a connect on a connected
+socket looks the name up first (ECONNREFUSED before EISCONN); a bad
+accept address consumes the connection. On the kernel before the
+change (built from HEAD with the judge in its image) the lines
+differ from the first: socket EAFNOSUPPORT, listen and accept
+ENOSYS. On this one all 59 agreed at the first boot.
+THE DESIGN (told to the coordinating session before the proof). One
+new proved program, files/unixname.lean -> files/unixname.c, in
+files/mtabd's shape: a static pool of UNIX_NAMES_MAX (64) name
+records, each with UNIX_BACKLOG_MAX (32) queue cells, never freed,
+so nothing in it is a question of memory's lifetime. A record is
+claimed by a compare-and-swap of its state word for its socket's
+token and is that socket's until its free; publication, lookup and
+the queue are under one adaptive lock, the name lock. A full table
+answers ENOMEM to bind. The table and the queue are one program and
+not two because the lifetime argument is one section: connect finds
+the name and puts its connection in a cell without releasing the
+lock between, so a connect in flight holds no reference to a
+listener: it is wholly before the listener's unpublication (the
+close's drain then finds what it queued) or wholly after
+(ECONNREFUSED). An embryo is the server half of a pair, made by
+cut 1's code over pipe_create's pipes (files/pipe.c and pipe2.lean
+untouched), connected for the client at once; a cell OWNS the
+embryo it holds, a counted half of the pair (flight.lean's
+equation), handed to accept's new file or released by the
+listener's close, which resets the client. A client's close before
+the accept only drops the client's half. A listener holds
+min(backlog + 1, UNIX_BACKLOG_MAX) connections; at a full one a
+non-blocking connect answers EAGAIN and another sleeps on the
+record's wait word. An accept takes the cell with the least stamp
+(a counter a record, drawn under the lock).
+The lock is class pipe (concurrency/LOCKORDER, files 3), not a class
+of its own: the classes are NSLEEPQ (16) and full, as w2b found for
+tmpfs, and the name lock never nests with a pipe's: it is taken in a
+thread with no lock held, and nothing is taken, slept on or called
+under it but a name's comparison and copy. Nothing here wakes or
+touches a socket from a stub.
+PROVED (no sorry; propext, Classical.choice, Quot.sound; of every
+state reached, any number of CPUs, each forever claiming and
+binding a record to any key, setting its backlog, closing it, making
+pairs, connecting them to any key, accepting from any record, bound
+or not, its own or not; under SC and, the program having no plain
+store, x86-TSO: `unixname_tso`). unixname.lean: 245 instructions,
+eight emitted functions (alloc, bind, listen, connect, accept,
+unbind, drain, free). unixname_inv.lean: `Inv`, 53 clauses a CPU and
+three of the state, the frame as one lemma over who may write what
+(`CpuOK.frame`), a lemma a kind of write (`nstw`, `nkw`, `nbw`,
+`qw`, `lockw`, `quiet`). unixname_step.lean: `Inv_step`, a case an
+instruction, written by unixname_mkstep.py, 20 by hand
+(unixname_custom.py). unixname_thm.lean: `name_mutex`;
+`name_unique` (no two published records have one key) with
+`bind_publishes`; `pair_count` (a pair's count is the references
+kept elsewhere, the cells naming it and what the CPUs hold),
+`queued_live`, `held_live`, `freed_unqueued`; `enqueue_fills`,
+`enqueue_refused`, `accept_empties`, `drain_empties` (a connection
+queued is taken once); `connect_lands` (an enqueue names a cell of a
+record that is claimed and published under the key asked for);
+`free_empty` (a free record has no name, no backlog and no
+connection: the close's drain left nothing and nothing came after).
+The lock is taken through its specification (adaptive_spec.lean),
+as mtabd's. The dispatcher: syscall/dispatch.lean 2240 instructions
+from 2134, 161 sites from 154, 70 windows: listen, accept and
+accept4 are arms at the end, and connect has a second arm at the
+end for every address length but SOCKADDR_IN_LEN, the first
+narrowed to that length (HACKING's w1 trick: no pc before 2134
+moved); accept's peer address goes out by nameOut between the
+call's first half and its commit or abort (pipe2's shape, three
+sites an arm), connect's address in by nameIn as bind's; the
+clauses, sites_are_calls, calls_eq, prims_eq, dispatch_copy's table
+(161 rows) and ucopy_sites' rows (143 and 13 chunk rows) extended,
+prog_eq, quiet and the windows by regen_proof.py.
+NOT PROVED, said plainly. A name is a key: the model's `nkey` word
+is the C's `bound` flag with the record's type, length and bytes,
+and the three primitives that read and write it (unix_name_same,
+unix_name_publish, unix_name_unpublish) are bound to the model's
+load and exchanges by reading, called only under the lock
+(files/unixname_prims.h and its axiom line; tools/census.py classes
+the listing's fifteen calls' arguments as named locals and the
+lock's, at risk none, so it asked for no entry, and the binding is
+no less by reading for that). That the glue keeps
+the test's discipline (a record bound, listened on, closed and
+freed by the socket that claimed it; the close at the file's
+release). That accept takes the connection that waited longest
+(the least stamp: the scan's text; the simulator checks it). No
+lost wakeup of the two waits (the word read, the question asked
+again, the sleep on the value read: an eventfd's order, argued).
+No bound in steps (each loop is one scan of the pool or of a
+record's cells).
+ON EXECUTIONS FIRST (files/unixname_sim.py, the pool read as 3
+records of 2 cells): 240 runs of 6000 steps, 1 to 5 CPUs, stalls of
+up to 400 steps, every clause of the invariant, mutual exclusion,
+where each enqueue lands, stamps unique a record, the least stamp
+taken: all held before a line of the proof was written (2767
+publications, 1184 EADDRINUSE, 321 enqueues, 99 accepts, 196
+drained). Mutants, each failing: `twobind` (bind without the lock:
+two records published under one key, 80 of 240), `racyclose` (the
+close's unbind without the lock: a connect that found the name
+queues at a record no longer listening, 35 of 240), `nodrain` (the
+close frees its record undrained, 150), `nohold` (a queued
+connection not a counted holder: an accept racing the client's
+close finds a freed pair, 173).
+TRUSTED (arch/x86_64/INVARIANTS.md has the lines): files/
+unix_glue.c's names ((f) to (l): the sockets' states, the
+discipline, the embryo, the primitives, the waits, the lock, the
+bounds); files/unixname_prims.h; files/sockcall.c's sys_listen,
+sys_accept, sys_accept_commit and sys_accept_abort; files/
+sock_glue.c's sys_connect and sys_connect_name and the family
+table's AF_UNIX; files/sock.h's three new operations and the call
+state's accepted file.
+DIFFERS from the reference kernel, written in syscall/ABI.md: at
+most 64 bound sockets (ENOMEM) and 32 waiting connections a
+listener (Linux: no bound, and somaxconn); a datagram socket's bind
+is EOPNOTSUPP and its connect ECONNREFUSED (cut: no surveyed program
+names a datagram socket abstractly; syslog's /dev/log is a path); a
+path is EOPNOTSUPP to bind and ECONNREFUSED to connect (n2f.3);
+autobind gives up after 64 taken names in a row (ENOSPC); two
+threads binding, listening or connecting ONE socket at one moment:
+the second is refused where Linux has it wait; SO_PEERCRED's uid and
+gid are 0.
+THE GATE, on main at e5f4cc5 with this grain on it, 2026-11-25:
+`make`, no warning, 86 "matches" lines ("unixname.c matches
+unixname.lean" and "dispatch.c matches dispatch.lean" among them),
+test/copy_len 161 sites, the census clean (80 listings, 7287
+instructions, no entry asked for); test/boot/run.sh PASS, 229
+checks; test/diff/run.sh PASS, all 45 programs agreeing at the
+first run, t_unixname's 59 lines among them. Before that, two runs
+of test/boot that did not pass, each explained. (1) On a kernel
+built NOCHECK while the machine was still proving, t_tmpstress
+printed "frames lost 43" (its tolerance is 32): the case touches no
+socket; booted alone six times it passed six, and it passed in the
+gated run: a fifth chance failure of PEB-1108's kind, told to the
+coordinating session. (2) t_netsock's line "the families not
+served" named AF_UNIX, which is served now: the line and its
+expectation mended (user/t_netsock.c, test/boot/run.sh: n2b's
+judge; AF_UNIX's is t_unixname). The first whole `make`, from an
+empty cache, was stopped at the session's two-hour limit with some
+45 modules left and run again from the cache. Build time added, two
+threads, a four-core cloud container: files.unixname_step 101 s,
+unixname_inv 5 s, unixname, unixname_thm and unixname_gen under 2 s
+each; syscall.dispatch is 376 s at 2240 instructions. The
+simulator: 39 s for its 240 runs, about two minutes with the four
+mutants.
+Then rebased onto x-gate-chance-failures (a1c31f1: the two
+harnesses and two judges, no Lean; PLAN.md's two LANDED paragraphs
+kept side by side), and the gate whole again on the rebased tree,
+both sides having changed what the tests run: `make`, no warning,
+86 "matches" lines, the census; test/boot PASS, 229 checks;
+test/diff PASS, 45 of 45, t_unixname's 59 lines among them, each at
+its first run.
+Then onto p7 (dc7ab0f: proc/mm.c emitted from Lean; PLAN.md's
+sentence of the count merged, 87 now), and the gate whole a third
+time, on the tree as pushed: `make`, no warning, 87 "matches"
+lines, the census (81 listings, 7315 instructions); test/boot PASS,
+229 checks; test/diff PASS, 45 of 45, each at its first run.
+LEFT, and cut. (1) PATH NAMES, n2f.3, not begun, by the brief's rule
+(say what they need before starting). Read, not built: they need no
+change to a proved program. files/tmpfs_dir.lean, the walk and the
+name table do not know a node's kind; a socket node is one more
+`kind` of the trusted tmpfs_make (files/tmpfs.c), reached by a new
+vnode operation (mksock; S_IFSOCK in stat; open(2) of it ENXIO).
+bind walks to the parent as mkdir does and makes the node (EEXIST
+is EADDRINUSE), keeps a reference to its vnode for the socket's
+life and binds a record of THIS table under a key that is the
+vnode's address and the type (so a name unlinked and made again is
+another key, and no id is reused while the socket lives); connect
+walks to the vnode (ENOENT; a node not a socket ECONNREFUSED) and
+calls unix_name_connect with that key; getsockname reports the path
+as given, kept beside the key. A judge of its own first (unlink of a
+bound path, EADDRINUSE over a file, a relative path after chdir).
+It waits on x-tmpfs-busy's landing, which is changing files/tmpfs.c
+and the vnode family now. (2) Datagram names
+(bind, sendto and recvfrom to a name), with paths, for syslog.
+(3) The proofs owed above: the stamp's order as a theorem; the two
+waits' no-lost-wakeup as eventfd_inv has it; the glue's states (a
+word with five bits and three transitions). (4) SO_PASSCRED's
+autobind at connect; SCM_CREDENTIALS. (5) Linux lets a second
+thread's bind or connect on one socket wait.
 (m1, smaller model; cut 2026-11-16 on n1k2's finding; taken, 2026-11-16)
 m1 done, 2026-11-16 (8b021d0, and the commit after it for this
 paragraph; its gate on the tree it was done on: make with no
