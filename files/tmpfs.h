@@ -32,6 +32,7 @@
  * reference to the node is gone. Both are written under the tmpfs's
  * lock, by files/tmpfs_dir.c and nothing else. */
 #pragma once
+#include <stdbool.h>
 #include <stdint.h>
 #include "concurrency/adaptive.h"
 #include "files/vfs.h"
@@ -43,6 +44,7 @@
 #define TMPFS_DEAD     2                             /* one removed */
 
 struct tmpfs_ent;
+struct tmpfs_node;
 
 struct tmpfs {
     struct adaptive lock;           /* class tmpfs: the names of every directory of the mount */
@@ -50,7 +52,39 @@ struct tmpfs {
     uint64_t limit;                 /* used never passes it: ENOSPC; written at mount */
     uint64_t next_ino;              /* the next inode number, never reused; RMW */
     struct mount *mnt;
+    uint64_t nodes;                 /* nodes made and not yet released, the root among them; CAS */
+    uint64_t nlimit;                /* nodes never passes it: ENOSPC; 0 none (nr_inodes=0); at mount */
+    uint64_t bnone;                 /* 1: no size limit was asked (size=0), `limit` all of memory */
+    uint64_t stflags;               /* statfs's f_flags of the mount (ST_*), at mount */
+    uint64_t expire;                /* MNT_EXPIRE's mark: exchange */
+    struct tmpfs_node *rootn;       /* the root, from the mount to the unmount's teardown */
 };
+
+/* A mount's arguments (fs_ops.mount's source, files/tmpfs.c): the
+ * limit in pages (0 none), the node limit (0 none), the root's
+ * permission bits, owner and group, and statfs's f_flags. Made by
+ * tmpfs_args_of from a data string, for mount(2) and for the boot's
+ * mount of /tmp alike. */
+struct tmpfs_args {
+    uint64_t pages;
+    uint64_t inodes;
+    uint32_t mode, uid, gid;
+    uint64_t stflags;
+};
+
+/* The data string's len bytes at s read (files/tmpfs_opts.c, with
+ * src0 1 when the call has a source) and turned into *a: the limits
+ * not given half of memory's frames each (the reference kernel's
+ * defaults), the root 1777 and root's. 0, or ERR(EINVAL) for a
+ * string the reference kernel refuses (and the larger numbers
+ * syscall/ABI.md names). */
+uint64_t tmpfs_args_of(const char *s, uint64_t len, uint64_t src0, uint64_t stflags, struct tmpfs_args *a);
+/* Whether m is a tmpfs's mount; MNT_EXPIRE of one (umount2): EBUSY
+ * while a vnode of it is held beyond the mount's and the caller's
+ * reference to its root, else EAGAIN the first time and 0 (unmount)
+ * the next. */
+bool tmpfs_owns(struct mount *m);
+uint64_t tmpfs_expire(struct mount *m);
 
 /* A directory's names: a list of records, newest first, and the
  * cookie the next record gets (from 2, never reused). Both under the
@@ -96,6 +130,8 @@ struct tmpfs_node {
     uint64_t pages;
     uint64_t state;                 /* 0, TMPFS_LIVE or TMPFS_DEAD; under the tmpfs's lock */
     struct vnode *parent;           /* a directory's parent, a root's itself; one reference; under the lock */
+    struct tmpfs_ent *scan;         /* an unmount's place in the directory's list (files/tmpfs.c's
+                                       busy and teardown); under the tmpfs's lock, or the teardown's */
 };
 
 /* A tmpfs vnode is its node (files/tmpfs.c asserts the offset). */

@@ -1,0 +1,421 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The judge of mount(2) of "tmpfs" (PLAN.md, w2g; doc/tmpfs-survey.md,
+ * section 4): the differential test (test/diff/run.sh, syscall/ABI.md)
+ * of the data string's options, what statfs then says, when a full
+ * mount answers ENOSPC (by its pages and by its nodes), and what an
+ * unmount answers. Hosted C against musl 1.2.5, run as init on the
+ * reference kernel and on this one; no typed input.
+ *
+ * Each mount is over /mnt/a, a directory of the image, and unmounted
+ * after its lines. A line prints the call's answer and, for a mount
+ * taken, statfs's counts and the root's attributes. The two kernels'
+ * memories differ, so a count that is the default (half of memory's
+ * pages, for the pages and for the nodes alike) is printed "half",
+ * a percentage's pages by their relation to 100%'s, and the nodes
+ * free as the nodes made (files - ffree); never a device number, an
+ * inode number or a time. Where this kernel answers otherwise by
+ * design (syscall/ABI.md, mount), a "d: " line, not compared.
+ *
+ * A line's calls are made in the order its arguments are written:
+ * the tree's compiler (clang) evaluates them left to right, and both
+ * kernels run the one binary. */
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mount.h>
+#include <sys/stat.h>
+#include <sys/statfs.h>
+#include <unistd.h>
+
+#define D "/mnt/a"
+#define TMPFS_MAGIC 0x01021994l
+
+static const char *en(int e)
+{
+    static char other[24];
+    switch (e) {
+    case 0: return "0";
+    case ENOENT: return "ENOENT";
+    case EEXIST: return "EEXIST";
+    case ENOTDIR: return "ENOTDIR";
+    case EINVAL: return "EINVAL";
+    case EBUSY: return "EBUSY";
+    case ENOSPC: return "ENOSPC";
+    case EAGAIN: return "EAGAIN";
+    case ENODEV: return "ENODEV";
+    case EROFS: return "EROFS";
+    case ENOMEM: return "ENOMEM";
+    default:
+        snprintf(other, sizeof other, "errno %d", e);
+        return other;
+    }
+}
+
+static const char *res(long r) { return r < 0 ? en(errno) : "0"; }
+
+static long half_blocks, half_files;
+
+/* A count: "half" where it is the default's. */
+static const char *cnt(long x, long half)
+{
+    static char b[2][32];
+    static int k;
+    k ^= 1;
+    if (x == half)
+        return "half";
+    snprintf(b[k], sizeof b[k], "%ld", x);
+    return b[k];
+}
+
+/* The data string printed with its '\n's as "\n". */
+static const char *shown(const char *s)
+{
+    static char b[128];
+    if (s == NULL)
+        return "NULL";
+    size_t j = 0;
+    for (; *s && j + 3 < sizeof b; s++) {
+        if (*s == '\n') {
+            b[j++] = '\\';
+            b[j++] = 'n';
+        } else
+            b[j++] = *s;
+    }
+    b[j] = 0;
+    return b;
+}
+
+/* statfs and the root of the mount over D. */
+static void describe(void)
+{
+    struct statfs f;
+    struct stat s;
+    if (statfs(D, &f) != 0 || stat(D, &s) != 0) {
+        printf("t:   statfs %s\n", en(errno));
+        return;
+    }
+    printf("t:   type %d, blocks %s, bfree %s, bavail %s, files %s, made %ld, mode %o, uid %u, gid %u, "
+           "nlink %ld, flags %#lx\n",
+           f.f_type == TMPFS_MAGIC, cnt((long)f.f_blocks, half_blocks), cnt((long)f.f_bfree, half_blocks),
+           cnt((long)f.f_bavail, half_blocks), cnt((long)f.f_files, half_files),
+           (long)(f.f_files - f.f_ffree), (unsigned)s.st_mode, (unsigned)s.st_uid, (unsigned)s.st_gid,
+           (long)s.st_nlink, (long)f.f_flags);
+}
+
+/* One mount over D with source "tmpfs": its answer, what statfs
+ * says, and the unmount's answer. */
+static void one(const char *data)
+{
+    long r = mount("tmpfs", D, "tmpfs", 0, data);
+    printf("t: [%s] %s\n", shown(data), res(r));
+    if (r == 0) {
+        describe();
+        r = umount2(D, 0);
+        if (r != 0)
+            printf("t:   umount %s\n", en(errno));
+    }
+}
+
+/* A mount ours refuses by design (syscall/ABI.md): its answer on a
+ * "d: " line, and unmounted where it was taken. */
+static void differs(const char *data)
+{
+    long r = mount("tmpfs", D, "tmpfs", 0, data);
+    printf("d: [%s] %s\n", shown(data), res(r));
+    if (r == 0)
+        umount2(D, 0);
+}
+
+static long blocks_of(const char *data)
+{
+    struct statfs f;
+    if (mount("tmpfs", D, "tmpfs", 0, data) != 0)
+        return -1;
+    statfs(D, &f);
+    umount2(D, 0);
+    return (long)f.f_blocks;
+}
+
+static const char *accepted[] = {
+    NULL, "", ",", ",,", "size=64k,mode=700", "size=64k", "size=0", "size=1", "size=4095", "size=4096",
+    "size=4097", "size=1k", "size=1K", "size=1m", "size=1M", "size=1g", "size=1t", "size=1p", "size=0%",
+    "size=%", "size=k", "size=k%", "size=0x10", "size=0x10k", "size=0X10", "size=010", "size=0x1e",
+    "size=1,size=2m", "size=2m,size=1", "nr_blocks=16", "nr_blocks=0", "nr_blocks=1k", "nr_blocks=0x10",
+    "nr_blocks=16,size=1m", "size=1m,nr_blocks=16", "nr_inodes=4", "nr_inodes=0", "nr_inodes=1",
+    "nr_inodes=1k", "nr_inodes=0x10", "nr_inodes=k", "mode=700", "mode=0700", "mode=1777", "mode=0",
+    "mode=00", "mode=77777", "mode=777777", "mode=37777777777", "mode=+700", "mode=700\n",
+    "mode=700,mode=755", "uid=1000", "uid=0x10", "uid=010", "uid=+5", "uid=00", "uid=4294967294",
+    "uid=0xfffffffe", "uid=5\n", "gid=1000", "gid=0x10", "gid=1,uid=2,gid=3",
+    "uid=1,gid=2,mode=751,size=1m,nr_inodes=9", "huge=never", "huge=always", "huge=within_size",
+    "huge=advise", "inode32", "inode64", "noswap", "inode32,inode64", "rw", "async", "dirsync", "nomand",
+    "lazytime", "nolazytime", "rw=x", "size=1m,", ",size=1m", "size=1m,,mode=700", NULL,
+};
+
+static const char *refused[] = {
+    "size=1%k", "size=abc", "size=", "size", "size=12x", "size=0x", "size=0xg", "size=08", "size=-1",
+    "size=+1", "size= 1", "size=1 ", "size=1\n", "size=1kk", "size=64k,1", "size=1%%", "nr_blocks=1%",
+    "nr_blocks=", "nr_blocks=1k%", "nr_inodes=1%", "nr_inodes=", "nr_inodes", "nr_inodes=4\n",
+    "nr_inodes=1k%", "mode=8", "mode=778", "mode=40000000000", "mode=0x1ff", "mode=700\n\n", "mode=",
+    "mode", "mode=-1", "mode=700,7", "mode=\n", "mode=0x", "uid=4294967295", "uid=4294967296", "uid=",
+    "uid", "uid=-1", "uid=a", "uid=0x", "uid=0xffffffff", "uid=08", "gid=4294967295", "gid=", "bogus=1",
+    "bogus", "=1", "=", "size=1m,=x", "Size=1m", "SIZE=1m", "inode64=1", "noswap=", "huge=bogus", "huge",
+    "huge=deny", "huge=force", "huge=Never", "huge=", "huge=never,huge=bogus", "huge=nev", "huge=never\n",
+    "mpol=default", "mpol=bind:0", "mpol=bogus", "quota", "usrquota", "grpquota",
+    "usrquota_block_hardlimit=1m", "source=x", "source=", "source", "source=x,source=y", "noatime",
+    "nodev", "nosuid", "noexec", "relatime", "strictatime", "defaults", "user_xattr", "ro,1", ",1",
+    "size=1m,,5", "uid=1,2", "x=1,2", "size=1m,a", NULL,
+};
+
+static void pages(void)
+{
+    /* 1.2's case: size=64k,mode=700 filled. */
+    long r = mount("tmpfs", D, "tmpfs", 0, "size=64k,mode=700");
+    printf("t: small: %s\n", res(r));
+    describe();
+    int fd = open(D "/fill", O_WRONLY | O_CREAT, 0644);
+    char page[4096];
+    memset(page, 'f', sizeof page);
+    long total = 0, w;
+    while ((w = write(fd, page, sizeof page)) > 0)
+        total += w;
+    printf("t: fill wrote %ld, then %s\n", total, en(errno));
+    describe();
+    printf("t: when full: mkdir %s, ftruncate to 1 MB %s\n", res(mkdir(D "/dd", 0755)), res(ftruncate(fd, 1 << 20)));
+    long w1 = pwrite(fd, "x", 1, 65536);
+    printf("t: when full: a byte past the pages %s; one inside a page %ld\n", res(w1), (long)pwrite(fd, "x", 1, 10));
+    printf("t: umount with a file open: %s\n", res(umount2(D, 0)));
+    close(fd);
+    printf("t: umount after its close: %s\n", res(umount2(D, 0)));
+
+    /* A write cut short at the limit. */
+    mount("tmpfs", D, "tmpfs", 0, "size=8k");
+    fd = open(D "/f", O_WRONLY | O_CREAT, 0644);
+    char big[10000];
+    memset(big, 1, sizeof big);
+    long w2 = write(fd, big, sizeof big);
+    long w3 = write(fd, big, sizeof big);
+    printf("t: size=8k: a write of 10000 %ld; the next %s\n", w2, res(w3));
+    close(fd);
+    printf("t: umount: %s\n", res(umount2(D, 0)));
+
+    /* What charges a page and what gives it back. */
+    struct statfs f;
+    mount("tmpfs", D, "tmpfs", 0, "size=16k,nr_inodes=3");
+    fd = open(D "/a", O_RDWR | O_CREAT, 0644);
+    statfs(D, &f);
+    printf("t: an empty file: bfree %ld, ffree %ld\n", (long)f.f_bfree, (long)f.f_ffree);
+    pwrite(fd, "x", 1, 8192);
+    statfs(D, &f);
+    printf("t: a byte at 8192: bfree %ld\n", (long)f.f_bfree);
+    ftruncate(fd, 0);
+    statfs(D, &f);
+    printf("t: truncated to 0: bfree %ld\n", (long)f.f_bfree);
+    close(fd);
+    unlink(D "/a");
+    statfs(D, &f);
+    printf("t: unlinked: ffree %ld\n", (long)f.f_ffree);
+    printf("t: umount: %s\n", res(umount2(D, 0)));
+}
+
+static void nodes(void)
+{
+    struct statfs f;
+    char p[64];
+    mount("tmpfs", D, "tmpfs", 0, "nr_inodes=4");
+    statfs(D, &f);
+    printf("t: nr_inodes=4: files %ld, ffree %ld\n", (long)f.f_files, (long)f.f_ffree);
+    for (int i = 0; i < 5; i++) {
+        snprintf(p, sizeof p, D "/f%d", i);
+        int r = open(p, O_WRONLY | O_CREAT, 0644);
+        int e = errno;
+        statfs(D, &f);
+        printf("t: create %d: %s, ffree %ld\n", i, r >= 0 ? "0" : en(e), (long)f.f_ffree);
+        if (r >= 0)
+            close(r);
+    }
+    printf("t: full of nodes: mkdir %s\n", res(mkdir(D "/d", 0755)));
+    int fd = open(D "/f0", O_WRONLY | O_CREAT, 0644);
+    printf("t: full: O_CREAT of a name there %s\n", res(fd));
+    if (fd >= 0)
+        close(fd);
+    printf("t: full: O_CREAT|O_EXCL of it %s, mkdir of it %s\n",
+           res(open(D "/f0", O_WRONLY | O_CREAT | O_EXCL, 0644)), res(mkdir(D "/f0", 0755)));
+    int keep = open(D "/f1", O_RDONLY);
+    unlink(D "/f1");
+    statfs(D, &f);
+    printf("t: unlinked and open: ffree %ld; umount %s\n", (long)f.f_ffree, res(umount2(D, 0)));
+    close(keep);
+    statfs(D, &f);
+    printf("t: closed: ffree %ld\n", (long)f.f_ffree);
+    unlink(D "/f0");
+    statfs(D, &f);
+    printf("t: unlinked: ffree %ld\n", (long)f.f_ffree);
+    long m1 = mkdir(D "/d", 0755), m2 = mkdir(D "/d/e", 0755);
+    printf("t: mkdir %s, mkdir under it %s\n", res(m1), m1 == 0 && m2 != 0 ? en(errno) : res(m2));
+    statfs(D, &f);
+    printf("t: directories: ffree %ld\n", (long)f.f_ffree);
+    long r1 = rmdir(D "/d/e"), r2 = rmdir(D "/d");
+    statfs(D, &f);
+    printf("t: rmdir %s, %s: ffree %ld\n", r1 == 0 ? "0" : "failed", res(r2), (long)f.f_ffree);
+    printf("t: umount: %s\n", res(umount2(D, 0)));
+
+    mount("tmpfs", D, "tmpfs", 0, "nr_inodes=1");
+    long c = open(D "/a", O_WRONLY | O_CREAT, 0644);
+    int ce = errno;
+    printf("t: nr_inodes=1: create %s, mkdir %s\n", c >= 0 ? "0" : en(ce), res(mkdir(D "/a", 0755)));
+    printf("t: umount: %s\n", res(umount2(D, 0)));
+}
+
+static void unmounts(void)
+{
+    mount("tmpfs", D, "tmpfs", 0, "nr_inodes=8,size=8k");
+    mkdir(D "/a", 0755);
+    mkdir(D "/a/b", 0755);
+    int fd = open(D "/a/b/f", O_WRONLY | O_CREAT, 0644);
+    write(fd, "hello", 5);
+    printf("t: a file open two down: umount %s\n", res(umount2(D, 0)));
+    close(fd);
+    int dfd = open(D "/a/b", O_RDONLY | O_DIRECTORY);
+    printf("t: a directory open: umount %s\n", res(umount2(D, 0)));
+    close(dfd);
+    dfd = open(D, O_RDONLY | O_DIRECTORY);
+    printf("t: its root open: umount %s\n", res(umount2(D, 0)));
+    close(dfd);
+    chdir(D "/a");
+    printf("t: a cwd inside: umount %s\n", res(umount2(D, 0)));
+    chdir("/");
+    printf("t: with its tree and nothing held: umount %s\n", res(umount2(D, 0)));
+    printf("t: the tree gone: %s\n", res(access(D "/a", F_OK)));
+    printf("t: again: umount %s\n", res(umount2(D, 0)));
+
+    mount("tmpfs", D, "tmpfs", 0, 0);
+    mkdir(D "/a", 0755);
+    chdir(D "/a");
+    rmdir(D "/a");
+    printf("t: a removed cwd inside: umount %s\n", res(umount2(D, 0)));
+    chdir("/");
+    printf("t: released: umount %s\n", res(umount2(D, 0)));
+
+    mount("tmpfs", D, "tmpfs", 0, 0);
+    mkdir(D "/x", 0755);
+    long in = mount("tmpfs", D "/x", "tmpfs", 0, "size=4k");
+    printf("t: a mount inside a tmpfs: %s; rmdir of it %s; the outer's umount %s\n", res(in),
+           res(rmdir(D "/x")), res(umount2(D, 0)));
+    long i1 = umount2(D "/x", 0), o1 = umount2(D, 0);
+    printf("t: the inner's umount %s, then the outer's %s\n", i1 == 0 ? "0" : en(errno), res(o1));
+
+    mount("tmpfs", D, "tmpfs", 0, 0);
+    mkdir(D "/y", 0755);
+    printf("t: umount of a directory in it %s; of its root with a slash %s\n", res(umount2(D "/y", 0)),
+           res(umount2(D "/", 0)));
+
+    mount("tmpfs", D, "tmpfs", 0, 0);
+    printf("t: MNT_DETACH: %s\n", res(umount2(D, MNT_DETACH)));
+    mount("tmpfs", D, "tmpfs", 0, 0);
+    printf("t: MNT_FORCE: %s\n", res(umount2(D, MNT_FORCE)));
+    mount("tmpfs", D, "tmpfs", 0, 0);
+    long x1 = umount2(D, MNT_EXPIRE);
+    int xe = errno;
+    printf("t: MNT_EXPIRE: %s, then %s\n", x1 == 0 ? "0" : en(xe), res(umount2(D, MNT_EXPIRE)));
+
+    mount("tmpfs", D, "tmpfs", 0, 0);
+    long st = mount("tmpfs", D, "tmpfs", 0, 0);
+    printf("d: a second mount on the directory %s\n", res(st));
+    umount2(D, 0);
+    if (st == 0)
+        umount2(D, 0);
+}
+
+static void targets(void)
+{
+    printf("t: on a file: %s; with an option refused %s; on no such name %s\n",
+           res(mount("tmpfs", "/bin/t_tmpmount", "tmpfs", 0, 0)),
+           res(mount("tmpfs", "/bin/t_tmpmount", "tmpfs", 0, "bogus")),
+           res(mount("tmpfs", "/mnt/nope", "tmpfs", 0, "bogus")));
+    long r = mount(NULL, D, "tmpfs", 0, 0);
+    printf("t: a NULL source: %s\n", res(r));
+    if (r == 0)
+        umount2(D, 0);
+    r = mount(NULL, D, "tmpfs", 0, "source=x");
+    printf("t: source=x with no source: %s\n", res(r));
+    if (r == 0)
+        umount2(D, 0);
+    r = mount(NULL, D, "tmpfs", 0, "source=,1");
+    printf("t: source=,1 with no source: %s\n", res(r));
+    if (r == 0)
+        umount2(D, 0);
+    struct { unsigned long f; const char *name; } fl[] = {
+        { MS_NOSUID | MS_NODEV | MS_NOEXEC, "nosuid,nodev,noexec" }, { MS_NOATIME, "noatime" },
+        { MS_SYNCHRONOUS, "sync" }, { MS_DIRSYNC, "dirsync" }, { MS_MGC_VAL, "MS_MGC_VAL" },
+        { MS_SILENT, "silent" },
+    };
+    for (unsigned i = 0; i < sizeof fl / sizeof fl[0]; i++) {
+        r = mount("tmpfs", D, "tmpfs", fl[i].f, 0);
+        printf("t: flags %s: %s\n", fl[i].name, res(r));
+        if (r == 0) {
+            describe();
+            umount2(D, 0);
+        }
+    }
+    r = mount("tmpfs", D, "tmpfs", MS_RDONLY, 0);
+    long w = open(D "/x", O_WRONLY | O_CREAT, 0644);
+    printf("d: MS_RDONLY: %s; a create in it %s\n", res(r), res(w));
+    if (w >= 0)
+        close((int)w);
+    if (r == 0)
+        umount2(D, 0);
+    /* The superblock's flags in the data string: taken (their
+     * flags in statfs are not compared: syscall/ABI.md). */
+    static const char *sb[] = { "ro", "sync", "mand", "ro=x,1", "ro=1", NULL };
+    for (int i = 0; sb[i] != NULL; i++) {
+        r = mount("tmpfs", D, "tmpfs", 0, sb[i]);
+        printf("t: %s in the data: %s\n", sb[i], res(r));
+        if (r == 0)
+            umount2(D, 0);
+    }
+}
+
+static void percents(void)
+{
+    long b100 = blocks_of("size=100%"), b50 = blocks_of("size=50%"), b10 = blocks_of("size=10%");
+    long b1000 = blocks_of("size=1000%"), b1k = blocks_of("size=1k%"), b1 = blocks_of("size=1%,mode=1");
+    long b101 = blocks_of("size=101%");
+    printf("t: 100%% is all of memory's pages: %d\n", b100 / 2 == half_blocks);
+    printf("t: 50%% rounds up: %d; 10%% %d; 1000%% %d; 1k%% %d; 1%% %d; 101%% %d\n",
+           b50 == (b100 + 1) / 2, b10 == (b100 * 10 + 99) / 100, b1000 == b100 * 10,
+           b1k == (b100 * 1024 + 99) / 100, b1 == (b100 + 99) / 100, b101 == (b100 * 101 + 99) / 100);
+}
+
+int main(void)
+{
+    struct statfs f;
+    if (mount("tmpfs", D, "tmpfs", 0, 0) != 0 || statfs(D, &f) != 0) {
+        printf("t: no default mount: %s\n", en(errno));
+        for (;;)
+            pause();
+    }
+    half_blocks = (long)f.f_blocks;
+    half_files = (long)f.f_files;
+    umount2(D, 0);
+    printf("t: the default's pages and nodes are one count: %d\n", half_blocks == half_files);
+    one(accepted[0]);
+    for (int i = 1; accepted[i] != NULL; i++)
+        one(accepted[i]);
+    for (int i = 0; refused[i] != NULL; i++)
+        one(refused[i]);
+    /* Numbers past 2^52: the reference kernel keeps them modulo 2^64. */
+    differs("size=1e");
+    differs("size=16e");
+    differs("size=99999999999999999999");
+    differs("nr_inodes=18014398509481983");
+    percents();
+    pages();
+    nodes();
+    unmounts();
+    targets();
+    printf("t: done\n");
+    fflush(stdout);
+    for (;;)
+        pause();
+}

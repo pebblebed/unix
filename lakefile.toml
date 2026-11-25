@@ -58,6 +58,7 @@ defaultTargets = [
   "netdev_gen",
   "fuse_gen",
   "fuse_opts_gen",
+  "tmpfs_opts_gen",
   "fuse_reply_gen",
   "fuse_node_gen",
   "epoll_gen",
@@ -1005,6 +1006,9 @@ roots = [
   "files.fuse_opts",
   "files.fuse_opts_run",
   "files.fuse_opts_gen",
+  "files.tmpfs_opts",
+  "files.tmpfs_opts_run",
+  "files.tmpfs_opts_gen",
   "files.fuse_reply",
   "files.fuse_reply_run",
   "files.fuse_reply_gen",
@@ -1116,6 +1120,11 @@ root = "files.fuse_gen"
 name = "fuse_opts_gen"
 srcDir = "."
 root = "files.fuse_opts_gen"
+
+[[lean_exe]]
+name = "tmpfs_opts_gen"
+srcDir = "."
+root = "files.tmpfs_opts_gen"
 
 [[lean_exe]]
 name = "fuse_reply_gen"

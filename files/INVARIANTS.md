@@ -1346,9 +1346,10 @@ The tmpfs (files/tmpfs_dir.lean -> tmpfs_dir.c, files/tmpfs_pages.lean
 -> tmpfs_pages.c, each with _inv, _step and _thm; files/tmpfs.c the
 glue, trusted; PLAN.md, w2b to w2d; doc/tmpfs-survey.md). A filesystem
 whose names and bytes are kernel memory, mounted on /tmp at boot
-(arch/x86_64/boot/start.c): files and nested directories, create,
-write, read, O_TRUNC, O_APPEND, holes, unlink, mkdir, rmdir and the
-attribute calls. Rename, links and mount(2)'s options are w2e to w2g's.
+(arch/x86_64/boot/start.c) and by mount(2) with its options (w2g;
+files/tmpfs_opts.lean, below): files and nested directories, create,
+write, read, O_TRUNC, O_APPEND, holes, unlink, mkdir, rmdir, the
+attribute calls and the unmount. Rename and links are w2e and w2f's.
 The design. One name lock per mount (struct tmpfs::lock, class
 tmpfs): every search of a directory's list and every change of it is
 one section of it, in the seven emitted functions and nowhere else.
@@ -1379,7 +1380,13 @@ and to no other, so a write past the end leaves the pages between
 as holes. A file is at most TMPFS_FILE_MAX bytes (TMPFS_SLOTS *
 TMPFS_SLOTS pages): EFBIG past it. The mount's `used` counts the
 frames of bytes in its files' indexes and never passes `limit`
-(half of memory's frames, Linux's default): ENOSPC there; a frame
+(size= in pages; half of memory's frames by default, as Linux's;
+all of them for size=0, which statfs reports as no limit): ENOSPC
+there; its `nodes` counts the nodes made and not released, the root
+among them, and never passes `nlimit` (nr_inodes; the same default;
+none at 0): a create or mkdir there is ENOSPC, but for a name that
+is there, which is answered as the reference kernel's lookup
+answers it before its charge (files/tmpfs.c, node_charge); a frame
 that cannot be had, or the free frames at m5's reserve
 (USER_FRAME_RESERVE, vm/space.h, the same racy read as a program's
 write's), is ENOMEM; a write that has taken bytes answers them.
@@ -1572,18 +1579,45 @@ as the mount table's is); the order of cookies and that a listing
 answers the greatest below its bound (files/tmpfs_dir_sim.py checks
 both on executions); that a hole reads as zeros and a read returns
 the bytes written (tmpfs.c's copies; user/t_tmpfs.c judges them);
-a bound on the name lock's section (a directory's length, not
-bounded until nr_inodes: w2g) or the node lock's (the call's
-count); the frames of bytes as a bound on memory beyond `limit`
-(index frames are not charged: at most one for each TMPFS_SLOTS
-pages and one root a file).
+a bound on the name lock's section (a directory's length, at most
+the mount's node limit where it has one; an unmount's busy answer,
+two passes of every list) or the node lock's (the call's count);
+that busy is exact (files/tmpfs.c, held_beyond: the filesystem's
+own references counted against each node's count, the nodes
+reached against `nodes`; judged by user/t_tmpmount.c's lines);
+the frames of bytes as a bound on memory beyond `limit` (index
+frames are not charged: at most one for each TMPFS_SLOTS pages and
+one root a file).
 Simulators: files/tmpfs_dir_sim.py and files/tmpfs_pages_sim.py
 (each the emitted program's listing with the invariant's clauses;
 four changes to each fail). Judges: user/t_tmpfs.c in test/diff, a
 hundred and twenty lines against the reference kernel's tmpfs; the
 shell session's "t: tmp hi 0"; user/t_tmpstress.c in test/boot,
 four threads on eight names, ending with no name, no frame a
-tmpfs's and the free frames back.
+tmpfs's and the free frames back; user/t_tmpmount.c in test/diff,
+mount(2)'s options, statfs's counts, ENOSPC by pages and by nodes,
+and the unmount's answers against the reference kernel's.
+
+The tmpfs's mount options (files/tmpfs_opts.lean -> tmpfs_opts.c,
+with tmpfs_opts_run.lean; PLAN.md, w2g). tmpfs_opts_parse(s, len,
+src0, o) reads mount(2)'s data string for "tmpfs" a byte at a time
+as the reference kernel's shmem_parse_options and fs_parse read it:
+size=, nr_blocks=, nr_inodes= (memparse), mode= (octal), uid=, gid=
+(kstrtouint, base 0), huge=, inode32, inode64, noswap, source=, the
+superblock's flag words; the module's comment has every rule.
+Guarantees, of one CPU running it alone from its first instruction
+(files/path_run.lean's run), in the form of fuse_opts_run's:
+opts_inside, every byte read is at s + i with i < len (no NUL
+needed, nothing past the string); opts_ends, the run is over within
+(len + 2) * optsW + optsC instructions (756 and 71). Not proved: that
+its answer is the reference kernel's (judged: user/t_tmpmount.c's
+option lines, and the host run of the emitted text on every one of
+them, PLAN.md); that the C's 64-bit words hold the model's numbers
+(the parser keeps every number at most TMPFS_OPT_MAX, 2^52, before
+it multiplies by at most 1024, and a percentage at most
+TMPFS_PCT_MAX). Relies on: the caller's length is the string's, and
+the string is the calling thread's own (mountcall.c) or a constant
+(start.c).
 
 The initramfs's lookup (files/ifs.lean -> ifs.c; it was
 initramfs.c's, trusted). ifs_find(dir, name, len) is what ifs_lookup
@@ -1925,6 +1959,23 @@ Implementations:
     and never copied, so the tree lives as long as the kernel and
     `release` does nothing. statfs is ramfs's answer (RAMFS_MAGIC,
     a page, NAME_MAX, no counts; fsid the mount's st_dev).
+  tmpfs (tmpfs.c, trusted; mountcall.c's mount(2) and start.c's
+    mount of /tmp its callers; PLAN.md, w2b to w2g): `source` is a
+    struct tmpfs_args, made by tmpfs_args_of from a data string
+    (tmpfs_opts.c, emitted and proved: "The tmpfs's mount options"
+    above): the limit in pages and the node limit (0 none each), the
+    root's mode, owner and group, statfs's flags. The root is node
+    1, its own parent, charged as a node. busy is exact against the
+    filesystem's lookups, under the name lock (held_beyond): every
+    node reached by the lists has exactly its name's reference and
+    its child directories' parent words' (the root its own word's,
+    the mount's and the unmounter's), and the nodes reached are all
+    the nodes made and not released; a walk inside holds one and
+    takes another only inside a section of that lock. unmount frees
+    every record, frame and node by the same walk, and panics where
+    a node or a page is left counted. statfs: TMPFS_MAGIC, the
+    limits and what is not charged (0s for none), NAME_MAX, the
+    flags.
   fuse (fuse_mount.c, trusted; mountcall.c's mount(2) its one
     caller; PLAN.md, u1d, u1e): `source` is a struct
     fuse_mount_args, a /dev/fuse connection (fuse.h) and the options

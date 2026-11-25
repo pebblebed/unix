@@ -321,10 +321,18 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             held across a block: a
                                             record's kmalloc and
                                             kfree and every vnode_put
-                                            are outside it; taken by
-                                            a walk holding no lock,
-                                            and by a directory's
-                                            readdir under file. A
+                                            are outside it; taken by a
+                                            walk holding no lock, by a
+                                            directory's readdir under
+                                            file, and under mount by an
+                                            unmount's busy answer
+                                            (files/tmpfs.c,
+                                            held_beyond), whose section
+                                            is two passes of every
+                                            directory's list of the
+                                            mount (its nodes: at most
+                                            nr_inodes, where it has
+                                            one), with no vnode_get. A
                                             file's node lock (files/
                                             tmpfs_pages.c, struct
                                             tmpfs_node::lock; its

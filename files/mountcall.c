@@ -5,13 +5,18 @@
  * `umount2`): the type into the thread's chunk buffer, the source
  * into its path buffer and then the target over it, the data string
  * into its scratch area. Nothing here follows a user pointer. The
- * data string is read by files/fuse_opts.c, emitted and proved
- * (files/fuse_opts_run.lean). Trusted C (arch/x86_64/INVARIANTS.md).
+ * data string is read by files/fuse_opts.c for "fuse" and by
+ * files/tmpfs_opts.c for "tmpfs" (through tmpfs_args_of), each
+ * emitted and proved (files/fuse_opts_run.lean, tmpfs_opts_run.lean).
+ * Trusted C (arch/x86_64/INVARIANTS.md).
  *
  * The answers and their order are the reference kernel's for the
- * filesystem type "fuse", measured (user/t_fusemount.c): the target's
- * walk first; then the flags; then the type (NULL EINVAL, "fuse." with
- * no subtype EINVAL, any type but "fuse" and "fuse.NAME" ENODEV); then
+ * filesystem types "fuse" and "tmpfs", measured (user/t_fusemount.c,
+ * user/t_tmpmount.c): the target's walk first; then the flags; then
+ * the type (NULL EINVAL, "fuse." with no subtype EINVAL, any type
+ * but "fuse", "fuse.NAME" and "tmpfs" ENODEV). For "tmpfs" then the
+ * data string (none is the empty one; an option refused EINVAL), a
+ * target that is no directory ENOTDIR, and the mount. For "fuse" then
  * the data string (no string, an option refused, fd, rootmode, user_id
  * or group_id missing: EINVAL); then the descriptor (none open, not a
  * /dev/fuse, an O_PATH one: EINVAL, as that kernel answers each); then
@@ -30,6 +35,7 @@
 #include "files/fuse.h"
 #include "files/fuse_mount.h"
 #include "files/fuse_opts.h"
+#include "files/tmpfs.h"
 #include "files/fdcall_prims.h"
 #include "files/vnode_prims.h"
 #include "syscall/syscall.h"
@@ -57,7 +63,7 @@ uint64_t mount_data_in(uint64_t p)
 
 /* --- mount ---------------------------------------------------------- */
 
-enum { TYPE_NONE, TYPE_FUSE, TYPE_FUSE_SUB, TYPE_FUSE_EMPTY, TYPE_OTHER };
+enum { TYPE_NONE, TYPE_FUSE, TYPE_FUSE_SUB, TYPE_FUSE_EMPTY, TYPE_TMPFS, TYPE_OTHER };
 
 static uint64_t type_kind(bool have_type)
 {
@@ -68,6 +74,8 @@ static uint64_t type_kind(bool have_type)
         return TYPE_FUSE;
     if (memcmp(t, "fuse.", 5) == 0)
         return t[5] == 0 ? TYPE_FUSE_EMPTY : TYPE_FUSE_SUB;
+    if (memcmp(t, "tmpfs", 6) == 0)
+        return TYPE_TMPFS;
     return TYPE_OTHER;
 }
 
@@ -113,6 +121,13 @@ uint64_t sys_mount(bool have_src, bool have_type, uint64_t flags, bool have_data
         const char *d = (const char *)ucopy_scratch();
         refused = fuse_opts_parse(d, strlen(d), have_src, kind == TYPE_FUSE_SUB, &o);
     }
+    struct tmpfs_args ta;
+    memset(&ta, 0, sizeof ta);
+    uint64_t trefused = 0;
+    if (kind == TYPE_TMPFS) {                /* no data string is the empty one: every default */
+        const char *d = have_data ? (const char *)ucopy_scratch() : "";
+        trefused = tmpfs_args_of(d, strlen(d), have_src, 0, &ta) != 0;
+    }
 
     struct vnode *at = NULL;
     uint64_t r = vfs_lookup(NULL, ucopy_path(), true, &at);
@@ -126,7 +141,22 @@ uint64_t sys_mount(bool have_src, bool have_type, uint64_t flags, bool have_data
         r = ERR(EINVAL);
     else if (kind == TYPE_OTHER)
         r = ERR(ENODEV);
-    else if (refused || !o.fd_set || !o.rmode_set || !o.uid_set || !o.gid_set)
+    else if (kind == TYPE_TMPFS) {
+        /* A tmpfs: the options refused EINVAL, then a target that is
+         * no directory ENOTDIR (the reference kernel's graft_tree,
+         * after the filesystem is made), then vfs_mount's EBUSY,
+         * ENOSPC and ENOMEM. */
+        if (trefused)
+            r = ERR(EINVAL);
+        else if (!S_ISDIR(at->mode))
+            r = ERR(ENOTDIR);
+        else {
+            ta.stflags = mount_stflags(flags);
+            r = vfs_mount("tmpfs", &ta, sizeof ta, at);
+        }
+        vnode_put(at);
+        return r;
+    } else if (refused || !o.fd_set || !o.rmode_set || !o.uid_set || !o.gid_set)
         r = ERR(EINVAL);
     if (r != 0) {
         vnode_put(at);
@@ -193,6 +223,12 @@ uint64_t sys_umount2(uint64_t flags)
         }
         if (flags & MNT_FORCE)
             fusefs_force(m);
+    } else if (m != NULL && tmpfs_owns(m) && (flags & MNT_EXPIRE)) {
+        r = (flags & (MNT_FORCE | MNT_DETACH)) ? ERR(EINVAL) : tmpfs_expire(m);
+        if (r != 0) {
+            vnode_put(v);
+            return r;
+        }
     }
     /* MNT_DETACH: an unmount now when nothing holds the mount, EBUSY
      * when something does (no lazy unmount: PLAN.md, u1h). */

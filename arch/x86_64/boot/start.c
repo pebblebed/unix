@@ -44,6 +44,7 @@
 #include "proc/proc.h"
 #include "files/vfs.h"
 #include "files/fuse.h"
+#include "files/tmpfs.h"
 #include "files/mtab_prims.h"
 #include "files/vnode_prims.h"
 #include "devices/tty/tty.h"
@@ -1051,12 +1052,17 @@ static void kthread_vmtest(void *arg)
     if (IS_ERR(r))
         panic("initramfs: mount failed: %lu", (uint64_t)-r);
     /* A tmpfs on /tmp, the image's empty directory (files/tmpfs.c;
-     * PLAN.md, w2b): no source, no options. */
+     * PLAN.md, w2b): no source, and no options, read by mount(2)'s
+     * parser as an empty data string (w2g): half of memory's frames
+     * for its pages and its nodes, its root 1777, relatime. */
     struct vnode *tmp = NULL;
     r = vfs_lookup_root("/tmp", true, &tmp);
     if (IS_ERR(r))
         panic("tmpfs: the initramfs has no /tmp: %lu", (uint64_t)-r);
-    r = vfs_mount("tmpfs", NULL, 0, tmp);
+    struct tmpfs_args targs;
+    r = tmpfs_args_of("", 0, 0, ST_RELATIME, &targs);
+    if (r == 0)
+        r = vfs_mount("tmpfs", &targs, sizeof targs, tmp);
     if (IS_ERR(r))
         panic("tmpfs: mount on /tmp failed: %lu", (uint64_t)-r);
     vnode_put(tmp);

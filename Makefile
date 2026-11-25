@@ -146,6 +146,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         files/fuse.o \
         files/fuse_glue.o \
         files/fuse_opts.o \
+        files/tmpfs_opts.o \
         files/fuse_mount.o \
         files/fuse_reply.o \
         files/fuse_node.o \
@@ -292,9 +293,9 @@ proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigma
 
 gen-files: lean | gen-proc
 	+$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c mtabd.c tmpfs_dir.c tmpfs_pages.c ifs.c pipe.c fdcall.c vncall.c fdtab.c cwdcall.c fcntl.c \
-	  opencall.c pipe2call.c resolve.c pollscan.c eventfd.c sock.c epoll.c netdev.c fuse.c fuse_opts.c fuse_reply.c fuse_node.c flight.c check
+	  opencall.c pipe2call.c resolve.c pollscan.c eventfd.c sock.c epoll.c netdev.c fuse.c fuse_opts.c tmpfs_opts.c fuse_reply.c fuse_node.c flight.c check
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/mtabd.c files/tmpfs_dir.c files/tmpfs_pages.c files/ifs.c files/pipe.c files/fdcall.c files/vncall.c files/fdtab.c files/cwdcall.c files/fcntl.c \
-  files/opencall.c files/pipe2call.c files/resolve.c files/pollscan.c files/eventfd.c files/sock.c files/epoll.c files/netdev.c files/fuse.c files/fuse_opts.c files/fuse_reply.c files/fuse_node.c files/flight.c: gen-files ;
+  files/opencall.c files/pipe2call.c files/resolve.c files/pollscan.c files/eventfd.c files/sock.c files/epoll.c files/netdev.c files/fuse.c files/fuse_opts.c files/tmpfs_opts.c files/fuse_reply.c files/fuse_node.c files/flight.c: gen-files ;
 
 gen-pci: lean | gen-files
 	+$(GEN) -C devices/pci pci_cfg.c check

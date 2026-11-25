@@ -854,7 +854,8 @@ bodies):
     mount        165   the filesystem type "fuse" or "fuse.NAME"
                        over a /dev/fuse descriptor (files/
                        mountcall.c, files/fuse_mount.c; PLAN.md,
-                       u1d), every caller being root. As the
+                       u1d), and "tmpfs" (below), every caller
+                       being root. As the
                        reference kernel orders it, measured
                        (user/t_fusemount.c): the type, the source
                        and the data copied (EFAULT; each may be
@@ -932,7 +933,41 @@ bodies):
                        EBUSY (Linux stacks); a rootmode that is no
                        directory over a target that is none ENOTDIR
                        (Linux mounts a file over a file). Any other
-                       type ENODEV (Linux knows others)
+                       type ENODEV (Linux knows others). For
+                       "tmpfs" (PLAN.md, w2g; files/tmpfs_opts.lean;
+                       measured by user/t_tmpmount.c): after the target,
+                       the flags and the type, the data string (NULL is
+                       the empty one): size= (memparse's number: base 0
+                       digits, a K M G T P E suffix of either case, then
+                       a '%' of memory's pages; rounded up to a page),
+                       nr_blocks= (pages), nr_inodes= (nodes, the root
+                       one of them), each 0 for no limit, the last of
+                       size= and nr_blocks= kept; mode= (octal, its low
+                       12 bits), uid= and gid= (kstrtouint, base 0;
+                       4294967295 refused) for the root; huge= (never,
+                       always, within_size, advise), inode32, inode64
+                       and noswap taken and ignored; source= once; the
+                       superblock's flag words taken and ignored; a
+                       comma before a digit part of the option before
+                       it; an empty option skipped, an empty key
+                       refused; anything else EINVAL. Then ENOTDIR for a
+                       target that is no directory, then the mount: the
+                       limits not given half of memory's frames (pages
+                       and nodes), the root 1777 and uid 0's. A full
+                       mount's write ENOSPC (a write cut short answers
+                       what it took), a create or mkdir past nr_inodes
+                       ENOSPC (a name that is there is still answered:
+                       EEXIST, or the file for O_CREAT); statfs and
+                       umount2 below. Differences, each a refusal or an
+                       omission: a size, nr_blocks or nr_inodes past
+                       2^52, or a percentage past 2^20, EINVAL (the
+                       reference kernel keeps it modulo 2^64); MS_RDONLY
+                       and the data string's ro, sync and mand not kept
+                       (the mount is written, and statfs's f_flags lack
+                       ST_RDONLY, ST_SYNCHRONOUS and ST_MANDLOCK for the
+                       words); and as for "fuse", a data string over
+                       SCRATCH_LEN - 1 bytes EINVAL and a target that is
+                       a mount's root or covered EBUSY
     umount2      166   a flag but MNT_FORCE, MNT_DETACH, MNT_EXPIRE
                        and UMOUNT_NOFOLLOW EINVAL first; the target
                        walked; EINVAL for no mount's root and for the
@@ -955,7 +990,12 @@ bodies):
                        mark is never cleared by a use, as Linux's
                        is); MNT_DETACH unmounts what nothing holds,
                        and is EBUSY where Linux would detach a held
-                       mount lazily (u1h)
+                       mount lazily (u1h). A tmpfs (w2g): EBUSY
+                       while a file (an unlinked one too), a cwd, a
+                       mount on a directory of it or a walk holds a
+                       node of it; then 0, every node and page of it
+                       freed; MNT_EXPIRE as for FUSE, MNT_FORCE an
+                       unmount
     unlink        87   see unlinkat, with AT_FDCWD and no flag
     mkdir         83   see mkdirat, with AT_FDCWD
     mkdirat      258   a new directory on tmpfs, mode masked by umask;
@@ -1109,11 +1149,12 @@ bodies):
                        read-only archive is not. A tmpfs (w2c):
                        TMPFS_MAGIC, f_bsize 4096, f_blocks the
                        mount's limit and f_bfree and f_bavail what
-                       is not charged, f_namelen 255, fsid the
-                       mount's st_dev; f_files and f_ffree the
-                       limit, where Linux's are nr_inodes and what
-                       is not made (nodes are not counted until
-                       w2g)
+                       is not charged, f_files the node limit and
+                       f_ffree the nodes not made (the root is one
+                       made), each 0 with no limit (size=0,
+                       nr_inodes=0), f_namelen 255, fsid the mount's
+                       st_dev, f_flags mount(2)'s as for FUSE (the
+                       boot's /tmp ST_RELATIME) (w2g)
     fstatfs      138   statfs of a descriptor's file, an O_PATH one
                        too (EBADF for none); a pipe's pipefs's
                        (PIPEFS_MAGIC) and an eventfd's or an

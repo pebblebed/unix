@@ -71,6 +71,8 @@
 # is the program on executions, run by hand), and mount's data string
 # for the type "fuse" (fuse_opts.lean with fuse_opts_run.lean, the
 # proof that it reads inside its length and ends -> fuse_opts.c),
+# and for the type "tmpfs" (tmpfs_opts.lean with tmpfs_opts_run.lean,
+# the same two theorems -> tmpfs_opts.c),
 # and a FUSE daemon's replies read (fuse_reply.lean with
 # fuse_reply_run.lean, the proofs that each reader stays inside the
 # reply and the directory walk ends -> fuse_reply.c), and a FUSE
@@ -111,6 +113,7 @@ EPGEN  := $(ROOT)/.lake/build/bin/epoll_gen
 NDGEN  := $(ROOT)/.lake/build/bin/netdev_gen
 FUGEN  := $(ROOT)/.lake/build/bin/fuse_gen
 FOGEN  := $(ROOT)/.lake/build/bin/fuse_opts_gen
+TOGEN  := $(ROOT)/.lake/build/bin/tmpfs_opts_gen
 FRPGEN := $(ROOT)/.lake/build/bin/fuse_reply_gen
 FNDGEN := $(ROOT)/.lake/build/bin/fuse_node_gen
 FCGEN  := $(ROOT)/.lake/build/bin/fdcall_gen
@@ -160,7 +163,7 @@ PILEAN := pipe2.lean pipe2_lock.lean pipe2_life.lean pipe2_life_step.lean pipe2_
           $(ROOT)/concurrency/adaptive_outlive.lean
 
 all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o tmpfs_dir.o tmpfs_pages.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
-     opencall.o pipe2call.o resolve.o pollscan.o eventfd.o sock.o epoll.o netdev.o fuse.o fuse_opts.o \
+     opencall.o pipe2call.o resolve.o pollscan.o eventfd.o sock.o epoll.o netdev.o fuse.o fuse_opts.o tmpfs_opts.o \
      fuse_reply.o fuse_node.o flight.o
 
 $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
@@ -361,6 +364,15 @@ $(FOGEN): fuse_opts.lean fuse_opts_run.lean fuse_opts_gen.lean path.lean path_ru
 
 fuse_opts.c: $(FOGEN)
 	$(FOGEN) > $@.tmp && mv $@.tmp $@
+
+# mount's data string for "tmpfs": the reader, and the proof that it
+# reads inside its length and ends (tmpfs_opts_run.lean, named here)
+# -> tmpfs_opts.c; tmpfs_opts.h is trusted.
+$(TOGEN): tmpfs_opts.lean tmpfs_opts_run.lean tmpfs_opts_gen.lean path.lean path_run.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build tmpfs_opts_gen files.tmpfs_opts_run
+
+tmpfs_opts.c: $(TOGEN)
+	$(TOGEN) > $@.tmp && mv $@.tmp $@
 
 # A FUSE daemon's replies: the readers, and the proofs that each
 # reads inside the reply's length, refuses a reply of another length
@@ -564,6 +576,8 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "fuse.c matches fuse.lean"
 	$(FOGEN) | diff -u fuse_opts.c -
 	@echo "fuse_opts.c matches fuse_opts.lean"
+	$(TOGEN) | diff -u tmpfs_opts.c -
+	@echo "tmpfs_opts.c matches tmpfs_opts.lean"
 	$(FRPGEN) | diff -u fuse_reply.c -
 	@echo "fuse_reply.c matches fuse_reply.lean"
 	$(FNDGEN) | diff -u fuse_node.c -

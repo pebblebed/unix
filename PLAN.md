@@ -13,10 +13,10 @@ says; this section is where things stand. A page with the same
 content and the older board is doc/plan-board.html (written by
 tools/planboard.py).
 MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
-warning; one "X matches Y" line an emitted file, 84 of them, and the
+warning; one "X matches Y" line an emitted file, 85 of them, and the
 census at the end), then `test/boot/run.sh build/kernel.bin` (228
 checks since j3), then `test/diff/run.sh
-build/kernel.bin` (39 programs agreeing with the reference kernel).
+build/kernel.bin` (40 programs agreeing with the reference kernel).
 A whole `make` from an empty .lake is over two hours on four cores
 and 16 GB; with the cache, minutes to half an hour by what changed.
 One heavy Lean job at a time (HACKING.md, "Memory").
@@ -58,6 +58,10 @@ LANDED 2026-11-25, gated: x-delete-fd-lean (the first descriptor
 table's twenty modules and its three scripts deleted, the twins
 fdg* and calls_fdg* the only account; no emitted byte changed; its
 entry below, "x-delete-fd-lean done").
+LANDED 2026-11-25, gated: w2g (mount(2) of "tmpfs" with its
+options, files/tmpfs_opts.c emitted from tmpfs_opts.lean with its
+two theorems; nr_inodes counted; a tmpfs unmounted; the judge
+user/t_tmpmount.c's 326 lines; its entry below, "w2g done").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -102,7 +106,7 @@ below has the detail): m6 (two groups on one address space can panic space_prote
 space_unmap_run, by reading only); n2c (UDP and
 names through netd), n2f's cut 2 (AF_UNIX bind, listen, accept);
 sp2 (thread placement at creation, doc/sched-survey.md); w2e
-(rename), w2f (links), w2g (mount(2) "tmpfs"); u1f and u1g (FUSE's
+(rename), w2f (links); u1f and u1g (FUSE's
 writes, after w2d and w2e); c25 (the three-module join, after the
 lending switch); the space-set shrink as a proved step (j2's
 finding); getcwd on vnode_path.
@@ -174,7 +178,10 @@ pread64 and pwrite64, statfs, and a truncation to any size, whose
 cut of the index is emitted and proved (w2c, done 2026-11-17;
 directories are in too (w2d, 2026-11-17: mkdir, mkdirat, rmdir
 and unlinkat AT_REMOVEDIR, a removed cwd's parent kept to its final
-release); rename, links and mount options are w2e to w2g).
+release); mount(2) of "tmpfs" with size=, nr_blocks=, nr_inodes=,
+mode=, uid= and gid= read by an emitted, proved parser, its nodes
+counted against nr_inodes, and a tmpfs unmounted (w2g, done
+2026-11-25); rename and links are w2e and w2f).
 Proofs 1, 2, 3a, 3b, 3c and 4 done; the scheduler loop is emitted
 (scheduler/loop.c: schedule and sched_finish, 2026-10-29) with the
 run queue, the wake list and the sleep-queue serve as call-refined
@@ -10091,6 +10098,99 @@ both ways, no thread left waiting" (round 4: a thread waited 3
 rounds, the check allows 2; this change moves no kernel
 instruction), the second run PASS, 228 checks in 16 cases;
 test/diff PASS, 39 of 39 programs agree.
+(w2g, smaller model; w2a's cut, doc/tmpfs-survey.md section 4;
+taken 2026-11-25)
+w2g done, 2026-11-25: mount(2) of "tmpfs" by a program, its options
+read by an emitted, proved parser; nodes counted (nr_inodes); a
+tmpfs unmounted. The boot's /tmp goes through the same path, with
+the defaults it had.
+MEASURED FIRST, on the reference kernel (two probes, then the
+judge): every option and malformed one of the brief and more. What
+the survey did not foresee, each followed here: a comma before a
+digit is part of the option before it (shmem_parse_options, for
+mpol's node lists: "size=64k,1" EINVAL); an empty key with '=' is
+refused ("=x" EINVAL, where FUSE's skips it); size= is memparse's
+(base 0 digits, so "0x10" and "010"; a suffix K to E of either
+case, then a '%'; no '\n', no sign; "k" alone is 0); nr_blocks= is
+taken and sets the same limit, the last of the two kept; size=0,
+nr_blocks=0 and nr_inodes=0 are no limit (statfs 0s); huge= takes
+never, always, within_size and advise; mpol= and the quota options
+are EINVAL (not configured there); the root counts against
+nr_inodes (f_ffree is f_files - 1); at the node limit a create of a
+name that is there answers it (O_CREAT 0, O_EXCL EEXIST); a tmpfs
+unmounts, EBUSY while anything holds a node of it.
+WHAT IS IN. files/tmpfs_opts.lean -> tmpfs_opts.c (826
+instructions): tmpfs_opts_parse(s, len, src0, o), three readers on
+every value byte (kstrtouint's, as fuse_opts.lean's; memparse's;
+huge='s four words), a comma held one byte, the keys size,
+nr_blocks, nr_inodes, mode, uid, gid, huge, inode32, inode64,
+noswap, source and the superblock's nine words; tmpfs_opts.h
+(trusted): the result's struct and three constants. files/tmpfs.c
+(trusted): tmpfs_args_of (the parse, then its numbers as pages:
+bytes rounded up, a percentage of frame_count as shmem_parse_one's
+arithmetic; the defaults half of frame_count for pages and nodes);
+the mount from a struct tmpfs_args (limit, node limit, the root's
+mode, uid and gid, statfs's flags); a node count (node_charge by
+compare-and-swap under nlimit at a node's making, node_uncharge in
+its release before the parent's put; the root charged at the
+mount); statfs's f_files and f_ffree from it, f_flags the mount's;
+fs_ops' busy (held_beyond: under the name lock every node the lists
+reach has exactly the filesystem's references, and the nodes
+reached are `nodes`), unmount (the tree freed by the same walk) and
+MNT_EXPIRE (tmpfs_expire). files/mountcall.c (trusted): the type
+"tmpfs", its data read before the walk, then EINVAL, ENOTDIR,
+vfs_mount; umount2's MNT_EXPIRE of a tmpfs. start.c: /tmp by
+tmpfs_args_of("", 0, 0, ST_RELATIME), so half of memory for pages
+and nodes and the root 1777, as before (its f_flags now
+ST_RELATIME, Linux's /tmp's). concurrency/LOCKORDER: tmpfs's name
+lock under mount by busy, a section of every list.
+PROVED (no sorry; propext, Classical.choice, Quot.sound), in
+files/tmpfs_opts_run.lean, of one CPU running the parser alone from
+its first instruction, as fuse_opts_run's: `opts_inside` (every
+byte read is at s + i, i < len) and `opts_ends` (done within
+(len + 2) * 756 + 71 instructions). fuse_opts_run's `table`
+decided pc by pc passed lean's 3 GB at this size; it is now one
+pass down the listing (okAll) and a lemma to each pc (okAll_get):
+the module checks in ten seconds. That the answer is the reference
+kernel's is judged, not proved: the emitted text built for the host
+gave, on the 253 option lines of the judge, the reference kernel's
+lines exactly (its pages from that kernel's totalram).
+TRUSTED (arch/x86_64/INVARIANTS.md, mountcall.c's and tmpfs.c's
+entries): the arithmetic to pages, the node count, busy's
+exactness, the teardown, the order of mount's answers.
+THE JUDGE. user/t_tmpmount.c, in test/diff's list and the image:
+326 "t:" lines agree (the options taken and refused, each with
+statfs's counts and the root's attributes, the default's shown as
+"half"; percentages by their relation to 100%; 1.2's size=64k,
+mode=700: f_blocks 16, ENOSPC after 65536, mkdir and ftruncate when
+full 0; a write cut short at size=8k; what charges a page;
+nr_inodes=4 and =1 filled; the unmount held by a file, an unlinked
+file, a directory, the root, a cwd, a removed cwd and an inner
+mount, then 0 with the tree freed; MNT_DETACH, MNT_FORCE,
+MNT_EXPIRE; the targets; mount(2)'s flags in f_flags). On main
+before, by reading: "tmpfs" is ENODEV there, so the first line
+("no default mount") already differs. The differences on "d:"
+lines, not compared: numbers past 2^52 (EINVAL; the reference
+kernel's modulo 2^64), a second mount on one directory (EBUSY;
+Linux stacks), MS_RDONLY not kept.
+FOUND ON THE WAY: the first gate's test/diff caught t_tmpfs's 256
+nested orphans double-faulting at their last close: the uncharge
+put after the parent's put in tmpfs_release had cost that put its
+tail call, and the release chain then recursed. The put is the tail
+call again (checked in the object), and the comment says why.
+LEFT. (1) MS_RDONLY and the data's ro, sync and mand not kept
+(syscall/ABI.md, mount). (2) MNT_EXPIRE's mark is never cleared by
+a use (as FUSE's). (3) The parser's answer as a theorem (a spec of
+the options) rather than a judge. (4) busy's walk is one section of
+the name lock as long as the mount's nodes (LOCKORDER, tmpfs). (5)
+A release chain's depth rests on the compiler's tail call
+(tmpfs_release), as it did before.
+THE GATE, as run (2026-11-25, on fad74c1 and the change, the cloud
+container, four cores): make from an empty cache, no warning, 85
+"matches" lines (tmpfs_opts.c's the new one), the census passing
+with no new line; test/boot PASS, 228 checks; test/diff, 40 of 40
+programs agree, t_tmpmount's 326 lines and t_tmpfs's 198 among them
+(after the mend above; the run before it, 39 of 40).
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
 n1k2's 608 pages were thread units and the slab's records, made once

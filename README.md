@@ -1086,6 +1086,10 @@ Map of the source tree:
                          against the reference kernel's tmpfs);
                          t_tmpstress the boot test's judge of the
                          tmpfs under four threads, run as init;
+                         t_tmpmount (w2g: mount(2) of "tmpfs", its
+                         options, statfs's counts, ENOSPC by pages
+                         and by nodes, umount2, against the
+                         reference kernel's);
                          t_grow (c26's, its select lines differing until
                          the switch) in the image and not in its list;
                          t_link test/link's;
@@ -1841,7 +1845,17 @@ Map of the source tree:
                          at boot: nodes and records, the primitives,
                          and the vnode operations (lookup, readdir,
                          create, unlink, mkdir, rmdir, read, write, open's O_TRUNC,
-                         the data lock, release) over the two; trusted
+                         the data lock, release) over the two; the
+                         mount's options as pages, the node count
+                         (nr_inodes), busy and the unmount; trusted
+      tmpfs_opts.lean    mount(2)'s data string for the type "tmpfs"
+                         (size=, nr_blocks=, nr_inodes=, mode=, uid=,
+                         gid=, ...), read a byte at a time as the
+                         reference kernel reads it;
+                         tmpfs_opts_run.lean: no byte read at or past
+                         the length given, done within (len + 2) * 756
+                         + 71 instructions; tmpfs_opts_gen.lean prints
+                         tmpfs_opts.c; tmpfs_opts.h trusted
       fuse_opts.lean     mount(2)'s data string for the type "fuse",
                          read a byte at a time as the reference kernel
                          reads it (fd=, rootmode=, user_id=, ...);

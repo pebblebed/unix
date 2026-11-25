@@ -2191,7 +2191,16 @@ establishes is taken as an axiom by everything that runs after it.
     reference to vfs_umount, which consumes it. mount_stflags turns
     mount(2)'s flags into statfs's ST_* bits as the reference
     kernel's path_mount and flags_by_mnt do (u1e2), stored once in
-    the instance at the mount.
+    the instance at the mount. The type "tmpfs" (PLAN.md, w2g):
+    sys_mount reads the data string before its walk, by
+    tmpfs_args_of (files/tmpfs.c, below) with its strlen, the empty
+    string where the call gave none; after the flags' and the type's
+    answers it answers EINVAL for a string refused, ENOTDIR for a
+    target that is no directory, else vfs_mount's answer with the
+    arguments and mount_stflags's bits; it holds the target's vnode
+    from its walk to its return. sys_umount2 answers MNT_EXPIRE of a
+    tmpfs's mount by tmpfs_expire as of a FUSE one, holding the
+    vnode its walk arrived at.
   files/fuse_vnops.c and files/fuse_fs.h, the operations of the
     filesystem "fuse" (PLAN.md, u1e; files/INVARIANTS.md, vnode_ops,
     file_ops). Each operation builds its request's argument on its
@@ -2287,6 +2296,47 @@ establishes is taken as an axiom by everything that runs after it.
     mount's reference and inode 1, its limit half of frame_count;
     statfs reads the limit and, with no lock, one instant's charge
     (w2c).
+    The options, the node count and the unmount (PLAN.md, w2g).
+    tmpfs_args_of hands the emitted tmpfs_opts_parse the string and
+    the length its caller gives (a string's strlen, which the
+    dispatcher's copy bounds at SCRATCH_LEN - 1, or the boot's empty
+    one) and turns its answer into pages as shmem_parse_one does:
+    bytes rounded up to a page, a percentage p of frame_count as
+    DIV_ROUND_UP(4096 * p * frame_count / 100, 4096) computed as 40 *
+    A + 96 * A / 100 with A = p * frame_count (p at most
+    TMPFS_PCT_MAX, the parser's bound, so no product passes 64 bits
+    while frame_count is below 2^37), pages as given; the limits not
+    given half of frame_count; the root 1777, uid and gid 0, unless
+    given. The mount takes only a struct tmpfs_args (EINVAL for any
+    other source), and a limit of 0 is none: `limit` is then
+    frame_count, which `used` cannot reach before the reserve, and
+    statfs answers 0 for the blocks. A node is charged to the
+    mount's `nodes` by compare-and-swap below `nlimit` (none at 0)
+    before it is allocated, and given back by its release before the
+    parent's put (which stays the release's tail call), so the mount
+    is touched after it only through a node still held or counted;
+    the root is
+    charged at the mount. A create or mkdir refused at the limit
+    answers a name that is there (EEXIST with O_EXCL or mkdir, else
+    its node, by tmpfs_dir_lookup) before ENOSPC. busy
+    (held_beyond, under the name lock, taken under the mount lock:
+    LOCKORDER's tmpfs after mount) walks every directory's list by
+    each node's `scan` word, down to each directory and up by its
+    parent word, and answers held unless every node reached has
+    exactly the filesystem's references (one for its name, one for
+    each directory record in its list, the root its own word's and
+    the mount's and the unmounter's) and the nodes reached are
+    `nodes`: a get outside the name lock's sections is of a vnode
+    already held, so a count read is never below what holds it.
+    unmount, after busy said 0 and the record is unpublished, walks
+    the tree the same way and frees each record, each node's frames
+    (the index detached under its node's lock, then
+    tmpfs_tree_free) and each node, a directory after its names, and
+    panics where `nodes` or `used` is not then 0; nothing else can
+    reach the mount by then. tmpfs_expire: EBUSY where held_beyond
+    says held, else the mount's mark exchanged (EAGAIN the first
+    time). start.c's mount of /tmp goes through tmpfs_args_of with
+    the empty string and ST_RELATIME.
     vfs.c: a regular file's write goes to the vnode's write with
     the position, or the end for O_APPEND, and moves the position
     by the count taken, at most n (a panic otherwise);
