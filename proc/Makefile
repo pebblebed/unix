@@ -26,7 +26,8 @@
 # signal.c are trusted C built by the root Makefile's pattern rule. The simulators
 # beside the models (proc_table_sim.py, proc_tree_sim.py,
 # exec_load_sim.py, exec_stack_sim.py, sigmask_sim.py, sigtake_sim.py,
-# sigfatal_sim.py)
+# sigfatal_sim.py, and mm_ref_sim.py, the mm's count, which has no
+# model yet)
 # are run by hand.
 ROOT := ..
 include $(ROOT)/mk/flags.mk

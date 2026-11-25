@@ -278,6 +278,33 @@ executions: vm/space_trim_sim.py, two groups on one mm with the
 trim and the fork's walk, and its mutant `twomm`, the arrangement
 before m6, which reaches each panic. The judge is a program of the
 differential test, user/t_vmshare.c.
+The mm's count (struct mm::refs; proc/mm.c, trusted C, not emitted
+and not proved). Who takes one: mm_new (exec, and init's making)
+and mm_fork (clone without CLONE_VM) make an mm with one; mm_get
+(clone with CLONE_VM and without CLONE_THREAD) takes one more on
+the caller's group's mm; a thread of the caller's own group takes
+none. Who puts one: the last thread out of a group, of the
+reference its section of proc_lock took off the group (p->mm
+cleared there, the put after the section); exec's one remaining
+thread, of the group's old mm once the new one is the group's; a
+clone that fails after its mm_get or mm_fork. What frees: the put
+that takes the count to zero puts the space (vm's emitted
+space_put) and frees the record and its table. The invariant: for
+every mm not freed, refs is the number of groups whose mm it is
+plus the references in a hand (taken by a clone and not yet a
+group's, or taken off a group by its exit or exec and not yet
+put); an mm is freed once, at zero, and its space put once, then;
+a thread inside a memory call holds or waits for the lock of an mm
+that is not freed and is its group's; a live mm's space is live
+with exactly one reference. On executions: proc/mm_ref_sim.py
+(clone of each kind, a clone failing after its reference, exec
+with the other threads leaving, exits, memory calls between), the
+four clauses after every step and nothing left at the end; its six
+mutants each fail (CLONE_VM without the get, a get for a thread, no
+put at exec, no put by a failed clone, a put by an exit that is not
+the last, an exec that does not wait). Owed: the count emitted from
+a model with its step theorem, as the vnode's and the pipe's ends
+are (PLAN.md, p7).
 
 A thread off its group names no space. proc_thread_exit (proc.c)
 clears t->space under proc_lock, right after proc_tree_thread_leave,

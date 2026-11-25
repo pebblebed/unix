@@ -84,7 +84,9 @@ share one mm lock, one break, one mmap area and its reservations,
 proc/mm.c; each had its own, and main panicked under the judge
 user/t_vmshare.c in nine boots of ten; proc/mm_calls.lean, the
 callers' discipline as a model, safe with one lock and refuted
-with two; vm/space.lean untouched; its entry below, "m6 DONE").
+with two; vm/space.lean untouched; the mm's count trusted, its
+invariant stated and run by proc/mm_ref_sim.py, its proof p7's;
+its entry below, "m6 DONE").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -8310,6 +8312,27 @@ passing with no line added; test/boot PASS, 229 checks; test/diff,
 43 of 43 programs agree, t_vmshare's 11 lines among them (on that
 run 7173 and 387 of the child's rounds beside the parent's 20000
 and 4000).
+THE COUNT (added after the push, on the coordinating session's
+word, read late: its message waited two hours behind the gate). The
+mm's reference count is a new counted object in trusted C. What is
+trusted of it, said plainly: who takes one (mm_new, mm_fork, and
+mm_get for a CLONE_VM group; a thread of the group none), who puts
+one (the last thread out, exec's one thread, a failed clone), what
+frees (the put to zero: the space put, the record freed). Its
+invariant is in proc/INVARIANTS.md, "One mm a space" (count, once,
+held, space), and is run by proc/mm_ref_sim.py: 20 000 runs of 300
+steps PASS, and six mutants each fail (CLONE_VM without the get; a
+get for a thread; no put at exec; no put by a failed clone; a put
+by an exit that is not the last; an exec that does not wait for
+the group's other threads). It is NOT emitted and NOT proved: p7
+(PEB-1090), whose cut read "one per group" of the space's
+reference, is rewritten in P2's row to be the mm's count emitted
+and proved, with this simulator as its first step done. The second
+commit holds this paragraph, the simulator and the documents'
+lines; it changes no C and no Lean, so the gate above stands.
+memory_management/INVARIANTS.md Relies on nothing of proc/'s
+locking (read: it names no mm lock and no group), so vm/ is the
+one other side, edited in the first commit.
 LEFT. The callers emitted from a model rather than read into one
 (proc/sys.c is 945 lines of trusted C). The bookkeeping as a model
 (one address handed out once a space). The TSO form of
@@ -27264,13 +27287,33 @@ the three reads either (the check and SIGCHLD return at once with no
 parent, the hangup's signals skip a zombie). proc_tree_orphaned and
 proc_tree_free are proc.c's, declared in proc/proc_tree_prims.h, in
 arch/x86_64/INVARIANTS.md's entry.
-(p7, the larger model's: an invariant to design) The address space's
-reference: one per group, released once, by the last thread's exit
-after the section (`space_put(S)` with `p->space` cleared under the
-lock). Model and simulator first (the words `space`, a count per
-space; the program: fork with and without CLONE_VM, exec's switch,
-the exit), then the proof by the tree's method. vm/space.lean is not
-to be edited; say what is assumed of it.
+(p7, the larger model's: an invariant to design; cut rewritten
+2026-11-25 by m6, whose mend moved the reference: until then "the
+address space's reference: one per group, released once, by the
+last thread's exit after the section (`space_put(S)` with
+`p->space` cleared under the lock)") The mm's reference: one per
+group, released once. A group reaches its space through its mm
+(proc/mm.c, trusted since m6: mm_new, mm_fork, mm_get, mm_put), a
+counted record; the space's own count is one per mm, put at the
+mm's last put by the emitted space_put. The mm's count is released
+by the last thread's exit after the section (`mm_put(m)` with
+`p->mm` and `p->space` cleared under the lock), by exec's one
+thread, and by a clone that fails. The invariant is stated
+(proc/INVARIANTS.md, "One mm a space": count, once, held, space)
+and the simulator exists with six mutants (proc/mm_ref_sim.py: the
+words `mm`, a count per mm and per space; the program: clone with
+CLONE_THREAD, with CLONE_VM alone and with neither, a clone that
+fails, exec's switch, the exit, memory calls between). Owed: the
+model in model/Lang.lean, mm.c's four functions emitted from it
+(proc/mm_gen.lean -> proc/mm.c, the record's allocation a
+primitive), and the proof by the tree's method: the four clauses,
+and that the lock outlives its holders and waiters as
+files/pipe2_safe.lean's `lock_outlives` has it for the pipe
+(concurrency/INVARIANTS.md lists the mm's lock among those argued
+by reading). vm/space.lean and vm/space_switch.lean are not to be
+edited; assumed of them: space_put's last put evicts and destroys,
+once. proc/mm_calls.lean (m6) is the calls under the lock and is
+not this: it has no count.
 (p8, the larger model's: an invariant to design) No lost wakeup on
 the wait channel: a waiter reads `wake_seq` under proc_lock when it
 tests and blocks only if the word is unchanged

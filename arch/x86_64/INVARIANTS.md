@@ -2815,7 +2815,11 @@ establishes is taken as an axiom by everything that runs after it.
     it. Until m6 the lock and the bookkeeping were fields of
     struct proc, a group's: two groups on one space each had their
     own, and the judge user/t_vmshare.c panicked the kernel in
-    nine boots of ten (PLAN.md, m6).
+    nine boots of ten (PLAN.md, m6). The count itself (who takes,
+    who puts, what frees, and its invariant) is stated in
+    proc/INVARIANTS.md, "One mm a space", and run on executions
+    by proc/mm_ref_sim.py with six mutants; it is read, not
+    proved, until it is emitted (PLAN.md, p7).
   The cross-call's glue, around concurrency/xcall.c (generated from
     xcall2.lean, proved there and in xcall2_irq.lean, read back from
     xcall.lean and xcall_irq.lean). hal/apic.c's two
