@@ -16,7 +16,11 @@ MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
 warning; one "X matches Y" line an emitted file, 85 of them, and the
 census at the end), then `test/boot/run.sh build/kernel.bin` (229
 checks since w2f), then `test/diff/run.sh
-build/kernel.bin` (43 programs agreeing with the reference kernel).
+build/kernel.bin` (44 programs agreeing with the reference kernel;
+43 was written here before n2c's t_udp was counted). The whole gate
+was run once more on 6524ff6, with every grain of 2026-11-25 under
+it, by the coordinating session: 85, 229 and 44, no warning, each at
+its first run.
 A whole `make` from an empty .lake is over two hours on four cores
 and 16 GB; with the cache, minutes to half an hour by what changed.
 One heavy Lean job at a time (HACKING.md, "Memory").
