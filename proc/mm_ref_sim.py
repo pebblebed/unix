@@ -3,313 +3,483 @@
 """proc/mm_ref_sim.py
 
 The mm's reference count on executions (PLAN.md, m6 and p7;
-proc/INVARIANTS.md, "One mm a space"). proc/mm.c is trusted C and
-its count is argued by reading; this is the argument run.
+proc/INVARIANTS.md, "One mm a space"): proc/mm.lean's program, the
+one proc/mm.c is emitted from, run on random interleavings with the
+invariant of proc/mm_inv.lean checked after every step.
 
-Who takes a reference, who puts one, what frees (proc/mm.c):
-  mm_new    exec, and init's making: a fresh mm with one reference,
-            its space's one reference the mm's;
-  mm_fork   clone without CLONE_VM: a copy with one reference;
-  mm_get    clone with CLONE_VM and without CLONE_THREAD: one more
-            on the caller's group's mm. A thread of the caller's own
-            group (CLONE_THREAD) takes none: the group holds one;
-  mm_put    the last thread out of a group, of the reference its
-            section of proc_lock took off the group (p->mm cleared);
-            exec's one remaining thread, of the group's old mm after
-            the new one is the group's; a clone that failed after
-            its mm_get or mm_fork. The put that takes the count to
-            zero puts the space and frees the record.
+Nothing here is a second writing of the program. The instructions
+are read from the `prog_eq` literal of proc/mm.lean. The roles
+(heldM, fillM, alM, tdA, tdB, ffM, heldS, thrT, gW, rsvW, holdsL,
+usesP) and the per-CPU clauses (LocOK, GlobOK) are read from the
+text of proc/mm_inv.lean, a term or a clause a line, and turned
+into Python a token at a time. The clauses of `Inv` over the sums
+are below by hand, with its names: count, alive, mlive1, mliveB,
+nosp, sp, td, space, slive1, thr, grp, box, boxB.
 
-The invariant, checked after every step:
-  count   for every mm not freed, refs is the number of groups whose
-          mm it is plus the references in a hand: taken by a clone
-          and not yet a group's, or taken off a group by its exit or
-          its exec and not yet put;
-  once    an mm is freed once, at refs 0, and its space put once,
-          then; a freed mm is no group's and in no hand;
-  held    a thread inside a memory call holds or waits for the lock
-          of an mm that is not freed, and that mm is its group's;
-  space   a live mm's space is live and has exactly one reference.
-At the end, every thread out: every mm and every space is freed.
-
-The program: threads on CPUs; a thread at random makes a memory call
-(read the group's mm under no lock, take its lock, a few steps,
-release), clones a thread of its group, clones a group that shares
-its mm, forks, execs, or exits. A clone may fail after it has its
-reference. exec first has the group's other threads leave
-(proc_exec_sole_thread), each at the end of the call it is in.
+Beside the invariant, by the state alone and reading no role:
+  lock    a CPU inside a call of an mm's lock (an instruction of an
+          acquire, a release's exchange, the pc after it, where the
+          real release's other instructions stand) is at the lock
+          of a record that is allocated: `lock_outlives`
+  get     mm_get counts up a count that is not zero
+  put     a count is never counted down from zero
+  space   space_put is of a space that has its reference; a space
+          is stored into a record that has none
+  alloc   the allocator's free is of an allocated record
+  fork    mm_fork's copy runs under the source's lock: no CPU is in
+          a memory call's section of that mm then
+  end     every thread out and every put made: no record
+          allocated, no space with a reference, no group with an mm.
+          A run may instead end with two threads of one group each
+          in exec's wait for the other to leave: that is the callers
+          as they stand (PLAN.md, p7's finding), counted in the last
+          line and not a failure of the count; any other state in
+          which nothing can move is
 
     python3 -B proc/mm_ref_sim.py [runs] [steps] [seed]
-
-`mutant` turns one piece off and expects a failure from each:
-  noget     CLONE_VM shares the mm and takes no reference
-  threadget a thread of the group takes a reference nobody puts
-  noput     exec does not put the group's old mm
-  failput   a failed clone keeps the reference it took
-  early     any thread's exit puts the mm, not the last's
-  nosole    exec does not wait for the group's other threads
-
     python3 -B proc/mm_ref_sim.py mutant
+
+`mutant` changes one instruction of the program and expects a
+failure from each:
+  noget     CLONE_VM shares the mm and takes no reference
+  noput     exec does not put the group's old mm
+  failput   a clone that failed keeps the reference it took
+  early     any thread's exit takes the mm off its group
+  nosole    exec does not wait for the group's other threads
+  uncounted a thread of the group is made and not counted
+  freeany   mm_put frees whenever it counts down
+  keepspace the last put frees the record and keeps its space
+  nospace   mm_new makes an mm over no space
+  forklock  mm_fork does not take the source's lock
+  forkleak  mm_fork with no space had keeps the record
+  nolast    the last thread's exit leaves the mm on its group
+m6's `threadget` (a thread of the group takes a reference nobody
+puts) has no instruction to change here: the thread's path names no
+mm. `uncounted` is the fault next to it.
 """
+import os
 import random
+import re
 import sys
 
-NTHREADS = 12
+NM, NS, NG = 3, 3, 3
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOK = re.compile(r'\s*(\(|\)|"[^"]*"|[A-Za-z_.][A-Za-z_.0-9]*|[0-9]+)')
 
 
-class Fail(Exception):
+class Bad(Exception):
     pass
 
 
-class Mm:
-    def __init__(self, sim):
-        self.refs = 1
-        self.freed = False
-        self.lock = None
-        self.space = sim.new_space()
+# --- the program, from proc/mm.lean -----------------------------------
+
+def tokens(s):
+    out, i = [], 0
+    while i < len(s):
+        m = TOK.match(s, i)
+        if not m:
+            break
+        out.append(m.group(1))
+        i = m.end()
+    return out
 
 
-class Group:
-    def __init__(self, mm):
-        self.mm = mm
-        self.nthreads = 0
-        self.leaving = False            # exec has told its other threads to go
+def parse(ts):
+    def atom(i):
+        t = ts[i]
+        if t == "(":
+            j, items = i + 1, []
+            while ts[j] != ")":
+                x, j = atom(j)
+                items.append(x)
+            return items, j + 1
+        if t.startswith('"'):
+            return t[1:-1], i + 1
+        if t.isdigit():
+            return int(t), i + 1
+        return t, i + 1
+    items, i = [], 0
+    while i < len(ts):
+        x, i = atom(i)
+        items.append(x)
+    return items
 
 
-class Sim:
-    def __init__(self, rng, mutant=None):
-        self.rng, self.mut = rng, mutant
-        self.spaces = []                # refs, or None once destroyed
-        self.mms = []
-        self.groups = []
-        self.hand = []                  # references held by no group
-        self.threads = []               # [group, generator or None]
-        m = Mm(self)
-        self.mms.append(m)
-        g = Group(m)
-        self.groups.append(g)
-        self.spawn(g)
+def read_prog():
+    text = open(os.path.join(HERE, "mm.lean")).read()
+    body = text[text.index("theorem prog_eq"):]
+    prog = []
+    for line in body.splitlines():
+        m = re.match(r"\s*(\..*?),?\s*-- (\d+)\s*$", line)
+        if m:
+            assert int(m.group(2)) == len(prog)
+            prog.append(parse(tokens(m.group(1))))
+    return prog
 
-    def new_space(self):
-        self.spaces.append(1)
-        return len(self.spaces) - 1
 
-    def spawn(self, g):
-        g.nthreads += 1
-        self.threads.append([g, None])
+def ev(e, c):
+    if e == ".cpu":
+        return c["id"]
+    h = e[0]
+    if h == ".var":
+        return c["l"].get(e[1], 0)
+    if h == ".lit":
+        return e[1]
+    if h == ".sym":
+        return e[2]
+    if h == ".add":
+        return ev(e[1], c) + ev(e[2], c)
+    if h == ".sub":
+        return max(0, ev(e[1], c) - ev(e[2], c))
+    raise ValueError(e)
 
-    # --- proc/mm.c ---
-    def mm_get(self, m):
-        if m.freed:
-            raise Fail('mm_get of a freed mm')
-        m.refs += 1
-        self.hand.append(m)
 
-    def mm_put(self, m):
-        if m.freed:
-            raise Fail('mm_put of a freed mm')
-        self.hand.remove(m)
-        m.refs -= 1
-        if m.refs == 0:
-            if self.spaces[m.space] != 1:
-                raise Fail("the space's count is not one at its mm's last put")
-            self.spaces[m.space] = None
-            m.freed = True
+def cond(e, c):
+    if e == ".tt":
+        return True
+    h = e[0]
+    if h == ".eq":
+        return ev(e[1], c) == ev(e[2], c)
+    if h == ".ne":
+        return ev(e[1], c) != ev(e[2], c)
+    if h == ".and":
+        return cond(e[1], c) and cond(e[2], c)
+    raise ValueError(e)
 
-    def mm_fresh(self):
-        m = Mm(self)
-        self.mms.append(m)
-        self.hand.append(m)
-        return m
 
-    def give(self, m, g):
-        """A reference in hand becomes g's."""
-        self.hand.remove(m)
-        g.mm = m
+def ref(r, c):
+    if r[0] == "Ref.scalar":
+        return (r[1], 0)
+    return (r[1], ev(r[2], c))
 
-    # --- a thread's operations ---
-    def op_call(self, t):
-        g = t[0]
-        m = g.mm                        # read under no lock
-        yield
-        while m.lock is not None:
-            if m.freed:
-                raise Fail('a thread waits for the lock of a freed mm')
-            yield
-        if m.freed:
-            raise Fail('a thread takes the lock of a freed mm')
-        m.lock = t
-        for _ in range(self.rng.randrange(1, 4)):
-            yield
-            if m.freed:
-                raise Fail('an mm is freed under its lock')
-            if g.mm is not m:
-                raise Fail("a call's mm is no longer its group's")
-        m.lock = None
 
-    def op_clone(self, t, kind):
-        g = t[0]
-        if len(self.threads) >= NTHREADS:
-            return
-        if kind == 'thread':
-            if self.mut == 'threadget':
-                self.mm_get(g.mm)
-                self.hand.remove(g.mm)
-            yield
-            if not g.leaving:
-                self.spawn(g)           # listed under proc_lock, by a live thread of g
-            return
-        if kind == 'vm':
-            m = g.mm
-            if self.mut == 'noget':
-                self.hand.append(m)
-            else:
-                self.mm_get(m)
+# --- the roles and the clauses, from proc/mm_inv.lean ------------------
+
+def to_py(e):
+    e = re.sub(r'g "(\w+)" c\.id', r'G("\1", cid)', e)
+    e = re.sub(r'g "(\w+)" \(([^()]*)\)', r'G("\1", \2)', e)
+    e = re.sub(r'c\.l "(\w+)"', r'L("\1")', e)
+    e = e.replace("c.pc", "pc").replace("c.id", "cid")
+    e = e.replace("holdsL c", "holdsL").replace("usesP pc", "usesP")
+    e = e.replace("≤", "<=").replace("≠", "!=").replace("∧", " and ").replace("∨", " or ")
+    e = re.sub(r"(?<![<!=])=(?!=)", "==", e)
+    return e
+
+
+def imp(e):
+    parts = [to_py(p) for p in e.split("→")]
+    out = parts[-1]
+    for p in reversed(parts[:-1]):
+        out = f"(not ({p}) or ({out}))"
+    return out
+
+
+def read_inv():
+    text = open(os.path.join(HERE, "mm_inv.lean")).read()
+    roles, preds, clauses = {}, {}, {"LocOK": [], "GlobOK": []}
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        m = re.match(r"def (\w+) \(c : Cpu\)(?: \(x : Nat\))? : Nat :=", ln)
+        if m:
+            terms = []
+            i += 1
+            while lines[i].startswith("  (if "):
+                t = re.match(r"  \(if (.*) then 1 else 0\)(?: \+)?$", lines[i])
+                terms.append(to_py(t.group(1)))
+                i += 1
+            roles[m.group(1)] = compile(" + ".join(f"(1 if ({t}) else 0)" for t in terms), m.group(1), "eval")
+            continue
+        m = re.match(r"def (\w+) \(c : Cpu\) : Prop :=", ln)
+        if m:
+            preds[m.group(1)] = compile(to_py(lines[i + 1]).strip(), m.group(1), "eval")
+        m = re.match(r"abbrev (\w+) \(p : Nat\) : Prop := (.*)", ln)
+        if m:
+            preds[m.group(1)] = compile(re.sub(r"\bp\b", "pc", to_py(m.group(2))), m.group(1), "eval")
+        m = re.match(r"structure (LocOK|GlobOK) ", ln)
+        if m:
+            i += 1
+            while i < len(lines) and lines[i].strip():
+                c = re.match(r"  (\w+) : (.*)$", lines[i])
+                if c:
+                    clauses[m.group(1)].append((c.group(1), compile(imp(c.group(2)), c.group(1), "eval")))
+                i += 1
+            continue
+        i += 1
+    assert set(roles) == {"heldM", "fillM", "alM", "tdA", "tdB", "ffM", "heldS", "thrT", "gW", "rsvW"}, roles
+    assert set(preds) == {"holdsL", "usesP"}, preds
+    assert len(clauses["LocOK"]) == 26 and len(clauses["GlobOK"]) == 4, clauses
+    return roles, preds, clauses
+
+
+ROLES, PREDS, CLAUSES = read_inv()
+
+
+def env(g, c, x=0):
+    e = {"L": lambda k: c["l"].get(k, 0), "pc": c["pc"], "cid": c["id"], "x": x,
+         "G": lambda w, i: g.get((w, i), 0), "NM": NM, "NS": NS, "NG": NG}
+    e["holdsL"] = eval(PREDS["holdsL"], e)
+    e["usesP"] = eval(PREDS["usesP"], e)
+    return e
+
+
+def check(g, cpus):
+    G = lambda w, i: g.get((w, i), 0)
+    for c in cpus:
+        e = env(g, c)
+        for kind in ("LocOK", "GlobOK"):
+            for name, code in CLAUSES[kind]:
+                if not eval(code, e):
+                    raise Bad(f"{kind}.{name} fails at pc {c['pc']} of CPU {c['id']}: {c['l']}")
+
+    envs = [env(g, c) for c in cpus]
+    memo = {}
+
+    def S(role, x):
+        if (role, x) not in memo:
+            tot = 0
+            for e in envs:
+                e["x"] = x
+                tot += eval(ROLES[role], e)
+            memo[(role, x)] = tot
+        return memo[(role, x)]
+    grp = lambda x: sum(1 for j in range(NG + 1) if G("gmm", j) == x)
+    mms = lambda x: sum(1 for j in range(NM + 1) if G("mspace", j) == x)
+    for x in range(1, NM + 2):
+        if G("refs", x) != grp(x) + S("heldM", x) + S("fillM", x):
+            raise Bad(f"count: mm {x}'s count is {G('refs', x)} with {grp(x)} groups, "
+                      f"{S('heldM', x)} held, {S('fillM', x)} filling")
+        w = S("alM", x) + S("tdA", x) + S("tdB", x) + S("ffM", x)
+        if G("mlive", x) != (0 if G("refs", x) == 0 else 1) + w:
+            raise Bad(f"alive: mm {x}: mlive {G('mlive', x)}, refs {G('refs', x)}, windows {w}")
+        if G("mlive", x) > 1:
+            raise Bad(f"mlive1: mm {x}")
+        if x > NM and G("mlive", x) != 0:
+            raise Bad(f"mliveB: mm {x}")
+        if G("mspace", x) == 0 and not (grp(x) == 0 and S("heldM", x) == 0 and S("fillM", x) <= 1):
+            raise Bad(f"nosp: mm {x} has no space and is a group's or in a hand")
+        if G("mspace", x) != 0 and not (G("mlive", x) == 1 and
+                                        S("fillM", x) + S("alM", x) + S("tdB", x) + S("ffM", x) == 0):
+            raise Bad(f"sp: mm {x} has a space and is not allocated, or is in a window without one")
+        if S("tdA", x) >= 1 and G("mspace", x) == 0:
+            raise Bad(f"td: the last put of mm {x} finds no space")
+        if G("slive", x) != mms(x) + S("heldS", x):
+            raise Bad(f"space: space {x}: slive {G('slive', x)}, {mms(x)} mms, {S('heldS', x)} held")
+        if G("slive", x) > 1:
+            raise Bad(f"slive1: space {x}")
+        if x <= NG:
+            if G("gnt", x) != S("thrT", x) + (1 if G("tbox", 0) == x else 0):
+                raise Bad(f"thr: group {x}'s count is {G('gnt', x)} with {S('thrT', x)} threads")
+            if (0 if G("gmm", x) == 0 else 1) != (0 if G("gnt", x) == 0 else 1) + S("gW", x):
+                raise Bad(f"grp: group {x}: gmm {G('gmm', x)}, gnt {G('gnt', x)}, windows {S('gW', x)}")
+    if (1 if G("tbox", 0) == NG + 1 else 0) != sum(eval(ROLES["rsvW"], e) for e in envs):
+        raise Bad("box: the thread record's reservation")
+    if G("tbox", 0) > NG + 1:
+        raise Bad("boxB")
+    # lock_outlives, by the state alone
+    for c in cpus:
+        if any(b <= c["pc"] < b + 8 for b in ACQ) or any(c["pc"] in (r, r + 1) for r in REL):
+            if G("mlive", c["l"].get("l", 0)) != 1:
+                raise Bad(f"lock: CPU {c['id']} at pc {c['pc']} is inside a call of the lock of "
+                          f"mm {c['l'].get('l', 0)}, which is not allocated")
+    # mm_fork's copy under the source's lock
+    for c in cpus:
+        if c["pc"] == COPY:
+            for d in cpus:
+                if d is not c and d["pc"] == CALL and d["l"].get("mm", 0) == c["l"].get("mm", 0):
+                    raise Bad(f"fork: mm_fork copies mm {c['l'].get('mm', 0)} while a memory call is in its section")
+
+
+def step(prog, g, c, rng, evs, weights):
+    ins = prog[c["pc"]]
+    op, l, pc = ins[0], c["l"], c["pc"]
+    nxt = pc + 1
+    G = lambda k: g.get(k, 0)
+    if op == ".br":
+        if not cond(ins[1], c):
+            nxt = ins[2]
+    elif op == ".jmp":
+        nxt = ins[1]
+    elif op == ".choose":
+        if ins[1] == "op":
+            l["op"] = rng.choices(range(6), weights)[0]
+        elif ins[1] == "fl":
+            l["fl"] = 1 if rng.random() < 0.2 else 0
+        elif ins[1] == "cg":
+            l["cg"] = rng.randrange(ev(ins[2], c))
         else:
-            yield                       # mm_fork: a section of the source's lock
-            m = self.mm_fresh()
-        yield
-        if self.rng.random() < 0.15:    # a later ENOMEM: all-or-nothing
-            if self.mut == 'failput':
-                self.hand.remove(m)
-            else:
-                self.mm_put(m)
+            b = ev(ins[2], c)
+            l[ins[1]] = 0 if rng.random() < 0.08 else rng.randrange(1, b)
+    elif op == ".assign":
+        l[ins[1]] = ev(ins[2], c)
+    elif op == ".load":
+        l[ins[1]] = G(ref(ins[2], c))
+    elif op == ".xchg":
+        k = ref(ins[2], c)
+        new = ev(ins[3], c)
+        if k[0] == "slive" and new == 0:
+            if k[1] == 0 or G(k) != 1:
+                raise Bad(f"space: pc {pc}: space_put of space {k[1]}, which has no reference")
+            evs["space put"] = evs.get("space put", 0) + 1
+        if k[0] == "mspace" and new != 0 and G(k) != 0:
+            raise Bad(f"space: pc {pc}: a space stored into mm {k[1]}, which has one")
+        if k[0] == "mlive" and new == 0:
+            if k[1] == 0 or G(k) != 1:
+                raise Bad(f"alloc: pc {pc}: the free of mm {k[1]}, which is not allocated")
+            evs["mm freed"] = evs.get("mm freed", 0) + 1
+        l[ins[1]], g[k] = G(k), new
+    elif op == ".fetchAdd":
+        k = ref(ins[2], c)
+        if k[0] == "refs":
+            if G(k) == 0:
+                raise Bad(f"get: pc {pc}: mm_get of mm {k[1]}, whose count is zero")
+            evs["mm_get"] = evs.get("mm_get", 0) + 1
+        l[ins[1]], g[k] = G(k), G(k) + ev(ins[3], c)
+    elif op == ".cas":
+        k = ref(ins[2], c)
+        old = G(k)
+        if old == ev(ins[3], c):
+            if k[0] in ("refs", "gnt") and old == 0:
+                raise Bad(f"put: pc {pc}: {k[0]} of {k[1]} counted down from zero")
+            g[k] = ev(ins[4], c)
+            if k[0] == "refs" and old == 1:
+                evs["last put"] = evs.get("last put", 0) + 1
+            if k[0] == "refs" and old > 1:
+                evs["put, not last"] = evs.get("put, not last", 0) + 1
+            if k[0] == "gmm":
+                evs["group made"] = evs.get("group made", 0) + 1
+            if k[0] == "tbox" and old != 0:
+                evs["thread taken up"] = evs.get("thread taken up", 0) + 1
+        elif k[0] == "gmm":
+            evs["clone failed, no record"] = evs.get("clone failed, no record", 0) + 1
+        l[ins[1]] = old
+    elif op in (".label", ".prim"):
+        pass
+    else:
+        raise ValueError(ins)
+    for name, at in EVENTS:
+        if pc == at[0] and nxt == at[1]:
+            evs[name] = evs.get(name, 0) + 1
+    c["pc"] = nxt
+
+
+ACQ = (56, 135)         # each acquire's first instruction (adaptive_outlive.lean's sites)
+REL = (65, 155)         # each release
+CALL, COPY = 64, 153    # a memory call's section; mm_fork's copy of the bookkeeping
+EVENTS = (("init", (41, 42)), ("memory call", (64, 65)), ("exec's switch", (97, 98)),
+          ("exec waited", (94, 95)), ("last exit", (108, 109)), ("exit, not last", (107, 110)),
+          ("thread counted", (116, 117)), ("fork", (153, 154)), ("fork, no space", (157, 158)),
+          ("clone failed", (165, 166)), ("group entered", (171, 172)))
+OPW = (5, 2, 1.5, 1.5, 1, 1.2)       # a memory call, clone thread, clone vm, fork, exec, exit
+OPW_END = (0, 0, 0, 0, 0, 1)
+
+
+def run(prog, seed, ncpu, steps, evs):
+    rng = random.Random(seed)
+    g = {}
+    cpus = [{"pc": 0, "id": i, "l": {}} for i in range(ncpu)]
+    stall, until = None, 0
+    for t in range(steps):
+        if t >= until:
+            stall = rng.choice(cpus) if rng.random() < 0.5 else None
+            until = t + rng.randrange(50, 400)
+        c = rng.choice(cpus)
+        if c is stall:
+            continue
+        step(prog, g, c, rng, evs, OPW)
+        check(g, cpus)
+    # the end: every thread out, every put made
+    for t in range(4000 * ncpu):
+        out = [c["l"].get("g", 0) == 0 and c["pc"] in (2, 3, 4, 5, 45, 46, 52, 178, 195) and
+               c["l"].get("pt", 0) == 0 and (c["id"] != 0 or c["l"].get("bt", 0) == 1) for c in cpus]
+        if all(out) and g.get(("tbox", 0), 0) == 0:
+            break
+        waits = [93 <= c["pc"] <= 96 and g.get(("gnt", c["l"].get("g", 0)), 0) != 1 for c in cpus]
+        if all(o or w for o, w in zip(out, waits)) and (g.get(("tbox", 0), 0) == 0 or not any(out)):
+            # Nothing can move but the waits. The callers as they stand: two
+            # threads of one group in exec at once each wait for the other to
+            # leave (PLAN.md, p7's finding). A third thread of the group may be
+            # in the thread record with no CPU left to take it up.
+            gs = [c["l"].get("g", 0) for c, w in zip(cpus, waits) if w]
+            if len(gs) == len(set(gs)):
+                raise Bad("end: an exec waits for a thread that is not another exec's")
+            evs["two execs wait for ever"] = evs.get("two execs wait for ever", 0) + 1
             return
-        child = Group(None)
-        self.give(m, child)
-        self.groups.append(child)
-        self.spawn(child)
-
-    def op_exec(self, t):
-        g = t[0]
-        m = self.mm_fresh()             # before the point of no return
-        yield
-        if g.leaving:                   # another thread's exec got there first
-            self.mm_put(m)
-            return
-        g.leaving = True
-        if self.mut != 'nosole':
-            while g.nthreads > 1:       # proc_exec_sole_thread
-                yield
-        old = g.mm
-        self.hand.append(old)
-        self.give(m, g)
-        g.leaving = False
-        yield
-        if self.mut != 'noput':
-            self.mm_put(old)
-
-    def exit_thread(self, t):
-        g = t[0]
-        g.nthreads -= 1                 # under proc_lock
-        last = g.nthreads == 0
-        m = None
-        if last or self.mut == 'early':
-            m = g.mm
-            if last:
-                g.mm = None
-            self.hand.append(m)
-        self.threads.remove(t)
-        if m is not None:
-            self.mm_put(m)              # after the section
-
-    def step(self):
-        if not self.threads:
-            return
-        t = self.rng.choice(self.threads)
-        g = t[0]
-        if t[1] is None:
-            if g.leaving and not self.execing(t):
-                self.exit_thread(t)     # at its next return to ring 3
-                self.check()
-                return
-            r = self.rng.random()
-            if r < 0.45:
-                t[1] = self.op_call(t)
-            elif r < 0.6:
-                t[1] = self.op_clone(t, 'thread')
-            elif r < 0.72:
-                t[1] = self.op_clone(t, 'vm')
-            elif r < 0.82:
-                t[1] = self.op_clone(t, 'fork')
-            elif r < 0.9:
-                t[1] = self.op_exec(t)
-            else:
-                self.exit_thread(t)
-                self.check()
-                return
-        try:
-            next(t[1])
-        except StopIteration:
-            t[1] = None
-        self.check()
-
-    def execing(self, t):
-        return t[1] is not None and t[1].gi_code is Sim.op_exec.__code__
-
-    def check(self):
-        for m in self.mms:
-            holders = sum(1 for g in self.groups if g.mm is m) + self.hand.count(m)
-            if m.freed:
-                if holders:
-                    raise Fail('a freed mm is a group\'s or in a hand')
-                continue
-            if m.refs != holders:
-                raise Fail('an mm\'s count is %d with %d holders' % (m.refs, holders))
-            if self.spaces[m.space] != 1:
-                raise Fail("a live mm's space is not live with one reference")
-
-    def finish(self):
-        for _ in range(100000):
-            if not self.threads:
-                break
-            t = self.rng.choice(self.threads)
-            if t[1] is None:
-                self.exit_thread(t)
-            else:
-                try:
-                    next(t[1])
-                except StopIteration:
-                    t[1] = None
-            self.check()
-        else:
-            raise Fail('the threads do not end')
-        if any(not m.freed for m in self.mms):
-            raise Fail('an mm is left with every thread out')
-        if any(s is not None for s in self.spaces):
-            raise Fail('a space is left with every thread out')
+        step(prog, g, rng.choice(cpus), rng, evs, OPW_END)
+        check(g, cpus)
+    else:
+        raise Bad("end: the threads do not end")
+    left = [k for k, val in g.items() if val != 0 and k[0] in ("mlive", "slive", "gmm", "refs", "gnt", "mspace")]
+    if left:
+        raise Bad(f"end: every thread is out and these are left: {sorted(left)}")
+    evs["ended clean"] = evs.get("ended clean", 0) + 1
 
 
-def run(runs, steps, seed, mutant=None):
-    """The first failure's text, or None."""
-    for r in range(runs):
-        s = Sim(random.Random(seed * 1000003 + r), mutant)
-        try:
-            for _ in range(steps):
-                s.step()
-            s.finish()
-        except Fail as e:
-            return 'run %d: %s' % (r, e)
-    return None
+def setins(prog, p, ins):
+    q = list(prog)
+    q[p] = ins
+    return q
+
+
+NOP = [".label", "mutant"]
+MUTANTS = {
+    "noget": lambda p: setins(p, 120, NOP),
+    "noput": lambda p: setins(p, 97, [".xchg", "_", ["Ref.at", "gmm", [".var", "g"]], [".var", "n"]]),
+    "failput": lambda p: setins(p, 165, NOP),
+    "early": lambda p: setins(p, 107, NOP),
+    "nosole": lambda p: setins(p, 94, [".jmp", 97]),
+    "uncounted": lambda p: setins(p, 116, NOP),
+    "freeany": lambda p: setins(p, 186, [".jmp", 189]),
+    "keepspace": lambda p: setins(p, 190, NOP),
+    "nospace": lambda p: setins(p, 23, NOP),
+    "forklock": lambda p: setins(setins(p, 138, [".assign", "old", [".lit", 0]]), 155, NOP),
+    "forkleak": lambda p: setins(p, 156, [".jmp", 161]),
+    "nolast": lambda p: setins(p, 108, NOP),
+}
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] == 'mutant':
-        bad = 0
-        for m in ['noget', 'threadget', 'noput', 'failput', 'early', 'nosole']:
-            got = run(4000, 300, 1, m)
-            print('mutant %-9s %s' % (m, got if got else 'NOT CAUGHT'))
-            bad += got is None
-        sys.exit(1 if bad else 0)
-    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 20000
-    steps = int(sys.argv[2]) if len(sys.argv) > 2 else 300
-    seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1
-    got = run(runs, steps, seed)
-    if got:
-        print('FAIL', got)
+    prog = read_prog()
+    assert len(prog) == 196, len(prog)
+    if sys.argv[1:] == ["mutant"]:
+        for name, f in MUTANTS.items():
+            q = f(prog)
+            failed = None
+            for seed in range(1, 41):
+                try:
+                    run(q, seed, 2 + seed % 4, 6000, {})
+                except Bad as e:
+                    failed = str(e)
+                    break
+            if failed is None:
+                print(f"mm_ref_sim: the mutant '{name}' passed")
+                sys.exit(1)
+            print(f"mutant {name:9} fails: {failed[:110]}")
+        print(f"mm_ref_sim: {len(MUTANTS)} mutants, each fails")
+        return
+    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 300
+    steps = int(sys.argv[2]) if len(sys.argv) > 2 else 6000
+    seed0 = int(sys.argv[3]) if len(sys.argv) > 3 else 1
+    evs = {}
+    for seed in range(seed0, seed0 + runs):
+        try:
+            run(prog, seed, 2 + seed % 5, steps, evs)
+        except Bad as e:
+            print(f"mm_ref_sim: seed {seed}: {e}")
+            sys.exit(1)
+    need = ["init", "memory call", "thread counted", "thread taken up", "mm_get", "fork", "fork, no space",
+            "clone failed", "clone failed, no record", "group made", "group entered", "exec's switch",
+            "exec waited", "exit, not last", "last exit", "put, not last", "last put", "space put",
+            "mm freed", "ended clean"]
+    missing = [k for k in need if not evs.get(k)]
+    if missing:
+        print("mm_ref_sim: never happened:", missing, evs)
         sys.exit(1)
-    print('PASS %d runs of %d steps' % (runs, steps))
+    print(f"mm_ref_sim: PASS {runs} runs of {steps} steps on the {len(prog)} instructions, every clause held; " +
+          ", ".join(f"{k} {evs[k]}" for k in need) +
+          f"; two execs of one group waiting for ever {evs.get('two execs wait for ever', 0)}")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

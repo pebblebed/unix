@@ -110,6 +110,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         proc/sigfatal.o \
         proc/proc.o \
         proc/mm.o \
+        proc/mm_alloc.o \
         proc/exec.o \
         proc/sys.o \
         proc/signal.o \
@@ -289,8 +290,8 @@ gen-syscall: lean | gen-vm
 syscall/dispatch.c syscall/ucopy.c: gen-syscall ;
 
 gen-proc: lean | gen-syscall
-	+$(GEN) -C proc proc_table.c proc_tree.c exec_load.c exec_stack.c sigmask.c sigtake.c sigfatal.c check
-proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c proc/sigtake.c proc/sigfatal.c: gen-proc ;
+	+$(GEN) -C proc proc_table.c proc_tree.c exec_load.c exec_stack.c sigmask.c sigtake.c sigfatal.c mm.c check
+proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c proc/sigtake.c proc/sigfatal.c proc/mm.c: gen-proc ;
 
 gen-files: lean | gen-proc
 	+$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c mtabd.c tmpfs_dir.c tmpfs_pages.c ifs.c pipe.c fdcall.c vncall.c fdtab.c cwdcall.c fcntl.c \

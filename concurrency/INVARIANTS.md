@@ -695,16 +695,24 @@ its own free under its own adaptive lock. By kind:
     (2026-11-17) the pipe decided its free under its own lock and
     this did not hold of it (PLAN.md, p4, and "THE PIPE'S FREE UNDER
     ITS OWN LOCK"); the judge on the C is kept by the tag judge/p4.
+  an mm's lock (proc/mm.h, class mm; a process's own mm_lock until
+    m6): PROVED (PLAN.md, p7), of the program over the
+    specification, proc/mm_thm.lean, `lock_outlives`, and of the
+    program with the lock's real bodies inlined, proc/mm_c.lean,
+    `lock_outlives_c`: a CPU at any instruction of an
+    adaptive_acquire or adaptive_release of an mm's lock is at the
+    lock of a record that is allocated. What keeps it is the
+    third form: the lock is reached only through a group's
+    reference to the mm, by a thread of that group, inside a call
+    that read the group's word; the reference is taken off the
+    group only by its one remaining thread (the last out, or
+    exec's), and the record is freed at the count's zero. The
+    callers that make that so are trusted C, read
+    (proc/INVARIANTS.md, "The mm's count").
   proc_lock, mount_lock, kva_lock, slab_lock, frame_lock, the demo
     lock, the terminal's (static): never freed.
   The others BY READING, not proved, and the reading delegated and
   not re-read line by line (PLAN.md, G8s, 2026-11-16):
-  an mm's lock (proc/mm.c; a process's own mm_lock until m6,
-    PLAN.md): reached only through a group's reference to the mm,
-    by that group's own threads; the reference is dropped by the
-    group's last thread out or by exec's one remaining thread, and
-    the record is freed at the last such drop, when no group that
-    shares it has a thread left to hold or wait for the lock.
   the descriptor table's and the filesystem context's (files/
     fd_alloc.c, fscontext_alloc.c): reached only through the
     caller's own process; freed at an atomic count's zero

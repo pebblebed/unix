@@ -933,15 +933,36 @@ Map of the source tree:
                          wait channel on a sleep-queue lock, a
                          group's record freed at its last reference,
                          init
-      mm.c, mm.h         the mm: a space, the one lock its memory
+      mm.lean            the mm: a space, the one lock its memory
                          calls run under and the user half's
                          bookkeeping, counted; shared by CLONE_VM
                          (two groups on a space have one), copied
-                         by fork, fresh at exec (m6); trusted
-      mm_ref_sim.py      the mm's count on executions: refs is the
-                         groups that hold it and the references in
-                         hand, freed once, never under a call; six
-                         mutants
+                         by fork, fresh at exec (m6). The count's
+                         four functions, mm_new, mm_fork, mm_get
+                         and mm_put, with the callers' events
+                         around them as the test (p7): emitted as
+                         mm.c by mm_gen.lean; mm.h the record
+      mm_inv.lean        its invariant: every shared word an
+                         equation over sums of what each CPU has of
+                         it (a reference held or filling, a window
+                         of allocation, teardown or free, a space
+                         in hand, a thread counted)
+      mm_step.lean       the step lemma (a sum moves by what the
+                         stepping CPU held and holds) and the
+                         tactics; mm_w1.lean to mm_w4.lean the 196
+                         instructions, a theorem each
+      mm_thm.lean        the theorems: the count is its holders;
+                         freed once, at zero, the space put once;
+                         a group's mm and its space live; no CPU
+                         inside a call of the lock of a freed mm
+                         (lock_outlives); x86-TSO, the program
+                         having no plain store. mm_c.lean: the
+                         lifetime at the lock's real bodies
+      mm_alloc.c,        the record's storage and the copy of the
+      mm_prims.h         bookkeeping: trusted
+      mm_ref_sim.py      the program's listing and the invariant's
+                         clauses, read from the Lean text, on
+                         executions; twelve mutants
       mm_calls.lean      the memory calls' discipline as a program,
                          proof only, an entry none, untouched or
                          mapped: with one mm lock a space no call

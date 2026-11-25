@@ -19,17 +19,23 @@
 # emitted and checked likewise, and so are the writes of a thread's
 # signal mask (sigmask.lean -> sigmask.c) and the taking of a pending
 # signal (sigtake.lean with sigtake_step.lean -> sigtake.c) and the
-# group's fatal signal (sigfatal.lean -> sigfatal.c). mm_calls.lean,
+# group's fatal signal (sigfatal.lean -> sigfatal.c), and the mm's
+# reference count (mm.lean with mm_inv.lean, the invariant,
+# mm_step.lean, the step lemma, mm_w1.lean to mm_w4.lean, its
+# windows, and mm_thm.lean, the theorems -> mm.c; mm_c.lean, the
+# lifetime theorem of the program with the lock's real bodies, is
+# proof only and named on the lake build line; PLAN.md, p7).
+# mm_calls.lean,
 # the memory calls' discipline under a space's one mm lock (PLAN.md,
 # m6), with mm_calls_c.lean (the lock's real bodies) and
 # mm_calls_two.lean (a lock a group, refuted), is proof only and
 # emits nothing: the lake build line names the two that import it.
-# proc.c, mm.c, exec.c, sys.c and
+# proc.c, mm_alloc.c, exec.c, sys.c and
 # signal.c are trusted C built by the root Makefile's pattern rule. The simulators
 # beside the models (proc_table_sim.py, proc_tree_sim.py,
 # exec_load_sim.py, exec_stack_sim.py, sigmask_sim.py, sigtake_sim.py,
-# sigfatal_sim.py, and mm_ref_sim.py, the mm's count, which has no
-# model yet)
+# sigfatal_sim.py, and mm_ref_sim.py, which reads mm.lean's listing
+# and mm_inv.lean's clauses)
 # are run by hand.
 ROOT := ..
 include $(ROOT)/mk/flags.mk
@@ -46,8 +52,9 @@ SGEN := $(ROOT)/.lake/build/bin/exec_stack_gen
 MGEN := $(ROOT)/.lake/build/bin/sigmask_gen
 TGEN := $(ROOT)/.lake/build/bin/sigtake_gen
 FGEN := $(ROOT)/.lake/build/bin/sigfatal_gen
+NGEN := $(ROOT)/.lake/build/bin/mm_gen
 
-all: proc_table.o proc_tree.o exec_load.o exec_stack.o sigmask.o sigtake.o sigfatal.o
+all: proc_table.o proc_tree.o exec_load.o exec_stack.o sigmask.o sigtake.o sigfatal.o mm.o
 
 $(GEN): proc_table.lean proc_table_inv.lean proc_table_step.lean proc_table_tso.lean proc_table_run.lean \
         proc_table_gen.lean proc_tree.lean proc_tree_run.lean proc_tree_inv.lean proc_tree_ops.lean proc_tree_frame.lean proc_tree_at.lean proc_tree_step.lean proc_tree_sec.lean proc_tree_exit.lean proc_tree_thm.lean proc_tree_tso.lean mm_calls.lean mm_calls_c.lean mm_calls_two.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Run.lean \
@@ -106,6 +113,20 @@ sigfatal.c: $(FGEN)
 sigfatal.o: sigfatal.c sigfatal_prims.h proc.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(NGEN): mm.lean mm_inv.lean mm_step.lean mm_w1.lean mm_w2.lean mm_w3.lean mm_w4.lean mm_thm.lean \
+         mm_c.lean mm_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
+         $(ROOT)/model/Tactics.lean $(ROOT)/model/Cut.lean $(ROOT)/model/Count.lean \
+         $(ROOT)/model/Refine.lean $(ROOT)/model/TSO.lean \
+         $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
+         $(ROOT)/concurrency/adaptive_outlive.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
+	cd $(ROOT) && $(LAKE) build mm_gen proc.mm_c
+
+mm.c: $(NGEN)
+	$(NGEN) > $@.tmp && mv $@.tmp $@
+
+mm.o: mm.c mm.h mm_prims.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 exec_stack.c: $(SGEN)
 	$(SGEN) > $@.tmp && mv $@.tmp $@
 
@@ -130,7 +151,7 @@ proc_tree.c: $(PGEN)
 proc_tree.o: proc_tree.c proc_tree.h proc_tree_prims.h proc_table.h proc.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(GEN) $(PGEN) $(XGEN) $(SGEN) $(MGEN) $(TGEN) $(FGEN)
+check: $(GEN) $(PGEN) $(XGEN) $(SGEN) $(MGEN) $(TGEN) $(FGEN) $(NGEN)
 	$(GEN) | diff -u proc_table.c -
 	@echo "proc_table.c matches proc_table.lean"
 	$(PGEN) | diff -u proc_tree.c -
@@ -145,8 +166,10 @@ check: $(GEN) $(PGEN) $(XGEN) $(SGEN) $(MGEN) $(TGEN) $(FGEN)
 	@echo "sigtake.c matches sigtake.lean"
 	$(FGEN) | diff -u sigfatal.c -
 	@echo "sigfatal.c matches sigfatal.lean"
+	$(NGEN) | diff -u mm.c -
+	@echo "mm.c matches mm.lean"
 
 clean:
-	rm -f proc_table.o proc_table.c.tmp proc_tree.o proc_tree.c.tmp exec_load.o exec_load.c.tmp exec_stack.o exec_stack.c.tmp sigmask.o sigmask.c.tmp sigtake.o sigtake.c.tmp sigfatal.o sigfatal.c.tmp
+	rm -f proc_table.o proc_table.c.tmp proc_tree.o proc_tree.c.tmp exec_load.o exec_load.c.tmp exec_stack.o exec_stack.c.tmp sigmask.o sigmask.c.tmp sigtake.o sigtake.c.tmp sigfatal.o sigfatal.c.tmp mm.o mm.c.tmp
 
 .PHONY: all check clean

@@ -1,78 +1,88 @@
-/* Copyright 2026 Pebblebed Management Company, LLC. */
-/* The mm: proc/mm.h. Trusted C (arch/x86_64/INVARIANTS.md,
- * "proc/mm.c"). */
+/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from proc/mm.lean by `lake build mm_gen`. Do not edit.
+ * The Lean files hold the mm's four functions, the proofs
+ * (proc/mm_thm.lean: count_is_holders, counted_live, freed_clean,
+ * get_counts_live, put_counts_live, last_put_alone, fork_free_alone,
+ * space_in_hand, space_put_once, group_mm_live, one_mm_a_space,
+ * call_holds_groups, lock_outlives, lock_mutex, fork_excludes_call,
+ * sole_thread; inv_tso and lock_outlives_tso: the same under
+ * x86-TSO) and the printer that produced this text. The lock is the
+ * adaptive lock through its specification
+ * (concurrency/adaptive_spec.lean); a record is made and freed, and
+ * the bookkeeping copied, by proc/mm_alloc.c; a space is forked and
+ * put by vm/space.h's. The callers (proc/proc.c, proc/exec.c,
+ * proc/sys.c) are trusted C: what the proofs assume of them is
+ * proc/INVARIANTS.md's list.
+ */
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "proc/mm.h"
+#include "proc/mm_prims.h"
 #include "vm/space.h"
-#include "memory_management/slab_alloc/slab.h"
-#include "lib/string.h"
 
-/* The record and its table of reservations, empty, over no space
- * yet; NULL with nothing kept when memory is short. */
-static struct mm *mm_alloc(void)
-{
-    struct mm *m = kmalloc(sizeof *m);
-    if (m == NULL)
-        return NULL;
-    memset(m, 0, sizeof *m);
-    m->reserve = kmalloc(USER_RESERVE_MAX * sizeof *m->reserve);
-    if (m->reserve == NULL) {
-        kfree(m);
-        return NULL;
-    }
-    m->refs = 1;
-    m->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_MM);
-    return m;
-}
+struct mm * mm_new(struct space *S);
+struct mm * mm_fork(struct mm *mm);
+struct mm * mm_get(struct mm *mm);
+void mm_put(struct mm *mm);
 
-static void mm_free(struct mm *m)
+struct mm * mm_new(struct space *S)
 {
-    kfree(m->reserve);
-    kfree(m);
-}
-
-struct mm *mm_new(struct space *S)
-{
-    struct mm *m = mm_alloc();
-    if (m != NULL)
-        m->space = S;
-    return m;
-}
-
-struct mm *mm_fork(struct mm *m)
-{
-    struct mm *n = mm_alloc();                       /* before the lock: nothing to undo under it */
-    if (n == NULL)
-        return NULL;
-    adaptive_acquire(&m->lock);                      /* no mapper of the space while it is shared out */
-    n->space = space_fork(m->space);                 /* copy-on-write (vm/space.h) */
-    if (n->space != NULL) {                          /* the bookkeeping goes with the pages */
-        n->brk_start = m->brk_start;
-        n->brk = m->brk;
-        n->mmap_next = m->mmap_next;
-        n->mmap_pages = m->mmap_pages;
-        n->nreserve = m->nreserve;
-        memcpy(n->reserve, m->reserve, m->nreserve * sizeof m->reserve[0]);
-    }
-    adaptive_release(&m->lock);
-    if (n->space == NULL) {
-        mm_free(n);
-        return NULL;
+    struct mm *n;
+    n = mm_alloc();
+    if (n != NULL) {
+        (void)__atomic_exchange_n(&n->space, S, __ATOMIC_ACQ_REL);
     }
     return n;
 }
 
-struct mm *mm_get(struct mm *m)
+struct mm * mm_fork(struct mm *mm)
 {
-    __atomic_fetch_add(&m->refs, 1, __ATOMIC_ACQ_REL);
-    return m;
+    struct mm *n;
+    struct space *ns;
+    struct space *sp;
+    n = mm_alloc();
+    if (n == NULL) {
+        return n;
+    }
+    adaptive_acquire(&mm->lock);
+    sp = __atomic_load_n(&mm->space, __ATOMIC_ACQUIRE);
+    ns = space_fork(sp);
+    if (ns != NULL) {
+        (void)__atomic_exchange_n(&n->space, ns, __ATOMIC_ACQ_REL);
+        mm_account_copy(n, mm);
+    }
+    adaptive_release(&mm->lock);
+    if (ns == NULL) {
+        mm_free(n);
+        n = NULL;
+    }
+    return n;
 }
 
-void mm_put(struct mm *m)
+struct mm * mm_get(struct mm *mm)
 {
-    if (__atomic_sub_fetch(&m->refs, 1, __ATOMIC_ACQ_REL) != 0)
+    (void)__atomic_fetch_add(&mm->refs, 1, __ATOMIC_ACQ_REL);
+    return mm;
+}
+
+void mm_put(struct mm *mm)
+{
+    uint64_t ov;
+    uint64_t sn;
+    struct space *sp;
+    ov = __atomic_load_n(&mm->refs, __ATOMIC_ACQUIRE);
+    sn = ov;
+    (void)__atomic_compare_exchange_n(&mm->refs, &sn, ov - 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    while (sn != ov) {
+        ov = sn;
+        sn = ov;
+        (void)__atomic_compare_exchange_n(&mm->refs, &sn, ov - 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    }
+    if (ov != 1) {
         return;
-    space_put(m->space);                             /* evicts this CPU's lazy root; we stay in the kernel */
-    mm_free(m);
+    }
+    sp = __atomic_exchange_n(&mm->space, NULL, __ATOMIC_ACQ_REL);
+    space_put(sp);
+    mm_free(mm);
 }

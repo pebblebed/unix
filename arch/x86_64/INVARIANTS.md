@@ -2800,23 +2800,47 @@ establishes is taken as an axiom by everything that runs after it.
     The thread count is 64-bit in the C and a natural number in the
     model; it is at least one when counted out, the caller being a
     thread of the group.
-  proc/mm.c and proc/mm.h (NEW 2026-11-25, PLAN.md, m6), trusted C
-    with no hardware in it: the mm, a counted record of a space, one
-    adaptive lock (class mm) and the user half's bookkeeping (the
-    break, the mmap area's next address and count, the table of
-    reservations, a kmalloc of its own). mm_new makes one over a
-    space whose reference becomes the mm's; mm_fork makes a copy in
-    one section of the source's lock (vm/space.c's space_fork, then
-    the bookkeeping's words copied); mm_get counts a group in;
-    mm_put counts one out and at the last calls space_put and frees
-    the two allocations. Their callers, trusted as they were:
-    proc/proc.c's do_clone (mm_get with CLONE_VM, mm_fork without,
-    for a new group; a thread of the caller's group takes nothing),
-    proc_start_init (mm_new over init's space), the last thread
-    out's mm_put; proc/exec.c's exec_into (mm_new over the image's
-    space before the point of no return, ENOMEM with nothing
-    changed when it fails; then the group's old mm put). Assumed,
-    by reading: (1) a space with a group has exactly one mm: every
+  proc/mm.c's primitives and callers: proc/mm_alloc.c and
+    proc/mm_prims.h (NEW 2026-11-25, PLAN.md, p7), trusted C with no
+    hardware in it. The mm (proc/mm.h; PLAN.md, m6) is a counted
+    record of a space, one adaptive lock (class mm) and the user
+    half's bookkeeping (the break, the mmap area's next address and
+    count, the table of reservations, a kmalloc of its own). Its
+    four functions, mm_new, mm_fork, mm_get and mm_put, are
+    proc/mm.c, emitted from proc/mm.lean and proved
+    (proc/mm_thm.lean, proc/mm_c.lean; proc/INVARIANTS.md, "The
+    mm's count", has the theorems). Trusted, each a contract of
+    that model: mm_alloc (kmalloc of the record and of its table,
+    zeroed, the lock's initialiser, then the count 1 by a
+    sequentially consistent store, the model's exchange: a record
+    nobody names, with no space, one reference; NULL with nothing
+    kept); mm_free (kfree of the two: called by the emitted mm_put
+    at the count's zero after the space is put, and by the emitted
+    mm_fork on a copy nobody else was shown; the model also clears
+    the count there, a dead record reading zero where the C's
+    memory is not read); mm_account_copy (six plain stores and a
+    memcpy into the copy, under the source's lock, which the
+    emitted mm_fork holds: `fork_excludes_call`); and, called from
+    the emitted text, vm/'s space_fork (trusted, "vm/space.c"
+    above) and space_put (emitted, vm/space_switch.c). The callers
+    stay trusted as they were: proc/proc.c's do_clone (mm_get with
+    CLONE_VM, mm_fork without, for a new group; a thread of the
+    caller's group takes nothing), proc_start_init (mm_new over
+    init's space), the last thread out's mm_put; proc/exec.c's
+    exec_into (mm_new over the image's space before the point of
+    no return, ENOMEM with nothing changed when it fails; then the
+    group's old mm put); proc/sys.c's mm_lock. The model's test is
+    read from them, and what it takes from them is
+    proc/INVARIANTS.md's Relies-on list under "The mm's count",
+    read against the C on 2026-11-25: a reference from mm_get or
+    mm_fork goes to one new group or is put once; a group's
+    p->nthreads moves only under proc_lock, and the thread that
+    takes it to zero takes p->mm off the group in that section and
+    puts it once after; exec stores p->mm only as the group's one
+    thread and puts the old value once; a thread reads p->mm only
+    of its own group and uses it only inside the call that read
+    it. Assumed besides, by reading, of the memory calls (m6):
+    (1) a space with a group has exactly one mm: every
     space a group is given comes from mm_new or mm_fork, and
     nothing else takes a reference to a space but a bare thread's
     maker (boot/start.c's selftest spaces, which have no group and
@@ -2825,15 +2849,12 @@ establishes is taken as an axiom by everything that runs after it.
     sys_madvise, proc_mm_noaccess) takes its group's mm's lock
     before its first lookup of the space or of the bookkeeping and
     releases it after its last vm call, and reads and writes the
-    bookkeeping only so; (3) the group's mm pointer is written only
-    where the group has no other thread that could read it (clone,
-    before the new group's first thread is made; exec, after
-    proc_exec_sole_thread; the last thread out, under proc_lock),
-    so a thread's unlocked read of it is of a pointer that stands
-    for the whole call; (4) the mm is freed at the last group's
-    put, when no thread of any group that shared it remains to
-    hold its lock or wait for it (concurrency/INVARIANTS.md, the
-    lock's lifetime, by kind). From (1) and (2): what a call
+    bookkeeping only so. What was (3) and (4) here until p7, that
+    a thread's unlocked read of its group's mm pointer stands for
+    the whole call and that the mm outlives its lock's holders and
+    waiters, are theorems of the model now (`call_holds_groups`,
+    `lock_outlives`, `lock_outlives_c`), given the callers' list.
+    From (1) and (2): what a call
     looked up under the lock (space_lookup, unmap_kind, the walks)
     stands until the vm call that takes it on trust, the emitted
     space_unmap_run and space_protect, which panic on a page not
@@ -2858,11 +2879,10 @@ establishes is taken as an axiom by everything that runs after it.
     and space_remap_zero make an entry untouched, each under the
     mm lock or in a space with no thread; given that, and that
     the model is the callers, `one_lock_never_untouched` is the
-    theorem that no caller gets there). The count itself (who
-    takes, who puts, what frees, and its invariant) is stated in
-    proc/INVARIANTS.md, "One mm a space", and run on executions
-    by proc/mm_ref_sim.py with six mutants; it is read, not
-    proved, until it is emitted (PLAN.md, p7).
+    theorem that no caller gets there). Not mended, and the callers' as
+    they stand (PLAN.md, p7's finding): two threads of one group
+    in execve at once each wait in proc_exec_sole_thread for the
+    other to leave, for ever; no count is broken by it.
   The cross-call's glue, around concurrency/xcall.c (generated from
     xcall2.lean, proved there and in xcall2_irq.lean, read back from
     xcall.lean and xcall_irq.lean). hal/apic.c's two

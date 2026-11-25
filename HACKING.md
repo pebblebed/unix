@@ -931,6 +931,15 @@ their lines here say: "Slow step theorems", below):
                                        a theorem a pc in the second, so
                                        an error names its instruction;
                                        virtq_step's lemmas <5)
+    proc/mm_w1 .. w4,
+      mm_thm, mm_c              27, 25, 47, 37; 7; 14 on a cloud
+                                       container (196 instructions, a
+                                       theorem each: 155 that write no
+                                       shared word by one tactic, 41
+                                       by the step lemma and `omega`
+                                       over the sums; mm, mm_inv and
+                                       mm_step under 3 each; recipe
+                                       17)
     everything else together    <15
 
 The cloud containers of 2026-11-11 (four cores, 16 GB) ran Lean at
@@ -1487,6 +1496,44 @@ and scheduler/runqueue2.lean. The recipe:
    half a pc, and neither `unfold` nor `dsimp only [Jp]` reduces a
    match of a hundred numeral arms at every pc (242 was left whole).
    walk_own went from 224 s and 5.8 GB to 10 s and 0.9 GB so.
+
+17. A counted object, by sums (proc/mm_inv.lean, mm_step.lean and
+   its four windows are the worked example; PLAN.md, p7). Where the
+   invariant is "a count is its holders" and its fellows, write no
+   clause about a CPU's view of a shared word and none about two
+   CPUs. Give each thing a CPU can have of the object a role, a
+   number read off its pc and locals (a sum of `if condition then
+   1 else 0`, a term a line), and write every clause as an
+   equation or an implication between the object's words and the
+   sums of the roles over the CPUs (`cpuSum`, model/Count.lean):
+   the count is the words naming the object plus the references in
+   hands; the allocator's word is the windows' sum while the count
+   is zero; a word written under a hand-off (an mm's space, a
+   group's mm) is counted where it is and in the hand that took
+   it. One lemma is then the whole frame (`Inv.of_step`): a step
+   moves each sum by the stepping CPU's two values (`cpuSum_upd`),
+   so the goal at the object written is its clauses with each sum
+   a number that differs from the old one by those two values, and
+   `omega` closes it from the old clauses; the kinds the step does
+   not touch are kept by a lemma that asks only that the roles are
+   equal at the two pcs, which `simp` shows. What a CPU must know
+   of a word across other CPUs' steps (a pointer read with no lock
+   that stands for a call) stays a per-CPU clause, and its frame
+   is proved from the sums at the few instructions that write the
+   word. Write the clauses a line each and let the simulator read
+   them from the Lean text (proc/mm_ref_sim.py), so a clause is
+   run before it is proved; what the proof then asks for is
+   inductive facts about stale locals, which the run never
+   violates and does not suggest. Traps: `omega` does not split an
+   `if`, so "1 if the count is not zero" is two implications; a
+   `def` bound is an atom to it until unfolded; a store the model
+   makes an exchange so that the reader takes the word and its
+   reference in one instruction (the last put's
+   `sp = exchange(&mm->space, NULL)`) saves a clause for the
+   record half torn down; and with every shared write a
+   read-modify-write the program is store-free and x86-TSO is one
+   line (`ReachT_storeFree`), where a plain store into a fresh
+   record costs a footprint proof (files/fscontext_tso.lean).
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C

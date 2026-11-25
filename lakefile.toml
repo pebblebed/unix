@@ -74,6 +74,7 @@ defaultTargets = [
   "sigmask_gen",
   "sigtake_gen",
   "sigfatal_gen",
+  "mm_gen",
   "vm",
   "arch",
   "concurrency",
@@ -601,6 +602,16 @@ roots = [
   "proc.mm_calls",
   "proc.mm_calls_c",
   "proc.mm_calls_two",
+  "proc.mm",
+  "proc.mm_inv",
+  "proc.mm_step",
+  "proc.mm_w1",
+  "proc.mm_w2",
+  "proc.mm_w3",
+  "proc.mm_w4",
+  "proc.mm_thm",
+  "proc.mm_c",
+  "proc.mm_gen",
   "proc.exec_load",
   "proc.exec_load_gen",
   "proc.exec_stack",
@@ -666,6 +677,11 @@ root = "proc.sigtake_gen"
 name = "sigfatal_gen"
 srcDir = "."
 root = "proc.sigfatal_gen"
+
+[[lean_exe]]
+name = "mm_gen"
+srcDir = "."
+root = "proc.mm_gen"
 
 [[lean_lib]]
 name = "time"

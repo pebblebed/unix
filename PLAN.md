@@ -13,8 +13,9 @@ says; this section is where things stand. A page with the same
 content and the older board is doc/plan-board.html (written by
 tools/planboard.py).
 MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
-warning; one "X matches Y" line an emitted file, 85 of them, and the
-census at the end), then `test/boot/run.sh build/kernel.bin` (229
+warning; one "X matches Y" line an emitted file, 86 of them since
+p7's mm.c, and the census at the end), then
+`test/boot/run.sh build/kernel.bin` (229
 checks since w2f), then `test/diff/run.sh
 build/kernel.bin` (44 programs agreeing with the reference kernel;
 43 was written here before n2c's t_udp was counted). The whole gate
@@ -109,6 +110,15 @@ writev an iovec at a time let them into; t_fusebad's one line that
 was a race of the reference kernel's; the line a quit cut left out
 of every boot test check; t_vmshare's settle of its own, its rounds
 kept; its entry below, "x-gate-chance-failures done").
+LANDED 2026-11-25, gated: p7 (the mm's reference count emitted and
+proved: proc/mm.c's mm_new, mm_fork, mm_get and mm_put printed from
+proc/mm.lean; the count is its holders, freed once at zero with
+the space put once, a group's mm and its space live, and the mm's
+lock outlives its holders and waiters, at the lock's real bodies
+too; x86-TSO, the program having no plain store; the simulator
+reads the emitted listing, twelve mutants; found by the model and
+not mended, shown on a boot: two threads of one group in execve
+at once wait for ever; its entry below, "p7 DONE").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -8728,6 +8738,274 @@ LEFT of x-space-entry-kinds: piece (a), as cut above (the emitted
 two refusing an untouched entry; vm/space.lean; never beside
 PEB-730), now defence in depth for a path proved dead of the
 callers' model.
+p7 DONE, 2026-11-25 (PEB-1090): THE MM'S REFERENCE COUNT IS EMITTED
+AND PROVED. proc/mm.c's four functions, mm_new, mm_fork, mm_get and
+mm_put, are printed from proc/mm.lean; the count's invariant, which
+m6 left stated and run by a hand-written simulator, is a theorem of
+that program for any number of CPUs, and with it that the mm's lock
+outlives its holders and waiters, at the lock's real bodies.
+ORDER, as the project's rule has it: the model and its statement on
+executions, then the proof, then the emission. No emitted byte
+reached the kernel before its step theorem.
+THE MODEL (proc/mm.lean, 196 instructions). The four functions, and
+around them the callers as a test: CPU 0 makes init (a space, its
+mm, the group, its thread); a CPU that is no thread takes up a
+thread made runnable; a thread makes a memory call (the group's mm
+read under no lock, its lock taken and released), clones (the
+thread record first; with CLONE_THREAD a thread counted in its
+group and no mm function; otherwise mm_get or mm_fork, then the
+clone may fail and put what it took, or a new group takes the
+reference), execs (a space and its mm first; then it waits for the
+group's count of threads to be one, stores the new mm with no lock
+and puts the old) or exits (the count down by one; the thread that
+takes it to zero takes the mm off the group; the put after). The
+words: `refs`, `mspace`, `mlive` an mm; `slive` a space; `gmm`,
+`gnt` a group; `tbox`, the one thread record. DECIDED, and said in
+the module: (1) proc_lock is not in the model. Each of its
+sections that the model has is one atomic instruction, in the
+callers' order, so every run of the callers under the lock is a
+run of the model and the model asks less of them than they give.
+(2) No plain store. The count moves by fetch-and-add and
+compare-and-swap, as it did; the space word is written by an
+exchange (the emitted `n->space` and the last put's read of it:
+`sp = exchange(&mm->space, NULL)`, so the space leaves the record
+and enters the putter's hand in one instruction and the count of
+"the mms that name a space" never has to be said of a record half
+torn down), and the allocator's count of 1 is a sequentially
+consistent store in proc/mm_alloc.c. So x86-TSO is
+`ReachT_storeFree`, one line, and the footprint argument the other
+counted objects needed (files/fscontext_tso.lean's 777 lines) is
+not needed: there is nothing to buffer. What that leaves outside
+the theorem is the callers' plain stores of p->mm and p->nthreads
+(proc/INVARIANTS.md says where each is published). (3) The copy of
+the bookkeeping is a primitive, mm_account_copy: the model has no
+bookkeeping, and what it proves of the copy is where it runs
+(under the source's lock: `fork_excludes_call`).
+THE INVARIANT (proc/mm_inv.lean), and why it has this shape. Every
+shared word is an equation between the word and sums over the CPUs
+of a role read off each CPU's pc and locals: a reference in the
+hand, complete or of a record with no space yet (`heldM`,
+`fillM`); the windows in which a record is allocated with no
+reference (`alM`, `tdA`, `tdB`, `ffM`); a space in the hand
+(`heldS`); a thread counted in a group (`thrT`: a CPU that is its
+thread, a thread counted and not yet runnable, one taken up and not
+yet named) and the two windows in which a group's mm word is set
+with none (`gW`); the thread record reserved (`rsvW`). The
+clauses: count (refs is the groups naming the mm, plus heldM, plus
+fillM), alive, nosp, sp, td, space (slive is the mms naming the
+space plus heldS, at most 1), thr, grp, box; and four facts a CPU
+keeps of its own words: `current`, the lock it holds, `uses` (from
+its read of its group's mm word to the end of its call the word
+still names that mm) and `sole` (from exec's read of one thread to
+its switch the count is one). A step of one CPU moves each sum by
+that CPU's two values (`cpuSum_upd`), so nothing is proved again
+of the CPUs that did not move: `Inv.of_step` is the whole frame,
+and the only place another CPU is looked at is where a group's mm
+word or its count is written, which must leave every other CPU's
+`uses` and `sole` standing. That is where the callers' rule does
+its work: the writer is the group's one thread or the group has
+none, so a second CPU of that group inside a call would be a
+second thread counted (`thr_two`, `thr_pos`, `thr_gmm`).
+ON EXECUTIONS FIRST (proc/mm_ref_sim.py, rewritten). It reads the
+instructions from proc/mm.lean's `prog_eq` and the roles and the
+per-CPU clauses from proc/mm_inv.lean's text, a term or a clause a
+line, turned into Python a token at a time; the nine clauses over
+the sums are by hand under the invariant's names. Beside the
+invariant, by the state alone and reading no role: no CPU inside a
+call of the lock of a record that is not allocated; no mm_get at
+zero; no count down from zero; space_put only of a space with its
+reference; the free only of an allocated record; mm_fork's copy
+and a memory call's section never of one mm; and, every thread
+out and every put made, nothing left. 300 runs of 6000 steps on 2
+to 6 CPUs PASS, every clause after every step (268 end with every
+thread out and nothing left, 32 in finding (1)'s state). Twelve
+mutants, each one instruction of the emitted listing changed, each
+fail: m6's noget, noput, failput, early, nosole, and uncounted (a
+thread made and not counted), freeany (mm_put frees whenever it
+counts down), keepspace, nospace (mm_new over no space), forklock
+(mm_fork takes no lock), forkleak, nolast. m6's `threadget` (a
+thread of the group takes a reference nobody puts) has no
+instruction to change: the thread's path names no mm; `uncounted`
+is the fault next to it. The simulator ran before any proof and
+passed at the first complete statement; what the proof then found
+missing were inductive facts, not false clauses: six clauses of
+locals the run never violates and a step needs, and four ranges
+made wider (a stale `S` or `ns` or `n` is zero where the next pc
+reads it as held; `cg` is zero on the paths that give the record
+back; the reference to put is one; exec's `nt` across its loop's
+jump; the two jumps after a `ret` are dead). Each was added to
+the Lean text and run again before it was used.
+FINDINGS in the callers, by reading and by the model; neither is
+mended here.
+(1) Two threads of one group in execve at once never return.
+proc_exec_sole_thread (proc/proc.c) loops until p->nthreads is 1,
+blocking uninterruptibly; a second thread of the group that is in
+the same loop does not leave, so each waits for the other (they
+wake one another for ever, or both sleep). Nothing in exec.c tests
+group_leaving before the wait. The reference kernel kills the
+second (de_thread). Reachable from ring 3; a hang of the two
+threads, each holding a fresh mm and space in hand for ever, and
+no count is broken by it (the invariant holds through it, which is
+how the simulator met it: 32 of the 300 runs end with two execs of
+one group waiting). SHOWN ON A BOOT of the shipped kernel, by a
+scratch judge that is in no commit: init a musl program; main
+makes one pthread, which sets a flag and spins on a second; main
+waits for the first flag, prints, sets the second and calls
+execve("/bin/hello"), and the thread calls execve("/bin/hello")
+when it sees the flag. 17 boots (QEMU TCG, -smp 4, -m 128M): 7
+hang, no line after "the second thread is running" and no panic
+in 15 to 20 s; 10 exec into hello (the second thread was caught
+at a return to ring 3 before its call). Reported to the
+coordinating session when read and again when shown; a grain of
+its own: the judge as a program of the differential test, then
+the mend by the reference kernel's rule.
+(2) m6's mm_ref_sim.py had exec back out with a put when "another
+thread's exec got there first". proc/exec.c has no such path. The
+hand-written simulator was of a protocol the C does not run on
+that branch, which is the reason the rule asks that a simulator
+read the text that is emitted.
+The mm's lock is taken masked nowhere, by reading: its takers are
+proc/sys.c's mm_lock and proc_mm_noaccess (a system call; a fault's
+signal after an acquire of proc_lock in the same function) and the
+emitted mm_fork from do_clone, all thread context.
+PROVED (proc/mm_thm.lean and proc/mm_c.lean; any number of CPUs;
+no sorry, no axiom beyond propext, Classical.choice and
+Quot.sound, guarded):
+  count_is_holders    refs is the groups whose mm word names the
+                      mm and the references in a hand
+  get_counts_live,    mm_get counts up, and mm_put down, a count
+  put_counts_live     that is not zero (so no wrap, and no
+                      reference to a freed record)
+  counted_live,       an mm with a count is allocated; one not
+  freed_clean         allocated has no count, is no group's, in no
+                      hand, and names no space
+  last_put_alone,     from the count down that found one to the
+  fork_free_alone     free: count zero, no group, no hand, and no
+                      other CPU allocating, tearing down or freeing
+                      it: freed once, at zero
+  space_put_once,     at space_put the space has its reference, no
+  space_in_hand       mm names it, no other hand has it: put once
+  group_mm_live,      a group's mm is counted, allocated, has a
+  one_mm_a_space      space, and the space has its reference; at
+                      most one mm names a space
+  call_holds_groups   from a thread's read of its group's mm word
+                      to the end of its call the word names that
+                      mm, counted and allocated
+  lock_outlives       concurrency/adaptive_outlive.lean's
+                      `LockOutlives` of the mm's lock, as the pipe
+                      has it: `mmSites` is the program's every call
+                      of the lock, checked against the text
+  lock_outlives_c     the same at the real bodies: in the program
+                      with adaptive_acquire and adaptive_release
+                      inlined (318 instructions, by
+                      model/Refine.lean), a CPU at ANY of their
+                      instructions is at the lock of an allocated
+                      record. p4 left this owed for the pipe
+                      ("NOT DONE (1)"); for the mm it is done
+  lock_mutex,         one holder to an mm's lock; mm_fork's copy
+  fork_excludes_call  and a memory call's section never of one mm
+  sole_thread         at exec's switch the count is one and no
+                      other CPU is a thread counted in the group
+  inv_tso,            the invariant and the lifetime of every
+  lock_outlives_tso   x86-TSO-reachable state, buffers empty
+OF WHAT. A program of model/Lang.lean whose four functions are the
+text of proc/mm.c and whose test is the callers as read. Sizes of
+the test: 3 mms, 3 spaces, 3 groups, one thread record, any number
+of CPUs. A count does not wrap. One thread per CPU.
+THE PROOF'S METHOD, for whoever proves the next counted object.
+The 155 instructions that write no shared word are one tactic each
+(`mm_loc`, `mm_br`, `mm_ch`; proc/mm_w1.lean, mm_w2.lean): the
+locals' clauses by cut (model/Cut.lean), each role shown equal at
+the two pcs by `simp`. The 41 that write one are a case each
+(mm_w3.lean, mm_w4.lean), and a case is short for one reason: with
+every clause an equation or an implication between words and
+sums, the goal at the mm, space or group written is closed by
+`omega` from the old clauses there and this CPU's two values of
+each role (`mm_mm`, `mm_spc`, `mm_gr`), and the kinds a step does
+not touch are kept by a lemma (`mm_keep` and its three fellows).
+No clause is a statement about two CPUs, so there is no pairwise
+case anywhere. Traps met: `omega` takes an `if` for an atom and
+does not split it, so a clause that would read "1 if the count is
+not zero" is written as two implications; a role is a sum of
+`if condition then 1 else 0`, the condition decided by `simp`
+before `omega` sees it; a macro's lemma list must not be empty
+(`[$ls,*, x]` with none is "unsupportedSyntax", a hundred times);
+`if_pos` is deprecated (`simp only [eq_true h, ↓reduceIte]`); a
+bound that is a `def` (`NG`) is an atom to `omega` until it is
+unfolded; `step_halted` over 196 instructions needs maxRecDepth.
+EMITTED. proc/mm_gen.lean prints proc/mm.c; it imports
+proc/mm_thm.lean, so no C from a failed proof. Against the trusted
+text it replaces: mm_put's count down is a compare-and-swap loop
+where it was a sub_fetch (the model's language has no atomic
+subtraction; the vnode's and the context's are the same); the
+space is written and taken out by exchanges; mm_fork stores the
+space and copies the bookkeeping only when space_fork gave one, as
+before, and the copy is the primitive. The parameter is `mm`, not
+`m`: `m` is a private local of the lock's real bodies
+(concurrency/adaptive_spec.lean), and the refinement would refuse
+a client that used it.
+TRUSTED, each with its line (arch/x86_64/INVARIANTS.md, "proc/
+mm.c's primitives and callers"): proc/mm_alloc.c (mm_alloc,
+mm_free, mm_account_copy; 47 lines) and proc/mm_prims.h; the
+callers, which are not emitted (that is PEB-1111): what the test
+takes from each is proc/INVARIANTS.md's Relies-on list under "The
+mm's count", read against proc.c, exec.c, sys.c and signal.c on
+2026-11-25 and found kept: a reference from mm_get or mm_fork goes
+to one new group or is put once (do_clone's three failing paths
+each put it); p->nthreads moves only under proc_lock, and the
+thread that takes it to zero takes p->mm off the group in that
+section and puts it once after; exec stores p->mm only after
+proc_exec_sole_thread and puts the old value once; a thread reads
+p->mm only of its own group and uses it inside the call that read
+it (mm_lock's four callers, proc_mm_noaccess's one); no path
+returns to ring 3, exits or execs between mm_lock and mm_unlock.
+vm/space.lean and vm/space_switch.lean are not edited; assumed of
+them: a reference put is gone, the last put destroys, once;
+space_fork gives a space with one reference or none.
+THE SWITCH. concurrency/INVARIANTS.md's census of "A lock
+outlives its calls" has the mm's lock proved, where it was the
+first of those "BY READING". proc/INVARIANTS.md's "The mm's count"
+names its theorems. Guarantees.lean's memory-safety row cites
+`freed_clean`, `last_put_alone`, `lock_outlives_c` and `inv_tso`,
+restated.
+WHAT IT COST to build, each module alone on two threads on this
+machine (four cores, 16 GB; the same in the gate's `make` in
+brackets, beside another lean process): mm 1.3 s (1.9), mm_inv
+0.8 (1.7), mm_step 2.3 (3.9), mm_w1 27 (26), mm_w2 25 (23),
+mm_w3 47 (61), mm_w4 37 (43), mm_thm 7.3 (9.1), mm_c 14 (15),
+mm_gen under 1: 163 s in all (185); the peak is mm_w3's, 2.4 GB
+resident, under the 6 GB cap; a window edited rebuilds itself,
+mm_thm, mm_c, the generator and Guarantees.lean, about a minute.
+Nothing here imports proc/mm_calls.lean (689 s), and nothing of
+it was needed.
+proc/mm_thm.lean is imported by the generator and by
+Guarantees.lean (through mm_c.lean) and by nothing else.
+GATE on the tree pushed (rebased onto a1c31f1,
+x-gate-chance-failures, which changed the harnesses and a judge;
+no conflict but this file's handoff), run whole on the rebased
+tree: make, no warning, 86 "matches" lines, mm.c's the new one,
+the census passing with no line added (80 listings; mm_gen's four
+functions sort with nothing at risk); test/boot PASS, 229 checks;
+test/diff PASS, 44 of 44 programs agree, t_vmshare's 11 lines
+among them. Each at its first run, and so on the tree before the
+rebase: none of PEB-1108's four chances met.
+LEFT. (1) The exec of two threads at once, above: a judge and the
+mend. (2) The callers emitted from their model (PEB-1111): this
+grain's test is then that program's, and the Relies-on list
+becomes theorems; until then it is read. (3) proc_lock in the
+model: not needed for these theorems; the callers' model will have
+it. (4) The bookkeeping (the break, the mmap area, the
+reservations) has no model; mm_account_copy is trusted. (5) A
+closer by table for proc/mm_calls.lean did not fall out of this
+work: that module's invariant is by pc with clauses about what a
+CPU read, and its 689 s are the square HACKING.md describes; what
+would carry over is this grain's shape (a clause an equation over
+sums, the frame one lemma), which is a rewrite of its invariant,
+not a table laid over it. Not taken on. (6) The descriptor
+table's, the context's and the open file's locks are still "BY
+READING" in the census; the context's has the same shape as the
+mm's (files/fscontext_inv.lean has the count; `lock_outlives` is a
+page there).
 (m4, smaller model; cut 2026-11-16 on m3's finding; taken, 2026-11-16)
 m4 done, 2026-11-16 (55ec64d, and the commits after it for this
 paragraph; its gate on the tree it was done on: make with no warning
@@ -27936,7 +28214,8 @@ the three reads either (the check and SIGCHLD return at once with no
 parent, the hangup's signals skip a zombie). proc_tree_orphaned and
 proc_tree_free are proc.c's, declared in proc/proc_tree_prims.h, in
 arch/x86_64/INVARIANTS.md's entry.
-(p7, the larger model's: an invariant to design; cut rewritten
+(p7, the larger model's: an invariant to design; done, 2026-11-25,
+its entry above, "p7 DONE"; cut rewritten
 2026-11-25 by m6, whose mend moved the reference: until then "the
 address space's reference: one per group, released once, by the
 last thread's exit after the section (`space_put(S)` with

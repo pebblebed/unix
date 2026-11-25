@@ -10,7 +10,10 @@
  * caller's pages copy-on-write, exec takes a fresh one. A space with
  * a thread group on it has exactly one mm, from the space's making
  * to its last put, and the mm holds the space's one reference for
- * every group that shares it. Trusted C: proc/mm.c. */
+ * every group that shares it. The four functions below are
+ * proc/mm.c, generated from proc/mm.lean and proved
+ * (proc/mm_thm.lean); the record's storage is proc/mm_alloc.c,
+ * trusted. */
 #pragma once
 #include <stdint.h>
 #include "concurrency/adaptive.h"
@@ -26,7 +29,8 @@ struct reserve {
 
 struct mm {
     uint64_t refs;                  /* the groups that share it. Atomic; 1 from mm_new and mm_fork */
-    struct space *space;            /* its space, and its reference to it: set at the making, never changed */
+    struct space *space;            /* its space, and its reference to it: set at the making and
+                                       taken out by the last put, each by an atomic exchange */
     /* The user half's bookkeeping beyond the image (proc/sys.c),
      * under lock (class mm, concurrency/LOCKORDER; the space's lock
      * is taken under it): the heap [brk_start, brk) and the mmap
@@ -55,17 +59,19 @@ struct mm {
  * Thread context. */
 struct mm *mm_new(struct space *S);
 
-/* A copy of m for a fork: a new space that shares m's pages
+/* A copy of mm for a fork: a new space that shares mm's pages
  * copy-on-write (vm/space.h, space_fork) and the bookkeeping as it
- * stands, both taken in one section of m's lock, so no memory call
- * of any group on m's space runs between the two or inside the
+ * stands, both taken in one section of mm's lock, so no memory call
+ * of any group on mm's space runs between the two or inside the
  * fork's walk. NULL when memory is short, with nothing kept. Thread
- * context. */
-struct mm *mm_fork(struct mm *m);
+ * context. The caller is a thread of a group whose mm is mm. */
+struct mm *mm_fork(struct mm *mm);
 
-/* Counted references: mm_get takes one and returns m; mm_put drops
+/* Counted references: mm_get takes one and returns mm; mm_put drops
  * one, and the last gives up the space (space_put: the eviction and
  * the destroy) and frees the record. Thread context for a put that
- * may be the last. */
-struct mm *mm_get(struct mm *m);
-void mm_put(struct mm *m);
+ * may be the last. mm_get's caller is a thread of a group whose mm
+ * is mm, or holds a reference; mm_put's holds the reference it
+ * puts, and puts it once. */
+struct mm *mm_get(struct mm *mm);
+void mm_put(struct mm *mm);

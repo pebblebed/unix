@@ -18,6 +18,7 @@ import files.tmpfs_pages_thm
 import files.tmpfs_path
 import files.walk_run
 import files.epoll_wake
+import proc.mm_c
 import vm.space_prot
 import vm.space_sim
 import vm.tlb_untouched
@@ -285,6 +286,37 @@ theorem vn_call_use_live {n : Nat} {s : Sys n} (h : Reach Files.CallsVn.prog (in
       1 ≤ s.g "vcnt" ((s.cpu c).l "cv") :=
   Files.CallsVn.use_live h c hins
 
+open Model Proc.Mm in
+/-- proc/mm_thm.lean, `freed_clean`: an mm that is not allocated has
+no count, is no group's, is in no hand and names no space. -/
+theorem mm_freed_clean {n : Nat} {s : Sys n} (h : Reach prog (init n) s) {x : Nat} (hx : 1 ≤ x)
+    (hf : s.g "mlive" x = 0) :
+    s.g "refs" x = 0 ∧ grpOf s.g x = 0 ∧ sumR s heldM x = 0 ∧ sumR s fillM x = 0 ∧ s.g "mspace" x = 0 :=
+  Proc.Mm.freed_clean h hx hf
+
+open Model Proc.Mm in
+/-- proc/mm_thm.lean, `last_put_alone`: from the count down that found
+one to the free, the mm's count is zero and it is allocated, no group
+names it, no hand has it, and this CPU's is the one allocation,
+teardown or free of it. -/
+theorem mm_last_put_alone {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hc : 189 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 192) :
+    s.g "refs" ((s.cpu c).l "mm") = 0 ∧ s.g "mlive" ((s.cpu c).l "mm") = 1 ∧
+    grpOf s.g ((s.cpu c).l "mm") = 0 ∧ sumR s heldM ((s.cpu c).l "mm") = 0 ∧
+    sumR s fillM ((s.cpu c).l "mm") = 0 ∧
+    sumR s alM ((s.cpu c).l "mm") + sumR s tdA ((s.cpu c).l "mm") + sumR s tdB ((s.cpu c).l "mm") +
+      sumR s ffM ((s.cpu c).l "mm") = 1 :=
+  Proc.Mm.last_put_alone h c hc
+
+open Model Proc.Mm in
+/-- proc/mm_c.lean, `lock_outlives_c`: in the program with the
+adaptive lock's real bodies, a CPU at any instruction of an inlined
+adaptive_acquire or adaptive_release is at the lock of an mm that is
+allocated. -/
+theorem mm_lock_outlives_c {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (c : Fin n)
+    (hc : inLockC (s.cpu c).pc = true) : s.g "mlive" ((s.cpu c).l "l") = 1 :=
+  Proc.Mm.lock_outlives_c h c hc
+
 def memorySafety : Row where
   guarantee := "Memory safety"
   status := .backedInPart
@@ -301,7 +333,8 @@ def memorySafety : Row where
     ``Files.TmpfsDir.freed_unnamed, ``Files.TmpfsDir.named_live, ``Files.TmpfsDir.get_live,
     ``Files.TmpfsDir.record_once, ``Files.TmpfsDir.freed_unnamed_tso, ``Files.TmpfsDir.get_live_tso,
     ``Files.TmpfsPages.frame_once, ``Files.TmpfsPages.free_clean, ``Files.TmpfsPages.frame_once_tso,
-    ``Files.TmpfsPages.free_clean_tso]
+    ``Files.TmpfsPages.free_clean_tso,
+    ``Proc.Mm.freed_clean, ``Proc.Mm.last_put_alone, ``Proc.Mm.lock_outlives_c, ``Proc.Mm.inv_tso]
   «instance» := [
     "frame: progC (frame.lean's test, the adaptive lock's real bodies), any n CPUs, SC; each CPU's thread gets frame cpu+1 at birth, then allocates or frees at random (NFRAMES := 4 is defined, the theorems do not name it)",
     "share: share.lean's prog, any n CPUs, SC, frames 1..NF with NF := 3 in the test",
@@ -313,14 +346,16 @@ def memorySafety : Row where
     "vnodes: vnode.lean's prog, any n CPUs, NV := 3, NF := 3, NM := 2, no lock; its test's lookup is vfs.c's vfs_lookup and vfs_lookup_root by their references and its path operation vfs.c's vfs_path_of by its (read against the C, not emitted); the frames of the symbolic links a walk follows are one local of the CPU, a stack by vfs.c's contract (vnode_prims.h)",
     "a vnode inside a call: calls_vn.lean's prog (sys_stat, sys_faccessat, sys_readlinkat, sys_chdir, sys_openat and sys_getcwd as emitted, resolve and start_dir inside them, made with the test's hands empty; vnode.c's functions, vfs_lookup and vfs_path_of given vnode.lean's test's own operations, fd_file, fd_install, fscontext_set_cwd and fscontext_cwd bodies in that test's vocabulary (descriptors and contexts are the counts fext and ext there), the tests and the uses any answer; with a round of vnode.lean's test), any n CPUs, SC, and x86-TSO as stated (the only plain stores are sys_getcwd's two to the caller's word len, which no instruction reads: model/Erase.lean's ReachT_dead)",
     "a tmpfs's names: tmpfs_dir.lean's prog (lookup, insert, remove, the next record below a cookie, root, parent and orphan as emitted, over the adaptive lock's specification, and a test that calls them with any name and any node), any n CPUs, SC and x86-TSO, NV := 3 nodes, NE := 3 records, NN := 2 names; a name and a directory's parent word each hold a reference to their node, so a node is released only when no name, parent word or other holder references it; the kernel's mkdir, rmdir and final release call the directory paths (w2d)",
-    "a tmpfs file's frames: tmpfs_pages.lean's prog (find, make, detach and the freeing of a detached index as emitted, each node's lock by its specification, and a test over any node and any page), any n CPUs, SC and x86-TSO, NF := 4 frames, NN := 2 nodes, TMPFS_SLOTS symbolic; a frame is in at most one slot, root word or hand, and a freed index leaves none of its frames in a slot"]
+    "a tmpfs file's frames: tmpfs_pages.lean's prog (find, make, detach and the freeing of a detached index as emitted, each node's lock by its specification, and a test over any node and any page), any n CPUs, SC and x86-TSO, NF := 4 frames, NN := 2 nodes, TMPFS_SLOTS symbolic; a frame is in at most one slot, root word or hand, and a freed index leaves none of its frames in a slot",
+    "the mm's record: mm.lean's prog (mm_new, mm_fork, mm_get and mm_put as emitted, the mm's lock by the adaptive lock's specification, and a test that stands for the callers: init, a thread taken up, a memory call, clone of each kind and a clone that fails, exec's switch, the exit), any n CPUs, SC and x86-TSO (the program has no plain store), NM := 3 mms, NS := 3 spaces, NG := 3 groups; lock_outlives_c is of progC, the same with the lock's real bodies inlined"]
   trusted := [
     "memory_management/page_alloc/frame_prims.h (frame_bad_free panics on a second free)",
     "files: tmpfs.c (the records' and nodes' kmalloc and kfree, the frames' zeroing and freeing, the vnode operations over the two emitted files) and the core's paths to a writable filesystem in vfs.c, calls.c and exec.c: arch/x86_64/INVARIANTS.md, \"files/tmpfs.c\"; that release, which frees a node's frames and record, is called at the vnode count's zero and nowhere else is vnode.c's text and tmpfs.c's, read: the tmpfs's count, the vnode module's and the index's are three equations, not one",
     "arch/x86_64/INVARIANTS.md, boot_map.c and boot_alloc_prims.h entries (boot_frame_release is frame_free)",
     "files: fd_alloc.c and the callers (clone, exec, open, close in calls.c and proc.c), trusted per fdg.lean's header",
     "files: vfs.c's vfs_lookup, vfs_lookup_root and vfs_path_of (hand-written; vnode.lean's lkHead and pathOf are their text by its references, read), vfs.c's walk_init, walk_push, walk_pop and walk_drop (the walk's frames: a stack of at most SYMLINK_MAX links, each with the reference its push was given), its walk_link, walk_last and walk_wants_dir (touch no count), and calls.c's tests and uses of a vnode (touch no count: vncall_prims.h, resolve_prims.h, cwdcall_prims.h, opencall_prims.h)",
-    "share.lean, Assumptions: frame_alloc and frame_free are modelled as a CAS and an exchange on a ghost `live` word"]
+    "share.lean, Assumptions: frame_alloc and frame_free are modelled as a CAS and an exchange on a ghost `live` word",
+    "proc: mm_alloc.c (the record's kmalloc and kfree, the copy of the bookkeeping) and the callers in proc.c, exec.c and sys.c, which are the test of mm.lean by reading: arch/x86_64/INVARIANTS.md, \"proc/mm_alloc.c\"; proc/INVARIANTS.md, \"The mm's count\", lists what each must keep"]
   notCovered := [
     "The first sentence (every kernel access is to memory the module owns or shares under a named protocol) has no theorem: no module's theorem is about the accesses of the whole kernel, and the trusted C, assembly and the callers are outside every program cited.",
     "A create or an unlink by path on a tmpfs: files/tmpfs_path.lean's create_names and unlink_names join the walk to the parent's answer (files/parent_inv.lean's parent_arrives, PLAN.md's g6, proved) to the directory's insert_sees and remove_sees, each of its own program's run; that files/calls.c hands the one's answer to the other, and decides the empty name, the dots and a slash after the name as the reference kernel does, is trusted C, judged by user/t_tmpfs.c. Cited by no row.",
@@ -396,7 +431,7 @@ def isolation : Row where
     "No theorem states that a user thread's accesses are confined to its own address space: that is the MMU's, through the hardware lines of arch/x86_64/INVARIANTS.md, and the user half's contents are written by trusted vm/space.c steps (copy-on-write, fault-in) besides the emitted runs.",
     "permOfWord does not read the user/supervisor bit (bit 2): no cited theorem says a user mapping has it set or a kernel mapping has it clear, so the split between the halves is not stated.",
     "unmap_clean_c is about a run being unmapped; that a space's tables name only its own frames, and that another space's frames are never mapped in it, are not stated by a cited theorem.",
-    "trim_clean_c is of the model's one table below a space's root; that the HAL's detach of a page table and of the tables above it (hal/mmu.c, mmu_utables_detach, trusted) is that step at each level, and that its caller holds the space's one mm lock, which keeps the fork's walk and every mapper out whichever group they are of (proc/mm.c, trusted), are read, not proved. proc/mm_calls.lean proves of a model of the callers, read from proc/sys.c and not emitted, under sequential consistency, that with that one lock no call reaches a panic or runs space_protect or space_unmap_run on an untouched entry; the emitted two still take an untouched word to name a frame.",
+    "trim_clean_c is of the model's one table below a space's root; that the HAL's detach of a page table and of the tables above it (hal/mmu.c, mmu_utables_detach, trusted) is that step at each level, and that its caller holds the space's one mm lock, which keeps the fork's walk and every mapper out whichever group they are of (proc/mm.c's mm_fork, emitted from proc/mm.lean, holds it across the walk; proc/sys.c's calls, trusted), are read, not proved. proc/mm_calls.lean proves of a model of the callers, read from proc/sys.c and not emitted, under sequential consistency, that with that one lock no call reaches a panic or runs space_protect or space_unmap_run on an untouched entry; the emitted two still take an untouched word to name a frame.",
     "\"Affect kernel state only through kernel entries\" has no theorem: it rests on the privilege levels, the IDT and the system-call MSRs, all trusted (arch/x86_64/INVARIANTS.md, hal/idt.c, hal/gdt.c, hal/user.c)."]
 
 /-! ## 3. Privilege

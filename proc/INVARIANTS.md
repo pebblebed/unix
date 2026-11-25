@@ -236,7 +236,8 @@ Each shareable resource is reached only through a reference. Every
 reference is counted; a resource is destroyed exactly when its count
 reaches zero, and by the thread that dropped the last reference.
 (The mm: struct mm::refs, one per group, taken by clone with
-CLONE_VM, dropped by the last thread out and by exec. The space:
+CLONE_VM, dropped by the last thread out and by exec; proved,
+"The mm's count" below. The space:
 struct space::refs, one per mm, the mm's from its making, dropped
 at the mm's last put; a group reaches its space through its mm, and
 struct proc::space is that pointer kept beside it. The group
@@ -267,7 +268,7 @@ space_unmap_run and the trusted space_map_zero panicked on a page
 the other group had unmapped or mapped since the lookup, and
 space_protect, run on a page the other group had unmapped and made
 untouched again, mapped a frame that was nobody's.
-Trusted C (mm.c, sys.c, proc.c's and exec.c's use of them), read.
+Trusted C (sys.c, proc.c's and exec.c's use of the mm), read.
 Proved of a model of the callers (proc/mm_calls.lean; any number of
 CPUs; an entry none, untouched or mapped; the calls a map, an
 unmap, a protect and a MADV_DONTNEED of one page, and the fault
@@ -290,33 +291,104 @@ executions: vm/space_trim_sim.py, two groups on one mm with the
 trim and the fork's walk, and its mutant `twomm`, the arrangement
 before m6, which reaches each panic. The judge is a program of the
 differential test, user/t_vmshare.c.
-The mm's count (struct mm::refs; proc/mm.c, trusted C, not emitted
-and not proved). Who takes one: mm_new (exec, and init's making)
-and mm_fork (clone without CLONE_VM) make an mm with one; mm_get
-(clone with CLONE_VM and without CLONE_THREAD) takes one more on
-the caller's group's mm; a thread of the caller's own group takes
-none. Who puts one: the last thread out of a group, of the
-reference its section of proc_lock took off the group (p->mm
-cleared there, the put after the section); exec's one remaining
-thread, of the group's old mm once the new one is the group's; a
-clone that fails after its mm_get or mm_fork. What frees: the put
-that takes the count to zero puts the space (vm's emitted
-space_put) and frees the record and its table. The invariant: for
-every mm not freed, refs is the number of groups whose mm it is
-plus the references in a hand (taken by a clone and not yet a
-group's, or taken off a group by its exit or exec and not yet
-put); an mm is freed once, at zero, and its space put once, then;
-a thread inside a memory call holds or waits for the lock of an mm
-that is not freed and is its group's; a live mm's space is live
-with exactly one reference. On executions: proc/mm_ref_sim.py
-(clone of each kind, a clone failing after its reference, exec
-with the other threads leaving, exits, memory calls between), the
-four clauses after every step and nothing left at the end; its six
-mutants each fail (CLONE_VM without the get, a get for a thread, no
-put at exec, no put by a failed clone, a put by an exit that is not
-the last, an exec that does not wait). Owed: the count emitted from
-a model with its step theorem, as the vnode's and the pipe's ends
-are (PLAN.md, p7).
+The mm's count (struct mm::refs; PLAN.md, p7). mm_new, mm_fork,
+mm_get and mm_put are proc/mm.c, emitted from proc/mm.lean, whose
+program is those four with the callers' events around them (init,
+a thread taken up, a memory call, clone of each kind and a clone
+that fails after its reference, exec's switch while the other
+threads leave, the exit). Who takes one: mm_new (exec, and init's
+making) and mm_fork (clone without CLONE_VM) make an mm with one;
+mm_get (clone with CLONE_VM and without CLONE_THREAD) takes one
+more on the caller's group's mm; a thread of the caller's own group
+takes none. Who puts one: the last thread out of a group, of the
+reference it took off the group; exec's one remaining thread, of
+the group's old mm once the new one is the group's; a clone that
+fails after its mm_get or mm_fork. Proved (proc/mm_thm.lean; every
+reachable state of any number of CPUs, under sequential consistency
+and, the program having no plain store, under x86-TSO, `inv_tso`):
+  count   an mm's count is the groups whose mm word names it and the
+          references in a hand (`count_is_holders`); mm_get and
+          mm_put count a count that is not zero (`get_counts_live`,
+          `put_counts_live`);
+  once    an mm with a count is allocated (`counted_live`); from the
+          count down that found one to the free the count is zero,
+          no group names the mm, no hand has it and no other CPU is
+          allocating, tearing down or freeing it (`last_put_alone`;
+          `fork_free_alone` for a copy that got no space); an mm
+          not allocated is no group's, in no hand, and names no
+          space (`freed_clean`); the space is put once, then: at
+          space_put it has its reference, no mm names it and no
+          other hand has it (`space_put_once`, `space_in_hand`);
+  held    a thread from its read of its group's mm word to the end
+          of its call on that mm, a memory call, mm_get or mm_fork,
+          is at an mm that is still its group's, counted and
+          allocated (`call_holds_groups`); so every CPU inside a
+          call of an mm's lock, holding it or waiting, is at the
+          lock of an allocated record (`lock_outlives`,
+          concurrency/adaptive_outlive.lean's hypothesis; with
+          `lock_mutex` and `fork_excludes_call`: mm_fork's copy and
+          a memory call's section are never of one mm at once);
+  space   a group's mm has a space and the space has its reference
+          (`group_mm_live`); at most one mm names a space, and then
+          no hand has it (`one_mm_a_space`).
+Of the model. The lock is the adaptive lock's specification, and
+`lock_outlives` is of that program, at the pcs the real bodies'
+instructions stand at; proc/mm_c.lean carries it and the words'
+theorems to the program with the real bodies inlined
+(`lock_outlives_c`). The callers are not emitted: the test is read
+from them, and what it takes from them is the list below. On
+executions: proc/mm_ref_sim.py runs the program's listing as
+proc/mm.lean has it and the roles and per-CPU clauses as
+proc/mm_inv.lean has them, every clause after every step, and
+twelve mutants of the listing each fail.
+Relies on, of the trusted callers, each read against the C
+(2026-11-25) and not proved:
+  proc/proc.c, do_clone. With CLONE_THREAD the new thread is
+    counted in the caller's group (proc_tree_thread_in) before it
+    can run, and no mm function is called. Otherwise the caller's
+    p->mm is read by a thread of p and handed to mm_get or mm_fork
+    in the same call; the reference that comes back is given to
+    exactly one new group (proc_new stores it in a record nobody
+    else names, with nthreads 1) or put once (the three mm_put on
+    the paths that fail after it), never both and never neither.
+  proc/proc.c, proc_thread_exit. A thread leaves its group once;
+    p->nthreads goes down by one under proc_lock, and the thread
+    that takes it to zero, and no other, takes p->mm off the group
+    in the same section (p->mm = NULL) and puts it once after the
+    section. A thread that has left makes no memory call and no
+    clone.
+  proc/exec.c, exec_into. mm_new over a space whose one reference
+    is the caller's, which the caller puts itself if mm_new
+    answers NULL; p->mm is stored only after proc_exec_sole_thread
+    has returned (p->nthreads read as 1 under proc_lock) and by
+    that thread; the old value is put once.
+  proc/proc.c, proc_start_init. mm_new over a fresh space; the mm
+    given to the first group.
+  proc/sys.c, mm_lock, mm_unlock and proc_mm_noaccess; signal.c's
+    one call of the last. The mm whose lock is taken is p->mm read
+    by a thread of p in the same call, and the lock is released
+    before the call returns: no thread leaves the kernel, exits or
+    execs holding it.
+  p->nthreads is written only under proc_lock (proc_tree.c,
+    emitted), so its updates are atomic to each other, which is
+    all the model has of that lock; p->mm is written at those
+    three places and no other, and read by nobody but a thread of
+    p. The model's stores of the two words are exchanges; the C's
+    are plain stores, each made before the storing thread's next
+    locked instruction publishes anything that depends on it (the
+    release of proc_lock, or, for exec's, the acquire that follows
+    it).
+  proc/mm_alloc.c, by contract: mm_alloc gives a record nobody
+    names, zeroed, with one reference; mm_free takes back one
+    nobody else can reach; mm_account_copy writes only the copy.
+  vm/'s space_put (emitted) and space_fork: a reference put is
+    gone, and the last destroys the space; space_fork gives a
+    space with one reference or NULL. vm/space.lean is not edited
+    and nothing of its page tables is in this model.
+Not in the model, and the callers' as they stand: two threads of
+one group in execve at once each wait in proc_exec_sole_thread for
+the other to leave, for ever (PLAN.md, p7's finding; no count is
+broken by it).
 
 A thread off its group names no space. proc_thread_exit (proc.c)
 clears t->space under proc_lock, right after proc_tree_thread_leave,

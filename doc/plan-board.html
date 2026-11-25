@@ -191,8 +191,9 @@ says; this section is where things stand. A page with the same
 content and the older board is doc/plan-board.html (written by
 tools/planboard.py).
 MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
-warning; one &quot;X matches Y&quot; line an emitted file, 85 of them, and the
-census at the end), then `test/boot/run.sh build/kernel.bin` (229
+warning; one &quot;X matches Y&quot; line an emitted file, 86 of them since
+p7&#x27;s mm.c, and the census at the end), then
+`test/boot/run.sh build/kernel.bin` (229
 checks since w2f), then `test/diff/run.sh
 build/kernel.bin` (44 programs agreeing with the reference kernel;
 43 was written here before n2c&#x27;s t_udp was counted). The whole gate
@@ -280,6 +281,22 @@ addresses, msg_name, getsockname, getpeername, the two options;
 the dispatcher&#x27;s address copies proved, 2134 instructions and 154
 sites; netd&#x27;s DNS on 127.0.0.1:53; the judge user/t_udp.c&#x27;s 46
 lines, and test/netd&#x27;s names; its entry below, &quot;n2c done&quot;).
+LANDED 2026-11-25, gated: x-gate-chance-failures (four ways the
+gate failed by chance, each closed by its cause, no check loosened:
+this kernel&#x27;s whole messages taken out of a judge&#x27;s line, which a
+writev an iovec at a time let them into; t_fusebad&#x27;s one line that
+was a race of the reference kernel&#x27;s; the line a quit cut left out
+of every boot test check; t_vmshare&#x27;s settle of its own, its rounds
+kept; its entry below, &quot;x-gate-chance-failures done&quot;).
+LANDED 2026-11-25, gated: p7 (the mm&#x27;s reference count emitted and
+proved: proc/mm.c&#x27;s mm_new, mm_fork, mm_get and mm_put printed from
+proc/mm.lean; the count is its holders, freed once at zero with
+the space put once, a group&#x27;s mm and its space live, and the mm&#x27;s
+lock outlives its holders and waiters, at the lock&#x27;s real bodies
+too; x86-TSO, the program having no plain store; the simulator
+reads the emitted listing, twelve mutants; found by the model and
+not mended, shown on a boot: two threads of one group in execve
+at once wait for ever; its entry below, &quot;p7 DONE&quot;).
 COORDINATION. The Linear project &quot;Punix: the proved kernel
 (pebblebed/unix)&quot; in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -598,11 +615,11 @@ did the grains are stopped and hold nothing that is not on origin.</pre>
 <tr><th scope="row"><code>vm</code></th><td class="n">544</td><td class="n">1,913</td><td class="n">22%</td><td class="n">28,014</td><td>kva.c, kva_region.c, slot_arena.c, space_switch.c, space_vm.c</td><td>space.c, kstack.c; the region allocator is emitted</td><td>V1 to V3</td></tr>
 <tr><th scope="row"><code>syscall</code></th><td class="n">2,790</td><td class="n">942</td><td class="n">75%</td><td class="n">8,727</td><td>dispatch.c, ucopy.c</td><td>syscall.h, dispatch_prims.h</td><td>S1</td></tr>
 <tr><th scope="row"><code>files</code></th><td class="n">6,566</td><td class="n">12,932</td><td class="n">34%</td><td class="n">144,486</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_opts.c, tmpfs_pages.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, initramfs.c, consdev.c; pipe.c is emitted</td><td>F1 and F2</td></tr>
-<tr><th scope="row"><code>proc</code></th><td class="n">852</td><td class="n">4,049</td><td class="n">17%</td><td class="n">14,934</td><td>exec_load.c, exec_stack.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c</td><td>P1 and P2</td></tr>
+<tr><th scope="row"><code>proc</code></th><td class="n">940</td><td class="n">3,977</td><td class="n">19%</td><td class="n">14,934</td><td>exec_load.c, exec_stack.c, mm.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c</td><td>P1 and P2</td></tr>
 <tr><th scope="row"><code>devices</code></th><td class="n">869</td><td class="n">2,352</td><td class="n">27%</td><td class="n">14,921</td><td>console_io.c, ldisc.c, pci_cfg.c, tty_io.c, virtq.c</td><td>tty.c, printk.c; tty_write and console_write are emitted</td><td>F3 (the line discipline)</td></tr>
 <tr><th scope="row"><code>lib</code></th><td class="n">122</td><td class="n">61</td><td class="n">67%</td><td class="n">893</td><td>string.c</td><td>strstr.c, panic.c; string.c&#x27;s five functions are emitted</td><td>No row.</td></tr>
     </tbody>
-    <tfoot><tr><th scope="row">All</th><td class="n">16,049</td><td class="n">31,501</td>
+    <tfoot><tr><th scope="row">All</th><td class="n">16,137</td><td class="n">31,429</td>
       <td class="n">34%</td><td class="n">429,851</td>
       <td colspan="3">Lines count less than what they guard: the emitted share is the locks, the scheduler, the queues, the shootdown, the cross-call, the allocators of frames and regions, the reference counts of files and vnodes, and every user pointer the dispatcher takes.</td></tr></tfoot>
   </table>
