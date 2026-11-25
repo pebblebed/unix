@@ -1287,10 +1287,11 @@ establishes is taken as an axiom by everything that runs after it.
     under no lock; its caller (vm/space.c's fork) reads each entry
     again under the space's lock before acting on it, and the tables
     themselves are freed by the destroy, or when empty by a trim,
-    which the walk's caller excludes: it holds the mm lock of its
-    group, a trim runs under the mm lock of the space's one group,
-    and vm/space.c's fork waits out a trim that began before its
-    group had its reference (below, "vm/space.c").
+    which the walk's caller excludes: it holds the space's mm lock
+    (proc/mm.c, mm_fork), and a trim runs under the same lock, one
+    a space whatever groups share it (below, "proc/mm.c"; until
+    m6 a lock a group, a trim only in a space of one group, and the
+    fork's wait for a trim that began before its group joined).
     The empty tables (new 2026-11-16, PLAN.md, m3b; trusted, the
     emitted vm/space_vm.c's space_trim the one caller through
     vm/space_prims.h). mmu_utable_seek moves its cursor to the
@@ -1376,7 +1377,7 @@ establishes is taken as an axiom by everything that runs after it.
     and no entry was written by hand.) Its callers:
     proc/exec.c's exec_zero_page (a page, in a space no CPU has
     loaded) and proc/sys.c's map_zero_pages and mmap_fixed, under
-    the group's mm lock (and sys_madvise's until m5c: now
+    the space's mm lock (and sys_madvise's until m5c: now
     space_zero_run, below). Trusted of the by-hand
     stores of or over an untouched word, each in a section of the
     space's lock in which the entry is read first: the first
@@ -1398,7 +1399,7 @@ establishes is taken as an axiom by everything that runs after it.
     Assumed: that these are every store over an untouched word
     (the emitted space_map, space_unmap_run and space_protect
     are called only on pages their callers found empty, or mapped
-    on a frame, under the group's mm lock or in a space no thread
+    on a frame, under the space's mm lock or in a space no thread
     has: vm/INVARIANTS.md lists them), and that a present entry
     is replaced by an untouched word only inside a section that
     flushes before it ends, so the lock's holder may take an
@@ -1426,8 +1427,8 @@ establishes is taken as an axiom by everything that runs after it.
     xcall2(XCALL_TLB_FLUSH) over the space's mask: space_protect's
     narrowing; then frame_share; then, outside the section, the
     emitted space_map into the new space), which the caller runs
-    under the group's mm lock so that no mapper of the source runs
-    meanwhile (proc/proc.c); space_fault (a sole holder's
+    under the source's mm lock so that no mapper of the source runs
+    meanwhile (proc/mm.c, mm_fork); space_fault (a sole holder's
     copy-on-write entry rewritten writable by one pte_write, a
     widening; a sharer's entry cleared, fenced and flushed from the
     space's mask, then written to name a fresh frame holding a copy
@@ -1498,15 +1499,18 @@ establishes is taken as an axiom by everything that runs after it.
     from page table to page table by mmu_utable_seek, a section a
     call, and the emitted space_trim on each stretch of at most
     SPACE_RUN_MAX page tables that has one; it returns at once for
-    a space of more than one group. So munmap, brk's shrink and
+    a space with a second reference, which a space with a group
+    never has (its mm holds the one: "proc/mm.c", below; until m6
+    a space of two groups had two and kept its tables). So munmap,
+    brk's shrink and
     mmap of PROT_NONE over mapped pages give back the tables they
     empty, and nothing else does: exec's own unmap, madvise and
     the fault path free no table, and a table reserved for a
     mapping that then failed stays, empty, until a trim of its
-    range or the destroy. space_fork takes and releases S's lock
-    once before its walk: a trim that read one group before this
-    group's reference existed is over when the walk begins, and
-    none begins while this group lives. The first write of an
+    range or the destroy. space_fork's walk needs no wait for a
+    trim (it took and released S's lock once before the walk until
+    m6): its caller holds the mm lock every trim's caller holds.
+    The first write of an
     untouched page (fault_untouched) looks its entry up again after
     it retakes the lock and takes "no table" as "changed": until
     m3b its comment said the table could not have gone.
@@ -1674,18 +1678,19 @@ establishes is taken as an axiom by everything that runs after it.
     tables detached, or answers zero and detaches nothing unless
     S->refs is 1, read with acquire: the model's `trimScan`, whose
     answer is nonzero only if every entry of the table read zero
-    and may be zero at will. Why the refusal: the mm lock that the
-    trim's caller holds is its group's, and keeps that group's
-    mappers and its fork out; a second group on the space (clone
-    with CLONE_VM and without CLONE_THREAD: proc/proc.c) has an mm
-    lock of its own, under which its fork walks the space's tables
-    with no lock of the space's and its mapper relies on a table
-    from its space_reserve to its map. A group takes its reference
-    (space_get in do_clone) before its first thread runs, and
-    refs is read under the space's lock, so a trim that read 1 is
-    over, or is waited out by space_fork (vm/space.c), before the
-    second group does either. Read, not proved; vm/space_trim_sim.py
-    has the schedule without the refusal. The emitted cross-call
+    and may be zero at will. What keeps the fork's walk and a
+    mapper's table, from its space_reserve to its map, clear of a
+    detach is the mm lock the trim's caller holds, which since m6
+    is the space's one, shared by every group on it ("proc/mm.c",
+    below). The refusal is kept and refuses nothing a caller makes:
+    a space with a group has one reference, its mm's. (Until m6
+    the mm lock was a group's and a second group on the space,
+    clone with CLONE_VM and without CLONE_THREAD, had its own and
+    a reference of its own, so the refusal was what kept its walk
+    and its mapper safe, and such a space kept its tables.) Read,
+    not proved; vm/space_trim_sim.py has two groups under the one
+    lock, and the schedules of the arrangement before m6 as its
+    mutants `shared` and `twomm`. The emitted cross-call
     after it is xcall2(XCALL_TLB_FLUSH, 0, TLB_FLUSH_RUN_MAX + 1,
     S->cpus): on each member tlb_flush_local_run past the bound,
     which is tlb_flush_local_all, the CR4.PGE toggle, so every TLB
@@ -2765,6 +2770,52 @@ establishes is taken as an axiom by everything that runs after it.
     The thread count is 64-bit in the C and a natural number in the
     model; it is at least one when counted out, the caller being a
     thread of the group.
+  proc/mm.c and proc/mm.h (NEW 2026-11-25, PLAN.md, m6), trusted C
+    with no hardware in it: the mm, a counted record of a space, one
+    adaptive lock (class mm) and the user half's bookkeeping (the
+    break, the mmap area's next address and count, the table of
+    reservations, a kmalloc of its own). mm_new makes one over a
+    space whose reference becomes the mm's; mm_fork makes a copy in
+    one section of the source's lock (vm/space.c's space_fork, then
+    the bookkeeping's words copied); mm_get counts a group in;
+    mm_put counts one out and at the last calls space_put and frees
+    the two allocations. Their callers, trusted as they were:
+    proc/proc.c's do_clone (mm_get with CLONE_VM, mm_fork without,
+    for a new group; a thread of the caller's group takes nothing),
+    proc_start_init (mm_new over init's space), the last thread
+    out's mm_put; proc/exec.c's exec_into (mm_new over the image's
+    space before the point of no return, ENOMEM with nothing
+    changed when it fails; then the group's old mm put). Assumed,
+    by reading: (1) a space with a group has exactly one mm: every
+    space a group is given comes from mm_new or mm_fork, and
+    nothing else takes a reference to a space but a bare thread's
+    maker (boot/start.c's selftest spaces, which have no group and
+    make no memory call); (2) every memory call of proc/sys.c
+    (sys_brk, sys_mmap and mmap_fixed, sys_munmap, sys_mprotect,
+    sys_madvise, proc_mm_noaccess) takes its group's mm's lock
+    before its first lookup of the space or of the bookkeeping and
+    releases it after its last vm call, and reads and writes the
+    bookkeeping only so; (3) the group's mm pointer is written only
+    where the group has no other thread that could read it (clone,
+    before the new group's first thread is made; exec, after
+    proc_exec_sole_thread; the last thread out, under proc_lock),
+    so a thread's unlocked read of it is of a pointer that stands
+    for the whole call; (4) the mm is freed at the last group's
+    put, when no thread of any group that shared it remains to
+    hold its lock or wait for it (concurrency/INVARIANTS.md, the
+    lock's lifetime, by kind). From (1) and (2): what a call
+    looked up under the lock (space_lookup, unmap_kind, the walks)
+    stands until the vm call that takes it on trust, the emitted
+    space_unmap_run and space_protect, which panic on a page not
+    mapped, and space_map_zero, which panics on one that is; and
+    the fork's walk and a trim never meet. proc/mm_calls.lean is
+    (2) as a program and proves that consequence of it (no call
+    reaches a panic; with a lock a group one does); the program is
+    read from sys.c, not emitted, and the bookkeeping is not in
+    it. Until m6 the lock and the bookkeeping were fields of
+    struct proc, a group's: two groups on one space each had their
+    own, and the judge user/t_vmshare.c panicked the kernel in
+    nine boots of ten (PLAN.md, m6).
   The cross-call's glue, around concurrency/xcall.c (generated from
     xcall2.lean, proved there and in xcall2_irq.lean, read back from
     xcall.lean and xcall_irq.lean). hal/apic.c's two

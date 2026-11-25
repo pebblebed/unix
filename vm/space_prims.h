@@ -76,15 +76,16 @@ static inline void space_bad_run(void)
 /* The empty page tables of [va, end) detached, onto S's record
  * S->tgone, and their number (hal/mmu.h, mmu_utables_detach:
  * tlb.lean's unmap of each table's entry, the operation the trim's
- * cross-call flushes). Zero, and nothing detached, unless S is one
- * group's (refs == 1, read here under S's lock): the caller holds
- * its own group's mm lock, which keeps that group's mappers and its
- * fork out, and another group on the same space has an mm lock of
- * its own, under which its fork walks S's tables with no lock of
- * S's and its mapper relies on a table it reserved (PLAN.md, m3b;
- * vm/space_trim_sim.py, the `shared` mutant). A group that joins
- * later takes its reference before its first thread runs, and
- * space_fork waits out a trim in flight. */
+ * cross-call flushes). The caller holds S's mm lock, which keeps
+ * out every mapper of S, between its reserve and its map, and the
+ * fork's walk of S's tables, of whichever group on S: the lock is
+ * the mm's and a space with a group has one mm (proc/mm.h; PLAN.md,
+ * m6). Zero, and nothing detached, unless S has one reference
+ * (refs == 1, read here under S's lock): the mm's is the one, so
+ * the test refuses only a space something else holds as well, which
+ * no caller makes. (Until m6 the mm lock was a group's and refs
+ * counted the groups: PLAN.md, m3b; vm/space_trim_sim.py, the
+ * `shared` and `twomm` mutants.) */
 static inline uint64_t space_tables_detach(struct space *S, uintptr_t va, uintptr_t end)
 {
     if (__atomic_load_n(&S->refs, __ATOMIC_ACQUIRE) != 1)

@@ -396,7 +396,7 @@ def isolation : Row where
     "No theorem states that a user thread's accesses are confined to its own address space: that is the MMU's, through the hardware lines of arch/x86_64/INVARIANTS.md, and the user half's contents are written by trusted vm/space.c steps (copy-on-write, fault-in) besides the emitted runs.",
     "permOfWord does not read the user/supervisor bit (bit 2): no cited theorem says a user mapping has it set or a kernel mapping has it clear, so the split between the halves is not stated.",
     "unmap_clean_c is about a run being unmapped; that a space's tables name only its own frames, and that another space's frames are never mapped in it, are not stated by a cited theorem.",
-    "trim_clean_c is of the model's one table below a space's root; that the HAL's detach of a page table and of the tables above it (hal/mmu.c, mmu_utables_detach, trusted) is that step at each level, and that it refuses a space of two groups, are read, not proved.",
+    "trim_clean_c is of the model's one table below a space's root; that the HAL's detach of a page table and of the tables above it (hal/mmu.c, mmu_utables_detach, trusted) is that step at each level, and that its caller holds the space's one mm lock, which keeps the fork's walk and every mapper out whichever group they are of (proc/mm.c, trusted; proc/mm_calls.lean has the callers as a model), are read, not proved.",
     "\"Affect kernel state only through kernel entries\" has no theorem: it rests on the privilege levels, the IDT and the system-call MSRs, all trusted (arch/x86_64/INVARIANTS.md, hal/idt.c, hal/gdt.c, hal/user.c)."]
 
 /-! ## 3. Privilege

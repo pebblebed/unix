@@ -209,7 +209,6 @@ static struct sigact *sig_table_new(const struct sigact *from)
 
 static void proc_free(struct proc *p)
 {
-    kfree(p->reserve);
     kfree(p->sig);
     kfree(p);
 }
@@ -230,9 +229,9 @@ static void proc_put(struct proc *p)
         proc_free(p);
 }
 
-/* A new group over space S with the descriptor table and filesystem
+/* A new group over mm m with the descriptor table and filesystem
  * context given (their references become the group's). */
-static struct proc *proc_new(struct proc *parent, struct space *S, struct fdtable *files,
+static struct proc *proc_new(struct proc *parent, struct mm *m, struct fdtable *files,
                              struct fscontext *fs)
 {
     struct proc *p = kmalloc(sizeof *p);
@@ -240,27 +239,16 @@ static struct proc *proc_new(struct proc *parent, struct space *S, struct fdtabl
         return NULL;
     memset(p, 0, sizeof *p);
     p->refs = 1;                                     /* the table's, from its entry below */
-    p->space = S;
+    p->mm = m;
+    p->space = m->space;
     p->files = files;
     p->fs = fs;
     adaptive_acquire(&proc_lock);
     p->sig = sig_table_new(parent != NULL ? parent->sig : NULL);
-    p->reserve = kmalloc(USER_RESERVE_MAX * sizeof *p->reserve);
-    if (p->sig == NULL || p->reserve == NULL) {
+    if (p->sig == NULL) {
         adaptive_release(&proc_lock);
-        kfree(p->reserve);
-        kfree(p->sig);
         kfree(p);
         return NULL;
-    }
-    p->mm_lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_MM);
-    if (parent != NULL) {                            /* the user half's bookkeeping goes with the space */
-        p->brk_start = parent->brk_start;
-        p->brk = parent->brk;
-        p->mmap_next = parent->mmap_next;
-        p->mmap_pages = parent->mmap_pages;
-        p->nreserve = parent->nreserve;
-        memcpy(p->reserve, parent->reserve, parent->nreserve * sizeof *p->reserve);
     }
     proc_tree_enter(p, parent);                      /* its pid, its place on the table and the tree, live */
     if (parent != NULL) {
@@ -369,7 +357,7 @@ void proc_thread_exit(uint64_t code)
     proc_tree_thread_leave(p, t);
     t->space = NULL;                                 /* off the group: no reference to its space (v7f) */
     struct proc *parent = NULL;
-    struct space *S = NULL;
+    struct mm *m = NULL;
     struct fdtable *files = NULL;
     struct fscontext *fs = NULL;
     if (last) {
@@ -384,7 +372,8 @@ void proc_thread_exit(uint64_t code)
          * among them freed; init_proc cleared if p is init; p off the
          * table if nobody waits (its reference dropped below). */
         parent = proc_tree_exit(p);
-        S = p->space;
+        m = p->mm;
+        p->mm = NULL;
         p->space = NULL;
         files = p->files;
         fs = p->fs;
@@ -402,7 +391,8 @@ void proc_thread_exit(uint64_t code)
     }
     adaptive_release(&proc_lock);
     if (last) {
-        space_put(S);                                /* evicts this CPU's lazy root; we stay in the kernel */
+        mm_put(m);                                   /* the last group's: the space's put evicts this CPU's
+                                                        lazy root; we stay in the kernel */
         fdtable_put(files);                          /* the last share closes every descriptor */
         fscontext_put(fs);
         if (parent != NULL) {
@@ -465,18 +455,18 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
         S = p->space;
         child_proc = p;
     } else {
-        if (share_vm) {
-            S = space_get(p->space);
-        } else {
-            adaptive_acquire(&p->mm_lock);           /* no mapper of the space while it is shared out */
-            S = space_fork(p->space);                /* copy-on-write (vm/space.h) */
-            adaptive_release(&p->mm_lock);
-            if (S == NULL) {
-                thread_user_start_free(start);
-                thread_free(c);
-                return ERR(ENOMEM);
-            }
+        /* The mm: the caller's own with CLONE_VM, so the two groups'
+         * memory calls run under one lock and keep one account of
+         * the space (PLAN.md, m6); a copy otherwise, its space the
+         * caller's shared copy-on-write, taken under the caller's mm
+         * lock (proc/mm.c). */
+        struct mm *m = share_vm ? mm_get(p->mm) : mm_fork(p->mm);
+        if (m == NULL) {
+            thread_user_start_free(start);
+            thread_free(c);
+            return ERR(ENOMEM);
         }
+        S = m->space;
         /* The other shareable resources: shared or copied by flag
          * (proc/INVARIANTS.md; files/fd.h), before proc_lock is taken. */
         struct fdtable *files = (flags & CLONE_FILES) ? fdtable_get(p->files) : fdtable_copy(p->files);
@@ -486,16 +476,16 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
                 fdtable_put(files);
             if (fs != NULL)
                 fscontext_put(fs);
-            space_put(S);
+            mm_put(m);
             thread_user_start_free(start);
             thread_free(c);
             return ERR(ENOMEM);
         }
-        child_proc = proc_new(p, S, files, fs);
+        child_proc = proc_new(p, m, files, fs);
         if (child_proc == NULL) {
             fdtable_put(files);
             fscontext_put(fs);
-            space_put(S);
+            mm_put(m);
             thread_user_start_free(start);
             thread_free(c);
             return ERR(ENOMEM);
@@ -1280,7 +1270,8 @@ void proc_start_init(const char *name)
 {
     init_name = name;
     struct space *S = space_create();
-    if (S == NULL)
+    struct mm *m = S != NULL ? mm_new(S) : NULL;
+    if (m == NULL)
         panic("init: no space");
     struct vnode *root = vfs_root();
     struct fscontext *fs = fscontext_new(root);
@@ -1288,7 +1279,7 @@ void proc_start_init(const char *name)
     struct fdtable *files = fdtable_new();
     if (fs == NULL || files == NULL)
         panic("init: no memory for its files");
-    struct proc *p = proc_new(NULL, S, files, fs);
+    struct proc *p = proc_new(NULL, m, files, fs);
     if (p == NULL || p->pid != INIT_PID)
         panic("init: could not make pid %u", INIT_PID);
     adaptive_acquire(&proc_lock);                    /* made and listed in one section, as clone's */

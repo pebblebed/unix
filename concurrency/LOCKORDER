@@ -182,16 +182,25 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             never held across a block;
                                             a single target's channel
                                             is woken after its release
-  proc       1     adaptive MM_MAX    mm    one thread group's user-half
+  proc       1     adaptive MM_MAX    mm    one space's user-half
                                             bookkeeping (proc/sys.c,
-                                            struct proc::mm_lock, one
-                                            per group): the heap's and
+                                            struct mm::lock, proc/mm.h:
+                                            one per mm, an mm per space
+                                            with a group, shared by
+                                            every group on the space;
+                                            a group's own until m6,
+                                            PLAN.md): the heap's and
                                             the mmap area's counters,
                                             the reservations, and the
                                             lookups and vm calls of one
-                                            call as a whole; takes the
-                                            group's space lock under it
-                                            and frame under that; never
+                                            call as a whole, and a
+                                            fork's copy of the space;
+                                            takes the mm's space lock
+                                            under it and frame under
+                                            that, in a fork the new
+                                            space's lock too, the two
+                                            never held together, and
+                                            never two mm locks; never
                                             held across a block; never
                                             taken under proc, which is
                                             released before it

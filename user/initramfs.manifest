@@ -54,6 +54,7 @@ file bin/t_tmpfs 755 user/bin/t_tmpfs.elf
 file bin/t_tmpmount 755 user/bin/t_tmpmount.elf
 file bin/t_tmplink 755 user/bin/t_tmplink.elf
 file bin/t_getcwd 755 user/bin/t_getcwd.elf
+file bin/t_vmshare 755 user/bin/t_vmshare.elf
 file bin/t_tmpstress 755 user/bin/t_tmpstress.elf
 file bin/t_rdfault 755 user/bin/t_rdfault.elf
 # busybox (tools/busybox-build.sh) and its applets as hard links: one

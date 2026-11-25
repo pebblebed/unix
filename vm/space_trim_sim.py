@@ -22,11 +22,17 @@ Who walks a space's tables, and what each holds:
   the kernel under no lock of the space: the fork's walk over the
     parent's tables, under its group's mm lock;
   the destroy, when nothing else can.
-The mm lock is a group's, and a space may be two groups' (clone with
-CLONE_VM and without CLONE_THREAD). So the trim frees only where the
-space has one group, read under the space's lock, and its caller
-holds that group's mm lock: then the fork's walk and every stretch
-from a reserve to its map are excluded by the mm lock.
+The mm lock is the space's (PLAN.md, m6): two groups on one space
+(clone with CLONE_VM and without CLONE_THREAD) share one mm, its lock
+and its bookkeeping of what is mapped where. Until m6 each group had
+a lock and a copy of the bookkeeping of its own, so the trim freed
+only where the space had one group (m3b), and, what m3b found beside
+it, a group's call relied on a lookup the other group could undo:
+the mutant `twomm` is that arrangement, main's program before m6,
+and reaches each of the kernel's panics. With one mm the fork's walk
+and every stretch from a lookup or a reserve to the call that relies
+on it are excluded by the one lock, whichever group's thread runs
+them, and the trim frees in a space of two groups as in any other.
 
 The protocol tried: munmap clears its entries, flushes its pages and
 frees their frames (as the kernel does today); then, in one section
@@ -40,10 +46,13 @@ Checked at every step:
     again (vm/tlb.lean's free_uncached);
   no walk, the hardware's or the kernel's, reads an entry of a frame
     that is not a table now, and no store goes into one;
-  a mapper finds the table it reserved (the kernel's panic);
+  a mapper finds the table it reserved, and its page unmapped; an
+    unmap's batch and a protect find mapped the page their caller
+    looked up (the kernel's panics: space_map_zero, space_unmap_run,
+    space_protect);
   a fault on a page that stayed mapped through it is not refused.
-At the end, with everything unmapped by the one group: no table is
-left but the root, and every frame is free.
+At the end, with everything unmapped: no table is left but the
+root, and every frame is free, in a space of two groups too.
 
     python3 -B vm/space_trim_sim.py [runs] [steps] [seed]
 
@@ -52,7 +61,16 @@ left but the root, and every frame is free.
   noflush  no cross-call at all
   leaf     a flush that drops translations and no structure entry
   lazy     a scan that takes an untouched page's word for empty
-  shared   the trim not asking whether the space is one group's
+  shared   two mms on a space (each group its own lock, its own
+           pages) and the trim not asking whether there is one
+  twomm    two mms on a space, the pages both groups', the trim
+           asking: the kernel before m6
+
+Under `twomm`, of 3000 runs of 400 steps (seed 7): 2653 end in
+space_map_zero's panic (the two bookkeepings hand out one page), 15
+in space_unmap_run's, 4 in space_protect's, 255 with a fault refused
+on a page its group holds mapped (the other group unmapped it), and
+73 reach none.
   keep     the first write keeping its entry pointer across the lock
 
     python3 -B vm/space_trim_sim.py mutant
@@ -84,8 +102,12 @@ class Sim:
         self.freelist = list(range(NFRAMES - 1, 0, -1))
         self.root = self.alloc('table')
         self.lock = None                        # the space's lock: its holder
-        self.mm = [None, None]                  # a group's mm lock
-        self.refs = groups
+        # One mm a space, whatever its groups; two under the mutants
+        # that are the kernel before m6. refs counts the mms.
+        self.onemm = mutant not in ('shared', 'twomm')
+        self.mm = [None, None]                  # an mm's lock
+        self.refs = 1 if self.onemm else groups
+        self.groups = groups
         self.cpus = set()                       # the space's set
         self.cr3 = [0] * ncpu                   # 1: the space loaded
         self.masked = [False] * ncpu
@@ -93,7 +115,7 @@ class Sim:
         self.pwc = [dict() for _ in range(ncpu)]    # prefix -> (frame, gen)
         self.hw = [None] * ncpu                 # a walk in progress
         self.pend = [None] * ncpu               # a flush owed: ('pages', [...]) or ('all',)
-        self.shadow = [set(), set()]            # a group's mapped pages
+        self.shadow = [set(), set()]            # an mm's mapped pages: its bookkeeping
         self.sgen = [0] * PAGES                 # counted up when a page is mapped or unmapped
         self.thr = [None] * ncpu
         self.group = [0] * ncpu
@@ -150,8 +172,12 @@ class Sim:
         assert self.lock == me
         self.lock = None
 
+    def mmof(self, me):
+        """The mm of the thread on CPU me."""
+        return 0 if self.onemm else self.group[me]
+
     def mm_acquire(self, me):
-        g = self.group[me]
+        g = self.mmof(me)
         while self.mm[g] is not None:
             yield
         self.mm[g] = me
@@ -180,7 +206,7 @@ class Sim:
 
     # --- the operations of a thread ---
     def op_mmap(self, me, pages):
-        g = self.group[me]
+        g = self.mmof(me)
         yield from self.mm_acquire(me)
         pages = [va for va in pages if va not in self.shadow[g]]
         # reserve: count, take, link
@@ -229,6 +255,8 @@ class Sim:
                 e = self.look(va)
                 if e is None:
                     raise Fail('panic: no page table for a page its mapper reserved')
+                if self.rd('the map', *e) != 0:
+                    raise Fail('panic: space_map_zero: page is mapped already')
                 self.wr('the map', *e, ('L',))              # untouched
                 self.shadow[g].add(va)
                 self.sgen[va] += 1
@@ -237,7 +265,7 @@ class Sim:
         self.mm[g] = None
 
     def op_fault(self, me, va):
-        g = self.group[me]
+        g = self.mmof(me)
         was = va in self.shadow[g]
         seq = self.sgen[va]
         while True:
@@ -271,19 +299,35 @@ class Sim:
             return
 
     def op_munmap(self, me, pages):
-        g = self.group[me]
+        """As proc/sys.c and vm/space.c have it: each page looked up
+        in a section of its own (unmap_kind), then the run's call in
+        another, which takes the lookup's word for it that a page
+        with a frame is mapped (the emitted space_unmap_run) and
+        reads an untouched page's entry again (unmap_shared_run)."""
+        g = self.mmof(me)
         yield from self.mm_acquire(me)
-        yield from self.acquire(me)
-        gone, hit = [], []
+        kinds = []
         for va in pages:
             if va in self.shadow[g]:
                 self.shadow[g].discard(va)
                 self.sgen[va] += 1
-            elif self.refs > 1:
+            elif self.mut == 'shared':
                 continue                                    # the other group's page
+            yield from self.acquire(me)
+            e = self.look(va)
+            x = self.rd('the unmap', *e) if e is not None else 0
+            self.release(me)
+            yield
+            if x != 0:
+                kinds.append((va, x[0]))
+        yield from self.acquire(me)
+        gone, hit = [], []
+        for va, kind in kinds:
             e = self.look(va)
             x = self.rd('the unmap', *e) if e is not None else 0
             if x == 0:
+                if kind == 'P':
+                    raise Fail('panic: space_unmap_run: page is not mapped')
                 continue
             if x[0] == 'P':
                 gone.append(x[1])
@@ -297,6 +341,32 @@ class Sim:
             self.free(f)
         yield
         yield from self.trim(me, pages)
+        self.mm[g] = None
+
+    def op_mprotect(self, me, pages):
+        """A page looked up in one section and, where it has a frame,
+        its permission changed in another (space_protect_user, then
+        the emitted space_protect, which takes the lookup's word for
+        it that the page is mapped). The word is stored as it was:
+        the permission is nothing to this simulator."""
+        g = self.mmof(me)
+        yield from self.mm_acquire(me)
+        for va in pages:
+            yield from self.acquire(me)
+            e = self.look(va)
+            x = self.rd('the protect', *e) if e is not None else 0
+            self.release(me)
+            yield
+            if x == 0 or x[0] != 'P':
+                continue
+            yield from self.acquire(me)
+            e = self.look(va)
+            x = self.rd('the protect', *e) if e is not None else 0
+            if x == 0:
+                raise Fail('panic: space_protect: page is not mapped')
+            self.wr('the protect', *e, x)
+            self.release(me)
+            yield
         self.mm[g] = None
 
     def trim(self, me, pages):
@@ -339,7 +409,7 @@ class Sim:
 
     def op_forkwalk(self, me):
         """The fork's walk: under the mm lock, no lock of the space."""
-        g = self.group[me]
+        g = self.mmof(me)
         yield from self.mm_acquire(me)
         stack = [(self.root, self.gen[self.root], LEVELS - 1)]
         while stack:
@@ -414,13 +484,17 @@ class Sim:
     def new_op(self, me):
         r = self.rng.random()
         g = self.group[me]
-        mine = [va for va in range(PAGES) if self.refs == 1 or va % 2 == g]
+        # Any page, whichever group the thread is of; under `shared`
+        # each group its own, as m3b tried that mutant.
+        mine = [va for va in range(PAGES) if self.mut != 'shared' or va % 2 == g]
         lo = self.rng.choice(mine)
         run = [va for va in mine if lo <= va < lo + self.rng.choice([1, 2, 4, 8])]
         if r < 0.25:
             return self.op_mmap(me, run)
-        if r < 0.5:
+        if r < 0.45:
             return self.op_munmap(me, run)
+        if r < 0.55:
+            return self.op_mprotect(me, run)
         if r < 0.8:
             return self.op_fault(me, self.rng.choice(mine))
         if r < 0.9:
@@ -449,7 +523,7 @@ class Sim:
 
     def finish(self):
         """Every operation to its end, then everything unmapped by a
-        thread of each group; with one group no table is left."""
+        thread of each mm; with one mm no table is left."""
         for _ in range(100000):
             if all(t is None for t in self.thr) and all(p is None for p in self.pend):
                 break
@@ -487,7 +561,7 @@ def run(runs, steps, seed, mutant=None):
     """The first failure's text, or None."""
     for r in range(runs):
         rng = random.Random(seed * 1000003 + r)
-        groups = 2 if (mutant == 'shared' or (mutant is None and r % 3 == 0)) else 1
+        groups = 2 if (mutant in ('shared', 'twomm') or (mutant is None and r % 3 == 0)) else 1
         s = Sim(rng.choice([2, 3, 4]), rng, mutant, groups)
         try:
             for _ in range(steps):
@@ -501,7 +575,7 @@ def run(runs, steps, seed, mutant=None):
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == 'mutant':
         bad = 0
-        for m in ['early', 'noflush', 'leaf', 'lazy', 'shared', 'keep']:
+        for m in ['early', 'noflush', 'leaf', 'lazy', 'shared', 'twomm', 'keep']:
             got = run(4000, 400, 1, m)
             print('mutant %-8s %s' % (m, got if got else 'NOT CAUGHT'))
             bad += got is None

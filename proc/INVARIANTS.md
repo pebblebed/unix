@@ -99,7 +99,7 @@ mprotect over space_protect, with the PROT_NONE reservations in a
 table of at most USER_RESERVE_MAX, bounded by the area's addresses
 down to the heap's ceiling, as a mapping with a permission now is
 (USER_MMAP_MAX is gone: PLAN.md, m5); MAP_FIXED only
-inside the group's own reservations and mappings, so no address is
+inside the mm's own reservations and mappings, so no address is
 handed out twice. Private anonymous memory takes a frame when it is
 first written, not when it is mapped (PLAN.md, m5): a page brk, mmap,
 mprotect of a reservation or MAP_FIXED gives is an untouched page
@@ -122,11 +122,14 @@ copy, EFAULT. sys_futex's wait, whose word the sleep queue reads
 where a fault cannot be answered, faults the word's page in for a
 read when the queue reports a fault and waits again, at most
 UACCESS_COW_TRIES times: a word in a page not yet touched reads
-zero, as on the reference kernel.) of a group's
+zero, as on the reference kernel.) of a space's
 user half, under
-the group's mm_lock (class mm, concurrency/LOCKORDER: the counters,
+the lock of the space's mm (proc/mm.h, mm.c; class mm,
+concurrency/LOCKORDER: the counters,
 the table and each call's lookups and vm calls as one section, so
-the group's threads map one at a time), copied by fork; the
+the threads of every group on the space map one at a time: "One
+mm a space", below), the mm shared by clone with CLONE_VM, copied
+by fork and made fresh by exec; the
 thread's TLS base (arch_prctl, clone's CLONE_SETTLS), the word zeroed
 at its exit (set_tid_address), its signal mask (rt_sigprocmask); the
 group's signal table (rt_sigaction: copied by fork, shared by a
@@ -203,8 +206,13 @@ attachment of a thread to an address space is explicit.
 
 Address spaces can be created empty, copied with copy-on-write, and
 destroyed, as stated in vm/INVARIANTS.md ("Copy-on-write":
-vm/space.c, space_fork, called under the group's mm lock; a write
-fault is answered by the space, arch/x86_64/hal/user.c).
+vm/space.c, space_fork, called under the space's mm lock by
+proc/mm.c's mm_fork; a write fault is answered by the space,
+arch/x86_64/hal/user.c). The emitted space_unmap_run and
+space_protect and the trusted space_map_zero are called on pages
+their caller looked up, under one lock from the lookup to the call
+(vm/INVARIANTS.md, "The zero frame and anonymous memory"; vm/space.h
+states each call's precondition).
 
 The dispatcher hands a primitive a user pointer only after checking
 its range (syscall/INVARIANTS.md), and the copy primitives reach the
@@ -227,17 +235,55 @@ Guarantees
 Each shareable resource is reached only through a reference. Every
 reference is counted; a resource is destroyed exactly when its count
 reaches zero, and by the thread that dropped the last reference.
-(The space: struct space::refs, one per group, taken by clone with
-CLONE_VM, dropped by the last thread out and by exec; the group
+(The mm: struct mm::refs, one per group, taken by clone with
+CLONE_VM, dropped by the last thread out and by exec. The space:
+struct space::refs, one per mm, the mm's from its making, dropped
+at the mm's last put; a group reaches its space through its mm, and
+struct proc::space is that pointer kept beside it. The group
 object itself is freed at its last reference, struct proc::refs: the
 table's, dropped by the wait4 that collects it or at once when its
 parent is gone, and a waker's, "A group's record outlives every wake
 of it" below.)
 
+One mm a space (PLAN.md, m6). The address space as clone shares
+it is the mm (proc/mm.h): the space, one lock (class mm) and the
+bookkeeping of the user half (the break, the mmap area's next
+address, the reservations). Every group on a space has the same mm
+and no space with a group has two: clone with CLONE_VM, with or
+without CLONE_THREAD, shares the caller's; clone without it takes
+a copy made in one section of the caller's mm lock (mm_fork: the
+space shared copy-on-write and the bookkeeping as it stands); exec
+makes a fresh one over the image's new space. Every memory call
+(brk, mmap, munmap, mprotect, madvise; proc/sys.c) holds its mm's
+lock from its first lookup to its last vm call, and a fork holds
+it across its walk. So what one call looked up no other call of
+any group undoes before the vm call that relies on it, an address
+is handed out once a space, the break is the space's, and a
+reservation one group made is the other's too, as on the reference
+kernel. Until m6 the lock and the bookkeeping were a group's:
+two groups on one space (CLONE_VM without CLONE_THREAD) ran their
+calls side by side, and the emitted space_protect and
+space_unmap_run and the trusted space_map_zero panicked on a page
+the other group had unmapped or mapped since the lookup.
+Trusted C (mm.c, sys.c, proc.c's and exec.c's use of them), read.
+Proved of a model of the callers, read from sys.c and not emitted
+(proc/mm_calls.lean; any number of CPUs, the adaptive lock by its
+specification and, carried by model/Refine.lean, with its real
+bodies): with one mm lock no call reaches a panic
+(`one_lock_never_bad`, `one_lock_never_bad_c`) and from a call's
+lookup to its vm call the entry is zero exactly if the lookup read
+zero (`lookup_stands`); with a lock a group a panic is reachable
+(`two_locks_bad`). The bookkeeping is not in the model. On
+executions: vm/space_trim_sim.py, two groups on one mm with the
+trim and the fork's walk, and its mutant `twomm`, the arrangement
+before m6, which reaches each panic. The judge is a program of the
+differential test, user/t_vmshare.c.
+
 A thread off its group names no space. proc_thread_exit (proc.c)
 clears t->space under proc_lock, right after proc_tree_thread_leave,
-for every leaver, last or not: the group's reference is the only
-one the thread had, and the last out may drop it on another CPU at
+for every leaver, last or not: the group's reference, through its
+mm, is the only one the thread had, and the last out may drop it
+on another CPU at
 once. From then a user copy by the thread (t->proc still set, no
 space) is the named panic of uaccess_enter (arch/x86_64/hal/user.c),
 never a use of a freed space.

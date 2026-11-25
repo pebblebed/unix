@@ -710,31 +710,36 @@ pointer to an entry is kept across a release of the lock (the first
 write of an untouched page takes its frame with the lock released
 and looks the entry up again). The kernel under no lock of S's: the
 fork's walk of the parent's tables (the HAL's mmu_user_walk), under
-the forking group's mm lock. The destroy, when nothing else can.
+the space's mm lock. The destroy, when nothing else can.
 So a table may be freed only where the fork's walk and every
 stretch from a space_reserve to its map are excluded, which the mm
-lock does for one group. The mm lock is a group's, and a space may
-be two groups' (clone with CLONE_VM and without CLONE_THREAD), each
-with its own. Therefore: space_tables_detach detaches nothing
-unless S is one group's (refs == 1, read under S's lock), and
-space_trim's caller (proc/sys.c's unmap_pages, through
-space_trim_range) holds that group's mm lock; a group that joins S
-later has its reference before its first thread runs, and
-space_fork waits out a trim in flight by taking S's lock once
-before its walk. A space of two groups keeps its tables until its
-destroy, as every space did. (m3 had written "while the mm lock is
-held"; that is one group's lock, and the simulator's `shared`
-mutant has the schedule on which the other group's mapper finds
-the table it reserved freed.)
+lock does: it is the space's one (proc/mm.h; PLAN.md, m6), shared
+by every group on the space (clone with CLONE_VM and without
+CLONE_THREAD makes a second), held by every memory call of
+proc/sys.c from its first lookup to its last vm call and by the
+fork across its walk. space_trim's caller (proc/sys.c's
+unmap_pages, through space_trim_range) holds it, so a space of two
+groups gives its emptied tables back as any other does.
+space_tables_detach still detaches nothing unless S has one
+reference (refs == 1, read under S's lock): a space with a group
+has exactly one, its mm's, so the test refuses only a space
+something else holds too, which no caller of the trim makes.
+(m3 had written "while the mm lock is held" when that lock was a
+group's; m3b refused a space of two groups, whose tables then
+stayed until its destroy, and found beside it that the two groups'
+calls ran side by side on the same pages: the simulator's `shared`
+and `twomm` mutants have the schedules. m6 made the lock the
+space's.)
 Proved as the rest of the file is, the half being one table to the
 model, which the trim detaches and frees and a reserve makes again.
 The test's owner, after each round while its space exists, at
 random trims (whatever stands in the table) or, the table gone,
 reserves; its map round asks for the table. The scan is the model
 of the trusted primitive: `k` nonzero only if every entry of the
-table reads zero (and zero at will, the refusal for a space of two
-groups). The ghost `gone` is 0 while the table is below the root, 2
-from the detach to the cross-call's return, 1 after. The detach is
+table reads zero (and zero at will, the refusal for a space with a
+second reference). The ghost `gone` is 0 while the table is below
+the root, 2 from the detach to the cross-call's return, 1 after.
+The detach is
 tlb.lean's `unmap` of the root's entry, which opens the operation
 with the table's path; the cross-call `snapshot` then the members'
 `ack`s, each dropping every pair at the path, at a prefix of it
@@ -766,8 +771,10 @@ scan the model has (every word of a table read, the entry above
 cleared only if all are zero) at each of the HAL's three levels,
 where the model has one; that the full flush drops paging-structure
 entries (the hardware line "Clearing CR4.PGE and setting it
-again"); the refusal for a space of two groups and the callers'
-mm lock; space_trim_range's choice of ranges; space_fork's wait;
+again"); the refusal for a space with a second reference and the
+callers' mm lock, the space's one (proc/mm_calls.lean has the
+callers as a model, read from proc/sys.c and not emitted);
+space_trim_range's choice of ranges;
 and that the by-hand stores of space.c keep "an entry is a nonzero
 word", which is what the scan reads.
 Bounds. space_trim_range goes from page table to page table by a
@@ -1016,8 +1023,17 @@ What each operation does with an untouched page:
     nothing else writes), space_unmap_run's the pages
     space_unmap_pages found mapped on a sole frame, space_protect's
     pages space_protect_user or exec found mapped, each under the
-    group's mm lock or on a space no thread has yet, so no page
-    becomes untouched between the look and the call.
+    space's mm lock or on a space no thread has yet, so no page
+    becomes untouched, or is unmapped or mapped by another call,
+    between the look and the call. The lock is one a space, not
+    one a group (proc/mm.h; PLAN.md, m6): with two groups on a
+    space and a lock each, the emitted two panicked on a page the
+    other group had unmapped since the look, and space_map_zero on
+    one it had mapped. proc/mm_calls.lean is the callers as a
+    program: with one lock no call reaches a panic
+    (`one_lock_never_bad`, and `one_lock_never_bad_c` with the
+    lock's real bodies); with a lock a group the panic is reached
+    (`two_locks_bad`).
 MAP_NORESERVE changes nothing of this: it is proc/sys.c's refusal at
 the call and is not remembered.
 Private anonymous memory therefore takes a frame when it is first
@@ -1093,7 +1109,7 @@ with a store of the untouched word after it in the same section
 (m5c, m5b); the fault's third answer and
 the reserve; user_fault's SIGKILL; and proc/sys.c's choice of ranges
 and its order (tables, then the zero frame, then the unmap, then the
-map, under the group's mm lock, so nothing fails between the last
+map, under the space's mm lock, so nothing fails between the last
 two; for MADV_DONTNEED the zero frame, then space_zero_run).
 proc/exec_load.lean is untouched: exec_zero_page is the
 primitive it was, its C now one call of space_map_zero.
@@ -1104,7 +1120,7 @@ under no lock, and one section for a read; one store; no fence, no
 cross-call, no mm lock, nothing masked. A copy-on-write fault is one
 section, as it was for a fork's page: the look, a frame_alloc, a
 page copied, the clear, the fence, one cross-call to the space's set
-and a store. A mapping call holds the group's mm lock for a count
+and a store. A mapping call holds the space's mm lock for a count
 of its pages, a section of the space's lock a page table, at most
 PT_ENTRIES stores each (before m5b a frame_share and a section a
 page; before m5 a frame_alloc and a page zeroed each); a call that
@@ -1130,8 +1146,8 @@ space_protect_user(S, va, prot) is mprotect's: an untouched page
 takes prot in its word (above); a mapped page asked writable
 whose frame is shared is made copy-on-write instead. space_lookup
 reports a copy-on-write page as writable, which is what it is to its
-program. Under the group's mm lock, which a fork of the group's space
-also takes (proc/proc.c), so no fork shares the frame between the
+program. Under the space's mm lock, which a fork of the space also
+takes (proc/mm.c, mm_fork), so no fork shares the frame between the
 question and the store.
 
 What is proved and what is trusted. The count's own theorems are

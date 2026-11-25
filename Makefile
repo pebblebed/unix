@@ -109,6 +109,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         proc/sigtake.o \
         proc/sigfatal.o \
         proc/proc.o \
+        proc/mm.o \
         proc/exec.o \
         proc/sys.o \
         proc/signal.o \
@@ -332,7 +333,7 @@ census: guarantees
 USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
               user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/t_region.elf user/bin/t_cap.elf user/bin/t_random.elf user/bin/x/ok user/bin/t_eventfd.elf user/bin/t_epoll.elf user/bin/t_net.elf user/bin/t_frames.elf \
               user/bin/t_gohello.elf user/bin/t_gotimers.elf user/bin/t_wait.elf user/bin/t_fusedev.elf user/bin/t_netsock.elf user/bin/t_fusehello.elf user/bin/t_fusebad.elf user/bin/gohello.elf user/bin/t_oom.elf user/bin/t_range.elf user/bin/t_unix.elf user/bin/t_storm.elf user/bin/t_hold.elf user/bin/t_anon.elf user/bin/t_anonmem.elf user/bin/t_dontneed.elf user/bin/t_touch.elf user/bin/t_fixed.elf user/bin/t_initsig.elf \
-              user/bin/t_tmpfs.elf user/bin/t_tmpstress.elf user/bin/t_rdfault.elf user/bin/t_trim.elf user/bin/t_tmplink.elf user/bin/t_tmpmount.elf user/bin/t_getcwd.elf
+              user/bin/t_tmpfs.elf user/bin/t_tmpstress.elf user/bin/t_rdfault.elf user/bin/t_trim.elf user/bin/t_tmplink.elf user/bin/t_tmpmount.elf user/bin/t_getcwd.elf user/bin/t_vmshare.elf
 # One sub-make for all of them (a target a program would start one
 # each under -j, side by side in one directory).
 user-progs: FORCE

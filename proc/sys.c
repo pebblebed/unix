@@ -488,59 +488,65 @@ static void unmap_pages(struct space *S, uintptr_t va, uint64_t n)
 
 static uint64_t page_up(uint64_t x) { return (x + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1); }
 
-/* The user half's bookkeeping is under the group's mm_lock (proc.h):
+/* The user half's bookkeeping is under the mm's lock (proc/mm.h):
  * the counters, the reservations, and the sequence of lookups and
  * vm calls each call makes, so two threads mapping at once see one
- * another's work. The space's lock is taken under it by the vm
- * calls, frame under that. */
-static struct proc *mm_lock(void)
+ * another's work, whether they are of one group or of two groups on
+ * one space (clone with CLONE_VM and without CLONE_THREAD: one mm,
+ * PLAN.md, m6). The space's lock is taken under it by the vm calls,
+ * frame under that. The group's mm is read under no lock: it changes
+ * only at exec and at the last thread's exit, each by the group's
+ * one remaining thread. */
+static struct mm *mm_lock(void)
 {
     struct proc *p = me()->proc;
-    if (p != NULL)
-        adaptive_acquire(&p->mm_lock);
-    return p;
+    if (p == NULL)
+        return NULL;
+    struct mm *m = p->mm;
+    adaptive_acquire(&m->lock);
+    return m;
 }
 
-static void mm_unlock(struct proc *p) { adaptive_release(&p->mm_lock); }
+static void mm_unlock(struct mm *m) { adaptive_release(&m->lock); }
 
 /* --- Reservations: the ranges mmap gave with PROT_NONE ------------ */
 
 /* The reservation holding page va, or nreserve. */
-static uint64_t reserve_find(const struct proc *p, uint64_t va)
+static uint64_t reserve_find(const struct mm *m, uint64_t va)
 {
-    for (uint64_t i = 0; i < p->nreserve; i++)
-        if (p->reserve[i].start <= va && va < p->reserve[i].end)
+    for (uint64_t i = 0; i < m->nreserve; i++)
+        if (m->reserve[i].start <= va && va < m->reserve[i].end)
             return i;
-    return p->nreserve;
+    return m->nreserve;
 }
 
 /* Take [a, b) out of the reservations, splitting one that straddles
  * it; false, with nothing changed, if the split needs a slot the
  * table lacks. */
-static bool reserve_cut(struct proc *p, uint64_t a, uint64_t b)
+static bool reserve_cut(struct mm *m, uint64_t a, uint64_t b)
 {
-    for (uint64_t i = 0; i < p->nreserve; i++) {
-        uint64_t s = p->reserve[i].start, e = p->reserve[i].end;
-        if (s < a && b < e && p->nreserve == USER_RESERVE_MAX)
+    for (uint64_t i = 0; i < m->nreserve; i++) {
+        uint64_t s = m->reserve[i].start, e = m->reserve[i].end;
+        if (s < a && b < e && m->nreserve == USER_RESERVE_MAX)
             return false;
     }
-    for (uint64_t i = 0; i < p->nreserve; ) {
-        uint64_t s = p->reserve[i].start, e = p->reserve[i].end;
+    for (uint64_t i = 0; i < m->nreserve; ) {
+        uint64_t s = m->reserve[i].start, e = m->reserve[i].end;
         if (b <= s || e <= a) {                      /* apart */
             i++;
         } else if (a <= s && e <= b) {               /* covered: drop it */
-            p->reserve[i] = p->reserve[--p->nreserve];
+            m->reserve[i] = m->reserve[--m->nreserve];
         } else if (s < a && b < e) {                 /* straddled: split */
-            p->reserve[i].end = a;
-            p->reserve[p->nreserve].start = b;
-            p->reserve[p->nreserve].end = e;
-            p->nreserve++;
+            m->reserve[i].end = a;
+            m->reserve[m->nreserve].start = b;
+            m->reserve[m->nreserve].end = e;
+            m->nreserve++;
             i++;
         } else if (s < a) {                          /* its tail goes */
-            p->reserve[i].end = a;
+            m->reserve[i].end = a;
             i++;
         } else {                                     /* its head goes */
-            p->reserve[i].start = b;
+            m->reserve[i].start = b;
             i++;
         }
     }
@@ -550,11 +556,11 @@ static bool reserve_cut(struct proc *p, uint64_t a, uint64_t b)
 /* Whether, once [a, b) is cut out of the reservations, a slot is
  * free for one more: so a reserve_cut of [a, b) and then a
  * reserve_add succeed. */
-static bool reserve_room(const struct proc *p, uint64_t a, uint64_t b)
+static bool reserve_room(const struct mm *m, uint64_t a, uint64_t b)
 {
-    uint64_t n = p->nreserve;
-    for (uint64_t i = 0; i < p->nreserve; i++) {
-        uint64_t s = p->reserve[i].start, e = p->reserve[i].end;
+    uint64_t n = m->nreserve;
+    for (uint64_t i = 0; i < m->nreserve; i++) {
+        uint64_t s = m->reserve[i].start, e = m->reserve[i].end;
         if (s < a && b < e)
             n++;                                     /* split */
         else if (a <= s && e <= b)
@@ -565,34 +571,35 @@ static bool reserve_room(const struct proc *p, uint64_t a, uint64_t b)
 
 bool proc_mm_noaccess(struct proc *p, uint64_t addr)
 {
-    adaptive_acquire(&p->mm_lock);
+    struct mm *m = p->mm;
+    adaptive_acquire(&m->lock);
     uint64_t prot;
-    bool r = reserve_find(p, addr) < p->nreserve ||
-             space_lookup(p->space, addr & ~(uint64_t)(PAGE_SIZE - 1), &prot) != FRAME_NONE;
-    adaptive_release(&p->mm_lock);
+    bool r = reserve_find(m, addr) < m->nreserve ||
+             space_lookup(m->space, addr & ~(uint64_t)(PAGE_SIZE - 1), &prot) != FRAME_NONE;
+    adaptive_release(&m->lock);
     return r;
 }
 
 /* Whether every page of [a, b) is reserved: a reservation at a
  * step, so the cost is the reservations', not the range's. */
-static bool reserved_all(const struct proc *p, uint64_t a, uint64_t b)
+static bool reserved_all(const struct mm *m, uint64_t a, uint64_t b)
 {
     while (a < b) {
-        uint64_t i = reserve_find(p, a);
-        if (i == p->nreserve)
+        uint64_t i = reserve_find(m, a);
+        if (i == m->nreserve)
             return false;
-        a = p->reserve[i].end;
+        a = m->reserve[i].end;
     }
     return true;
 }
 
-static bool reserve_add(struct proc *p, uint64_t a, uint64_t b)
+static bool reserve_add(struct mm *m, uint64_t a, uint64_t b)
 {
-    if (p->nreserve == USER_RESERVE_MAX)
+    if (m->nreserve == USER_RESERVE_MAX)
         return false;
-    p->reserve[p->nreserve].start = a;
-    p->reserve[p->nreserve].end = b;
-    p->nreserve++;
+    m->reserve[m->nreserve].start = a;
+    m->reserve[m->nreserve].end = b;
+    m->nreserve++;
     return true;
 }
 
@@ -600,25 +607,25 @@ static bool reserve_add(struct proc *p, uint64_t a, uint64_t b)
 
 uint64_t sys_brk(uint64_t addr)
 {
-    struct proc *p = mm_lock();
-    if (p == NULL)
+    struct mm *m = mm_lock();
+    if (m == NULL)
         return ERR(EPERM);
-    uint64_t cur = p->brk;
-    if (addr == 0 || addr < p->brk_start || addr > p->brk_start + USER_BRK_MAX) {
-        mm_unlock(p);
+    uint64_t cur = m->brk;
+    if (addr == 0 || addr < m->brk_start || addr > m->brk_start + USER_BRK_MAX) {
+        mm_unlock(m);
         return cur;                                  /* Linux: the unchanged break */
     }
     uint64_t old_end = page_up(cur), new_end = page_up(addr);
     if (new_end > old_end) {
-        if (!map_zero_pages(p->space, old_end, (new_end - old_end) / PAGE_SIZE, SPACE_PROT_W)) {
-            mm_unlock(p);
+        if (!map_zero_pages(m->space, old_end, (new_end - old_end) / PAGE_SIZE, SPACE_PROT_W)) {
+            mm_unlock(m);
             return cur;
         }
     } else if (new_end < old_end) {
-        unmap_pages(p->space, new_end, (old_end - new_end) / PAGE_SIZE);
+        unmap_pages(m->space, new_end, (old_end - new_end) / PAGE_SIZE);
     }
-    p->brk = addr;
-    mm_unlock(p);
+    m->brk = addr;
+    mm_unlock(m);
     return addr;
 }
 
@@ -635,17 +642,17 @@ static uint64_t space_prot_of(uint64_t prot)
  * reserved or mapped. Nothing else lies there (the heap is below the
  * area's floor, the stack above its top), so a page that is neither
  * is a hole a munmap left. */
-static bool mmap_own(struct proc *p, uint64_t a, uint64_t b)
+static bool mmap_own(struct mm *m, uint64_t a, uint64_t b)
 {
-    if (a < p->mmap_next || b > USER_MMAP_TOP)
+    if (a < m->mmap_next || b > USER_MMAP_TOP)
         return false;
     for (uint64_t va = a; va < b; ) {
-        uint64_t i = reserve_find(p, va), prot;
-        if (i < p->nreserve) {
-            va = p->reserve[i].end;                  /* the reservation's pages at once */
+        uint64_t i = reserve_find(m, va), prot;
+        if (i < m->nreserve) {
+            va = m->reserve[i].end;                  /* the reservation's pages at once */
             continue;
         }
-        if (space_lookup(p->space, va, &prot) == FRAME_NONE)
+        if (space_lookup(m->space, va, &prot) == FRAME_NONE)
             return false;
         va += PAGE_SIZE;
     }
@@ -669,33 +676,33 @@ static uint64_t mmap_fixed(uint64_t a, uint64_t n, uint64_t prot, uint64_t flags
 {
     if ((a & (PAGE_SIZE - 1)) != 0 || a >= USER_TOP || n > (USER_TOP - a) / PAGE_SIZE)
         return ERR(EINVAL);
-    struct proc *p = mm_lock();
-    if (p == NULL)
+    struct mm *m = mm_lock();
+    if (m == NULL)
         return ERR(EPERM);
     uint64_t b = a + n * PAGE_SIZE, ret = ERR(EINVAL);
-    if (!mmap_own(p, a, b))
+    if (!mmap_own(m, a, b))
         goto out;
     ret = ERR(ENOMEM);
     if (prot == PROT_NONE) {
-        if (!reserve_room(p, a, b))
+        if (!reserve_room(m, a, b))
             goto out;
-        reserve_cut(p, a, b);                        /* room: neither can fail */
-        unmap_pages(p->space, a, n);
-        reserve_add(p, a, b);
+        reserve_cut(m, a, b);                        /* room: neither can fail */
+        unmap_pages(m->space, a, n);
+        reserve_add(m, a, b);
     } else {
         if (overcommitted(n, prot, flags))
             goto out;
-        if (!space_reserve(p->space, a, n) || space_zero_frame() == FRAME_NONE)
+        if (!space_reserve(m->space, a, n) || space_zero_frame() == FRAME_NONE)
             goto out;                                /* the page tables and the zero frame first:
                                                         space_map_zero then cannot fail */
-        if (!reserve_cut(p, a, b))
+        if (!reserve_cut(m, a, b))
             goto out;
-        space_remap_zero(p->space, a, n, space_prot_of(prot));   /* one step to the group's other
+        space_remap_zero(m->space, a, n, space_prot_of(prot));   /* one step to the group's other
                                                                     threads: no page is seen unmapped */
     }
     ret = a;
 out:
-    mm_unlock(p);
+    mm_unlock(m);
     return ret;
 }
 
@@ -715,28 +722,28 @@ uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, ui
     uint64_t pages = page_up(len) / PAGE_SIZE;
     if (flags & MAP_FIXED)
         return mmap_fixed(addr, pages, prot, flags);
-    struct proc *p = mm_lock();
-    if (p == NULL)
+    struct mm *m = mm_lock();
+    if (m == NULL)
         return ERR(EPERM);
     uint64_t ret = ERR(ENOMEM);
-    uint64_t floor = p->brk_start + USER_BRK_MAX;    /* the heap's ceiling: the area's floor */
-    if (p->mmap_next < floor || pages > (p->mmap_next - floor) / PAGE_SIZE)
+    uint64_t floor = m->brk_start + USER_BRK_MAX;    /* the heap's ceiling: the area's floor */
+    if (m->mmap_next < floor || pages > (m->mmap_next - floor) / PAGE_SIZE)
         goto out;                                    /* the user half's addresses are spent */
-    uint64_t va = p->mmap_next - pages * PAGE_SIZE;
+    uint64_t va = m->mmap_next - pages * PAGE_SIZE;
     if (prot != PROT_NONE) {
         if (overcommitted(pages, prot, flags))
             goto out;
-        if (!map_zero_pages(p->space, va, pages, space_prot_of(prot)))
+        if (!map_zero_pages(m->space, va, pages, space_prot_of(prot)))
             goto out;
-        p->mmap_pages += pages;                      /* the pages ever mapped by the kernel's choice:
+        m->mmap_pages += pages;                      /* the pages ever mapped by the kernel's choice:
                                                         counted, bounded by the addresses alone */
-    } else if (!reserve_add(p, va, va + pages * PAGE_SIZE)) {
+    } else if (!reserve_add(m, va, va + pages * PAGE_SIZE)) {
         goto out;                                    /* PROT_NONE: the addresses alone, no frames */
     }
-    p->mmap_next = va;
+    m->mmap_next = va;
     ret = va;
 out:
-    mm_unlock(p);
+    mm_unlock(m);
     return ret;
 }
 
@@ -744,16 +751,16 @@ uint64_t sys_munmap(uint64_t addr, uint64_t len)
 {
     if ((addr & (PAGE_SIZE - 1)) != 0 || len == 0 || addr >= USER_TOP || len > USER_TOP - addr)
         return ERR(EINVAL);
-    struct proc *p = mm_lock();
-    if (p == NULL)
+    struct mm *m = mm_lock();
+    if (m == NULL)
         return ERR(EPERM);
     uint64_t end = addr + page_up(len);
-    if (!reserve_cut(p, addr, end)) {
-        mm_unlock(p);
+    if (!reserve_cut(m, addr, end)) {
+        mm_unlock(m);
         return ERR(ENOMEM);                          /* Linux: the split would exceed the map count */
     }
-    unmap_pages(p->space, addr, (end - addr) / PAGE_SIZE);
-    mm_unlock(p);
+    unmap_pages(m->space, addr, (end - addr) / PAGE_SIZE);
+    mm_unlock(m);
     return 0;
 }
 
@@ -779,54 +786,54 @@ uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot)
         return ERR(EPERM);
     if (len == 0)
         return 0;
-    struct proc *p = mm_lock();
-    if (p == NULL)
+    struct mm *m = mm_lock();
+    if (m == NULL)
         return ERR(EPERM);
     uint64_t end = addr + page_up(len), ret = 0, cur;
     /* The check, from mapped run to mapped run: what lies between
      * must be reserved whole. Neither walk goes a page at a time
      * over what is not mapped (m3). */
     for (uint64_t va = addr; va < end; ) {
-        uint64_t next = space_next_mapped(p->space, va, end);
-        if (!reserved_all(p, va, next)) {
+        uint64_t next = space_next_mapped(m->space, va, end);
+        if (!reserved_all(m, va, next)) {
             ret = ERR(ENOMEM);
             goto out;
         }
         va = next;
-        while (va < end && space_lookup(p->space, va, &cur) != FRAME_NONE)
+        while (va < end && space_lookup(m->space, va, &cur) != FRAME_NONE)
             va += PAGE_SIZE;
     }
     uint64_t sp = space_prot_of(prot);
     for (uint64_t va = addr; va < end; ) {
-        if (space_lookup(p->space, va, &cur) != FRAME_NONE) {
+        if (space_lookup(m->space, va, &cur) != FRAME_NONE) {
             if (cur != sp)
-                space_protect_user(p->space, va, sp);    /* a shared frame asked writable: copy-on-write */
+                space_protect_user(m->space, va, sp);    /* a shared frame asked writable: copy-on-write */
             va += PAGE_SIZE;
             continue;
         }
-        uint64_t i = reserve_find(p, va);            /* not mapped: reserved, by the check */
-        if (i == p->nreserve) {
+        uint64_t i = reserve_find(m, va);            /* not mapped: reserved, by the check */
+        if (i == m->nreserve) {
             ret = ERR(ENOMEM);
             goto out;
         }
-        uint64_t run = (p->reserve[i].end < end ? p->reserve[i].end : end) - va;   /* its pages in the range */
+        uint64_t run = (m->reserve[i].end < end ? m->reserve[i].end : end) - va;   /* its pages in the range */
         if (prot == PROT_NONE) {                     /* a reserved page stays reserved */
             va += run;
             continue;
         }
-        if (overcommitted(run / PAGE_SIZE, prot, 0) || !reserve_cut(p, va, va + run)) {
+        if (overcommitted(run / PAGE_SIZE, prot, 0) || !reserve_cut(m, va, va + run)) {
             ret = ERR(ENOMEM);
             goto out;
         }
-        if (!map_zero_pages(p->space, va, run / PAGE_SIZE, sp)) {
-            reserve_add(p, va, va + run);            /* back to reserved; a hole if the table is full */
+        if (!map_zero_pages(m->space, va, run / PAGE_SIZE, sp)) {
+            reserve_add(m, va, va + run);            /* back to reserved; a hole if the table is full */
             ret = ERR(ENOMEM);
             goto out;
         }
         va += run;
     }
 out:
-    mm_unlock(p);
+    mm_unlock(m);
     return ret;
 }
 
@@ -852,20 +859,20 @@ uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
         return ERR(EINVAL);
     if (advice != MADV_NORMAL && advice != MADV_DONTNEED && advice != MADV_FREE)
         return ERR(EINVAL);
-    struct proc *p = mm_lock();
-    if (p == NULL)
+    struct mm *m = mm_lock();
+    if (m == NULL)
         return ERR(EPERM);
     uint64_t ret = 0, end = addr + page_up(len);
     struct frame *z = advice == MADV_DONTNEED ? space_zero_frame() : FRAME_NONE;
     for (uint64_t va = addr; va < end; ) {
         uint64_t prot, cur;
-        uint64_t next = space_next_mapped(p->space, va, end);   /* over what is not mapped at a step (m3) */
-        if (!reserved_all(p, va, next))
+        uint64_t next = space_next_mapped(m->space, va, end);   /* over what is not mapped at a step (m3) */
+        if (!reserved_all(m, va, next))
             ret = ERR(ENOMEM);                       /* Linux: a page of the range is not mapped */
         if (next == end)
             break;
         va = next;
-        struct frame *f = space_lookup(p->space, va, &prot);
+        struct frame *f = space_lookup(m->space, va, &prot);
         if (f == FRAME_NONE || advice != MADV_DONTNEED || f == z) {
             va += PAGE_SIZE;                         /* nothing to give up: a zero page reads zero */
             continue;
@@ -876,15 +883,15 @@ uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
         }
         uint64_t n = 1;                              /* the run of such pages */
         while (n < SPACE_RUN_MAX && va + n * PAGE_SIZE < end) {
-            f = space_lookup(p->space, va + n * PAGE_SIZE, &cur);
+            f = space_lookup(m->space, va + n * PAGE_SIZE, &cur);
             if (f == FRAME_NONE || f == z)
                 break;
             n++;
         }
-        space_zero_run(p->space, va, n);             /* z is made: it cannot fail */
+        space_zero_run(m->space, va, n);             /* z is made: it cannot fail */
         va += n * PAGE_SIZE;
     }
-    mm_unlock(p);
+    mm_unlock(m);
     return ret;
 }
 

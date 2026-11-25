@@ -499,10 +499,11 @@ bodies):
                        user/t_trim.c; until then it stayed the
                        caller's until its exit); brk's shrink
                        and an mmap of PROT_NONE over mapped
-                       pages likewise. A space that two
-                       processes share (clone with CLONE_VM and
-                       without CLONE_THREAD) keeps its emptied
-                       tables until its last exit
+                       pages likewise, in a space that two
+                       processes share too (clone with CLONE_VM
+                       and without CLONE_THREAD; until m6 such
+                       a space kept its emptied tables until
+                       its last exit)
     brk           12   a heap of at most USER_BRK_MAX bytes above the
                        image, grown by untouched zero pages (no
                        frame until a page's first write, as
@@ -617,7 +618,12 @@ bodies):
                        stop and a continue); rem is not written
     getpid        39
     clone         56   CLONE_THREAD | CLONE_VM a thread; CLONE_VM a
-                       group sharing the space; neither, a copy; with
+                       group sharing the space, and with it one
+                       break, one mmap area and its reservations,
+                       as the reference kernel's one mm (PLAN.md,
+                       m6; user/t_vmshare.c: until then each group
+                       kept its own account and lock, and the two
+                       could panic the kernel); neither, a copy; with
                        CLONE_VFORK the parent waits; CLONE_SETTLS
                        sets the child's FS base; CLONE_PARENT_SETTID
                        writes the child's id to ptid before the call

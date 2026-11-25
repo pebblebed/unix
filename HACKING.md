@@ -3305,6 +3305,21 @@ Lean
   no count shows.
 
 Build and boot
+- kmalloc's largest class is 2048 bytes (memory_management/
+  slab_alloc/slab_prims.h, SLAB_NCLASSES): a larger request answers
+  NULL, at run time and to no compiler's notice. A record that
+  embeds a table past that (m6's struct mm with its 128
+  reservations inline: "panic: init: no space" at the first boot)
+  keeps the table in an allocation of its own.
+- musl's brk() answers ENOMEM without asking the kernel, and its
+  sbrk only reads; a test of the break calls SYS_brk bare
+  (user/t_vmshare.c). The reference kernel shrinks the break only
+  where it finds a mapping at or above the new one: a test that
+  unmaps heap pages behind the break's back leaves the lowest alone.
+- A second thread group on one space (clone with CLONE_VM and no
+  CLONE_SETTLS) runs on its parent's thread pointer: it calls the
+  kernel bare and prints nothing, musl's locks and errno being the
+  parent's (user/t_vmshare.c).
 - The reference kernel echoes typed input from its tty work queue,
   so when a whole session is typed at once its echo interleaves with
   the shell's output and a `t:` line can land mid-echo; ours echoes

@@ -402,17 +402,26 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
         space_put(L.S);
         return r;
     }
-    /* The point of no return: the other threads leave, the old space
-     * goes, the frame is rewritten. */
+    /* The image's mm, before anything of the old one goes: a fresh
+     * account of the new space (no mapping given, no reservation),
+     * the heap from the page above the image. */
+    struct mm *m = mm_new(L.S);
+    if (m == NULL) {
+        space_put(L.S);
+        return ERR(ENOMEM);
+    }
+    m->brk_start = m->brk = (L.end + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1);
+    m->mmap_next = USER_MMAP_TOP;
+    /* The point of no return: the other threads leave, the old mm
+     * goes (and its space with it, unless another group shares it:
+     * a vfork's parent, a CLONE_VM sibling), the frame is rewritten. */
     proc_exec_sole_thread(p);
-    struct space *old = p->space;
+    struct mm *old = p->mm;
+    p->mm = m;
     p->space = L.S;
     t->space = L.S;                                  /* installed on the return to ring 3 */
-    space_put(old);                                  /* evicts this CPU's lazy root; we stay in the kernel */
-    p->brk_start = p->brk = (L.end + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1);
-    p->mmap_next = USER_MMAP_TOP;
-    p->mmap_pages = 0;
-    p->nreserve = 0;
+    mm_put(old);                                     /* the last group's: the space's put evicts this CPU's
+                                                        lazy root; we stay in the kernel */
     adaptive_acquire(&proc_lock);                    /* dispositions back to the default, SIG_IGN kept */
     p->did_exec = 1;                                 /* setpgid on this group is its own affair now */
     for (unsigned i = 0; i < NSIG; i++) {

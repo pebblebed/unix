@@ -1,0 +1,71 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* An address space as its programs keep it: the space (vm/space.h),
+ * the one lock under which its memory calls run, and the bookkeeping
+ * of what those calls have given (proc/INVARIANTS.md, "One mm a
+ * space"; PLAN.md, m6). One of clone's shareable resources, reached
+ * through a counted reference like the descriptor table and the
+ * filesystem context: clone with CLONE_VM shares the caller's
+ * (threads of one group, and a second group on the same space
+ * alike), clone without it takes a copy whose space shares the
+ * caller's pages copy-on-write, exec takes a fresh one. A space with
+ * a thread group on it has exactly one mm, from the space's making
+ * to its last put, and the mm holds the space's one reference for
+ * every group that shares it. Trusted C: proc/mm.c. */
+#pragma once
+#include <stdint.h>
+#include "concurrency/adaptive.h"
+
+struct space;
+
+/* A reservation: the pages [start, end), end exclusive. */
+struct reserve {
+    uint64_t start;
+    uint64_t end;
+};
+#define USER_RESERVE_MAX 128                  /* reservations an mm may hold at once */
+
+struct mm {
+    uint64_t refs;                  /* the groups that share it. Atomic; 1 from mm_new and mm_fork */
+    struct space *space;            /* its space, and its reference to it: set at the making, never changed */
+    /* The user half's bookkeeping beyond the image (proc/sys.c),
+     * under lock (class mm, concurrency/LOCKORDER; the space's lock
+     * is taken under it): the heap [brk_start, brk) and the mmap
+     * area growing down from USER_MMAP_TOP, mmap_next its lowest
+     * page so far, mmap_pages the pages ever given (never reused),
+     * and the reservations, the page ranges mmap gave with PROT_NONE
+     * and no frames, which mprotect turns into mappings and munmap
+     * trims: at most USER_RESERVE_MAX of them, disjoint, each
+     * non-empty. Every memory call of every group on the space holds
+     * lock from its first lookup to its last vm call, and so does a
+     * fork of the space: what one call looked up, no other undoes
+     * before the call that relies on it (proc/mm_calls.lean). */
+    struct adaptive lock;
+    uint64_t brk_start;
+    uint64_t brk;
+    uint64_t mmap_next;
+    uint64_t mmap_pages;
+    uint64_t nreserve;
+    struct reserve *reserve;        /* USER_RESERVE_MAX of them, a kmalloc of their own: the two
+                                       together pass the slab's largest class */
+};
+
+/* A new mm over S, with no heap, no mapping given and no
+ * reservation; S's reference, which was the caller's, is the mm's.
+ * NULL when memory is short, and then S is still the caller's.
+ * Thread context. */
+struct mm *mm_new(struct space *S);
+
+/* A copy of m for a fork: a new space that shares m's pages
+ * copy-on-write (vm/space.h, space_fork) and the bookkeeping as it
+ * stands, both taken in one section of m's lock, so no memory call
+ * of any group on m's space runs between the two or inside the
+ * fork's walk. NULL when memory is short, with nothing kept. Thread
+ * context. */
+struct mm *mm_fork(struct mm *m);
+
+/* Counted references: mm_get takes one and returns m; mm_put drops
+ * one, and the last gives up the space (space_put: the eviction and
+ * the destroy) and frees the record. Thread context for a put that
+ * may be the last. */
+struct mm *mm_get(struct mm *m);
+void mm_put(struct mm *m);

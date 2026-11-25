@@ -699,9 +699,12 @@ its own free under its own adaptive lock. By kind:
     lock, the terminal's (static): never freed.
   The others BY READING, not proved, and the reading delegated and
   not re-read line by line (PLAN.md, G8s, 2026-11-16):
-  a process's mm_lock (proc/proc.c): taken only by the process's own
-    threads; the record is freed as a zombie or by its last thread,
-    after every other has left the group.
+  an mm's lock (proc/mm.c; a process's own mm_lock until m6,
+    PLAN.md): reached only through a group's reference to the mm,
+    by that group's own threads; the reference is dropped by the
+    group's last thread out or by exec's one remaining thread, and
+    the record is freed at the last such drop, when no group that
+    shares it has a thread left to hold or wait for the lock.
   the descriptor table's and the filesystem context's (files/
     fd_alloc.c, fscontext_alloc.c): reached only through the
     caller's own process; freed at an atomic count's zero

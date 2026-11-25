@@ -933,6 +933,18 @@ Map of the source tree:
                          wait channel on a sleep-queue lock, a
                          group's record freed at its last reference,
                          init
+      mm.c, mm.h         the mm: a space, the one lock its memory
+                         calls run under and the user half's
+                         bookkeeping, counted; shared by CLONE_VM
+                         (two groups on a space have one), copied
+                         by fork, fresh at exec (m6); trusted
+      mm_calls.lean      the memory calls' discipline as a program,
+                         proof only: with one mm lock a space no
+                         call reaches space_protect's, the unmap's
+                         or space_map_zero's panic, for any number
+                         of CPUs, the lock by its specification and
+                         with its real bodies; with a lock a group
+                         the panic is reached (the kernel before m6)
       proc_table.lean    the table of groups: every live and zombie
                          group on one list, the pids and thread ids
                          from one counter, the lookup, each called
@@ -1100,6 +1112,11 @@ Map of the source tree:
                          and under three tmpfs mounts and across
                          them, ERANGE at each, a removed cwd,
                          size 0 and a bad buffer);
+                         t_vmshare (m6: two groups on one space,
+                         clone with CLONE_VM and without
+                         CLONE_THREAD: one protecting what the
+                         other unmaps, both unmapping, one break,
+                         one mmap area);
                          t_grow (c26's, its select lines differing until
                          the switch) in the image and not in its list;
                          t_link test/link's;
@@ -1449,7 +1466,9 @@ Map of the source tree:
                          three levels of tables, a frame allocator
                          that reuses at once, CPUs with a translation
                          cache and a paging-structure cache; every
-                         walker listed with what it holds; six mutants
+                         walker listed with what it holds; two
+                         groups on the space's one mm (m6); seven
+                         mutants, `twomm` the kernel before m6
       space_token_sim.py the rounds of a space's thread, the eviction
                          and the leave of space.lean's test on
                          executions, the invariant's new clauses

@@ -29,6 +29,8 @@ struct sigsender {
     uint32_t pid;
 };
 
+#include "proc/mm.h"
+
 struct thread;
 struct space;
 struct fdtable;
@@ -79,7 +81,8 @@ struct proc {
     uint64_t stopped;
     uint64_t stop_report;
     struct thread *threads;         /* the group's live threads, through thread->group_next, under proc_lock */
-    struct space *space;            /* the group's address space: one reference */
+    struct space *space;            /* the group's address space: its mm's (mm, below), which holds
+                                       the reference; NULL once the last thread is out */
     struct proc *parent;            /* NULL for init, and for a group whose parent is gone */
     struct proc *children;          /* through sibling, under proc_lock */
     struct proc *sibling;
@@ -100,22 +103,15 @@ struct proc {
      * proc_lock, dropped with or without it, atomically; the record
      * is freed at the last. */
     uint64_t refs;
-    /* The user half's bookkeeping beyond the image (proc/sys.c), under
-     * mm_lock (class mm, concurrency/LOCKORDER; the space's lock is
-     * taken under it): the heap [brk_start, brk) and the mmap area
-     * growing down from USER_MMAP_TOP, mmap_next its lowest page so
-     * far, mmap_pages the pages ever given (never reused), and the
-     * reservations, the page ranges mmap gave with PROT_NONE and no
-     * frames, which mprotect turns into mappings and munmap trims:
-     * at most USER_RESERVE_MAX of them, disjoint, each non-empty.
-     * One kmalloc, copied by fork, emptied by exec. */
-    struct adaptive mm_lock;
-    uint64_t brk_start;
-    uint64_t brk;
-    uint64_t mmap_next;
-    uint64_t mmap_pages;
-    struct reserve *reserve;
-    uint64_t nreserve;
+    /* The group's mm, one counted reference (proc/mm.h): the space,
+     * the lock its memory calls run under and the user half's
+     * bookkeeping beyond the image (proc/sys.c). Shared with the
+     * parent by clone with CLONE_VM, a copy by fork, a fresh one by
+     * exec; `space`, above, is mm->space while the group has
+     * threads. Written by clone before the group has a thread, by
+     * exec's one thread and by the last thread out; read by the
+     * group's own threads under no lock. */
+    struct mm *mm;
     /* The signal dispositions, one per signal, under proc_lock:
      * handler SIG_DFL or SIG_IGN or a user address (stored, not yet
      * called: PLAN.md, item 12), its flags, restorer and mask as
@@ -135,13 +131,6 @@ struct proc {
     struct sigsender sigfrom[64];                /* NSIG, syscall/syscall.h */
 };
 
-/* A reservation: the pages [start, end), end exclusive. */
-struct reserve {
-    uint64_t start;
-    uint64_t end;
-};
-#define USER_RESERVE_MAX 128                  /* reservations a group may hold at once */
-
 struct sigact {
     uint64_t handler;
     uint64_t flags;
@@ -152,7 +141,8 @@ struct sigact {
 /* Is addr a page of p's that exists without access (proc/sys.c): a
  * reservation, or a page kept by mprotect's PROT_NONE (the fault's
  * error code says not present for both)? Such a fault is SEGV_ACCERR,
- * as on Linux; on a hole SEGV_MAPERR. Takes mm_lock; thread context. */
+ * as on Linux; on a hole SEGV_MAPERR. Takes the lock of p's mm;
+ * thread context, a thread of p. */
 bool proc_mm_noaccess(struct proc *p, uint64_t addr);
 
 /* A clock's time in nanoseconds (proc/sys.c): CLOCK_REALTIME, the

@@ -143,7 +143,8 @@ bool space_reserve(struct space *S, uintptr_t va, uint64_t n)
     }
     if (need == 0)
         return true;                                 /* and they stay while the caller's mm lock is held
-                                                        (vm/space.h): a trim is under the same lock */
+                                                        (vm/space.h): a trim is under the same lock,
+                                                        the space's one */
     if (need > frame_count || need > __atomic_load_n(&frame_nfree, __ATOMIC_RELAXED))
         return false;                                /* more tables than the machine has frames, or
                                                         than are free now (read under no lock: a
@@ -377,8 +378,9 @@ uint64_t space_fault(struct space *S, uintptr_t va, uint64_t kind)
     if (va >= USER_TOP)
         return SPACE_FAULT_NO;                       /* the kernel half is nobody's to fault in */
     /* Again only when a first write's frame was zeroed and the entry
-     * had changed meanwhile: each round another operation of the
-     * thread's own group on this page got in between, a touch (the
+     * had changed meanwhile: each round another operation on this
+     * page, of a thread of any group on the space, got in between,
+     * a touch (the
      * page is then mapped, and the next round answers from it), a
      * protect or a DONTNEED. */
     for (;;) {
@@ -451,8 +453,11 @@ static void unmap_shared_run(struct space *S, uintptr_t va, uint64_t n)
  * the emitted batch (a frame that is S's alone), or by hand (a frame
  * other mappings hold too, or an untouched page, which has none: the
  * emitted batch takes a nonzero word to name a frame). The caller's
- * mm lock keeps a sole frame sole and a page of the range from
- * being made untouched again; a touch meanwhile makes an untouched
+ * mm lock, the space's one (proc/mm.h), keeps a sole frame sole, a
+ * mapped page mapped until the batch that takes it for mapped
+ * (space_unmap_run panics on one that is not) and a page of the
+ * range from being made untouched again; a touch meanwhile makes
+ * an untouched
  * page a mapped one, which unmap_shared_run, reading the entry
  * again under the lock, unmaps as what it finds. */
 enum { UNMAP_NOTHING, UNMAP_BATCH, UNMAP_BY_HAND };
@@ -505,8 +510,9 @@ void space_trim_range(struct space *S, uintptr_t va, uint64_t n)
 {
     uintptr_t end = va + n * PAGE_SIZE, p = va;
     if (__atomic_load_n(&S->refs, __ATOMIC_ACQUIRE) != 1)
-        return;                                      /* two groups' space: nothing would be detached
-                                                        (space_tables_detach asks again, under the lock) */
+        return;                                      /* a space something beside its mm holds: nothing
+                                                        would be detached (space_tables_detach asks
+                                                        again, under the lock) */
     while (p < end) {
         adaptive_acquire(&S->lock);
         bool found = mmu_utable_seek(S, &p, end);    /* one section: at most 3 * PT_ENTRIES entries read */
@@ -641,8 +647,9 @@ void space_protect_user(struct space *S, uintptr_t va, uint64_t prot)
         adaptive_release(&S->lock);
         return;
     }
-    adaptive_release(&S->lock);                      /* mapped, and stays so: the caller's mm lock keeps
-                                                        every unmap and DONTNEED of the group out */
+    adaptive_release(&S->lock);                      /* mapped, and stays so: the caller's mm lock, the
+                                                        space's one, keeps every unmap and DONTNEED
+                                                        out, of whichever group on the space */
     if (prot == SPACE_PROT_W) {
         pte_t x = entry_word(S, va);
         if ((x & PTE_MAPPED) != 0 && !frame_sole(space_frame(x)))
@@ -720,14 +727,13 @@ struct space *space_fork(struct space *S)
         return NULL;
     struct fork_walk w = { .from = S, .to = to, .short_of = false };
     /* The walk below reads S's tables under no lock of S's. A trim
-     * frees a table only where S is one group's and under that
-     * group's mm lock (space_tables_detach), which the caller holds
-     * if it is that group. If it is a group that joined S since (a
-     * clone with CLONE_VM), a trim that saw one group before may
-     * still be in its section: wait it out. None starts after, S
-     * being two groups' while this one lives. */
-    adaptive_acquire(&S->lock);
-    adaptive_release(&S->lock);
+     * frees a table only under S's mm lock (space_trim_range's
+     * caller), which this function's caller holds across the walk
+     * (proc/mm.c, mm_fork): the lock is one a space, whichever
+     * group's thread forks or trims, so no trim is in flight and
+     * none starts. (Until m6 the lock was a group's, a trim ran only
+     * in a space of one group, and a group that had just joined
+     * waited here for a trim that began before it.) */
     mmu_user_walk((pte_t *)phys_to_virt(S->root), fork_page, &w);
     if (w.short_of) {
         /* What the child shares goes back with it: no CPU ever loaded

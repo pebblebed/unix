@@ -16,7 +16,7 @@ MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
 warning; one "X matches Y" line an emitted file, 85 of them, and the
 census at the end), then `test/boot/run.sh build/kernel.bin` (229
 checks since w2f), then `test/diff/run.sh
-build/kernel.bin` (42 programs agreeing with the reference kernel).
+build/kernel.bin` (43 programs agreeing with the reference kernel).
 A whole `make` from an empty .lake is over two hours on four cores
 and 16 GB; with the cache, minutes to half an hour by what changed.
 One heavy Lean job at a time (HACKING.md, "Memory").
@@ -78,6 +78,13 @@ reference kernel's order, by a word on the mount the core's trusted
 EROFS sites ask; the data's ro, sync and mand kept by the emitted
 parser; t_tmpmount's 447 lines; its entry below, "x-tmpfs-rdonly
 done").
+LANDED 2026-11-25, gated: m6 (one mm a space: two thread groups on
+one address space, clone with CLONE_VM and without CLONE_THREAD,
+share one mm lock, one break, one mmap area and its reservations,
+proc/mm.c; each had its own, and main panicked under the judge
+user/t_vmshare.c in nine boots of ten; proc/mm_calls.lean, the
+callers' discipline as a model, safe with one lock and refuted
+with two; vm/space.lean untouched; its entry below, "m6 DONE").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -122,8 +129,7 @@ SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.
 QUEUE, each cut from something a done grain left owed (its entry
-below has the detail): m6 (two groups on one address space can panic space_protect and
-space_unmap_run, by reading only); n2c (UDP and
+below has the detail): n2c (UDP and
 names through netd), n2f's cut 2 (AF_UNIX bind, listen, accept);
 sp2 (thread placement at creation, doc/sched-survey.md); w2e
 (rename); u1f and u1g (FUSE's
@@ -140,8 +146,9 @@ manual); w2a's questions (file mmap of tmpfs later; size half of
 memory; no writable /; hard links yes); t2's three constants for
 the thread cap; s3's choice that a fault in init exits rather than
 panics; n2f's ETOOMANYREFS for an AF_UNIX socket passed over
-AF_UNIX; whether the findings by reading (m6) go ahead of new
-features (pw1 and pw2 did, on the owner's word, 2026-11-22 and 24); LOCKORDER_CHECK=0
+AF_UNIX; whether the findings by reading go ahead of new
+features (pw1 and pw2 did, on the owner's word, 2026-11-22 and 24,
+and m6, 2026-11-25); LOCKORDER_CHECK=0
 under "One kernel" (Decisions): the checker always on and the switch
 gone, or the switch kept as the one exception.
 HOW THE WORK WAS RUN, for what it is worth to the next hand. One
@@ -8155,7 +8162,8 @@ of tables of a space of two groups (never trimmed); and the fault
 found beside this grain and written down above (two groups on one
 space: space_protect and space_unmap_run can panic on the other
 group's unmap), cut as m6, below.
-(m6, larger model; cut 2026-11-17 from m3b's finding; not taken)
+(m6, larger model; cut 2026-11-17 from m3b's finding; taken,
+2026-11-25; done, 2026-11-25)
 Two groups on one space (clone with CLONE_VM and without
 CLONE_THREAD) each have their own mm lock, and the emitted
 space_protect and space_unmap_run panic (space_bad_protect,
@@ -8164,6 +8172,154 @@ caller's lookup and its call. By reading (m3b); no boot or test has
 shown it. Owed: a judge (two such groups, one unmapping what the
 other protects), then the mend: one mm lock a space, or the
 emitted two answering "gone" where they panic.
+m6 DONE, 2026-11-25: ONE MM A SPACE. Two thread groups that share an
+address space share its mm: one lock, one break, one mmap area, one
+table of reservations, as the reference kernel's mm_struct. Until
+now each group had a lock and a copy of the bookkeeping of its own.
+THE FINDING WAS WIDER THAN THE CUT. m3b named the race (a lookup of
+one group undone by the other before the call that relies on it).
+Read again: proc_new gave a CLONE_VM child a copy of the parent's
+break, mmap_next and reservations with its own mm_lock, so with no
+race at all the two groups were handed the same address twice (the
+second mmap is space_map_zero's panic, "page is mapped already"),
+the child's break was not the parent's, and a reservation of one
+was ENOMEM to the other's mprotect.
+THE JUDGE, first. user/t_vmshare.c, a program of test/diff, a parent
+group and a CLONE_VM child group (the child calls the kernel bare:
+it runs on the parent's thread pointer). Three parts: the child
+turns one page into a reservation and back into memory while the
+parent mprotects it, 20000 rounds; the child grows and shrinks the
+break over 16 pages while the parent munmaps them, 4000 rounds; then
+the facts with no race (the child's break is the parent's; the
+child's mprotect takes the parent's reservation; the two groups'
+mmaps are apart). 11 lines, the reference kernel's (alpine 6.12
+virt; a 6.18 host natively the same).
+Its rate on main (406d50b, built NOCHECK in a worktree with the
+program added; QEMU TCG, -smp 4 -m 128M, the proof build running
+beside it, load about 5 on four cores):
+  the whole program          10 boots of 10 fail: 8 "panic:
+                             space_protect: page is not mapped", 1
+                             "panic: frame_free: frame is not
+                             owned" (not foreseen by reading: the
+                             race freeing a frame twice), 1 boot
+                             that stops with no panic and no line;
+                             256 to 6608 of the parent's rounds
+                             (median about 1500), 1.5 to 3.9 s
+                             after boot
+  the unmap race alone       8 boots of 10 "panic: space_unmap_run:
+                             page is not mapped", at 176 to 2656 of
+                             its 4000 rounds
+  the facts alone            3 boots of 3, no panic, four lines
+                             differ (the break, the reservation's
+                             -12 and its store, the maps not apart:
+                             the child was handed the parent's
+                             reserved address)
+So main fails the judge at every boot, nine in ten by a panic; no
+rate needed coaxing.
+ON EXECUTIONS. vm/space_trim_sim.py (m3b's) had two groups only on
+disjoint pages. Now any thread of either group works on any page;
+munmap is as the kernel has it (a lookup a section, then the run's
+call, which takes the lookup's word); mprotect is added; the map
+panics on a mapped page. With one mm 20 000 runs PASS, a space of
+two groups among them trimmed to its root. The mutant `twomm`, a
+lock and a bookkeeping a group with m3b's refusal, is main: of 3000
+runs 2653 end in space_map_zero's panic, 15 in space_unmap_run's, 4
+in space_protect's, 255 with a fault refused on a page its group
+holds mapped, 73 in none. m3b's six mutants fail as they did.
+THE CHOICE, and why. Two were named.
+  "Gone" where the emitted two panic. In vm/space.lean: the two bad
+    paths become answers, the callers' loops read them; every pc of
+    the test from 22 on moves, under nine windows of the step
+    theorem, space_sim, space_tso and space_walk_tso, and under
+    PEB-730's ground. In trusted C: space_unmap_pages and
+    space_protect_user take the answer, and space_map_zero, trusted
+    and by hand, needs the same. It mends the two panics m3b named
+    and nothing else: the two bookkeepings still hand out one
+    address twice, the break is still two, m3b's trim still refuses
+    a space of two groups, and the fork's walk still needs its
+    wait. The reference kernel does not behave so.
+  One mm a space (CHOSEN). In vm/space.lean and the emitted
+    vm/space_vm.c: nothing; no pc moves and no theorem is restated.
+    The emitted two keep their precondition (the caller looked the
+    page up) and the callers keep it true again. In trusted C: a
+    counted record, struct mm (proc/mm.c, mm.h, new): the space,
+    the lock (class mm, as it was) and the bookkeeping; struct proc
+    loses mm_lock and the six fields and holds a reference; clone
+    with CLONE_VM takes one (mm_get), without it a copy made in one
+    section of the source's lock (mm_fork: space_fork and the
+    bookkeeping's words), exec a fresh one before its point of no
+    return (ENOMEM with nothing changed if it cannot be had), the
+    last thread out puts it; a space's reference is its mm's.
+    proc/sys.c's calls lock the mm where they locked the group. In
+    proc/'s Guarantees: "Each shareable resource is reached only
+    through a reference" names the mm; "One mm a space" is new. In
+    vm/: its Relies on the callers' lock reads "the space's" for
+    "the group's", a strengthening. m3b's "one group" condition:
+    space_tables_detach's test of refs == 1 stays and now reads
+    "one mm", which every space with a group has, so a space of two
+    groups gives its tables back; space_fork's wait for a trim in
+    flight is deleted (its caller holds the lock the trim's caller
+    holds). Lock order: unchanged (mm above space above frame;
+    never two mm locks; a fork takes the two spaces' locks one at a
+    time, as before). Bounds: none changes; nothing masked is added
+    and INTR_OFF_MAX is as it was. A section of the mm lock is as
+    long as it was, and two groups on one space now wait for one
+    another where they ran side by side, which is the mend.
+Said to the coordinating session before the proof (it changes how
+proc/ locks memory calls: the lock is an mm's, not a group's).
+PROVED (proc/mm_calls.lean, proof only; no sorry, no axiom beyond
+propext, Classical.choice and Quot.sound). The callers as a program
+of model/Lang.lean: every CPU, forever, a memory call (under the mm
+lock: a lookup in one section of the space's lock, then by what it
+read a map, an unmap or a protect in another, which panics as the
+kernel's do or stores) or a fault (the space's lock alone: a store
+of a nonzero word over a nonzero entry). For any number of CPUs:
+  one_lock_never_bad     with one mm lock no CPU reaches a panic
+  lookup_stands          from a call's lookup to its vm call the
+                         entry is zero exactly if the lookup read
+                         zero
+  one_lock_never_bad_c   the first of the program with the adaptive
+                         lock's real bodies inlined (465
+                         instructions), by model/Refine.lean
+  two_locks_bad          with the mm lock chosen by the CPU's
+                         parity, a lock a group, CPU 0 reaches
+                         space_bad_protect: a run of 109 steps on
+                         two CPUs, checked by the kernel's evaluator
+OF WHAT. A model of trusted C, read from proc/sys.c, not emitted;
+nothing of proc/sys.c is. The bookkeeping is not in it (the lookup
+stands for it), nor the page tables (the simulator has the trim and
+the fork's walk under the one lock) nor the TLB (vm/space.lean, as
+it was). Sequential consistency; the x86-TSO form is not carried:
+the argument is model/DRF.lean's (every entry stored inside a
+section whose release is an exchange) and is prose in the module.
+m3b's theorems (trim_clean, trim_clean_c, trim_clean_tso,
+trim_clean_walk, trim_gone_uncached) are of an emitted program that
+did not change, and stand as stated.
+TRUSTED, each with its line (arch/x86_64/INVARIANTS.md, "proc/mm.c",
+and the corrected lines of "hal/mmu.c", "vm/space.c" and
+"vm/space_prims.h"): proc/mm.c; that a space with a group has
+exactly one mm; that every memory call of proc/sys.c holds its mm's
+lock from its first lookup to its last vm call; that the group's mm
+pointer is written only where no other thread of the group reads
+it; that the mm outlives its lock's holders (concurrency/
+INVARIANTS.md, the lock's lifetime, by reading as it was).
+GATE on the tree pushed (rebased onto ba5d72a: w2f, x-getcwd-vnode-
+path and x-tmpfs-rdonly under it), run whole: make, no warning, 85
+"matches" lines (no emitted file is new or changed), the census
+passing with no line added; test/boot PASS, 229 checks; test/diff,
+43 of 43 programs agree, t_vmshare's 11 lines among them (on that
+run 7173 and 387 of the child's rounds beside the parent's 20000
+and 4000).
+LEFT. The callers emitted from a model rather than read into one
+(proc/sys.c is 945 lines of trusted C). The bookkeeping as a model
+(one address handed out once a space). The TSO form of
+mm_calls.lean as a theorem. For the space-set shrink (PEB-730):
+this grain moved no pc of vm/space.lean and no line of
+vm/space_switch.lean, so it is neither easier nor harder.
+"frame_free: frame is not owned" on main, one boot in ten: which
+two frees met was not traced; the mended kernel showed none in
+14 boots of the judge (one by the harness and 12 in a row before
+the gate, 2.0 to 4.5 s each to its last line, and the gate's).
 (m4, smaller model; cut 2026-11-16 on m3's finding; taken, 2026-11-16)
 m4 done, 2026-11-16 (55ec64d, and the commits after it for this
 paragraph; its gate on the tree it was done on: make with no warning
@@ -24461,6 +24617,16 @@ last commit that built them, where they run by their old commands:
 judge/v7, judge/p4, judge/lockorder. LOCKORDER_CHECK, a debug option
 on in every test, is the one flag left that makes another kernel:
 OPEN WITH THE OWNER.
+
+One mm a space. DECIDED (2026-11-25, in m6, said to the coordinating
+session before the work; the owner's to undo): the address space as
+clone shares it is an mm, a counted record of the space, one lock
+and the user half's bookkeeping (proc/mm.h). Thread groups that
+share a space share its mm, as the reference kernel's do; a memory
+call holds the mm's lock from its lookup to its vm call. The
+alternative left: a lock a group, with the emitted space_protect and
+space_unmap_run answering "gone" where they panic, which mends two
+panics of three and leaves two groups two accounts of one space.
 
 
 Milestones
