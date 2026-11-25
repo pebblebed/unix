@@ -75,6 +75,8 @@ CALLEES = {
                  "copy_in_str(.., w, EXEC_STR_MAX)"),
     "mount_type_in": (0, "EXEC_STR_MAX", "files/mountcall.c, trusted: "
                       "copy_in_str(ucopy_chunk(), p, EXEC_STR_MAX)"),
+    "vfs_path2_in": (0, "EXEC_STR_MAX", "files/calls.c, trusted: "
+                     "copy_in_str(ucopy_chunk(), p, EXEC_STR_MAX)"),
     "mount_data_in": (0, "SCRATCH_LEN", "files/mountcall.c, trusted: "
                       "copy_in_str(ucopy_scratch(), p, SCRATCH_LEN)"),
     "clone_settid": (0, "4", "proc/proc.c, trusted: copy_out_word(p, tid)"),
@@ -210,7 +212,7 @@ def main():
     argv = sys.argv[1:]
     model = None
     ncalls = 100000
-    cap = 3000000
+    cap = 6000000                       # w2f's four calls: sendmsg's gather (1478) first at 3.5M
     seed = 1
     verbose = "-v" in argv
     if "--model" in argv:

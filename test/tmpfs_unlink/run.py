@@ -5,6 +5,9 @@ An earlier lookup can return an old node while remove takes a replacement
 with the same name. Copy the checked-in emitted remove and trusted glue
 unchanged; the stub lookup supplies that old reference. Only the node
 actually removed may get a new ctime, before its name's reference is put.
+Since w2f the removed node has a hard link's charge (xnames), which the
+unlink gives back to the mount's nr_inodes count (`charged`) by the
+copied xname_giveback, before the put too.
 An optional source root runs the same judge against an older checkout.
 """
 from pathlib import Path
@@ -45,7 +48,7 @@ prefix = r'''
 struct adaptive { int held; };
 struct vnode { uint64_t refs, nlink, mode; };
 struct tmpfs_ent { struct tmpfs_ent *next; struct vnode *node; };
-struct tmpfs { struct adaptive lock; };
+struct tmpfs { struct adaptive lock; uint64_t charged; };
 struct tmpfs_node {
     struct vnode v;
     struct tmpfs *tf;
@@ -54,10 +57,11 @@ struct tmpfs_node {
     uint64_t state;
     struct vnode *parent;
     uint64_t ctime[2];
+    uint64_t xnames;
 };
 static struct tmpfs_node old, removed;
 static int locked;
-static uint64_t ctime_at_put;
+static uint64_t ctime_at_put, charged_at_put;
 static struct tmpfs_node *node_of(struct vnode *v) { return (void *)v; }
 static struct tmpfs_node *tmpfs_nd(struct vnode *v) { return node_of(v); }
 static void adaptive_acquire(struct adaptive *l) { assert(!locked && !l->held); locked = l->held = 1; }
@@ -66,7 +70,10 @@ static void now(uint64_t t[2]) { t[0] = 100; t[1] = 0; }
 static void tset(uint64_t a[2], const uint64_t b[2]) { a[0] = b[0]; a[1] = b[1]; }
 static void vnode_put(struct vnode *v) {
     assert(!locked && v->refs > 0);
-    if (v == &removed.v) ctime_at_put = removed.ctime[0];
+    if (v == &removed.v) {
+        ctime_at_put = removed.ctime[0];
+        charged_at_put = removed.tf->charged;
+    }
     --v->refs;
 }
 static void dir_changed(struct tmpfs_node *d) { assert(!locked); (void)d; }
@@ -80,29 +87,33 @@ void tmpfs_unlinked(struct vnode *v);
 main = r'''
 int main(void)
 {
-    struct tmpfs tf = {0};
+    struct tmpfs tf = {.charged = 5};
     struct tmpfs_node parent = {.v = {.refs = 1, .mode = 0040000}, .tf = &tf, .state = TMPFS_LIVE};
     old.v.refs = 1;
     old.ctime[0] = removed.ctime[0] = 10;
     removed.v.refs = 2;
     removed.v.nlink = 1;
     removed.tf = &tf;
+    removed.xnames = 1;
     struct tmpfs_ent *e = calloc(1, sizeof *e);
     e->node = &removed.v;
     parent.dir.head = e;
     uint64_t r = tmpfs_unlink(&parent.v, "same-name", 9);
     if (r || old.ctime[0] != 10 || removed.ctime[0] != 100 ||
-        ctime_at_put != 100 || old.v.refs != 1 || removed.v.refs != 1 || removed.v.nlink || parent.dir.head || locked) {
-        fprintf(stderr, "tmpfs unlink race: old ctime %llu, removed ctime %llu, result %llu\n",
-                (unsigned long long)old.ctime[0], (unsigned long long)removed.ctime[0], (unsigned long long)r);
+        ctime_at_put != 100 || old.v.refs != 1 || removed.v.refs != 1 || removed.v.nlink || parent.dir.head || locked ||
+        removed.xnames != 0 || tf.charged != 4 || charged_at_put != 4) {
+        fprintf(stderr, "tmpfs unlink race: old ctime %llu, removed ctime %llu, result %llu, charged %llu\n",
+                (unsigned long long)old.ctime[0], (unsigned long long)removed.ctime[0], (unsigned long long)r,
+                (unsigned long long)tf.charged);
         return 1;
     }
-    puts("tmpfs unlink: a replacement's ctime, on the exact removed node, before its put");
+    puts("tmpfs unlink: a replacement's ctime, and a link's charge given back, on the exact removed node, "
+         "before its put");
 }
 '''
 copied = body(emitted, "tmpfs_dir_remove")
 assert copied, "no emitted remove definition"
-for name in ("tmpfs_unlinked", "tmpfs_remove", "tmpfs_unlink"):
+for name in ("names_uncharge", "xname_giveback", "tmpfs_unlinked", "tmpfs_remove", "tmpfs_unlink"):
     copied += body(glue, name)
 with tempfile.TemporaryDirectory(prefix="punix-unlink-") as tmp:
     src, exe = Path(tmp) / "judge.c", Path(tmp) / "judge"

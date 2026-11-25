@@ -20,6 +20,7 @@
 #include "files/cwdcall_prims.h"
 #include "files/fcntl_prims.h"
 #include "files/opencall_prims.h"
+#include "files/vnode_prims.h"
 #include "files/pipe2call_prims.h"
 #include "files/pollscan_prims.h"
 #include "files/pack_prims.h"
@@ -206,6 +207,52 @@ static uint64_t umask_now(void)
 static void refused_set(uint64_t x) { memcpy(scratch(), &x, sizeof x); }
 static uint64_t refused_get(void) { uint64_t x; memcpy(&x, scratch(), sizeof x); return x; }
 
+/* O_CREAT through a link the create found where the walk found
+ * nothing (a dangling link, PLAN.md w2f): the link's text is walked
+ * to its parent from the link's directory, and the file is made
+ * there under its last name, as Linux's open follows a trailing link
+ * and creates its target (measured: user/t_tmplink.c); a link found
+ * again is followed again, at most SYMLINK_MAX in all (ELOOP). A
+ * missing parent is the walk's error; a slash after the name EISDIR;
+ * a filesystem that makes nothing ENOENT with open_creates' EROFS.
+ * *dir and *lnk are the caller's references, put here; the answer is
+ * the file with a reference and *r OPEN_MADE, or NULL and an error. */
+static struct vnode *create_through(struct vnode *dir, struct vnode *lnk, uint64_t mode, uint64_t *r)
+{
+    for (unsigned k = 0;; k++) {
+        struct vnode *d2 = NULL, *v = NULL;
+        const char *name = NULL;
+        uint64_t namelen = 0;
+        *r = k >= SYMLINK_MAX ? ERR(ELOOP) : vfs_lookup_parent(dir, lnk->link, &d2, &name, &namelen);
+        bool held = *r == 0;                         /* d2 is ours */
+        if (held && namelen != 0 && !S_ISDIR(d2->mode))
+            *r = ERR(ENOTDIR);
+        else if (held) {
+            if (namelen == 0 || dots(name, namelen) || name[namelen] == '/')
+                *r = ERR(EISDIR);                    /* a directory, or a name before a slash */
+            else if (d2->ops->create == NULL) {
+                refused_set(1);                      /* ENOENT, and EROFS by open_creates */
+                *r = ERR(ENOENT);
+            } else
+                *r = d2->ops->create(d2, name, namelen, (uint32_t)mode, false, &v);
+        }
+        vnode_put(lnk);                              /* the text (name points into it) is done with */
+        vnode_put(dir);
+        if (*r != 0) {
+            if (held)
+                vnode_put(d2);
+            return NULL;
+        }
+        if (!S_ISLNK(v->mode)) {
+            vnode_put(d2);
+            *r = OPEN_MADE;
+            return v;
+        }
+        dir = d2;
+        lnk = v;
+    }
+}
+
 /* An open's vnode (files/opencall_prims.h): what the path names, as
  * vn_resolve answers it; or, for O_CREAT where the path names
  * nothing, the file made by the directory's filesystem under the
@@ -258,6 +305,8 @@ struct vnode *open_resolve(uint64_t dirfd, uint64_t flags, uint64_t mode, uint64
             if (v == NULL)
                 panic("vfs: a create succeeded with no vnode");   /* the vnode_ops contract */
             *r = OPEN_MADE;
+            if (S_ISLNK(v->mode) && !(flags & (O_EXCL | O_NOFOLLOW)))
+                return create_through(dir, v, mode & ~umask_now() & 07777, r);
         } else {
             v = NULL;
         }
@@ -364,6 +413,147 @@ uint64_t sys_mkdirat(uint64_t dirfd, uint64_t mode)
 }
 
 uint64_t sys_mkdir(uint64_t mode) { return sys_mkdirat(AT_FDCWD, mode); }
+
+/* --- Links: link, linkat, symlink, symlinkat (PLAN.md, w2f) --------- */
+
+/* The first path of link and linkat, and symlink's target: into the
+ * thread's chunk buffer, as mount's type (files/mountcall.c), by the
+ * emitted copy_in_str with EXEC_STR_MAX; the second path follows it
+ * into the path buffer, so the two are copied before either is read.
+ * 0, EFAULT, or ENAMETOOLONG for no NUL within EXEC_STR_MAX (the
+ * reference kernel's limit is PATH_MAX, 4096: syscall/ABI.md). */
+uint64_t vfs_path2_in(uint64_t p)
+{
+    uint64_t r = copy_in_str((char *)ucopy_chunk(), p, EXEC_STR_MAX);
+    return r == ERR(E2BIG) ? ERR(ENAMETOOLONG) : r;
+}
+
+static const char *path2(void) { return (const char *)ucopy_chunk(); }
+
+/* The vnode a path names from dirfd (sign-extended, as parent_of's),
+ * its last link followed or not: an empty path ENOENT. */
+static uint64_t lookup_at(uint64_t dirfd, const char *p, bool follow, struct vnode **out)
+{
+    dirfd = (uint64_t)(int64_t)(int32_t)dirfd;
+    if (p[0] == 0)
+        return ERR(ENOENT);
+    struct vnode *start = NULL;
+    if (p[0] != '/') {
+        uint64_t r = start_dir(dirfd, &start);
+        if (r != 0)
+            return r;
+    }
+    uint64_t r = vfs_lookup(start, p, follow, out);
+    if (start != NULL)
+        vnode_put(start);
+    return IS_ERR(r) ? r : 0;
+}
+
+/* The new name of a link or a symlink, as Linux's filename_create
+ * answers for it (measured: user/t_tmplink.c): the parent's walk and
+ * its errors; a path of slashes, "." or ".." EEXIST; a name that is
+ * there EEXIST, with a slash after it too; a missing one with a slash
+ * ENOENT; then EROFS where the directory's filesystem makes no such
+ * name (`can` false), as Linux's mnt_want_write answers it after the
+ * lookup. 0 with *dir held and the name in the path buffer. The
+ * search is only for these answers: the filesystem's insert is its
+ * own search and one step, and answers EEXIST itself where the name
+ * came between. */
+static uint64_t new_name(uint64_t dirfd, bool (*can)(struct vnode *), struct vnode **dir, const char **name,
+                         uint64_t *namelen)
+{
+    uint64_t r = parent_of(dirfd, dir, name, namelen);
+    if (r != 0)
+        return r;
+    struct vnode *v = NULL;
+    if (*namelen == 0 || dots(*name, *namelen))
+        r = ERR(EEXIST);
+    else {
+        r = (*dir)->ops->lookup != NULL ? (*dir)->ops->lookup(*dir, *name, *namelen, &v) : ERR(ENOTDIR);
+        if (r == 0) {
+            vnode_put(v);
+            r = ERR(EEXIST);
+        } else if (r == ERR(ENOENT))
+            r = (*name)[*namelen] == '/' ? ERR(ENOENT) : !can(*dir) ? ERR(EROFS) : 0;
+    }
+    if (r != 0)
+        vnode_put(*dir);
+    return r;
+}
+
+static bool can_link(struct vnode *d) { return d->ops->link != NULL; }
+static bool can_symlink(struct vnode *d) { return d->ops->symlink != NULL; }
+
+/* linkat's flags, before its paths are copied (Linux's order): a flag
+ * but AT_SYMLINK_FOLLOW and AT_EMPTY_PATH is EINVAL. */
+uint64_t sys_linkat_flags(uint64_t flags)
+{
+    return (flags & ~(uint64_t)(AT_SYMLINK_FOLLOW | AT_EMPTY_PATH)) != 0 ? ERR(EINVAL) : 0;
+}
+
+/* linkat(olddirfd, old, newdirfd, new, flags) and link(old, new), the
+ * old path in the chunk buffer and the new in the path buffer, in
+ * Linux's do_linkat's order: the old path's walk (its last link
+ * followed with AT_SYMLINK_FOLLOW; with AT_EMPTY_PATH and an empty
+ * path, the file olddirfd names, any kind, as root may); the new
+ * name's (new_name); EXDEV for two mounts; EPERM for a directory;
+ * then the filesystem's link, which answers ENOENT for a node with
+ * no name and for a removed directory, and ENOSPC at nr_inodes. */
+uint64_t sys_linkat(uint64_t olddirfd, uint64_t newdirfd, uint64_t flags)
+{
+    struct vnode *v = NULL, *dir = NULL;
+    const char *name = NULL;
+    uint64_t namelen = 0, r;
+    if ((flags & AT_EMPTY_PATH) && path2()[0] == 0) {
+        struct file *f = get((uint64_t)(int64_t)(int32_t)olddirfd);
+        if (f == NULL)
+            return ERR(EBADF);
+        v = file_vnode_get(f);
+        file_put(f);
+        r = v == NULL ? ERR(EXDEV) : 0;              /* a pipe's or a socket's: no filesystem of ours */
+    } else
+        r = lookup_at(olddirfd, path2(), (flags & AT_SYMLINK_FOLLOW) != 0, &v);
+    if (r != 0)
+        return r;
+    r = new_name(newdirfd, can_link, &dir, &name, &namelen);
+    if (r == 0) {
+        if (v->mnt != dir->mnt)
+            r = ERR(EXDEV);
+        else if (S_ISDIR(v->mode))
+            r = ERR(EPERM);
+        else
+            r = dir->ops->link(v, dir, name, namelen);
+        vnode_put(dir);
+    }
+    vnode_put(v);
+    return r;
+}
+
+uint64_t sys_link(void) { return sys_linkat(AT_FDCWD, AT_FDCWD, 0); }
+
+/* symlinkat(target, newdirfd, new) and symlink(target, new): the
+ * target in the chunk buffer, never read as a path here (an empty one
+ * is ENOENT, Linux's getname's), the new name in the path buffer
+ * (new_name), then the filesystem's symlink. */
+uint64_t sys_symlinkat(uint64_t newdirfd)
+{
+    uint64_t tlen = strlen(path2());
+    if (tlen == 0)
+        return ERR(ENOENT);
+    struct vnode *dir = NULL, *v = NULL;
+    const char *name = NULL;
+    uint64_t namelen = 0;
+    uint64_t r = new_name(newdirfd, can_symlink, &dir, &name, &namelen);
+    if (r != 0)
+        return r;
+    r = dir->ops->symlink(dir, name, namelen, path2(), tlen, &v);
+    if (r == 0)
+        vnode_put(v);                                /* the maker's reference, not the name's */
+    vnode_put(dir);
+    return r;
+}
+
+uint64_t sys_symlink(void) { return sys_symlinkat(AT_FDCWD); }
 
 /* --- Attributes: chmod, chown, utimensat, truncate (PLAN.md, w2c) --- */
 

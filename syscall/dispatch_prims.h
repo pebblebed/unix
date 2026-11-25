@@ -87,6 +87,20 @@ uint64_t sys_unlinkat(uint64_t dirfd, uint64_t flags);
 uint64_t sys_mkdir(uint64_t mode);
 uint64_t sys_mkdirat(uint64_t dirfd, uint64_t mode);
 uint64_t sys_rmdir(void);
+/* files/calls.c: the links (PLAN.md, w2f). vfs_path2_in: link's first
+ * path, or symlink's target, into the thread's chunk buffer
+ * (precondition p + EXEC_STR_MAX <= USER_TOP; the emitted
+ * copy_in_str): 0, EFAULT, or ENAMETOOLONG. sys_linkat_flags: EINVAL
+ * for a flag but AT_SYMLINK_FOLLOW and AT_EMPTY_PATH, before the
+ * paths. sys_linkat and sys_link: the old path in the chunk buffer,
+ * the new in the path buffer; sys_symlinkat and sys_symlink: the
+ * target in the chunk buffer, the new name in the path buffer. */
+uint64_t vfs_path2_in(uint64_t p);
+uint64_t sys_linkat_flags(uint64_t flags);
+uint64_t sys_linkat(uint64_t olddirfd, uint64_t newdirfd, uint64_t flags);
+uint64_t sys_link(void);
+uint64_t sys_symlinkat(uint64_t newdirfd);
+uint64_t sys_symlink(void);
 
 
 /* The socket calls (files/sockcall.c, trusted, over files/sock.h's

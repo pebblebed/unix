@@ -2311,8 +2311,10 @@ establishes is taken as an axiom by everything that runs after it.
     other source), and a limit of 0 is none: `limit` is then
     frame_count, which `used` cannot reach before the reserve, and
     statfs answers 0 for the blocks. A node is charged to the
-    mount's `nodes` by compare-and-swap below `nlimit` (none at 0)
-    before it is allocated, and given back by its release before the
+    mount's `charged` by compare-and-swap below `nlimit` (none at 0),
+    and counted in its `nodes`, before it is allocated (since w2f a
+    hard link's name is charged too, below), and given back by its
+    release before the
     parent's put (which stays the release's tail call), so the mount
     is touched after it only through a node still held or counted;
     the root is
@@ -2326,8 +2328,10 @@ establishes is taken as an axiom by everything that runs after it.
     exactly the filesystem's references (one for its name, one for
     each directory record in its list, the root its own word's and
     the mount's and the unmounter's) and the nodes reached are
-    `nodes`: a get outside the name lock's sections is of a vnode
-    already held, so a count read is never below what holds it.
+    `nodes` (since w2f: a node of several names counted once, a
+    file's references against its nlink, below): a get outside the
+    name lock's sections is of a vnode already held, so a count read
+    is never below what holds it.
     unmount, after busy said 0 and the record is unpublished, walks
     the tree the same way and frees each record, each node's frames
     (the index detached under its node's lock, then
@@ -2386,6 +2390,48 @@ establishes is taken as an axiom by everything that runs after it.
     clear pio_on before the put, on every path; open_resolve masks a
     create's mode by the context's umask word, read with one load.
     proc/sys.c's clock_ns is exported (proc/proc.h).
+    The links (PLAN.md, w2f; files/INVARIANTS.md, "Links").
+    tmpfs.c: symlink makes a node S_IFLNK | 0777 whose text, tlen
+    bytes (1 to PATH_MAX_KERNEL - 1) copied into a kmalloc'd buffer
+    with its NUL, and size tlen are stored before tmpfs_dir_insert
+    publishes its name and never after; release and the unmount free
+    the text with the node; readlink copies at most n bytes of it and
+    sets the atime under the node's lock; getattr answers 8 blocks
+    for a text of TMPFS_SHORT_LINK bytes or more. link refuses a
+    directory (EPERM), a node of another tmpfs or filesystem (EXDEV)
+    and a node whose nlink reads 0 (ENOENT, one load before the
+    insert), charges one name to `charged` below `nlimit` (at the
+    limit a name that is there is EEXIST, else ENOSPC), counts it in
+    the node's `xnames` before the insert, and hands the insert the
+    node, kd 0; where no name was made one of xnames is given back.
+    tmpfs_unlinked gives one of the removed node's xnames back, if it
+    has one, before putting the name's reference; release gives back
+    what is left of them. So every link's charge is taken out of
+    `charged` once. busy marks each node it counts with the walk's
+    number (`seen`, under the name lock), so a node of several names
+    is reached once, and compares a file's count with its nlink;
+    unmount frees a file at its last record (its nlink counted down,
+    nothing else reaching the mount) and panics where `charged` is
+    not 0 too. statfs's free nodes are `nlimit` less `charged`.
+    calls.c: vfs_path2_in hands copy_in_str the chunk buffer and
+    EXEC_STR_MAX (E2BIG answered ENAMETOOLONG); sys_linkat and
+    sys_symlinkat read link's old path and symlink's text there and
+    the new path in the path buffer, walk the old path from its
+    dirfd (lookup_at: its last link followed only for
+    AT_SYMLINK_FOLLOW; AT_EMPTY_PATH with an empty path the file
+    the descriptor names), the new to its parent (new_name, over
+    parent_of), put every reference they take on every path, hand the
+    filesystem the name the walk stored, never ".", ".." or an empty
+    one, and answer Linux's errors in the order user/t_tmplink.c
+    measured; EXDEV where the two vnodes' mounts differ, EPERM for a
+    directory, before the filesystem's link. open_resolve, where a
+    create (not O_EXCL, not O_NOFOLLOW) answers a link, hands it to
+    create_through, which walks the link's text to its parent from
+    the link's directory (vfs_lookup_parent), creates the last name
+    there, follows a link found again at most SYMLINK_MAX times
+    (ELOOP), and puts each link and directory once on every path,
+    the link only after the create has copied the name that points
+    into its text.
   files/memdev.c's null_ioctl, MEM_GETFRAMES (files/mem.h; PLAN.md,
     m2): /dev/null's own request, ENOTTY for any other. It writes
     MEM_FRAMES_WORDS words to the scratch area the dispatcher sized

@@ -1085,11 +1085,16 @@ Map of the source tree:
                          holes, O_TRUNC, O_APPEND, unlink, listing,
                          against the reference kernel's tmpfs);
                          t_tmpstress the boot test's judge of the
-                         tmpfs under four threads, run as init;
+                         tmpfs under four threads (links among them
+                         since w2f), run as init;
                          t_tmpmount (w2g: mount(2) of "tmpfs", its
                          options, statfs's counts, ENOSPC by pages
                          and by nodes, umount2, against the
-                         reference kernel's);
+                         reference kernel's); t_tmplink (w2f: link,
+                         linkat, symlink and symlinkat on the tmpfs,
+                         their refusals, O_CREAT through a dangling
+                         link, nr_inodes' charge of a hard link,
+                         against the reference kernel's tmpfs);
                          t_grow (c26's, its select lines differing until
                          the switch) in the image and not in its list;
                          t_link test/link's;
@@ -1826,7 +1831,9 @@ Map of the source tree:
                          tmpfs_dir_sim.py runs the program with the
                          clauses. tmpfs_path.lean: a create and an
                          unlink by path, joined to the walk to the
-                         parent (parent_inv.lean's parent_arrives)
+                         parent (parent_inv.lean's parent_arrives),
+                         and a hard link's (w2f: its count the
+                         records naming the node)
       tmpfs_dir.c        generated
       tmpfs_pages.lean   a tmpfs file's pages: an index of two levels
                          of frames under the node's data lock, the
@@ -1844,10 +1851,12 @@ Map of the source tree:
       tmpfs.c            the filesystem type "tmpfs", mounted on /tmp
                          at boot: nodes and records, the primitives,
                          and the vnode operations (lookup, readdir,
-                         create, unlink, mkdir, rmdir, read, write, open's O_TRUNC,
-                         the data lock, release) over the two; the
+                         create, unlink, mkdir, rmdir, link, symlink,
+                         readlink, read, write, open's O_TRUNC, the
+                         data lock, release) over the two; the
                          mount's options as pages, the node count
-                         (nr_inodes), busy and the unmount; trusted
+                         (nr_inodes, a hard link's name charged as
+                         Linux's), busy and the unmount; trusted
       tmpfs_opts.lean    mount(2)'s data string for the type "tmpfs"
                          (size=, nr_blocks=, nr_inodes=, mode=, uid=,
                          gid=, ...), read a byte at a time as the
@@ -2084,7 +2093,9 @@ last link, which every call still answers itself (F4f); a tmpfs on
 (w2b), their attributes and truncation (w2c), and nested directories
 with mkdir, mkdirat, rmdir and unlinkat's AT_REMOVEDIR (w2d,
 2026-11-17). A removed cwd or directory descriptor keeps its parent
-alive until its final release.
+alive until its final release. Hard and symbolic links on it, with
+link, linkat, symlink and symlinkat, and O_CREAT through a dangling
+link (w2f, 2026-11-25).
 
 Proved against trusted. The C inside the proved boundary is emitted, and
 each emitted file has its "matches" line in `make`. New among it:

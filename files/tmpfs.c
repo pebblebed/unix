@@ -34,9 +34,18 @@
  * Counts. `used` is the pages charged, moved by the emitted
  * tmpfs_page_make and tmpfs_tree_free under `limit`; `nodes` the
  * nodes made and not released, moved here (node_charge at a node's
- * making, under `nlimit` when it is not 0: ENOSPC, nr_inodes;
- * node_uncharge in its release, before the parent's put), the root
- * among them.
+ * making; node_uncharge in its release, before the parent's put),
+ * the root among them; `charged` nr_inodes' count, under `nlimit`
+ * when it is not 0 (ENOSPC): the nodes, and one more for each name
+ * of a node past its first (a hard link: charged by tmpfs_link before
+ * the name is published, counted in the node's xnames, and given
+ * back by an unlink of a name or at the release; PLAN.md, w2f).
+ *
+ * Links (w2f). A symbolic link is a node whose text is copied into
+ * kernel memory and set, with its size, before the insert publishes
+ * its name, and freed at its release (files/vfs.h's rule for
+ * vnode.link: the walk reads it with no lock). A hard link is one more
+ * record naming a node, by the insert that names a new file.
  *
  * Locks. The name lock (class tmpfs) is taken and released inside
  * tmpfs_dir.c's seven operations and here by held_beyond (an
@@ -183,26 +192,63 @@ static void accessed(struct tmpfs_node *n)
 
 /* --- Nodes and name records ----------------------------------------- */
 
-/* The mount's count of nodes, one more below its limit (none with
- * nlimit 0): false at the limit (ENOSPC, nr_inodes). Given back by
- * node_uncharge at a node's release after its last use of the mount
- * but the parent's put, so an unmount's busy, which counts the nodes
- * it reaches against `nodes`, sees a release in flight as a node held
- * (the parent then still has the orphan's reference, or is counted). */
-static bool node_charge(struct tmpfs *tf)
+/* nr_inodes' count (`charged`), one more below its limit (none with
+ * nlimit 0): false at the limit (ENOSPC). A node is charged one, and
+ * each name of a node past its first one more, as the reference
+ * kernel's shmem_link reserves an inode for each hard link and its
+ * unlink of a name that is not the last gives one back (measured:
+ * user/t_tmplink.c, a link at the limit ENOSPC). */
+static bool name_charge(struct tmpfs *tf)
 {
-    uint64_t c = __atomic_load_n(&tf->nodes, __ATOMIC_ACQUIRE);
+    uint64_t c = __atomic_load_n(&tf->charged, __ATOMIC_ACQUIRE);
     for (;;) {
         if (tf->nlimit != 0 && c >= tf->nlimit)
             return false;
-        if (__atomic_compare_exchange_n(&tf->nodes, &c, c + 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        if (__atomic_compare_exchange_n(&tf->charged, &c, c + 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
             return true;
     }
+}
+
+static void names_uncharge(struct tmpfs *tf, uint64_t k)
+{
+    if (k != 0)
+        (void)__atomic_fetch_sub(&tf->charged, k, __ATOMIC_ACQ_REL);
+}
+
+/* A node's charge, and one more node made: the count of nodes is
+ * busy's (held_beyond, which counts the nodes it reaches against
+ * it). Given back by node_uncharge at a node's release after its last
+ * use of the mount but the parent's put, so an unmount's busy sees a
+ * release in flight as a node held (the parent then still has the
+ * orphan's reference, or is counted). */
+static bool node_charge(struct tmpfs *tf)
+{
+    if (!name_charge(tf))
+        return false;
+    (void)__atomic_fetch_add(&tf->nodes, 1, __ATOMIC_ACQ_REL);
+    return true;
 }
 
 static void node_uncharge(struct tmpfs *tf)
 {
     (void)__atomic_fetch_sub(&tf->nodes, 1, __ATOMIC_ACQ_REL);
+    names_uncharge(tf, 1);
+}
+
+/* One of the names a link charged (xnames) given back, where one is
+ * left: an unlink of a name, a link that made none. Each link's
+ * charge is counted in xnames before its name is published and taken
+ * out once, here or at the release, so the count is the charges
+ * whatever the order of a link and an unlink of one node. */
+static void xname_giveback(struct tmpfs_node *n)
+{
+    uint64_t c = __atomic_load_n(&n->xnames, __ATOMIC_ACQUIRE);
+    while (c != 0) {
+        if (__atomic_compare_exchange_n(&n->xnames, &c, c - 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            names_uncharge(n->tf, 1);
+            return;
+        }
+    }
 }
 
 /* A node no one else names: one reference, the caller's, no name
@@ -239,7 +285,8 @@ static struct tmpfs_node *node_new(struct tmpfs *tf, uint32_t mode, uint64_t *er
 
 /* The count's zero (files/vnode.c's vnode_put): nothing names the
  * node, no directory (a name is a reference) and no one else. Its
- * frames go back, then its record. */
+ * frames go back, a link's text, the names a link charged that no
+ * unlink gave back, then its record. */
 static void tmpfs_release(struct vnode *v)
 {
     struct tmpfs_node *n = node_of(v);
@@ -249,6 +296,9 @@ static void tmpfs_release(struct vnode *v)
     struct frame *rt = tmpfs_index_detach(n);
     adaptive_release(&n->lock);
     tmpfs_tree_free(tf, rt);
+    if (v->link != NULL)
+        kfree((void *)v->link);                      /* a link's text, the node's own */
+    names_uncharge(tf, __atomic_exchange_n(&n->xnames, 0, __ATOMIC_ACQ_REL));
     kfree(n);
     node_uncharge(tf);                               /* the last of this node's touches of the mount; the
                                                         parent's put after it touches only a node still
@@ -261,7 +311,9 @@ static void tmpfs_release(struct vnode *v)
 
 /* The name's reference still holds the exact node removed, including
  * when another CPU replaced the name after a caller's earlier lookup.
- * The directory program calls this only after releasing the name lock. */
+ * The directory program calls this only after releasing the name lock.
+ * A name a link charged is given back while the name's reference still
+ * holds the node (a directory has none: a link of one is EPERM). */
 void tmpfs_unlinked(struct vnode *v)
 {
     struct tmpfs_node *n = node_of(v);
@@ -270,6 +322,7 @@ void tmpfs_unlinked(struct vnode *v)
     now(t);
     tset(n->ctime, t);
     adaptive_release(&n->lock);
+    xname_giveback(n);
     vnode_put(v);
 }
 
@@ -332,21 +385,31 @@ static uint64_t tmpfs_readdir(struct vnode *dir, uint64_t *pos, struct kdirent *
     return 1;
 }
 
+/* A new node of type `kind` (S_IFREG, S_IFDIR, or S_IFLNK with its
+ * text, tlen bytes at text) under the name, or the node the name
+ * names where it is there and excl is false. A link's text is copied
+ * into the node and its size set before the insert publishes the name
+ * (files/vfs.h: written before the vnode is reachable, never after);
+ * its mode is 0777 whatever is asked (Linux's, measured: a link's
+ * permission bits are not the umask's). */
 static uint64_t tmpfs_make(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, bool excl,
-                             bool directory,
+                             uint32_t kind, const char *text, uint64_t tlen,
                              struct vnode **out)
 {
+    bool directory = kind == S_IFDIR;
     if (!S_ISDIR(dir->mode))
         return ERR(ENOTDIR);
     if (len > NAME_MAX)
         return ERR(ENAMETOOLONG);
+    if (kind == S_IFLNK && (tlen == 0 || tlen > PATH_MAX_KERNEL - 1))
+        return ERR(ENAMETOOLONG);                    /* the core copies at most PATH_MAX_KERNEL - 1 */
     if (at_reserve())                                /* a node and a record are slab memory, charged
                                                         to nr_inodes as a count, not as frames: the
                                                         reserve's test keeps empty files from taking
                                                         the last frames, as it keeps a write's pages */
         return ERR(ENOMEM);
     struct tmpfs_node *d = node_of(dir);
-    uint32_t bits = mode & (directory ? 01777 : 07777), gid = 0;
+    uint32_t bits = kind == S_IFLNK ? 0777 : mode & (directory ? 01777 : 07777), gid = 0;
     uint64_t err = 0;
     adaptive_acquire(&d->lock);
     if (dir->mode & 02000) {                         /* a setgid parent supplies the group; a subdirectory
@@ -356,7 +419,7 @@ static uint64_t tmpfs_make(struct vnode *dir, const char *name, uint64_t len, ui
             bits |= 02000;
     }
     adaptive_release(&d->lock);
-    struct tmpfs_node *n = node_new(d->tf, (directory ? S_IFDIR : S_IFREG) | bits, &err);
+    struct tmpfs_node *n = node_new(d->tf, kind | bits, &err);
     if (n == NULL && err == ERR(ENOSPC)) {           /* at the node limit: a name that is there is still
                                                         answered, as the reference kernel's lookup comes
                                                         before its charge (EEXIST, or the node) */
@@ -371,15 +434,24 @@ static uint64_t tmpfs_make(struct vnode *dir, const char *name, uint64_t len, ui
         return 0;
     }
     struct tmpfs_ent *e = kmalloc(sizeof *e);
-    if (n == NULL || e == NULL) {
+    char *t = kind == S_IFLNK && n != NULL ? kmalloc(tlen + 1) : NULL;
+    if (n == NULL || e == NULL || (kind == S_IFLNK && t == NULL)) {
         if (n != NULL)
             vnode_put(&n->v);                        /* the one reference: released */
         if (e != NULL)
             kfree(e);
+        if (t != NULL)
+            kfree(t);
         return ERR(ENOMEM);
     }
     memset(e, 0, sizeof *e);
     n->gid = gid;                                   /* private until the insert publishes the name */
+    if (t != NULL) {
+        memcpy(t, text, tlen);
+        t[tlen] = 0;
+        n->v.link = t;                               /* the release frees it */
+        n->v.size = tlen;
+    }
     struct vnode *was = tmpfs_dir_insert(d->tf, dir, e, &n->v, directory, name, len, &err);
     if (was == NULL && err == 0) {                   /* made: the record is the list's, the node named */
         dir_changed(d);
@@ -402,12 +474,96 @@ static uint64_t tmpfs_make(struct vnode *dir, const char *name, uint64_t len, ui
 static uint64_t tmpfs_create(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, bool excl,
                             struct vnode **out)
 {
-    return tmpfs_make(dir, name, len, mode, excl, false, out);
+    return tmpfs_make(dir, name, len, mode, excl, S_IFREG, NULL, 0, out);
 }
 
 static uint64_t tmpfs_mkdir(struct vnode *dir, const char *name, uint64_t len, uint32_t mode, struct vnode **out)
 {
-    return tmpfs_make(dir, name, len, mode, true, true, out);
+    return tmpfs_make(dir, name, len, mode, true, S_IFDIR, NULL, 0, out);
+}
+
+/* A symbolic link (PLAN.md, w2f): a node of its own, its text
+ * written before its name is, by the insert that creates a file. */
+static uint64_t tmpfs_symlink(struct vnode *dir, const char *name, uint64_t len, const char *text, uint64_t tlen,
+                              struct vnode **out)
+{
+    return tmpfs_make(dir, name, len, 0777, true, S_IFLNK, text, tlen, out);
+}
+
+/* A hard link (PLAN.md, w2f): one more record naming v, by the insert
+ * that names a new file, handed v (files/tmpfs_dir.lean's test inserts
+ * any node, one with names among them; link_count: nlink is the
+ * records naming it). The core has refused a directory (EPERM) and a
+ * node of another mount (EXDEV); refused again here, as the contract
+ * has them. The name is charged to nr_inodes as the reference kernel
+ * charges it, before it is published (xnames), and given back where
+ * none was made. A node with no name left is ENOENT, read before the
+ * insert with no lock: a link racing the node's last unlink can name
+ * it again where Linux, which reads the count under the node's lock,
+ * answers ENOENT (syscall/ABI.md). */
+static uint64_t tmpfs_link(struct vnode *v, struct vnode *dir, const char *name, uint64_t len)
+{
+    if (!S_ISDIR(dir->mode))
+        return ERR(ENOTDIR);
+    if (len > NAME_MAX)
+        return ERR(ENAMETOOLONG);
+    struct tmpfs_node *d = node_of(dir), *n = node_of(v);
+    if (v->ops != &tmpfs_vops || n->tf != d->tf)
+        return ERR(EXDEV);
+    if (S_ISDIR(v->mode))
+        return ERR(EPERM);
+    if (__atomic_load_n(&v->nlink, __ATOMIC_ACQUIRE) == 0)
+        return ERR(ENOENT);
+    if (at_reserve())
+        return ERR(ENOMEM);
+    if (!name_charge(d->tf)) {                       /* at the node limit: a name that is there is EEXIST,
+                                                        as the reference kernel's lookup is first */
+        struct vnode *x = tmpfs_dir_lookup(d->tf, dir, name, len);
+        if (x == NULL)
+            return ERR(ENOSPC);
+        vnode_put(x);
+        return ERR(EEXIST);
+    }
+    (void)__atomic_fetch_add(&n->xnames, 1, __ATOMIC_ACQ_REL);
+    struct tmpfs_ent *e = kmalloc(sizeof *e);
+    if (e == NULL) {
+        xname_giveback(n);
+        return ERR(ENOMEM);
+    }
+    memset(e, 0, sizeof *e);
+    uint64_t err = 0;
+    struct vnode *was = tmpfs_dir_insert(d->tf, dir, e, v, 0, name, len, &err);
+    if (was == NULL && err == 0) {                   /* named: the node's ctime, the directory's times */
+        adaptive_acquire(&n->lock);
+        uint64_t t[2];
+        now(t);
+        tset(n->ctime, t);
+        adaptive_release(&n->lock);
+        dir_changed(d);
+        return 0;
+    }
+    kfree(e);
+    xname_giveback(n);
+    if (was == NULL)
+        return err;                                  /* the directory was removed: ENOENT */
+    vnode_put(was);
+    return ERR(EEXIST);
+}
+
+/* A link's text (vnode_ops.readlink): at most n bytes of it, no NUL;
+ * the atime by relatime's rule, as a read's (Linux's readlink touches
+ * it; a walk through the link does not here: syscall/ABI.md). */
+static uint64_t tmpfs_readlink(struct vnode *v, char *buf, uint64_t n)
+{
+    if (v->link == NULL)
+        return ERR(EINVAL);
+    uint64_t k = v->size < n ? v->size : n;
+    memcpy(buf, v->link, k);
+    struct tmpfs_node *x = node_of(v);
+    adaptive_acquire(&x->lock);
+    accessed(x);
+    adaptive_release(&x->lock);
+    return k;
 }
 
 /* The emitted remove checks the kind and emptiness atomically under
@@ -650,6 +806,8 @@ static uint64_t tmpfs_getattr(struct vnode *v, struct kstat *st)
     st->uid = n->uid;
     st->gid = n->gid;
     st->blocks = n->pages * (FRAME_SIZE / 512);
+    if (S_ISLNK(v->mode) && v->size >= TMPFS_SHORT_LINK)
+        st->blocks = FRAME_SIZE / 512;               /* the reference kernel keeps a longer text in a page */
     st->atime[0] = n->atime[0];
     st->atime[1] = n->atime[1];
     st->mtime[0] = n->mtime[0];
@@ -665,7 +823,8 @@ static const struct vnode_ops tmpfs_vops = {
     .lookup = tmpfs_lookup, .getattr = tmpfs_getattr, .read = tmpfs_read, .readdir = tmpfs_readdir,
     .release = tmpfs_release, .create = tmpfs_create, .unlink = tmpfs_unlink, .write = tmpfs_write,
     .open = tmpfs_open, .lock = tmpfs_lock, .unlock = tmpfs_unlock, .setattr = tmpfs_setattr,
-    .fsync = tmpfs_fsync, .mkdir = tmpfs_mkdir, .rmdir = tmpfs_rmdir,
+    .fsync = tmpfs_fsync, .mkdir = tmpfs_mkdir, .rmdir = tmpfs_rmdir, .link = tmpfs_link,
+    .symlink = tmpfs_symlink, .readlink = tmpfs_readlink,
 };
 
 /* --- The filesystem type -------------------------------------------- */
@@ -749,15 +908,16 @@ static uint64_t tmpfs_mount(struct mount *m, const void *source, uint64_t source
  * shmem_statfs as measured (doc/tmpfs-survey.md, 1.2; user/
  * t_tmpmount.c): TMPFS_MAGIC, a page as the block, the limit as the
  * blocks and what is not charged as the free ones, the node limit as
- * the files and what is not made as the free ones (the root is one
- * made), each 0 where the mount has no limit, NAME_MAX, the mount's
- * flags. `used` and `nodes` are read with no lock, one instant's
- * each. */
+ * the files and what is not charged as the free ones (the root is one
+ * made; a name past a node's first is one more, as the reference
+ * kernel's), each 0 where the mount has no limit, NAME_MAX, the
+ * mount's flags. `used` and `charged` are read with no lock, one
+ * instant's each. */
 static uint64_t tmpfs_statfs(struct vnode *v, struct kstatfs *st)
 {
     struct tmpfs *tf = node_of(v)->tf;
     uint64_t used = __atomic_load_n(&tf->used, __ATOMIC_ACQUIRE);
-    uint64_t nodes = __atomic_load_n(&tf->nodes, __ATOMIC_ACQUIRE);
+    uint64_t nodes = __atomic_load_n(&tf->charged, __ATOMIC_ACQUIRE);
     st->type = TMPFS_MAGIC;
     st->bsize = FRAME_SIZE;
     if (!tf->bnone) {
@@ -780,13 +940,18 @@ static uint64_t tmpfs_statfs(struct vnode *v, struct kstatfs *st)
  * the unmounter's), read under the name lock, so exact against the
  * lookups (tmpfs_dir.c's and ".."'s gets are inside its sections,
  * and a get outside one is of a vnode already held). The filesystem's
- * own: a name's one to its node, a directory's parent word's one to
- * its parent (so each directory under a node, one each), the root's
- * word to itself. A node no name reaches (an unlinked file open, a
- * removed directory held, a release not yet done) is seen as `nodes`
- * more than the nodes reached. The walk goes down the lists by each
+ * own: a name's one to its node (so a file of several names, a hard
+ * link's, has its nlink: the records naming it, files/tmpfs_dir_thm's
+ * link_names, exact under the lock), a directory's parent word's one
+ * to its parent (so each directory under a node, one each), the
+ * root's word to itself. A node no name reaches (an unlinked file
+ * open, a removed directory held, a release not yet done) is seen as
+ * `nodes` more than the nodes reached; a node of several names is
+ * counted once, at the first of its records the walk meets (`seen`,
+ * this walk's mark). The walk goes down the lists by each
  * directory's `scan` and up by the parent words; its section is two
- * passes of every list, at most the mount's nodes (LOCKORDER, tmpfs). */
+ * passes of every list, at most the mount's charged names (LOCKORDER,
+ * tmpfs). */
 static uint64_t kids(struct tmpfs_node *d)
 {
     uint64_t k = 0;
@@ -801,6 +966,7 @@ static bool held_beyond(struct tmpfs *tf, struct tmpfs_node *rt, uint64_t extra)
     bool held = false;
     uint64_t reached = 1;
     adaptive_acquire(&tf->lock);
+    uint64_t pass = ++tf->pass;
     struct tmpfs_node *x = rt;
     if (__atomic_load_n(&rt->v.refs, __ATOMIC_ACQUIRE) != 1 + extra + kids(rt))
         held = true;
@@ -815,9 +981,13 @@ static bool held_beyond(struct tmpfs *tf, struct tmpfs_node *rt, uint64_t extra)
         }
         x->scan = e->next;
         struct tmpfs_node *c = node_of(e->node);
-        reached++;
         bool dir = S_ISDIR(c->v.mode);
-        if (__atomic_load_n(&c->v.refs, __ATOMIC_ACQUIRE) != 1 + (dir ? kids(c) : 0))
+        if (c->seen != pass) {
+            c->seen = pass;
+            reached++;
+        }
+        if (__atomic_load_n(&c->v.refs, __ATOMIC_ACQUIRE) !=
+            (dir ? 1 + kids(c) : __atomic_load_n(&c->v.nlink, __ATOMIC_ACQUIRE)))
             held = true;
         else if (dir) {
             c->scan = c->dir.head;
@@ -838,16 +1008,20 @@ static uint64_t tmpfs_busy(struct mount *m)
 
 /* After an unmount's busy said no vnode is held and the mount is
  * unpublished: every record, node and frame freed, the tree walked
- * as busy walks it, each directory freed after its names. Nothing
- * but this thread can reach the mount, so no lock is contended; the
- * node locks are taken around the index's detach as the release
- * takes them. */
+ * as busy walks it, each directory freed after its names, a file of
+ * several names at its last record (its nlink, counted down here).
+ * Nothing but this thread can reach the mount, so no lock is
+ * contended; the node locks are taken around the index's detach as
+ * the release takes them. */
 static void node_free(struct tmpfs *tf, struct tmpfs_node *n)
 {
     adaptive_acquire(&n->lock);
     struct frame *rt = tmpfs_index_detach(n);
     adaptive_release(&n->lock);
     tmpfs_tree_free(tf, rt);
+    if (n->v.link != NULL)
+        kfree((void *)n->v.link);
+    names_uncharge(tf, n->xnames);
     kfree(n);
     node_uncharge(tf);
 }
@@ -873,11 +1047,11 @@ static void tmpfs_unmount(struct mount *m)
         if (S_ISDIR(c->v.mode)) {
             c->scan = c->dir.head;
             x = c;
-        } else
+        } else if (--c->v.nlink == 0)
             node_free(tf, c);
     }
-    if (tf->nodes != 0 || tf->used != 0)
-        panic("tmpfs: an unmount left %lu nodes and %lu pages", tf->nodes, tf->used);
+    if (tf->nodes != 0 || tf->charged != 0 || tf->used != 0)
+        panic("tmpfs: an unmount left %lu nodes, %lu names and %lu pages", tf->nodes, tf->charged, tf->used);
     m->priv = NULL;
     kfree(tf);
 }

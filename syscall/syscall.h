@@ -99,6 +99,10 @@
 #define SYS_mkdir           83
 #define SYS_rmdir           84
 #define SYS_mkdirat         258
+#define SYS_link            86       /* the links (files/calls.c, PLAN.md w2f) */
+#define SYS_symlink         88
+#define SYS_linkat          265
+#define SYS_symlinkat       266
 #define SYS_unlinkat        263
 #define SYS_sendto          44       /* the socket calls (files/sock.h, files/sockcall.c) */
 #define SYS_recvfrom        45
@@ -227,6 +231,7 @@
 #define AT_FDCWD            ((uint64_t)-100)   /* the at-calls' "relative to the cwd" */
 #define AT_SYMLINK_NOFOLLOW 0x100
 #define AT_REMOVEDIR        0x200
+#define AT_SYMLINK_FOLLOW   0x400
 #define AT_EMPTY_PATH       0x1000
 
 /* writev's bound: at most WRITEV_IOV_MAX iovecs of 16 bytes, read
@@ -408,6 +413,7 @@
 #define EFAULT  14
 #define EBUSY   16
 #define EEXIST  17
+#define EXDEV   18                        /* a link across two mounts (files/calls.c, PLAN.md w2f) */
 #define ENODEV  19
 #define ENFILE  23                        /* a FUSE mount with FUSE_NODES_MAX vnodes held (files/fuse_fs.h) */
 #define ENOTDIR 20

@@ -565,7 +565,9 @@ def run(prog, seed, ncpu, steps, evs):
     stalled = {}
     # `linked`: nodes the test gave a name before it made them a
     # directory, or a second name after: what the C never does (a
-    # directory is made with its one name, and link refuses one)
+    # directory is made with its one name, and link refuses one,
+    # EPERM; a second name of a file is w2f's hard link, which no
+    # clause exempts)
     ghost = {"cookies": set(), "linked": {}}
     for t in range(steps):
         k = rng.randrange(ncpu)
@@ -577,8 +579,14 @@ def run(prog, seed, ncpu, steps, evs):
         if c["pc"] == 127:              # a push: a name for x
             x = c["l"].get("x", 0)
             names = sum(1 for a in range(NE + 1) if g.get(("enode", a), 0) == x)
+            if names > 1 and g.get(("dstate", x), 0) == 0:
+                evs["second name"] = evs.get("second name", 0) + 1     # w2f's hard link
             if names > 1 or g.get(("dstate", x), 0) != 0 or c["l"].get("kd", 0) == 0:
                 ghost["linked"][x] = ghost["linked"].get(x, False) or names > 1 or g.get(("dstate", x), 0) != 0
+        if c["pc"] == 206:              # a remove takes a record's node word
+            x = g.get(("enode", c["l"].get("cur", 0)), 0)
+            if x and sum(1 for a in range(NE + 1) if g.get(("enode", a), 0) == x) > 1:
+                evs["one of two removed"] = evs.get("one of two removed", 0) + 1
         if c["pc"] == 310:              # a root made of a node that has names
             x = c["l"].get("x", 0)
             if any(g.get(("enode", a), 0) == x for a in range(NE + 1)):
@@ -611,6 +619,12 @@ MUTANTS = {
     # an orphan that does not read the count: a parent word taken
     # from a directory still held, and its children's from under them
     "orphan of a held directory": lambda prog: setins(prog, 358, [".assign", "k", [".lit", 0]]),
+    # w2f's. The insert's link count stored as a first name's (1, not
+    # one more): right for every create and mkdir the C makes, wrong
+    # for a second name of a node, a hard link, whose nlink stays 1
+    # (and for the test's names of a root, which the C never makes)
+    "a hard link's count as a first name's":
+        lambda prog: setins(prog, 123, [".xchg", "_", ["Ref.at", "nlink", [".var", "x"]], [".lit", 1]]),
 }
 
 
@@ -664,7 +678,8 @@ def main():
             print(f"tmpfs_dir_sim: seed {seed}: {e}")
             sys.exit(1)
     need = ["found", "missed", "exists", "inserted", "removed", "release", "free", "listed", "mkdir", "rmdir",
-            "root", "parent", "orphaned", "refused", "isdir", "notdir", "notempty"]
+            "root", "parent", "orphaned", "refused", "isdir", "notdir", "notempty", "second name",
+            "one of two removed"]
     missing = [k for k in need if not evs.get(k)]
     if missing:
         print("tmpfs_dir_sim: never happened:", missing, evs)

@@ -14,9 +14,9 @@ content and the older board is doc/plan-board.html (written by
 tools/planboard.py).
 MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
 warning; one "X matches Y" line an emitted file, 85 of them, and the
-census at the end), then `test/boot/run.sh build/kernel.bin` (228
-checks since j3), then `test/diff/run.sh
-build/kernel.bin` (40 programs agreeing with the reference kernel).
+census at the end), then `test/boot/run.sh build/kernel.bin` (229
+checks since w2f), then `test/diff/run.sh
+build/kernel.bin` (41 programs agreeing with the reference kernel).
 A whole `make` from an empty .lake is over two hours on four cores
 and 16 GB; with the cache, minutes to half an hour by what changed.
 One heavy Lean job at a time (HACKING.md, "Memory").
@@ -62,6 +62,10 @@ LANDED 2026-11-25, gated: w2g (mount(2) of "tmpfs" with its
 options, files/tmpfs_opts.c emitted from tmpfs_opts.lean with its
 two theorems; nr_inodes counted; a tmpfs unmounted; the judge
 user/t_tmpmount.c's 326 lines; its entry below, "w2g done").
+LANDED 2026-11-25, gated: w2f (links on the tmpfs: link, linkat,
+symlink and symlinkat, O_CREAT through a dangling link, a hard
+link's name charged to nr_inodes as Linux's; the judge
+user/t_tmplink.c's 73 lines; its entry below, "w2f done").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -110,7 +114,7 @@ below has the detail): m6 (two groups on one address space can panic space_prote
 space_unmap_run, by reading only); n2c (UDP and
 names through netd), n2f's cut 2 (AF_UNIX bind, listen, accept);
 sp2 (thread placement at creation, doc/sched-survey.md); w2e
-(rename), w2f (links); u1f and u1g (FUSE's
+(rename); u1f and u1g (FUSE's
 writes, after w2d and w2e); c25 (the three-module join, after the
 lending switch); the space-set shrink as a proved step (j2's
 finding); getcwd on vnode_path.
@@ -185,7 +189,9 @@ and unlinkat AT_REMOVEDIR, a removed cwd's parent kept to its final
 release); mount(2) of "tmpfs" with size=, nr_blocks=, nr_inodes=,
 mode=, uid= and gid= read by an emitted, proved parser, its nodes
 counted against nr_inodes, and a tmpfs unmounted (w2g, done
-2026-11-25); rename and links are w2e and w2f).
+2026-11-25); hard and symbolic links, link, linkat, symlink and
+symlinkat, and O_CREAT through a dangling link (w2f, done
+2026-11-25); rename is w2e).
 Proofs 1, 2, 3a, 3b, 3c and 4 done; the scheduler loop is emitted
 (scheduler/loop.c: schedule and sched_finish, 2026-10-29) with the
 run queue, the wake list and the sleep-queue serve as call-refined
@@ -10102,6 +10108,111 @@ both ways, no thread left waiting" (round 4: a thread waited 3
 rounds, the check allows 2; this change moves no kernel
 instruction), the second run PASS, 228 checks in 16 cases;
 test/diff PASS, 39 of 39 programs agree.
+(w2f, smaller model; w2a's cut, doc/tmpfs-survey.md section 4;
+taken 2026-11-25)
+w2f done, 2026-11-25: links on the tmpfs. link, linkat, symlink and
+symlinkat answered (ENOSYS until now; F4's question (2) settled for
+a writable filesystem: made at run time, EROFS on the initramfs
+after the new name's EEXIST and ENOENT, as Linux's filename_create
+orders them); O_CREAT through a dangling link makes its target.
+MEASURED FIRST, on the reference kernel's tmpfs (user/t_tmplink.c,
+written before the change: 67 of its 73 lines differ on main, the
+other six the start, the mount and the end). What the survey did
+not foresee, each followed here: a hard link takes a node of
+nr_inodes (shmem_link reserves one for each name past the first,
+and an unlink of a name that is not the last gives it back: at the
+limit a link is ENOSPC, three links take three free nodes); a link
+of a text of 128 bytes or more has st_blocks 8 (a page), below it
+0; AT_EMPTY_PATH links the descriptor's file as root may (so it is
+answered, where the cut said EINVAL at first: an open file, an
+O_PATH one; ENOENT for an unlinked one, EPERM for a directory, EXDEV
+for a pipe); linkat's flags are refused before the paths.
+WHAT IS IN. files/tmpfs.c (trusted): symlink (a node S_IFLNK 0777
+whatever the umask, its text copied and its size set before the
+insert publishes the name, freed at the release and the unmount;
+tmpfs_make takes the node's kind and the text), link (the insert
+handed the old node, kd 0; EPERM, EXDEV and nlink 0's ENOENT
+refused first), readlink (the text, relatime's atime); nr_inodes'
+count is `charged` (a node, and a name past a node's first, counted
+in the node's xnames before the name is published and given back
+once, by an unlink's tmpfs_unlinked or at the release), `nodes` the
+nodes made, which busy counts; busy counts a node of several names
+once (its `seen` mark) and a file's references against its nlink;
+the teardown frees a file at its last record. files/calls.c
+(trusted): vfs_path2_in (the first path into the chunk buffer, as
+mount's type), sys_linkat_flags, sys_linkat and sys_link, sys_symlinkat
+and sys_symlink (new_name: the parent's walk, the dots, EEXIST, a
+slash, EROFS; EXDEV by the two mounts and EPERM for a directory
+before the filesystem's link), open_resolve's create_through (a
+dangling link's text walked to its parent from the link's
+directory, made there, a link found again followed, SYMLINK_MAX in
+all). syscall/syscall.h: EXDEV, AT_SYMLINK_FOLLOW, the four numbers.
+syscall/dispatch.lean: four arms at the end of `cases` (link 86,
+symlink 88, linkat 265, symlinkat 266; withPath2: the first string
+into the chunk buffer by vfs_path2_in's site, then the path as every
+path call's; linkat's flags by sys_linkat_flags before either copy):
+1924 instructions (1845), 61 windows, 138 sites (eight new, at 1845,
+1851, 1864, 1870, 1885, 1891, 1905 and 1911). regen_proof.py wrote
+prog_eq, `quiet` and the windows; the sites, their clauses,
+sites_are_calls_links, the hand lists of site names, calls_eq,
+dispatch_copy's table and ucopy_sites' rows (siteStr for the chunk
+copies) by hand; test/copy_len knows vfs_path2_in.
+PROVED. Nothing new of a program: files/tmpfs_dir.lean's test always
+inserted any node, a named one among them ("w2f's hard links are in
+the model"), so its invariant and every theorem hold of links as
+written, and the emitted tmpfs_dir.c is unchanged. files/
+tmpfs_path.lean gains link_names (no sorry; propext,
+Classical.choice, Quot.sound): create_names for the insert a link
+makes, and at its release, with no CPU between a link's count and
+its word, the node's nlink is the records naming it (tmpfs_dir_thm's
+link_names). The dispatcher's step theorem regenerated, its range and
+copy theorems rebuilt over the eight new sites (SC and TSO).
+Tried on executions first: files/tmpfs_dir_sim.py counts a file's
+second name and the removal of one of two (each required), and a
+mutant storing the insert's count as a first name's (right for every
+create and mkdir the C makes, wrong for a second name) fails.
+TRUSTED (arch/x86_64/INVARIANTS.md, tmpfs.c's entry, "The links"):
+the text's copy before the publish, the charge's arithmetic, busy's
+and the teardown's count of a node of several names, calls.c's
+order of the refusals and create_through's references.
+THE JUDGES. user/t_tmplink.c, in test/diff's list and the image: 73
+"t:" lines agree (two names of one node, nlink 2 then 1, the same
+st_ino, the times a link moves, links by dirfds and into a
+subdirectory, every refusal of link and linkat, AT_EMPTY_PATH, a
+name of 255 and of 256, a removed directory; a symlink's lstat,
+mode under umask 077, readlink, the walk through tmpfs links
+(absolute, relative, in a subdirectory, to a directory, a chain of
+40 and of 41, a loop), DT_LNK, a dangling link and O_CREAT through
+it (O_EXCL, O_NOFOLLOW, a chain, a missing parent, a slash, a
+directory), link of a link with and without AT_SYMLINK_FOLLOW,
+unlink of one name of two and of a link, the free nodes a symlink
+and a link take, a tmpfs of nr_inodes=3: EXDEV across the two
+mounts, ENOSPC for a symlink and a link at the limit, a node given
+back by an unlink of one of two names). The shell session's "t: ln"
+line (busybox ln, ln -s, ln -sf). user/t_tmpstress.c's links phase
+in test/boot: four threads, six names and one file, links, symlinks,
+unlinks and the file remade, its free nodes back exactly ("the free
+nodes back", a new check). test/tmpfs_unlink/run.py copies the two
+charge functions and checks the give-back on the real bodies.
+LEFT. (1) A link racing a node's last unlink can name it again
+(nlink read before the insert, no lock; Linux: ENOENT under the
+node's lock); a statement that the insert refuses a node with no
+name would be a change of the proved program. (2) A long text's
+page is not charged to size= (st_blocks says 8). (3) A walk through
+a link does not move its atime. (4) The texts and paths are at most
+255 bytes (PATH_MAX_KERNEL). (5) The two paths are copied before
+either is read, so a bad new pointer is EFAULT before the old
+path's ENOENT. Each is in syscall/ABI.md.
+THE GATE, as run (2026-11-25, on 406d50b and the change, the cloud
+container, four cores): make, no warning, 85 "matches" lines
+(dispatch.c's regenerated), the census passing with no new line
+(79 listings, 6949 instructions); test/boot PASS, 229 checks (the
+new "the free nodes back" among them; the first run, no FAIL);
+test/diff PASS, 41 of 41 programs agree, t_tmplink's 73 lines,
+t_tmpfs's 198, t_tmpmount's 326, t_link's 136 and the shell's 32
+among them. test/copy_len's cap raised to 6 000 000 calls: with
+four more numbers to draw, sendmsg's gather site (1478) was first
+reached at 3.5 million, past the old 3 million.
 (w2g, smaller model; w2a's cut, doc/tmpfs-survey.md section 4;
 taken 2026-11-25)
 w2g done, 2026-11-25: mount(2) of "tmpfs" by a program, its options

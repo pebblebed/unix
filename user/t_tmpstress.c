@@ -23,8 +23,18 @@
  * of a file each hold its lock; the reference kernel's read takes
  * no lock a write holds, so there it is counted and not failed.
  *
+ * Then (PLAN.md, w2f) four workers race links on six names and one
+ * file: a hard link of the file or of one of the names to another
+ * name, a symbolic link to the file, an unlink, a stat through a
+ * name, the file unlinked and made again; EEXIST and ENOENT are what
+ * a race allows, and a stat's answer is the file or a link to it.
+ *
  * At the end every name is unlinked (ENOENT allowed) and the lines
  * are: "t: stress names 0", the entries left in /tmp; "t: stress
+ * nodes back", the free nodes statfs reports (f_ffree: nr_inodes'
+ * count, a node each and a name more for each hard link) as they
+ * were before the workers started, else "t: stress nodes lost N";
+ * "t: stress
  * frames back" when this kernel's count of free frames (/dev/null's
  * MEM_GETFRAMES, files/mem.h) is within TOLERANCE of the count
  * before the workers started, else "t: stress frames lost N" (the
@@ -206,6 +216,59 @@ static void *worker(void *arg)
     return NULL;
 }
 
+/* Links on six names and one file (w2f). */
+static const char *const lname[6] = { "/tmp/l0", "/tmp/l1", "/tmp/l2", "/tmp/l3", "/tmp/l4", "/tmp/l5" };
+
+static void *linkworker(void *arg)
+{
+    int w = (int)(long)arg;
+    uint32_t x = 88172645u + (uint32_t)w * 104729u;
+    pthread_barrier_wait(&gate);
+    for (int r = 0; r < ROUNDS; r++) {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        const char *a = lname[x % 6], *b = lname[(x >> 4) % 6];
+        unsigned how = (x >> 12) % 8;
+        struct stat s;
+        if (how < 2) {                              /* a hard link of the file, or of a name */
+            const char *from = how == 0 ? "/tmp/lsrc" : a;
+            if (syscall(SYS_link, from, b) != 0 && errno != EEXIST && errno != ENOENT)
+                fail(w, "link", b, errno);
+        } else if (how < 3) {                       /* a symbolic link to the file */
+            if (syscall(SYS_symlink, "lsrc", b) != 0 && errno != EEXIST)
+                fail(w, "symlink", b, errno);
+        } else if (how < 5) {
+            if (unlink(b) != 0 && errno != ENOENT)
+                fail(w, "unlink", b, errno);
+        } else if (how < 7) {                       /* through a name: the file, a link to it, or none */
+            if (stat(a, &s) != 0) {
+                if (errno != ENOENT)
+                    fail(w, "stat", a, errno);
+            } else if (!S_ISREG(s.st_mode))
+                fail(w, "stat's answer", a, 0);
+            if (lstat(a, &s) == 0 && !S_ISREG(s.st_mode) && !S_ISLNK(s.st_mode))
+                fail(w, "lstat's answer", a, 0);
+        } else {                                    /* the file's own name gone and made again */
+            if (unlink("/tmp/lsrc") != 0 && errno != ENOENT)
+                fail(w, "unlink", "/tmp/lsrc", errno);
+            int fd = open("/tmp/lsrc", O_RDWR | O_CREAT, 0644);
+            if (fd < 0)
+                fail(w, "open O_CREAT", "/tmp/lsrc", errno);
+            else
+                close(fd);
+        }
+    }
+    return NULL;
+}
+
+/* The free nodes statfs reports of /tmp, -1 for none. */
+static long free_nodes(void)
+{
+    struct statfs f;
+    return statfs("/tmp", &f) == 0 ? (long)f.f_ffree : -1;
+}
+
 static void *idle(void *arg)
 {
     (void)arg;
@@ -350,6 +413,7 @@ int main(void)
     if (four(idle) != 0)
         printf("t: stress FAIL no threads\n");
     long before = free_frames();
+    long nodes0 = free_nodes();
     here = before >= 0;
     if (four(worker) != 0)
         printf("t: stress FAIL no threads\n");
@@ -360,11 +424,28 @@ int main(void)
         printf("t: stress FAIL no directory threads\n");
     if (rmdir("/tmp/race") != 0 && errno != ENOENT)
         fail(-1, "last rmdir", "/tmp/race", errno);
+    {
+        int fd = open("/tmp/lsrc", O_RDWR | O_CREAT, 0644);
+        if (fd >= 0)
+            close(fd);
+    }
+    if (four(linkworker) != 0)
+        printf("t: stress FAIL no link threads\n");
+    for (int i = 0; i < 6; i++)
+        if (unlink(lname[i]) != 0 && errno != ENOENT)
+            fail(-1, "last unlink", lname[i], errno);
+    if (unlink("/tmp/lsrc") != 0 && errno != ENOENT)
+        fail(-1, "last unlink", "/tmp/lsrc", errno);
     if (torn != 0)
         printf("m: stress pages of two writers %d\n", torn);
     if (fails != 0)
         printf("t: stress FAIL %d in all\n", fails);
     printf("t: stress names %d\n", names_in_tmp());
+    long nodes1 = free_nodes();
+    if (nodes1 == nodes0)
+        printf("t: stress nodes back\n");
+    else
+        printf("t: stress nodes lost %ld\n", nodes0 - nodes1);
     long after = free_frames();
     if (!here || (after >= before - TOLERANCE && after <= before + TOLERANCE))
         printf("t: stress frames back\n");

@@ -1349,7 +1349,8 @@ whose names and bytes are kernel memory, mounted on /tmp at boot
 (arch/x86_64/boot/start.c) and by mount(2) with its options (w2g;
 files/tmpfs_opts.lean, below): files and nested directories, create,
 write, read, O_TRUNC, O_APPEND, holes, unlink, mkdir, rmdir, the
-attribute calls and the unmount. Rename and links are w2e and w2f's.
+attribute calls, hard and symbolic links (w2f, "Links" below) and
+the unmount. Rename is w2e's.
 The design. One name lock per mount (struct tmpfs::lock, class
 tmpfs): every search of a directory's list and every change of it is
 one section of it, in the seven emitted functions and nowhere else.
@@ -1588,6 +1589,43 @@ reached against `nodes`; judged by user/t_tmpmount.c's lines);
 the frames of bytes as a bound on memory beyond `limit` (index
 frames are not charged: at most one for each TMPFS_SLOTS pages and
 one root a file).
+Links (PLAN.md, w2f; files/tmpfs.c and files/calls.c, trusted; the
+proved part files/tmpfs_path.lean's link_names). A hard link is one
+more record naming a node, made by the insert that names a new file,
+handed the node the old path names: files/tmpfs_dir.lean's program
+was always of any node, one with names among them ("w2f's hard links
+are in the model"), so every statement above holds of links as of
+files, and link_names joins the new path's walk (create_names) to
+the count: at the insert's release, with no CPU between a link's
+count and its word, a node's nlink is the records naming it. A
+symbolic link is a node of its own (S_IFLNK, mode 0777) whose text
+is copied into kernel memory, with its size, before the insert
+publishes its name, never written after, and freed at its release:
+files/vfs.h's rule for vnode.link, so the walk (files/vfs.c, the
+trusted walk_push) follows a tmpfs link as an initramfs one, with no
+lock. The core refuses a directory (EPERM) and a node of another
+mount (EXDEV) before the filesystem is asked, which refuses both
+again; a node whose nlink has reached 0 is ENOENT, read before the
+insert with no lock (a link racing the last unlink can name the node
+again: syscall/ABI.md). nr_inodes is charged a node each and, as the
+reference kernel's shmem_link, a name more for each name of a node
+past its first (struct tmpfs::charged, the node's xnames: charged
+before the name is published, given back by an unlink of a name or
+at the release, each once, so the count is exact whatever the order
+of a link and an unlink; `nodes` stays the nodes made, which busy
+counts). Busy and the teardown count a node of several names once
+(tmpfs_node::seen, the walk's mark; at the unmount a file freed at
+its last record), and a file's references beyond its names are
+counted against its nlink. O_CREAT through a dangling link makes the
+link's target (files/calls.c, create_through: the text walked to its
+parent from the link's directory, at most SYMLINK_MAX links). Not
+proved: what calls.c decides before it asks (the order of the
+refusals, judged by user/t_tmplink.c), the charge's arithmetic
+(judged by t_tmplink's counts and by t_tmpstress's links phase: the
+free nodes back exactly), that busy is exact with links (t_tmplink's
+unmount). The simulator (files/tmpfs_dir_sim.py) counts a file's
+second name and the removal of one of two, and the change of the
+insert's count to a first name's fails it.
 Simulators: files/tmpfs_dir_sim.py and files/tmpfs_pages_sim.py
 (each the emitted program's listing with the invariant's clauses;
 four changes to each fail). Judges: user/t_tmpfs.c in test/diff, a
@@ -2060,7 +2098,11 @@ which the core holds across one whole read, write or lseek of an
 open file, under its position lock; read and write are called with
 it held. A filesystem that fills none of them is read-only, and the
 core answers for it: EROFS for a create, an unlink, a writing open
-and a truncating one.
+and a truncating one, a link and a symlink (after the new name's
+EEXIST and ENOENT, as Linux's filename_create orders them).
+`link(v, dir, name, len)` names v in dir once more (the core has
+refused a directory and two mounts); `symlink(dir, name, len, text,
+tlen, &out)` makes a link whose text is written before its name.
 `release(v)` runs when the last reference is dropped: called by the
 vnode_put that took the count from one to zero, when nothing names
 the vnode and no CPU holds it (freed_unnamed). What a filesystem
@@ -2131,11 +2173,12 @@ Implementations:
     under the node's lock), read and write (a file's index, with
     the node's lock held by the core), readdir (by cookie), create
     and unlink (each one section), open (O_TRUNC), lock and unlock
-    (the node's lock), release (the index's frames and the record
-    freed). No mkdir, rmdir, rename, link, symlink, setattr or
-    fsync yet (PLAN.md, w2c to w2f). A node is made with one
-    reference, its maker's; a name is one more; the root's is the
-    mount's, for good (no busy: a tmpfs is not unmounted).
+    (the node's lock), release (the index's frames, a link's text
+    and the record freed), setattr, fsync, mkdir and rmdir (w2c,
+    w2d), link, symlink and readlink (w2f: "Links", above). No
+    rename yet (w2e). A node is made with one reference, its
+    maker's; a name is one more; the root's is the mount's until
+    the unmount, which busy guards (w2g).
 
 
 file_ops

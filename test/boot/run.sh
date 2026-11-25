@@ -229,8 +229,11 @@ rm -rf "$out"
 # is a FAIL line. At the end every name is unlinked: the directory
 # has no name left, no frame is a tmpfs's (the census of owners 14
 # and 15: exactly none), and the free frames are back within the
-# program's tolerance of where they started. TMPSTRESS_ONLY=1 stops
-# the run after this case.
+# program's tolerance of where they started. Since w2f four threads
+# race hard and symbolic links on six names and one file too, and
+# the free nodes statfs reports (nr_inodes' count, a name more for
+# each hard link) are back exactly. TMPSTRESS_ONLY=1 stops the run
+# after this case.
 echo "case: init=/bin/t_tmpstress, a tmpfs's names and pages under four threads"
 fail=0
 settle_max=60; deadline=70
@@ -238,6 +241,7 @@ boot "init=/bin/t_tmpstress" "^t: stress done\|panic:" || fail=1
 settle_max=12; deadline=20
 expect serial "no answer a race does not allow" sh -c "! grep -q '^t: stress FAIL' '$serial'"
 expect serial "no name left" grep -q "^t: stress names 0\$" "$serial"
+expect serial "the free nodes back" grep -q "^t: stress nodes back\$" "$serial"
 expect serial "no frame a tmpfs's" grep -q "^t: stress tmpfs frames 0\$" "$serial"
 expect serial "the free frames back" grep -q "^t: stress frames back\$" "$serial"
 expect serial "done" grep -q "^t: stress done\$" "$serial"

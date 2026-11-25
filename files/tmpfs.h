@@ -42,6 +42,9 @@
 #define TMPFS_FILE_MAX ((uint64_t)TMPFS_SLOTS * TMPFS_SLOTS * FRAME_SIZE)   /* a file's bytes: EFBIG past it */
 #define TMPFS_LIVE     1                             /* tmpfs_node::state: a directory that takes names */
 #define TMPFS_DEAD     2                             /* one removed */
+#define TMPFS_SHORT_LINK 128                         /* a link's text of this many bytes or more is a
+                                                        page's st_blocks (Linux's SHORT_SYMLINK_LEN, its
+                                                        NUL counted: measured, user/t_tmplink.c) */
 
 struct tmpfs_ent;
 struct tmpfs_node;
@@ -52,8 +55,13 @@ struct tmpfs {
     uint64_t limit;                 /* used never passes it: ENOSPC; written at mount */
     uint64_t next_ino;              /* the next inode number, never reused; RMW */
     struct mount *mnt;
-    uint64_t nodes;                 /* nodes made and not yet released, the root among them; CAS */
-    uint64_t nlimit;                /* nodes never passes it: ENOSPC; 0 none (nr_inodes=0); at mount */
+    uint64_t nodes;                 /* nodes made and not yet released, the root among them; RMW */
+    uint64_t charged;               /* nr_inodes' count: the nodes, and a name more for each name of a
+                                       node past its first (a hard link: Linux's shmem_reserve_inode at
+                                       each link); CAS */
+    uint64_t nlimit;                /* charged never passes it: ENOSPC; 0 none (nr_inodes=0); at mount */
+    uint64_t pass;                  /* busy's walks, the last one's mark (tmpfs_node::seen); under the
+                                       name lock */
     uint64_t bnone;                 /* 1: no size limit was asked (size=0), `limit` all of memory */
     uint64_t stflags;               /* statfs's f_flags of the mount (ST_*), at mount */
     uint64_t expire;                /* MNT_EXPIRE's mark: exchange */
@@ -132,6 +140,10 @@ struct tmpfs_node {
     struct vnode *parent;           /* a directory's parent, a root's itself; one reference; under the lock */
     struct tmpfs_ent *scan;         /* an unmount's place in the directory's list (files/tmpfs.c's
                                        busy and teardown); under the tmpfs's lock, or the teardown's */
+    uint64_t xnames;                /* the names past the first charged to the mount (`charged`), each
+                                       given back by an unlink or at the release; RMW */
+    uint64_t seen;                  /* the busy walk that last counted this node (tmpfs::pass): a node
+                                       of several names is one node; under the tmpfs's lock */
 };
 
 /* A tmpfs vnode is its node (files/tmpfs.c asserts the offset). */

@@ -224,7 +224,15 @@ bodies):
                        looked at; O_CREAT of a path ending in a
                        slash EISDIR; a missing parent ENOENT; a
                        directory under O_CREAT or O_TRUNC, or
-                       opened to write, EISDIR. One difference: a
+                       opened to write, EISDIR. O_CREAT through a
+                       dangling link (PLAN.md, w2f) makes the link's
+                       target, its text walked from the link's
+                       directory, a link found there followed in
+                       turn (40 in all, then ELOOP): its missing
+                       parent ENOENT, a slash after its name
+                       EISDIR; O_EXCL is EEXIST and O_NOFOLLOW
+                       ELOOP, the link itself not followed, as
+                       Linux's (user/t_tmplink.c). One difference: a
                        full descriptor table (EMFILE) is found
                        after O_TRUNC has emptied the file, where
                        Linux finds it before. On the initramfs,
@@ -253,8 +261,9 @@ bodies):
                        before the path is looked at, as Linux; the
                        buffer is checked at the copy, after the
                        lookup (EFAULT; a missing path ENOENT
-                       first); links exist only in the image
-                       (tools/mkinitrd.py), a target at most
+                       first); links are the image's
+                       (tools/mkinitrd.py) and a tmpfs's
+                       (symlinkat), a target at most
                        PATH_MAX_KERNEL - 1 (255) bytes where Linux
                        allows 4095; an empty path names dirfd's own
                        file, as Linux: EBADF for a bad dirfd, the
@@ -1033,6 +1042,57 @@ bodies):
                        EROFS, after the answers above, where
                        Linux's read-only answer comes before the
                        name is looked up
+    link          86   see linkat, with AT_FDCWD and no flag
+    linkat       265   one more name for a node (PLAN.md, w2f), as
+                       Linux's do_linkat orders it, measured on its
+                       tmpfs (user/t_tmplink.c): a flag but
+                       AT_SYMLINK_FOLLOW and AT_EMPTY_PATH EINVAL
+                       before the paths; the old path's walk (its
+                       last link followed only with
+                       AT_SYMLINK_FOLLOW, else the link itself is
+                       named; with AT_EMPTY_PATH and an empty path
+                       the file olddirfd names, as root may: EBADF,
+                       EXDEV for a pipe's); the new name's: a
+                       missing parent ENOENT, a file ENOTDIR, an
+                       existing name, ".", ".." or "/" EEXIST, a
+                       missing name before a slash ENOENT, then
+                       EROFS on the initramfs; two mounts EXDEV;
+                       a directory EPERM; a node with no name
+                       ENOENT (an unlinked open file's), a removed
+                       directory ENOENT, nr_inodes ENOSPC: a name
+                       past a node's first is charged one node, as
+                       Linux's shmem_link charges it, and an unlink
+                       of a name that is not the last gives it
+                       back. The node's ctime and the directory's
+                       mtime and ctime move. Differences: the paths
+                       are copied before either is read, so a bad
+                       new pointer is EFAULT where Linux answers
+                       the old path's walk first; a path of 256
+                       bytes or more ENAMETOOLONG (PATH_MAX_KERNEL;
+                       Linux's is 4096); the count of names is read
+                       before the insert with no lock, so a link
+                       racing a node's last unlink can name it
+                       again where Linux answers ENOENT
+    symlink       88   see symlinkat, with AT_FDCWD
+    symlinkat    266   a new symbolic link (w2f): its text, the
+                       target's bytes, never read as a path here
+                       (an empty one ENOENT, as Linux's getname);
+                       the new name's answers as linkat's, EROFS
+                       on the initramfs; nr_inodes ENOSPC. The link
+                       has mode 0777 whatever the umask, nlink 1,
+                       st_size its text's length, st_blocks 8 for
+                       a text of 128 bytes or more (the reference
+                       kernel keeps it in a page) and 0 below; the
+                       directory's mtime and ctime move. The walk
+                       follows it as the initramfs's links (lstat
+                       above), readlink answers its text and moves
+                       its atime by relatime's rule. O_CREAT through
+                       a dangling link makes its target (openat).
+                       Differences: a text of 256 bytes or more
+                       ENAMETOOLONG (Linux's limit is a page); a
+                       long text's page is not charged to size=;
+                       a walk through a link does not move its
+                       atime (Linux's does)
     socketpair   53    AF_UNIX only (any other family
                        EAFNOSUPPORT), SOCK_STREAM, SOCK_SEQPACKET,
                        SOCK_DGRAM (and SOCK_RAW, a datagram socket,
@@ -1238,8 +1298,8 @@ tmpfs is mounted at boot (files/tmpfs.c: files in one directory,
 created, written, truncated and unlinked, their attributes set
 (times from the wall clock, a read's atime by relatime's rule as
 Linux's default mount, owner, group, mode, st_blocks the pages held);
-no directory inside it, no rename and no link yet; mmap of its files
-EBADF, as of every file); init starts with
+directories inside it, hard and symbolic links, no rename yet; mmap
+of its files EBADF, as of every file); init starts with
 argv {its path} and the environment the reference kernel gives its
 init, HOME=/ and TERM=linux; init's descriptors
 0, 1 and 2 are /dev/console, the console's terminal
