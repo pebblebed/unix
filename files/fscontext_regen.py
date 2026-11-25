@@ -5,7 +5,7 @@
 # repository root:
 #   python3 files/fscontext_regen.py
 #
-# As files/fd_regen.py does for the descriptor tables: the invariant
+# As files/fdg_regen.py does for the descriptor tables: the invariant
 # is read out of files/fscontext.lean's text (model/clause_gen.py) and
 # written as data in files/fscontext_data.lean, each piece proved to
 # be its definition; files/fscontext_w1.lean and fscontext_w2.lean are
@@ -92,7 +92,7 @@ import model.Clause
 # files/fscontext_data.lean
 
 files/fscontext.lean's invariant as data (model/Clause.lean), as
-files/fd_data.lean is fd.lean's: the roles as formulas, the clauses
+files/fdg_data.lean is fdg.lean's: the roles as formulas, the clauses
 of `LocOK` and `GlobOK` as lists, the two kinds of stake, the two
 lists of what a CPU holds as entries, each tied to its definition by
 a theorem; the carry lemmas of this invariant; and `neutral_pc`, the

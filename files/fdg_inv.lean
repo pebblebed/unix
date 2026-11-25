@@ -27,14 +27,13 @@ of the physical program onto it and the lock's real bodies are proved
 (PLAN.md, c26: what is left).
 
 The family's theorems, of this program: `open_file_count`,
-`table_count`, `reserved_empty`, `reserved_count`, as in
-files/fd_inv.lean but over `progA`. The table's size and its
-storage: `beyond_size_empty`, `shared_sized`. The storages:
-`hand_alone`, `hand_private`, `hand_out`, `storage_one_table`,
-`storage_out`. The growth: `growth_keeps` (no step of a growth
-writes a slot, a flag or a mark of any table) and `growth_copied`
-(at the store that publishes it, the new storage holds the table's
-slots, flags and marks below the old size and nothing above).
+`table_count`, `reserved_empty`, `reserved_count`, over `progA`. The
+table's size and its storage: `beyond_size_empty`, `shared_sized`. The
+storages: `hand_alone`, `hand_private`, `hand_out`, `storage_one_table`,
+`storage_out`. The growth: `growth_keeps` (no step of a growth writes a
+slot, a flag or a mark of any table) and `growth_copied` (at the store
+that publishes it, the new storage holds the table's slots, flags and
+marks below the old size and nothing above).
 -/
 
 set_option warningAsError true

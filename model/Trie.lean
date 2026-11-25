@@ -7,15 +7,15 @@ A check over a listing, for the kernel, without the walk to each
 index (HACKING.md, "Slow step theorems": a check the kernel runs is
 quadratic if it indexes a list).
 
-A check of a program's text that `decide +kernel` runs instruction
-by instruction (`simOK` against a specification, a footprint's
-discipline) is written `(List.range' lo n).all fun p => match L[p]?
-with ...`, and inside it a table is read at `p`, at `p + 1` and at
-a branch's target (`phiTable.getD p`). The kernel reaches `L[p]?`
-by `p` steps down the list, each some dozens of reductions: over a
-listing of 2457 instructions that is three quarters of the time of
-files/fd_inv.lean's check and nearly all of files/fd_tso.lean's
-(PLAN.md, X7). Two remedies, neither changing what is checked:
+A check of a program's text that `decide +kernel` runs instruction by
+instruction (`simOK` against a specification, a footprint's discipline)
+is written `(List.range' lo n).all fun p => match L[p]? with ...`, and
+inside it a table is read at `p`, at `p + 1` and at a branch's target
+(`phiTable.getD p`). The kernel reaches `L[p]?` by `p` steps down the
+list, each some dozens of reductions: over a listing of 2457
+instructions that is three quarters of the time of the first descriptor
+table's refinement check and nearly all of its x86-TSO check (PLAN.md,
+X7). Two remedies, neither changing what is checked:
 
 * `seqAll f lo L'`: the check run down the list, an instruction a
   step. `all_range'_seq` says a chunk's check by index is `seqAll`
@@ -26,7 +26,7 @@ files/fd_inv.lean's check and nearly all of files/fd_tso.lean's
   list once, that the trie has `L`'s elements at `L`'s indices, and
   `Tr.idx_eq` then gives `t.idx n i = L[i]?` at every `i`. A module
   rewrites its table to the trie before the kernel evaluates
-  (files/fd_inv.lean: `rmap_eq`), and its definitions stay as they
+  (files/fdg_cinv.lean: `rmap_eq`), and its definitions stay as they
   are. `#eval IO.println (Tr.ofList L).src` prints the trie of a
   list of numbers, to paste.
 -/

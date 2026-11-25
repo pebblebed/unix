@@ -6,7 +6,7 @@
  *
  * fd_file(fd): the file descriptor fd names in the calling thread's
  *   table (its group's, or the bare threads'), with one reference
- *   taken for the caller by fd.c's fd_lookup (files/fd.lean's
+ *   taken for the caller by fd.c's fd_lookup (files/fdg.lean's
  *   `lookup`); NULL, with no reference, for none. The one call of the
  *   shape that takes a count.
  * file_readable(f), file_writable(f): FILE_READ, FILE_WRITE in

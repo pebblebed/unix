@@ -14,8 +14,8 @@
  * descriptor, the table having taken over the caller's reference, or
  * ERR(EMFILE) with the reference still the caller's), fd_close and
  * fd_dup2 (each takes and drops its references inside the table's
- * operation, files/fd.lean), and files/vfs.h's file_put (files/vnode.c),
- * the one drop of a reference got. */
+ * operation, files/fdg.lean), and files/vfs.h's file_put
+ * (files/vnode.c), the one drop of a reference got. */
 #pragma once
 
 struct fdtable;

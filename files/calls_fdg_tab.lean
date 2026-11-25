@@ -6,58 +6,53 @@ import model.Sim
 /-!
 # files/calls_fdg_tab.lean
 
-The twin of files/calls_fd_tab.lean over the growing descriptor table
-(files/fdg.lean; PLAN.md, c26b), written by files/calls_fdg_regen.py:
-the joined program and its map printed anew, the checks the same.
-Where the text below says fd.lean, its program or its operations,
-read files/fdg.lean's with the storages' words (`progP`); the places
-are that program's. What follows is files/calls_fd_tab.lean's own
-account.
-
-The joined program of files/calls_fd.lean as a literal, the pc map
-onto files/fd.lean's program as a literal, and the check of every
-instruction against that program, by evaluation (PLAN.md, grain c10;
-files/calls_fd_sim.lean has the simulation these feed).
+The joined program of files/calls_fdg.lean as a literal, the pc map
+onto the growing table's program as a literal (files/fdg.lean's
+`progP`, over the storages' words), and the check of every
+instruction against that program, by evaluation (PLAN.md, grains c10
+and c26b; files/calls_fdg_sim.lean has the simulation these feed).
+Where the text below says fdg.lean's program or its operations, it
+is `progP`, and the places are that program's.
 
 Each instruction of the joined program is one of three kinds (`cls`):
 
 * a stutter (model/Refine.lean's `stutterOK`): it writes no word and no
-  local fd.lean's program has, and stays at the same place of that
+  local fdg.lean's program has, and stays at the same place of that
   program. The calls' own instructions between the get and the put are
   these: the O_PATH test, the check, the position lock, the use, the
   results. So that those bodies touch nothing the table's invariant
   reads is checked here, of each instruction;
-* a match (`matchOK`): it is the instruction fd.lean's program has at
+* a match (`matchOK`): it is the instruction fdg.lean's program has at
   the mapped place, with its successors mapped to that instruction's.
-  The lookup, the put's decrement, fd.lean's close, and the whole of
-  fd.lean's round are these; and so are sys_pipe2's three whole, and
+  The lookup, the put's decrement, fdg.lean's close, and the whole of
+  fdg.lean's round are these; and so are sys_pipe2's three whole, and
   sys_dup's and sys_fcntl's but for four instructions: the table's
   calls, the making of the two files, the record's keeping and its
   reading back, every test and every put;
-* one of forty-two named places, argued in files/calls_fd_sim.lean.
-  Where fd.lean's program takes steps the call's text does not have: the
-  choice of its operation (`glueOp6`, `glueOp7`), the test for a table
-  (`glueTab6`, `glueTab7`), each of the six calls' test for a file
+* one of forty-two named places, argued in files/calls_fdg_sim.lean.
+  Where fdg.lean's program takes steps the call's text does not have:
+  the choice of its operation (`glueOp6`, `glueOp7`), the test for a
+  table (`glueTab6`, `glueTab7`), each of the six calls' test for a file
   (`glueNull`), the end of its round after sys_close (`glueTail`), its
   round's second choice after each of the six calls' puts (`glueXo`),
-  and in sys_dup, which fd.lean's operation takes as sys_fcntl's F_DUPFD
-  arm, the two choices that text does not make (`glueCmd0`, `gluePa`).
-  Where the two programs test different locals that are equal: the
-  install's result in sys_dup and sys_fcntl (`glueBrJ`, `glueBr`). Where
-  the call's text takes a step that changes nothing: sys_close's own
-  assignment of the table (`glueSame`) and its test of it (`glueBrF`),
-  with the branch that test never takes (`glueDead`). In sys_dup2 and
-  sys_dup3 (grain c17), where fd.lean's program chooses its operation
-  and passes its test for a table at the first call on the table
-  (`glueW6`, `glueW8`), chooses the descriptors the call hands over
-  (`glueCh`), and ends its round after fd_dup2 (`glueT225`); sys_dup2's
-  lookup's test for a file and its put's second choice are the six
-  calls' (`glueNull`, `glueXo`). In sys_openat, where fd.lean's program
-  chooses its fifth operation at the open (`glueW5`), tests its exchange
-  where the text tests the open's answer (`glueGO`), tests the install's
-  answer against FD_MAX where the text tests it for an error (`glueGI`),
-  and walks to its round's drop after the put's record of the file
-  (`glueGN`); its put's second choice is the six calls'.
+  and in sys_dup, which fdg.lean's operation takes as sys_fcntl's
+  F_DUPFD arm, the two choices that text does not make (`glueCmd0`,
+  `gluePa`). Where the two programs test different locals that are
+  equal: the install's result in sys_dup and sys_fcntl (`glueBrJ`,
+  `glueBr`). Where the call's text takes a step that changes nothing:
+  sys_close's own assignment of the table (`glueSame`) and its test of
+  it (`glueBrF`), with the branch that test never takes (`glueDead`). In
+  sys_dup2 and sys_dup3 (grain c17), where fdg.lean's program chooses
+  its operation and passes its test for a table at the first call on the
+  table (`glueW6`, `glueW8`), chooses the descriptors the call hands
+  over (`glueCh`), and ends its round after fd_dup2 (`glueT225`);
+  sys_dup2's lookup's test for a file and its put's second choice are
+  the six calls' (`glueNull`, `glueXo`). In sys_openat, where fdg.lean's
+  program chooses its fifth operation at the open (`glueW5`), tests its
+  exchange where the text tests the open's answer (`glueGO`), tests the
+  install's answer against FD_MAX where the text tests it for an error
+  (`glueGI`), and walks to its round's drop after the put's record of
+  the file (`glueGN`); its put's second choice is the six calls'.
 
 The check of the table's checks also reads two facts of regions of the
 text (`regOK`): inside sys_dup2's and sys_dup3's arms the CPU has a
@@ -66,15 +61,15 @@ writes), and the descriptors the test hands over are below their
 choices' bound (only those choices assign them); in sys_openat, from
 the open's answer to the text's test of it, the answer is a function
 of the making's exchange (one assignment, `enfI`). And three of
-fd.lean's own text (`absAt`), read with its invariant where the
+fdg.lean's own text (`absAt`), read with its invariant where the
 regions are entered: the install's answer where its ways out meet in
 the fifth operation, the file from that operation's `f = nf` on, and
 the file to drop through the round's drop.
 
-The literals are printed from files/calls_fd.lean's `prog` and
+The literals are printed from files/calls_fdg.lean's `prog` and
 `phiAll` (`prog_eq`, and the `#guard`, keep them together); the
 map's last part, of the arms on the round's end, is computed by
-files/calls_fd_phi.py from the two programs' listings.
+files/calls_fdg_phi.py from the two programs' listings.
 -/
 
 set_option warningAsError true
@@ -2347,8 +2342,8 @@ def phiT : List Nat :=
 
 #guard phiT == phiAll
 
-/-- The map: fd.lean's words and locals kept (files/fd_inv.lean's
-`rmap` names them), the joined program's own dropped: a call's
+/-- The map: fdg.lean's words and locals kept (`Fdg.rmap` names
+them), the joined program's own dropped: a call's
 results and answers, the test's choices. -/
 def m : RMap :=
   { keepW := Fdg.rmap.keepW, keepL := Fdg.rmap.keepL, φ := fun p => phiT.getD p 1251 }
@@ -2919,17 +2914,17 @@ theorem m_eq : m = mF := by
   rw [Tr.idx_eq mT_ok phiT_length]
   rfl
 
-/-- Where fd.lean's round begins. -/
+/-- Where fdg.lean's round begins. -/
 def roundAt : Nat := 764
 
-/-- The six calls' arm: where fd.lean's sixth operation is chosen
+/-- The six calls' arm: where fdg.lean's sixth operation is chosen
 (the ghost), its test for a table, and each call's test for a file
 after its get. -/
 def glueOp6 : Nat := 7
 def glueTab6 : Nat := 8
 def glueNull : List Nat := [35, 92, 149, 206, 263, 301, 399]
 
-/-- sys_close's arm: where fd.lean's seventh operation is chosen, its
+/-- sys_close's arm: where fdg.lean's seventh operation is chosen, its
 test for a table, the call's own assignment of the table, its test of
 it, the branch that test never takes, and the round's end. -/
 def glueOp7 : Nat := 323
@@ -2939,7 +2934,7 @@ def glueBrF : Nat := 328
 def glueDead : List Nat := [329, 330]
 def glueTail : Nat := 362
 /-- sys_dup's and sys_fcntl's places. In sys_dup's arm: the ghost
-that makes the request F_DUPFD, where fd.lean's operation chooses
+that makes the request F_DUPFD, where fdg.lean's operation chooses
 its request; the ghost at the install, where it chooses that the
 file refuses nothing and walks its two tests of the request to the
 install. In each call, the test of the install's result. -/
@@ -2948,12 +2943,12 @@ def gluePa : Nat := 1540
 def glueBrJ : Nat := 1612
 def glueBr : Nat := 1734
 def glueBrs : List Nat := [glueBrJ, glueBr]
-/-- In each of the six calls, after its put: where fd.lean's round
+/-- In each of the six calls, after its put: where fdg.lean's round
 makes its second choice (the second of the three ghosts). -/
 def glueXo : List Nat := [66, 123, 180, 237, 276, 318, 410, 750]
 
 /-- sys_dup2's and sys_dup3's places (grain c17). At the first call on the table,
-the ghost where fd.lean's program chooses its sixth operation (the
+the ghost where fdg.lean's program chooses its sixth operation (the
 lookup, when the descriptors are equal) or its eighth (fd_dup2); the
 assignments that hand over the descriptors the call compared, where
 that operation chooses them; the round's end after fd_dup2. The test
@@ -2965,8 +2960,8 @@ def glueCh : List Nat := [376, 416, 417, 526, 527]
 def glueT403 : List Nat := [506, 616]
 
 /-- sys_openat's places (grain c17): the ghost at the open where
-fd.lean's program chooses its fifth operation; the text's test of
-the open's answer, where fd.lean's operation tests its exchange; the
+fdg.lean's program chooses its fifth operation; the text's test of
+the open's answer, where fdg.lean's operation tests its exchange; the
 test of the install's answer, where it tests its own; the ghost
 after the put's record of the file, where its round walks to its
 drop. Its put's second choice is the six calls' (`glueXo`). -/
@@ -3065,7 +3060,7 @@ def walkAt (j q : Nat) (p : Nat) : Bool :=
 theorem glueW6_ok : glueW6.all (walkAt 6 249) = true := by decide +kernel
 theorem glueW8_ok : glueW8.all (walkAt 8 313) = true := by decide +kernel
 
-/-- A descriptor the test picked, handed to the place where fd.lean's
+/-- A descriptor the test picked, handed to the place where fdg.lean's
 operation chooses one. -/
 def chAt (p : Nat) : Bool :=
   match progL[p]? with
@@ -3118,7 +3113,7 @@ def cls (p : Nat) : Bool :=
 /-! ## Facts of the joined program's own text
 
 Checked here with the kinds, one evaluation for them all, and read
-in files/calls_fd_sim.lean (`rec_inv`; for sys_dup and sys_fcntl
+in files/calls_fdg_sim.lean (`rec_inv`; for sys_dup and sys_fcntl
 `cr_inv`, `cmd_inv`; for sys_dup2, sys_dup3 and sys_openat `tab_inv`,
 `xo_inv`, `go_inv`). -/
 
@@ -3156,7 +3151,7 @@ def cmdAt (p : Nat) : Bool :=
 
 /-- The places `R` are entered only by an instruction `E` admits, or
 from inside by one that writes none of `xs` (grain c17;
-files/calls_fd_sim.lean's `region_gen` reads a fact of the locals
+files/calls_fdg_sim.lean's `region_gen` reads a fact of the locals
 `xs` at `R` from it). -/
 def regOK (P : List Instr) (R : Nat → Bool) (xs : List String)
     (E : Nat → Instr → Nat → Bool) (p : Nat) : Bool :=
@@ -3229,7 +3224,7 @@ macro "all_chunk" : tactic =>
   `(tactic| (refine all_allAt _ _ ?_; simp only [allIns, clsI, m_eq]; decide +kernel))
 
 /-! The check in chunks of a hundred pcs, each its own kernel
-evaluation (files/fd_inv.lean's way). Each ran the check by index,
+evaluation (files/fdg_cinv.lean's way). Each ran the check by index,
 `progL[p]?` and `phiT.getD p` reached by a walk of `p` steps at
 every pc, 2 s for the first chunk and 35 s for the fourteenth
 (PLAN.md, X14). -/
@@ -3368,9 +3363,9 @@ theorem go_at (p : Nat) (hp : p < 2137) :
   simp only [allAt, Bool.and_eq_true] at h
   exact h.2
 
-/-! ## Three facts of fd.lean's own text
+/-! ## Three facts of fdg.lean's own text
 
-Regions of fd.lean's program, read in files/calls_fd_sim.lean with its
+Regions of fdg.lean's program, read in files/calls_fdg_sim.lean with its
 invariant at the places that enter them (`r241_inv`, `f_inv`,
 `pf_inv`): the install's answer in its fifth operation, where its
 three ways out meet, is a slot or an error; from that operation's
@@ -3391,7 +3386,7 @@ def absIns (p : Nat) (ins : Instr) : Bool :=
     regI (fun q => 169 ≤ q && q ≤ 244) ["f"] eF168 p ins &&
     regI (fun q => 732 ≤ q && q ≤ 738) ["pf"] ePf p ins
 
-/-- `absAt`'s chunks, down fd.lean's listing. -/
+/-- `absAt`'s chunks, down fdg.lean's listing. -/
 theorem all_absAt (lo n : Nat)
     (h : seqAll (fun p ins => absIns p ins) lo ((Fdg.progPL.drop lo).take n) = true) :
     (List.range' lo n).all absAt = true :=

@@ -10,7 +10,7 @@ import files.opencall
 
 The calls that take a vnode joined to the vnode count's program
 (PLAN.md, grains c22 and c23, by c10's construction;
-files/calls_fd.lean is the descriptor side's): a test whose operations are the call layer's
+files/calls_fdg.lean is the descriptor side's): a test whose operations are the call layer's
 statements with every callee that touches a count given the text
 files/vnode.lean's test has for it, so that a CPU inside a call is a
 CPU of a program that module's invariant can be carried to
@@ -47,7 +47,7 @@ text is among them.
   sixth: a descriptor's reference into the hand, and then another
   reference to that file given to a descriptor, which is what a
   lookup in a table is to a module that keeps the descriptors'
-  references as a number (`fext`; files/fd.lean has the table).
+  references as a number (`fext`; files/fdg.lean has the table).
   `v = file_vnode_get(f)` is the ninth, `vnode_put(v)` the third,
   `file_put(f)` the eighth: vnode.c's own functions, on the hand.
 
@@ -123,9 +123,9 @@ counts' words only.
 
 ## One sys_openat, two joins
 
-files/calls_fd.lean has the same statement joined to the descriptor
+files/calls_fdg.lean has the same statement joined to the descriptor
 table's program: there the resolve is a choice of its answer, the
-open is fd.lean's making of a file and the install fd.lean's own
+open is fdg.lean's making of a file and the install fdg.lean's own
 instructions; here the resolve and the open are vnode.c's and the
 install is a choice. They meet at `file_open_vnode` and
 `fd_install`: each program proves its own module's count across the
@@ -149,7 +149,7 @@ def rn (x : String) : String :=
   if x = "e" then "ce" else if x = "r" then "cr" else if x = "v" then "cv"
   else if x = "f" then "cf" else if x = "ok" then "cok" else if x = "start" then "ls" else x
 
-/-- A statement with its locals renamed (files/calls_fd.lean's
+/-- A statement with its locals renamed (files/calls_fdg.lean's
 `rnS`, written again so that this side builds without the
 descriptor table's family). A call's text is not renamed: it is the
 C's. -/
@@ -242,8 +242,8 @@ def openL : Stmt :=
 
 /-- `r = fd_install(t, f, ...)`, as this module sees a descriptor
 table: it takes the file's reference over or answers an error and
-takes nothing (fd.h; files/fd.lean proves the install, and
-files/calls_fd.lean has this call's instructions on that side). A
+takes nothing (fd.h; files/fdg.lean proves the install, and
+files/calls_fdg.lean has this call's instructions on that side). A
 descriptor's reference is the count `fext` here, so taking the
 reference over is the test's sixth operation and its eighth:
 another reference given to a descriptor, and the hand's put. -/

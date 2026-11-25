@@ -6,8 +6,7 @@ import files.fdg_tso
 # files/calls_fdg_ci.lean
 
 The growing table's invariant, of a CPU inside a descriptor call
-(PLAN.md, c26b; files/calls_fd_sim.lean's second half over the
-growing table, files/fdg.lean).
+(PLAN.md, c26b; over the growing table, files/fdg.lean).
 
 files/calls_fdg_sim.lean's `joined` puts every state of the joined
 program at a state of the table's program with the storages' words
@@ -37,12 +36,12 @@ program its map gives:
   takes a mark away, the slot named is below FD_MAX, is marked in the
   table's storage, and is held reserved by this CPU and by no other.
 
-What differs from files/calls_fd_sim.lean's statements, and why: the
-slots are the logical state's (`a.g "slot"`), which are this memory's
-storages' words through `CJ.ci.view`, where fd.lean's table had them
-as its own words; `resv_own_at_j` says the mark of the storage's own
-word besides (`prsv` at the table's storage), which is the word the C
-stores; the holds of other CPUs are the logical CPUs', which
+What differs from the statements over a table of one fixed size, and
+why: the slots are the logical state's (`a.g "slot"`), which are this
+memory's storages' words through `CJ.ci.view`, where the fixed table had
+them as its own words; `resv_own_at_j` says the mark of the storage's
+own word besides (`prsv` at the table's storage), which is the word the
+C stores; the holds of other CPUs are the logical CPUs', which
 `CI.heldf` and `CJ.locs` read of the program's own.
 -/
 

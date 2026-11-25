@@ -48,15 +48,15 @@ memory, so whatever each primitive answers.
 * `fd_table()`: `atab`, NULL or the calling thread's table (calls.c's
   `files()`: its group's, or the bare threads'). Touches no count.
 * `fd_lookup(t, x)`: `afile` at `x`, NULL or a file with one reference
-  for the caller (files/fd.lean's `lookup`); the ghost `gets` counts it.
+  for the caller (files/fdg.lean's `lookup`); the ghost `gets` counts
+  it.
 * `fd_install(t, f, ...)`: `ainst` at `f`, the descriptor or an error.
-  By fd.h's contract (files/fd.lean's `install`) a descriptor means the
-  table took over the caller's reference, an error that it is still
-  the caller's: the ghosts `handed` and `handf` count it and name the
-  file.
+  By fd.h's contract (files/fdg.lean's `install`) a descriptor means the
+  table took over the caller's reference, an error that it is still the
+  caller's: the ghosts `handed` and `handf` count it and name the file.
 * `fd_close(t, fd)`, `fd_dup2(t, oldfd, newfd, c)`: `aclose` at `fd`,
   `adup2` at `oldfd`; the ghost `tcall` counts the call. Each takes and
-  drops its references inside the table's own operation (fd.lean,
+  drops its references inside the table's own operation (fdg.lean,
   proved); the caller holds none.
 * `file_put(f)`: files/fdcall.lean's, the ghosts `puts` and `putf`.
 
@@ -80,13 +80,13 @@ to (`close_tr`, `dup_tr`, `dup2_tr`, `dup3_tr`; the structures
 * memory is as it was: the program stores nothing.
 
 As files/fdcall.lean, the reference theorem is the balance on the
-program's own runs; the link to files/fd.lean's invariant is grain
-c10's (fdcall.lean's header, "What the link to files/fd.lean lacks",
+program's own runs; the link to files/fdg.lean's invariant is grain
+c10's (fdcall.lean's header, "The link to files/fdg.lean",
 applies here unchanged).
 
 What is assumed beyond the model: the primitives' contracts
 (fdtab_prims.h; fd.h for the table's calls, emitted from
-files/fd.lean; calls.c's `files()` behind fd_table, trusted). The
+files/fdg.lean; calls.c's `files()` behind fd_table, trusted). The
 arguments are uint64_t in C and naturals here; no arithmetic is done
 on them.
 -/

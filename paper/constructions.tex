@@ -59,7 +59,7 @@ parts of allocation, switching, and hardware interaction are trusted.
 
 \subsection{Reference counts and the user boundary}
 Construct the counted objects of the file layer: descriptor tables
-(\code{files/fd.lean}), filesystem contexts
+(\code{files/fdg.lean}), filesystem contexts
 (\code{files/fscontext.lean}), and vnodes with the path walk
 (\code{files/vnode.lean}). Each count is stated as the references that
 exist: a vnode's count is the words naming it plus what the cores hold

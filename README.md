@@ -1631,27 +1631,22 @@ Map of the source tree:
                          files and mounts, what the walk reads of a
                          path's text, the frames of the links a walk
                          is following: trusted)
-      fd.lean            descriptor tables, proc's shareable
-                         resource: the operations under the adaptive
-                         lock's specification and the invariant
-                         (the open-file count, the share count, at
-                         most one stake in a table, a reserved slot
-                         empty and one CPU's); fd_step.lean
-                         the step closers, fd_w1..3.lean the step
-                         theorem's windows (fd_regen.py writes them),
-                         fd_inv.lean the refinement to the real lock
-                         and the theorems (open_file_count,
-                         freed_unnamed, table_count, teardown_alone,
-                         get_live, reserved_empty, reserved_alone);
-                         fd_tso.lean the same under
-                         x86-TSO (drf_tso_foot: a table's slots are
-                         its lock holder's, its copier's or its
-                         closer's; a new table's count its maker's);
-                         fd_gen.lean prints fd.c
+      fdg.lean           descriptor tables, proc's shareable
+                         resource, that grow from a small storage to
+                         FD_MAX: the program's text (two programs,
+                         the C's words and the table's own) and its
+                         invariant (the open-file count, the share
+                         count, at most one stake in a table, a
+                         reserved slot empty and one CPU's), checked
+                         on executions by fdg_sim.py; the step
+                         theorem, the view, the real lock and
+                         x86-TSO in fdg_*.lean; fd_size, select's
+                         cut (c26c); fdg_thm.lean what is cited;
+                         fd_gen.lean prints fd.c (c26b)
       fd.c               generated; fd.h; fd_alloc.c makes and frees
                          a table, trusted
       fscontext.lean     filesystem contexts (root, cwd, umask),
-                         in fd.lean's shape: the operations and the
+                         in fdg.lean's shape: the operations and the
                          invariant (the vnode count, the share
                          count, at most one stake in a context);
                          fscontext_step.lean the closers,
@@ -1696,7 +1691,7 @@ Map of the source tree:
                          reaches, SC and x86-TSO (getcwd's store by
                          model/Erase.lean); calls_vn_tab, _sim.lean,
                          calls_vn_phi.py the map; the descriptor half is
-                         calls_fd.lean's, a second program
+                         calls_fdg.lean's, a second program
       rw.lean            the copies between user memory and a file:
                          one chunk loop for read, getdents64 and
                          write, proved inside the dispatcher's range
@@ -1880,14 +1875,6 @@ Map of the source tree:
                          operations: every lookup, stat and read a
                          request, the position lock released across
                          it) trusted
-      fdg.lean           a descriptor table that grows, from a small
-                         storage to FD_MAX: the program's text (two
-                         programs, the C's words and the table's own)
-                         and its invariant, checked on executions by
-                         fdg_sim.py; fd.c is printed from it (c26b), the
-                         step theorem, the view, the real lock and
-                         x86-TSO in fdg_*.lean; fd_size, select's cut
-                         (c26c); fdg_thm.lean what is cited
       pipe2_lock.lean    the first layer of its invariant, proved:
                          two CPUs in sections of one pipe's lock, or
                          holding its call mutex, are one CPU (a table

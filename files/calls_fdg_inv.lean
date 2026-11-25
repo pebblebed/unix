@@ -6,8 +6,8 @@ import files.calls_fdg_ci
 # files/calls_fdg_inv.lean
 
 The descriptor calls joined to the growing table, with the lock's
-real bodies (PLAN.md, c26b; files/calls_fd_inv.lean over
-files/fdg.lean): files/calls_fdg_inv_tab.lean's refinement of `progR`
+real bodies (PLAN.md, c26b; over files/fdg.lean):
+files/calls_fdg_inv_tab.lean's refinement of `progR`
 to the joined program over the lock's specification, composed with
 files/calls_fdg_sim.lean's simulation of that program onto the
 table's (`joined`), and so beside a state of the logical program
@@ -16,8 +16,8 @@ Every theorem of files/calls_fdg_ci.lean is then of `progR`'s states,
 the program the C is; they are stated here, each the reading of the
 one named.
 
-What differs from files/calls_fd_inv.lean's statements is what
-differs in files/calls_fdg_ci.lean's: the slots are the logical
+What differs from the statements over a table of one fixed size is
+what differs in files/calls_fdg_ci.lean's: the slots are the logical
 state's, this memory's storages' words through each table's storage
 and size.
 -/

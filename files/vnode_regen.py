@@ -5,7 +5,7 @@
 # repository root:
 #   python3 files/vnode_regen.py
 #
-# As files/fd_regen.py does for the descriptor tables: the invariant
+# As files/fdg_regen.py does for the descriptor tables: the invariant
 # is read out of files/vnode.lean's text (model/clause_gen.py) and
 # written as data in files/vnode_data.lean, each piece proved to be
 # its definition; files/vnode_w1.lean to vnode_w8.lean are windows of
@@ -112,7 +112,7 @@ import model.Clause
 # files/vnode_data.lean
 
 files/vnode.lean's invariant as data (model/Clause.lean), as
-files/fd_data.lean is fd.lean's: the roles as formulas, the clauses
+files/fdg_data.lean is fdg.lean's: the roles as formulas, the clauses
 of `LocOK` and `GlobOK` as lists, the stakes in files and the filling
 of a mount, the two lists of what a CPU holds as entries, each tied
 to its definition by a theorem; the carry lemmas of this invariant;

@@ -13,8 +13,8 @@ fscontext_gen.lean, and the invariant; the step theorem is
 fscontext_step.lean's closers over fscontext_w1..2.lean's windows, and
 fscontext_inv.lean carries it to the program with the adaptive lock's
 real bodies and states the theorems; fscontext_tso.lean carries those
-to x86-TSO. The module has files/fd.lean's shape throughout, and that
-file's header says how the pieces fit.
+to x86-TSO. The module has files/fdg.lean's shape throughout, less its
+storages, and that file's header says how the pieces fit.
 
 A context is a group's root and current directory, each a vnode
 reference, and its umask, under one adaptive lock, with a count of

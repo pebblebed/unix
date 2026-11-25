@@ -5,18 +5,16 @@ import model.Trie
 /-!
 # files/fdg_cinv.lean
 
-The growing table's program with the adaptive lock's real bodies
-inlined (`progC`, 3211 instructions: the text files/fd.c is to be
-emitted from) against the same program over the lock's
-specification (`progP`), by model/Refine.lean, as files/fd_inv.lean
-does for the table that does not grow: the pc map computed from the
-one statement (`phiOf`), the check that every concrete instruction
-stutters or matches (`sim_ok`, in chunks of a hundred pcs), and
-`refines`: every state the concrete program reaches is, through the
-map, a state `progP` reaches. With files/fdg_vinv.lean's `sim` that
-state stands beside one of the logical program, which has the
-invariant (`c_view`); read off it, of the concrete program:
-`c_storage_out`, `c_storage_one_table`, `c_sized`,
+The growing table's program with the adaptive lock's real bodies inlined
+(`progC`, 3211 instructions: the text files/fd.c is to be emitted from)
+against the same program over the lock's specification (`progP`), by
+model/Refine.lean: the pc map computed from the one statement (`phiOf`),
+the check that every concrete instruction stutters or matches (`sim_ok`,
+in chunks of a hundred pcs), and `refines`: every state the concrete
+program reaches is, through the map, a state `progP` reaches. With
+files/fdg_vinv.lean's `sim` that state stands beside one of the logical
+program, which has the invariant (`c_view`); read off it, of the
+concrete program: `c_storage_out`, `c_storage_one_table`, `c_sized`,
 `c_reserved_empty`.
 -/
 

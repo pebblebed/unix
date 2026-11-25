@@ -156,7 +156,7 @@ set_option hygiene false in
 /-- The vnodes and the files held: the same count where the window
 says the list is unchanged (`hHV0`, given only where the goal is
 that equation, and looked up before the lemma is tried: files/
-fd_step.lean, `held_f`), else by the entries excepted. -/
+fdg_step.lean, `held_f`), else by the entries excepted. -/
 macro "held_v " hp:ident : tactic =>
   `(tactic| first
      | (have hk0 := hHV0; refine heldV_cnt hk0 $hp rfl ?_ rfl; frame_l)

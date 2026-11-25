@@ -5,17 +5,17 @@ import files.fdg_data
 # files/fdg_step.lean
 
 The closers of the step theorem over files/fdg.lean's invariant
-(PLAN.md, c26), one macro per kind of instruction: files/fd_step.lean's
-(`fd_local`, `fd_irr`, `fd_acq`, `fd_rel`, `fd_fget`, `fd_fput`,
-`fd_falloc`, `fd_slot`, `fd_resv`, `fd_box`, `fd_take`, `fd_get`,
-`fd_tput`, `fd_tlive`, `fd_refs1`, `fd_free`), each with one clause
-more to carry (`sown_mono`: the step takes no storage in hand), and
-the storages': `fd_ld` for a section's loads of the storage and the
+(PLAN.md, c26), one macro per kind of instruction: those a table of one
+fixed size needs (`fd_local`, `fd_irr`, `fd_acq`, `fd_rel`, `fd_fget`,
+`fd_fput`, `fd_falloc`, `fd_slot`, `fd_resv`, `fd_box`, `fd_take`,
+`fd_get`, `fd_tput`, `fd_tlive`, `fd_refs1`, `fd_free`), each with one
+clause more to carry (`sown_mono`: the step takes no storage in hand),
+and the storages': `fd_ld` for a section's loads of the storage and the
 size, `fd_clx` for a flag (which the growth's copy reads, so no other
-CPU's clauses may), `fd_pw` for a word of a storage in hand,
-`fd_salloc` and `fd_sfree` for the allocator's claim and the free,
-`fd_cap` and `fd_stor` for a table's size and storage.
-files/fdg_regen.py writes the windows that apply them pc by pc.
+CPU's clauses may), `fd_pw` for a word of a storage in hand, `fd_salloc`
+and `fd_sfree` for the allocator's claim and the free, `fd_cap` and
+`fd_stor` for a table's size and storage. files/fdg_regen.py writes the
+windows that apply them pc by pc.
 -/
 
 set_option warningAsError true
@@ -195,7 +195,7 @@ macro "held_r " hp:ident : tactic =>
 
 /-- The hypotheses for a step at a numeral pc: `k`'s clauses that are
 in force there, taken by name in the window (`have l_bTab := (h.loc
-k).bTab`, files/fd_regen.py lists them from the invariant's text) and
+k).bTab`, files/fdg_regen.py lists them from the invariant's text) and
 cut here: the ranges decided, the roles opened (`hp` itself is
 kept). -/
 syntax "cut_at " ident (ppSpace colGt ident)+ : tactic

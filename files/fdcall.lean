@@ -40,7 +40,7 @@ Linux's fdget_pos does:
     sys_getdents64   file_has_readdir(f)      ERR(ENOTDIR)  vfs_getdents_user(f, p, n)
     sys_lseek        file_has_lseek(f)        ERR(ESPIPE)   file_lseek(f, off, whence)
 
-Its shape is the sixth operation of files/fd.lean's test with the use
+Its shape is the sixth operation of files/fdg.lean's test with the use
 in the middle: `f = fd_lookup(fdt, fd)`, nothing that touches a count,
 then the one `file_put`.
 
@@ -103,7 +103,7 @@ every memory, so they hold whatever each primitive answers:
 * `fd_file(fd)`: the word `afile` at `fd`, NULL or a file. A file
   comes with one reference for the caller (calls.c: the calling
   group's table, or the bare threads', through fd.c's `fd_lookup`,
-  which is files/fd.lean's `lookup`); the ghost `gets` counts it.
+  which is files/fdg.lean's `lookup`); the ghost `gets` counts it.
 * `file_is_path(f)`: `aopath` at the file, zero or not.
 * the check: `achk` at the file, zero or not.
 * `file_pos_lock(f)` and `file_pos_unlock(f)`: the file's position
@@ -143,18 +143,18 @@ file, and used it once unless it was refused; the calls are the get,
 the O_PATH test where the instance refuses one, the use and the put,
 and no other (`shape2_calls`); memory is as it was.
 
-## The link to files/fd.lean
+## The link to files/fdg.lean
 
 The preferred form of the reference theorem is that the call's steps
-are the steps of fd.lean's sixth operation or stutters over words its
+are the steps of fdg.lean's sixth operation or stutters over words its
 invariant (`Inv`) does not read, so that `Inv`'s count equation
 (open_file_count) covers a CPU inside sys_read. It is made, for the
-six calls here, in files/calls_fd.lean and calls_fd_sim.lean (grain
+six calls here, in files/calls_fdg.lean and calls_fdg_sim.lean (grain
 c10): a test with these statements as operations, `fd_file` and
-`file_put` given fd.lean's bodies and every other call left as it is
-here, and a forward simulation (model/Sim.lean) of it onto fd.lean's
-`progA`. What this header once listed as lacking is there: the test;
-the steps fd.lean's program takes that this text does not (`pf = f`,
+`file_put` given fdg.lean's bodies and every other call left as it is
+here, and a forward simulation (model/Sim.lean) of it onto fdg.lean's
+`progP`. What this header once listed as lacking is there: the test;
+the steps fdg.lean's program takes that this text does not (`pf = f`,
 the jump to the drops, the `pt` test), computed outright at each
 call's test for a file; and that the checks, the position lock and
 the use write no word `Inv` reads (`slot`, `cloex`, `resv`, `refs`,

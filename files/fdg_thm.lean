@@ -6,8 +6,8 @@ import files.fdg_tso
 
 What Guarantees.lean cites of the descriptor table, read off the
 growing table's program with the lock's real bodies, `progC`, the
-text files/fd.c is emitted from (PLAN.md, c26b and c26c;
-files/fd_inv.lean's theorems over files/fdg.lean).
+text files/fd.c is emitted from (PLAN.md, c26b and c26c: a table of
+one fixed size's theorems, carried to files/fdg.lean).
 
 Each is of a state `progC` reaches, through files/fdg_cinv.lean's
 `refines` and files/fdg_vinv.lean's `sim` (`c_beside`): the state
@@ -44,7 +44,7 @@ below its size.
   A growth on another CPU is either all before the answer's section
   or all after it, the size changing only under the lock.
 
-What differs from files/fd_inv.lean's statements: a slot and a mark
+What differs from the fixed table's statements: a slot and a mark
 are words of a storage here, so `freed_unnamed` and `reserved_alone`
 say them of the logical state the program stands beside (the
 storage's words through the table's storage and size); `named_live`
@@ -52,7 +52,7 @@ of the storage's word below the size; `handout_unreserved` and
 `reserved_unseen` of the word the C loads or stores, `sl[i]` with
 `sl` the storage its section loaded. `get_live` has a fourth get,
 the call layer's lookup in the test's thirteenth operation, which
-fd_inv.lean's statement left out.
+the fixed table's statement left out.
 -/
 
 set_option warningAsError true
@@ -148,7 +148,7 @@ theorem sec_word {s a : Sys n} {c : Fin n} (hc : rmap.abs (s.cpu c) = rmap.proj 
   rw [ho "stor" (by decide) not_isP_stor, ho "cap" (by decide) not_isP_cap, hsl]
   simp [hnz, hlt]
 
-/-! ## fd_inv.lean's other five, of the growing table, and the marks' count -/
+/-! ## The other five, of the growing table, and the marks' count -/
 
 /-- A slot's mark, in the logical state the program stands beside
 (whose marks are this memory's storages' through each table's storage

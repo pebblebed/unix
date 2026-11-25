@@ -54,6 +54,10 @@ child's record across a reference it takes where the child is made,
 so another thread's reap cannot free it first; the judge, kept by
 the tag judge/pw2, read a freed record in every round before, none
 after; its entry below, "pw2 done").
+LANDED 2026-11-25, gated: x-delete-fd-lean (the first descriptor
+table's twenty modules and its three scripts deleted, the twins
+fdg* and calls_fdg* the only account; no emitted byte changed; its
+entry below, "x-delete-fd-lean done").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -101,8 +105,7 @@ sp2 (thread placement at creation, doc/sched-survey.md); w2e
 (rename), w2f (links), w2g (mount(2) "tmpfs"); u1f and u1g (FUSE's
 writes, after w2d and w2e); c25 (the three-module join, after the
 lending switch); the space-set shrink as a proved step (j2's
-finding); getcwd on vnode_path; the deletion of the old fd.lean
-family.
+finding); getcwd on vnode_path.
 OPEN WITH THE OWNER, none blocking: the lending hold above and the
 exponential-in-nesting wake bound; doc/sched-survey.md's five
 questions on placement; the hardware line "a not-present entry is
@@ -10013,6 +10016,81 @@ its 2000 rounds of a re-added descriptor, cut off by the harness's
 a load average of 7 on 14 cores); t_epoll does not vfork, and alone
 it agreed, 160 lines, three runs of three. A second full run, ended
 after the commit (8d21723): 39 of 39 programs agree.
+(x-delete-fd-lean, PEB-732; cut 2026-11-16 by c26c's "Kept, not
+deleted"; taken 2026-11-25)
+x-delete-fd-lean done, 2026-11-25: the first descriptor-table
+family is gone, a contraction as X12g was. No cited theorem changed
+and no emitted byte: `git diff` over the emitted .c is empty, and
+the "matches" lines are the 84 they were.
+DELETED. Twenty modules, 28 428 lines: files/fd.lean, fd_data,
+fd_step, fd_w1 to fd_w9, fd_inv, fd_tso, calls_fd, calls_fd_tab,
+calls_fd_sim, calls_fd_inv_tab, calls_fd_inv, calls_fd_tso; and the
+three scripts that wrote or fed them, 1 370 lines:
+files/calls_fdg_regen.py (the twin from calls_fd*.lean's text, the
+reason c26c kept them), fd_regen.py (fd_data and fd_w1..9 from
+fd.lean's text) and calls_fd_phi.py (calls_fd's `phiTail`). Their
+twenty roots in lakefile.toml's lean_lib; in files/Makefile, the
+fourteen first-family names in FDLEAN and six in FCGEN's,
+files.fd_tso on fd_gen's lake line and calls_fd_sim, calls_fd_inv
+and calls_fd_tso on fdcall_gen's.
+KEPT. files/fd_gen.lean and fd.c, fdtab*, fdcall*, every fdg* and
+calls_fdg* module, fdg_sim.py, fdg_regen.py, fdg_tso_regen.py,
+fdg_vregen.py and calls_fdg_phi.py: the kernel's text and what
+proves it. calls_fdg_inv_tab.lean's and calls_fdg_tso.lean's chunks
+say the retired script wrote them and that the file is now edited.
+VERIFIED, by reading and by the build. Every importer of the twenty
+(`import files.<name>` over the tree) was one of the twenty; no
+Python script, simulator, tool, test, Makefile line or census entry
+outside them read their text (fdg_sim.py reads fdg.lean; the fdg
+regens read fdg*.lean; calls_vn_phi.py reads vnode.lean);
+Guarantees.lean imports fdg_thm and calls_fdg_tso only and cites
+Files.Fdg and Files.CallsFdg(C) names only. The whole make from an
+empty cache built with the twenty absent, which no import of a
+kept module could survive.
+REWRITTEN, so the text stands without them. The twins' headers
+said "the twin of calls_fd*.lean ... read fd.lean as fdg.lean";
+each now says what it is, over fdg.lean's `progP`, and its
+pointers are to the twins' own lemmas (`glue_dead`, `region_gen`,
+`regOK`, `Fdg.rmap`, `Inv.resv_own`). calls_fdg.lean's prose still
+gave the first program's places; they are read now off its own
+literals and the printed map (`phiT`): the lookup 251 to 272, the
+put 733 to 739, sys_close's arm 276 to 309, sys_openat's 166, 167
+to 240 and 243, the round's second choice at 1502. calls_fdg_sim's
+"What is not here" names calls_fdg_inv* and calls_fdg_tso. Pointers
+from other modules to the deleted files (epoll, eventfd, fcntl,
+fdcall, fdtab, flight, pipe2call, opencall, resolve, vnode,
+fscontext*, calls_vn*, the generated fscontext_data and vnode_data
+and their regens, model/Clause, Count, Trie, clause_gen.py; the
+trusted epoll_alloc.c, eventfd_alloc.c and four prims headers, in
+comments) now name fdg.lean or the twin; paper/README.md's row
+cites fdg_thm. Documents: files/INVARIANTS.md (the head; "The calls
+joined to the table", now the twins' account, progR 5200
+instructions; "Memory ordering", the first family's account of a
+table of one size removed, its Relies on fd_alloc.c kept; the last
+paragraph's "the paragraphs above that name fd.lean ... are the
+first family's account" removed), README.md's tree (fdg.lean in
+fd.lean's place), HACKING.md (the build map's files/ and fdcall
+lines, the build-time table, measured on this build, and the worked
+examples re-pointed or marked as the deleted family's
+measurements), files/Makefile's head, doc/plan-board.html written
+again. Not rewritten: tools/lean-build-report.md and
+tools/lean-roots.py's dated comment, records of a measurement and
+of an event.
+BUILD TIME. Measured by putting the twenty back for one `lake
+build` of them alone over this build's cache, two threads, then
+deleting them again: 413 s wall, 624 module-seconds (fd_w1..9 400,
+fd_inv 46, fd_tso 15, calls_fd_inv_tab 49, calls_fd_tab 42,
+calls_fd_tso 27, the rest 45). A whole make is that much shorter,
+and fd_gen's and fdcall_gen's lines wait on none of it.
+GATE on the tree with this entry (main at fad74c1 and the change;
+a four-core cloud container, an empty .lake): make, no warning, 84
+"matches" lines (`fd.c matches fdg.lean`, `fdcall.c matches
+fdcall.lean`), the census passing with no new line; test/boot, the
+first run one FAIL, the requeue case's "every such round requeued
+both ways, no thread left waiting" (round 4: a thread waited 3
+rounds, the check allows 2; this change moves no kernel
+instruction), the second run PASS, 228 checks in 16 cases;
+test/diff PASS, 39 of 39 programs agree.
 (m2, smaller model; cut 2026-11-16 on n1k2's measurement; taken, 2026-11-16)
 m2 done, 2026-11-16: no frame is lost across process lifetimes;
 n1k2's 608 pages were thread units and the slab's records, made once

@@ -56,7 +56,7 @@ theorem inv_reach {s : Sys n} (h : Reach progA (init n) s) : Inv s :=
 /-! ## The concrete program
 
 The pc map is computed from the program's one statement, as
-files/fd_inv.lean's: the two programs are `test` over the real and the
+files/fdg_cinv.lean's: the two programs are `test` over the real and the
 abstract bodies, walked together; an acquire's or a release's real
 body maps by the specification's tables
 (concurrency/adaptive_spec.lean), everything else one to one. -/

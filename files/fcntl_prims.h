@@ -17,7 +17,7 @@
  * fd_table is files/fdtab_prims.h's. The rest of fcntl.c's calls are
  * emitted and proved: fd.h's fd_lookup, fd_install, fd_get_cloexec and
  * fd_set_cloexec (each of the last two takes the table's lock and
- * holds no reference after it, files/fd.lean), and files/vfs.h's
+ * holds no reference after it, files/fdg.lean), and files/vfs.h's
  * file_put (files/vnode.c), the one drop of a reference got. */
 #pragma once
 #include <stdint.h>

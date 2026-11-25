@@ -466,7 +466,7 @@ of the proved pipe's rings (files/pipe2.lean) in one object, a
 datagram socketpair a record ring (FILE_RECORD's shape), and
 SCM_RIGHTS moves file references from one process's table to a
 message and into another's (the descriptor table's install,
-files/fd.lean). It is native in the kernel or nowhere: a daemon
+files/fdg.lean). It is native in the kernel or nowhere: a daemon
 would add a round trip for nothing. Names in the filesystem need a
 socket inode on a writable filesystem (none here but FUSE's, PLAN.md
 u1a's question (5)); Linux's abstract names ("\0name", no inode)

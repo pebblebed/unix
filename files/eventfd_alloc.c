@@ -5,7 +5,7 @@
  * sys_eventfd2. The record lives as long as its open file: it is
  * made here with the file, and freed by the file's release, which
  * files/vnode.c runs when the last reference is dropped; a caller
- * inside an operation holds one (files/fd.lean), so no operation
+ * inside an operation holds one (files/fdg.lean), so no operation
  * runs on a freed record. The model's eventfds are there from the
  * start for that reason.
  *

@@ -10,7 +10,7 @@ fdg_cinv.lean prove their theorems under the sequentially consistent
 semantics. This module proves the data-race-freedom theorem's
 footprint discipline of the table's text, so that what is proved under
 SC holds of every state the program reaches under TSO, up to the store
-buffers. It is files/fd_tso.lean's method; what is new is that the
+buffers. What is new against a table of one fixed size is that the
 words a section stores are found through an address the table holds,
 and that address changes.
 

@@ -346,9 +346,15 @@ What builds what
       files/Makefile            proves rw.lean (with the proof-only
                                 rw_ledger.lean, the staged write's
                                 frame freed once), mem.lean (with the
-                                proof-only mem_tso.lean) and fd.lean
-                                (with fd_step, fd_w1..9 and fd_inv) and
-                                the proof-only fd_tso.lean, and
+                                proof-only mem_tso.lean) and fdg.lean
+                                (fd_gen, with fdg_lem, fdg_data,
+                                fdg_step, fdg_w1..14, fdg_inv,
+                                fdg_view, fdg_vstep, fdg_v1..7,
+                                fdg_vinv, fdg_cinv, fdg_tso_data,
+                                fdg_tso_chk, fdg_tso_key, fdg_foot,
+                                fdg_tso and fdg_thm, proof only,
+                                named in its lake build line or
+                                imported by those), and
                                 fscontext.lean (with fscontext_step,
                                 fscontext_w1..2, fscontext_inv and the
                                 proof-only fscontext_tso), and
@@ -384,14 +390,15 @@ What builds what
                                 lake build line),
                                 and ifs.lean (ifs_gen), and
                                 fdcall.lean (fdcall_gen, with the
-                                proof-only calls_fd, calls_fd_tab
-                                and calls_fd_sim, descriptor calls
-                                joined to fd.lean's invariant, and
-                                calls_fd_inv_tab and calls_fd_inv,
-                                the same over the lock's real
-                                bodies, and calls_fd_tso, those
-                                under x86-TSO, named in its lake
-                                build line), and
+                                proof-only calls_fdg, calls_fdg_tab,
+                                calls_fdg_sim and calls_fdg_ci,
+                                descriptor calls joined to fdg.lean's
+                                invariant, and calls_fdg_inv_tab and
+                                calls_fdg_inv, the same over the
+                                lock's real bodies, and calls_fdg_tso,
+                                those under x86-TSO, named in its
+                                lake build line or imported by it),
+                                and
                                 vncall.lean (vncall_gen, with the
                                 proof-only calls_vn, calls_vn_tab
                                 and calls_vn_sim, the calls that
@@ -787,22 +794,24 @@ their lines here say: "Slow step theorems", below):
                                        instructions; the join is
                                        dispatch_copy's theorems applied)
     files/rw                     4   (the chunk loops' per-pc invariant)
-    files/fd_w1 .. fd_w9       ~35 each (806 pcs in twenty-seven
-                                       windows; 315 s together and 1.2
-                                       GB on the cloud containers of
-                                       2026-11-14, where they were 1228
-                                       s and 4.9 GB before the clauses
-                                       were carried: "Slow step
-                                       theorems"; fd_data, the
-                                       invariant as data, 8)
-    files/fd_inv               ~40   (the simOK check over 2457
-                                       instructions in twenty-five
-                                       kernel chunks, each run down the
-                                       chunk with the pc map from a
-                                       trie; 401 s by index)
-    files/fd_tso               ~14   (the footprint's check over the
-                                       same instructions, likewise;
-                                       367 s by index)
+    files/fdg_w1 .. fdg_w14    ~43 each (the growing table's step
+                                       theorem, the clauses carried:
+                                       602 s together on a four-core
+                                       cloud container, 2026-11-25;
+                                       fdg_lem 22, fdg_data 13)
+    files/fdg_v1 .. fdg_v7     ~22 each (the view's simulation; 151 s
+                                       together)
+    files/fdg_cinv             ~88   (the simOK check of the lock's
+                                       real bodies, in chunks down the
+                                       list with the pc map from a
+                                       trie)
+    files/fdg_foot, _tso_key   ~28, ~21 (the footprint argument and
+                                       its key)
+    files/fdg_thm              ~31
+    files/calls_fdg_tab        ~90   (the joined program's check)
+    files/calls_fdg_inv_tab    ~185  (its refinement to the lock's
+                                       real bodies, 5200 instructions)
+    files/calls_fdg_tso        ~46
     files/fscontext_w1, w2     ~25 each (203 pcs in seven windows, by
                                        fd's macros ported, the clauses
                                        carried)
@@ -1496,7 +1505,7 @@ nothing is said of `W`. Plain
 stores under a lock: a `*_tso.lean` beside the module applies
 model/DRF.lean (`drf_tso`, or `drf_tso_foot` for a lock per object),
 as vm/kva_tso.lean, memory_management/page_alloc/frame_tso.lean and
-files/fd_tso.lean do. Plain stores read remotely through RMWs (the
+files/fdg_foot.lean do. Plain stores read remotely through RMWs (the
 thread state word): model/Lag.lean (`lag_view`), with the windows by
 `decide` and, where a window holds plain loads, the lock's words as
 the stable set, as threads/thread_tso.lean and
@@ -1685,7 +1694,7 @@ from the start. So write a new invariant as threads/life2_inv.lean does:
 the clauses read a CPU through a key (`key2`), the key reads the pc
 through a record of classes (`pcc`), and "neutral" is then `pcc q = pcc
 p` and no write to what the key reads, for free. The families whose
-closers are already linear (the windows generated by files/fd_regen.py
+closers are already linear (the windows generated by files/fdg_regen.py
 and scheduler/sleepq_regen.py, about a second a pc over three to four
 hundred pcs; memory_management/boot_alloc_inv.lean) are where the
 table is what is left to do.
@@ -1710,9 +1719,9 @@ same `make`, statements as they were.
 
 The clauses carried (model/Clause.lean).
 
-Where the closer is linear already and the invariant is large (files/
-fd.lean: 140 clauses, three lists of what a CPU holds, the stakes), a
-pc still costs seconds, and for no one reason: every pc takes every old
+Where the closer is linear already and the invariant is large (the
+first descriptor table's: 140 clauses, three lists of what a CPU
+holds, the stakes), a pc still costs seconds, and for no one reason: every pc takes every old
 clause apart and proves every new one, though a dozen or two are in
 force at a pc and one to five change (PLAN.md, X7's diagnosis: 2.3 s a
 pc, of which the split of the new record 0.85, the opening of the old
@@ -1722,7 +1731,7 @@ of fd's. The same data serves every pc:
 
 1. The invariant as data, generated. A script reads the roles, the
 clauses and the held lists out of the module's own text (model/
-clause_gen.py is the reader; files/fd_regen.py the first user) and
+clause_gen.py is the reader; files/fdg_regen.py a user) and
 writes a `*_data.lean`: each role a formula (`Fm`: pc tests, tests of
 locals, `and`, `or`), each clause a `Cl` (its range as a formula, the
 locals and the shared words its fact reads, the fact, and the proof
@@ -1733,7 +1742,7 @@ proves each is the definition it was read from, by `rfl` where it can
 clause misread does not compile. An invariant can be read this way if
 its clauses are `range → fact` with the pc in the range only, its roles
 positive formulas, its lists `if role then [x] else []` appended; the
-ones written since fd.lean are.
+ones written since the first descriptor table are.
 2. The check, by the kernel. `carryOK p q x w ex 0 locCl`: every clause
 but those in `ex` is out of force at `q`, or was in force at `p` with
 no local (`x`) or word (`w`) it reads written. `keepOK` is the same of
@@ -1757,8 +1766,9 @@ changes nothing and writes no word is one line, `exact neutral_pc h hp
 (by decide +kernel)`.
 
 What it gave (each module alone, two threads, a four-core cloud
-container, 2026-11-14; PLAN.md, X7, has the table): files/fd_w1..9,
-1228 s to 315 and 4.9 GB resident to 1.2, the .olean 120 MB to 14;
+container, 2026-11-14; PLAN.md, X7, has the table): the first
+descriptor table's windows (fd_w1..9, deleted since), 1228 s to 315
+and 4.9 GB resident to 1.2, the .olean 120 MB to 14;
 files/vnode_w1..5 and files/fscontext_w1..2 by the same reader in an
 hour each, 267 s to 89 and 98 to 50. The gain grows with the invariant:
 fd's 140 clauses four times, the vnode's 52 three, fscontext's 57 two.
@@ -2035,13 +2045,14 @@ substring finds the first: anchor on the newline.
 A check the kernel runs, without the walk (model/Trie.lean).
 
 A check of a program's text by `decide +kernel` in chunks (`simOK`
-against a specification, a footprint's discipline: files/fd_inv.lean,
-fd_tso.lean) is written by index: `(List.range' lo n).all fun p =>
+against a specification, a footprint's discipline: files/fdg_cinv.lean,
+fdg_tso.lean) is written by index: `(List.range' lo n).all fun p =>
 match progCL[p]? with ...`, with a table read inside it at `p`, `p + 1`
 and a branch's target (`phiTable.getD p`). The kernel reaches the
 element at `p` by `p` steps down the list, some dozens of reductions
-each, so the check is quadratic: at pc 0 an instruction of fd_inv's
-check costs 40 ms, at pc 2400 it costs 280, and fd_tso's is all walk
+each, so the check is quadratic: at pc 0 an instruction of the first
+descriptor table's check (fd_inv, deleted since) costs 40 ms, at pc
+2400 it costs 280, and its x86-TSO check's (fd_tso) is all walk
 (time one chunk low and one high before believing a per-pc figure).
 Two changes, the definitions and the statements left as they are:
 
@@ -2059,17 +2070,17 @@ Two changes, the definitions and the statements left as they are:
   that mention `rmap`; a definition applied to nothing, `seqAll
   insCheck`, does not open: write `fun p ins => insCheck p ins`).
 
-files/fd_inv: 401 s and 5.3 GB resident to under a minute and under 1
-GB; files/fd_tso: 367 s and 5.0 GB likewise. The chunks' memory went
+fd_inv: 401 s and 5.3 GB resident to under a minute and under 1 GB;
+fd_tso: 367 s and 5.0 GB likewise. The chunks' memory went
 with the walk: what the kernel held was the listing's tails.
 
 Two more walks of the same kind (PLAN.md, X14). `matchOK` reads the
 abstract program at the mapped pc, `Pa[m.φ p]?`: a walk down the
 other listing at every instruction that does not stutter (1477
-steps at most in files/calls_fd_inv_tab.lean, two thirds of its
-chunks). Copy `matchOK` with the lookup a function (`matchG`), prove
-the two equal for a lookup that is `Pa[i]?` (`matchOK_eq`: `unfold`,
-`rw`, `rfl`; `simp only` leaves two matchers unequal), and give it a
+steps at most in the first descriptor table's calls_fd_inv_tab.lean,
+two thirds of its chunks). Copy `matchOK` with the lookup a function
+(`matchG`), prove the two equal for a lookup that is `Pa[i]?`
+(`matchOK_eq`: `unfold`, `rw`, `rfl`; `simp only` leaves two matchers unequal), and give it a
 `Tr Instr`, printed from the listing's lines (one instruction a line,
 so a script can lay them out as `Tr.ofList` does; break lines only
 outside string literals). And a map already cut in rows
@@ -2585,17 +2596,17 @@ Lean
   are two atoms to omega. It happens to a `choose`'s value, a branch's
   condition, a compare-and-swap's test (all opened by `Expr.eval`),
   and to `Store.set_def`'s test. Rewrite before the subterms open,
-  with `↓` pre-lemmas (files/fd_step.lean: `choose_eval`,
+  with `↓` pre-lemmas (files/fdg_step.lean: `choose_eval`,
   `cond_lt_true` and the rest, `ite_eval_lit`); for a compare-and-
   swap, unfold only `step` and `execInstr`, lift the store's `if` out
   of the state (`sys_ite`) and split it, then open the expressions in
   each arm (`gopen_cas`); otherwise state the lemma with the instance
   as an ordinary implicit (`ite_false'`, `ite_le'`). Two records whose
-  projections compute alike are equal by `rfl` (fd_inv.lean's
+  projections compute alike are equal by `rfl` (fdg_tso.lean's
   `heldF_proj`) where `simp` would leave such instances behind.
 - `simp only [hp] at *` rewrites `hp` itself to `True`, so a later
   closer that names it fails. Destructure the clauses under fixed names
-  and simp exactly those (fd_step.lean's `open_k`).
+  and simp exactly those (scheduler/sleepq_step.lean's `open_k`).
 - A reference count is an equation of sums (model/Count.lean): the
   CPUs' contributions as one list per CPU of what it names, so a step
   that moves a reference between two locals keeps the count with no
@@ -2605,8 +2616,8 @@ Lean
   instructions passes 6 GB: the kernel re-unfolds the compiled
   program at every pc. Give both programs as literals (proved equal
   to the compiled ones once) and check the pcs in chunks of a hundred,
-  each its own theorem (files/fd_inv.lean).
-- A function by recursion over two statements at once (fd_inv.lean's
+  each its own theorem (files/fdg_cinv.lean).
+- A function by recursion over two statements at once (fdg_cinv.lean's
   `phiOf`, the pc map) is not structural, and the kernel does not
   reduce it; print its value as a literal and tie the two with
   `#guard`.

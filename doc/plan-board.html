@@ -192,8 +192,8 @@ content and the older board is doc/plan-board.html (written by
 tools/planboard.py).
 MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
 warning; one &quot;X matches Y&quot; line an emitted file, 84 of them, and the
-census at the end), then `test/boot/run.sh build/kernel.bin` (241
-checks), then `test/diff/run.sh
+census at the end), then `test/boot/run.sh build/kernel.bin` (228
+checks since j3), then `test/diff/run.sh
 build/kernel.bin` (39 programs agreeing with the reference kernel).
 A whole `make` from an empty .lake is over two hours on four cores
 and 16 GB; with the cache, minutes to half an hour by what changed.
@@ -210,12 +210,57 @@ truncation; the dispatcher&#x27;s step theorem split into
 syscall/dispatch.lean and dispatch_step.lean); and w2d&#x27;s directories,
 the proved family and the calls, below. g6e corrected the census&#x27;s C
 prototype table and reviewed all 28 calls whose classification changed.
+LANDED 2026-11-20, gated: p3 (a pipe read whose copy out faults
+counts and keeps as the reference kernel&#x27;s, by its page buffers: the
+generic layer&#x27;s peek and commit, files/pipe.c emitted from
+files/pipe2.lean and its proofs, the first pipe family deleted,
+t_rdfault&#x27;s pipe read lines judged; its entries below, &quot;p3, step 1&quot;
+to &quot;p3, step 3&quot;).
+LANDED 2026-11-22, gated: pw1 (a group&#x27;s record outlives every wake
+of it: the wakes after a release made in the section, or, the
+exit&#x27;s of the parent, across a counted reference; the judge, a
+commit kept by the tag judge/pw1 and not in the tree, bit at all six
+wakes it drives before, none after; its entry below, &quot;pw1 done&quot;).
+LANDED 2026-11-24, gated: j3 (one kernel: the judges built in the
+tree as flags and second kernels left it, kept by tags on 43ad62f,
+the last commit that built them; its entry below, &quot;j3 done&quot;). Two
+commits: 17a1079 holds only j3&#x27;s three deletions, its other paths
+left unstaged by a failed `git add`, and does not build (its
+Makefile still names the files); the commit after it is the rest.
+LANDED 2026-11-24, gated: pw2 (a vfork parent&#x27;s wait reads its
+child&#x27;s record across a reference it takes where the child is made,
+so another thread&#x27;s reap cannot free it first; the judge, kept by
+the tag judge/pw2, read a freed record in every round before, none
+after; its entry below, &quot;pw2 done&quot;).
+LANDED 2026-11-25, gated: x-delete-fd-lean (the first descriptor
+table&#x27;s twenty modules and its three scripts deleted, the twins
+fdg* and calls_fdg* the only account; no emitted byte changed; its
+entry below, &quot;x-delete-fd-lean done&quot;).
+COORDINATION. The Linear project &quot;Punix: the proved kernel
+(pebblebed/unix)&quot; in the PEB team (linear.app/pebblebed/project/
+punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
+plan as of 8d21723 (2026-11-24): area epics over the board&#x27;s rows and
+series, every grain an issue titled with its id (&quot;[pw2] ...&quot;), the
+dependencies stated here as blocks relations, HANDOFF&#x27;s queue as
+Todo (ready-for-agent where nothing blocks it), the questions below
+as ready-for-human. The workspace&#x27;s free plan caps active issues, so
+finished subtrees are archived (search with archived shown). This
+file stays the record: write the grain&#x27;s entry here, then the issue.
+A grain that has passed the gate is committed and pushed to main
+without waiting for a further word (the owner, 2026-11-24; the
+project&#x27;s rules said &quot;only on kma&#x27;s word&quot; until then; HACKING.md,
+&quot;Landing&quot;).
 IN FLIGHT, in order of how near each is.
 (1) G8p, part 2: port scheduler/whole3&#x27;s family onto runqueue3&#x27;s
 enqueue, so that the scheduler&#x27;s liveness and INTR_OFF_MAX are
-theorems of the running text again (expected 7 400 at four CPUs,
-by arithmetic); until then every document that states them says
-they are of the enqueue before the flip.
+theorems of the running text again. Whole4 now bounds the new
+enqueue section, the pick and the wait behind earlier queue tickets.
+For one default checked queue operation, wrapper entry through ticket
+release, Whole4 now proves 267 + 93 * n source-model steps (639 at
+four CPUs): a run-queue lock is the newest a CPU holds, so its
+release compares once. The earlier whole-chain estimate of 7 400
+omits the wrappers. Until the port is complete the whole-pass and interrupt
+bounds remain qualified wherever stated.
 (2) THE LENDING SWITCH IS HELD (the coordinating session&#x27;s hold,
 which the owner may lift): priority lending is proved of a model
 whose locks and thread records are never freed or reused
@@ -231,19 +276,14 @@ SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.
 QUEUE, each cut from something a done grain left owed (its entry
-below has the detail): pw1 (a wake
-of a process&#x27;s channel after proc_lock is released: a possible
-write to a freed record, by reading only; wants a judge like p4&#x27;s);
-m6 (two groups on one address space can panic space_protect and
-space_unmap_run, by reading only); p3 (the pipe&#x27;s read by
-peek-then-commit, so a faulting read loses no bytes); n2c (UDP and
+below has the detail): m6 (two groups on one address space can panic space_protect and
+space_unmap_run, by reading only); n2c (UDP and
 names through netd), n2f&#x27;s cut 2 (AF_UNIX bind, listen, accept);
 sp2 (thread placement at creation, doc/sched-survey.md); w2e
 (rename), w2f (links), w2g (mount(2) &quot;tmpfs&quot;); u1f and u1g (FUSE&#x27;s
 writes, after w2d and w2e); c25 (the three-module join, after the
 lending switch); the space-set shrink as a proved step (j2&#x27;s
-finding); getcwd on vnode_path; the deletion of the old fd.lean
-family.
+finding); getcwd on vnode_path.
 OPEN WITH THE OWNER, none blocking: the lending hold above and the
 exponential-in-nesting wake bound; doc/sched-survey.md&#x27;s five
 questions on placement; the hardware line &quot;a not-present entry is
@@ -252,8 +292,10 @@ manual); w2a&#x27;s questions (file mmap of tmpfs later; size half of
 memory; no writable /; hard links yes); t2&#x27;s three constants for
 the thread cap; s3&#x27;s choice that a fault in init exits rather than
 panics; n2f&#x27;s ETOOMANYREFS for an AF_UNIX socket passed over
-AF_UNIX; whether the two findings by reading (pw1, m6) go
-ahead of new features.
+AF_UNIX; whether the findings by reading (m6) go ahead of new
+features (pw1 and pw2 did, on the owner&#x27;s word, 2026-11-22 and 24); LOCKORDER_CHECK=0
+under &quot;One kernel&quot; (Decisions): the checker always on and the switch
+gone, or the switch kept as the one exception.
 HOW THE WORK WAS RUN, for what it is worth to the next hand. One
 grain a commit on main, gated; a statement tried on executions (a
 simulator with mutants) before it is proved; a judge (a test that
@@ -494,21 +536,21 @@ did the grains are stopped and hold nothing that is not on origin.</pre>
       <th scope="col" class="n">Emitted share</th><th scope="col" class="n">Lean</th>
       <th scope="col">Emitted files</th><th scope="col">Largest trusted</th><th scope="col">Row that retires it</th></tr></thead>
     <tbody>
-<tr><th scope="row"><code>arch/x86_64</code></th><td class="n">2,060</td><td class="n">5,908</td><td class="n">26%</td><td class="n">19,317</td><td>entry.S, fpu.c, intr.c, sigframe.c, sigreturn.c, trap.c, uaccess_fixup.c, uaccess_site.S, uaccess_wrap.c</td><td>start.c (the boot exercise), mmu.c, user.c, entry.S</td><td>Hardware facts stay axioms. V3 retires mmu_kpte&#x27;s table.</td></tr>
-<tr><th scope="row"><code>concurrency</code></th><td class="n">381</td><td class="n">1,047</td><td class="n">27%</td><td class="n">92,703</td><td>adaptive.c, corelock.c, lend.c, turnstile.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>Emitted but for primitives and the handlers.</td></tr>
-<tr><th scope="row"><code>threads</code></th><td class="n">233</td><td class="n">604</td><td class="n">28%</td><td class="n">17,691</td><td>thread.c, thread_alloc.c, thread_life.c</td><td>thread_alloc.c (the cache); exit and the reaper are emitted</td><td>V5 (the thread cache)</td></tr>
-<tr><th scope="row"><code>scheduler</code></th><td class="n">748</td><td class="n">1,018</td><td class="n">42%</td><td class="n">62,053</td><td>loop.c, runqueue.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>No row yet for sched.c.</td></tr>
+<tr><th scope="row"><code>arch/x86_64</code></th><td class="n">2,060</td><td class="n">5,908</td><td class="n">26%</td><td class="n">19,318</td><td>entry.S, fpu.c, intr.c, sigframe.c, sigreturn.c, trap.c, uaccess_fixup.c, uaccess_site.S, uaccess_wrap.c</td><td>start.c (the boot exercise), mmu.c, user.c, entry.S</td><td>Hardware facts stay axioms. V3 retires mmu_kpte&#x27;s table.</td></tr>
+<tr><th scope="row"><code>concurrency</code></th><td class="n">381</td><td class="n">959</td><td class="n">28%</td><td class="n">93,126</td><td>adaptive.c, corelock.c, lend.c, turnstile.c, xcall.c</td><td>headers, the lock and cross-call primitives, xcall_handlers.c, lockorder.c (the run-time order check)</td><td>Emitted but for primitives and the handlers.</td></tr>
+<tr><th scope="row"><code>threads</code></th><td class="n">233</td><td class="n">610</td><td class="n">28%</td><td class="n">17,691</td><td>thread.c, thread_alloc.c, thread_life.c</td><td>thread_alloc.c (the cache); exit and the reaper are emitted</td><td>V5 (the thread cache)</td></tr>
+<tr><th scope="row"><code>scheduler</code></th><td class="n">748</td><td class="n">1,018</td><td class="n">42%</td><td class="n">63,868</td><td>loop.c, runqueue.c, runqueue3.c, sleepq.c, wakelist.c</td><td>sched.c (glue around the loop), pollwait.c</td><td>No row yet for sched.c.</td></tr>
 <tr><th scope="row"><code>time</code></th><td class="n">410</td><td class="n">291</td><td class="n">58%</td><td class="n">10,548</td><td>callout.c, epoch.c, handoff.c, tick.c</td><td>callout_glue.c and headers; callout.c and tick.c are emitted</td><td>P3 (the callouts)</td></tr>
 <tr><th scope="row"><code>memory_management</code></th><td class="n">474</td><td class="n">460</td><td class="n">51%</td><td class="n">13,325</td><td>boot_alloc.c, frame.c, share.c, slab.c</td><td>boot_map.c, the tables, headers; the slab and the boot allocator are emitted</td><td>V5 (the slab)</td></tr>
-<tr><th scope="row"><code>vm</code></th><td class="n">544</td><td class="n">1,976</td><td class="n">22%</td><td class="n">28,014</td><td>kva.c, kva_region.c, slot_arena.c, space_switch.c, space_vm.c</td><td>space.c, kstack.c; the region allocator is emitted</td><td>V1 to V3</td></tr>
+<tr><th scope="row"><code>vm</code></th><td class="n">544</td><td class="n">1,899</td><td class="n">22%</td><td class="n">28,014</td><td>kva.c, kva_region.c, slot_arena.c, space_switch.c, space_vm.c</td><td>space.c, kstack.c; the region allocator is emitted</td><td>V1 to V3</td></tr>
 <tr><th scope="row"><code>syscall</code></th><td class="n">2,443</td><td class="n">880</td><td class="n">74%</td><td class="n">7,842</td><td>dispatch.c, ucopy.c</td><td>syscall.h, dispatch_prims.h</td><td>S1</td></tr>
-<tr><th scope="row"><code>files</code></th><td class="n">5,269</td><td class="n">11,335</td><td class="n">32%</td><td class="n">164,416</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_pages.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, initramfs.c, consdev.c; pipe.c is emitted</td><td>F1 and F2</td></tr>
-<tr><th scope="row"><code>proc</code></th><td class="n">852</td><td class="n">3,847</td><td class="n">18%</td><td class="n">13,859</td><td>exec_load.c, exec_stack.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c</td><td>P1 and P2</td></tr>
+<tr><th scope="row"><code>files</code></th><td class="n">5,517</td><td class="n">11,509</td><td class="n">32%</td><td class="n">142,541</td><td>cwdcall.c, epoll.c, eventfd.c, fcntl.c, fd.c, fdcall.c, fdtab.c, flight.c, fscontext.c, fuse.c, fuse_node.c, fuse_opts.c, fuse_reply.c, ifs.c, mem.c, mtab.c, mtabd.c, netdev.c, opencall.c, pack.c, path.c, pipe.c, pipe2call.c, pollscan.c, resolve.c, rw.c, sock.c, tmpfs_dir.c, tmpfs_pages.c, vncall.c, vnode.c</td><td>vfs.c (the path&#x27;s text, the mount table), calls.c, initramfs.c, consdev.c; pipe.c is emitted</td><td>F1 and F2</td></tr>
+<tr><th scope="row"><code>proc</code></th><td class="n">852</td><td class="n">3,903</td><td class="n">18%</td><td class="n">13,859</td><td>exec_load.c, exec_stack.c, proc_table.c, proc_tree.c, sigfatal.c, sigmask.c, sigtake.c</td><td>proc.c, sys.c, exec.c, signal.c</td><td>P1 and P2</td></tr>
 <tr><th scope="row"><code>devices</code></th><td class="n">869</td><td class="n">2,352</td><td class="n">27%</td><td class="n">14,921</td><td>console_io.c, ldisc.c, pci_cfg.c, tty_io.c, virtq.c</td><td>tty.c, printk.c; tty_write and console_write are emitted</td><td>F3 (the line discipline)</td></tr>
 <tr><th scope="row"><code>lib</code></th><td class="n">122</td><td class="n">61</td><td class="n">67%</td><td class="n">893</td><td>string.c</td><td>strstr.c, panic.c; string.c&#x27;s five functions are emitted</td><td>No row.</td></tr>
     </tbody>
-    <tfoot><tr><th scope="row">All</th><td class="n">14,405</td><td class="n">29,779</td>
-      <td class="n">33%</td><td class="n">445,582</td>
+    <tfoot><tr><th scope="row">All</th><td class="n">14,653</td><td class="n">29,850</td>
+      <td class="n">33%</td><td class="n">425,946</td>
       <td colspan="3">Lines count less than what they guard: the emitted share is the locks, the scheduler, the queues, the shootdown, the cross-call, the allocators of frames and regions, the reference counts of files and vnodes, and every user pointer the dispatcher takes.</td></tr></tfoot>
   </table>
   </div>

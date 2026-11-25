@@ -8,11 +8,12 @@ import concurrency.adaptive_spec
 # files/fdg.lean
 
 A descriptor table that grows on demand (PLAN.md, c26; the owner's
-ruling (5) of 2026-11-15): files/fd.lean's program with the table's
-slots moved out of the table into a storage the table names, and its
-invariant with the table's size and storage as state. A proof-only
-module until the family is whole: files/fd.c is still emitted from
-files/fd.lean, whose theorems are of that text.
+ruling (5) of 2026-11-15): the program of a table of one fixed size
+(the first family, files/fd.lean, which fd.c was emitted from before
+c26b; deleted, PLAN.md, x-delete-fd-lean) with the table's slots
+moved out of the table into a storage the table names, and its
+invariant with the table's size and storage as state. files/fd.c is
+printed from this module's operations by files/fd_gen.lean.
 
 The table. `struct fdtable` keeps its lock and its count of sharing
 groups and gains a size (`cap`, the C's `size`) and the address of its
@@ -43,7 +44,7 @@ Two programs from one text. Every function takes `p`: with `p` true a
 slot is its storage's word, which is the C (`progP` over the lock's
 specification, `progC` over its real bodies); with `p` false it is
 the table's own word, `slot`, `cloex` and `resv` at `t * FD_MAX + i`
-as in files/fd.lean, and the program (`progA`) is the one the count
+as in the fixed table, and the program (`progA`) is the one the count
 invariant is over. The two have the same instructions at the same
 places but for those words; what `progA` keeps of the storages is
 their bookkeeping (which table has which, who holds one, the
@@ -53,8 +54,8 @@ after every step that the tables' words of the first are the second's
 storages seen through each table's `stor` and `cap`: the relation the
 simulation between the two is to prove.
 
-The invariant (`Inv`) is files/fd.lean's (the two counts, a stake in
-a table, the reserved slots) and, new here: what a section has loaded
+The invariant (`Inv`) is the fixed table's (the two counts, a stake
+in a table, the reserved slots) and, new here: what a section has loaded
 is the table's storage and size (`slF`, `capF`); an index used is
 below the size (`iLtN` and its like); slots and marks from the size
 up are empty (`capZ`); a table with a share has a size and a storage
@@ -73,7 +74,7 @@ to the growth that each must fail) and its step theorem is owed, with
 everything that follows it (PLAN.md, c26, "What is left").
 
 The model's allocators are files/fd_alloc.c's contracts, trusted as
-in files/fd.lean: a table no one names, live with one share, and a
+for the fixed table: a table no one names, live with one share, and a
 storage no one names, every word of it zero (the zeroing written out,
 `storeNew`); a free is an exchange, a draining instruction.
 -/

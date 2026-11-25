@@ -7,7 +7,7 @@ import model.Erase
 
 The simulation of files/calls_vn.lean's joined program onto
 files/vnode.lean's, and what it gives (PLAN.md, grains c22 and c23;
-files/calls_fd_sim.lean is the descriptor side's, and this is its
+files/calls_fdg_sim.lean is the descriptor side's, and this is its
 construction): every state the joined program reaches, on any number
 of CPUs, is related to a state vnode.lean's program reaches (`joined`:
 the same counts, file words and mount words, each CPU at the mapped
@@ -78,7 +78,7 @@ variable {n : Nat}
 
 /-! ## Runs of vnode.lean's program that leave memory alone
 
-(files/calls_fd_sim.lean's `lrun`, written again so that this side
+(files/calls_fdg_sim.lean's `lrun`, written again so that this side
 builds without the descriptor table's family.) -/
 
 /-- An instruction that reads and writes its CPU's locals only. -/
@@ -462,7 +462,7 @@ theorem held_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) {y : Nat} 
 /-! ## A vnode a call is using
 
 Two facts of the joined text, each of a set of places from how the
-text enters them (files/calls_fd_sim.lean's `region_gen`, written
+text enters them (files/calls_fdg_sim.lean's `region_gen`, written
 again), and what they give at a use. -/
 
 /-- A fact `Q` of the locals `xs` at the places `R`: they are entered

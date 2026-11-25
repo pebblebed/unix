@@ -28,7 +28,7 @@
  * that is the caller's until it commits or gives it back, naming no
  * file), fd_commit (the file's reference handed to the reserved slot)
  * and fd_unreserve (the slot given back, empty), all emitted from
- * files/fd.lean, and vfs.h's file_put (emitted, files/vnode.c). */
+ * files/fdg.lean, and vfs.h's file_put (emitted, files/vnode.c). */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>

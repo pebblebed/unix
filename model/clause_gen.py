@@ -1,7 +1,7 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
 # A per-pc invariant's Lean text read as data (model/Clause.lean;
 # HACKING.md, "Slow step theorems": the clauses carried). The step
-# theorems' generators (files/fd_regen.py) use it to
+# theorems' generators (files/fdg_regen.py and the like) use it to
 #   - parse the roles, the clauses of the per-CPU structures and the
 #     lists of what a CPU holds out of the module that states them,
 #     in the fragment they are written in: ranges of the pc,

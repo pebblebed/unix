@@ -9,7 +9,7 @@ of references": a sum over the CPUs of what each holds (`cpuSum`), and
 the number of words of an array below a bound that hold a value
 (`countBelow`), with the one lemma each that a step needs: how the sum
 moves when one CPU changes, and how the count moves when one word is
-stored. files/fd.lean is the first client (a file's count is the
+stored. files/fdg.lean is a client (a file's count is the
 slots naming it plus the references the CPUs hold).
 -/
 

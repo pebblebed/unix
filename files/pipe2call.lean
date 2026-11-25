@@ -62,13 +62,13 @@ and when it answers no error copies the eight bytes of the two
 numbers out of the scratch area and then calls exactly one of the
 other two: sys_pipe2_commit when the copy moved every byte,
 sys_pipe2_abort when it faulted. So the two descriptors are reserved
-(taken, naming no file: files/fd.lean, `reserve`) before the pipe's
+(taken, naming no file: files/fdg.lean, `reserve`) before the pipe's
 files are installed, the numbers reach the program before either
 names a file, and a fault leaves no descriptor: this is Linux's
 do_pipe2 (get_unused_fd_flags twice, copy_to_user, then fd_install
 twice, or fput and put_unused_fd twice and EFAULT). Nothing is undone
 by descriptor number: a slot given back is one this thread reserved
-and no other thread can have touched (files/fd.lean's invariant,
+and no other thread can have touched (files/fdg.lean's invariant,
 `rcount`, `rempty`; a dup2 onto it is EBUSY and a close of it EBADF
 meanwhile).
 
@@ -85,7 +85,7 @@ and, after them, what the call's second half needs (the table, the
 two numbers, the two files, the close-on-exec bit); `pipe2_kept`
 reads those back. pipe_create is files/pipe_alloc.c's (trusted);
 fd_reserve, fd_commit and fd_unreserve are files/fd.c's (emitted from
-files/fd.lean); file_put is files/vnode.c's (emitted).
+files/fdg.lean); file_put is files/vnode.c's (emitted).
 
 ## The model
 
@@ -156,7 +156,7 @@ The calls each function's text makes are those above, in that order,
 and no other (`calls_eq`).
 
 As c1's, this is the balance on the program's own runs. The link to
-files/fd.lean's invariant (open_file_count, a slot's reference and a
+files/fdg.lean's invariant (open_file_count, a slot's reference and a
 CPU's held one; `rcount`, a reserved slot and the CPU that holds it)
 and to files/pipe.lean's (the ends' counts) is the larger model's
 (grain c10) and is not claimed.

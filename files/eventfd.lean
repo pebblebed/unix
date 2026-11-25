@@ -34,7 +34,7 @@ what that order buys.
 
 The record is made by eventfd_create and freed by its file's release
 (files/eventfd_alloc.c, trusted): a caller inside an operation holds a
-reference to the open file (files/fd.lean), so the record outlives
+reference to the open file (files/fdg.lean), so the record outlives
 every call on it. The model's eventfds are there from the start.
 
 ## What a call answers

@@ -29,7 +29,7 @@ file (`f->refs`, `f->v`) and `flive` (the allocator's view: not zero
 while allocated); `mroot`, `mcov` and `mlive` per mount; and the
 test's `ext` and `fext`, the references to a vnode and to a file kept
 where this module does not look (for a file: the descriptor tables,
-files/fd.lean). Vnodes are 1..NV, files 1..NF and mounts 1..NM in the
+files/fdg.lean). Vnodes are 1..NV, files 1..NF and mounts 1..NM in the
 test; 0 is NULL.
 
 What is emitted: `vnode_get`, `vnode_put` (the release at zero is

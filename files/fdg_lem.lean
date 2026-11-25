@@ -4,16 +4,16 @@ import files.fdg
 /-!
 # files/fdg_lem.lean
 
-The lemmas of files/fdg.lean's step theorem (PLAN.md, c26): what
-another CPU's step leaves of a CPU's clauses (`GlobOK.frame`, with the
-stake in a table and the storage in hand read off the pc), a step
-assembled (`Inv.step_gen` and what a step must leave of the storages'
-clauses, `SOK`), and the steps by the word they write. files/fd.lean's
-own, with the table's size and storage: a store to a slot or a mark
-is below the size (`capZ`); and new, the storages' steps: a storage
-taken from the allocator, a word of a storage in hand, a table's size,
-a table's storage (made, replaced by a growth, taken out by the last
-put), a storage freed.
+The lemmas of files/fdg.lean's step theorem (PLAN.md, c26): what another
+CPU's step leaves of a CPU's clauses (`GlobOK.frame`, with the stake in
+a table and the storage in hand read off the pc), a step assembled
+(`Inv.step_gen` and what a step must leave of the storages' clauses,
+`SOK`), and the steps by the word they write. Those a table of one fixed
+size has too, with the size and storage: a store to a slot or a mark is
+below the size (`capZ`); and new, the storages' steps: a storage taken
+from the allocator, a word of a storage in hand, a table's size, a
+table's storage (made, replaced by a growth, taken out by the last put),
+a storage freed.
 -/
 
 set_option warningAsError true

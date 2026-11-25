@@ -8,7 +8,7 @@ import model.Clause
 # files/fscontext_data.lean
 
 files/fscontext.lean's invariant as data (model/Clause.lean), as
-files/fd_data.lean is fd.lean's: the roles as formulas, the clauses
+files/fdg_data.lean is fdg.lean's: the roles as formulas, the clauses
 of `LocOK` and `GlobOK` as lists, the two kinds of stake, the two
 lists of what a CPU holds as entries, each tied to its definition by
 a theorem; the carry lemmas of this invariant; and `neutral_pc`, the

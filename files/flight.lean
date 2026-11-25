@@ -18,7 +18,7 @@ a counted holder like any other.
 The model's words: `refs f`, file `f`'s count (files/vfs.h, struct
 file's `refs`); `cell i`, cell `i` (0 empty, else a file); and `ext
 f`, proof only, the references to `f` the rest of the kernel keeps
-(the descriptor tables' slots: files/fd.lean has their theorem, and
+(the descriptor tables' slots: files/fdg.lean has their theorem, and
 this module takes them as a number, as files/vnode.lean does).
 
 ## The operations
@@ -38,7 +38,7 @@ cell cannot both get the file.
 
 There is no lock and no plain store: every write of a cell is a
 compare-and-swap or an exchange, and of a count an atomic add or
-`file_put`'s compare-and-swap (files/fd.lean's `decr`, the text of
+`file_put`'s compare-and-swap (files/fdg.lean's `decr`, the text of
 files/vnode.c's file_put on the count). So the theorems hold of
 x86-TSO runs by `Model.ReachT_storeFree`.
 
@@ -75,7 +75,7 @@ def seqs : List Stmt → Stmt
   | [s] => s
   | s :: r => .seq s (seqs r)
 
-/-- An atomic decrement, as a compare-and-swap loop (files/fd.lean's
+/-- An atomic decrement, as a compare-and-swap loop (files/fdg.lean's
 `decr`): `ov` is the value the successful exchange replaced. -/
 def decr (r : Ref) : Stmt := seqs [
   .load "ov" r,
@@ -84,7 +84,7 @@ def decr (r : Ref) : Stmt := seqs [
     (.seq (.assign "ov" (v "sn")) (.cas "sn" r (v "ov") (.sub (v "ov") (.lit 1))))]
 
 /-- files/vnode.c's `file_get` and `file_put` on the count, as
-files/fd.lean has them. -/
+files/fdg.lean has them. -/
 def fileGet (x : String) : Stmt := .call s!"file_get({x})" (.fetchAdd "_" (refsOf (v x)) (.lit 1))
 def filePut (x : String) : Stmt := .call s!"file_put({x})" (decr (refsOf (v x)))
 

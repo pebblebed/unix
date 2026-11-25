@@ -5,35 +5,30 @@ import files.fdg_vinv
 /-!
 # files/calls_fdg_sim.lean
 
-The twin of files/calls_fd_sim.lean over the growing descriptor table
-(files/fdg.lean; PLAN.md, c26b), written by files/calls_fdg_regen.py:
-the simulation, onto `progP`; the theorems read off it are in
-files/calls_fdg_ci.lean.
-Where the text below says fd.lean, its program or its operations,
-read files/fdg.lean's with the storages' words (`progP`); the places
-are that program's. What follows is files/calls_fd_sim.lean's own
-account.
-
-The descriptor calls' steps are steps of files/fd.lean's program
-(PLAN.md, grain c10): a forward simulation (model/Sim.lean) of the
-joined program of files/calls_fd.lean onto fd.lean's `progA`, and the
-table's invariant read of a CPU inside a call.
+The descriptor calls' steps are steps of the growing table's program
+(files/fdg.lean; PLAN.md, grains c10 and c26b): a forward simulation
+(model/Sim.lean) of the joined program of files/calls_fdg.lean onto
+fdg.lean's `progP`, the program over the storages' words, and the
+table's invariant read of a CPU inside a call; the theorems read off
+it are in files/calls_fdg_ci.lean. Where the text below says
+fdg.lean's program or its operations, it is `progP`, and the places
+are that program's.
 
 ## The theorem
 
 `joined`: every state the joined program reaches is related to a
-state fd.lean's program reaches, by model/Refine.lean's equation of
-projections under files/calls_fd_tab.lean's map: the same words
+state fdg.lean's program reaches, by model/Refine.lean's equation of
+projections under files/calls_fdg_tab.lean's map: the same words
 (`slot`, `cloex`, `resv`, `refs`, `fcnt`, `tlive`, `box`, the lock's
-owner), the same values of fd.lean's locals, each CPU at the mapped
-place. So fd.lean's `Inv` holds of the related state (`joined_inv`),
+owner), the same values of fdg.lean's locals, each CPU at the mapped
+place. So fdg.lean's `Inv` holds of the related state (`joined_inv`),
 and what it says of words and of those locals it says of the joined
 state:
 
 * `open_file_count`: a file's count is the slots naming it and the
   references the CPUs hold, where a CPU inside sys_read, sys_write,
   sys_getdents64, sys_lseek, sys_fstat or sys_ioctl holds what
-  fd.lean's sixth operation holds at the place it is mapped to, one
+  fdg.lean's sixth operation holds at the place it is mapped to, one
   inside sys_close what its seventh holds, one inside sys_dup2 what
   its sixth or eighth holds, one inside sys_dup3 what its eighth
   holds, one inside sys_openat what its fifth holds, one inside sys_dup or
@@ -58,72 +53,72 @@ state:
   three, at the store that takes the mark away, the slot named is
   marked and is held reserved by this CPU and by no other. That is
   what fd.h requires of those functions' callers; here it is a
-  theorem of the joined state, by fd.lean's `Inv.resv_own`, and no
+  theorem of the joined state, by fdg.lean's `Inv.resv_own`, and no
   longer the callers' contract.
 
 This is the preferred form of fdcall.lean's reference theorem: the
-call's steps are the steps of fd.lean's sixth operation or stutters
+call's steps are the steps of fdg.lean's sixth operation or stutters
 over words its invariant does not read.
 
 ## How
 
 A step of the joined program is answered, by its instruction's kind
-(files/calls_fd_tab.lean's `cls`, checked of every instruction by
+(files/calls_fdg_tab.lean's `cls`, checked of every instruction by
 evaluation): by nothing (a stutter), by the same instruction (a
-match), or at the named places by a run of fd.lean's program computed
+match), or at the named places by a run of fdg.lean's program computed
 outright (`lrun`: instructions that leave memory alone, so the run is
 a function of the one CPU):
 
 * `glue_op6`, `glue_op7`, at an arm's ghost `op = 6` or `op = 7`:
-  fd.lean's program chooses that operation and walks its chain of
+  fdg.lean's program chooses that operation and walks its chain of
   tests to the operation's test for a table;
 * `glue_tab6`, `glue_tab7`, at the test for a table: with one it
   falls into the operation; with none it ends its round, having
   nothing to drop, and is at its choice again;
-* `glue_null`, at a call's test for a file: with none fd.lean's
+* `glue_null`, at a call's test for a file: with none fdg.lean's
   program ends its round the same way; with one it passes the
-  round's first drop (no table to put: fd.lean's `ptZ`), enters the
+  round's first drop (no table to put: fdg.lean's `ptZ`), enters the
   second, and stands at the put's first instruction. That it stands
   there from now on, before the call has made the calls between, is
-  the difference in order between the two programs: fd.lean's round
+  the difference in order between the two programs: fdg.lean's round
   puts the file at once and this text uses it first, and nothing the
-  use does is a step of fd.lean's program;
+  use does is a step of fdg.lean's program;
 * in sys_close, `glue_same` and `glue_brF`: the call's own
   `t = fd_table()` and its test of the table, which change nothing
-  because fd.lean's operation has the table and has tested it
+  because fdg.lean's operation has the table and has tested it
   (`fdtCl`, `tabCl`, read across the relation), `glue_dead` for the
-  branch never taken, and `glue_tail` where fd.lean's round ends
+  branch never taken, and `glue_tail` where fdg.lean's round ends
   after the close with nothing to drop;
 * `glue_xo`, at the second ghost after each of the six calls' puts:
-  fd.lean's round makes its second choice, of neither of its last
+  fdg.lean's round makes its second choice, of neither of its last
   two operations, by choosing the value `op` already has (below 13
-  through the round's first part: fd.lean's `opB`), so that no local
+  through the round's first part: fdg.lean's `opB`), so that no local
   changes.
 
-For sys_dup and sys_fcntl (grain c16), onto fd.lean's thirteenth
+For sys_dup and sys_fcntl (grain c16), onto fdg.lean's thirteenth
 operation, four more; sys_pipe2's three need none, every instruction
 of theirs being a stutter or a match:
 
-* `glue_cmd0`, `glue_pa`, at sys_dup's two ghosts: fd.lean's
+* `glue_cmd0`, `glue_pa`, at sys_dup's two ghosts: fdg.lean's
   operation is sys_fcntl's text, and takes sys_dup as its F_DUPFD
   arm by choosing that request, and at the install that the file
   refuses nothing, then walking its test for a refusal and its test
   for a dup. That the request is still F_DUPFD there is a fact of
   the joined program (`cmd_inv`);
 * `glue_br`, `glue_brJ`, at the test of the install's result: the
-  call tests its own local and fd.lean's operation the install's,
+  call tests its own local and fdg.lean's operation the install's,
   which are equal there (`cr_inv`).
 
-For sys_dup2 and sys_dup3 (grain c17), onto fd.lean's sixth or
+For sys_dup2 and sys_dup3 (grain c17), onto fdg.lean's sixth or
 eighth operation, four more kinds:
 
-* `glue_walkG`, at the ghost in the first call on the table: fd.lean's
+* `glue_walkG`, at the ghost in the first call on the table: fdg.lean's
   program chooses the operation, walks its chain of tests and passes
   the operation's test for a table, which the CPU has (`tab_inv`);
 * `glue_ch`, where the call hands over a descriptor it compared:
-  fd.lean's operation chooses that value, which is below the choice's
+  fdg.lean's operation chooses that value, which is below the choice's
   bound (`xo_inv`);
-* `glue_t403`, after fd_dup2: fd.lean's round ends with nothing to
+* `glue_t403`, after fd_dup2: fdg.lean's round ends with nothing to
   drop;
 * the lookup's test for a file and the put's second choice are the
   six calls' (`glue_null`, `glue_xo`).
@@ -133,36 +128,36 @@ eighth operation, four more kinds:
 text enters only by an instruction making it true, or from inside by
 one writing none of those locals.
 
-For sys_openat (grain c17), onto fd.lean's fifth operation, three
+For sys_openat (grain c17), onto fdg.lean's fifth operation, three
 more and a walk (`glue_walkG` again, at the open):
 
 * `glue_go`, at the text's test of the open's answer, which is a
-  function of the making's exchange (`go_inv`): fd.lean's operation
+  function of the making's exchange (`go_inv`): fdg.lean's operation
   tests the exchange, into its install with a file made, or to its
   round's end with none;
-* `glue_gi`, at the test of the install's answer, which is fd.lean's
-  (`cr_inv`) and a slot or an error (`r241_inv`, of fd.lean's
-  program): fd.lean's test of it against FD_MAX goes the same way;
-* `glue_gn`, after the put's record of the file: fd.lean's round
-  walks to its drop of that file, which is one (`f_inv`, of fd.lean's
+* `glue_gi`, at the test of the install's answer, which is fdg.lean's
+  (`cr_inv`) and a slot or an error (`r241_inv`, of fdg.lean's
+  program): fdg.lean's test of it against FD_MAX goes the same way;
+* `glue_gn`, after the put's record of the file: fdg.lean's round
+  walks to its drop of that file, which is one (`f_inv`, of fdg.lean's
   program);
 * the put's second choice is the six calls' (`glue_xo`).
 
 Facts of the joined program's own states are needed and proved of
-it directly, each from a check of the text (files/calls_fd_tab.lean,
+it directly, each from a check of the text (files/calls_fdg_tab.lean,
 with the kinds): at a call's test for a file `pf` is the file got
 (`rec_inv`); and the two above, for sys_dup and sys_fcntl. That a
 call's file is not NULL from its test to its put (`call_file`) is
-fd.lean's: through the round's drop of a file the file to drop is
-one (`pf_inv`, a fact of a region of fd.lean's text read with its
+fdg.lean's: through the round's drop of a file the file to drop is
+one (`pf_inv`, a fact of a region of fdg.lean's text read with its
 invariant at the place that enters it).
 
 ## What is not here
 
 The program with the lock's real bodies in place of its specification:
-this is of the lock's specification, as fd.lean's own step theorem is;
-files/fd_inv.lean's refinement is of fd.lean's test and would be made
-again for this one. x86-TSO likewise (files/fd_tso.lean). -/
+this is of the lock's specification, as fdg.lean's own step theorem
+is; files/calls_fdg_inv_tab.lean and calls_fdg_inv.lean carry it to
+the real bodies, and files/calls_fdg_tso.lean to x86-TSO. -/
 
 set_option warningAsError true
 
@@ -262,7 +257,7 @@ theorem cmd_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
 A local's value at a set of places `R`, from how the text enters them:
 only by an instruction `E` admits (which makes the fact true), or from
 inside by one that writes none of the locals the fact reads. One
-lemma for every such fact, of the joined program and of fd.lean's. -/
+lemma for every such fact, of the joined program and of fdg.lean's. -/
 
 theorem region_gen {P : List Instr} {R : Nat → Bool} {xs : List String}
     {E : Nat → Instr → Nat → Bool} {Q : Cpu → Prop} {Ok : Cpu → Prop}
@@ -336,7 +331,7 @@ theorem xo_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n) :
     first | exact hq.1 | exact hq.2 | (by_cases hv : v < 1025 <;> simp [hv])
 
 
-/-! ## Runs of fd.lean's program that leave memory alone -/
+/-! ## Runs of fdg.lean's program that leave memory alone -/
 
 /-- An instruction that reads and writes its CPU's locals only. -/
 def isLoc : Instr → Bool
@@ -404,7 +399,7 @@ theorem rel_set {c a : Sys n} {k : Fin n} (he : m.absS c = m.projS a) {cc ac : C
     · simpa [RMap.absS, RMap.projS, setCpu, hj] using rel_cpu m he j
   · funext t; exact rel_ctx m he t
 
-/-! ## fd.lean's instructions on the runs -/
+/-! ## fdg.lean's instructions on the runs -/
 
 theorem a2 : progPL[2]? = some (.br .tt 1251) := by decide +kernel
 theorem a3 : progPL[3]? = some (.choose "op" (.lit 13)) := by decide +kernel
@@ -477,7 +472,7 @@ theorem go_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
   obtain ⟨rfl, _⟩ := he
   simp [enfI, enfE, execInstr, Expr.eval]
 
-/-- fd.lean's program's states, with its invariant of each CPU. -/
+/-- fdg.lean's program's states, with its invariant of each CPU. -/
 theorem abs_ok {s : Sys n} (h : Reach progPL (init n) s) (k : Fin n) : LocOK (s.cpu k) :=
   by
   obtain ⟨sA, ra, -, hc, -⟩ := Fdg.sim (by rw [progP_eq]; exact h)
@@ -504,7 +499,7 @@ theorem a244 : progPL[244]? = some (.jmp 245) := by decide +kernel
 theorem a245 : progPL[245]? = some (.jmp 246) := by decide +kernel
 theorem a246 : progPL[246]? = some (.jmp 698) := by decide +kernel
 
-/-- In fd.lean's fifth operation, where the install's three ways out
+/-- In fdg.lean's fifth operation, where the install's three ways out
 meet, its answer is a slot or an error. -/
 theorem r241_inv {s : Sys n} (h : Reach progPL (init n) s) (i : Fin n)
     (hp : (s.cpu i).pc = 241) :
@@ -522,7 +517,7 @@ theorem r241_inv {s : Sys n} (h : Reach progPL (init n) s) (i : Fin n)
   · rw [a240] at hins; cases hins; right; simp [execInstr, Expr.eval]
   · rw [a232] at hins; cases hins; right; simp [execInstr, Expr.eval]
 
-/-- In fd.lean's fifth operation, from its `f = nf` to the drop its
+/-- In fdg.lean's fifth operation, from its `f = nf` to the drop its
 round walks to, the file is one. -/
 theorem f_inv {s : Sys n} (h : Reach progPL (init n) s) (i : Fin n)
     (hp : 169 ≤ (s.cpu i).pc ∧ (s.cpu i).pc ≤ 244) : (s.cpu i).l "f" ≠ 0 := by
@@ -573,7 +568,7 @@ theorem lrun_trans {P : List Instr} {g : Store} :
       · simp only [hl, ite_true] at h1 ⊢; exact ih ws _ c1 c2 h1 h2
       · simp [hl] at h1
 
-/-- The round's end from its second choice: fd.lean's program chooses
+/-- The round's end from its second choice: fdg.lean's program chooses
 none of its last three operations (the value `op` has, below 13:
 its `opB`) and is at the loop's jump. -/
 theorem tail741 {g : Store} {c0 : Cpu} (hp : c0.pc = 741) (hop : c0.l "op" < 13) :
@@ -600,7 +595,7 @@ theorem tail731 {g : Store} {c0 : Cpu} (hp : c0.pc = 731) (hpf : c0.l "pf" = 0)
 
 /-! ## The six calls' places -/
 
-/-- The arm's ghost: fd.lean's program chooses its sixth operation
+/-- The arm's ghost: fdg.lean's program chooses its sixth operation
 and walks to that operation's test for a table. -/
 theorem glue_op6 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     (hp : (c.cpu k).pc = glueOp6) :
@@ -666,7 +661,7 @@ theorem nullAt_spec {p : Nat} (h : nullAt p = true) :
   · cases h
 
 /-- A call's test for a file: with none the round ends; with one
-fd.lean's program passes to its put and stands at its first
+fdg.lean's program passes to its put and stands at its first
 instruction. -/
 theorem glue_null {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     (hI : LocOK (a.cpu k)) (hF : (c.cpu k).l "pf" = (c.cpu k).l "f")
@@ -704,7 +699,7 @@ theorem glue_null {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
         rw [hpf]; simp [RMap.locals, keep_f]
       rw [m.locals_upd_kept keep_f, rel_locals m he k, e, upd_eq_self]
 
-/-- After a call's put, the second of its three ghosts: fd.lean's
+/-- After a call's put, the second of its three ghosts: fdg.lean's
 round makes its second choice, of neither operation, and stands at
 the loop's jump. -/
 theorem glue_xo {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
@@ -725,7 +720,7 @@ theorem glue_xo {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
 
 /-! ## sys_close's places -/
 
-/-- The arm's ghost: fd.lean's program chooses its seventh operation
+/-- The arm's ghost: fdg.lean's program chooses its seventh operation
 and walks to that operation's test for a table. -/
 theorem glue_op7 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     (hp : (c.cpu k).pc = glueOp7) :
@@ -782,7 +777,7 @@ theorem glue_tab7 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
 
 /-! ## sys_dup's and sys_fcntl's places -/
 
-/-- sys_dup's ghost `cmd = 0`: fd.lean's operation chooses the request
+/-- sys_dup's ghost `cmd = 0`: fdg.lean's operation chooses the request
 F_DUPFD. -/
 theorem glue_cmd0 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     (hp : (c.cpu k).pc = glueCmd0) :
@@ -801,7 +796,7 @@ theorem glue_cmd0 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
   · simp only [RMap.abs, RMap.proj, execInstr, Expr.eval]
     rw [m.locals_upd_kept keep_cmd, m.locals_upd_kept keep_cmd, rel_locals m he k]
 
-/-- sys_dup's ghost at its install: fd.lean's operation chooses that
+/-- sys_dup's ghost at its install: fdg.lean's operation chooses that
 the file refuses nothing, and with the request F_DUPFD (`cmd_inv`)
 passes its test for a refusal and its test for a dup, to the install. -/
 theorem glue_pa {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
@@ -824,9 +819,9 @@ theorem glue_pa {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     rw [m.locals_upd_kept keep_rf, m.locals_upd_kept keep_rf, rel_locals m he k]
 
 /-- The test of an install's result: the caller's result is the
-install's (`cr_inv`), so fd.lean's test of its own goes the same
+install's (`cr_inv`), so fdg.lean's test of its own goes the same
 way; `j` is where its far side goes on (sys_dup's has one more jump
-of fd.lean's program before the call's end). -/
+of fdg.lean's program before the call's end). -/
 theorem glue_brG {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     (hCR : (c.cpu k).l "cr" = (c.cpu k).l "r") {q j : Nat} {vs : List Nat}
     (hins : progL[(c.cpu k).pc]? = some (.br isErrCr q)) (hφ : m.φ (c.cpu k).pc = 855)
@@ -873,7 +868,7 @@ theorem glue_brJ {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
   exact glue_brG (vs := [0]) he hCR (by rw [hp]; exact hins) (by rw [hp]; exact hφ)
     (by rw [hp]; exact hφ1) hφq (fun _ => by simp [lrun, a863, isLoc, execInstr])
 
-/-- A step of the joined program that fd.lean's program answers with
+/-- A step of the joined program that fdg.lean's program answers with
 none, from the CPU's state after it. -/
 theorem rel_stay {c a : Sys n} {k : Fin n} (he : m.absS c = m.projS a) {cc : Cpu}
     (hcpu : m.abs cc = m.proj (a.cpu k)) :
@@ -881,7 +876,7 @@ theorem rel_stay {c a : Sys n} {k : Fin n} (he : m.absS c = m.projS a) {cc : Cpu
   have := rel_set (k := k) he (g' := c.g) rfl hcpu
   rwa [setCpu_self] at this
 
-/-- The call's `t = fd_table()` assigns the table fd.lean's operation
+/-- The call's `t = fd_table()` assigns the table fdg.lean's operation
 already has in `fdt` (its `fdtCl`): nothing changes. -/
 theorem glue_same {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     (hI : LocOK (a.cpu k)) (hp : (c.cpu k).pc = glueSame) :
@@ -902,7 +897,7 @@ theorem glue_same {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
     rw [m.locals_upd_kept keep_fdt, e, upd_eq_self]
     exact (rel_locals m he k).symm
 
-/-- The call's test for a table finds one: fd.lean's operation is
+/-- The call's test for a table finds one: fdg.lean's operation is
 past its own (`tabCl`). -/
 theorem glue_brF {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     (hI : LocOK (a.cpu k)) (hp : (c.cpu k).pc = glueBrF) :
@@ -922,7 +917,7 @@ theorem glue_brF {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
   · exact (rel_id m he k).symm
   · exact (rel_locals m he k).symm
 
-/-- After fd.lean's close: its round ends with nothing to drop. -/
+/-- After fdg.lean's close: its round ends with nothing to drop. -/
 theorem glue_tail {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     (hI : LocOK (a.cpu k)) (hp : (c.cpu k).pc = glueTail) :
     ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progPL k a vs) := by
@@ -944,7 +939,7 @@ theorem glue_tail {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
     rw [m.locals_upd_unkept drop_g]; exact (rel_locals m he k).symm
 
 /-- No CPU is at the branch the call's test for a table never takes:
-it is mapped to a place fd.lean's program is never at (`dead`). -/
+it is mapped to a place fdg.lean's program is never at (`dead`). -/
 theorem glue_dead {c a : Sys n} {k : Fin n} (he : m.absS c = m.projS a)
     (hI : LocOK (a.cpu k)) (hp : (c.cpu k).pc ∈ glueDead) : False := by
   have h118 := List.all_eq_true.1 glueDead_ok _ hp
@@ -953,7 +948,7 @@ theorem glue_dead {c a : Sys n} {k : Fin n} (he : m.absS c = m.projS a)
 
 /-! ## sys_dup2's and sys_dup3's places (grain c17) -/
 
-/-- At a call's ghost `op = j`: fd.lean's program chooses that
+/-- At a call's ghost `op = j`: fdg.lean's program chooses that
 operation, walks its chain of tests and, the CPU having a table
 (`tab_inv`), passes the operation's test for one. -/
 theorem glue_walkG {c a : Sys n} {k : Fin n} {v j q : Nat} {vs : List Nat}
@@ -974,7 +969,7 @@ theorem glue_walkG {c a : Sys n} {k : Fin n} {v j q : Nat} {vs : List Nat}
   · simp only [RMap.abs, RMap.proj, execInstr, Expr.eval]
     rw [m.locals_upd_kept keep_op, m.locals_upd_kept keep_op, rel_locals m he k]
 
-/-- The call hands over a descriptor the test picked: fd.lean's
+/-- The call hands over a descriptor the test picked: fdg.lean's
 operation chooses that value (below the choice's bound: `xo_inv`). -/
 theorem glue_ch {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     {x y : String} {N p : Nat}
@@ -995,7 +990,7 @@ theorem glue_ch {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
   · simp only [RMap.abs, RMap.proj, execInstr, Expr.eval]
     rw [m.locals_upd_kept hx, m.locals_upd_kept hx, rel_locals m he k]
 
-/-- After fd.lean's dup2: its round ends with nothing to drop. -/
+/-- After fdg.lean's dup2: its round ends with nothing to drop. -/
 theorem glue_t403 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     (hI : LocOK (a.cpu k))
     (hins : progL[(c.cpu k).pc]? = some (.assign "g_" (.lit 0)))
@@ -1042,7 +1037,7 @@ theorem t403At_spec {p : Nat} (h : t403At p = true) :
 /-! ## sys_openat's places (grain c17) -/
 
 /-- The text's test of the open's answer, which is a function of the
-making's exchange (`go_inv`): fd.lean's operation tests its exchange,
+making's exchange (`go_inv`): fdg.lean's operation tests its exchange,
 into its install with a file made, or to the round's end with none
 and nothing to drop. -/
 theorem glue_go {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
@@ -1081,8 +1076,8 @@ theorem glue_go {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     · exact (rel_id m he k).symm
     · exact (rel_locals m he k).symm
 
-/-- The text's test of the install's answer, which is fd.lean's
-(`cr_inv`) and a slot or an error (`r241_inv`): fd.lean's operation
+/-- The text's test of the install's answer, which is fdg.lean's
+(`cr_inv`) and a slot or an error (`r241_inv`): fdg.lean's operation
 tests it against FD_MAX the same way, to its record of the file to
 drop, or to the round's end with nothing to drop. -/
 theorem glue_gi {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
@@ -1123,7 +1118,7 @@ theorem glue_gi {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     · exact (rel_locals m he k).symm
 
 /-- After the put's record of the file (`pf = f`, the text's `rec_inv`):
-fd.lean's round walks to its drop of that file, which is one
+fdg.lean's round walks to its drop of that file, which is one
 (`f_inv`), and stands at the put's first instruction. -/
 theorem glue_gn {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
     (ha : Reach progPL (init n) a) (hI : LocOK (a.cpu k))
@@ -1246,7 +1241,7 @@ theorem init_rel : m.absS (init n) = m.projS (init n) := by
   · funext t; simp [RMap.absS, RMap.projS, RMap.absT, RMap.projT, init, h0]
 
 /-- Every state the joined program reaches is, through the map, a
-state fd.lean's program reaches. -/
+state fdg.lean's program reaches. -/
 theorem joined {s : Sys n} (h : Reach prog (init n) s) :
     ∃ a, Reach progP (init n) a ∧ m.absS s = m.projS a := by
   rw [prog_eq] at h

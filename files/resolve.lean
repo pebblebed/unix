@@ -168,7 +168,7 @@ untouched when it is not. `calls_eq`: the calls the two texts make,
 in order, and no other.
 
 As c1's and c5's, the reference theorems are the balance on the
-program's own runs; the link to files/fd.lean's and files/vnode.lean's
+program's own runs; the link to files/fdg.lean's and files/vnode.lean's
 invariants is the larger model's (grain c10's kind) and is not
 claimed. vfs_lookup's own references are grains g7 and g8's.
 

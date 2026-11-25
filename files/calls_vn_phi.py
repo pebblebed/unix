@@ -2,7 +2,7 @@
 # The pc map of files/calls_vn.lean's joined program onto
 # files/vnode.lean's, which files/calls_vn_tab.lean has as the literal
 # `phiT`, with that file's program literal and its lists of named
-# places (as files/calls_fd_phi.py computes the descriptor side's).
+# places (as files/calls_fdg_phi.py computes the descriptor side's).
 #
 # The two listings are walked together from pc 0, by the joined
 # program's control flow. Where the joined program stands at `p` and

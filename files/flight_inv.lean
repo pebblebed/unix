@@ -46,7 +46,7 @@ Proved of every reachable state (`Inv_reach`), whence:
   x86-TSO run reaches is one a sequentially consistent run reaches
   with every buffer empty, and the theorems hold of it.
 
-Relied on, not proved here: `file_put` is the decrement (files/fd.lean
+Relied on, not proved here: `file_put` is the decrement (files/fdg.lean
 has it so too; the release at zero is files/vnode.lean's); a count
 does not wrap.
 -/

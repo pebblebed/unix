@@ -3,7 +3,7 @@ File invariants.
 This directory is the file layer: the virtual filesystem (vfs.h,
 vfs.c, and the references to vnodes and to open files, vnode.lean
 emitted as vnode.c, with vnode_prims.h its calls through the tables
-of operations), descriptor tables (fd.lean emitted as fd.c, fd.h, with
+of operations), descriptor tables (fdg.lean emitted as fd.c, fd.h, with
 fd_alloc.c making and freeing them) and filesystem contexts
 (fscontext.lean emitted as fscontext.c, with fscontext_alloc.c
 making and freeing them), the
@@ -268,8 +268,8 @@ on another CPU is wholly before the answer or wholly after it
 (size_read_tso and size_unpending_tso the same under x86-TSO: no
 other CPU has a store to the size pending); select cuts its
 descriptors to it (files/calls.c), as the reference kernel cuts n to
-its table's max_fds. The statements differ from files/fd_inv.lean's,
-which were of a table of one size whose slots were its own words, by
+its table's max_fds. The statements differ from those of the table
+of one size this text replaced, whose slots were its own words, by
 where a slot is: the logical state's word or the storage's.
 fd_commit and fd_unreserve rely on their caller: the slot is one it
 reserved in this table and has neither committed nor given back (fd.h),
@@ -296,7 +296,7 @@ count is file_get and file_put as an atomic increment and a
 compare-and-swap decrement (the count at one is the last: the
 release and the free act on nothing fd.c reads), which is their
 emitted text (vnode.c, below; they were vfs.c's, trusted, when
-fd.lean was written), and of fd_alloc.c
+the first table was proved), and of fd_alloc.c
 a storage no one has with every slot, flag and reserved mark zero
 (fdslots_new), a table no one names with such a storage, its size,
 its lock free and one share (fdtable_new, FD_SMALL slots;
@@ -361,10 +361,10 @@ caller's table's fd_lookup; the tests read f->flags and f->ops; the
 position lock is taken and released for a file without FILE_STREAM,
 a bit set at open that every later store to f->flags keeps, and none
 of them touches a count) and on the
-uses' (rw_prims.h). That these steps are fd.lean's sixth operation's,
+uses' (rw_prims.h). That these steps are fdg.lean's sixth operation's,
 so that open_file_count covers a CPU inside the call, is proved
-(files/calls_fd.lean with calls_fd_tab.lean and calls_fd_sim.lean,
-grain c10; below, "The calls joined to the table").
+(files/calls_fdg.lean with calls_fdg_tab.lean and calls_fdg_sim.lean,
+grains c10 and c26b; below, "The calls joined to the table").
 lseek is a fourth instance of that shape (grain c2): ESPIPE on a file
 with no lseek operation, the operation under the position lock
 (file_has_lseek, file_lseek). fstat and ioctl are a second shape, get,
@@ -377,25 +377,22 @@ area or ENOTTY when it has none); a run that got a file used it once
 unless it refused it and put that file exactly once, and the calls are
 the get, ioctl's O_PATH test, the use and the put.
 Relies on fdcall_prims.h's contracts for the three new primitives
-and file_is_path (none touches a count); the link to fd.lean is the
+and file_is_path (none touches a count); the link to fdg.lean is the
 same theorem, of all six.
 
-The calls joined to the table (files/calls_fd.lean, calls_fd_tab.lean,
-calls_fd_sim.lean; proof only). Of the kernel's text since c26b this
-paragraph holds through the twin over the growing table,
-files/calls_fdg.lean, calls_fdg_tab.lean, calls_fdg_sim.lean (with
-calls_fdg_inv_tab.lean, calls_fdg_inv.lean and calls_fdg_tso.lean
-for the real lock and x86-TSO), whose round ends also with the
-size's read (c26c): each guarantee below is the twin's theorem of
-the same name, or of the name PLAN.md's c26b (step 2) gives where a
-slot moved into a storage (freed_unnamed_j, call_live, resv_own_at
-of the word the C stores to), and fd.lean below reads fdg.lean
-(`progP`) there; Guarantees.lean cites the twin's. The program:
+The calls joined to the table (files/calls_fdg.lean, calls_fdg_tab.lean,
+calls_fdg_sim.lean, calls_fdg_ci.lean; proof only), over the growing
+table's program (files/fdg.lean's progP, its slots, flags and marks
+the storages' words). Where a slot moved into a storage a guarantee
+is said of the logical state's word or of the storage's
+(freed_unnamed_j, call_live, resv_own_at of the word the C stores to;
+PLAN.md, c26b, step 2); Guarantees.lean cites these. The program:
 every CPU, forever, makes
 any number of descriptor calls, then the first part of a round of
-fd.lean's own test, then, where that round ends with one of its last two
-operations or neither, sys_dup or sys_fcntl, sys_pipe2 with its second
-half, or nothing. A call is fdcall.lean's statement for sys_read,
+fdg.lean's own test, then, where that round ends with one of its last
+two operations or neither, sys_dup or sys_fcntl, sys_pipe2 with its second
+half, or nothing; the round ends also with the size's read (c26c).
+A call is fdcall.lean's statement for sys_read,
 sys_write, sys_getdents64, sys_lseek, sys_fstat or sys_ioctl,
 fdtab.lean's for sys_close, sys_dup2, sys_dup3 or sys_dup,
 opencall.lean's for sys_openat, fcntl.lean's for sys_fcntl, or
@@ -403,7 +400,7 @@ pipe2call.lean's for what the dispatcher runs (sys_pipe2, its copy, then
 sys_pipe2_commit or sys_pipe2_abort), as emitted, with fd_file,
 fd_lookup, file_put, fd_table, fd_close, fd_install, fd_get_cloexec,
 fd_set_cloexec, fd_reserve, fd_commit and fd_unreserve given the bodies
-fd.lean proves, pipe_create the making of two files with one reference
+fdg.lean proves, pipe_create the making of two files with one reference
 each or of none (pipe.h's contract, as a body), the three primitives
 that answer a test in sys_fcntl and sys_pipe2 a choice (file_is_path,
 pipe2_flags_ok, the dispatcher's copy), and every other primitive the
@@ -413,14 +410,14 @@ body its own module gave it, any answer; the calls' texts are unchanged
 slot; the flag to set; each commit's flag; fd_dup2's flag) is any value,
 the texts' own arguments among them; sys_dup2's two descriptors are
 picked before the call into the test's own locals and handed by the call
-to fd.lean's operation, its sixth when they are equal (the lookup and
+to fdg.lean's operation, its sixth when they are equal (the lookup and
 the put) and its eighth when they differ (fd_dup2), chosen at the first
 call on the table. Guarantees, of every state that program reaches, for
 any number of CPUs, over the lock's specification, sequentially
-consistent: joined, the state is related to one fd.lean's program
+consistent: joined, the state is related to one fdg.lean's program
 reaches, with the same slots, flags, marks, counts and lock owners, each
-CPU at a mapped place with the same values of fd.lean's locals, so
-fd.lean's invariant holds of it (joined_inv); open_file_count, a file's
+CPU at a mapped place with the same values of fdg.lean's locals, so
+fdg.lean's invariant holds of it (joined_inv); open_file_count, a file's
 count is the slots naming it in every table plus the references the CPUs
 hold, a CPU inside one of the fifteen calls among them; freed_unnamed,
 at count zero no slot names the file and no CPU holds it, inside a call
@@ -438,23 +435,23 @@ pipe_create made and each count is at least one; resv_own_at, at each
 fd_commit and fd_unreserve of sys_pipe2's three, at the store that takes
 the mark away, the slot named is below FD_MAX, is marked, and is held
 reserved by this CPU and by no other. How: each instruction of the
-program is checked a stutter (it writes no word and no local fd.lean's
+program is checked a stutter (it writes no word and no local fdg.lean's
 program has: the checks, the lock, the use and the results are these), a
-match (fd.lean's own instruction at the mapped place), or one of
-forty-two places argued by name, where fd.lean's program takes the steps
-its round has and the call's text has not, or the two test different
+match (fdg.lean's own instruction at the mapped place), or one of
+forty-two places argued by name, where fdg.lean's program takes the
+steps its round has and the call's text has not, or the two test different
 locals that are equal (model/Sim.lean); sys_pipe2's three have none,
-fd.lean's fourteenth operation being their text test for test, and
+fdg.lean's fourteenth operation being their text test for test, and
 sys_dup and sys_fcntl four between them, and sys_dup2 and sys_dup3 ten,
 with two facts of regions of their text (inside their arms the CPU has a
 table; the descriptors it hands over are below the choices' bound), and
 sys_openat five, with one fact of a region of its text (the open's
-answer a function of the making's exchange) and three of fd.lean's read
+answer a function of the making's exchange) and three of fdg.lean's read
 with its invariant (the install's answer a slot or an error where its
 ways out meet; the file made, a file; the file the round drops, a file).
 In sys_openat the resolve and the five tests are a choice of their
-answer, the open fd.lean's making of a file (a file of the test's taken
-from count 0 to 1, or none and ENFILE), the install fd.lean's on the
+answer, the open fdg.lean's making of a file (a file of the test's taken
+from count 0 to 1, or none and ENFILE), the install fdg.lean's on the
 caller's table and that file, its flag and lowest slot any. Relies on
 what the modules joined rely on: fdcall_prims.h's, fdtab_prims.h's,
 fcntl_prims.h's and pipe2call_prims.h's contracts and pipe.h's, now for
@@ -465,14 +462,14 @@ of a table or a count; pipe2_kept answering what the thread's last
 pipe2_keep stored, with nothing between the two halves but the
 dispatcher's copy: the model's record is five locals of the CPU that
 only those two assign). With the lock's real bodies (grain c18;
-files/calls_fd_inv_tab.lean and calls_fd_inv.lean): every guarantee
+files/calls_fdg_inv_tab.lean and calls_fdg_inv.lean): every guarantee
 above holds of the same test over adaptive.lean's acquire and release,
-as the C calls them (progR, 4107 instructions): it is refined to the
-test over the specification by fd_inv.lean's method (phiOf's map,
+as the C calls them (progR, 5200 instructions): it is refined to the
+test over the specification by fdg_cinv.lean's method (phiOf's map,
 the lock's private words and locals dropped, simOK by evaluation in
 chunks), and the map composed with c10's is the relation; the
 statements are those above, each CPU read at the composed map's
-place. Under x86-TSO (files/calls_fd_tso.lean): fd_tso.lean's
+place. Under x86-TSO (files/calls_fdg_tso.lean): fdg_foot.lean's
 footprint over progR, its windows and its checks of the text read
 through the composed map, so every state progR reaches under TSO has
 its buffers-drained view reachable under SC (calls_tso), what may be
@@ -481,7 +478,7 @@ the count of a table it alone shares, and the file counts are in
 memory as the view has them: open_file_count_tso, freed_unnamed_tso,
 call_live_tso, call_holds_hf_tso, call_holds_ab_tso, and
 resv_own_at_tso of the view. The calls' own instructions store
-nothing, so the windows are fd.lean's own sections. The vnode side
+nothing, so the windows are fdg.lean's own sections. The vnode side
 of sys_openat (vnode.lean's count across the resolve, the open and
 the put) is the vnode calls' link below, in a program of its own.
 
@@ -585,13 +582,13 @@ vn_readlink, cwd_is_dir, the open's flag tests) touch no count; and
 the three bodies above for another module's function, which stand
 where a program with that module's own instructions would have them.
 In one sys_openat the two joins meet at file_open_vnode and
-fd_install: files/calls_fd.lean has the call's instructions with the
-resolve a choice, the open fd.lean's making of a file and the install
-fd.lean's own; this program has them with the resolve and the open
+fd_install: files/calls_fdg.lean has the call's instructions with the
+resolve a choice, the open fdg.lean's making of a file and the install
+fdg.lean's own; this program has them with the resolve and the open
 vnode.c's own and the install a choice. Each proves its module's
 count across the call and takes the other's steps as any answer;
 they are not one program. Owed: the calls over one program with
-fscontext.lean's and fd.lean's own instructions (files/vcount.lean's
+fscontext.lean's and fdg.lean's own instructions (files/vcount.lean's
 kind of join, then this construction onto it), which would make the three bodies above
 those modules' texts.
 
@@ -612,7 +609,7 @@ makes are those and no other (calls_eq). Relies on fdtab_prims.h's
 contract (fd_table is the calling thread's table, cleared only by its
 own exit, and touches no count) and on fd.h's (fd_install takes over
 the reference exactly when it answers a descriptor). The link to
-fd.lean's invariant is proved for all four ("The calls joined to
+fdg.lean's invariant is proved for all four ("The calls joined to
 the table", above).
 
 The calls on the working directory, getcwd and chdir
@@ -661,7 +658,7 @@ file_set_status_flags stores with one atomic release store, the
 file's O_APPEND and O_NONBLOCK, keeping every other bit, FILE_STREAM
 among them; neither touches a count), fdtab_prims.h's, fdcall_prims.h's
 file_is_path and fd.h's.
-The link to fd.lean's invariant is proved ("The calls joined to the
+The link to fdg.lean's invariant is proved ("The calls joined to the
 table", above).
 
 sys_openat (files/opencall.lean -> opencall.c; it was calls.c's,
@@ -697,7 +694,7 @@ reference with a vnode; the five yes-or-no reads of the flags, the
 vnode's mode and operations, and what open_resolve left), on
 file_open_vnode's (the file takes a vnode reference of its own) and on
 fd_install's (the table takes the reference over on success only).
-The link to fd.lean's count equation is proved ("The calls joined
+The link to fdg.lean's count equation is proved ("The calls joined
 to the table", above: grain c17), and to vnode.lean's ("The calls
 joined to the vnode count", above: grain c22), each in a program of
 its own.
@@ -734,7 +731,7 @@ pipe.h's pipe_create (pipe_alloc.c: two distinct files with one
 reference each, or an error and nothing made), fd.h's fd_reserve,
 fd_commit and fd_unreserve (above), and on the dispatcher calling an
 end only after a sys_pipe2 that answered 0 with nothing but its copy
-between (its text). The link to fd.lean's invariant is proved for
+between (its text). The link to fdg.lean's invariant is proved for
 the three ("The calls joined to the table", above: the two files
 held and not freed, each slot held reserved at its commit or its
 giving back). Not proved: the link to pipe2.lean's invariant (the
@@ -774,7 +771,7 @@ empty path names start itself, the cwd when start is NULL).
 The link to vnode.lean's invariant is proved, with these two texts
 inside each caller and vfs_lookup's references the proof's test's
 own operation ("The calls joined to the vnode count", above; grains
-g7 and c22). Not proved: the link to fd.lean's invariant (fd_file is
+g7 and c22). Not proved: the link to fdg.lean's invariant (fd_file is
 a descriptor's reference as vnode.lean sees one there).
 
 Proved for the contexts over fscontext.c's text in the same style
@@ -981,8 +978,8 @@ vfs_lookup_parent passes false (grain F4f; the model does not read
 the flag either: whether a link is followed is walk_link's answer,
 and the model takes both). file_count, a file's count is the
 references the descriptors keep and the CPUs hold: the model here
-keeps the descriptors' as a number, and fd_inv.lean's
-open_file_count is what that number is. The contexts' share and this
+keeps the descriptors' as a number, and fdg_tso.lean's
+c_open_file_count is what that number is. The contexts' share and this
 one meet at vnode_get and vnode_put, which vnode.c has and
 fscontext.c calls: each proof takes the other's words as references
 kept elsewhere. The two are one theorem of one program
@@ -1803,32 +1800,13 @@ this theorem of where the walk stands, and they are not joined); that
 the walk ends; x86-TSO (the two stores through nmout and nlout are
 plain stores to the caller's own words, read by nobody else).
 
-Memory ordering. Of the kernel's text since c26b:
+Memory ordering. The descriptor tables:
 files/fdg_tso.lean (fdg_tso, c_open_file_count, open_file_count_tso,
 c_table_count, table_count_tso, storage_pending_tso,
 table_pending_tso, count_pending_tso, access_out_tso, and
 fdg_thm.lean's size_read_tso and size_unpending_tso), as the end of
-"A descriptor table that grows on demand" says; what follows is
-the first family's account
-of a table of one size. fd_inv.lean's proof is under SC;
-files/fd_tso.lean carries it to x86-TSO by the data-race-freedom
-theorem's footprint
-form (model/DRF.lean): every state fd.c's program reaches under TSO
-has, with its store buffers drained, a state reached under SC
-(fd_tso), so the theorems above hold of it, and the counts of files
-and the box, which only read-modify-writes touch, are in memory as
-the theorems have them (open_file_count_tso, freed_unnamed_tso,
-named_live_tso, get_live_tso, table_count_tso, teardown_alone_tso;
-the reserved slots' theorems likewise, of the drained state:
-reserved_empty_tso and the rest).
-A store pending to a slot, a flag or a reserved mark is to a table
-its CPU has a stake in, as its lock holder, its copier or its
-closer, and no other CPU has one (slot_pending_tso); a mark is
-stored and read only inside sections of its table's lock, never by
-the copy or the teardown, so it falls under the lock holder's case
-alone; a store pending to a table's count
-is the allocator's, to a table whose only share is its maker's
-(count_pending_tso). Relies on, of fd_alloc.c: fdtable_free drains
+"A descriptor table that grows on demand" says.
+Relies on, of fd_alloc.c: fdtable_free drains
 the caller's store buffer before the table's storage can be handed
 out again (its first act is kva_unmap_run, which takes kva_lock
 before a page leaves the table), which the model states as the
@@ -1864,7 +1842,7 @@ of the lock with each file put after the release (Linux's
 do_close_on_exec drops its lock between closes the same way); every
 other operation is one section of the table's lock, under which
 nothing blocks and no other lock of this layer is taken. The
-reference moves are proved with the counts (files/fd_inv.lean); the
+reference moves are proved with the counts (files/fdg_thm.lean); the
 slot chosen and the flags are the text's.
 
 Positions. A positioned file's read, write, readdir and lseek each
@@ -2263,8 +2241,8 @@ Implementations:
     operations (pipe2_gen.lean); what they call beside the locks,
     the wait, the wake, the signal and the free, is pipe_prims.h's
     and pipe_alloc.c's, trusted (arch/x86_64/INVARIANTS.md).
-    The x86-TSO form is model/DRF.lean's footprint form as
-    files/fd_tso.lean applies it (PLAN.md, the pipe's row, g3), by
+    The x86-TSO form is model/DRF.lean's footprint form (PLAN.md,
+    the pipe's row, g3), by
     pipe2_tso.lean: `pipe_tso`, every TSO-reachable state's view is
     SC-reachable, so the theorems above hold of it. By the program's
     text (`tso_table`, its 652 instructions in one evaluation):
@@ -2281,7 +2259,7 @@ Implementations:
       `writers`, the ring, the records' `rlen` and `rfill`, a
       caller's `rbuf`, `ubuf` and `wbuf`, and the proof's `hist`,
       `rtot` and `wtot`.
-    What `Pend` must hold, as fd_tso's three windows: in a section of
+    What `Pend` must hold, in three windows: in a section of
     a pipe's lock, that pipe's cells; always, the CPU's own three
     buffers (the file reader between its peek and its commit touches
     only its own `rbuf` and `ubuf`, and the write stores `wbuf`
@@ -2321,7 +2299,7 @@ Implementations:
     a state of a sequentially consistent one and the theorems hold
     of it. Relied on, not proved here: the record outlives every
     operation on it, since a caller holds a reference to the open
-    file (fd.lean) and the record is freed only by the file's
+    file (fdg.lean) and the record is freed only by the file's
     release; sleepq_wait and eventfd_wake as the model has them
     (eventfd_prims.h), the pipe's assumption; a sequence word does
     not wrap. Readiness: poll answers from one load of the count;
@@ -2420,13 +2398,13 @@ Implementations:
     `park_fills`, `park_refused`, a take leaves the cell empty and
     hands over what it held, a park into an empty cell fills it and
     answers 0, a park into a taken cell changes nothing. So "in a
-    queued message" is one more counted holder beside fd.lean's
+    queued message" is one more counted holder beside fdg.lean's
     slots and CPUs, and a reference parked is taken once. Not
     proved: one program with fdg.lean's instructions and these (the
     two meet at file_get and file_put; here the descriptors' share
     is the number `ext`, as vnode.lean has it); that the glue calls
     them as the model's CPUs do (the axiom line's (c)); the model
-    of file_put is its decrement, as fd.lean's.
+    of file_put is its decrement, as fdg.lean's.
     No socket travels in a socket: sendmsg refuses a descriptor
     that is a local socket (ETOOMANYREFS). No other kind of open
     file here holds a reference to a file (an epoll keeps
@@ -2477,7 +2455,7 @@ Implementations:
     file's generation at its last report. The list holds no pointer
     to a file and no reference: each scan asks the caller's table
     for the descriptor again, so the file examined is live by
-    fd.lean's theorem, and a registration whose descriptor no longer
+    fdg.lean's theorem, and a registration whose descriptor no longer
     names the file of its serial is taken out by the scan that meets
     it. A registration is keyed by its descriptor and serial: an
     epoll_ctl acts on its caller's only and clears no other, so one
@@ -2526,7 +2504,7 @@ Implementations:
     PLAN.md, e4, e3's finding mended). Not proved: one report an
     event on one CPU (`edge`, on executions). Relied
     on: the record outlives every operation (the file's
-    reference, fd.lean); epoll_probe's contract (epoll_prims.h):
+    reference, fdg.lean); epoll_probe's contract (epoll_prims.h):
     the generation read before the readiness; every file's gen a
     64-bit word only counted up, before its poll_notify.
     Bound: an event on any file wakes every waiter, each scanning
@@ -2838,13 +2816,13 @@ Boot, naming.lean; that vnode.c's walk computes that function,
 walk_inv.lean; owed: the walk to the parent, and the callers); the references of vfs.c's three lookups and of
 vfs_path_of around the walk, and of calls.c (but read, write,
 getdents64, lseek, fstat, ioctl, close, dup, fcntl and pipe2's link
-to fd.lean's invariant, calls_fd_sim.lean, and read, write,
+to fdg.lean's invariant, calls_fdg_sim.lean, and read, write,
 getdents64, lseek, fstat and ioctl's balance on their own runs,
 fdcall.lean, close, dup, dup2 and dup3's, fdtab.lean, fcntl's,
 fcntl.lean, stat, faccessat and readlinkat's, vncall.lean,
 getcwd's and chdir's, cwdcall.lean, openat's, opencall.lean,
 pipe2's, pipe2call.lean, and start_dir and resolve's, resolve.lean;
-the other links to fd.lean's, and those to vnode.lean's,
+the other links to fdg.lean's, and those to vnode.lean's,
 fscontext.lean's and pipe2.lean's invariants are owed);
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
@@ -2910,9 +2888,8 @@ is not out (`access_out`; in memory under TSO, `access_out_tso`).
 Relied on: the allocators' claims and frees drain the caller's
 buffer (each takes a lock first); one thread a CPU and no
 preemption inside a window, as model/DRF.lean.
-The descriptor calls over this text (PLAN.md, c26b; the twins
-files/calls_fdg*.lean of files/calls_fd*.lean, written by
-files/calls_fdg_regen.py): the joined program, the calls' statements
+The descriptor calls over this text (PLAN.md, c26b;
+files/calls_fdg*.lean): the joined program, the calls' statements
 with the table's calls given this program's operations, is a
 simulation onto the program above (files/calls_fdg_sim.lean,
 `joined`), with the lock's real bodies a refinement of that
@@ -2938,13 +2915,9 @@ those two functions' theorems and their contracts. fd.c is this
 text since c26b (files/fd_gen.lean prints fdg.lean's operations
 with the storages' words; `fd.c matches fdg.lean`), and what
 Guarantees.lean cites of a table is files/fdg_thm.lean's and
-files/calls_fdg_inv.lean's. The paragraphs above that name
-fd.lean, fd_inv.lean and fd_tso.lean are the first family's
-account, of a table of one size, which stays proved beside this
-one and is no longer the kernel's text; where they state a
-guarantee of fd.c, the statement that holds of it is this
-paragraph's. fd_inv.lean's theorems are all restated over this
-text (files/fdg_thm.lean, c26c: `named_live`, `teardown_alone`,
+files/calls_fdg_inv.lean's. The theorems of the table of one size
+it replaced are all restated over this text (files/fdg_thm.lean,
+c26c: `named_live`, `teardown_alone`,
 `get_live`, `handout_unreserved`, `reserved_unseen` and
 `c_reserved_count` beside c26b's `freed_unnamed` and
 `reserved_alone`), and select cuts its descriptors to the table's

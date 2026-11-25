@@ -5,7 +5,7 @@ import files.fscontext_data
 # files/fscontext_step.lean
 
 The closers of files/fscontext.lean's step theorem, one macro per kind
-of instruction, as files/fd_step.lean's (whose shape this module has):
+of instruction, as files/fdg_step.lean's (whose shape this module has):
 `fs_local` for a pc that writes no shared word, `fs_irr`/`fs_cur` for
 a store nothing reads, `fs_acq`/`fs_rel` for the lock, `fs_vget`/
 `fs_vput`/`fs_valloc` for a vnode's count, `fs_slot` for a context's
@@ -160,7 +160,7 @@ set_option hygiene false in
 /-- The vnodes and the contexts held: the same count where the window
 says the list is unchanged (`hHV0`, given only where the goal is
 that equation, and looked up before the lemma is tried: files/
-fd_step.lean, `held_f`), else by the entries excepted. -/
+fdg_step.lean, `held_f`), else by the entries excepted. -/
 macro "held_v " hp:ident : tactic =>
   `(tactic| first
      | (have hk0 := hHV0; refine heldV_cnt hk0 $hp rfl ?_ rfl; frame_l)

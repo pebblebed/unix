@@ -4,7 +4,7 @@
  * The record and its frame of slots live as long as the open file:
  * made here with it, freed by its release, which files/vnode.c runs
  * when the last reference is dropped; a caller inside an operation
- * holds one (files/fd.lean). The model's epolls are there from the
+ * holds one (files/fdg.lean). The model's epolls are there from the
  * start for that reason. An epoll's own poll operation is a scan
  * that takes nothing (epoll_wait_user with peek): POLLIN when a wait
  * would report. It has no generation and no read or write. */

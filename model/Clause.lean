@@ -8,12 +8,12 @@ A per-pc invariant as data, and the one lemma that carries its
 clauses over a step (HACKING.md, "Slow step theorems": the clauses
 carried).
 
-A step theorem over a per-pc invariant of N clauses proved, at each
-pc, all N clauses of the new record from all N of the old: a second
-a pc at N = 140 (files/fd.lean), whatever the instruction, though a
-dozen clauses are in force at a pc and one or two change. Which
-clauses a step cannot change is in the text of the invariant and of
-the instruction, so it is read off them:
+A step theorem over a per-pc invariant of N clauses proved, at each pc,
+all N clauses of the new record from all N of the old: a second a pc at
+N = 140 (the first descriptor table's), whatever the instruction, though
+a dozen clauses are in force at a pc and one or two change. Which
+clauses a step cannot change is in the text of the invariant and of the
+instruction, so it is read off them:
 
 * `Fm`: a positive formula of tests of the pc (`pc`: a decidable
   predicate of a number) and tests of locals (`loc`: a predicate of
@@ -41,8 +41,8 @@ the instruction, so it is read off them:
   that drops one reference argues one entry.
 
 A module gives its invariant's clauses as a list of `Cl` and proves
-once that the list is its structure (files/fd_data.lean, generated
-from files/fd.lean's text by files/fd_regen.py; model/clause_gen.py
+once that the list is its structure (files/fdg_data.lean, generated
+from files/fdg.lean's text by files/fdg_regen.py; model/clause_gen.py
 reads the text). A pc's proof is then `by decide +kernel` of
 `carryOK` and the excepted clauses (`carry_loc`, `carry_glob`,
 `held_via`, at the end of this file); an instruction with none
@@ -452,7 +452,7 @@ theorem set_frame (g : Store) (w : String) (i v : Nat) :
 /-! ## The closers
 
 What a step module's macros do with the checks its windows make
-(files/fd_step.lean is the worked example). They name the theorem's
+(files/fdg_step.lean is the worked example). They name the theorem's
 own variables (`h`, `k`, `s`, `hp`) and the module's own `LocOK.carry`
 and `GlobOK.carry`, so they are written without hygiene and resolve
 where they are used. -/

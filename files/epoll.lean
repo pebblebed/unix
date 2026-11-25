@@ -21,7 +21,7 @@ data (`sdata`), and for an edge-triggered one whether it is armed
   file. Every scan asks the caller's descriptor table for the
   descriptor again (`epoll_probe`: a get, the file's serial, its
   generation, its poll operation, a put), so the file examined is
-  live by the table's own theorem (files/fd.lean) and the list never
+  live by the table's own theorem (files/fdg.lean) and the list never
   holds a pointer. A registration whose descriptor is closed, or
   names another file now (the serial differs), is stale: the scan
   that meets it takes it out. Linux's registration is of the open

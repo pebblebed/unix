@@ -56,7 +56,7 @@ primitive answers.
   ghosts `handed`, `handf`; the ghosts `puts`, `putf`).
 * `fd_get_cloexec(t, fd)`, `fd_set_cloexec(t, fd, on)`: `agetfd`,
   `asetfd` at `fd`; the ghost `tcall` counts the call. Each is the
-  table's own operation under its lock (files/fd.lean, `getCl`,
+  table's own operation under its lock (files/fdg.lean, `getCl`,
   `setCl`, proved) and holds no reference after it.
 * `file_is_path(f)`: fdcall.lean's, `aopath` at the file (contract
   in fdcall_prims.h).
@@ -91,8 +91,8 @@ structure `Post`):
   primitives.
 
 As files/fdcall.lean, the reference theorem is the balance on the
-program's own runs; the link to files/fd.lean's invariant is grain
-c10's (fdcall.lean's header, "What the link to files/fd.lean lacks",
+program's own runs; the link to files/fdg.lean's invariant is grain
+c10's (fdcall.lean's header, "The link to files/fdg.lean",
 applies here unchanged).
 
 ## Against Linux
@@ -110,7 +110,7 @@ agree.
 
 What is assumed beyond the model: the primitives' contracts
 (fcntl_prims.h, fdtab_prims.h and fdcall_prims.h, calls.c, trusted;
-fd.h for the table's calls, emitted from files/fd.lean). The arguments
+fd.h for the table's calls, emitted from files/fdg.lean). The arguments
 are uint64_t in C and naturals here; no arithmetic is done on them but
 the cut of F_DUPFD's `arg`, inside fd_install's call text, whose answer
 the model reads as anything.

@@ -86,7 +86,7 @@ answer (opencall_prims.h):
 
 `(void)mode` is still the statement's first instruction, though the
 get now reads `mode`: the statement's shape is what files/
-calls_fd.lean, calls_fdg.lean and calls_vn.lean join by, and it is
+calls_fdg.lean and calls_vn.lean join by, and it is
 kept.
 
 Symbolic links (grain F4f, PLAN.md): the resolve's atflags are
@@ -144,7 +144,7 @@ runs in at most `openS.size` instructions to (`open_tr`, `Post`):
 
 `calls_eq` spells out the calls the text makes, in text order.
 
-What is not proved: the link to files/fd.lean's and files/vnode.lean's
+What is not proved: the link to files/fdg.lean's and files/vnode.lean's
 invariants (grain c10; fdcall.lean's header says what such a link
 lacks), and the primitives' contracts (opencall_prims.h; calls.c,
 trusted).

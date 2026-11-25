@@ -17,10 +17,7 @@
 # key are written by fdg_tso_regen.py); fdg_thm.lean what
 # Guarantees.lean cites; fd_gen.lean prints fd.c from fdg.lean's
 # operations and imports fdg_tso.lean. files/fdg_sim.py is the
-# simulator, run by hand. fd.lean with fd_data.lean, fd_step.lean,
-# fd_w1..9.lean, fd_inv.lean and fd_tso.lean is the table of one
-# fixed size that fd.c was emitted from before c26b: proof only now,
-# named in the lake build line, the first family's own account.
+# simulator, run by hand.
 # The filesystem contexts likewise (fscontext.lean with
 # fscontext_data.lean, fscontext_step.lean, fscontext_w1..2.lean,
 # fscontext_inv.lean and fscontext_tso.lean -> fscontext.c), and the
@@ -38,16 +35,14 @@
 # The pipe's operations (pipe2.lean with its proof modules -> pipe.c)
 # likewise, and the descriptor calls' get, use, put (fdcall.lean ->
 # fdcall.c: sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat,
-# sys_ioctl; the proof-only calls_fd.lean, calls_fd_tab.lean and
-# calls_fd_sim.lean, those six, sys_close, sys_dup, sys_fcntl and
-# sys_pipe2's three joined to fd.lean's invariant, and calls_fd_inv.lean
-# with calls_fd_inv_tab.lean, the same over the lock's real bodies,
-# and calls_fd_tso.lean, those under x86-TSO, named in its lake build
-# line; and the same family over the growing table, proof only, the
-# twins calls_fdg.lean, calls_fdg_tab.lean, calls_fdg_sim.lean,
-# calls_fdg_ci.lean, calls_fdg_inv_tab.lean, calls_fdg_inv.lean and
-# calls_fdg_tso.lean, written by calls_fdg_regen.py with
-# calls_fdg_phi.py, named there too), and the vnode
+# sys_ioctl; the proof-only calls_fdg.lean, calls_fdg_tab.lean and
+# calls_fdg_sim.lean, those six, sys_close, sys_dup, sys_fcntl and
+# sys_pipe2's three joined to fdg.lean's invariant, calls_fdg_ci.lean
+# the same of the program with its slots in storages,
+# calls_fdg_inv.lean with calls_fdg_inv_tab.lean the same over the
+# lock's real bodies, and calls_fdg_tso.lean those under x86-TSO,
+# named in its lake build line; calls_fdg_tab.lean's map's last part
+# is printed by calls_fdg_phi.py), and the vnode
 # calls' (vncall.lean -> vncall.c: sys_stat, sys_faccessat,
 # sys_readlinkat; the proof-only calls_vn.lean, calls_vn_tab.lean
 # and calls_vn_sim.lean, the calls that take a vnode joined to
@@ -132,9 +127,7 @@ VDIFF  := $(ROOT)/.lake/build/bin/vnode_diff
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-FDLEAN := fd.lean fd_data.lean fd_step.lean fd_w1.lean fd_w2.lean fd_w3.lean fd_w4.lean fd_w5.lean \
-          fd_w6.lean fd_w7.lean fd_w8.lean fd_w9.lean fd_inv.lean fd_tso.lean fdg.lean \
-          fdg_lem.lean fdg_data.lean fdg_step.lean fdg_w1.lean fdg_w2.lean fdg_w3.lean fdg_w4.lean fdg_w5.lean fdg_w6.lean fdg_w7.lean \
+FDLEAN := fdg.lean fdg_lem.lean fdg_data.lean fdg_step.lean fdg_w1.lean fdg_w2.lean fdg_w3.lean fdg_w4.lean fdg_w5.lean fdg_w6.lean fdg_w7.lean \
           fdg_w8.lean fdg_w9.lean fdg_w10.lean fdg_w11.lean fdg_w12.lean fdg_w13.lean fdg_w14.lean fdg_inv.lean \
           fdg_view.lean fdg_vstep.lean fdg_v1.lean fdg_v2.lean fdg_v3.lean fdg_v4.lean fdg_v5.lean fdg_v6.lean fdg_v7.lean fdg_vinv.lean fdg_cinv.lean \
           fdg_tso_data.lean fdg_tso_chk.lean fdg_tso_key.lean fdg_foot.lean fdg_tso.lean \
@@ -192,7 +185,7 @@ $(MEMGEN): mem.lean mem_tso.lean mem_gen.lean $(MODEL) $(ROOT)/model/Lag.lean
 	cd $(ROOT) && $(LAKE) build mem_gen files.mem_tso
 
 $(FDGEN): $(FDLEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build fd_gen files.fd_tso files.fdg_cinv files.fdg_tso files.fdg_thm
+	cd $(ROOT) && $(LAKE) build fd_gen files.fdg_cinv files.fdg_tso files.fdg_thm
 
 rw.c: $(RWGEN)
 	$(RWGEN) > $@.tmp && mv $@.tmp $@
@@ -393,14 +386,12 @@ $(FNDGEN): fuse_node.lean fuse_node_inv.lean fuse_node_step.lean fuse_node_thm.l
 fuse_node.c: $(FNDGEN)
 	$(FNDGEN) > $@.tmp && mv $@.tmp $@
 
-$(FCGEN): fdcall.lean fdcall_gen.lean calls_fd.lean calls_fd_tab.lean calls_fd_sim.lean \
-          calls_fd_inv_tab.lean calls_fd_inv.lean calls_fd_tso.lean \
+$(FCGEN): fdcall.lean fdcall_gen.lean \
           calls_fdg.lean calls_fdg_tab.lean calls_fdg_sim.lean calls_fdg_ci.lean \
           calls_fdg_inv_tab.lean calls_fdg_inv.lean calls_fdg_tso.lean \
           fdtab.lean fcntl.lean pipe2call.lean \
           $(FDLEAN) $(MODEL) $(ROOT)/model/Seq.lean $(ROOT)/model/Sim.lean
-	cd $(ROOT) && $(LAKE) build fdcall_gen files.calls_fd_sim files.calls_fd_inv \
-	  files.calls_fd_tso files.calls_fdg_tso
+	cd $(ROOT) && $(LAKE) build fdcall_gen files.calls_fdg_tso
 
 fdcall.c: $(FCGEN)
 	$(FCGEN) > $@.tmp && mv $@.tmp $@

@@ -8,15 +8,14 @@ import model.Trie
 
 The joined program of files/calls_vn.lean and its pc map onto
 files/vnode.lean's program, as literals, and the checks of them the
-kernel runs (PLAN.md, grains c22 and c23; files/calls_fd_tab.lean is the
-descriptor side's): every instruction of the joined program is a
+kernel runs (PLAN.md, grains c22 and c23; files/calls_fdg_tab.lean is
+the descriptor side's): every instruction of the joined program is a
 stutter (it writes no word and no local vnode.lean's program has), a
-match (vnode.lean's own instruction at the mapped place) or one of
-three kinds of named place, each recognised by its text
-(`namedOK`); and the one fact of the joined text the simulation
-needs, that a set of places is entered only with an empty hand
-(`hand_at`). files/calls_vn_sim.lean argues the named places and is
-the simulation.
+match (vnode.lean's own instruction at the mapped place) or one of three
+kinds of named place, each recognised by its text (`namedOK`); and the
+one fact of the joined text the simulation needs, that a set of places
+is entered only with an empty hand (`hand_at`). files/calls_vn_sim.lean
+argues the named places and is the simulation.
 
 The literals are written by files/calls_vn_phi.py, which walks the
 two listings together; nothing of it is trusted: `cls_all` is the
@@ -8857,7 +8856,7 @@ def inR (R : List (Nat × Nat)) (p : Nat) : Bool := R.any fun r => decide (r.1 �
 
 /-- The places `R` are entered only by an edge `E` admits, or from
 inside by an instruction that assigns none of `xs`
-(files/calls_fd_tab.lean's `regOK`). -/
+(files/calls_fdg_tab.lean's `regOK`). -/
 def regOK (R : Nat → Bool) (xs : List String) (E : Nat → Instr → Nat → Bool) (p : Nat)
     (ins : Instr) : Bool :=
   ins.plain && (ins.succs p).all fun q =>

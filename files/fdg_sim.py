@@ -11,7 +11,7 @@
 # tables': the C's), runs beside the first, instruction for
 # instruction, and after every step the first's memory must be the
 # second's seen through each table's storage and size (`view`): what
-# files/fd_view.lean proves.
+# files/fdg_view.lean proves.
 #
 # Random interleavings in which one CPU now and then stalls for
 # hundreds of steps. The table is run small (FD_MAX 16, FD_SMALL 4:

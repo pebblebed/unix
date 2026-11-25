@@ -6,14 +6,14 @@ import model.Lag
 /-!
 # files/fscontext_tso.lean
 
-The filesystem contexts' program under x86-TSO (PLAN.md, "Memory
-model"; model/DRF.lean), as files/fd_tso.lean is for the descriptor
-tables. files/fscontext_inv.lean proves its theorems under the
-sequentially consistent semantics; this module applies the
+The filesystem contexts' program under x86-TSO (PLAN.md, "Memory model";
+model/DRF.lean), as files/fdg_foot.lean and fdg_tso.lean are for the
+descriptor tables. files/fscontext_inv.lean proves its theorems under
+the sequentially consistent semantics; this module applies the
 data-race-freedom theorem's footprint form to the concrete program
 `progC` (the adaptive lock's real bodies inlined), so that what is
-proved under SC holds of every state the program reaches under TSO,
-up to the store buffers.
+proved under SC holds of every state the program reaches under TSO, up
+to the store buffers.
 
 The words stored plainly are a context's two vnode words (`slot`), its
 umask and, in the allocator's contract, a new context's count. The

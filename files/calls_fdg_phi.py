@@ -12,7 +12,7 @@
 # they are files/calls_fdg_tab.lean's named places for these calls, and
 # that file's check (`cls`, by evaluation) is what the map is held to.
 #
-# The listings: in a scratch file that imports files.calls_fd,
+# The listings: in a scratch file that imports files.calls_fdg,
 #   #eval IO.println (progEqSource Files.Fdg.progP)
 #   #eval IO.println (progEqSource Files.CallsFdg.prog)
 # each output to a file; then, with the pc of the joined program's
