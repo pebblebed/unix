@@ -4,6 +4,7 @@ import model.Tactics
 import model.Cut
 import model.Chain
 import concurrency.adaptive_spec
+import concurrency.adaptive_call
 
 /-!
 # memory_management/page_alloc/frame.lean
@@ -1767,24 +1768,36 @@ theorem inv_reach {s : Sys n} (h : Reach progA (init n) s) : Inv s :=
 
 /-! ## The theorems, read off the concrete program -/
 
-/-- The pc map of the whole concrete program: the client's own
-instructions shift by the bodies' sizes, the bodies by their maps
-(concurrency/adaptive_spec.lean). Concrete 10..47 and 96..133 are
-`acquire`, 58..89, 136..167 and 175..206 are `release`. -/
-def phiTable : List Nat :=
-  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] ++ acquireMap.map (· + 10) ++ [18, 19, 20, 21, 22, 23, 24, 25, 26, 27] ++
-  releaseMap.map (· + 28) ++ [29, 30, 31, 32, 33, 34] ++ acquireMap.map (· + 35) ++ [43, 44] ++
-  releaseMap.map (· + 45) ++ [46, 47, 48, 49, 50, 51, 52] ++ releaseMap.map (· + 53) ++ [54, 55, 56]
-
+/-- The map: the allocator's words and locals, the owner word and
+`current` kept, and the pc map constructed from the test's statement
+(model/Call.lean, `Contract.phi`): the allocator's own instructions
+go to themselves, moved by the bodies' sizes, and the lock's bodies
+by their maps (concurrency/adaptive_spec.lean). Concrete 10..47 and
+96..133 are `acquire`, 58..89, 136..167 and 175..206 are `release`. -/
 def rmap : RMap :=
   { keepW := fun w => w == "current" || w == "owner" || w == "fhead" || w == "fnext" || w == "fowner" || w == "nfree"
     keepL := fun x => x == "l" || x == "me" || x == "self" || x == "old" || x == "f" || x == "n" || x == "h" ||
                       x == "c" || x == "o" || x == "owner" || x == "op" || x == "held"
-    φ := fun p => phiTable.getD p 57 }
+    φ := lockContract.phi (test absAcquire absRelease) }
 
 theorem respects_ok : respects rmap progA = true := by decide
-set_option maxRecDepth 100000 in
-theorem sim_ok : simOK rmap progC progA = true := by decide
+/-- The allocator's instructions read nothing that is the lock's own:
+the pass over the abstract program that the lock's contract asks
+(concurrency/adaptive_call.lean, `lockContract`). -/
+theorem respects_lock : respects (lockContract.rmap (test absAcquire absRelease)) progA = true := by
+  decide
+/-- The test with the real bodies is the test with each call of the
+lock made the call of its real body. -/
+theorem test_inline : lockContract.inline (test absAcquire absRelease) = test acquire release := by
+  decide
+/-- The program with the real lock refines the one over its
+specification: by the lock's contract (model/Call.lean,
+`Contract.simOK_inline_of`), with no check of the 214 instructions
+that inline the real bodies. -/
+theorem sim_ok : simOK rmap progC progA = true := by
+  have h := lockContract.simOK_inline_of lockContract_ok (test absAcquire absRelease) rmap rfl
+    (by decide) respects_lock respects_ok
+  rwa [test_inline] at h
 
 /-- A concrete CPU's roles, read through the pc map. -/
 abbrev absCpu (c : Cpu) : Cpu := rmap.abs c

@@ -1188,25 +1188,91 @@ and scheduler/runqueue2.lean. The recipe:
    re-proves its invariant for them; the printer emits the C call.
    The module says in its docstring that the call text names the
    function whose body is the inlined statement (runqueue2.lean).
-9. Or, for a procedure that has a specification, prove against the
-   specification and transfer (model/Refine.lean; the adaptive lock's
-   is concurrency/adaptive_spec.lean, which is also the worked
-   example). Write the client statement once, parameterised by the
-   bodies it calls; `progC := compile (client realBody) 0` is what
-   the C has, `progA := compile (client absBody) 0` is what you prove
-   against. Give an `RMap`: the kept words (yours plus the interface
-   words the specification names), the kept locals (yours plus the
-   specification's), and the pc map, a table built from the bodies'
+9. Or, for a callee that has a contract, call it by the contract
+   (model/Call.lean; the adaptive lock's is
+   concurrency/adaptive_call.lean's `lockContract`, its page
+   concurrency/INVARIANTS.md's "The adaptive lock's contract";
+   adaptive_call.lean's counter is the worked example and
+   memory_management/page_alloc/frame.lean a real one; import
+   concurrency.adaptive_call). Write the
+   client statement once, parameterised by the bodies it calls,
+   each call a `.call text body`: `progA := compile (client
+   absAcquire absRelease) 0` is what you prove against, `progC :=
+   compile (client acquire release) 0` is what the C has. With `sA`
+   for `client absAcquire absRelease`, three theorems carry
+   everything of yours to progC, and none of them examines progC:
+       respects_lock : respects (lockContract.rmap sA) progA = true
+       client_inline : lockContract.inline sA = client acquire release
+       sim_ok        : simOK rmap progC progA = true
+   The first two are `by decide`: a pass over the abstract program
+   (your instructions read no word and no local that is the
+   lock's), and an equation of statements. The third is
+   `lockContract.simOK_inline lockContract_ok sA respects_lock`
+   rewritten by the second, where `rmap` is `lockContract.rmap sA`;
+   or, to state your theorems with your own list of kept words and
+   locals, give an `RMap` with `φ := lockContract.phi sA` and use
+   `simOK_inline_of` (it asks `respects` of your map too, and that
+   your map drops the lock's own: `by decide`). The pc map is
+   constructed from the statement: where a theorem names a pc of
+   progC, evaluate it (`by decide`; `rfl` gives `rmap.φ 0 = 0`),
+   and write no table. Then `Reach_refines` plus `refines_pc`,
+   `refines_local` and `refines_word` turn the abstract theorem
+   into the concrete one, as before. Where `respects_lock` fails,
+   `#eval (compile sA 0).filter (fun i => !i.readsKept
+   (lockContract.rmap sA))` shows the instructions: one of yours
+   reads a private word or a local of the bodies' (privateWords,
+   privateLocals), so rename your local; a local the C's two
+   functions each have is one name in the model, which has one
+   namespace a CPU. A blind write of a private word (initCpu's of
+   `state`) passes; a `switch` or a `ctxinit` among your own
+   instructions does not. Safety transfers; liveness does not; a
+   bound counted in instructions, x86-TSO and emission are of
+   progC's listing, each as INVARIANTS's page says. What a caller
+   owes beside the pass (it is a thread, it releases what it
+   holds, the lock outlives the call) is
+   concurrency/adaptive_contract.lean's `Caller`; `counter_caller`
+   is the example.
+   Mutual exclusion is the lock's theorem, not yours to prove
+   over the compare-and-swap loop (adaptive_contract.lean,
+   `Sections.owns` and `Sections.mutex`). Declare a `Sections`:
+   your calls' pcs in progA (`sites`: each acquire's first pc,
+   each release's pc) and, for each acquire, a `Section`: `acq`,
+   the releases that end it (`rel`), `held`, the pcs from the
+   acquire's return (its sixth instruction, the `ret`'s jump) to
+   those releases' exchanges, and `lock`, the lock's name there
+   as an expression over your locals (`l` itself, or a constant,
+   where one lock is held at a time; where sections nest, the
+   local the lock was taken from, `l` being assigned again for
+   the inner call). `X.ok progA = true := by decide`; and show two
+   facts of your own invariant about locals: at each acquire's
+   compare-and-swap `self` is `cpu + 1` and `l` is the section's
+   lock, and at each release `l` is the section's lock. Then a
+   CPU in a section owns that section's lock, and two CPUs in
+   sections of one lock are one (page_alloc/frame_call.lean is
+   the example, in thirty lines; concurrency/adaptive_nest.lean
+   the nested one, the mm's lock around the space's). Where the
+   check fails, a pc of a section has an edge the declaration
+   does not allow: a jump no CPU takes (after an early return's
+   release) is declared inside the section it leads to. A client
+   whose holding is not a set of pcs (a lock taken only when a
+   flag says so, or again in a loop) is outside this theorem and
+   keeps its own `holds` clause.
+   To give another callee a contract: a `Call.Spec` of its
+   abstract body, its real body and a map from each instruction of
+   the real body to one of the abstract (counted from each body's
+   first; `#eval progEqSource (compile body 0)` shows the two), a
+   `Call.Contract` with its own words and locals, and `K.ok = true
+   := by decide`. Both bodies are closed (a `ret` only inside a
+   `block`); a real instruction either is the abstract one it is
+   sent to or writes only private state. A callee whose real body
+   is the abstract one for some executions only (a compare-and-swap
+   loop against one atomic step) is not of this form: 10, below.
+   A callee with no contract yet, and the clients not yet moved
+   (PLAN.md, "x-calls-by-contract", has the list): the form before
+   it, an `RMap` whose pc map is a table built from the bodies'
    relative maps (`acquireMap`, `releaseMap`) shifted to where the
-   bodies land; `#eval progEqSource` on both programs to see the
-   pcs. `simOK rmap progC progA = true` and `respects rmap progA =
-   true` are `by decide` (a failing pc is where the table or the kept
-   sets are wrong). Then `Reach_refines` plus `refines_pc`,
-   `refines_local` and `refines_word` turn the abstract theorem into
-   the concrete one. Your locals must not collide with the bodies'
-   private locals (listed in the spec module); what the projection
-   drops, the client cannot see or assume. Safety transfers; liveness
-   does not.
+   bodies land, and `simOK rmap progC progA = true := by decide`,
+   a check of the whole of progC in every client.
 10. Or, where the specification keeps state the real body lacks (a
    membership word for a FIFO) or one real step stands for several
    abstract ones, prove a forward simulation (model/Sim.lean;

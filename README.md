@@ -103,6 +103,13 @@ Map of the source tree:
                          (procedure specifications: a client proves
                          against an abstract body and reads the result
                          off the program with the real body inlined),
+                         Call.lean (calls by contract: a callee's
+                         real body checked once against its abstract
+                         one, and from that, for every client written
+                         with the abstract bodies, the refinement of
+                         the client with the real ones, its pc map
+                         constructed from the client's statement and
+                         no check of the inlined program run),
                          Sim.lean (forward simulation against an
                          abstract program with state of its own: one
                          real step answered by any number of abstract
@@ -361,6 +368,26 @@ Map of the source tree:
       adaptive_spec.lean the lock to its clients: abstract acquire and
                          release bodies, the real bodies' pc maps, and
                          a first client proved by refinement
+      adaptive_call.lean the lock as a callee (model/Call.lean): its
+                         contract (`lockContract`), the one check of
+                         its real bodies, and adaptive_spec.lean's
+                         counter carried to them by it, beside the old
+                         route
+      adaptive_contract.lean  the contract's two sides as statements:
+                         what a caller holds (`Caller`), what the lock
+                         gives (`Callee`: the frame; acquire and
+                         release each one atomic step; who writes an
+                         owner word), exclusion proved once for every
+                         client whose declared sections pass a check
+                         of its text (`Sections.mutex`), what other
+                         bodies owe to stand behind the contract
+                         (`Behind`) and what the lending family owes
+                         (`LendingOwes`, stated, not proved), the
+                         liveness side by name (`Live`)
+      adaptive_nest.lean the same exclusion for nested sections, of
+                         a real client: the mm's lock held around
+                         the space's (proc/mm_calls.lean, read and
+                         not edited)
       adaptive_outlive.lean  the specification's lifetime hypothesis
                          by name: a lock's memory is live across
                          every call of it; a client proves it of
@@ -1272,8 +1299,12 @@ Map of the source tree:
       page_alloc/
          frame.lean      the page frame allocator: a free list under the
                          adaptive lock, proved against the lock's
-                         specification (model/Refine.lean); frame_gen.lean
-                         prints frame.c
+                         specification and carried to the real bodies
+                         by the lock's contract (model/Call.lean);
+                         frame_gen.lean prints frame.c
+         frame_call.lean its mutual exclusion as a corollary of the
+                         lock's (adaptive_contract.lean), frame.lean's
+                         own proof of it left standing
          frame_tso.lean  the same under x86-TSO: drf_tso_foot applied
                          to the program with the lock's real bodies,
                          the footprint every word under the lock but

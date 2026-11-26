@@ -156,6 +156,20 @@ user/t_execrace.c, seven races, on which the kernel before hung in
 instructions, and `one_exec` is the theorem that one thread of a
 group at most is past the mark; mm.c emitted again, unchanged; its
 entry below, "x-exec-two-threads DONE").
+LANDED 2026-11-26, gated: x-calls-by-contract (PEB-1115: the
+adaptive lock is called by its contract. model/Call.lean's
+composition theorem, proved once for any client and any callee
+with a contract: the client with the real bodies refines the
+client with the abstract ones, its pc map constructed from its
+statement, with a check of the bodies alone and a pass over the
+client's abstract program and no check of the inlined program;
+the lock's contract as a page and as Lean structures; exclusion
+proved once for declared sections, nested ones included; the
+counter and the frame allocator moved, the second in place; what
+the lending bodies owe to stand behind it, stated; the sizing of
+the eleven clients not moved and of vnode_get and vnode_put; no
+emitted byte changed and kernel.bin is main's; its entry below,
+"x-calls-by-contract DONE").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -237,7 +251,10 @@ writes, after w2d and w2e); c25 (the three-module join, after the
 lending switch); the space-set shrink as a proved step (j2's
 finding); getcwd under a mount made over a directory above the cwd
 (ENOENT; a change to vnode.lean's pathOf) and the walk up's bound of
-the joined calls program (x-getcwd-vnode-path's cuts 1 and 2).
+the joined calls program (x-getcwd-vnode-path's cuts 1 and 2);
+the lock's eleven other clients moved to its contract, the map's
+table first for the two largest, and the second form of contract
+for vnode_put (x-calls-by-contract's "LEFT" and its sizing).
 OPEN WITH THE OWNER, none blocking: the lending hold above and the
 exponential-in-nesting wake bound; doc/sched-survey.md's five
 questions on placement; the hardware line "a not-present entry is
@@ -9287,6 +9304,295 @@ table's, the context's and the open file's locks are still "BY
 READING" in the census; the context's has the same shape as the
 mm's (files/fscontext_inv.lean has the count; `lock_outlives` is a
 page there).
+x-calls-by-contract DONE, 2026-11-26 (PEB-1115): THE ADAPTIVE LOCK
+IS CALLED BY ITS CONTRACT. Method work in the proofs; no byte of
+the kernel changed. The owner's words are the specification:
+"modularity is at least as important for the theory as for the
+code. There *must* be end-to-end preconditions and postconditions
+that `vnode_get` and `vnode_put` satisfy that would allow whatever
+proofs they are being inlined into to work, no?" and "yes, we need
+to have that be a priority-lending lock. Further, lock acquisition
+seems like one of the strongest possible examples of something
+where we need "calls" of the primitive to reuse proven results,
+instead of inlining. Can we use this as patient-zero for a
+precondition/postcondition flavor of proof for the layers above?"
+WHAT WAS WRONG. A client was proved against the lock's abstract
+bodies (adaptive_spec.lean) and then carried to the real ones by a
+check of its WHOLE program with the real bodies inlined (`sim_ok`,
+`by decide`), against a pc map written as a table by hand in each
+client. Thirteen modules did so; the table moved by hand whenever
+a client's listing did (proc/mm_c.lean's, twice in two days), and
+each client proved "the owner is me until I release" again over
+the compare-and-swap loop, eighteen instructions a section.
+THE CONTRACT, WRITTEN: concurrency/INVARIANTS.md, "The adaptive
+lock's contract", one page; in Lean, concurrency/adaptive_call.lean
+(`lockContract`: the two calls, each with its abstract body, its
+real body and the map between them; the lock's own words and
+locals) and concurrency/adaptive_contract.lean (`Caller`, what a
+caller holds before: it is a thread, it reads nothing that is the
+lock's, it releases what it holds, the lock outlives the call;
+`Callee`, what it has after). Where it is a precondition and a
+postcondition and where it is not, as the page says: the FRAME is
+of states, so it is a pre and a post (every state reached with the
+real bodies projects to one reached with the abstract ones, kept
+words and locals equal); the OWNER WORD is said as one atomic step
+of the abstract program for each call (`acquire_step`,
+`release_step`, `owner_step`), because other CPUs run between any
+two instructions of an acquire and no assertion over a body's
+interval survives them; and from those steps the postcondition a
+client uses is proved once (`Sections.owns`: after acquire(l)
+returns the owner word of `l` is the caller's thread until its
+release(l); `Sections.mutex`).
+THE THEOREM THAT MAKES IT A CALL (model/Call.lean, a new module;
+model/Refine.lean, model/Lang.lean and concurrency/adaptive.lean
+are not edited). For a contract K and ANY client statement sA
+written with the abstract bodies:
+    theorem Contract.simOK_inline (hK : K.ok = true) (sA : Stmt)
+        (hr : respects (K.rmap sA) (compile sA 0) = true) :
+        simOK (K.rmap sA) (compile (K.inline sA) 0)
+          (compile sA 0) = true
+and `Contract.refines`, the same as reachability: every state the
+client reaches with the real bodies projects to one it reaches
+with the abstract ones. `K.inline sA` is sA with each call of an
+abstract body made the call of its real one; `K.rmap sA` keeps
+everything but the callee's own words and locals, and its pc map
+is `K.phi sA`, CONSTRUCTED by recursion on the statement. Side
+conditions, all of them: (1) `K.ok`, of the bodies alone, once
+(`lockContract_ok`, `by decide`: both bodies closed, each map as
+long as its real body and sending the first instruction to the
+first, every successor of a real instruction mapped inside the
+abstract body, and the real body alone refining the abstract one
+under the map); (2) `respects`, a pass over the client's ABSTRACT
+program (none of its instructions reads a word or a local that is
+the callee's own). No hypothesis mentions the inlined program, and
+no `decide` runs over it: the proof is an induction on the
+statement (`frag`), a call's fragment by (1) shifted to where it
+lands (`lift`), every other instruction by (2). `simOK_inline_of`
+is the same for a client's own choice of kept words and locals.
+Proved; no `sorry`; model/Call.lean builds in 8 s.
+TWO CLIENTS MOVED, public names and statements kept.
+(1) The counter (adaptive_spec.lean's own client, 79 instructions
+inlined). By the coordinating session's rule adaptive_spec.lean is
+NOT edited (221 modules import it): the new route stands beside
+it, in adaptive_call.lean. `sim_ok_call` is `sim_ok`'s statement
+with the constructed map in the table's place, `phi_agrees` says
+the two maps are equal at every pc of the program, and
+`mutual_exclusion_client_call` is `mutual_exclusion_client` by the
+new route. adaptive_spec.lean's `phiTable` and `sim_ok` are now
+redundant; retiring them (`sim_ok` becomes the one line that
+`sim_ok_call` is) is a one-line follow-up for a quiet tree, since
+it rebuilds 221 modules. Measured (lake env lean -j1, this
+container): adaptive_spec.lean whole 4.4 s and 568 MB;
+adaptive_call.lean whole, which is the contract's check of the
+bodies and the counter's new route together, 2.7 s and 551 MB.
+(2) The frame allocator (memory_management/page_alloc/frame.lean,
+214 instructions inlined; not in proc/, files/tmpfs or the vnode
+family), EDITED IN PLACE: `phiTable` is gone, `rmap`'s pc map is
+`lockContract.phi (test absAcquire absRelease)`, and `sim_ok`, its
+name and statement as they were, is `simOK_inline_of` with two
+passes over the 57 abstract instructions. Twelve lines removed
+(the table and the check), twenty-five added (three theorems and
+their comments). Measured the same way, twice each: before 45.7
+and 46.4 s, peak 1515 MB; after 42.5 and 41.3 s, peak 1194 MB (the
+module's time is its invariant's, which is not touched; the
+refinement section alone, cut out in a scratch copy, went from 6.1
+s and 979 MB to 1.7 s and 537 MB). It rebuilt frame_gen, frame_tso
+and Guarantees: frame.c still "matches" and is byte for byte what
+it was; frame_tso.lean's checks through `rmap.φ` passed unedited.
+EXCLUSION, ONCE (adaptive_contract.lean; asked by the coordinating
+session in the grain). A client declares its `Sections`: for each
+acquire, the pcs from its return to the releases that end it and
+the lock's name there, an expression over locals, so locks are a
+family indexed by the name's value. `Sections.ok` is a pass over
+the abstract program's text (a section is entered only by its
+acquire's return and left only by its releases; nothing inside
+assigns a local the name reads; every release ends a section; no
+instruction of the client writes an owner word). Then
+`Sections.owns` and `Sections.mutex`, proved once by induction on
+reachability. What is asked of states is two facts about locals
+(`hT`, `hR`): at a compare-and-swap `self` is the CPU's thread and
+`l` the section's lock; at a release `l` is the section's lock.
+SECTIONS NEST: the theorem gives each section's clause for a CPU
+in two, and that two CPUs in sections of one lock are one; nothing
+about the order locks are taken in, which is LOCKORDER's and the
+checker's. Corollaries in new modules, each client's own proof of
+the same left standing: the counter (`counter_mutex`), the frame
+allocator (page_alloc/frame_call.lean, `mutex_call`, frame.lean's
+`Inv.mutex`), and, nested, the mm's lock around the eight sections
+of a space's (concurrency/adaptive_nest.lean, `mutex_mm_call`,
+`mutex_sp_call`, `both`; it reads proc/mm_calls.lean and edits
+nothing in proc/; chosen because it is the one client whose inner
+sections are whole inside the outer and plain: kva and space_sim
+do not nest). FOUND: files/pipe2.lean is outside the theorem. It
+takes its call mutex only when a flag says so and again in a loop
+after a sleep, so its holding is not a set of pcs; it keeps its
+own clause. `LockOutlives` does not enter the exclusion theorem
+(the model's store is total); it is `Caller.alive`, a separate
+clause, as before.
+THE THREAD CONVENTION (`hT`'s first half; asked the same way). In
+the model CPU c runs thread c + 1 and a client shows `self` is
+that from two clauses about its locals. In the kernel it stands
+for two things, neither joined to the lock's theorems by a proof:
+thread_self() returns the calling thread (threads/thread_prims.h,
+trusted by reading), and a thread runs on one CPU at most
+(scheduler/INVARIANTS.md, "Conservation", runqueue3_thm.lean). The
+page says so. LEFT: the join, a theorem that reads the lock's
+model with the thread as its agent.
+HOW RECIPE 13 SITS ON TOP (model/Seq.lean): the page's paragraph
+"A section on top of it". Exclusion is the region's hypothesis; a
+client is to declare which words a lock protects, with a pass
+that every instruction touching one stands in a section of that
+lock (frame_tso.lean's `protW` is that declaration today). One
+declaration serving both is not built.
+LENDING BODIES BEHIND THE SAME CONTRACT, STATED, NOT PROVED
+(adaptive_contract.lean; concurrency/lendlock*.lean not touched).
+`Behind acq rel mapA mapR privW privL`: the same two abstract
+bodies, a contract of the present shape that passes `ok`, and the
+present private names still private. `present_behind` is the
+present bodies', as evidence it can be met; `Behind.client`: from
+`Behind` and one `respects` pass over a client's abstract program
+for the names the new bodies add, the client's refinement, with
+nothing of its invariant or theorems proved again. `LendingOwes`
+is what lendlock2's family owes: `behind` (the above, of its two
+bodies), `taken` (the present bound, ACQ_MAX, kept: `Live`) and
+`lent` (the holder's stretch off its CPU bounded, the D the
+bounds assume). No `sorry`: they are structures and Props.
+MEASURED against that, by evaluation and in no module:
+lendlock2.lean's acquire and release as they stand (344
+instructions) assign 28 locals and write 16 words beyond the
+present private ones, and some are clients' names: the counter
+assigns `c`; the frame allocator `c`, `o`, `h` and `n`; mm_calls
+`x`; and one of the three writes a word named `cnt`. So `respects`
+would FAIL for those clients against the lending bodies as
+written. The collision is the model's and not the C's (a C
+function's locals are its own; the model has one namespace a CPU),
+and the mend is on the lock's side, once: the lending bodies enter
+the contract renamed apart, as files/vcount_c.lean already renames
+the present release, and their word names made the lock's own.
+That is part of what `behind` asks (the names it adds are private
+BESIDE every client's), and it is owed with the rest.
+THE SIZING, for every other module with a whole-program check
+against the lock. MEASURED means run in this container on the
+rebased tree, `lake env lean -j1`, wall seconds and peak memory,
+each figure including about 0.7 s and 540 MB of loading imports;
+anything not so marked is an estimate. For each client two scratch
+files were run: OLD, the module's own `sim_ok` (or its chunks)
+again; SIDE, what a moved client proves instead with
+`simOK_inline_of`: the equation `K.inline sA = <its concrete
+statement>`, `respects` of the abstract program under the
+contract's map, and that its own map drops the lock's names.
+Instruction counts are (inlined, abstract); "module" is the whole
+module's time in the baseline `make` (lake, two threads), most of
+which is the client's invariant and is not touched by a move.
+    client             instrs       module  OLD            SIDE
+    vm/kva             195, 73      290 s   5.6 s, 0.96 G  1.0 s
+    slab_thm           308, 155     16 s    13.5 s, 1.6 G  1.6 s
+    vm/space_sim       534, 229     297 s   21.9 s, 3.7 G  1.9 s
+    vm/cow_ref         501, 196     46 s    18.6 s, 3.2 G  1.5 s
+    proc/mm_c          323, 201     10 s    8.9 s, 1.8 G   1.3 s
+    proc/mm_calls_c    708, 159     37 s    34.0 s, 5.4 G  0.9 s
+    tty/ldisc_real     446, 385     34 s    16.6 s, 3.3 G  1.8 s
+    files/fscontext_inv 447, 203    17 s    13.4 s, 1.2 G  1.3 s
+    files/fdg_cinv     3211, 1251   98 s    61.8 s, 1.2 G  3.4 s
+    calls_fdg_inv_tab  5200, 2137   196 s   143.7 s, 1.8 G 7.3 s
+    files/vcount_c     1159, 903    126 s   95.1 s, 2.7 G  4.5 s
+SIDE's peak is between 0.55 and 1.1 G in every row. Together: 433
+s of whole-program checks against 27 s of side conditions,
+MEASURED; and the peak of the tree's refinement checks falls from
+5.4 G (mm_calls_c) to 1.1 G. All eleven pass SIDE as they stand:
+no client reads a name of the lock's, and each one's concrete
+statement IS the contract's inlining of its abstract one. So each
+move is frame.lean's edit: the table deleted, three short
+theorems, the statement of `sim_ok` kept (ESTIMATED: a dozen lines
+out and two dozen in per client, more out where the check is in
+chunks: fdg_cinv has 76 lines of them, calls_fdg_inv_tab 116,
+vcount_c 28, fscontext_inv 14). What a move rebuilds, by the
+import graph: mm_calls_c and vcount_c nothing; mm_c one module
+(Guarantees); cow_ref two; kva, slab_thm and calls_fdg_inv_tab
+three each; space_sim four; fscontext_inv seven; ldisc_real
+thirteen; fdg_cinv fourteen.
+FOUND IN THE SIZING, a cost. The constructed map is a recursion on
+the statement, so ONE value is linear in the client and a check
+that evaluates it at EVERY pc is quadratic. Comparing it with the
+module's table at every pc was run as a test of agreement, not as
+something a move needs: it agreed for the nine clients up to 1159
+instructions (vcount_c: 46 s and 7.7 G for the whole test), and
+for fdg_cinv (3211) and calls_fdg_inv_tab (5200) it did not
+finish: stopped at 11 G under a limit, killed at 13.6 G without
+one. So agreement of the two maps is MEASURED for nine clients
+and NOT ESTABLISHED for those two (their SIDE conditions pass, so
+their refinement by the constructed map holds either way; what is
+unknown is whether it is the same map). A client whose later
+modules evaluate the map everywhere (a footprint module reading
+sections through it, as frame_tso.lean does at 214 instructions
+with no trouble) will want the map tabulated once: a list built
+in one pass and proved equal to `K.phi`, an addition to
+model/Call.lean of perhaps fifty lines. ESTIMATED, not built. Move
+the two descriptor-table clients after it.
+NOT OF THIS FORM, and left as they are: devices/tty/tty_io,
+tty_rw and ldisc_wait (their real bodies keep state the abstract
+ones lack: recipe 10's forward simulation), concurrency's printk
+(the core lock, inlined by recipe 8) and xcall2.
+vnode_get AND vnode_put. Their contract, in the owner's terms.
+vnode_get(v): BEFORE, the caller holds a reference to v or the
+lock under which v is found (so the count is not zero and v is
+live); AFTER, one atomic step, the count is one more and the
+caller holds one more. vnode_put(v): BEFORE, the caller holds a
+reference; AFTER, one atomic step of the abstract program, the
+count is one less and the caller holds one fewer, and if that
+left zero the vnode's release ran once. As with the lock, the
+honest form is a step, not an interval: the count is everybody's.
+What serves. (1) "The real put, the compare-and-swap loop with
+its release primitive, refines the bare decrement loop" IS a
+`Call.Spec`, and `simOK_inline` serves it as it stands: MEASURED,
+files/vcount_c's SIDE row above is a contract of three calls, the
+lock's two and vnode_put's, and it passes (vcount_c already
+relinks vnode_put by hand and renames the lock's locals; the
+contract takes the renaming as data). vnode_get is one fetch-add
+and is its own abstract body. (2) "The decrement loop is ONE
+atomic step" is NOT of this form: which iteration is the step
+depends on data, so the map cannot be a function of the pc alone.
+That needs the SECOND FORM, a contract whose map reads the state
+(model/Sim.lean's forward simulation, recipe 10), with its own
+composition theorem; the induction on the statement carries over,
+the leaf lemma does not. ESTIMATED at the size of model/Call.lean
+again (850 lines). (3) "The count is its holders" is to the
+count what `owner_step` and `Sections.owns` are to the owner
+word: a discipline proved once over a declaration of where a
+client holds references. Not built; fscontext_inv and vcount_inv
+prove it per client today.
+WHAT STAYS ON THE FLAT PROGRAM and is not had through the
+contract: a bound counted in instructions (INTR_OFF_MAX, CORE_MAX,
+a section S that contains a call), which is of concrete listings;
+x86-TSO (storeFree of the inlined listing, or a client's own
+footprint module over it); emission ("X matches Y" compares
+printed text, and a call prints its text, never its body); and
+liveness (refinement carries none: `Live`, `present_live`, of the
+lock's own program).
+THE GATE, on the rebased tree (0cf71f1 under it). No C and no
+emitted file changed (`git diff --stat` names no .c, .h or .S), so
+of the gate only `make` is necessary to the claim (every module
+builds, no warning, 87 "matches" as on main, the census and the
+stub check unchanged) and build/kernel.bin is byte for byte
+main's (sha256 7e40dc0a..., both); the boot and differential runs
+were made all the same:
+`test/boot/run.sh build/kernel.bin` 229 checks, PASS, and
+`test/diff/run.sh build/kernel.bin` 47 programs of 47 agreeing,
+each at its first run.
+DOCUMENTS: concurrency/INVARIANTS.md (the page; the definition's
+last sentences), HACKING.md (recipe 9), README.md's tree, this
+entry. Guarantees.lean not touched: no cited name moved.
+LEFT. (1) The eleven clients of the sizing, each a small edit of
+its own module, cheapest first; mm_c and mm_calls_c with the next
+grain that touches proc/. (2) adaptive_spec.lean's old `sim_ok`
+retired, on a quiet tree. (3) vnode_get and vnode_put by contract:
+the second form, above. (4) The join of the thread convention to
+the scheduler's theorem. (5) One declaration of a lock's words for
+both exclusion and recipe 13. (6) pipe2's conditional section.
+(7) `LendingOwes`, by lendlock2's family (HANDOFF (2)). (8) A cut
+this suggests: a client's invariant modules import the abstract
+bodies only, so that the real bodies' module is imported by the
+one module that carries the client across.
 x-exec-two-threads DONE, 2026-11-25 (PEB-1114): ONE EXEC A GROUP.
 Two threads of one group that call execve at nearly the same
 moment no longer wait for each other for ever (p7's finding (1),

@@ -412,13 +412,18 @@ only by a thread: the owner word is the holder's thread id and
 THREAD_NONE is "free" (threads/thread.h: a thread is never null), so
 a caller before the scheduler is up, whose ccb.current is still
 THREAD_NONE, would take the lock and leave it looking free. adaptive.lean assumes
-it (every CPU's thread is cpu + 1); the C relies on it. To a client's
+it (every CPU's thread is cpu + 1); the C relies on it. What a
+caller holds and has is one page, "The adaptive lock's contract",
+below. To a client's
 proof the lock is its specification (concurrency/adaptive_spec.lean):
 acquire is a CAS loop on the owner word, release the exchange to
 THREAD_NONE, and the lock's other words are private to it; a client
 that inlines the real bodies proves against the specification and
-transfers by model/Refine.lean, so mutual exclusion of its critical
-sections is its own eighteen-instruction theorem, not the lock's.
+transfers by model/Refine.lean (by the contract, model/Call.lean,
+where it has been moved to it). Mutual exclusion of its sections
+is the lock's theorem for a client that declares them
+(`Sections.mutex`), and its own eighteen-instruction clause where
+it has not.
 
 Condition variable: a wait queue paired, at every use, with one
 adaptive lock. Waiting releases the lock and blocks atomically with
@@ -736,6 +741,172 @@ its own free under its own adaptive lock. By kind:
   class and chain from another thread's record; what keeps that
   lock's memory is the walk's protocol (PLAN.md, G8s and G8t), not
   this line, which is of a thread's own calls.
+
+The adaptive lock's contract. What a caller of adaptive_acquire(l)
+and adaptive_release(l) holds before, what it has after, and what is
+said elsewhere (PLAN.md, "x-calls-by-contract"). In Lean:
+concurrency/adaptive_call.lean, `lockContract` (the two calls, each
+with the body a client's proof sees, the body that runs and the map
+of the second onto the first; the lock's own words and locals) and
+its one check of the bodies, `lockContract_ok`;
+concurrency/adaptive_contract.lean, `Caller`, `Callee`, `Sections`.
+  BEFORE, the caller's side.
+  (a) It is a thread: its CPU's `current` is not THREAD_NONE
+      (`Caller.thread`; "Adaptive lock", above, has why).
+  (b) It is not in interrupt context and not masked, the boot CPU
+      before its first unmask excepted; it holds no core lock; and
+      the lock's class comes after every adaptive class it holds
+      ("Who holds what", "Rank order").
+  (c) The lock is alive from before the call's first step until
+      after its last (`Caller.alive`: "A lock outlives its calls").
+  (d) At a release, its thread is the lock's owner
+      (`Caller.holder`).
+  (e) Its locals and words are not the bodies': no instruction of
+      its own reads a word or a local that is the lock's
+      (`Caller.own`; adaptive_spec.lean's privateWords and
+      privateLocals; `l`, `me`, `self` and `old` are the abstract
+      bodies' and are kept), and none writes an owner word
+      (`Caller.sites`). So it reaches the lock only by the two
+      calls.
+  (a), (c), (d) and (e) are statements of the model, a client's to
+  prove of its program over the abstract bodies (the counter has
+  them: `counter_caller`). (b) is not a clause of a client's
+  refinement. Its first part is the Guarantee "No lock above the
+  core is touched masked", below: proved of the emitted programs
+  (files/unmasked.lean, `never_masks`), checked of the stubs'
+  call graph and asserted at every acquire and release. Its order
+  is checked on every acquire in the kernel that runs
+  (concurrency/lockorder.c, "Rank order").
+  AFTER, the lock's side. Said as ONE ATOMIC STEP of the abstract
+  program for each call, and not as a postcondition over a body:
+  other CPUs run between any two instructions of an acquire, and
+  the only assertion about the owner word that survives them is
+  made by the instruction that writes it.
+  - acquire is the compare-and-swap that finds the lock free
+    (`acquire_step`): the owner word is the caller's thread, no
+    other word changes, and the call returns; on a held lock no
+    word changes and it does not return.
+  - release is the exchange (`release_step`): the lock is free.
+  - `owner_step`: every change of an owner word is one of those
+    two steps. `Caller.held`: a held lock's owner word is changed
+    by no step of a CPU whose thread is not the owner.
+  From those steps, a postcondition a client USES, proved once and
+  not in each client: after acquire(l) returns the owner word of
+  `l` is the caller's thread, and it is until the caller's
+  release(l); so at most one CPU is between an acquire's return
+  and its release of one lock (`Sections.owns`, `Sections.mutex`).
+  The client declares its sections: for each acquire, the pcs from
+  its return to the releases that end it, and the lock's name
+  there (the local `l` where one lock is held at a time; where
+  sections nest, the local or constant the lock was taken from,
+  `l` being assigned again for the inner call). One check of its
+  abstract program's text says the declaration is the program's
+  shape (`Sections.ok`): a section is entered only by its
+  acquire's return and left only by one of its releases, no
+  instruction inside it assigns a local the lock's name reads,
+  every release ends some section, and (e). Sections nest: for a
+  CPU in two the theorem gives each section's clause separately,
+  and that their locks are two locks; it says nothing of the
+  order they were taken in, which is LOCKORDER's and the
+  checker's ("Rank order"). Corollaries, each client's own proof
+  of the same left standing: the counter's exclusion
+  (`counter_mutex`), the frame allocator's
+  (page_alloc/frame_call.lean, `mutex_call`), and the mm's lock
+  around the space's (concurrency/adaptive_nest.lean, over
+  proc/mm_calls.lean: `mutex_mm_call`, `mutex_sp_call`, `both`).
+  Outside the theorem, with its own invariant as before: a client
+  whose holding of a lock is not a set of pcs (files/pipe2.lean
+  takes its call mutex only when a flag says so, and again in a
+  loop after a sleep), and one that reads or writes an owner word
+  itself or releases a lock another CPU took. Locks are a family
+  indexed by the name's value; (c) is not used here, the model's
+  store being total: it is the separate clause that the index
+  names live memory.
+  THE ONE HYPOTHESIS ABOUT STATES in that theorem is the thread
+  convention: at an acquire's compare-and-swap, `self` is the
+  CPU's index and one (`hT`; the abstract acquire reads it from
+  `current`, which adaptive.lean's initCpu stores once). In the
+  model it makes two CPUs two threads and is assumed, a client
+  showing it from two clauses about its locals. In the kernel it
+  stands for two facts, neither joined to the lock's theorems by
+  a proof. That `self` is the calling thread: adaptive_acquire
+  takes it from thread_self(), two loads under one mask
+  (threads/thread_prims.h, trusted, by reading; "The agent is a
+  CPU in the models and a thread in the C", above;
+  threads/INVARIANTS.md, "Reading the CPU's block"). And that two
+  CPUs inside sections run two threads: a thread is running on at
+  most one CPU (scheduler/INVARIANTS.md, "Conservation", proved
+  of the run queue's program, runqueue3_thm.lean). A holder is
+  preemptible and may come back on another CPU inside its
+  section; the model's CPU is then the thread, not the processor
+  (adaptive.lean's `offCpu` is the holder off its CPU), and the
+  owner word names the thread throughout.
+  What the bodies touched: the lock's own words and locals, and
+  the owner word at those two instructions. This one is a
+  precondition and a postcondition, honestly, because it is of
+  states and not of an interval: with (e), every state the caller
+  reaches with the real bodies projects to a state it reaches with
+  the abstract ones, its kept words and locals equal and its pc
+  the map's (`Callee.frame`). Whatever a client proves of its
+  abstract program's reachable states, exclusion included, it has
+  of the program with the real bodies. The frame is one theorem
+  for every client (model/Call.lean, `Contract.simOK_inline`),
+  from `lockContract_ok`, a check of the two bodies alone, and
+  (e), a pass over the client's ABSTRACT program; the pc map is
+  constructed from the client's statement. A client moved to it
+  runs no check of its program with the bodies inlined (the
+  counter, in adaptive_call.lean beside adaptive_spec.lean's own
+  proof, and page_alloc/frame.lean, in place; PLAN.md has which
+  are not yet moved, and they stand as they did).
+  A SECTION ON TOP OF IT (HACKING.md, recipe 13; model/Seq.lean
+  and SeqRegion.lean). Exclusion is what makes a section
+  sequential: with at most one CPU in the sections of a lock, the
+  code between an acquire's return and its release is a function
+  from the entry state to the exit state over the words the lock
+  protects, proved as a triple and carried to the flat program by
+  SeqRegion.lean's theorem that a closed region reads nothing
+  another CPU writes. For that to be checked and not read, a
+  client declares, beside its sections, WHICH WORDS THE LOCK
+  PROTECTS, and a pass over its text says every instruction that
+  reads or writes one of them stands at a pc of a section of that
+  lock. The frame allocator's x86-TSO module makes that
+  declaration and that pass today, for the footprint theorem
+  (frame_tso.lean: `protW`, and `Hc`, the sections seen through
+  the pc map); recipe 13's clients state it as the region's
+  closure. One declaration serving both, with `Sections.mutex` as
+  the region's hypothesis, is the next step and is not built.
+  NOT IN THE SAFETY CONTRACT, and where it is.
+  - That an acquire returns: "An adaptive lock that is wanted is
+    taken" (ACQ_MAX; adaptive_contract.lean's `Live`,
+    `present_live`) and "No lost wakeups" (the wake theorems).
+    They are of the lock's own program: refinement carries no
+    liveness, a body that never returns being a stutter.
+  - A bound on a thread's wait: none, the lock barges. A bound on
+    the holder's stretch off its CPU, the D those bounds assume:
+    the lending family's, owed (`LendingOwes.lent`; "Priority is
+    lent").
+  WHAT STAYS ON THE FLAT PROGRAM, the listing with the real bodies
+  inlined, and is not had through the contract.
+  - A bound counted in instructions (INTR_OFF_MAX, CORE_MAX, a
+    section S that contains a call): of concrete listings.
+  - x86-TSO. A client with no plain store has it by storeFree of
+    its inlined listing, the lock's bodies having none
+    (adaptive_tso.lean). A client that stores plainly under the
+    lock has its own footprint module over the inlined listing
+    (model/DRF.lean; frame_tso.lean, kva_tso.lean), the lock's
+    section read there through the constructed map.
+  - Emission: "X matches Y" compares printed text, and a call
+    prints its text, never its body.
+  - Liveness, above.
+  OTHER BODIES BEHIND IT. `Behind` is what a pair of bodies owes to
+  stand in the present ones' place: the same two abstract bodies,
+  refined, checked of the bodies alone, with maps of the present
+  shape and the present private names still private. A client then
+  costs one pass over its abstract program for the names the new
+  bodies add (`Behind.client`), and nothing of its invariant or its
+  theorems is proved again. For the lending bodies that, the
+  present bound kept and the new one are `LendingOwes`: stated,
+  and owed by lendlock2's family (PLAN.md, HANDOFF (2)).
 
 Priority is lent. A thread's effective priority is its base priority
 or the highest effective priority among the threads asleep on the
