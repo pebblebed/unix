@@ -23,21 +23,29 @@
  * emitted cut for the right pages (the arithmetic from the size to
  * (hi, lo) and z, tmpfs_truncate).
  *
- * References. A node has two vnodes (files/tmpfs.h). The own one is
- * the filesystem's: a node is made with one reference on it, its
+ * References. A node is two (files/tmpfs.h; the owner: "the "storage"
+ * node (which happens to reside in RAM and be represented with a
+ * vnode-like layout) and in regular, in-memory vnode that represents
+ * a file in active use"). The storage node (`own`) is the
+ * filesystem's record: a node is made with one reference on it, its
  * maker's; a name is one more, taken and put by tmpfs_dir.c inside
  * the name lock's section, so a lookup, whose get is inside a section
  * too, never finds a node whose count can reach zero
  * (files/tmpfs_dir_thm.lean, get_live); a directory's parent word is
- * one on its parent's. The public one is the core's: every vnode an
- * operation here answers is a public one, made from an own reference
- * by hand_out and by nothing else, so its count is the references
- * from outside the filesystem, exactly, and it holds one own
- * reference, a unit, from the hand-out that takes its count from zero
- * to the end of the release its next zero calls (tmpfs_pub_release).
- * `held` counts those holds. An unmount asks busy, which reads it and
- * the root's public count (held_beyond), and frees the tree
- * (tmpfs_unmount). files/tmpfs_held_sim.py runs this paragraph.
+ * one on its parent's. The vnode (`v`) is the rest of the kernel's:
+ * every vnode an operation here answers is one, made from a storage
+ * reference by hand_out and by nothing else, so its count is the
+ * references from outside the filesystem, exactly; it is in use while
+ * that count is not zero, and a use holds one storage reference, a
+ * unit, from the hand-out that takes the count from zero to the end
+ * of the release its next zero calls. `held` counts the nodes in
+ * use. An unmount asks busy, which reads it and the root vnode's
+ * count, and frees the tree (tmpfs_unmount). The three functions
+ * that keep the count, tmpfs_hand_out, tmpfs_held_release and
+ * tmpfs_held_busy, are emitted and proved (files/tmpfs_held.c from
+ * files/tmpfs_held.lean; files/tmpfs_held_thm.lean); what is here is
+ * their callers, which files/INVARIANTS.md lists ("A tmpfs's busy
+ * answer is a count", Relies on) and files/tmpfs_held_sim.py runs.
  *
  * Counts. `used` is the pages charged, moved by the emitted
  * tmpfs_page_make and tmpfs_tree_free under `limit`; `nodes` the
@@ -56,10 +64,10 @@
  * record naming a node, by the insert that names a new file.
  *
  * Locks. The name lock (class tmpfs) is taken and released inside
- * tmpfs_dir.c's seven operations and here by hand_out, where a
- * public count leaves zero, and by held_beyond (an unmount's busy,
- * under the mount lock, and MNT_EXPIRE's test): three and two loads
- * and exchanges, no walk; a
+ * tmpfs_dir.c's seven operations and by the emitted tmpfs_hand_out,
+ * where a vnode's count leaves zero, and tmpfs_held_busy (an
+ * unmount's busy, under the mount lock, and MNT_EXPIRE's test): three
+ * and two loads and exchanges, no walk; a
  * node's lock (the same class: no two locks of a tmpfs are held
  * together) by `lock` and `unlock` for the core, and here around an
  * open's truncation, a release's, getattr's read of the size and the
@@ -81,19 +89,19 @@
 #include "lib/panic.h"
 
 _Static_assert(TMPFS_SLOTS * sizeof(struct frame *) == FRAME_SIZE, "an index frame is TMPFS_SLOTS slots");
-_Static_assert(offsetof(struct tmpfs_node, v) == 0, "a tmpfs node is its public vnode");
+_Static_assert(offsetof(struct tmpfs_node, v) == 0, "a tmpfs node is its vnode");
 
-static const struct vnode_ops tmpfs_vops;       /* the public vnode's: every operation */
-static const struct vnode_ops tmpfs_own_ops;    /* the own vnode's: its release */
+static const struct vnode_ops tmpfs_vops;           /* the vnode's: every operation */
+static const struct vnode_ops tmpfs_storage_ops;    /* the storage node's: its release */
 
-/* The node of a public vnode, which is what the core hands every
- * operation; and a node's own vnode, which is what tmpfs_dir.c is
- * handed. The two are told apart by their tables, and a mix-up is a
- * panic, not a count on the wrong word. */
+/* The node of a vnode, which is what the core hands every operation;
+ * and a node's storage node, which is what tmpfs_dir.c is handed. The
+ * two are told apart by their tables, and a mix-up is a panic, not a
+ * count on the wrong word. */
 static struct tmpfs_node *node_of(struct vnode *v)
 {
     if (v->ops != &tmpfs_vops)
-        panic("tmpfs: a vnode that is no node's public one");
+        panic("tmpfs: a vnode that is no node's");
     return (struct tmpfs_node *)v;
 }
 
@@ -101,8 +109,8 @@ static struct vnode *own_of(struct tmpfs_node *n) { return &n->own; }
 
 static struct tmpfs_node *node_own(struct vnode *x)
 {
-    if (x->ops != &tmpfs_own_ops)
-        panic("tmpfs: a vnode that is no node's own one");
+    if (x->ops != &tmpfs_storage_ops)
+        panic("tmpfs: a record that is no storage node");
     return tmpfs_nd(x);
 }
 
@@ -125,7 +133,7 @@ void tmpfs_ent_name(struct tmpfs_ent *e, const char *name, uint64_t len)
 void tmpfs_ent_out(const struct tmpfs_ent *e, struct kdirent *out)
 {
     const struct vnode *x = &tmpfs_nd(e->node)->v;   /* a record in a list: a node (tmpfs_dir_thm,
-                                                        dir_list); its number and kind are its public
+                                                        dir_list); its number and kind are its
                                                         vnode's */
     out->ino = x->ino;
     out->type = S_ISDIR(x->mode) ? DT_DIR : S_ISLNK(x->mode) ? DT_LNK : DT_REG;
@@ -249,9 +257,7 @@ static void names_uncharge(struct tmpfs *tf, uint64_t k)
         (void)__atomic_fetch_sub(&tf->charged, k, __ATOMIC_ACQ_REL);
 }
 
-/* A node's charge, and one more node made: the count of nodes is
- * busy's (held_beyond, which counts the nodes it reaches against
- * it). Given back by node_uncharge at a node's release after its last
+/* A node's charge, and one more node made. Given back by node_uncharge at a node's release after its last
  * use of the mount but the parent's put, so an unmount's busy sees a
  * release in flight as a node held (the parent then still has the
  * orphan's reference, or is counted). */
@@ -285,8 +291,8 @@ static void xname_giveback(struct tmpfs_node *n)
     }
 }
 
-/* A node no one else names: one reference on its own vnode, the
- * caller's, none on its public one, no name (nlink 0), no byte,
+/* A node no one else names: one reference on its storage node, the
+ * caller's, none on its vnode, no name (nlink 0), no byte,
  * charged to the mount's count of nodes. NULL with *err ENOSPC at the
  * node limit or ENOMEM. The count's store is an exchange and the
  * last, as file_new's. */
@@ -307,7 +313,7 @@ static struct tmpfs_node *node_new(struct tmpfs *tf, uint32_t mode, uint64_t *er
     n->v.mnt = tf->mnt;
     n->v.mode = mode;
     n->v.ino = __atomic_fetch_add(&tf->next_ino, 1, __ATOMIC_ACQ_REL);
-    n->own.ops = &tmpfs_own_ops;
+    n->own.ops = &tmpfs_storage_ops;
     n->own.mnt = tf->mnt;
     n->tf = tf;
     n->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_TMPFS);
@@ -320,46 +326,27 @@ static struct tmpfs_node *node_new(struct tmpfs *tf, uint32_t mode, uint64_t *er
     return n;
 }
 
-/* An own reference the caller holds on n becomes a public one, which
- * is how every vnode leaves the filesystem. Where the public count is
- * not zero a hold is open: one is added by compare-and-swap, never to
- * a zero, with no lock, and the own reference is put (the hold has
- * its unit). Where it is zero the hold is opened under the name lock:
- * the count read again there (only this path takes it from zero, so
- * under the lock a zero stays one), `held` one more, then the count
- * stored 1; the caller's own reference stays as the hold's unit. So
- * `held` moves up only inside the name lock, where busy reads it, and
- * a public count that is zero has no one who could add to it but a
- * holder of the lock (files/tmpfs_held_sim.py: nolock, plain,
- * nocount, nounit). */
+/* A storage reference the caller holds on n becomes a reference to
+ * its vnode, which is how every vnode leaves the filesystem: the
+ * emitted tmpfs_hand_out (files/tmpfs_held.c). Where the vnode is in
+ * use it adds one to a count that is not zero, with no lock, and puts
+ * the storage reference; where it is not, it opens the use under the
+ * name lock (the count read again, `held` one more, the count
+ * exchanged for 1) and the storage reference stays as the use's unit
+ * (files/tmpfs_held_thm.lean: leaves_zero, handout_from_zero,
+ * handout_put_not_last). Called with no lock held. */
 static struct vnode *hand_out(struct tmpfs_node *n)
 {
-    struct tmpfs *tf = n->tf;
-    uint64_t c = __atomic_load_n(&n->v.refs, __ATOMIC_ACQUIRE);
-    while (c != 0) {
-        if (__atomic_compare_exchange_n(&n->v.refs, &c, c + 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-            vnode_put(own_of(n));                    /* never the last: the hold's unit is another */
-            return &n->v;
-        }
-    }
-    adaptive_acquire(&tf->lock);
-    c = __atomic_load_n(&n->v.refs, __ATOMIC_ACQUIRE);
-    while (c != 0) {
-        if (__atomic_compare_exchange_n(&n->v.refs, &c, c + 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-            adaptive_release(&tf->lock);
-            vnode_put(own_of(n));
-            return &n->v;
-        }
-    }
-    (void)__atomic_fetch_add(&tf->held, 1, __ATOMIC_ACQ_REL);
-    (void)__atomic_exchange_n(&n->v.refs, 1, __ATOMIC_SEQ_CST);
-    adaptive_release(&tf->lock);
+    tmpfs_hand_out(n->tf, n);
     return &n->v;
 }
 
-/* The own count's zero (files/vnode.c's vnode_put of the own vnode):
- * nothing names the node, no directory (a name is a reference), no
- * hold (a hold has a unit) and no one inside the filesystem. Its
+/* The storage count's zero (files/vnode.c's vnode_put of the storage
+ * node): nothing names the node, no directory (a name is a
+ * reference), no use (a use has a unit) and no one inside the
+ * filesystem; the vnode's count is zero (files/tmpfs_held_thm.lean,
+ * release_reads_zero and freed_once: the panic below is the model's
+ * read, and cannot fire). Its
  * frames go back, a link's text, the names a link charged that no
  * unlink gave back, then its record. */
 static void tmpfs_release(struct vnode *x)
@@ -387,27 +374,27 @@ static void tmpfs_release(struct vnode *x)
                                                         one (256 deep in t_tmpfs) uses no stack */
 }
 
-/* The public count's zero (vnode_put of the public vnode): the hold
- * ends. Its unit is put, which may free the node (and, by
- * tmpfs_release's chain, its removed ancestors), and then `held` is
- * one fewer: after the put, so that a release in flight is a hold an
- * unmount's busy still sees, and the last of this thread's touches
- * of the mount (tf is read before the put: the node may be gone
- * after it). A hand-out may open the node's next hold before this
- * runs: each hold has a unit and a count of its own, so the two do
- * not meet (files/tmpfs_held_sim.py: early, twice). */
-static void tmpfs_pub_release(struct vnode *v)
+/* The vnode's count's zero (vnode_put of the vnode): the use ends, by
+ * the emitted tmpfs_held_release (files/tmpfs_held.c). The unit is
+ * put, which may free the storage node (and, by tmpfs_release's
+ * chain, its removed ancestors), and then `held` is one fewer: after
+ * the put, so that a release in flight is a use an unmount's busy
+ * still sees, and the last of this thread's touches of the mount. The
+ * mount is read from the node here, before the call: the node may be
+ * gone after the put. A hand-out may open the node's next use before
+ * this has ended: each use has a unit and a count of its own, so the
+ * two do not meet (files/tmpfs_held_thm.lean, handout_from_zero and
+ * release_not_last). */
+static void tmpfs_vnode_release(struct vnode *v)
 {
     struct tmpfs_node *n = node_of(v);
-    struct tmpfs *tf = n->tf;
-    vnode_put(own_of(n));
-    (void)__atomic_fetch_sub(&tf->held, 1, __ATOMIC_ACQ_REL);
+    tmpfs_held_release(n->tf, n);
 }
 
 /* The name's reference still holds the exact node removed, including
  * when another CPU replaced the name after a caller's earlier lookup.
  * The directory program calls this only after releasing the name lock,
- * with the node's own vnode, the one a record names.
+ * with the storage node, the one a record names.
  * A name a link charged is given back while the name's reference still
  * holds the node (a directory has none: a link of one is EPERM). */
 void tmpfs_unlinked(struct vnode *x)
@@ -434,7 +421,7 @@ static uint64_t tmpfs_lookup(struct vnode *dir, const char *name, uint64_t len, 
     struct tmpfs_node *d = node_of(dir);
     struct vnode *x;
     if (is_dot(name, len)) {
-        *out = vnode_get(dir);                       /* one more of a public reference the caller holds */
+        *out = vnode_get(dir);                       /* one more reference to a vnode the caller holds */
         return 0;
     }
     if (is_dotdot(name, len))                        /* the parent word's node, a root's itself (the walk
@@ -468,7 +455,7 @@ static uint64_t tmpfs_readdir(struct vnode *dir, uint64_t *pos, struct kdirent *
         struct vnode *p = *pos == 0 ? NULL : tmpfs_dir_parent(d->tf, own_of(d));
         out->ino = p != NULL ? node_own(p)->v.ino : dir->ino;
         if (p != NULL)
-            vnode_put(p);                            /* an own reference, never handed out */
+            vnode_put(p);                            /* a storage reference, never handed out */
         out->type = DT_DIR;
         out->namelen = (uint8_t)(*pos + 1);
         memcpy(out->name, "..", 3);
@@ -553,7 +540,7 @@ static uint64_t tmpfs_make(struct vnode *dir, const char *name, uint64_t len, ui
     struct vnode *was = tmpfs_dir_insert(d->tf, own_of(d), e, own_of(n), directory, name, len, &err);
     if (was == NULL && err == 0) {                   /* made: the record is the list's, the node named */
         dir_changed(d);
-        *out = hand_out(n);                          /* the maker's reference is the caller's public one */
+        *out = hand_out(n);                          /* the maker's reference becomes the caller's */
         return 0;
     }
     kfree(e);                                        /* the name was there, or the directory was
@@ -921,15 +908,15 @@ static uint64_t tmpfs_getattr(struct vnode *v, struct kstat *st)
 
 static const struct vnode_ops tmpfs_vops = {
     .lookup = tmpfs_lookup, .getattr = tmpfs_getattr, .read = tmpfs_read, .readdir = tmpfs_readdir,
-    .release = tmpfs_pub_release, .create = tmpfs_create, .unlink = tmpfs_unlink, .write = tmpfs_write,
+    .release = tmpfs_vnode_release, .create = tmpfs_create, .unlink = tmpfs_unlink, .write = tmpfs_write,
     .open = tmpfs_open, .lock = tmpfs_lock, .unlock = tmpfs_unlock, .setattr = tmpfs_setattr,
     .fsync = tmpfs_fsync, .mkdir = tmpfs_mkdir, .rmdir = tmpfs_rmdir, .link = tmpfs_link,
     .symlink = tmpfs_symlink, .readlink = tmpfs_readlink,
 };
 
-/* The own vnode's table: the core never sees one, so it has the
+/* The storage node's table: the core never sees one, so it has the
  * release and nothing else. */
-static const struct vnode_ops tmpfs_own_ops = { .release = tmpfs_release };
+static const struct vnode_ops tmpfs_storage_ops = { .release = tmpfs_release };
 
 /* --- The filesystem type -------------------------------------------- */
 
@@ -986,9 +973,9 @@ uint64_t tmpfs_args_of(const char *s, uint64_t len, uint64_t src0, uint64_t stfl
  * directory of the mode, owner and group asked, inode 1, its own
  * parent, charged as the first node (the reference kernel's root
  * counts against nr_inodes), handed to the mount as the mount's one
- * public reference, the root's hold opened here with no lock since
- * nothing can reach the mount yet: `held` is 1 from here to the
- * unmount's last put; read-only (mount.rdonly) where its f_flags say
+ * reference to its vnode, the root made in use here with no lock
+ * since nothing can reach the mount yet: `held` is 1 from here to
+ * the unmount's last put; read-only (mount.rdonly) where its f_flags say
  * so. */
 static uint64_t tmpfs_mount(struct mount *m, const void *source, uint64_t source_len, struct vnode **root)
 {
@@ -1016,7 +1003,9 @@ static uint64_t tmpfs_mount(struct mount *m, const void *source, uint64_t source
     r->gid = a->gid;
     tf->rootn = r;
     tmpfs_dir_root(tf, own_of(r));                   /* a live directory, its own parent, nlink 2 */
-    tf->held = 1;                                    /* the root's hold, the maker's reference its unit */
+    (void)__atomic_exchange_n(&tf->held, 1, __ATOMIC_SEQ_CST);   /* the root in use, the maker's reference its
+                                                                    unit; an exchange, as the model's: the
+                                                                    emitted program has no plain store */
     (void)__atomic_exchange_n(&r->v.refs, 1, __ATOMIC_SEQ_CST);
     m->priv = tf;
     m->rdonly = (a->stflags & ST_RDONLY) != 0;      /* before the record is published (vfs.h) */
@@ -1055,29 +1044,22 @@ static uint64_t tmpfs_statfs(struct vnode *v, struct kstatfs *st)
     return 0;
 }
 
-/* Whether a node of the mount is held from outside, beyond the two
- * references an unmount accounts for: the mount's to the root and the
- * unmounter's own. Two loads under the name lock, no walk
- * (files/INVARIANTS.md, "A tmpfs's busy answer is a count"): `held`
- * is 1, so the root's is the only hold open and no public release is
- * in flight; the root's public count is 2. Exact, and a "no" stays
- * true until the caller's own puts, by this argument, which
- * files/tmpfs_held_sim.py runs (quiet; its mutants noroot, nolock and
- * nobusy): `held` rises only under this lock, so from the first load
- * to the release no node but the root gains a hold; with only the
- * root held, a public reference is made only from one on the root (a
- * duplicate, or a lookup's hand-out, which needs this lock to leave
- * zero) or by a walk's crossing into the mount, which needs the mount
+/* Whether a node of the mount is in use beyond the two references an
+ * unmount accounts for, the mount's record's to the root and the
+ * unmounter's own: the emitted tmpfs_held_busy (files/tmpfs_held.c),
+ * two loads under the name lock and no walk. `held` is 1, so the
+ * root's is the only vnode in use and no release is in flight; read
+ * after it, the root vnode's count is 2. Exact, and a "no" stays true
+ * to the end of the teardown (files/tmpfs_held_thm.lean: busy_exact,
+ * quiet, no_handout): `held` rises only under this lock; with only
+ * the root in use a reference to a vnode is made only from one on the
+ * root or by a walk's crossing into the mount, which needs the mount
  * lock the unmounter holds; and at the second load the root has the
- * mount's and the unmounter's and no third to make one from. The
+ * record's and the unmounter's and no third to make one from. The
  * order matters: the count first, the root second. */
 static bool held_beyond(struct tmpfs *tf)
 {
-    adaptive_acquire(&tf->lock);
-    bool held = __atomic_load_n(&tf->held, __ATOMIC_ACQUIRE) != 1 ||
-                __atomic_load_n(&tf->rootn->v.refs, __ATOMIC_ACQUIRE) != 2;
-    adaptive_release(&tf->lock);
-    return held;
+    return tmpfs_held_busy(tf) != 0;
 }
 
 static uint64_t tmpfs_busy(struct mount *m)
@@ -1088,7 +1070,7 @@ static uint64_t tmpfs_busy(struct mount *m)
 
 /* After an unmount's busy said no node is held, the mount is
  * unpublished and its two references to the root are put (the
- * second ended the root's hold: `held` is 0): every record, node and
+ * second ended the root's use: `held` is 0): every record, node and
  * frame freed, the tree walked down the lists by each directory's
  * `scan` and up by the parent words, each directory freed after its
  * names, a file of several names at its last record. Nothing but
@@ -1100,15 +1082,16 @@ static uint64_t tmpfs_busy(struct mount *m)
  * (concurrency/LOCKORDER, tmpfs).
  *
  * The counts are checked on the way, for nothing: each record's
- * reference and each parent word's is taken off its node's own count
- * here, and a node is freed with both its counts at zero or the
- * kernel panics. That is the invariant "a node's own count is its
- * records, its parent words and its holds' units", with no hold left,
- * at every node of every unmount. */
+ * reference and each parent word's is taken off its storage node's
+ * count here, and a node is freed with both its counts at zero or the
+ * kernel panics. That is "a storage node's count is its names and a
+ * unit while its vnode is in use", with none in use: proved of the
+ * model (files/tmpfs_held_thm.lean, teardown_counts) and asserted
+ * here at every node of every unmount. */
 static void node_free(struct tmpfs *tf, struct tmpfs_node *n)
 {
     if (n->own.refs != 0 || n->v.refs != 0)
-        panic("tmpfs: an unmount found node %lu with %lu references of its own and %lu from outside",
+        panic("tmpfs: an unmount found node %lu with %lu storage references and %lu from outside",
               n->v.ino, n->own.refs, n->v.refs);
     adaptive_acquire(&n->lock);
     struct frame *rt = tmpfs_index_detach(n);
@@ -1126,7 +1109,7 @@ static void tmpfs_unmount(struct mount *m)
     struct tmpfs *tf = m->priv;
     struct tmpfs_node *x = tf->rootn;
     if (tf->held != 0)
-        panic("tmpfs: an unmount with %lu nodes held", tf->held);
+        panic("tmpfs: an unmount with %lu nodes in use", tf->held);
     x->own.refs--;                                   /* the root's parent word, its own */
     x->scan = x->dir.head;
     for (;;) {

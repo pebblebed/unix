@@ -2408,13 +2408,13 @@ establishes is taken as an axiom by everything that runs after it.
     syscall/ABI.md). tmpfs.c: the primitives of tmpfs_dir.c and
     tmpfs_pages.c are as files/tmpfs_prims.h says. Since w2d
     (2026-11-17) a directory is handed to tmpfs_dir.c as its vnode
-    (its own vnode since x-tmpfs-busy: "The count of holds", below),
+    (its storage node since x-tmpfs-busy: "The count of uses", below),
     a node has a `state` and a `parent` word that tmpfs_dir.c alone
     writes under the tmpfs's lock, the mount's root is made a
     directory by tmpfs_dir_root, ".." is tmpfs_dir_parent's answer,
     create and unlink pass kd 0 and wd 0, mkdir and rmdir pass 1,
-    and return the emitted function's error. release (the own
-    vnode's since x-tmpfs-busy) calls orphan
+    and return the emitted function's error. release (the storage
+    node's since x-tmpfs-busy) calls orphan
     at the count's zero, frees the node and its frames, then puts
     the parent reference with neither tmpfs lock held. The remove's
     tmpfs_unlinked wrapper sets the exact removed node's ctime
@@ -2469,56 +2469,65 @@ establishes is taken as an axiom by everything that runs after it.
     charged at the mount. A create or mkdir refused at the limit
     answers a name that is there (EEXIST with O_EXCL or mkdir, else
     its node, by tmpfs_dir_lookup) before ENOSPC.
-    The count of holds (PLAN.md, x-tmpfs-busy; files/INVARIANTS.md,
-    "A tmpfs's busy answer is a count", has the invariant and
-    files/tmpfs_held_sim.py runs it; none of it is proved). A node
-    has two struct vnodes: `v`, at its head, the public one, and
-    `own`, the filesystem's, which is what tmpfs_dir.c is handed
-    and what tmpfs_nd finds the node from (a record's node word and
-    a parent word name one; its nlink is the records). Trusted,
-    line by line. (1) node_of and node_own tell the two apart by
-    their tables of operations and panic on the wrong one, so no
-    count is moved on the wrong word. (2) Every vnode an operation
-    of tmpfs_vops answers through *out, and the root tmpfs_mount
-    answers, is a public one from hand_out, and nothing else here
-    stores a public count but tmpfs_mount (1, the mount's
-    reference, `held` 1, before the mount can be reached). (3)
-    hand_out(n) is called holding one reference on n's own vnode
-    and no lock: while the public count reads not zero it adds one
-    by compare-and-swap of the value read, never of zero, and puts
-    the own reference (not the last: an open hold has its unit);
-    reading zero, it takes the name lock, reads again and retries
-    the same compare-and-swap while not zero, else adds one to
-    `held` and then stores the count 1 by an exchange, and
-    releases; the own reference is then the hold's unit. (4)
-    tmpfs_pub_release, the public vnode's release, reads the
-    mount from the node first, puts the unit by vnode_put of the
-    own vnode (which may free the node: tmpfs_release, the own
-    vnode's release, as the one release was, panicking where the
-    public count is not zero), and then subtracts one from `held`,
-    touching nothing after. (5) busy (held_beyond, under the name
-    lock, taken under the mount lock: LOCKORDER's tmpfs after
-    mount) loads `held` and then the root's public count and
-    answers held unless they are 1 and 2. (6) That the emitted
-    vnode_put calls a public vnode's release once for each zero of
-    its count, with no lock, and that the core takes a public
-    count from zero nowhere (vnode_get is of a vnode held:
-    files/vnode_inv.lean, get_live; mount_root_get of a mount's
-    root, which the mount holds).
+    The count of uses (PLAN.md, x-tmpfs-busy and x-tmpfs-held-emit;
+    files/INVARIANTS.md, "A tmpfs's busy answer is a count"). A
+    node is two: the storage node, the filesystem's own record
+    (`own`, which is what tmpfs_dir.c is handed and what tmpfs_nd
+    finds the node from; a record's node word and a parent word
+    name one; its nlink is the records), and the vnode (`v`, at its
+    head), the one in the rest of the kernel's hands, in use while
+    its count is not zero. The three functions that keep `held`,
+    the count of the nodes in use, are emitted and proved
+    (files/tmpfs_held.c from files/tmpfs_held.lean:
+    tmpfs_hand_out, tmpfs_held_release, tmpfs_held_busy), with
+    files/tmpfs.c, files/vfs.c and the emitted vnode.c and mtabd.c
+    as their test. What is trusted of tmpfs.c is that it is that
+    test, line by line (files/INVARIANTS.md's Relies on). (1)
+    node_of and node_own tell the vnode and the storage node apart
+    by their tables of operations and panic on the wrong one, so
+    no count is moved on the wrong word and tmpfs_hand_out's `n`
+    is the node of both. (2) Every vnode an operation of
+    tmpfs_vops answers through *out is &n->v after hand_out(n),
+    which calls tmpfs_hand_out(n->tf, n) and nothing else, holding
+    one reference on n's storage node (a lookup's or a parent's,
+    taken by tmpfs_dir.c inside the name lock's section; a
+    maker's, node_new's) and no lock; nothing else here stores a
+    vnode's count but tmpfs_mount (the root's 1, by an exchange,
+    after `held` 1, an exchange too since x-tmpfs-held-emit, as
+    the model's are; before the mount's record exists). (3) The
+    vnode's release (tmpfs_vnode_release, tmpfs_vops.release)
+    calls tmpfs_held_release(n->tf, n) and nothing else: the mount
+    is read from the node before the call, since the node may be
+    freed inside it. (4) The storage node's release
+    (tmpfs_release, tmpfs_storage_ops.release) is what vnode_put
+    of &n->own calls at zero: it panics where the vnode's count is
+    not zero (release_reads_zero: it is), takes the orphan's
+    parent word under the name lock, frees the node and puts that
+    parent's storage reference last, with no lock. (5) busy
+    (held_beyond) is tmpfs_held_busy(tf), called by tmpfs_busy
+    under the mount lock (files/mtabd.c's mount_remove: LOCKORDER's
+    tmpfs after mount) and by tmpfs_expire, whose answer nothing
+    acts on but a mark. (6) That the emitted vnode_put calls a
+    vnode's release once for each zero of its count, with no lock,
+    and that the rest of the kernel takes a tmpfs vnode's count
+    from zero nowhere and calls an operation of one only across a
+    reference to a vnode of its mount (vnode_get is of a vnode
+    held: files/vnode_inv.lean, get_live; mount_root_get of a
+    published mount's root, under the mount lock).
     unmount, after busy said 0, the record unpublished and its two
     references to the root put (`held` 0, or a panic), walks the
     tree by each node's `scan` word, down to each directory and up
     by its parent word, takes each record's and each parent word's
-    reference off its node's own count, and frees each record,
+    reference off its storage node's count, and frees each record,
     each node's frames (the index detached under its node's lock,
     then tmpfs_tree_free) and each node, a directory after its
-    names, panicking at a node whose own or public count is not
-    then zero and where `nodes`, `charged` or `used` is not 0 at
+    names, panicking at a node whose storage count or vnode's count is
+    not then zero and where `nodes`, `charged` or `used` is not 0 at
     the end; nothing else can
-    reach the mount by then. tmpfs_expire: EBUSY where held_beyond
-    says held, else the mount's mark exchanged (EAGAIN the first
-    time). start.c's mount of /tmp goes through tmpfs_args_of with
-    the empty string and ST_RELATIME.
+    reach the mount by then. tmpfs_expire: EBUSY where
+    tmpfs_held_busy says in use, else the mount's mark exchanged
+    (EAGAIN the first time). start.c's mount of /tmp goes through
+    tmpfs_args_of with the empty string and ST_RELATIME.
     vfs.c: a regular file's write goes to the vnode's write with
     the position, or the end for O_APPEND, and moves the position
     by the count taken, at most n (a panic otherwise);

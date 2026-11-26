@@ -107,6 +107,7 @@ KGEN   := $(ROOT)/.lake/build/bin/pack_gen
 MTGEN  := $(ROOT)/.lake/build/bin/mtab_gen
 MDGEN  := $(ROOT)/.lake/build/bin/mtabd_gen
 TDGEN  := $(ROOT)/.lake/build/bin/tmpfs_dir_gen
+THGEN  := $(ROOT)/.lake/build/bin/tmpfs_held_gen
 TPGEN  := $(ROOT)/.lake/build/bin/tmpfs_pages_gen
 IGEN   := $(ROOT)/.lake/build/bin/ifs_gen
 PIGEN  := $(ROOT)/.lake/build/bin/pipe2_gen
@@ -167,7 +168,7 @@ PILEAN := pipe2.lean pipe2_lock.lean pipe2_life.lean pipe2_life_step.lean pipe2_
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
           $(ROOT)/concurrency/adaptive_outlive.lean
 
-all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o tmpfs_dir.o tmpfs_pages.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
+all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o mtabd.o tmpfs_dir.o tmpfs_held.o tmpfs_pages.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
      opencall.o pipe2call.o resolve.o pollscan.o eventfd.o sock.o epoll.o netdev.o fuse.o fuse_opts.o tmpfs_opts.o \
      fuse_reply.o fuse_node.o flight.o unixname.o
 
@@ -272,8 +273,16 @@ mtabd.c: $(MDGEN)
 # tmpfs.c's, trusted. The proof-only tmpfs_path.lean, a create and an
 # unlink by path joined to the walk to the parent (parent_inv.lean's
 # parent_arrives), is named in the directory's lake build line.
-# tmpfs_held_sim.py, tmpfs.c's count of the nodes held from outside
-# (PLAN.md, x-tmpfs-busy), which has no model yet, is run by hand.
+# The count of a tmpfs's nodes in use (PLAN.md, x-tmpfs-busy and
+# x-tmpfs-held-emit): tmpfs_held.lean's three functions with the
+# callers as their test, its invariant by sums (tmpfs_held_inv.lean),
+# the step theorem (tmpfs_held_step.lean, tmpfs_held_w1.lean to
+# _w6.lean), the theorems (tmpfs_held_thm.lean, which the generator
+# imports) and the same at the lock's real bodies (the proof-only
+# tmpfs_held_c.lean, named in the lake build line) -> tmpfs_held.c.
+# tmpfs_held_sim.py reads the listing and the invariant's clauses
+# from the Lean text; `check` runs its mutants and its two schedules
+# by hand (two seconds), its random runs are by hand.
 TMPDEPS := $(MODEL) $(ROOT)/model/Cut.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean \
            $(ROOT)/model/Chain.lean $(ROOT)/concurrency/adaptive_spec.lean
 $(TDGEN): tmpfs_dir.lean tmpfs_dir_inv.lean tmpfs_dir_w1.lean tmpfs_dir_w2.lean tmpfs_dir_w3.lean tmpfs_dir_w4.lean \
@@ -283,6 +292,14 @@ $(TDGEN): tmpfs_dir.lean tmpfs_dir_inv.lean tmpfs_dir_w1.lean tmpfs_dir_w2.lean 
 
 tmpfs_dir.c: $(TDGEN)
 	$(TDGEN) > $@.tmp && mv $@.tmp $@
+
+$(THGEN): tmpfs_held.lean tmpfs_held_inv.lean tmpfs_held_step.lean tmpfs_held_w1.lean tmpfs_held_w2.lean \
+          tmpfs_held_w3.lean tmpfs_held_w4.lean tmpfs_held_w5.lean tmpfs_held_w6.lean tmpfs_held_thm.lean \
+          tmpfs_held_c.lean tmpfs_held_gen.lean $(TMPDEPS) $(ROOT)/model/Lag.lean $(ROOT)/model/Refine.lean
+	cd $(ROOT) && $(LAKE) build tmpfs_held_gen files.tmpfs_held_c
+
+tmpfs_held.c: $(THGEN)
+	$(THGEN) > $@.tmp && mv $@.tmp $@
 
 $(TPGEN): tmpfs_pages.lean tmpfs_pages_inv.lean tmpfs_pages_step.lean tmpfs_pages_step2.lean \
           tmpfs_pages_step3.lean tmpfs_pages_thm.lean tmpfs_pages_gen.lean \
@@ -512,6 +529,9 @@ mtabd.o: mtabd.c vfs.h vnode_prims.h mtab_prims.h $(ROOT)/concurrency/adaptive.h
 tmpfs_dir.o: tmpfs_dir.c vfs.h tmpfs.h tmpfs_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+tmpfs_held.o: tmpfs_held.c vfs.h tmpfs.h $(ROOT)/concurrency/adaptive.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 tmpfs_pages.o: tmpfs_pages.c vfs.h tmpfs.h tmpfs_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -580,6 +600,10 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	$(TDGEN) | diff -u tmpfs_dir.c -
 	@echo "tmpfs_dir.c matches tmpfs_dir.lean"
 	python3 -I $(ROOT)/test/tmpfs_unlink/run.py
+	$(THGEN) | diff -u tmpfs_held.c -
+	@echo "tmpfs_held.c matches tmpfs_held.lean"
+	python3 -I -B tmpfs_held_sim.py mutant
+	python3 -I -B tmpfs_held_sim.py directed
 	$(TPGEN) | diff -u tmpfs_pages.c -
 	@echo "tmpfs_pages.c matches tmpfs_pages.lean"
 	$(IGEN) | diff -u ifs.c -
@@ -637,7 +661,7 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 
 clean:
 	rm -f opencall.o opencall.c.tmp
-	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp mtabd.o mtabd.c.tmp tmpfs_dir.o tmpfs_dir.c.tmp tmpfs_pages.o tmpfs_pages.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
+	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp mtabd.o mtabd.c.tmp tmpfs_dir.o tmpfs_dir.c.tmp tmpfs_held.o tmpfs_held.c.tmp tmpfs_pages.o tmpfs_pages.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
 	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp sock.o sock.c.tmp epoll.o epoll.c.tmp netdev.o netdev.c.tmp fuse.o fuse.c.tmp
 	rm -f flight.o flight.c.tmp
 	rm -f unixname.o unixname.c.tmp

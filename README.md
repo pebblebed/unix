@@ -1971,7 +1971,32 @@ Map of the source tree:
                          tmpfs_pages_gen.lean prints tmpfs_pages.c;
                          tmpfs_pages_sim.py
       tmpfs_pages.c      generated
-      tmpfs.h            the tmpfs's structures and the two emitted
+      tmpfs_held.lean    a tmpfs's count of its nodes in use (PLAN.md,
+                         x-tmpfs-busy and x-tmpfs-held-emit): the
+                         storage node and the vnode, tmpfs_hand_out
+                         (a storage reference becomes one to the
+                         vnode; a count leaves zero under the name
+                         lock), tmpfs_held_release and
+                         tmpfs_held_busy (two loads), and a test
+                         that is their callers, from the mount to
+                         the teardown; tmpfs_held_inv.lean its
+                         invariant, every clause an equation over
+                         sums; tmpfs_held_step.lean and
+                         tmpfs_held_w1 to _w6 the step theorem;
+                         tmpfs_held_thm.lean what they say of a run
+                         (`held` is the nodes in use and the
+                         releases in flight; a hand-out that meets
+                         zero while a release has not ended; after
+                         "not busy" no hand-out before the
+                         teardown; a node freed once, both counts
+                         zero), under x86-TSO too;
+                         tmpfs_held_c.lean the same at the lock's
+                         real bodies; tmpfs_held_gen.lean prints
+                         tmpfs_held.c. tmpfs_held_sim.py reads the
+                         listing and the clauses from the Lean text
+                         and runs them, ten mutants
+      tmpfs_held.c       generated
+      tmpfs.h            the tmpfs's structures and the three emitted
                          files' functions, with their contracts
       tmpfs_prims.h      the primitives the two emitted files call
       tmpfs.c            the filesystem type "tmpfs", mounted on /tmp
@@ -1982,8 +2007,8 @@ Map of the source tree:
                          data lock, release) over the two; the
                          mount's options as pages, the node count
                          (nr_inodes, a hard link's name charged as
-                         Linux's), busy and the unmount, a read-only
-                         mount's EROFS; trusted
+                         Linux's), the unmount's teardown, a
+                         read-only mount's EROFS; trusted
       tmpfs_opts.lean    mount(2)'s data string for the type "tmpfs"
                          (size=, nr_blocks=, nr_inodes=, mode=, uid=,
                          gid=, ro, sync, mand, ...), read a byte at a

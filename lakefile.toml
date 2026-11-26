@@ -990,6 +990,18 @@ roots = [
   "files.tmpfs_dir_thm",
   "files.tmpfs_dir_gen",
   "files.tmpfs_path",
+  "files.tmpfs_held",
+  "files.tmpfs_held_inv",
+  "files.tmpfs_held_step",
+  "files.tmpfs_held_w1",
+  "files.tmpfs_held_w2",
+  "files.tmpfs_held_w3",
+  "files.tmpfs_held_w4",
+  "files.tmpfs_held_w5",
+  "files.tmpfs_held_w6",
+  "files.tmpfs_held_thm",
+  "files.tmpfs_held_c",
+  "files.tmpfs_held_gen",
   "files.tmpfs_pages",
   "files.tmpfs_pages_inv",
   "files.tmpfs_pages_step",
@@ -1233,6 +1245,11 @@ root = "files.mtabd_gen"
 name = "tmpfs_dir_gen"
 srcDir = "."
 root = "files.tmpfs_dir_gen"
+
+[[lean_exe]]
+name = "tmpfs_held_gen"
+srcDir = "."
+root = "files.tmpfs_held_gen"
 
 [[lean_exe]]
 name = "tmpfs_pages_gen"

@@ -16,6 +16,7 @@ import files.parent_inv
 import files.tmpfs_dir_thm
 import files.tmpfs_pages_thm
 import files.tmpfs_path
+import files.tmpfs_held_c
 import files.walk_run
 import files.epoll_wake
 import proc.mm_c
@@ -318,6 +319,36 @@ theorem mm_lock_outlives_c {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (c
     (hc : inLockC (s.cpu c).pc = true) : s.g "mlive" ((s.cpu c).l "l") = 1 :=
   Proc.Mm.lock_outlives_c h c hc
 
+open Model Files.TmpfsHeld in
+/-- files/tmpfs_held_thm.lean, `in_use_live`: a tmpfs vnode in use (its
+count not zero) has its storage node, counted, allocated and in no
+free's window. -/
+theorem tmpfs_in_use_live {n : Nat} {s : Sys n} (h : Reach prog (init n) s) {x : Nat} (hx : 1 ≤ x)
+    (hv : s.g "vcnt" x ≠ 0) : 1 ≤ s.g "ocnt" x ∧ s.g "nlive" x = 1 ∧ sumR s win x = 0 :=
+  Files.TmpfsHeld.in_use_live h hx hv
+
+open Model Files.TmpfsHeld in
+/-- files/tmpfs_held_thm.lean, `freed_once`: at each free of a storage
+node (the three last puts' and the teardown's) it is allocated, both
+its counts are zero, it has no name, no hand has it, and this CPU's is
+the one window on it. -/
+theorem tmpfs_freed_once {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) {y : Nat}
+    (hy : 1 ≤ y)
+    (hw : ((s.cpu k).pc = 230 ∨ (s.cpu k).pc = 253 ∨ (s.cpu k).pc = 274) ∧ (s.cpu k).l "n" = y ∨
+      (s.cpu k).pc = 22 ∧ (s.cpu k).l "x" = y) :
+    s.g "nlive" y = 1 ∧ s.g "ocnt" y = 0 ∧ s.g "vcnt" y = 0 ∧ s.g "names" y = 0 ∧ sumR s ownH y = 0 ∧
+    sumR s win y = 1 :=
+  Files.TmpfsHeld.freed_once h k hy hw
+
+open Model Files.TmpfsHeld in
+/-- files/tmpfs_held_c.lean, `name_lock_outlives_c`: in the program
+with the adaptive lock's real bodies, a CPU at any instruction of an
+inlined acquire or release of the name lock is at the lock of a mount
+that is there. -/
+theorem tmpfs_name_lock_outlives_c {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (c : Fin n)
+    (hc : inNameLockC (s.cpu c).pc = true) : s.g "mst" 0 ≠ 0 :=
+  Files.TmpfsHeld.name_lock_outlives_c h c hc
+
 def memorySafety : Row where
   guarantee := "Memory safety"
   status := .backedInPart
@@ -335,7 +366,11 @@ def memorySafety : Row where
     ``Files.TmpfsDir.record_once, ``Files.TmpfsDir.freed_unnamed_tso, ``Files.TmpfsDir.get_live_tso,
     ``Files.TmpfsPages.frame_once, ``Files.TmpfsPages.free_clean, ``Files.TmpfsPages.frame_once_tso,
     ``Files.TmpfsPages.free_clean_tso,
-    ``Proc.Mm.freed_clean, ``Proc.Mm.last_put_alone, ``Proc.Mm.lock_outlives_c, ``Proc.Mm.inv_tso]
+    ``Proc.Mm.freed_clean, ``Proc.Mm.last_put_alone, ``Proc.Mm.lock_outlives_c, ``Proc.Mm.inv_tso,
+    ``Files.TmpfsHeld.in_use_live, ``Files.TmpfsHeld.freed_clean, ``Files.TmpfsHeld.freed_once,
+    ``Files.TmpfsHeld.leaves_zero, ``Files.TmpfsHeld.handout_from_zero, ``Files.TmpfsHeld.quiet,
+    ``Files.TmpfsHeld.teardown_counts, ``Files.TmpfsHeld.name_lock_outlives_c,
+    ``Files.TmpfsHeld.inv_tso, ``Files.TmpfsHeld.quiet_tso]
   «instance» := [
     "frame: progC (frame.lean's test, the adaptive lock's real bodies), any n CPUs, SC; each CPU's thread gets frame cpu+1 at birth, then allocates or frees at random (NFRAMES := 4 is defined, the theorems do not name it)",
     "share: share.lean's prog, any n CPUs, SC, frames 1..NF with NF := 3 in the test",
@@ -348,7 +383,8 @@ def memorySafety : Row where
     "a vnode inside a call: calls_vn.lean's prog (sys_stat, sys_faccessat, sys_readlinkat, sys_chdir, sys_openat and sys_getcwd as emitted, resolve and start_dir inside them, made with the test's hands empty; vnode.c's functions, vfs_lookup and vfs_path_of given vnode.lean's test's own operations, fd_file, fd_install, fscontext_set_cwd and fscontext_cwd bodies in that test's vocabulary (descriptors and contexts are the counts fext and ext there), the tests and the uses any answer; with a round of vnode.lean's test), any n CPUs, SC, and x86-TSO as stated (the only plain stores are sys_getcwd's two to the caller's word len, which no instruction reads: model/Erase.lean's ReachT_dead)",
     "a tmpfs's names: tmpfs_dir.lean's prog (lookup, insert, remove, the next record below a cookie, root, parent and orphan as emitted, over the adaptive lock's specification, and a test that calls them with any name and any node), any n CPUs, SC and x86-TSO, NV := 3 nodes, NE := 3 records, NN := 2 names; a name and a directory's parent word each hold a reference to their node, so a node is released only when no name, parent word or other holder references it; the kernel's mkdir, rmdir and final release call the directory paths (w2d)",
     "a tmpfs file's frames: tmpfs_pages.lean's prog (find, make, detach and the freeing of a detached index as emitted, each node's lock by its specification, and a test over any node and any page), any n CPUs, SC and x86-TSO, NF := 4 frames, NN := 2 nodes, TMPFS_SLOTS symbolic; a frame is in at most one slot, root word or hand, and a freed index leaves none of its frames in a slot",
-    "the mm's record: mm.lean's prog (mm_new, mm_fork, mm_get and mm_put as emitted, the mm's lock by the adaptive lock's specification, and a test that stands for the callers: init, a thread taken up, a memory call, clone of each kind and a clone that fails, exec's switch, the exit), any n CPUs, SC and x86-TSO (the program has no plain store), NM := 3 mms, NS := 3 spaces, NG := 3 groups; lock_outlives_c is of progC, the same with the lock's real bodies inlined"]
+    "the mm's record: mm.lean's prog (mm_new, mm_fork, mm_get and mm_put as emitted, the mm's lock by the adaptive lock's specification, and a test that stands for the callers: init, a thread taken up, a memory call, clone of each kind and a clone that fails, exec's switch, the exit), any n CPUs, SC and x86-TSO (the program has no plain store), NM := 3 mms, NS := 3 spaces, NG := 3 groups; lock_outlives_c is of progC, the same with the lock's real bodies inlined",
+    "a tmpfs's nodes in use: tmpfs_held.lean's prog (tmpfs_hand_out, tmpfs_held_release and tmpfs_held_busy as emitted, the name lock and the mount lock by the adaptive lock's specification, vnode_put of a storage node by its body, and a test that stands for the callers: the mount made and published or refused, a walk's crossing, lookup, create, link, unlink, duplicate, the puts, an unmount to its answer and the teardown), any n CPUs, SC and x86-TSO (the program has no plain store), NV := 3 nodes, one mount at a time; name_lock_outlives_c is of progC, the same with the lock's real bodies inlined"]
   trusted := [
     "memory_management/page_alloc/frame_prims.h (frame_bad_free panics on a second free)",
     "files: tmpfs.c (the records' and nodes' kmalloc and kfree, the frames' zeroing and freeing, the vnode operations over the two emitted files) and the core's paths to a writable filesystem in vfs.c, calls.c and exec.c: arch/x86_64/INVARIANTS.md, \"files/tmpfs.c\"; that release, which frees a node's frames and record, is called at the vnode count's zero and nowhere else is vnode.c's text and tmpfs.c's, read: the tmpfs's count, the vnode module's and the index's are three equations, not one",
@@ -356,7 +392,8 @@ def memorySafety : Row where
     "files: fd_alloc.c and the callers (clone, exec, open, close in calls.c and proc.c), trusted per fdg.lean's header",
     "files: vfs.c's vfs_lookup, vfs_lookup_root and vfs_path_of (hand-written; vnode.lean's lkHead and pathOf are their text by its references, read), vfs.c's walk_init, walk_push, walk_pop and walk_drop (the walk's frames: a stack of at most SYMLINK_MAX links, each with the reference its push was given), its walk_link, walk_last and walk_wants_dir (touch no count), and calls.c's tests and uses of a vnode (touch no count: vncall_prims.h, resolve_prims.h, cwdcall_prims.h, opencall_prims.h)",
     "share.lean, Assumptions: frame_alloc and frame_free are modelled as a CAS and an exchange on a ghost `live` word",
-    "proc: mm_alloc.c (the record's kmalloc and kfree, the copy of the bookkeeping) and the callers in proc.c, exec.c and sys.c, which are the test of mm.lean by reading: arch/x86_64/INVARIANTS.md, \"proc/mm_alloc.c\"; proc/INVARIANTS.md, \"The mm's count\", lists what each must keep"]
+    "proc: mm_alloc.c (the record's kmalloc and kfree, the copy of the bookkeeping) and the callers in proc.c, exec.c and sys.c, which are the test of mm.lean by reading: arch/x86_64/INVARIANTS.md, \"proc/mm_alloc.c\"; proc/INVARIANTS.md, \"The mm's count\", lists what each must keep",
+    "tmpfs: files/tmpfs.c's operations, files/vfs.c's mount and unmount and the emitted vnode.c and mtabd.c, which are the test of tmpfs_held.lean by reading: arch/x86_64/INVARIANTS.md, \"The count of uses\"; files/INVARIANTS.md, \"A tmpfs's busy answer is a count\", Relies on"]
   notCovered := [
     "The first sentence (every kernel access is to memory the module owns or shares under a named protocol) has no theorem: no module's theorem is about the accesses of the whole kernel, and the trusted C, assembly and the callers are outside every program cited.",
     "A create or an unlink by path on a tmpfs: files/tmpfs_path.lean's create_names and unlink_names join the walk to the parent's answer (files/parent_inv.lean's parent_arrives, PLAN.md's g6, proved) to the directory's insert_sees and remove_sees, each of its own program's run; that files/calls.c hands the one's answer to the other, and decides the empty name, the dots and a slash after the name as the reference kernel does, is trusted C, judged by user/t_tmpfs.c. Cited by no row.",

@@ -388,6 +388,14 @@ What builds what
                                 from its _custom.py; the proof-only
                                 tmpfs_path named in the first's
                                 lake build line),
+                                and tmpfs_held.lean
+                                (tmpfs_held_gen, with tmpfs_held_inv,
+                                tmpfs_held_step, tmpfs_held_w1 to
+                                _w6, tmpfs_held_thm and the
+                                proof-only tmpfs_held_c, named in
+                                its lake build line; `check` runs
+                                tmpfs_held_sim.py's mutants and
+                                schedules),
                                 and ifs.lean (ifs_gen), and
                                 fdcall.lean (fdcall_gen, with the
                                 proof-only calls_fdg, calls_fdg_tab,
@@ -436,7 +444,8 @@ What builds what
                                 emits+checks rw.c, mem.c, fd.c,
                                 fscontext.c, vnode.c, path.c, pack.c,
                                 mtab.c, mtabd.c, tmpfs_dir.c,
-                                tmpfs_pages.c, ifs.c, fdcall.c,
+                                tmpfs_pages.c, tmpfs_held.c, ifs.c,
+                                fdcall.c,
                                 vncall.c,
                                 fdtab.c, cwdcall.c, fcntl.c,
                                 opencall.c, pipe2call.c, eventfd.c,
@@ -951,6 +960,18 @@ their lines here say: "Slow step theorems", below):
                                        over the sums; mm, mm_inv and
                                        mm_step under 3 each; recipe
                                        17)
+    files/tmpfs_held_w1 .. w6,
+      tmpfs_held_step,
+      tmpfs_held_thm,
+      tmpfs_held_c              40, 48, 53, 81, 38, 76; 17; 9; 40
+                                       seconds on a cloud container
+                                       (279 instructions, a theorem
+                                       each: w1 to w3 those that
+                                       write no shared word, w4 to
+                                       w6 the writers; none passes
+                                       3.5 GB; tmpfs_held_c is the
+                                       refinement's `decide
+                                       +kernel` in three; recipe 17)
     everything else together    <15
 
 The cloud containers of 2026-11-11 (four cores, 16 GB) ran Lean at
@@ -1633,6 +1654,26 @@ and scheduler/runqueue2.lean. The recipe:
    in the range is seen to be a pc; the old cases build as they
    were. Widen by hand the ranges that the new instructions sit
    in, and take the listing from `progEqSource` before anything.
+   The second object by this recipe (files/tmpfs_held_inv.lean
+   and its six windows; PLAN.md, x-tmpfs-held-emit) met four more
+   traps. `omega` is exponential in the implications it is handed
+   and does not need: sixty per-CPU clauses given whole to every
+   step were minutes and 6 GB a window, so the clauses of a pc
+   alone and the implications that link a local to a shared word
+   are two structures (LocPc, LinkOK) and a step is handed the
+   links only where it asks for them. A branch's condition goes
+   to `omega` normalized (`simp only [Bool.and_eq_true,
+   decide_eq_true_eq]` at it first), or it is an atom. A
+   compare-and-swap's two outcomes are two lemmas of the step
+   (cas_hit, cas_miss), not an `if` unfolded in each case, where
+   the instance of its decision does not unify. And a macro whose
+   list of lemmas may be empty takes the list last
+   (`[a, b, $ls,*]`). An object with two counts (a vnode's and
+   its storage node's) wants the link between them as its own
+   clause in both directions ("in use, so a unit"; "a unit's
+   worth above the names and hands, so in use or between"), a
+   line each, or every step at either count argues about the
+   other.
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C

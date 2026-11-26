@@ -355,15 +355,17 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             walk holding no lock, by a
                                             directory's readdir under
                                             file, by a hand-out where a
-                                            node's public count leaves
-                                            zero (files/tmpfs.c,
-                                            hand_out: at most two
+                                            vnode's count leaves zero
+                                            (files/tmpfs_held.c,
+                                            tmpfs_hand_out, emitted
+                                            and proved: at most two
                                             loads, a compare-and-swap,
                                             an add and an exchange),
                                             holding no lock, and under
                                             mount by an unmount's busy
-                                            answer (files/tmpfs.c,
-                                            held_beyond: two loads, no
+                                            answer (files/tmpfs_held.c,
+                                            tmpfs_held_busy: two
+                                            loads, no
                                             walk since x-tmpfs-busy).
                                             So every section of it is
                                             a directory's one search

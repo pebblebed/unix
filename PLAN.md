@@ -13,8 +13,9 @@ says; this section is where things stand. A page with the same
 content and the older board is doc/plan-board.html (written by
 tools/planboard.py).
 MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
-warning; one "X matches Y" line an emitted file, 87 of them since
-p7's mm.c and n2f.2's unixname.c, the census at the end and, since
+warning; one "X matches Y" line an emitted file, 88 of them since
+x-tmpfs-held-emit's tmpfs_held.c, 87 since p7's mm.c and n2f.2's
+unixname.c, the census at the end and, since
 x-tmpfs-busy, the stub check's line after it), then
 `test/boot/run.sh build/kernel.bin` (229
 checks since w2f), then `test/diff/run.sh
@@ -156,6 +157,18 @@ user/t_execrace.c, seven races, on which the kernel before hung in
 instructions, and `one_exec` is the theorem that one thread of a
 group at most is past the mark; mm.c emitted again, unchanged; its
 entry below, "x-exec-two-threads DONE").
+LANDED 2026-11-26, gated: x-tmpfs-held-emit (PEB-1120: a tmpfs's
+count of its nodes in use is emitted and proved. tmpfs_hand_out,
+tmpfs_held_release and tmpfs_held_busy printed from
+files/tmpfs_held.lean, 279 instructions with the callers as their
+test; the invariant by sums and its step theorem, any number of
+CPUs, x86-TSO, the name lock's lifetime at the lock's real bodies;
+the hand-out that meets a count of zero while a release has not
+ended is a theorem; no hand-out between "not busy" and the
+teardown's end; the simulator reads the emitted listing, ten
+mutants; nothing found against the landed C; the storage node and
+the vnode are the words now; its entry below, "x-tmpfs-held-emit
+DONE").
 LANDED 2026-11-26, gated: x-calls-by-contract (PEB-1115: the
 adaptive lock is called by its contract. model/Call.lean's
 composition theorem, proved once for any client and any callee
@@ -238,10 +251,8 @@ model in piece (b), done; PEB-1112); n2f.3 (local sockets at
 paths, and a datagram socket's names: its needs in n2f.2's entry,
 "LEFT"; no proved program changes; it waited on x-tmpfs-busy's
 landing in files/tmpfs.c, which has landed: a tmpfs node now has
-two vnodes, and a vnode leaves the filesystem only by hand_out);
-x-tmpfs-held-emit (tmpfs.c's hand-out, public release and busy
-emitted from a model with x-tmpfs-busy's four clauses as its
-invariant; the simulator is its first step, done); a reference to
+two nodes, the storage node and the vnode, and a vnode leaves the
+filesystem only by the emitted tmpfs_hand_out); a reference to
 the file a program runs from (exec's: the reference kernel's
 umount is EBUSY while it runs, this kernel's 0; x-tmpfs-busy,
 part 2, "FOUND, NOT MENDED");
@@ -12615,6 +12626,241 @@ unmount selftests among them; test/diff PASS, 46 of 46, t_tmpmount's
 t_getcwd's 79 and n2f.2's t_unixname's 59 among them; each at its
 first run. The simulator as committed: PASS 20 000 runs of 400
 steps, eight mutants and the directed schedule as tabled above.
+x-tmpfs-held-emit DONE, 2026-11-26: A TMPFS'S COUNT OF ITS NODES IN
+USE IS EMITTED AND PROVED. The three functions that keep it,
+tmpfs_hand_out, tmpfs_held_release and tmpfs_held_busy, are printed
+from files/tmpfs_held.lean (files/tmpfs_held.c); the invariant
+x-tmpfs-busy left stated and run by a hand-written simulator is a
+theorem of that program for any number of CPUs.
+THE TWO NODES, in the owner's words (2026-11-26): "There really are
+two nodes here just as for an on-disk file system: the "storage"
+node (which happens to reside in RAM and be represented with a
+vnode-like layout) and in regular, in-memory vnode that represents
+a file in active use." That is the vocabulary now, in the model,
+the comments and the documents: the storage node (tmpfs's own
+record, tmpfs_node::own, and its count: names, a unit a use, the
+references in a hand inside an operation) and the vnode (the one in
+the rest of the kernel's hands, in use while its count is not
+zero). x-tmpfs-busy's "own vnode" and "public vnode" are those two;
+its entry is left as written. Identifiers: tmpfs_pub_release is
+tmpfs_vnode_release and tmpfs_own_ops is tmpfs_storage_ops, both
+static to tmpfs.c; the field `own` and node_own stay, since
+test/tmpfs_unlink reads them and nothing is clearer for the change.
+ORDER, as the project's rule has it: the model and its statement on
+executions, then the proof, then the emission. No emitted byte
+reached the kernel before its step theorem.
+THE MODEL (files/tmpfs_held.lean, 279 instructions). The three
+functions, and around them the callers as a test, one mount at a
+time over NV := 3 nodes, the root node 1. A CPU chooses: mount (the
+root made with `held` 1 and its vnode's count 1, the record
+published, or refused and torn down by its maker); a walk's
+crossing into the mount (the root's vnode counted under the mount
+lock, by mount_root_get's rule); with a vnode in hand, a lookup (a
+name's storage reference taken inside the name lock's section, then
+the hand-out), a create (a node made, its name inserted in a
+section, the maker's reference handed out), a link, an unlink (the
+name taken off in a section, its reference put after it), a
+duplicate, a put; an unmount (under the mount lock, busy asked
+holding one reference to the root; on "not busy" the record
+unpublished before the lock's release, the two references put, the
+teardown: every name's reference taken off and every node freed).
+The words: `vcnt`, `ocnt`, `nlive`, `names` a node; `held`; `mst`,
+the mount's state. DECIDED, and said in the module: (1) the name
+lock and the mount lock are the adaptive lock through its
+specification (concurrency/adaptive.lean's absAcquire and
+absRelease), refined to its real bodies afterwards. (2) vnode_put
+of the storage node is its body (the count down by compare-and-swap
+and, at zero, the release: the free), since the hand-out's and the
+release's puts of it are the emitted functions' own calls; the
+vnode's put is the caller's, in the test, by the same body. (3) A
+directory is a count: `names` is how many records and parent words
+name a node, and a lookup's section is one instruction that takes a
+reference where that count is not zero. That a name is a reference
+is tmpfs_dir.lean's theorem; here it is the test's rule. (4) No
+plain store: a count's first 1 is an exchange, in the emitted
+hand-out and in tmpfs_mount. So x86-TSO is ReachT_storeFree, one
+line.
+THE INVARIANT (files/tmpfs_held_inv.lean). Roles read off a CPU's
+pc and locals: a reference to a vnode in the hand (heldV), a
+storage reference in the hand (ownH), a free's window on a node
+(win), a release in flight (rel: from the vnode's count down that
+found one to `held`'s count down), a hand-out between its add to
+`held` and its exchange (mid), a mount being made (spec). The
+clauses over the sums:
+  vref   a vnode's count is heldV, and the record's reference to
+         the root while the mount is published;
+  unit   a storage node's count is its names, ownH, and one while
+         its vnode is in use or its use is being ended or begun;
+  live   a node counted, named or in a hand is allocated, and one
+         allocated and in no free's window is counted;
+  count  `held` is the nodes in use, plus rel, plus mid;
+  sole, mstB, none, nl1   the mount's state and who may have it.
+And per CPU 56 clauses of its own pc and locals, twelve
+implications that link a local to a shared word (what it holds of
+the name lock, of the mount), and fourteen of the unmounter and the
+teardown; `standing` (a CPU has something counted of the mount) is
+what the exclusion lemmas are of.
+THE CLASSICAL CASE, answered by a clause and then a theorem
+(handout_from_zero): a hand-out that meets a vnode's count of zero
+while that node's release has not ended. The hand-outer holds a
+storage reference, so the node is allocated and stays (in_use_live,
+freed_clean); under the name lock it reads the count again, adds
+one to `held` and exchanges the count for 1, keeping its storage
+reference as the new use's unit. `held` then counts both, the new
+use and the release in flight; the release's put of the old unit is
+not the last (release_not_last) and its count down of `held` ends
+the old use alone. Neither waits for the other and nothing is
+shared between the two uses.
+ON EXECUTIONS FIRST (files/tmpfs_held_sim.py, rewritten). It reads
+the instructions from tmpfs_held.lean's `prog_eq` and the roles and
+per-CPU clauses from tmpfs_held_inv.lean's text; the clauses over
+the sums are by hand under the invariant's names. Beside them, by
+the state alone: no touch of a freed node or mount, no count down
+from zero, no get at zero, a vnode's count leaving zero only under
+the name lock, a free once and at zero, quiet after "not busy",
+and at rest every word zero. As committed: PASS 300 runs of 6000
+steps on 2 to 5 CPUs (1725 hand-outs from zero, 11 of them with
+that node's release in flight; 486 mounts; 3 minutes), the ten
+mutants and the two schedules (a second; `make check` in files/
+runs those two).
+Ten mutants of the emitted listing, each failing by the state alone
+and, but the two that move instructions (nolock and early), by the
+clauses as well: nocount, twice, nolock, early, noroot, plain,
+nounit, nobusy, noreread, nolook (files/INVARIANTS.md tables them);
+x-tmpfs-busy's eight were of the hand-written machine, and its
+`relfirst` is dropped: under the lock the order of the add and the
+exchange cannot be seen. The schedule made by hand is kept (a
+hand-out run between busy's two loads: `nolock` fails it at once)
+and a second added (a release stopped after its count down of
+`held`: `early`). The simulator found the invariant's errors before
+the proof was begun: a dozen clauses as first written were wrong or
+missing, which is what the order is for.
+PROVED (files/tmpfs_held_thm.lean and tmpfs_held_c.lean; any number
+of CPUs; no sorry, no axiom beyond propext, Classical.choice and
+Quot.sound, guarded):
+  held_is_uses        `held` is the nodes in use, the releases in
+                      flight and the hand-outs midway
+  vnode_count,        each count is its references, by kind; a
+  storage_count,      vnode in use has its unit; the gets are of
+  unit_beside,        counts that are not zero
+  get_counts_live
+  in_use_live,        a vnode in use has its storage node, counted
+  freed_clean         and allocated; a node not allocated has no
+                      count, no name and is in no hand
+  leaves_zero,        a vnode's count leaves zero only at the
+  zero_stays          hand-out's exchange under the name lock (or
+                      the maker's of a root not yet published); the
+                      program's writes of a vnode's count are seven
+                      instructions, checked against the text
+                      (vcntWriters_ok); a zero read under the lock
+                      stays zero to the store
+  handout_from_zero,  the classical case, above
+  release_not_last,
+  handout_put_not_last
+  busy_exact, quiet,  at the unpublishing after "not busy": held 1,
+  no_handout          the root's count 2, no other vnode counted;
+                      from there to the teardown's end no other CPU
+                      has anything of the mount, so none is in a
+                      hand-out or any operation of it
+  teardown_counts,    the teardown's two panics cannot fire; no
+  teardown_leaves_none  node is left allocated
+  freed_once,         a free finds both counts zero, no name, no
+  release_reads_zero  hand, the node allocated, and is alone
+  name_lock_mutex,    one holder a lock; a CPU inside a call of the
+  mount_lock_mutex,   name lock is at the lock of a mount that is
+  name_lock_outlives, there, at the lock's real bodies too (progC,
+  name_lock_outlives_c  706 instructions, by model/Refine.lean)
+  prog_storeFree,     x86-TSO: the program has no plain store, so
+  inv_tso, quiet_tso, its TSO runs are its runs
+  held_is_uses_tso
+OF WHAT. A program of model/Lang.lean whose three functions are the
+text of files/tmpfs_held.c and whose test is the callers as read.
+Sizes: 3 nodes, one mount at a time, any number of CPUs. A count
+does not wrap. One thread a CPU.
+STILL TRUSTED, AND READ. That files/tmpfs.c, files/vfs.c and the
+emitted vnode.c and mtabd.c are that test: arch/x86_64/
+INVARIANTS.md's six numbered lines under "The count of uses" are
+now the callers' obligations and nothing else, each a Relies-on
+line of files/INVARIANTS.md read against the C (hand_out's one
+call; nothing else storing a vnode's count but tmpfs_mount; the
+vnode's release calling tmpfs_held_release with the mount read
+first; the storage node's release; busy under the mount lock;
+vnode_put's one call a zero and no count from zero in the rest of
+the kernel). Not proved: the directory's program, the vnode's and
+this one as one program; more than three nodes or one mount.
+ASKED BY THE COORDINATING SESSION, AND ANSWERED in
+files/INVARIANTS.md ("A tmpfs's busy answer is a count"). (1) One
+mount is enough because every shared word the three functions touch
+is one mount's, a node never changes mount (n->tf is written once)
+and no reference in one mount's sums is to another's node (a link
+across mounts is EXDEV; a crossing is handed that mount's own
+root); all three read in files/tmpfs.c and true. The simulator was
+not run with two mounts. (2) vnode_put is in the model by its body,
+which is files/vnode.c's emitted text instruction for instruction;
+no theorem joins the two listings. What the proof needed of
+vnode_put and vnode_get is written there as a precondition and a
+postcondition each, for the calls by contract (PEB-1115). (3) The
+callers' obligations are listed with the site in tmpfs.c that keeps
+each, and what changed in tmpfs.c at the emission. (4) The
+estimate: the landed C's author guessed 80 to 120 instructions and
+two to four days. It was 279 instructions (the callers as a test
+are most of them), 54 writing a shared word, and the model, its
+run and the step theorem were one session's work, not days: the
+simulator's reading of the clauses before the proof is why.
+FOUND. Nothing against the landed C: every schedule the model has
+is safe in files/tmpfs.c as 4d37df0 wrote it. One difference in the
+emitted text, of no effect: tmpfs_hand_out is one loop where the
+hand-written one was two, the second under the lock.
+THE PROOF'S METHOD (HACKING.md, recipe 17, as p7 used it). The
+calls by contract (model/Call.lean, concurrency/adaptive_call.lean;
+x-calls-by-contract) landed while this grain's gate was running:
+the real-bodies module, files/tmpfs_held_c.lean, was written
+before them, by the pc table and model/Refine.lean as the mm's is,
+passes, and is kept as it is; nothing was saved by the contract
+here and nothing redone for it. Read against that page: the
+hand-out takes the name lock conditionally, inside its loop, so
+its section is outside the syntactic `Sections` as files/pipe2's
+is, and the lock's exclusion here is the invariant's own clause
+(name_lock_mutex), not `Sections.mutex`. vnode_put is in neither
+contract form: its whole body is in the program, each instruction
+a step. 279 instructions, a
+theorem each, in six modules so that none passes 3.5 GB:
+tmpfs_held_w1 to _w3 the instructions that write no shared word
+(one tactic a kind), _w4 to _w6 the writers, each closed by `omega`
+at the node written from the old clauses there and this CPU's two
+values of each role. What was learned and is in HACKING.md's traps:
+`omega` is exponential in implications it is handed and does not
+need, so the per-CPU clauses are two structures and a step is given
+the links only where it asks; a branch's condition is normalized
+before `omega` sees it; a compare-and-swap's two outcomes are two
+lemmas (cas_hit, cas_miss), not an `if` unfolded in place.
+EMITTED. files/tmpfs_held_gen.lean prints files/tmpfs_held.c; it
+imports files/tmpfs_held_thm.lean, so no C from a failed proof.
+files/tmpfs.c calls the three where its own were: hand_out is the
+call and `return &n->v`, the vnode's release is the call, and
+held_beyond is the call's answer. files/tmpfs.c is 17 lines
+shorter and holds no instruction that moves `held` or takes a
+vnode's count from zero but tmpfs_mount's two.
+THE GATE, as run (2026-11-26, on 4608499, x-calls-by-contract's
+commit, and the change; the cloud container, four cores,
+LEAN_THREADS 2). make, no warning: 88 "matches" lines, tmpfs_held.c
+the new one, and after it in files/ the simulator's ten mutants
+and two schedules; "census: 82 listings, 7349 instructions"
+(tools/census.allow unchanged), the stub check's line as before.
+test/boot PASS, 229 checks. test/diff PASS, 47 of 47, t_tmpmount's
+469 lines and t_fusehold's 10 among them, neither file changed.
+Each at its first run. The build alone had passed on 0cf71f1
+before x-calls-by-contract landed and the gate was begun again on
+its commit.
+BUILD TIME ADDED. The twelve modules are 400 seconds of Lean on
+that container, the six windows 40 to 81 seconds each and under
+3.5 GB, the real bodies' refinement 40 (HACKING.md's table).
+LEFT. (1) The three programs as one (the directory's, the vnode's
+and this): each is of its own words. (2) FUSE's busy by the same
+two nodes, with u1h. (3) The running program's EBUSY, exec's
+reference. (4) tmpfs_held_c.lean by the lock's contract
+(`simOK_inline_of`) in place of its pc table: its 194 lines would
+be fewer, no theorem stronger.
 (x-getcwd-vnode-path, PEB-731; HANDOFF's queue, "getcwd on
 vnode_path", and w2d's LEFT, the nested getcwd across the tmpfs
 mount; taken 2026-11-25)
