@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import vm.space_step
+import concurrency.adaptive_call
 import vm.tlb_untouched
 
 /-!
@@ -2957,21 +2958,12 @@ theorem destroy_clean {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) 
 
 /-! ## The same, read off the concrete program
 
-Concrete 14..51, 104..141, 227..264 and 344..381 (the protection's) are
-`acquire`, and the `release`s follow each. -/
-def phiTable : List Nat :=
-  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] ++ acquireMap.map (· + 14) ++ [22, 23, 24, 25, 26, 27, 28, 29] ++
-  releaseMap.map (· + 30) ++ [31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43] ++ acquireMap.map (· + 44) ++
-  [52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70] ++ releaseMap.map (· + 71) ++
-  [72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104] ++
-  acquireMap.map (· + 105) ++ [113, 114] ++ releaseMap.map (· + 115) ++
-  [116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160] ++
-  acquireMap.map (· + 161) ++
-  [169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187] ++
-  releaseMap.map (· + 188) ++ [189, 190, 191, 192, 193, 194, 195, 196] ++ acquireMap.map (· + 197) ++
-  [205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220] ++ releaseMap.map (· + 221) ++
-  [222, 223, 224, 225, 226, 227, 228]
-
+The pc map is constructed from the test's statement (model/Call.lean,
+`Contract.phiT`): the space's own instructions go to themselves, moved
+by the bodies' sizes, and the lock's bodies by their maps
+(concurrency/adaptive_call.lean). Concrete 14..51, 104..141, 227..264
+and 344..381 (the protection's) are `acquire`, and the `release`s
+follow each. -/
 def rmap : RMap :=
   { keepW := fun w => w == "current" || w == "owner" || w == "pte" || w == "opframe" || w == "opn" ||
                       w == "next" || w == "cr3" || w == "joined" || w == "prm" || w == "own" || w == "owe"
@@ -2982,11 +2974,26 @@ def rmap : RMap :=
                       x == "tc" || x == "y" || x == "d" || x == "o" || x == "to" || x == "X" || x == "att" ||
                       x == "h" || x == "q" || x == "arg" || x == "cur" ||
                       x == "gone" || x == "k" || x == "j" || x == "tr"
-    φ := fun p => phiTable.getD p 229 }
+    φ := lockContract.phiT (test absAcquire absRelease) }
 
 theorem respects_ok : respects rmap progA = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem sim_ok : simOK rmap progC progA = true := by decide +kernel
+/-- The test's instructions read nothing that is the lock's own:
+the pass over the abstract program that the lock's contract asks
+(concurrency/adaptive_call.lean, `lockContract`). -/
+theorem respects_lock : respects (lockContract.rmap (test absAcquire absRelease)) progA = true := by
+  decide +kernel
+/-- The program with the real bodies is the abstract one with each
+call of the lock made the call of its real body. -/
+theorem test_inline : lockContract.inline (test absAcquire absRelease) = test acquire release := by
+  decide +kernel
+/-- The program with the real lock refines the one over its
+specification: by the lock's contract (model/Call.lean,
+`Contract.simOK_inline_of`), with no check of the 534 instructions
+that inline the real bodies. -/
+theorem sim_ok : simOK rmap progC progA = true := by
+  have h := lockContract.simOK_inline_of lockContract_ok (test absAcquire absRelease) rmap
+    (lockContract.phiT_eq lockContract_ok _ (by decide)) (by decide) respects_lock respects_ok
+  rwa [test_inline] at h
 
 /-- `Abs` reads the entries, the records, the switch words, the pcs,
 the loop counters, the `dead` flags and the ids: what the projection

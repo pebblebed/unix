@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Refine
+import concurrency.adaptive_call
 import memory_management.slab_alloc.slab_step
 
 /-!
@@ -355,15 +356,11 @@ theorem section_boundedA {s : Sys n} (h : DReach s) (k : Fin n) (vs : List Nat)
 
 /-! ## The theorems, read off the program with the real lock -/
 
-/-- The pc map of the whole concrete program: the slab's own
-instructions shift by the bodies' sizes, the bodies by their maps
-(concurrency/adaptive_spec.lean). -/
-def phiTable : List Nat :=
-  (List.range 19) ++ acquireMap.map (· + 19) ++ (List.range 9).map (· + 27) ++
-  releaseMap.map (· + 36) ++ (List.range 31).map (· + 37) ++ releaseMap.map (· + 68) ++
-  (List.range 24).map (· + 69) ++ acquireMap.map (· + 93) ++ (List.range 51).map (· + 101) ++
-  releaseMap.map (· + 152) ++ (List.range 2).map (· + 153)
-
+/-- The map: the slab's words and locals, the owner word and
+`current` kept, and the pc map constructed from the test's statement
+(model/Call.lean, `Contract.phiT`): the slab's own instructions go to
+themselves, moved by the bodies' sizes, and the lock's bodies by their
+maps (concurrency/adaptive_call.lean). -/
 def rmap : RMap :=
   { keepW := fun w => w == "current" || w == "owner" || w == "pl" || w == "onext" ||
                       w == "fown" || w == "faux" || w == "mhead" || w == "minuse" ||
@@ -373,11 +370,26 @@ def rmap : RMap :=
                       x == "base" || x == "off" || x == "h" || x == "n" || x == "nx" ||
                       x == "pv" || x == "x" || x == "p" || x == "hd" || x == "i" || x == "r" ||
                       x == "ef" || x == "eo"
-    φ := fun p => phiTable.getD p 155 }
+    φ := lockContract.phiT (test absAcquire absRelease) }
 
 theorem respects_ok : respects rmap progA = true := by decide
-set_option maxRecDepth 100000 in
-theorem sim_ok : simOK rmap progC progA = true := by decide
+/-- The test's instructions read nothing that is the lock's own:
+the pass over the abstract program that the lock's contract asks
+(concurrency/adaptive_call.lean, `lockContract`). -/
+theorem respects_lock : respects (lockContract.rmap (test absAcquire absRelease)) progA = true := by
+  decide
+/-- The program with the real bodies is the abstract one with each
+call of the lock made the call of its real body. -/
+theorem test_inline : lockContract.inline (test absAcquire absRelease) = test acquire release := by
+  decide
+/-- The program with the real lock refines the one over its
+specification: by the lock's contract (model/Call.lean,
+`Contract.simOK_inline_of`), with no check of the 308 instructions
+that inline the real bodies. -/
+theorem sim_ok : simOK rmap progC progA = true := by
+  have h := lockContract.simOK_inline_of lockContract_ok (test absAcquire absRelease) rmap
+    (lockContract.phiT_eq lockContract_ok _ (by decide)) (by decide) respects_lock respects_ok
+  rwa [test_inline] at h
 
 /-- A concrete CPU's roles, read through the pc map. -/
 abbrev absCpu (c : Cpu) : Cpu := rmap.abs c

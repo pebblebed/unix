@@ -109,7 +109,10 @@ Map of the source tree:
                          with the abstract bodies, the refinement of
                          the client with the real ones, its pc map
                          constructed from the client's statement and
-                         no check of the inlined program run),
+                         no check of the inlined program run; the
+                         map also as a list built in one pass and
+                         proved equal to it, for a client whose
+                         theorems read it at many pcs),
                          Sim.lean (forward simulation against an
                          abstract program with state of its own: one
                          real step answered by any number of abstract

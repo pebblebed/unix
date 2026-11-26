@@ -816,21 +816,25 @@ their lines here say: "Slow step theorems", below):
                                        fdg_lem 22, fdg_data 13)
     files/fdg_v1 .. fdg_v7     ~22 each (the view's simulation; 151 s
                                        together)
-    files/fdg_cinv             ~88   (the simOK check of the lock's
-                                       real bodies, in chunks down the
-                                       list with the pc map from a
-                                       trie)
+    files/fdg_cinv             ~18   (carried to the lock's real
+                                       bodies by its contract since
+                                       x-seal-lock; ~88 with the check
+                                       of the inlined program in
+                                       chunks)
     files/fdg_foot, _tso_key   ~28, ~21 (the footprint argument and
                                        its key)
     files/fdg_thm              ~31
     files/calls_fdg_tab        ~90   (the joined program's check)
-    files/calls_fdg_inv_tab    ~185  (its refinement to the lock's
-                                       real bodies, 5200 instructions)
+    files/calls_fdg_inv_tab    ~31   (its refinement to the lock's
+                                       real bodies, 5200 instructions,
+                                       by the lock's contract; ~185
+                                       with the check in chunks)
     files/calls_fdg_tso        ~46
     files/fscontext_w1, w2     ~25 each (203 pcs in seven windows, by
                                        fd's macros ported, the clauses
                                        carried)
-    files/fscontext_inv, _tso  <5 each (447 instructions, five chunks)
+    files/fscontext_inv, _tso  <5, ~10 (447 instructions, by the
+                                       lock's contract)
     files/vnode_w1 to w8       ~18 each (698 pcs in twenty-four windows,
                                        by fscontext's macros ported,
                                        the clauses carried; no lock, so
@@ -857,8 +861,10 @@ their lines here say: "Slow step theorems", below):
                                        is one of four generic cases and
                                        eight instruction shapes)
     files/fscontext_gauge      ~12   (one simp_all over LocOK)
-    files/vcount_c             ~60   (the simOK check over 1059
-                                       instructions, in eleven kernel chunks)
+    files/vcount_c             ~5    (by a contract of three calls,
+                                       the lock's two and vnode_put's;
+                                       ~60 with the check over 1159
+                                       instructions in chunks)
     files/path_run             ~40   (four functions run alone: each
                                        straight stretch by simp, each
                                        scan by one loop lemma)
@@ -1231,12 +1237,34 @@ and scheduler/runqueue2.lean. The recipe:
    `lockContract.simOK_inline lockContract_ok sA respects_lock`
    rewritten by the second, where `rmap` is `lockContract.rmap sA`;
    or, to state your theorems with your own list of kept words and
-   locals, give an `RMap` with `φ := lockContract.phi sA` and use
+   locals, give an `RMap` with `φ := lockContract.phiT sA` and use
    `simOK_inline_of` (it asks `respects` of your map too, and that
-   your map drops the lock's own: `by decide`). The pc map is
-   constructed from the statement: where a theorem names a pc of
-   progC, evaluate it (`by decide`; `rfl` gives `rmap.φ 0 = 0`),
-   and write no table. Then `Reach_refines` plus `refines_pc`,
+   your map drops the lock's own: `by decide`; its `hφ` is
+   `lockContract.phiT_eq lockContract_ok _ (by decide)`). The pc
+   map is constructed from the statement and you write no table.
+   `Contract.phi` is the construction, a recursion on the
+   statement: one value costs a walk of the client. `phiT` is the
+   same map read from a list built in one pass (`phiTab`), with the
+   abstract program's end past the list, and `phiT_eq` says it is
+   `phi` for a statement that ends in a loop (`tight`, `by
+   decide`), as every test does. Where a theorem names a few pcs
+   of progC, evaluate the map there (`by decide`;
+   `lockContract.phiT_zero lockContract_ok sA (by decide)` is
+   `rmap.φ 0 = 0`: write the statement, an underscore there is
+   not found by unification). Where it asks the map at EVERY pc
+   (which pcs stand inside a call, which pc is sent to 65), do not
+   `decide` it pc by pc on a program of thousands of instructions: the
+   kernel builds the list again at each pc and keeps every one
+   (5254 instructions ran past 6 GB). Ask the list once:
+   `lockContract.phiT_all sA (fun p v => ...) n (by decide
+   +kernel)` gives `f p (phiT sA p) = true` for every `p < n` from
+   one walk (`walkAll`; 2 s at 5254 instructions, table, walk and
+   the two side conditions together); proc/mm_c.lean's `phi_lock`
+   and vm/cow_ref.lean's `phi_65` are the examples. A module whose
+   later modules read the map in the kernel thousands of times
+   keeps a trie of the list (model/Trie.lean; files/fdg_cinv.lean:
+   `def phiTable := lockContract.phiTab sA`, `phiT_ok`, `rmap_eq`).
+   Then `Reach_refines` plus `refines_pc`,
    `refines_local` and `refines_word` turn the abstract theorem
    into the concrete one, as before. Where `respects_lock` fails,
    `#eval (compile sA 0).filter (fun i => !i.readsKept
@@ -2456,6 +2484,15 @@ Lean
   use `simp only [...]`.
 - `Classical.choice` appears in the axiom list whenever `by_cases` is
   used; it is one of the three standard axioms and is fine.
+- It also appears where nothing asks for it: `simp` proves `a == a`
+  on `Nat` by `BEq.rfl`, and instance search finds its `ReflBEq Nat`
+  through `Nat.instTransOrd`, which rests on `Classical.choice`.
+  A module whose theorems are to stay on `propext` and `Quot.sound`
+  (model/Call.lean, whose composition theorem every client's carry
+  uses, and its guards say so) gives the instance by computation:
+  `local instance (priority := high) : ReflBEq Nat :=
+  ⟨decide_eq_true rfl⟩`. To find such a source, collect the
+  constants a proof uses whose own axioms include it.
 - `subst hck` with `hck : c = k` eliminates `k`, not `c`; name the
   survivor `c` afterwards.
 - A linked structure is stated with an explicit list witness

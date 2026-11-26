@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Refine
+import concurrency.adaptive_call
 import devices.tty.ldisc_lock
 
 /-!
@@ -57,21 +58,37 @@ open Devices.Tty.Lock (progA sect SECT DW KL SectPost)
 /-- The program the C is: the lock's real bodies inlined. -/
 def progC : List Instr := compile (Lock.client acquire release) 0
 
-/-- The pc map: the client's instructions shift by the bodies' sizes,
-the bodies go by their maps. Concrete 29 to 66 is `acquire`, 67 the
-label, 68 to 412 the section, 413 to 444 `release`. -/
-def phiTable : List Nat :=
-  List.range 29 ++ Spec.acquireMap.map (· + 29) ++ (List.range 346).map (· + 37) ++
-    Spec.releaseMap.map (· + 383) ++ [384]
-
+/-- The map: everything kept but the lock's own, and the pc map
+constructed from the client's statement (model/Call.lean,
+`Contract.phiT`): the client's instructions go to themselves, moved
+by the bodies' sizes, the bodies by their maps. Concrete 29 to 66 is
+`acquire`, 67 the label, 68 to 412 the section, 413 to 444 `release`. -/
 def rmap : RMap :=
   { keepW := fun w => !Spec.privateWords.contains w
     keepL := fun x => !Spec.privateLocals.contains x
-    φ := fun p => phiTable.getD p 385 }
+    φ := Spec.lockContract.phiT (Lock.client Spec.absAcquire Spec.absRelease) }
 
 theorem progC_len : progC.length = 446 := by decide +kernel
 theorem respects_ok : respects rmap progA = true := by decide +kernel
-theorem sim_ok : simOK rmap progC progA = true := by decide +kernel
+set_option maxRecDepth 100000 in
+/-- The client's instructions read nothing that is the lock's own:
+the pass over the abstract program that the lock's contract asks
+(concurrency/adaptive_call.lean, `lockContract`). -/
+theorem respects_lock : respects (Spec.lockContract.rmap (Lock.client Spec.absAcquire Spec.absRelease)) progA = true := by
+  decide +kernel
+set_option maxRecDepth 100000 in
+/-- The program with the real bodies is the abstract one with each
+call of the lock made the call of its real body. -/
+theorem client_inline : Spec.lockContract.inline (Lock.client Spec.absAcquire Spec.absRelease) = Lock.client acquire release := by
+  decide +kernel
+/-- The program with the real lock refines the one over its
+specification: by the lock's contract (model/Call.lean,
+`Contract.simOK_inline_of`), with no check of the 446 instructions
+that inline the real bodies. -/
+theorem sim_ok : simOK rmap progC progA = true := by
+  have h := Spec.lockContract.simOK_inline_of Spec.lockContract_ok (Lock.client Spec.absAcquire Spec.absRelease) rmap
+    (Spec.lockContract.phiT_eq Spec.lockContract_ok _ (by decide)) (by decide) respects_lock respects_ok
+  rwa [client_inline] at h
 
 /-! ## The section in `progC` -/
 
@@ -220,7 +237,7 @@ theorem step_next {s : Sys n} {k : Fin n} (v : Nat)
       · exact h.2
 
 theorem inv_initC : InvC (init n) :=
-  ⟨Reach_refines rmap respects_ok sim_ok (by decide) Reach.refl,
+  ⟨Reach_refines rmap respects_ok sim_ok (Spec.lockContract.phiT_zero Spec.lockContract_ok (Lock.client Spec.absAcquire Spec.absRelease) (by decide)) Reach.refl,
     fun k h => by simp [init, inSC] at h⟩
 
 theorem inv_stepC (s : Sys n) (k : Fin n) (v : Nat) (h : InvC s) : InvC (step progC s k v) := by

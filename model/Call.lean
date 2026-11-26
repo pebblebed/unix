@@ -505,6 +505,11 @@ theorem phi_zero (hK : K.ok = true) : ∀ s : Stmt, K.phi s 0 = 0 := by
 
 /-! ## The client's check, by its structure -/
 
+/-- `a == a` on `Nat`, by computation. Without it instance search
+proves it through `Nat.instTransOrd`, which rests on
+`Classical.choice`, and so would every client's carry. -/
+local instance (priority := high) natReflBEq : ReflBEq Nat := ⟨decide_eq_true rfl⟩
+
 theorem getElem?_single {α : Type} {a b : α} {i : Nat} (h : [a][i]? = some b) : i = 0 ∧ a = b := by
   cases i with
   | zero => simpa using h
@@ -771,6 +776,244 @@ theorem frag (hK : K.ok = true) (f : Nat → Nat) (Pa : List Instr)
     simp [hrr]
   | _ => leaf_case
 
+/-! ## The map, tabulated
+
+`phi` is a recursion on the statement, so one value costs a walk of
+the client and a check that asks it at every pc costs the client
+squared. `phiTab` is the same map as a list, built in one pass over
+the statement with the abstract pc carried down and the list built
+from the right; `phiT` reads it, and past the list is the abstract
+program's end. `phiT_eq`: it IS `phi`, for a statement past whose end
+`phi` is the abstract end (`tight`: one that ends in a loop, as every
+test does), so a client whose map is `phiT` rests on nothing but the
+construction. -/
+
+/-- The map of `s` as a list, each entry moved by `off`, before `acc`. -/
+def tabAux : Stmt → Nat → List Nat → List Nat
+  | .skip, _, acc => acc
+  | .seq a b, off, acc => tabAux a off (tabAux b (off + a.size) acc)
+  | .ite _ t e, off, acc =>
+    off :: tabAux t (off + 1) ((off + 1 + t.size) :: tabAux e (off + t.size + 2) acc)
+  | .«while» _ b, off, acc => off :: tabAux b (off + 1) ((off + 1 + b.size) :: acc)
+  | .call _ b, off, acc =>
+    match K.find b with
+    | some sp => sp.map.map (off + ·) ++ acc
+    | none => tabAux b off acc
+  | .ghost b, off, acc => tabAux b off acc
+  | .block b, off, acc => tabAux b off acc
+  | _, off, acc => off :: acc
+
+/-- The map as a list: an entry for each pc of the client with the
+real bodies. -/
+def phiTab (s : Stmt) : List Nat := K.tabAux s 0 []
+
+/-- The map, read from the list; past the list, the abstract
+program's end. -/
+def phiT (s : Stmt) (p : Nat) : Nat := (K.phiTab s).getD p s.size
+
+/-- Past the statement's end the constructed map is the abstract end:
+the statement's last part is a loop, a callee's call or nothing. -/
+def tight : Stmt → Bool
+  | .skip => true
+  | .seq _ b => tight b
+  | .ite _ _ e => tight e
+  | .«while» _ _ => true
+  | .call _ b =>
+    match K.find b with
+    | some _ => true
+    | none => tight b
+  | .ghost b => tight b
+  | .block b => tight b
+  | _ => false
+
+theorem map_range_getD {α β : Type} (f : α → β) (l : List α) (d : α) :
+    l.map f = (List.range l.length).map (fun i => f (l.getD i d)) := by
+  apply List.ext_getElem
+  · simp
+  · intro i h1 h2
+    simp only [List.length_map] at h1
+    simp [List.getD, List.getElem?_eq_getElem h1]
+
+theorem range_split (a b : Nat) (f : Nat → Nat) :
+    (List.range (a + b)).map f = (List.range a).map f ++ (List.range b).map (fun i => f (a + i)) := by
+  rw [List.range_add, List.map_append, List.map_map]; rfl
+
+theorem range_one (f : Nat → Nat) : (List.range 1).map f = [f 0] := rfl
+
+theorem map_range_congr {n : Nat} {f g : Nat → Nat} (h : ∀ i, i < n → f i = g i) :
+    (List.range n).map f = (List.range n).map g :=
+  List.map_congr_left (fun i hi => h i (List.mem_range.1 hi))
+
+theorem tabAux_eq (hK : K.ok = true) : ∀ (s : Stmt) (off : Nat) (acc : List Nat),
+    K.tabAux s off acc = (List.range (K.inline s).size).map (fun i => off + K.phi s i) ++ acc := by
+  intro s
+  induction s with
+  | skip => intro off acc; simp [tabAux, inline, Stmt.size]
+  | seq a b iha ihb =>
+    intro off acc
+    simp only [tabAux, inline, Stmt.size]
+    rw [iha, ihb, range_split, List.append_assoc]
+    congr 1
+    · exact map_range_congr fun i hi => by rw [K.phi_seq_a hK a b (Nat.le_of_lt hi)]
+    · congr 1
+      exact map_range_congr fun i _ => by rw [K.phi_seq_b]; omega
+  | ite c t e iht ihe =>
+    intro off acc
+    simp only [tabAux, inline, Stmt.size]
+    have h0 : K.phi (.ite c t e) 0 = 0 := by simp [phi]
+    have h1 : K.phi (.ite c t e) (1 + (K.inline t).size) = 1 + t.size := by
+      rw [K.phi_ite_t c t e (Nat.le_refl _), K.phi_end hK]
+    have e1 : (List.range (K.inline t).size).map (fun i => off + K.phi (.ite c t e) (1 + i)) =
+        (List.range (K.inline t).size).map (fun i => off + 1 + K.phi t i) :=
+      map_range_congr fun i hi => by rw [K.phi_ite_t c t e (Nat.le_of_lt hi)]; omega
+    have e2 : (List.range (K.inline e).size).map
+          (fun i => off + K.phi (.ite c t e) (1 + (K.inline t).size + 1 + i)) =
+        (List.range (K.inline e).size).map (fun i => off + t.size + 2 + K.phi e i) :=
+      map_range_congr fun i _ => by rw [K.phi_ite_e]; omega
+    rw [iht, ihe, range_split, range_split, range_split, range_one, range_one]
+    simp only [List.append_assoc, List.cons_append, List.nil_append, Nat.add_zero]
+    rw [h0, h1, e1, e2]
+    simp only [Nat.add_zero, Nat.add_assoc]
+  | «while» c b ih =>
+    intro off acc
+    simp only [tabAux, inline, Stmt.size]
+    have h0 : K.phi (.«while» c b) 0 = 0 := by simp [phi]
+    have h1 : K.phi (.«while» c b) (1 + (K.inline b).size) = 1 + b.size := by
+      rw [K.phi_while_b c b (Nat.le_refl _), K.phi_end hK]
+    have e1 : (List.range (K.inline b).size).map (fun i => off + K.phi (.«while» c b) (1 + i)) =
+        (List.range (K.inline b).size).map (fun i => off + 1 + K.phi b i) :=
+      map_range_congr fun i hi => by rw [K.phi_while_b c b (Nat.le_of_lt hi)]; omega
+    rw [ih, range_split, range_split, range_one, range_one]
+    simp only [List.append_assoc, List.cons_append, List.nil_append, Nat.add_zero]
+    rw [h0, h1, e1]
+    simp only [Nat.add_zero, Nat.add_assoc]
+  | call text b ih =>
+    intro off acc
+    cases h : K.find b with
+    | none => simpa [tabAux, inline, phi, h, Stmt.size] using ih off acc
+    | some sp =>
+      have hok := K.specOK_of hK h
+      simp only [specOK, Bool.and_eq_true, beq_iff_eq] at hok
+      simp only [tabAux, inline, phi, h, Stmt.size]
+      rw [← hok.1.1.1.2, map_range_getD (off + ·) sp.map sp.abs.size]; rfl
+  | ghost b ih => intro off acc; simpa [tabAux, inline, phi, Stmt.size] using ih off acc
+  | block b ih => intro off acc; simpa [tabAux, inline, phi, Stmt.size] using ih off acc
+  | _ => intro off acc; simp [tabAux, inline, phi, Stmt.size, List.range_succ]
+
+/-- The list is the constructed map at every pc. -/
+theorem phiTab_eq (hK : K.ok = true) (s : Stmt) :
+    K.phiTab s = (List.range (K.inline s).size).map (K.phi s) := by
+  unfold phiTab
+  rw [K.tabAux_eq hK]
+  simp
+
+theorem phiTab_length (hK : K.ok = true) (s : Stmt) : (K.phiTab s).length = (K.inline s).size := by
+  rw [K.phiTab_eq hK]; simp
+
+/-- Past a tight statement's end the constructed map is its abstract
+end. -/
+theorem phi_past (hK : K.ok = true) : ∀ (s : Stmt), K.tight s = true → ∀ i,
+    (K.inline s).size ≤ i → K.phi s i = s.size := by
+  intro s
+  induction s with
+  | skip => intro _ i _; simp [phi, Stmt.size]
+  | seq a b iha ihb =>
+    intro ht i hi
+    simp only [inline, Stmt.size] at hi ⊢
+    simp only [tight] at ht
+    simp only [phi]
+    rw [ifN (by omega), ihb ht (i - (K.inline a).size) (by omega)]
+  | ite c t e iht ihe =>
+    intro ht i hi
+    simp only [inline, Stmt.size] at hi ⊢
+    simp only [tight] at ht
+    simp only [phi]
+    rw [ifN (by omega), ifN (by omega), ihe ht (i - (K.inline t).size - 2) (by omega)]
+    omega
+  | «while» c b ih =>
+    intro _ i hi
+    simp only [inline, Stmt.size] at hi ⊢
+    simp only [phi]
+    rw [ifN (by omega), ifN (by omega)]; omega
+  | call text b ih =>
+    intro ht i hi
+    cases h : K.find b with
+    | none =>
+      simp only [inline, h, Stmt.size] at hi
+      simp only [tight, h] at ht
+      simpa [phi, h, Stmt.size] using ih ht i hi
+    | some sp =>
+      have hok := K.specOK_of hK h
+      simp only [specOK, Bool.and_eq_true, beq_iff_eq] at hok
+      simp only [inline, h, Stmt.size] at hi
+      simp only [phi, h, Stmt.size, Spec.phi0]
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by rw [hok.1.1.1.2]; exact hi)]
+      simp [(K.find_abs h).1]
+  | ghost b ih =>
+    intro ht i hi
+    simpa [phi, inline, Stmt.size] using ih (by simpa [tight] using ht) i (by simpa [inline, Stmt.size] using hi)
+  | block b ih =>
+    intro ht i hi
+    simpa [phi, inline, Stmt.size] using ih (by simpa [tight] using ht) i (by simpa [inline, Stmt.size] using hi)
+  | _ => intro ht; simp [tight] at ht
+
+/-- **The tabulated map is the constructed one**, for a statement
+that ends in a loop. -/
+theorem phiT_eq (hK : K.ok = true) (s : Stmt) (ht : K.tight s = true) : K.phiT s = K.phi s := by
+  funext p
+  unfold phiT
+  rw [K.phiTab_eq hK]
+  by_cases h : p < (K.inline s).size
+  · simp [List.getD, h]
+  · simp [List.getD, h, K.phi_past hK s ht p (by omega)]
+
+/-- The tabulated map sends the first pc to the first. -/
+theorem phiT_zero (hK : K.ok = true) (s : Stmt) (ht : K.tight s = true) : K.phiT s 0 = 0 := by
+  rw [K.phiT_eq hK s ht]; exact K.phi_zero hK s
+
+/-- Past the list the tabulated map is the abstract program's end. -/
+theorem phiT_past (s : Stmt) {p : Nat} (h : (K.phiTab s).length ≤ p) : K.phiT s p = s.size := by
+  unfold phiT
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none h]; rfl
+
+/-- `f p v` for each of the first `n` pcs `p` and the list's entry `v`
+there (`d` past the list), in one walk down the list. -/
+def walkAll (f : Nat → Nat → Bool) (d : Nat) : List Nat → Nat → Nat → Bool
+  | _, _, 0 => true
+  | [], p, n + 1 => f p d && walkAll f d [] (p + 1) n
+  | x :: xs, p, n + 1 => f p x && walkAll f d xs (p + 1) n
+
+theorem walkAll_get (f : Nat → Nat → Bool) (d : Nat) : ∀ (n : Nat) (l : List Nat) (p : Nat),
+    walkAll f d l p n = true → ∀ i, i < n → f (p + i) (l.getD i d) = true := by
+  intro n
+  induction n with
+  | zero => intro l p _ i hi; omega
+  | succ n ih =>
+    intro l p h i hi
+    cases l with
+    | nil =>
+      simp only [walkAll, Bool.and_eq_true] at h
+      cases i with
+      | zero => simpa using h.1
+      | succ i =>
+        have := ih [] (p + 1) h.2 i (by omega)
+        rw [show p + (i + 1) = p + 1 + i by omega]; simpa using this
+    | cons x xs =>
+      simp only [walkAll, Bool.and_eq_true] at h
+      cases i with
+      | zero => simpa using h.1
+      | succ i =>
+        have := ih xs (p + 1) h.2 i (by omega)
+        rw [show p + (i + 1) = p + 1 + i by omega]; simpa using this
+
+/-- **A check of the map at every pc, in one walk.** Asking the
+tabulated map at each pc builds the list each time, in the kernel's
+evaluation; this asks the list once. -/
+theorem phiT_all (s : Stmt) (f : Nat → Nat → Bool) (n : Nat)
+    (h : walkAll f s.size (K.phiTab s) 0 n = true) {p : Nat} (hp : p < n) : f p (K.phiT s p) = true := by
+  have := walkAll_get f s.size n (K.phiTab s) 0 h p hp
+  rwa [Nat.zero_add] at this
+
 /-! ## The theorems -/
 
 /-- **A call by contract.** A client written with the abstract bodies
@@ -846,6 +1089,21 @@ theorem simOK_inline_of (hK : K.ok = true) (sA : Stmt) (m : RMap) (hφ : m.φ = 
   refine simOK_coarse hφ (fun w hw => ?_) (fun x hx => ?_) hr (K.simOK_inline hK sA hrK)
   · exact hd.1 w (by simpa [rmap, rmapOf, keepW] using hw)
   · exact hd.2 x (by simpa [rmap, rmapOf, keepL] using hx)
+
+/-! The composition theorem and the tabulated map rest on `propext`
+and `Quot.sound` and nothing else: no client's carry takes
+`Classical.choice` from here. -/
+
+/-- info: 'Model.Call.Contract.simOK_inline' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms simOK_inline
+/-- info: 'Model.Call.Contract.refines' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms refines
+/-- info: 'Model.Call.Contract.simOK_inline_of' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms simOK_inline_of
+/-- info: 'Model.Call.Contract.phiT_eq' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms phiT_eq
+/-- info: 'Model.Call.Contract.phiT_all' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms phiT_all
 
 end Contract
 end Call

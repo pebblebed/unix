@@ -20,7 +20,7 @@ and the machine's invariant along it, and `creachC_sim` that every
 concrete step has its run (`sim_step`: a stutter, or one abstract
 step, which vm/cow_tlb.lean's `sim` runs). `share_clean_c` is
 vm/cow_tlb.lean's `share_clean` at the concrete pc of abstract 69
-(160, read off `phiTable`); its proof is `share_clean`'s, restated
+(160, read off the pc map); its proof is `share_clean`'s, restated
 from the three facts `CReach` gives (`cached_write_of`,
 `share_clean_of`), since the abstract state reached is not on a
 `CReach` trace of its own.

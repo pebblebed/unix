@@ -240,6 +240,18 @@ lock.) His direction of the same day: the core (synchronisation,
 scheduling, interrupt delivery; address spaces, threads,
 processes, signals, the file abstraction apart from any real
 filesystem) is nailed before work above it is opened.
+DECIDED (the owner, 2026-11-26): the adaptive lock is sealed
+("Please seal the adaptive lock."; x-seal-lock, Linear PEB-1124).
+Sealed is three tests, each one something `make` runs. (1) No proof
+above the lock mentions the lock's instructions: a client sees the
+contract and the lock's abstract bodies (absAcquire, absRelease) and
+nothing of concurrency/adaptive.lean's real ones. (2) Changing the
+lock's real bodies rebuilds only the lock, and a short named list of
+modules whose theorems are of the real bodies by what they say.
+(3) The contract's statements are pinned: the build fails if one
+changes without a recorded decision; bodies may change behind it.
+That is what lets the lending bodies (PEB-1098) replace the present
+ones with no client proved again. Its entry below, "x-seal-lock".
 SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.
@@ -9315,6 +9327,108 @@ table's, the context's and the open file's locks are still "BY
 READING" in the census; the context's has the same shape as the
 mm's (files/fscontext_inv.lean has the count; `lock_outlives` is a
 page there).
+x-seal-lock, 2026-11-26 (PEB-1124): THE ADAPTIVE LOCK IS SEALED.
+IN TWO LANDINGS; THE FIRST IS IN, THE SECOND IS IN HAND. Method
+work in the proofs; no byte of the kernel changes. The owner's
+words: "Please seal the adaptive lock." Sealed is three tests, each
+something `make` runs (HANDOFF has them): no proof above the lock
+mentions its instructions; a change of its real bodies rebuilds the
+lock and a short named list; the contract's statements are pinned.
+BEFORE, MEASURED at 651f98e. By the import graph of 774 .lean
+files: concurrency/adaptive_spec.lean imports concurrency/
+adaptive.lean (the real bodies) and 27 modules import it; 238
+modules stand below it. A one-instruction edit of the real acquire
+(a `skip` after its pause, in a scratch copy of the built tree),
+asked of lake a module at a time (`lake build --no-build M` fails
+for a module lake would build again): 284 MODULES, the lock's own
+and every one of the 283 that import it by any path (the 238, the
+lock's step, liveness, bound, progress and TSO family, and the 44
+of the lending family, which imports the real bodies for its
+vocabulary). No module of scheduler/ is among them: nothing of the
+scheduler depends on the lock.
+LANDING 1: THE TWELVE CLIENTS LEFT BY x-calls-by-contract ARE
+CARRIED BY THE CONTRACT, each in place. The hand pc table and the
+check of the whole program with the real bodies inlined are gone
+from vm/kva, slab_alloc/slab_thm, vm/space_sim, vm/cow_ref,
+proc/mm_c, proc/mm_calls_c, devices/tty/ldisc_real,
+files/fscontext_inv, files/fdg_cinv, files/calls_fdg_inv_tab,
+files/vcount_c and files/tmpfs_held_c. Each has instead
+`respects_lock` (its abstract program reads nothing of the lock's),
+`test_inline` or `client_inline` (its concrete statement is the
+contract's inlining of its abstract one) and `sim_ok` by
+`Contract.simOK_inline_of`. EVERY PUBLIC NAME AND STATEMENT IS
+KEPT, the text of every axiom guard with them (`git diff` shows no
+guard line changed); no client had to be left. 644 lines in and
+2538 out over fourteen .lean files, model/Call.lean's 260 new ones
+among the first. vcount_c is by a contract of three calls, the
+lock's two and vnode_put's (`vcContract`, the lock's release with
+its locals renamed as the module already had them): the row
+x-calls-by-contract measured, now the module.
+THE MAP, TABULATED (model/Call.lean; x-calls-by-contract's FOUND).
+`Contract.phi` is a recursion on the statement, one value a walk of
+the client. `phiTab` is the same map as a list built in ONE pass
+(`tabAux`, an accumulator), `phiT` reads it with the abstract
+program's end past the list, and `phiT_eq` is `phiT = phi` for a
+statement that ends in a loop (`tight`, a `decide`), which every
+test does; `phiTab_eq` is the list, entry for entry. A client's map
+is `φ := K.phiT sA`. `phiT_all` answers a question of the map at
+every pc from one walk of the list (`walkAll`): asking pc by pc
+makes the kernel build the list again each time and keep each
+(5254 instructions passed 6 G); one walk is 2 s. So the two
+descriptor-table clients, where agreement was NOT ESTABLISHED, are
+moved: fdg_cinv and calls_fdg_inv_tab define their old name
+`phiTable` as `phiTab` of their statement and keep their tries and
+`rmap` word for word, since their TSO modules read them.
+MEASURED, each module's whole time in `make` (lake, two threads,
+this container), 651f98e and now:
+    vm/kva             116 s  106 s    proc/mm_calls_c   27 s  1.1 s
+    slab_thm            14 s  4.6 s    tty/ldisc_real    28 s   13 s
+    vm/space_sim       168 s  147 s    fscontext_inv     13 s  4.2 s
+    vm/cow_ref          26 s  1.7 s    files/fdg_cinv    72 s   18 s
+    proc/mm_c          8.5 s  1.5 s    calls_fdg_inv_tab 164 s  31 s
+    tmpfs_held_c        39 s  2.2 s    files/vcount_c    100 s 4.9 s
+776 s before, 335 s now, of which kva and space_sim's invariants
+are 253. The modules below them that read the map (the footprint
+and TSO modules) are as they were to the second: calls_fdg_tso 36
+and 36, fdg_foot 25 and 24, fdg_tso_key 19 and 16, space_tso 15
+and 15, cow_ref_tso 12 and 11, fscontext_tso 10 and 10.
+FOUND. (1) model/Call.lean's composition theorem rested on
+`Classical.choice` as it landed (4608499): `simOK_inline`,
+`refines`, `simOK_inline_of`, and under them `frag` and `leaf`. It
+carried no guard of its own; the clients' guards listed the three
+axioms. ONE client's refinement had been choice-free, by a kernel
+`decide`: `Files.Fdg.refines`, guarded `[propext, Quot.sound]`.
+Moved, it would have taken `Classical.choice` from the composition
+theorem and its guard would have had to be widened. NOT WIDENED.
+The whole of the dependence was one instance search: `simp` closes
+`a == a` on Nat by `BEq.rfl`, and its `ReflBEq Nat` was found
+through `Nat.instTransOrd`, which rests on choice. model/Call.lean
+now gives that instance by computation, and `simOK_inline`,
+`refines`, `simOK_inline_of`, `phiT_eq` and `phiT_all` are guarded
+`[propext, Quot.sound]` there; no statement changed. So no
+client's carry takes choice from the contract, and
+`Files.Fdg.refines` keeps its guard as written. It is the only
+guard among the twelve narrower than the three standard axioms
+(kva's and space_sim's print `choice` under an `open`, the same
+three). HACKING.md, "Rules that follow", has the trap. (2) Where a
+client passed `_` for the statement to `phiT_zero`, unification
+did not find it under `Reach_refines`; the statement is written.
+THE GATE OF LANDING 1, on 651f98e with this landing (main had not
+moved). `make`: every module builds, no warning, 88 "matches"
+lines as before, the census and the stub check unchanged; no .c,
+.h or .S changed (`git diff --stat`), and build/kernel.bin is byte
+for byte 651f98e's (sha256 e6d4984a..., both).
+`test/boot/run.sh build/kernel.bin`: 229 checks, PASS, at its
+first run. `test/diff/run.sh build/kernel.bin`: 47 programs of 47
+agreeing; its first run was cut at its twenty-somethingth program
+by a restart of the container, with no disagreement to that point,
+and the count is of the run begun again from the start.
+LEFT AFTER LANDING 1, and the second landing's work: the cut of
+adaptive_spec.lean into the abstract module and the leaf with the
+real bodies, its old `sim_ok` and `phiTable` retired; the import
+check and the pin in `make`; the measurement again, and which
+modules FAIL, not only build again, when the real acquire changes
+behind the contract.
 x-calls-by-contract DONE, 2026-11-26 (PEB-1115): THE ADAPTIVE LOCK
 IS CALLED BY ITS CONTRACT. Method work in the proofs; no byte of
 the kernel changed. The owner's words are the specification:

@@ -1,6 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import files.fscontext_w1
 import files.fscontext_w2
+import concurrency.adaptive_call
 
 /-!
 # files/fscontext_inv.lean
@@ -55,52 +56,10 @@ theorem inv_reach {s : Sys n} (h : Reach progA (init n) s) : Inv s :=
 
 /-! ## The concrete program
 
-The pc map is computed from the program's one statement, as
-files/fdg_cinv.lean's: the two programs are `test` over the real and the
-abstract bodies, walked together; an acquire's or a release's real
-body maps by the specification's tables
-(concurrency/adaptive_spec.lean), everything else one to one. -/
-
-def phiOf : Stmt → Stmt → Nat → List Nat
-  | .seq a b, .seq a' b', p => phiOf a a' p ++ phiOf b b' (p + a'.size)
-  | .ite _ t e, .ite _ t' e', p =>
-      [p] ++ phiOf t t' (p + 1) ++ [p + 1 + t'.size] ++ phiOf e e' (p + 1 + t'.size + 1)
-  | .«while» _ b, .«while» _ b', p => [p] ++ phiOf b b' (p + 1) ++ [p + 1 + b'.size]
-  | .call txt b, .call _ b', p =>
-      if txt.startsWith "adaptive_acquire" then acquireMap.map (· + p)
-      else if txt.startsWith "adaptive_release" then releaseMap.map (· + p)
-      else phiOf b b' p
-  | .ghost b, .ghost b', p => phiOf b b' p
-  | .block b, .block b', p => phiOf b b' p
-  | s, _, p => (List.range s.size).map (· + p)
-
-/-- The pc map, printed by `phiOf` (the `#guard` below keeps the two
-together); a literal, so `decide` reads it. -/
-def phiTable : List Nat :=
-  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
-   26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 48, 48, 48,
-   48, 48, 48, 43, 44, 44, 44, 44, 44, 44, 44, 44, 45, 46, 46, 46, 48, 48, 48, 48, 48, 48, 48, 48,
-   48, 48, 48, 48, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 58, 58, 58, 58, 58, 58, 58, 58, 58,
-   58, 58, 58, 58, 58, 58, 58, 58, 58, 58, 58, 58, 58, 58, 58, 58, 58, 58, 58, 58, 58, 58, 59, 60,
-   61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84,
-   85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106,
-   108, 108, 108, 108, 108, 108, 103, 104, 104, 104, 104, 104, 104, 104, 104, 105, 106, 106, 106,
-   108, 108, 108, 108, 108, 108, 108, 108, 108, 108, 108, 108, 108, 109, 110, 111, 112, 112, 112,
-   112, 112, 112, 112, 112, 112, 112, 112, 112, 112, 112, 112, 112, 112, 112, 112, 112, 112, 112,
-   112, 112, 112, 112, 112, 112, 112, 112, 112, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121,
-   122, 123, 124, 126, 126, 126, 126, 126, 126, 121, 122, 122, 122, 122, 122, 122, 122, 122, 123,
-   124, 124, 124, 126, 126, 126, 126, 126, 126, 126, 126, 126, 126, 126, 126, 126, 127, 128, 129,
-   130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130,
-   130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 131, 132, 133, 134, 135, 136,
-   137, 138, 139, 140, 141, 142, 143, 145, 145, 145, 145, 145, 145, 140, 141, 141, 141, 141, 141,
-   141, 141, 141, 142, 143, 143, 143, 145, 145, 145, 145, 145, 145, 145, 145, 145, 145, 145, 145,
-   145, 146, 147, 148, 149, 149, 149, 149, 149, 149, 149, 149, 149, 149, 149, 149, 149, 149, 149,
-   149, 149, 149, 149, 149, 149, 149, 149, 149, 149, 149, 149, 149, 149, 149, 149, 149, 150, 151,
-   152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170,
-   171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189,
-   190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202]
-
-#guard phiOf (test acquire release) (test absAcquire absRelease) 0 == phiTable
+The pc map is constructed from the program's one statement
+(model/Call.lean, `Contract.phiT`): an acquire's or a release's real
+body maps by the lock's tables (concurrency/adaptive_call.lean),
+everything else one to one. -/
 
 /-- The words and locals the abstract program has: the client's, and
 the lock's interface (`owner`, `current`, `me`, `self`, `old`). -/
@@ -111,7 +70,7 @@ def rmap : RMap :=
                       x == "nt" || x == "ok" || x == "src" || x == "f" || x == "e" || x == "bx" ||
                       x == "pt" || x == "fc" || x == "root" || x == "hv" || x == "mv" || x == "nv" ||
                       x == "pv" || x == "ov" || x == "sn"
-    φ := fun p => phiTable.getD p 203 }
+    φ := lockContract.phiT (test absAcquire absRelease) }
 
 set_option maxRecDepth 16000 in
 /-- The concrete program as a literal, so the check below reads it
@@ -573,48 +532,25 @@ theorem progC_eq : progC = progCL := by decide
 set_option maxRecDepth 100000 in
 theorem respects_ok : respects rmap progA = true := by decide
 
-/-- `simOK`'s test at one concrete pc, over the literals. -/
-def simAt (p : Nat) : Bool :=
-  match progCL[p]? with
-  | some ins => stutterOK rmap p ins || matchOK rmap progAL p ins
-  | none => true
-
-/-! The check in chunks of a hundred pcs, each its own kernel
-evaluation, so no one of them holds the whole program's terms. -/
-
 set_option maxRecDepth 100000 in
-theorem sim_chunk0 : (List.range' 0 100).all simAt = true := by decide +kernel
+/-- The test's instructions read nothing that is the lock's own:
+the pass over the abstract program that the lock's contract asks
+(concurrency/adaptive_call.lean, `lockContract`). -/
+theorem respects_lock : respects (lockContract.rmap (test absAcquire absRelease)) progA = true := by
+  decide
 set_option maxRecDepth 100000 in
-theorem sim_chunk1 : (List.range' 100 100).all simAt = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem sim_chunk2 : (List.range' 200 100).all simAt = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem sim_chunk3 : (List.range' 300 100).all simAt = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem sim_chunk4 : (List.range' 400 47).all simAt = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
+/-- The program with the real bodies is the abstract one with each
+call of the lock made the call of its real body. -/
+theorem test_inline : lockContract.inline (test absAcquire absRelease) = test acquire release := by
+  decide
+/-- The program with the real lock refines the one over its
+specification: by the lock's contract (model/Call.lean,
+`Contract.simOK_inline_of`), with no check of the 447 instructions
+that inline the real bodies. -/
 theorem sim_ok : simOK rmap progC progA = true := by
-  rw [progC_eq, progA_eq]
-  unfold simOK
-  rw [List.all_eq_true]
-  intro p hp
-  have hp' : p < 447 := by
-    have := List.mem_range.1 hp
-    have e : progCL.length = 447 := by decide +kernel
-    omega
-  show simAt p = true
-  have hmem : ∀ lo len, lo ≤ p → p < lo + len → p ∈ List.range' lo len := fun lo len h1 h2 =>
-    List.mem_range'_1.2 ⟨h1, h2⟩
-  by_cases h0 : p < 100
-  · exact List.all_eq_true.1 sim_chunk0 p (hmem 0 100 (by omega) (by omega))
-  by_cases h1 : p < 200
-  · exact List.all_eq_true.1 sim_chunk1 p (hmem 100 100 (by omega) (by omega))
-  by_cases h2 : p < 300
-  · exact List.all_eq_true.1 sim_chunk2 p (hmem 200 100 (by omega) (by omega))
-  by_cases h3 : p < 400
-  · exact List.all_eq_true.1 sim_chunk3 p (hmem 300 100 (by omega) (by omega))
-  · exact List.all_eq_true.1 sim_chunk4 p (hmem 400 47 (by omega) (by omega))
+  have h := lockContract.simOK_inline_of lockContract_ok (test absAcquire absRelease) rmap
+    (lockContract.phiT_eq lockContract_ok _ (by decide)) (by decide) respects_lock respects_ok
+  rwa [test_inline] at h
 
 /-! ## The theorems, read off the concrete program
 
@@ -633,7 +569,7 @@ theorem tearing_proj (c : Cpu) : tearing (rmap.proj c) ↔ tearing c := Iff.rfl
 theorem refines {s : Sys n} (h : Reach progC (init n) s) :
     ∃ s', Inv s' ∧ (∀ w i, rmap.keepW w = true → s.g w i = s'.g w i) ∧
       ∀ c, rmap.abs (s.cpu c) = rmap.proj (s'.cpu c) := by
-  obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok rfl h
+  obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok (lockContract.phiT_zero lockContract_ok (test absAcquire absRelease) (by decide)) h
   exact ⟨s', inv_reach hr, fun w i hw => refines_word rmap he hw i,
     fun c => congrArg (fun t => t.cpu c) he⟩
 

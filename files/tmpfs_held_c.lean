@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Refine
+import concurrency.adaptive_call
 import files.tmpfs_held_thm
 
 /-!
@@ -25,11 +26,12 @@ them, is at the lock of a mount that is there. `in_use_live_c`,
 `freed_clean_c` and `teardown_leaves_none_c` are the words'
 theorems, the same way.
 
-The pc map sends the program's own instructions to themselves,
-shifted, and the bodies by concurrency/adaptive_spec.lean's maps;
-`respects_ok` and `sim_ok` are the kernel's evaluation of the two
-checks (the second in three pieces, for the memory it holds),
-`phi_lock` of where the map sends the bodies' pcs.
+The pc map is constructed from the test's statement (model/Call.lean):
+the program's own instructions go to themselves, shifted, and the
+bodies by the lock's maps. `sim_ok` is by the lock's contract
+(`Contract.simOK_inline_of`: one pass over the abstract program, no
+check of the 706 instructions); `phi_lock` is the kernel's evaluation
+of where the map sends the bodies' pcs.
 -/
 
 set_option warningAsError true
@@ -39,21 +41,10 @@ open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
 
 variable {n : Nat} {s : Sys n}
 
-/-- The pc map: the program's own instructions shift by the bodies'
-sizes, the bodies go by their maps (adaptive_spec.lean). -/
-def phiTable : List Nat :=
-  let acqAt : List Nat := [49, 69, 94, 133, 144, 176, 203]
-  let relAt : List Nat := [63, 82, 107, 154, 166, 186, 219]
-  let rec go (fuel p : Nat) : List Nat :=
-    match fuel with
-    | 0 => []
-    | fuel + 1 =>
-      if p ≥ 279 then [279]
-      else if acqAt.contains p then acquireMap.map (· + p) ++ go fuel (p + 8)
-      else if relAt.contains p then releaseMap.map (· + p) ++ go fuel (p + 1)
-      else p :: go fuel (p + 1)
-  go (279 + 1) 0
-
+/-- The map: the pc map is constructed from the program's statement
+(model/Call.lean, `Contract.phiT`): the program's own instructions go
+to themselves, moved by the bodies' sizes, the bodies by their maps
+(concurrency/adaptive_call.lean). -/
 def rmap : RMap :=
   { keepW := fun w => w == "current" || w == "owner" || w == "vcnt" || w == "ocnt" || w == "nlive" ||
       w == "names" || w == "held" || w == "mst"
@@ -62,38 +53,29 @@ def rmap : RMap :=
       x == "fl" || x == "ok" || x == "nm" || x == "ms" || x == "h" || x == "r" || x == "bz" || x == "c" ||
       x == "sn" || x == "got" || x == "lk" || x == "ov" || x == "oo" || x == "so" || x == "oh" ||
       x == "sh" || x == "pr" || x == "th" || x == "tl" || x == "tn" || x == "to" || x == "tv"
-    φ := fun p => phiTable.getD p 279 }
+    φ := lockContract.phiT (test absAcquire absRelease) }
 
 set_option maxRecDepth 100000 in
 theorem respects_ok : respects rmap prog = true := by decide +kernel
-/-- `simOK`'s test of one instruction of the program with the real
-lock. -/
-def simAt (p : Nat) : Bool :=
-  match progC[p]? with
-  | some ins => stutterOK rmap p ins || matchOK rmap prog p ins
-  | none => true
-
-/-! The check is the kernel's evaluation, a third of the program at
-a time: in one piece it holds 5.7 GB (HACKING.md, "Memory"). -/
-
 set_option maxRecDepth 100000 in
-theorem sim_a : ((List.range 236).all simAt) = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem sim_b : ((List.range' 236 235).all simAt) = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem sim_c : ((List.range' 471 235).all simAt) = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-theorem range_cut : List.range 706 = List.range 236 ++ (List.range' 236 235 ++ List.range' 471 235) := by
+/-- The test's instructions read nothing that is the lock's own:
+the pass over the abstract program that the lock's contract asks
+(concurrency/adaptive_call.lean, `lockContract`). -/
+theorem respects_lock : respects (lockContract.rmap (test absAcquire absRelease)) prog = true := by
   decide +kernel
-
 set_option maxRecDepth 100000 in
-theorem progC_len : progC.length = 706 := by decide +kernel
-
+/-- The program with the real bodies is the abstract one with each
+call of the lock made the call of its real body. -/
+theorem test_inline : lockContract.inline (test absAcquire absRelease) = test acquire release := by
+  decide +kernel
+/-- The program with the real lock refines the one over its
+specification: by the lock's contract (model/Call.lean,
+`Contract.simOK_inline_of`), with no check of the 706 instructions
+that inline the real bodies. -/
 theorem sim_ok : simOK rmap progC prog = true := by
-  have e : simOK rmap progC prog = (List.range progC.length).all simAt := rfl
-  rw [e, progC_len, range_cut, List.all_append, List.all_append, sim_a, sim_b, sim_c]
-  rfl
+  have h := lockContract.simOK_inline_of lockContract_ok (test absAcquire absRelease) rmap
+    (lockContract.phiT_eq lockContract_ok _ (by decide)) (by decide) respects_lock respects_ok
+  rwa [test_inline] at h
 
 /-- A pc of the program with the real lock that is an instruction of
 an adaptive_acquire or adaptive_release inlined at a call of the
@@ -127,7 +109,10 @@ set_option maxRecDepth 100000 in
 abstract program. -/
 theorem phi_lock :
     (List.range 706).all (fun p => !inNameLockC p || inNameLockB (rmap.φ p)) = true := by
-  decide +kernel
+  rw [List.all_eq_true]
+  intro p hp
+  exact lockContract.phiT_all (test absAcquire absRelease) (fun p v => !inNameLockC p || inNameLockB v) 706
+    (by decide +kernel) (List.mem_range.1 hp)
 
 /-- **The name lock outlives its holders and waiters, at the real
 bodies**: a CPU at any instruction of an adaptive_acquire or
@@ -135,7 +120,7 @@ adaptive_release inlined at a call of the name lock is at the lock
 of a mount that is there. -/
 theorem name_lock_outlives_c (h : Reach progC (init n) s) (c : Fin n) (hc : inNameLockC (s.cpu c).pc = true) :
     s.g "mst" 0 ≠ 0 := by
-  obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok rfl h
+  obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok (lockContract.phiT_zero lockContract_ok (test absAcquire absRelease) (by decide)) h
   have hpc := refines_pc rmap he c
   have hw := refines_word rmap he (w := "mst") (by decide) 0
   have hlt : (s.cpu c).pc < 706 := by
@@ -151,7 +136,7 @@ theorem name_lock_outlives_c (h : Reach progC (init n) s) (c : Fin n) (hc : inNa
 the program with the real lock. -/
 theorem in_use_live_c (h : Reach progC (init n) s) {x : Nat} (hx : 1 ≤ x) (hv : s.g "vcnt" x ≠ 0) :
     1 ≤ s.g "ocnt" x ∧ s.g "nlive" x = 1 := by
-  obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok rfl h
+  obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok (lockContract.phiT_zero lockContract_ok (test absAcquire absRelease) (by decide)) h
   have w1 := refines_word rmap he (w := "vcnt") (by decide) x
   have w2 := refines_word rmap he (w := "ocnt") (by decide) x
   have w3 := refines_word rmap he (w := "nlive") (by decide) x
@@ -163,7 +148,7 @@ theorem in_use_live_c (h : Reach progC (init n) s) {x : Nat} (hx : 1 ≤ x) (hv 
 and no name, in the program with the real lock. -/
 theorem freed_clean_c (h : Reach progC (init n) s) {x : Nat} (hx : 1 ≤ x) (hf : s.g "nlive" x = 0) :
     s.g "ocnt" x = 0 ∧ s.g "vcnt" x = 0 ∧ s.g "names" x = 0 := by
-  obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok rfl h
+  obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok (lockContract.phiT_zero lockContract_ok (test absAcquire absRelease) (by decide)) h
   have w1 := refines_word rmap he (w := "vcnt") (by decide) x
   have w2 := refines_word rmap he (w := "ocnt") (by decide) x
   have w3 := refines_word rmap he (w := "nlive") (by decide) x
@@ -176,7 +161,7 @@ theorem freed_clean_c (h : Reach progC (init n) s) {x : Nat} (hx : 1 ≤ x) (hf 
 in the program with the real lock. -/
 theorem teardown_leaves_none_c (h : Reach progC (init n) s) (hm : s.g "mst" 0 = 0) :
     s.g "held" 0 = 0 ∧ ∀ x, 1 ≤ x → x ≤ NV → s.g "nlive" x = 0 := by
-  obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok rfl h
+  obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok (lockContract.phiT_zero lockContract_ok (test absAcquire absRelease) (by decide)) h
   have w1 := refines_word rmap he (w := "mst") (by decide) 0
   have w2 := refines_word rmap he (w := "held") (by decide) 0
   have w3 := fun i => refines_word rmap he (w := "nlive") (by decide) i

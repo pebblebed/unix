@@ -507,9 +507,11 @@ only those two assign). With the lock's real bodies (grain c18;
 files/calls_fdg_inv_tab.lean and calls_fdg_inv.lean): every guarantee
 above holds of the same test over adaptive.lean's acquire and release,
 as the C calls them (progR, 5200 instructions): it is refined to the
-test over the specification by fdg_cinv.lean's method (phiOf's map,
-the lock's private words and locals dropped, simOK by evaluation in
-chunks), and the map composed with c10's is the relation; the
+test over the specification by the lock's contract, as fdg_cinv.lean
+is (model/Call.lean: the pc map constructed from the test's
+statement, the lock's private words and locals dropped, no check of
+the inlined program), and the map composed with c10's is the
+relation; the
 statements are those above, each CPU read at the composed map's
 place. Under x86-TSO (files/calls_fdg_tso.lean): fdg_foot.lean's
 footprint over progR, its windows and its checks of the text read

@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import vm.cow_thm
+import concurrency.adaptive_call
 
 /-!
 # vm/cow_ref.lean
@@ -38,32 +39,38 @@ variable {n : Nat} {s : Sys n}
 /-- The test with the lock's real bodies. -/
 def progC : List Instr := compile (test acquire release) 0
 
-/-- Concrete pc to abstract pc. The five acquires are at abstract 18,
-47, 88, 118 and 169, the releases at 33, 70, 103, 157 and 186. -/
-def phiTable : List Nat :=
-  List.range 18 ++ acquireMap.map (· + 18) ++ (List.range 7).map (· + 26) ++ releaseMap.map (· + 33) ++
-  (List.range 13).map (· + 34) ++ acquireMap.map (· + 47) ++ (List.range 15).map (· + 55) ++
-  releaseMap.map (· + 70) ++
-  (List.range 17).map (· + 71) ++ acquireMap.map (· + 88) ++ (List.range 7).map (· + 96) ++
-  releaseMap.map (· + 103) ++
-  (List.range 14).map (· + 104) ++ acquireMap.map (· + 118) ++ (List.range 31).map (· + 126) ++
-  releaseMap.map (· + 157) ++
-  (List.range 11).map (· + 158) ++ acquireMap.map (· + 169) ++ (List.range 9).map (· + 177) ++
-  releaseMap.map (· + 186) ++
-  (List.range 9).map (· + 187)
-
+/-- The map: the pc map is constructed from the test's statement
+(model/Call.lean, `Contract.phiT`). The five acquires are at abstract
+18, 47, 88, 118 and 169, the releases at 33, 70, 103, 157 and 186. -/
 def rmap : RMap :=
   { keepW := fun w => w == "current" || w == "owner" || w == "pte" || w == "prm" || w == "live" ||
                       w == "shared" || w == "dropped" || w == "box"
     keepL := fun x => x == "l" || x == "me" || x == "self" || x == "old" || x == "S" || x == "op" ||
                       x == "va" || x == "n" || x == "al" || x == "prot" || x == "e" || x == "x" ||
                       x == "f" || x == "d" || x == "s" || x == "word" || x == "k" || x == "g"
-    φ := fun p => phiTable.getD p 196 }
+    φ := lockContract.phiT (test absAcquire absRelease) }
 
 theorem respects_ok : respects rmap progA = true := by decide +kernel
 set_option maxRecDepth 100000 in
-theorem sim_ok : simOK rmap progC progA = true := by decide +kernel
-theorem phi_zero : rmap.φ 0 = 0 := by decide
+/-- The test's instructions read nothing that is the lock's own:
+the pass over the abstract program that the lock's contract asks
+(concurrency/adaptive_call.lean, `lockContract`). -/
+theorem respects_lock : respects (lockContract.rmap (test absAcquire absRelease)) progA = true := by
+  decide +kernel
+set_option maxRecDepth 100000 in
+/-- The program with the real bodies is the abstract one with each
+call of the lock made the call of its real body. -/
+theorem test_inline : lockContract.inline (test absAcquire absRelease) = test acquire release := by
+  decide +kernel
+/-- The program with the real lock refines the one over its
+specification: by the lock's contract (model/Call.lean,
+`Contract.simOK_inline_of`), with no check of the 501 instructions
+that inline the real bodies. -/
+theorem sim_ok : simOK rmap progC progA = true := by
+  have h := lockContract.simOK_inline_of lockContract_ok (test absAcquire absRelease) rmap
+    (lockContract.phiT_eq lockContract_ok _ (by decide)) (by decide) respects_lock respects_ok
+  rwa [test_inline] at h
+theorem phi_zero : rmap.φ 0 = 0 := lockContract.phiT_zero lockContract_ok (test absAcquire absRelease) (by decide)
 
 /-- Every state the concrete program reaches has an abstract state
 the specification's program reaches, equal on what the map keeps. -/
@@ -140,22 +147,22 @@ theorem absS_word {s s' : Sys n} (h : rmap.absS s' = rmap.absS s) {w : String} (
   have := congrArg (fun t => t.g w i) h
   simpa [RMap.absS, RMap.store, hw] using this
 
+theorem phiTab_length : (lockContract.phiTab (test absAcquire absRelease)).length = 501 := by decide +kernel
+
 /-- The concrete pc of the share's write-protect (abstract 65) and of
 the unmap's clear (abstract 181): one each. -/
 theorem phi_65 (p : Nat) (hp : rmap.φ p = 65) : p = 156 := by
-  by_cases hl : p < phiTable.length
-  · have key : ∀ q ∈ List.range phiTable.length, phiTable.getD q 196 = 65 → q = 156 := by decide +kernel
-    exact key p (List.mem_range.2 hl) hp
-  · have : rmap.φ p = 196 := by
-      simp [rmap, List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hl)]
+  by_cases hl : p < 501
+  · exact of_decide_eq_true (lockContract.phiT_all (test absAcquire absRelease)
+      (fun q v => decide (v = 65 → q = 156)) 501 (by decide +kernel) hl) hp
+  · have : rmap.φ p = 196 := (lockContract.phiT_past _ (by rw [phiTab_length]; omega)).trans (by decide +kernel)
     omega
 
 theorem phi_181 (p : Nat) (hp : rmap.φ p = 181) : p = 455 := by
-  by_cases hl : p < phiTable.length
-  · have key : ∀ q ∈ List.range phiTable.length, phiTable.getD q 196 = 181 → q = 455 := by decide +kernel
-    exact key p (List.mem_range.2 hl) hp
-  · have : rmap.φ p = 196 := by
-      simp [rmap, List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hl)]
+  by_cases hl : p < 501
+  · exact of_decide_eq_true (lockContract.phiT_all (test absAcquire absRelease)
+      (fun q v => decide (v = 181 → q = 455)) 501 (by decide +kernel) hl) hp
+  · have : rmap.φ p = 196 := (lockContract.phiT_past _ (by rw [phiTab_length]; omega)).trans (by decide +kernel)
     omega
 
 /-- An entry mapped writable stays mapped writable, on the same
