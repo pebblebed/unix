@@ -9666,10 +9666,10 @@ THE LIMIT, the four kinds, made exact.
 constant of every module below the lock, with the constants it
 uses, read from the .olean files): no module outside the lock's
 own family uses a declaration of adaptive_bound,
-adaptive_progress, adaptive_live, adaptive_step or adaptive_tso. ACQ_MAX and its like are the
-lock's; a client's section bound (slab's S, the terminal's run)
-counts the client's own instructions between the calls. Nothing
-to carry.
+adaptive_progress, adaptive_live, adaptive_step or adaptive_tso.
+ACQ_MAX and its like are the lock's; a client's section bound
+(slab's S, the terminal's run) counts the client's own
+instructions between the calls. Nothing to carry.
 (2) x86-TSO: twelve modules of the 36. WHAT EACH TAKES from the
 real bodies is one fact in three parts, checked today by
 evaluating the whole inlined listing (`foot_check`,
