@@ -110,7 +110,7 @@ its objects.
 Guarantees
 ----------
 
-One owner per frame (frame.lean, one_owner). A frame with a nonzero
+One owner per frame (frame_c.lean, one_owner). A frame with a nonzero
 owner tag is on no free list, and the tag names exactly one holder:
 in the test program the CPU whose thread the tag is, which holds the
 frame in its `held` record or is between the owner store of its
@@ -119,12 +119,12 @@ the list and marks it before releasing the lock; frame_free takes
 back only a frame whose owner is nonzero and clears the owner before
 pushing it.
 
-Freed once (frame.lean, freed_once). The free list has no repeats and
+Freed once (frame_c.lean, freed_once). The free list has no repeats and
 its members have owner 0, so a frame on the list cannot be freed
 again until it has been allocated. In the C, frame_free of a frame
 with owner 0 panics (frame_prims.h).
 
-The count is the list (frame.lean, frames, last conjunct). frame_nfree
+The count is the list (frame_c.lean, frames, last conjunct). frame_nfree
 is the length of the free list whenever no CPU is between a head store
 and the count store that follows it, two instructions under the lock.
 
@@ -260,7 +260,7 @@ has its last store to the object in memory.
 
 Not proved: the simulation that joins the slab's one-step views of
 frame_alloc and frame_free to frame.lean's program (so "a returned
-frame is not returned again" is frame.lean's `freed_once`, not yet
+frame is not returned again" is frame_c.lean's `freed_once`, not yet
 this module's); assumed: what "Relies" says of callers, and
 slab_prims.h (arch/x86_64/INVARIANTS.md).
 

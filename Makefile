@@ -190,7 +190,7 @@ LOCKORDER_GLOBAL := vm/kstack.o
 endif
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck
+all: lean build/kernel.bin build/initramfs.cpio guarantees census stubcheck sealcheck contractpin
 
 $(LOCKORDER_STAMP):
 	@mkdir -p build
@@ -339,6 +339,25 @@ census: guarantees
 stubcheck: build/kernel.elf | census
 	python3 -I tools/stubcheck.py --objdump $(OBJDUMP)
 
+# The seal of the adaptive lock (PLAN.md, "x-seal-lock"), two checks,
+# each one line, after the stub check. tools/sealcheck.py reads the
+# import lines of every .lean file: the contract's modules do not
+# import the lock's real bodies (concurrency/adaptive.lean), and
+# every module that does is named in tools/sealcheck.allow with its
+# kind and reason, so a client's proof cannot name an instruction of
+# the lock and a change of a body builds that list again and no
+# more. It runs no Lean process, so NOCHECK=1 keeps it.
+# tools/contractpin.py prints the contract's statements as they
+# elaborated, from the build's .olean files (`lean` with LEAN_PATH,
+# as the census), and compares them with
+# concurrency/adaptive_contract.pin: a statement changed without the
+# recorded file changed with it fails the build.
+sealcheck: | stubcheck
+	python3 -I tools/sealcheck.py
+
+contractpin: guarantees | sealcheck
+	$(if $(NOCHECK),@true,python3 -I tools/contractpin.py --check)
+
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
@@ -391,4 +410,4 @@ clean:
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean guarantees census stubcheck lean user-progs $(GEN_DIRS) FORCE
+.PHONY: all run run-gui test disasm clean guarantees census stubcheck sealcheck contractpin lean user-progs $(GEN_DIRS) FORCE

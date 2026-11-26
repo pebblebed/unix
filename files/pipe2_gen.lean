@@ -74,38 +74,38 @@ def peekFn : Fn :=
   { name := "pipe_peek",
     params := "struct pipe *p, void *buf, uint64_t off, uint64_t k, uint64_t want, uint64_t first, uint64_t nb, uint64_t *endp",
     paramNames := ["p", "buf", "off", "k", "want", "first", "nb"],
-    body := peek Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := peek Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["ws", "end"],
     retPre := "*endp = end; " }
 def commitFn : Fn :=
   { name := "pipe_commit", params := "struct pipe *p, uint64_t m", paramNames := ["p", "m"],
-    body := commit Concurrency.Adaptive.acquire Concurrency.Adaptive.release }
+    body := commit Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease }
 def readFn : Fn :=
   { name := "pipe_read", params := "struct pipe *p, void *buf, uint64_t n, uint64_t nb",
     paramNames := ["p", "buf", "n", "nb"],
-    body := read Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := read Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["ws"] }
 def writeFn : Fn :=
   { name := "pipe_write",
     params := "struct pipe *p, const void *buf, uint64_t n, uint64_t nb, uint64_t cm",
     paramNames := ["p", "buf", "n", "nb", "cm"],
-    body := write Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := write Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["ws"] }
 def writeFaultFn : Fn :=
   { name := "pipe_write_fault", params := "struct pipe *p, uint64_t n, uint64_t nb, uint64_t cm",
     paramNames := ["p", "n", "nb", "cm"],
-    body := writeFault Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := writeFault Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["ws"] }
 def releaseFn : Fn :=
   { name := "pipe_end_release", params := "struct pipe *p, uint64_t rdr",
-    paramNames := ["p", "rdr"], body := release Concurrency.Adaptive.acquire Concurrency.Adaptive.release }
+    paramNames := ["p", "rdr"], body := release Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease }
 def readPollFn : Fn :=
   { name := "pipe_read_poll", params := "struct pipe *p", paramNames := ["p"],
-    body := readPoll Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := readPoll Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "uint64_t", retVal := some (.var "ev") }
 def writePollFn : Fn :=
   { name := "pipe_write_poll", params := "struct pipe *p", paramNames := ["p"],
-    body := writePoll Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := writePoll Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "uint64_t", retVal := some (.var "ev") }
 
 def header : String :=

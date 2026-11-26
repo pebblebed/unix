@@ -1,47 +1,64 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Call
+import concurrency.adaptive
 import concurrency.adaptive_spec
 
 /-!
 # concurrency/adaptive_call.lean
 
 The adaptive lock as a callee (model/Call.lean; PLAN.md,
-"x-calls-by-contract"): the lock's contract as data, the one check of
-its real bodies, and concurrency/adaptive_spec.lean's counter carried
-to the real bodies by it.
+"x-calls-by-contract", "x-seal-lock"): THE LEAF. The one module in
+which the lock's abstract bodies and its real ones meet.
 
 `lockContract` is the two calls, each with the body a client's proof
-sees (`absAcquire`, `absRelease`), the body that runs (`acquire`,
-`release`) and the pc map of the second onto the first
-(`acquireMap`, `releaseMap`), with the words and locals that are the
-lock's own (`privateWords`, `privateLocals`): all of them
-adaptive_spec.lean's, unchanged. `lockContract_ok` is the theorem
+sees (concurrency/adaptive_spec.lean's `absAcquire`, `absRelease`),
+the body that runs (concurrency/adaptive.lean's `acquire`, `release`)
+and the pc map of the second onto the first (`acquireMap`,
+`releaseMap`), with the words and locals that are the lock's own
+(`privateWords`, `privateLocals`). `lockContract_ok` is the theorem
 about the lock alone: each real body, as a program of its own,
 refines its abstract body. From it model/Call.lean gives every
 client's refinement (`Contract.simOK_inline`) for one pass over the
 client's abstract program, with the pc map constructed from the
 client's statement.
 
-The counter, by the new route, beside the old. adaptive_spec.lean has
-`sim_ok : simOK rmap progC progA = true := by decide`, a check of the
-79 instructions that inline the real bodies against a pc table
-written for the counter (`phiTable`), and `mutual_exclusion_client`
-read off through it. Here `sim_ok_call` is the same statement of the
-same two programs by the lock's contract, with the constructed map in
-the table's place (`rmapCall`: adaptive_spec.lean's kept words and
-locals, `lockContract.phi`), and no instruction of `progC` examined;
-`phi_agrees` says the constructed map is the table at every pc of
-`progC` and at its end; and `mutual_exclusion_client_call` is
-`mutual_exclusion_client`, word for word, by the new route.
-adaptive_spec.lean is not edited: 221 modules import it, and its own
-`sim_ok` and table can go, in a quiet tree, by pointing its `rmap` at
-`lockContract.phi` (PLAN.md has the line).
+Who imports this. A client's invariant and theorems are over the
+abstract bodies and import concurrency/adaptive_spec.lean, which has
+nothing of the real lock. This module is imported only by the
+modules that say something of the program with the real bodies: a
+client's carry (its `progC`, `sim_ok` and the theorems read off
+through them), and what stands on the inlined listing by nature
+(x86-TSO, a bound counted in instructions). tools/sealcheck.py keeps
+the list. So a change of `acquire` or `release` is checked here,
+once, and rebuilds this module and that list; no client's invariant
+is proved again.
+
+The counter (adaptive_spec.lean's first client) with the real
+bodies: `progC`, its map `rmap` with the pc map constructed from the
+counter's statement, `sim_ok` by the contract with no instruction of
+`progC` examined, and `mutual_exclusion_client` read off through it.
+(Until x-seal-lock these stood in adaptive_spec.lean over a pc table
+written by hand and a `decide` of the 79 instructions; that check and
+the table are retired, and the `_call` twins this module had beside
+them with them.)
 -/
 
 set_option warningAsError true
 
 namespace Concurrency.Adaptive.Spec
 open Model Concurrency.Adaptive
+
+/-! ## The contract's data and its one check -/
+
+/-- The pc map of the real `acquire` body, relative to its base in the
+concrete program and to the abstract body's base in the abstract one
+(the abstract body is eight instructions: me, self, the loop head, the
+CAS, the test, the return, a dead jump, the loop back). -/
+def acquireMap : List Nat :=
+  [0, 1, 2, 3, 4, 5, 7, 7, 7, 7, 7, 7, 2, 3, 3, 3, 3, 3, 3, 3, 3, 4, 5, 5, 5, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]
+/-- The pc map of the real `release` body: the exchange, then stutters
+at the abstract body's end. -/
+def releaseMap : List Nat := 0 :: List.replicate 31 1
 
 /-- The lock's contract for its callers: the two calls, each with the
 body a client's proof sees, the body that runs and the pc map of the
@@ -59,15 +76,30 @@ check (model/Call.lean, `Contract.simOK_inline`); a change of the
 bodies is checked here and in no client. -/
 theorem lockContract_ok : lockContract.ok = true := by decide
 
-/-! ## The counter, by the contract -/
+/-- The contract's map keeps what `lockKeep` keeps: a client's pass
+over its abstract program (`respects lockKeep`), which names nothing
+of the real bodies, is the pass the contract asks. -/
+theorem respects_keep (sA : Stmt) (P : List Instr) :
+    respects (lockContract.rmap sA) P = respects lockKeep P := by
+  unfold respects
+  exact congrArg _ (funext fun ins => Call.readsKept_phi lockKeep (lockContract.phi sA) ins)
 
-/-- The counter with the abstract bodies, as one statement. -/
-def counterA : Stmt := client absAcquire absRelease
+/-! ## The counter, with the real bodies -/
 
-/-- The counter's map with the pc map constructed from its statement:
-adaptive_spec.lean's `rmap` with `lockContract.phi` where that has
-its table. -/
-def rmapCall : RMap := { rmap with φ := lockContract.phi counterA }
+/-- The concrete program: the real bodies inlined, as the C has them. -/
+def progC : List Instr := compile (client acquire release) 0
+
+/-- The counter's map: its words and locals, the owner word and
+`current` kept, and the pc map constructed from its statement
+(model/Call.lean, `Contract.phi`): the counter's own instructions go
+to themselves, moved by the bodies' sizes, the bodies by their maps.
+Concrete 5..42 is `acquire`, 46..77 is `release`. -/
+def rmap : RMap :=
+  { keepW := fun w => w == "current" || w == "owner" || w == "cnt"
+    keepL := fun x => x == "l" || x == "c" || x == "me" || x == "self" || x == "old"
+    φ := lockContract.phi counterA }
+
+theorem respects_ok : respects rmap progA = true := by decide
 
 /-- The counter's instructions read nothing that is the lock's own:
 the pass over the abstract program that the contract asks. -/
@@ -77,39 +109,38 @@ theorem respects_lock : respects (lockContract.rmap counterA) progA = true := by
 the lock made the call of its real body. -/
 theorem counter_inline : lockContract.inline counterA = client acquire release := by decide
 
-theorem respects_call : respects rmapCall progA = true := by decide
-
-/-- adaptive_spec.lean's `sim_ok`, by the contract: no instruction of
-the program with the real bodies is examined. -/
-theorem sim_ok_call : simOK rmapCall progC progA = true := by
-  have h := lockContract.simOK_inline_of lockContract_ok counterA rmapCall rfl (by decide)
-    respects_lock respects_call
+/-- The counter with the real bodies refines the counter over the
+specification: by the contract, no instruction of the program with
+the real bodies examined. -/
+theorem sim_ok : simOK rmap progC progA = true := by
+  have h := lockContract.simOK_inline_of lockContract_ok counterA rmap rfl (by decide)
+    respects_lock respects_ok
   rwa [counter_inline] at h
 
-/-- The constructed map is adaptive_spec.lean's table, at every pc of
-the program with the real bodies and at its end. -/
-theorem phi_agrees :
-    (List.range (progC.length + 1)).all (fun p => rmapCall.φ p == rmap.φ p) = true := by decide
+/-- The client's critical section in the concrete program: the label,
+the load and the store between the real `acquire` and `release`. -/
+def critC (c : Cpu) : Prop := 43 ≤ c.pc ∧ c.pc ≤ 45
 
-/-- adaptive_spec.lean's `mutual_exclusion_client`, by the new route. -/
-theorem mutual_exclusion_client_call {n : Nat} {s : Sys n} (h : Reach progC (init n) s)
-    (c c' : Fin n) (hc : critC (s.cpu c)) (hc' : critC (s.cpu c'))
-    (hl : (s.cpu c).l "l" = (s.cpu c').l "l") : c = c' := by
+theorem phi_crit {p : Nat} (h : 43 ≤ p ∧ p ≤ 45) : 13 ≤ rmap.φ p ∧ rmap.φ p ≤ 16 := by
+  rcases (show p = 43 ∨ p = 44 ∨ p = 45 by omega) with e | e | e <;> subst e <;> decide
+
+/-- No two CPUs are in the critical section of one lock, in the program
+that inlines the real adaptive lock: proved against the specification
+and carried over by refinement. -/
+theorem mutual_exclusion_client {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (c c' : Fin n)
+    (hc : critC (s.cpu c)) (hc' : critC (s.cpu c')) (hl : (s.cpu c).l "l" = (s.cpu c').l "l") : c = c' := by
   obtain ⟨s', hr, he⟩ :=
-    Reach_refines rmapCall respects_call sim_ok_call (lockContract.phi_zero lockContract_ok _) h
+    Reach_refines rmap respects_ok sim_ok (lockContract.phi_zero lockContract_ok _) h
   have hi := inv_reach hr
-  have hpc := refines_pc rmapCall he c
-  have hpc' := refines_pc rmapCall he c'
-  have hl1 := refines_local rmapCall he c (x := "l") (by decide)
-  have hl2 := refines_local rmapCall he c' (x := "l") (by decide)
-  have phi_crit : ∀ {p : Nat}, 43 ≤ p ∧ p ≤ 45 → 13 ≤ rmapCall.φ p ∧ rmapCall.φ p ≤ 16 := by
-    intro p hp
-    rcases (show p = 43 ∨ p = 44 ∨ p = 45 by omega) with e | e | e <;> subst e <;> decide
+  have hpc := refines_pc rmap he c
+  have hpc' := refines_pc rmap he c'
+  have hl1 := refines_local rmap he c (x := "l") (by decide)
+  have hl2 := refines_local rmap he c' (x := "l") (by decide)
   refine mutex_abs hi c c' ?_ ?_ (by rw [← hl1, ← hl2]; exact hl)
   · have := phi_crit hc; rw [hpc] at this; exact Or.inr (Or.inr this)
   · have := phi_crit hc'; rw [hpc'] at this; exact Or.inr (Or.inr this)
 
-/-- info: 'Concurrency.Adaptive.Spec.mutual_exclusion_client_call' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms mutual_exclusion_client_call
+/-- info: 'Concurrency.Adaptive.Spec.mutual_exclusion_client' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mutual_exclusion_client
 
 end Concurrency.Adaptive.Spec

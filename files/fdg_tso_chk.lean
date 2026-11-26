@@ -161,25 +161,4 @@ def insCheck (φ : Nat → Nat) (pc : Nat) (ins : Instr) : Bool :=
   chkWin φ T.hS "sl" pc ins && chkStor φ pc ins && chkP φ pc ins && chkT φ pc ins &&
   chkRefs φ pc ins
 
-/-- The check at one pc of the literal program. -/
-def chkAt (p : Nat) : Bool :=
-  match progCL[p]? with
-  | some ins => insCheck rmap.φ p ins
-  | none => true
-
-/-- A chunk's check, run down the chunk (model/Trie.lean). -/
-theorem all_chkAt (lo n : Nat)
-    (h : seqAll (fun p ins => insCheck rmap.φ p ins) lo ((progCL.drop lo).take n) = true) :
-    (List.range' lo n).all chkAt = true :=
-  all_range'_seq (L := progCL) (f := fun p ins => insCheck rmap.φ p ins)
-    (fun p a hc => by simp only [chkAt, hc]) (fun p hc => by simp only [chkAt, hc]) h
-
-/-- A chunk: down the list, the pc map read from its trie
-(fdg_cinv.lean's `rmap_eq`). -/
-macro "chk_chunk" : tactic =>
-  `(tactic| (refine all_chkAt _ _ ?_
-             simp only [insCheck, chkWin, chkWinA, refsSt, chkWinN, nsBr, ntBr, pubSt, chkN2, n2Br,
-               chkStor, chkP, chkT, chkRefs, rmap_eq]
-             decide +kernel))
-
 end Files.Fdg

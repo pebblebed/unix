@@ -8,9 +8,10 @@ files/tmpfs_dir_thm.lean, and so the invariant and its step theorem:
 no C is emitted from a failed proof.
 
 What is emitted is files/tmpfs_dir.lean's seven operations with the
-adaptive lock's real bodies as their calls' text (the proofs are of
-the lock's specification, concurrency/adaptive_spec.lean), not its
-`test`. A record is `e` in the model, a number, and `struct tmpfs_ent
+adaptive lock's calls as their text, a call's body never printed
+(the proofs are of the lock's specification,
+concurrency/adaptive_spec.lean, and so are the bodies passed here:
+this module imports nothing of the real lock), not its `test`. A record is `e` in the model, a number, and `struct tmpfs_ent
 *` in the C; a directory `struct tmpfs_dir *`, a node `struct vnode
 *`. No word is plain: each is loaded by an atomic load and written by
 an exchange. The name `nm` of the model is the C's `name` and `len`,
@@ -49,42 +50,42 @@ def lookupFn : Fn :=
   { name := "tmpfs_dir_lookup",
     params := "struct tmpfs *tf, struct vnode *d, const char *name, uint64_t len",
     paramNames := ["tf", "d", "name", "len"],
-    body := lookupS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := lookupS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "struct vnode *", retVal := some (.var "x"), extraLocals := ["ok"] }
 def insertFn : Fn :=
   { name := "tmpfs_dir_insert",
     params := "struct tmpfs *tf, struct vnode *d, struct tmpfs_ent *e, struct vnode *x, uint64_t kd, const char *name, uint64_t len, uint64_t *err",
     paramNames := ["tf", "d", "e", "x", "kd", "name", "len", "err"],
-    body := insertS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := insertS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "struct vnode *", retVal := some (.var "x2"), extraLocals := ["ok"] }
 def removeFn : Fn :=
   { name := "tmpfs_dir_remove",
     params := "struct tmpfs *tf, struct vnode *d, uint64_t wd, const char *name, uint64_t len, uint64_t *err",
     paramNames := ["tf", "d", "wd", "name", "len", "err"],
-    body := removeS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := removeS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "struct tmpfs_ent *", retVal := some (.var "cur"), extraLocals := ["ok"] }
 def nextFn : Fn :=
   { name := "tmpfs_dir_next",
     params := "struct tmpfs *tf, struct vnode *d, uint64_t pos, struct kdirent *out",
     paramNames := ["tf", "d", "pos", "out"],
-    body := nextS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := nextS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "uint64_t", retVal := some (.var "bc") }
 def rootFn : Fn :=
   { name := "tmpfs_dir_root",
     params := "struct tmpfs *tf, struct vnode *x",
     paramNames := ["tf", "x"],
-    body := rootS Concurrency.Adaptive.acquire Concurrency.Adaptive.release }
+    body := rootS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease }
 def parentFn : Fn :=
   { name := "tmpfs_dir_parent",
     params := "struct tmpfs *tf, struct vnode *x",
     paramNames := ["tf", "x"],
-    body := parentS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := parentS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "struct vnode *", retVal := some (.var "p") }
 def orphanFn : Fn :=
   { name := "tmpfs_dir_orphan",
     params := "struct tmpfs *tf, struct vnode *x",
     paramNames := ["tf", "x"],
-    body := orphanS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := orphanS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "struct vnode *", retVal := some (.var "p") }
 
 def header : String :=

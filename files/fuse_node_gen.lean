@@ -8,9 +8,10 @@ files/fuse_node_thm.lean, and so the invariant and its step theorem:
 no C is emitted from a failed proof.
 
 What is emitted is files/fuse_node.lean's two operations with the
-adaptive lock's real bodies as their calls' text (the proofs are of
-the lock's specification, concurrency/adaptive_spec.lean), not its
-`test`. A vnode is a number in the model and `struct vnode *` in the
+adaptive lock's calls as their text, a call's body never printed
+(the proofs are of the lock's specification,
+concurrency/adaptive_spec.lean, and so are the bodies passed here:
+this module imports nothing of the real lock), not its `test`. A vnode is a number in the model and `struct vnode *` in the
 C; a slot's words are `t->nid[i]`, `t->nvn[i]` and `t->cnt[i]`, a
 vnode's count `x->refs`; `owed` is a ghost and has no C. Every word
 is loaded by an atomic load and written by an exchange or an
@@ -40,12 +41,12 @@ def ctx : Ctx where
 def getFn : Fn :=
   { name := "fnode_get", params := "struct fuse_nodes *t, uint64_t nodeid, struct vnode *nv",
     paramNames := ["t", "nodeid", "nv"],
-    body := getS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := getS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "struct vnode *", retVal := some (.var "r") }
 def evictFn : Fn :=
   { name := "fnode_evict", params := "struct fuse_nodes *t, struct fuse_evicted *o",
     paramNames := ["t", "o"],
-    body := evictS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := evictS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "struct vnode *", retVal := some (.var "r") }
 
 def header : String :=

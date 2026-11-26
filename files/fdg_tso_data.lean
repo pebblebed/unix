@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import files.fdg_cinv
+import files.fdg_vinv
+import model.Trie
 
 /-!
 # files/fdg_tso_data.lean

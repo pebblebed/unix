@@ -1,6 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Refine
-import devices.tty.ldisc_real
+import devices.tty.ldisc_lock
 import devices.tty.ldisc_latch
 import devices.tty.tty_io
 import devices.tty.tty_lockF

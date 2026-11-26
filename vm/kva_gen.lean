@@ -38,10 +38,10 @@ def ctx : Ctx where
 
 def mapFn : Fn :=
   { name := "kva_map", params := "uintptr_t va, struct frame *f", paramNames := ["va", "f"],
-    body := map acquire release, extraLocals := ["e", "word"] }
+    body := map absAcquire absRelease, extraLocals := ["e", "word"] }
 def unmapRunFn : Fn :=
   { name := "kva_unmap_run", params := "uintptr_t va, uint64_t n", paramNames := ["va", "n"],
-    body := unmapRun acquire release, retType := "struct frame *", retVal := some (.var "head"),
+    body := unmapRun absAcquire absRelease, retType := "struct frame *", retVal := some (.var "head"),
     extraLocals := ["e", "f"] }
 
 def header : String :=

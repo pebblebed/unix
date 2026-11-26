@@ -79,14 +79,6 @@ def acqLen : Nat := (compile absAcquire 0).length
 
 theorem acqLen_eq : acqLen = 8 := by decide
 
-/-- Every instruction of the real acquire stands at one of
-`absAcquire`'s. -/
-theorem acquireMap_in : ∀ i ∈ acquireMap, i < acqLen := by decide
-
-/-- The real release's exchange stands at `absRelease`'s, and every
-instruction after it at the pc that follows. -/
-theorem releaseMap_tail : releaseMap.head? = some 0 ∧ ∀ i ∈ releaseMap.tail, i = 1 := by decide
-
 /-- A pc inside a call of the lock: an instruction of an acquire, a
 release's exchange, or the pc after it, where the real release's
 other instructions stand. -/

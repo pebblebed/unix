@@ -22,6 +22,9 @@ set_option warningAsError true
 namespace Proc.MmCalls
 open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
 
+/-- One mm lock a space, the adaptive lock's real bodies inlined. -/
+def progC : List Instr := compile (client acquire release MM) 0
+
 variable {n m : Nat} {s : Sys n}
 
 /-! ## The same of the program with the real lock -/

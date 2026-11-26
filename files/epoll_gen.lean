@@ -44,13 +44,13 @@ def ctlFn : Fn :=
   { name := "epoll_ctl_slot",
     params := "struct epoll *ep, uint64_t op, uint64_t fd, uint64_t id, uint64_t ev, uint64_t et, uint64_t data",
     paramNames := ["ep", "op", "fd", "id", "ev", "et", "data"],
-    body := ctl Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := ctl Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "uint64_t", retVal := some (.var "r") }
 def waitFn : Fn :=
   { name := "epoll_wait_user",
     params := "struct epoll *ep, uint64_t p, uint64_t max, uint64_t zero, uint64_t peek, uint64_t deadline, uint64_t forever",
     paramNames := ["ep", "p", "max", "zero", "peek", "deadline", "forever"],
-    body := waitUser Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := waitUser Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "uint64_t", retVal := some (.var "ret"),
     extraLocals := ["sq", "m", "pid", "pgen", "left", "ws"] }
 

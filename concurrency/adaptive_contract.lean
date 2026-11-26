@@ -1,21 +1,28 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import concurrency.adaptive_call
+import model.Call
+import model.Progress
+import model.Flag
 import concurrency.adaptive_outlive
-import concurrency.adaptive_progress
 
 /-!
 # concurrency/adaptive_contract.lean
 
 The adaptive lock's contract with its callers, as statements
 (concurrency/INVARIANTS.md, "The adaptive lock's contract"; PLAN.md,
-"x-calls-by-contract"). concurrency/adaptive_call.lean has the
-contract's data, `lockContract`: the two calls, each with its
-abstract body, its real body and the map between them, and the
-lock's own words and locals; and the one check of the real bodies,
-`lockContract_ok`. This module says what the two sides hold.
+"x-calls-by-contract", "x-seal-lock"). This module says what the two
+sides hold and IMPORTS NOTHING OF THE REAL LOCK: every statement
+here is of the abstract bodies (concurrency/adaptive_spec.lean), of
+the lock's own names, or of whatever bodies and maps are given
+(`contractWith`, `Behind`). The contract's data for the present
+bodies (`lockContract`), the one check of them (`lockContract_ok`)
+and the proofs that they meet what is stated here (`callee`,
+`present_behind`, `Caller.frame`, `present_live`) are the leaves',
+concurrency/adaptive_call.lean and adaptive_present.lean. So the
+statements do not move when the bodies do; tools/contractpin.py
+fails the build if one changes without its recorded decision, and
+tools/sealcheck.py if this module comes to import the real bodies.
 
-The lock's side, `Callee`, and that the present bodies meet it
-(`callee`). To a caller a call of the lock IS its abstract body, in
+The lock's side, `Callee`. To a caller a call of the lock IS its abstract body, in
 every safety property of the caller's kept words and locals
 (`Callee.frame`: every state reached with the real bodies projects to
 a state reached with the abstract ones; the real bodies write the
@@ -35,7 +42,9 @@ that survives them is the one made by the step that writes it.
 The caller's side, `Caller`: what a client holds for the contract to
 be its lock. It reads nothing that is the lock's own (`own`: its
 locals and words are not the bodies', and it reaches the lock only by
-the two calls); it calls as a thread (`thread`: `current` of its CPU
+the two calls; stated with the lock's own names alone, `lockKeep`,
+and the pass the present contract asks is the same pass:
+adaptive_call.lean's `respects_keep`); it calls as a thread (`thread`: `current` of its CPU
 is not THREAD_NONE, or a taken lock would look free); it releases
 only a lock it holds (`holder`); and the lock's memory is live across
 each call (`alive`, concurrency/adaptive_outlive.lean's
@@ -62,15 +71,21 @@ nest. A client's own invariant for the same (adaptive_spec.lean's
 
 Other bodies behind the same contract: `Behind`, and what the
 lending lock's family owes for its bodies to stand there,
-`LendingOwes`. Statements, with no proof of them for the lending
-bodies: `present_behind` is the present bodies', as evidence that
-`Behind` can be met.
+`LendingOwes`. `Behind` asks the lock's side, that the maps send
+every instruction of a body inside its abstract one (what the
+lifetime hypothesis reads), and that neither body writes the
+interrupt flag (`unmasked`; model/Flag.lean), so that "no lock above
+the core is touched masked" is asked of any bodies that come.
+Statements, with no proof of them for the lending bodies:
+adaptive_present.lean's `present_behind` is the present bodies', as
+evidence that `Behind` can be met.
 
 The liveness side, `Live`: that a wanted lock is taken, within a
 bound. Refinement does not carry it (a real body that never returns
 is a stutter); it is a theorem of the lock's own program
 (concurrency/adaptive_progress.lean, `acquire_bounded_from`), and
-`present_live` is that theorem in the contract's words.
+adaptive_present.lean's `present_live` is that theorem in the
+contract's words.
 -/
 
 set_option warningAsError true
@@ -92,9 +107,6 @@ def contractWith (acq rel : Stmt) (mapA mapR : List Nat) (privW privL : List Str
     privL := privL
     specs := [⟨absAcquire, acq, mapA⟩, ⟨absRelease, rel, mapR⟩] }
 
-theorem lockContract_eq :
-    lockContract = contractWith acquire release acquireMap releaseMap privateWords privateLocals := rfl
-
 /-- **The lock's side of the contract**, of a contract `K`: its calls
 are the two, with the abstract bodies every client's proof is over;
 its real bodies refine them, checked of the lock alone; and the
@@ -104,13 +116,6 @@ structure Callee (K : Contract) : Prop where
   bodies : K.ok = true
   words : ∀ w ∈ privateWords, w ∈ K.privW
   locals : ∀ x ∈ privateLocals, x ∈ K.privL
-
-/-- The present bodies meet it. -/
-theorem callee : Callee lockContract where
-  calls := rfl
-  bodies := lockContract_ok
-  words := fun _ h => h
-  locals := fun _ h => h
 
 /-- **The frame.** A client whose instructions read nothing that is
 the lock's own cannot tell the real bodies from the abstract ones in
@@ -169,7 +174,7 @@ with the abstract bodies, holds, of every state it reaches. `S` is
 where it calls the lock and `live` says a lock's memory is live. -/
 structure Caller (sA : Stmt) (S : Sites) (live : Store → Nat → Prop) : Prop where
   /-- Its instructions read nothing that is the lock's own. -/
-  own : respects (lockContract.rmap sA) (compile sA 0) = true
+  own : respects lockKeep (compile sA 0) = true
   /-- The sites are its calls of the lock, and nothing else writes an
   owner word. -/
   sites : S.strict (compile sA 0) = true
@@ -182,13 +187,6 @@ structure Caller (sA : Stmt) (S : Sites) (live : Store → Nat → Prop) : Prop 
       s.g "owner" ((s.cpu c).l "l") = s.g "current" (s.cpu c).id
   /-- The lock outlives its calls. -/
   alive : ∀ {n : Nat} {s : Sys n}, Reach (compile sA 0) (init n) s → LockOutlives S live s
-
-/-- With the lock's side, the caller has the frame. -/
-theorem Caller.frame {sA : Stmt} {S : Sites} {live : Store → Nat → Prop} (h : Caller sA S live)
-    {n : Nat} {s : Sys n} (hreach : Reach (compile (lockContract.inline sA) 0) (init n) s) :
-    ∃ s', Reach (compile sA 0) (init n) s' ∧
-      (lockContract.rmap sA).absS s = (lockContract.rmap sA).projS s' :=
-  callee.frame sA h.own hreach
 
 theorem acq_at (b : Nat) : (compile absAcquire b)[3]? = some acqCas := rfl
 
@@ -283,7 +281,7 @@ theorem counterSites_strict : counterSites.strict progA = true := by decide
 /-- The first client holds the caller's side: adaptive_spec.lean's
 counter, whose locks are never freed. -/
 theorem counter_caller : Caller counterA counterSites (fun _ _ => True) where
-  own := respects_lock
+  own := by decide
   sites := counterSites_strict
   thread := fun {n s} hr c hc => by
     have hi := inv_reach (n := n) hr
@@ -718,12 +716,11 @@ structure Behind (acq rel : Stmt) (mapA mapR : List Nat) (privW privL : List Str
   callee : Callee (contractWith acq rel mapA mapR privW privL)
   acq_in : ∀ i ∈ mapA, i < acqLen
   rel_tail : mapR.head? = some 0 ∧ ∀ i ∈ mapR.tail, i = 1
-
-/-- The present bodies stand behind it. -/
-theorem present_behind : Behind acquire release acquireMap releaseMap privateWords privateLocals where
-  callee := callee
-  acq_in := acquireMap_in
-  rel_tail := releaseMap_tail
+  /-- Neither body writes the interrupt flag (model/Flag.lean): a
+  caller that enters unmasked is unmasked at every instruction of
+  either, by `never_masks`. -/
+  unmasked : Files.Unmasked.flagFree (compile acq 0) = true ∧
+    Files.Unmasked.flagFree (compile rel 0) = true
 
 /-- **What the switch of bodies costs a client**: one pass over its
 abstract program, for the names the new bodies add to the lock's
@@ -751,14 +748,6 @@ def Live {n : Nat} (prog : List Instr) (Sound : Sys n → Prop) (Want : Sys n �
     (Aw : Nat → Nat → Nat → Sys n → Fin n → Prop) (bound : Nat → Nat → Nat) : Prop :=
   ∀ {S D : Nat} {s0 s : Sys n}, Sound s0 → 0 < S → 0 < D → ∀ (l : Nat) {σ : Trace n} {c : Nat},
     Reach prog s0 s → Awaited prog (fun s => Want s l) (Aw S D l) s σ c → c ≤ bound S D
-
-/-- The present bodies' clause: ACQ_MAX = S + D + 38 + n * CHAIN
-(concurrency/adaptive_progress.lean, `acquire_bounded_from`). `D` is
-assumed of the scheduler there, not proved. -/
-theorem present_live {n : Nat} :
-    Live (n := n) prog Concurrency.Adaptive.Sound Concurrency.Adaptive.Want
-      Concurrency.Adaptive.AAw (ACQ_MAX n) :=
-  fun h0 hS hD l _ _ hr ha => acquire_bounded_from h0 hS hD l hr ha
 
 /-- The lending lock, as its family (concurrency/lendlock2*.lean) is
 to hand it over: the bodies with their maps and own names, the
@@ -820,9 +809,6 @@ theorem LendingOwes.client {n : Nat} {L : Lending n} (h : LendingOwes L) (sA : S
       (compile ((contractWith L.acq L.rel L.mapA L.mapR L.privW L.privL).inline sA) 0)
       (compile sA 0) = true :=
   h.behind.client sA hr
-
-/-- info: 'Concurrency.Adaptive.Spec.callee' depends on axioms: [propext] -/
-#guard_msgs in #print axioms callee
 
 /-- info: 'Concurrency.Adaptive.Spec.Caller.held' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Caller.held

@@ -28,9 +28,9 @@ def ctx : Ctx where
 
 def allocFn : Fn :=
   { name := "frame_alloc", params := "uint64_t owner", paramNames := ["owner"],
-    body := alloc acquire release, retType := "struct frame *", retVal := some (.var "f") }
+    body := alloc absAcquire absRelease, retType := "struct frame *", retVal := some (.var "f") }
 def freeFn : Fn :=
-  { name := "frame_free", params := "struct frame *f", paramNames := ["f"], body := free acquire release }
+  { name := "frame_free", params := "struct frame *f", paramNames := ["f"], body := free absAcquire absRelease }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.

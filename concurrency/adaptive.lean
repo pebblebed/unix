@@ -4,6 +4,7 @@ import model.Sem
 import model.TSO
 import model.Tactics
 import concurrency.corelock
+import concurrency.adaptive_words
 
 /-!
 # concurrency/adaptive.lean
@@ -131,37 +132,11 @@ set_option linter.unusedSimpArgs false
 namespace Concurrency.Adaptive
 open Model
 
-/-! ## Constants and the program -/
+/-! ## The program
 
-def BLOCKED  : Nat := 0
-def RUNNING  : Nat := 1
-/-- Off its CPU and able to run: preempted (threads/thread.lean). -/
-def RUNNABLE : Nat := 2
-def WAKING   : Nat := 3
-/-- Threads are 1..NTHREADS; one per CPU in the test. The number is
-the kernel's MAX_CPUS (scheduler/ccb.h), as concurrency/
-lendlock_view.lean's `MAX_CPUS` is: the lock's theorems are of as
-many CPUs as the kernel is built for (PLAN.md, G8n). -/
-def NTHREADS : Nat := 8
-def NT1 : Nat := NTHREADS + 1
-/-- Locks are 1..NLOCKS; 0 is "no lock" in `onts`. -/
-def NLOCKS : Nat := 3
-/-- Chains are 1..NCHAIN; the C's SQ_LOCK index. -/
-def NCHAIN : Nat := 2
-
-def cRUNNING : Expr := .sym "THREAD_RUNNING" RUNNING
-/-- No thread: a free lock's owner word (threads/thread.h). -/
-def cNONE : Expr := .sym "THREAD_NONE" 0
-
-def ownerOf (l : Expr) : Ref := Ref.at "owner" l
-def waitersOf (l : Expr) : Ref := Ref.at "waiters" l
-def stateOf (t : Expr) : Ref := Ref.at "state" t
-def ontsOf (t : Expr) : Ref := Ref.at "onts" t
-def curOf (c : Expr) : Ref := Ref.at "current" c
-def blkOf (c : Expr) : Ref := Ref.at "blk" c
-def lkNext (b : Expr) : Ref := Ref.at "lk_next" b
-def lkOwner (b : Expr) : Ref := Ref.at "lk_owner" b
-def nwaitOf (l : Expr) : Ref := Ref.at "nwait" l
+The constants, the words (`ownerOf`, `curOf`, ...) and the tests'
+prologue (`initCpu`, `offCpu`) are concurrency/adaptive_words.lean's,
+which the lock's abstract bodies and contract are written with too. -/
 
 /-- The chain lock of chain `b`, concurrency/corelock.lean inlined. -/
 def chainAcquire : Stmt :=
@@ -240,25 +215,6 @@ def release : Stmt :=
   (.seq (.call "more = turnstile_wakeone(l)" tsWake)
   (.seq (.ite (.eq (.var "more") (.lit 0)) (.xchg "_" (waitersOf (.var "l")) (.lit 0)) .skip)
         chainRelease)))))))
-
-/-- The once-per-CPU prologue: this CPU runs thread cpu + 1. -/
-def initCpu : Stmt :=
-  .seq (.xchg "_" (curOf .cpu) (.add .cpu (.lit 1)))
-       (.xchg "_" (stateOf (.add .cpu (.lit 1))) (.lit RUNNING))
-
-/-- Inside its section a holder may be taken off its CPU and put
-back: preempted, in the scheduler's words. Its state word leaves
-RUNNING for RUNNABLE (scheduler/loop.lean's switch-out of a thread
-that did not block) and returns to it (a CPU's pick and claim,
-RUNNABLE -> RUNNING, collapsed into the thread's own exchange as the
-block path's resume is). While it is away a spinner on its lock reads
-a state that is not RUNNING and blocks. -/
-def offCpu : Stmt :=
-  .seq (.choose "off" (.lit 2))
-       (.ite (.eq (.var "off") (.lit 1))
-         (.seq (.xchg "_" (stateOf (.var "self")) (.lit RUNNABLE))
-               (.xchg "_" (stateOf (.var "self")) (.lit RUNNING)))
-         .skip)
 
 /-- What every CPU in the proof runs, forever. -/
 def test : Stmt :=

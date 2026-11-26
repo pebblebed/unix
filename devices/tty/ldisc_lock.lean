@@ -827,3 +827,20 @@ theorem holder_step {s : Sys n} {k : Fin n} {r : Store × Cpu} (v : Nat)
 #guard_msgs in #print axioms section_spec
 
 end Devices.Tty.Lock
+
+namespace Devices.Tty.Real
+open Model Devices.Tty
+
+/-- The terminal's words, which `Good` reads. -/
+def tw : List String := ["ifl", "lfl", "cc", "in", "head", "len", "edit", "ll", "lh", "nl"]
+
+theorem good_words {g g2 : Store} (e : ∀ x, x ∈ tw → g2 x = g x) (hg : Good g) : Good g2 := by
+  have ht : absTio g2 = absTio g := by
+    simp [absTio, e "ifl" (by decide), e "lfl" (by decide), e "cc" (by decide)]
+  have hs : absSt g2 = absSt g := by
+    simp [absSt, e "in" (by decide), e "head" (by decide), e "len" (by decide),
+      e "edit" (by decide), e "ll" (by decide), e "lh" (by decide), e "nl" (by decide)]
+  exact ⟨by rw [e "head" (by decide)]; exact hg.head, by rw [e "lh" (by decide)]; exact hg.lh,
+    by rw [ht, hs]; exact hg.wf⟩
+
+end Devices.Tty.Real

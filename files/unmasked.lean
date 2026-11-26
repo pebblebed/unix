@@ -1,7 +1,8 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import arch.x86_64.hal.stub_max
 import devices.virtio.net_stub
-import concurrency.adaptive
+import model.Flag
+import concurrency.adaptive_present
 import concurrency.xcall
 import vm.space_switch
 import files.tmpfs_dir
@@ -10,8 +11,8 @@ import files.mtabd
 import files.fuse_node
 import files.epoll
 import files.pipe2
-import files.fscontext
-import files.fdg
+import files.fscontext_inv
+import files.fdg_cinv
 import files.vnode
 import files.unixname
 
@@ -45,8 +46,14 @@ its adaptive lock, at every instruction of the section, at the
 release. It is stated of the listing each module's invariants are
 proved of (`prog`: every operation the module emits, the lock
 through its specification) and, where the module has it, of the
-listing with the lock's real bodies inlined (`progC`), and of the
-lock's own two bodies:
+listing with the lock's real bodies inlined (`progC`). The lock's
+own two bodies have it on the lock's side
+(concurrency/adaptive_present.lean, `adaptive_acquire_unmasked` and
+`adaptive_release_unmasked`), where it is a clause of what any
+bodies owe to stand behind the lock's contract (`Behind.unmasked`;
+PLAN.md, "x-seal-lock"); the vocabulary (`flagPrims`, `flagFree`,
+`FlagRun`, `never_masks`, `Unmasked`) is model/Flag.lean's, in this
+namespace as it was:
 
     tmpfs_dir      a tmpfs's name lock: the seven directory
                    operations (files/tmpfs_dir.c)
@@ -63,7 +70,8 @@ lock's own two bodies:
     vnode          the references and the walk, which take the locks
                    above through their filesystems' operations
                    (files/vnode.c)
-    adaptive       the lock itself (concurrency/adaptive.c)
+    adaptive       the lock itself (concurrency/adaptive.c), in
+                   concurrency/adaptive_present.lean
 
 **What runs in interrupt context takes no lock and calls nothing of
 the file layer** (`*_clean`). Each stub's program is its whole text
@@ -96,68 +104,6 @@ namespace Files.Unmasked
 open Model
 
 /-! ## The flag -/
-
-/-- The primitives that write the interrupt flag, by every name a
-module of the tree gives one. -/
-def flagPrims : List String :=
-  ["intr_off", "intr_on", "intr_disable", "intr_restore", "cli()", "sti()", "hlt()"]
-
-/-- Whether an instruction writes the flag. -/
-def writesFlag : Instr → Bool
-  | .prim p => flagPrims.contains p
-  | _ => false
-
-/-- No instruction of the program writes the flag. -/
-def flagFree (prog : List Instr) : Bool := prog.all fun i => !writesFlag i
-
-/-- One instruction's effect on the flag (`true` is masked): one that
-does not write it leaves it; one that does may leave it either way. -/
-def FlagStep (prog : List Instr) (pc : Nat) (m m' : Bool) : Prop :=
-  ∀ i, prog[pc]? = some i → writesFlag i = false → m' = m
-
-/-- A path through the program's own instructions, by their pcs, and
-the flag before and after it. -/
-inductive FlagRun (prog : List Instr) : Bool → List Nat → Bool → Prop
-  | done (m : Bool) : FlagRun prog m [] m
-  | step {m m' m'' : Bool} {pc : Nat} {rest : List Nat} :
-      pc < prog.length → FlagStep prog pc m m' → FlagRun prog m' rest m'' →
-      FlagRun prog m (pc :: rest) m''
-
-theorem flagFree_at {prog : List Instr} (h : flagFree prog = true) {pc : Nat} {i : Instr}
-    (hi : prog[pc]? = some i) : writesFlag i = false := by
-  have hall := List.all_eq_true.mp h i (List.mem_of_getElem? hi)
-  simpa using hall
-
-/-- **A program that never writes the flag never changes it**: along
-every path of its instructions the flag ends as it began. From an
-unmasked entry, unmasked at every instruction. -/
-theorem never_masks {prog : List Instr} (h : flagFree prog = true) {m m' : Bool} {pcs : List Nat}
-    (r : FlagRun prog m pcs m') : m' = m := by
-  induction r with
-  | done => rfl
-  | step hlt hs _ ih =>
-      obtain ⟨i, hi⟩ : ∃ i, _ = some i := List.getElem?_eq_some_iff.mpr ⟨hlt, rfl⟩ |> fun x => ⟨_, x⟩
-      rw [ih, hs i hi (flagFree_at h hi)]
-
-/-- The form the file side's theorems take: entered unmasked, the
-program is unmasked after any path of its own instructions. -/
-def Unmasked (prog : List Instr) : Prop :=
-  ∀ (pcs : List Nat) (m' : Bool), FlagRun prog false pcs m' → m' = false
-
-theorem unmasked_of_free {prog : List Instr} (h : flagFree prog = true) : Unmasked prog :=
-  fun _ _ r => never_masks h r
-
-/-! ## The lock itself -/
-
-/-- `adaptive_acquire`'s own body, slow path and block included,
-writes no flag: where it blocks, the scheduler's entry masks and
-restores (arch/x86_64/hal/masked_ends.lean, `yield`), inside a
-primitive. -/
-theorem adaptive_acquire_unmasked : Unmasked (compile Concurrency.Adaptive.acquire 0) :=
-  unmasked_of_free (by decide +kernel)
-
-theorem adaptive_release_unmasked : Unmasked (compile Concurrency.Adaptive.release 0) :=
-  unmasked_of_free (by decide +kernel)
 
 /-! ## The file side -/
 

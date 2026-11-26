@@ -183,6 +183,25 @@ the lending bodies owe to stand behind it, stated; the sizing of
 the eleven clients not moved and of vnode_get and vnode_put; no
 emitted byte changed and kernel.bin is main's; its entry below,
 "x-calls-by-contract DONE").
+LANDED 2026-11-26, gated: x-seal-lock (PEB-1124: the adaptive lock
+is sealed. What a client imports has nothing of the real lock: the
+abstract bodies, the lock's names and the contract's statements
+(adaptive_spec, adaptive_outlive, adaptive_contract) do not import
+concurrency/adaptive.lean, and the real bodies meet them in two
+leaves (adaptive_call, adaptive_present). Every client is carried
+by the contract, the twelve left among them, each carry apart from
+its invariant. `make` checks it twice at its end:
+tools/sealcheck.py, that the contract's modules do not import the
+real bodies and every module that does is named with its reason;
+tools/contractpin.py, that the contract's statements and their
+axioms are what concurrency/adaptive_contract.pin records.
+MEASURED: a one-instruction edit of the real acquire built 281
+modules again and builds 84 (the lock's 9, the lending family's
+39, 36 named); with the bodies changed behind the unchanged
+contract no invariant is proved again, 5 of the 36 build as they
+are and 10 fail, each where it names a pc of the inlined listing
+by number. No emitted byte changed and kernel.bin is main's; its
+entry below, "x-seal-lock").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -251,7 +270,9 @@ modules whose theorems are of the real bodies by what they say.
 (3) The contract's statements are pinned: the build fails if one
 changes without a recorded decision; bodies may change behind it.
 That is what lets the lending bodies (PEB-1098) replace the present
-ones with no client proved again. Its entry below, "x-seal-lock".
+ones with no client proved again. DONE the same day (LANDED,
+above); what a change of the bodies still breaks, by name, is in
+its entry below, "x-seal-lock".
 SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.
@@ -275,9 +296,11 @@ lending switch); the space-set shrink as a proved step (j2's
 finding); getcwd under a mount made over a directory above the cwd
 (ENOENT; a change to vnode.lean's pathOf) and the walk up's bound of
 the joined calls program (x-getcwd-vnode-path's cuts 1 and 2);
-the lock's eleven other clients moved to its contract, the map's
-table first for the two largest, and the second form of contract
-for vnode_put (x-calls-by-contract's "LEFT" and its sizing).
+what a change of the lock's bodies still breaks above it (the ten
+modules that name a pc of the inlined listing, x86-TSO from the
+abstract listing: x-seal-lock's "LEFT" and its sizing), and the
+second form of contract for vnode_put (x-calls-by-contract's
+"LEFT" and its sizing).
 OPEN WITH THE OWNER, none blocking: the lending hold above and the
 exponential-in-nesting wake bound; doc/sched-survey.md's five
 questions on placement; the hardware line "a not-present entry is
@@ -9328,8 +9351,8 @@ READING" in the census; the context's has the same shape as the
 mm's (files/fscontext_inv.lean has the count; `lock_outlives` is a
 page there).
 x-seal-lock, 2026-11-26 (PEB-1124): THE ADAPTIVE LOCK IS SEALED.
-IN TWO LANDINGS; THE FIRST IS IN, THE SECOND IS IN HAND. Method
-work in the proofs; no byte of the kernel changes. The owner's
+IN TWO LANDINGS, BOTH IN. Method work in the proofs; no byte of
+the kernel changes. The owner's
 words: "Please seal the adaptive lock." Sealed is three tests, each
 something `make` runs (HANDOFF has them): no proof above the lock
 mentions its instructions; a change of its real bodies rebuilds the
@@ -9340,12 +9363,14 @@ adaptive.lean (the real bodies) and 27 modules import it; 238
 modules stand below it. A one-instruction edit of the real acquire
 (a `skip` after its pause, in a scratch copy of the built tree),
 asked of lake a module at a time (`lake build --no-build M` fails
-for a module lake would build again): 284 MODULES, the lock's own
-and every one of the 283 that import it by any path (the 238, the
-lock's step, liveness, bound, progress and TSO family, and the 44
-of the lending family, which imports the real bodies for its
-vocabulary). No module of scheduler/ is among them: nothing of the
-scheduler depends on the lock.
+for a module lake would build again): 281 MODULES that `make`
+builds, the lock's own and every one that imports it by any path
+(the 238 less three that no `make` builds, a simulator's and a
+trial's; the lock's step, liveness, bound, progress and TSO
+family; and the 39 of the lending family, which imports the real
+bodies for its vocabulary), 6900 s of module time between them.
+No module of scheduler/ is among them: nothing of the scheduler
+depends on the lock.
 LANDING 1: THE TWELVE CLIENTS LEFT BY x-calls-by-contract ARE
 CARRIED BY THE CONTRACT, each in place. The hand pc table and the
 check of the whole program with the real bodies inlined are gone
@@ -9423,12 +9448,336 @@ first run. `test/diff/run.sh build/kernel.bin`: 47 programs of 47
 agreeing; its first run was cut at its twenty-somethingth program
 by a restart of the container, with no disagreement to that point,
 and the count is of the run begun again from the start.
-LEFT AFTER LANDING 1, and the second landing's work: the cut of
-adaptive_spec.lean into the abstract module and the leaf with the
-real bodies, its old `sim_ok` and `phiTable` retired; the import
-check and the pin in `make`; the measurement again, and which
-modules FAIL, not only build again, when the real acquire changes
-behind the contract.
+LANDING 2: THE SEAL. What a client can import has nothing of the
+real lock in it; the leaf is where the two bodies meet.
+    concurrency/adaptive_words.lean   NEW. The lock's constants,
+        its words and the tests' prologue, cut out of
+        adaptive.lean with no name changed: what the real bodies,
+        the abstract bodies and the contract are all written with.
+        adaptive.lean imports it; adaptive.c prints the same bytes.
+    concurrency/adaptive_spec.lean    THE ABSTRACT MODULE, the name
+        kept: absAcquire, absRelease, privateWords, privateLocals,
+        the counter and its invariant over them. Imports
+        adaptive_words and not adaptive.
+    concurrency/adaptive_outlive.lean, adaptive_contract.lean
+        statements only; import nothing of the real lock.
+    concurrency/adaptive_call.lean    THE LEAF: the real bodies'
+        maps, `lockContract`, `lockContract_ok`, and the counter at
+        the real bodies.
+    concurrency/adaptive_present.lean NEW, the second leaf: the
+        present bodies meet what adaptive_contract.lean states.
+    model/Flag.lean                   NEW: "never writes the
+        interrupt flag", below the contract.
+RETIRED in the same step: adaptive_spec.lean's whole-program
+`sim_ok` (a `decide` of the 79 instructions) and its hand table
+`phiTable`; and adaptive_call.lean's twins beside them (`rmapCall`,
+`respects_call`, `sim_ok_call`, `phi_agrees`,
+`mutual_exclusion_client_call`). The counter's `rmap`, `sim_ok`
+and `mutual_exclusion_client` keep their names and statements, in
+the leaf, by the contract.
+NAMES THAT CHANGED MODULE, every one (the full name is unchanged
+unless said). adaptive.lean to adaptive_words.lean: BLOCKED,
+RUNNING, RUNNABLE, WAKING, NTHREADS, NT1, NLOCKS, NCHAIN,
+cRUNNING, cNONE, ownerOf, waitersOf, stateOf, ontsOf, curOf,
+blkOf, lkNext, lkOwner, nwaitOf, initCpu, offCpu. adaptive_spec to
+adaptive_call: acquireMap, releaseMap, progC, rmap, respects_ok,
+sim_ok, critC, mutual_exclusion_client. adaptive_call to
+adaptive_spec: counterA. adaptive_outlive to adaptive_present:
+acquireMap_in, releaseMap_tail. adaptive_contract to
+adaptive_present: lockContract_eq, callee, Caller.frame,
+present_behind, present_live. files/unmasked to model/Flag:
+flagPrims, writesFlag, flagFree, FlagStep, FlagRun, flagFree_at,
+never_masks, Unmasked, unmasked_of_free (still in the namespace
+Files.Unmasked, so that no statement citing them changed).
+files/unmasked to adaptive_present, AND RENAMED by their
+namespace: Files.Unmasked.adaptive_acquire_unmasked and
+adaptive_release_unmasked are now Concurrency.Adaptive.Spec.'s;
+Guarantees.lean's `locks_never_masked` is the same statement and
+its row cites the new names. `progC`, each to its client's carry:
+files/fdg to fdg_cinv, fscontext to fscontext_inv, tmpfs_held to
+tmpfs_held_c, slab to slab_thm, proc/mm to mm_c, mm_calls to
+mm_calls_c, vm/space to space_c, vm/kva to kva_c, page_alloc/frame
+to frame_c. THREE CARRIES CUT OUT of their invariant modules, the
+last section of each made a module: frame.lean to frame_c.lean
+(rmap, respects_ok, respects_lock, test_inline, sim_ok, absCpu,
+ownsF_proj, cntLow_proj, cntHigh_proj, frames, one_owner,
+freed_once); vm/kva.lean to kva_c.lean and vm/space_sim.lean to
+space_c.lean (each: rmap, respects_ok, respects_lock, test_inline,
+sim_ok, Abs.congr, Abs.proj, CReachC, phi_zero, absS_init,
+creachC_inv, creachC_sim, refines_word, chainOf_congr,
+unmap_clean_c; space_c also destroy_clean_c, trim_clean_c,
+narrow_clean_c). files/fscontext_inv to fscontext_reach.lean (NEW):
+inv_step, inv_reach. files/fdg_tso_chk to fdg_tso_key: chkAt,
+all_chkAt and the tactic chk_chunk. devices/tty/ldisc_real to
+ldisc_lock: Devices.Tty.Real.tw and good_words. NEW names:
+`lockKeep` (adaptive_spec), `respects_keep` and `phi_crit`
+(adaptive_call).
+THE CONTRACT'S STATEMENTS THE SEAL CHANGED, two, before the pin
+was taken. (1) `Caller.own` named the leaf's `lockContract`:
+    old  own : respects (lockContract.rmap sA) (compile sA 0) = true
+    new  own : respects lockKeep (compile sA 0) = true
+`lockKeep` is the lock's own names alone (privateWords,
+privateLocals); the two passes are one pass, proved in the leaf
+for every statement and program (`respects_keep`), and
+`Caller.frame` uses it. (2) `Behind` has a clause more,
+`unmasked`: neither body writes the interrupt flag
+(`flagFree (compile acq 0)`, and of `rel`). So "No lock above the
+core is touched masked" is asked of any bodies that come to stand
+behind the contract, the lending ones included (`LendingOwes` has
+`Behind`); `present_behind` proves it of the present ones and
+`adaptive_acquire_unmasked` and `adaptive_release_unmasked` are
+read off it. `never_masks` and Guarantees.lean's restatement are
+unchanged. NOT DONE, sized: the same of a CLIENT's listing with
+the real bodies (`fscontext_unmasked`'s and `fdg_unmasked`'s
+second halves, still a `decide` of the inlined listing in
+files/unmasked.lean) from its abstract listing and `Behind`, one
+lemma by induction on the statement (flagFree of the inlining
+from flagFree of the client and of each body): ESTIMATED sixty
+lines in model/Call.lean, and files/unmasked.lean then imports no
+real body.
+THE GENERATORS pass the abstract bodies (fourteen of them): a call
+prints its text and never its body, and every emitted file is byte
+for byte what it was (88 "matches"). Eleven of them no longer
+import the real lock at all; three import a proof module that does
+(fd_gen, fscontext_gen, slab_gen), so that no C is printed from a
+failed proof.
+THE THREE TESTS, each in `make`.
+(1) NO PROOF ABOVE THE LOCK MENTIONS ITS INSTRUCTIONS, and (2) A
+CHANGE OF ITS BODIES BUILDS THE LOCK AND A NAMED LIST:
+tools/sealcheck.py, after the stub check, one line. It reads the
+import lines of every .lean file (no Lean process; NOCHECK=1 keeps
+it). The contract's modules (model/Call, model/Flag,
+adaptive_words, adaptive_spec, adaptive_outlive,
+adaptive_contract) must not reach concurrency.adaptive, and no
+entry excuses one; every other module that reaches it must be in
+tools/sealcheck.allow as `KIND MODULE reason`; a stale entry
+fails. A module that does not import the real bodies cannot name
+one of their declarations, which is test (1); and lake builds
+again exactly the importers, which is test (2). Tried: a scratch
+module importing concurrency.adaptive fails it by name; so does
+adaptive_spec.lean made to import it.
+(3) THE CONTRACT IS PINNED: tools/contractpin.py, the build's last
+line. tools/contractpin/Print.lean prints, from the build's .olean
+files (`lean` with LEAN_PATH, as the census), the abstract bodies
+and the lock's names, every declaration of adaptive_outlive.lean
+and adaptive_contract.lean, and model/Call.lean's definitions and
+its composition theorem in its three forms with `phiT_eq`: 85
+declarations AS THEY ELABORATED, a theorem by its statement and
+the axioms it rests on and never its proof, a definition by type
+and value, each with a hash; and one hash over the 464 other
+declarations of the tree those are stated with (the language, its
+compilation and steps, `simOK`), so a change beneath the
+contract's words is a change of the pin. The printed file is
+compared with concurrency/adaptive_contract.pin. WHY THIS
+MECHANISM: the statements are compared as terms and not as source
+text (a comment or a reflowed line is no change; a definition
+changed under an unchanged statement is one); the failure is a
+diff of the statement that moved, which is what the person
+deciding reads; the recorded file can only change in a commit,
+beside the PLAN entry that decides it; and nothing of
+adaptive.lean, the maps or `lockContract_ok` is read, so the
+bodies move freely. A restatement in Lean (`example : T := thm`)
+was the alternative: it pins a statement only up to definitional
+unfolding, and says nothing when a definition it is written with
+changes. To change the contract on purpose: `python3 -I
+tools/contractpin.py --write`, read the diff, commit both.
+AFTER, MEASURED on this tree, the same way (one instruction more
+in the real acquire's slow path; lake asked module by module): 84
+MODULES and 1353 s of module time, where there were 281 and 6900.
+201 modules are no longer built again, every client's invariant
+among them (vm/kva 196 s, vm/space_sim 161, the windows of fdg,
+fscontext, tmpfs, space and mm). The 84, by tools/sealcheck.allow:
+    the lock's own, 9 (296 s): concurrency.adaptive, adaptive_step,
+      _live, _bound, _progress, _tso, _gen, and the two leaves
+      adaptive_call and adaptive_present.
+    the lending family, 39 (592 s): lendlock.lean and
+      lendlock2.lean import concurrency.adaptive for the words and
+      the chain lock, and the 37 others stand on them. Not this
+      grain's to touch (PEB-1098). With adaptive_words.lean there,
+      what they need of the real module is tsBlock, tsWake, the
+      chain lock's statements and countEnr.
+    named clients, 36 (464 s): Guarantees; devices.tty.ldisc_real,
+      ldisc_tso; files.calls_fdg_ci, calls_fdg_inv,
+      calls_fdg_inv_tab, calls_fdg_sim, calls_fdg_tab,
+      calls_fdg_tso, fd_gen, fdg_cinv, fdg_thm, fdg_tso,
+      fdg_tso_key, fscontext_gen, fscontext_inv, fscontext_tso,
+      tmpfs_held_c, unmasked, vcount_c; memory_management.
+      page_alloc.frame_c, frame_tso, slab_alloc.slab_gen, slab_thm,
+      slab_tso; proc.mm_c, mm_calls_c; vm.cow_ref, cow_ref_tlb,
+      cow_ref_tso, kva_c, kva_tso, kva_walk_tso, space_c,
+      space_tso, space_walk_tso.
+Off the list that were dragged by an import and name nothing of
+the real lock: the tty family (tty_io, tty_rw and the modules on
+it, ldisc_wait, ldisc_set), the vnode count's invariant (vcount,
+vcount_step, vcount_inv, fscontext_gauge), fdg_foot, fdg_tso_chk,
+fdg_tso_data, frame_call, adaptive_nest, eleven generators.
+WHAT BREAKS, MEASURED: the forecast of what the lending bodies
+cost above the lock. In the scratch copy the real acquire was
+given one harmless instruction at its head (an assignment to its
+private local `st`), behind the unchanged contract: `acquireMap`
+one entry longer, `lockContract_ok` passing again by its `decide`,
+`present_behind` passing. (The lock's own proofs were kept on the
+old body under another name: they are the new lock's to prove and
+are not what is measured.) Then every module of the 36 was built.
+    BUILT UNCHANGED, 5 (kind `carry`): vm.kva_c, frame_c,
+      vcount_c, and two x86-TSO modules, vm.kva_tso and frame_tso.
+      They read the program with the real bodies through the
+      contract and the constructed map alone; the two TSO modules'
+      sections are "the pcs whose image under the map is in the
+      abstract section", and their checks evaluate the new listing.
+    FAILED, 10 (kind `pc`), each at a line that names a pc or a
+      length of the inlined listing by its number, or holds the
+      listing or the map written out:
+        vm.cow_ref            the length 501; `phi_65`'s pc 156
+        proc.mm_calls_c       `atBadC`, `atUntouchedC`: pcs 160,
+                              317, 476, 320, 479, in the statements
+        devices.tty.ldisc_real  the section 67 to 413, the length
+                              446 (recipe 13's region, by pc)
+        files.fscontext_inv   `progCL`, the listing written out
+        vm.space_c            the pcs at which `unmap_clean_c` and
+                              its like are stated
+        proc.mm_c             `inLockC`, the calls as pc ranges
+        files.tmpfs_held_c    `inNameLockC`, the same
+        slab_alloc.slab_thm   `bad_pcs`: 225, 236, 243, 246, 271
+        files.fdg_cinv        the map's trie and the listing,
+                              written out; the length 3211
+        vm.kva_walk_tso       the walker's windows as pcs
+      and the leaf's own counter: `critC` is "pc 43 to 45" (moved
+      to 44 to 46 in the scratch copy to go on).
+    NOT BUILT, 21 (kind `below`): each imports one of the ten.
+      By reading: Guarantees restates and names no pc; the three
+      generators print the same text; cow_ref_tso, slab_tso and
+      space_tso have their sections through the map as kva_tso
+      does, and would be expected to build once the module they
+      import does; space_walk_tso (windows by pc, as kva_walk_tso)
+      and ldisc_tso (its section "67 to 413") name pcs and would
+      fail; fscontext_tso and the fdg and calls_fdg TSO and table
+      modules read a listing or a trie written out, and would fail
+      as fdg_cinv does. Not measured.
+So the contract holds what it says: no client's INVARIANT is
+proved again and no refinement check is run again, measured. What
+a change of the bodies still costs above the lock is every place
+that says a pc of the inlined program by its number. Those are
+statements about the present bodies' layout and nothing else, and
+the five that built show the form that does not break: say the pc
+through the map.
+THE LIMIT, the four kinds, made exact.
+(1) Bounds counted in instructions. CONFIRMED by names (every
+constant of every module below the lock, with the constants it
+uses, read from the .olean files): no module outside the lock's own family uses a
+declaration of adaptive_bound, adaptive_progress, adaptive_live,
+adaptive_step or adaptive_tso. ACQ_MAX and its like are the
+lock's; a client's section bound (slab's S, the terminal's run)
+counts the client's own instructions between the calls. Nothing
+to carry.
+(2) x86-TSO: twelve modules of the 36. WHAT EACH TAKES from the
+real bodies is one fact in three parts, checked today by
+evaluating the whole inlined listing (`foot_check`,
+`Discipline.of_check`, a `decide +kernel`): the bodies have no
+plain store (every write of theirs is a locked instruction, so
+no buffer holds a word of the lock's); they touch no word the
+client declares protected; and every pc of theirs is outside the
+client's sections, which they are when a section is a set of
+abstract pcs seen through the map. No per-pc buffer argument is
+taken from the lock, and nothing of its internals beyond those
+three. COULD IT BE STATED ONCE: yes. On the lock's side, one
+`decide` of the two bodies (no plain store, no switch, every
+reference to a word of privateWords or to `owner` or `current`),
+which is adaptive_tso.lean's premise said as a check and belongs
+in `Behind`. In model/Call.lean, one structural theorem by the
+induction `frag` already makes: every instruction of the inlined
+listing is either the client's own instruction at its image under
+`phi`, the same but for its branch targets, or an instruction of
+a callee's body at its map's image. From the two, a client's
+footprint or discipline over the inlined listing follows from the
+same check of its ABSTRACT listing and the side condition that
+its protected words are not the lock's own: no evaluation of the
+inlined listing. SIZED AS THE NEXT SEALING GRAIN: the listing
+theorem 200 lines, the lock's check and its clause in `Behind`
+40, the two transfers for model/DRF.lean's forms (`Discipline`,
+the footprint) 150 each, and each of the twelve modules' check
+restated over its abstract listing, 30 to 80 lines out of each.
+ESTIMATED three to four days; no public statement changes where
+the sections are already through the map (kva_tso, frame_tso,
+cow_ref_tso, slab_tso, space_tso), and the modules that read a
+written listing (fscontext_tso, fdg's and calls_fdg's) lose it.
+THE tty_rw FAMILY (tty_io, tty_rw, ldisc_wait and theirs; recipe
+10's forward simulation): takes NOTHING of the adaptive lock's
+real bodies. By names, none of them uses a declaration of
+concurrency/adaptive.lean; they were on the list by importing
+ldisc_real.lean for two lemmas about the terminal's words
+(`tw`, `good_words`), now ldisc_lock.lean's, and are off it.
+(3) The lock's lifetime at the real bodies: `lock_outlives_c`
+(proc/mm_c) and `name_lock_outlives_c` (tmpfs_held_c). Each says
+"at a pc inside a call of the lock, in the inlined listing, the
+lock is live", with the calls given as ranges of pcs by number
+(`inLockC`, `inNameLockC`) and a walk of the map showing each
+such pc's image is inside an abstract call. STATED ONCE it is:
+for the set `fun p => S.inCall (K.phi sA p)`, the theorem holds
+for every client with `Caller.alive` and nothing is walked;
+`Behind.acq_in` and `rel_tail` are what make every instruction of
+a body stand inside its abstract call. NOT DONE: both theorems
+are restated in Guarantees.lean with the ranges in their
+statements, so this is a change of two public statements, the
+owner's to decide. ESTIMATED half a day (forty lines once, five a
+client).
+(4) Emission. The generators print calls by their text; they pass
+the abstract bodies now. adaptive_gen prints the lock itself from
+its real bodies and is the lock's own.
+A CLIENT'S CARRY, STATED ONCE FOR ANY CONTRACT (asked; sized, not
+done). Today each carry restates its theorems at progC by hand
+(`Reach_refines`, then `refines_pc`, `refines_local`,
+`refines_word` a clause). Once: for a predicate of a CPU's pc
+image, kept locals and the kept words, "it holds of every state
+the abstract client reaches" gives "its pull-back through the
+map holds of every state the inlined client reaches", from
+`Contract.refines`; a hundred and fifty lines in model/Call.lean.
+A client's carry is then its statements written as pull-backs,
+with no proof. It changes the FORM of every client's public
+statement at progC (the pcs through the map: which is also what
+takes the ten modules off the `pc` list). ESTIMATED two days with
+the restatements; a decision, since the statements move.
+PIECE (g), the conditional section form for `Sections` (pipe2,
+tmpfs_hand_out): NOT NEEDED for any of the three tests (no module
+on the list is there for want of it) and not taken; it stays on
+PEB-1123.
+FOUND IN LANDING 2. (1) The count of the lending family in this
+grain's first report was 44; it is 39 that `make` builds. (2)
+`lake build --no-build M` also fails for a module no root
+reaches; three such stood in the first count of 284. (3) A
+statement that names a pc by number is the one thing the contract
+does not protect a client from, measured above.
+THE GATE OF LANDING 2, on bb7575f with this landing (main had not
+moved), each step at its first run. `make`: every module builds,
+no warning, 88 "matches" lines as before, the census and the stub
+check unchanged, then the two new lines: "sealcheck: of 782
+modules 83 import the adaptive lock's real bodies, each named in
+tools/sealcheck.allow: 47 of the lock's and the lending family, 5
+that read them through the contract alone, 10 that name a pc of
+the inlined listing and 21 that import one of those; the
+contract's 6 modules import none" and "contractpin: the adaptive
+lock's contract is as recorded: 85 declarations of
+concurrency/adaptive_contract.pin, stated with 464 more of the
+tree, by statement and hash". No .c, .h or .S changed, and
+build/kernel.bin is byte for byte 651f98e's (sha256 e6d4984a...).
+`test/boot/run.sh build/kernel.bin`: 229 checks, PASS.
+`test/diff/run.sh build/kernel.bin`: 47 programs of 47 agreeing.
+DOCUMENTS: concurrency/INVARIANTS.md (the contract's page: SEALED,
+`Caller.own`, `Behind.unmasked`, what stays on the flat program),
+HACKING.md (recipe 9: a client is two modules; the build-time
+table), README.md's tree, files/INVARIANTS.md,
+memory_management/INVARIANTS.md and arch/x86_64/INVARIANTS.md
+(citations of the moved carries), this entry.
+LEFT. (1) The ten `pc` modules and the counter stated through the
+map, with or after the carry stated once: the owner's decision,
+their public statements change form. (2) x86-TSO from the abstract
+listing, the next sealing grain, sized above. (3)
+`lock_outlives_c` stated once. (4) A client's listing unmasked
+from `Behind`. (5) The lending family's import of
+concurrency.adaptive narrowed to what it uses, with PEB-1098; it
+is 39 of the 84. (6) PEB-1123's pieces, untouched: vnode_get and
+vnode_put by contract, the thread-identity join, one declaration
+of a lock's words, the conditional section.
 x-calls-by-contract DONE, 2026-11-26 (PEB-1115): THE ADAPTIVE LOCK
 IS CALLED BY ITS CONTRACT. Method work in the proofs; no byte of
 the kernel changed. The owner's words are the specification:

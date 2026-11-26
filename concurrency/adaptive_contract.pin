@@ -1,0 +1,734 @@
+# concurrency/adaptive_contract.pin: the adaptive lock's contract, as
+# it elaborated. Written by `python3 -I tools/contractpin.py --write`
+# and compared by every `make`; do not edit by hand. A change here is
+# a change of what every client of the lock is proved against: it is
+# made on purpose, with its PLAN.md entry, in one commit.
+
+## concurrency.adaptive_spec: 5 declarations
+
+def Concurrency.Adaptive.Spec.absAcquire :
+  Model.Stmt :=
+  ((Model.Stmt.assign "me" Model.Expr.cpu).seq
+      ((Model.Stmt.load "self" (Concurrency.Adaptive.curOf (Model.Expr.var "me"))).seq
+        (Model.Stmt.while Model.Cond.tt
+          ((Model.Stmt.cas "old" (Concurrency.Adaptive.ownerOf (Model.Expr.var "l"))
+                Concurrency.Adaptive.cNONE (Model.Expr.var "self")).seq
+            (Model.Stmt.ite (Model.Cond.eq (Model.Expr.var "old") Concurrency.Adaptive.cNONE)
+              Model.Stmt.ret Model.Stmt.skip))))).block
+  -- 0945117cbb059df8
+
+def Concurrency.Adaptive.Spec.absRelease :
+  Model.Stmt :=
+  Model.Stmt.xchg "_" (Concurrency.Adaptive.ownerOf (Model.Expr.var "l")) Concurrency.Adaptive.cNONE
+  -- a862d5a41cc422d8
+
+def Concurrency.Adaptive.Spec.lockKeep :
+  Model.RMap :=
+  { keepW := fun w => !Concurrency.Adaptive.Spec.privateWords.contains w,
+    keepL := fun x => !Concurrency.Adaptive.Spec.privateLocals.contains x, φ := id }
+  -- 0ff032ec90e16eac
+
+def Concurrency.Adaptive.Spec.privateLocals :
+  List String :=
+  ["st", "b", "tk", "sv", "st2", "w", "more", "cnt", "t", "m", "wo", "_"]
+  -- 941dc271633bdccf
+
+def Concurrency.Adaptive.Spec.privateWords :
+  List String :=
+  ["waiters", "state", "onts", "nwait", "blk", "lk_next", "lk_owner"]
+  -- 6251b16197bcc689
+
+## concurrency.adaptive_outlive: 9 declarations
+
+def Concurrency.Adaptive.Spec.LockOutlives :
+  {n : Nat} → Concurrency.Adaptive.Spec.Sites → (Model.Store → Nat → Prop) → Model.Sys n → Prop :=
+  fun {n} S live s => ∀ (c : Fin n), S.inCall (s.cpu c).pc = Bool.true → live s.g ((s.cpu c).l "l")
+  -- 7e88e954ffdf6b2b
+
+structure Concurrency.Adaptive.Spec.Sites :
+  Type
+  Concurrency.Adaptive.Spec.Sites.mk :
+    List Nat → List Nat → Concurrency.Adaptive.Spec.Sites
+  -- 5ad77c2bbaccbb91
+
+def Concurrency.Adaptive.Spec.Sites.inCall :
+  Concurrency.Adaptive.Spec.Sites → Nat → Bool :=
+  fun S pc =>
+    (S.acq.any fun b =>
+        Decidable.decide (b ≤ pc) && Decidable.decide (pc < b + Concurrency.Adaptive.Spec.acqLen)) ||
+      S.rel.any fun r => pc == r || pc == r + 1
+  -- b33247a77a3be4b1
+
+def Concurrency.Adaptive.Spec.Sites.ok :
+  Concurrency.Adaptive.Spec.Sites → List Model.Instr → Bool :=
+  fun S prog =>
+    ((S.acq.all fun b =>
+          Decidable.decide
+            (List.take Concurrency.Adaptive.Spec.acqLen (List.drop b prog) =
+              Model.compile Concurrency.Adaptive.Spec.absAcquire b)) &&
+        S.rel.all fun r =>
+          Decidable.decide
+            (prog[r]? =
+              Option.some
+                (Model.Instr.xchg "_" (Concurrency.Adaptive.ownerOf (Model.Expr.var "l"))
+                  Concurrency.Adaptive.cNONE))) &&
+      Model.Wait.allPcs prog fun pc ins =>
+        match ins.wref? with
+        | Option.some r => r.name != "owner" || S.inCall pc
+        | Option.none => Bool.true
+  -- 9ce6f790c1353296
+
+def Concurrency.Adaptive.Spec.acqLen :
+  Nat :=
+  (Model.compile Concurrency.Adaptive.Spec.absAcquire 0).length
+  -- ba20e9ac6f4a392c
+
+theorem Concurrency.Adaptive.Spec.acqLen_eq :
+  Concurrency.Adaptive.Spec.acqLen = 8
+  -- 41dbbaa5d3392d39; axioms [propext]
+
+def Concurrency.Adaptive.Spec.counterSites :
+  Concurrency.Adaptive.Spec.Sites :=
+  { acq := [5], rel := [16] }
+  -- 5e8e6c0acbf5f749
+
+theorem Concurrency.Adaptive.Spec.counterSites_ok :
+  Concurrency.Adaptive.Spec.counterSites.ok Concurrency.Adaptive.Spec.progA = Bool.true
+  -- ee7e27d2ff0cfe58; axioms [propext]
+
+theorem Concurrency.Adaptive.Spec.counter_outlives :
+  ∀ {n : Nat} (s : Model.Sys n),
+    Concurrency.Adaptive.Spec.LockOutlives Concurrency.Adaptive.Spec.counterSites (fun x x_1 => True)
+      s
+  -- 498a91d06789eb06; axioms [propext]
+
+## concurrency.adaptive_contract: 43 declarations
+
+structure Concurrency.Adaptive.Spec.Behind :
+  Model.Stmt → Model.Stmt → List Nat → List Nat → List String → List String → Prop
+  Concurrency.Adaptive.Spec.Behind.mk :
+    ∀ {acq rel : Model.Stmt} {mapA mapR : List Nat} {privW privL : List String},
+      Concurrency.Adaptive.Spec.Callee
+          (Concurrency.Adaptive.Spec.contractWith acq rel mapA mapR privW privL) →
+        (∀ (i : Nat), i ∈ mapA → i < Concurrency.Adaptive.Spec.acqLen) →
+          (mapR.head? = Option.some 0 ∧ ∀ (i : Nat), i ∈ mapR.tail → i = 1) →
+            Files.Unmasked.flagFree (Model.compile acq 0) = Bool.true ∧
+                Files.Unmasked.flagFree (Model.compile rel 0) = Bool.true →
+              Concurrency.Adaptive.Spec.Behind acq rel mapA mapR privW privL
+  -- 9af197fc1a7f2ca5
+
+theorem Concurrency.Adaptive.Spec.Behind.client :
+  ∀ {acq rel : Model.Stmt} {mapA mapR : List Nat} {privW privL : List String},
+    Concurrency.Adaptive.Spec.Behind acq rel mapA mapR privW privL →
+      ∀ (sA : Model.Stmt),
+        Model.respects
+              ((Concurrency.Adaptive.Spec.contractWith acq rel mapA mapR privW privL).rmap sA)
+              (Model.compile sA 0) =
+            Bool.true →
+          Model.simOK ((Concurrency.Adaptive.Spec.contractWith acq rel mapA mapR privW privL).rmap sA)
+              (Model.compile
+                ((Concurrency.Adaptive.Spec.contractWith acq rel mapA mapR privW privL).inline sA) 0)
+              (Model.compile sA 0) =
+            Bool.true
+  -- 1bafb02884f4a3a4; axioms [Quot.sound, propext]
+
+structure Concurrency.Adaptive.Spec.Callee :
+  Model.Call.Contract → Prop
+  Concurrency.Adaptive.Spec.Callee.mk :
+    ∀ {K : Model.Call.Contract},
+      List.map (fun x => x.abs) K.specs =
+          [Concurrency.Adaptive.Spec.absAcquire, Concurrency.Adaptive.Spec.absRelease] →
+        K.ok = Bool.true →
+          (∀ (w : String), w ∈ Concurrency.Adaptive.Spec.privateWords → w ∈ K.privW) →
+            (∀ (x : String), x ∈ Concurrency.Adaptive.Spec.privateLocals → x ∈ K.privL) →
+              Concurrency.Adaptive.Spec.Callee K
+  -- 77b571683aad4d88
+
+theorem Concurrency.Adaptive.Spec.Callee.frame :
+  ∀ {K : Model.Call.Contract},
+    Concurrency.Adaptive.Spec.Callee K →
+      ∀ (sA : Model.Stmt),
+        Model.respects (K.rmap sA) (Model.compile sA 0) = Bool.true →
+          ∀ {n : Nat} {s : Model.Sys n},
+            Model.Reach (Model.compile (K.inline sA) 0) (Model.init n) s →
+              ∃ s',
+                Model.Reach (Model.compile sA 0) (Model.init n) s' ∧
+                  (K.rmap sA).absS s = (K.rmap sA).projS s'
+  -- 67c7545064ab9d7f; axioms [Quot.sound, propext]
+
+structure Concurrency.Adaptive.Spec.Caller :
+  Model.Stmt → Concurrency.Adaptive.Spec.Sites → (Model.Store → Nat → Prop) → Prop
+  Concurrency.Adaptive.Spec.Caller.mk :
+    ∀ {sA : Model.Stmt} {S : Concurrency.Adaptive.Spec.Sites} {live : Model.Store → Nat → Prop},
+      Model.respects Concurrency.Adaptive.Spec.lockKeep (Model.compile sA 0) = Bool.true →
+        S.strict (Model.compile sA 0) = Bool.true →
+          (∀ {n : Nat} {s : Model.Sys n},
+              Model.Reach (Model.compile sA 0) (Model.init n) s →
+                ∀ (c : Fin n), S.inCall (s.cpu c).pc = Bool.true → s.g "current" (s.cpu c).id ≠ 0) →
+            (∀ {n : Nat} {s : Model.Sys n},
+                Model.Reach (Model.compile sA 0) (Model.init n) s →
+                  ∀ (c : Fin n),
+                    (s.cpu c).pc ∈ S.rel → s.g "owner" ((s.cpu c).l "l") = s.g "current" (s.cpu c).id) →
+              (∀ {n : Nat} {s : Model.Sys n},
+                  Model.Reach (Model.compile sA 0) (Model.init n) s →
+                    Concurrency.Adaptive.Spec.LockOutlives S live s) →
+                Concurrency.Adaptive.Spec.Caller sA S live
+  -- b2fc3c517b974d32
+
+theorem Concurrency.Adaptive.Spec.Caller.held :
+  ∀ {sA : Model.Stmt} {S : Concurrency.Adaptive.Spec.Sites} {live : Model.Store → Nat → Prop},
+    Concurrency.Adaptive.Spec.Caller sA S live →
+      ∀ {n : Nat} {s : Model.Sys n},
+        Model.Reach (Model.compile sA 0) (Model.init n) s →
+          ∀ (k : Fin n) (v : Nat) {l : Nat},
+            s.g "owner" l ≠ 0 →
+              s.g "current" (s.cpu k).id ≠ s.g "owner" l →
+                (Model.step (Model.compile sA 0) s k v).g "owner" l = s.g "owner" l
+  -- ebeb054a10cef699; axioms [Classical.choice, Quot.sound, propext]
+
+structure Concurrency.Adaptive.Spec.Lending :
+  Nat → Type
+  Concurrency.Adaptive.Spec.Lending.mk :
+    {n : Nat} →
+      Model.Stmt →
+        Model.Stmt →
+          List Nat →
+            List Nat →
+              List String →
+                List String →
+                  List Model.Instr →
+                    (Model.Sys n → Prop) →
+                      (Model.Sys n → Nat → Prop) →
+                        (Nat → Nat → Nat → Model.Sys n → Fin n → Prop) →
+                          (Nat → Nat → Nat) →
+                            (Model.Sys n → Nat → Prop) →
+                              (Nat → Nat → Nat → Model.Sys n → Fin n → Prop) →
+                                (Nat → Nat → Nat) → Concurrency.Adaptive.Spec.Lending n
+  -- 5a4db4250774ddb5
+
+structure Concurrency.Adaptive.Spec.LendingOwes :
+  {n : Nat} → Concurrency.Adaptive.Spec.Lending n → Prop
+  Concurrency.Adaptive.Spec.LendingOwes.mk :
+    ∀ {n : Nat} {L : Concurrency.Adaptive.Spec.Lending n},
+      Concurrency.Adaptive.Spec.Behind L.acq L.rel L.mapA L.mapR L.privW L.privL →
+        Concurrency.Adaptive.Spec.Live L.prog L.Sound L.Want L.Aw L.acqMax →
+          (∀ {R T : Nat} {s0 s : Model.Sys n},
+              L.Sound s0 →
+                0 < T →
+                  ∀ (l : Nat) {σ : Model.Trace n} {c : Nat},
+                    Model.Reach L.prog s0 s →
+                      Model.Awaited L.prog (fun s => L.HolderOff s l) (L.AwD R T l) s σ c →
+                        c ≤ L.lendD R T) →
+            Concurrency.Adaptive.Spec.LendingOwes L
+  -- a1571c214322fa63
+
+theorem Concurrency.Adaptive.Spec.LendingOwes.client :
+  ∀ {n : Nat} {L : Concurrency.Adaptive.Spec.Lending n},
+    Concurrency.Adaptive.Spec.LendingOwes L →
+      ∀ (sA : Model.Stmt),
+        Model.respects
+              ((Concurrency.Adaptive.Spec.contractWith L.acq L.rel L.mapA L.mapR L.privW L.privL).rmap
+                sA)
+              (Model.compile sA 0) =
+            Bool.true →
+          Model.simOK
+              ((Concurrency.Adaptive.Spec.contractWith L.acq L.rel L.mapA L.mapR L.privW L.privL).rmap
+                sA)
+              (Model.compile
+                ((Concurrency.Adaptive.Spec.contractWith L.acq L.rel L.mapA L.mapR L.privW
+                      L.privL).inline
+                  sA)
+                0)
+              (Model.compile sA 0) =
+            Bool.true
+  -- 54b98c760f3b77d3; axioms [Quot.sound, propext]
+
+def Concurrency.Adaptive.Spec.Live :
+  {n : Nat} →
+    List Model.Instr →
+      (Model.Sys n → Prop) →
+        (Model.Sys n → Nat → Prop) →
+          (Nat → Nat → Nat → Model.Sys n → Fin n → Prop) → (Nat → Nat → Nat) → Prop :=
+  fun {n} prog Sound Want Aw bound =>
+    ∀ {S D : Nat} {s0 s : Model.Sys n},
+      Sound s0 →
+        0 < S →
+          0 < D →
+            ∀ (l : Nat) {σ : Model.Trace n} {c : Nat},
+              Model.Reach prog s0 s →
+                Model.Awaited prog (fun s => Want s l) (Aw S D l) s σ c → c ≤ bound S D
+  -- b766473023f457ab
+
+structure Concurrency.Adaptive.Spec.Section :
+  Type
+  Concurrency.Adaptive.Spec.Section.mk :
+    Nat → List Nat → (Nat → Bool) → Model.Expr → Concurrency.Adaptive.Spec.Section
+  -- e666a7ff6835a808
+
+def Concurrency.Adaptive.Spec.Section.inSec :
+  Concurrency.Adaptive.Spec.Section → Model.Cpu → Prop :=
+  fun b c => b.held c.pc = Bool.true ∨ c.pc = b.acq + 4 ∧ c.l "old" = 0
+  -- 2c5b512d914d65a9
+
+def Concurrency.Adaptive.Spec.Section.okAt :
+  Concurrency.Adaptive.Spec.Section → Nat → Model.Instr → Bool :=
+  fun b pc ins =>
+    (pc == b.acq + 3 || (Concurrency.Adaptive.Spec.nexts ins pc).all fun q => q != b.acq + 4) &&
+            (pc != b.acq + 4 || b.held (pc + 1)) &&
+          (!b.held pc ||
+            (pc != b.acq + 3 && pc != b.acq + 4 &&
+                match ins.def? with
+                | Option.some y => !Concurrency.Adaptive.Spec.usesL y b.lock
+                | Option.none => Bool.true) &&
+              (Concurrency.Adaptive.Spec.nexts ins pc).all fun q =>
+                if b.rel.contains pc = Bool.true then !b.held q else b.held q) &&
+        (b.held pc ||
+          (Concurrency.Adaptive.Spec.nexts ins pc).all fun q =>
+            !b.held q || pc == b.acq + 4 && q == pc + 1) &&
+      (!b.rel.contains pc || b.held pc)
+  -- 2a7990dc9aebdf7d
+
+theorem Concurrency.Adaptive.Spec.Section.step_cases :
+  ∀ {prog : List Model.Instr} {S : Concurrency.Adaptive.Spec.Sites},
+    S.ok prog = Bool.true →
+      ∀ (b : Concurrency.Adaptive.Spec.Section),
+        b.acq ∈ S.acq →
+          Concurrency.Adaptive.Spec.usesL "old" b.lock = Bool.false →
+            ∀ {g : Model.Store} {c : Model.Cpu} {v : Nat} {ins : Model.Instr},
+              prog[c.pc]? = Option.some ins →
+                b.okAt c.pc ins = Bool.true →
+                  b.inSec (Model.execInstr g c v ins).snd →
+                    Model.Expr.eval (Model.execInstr g c v ins).snd b.lock =
+                        Model.Expr.eval c b.lock ∧
+                      (b.inSec c ∧ ¬c.pc ∈ b.rel ∨
+                        c.pc = b.acq + 3 ∧
+                          ins = Concurrency.Adaptive.Spec.acqCas ∧ g "owner" (c.l "l") = 0)
+  -- 4b1b8efd4687d94e; axioms [Classical.choice, Quot.sound, propext]
+
+structure Concurrency.Adaptive.Spec.Sections :
+  Type
+  Concurrency.Adaptive.Spec.Sections.mk :
+    Concurrency.Adaptive.Spec.Sites →
+      List Concurrency.Adaptive.Spec.Section → Concurrency.Adaptive.Spec.Sections
+  -- c1a6ef651088ec85
+
+structure Concurrency.Adaptive.Spec.Sections.Owns :
+  {n : Nat} → Concurrency.Adaptive.Spec.Sections → Model.Sys n → Prop
+  Concurrency.Adaptive.Spec.Sections.Owns.mk :
+    ∀ {n : Nat} {X : Concurrency.Adaptive.Spec.Sections} {s : Model.Sys n},
+      (∀ (c : Fin n) (b : Concurrency.Adaptive.Spec.Section),
+          b ∈ X.secs → b.inSec (s.cpu c) → s.g "owner" (Model.Expr.eval (s.cpu c) b.lock) = ↑c + 1) →
+        (∀ (c : Fin n) (b : Concurrency.Adaptive.Spec.Section),
+            b ∈ X.secs →
+              ∀ (b' : Concurrency.Adaptive.Spec.Section),
+                b' ∈ X.secs →
+                  b.inSec (s.cpu c) →
+                    b'.inSec (s.cpu c) →
+                      Model.Expr.eval (s.cpu c) b.lock = Model.Expr.eval (s.cpu c) b'.lock →
+                        b.acq = b'.acq) →
+          X.Owns s
+  -- f1b1a62dace83d87
+
+theorem Concurrency.Adaptive.Spec.Sections.mutex :
+  ∀ {X : Concurrency.Adaptive.Spec.Sections} {prog : List Model.Instr},
+    X.ok prog = Bool.true →
+      (∀ {n : Nat} {s : Model.Sys n},
+          Model.Reach prog (Model.init n) s →
+            ∀ (k : Fin n) (b : Concurrency.Adaptive.Spec.Section),
+              b ∈ X.secs →
+                (s.cpu k).pc = b.acq + 3 →
+                  (s.cpu k).l "self" = ↑k + 1 ∧ (s.cpu k).l "l" = Model.Expr.eval (s.cpu k) b.lock) →
+        (∀ {n : Nat} {s : Model.Sys n},
+            Model.Reach prog (Model.init n) s →
+              ∀ (k : Fin n) (b : Concurrency.Adaptive.Spec.Section),
+                b ∈ X.secs →
+                  (s.cpu k).pc ∈ b.rel → (s.cpu k).l "l" = Model.Expr.eval (s.cpu k) b.lock) →
+          ∀ {n : Nat} {s : Model.Sys n},
+            Model.Reach prog (Model.init n) s →
+              ∀ (c c' : Fin n) {b b' : Concurrency.Adaptive.Spec.Section},
+                b ∈ X.secs →
+                  b' ∈ X.secs →
+                    b.inSec (s.cpu c) →
+                      b'.inSec (s.cpu c') →
+                        Model.Expr.eval (s.cpu c) b.lock = Model.Expr.eval (s.cpu c') b'.lock → c = c'
+  -- 5848f37e1eb41469; axioms [Classical.choice, Quot.sound, propext]
+
+def Concurrency.Adaptive.Spec.Sections.ok :
+  Concurrency.Adaptive.Spec.Sections → List Model.Instr → Bool :=
+  fun X prog =>
+    ((X.sites.strict prog &&
+          X.secs.all fun b =>
+            X.sites.acq.contains b.acq && !b.held 0 &&
+                !Concurrency.Adaptive.Spec.usesL "old" b.lock &&
+              X.secs.all fun b' => b.acq != b'.acq || b'.rel.all fun r => b.rel.contains r) &&
+        X.sites.rel.all fun r => X.secs.any fun b => b.rel.contains r) &&
+      Model.Wait.allPcs prog fun pc ins => ins.plain && X.secs.all fun b => b.okAt pc ins
+  -- daca8f820fc955bf
+
+theorem Concurrency.Adaptive.Spec.Sections.owns :
+  ∀ {X : Concurrency.Adaptive.Spec.Sections} {prog : List Model.Instr},
+    X.ok prog = Bool.true →
+      (∀ {n : Nat} {s : Model.Sys n},
+          Model.Reach prog (Model.init n) s →
+            ∀ (k : Fin n) (b : Concurrency.Adaptive.Spec.Section),
+              b ∈ X.secs →
+                (s.cpu k).pc = b.acq + 3 →
+                  (s.cpu k).l "self" = ↑k + 1 ∧ (s.cpu k).l "l" = Model.Expr.eval (s.cpu k) b.lock) →
+        (∀ {n : Nat} {s : Model.Sys n},
+            Model.Reach prog (Model.init n) s →
+              ∀ (k : Fin n) (b : Concurrency.Adaptive.Spec.Section),
+                b ∈ X.secs →
+                  (s.cpu k).pc ∈ b.rel → (s.cpu k).l "l" = Model.Expr.eval (s.cpu k) b.lock) →
+          ∀ {n : Nat} {s : Model.Sys n}, Model.Reach prog (Model.init n) s → X.Owns s
+  -- db262df38af4565e; axioms [Classical.choice, Quot.sound, propext]
+
+theorem Concurrency.Adaptive.Spec.Sections.owns_init :
+  ∀ {n : Nat} (X : Concurrency.Adaptive.Spec.Sections) {prog : List Model.Instr},
+    X.ok prog = Bool.true → X.Owns (Model.init n)
+  -- b310635fb3b068da; axioms [Quot.sound, propext]
+
+theorem Concurrency.Adaptive.Spec.Sections.owns_step :
+  ∀ {n : Nat} (X : Concurrency.Adaptive.Spec.Sections) {prog : List Model.Instr},
+    X.ok prog = Bool.true →
+      ∀ (s : Model.Sys n) (k : Fin n) (v : Nat),
+        (∀ (b : Concurrency.Adaptive.Spec.Section),
+            b ∈ X.secs →
+              (s.cpu k).pc = b.acq + 3 →
+                (s.cpu k).l "self" = ↑k + 1 ∧ (s.cpu k).l "l" = Model.Expr.eval (s.cpu k) b.lock) →
+          (∀ (b : Concurrency.Adaptive.Spec.Section),
+              b ∈ X.secs →
+                (s.cpu k).pc ∈ b.rel → (s.cpu k).l "l" = Model.Expr.eval (s.cpu k) b.lock) →
+            X.Owns s → X.Owns (Model.step prog s k v)
+  -- c6d84e072e52ff02; axioms [Classical.choice, Quot.sound, propext]
+
+def Concurrency.Adaptive.Spec.Sites.strict :
+  Concurrency.Adaptive.Spec.Sites → List Model.Instr → Bool :=
+  fun S prog =>
+    S.ok prog &&
+      Model.Wait.allPcs prog fun pc ins =>
+        match ins.wref? with
+        | Option.some r => (r.name != "owner" || S.acq.any fun b => pc == b + 3) || S.rel.contains pc
+        | Option.none => Bool.true
+  -- 53d6a80f27030d07
+
+theorem Concurrency.Adaptive.Spec.abs_writes :
+  ((Model.compile Concurrency.Adaptive.Spec.absAcquire 0 ++
+          Model.compile Concurrency.Adaptive.Spec.absRelease 0).all
+      fun ins =>
+      ins.wref?.isNone || ins == Concurrency.Adaptive.Spec.acqCas ||
+        ins == Concurrency.Adaptive.Spec.relXchg) =
+    Bool.true
+  -- 7eaa81ae6dee9532; axioms [propext]
+
+def Concurrency.Adaptive.Spec.acqCas :
+  Model.Instr :=
+  Model.Instr.cas "old" (Concurrency.Adaptive.ownerOf (Model.Expr.var "l")) Concurrency.Adaptive.cNONE
+    (Model.Expr.var "self")
+  -- 9e2305c38f2b2339
+
+theorem Concurrency.Adaptive.Spec.acq_at :
+  ∀ (b : Nat),
+    (Model.compile Concurrency.Adaptive.Spec.absAcquire b)[3]? =
+      Option.some Concurrency.Adaptive.Spec.acqCas
+  -- 7835ca18853cac4e; axioms [propext]
+
+theorem Concurrency.Adaptive.Spec.acquire_step :
+  ∀ (g : Model.Store) (c : Model.Cpu) (v : Nat),
+    (g "owner" (c.l "l") = 0 →
+        (Model.execInstr g c v Concurrency.Adaptive.Spec.acqCas).fst =
+            g.set "owner" (c.l "l") (c.l "self") ∧
+          (Model.execInstr g c v Concurrency.Adaptive.Spec.acqCas).snd.l "old" = 0) ∧
+      (g "owner" (c.l "l") ≠ 0 →
+        (Model.execInstr g c v Concurrency.Adaptive.Spec.acqCas).fst = g ∧
+          (Model.execInstr g c v Concurrency.Adaptive.Spec.acqCas).snd.l "old" ≠ 0)
+  -- c59b1e43704f06c8; axioms [propext]
+
+def Concurrency.Adaptive.Spec.contractWith :
+  Model.Stmt → Model.Stmt → List Nat → List Nat → List String → List String → Model.Call.Contract :=
+  fun acq rel mapA mapR privW privL =>
+    { privW := privW, privL := privL,
+      specs :=
+        [{ abs := Concurrency.Adaptive.Spec.absAcquire, conc := acq, map := mapA },
+          { abs := Concurrency.Adaptive.Spec.absRelease, conc := rel, map := mapR }] }
+  -- a3caa3e109a4e927
+
+def Concurrency.Adaptive.Spec.counterSec :
+  Concurrency.Adaptive.Spec.Section :=
+  { acq := 5, rel := [16],
+    held := fun pc => pc == 10 || Decidable.decide (13 ≤ pc) && Decidable.decide (pc ≤ 16),
+    lock := Model.Expr.var "l" }
+  -- 56d13246e1533829
+
+def Concurrency.Adaptive.Spec.counterSections :
+  Concurrency.Adaptive.Spec.Sections :=
+  { sites := Concurrency.Adaptive.Spec.counterSites, secs := [Concurrency.Adaptive.Spec.counterSec] }
+  -- 730fc1481f9ea537
+
+theorem Concurrency.Adaptive.Spec.counterSections_ok :
+  Concurrency.Adaptive.Spec.counterSections.ok Concurrency.Adaptive.Spec.progA = Bool.true
+  -- 543114235c342ff3; axioms [propext]
+
+theorem Concurrency.Adaptive.Spec.counterSites_strict :
+  Concurrency.Adaptive.Spec.counterSites.strict Concurrency.Adaptive.Spec.progA = Bool.true
+  -- 3a0b1526a9d91e18; axioms [propext]
+
+theorem Concurrency.Adaptive.Spec.counter_caller :
+  Concurrency.Adaptive.Spec.Caller Concurrency.Adaptive.Spec.counterA
+    Concurrency.Adaptive.Spec.counterSites fun x x_1 => True
+  -- be3c7793fe9e2acd; axioms [Classical.choice, Quot.sound, propext]
+
+theorem Concurrency.Adaptive.Spec.counter_inSec :
+  ∀ (c : Model.Cpu), Concurrency.Adaptive.Spec.holdsA c ↔ Concurrency.Adaptive.Spec.counterSec.inSec c
+  -- a121a87da82d8417; axioms [Classical.choice, Quot.sound, propext]
+
+theorem Concurrency.Adaptive.Spec.counter_mutex :
+  ∀ {n : Nat} {s : Model.Sys n},
+    Model.Reach Concurrency.Adaptive.Spec.progA (Model.init n) s →
+      ∀ (c c' : Fin n),
+        Concurrency.Adaptive.Spec.holdsA (s.cpu c) →
+          Concurrency.Adaptive.Spec.holdsA (s.cpu c') → (s.cpu c).l "l" = (s.cpu c').l "l" → c = c'
+  -- c796b47a11ab8b3c; axioms [Classical.choice, Quot.sound, propext]
+
+theorem Concurrency.Adaptive.Spec.eval_stable :
+  ∀ {c c' : Model.Cpu},
+    c'.id = c.id →
+      ∀ {e : Model.Expr},
+        (∀ (y : String), Concurrency.Adaptive.Spec.usesL y e = Bool.true → c'.l y = c.l y) →
+          Model.Expr.eval c' e = Model.Expr.eval c e
+  -- 1ff3f4658870cbb1; axioms [Classical.choice, Quot.sound, propext]
+
+theorem Concurrency.Adaptive.Spec.exec_pc_nexts :
+  ∀ (g : Model.Store) (c : Model.Cpu) (v : Nat) (ins : Model.Instr),
+    (Model.execInstr g c v ins).snd.pc ∈ Concurrency.Adaptive.Spec.nexts ins c.pc
+  -- 5ee515ecb60f4bdc; axioms [propext]
+
+def Concurrency.Adaptive.Spec.nexts :
+  Model.Instr → Nat → List Nat :=
+  fun ins pc =>
+    match ins with
+    | Model.Instr.br Model.Cond.tt ifFalse => [pc + 1]
+    | x => ins.nextPcs pc
+  -- 32d386401997f671
+
+theorem Concurrency.Adaptive.Spec.owner_step :
+  ∀ {n : Nat} {prog : List Model.Instr} {S : Concurrency.Adaptive.Spec.Sites},
+    S.strict prog = Bool.true →
+      ∀ (s : Model.Sys n) (k : Fin n) (v l : Nat),
+        (Model.step prog s k v).g "owner" l ≠ s.g "owner" l →
+          (s.cpu k).l "l" = l ∧
+            ((s.g "owner" l = 0 ∧
+                (Model.step prog s k v).g "owner" l = (s.cpu k).l "self" ∧
+                  ∃ b, b ∈ S.acq ∧ (s.cpu k).pc = b + 3) ∨
+              (Model.step prog s k v).g "owner" l = 0 ∧ (s.cpu k).pc ∈ S.rel)
+  -- ba7c1887b340c059; axioms [Classical.choice, Quot.sound, propext]
+
+def Concurrency.Adaptive.Spec.relXchg :
+  Model.Instr :=
+  Model.Instr.xchg "_" (Concurrency.Adaptive.ownerOf (Model.Expr.var "l")) Concurrency.Adaptive.cNONE
+  -- c84f8264b0fadffe
+
+theorem Concurrency.Adaptive.Spec.release_step :
+  ∀ (g : Model.Store) (c : Model.Cpu) (v : Nat),
+    (Model.execInstr g c v Concurrency.Adaptive.Spec.relXchg).fst = g.set "owner" (c.l "l") 0
+  -- 102268da6e1e3177; axioms [propext]
+
+theorem Concurrency.Adaptive.Spec.site_at :
+  ∀ {prog : List Model.Instr} {S : Concurrency.Adaptive.Spec.Sites},
+    S.ok prog = Bool.true →
+      ∀ {b : Nat},
+        b ∈ S.acq →
+          ∀ {i : Nat},
+            i < 8 → prog[b + i]? = (Model.compile Concurrency.Adaptive.Spec.absAcquire b)[i]?
+  -- 6ef381b18b16034f; axioms [Quot.sound, propext]
+
+theorem Concurrency.Adaptive.Spec.tst_at :
+  ∀ (b : Nat),
+    (Model.compile Concurrency.Adaptive.Spec.absAcquire b)[4]? =
+      Option.some
+        (Model.Instr.br (Model.Cond.eq (Model.Expr.var "old") Concurrency.Adaptive.cNONE) (b + 7))
+  -- 30e4dc27dbcb1e1b; axioms [propext]
+
+def Concurrency.Adaptive.Spec.usesL :
+  String → Model.Expr → Bool :=
+  fun y x => Model.Expr.brecOn x (Concurrency.Adaptive.Spec.usesL._f y)
+  -- c977c0d2b9e85c6f
+
+## model.Call: 28 declarations
+
+structure Model.Call.Contract :
+  Type
+  Model.Call.Contract.mk :
+    List String → List String → List Model.Call.Spec → Model.Call.Contract
+  -- cba7e84b2cfebac3
+
+def Model.Call.Contract.drops :
+  Model.Call.Contract → Model.RMap → Bool :=
+  fun K m => (K.privW.all fun w => !m.keepW w) && K.privL.all fun x => !m.keepL x
+  -- dc00af5bb3694782
+
+def Model.Call.Contract.find :
+  Model.Call.Contract → Model.Stmt → Option Model.Call.Spec :=
+  fun K b => List.find? (fun sp => Decidable.decide (sp.abs = b)) K.specs
+  -- 716985eb305b5b62
+
+def Model.Call.Contract.inline :
+  Model.Call.Contract → Model.Stmt → Model.Stmt :=
+  fun K x => Model.Stmt.brecOn x (Model.Call.Contract.inline._f K)
+  -- 754fe84c019bce67
+
+def Model.Call.Contract.keepL :
+  Model.Call.Contract → String → Bool :=
+  fun K x => !K.privL.contains x
+  -- ef25adc6139cf20c
+
+def Model.Call.Contract.keepW :
+  Model.Call.Contract → String → Bool :=
+  fun K w => !K.privW.contains w
+  -- 6ce26dd46b4143cf
+
+def Model.Call.Contract.ok :
+  Model.Call.Contract → Bool :=
+  fun K => K.specs.all K.specOK
+  -- d3d0c88d279fb795
+
+def Model.Call.Contract.phi :
+  Model.Call.Contract → Model.Stmt → Nat → Nat :=
+  fun K x x_1 => Model.Stmt.brecOn (motive := fun x => Nat → Nat) x (Model.Call.Contract.phi._f K) x_1
+  -- 5bf7eb17cb911265
+
+def Model.Call.Contract.phiT :
+  Model.Call.Contract → Model.Stmt → Nat → Nat :=
+  fun K s p => (K.phiTab s).getD p s.size
+  -- 009f7fe716eb7b69
+
+theorem Model.Call.Contract.phiT_eq :
+  ∀ (K : Model.Call.Contract),
+    K.ok = Bool.true → ∀ (s : Model.Stmt), K.tight s = Bool.true → K.phiT s = K.phi s
+  -- 12001aa2b7b14362; axioms [Quot.sound, propext]
+
+def Model.Call.Contract.phiTab :
+  Model.Call.Contract → Model.Stmt → List Nat :=
+  fun K s => K.tabAux s 0 []
+  -- 42d7150298de3f51
+
+theorem Model.Call.Contract.refines :
+  ∀ (K : Model.Call.Contract),
+    K.ok = Bool.true →
+      ∀ (sA : Model.Stmt),
+        Model.respects (K.rmap sA) (Model.compile sA 0) = Bool.true →
+          ∀ {n : Nat} {s : Model.Sys n},
+            Model.Reach (Model.compile (K.inline sA) 0) (Model.init n) s →
+              ∃ s',
+                Model.Reach (Model.compile sA 0) (Model.init n) s' ∧
+                  (K.rmap sA).absS s = (K.rmap sA).projS s'
+  -- e53707b8bb8345ab; axioms [Quot.sound, propext]
+
+def Model.Call.Contract.rmap :
+  Model.Call.Contract → Model.Stmt → Model.RMap :=
+  fun K sA => K.rmapOf (K.phi sA)
+  -- 444b3d52aa28f331
+
+def Model.Call.Contract.rmapOf :
+  Model.Call.Contract → (Nat → Nat) → Model.RMap :=
+  fun K f => { keepW := K.keepW, keepL := K.keepL, φ := f }
+  -- 799f2bc52dfa4607
+
+theorem Model.Call.Contract.simOK_inline :
+  ∀ (K : Model.Call.Contract),
+    K.ok = Bool.true →
+      ∀ (sA : Model.Stmt),
+        Model.respects (K.rmap sA) (Model.compile sA 0) = Bool.true →
+          Model.simOK (K.rmap sA) (Model.compile (K.inline sA) 0) (Model.compile sA 0) = Bool.true
+  -- 45e7c7b87ada8dad; axioms [Quot.sound, propext]
+
+theorem Model.Call.Contract.simOK_inline_of :
+  ∀ (K : Model.Call.Contract),
+    K.ok = Bool.true →
+      ∀ (sA : Model.Stmt) (m : Model.RMap),
+        m.φ = K.phi sA →
+          K.drops m = Bool.true →
+            Model.respects (K.rmap sA) (Model.compile sA 0) = Bool.true →
+              Model.respects m (Model.compile sA 0) = Bool.true →
+                Model.simOK m (Model.compile (K.inline sA) 0) (Model.compile sA 0) = Bool.true
+  -- 37c2eef5f2ff97e5; axioms [Quot.sound, propext]
+
+def Model.Call.Contract.specOK :
+  Model.Call.Contract → Model.Call.Spec → Bool :=
+  fun K sp =>
+    Model.Call.closed sp.abs && Model.Call.closed sp.conc && sp.map.length == sp.conc.size &&
+          sp.phi0 0 == 0 &&
+        Model.Call.succsIn (Model.compile sp.conc 0) &&
+      Model.simOK (K.rmapOf sp.phi0) (Model.compile sp.conc 0) (Model.compile sp.abs 0)
+  -- d5e9bd030cecca2d
+
+def Model.Call.Contract.tabAux :
+  Model.Call.Contract → Model.Stmt → Nat → List Nat → List Nat :=
+  fun K x x_1 x_2 =>
+    Model.Stmt.brecOn (motive := fun x => Nat → List Nat → List Nat) x
+      (Model.Call.Contract.tabAux._f K) x_1 x_2
+  -- 6cd5570772ea6768
+
+def Model.Call.Contract.tight :
+  Model.Call.Contract → Model.Stmt → Bool :=
+  fun K x => Model.Stmt.brecOn x (Model.Call.Contract.tight._f K)
+  -- ad405217d67e6795
+
+def Model.Call.Contract.walkAll :
+  (Nat → Nat → Bool) → Nat → List Nat → Nat → Nat → Bool :=
+  fun f d x x_1 x_2 =>
+    Nat.brecOn (motive := fun x => List Nat → Nat → Bool) x_2 (Model.Call.Contract.walkAll._f f d) x
+      x_1
+  -- 1070e3bc43faa8f6
+
+structure Model.Call.Spec :
+  Type
+  Model.Call.Spec.mk :
+    Model.Stmt → Model.Stmt → List Nat → Model.Call.Spec
+  -- e3567b29237c4460
+
+def Model.Call.Spec.phi0 :
+  Model.Call.Spec → Nat → Nat :=
+  fun sp i => sp.map.getD i sp.abs.size
+  -- 66ca59803ebff20b
+
+def Model.Call.closed :
+  Model.Stmt → Bool :=
+  fun x => Model.Stmt.brecOn x Model.Call.closed._f
+  -- 0485be9fba7f8743
+
+def Model.Call.instrOK :
+  Model.RMap → List Model.Instr → Nat → Model.Instr → Bool :=
+  fun m Pa p ins => Model.stutterOK m p ins || Model.matchOK m Pa p ins
+  -- adaa74217537f0aa
+
+def Model.Call.shift :
+  Nat → Model.Instr → Model.Instr :=
+  fun d x =>
+    match x with
+    | Model.Instr.br c t => Model.Instr.br c (t + d)
+    | Model.Instr.jmp t => Model.Instr.jmp (t + d)
+    | i => i
+  -- c81ab5958a663823
+
+def Model.Call.succsIn :
+  List Model.Instr → Bool :=
+  fun code =>
+    (List.range code.length).all fun p =>
+      match code[p]? with
+      | Option.some ins => (Model.Instr.succs p ins).all fun q => Decidable.decide (q ≤ code.length)
+      | Option.none => Bool.true
+  -- 230e71d9460b606d
+
+def Model.instDecidableEqStmt :
+  DecidableEq Model.Stmt :=
+  Model.instDecidableEqStmt.decEq
+  -- d6a04ef0762f9cfa
+
+def Model.instDecidableEqStmt.decEq :
+  (x x_1 : Model.Stmt) → Decidable (x = x_1) :=
+  fun x x_1 =>
+    Model.Stmt.brecOn (motive := fun x => (x_2 : Model.Stmt) → Decidable (x = x_2)) x
+      Model.instDecidableEqStmt.decEq._f x_1
+  -- 768e26f25a6b225b
+
+## stated with 464 declarations of this tree, hashed together: 9118e156bdac976e

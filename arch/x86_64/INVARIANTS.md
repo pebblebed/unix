@@ -2825,7 +2825,7 @@ establishes is taken as an axiom by everything that runs after it.
     frame_alloc (emitted, frame.c) is to the slab's proof one step
     that turns some free frame's owner word into the tag or returns
     FRAME_NONE, and frame_free one step that turns the word of a
-    frame the slab owns back to 0: frame.lean's `one_owner` and
+    frame the slab owns back to 0: frame_c.lean's `one_owner` and
     `freed_once`, read as a specification, with no theorem yet
     joining the two programs; and every other owner of frames is
     assumed to leave a frame tagged FRAME_OWNER_SLAB alone (the

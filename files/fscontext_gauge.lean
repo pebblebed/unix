@@ -1,5 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import files.fscontext_inv
+import files.fscontext_reach
 
 /-!
 # files/fscontext_gauge.lean

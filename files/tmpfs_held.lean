@@ -388,8 +388,6 @@ def test (acq rel : Stmt) : Stmt :=
       (seqs [.assign "n" (v "po"), ownPut "n", .assign "po" (.lit 0)])
       .skip]))
 
-/-- The program as the C has it, the real lock inlined. -/
-def progC : List Instr := compile (test acquire release) 0
 /-- The program the proof is over, the lock's specification inlined. -/
 def prog : List Instr := compile (test absAcquire absRelease) 0
 

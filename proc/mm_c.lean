@@ -38,6 +38,9 @@ set_option warningAsError true
 namespace Proc.Mm
 open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
 
+/-- The program as the C has it, the real lock inlined. -/
+def progC : List Instr := compile (test acquire release) 0
+
 variable {n : Nat} {s : Sys n}
 
 /-- The map: the pc map is constructed from the test's statement

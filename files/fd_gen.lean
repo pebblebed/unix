@@ -7,9 +7,10 @@ modules so that an edit to model/Print.lean rebuilds the generators
 alone (HACKING.md, "Build times"). It imports the module that holds the
 theorems, so no C is emitted from a failed proof. The text is
 files/fdg.lean's, the table that grows (PLAN.md, c26 and c26b), with
-the storages' words (`true`) and the lock's real bodies: the
-operations of `progC`, whose invariant, refinement and x86-TSO
-theorems files/fdg_tso.lean and what it imports hold. -/
+the storages' words (`true`): the operations of `progC`, whose
+invariant, refinement and x86-TSO theorems files/fdg_tso.lean and
+what it imports hold. A call of the lock prints its text and never
+its body, so the bodies passed here are the abstract ones. -/
 
 namespace Files.FdGen
 open Files.Fdg
@@ -56,7 +57,7 @@ def growFn : Fn :=
     extraLocals := ["ns"] }
 def copyFn : Fn :=
   { name := "fdtable_copy", params := "struct fdtable *src", paramNames := ["src"],
-    body := copy true acquire release, retType := "struct fdtable *", retVal := some (.var "nt"),
+    body := copy true absAcquire absRelease, retType := "struct fdtable *", retVal := some (.var "nt"),
     extraLocals := ["nt"] }
 def getFn : Fn :=
   { name := "fdtable_get", params := "struct fdtable *fdt", paramNames := ["fdt"],
@@ -65,45 +66,45 @@ def putFn : Fn :=
   { name := "fdtable_put", params := "struct fdtable *fdt", paramNames := ["fdt"], body := put true }
 def closeExecFn : Fn :=
   { name := "fdtable_close_exec", params := "struct fdtable *fdt", paramNames := ["fdt"],
-    body := closeExec true acquire release }
+    body := closeExec true absAcquire absRelease }
 def installFn : Fn :=
   { name := "fd_install", params := "struct fdtable *fdt, struct file *f, bool cloexec, uint64_t minfd",
-    paramNames := ["fdt", "f", "cloexec", "minfd"], body := install true acquire release,
+    paramNames := ["fdt", "f", "cloexec", "minfd"], body := install true absAcquire absRelease,
     retType := "uint64_t", retVal := some (.var "r"),
     extraLocals := ["gr"] }
 def reserveFn : Fn :=
   { name := "fd_reserve", params := "struct fdtable *fdt, uint64_t minfd",
-    paramNames := ["fdt", "minfd"], body := reserve true acquire release,
+    paramNames := ["fdt", "minfd"], body := reserve true absAcquire absRelease,
     retType := "uint64_t", retVal := some (.var "r"),
     extraLocals := ["gr"] }
 def commitFn : Fn :=
   { name := "fd_commit", params := "struct fdtable *fdt, uint64_t fd, struct file *f, bool cloexec",
-    paramNames := ["fdt", "fd", "f", "cloexec"], body := commit true acquire release }
+    paramNames := ["fdt", "fd", "f", "cloexec"], body := commit true absAcquire absRelease }
 def unreserveFn : Fn :=
   { name := "fd_unreserve", params := "struct fdtable *fdt, uint64_t fd", paramNames := ["fdt", "fd"],
-    body := unreserve true acquire release }
+    body := unreserve true absAcquire absRelease }
 def lookupFn : Fn :=
   { name := "fd_lookup", params := "struct fdtable *fdt, uint64_t fd", paramNames := ["fdt", "fd"],
-    body := lookup true acquire release, retType := "struct file *", retVal := some (.var "f") }
+    body := lookup true absAcquire absRelease, retType := "struct file *", retVal := some (.var "f") }
 def closeFn : Fn :=
   { name := "fd_close", params := "struct fdtable *fdt, uint64_t fd", paramNames := ["fdt", "fd"],
-    body := close true acquire release, retType := "uint64_t", retVal := some (.var "r") }
+    body := close true absAcquire absRelease, retType := "uint64_t", retVal := some (.var "r") }
 def dup2Fn : Fn :=
   { name := "fd_dup2", params := "struct fdtable *fdt, uint64_t oldfd, uint64_t newfd, bool cloexec",
-    paramNames := ["fdt", "oldfd", "newfd", "cloexec"], body := dup2 true acquire release,
+    paramNames := ["fdt", "oldfd", "newfd", "cloexec"], body := dup2 true absAcquire absRelease,
     retType := "uint64_t", retVal := some (.var "r"),
     extraLocals := ["gr"] }
 def getClFn : Fn :=
   { name := "fd_get_cloexec", params := "struct fdtable *fdt, uint64_t fd", paramNames := ["fdt", "fd"],
-    body := getCl true acquire release, retType := "uint64_t", retVal := some (.var "r") }
+    body := getCl true absAcquire absRelease, retType := "uint64_t", retVal := some (.var "r") }
 def setClFn : Fn :=
   { name := "fd_set_cloexec", params := "struct fdtable *fdt, uint64_t fd, bool on",
-    paramNames := ["fdt", "fd", "on"], body := setCl true acquire release,
+    paramNames := ["fdt", "fd", "on"], body := setCl true absAcquire absRelease,
     retType := "uint64_t", retVal := some (.var "r") }
 
 def sizeFn : Fn :=
   { name := "fd_size", params := "struct fdtable *fdt", paramNames := ["fdt"],
-    body := size acquire release, retType := "uint64_t", retVal := some (.var "r") }
+    body := size absAcquire absRelease, retType := "uint64_t", retVal := some (.var "r") }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.

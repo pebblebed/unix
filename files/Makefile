@@ -146,7 +146,7 @@ FDLEAN := fdg.lean fdg_lem.lean fdg_data.lean fdg_step.lean fdg_w1.lean fdg_w2.l
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
 FSLEAN := fscontext.lean fscontext_data.lean fscontext_step.lean fscontext_w1.lean fscontext_w2.lean \
-          fscontext_inv.lean fscontext_tso.lean fscontext_umask.lean fscontext_gen.lean \
+          fscontext_reach.lean fscontext_inv.lean fscontext_tso.lean fscontext_umask.lean fscontext_gen.lean \
           $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean $(ROOT)/model/DRF.lean \
           $(ROOT)/model/Lag.lean $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean \
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean

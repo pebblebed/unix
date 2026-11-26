@@ -40,7 +40,7 @@ def newFn : Fn :=
     extraLocals := ["nt"] }
 def copyFn : Fn :=
   { name := "fscontext_copy", params := "struct fscontext *src", paramNames := ["src"],
-    body := copy acquire release, retType := "struct fscontext *", retVal := some (.var "nt"),
+    body := copy absAcquire absRelease, retType := "struct fscontext *", retVal := some (.var "nt"),
     extraLocals := ["nt"] }
 def getFn : Fn :=
   { name := "fscontext_get", params := "struct fscontext *fc", paramNames := ["fc"],
@@ -49,13 +49,13 @@ def putFn : Fn :=
   { name := "fscontext_put", params := "struct fscontext *fc", paramNames := ["fc"], body := put }
 def cwdFn : Fn :=
   { name := "fscontext_cwd", params := "struct fscontext *fc", paramNames := ["fc"],
-    body := cwd acquire release, retType := "struct vnode *", retVal := some (.var "f") }
+    body := cwd absAcquire absRelease, retType := "struct vnode *", retVal := some (.var "f") }
 def rootFn : Fn :=
   { name := "fscontext_root", params := "struct fscontext *fc", paramNames := ["fc"],
-    body := root acquire release, retType := "struct vnode *", retVal := some (.var "f") }
+    body := root absAcquire absRelease, retType := "struct vnode *", retVal := some (.var "f") }
 def setCwdFn : Fn :=
   { name := "fscontext_set_cwd", params := "struct fscontext *fc, struct vnode *nv",
-    paramNames := ["fc", "nv"], body := setCwd acquire release }
+    paramNames := ["fc", "nv"], body := setCwd absAcquire absRelease }
 
 def umaskFn : Fn :=
   { name := "fscontext_umask", params := "struct fscontext *fc, uint64_t m", paramNames := ["fc", "m"],

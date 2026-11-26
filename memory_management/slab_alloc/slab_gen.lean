@@ -42,11 +42,11 @@ def ctx : Ctx where
 
 def allocFn : Fn :=
   { name := "slab_alloc", params := "uint64_t size", paramNames := ["size"],
-    body := alloc acquire release, retType := "uint64_t", retVal := some (.var "o"),
+    body := alloc absAcquire absRelease, retType := "uint64_t", retVal := some (.var "o"),
     extraLocals := ["f", "base"] }
 def freeFn : Fn :=
   { name := "slab_free", params := "uint64_t p", paramNames := ["p"],
-    body := free acquire release, extraLocals := ["f", "base"] }
+    body := free absAcquire absRelease, extraLocals := ["f", "base"] }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.

@@ -1,5 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import memory_management.page_alloc.frame
+import memory_management.page_alloc.frame_c
 import memory_management.page_alloc.share
 import memory_management.boot_alloc_inv
 import memory_management.slab_alloc.slab_thm
@@ -21,7 +21,7 @@ import files.walk_run
 import files.epoll_wake
 import proc.mm_c
 import vm.space_prot
-import vm.space_sim
+import vm.space_c
 import vm.tlb_untouched
 import arch.x86_64.hal.uaccess_table
 import arch.x86_64.hal.uaccess_wrap
@@ -1087,15 +1087,17 @@ theorem locks_never_masked :
     (Unmasked Files.Fsc.progA ∧ Unmasked Files.Fsc.progC) ∧
     (Unmasked Files.Fdg.progA ∧ Unmasked Files.Fdg.progC) ∧ Unmasked Files.Unixname.prog ∧
     Unmasked Files.Vn.prog :=
-  ⟨adaptive_acquire_unmasked, adaptive_release_unmasked, tmpfs_dir_unmasked, tmpfs_pages_unmasked,
+  ⟨Concurrency.Adaptive.Spec.adaptive_acquire_unmasked,
+   Concurrency.Adaptive.Spec.adaptive_release_unmasked, tmpfs_dir_unmasked, tmpfs_pages_unmasked,
    mtabd_unmasked, fuse_node_unmasked, epoll_unmasked, pipe2_unmasked, fscontext_unmasked,
    fdg_unmasked, unixname_unmasked, vnode_unmasked⟩
 
 def stubsAreBounded : Row where
   guarantee := "Stubs are bounded"
   status := .backedInPart
-  theorems := [``Files.Unmasked.never_masks, ``Files.Unmasked.adaptive_acquire_unmasked,
-    ``Files.Unmasked.adaptive_release_unmasked, ``Files.Unmasked.tmpfs_dir_unmasked,
+  theorems := [``Files.Unmasked.never_masks,
+    ``Concurrency.Adaptive.Spec.adaptive_acquire_unmasked,
+    ``Concurrency.Adaptive.Spec.adaptive_release_unmasked, ``Files.Unmasked.tmpfs_dir_unmasked,
     ``Files.Unmasked.tmpfs_pages_unmasked, ``Files.Unmasked.mtabd_unmasked,
     ``Files.Unmasked.fuse_node_unmasked, ``Files.Unmasked.epoll_unmasked,
     ``Files.Unmasked.pipe2_unmasked, ``Files.Unmasked.fscontext_unmasked,

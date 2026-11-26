@@ -51,21 +51,21 @@ def ctx : Ctx where
 def mapFn : Fn :=
   { name := "space_map", params := "struct space *S, uintptr_t va, struct frame *f, uint64_t prot",
     paramNames := ["S", "va", "f", "prot"],
-    body := map acquire release, extraLocals := ["l", "e", "word"] }
+    body := map absAcquire absRelease, extraLocals := ["l", "e", "word"] }
 def protectFn : Fn :=
   { name := "space_protect", params := "struct space *S, uintptr_t va, uint64_t prot",
     paramNames := ["S", "va", "prot"],
-    body := protect acquire release, extraLocals := ["l", "e", "f", "old", "word"] }
+    body := protect absAcquire absRelease, extraLocals := ["l", "e", "f", "old", "word"] }
 def unmapRunFn : Fn :=
   { name := "space_unmap_run", params := "struct space *S, uintptr_t va, uint64_t n", paramNames := ["S", "va", "n"],
-    body := unmapRun acquire release, retType := "struct frame *", retVal := some (.var "head"),
+    body := unmapRun absAcquire absRelease, retType := "struct frame *", retVal := some (.var "head"),
     extraLocals := ["l", "e", "f"] }
 def destroyFn : Fn :=
   { name := "space_destroy", params := "struct space *S", paramNames := ["S"],
-    body := destroy acquire release, extraLocals := ["l"] }
+    body := destroy absAcquire absRelease, extraLocals := ["l"] }
 def trimFn : Fn :=
   { name := "space_trim", params := "struct space *S, uintptr_t va, uintptr_t end", paramNames := ["S", "va", "end"],
-    body := trim acquire release, extraLocals := ["l", "k"] }
+    body := trim absAcquire absRelease, extraLocals := ["l", "k"] }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.

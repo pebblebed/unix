@@ -15,8 +15,8 @@ What is emitted is tmpfs_held.lean's three functions (`handOut`,
 emitted files/vnode.c and files/mtabd.c: read against the test;
 files/INVARIANTS.md). The lock's index `l` emits nothing. The calls
 print their text: the name lock (adaptive_acquire and
-adaptive_release on `&tf->lock`), with the real bodies as the
-callees (the proofs are of the lock's specification), and
+adaptive_release on `&tf->lock`; a call's body is never printed,
+and the bodies passed here are the lock's specification's), and
 files/vnode.c's `vnode_put` of the storage node's record
 (`&n->own`), whose release at zero is files/tmpfs.c's tmpfs_release,
 trusted. A node is a number in the model and `struct tmpfs_node *`
@@ -43,13 +43,13 @@ def ctx : Ctx where
 
 def handOutFn : Fn :=
   { name := "tmpfs_hand_out", params := "struct tmpfs *tf, struct tmpfs_node *n", paramNames := ["tf", "n"],
-    body := handOut acquire release }
+    body := handOut absAcquire absRelease }
 def heldReleaseFn : Fn :=
   { name := "tmpfs_held_release", params := "struct tmpfs *tf, struct tmpfs_node *n",
     paramNames := ["tf", "n"], body := heldRelease }
 def heldBusyFn : Fn :=
   { name := "tmpfs_held_busy", params := "struct tmpfs *tf", paramNames := ["tf"],
-    body := heldBusy acquire release, retType := "uint64_t", retVal := some (.var "bz") }
+    body := heldBusy absAcquire absRelease, retType := "uint64_t", retVal := some (.var "bz") }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.

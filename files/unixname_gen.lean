@@ -8,9 +8,10 @@ files/unixname_thm.lean, and so the invariant and its step theorem:
 no C is emitted from a failed proof.
 
 What is emitted is files/unixname.lean's eight operations with the
-adaptive lock's real bodies as their calls' text (the proofs are of
-the lock's specification, concurrency/adaptive_spec.lean), not its
-`test`. A record is `r` in the model and in the C, a number 1 to
+adaptive lock's calls as their text, a call's body never printed
+(the proofs are of the lock's specification,
+concurrency/adaptive_spec.lean, and so are the bodies passed here:
+this module imports nothing of the real lock), not its `test`. A record is `r` in the model and in the C, a number 1 to
 UNIX_NAMES_MAX, and its words are fields of `unix_names[r]`
 (files/unixname_prims.h); a record's cell `j` is `unix_q[r *
 UNIX_BACKLOG_MAX + j]` with its stamp in `unix_qs`. A connection, a
@@ -38,21 +39,21 @@ def allocFn : Fn :=
     retType := "uint64_t", retVal := some (.var "r") }
 def bindFn : Fn :=
   { name := "unix_name_bind", params := "uint64_t r, uint64_t key", paramNames := ["r", "key"],
-    body := bindS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := bindS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "uint64_t", retVal := some (.var "x"), extraLocals := ["k2"] }
 def listenFn : Fn :=
   { name := "unix_name_listen", params := "uint64_t r, uint64_t bl", paramNames := ["r", "bl"], body := listenS }
 def connectFn : Fn :=
   { name := "unix_name_connect", params := "uint64_t key, uint64_t e", paramNames := ["key", "e"],
-    body := connectS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := connectS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "uint64_t", retVal := some (.var "x"), extraLocals := ["k2"] }
 def acceptFn : Fn :=
   { name := "unix_name_accept", params := "uint64_t r", paramNames := ["r"],
-    body := acceptS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := acceptS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "uint64_t", retVal := some (.var "e") }
 def unbindFn : Fn :=
   { name := "unix_name_unbind", params := "uint64_t r", paramNames := ["r"],
-    body := unbindS Concurrency.Adaptive.acquire Concurrency.Adaptive.release }
+    body := unbindS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease }
 def drainFn : Fn :=
   { name := "unix_name_drain", params := "uint64_t r", paramNames := ["r"], body := drainS,
     retType := "uint64_t", retVal := some (.var "e") }

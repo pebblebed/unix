@@ -113,6 +113,11 @@ Map of the source tree:
                          map also as a list built in one pass and
                          proved equal to it, for a client whose
                          theorems read it at many pcs),
+                         Flag.lean (a program that never writes the
+                         interrupt flag never changes it: the
+                         vocabulary of files/unmasked.lean, here so
+                         that the lock's contract can ask it of its
+                         bodies),
                          Sim.lean (forward simulation against an
                          abstract program with state of its own: one
                          real step answered by any number of abstract
@@ -342,6 +347,10 @@ Map of the source tree:
       corelock.lean      ticket lock: program, mutual-exclusion
                          proof; corelock_gen.lean prints corelock.c
       corelock.c         generated; corelock.h, corelock_prims.h
+      adaptive_words.lean  the lock's constants and words and the
+                         tests' prologue: what its real bodies, its
+                         abstract bodies and its contract are all
+                         written with
       adaptive.lean      the adaptive lock's word protocol with the
                          turnstile abstracted to a membership word and
                          a count: the invariant and its lemmas
@@ -369,13 +378,22 @@ Map of the source tree:
       adaptive_tso.lean  the two bounds as counts over x86-TSO runs,
                          flushes interleaved: the same numbers
       adaptive_spec.lean the lock to its clients: abstract acquire and
-                         release bodies, the real bodies' pc maps, and
-                         a first client proved by refinement
-      adaptive_call.lean the lock as a callee (model/Call.lean): its
-                         contract (`lockContract`), the one check of
-                         its real bodies, and adaptive_spec.lean's
-                         counter carried to them by it, beside the old
-                         route
+                         release bodies, the lock's own names, and a
+                         first client proved over them; imports
+                         nothing of the real lock (x-seal-lock)
+      adaptive_call.lean THE LEAF, where the abstract bodies and the
+                         real ones meet (model/Call.lean): the real
+                         bodies' pc maps, the contract
+                         (`lockContract`), its one check of the real
+                         bodies, and adaptive_spec.lean's counter
+                         carried to them by it
+      adaptive_present.lean  the second leaf: the present bodies meet
+                         what adaptive_contract.lean states (`callee`,
+                         `present_behind`, `Caller.frame`,
+                         `present_live`), and write no interrupt flag
+      adaptive_contract.pin  the contract's statements as they
+                         elaborated, recorded; tools/contractpin.py
+                         compares on every make
       adaptive_contract.lean  the contract's two sides as statements:
                          what a caller holds (`Caller`), what the lock
                          gives (`Callee`: the frame; acquire and
@@ -386,7 +404,8 @@ Map of the source tree:
                          bodies owe to stand behind the contract
                          (`Behind`) and what the lending family owes
                          (`LendingOwes`, stated, not proved), the
-                         liveness side by name (`Live`)
+                         liveness side by name (`Live`); statements
+                         only, nothing of the real lock imported
       adaptive_nest.lean the same exclusion for nested sections, of
                          a real client: the mm's lock held around
                          the space's (proc/mm_calls.lean, read and
@@ -1302,9 +1321,10 @@ Map of the source tree:
       page_alloc/
          frame.lean      the page frame allocator: a free list under the
                          adaptive lock, proved against the lock's
-                         specification and carried to the real bodies
-                         by the lock's contract (model/Call.lean);
-                         frame_gen.lean prints frame.c
+                         specification; frame_gen.lean prints frame.c
+         frame_c.lean    the same carried to the lock's real bodies
+                         by its contract (model/Call.lean): `progC`,
+                         `sim_ok`, frames, one_owner, freed_once
          frame_call.lean its mutual exclusion as a corollary of the
                          lock's (adaptive_contract.lean), frame.lean's
                          own proof of it left standing
@@ -1379,7 +1399,9 @@ Map of the source tree:
                          specification; every program step a step of
                          the TLB machine, so every frame of the chain
                          kva_unmap_run returns is in no TLB and no
-                         table; kva_gen.lean prints kva.c
+                         table; kva_gen.lean prints kva.c;
+                         kva_c.lean the same carried to the lock's
+                         real bodies by its contract
       kva_tso.lean       the same under x86-TSO: drf_tso applied to the
                          concrete program
       kva_walk_tso.lean  the page walker as a participant: the
@@ -1523,7 +1545,9 @@ Map of the source tree:
                          the eviction and the leave round;
                          space_step_a.lean to space_step_i.lean a
                          window of the step theorem each, and
-                         space_step.lean their join, inv_reach
+                         space_step.lean their join, inv_reach;
+                         space_c.lean the headlines carried to the
+                         lock's real bodies by its contract
       space.lean         map, the batched unmap, the trim of an empty
                          page table and the destroy of a
                          space's user half under the space's lock, the
@@ -1765,6 +1789,8 @@ Map of the source tree:
                          fscontext_step.lean the closers,
                          fscontext_w1..2.lean the windows
                          (fscontext_regen.py writes them),
+                         fscontext_reach.lean their join (inv_step,
+                         inv_reach),
                          fscontext_inv.lean the refinement and the
                          theorems (vnode_count, freed_unnamed,
                          named_live, get_live, never_null,
@@ -2196,7 +2222,12 @@ Map of the source tree:
                          fetch-linux.sh for the differential tests,
                          busybox-build.sh for the shell;
                          lean-guard.sh, the memory watchdog for proof
-                         builds (HACKING.md, "Memory")
+                         builds (HACKING.md, "Memory");
+                         sealcheck.py and sealcheck.allow, which
+                         modules import the adaptive lock's real
+                         bodies, and contractpin.py, the lock's
+                         contract against its recorded statements
+                         (PLAN.md, x-seal-lock; both run by make)
       qemu.sh            boot an image with serial on the terminal
    build/                kernel.elf and kernel.bin (not committed)
 ```

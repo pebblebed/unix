@@ -43,7 +43,7 @@ def newFn : Fn :=
     body := new, retType := "struct mm *", retVal := some (.var "n"), extraLocals := ["n"] }
 def forkFn : Fn :=
   { name := "mm_fork", params := "struct mm *mm", paramNames := ["mm"],
-    body := fork acquire release, retType := "struct mm *", retVal := some (.var "n"),
+    body := fork absAcquire absRelease, retType := "struct mm *", retVal := some (.var "n"),
     extraLocals := ["n", "ns"] }
 def getFn : Fn :=
   { name := "mm_get", params := "struct mm *mm", paramNames := ["mm"],

@@ -202,8 +202,6 @@ def client (acq rel : Stmt) (mm : Expr) : Stmt :=
 def prog : List Instr := compile (client absAcquire absRelease MM) 0
 /-- A lock a group: the mm lock is 2 or 3 by the CPU's parity. -/
 def progTwo : List Instr := compile (client absAcquire absRelease (.add (.lit 2) (.mod .cpu (.lit 2)))) 0
-/-- One mm lock a space, the adaptive lock's real bodies inlined. -/
-def progC : List Instr := compile (client acquire release MM) 0
 
 set_option maxRecDepth 8000 in
 theorem prog_eq : prog =

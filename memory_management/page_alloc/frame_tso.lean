@@ -1,5 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import memory_management.page_alloc.frame
+import memory_management.page_alloc.frame_c
 import model.DRF
 
 /-!

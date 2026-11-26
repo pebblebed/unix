@@ -39,6 +39,9 @@ set_option warningAsError true
 namespace Files.TmpfsHeld
 open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
 
+/-- The program as the C has it, the real lock inlined. -/
+def progC : List Instr := compile (test acquire release) 0
+
 variable {n : Nat} {s : Sys n}
 
 /-- The map: the pc map is constructed from the program's statement

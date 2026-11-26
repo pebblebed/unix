@@ -780,8 +780,6 @@ thirteen operations and its drops (`roundHead`), then `roundTail`. -/
 def test (p : Bool) (acq rel : Stmt) : Stmt :=
   .seq initCpu (.«while» .tt (.seq (roundHead p acq rel) (roundTail p acq rel)))
 
-/-- The program as the C has it, the real lock inlined. -/
-def progC : List Instr := compile (test true acquire release) 0
 /-- The program the proof is over, the lock's specification inlined. -/
 def progA : List Instr := compile (test false absAcquire absRelease) 0
 /-- The C's program over the lock's specification: the storages'

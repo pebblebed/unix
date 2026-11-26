@@ -1,0 +1,96 @@
+# tools/sealcheck.py's allow-list: every module that imports the
+# adaptive lock's real bodies (concurrency/adaptive.lean), directly or
+# through another module, as `KIND MODULE reason`. What a change of a
+# real body builds again is this list and concurrency.adaptive itself;
+# a module not here cannot name an instruction of the lock. KIND is
+# family, carry, pc or below (tools/sealcheck.py says what each means;
+# PLAN.md, "x-seal-lock", has the measurement). A module that imports
+# the real bodies and is not here fails the check; so does an entry
+# that names no such module.
+
+family concurrency.adaptive_bound the lock's own: its bounds, counted in its instructions
+family concurrency.adaptive_call the leaf: the real bodies' maps, the contract's data and its one check; the counter's section by pc (43 to 45), which a longer body moves
+family concurrency.adaptive_gen the lock's own: prints adaptive.c from the real bodies
+family concurrency.adaptive_live the lock's own: its liveness lemmas
+family concurrency.adaptive_present the second leaf: the present bodies meet the contract's statements
+family concurrency.adaptive_progress the lock's own: a wanted lock is taken within ACQ_MAX
+family concurrency.adaptive_step the lock's own: the step theorem over its program
+family concurrency.adaptive_tso the lock's own: its bounds over x86-TSO runs
+family concurrency.lendlock the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock2 the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock2_data the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock2_inv the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock2_step the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_abs the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_abs_step the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_all the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_bound the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_busy the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_cand the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_count the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_cover the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_data the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_epoch the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_exact the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_fifo the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_flag the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_hopn the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_inv the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_lends the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_level the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_lists the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_move the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_none the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_order the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_quiet the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_rank the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_sleep the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_step the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_trace the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_tso the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_tso_scan the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_view the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_view_step the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_wake the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_warr the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_warr_step the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+family concurrency.lendlock_whole the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
+
+carry files.vcount_c the vnode count's theorems at the real bodies, by a contract of three calls; no pc of the listing named
+carry memory_management.page_alloc.frame_c the frame allocator's theorems at the real bodies, by the contract; no pc of the listing named
+carry memory_management.page_alloc.frame_tso x86-TSO of the frame allocator: its sections through the constructed map, its footprint check an evaluation of the listing
+carry vm.kva_c the kernel map's theorems at the real bodies, by the contract; no pc of the listing named
+carry vm.kva_tso x86-TSO of the kernel map: its section is the pcs whose image under the constructed map is in the abstract section, and its check evaluates the listing again
+
+pc devices.tty.ldisc_real the section's pcs 67 to 413, the length 446, `at_67`, `at_413`: recipe 13's region over the inlined listing
+pc files.fdg_cinv the pc map's trie and the listing written out (`phiT`, `progCL`), the length 3211
+pc files.fscontext_inv `progCL`, the inlined listing written out for the x86-TSO module, and `progC_eq`
+pc files.tmpfs_held_c `inNameLockC`: the name lock's calls as ranges of pcs of the listing, 706 long
+pc memory_management.slab_alloc.slab_thm `bad_pcs`: pcs 225, 236, 243, 246, 271 of the listing; the section's bound S counts its instructions
+pc proc.mm_c `inLockC`: the lock's calls as ranges of pcs of the listing, 323 long
+pc proc.mm_calls_c `atBadC`, `atUntouchedC`: pcs 160, 317, 476, 320, 479 of the listing, in the statements
+pc vm.cow_ref the length 501 and `phi_65`'s pc 156 of the listing
+pc vm.kva_walk_tso the walker's windows as pcs of the listing (57, 58, 142 to 156, 159, 160)
+pc vm.space_c `unmap_clean_c` and its like are stated at pcs of the listing (the pc where the chain is returned)
+
+below Guarantees restates theorems of the modules above; names no pc itself
+below devices.tty.ldisc_tso x86-TSO of the terminal's lock over ldisc_real's listing and section
+below files.calls_fdg_ci the calls' theorems at the joined program
+below files.calls_fdg_inv the calls' theorems at the real bodies
+below files.calls_fdg_inv_tab the joined program at the real bodies, by the contract; its map's trie written out
+below files.calls_fdg_sim the joined program's simulation, over calls_fdg_tab
+below files.calls_fdg_tab the joined program's check, over fdg_cinv's map
+below files.calls_fdg_tso x86-TSO of the calls: a footprint read down the written listing
+below files.fd_gen prints fd.c, with the abstract bodies; imports fdg_tso so that no C is printed from a failed proof
+below files.fdg_thm the descriptor table's theorems, the x86-TSO forms among them
+below files.fdg_tso x86-TSO of the descriptor table
+below files.fdg_tso_key the footprint's check down fdg_cinv's written listing, in chunks
+below files.fscontext_gen prints fscontext.c, with the abstract bodies; imports fscontext_inv so that no C is printed from a failed proof
+below files.fscontext_tso x86-TSO of the context: a footprint read down fscontext_inv's written listing
+below files.unmasked `fscontext_unmasked` and `fdg_unmasked` are of the listings with the real bodies too; the lock's own two are adaptive_present's
+below memory_management.slab_alloc.slab_gen prints slab.c, with the abstract bodies; imports slab_tso so that no C is printed from a failed proof
+below memory_management.slab_alloc.slab_tso x86-TSO of the slab: its footprint through the constructed map, over slab_thm
+below vm.cow_ref_tlb copy-on-write's theorems at the TLB machine, over cow_ref
+below vm.cow_ref_tso x86-TSO of copy-on-write: sections through the constructed map, over cow_ref
+below vm.space_tso x86-TSO of a space: sections through the constructed map, over space_c
+below vm.space_walk_tso the walker under x86-TSO, over space_tso

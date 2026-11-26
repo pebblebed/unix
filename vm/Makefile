@@ -39,14 +39,14 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
 all: kva.o kva_table.o kva_region.o kva_region_table.o slot_arena.o slot_arena_table.o kstack.o \
      space.o space_vm.o space_switch.o
 
-$(KGEN): kva.lean kva_tso.lean kva_walk_tso.lean kva_gen.lean tlb.lean tlb_untouched.lean $(ROOT)/model/DRF.lean \
+$(KGEN): kva.lean kva_c.lean kva_tso.lean kva_walk_tso.lean kva_gen.lean tlb.lean tlb_untouched.lean $(ROOT)/model/DRF.lean \
          $(ROOT)/model/Lag.lean $(ROOT)/model/Switch.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build kva_gen vm.kva_tso vm.kva_walk_tso vm.tlb_untouched
 
 kva.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@
 
-$(SGEN): space.lean space_thr.lean $(wildcard space_step*.lean) space_sim.lean space_tso.lean space_walk_tso.lean space_evict.lean space_prot.lean space_gen.lean tlb.lean cow.lean cow_inv.lean \
+$(SGEN): space.lean space_thr.lean $(wildcard space_step*.lean) space_sim.lean space_c.lean space_tso.lean space_walk_tso.lean space_evict.lean space_prot.lean space_gen.lean tlb.lean cow.lean cow_inv.lean \
          cow_lem.lean cow_step.lean cow_thm.lean cow_tso.lean cow_ref.lean cow_ref_tlb.lean cow_ref_tso.lean cow_tlb.lean \
          $(ROOT)/memory_management/page_alloc/share.lean $(ROOT)/model/DRF.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build space_gen vm.space_tso vm.space_walk_tso vm.space_evict vm.cow_tso vm.cow_ref vm.cow_ref_tlb vm.cow_ref_tso vm.cow_tlb

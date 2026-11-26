@@ -275,8 +275,6 @@ def test (acq rel : Stmt) : Stmt :=
                 (.cas "eo" (fownOf (.var "ef")) cOTHER (.lit 0)) ])),
       .call "slab_free(p)" (free acq rel) ]))
 
-/-- The program as the C has it, the real lock inlined. -/
-def progC : List Instr := compile (test acquire release) 0
 /-- The program the proof is over, the lock's specification inlined. -/
 def progA : List Instr := compile (test absAcquire absRelease) 0
 

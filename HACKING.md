@@ -690,6 +690,15 @@ their lines here say: "Slow step theorems", below):
                                        of the text, the per-CPU
                                        clauses and the words, 44
                                        cases, most by one of them)
+    concurrency/adaptive, a real 281 modules and 6900 s of their
+      body changed              time before x-seal-lock (every
+                                       client's invariant among them);
+                                       84 modules and 1353 s since: the
+                                       lock's own nine (296), the
+                                       lending family's 39 (592), and
+                                       36 that tools/sealcheck.allow
+                                       names (464); a carry (frame_c,
+                                       kva_c, space_c) is 1 to 4 each
     concurrency/adaptive_step    14
     concurrency/adaptive_live   ~10   (the wake's pipeline: 74 of 82
                                        instructions by one macro)
@@ -1220,8 +1229,30 @@ and scheduler/runqueue2.lean. The recipe:
    concurrency/adaptive_call.lean's `lockContract`, its page
    concurrency/INVARIANTS.md's "The adaptive lock's contract";
    adaptive_call.lean's counter is the worked example and
-   memory_management/page_alloc/frame.lean a real one; import
-   concurrency.adaptive_call). Write the
+   memory_management/page_alloc/frame.lean with frame_c.lean a
+   real one). THE LOCK IS SEALED (PLAN.md, "x-seal-lock"), and a
+   client is TWO modules for it. The module with the operations,
+   the invariant and every theorem over the abstract bodies imports
+   concurrency.adaptive_spec, which has nothing of the real lock:
+   it cannot say `acquire` or `release`, and it is not built again
+   when they change. The carry, a module of its own (`X_c.lean`),
+   imports concurrency.adaptive_call and holds `progC`, the three
+   theorems below and what is read off through them. `make` fails
+   (tools/sealcheck.py) if a module comes to import the real bodies
+   and tools/sealcheck.allow does not name it: add the carry there,
+   with its kind, and nothing else of yours. A generator passes the
+   ABSTRACT bodies (a call prints its text, never its body). In the
+   carry, do not name a pc of progC by its number where its image
+   under the map will do: such a statement is true of the present
+   bodies and fails when they change (ten modules do, kind `pc` in
+   the allow file; frame_tso.lean's `Hc` is the form that does
+   not). The contract's statements themselves are pinned: after a
+   change to adaptive_spec.lean's bodies and names,
+   adaptive_outlive.lean, adaptive_contract.lean or model/Call.lean's
+   definitions and composition theorem, `make` fails at
+   tools/contractpin.py until concurrency/adaptive_contract.pin is
+   written again (`--write`) and committed with the PLAN entry that
+   decides the change. Write the
    client statement once, parameterised by the bodies it calls,
    each call a `.call text body`: `progA := compile (client
    absAcquire absRelease) 0` is what you prove against, `progC :=

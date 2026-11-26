@@ -58,6 +58,9 @@ set_option maxRecDepth 20000
 namespace MemoryManagement.Slab
 open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
 
+/-- The program as the C has it, the real lock inlined. -/
+def progC : List Instr := compile (test acquire release) 0
+
 variable {n : Nat}
 
 /-- A run ends somewhere. -/

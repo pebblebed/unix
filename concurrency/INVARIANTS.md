@@ -744,12 +744,29 @@ its own free under its own adaptive lock. By kind:
 
 The adaptive lock's contract. What a caller of adaptive_acquire(l)
 and adaptive_release(l) holds before, what it has after, and what is
-said elsewhere (PLAN.md, "x-calls-by-contract"). In Lean:
-concurrency/adaptive_call.lean, `lockContract` (the two calls, each
-with the body a client's proof sees, the body that runs and the map
-of the second onto the first; the lock's own words and locals) and
-its one check of the bodies, `lockContract_ok`;
-concurrency/adaptive_contract.lean, `Caller`, `Callee`, `Sections`.
+said elsewhere (PLAN.md, "x-calls-by-contract", "x-seal-lock"). In
+Lean: concurrency/adaptive_spec.lean, the abstract bodies and the
+lock's own names; concurrency/adaptive_contract.lean, `Caller`,
+`Callee`, `Sections`, `Behind`; and, in the one module where the
+abstract bodies meet the real ones, concurrency/adaptive_call.lean,
+`lockContract` (the two calls, each with the body a client's proof
+sees, the body that runs and the map of the second onto the first;
+the lock's own words and locals) and its one check of the bodies,
+`lockContract_ok`.
+  SEALED (the owner, 2026-11-26), three checks of every `make`.
+  (1) adaptive_spec.lean, adaptive_outlive.lean and
+  adaptive_contract.lean import nothing of concurrency/
+  adaptive.lean, the real bodies: a client that imports them cannot
+  name an instruction of the real acquire or release. Every module
+  that does import the real bodies, by any path, is named in
+  tools/sealcheck.allow with what it reads of them
+  (tools/sealcheck.py). (2) So a change of a real body builds again
+  adaptive.lean and that list, and no client's invariant.
+  (3) The contract's statements are recorded as they elaborated,
+  each theorem with the axioms it rests on, in
+  concurrency/adaptive_contract.pin, and the build fails when one is
+  not what is recorded (tools/contractpin.py): a statement changes
+  by a decision, the bodies behind it freely.
   BEFORE, the caller's side.
   (a) It is a thread: its CPU's `current` is not THREAD_NONE
       (`Caller.thread`; "Adaptive lock", above, has why).
@@ -763,7 +780,8 @@ concurrency/adaptive_contract.lean, `Caller`, `Callee`, `Sections`.
       (`Caller.holder`).
   (e) Its locals and words are not the bodies': no instruction of
       its own reads a word or a local that is the lock's
-      (`Caller.own`; adaptive_spec.lean's privateWords and
+      (`Caller.own`, stated with the lock's own names alone,
+      `lockKeep`: adaptive_spec.lean's privateWords and
       privateLocals; `l`, `me`, `self` and `old` are the abstract
       bodies' and are kept), and none writes an owner word
       (`Caller.sites`). So it reaches the lock only by the two
@@ -854,10 +872,13 @@ concurrency/adaptive_contract.lean, `Caller`, `Callee`, `Sections`.
   from `lockContract_ok`, a check of the two bodies alone, and
   (e), a pass over the client's ABSTRACT program; the pc map is
   constructed from the client's statement. A client moved to it
-  runs no check of its program with the bodies inlined (the
-  counter, in adaptive_call.lean beside adaptive_spec.lean's own
-  proof, and page_alloc/frame.lean, in place; PLAN.md has which
-  are not yet moved, and they stand as they did).
+  runs no check of its program with the bodies inlined; every
+  client of the lock is so carried since x-seal-lock (the counter
+  in adaptive_call.lean; the frame allocator, the kernel map, a
+  space, the slab, copy-on-write, the mm and its calls, the
+  terminal, the context, the descriptor table and its calls, the
+  vnode count, a tmpfs's count), each in a module of its own or at
+  the end of one, apart from its invariant.
   A SECTION ON TOP OF IT (HACKING.md, recipe 13; model/Seq.lean
   and SeqRegion.lean). Exclusion is what makes a section
   sequential: with at most one CPU in the sections of a lock, the
@@ -896,12 +917,26 @@ concurrency/adaptive_contract.lean, `Caller`, `Callee`, `Sections`.
     (model/DRF.lean; frame_tso.lean, kva_tso.lean), the lock's
     section read there through the constructed map.
   - Emission: "X matches Y" compares printed text, and a call
-    prints its text, never its body.
+    prints its text, never its body (so the generators pass the
+    abstract bodies).
+  - A statement that names a pc of the inlined listing by its
+    number (a section "from 67 to 413", a panic "at 160"). It is
+    true of the present bodies and moves with them: measured, a
+    body one instruction longer behind the unchanged contract
+    fails ten such modules and the counter's own (tools/
+    sealcheck.allow, kind `pc`), where a module that reads the
+    listing through the constructed map alone builds unchanged
+    (kind `carry`: frame_tso.lean's and kva_tso.lean's sections
+    are the pcs whose image is in the abstract section).
   - Liveness, above.
   OTHER BODIES BEHIND IT. `Behind` is what a pair of bodies owes to
   stand in the present ones' place: the same two abstract bodies,
   refined, checked of the bodies alone, with maps of the present
-  shape and the present private names still private. A client then
+  shape and the present private names still private, and neither
+  body writing the interrupt flag (`Behind.unmasked`, so that "No
+  lock above the core is touched masked" is asked of any bodies
+  that come; adaptive_present.lean's `present_behind` is the
+  present bodies'). A client then
   costs one pass over its abstract program for the names the new
   bodies add (`Behind.client`), and nothing of its invariant or its
   theorems is proved again. For the lending bodies that, the
@@ -1327,8 +1362,11 @@ case that the lock isn't held with interrupts disabled. ...
     `Unmasked prog`, a CPU that enters unmasked is unmasked at
     every instruction, so at each acquire, through each section
     and at each release: the lock's own two bodies
-    (adaptive_acquire_unmasked, adaptive_release_unmasked: the slow
-    path and the block's call included) and every emitted client of
+    (concurrency/adaptive_present.lean, adaptive_acquire_unmasked
+    and adaptive_release_unmasked: the slow path and the block's
+    call included; it is a clause of what any bodies owe to stand
+    behind the lock's contract, `Behind.unmasked`) and every
+    emitted client of
     the files layer (files/INVARIANTS.md, "No file is resolved in
     interrupt context", lists them). And `*_clean`: none of the
     calls and primitives of a stub's program, its callees' bodies

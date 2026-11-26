@@ -1,36 +1,45 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Refine
 import model.Tactics
-import concurrency.adaptive
+import concurrency.adaptive_words
 
 /-!
 # concurrency/adaptive_spec.lean
 
-The adaptive lock's specification for its clients (PLAN.md, item 7d),
-and the first client, a counter under the lock, proved against the
-specification and carried to the real bodies by model/Refine.lean.
+The adaptive lock's specification for its clients (PLAN.md, item 7d;
+"x-seal-lock"), and the first client, a counter under the lock,
+proved against the specification.
 
 To a client, `adaptive_acquire(l)` is a CAS loop on the owner word and
 `adaptive_release(l)` is the store of THREAD_NONE to it: `absAcquire`
-and `absRelease`. The real bodies (concurrency/adaptive.lean, `acquire`
-and `release`) touch the owner word at exactly those instructions and
-otherwise only the lock's private words (waiters, the chain locks, the
-turnstile's words, the thread states), so a program that inlines the
-real bodies stutter-refines the same program with the abstract ones:
-`Reach_refines`, checked instruction by instruction by `decide`. The
-client proves its invariant over the abstract program (eighteen
-instructions here) and reads it off the concrete one (seventy-nine).
+and `absRelease`. A client proves its invariant over the program with
+these bodies (eighteen instructions here).
+
+THIS MODULE IMPORTS NOTHING OF THE REAL LOCK. The real bodies
+(concurrency/adaptive.lean, `acquire` and `release`), their pc maps
+onto these and the one check that they refine them
+(`lockContract_ok`) are concurrency/adaptive_call.lean's, the leaf;
+this module, concurrency/adaptive_outlive.lean and
+adaptive_contract.lean are what a client imports, and with them it
+cannot name an instruction of the real acquire or release.
+tools/sealcheck.py fails the build if this module, or a client not
+on its list, comes to import the real bodies; a change of the real
+bodies rebuilds the leaf and that list and no client's invariant.
+The counter's theorem of the program with the real bodies
+(`mutual_exclusion_client`) is the leaf's too.
 
 The private words and locals, which a client's projection drops, are
-listed at `rmapOf`; a client keeps its own words and locals, the owner
-word and `current`. A client's locals must not collide with the
-bodies' (`me`, `self`, `old`, `st`, `b`, `tk`, `sv`, `st2`, `w`,
-`more`, `cnt`, `t`, `m`, `wo`); `me`, `self` and `old` are shared
-with the abstract body and kept.
+`privateWords` and `privateLocals`; a client keeps its own words and
+locals, the owner word and `current`. A client's locals must not
+collide with the bodies' (`me`, `self`, `old`, `st`, `b`, `tk`, `sv`,
+`st2`, `w`, `more`, `cnt`, `t`, `m`, `wo`); `me`, `self` and `old`
+are shared with the abstract body and kept. `lockKeep` is that
+projection as a map, for the pass a client owes (`respects`).
 
-What this does not carry over is liveness: a concrete body that
-blocks forever is a stutter. That the lock does wake its waiters is
-adaptive_step.lean's wake_finds_blocked and waiters_flagged.
+What the specification does not carry over is liveness: a concrete
+body that blocks forever is a stutter. That the lock does wake its
+waiters is adaptive_step.lean's wake_finds_blocked and
+waiters_flagged.
 -/
 
 set_option warningAsError true
@@ -62,15 +71,13 @@ def privateWords : List String :=
 def privateLocals : List String :=
   ["st", "b", "tk", "sv", "st2", "w", "more", "cnt", "t", "m", "wo", "_"]
 
-/-- The pc map of the real `acquire` body, relative to its base in the
-concrete program and to the abstract body's base in the abstract one
-(the abstract body is eight instructions: me, self, the loop head, the
-CAS, the test, the return, a dead jump, the loop back). -/
-def acquireMap : List Nat :=
-  [0, 1, 2, 3, 4, 5, 7, 7, 7, 7, 7, 7, 2, 3, 3, 3, 3, 3, 3, 3, 3, 4, 5, 5, 5, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]
-/-- The pc map of the real `release` body: the exchange, then stutters
-at the abstract body's end. -/
-def releaseMap : List Nat := 0 :: List.replicate 31 1
+/-- What a client's projection keeps: every word and local but the
+lock's own. The pc map is not read by `respects`, the pass over a
+client's abstract program that this map is for. -/
+def lockKeep : RMap :=
+  { keepW := fun w => !privateWords.contains w
+    keepL := fun x => !privateLocals.contains x
+    φ := id }
 
 /-! ## The first client: a counter under the lock -/
 
@@ -88,9 +95,12 @@ def client (acq rel : Stmt) : Stmt :=
       (.seq (.store (cntOf (.var "l")) (.add (.var "c") (.lit 1)))
             (.call "adaptive_release(l)" rel))))))))
 
-/-- The concrete program: the real bodies inlined, as the C has them. -/
-def progC : List Instr := compile (client acquire release) 0
-/-- The abstract program: the specifications inlined. -/
+/-- The counter with the abstract bodies, as one statement. -/
+def counterA : Stmt := client absAcquire absRelease
+
+/-- The abstract program: the specifications inlined. The concrete
+one, the real bodies inlined as the C has them, is
+concurrency/adaptive_call.lean's `progC`. -/
 def progA : List Instr := compile (client absAcquire absRelease) 0
 
 theorem progA_eq : progA =
@@ -115,20 +125,6 @@ theorem progA_eq : progA =
       .jmp 2   -- 17
     ] := by
   decide
-
-/-- The pc map of the whole concrete program: the client's own
-instructions shift by the bodies' sizes, the bodies by their maps.
-Concrete 5..42 is `acquire`, 46..77 is `release`. -/
-def phiTable : List Nat :=
-  [0, 1, 2, 3, 4] ++ acquireMap.map (· + 5) ++ [13, 14, 15] ++ releaseMap.map (· + 16) ++ [17, 18]
-
-def rmap : RMap :=
-  { keepW := fun w => w == "current" || w == "owner" || w == "cnt"
-    keepL := fun x => x == "l" || x == "c" || x == "me" || x == "self" || x == "old"
-    φ := fun p => phiTable.getD p 18 }
-
-theorem respects_ok : respects rmap progA = true := by decide
-theorem sim_ok : simOK rmap progC progA = true := by decide
 
 /-! ## The client's invariant, over the abstract program -/
 
@@ -280,32 +276,5 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step progA
 
 theorem inv_reach {s : Sys n} (h : Reach progA (init n) s) : Inv s :=
   Reach.inv inv_init (fun s k v hs => inv_step s k v hs) h
-
-/-! ## The theorem, read off the concrete program -/
-
-/-- The client's critical section in the concrete program: the label,
-the load and the store between the real `acquire` and `release`. -/
-def critC (c : Cpu) : Prop := 43 ≤ c.pc ∧ c.pc ≤ 45
-
-theorem phi_crit {p : Nat} (h : 43 ≤ p ∧ p ≤ 45) : 13 ≤ rmap.φ p ∧ rmap.φ p ≤ 16 := by
-  rcases (show p = 43 ∨ p = 44 ∨ p = 45 by omega) with e | e | e <;> subst e <;> decide
-
-/-- No two CPUs are in the critical section of one lock, in the program
-that inlines the real adaptive lock: proved against the specification
-and carried over by refinement. -/
-theorem mutual_exclusion_client {s : Sys n} (h : Reach progC (init n) s) (c c' : Fin n)
-    (hc : critC (s.cpu c)) (hc' : critC (s.cpu c')) (hl : (s.cpu c).l "l" = (s.cpu c').l "l") : c = c' := by
-  obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok rfl h
-  have hi := inv_reach hr
-  have hpc := refines_pc rmap he c
-  have hpc' := refines_pc rmap he c'
-  have hl1 := refines_local rmap he c (x := "l") (by decide)
-  have hl2 := refines_local rmap he c' (x := "l") (by decide)
-  refine mutex_abs hi c c' ?_ ?_ (by rw [← hl1, ← hl2]; exact hl)
-  · have := phi_crit hc; rw [hpc] at this; exact Or.inr (Or.inr this)
-  · have := phi_crit hc'; rw [hpc'] at this; exact Or.inr (Or.inr this)
-
-/-- info: 'Concurrency.Adaptive.Spec.mutual_exclusion_client' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms mutual_exclusion_client
 
 end Concurrency.Adaptive.Spec

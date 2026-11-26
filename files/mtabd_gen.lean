@@ -8,9 +8,10 @@ files/mtabd_thm.lean, and so the invariant and its step theorem: no C
 is emitted from a failed proof.
 
 What is emitted is files/mtabd.lean's four operations with the
-adaptive lock's real bodies as their calls' text (the proofs are of
-the lock's specification, concurrency/adaptive_spec.lean), not its
-`test`. A record is `m` in the model, a number, and `struct mount *`
+adaptive lock's calls as their text, a call's body never printed
+(the proofs are of the lock's specification,
+concurrency/adaptive_spec.lean, and so are the bodies passed here:
+this module imports nothing of the real lock), not its `test`. A record is `m` in the model, a number, and `struct mount *`
 in the C, and a vnode likewise; a record's words are `m->root` and
 `m->covered`, a vnode's `v->mnt` and `v->mounted`. No word but `mnt`,
 which nothing writes after the vnode is made, is plain: each is
@@ -38,20 +39,20 @@ def ctx : Ctx where
 
 def downFn : Fn :=
   { name := "mount_down", params := "struct mount *m, struct vnode *w", paramNames := ["m", "w"],
-    body := downS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := downS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "struct vnode *", retVal := some (.var "x") }
 def upFn : Fn :=
   { name := "mount_up", params := "struct mount *m, struct vnode *dir", paramNames := ["m", "dir"],
-    body := upS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := upS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "struct vnode *", retVal := some (.var "x") }
 def addFn : Fn :=
   { name := "mount_add", params := "struct mount *m, struct vnode *at, struct vnode *root",
     paramNames := ["m", "at", "root"],
-    body := addS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := addS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "uint64_t", retVal := some (.var "r") }
 def removeFn : Fn :=
   { name := "mount_remove", params := "struct mount *m, struct vnode *root", paramNames := ["m", "root"],
-    body := removeS Concurrency.Adaptive.acquire Concurrency.Adaptive.release,
+    body := removeS Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease,
     retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["b"] }
 
 def header : String :=

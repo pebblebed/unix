@@ -25,6 +25,9 @@ set_option warningAsError true
 namespace Files.Fdg
 open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
 
+/-- The program as the C has it, the real lock inlined. -/
+def progC : List Instr := compile (test true acquire release) 0
+
 variable {n : Nat}
 
 /-! ## The concrete program
