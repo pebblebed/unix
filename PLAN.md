@@ -273,6 +273,31 @@ That is what lets the lending bodies (PEB-1098) replace the present
 ones with no client proved again. DONE the same day (LANDED,
 above); what a change of the bodies still breaks, by name, is in
 its entry below, "x-seal-lock".
+DECIDED (the owner, 2026-11-27), four things.
+(a) A kernel state that is not understood is a panic or an
+assertion, not an error handed on: "we'd prefer to panic/assert
+than to try to forge boldly forward into misunderstood kernel
+states." It is the rule for every check added to the core: where
+the kernel finds one of its own invariants broken, it stops
+(HACKING.md, "Rules that follow"). What a user program can cause
+is still an error to that program and never a panic.
+(b) x-space-entry-kinds, piece (a) (Linear PEB-1112): the emitted
+space_protect and space_unmap_run PANIC on an entry that names no
+frame, as the cut below has it. Taken when x-seal-lock-2's piece
+1 (Linear PEB-1125) has landed: both touch vm/space's family.
+(c) The lending proof (G8u, Linear PEB-1098) is to go, in three
+stages with a report to the owner after each: the lending bodies
+behind the present contract (`LendingOwes.behind`); the present
+bound kept (`taken`); the holder's bound (`lent`), which waits
+for G8p's port (IN FLIGHT (1)). Stage one starts when
+x-seal-lock-2's piece 1 has landed. The C that lands is emitted
+from the proved model; the side branch wip/G8s is not what lands.
+(d) concurrency/adaptive_contract.pin may GAIN declarations with
+no further word (the coordinating session accepts an addition and
+tells the owner); a pinned statement that CHANGES still needs
+his.
+The same day, of G8p's port: "The scheduler proof port is yours,
+not mine." It is agent work and was taken again that day.
 SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
 wip/w2c and wip/w2d are on main in substance (squashed) and can be
 deleted. wip/G8s is the only one holding work that is not on main.

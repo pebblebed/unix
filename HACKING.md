@@ -997,6 +997,15 @@ there, not these.
 
 Rules that follow:
 
+- A kernel state that is not understood stops the kernel. Where
+  code in the core finds one of the kernel's own invariants broken
+  (an entry of a kind its caller's lock should have excluded, a
+  count that cannot be), it panics or asserts; it does not return
+  an error for its caller to carry on with. The owner's rule
+  (2026-11-27): "we'd prefer to panic/assert than to try to forge
+  boldly forward into misunderstood kernel states." What a user
+  program can cause is an error to that program, never a panic;
+  a panic is for what only a fault of the kernel's can reach.
 - No warning that is free to fix survives. A build's warnings are
   read, not scrolled past: a deprecated name is renamed, an unused
   simp argument removed, an unused binder prefixed with `_`, a
