@@ -22349,6 +22349,39 @@ address, and between core_check and the append only stubs run,
 which hold nothing when they return. concurrency/INVARIANTS.md's
 "Nothing proved relies on the check", stale since the cost proofs,
 now says what does.
+G8p, Part 2, the remainder, CUT 2026-11-27 (PEB-1095). The owner's
+word, 2026-11-27: "The scheduler proof port is yours, not mine.
+Please plan accordingly." Taken the same day by one session, which
+reports to the coordinating session. What stood open above, in this
+entry's words: "compose the checked queue operations with the rest
+of the batched drain, pick rounds, switch and finish, then the
+interrupt chain." As gated landings on main, each a theorem of the
+running text with the sentences that depend on it changed in the
+same commit:
+(L1) THE WHOLE CHECKED PASS. SCHED_MAX and PASS_MAX of the program
+the kernel runs: the loop with sched_enqueue_lent at its three
+sites and the checker's wrappers inside the masked pass and inside
+the work of every holder it awaits, in awaited steps as the family
+counts them. No figure is aimed at: the bound the text has, then
+its instance.
+(L2) THE INTERRUPT CHAIN. INTR_OFF_MAX of the running text: the
+table of arch/x86_64/INVARIANTS.md re-derived with the pass's new
+terms (no double count of LOCKORDER_MAX, no gap), the theorem, the
+pinned definition and its instance, Guarantees.lean's row.
+(L3) LIVENESS. whole3_live's and whole3_live_tso's statements, the
+tick's, the root's and the passes', as theorems of the running
+text.
+(L4) THE SENTENCES TAKEN OUT: every "until G8p's port lands" and
+"of the enqueue before" (Part 1's list, above), IN FLIGHT's item
+(1) struck.
+Also owed: CORE said for lending off and for lending on; the tight
+scan. Asked beyond the port: (i) the pass's and the chain's bounds
+over a symbolic CORE, instantiated at lending off; (ii) one page in
+scheduler/INVARIANTS.md naming what a layer above may cite.
+NOT in the grain: concurrency/adaptive*.lean and its contract, the
+adaptive lock's clients, lendlock*.lean and wip/G8s, sp2 and sp4,
+anything above the core. No emitted program changes; the old
+families are listed as a cut, not deleted.
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
 THE PIPE'S FREE UNDER ITS OWN LOCK (G8s, 2026-11-16, 21:20 UTC; a
