@@ -9,7 +9,8 @@
 # edits the tables, runs this script and publishes the page again.
 # LAST BROUGHT UP TO: 2026-11-27, 23:45 UTC (from 2026-11-16).
 # The "Trusted and emitted" table is counted from the tree at each
-# run.
+# run. The answers and calls of 12 to 16 November are kept, word for
+# word, in tools/planboard_archive.py and printed folded shut.
 import html
 
 import os
@@ -324,6 +325,24 @@ for title, rec, rows_, opts, para in DECISIONS:
         done_decs.append(decs.pop())
     elif rec.startswith("EXPECTED"):
         soon_decs.append(decs.pop())
+import importlib.util, sys
+sys.dont_write_bytecode = True
+_spec = importlib.util.spec_from_file_location('planboard_archive', os.path.join(ROOT, 'tools', 'planboard_archive.py'))
+_arch = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_arch)
+old_items = []
+for title, rec, rows_, opts, para in _arch.OLD_DECISIONS:
+    # the row codes are that day's rows: shown as text, not as links
+    holds = "".join(f'<li><span class="oldcode">{e(c)}</span> {e(w)}</li>' for c, w in rows_)
+    optl = "".join(f"<li>{e(o)}</li>" for o in opts)
+    old_items.append(
+        f'<details class="dec call"><summary><span class="dtitle">{e(title)}</span>'
+        f'<span class="drec"><b>Answer:</b> {e(rec)}</span>'
+        f'<ul class="dholds" aria-label="Rows of that day">{holds}</ul>'
+        f'<span class="dmore">Explain</span></summary>'
+        f'<div class="dbody">{f"<p>{e(para)}</p>" if para else ""}<ul class="dopts">{optl}</ul></div></details>')
+for title, para in _arch.OLD_CALLS:
+    old_items.append(f'<details class="dec call"><summary><span class="dtitle">{e(title)}</span>'
+                     f'<span class="dmore">Explain</span></summary><div class="dbody"><p>{e(para)}</p></div></details>')
 calls = []
 for title, para in CALLS:
     calls.append(f'<details class="dec call"><summary><span class="dtitle">{e(title)}</span>'
@@ -508,6 +527,8 @@ code {{ font-family: var(--mono); font-size: 0.92em }}
 .declist {{ display: flex; flex-direction: column; gap: 8px }}
 .archive {{ margin-top: 18px }}
 .older {{ color: var(--muted); font-size: 12.5px; margin-top: 10px }}
+.oldcode {{ font-family: var(--mono); font-size: 12px; color: var(--muted); border: 1px solid var(--line);
+  border-radius: 4px; padding: 1px 6px; margin-right: 4px }}
 .archive > summary {{ cursor: pointer; font-family: var(--mono); font-size: 13px; color: var(--muted); padding: 8px 0 }}
 .archive > summary:focus-visible {{ outline: 2px solid var(--ready); outline-offset: 2px; border-radius: 4px }}
 .archive[open] > summary {{ margin-bottom: 8px }}
@@ -567,7 +588,12 @@ code {{ font-family: var(--mono); font-size: 0.92em }}
 {chr(10).join(calls)}
   </div>
   </details>
-  <p class="older">Answers of 12 to 16 November are in this file's history (git log of tools/planboard.py) and in PLAN.md.</p>
+  <details class="archive"><summary>Older record, as written then: {len(_arch.OLD_DECISIONS)} answers of 12 to 16 November and {len(_arch.OLD_CALLS)} calls made while you were away</summary>
+  <p class="older">Kept word for word from the board of 16 November. The row codes in these (B1, V1, S1, F4 and the rest) are that day's rows, not the rows below, and "in flight" in them was true then.</p>
+  <div class="declist" style="margin-top:8px">
+{chr(10).join(old_items)}
+  </div>
+  </details>
 </section>
 
 <section aria-labelledby="h-road">
