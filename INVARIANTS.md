@@ -146,19 +146,29 @@ file's trusted list). It is the
 single bound from which all responsiveness guarantees in the tree
 are derived: a stub runs within it, and so do the longest spin-lock
 section and a waiting cross-call initiator's masked poll.
-Since 2026-11-28 (PLAN.md, G8p, Part 2) the scheduler's pass is bounded
-by a theorem of the text the kernel runs, in the build the kernel is:
-the loop with the enqueue that reads a thread's level under the queue's
-lock, and the default build's lock-order checker inside the pass and
-inside the tenures it waits behind (scheduler/whole4_pass.lean; 10 383
-model steps at four CPUs, of a kernel whose checker has not panicked: it
-asserts what the count needs of the locks a CPU holds; 4 883 with no
-checker). The x86_64 expression for the whole chain is NOT
-yet restated with it: its 6 924 at four CPUs is of the enqueue before
-and of no checker, and three other masked links have no term for the
-checker (arch/x86_64/INVARIANTS.md, INTR_OFF_MAX). Until the chain's
-restatement lands this Guarantee has no proved figure for the default
-build.
+What it is on x86_64 in the default build, since 2026-11-28 (PLAN.md,
+G8p, Part 2): INTR_OFF_MAX n = max (the longest stretch with no pass)
+(the longest head + a pass of the scheduler + the longest tail),
+12 012 steps at four CPUs, 1 400 + 10 389 + 223; with no lock-order
+checker, which nothing builds, 6 141 (1 039 + 4 889 + 213). Theorems
+of the text the kernel runs: the pass (scheduler/whole4_pass.lean:
+the loop whose enqueue reads a thread's level under the queue's
+lock, the checker inside it and inside the tenures it waits behind);
+in the head the callout lock's wait and sections (4 * 293) and its
+two ends (23); in the tail the entry code's 64. By reading: the
+checker's own steps wherever charged (counts of its trusted C, read
+that day), the head's admission (201, its trips a theorem of the
+checker's model) and four steps to the ticket, and the tail's other
+159: the return to ring 3 with its callees (122, re-read that day
+and corrected from 40), its wrapper (10) and the system call's edge
+(27). The terms by reading other than that return and the dispatch
+pair are as counted before and are to be re-derived (PEB-1128).
+Conditional on: a kernel whose checker has not panicked (it asserts
+what the count needs of the locks a CPU holds); lending off; the
+hardware's terms. arch/x86_64/INVARIANTS.md, INTR_OFF_MAX, has every
+term with its theorem or its lines and day. The 6 924 this file's
+readers knew was of the enqueue before 2026-11-16, of no checker,
+and of a return to ring 3 whose callees were in no term.
 
 Preemptible and reentrant by default. Any kernel code may be preempted
 by a higher-priority thread, and any kernel entry may be entered by

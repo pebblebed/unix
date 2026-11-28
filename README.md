@@ -2361,18 +2361,20 @@ arch/x86_64/INVARIANTS.md's entry of that name).
 
 Interrupt latency. INTR_OFF_MAX's chain theorem
 (arch/x86_64/hal/intr_off_max.lean) has no hypothesis (X12d:
-thread_exit's push is an exchange, exit_losses struck); the figure at
-four CPUs is 6 924 model steps (`intr_off_max_4`), its largest term
-the pass (5 754, `pass_max_4`), whose drain is a batch of
-DRAIN_BATCH = 16: no term has THREADS_MAX. NOT OF THE RUNNING KERNEL
-since 2026-11-16 (PLAN.md, G8p): the pass's theorem is of the run
-queue's enqueue before the kernel was moved, on the owner's word,
-to the one that reads a thread's level under the queue's lock
-(scheduler/runqueue3.lean). The earlier estimate of 7 400 steps at
-four CPUs omits the default build's lock-order bookkeeping. A bound
-covering those wrappers is open. The same port is needed for the scheduler's liveness
-family (scheduler/whole3*.lean); the port onto the new enqueue is
-in progress and ends this note.
+thread_exit's push is an exchange, exit_losses struck). Since
+2026-11-28 (PLAN.md, G8p, Part 2) it is of the text the kernel runs
+in the build the kernel is: the pass is the loop's whose enqueue
+reads a thread's level under the queue's lock
+(scheduler/whole4_pass.lean), and the default build's lock-order
+checker is counted in every link where its wrappers run masked. The
+figure at four CPUs is 12 012 steps (`intr_off_max_4`), its largest
+term the pass (10 389, `pass_max_4`), whose drain is a batch of
+DRAIN_BATCH = 16: no term has THREADS_MAX. With no checker
+(LOCKORDER_CHECK=0, which nothing builds) it is 6 141. The 6 924 this
+note carried was of the enqueue before 2026-11-16 and of no checker.
+The scheduler's liveness family is being moved onto the same loop
+(G8p's L3; scheduler/INVARIANTS.md, "What the kernel runs", says
+which statements are of it today).
 
 Known gaps, in progress as of 2026-11-16 in other sessions: the walk's
 arrival theorem restated for links (F4e: walk_arrives and walk_names are

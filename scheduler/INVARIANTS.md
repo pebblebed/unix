@@ -166,9 +166,10 @@ Of it, since G8p's second part (2026-11-28):
   bounds, or are built on a ranking of whole3's pcs, and a bound
   does not cross the refinement: a lock holder's scan is a step the
   loop before it does not have. Their port is G8p's landing L3
-  (PLAN.md). INTR_OFF_MAX's chain is L2: its pass is (3) and its
-  WORK n is (4), and the heads that take the callout lock have no
-  term for the checker (arch/x86_64/INVARIANTS.md, INTR_OFF_MAX).
+  (PLAN.md). INTR_OFF_MAX's chain is restated since L2 (2026-11-28):
+  its pass is (3), its enqueue outside a pass is (4), and the heads
+  that take the callout lock have the checker's terms
+  (arch/x86_64/INVARIANTS.md, INTR_OFF_MAX).
 With lending off, as the tree is: no lock lends and nothing calls
 sched_requeue_lent but the boot test's exercise. (1) and (2) hold
 whatever the lending counts hold. (3) and (4) are stated for a

@@ -251,10 +251,13 @@ checked build SCHED_MAX_C n = DRAIN_BATCH * (96 + 93 n) + 663 + 558 n,
 10 383 at four CPUs, with no hypothesis on what the CPU holds; 4 883
 with no checker. L2a LANDED 2026-11-28: the callout heads' checker
 terms counted and bounded (the lock's wait with the record and the
-drop charged, time/callout_wait_c.lean; the admission, 201). LEFT: L2
-(the chain), L3 (the tick's, the root's, the passes' and the x86-TSO
-theorems on whole4), L4 (the sentences). Until L2 the interrupt
-chain's figure is of the enqueue before and of no checker.
+drop charged, time/callout_wait_c.lean; the admission, 201). L2
+LANDED 2026-11-28: INTR_OFF_MAX's chain is of the running text in the
+default build, 12 012 at four CPUs (6 141 with no checker), the
+return to ring 3 re-read and corrected from 40 to 122
+(arch/x86_64/hal/intr_off_max.lean, chain_bounded). LEFT: L3 (the
+tick's, the root's, the passes' and the x86-TSO theorems on whole4),
+L4 (the sentences).
 (2) THE LENDING SWITCH IS HELD (the coordinating session's hold,
 which the owner may lift): priority lending is proved of a model
 whose locks and thread records are never freed or reused
@@ -419,11 +422,11 @@ where a thread is and the pass's bound are theorems of the running text
 DRAIN_BATCH * (96 + 93 n) + 663 + 558 n in the default checked build,
 10 383 at four CPUs, of a kernel whose lock-order checker has not
 panicked, which since the same day asserts what the count needs of the
-locks a CPU holds; 4 883 with no checker). The interrupt chain
-(INTR_OFF_MAX), the tick's, the root's and the x86-TSO theorems are
-still of the enqueue before it, and the chain's expression does not
-yet use the checker's terms in the callout heads (counted the same
-day, L2a): G8p's L2 and L3. The cap on
+locks a CPU holds; 4 883 with no checker), and so is the interrupt
+chain (INTR_OFF_MAX 4 = 12 012 in the default build, G8p's L2; its
+terms by reading are named in INVARIANTS.md). The tick's, the root's
+and the x86-TSO theorems are still of the enqueue before it: G8p's
+L3. The cap on
 threads is a word fixed at boot
 from memory, at most the compile-time THREADS_MAX, and
 thread_alloc's theorems are of every cap (t2, done 2026-11-16).
@@ -23292,6 +23295,178 @@ landing of it touches that file.
 LEFT: L2 (the chain on these terms), L3, L4. time/callout_pass_thm's
 `pass_ends` bound is of the model's steps and has no term for the
 checker; it is on no masked stretch and is not in this grain's list.
+G8p, Part 2, L2 LANDED 2026-11-28: INTR_OFF_MAX'S CHAIN, OF THE TEXT
+THE KERNEL RUNS IN THE BUILD IT IS. Said first: the figure at four
+CPUs is 12 012, not 6 924. The old figure was of the enqueue before
+2026-11-16, of no lock-order checker, and of a return to ring 3
+whose callees' steps were in no term; it was not a bound on what the
+kernel ran. With no checker (LOCKORDER_CHECK=0, which nothing
+builds) it is 6 141. build/kernel.bin is byte for byte the depth
+assertion's (9dc71111...): no program changed. The gate, whole: make
+with no warning, 88 "matches", census, stubcheck, sealcheck and
+contractpin passing; test/boot/run.sh 229 checks, PASS;
+test/diff/run.sh 47 of 47.
+THE THEOREM (arch/x86_64/hal/intr_off_max.lean; pinned in
+Guarantees.lean: `intr_chain_bounded`, `intr_chain_bounded_of`,
+`intr_off_max_at_4`, `intr_off_max_plain_at_4`). The definition
+takes what a build charges as a parameter, `Build`: the scheduler's
+Costs (scheduler/whole4_live.lean: the admission, the record, the
+drop, the serve, and `core`, a tenure's cost to those behind it, A
+PARAMETER and not the constant 53); the callout lock's admission and
+its record and drop; the two entry wrappers; the longest masked part
+of a core wrapper alone.
+  INTR_OFF_MAX_OF B n = max (ALONE_MAX_OF B n)
+      (HEAD_MAX_OF B n + PASS_MAX_OF B n + TAIL_MAX_OF B)
+  chain_bounded_of (B) (n) (c : Shape) :
+      c.cost B n <= INTR_OFF_MAX_OF B n
+  INTR_OFF_MAX n = INTR_OFF_MAX_OF Build.checked n
+  chain_bounded (n) (c : Shape) :
+      c.cost Build.checked n <= INTR_OFF_MAX n
+with no hypothesis, as before: arithmetic over the links' bounds, a
+stretch alone (ten) or a head (eight), a pass and a tail (four). What
+joins the links stays the file's trusted list.
+THE TABLE, re-derived link by link, at n = 4, the default build and
+the plain one side by side. T: a theorem of the link's program, named.
+R: by reading, with the lines and the day (2026-11-28 where a term
+was read or re-read in this grain; otherwise the day its line in
+arch/x86_64/INVARIANTS.md, "Masked stretches with no model",
+carries, not re-read here: PEB-1128).
+                                              checked   plain
+  THE PASS  PASS_MAX_OF B n                    10 389   4 889
+    SCHED_MAX_OF B.sched n (T: whole4_live.lean pass_bounded,
+    `pass_of`; the default build's is whole4_pass.lean
+    checked_pass_bounded, `pass`, `pass_eq`: DRAIN_BATCH * (96 +
+    93 n) + 669 + 558 n with the 6) + FPU_SYNC_MAX 6 (T:
+    hal/fpu_masked.lean). The checker's charges in it (90 an
+    admission, 22 a record, 18 a drop, 13 the serve) are R,
+    2026-11-28: lockorder_cost.lean's counts of lockorder.c.
+  HEADS, the longest                            1 400   1 039
+    interrupt                                     145     132
+      ENTRY_ASM_MAX 64 (T: hal/entry.lean) + DISPATCH_MAX 7 (R,
+      re-read 2026-11-28: hal/trap.c 27 to 32) + its wrapper 10 + 3
+      (R, 2026-11-28: lockorder_cost.lean dispatchWrapIn,
+      dispatchWrapBack) + the stub 55 (T: stubs_bounded,
+      xcall2 stub_bounded) + IRQ_EXIT_MAX 6 (T: masked_ends.lean)
+    fault (a fix-up, or ring 3's way back)        114     101
+      64 + DISPATCH_FAULT_MAX 11 (R, 2026-11-28: trap.c 27 to 42)
+      + 13 + UACCESS_FIX_MAX 12 (R) + USER_FAULT_MAX 8 (R) + 6
+    the system call's exit                         33      33
+      SYSCALL_EDGE_MAX 27 (R) + 6 (T)
+    the plain callers                              13      13   (T)
+    make_runnable_here                            481     231
+      10 (T) + WORK_OF B.sched n, 458 or 208 (T: whole4_live.lean
+      work_bounded, of the running loop; it was loop_irq3's WORK n,
+      of the enqueue before) + 13 (T)
+    a callout's segment                         1 390   1 029
+      CALLOUT_SEG_OF B n, 1 377 or 1 016, + 13 (T)
+    sleep_ticks                                 1 400   1 039
+      10 (T) + the segment + 13 (T)
+    thread_exit                                    12      12   (T)
+  THE CALLOUT SEGMENT  CALLOUT_SEG_OF B n       1 377   1 016
+    CALLOUT_ENTER_MAX 4 (R) + the admission, 201 or 0 (its trips T
+    of the checker's model, lockorder_held.lean callout_under; its
+    path R, 2026-11-28) + n * (6 + CALLOUT_SECTION_MAX 247 + record
+    22 + drop 18) (T: time/callout_wait_c.lean lock_wait_charged,
+    callout_bound.lean; `callout_wait_of`, `callout_seg_eq`; where
+    the charges fall, R). `callout_seg_plain`: with nothing charged
+    it is the segment as it was.
+  TAILS, the longest                              223     213
+    the interrupt's                               196     186
+      64 (T) + USER_RETURN_MAX 122 (R, RE-READ AND CORRECTED
+      2026-11-28, below) + its wrapper 10 (R, 2026-11-28:
+      userReturnWrap)
+    the system call's                             223     213
+      27 (R) + 122 + 10 + 64
+    the plain callers'                             15      15   (T)
+    thread_start's                                  4       4   (T)
+  ALONE, the longest                              223     213
+    system call entry 27 (R); a ring-3 fault to its unmask, 96 or
+    83 (64 + 11 + 13 + 8); cross-call push 4 and poll 51 (T:
+    xcall2_masked.lean); fpu 6, self 1 (T); short 9 (R); a core
+    wrapper's masked part in an unmasked caller, 213 or 0 (R,
+    2026-11-28: WRAPPER_MASKED_MAX, the drop of the oldest entry of
+    a full record); user_enter 223 or 213; the space switch 9 (T:
+    space_switch_masked.lean).
+  INTR_OFF_MAX 4 = 1 400 + 10 389 + 223 =      12 012   6 141
+(`intr_off_max_4`, `pass_max_4`, `head_max_4`, `tail_max_is`,
+`intr_off_max_plain_4`, `plain_le_checked_4`). The largest term is
+the pass's drain, DRAIN_BATCH * (96 + 93 n), 7 488 at n = 4.
+FOUND IN THE RE-READING (F7; R lines that under-counted; corrected
+with the date in arch/x86_64/INVARIANTS.md):
+(a) USER_RETURN_MAX was 40, "at most 40 loads, tests, stores and
+calls" with each callee one step, and the callees' steps were in no
+term. Counted with them it is 122: user_return_prepare's own way 52
+(hal/user.c 100 to 127: the frame's and the thread's tests 15;
+tss_set_rsp0 4; the store; the spaces' comparison 3; space_switch 9,
+a theorem; fpu_user_return's longer branch 15; the TLS base 2; the
+pass's call and the return) and the pass's last round 70
+(proc/signal.c 209 to 235: thread_self 8; leaving 9;
+proc_is_stopped 5; the pending words against the mask 6;
+syscall_no_handler on its longest way, a restart and a saved mask
+put back, 39; its own tests and return). It moves the figure by 82
+in both builds (the tail, 141 to 223).
+(b) DISPATCH_MAX (7) stands for the handler's route (trap.c 27 to
+32), but the fault's head and the ring-3 fault alone used it for the
+two routes with no handler, which are 9 and 11 (two and four tests
+more, the fix-up's call, the test of its answer). DISPATCH_FAULT_MAX
+= 11, new. No figure moved (neither is the longest of its kind).
+(c) F3, as found before: in the default build the callers of
+intr_dispatch and user_return_prepare are bound to lockorder.c's
+wrappers, 13 and 10 steps more, now terms of the build.
+(d) F5: LOCKORDER_MAX was 8 + 12 * CORE_DEPTH = 200, the order
+check's trips alone; it is WRAPPER_MASKED_MAX = 213 (the check's own
+count is 206).
+NOT RE-READ in this grain, and said so: ENTRY_ASM_MAX's callee
+convention, SYSCALL_EDGE_MAX (27), USER_FAULT_MAX (8; a glance at
+hal/user.c agrees: seven), UACCESS_FIX_MAX (12), SHORT_MAX (9),
+CALLOUT_ENTER_MAX (4). After (a) it would be wrong to say they are
+known good: each is a count of trusted text made once, by one
+reader. A grain that re-derives every R term of this file with the
+callees' steps is owed, and is cheap beside what (a) cost to miss:
+filed as PEB-1128 (each hand-counted term re-derived, and judged
+whether it can become a theorem or a count from the linked kernel
+that the build re-checks).
+NO DOUBLE COUNT, checked term by term: the pass's admissions,
+records, drops and serve are inside SCHED_MAX_OF and in no head or
+tail (the heads end at the scheduler's entry, the tails begin at the
+return in the thread switched to); make_runnable_here's enqueue is
+WORK_OF, with its own admission and tenures, and is not a pass; the
+callout segment's preempt_disable and fetch are counted in both
+CALLOUT_ENTER_MAX and the admission, an over-count of two, said in
+the definition; the dispatch wrapper's 13 are the head's alone
+(entry.S 1328, 1329: sched_irq_exit is called after intr_dispatch
+and its wrapper have returned, so the thread switched to resumes
+past them; the scratch draft had the 3 in the interrupt's tail too);
+space_switch's 9 are in USER_RETURN_MAX once and are a stretch of
+their own only where the switch is entered unmasked. NO GAP KNOWN:
+every masked caller of a core lock that tools/corelocksites.py finds
+in build/kernel.elf has its link (the pass, make_runnable_here, the
+callout heads; tools/corelocksites.allow), and the sixteen `called`
+rows were read (L2a's entry); the callees of the R links are the
+gap (a) closed for one constant and "NOT RE-READ" leaves open for
+five.
+CORE IS A PARAMETER. Costs.core is the cost of a tenure to those
+behind it: 53 in the plain build, 93 in the checked one. With a
+lender in the tree a masked CPU can also wait behind a requeue's
+tenure (63 by its own count): the definition does not change, the
+instance does, and that the lender's steps keep the pass's ranking
+is a lemma the lending switch owes (PEB-1099).
+RUN ON EXECUTIONS beside the proofs (scheduler/whole4_sim.py, the
+checked costs): at n = 4 the longest checked pass seen is 1 077 of
+3 831 ranked at its start (bound 10 383); at n = 2, 1 108 of 2 343.
+PROPOSED, not done (with L2a's entry): `python3 -I
+tools/corelocksites.py` as a line of `make` beside stubcheck, so a
+new masked caller of a core lock fails the build until its link is
+named.
+BY READING, exactly: the R terms above; that the links join as the
+file's trusted list says; that a masked stretch is one of the
+shapes.
+LEFT: L3 (liveness on the running text), L4 (the sentences).
+PEB-1128 (the R terms not re-read: SYSCALL_EDGE_MAX, UACCESS_FIX_MAX,
+SHORT_MAX, CALLOUT_ENTER_MAX, USER_FAULT_MAX, ENTRY_ASM_MAX's callee
+convention). The corelocksites line of `make`, agreed by the
+coordinating session (05:13 UTC): it lands with L3, whose gate is
+the first to run after the word came.
 (G8s, larger model; the switch, on the owner's word of 2026-11-16;
 taken, 2026-11-16)
 THE PIPE'S FREE UNDER ITS OWN LOCK (G8s, 2026-11-16, 21:20 UTC; a

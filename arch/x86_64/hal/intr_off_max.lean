@@ -4,9 +4,9 @@ import arch.x86_64.hal.masked_ends
 import arch.x86_64.hal.fpu_masked
 import arch.x86_64.hal.entry
 import concurrency.xcall2_masked
-import concurrency.lockorder_bound
-import scheduler.loop_irq3
-import time.callout_wait
+import concurrency.lockorder_cost
+import scheduler.whole4_pass
+import time.callout_wait_c
 import vm.space_switch_masked
 
 /-!
@@ -14,12 +14,37 @@ import vm.space_switch_masked
 
 INTR_OFF_MAX, bound (INVARIANTS.md, "Interrupt latency"; PLAN.md,
 X11d, X12a for the chain as it is now, X12d for its last
-hypothesis): one definition, `INTR_OFF_MAX n`, an expression in the
-tree's named constants and the number of CPUs (the cap on threads is
-in no term since X12b: the pass's drain is in batches of DRAIN_BATCH),
-and the theorem that it is at least the sum of the links' bounds
-along every masked stretch the kernel has (`chain_bounded`, which
-has no hypothesis).
+hypothesis; G8p, Part 2, L2 for the text and the build it is of): one
+definition, `INTR_OFF_MAX n`, an expression in the tree's named
+constants and the number of CPUs (the cap on threads is in no term
+since X12b: the pass's drain is in batches of DRAIN_BATCH), and the
+theorem that it is at least the sum of the links' bounds along every
+masked stretch the kernel has (`chain_bounded`, which has no
+hypothesis).
+
+## The text and the build it is of (G8p, Part 2, L2)
+
+Until 2026-11-28 the pass's term was scheduler/whole3_live.lean's, of
+the enqueue the kernel ran before 2026-11-16 and of a build with no
+lock-order checker, and so was the enqueue's in make_runnable_here's
+head (loop_irq3's WORK). Since L2 both are scheduler/whole4.lean's,
+the loop with the enqueue the kernel runs (it reads the thread's
+level under the queue's lock), and every link in which the default
+build's wrappers of the core lock, of intr_dispatch and of
+user_return_prepare run masked has their steps
+(concurrency/lockorder_cost.lean's counts of lockorder.c's returning
+paths).
+
+What a build charges is a parameter, `Build`: the scheduler's
+`Costs` (its `core`, the cost of a tenure to those behind it, at
+least CORE: the lending switch changes an instance, not a
+definition), the callout lock's admission and its record and drop,
+the two entry wrappers, and the longest masked part of a wrapper
+alone. `INTR_OFF_MAX_OF B n` and `chain_bounded_of` are for any
+build; `INTR_OFF_MAX n` is the default build's, `Build.checked`, the
+kernel that `make` builds and every test boots;
+`INTR_OFF_MAX_OF Build.plain n` is LOCKORDER_CHECK=0's, which nothing
+in the tree builds.
 
 The scope and the unit, as the owner ruled (2026-11-15): from a
 CPU's first unmask after boot; panic and halt excepted (they never
@@ -63,7 +88,7 @@ thread_start's.
 
 ## What the theorem is of
 
-No one program has a whole chain: scheduler/whole3.lean has the pass
+No one program has a whole chain: scheduler/whole4.lean has the pass
 and no interrupt; hal/intr.lean and time/handoff.lean have the flag
 as state and no scheduler; scheduler/wakebatch_irq.lean and
 concurrency/xcall2_irq.lean have masked pcs by a discipline;
@@ -137,7 +162,7 @@ lock and the UART), which no constant here bounds: that no vector
 arrives but those with handlers is a line of arch/x86_64/
 INVARIANTS.md.
 
-The pass's theorem is of at most NCPU = 4 CPUs (whole3_live.lean);
+The pass's theorem is of at most NCPU = 4 CPUs (whole4_live.lean);
 the definition is written for any `n`.
 -/
 
@@ -150,9 +175,9 @@ open Model
 
 Proved, in their own modules: `Arch.Stub.STUB_MAX`,
 `Concurrency.XCall2.XCALL_STUB_MAX`, `XCALL_PUSH_MAX`,
-`XCALL_POLL_MAX`, `Scheduler.Whole3.SCHED_MAX`, `WORK`,
+`XCALL_POLL_MAX`, `Scheduler.Whole4.SCHED_MAX_OF`, `WORK_OF`,
 `Arch.FpuDefer.FPU_SYNC_MAX`, `THREAD_SELF_MAX`,
-`Time.Callout.CALLOUT_SECTION_MAX`, `CALLOUT_WAIT_MAX`,
+`Time.Callout.CALLOUT_SECTION_MAX`, `CALLOUT_WAIT_OF`,
 `Arch.Masked.ENDS_MAX` and its
 parts, `EXIT_MAX`, `VM.Switch.SPACE_SWITCH_MAX`. Here: the entry's, the counts by reading,
 and the expressions with no theorem yet. -/
@@ -162,21 +187,39 @@ each C callee one step (hal/entry.lean, `kernel_path`, `user_path`:
 the run of 64 ends at the `iretq`). -/
 def ENTRY_ASM_MAX : Nat := 64
 
-/-- `intr_dispatch`, to its handler's call and back (hal/trap.c,
-emitted from trap.lean; read: three loads, a mask, a test, the call,
-the return). -/
+/-- `intr_dispatch`, to its handler's call and back (hal/trap.c 27
+to 32, emitted from trap.lean; read: three loads, a mask, a test, the
+call, the return). -/
 def DISPATCH_MAX : Nat := 7
 
+/-- `intr_dispatch` on its two routes with no handler (hal/trap.c 27
+to 42; read 2026-11-28, PLAN.md, G8p, L2): a ring-3 fault's, the
+handler's route with two tests more (the vector's, the ring's), 9;
+a kernel fault's to a fix-up, four tests in all, the call of
+`uaccess_fixup`, the test of its answer and the return, 11. Until L2
+the fault's head and the ring-3 fault alone used DISPATCH_MAX, 2 and
+4 too few; neither is the longest of its kind and no figure moved. -/
+def DISPATCH_FAULT_MAX : Nat := 11
+
 /-- `user_return_prepare` with one masked pass of
-`proc_return_to_user` (hal/user.c, proc/signal.c; read: at most
-forty loads, tests, stores and calls, `space_switch`,
-`fpu_user_return`, `tss_set_rsp0` and the `wrmsr` one each; a pass
-that takes a signal, parks or exits unmasks first). `space_switch`
-is a callee counted as one step here, as it was; its own steps are
-a theorem since PLAN.md's v7c2 (`space_switch`, below:
-`SPACE_SWITCH_MAX`). Counted in place of the one they would add
-`SPACE_SWITCH_MAX - 1` to this constant and to the figure. -/
-def USER_RETURN_MAX : Nat := 40
+`proc_return_to_user`, EVERY CALLEE'S STEPS COUNTED (read
+2026-11-28, PLAN.md, G8p, L2; hal/user.c 100 to 127, hal/gdt.c 78 to
+81, hal/fpu.c 36 to 49, proc/signal.c 95 to 100, 149 to 153, 171 to
+179 and 209 to 235, proc/sigmask.c 20 to 30 and 96 to 108,
+proc/proc.c 1123 to 1126). The function's own way with no fault, 52:
+its tests of the frame and the thread (15), `tss_set_rsp0` (4), the
+store, the comparison of the spaces (3), `space_switch`
+(`SPACE_SWITCH_MAX`, 9, a theorem), `fpu_user_return` on its longer
+branch (15), the TLS base (2), the call of the pass and the return.
+The pass's last round, 70: `thread_self` (8), the group's and the
+stop's tests (`leaving` 9, `proc_is_stopped` 5), the pending words
+against the mask (6), and `syscall_no_handler` on its longest way, a
+restart and a saved mask put back (39). A round that takes a signal,
+parks or exits unmasks first, and the stretch from its
+`intr_disable` back is no longer than this. Until L2 this constant
+was 40: the same text with each callee one step; the callees' steps
+were in no term. -/
+def USER_RETURN_MAX : Nat := 122
 
 /-- An edge of hal/user_entry.S: the system call's entry to its
 `sti`; its exit from `cli` to `sysretq`; `user_enter` and
@@ -196,9 +239,47 @@ def UACCESS_FIX_MAX : Nat := 12
 /-- The most core locks a CPU holds (concurrency/lockorder.c). -/
 abbrev CORE_DEPTH : Nat := Concurrency.LockOrder.CORE_DEPTH
 
-/-- A masked part of the lock-order check: a trip a held lock
-(concurrency/lockorder.c; read: at most twelve operations a trip). -/
-def LOCKORDER_MAX : Nat := 8 + 12 * CORE_DEPTH
+/-- What a build adds to the links: the scheduler's costs, and the
+lock-order wrappers' steps where a link's own count or theorem has
+none. -/
+structure Build where
+  /-- A pass's and an enqueue's charges, and a tenure's cost to those
+  behind it (scheduler/whole4_live.lean). -/
+  sched : Scheduler.Whole4.Costs
+  /-- The callout lock's admission, wrapper entry to the ticket. -/
+  calloutAdm : Nat
+  /-- The record and the drop in each tenure of a callout lock. -/
+  callout : Time.Callout.Charges
+  /-- `__wrap_intr_dispatch` to its call, and after it. -/
+  dispatch : Nat
+  dispatchBack : Nat
+  /-- `__wrap_user_return_prepare` after its call. -/
+  userReturn : Nat
+  /-- The longest masked part of a wrapper whose caller is not masked. -/
+  wrapper : Nat
+
+/-- LOCKORDER_CHECK=0: nothing wrapped. -/
+def Build.plain : Build :=
+  { sched := Scheduler.Whole4.PLAIN, calloutAdm := 0, callout := ⟨0, 0⟩, dispatch := 0,
+    dispatchBack := 0, userReturn := 0, wrapper := 0 }
+
+open Concurrency.LockOrder in
+/-- The default build, LOCKORDER_CHECK=1: concurrency/lockorder_cost.lean's
+counts. A callout lock's drop is the newest entry's (the segment is
+masked and takes no other lock; by reading). -/
+def Build.checked : Build :=
+  { sched := Scheduler.Whole4.CHECKED, calloutAdm := ADMISSION_CALLOUT,
+    callout := ⟨recordPath.length, dropCost 1 0⟩, dispatch := dispatchWrapIn.length,
+    dispatchBack := dispatchWrapBack.length, userReturn := userReturnWrap.length,
+    wrapper := WRAPPER_MASKED_MAX }
+
+/-- A masked part of the lock-order check in a caller that is not
+masked, in the default build: the order check over a full record, the
+record, or the drop of the oldest entry of a full record
+(concurrency/lockorder_cost.lean, `WRAPPER_MASKED_MAX`: 213, the drop;
+until L2 this was 8 + 12 * CORE_DEPTH = 200, read for the check alone
+and less than the drop's worst). -/
+def LOCKORDER_MAX : Nat := Build.checked.wrapper
 
 /-- The short masks: preempt_disable, thread_may_block, the
 sleeper's reads: the flag's two helpers around at most three loads
@@ -209,9 +290,10 @@ def SHORT_MAX : Nat := 9
 def STUB_ANY_MAX (n : Nat) : Nat := max Arch.Stub.STUB_MAX (Concurrency.XCall2.XCALL_STUB_MAX n)
 
 /-- A pass: `schedule` to `sched_finish`'s return in the thread
-switched to, with fpu_sync's body where the pass's program has one
-step for it. -/
-def PASS_MAX (n : Nat) : Nat := Scheduler.Whole3.SCHED_MAX n + Arch.FpuDefer.FPU_SYNC_MAX
+switched to, with what the build charges its steps and with
+fpu_sync's body where the pass's program has one step for it. -/
+def PASS_MAX_OF (B : Build) (n : Nat) : Nat :=
+  Scheduler.Whole4.SCHED_MAX_OF B.sched n + Arch.FpuDefer.FPU_SYNC_MAX
 
 /-! ### The callout lock -/
 
@@ -232,7 +314,13 @@ def CALLOUT_TENURE_MAX : Nat := 6 + Time.Callout.CALLOUT_SECTION_MAX
 n - 1 tenures ahead of its own (a cancel takes the arming CPU's lock
 from any CPU), and its own. The wait is a theorem of this lock since
 X12c (`callout_wait`, `callout_seg_eq`). -/
-def CALLOUT_SEG_MAX (n : Nat) : Nat := CALLOUT_ENTER_MAX + n * CALLOUT_TENURE_MAX
+def CALLOUT_SEG_PLAIN (n : Nat) : Nat := CALLOUT_ENTER_MAX + n * CALLOUT_TENURE_MAX
+/-- The same in a build: the wrapper's admission before the ticket
+(its own preempt_disable and the fetch counted there too, so twice),
+and its record and its drop in each of the n tenures
+(time/callout_wait_c.lean, `lock_wait_charged`, `callout_seg_eq`). -/
+def CALLOUT_SEG_OF (B : Build) (n : Nat) : Nat :=
+  CALLOUT_ENTER_MAX + B.calloutAdm + n * (CALLOUT_TENURE_MAX + B.callout.record + B.callout.drop)
 
 /-! ## The shapes -/
 
@@ -252,35 +340,40 @@ inductive Alone where
   | sysentry | userfault | push | poll | fpu | self | short | lockorder | userenter | switch
   deriving DecidableEq
 
-def Head.cost (n : Nat) : Head → Nat
-  | .interrupt => ENTRY_ASM_MAX + DISPATCH_MAX + STUB_ANY_MAX n + Arch.Masked.IRQ_EXIT_MAX
-  | .fault => ENTRY_ASM_MAX + DISPATCH_MAX + (UACCESS_FIX_MAX + USER_FAULT_MAX) +
+def Head.cost (B : Build) (n : Nat) : Head → Nat
+  | .interrupt => ENTRY_ASM_MAX + (DISPATCH_MAX + B.dispatch + B.dispatchBack) + STUB_ANY_MAX n +
       Arch.Masked.IRQ_EXIT_MAX
+  | .fault => ENTRY_ASM_MAX + (DISPATCH_FAULT_MAX + B.dispatch + B.dispatchBack) +
+      (UACCESS_FIX_MAX + USER_FAULT_MAX) + Arch.Masked.IRQ_EXIT_MAX
   | .sysexit => SYSCALL_EDGE_MAX + Arch.Masked.IRQ_EXIT_MAX
   | .plain => Arch.Masked.ENDS_MAX
-  | .runnable => Arch.Masked.MAKE_RUNNABLE_MAX + Scheduler.Whole3.WORK n +
+  | .runnable => Arch.Masked.MAKE_RUNNABLE_MAX + Scheduler.Whole4.WORK_OF B.sched n +
       Arch.Masked.PREEMPT_ENABLE_MAX
-  | .callout => CALLOUT_SEG_MAX n + Arch.Masked.PREEMPT_ENABLE_MAX
-  | .sleep => Arch.Masked.SLEEP_TICKS_MAX + CALLOUT_SEG_MAX n +
+  | .callout => CALLOUT_SEG_OF B n + Arch.Masked.PREEMPT_ENABLE_MAX
+  | .sleep => Arch.Masked.SLEEP_TICKS_MAX + CALLOUT_SEG_OF B n +
       Arch.Masked.PREEMPT_ENABLE_MAX
   | .exit => Arch.Masked.EXIT_MAX
 
-def Tail.cost : Tail → Nat
-  | .interrupt => ENTRY_ASM_MAX + USER_RETURN_MAX
-  | .syscall => SYSCALL_EDGE_MAX + USER_RETURN_MAX + ENTRY_ASM_MAX
+/-- Both ring-3 tails return through user_return_prepare's wrapper.
+The interrupt's tail has nothing of the dispatch's: the thread
+switched to left by sched_irq_exit, which entry.S calls after
+intr_dispatch and its wrapper have returned (they are the head's). -/
+def Tail.cost (B : Build) : Tail → Nat
+  | .interrupt => ENTRY_ASM_MAX + (USER_RETURN_MAX + B.userReturn)
+  | .syscall => SYSCALL_EDGE_MAX + (USER_RETURN_MAX + B.userReturn) + ENTRY_ASM_MAX
   | .plain => Arch.Masked.ENDS_MAX + 2
   | .start => Arch.Masked.THREAD_START_MAX
 
-def Alone.cost (n : Nat) : Alone → Nat
+def Alone.cost (B : Build) (n : Nat) : Alone → Nat
   | .sysentry => SYSCALL_EDGE_MAX
-  | .userfault => ENTRY_ASM_MAX + DISPATCH_MAX + USER_FAULT_MAX
+  | .userfault => ENTRY_ASM_MAX + (DISPATCH_FAULT_MAX + B.dispatch + B.dispatchBack) + USER_FAULT_MAX
   | .push => Concurrency.XCall2.XCALL_PUSH_MAX
   | .poll => Concurrency.XCall2.XCALL_POLL_MAX n
   | .fpu => Arch.FpuDefer.FPU_SYNC_MAX
   | .self => Arch.FpuDefer.THREAD_SELF_MAX
   | .short => SHORT_MAX
-  | .lockorder => LOCKORDER_MAX
-  | .userenter => SYSCALL_EDGE_MAX + USER_RETURN_MAX + ENTRY_ASM_MAX
+  | .lockorder => B.wrapper
+  | .userenter => SYSCALL_EDGE_MAX + (USER_RETURN_MAX + B.userReturn) + ENTRY_ASM_MAX
   | .switch => VM.Switch.SPACE_SWITCH_MAX
 
 def Head.all : List Head :=
@@ -306,11 +399,11 @@ theorem le_maxOf : ∀ {l : List Nat} {x : Nat}, x ∈ l → x ≤ maxOf l
       rw [e]; exact Nat.le_trans this (Nat.le_max_right _ _)
 
 /-- The longest head. -/
-def HEAD_MAX (n : Nat) : Nat := maxOf (Head.all.map (Head.cost n))
+def HEAD_MAX_OF (B : Build) (n : Nat) : Nat := maxOf (Head.all.map (Head.cost B n))
 /-- The longest tail. -/
-def TAIL_MAX : Nat := maxOf (Tail.all.map Tail.cost)
+def TAIL_MAX_OF (B : Build) : Nat := maxOf (Tail.all.map (Tail.cost B))
 /-- The longest stretch with no pass. -/
-def ALONE_MAX (n : Nat) : Nat := maxOf (Alone.all.map (Alone.cost n))
+def ALONE_MAX_OF (B : Build) (n : Nat) : Nat := maxOf (Alone.all.map (Alone.cost B n))
 
 /-- A masked stretch, as PLAN.md's X10 (row 16 and item 1) has them. -/
 inductive Shape where
@@ -318,57 +411,89 @@ inductive Shape where
   | through (h : Head) (t : Tail)
 
 /-- The sum of a stretch's links' bounds. -/
-def Shape.cost (n : Nat) : Shape → Nat
-  | .alone a => a.cost n
-  | .through h t => h.cost n + PASS_MAX n + t.cost
+def Shape.cost (B : Build) (n : Nat) : Shape → Nat
+  | .alone a => a.cost B n
+  | .through h t => h.cost B n + PASS_MAX_OF B n + t.cost B
 
 /-! ## The definition -/
 
+/-- INTR_OFF_MAX of a build: the longest stretch with no pass, or the
+longest head, a pass and the longest tail. -/
+def INTR_OFF_MAX_OF (B : Build) (n : Nat) : Nat :=
+  max (ALONE_MAX_OF B n) (HEAD_MAX_OF B n + PASS_MAX_OF B n + TAIL_MAX_OF B)
+
+/-- The default build's terms. -/
+def PASS_MAX (n : Nat) : Nat := PASS_MAX_OF Build.checked n
+def CALLOUT_SEG_MAX (n : Nat) : Nat := CALLOUT_SEG_OF Build.checked n
+def HEAD_MAX (n : Nat) : Nat := HEAD_MAX_OF Build.checked n
+def TAIL_MAX : Nat := TAIL_MAX_OF Build.checked
+def ALONE_MAX (n : Nat) : Nat := ALONE_MAX_OF Build.checked n
+
 /-- **INTR_OFF_MAX**: the longest a CPU runs masked, from its first
 unmask after boot, panic and halt excepted, in model steps of the
-CPU and of the CPUs it waits on, on `n` CPUs: the longest stretch
+CPU and of the CPUs it waits on and the lock-order checker's source
+steps charged to them, on `n` CPUs, of the text the kernel runs in
+the build `make` builds (LOCKORDER_CHECK=1): the longest stretch
 with no pass, or the longest head, a pass and the longest tail. -/
-def INTR_OFF_MAX (n : Nat) : Nat :=
-  max (ALONE_MAX n) (HEAD_MAX n + PASS_MAX n + TAIL_MAX)
+def INTR_OFF_MAX (n : Nat) : Nat := INTR_OFF_MAX_OF Build.checked n
+
+theorem intr_off_max_def (n : Nat) :
+    INTR_OFF_MAX n = max (ALONE_MAX n) (HEAD_MAX n + PASS_MAX n + TAIL_MAX) := rfl
 
 /-! ## The chain's theorem -/
 
-/-- **The chain's theorem.** The links' bounds along every masked
-stretch sum to at most `INTR_OFF_MAX n`. No hypothesis: the kick's
-rounds are on no masked stretch (X12a (i)) and `thread_exit`'s push
-has no loop to lose in (X12d). -/
-theorem chain_bounded (n : Nat) (c : Shape) : c.cost n ≤ INTR_OFF_MAX n := by
-  unfold INTR_OFF_MAX
+/-- **The chain's theorem**, for any build. The links' bounds along
+every masked stretch sum to at most `INTR_OFF_MAX_OF B n`. No
+hypothesis: the kick's rounds are on no masked stretch (X12a (i)) and
+`thread_exit`'s push has no loop to lose in (X12d). -/
+theorem chain_bounded_of (B : Build) (n : Nat) (c : Shape) :
+    c.cost B n ≤ INTR_OFF_MAX_OF B n := by
+  unfold INTR_OFF_MAX_OF
   cases c with
   | alone a =>
-    have : a.cost n ≤ ALONE_MAX n :=
+    have : a.cost B n ≤ ALONE_MAX_OF B n :=
       le_maxOf (List.mem_map.2 ⟨a, a.mem_all, rfl⟩)
     exact Nat.le_trans this (Nat.le_max_left _ _)
   | through h t =>
-    have h1 : h.cost n ≤ HEAD_MAX n :=
+    have h1 : h.cost B n ≤ HEAD_MAX_OF B n :=
       le_maxOf (List.mem_map.2 ⟨h, h.mem_all, rfl⟩)
-    have h2 : t.cost ≤ TAIL_MAX := le_maxOf (List.mem_map.2 ⟨t, t.mem_all, rfl⟩)
-    have : h.cost n + PASS_MAX n + t.cost ≤ HEAD_MAX n + PASS_MAX n + TAIL_MAX := by omega
+    have h2 : t.cost B ≤ TAIL_MAX_OF B := le_maxOf (List.mem_map.2 ⟨t, t.mem_all, rfl⟩)
+    have : h.cost B n + PASS_MAX_OF B n + t.cost B ≤
+        HEAD_MAX_OF B n + PASS_MAX_OF B n + TAIL_MAX_OF B := by omega
     exact Nat.le_trans this (Nat.le_max_right _ _)
 
-/-- The figure at four CPUs, in model steps: the pass is 5 754 of it,
-sixteen trips of the drain and the pick (`pass_max_4`), the head
-1 039 (`head_max_4`), the tail 131. Before X12a (i) it was
-16 339 591, the callout lock's wait behind kicks 16 079 715 of that;
-before X12c 309 183, the head 49 307 of it, sleep_ticks behind four
-tenures of a callout lock whose sections walked a list of
-CALLOUTS_MAX; before X12b 260 915, the pass 259 745 of it, a drain of
-THREADS_MAX threads. No term has the number of callouts or of
-threads now. X12d changed no figure: `thread_exit`'s head went from
-17 to 12 (`exit_max_is`) and is far from the longest. -/
-theorem intr_off_max_4 : INTR_OFF_MAX 4 = 6924 := by decide +kernel
+/-- **The chain's theorem, of the kernel as built.** -/
+theorem chain_bounded (n : Nat) (c : Shape) : c.cost Build.checked n ≤ INTR_OFF_MAX n :=
+  chain_bounded_of Build.checked n c
 
-/-- Its terms at four CPUs: the pass, now the largest; the head; the
+/-- The figure at four CPUs, in model steps and the checker's source
+steps: the pass is 10 389 of it, sixteen trips of the drain and the
+pick with the checker inside each queue operation and inside every
+tenure waited behind (`pass_max_4`); the head 1 400, sleep_ticks
+behind four tenures of a callout lock, its admission 201 of that
+(`head_max_4`); the tail 223, the system call's, 122 of it the
+return to ring 3 with its callees counted. Until L2 (2026-11-28) the figure here
+was 6 924, of the enqueue before 2026-11-16 and of no checker, and
+was not a bound on what the kernel ran. Before X12a (i) it was
+16 339 591, the callout lock's wait behind kicks 16 079 715 of that;
+before X12c 309 183; before X12b 260 915. No term has the number of
+callouts or of threads. -/
+theorem intr_off_max_4 : INTR_OFF_MAX 4 = 12012 := by decide +kernel
+
+/-- Its terms at four CPUs: the pass, the largest; the head; the
 tail. -/
-theorem pass_max_4 : PASS_MAX 4 = 5754 := by decide +kernel
-theorem head_max_4 : HEAD_MAX 4 = 1039 := by decide +kernel
-theorem tail_max_is : TAIL_MAX = 131 := by decide +kernel
-theorem exit_max_is : (Head.exit).cost 4 = 12 := by decide +kernel
+theorem pass_max_4 : PASS_MAX 4 = 10389 := by decide +kernel
+theorem head_max_4 : HEAD_MAX 4 = 1400 := by decide +kernel
+theorem tail_max_is : TAIL_MAX = 223 := by decide +kernel
+theorem exit_max_is : (Head.exit).cost Build.checked 4 = 12 := by decide +kernel
+
+/-- With no checker (LOCKORDER_CHECK=0, which nothing in the tree
+builds): the same text, the wrappers' terms nothing. -/
+theorem intr_off_max_plain_4 : INTR_OFF_MAX_OF Build.plain 4 = 6141 := by decide +kernel
+
+/-- A build that charges no less is bounded by no less: the default
+build's figure bounds the plain build's stretches too. -/
+theorem plain_le_checked_4 : INTR_OFF_MAX_OF Build.plain 4 ≤ INTR_OFF_MAX 4 := by decide +kernel
 
 /-! ## The links, each with its theorem
 
@@ -376,20 +501,51 @@ The constants above that are theorems elsewhere, restated or
 exported here so that this module fails to build if one is renamed
 or its constant changes. -/
 
-/-- The pass (X10's row 15): whole3_live.lean's `schedule_bounded`,
-in steps of the CPUs awaited, for at most NCPU CPUs. -/
+/-- The pass (X10's row 15) in the default build:
+scheduler/whole4_pass.lean's `checked_pass_bounded`, of the loop the
+kernel runs, in steps of the CPUs awaited and the checker's source
+steps at them, for at most NCPU CPUs. Nothing is assumed of what the
+CPU holds: the checker panics where the count needs it shallow. -/
 theorem pass {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
-    (hr : Reach Scheduler.Whole3.prog (init n) s)
-    (hp : (s.cpu d).pc = 70) {σ : Trace n} {c : Nat}
-    (ha : Awaited Scheduler.Whole3.prog (Scheduler.Whole3.InSched d) (Scheduler.Whole3.Aw d) s σ c) :
-    c ≤ PASS_MAX n :=
-  Nat.le_trans (Scheduler.Whole3.schedule_bounded hn d hr hp ha) (Nat.le_add_right _ _)
+    (hr : Reach Scheduler.Whole4.prog (init n) s)
+    (hp : (s.cpu d).pc = 83) {σ : Trace n} {base extra : Nat}
+    (h : Scheduler.Whole4.CheckedPass d s σ base extra) :
+    base + extra ≤ PASS_MAX n :=
+  Nat.le_trans (Scheduler.Whole4.checked_pass_bounded hn d hr hp h) (Nat.le_add_right _ _)
 
-/-- The pass's bound is an expression in `n` and DRAIN_BATCH: the cap
-on threads is not in it. -/
-theorem pass_eq (n : Nat) : PASS_MAX n =
-    Scheduler.WakeBatch.DRAIN_BATCH * Scheduler.Whole3.TB n + 11 + Scheduler.Whole3.B118 n +
-      Arch.FpuDefer.FPU_SYNC_MAX := rfl
+/-- The pass for any build whose costs the ranking admits (a tenure
+at least CORE; the serve no longer than the yielding arm):
+whole4_live.lean's `pass_bounded`. With a lender in the tree `core`
+is the requeue's tenure and the instance changes; this statement does
+not. -/
+theorem pass_of (B : Build) (hK : B.sched.OK) {n : Nat} {s : Sys n}
+    (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) (hr : Reach Scheduler.Whole4.prog (init n) s)
+    (hp : (s.cpu d).pc = 83) {σ : Trace n} {c : Nat}
+    (ha : Scheduler.Whole4.Charged B.sched (Scheduler.Whole4.InSched d) (Scheduler.Whole4.Aw d)
+      s σ c) : c ≤ PASS_MAX_OF B n :=
+  Nat.le_trans (Scheduler.Whole4.pass_bounded hK hn d hr hp ha) (Nat.le_add_right _ _)
+
+/-- The default build's pass is an expression in `n` and DRAIN_BATCH:
+the cap on threads is not in it. -/
+theorem pass_eq (n : Nat) (hn : 0 < n) : PASS_MAX n =
+    Scheduler.WakeBatch.DRAIN_BATCH * (96 + 93 * n) + 663 + 558 * n +
+      Arch.FpuDefer.FPU_SYNC_MAX := by
+  unfold PASS_MAX PASS_MAX_OF
+  rw [show Scheduler.Whole4.SCHED_MAX_OF Build.checked.sched n = Scheduler.Whole4.SCHED_MAX_C n
+    from rfl, Scheduler.Whole4.sched_max_c_eq n hn]
+
+/-- make_runnable_here's enqueue (the head `runnable`), for any build
+the ranking admits: whole4_live.lean's `work_bounded`, from the
+thread's assignment to past the preempt_enable after the release. -/
+theorem runnable_work (B : Build) (hK : B.sched.OK) {n : Nat} {s : Sys n} (d : Fin n)
+    (hr : Reach Scheduler.Whole4.prog (init n) s) (hp : (s.cpu d).pc = 34) {σ : Trace n} {c : Nat}
+    (ha : Scheduler.Whole4.Charged B.sched (Scheduler.Whole4.InWork d) (Scheduler.Whole4.AwW d)
+      s σ c) : c ≤ Scheduler.Whole4.WORK_OF B.sched n :=
+  Scheduler.Whole4.work_bounded hK d hr hp ha
+
+/-- Both builds' costs are ones the ranking admits. -/
+theorem builds_ok : Build.checked.sched.OK ∧ Build.plain.sched.OK :=
+  ⟨Scheduler.Whole4.checked_ok, Scheduler.Whole4.plain_ok⟩
 
 /-- The address-space switch's masked stretch, a stretch of its own
 where the switch is entered unmasked (the copy's, hal/user.c's
@@ -400,7 +556,7 @@ the other CPUs do. -/
 theorem space_switch {n m : Nat} {s0 s : Sys m} (k : Fin m) (hr : Reach VM.Switch.prog s0 s)
     (hin : InWin 28 36 k s) {σ : Trace m} {c : Nat}
     (ha : Awaited VM.Switch.prog (InWin 28 36 k) (fun _ j => j = k) s σ c) :
-    c ≤ (Alone.switch).cost n :=
+    c ≤ (Alone.switch).cost Build.checked n :=
   VM.Switch.switch_bounded k hr hin ha
 
 /-- The switch is no longer than a short mask: it is not the longest
@@ -437,12 +593,43 @@ theorem callout_wait {n : Nat} {s : Sys n} (k : Fin n)
     c ≤ Time.Callout.CALLOUT_WAIT_MAX n :=
   Time.Callout.lock_wait_bounded k hr ha
 
-/-- A callout segment is its way to the ticket, its wait and its
-section: the three bounds add up to the constant the chain uses. -/
-theorem callout_seg_eq (n : Nat) (hn : 1 ≤ n) :
-    CALLOUT_SEG_MAX n =
-      CALLOUT_ENTER_MAX + (Time.Callout.CALLOUT_WAIT_MAX n + Time.Callout.CALLOUT_SECTION_MAX) := by
-  rw [Time.Callout.wait_and_section hn]; rfl
+/-- The same wait with a build's record and drop charged
+(time/callout_wait_c.lean): each tenure ahead its record and its
+drop, the waiter's own record at its entry. -/
+theorem callout_wait_of (B : Build) {n : Nat} {s : Sys n} (k : Fin n)
+    (hr : Reach Time.Callout.prog (init n) s) {σ : Trace n} {c : Nat}
+    (ha : Time.Callout.ChargedW B.callout k s σ c) :
+    c ≤ Time.Callout.CALLOUT_WAIT_OF B.callout n :=
+  Time.Callout.lock_wait_charged B.callout k hr ha
+
+/-- A callout segment is its way to the ticket, the wrapper's
+admission, its wait, its section and its own drop: the bounds add up
+to the constant the chain uses. -/
+theorem callout_seg_eq (B : Build) (n : Nat) (hn : 1 ≤ n) :
+    CALLOUT_SEG_OF B n =
+      CALLOUT_ENTER_MAX + B.calloutAdm +
+        (Time.Callout.CALLOUT_WAIT_OF B.callout n + Time.Callout.CALLOUT_SECTION_MAX +
+          B.callout.drop) := by
+  rw [Time.Callout.wait_and_section_of B.callout hn]
+  unfold CALLOUT_SEG_OF CALLOUT_TENURE_MAX
+  simp only [Nat.add_assoc]
+
+/-- With nothing charged it is the segment as it was. -/
+theorem callout_seg_plain (n : Nat) : CALLOUT_SEG_OF Build.plain n = CALLOUT_SEG_PLAIN n := by
+  simp [CALLOUT_SEG_OF, CALLOUT_SEG_PLAIN, Build.plain]
+
+/-- The callout lock's admission in the default build, by the
+checker's model: over a record its acquires and drops reach, with the
+order check passed, for a thread holding at most ADAPTIVE_NCLASS
+adaptive classes (concurrency/lockorder_cost.lean,
+`callout_admission_bounded`; lockorder_held.lean, `callout_under`). -/
+theorem callout_admission {cls : Nat → Concurrency.LockOrder.CoreClass} {h : List Nat}
+    {l mixed : Nat} (reach : Concurrency.LockOrder.HeldReach cls h)
+    (callout : cls l = .callout)
+    (ok : ∀ e ∈ h, Concurrency.LockOrder.refuses cls e l = false)
+    (hm : mixed ≤ Concurrency.LockOrder.ADAPTIVE_NCLASS) :
+    Concurrency.LockOrder.calloutAdmissionCost mixed h.length ≤ Build.checked.calloutAdm :=
+  Concurrency.LockOrder.callout_admission_bounded reach callout ok hm
 
 theorem callout_run {n : Nat} {s : Sys n} (k : Fin n)
     (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 27)
@@ -469,7 +656,7 @@ window and poll (`Concurrency.XCall2.stub_bounded`, `push_bounded`,
 `poll_bounded`), fpu_sync and thread_self
 (`Arch.FpuDefer.sync_bounded`, `self_bounded`), the ends around a
 pass (`Arch.Masked.ends_bounded`, `exit_bounded`),
-make_runnable_here's enqueue (`Scheduler.Whole3.work_bounded`), the
+make_runnable_here's enqueue (`runnable_work`, above), the
 gate from ring 3 (`Arch.Entry.user_path`). -/
 
 namespace Arch.IntrOff
@@ -477,7 +664,6 @@ export Arch.Stub (stubs_bounded)
 export Concurrency.XCall2 (stub_bounded push_bounded poll_bounded)
 export Arch.FpuDefer (sync_bounded self_bounded)
 export Arch.Masked (ends_bounded exit_bounded)
-export Scheduler.Whole3 (work_bounded)
 export Arch.Entry (user_path)
 
 /-! No `sorry` beneath the theorems. -/
