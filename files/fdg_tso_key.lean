@@ -1,6 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import files.fdg_tso_chk
-import files.fdg_cinv
+import files.fdg_ctab
 
 /-!
 # files/fdg_tso_key.lean
@@ -31,7 +31,7 @@ theorem all_chkAt (lo n : Nat)
     (fun p a hc => by simp only [chkAt, hc]) (fun p hc => by simp only [chkAt, hc]) h
 
 /-- A chunk: down the list, the pc map read from its trie
-(fdg_cinv.lean's `rmap_eq`). -/
+(fdg_ctab.lean's `rmap_eq`). -/
 macro "chk_chunk" : tactic =>
   `(tactic| (refine all_chkAt _ _ ?_
              simp only [insCheck, chkWin, chkWinA, refsSt, chkWinN, nsBr, ntBr, pubSt, chkN2, n2Br,

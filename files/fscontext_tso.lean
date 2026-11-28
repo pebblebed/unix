@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import files.fscontext_inv
+import model.Trie
 import model.DRF
 import model.Lag
 
@@ -147,46 +148,19 @@ def insCheck (pc : Nat) (ins : Instr) : Bool :=
   chkStore ins && chkCtx ins && chkWin inL "l" pc ins && chkWin inF "fc" pc ins &&
   chkSlot pc ins && chkUm pc ins && chkRefs pc ins
 
-/-- The check at one pc of the literal program. -/
-def chkAt (p : Nat) : Bool :=
-  match progCL[p]? with
-  | some ins => insCheck p ins
-  | none => true
-
-/-! The check in chunks of a hundred pcs, each its own kernel
-evaluation, as fscontext_inv.lean's simulation check. -/
+/-! The check, run by the kernel down `progC`, an instruction a step
+(model/Trie.lean, `seqAll`): the listing is compiled once and no pc
+or length of it is written here, so the check is run again as it
+stands when the lock's bodies change (PLAN.md, "x-seal-lock-2").
+Until then the listing stood in fscontext_inv.lean as a literal
+(`progCL`) and the check went over it in chunks of a hundred pcs. -/
 
 set_option maxRecDepth 100000 in
-theorem chk0 : (List.range' 0 100).all chkAt = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem chk1 : (List.range' 100 100).all chkAt = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem chk2 : (List.range' 200 100).all chkAt = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem chk3 : (List.range' 300 100).all chkAt = true := by decide +kernel
-set_option maxRecDepth 100000 in
-theorem chk4 : (List.range' 400 47).all chkAt = true := by decide +kernel
+theorem chk_all : seqAll (fun p ins => insCheck p ins) 0 progC = true := by decide +kernel
 
-set_option maxRecDepth 100000 in
 theorem key (pc : Nat) (ins : Instr) (hins : progC[pc]? = some ins) : insCheck pc ins = true := by
-  rw [progC_eq] at hins
-  have hp : pc < 447 := by
-    have := (List.getElem?_eq_some_iff.1 hins).1
-    have e : progCL.length = 447 := by decide +kernel
-    omega
-  have hmem : ∀ lo len, lo ≤ pc → pc < lo + len → pc ∈ List.range' lo len := fun lo len h1 h2 =>
-    List.mem_range'_1.2 ⟨h1, h2⟩
-  have hc : chkAt pc = true := by
-    by_cases h0 : pc < 100
-    · exact List.all_eq_true.1 chk0 pc (hmem 0 100 (by omega) (by omega))
-    by_cases h1 : pc < 200
-    · exact List.all_eq_true.1 chk1 pc (hmem 100 100 (by omega) (by omega))
-    by_cases h2 : pc < 300
-    · exact List.all_eq_true.1 chk2 pc (hmem 200 100 (by omega) (by omega))
-    by_cases h3 : pc < 400
-    · exact List.all_eq_true.1 chk3 pc (hmem 300 100 (by omega) (by omega))
-    · exact List.all_eq_true.1 chk4 pc (hmem 400 47 (by omega) (by omega))
-  simpa [chkAt, hins] using hc
+  have := seqAll_get chk_all hins
+  rwa [Nat.zero_add] at this
 
 theorem key' {pc : Nat} {ins : Instr} (hins : progC[pc]? = some ins) :
     chkStore ins = true ∧ chkCtx ins = true ∧ chkWin inL "l" pc ins = true ∧

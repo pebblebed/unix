@@ -27,7 +27,7 @@ So:
   leaves the buffer, not when the instruction executes;
 * a fill that reads memory reads the machine's tables, and is the
   machine's `fill`;
-* the fence before the cross-call (pc 156) is what puts every clear of
+* the fence before the cross-call (abstract pc 65) is what puts every clear of
   the batch in memory, and so in the machine, before the snapshot and
   the flushes, which the program executes with nothing pending
   (`sync`): they act on the machine in the step that executes them.
@@ -45,9 +45,10 @@ memory itself:
 * `treach_step`, `treach_flush`: the trace is never stuck: every
   instruction and every flush has its run of the machine.
 * `sync`: a CPU outside the windows (`Ww`) is not lagging; the
-  snapshot (157) and the cross-call's flushes (158) are outside them.
-* `unmap_clean_walk`: when `kva_unmap_run` is about to return (pc
-  192), each frame of the run is in no TLB and in no table, the table
+  snapshot and the cross-call's flushes (abstract 66, 67) are outside
+  them.
+* `unmap_clean_walk`: when `kva_unmap_run` is about to return (its
+  pc's image is abstract 70), each frame of the run is in no TLB and in no table, the table
   being memory itself; and the chain is the run. This is
   `unmap_clean_c` with the walker reading what the hardware reads.
 
@@ -92,11 +93,14 @@ variable {n : Nat}
 /-! ## The windows -/
 
 /-- The windows: from a plain store to the next draining instruction.
-The map's store to its release (57, 58); the batch's stores round its
-loop to the fence (142 to 156); the record's clear to the release
-(159, 160). The snapshot and the cross-call (157, 158) are outside. -/
+Said through the pc map, as vm/kva_tso.lean's `Hc` is: the pcs whose
+image is the map's store to its release (abstract 27, 28); the
+batch's stores round its loop to the fence (51 to 65); the record's
+clear to the release (68, 69). The snapshot and the cross-call (66,
+67) are outside. -/
 def Ww (pc : Nat) : Bool :=
-  decide ((57 ≤ pc ∧ pc ≤ 58) ∨ (142 ≤ pc ∧ pc ≤ 156) ∨ pc = 159 ∨ pc = 160)
+  decide ((27 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 28) ∨ (51 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 65) ∨ rmap.φ pc = 68 ∨
+    rmap.φ pc = 69)
 
 set_option maxRecDepth 100000 in
 theorem windows_check : Switch.windowsCheck progC Ww = true := by decide
@@ -109,14 +113,10 @@ theorem no_ctx_check : Switch.noCtxCheck progC = true := by decide
 
 theorem no_ctx : Switch.noCtx progC := Switch.noCtx.of_check no_ctx_check
 
-set_option maxRecDepth 100000 in
-theorem ww_hc_check : ∀ p, p < 195 → Ww p = true → Hc p = true := by decide +kernel
-
 /-- A window is inside the lock's section. -/
 theorem ww_hc {pc : Nat} (h : Ww pc = true) : Hc pc = true := by
-  have hlt : pc < 195 := by
-    simp only [Ww, decide_eq_true_eq] at h; omega
-  exact ww_hc_check pc hlt h
+  simp only [Ww, Hc, decide_eq_true_eq] at h ⊢
+  omega
 
 /-- Every plain load in a window is of a protected word. -/
 def loadCheck : Bool :=
@@ -248,8 +248,11 @@ theorem sync {T : SysT n} {s : Sys n} {st : St KPage Unit (Fin n)} (h : TReach T
   · have : Ww (T.cpu k).pc = true := hW
     rw [hk] at this; cases this
 
-/-- The snapshot and the cross-call are outside the windows. -/
-theorem sync_pcs : Ww 157 = false ∧ Ww 158 = false ∧ Ww 192 = false := by decide
+/-- The snapshot, the cross-call and the return are outside the
+windows: a pc whose image is abstract 66, 67 or 70. -/
+theorem sync_pcs {pc : Nat} (h : rmap.φ pc = 66 ∨ rmap.φ pc = 67 ∨ rmap.φ pc = 70) : Ww pc = false := by
+  simp only [Ww, decide_eq_false_iff_not]
+  omega
 
 /-- The machine's table is memory itself, the buffers undrained. -/
 theorem walk_mem {T : SysT n} {s : Sys n} {st : St KPage Unit (Fin n)} (h : TReach T s st) (v : Nat) :
@@ -262,24 +265,25 @@ theorem walk_mem {T : SysT n} {s : Sys n} {st : St KPage Unit (Fin n)} (h : TRea
   simp only [memOf, hg]
 
 /-- `unmap_clean_c` with the walker reading memory: when
-`kva_unmap_run` is about to return (pc 192), each frame of its run is
+`kva_unmap_run` is about to return (its pc's image is abstract 70),
+each frame of its run is
 in no CPU's TLB and in no table, along every trace in which the
 hardware fills from memory with the buffers as they are; and the chain
 in memory is the run. -/
 theorem unmap_clean_walk {T : SysT n} {s : Sys n} {st : St KPage Unit (Fin n)} (h : TReach T s st)
-    (k : Fin n) (hp : (T.cpu k).pc = 192) :
+    (k : Fin n) (hp : rmap.φ (T.cpu k).pc = 70) :
     (∀ j, j < (T.cpu k).l "n" →
       (∀ c p, ¬ st.tlb c p (.frame ((T.cpu k).l "va" + j))) ∧
       (∀ P i, st.mem P i ≠ some (.frame ((T.cpu k).l "va" + j)))) ∧
     chainOf T.g ((T.cpu k).l "head") ((T.cpu k).l "n") = runDown (T.cpu k).id ((T.cpu k).l "n") := by
   obtain ⟨hL, hA, hI⟩ := treach_inv h
-  obtain ⟨hc, -⟩ := sync h k (by rw [hp]; decide)
+  obtain ⟨hc, -⟩ := sync h k (sync_pcs (Or.inr (Or.inr hp)))
   have hgT : s.g = T.g := hL.g
   have hr := hL.reach
   obtain ⟨s', hr', he⟩ := Reach_refines rmap respects_ok sim_ok phi_zero hr
   rw [he] at hA
   rw [← hc] at hp ⊢
-  have hpc : (s'.cpu k).pc = 70 := by rw [← refines_pc rmap he k, hp]; decide
+  have hpc : (s'.cpu k).pc = 70 := by rw [← refines_pc rmap he k]; exact hp
   have hva : (s'.cpu k).l "va" = (s.cpu k).l "va" := (refines_local rmap he k (by decide)).symm
   have hn : (s'.cpu k).l "n" = (s.cpu k).l "n" := (refines_local rmap he k (by decide)).symm
   have hhead : (s'.cpu k).l "head" = (s.cpu k).l "head" := (refines_local rmap he k (by decide)).symm

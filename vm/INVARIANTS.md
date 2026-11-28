@@ -1215,7 +1215,7 @@ of its specification the count, the single mapping of a writable
 frame and a mapped frame's life hold under SC (cow_ref.lean,
 `count_mappings_c`, `writable_single_c`, `mapped_live_c`,
 `ref_live_c`), and so do `writable_kept` for a step of that program
-(`writable_kept_c`, the protect and the clear at their concrete pcs)
+(`writable_kept_c`, the protect and the clear said through the pc map)
 and, along its traces with the hardware (cow_ref_tlb.lean,
 `CReachC`, every concrete step with its run of the machine,
 `creachC_sim`), `share_clean` (`share_clean_c`); the first three also under x86-TSO with its buffers drained

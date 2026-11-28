@@ -19,20 +19,37 @@ What it checks.
   - Every other module that reaches them is in tools/sealcheck.allow
     with its kind and its reason. The kinds divide the list by what
     a change of the bodies behind the contract costs a module, as
-    MEASURED (PLAN.md, "x-seal-lock": the real acquire given one
-    more instruction, the contract's check passing again, and every
-    module on the list built):
+    MEASURED (PLAN.md, "x-seal-lock-2, piece 1": three changes, each
+    with the contract's check passing again and every module on the
+    list built: one instruction more at the head of the real
+    acquire, one in the real release after its exchange, one in the
+    middle of the acquire's loop):
       family   the lock's own modules, proved of its real bodies,
                and the lending family, which imports them for its
                vocabulary (PEB-1098);
-      carry    ROBUST, built again unchanged: it reads the program
-               with the real bodies only through the contract and
-               the constructed pc map;
-      pc       FRAGILE, failed: it names a pc or a length of the
-               inlined listing by its number, or holds the listing
-               or the map written out;
-      below    not measured: it imports a module of kind pc, which
-               did not build; its reason says what it reads.
+      carry    ROBUST, built again unchanged under all three: it
+               reads the program with the real bodies only through
+               the contract and the constructed pc map, and names
+               no pc and no length of the inlined listing by its
+               number (a pc is said by its image under the map, or,
+               where a CPU is said to be AT it, by the forward map,
+               model/CallAt.lean);
+      table    GENERATED, AWAITS PIECE 2: it holds the inlined
+               listing or the map written out, or a check cut in
+               chunks by the listing's length, for the kernel's
+               evaluation of an x86-TSO footprint. It fails under
+               each change as it stands and is written again by one
+               command, `python3 -I tools/ctab.py`, after which it
+               and everything below it build. It is deleted when
+               that footprint is taken from the abstract listing
+               and the lock's own check (PLAN.md, "x-seal-lock",
+               THE LIMIT (2); PEB-1125 piece 2);
+      below    it imports a module of kind table and names no pc
+               and no length itself: built as it stands under each
+               change once the tables were written again.
+    No module names a pc of the inlined listing by its number in a
+    statement any more (the kind `pc` of x-seal-lock is empty and
+    gone).
   - An entry of the allow file that names no module, or a module
     that does not reach the real bodies, fails the check, as the
     census's and the stub check's stale entries do.
@@ -60,10 +77,12 @@ ALLOW = os.path.join(ROOT, "tools", "sealcheck.allow")
 REAL = "concurrency.adaptive"
 
 # The contract: the abstract bodies, the lock's words, the two sides'
-# statements, the composition theorem and the flag's vocabulary.
+# statements, the composition theorem with the forward map beside it,
+# and the flag's vocabulary.
 # None may reach REAL.
 SEALED = [
     "model.Call",
+    "model.CallAt",
     "model.Flag",
     "concurrency.adaptive_words",
     "concurrency.adaptive_spec",
@@ -71,7 +90,7 @@ SEALED = [
     "concurrency.adaptive_contract",
 ]
 
-KINDS = ["family", "carry", "pc", "below"]
+KINDS = ["family", "carry", "table", "below"]
 
 SKIP_DIRS = {".lake", "build", ".git"}
 
@@ -185,9 +204,10 @@ def main():
     kinds = collections.Counter(allow[m][0] for m in seen)
     print(f"sealcheck: of {len(mods)} modules {len(seen)} import the adaptive lock's real bodies, each "
           f"named in tools/sealcheck.allow: {kinds['family']} of the lock's and the lending family, "
-          f"{kinds['carry']} that read them through the contract alone, {kinds['pc']} that name a pc of "
-          f"the inlined listing and {kinds['below']} that import one of those; the contract's "
-          f"{len(SEALED)} modules import none")
+          f"{kinds['carry']} that read them through the contract and its pc map alone and name no pc "
+          f"of the inlined listing, {kinds['table']} of the generated tables of the listing and the map "
+          f"(four modules and their printer; tools/ctab.py writes them again; x86-TSO, awaiting its statement on the lock's side) "
+          f"and {kinds['below']} that import one of those; the contract's {len(SEALED)} modules import none")
 
 if __name__ == "__main__":
     main()

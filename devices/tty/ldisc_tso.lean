@@ -13,8 +13,9 @@ under the one lock. This module applies `drf_tso` to `progC`, the
 program with the lock's real bodies, which write the lock's words by
 exchanges and compare-and-swaps only.
 
-The pc set `H` is the section through the release's exchange, 67 to
-413; the protected words are every word but the lock's (`DWC`). Both
+The pc set `H` is the section through the release's exchange, said
+through the pc map as ldisc_real.lean's `inSC` is (the pcs whose
+image is abstract 37 to 383); the protected words are every word but the lock's (`DWC`). Both
 are checked by `decide` on the program text (`discipline`): every
 access to a protected word is at a pc of `H`; every plain store is to
 one; `H` holds no `switch`; and `H` is left only by the release's
@@ -65,19 +66,21 @@ open Model Model.Seq Devices.Tty
 
 variable {n : Nat}
 
-/-- The section, through the release's exchange. -/
-def H (pc : Nat) : Bool := decide (67 ≤ pc ∧ pc ≤ 413)
+/-- The section, through the release's exchange: the pcs whose image
+under the map is the abstract section's or the abstract release
+(abstract 37 to 383). -/
+def H (pc : Nat) : Bool := decide (37 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 383)
 /-- The terminal's words: every word but the lock's. -/
 def prot (x : String) : Bool := !DWC x
 
 theorem discipline : Discipline progC (fun pc => H pc = true) (fun x => prot x = true) :=
   Discipline.of_check (by decide +kernel)
 
-theorem H_reg {p : Nat} (h : H p = true) : inSC p = true ∨ p = 413 := by
+theorem H_reg {p : Nat} (h : H p = true) : inSC p = true ∨ p = exitC := by
   simp only [H, decide_eq_true_eq] at h
-  by_cases hx : p = 413
-  · exact Or.inr hx
-  · left; simp [inSC]; omega
+  by_cases hx : rmap.φ p = 383
+  · exact Or.inr (phi_exit_only hx)
+  · left; simp only [inSC, decide_eq_true_eq]; omega
 
 /-- No two CPUs of an SC-reachable state are at pcs of `H`. -/
 theorem exclusive : Exclusive progC (fun pc => H pc = true) n := by
@@ -108,14 +111,14 @@ theorem free_good_tso {T : SysT n} (h : ReachT progC (initT n) T)
 /-- The terminal is well formed when a CPU has just taken the lock,
 under TSO. -/
 theorem enter_good_tso {T : SysT n} (h : ReachT progC (initT n) T) (k : Fin n)
-    (hp : (T.cpu k).pc = 67) : Good T.view.g :=
+    (hp : rmap.φ (T.cpu k).pc = 37) : Good T.view.g :=
   enter_good (ldisc_tso h).1 k hp
 
 /-- The holder's run, of the drained memory. -/
 theorem section_run_tso {T : SysT n} (h : ReachT progC (initT n) T) (k : Fin n)
     (hS : inSC (T.cpu k).pc = true) :
     ∃ m g' c', m ≤ Lock.SECT + 2 ∧
-      frun bounds progC m T.view.g (T.cpu k) = some (g', c') ∧ c'.pc = 413 ∧ Good g' :=
+      frun bounds progC m T.view.g (T.cpu k) = some (g', c') ∧ c'.pc = exitC ∧ Good g' :=
   section_run (ldisc_tso h).1 k hS
 
 /-- With no CPU in the section nothing is pending anywhere, and the

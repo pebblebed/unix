@@ -93,7 +93,7 @@ def progC : List Instr := compile (client acquire release) 0
 `current` kept, and the pc map constructed from its statement
 (model/Call.lean, `Contract.phi`): the counter's own instructions go
 to themselves, moved by the bodies' sizes, the bodies by their maps.
-Concrete 5..42 is `acquire`, 46..77 is `release`. -/
+-/
 def rmap : RMap :=
   { keepW := fun w => w == "current" || w == "owner" || w == "cnt"
     keepL := fun x => x == "l" || x == "c" || x == "me" || x == "self" || x == "old"
@@ -117,12 +117,12 @@ theorem sim_ok : simOK rmap progC progA = true := by
     respects_lock respects_ok
   rwa [counter_inline] at h
 
-/-- The client's critical section in the concrete program: the label,
-the load and the store between the real `acquire` and `release`. -/
-def critC (c : Cpu) : Prop := 43 ≤ c.pc ∧ c.pc ≤ 45
-
-theorem phi_crit {p : Nat} (h : 43 ≤ p ∧ p ≤ 45) : 13 ≤ rmap.φ p ∧ rmap.φ p ≤ 16 := by
-  rcases (show p = 43 ∨ p = 44 ∨ p = 45 by omega) with e | e | e <;> subst e <;> decide
+/-- The client's critical section in the concrete program, said
+through the map: the pcs whose image is the label, the load or the
+store of the abstract counter's section (abstract 13 to 15), which
+stand between the real `acquire` and `release` wherever the bodies'
+lengths put them. -/
+def critC (c : Cpu) : Prop := 13 ≤ rmap.φ c.pc ∧ rmap.φ c.pc ≤ 15
 
 /-- No two CPUs are in the critical section of one lock, in the program
 that inlines the real adaptive lock: proved against the specification
@@ -137,8 +137,8 @@ theorem mutual_exclusion_client {n : Nat} {s : Sys n} (h : Reach progC (init n) 
   have hl1 := refines_local rmap he c (x := "l") (by decide)
   have hl2 := refines_local rmap he c' (x := "l") (by decide)
   refine mutex_abs hi c c' ?_ ?_ (by rw [← hl1, ← hl2]; exact hl)
-  · have := phi_crit hc; rw [hpc] at this; exact Or.inr (Or.inr this)
-  · have := phi_crit hc'; rw [hpc'] at this; exact Or.inr (Or.inr this)
+  · have := hc; unfold critC at this; rw [hpc] at this; exact Or.inr (Or.inr ⟨this.1, by omega⟩)
+  · have := hc'; unfold critC at this; rw [hpc'] at this; exact Or.inr (Or.inr ⟨this.1, by omega⟩)
 
 /-- info: 'Concurrency.Adaptive.Spec.mutual_exclusion_client' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms mutual_exclusion_client

@@ -48,8 +48,9 @@ time.
   through and the closure the lag theorem wants counts its other
   target; with the switch's words exchanged the two sets are the
   same.)
-* `unmap_clean_walk` (pc 194), `destroy_clean_walk` (267),
-  `narrow_clean_walk` (395), `trim_clean_walk` (493):
+* `unmap_clean_walk` (at a pc whose image is abstract 72),
+  `destroy_clean_walk` (115), `narrow_clean_walk` (182),
+  `trim_clean_walk` (219):
   vm/space_sim.lean's four theorems with the walker reading what the
   hardware reads. (The trim stores no word plainly, its detach being
   the trusted primitive's and its record the primitive's: it adds no
@@ -75,16 +76,18 @@ variable {n : Nat}
 /-! ## The windows -/
 
 /-- The windows: closed under every successor of a non-draining
-instruction, from the plain stores. -/
+instruction, from the plain stores. Said through the pc map, as
+vm/space_tso.lean's `Hc` is: the pcs whose image is one of the
+abstract program's window pcs. -/
 def Ww (pc : Nat) : Bool :=
-  decide ((58 ≤ pc ∧ pc ≤ 60) ∨ (145 ≤ pc ∧ pc ≤ 159) ∨ pc = 161 ∨ pc = 162 ∨ pc = 391 ∨ pc = 392 ∨
-          (399 ≤ pc ∧ pc ≤ 401))
+  decide ((28 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 30) ∨ (54 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 68) ∨ rmap.φ pc = 70 ∨
+          rmap.φ pc = 71 ∨ rmap.φ pc = 178 ∨ rmap.φ pc = 179 ∨ (186 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 188))
 
 /-- The pcs a run from a plain store can be at before it drains: the
 same closure with a `br tt` falling through. -/
 def Wd (pc : Nat) : Bool :=
-  decide ((58 ≤ pc ∧ pc ≤ 60) ∨ (145 ≤ pc ∧ pc ≤ 159) ∨ pc = 161 ∨ pc = 162 ∨ pc = 391 ∨ pc = 392 ∨
-          (399 ≤ pc ∧ pc ≤ 401))
+  decide ((28 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 30) ∨ (54 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 68) ∨ rmap.φ pc = 70 ∨
+          rmap.φ pc = 71 ∨ rmap.φ pc = 178 ∨ rmap.φ pc = 179 ∨ (186 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 188))
 
 set_option maxRecDepth 100000 in
 theorem windows_check : Switch.windowsCheck progC Ww = true := by decide +kernel
@@ -325,8 +328,12 @@ theorem sync {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} (h : TReach T 
     have : Wd (T.cpu k).pc = true := run_dyn hrun hd0
     rw [hk] at this; cases this
 
-/-- The three headline pcs are outside. -/
-theorem sync_pcs : Wd 194 = false ∧ Wd 267 = false ∧ Wd 395 = false ∧ Wd 493 = false := by decide
+/-- The four headline pcs are outside: a pc whose image is abstract
+72, 115, 182 or 219. -/
+theorem sync_pcs {pc : Nat} (h : rmap.φ pc = 72 ∨ rmap.φ pc = 115 ∨ rmap.φ pc = 182 ∨ rmap.φ pc = 219) :
+    Wd pc = false := by
+  simp only [Wd, decide_eq_false_iff_not]
+  omega
 
 /-- The machine's tables are memory's, the buffers undrained: they are
 `memOf` of the lagging state, whose memory is `T.g`. -/
@@ -336,43 +343,44 @@ theorem walk_mem {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} (h : TReac
   exact ⟨hL.g, (creachC_inv hC).2.1.mem⟩
 
 /-- `unmap_clean_c` with the walker reading memory: when
-`space_unmap_run` is about to return (pc 194), each frame of its run
+`space_unmap_run` is about to return (its pc's image is abstract
+72), each frame of its run
 is in no CPU's TLB and in no table, along every trace in which the
 hardware fills from memory with the buffers as they are; and the
 chain in memory is the run. -/
 theorem unmap_clean_walk {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} (h : TReach T s st)
-    (k : Fin n) (hp : (T.cpu k).pc = 194) :
+    (k : Fin n) (hp : rmap.φ (T.cpu k).pc = 72) :
     (∀ j, j < (T.cpu k).l "n" →
       (∀ c p, ¬ st.tlb c p (.frame ((T.cpu k).l "va" + j))) ∧
       (∀ P i, st.mem P i ≠ some (.frame ((T.cpu k).l "va" + j)))) ∧
     chainOf T.g ((T.cpu k).l "head") ((T.cpu k).l "n") = runDown (T.cpu k).id ((T.cpu k).l "n") := by
   obtain ⟨hL, hC⟩ := treach_inv h
-  obtain ⟨hc, -⟩ := sync h k (by rw [hp]; decide)
+  obtain ⟨hc, -⟩ := sync h k (sync_pcs (Or.inl hp))
   have hg : s.g = T.g := hL.g
   rw [← hc] at hp ⊢
   rw [← hg]
   exact unmap_clean_c hC k hp
 
 /-- `destroy_clean_c` with the walker reading memory: when the destroy
-has freed its space's user half (pc 267), the root, the table and
+has freed its space's user half (its pc's image is abstract 115), the root, the table and
 every frame of the run are in no TLB and in no table. -/
 theorem destroy_clean_walk {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} (h : TReach T s st)
-    (k : Fin n) (hp : (T.cpu k).pc = 267) :
+    (k : Fin n) (hp : rmap.φ (T.cpu k).pc = 115) :
     ((∀ c p, ¬ st.tlb c p (.uroot ((T.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.uroot ((T.cpu k).id + 1)))) ∧
     ((∀ c p, ¬ st.tlb c p (.utab ((T.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((T.cpu k).id + 1)))) ∧
     ∀ j, j < 4 →
       (∀ c p, ¬ st.tlb c p (.frame (pg (T.cpu k).id j))) ∧ (∀ P i, st.mem P i ≠ some (.frame (pg (T.cpu k).id j))) := by
   obtain ⟨-, hC⟩ := treach_inv h
-  obtain ⟨hc, -⟩ := sync h k (by rw [hp]; decide)
+  obtain ⟨hc, -⟩ := sync h k (sync_pcs (Or.inr (Or.inl hp)))
   rw [← hc] at hp ⊢
   exact destroy_clean_c hC k hp
 
 /-- `narrow_clean_c` with the walker reading memory: when the
-narrowing is done (pc 395), the table holds the page's frame with the
+narrowing is done (its pc's image is abstract 182), the table holds the page's frame with the
 narrowed permission, and no CPU that owns a path through the space
 holds a pair for the page with a right that permission lacks. -/
 theorem narrow_clean_walk {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} (h : TReach T s st)
-    (k : Fin n) (hp : (T.cpu k).pc = 395) :
+    (k : Fin n) (hp : rmap.φ (T.cpu k).pc = 182) :
     st.mem (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = some (.frame (pg (T.cpu k).id 0)) ∧
     (st.perm (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = Perm.ro ∨
      st.perm (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = Perm.none) ∧
@@ -383,18 +391,18 @@ theorem narrow_clean_walk {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} (
       ∀ c p, st.ownerOf (st.cr3 c) p = .user ((T.cpu k).id + 1) →
         ∀ w, ¬ st.cache c p (.frame (pg (T.cpu k).id 0)) w) := by
   obtain ⟨-, hC⟩ := treach_inv h
-  obtain ⟨hc, -⟩ := sync h k (by rw [hp]; decide)
+  obtain ⟨hc, -⟩ := sync h k (sync_pcs (Or.inr (Or.inr (Or.inl hp))))
   rw [← hc] at hp ⊢
   exact narrow_clean_c hC k hp
 
 /-- `trim_clean_c` with the walker reading memory: when the trim's
-cross-call has returned (pc 493), the table is in no CPU's TLB at any
+cross-call has returned (its pc's image is abstract 219), the table is in no CPU's TLB at any
 path and in no table. -/
 theorem trim_clean_walk {T : SysT n} {s : Sys n} {st : St KPage Nat (Fin n)} (h : TReach T s st)
-    (k : Fin n) (hp : (T.cpu k).pc = 493) :
+    (k : Fin n) (hp : rmap.φ (T.cpu k).pc = 219) :
     (∀ c p, ¬ st.tlb c p (.utab ((T.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((T.cpu k).id + 1))) := by
   obtain ⟨-, hC⟩ := treach_inv h
-  obtain ⟨hc, -⟩ := sync h k (by rw [hp]; decide)
+  obtain ⟨hc, -⟩ := sync h k (sync_pcs (Or.inr (Or.inr (Or.inr hp))))
   rw [← hc] at hp ⊢
   exact trim_clean_c hC k hp
 

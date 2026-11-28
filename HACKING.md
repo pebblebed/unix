@@ -1257,11 +1257,50 @@ and scheduler/runqueue2.lean. The recipe:
    and tools/sealcheck.allow does not name it: add the carry there,
    with its kind, and nothing else of yours. A generator passes the
    ABSTRACT bodies (a call prints its text, never its body). In the
-   carry, do not name a pc of progC by its number where its image
-   under the map will do: such a statement is true of the present
-   bodies and fails when they change (ten modules do, kind `pc` in
-   the allow file; frame_tso.lean's `Hc` is the form that does
-   not). The contract's statements themselves are pinned: after a
+   carry and above it, NEVER NAME A PC OF progC BY ITS NUMBER, nor
+   its length, in a statement or in a check (PLAN.md, "x-seal-lock-2,
+   piece 1"): such a line is true of the present bodies and fails
+   when they change, and it can also go on building by accident
+   (kva_c's `pc = 192` did, having fallen into a release's tail).
+   Two forms, by where the pc stands in the statement. (i) As a
+   HYPOTHESIS or a NEGATION ("at such a pc P holds", "no CPU is ever
+   at one", a section, a window, "inside a call of the lock"): say
+   it by the IMAGE, `rmap.φ pc = a` or the abstract predicate of
+   `rmap.φ pc` (kva_tso.lean's `Hc`, mm_c.lean's `inLockC`,
+   mm_calls_c.lean's `atBadC`). The map is not one to one: the
+   instructions of a real body that stand at the abstract body's
+   end have the image of your own instruction after the call, so
+   the set is your pc and, after a release, that release's tail;
+   the theorem is then the stronger one, and is what the carry
+   gives. (ii) As a CONCLUSION or wherever a CPU is said to BE AT or
+   to GET TO a pc ("the run ends at the release"), the image would
+   be weaker by that same tail: say `pc = lockContract.psi sA a`,
+   the forward map (model/CallAt.lean), one pc that moves by itself;
+   ldisc_real.lean's `entC` and `exitC` are the example, with what
+   it needs of them by evaluation (`phi_exit : rmap.φ exitC = 383`,
+   `phi_exit_only`, `exitC_eq : exitC = entC + 1 + 345`, each `by
+   decide +kernel`). THE RULE FOR `psi`: wherever a module says
+   `psi a` it states `rmap.φ (psi a) = a` for that a beside it, and,
+   where its statement needs that pc to be the only one with the
+   image, that too (`phi_only`). `psi` means the client's own
+   instruction only at an abstract pc that IS the client's own (or
+   a call's first); inside a callee's abstract body it is the first
+   real pc sent there, or the body's end if none is, and the
+   equation is what keeps it from being asked there silently
+   (slab_tso.lean's `phi_pStore` is the other use). A range of
+   concrete pcs inside a proof (recipe
+   13's region) has its ends by `psi` the same way. A length is
+   `progC.length`, never a literal. The listing or the map written
+   out as a literal is a statement of the present bodies too: keep
+   it out of the carry (files/fdg_ctab.lean holds fdg's, for its
+   x86-TSO check alone, kind `table` in the allow file; after a
+   change of the lock's bodies `python3 -I tools/ctab.py` writes
+   the four `table` modules again from the built tree) and prefer
+   a check that walks the compiled listing once (fscontext_tso.lean:
+   `seqAll ... 0 progC`, `by decide +kernel`). To try a change of
+   the bodies against your module before it lands, PLAN's entry has
+   the three scratch changes. The contract's statements themselves
+   are pinned: after a
    change to adaptive_spec.lean's bodies and names,
    adaptive_outlive.lean, adaptive_contract.lean or model/Call.lean's
    definitions and composition theorem, `make` fails at
@@ -1305,11 +1344,13 @@ and scheduler/runqueue2.lean. The recipe:
    `lockContract.phiT_all sA (fun p v => ...) n (by decide
    +kernel)` gives `f p (phiT sA p) = true` for every `p < n` from
    one walk (`walkAll`; 2 s at 5254 instructions, table, walk and
-   the two side conditions together); proc/mm_c.lean's `phi_lock`
-   and vm/cow_ref.lean's `phi_65` are the examples. A module whose
-   later modules read the map in the kernel thousands of times
-   keeps a trie of the list (model/Trie.lean; files/fdg_cinv.lean:
-   `def phiTable := lockContract.phiTab sA`, `phiT_ok`, `rmap_eq`).
+   the two side conditions together); devices/tty/ldisc_real.lean's
+   `phi_only` is the example (no pc but one has a given image). A
+   module whose later modules read the map in the kernel thousands
+   of times keeps a trie of the list, in a module of its own
+   (model/Trie.lean; files/fdg_cinv.lean has `def phiTable :=
+   lockContract.phiTab sA`, files/fdg_ctab.lean the trie, `phiT_ok`
+   and `rmap_eq`).
    Then `Reach_refines` plus `refines_pc`,
    `refines_local` and `refines_word` turn the abstract theorem
    into the concrete one, as before. Where `respects_lock` fails,
@@ -2306,7 +2347,7 @@ substring finds the first: anchor on the newline.
 A check the kernel runs, without the walk (model/Trie.lean).
 
 A check of a program's text by `decide +kernel` in chunks (`simOK`
-against a specification, a footprint's discipline: files/fdg_cinv.lean,
+against a specification, a footprint's discipline: files/fdg_ctab.lean,
 fdg_tso.lean) is written by index: `(List.range' lo n).all fun p =>
 match progCL[p]? with ...`, with a table read inside it at `p`, `p + 1`
 and a branch's target (`phiTable.getD p`). The kernel reaches the

@@ -202,6 +202,24 @@ contract no invariant is proved again, 5 of the 36 build as they
 are and 10 fail, each where it names a pc of the inlined listing
 by number. No emitted byte changed and kernel.bin is main's; its
 entry below, "x-seal-lock").
+LANDED 2026-11-28, gated: x-seal-lock-2, piece 1 (PEB-1125: no statement
+names a pc of a client's inlined program by its number. The ten modules
+of kind `pc` and the counter are restated through the contract's map,
+with eight more that the last reading had not found (kva_c, kva_tso,
+cow_ref_tlb, space_tso, space_walk_tso, ldisc_tso, slab_tso,
+fscontext_tso) and four rows of Guarantees.lean; the forward map `psi`,
+model/CallAt.lean, is one declaration more in the contract's pin.
+MEASURED, three changes of the real bodies behind the unchanged contract
+(an instruction more at the acquire's head, in the release, in the
+middle of the acquire's loop): A CHANGE OF THE LOCK'S BODIES BREAKS NO
+HAND-WRITTEN LINE ABOVE THE LOCK. Of the 38 modules outside the lock's
+and the lending families 28 build as they stand under each; the
+descriptor table's and the joined calls' listings and tries written out,
+cut into modules of their own, and the two checks cut by their lengths
+are GENERATED and are written again by one command (tools/ctab.py),
+after which they, the six modules below them and Guarantees build under
+each. No emitted byte changed and kernel.bin is main's; its entry below,
+"x-seal-lock-2, piece 1").
 COORDINATION. The Linear project "Punix: the proved kernel
 (pebblebed/unix)" in the PEB team (linear.app/pebblebed/project/
 punix-the-proved-kernel-pebblebedunix-6fc54640e23d) mirrors this
@@ -297,6 +315,19 @@ from the proved model; the side branch wip/G8s is not what lands.
 no further word (the coordinating session accepts an addition and
 tells the owner); a pinned statement that CHANGES still needs
 his.
+(e) Statements that name a pc of a client's inlined program are restated
+through the contract's map ("Let's do 1. (PEB-1125 pt. 1)";
+x-seal-lock-2, piece 1, Linear PEB-1125). Where a public statement said
+a pc of the program with the lock's real bodies by its number, or a
+length of it, or held its listing or its map written out, it says the
+pcs whose image under the constructed map is the abstract program's pc
+or section, as the five modules of kind `carry` already did; where it
+says a CPU IS AT or GETS TO a pc, it says the abstract pc sent forward
+(`psi`, model/CallAt.lean). The meaning is kept and the text changes
+form; for each the old set of pcs and the new were compared by
+evaluation at the present bodies, in a scratch copy and not in a module
+`make` builds, since that comparison names the old numbers. DONE
+2026-11-28 (LANDED, above); its entry below, "x-seal-lock-2, piece 1".
 The same day, of G8p's port: "The scheduler proof port is yours,
 not mine." It is agent work and was taken again that day.
 SIDE BRANCHES on origin. wip/v7c2, wip/G8p, wip/p4, wip/m3b,
@@ -322,9 +353,9 @@ lending switch); the space-set shrink as a proved step (j2's
 finding); getcwd under a mount made over a directory above the cwd
 (ENOENT; a change to vnode.lean's pathOf) and the walk up's bound of
 the joined calls program (x-getcwd-vnode-path's cuts 1 and 2);
-what a change of the lock's bodies still breaks above it (the ten
-modules that name a pc of the inlined listing, x86-TSO from the
-abstract listing: x-seal-lock's "LEFT" and its sizing), and the
+what a change of the lock's bodies still breaks above it (x86-TSO
+from the abstract listing, which deletes the four generated modules
+of kind `table`: x-seal-lock-2's "LEFT"), and the
 second form of contract for vnode_put (x-calls-by-contract's
 "LEFT" and its sizing).
 OPEN WITH THE OWNER, none blocking: the lending hold above and the
@@ -9376,6 +9407,348 @@ table's, the context's and the open file's locks are still "BY
 READING" in the census; the context's has the same shape as the
 mm's (files/fscontext_inv.lean has the count; `lock_outlives` is a
 page there).
+x-seal-lock-2, piece 1, 2026-11-28 (PEB-1125): NO STATEMENT NAMES A PC
+OF A CLIENT'S INLINED PROGRAM BY ITS NUMBER. Method work in the proofs;
+no byte of the kernel changes. The owner's words, 2026-11-27: "Let's do
+1. (PEB-1125 pt. 1)". x-seal-lock left the lock sealed and measured what
+a change of its real bodies still broke above it: every statement that
+says a pc of a client's program with the real bodies by its number, or a
+length, or holds the listing or its map written out. Those are restated
+through the contract's map. The meaning is kept; the text changes form.
+THE FORM, BY WHERE THE PC STANDS IN THE STATEMENT (the coordinating
+session's rule, after this grain's first finding). FOUND: THE MAP IS NOT
+ONE TO ONE AFTER A RELEASE. `releaseMap` is 0 and then 31 entries of 1:
+the real release's instructions after its exchange stand at the abstract
+release's end, which is the client's own instruction after the call, and
+have its image. So "the pcs whose image is a" is the old pc alone where
+a does not follow a release, and the old pc with that release's 31 tail
+pcs where it does; and `Sites.inCall` has the pc after a release in it
+already. Hence two forms. (F1) Where the set is a HYPOTHESIS or a
+NEGATION ("at such a pc P holds", "no CPU is ever at one", a section, a
+window, the lifetime sets): by the image, `rmap.φ pc = a` or the
+abstract predicate of `rmap.φ pc`. Where the set grows by a tail the
+theorem is the stronger one, and true by the same carry. (psi) Where a
+CPU is said to BE AT or to GET TO a pc (a conclusion, an end of a run),
+the image would be WEAKER by the same tail, so the statement says `pc =
+lockContract.psi sA a`: the forward map, NEW, model/CallAt.lean, by the
+same recursion on the client's statement as `phi`, the client's own
+instructions moved by the bodies' real sizes. One pc, named by no
+number, that moves by itself. A third form, "the image is a and the pc
+is in no body", was rejected: it needs the bodies' extents in the
+contract and ties statements to them again.
+FOUND WITH IT: vm/kva_c, of kind `carry` ("built unchanged"), stated
+`unmap_clean_c` at `(s.cpu k).pc = 192` by number and proved `rmap.φ 192
+= 70` by `decide`. It built under x-seal-lock's change by accident: with
+the acquire one longer, 192 fell into the release's tail, which also has
+the image 70. So one measurement was not enough, and three are made
+below.
+EACH STATEMENT, old and new, with its position (hyp, neg, concl), its
+form and the difference of the two sets as EVALUATED at the bodies of
+4b9fb7f (every pc of the program and two past its end; scratch, see
+THE EQUALITY). "tail(r)" is the 31 pcs after the exchange of the
+release that ends at r.
+  concurrency/adaptive_call  critC (mutual_exclusion_client)
+    old  43 ≤ c.pc ∧ c.pc ≤ 45
+    new  13 ≤ rmap.φ c.pc ∧ rmap.φ c.pc ≤ 15
+    hyp, F1, none. The proof went through abstract 13 to 16; 16 is
+    the release's exchange (pc 46), which the old set did not
+    have, so it is left out and the set is exactly 43 to 45.
+    `phi_crit` (x-seal-lock's) is gone.
+  proc/mm_calls_c  atBadC, atUntouchedC (one_lock_never_bad_c,
+    one_lock_never_untouched_c)
+    old  c.pc = 160 ∨ c.pc = 317 ∨ c.pc = 476;  c.pc = 320 ∨ 479
+    new  atBad (rmap.abs c);  atUntouched (rmap.abs c)
+         (the abstract predicates: image 39, 74, 111; 77, 114)
+    neg, F1, none. `phi_bad`, `phi_untouched` gone.
+  proc/mm_c  inLockC (lock_outlives_c)
+    old  56..93, 95..126, 201..238, 251..282
+    new  mmSites.inCall (rmap.φ p)
+    hyp, F1, + {127, 283}: the test's own pc after each release.
+    `phi_lock` and the length 323 gone.
+  files/tmpfs_held_c  inNameLockC (name_lock_outlives_c)
+    old  ten ranges, 130..167 to 615..646 (a Bool)
+    new  inNameLock (rmap.φ p) (a Prop: `= true` leaves the
+         statement)
+    hyp, F1, + {205, 291, 429, 553, 647}: the pc after each
+    release. `inNameLockB`, `inNameLockB_iff`, `phi_lock` and the
+    length 706 gone.
+  vm/cow_ref  writable_kept_c
+    old  ¬ (((s.cpu k).pc = 156 ∨ (s.cpu k).pc = 455) ∧ ...)
+    new  ¬ ((rmap.φ (s.cpu k).pc = 65 ∨ rmap.φ (s.cpu k).pc = 181)
+         ∧ ...)
+    hyp (of a hypothesis's negation: the excepted pcs), F1, none.
+    `phi_65`, `phi_181`, `phiTab_length` (501) gone: they were the
+    equality.
+  vm/cow_ref_tlb  share_clean_c
+    old  (s.cpu k).pc = 160      new  rmap.φ (s.cpu k).pc = 69
+    hyp, F1, none.
+  slab_alloc/slab_thm  bad_pcs
+    old  rmap.φ 225 = 103 ∧ rmap.φ 236 = 114 ∧
+         rmap.φ 243 = 121 ∧ rmap.φ 246 = 124 ∧ rmap.φ 271 = 149
+    new  ∀ a ∈ [103, 114, 121, 124, 149], a ∈ lockContract.phiTab
+         (test absAcquire absRelease)
+    existence: each abstract pc is the image of some pc; which pc
+    is the scratch check's (the five, each alone). The module's
+    theorems were through the map already (`absCpu`).
+    S, THE SECTION'S BOUND: SLAB_MAX bounds `movesC`, the steps of
+    a run whose IMAGE moves, which are the slab's own instructions;
+    the lock's are stutters and are not counted. It is the
+    client's count and says nothing of the lock's layout; the
+    allow file's line said otherwise and is corrected.
+  vm/space_c  unmap_clean_c, destroy_clean_c, narrow_clean_c,
+    trim_clean_c; the same in space_tso (four _tso) and
+    space_walk_tso (four _walk)
+    old  (s.cpu k).pc = 194;  267;  395;  493
+    new  rmap.φ (s.cpu k).pc = 72;  115;  182;  219
+    hyp, F1. 194: + {163..193}, tail(162). 267, 395, 493: none
+    (267 is a release's exchange; its tail has the image 116).
+  vm/kva_c  unmap_clean_c; kva_tso unmap_clean_tso; kva_walk_tso
+    unmap_clean_walk
+    old  (s.cpu k).pc = 192      new  rmap.φ (s.cpu k).pc = 70
+    hyp, F1, + {161..191}, tail(160).
+  vm/kva_walk_tso  Ww, sync_pcs
+    old  57..58, 142..156, 159, 160;  Ww 157 = false ∧ Ww 158 =
+         false ∧ Ww 192 = false
+    new  image in 27..28, 51..65, 68, 69;  rmap.φ pc = 66 ∨ 67 ∨
+         70 → Ww pc = false
+    hyp, F1. Ww: none. sync_pcs: + {161..191}. `ww_hc_check` and
+    its length 195 gone (`ww_hc` is arithmetic on the images).
+  vm/space_walk_tso  Ww, Wd, sync_pcs
+    old  58..60, 145..159, 161, 162, 391, 392, 399..401;  Wd 194 =
+         false ∧ ... 267, 395, 493
+    new  image in 28..30, 54..68, 70, 71, 178, 179, 186..188;
+         rmap.φ pc = 72 ∨ 115 ∨ 182 ∨ 219 → Wd pc = false
+    hyp, F1. Ww, Wd: none. sync_pcs: + {163..193}.
+  devices/tty/ldisc_real  inSC, the entry, the exit; ldisc_tso H
+    old  inSC p: 67 ≤ p < 413; entry (s.cpu k).pc = 67 (enter_good,
+         section_spec); exit c'.pc = 413 (section_run,
+         section_spec); H: 67 ≤ pc ≤ 413
+    new  inSC p: 37 ≤ rmap.φ p < 383 (hyp, F1, none); entry
+         rmap.φ (s.cpu k).pc = 37 (hyp, F1, none); exit c'.pc =
+         exitC, exitC := lockContract.psi clientA 383 (concl, psi:
+         psi 383 = 413); H: 37 ≤ rmap.φ pc ≤ 383 (hyp, F1, none)
+    Recipe 13's region runs on concrete pcs and is kept concrete
+    between entC := psi 37 (= 67) and exitC: `closedC`, `sect_embC`
+    at entC + 1, `at_ent`, `at_exit`, with `exitC_eq : exitC =
+    entC + 1 + 345` (the section's own 345 instructions),
+    `phi_ent`, `phi_exit`, and `phi_ent_only`, `phi_exit_only`
+    (no other pc has the image; one walk of the map's table),
+    each `by decide +kernel`. The lengths 446 are `progC.length`.
+    `progC_len`, `at_67`, `at_413`, `phi_sect_all`, `phi_sect`
+    gone. InvC's step is edited where it said a number and is
+    not proved again.
+  slab_alloc/slab_tso  (NOT FOUND by x-seal-lock's reading: three
+    pcs by number inside its check and proofs)
+    old  pc == 164; pc == 179 with the branch's target 307 and
+         Scrib 180, clsB 180
+    new  pStore := psi 72 (= 164); pBr := psi 87 (= 179), its
+         target pBrTo := psi 154 (= 307), pBr + 1
+    the check says an instruction IS at the pc: psi.
+  files/fscontext_inv  progCL, progC_eq
+    gone. The listing written out served fscontext_tso's check
+    alone, which now walks the compiled listing once (`chk_all :
+    seqAll ... 0 progC = true := by decide +kernel`; five chunks
+    and the length 447 gone). No statement changed.
+  files/fdg_cinv  phiT (the trie), phiT_ok, phiTable_length (3211),
+    rmapF, rmap_eq, progCL, progC_eq
+    MOVED, every name kept, to files/fdg_ctab.lean (NEW), which
+    fdg_tso_key imports. fdg_cinv names no pc and no length.
+  files/calls_fdg_inv_tab  progRL, progR_eq, progRL_length (5200),
+    rcT, rcT_ok, phiTable_length, rcF, rc_eq
+    MOVED the same way to files/calls_fdg_ctab.lean (NEW), which
+    calls_fdg_tso imports. (Found by measuring, not on the list
+    of ten.)
+NOT RESTATED, and why. frame_tso.lean's check names pcs 0, 1 and 2 (`pc
+== 2`, `pc ≤ 2`, `3 ≤ p`): the test's prologue, which stands before
+every call and is its own image whatever the bodies are. It built under
+all three changes and is left. No statement was found whose meaning
+could not be kept through the map, and no theorem that is of the lock's
+layout in earnest: no client's bound counts an instruction of the lock.
+THE FORWARD MAP AND THE PIN. `Model.Call.Contract.psi` is in a module of
+its own, model/CallAt.lean, which imports model/Call.lean and nothing
+else: written into Call.lean it would have built every client again
+(x-seal-lock's 6900 s). It is one of the contract's modules:
+tools/sealcheck.py's SEALED list has it (seven now), and
+tools/contractpin.py pins it. THE PIN'S DIFF is an addition: one
+section, "model.CallAt: 1 declarations", `psi` by type and value; no
+line of the 85 declarations recorded before changed; and the last line,
+the hash over the declarations of the tree the pinned ones are stated
+with, is of 468 where it was of 464 (`psi` is stated with four more:
+`List.idxOf`'s and its own recursion's) and so is another hash, which is
+what an addition does to it. The owner's word covers an addition
+(HANDOFF, DECIDED (d)). NOT PROVED, and said so in the module: `phi (psi
+a) = a` and `psi` strictly increasing, which the coordinating session
+asked for with the map. As asked they are FALSE inside a callee's
+abstract body: a real body need not have an instruction at each abstract
+pc (the real acquire has none at `absAcquire`'s dead jump, entry 6 of no
+map), and the first pcs sent to a body's abstract pcs are not in order.
+The true form is for an abstract pc that is the client's own
+instruction, or a call's first; it wants an "own instruction" predicate
+on the abstract side and an induction as `phi_end`'s, ESTIMATED half a
+day, and is cut as a piece of its own (Linear PEB-1126, under PEB-1125);
+no statement waits on it. IN ITS PLACE, A RULE (HACKING.md, recipe 9),
+kept by every use in the tree: a module that says `psi a` states `rmap.φ
+(psi a) = a` for that a beside it, by evaluation, and, where its
+statement needs that pc to be the only one with the image, that too; so
+`psi` cannot be asked silently of an abstract pc inside a callee's body,
+where it means nothing. ldisc_real: `phi_ent`, `phi_exit`,
+`phi_ent_only`, `phi_exit_only`. slab_tso: `phi_pStore` (the three
+images).
+THE EQUALITY, checked by evaluation and NOT KEPT in the tree: a scratch
+file importing the restated modules computed, for each statement above,
+the pcs below the program's length plus two at which the old set (by
+number) and the new differ. Every difference is the one listed: none, or
+the named tail, or the pc after each release; and psi 37 = 67, psi 383 =
+413, psi 384 = 414, psi 72 = 164, psi 87 = 179, psi 154 = 307. Run on
+this landing's tree with main's bodies. That file names the old numbers,
+so it is itself a statement that breaks, and stays out of what `make`
+builds.
+THE MEASUREMENT, which is the grain's result. In a scratch copy of the
+built tree, three changes of the real bodies behind the unchanged
+contract, each with the lock's own proofs set aside as x-seal-lock did
+(the present bodies kept as `acquire0` and `release0`, which
+adaptive.lean's `test` and every proof of the lock's go on using;
+`acquire` and `release` the changed ones), each with `lockContract_ok`
+passing by its `decide` and `present_behind` passing. (A) One
+instruction at the head of the real acquire, an assignment to its
+private local `st`; `acquireMap` begins 0, 0. (B) One instruction in the
+real release after its exchange, an assignment to its private local `w`;
+`releaseMap` is 0 and 32 ones. (Before the exchange the map's tail would
+have a 0 in it and `Behind.rel_tail` refuses it: rightly, that clause is
+what puts a release's every instruction inside its abstract call.) (C)
+One instruction in the middle of the acquire's loop, before the load of
+the owner's state; `acquireMap` has a 7 more at entry 7. Then `lake
+build` of every module of tools/sealcheck.allow outside the lock's and
+the lending families: 38, of which three are generators. THE SAME RESULT
+FOR A, B AND C:
+    BUILT AS THEY STAND, 28: devices.tty.ldisc_real, ldisc_tso;
+      files.calls_fdg_inv_tab, calls_fdg_sim, calls_fdg_tab,
+      fdg_cinv, fscontext_gen, fscontext_inv, fscontext_tso,
+      tmpfs_held_c, unmasked, vcount_c;
+      memory_management.page_alloc.frame_c, frame_tso,
+      slab_alloc.slab_gen, slab_thm, slab_tso; proc.mm_c,
+      mm_calls_c; vm.cow_ref, cow_ref_tlb, cow_ref_tso, kva_c,
+      kva_tso, kva_walk_tso, space_c, space_tso, space_walk_tso.
+    FAILED AS THEY STAND, 2: files.fdg_ctab and
+      files.calls_fdg_ctab, each at `phiT_ok`/`rcT_ok` (the trie
+      is not the map's table), `rmap_eq`/`rc_eq` and
+      `progC_eq`/`progR_eq` (the listing written out is not the
+      program). Nothing else failed, and nothing for a reason
+      other than a table written out.
+    NOT ATTEMPTED, 8, each importing one of the two: fdg_tso_key
+      and calls_fdg_tso, which would fail of themselves (a check
+      cut in chunks of a hundred by the lengths 3211 and 5200);
+      fdg_tso, fdg_thm, calls_fdg_ci, calls_fdg_inv, fd_gen and
+      Guarantees, which name no pc and no length.
+THEN THE TABLES WRITTEN AGAIN, BY ONE COMMAND, and the same build. The
+two table modules and the two chunked checks are GENERATED text: the
+tries were printed by `#eval IO.println (Tr.ofList
+phiTable.toArray).src` and pasted, the listings by `#eval`, the chunks
+by a script. No command in the tree wrote them any more
+(files/calls_fdg_regen.py was retired with the first descriptor table;
+files/fdg_tso_regen.py is behind the key file it wrote). NEW:
+tools/ctab.py with tools/ctab/Print.lean. It reads the two programs with
+the real bodies and their maps' tables from the built .olean files of
+fdg_cinv and calls_fdg_inv_tab (as the census and the pin read theirs)
+and replaces, in the four files, the trie, the listing, the lengths, the
+chunks' theorems and the case split of `key`, and no other line;
+`--check` says whether they are what the built tree gives. On main's
+bodies it writes the four files byte for byte as they are. Under each
+change, in the scratch copy: `lake build files.fdg_cinv
+files.calls_fdg_inv_tab`, `python3 -I tools/ctab.py` (A and C: 3235 and
+5237 instructions where there are 3211 and 5200; B: 3251 and 5263), then
+every module of the list and the three generators: ALL BUILD, A, B AND
+C, Guarantees among them, no line edited by hand. So the result is the
+strong one: with the lock's bodies changed behind the contract no
+client's invariant is proved again, no refinement check is run again, no
+statement above the lock fails, and no hand-written line above the lock
+is touched; four generated files are written again by one command and
+their checks run again (the descriptor table's x86-TSO footprint, some
+six minutes of module time with everything below it). Those four are
+deleted by x86-TSO from the abstract listing (x-seal-lock, THE LIMIT
+(2)). Tried on the small one: fscontext_tso's check over the compiled
+listing in one walk builds in its old time and needs no literal.
+tools/sealcheck.allow AND tools/sealcheck.py, to what is true. Kinds:
+`family` (47, as before); `carry` (28: built as it stands under all
+three changes; names no pc and no length of the inlined listing);
+`table` (5: GENERATED, holds the listing or the map written out, or a
+check cut by its length, written again by tools/ctab.py; AWAITS PIECE 2,
+which deletes it: fdg_ctab, calls_fdg_ctab, fdg_tso_key, calls_fdg_tso,
+and the printer tools/ctab/Print.lean, which imports the two programs
+and is built by no `make`); `below` (6: imports one of those, names no
+pc itself, built once the tables were written again). The kind `pc` is
+empty and gone. `make`'s line: "sealcheck: of 786 modules 86 import the
+adaptive lock's real bodies, each named in tools/sealcheck.allow: 47 of
+the lock's and the lending family, 28 that read them through the
+contract and its pc map alone and name no pc of the inlined listing, 5
+of the generated tables of the listing and the map (four modules and
+their printer; tools/ctab.py writes them again; x86-TSO, awaiting its
+statement on the lock's side) and 6 that import one of those; the
+contract's 7 modules import none". 786 modules where there were 782:
+model/CallAt, files/fdg_ctab, files/calls_fdg_ctab, tools/ctab/Print; 86
+importers where there were 83: the two table modules and the printer.
+Guarantees.lean, FOUR ROWS TOUCHED, each restated as its theorem is and
+proved by it as before. `mm_lock_outlives_c`: the text of the statement
+is unchanged, `inLockC` is now the image form (+ the pc after each
+release), its comment says so. `tmpfs_name_lock_outlives_c`: `hc :
+inNameLockC (s.cpu c).pc`, a Prop, where it was `... = true`.
+`space_unmap_clean`: `hp : rmap.φ (s.cpu k).pc = 72` for `(s.cpu k).pc =
+194`. `space_trim_clean`: `hp : rmap.φ (s.cpu k).pc = 219` for `493`.
+The last two comments named space_sim.lean; they name space_c.lean,
+where x-seal-lock put the theorems. No row was added or removed and no
+guard changed.
+"INSIDE A CALL OF THE LOCK", STATED ONCE (PEB-1125's piece 3): NOT DONE
+as a theorem, because it did not serve this piece. The two statements
+are restated each in two lines (`inLockC p := mmSites.inCall (rmap.φ
+p)`; `inNameLockC p := inNameLock (rmap.φ p)`) and each proof lost its
+walk. A theorem once for every client with `Caller.alive` fits the mm
+(its sites are a `Sites`) and not the tmpfs count, whose `inNameLock` is
+the name lock's calls alone among two locks' and whose `live` reads no
+`l`; it would be as long at each use as what it replaces. What piece 3
+still owes is the other direction, said in both definitions' comments
+and proved of neither: that EVERY instruction of an inlined body is such
+a pc for every client, from `Behind.acq_in` and `rel_tail` by the
+induction on the statement. At the present bodies the scratch check
+shows it (the old ranges are inside the new sets).
+OTHER CHANGES. files/calls_fdg_tab.lean imports model/Trie itself (it
+had it through fdg_cinv). lakefile.toml and the Makefiles of files/,
+concurrency/ and memory_management/ name the three new modules
+(tools/lean-roots.py). files/fdg_tso_regen.py is NOT updated and is
+superseded for the key file by tools/ctab.py: it was already behind the
+file it wrote (x-seal-lock moved `chkAt` and `chk_chunk` into
+fdg_tso_key.lean by hand), it reads the length from fdg_cinv.lean where
+it no longer is, and no `make` runs it; with piece 2 it goes.
+DOCUMENTS: concurrency/INVARIANTS.md (the contract's page: no statement
+names a pc of the inlined listing by number, the two forms, what stays
+on the flat program), HACKING.md (recipe 9: the rule for a new client
+and how to say it; the trie's paragraph), README.md's tree
+(model/CallAt.lean), vm/INVARIANTS.md (one citation), tools/sealcheck.py
+and .allow, tools/contractpin.py, this entry.
+LEFT. (1) x86-TSO from the abstract listing (PEB-1125's piece 2):
+deletes the four generated `table` modules, their printer and
+tools/ctab.py with them, so that nothing above the lock is written again
+when a body changes. (2) `psi`'s two lemmas in their true form, above: a
+piece of PEB-1125 of its own. (3) Piece 3's other direction, above. (4)
+The carry stated once for any contract (piece 5), the lending family's
+import (piece 6), a client's listing unmasked from `Behind`: untouched.
+THE GATE, whole, on this landing's tree over 97249b3 (main had moved
+under the grain by the scheduler port's commits, which touch no module
+of the lock's or of its clients; the tree was moved onto them with no
+conflict and the gate run again whole there), each step at its first
+run. `make`: every module builds, no warning, 88 "matches" lines as
+before, the census and the stub check unchanged, then "sealcheck: of 790
+modules 86 import the adaptive lock's real bodies ..." as quoted above
+(790 with the port's four new modules, none of them an importer) and
+"contractpin: the adaptive lock's contract is as recorded: 86
+declarations of concurrency/adaptive_contract.pin, stated with 468 more
+of the tree, by statement and hash". No .c, .h or .S changed (`git
+status`), and build/kernel.bin is byte for byte 4b9fb7f's (sha256
+e6d4984a..., as built here from 4b9fb7f before any edit, and again).
+`test/boot/run.sh build/kernel.bin`: 229 checks, PASS. `test/diff/run.sh
+build/kernel.bin`: 47 programs of 47 agreeing. An earlier state of this
+landing, over 05d2c32 and before slab_tso's `phi_pStore` and
+tools/ctab.py were written, had passed the same three steps with the
+same hash.
 x-seal-lock, 2026-11-26 (PEB-1124): THE ADAPTIVE LOCK IS SEALED.
 IN TWO LANDINGS, BOTH IN. Method work in the proofs; no byte of
 the kernel changes. The owner's

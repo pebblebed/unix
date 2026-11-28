@@ -474,10 +474,10 @@ theorem reach_creachC {s : Sys n} (h : Model.Reach progC (init n) s) : ∃ st, C
     exact creachC_sim hst k v
 
 /-- `unmap_clean_c` under TSO, of the drained state: a CPU about to
-return from `space_unmap_run` (concrete pc 194) finds each frame of its
+return from `space_unmap_run` (its pc's image is abstract 72) finds each frame of its
 run in no TLB and in no table of the machine the drained memory
 abstracts to, and the chain from `head` through the links is the run. -/
-theorem unmap_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 194) :
+theorem unmap_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : rmap.φ (T.cpu k).pc = 72) :
     ∃ st : St KPage Nat (Fin n), CReachC T.view st ∧
       (∀ j, j < (T.cpu k).l "n" →
         (∀ c p, ¬ st.tlb c p (.frame ((T.cpu k).l "va" + j))) ∧
@@ -487,9 +487,9 @@ theorem unmap_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu 
   exact ⟨st, hst, unmap_clean_c hst k hp⟩
 
 /-- `destroy_clean_c` under TSO: a CPU that has freed its space's user
-half (concrete pc 267) finds the root, the table and every frame of
+half (its pc's image is abstract 115) finds the root, the table and every frame of
 its run in no TLB and in no table, no flush having been done. -/
-theorem destroy_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 267) :
+theorem destroy_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : rmap.φ (T.cpu k).pc = 115) :
     ∃ st : St KPage Nat (Fin n), CReachC T.view st ∧
       ((∀ c p, ¬ st.tlb c p (.uroot ((T.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.uroot ((T.cpu k).id + 1)))) ∧
       ((∀ c p, ¬ st.tlb c p (.utab ((T.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((T.cpu k).id + 1)))) ∧
@@ -498,12 +498,12 @@ theorem destroy_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cp
   obtain ⟨st, hst⟩ := reach_creachC (space_tso h).1
   exact ⟨st, hst, destroy_clean_c hst k hp⟩
 
-/-- `narrow_clean_c` under TSO: a CPU whose narrowing is done (concrete
-pc 395) finds the table holding the page's frame with the narrowed
+/-- `narrow_clean_c` under TSO: a CPU whose narrowing is done (its
+pc's image is abstract 182) finds the table holding the page's frame with the narrowed
 permission, read-only or none, and no CPU that owns a path through the
 space's user half holds a pair for the page with a right that
 permission lacks (for none, no pair at all). -/
-theorem narrow_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 395) :
+theorem narrow_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : rmap.φ (T.cpu k).pc = 182) :
     ∃ st : St KPage Nat (Fin n), CReachC T.view st ∧
       st.mem (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = some (.frame (pg (T.cpu k).id 0)) ∧
       (st.perm (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = Perm.ro ∨
@@ -518,9 +518,9 @@ theorem narrow_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu
   exact ⟨st, hst, narrow_clean_c hst k hp⟩
 
 /-- `trim_clean_c` under TSO: a CPU whose trim's cross-call has
-returned (concrete pc 493, before the table's frame goes back) finds
+returned (its pc's image is abstract 219, before the table's frame goes back) finds
 the table in no TLB, at no path, and in no table. -/
-theorem trim_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 493) :
+theorem trim_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : rmap.φ (T.cpu k).pc = 219) :
     ∃ st : St KPage Nat (Fin n), CReachC T.view st ∧
       (∀ c p, ¬ st.tlb c p (.utab ((T.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((T.cpu k).id + 1))) := by
   obtain ⟨st, hst⟩ := reach_creachC (space_tso h).1

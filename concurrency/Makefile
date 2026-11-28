@@ -72,7 +72,7 @@ $(GEN): corelock.lean corelock_gen.lean lockorder_bound.lean lockorder_held.lean
 	cd $(ROOT) && $(LAKE) build corelock_gen concurrency.lockorder_cost
 
 $(AGEN): adaptive.lean adaptive_words.lean adaptive_step.lean adaptive_spec.lean adaptive_call.lean adaptive_present.lean adaptive_contract.lean adaptive_nest.lean adaptive_outlive.lean adaptive_live.lean adaptive_bound.lean adaptive_progress.lean adaptive_tso.lean adaptive_gen.lean corelock.lean $(MODEL) \
-         $(ROOT)/model/Progress.lean $(ROOT)/model/Count.lean $(ROOT)/model/Sim.lean $(ROOT)/model/Call.lean $(ROOT)/model/Flag.lean $(ROOT)/model/Wait.lean \
+         $(ROOT)/model/Progress.lean $(ROOT)/model/Count.lean $(ROOT)/model/Sim.lean $(ROOT)/model/Call.lean $(ROOT)/model/CallAt.lean $(ROOT)/model/Flag.lean $(ROOT)/model/Wait.lean \
          $(ROOT)/proc/mm_calls.lean
 	cd $(ROOT) && $(LAKE) build adaptive_gen concurrency.adaptive_live concurrency.adaptive_bound concurrency.adaptive_progress concurrency.adaptive_tso \
 	    concurrency.adaptive_contract concurrency.adaptive_present concurrency.adaptive_nest

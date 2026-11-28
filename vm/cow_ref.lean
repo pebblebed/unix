@@ -147,31 +147,15 @@ theorem absS_word {s s' : Sys n} (h : rmap.absS s' = rmap.absS s) {w : String} (
   have := congrArg (fun t => t.g w i) h
   simpa [RMap.absS, RMap.store, hw] using this
 
-theorem phiTab_length : (lockContract.phiTab (test absAcquire absRelease)).length = 501 := by decide +kernel
-
-/-- The concrete pc of the share's write-protect (abstract 65) and of
-the unmap's clear (abstract 181): one each. -/
-theorem phi_65 (p : Nat) (hp : rmap.φ p = 65) : p = 156 := by
-  by_cases hl : p < 501
-  · exact of_decide_eq_true (lockContract.phiT_all (test absAcquire absRelease)
-      (fun q v => decide (v = 65 → q = 156)) 501 (by decide +kernel) hl) hp
-  · have : rmap.φ p = 196 := (lockContract.phiT_past _ (by rw [phiTab_length]; omega)).trans (by decide +kernel)
-    omega
-
-theorem phi_181 (p : Nat) (hp : rmap.φ p = 181) : p = 455 := by
-  by_cases hl : p < 501
-  · exact of_decide_eq_true (lockContract.phiT_all (test absAcquire absRelease)
-      (fun q v => decide (v = 181 → q = 455)) 501 (by decide +kernel) hl) hp
-  · have : rmap.φ p = 196 := (lockContract.phiT_past _ (by rw [phiTab_length]; omega)).trans (by decide +kernel)
-    omega
-
 /-- An entry mapped writable stays mapped writable, on the same
 frame, across a step of the concrete program by any CPU that is not,
-on this very entry, at the share's write-protect (concrete pc 156,
-abstract 65) or the unmap's clear (455, abstract 181). -/
+on this very entry, at the share's write-protect or the unmap's
+clear: at a pc whose image under the map is abstract 65 or 181 (one
+pc each, the instruction itself, since neither follows a call of the
+lock). -/
 theorem writable_kept_c (h : Reach progC (init n) s) (e : Nat) (he : s.g "pte" e ≠ 0) (hw : s.g "prm" e = 1)
     (k : Fin n) (v : Nat)
-    (hk : ¬ (((s.cpu k).pc = 156 ∨ (s.cpu k).pc = 455) ∧ (s.cpu k).l "e" = e)) :
+    (hk : ¬ ((rmap.φ (s.cpu k).pc = 65 ∨ rmap.φ (s.cpu k).pc = 181) ∧ (s.cpu k).l "e" = e)) :
     (step progC s k v).g "pte" e = s.g "pte" e ∧ (step progC s k v).g "prm" e = 1 := by
   rcases sim_step rmap sim_ok s k v with h1 | h2
   · exact ⟨absS_word h1 (by decide) e, by rw [absS_word h1 (w := "prm") (by decide) e]; exact hw⟩
@@ -182,8 +166,8 @@ theorem writable_kept_c (h : Reach progC (init n) s) (e : Nat) (he : s.g "pte" e
     have hl := refines_local rmap hE k (x := "e") (by decide)
     have hk' : ¬ (((s'.cpu k).pc = 65 ∨ (s'.cpu k).pc = 181) ∧ (s'.cpu k).l "e" = e) := by
       rintro ⟨h65 | h181, hle⟩
-      · exact hk ⟨Or.inl (phi_65 _ (hpc.trans h65)), hl.trans hle⟩
-      · exact hk ⟨Or.inr (phi_181 _ (hpc.trans h181)), hl.trans hle⟩
+      · exact hk ⟨Or.inl (hpc.trans h65), hl.trans hle⟩
+      · exact hk ⟨Or.inr (hpc.trans h181), hl.trans hle⟩
     have hA := writable_kept hr e (by rw [← hp]; exact he) (by rw [← hm]; exact hw) k v hk'
     have h3 : rmap.absS (step progC s k v) = rmap.projS (step progA s' k v) := by
       rw [h2, hE, ← projS_step rmap respects_ok]

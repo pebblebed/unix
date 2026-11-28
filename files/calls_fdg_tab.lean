@@ -1,6 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import files.calls_fdg
 import files.fdg_cinv
+import model.Trie
 import model.Sim
 
 /-!

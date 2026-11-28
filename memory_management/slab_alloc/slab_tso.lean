@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import memory_management.slab_alloc.slab_thm
+import model.CallAt
 import model.DRFStep
 
 /-!
@@ -109,6 +110,25 @@ def hd0 (pc : Nat) : Bool :=
 /-- Where the invariant has `o = 0`. -/
 def o0 (pc : Nat) : Bool := decide (9 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 37)
 
+/-- Two of the slab's own instructions in `progC`, each the abstract
+pc sent forward (model/CallAt.lean, `Contract.psi`) and named by no
+number: the holder's store of an object's first word outside the
+section (abstract 72), and the branch on `p` (abstract 87). -/
+def pStore : Nat := Concurrency.Adaptive.Spec.lockContract.psi
+  (test Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease) 72
+def pBr : Nat := Concurrency.Adaptive.Spec.lockContract.psi
+  (test Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease) 87
+
+/-- Where that branch goes when `p` is 0: abstract 154, sent forward. -/
+def pBrTo : Nat := Concurrency.Adaptive.Spec.lockContract.psi
+  (test Concurrency.Adaptive.Spec.absAcquire Concurrency.Adaptive.Spec.absRelease) 154
+
+set_option maxRecDepth 100000 in
+/-- Each is the pc of that instruction: its image is the abstract pc
+it was sent forward from (HACKING.md, recipe 9: every `psi a` has
+its `phi (psi a) = a` beside it). -/
+theorem phi_pStore : rmap.φ pStore = 72 ∧ rmap.φ pBr = 87 ∧ rmap.φ pBrTo = 154 := by decide +kernel
+
 /-- The words the module stores plainly. -/
 def protW (x : String) : Bool := regName x
 
@@ -140,7 +160,7 @@ def fwdCheck (pc : Nat) (ins : Instr) : Bool :=
   (rmap.φ pc == 73 && dst? ins != some "o" && (ins.nextPcs pc).all (fun p' => Scrib p' && clsA p')) ||
   (rmap.φ pc == 74 && ins == .assign "hd" (.lit 1) &&
     (ins.nextPcs pc).all (fun p' => Scrib p' && clsB p')) ||
-  (pc == 179 && ins == .br (.ne (.var "p") (.lit 0)) 307 && Scrib 180 && clsB 180) ||
+  (pc == pBr && ins == .br (.ne (.var "p") (.lit 0)) pBrTo && Scrib (pBr + 1) && clsB (pBr + 1)) ||
   (clsB pc && dst? ins != some "p" && dst? ins != some "hd" &&
     (ins.nextPcs pc).all (fun p' => (Scrib p' && clsB p') || Hc p'))
 
@@ -157,7 +177,7 @@ def insCheck (pc : Nat) (ins : Instr) : Bool :=
           ((rmap.φ pc == 46 || rmap.φ pc == 56) && r == onextOf (.var "o")) ||
           (rmap.φ pc == 118 && r == onextOf (.var "x")) ||
           (rmap.φ pc == 124 && r == onextOf (.var "p")))) ||
-       (pc == 164 && ins == .store (onextOf (.var "o")) (.var "x"))
+       (pc == pStore && ins == .store (onextOf (.var "o")) (.var "x"))
    | none => true) &&
   (match ins with | .store r _ => protW r.name | _ => true) &&
   (match ins with | .switch .. => false | _ => true) &&
@@ -188,7 +208,7 @@ theorem acc_where {pc : Nat} {ins : Instr} {r : Ref} (hins : progC[pc]? = some i
         ((rmap.φ pc = 46 ∨ rmap.φ pc = 56) ∧ r = onextOf (.var "o")) ∨
         (rmap.φ pc = 118 ∧ r = onextOf (.var "x")) ∨
         (rmap.φ pc = 124 ∧ r = onextOf (.var "p")))) ∨
-    (pc = 164 ∧ ins = .store (onextOf (.var "o")) (.var "x")) := by
+    (pc = pStore ∧ ins = .store (onextOf (.var "o")) (.var "x")) := by
   have := key pc ins hins
   simp only [insCheck, hrf, hp, Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.or_eq_true,
     bne_iff_ne, beq_iff_eq, decide_eq_true_eq] at this
@@ -463,7 +483,7 @@ theorem scrib_fwd {s : Sys n} (hr : DReachC s) (k : Fin n) (v : Nat) {ins : Inst
     by_cases hd : (s.cpu k).l "hd" ≠ 0
     · rw [ifp ⟨hB, hd⟩] at h1
       have hp0 : (s.cpu k).l "p" ≠ 0 := by rw [h1]; exact h2
-      have hst : (step progC s k v).cpu k = { s.cpu k with pc := 180 } := by
+      have hst : (step progC s k v).cpu k = { s.cpu k with pc := pBr + 1 } := by
         unfold step; rw [hins]
         simp [execInstr, upd_apply, Cond.eval, Expr.eval, hp0, hpc]
       refine Or.inl ⟨by rw [hst]; exact hS', ?_, h2⟩
@@ -534,9 +554,9 @@ theorem footprint :
       subst hr1
       have hmem := step_pc_mem s k v hins hs
       simp only [Instr.nextPcs, List.mem_singleton] at hmem
-      have hφ : 70 ≤ rmap.φ (s.cpu k).pc ∧ rmap.φ (s.cpu k).pc ≤ 74 := by rw [h164]; decide
-      refine ⟨hp, Or.inr ⟨rfl, by rw [hmem, h164]; decide, ?_, ?_⟩⟩
-      · rw [hvC_eq, ifp (by rw [hmem, h164]; decide), step_local s k v hins (by simp [dst?])]
+      have hφ : 70 ≤ rmap.φ (s.cpu k).pc ∧ rmap.φ (s.cpu k).pc ≤ 74 := by rw [h164]; decide +kernel
+      refine ⟨hp, Or.inr ⟨rfl, by rw [hmem, h164]; decide +kernel, ?_, ?_⟩⟩
+      · rw [hvC_eq, ifp (by rw [hmem, h164]; decide +kernel), step_local s k v hins (by simp [dst?])]
         simp [onextOf_eval]
       · simpa [onextOf_eval] using (cpu_facts hr k).1 hφ
   apartPend := by
@@ -548,10 +568,10 @@ theorem footprint :
     · exact two_holders hr hij hxi hxj
   apartAcc := by
     intro s hr i j hij ins r hins hrf hp hj
-    have hheldi : ins = .store (onextOf (.var "o")) (.var "x") → (s.cpu i).pc = 164 →
+    have hheldi : ins = .store (onextOf (.var "o")) (.var "x") → (s.cpu i).pc = pStore →
         HeldBy s i ((s.cpu i).l "o") := fun _ h164 => by
-      have hφ : 70 ≤ rmap.φ (s.cpu i).pc ∧ rmap.φ (s.cpu i).pc ≤ 74 := by rw [h164]; decide
-      exact ⟨by rw [hvC_eq, ifp (by rw [h164]; decide)], (cpu_facts hr i).1 hφ⟩
+      have hφ : 70 ≤ rmap.φ (s.cpu i).pc ∧ rmap.φ (s.cpu i).pc ≤ 74 := by rw [h164]; decide +kernel
+      exact ⟨by rw [hvC_eq, ifp (by rw [h164]; decide +kernel)], (cpu_facts hr i).1 hφ⟩
     rcases acc_where hins hrf hp with ⟨hH, hon⟩ | ⟨h164, heq⟩ <;>
       rcases hj.2 with ⟨hHj, honj⟩ | ⟨hwj, hsj, hxj⟩
     · exact exclusive hr hij hH hHj

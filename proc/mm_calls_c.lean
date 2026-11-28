@@ -62,20 +62,13 @@ theorem sim_ok : simOK rmap progC prog = true := by
   rwa [client_inline] at h
 
 /-- A CPU of the program with the real lock is at one of the three
-panics: concrete pcs 160, 317 and 476 are the labels. -/
-def atBadC (c : Cpu) : Prop := c.pc = 160 ∨ c.pc = 317 ∨ c.pc = 476
+panics: its pc's image under the map is one of the abstract
+program's three labels (`atBad`, proc/mm_calls.lean). -/
+def atBadC (c : Cpu) : Prop := atBad (rmap.abs c)
 /-- A CPU of the program with the real lock is where an emitted call
-is run on an untouched entry: concrete pcs 320 and 479. -/
-def atUntouchedC (c : Cpu) : Prop := c.pc = 320 ∨ c.pc = 479
-
-set_option maxRecDepth 100000 in
-theorem phi_bad {p : Nat} (h : p = 160 ∨ p = 317 ∨ p = 476) :
-    rmap.φ p = 39 ∨ rmap.φ p = 74 ∨ rmap.φ p = 111 := by
-  rcases h with e | e | e <;> subst e <;> decide +kernel
-
-set_option maxRecDepth 100000 in
-theorem phi_untouched {p : Nat} (h : p = 320 ∨ p = 479) : rmap.φ p = 77 ∨ rmap.φ p = 114 := by
-  rcases h with e | e <;> subst e <;> decide +kernel
+is run on an untouched entry: its pc's image is one of the abstract
+program's two such pcs (`atUntouched`). -/
+def atUntouchedC (c : Cpu) : Prop := atUntouched (rmap.abs c)
 
 /-- With one mm lock a space, the adaptive lock's real bodies
 inlined, no call of any CPU reaches a panic: proved against the
@@ -84,8 +77,9 @@ theorem one_lock_never_bad_c {s : Sys n} (h : Reach progC (init n) s) (c : Fin n
   obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok (lockContract.phiT_zero lockContract_ok (client absAcquire absRelease MM) (by decide)) h
   intro hb
   have hpc := refines_pc rmap he c
-  have := phi_bad hb
-  rw [hpc] at this
+  have : atBad (s'.cpu c) := by
+    simp only [atBadC, atBad, RMap.abs] at hb ⊢
+    rwa [hpc] at hb
   exact one_lock_never_bad hr c this
 
 /-- And none runs an emitted call on an untouched entry. -/
@@ -94,8 +88,9 @@ theorem one_lock_never_untouched_c {s : Sys n} (h : Reach progC (init n) s) (c :
   obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok (lockContract.phiT_zero lockContract_ok (client absAcquire absRelease MM) (by decide)) h
   intro hb
   have hpc := refines_pc rmap he c
-  have := phi_untouched hb
-  rw [hpc] at this
+  have : atUntouched (s'.cpu c) := by
+    simp only [atUntouchedC, atUntouched, RMap.abs] at hb ⊢
+    rwa [hpc] at hb
   exact one_lock_never_untouched hr c this
 
 

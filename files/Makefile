@@ -138,7 +138,7 @@ MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lea
 
 FDLEAN := fdg.lean fdg_lem.lean fdg_data.lean fdg_step.lean fdg_w1.lean fdg_w2.lean fdg_w3.lean fdg_w4.lean fdg_w5.lean fdg_w6.lean fdg_w7.lean \
           fdg_w8.lean fdg_w9.lean fdg_w10.lean fdg_w11.lean fdg_w12.lean fdg_w13.lean fdg_w14.lean fdg_inv.lean \
-          fdg_view.lean fdg_vstep.lean fdg_v1.lean fdg_v2.lean fdg_v3.lean fdg_v4.lean fdg_v5.lean fdg_v6.lean fdg_v7.lean fdg_vinv.lean fdg_cinv.lean \
+          fdg_view.lean fdg_vstep.lean fdg_v1.lean fdg_v2.lean fdg_v3.lean fdg_v4.lean fdg_v5.lean fdg_v6.lean fdg_v7.lean fdg_vinv.lean fdg_cinv.lean fdg_ctab.lean \
           fdg_tso_data.lean fdg_tso_chk.lean fdg_tso_key.lean fdg_foot.lean fdg_tso.lean \
           fdg_thm.lean fd_gen.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
           $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean $(ROOT)/model/Trie.lean \
@@ -440,7 +440,7 @@ fuse_node.c: $(FNDGEN)
 
 $(FCGEN): fdcall.lean fdcall_gen.lean \
           calls_fdg.lean calls_fdg_tab.lean calls_fdg_sim.lean calls_fdg_ci.lean \
-          calls_fdg_inv_tab.lean calls_fdg_inv.lean calls_fdg_tso.lean \
+          calls_fdg_inv_tab.lean calls_fdg_ctab.lean calls_fdg_inv.lean calls_fdg_tso.lean \
           fdtab.lean fcntl.lean pipe2call.lean \
           $(FDLEAN) $(MODEL) $(ROOT)/model/Seq.lean $(ROOT)/model/Sim.lean
 	cd $(ROOT) && $(LAKE) build fdcall_gen files.calls_fdg_tso

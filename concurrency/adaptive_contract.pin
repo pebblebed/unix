@@ -731,4 +731,11 @@ def Model.instDecidableEqStmt.decEq :
       Model.instDecidableEqStmt.decEq._f x_1
   -- 768e26f25a6b225b
 
-## stated with 464 declarations of this tree, hashed together: 9118e156bdac976e
+## model.CallAt: 1 declarations
+
+def Model.Call.Contract.psi :
+  Model.Call.Contract → Model.Stmt → Nat → Nat :=
+  fun K x x_1 => Model.Stmt.brecOn (motive := fun x => Nat → Nat) x (Model.Call.Contract.psi._f K) x_1
+  -- 956d8f34504e6a31
+
+## stated with 468 declarations of this tree, hashed together: 6ebef722c9988a08

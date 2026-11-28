@@ -919,15 +919,36 @@ the lock's own words and locals) and its one check of the bodies,
   - Emission: "X matches Y" compares printed text, and a call
     prints its text, never its body (so the generators pass the
     abstract bodies).
-  - A statement that names a pc of the inlined listing by its
-    number (a section "from 67 to 413", a panic "at 160"). It is
-    true of the present bodies and moves with them: measured, a
-    body one instruction longer behind the unchanged contract
-    fails ten such modules and the counter's own (tools/
-    sealcheck.allow, kind `pc`), where a module that reads the
-    listing through the constructed map alone builds unchanged
-    (kind `carry`: frame_tso.lean's and kva_tso.lean's sections
-    are the pcs whose image is in the abstract section).
+  - The inlined listing or its map WRITTEN OUT as a literal, and a
+    check cut in chunks by the listing's length: the descriptor
+    table's and the joined calls' x86-TSO checks (files/
+    fdg_ctab.lean, fdg_tso_key.lean, calls_fdg_ctab.lean,
+    calls_fdg_tso.lean; tools/sealcheck.allow, kind `table`).
+    They are of the present bodies and are written again when a
+    body changes, until the footprint is taken from the abstract
+    listing and the lock's own check (PLAN.md, "x-seal-lock", THE
+    LIMIT (2)).
+  NO STATEMENT NAMES A PC OF THE INLINED LISTING BY ITS NUMBER
+  (the owner, 2026-11-27; PLAN.md, "x-seal-lock-2, piece 1").
+  Where a client's theorem at the real bodies says where a CPU
+  is, it says it through the contract's map. As a hypothesis or a
+  negation, by the image: `rmap.φ pc = a`, a section or a window
+  as the pcs whose image is in the abstract one, "inside a call of
+  the lock" as `S.inCall (rmap.φ pc)`. The map is not one to one:
+  a real release's instructions after its exchange stand at the
+  abstract release's end and so have the image of the client's
+  instruction after the call. "At a pc whose image is a" is
+  therefore the client's own pc and, where a follows a release,
+  that release's tail as well, and the theorem is the stronger
+  for it. As a conclusion, where a CPU is said to be at or to get
+  to a pc, by the forward map: `pc = lockContract.psi sA a`
+  (model/CallAt.lean), the one pc the client's own instruction
+  stands at. Measured, three changes of the bodies behind the
+  unchanged contract (an instruction more at the acquire's head,
+  in the release after its exchange, in the middle of the
+  acquire's loop) build every module of kind `carry` as it
+  stands, 28 of them, and fail only the two modules that hold a
+  listing written out.
   - Liveness, above.
   OTHER BODIES BEHIND IT. `Behind` is what a pair of bodies owes to
   stand in the present ones' place: the same two abstract bodies,

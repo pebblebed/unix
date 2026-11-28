@@ -162,15 +162,15 @@ theorem share_clean_of {st : St CPage Nat (Fin n)} (hr : Model.Reach progA (init
 
 /-- No write through a stale entry once the protect has returned, of
 the program as the C has it: when the share is about to count its new
-reference (concrete pc 160, abstract 69, after the write-protect and
+reference (its pc's image under the map is abstract 69, after the write-protect and
 its cross-call), no CPU of any space holds a cached pair for the
 entry that allows writing. -/
-theorem share_clean_c {st : St CPage Nat (Fin n)} (h : CReachC s st) (k : Fin n) (hp : (s.cpu k).pc = 160)
+theorem share_clean_c {st : St CPage Nat (Fin n)} (h : CReachC s st) (k : Fin n) (hp : rmap.φ (s.cpu k).pc = 69)
     (c : Fin n) (p : Path) (w : Perm) (hc : st.cache c p (.leaf ((s.cpu k).l "e")) w) : w.w = false := by
   obtain ⟨hr, hA, hV⟩ := creachC_inv h
   obtain ⟨s', hr', he⟩ := refines hr
   rw [he] at hA
-  have hpc : (s'.cpu k).pc = 69 := by rw [← refines_pc rmap he k, hp]; decide
+  have hpc : (s'.cpu k).pc = 69 := by rw [← refines_pc rmap he k]; exact hp
   have hl : (s'.cpu k).l "e" = (s.cpu k).l "e" := (refines_local rmap he k (by decide)).symm
   rw [← hl] at hc
   exact share_clean_of hr' (Abs.proj.1 hA) hV k hpc c p w hc

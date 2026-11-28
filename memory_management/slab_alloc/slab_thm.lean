@@ -600,10 +600,13 @@ theorem frame_return_empty {s : Sys n} (h : DReachC s) (k : Fin n)
   rw [refines_local rmap he k (x := "f") (by decide)]
   exact frame_return_emptyA hr k (by rw [← hpc]; exact hp) j hj
 
-/-- The concrete program's three bad paths and its return of a frame,
-by pc. -/
-theorem bad_pcs : rmap.φ 225 = 103 ∧ rmap.φ 236 = 114 ∧ rmap.φ 243 = 121 ∧ rmap.φ 246 = 124 ∧
-    rmap.φ 271 = 149 := by decide
+/-- The concrete program has the three bad paths, the push and the
+return of a frame that `own_never_bad`, `wild_never_pushes` and
+`frame_return_empty` speak of: each of the abstract pcs 103, 114,
+121, 124 and 149 is the image of a pc of `progC`. (Which pc is not
+said: it moves with the lock's bodies; PLAN.md, "x-seal-lock-2".) -/
+theorem bad_pcs : ∀ a ∈ [103, 114, 121, 124, 149], a ∈ lockContract.phiTab (test absAcquire absRelease) := by
+  decide
 
 /-! No `sorry` beneath the theorems. -/
 

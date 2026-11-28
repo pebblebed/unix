@@ -80,59 +80,29 @@ theorem sim_ok : simOK rmap progC prog = true := by
     (lockContract.phiT_eq lockContract_ok _ (by decide)) (by decide) respects_lock respects_ok
   rwa [test_inline] at h
 
-/-- A pc of the program with the real lock that is an instruction of
-an adaptive_acquire or adaptive_release inlined at a call of the
-name lock (130 to 167, 173 to 204, 216 to 253, 259 to 290, 357 to 394, 397 to 428, 481 to 518, 521 to 552, 569 to 606, 615 to 646). -/
-def inNameLockC (p : Nat) : Bool :=
-  (decide (130 ≤ p) && decide (p ≤ 167)) ||
-  (decide (173 ≤ p) && decide (p ≤ 204)) ||
-  (decide (216 ≤ p) && decide (p ≤ 253)) ||
-  (decide (259 ≤ p) && decide (p ≤ 290)) ||
-  (decide (357 ≤ p) && decide (p ≤ 394)) ||
-  (decide (397 ≤ p) && decide (p ≤ 428)) ||
-  (decide (481 ≤ p) && decide (p ≤ 518)) ||
-  (decide (521 ≤ p) && decide (p ≤ 552)) ||
-  (decide (569 ≤ p) && decide (p ≤ 606)) ||
-  (decide (615 ≤ p) && decide (p ≤ 646))
-
-/-- `inNameLock`, to compute with. -/
-def inNameLockB (p : Nat) : Bool :=
-  (decide (69 ≤ p) && decide (p ≤ 76)) || p == 82 || p == 83 || (decide (94 ≤ p) && decide (p ≤ 101)) ||
-  p == 107 || p == 108 || (decide (144 ≤ p) && decide (p ≤ 151)) || p == 154 || p == 155 ||
-  (decide (176 ≤ p) && decide (p ≤ 183)) || p == 186 || p == 187 || (decide (203 ≤ p) && decide (p ≤ 210)) ||
-  p == 219 || p == 220
-
-theorem inNameLockB_iff {p : Nat} (h : inNameLockB p = true) : inNameLock p := by
-  simp only [inNameLockB, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-  unfold inNameLock
-  omega
-
-set_option maxRecDepth 100000 in
-/-- The map sends each of them inside a call of the name lock in the
-abstract program. -/
-theorem phi_lock :
-    (List.range 706).all (fun p => !inNameLockC p || inNameLockB (rmap.φ p)) = true := by
-  rw [List.all_eq_true]
-  intro p hp
-  exact lockContract.phiT_all (test absAcquire absRelease) (fun p v => !inNameLockC p || inNameLockB v) 706
-    (by decide +kernel) (List.mem_range.1 hp)
+/-- A pc of the program with the real lock that is inside a call of
+the name lock, said through the map: its image is inside a call of
+the name lock in the abstract program (`inNameLock`,
+files/tmpfs_held_thm.lean: an instruction of one of the five
+`absAcquire`s, a release's exchange, or the pc after it). Every
+instruction of an adaptive_acquire or adaptive_release inlined at a
+call of the name lock is such a pc, whatever the bodies' lengths
+(concurrency/adaptive_present.lean, `acquireMap_in`,
+`releaseMap_tail`); so is the test's own instruction after such a
+release, which has the image of that release's last ones. -/
+def inNameLockC (p : Nat) : Prop := inNameLock (rmap.φ p)
 
 /-- **The name lock outlives its holders and waiters, at the real
-bodies**: a CPU at any instruction of an adaptive_acquire or
-adaptive_release inlined at a call of the name lock is at the lock
-of a mount that is there. -/
-theorem name_lock_outlives_c (h : Reach progC (init n) s) (c : Fin n) (hc : inNameLockC (s.cpu c).pc = true) :
+bodies**: a CPU inside a call of the name lock (`inNameLockC`: at
+any instruction of an adaptive_acquire or adaptive_release inlined
+at one) is at the lock of a mount that is there. -/
+theorem name_lock_outlives_c (h : Reach progC (init n) s) (c : Fin n) (hc : inNameLockC (s.cpu c).pc) :
     s.g "mst" 0 ≠ 0 := by
   obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok (lockContract.phiT_zero lockContract_ok (test absAcquire absRelease) (by decide)) h
   have hpc := refines_pc rmap he c
   have hw := refines_word rmap he (w := "mst") (by decide) 0
-  have hlt : (s.cpu c).pc < 706 := by
-    simp only [inNameLockC, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hc
-    omega
-  have hin := List.all_eq_true.1 phi_lock (s.cpu c).pc (List.mem_range.2 hlt)
-  simp only [hc, Bool.not_true, Bool.false_or] at hin
-  rw [hpc] at hin
-  have := (name_lock_outlives hr c (inNameLockB_iff hin)).1
+  have hin : inNameLock (s'.cpu c).pc := by rw [← hpc]; exact hc
+  have := (name_lock_outlives hr c hin).1
   rw [hw]; exact this
 
 /-- A vnode in use has its storage node, counted and allocated, in

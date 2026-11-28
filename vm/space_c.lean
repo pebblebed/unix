@@ -35,9 +35,9 @@ def progC : List Instr := compile (test acquire release) 0
 The pc map is constructed from the test's statement (model/Call.lean,
 `Contract.phiT`): the space's own instructions go to themselves, moved
 by the bodies' sizes, and the lock's bodies by their maps
-(concurrency/adaptive_call.lean). Concrete 14..51, 104..141, 227..264
-and 344..381 (the protection's) are `acquire`, and the `release`s
-follow each. -/
+(concurrency/adaptive_call.lean). No theorem below names a pc of
+`progC` by its number: each says where a CPU is by its pc's image
+(PLAN.md, "x-seal-lock-2"). -/
 def rmap : RMap :=
   { keepW := fun w => w == "current" || w == "owner" || w == "pte" || w == "opframe" || w == "opn" ||
                       w == "next" || w == "cr3" || w == "joined" || w == "prm" || w == "own" || w == "owe"
@@ -169,11 +169,12 @@ theorem chainOf_congr {g g' : Store} (hn : ∀ f, g' "next" f = g "next" f) (f :
   | succ m ih => simp only [chainOf, hn]; split <;> simp [ih]
 
 /-- The theorem the C has: when `space_unmap_run` is about to return
-`head` (concrete pc 194, after the release), each of the `n` frames of
+`head` (its pc's image is abstract 72: the return, and the real
+release's instructions after its exchange), each of the `n` frames of
 the run from `va` is in no CPU's TLB and in no table, and the chain
 from `head` through `vnext` is those frames, last first. -/
 theorem unmap_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st) (k : Fin n)
-    (hp : (s.cpu k).pc = 194) :
+    (hp : rmap.φ (s.cpu k).pc = 72) :
     (∀ j, j < (s.cpu k).l "n" →
       (∀ c p, ¬ st.tlb c p (.frame ((s.cpu k).l "va" + j))) ∧
       (∀ P i, st.mem P i ≠ some (.frame ((s.cpu k).l "va" + j)))) ∧
@@ -181,7 +182,7 @@ theorem unmap_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st)
   obtain ⟨hr, hA, hI⟩ := creachC_inv h
   obtain ⟨s', hr', he⟩ := Reach_refines rmap respects_ok sim_ok phi_zero hr
   rw [he] at hA
-  have hpc : (s'.cpu k).pc = 72 := by rw [← refines_pc rmap he k, hp]; decide
+  have hpc : (s'.cpu k).pc = 72 := by rw [← refines_pc rmap he k]; exact hp
   have hva : (s'.cpu k).l "va" = (s.cpu k).l "va" := (refines_local rmap he k (by decide)).symm
   have hn : (s'.cpu k).l "n" = (s.cpu k).l "n" := (refines_local rmap he k (by decide)).symm
   have hhead : (s'.cpu k).l "head" = (s.cpu k).l "head" := (refines_local rmap he k (by decide)).symm
@@ -192,11 +193,12 @@ theorem unmap_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st)
   exact clean_of_abs (inv_reach hr') (Abs.proj.1 hA) hI k hpc
 
 /-- The theorem the C has for the destroy: when `space_destroy` has
-freed the user half (concrete pc 267, after `space_half_free`), the
+freed the user half (its pc's image is abstract 115, after
+`space_half_free`), the
 space's root, its table and every frame of its run are in no CPU's
 TLB and in no table, and no flush was done. -/
 theorem destroy_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st) (k : Fin n)
-    (hp : (s.cpu k).pc = 267) :
+    (hp : rmap.φ (s.cpu k).pc = 115) :
     ((∀ c p, ¬ st.tlb c p (.uroot ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.uroot ((s.cpu k).id + 1)))) ∧
     ((∀ c p, ¬ st.tlb c p (.utab ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((s.cpu k).id + 1)))) ∧
     ∀ j, j < 4 →
@@ -204,7 +206,7 @@ theorem destroy_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s s
   obtain ⟨hr, hA, hI⟩ := creachC_inv h
   obtain ⟨s', hr', he⟩ := Reach_refines rmap respects_ok sim_ok phi_zero hr
   rw [he] at hA
-  have hpc : (s'.cpu k).pc = 115 := by rw [← refines_pc rmap he k, hp]; decide
+  have hpc : (s'.cpu k).pc = 115 := by rw [← refines_pc rmap he k]; exact hp
   have hid : (s'.cpu k).id = (s.cpu k).id := by
     have := congrArg (fun t => (t.cpu k).id) he; simpa [RMap.absS, RMap.projS, RMap.abs, RMap.proj] using this.symm
   rw [← hid]
@@ -212,18 +214,18 @@ theorem destroy_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s s
 
 set_option maxRecDepth 8000 in
 /-- The theorem the C has for the trim: when `space_trim`'s
-cross-call has returned (concrete pc 493, the call of
+cross-call has returned (its pc's image is abstract 219, the call of
 `space_tables_free` that gives the frame back), the table is in no
 CPU's TLB at any path, its own among them (the paging-structure
 entry), and no table names it. tlb.lean's `done_clean`, read off the
 program through the lock's refinement map. -/
 theorem trim_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st) (k : Fin n)
-    (hp : (s.cpu k).pc = 493) :
+    (hp : rmap.φ (s.cpu k).pc = 219) :
     (∀ c p, ¬ st.tlb c p (.utab ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((s.cpu k).id + 1))) := by
   obtain ⟨hr, hA, hI⟩ := creachC_inv h
   obtain ⟨s', hr', he⟩ := Reach_refines rmap respects_ok sim_ok phi_zero hr
   rw [he] at hA
-  have hpc : (s'.cpu k).pc = 219 := by rw [← refines_pc rmap he k, hp]; decide
+  have hpc : (s'.cpu k).pc = 219 := by rw [← refines_pc rmap he k]; exact hp
   have hid : (s'.cpu k).id = (s.cpu k).id := by
     have := congrArg (fun t => (t.cpu k).id) he; simpa [RMap.absS, RMap.projS, RMap.abs, RMap.proj] using this.symm
   rw [← hid]
@@ -252,7 +254,7 @@ theorem trim_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st) 
 
 /-- The theorem the C has for the narrowing: when `space_protect` has
 narrowed the run's first page and the cross-call has returned and the
-operation is done (concrete pc 395, the assignment of `old` after the
+operation is done (its pc's image is abstract 182, the assignment of `old` after the
 flush), the table holds the page's frame with the narrowed permission,
 read-only or none, and no CPU that owns a path through the space's user
 half holds a pair for the page with a right that permission lacks; for
@@ -261,7 +263,7 @@ none, no pair at all (every cached pair is readable, tlb.lean's
 widening, if any, and before `space_protect` returns. tlb.lean's `narrow_done_clean`, read off the
 program through the lock's refinement map. -/
 theorem narrow_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st) (k : Fin n)
-    (hp : (s.cpu k).pc = 395) :
+    (hp : rmap.φ (s.cpu k).pc = 182) :
     st.mem (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = some (.frame (pg (s.cpu k).id 0)) ∧
     (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.ro ∨
      st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.none) ∧
@@ -274,7 +276,7 @@ theorem narrow_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st
   obtain ⟨hr, hA, hI⟩ := creachC_inv h
   obtain ⟨s', hr', he⟩ := Reach_refines rmap respects_ok sim_ok phi_zero hr
   rw [he] at hA
-  have hpc : (s'.cpu k).pc = 182 := by rw [← refines_pc rmap he k, hp]; decide
+  have hpc : (s'.cpu k).pc = 182 := by rw [← refines_pc rmap he k]; exact hp
   have hid : (s'.cpu k).id = (s.cpu k).id := by
     have := congrArg (fun t => (t.cpu k).id) he; simpa [RMap.absS, RMap.projS, RMap.abs, RMap.proj] using this.symm
   rw [← hid]

@@ -34,8 +34,9 @@ The pc map is constructed from the test's statement (model/Call.lean,
 `Contract.phiT`, the constructed map read from its one-pass table):
 the client's own instructions go to themselves, moved by the bodies'
 sizes, and the lock's bodies by their maps
-(concurrency/adaptive_call.lean). Concrete 13..50 and 102..139 are
-`acquire`, 58..89 and 160..191 are `release`. -/
+(concurrency/adaptive_call.lean). No theorem below names a pc of
+`progC` by its number: `unmap_clean_c` says where the CPU is by its
+pc's image (PLAN.md, "x-seal-lock-2"). -/
 def rmap : RMap :=
   { keepW := fun w => w == "current" || w == "owner" || w == "pte" || w == "opframe" || w == "opn" ||
                       w == "next" || w == "kcpus"
@@ -148,11 +149,12 @@ theorem chainOf_congr {g g' : Store} (hn : ∀ f, g' "next" f = g "next" f) (f :
   | succ m ih => simp only [chainOf, hn]; split <;> simp [ih]
 
 /-- The theorem the C has: when `kva_unmap_run` is about to return
-`head` (concrete pc 192, after the release), each of the `n` frames of
+`head` (its pc's image is abstract 70: the return, and the real
+release's instructions after its exchange), each of the `n` frames of
 the run from `va` is in no CPU's TLB and in no table, and the chain
 from `head` through `vnext` is those frames, last first. -/
 theorem unmap_clean_c {s : Sys n} {st : St KPage Unit (Fin n)} (h : CReachC s st) (k : Fin n)
-    (hp : (s.cpu k).pc = 192) :
+    (hp : rmap.φ (s.cpu k).pc = 70) :
     (∀ j, j < (s.cpu k).l "n" →
       (∀ c p, ¬ st.tlb c p (.frame ((s.cpu k).l "va" + j))) ∧
       (∀ P i, st.mem P i ≠ some (.frame ((s.cpu k).l "va" + j)))) ∧
@@ -160,7 +162,7 @@ theorem unmap_clean_c {s : Sys n} {st : St KPage Unit (Fin n)} (h : CReachC s st
   obtain ⟨hr, hA, hI⟩ := creachC_inv h
   obtain ⟨s', hr', he⟩ := Reach_refines rmap respects_ok sim_ok phi_zero hr
   rw [he] at hA
-  have hpc : (s'.cpu k).pc = 70 := by rw [← refines_pc rmap he k, hp]; decide
+  have hpc : (s'.cpu k).pc = 70 := by rw [← refines_pc rmap he k]; exact hp
   have hva : (s'.cpu k).l "va" = (s.cpu k).l "va" := (refines_local rmap he k (by decide)).symm
   have hn : (s'.cpu k).l "n" = (s.cpu k).l "n" := (refines_local rmap he k (by decide)).symm
   have hhead : (s'.cpu k).l "head" = (s.cpu k).l "head" := (refines_local rmap he k (by decide)).symm

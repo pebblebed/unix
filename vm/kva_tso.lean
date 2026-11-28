@@ -137,11 +137,11 @@ theorem reach_creachC {s : Sys n} (h : Model.Reach progC (init n) s) : ∃ st, C
     exact creachC_sim hst k v
 
 /-- `unmap_clean_c` under TSO, of the drained state: a CPU about to
-return from `kva_unmap_run` finds each frame of its run in no TLB and
+return from `kva_unmap_run` (its pc's image is abstract 70) finds each frame of its run in no TLB and
 in no table of the machine the drained memory abstracts to, and the
 chain from `head` through the links is the run. -/
 theorem unmap_clean_tso {T : SysT n} (h : ReachT progC (initT n) T) (k : Fin n)
-    (hp : (T.cpu k).pc = 192) :
+    (hp : rmap.φ (T.cpu k).pc = 70) :
     ∃ st : VM.St KPage Unit (Fin n), CReachC T.view st ∧
       (∀ j, j < (T.cpu k).l "n" →
         (∀ c p, ¬ st.tlb c p (.frame ((T.cpu k).l "va" + j))) ∧

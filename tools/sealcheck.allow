@@ -3,13 +3,14 @@
 # through another module, as `KIND MODULE reason`. What a change of a
 # real body builds again is this list and concurrency.adaptive itself;
 # a module not here cannot name an instruction of the lock. KIND is
-# family, carry, pc or below (tools/sealcheck.py says what each means;
-# PLAN.md, "x-seal-lock", has the measurement). A module that imports
-# the real bodies and is not here fails the check; so does an entry
-# that names no such module.
+# family, carry, table or below (tools/sealcheck.py says what each
+# means; PLAN.md, "x-seal-lock-2, piece 1", has the measurement: three
+# changes of the bodies behind the unchanged contract). A module that
+# imports the real bodies and is not here fails the check; so does an
+# entry that names no such module.
 
 family concurrency.adaptive_bound the lock's own: its bounds, counted in its instructions
-family concurrency.adaptive_call the leaf: the real bodies' maps, the contract's data and its one check; the counter's section by pc (43 to 45), which a longer body moves
+family concurrency.adaptive_call the leaf: the real bodies' maps, the contract's data and its one check; the counter's section is said through the map
 family concurrency.adaptive_gen the lock's own: prints adaptive.c from the real bodies
 family concurrency.adaptive_live the lock's own: its liveness lemmas
 family concurrency.adaptive_present the second leaf: the present bodies meet the contract's statements
@@ -56,41 +57,44 @@ family concurrency.lendlock_warr the lending family (PEB-1098; not this grain's 
 family concurrency.lendlock_warr_step the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
 family concurrency.lendlock_whole the lending family (PEB-1098; not this grain's to touch): concurrency/lendlock.lean and lendlock2.lean import the real bodies' module for the words and the chain lock
 
+carry devices.tty.ldisc_real the terminal's section at the real bodies: the section through the map, its ends by the forward map (entC, exitC), recipe 13's region between them; no pc named by number
+carry devices.tty.ldisc_tso x86-TSO of the terminal's lock: its section through the map, its check an evaluation of the listing
+carry files.calls_fdg_inv_tab the joined program at the real bodies, by the contract; its listing and trie written out are calls_fdg_ctab's
+carry files.calls_fdg_sim the joined program's simulation, over calls_fdg_tab; of the abstract programs
+carry files.calls_fdg_tab the joined program's check against fdg's abstract one; imports fdg_cinv for its kept words
+carry files.fdg_cinv the descriptor table's theorems at the real bodies, by the contract; its listing and trie written out are fdg_ctab's
+carry files.fscontext_gen prints fscontext.c, with the abstract bodies; imports fscontext_inv so that no C is printed from a failed proof
+carry files.fscontext_inv the context's theorems at the real bodies, by the contract; no listing written out
+carry files.fscontext_tso x86-TSO of the context: its windows through the map, its check one walk down the compiled listing
+carry files.tmpfs_held_c the tmpfs count's theorems at the real bodies; inside a call of the name lock is said through the map (inNameLockC)
+carry files.unmasked `fscontext_unmasked` and `fdg_unmasked` are of the listings with the real bodies too, each an evaluation; the lock's own two are adaptive_present's
 carry files.vcount_c the vnode count's theorems at the real bodies, by a contract of three calls; no pc of the listing named
 carry memory_management.page_alloc.frame_c the frame allocator's theorems at the real bodies, by the contract; no pc of the listing named
-carry memory_management.page_alloc.frame_tso x86-TSO of the frame allocator: its sections through the constructed map, its footprint check an evaluation of the listing
-carry vm.kva_c the kernel map's theorems at the real bodies, by the contract; no pc of the listing named
+carry memory_management.page_alloc.frame_tso x86-TSO of the frame allocator: its sections through the constructed map, its footprint check an evaluation of the listing (it names the test's prologue, pcs 0 to 2, which stand before every call)
+carry memory_management.slab_alloc.slab_gen prints slab.c, with the abstract bodies; imports slab_tso so that no C is printed from a failed proof
+carry memory_management.slab_alloc.slab_thm the slab's theorems at the real bodies, through the map; its section's bound SLAB_MAX counts the steps whose image moves, the slab's own instructions and none of the lock's
+carry memory_management.slab_alloc.slab_tso x86-TSO of the slab: its footprint through the constructed map, its two own instructions outside the section by the forward map (pStore, pBr)
+carry proc.mm_c the mm's theorems at the real bodies; inside a call of the lock is said through the map (inLockC)
+carry proc.mm_calls_c the callers' discipline at the real bodies; the panics and the untouched entry are said through the map (atBadC, atUntouchedC)
+carry vm.cow_ref copy-on-write's theorems at the real bodies; the write-protect and the clear are said through the map
+carry vm.cow_ref_tlb copy-on-write's theorems at the TLB machine, over cow_ref; share_clean_c through the map
+carry vm.cow_ref_tso x86-TSO of copy-on-write: sections through the constructed map, over cow_ref
+carry vm.kva_c the kernel map's theorems at the real bodies, by the contract; unmap_clean_c through the map
 carry vm.kva_tso x86-TSO of the kernel map: its section is the pcs whose image under the constructed map is in the abstract section, and its check evaluates the listing again
+carry vm.kva_walk_tso the walker under x86-TSO over the kernel map: its windows through the map
+carry vm.space_c a space's theorems at the real bodies, by the contract; unmap_clean_c and its like through the map
+carry vm.space_tso x86-TSO of a space: sections through the constructed map, over space_c
+carry vm.space_walk_tso the walker under x86-TSO over a space: its windows through the map
 
-pc devices.tty.ldisc_real the section's pcs 67 to 413, the length 446, `at_67`, `at_413`: recipe 13's region over the inlined listing
-pc files.fdg_cinv the pc map's trie and the listing written out (`phiT`, `progCL`), the length 3211
-pc files.fscontext_inv `progCL`, the inlined listing written out for the x86-TSO module, and `progC_eq`
-pc files.tmpfs_held_c `inNameLockC`: the name lock's calls as ranges of pcs of the listing, 706 long
-pc memory_management.slab_alloc.slab_thm `bad_pcs`: pcs 225, 236, 243, 246, 271 of the listing; the section's bound S counts its instructions
-pc proc.mm_c `inLockC`: the lock's calls as ranges of pcs of the listing, 323 long
-pc proc.mm_calls_c `atBadC`, `atUntouchedC`: pcs 160, 317, 476, 320, 479 of the listing, in the statements
-pc vm.cow_ref the length 501 and `phi_65`'s pc 156 of the listing
-pc vm.kva_walk_tso the walker's windows as pcs of the listing (57, 58, 142 to 156, 159, 160)
-pc vm.space_c `unmap_clean_c` and its like are stated at pcs of the listing (the pc where the chain is returned)
+table files.calls_fdg_ctab the joined program's inlined listing and its map's trie written out (progRL, rcT), the length 5200: what the x86-TSO check evaluates; written again by tools/ctab.py
+table files.calls_fdg_tso x86-TSO of the calls: a footprint read down calls_fdg_ctab's written listing, in chunks by its length 5200; written again by tools/ctab.py
+table files.fdg_ctab the descriptor table's inlined listing and its map's trie written out (progCL, phiT), the length 3211: what the x86-TSO check evaluates; written again by tools/ctab.py
+table files.fdg_tso_key the footprint's check down fdg_ctab's written listing, cut in chunks of a hundred by its length 3211; written again by tools/ctab.py
+table tools.ctab.Print the printer tools/ctab.py runs: reads the two inlined programs and their maps from the built tree; run by that script, built by no make
 
-below Guarantees restates theorems of the modules above; names no pc itself
-below devices.tty.ldisc_tso x86-TSO of the terminal's lock over ldisc_real's listing and section
-below files.calls_fdg_ci the calls' theorems at the joined program
-below files.calls_fdg_inv the calls' theorems at the real bodies
-below files.calls_fdg_inv_tab the joined program at the real bodies, by the contract; its map's trie written out
-below files.calls_fdg_sim the joined program's simulation, over calls_fdg_tab
-below files.calls_fdg_tab the joined program's check, over fdg_cinv's map
-below files.calls_fdg_tso x86-TSO of the calls: a footprint read down the written listing
+below Guarantees restates theorems of the modules above, the descriptor table's x86-TSO forms among them; names no pc of an inlined listing itself
+below files.calls_fdg_ci the calls' theorems at the joined program; imports fdg_tso for one lemma about kept locals (klocs_kept)
+below files.calls_fdg_inv the calls' theorems at the real bodies, over calls_fdg_ci
 below files.fd_gen prints fd.c, with the abstract bodies; imports fdg_tso so that no C is printed from a failed proof
 below files.fdg_thm the descriptor table's theorems, the x86-TSO forms among them
-below files.fdg_tso x86-TSO of the descriptor table
-below files.fdg_tso_key the footprint's check down fdg_cinv's written listing, in chunks
-below files.fscontext_gen prints fscontext.c, with the abstract bodies; imports fscontext_inv so that no C is printed from a failed proof
-below files.fscontext_tso x86-TSO of the context: a footprint read down fscontext_inv's written listing
-below files.unmasked `fscontext_unmasked` and `fdg_unmasked` are of the listings with the real bodies too; the lock's own two are adaptive_present's
-below memory_management.slab_alloc.slab_gen prints slab.c, with the abstract bodies; imports slab_tso so that no C is printed from a failed proof
-below memory_management.slab_alloc.slab_tso x86-TSO of the slab: its footprint through the constructed map, over slab_thm
-below vm.cow_ref_tlb copy-on-write's theorems at the TLB machine, over cow_ref
-below vm.cow_ref_tso x86-TSO of copy-on-write: sections through the constructed map, over cow_ref
-below vm.space_tso x86-TSO of a space: sections through the constructed map, over space_c
-below vm.space_walk_tso the walker under x86-TSO, over space_tso
+below files.fdg_tso x86-TSO of the descriptor table, over fdg_tso_key's check

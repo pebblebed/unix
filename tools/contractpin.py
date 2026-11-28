@@ -24,7 +24,10 @@ files:
   - model/Call.lean's definitions (Spec, Contract, inline, phi, ok,
     respects' map) and the statements of its composition theorem in
     its three forms (simOK_inline, refines, simOK_inline_of) and of
-    the tabulated map's equation (phiT_eq).
+    the tabulated map's equation (phiT_eq);
+  - model/CallAt.lean's forward map (psi), by which a statement
+    says the one pc of the inlined program a client's own
+    instruction stands at (PLAN.md, "x-seal-lock-2, piece 1").
 
 A theorem is pinned by its statement and the axioms its proof rests
 on, never the proof itself (the composition theorem's are propext
@@ -73,6 +76,7 @@ WHAT = [
     "concurrency.adaptive_outlive",
     "concurrency.adaptive_contract",
     "model.Call+" + ",".join(C + n for n in ["simOK_inline", "refines", "simOK_inline_of", "phiT_eq"]),
+    "model.CallAt",
 ]
 
 HEAD = """\

@@ -312,9 +312,10 @@ theorem mm_last_put_alone {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (c :
 
 open Model Proc.Mm in
 /-- proc/mm_c.lean, `lock_outlives_c`: in the program with the
-adaptive lock's real bodies, a CPU at any instruction of an inlined
-adaptive_acquire or adaptive_release is at the lock of an mm that is
-allocated. -/
+adaptive lock's real bodies, a CPU inside a call of the lock (at any
+instruction of an inlined adaptive_acquire or adaptive_release;
+`inLockC` says it through the pc map, by no number) is at the lock
+of an mm that is allocated. -/
 theorem mm_lock_outlives_c {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (c : Fin n)
     (hc : inLockC (s.cpu c).pc = true) : s.g "mlive" ((s.cpu c).l "l") = 1 :=
   Proc.Mm.lock_outlives_c h c hc
@@ -342,11 +343,12 @@ theorem tmpfs_freed_once {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (k : 
 
 open Model Files.TmpfsHeld in
 /-- files/tmpfs_held_c.lean, `name_lock_outlives_c`: in the program
-with the adaptive lock's real bodies, a CPU at any instruction of an
-inlined acquire or release of the name lock is at the lock of a mount
-that is there. -/
+with the adaptive lock's real bodies, a CPU inside a call of the name
+lock (at any instruction of an inlined acquire or release of it;
+`inNameLockC` says it through the pc map, by no number) is at the
+lock of a mount that is there. -/
 theorem tmpfs_name_lock_outlives_c {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (c : Fin n)
-    (hc : inNameLockC (s.cpu c).pc = true) : s.g "mst" 0 ≠ 0 :=
+    (hc : inNameLockC (s.cpu c).pc) : s.g "mst" 0 ≠ 0 :=
   Files.TmpfsHeld.name_lock_outlives_c h c hc
 
 def memorySafety : Row where
@@ -420,10 +422,11 @@ theorem prot_word_reads_back (a prot : Nat) (ha : Addr a) (hp : Code prot) :
   VM.Prot.permOfWord_wordOf a prot ha hp
 
 open Model VM.Space in
-/-- space_sim.lean, `unmap_clean_c`: when space_unmap_run returns its
-run (pc 194), each of its frames is in no CPU's TLB and in no table. -/
+/-- space_c.lean, `unmap_clean_c`: when space_unmap_run returns its
+run (its pc's image under the pc map is the abstract program's 72),
+each of its frames is in no CPU's TLB and in no table. -/
 theorem space_unmap_clean {n : Nat} {s : Sys n} {st : VM.St KPage Nat (Fin n)} (h : CReachC s st)
-    (k : Fin n) (hp : (s.cpu k).pc = 194) :
+    (k : Fin n) (hp : rmap.φ (s.cpu k).pc = 72) :
     (∀ j, j < (s.cpu k).l "n" →
       (∀ c p, ¬ st.tlb c p (.frame ((s.cpu k).l "va" + j))) ∧
       (∀ P i, st.mem P i ≠ some (.frame ((s.cpu k).l "va" + j)))) ∧
@@ -431,13 +434,14 @@ theorem space_unmap_clean {n : Nat} {s : Sys n} {st : VM.St KPage Nat (Fin n)} (
   VM.Space.unmap_clean_c h k hp
 
 open Model VM.Space in
-/-- space_sim.lean, `trim_clean_c`: when space_trim's cross-call has
-returned (pc 493), before the frame of the page table it detached
+/-- space_c.lean, `trim_clean_c`: when space_trim's cross-call has
+returned (its pc's image is the abstract program's 219), before the
+frame of the page table it detached
 goes back to the allocator, the table is in no CPU's TLB at any path
 (a paging-structure entry is the pair at the table's own path) and
 no table names it (PLAN.md, m3b). -/
 theorem space_trim_clean {n : Nat} {s : Sys n} {st : VM.St KPage Nat (Fin n)} (h : CReachC s st)
-    (k : Fin n) (hp : (s.cpu k).pc = 493) :
+    (k : Fin n) (hp : rmap.φ (s.cpu k).pc = 219) :
     (∀ c p, ¬ st.tlb c p (.utab ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((s.cpu k).id + 1))) :=
   VM.Space.trim_clean_c h k hp
 

@@ -29,8 +29,10 @@ The pc map is constructed from the test's statement (model/Call.lean):
 the program's own instructions go to themselves, shifted, and the
 bodies by the lock's maps. `sim_ok` is by the lock's contract
 (`Contract.simOK_inline_of`: one pass over the abstract program, no
-check of the 323 instructions); `phi_lock` is the kernel's evaluation
-of where the map sends the bodies' pcs.
+check of the instructions that inline the real bodies). No pc of
+that program is named by its number: "inside a call of the lock" is
+said through the map (`inLockC`), so the statements do not move when
+the lock's bodies do (PLAN.md, "x-seal-lock-2").
 -/
 
 set_option warningAsError true
@@ -77,38 +79,29 @@ theorem sim_ok : simOK rmap progC prog = true := by
     (lockContract.phiT_eq lockContract_ok _ (by decide)) (by decide) respects_lock respects_ok
   rwa [test_inline] at h
 
-/-- A pc of the program with the real lock that is an instruction of
-an inlined adaptive_acquire (56 to 93 in a memory call, 201 to 238
-in mm_fork) or adaptive_release (95 to 126, 251 to 282). -/
-def inLockC (p : Nat) : Bool :=
-  (decide (56 ≤ p) && decide (p ≤ 93)) || (decide (95 ≤ p) && decide (p ≤ 126)) ||
-  (decide (201 ≤ p) && decide (p ≤ 238)) || (decide (251 ≤ p) && decide (p ≤ 282))
-
-set_option maxRecDepth 100000 in
-/-- The map sends each of them inside a call of the abstract
-program's sites. -/
-theorem phi_lock :
-    (List.range 323).all (fun p => !inLockC p || mmSites.inCall (rmap.φ p)) = true := by
-  rw [List.all_eq_true]
-  intro p hp
-  exact lockContract.phiT_all (test absAcquire absRelease) (fun p v => !inLockC p || mmSites.inCall v) 323
-    (by decide +kernel) (List.mem_range.1 hp)
+/-- A pc of the program with the real lock that is inside a call of
+the lock, said through the map: its image is inside a call of the
+abstract program's sites (`mmSites.inCall`: an instruction of an
+`absAcquire`, an `absRelease`'s exchange, or the pc after it). Every
+instruction of an inlined adaptive_acquire or adaptive_release is
+such a pc, whatever the bodies' lengths: an acquire's stand at
+`absAcquire`'s and a release's at the exchange or after it
+(concurrency/adaptive_present.lean, `acquireMap_in`,
+`releaseMap_tail`); so is the test's own instruction after a
+release, which has the image of that release's last ones. -/
+def inLockC (p : Nat) : Bool := mmSites.inCall (rmap.φ p)
 
 /-- **The lock outlives its holders and waiters, at the real
-bodies**: a CPU at any instruction of an inlined adaptive_acquire or
-adaptive_release is at the lock of an mm that is allocated. -/
+bodies**: a CPU inside a call of the lock (`inLockC`: at any
+instruction of an inlined adaptive_acquire or adaptive_release) is at
+the lock of an mm that is allocated. -/
 theorem lock_outlives_c (h : Reach progC (init n) s) (c : Fin n) (hc : inLockC (s.cpu c).pc = true) :
     s.g "mlive" ((s.cpu c).l "l") = 1 := by
   obtain ⟨s', hr, he⟩ := Reach_refines rmap respects_ok sim_ok (lockContract.phiT_zero lockContract_ok (test absAcquire absRelease) (by decide)) h
   have hpc := refines_pc rmap he c
   have hl := refines_local rmap he c (x := "l") (by decide)
   have hw := refines_word rmap he (w := "mlive") (by decide) ((s.cpu c).l "l")
-  have hlt : (s.cpu c).pc < 323 := by
-    simp only [inLockC, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hc
-    omega
-  have hin := List.all_eq_true.1 phi_lock (s.cpu c).pc (List.mem_range.2 hlt)
-  simp only [hc, Bool.not_true, Bool.false_or] at hin
-  rw [hpc] at hin
+  have hin : mmSites.inCall (s'.cpu c).pc = true := by rw [← hpc]; exact hc
   have := lock_outlives hr c hin
   rw [hw, hl]; exact this
 
