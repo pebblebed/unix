@@ -176,23 +176,20 @@ code { font-family: var(--mono); font-size: 0.92em }
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-11-28, 06:30 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-11-28, 18:50 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>33</b><span>items built, 8 with open parts</span></div>
-    <div class="stat"><b>4</b><span>rows in flight, of 30 open (36 pieces of work)</span></div>
-    <div class="stat"><b>4</b><span>questions open with the owner</span></div>
+    <div class="stat"><b>2</b><span>rows in flight, of 30 open (36 pieces of work)</span></div>
+    <div class="stat"><b>0</b><span>questions open with the owner</span></div>
     <div class="stat"><b>34%</b><span>of kernel C lines are emitted from proofs</span></div>
   </div>
 </header>
 
 <section class="decide" aria-labelledby="h-decide">
   <div class="sechead"><h2 id="h-decide">Waiting on the owner (27 November)</h2>
-    <p>4 questions open. Nothing in flight is blocked on either. Open one for the choices.</p></div>
+    <p>0 questions open. Nothing in flight is blocked on either. Open one for the choices.</p></div>
   <div class="declist">
-<details class="dec"><summary><span class="dtitle">Did &quot;1095 should panic&quot; mean the address-space hardening?</span><span class="drec"><b>Taken as:</b> Yes. The two address-space functions will panic (PEB-1112). PEB-1095 is the scheduler proof port, which has no panic question</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-A1">A1</a> starts when the restatement lands, as a panic</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>On 27 November the open question was whether the two address-space functions should panic or return an error when they find an entry that names no frame. The answer came with the number of a different issue.</p><ul class="dopts"><li>Yes: nothing to do.</li><li>No: say which thing should panic.</li></ul></div></details>
-<details class="dec"><summary><span class="dtitle">One commit on main does not build: squash it into its successor, or leave it? (PEB-812)</span><span class="drec"><b>Suggested:</b> Leave it. Squashing means a force-push of main, which the project&#x27;s rules do not allow a session; a bisect can skip one commit</span><ul class="dholds" aria-label="Rows that wait on this"></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Commit 17a1079 of 24 November holds only three deletions of the &quot;one kernel&quot; work; its other paths were left unstaged by a failed add. The next commit is the rest. Filed on 24 November and never answered.</p><ul class="dopts"><li>Leave it: the commit after it is whole, and the plan&#x27;s handoff says which one does not build.</li><li>Squash: main&#x27;s history is rewritten once, by the owner or on his word.</li></ul></div></details>
-<details class="dec"><summary><span class="dtitle">Does a guarantee that holds given named hardware assumptions count as backed?</span><span class="drec"><b>Suggested:</b> Yes, with the assumptions listed in one place. No proof about the program can discharge that the timer tick arrives or that an interrupt between CPUs is delivered</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-S1">S1</a> the scheduler&#x27;s scorecard reads 0 of 16 fully backed, and will after the port</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>After the scheduler proof port, five of the scheduler&#x27;s sixteen guarantees will rest only on the running program. Each still keeps one last gap that is not a theorem about the program: a hardware assumption or a line read by hand. Four have no theorem at all: fairness, the poll wait queue, bounded preemption, and interrupt threads preempting. Not urgent.</p><ul class="dopts"><li>Yes: a row is backed when its only gaps are assumptions from a short named list.</li><li>No: keep &quot;backed&quot; for rows with no assumption at all, and accept that the scheduler&#x27;s tally stays at zero.</li></ul></div></details>
-<details class="dec"><summary><span class="dtitle">Is the kernel built without the lock-order checker a second kernel?</span><span class="drec"><b>Suggested:</b> Remove the unchecked build and make the checker cheap. Nothing uses the unchecked build today: no test, gate step or script turns the checker off. The assertion that brings the pass bound down relies on the checker being there, and even at its best the checker is about 5,400 of the 10,300 steps, most of it one lookup that scans every configured CPU slot</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-I2">I2</a> the audit lists every site the checker wraps</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>The checker is linked around every core-lock call in the default build and is absent when the build is run with it switched off. You chose the default, checked build as the one whose bounds are proved.</p><ul class="dopts"><li>Remove the unchecked build: the checker is part of the kernel and of its bounds.</li><li>Keep it as a measurement only, built by no test and shipped by nothing.</li></ul></div></details>
+
   </div>
   <h3>Coming to you soon, not yet decisions</h3>
   <div class="declist">
@@ -200,6 +197,10 @@ code { font-family: var(--mono); font-size: 0.92em }
   </div>
   <h3>Answered by you, 24 to 27 November, newest first</h3>
   <div class="declist">
+<details class="dec"><summary><span class="dtitle">Did &quot;1095 should panic&quot; mean the address-space hardening?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-28: yes, the address-space case is the one that should panic. Landed the same day (PEB-1112)</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-A1">A1</a> starts when the restatement lands, as a panic</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>On 27 November the open question was whether the two address-space functions should panic or return an error when they find an entry that names no frame. The answer came with the number of a different issue.</p><ul class="dopts"><li>Yes: nothing to do.</li><li>No: say which thing should panic.</li></ul></div></details>
+<details class="dec"><summary><span class="dtitle">One commit on main does not build: squash it into its successor, or leave it? (PEB-812)</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-28: &quot;Leave the broken build point in main history.&quot; Closed (PEB-812)</span><ul class="dholds" aria-label="Rows that wait on this"></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Commit 17a1079 of 24 November holds only three deletions of the &quot;one kernel&quot; work; its other paths were left unstaged by a failed add. The next commit is the rest. Filed on 24 November and never answered.</p><ul class="dopts"><li>Leave it: the commit after it is whole, and the plan&#x27;s handoff says which one does not build.</li><li>Squash: main&#x27;s history is rewritten once, by the owner or on his word.</li></ul></div></details>
+<details class="dec"><summary><span class="dtitle">Does a guarantee that holds given named hardware assumptions count as backed?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-28: yes, hardware assumptions count as backed. The scheduler&#x27;s scorecard is to be re-tallied against one named list of them</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-S1">S1</a> the scheduler&#x27;s scorecard reads 0 of 16 fully backed, and will after the port</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>After the scheduler proof port, five of the scheduler&#x27;s sixteen guarantees will rest only on the running program. Each still keeps one last gap that is not a theorem about the program: a hardware assumption or a line read by hand. Four have no theorem at all: fairness, the poll wait queue, bounded preemption, and interrupt threads preempting. Not urgent.</p><ul class="dopts"><li>Yes: a row is backed when its only gaps are assumptions from a short named list.</li><li>No: keep &quot;backed&quot; for rows with no assumption at all, and accept that the scheduler&#x27;s tally stays at zero.</li></ul></div></details>
+<details class="dec"><summary><span class="dtitle">Is the kernel built without the lock-order checker a second kernel?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-28: &quot;Make the lock-order checker cheap and live with it.&quot; It is a permanent part of the kernel; its lookup is to be made constant-time and the unchecked build, which nothing uses, removed (PEB-1129, ready, not started)</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-I2">I2</a> the audit lists every site the checker wraps</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>The checker is linked around every core-lock call in the default build and is absent when the build is run with it switched off. You chose the default, checked build as the one whose bounds are proved.</p><ul class="dopts"><li>Remove the unchecked build: the checker is part of the kernel and of its bounds.</li><li>Keep it as a measurement only, built by no test and shipped by nothing.</li></ul></div></details>
 <details class="dec"><summary><span class="dtitle">A kernel state that is not understood: panic, or carry on with an error?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-27: panic. &quot;More broadly, we&#x27;d prefer to panic/assert than to try to forge boldly forward into misunderstood kernel states.&quot; Recorded in the plan and in the working rules. Beside it, as before: what a user program can cause is an error to that program and never a panic</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-A1">A1</a> the first use of the rule</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Nothing more to explain: the answer above is the whole of it.</p></div></details>
 <details class="dec"><summary><span class="dtitle">The priority-lending proof: go, and how?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-27: go, as planned. Three stages with a report after each: the lending code meets the present contract; the present bound is kept; a holder lent priority runs within a bound. The C that lands is emitted from the proved model</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-Y2">Y2</a> stage 1 starts when the restatement lands; stage 3 waits for the scheduler proof port</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>Nothing more to explain: the answer above is the whole of it.</p></div></details>
 <details class="dec"><summary><span class="dtitle">May the pinned contract of the lock gain declarations without asking?</span><span class="drec"><b>Answer:</b> DECIDED by the owner, 2026-11-27: yes. An addition needs no further word; a pinned statement that changes still needs his</span><ul class="dholds" aria-label="Rows that wait on this"><li><a href="#row-Y1">Y1</a> adds a forward map beside the existing one</li></ul><span class="dmore">Explain</span></summary><div class="dbody"><p>The pin is a file holding the exact text of the lock&#x27;s contract. Every build regenerates that text and compares; if they differ the build fails.</p></div></details>
@@ -369,7 +370,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <div class="lanehead"><h3 id="lane-I">Interrupt delivery</h3><p>INTR_OFF_MAX is the longest the kernel runs with interrupts off. Since 28 November its theorem is of the program the kernel runs, in the build the kernel is: 12,012 model steps at four CPUs. Some of its terms are still hand counts, and one of those was found wrong by a factor of three.</p><span class="lanecount">4 rows</span></div>
 <div class="rows">
 <div class="row" id="row-I1"><span class="code">I1</span><ol class="chain">
-<li class="card ready"><h4>The interrupt-off bound of the kernel as it runs (part of PEB-1095)</h4><p>A theorem of the running program since 28 November. At four CPUs, in model steps: 12,012 in the default build (1,400 before the pass, 10,389 the pass, 223 after), and 6,141 with the lock-order checker off. The pass and the timer lock&#x27;s wait are theorems; the checker&#x27;s own steps and the code on the way back to user mode are counted by hand. It is of a kernel that has not panicked, with lending off. Two panics were added to make the pass bound unconditional: a run-queue lock taken above one other lock, and a blocking pass that releases a lock it does not hold alone.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="fly">in flight</span></div></li>
+<li class="card ready"><h4>The interrupt-off bound of the kernel as it runs (part of PEB-1095)</h4><p>A theorem of the running program since 28 November. At four CPUs, in model steps: 12,012 in the default build (1,400 before the pass, 10,389 the pass, 223 after), and 6,141 with the lock-order checker off. The pass and the timer lock&#x27;s wait are theorems; the checker&#x27;s own steps and the code on the way back to user mode are counted by hand. It is of a kernel that has not panicked, with lending off. Two panics were added to make the pass bound unconditional: a run-queue lock taken above one other lock, and a blocking pass that releases a lock it does not hold alone.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="start">can start</span></div></li>
 </ol></div>
 <div class="row" id="row-I2"><span class="code">I2</span><ol class="chain">
 <li class="card ready"><h4>The bound&#x27;s table leaves out the lock-order checker in three places</h4><p>Found 27 November and closed on the 28th: the release at the end of a scheduler pass, the timer code&#x27;s own lock, and two small hand counts each now have their term. A tool lists every core-lock call in the linked kernel (177 calls in 52 functions, ten of them certainly with interrupts off); it is in the build, so a new uncounted site fails it.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-sched">scheduler/, interrupt chain</span><span class="start">can start</span></div></li>
@@ -398,7 +399,7 @@ code { font-family: var(--mono); font-size: 0.92em }
 <div class="lanehead"><h3 id="lane-T">Threads and processes</h3><p>One exec a group landed on 25 November (PEB-1114): two threads of a process calling execve at once no longer wait for each other for ever.</p><span class="lanecount">4 rows</span></div>
 <div class="rows">
 <div class="row" id="row-T1"><span class="code">T1</span><ol class="chain">
-<li class="card ready"><h4>A futex requeue from a word to itself counts one waiter over and over (PEB-1127)</h4><p>Found 28 November by a stress test. With three threads waiting, Linux answers 3 and this kernel answers 1000 when asked to move up to 1,000. Asked to move up to the largest count, the call makes about two thousand million trips; the machine does not hang, but no signal ends the call. No memory is corrupted and no lock is held long. The cause is in the proved sleep-queue code, which was never asked what it does when both words are the same. In flight since 28 November: the failing test first, then the fix.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span><span class="fly">in flight</span></div></li>
+<li class="card ready"><h4>A futex requeue from a word to itself counts one waiter over and over (PEB-1127)</h4><p>Found 28 November by a stress test. With three threads waiting, Linux answers 3 and this kernel answers 1000 when asked to move up to 1,000. Asked to move up to the largest count, the call makes about two thousand million trips; the machine does not hang, but no signal ends the call. No memory is corrupted and no lock is held long. The cause is in the proved sleep-queue code, which was never asked what it does when both words are the same. Ready, not started. It was begun and stopped within minutes on 28 November when the spend limit was reached; nothing was changed.</p><div class="tags"><span class="kind k-finding">Finding</span><span class="hz hz-proc">proc/</span><span class="start">can start</span></div></li>
 </ol></div>
 <div class="row" id="row-T2"><span class="code">T2</span><ol class="chain">
 <li class="card ready"><h4>The exec wait ends, as a theorem (PEB-1111)</h4><p>After one thread takes the exec mark every other thread of the group leaves. That is by reading and by the judge today. A proof needs the callers in a model.</p><div class="tags"><span class="kind k-proof">Proof</span><span class="hz hz-proc">proc/</span><span class="start">can start</span></div></li>
@@ -488,13 +489,90 @@ code { font-family: var(--mono); font-size: 0.92em }
 <section aria-labelledby="h-handoff">
   <div class="sechead"><h2 id="h-handoff">Handoff</h2>
     <p>PLAN.md's HANDOFF section, word for word: the record a session reads first. Long; the sections above are the short form.</p></div>
-  <details class="archive"><summary>Show the handoff (395 lines)</summary>
+  <details class="archive"><summary>Show the handoff (472 lines)</summary>
   <pre class="handoff">HANDOFF, 2026-11-17 (written by the session that coordinated the
 work to this day, for whoever takes it up next, with any tool). Read
 CLAUDE.md, README.md, INVARIANTS.md and HACKING.md first, as CLAUDE.md
 says; this section is where things stand. A page with the same
 content and the older board is doc/plan-board.html (written by
 tools/planboard.py).
+FOR THE NEXT COORDINATOR, 2026-11-28 (written at the owner&#x27;s word:
+&quot;quiesce in-flight work, to the point that a separate coordinator
+running on main can safely progress&quot;). Read this first; the older
+paragraphs below it are the record.
+WHERE MAIN IS. Gated whole, twice on the same commit by different
+sessions, at acad7db (2026-11-28 07:04 UTC): `make` with no warning
+and 88 &quot;matches&quot; lines, then the census, the stub check, the
+core-lock site audit, the seal check, the contract pin and the
+generated tables&#x27; check; test/boot 237 checks; test/diff 47 of 47.
+Whatever landed after acad7db says so in its own LANDED line.
+WHAT WAS BEING FINISHED WHEN THIS WAS WRITTEN, two sessions told to
+land what they had built and stop: G8p part 2&#x27;s last landing (the
+&quot;until the port lands&quot; sentences out, Conservation and Stealing
+re-pointed, scheduler/INVARIANTS.md&#x27;s page of what a layer above
+may cite; Linear PEB-1095) and the lending proof&#x27;s stage one (the
+lending bodies meet the adaptive lock&#x27;s contract after one rename:
+concurrency/lendlock2_apart.lean, adaptive_lending.lean; Linear
+PEB-1098). If their LANDED lines are not above, they did not land:
+their entries&#x27; LEFT and the Linear issues say what was built.
+THE OWNER&#x27;S DIRECTION, in force. The core is nailed before anything
+above it is opened (2026-11-25): synchronisation, scheduling,
+interrupt delivery; address spaces, threads, processes, signals,
+the file abstraction apart from any real filesystem. Nothing above
+the core is started. A kernel state not understood is a panic or
+an assertion; what a user program can cause is never a panic
+(2026-11-27). Talk to him with the name of the thing first and the
+Linear number in brackets; he does not hold the grain codes in his
+head, and a term of this tree&#x27;s (pin, seal, carry) is explained
+when used. The plan board (tools/planboard.py, doc/plan-board.html,
+published at one fixed link) is kept current at each landing and
+decision; he reads it.
+DECIDED BY HIM ON 2026-11-28. (a) The address-space hardening
+panics (confirmed; landed, aa1c253). (b) The commit on main that
+does not build (17a1079) stays in history; no force-push (Linear
+PEB-812, closed). (c) A guarantee that holds given named hardware
+assumptions counts as backed: the scheduler&#x27;s scorecard is to be
+re-tallied against one named list of assumptions. (d) The
+lock-order checker is a permanent part of the kernel: &quot;Make the
+lock-order checker cheap and live with it.&quot; Its class lookup is to
+be made constant-time and the unchecked build (LOCKORDER_CHECK=0,
+used by nothing) removed (Linear PEB-1129).
+NEXT, IN ORDER, all core, none started unless a LANDED line says
+so. (1) The futex requeue from a word to itself (Linear PEB-1127):
+a user&#x27;s call that answers wrongly and can run for two thousand
+million trips; the failing test first, the fix preferably in
+scheduler/sleepq.lean&#x27;s scan. (2) The interrupt-off bound&#x27;s
+hand-counted terms re-derived (Linear PEB-1128): one was wrong by
+a factor of three. (3) The lock-order checker made cheap (PEB-1129).
+(4) What the scheduler port left: the two guarantees that need the
+refinement step by step, the scorecard&#x27;s re-tally, the assertion
+that the preemption count covers the locks held. (5) The lending
+proof&#x27;s stages two and three and the switch (PEB-1098, PEB-1099),
+each stage with a report to the owner before the next; stage two
+needs his go. (6) The seal&#x27;s remaining pieces, x86-TSO from the
+abstract listing first (PEB-1125). (7) vnode_get and vnode_put by
+contract, the thread-identity join (PEB-1123); the memory calls
+emitted from their model (PEB-1111).
+HOW TO RUN SESSIONS HERE, learned this week. A new cloud container
+is cloned days behind main: every brief says fetch, fast-forward
+and state HEAD first. A container restarts when its turn goes
+idle, and a detached process (`setsid nohup make`) dies with it;
+the disk and the build cache survive: long jobs run as
+harness-tracked background commands with a wake-up beside them,
+and a status file is trusted only after `uptime` and the process
+are checked. A whole `make` from an empty cache is over two hours.
+Sessions read cross-session messages late: a hold is not reliable;
+put limits in the brief. A session takes a follow-up only if it is
+phrased as part of its grain. Ask each for a first report BEFORE
+the long proofs (the statements as they are and as they will be
+changed, or the proof as a sum of named terms): two wrong forms
+and one false lemma of the coordinator&#x27;s own were caught that way.
+Ask for the judge first and for what it shows on main. Two sessions
+that both change kernel.bin compare against main&#x27;s at their own
+base. The account has a spend limit; a session over it fails with
+its work unpushed, so land in small gated commits. A long-lived
+coordinating session is the costliest to run a turn of: keep it
+short-lived and hand off through this file.
 MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
 warning; one &quot;X matches Y&quot; line an emitted file, 88 of them since
 x-tmpfs-held-emit&#x27;s tmpfs_held.c, 87 since p7&#x27;s mm.c and n2f.2&#x27;s

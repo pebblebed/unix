@@ -12,6 +12,83 @@ CLAUDE.md, README.md, INVARIANTS.md and HACKING.md first, as CLAUDE.md
 says; this section is where things stand. A page with the same
 content and the older board is doc/plan-board.html (written by
 tools/planboard.py).
+FOR THE NEXT COORDINATOR, 2026-11-28 (written at the owner's word:
+"quiesce in-flight work, to the point that a separate coordinator
+running on main can safely progress"). Read this first; the older
+paragraphs below it are the record.
+WHERE MAIN IS. Gated whole, twice on the same commit by different
+sessions, at acad7db (2026-11-28 07:04 UTC): `make` with no warning
+and 88 "matches" lines, then the census, the stub check, the
+core-lock site audit, the seal check, the contract pin and the
+generated tables' check; test/boot 237 checks; test/diff 47 of 47.
+Whatever landed after acad7db says so in its own LANDED line.
+WHAT WAS BEING FINISHED WHEN THIS WAS WRITTEN, two sessions told to
+land what they had built and stop: G8p part 2's last landing (the
+"until the port lands" sentences out, Conservation and Stealing
+re-pointed, scheduler/INVARIANTS.md's page of what a layer above
+may cite; Linear PEB-1095) and the lending proof's stage one (the
+lending bodies meet the adaptive lock's contract after one rename:
+concurrency/lendlock2_apart.lean, adaptive_lending.lean; Linear
+PEB-1098). If their LANDED lines are not above, they did not land:
+their entries' LEFT and the Linear issues say what was built.
+THE OWNER'S DIRECTION, in force. The core is nailed before anything
+above it is opened (2026-11-25): synchronisation, scheduling,
+interrupt delivery; address spaces, threads, processes, signals,
+the file abstraction apart from any real filesystem. Nothing above
+the core is started. A kernel state not understood is a panic or
+an assertion; what a user program can cause is never a panic
+(2026-11-27). Talk to him with the name of the thing first and the
+Linear number in brackets; he does not hold the grain codes in his
+head, and a term of this tree's (pin, seal, carry) is explained
+when used. The plan board (tools/planboard.py, doc/plan-board.html,
+published at one fixed link) is kept current at each landing and
+decision; he reads it.
+DECIDED BY HIM ON 2026-11-28. (a) The address-space hardening
+panics (confirmed; landed, aa1c253). (b) The commit on main that
+does not build (17a1079) stays in history; no force-push (Linear
+PEB-812, closed). (c) A guarantee that holds given named hardware
+assumptions counts as backed: the scheduler's scorecard is to be
+re-tallied against one named list of assumptions. (d) The
+lock-order checker is a permanent part of the kernel: "Make the
+lock-order checker cheap and live with it." Its class lookup is to
+be made constant-time and the unchecked build (LOCKORDER_CHECK=0,
+used by nothing) removed (Linear PEB-1129).
+NEXT, IN ORDER, all core, none started unless a LANDED line says
+so. (1) The futex requeue from a word to itself (Linear PEB-1127):
+a user's call that answers wrongly and can run for two thousand
+million trips; the failing test first, the fix preferably in
+scheduler/sleepq.lean's scan. (2) The interrupt-off bound's
+hand-counted terms re-derived (Linear PEB-1128): one was wrong by
+a factor of three. (3) The lock-order checker made cheap (PEB-1129).
+(4) What the scheduler port left: the two guarantees that need the
+refinement step by step, the scorecard's re-tally, the assertion
+that the preemption count covers the locks held. (5) The lending
+proof's stages two and three and the switch (PEB-1098, PEB-1099),
+each stage with a report to the owner before the next; stage two
+needs his go. (6) The seal's remaining pieces, x86-TSO from the
+abstract listing first (PEB-1125). (7) vnode_get and vnode_put by
+contract, the thread-identity join (PEB-1123); the memory calls
+emitted from their model (PEB-1111).
+HOW TO RUN SESSIONS HERE, learned this week. A new cloud container
+is cloned days behind main: every brief says fetch, fast-forward
+and state HEAD first. A container restarts when its turn goes
+idle, and a detached process (`setsid nohup make`) dies with it;
+the disk and the build cache survive: long jobs run as
+harness-tracked background commands with a wake-up beside them,
+and a status file is trusted only after `uptime` and the process
+are checked. A whole `make` from an empty cache is over two hours.
+Sessions read cross-session messages late: a hold is not reliable;
+put limits in the brief. A session takes a follow-up only if it is
+phrased as part of its grain. Ask each for a first report BEFORE
+the long proofs (the statements as they are and as they will be
+changed, or the proof as a sum of named terms): two wrong forms
+and one false lemma of the coordinator's own were caught that way.
+Ask for the judge first and for what it shows on main. Two sessions
+that both change kernel.bin compare against main's at their own
+base. The account has a spend limit; a session over it fails with
+its work unpushed, so land in small gated commits. A long-lived
+coordinating session is the costliest to run a turn of: keep it
+short-lived and hand off through this file.
 MAIN IS GATED AND WHOLE. The gate, from the root: `make` (no
 warning; one "X matches Y" line an emitted file, 88 of them since
 x-tmpfs-held-emit's tmpfs_held.c, 87 since p7's mm.c and n2f.2's

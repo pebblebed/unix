@@ -117,7 +117,7 @@ LANES = [
     ]),
     ("T", "Threads and processes", "One exec a group landed on 25 November (PEB-1114): two threads of a process calling execve at once no longer wait for each other for ever.", [
         [("Finding", "A futex requeue from a word to itself counts one waiter over and over (PEB-1127)",
-          "Found 28 November by a stress test. With three threads waiting, Linux answers 3 and this kernel answers 1000 when asked to move up to 1,000. Asked to move up to the largest count, the call makes about two thousand million trips; the machine does not hang, but no signal ends the call. No memory is corrupted and no lock is held long. The cause is in the proved sleep-queue code, which was never asked what it does when both words are the same. In flight since 28 November: the failing test first, then the fix.", "proc", None)],
+          "Found 28 November by a stress test. With three threads waiting, Linux answers 3 and this kernel answers 1000 when asked to move up to 1,000. Asked to move up to the largest count, the call makes about two thousand million trips; the machine does not hang, but no signal ends the call. No memory is corrupted and no lock is held long. The cause is in the proved sleep-queue code, which was never asked what it does when both words are the same. Ready, not started. It was begun and stopped within minutes on 28 November when the spend limit was reached; nothing was changed.", "proc", None)],
         [("Proof", "The exec wait ends, as a theorem (PEB-1111)",
           "After one thread takes the exec mark every other thread of the group leaves. That is by reading and by the judge today. A proof needs the callers in a model.", "proc", None)],
         [("Feature", "A running program holds no reference to its file (PEB-1121)",
@@ -161,13 +161,13 @@ LANES = [
 # any other is open.
 DECISIONS = [
     ("Did \"1095 should panic\" mean the address-space hardening?",
-     "Taken as yes. The two address-space functions will panic (PEB-1112). PEB-1095 is the scheduler proof port, which has no panic question",
+     "DECIDED by the owner, 2026-11-28: yes, the address-space case is the one that should panic. Landed the same day (PEB-1112)",
      [("A1", "starts when the restatement lands, as a panic")],
      ["Yes: nothing to do.",
       "No: say which thing should panic."],
      "On 27 November the open question was whether the two address-space functions should panic or return an error when they find an entry that names no frame. The answer came with the number of a different issue."),
     ("One commit on main does not build: squash it into its successor, or leave it? (PEB-812)",
-     "Leave it. Squashing means a force-push of main, which the project's rules do not allow a session; a bisect can skip one commit",
+     "DECIDED by the owner, 2026-11-28: \"Leave the broken build point in main history.\" Closed (PEB-812)",
      [],
      ["Leave it: the commit after it is whole, and the plan's handoff says which one does not build.",
       "Squash: main's history is rewritten once, by the owner or on his word."],
@@ -180,13 +180,13 @@ DECISIONS = [
       "Bound the build without the checker instead, if it is kept."],
      "Most of the growth is the lock-order checker: before each of a pass's 22 queue operations it scans what the CPU already holds, and that scan is bounded for a CPU holding fifteen locks. If a CPU in the pass provably holds nothing or one lock there, the bound falls by thousands."),
     ("Does a guarantee that holds given named hardware assumptions count as backed?",
-     "Yes, with the assumptions listed in one place. No proof about the program can discharge that the timer tick arrives or that an interrupt between CPUs is delivered",
+     "DECIDED by the owner, 2026-11-28: yes, hardware assumptions count as backed. The scheduler's scorecard is to be re-tallied against one named list of them",
      [("S1", "the scheduler's scorecard reads 0 of 16 fully backed, and will after the port")],
      ["Yes: a row is backed when its only gaps are assumptions from a short named list.",
       "No: keep \"backed\" for rows with no assumption at all, and accept that the scheduler's tally stays at zero."],
      "After the scheduler proof port, five of the scheduler's sixteen guarantees will rest only on the running program. Each still keeps one last gap that is not a theorem about the program: a hardware assumption or a line read by hand. Four have no theorem at all: fairness, the poll wait queue, bounded preemption, and interrupt threads preempting. Not urgent."),
     ("Is the kernel built without the lock-order checker a second kernel?",
-     "Remove the unchecked build and make the checker cheap. Nothing uses the unchecked build today: no test, gate step or script turns the checker off. The assertion that brings the pass bound down relies on the checker being there, and even at its best the checker is about 5,400 of the 10,300 steps, most of it one lookup that scans every configured CPU slot",
+     "DECIDED by the owner, 2026-11-28: \"Make the lock-order checker cheap and live with it.\" It is a permanent part of the kernel; its lookup is to be made constant-time and the unchecked build, which nothing uses, removed (PEB-1129, ready, not started)",
      [("I2", "the audit lists every site the checker wraps")],
      ["Remove the unchecked build: the checker is part of the kernel and of its bounds.",
       "Keep it as a measurement only, built by no test and shipped by nothing."],
@@ -248,7 +248,7 @@ CALLS = [
      "Each brief now asks for a first report within the hour: the statements as they are and as they will be changed, or the proof's plan as a sum of named terms. A restated theorem that would have been weaker than the one it replaced was caught that way on 27 November."),
 ]
 
-FLYING = {"Y2", "S1", "I1", "T1"}
+FLYING = {"Y2", "S1"}
 e = html.escape
 # directory, emitted files, emitted lines, trusted lines, Lean lines, largest trusted, what retires them
 import subprocess, collections, os
@@ -570,7 +570,7 @@ code {{ font-family: var(--mono); font-size: 0.92em }}
 <header>
   <h1>Punix plan board</h1>
   <p class="lede">A formally verified kernel that runs Linux binaries: Lean proofs emit the C. It boots to a shell, runs Go programs and talks to a network. Since 25 November the work is on the core, by the owner's word: synchronisation, scheduling and interrupt delivery; address spaces, threads, processes, signals and the file abstraction. Nothing above the core is started until it is nailed.</p>
-  <p class="asof">decisions, rows and limits: brought up to 2026-11-28, 06:30 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
+  <p class="asof">decisions, rows and limits: brought up to 2026-11-28, 18:50 UTC, and kept at each landing. The handoff is read from PLAN.md at each run.</p>
   <div class="stats">
     <div class="stat"><b>{len(ROAD)}</b><span>items built, {sum(1 for r in ROAD if r[3] == "part")} with open parts</span></div>
     <div class="stat"><b>{len(FLYING)}</b><span>rows in flight, of {rows_total} open ({cards_total} pieces of work)</span></div>
